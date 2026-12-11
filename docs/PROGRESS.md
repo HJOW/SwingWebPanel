@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-21-a1 object 이미지 요청과 응답 유형 (2026-12-12) ===
+현재 작업 번호: P35-21-a1 완료.
+완료한 내용: object 이미지 로드를 img와 분리하고 object-src 및 리디렉션에 같은 정책을 적용한다. 응답 MIME, 누락 시 유형 추정, 선언 타입과 typemustmatch를 처리한다.
+변경 파일: PageResources, RequestPurpose, ContentSecurityPolicy, PageResourcesTest, 계획 및 진행 문서.
+검증 결과: JRE 6u45 집중 24건 통과. 실제 HTTP에서 MIME 조합, 같은 오리진과 차단된 교차 오리진 리디렉션, no-store 응답의 페이지 내 재사용을 확인했다. Java 소스 규칙 4개 파일 위반 0건.
+미해결 사항: 이미지 요청 상태를 레이아웃과 Swing에 연결해야 한다. 중첩 문서와 해당 DOM 인터페이스는 P35-21-b·c에 둔다.
+다음 작업 번호: P35-21-a2.
+
 === P35-20-d VP9 Profile 2 WebM 배포와 Swing 재생 (2026-12-12) ===
 현재 작업 번호: P35-20 완료.
 완료한 내용: VP9 Profile 2 10·12비트 SDR을 WebM 후보 선택, 코덱 표기, 재생과 탐색에 연결했다. 실제 Swing에서 두 깊이의 역방향 탐색 결과를 기준 RGB와 대조했다.
@@ -3843,6 +3851,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-21-a1 object 이미지 요청과 응답 유형
+
+- [HTML5 2014 §4.7.4](https://www.w3.org/TR/2014/REC-html5-20141028/embedded-content-0.html#the-object-element)의 유형 결정에 따라 응답의 Content-Type, 선언한 타입, 필수 일치를 사용해 비트맵 후보를 구한다. 이미지가 아니거나 지원하지 않는 후보는 비트맵 로딩 경로에서 실패로 종료한다. `object-src`는 일반 `img-src`와 별도로 캐시 결과 및 리디렉션에도 적용한다.
+- Java 6의 `javac -source 1.6 -target 1.6` 및 JRE 6u45 `TestRunner`로 `PageResourcesTest`, `ContentSecurityPolicyTest`, `CrossOriginImageIntegrationTest`, `PageImagePreloadTest`, `ImageLoadIntegrationTest` 24건이 통과했다. `tools/sourcecheck/run.bat`의 소스 규칙 위반 0건, `git diff --check` 통과. 다음은 P35-21-a2의 대체 콘텐츠와 이미지 표시다.
 
 ### 2026-12-12 · P35-20-d VP9 Profile 2 소스 선택과 배포
 

@@ -22,6 +22,8 @@ public enum RequestPurpose {
      * 중첩된 브라우징 컨텍스트(iframe, frame).
      */
     FRAME,
+    /** An external resource of an HTML object element. / HTML object 요소의 외부 리소스. */
+    OBJECT,
     /**
      * A script file.
      * <p>

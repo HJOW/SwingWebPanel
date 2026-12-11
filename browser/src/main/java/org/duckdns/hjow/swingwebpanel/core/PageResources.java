@@ -10,6 +10,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
 import org.duckdns.hjow.swingwebpanel.css.cssom.LoadedStyleSheet;
 import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetDecoder;
 import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetLoader;
@@ -23,6 +24,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
+import org.duckdns.hjow.swingwebpanel.net.ContentType;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -345,6 +347,21 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         return entry(absoluteUrl, false).image;
     }
 
+    /** Looks up an image requested by an HTML object using that element's resource type rules.
+     * HTML object가 요청한 이미지를 해당 요소의 리소스 타입 규칙으로 조회한다.
+     * @param absoluteUrl address from the data attribute / data 속성의 주소
+     * @param declaredType raw type attribute, or null / 원래 type 속성 또는 null
+     * @param typeMustMatch whether the response must have the declared type / 선언한 타입과 응답이 일치해야 하는지 여부
+     * @return pending or terminal image state / 대기 또는 최종 이미지 상태 */
+    ImageResource getObjectImage(String absoluteUrl, String declaredType, boolean typeMustMatch) {
+        String mime = ContentType.parse(declaredType).getMime();
+        // 잘못 선언한 타입은 선언이 없는 경우와 달리 누락된 응답 타입을 추정하지 않는다.
+        if (declaredType != null && mime.length() == 0) {
+            mime = ContentClassifier.OCTET_STREAM;
+        }
+        return entry(absoluteUrl, false, false, null, null, null, mime, typeMustMatch).image;
+    }
+
     /**
      * Reports the still-unconnected audio player explicitly; it never pretends that an address can be played.
      * <p>아직 연결하지 않은 오디오 재생기를 명시적으로 보고하며 재생 가능하다고 표시하지 않는다.
@@ -483,8 +500,30 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @param integrity stylesheet integrity metadata / 스타일시트 무결성 메타데이터
      * @param nonce stylesheet nonce / 스타일시트 nonce
      * @return a resource entry / 리소스 항목 */
-    private synchronized Entry entry(final String url, final boolean stylesheet, final boolean font, String cors, String integrity, String nonce) {
-        String key = font ? "font:" + url : stylesheet ? sheetKey(url, cors, integrity, nonce) : imageKey(url, cors);
+    private Entry entry(String url, boolean stylesheet, boolean font, String cors, String integrity, String nonce) {
+        return entry(url, stylesheet, font, cors, integrity, nonce, null, false);
+    }
+
+    /** Reserves one resource worker for a matching load, including an object's type mode.
+     * object의 타입 모드를 포함해 일치하는 로드에 리소스 작업자 하나를 예약한다.
+     * @param url resource address / 리소스 주소
+     * @param stylesheet stylesheet destination flag / 스타일시트 목적 표시
+     * @param font font destination flag / 글꼴 목적 표시
+     * @param cors origin mode or null / 오리진 모드 또는 null
+     * @param integrity stylesheet integrity metadata / 스타일시트 무결성 메타데이터
+     * @param nonce stylesheet nonce / 스타일시트 nonce
+     * @param objectType object type, empty for missing type, null for other destinations / object 타입. 속성이 없으면 빈 문자열이고 다른 목적이면 null
+     * @param typeMustMatch whether the object type must match / object 타입이 일치해야 하는지 여부
+     * @return a resource entry / 리소스 항목 */
+    private synchronized Entry entry(final String url, final boolean stylesheet, final boolean font, String cors, String integrity, String nonce,
+            String objectType, boolean typeMustMatch) {
+        String key;
+        if (objectType != null) {
+            // 같은 주소를 img로 가져왔더라도 object의 정책과 타입 판정은 별도로 적용한다.
+            key = "object:" + typeMustMatch + "\n" + objectType + "\n" + url;
+        } else {
+            key = font ? "font:" + url : stylesheet ? sheetKey(url, cors, integrity, nonce) : imageKey(url, cors);
+        }
         Entry state = entries.get(key);
         if (state != null) {
             return state;
@@ -496,6 +535,8 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         }
         state.integrity = integrity;
         state.nonce = nonce;
+        state.objectType = objectType;
+        state.typeMustMatch = typeMustMatch;
         if (cancel.isCancelled() || url == null || entries.size() >= MAX_ENTRIES) {
             state.fail("Resource cancelled or page resource limit exceeded");
             return state;
@@ -556,8 +597,17 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
                 throw new IOException("web fonts of a class path page must come from the class path: " + url);
             }
             String cors = target.cors;
-            ResourceRequest request = font ? fontRequest(url, "anonymous")
-                    : stylesheet ? stylesheetRequest(url, cors).setIntegrity(target.integrity).setCspMetadata(target.nonce, false) : imageRequest(url, cors);
+            ResourceRequest request;
+            if (target.objectType != null) {
+                // object는 이미지로 끝나더라도 요청 시에는 object-src 검사를 따른다.
+                request = pageRequest(url, RequestPurpose.OBJECT).setBlobUrlEntry(context.documentMedia);
+            } else if (font) {
+                request = fontRequest(url, "anonymous");
+            } else if (stylesheet) {
+                request = stylesheetRequest(url, cors).setIntegrity(target.integrity).setCspMetadata(target.nonce, false);
+            } else {
+                request = imageRequest(url, cors);
+            }
             ResourceResponse response = consumePreload(request, true);
             if (response == null) {
                 response = fetcher.fetch(request);
@@ -594,7 +644,10 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
                 sheet = new LoadedStyleSheet(text, response.getFinalUrl(), response.getBlobUrlEntry() != null);
                 size = (long) text.length() * 2;
             } else {
-                DecodedImage decoded = ImageDecoders.decode(response.getBody(), response.getMimeType(), IMAGE_LIMITS);
+                byte[] body = response.getBody();
+                String mime = target.objectType == null ? response.getMimeType()
+                        : objectImageType(response.getHeader("Content-Type"), body, target.objectType, target.typeMustMatch);
+                DecodedImage decoded = ImageDecoders.decode(body, mime, IMAGE_LIMITS);
                 image = ImageResource.loaded(decoded, response.getFinalUrl(), response.getHeader("Access-Control-Allow-Origin"),
                         response.getHeader("Access-Control-Allow-Credentials"));
                 size = (long) decoded.getWidth() * decoded.getHeight() * decoded.getFrames().size() * 4;
@@ -630,6 +683,38 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
             notifyWaiters(target);
             listener.resourceChanged(stylesheet && !font);
         }
+    }
+
+    /** Determines the image handler for an object response under the HTML type rules.
+     * HTML의 타입 규칙에 따라 object 응답에 맞는 이미지 처리 유형을 정한다.
+     * @param contentType raw response header / 원래 응답 헤더
+     * @param body response body / 응답 본문
+     * @param declared normalized type attribute / 정규화한 type 속성
+     * @param mustMatch whether the declared type must match the response metadata / 선언한 타입이 응답 메타데이터와 일치해야 하는지 여부
+     * @return an image MIME type / 이미지 MIME 타입
+     * @throws IOException if the response cannot use the image handler / 응답에 이미지 처리기를 적용할 수 없으면 */
+    private static String objectImageType(String contentType, byte[] body, String declared, boolean mustMatch) throws IOException {
+        String supplied = ContentType.parse(contentType).getMime();
+        // 필수 일치는 바이트로 추정한 타입을 사용하지 않고 실제 응답 메타데이터와 비교한다.
+        if (mustMatch && (declared.length() == 0 || !declared.equals(supplied))) {
+            throw new IOException("Object type does not match the response Content-Type");
+        }
+        String actual = supplied;
+        if (supplied.length() == 0) {
+            actual = declared.length() == 0 ? ContentClassifier.sniff(body) : declared;
+        } else if (ContentClassifier.OCTET_STREAM.equals(supplied)) {
+            actual = declared;
+        } else if ("text/plain".equals(supplied)) {
+            String sniffed = ContentClassifier.sniff(body);
+            if (sniffed.startsWith("image/") || ContentClassifier.OCTET_STREAM.equals(sniffed)) {
+                actual = declared;
+            }
+        }
+        // XML 계열 응답은 HTML의 문맥 처리 대상으로 둔다.
+        if (!actual.startsWith("image/") || actual.endsWith("+xml")) {
+            throw new IOException("Object resource does not have a bitmap image type");
+        }
+        return actual;
     }
 
     /** Builds a resource request with the settings shared by preloads and consumers. / 선행 요청과 리소스 소비에 공통으로 적용할 설정으로 요청을 만든다.
@@ -1174,6 +1259,10 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         String integrity;
         /** The stylesheet's CSP nonce set before loading. / 로딩 전에 설정하는 스타일시트 CSP nonce. */
         String nonce;
+        /** Object type before the fetch, or null for other destinations. / 가져오기 전 object 타입. 다른 목적이면 null. */
+        String objectType;
+        /** Whether response metadata must match the object type. / 응답 메타데이터가 object 타입과 일치해야 하는지 여부. */
+        boolean typeMustMatch;
         /** Failure text, null while pending. / 실패 문자열이며 대기 중에는 null. */
         volatile String error;
         /** Receivers of the final image state; guarded by the monitor of the resources. / 최종 이미지 상태를 받을 쪽. 리소스의 모니터로 보호한다. */

@@ -171,6 +171,8 @@ public final class ContentSecurityPolicy {
             return "default-src";
         case FRAME:
             return "frame-src";
+        case OBJECT:
+            return "object-src";
         default:
             return null;
         }

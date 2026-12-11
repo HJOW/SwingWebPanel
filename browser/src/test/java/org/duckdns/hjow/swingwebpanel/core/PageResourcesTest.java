@@ -1,7 +1,10 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -9,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.imageio.ImageIO;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
@@ -17,6 +21,7 @@ import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.testkit.AudioKit;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
@@ -233,6 +238,127 @@ public class PageResourcesTest {
         return state;
     }
 
+    /** Waits for a bitmap request from an object element. / object 요소의 비트맵 요청이 끝나기를 기다린다.
+     * @param resources page resources / 페이지 리소스
+     * @param url object URL / object 주소
+     * @param declared type attribute or null / type 속성 또는 null
+     * @param mustMatch whether the resource type must match / 리소스 타입이 일치해야 하는지 여부
+     * @return terminal state / 최종 상태
+     * @throws Exception when interrupted / 인터럽트 시 */
+    private static ImageResource awaitObjectImage(PageResources resources, String url, String declared, boolean mustMatch) throws Exception {
+        long deadline = System.currentTimeMillis() + 10000;
+        ImageResource state = resources.getObjectImage(url, declared, mustMatch);
+        // 빈 응답이나 차단도 대기 상태에 머물지 않아야 한다.
+        while (state.getState() == ImageResource.State.PENDING && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+            state = resources.getObjectImage(url, declared, mustMatch);
+        }
+        Check.isTrue(state.getState() != ImageResource.State.PENDING, "terminal object image state");
+        return state;
+    }
+
+    /** Encodes a test bitmap using Java ImageIO. / Java ImageIO로 시험 비트맵을 인코딩한다.
+     * @return PNG body / PNG 본문
+     * @throws IOException if the bitmap cannot be written / 비트맵을 쓸 수 없으면 */
+    private static byte[] testPng() throws IOException {
+        BufferedImage img = new BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB);
+        img.setRGB(0, 0, 0xabcdef);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        Check.isTrue(ImageIO.write(img, "png", output), "PNG test writer available");
+        return output.toByteArray();
+    }
+
+    /** Exercises response metadata, mandatory type matching, and missing or invalid resource cases.
+     * <p>응답 메타데이터와 필수 타입 일치, 없거나 잘못된 리소스를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testObjectImageResourceTypeAndCache() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        PageResources resources = null;
+        try {
+            byte[] png = testPng();
+            server.routeFixed("/png", new TestHttpServer.Response(200).bytes("image/png", png).header("Cache-Control", "no-store"));
+            server.routeFixed("/binary", new TestHttpServer.Response(200).bytes("application/octet-stream", png));
+            server.routeFixed("/plain", new TestHttpServer.Response(200).bytes("text/plain", png));
+            TestHttpServer.Response missingType = new TestHttpServer.Response(200);
+            missingType.body = png;
+            server.routeFixed("/untagged", missingType);
+            server.routeFixed("/html", new TestHttpServer.Response(200).bytes("text/html", png));
+            server.routeFixed("/svg", new TestHttpServer.Response(200).text("image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg'/>"));
+            server.routeFixed("/missing", new TestHttpServer.Response(404).bytes("image/png", png));
+            server.start();
+            resources = newResources(server, workers);
+            String imageUrl = server.url("/png");
+            ImageResource detected = awaitObjectImage(resources, imageUrl, null, false);
+            Check.equal(ImageResource.State.LOADED, detected.getState(), "header selects PNG without a declaration");
+            Check.equal(detected, resources.getObjectImage(imageUrl, null, false), "repeated layout reuses page result");
+            Check.equal(1, server.count("/png"), "no-store response is not fetched again for the same live object configuration");
+            Check.equal(ImageResource.State.LOADED, awaitObjectImage(resources, imageUrl, "IMAGE/PNG", true).getState(), "required match");
+            Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, imageUrl, "image/gif", true).getState(), "required mismatch");
+            Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, imageUrl, null, true).getState(), "missing required type");
+            Check.equal(ImageResource.State.LOADED, awaitObjectImage(resources, imageUrl, "image/gif", false).getState(), "metadata takes priority");
+            Check.equal(ImageResource.State.LOADED, awaitObjectImage(resources, server.url("/binary"), "image/png", false).getState(), "binary hint");
+            Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, server.url("/binary"), null, false).getState(), "binary without type");
+            Check.equal(ImageResource.State.LOADED, awaitObjectImage(resources, server.url("/plain"), "image/png", false).getState(), "plain bytes are binary");
+            Check.equal(ImageResource.State.LOADED, awaitObjectImage(resources, server.url("/untagged"), null, false).getState(), "sniff for absent metadata");
+            Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, server.url("/untagged"), "", false).getState(), "explicit invalid type");
+            Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, server.url("/untagged"), "image/png", true).getState(), "required header absent");
+            Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, server.url("/html"), "image/png", false).getState(), "HTML is not a bitmap");
+            Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, server.url("/svg"), null, false).getState(), "SVG uses the XML document branch");
+            Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, server.url("/missing"), null, false).getState(), "HTTP error");
+        } finally {
+            if (resources != null) {
+                resources.close();
+            }
+            workers.shutdownNow();
+            workers.awaitTermination(10, TimeUnit.SECONDS);
+            server.stop();
+        }
+    }
+
+    /** Exercises object-src independently of ordinary images, including a redirect to another origin.
+     * <p>다른 오리진으로 보내는 리디렉션을 포함해 object-src와 일반 이미지의 정책이 독립적인지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testObjectImageCspAndRedirect() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        TestHttpServer other = new TestHttpServer();
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        PageResources objects = null;
+        PageResources images = null;
+        try {
+            byte[] png = testPng();
+            other.routeFixed("/png", new TestHttpServer.Response(200).bytes("image/png", png));
+            other.start();
+            server.routeFixed("/redirect", TestHttpServer.Response.redirect(302, other.url("/png")));
+            server.routeFixed("/local", TestHttpServer.Response.redirect(302, "/png"));
+            server.routeFixed("/png", new TestHttpServer.Response(200).bytes("image/png", png));
+            server.start();
+            String url = server.url("/png");
+            objects = newResources(server, workers, "img-src 'none'; object-src 'self'");
+            Check.equal(ImageResource.State.LOADED, awaitObjectImage(objects, server.url("/local"), null, false).getState(), "same-origin redirect");
+            Check.equal(ImageResource.State.FAILED, awaitImage(objects, url).getState(), "object does not satisfy an ordinary image request");
+            Check.equal(ImageResource.State.FAILED, awaitObjectImage(objects, server.url("/redirect"), null, false).getState(), "blocked redirect");
+            Check.equal(1, server.count("/png"), "blocked image avoids network even after object loading");
+            Check.equal(1, server.count("/redirect"), "allowed redirect source received the request");
+            Check.equal(0, other.count("/png"), "blocked redirect target received no request");
+            images = newResources(server, workers, "default-src 'none'; img-src 'self'");
+            Check.equal(ImageResource.State.LOADED, awaitImage(images, url).getState(), "ordinary image allowed by img-src");
+            Check.equal(ImageResource.State.FAILED, awaitObjectImage(images, url, null, false).getState(), "object falls back to default-src");
+            Check.equal(2, server.count("/png"), "blocked object avoids network even after ordinary image loading");
+        } finally {
+            if (objects != null) {
+                objects.close();
+            }
+            if (images != null) {
+                images.close();
+            }
+            workers.shutdownNow();
+            workers.awaitTermination(10, TimeUnit.SECONDS);
+            server.stop();
+            other.stop();
+        }
+    }
+
     /**
      * Failed URLs, corrupt files and forbidden schemes finish once without retry loops or false success.
      * <p>실패 주소·손상 파일·금지 스키마가 재시도 반복이나 거짓 성공 없이 한 번에 끝난다.
@@ -333,8 +459,22 @@ public class PageResourcesTest {
      * @return the resources / 리소스
      */
     private static PageResources newResources(TestHttpServer server, ExecutorService workers) {
+        return newResources(server, workers, null);
+    }
+
+    /** Creates the resources with an optional response policy. / 선택한 응답 정책으로 리소스를 만든다.
+     * @param server the server / 서버
+     * @param workers the executor / 실행기
+     * @param policy response CSP or null / 응답 CSP 또는 null
+     * @return the resources / 리소스 */
+    private static PageResources newResources(TestHttpServer server, ExecutorService workers, String policy) {
+        String url = server.url("/page");
+        PageSnapshot page = PageSnapshot.loaded(url, "", "text/html", url, 200);
+        if (policy != null) {
+            page = page.withHttpPragmas(null, null, null, ContentSecurityPolicy.parse(Collections.singletonList(policy), url));
+        }
         return new PageResources(new ResourceFetcher(null, FetchLimits.DEFAULT, null), new CookieStore(),
-                PageSnapshot.loaded(server.url("/page"), "", "text/html", server.url("/page"), 200), new PageRequestContext(null), workers,
+                page, new PageRequestContext(null, page), workers,
                 new PageResources.Listener() {
                     /** Accepts completion without touching a DOM. / DOM 을 건드리지 않고 완료를 받는다.
                      * @param stylesheet stylesheet flag / 시트 표시 */
