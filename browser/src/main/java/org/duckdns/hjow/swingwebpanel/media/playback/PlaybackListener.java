@@ -14,6 +14,14 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
  */
 public interface PlaybackListener {
 
+    /** Listener for temporary shortages of encoded input. / 인코딩 입력의 일시적인 부족을 받는 리스너. */
+    interface Buffering extends PlaybackListener {
+        /** Reports a change in whether playback is waiting for input. / 재생이 입력을 기다리는지의 변경을 보고한다.
+         * @param waiting true when buffered audio ran out / 버퍼의 오디오가 소진되면 true
+         */
+        void bufferingChanged(boolean waiting);
+    }
+
     /**
      * The headers were read and the media can be played: the duration and the format are known.
      * <p>

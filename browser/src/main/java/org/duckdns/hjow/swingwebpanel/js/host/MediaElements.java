@@ -307,6 +307,9 @@ final class MediaElements implements MediaControlSource {
     /** Task kind: open a reader while the body is arriving. / 작업 종류: 본문이 오는 동안 판독기를 연다. */
     private static final int K_OPEN_BODY = 18;
 
+    /** Task kind: the playback input ran short or resumed. / 작업 종류: 재생 입력 부족 또는 재개. */
+    private static final int K_BUFFERING = 19;
+
     /**
      * How long the transfer may give no data before <code>stalled</code> fires, in milliseconds (HTML5 4.7.10.5: three seconds).
      * <p>
@@ -801,6 +804,9 @@ final class MediaElements implements MediaControlSource {
          */
         boolean metadataOnly;
 
+        /** Whether the player has reported an underrun during this load. / 이 로드에서 재생기가 버퍼 고갈을 보고했는지 여부. */
+        boolean buffering;
+
         /**
          * The promises of the <code>play()</code> calls that wait for playback to start.
          * <p>
@@ -854,7 +860,7 @@ final class MediaElements implements MediaControlSource {
      * <p>
      * 재생기의 보고를 받아 DOM 소유자를 위해 줄 세운다.
      */
-    private final class PlayerLink implements PlaybackListener {
+    private final class PlayerLink implements PlaybackListener.Buffering {
         /**
          * The element state.
          * <p>
@@ -915,6 +921,15 @@ final class MediaElements implements MediaControlSource {
          */
         public void started() {
             post(new Task(media, epoch, K_STARTED));
+        }
+
+        /** Queues a change in buffering state. / 버퍼 대기 상태의 변경을 줄 세운다.
+         * @param waiting true if playback ran out of input / 재생 입력이 부족해졌으면 true
+         */
+        public void bufferingChanged(boolean waiting) {
+            Task t = new Task(media, epoch, K_BUFFERING);
+            t.number = waiting ? 1 : 0;
+            post(t);
         }
 
         /**
@@ -1383,6 +1398,9 @@ final class MediaElements implements MediaControlSource {
         case K_OPEN_BODY:
             openBody(m, t);
             break;
+        case K_BUFFERING:
+            bufferingChanged(m, t.number != 0);
+            break;
         case K_LOADED:
             loaded(m, (MediaInfo) t.arg);
             break;
@@ -1576,6 +1594,7 @@ final class MediaElements implements MediaControlSource {
         textTracks.mediaReset(m);
         m.everLoaded = true;
         m.metadataOnly = false;
+        m.buffering = false;
         m.timePending.set(false);
         cancelFetch(m);
         releasePlayer(m);
@@ -2025,6 +2044,9 @@ final class MediaElements implements MediaControlSource {
             return;
         }
         armStall(m);
+        if (m.player != null) {
+            m.player.inputProgressed();
+        }
         updateReadiness(m);
         if (progress.timer != null || progress.bytes() <= progress.reported) {
             return;
@@ -2525,7 +2547,7 @@ final class MediaElements implements MediaControlSource {
     private boolean updateReadiness(Media m) {
         MediaPlayer player = m.player;
         Element e = m.element();
-        if (m.fetch == null || player == null || m.info == null || m.readyState >= HAVE_FUTURE_DATA || e == null) {
+        if (m.fetch == null || player == null || m.info == null || m.readyState >= HAVE_FUTURE_DATA || m.buffering || e == null) {
             return false;
         }
         // metadata 힌트로 대기 중인 요소는 사용자가 재생을 요청할 때 준비 상태를 올린다.
@@ -2548,6 +2570,31 @@ final class MediaElements implements MediaControlSource {
             return true;
         }
         return false;
+    }
+
+    /** Handles depletion or replenishment of the playback buffer. / 재생 버퍼 고갈이나 재충전을 처리한다.
+     * @param m media state / 미디어 상태
+     * @param waiting whether playback ran out of input / 재생 입력이 부족해졌는지 여부
+     */
+    private void bufferingChanged(Media m, boolean waiting) {
+        if (!waiting) {
+            if (m.buffering) {
+                m.buffering = false;
+                // 재생 스레드가 다음 블록을 읽을 수 있었던 시점의 보고를 사용한다.
+                if (m.fetch != null && !m.paused && m.error == null && m.readyState == HAVE_CURRENT_DATA) {
+                    m.readyState = HAVE_FUTURE_DATA;
+                    queue(m, "canplay");
+                    notifyPlaying(m);
+                }
+            }
+            return;
+        }
+        if (m.fetch != null && m.error == null && !m.paused && m.readyState >= HAVE_FUTURE_DATA) {
+            m.buffering = true;
+            m.readyState = HAVE_CURRENT_DATA;
+            queue(m, "timeupdate");
+            queue(m, "waiting");
+        }
     }
 
     /** Advances the ready state when both metadata and the complete transfer are available. / 메타데이터와 전송 결과가 모두 준비되면 상태를 올린다.
@@ -3075,6 +3122,7 @@ final class MediaElements implements MediaControlSource {
      */
     private void pauseAlgorithm(Media m) {
         m.autoplaying = false;
+        m.buffering = false;
         if (!m.paused) {
             m.paused = true;
             m.started = false;

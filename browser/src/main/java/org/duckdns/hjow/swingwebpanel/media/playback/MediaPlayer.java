@@ -118,6 +118,9 @@ public final class MediaPlayer {
     /** Report kind: the sound began. / 보고 종류: 소리가 시작됨. */
     private static final int N_STARTED = 8;
 
+    /** Input wait or resumption on the playback thread. / 재생 스레드의 입력 대기 또는 재개. */
+    private static final int N_BUFFERING = 9;
+
     /**
      * Opens the outputs; null means that there is no sound device (playing then fails).
      * <p>
@@ -165,6 +168,9 @@ public final class MediaPlayer {
 
     /** Declared uncompressed length of the progressive input. / 수신 중 입력에 선언된 비압축 길이. */
     private long declaredLength;
+
+    /** Whether the playback thread reported an empty input and output buffer. / 재생 스레드가 입출력 버퍼 부족을 보고했는지 여부. */
+    private boolean buffering;
 
     /**
      * The MIME type that the server declared, only a hint.
@@ -462,6 +468,13 @@ public final class MediaPlayer {
             data = encoded;
             lock.notifyAll();
             return true;
+        }
+    }
+
+    /** Wakes playback or seeking when more encoded bytes arrive. / 인코딩 바이트가 더 오면 재생 또는 탐색을 깨운다. */
+    public void inputProgressed() {
+        synchronized (lock) {
+            lock.notifyAll();
         }
     }
 
@@ -822,8 +835,17 @@ public final class MediaPlayer {
         }
         BufferedPcmSource buffered = (BufferedPcmSource) current;
         long position = (long) (getPosition() * buffered.getSampleRate());
-        long endOfBlock = Math.min(buffered.getFrameCount(), position + buffered.getDecodeBlockFrames());
-        return position < endOfBlock && buffered.getBufferedFrames() >= endOfBlock;
+        return position < buffered.getFrameCount() && canDecodeAt(buffered, position);
+    }
+
+    /** Checks a PCM block against its buffered frames. / PCM 블록을 버퍼 프레임과 비교한다.
+     * @param source buffered source / 버퍼를 가진 원천
+     * @param position first frame of the requested block / 요청 블록의 첫 프레임
+     * @return true if the block can be read / 블록을 읽을 수 있으면 true
+     */
+    private static boolean canDecodeAt(BufferedPcmSource source, long position) {
+        long endOfBlock = Math.min(source.getFrameCount(), position + source.getDecodeBlockFrames());
+        return source.getBufferedFrames() >= endOfBlock;
     }
 
     /**
@@ -997,6 +1019,7 @@ public final class MediaPlayer {
             if (!play) {
                 // 일시정지 상태: 지금까지 재생한 범위를 닫고 요청이 올 때까지 쉰다.
                 endRun();
+                buffering = false;
                 synchronized (lock) {
                     // 요청이 없으면 잠깐 쉰다. 깨어날 때마다 소유자가 아직 있는지 확인하므로 버려진 재생기는 스스로 끝난다.
                     if (!closed && seekRequest < 0 && !wantPlay) {
@@ -1041,8 +1064,7 @@ public final class MediaPlayer {
      * 쓸 다음 블록을 준비한다: 소스 블록을 디코딩하고, 재생 속도가 1.0 이 아닌 동안에는 {@link RateConverter} 가 줄 소리가 생길 때까지 거기에
      * 통과시킨다. 결과에 음량 이득을 적용한다.
      *
-     * @return 1 if a block is ready, 0 if the data and the converter are exhausted, -1 if a failure was reported / 블록이 준비되면 1, 데이터와
-     *         변환기가 모두 소진되었으면 0, 실패를 알렸으면 -1
+     * @return 1 if a block is ready, 0 at the end, -1 if playback is waiting or failed / 블록이 준비되면 1, 끝이면 0, 대기 또는 실패면 -1
      * @throws InterruptedException if the player is being closed / 재생기를 닫는 중이면
      */
     private int fillBlock() throws InterruptedException {
@@ -1071,6 +1093,9 @@ public final class MediaPlayer {
             } else if (eof) {
                 return 0;
             }
+            if (waitForInput()) {
+                return -1;
+            }
             int n = readBlock();
             if (n == READ_FAILED) {
                 return -1;
@@ -1092,6 +1117,44 @@ public final class MediaPlayer {
             frameRatio = 1.0;
             applyGain(block, n);
             return 1;
+        }
+    }
+
+    /** Waits for the next PCM block without blocking the worker on a byte read. / 바이트 읽기에 작업자를 묶지 않고 다음 PCM 블록을 기다린다.
+     * @return true if playback had to wait / 재생이 기다려야 했으면 true
+     * @throws InterruptedException if closing interrupts the wait / 닫기 때문에 대기가 인터럽트되면
+     */
+    private boolean waitForInput() throws InterruptedException {
+        if (progressiveInput == null || !(source instanceof BufferedPcmSource)) {
+            return false;
+        }
+        BufferedPcmSource pcm = (BufferedPcmSource) source;
+        if (canDecodeAt(pcm, pcm.getPosition())) {
+            reportBuffering(false);
+            return false;
+        }
+        AudioOutput device = output;
+        // 장치에 이미 맡긴 프레임까지 재생된 뒤에 입력 부족을 보고한다.
+        boolean drained = device == null || device.getQueuedFrames() == 0;
+        if (drained) {
+            reportBuffering(true);
+        }
+        noteProgress();
+        synchronized (lock) {
+            if (!closed && seekRequest < 0 && wantPlay && !canDecodeAt(pcm, pcm.getPosition())) {
+                lock.wait(drained ? IDLE_CHECK_MILLIS : POLL_MILLIS);
+            }
+        }
+        return true;
+    }
+
+    /** Posts only a change of input buffering state. / 입력 버퍼 상태가 달라질 때만 보고한다.
+     * @param waiting whether playback is waiting / 재생이 기다리는지 여부
+     */
+    private void reportBuffering(boolean waiting) {
+        if (buffering != waiting) {
+            buffering = waiting;
+            report(N_BUFFERING, null, waiting ? 1 : 0);
         }
     }
 
@@ -1694,6 +1757,11 @@ public final class MediaPlayer {
                 break;
             case N_STARTED:
                 l.started();
+                break;
+            case N_BUFFERING:
+                if (l instanceof PlaybackListener.Buffering) {
+                    ((PlaybackListener.Buffering) l).bufferingChanged(number != 0);
+                }
                 break;
             default:
                 l.failed((MediaException) arg);

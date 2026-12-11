@@ -279,8 +279,8 @@ public class AudioIntegrationTest {
     }
 
     /**
-     * Checks ready state, buffered time and PCM output before the final fragment is sent.
-     * <p>마지막 조각을 보내기 전에 준비 상태, 버퍼 시간 및 PCM 출력을 확인한다.
+     * Checks ready state, buffered time, PCM output and an underrun before the final fragment is sent.
+     * <p>마지막 조각을 보내기 전에 준비 상태, 버퍼 시간, PCM 출력과 버퍼 고갈을 확인한다.
      * @throws Exception if setup or a playback check fails / 설정 또는 재생 검사 실패 시
      */
     public void testRequestedAudioPlaysWhileTheBodyArrives() throws Exception {
@@ -289,6 +289,7 @@ public class AudioIntegrationTest {
         samples[1] = 0x22;
         final byte[] header = wavHeader(samples.length);
         final int initial = 8192;
+        final CountDownLatch sendMore = new CountDownLatch(1);
         final CountDownLatch sendRest = new CountDownLatch(1);
         TestHttpServer server = new TestHttpServer();
         FakeOutputs outputs = new FakeOutputs();
@@ -296,14 +297,18 @@ public class AudioIntegrationTest {
         try {
             server.routeFixed("/page", TestHttpServer.Response.html(SCRIPT + "<audio id='a' src='/audio.wav'"
                     + " onloadedmetadata=\"this.play()\""
+                    + " onwaiting=\"mark('wait:'+this.readyState+':'+this.networkState)\""
                     + " onplaying=\"mark('buffer:'+this.readyState+':'+this.networkState+':'+Math.round(8000*this.buffered.end(0)))\"></audio>"));
             server.routeFixed("/audio.wav", new TestHttpServer.Response(200).header("Content-Type", "audio/wav").streamedBy(new TestHttpServer.Streamer() {
                 /** Holds back the remaining frames after the first fragment. / 첫 조각을 보낸 뒤 나머지 프레임을 지연한다. */
                 public void produce(TestHttpServer.Sink sink) throws Exception {
                     sink.write(header, 0, header.length);
                     sink.write(samples, 0, initial);
+                    if (sendMore.await(20, TimeUnit.SECONDS)) {
+                        sink.write(samples, initial, initial);
+                    }
                     if (sendRest.await(20, TimeUnit.SECONDS)) {
-                        sink.write(samples, initial, samples.length - initial);
+                        sink.write(samples, 2 * initial, samples.length - 2 * initial);
                     }
                 }
             }, header.length + samples.length));
@@ -314,13 +319,19 @@ public class AudioIntegrationTest {
             FakeOutputs.Out line = outputs.await(0);
             line.awaitWritten(4);
             Check.equal(0x11, line.written()[0] & 0xff, "first PCM was output before the server released the tail");
+            awaitOrder(panel, "wait:2:2,", "draining the device and buffer reports waiting during transfer");
+            sendMore.countDown();
+            awaitOrder(panel, "buffer:3:2:8192,", "another fragment resumes playback at future data");
+            line.awaitWritten(initial + 2);
             Check.isTrue(order(panel).indexOf("a.canplaythrough,") < 0, "completion is still pending");
             sendRest.countDown();
             awaitOrder(panel, "a.canplaythrough,", "the complete body reaches enough data");
             String events = order(panel);
             Check.equal(events.indexOf("a.loadeddata,"), events.lastIndexOf("a.loadeddata,"), "loadeddata is posted once");
-            Check.equal(events.indexOf("a.canplay,"), events.lastIndexOf("a.canplay,"), "canplay is posted once");
+            Check.isTrue(events.indexOf("buffer:3:2:4096,") < events.indexOf("wait:2:2,")
+                    && events.indexOf("wait:2:2,") < events.indexOf("buffer:3:2:8192,"), "waiting is ordered between the two playing events");
         } finally {
+            sendMore.countDown();
             sendRest.countDown();
             panel.dispose();
             server.stop();

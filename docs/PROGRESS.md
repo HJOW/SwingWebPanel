@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P18-08-d5-c1 오디오 버퍼 고갈과 재개 (2026-12-11) ===
+현재 작업 번호: P18-08-d5-c1 완료.
+완료한 내용: PCM과 장치 큐가 소진되면 미디어 요소에 waiting을 알리고 다음 블록을 받으면 playing을 다시 보고한다. 입력 대기 중에도 재생 스레드가 재생·일시정지·닫기 명령을 확인한다.
+변경 파일: 브라우저의 MediaElements·MediaPlayer·PlaybackListener·BufferedPcmSource·AudioIntegrationTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/media-play.md.
+검증 결과: JDK 6u45 격리 컴파일, JRE 6u45 오디오 요소·재생기·스풀·PCM 72건 통과. sourcecheck 대상 5개 파일 위반 0건, git diff --check 통과.
+미해결 사항: 미수신 위치 탐색과 활성 재생 중의 취소·실패·preload·autoplay 조합.
+다음 작업 번호: P18-08-d5-c2.
+
 === P18-08-d5-b 오디오 요소의 수신 중 PCM 출력 (2026-12-11) ===
 현재 작업 번호: P18-08-d5-b 완료.
 완료한 내용: 스풀과 PCM 디코더의 수신 프레임으로 오디오 요소의 buffered와 준비 상태를 계산한다. 첫 재생 블록이 도착하면 재생 요청을 처리하며, 전송을 마칠 때 이미 발생한 loadeddata와 canplay를 중복하지 않는다.
@@ -2171,6 +2179,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P18-08-d5-c1 · 오디오 버퍼 고갈과 재개
+
+서버가 두 번째 조각을 지연하는 동안 장치와 PCM 버퍼가 비면 `HAVE_CURRENT_DATA`와 `waiting`을 보고하고, 다음 조각의 PCM과 `playing`을 재개했다. JRE 6u45의 실제 조각 응답 시험과 집중 회귀 72건이 통과했다.
 
 ### 2026-12-11 · P18-08-d5-b · 오디오 응답의 수신 중 재생
 
