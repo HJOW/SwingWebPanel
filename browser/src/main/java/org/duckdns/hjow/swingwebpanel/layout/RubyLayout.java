@@ -1,9 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.css.values.CssList;
 import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
 
 /**
  * Measures and places a group of paired ruby columns in the surrounding inline flow.
@@ -21,6 +23,10 @@ final class RubyLayout {
     final boolean collapsibleGap;
     /** Whether the source of the inter-segment gap contains a line break. 세그먼트 사이 공백의 원본에 줄 끝이 있는지 여부. */
     final boolean segmentBreak;
+    /** The element containing the bases of these columns. 이 열들의 기반을 포함하는 요소. */
+    final Element baseLevel;
+    /** The wrapping style of that level. 해당 수준의 줄바꿈 스타일. */
+    final ComputedStyle baseLevelStyle;
 
     /**
      * Attaches the content boxes so the regular layout and paint walks can reach their original nodes.
@@ -30,10 +36,14 @@ final class RubyLayout {
      * @param under whether each level is on the line-under side / 각 수준이 줄 아래쪽에 놓이는지 여부
      * @param whitespace whether the group contains only whitespace / 묶음이 공백만 포함하는지 여부
      * @param segmentBreak whether this inter-segment space includes a source line break / 이 세그먼트 사이 공백의 원본에 줄 끝이 있는지 여부
+     * @param baseLevel the element containing the bases / 기반을 포함하는 요소
+     * @param baseLevelStyle its computed style / 해당 요소의 계산 스타일
      */
-    RubyLayout(LayoutBox group, List<LayoutBox[]> rows, boolean[] under, boolean whitespace, boolean segmentBreak) {
+    RubyLayout(LayoutBox group, List<LayoutBox[]> rows, boolean[] under, boolean whitespace, boolean segmentBreak, Element baseLevel, ComputedStyle baseLevelStyle) {
         this.whitespace = whitespace;
         this.segmentBreak = segmentBreak;
+        this.baseLevel = baseLevel;
+        this.baseLevelStyle = baseLevelStyle;
         int overCount = 0;
         // 기반 위에 놓일 주석 수준의 수가 배치 순서에서 기반의 위치가 된다.
         for (int i = 1; i < under.length; i++) {

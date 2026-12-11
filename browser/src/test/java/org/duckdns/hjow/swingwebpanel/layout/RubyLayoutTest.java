@@ -262,6 +262,36 @@ public final class RubyLayoutTest {
         Check.equal("two", latin.getBoxes(second).get(0).getText(), "the base is preserved after trimming");
     }
 
+    /** Checks wrapping rules on a shared base level in both writing directions. 두 쓰기 방향에서 공통 기반 수준의 줄바꿈 규칙을 확인한다. */
+    public void testBaseContainerWrapStyle() {
+        checkBaseLevelWrap("word-break:normal", "word-break:keep-all", "蝴", "蝶", false, false);
+        checkBaseLevelWrap("word-break:keep-all", "word-break:normal", "蝴", "蝶", true, true);
+        checkBaseLevelWrap("white-space:normal", "white-space:nowrap", "蝴", "蝶", false, true);
+        checkBaseLevelWrap("white-space:nowrap", "white-space:normal", "蝴", "蝶", true, false);
+        checkBaseLevelWrap("word-break:normal", "word-break:break-all", "first", "last", true, false);
+    }
+
+    /**
+     * Compares the lines of two bases sharing an explicit level. 명시적 수준을 공유하는 두 기반의 줄을 비교한다.
+     * @param rubyStyle properties on the ruby container / 루비 컨테이너의 속성
+     * @param levelStyle properties on the base level / 기반 수준의 속성
+     * @param left text of the first base / 첫 기반의 텍스트
+     * @param right text of the second base / 둘째 기반의 텍스트
+     * @param wraps whether the second base wraps / 둘째 기반이 다른 줄로 가는지 여부
+     * @param vertical whether to use vertical lines / 세로쓰기 사용 여부
+     */
+    private static void checkBaseLevelWrap(String rubyStyle, String levelStyle, String left, String right, boolean wraps, boolean vertical) {
+        String size = vertical ? "writing-mode:vertical-rl;width:150px;height:48px" : "width:48px";
+        LayoutResult result = LayoutTestSupport.layout("<div style='font-size:20px;" + size + "'><ruby style='" + rubyStyle
+                + "'><rbc style='" + levelStyle + "'><rb id='first'>" + left + "</rb><rb id='second'>" + right
+                + "</rb></rbc><rtc><rt id='a'>reading-a</rt><rt id='b'>reading-b</rt></rtc></ruby></div>", 250);
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox second = LayoutTestSupport.box(result, "second");
+        Check.same(first.getParent(), LayoutTestSupport.box(result, "a").getParent(), "first reading remains with its base");
+        Check.same(second.getParent(), LayoutTestSupport.box(result, "b").getParent(), "second reading remains with its base");
+        Check.equal(wraps, first.getParent().getParent() != second.getParent().getParent(), "base level decides: " + levelStyle);
+    }
+
     /** Checks that non-collapsing white-space retains every source space in a paired level. 공백을 접지 않는 설정에서 대응 수준의 원본 공백을 모두 보존하는지 확인한다. */
     public void testPreservedInterBaseWhitespace() {
         LayoutResult result = LayoutTestSupport.layout("<ruby><rbc style='white-space:pre'><rb id='first'>A</rb>   "

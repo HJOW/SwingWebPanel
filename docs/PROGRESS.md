@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-f3-b2-c1 루비 기반 수준의 줄바꿈 (2026-12-11) ===
+현재 작업 번호: P22-16-f3-b2-c1 완료.
+완료한 내용: 같은 기반 수준의 열 사이에서 rbc의 white-space와 word-break를 적용한다. 인접 기반이 다른 수준에 있으면 루비 컨테이너의 값을 사용한다.
+변경 파일: BoxBuilder, RubyLayout, InlineLayouter, RubyLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 이전 JAR에서 rbc의 keep-all에도 한자 기반이 줄바꿈되는 결함을 재현했다. JDK 6u45 컴파일, JRE 6u45 루비·인라인·가로/세로쓰기·그리기 92건 통과, sourcecheck 4개 파일 위반 0건.
+미해결 사항: 같은 공백 열의 수준별 보존과 명시적 기반 뒤 공백의 폭 및 원문 범위.
+다음 작업 번호: P22-16-f3-b2-c2.
+
 === P01-02 POM 버전 연동 User-Agent (2026-12-11) ===
 현재 작업 번호: P01-02 기본 User-Agent 계약 변경 완료.
 완료한 내용: Maven이 기록한 전체 버전에서 메이저·마이너를 추려 기본 User-Agent를 만든다. POM 0.2.0에서 브라우저 초기값, 요청 헤더와 navigator.userAgent에 swingwebpanel/0.2를 사용한다.
@@ -2299,6 +2307,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-f3-b2-c1 루비 기반 수준의 줄바꿈
+
+명시적 `rbc`의 `white-space`와 `word-break`를 같은 수준의 루비 열 사이에 적용했다. 인접한 두 열이 서로 다른 기반 수준에 있을 때에는 루비 컨테이너의 값을 적용한다. JDK 6u45 컴파일, JRE 6u45 회귀 92건과 sourcecheck 4개 파일을 통과했다. [규격 근거와 검증 기록](progress/p22.md#23-p22-16-f3-b2-c1-루비-기반-수준의-줄바꿈-2026-12-11)
 
 ### 2026-12-11 · P01-02 · POM 버전 연동 User-Agent
 

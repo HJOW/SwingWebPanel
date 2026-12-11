@@ -411,6 +411,8 @@ final class InlineLayouter {
         boolean joinRubyBefore;
         /** Whether a ruby column must stay with its following column. 루비 열이 다음 열과 같은 줄에 있어야 하는지 여부. */
         boolean joinRubyAfter;
+        /** Whether the base level allows a break before this column. 기반 수준이 이 열 앞에서 줄바꿈을 허용하는지 여부. */
+        boolean rubyWrapBefore;
         /** Whether a segment break between Han or Kana bases collapses to no space. 한자·가나 사이의 세그먼트 줄바꿈이 공백 없이 접히는지 여부. */
         boolean omitRubyGap;
         /** True if white space collapses. 공백이 접히면 true. */
@@ -936,18 +938,48 @@ final class InlineLayouter {
                 }
                 offsets[i - first] = bases.length();
             }
-            Seg text = new Seg();
-            text.text = bases.toString();
-            text.nowrap = isNoWrap(style);
-            setWordBreak(text, style);
-            int[] breaks = boundaries(text);
+            String content = bases.toString();
+            Map<String, int[]> breaks = new LinkedHashMap<String, int[]>();
             // 대응 기반의 끝 위치가 실제 기회일 때만 다음 열과 다른 줄에 놓을 수 있다.
             for (int i = first; i < end - 1; i++) {
+                Seg left = segs.get(i);
+                Seg right = segs.get(i + 1);
+                RubyLayout before = left.box.ruby;
+                RubyLayout after = right.box.ruby;
+                ComputedStyle edgeStyle = before.baseLevel == after.baseLevel ? before.baseLevelStyle : style;
                 int offset = offsets[i - first];
-                boolean join = segs.get(i + 1).box.ruby.whitespace || offset == 0 || offset == bases.length() || Arrays.binarySearch(breaks, offset) < 0;
-                segs.get(i).joinRubyAfter = join;
-                segs.get(i + 1).joinRubyBefore = join;
+                boolean wrap = !after.whitespace && offset > 0 && offset < content.length()
+                        && rubyBoundary(content, offset, edgeStyle, breaks);
+                left.joinRubyAfter = !wrap;
+                right.joinRubyBefore = !wrap;
+                right.rubyWrapBefore = wrap;
             }
+        }
+
+        /**
+         * Tests a boundary under the nearest common base container's wrapping rules.
+         * 기반 문자들의 가장 가까운 공통 컨테이너의 규칙으로 줄바꿈 경계를 확인한다.
+         * @param content the joined base text / 이어 붙인 기반 텍스트
+         * @param offset the candidate boundary / 검사할 경계 위치
+         * @param style the boundary's wrapping style / 경계에 적용되는 줄바꿈 스타일
+         * @param cache boundaries already computed for each combination of properties / 속성 조합별로 이미 구한 경계
+         * @return whether the boundary allows wrapping / 경계에 줄바꿈을 허용하는지 여부
+         */
+        boolean rubyBoundary(String content, int offset, ComputedStyle style, Map<String, int[]> cache) {
+            if (isNoWrap(style)) {
+                return false;
+            }
+            String key = Css.kw(style, Prop.LINE_BREAK) + "/" + Css.kw(style, Prop.WORD_BREAK);
+            int[] breaks = cache.get(key);
+            if (breaks == null) {
+                // 같은 속성 조합은 한 번만 전체 기반 문자열에서 줄바꿈 위치를 구한다.
+                Seg text = new Seg();
+                text.text = content;
+                setWordBreak(text, style);
+                breaks = boundaries(text);
+                cache.put(key, breaks);
+            }
+            return Arrays.binarySearch(breaks, offset) >= 0;
         }
 
         /**
@@ -1889,7 +1921,7 @@ final class InlineLayouter {
             for (int i = 0; i < unit.size(); i++) {
                 Piece p = unit.get(i);
                 if (p.kind == InlineItem.Kind.TEXT || p.kind == InlineItem.Kind.ATOMIC) {
-                    boolean allowed = explicitWrap || !p.seg.nowrap;
+                    boolean allowed = explicitWrap || p.seg.rubyWrapBefore || !p.seg.nowrap;
                     explicitWrap = false;
                     return allowed;
                 }

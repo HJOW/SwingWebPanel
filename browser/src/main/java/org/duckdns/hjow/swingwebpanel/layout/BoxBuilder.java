@@ -1144,7 +1144,8 @@ final class BoxBuilder {
                 boolean whitespace = step == 1 && (segment.columns.get(first).whitespace || segment.interSegmentSpace
                         || segment.bases.units.size() == 1 && segment.bases.units.get(0).whitespace && segment.levels.isEmpty());
                 boolean segmentBreak = segment.interSegmentSpace && segment.bases.units.get(0).hasSegmentBreak();
-                group.ruby = new RubyLayout(group, rows, under, whitespace, segmentBreak);
+                Element baseLevel = segment.bases.container;
+                group.ruby = new RubyLayout(group, rows, under, whitespace, segmentBreak, baseLevel, styles.getStyle(baseLevel));
                 context.addAtomic(group);
             }
         }
