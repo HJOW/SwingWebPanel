@@ -181,6 +181,12 @@
 
 ## 작업 기록
 
+### 2026-12-11 P18-08-d3 — 미디어 응답의 수신 중 판독기
+
+`PageResources`의 `MediaRequestSource.StreamingAudioCallback`은 스풀을 사용하는 본문에 대해 MIME 타입, 비압축 길이(미지정이면 `-1`), `InputStream`을 전송 시작 시 전달한다. 다른 스레드의 판독기는 받은 부분을 바로 읽고 아직 바이트가 없으면 기다린다. 메모리에서 파일로 옮길 때와 성공 결과인 `MediaData`로 소유권을 넘길 때 판독 위치는 그대로다. 응답 잘림과 페이지 취소는 입력 오류로 판독기를 깨우며 미완성 파일을 지운다. 최종 `MediaData`를 해제하면 완료된 파일의 열린 원천도 닫힌다. 알려진 크기가 1 MiB 이하인 비압축 응답은 기존 메모리 캐시를 사용한다.
+
+`PageResourcesTest`가 서버가 마지막 바이트를 보내기 전에 1 MiB를 넘는 앞부분을 읽고, 성공·잘림·취소에 따라 다른 결과를 받는지 확인했다. `ByteSourceTest`는 독립 판독기의 위치와 파일 삭제를 확인했다. JDK 6u45 격리 컴파일과 JRE 6u45 `PageResourcesTest`·`ByteSourceTest`·`AudioIntegrationTest` 22건 통과, sourcecheck 대상 5개 파일 위반 0건. 실제 요소는 계속 최종 `MediaData`로 재생하며 다음 작업에서 수신 중 판독기를 코덱에 연결한다.
+
 ### 2026-12-11 P18-08-d2 — preload 열거 속성
 
 `MediaPreload`를 통해 오디오 요청과 `HTMLMediaElement.preload` IDL 읽기에 같은 열거 상태를 적용한다. ASCII 대소문자는 무시하고 앞뒤 공백이 붙은 키워드는 잘못된 값으로 처리한다. 기본 정책은 `auto`다. 미지정·빈 값·잘못된 값은 `auto`, `none`과 `metadata`는 해당 정규 키워드를 반환한다. IDL 대입은 원래 문자열을 콘텐츠 속성에 보존한다. `none`은 자동 재생이나 재생 요청이 없을 때 가져오기를 미루고, `metadata`는 여전히 전체 HTTP 응답을 가져온 뒤 준비 상태를 제한한다.

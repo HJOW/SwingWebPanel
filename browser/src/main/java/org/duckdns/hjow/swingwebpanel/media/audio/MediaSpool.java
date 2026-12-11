@@ -5,19 +5,22 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 
 /**
  * The receiver of the body of a media response while it streams in (plan item P18-08): the first {@link #MEMORY_LIMIT} bytes stay in memory;
  * when the body grows beyond that, everything moves to a temporary file (<code>File.createTempFile</code> in the default temporary directory)
  * and the rest is appended there, so a long recording never sits in the heap. A body larger than {@link #MAX_BYTES} fails with an
  * {@link IOException}, which aborts the request. {@link #finish()} turns the received bytes into a {@link MediaData} that owns the file;
- * {@link #discard()} deletes a partial file (failure, cancellation). Used by one fetching thread.
+ * {@link #discard()} deletes a partial file (failure, cancellation). Independent readers can consume bytes while the fetching thread writes.
  * <p>
  * 미디어 응답의 본문이 흘러 들어오는 동안의 받는 쪽(계획 P18-08): 처음 {@link #MEMORY_LIMIT} 바이트는 메모리에 두고, 본문이 그보다 커지면 모두 임시
  * 파일(기본 임시 디렉터리의 <code>File.createTempFile</code>)로 옮겨 나머지를 거기에 붙이므로 긴 녹음이 힙에 놓이지 않는다. {@link #MAX_BYTES} 보다 큰
  * 본문은 {@link IOException} 으로 실패하여 요청을 중단한다. {@link #finish()} 는 받은 바이트를 파일을 소유하는 {@link MediaData} 로 바꾸고
- * {@link #discard()} 는 덜 받은 파일을 지운다(실패, 취소). 가져오는 스레드 하나가 쓴다.
+ * {@link #discard()} 는 덜 받은 파일을 지운다(실패, 취소). 가져오는 스레드가 쓰는 동안 독립된 판독기가 바이트를 읽을 수 있다.
  */
 public final class MediaSpool extends OutputStream {
 
@@ -63,7 +66,7 @@ public final class MediaSpool extends OutputStream {
      * <p>
      * 메모리의 바이트. 파일로 옮긴 뒤에는 null.
      */
-    private ByteArrayOutputStream memory = new ByteArrayOutputStream();
+    private Memory memory = new Memory();
 
     /**
      * The temporary file, null while in memory.
@@ -78,6 +81,18 @@ public final class MediaSpool extends OutputStream {
      * 파일로 가는 스트림. 메모리에 있거나 닫은 뒤에는 null.
      */
     private OutputStream out;
+
+    /** Shared temporary file reader, open only during reception. / 수신 중에만 열려 있는 공유 임시 파일 판독기. */
+    private RandomAccessFile input;
+
+    /** Flushed prefix of the temporary file. / 임시 파일에 기록이 끝난 앞부분의 길이. */
+    private long flushed;
+
+    /** True when the body sink has been closed. / 본문을 쓰는 쪽이 닫히면 true. */
+    private boolean sinkClosed;
+
+    /** The completed resource, or null on failure and while receiving. / 완료된 리소스. 받는 중이거나 실패하면 null. */
+    private MediaData completed;
 
     /**
      * The bytes received.
@@ -137,8 +152,14 @@ public final class MediaSpool extends OutputStream {
      * @param len the number / 수
      * @throws IOException over the limit or on a disk error / 한도 초과나 디스크 오류 시
      */
-    public void write(byte[] b, int off, int len) throws IOException {
-        if (done) {
+    public synchronized void write(byte[] b, int off, int len) throws IOException {
+        if (b == null) {
+            throw new NullPointerException("bytes");
+        }
+        if (off < 0 || len < 0 || off > b.length - len) {
+            throw new IndexOutOfBoundsException();
+        }
+        if (sinkClosed) {
             throw new IOException("the media spool is closed");
         }
         if (count + len > maxBytes) {
@@ -157,6 +178,7 @@ public final class MediaSpool extends OutputStream {
             out.write(b, off, len);
         }
         count += len;
+        notifyAll();
     }
 
     /**
@@ -166,7 +188,7 @@ public final class MediaSpool extends OutputStream {
      *
      * @return the count / 수
      */
-    public long getCount() {
+    public synchronized long getCount() {
         return count;
     }
 
@@ -177,8 +199,20 @@ public final class MediaSpool extends OutputStream {
      *
      * @return the file or null / 파일 또는 null
      */
-    public File getFile() {
+    public synchronized File getFile() {
         return file;
+    }
+
+    /**
+     * Opens a reader at the start of the body. A read waits for the first requested byte, returns the available prefix,
+     * and treats only a successfully completed body as end of stream. Close the reader to stop its reads.
+     * <p>
+     * 본문 시작 위치에 판독기를 연다. 읽기는 요청한 첫 바이트가 올 때까지 기다린 뒤 이미 받은 부분을 반환한다.
+     * 성공적으로 완료한 본문에서만 스트림 끝을 반환한다. 판독기를 닫으면 읽기를 중단한다.
+     * @return independent reader / 독립적인 판독기
+     */
+    public InputStream openStream() {
+        return new Reader();
     }
 
     /**
@@ -188,9 +222,10 @@ public final class MediaSpool extends OutputStream {
      *
      * @throws IOException on a disk error / 디스크 오류 시
      */
-    public void flush() throws IOException {
+    public synchronized void flush() throws IOException {
         if (out != null) {
             out.flush();
+            flushed = count;
         }
     }
 
@@ -201,11 +236,13 @@ public final class MediaSpool extends OutputStream {
      *
      * @throws IOException on a disk error / 디스크 오류 시
      */
-    public void close() throws IOException {
+    public synchronized void close() throws IOException {
+        sinkClosed = true;
         OutputStream o = out;
         out = null;
         if (o != null) {
             o.close();
+            flushed = count;
         }
     }
 
@@ -217,18 +254,22 @@ public final class MediaSpool extends OutputStream {
      * @return the data / 데이터
      * @throws IOException if the file cannot be completed / 파일을 마무리할 수 없으면
      */
-    public MediaData finish() throws IOException {
+    public synchronized MediaData finish() throws IOException {
         if (done) {
             throw new IOException("the media spool is finished");
         }
         close();
-        done = true;
+        closeInput();
+        // 판독기는 같은 위치에서 완성된 저장소로 넘어간다.
         if (memory != null) {
-            byte[] b = memory.toByteArray();
+            completed = MediaData.of(memory.toByteArray());
             memory = null;
-            return MediaData.of(b);
+        } else {
+            completed = MediaData.ofTemporaryFile(file);
         }
-        return MediaData.ofTemporaryFile(file);
+        done = true;
+        notifyAll();
+        return completed;
     }
 
     /**
@@ -236,7 +277,7 @@ public final class MediaSpool extends OutputStream {
      * <p>
      * 받은 것을 버리고 임시 파일을 지운다(여러 번 불러도 된다. {@link #finish()} 뒤에는 아무 일도 하지 않는다).
      */
-    public void discard() {
+    public synchronized void discard() {
         if (done) {
             return;
         }
@@ -248,9 +289,159 @@ public final class MediaSpool extends OutputStream {
             // 닫기 실패는 무시하고 지우기를 시도한다.
             out = null;
         }
+        try {
+            closeInput();
+        } catch (IOException e) {
+            // 파일 닫기 오류와 관계없이 대기 중인 판독기를 깨운다.
+        }
+        notifyAll();
         if (file != null && file.exists() && !file.delete()) {
             // 지울 수 없으면 운영체제의 임시 파일 정리에 맡긴다.
             return;
+        }
+    }
+
+    /**
+     * Closes the temporary file reader before the file changes owners or is deleted.
+     * <p>파일 소유권을 넘기거나 삭제하기 전에 임시 파일 판독기를 닫는다.
+     * @throws IOException if the file cannot be closed / 파일 닫기 실패 시
+     */
+    private void closeInput() throws IOException {
+        if (input != null) {
+            RandomAccessFile old = input;
+            input = null;
+            old.close();
+        }
+    }
+
+    /** In-memory prefix with bulk access without copying the entire buffer. / 전체 버퍼를 복제하지 않고 앞부분을 읽는 메모리 저장소. */
+    private static final class Memory extends ByteArrayOutputStream {
+        /** Creates an empty buffer. / 빈 버퍼를 만든다. */
+        Memory() {
+        }
+
+        /** Copies a received range. / 받은 범위를 복사한다.
+         * @param position source position / 원천 위치
+         * @param b destination / 대상
+         * @param off destination offset / 대상 시작 위치
+         * @param len byte count / 바이트 수
+         */
+        void copy(int position, byte[] b, int off, int len) {
+            System.arraycopy(buf, position, b, off, len);
+        }
+    }
+
+    /** Sequential reader whose state is guarded by the spool monitor. / 스풀 모니터가 상태를 보호하는 순방향 판독기. */
+    private final class Reader extends InputStream {
+        /** Position of the next byte. / 다음 바이트 위치. */
+        private long position;
+        /** Source opened after successful completion. / 성공적으로 완료한 뒤 연 원천. */
+        private ByteSource source;
+        /** Whether this reader was closed independently. / 이 판독기를 별도로 닫았는지 여부. */
+        private boolean closed;
+
+        /** Starts at the beginning of the body. / 본문 시작 위치에서 연다. */
+        Reader() {
+        }
+
+        /** Reads one byte or returns -1 at the end. / 한 바이트를 읽거나 끝에서 -1을 반환한다.
+         * @return unsigned byte or -1 / 부호 없는 바이트 또는 -1
+         * @throws IOException on cancellation or input failure / 취소 또는 입력 실패 시
+         */
+        public int read() throws IOException {
+            byte[] b = new byte[1];
+            return read(b, 0, 1) < 0 ? -1 : b[0] & 0xff;
+        }
+
+        /** Reads from the current position, waiting until at least one byte is available. / 현재 위치에 한 바이트 이상 도착하면 읽는다.
+         * @param b destination / 대상
+         * @param off offset / 시작 위치
+         * @param len maximum count / 최대 수
+         * @return bytes read or -1 at successful end / 읽은 바이트 수 또는 완료 후 끝에서 -1
+         * @throws IOException on cancellation or input failure / 취소 또는 입력 실패 시
+         */
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (b == null) {
+                throw new NullPointerException("bytes");
+            }
+            if (off < 0 || len < 0 || off > b.length - len) {
+                throw new IndexOutOfBoundsException();
+            }
+            if (len == 0) {
+                return 0;
+            }
+            synchronized (MediaSpool.this) {
+                // 아직 바이트가 도착하지 않았으면 스풀 모니터를 놓고 쓰기나 종료를 기다린다.
+                while (!closed && !done && position == count) {
+                    try {
+                        MediaSpool.this.wait();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new InterruptedIOException("interrupted while waiting for media data");
+                    }
+                }
+                checkOpen();
+                if (position == count) {
+                    return -1;
+                }
+                int n = (int) Math.min(len, count - position);
+                // 저장 위치와 수신 단계에 맞춰 이미 도착한 범위만 읽는다.
+                if (completed != null) {
+                    if (source == null) {
+                        source = completed.open();
+                    }
+                    try {
+                        n = source.read(position, b, off, n);
+                    } catch (ByteSourceException e) {
+                        throw new IOException(e.getMessage(), e);
+                    }
+                } else if (memory != null) {
+                    memory.copy((int) position, b, off, n);
+                } else {
+                    if (position + n > flushed) {
+                        flush();
+                    }
+                    if (input == null) {
+                        input = new RandomAccessFile(file, "r");
+                    }
+                    input.seek(position);
+                    input.readFully(b, off, n);
+                }
+                position += n;
+                return n;
+            }
+        }
+
+        /** Reports how many bytes can be read without waiting for reception. / 수신을 기다리지 않고 읽을 수 있는 바이트 수를 반환한다.
+         * @return readable byte count / 읽을 수 있는 바이트 수
+         * @throws IOException on cancellation or input failure / 취소 또는 입력 실패 시
+         */
+        public int available() throws IOException {
+            synchronized (MediaSpool.this) {
+                checkOpen();
+                return (int) (count - position);
+            }
+        }
+
+        /** Closes this reader and wakes its pending reads. / 이 판독기를 닫고 대기 중인 읽기를 깨운다. */
+        public void close() {
+            synchronized (MediaSpool.this) {
+                closed = true;
+                if (source != null) {
+                    source.close();
+                    source = null;
+                }
+                MediaSpool.this.notifyAll();
+            }
+        }
+
+        /** Checks the reader and its owner while the spool monitor is held. / 스풀 모니터를 잡고 판독기와 소유자의 상태를 검사한다.
+         * @throws IOException if the reader can no longer read / 판독기가 더 읽을 수 없으면
+         */
+        private void checkOpen() throws IOException {
+            if (closed || (done && (completed == null || completed.isReleased()))) {
+                throw new IOException("the media input was closed");
+            }
         }
     }
 }

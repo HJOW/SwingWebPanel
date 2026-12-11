@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P18-08-d3 미디어 수신 중 바이트 읽기 (2026-12-11) ===
+현재 작업 번호: P18-08-d3 완료.
+완료한 내용: 스풀을 사용하는 응답은 완료 전에도 인코딩 바이트를 읽을 수 있다. 전송 성공 시 같은 위치에서 완성된 저장소를 읽고, 잘린 응답과 페이지 취소는 입력 오류로 대기 중인 판독기를 깨운다.
+변경 파일: 브라우저의 PageResources·MediaRequestSource·MediaSpool·PageResourcesTest·ByteSourceTest, AGENTS.md, docs/PROGRESS.md, docs/progress/media-play.md.
+검증 결과: JDK 6u45 격리 컴파일. JRE 6u45 PageResourcesTest·ByteSourceTest·AudioIntegrationTest 22건 통과. sourcecheck 5개 파일 위반 0건, git diff --check 통과.
+미해결 사항: 새 판독기를 코덱과 재생에 연결한다. 1 MiB 이하의 크기가 알려진 비압축 응답은 기존 메모리 캐시 경로를 사용한다.
+다음 작업 번호: P18-08-d4.
+
 === P18-08-d2 오디오 preload 속성과 로더 해석 일치 (2026-12-11) ===
 현재 작업 번호: P18-08-d2 완료.
 완료한 내용: HTML 열거 속성 규칙으로 media.preload의 IDL과 로더를 통일했다. 원래 속성 문자열을 보존하며 미지정·빈 값·잘못된 값은 기본 auto로 해석한다.
@@ -2123,6 +2131,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P18-08-d3 · 수신 중 오디오 바이트 읽기
+
+공통 미디어 요청의 `StreamingAudioCallback`은 스풀 응답의 본문을 수신 중에 읽을 수 있다. 판독기는 메모리에서 파일로 저장 위치가 바뀌어도 위치를 유지한다. 성공·잘림·취소를 격리한 로컬 HTTP 시험과 기존 오디오 회귀를 포함해 JRE 6u45에서 22건 통과했다. 인코딩 바이트의 전달 방법과 남은 코덱 연결은 `docs/progress/media-play.md`에 기록했다.
 
 ### 2026-12-11 · P18-08-d2 · 미디어 preload 열거 속성
 

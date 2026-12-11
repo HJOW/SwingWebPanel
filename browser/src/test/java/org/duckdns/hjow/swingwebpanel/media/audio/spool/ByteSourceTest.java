@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.media.audio.spool;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Random;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
@@ -25,6 +26,42 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  * 파일로 옮기며, 한도를 넘는 본문을 거절하고 버린 파일을 지운다. 미디어 데이터는 놓을 때 열린 원천을 닫고 파일을 지운다.
  */
 public class ByteSourceTest {
+
+    /**
+     * Readers keep independent positions as the spool moves from memory to file and hands over the body.
+     * <p>스풀이 메모리에서 파일로 옮겨 본문을 넘기는 동안 각 판독기가 독립된 위치를 유지한다.
+     * @throws Exception if storage or a check fails / 저장 또는 검증 실패 시
+     */
+    public void testLiveReadersAcrossStorageTransitions() throws Exception {
+        MediaSpool spool = new MediaSpool(2, 10);
+        InputStream first = spool.openStream();
+        InputStream second = spool.openStream();
+        MediaData finalData = null;
+        try {
+            spool.write(new byte[] { 11, 22 });
+            Check.equal(2, first.available(), "in-memory prefix available before finish");
+            Check.equal(11, first.read(), "first reader starts in memory");
+            spool.write(new byte[] { 33, 44 });
+            Check.equal(22, first.read(), "first reader resumes in spilled prefix");
+            Check.equal(11, second.read(), "second reader has independent position");
+            spool.close();
+            Check.equal(33, first.read(), "closed sink leaves received bytes readable");
+            finalData = spool.finish();
+            Check.equal(44, first.read(), "first reader resumes in completed body");
+            Check.equal(-1, first.read(), "completion exposes end of stream");
+            Check.equal(22, second.read(), "second reader resumes in completed body");
+            File path = finalData.getFile();
+            finalData.release();
+            Check.isTrue(!path.exists(), "release closes both file readers before deleting the spool");
+        } finally {
+            second.close();
+            first.close();
+            spool.discard();
+            if (finalData != null) {
+                finalData.release();
+            }
+        }
+    }
 
     /**
      * Makes deterministic bytes.

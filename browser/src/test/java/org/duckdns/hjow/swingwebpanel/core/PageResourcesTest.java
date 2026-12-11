@@ -1,10 +1,18 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
@@ -19,6 +27,166 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 public class PageResourcesTest {
     /** Creates the suite. / 시험 스위트를 만든다. */
     public PageResourcesTest() {
+    }
+
+    /**
+     * Verifies that an audio reader sees a prefix before the final byte and resumes through successful completion.
+     * <p>오디오 판독기가 마지막 바이트보다 먼저 앞부분을 받고 성공한 본문을 이어서 읽는지 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testStreamingAudioFinishes() throws Exception {
+        checkStreamingAudio(false, false);
+    }
+
+    /**
+     * Verifies that an incomplete HTTP response unblocks a reader with an input error.
+     * <p>잘린 HTTP 응답에서 판독기 대기가 입력 오류로 끝나는지 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testStreamingAudioReportsTruncation() throws Exception {
+        checkStreamingAudio(true, false);
+    }
+
+    /**
+     * Verifies that closing the page unblocks an outstanding live read without waiting for the server.
+     * <p>페이지를 닫으면 서버를 기다리지 않고 수신 중인 판독기의 대기가 끝나는지 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testStreamingAudioCancelsBlockedRead() throws Exception {
+        checkStreamingAudio(false, true);
+    }
+
+    /**
+     * Sends a prefix large enough to spill to disk, holds back the last byte, and then ends or cancels the transfer.
+     * <p>디스크에 기록할 만큼 앞부분을 보내고 마지막 바이트를 지연한 뒤 전송을 끝내거나 취소한다.
+     * @param truncate whether to end the response without the last byte / 마지막 바이트 전에 응답을 끝낼지 여부
+     * @param cancel whether to cancel while the server is still waiting / 서버가 기다리는 중 취소할지 여부
+     * @throws Exception on failure / 실패 시
+     */
+    private static void checkStreamingAudio(final boolean truncate, boolean cancel) throws Exception {
+        final byte[] prefix = new byte[MediaSpool.MEMORY_LIMIT + 1];
+        prefix[prefix.length - 1] = 81;
+        final CountDownLatch sendTail = new CountDownLatch(1);
+        final AudioReceiver result = new AudioReceiver();
+        TestHttpServer server = new TestHttpServer();
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        PageResources resources = null;
+        try {
+            server.routeFixed("/audio", new TestHttpServer.Response(200).header("Content-Type", "audio/wav")
+                    .streamedBy(new TestHttpServer.Streamer() {
+                        /** Sends the prefix and, on success, the last byte. / 앞부분과 성공한 경우 마지막 바이트를 보낸다. */
+                        public void produce(TestHttpServer.Sink sink) throws Exception {
+                            sink.write(prefix, 0, prefix.length);
+                            if (sendTail.await(20, TimeUnit.SECONDS) && !truncate) {
+                                sink.write(new byte[] { 42 }, 0, 1);
+                            }
+                        }
+                    }, cancel ? -1 : prefix.length + 1));
+            server.start();
+            resources = newResources(server, workers);
+            resources.requestMedia(server.url("/audio"), result);
+            Check.isTrue(result.started.await(8, TimeUnit.SECONDS), "headers announce a live reader");
+            Check.equal("audio/wav", result.mime, "header MIME type");
+            Check.equal(cancel ? -1L : prefix.length + 1L, result.length, "declared length or unknown");
+            final CountDownLatch readPrefix = new CountDownLatch(1);
+            Future<Integer> last = workers.submit(new Callable<Integer>() {
+                /** Reads past the first fragment and reports errors separately from EOF. / 첫 조각 뒤까지 읽고 오류를 EOF와 구분한다. */
+                public Integer call() throws Exception {
+                    DataInputStream stream = new DataInputStream(result.input);
+                    byte[] received = new byte[prefix.length];
+                    stream.readFully(received);
+                    Check.equal(81, received[received.length - 1] & 0xff, "disk-backed prefix read during transfer");
+                    readPrefix.countDown();
+                    try {
+                        return Integer.valueOf(stream.read());
+                    } catch (IOException e) {
+                        return Integer.valueOf(-2);
+                    }
+                }
+            });
+            Check.isTrue(readPrefix.await(8, TimeUnit.SECONDS), "prefix can be read while the server holds back the tail");
+            Check.isTrue(result.finished.getCount() == 1 && !last.isDone(), "neither the fetch nor the final read has ended");
+            if (cancel) {
+                final PageResources page = resources;
+                workers.execute(new Runnable() {
+                    /** Cancels the page while the reader is waiting. / 판독기가 기다리는 동안 페이지를 취소한다. */
+                    public void run() {
+                        page.close();
+                    }
+                });
+                Check.equal(-2, last.get(8, TimeUnit.SECONDS).intValue(), "cancel wakes the reader before server finishes");
+                Check.equal(1L, result.finished.getCount(), "cancel suppresses the terminal result");
+            } else {
+                sendTail.countDown();
+                Check.equal(truncate ? -2 : 42, last.get(8, TimeUnit.SECONDS).intValue(), "read receives an error or the final byte");
+                Check.isTrue(result.finished.await(8, TimeUnit.SECONDS), "completion callback arrives");
+                Check.equal(truncate, result.error != null, "the fetch also distinguishes truncation from success");
+                if (!truncate) {
+                    Check.equal(-1, result.input.read(), "EOF only after success");
+                    Check.equal((long) prefix.length + 1, result.data.length(), "final body owns the same complete spool");
+                }
+            }
+        } finally {
+            sendTail.countDown();
+            if (result.input != null) {
+                result.input.close();
+            }
+            if (resources != null) {
+                resources.close();
+            }
+            if (result.data != null) {
+                result.data.release();
+            }
+            workers.shutdownNow();
+            workers.awaitTermination(10, TimeUnit.SECONDS);
+            server.stop();
+        }
+    }
+
+    /** Records notifications from the fetch thread. / 가져오기 스레드에서 받은 통지를 보관한다. */
+    private static final class AudioReceiver implements MediaRequestSource.StreamingAudioCallback {
+        /** Signals receipt of the headers and reader. / 헤더와 판독기가 도착했음을 알린다. */
+        final CountDownLatch started = new CountDownLatch(1);
+        /** Signals receipt of the terminal result. / 최종 결과가 도착했음을 알린다. */
+        final CountDownLatch finished = new CountDownLatch(1);
+        /** Early body reader. / 수신 중 본문 판독기. */
+        volatile InputStream input;
+        /** Declared size or -1. / 선언한 크기 또는 -1. */
+        long length;
+        /** MIME type received with the reader. / 판독기와 함께 받은 MIME 타입. */
+        String mime;
+        /** Final owned resource. / 최종 소유 리소스. */
+        volatile MediaData data;
+        /** Fetch error, if any. / 가져오기 오류가 있으면 오류 메시지. */
+        String error;
+
+        /** Creates the receiver. / 받는 쪽을 만든다. */
+        AudioReceiver() {
+        }
+
+        /** Stores the early reader and response information. / 수신 중 판독기와 응답 정보를 보관한다. */
+        public void startedAudio(InputStream input, long expectedLength, String mimeType) {
+            this.input = input;
+            length = expectedLength;
+            mime = mimeType;
+            started.countDown();
+        }
+
+        /** This fixture observes the actual read. / 이 시험에서는 데이터를 실제로 읽어 진행을 확인한다. */
+        public void progress(long received, long total) {
+        }
+
+        /** The page uses the owned audio result overload. / 페이지에서는 오디오 소유권을 넘기는 오버로드를 사용한다. */
+        public void done(byte[] data, String mimeType, String error) {
+            doneAudio(null, mimeType, error);
+        }
+
+        /** Stores the terminal result. / 최종 결과를 보관한다. */
+        public void doneAudio(MediaData data, String mimeType, String error) {
+            this.data = data;
+            this.error = error;
+            finished.countDown();
+        }
     }
 
     /**

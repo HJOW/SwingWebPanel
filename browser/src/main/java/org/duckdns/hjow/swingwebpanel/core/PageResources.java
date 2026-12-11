@@ -706,7 +706,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         Thread thread = new Thread(new Runnable() {
             /** Fetches the resource and reports the result. / 리소스를 가져와 결과를 알린다. */
             public void run() {
-                AudioBody audio = callback instanceof MediaRequestSource.AudioCallback ? new AudioBody() : null;
+                AudioBody audio = callback instanceof MediaRequestSource.AudioCallback ? new AudioBody(callback, token) : null;
                 byte[] data = null;
                 MediaData encoded = null;
                 String mime = null;
@@ -747,6 +747,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
                 } finally {
                     if (audio != null) {
                         audio.discard();
+                        token.removeHook(audio);
                     }
                     cancel.removeHook(link);
                 }
@@ -782,13 +783,29 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
     /**
      * Chooses the audio body destination after headers arrive. / 헤더가 도착한 뒤 오디오 본문의 저장소를 정한다.
      */
-    private static final class AudioBody implements ResponseHandler {
+    private static final class AudioBody implements ResponseHandler, CancelToken.Hook {
 
         /** Body spool for the actual response, if selected. / 선택된 경우 실제 응답의 본문 스풀. */
-        private MediaSpool spool;
+        private volatile MediaSpool spool;
 
-        /** Creates the per-request handler. / 요청별 처리기를 만든다. */
-        AudioBody() {
+        /** Request cancellation, linked to the page. / 페이지에도 연결된 요청 취소 토큰. */
+        private final CancelToken token;
+
+        /** Callback requesting an early reader, or null. / 수신 중 판독기를 요청하는 콜백 또는 null. */
+        private final MediaRequestSource.StreamingAudioCallback streaming;
+
+        /** Creates the per-request handler. / 요청별 처리기를 만든다.
+         * @param callback request receiver / 요청 결과를 받는 쪽
+         * @param token request cancellation / 요청 취소 토큰
+         */
+        AudioBody(MediaRequestSource.Callback callback, CancelToken token) {
+            this.token = token;
+            streaming = callback instanceof MediaRequestSource.StreamingAudioCallback
+                    ? (MediaRequestSource.StreamingAudioCallback) callback : null;
+            // 전송 계층의 취소 훅보다 먼저 등록해 연결을 닫기 전에 판독기를 깨운다.
+            if (streaming != null) {
+                token.addHook(this);
+            }
         }
 
         /**
@@ -799,6 +816,10 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
          */
         public OutputStream onResponse(ResourceResponse head) throws IOException {
             discard();
+            // 재검증 응답에는 본문이 없으며 캐시가 실제 사용할 응답을 다시 알려 준다.
+            if (head.getStatus() == 304) {
+                return null;
+            }
             long size = head.getDeclaredLength();
             String encoding = head.getHeader("Content-Encoding");
             boolean uncompressed = encoding == null || encoding.trim().length() == 0 || "identity".equalsIgnoreCase(encoding.trim());
@@ -809,7 +830,20 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
                 return null;
             }
             spool = new MediaSpool();
+            // 수신 중 읽을 때는 네트워크 읽기가 끝나기 전에도 취소가 대기 중인 판독기를 깨워야 한다.
+            if (streaming != null) {
+                token.throwIfCancelled();
+                streaming.startedAudio(spool.openStream(), uncompressed && size >= 0 ? size : -1, head.getMimeType());
+            }
             return spool;
+        }
+
+        /** Drops the pending input from the cancelling thread. / 취소 스레드에서 미완성 입력을 없앤다. */
+        public void onCancel() {
+            MediaSpool pending = spool;
+            if (pending != null) {
+                pending.discard();
+            }
         }
 
         /**

@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import java.io.InputStream;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 
 /**
@@ -73,6 +74,27 @@ public interface MediaRequestSource {
          * @param error failure text or null / 실패 설명 또는 null
          */
         void doneAudio(MediaData data, String mimeType, String error);
+    }
+
+    /**
+     * Accepts an early reader for a response backed by a spool. The final audio result is delivered as usual.
+     * <p>
+     * 스풀을 사용하는 본문을 수신 중에 읽는 판독기를 받는다. 오디오의 최종 결과도 그대로 전달된다.
+     */
+    interface StreamingAudioCallback extends AudioCallback {
+        /**
+         * Receives a reader before the response body is copied. Read on another thread and close it when finished.
+         * Cancellation or network failure unblocks reads with an input error. On success the reader is valid until
+         * the final data is released. A response kept entirely in the regular memory cache path may omit this callback.
+         * <p>
+         * 응답 본문을 복사하기 전에 판독기를 받는다. 다른 스레드에서 읽고 다 쓰면 닫는다.
+         * 취소 또는 네트워크 실패 시 대기 중인 읽기는 입력 오류로 끝난다. 성공하면 최종 데이터를 해제할 때까지 읽을 수 있다.
+         * 일반 메모리 캐시 경로만 사용하는 응답은 이 콜백을 생략할 수 있다.
+         * @param input the body reader / 본문 판독기
+         * @param expectedLength declared decoded length, or -1 when unknown / 선언된 디코딩 후 길이. 모르면 -1
+         * @param mimeType the response MIME type / 응답 MIME 타입
+         */
+        void startedAudio(InputStream input, long expectedLength, String mimeType);
     }
 
     /**
