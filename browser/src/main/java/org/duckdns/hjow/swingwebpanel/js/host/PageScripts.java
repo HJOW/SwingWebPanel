@@ -773,14 +773,13 @@ public final class PageScripts {
     }
 
     /**
-     * Claims the declarative refresh of the document: true for the first claim, false afterwards (only the first
-     * <code>meta http-equiv=refresh</code> of a document counts).
+     * Claims the document's first declarative refresh for the HTTP header or a dynamically inserted <code>meta</code> element.
      * <p>
-     * 문서의 선언적 새로고침을 차지한다: 첫 요청은 true, 그 뒤는 false(문서의 첫 <code>meta http-equiv=refresh</code> 만 센다).
+     * HTTP 헤더나 삽입된 <code>meta</code> 요소가 문서의 첫 선언적 새로고침을 차지하게 한다.
      *
      * @return true if this is the first claim / 첫 요청이면 true
      */
-    boolean claimDeclarativeRefresh() {
+    public boolean claimDeclarativeRefresh() {
         if (declarativeRefresh) {
             return false;
         }
@@ -789,9 +788,9 @@ public final class PageScripts {
     }
 
     /**
-     * Whether the document already started a declarative refresh (<code>meta http-equiv=refresh</code>); only the first counts.
+     * Whether the document already reserved a declarative refresh.
      * <p>
-     * 문서가 이미 선언적 새로고침(<code>meta http-equiv=refresh</code>)을 시작했는지 여부. 첫 것만 센다.
+     * 문서가 이미 선언적 새로고침을 예약했는지 여부.
      */
     private boolean declarativeRefresh;
 

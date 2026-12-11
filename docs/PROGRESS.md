@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-03 HTTP Refresh 응답 헤더 (2026-12-12) ===
+현재 작업 번호: P35-03 완료.
+완료한 내용: 최종 HTTP 응답의 Refresh로 문서 로드 뒤 이력 항목을 교체한다. 응답 URL 기준 주소, 선언적 이동 우선순위, 샌드박스 안의 자체 프레임 갱신, 탐색 시 타이머 취소를 처리한다.
+변경 파일: MetaRefresh, NetworkPageLoader, PageSnapshot, ParsingPageLoader, HtmlPageDocument, PageScripts, MetaRefreshIntegrationTest와 기능·진행 문서.
+검증 결과: JDK/JRE 6u45에서 헤더 사례 7건을 포함한 MetaRefreshIntegrationTest 17건, MetaRefreshTest 2건과 혼합 문서 갱신 1건이 통과했다. 소스 검사 7개 파일 위반 0건.
+미해결 사항: LEG-15의 default-style과 기능 표의 다른 잔여 동작. set-cookie 프라그마 무시는 HTML 규격에 따른다.
+다음 작업 번호: P35의 VID-02 영상 자막 합성.
+
 === P34-04-b AV1·VP9 선택 CPU 비디오 전체 배포 검증 (2026-12-12) ===
 현재 작업 번호: P34의 선정 범위 완료.
 완료한 내용: 선택 비디오 JAR에서 두 코덱의 키·인터 프레임, 탐색, 숨은 참조, 음성 시간축 및 미지원 대체 표시를 검증했다. 다중 타일 열과 두 타일 행의 참조 출력도 확인했다.
@@ -3155,6 +3163,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-03 HTTP Refresh 응답 헤더
+
+- 최종 응답의 주소를 기준으로 선언적 갱신을 예약한다. 로드 대기, 이력 교체, 잘못된 헤더 뒤의 마크업, 프레임과 취소를 JRE 6u45에서 확인했다. [상세 결과](progress/legacy.md#p35-03-http-refresh-응답-헤더-2026-12-12)
 
 ### 2026-12-11 · P22-16 현재 배포 범위 대조
 

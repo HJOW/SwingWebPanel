@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
+
 /**
  * The timed redirect of a <code>&lt;meta http-equiv="refresh" content="..."&gt;</code> element (HTML5 REC 2014-10-28 section 4.2.5.3,
  * "Refresh state", https://www.w3.org/TR/2014/REC-html5-20141028/document-metadata.html#attr-meta-http-equiv-refresh, retrieved
@@ -12,7 +14,7 @@ package org.duckdns.hjow.swingwebpanel.core;
  * <code>&lt;meta http-equiv="refresh" content="..."&gt;</code> 요소의 예약된 이동(HTML5 REC 2014-10-28 §4.2.5.3 "Refresh state"). <code>content</code> 의 값은 초 수이고
  * 그 뒤에 <code>;</code> 나 <code>,</code>, <code>url=</code>, 따옴표가 있거나 없는 주소가 올 수 있다. 주소가 없으면 페이지를 다시 읽는다. 해석은 규격의 알고리즘을
  * 한 단계씩 따르므로 적합성 규칙이 허용하는 것보다 훨씬 많이 받아들이며(<code>1.5; URL = 'a.html'</code>, 구분자 뒤가 <code>url=</code> 이 아니라서 다시 읽기가 되는
- * <code>3;a.html</code>), 숫자가 없는 값은 무시한다.
+ * <code>3;a.html</code>), 숫자가 없는 값은 무시한다. HTTP Refresh 응답 헤더는 WHATWG HTML §7.8의 해석 규칙을 사용한다.
  */
 final class MetaRefresh {
 
@@ -24,11 +26,14 @@ final class MetaRefresh {
     private final int seconds;
 
     /**
-     * The address as written, or null for the address of the current page.
+     * The header's absolute address or the address written in markup. Null represents a markup reload.
      * <p>
-     * 쓰인 대로의 주소. 현재 페이지의 주소이면 null.
+     * 헤더의 절대 주소 또는 마크업에 쓰인 주소. 마크업이 현재 페이지를 다시 읽게 하면 null.
      */
     private final String url;
+
+    /** Whether the redirect comes from the response header. / 응답 헤더가 요청한 이동인지 여부. */
+    private final boolean fromHeader;
 
     /**
      * Creates the result.
@@ -37,10 +42,12 @@ final class MetaRefresh {
      *
      * @param seconds the seconds / 초
      * @param url     the address as written or null / 쓰인 대로의 주소 또는 null
+     * @param fromHeader whether the response header requested it / 응답 헤더가 요청했는지 여부
      */
-    private MetaRefresh(int seconds, String url) {
+    private MetaRefresh(int seconds, String url, boolean fromHeader) {
         this.seconds = seconds;
         this.url = url;
+        this.fromHeader = fromHeader;
     }
 
     /**
@@ -55,14 +62,20 @@ final class MetaRefresh {
     }
 
     /**
-     * Returns the address as written (it is resolved against the base URL of the document when the refresh is scheduled).
+     * Returns the resolved HTTP destination or the original markup reference.
      * <p>
-     * 쓰인 대로의 주소를 반환한다(예약할 때 문서의 기준 URL 로 해석한다).
+     * 해석된 HTTP 대상 또는 마크업에 쓰인 주소를 반환한다.
      *
      * @return the address, or null for the page itself / 주소. 페이지 자신이면 null
      */
     String getUrl() {
         return url;
+    }
+
+    /** Tells whether the redirect came from HTTP. / HTTP가 요청한 이동인지 반환한다.
+     * @return true for a response header / 응답 헤더가 요청했으면 true */
+    boolean isFromHeader() {
+        return fromHeader;
     }
 
     /**
@@ -74,9 +87,21 @@ final class MetaRefresh {
      * @return the result, or null if the value has no number and so no refresh / 결과. 숫자가 없어 새로고침이 없으면 null
      */
     static MetaRefresh parse(String content) {
+        return parse(content, null);
+    }
+
+    /**
+     * Parses a response header and resolves its destination before markup changes the document base URL.
+     * <p>응답 헤더를 해석하고 마크업이 문서의 기준 URL을 바꾸기 전에 대상 주소를 확정한다.
+     * @param content response header value / 응답 헤더 값
+     * @param responseUrl final HTTP response URL, or null for the HTML5 2014 markup syntax / 최종 HTTP 응답 URL. HTML5 2014 마크업 문법이면 null
+     * @return the valid redirect, or null / 유효한 이동. 없으면 null
+     */
+    static MetaRefresh parse(String content, String responseUrl) {
         if (content == null || content.length() == 0) {
             return null;
         }
+        boolean header = responseUrl != null;
         int n = content.length();
         int pos = skipSpace(content, 0);
         long time = 0;
@@ -87,31 +112,33 @@ final class MetaRefresh {
             digits++;
             pos++;
         }
-        if (digits == 0) {
+        if (digits == 0 && (!header || pos >= n || content.charAt(pos) != '.')) {
             return null;
         }
         // 숫자와 "." 로 된 나머지(소수 부분)는 버린다.
         while (pos < n && ((content.charAt(pos) >= '0' && content.charAt(pos) <= '9') || content.charAt(pos) == '.')) {
             pos++;
         }
-        pos = skipSpace(content, pos);
-        if (pos >= n || (content.charAt(pos) != ';' && content.charAt(pos) != ',')) {
-            return new MetaRefresh((int) time, null);
-        }
-        pos = skipSpace(content, pos + 1);
-        // "url" 은 대소문자를 구분하지 않고 한 글자씩 읽으며 하나라도 다르면 현재 페이지를 다시 읽는다.
-        String word = "url";
-        for (int i = 0; i < word.length(); i++) {
-            if (pos >= n || Character.toLowerCase(content.charAt(pos)) != word.charAt(i)) {
-                return new MetaRefresh((int) time, null);
-            }
-            pos++;
+        // HTTP 헤더에서는 시간 바로 뒤의 문자로 공백과 두 구분자만 허용한다.
+        if (header && pos < n && !isSpace(content.charAt(pos)) && !isSeparator(content.charAt(pos))) {
+            return null;
         }
         pos = skipSpace(content, pos);
-        if (pos >= n || content.charAt(pos) != '=') {
-            return new MetaRefresh((int) time, null);
+        if (pos == n) {
+            return new MetaRefresh((int) time, responseUrl, header);
         }
-        pos = skipSpace(content, pos + 1);
+        if (isSeparator(content.charAt(pos))) {
+            pos = skipSpace(content, pos + 1);
+        } else if (!header) {
+            return new MetaRefresh((int) time, null, false);
+        }
+        // 헤더는 url=을 생략할 수 있고, 기존 마크업 해석에서는 접두사가 없으면 현재 주소를 다시 읽는다.
+        int equals = content.regionMatches(true, pos, "url", 0, 3) ? skipSpace(content, pos + 3) : n;
+        if (equals < n && content.charAt(equals) == '=') {
+            pos = skipSpace(content, equals + 1);
+        } else if (!header || pos == n) {
+            return new MetaRefresh((int) time, responseUrl, header);
+        }
         char quote = 0;
         if (pos < n && (content.charAt(pos) == '\'' || content.charAt(pos) == '"')) {
             quote = content.charAt(pos);
@@ -139,7 +166,26 @@ final class MetaRefresh {
                 clean.append(c);
             }
         }
-        return new MetaRefresh((int) time, clean.toString());
+        String target = clean.toString();
+        // 유효한 HTTP 대상만 첫 번째 예약 이동을 차지하도록 먼저 검사한다.
+        if (header) {
+            try {
+                target = UrlUtil.resolve(responseUrl, target);
+                if (!NavigationPolicy.allowed(responseUrl, target)) {
+                    return null;
+                }
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+        return new MetaRefresh((int) time, target, header);
+    }
+
+    /** Checks the optional separator after the delay. / 지연 시간 뒤의 선택 구분자인지 확인한다.
+     * @param c next character / 다음 문자
+     * @return true for semicolon or comma / 세미콜론이나 쉼표이면 true */
+    private static boolean isSeparator(char c) {
+        return c == ';' || c == ',';
     }
 
     /**

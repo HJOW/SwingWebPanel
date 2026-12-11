@@ -86,6 +86,14 @@ JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통
 - 시험: `LegacyFormCompatTest` 7(Document 폼 컬렉션, Document 이름 프로퍼티, 라이브와 가리지 않음, 컨트롤 name/id, window 이름 접근, input type, isindex) + `ImageButtonIntegrationTest` 2. JS 전체(`org.duckdns.hjow.swingwebpanel.js`) 943건 통과(전역 객체 변경 후).
 - 한계: **`input type=image` 의 `src` 그림을 읽지도 그리지도 않는다**(`ImageLoads` 가 `img` 만 추적하고 `ControlPainter` 가 이미지 버튼을 대체 텍스트 단추로 그린다). 좌표 제출은 클릭의 `offsetX/offsetY` 를 쓴다. `document.all`, `document.layers`, `window.event` 같은 IE/Netscape 비표준은 없다.
 
+### P35-03 HTTP Refresh 응답 헤더 (2026-12-12)
+
+HTML Living Standard §7.8 및 공통 선언적 갱신 절차를 적용했다. 두 절은 `tools/webfetch`와 Zulu JRE 25로 2026-12-12에 조회했다. 서버 수정 시각은 각각 2026-12-11 13:22:15 및 13:22:13 UTC였다. [Refresh 응답 헤더](https://html.spec.whatwg.org/multipage/speculative-loading.html#the-refresh-header) · [공통 처리 절차](https://html.spec.whatwg.org/multipage/semantics.html#shared-declarative-refresh-steps)
+
+`NetworkPageLoader`는 최종 HTTP 응답의 `Refresh`를 해석한다. 상대 주소의 기준은 응답 URL이다. 목적지가 생략되면 응답 URL을 다시 읽고, 금지 스킴이나 잘못된 헤더는 무시한다. `PageSnapshot`에 예약 정보를 보관하며 `ParsingPageLoader`에서 마크업과 스크립트가 삽입한 `meta`보다 우선해 예약한다. 기존 문서 타이머는 스크립트 설정과 무관하게 리소스와 프레임 로드를 기다린다. 프레임 응답에서는 자기 프레임을 이동시키고, 문서 교체 시 예약이 취소된다.
+
+JRE 6u45에서 `MetaRefreshIntegrationTest`에 추가한 일곱 사례로 최종 응답 URL, 이력 교체, 스크립트 삽입 우선순위, 잘못된 헤더, 주소 없는 다시 읽기, 샌드박스 자체 프레임, 하위 프레임 대기와 취소를 확인했다. 소스 검사 7개 파일의 위반은 없었다.
+
 ### LEG-15 링크/메타 호환(커밋 337, 339)
 
 규격: HTML5 REC 2014-10-28 [§4.2.5.3 Pragma directives(Refresh state)](https://www.w3.org/TR/2014/REC-html5-20141028/document-metadata.html), §4.2.3 base, §4.2.4 link, §4.5.1 a, §4.11.1 script(조회 2026-11-17).

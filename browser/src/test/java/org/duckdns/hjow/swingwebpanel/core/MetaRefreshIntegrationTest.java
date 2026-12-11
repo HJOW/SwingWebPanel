@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Vector;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -354,5 +356,143 @@ public class MetaRefreshIntegrationTest {
         Check.isTrue(await(q, server.url("/sandboxed"), 30000), "loaded");
         Thread.sleep(1500);
         Check.equal(before, server.count("/b"), "the sandboxed frame did not refresh");
+    }
+
+    /** Uses the final response URL and the header's precedence over markup. / 최종 응답 URL과 마크업보다 빠른 헤더의 우선순위를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHeaderWinsAndUsesTheFinalResponseUrl() throws Exception {
+        server.routeFixed("/first-hop", TestHttpServer.Response.redirect(302, "/path/final").header("Refresh", "0;url=/c"));
+        server.routeFixed("/path/final", TestHttpServer.Response.html("<!doctype html><base href='/elsewhere/'>"
+                + "<meta http-equiv='refresh' content='0;url=/c'><p>body</p>").header("rEfReSh", ".5, 'target' suffix"));
+        server.routeFixed("/path/target", TestHttpServer.Response.html("<!doctype html><p>target</p>"));
+        SwingWebPanel p = panel();
+        p.setJavascriptEnabled(false);
+        p.setPage(server.url("/first-hop"));
+        Check.isTrue(await(p, server.url("/path/target"), 5000), "the header resolved from the final HTTP URL: " + p.getPage());
+        Check.equal(2, p.getHistories().size(), "one history entry after both redirects");
+        Check.equal(server.url("/path/target"), p.getHistories().get(1), "the header replaced the entry");
+        Check.equal(0, server.count("/c"), "intermediate response header and markup both lost");
+    }
+
+    /** Keeps the first reservation when script inserts a second refresh. / 스크립트가 새 meta를 삽입해도 우선 예약을 유지한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHeaderWinsAgainstAnInsertedMeta() throws Exception {
+        server.routeFixed("/header-dynamic", TestHttpServer.Response.html("<!doctype html><script>"
+                + "document.addEventListener('DOMContentLoaded',function(){var m=document.createElement('meta');"
+                + "m.httpEquiv='refresh';m.content='0;url=/c';document.head.appendChild(m);sessionStorage.setItem('inserted','yes')});"
+                + "</script><p>body</p>").header("Refresh", "1 /b"));
+        SwingWebPanel p = panel();
+        p.setPage(server.url("/header-dynamic"));
+        Check.isTrue(await(p, server.url("/b"), 5000), "the header won over the inserted element: " + p.getPage());
+        Check.equal("yes", stored(p, "inserted"), "the element was inserted");
+        Check.equal(0, server.count("/c"), "no request for the second destination");
+    }
+
+    /** Allows a markup refresh when the header is malformed or forbidden. / 헤더가 잘못됐거나 차단된 경우 마크업의 이동을 허용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testMalformedAndForbiddenHeadersGiveWayToMarkup() throws Exception {
+        String markup = "<!doctype html><meta http-equiv='refresh' content='0;url=/b'>";
+        server.routeFixed("/header-malformed", TestHttpServer.Response.html(markup).header("Refresh", "0seconds;url=/c"));
+        server.routeFixed("/header-forbidden", TestHttpServer.Response.html(markup).header("Refresh", "0;url=file:///c:/never.html"));
+        String[] starts = { "/header-malformed", "/header-forbidden" };
+        // 두 헤더 모두 마크업의 올바른 예약을 가로막지 않아야 한다.
+        for (String start : starts) {
+            SwingWebPanel p = panel();
+            p.setPage(server.url(start));
+            Check.isTrue(await(p, server.url("/b"), 5000), "markup redirected for " + start + ": " + p.getPage());
+        }
+        Check.equal(0, server.count("/c"), "malformed address was unused");
+    }
+
+    /** Applies a response header inside a frame without scripts. / 스크립트 없는 프레임에서도 응답 헤더를 적용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHeaderInASandboxedFrame() throws Exception {
+        server.routeFixed("/header-frame", TestHttpServer.Response.html("<!doctype html><iframe sandbox src='/header/plain'></iframe>"));
+        server.routeFixed("/header/plain", TestHttpServer.Response.ok("text/plain", "body").header("Refresh", "0;url=/b"));
+        SwingWebPanel p = panel();
+        p.setPage(server.url("/header-frame"));
+        Check.isTrue(await(p, server.url("/header-frame"), 5000), "parent loaded");
+        long end = System.currentTimeMillis() + 5000;
+        // 자식의 대상 문서 요청을 기다린다.
+        while (server.count("/b") == 0 && System.currentTimeMillis() < end) {
+            Thread.sleep(20);
+        }
+        Check.equal(1, server.count("/b"), "child requested the target");
+        Check.equal(server.url("/header-frame"), p.getPage(), "the parent remained in place");
+        Check.equal(2, p.getHistories().size(), "only the parent appears in the panel history");
+    }
+
+    /** Reloads the same URL when a header supplies only the delay. / 헤더에 지연 시간만 있으면 같은 URL을 다시 읽는다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHeaderWithoutAnAddressReloadsTheActualPage() throws Exception {
+        server.route("/header-reload", new TestHttpServer.Handler() {
+            /** Serves a single reload and then a settled document. / 한 번만 다시 읽고 이후에는 완료된 문서를 제공한다.
+             * @param request navigation request / 이동 요청
+             * @return the response / 응답 */
+            public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                if (server.count("/header-reload") == 1) {
+                    return TestHttpServer.Response.html("<!doctype html><base href='/c'><p>before</p>").header("Refresh", "0");
+                }
+                return TestHttpServer.Response.html("<!doctype html><p>after</p>");
+            }
+        });
+        SwingWebPanel p = panel();
+        p.setPage(server.url("/header-reload"));
+        long end = System.currentTimeMillis() + 5000;
+        // 같은 주소의 새 응답 본문이 확정될 때까지 기다린다.
+        while (p.getContent().indexOf("<p>after</p>") < 0 && System.currentTimeMillis() < end) {
+            Thread.sleep(20);
+        }
+        Check.isTrue(p.getContent().indexOf("<p>after</p>") >= 0, "loaded the second response");
+        Check.equal(2, server.count("/header-reload"), "the same URL was requested twice");
+        Check.equal(0, server.count("/c"), "the base element did not change the reload URL");
+        Check.equal(2, p.getHistories().size(), "the reload replaced its existing history entry");
+    }
+
+    /** Waits for an unfinished frame even when scripting is off. / 스크립트가 꺼져 있어도 끝나지 않은 프레임을 기다린다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHeaderWaitsForFrameLoadWithoutScripts() throws Exception {
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CountDownLatch finish = new CountDownLatch(1);
+        server.routeFixed("/header-wait", TestHttpServer.Response.html("<!doctype html><iframe src='/held-frame'></iframe>")
+                .header("Refresh", "0;url=/b"));
+        server.route("/held-frame", new TestHttpServer.Handler() {
+            /** Holds the response until the test checks for early navigation. / 조기 이동을 점검할 때까지 응답을 보류한다.
+             * @param request frame request / 프레임 요청
+             * @return the frame document / 프레임 문서 */
+            public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                entered.countDown();
+                try {
+                    finish.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return TestHttpServer.Response.html("<!doctype html><p>child</p>");
+            }
+        });
+        SwingWebPanel p = panel();
+        p.setJavascriptEnabled(false);
+        p.setPage(server.url("/header-wait"));
+        try {
+            Check.isTrue(entered.await(5, TimeUnit.SECONDS), "child started loading");
+            Thread.sleep(350);
+            Check.equal(0, server.count("/b"), "the pending frame held the redirect");
+        } finally {
+            finish.countDown();
+        }
+        Check.isTrue(await(p, server.url("/b"), 5000), "refresh happened after the child loaded");
+    }
+
+    /** Cancels a pending header redirect when the page is left. / 페이지를 떠나면 아직 실행되지 않은 헤더의 이동을 취소한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testLeavingThePageCancelsTheHeader() throws Exception {
+        server.routeFixed("/header-cancel", TestHttpServer.Response.html("<!doctype html><p>wait</p>").header("Refresh", "1;url=/b"));
+        SwingWebPanel p = panel();
+        p.setPage(server.url("/header-cancel"));
+        Check.isTrue(await(p, server.url("/header-cancel"), 5000), "source loaded");
+        p.setPage(server.url("/c"));
+        Check.isTrue(await(p, server.url("/c"), 5000), "left the source");
+        Thread.sleep(1300);
+        Check.equal(0, server.count("/b"), "the pending request was canceled");
     }
 }

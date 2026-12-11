@@ -36,7 +36,7 @@ public final class HtmlPageDocument implements PageDocument {
     /** Shared parser/drawing state, optional for standalone loaders. / 파서·그리기 공유 상태이며 독립 로더에서는 선택 사항. */
     private final PagePresentation presentation;
 
-    /** The timed redirect of a <code>meta http-equiv=refresh</code> element, or null. / <code>meta http-equiv=refresh</code> 요소의 예약된 이동. 없으면 null. */
+    /** The timed redirect from HTTP or a <code>meta</code> element, or null. / HTTP 또는 <code>meta</code> 요소의 예약된 이동. 없으면 null. */
     private volatile MetaRefresh metaRefresh;
     /** The session that carries out the timed redirect of a top-level document. / 최상위 문서의 예약된 이동을 수행하는 세션. */
     private volatile BrowserSession metaSession;
@@ -123,9 +123,9 @@ public final class HtmlPageDocument implements PageDocument {
     }
 
     /**
-     * Gives the document the timed redirect of its <code>meta http-equiv=refresh</code> element; it starts when the page is confirmed.
+     * Gives the document a timed redirect from HTTP or markup; it starts when the page is confirmed.
      * <p>
-     * 문서에 <code>meta http-equiv=refresh</code> 요소의 예약된 이동을 준다. 페이지가 확정되면 시작한다.
+     * HTTP 또는 마크업의 예약된 이동을 문서에 준다. 페이지가 확정되면 시작한다.
      *
      * @param refresh the redirect / 이동
      * @param session the session that navigates a top-level document / 최상위 문서를 이동시키는 세션
@@ -138,15 +138,12 @@ public final class HtmlPageDocument implements PageDocument {
     }
 
     /**
-     * Starts the timed redirect of a <code>meta http-equiv=refresh</code> element (HTML5 2014 section 4.2.5.3): when the document has
-     * loaded completely and the seconds of the element have passed, the browsing context navigates to the address of the element, with
-     * replacement of the history entry, or to the page itself if the element has no address. The redirect is not done while the
-     * document is sandboxed without <code>allow-scripts</code> (the sandboxed automatic features flag), for an address that the scheme
-     * policy blocks, nor after the document was disposed; it does not depend on the JavaScript setting.
+     * Starts the timed redirect after the document finishes loading, replacing the history entry when the wait ends.
+     * The sandboxed automatic features flag applies to markup redirects. Both sources obey the navigation scheme policy
+     * and work independently of the JavaScript setting.
      * <p>
-     * <code>meta http-equiv=refresh</code> 요소의 예약된 이동을 시작한다(HTML5 2014 §4.2.5.3): 문서가 완전히 로드되고 요소의 초가 지나면 브라우징 문맥이 이력 항목을 바꾸며
-     * 요소의 주소로, 주소가 없으면 페이지 자신으로 이동한다. <code>allow-scripts</code> 없이 샌드박스된 문서(샌드박스된 자동 기능 플래그), 스킴 정책이 막는 주소, 문서를 폐기한 뒤에는
-     * 이동하지 않는다. JavaScript 설정과 무관하다.
+     * 문서 로드가 끝나면 예약된 이동의 시간을 세기 시작하고, 시간이 지나면 이력 항목을 바꾼다.
+     * 마크업의 이동에는 샌드박스의 자동 기능 제한을 적용한다. 어느 출처든 이동 스킴 정책을 따른다. JavaScript 설정과 무관하다.
      */
     private void startMetaRefresh() {
         final MetaRefresh refresh = metaRefresh;
@@ -155,7 +152,7 @@ public final class HtmlPageDocument implements PageDocument {
             return;
         }
         FrameContext frame = metaFrame;
-        if (frame != null && frame.flags().isSandboxed() && !frame.flags().allowsScripts()) {
+        if (!refresh.isFromHeader() && frame != null && frame.flags().isSandboxed() && !frame.flags().allowsScripts()) {
             return;
         }
         final javax.swing.Timer timer = new javax.swing.Timer(100, null);
@@ -178,7 +175,8 @@ public final class HtmlPageDocument implements PageDocument {
                     return;
                 }
                 if (!waiting) {
-                    if (!isLoadComplete()) {
+                    // 스크립트가 꺼져 있어도 문서와 프레임의 리소스가 끝날 때까지 기다린다.
+                    if (!isLoadComplete() || presentation != null && presentation.hasPendingResources()) {
                         timer.restart();
                         return;
                     }
@@ -211,8 +209,12 @@ public final class HtmlPageDocument implements PageDocument {
         String current = doc.getUrl();
         String target;
         try {
-            target = refresh.getUrl() == null ? current : UrlUtil.resolve(doc.getBaseUri() != null && doc.getBaseUri().length() > 0 ? doc.getBaseUri() : current,
-                    refresh.getUrl());
+            if (refresh.isFromHeader()) {
+                target = refresh.getUrl();
+            } else {
+                String base = doc.getBaseUri();
+                target = refresh.getUrl() == null ? current : UrlUtil.resolve(base != null && base.length() > 0 ? base : current, refresh.getUrl());
+            }
         } catch (RuntimeException e) {
             // 해석할 수 없는 주소는 이동하지 않는다.
             return;

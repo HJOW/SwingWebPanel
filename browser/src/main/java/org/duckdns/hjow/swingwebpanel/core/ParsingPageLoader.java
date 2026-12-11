@@ -218,19 +218,25 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         String content = snapshot.getContent() == null ? "" : snapshot.getContent();
         String url = snapshot.getBaseUrl() != null ? snapshot.getBaseUrl() : snapshot.getUrl();
         final String[] title = new String[1];
+        MetaRefresh responseRefresh = snapshot.getHttpRefresh();
+        boolean hasHttpRefresh = responseRefresh != null;
         HtmlPageDocument document;
         if ("text/html".equals(mime)) {
-            document = parseHtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests);
+            document = parseHtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, hasHttpRefresh);
         } else if ("text/markdown".equals(mime)) {
             // 원문은 그대로 두고 변환한 HTML 로만 문서를 만든다.
             document = parseHtml(MarkdownConverter.toHtmlDocument(content, null), url, snapshot.getEncoding(), scripting, title, services, request,
-                    requests);
+                    requests, hasHttpRefresh);
         } else if ("text/plain".equals(mime)) {
             document = new HtmlPageDocument(plainTextDocument(content, url), requests);
         } else if ("application/xhtml+xml".equals(mime)) {
-            document = parseXhtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests);
+            document = parseXhtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, hasHttpRefresh);
         } else {
             return snapshot;
+        }
+        // MIME 처리기가 만든 문서에도 HTTP 헤더가 예약한 이동을 설치한다.
+        if (hasHttpRefresh && services != null) {
+            document.setMetaRefresh(responseRefresh, services.session, request == null ? null : request.getFrame());
         }
         PageSnapshot result = snapshot.withDocument(document);
         if (title[0] != null && title[0].length() > 0 && (snapshot.getTitle() == null || snapshot.getTitle().length() == 0)) {
@@ -270,10 +276,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param services optional component services / 선택적 컴포넌트 서비스
      * @param request optional navigation settings / 선택적 이동 설정
      * @param requests copied resource settings / 복사한 리소스 설정
+     * @param hasHttpRefresh whether the response already reserved the redirect / 응답이 이미 이동을 예약했는지 여부
      * @return the document with an optional script host / 선택적 스크립트 호스트를 가진 문서
      */
     private static HtmlPageDocument parseHtml(final String source, String url, String encoding, final boolean scripting, final String[] title,
-            final ScriptServices services, NavigationRequest request, PageRequestContext requests) {
+            final ScriptServices services, NavigationRequest request, PageRequestContext requests, boolean hasHttpRefresh) {
         final Document doc = Document.createHtmlDocument();
         return parseMarkup(doc, new MarkupSource() {
             /**
@@ -291,7 +298,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 parser.run();
                 return true;
             }
-        }, url, encoding, scripting, title, services, request, requests);
+        }, url, encoding, scripting, title, services, request, requests, hasHttpRefresh);
     }
 
     /**
@@ -310,10 +317,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param services  optional component services / 선택적 컴포넌트 서비스
      * @param request   optional navigation settings / 선택적 이동 설정
      * @param requests  copied resource settings / 복사한 리소스 설정
+     * @param hasHttpRefresh whether the response already reserved the redirect / 응답이 이미 이동을 예약했는지 여부
      * @return the document, or the document of an error page / 문서. well-formed 가 아니면 오류 페이지의 문서
      */
     private static HtmlPageDocument parseXhtml(final String source, final String url, String encoding, boolean scripting, final String[] title,
-            ScriptServices services, NavigationRequest request, PageRequestContext requests) {
+            ScriptServices services, NavigationRequest request, PageRequestContext requests, boolean hasHttpRefresh) {
         final Document doc = Document.createXmlDocument(XhtmlParser.CONTENT_TYPE);
         final XhtmlResult[] result = new XhtmlResult[1];
         HtmlPageDocument parsed = parseMarkup(doc, new MarkupSource() {
@@ -331,14 +339,14 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 result[0] = parser.parse(source, url);
                 return result[0].isWellFormed();
             }
-        }, url, encoding, scripting, title, services, request, requests);
+        }, url, encoding, scripting, title, services, request, requests, hasHttpRefresh);
         if (parsed != null) {
             return parsed;
         }
         // 구문 오류가 있는 XHTML 은 HTML 로 복구하지 않고 오류 위치를 보여 주는 페이지를 만든다. 오류 페이지의 스크립트는 실행하지 않는다.
         ErrorPage page = ErrorPageBuilder.xmlParseError(url, result[0].getError());
         title[0] = page.getHeading();
-        return parseHtml(page.getHtml(), url, encoding, false, new String[1], services, request, requests);
+        return parseHtml(page.getHtml(), url, encoding, false, new String[1], services, request, requests, hasHttpRefresh);
     }
 
     /**
@@ -355,10 +363,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param services  optional component services / 선택적 컴포넌트 서비스
      * @param request   optional navigation settings / 선택적 이동 설정
      * @param requests  copied resource settings / 복사한 리소스 설정
+     * @param hasHttpRefresh whether the response already reserved the redirect / 응답이 이미 이동을 예약했는지 여부
      * @return the document, or null if the markup does not make a tree / 문서. 마크업이 트리가 되지 않으면 null
      */
     private static HtmlPageDocument parseMarkup(Document doc, MarkupSource markup, String url, String encoding, boolean scripting, final String[] title,
-            final ScriptServices services, NavigationRequest request, PageRequestContext requests) {
+            final ScriptServices services, NavigationRequest request, PageRequestContext requests, final boolean hasHttpRefresh) {
         doc.setMarkupSupport(new HtmlMarkupSupport());
         CssSelectorEngine.install(doc);
         doc.setScriptingEnabled(scripting);
@@ -396,6 +405,10 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         }
         final PageRuntime runtime = !scripting || services == null ? null
                 : new PageRuntime(services.session, services.fetcher, services.cookies, doc, request, requests, services.view, presentation);
+        // HTTP 헤더가 먼저 예약했으면 스크립트가 삽입한 meta에서도 뒤따르는 예약을 만들지 않는다.
+        if (runtime != null && hasHttpRefresh) {
+            runtime.scripts().claimDeclarativeRefresh();
+        }
         // 프레임의 문서는 파싱하는 동안에도 자기 window 를 가진다. 프레임의 문맥이 알아야 parent.frames[0] 같은 참조가 자기 자신을 가리킨다.
         if (frame != null && runtime != null) {
             frame.parsingStarted(doc, runtime.scripts());
@@ -441,7 +454,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
              * @param content the value of the <code>content</code> attribute / <code>content</code> 속성 값
              */
             public void metaRefresh(String content) {
-                if (refresh[0] == null) {
+                if (!hasHttpRefresh && refresh[0] == null) {
                     refresh[0] = MetaRefresh.parse(content);
                 }
             }

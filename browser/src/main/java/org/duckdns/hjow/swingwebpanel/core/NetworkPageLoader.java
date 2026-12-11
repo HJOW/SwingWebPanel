@@ -23,6 +23,7 @@ import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
 import org.duckdns.hjow.swingwebpanel.net.ResponseHandler;
 import org.duckdns.hjow.swingwebpanel.net.SchemePolicy;
+import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /**
  * The page loader of the component: it connects the navigation machinery to the network layer. Addresses of the kinds http, https, ftp and
@@ -197,6 +198,11 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             throw download[0];
         }
         PageSnapshot loaded = toSnapshot(url, response).withCrossOriginPolicy(CrossOriginPolicy.from(response));
+        String scheme = UrlUtil.getScheme(loaded.getUrl());
+        // 전송에 실패해 만든 페이지와 HTTP가 아닌 응답에서는 선언적 응답 헤더를 적용하지 않는다.
+        if (response.getFailureKind() == FailureKind.NONE && ("http".equals(scheme) || "https".equals(scheme))) {
+            loaded = loaded.withHttpRefresh(MetaRefresh.parse(response.getHeader("Refresh"), loaded.getUrl()));
+        }
         // 리디렉션을 거치지 않은 응답만 폼 제출이 만든 페이지로 기억한다. 리디렉션 뒤의 페이지는 일반 GET 페이지이다.
         if (request.getPost() != null && response.getRedirects().isEmpty() && response.getFailureKind() == FailureKind.NONE) {
             loaded = loaded.withPost(request.getPost());
@@ -217,7 +223,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                 ? PageSnapshot.error(stored.getUrl(), stored.getContent(), stored.getMimeType(), stored.getStatusCode())
                 : PageSnapshot.loaded(stored.getUrl(), stored.getContent(), stored.getMimeType(), stored.getBaseUrl(), stored.getStatusCode());
         return page.withEncoding(stored.getEncoding()).withTitle(stored.getTitle()).withPost(stored.getPost())
-                .withCrossOriginPolicy(stored.getCrossOriginPolicy());
+                .withCrossOriginPolicy(stored.getCrossOriginPolicy()).withHttpRefresh(stored.getHttpRefresh());
     }
 
     /**
