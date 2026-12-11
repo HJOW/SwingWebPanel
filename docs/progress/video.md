@@ -1,5 +1,9 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-02-c2-b3-e VP9 세그먼트 맵과 양자화·필터 (2026-12-12)
+
+`Vp9Segments`는 §6.2.11의 세그먼트 특성과 맵 갱신 헤더를 읽는다. `Vp9VideoTile`은 §6.4.7·§6.4.12의 맵 갱신·시간 예측을 수행한다. 해독된 세그먼트의 양자화·필터 강도 및 명시적 참조·스킵은 한 블록을 복호할 때 적용한다. `vp9-segments-1`과 `vp9-segments-3`은 `testsrc2=s=96x74:r=10:d=1.0`에 각각 libvpx-vp9의 `-aq-mode 1`과 `-aq-mode 3`을 사용했다. 공통 인수는 `-g 6 -crf 38 -b:v 100k -lag-in-frames 0 -deadline good -cpu-used 1 -frame-parallel 1`이다. JRE 6u45의 VP9 시험 26건에서 두 스트림의 맵 재사용·시간 예측 및 libvpx의 20화면·213,120표본을 확인했다.
+
 ## P34-02-c2-b3-d VP9 타일 경계 및 다중 타일 복원 (2026-12-12)
 
 `Vp9VideoTile`이 §6.4의 타일 오프셋을 이용해 산술 구간과 상·좌 문맥을 분리한다. 인트라 예측과 움직임 후보는 왼쪽 타일 경계를 따른다. `vp9-multitile.webm`은 `testsrc2=s=528x258:r=8:d=0.5`를 libvpx-vp9의 `-g 4 -crf 32 -b:v 0 -lag-in-frames 0 -tile-columns 1 -tile-rows 1 -threads 4 -deadline good -cpu-used 1 -frame-parallel 1 -aq-mode 0`로 부호화했다. 이 입력의 실제 헤더에 타일 행 하나와 열 두 개가 있다. JRE 6u45에서 네 프레임의 817,344개 복원 표본이 libvpx-vp9 YUV420p 출력과 일치했고 초과 타일 길이도 거부했다.

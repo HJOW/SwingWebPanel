@@ -314,7 +314,7 @@ public final class Vp9PacketTest {
      */
     private static Vp9BlockMode intraBlock(Vp9TileSyntax syntax, int width, int height, int tx, Vp9BlockMode above, Vp9BlockMode left)
             throws MediaException {
-        Vp9BlockMode mode = Vp9BlockMode.readFlags(syntax, width, height, tx, above, left);
+        Vp9BlockMode mode = Vp9BlockMode.readFlags(syntax, width, height, tx, above, left, false, Vp9Segments.UNSET);
         mode.readIntra(syntax, width, height, above, left);
         return mode;
     }
@@ -454,14 +454,14 @@ public final class Vp9PacketTest {
                 }
 
                 public void transform(int plane, int x, int y, int size, int prediction, boolean leftAvailable, boolean notOnRight,
-                        Vp9TransformCoefficients.Type type,
+                        Vp9TransformCoefficients.Type type, int segment,
                         Vp9TransformCoefficients residual) {
                     seen[plane]++;
                     if (residual != null && residual.end > 0) {
                         seen[3]++;
                     }
                 }
-            }, null);
+            }, null, null);
             Check.isTrue(seen[0] > 0 && seen[1] > 0 && seen[2] > 0, "all planes have transforms");
             Check.isTrue(seen[3] > 0, "key frame has nonzero residuals");
             frame.tileEnds[0] = frame.tileStarts[0] + 1;
@@ -472,10 +472,10 @@ public final class Vp9PacketTest {
                     }
 
                     public void transform(int plane, int x, int y, int size, int prediction, boolean leftAvailable, boolean notOnRight,
-                            Vp9TransformCoefficients.Type type,
+                            Vp9TransformCoefficients.Type type, int segment,
                             Vp9TransformCoefficients residual) {
                     }
-                }, null);
+                }, null, null);
                 throw new AssertionError("truncated tile accepted");
             } catch (MediaException error) {
                 Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "truncated coefficient data");
@@ -535,6 +535,44 @@ public final class Vp9PacketTest {
         checkInterPixels("vp9-multitile", false);
         key[first.compressedEnd] = (byte) 255;
         rejected(key, MediaException.Kind.CORRUPT);
+    }
+
+    /** Compares segment-map persistence and temporal prediction with libvpx. / 세그먼트 맵 유지와 시간 예측을 libvpx와 비교한다.
+     * @throws Exception if the segmented pictures differ / 세그먼트 화면이 다르면
+     */
+    public void testSegmentedPixels() throws Exception {
+        checkSegmentHeaders("vp9-segments-1", false);
+        checkSegmentHeaders("vp9-segments-3", true);
+        checkInterPixels("vp9-segments-1", false);
+        checkInterPixels("vp9-segments-3", false);
+    }
+
+    /** Verifies the fixture actually exercises segmentation and its expected map-update mode. / 시험 스트림이 세그먼트와 예상 맵 갱신 방식을 사용하는지 확인한다.
+     * @param name fixture basename / 시험 자료의 기본 파일명
+     * @param temporal true for a stream with temporal prediction / 시간 예측을 쓰는 스트림이면 true
+     * @throws Exception if the headers do not parse / 헤더를 읽을 수 없으면
+     */
+    private static void checkSegmentHeaders(String name, boolean temporal) throws Exception {
+        byte[] data = fixture(name + ".webm");
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 10).getTracks().get(0);
+        Vp9FrameHeader.Size[] slots = new Vp9FrameHeader.Size[8];
+        Vp9FrameHeader previous = null;
+        boolean reusedMap = false;
+        boolean predictedMap = false;
+        boolean adjusted = false;
+        for (int i = 0; i < track.getFrameCount(); i++) { // 각 프레임의 갱신 플래그와 실제 양자화 조정을 확인한다.
+            byte[] packet = payload(data, track, i);
+            Vp9FrameHeader next = Vp9FrameHeader.parse(packet, 0, packet.length, slots, DecodeLimits.DEFAULT, previous);
+            reusedMap |= next.segments.enabled && !next.segments.update;
+            predictedMap |= next.segments.temporal;
+            for (int id = 0; id < Vp9Segments.COUNT; id++) { // 한 세그먼트라도 기본 양자화가 달라지는지 확인한다.
+                adjusted |= next.segments.adjust(id, Vp9Segments.QUANTIZER, next.baseQuantizer, 255) != next.baseQuantizer;
+            }
+            next.refreshReferences(slots);
+            previous = next;
+        }
+        Check.isTrue(adjusted, "a segment changes the quantizer");
+        Check.isTrue(temporal ? predictedMap : reusedMap, "expected segment map behavior");
     }
 
     /** Displays an existing reference without changing the decoder's motion history. / 움직임 이력을 바꾸지 않고 기존 참조를 표시한다.

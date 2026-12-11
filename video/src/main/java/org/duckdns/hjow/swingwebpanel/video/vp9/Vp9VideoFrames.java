@@ -126,9 +126,10 @@ public final class Vp9VideoFrames {
         }
         int contextIndex = frame.intra || frame.errorResilient ? 0 : frame.contextIndex;
         Vp9CompressedHeader state = Vp9CompressedHeader.parse(data, frame, contexts[contextIndex]);
-        boolean usePrevious = !frame.intra && !frame.errorResilient && predecessor != null && !predecessor.intra && predecessor.show
+        boolean sameSize = !frame.intra && !frame.errorResilient && predecessor != null
                 && frame.size.width == predecessor.size.width && frame.size.height == predecessor.size.height;
-        Vp9Picture picture = Vp9Picture.decode(data, frame, state, pictures, usePrevious ? previousModes : null);
+        boolean usePrevious = sameSize && !predecessor.intra && predecessor.show;
+        Vp9Picture picture = Vp9Picture.decode(data, frame, state, pictures, usePrevious ? previousModes : null, sameSize ? previousModes : null);
         frame.refreshReferences(sizes);
         for (int i = 0; i < pictures.length; i++) { // 수락한 화면을 갱신 마스크에 표시된 슬롯에 보관한다.
             if ((frame.refreshMask & (1 << i)) != 0) {
@@ -152,9 +153,8 @@ public final class Vp9VideoFrames {
         if (frame.showExisting >= 0) {
             return;
         }
-        if (frame.segmented || frame.colorSpace > 3
-                || frame.size.width != frame.size.renderWidth || frame.size.height != frame.size.renderHeight) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback requires unsegmented SDR frames");
+        if (frame.colorSpace > 3 || frame.size.width != frame.size.renderWidth || frame.size.height != frame.size.renderHeight) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback requires SDR frames with matching coded and display dimensions");
         }
         if (!frame.errorResilient && !frame.parallelContext && frame.refreshContext) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 probability adaptation is not supported");

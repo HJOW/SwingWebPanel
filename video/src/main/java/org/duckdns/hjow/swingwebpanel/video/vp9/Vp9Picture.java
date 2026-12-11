@@ -23,10 +23,10 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
     private final boolean lossless;
     /** Inverse DCT and ADST workspace. / 역 DCT 및 ADST 작업 공간. */
     private final Vp9InverseTransform inverse = new Vp9InverseTransform();
-    /** DC multipliers for the three planes. / 세 평면의 DC 승수. */
-    private final int[] dc;
-    /** AC multipliers for the three planes. / 세 평면의 AC 승수. */
-    private final int[] ac;
+    /** DC multipliers indexed by segment and plane. / 세그먼트와 평면별 DC 승수. */
+    private final int[][] dc = new int[Vp9Segments.COUNT][3];
+    /** AC multipliers indexed by segment and plane. / 세그먼트와 평면별 AC 승수. */
+    private final int[][] ac = new int[Vp9Segments.COUNT][3];
     /** Current frame geometry. / 현재 프레임 배치. */
     final Vp9FrameHeader.Size size;
     /** Color matrix from the frame's active stream configuration. / 프레임에 적용되는 스트림 설정의 색상 행렬. */
@@ -60,11 +60,13 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
         widths = new int[] { width, width / 2, width / 2 };
         heights = new int[] { height, height / 2, height / 2 };
         lossless = header.lossless;
-        int base = header.baseQuantizer;
-        int uvDc = Vp9Quantizers.get(0, base + header.chromaDc);
-        int uvAc = Vp9Quantizers.get(1, base + header.chromaAc);
-        dc = new int[] { Vp9Quantizers.get(0, base + header.lumaDc), uvDc, uvDc };
-        ac = new int[] { Vp9Quantizers.get(1, base), uvAc, uvAc };
+        for (int i = 0; i < dc.length; i++) { // 각 세그먼트의 휘도·색차 양자화 변화량을 적용한다.
+            int base = header.segments.adjust(i, Vp9Segments.QUANTIZER, header.baseQuantizer, 255);
+            dc[i][0] = Vp9Quantizers.get(0, base + header.lumaDc);
+            dc[i][1] = dc[i][2] = Vp9Quantizers.get(0, base + header.chromaDc);
+            ac[i][0] = Vp9Quantizers.get(1, base);
+            ac[i][1] = ac[i][2] = Vp9Quantizers.get(1, base + header.chromaAc);
+        }
         for (int plane = 0; plane < 3; plane++) { // 부분 슈퍼블록에서 변환이 차지할 공간까지 할당한다.
             samples[plane] = new byte[strides[plane] * (plane == 0 ? rows : rows / 2)];
         }
@@ -79,7 +81,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
      * @throws MediaException for invalid or unsupported data / 잘못되었거나 미지원 데이터이면
      */
     static Vp9Picture decode(byte[] data, Vp9FrameHeader header, Vp9CompressedHeader compressed) throws MediaException {
-        return decode(data, header, compressed, null, null);
+        return decode(data, header, compressed, null, null, null);
     }
 
     /** Reconstructs an intra or inter frame using already decoded reference pictures.
@@ -89,11 +91,12 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
      * @param compressed decoded probability context / 복호한 확률 문맥
      * @param slots previously refreshed reference slots / 이전에 갱신한 참조 슬롯
      * @param previous previous mode grid when allowed / 허용할 경우 이전 모드 격자
+     * @param priorSegments previous segment grid when allowed / 허용할 경우 이전 세그먼트 격자
      * @return the reconstructed frame / 복원한 화면
      * @throws MediaException if the frame or its references are invalid / 프레임 또는 참조가 잘못되었으면
      */
     static Vp9Picture decode(byte[] data, Vp9FrameHeader header, Vp9CompressedHeader compressed, Vp9Picture[] slots,
-            Vp9BlockMode[] previous) throws MediaException {
+            Vp9BlockMode[] previous, Vp9BlockMode[] priorSegments) throws MediaException {
         Vp9Picture frame = new Vp9Picture(header);
         if (!header.intra) { // 세 참조의 배율은 블록 복호를 시작하기 전에 검증한다.
             frame.reference = new Vp9Picture[3];
@@ -110,7 +113,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
                 frame.scaleY[i] = Vp9InterPredictor.scale(frame.size.height, picture.size.height);
             }
         }
-        frame.modes = Vp9VideoTile.decode(data, header, compressed, frame, previous);
+        frame.modes = Vp9VideoTile.decode(data, header, compressed, frame, previous, priorSegments);
         if (header.filterLevel != 0) { // 전체 화면 복원 뒤, 외부에 표본을 전달하기 전에 경계를 필터링한다.
             new Vp9LoopFilter(header, frame.modes).apply(frame.samples, frame.strides);
         }
@@ -171,7 +174,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
 
     /** Predicts and reconstructs one transform in raster order. / 래스터 순서의 변환 하나를 예측하고 복원한다. */
     public void transform(int plane, int x, int y, int size, int prediction, boolean leftAvailable, boolean notOnRight,
-            Vp9TransformCoefficients.Type type,
+            Vp9TransformCoefficients.Type type, int segment,
             Vp9TransformCoefficients residual) throws MediaException {
         int stride = strides[plane];
         byte[] image = samples[plane];
@@ -191,7 +194,14 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
         }
         if (residual != null && residual.end != 0) {
             int[] transformed = residual.samples;
+            int dcValue = dc[segment][plane];
+            int acValue = ac[segment][plane];
             if (lossless) { // 무손실은 가역 변환을, 손실은 예측 방향에 맞는 역변환을 적용한다.
+                if (dcValue != 4 || acValue != 4) { // 세그먼트가 양자화를 바꾼 경우 역양자화 뒤 첫 패스의 이동을 적용한다.
+                    for (int i = 0; i < transformed.length; i++) {
+                        transformed[i] = (transformed[i] * (i == 0 ? dcValue : acValue)) >> 2;
+                    }
+                }
                 for (int row = 0; row < 4; row++) { // 무손실 승수 4는 첫 패스의 2비트 이동과 상쇄된다.
                     inverseWalsh(transformed, row * 4, 1);
                 }
@@ -199,7 +209,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
                     inverseWalsh(transformed, col, 4);
                 }
             } else {
-                inverse.apply(transformed, size, type, dc[plane], ac[plane]);
+                inverse.apply(transformed, size, type, dcValue, acValue);
             }
             for (int i = 0; i < pred.length; i++) { // 예측 값에 잔차를 합치고 표본 범위로 제한한다.
                 pred[i] = Math.max(0, Math.min(255, pred[i] + transformed[i]));

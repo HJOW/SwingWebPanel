@@ -2,7 +2,7 @@ package org.duckdns.hjow.swingwebpanel.video.vp9;
 
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Profile 0 loop filtering for an unsegmented frame. / 세그먼트가 없는 Profile 0 화면의 루프 필터. */
+/** Profile 0 in-loop filtering after frame reconstruction. / Profile 0 화면 복원 뒤의 루프 필터. */
 final class Vp9LoopFilter {
 
     /** Mode-info grid width. / 모드 정보 격자의 너비. */
@@ -11,8 +11,8 @@ final class Vp9LoopFilter {
     private final int rows;
     /** Per-cell transform sizes and prediction block bounds. / 셀별 변환 크기와 예측 블록 범위. */
     private final Vp9BlockMode[] modes;
-    /** Filter level by reference name and motion mode class. / 참조 이름과 움직임 모드 분류별 필터 강도. */
-    private final int[][] levels = new int[4][2];
+    /** Filter level by segment, reference name and motion mode class. / 세그먼트, 참조 이름과 움직임 모드 분류별 필터 강도. */
+    private final int[][][] levels = new int[Vp9Segments.COUNT][4][2];
     /** Adjacent difference threshold by filter level. / 필터 강도별 이웃 표본 차이 임계값. */
     private final int[] limits = new int[64];
     /** Scratch for the wide filter's simultaneous writes. / 넓은 필터 결과를 동시에 쓰기 위한 임시 공간. */
@@ -32,14 +32,17 @@ final class Vp9LoopFilter {
             limits[level] = clip(level >> shift, 1, sharpness > 0 ? 9 - sharpness : 63);
         }
         int offsetShift = header.filterLevel >> 5;
-        for (int ref = 0; ref < levels.length; ref++) { // 현재 참조와 움직임 유형에 따른 필터 강도를 계산한다.
-            for (int mode = 0; mode < 2; mode++) {
-                int level = header.filterLevel;
-                if (header.filterDeltasEnabled) {
-                    int modeOffset = ref == 0 ? 0 : header.filterModeDeltas[mode];
-                    level += (header.filterReferenceDeltas[ref] + modeOffset) << offsetShift;
+        for (int segment = 0; segment < levels.length; segment++) { // 세그먼트의 기준 필터 강도를 구한다.
+            int base = header.segments.adjust(segment, Vp9Segments.FILTER, header.filterLevel, 63);
+            for (int ref = 0; ref < levels[segment].length; ref++) { // 참조와 움직임 유형에 따라 강도를 조정한다.
+                for (int mode = 0; mode < 2; mode++) { // 두 종류의 움직임 모드에 대한 강도를 계산한다.
+                    int level = base;
+                    if (header.filterDeltasEnabled) {
+                        int modeOffset = ref == 0 ? 0 : header.filterModeDeltas[mode];
+                        level += (header.filterReferenceDeltas[ref] + modeOffset) << offsetShift;
+                    }
+                    levels[segment][ref][mode] = clip(level, 0, 63);
                 }
-                levels[ref][mode] = clip(level, 0, 63);
             }
         }
     }
@@ -99,7 +102,7 @@ final class Vp9LoopFilter {
                 if (horizontal && sub != 0 && (columns & edge & 1) != 0 && x + 8 >= columns * 8) {
                     txEdge = false;
                 }
-                int level = levels[mode.first][mode.inter && mode.luma[3] != Vp9BlockMode.ZERO_MV ? 1 : 0];
+                int level = levels[mode.segment][mode.first][mode.inter && mode.luma[3] != Vp9BlockMode.ZERO_MV ? 1 : 0];
                 if (level != 0 && (blockEdge || (txEdge && (!mode.inter || !mode.skip)))) {
                     int size = tx == 0 && edge % 8 == 0 ? 1 : Math.min(2, tx);
                     if (sub != 0 && size == 2 && (line >> 3) == acrossCells - 1) {

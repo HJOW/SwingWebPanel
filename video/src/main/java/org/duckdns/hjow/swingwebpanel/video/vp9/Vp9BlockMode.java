@@ -51,6 +51,10 @@ final class Vp9BlockMode {
     int filter;
     /** Subblock motion vectors by reference list and position. / 참조 목록과 서브블록 위치별 움직임 벡터. */
     Vp9MotionVector[][] motion;
+    /** Coded or predicted segment identifier. / 부호화 또는 예측 세그먼트 식별자. */
+    int segment;
+    /** Whether the segment prediction flag was set for this block. / 블록에 세그먼트 예측 플래그가 설정되었는지 여부. */
+    boolean segmentPredicted;
 
     /** Creates the block mode with its flags and transform. / 플래그와 변환 크기를 써서 블록 모드를 만든다.
      * @param skip whether to omit the residual / 잔차 생략 여부
@@ -68,23 +72,26 @@ final class Vp9BlockMode {
     }
 
     /**
-     * Reads skip, inter and transform selection for an unsegmented block.
+     * Reads skip, inter and transform selection with any segment overrides.
      * <p>
-     * 세그먼트 기능을 끈 블록의 스킵 여부·인터 여부·변환 선택을 읽는다.
+     * 세그먼트 특성으로 지정한 값을 적용하며 스킵 여부·인터 여부·변환 선택을 읽는다.
      * @param syntax tile data and probability context / 타일 데이터와 확률 문맥
      * @param width block width in pixels / 블록의 화소 너비
      * @param height block height in pixels / 블록의 화소 높이
      * @param txMode transform mode from the compressed header / 압축 헤더의 변환 모드
      * @param above upper neighboring block, if available / 상단 이웃 블록 또는 없으면 null
      * @param left left neighboring block, if available / 왼쪽 이웃 블록 또는 없으면 null
+     * @param forcedSkip whether segmentation forces a residual skip / 세그먼트에 따라 잔차를 생략해야 하는지 여부
+     * @param forcedReference segment reference, or UNSET to read the flag / 세그먼트 참조 또는 플래그를 읽는 경우 UNSET
      * @return block mode / 블록 모드
      * @throws MediaException if the block data is truncated / 블록 데이터가 잘렸으면
      */
-    static Vp9BlockMode readFlags(Vp9TileSyntax syntax, int width, int height, int txMode, Vp9BlockMode above, Vp9BlockMode left)
+    static Vp9BlockMode readFlags(Vp9TileSyntax syntax, int width, int height, int txMode, Vp9BlockMode above, Vp9BlockMode left,
+            boolean forcedSkip, int forcedReference)
             throws MediaException {
         int skippedNeighbors = (above != null && above.skip ? 1 : 0) + (left != null && left.skip ? 1 : 0);
-        boolean skip = syntax.skip(skippedNeighbors);
-        boolean inter = syntax.isInter(above, left);
+        boolean skip = forcedSkip || syntax.skip(skippedNeighbors);
+        boolean inter = forcedReference != Vp9Segments.UNSET ? forcedReference != INTRA : syntax.isInter(above, left);
         int maximum = Math.min(3, Integer.numberOfTrailingZeros(Math.min(width, height)) - 2);
         int transform = Math.min(txMode, maximum);
         // TX_MODE_SELECT인 경우에만 이웃 변환 크기로 확률 문맥을 고른다.

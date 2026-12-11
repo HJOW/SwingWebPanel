@@ -61,8 +61,8 @@ final class Vp9FrameHeader {
     boolean intra;
     /** Whether the frame uses lossless transforms. / 프레임이 무손실 변환을 사용하는지 여부. */
     boolean lossless;
-    /** Whether segmentation features are enabled. / 세그먼트 기능의 활성 여부. */
-    boolean segmented;
+    /** Segmentation features and map updates. / 세그먼트 특성과 맵 갱신 정보. */
+    Vp9Segments segments;
     /** Deblocking level in the uncompressed header. / 비압축 헤더의 블록 경계 필터 강도. */
     int filterLevel;
     /** Sharpness adjustment of deblocking thresholds. / 블록 경계 필터 임계값의 선명도 조정. */
@@ -178,7 +178,7 @@ final class Vp9FrameHeader {
         }
         header.loopFilter(bits);
         header.quantization(bits);
-        header.segmented = segmentation(bits);
+        header.segments = Vp9Segments.read(bits, previous != null && !header.intra && !header.errorResilient ? previous.segments : null);
         header.readTileLayout(bits);
         int headerLength = bits.read(16);
         header.compressedStart = bits.align();
@@ -328,52 +328,6 @@ final class Vp9FrameHeader {
         chromaDc = bits.flag() ? bits.signed(4) : 0;
         chromaAc = bits.flag() ? bits.signed(4) : 0;
         lossless = baseQuantizer == 0 && lumaDc == 0 && chromaDc == 0 && chromaAc == 0;
-    }
-
-    /** Reads segmentation map probabilities and feature values. / 세그먼트 맵 확률과 특성 값을 읽는다.
-     * @param bits header reader / 헤더 판독기
-     * @return true if segmentation is enabled / 세그먼트가 켜졌으면 true
-     * @throws MediaException if fields are truncated / 필드가 잘렸으면
-     */
-    private static boolean segmentation(Vp9Bits bits) throws MediaException {
-        if (!bits.flag()) {
-            return false;
-        }
-        if (bits.flag()) {
-            readProbabilities(bits, 7);
-            if (bits.flag()) {
-                readProbabilities(bits, 3);
-            }
-        }
-        if (bits.flag()) {
-            bits.flag();
-            for (int i = 0; i < 8; i++) { // 각 세그먼트의 양자화, 필터, 참조, 스킵 특성을 순서대로 읽는다.
-                if (bits.flag()) {
-                    bits.signed(8);
-                }
-                if (bits.flag()) {
-                    bits.signed(6);
-                }
-                if (bits.flag()) {
-                    bits.read(2);
-                }
-                bits.flag();
-            }
-        }
-        return true;
-    }
-
-    /** Reads explicitly updated header probabilities. / 명시된 헤더 확률 갱신을 읽는다.
-     * @param input header reader / 헤더 판독기
-     * @param count number of entries / 항목 수
-     * @throws MediaException if fields are truncated / 필드가 잘렸으면
-     */
-    private static void readProbabilities(Vp9Bits input, int count) throws MediaException {
-        for (int i = 0; i < count; i++) { // 갱신 플래그가 있으면 확률 값을 읽는다.
-            if (input.flag()) {
-                input.read(8);
-            }
-        }
     }
 
     /** Reads the tile grid shape from the superblock-aligned width and row flags. / 슈퍼블록 단위 가로 크기와 행 플래그에서 타일 격자 모양을 읽는다.
