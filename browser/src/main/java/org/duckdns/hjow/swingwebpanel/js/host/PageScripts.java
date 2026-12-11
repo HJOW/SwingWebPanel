@@ -550,7 +550,7 @@ public final class PageScripts {
                 reportError(error);
             }
         });
-        DomInterfaces.install(bridge);
+        DomInterfaces.install(bridge, env);
         document.setEventWindow(window);
         realm.setModuleLoader(new ModuleLoader.WithAttributes() {
             /**

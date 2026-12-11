@@ -12,6 +12,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
 
 /**
  * SVG DOM interfaces for inline, parsed and detached element trees.
@@ -37,13 +38,15 @@ final class SvgDomBindings {
      * Installs the SVG prototypes, owner accessor and scoped lookup.
      * SVG 프로토타입, 소유 요소 접근자와 범위를 제한한 검색을 설치한다.
      * @param bridge the realm's DOM bridge / realm의 DOM 브리지
+     * @param env the page's metrics or null / 페이지 치수 공급자. 없으면 null
      */
-    static void install(final DomBridge bridge) {
+    static void install(final DomBridge bridge, HostEnvironment env) {
         JsRealm realm = bridge.getRealm();
         JsObject element = bridge.defineInterface("SVGElement", "Element", Element.class, new String[0]).getPrototype();
         bridge.defineInterface("SVGGraphicsElement", "SVGElement", Element.class, new String[0]);
         JsObject root = bridge.defineInterface("SVGSVGElement", "SVGGraphicsElement", Element.class, new String[0]).getPrototype();
         installViewBox(bridge, root);
+        installLengths(bridge, root, env);
         element.defineAccessor("ownerSVGElement", realm.newFunction("get ownerSVGElement", 0, new NativeFunction.Call() {
             /**
              * Returns the nearest ancestor SVG root. 가장 가까운 조상 SVG 루트를 반환한다.
@@ -53,14 +56,7 @@ final class SvgDomBindings {
              * @return the ancestor wrapper or null / 조상 래퍼. 없으면 null
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                Element svg = requireElement(self, false);
-                // 현재 위치를 기준으로 탐색하여 분리나 이동 이후에도 소유 SVG를 갱신한다.
-                for (Element ancestor = svg.getParentElement(); ancestor != null; ancestor = ancestor.getParentElement()) {
-                    if (Namespaces.SVG.equals(ancestor.getNamespaceURI()) && "svg".equals(ancestor.getLocalName())) {
-                        return bridge.toJs(ancestor);
-                    }
-                }
-                return bridge.toJs(null);
+                return bridge.toJs(ownerOf(requireElement(self, false)));
             }
         }), null, true, true);
         root.defineData("getElementById", realm.newFunction("getElementById", 1, new NativeFunction.Call() {
@@ -88,6 +84,21 @@ final class SvgDomBindings {
                 return bridge.toJs(null);
             }
         }), true, true, true);
+    }
+
+    /**
+     * Finds the nearest ancestor SVG viewport element. 가장 가까운 조상 SVG 뷰포트 요소를 찾는다.
+     * @param svg the SVG element / SVG 요소
+     * @return the nearest ancestor SVG root or null / 가장 가까운 조상 SVG 루트. 없으면 null
+     */
+    static Element ownerOf(Element svg) {
+        // 현재 위치를 기준으로 탐색하여 분리나 이동 이후에도 소유 SVG를 갱신한다.
+        for (Element ancestor = svg.getParentElement(); ancestor != null; ancestor = ancestor.getParentElement()) {
+            if (Namespaces.SVG.equals(ancestor.getNamespaceURI()) && "svg".equals(ancestor.getLocalName())) {
+                return ancestor;
+            }
+        }
+        return null;
     }
 
     /**
@@ -129,6 +140,75 @@ final class SvgDomBindings {
                     rectangles.put(owner, new WeakReference<SvgAnimatedRect>(rect));
                 }
                 return bridge.toJs(rect);
+            }
+        }), null, true, true);
+    }
+
+    /**
+     * Binds the four root lengths and their immutable unit constants.
+     * 루트의 길이 넷과 읽기 전용 단위 상수를 연결한다.
+     * @param bridge the realm's DOM bridge / realm의 DOM 브리지
+     * @param prototype SVG root prototype / SVG 루트 프로토타입
+     * @param env the page environment or null / 페이지 환경. 없으면 null
+     */
+    private static void installLengths(DomBridge bridge, JsObject prototype, HostEnvironment env) {
+        bridge.addClassifier(new DomBridge.Classifier() {
+            /**
+             * Chooses the wrapper for the animated length or one of its views.
+             * 애니메이션 길이와 그 뷰의 래퍼를 고른다.
+             * @param object host object / 호스트 객체
+             * @return interface name or null / 인터페이스 이름. 없으면 null
+             */
+            public String classify(Object object) {
+                if (object instanceof SvgAnimatedLength) {
+                    return "SVGAnimatedLength";
+                }
+                return object instanceof SvgAnimatedLength.Value ? "SVGLength" : null;
+            }
+        });
+        bridge.defineInterface("SVGAnimatedLength", null, SvgAnimatedLength.class, new String[] {"a:baseVal", "a:animVal"});
+        bridge.defineInterface("SVGLength", null, SvgAnimatedLength.Value.class, new String[] {
+            "a:unitType", "a:value=", "a:valueInSpecifiedUnits=", "a:valueAsString=",
+            "m:newValueSpecifiedUnits(int,double)", "m:convertToSpecifiedUnits(int)",
+            "c:SVG_LENGTHTYPE_UNKNOWN=0", "c:SVG_LENGTHTYPE_NUMBER=1", "c:SVG_LENGTHTYPE_PERCENTAGE=2",
+            "c:SVG_LENGTHTYPE_EMS=3", "c:SVG_LENGTHTYPE_EXS=4", "c:SVG_LENGTHTYPE_PX=5",
+            "c:SVG_LENGTHTYPE_CM=6", "c:SVG_LENGTHTYPE_MM=7", "c:SVG_LENGTHTYPE_IN=8",
+            "c:SVG_LENGTHTYPE_PT=9", "c:SVG_LENGTHTYPE_PC=10"
+        });
+        // 네 위치와 치수에 같은 실시간 반영을 지정한다.
+        for (String name : new String[] {"x", "y", "width", "height"}) {
+            installLength(bridge, prototype, env, name);
+        }
+    }
+
+    /**
+     * Installs the live accessor of one SVG geometry attribute.
+     * SVG 기하 특성 하나의 실시간 접근자를 설치한다.
+     * @param bridge DOM bridge / DOM 브리지
+     * @param prototype SVG root prototype / SVG 루트 프로토타입
+     * @param env the page environment or null / 페이지 환경. 없으면 null
+     * @param name the attribute name / 특성 이름
+     */
+    private static void installLength(final DomBridge bridge, JsObject prototype, final HostEnvironment env, final String name) {
+        final Map<Element, WeakReference<SvgAnimatedLength>> lengths = new WeakHashMap<Element, WeakReference<SvgAnimatedLength>>();
+        prototype.defineAccessor(name, bridge.getRealm().newFunction("get " + name, 0, new NativeFunction.Call() {
+            /**
+             * Returns the retained reflector of the SVG geometry attribute.
+             * SVG 기하 특성에서 보유 중인 반영 객체를 반환한다.
+             * @param r current realm / 현재 realm
+             * @param self the SVG root receiver / SVG 루트 수신자
+             * @param args unused arguments / 사용하지 않는 인수
+             * @return the animated length / 애니메이션 길이
+             */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Element owner = requireElement(self, true);
+                WeakReference<SvgAnimatedLength> entry = lengths.get(owner);
+                SvgAnimatedLength length = entry == null ? null : entry.get();
+                if (length == null) {
+                    length = new SvgAnimatedLength(owner, name, env);
+                    lengths.put(owner, new WeakReference<SvgAnimatedLength>(length));
+                }
+                return bridge.toJs(length);
             }
         }), null, true, true);
     }

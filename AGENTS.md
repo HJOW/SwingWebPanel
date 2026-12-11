@@ -741,9 +741,9 @@ java Swing 에서 사용할 수 있는 웹브라우저 컴포넌트 개발.
     - [x] P22-16-h2. HTML5 2014의 외부 이름 공간 조각과 `rp` 처리를 고쳤다. JRE 6u45에서 3,074회 중 3,072회 일치했다. 나머지 두 실행의 HTML 5.1 `menuitem` 판본 차이와 출처를 기능 표에 기록했다.
   - [ ] P22-16-i. HEI-09의 인라인 SVG DOM을 SVG 1.1·2의 구조 및 정적 속성 인터페이스에 대조한다. SVG 요소의 계층, 속성 반영과 기하 조회를 기존 DOM과 렌더러에 연결하고 남은 기능을 기록한다.
     - [x] P22-16-i1. DomInterfaces에 SVG 루트 인터페이스와 소유 SVG, 하위 트리 ID 검색을 연결했다. JRE 6u45에서 래퍼 동일성, 중첩과 탐색 범위, 이동 후 결과를 확인했다.
-    - [ ] P22-16-i2. 입력은 SVG 루트의 viewBox와 x·y·width·height다. SVG 정적 속성과 쓰기 가능한 baseVal, 읽기 전용 animVal을 연결한다. JRE 6에서 스크립트와 속성 변경의 양방향 반영을 확인한다.
+    - [x] P22-16-i2. SVG 루트의 viewBox와 x·y·width·height를 쓰기 가능한 baseVal 및 읽기 전용 animVal에 연결했다. JRE 6u45에서 양방향 속성 반영과 Swing에서 다시 그린 결과를 확인했다.
       - [x] P22-16-i2-a. SVG 루트의 `viewBox`를 읽기 전용 `SVGAnimatedRect.animVal`과 쓰기 가능한 `baseVal` 사각형으로 나타낸다. JRE 6u45에서 객체 동일성, 변경·삭제와 Swing에서 다시 그린 화소를 확인했다.
-      - [ ] P22-16-i2-b. SVG 루트의 x·y·width·height를 `SVGAnimatedLength`에 연결한다. JRE 6에서 단위, 객체 동일성과 양방향 반영을 확인한다.
+      - [x] P22-16-i2-b. SVG 루트의 x·y·width·height를 `SVGAnimatedLength`에 연결했다. JRE 6u45에서 단위, 객체 동일성, 양방향 반영과 폭 변경 시의 화소를 확인했다.
     - [ ] P22-16-i3. 입력은 SVG 도형과 그룹의 getBBox 및 변환이다. 렌더러가 읽는 도형을 이용해 사용자 좌표의 경계를 노출한다. JRE 6에서 직접 도형, 그룹, 변환과 없는 경계를 검증한다.
 
 ### P23~P32 목표의 공통 사항과 진행 순서

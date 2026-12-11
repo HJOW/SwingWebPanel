@@ -90,6 +90,29 @@ public class DomBindingTest {
     }
 
     /**
+     * Checks typed root lengths, unit conversions and read-only animated values.
+     * 단위가 있는 SVG 루트 길이, 단위 변환과 읽기 전용 애니메이션 값을 확인한다.
+     */
+    public void testSvgRootLengthsAreLive() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 200 100'>"
+                + "<svg id='inner' x='25%' y='25%' width='2in' height='24px'></svg></svg>");
+        Check.equal("true", e.eval("var s=document.getElementById('inner'), w=s.width, b=w.baseVal, a=w.animVal;"
+                + "w instanceof SVGAnimatedLength && b instanceof SVGLength && a instanceof SVGLength"
+                + " && s.width===w && w.baseVal===b && w.animVal===a"), "stable typed length views");
+        Check.equal("50|25|192|2|8|24", e.eval("[s.x.baseVal.value,s.y.baseVal.value,b.value,b.valueInSpecifiedUnits,"
+                + "b.unitType,s.height.baseVal.value].join('|')"), "percentage resolves in SVG user units and inches in CSS pixels");
+        Check.equal("12pc|192|12", e.eval("b.convertToSpecifiedUnits(SVGLength.SVG_LENGTHTYPE_PC);"
+                + "[s.getAttribute('width'),a.value,a.valueInSpecifiedUnits].join('|')"), "unit conversion preserves absolute size");
+        Check.equal("36px|36|5", e.eval("b.newValueSpecifiedUnits(SVGLength.SVG_LENGTHTYPE_PX,18);b.valueInSpecifiedUnits=36;"
+                + "[s.getAttribute('width'),a.value,a.unitType].join('|')"), "typed and numeric writes update the retained animated value");
+        Check.equal("20%|40", e.eval("b.valueAsString='20%';[s.getAttribute('width'),a.value].join('|')"), "parsed strings are reflected");
+        Check.equal("NoModificationAllowedError", e.eval("try { a.value=1; } catch(err) { err.name; }"), "animated length rejects writes");
+        Check.equal("22|1", e.eval("s.setAttribute('width','22');[b.value,b.unitType].join('|')"), "direct DOM mutation updates the retained base value");
+        Check.equal("100%|100", e.eval("s.removeAttribute('height');[s.height.baseVal.valueAsString,s.height.baseVal.value].join('|')"),
+                "absent height uses the initial viewport percentage");
+    }
+
+    /**
      * P15-02: tree navigation and mutation.
      * <p>
      * P15-02: 트리 탐색과 변경.

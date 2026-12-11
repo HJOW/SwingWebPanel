@@ -165,6 +165,16 @@ public final class DomInterfaces {
      * @param bridge the bridge / 브리지
      */
     public static void install(final DomBridge bridge) {
+        install(bridge, null);
+    }
+
+    /**
+     * Installs the DOM interfaces with a source for viewport and computed font metrics.
+     * 뷰포트와 계산 글꼴 치수 공급자를 연결해 DOM 인터페이스를 설치한다.
+     * @param bridge the bridge / 브리지
+     * @param env the page environment or null / 페이지 환경. 없으면 null
+     */
+    public static void install(final DomBridge bridge, org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment env) {
         bridge.addClassifier(new DomBridge.Classifier() {
             /**
              * Chooses the interface of a DOM object.
@@ -181,6 +191,7 @@ public final class DomInterfaces {
         installDomException(bridge);
         installEvents(bridge, true);
         installNodes(bridge);
+        SvgDomBindings.install(bridge, env);
         installCollections(bridge);
         installHtml(bridge);
         installEventTarget(bridge);
@@ -1145,7 +1156,6 @@ public final class DomInterfaces {
             "r:ariaRowIndex:aria-rowindex:nstring", "r:ariaRowSpan:aria-rowspan:nstring", "r:ariaSelected:aria-selected:nstring",
             "r:ariaSetSize:aria-setsize:nstring", "r:ariaSort:aria-sort:nstring", "r:ariaValueMax:aria-valuemax:nstring",
             "r:ariaValueMin:aria-valuemin:nstring", "r:ariaValueNow:aria-valuenow:nstring", "r:ariaValueText:aria-valuetext:nstring" }));
-        SvgDomBindings.install(bridge);
         bridge.defineInterface("MathMLElement", "Element", Element.class, new String[] {
             "r:tabIndex:tabindex:int-1", "r:nonce::string", "r:autofocus::bool" });
         bridge.defineInterface("Attr", null, Attr.class, new String[] { "a:name", "a:localName", "a:namespaceURI", "a:prefix",

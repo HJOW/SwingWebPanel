@@ -263,6 +263,31 @@ public class MixedDocumentsIntegrationTest {
     }
 
     /**
+     * Checks an SVG length against page font metrics and the inline renderer.
+     * SVG 길이를 페이지 글꼴 치수와 인라인 렌더러에서 확인한다.
+     * @throws Exception on page or EDT failure / 페이지 또는 EDT 실패 시
+     */
+    public void testSvgRootLengthChangesTheRenderedSize() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='icon' style='font-size:20px' x='2em' width='40' height='20'>"
+                + "<rect width='100%' height='100%' fill='#00ff00'/></svg>" + REPORT
+                + "<script>window.onload=function(){var svg=document.getElementById('icon');put('font-length',svg.x.baseVal.value);"
+                + "document.body.addEventListener('click',function(){svg.width.baseVal.value=80;put('changed-width',svg.getAttribute('width'));});put('done','1');};</script>";
+        open("/svg-length", "text/html; charset=UTF-8", html);
+        await("done");
+        Check.equal("40", await("font-length"), "relative units use the element's computed font size");
+        awaitPixel(5, 5, 0x00ff00, "the initial SVG is visible");
+        awaitPixel(60, 5, 0xffffff, "the initial SVG does not cover the extra width");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Clicks the visible SVG. 보이는 SVG를 클릭한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 5, 5, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+        Check.equal("80", await("changed-width"), "the SVGLength changed the width attribute");
+        awaitPixel(60, 5, 0x00ff00, "the enlarged SVG paints over the extra width");
+    }
+
+    /**
      * Checks the MathML interface and a rendered mutation triggered by a real Swing click.
      * MathML 인터페이스와 Swing 클릭으로 일어난 변경의 화면 결과를 확인한다.
      * @throws Exception if loading, painting or dispatching fails / 로딩·그리기·전달 도중 실패하면

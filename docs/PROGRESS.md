@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-i2-b SVG 루트 길이 반영 (2026-12-11) ===
+현재 작업 번호: P22-16-i2-b 및 P22-16-i2 완료.
+완료한 내용: x·y·width·height에 실시간 SVGAnimatedLength를 연결하고 스칼라 단위 변환, 특성 갱신 및 animVal 쓰기 거부를 구현했다.
+변경 파일: DomInterfaces, SvgAnimatedLength, SvgDomBindings, SvgLength, PageScripts, DomBindingTest, MixedDocumentsIntegrationTest, AGENTS.md, docs/{FEATURE_MATRIX,PROGRESS}.md, docs/progress/p22.md.
+검증 결과: 변경 전 길이 객체가 없었다. JDK 6u45 컴파일, JRE 6u45 집중 회귀 76건 통과. 중첩 백분율, 물리·글꼴 단위와 실제 폭 변경을 확인했다.
+미해결 사항: SVG 도형 경계와 그룹의 변환.
+다음 작업 번호: P22-16-i3.
+
 === P22-16-i2-a SVG viewBox 속성 반영 (2026-12-11) ===
 현재 작업 번호: P22-16-i2-a 완료.
 완료한 내용: SVG 루트의 viewBox를 안정적인 SVGAnimatedRect 및 DOMRect 객체에 연결했다. 보유 중인 두 객체가 특성 변경을 반영하며 baseVal에 쓴 값은 렌더러에 전달된다.
@@ -2875,6 +2883,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-i2-b SVG 루트 길이 반영
+
+- SVG 루트의 스칼라 길이를 단위 있는 객체에 반영했다. JRE 6u45 집중 회귀 76건에서 크기 변경까지 확인했다. [상세 결과](progress/p22.md#93-p22-16-i2-b-svg-루트-길이-반영-2026-12-11)
 
 ### 2026-12-11 · P22-16-i2-a SVG viewBox 속성 반영
 

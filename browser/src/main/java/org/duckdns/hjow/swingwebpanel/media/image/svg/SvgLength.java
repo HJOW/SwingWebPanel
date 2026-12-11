@@ -13,7 +13,7 @@ import java.util.List;
  * <code>in</code>, <code>q</code>, <code>em</code>, <code>ex</code>, <code>rem</code>, <code>ch</code>, <code>vw</code>, <code>vh</code>,
  * <code>vmin</code>, <code>vmax</code>, <code>%</code>. 백분율과 글꼴 상대 단위는 쓰는 곳에 따라 달라지므로 픽셀 값은 나중에 계산한다.
  */
-final class SvgLength {
+public final class SvgLength {
 
     /**
      * The number part.
@@ -43,6 +43,22 @@ final class SvgLength {
     }
 
     /**
+     * Returns the numeric factor. 수치 부분을 반환한다.
+     * @return the numeric factor / 수치 부분
+     */
+    public double getMagnitude() {
+        return value;
+    }
+
+    /**
+     * Returns the unit suffix, empty for a plain number. 단위 접미사를 반환한다. 단위가 없는 수면 빈 문자열이다.
+     * @return the unit suffix / 단위 접미사
+     */
+    public String getUnit() {
+        return unit;
+    }
+
+    /**
      * Tells whether the unit is a percentage.
      * <p>
      * 단위가 백분율인지 알려 준다.
@@ -61,7 +77,7 @@ final class SvgLength {
      * @param text the text / 텍스트
      * @return the length or null if the text is not a length / 길이. 길이가 아니면 null
      */
-    static SvgLength parse(String text) {
+    public static SvgLength parse(String text) {
         if (text == null) {
             return null;
         }
@@ -148,7 +164,7 @@ final class SvgLength {
      * @param viewportH   the viewport height for <code>vh</code> / <code>vh</code> 에 쓰는 뷰포트 높이
      * @return pixels / 픽셀
      */
-    double toPx(double fontSize, double percentBase, double viewportW, double viewportH) {
+    public double toPx(double fontSize, double percentBase, double viewportW, double viewportH) {
         if (unit.length() == 0 || "px".equals(unit)) {
             return value;
         }
