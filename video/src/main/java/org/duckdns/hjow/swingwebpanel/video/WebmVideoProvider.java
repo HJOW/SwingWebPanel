@@ -48,7 +48,8 @@ public final class WebmVideoProvider implements VideoProvider {
      * @return empty if unsupported, otherwise maybe or probably / 미지원이면 빈 문자열, 아니면 maybe 또는 probably
      */
     private static String videoCapability(String codec) {
-        if ("av01".equals(codec) || codec.matches("av01\\.0\\.[0-9]{2}[mh]\\.08(\\.[01]\\.11[0-3]\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}\\.[01])?")) {
+        if ("av01".equals(codec)
+                || codec.matches("av01\\.0\\.[0-9]{2}[mh]\\.(08|10)(\\.[01]\\.11[0-3]\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}\\.[01])?")) {
             String[] fields = codec.split("\\.");
             return fields.length > 7 && ("16".equals(fields[7]) || "18".equals(fields[7])) ? "" : "probably";
         }

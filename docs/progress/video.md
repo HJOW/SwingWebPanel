@@ -1,5 +1,9 @@
 # P34 선택형 CPU 비디오 재생
 
+## P35-19-b AV1 Main 10비트 재생과 배포 (2026-12-12)
+
+`WebmVideoProvider`가 Main 10비트 `av01`을 인식한다. `WebmSwingTest`에서 HDR로 표시한 후보를 지나 실제 10비트 SDR 소스를 선택했고, 무음 시간축으로 재생한 뒤 일시정지와 0.95초 탐색을 확인했다. 실제 Swing의 물리 화소 `(12, 16)`이 libdav1d 기준의 0.9초 표시 프레임과 일치했다. JRE 6u45에서 영상 시험 44건을 통과했고 JDK 6에서 선택 JAR의 공급자 및 복호 클래스 포함을 확인했다.
+
 ## P35-19-a AV1 Main 10비트 SDR 복호 (2026-12-12)
 
 Matroska/WebM AV1 `CodecPrivate`의 `high_bitdepth`를 Main 8·10비트로 해석하고 `twelve_bit`를 거부한다. 복호기는 초기화 OBU와 각 영상 시퀀스의 깊이를 트랙 선언과 대조한다. 영상의 PQ·HLG와 다중 계층 제한은 기존과 같다. 매핑 원문은 `tools/webfetch`와 JRE 25로 2026-12-11 확인했다(ETag `ef55cc9d92b6f83255b385153841f2fe9e24fd1a66e5041887f28314be2adf1a`). [Matroska/WebM AV1 매핑](https://raw.githubusercontent.com/ietf-wg-cellar/matroska-specification/master/codec/av1.md)

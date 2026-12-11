@@ -66,6 +66,41 @@ public final class WebmSwingTest {
         }
     }
 
+    /** Chooses a typed 10-bit SDR source, plays it, seeks while paused and paints the reference pixel.
+     * 10비트 SDR 형식의 소스를 선택해 재생하고 일시정지한 상태에서 탐색해 기준 화소를 그린다.
+     * @throws Exception on media, script or EDT failure / 미디어, 스크립트 또는 EDT 실패 시 */
+    public void testMainTenBitSourcePlaybackAndSeek() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<style>body{margin:0}video{width:64px;height:48px;display:block}</style>"
+                    + "<video id=v><source src='classpath://media/av1-main10-hdr.webm' type='video/webm;codecs=av01.0.01M.10.0.110.09.16.09.0'>"
+                    + "<source src='classpath://media/av1-main10.webm' type='video/webm;codecs=av01.0.01M.10'>"
+                    + "<source src='classpath://media/av1-hidden.webm' type='video/webm;codecs=av01'></video>"
+                    + "<script>var v=document.getElementById('v'),advanced=false;"
+                    + "v.onloadeddata=function(){v.play().catch(function(e){document.title=e.name;});};"
+                    + "v.ontimeupdate=function(){if(!advanced&&v.currentTime>0.12){advanced=true;v.pause();v.currentTime=0.95;}};"
+                    + "v.onseeked=function(){document.title=v.currentSrc+':'+v.videoWidth+'x'+v.videoHeight+':'+v.currentTime+':'+v.paused"
+                    + "+':'+v.canPlayType('video/webm;codecs=av01.0.01M.10.0.110.01.01.01.0')"
+                    + "+':'+v.canPlayType('video/webm;codecs=av01.0.01M.10.0.110.09.16.09.0');};"
+                    + "v.onerror=function(){document.title='error';};</script>", "text/html");
+            title(panel, "classpath://media/av1-main10.webm:64x48:0.95:true:probably:");
+            long until = System.nanoTime() + 8000000000L;
+            int color;
+            // 0.9초의 참조 화면이 게시될 때까지 실제 Swing 화소를 확인한다.
+            do {
+                color = paint(panel).getRGB(12, 16) & 0xffffff;
+                if (color == 0x2e0026) {
+                    break;
+                }
+                Thread.sleep(20);
+            } while (System.nanoTime() < until);
+            Check.equal(0x2e0026, color, "the 10-bit frame selected after the seek reached Swing painting");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /** Loads a direct WebM URL with scripts disabled. / 스크립트를 비활성화하고 WebM URL을 직접 연다.
      * @throws Exception on failure / 실패 시
      */

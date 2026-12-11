@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-19-b AV1 Main 10비트 소스 선택과 Swing 표시 (2026-12-12) ===
+현재 작업 번호: P35-19 완료.
+완료한 내용: AV1 Main 10비트 SDR MIME 코덱 표기를 인식한다. 실제 Swing에서 HDR 후보를 지나 10비트 SDR 소스를 재생하고 일시정지·탐색할 수 있다.
+변경 파일: WebmVideoProvider, WebmSwingTest, 선택 모듈 README, 기능 표와 진행 문서.
+검증 결과: JRE 6u45의 선택 모듈 Maven verify 44건 통과, 실패·건너뜀 0건. JDK 6 jar로 공급자와 AV1·VP9 복호 클래스의 선택 JAR 포함을 확인했다. Java 파일 2개 규칙 위반 0건.
+미해결 사항: VP9 Profile 2의 높은 비트 깊이와 기능 표의 남은 항목.
+다음 작업 번호: P35-20-a.
+
 === P35-19-a WebM AV1 Main 10비트 SDR 복호 (2026-12-12) ===
 현재 작업 번호: P35-19-a 완료.
 완료한 내용: Main의 8·10비트 선언과 실제 시퀀스를 대조한다. 10비트 BT.709 제한 범위와 BT.601 전체 범위의 키·인터 프레임을 같은 시간축에서 표시하고 역방향 탐색을 지원한다.
@@ -3779,6 +3787,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-19-b AV1 Main 10비트 소스와 배포
+
+- `WebmVideoProvider`는 단축 및 색 정보가 있는 Main 10비트 `av01`을 인식한다. `WebmSwingTest`에서 PQ를 명시한 후보를 지나 10비트 SDR 소스를 선택했다. 시계가 진행한 뒤 일시정지하고 0.95초로 탐색했을 때 0.9초 프레임의 기준 화소가 실제 Swing에 게시됐다.
+- `mvn -B -o -pl video -am verify -Dtest.filter=org.duckdns.hjow.swingwebpanel.video.`로 JRE 6u45 비디오 모듈 44건을 통과했다. JDK 6의 `jar tf`로 공급자와 AV1·VP9 구현의 선택 JAR 포함을 확인했다. 다음은 P35-20-a의 VP9 Profile 2 헤더와 참조 정보다.
 
 ### 2026-12-12 · P35-19-a AV1 Main 10비트 SDR 참조 비교
 

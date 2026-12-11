@@ -530,7 +530,7 @@ AUD-10 수신 중 디코딩(P18-08-d4·d5). 선언된 비압축 길이가 있는
 | --- | --- | --- | --- |
 | VID-01 | 모듈 비활성 상태의 `<video>` 요소 | EXC-01. `canPlayType`은 `""`, 선택은 `error`(MEDIA_ERR_SRC_NOT_SUPPORTED, code 4), `play()`는 `NotSupportedError`로 거부되고 `videoWidth`·`videoHeight`는 0(`MediaElementsTest`). 렌더러는 요소 위치에 미지원 문구를 표시함(`ImagePaintTest.testVideoNotice`) | 예외, DOM·표시 검증 완료 |
 | VID-02 | `<track>`(자막), `<source>` 선택 | 오디오와 비디오의 `<source>` 선택, 재생 위치에 따른 `activeCues`와 `enter`/`exit`/`cuechange`, `textTracks`/`addTextTrack`, WebVTT 파서, 기본 트랙 자동 선택을 지원한다. 선택형 비디오는 스크립트 설정에 관계없이 가로 자막을 그린다(P35-04). 위치·줄·너비·정렬, 컨트롤 영역 회피, 배경과 굵게·기울임·밑줄을 지원한다. 검증: `MediaElementsTest`, `VttParserTest`, `VttCueTextTest`, `TextTrackTest`, `TextTrackIntegrationTest`, `WebmSwingTest`. 구현: `js.host.TextTracks`, `media.vtt.*`, `render.VttCaption` | 부분 구현. 문맥에 따른 글리프 모양 변환은 제한적이다. 세로 자막, WebVTT 영역과 루비 주석, 인밴드 트랙, `::cue` 및 언어 선호에 의한 자동 선택은 미구현 |
-| VID-03 | 선택형 AV1·VP9 CPU 비디오 재생 | Java 6에서 선택 JAR를 켜면 단일 계층 AV1 Main 8비트와 VP9 Profile 0 SDR WebM의 키·인터 프레임, 숨은 참조와 탐색을 지원한다. VP9은 타일·세그먼트 및 비병렬 확률 적응을 처리한다. Opus·Vorbis는 공통 오디오 출력 경로를 쓴다. 입력 64 MiB, 패킷 4 MiB, 200,000 패킷, 키 사이 600 패킷, 2,073,600 픽셀/화면 및 4시간 한도. [검증과 제약](progress/video.md) | 검증 완료(P34 선정 범위). 10·12비트, HDR, MP4 및 영상 다중 계층은 범위 밖. VP9 저장·표시 크기는 일치해야 한다 |
+| VID-03 | 선택형 AV1·VP9 CPU 비디오 재생 | Java 6에서 선택 JAR를 켜면 단일 계층 AV1 Main 8·10비트와 VP9 Profile 0 SDR WebM의 키·인터 프레임, 숨은 참조와 탐색을 지원한다. VP9은 타일·세그먼트 및 비병렬 확률 적응을 처리한다. Opus·Vorbis는 공통 오디오 출력 경로를 쓴다. 입력 64 MiB, 패킷 4 MiB, 200,000 패킷, 키 사이 600 패킷, 2,073,600 픽셀/화면 및 4시간 한도. [검증과 제약](progress/video.md) | P34와 P35-19의 선정 형식 검증 완료. AV1 12비트, VP9 10·12비트, HDR, MP4와 영상 다중 계층은 미지원이다. VP9 저장·표시 크기는 일치해야 한다 |
 
 ### 8.4 Web Audio API (P25, 2026-11-22)
 

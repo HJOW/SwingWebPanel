@@ -1,6 +1,6 @@
 # 선택 비디오 모듈
 
-SwingWebPanel에서 AV1 Main 8비트와 VP9 Profile 0 SDR WebM의 키·인터 프레임을 재생합니다. Java 6에서 CPU로 복호하며, 같은 파일의 첫 Opus 또는 Vorbis 트랙을 브라우저 오디오 출력에 연결합니다.
+SwingWebPanel에서 AV1 Main 8·10비트와 VP9 Profile 0 SDR WebM의 키·인터 프레임을 재생합니다. Java 6에서 CPU로 복호하며, 같은 파일의 첫 Opus 또는 Vorbis 트랙을 브라우저 오디오 출력에 연결합니다.
 
 저장소 루트에서 `mvn -pl video -am package`를 실행합니다. 클래스를 직접 배치하려면 `browser/target/swingwebpanel.jar`와 함께 `video/target/swingwebpanel-video.jar`를 클래스패스에 추가합니다. Maven에서는 `org.duckdns.hjow:swingwebpanel-video`가 브라우저 모듈을 가져옵니다.
 
@@ -16,4 +16,4 @@ panel.setPage("classpath://example.html");
 
 가로 WebVTT 자막은 `<track kind="captions" src="captions.vtt" default>`로 지정할 수 있습니다. 이 기본 트랙은 JavaScript를 꺼도 표시되며, 재생 위치와 탐색에 맞춰 갱신됩니다.
 
-현재 WebM 파일을 모두 받은 뒤 재생합니다. 화면당 2,073,600픽셀, 64 MiB 파일, 4 MiB 패킷, 200,000 패킷, 최대 4시간, 키 프레임 사이 600 패킷을 지원합니다. AV1은 단일 계층이고 VP9은 타일, 세그먼트, 프레임 사이의 확률 적응을 처리합니다. 영상 패킷마다 WebM 시각에 대응하는 표시 화면은 최대 하나입니다. Y′CbCr 4:2:0 8비트 SDR을 BT.601 또는 BT.709로 표시합니다. MP4 영상, HDR, 영상 알파, MSE 및 비디오의 Web Audio 그래프 연결은 미지원입니다. [검증 기록](../docs/progress/video.md)
+현재 WebM 파일을 모두 받은 뒤 재생합니다. 화면당 2,073,600픽셀, 64 MiB 파일, 4 MiB 패킷, 200,000 패킷, 최대 4시간, 키 프레임 사이 600 패킷을 지원합니다. AV1은 단일 계층이고 VP9은 타일, 세그먼트, 프레임 사이의 확률 적응을 처리합니다. 영상 패킷마다 WebM 시각에 대응하는 표시 화면은 최대 하나입니다. Y′CbCr 4:2:0 SDR을 BT.601 또는 BT.709로 표시합니다. 예를 들어 AV1 Main 10비트는 `<source src="video.webm" type="video/webm; codecs=av01.0.01M.10">`으로 지정할 수 있습니다. 코덱 문자열의 레벨과 티어는 파일의 값에 맞춥니다. MP4 영상, HDR, 영상 알파, MSE 및 비디오의 Web Audio 그래프 연결은 미지원입니다. [검증 기록](../docs/progress/video.md)
