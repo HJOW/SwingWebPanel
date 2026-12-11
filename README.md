@@ -275,6 +275,43 @@ panel.setRootWindowClosingEnabled(true);
 
 **Warning:** with this setting on, the page that is shown can end the program. Turn it on only for pages whose content you control. `top.close()` from a frame of another origin, or from a sandboxed frame without `allow-top-navigation`, is ignored even when the setting is on. A host action before the closing is performed (`setPage`, `clean()` and so on) cancels it. [Closing contract](docs/API_CONTRACT.md)
 
+### Standalone HTTPS requests
+
+The optional TLS module can also be used without Swing or the browser. Put `tls13/target/swingwebpanel-tls13.jar` on the classpath and use its socket factory with the JRE's `HttpsURLConnection`. This works on Java 6 and 7:
+
+```java
+import java.io.InputStream;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
+import org.duckdns.hjow.swingwebpanel.tls13.Tls13SocketFactory;
+
+HttpsURLConnection connection = (HttpsURLConnection)
+        new URL("https://example.com/").openConnection();
+connection.setSSLSocketFactory(Tls13SocketFactory.getInstance());
+connection.setConnectTimeout(15000);
+connection.setReadTimeout(15000);
+try {
+    int status = connection.getResponseCode();
+    System.out.println("HTTP status: " + status);
+    InputStream input = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+    if (input != null) {
+        try {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                System.out.write(buffer, 0, count);
+            }
+        } finally {
+            input.close();
+        }
+    }
+} finally {
+    connection.disconnect();
+}
+```
+
+The default factory offers TLS 1.3 and 1.2 and validates the certificate chain and host name. To require TLS 1.3, use `new Tls13SocketFactory(Tls13Config.defaults().withProtocols("TLSv1.3"))` (import `Tls13Config`). This direct connection does not use the component's HTTP fallback. The module does not yet support post-quantum key exchange; its security limits and trust-store configuration are described in the [module README](tls13/README.md).
+
 ### Standalone JavaScript and JSR 223
 
 Put `swingwebpanel-js.jar` on the classpath to embed the engine without Swing. Tested features include JSON modules and import attributes, resizable and shared buffers, `Atomics.waitAsync`, `Float16Array`, `Uint8Array` Base64 and hex methods, iterator helpers, regex `/v` and Unicode 18 normalization. The engine uses ECMA-262 defaults for `localeCompare` and `toLocaleString`. `Intl` is unavailable. [ECMAScript feature coverage](docs/FEATURE_MATRIX.md)

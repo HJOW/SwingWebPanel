@@ -117,6 +117,7 @@
 | NET-13 | 인코딩 판정(BOM/charset/meta) | WHATWG Encoding | `html.EncodingSniffer` | `html.EncodingSnifferTest`, `ContentIntegrationTest` | 검증 완료 | BOM > 응답 charset > meta > 기본값, 재디코딩용 원본 바이트 보관, `getContent()` 원문은 줄바꿈·공백 보존(P07-01). Encoding Standard 의 모든 레이블 표는 JRE 가 지원하는 문자셋 범위 |
 | NET-14 | 다운로드 판정과 스트리밍 저장 | 계약 7 | `core.DownloadHandler`, `download.DownloadTask`, `download.SwingDownloadDialog` | `download.DownloadManagerTest`, `download.DownloadFileNamesTest`, `download.SafeFilesTest`, `download.SwingDownloadDialogTest`, `DownloadIntegrationTest`, `core.LinkDownloadIntegrationTest`, `ProtocolMatrixIntegrationTest.testDownloadsGoToThePopup` | 검증 완료 | 판정(첨부/`<a download>`/표시 불가 MIME), 페이지 불변, 임시 이름 저장, 한글 파일명, 취소·실패 시 부분 파일 삭제. 실제 Swing 팝업을 사람이 조작하는 확인은 하지 못했다(REQ-04, P22-10) |
 | NET-15 | Java 6·7 선택 TLS 1.3·1.2 모듈(P32) | RFC 8446, RFC 5246, RFC 9325, API 계약 5.31 | `tls13.Tls13SocketFactory`, `Tls13Config`, `proto`, `x509` | `Rfc8448TraceTest`, `JsseInteropTest`, `TrustStoreTest`, `LiveProbe` | 검증 완료 | 지원 그룹·스위트와 제한은 `docs/progress/tls13.md` 1절. 세션 재개·재협상·클라이언트 인증·폐기 확인 미지원. CCADB 루트 2026-11-28 고정. |
+| NET-16 | TLS 1.3 양자내성 키 교환 및 관련 양자내성 암호(P33) | 대상 그룹과 표준 판본은 P33-01에서 확정 | 미구현. 대상: `tls13` 모듈과 브라우저 연결 | 표준 벡터, 독립 서버 상호 운용 및 Java 6·7의 Swing/독립 HTTPS 경로 검증 예정 | 미구현 | `X25519MLKEM768` 등 하이브리드 그룹 미지원. 양자내성 인증·서명의 범위는 P33-01에서 별도 조사한다. |
 
 ## 3. 명시적 예외와 처리 정책 (P00-08)
 

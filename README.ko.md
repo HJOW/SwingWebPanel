@@ -312,6 +312,43 @@ panel.setRootWindowClosingEnabled(true);
 
 **주의:** 이 설정을 켜면 보여 주는 페이지가 프로그램을 종료할 수 있습니다. 내용을 직접 통제하는 페이지에서만 켜세요. 다른 오리진의 프레임과 `allow-top-navigation` 없는 샌드박스 프레임이 부른 `top.close()`는 설정을 켜도 무시됩니다. 닫기가 수행되기 전에 Java에서 `setPage`, `clean()` 등으로 컴포넌트를 조작하면 닫기가 취소됩니다. [닫기 조건과 취소 계약](docs/API_CONTRACT.md#523-확장-메서드-본-창-닫기-허용-p30-확장이며-agentsmd-의-공개-메서드-목록에는-없다)
 
+### Swing 없이 HTTPS 요청하기
+
+선택 TLS 모듈은 Swing이나 브라우저 없이도 사용할 수 있습니다. `tls13/target/swingwebpanel-tls13.jar`를 클래스패스에 넣고 JRE의 `HttpsURLConnection`에 모듈의 소켓 팩터리를 지정합니다. Java 6과 7에서 사용할 수 있습니다.
+
+```java
+import java.io.InputStream;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
+import org.duckdns.hjow.swingwebpanel.tls13.Tls13SocketFactory;
+
+HttpsURLConnection connection = (HttpsURLConnection)
+        new URL("https://example.com/").openConnection();
+connection.setSSLSocketFactory(Tls13SocketFactory.getInstance());
+connection.setConnectTimeout(15000);
+connection.setReadTimeout(15000);
+try {
+    int status = connection.getResponseCode();
+    System.out.println("HTTP status: " + status);
+    InputStream input = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+    if (input != null) {
+        try {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                System.out.write(buffer, 0, count);
+            }
+        } finally {
+            input.close();
+        }
+    }
+} finally {
+    connection.disconnect();
+}
+```
+
+기본 팩터리는 TLS 1.3과 1.2를 제안하며 인증서 체인과 호스트 이름을 검증합니다. TLS 1.3만 허용하려면 `new Tls13SocketFactory(Tls13Config.defaults().withProtocols("TLSv1.3"))`를 사용합니다(`Tls13Config` import 필요). 이 직접 연결에는 컴포넌트의 HTTP 재시도가 적용되지 않습니다. 양자내성 키 교환은 아직 지원하지 않으며, 보안 제한과 신뢰 저장소 설정은 [모듈 README](tls13/README.md)를 참고하세요.
+
 ### 독립 JavaScript 엔진과 `javax.script`
 
 `swingwebpanel-js.jar` 하나를 클래스패스에 두고 Java 6 이상에서 실행할 수 있습니다. 지원 기능에는 JSON 모듈과 import attributes, 가변·공유 버퍼, `Atomics.waitAsync`, `Float16Array`와 `Uint8Array`의 Base64·16진 변환, 이터레이터 헬퍼, 정규식 `/v`, Unicode 18 정규화가 포함됩니다. 정규식의 이모지 전용 속성은 미지원이며 `Intl`은 제공하지 않습니다. `localeCompare`와 `toLocaleString` 계열은 ECMA-262의 기본 동작을 사용합니다. [기능 표 7절](docs/FEATURE_MATRIX.md#7-ecmascript-es2026-목표-및-이전-버전-호환-p00-04-p28-p29)
