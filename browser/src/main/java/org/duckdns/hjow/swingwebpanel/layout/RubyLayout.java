@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
@@ -49,8 +50,8 @@ final class RubyLayout {
     final boolean whitespace;
     /** Whether the outer line may trim this whitespace group. 바깥 줄에서 공백 묶음을 제거할 수 있는지 여부. */
     final boolean collapsibleGap;
-    /** The original boxes of a gap with both collapsible and preserved spaces, in tree order. 접히는 공백과 보존 공백이 함께 있는 공백 열의 원래 상자를 트리 순서로 담는다. */
-    private final List<LayoutBox> mixedGap;
+    /** Whether the gap has both collapsible and preserved levels. 공백 열에 접히는 수준과 보존하는 수준이 함께 있는지 여부. */
+    private final boolean mixedGap;
     /** Whether the source of the inter-segment gap contains a line break. 세그먼트 사이 공백의 원본에 줄 끝이 있는지 여부. */
     final boolean segmentBreak;
     /** The element containing the bases of these columns. 이 열들의 기반을 포함하는 요소. */
@@ -59,6 +60,8 @@ final class RubyLayout {
     final ComputedStyle baseLevelStyle;
     /** Styles of the annotation containers that request width sharing, in source order. 공간 공유를 요청한 주석 컨테이너의 스타일을 원본 순서로 담는다. */
     private final ComputedStyle[] mergeStyles;
+    /** The inter-unit columns of a merged group. 병합 묶음 안에서 단위 사이 공백인 열. */
+    private final boolean[] spaceColumns;
 
     /**
      * Attaches the content boxes so the regular layout and paint walks can reach their original nodes.
@@ -71,14 +74,17 @@ final class RubyLayout {
      * @param baseLevel the element containing the bases / 기반을 포함하는 요소
      * @param baseLevelStyle its computed style / 해당 요소의 계산 스타일
      * @param mergeStyles styles of levels requesting width sharing, or null / 공간을 공유하려는 수준의 스타일. 없으면 null
+     * @param spaceColumns the inter-unit columns of a merged group, or null / 병합 묶음의 단위 사이 공백 열. 없으면 null
+     * @param attach whether to link the cells immediately, before frame assignment / 프레임 배정 전에 지금 상자를 연결할지 여부
      */
     RubyLayout(LayoutBox group, List<LayoutBox[]> rows, boolean[] under, boolean whitespace, boolean segmentBreak, Element baseLevel, ComputedStyle baseLevelStyle,
-            ComputedStyle[] mergeStyles) {
+            ComputedStyle[] mergeStyles, boolean[] spaceColumns, boolean attach) {
         this.whitespace = whitespace;
         this.segmentBreak = segmentBreak;
         this.baseLevel = baseLevel;
         this.baseLevelStyle = baseLevelStyle;
         this.mergeStyles = mergeStyles;
+        this.spaceColumns = spaceColumns;
         int overCount = 0;
         // 기반 위에 놓일 주석 수준의 수가 배치 순서에서 기반의 위치가 된다.
         for (int i = 1; i < under.length; i++) {
@@ -111,12 +117,11 @@ final class RubyLayout {
         trailingBase = lastStyle == null ? null : bases[bases.length - 1];
         boolean collapsible = whitespace;
         boolean containsCollapsible = false;
-        // 기반을 먼저 붙인 다음 각 주석 수준을 붙인다.
+        // 모든 수준의 공백 처리 정책을 읽는다.
         for (LayoutBox[] row : rows) {
-            // 대응하는 내용이 없는 열에는 그릴 상자가 없다.
+            // 대응하는 내용이 없는 열에는 적용할 공백 정책이 없다.
             for (LayoutBox box : row) {
                 if (box != null) {
-                    group.add(box);
                     boolean collapses = Css.collapsesSpaces(box.style);
                     collapsible &= collapses;
                     containsCollapsible |= collapses;
@@ -124,7 +129,29 @@ final class RubyLayout {
             }
         }
         collapsibleGap = collapsible;
-        mixedGap = whitespace && !collapsible && containsCollapsible ? new ArrayList<LayoutBox>(group.children) : null;
+        mixedGap = whitespace && !collapsible && containsCollapsible;
+        if (attach) {
+            attachCells(group, false);
+        }
+    }
+
+    /**
+     * Links retained cells in source order when a group is installed into the layout tree.
+     * 묶음이 배치 트리에 들어갈 때 남은 단위를 원본 순서로 연결한다.
+     * @param group the group receiving the cells / 단위를 받을 묶음
+     * @param trimGap whether to omit collapsible gap levels / 접힐 공백 수준을 제외할지 여부
+     */
+    private void attachCells(LayoutBox group, boolean trimGap) {
+        group.children.clear();
+        // 추측으로 잰 묶음이 채택되기 전까지는 원래 상자의 부모를 바꾸지 않는다.
+        for (int index : levelOrder) {
+            // 기반부터 주석까지 원본 순서로 붙인다.
+            for (LayoutBox box : rows[index]) {
+                if (box != null && (!trimGap || keepsSpace(box))) {
+                    group.add(box);
+                }
+            }
+        }
     }
 
     /**
@@ -160,11 +187,59 @@ final class RubyLayout {
      */
     void appendBaseText(StringBuilder text) {
         // 걸친 주석 그룹에 기반이 여러 개 있으면 논리 순서로 이어 붙인다.
-        for (LayoutBox base : rows[baseRow]) {
-            if (base != null) {
-                appendBreakText(base, text);
+        for (int column = 0; column < rows[baseRow].length; column++) {
+            appendBaseText(column, text);
+        }
+    }
+
+    /**
+     * Appends one column's base text for finding soft breaks across a merged group. 병합 묶음의 소프트 줄바꿈을 구하도록 열 하나의 기반 텍스트를 추가한다.
+     * @param column the base column / 기반 열
+     * @param text destination for the base text / 기반 텍스트를 담는 곳
+     */
+    void appendBaseText(int column, StringBuilder text) {
+        LayoutBox base = rows[baseRow][column];
+        if (base != null) {
+            appendBreakText(base, text);
+        }
+    }
+
+    /**
+     * Gets the boundary style after a base, using the box that contains any disappearing space.
+     * 기반 뒤 경계에서 사라지는 공백을 포함한 상자의 스타일을 우선 사용한다.
+     * @param column the base column / 기반 열
+     * @return the applicable wrapping style / 적용되는 줄바꿈 스타일
+     */
+    ComputedStyle styleAfter(int column) {
+        ComputedStyle spaceStyle = isSpaceColumn(column) ? null : trailingSpaceIn(rows[baseRow][column]);
+        return spaceStyle == null ? baseLevelStyle : spaceStyle;
+    }
+
+    /**
+     * Checks whether the column consists of inter-unit whitespace. 단위 사이 공백 열인지 확인한다.
+     * @param column the column to check / 확인할 열
+     * @return whether it is whitespace / 공백 열인지 여부
+     */
+    boolean isSpaceColumn(int column) {
+        return spaceColumns != null && spaceColumns[column];
+    }
+
+    /**
+     * Returns the number of columns eligible to split between bases. 기반 사이에서 나눌 수 있는 묶음의 열 수를 반환한다.
+     * @return the number of columns, or zero if unsplittable / 열 수. 분리할 수 없는 묶음이면 0
+     */
+    int breakableColumnCount() {
+        int columns = rows[baseRow].length;
+        if (mergeStyles == null || columns < 2) {
+            return 0;
+        }
+        // 실제로 여러 기반에 걸친 주석이 있으면 해당 묶음은 열 사이에서 나누지 않는다.
+        for (LayoutBox[] row : rows) {
+            if (row.length < columns && row[0] != null) {
+                return 0;
             }
         }
+        return columns;
     }
 
     /**
@@ -255,11 +330,7 @@ final class RubyLayout {
             count = Math.min(count, positions.size() + 1);
         }
         List<LayoutBox> fragments = new ArrayList<LayoutBox>(count);
-        boolean[] under = new boolean[rows.length];
-        // 기존 주석 수준의 상대적인 방향을 조각에 전달한다.
-        for (int i = 1; i < rows.length; i++) {
-            under[i] = levelOrder[i] > baseRow;
-        }
+        boolean[] under = directions();
         LayoutBox[][] splitRows = new LayoutBox[rows.length][];
         // 각 수준의 원본 흐름을 한 번만 순회하여 대응 조각들을 준비한다.
         for (int i = 0; i < rows.length; i++) {
@@ -276,10 +347,131 @@ final class RubyLayout {
                 fragmentRows.add(new LayoutBox[] { fragment });
             }
             LayoutBox group = fragmentBox(original);
-            group.ruby = new RubyLayout(group, fragmentRows, under, false, false, baseLevel, baseLevelStyle, mergeStyles);
+            group.ruby = new RubyLayout(group, fragmentRows, under, false, false, baseLevel, baseLevelStyle, mergeStyles, null, true);
             fragments.add(group);
         }
         return fragments;
+    }
+
+    /**
+     * Divides a merged group into line fragments, measuring each candidate with the annotations on that line only.
+     * 후보에 들어갈 주석만으로 폭을 재면서 병합 묶음을 줄 조각으로 나눈다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param original the unsplit group box / 나누기 전의 묶음 상자
+     * @param ends legal exclusive column limits, including the end of the group / 묶음 끝을 포함한 허용 열 끝 위치
+     * @param available room on the first line / 첫 줄에서 남은 너비
+     * @param nextWidth room on following lines / 다음 줄에서 사용 가능한 너비
+     * @return the line fragments, or null if the group stays together / 줄 조각들. 한 줄에 유지되면 null
+     */
+    List<LayoutBox> mergedFragments(BlockLayouter layouter, LayoutBox original, int[] ends, double available, double nextWidth) {
+        if (ends.length < 2) {
+            return null;
+        }
+        List<LayoutBox> fragments = new ArrayList<LayoutBox>();
+        int start = 0;
+        double room = available;
+        // 첫 줄에서 공간을 사용한 다음 각 후속 줄에 들어가는 가장 긴 열 범위를 고른다.
+        for (int first = 0; first < ends.length;) {
+            int fit = farthestFit(layouter, original, ends, first, start, room);
+            int end = ends[fit];
+            fragments.add(slice(original, start, end));
+            start = end;
+            first = fit + 1;
+            room = nextWidth;
+        }
+        return fragments.size() > 1 ? fragments : null;
+    }
+
+    /**
+     * Finds the farthest legal end that fits, using at least the first unbreakable part to make progress.
+     * 너비에 맞는 가장 먼 허용 경계를 찾고 최소한 첫 번째 분리 불가 부분은 사용한다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param original the unsplit group box / 나누기 전의 묶음 상자
+     * @param ends permitted column boundaries / 허용 열 경계
+     * @param first index of the first legal end / 첫 허용 경계의 배열 위치
+     * @param start the starting column / 시작 열
+     * @param room available inline width / 사용 가능한 인라인 너비
+     * @return index of the selected end / 선택한 끝 경계의 배열 위치
+     */
+    private int farthestFit(BlockLayouter layouter, LayoutBox original, int[] ends, int first, int start, double room) {
+        int low = first;
+        int high = first + 1;
+        // 멀리 있는 경계를 바로 재지 않고 적합한 범위를 배수로 넓혀 좁은 줄의 측정 비용을 줄인다.
+        while (high < ends.length && slice(original, start, ends[high]).ruby.edgeWidth(layouter) <= room + InlineLayouter.EPS) {
+            low = high;
+            high = (int) Math.min(ends.length, first + 2L * (high - first));
+        }
+        // 적합한 경계와 들어가지 않는 경계 사이에서 마지막 적합 위치를 찾는다.
+        while (high - low > 1) {
+            int middle = low + (high - low) / 2;
+            if (slice(original, start, ends[middle]).ruby.edgeWidth(layouter) <= room + InlineLayouter.EPS) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        return low;
+    }
+
+    /**
+     * Creates an unlinked candidate fragment without altering the source cells' layout parents.
+     * 원본 단위의 배치 부모를 바꾸지 않고 연결 전 후보 조각을 만든다.
+     * @param original the unsplit group box / 나누기 전의 묶음 상자
+     * @param start the first retained column / 처음 남기는 열
+     * @param limit the exclusive last column / 마지막 열 뒤의 위치
+     * @return a group containing the selected columns / 선택한 열을 담은 묶음
+     */
+    private LayoutBox slice(LayoutBox original, int start, int limit) {
+        int count = rows[baseRow].length;
+        int end = limit;
+        // 줄 끝에서 모든 수준이 접히는 공백 열은 아예 분리 묶음에서 빼고 남은 열로 크기를 구한다.
+        while (limit < count && end > start + 1 && isSpaceColumn(end - 1) && !preservesGap(end - 1)) {
+            end--;
+        }
+        List<LayoutBox[]> parts = new ArrayList<LayoutBox[]>(rows.length);
+        // 모든 수준에서 같은 열 범위를 고른다. 숨은 걸친 주석에는 배치할 상자가 없다.
+        for (int level : levelOrder) {
+            LayoutBox[] part = rows[level].length == count ? Arrays.copyOfRange(rows[level], start, end) : new LayoutBox[end - start];
+            // 남는 혼합 공백 열에서는 접히는 수준의 상자만 제외한다.
+            for (int i = end - 1; limit < count && i >= start && isSpaceColumn(i); i--) {
+                if (!keepsSpace(part[i - start])) {
+                    part[i - start] = null;
+                }
+            }
+            parts.add(part);
+        }
+        boolean[] spaces = spaceColumns == null ? null : Arrays.copyOfRange(spaceColumns, start, end);
+        LayoutBox group = fragmentBox(original);
+        group.ruby = new RubyLayout(group, parts, directions(), false, false, baseLevel, baseLevelStyle, mergeStyles, spaces, false);
+        return group;
+    }
+
+    /**
+     * Checks whether the whitespace column has at least one preserving level. 공백 열에 보존 수준이 있는지 확인한다.
+     * @param column the whitespace column / 공백 열
+     * @return true if some part of the gap remains at a line end / 줄 끝에서도 공백의 일부가 남으면 true
+     */
+    private boolean preservesGap(int column) {
+        // 접히지 않는 수준이 하나라도 있으면 그 수준의 공백은 남는다.
+        for (LayoutBox[] row : rows) {
+            if (row.length == rows[baseRow].length && keepsSpace(row[column])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Reconstructs the original placement sides in source order. 주석 수준의 원래 배치 방향을 원본 순서대로 복원한다.
+     * @return which levels are placed below the base / 기반 아래에 놓이는 수준
+     */
+    private boolean[] directions() {
+        boolean[] under = new boolean[rows.length];
+        // 기반 이후의 각 주석 수준에서 실제 배치 방향을 읽는다.
+        for (int i = 1; i < rows.length; i++) {
+            under[i] = levelOrder[i] > baseRow;
+        }
+        return under;
     }
 
     /**
@@ -430,7 +622,7 @@ final class RubyLayout {
             }
             // 같은 열에서 각 수준의 너비를 비교한다.
             for (int i = 0; i < count; i++) {
-                if (!trim || mixedGap == null || keepsSpace(row[i])) {
+                if (!trim || !mixedGap || keepsSpace(row[i])) {
                     double width = outerWidth(layouter, row[i], trim);
                     positions[i + 1] = Math.max(positions[i + 1], width);
                     if (baseWidths != null && level == baseRow) {
@@ -531,7 +723,7 @@ final class RubyLayout {
      * @return whether both white-space policies are present / 두 공백 정책이 함께 있는지 여부
      */
     boolean hasMixedGap() {
-        return mixedGap != null;
+        return mixedGap;
     }
 
     /**
@@ -579,18 +771,10 @@ final class RubyLayout {
      * @param trim whether to trim whitespace at the line edge / 줄 가장자리에서 공백을 접을지 여부
      */
     void layout(BlockLayouter layouter, LayoutBox group, boolean trim) {
-        if (mixedGap != null) {
-            group.children.clear();
-            // 실제 줄 가장자리에서만 접히는 수준을 트리에서 빼고 다음 배치에서 복원할 수 있게 한다.
-            for (LayoutBox box : mixedGap) {
-                if (!trim || keepsSpace(box)) {
-                    group.add(box);
-                }
-            }
-        }
+        boolean trimGap = trim && mixedGap;
+        attachCells(group, trimGap);
         Columns metrics = measure(layouter, trim);
         double[] positions = metrics.edges;
-        boolean trimGap = trim && mixedGap != null;
         int count = positions.length - 1;
         group.width = positions[count];
         double top = 0;

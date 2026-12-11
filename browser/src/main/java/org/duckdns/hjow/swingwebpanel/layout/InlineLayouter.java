@@ -61,7 +61,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Node;
 final class InlineLayouter {
 
     /** Tolerance when comparing widths. 너비 비교 허용 오차. */
-    private static final double EPS = 0.001;
+    static final double EPS = 0.001;
 
     /** The size of a small capital relative to the font size (what browsers synthesize when a font has no small capitals). 작은 대문자의 크기(글꼴 크기에 대한 비율. 글꼴에 작은 대문자가 없을 때 브라우저가 합성하는 값). */
     private static final double SMALL_CAPS_SCALE = 0.8;
@@ -1769,7 +1769,7 @@ final class InlineLayouter {
                 RubyLayout ruby = piece.kind == InlineItem.Kind.ATOMIC ? piece.box.ruby : null;
                 double room = availW - x - prefix;
                 List<LayoutBox> fragments = ruby == null || piece.w <= EPS || remaining <= room + EPS ? null
-                        : ruby.fragments(bl, piece.box, Math.min(room, piece.w - 1), piece.w);
+                        : rubyFragments(piece, Math.min(room, piece.w - 1));
                 remaining -= piece.w;
                 if (fragments == null || ((lineContent || prefix > EPS) && fragments.get(0).ruby.edgeWidth(bl) > room + EPS)) {
                     prefix += piece.w;
@@ -1797,6 +1797,41 @@ final class InlineLayouter {
                 addToLine(unit.get(i));
             }
             return true;
+        }
+
+        /**
+         * Uses normal base text boundaries to split a merged group, or parallel text breaks for a single column.
+         * 병합 묶음은 일반 기반 텍스트의 경계에서 나누고 단일 열은 수준별 내부 줄바꿈에서 같이 나눈다.
+         * @param piece the ruby piece being laid out / 배치하는 루비 조각
+         * @param available inline space left for the first fragment / 첫 조각에 남은 인라인 너비
+         * @return paired line fragments, or null when no legal split exists / 대응 줄 조각들. 합법적인 분리가 없으면 null
+         */
+        List<LayoutBox> rubyFragments(Piece piece, double available) {
+            RubyLayout ruby = piece.box.ruby;
+            int columns = ruby.breakableColumnCount();
+            if (columns == 0) {
+                return ruby.fragments(bl, piece.box, available, piece.w);
+            }
+            StringBuilder joined = new StringBuilder();
+            int[] offsets = new int[columns];
+            // 줄을 나눌 수 있는지는 주석 없이 이어진 기반 텍스트로 판정한다.
+            for (int i = 0; i < columns; i++) {
+                ruby.appendBaseText(i, joined);
+                offsets[i] = joined.length();
+            }
+            String content = joined.toString();
+            int[] ends = new int[columns];
+            int size = 0;
+            Map<String, int[]> breaks = new LinkedHashMap<String, int[]>();
+            // 공백 열은 앞 내용에 붙인 뒤 실제 기반 텍스트가 허용한 경계만 선택한다.
+            for (int i = 0; i + 1 < columns; i++) {
+                int offset = offsets[i];
+                if (!ruby.isSpaceColumn(i + 1) && offset > 0 && offset < content.length() && rubyBoundary(content, offset, ruby.styleAfter(i), breaks)) {
+                    ends[size++] = i + 1;
+                }
+            }
+            ends[size++] = columns;
+            return ruby.mergedFragments(bl, piece.box, Arrays.copyOf(ends, size), available, cw);
         }
 
         /**

@@ -436,6 +436,49 @@ public final class RubyLayoutTest {
         Check.near(merged, automatic, 0.01, "auto shares space when a reading is wider than its own base");
     }
 
+    /** Verifies that each line independently merges the readings of the bases on that line. 각 줄이 그 줄에 있는 기반의 주석만 병합하는지 검증한다. */
+    public void testMergedAnnotationWrapsByColumn() {
+        checkMergedWrap("width:45px", "normal", true);
+        checkMergedWrap("writing-mode:vertical-rl;width:150px;height:45px", "normal", true);
+        checkMergedWrap("width:90px", "normal", false);
+        checkMergedWrap("width:45px", "keep-all", false);
+    }
+
+    /**
+     * Compares groups and source ranges before and after a merge break. 병합 줄바꿈 전후 묶음과 원본 범위를 비교한다.
+     * @param size dimensions and writing mode of the surrounding block / 주변 블록의 치수와 쓰기 모드
+     * @param wordBreak word-break of the base level / 기반 수준의 word-break
+     * @param wraps whether the third column is on a new line / 세 번째 열이 다음 줄에 놓여야 하는지 여부
+     */
+    private static void checkMergedWrap(String size, String wordBreak, boolean wraps) {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font-size:20px;" + size + "'><ruby style='ruby-merge:merge'>"
+                + "<rbc style='word-break:" + wordBreak + "'><rb id='first'>甲</rb><rb id='second'>乙</rb><rb id='third'>丙</rb></rbc>"
+                + "<rtc style='ruby-align:center'><rt id='a'>1</rt><rt id='b'>2</rt><rt id='c'>3</rt></rtc></ruby></div>", 250);
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox second = LayoutTestSupport.box(result, "second");
+        LayoutBox third = LayoutTestSupport.box(result, "third");
+        Check.same(first.getParent(), second.getParent(), "the first two columns merge in one fragment");
+        Check.equal(wraps, first.getParent().getParent() != third.getParent().getParent(), "only legal column edges divide the lines");
+        Check.same(first.getParent(), LayoutTestSupport.box(result, "a").getParent(), "the first reading belongs to the first fragment");
+        Check.same(second.getParent(), LayoutTestSupport.box(result, "b").getParent(), "the second reading stays with its base");
+        LayoutBox last = LayoutTestSupport.box(result, "c");
+        Check.same(third.getParent(), last.getParent(), "the third annotation belongs to the fragment of its own base");
+        Check.equal(1, result.getBoxes(last.getNode().getFirstChild()).get(0).getSourceEnd(), "the reading retains its original extent");
+    }
+
+    /** Ensures a collapsible gap in a merged group has no source box at a line end. 병합 묶음에서 줄 끝에 오는 접힐 공백의 상자가 없는지 확인한다. */
+    public void testMergedAnnotationTrimsWrappedGap() {
+        String source = "<ruby style='ruby-merge:merge;font:20px monospace'><rbc style='word-break:break-all'>"
+                + "<rb id='a'>A</rb><rb id='b'>B</rb> <rb id='c'>C</rb></rbc><rtc><rt>1</rt><rt>2</rt> <rt>3</rt></rtc></ruby>";
+        LayoutResult wide = LayoutTestSupport.layout("<div style='width:100px'>" + source + "</div>", 250);
+        Node gap = LayoutTestSupport.box(wide, "b").getNode().getNextSibling();
+        Check.isFalse(wide.getBoxes(gap).isEmpty(), "the gap is rendered when the merge fits on a line");
+        LayoutResult narrow = LayoutTestSupport.layout("<div style='width:34px'>" + source + "</div>", 250);
+        LayoutBox b = LayoutTestSupport.box(narrow, "b");
+        Check.isTrue(b.getParent().getParent() != LayoutTestSupport.box(narrow, "c").getParent().getParent(), "the merge wraps at the gap");
+        Check.isTrue(narrow.getBoxes(b.getNode().getNextSibling()).isEmpty(), "the gap disappears at the end of the first fragment");
+    }
+
     /**
      * Measures the span of two bases with one variable and one independent annotation level.
      * 병합값을 바꾸는 주석 수준과 독립한 다른 수준이 있는 두 기반의 폭을 잰다.

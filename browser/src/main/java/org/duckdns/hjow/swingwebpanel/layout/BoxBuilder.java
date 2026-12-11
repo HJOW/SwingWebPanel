@@ -1153,7 +1153,15 @@ final class BoxBuilder {
                         || segment.bases.units.size() == 1 && segment.bases.units.get(0).whitespace && segment.levels.isEmpty());
                 boolean segmentBreak = segment.interSegmentSpace && segment.bases.units.get(0).hasSegmentBreak();
                 Element baseLevel = segment.bases.container;
-                group.ruby = new RubyLayout(group, rows, under, whitespace, segmentBreak, baseLevel, styles.getStyle(baseLevel), mergeStyles);
+                boolean[] spaceColumns = null;
+                if (mergeStyles != null && step > 1) {
+                    spaceColumns = new boolean[step];
+                    // 병합한 조각의 줄 끝에서 수준별 공백을 접을 수 있게 공백 열의 위치를 보존한다.
+                    for (int i = 0; i < step; i++) {
+                        spaceColumns[i] = segment.columns.get(first + i).whitespace;
+                    }
+                }
+                group.ruby = new RubyLayout(group, rows, under, whitespace, segmentBreak, baseLevel, styles.getStyle(baseLevel), mergeStyles, spaceColumns, true);
                 context.addAtomic(group);
             }
         }
