@@ -13,7 +13,7 @@ java Swing 에서 사용할 수 있는 웹브라우저 컴포넌트 개발.
 * 이미지, 오디오 URL 접근 실패 시 해당 위치에 미지원 URL 표시 및 alt 태그 존재 시 alt 내용 출력
 * 메소드 지원
 - setUserAgent(String agent)
-  User-Agent 값 지정 (이 메소드를 호출하지 않은 경우 "swingwebpanel/1.0" 사용)
+  User-Agent 값 지정 (이 메소드를 호출하지 않은 경우 "swingwebpanel/1.0" 와 같은 형식 사용. pom.xml 의 version 태그값을 읽어 swingwebpanel/ 뒤에 들어갈 버전 값에 적용하되, 메이저와 마이너 버전만 사용)
 - getUserAgent()
   User-Agent 값 반환
 - setPage(String url)
