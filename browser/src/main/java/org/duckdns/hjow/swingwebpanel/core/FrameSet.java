@@ -504,6 +504,7 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
         List<Element> out = new ArrayList<Element>();
         PageResources resources = presentation.objectResources();
         List<String> ancestors = ancestorUrls();
+        List<Origin> origins = null;
         StyleResolver styles = null;
         boolean skipChildren = false;
         // 트리 순서대로 선택해 외부 콘텐츠가 차지한 object의 대체 하위 트리를 건너뛴다.
@@ -527,7 +528,12 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
                 boolean match = element.hasAttribute("typemustmatch");
                 ImageResource image = resources.getObjectImage(url, type, match);
                 PageResources.ObjectDocument source = resources.getObjectDocument(url, type, match);
-                if (source != null && depth() < FrameLimits.MAX_DEPTH && !FrameUrls.isLoop(source.source.getUrl(), ancestors)) {
+                if (source != null && origins == null) {
+                    origins = ancestorOrigins();
+                }
+                // 같은 응답이 비트맵 대신 문서로 선택될 때에만 최종 응답의 삽입 정책을 적용한다.
+                if (source != null && depth() < FrameLimits.MAX_DEPTH && !FrameUrls.isLoop(source.source.getUrl(), ancestors)
+                        && source.embeddingPolicy.permits(origins)) {
                     objects.put(element, source);
                     out.add(element);
                     skipChildren = true;

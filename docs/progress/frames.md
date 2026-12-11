@@ -1,5 +1,7 @@
 # FRAMES 진행 기록 (P20-02 iframe/srcdoc/frameset 브라우징 문맥, P15-04-b-2 의 프레임 부분)
 
+2026-12-12 P35-22에서 기존 P20-02 설계에 미구현으로 기록한 `X-Frame-Options`와 CSP `frame-ancestors`를 연결했다. 실제 컨테이너 오리진은 부모부터 최상위까지 확인하며, HTTP 응답이 금지한 프레임은 불투명 오류 문서로, object 문서는 원래 대체 콘텐츠로 처리한다. `FrameEmbeddingPolicyTest`와 `FrameEmbeddingIntegrationTest`로 검증했다.
+
 작업자: FRAMES. 브랜치: `worktree-agent-a19ec237e7b4417f7`. 최신 항목이 위에 온다.
 
 ## 2026-11-17 단계 (c)~(g) 창 관계, target/이력/window.open, sandbox, frameset, 수명 (이어서 한 작업)

@@ -85,4 +85,37 @@ public final class FrameEmbeddingIntegrationTest {
             outer.stop();
         }
     }
+
+    /** Applies final-response policies to object documents and leaves bitmap rendering eligible.
+     * object 문서에 최종 응답 정책을 적용하고 비트맵 표시는 계속 허용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testObjectEmbeddingPolicyDistinguishesMarkupFromBitmap() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(450, 160);
+        try {
+            server.routeFixed("/allowed", TestHttpServer.Response.html("<title>allowed object</title>")
+                    .header("Content-Security-Policy", "frame-ancestors 'self'").header("X-Frame-Options", "DENY"));
+            server.routeFixed("/private", TestHttpServer.Response.html("<script>sessionStorage.privateBody='ran';</script>")
+                    .header("Content-Security-Policy", "frame-ancestors 'none'"));
+            server.routeFixed("/final", TestHttpServer.Response.redirect(302, "/private"));
+            server.routeFixed("/visible", ObjectDomTest.bitmap().header("Content-Security-Policy", "frame-ancestors 'none'")
+                    .header("X-Frame-Options", "DENY"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}"
+                    + "object{display:block;width:60px;height:40px}</style>"
+                    + "<object id='denied' data='/final'><div style='height:18px;background:#f90'> </div></object>"
+                    + "<object id='a' data='/allowed'></object><object id='b' data='/visible'></object>"
+                    + "<script>var denied=document.getElementById('denied'),a=document.getElementById('a'),b=document.getElementById('b');"
+                    + "var error=false,bitmap=false;denied.onerror=function(e){error=e.isTrusted;};b.onload=function(e){bitmap=e.isTrusted;};"
+                    + "window.addEventListener('load',function(){sessionStorage.objectPolicy=[error,denied.contentWindow===null,"
+                    + "a.contentDocument.title,bitmap,b.contentWindow===null,!!sessionStorage.privateBody].join('|');});</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitStored(panel, "objectPolicy", "true|true|allowed object|true|true|false");
+            FrameTestSupport.awaitPixel(panel, 15, 10, 0xFF9900, "blocked document displays original fallback");
+            Check.equal(1, server.count("/private"), "document policy applies to the final redirected response");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
 }

@@ -28,6 +28,7 @@ import org.duckdns.hjow.swingwebpanel.net.ContentType;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
+import org.duckdns.hjow.swingwebpanel.net.FrameEmbeddingPolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
@@ -690,7 +691,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
                             && source.getCrossOriginPolicy().getEmbedder() == CrossOriginPolicy.Embedder.UNSAFE_NONE) {
                         throw new IOException("Object document does not meet the parent's embedder policy");
                     }
-                    document = new ObjectDocument(source, response.getBlobUrlEntry());
+                    document = new ObjectDocument(source, response.getBlobUrlEntry(), FrameEmbeddingPolicy.from(response));
                     image = ImageResource.failed("Object resource represents a document");
                     size = (long) source.getContent().length() * 2;
                 } else {
@@ -1299,13 +1300,17 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         final PageSnapshot source;
         /** Captured object URL entry, or null for a non-blob URL. / 캡처한 객체 URL 항목. blob 주소가 아니면 null. */
         final BlobUrlStore.Entry blob;
+        /** Final response policy evaluated if the source becomes a document. / 원문을 문서로 선택할 때 평가하는 최종 응답 정책. */
+        final FrameEmbeddingPolicy embeddingPolicy;
 
         /** Stores the source and its object URL identity. / 원문과 객체 URL의 정체성을 보관한다.
          * @param source decoded document source / 디코딩한 문서 원문
-         * @param blob captured object URL entry or null / 캡처한 객체 URL 항목 또는 null */
-        ObjectDocument(PageSnapshot source, BlobUrlStore.Entry blob) {
+         * @param blob captured object URL entry or null / 캡처한 객체 URL 항목 또는 null
+         * @param embeddingPolicy final response policy for this document / 이 문서의 최종 응답 정책 */
+        ObjectDocument(PageSnapshot source, BlobUrlStore.Entry blob, FrameEmbeddingPolicy embeddingPolicy) {
             this.source = source;
             this.blob = blob;
+            this.embeddingPolicy = embeddingPolicy;
         }
     }
 
