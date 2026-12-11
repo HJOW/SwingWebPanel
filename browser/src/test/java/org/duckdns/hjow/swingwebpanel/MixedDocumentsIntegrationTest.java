@@ -232,10 +232,10 @@ public class MixedDocumentsIntegrationTest {
         Check.equal("inner", session("frame"), "the srcdoc document of the iframe");
         Check.equal("true", session("fallback"), "the fallback content of an object without a usable resource is laid out");
         Check.equal("80x40", session("video"), "the video keeps its place and size");
-        Check.equal(html, panel.getContent(), "getContent() returns the markup that was set");
         awaitPixel(10, 10, 0x00FF00, "the green box");
         awaitPixel(110, 10, 0xFF0000, "the red rectangle of the inline SVG");
         awaitPixel(150, 30, 0x0000FF, "the blue circle of the inline SVG");
+        Check.equal(html, panel.getContent(), "getContent() returns the markup that was set");
     }
 
     /**
@@ -268,8 +268,8 @@ public class MixedDocumentsIntegrationTest {
         Check.equal("center", session("center"), "center aligns its text");
         Check.equal("right", session("cell"), "the align attribute of a cell");
         Check.equal("384", session("width"), "a table of width 100 percent fills the viewport inside the 8 pixel margins of the body");
-        Check.equal(html, panel.getContent(), "getContent() returns the markup that was set");
         awaitPixel(390, 290, 0x0000FF, "the bgcolor of the body paints the canvas");
+        Check.equal(html, panel.getContent(), "getContent() returns the markup that was set");
     }
 
     /**
@@ -289,8 +289,9 @@ public class MixedDocumentsIntegrationTest {
         await("done");
         Check.equal("application/xhtml+xml|http://www.w3.org/1999/xhtml|html|http://www.w3.org/2000/svg|CSS1Compat", session("xhtml"),
                 "the XHTML document and its SVG");
-        Check.equal(xhtml, panel.getContent(), "getContent() returns the XHTML source");
+        // 페이지 스크립트의 저장소 기록은 Swing에 문서가 게시되기 전에도 읽을 수 있다.
         awaitPixel(10, 10, 0x00FF00, "the SVG rectangle in the XHTML document");
+        Check.equal(xhtml, panel.getContent(), "getContent() returns the XHTML source");
     }
 
     /**
