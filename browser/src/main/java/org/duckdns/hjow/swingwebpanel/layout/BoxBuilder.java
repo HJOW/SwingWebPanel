@@ -325,7 +325,7 @@ final class BoxBuilder {
                 return false;
             }
             // initial-letter 가 있으면 첫 글자를 드롭 캡 상자로 만드는 스타일로 바꾼다(CSS Inline 3).
-            ComputedStyle fl = InitialLetter.adjust(firstLetter, styles.getStyle(firstLetterOwner));
+            ComputedStyle fl = InitialLetter.adjust(firstLetter, box.style);
             firstLetter = null;
             if (r[0] > 0) {
                 InlineItem lead = InlineItem.text(text.substring(0, r[0]), node, style(), current(), decoration());
@@ -333,7 +333,7 @@ final class BoxBuilder {
             }
             String unit = text.substring(r[0], r[1]);
             LayoutBox proto = new LayoutBox(LayoutBox.Type.INLINE, firstLetterOwner, fl);
-            proto.pseudo = "first-letter";
+            proto.pseudo = DetailsSummary.CONTENT_PSEUDO.equals(box.pseudo) ? DetailsSummary.CONTENT_FIRST_LETTER : "first-letter";
             if (Css.isInline(fl.display())) {
                 proto.inlineLevel = true;
                 proto.inlineParent = current();
@@ -352,7 +352,7 @@ final class BoxBuilder {
             } else {
                 // float 인 첫 글자(드롭 캡)는 float 상자 안의 텍스트이다.
                 LayoutBox fb = new LayoutBox(LayoutBox.Type.BLOCK, firstLetterOwner, fl);
-                fb.pseudo = "first-letter";
+                fb.pseudo = proto.pseudo;
                 fb.bfcRoot = true;
                 fb.decoration = decoration() | Css.decoration(fl);
                 fb.items = new ArrayList<InlineItem>();
@@ -738,18 +738,18 @@ final class BoxBuilder {
         }
         Ctx c = new Ctx(b);
         boolean slot = DetailsSummary.CONTENT_PSEUDO.equals(b.pseudo);
-        if (!slot) {
-            // 호스트의 첫 글자와 첫 줄 의사 요소는 호스트 상자에서 시작한다.
-            c.firstLetter = styles.getPseudoStyle(e, "first-letter");
-            c.firstLetterOwner = e;
-            b.firstLineStyle = styles.getPseudoStyle(e, "first-line");
-            b.firstLineBase = b.firstLineStyle == null ? null : b.style;
-        }
-        if (listItem) {
-            b.listOrdinal = ordinal(e);
+        // 호스트와 내용 슬롯은 각자의 첫 글자와 첫 줄 스타일을 사용한다.
+        c.firstLetter = styles.getPseudoStyle(e, slot ? DetailsSummary.CONTENT_FIRST_LETTER : "first-letter");
+        c.firstLetterOwner = e;
+        b.firstLineStyle = styles.getPseudoStyle(e, slot ? DetailsSummary.CONTENT_FIRST_LINE : "first-line");
+        b.firstLineBase = b.firstLineStyle == null ? null : b.style;
+        // 숨긴 내용 슬롯에서는 슬롯의 표식도 숨긴다.
+        boolean skip = Containment.skipsContents(b.style);
+        if (listItem && (!slot || !skip)) {
+            b.listOrdinal = slot ? ordinal(e, null) : ordinal(e.getParentNode(), e.getAttribute("value"));
             String marker = counterStyles.marker(b.style.get(Prop.LIST_STYLE_TYPE), b.listOrdinal);
             // ::marker 는 표식의 색, 글꼴과 content 를 정한다(P10-04).
-            ComputedStyle ms = styles.getPseudoStyle(e, "marker");
+            ComputedStyle ms = styles.getPseudoStyle(e, slot ? DetailsSummary.CONTENT_MARKER : "marker");
             if (ms != null) {
                 b.markerStyle = ms;
                 String mt = gc.text(ms, e);
@@ -779,7 +779,6 @@ final class BoxBuilder {
             }
         }
         // content-visibility: hidden 이면 내용(과 ::before/::after)의 상자를 만들지 않는다(CSS Containment 2).
-        boolean skip = Containment.skipsContents(b.style);
         if (!skip && !slot) {
             pseudo(c, e, "before", depth);
         }
@@ -925,7 +924,8 @@ final class BoxBuilder {
         } else {
             content = blockBox(details, style, decoration, false);
             content.pseudo = DetailsSummary.CONTENT_PSEUDO;
-            fillPositioned(content, details, depth + 1, false);
+            fillPositioned(content, details, depth + 1, "list-item".equals(display));
+            FirstLine.propagate(content);
         }
         return content;
     }
@@ -1008,11 +1008,11 @@ final class BoxBuilder {
      * <p>
      * 목록 항목의 번호를 반환한다: <code>value</code> 속성, 아니면 부모 카운터의 다음 번호(<code>ol start</code>, <code>reversed</code> 반영).
      *
-     * @param li the list item element / 목록 항목 요소
+     * @param p the logical parent of the list item / 목록 항목의 논리 부모
+     * @param value the list item's HTML value override or null / 목록 항목의 HTML 값 재정의 또는 null
      * @return the number / 번호
      */
-    private int ordinal(Element li) {
-        Node p = li.getParentNode();
+    private int ordinal(Node p, String value) {
         int[] c = counters.get(p);
         if (c == null) {
             c = new int[] { 1, 1 };
@@ -1031,7 +1031,7 @@ final class BoxBuilder {
             }
             counters.put(p, c);
         }
-        int v = parseInt(li.getAttribute("value"), c[0]);
+        int v = parseInt(value, c[0]);
         c[0] = v + c[1];
         return v;
     }

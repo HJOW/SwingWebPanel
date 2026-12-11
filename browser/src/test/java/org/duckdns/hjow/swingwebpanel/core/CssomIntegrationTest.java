@@ -314,7 +314,8 @@ public class CssomIntegrationTest {
         SwingWebPanel panel = newPanel();
         try {
             String page = "<!doctype html><style>details{color:red} ::details-content{color:blue;--slot:green}"
-                    + "#child{background-color:var(--slot)} details[open]::details-content{display:grid}</style>"
+                    + "#child{background-color:var(--slot)} details[open]::details-content{display:grid}"
+                    + "details::details-content::first-line{color:green}</style>"
                     + "<details id=d><span id=child>content</span><summary id=s>summary</summary><summary id=s2>second</summary></details>"
                     + "<div id=other></div><svg><details id=foreign></details></svg><script>var d=document.querySelector('#d');"
                     + "function color(sel){return getComputedStyle(document.querySelector(sel)).color;}"
@@ -323,11 +324,12 @@ public class CssomIntegrationTest {
                     + "getComputedStyle(document.querySelector('#child')).backgroundColor, getComputedStyle(document.querySelector('#other'),'::details-content').color,"
                     + "getComputedStyle(document.querySelector('#foreign'),'::details-content').color, getComputedStyle(d,':details-content').color];"
                     + "d.open=true; pseudo=getComputedStyle(d,'::details-content'); values.push(pseudo.display,pseudo.contentVisibility);"
+                    + "values.push(getComputedStyle(d,'::details-content::first-line').color);"
                     + "sessionStorage.setItem('done',values.join('|'));</script>";
             server.routeFixed("/details-style", TestHttpServer.Response.html(page));
             server.start();
             panel.setPage(server.url("/details-style"));
-            Check.equal("true|true|block|hidden|rgb(255, 0, 0)|rgb(0, 0, 255)|rgb(0, 128, 0)||||grid|visible",
+            Check.equal("true|true|block|hidden|rgb(255, 0, 0)|rgb(0, 0, 255)|rgb(0, 128, 0)||||grid|visible|rgb(0, 128, 0)",
                     awaitStored(panel, "done"), "computed detail styles and live open state agree with the content slot");
         } finally {
             panel.dispose();

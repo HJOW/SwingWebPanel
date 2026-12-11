@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 
@@ -110,7 +111,7 @@ final class FirstLine {
      */
     static LayoutBox proto(LayoutBox b) {
         LayoutBox p = new LayoutBox(LayoutBox.Type.INLINE, b.node, b.firstLineStyle);
-        p.pseudo = "first-line";
+        p.pseudo = DetailsSummary.CONTENT_PSEUDO.equals(b.pseudo) ? DetailsSummary.CONTENT_FIRST_LINE : "first-line";
         p.inlineLevel = true;
         return p;
     }

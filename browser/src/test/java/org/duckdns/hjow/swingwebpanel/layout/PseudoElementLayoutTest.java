@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.layout;
 import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -182,5 +183,37 @@ public class PseudoElementLayoutTest {
         List<LayoutBox> tc = new ArrayList<LayoutBox>();
         LayoutTestSupport.collect(LayoutTestSupport.box(r, "c"), LayoutBox.Type.TEXT, tc);
         Check.equal(0xFF0000FF, tc.get(0).getStyle().color(Prop.COLOR), "the inside marker is text in the color of ::marker");
+    }
+
+    /** Checks a disclosure slot's marker, first letter and first line separately from the author summary.
+     * 펼침 슬롯의 표식과 첫 글자·첫 줄이 작성자 요약과 따로 배치되는지 확인한다. */
+    public void testDetailsContentTextPseudoElements() {
+        LayoutResult r = LayoutTestSupport.layout("<style>details::details-content{display:list-item;color:black}"
+                + "details::details-content::marker{content:'slot';color:green}"
+                + "details::details-content::first-line{color:blue} details::details-content::first-letter{color:red;font-size:200%}</style>"
+                + "<details id=open open><summary id=s>summary</summary>First line<br>Second line</details>"
+                + "<details id=closed><summary>closed summary</summary>Hidden</details>", 400);
+        LayoutBox slot = LayoutTestSupport.box(r, "open").getChildren().get(1);
+        Check.equal(DetailsSummary.CONTENT_PSEUDO, slot.getPseudo(), "one slot follows the summary");
+        List<LayoutBox> markers = new ArrayList<LayoutBox>();
+        LayoutTestSupport.collect(slot, LayoutBox.Type.MARKER, markers);
+        Check.equal(1, markers.size(), "the list-item slot gets one marker");
+        Check.equal("slot", markers.get(0).getText(), "the slot gets its own marker content");
+        Check.equal(0xFF008000, markers.get(0).getStyle().color(Prop.COLOR), "the slot marker gets its own color");
+        List<LayoutBox> lines = LayoutTestSupport.lines(slot);
+        List<LayoutBox> text = new ArrayList<LayoutBox>();
+        LayoutTestSupport.collect(lines.get(0), LayoutBox.Type.TEXT, text);
+        Check.equal("F", text.get(0).getText(), "the first letter is a distinct fragment");
+        Check.equal(0xFFFF0000, text.get(0).getStyle().color(Prop.COLOR), "first letter color");
+        Check.equal(0xFF0000FF, text.get(1).getStyle().color(Prop.COLOR), "remaining first-line text is blue");
+        text.clear();
+        LayoutTestSupport.collect(lines.get(1), LayoutBox.Type.TEXT, text);
+        Check.equal(0xFF000000, text.get(0).getStyle().color(Prop.COLOR), "the second line uses the slot's regular color");
+        text.clear();
+        LayoutTestSupport.collect(LayoutTestSupport.box(r, "s"), LayoutBox.Type.TEXT, text);
+        Check.equal(0xFF000000, text.get(0).getStyle().color(Prop.COLOR), "the summary keeps its own text style");
+        markers.clear();
+        LayoutTestSupport.collect(LayoutTestSupport.box(r, "closed").getChildren().get(1), LayoutBox.Type.MARKER, markers);
+        Check.isTrue(markers.isEmpty(), "the closed slot skips its marker");
     }
 }
