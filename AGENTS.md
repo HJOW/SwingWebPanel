@@ -745,6 +745,7 @@ java Swing 에서 사용할 수 있는 웹브라우저 컴포넌트 개발.
       - [x] P22-16-i2-a. SVG 루트의 `viewBox`를 읽기 전용 `SVGAnimatedRect.animVal`과 쓰기 가능한 `baseVal` 사각형으로 나타낸다. JRE 6u45에서 객체 동일성, 변경·삭제와 Swing에서 다시 그린 화소를 확인했다.
       - [x] P22-16-i2-b. SVG 루트의 x·y·width·height를 `SVGAnimatedLength`에 연결했다. JRE 6u45에서 단위, 객체 동일성, 양방향 반영과 폭 변경 시의 화소를 확인했다.
     - [x] P22-16-i3. SVG 도형과 그룹의 getBBox에 렌더러의 사용자 좌표 경계를 노출했다. JRE 6u45에서 직접 도형, 그룹, 자식 변환, 로컬 참조, 빈 경계와 DOM 이동을 검증했다.
+  - [x] P22-16-j. CSS-21·CSS-22에서 행의 첫·마지막 기준선을 공유하고 고유 행 크기에 보정량을 포함했다. JRE 6u45에서 글꼴·여백·행 스팬·auto margin과 순환 크기의 대체 정렬을 검증했다.
 
 ### P23~P32 목표의 공통 사항과 진행 순서
 

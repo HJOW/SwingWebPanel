@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -61,6 +63,67 @@ public class GridLayoutTest {
      */
     private static LayoutBox b(LayoutResult r, String id) {
         return LayoutTestSupport.box(r, id);
+    }
+
+    /**
+     * Checks first-baseline sharing and intrinsic row enlargement.
+     * 첫 기준선 공유와 고유 행 크기의 증가를 확인한다.
+     */
+    public void testGridFirstBaselineExpandsTheRow() {
+        LayoutResult r = LayoutTestSupport.layout("<div id='grid' style='display:grid;grid-template-columns:repeat(3,100px);align-items:baseline'>"
+                + "<div id='large' style='font:32px/1 sans-serif'>A</div>"
+                + "<div id='small' style='font:12px/1 sans-serif;margin-top:3px;padding-bottom:28px'>B</div>"
+                + "<div id='auto' style='margin-top:auto;height:10px'></div></div>", 400);
+        LayoutBox grid = b(r, "grid");
+        LayoutBox large = b(r, "large");
+        LayoutBox small = b(r, "small");
+        LayoutBox auto = b(r, "auto");
+        Check.near(baseline(large, false), baseline(small, false), T, "first baselines match");
+        Check.isTrue(small.getY() > large.getY() + 3, "the smaller font needs more offset than its margin");
+        Check.near(grid.getY() + grid.getHeight(), small.getY() + small.getHeight(), T, "row sizing accounts for the shim and the full descent");
+        Check.near(grid.getY() + grid.getHeight(), auto.getY() + auto.getHeight(), T, "the auto margin consumes the free space");
+    }
+
+    /**
+     * Checks last-baseline alignment of an item spanning into a shared terminal row.
+     * 마지막 행을 공유하는 스팬 항목의 마지막 기준선 정렬을 확인한다.
+     */
+    public void testGridLastBaselineUsesTheEndingRow() {
+        LayoutResult r = LayoutTestSupport.layout("<div id='grid' style='display:grid;grid-template-columns:100px 100px;"
+                + "grid-template-rows:40px 70px;align-items:last baseline'>"
+                + "<div id='span' style='grid-column:1;grid-row:1 / 3;font:30px/1 sans-serif'>A<br>A</div>"
+                + "<div id='second' style='grid-column:2;grid-row:2;font:12px/1 sans-serif;padding-bottom:15px'>B</div>"
+                + "<div id='first' style='grid-column:2;grid-row:1;font:12px/1 sans-serif'>C</div></div>", 400);
+        LayoutBox span = b(r, "span");
+        LayoutBox second = b(r, "second");
+        LayoutBox first = b(r, "first");
+        Check.near(baseline(span, true), baseline(second, true), T,
+                "spanning item shares its last baseline with the terminal row");
+        Check.near(b(r, "grid").getY() + 40, first.getY() + first.getHeight(), T, "the unrelated row retains its end alignment");
+    }
+
+    /**
+     * Checks that a percentage height depending on an intrinsic row uses fallback alignment.
+     * 고유 행에 의존하는 백분율 높이가 대체 정렬을 사용하는지 확인한다.
+     */
+    public void testGridBaselineCyclicHeightFallsBack() {
+        LayoutResult r = LayoutTestSupport.layout("<div id='grid' style='display:grid;grid-template-columns:100px 100px;align-items:baseline'>"
+                + "<div style='font:32px/1 sans-serif'>A</div>"
+                + "<div id='percent' style='height:50%;font:12px/1 sans-serif'>B</div></div>", 400);
+        Check.near(b(r, "grid").getY(), b(r, "percent").getY(), T, "a cyclic size remains at the row start");
+    }
+
+    /**
+     * Returns a line baseline after layout has converted it to page coordinates.
+     * 배치가 기준선을 페이지 좌표로 변환한 뒤 줄 기준선을 반환한다.
+     * @param box item containing the lines / 줄을 담은 항목
+     * @param last whether to take the last line / 마지막 줄을 취하는지 여부
+     * @return the baseline in page coordinates / 페이지 좌표의 기준선
+     */
+    private static double baseline(LayoutBox box, boolean last) {
+        List<LayoutBox> lines = new ArrayList<LayoutBox>();
+        LayoutTestSupport.collect(box, LayoutBox.Type.LINE, lines);
+        return lines.get(last ? lines.size() - 1 : 0).getBaseline();
     }
 
     /**

@@ -1,11 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
+import org.duckdns.hjow.swingwebpanel.css.values.CssCalc;
 import org.duckdns.hjow.swingwebpanel.css.values.CssDimension;
 import org.duckdns.hjow.swingwebpanel.css.values.CssFunctionValue;
 import org.duckdns.hjow.swingwebpanel.css.values.CssKeyword;
@@ -38,15 +40,15 @@ import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
  * minimum and maximum height, stretch the <code>auto</code> tracks also up to <code>min-height</code>, min-content and max-content
  * sizing of the container); <code>gap</code> (also in the sizes of spanning items); the alignment of the items in their grid area
  * (<code>justify-self</code>, <code>align-self</code>, <code>justify-items</code>, <code>align-items</code>: stretch, normal, start,
- * end, center, <code>left</code>/<code>right</code>, <code>safe</code>, auto margins, replaced elements) and of the tracks in the
+ * end, center, <code>left</code>/<code>right</code>, <code>safe</code>, auto margins, replaced elements, first/last row baselines) and of the tracks in the
  * container (<code>justify-content</code>, <code>align-content</code>: start, end, center, space-between, space-around,
  * space-evenly, stretch); <code>direction:rtl</code> (the columns run from the right to the left); vertical writing modes (the
  * layout works in the logical axes of the frame of the box); absolutely positioned children (9: the static position aligned by
  * their own <code>justify-self</code>/<code>align-self</code>, and the grid area of their grid-placement properties as containing
  * block if the container is positioned); the baseline of the container and its intrinsic widths.
  * <p>
- * Not implemented (documented limits): subgrid and masonry (Levels 2 and 3), baseline alignment of items (<code>baseline</code> is
- * treated as <code>start</code>), the second pass of 11.1 that resolves the columns again after the rows if the min-content
+ * Not implemented (documented limits): subgrid and masonry (Levels 2 and 3), column baseline groups and baseline content alignment,
+ * the second pass of 11.1 that resolves the columns again after the rows if the min-content
  * contribution of an item changed with its height, track sizes that are <code>calc()</code> (treated as <code>auto</code>), named
  * spans (<code>span NAME</code> counts tracks), line names at the end of an auto-repeat group are not repeated, percentage
  * padding and margins of items resolve against the width of the container instead of the grid area, a grid area that is a
@@ -66,11 +68,11 @@ import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
  * 고유 크기 풀이: 한계, infinitely growable 표시, 유연한 트랙에 걸친 항목, 6.6 의 자동 최소 크기, 최대화, 크기가 정해졌을 때와 아닐 때(최소/최대 높이 포함)의 유연한 트랙 확장,
  * <code>min-height</code> 까지 포함한 <code>auto</code> 트랙 늘리기, 컨테이너의 min-content/max-content 크기), <code>gap</code>(걸친 항목의 크기에도 반영), 그리드 영역 안 항목의
  * 정렬(<code>justify-self</code>, <code>align-self</code>, <code>justify-items</code>, <code>align-items</code>: stretch, normal, start, end, center, <code>left</code>/<code>right</code>,
- * <code>safe</code>, auto margin, 치환 요소)과 컨테이너 안 트랙의 정렬(<code>justify-content</code>, <code>align-content</code>: start, end, center, space-between,
+ * <code>safe</code>, auto margin, 치환 요소, 첫·마지막 행 기준선)과 컨테이너 안 트랙의 정렬(<code>justify-content</code>, <code>align-content</code>: start, end, center, space-between,
  * space-around, space-evenly, stretch), <code>direction:rtl</code>(열이 오른쪽에서 왼쪽으로 놓임), 세로쓰기 모드(상자의 프레임의 논리적 축으로 배치), 절대 배치 자식(9: 자신의
  * <code>justify-self</code>/<code>align-self</code> 로 정렬한 정적 위치, 컨테이너가 위치 지정이면 그리드 배치 속성이 고른 그리드 영역이 포함 블록), 컨테이너의 기준선과 고유 너비.
  * <p>
- * 구현하지 않음(문서화된 한계): subgrid 와 masonry(Level 2, 3), 항목의 기준선 정렬(<code>baseline</code> 은 <code>start</code> 로 취급), 항목의 min-content 기여가 높이에 따라 변할 때
+ * 구현하지 않음(문서화된 한계): subgrid 와 masonry(Level 2, 3), 열 기준선 그룹과 기준선 콘텐츠 정렬, 항목의 min-content 기여가 높이에 따라 변할 때
  * 행을 정한 뒤 열을 다시 푸는 11.1 의 둘째 패스, <code>calc()</code> 트랙 크기(<code>auto</code> 로 취급), 이름 있는 span(<code>span 이름</code> 은 트랙 수로만 센다), 자동 반복
  * 묶음 끝의 선 이름(반복하지 않음), 항목의 백분율 padding/margin 을 그리드 영역이 아닌 컨테이너 너비에 대해 풂, 직접 자식이 아닌 절대 배치 후손의 그리드 영역 포함 블록,
  * <code>visibility:collapse</code>, 그리드 컨테이너의 분할(열이나 쪽 사이에서 나누지 않음).
@@ -318,6 +320,10 @@ final class GridLayouter {
         final double[] margin = new double[4];
         /** True for the auto margins (left, right, top, bottom). auto margin 이면 true(왼쪽, 오른쪽, 위, 아래). */
         final boolean[] autoMargin = new boolean[4];
+        /** Row and baseline group encoded together, or -1 outside a group. 행과 기준선 그룹을 합한 값. 그룹 밖이면 -1. */
+        int baselineGroup = -1;
+        /** Current baseline distance from the applicable row edge. 해당 행 가장자리부터 현재 기준선까지의 거리. */
+        double baselineDistance;
 
         /**
          * Creates the state.
@@ -512,6 +518,7 @@ final class GridLayouter {
             for (int i = 0; i < items.size(); i++) {
                 placeItem(items.get(i), contentLeft, contentTop);
             }
+            alignBaselineRows(true, contentTop);
             staticPositions(contentLeft, contentTop, outerH);
             absoluteContainingBlocks(contentLeft, contentTop);
             c.baseline = containerBaseline();
@@ -1426,6 +1433,7 @@ final class GridLayouter {
                     }
                 } else {
                     double h = measureHeight(it, itemWidth(it));
+                    it.baselineGroup = baselineGroup(it);
                     it.minC[1] = h;
                     it.maxC[1] = h;
                     double spec = bl.specHeight(b, Double.NaN);
@@ -1437,6 +1445,111 @@ final class GridLayouter {
                         double used = usedMinimum(it, 1, lo, hi, Math.max(0, h - extra));
                         it.minimumC[1] = Math.max(lo, Math.min(used, hi)) + extra;
                     }
+                }
+            }
+            if (axis == 1) {
+                alignBaselineRows(false, 0);
+            }
+        }
+
+        /**
+         * Chooses the baseline-sharing group at the first or last row of an item.
+         * 항목의 첫 행 또는 마지막 행에서 기준선을 공유할 그룹을 정한다.
+         * @param it the grid item / 그리드 항목
+         * @return paired row group, or -1 when the fallback alignment is used / 행 기준선 그룹. 대체 정렬이면 -1
+         */
+        int baselineGroup(Item it) {
+            if (it.autoMargin[2] || it.autoMargin[3] || it.box.orthRoot) {
+                return -1;
+            }
+            String[] words = selfWords(it, false);
+            if (!"baseline".equals(words[words.length - 1])) {
+                return -1;
+            }
+            int from = Math.max(0, it.start[1]);
+            int to = Math.min(tracks[1].length, it.start[1] + it.span[1]);
+            if (!it.anon && dependsOnRowSize(it.box)) {
+                // 고유 행과 백분율 크기가 서로 의존하면 기준선 대신 시작·끝 정렬을 사용한다.
+                for (int i = from; i < to; i++) {
+                    Track track = tracks[1][i];
+                    if (track.minKind != T_LEN || track.maxKind != T_LEN) {
+                        return -1;
+                    }
+                }
+            }
+            // 첫 기준선은 첫 행, 마지막 기준선은 스팬의 끝 행에 맞춘다.
+            boolean last = "last".equals(words[0]);
+            int row = last ? it.start[1] + it.span[1] - 1 : it.start[1];
+            return row < 0 || row >= tracks[1].length ? -1 : row * 2 + (last ? 1 : 0);
+        }
+
+        /**
+         * Checks whether an item's block size constraints refer to the area height.
+         * 항목의 블록 크기 제약에서 영역 높이를 참조하는지 확인한다.
+         * @param box the grid item / 그리드 항목
+         * @return whether the box uses percentage size constraints / 백분율 크기 제약이면 true
+         */
+        boolean dependsOnRowSize(LayoutBox box) {
+            int frame = BlockLayouter.frameOf(box);
+            // 블록 크기와 최소·최대 블록 크기의 백분율을 확인한다.
+            for (int kind = 0; kind < 3; kind++) {
+                CssValue value = box.style.get(Css.blockSizeProp(frame, kind));
+                if (value instanceof CssPercentage || (value instanceof CssCalc && ((CssCalc) value).hasPercentage())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Accounts for baseline offsets in intrinsic sizing or applies them to the placed items.
+         * 고유 크기 계산에 기준선 보정을 넣거나 배치한 항목에 보정을 적용한다.
+         * @param placed true when the item and row positions are final / 항목과 행의 실제 위치를 정했으면 true
+         * @param top the grid content origin for final positioning / 실제 배치용 그리드 콘텐츠 원점
+         */
+        void alignBaselineRows(boolean placed, double top) {
+            double[] edges = null;
+            // 행 가장자리에서 각 항목의 기준선까지 거리를 재고 공유할 최대 거리를 얻는다.
+            for (Item it : items) {
+                int group = it.baselineGroup;
+                if (group < 0) {
+                    continue;
+                }
+                if (edges == null) {
+                    edges = new double[tracks[1].length * 2];
+                    Arrays.fill(edges, Double.NEGATIVE_INFINITY);
+                }
+                boolean last = (group & 1) != 0;
+                LayoutBox box = it.box;
+                double baseline = last ? BlockLayouter.lastBaseline(box) : BlockLayouter.firstBaseline(box);
+                if (Double.isNaN(baseline)) {
+                    baseline = Double.isNaN(box.baseline) ? box.height : box.baseline;
+                }
+                if (placed) {
+                    Track row = tracks[1][group / 2];
+                    double fromStart = box.ly + baseline - top - row.pos;
+                    it.baselineDistance = last ? row.size - fromStart : fromStart;
+                } else {
+                    it.baselineDistance = last ? box.height - baseline + it.margin[3] : baseline + it.margin[2];
+                }
+                edges[group] = Math.max(edges[group], it.baselineDistance);
+            }
+            if (edges == null) {
+                return;
+            }
+            // 보정량은 고유 크기에서는 바깥 기여에, 실제 배치에서는 블록 좌표에 더한다.
+            for (Item it : items) {
+                int group = it.baselineGroup;
+                if (group < 0) {
+                    continue;
+                }
+                double offset = edges[group] - it.baselineDistance;
+                if (placed) {
+                    it.box.ly += (group & 1) == 0 ? offset : -offset;
+                } else {
+                    it.minC[1] += offset;
+                    it.maxC[1] += offset;
+                    it.minimumC[1] += offset;
                 }
             }
         }
@@ -2649,11 +2762,11 @@ final class GridLayouter {
 
         /**
          * Normalizes the self alignment of an item: <code>stretch</code>, <code>normal</code>, <code>start</code>, <code>end</code> or
-         * <code>center</code>. <code>left</code> and <code>right</code> become start or end by the direction; baseline and the
-         * unsupported values are <code>start</code>.
+         * <code>center</code>. <code>left</code> and <code>right</code> become start or end by the direction; first and last baseline
+         * start at their fallback edges before their sharing group is aligned.
          * <p>
          * 항목의 자기 정렬을 정규화한다: <code>stretch</code>, <code>normal</code>, <code>start</code>, <code>end</code>, <code>center</code>.
-         * <code>left</code>, <code>right</code> 는 쓰기 방향에 따라 시작이나 끝이 되고 기준선과 지원하지 않는 값은 <code>start</code> 이다.
+         * <code>left</code>, <code>right</code> 는 쓰기 방향에 따라 시작이나 끝이 된다. 첫·마지막 기준선은 공유 그룹을 정렬하기 전에 시작·끝 가장자리에서 출발한다.
          *
          * @param it     the item / 항목
          * @param inline true for the inline axis / 인라인 축이면 true
@@ -2683,7 +2796,7 @@ final class GridLayouter {
             if ("center".equals(k)) {
                 return "center";
             }
-            if ("end".equals(k) || "flex-end".equals(k) || "self-end".equals(k)) {
+            if ("end".equals(k) || "flex-end".equals(k) || "self-end".equals(k) || ("baseline".equals(k) && "last".equals(w[0]))) {
                 return "end";
             }
             if (inline && "left".equals(k)) {
