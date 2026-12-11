@@ -256,6 +256,24 @@ public final class Vp9PacketTest {
         Check.equal(254, Vp9CompressedHeader.remap(254, 1), "terminal duplicated entry");
     }
 
+    /** Checks the independent DC and AC tables at each depth and the clipped index boundaries.
+     * 깊이별 독립 DC·AC 표와 범위로 제한한 양자화 번호를 확인한다. */
+    public void testQuantizerTablesForEveryBitDepth() {
+        int[] depths = { 8, 10, 12 };
+        int[][] midpoints = { { 138, 173 }, { 550, 688 }, { 2199, 2750 } };
+        int[][] endpoints = { { 1336, 1828 }, { 5347, 7312 }, { 21387, 29247 } };
+        // 같은 번호라도 깊이·변환 성분마다 다른 규격 값을 읽는지 확인한다.
+        for (int i = 0; i < depths.length; i++) {
+            int depth = depths[i];
+            // DC와 AC를 각각 세 지점에서 비교한다.
+            for (int component = 0; component < 2; component++) {
+                Check.equal(4, Vp9Quantizers.get(depth, component, -1), "clipped lower index");
+                Check.equal(midpoints[i][component], Vp9Quantizers.get(depth, component, 127), "interior quantizer");
+                Check.equal(endpoints[i][component], Vp9Quantizers.get(depth, component, 256), "clipped upper index");
+            }
+        }
+    }
+
     /** Checks signed motion-vector differences at both coded precisions.
      * 두 부호화 정밀도에서 부호 있는 움직임 벡터 차이를 확인한다.
      * @throws Exception for invalid or truncated test partitions / 시험 파티션이 잘못되었거나 잘렸으면

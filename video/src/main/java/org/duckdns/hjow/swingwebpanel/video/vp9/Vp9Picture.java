@@ -58,12 +58,13 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
         widths = new int[] { width, width / 2, width / 2 };
         heights = new int[] { height, height / 2, height / 2 };
         lossless = header.lossless;
+        int depth = header.size.color.depth;
         for (int i = 0; i < dc.length; i++) { // 각 세그먼트의 휘도·색차 양자화 변화량을 적용한다.
             int base = header.segments.adjust(i, Vp9Segments.QUANTIZER, header.baseQuantizer, 255);
-            dc[i][0] = Vp9Quantizers.get(0, base + header.lumaDc);
-            dc[i][1] = dc[i][2] = Vp9Quantizers.get(0, base + header.chromaDc);
-            ac[i][0] = Vp9Quantizers.get(1, base);
-            ac[i][1] = ac[i][2] = Vp9Quantizers.get(1, base + header.chromaAc);
+            dc[i][0] = Vp9Quantizers.get(depth, 0, base + header.lumaDc);
+            dc[i][1] = dc[i][2] = Vp9Quantizers.get(depth, 0, base + header.chromaDc);
+            ac[i][0] = Vp9Quantizers.get(depth, 1, base);
+            ac[i][1] = ac[i][2] = Vp9Quantizers.get(depth, 1, base + header.chromaAc);
         }
         for (int plane = 0; plane < 3; plane++) { // 부분 슈퍼블록에서 변환이 차지할 공간까지 할당한다.
             samples[plane] = new byte[strides[plane] * (plane == 0 ? rows : rows / 2)];

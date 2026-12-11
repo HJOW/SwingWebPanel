@@ -154,18 +154,23 @@ public final class Vp9ProbGen {
         }
     }
 
-    /** Writes the DC and AC quantizer tables for 8-bit profiles from §8.6.1.
-     * 8.6.1절의 8비트 프로파일 DC·AC 양자화 표를 쓴다.
+    /** Writes the DC and AC quantizer tables for 8, 10 and 12 bits from §8.6.1.
+     * 8.6.1절의 8·10·12비트 DC·AC 양자화 표를 쓴다.
      * @param file output file / 출력 파일
      * @throws IOException if the input table cannot be parsed / 입력 표를 분석할 수 없으면
      */
     private void writeQuantizers(File file) throws IOException {
+        int[] dc = numberTable("dc_qlookup", 768, 0, 32767);
+        int[] ac = numberTable("ac_qlookup", 768, 0, 32767);
         DataOutputStream output = new DataOutputStream(new FileOutputStream(file));
         try {
-            for (String kind : new String[] { "dc", "ac" }) { // DC와 AC의 8비트 테이블을 순서대로 담는다.
-                int[] values = numberTable(kind + "_qlookup", 768, 0, 32767);
-                for (int i = 0; i < 256; i++) { // 첫 표만 8비트 프로파일에 해당한다.
-                    output.writeShort(values[i]);
+            // 깊이 순서로 DC, AC를 붙여 기존 8비트 데이터가 맨 앞에 남게 한다.
+            for (int start = 0; start < dc.length; start += 256) {
+                for (int i = start; i < start + 256; i++) { // 같은 깊이의 DC 값 256개를 쓴다.
+                    output.writeShort(dc[i]);
+                }
+                for (int i = start; i < start + 256; i++) { // 같은 깊이의 AC 값 256개를 이어 쓴다.
+                    output.writeShort(ac[i]);
                 }
             }
         } finally {
