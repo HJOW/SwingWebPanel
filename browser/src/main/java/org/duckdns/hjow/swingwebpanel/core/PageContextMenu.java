@@ -7,6 +7,7 @@ import java.awt.geom.Point2D;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.Icon;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComponent;
 import javax.swing.JMenu;
@@ -189,6 +190,8 @@ final class PageContextMenu implements PopupMenuListener {
         }
         final Element source = menu;
         final List<LegacyContextMenu.Entry> items = entries;
+        final PagePresentation presentation = owner == null ? null : owner.getPresentation();
+        final String base = document == null ? null : document.getBaseUri();
         SwingUtilities.invokeLater(new Runnable() {
             /** Creates and displays the popup on the EDT. / EDT에서 팝업을 만들고 표시한다. */
             public void run() {
@@ -208,6 +211,25 @@ final class PageContextMenu implements PopupMenuListener {
                                 public void run() {
                                     if (current(snapshot, navigation, version, owner, document)) {
                                         activate(owner, source, subject, command);
+                                    }
+                                }
+                            });
+                        }
+
+                        /** Loads and installs an icon if this popup still owns its request.
+                         * 팝업이 여전히 요청을 소유하면 아이콘을 읽어 설치한다.
+                         * @param item recipient Swing menu item / 아이콘을 받을 Swing 항목
+                         * @param value author icon attribute / 작성자 아이콘 속성 */
+                        public void loadIcon(final JMenuItem item, String value) {
+                            PageContextMenuIcons.load(presentation, base, value, new PageContextMenuIcons.Receiver() {
+                                /** Installs the icon and resizes an already open popup. / 아이콘을 설치하고 이미 열린 팝업의 크기를 맞춘다.
+                                 * @param icon ready image / 준비된 이미지 */
+                                public void iconReady(Icon icon) {
+                                    if (current(snapshot, navigation, version, owner, document)) {
+                                        item.setIcon(icon);
+                                        if (item.getParent() instanceof JPopupMenu && item.getParent().isVisible()) {
+                                            ((JPopupMenu) item.getParent()).pack();
+                                        }
                                     }
                                 }
                             });
@@ -263,6 +285,11 @@ final class PageContextMenu implements PopupMenuListener {
         /** Selects the command on behalf of the user. / 사용자가 선택한 명령을 전달한다.
          * @param command chosen element / 선택한 요소 */
         void choose(Element command);
+
+        /** Connects the icon of a displayed command. / 표시할 명령의 아이콘을 연결한다.
+         * @param item recipient Swing menu item / 아이콘을 받을 Swing 항목
+         * @param value author icon attribute / 작성자 아이콘 속성 */
+        void loadIcon(JMenuItem item, String value);
     }
 
     /** Recursively populates a Swing popup from entries read on the document queue. / 문서 큐에서 읽은 항목으로 Swing 팝업을 재귀 구성한다.
@@ -306,6 +333,9 @@ final class PageContextMenu implements PopupMenuListener {
                 }
             });
             popup.add(item);
+            if (entry.getIcon() != null) {
+                sink.loadIcon(item, entry.getIcon());
+            }
         }
     }
 

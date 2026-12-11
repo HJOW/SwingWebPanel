@@ -6,6 +6,10 @@ import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.Icon;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
@@ -14,6 +18,7 @@ import javax.swing.JRadioButtonMenuItem;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /** Exercises the legacy author menu through Swing and the document queue.
  * Swing과 문서 큐를 통해 옛 작성자 메뉴를 검증한다. */
@@ -273,6 +278,95 @@ public final class LegacyContextMenuIntegrationTest {
         }
     }
 
+    /** Requests images through the page cache and installs them without delaying menu selection.
+     * 페이지 캐시로 이미지를 요청하고 메뉴 선택을 지연시키지 않으면서 아이콘을 설치한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAsynchronousMenuIcons() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        final CountDownLatch fetched = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final CountDownLatch missing = new CountDownLatch(1);
+        final AtomicInteger reads = new AtomicInteger();
+        final String[] agent = new String[1];
+        final Panel panel = new Panel();
+        try {
+            server.routeFixed("/menus/page", new TestHttpServer.Response(200).text("text/html",
+                    SUBJECT.replace("id=target", "id=target contextmenu=menu")
+                    + "<title>Ready</title><menu type=context id=menu><menuitem label=Image icon=' icon.svg ' onclick=\"document.title='chosen'\">"
+                    + "<menuitem label=Duplicate icon=icon.svg><menuitem label=Missing icon=missing.svg>"
+                    + "<menuitem label=Blocked icon='data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22/%3E'></menu>"));
+            server.route("/menus/icon.svg", new TestHttpServer.Handler() {
+                /** Blocks the image until the menu has already been used. / 메뉴를 이미 사용할 때까지 이미지 응답을 지연한다.
+                 * @param request incoming request / 수신 요청
+                 * @return a 32 by 16 SVG / 32 곱하기 16 SVG
+                 * @throws Exception when interrupted / 인터럽트 시 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    reads.incrementAndGet();
+                    agent[0] = request.header("User-Agent");
+                    fetched.countDown();
+                    release.await(5, TimeUnit.SECONDS);
+                    return new TestHttpServer.Response(200).text("image/svg+xml",
+                            "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='16'><rect width='32' height='16' fill='#0080ff'/></svg>");
+                }
+            });
+            server.route("/menus/missing.svg", new TestHttpServer.Handler() {
+                /** Reports that the image does not exist. / 이미지가 없음을 응답한다.
+                 * @param request incoming request / 수신 요청
+                 * @return missing image response / 이미지 없음 응답 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                    missing.countDown();
+                    return new TestHttpServer.Response(404).text("text/plain", "missing");
+                }
+            });
+            server.start();
+            panel.setUserAgent("LegacyMenuIconTest/1");
+            panel.setPage(server.url("/menus/page"));
+            awaitTitle(panel, "Ready");
+            awaitPaint(panel);
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 1);
+            Check.isTrue(fetched.await(5, TimeUnit.SECONDS), "relative SVG is being requested");
+            Check.isTrue(missing.await(5, TimeUnit.SECONDS), "missing icon is being requested");
+            final JMenuItem image = (JMenuItem) panel.popup.getComponent(0);
+            Check.isNull(image.getIcon(), "the menu appears while the image is still pending");
+            choose(image);
+            awaitTitle(panel, "chosen");
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 2);
+            release.countDown();
+            awaitIcon((JMenuItem) panel.popup.getComponent(1));
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Checks dimensions, pixels, fallback labels and request sharing. / 치수, 픽셀, 실패 시 이름과 요청 공유를 확인한다. */
+                public void run() {
+                    Check.isNull(image.getIcon(), "a new request prevents a late update to the earlier popup");
+                    JMenuItem loaded = (JMenuItem) panel.popup.getComponent(0);
+                    Icon icon = loaded.getIcon();
+                    Check.notNull(icon, "the first entry shares the completed image");
+                    Check.equal(16, icon.getIconWidth(), "maximum icon width");
+                    Check.equal(8, icon.getIconHeight(), "the aspect ratio is retained");
+                    BufferedImage bitmap = new BufferedImage(16, 8, BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D graphics = bitmap.createGraphics();
+                    try {
+                        icon.paintIcon(loaded, graphics, 0, 0);
+                    } finally {
+                        graphics.dispose();
+                    }
+                    Check.equal(0xff0080ff, bitmap.getRGB(8, 4), "decoded SVG pixels are visible");
+                    JMenuItem unavailable = (JMenuItem) panel.popup.getComponent(2);
+                    Check.isNull(unavailable.getIcon(), "failed request preserves the text-only entry");
+                    Check.equal("Missing", unavailable.getText(), "the label survives an icon failure");
+                    Check.isNull(((JMenuItem) panel.popup.getComponent(3)).getIcon(), "disallowed scheme has no icon");
+                }
+            });
+            Check.equal(1, reads.get(), "repeated icons share the document resource");
+            Check.equal("LegacyMenuIconTest/1", agent[0], "the icon request uses page request settings");
+        } finally {
+            release.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Sends a real component popup gesture. / 실제 컴포넌트 팝업 조작을 보낸다.
      * @param panel Swing event source / Swing 이벤트 출처
      * @param x component x / 컴포넌트 x
@@ -379,6 +473,28 @@ public final class LegacyContextMenuIntegrationTest {
             Thread.sleep(10);
         }
         Check.equal(count, panel.requests, "popup requests");
+    }
+
+    /** Waits for the EDT to install a decoded icon. / EDT가 디코딩한 아이콘을 설치할 때까지 기다린다.
+     * @param item Swing item receiving the icon / 아이콘을 받을 Swing 항목
+     * @throws Exception on failure / 실패 시 */
+    private static void awaitIcon(final JMenuItem item) throws Exception {
+        final Icon[] icon = new Icon[1];
+        long until = System.nanoTime() + 5000000000L;
+        // 리소스 작업자가 끝나면 EDT에서 설치한 아이콘을 읽는다.
+        do {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Reads the current Swing icon. / 현재 Swing 아이콘을 읽는다. */
+                public void run() {
+                    icon[0] = item.getIcon();
+                }
+            });
+            if (icon[0] != null) {
+                return;
+            }
+            Thread.sleep(10);
+        } while (System.nanoTime() < until);
+        Check.notNull(icon[0], "decoded icon installed on the Swing item");
     }
 
     /** Waits for script results reported through the title. / 제목으로 보고되는 스크립트 결과를 기다린다.
