@@ -14,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.EventListener;
 import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlOptionElement;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -737,6 +738,66 @@ public class KeyboardFocusTest {
             });
             f.settle();
             Check.isTrue(f.box("later").getWidth() > originalWidth, "renaming the command updates layout");
+        } finally {
+            f.close();
+        }
+    }
+
+    /** Flattens anonymous groups and select choices into live toolbar boxes with normalized separators.
+     * 이름 없는 그룹과 선택 목록을 실제 도구 모음 상자로 펼치고 구분선을 정리한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHistoricalToolbarChoicesAndGroups() throws Exception {
+        final Fixture f = new Fixture();
+        try {
+            f.session.setJavascriptEnabled(false);
+            f.open("<!doctype html><menu type=toolbar id=bar><hr><menu id=flat><command id=first label=First></menu>"
+                    + "<select id=list multiple><option id=alpha selected>Alpha</option><option id=beta label=Beta>Source</option>"
+                    + "<optgroup id=group label=Group><option id=hiddenOption>Nested</option></optgroup></select>"
+                    + "<label><input id=toggle type=checkbox>Native toggle</label><hr></menu>");
+            LayoutBox bar = f.box("bar");
+            List<LayoutBox> items = bar.getChildren();
+            Check.equal(7, items.size(), "each command and each remaining separator has one box");
+            Check.same(f.document().getElementById("first"), items.get(0).getNode(), "leading separators are trimmed");
+            Check.isNull(items.get(1).getNode(), "two adjacent grouping separators collapse");
+            Check.isTrue(items.get(1).getWidth() > 0, "the separator has a visible line width");
+            Check.same(f.document().getElementById("alpha"), items.get(2).getNode(), "the first option is an individual item");
+            Check.same(f.document().getElementById("group"), items.get(4).getNode(), "the option group is a dropdown");
+            Check.isNull(items.get(5).getNode(), "the select ends with one separator");
+            Check.same(f.document().getElementById("toggle"), items.get(6).getNode(), "trailing separators are trimmed");
+            Check.isTrue(f.view.getRenderedPage().getLayout().getBoxes(f.document().getElementById("hiddenOption")).isEmpty(),
+                    "the group's option is available through its own popup");
+
+            f.tap(0, KeyEvent.VK_TAB, '\t');
+            f.tap(0, KeyEvent.VK_TAB, '\t');
+            Check.equal("alpha", f.focused(), "a toolbar option receives focus");
+            f.tap(0, KeyEvent.VK_SPACE, ' ');
+            HtmlOptionElement alpha = (HtmlOptionElement) f.document().getElementById("alpha");
+            HtmlOptionElement beta = (HtmlOptionElement) f.document().getElementById("beta");
+            Check.isFalse(alpha.isSelected(), "Space toggles the option without script");
+            LayoutBox optionBox = f.box("beta");
+            f.pointer(MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, optionBox, MouseEvent.BUTTON1);
+            f.pointer(MouseEvent.MOUSE_RELEASED, 0, optionBox, MouseEvent.BUTTON1);
+            f.pointer(MouseEvent.MOUSE_CLICKED, 0, optionBox, MouseEvent.BUTTON1);
+            Check.isTrue(!alpha.isSelected() && beta.isSelected(), "the pointer toggles the actual select option");
+            Check.equal("beta", f.focused(), "the pointer focuses the option box");
+            f.tap(0, KeyEvent.VK_TAB, '\t');
+            f.tap(0, KeyEvent.VK_TAB, '\t');
+            Check.equal("toggle", f.focused(), "a labelled native toggle is still a toolbar item");
+            f.tap(0, KeyEvent.VK_ENTER, '\n');
+            Check.isTrue(((HtmlInputElement) f.document().getElementById("toggle")).isChecked(), "the real input changes once");
+
+            f.session.submitDocumentTask(new Runnable() {
+                /** Switches the toolbar to ordinary flow and removes a label. / 도구 모음을 일반 흐름으로 바꾸고 레이블을 제거한다. */
+                public void run() {
+                    f.document().getElementById("bar").setAttribute("style", "display:block");
+                    f.document().getElementById("group").setAttribute("label", "");
+                }
+            });
+            f.settle();
+            Check.isFalse(f.box("bar").isFlexContainer(), "author display applies to the toolbar");
+            Check.isTrue(f.box("beta").getWidth() > 0, "ordinary flow still renders flattened choices");
+            Check.isTrue(f.view.getRenderedPage().getLayout().getBoxes(f.document().getElementById("group")).isEmpty(),
+                    "a group whose label becomes empty disappears");
         } finally {
             f.close();
         }

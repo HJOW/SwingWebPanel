@@ -51,21 +51,22 @@ public final class LegacyContextMenu {
         private final boolean disabled;
         /** Whether the author marked this as the default command. / 작성자가 기본 명령으로 표시했는지 여부. */
         private final boolean defaultCommand;
-        /** The live element for the command's activation, or null for a group or separator. / 명령 활성화에 쓸 실제 요소. 하위 메뉴와 구분선은 null. */
-        private final Element command;
+        /** The live command or submenu element, or null for a separator. / 실제 명령이나 하위 메뉴 요소. 구분선은 null. */
+        private final Element element;
         /** Immutable entries of a submenu, empty for other kinds. / 하위 메뉴의 불변 항목. 그 밖에는 빈 목록. */
         private final List<Entry> children;
 
         /** Copies the facets of a displayed item. / 표시할 항목의 속성을 복사한다.
          * @param kind display kind / 표시 종류
          * @param name label or null / 표시 이름 또는 null
-         * @param command command element or null / 명령 요소 또는 null
+         * @param element command or submenu element, or null / 명령이나 하위 메뉴 요소 또는 null
          * @param children submenu contents or null / 하위 메뉴 내용 또는 null */
-        private Entry(Kind kind, String name, Element command, List<Entry> children) {
+        private Entry(Kind kind, String name, Element element, List<Entry> children) {
             this.kind = kind;
             this.label = name;
-            this.command = command;
+            this.element = element;
             this.children = children == null ? Collections.<Entry>emptyList() : children;
+            Element command = getCommand();
             this.title = command == null ? null : command.getAttributeNS(null, "title");
             this.icon = command == null ? null : commandIcon(command);
             this.checked = (kind == Kind.CHECKBOX || kind == Kind.RADIO) && commandChecked(command);
@@ -118,7 +119,14 @@ public final class LegacyContextMenu {
         /** Returns the live command element. / 실제 명령 요소를 반환한다.
          * @return element or null for a group or separator / 요소. 하위 메뉴와 구분선은 null */
         public Element getCommand() {
-            return command;
+            return kind == Kind.SUBMENU ? null : element;
+        }
+
+        /** Returns the element used to lay out the command or submenu as a toolbar box.
+         * 명령이나 하위 메뉴를 도구 모음 상자로 배치할 때 사용하는 요소를 반환한다.
+         * @return originating element or null for a separator / 기원 요소. 구분선이면 null */
+        public Element getElement() {
+            return element;
         }
 
         /** Returns the fixed contents of a submenu. / 하위 메뉴의 고정된 내용을 반환한다.
@@ -179,6 +187,13 @@ public final class LegacyContextMenu {
         return is(element, "command");
     }
 
+    /** Checks whether the element represents a historical toolbar. / 요소가 옛 도구 모음을 나타내는지 검사한다.
+     * @param element possible toolbar / 도구 모음 후보
+     * @return whether it is a toolbar menu / 도구 모음 메뉴인지 여부 */
+    public static boolean isToolbar(Element element) {
+        return isMenu(element) && "toolbar".equals(menuType(element));
+    }
+
     /** Checks for a named command that belongs to an on-page legacy toolbar.
      * 페이지 안의 옛 도구 모음에 속한 이름 있는 명령인지 검사한다.
      * @param element potential command / 명령 후보
@@ -195,11 +210,31 @@ public final class LegacyContextMenu {
      * @param element possible submenu / 하위 메뉴 후보
      * @return whether the toolbar can open it / 도구 모음에서 열 수 있는지 여부 */
     public static boolean isToolbarPopup(Element element) {
-        if (!isMenu(element) || element.hasAttributeNS(null, "hidden")) {
+        if (!(isMenu(element) || is(element, "optgroup")) || element.hasAttributeNS(null, "hidden")) {
             return false;
         }
         String label = element.getAttributeNS(null, "label");
         return label != null && label.length() != 0 && toolbarOf(element) != null;
+    }
+
+    /** Checks for an option or toggle exposed as its own toolbar control. / 도구 모음 컨트롤로 직접 표시되는 선택지 또는 토글인지 검사한다.
+     * @param element possible choice / 선택지 후보
+     * @return whether it is a toolbar option / 도구 모음 선택지인지 여부 */
+    public static boolean isToolbarChoice(Element element) {
+        if (!(element instanceof HtmlInputElement || element instanceof HtmlOptionElement)
+                || !isElementCommand(element) || element.hasAttributeNS(null, "hidden") || toolbarOf(element) == null) {
+            return false;
+        }
+        Kind kind = commandKind(element);
+        String label = commandLabel(element);
+        return (kind == Kind.CHECKBOX || kind == Kind.RADIO) && label != null && label.length() != 0;
+    }
+
+    /** Returns the form choice name used in the toolbar. / 도구 모음의 폼 선택 이름을 반환한다.
+     * @param choice visible toolbar option or toggle / 표시 중인 도구 모음 선택지 또는 토글
+     * @return the name of the choice / 선택 이름 */
+    public static String toolbarChoiceLabel(Element choice) {
+        return commandLabel(choice);
     }
 
     /** Finds the toolbar ancestor through the historical transparent wrappers.
@@ -207,15 +242,16 @@ public final class LegacyContextMenu {
      * @param element command or submenu root / 명령 또는 하위 메뉴 요소
      * @return owning toolbar or null / 소유 도구 모음 또는 null */
     private static Element toolbarOf(Element element) {
-        // 직접 부모나 li·label 래퍼를 통해 연결된 도구 모음만 허용한다.
+        // 이름 있는 하위 메뉴는 별도 드롭다운을 소유하므로 직접·래퍼·이름 없는 그룹만 올라간다.
         for (Element parent = element.getParentElement(); parent != null; parent = parent.getParentElement()) {
             if (parent.hasAttributeNS(null, "hidden")) {
                 break;
             }
-            if (isMenu(parent) && "toolbar".equals(menuType(parent))) {
+            if (isToolbar(parent)) {
                 return parent;
             }
-            if (!isTransparentWrapper(parent)) {
+            if (!isTransparentWrapper(parent) && !is(parent, "select")
+                    && !(isMenu(parent) && !parent.hasAttributeNS(null, "label"))) {
                 break;
             }
         }
@@ -342,7 +378,7 @@ public final class LegacyContextMenu {
                     appendChildren(child, entries, legacy, depth + 1);
                     separator(entries);
                 } else if (label != null && label.length() > 0) {
-                    entries.add(new Entry(Kind.SUBMENU, label, null, snapshot(child, legacy, depth + 1)));
+                    entries.add(new Entry(Kind.SUBMENU, label, child, snapshot(child, legacy, depth + 1)));
                 }
             }
         }
@@ -353,8 +389,7 @@ public final class LegacyContextMenu {
      * @param menu root menu / 루트 메뉴
      * @return whether the historical command constructors apply / 옛 명령 구성이 적용되는지 여부 */
     private static boolean allowsLegacyItems(Element menu) {
-        return isToolbarPopup(menu)
-                || isMenu(menu) && menu.hasAttributeNS(null, "type") && (isPopupMenu(menu) || "toolbar".equals(menuType(menu)));
+        return isToolbarPopup(menu) || isToolbar(menu) || isPopupMenu(menu) && menu.hasAttributeNS(null, "type");
     }
 
     /** Checks for a wrapper whose children are traversed without a separate menu. / 별도 메뉴를 만들지 않고 자식을 탐색하는 래퍼인지 확인한다.
@@ -557,9 +592,17 @@ public final class LegacyContextMenu {
                 || command.hasAttributeNS(null, "hidden") || isDisabled(command)) {
             return false;
         }
+        String name = commandLabel(command);
+        if (name == null || name.length() == 0) {
+            return false;
+        }
         // 현재 명령도 허용된 메뉴·래퍼를 따라 원본 메뉴까지 연결되어 있어야 한다.
         for (Element parent = command.getParentElement(); parent != null; parent = parent.getParentElement()) {
-            boolean formGroup = legacy && (is(parent, "select") || is(parent, "optgroup") && parent.hasAttributeNS(null, "label"));
+            String groupLabel = parent.getAttributeNS(null, "label");
+            if (parent != menu && "".equals(groupLabel) && (isMenu(parent) || is(parent, "optgroup"))) {
+                return false;
+            }
+            boolean formGroup = legacy && (is(parent, "select") || is(parent, "optgroup") && groupLabel != null);
             if (!(isMenu(parent) || legacy && isTransparentWrapper(parent) || formGroup) || parent.hasAttributeNS(null, "hidden")) {
                 break;
             }

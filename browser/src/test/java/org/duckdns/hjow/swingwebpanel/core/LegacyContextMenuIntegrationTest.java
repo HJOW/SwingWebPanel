@@ -29,6 +29,8 @@ public final class LegacyContextMenuIntegrationTest {
     /** Gives the subject a fixed rectangle and a color to detect when layout is ready. / 대상에 고정된 사각형과 배치 준비를 판별할 색을 준다. */
     private static final String SUBJECT = "<!doctype html><style>body{margin:0}"
             + "#target{width:100px;height:60px;background:#ff0000}</style><div id=target></div>";
+    /** Allows a cold parser and renderer to start under concurrent regression runs. / 다른 회귀 시험이 돌아도 첫 파서와 렌더러가 시작할 시간을 준다. */
+    private static final long READY_NANOS = TimeUnit.SECONDS.toNanos(15);
 
     /** Observes menus at the hosting callback without needing a display. / 화면 없이 호스트 콜백에서 메뉴를 관찰한다. */
     private static final class Panel extends SwingWebPanel {
@@ -306,7 +308,7 @@ public final class LegacyContextMenuIntegrationTest {
                     reads.incrementAndGet();
                     agent[0] = request.header("User-Agent");
                     fetched.countDown();
-                    release.await(5, TimeUnit.SECONDS);
+                    release.await(30, TimeUnit.SECONDS);
                     return new TestHttpServer.Response(200).text("image/svg+xml",
                             "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='16'><rect width='32' height='16' fill='#0080ff'/></svg>");
                 }
@@ -560,6 +562,43 @@ public final class LegacyContextMenuIntegrationTest {
         }
     }
 
+    /** Opens a select's labeled group from the toolbar and commits its native selected value.
+     * 도구 모음에서 select의 이름 있는 그룹을 열어 기본 선택값을 확정한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testToolbarOptionGroupDropdown() throws Exception {
+        final Panel panel = new Panel();
+        try {
+            panel.setContent(SUBJECT + "<menu type=toolbar><select id=select><optgroup id=group label=Choices>"
+                    + "<option value=a>Alpha</option><option value=b>Beta</option></optgroup></select></menu>"
+                    + "<script>var s=document.getElementById('select'),g=document.getElementById('group');"
+                    + "addEventListener('message',function(){g.focus();document.title=document.activeElement===g?'focused':'failed';});"
+                    + "s.onchange=function(){document.title=s.value;};</script>", "text/html");
+            awaitPaint(panel);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Enables the test's Swing popup display. / 시험에서 Swing 팝업 표시를 허용한다. */
+                public void run() {
+                    panel.showing = true;
+                }
+            });
+            panel.postMessage("focus");
+            awaitTitle(panel, "focused");
+            key(panel, KeyEvent.VK_ENTER, 0, false);
+            final JPopupMenu popup = awaitPopup(panel);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Confirms the radio choices and picks the second one. / 라디오 선택지를 확인하고 두 번째를 고른다. */
+                public void run() {
+                    Check.isTrue(((JRadioButtonMenuItem) popup.getComponent(0)).isSelected(), "the selected option is marked");
+                    JMenuItem second = (JMenuItem) popup.getComponent(1);
+                    Check.equal("Beta", second.getText(), "the DOM option is a dropdown command");
+                    second.doClick(0);
+                }
+            });
+            awaitTitle(panel, "b");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /** Returns the visible popup attached to the given invoker, on the EDT. / EDT에서 해당 호출자에 붙은 팝업을 반환한다.
      * @param panel popup invoker / 팝업 호출자
      * @return visible popup or null / 표시 중인 팝업 또는 null */
@@ -580,7 +619,7 @@ public final class LegacyContextMenuIntegrationTest {
      * @throws Exception on failure / 실패 시 */
     private static JPopupMenu awaitPopup(final Panel panel) throws Exception {
         final JPopupMenu[] found = new JPopupMenu[1];
-        long until = System.nanoTime() + 5000000000L;
+        long until = System.nanoTime() + READY_NANOS;
         // 문서 큐의 show 이후 Swing 메뉴를 확인한다.
         do {
             SwingUtilities.invokeAndWait(new Runnable() {
@@ -672,7 +711,7 @@ public final class LegacyContextMenuIntegrationTest {
      * @throws Exception on failure / 실패 시 */
     private static void awaitPaint(final Panel panel, int x, int y) throws Exception {
         final BufferedImage image = new BufferedImage(240, 140, BufferedImage.TYPE_INT_RGB);
-        long until = System.nanoTime() + 5000000000L;
+        long until = System.nanoTime() + READY_NANOS;
         // 비동기 렌더링 결과의 대상 색상을 확인한다.
         do {
             SwingUtilities.invokeAndWait(new Runnable() {
@@ -700,7 +739,7 @@ public final class LegacyContextMenuIntegrationTest {
      * @param count expected requests / 예상 요청 수
      * @throws Exception on failure / 실패 시 */
     private static void awaitRequests(Panel panel, int count) throws Exception {
-        long until = System.nanoTime() + 5000000000L;
+        long until = System.nanoTime() + READY_NANOS;
         // 문서 큐에서 EDT로 보낸 요청이 도착할 때까지 기다린다.
         while (panel.requests < count && System.nanoTime() < until) {
             Thread.sleep(10);
@@ -713,7 +752,7 @@ public final class LegacyContextMenuIntegrationTest {
      * @throws Exception on failure / 실패 시 */
     private static void awaitIcon(final JMenuItem item) throws Exception {
         final Icon[] icon = new Icon[1];
-        long until = System.nanoTime() + 5000000000L;
+        long until = System.nanoTime() + READY_NANOS;
         // 리소스 작업자가 끝나면 EDT에서 설치한 아이콘을 읽는다.
         do {
             SwingUtilities.invokeAndWait(new Runnable() {
@@ -735,7 +774,7 @@ public final class LegacyContextMenuIntegrationTest {
      * @param expected expected title / 예상 제목
      * @throws Exception on failure / 실패 시 */
     private static void awaitTitle(Panel panel, String expected) throws Exception {
-        long until = System.nanoTime() + 5000000000L;
+        long until = System.nanoTime() + READY_NANOS;
         // 문서 작업과 제목 갱신이 끝날 때까지 기다린다.
         while (!expected.equals(panel.getTitle()) && System.nanoTime() < until) {
             Thread.sleep(10);

@@ -773,6 +773,8 @@ public final class SelectorMatcher {
             return org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu.isToolbarCommand(e);
         case PseudoClasses.TOOLBAR_POPUP:
             return org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu.isToolbarPopup(e);
+        case PseudoClasses.TOOLBAR_CHOICE:
+            return org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu.isToolbarChoice(e);
         default:
             return false;
         }

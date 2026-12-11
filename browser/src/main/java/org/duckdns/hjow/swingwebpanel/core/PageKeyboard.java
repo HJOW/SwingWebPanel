@@ -769,7 +769,8 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         }
         // 첫 요약과 작성자 도구 모음 명령은 Enter를 누를 때, Space는 같은 요소에서 뗄 때 클릭한다.
         if (plain && !key.composing && FocusManager.getFocused(doc) == target
-                && (DetailsSummary.isTrigger(target) || LegacyContextMenu.isToolbarCommand(target) || LegacyContextMenu.isToolbarPopup(target))) {
+                && (DetailsSummary.isTrigger(target) || LegacyContextMenu.isToolbarCommand(target) || LegacyContextMenu.isToolbarPopup(target)
+                        || LegacyContextMenu.isToolbarChoice(target))) {
             if ("keydown".equals(type) && "Enter".equals(key.key)) {
                 typedSuppressed = true;
                 if (!key.repeat) {
@@ -854,7 +855,8 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         }
         // 문자 입력과 선택 목록, 단순 포커스 대상은 초점만 받고 링크·단추·체크 등의 명령은 클릭한다.
         boolean command = isLink(target) || isButton(target) || isToggle(target) || DetailsSummary.isTrigger(target)
-                || "input".equals(tag) && !PageFormHost.isTextControl(target) || !focusable;
+                || "input".equals(tag) && !PageFormHost.isTextControl(target)
+                || LegacyContextMenu.isToolbarPopup(target) || LegacyContextMenu.isToolbarChoice(target) || !focusable;
         if (command && input.current(snapshot) && session.getNavigationCount() == navigation && doc.getAccessKeys().target(key) == target) {
             input.clickElement(snapshot, target);
         }

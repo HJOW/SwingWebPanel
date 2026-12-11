@@ -506,20 +506,20 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 // click 과 auxclick 은 포인터 장치가 일으킨 것이면 PointerEvent 이다(Pointer Events 4.2.12).
                 org.duckdns.hjow.swingwebpanel.dom.MouseEvent click = pointerClick(primary ? "click" : "auxclick", pointer, loc, pointer.domButton(), pointer.clickCount);
                 boolean toolbar = primary && LegacyContextMenu.isToolbarCommand(target);
-                boolean toolbarPopup = primary && LegacyContextMenu.isToolbarPopup(target);
+                boolean toolbarControl = primary && isToolbarControl(target);
                 if (toolbar) {
                     dispatchToolbarCommand(snapshot, target, click);
-                } else if (!toolbarPopup || !LegacyContextMenu.isDisabled(target)) {
+                } else if (!toolbarControl || !LegacyContextMenu.isDisabled(target)) {
                     fire(snapshot, target, click);
                 }
-                if (primary && pointer.clickCount == 2 && (!(toolbar || toolbarPopup) || !LegacyContextMenu.isDisabled(target))) {
+                if (primary && pointer.clickCount == 2 && (!(toolbar || toolbarControl) || !LegacyContextMenu.isDisabled(target))) {
                     fire(snapshot, target, mouseEvent("dblclick", pointer, loc, null, true, true, 0, 2));
                 }
                 if (toolbar) {
                     return;
                 }
-                if (toolbarPopup) {
-                    openToolbarPopup(snapshot, target, click, navigation);
+                if (toolbarControl) {
+                    runToolbarDefault(snapshot, target, click, navigation);
                     return;
                 }
                 if (!primary) {
@@ -682,11 +682,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             return;
         }
         boolean defaultSummary = DetailsSummary.isDefault(target);
-        boolean toolbarPopup = LegacyContextMenu.isToolbarPopup(target);
-        if (toolbarPopup) {
+        if (isToolbarControl(target)) {
             if (!LegacyContextMenu.isDisabled(target)) {
                 fire(snapshot, target, click);
-                openToolbarPopup(snapshot, target, click, navigation);
+                runToolbarDefault(snapshot, target, click, navigation);
             }
             return;
         }
@@ -707,15 +706,29 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         followLink(snapshot, link, click.isDefaultPrevented(), navigation);
     }
 
-    /** Opens a toolbar dropdown after an accepted activation of its control.
-     * 도구 모음 컨트롤의 활성화가 허용된 뒤 드롭다운을 연다.
+    /** Tests for a toolbar control with a default outside the click dispatch.
+     * 클릭 전달 밖에서 별도 기본 동작을 하는 도구 모음 컨트롤인지 검사한다.
+     * @param target possible control / 컨트롤 후보
+     * @return whether it opens a dropdown or selects an option / 드롭다운을 열거나 옵션을 선택하는지 여부 */
+    private static boolean isToolbarControl(Element target) {
+        return LegacyContextMenu.isToolbarPopup(target)
+                || target instanceof HtmlOptionElement && LegacyContextMenu.isToolbarChoice(target);
+    }
+
+    /** Applies the default after a toolbar dropdown or option receives an accepted click.
+     * 도구 모음의 드롭다운이나 옵션에서 클릭을 허용한 뒤 기본 동작을 적용한다.
      * @param snapshot active page / 활성 페이지
-     * @param target submenu control / 하위 메뉴 컨트롤
+     * @param target submenu or option / 하위 메뉴 또는 옵션
      * @param click original click / 원래 클릭
      * @param navigation navigation count before the click / 클릭 전 이동 번호 */
-    private void openToolbarPopup(PageSnapshot snapshot, Element target, Event click, long navigation) {
-        if (!click.isDefaultPrevented() && current(snapshot) && navigation == session.getNavigationCount()
-                && LegacyContextMenu.isToolbarPopup(target) && !LegacyContextMenu.isDisabled(target)) {
+    private void runToolbarDefault(PageSnapshot snapshot, Element target, Event click, long navigation) {
+        if (click.isDefaultPrevented() || !current(snapshot) || navigation != session.getNavigationCount()
+                || !isToolbarControl(target) || LegacyContextMenu.isDisabled(target)) {
+            return;
+        }
+        if (target instanceof HtmlOptionElement) {
+            activateMenuElement(snapshot, target);
+        } else {
             contextMenu.requestFromToolbar(snapshot, target);
         }
     }

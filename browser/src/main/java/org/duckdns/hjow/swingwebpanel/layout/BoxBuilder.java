@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
+import org.duckdns.hjow.swingwebpanel.css.values.CssColor;
 import org.duckdns.hjow.swingwebpanel.css.values.CssFunctionValue;
 import org.duckdns.hjow.swingwebpanel.css.values.CssKeyword;
 import org.duckdns.hjow.swingwebpanel.css.values.CssLength;
@@ -788,6 +789,10 @@ final class BoxBuilder {
                 addSlotChildren(c, e, DetailsSummary.first(e), depth);
             } else if (DetailsSummary.isDetails(e)) {
                 addDisclosure(c, e, depth);
+            } else if (LegacyContextMenu.isToolbar(e)) {
+                addToolbarChildren(c, e, depth);
+            } else if (LegacyContextMenu.isToolbarChoice(e)) {
+                c.addText(LegacyContextMenu.toolbarChoiceLabel(e), e);
             } else if ("block ruby".equals(b.style.display()) || "ruby".equals(b.style.display())) {
                 // 테두리와 위치는 주 상자에 두고 그 안에서 루비를 인라인으로 대응시킨다.
                 addRuby(c, e, depth);
@@ -816,6 +821,37 @@ final class BoxBuilder {
                 groupColumnSections(b);
             }
         }
+    }
+
+    /** Fills a toolbar that is styled with ordinary flow instead of the default flex layout.
+     * 기본 플렉스 대신 일반 흐름으로 스타일을 정한 도구 모음을 채운다.
+     * @param c container context / 컨테이너 문맥
+     * @param toolbar the toolbar element / 도구 모음 요소
+     * @param depth current nesting depth / 현재 중첩 깊이 */
+    private void addToolbarChildren(Ctx c, Element toolbar, int depth) {
+        // 정리되어 펼쳐진 명령과 구분선을 원래 순서대로 넣는다.
+        for (LegacyContextMenu.Entry entry : LegacyContextMenu.snapshot(toolbar)) {
+            Element source = entry.getElement();
+            if (source == null) {
+                c.addAtomic(toolbarSeparator(c.style()));
+            } else {
+                add(c, source, depth);
+            }
+        }
+    }
+
+    /** Makes a non-interactive rule for adjacent groups in a toolbar.
+     * 도구 모음의 이웃 그룹에 입력을 받지 않는 세로 구분선을 만든다.
+     * @param parent containing style / 포함하는 스타일
+     * @return anonymous separator box / 익명 구분선 상자 */
+    private LayoutBox toolbarSeparator(ComputedStyle parent) {
+        ComputedStyle rule = ComputedStyle.initial().with(Prop.DISPLAY, CssKeyword.of("inline-block"))
+                .with(Prop.WIDTH, CssLength.px(1)).with(Prop.HEIGHT, CssLength.px(parent.fontSizePx()))
+                .with(Prop.BACKGROUND_COLOR, CssColor.of(parent.color(Prop.COLOR)));
+        LayoutBox separator = new LayoutBox(LayoutBox.Type.INLINE_BLOCK, null, rule);
+        separator.inlineLevel = true;
+        separator.order = ++seq;
+        return separator;
     }
 
     /** Builds a browser-provided summary with the existing disclosure markers. / 기존 공개 표식으로 브라우저가 제공하는 기본 요약 상자를 만든다.
@@ -1199,7 +1235,7 @@ final class BoxBuilder {
             c.run.add(cl);
             return;
         }
-        if (Replaced.isReplaced(e, tag)) {
+        if (Replaced.isReplaced(e, tag) && !LegacyContextMenu.isToolbarChoice(e)) {
             LayoutBox r = new LayoutBox(LayoutBox.Type.REPLACED, e, s);
             initPosition(r, s, false);
             r.replaced = replacedContent(e, s);
@@ -1632,6 +1668,19 @@ final class BoxBuilder {
             List<Node> run = new ArrayList<Node>();
             if (slot) {
                 flexSlotChildren(b, e, DetailsSummary.first(e), depth, items, outOfFlow, run);
+            } else if (LegacyContextMenu.isToolbar(e)) {
+                // 목록을 펼치지만 명령과 이름 있는 하위 메뉴의 실제 DOM 요소를 상자에 연결한다.
+                for (LegacyContextMenu.Entry entry : LegacyContextMenu.snapshot(e)) {
+                    Element source = entry.getElement();
+                    if (source == null) {
+                        flushFlexText(b, run, items);
+                        LayoutBox separator = toolbarSeparator(b.style);
+                        configureFlexItem(b, separator);
+                        items.add(separator);
+                    } else {
+                        flexChild(b, source, depth, items, outOfFlow, run);
+                    }
+                }
             } else {
                 flexChildren(b, e, depth, items, outOfFlow, run);
             }
@@ -1793,7 +1842,7 @@ final class BoxBuilder {
      */
     private LayoutBox flexItemBox(LayoutBox b, Element ce, ComputedStyle s, String tag, int depth) {
         LayoutBox box;
-        if (Replaced.isReplaced(ce, tag)) {
+        if (Replaced.isReplaced(ce, tag) && !LegacyContextMenu.isToolbarChoice(ce)) {
             box = new LayoutBox(LayoutBox.Type.REPLACED, ce, s);
             initPosition(box, s, false);
             box.replaced = replacedContent(ce, s);
