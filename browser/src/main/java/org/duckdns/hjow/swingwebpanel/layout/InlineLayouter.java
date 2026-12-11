@@ -949,6 +949,10 @@ final class InlineLayouter {
                 RubyLayout before = left.box.ruby;
                 RubyLayout after = right.box.ruby;
                 ComputedStyle edgeStyle = before.baseLevel == after.baseLevel ? before.baseLevelStyle : style;
+                if (before.trailingSpaceStyle != null) {
+                    // 줄바꿈 시 사라지는 공백은 두 기반의 공통 조상이 아니라 그 공백을 포함한 상자가 제어한다.
+                    edgeStyle = before.trailingSpaceStyle;
+                }
                 int offset = offsets[i - first];
                 boolean wrap = !after.whitespace && offset > 0 && offset < content.length()
                         && rubyBoundary(content, offset, edgeStyle, breaks);
@@ -1295,12 +1299,12 @@ final class InlineLayouter {
                 RubyLayout ruby = s.box.ruby;
                 if (ruby != null) {
                     // 접히는 루비 공백은 일반 뒤 공백처럼 현재 줄의 너비 판정에서 제외한다.
-                    if (ruby.hasMixedGap()) {
+                    if (ruby.hasMixedGap() || ruby.trailingSpaceStyle != null) {
                         a.rubyEdgeWidth = ruby.edgeWidth(bl);
                     } else {
                         a.rubyEdgeWidth = ruby.collapsibleGap ? 0 : a.w;
                     }
-                    unitTrail = ruby.whitespace ? unitTrail + a.w - a.rubyEdgeWidth : 0;
+                    unitTrail = (ruby.whitespace ? unitTrail : 0) + a.w - a.rubyEdgeWidth;
                 }
                 if (!s.nowrap && !glued && !s.joinRubyAfter) {
                     flushUnit();
@@ -1901,7 +1905,7 @@ final class InlineLayouter {
                     continue;
                 }
                 if (p.kind == InlineItem.Kind.ATOMIC && p.box.ruby != null && p.box.ruby.hasMixedGap()) {
-                    unitW -= trimRubyGap(p);
+                    unitW -= trimRubyEdge(p);
                 }
                 break;
             }
@@ -1921,12 +1925,12 @@ final class InlineLayouter {
         }
 
         /**
-         * Removes only the collapsible levels of a mixed gap and returns the advance removed.
-         * 혼합 공백 열에서 접히는 수준만 없애고 줄어든 진행 폭을 반환한다.
-         * @param piece the mixed gap / 혼합 공백 열
+         * Removes collapsible ruby whitespace at the edge and returns the advance removed.
+         * 줄 가장자리에서 접히는 루비 공백을 없애고 줄어든 진행 폭을 반환한다.
+         * @param piece the ruby piece at the edge / 줄 가장자리의 루비 조각
          * @return the reduction in inline width / 줄어든 인라인 너비
          */
-        double trimRubyGap(Piece piece) {
+        double trimRubyEdge(Piece piece) {
             double removed = piece.w - piece.rubyEdgeWidth;
             if (!dry) {
                 piece.box.ruby.layout(bl, piece.box, true);
@@ -2082,7 +2086,9 @@ final class InlineLayouter {
          * @param forced true for a forced break / 강제 줄바꿈이면 true
          */
         void endLine(boolean forced, boolean last) {
-            trimTrailing();
+            if (!last || !b.keepRubyTrailingSpace) {
+                trimTrailing();
+            }
             if (!forced && !last) {
                 hyphenateEnd();
             }
@@ -2174,8 +2180,13 @@ final class InlineLayouter {
                     line.remove(i);
                     continue;
                 }
-                if (p.kind == InlineItem.Kind.ATOMIC && p.box.ruby != null && p.box.ruby.hasMixedGap()) {
-                    x -= trimRubyGap(p);
+                RubyLayout ruby = p.kind == InlineItem.Kind.ATOMIC ? p.box.ruby : null;
+                if (ruby != null && (ruby.hasMixedGap() || ruby.trailingSpaceStyle != null)) {
+                    x -= trimRubyEdge(p);
+                    // 주석 수준의 보존 공백은 앞선 기반 수준 공백의 접힘에 영향을 주지 않는다.
+                    if (ruby.hasMixedGap() && !ruby.keepsBaseGap()) {
+                        continue;
+                    }
                 }
                 if (p.kind == InlineItem.Kind.TEXT && p.seg.collapse && p.spaceW > 0) {
                     x -= p.spaceW;

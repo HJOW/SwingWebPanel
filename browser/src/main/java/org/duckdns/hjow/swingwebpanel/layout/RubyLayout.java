@@ -18,6 +18,10 @@ final class RubyLayout {
     private final LayoutBox[][] rows;
     /** The index of the base row in layout order. 배치 순서에서 기반 수준의 위치. */
     private final int baseRow;
+    /** The last base box, if it may lose whitespace when the surrounding line ends. 주변 줄 끝에서 공백이 사라질 수 있는 마지막 기반 상자. */
+    private final LayoutBox trailingBase;
+    /** The style directly containing that base's last collapsible space, if present. 마지막 접히는 기반 공백을 직접 포함하는 상자의 스타일. 공백이 없으면 null. */
+    final ComputedStyle trailingSpaceStyle;
     /** Whether this group is an inter-unit or inter-segment space. 이 묶음이 단위 또는 세그먼트 사이 공백인지 여부. */
     final boolean whitespace;
     /** Whether the outer line may trim this whitespace group. 바깥 줄에서 공백 묶음을 제거할 수 있는지 여부. */
@@ -63,6 +67,17 @@ final class RubyLayout {
         for (int i = 1; i < rows.size(); i++) {
             this.rows[under[i] ? below++ : over--] = rows.get(i);
         }
+        LayoutBox[] bases = this.rows[baseRow];
+        ComputedStyle lastStyle = null;
+        // 각 기반의 내부 줄은 끝 공백을 넘겨주고, 묶음 마지막의 공백만 바깥 줄에서 제거할 수 있다.
+        for (int i = 0; !whitespace && i < bases.length; i++) {
+            lastStyle = trailingSpaceIn(bases[i]);
+            if (lastStyle != null) {
+                bases[i].keepRubyTrailingSpace = true;
+            }
+        }
+        trailingSpaceStyle = lastStyle;
+        trailingBase = lastStyle == null ? null : bases[bases.length - 1];
         boolean collapsible = whitespace;
         boolean containsCollapsible = false;
         // 기반을 먼저 붙인 다음 각 주석 수준을 붙인다.
@@ -79,6 +94,33 @@ final class RubyLayout {
         }
         collapsibleGap = collapsible;
         mixedGap = whitespace && !collapsible && containsCollapsible ? new ArrayList<LayoutBox>(group.children) : null;
+    }
+
+    /**
+     * Identifies the style of a collapsible space ending a base's normal inline flow.
+     * 기반의 일반 인라인 흐름 끝에 있는 접히는 공백의 스타일을 찾는다.
+     * @param base the base box, if present / 기반 상자 또는 null
+     * @return the space's style, or null / 공백의 스타일 또는 null
+     */
+    private static ComputedStyle trailingSpaceIn(LayoutBox base) {
+        if (base == null || base.items == null) {
+            return null;
+        }
+        // 마지막 텍스트나 실제 줄 내용까지 서식 경계 상자를 건너뛴다.
+        for (int i = base.items.size() - 1; i >= 0; i--) {
+            InlineItem item = base.items.get(i);
+            if (item.kind == InlineItem.Kind.TEXT && !item.text.isEmpty()) {
+                char last = item.text.charAt(item.text.length() - 1);
+                boolean segmentBreak = last == '\n' || last == '\r';
+                boolean space = last == ' ' || last == '\t' || last == '\f'
+                        || segmentBreak && !"pre-line".equals(Css.whiteSpace(item.style));
+                return space && Css.collapsesSpaces(item.style) ? item.style : null;
+            }
+            if (item.kind == InlineItem.Kind.BREAK || item.kind == InlineItem.Kind.ATOMIC) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /**
@@ -159,13 +201,13 @@ final class RubyLayout {
         // 한 열의 너비는 대응하는 기반과 주석 중 가장 넓은 상자의 너비이다.
         for (LayoutBox[] row : rows) {
             if (row.length < count) {
-                spanWidth = Math.max(spanWidth, outerWidth(layouter, row[0]));
+                spanWidth = Math.max(spanWidth, outerWidth(layouter, row[0], false));
                 continue;
             }
             // 같은 열에서 각 수준의 너비를 비교한다.
             for (int i = 0; i < count; i++) {
-                if (!trim || keepsSpace(row[i])) {
-                    positions[i + 1] = Math.max(positions[i + 1], outerWidth(layouter, row[i]));
+                if (!trim || mixedGap == null || keepsSpace(row[i])) {
+                    positions[i + 1] = Math.max(positions[i + 1], outerWidth(layouter, row[i], trim));
                 }
             }
         }
@@ -186,14 +228,35 @@ final class RubyLayout {
      * Measures one unit at its unwrapped width. 한 단위를 줄을 나누지 않은 너비로 잰다.
      * @param layouter the block layouter / 블록 배치기
      * @param box the unit, or null / 단위 상자 또는 null
+     * @param trim whether the enclosing line ends at this group / 바깥 줄이 이 묶음에서 끝나는지 여부
      * @return the margin-box width / 마진 상자 너비
      */
-    private static double outerWidth(BlockLayouter layouter, LayoutBox box) {
+    private double outerWidth(BlockLayouter layouter, LayoutBox box, boolean trim) {
         if (box == null) {
             return 0;
         }
         layouter.edges(box, Double.NaN);
-        return layouter.contentMax(box) + BlockLayouter.hExtras(box) + box.marginLeft + box.marginRight;
+        return contentWidth(layouter, box, trim) + BlockLayouter.hExtras(box) + box.marginLeft + box.marginRight;
+    }
+
+    /**
+     * Measures the unit in the requested edge state without replacing its normal intrinsic size.
+     * 단위의 일반 고유 크기는 유지하고 요청한 줄 가장자리 상태의 너비를 잰다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param box the base or annotation box / 기반 또는 주석 상자
+     * @param trim whether the enclosing line ends at this group / 바깥 줄이 이 묶음에서 끝나는지 여부
+     * @return the content width / 내용 너비
+     */
+    private double contentWidth(BlockLayouter layouter, LayoutBox box, boolean trim) {
+        if (!trim || box != trailingBase) {
+            return layouter.contentMax(box);
+        }
+        box.keepRubyTrailingSpace = false;
+        try {
+            return layouter.inline.widest(box, Double.POSITIVE_INFINITY);
+        } finally {
+            box.keepRubyTrailingSpace = true;
+        }
     }
 
     /**
@@ -216,12 +279,21 @@ final class RubyLayout {
     }
 
     /**
-     * Measures the part of a mixed gap left visible at the edge of the line. 줄 가장자리에서 남는 혼합 공백의 너비를 구한다.
+     * Tells whether a trimmed mixed gap still contains a base-level space. 접힌 혼합 공백에 기반 수준의 공백이 남는지 확인한다.
+     * @return whether the base gap preserves spaces / 기반 공백이 보존되는지 여부
+     */
+    boolean keepsBaseGap() {
+        return keepsSpace(rows[baseRow][0]);
+    }
+
+    /**
+     * Measures the group after edge whitespace is trimmed. 줄 가장자리 공백을 접은 묶음의 너비를 구한다.
      * @param layouter the block layouter / 블록 배치기
-     * @return the width of the preserved whitespace / 보존된 공백의 너비
+     * @return the visible width at the line edge / 줄 가장자리에서 보이는 너비
      */
     double edgeWidth(BlockLayouter layouter) {
-        return boundaries(layouter, true)[1];
+        double[] positions = boundaries(layouter, true);
+        return positions[positions.length - 1];
     }
 
     /**
@@ -248,7 +320,7 @@ final class RubyLayout {
      * 루비 묶음을 배치한다. 공유 공백 열에서는 접히는 수준을 제외할 수 있다.
      * @param layouter the block layouter / 블록 배치기
      * @param group the outer box of the paired group / 대응 묶음의 바깥 상자
-     * @param trim whether the gap is at a line edge / 공백 열이 줄 가장자리에 있는지 여부
+     * @param trim whether to trim whitespace at the line edge / 줄 가장자리에서 공백을 접을지 여부
      */
     void layout(BlockLayouter layouter, LayoutBox group, boolean trim) {
         if (mixedGap != null) {
@@ -261,6 +333,7 @@ final class RubyLayout {
             }
         }
         double[] positions = boundaries(layouter, trim);
+        boolean trimGap = trim && mixedGap != null;
         int count = positions.length - 1;
         group.width = positions[count];
         double top = 0;
@@ -272,13 +345,24 @@ final class RubyLayout {
             // 수준 안의 상자를 재고 같은 기준선 위·아래에 필요한 최대 공간을 구한다.
             for (int i = 0; i < row.length; i++) {
                 LayoutBox box = row[i];
-                if (box == null || (trim && !keepsSpace(box))) {
+                if (box == null || (trimGap && !keepsSpace(box))) {
                     continue;
                 }
                 double left = positions[i];
                 double right = positions[row.length < count ? count : i + 1];
-                double width = outerWidth(layouter, box);
-                layouter.finish(box, layouter.contentMax(box), Double.NaN, null);
+                double content = contentWidth(layouter, box, trim);
+                double width = content + BlockLayouter.hExtras(box) + box.marginLeft + box.marginRight;
+                boolean trimBase = trim && box == trailingBase;
+                if (trimBase) {
+                    box.keepRubyTrailingSpace = false;
+                }
+                try {
+                    layouter.finish(box, content, Double.NaN, null);
+                } finally {
+                    if (trimBase) {
+                        box.keepRubyTrailingSpace = true;
+                    }
+                }
                 double baseline = BlockLayouter.firstBaseline(box);
                 box.baseline = Double.isNaN(baseline) ? box.height : baseline;
                 box.lx = left + (right - left - width) / 2 + box.marginLeft;
@@ -288,7 +372,7 @@ final class RubyLayout {
             double baseline = top + above;
             // 수준의 내용이 서로 다른 글꼴을 써도 같은 기준선을 공유하게 한다.
             for (LayoutBox box : row) {
-                if (box != null && (!trim || keepsSpace(box))) {
+                if (box != null && (!trimGap || keepsSpace(box))) {
                     box.ly = baseline - box.baseline;
                 }
             }

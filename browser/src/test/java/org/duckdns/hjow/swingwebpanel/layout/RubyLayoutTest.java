@@ -310,6 +310,43 @@ public final class RubyLayoutTest {
         checkMixedGap(false, true);
     }
 
+    /** Checks that collapsible text at the end of a base survives within the line and trims at its edge. 기반 끝의 접히는 텍스트는 줄 안에 남고 줄 가장자리에서 없어지는지 확인한다. */
+    public void testTrailingSpaceInsideBase() {
+        String ruby = "<ruby><rb id='one' style='white-space:normal'>one  </rb><rt>1</rt><rb id='two'>two</rb><rt>2</rt></ruby>";
+        checkTrailingBase(ruby, false);
+        checkTrailingBase(ruby, true);
+        LayoutResult nowrap = LayoutTestSupport.layout("<div style='width:48px;font-size:20px'>"
+                + ruby.replace("white-space:normal", "white-space:nowrap") + "</div>", 250);
+        Check.same(LayoutTestSupport.box(nowrap, "one").getParent().getParent(), LayoutTestSupport.box(nowrap, "two").getParent().getParent(),
+                "the box containing the collapsible space can forbid the break");
+    }
+
+    /**
+     * Compares the same base at the middle and end of a line. 같은 기반을 줄 중간과 끝에서 비교한다.
+     * @param ruby the ruby markup / 루비 마크업
+     * @param vertical whether to use vertical lines / 세로쓰기 사용 여부
+     */
+    private static void checkTrailingBase(String ruby, boolean vertical) {
+        String wideSize = vertical ? "writing-mode:vertical-rl;width:150px;height:140px" : "width:140px";
+        String narrowSize = wideSize.replace("140px", "48px");
+        LayoutResult wide = LayoutTestSupport.layout("<div style='font-size:20px;" + wideSize + "'>" + ruby + "</div>", 250);
+        LayoutBox one = LayoutTestSupport.box(wide, "one");
+        Node raw = one.getNode().getFirstChild();
+        LayoutBox fragment = wide.getBoxes(raw).get(0);
+        Check.equal("one  ", raw.getNodeValue(), "the original text keeps its two spaces");
+        Check.equal("one ", fragment.getText(), "a single space is visible within the line");
+        Check.equal(4, fragment.getSourceEnd(), "the visible space comes from the original text range");
+
+        LayoutResult narrow = LayoutTestSupport.layout("<div style='font-size:20px;" + narrowSize + "'>" + ruby + "</div>", 250);
+        LayoutBox first = LayoutTestSupport.box(narrow, "one");
+        LayoutBox second = LayoutTestSupport.box(narrow, "two");
+        Check.isTrue(first.getParent().getParent() != second.getParent().getParent(), "the space allows a wrap between bases");
+        LayoutBox trimmed = narrow.getBoxes(first.getNode().getFirstChild()).get(0);
+        Check.equal("one", trimmed.getText(), "the line-edge space is removed inside the base");
+        Check.equal(3, trimmed.getSourceEnd(), "the trimmed fragment excludes the original space");
+        Check.isTrue((vertical ? first.getHeight() : first.getWidth()) < (vertical ? one.getHeight() : one.getWidth()), "the base uses its trimmed size");
+    }
+
     /**
      * Lays out a paired gap with a different white-space value on each level. 각 수준의 white-space 값이 다른 공백 열을 배치한다.
      * @param preserveBase whether the base level keeps spaces / 기반 수준이 공백을 보존하는지 여부
