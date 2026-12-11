@@ -1,18 +1,21 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.ElementCollection;
 import org.duckdns.hjow.swingwebpanel.render.MediaControlSource;
 import org.duckdns.hjow.swingwebpanel.render.MediaControlState;
+import org.duckdns.hjow.swingwebpanel.render.VttCaption;
 
 /**
- * Runs HTML audio through the common media state machine without a script realm.
+ * Runs HTML media through the common state machine without a script realm.
  * <p>
- * 스크립트 렐름 없이 공통 미디어 상태 기계로 HTML 오디오를 실행한다.
+ * 스크립트 렐름 없이 공통 상태 기계로 HTML 미디어를 실행한다.
  */
-public final class UnscriptedMedia implements MediaControlSource.Video {
+public final class UnscriptedMedia implements MediaControlSource.VideoText {
 
     /** Document services. / 문서 서비스. */
     private final HostEnvironment host;
@@ -93,6 +96,15 @@ public final class UnscriptedMedia implements MediaControlSource.Video {
     public java.awt.image.BufferedImage getVideoFrame(Element target) {
         synchronized (media) {
             return closed ? null : media.getVideoFrame(target);
+        }
+    }
+
+    /** Returns active captions while the document owns its media. / 문서가 미디어를 소유하는 동안 활성 자막을 반환한다.
+     * @param target video element / 영상 요소
+     * @return snapshots or an empty list / 스냅샷. 없으면 빈 목록 */
+    public List<VttCaption> getVideoCaptions(Element target) {
+        synchronized (media) {
+            return closed ? Collections.<VttCaption>emptyList() : media.getVideoCaptions(target);
         }
     }
 

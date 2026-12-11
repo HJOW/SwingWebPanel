@@ -3,16 +3,16 @@ package org.duckdns.hjow.swingwebpanel.render;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
-import java.awt.font.FontRenderContext;
-import java.awt.font.LineBreakMeasurer;
-import java.awt.font.TextAttribute;
-import java.awt.font.TextLayout;
+import java.awt.font.GlyphVector;
+import java.awt.font.LineMetrics;
 import java.awt.geom.Rectangle2D;
-import java.text.AttributedString;
 import java.text.Bidi;
+import java.text.BreakIterator;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import org.duckdns.hjow.swingwebpanel.media.vtt.VttCue;
 import org.duckdns.hjow.swingwebpanel.media.vtt.VttCueText;
 import org.duckdns.hjow.swingwebpanel.media.vtt.VttNode;
@@ -173,16 +173,13 @@ public final class VttCaption {
             return;
         }
         double x = viewport.getX() + viewport.getWidth() * position - width * positionAlign;
-        List<TextLayout> layouts = layouts(g.getFontRenderContext(), font, (float) width);
-        double step = layouts.isEmpty() ? 0 : lineHeight(layouts.get(0));
+        List<Line> layouts = layouts(font, width);
+        LineMetrics metrics = font.getLineMetrics("M", TextRenderer.FRC);
+        double step = metrics.getHeight();
         if (step == 0) {
             return;
         }
-        double height = 0;
-        // 글꼴 스타일과 실제 글리프의 높이를 포함한 상자 높이를 얻는다.
-        for (TextLayout layout : layouts) {
-            height += lineHeight(layout);
-        }
+        double height = step * layouts.size();
         double top = viewport.getY();
         double y = snapToLines ? line < 0 ? bottom + (line + 1) * step - height : top + line * step
                 : top + line * viewport.getHeight() / 100.0 - lineAlign * height;
@@ -195,18 +192,17 @@ public final class VttCaption {
         boxes.add(box);
         y = box.getY();
         // 줄에 맞춘 배경과 글리프를 각각 그린다.
-        for (TextLayout layout : layouts) {
-            double advance = layout.getVisibleAdvance();
-            double offset = x + Math.max(0, width - advance) * switchTextAlignment(align, layout.isLeftToRight());
-            double row = lineHeight(layout);
+        for (Line layout : layouts) {
+            double advance = layout.advance;
+            double offset = x + Math.max(0, width - advance) * switchTextAlignment(align, layout.leftToRight);
             if (advance > 0) {
                 double pad = font.getSize2D() * 0.13;
                 g.setColor(BACKGROUND);
-                g.fill(new Rectangle2D.Double(offset - pad, y, advance + 2 * pad, row));
+                g.fill(new Rectangle2D.Double(offset - pad, y, advance + 2 * pad, step));
                 g.setColor(Color.WHITE);
-                layout.draw(g, (float) offset, (float) (y + layout.getAscent()));
+                layout.draw(g, offset, y + metrics.getAscent(), metrics);
             }
-            y += row;
+            y += step;
         }
     }
 
@@ -245,52 +241,161 @@ public final class VttCaption {
         return false;
     }
 
-    /** Shapes and wraps the paragraphs with the cue's text attributes. / cue의 텍스트 속성을 적용해 문단의 글자 모양과 줄바꿈을 정한다.
-     * @param frc graphics font context / 그래픽 글꼴 문맥
+    /** Measures and wraps each paragraph using the Java 6 glyph path. / Java 6의 글리프 경로로 문단의 글자 치수와 줄바꿈을 정한다.
      * @param font base font / 기본 글꼴
      * @param width line width / 줄의 너비
      * @return the measured lines / 치수를 얻은 줄들 */
-    private List<TextLayout> layouts(FontRenderContext frc, Font font, float width) {
-        AttributedString attributed = new AttributedString(text);
-        // 스타일이 같은 연속 문자에 글꼴과 밑줄을 적용한다.
-        for (int start = 0; start < styles.length;) {
-            int end = start + 1;
-            // 스타일이 달라지는 첫 문자 직전까지 한 번에 적용할 범위를 넓힌다.
-            while (end < styles.length && styles[end] == styles[start]) {
-                end++;
-            }
-            int style = styles[start];
-            attributed.addAttribute(TextAttribute.FONT, font.deriveFont(style & (Font.BOLD | Font.ITALIC)), start, end);
-            if ((style & UNDERLINE) != 0) {
-                attributed.addAttribute(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON, start, end);
-            }
-            start = end;
-        }
-        List<TextLayout> lines = new ArrayList<TextLayout>();
-        // 줄바꿈으로 나뉜 각 문단을 따로 재서 문단마다 양방향 텍스트의 기본 방향을 결정하게 한다.
+    private List<Line> layouts(Font font, double width) {
+        Font[] fonts = { font, font.deriveFont(Font.BOLD), font.deriveFont(Font.ITALIC), font.deriveFont(Font.BOLD | Font.ITALIC) };
+        List<Line> lines = new ArrayList<Line>();
+        BreakIterator boundaries = BreakIterator.getLineInstance(Locale.ROOT);
+        boundaries.setText(text);
+        // 줄바꿈으로 나뉜 각 문단의 양방향 텍스트 방향과 글리프를 따로 구한다.
         for (int start = 0; start < text.length();) {
             int end = text.indexOf('\n', start);
             if (end < 0) {
                 end = text.length();
             }
             if (start == end) {
-                lines.add(new TextLayout(" ", font, frc));
-            } else {
-                LineBreakMeasurer measurer = new LineBreakMeasurer(attributed.getIterator(null, start, end), frc);
-                // 단어가 영상보다 길면 LineBreakMeasurer가 글자 경계에서 나눈다.
-                while (measurer.getPosition() < end) {
-                    lines.add(measurer.nextLayout(width));
-                }
+                lines.add(new Line(Collections.<CaptionGlyph>emptyList(), true));
+                start = end + 1;
+                continue;
             }
+            Bidi bidi = new Bidi(text.substring(start, end), Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT);
+            List<CaptionGlyph> paragraph = new ArrayList<CaptionGlyph>();
+            // TextLayout 대신 글자 군집별 글리프를 얻어 JRE 6의 네이티브 글꼴 충돌을 피한다.
+            for (int index = start; index < end;) {
+                int next = TextRenderer.clusterEnd(text, index);
+                int style = styles[index];
+                String cluster = text.substring(index, next);
+                boolean space = " ".equals(cluster);
+                boolean visible = !space && Character.getType(cluster.codePointAt(0)) != Character.FORMAT;
+                GlyphVector glyphs = visible || space ? fonts[style & 3].createGlyphVector(TextRenderer.FRC, cluster) : null;
+                paragraph.add(new CaptionGlyph(glyphs, (byte) bidi.getLevelAt(index - start), (style & UNDERLINE) != 0, space,
+                        boundaries.isBoundary(next)));
+                index = next;
+            }
+            wrap(lines, paragraph, width, bidi.baseIsLeftToRight());
             start = end + 1;
         }
         return lines;
     }
 
-    /** Returns the height of a shaped line including its leading. / 행간을 포함한 줄의 높이를 반환한다.
-     * @param line a measured line / 치수를 얻은 줄
-     * @return its height / 높이 */
-    private static double lineHeight(TextLayout line) {
-        return line.getAscent() + line.getDescent() + line.getLeading();
+    /** Breaks one paragraph at a legal line boundary or an overlong word's cluster. / 가능한 줄 경계 또는 긴 단어의 군집에서 문단을 나눈다.
+     * @param lines output lines / 결과 줄들
+     * @param paragraph the logical glyph order / 논리 순서의 글리프
+     * @param width available width / 가용 너비
+     * @param ltr paragraph direction / 문단 방향 */
+    private static void wrap(List<Line> lines, List<CaptionGlyph> paragraph, double width, boolean ltr) {
+        if (paragraph.isEmpty()) {
+            lines.add(new Line(paragraph, ltr));
+        }
+        // 적합한 줄바꿈을 기억하며 한 줄씩 글리프를 배치한다.
+        for (int start = 0; start < paragraph.size();) {
+            double used = 0;
+            int end = start;
+            int breakAt = start;
+            // 더 넣을 수 없는 글리프의 직전 경계를 찾는다.
+            while (end < paragraph.size()) {
+                CaptionGlyph glyph = paragraph.get(end);
+                if (end > start && used + glyph.advance > width && !glyph.space) {
+                    if (breakAt > start) {
+                        end = breakAt;
+                    }
+                    break;
+                }
+                used += glyph.advance;
+                end++;
+                if (glyph.breakAfter) {
+                    breakAt = end;
+                }
+            }
+            int visible = end;
+            // 줄 끝의 공백은 상자 너비와 글리프 배치에 포함하지 않는다.
+            while (visible > start && paragraph.get(visible - 1).space) {
+                visible--;
+            }
+            lines.add(new Line(paragraph.subList(start, visible), ltr));
+            start = end;
+        }
+    }
+
+    /** A measured character cluster with text direction and decoration. / 방향과 장식을 가진 글자 군집의 치수. */
+    private static final class CaptionGlyph {
+        /** The glyph vector, null for direction controls. / 글리프 벡터. 방향 제어 문자는 null. */
+        final GlyphVector glyphs;
+        /** Advance width. / 진행 너비. */
+        final double advance;
+        /** Its bidirectional level. / 양방향 수준. */
+        final byte level;
+        /** Whether the cluster has underline style. / 군집에 밑줄 스타일이 있는지 여부. */
+        final boolean underline;
+        /** Whether it collapses at the end of a line. / 줄 끝에서 접히는 공백인지 여부. */
+        final boolean space;
+        /** Whether a line may break after it. / 군집 뒤에서 줄을 나눌 수 있는지 여부. */
+        final boolean breakAfter;
+
+        /** Records the measured cluster and its style. / 치수를 얻은 군집과 스타일을 기록한다.
+         * @param glyphs mapped glyphs / 매핑한 글리프
+         * @param level bidirectional level / 양방향 수준
+         * @param underline whether to underline / 밑줄 여부
+         * @param space whether the cluster is space / 공백 여부
+         * @param breakAfter whether it permits a line break / 뒤에 줄바꿈을 허용하는지 여부 */
+        CaptionGlyph(GlyphVector glyphs, byte level, boolean underline, boolean space, boolean breakAfter) {
+            this.glyphs = glyphs;
+            this.advance = glyphs == null ? 0 : glyphs.getGlyphPosition(glyphs.getNumGlyphs()).getX();
+            this.level = level;
+            this.underline = underline;
+            this.space = space;
+            this.breakAfter = breakAfter;
+        }
+    }
+
+    /** A visual line of clusters. / 시각 순서의 글자 군집 줄. */
+    private static final class Line {
+        /** Clusters in visual order. / 시각 순서의 군집. */
+        final CaptionGlyph[] clusters;
+        /** Combined advance width. / 합한 진행 너비. */
+        final double advance;
+        /** Base direction of the line's paragraph. / 줄이 속한 문단의 기본 방향. */
+        final boolean leftToRight;
+
+        /** Reorders measured clusters and records the visual width. / 치수를 얻은 군집을 재배열하고 시각 너비를 기록한다.
+         * @param logical clusters in logical order / 논리 순서의 군집
+         * @param ltr paragraph direction / 문단 방향 */
+        Line(List<CaptionGlyph> logical, boolean ltr) {
+            clusters = logical.toArray(new CaptionGlyph[logical.size()]);
+            byte[] levels = new byte[clusters.length];
+            double width = 0;
+            // 글자 군집별 양방향 수준을 모아서 한 번에 시각 순서로 바꾼다.
+            for (int i = 0; i < clusters.length; i++) {
+                levels[i] = clusters[i].level;
+                width += clusters[i].advance;
+            }
+            if (clusters.length > 1) {
+                Bidi.reorderVisually(levels, 0, clusters, 0, clusters.length);
+            }
+            advance = width;
+            leftToRight = ltr;
+        }
+
+        /** Draws the measured glyphs and their underline on a baseline. / 기준선에 치수를 얻은 글리프와 밑줄을 그린다.
+         * @param g graphics context / 그래픽스 문맥
+         * @param x baseline start x / 기준선 시작 x
+         * @param baseline baseline y / 기준선 y
+         * @param metrics font line metrics / 글꼴 줄 치수 */
+        void draw(Graphics2D g, double x, double baseline, LineMetrics metrics) {
+            // 각 군집의 글리프와 장식을 그린 뒤 진행 너비만큼 이동한다.
+            for (CaptionGlyph cluster : clusters) {
+                if (cluster.glyphs != null) {
+                    g.drawGlyphVector(cluster.glyphs, (float) x, (float) baseline);
+                }
+                if (cluster.underline) {
+                    g.fill(new Rectangle2D.Double(x, baseline + metrics.getUnderlineOffset(), cluster.advance,
+                            Math.max(1, metrics.getUnderlineThickness())));
+                }
+                x += cluster.advance;
+            }
+        }
     }
 }

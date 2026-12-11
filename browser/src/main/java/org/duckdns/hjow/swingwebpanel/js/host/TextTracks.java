@@ -348,7 +348,7 @@ final class TextTracks {
              */
             public void run() {
                 if (m.tracks != null && m.tracks.list != null) {
-                    page.dispatchTrustedEvent(m.tracks.list, new TrackEvent(type, false, false, t));
+                    media.fireTrackEvent(m.tracks.list, new TrackEvent(type, false, false, t));
                 }
             }
         }, false);
@@ -378,7 +378,7 @@ final class TextTracks {
             public void run() {
                 mt.changePending = false;
                 if (mt.list != null) {
-                    page.dispatchTrustedEvent(mt.list, new Event("change", false, false));
+                    media.fireTrackEvent(mt.list, new Event("change", false, false));
                 }
                 timeMarchesOn(m);
             }
@@ -716,7 +716,7 @@ final class TextTracks {
      * @param el   the element / 요소
      * @param type the event type / 이벤트 종류
      */
-    private void queueElementEvent(MediaElements.Media m, final Element el, final String type) {
+    private void queueElementEvent(final MediaElements.Media m, final Element el, final String type) {
         media.queueTask(m, new Runnable() {
             /**
              * Fires the event.
@@ -724,7 +724,7 @@ final class TextTracks {
              * 이벤트를 발생시킨다.
              */
             public void run() {
-                page.fireMediaEvent(el, type);
+                media.fireEvent(m, el, type);
             }
         }, true);
     }
@@ -780,7 +780,7 @@ final class TextTracks {
         t.attemptUrl = url;
         t.fetching = true;
         t.readyState = TextTrackValue.LOADING;
-        WebRequestSource source = url.length() == 0 ? null : page.getEnvironment().getWebRequestSource();
+        WebRequestSource source = url.length() == 0 ? null : media.host().getWebRequestSource();
         if (source == null) {
             // 주소가 없거나 요청 서비스가 없으면 곧바로 실패로 끝낸다.
             queueResult(m, t, gen, WebResponse.error("the track has no address or no request service", false));
@@ -876,6 +876,7 @@ final class TextTracks {
         t.call = null;
         t.loadedUrl = t.attemptUrl;
         Element el = t.element();
+        MediaElements.Media owner = mediaOf(t);
         int status = response.getStatus();
         VttFile file = null;
         if (!response.isError() && status >= 200 && status < 300) {
@@ -883,8 +884,8 @@ final class TextTracks {
         }
         if (file == null || !file.valid) {
             t.readyState = TextTrackValue.ERROR;
-            if (el != null) {
-                page.fireMediaEvent(el, "error");
+            if (el != null && owner != null) {
+                media.fireEvent(owner, el, "error");
             }
             return;
         }
@@ -893,8 +894,8 @@ final class TextTracks {
             attach(t, newCue(file.cues.get(i)));
         }
         t.readyState = TextTrackValue.LOADED;
-        if (el != null) {
-            page.fireMediaEvent(el, "load");
+        if (el != null && owner != null) {
+            media.fireEvent(owner, el, "load");
         }
     }
 
@@ -925,7 +926,7 @@ final class TextTracks {
                 if (mt.selectionDone || mt.selectionWaits) {
                     return;
                 }
-                if (page.isParsingDocument()) {
+                if (page != null && page.isParsingDocument()) {
                     mt.selectionWaits = true;
                     waiting.add(m);
                 } else {
@@ -933,6 +934,22 @@ final class TextTracks {
                 }
             }
         }, false);
+    }
+
+    /** Runs track selection for markup whose document has no script insertion observer. / 스크립트 삽입 관찰자가 없는 문서의 마크업에서 트랙을 선택한다.
+     * @param m media state / 미디어 상태 */
+    void parsedTracks(MediaElements.Media m) {
+        Element element = m.element();
+        if (element == null || (m.tracks != null && m.tracks.selectionDone)) {
+            return;
+        }
+        // 파서가 넘긴 미디어 요소에 트랙이 있을 때만 트랙 상태를 만든다.
+        for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (isTrack(node)) {
+                select(m);
+                return;
+            }
+        }
     }
 
     /**
@@ -1257,7 +1274,7 @@ final class TextTracks {
              * cue 에 이벤트를 발생시킨다.
              */
             public void run() {
-                page.dispatchTrustedEvent(cue, new Event(type, false, false));
+                media.fireTrackEvent(cue, new Event(type, false, false));
             }
         }, false);
     }
@@ -1270,7 +1287,7 @@ final class TextTracks {
      * @param m the state of the media element / 미디어 요소의 상태
      * @param t the track / 트랙
      */
-    private void queueCueChange(MediaElements.Media m, final TextTrackValue t) {
+    private void queueCueChange(final MediaElements.Media m, final TextTrackValue t) {
         media.queueTask(m, new Runnable() {
             /**
              * Fires the event at the track, then at the element.
@@ -1278,10 +1295,10 @@ final class TextTracks {
              * 트랙에, 이어서 요소에 이벤트를 발생시킨다.
              */
             public void run() {
-                page.dispatchTrustedEvent(t, new Event("cuechange", false, false));
+                media.fireTrackEvent(t, new Event("cuechange", false, false));
                 Element el = t.element();
                 if (el != null) {
-                    page.fireMediaEvent(el, "cuechange");
+                    media.fireEvent(m, el, "cuechange");
                 }
             }
         }, false);
@@ -1304,7 +1321,7 @@ final class TextTracks {
         if (disposed || m.paused || m.player == null) {
             return;
         }
-        Scheduler scheduler = page.getEnvironment().getScheduler();
+        Scheduler scheduler = media.host().getScheduler();
         if (scheduler == null) {
             return;
         }
@@ -1342,7 +1359,7 @@ final class TextTracks {
                  * 그동안 바뀐 것이 없으면 단계를 페이지 작업으로 실행한다.
                  */
                 public void run() {
-                    page.runTask(new Runnable() {
+                    media.runMediaTask(new Runnable() {
                         /**
                          * Runs the steps under the page lock.
                          * <p>

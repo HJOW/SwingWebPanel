@@ -14,4 +14,6 @@ panel.setPage("classpath://example.html");
 
 창에 표시할 컴포넌트는 다른 Swing 컴포넌트처럼 `JScrollPane`으로 감쌀 수 있습니다. 비디오 설정은 새 미디어 요청에 적용합니다. 페이지를 이미 열었다면 `refresh()`로 다시 읽습니다. 모듈을 빼거나 끈 환경에서도 브라우저를 쓸 수 있습니다.
 
+가로 WebVTT 자막은 `<track kind="captions" src="captions.vtt" default>`로 지정할 수 있습니다. 이 기본 트랙은 JavaScript를 꺼도 표시되며, 재생 위치와 탐색에 맞춰 갱신됩니다.
+
 현재 WebM 파일을 모두 받은 뒤 재생합니다. 화면당 2,073,600픽셀, 64 MiB 파일, 4 MiB 패킷, 200,000 패킷, 최대 4시간, 키 프레임 사이 600 패킷을 지원합니다. AV1은 단일 계층이고 VP9은 타일, 세그먼트, 프레임 사이의 확률 적응을 처리합니다. 영상 패킷마다 WebM 시각에 대응하는 표시 화면은 최대 하나입니다. Y′CbCr 4:2:0 8비트 SDR을 BT.601 또는 BT.709로 표시합니다. MP4 영상, HDR, 영상 알파, MSE 및 비디오의 Web Audio 그래프 연결은 미지원입니다. [검증 기록](../docs/progress/video.md)

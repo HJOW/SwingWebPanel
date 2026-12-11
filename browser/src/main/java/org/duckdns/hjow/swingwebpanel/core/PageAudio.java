@@ -8,7 +8,9 @@ import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 import org.duckdns.hjow.swingwebpanel.js.host.UnscriptedMedia;
+import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
+import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 
 /**
  * Connects the audio of a script-disabled document to its view and document queue.
@@ -27,6 +29,10 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
     private final boolean autoplayAllowed;
     /** Document-scoped callbacks. / 문서 수명에 귀속된 콜백. */
     private final DocumentScheduler scheduler;
+    /** Cancellation for the lifetime of track requests. / 트랙 요청의 수명에 해당하는 취소 토큰. */
+    private final CancelToken trackCancellation = new CancelToken();
+    /** Origin-checked service for WebVTT resources. / WebVTT 리소스의 오리진을 검사하는 요청 서비스. */
+    private final WebRequestSource tracks;
     /** Parser-created audio elements to discover on confirmation. / 페이지 확정 때 살펴볼 파서 생성 오디오 요소. */
     private final ElementCollection elements;
     /** Parser-created videos to discover on confirmation. / 페이지 확정 때 살펴볼 파서 생성 영상 요소. */
@@ -44,9 +50,11 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
      * @param frame the owning frame or null / 소유 프레임 또는 null
      * @param elements the parsed audio elements / 파싱한 오디오 요소
      * @param videos the parsed video elements / 파싱한 영상 요소
+     * @param originUrl the document's origin URL / 문서의 오리진 URL
+     * @param requests copied page request settings / 복사한 페이지 요청 설정
      */
     private PageAudio(BrowserSession session, PageView view, PagePresentation presentation, FrameContext frame, ElementCollection elements,
-            ElementCollection videos) {
+            ElementCollection videos, String originUrl, PageRequestContext requests) {
         this.view = view;
         this.frame = frame;
         autoplayAllowed = frame == null || frame.flags().allowsScripts();
@@ -54,6 +62,7 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
         this.elements = elements;
         this.videos = videos;
         scheduler = new DocumentScheduler(session);
+        tracks = view.createTrackRequests(requests, originUrl, trackCancellation);
         media = new UnscriptedMedia(this);
         presentation.setMediaControlSource(media);
     }
@@ -65,13 +74,15 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
      * @param presentation the document's presentation and resources / 문서의 표현과 리소스
      * @param frame the owning frame or null / 소유 프레임 또는 null
      * @param document the parsed document / 파싱된 문서
+     * @param requests copied page request settings / 복사한 페이지 요청 설정
      * @return the media host or null / 미디어 호스트 또는 null
      */
-    static PageAudio prepare(BrowserSession session, PageView view, PagePresentation presentation, FrameContext frame, Document document) {
+    static PageAudio prepare(BrowserSession session, PageView view, PagePresentation presentation, FrameContext frame, Document document,
+            PageRequestContext requests) {
         ElementCollection elements = document.getElementsByTagNameNS(Namespaces.HTML, "audio");
         ElementCollection videos = document.getElementsByTagNameNS(Namespaces.HTML, "video");
         return elements.getLength() == 0 && (videos.getLength() == 0 || view.getVideoProvider() == null)
-                ? null : new PageAudio(session, view, presentation, frame, elements, videos);
+                ? null : new PageAudio(session, view, presentation, frame, elements, videos, document.getOriginUrl(), requests);
     }
 
     /**
@@ -97,6 +108,7 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
     /** Releases document callbacks and media. / 문서 콜백과 미디어를 해제한다. */
     void close() {
         scheduler.close();
+        trackCancellation.cancel();
         media.close();
     }
 
@@ -123,6 +135,12 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
     /** Returns the media request service. / 미디어 요청 서비스를 반환한다. */
     public MediaRequestSource getMediaRequestSource() {
         return this;
+    }
+
+    /** Returns the caption request service. / 자막 요청 서비스를 반환한다.
+     * @return the request service / 요청 서비스 */
+    public WebRequestSource getWebRequestSource() {
+        return tracks;
     }
 
     /**

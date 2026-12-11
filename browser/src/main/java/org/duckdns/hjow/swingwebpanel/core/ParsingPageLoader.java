@@ -488,7 +488,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
             PageAudio audio = null;
             // 스크립트 호스트가 없는 문서에는 프레임의 제한과 함께 마크업의 오디오를 준비한다.
             if (runtime == null && services != null) {
-                audio = PageAudio.prepare(services.session, services.view, presentation, frame, doc);
+                audio = PageAudio.prepare(services.session, services.view, presentation, frame, doc, requests);
             }
             HtmlPageDocument page = new HtmlPageDocument(doc, requests, runtime, presentation, audio);
             // 문서에 meta refresh 가 있으면 페이지가 확정될 때 시작하도록 맡긴다(JavaScript 설정과 무관하다).

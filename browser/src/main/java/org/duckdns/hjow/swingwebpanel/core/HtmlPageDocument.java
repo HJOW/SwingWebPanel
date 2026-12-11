@@ -264,7 +264,7 @@ public final class HtmlPageDocument implements PageDocument {
                 return;
             }
             presentation.scriptsDisabled();
-            prepared = PageAudio.prepare(session, view, presentation, frame, document);
+            prepared = PageAudio.prepare(session, view, presentation, frame, document, requests);
             audio = prepared;
         }
         if (prepared != null) {

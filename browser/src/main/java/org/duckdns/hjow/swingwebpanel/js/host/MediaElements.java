@@ -15,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
@@ -1113,12 +1114,11 @@ final class MediaElements implements MediaControlSource.VideoText {
         this.page = page;
         this.unscripted = unscripted;
         this.loads = loads;
-        // 스크립트 없는 호스트는 파싱한 오디오만 설치하므로 TextTracks에는 스크립트나 트랙이 등록되지 않는다.
         this.textTracks = new TextTracks(page, this);
     }
 
     /** Returns the hosting services. / 호스트 서비스를 반환한다. */
-    private HostEnvironment host() {
+    HostEnvironment host() {
         return page == null ? unscripted : page.getEnvironment();
     }
 
@@ -1126,7 +1126,7 @@ final class MediaElements implements MediaControlSource.VideoText {
      * Runs a media task with the document's lifetime guard. / 문서 수명에 맞춰 미디어 작업을 실행한다.
      * @param task the work on the document thread / 문서 스레드의 작업
      */
-    private void runMediaTask(Runnable task) {
+    void runMediaTask(Runnable task) {
         if (page != null) {
             page.runTask(task);
         } else {
@@ -1136,6 +1136,17 @@ final class MediaElements implements MediaControlSource.VideoText {
                     task.run();
                 }
             }
+        }
+    }
+
+    /** Dispatches a track event with the appropriate document host. / 문서의 호스트에 맞게 트랙 이벤트를 전달한다.
+     * @param target event target / 이벤트 대상
+     * @param event trusted event / 신뢰 이벤트 */
+    void fireTrackEvent(EventTarget target, Event event) {
+        if (page == null) {
+            target.dispatchTrustedEvent(event);
+        } else {
+            page.dispatchTrustedEvent(target, event);
         }
     }
 
@@ -1506,7 +1517,7 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @param target the target / 대상
      * @param name   the event name / 이벤트 이름
      */
-    private void fireEvent(Media m, Element target, String name) {
+    void fireEvent(Media m, Element target, String name) {
         if (target == null) {
             return;
         }
@@ -1597,6 +1608,9 @@ final class MediaElements implements MediaControlSource.VideoText {
             return;
         }
         Media m = state(e);
+        if (page == null) {
+            textTracks.parsedTracks(m);
+        }
         double f = Double.isNaN(fraction) ? 0 : Math.max(0, Math.min(1, fraction));
         // 눌린 부분에 따라 스크립트가 하는 것과 같은 동작을 한다.
         switch (part) {
@@ -3025,6 +3039,10 @@ final class MediaElements implements MediaControlSource.VideoText {
         Media m = state(e);
         if (!m.everLoaded && m.networkState == NETWORK_EMPTY && (e.hasAttribute("src") || firstSourceChild(e) != null)) {
             load(m);
+        }
+        // 스크립트 없는 문서는 삽입 알림을 구독하지 않으므로 완성된 마크업에서 트랙을 찾는다.
+        if (page == null) {
+            textTracks.parsedTracks(m);
         }
     }
 
