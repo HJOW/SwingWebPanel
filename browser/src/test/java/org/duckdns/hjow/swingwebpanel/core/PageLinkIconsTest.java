@@ -1,10 +1,12 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.swing.Icon;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
-import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
@@ -142,11 +144,11 @@ public class PageLinkIconsTest {
             release.countDown();
         }
         TestSupport.settle(session);
-        Check.isNull(view.pageIconImage(), "new top-level page has no icon");
+        Check.isNull(view.getPageIcon(), "new top-level page has no icon");
         Check.equal(0, server.count("/frame.svg"), "frames do not request UI icons");
         Check.equal(0, server.count("/favicon.ico"), "no undeclared network request");
         session.clean();
-        Check.isNull(view.pageIconImage(), "clean immediately invalidates any previous icon");
+        Check.isNull(view.getPageIcon(), "clean immediately invalidates any previous icon");
     }
 
     /** Loads and installs a response without waiting for images. / 이미지 완료를 기다리지 않고 응답을 읽어 설치한다.
@@ -178,14 +180,30 @@ public class PageLinkIconsTest {
         int last;
         // 네트워크와 문서 큐가 문서 아이콘을 게시할 때까지 확인한다.
         do {
-            DecodedImage icon = view.pageIconImage();
-            last = icon == null ? 0 : icon.getFrames().get(0).getArgb()[0];
+            last = firstPixel(view.getPageIcon());
             if (last == color) {
                 return;
             }
             Thread.sleep(10);
         } while (System.currentTimeMillis() < deadline);
         Check.equal(Integer.toHexString(color), Integer.toHexString(last), "selected icon pixel");
+    }
+
+    /** Paints the first pixel of the selected icon. / 선택한 아이콘의 첫 화소를 그린다.
+     * @param icon current icon or null / 현재 아이콘 또는 null
+     * @return its first ARGB pixel, or zero / 첫 ARGB 화소. 아이콘이 없으면 0 */
+    private static int firstPixel(Icon icon) {
+        if (icon == null) {
+            return 0;
+        }
+        BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            icon.paintIcon(null, graphics, 0, 0);
+            return image.getRGB(0, 0);
+        } finally {
+            graphics.dispose();
+        }
     }
 
     /** Builds an opaque SVG fixture. / 불투명 SVG 시험 자료를 만든다.

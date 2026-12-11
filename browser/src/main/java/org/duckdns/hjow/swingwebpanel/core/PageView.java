@@ -8,6 +8,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.Icon;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
@@ -315,11 +316,15 @@ public final class PageView {
         }
     }
 
-    /** Returns the decoded icon of the current top-level document. / 현재 최상위 문서의 디코딩한 아이콘을 반환한다.
+    /** Returns the immutable Swing icon for the current top-level document. / 현재 최상위 문서의 불변 Swing 아이콘을 반환한다.
      * @return the current icon, or null / 현재 아이콘 또는 null */
-    DecodedImage pageIconImage() {
+    public Icon getPageIcon() {
         State state = active;
-        return state == null || !state.valid() ? null : state.icon;
+        if (state == null) {
+            return null;
+        }
+        Icon icon = state.icon;
+        return state.valid() ? icon : null;
     }
 
     /**
@@ -761,8 +766,10 @@ public final class PageView {
         private volatile RenderedPage page;
         /** Top-level icon selection confined to the document queue. / 문서 큐 전용 최상위 아이콘 선택기. */
         private final PageLinkIcons icons = new PageLinkIcons();
-        /** Decoded icon belonging to this snapshot. / 이 스냅샷에 속하는 디코딩한 아이콘. */
-        private volatile DecodedImage icon;
+        /** Decoded image used for the previous icon, confined to the document queue. / 이전 아이콘에 사용한 디코딩 이미지. 문서 큐 전용. */
+        private DecodedImage iconSource;
+        /** Immutable Swing icon belonging to this snapshot. / 이 스냅샷에 속하는 불변 Swing 아이콘. */
+        private volatile Icon icon;
         /** Page retirement flag. / 페이지 교체 표시. */
         private volatile boolean closed;
 
@@ -828,7 +835,11 @@ public final class PageView {
                     return;
                 }
                 page = rendered;
-                icon = selectedIcon;
+                // 픽셀이 같은 캐시 항목이면 Swing 아이콘을 다시 만들지 않는다.
+                if (selectedIcon != iconSource) {
+                    icon = selectedIcon == null ? null : new IconBitmap(selectedIcon, PageLinkIcons.EDGE);
+                    iconSource = selectedIcon;
+                }
                 PageSelection controller = selection;
                 // 새 레이아웃이 게시되면 선택 강조를 새 좌표로 다시 계산한다.
                 if (controller != null) {

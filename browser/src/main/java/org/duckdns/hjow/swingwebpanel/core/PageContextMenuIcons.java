@@ -1,8 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
-import java.awt.image.BufferedImage;
 import javax.swing.Icon;
-import javax.swing.ImageIcon;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
@@ -49,39 +47,15 @@ final class PageContextMenuIcons {
             public void imageDone(ImageResource resource) {
                 DecodedImage image = resource.getImage();
                 if (image != null) {
-                    final BufferedImage bitmap = thumbnail(image);
+                    final Icon icon = new IconBitmap(image, MAX_EDGE);
                     SwingUtilities.invokeLater(new Runnable() {
                         /** Installs the menu icon on the EDT. / EDT에서 메뉴 아이콘을 설치한다. */
                         public void run() {
-                            receiver.iconReady(new ImageIcon(bitmap));
+                            receiver.iconReady(icon);
                         }
                     });
                 }
             }
         });
-    }
-
-    /** Samples only the small destination image and preserves aspect ratio and alpha.
-     * 작은 결과 이미지 픽셀만 표본으로 고르며 종횡비와 투명도를 보존한다.
-     * @param image decoded first-frame source / 디코딩한 첫 프레임 원본
-     * @return bounded bitmap / 크기를 제한한 비트맵 */
-    private static BufferedImage thumbnail(DecodedImage image) {
-        int w = image.getWidth();
-        int h = image.getHeight();
-        double scale = Math.min(1.0, (double) MAX_EDGE / Math.max(w, h));
-        int width = Math.max(1, (int) Math.round(w * scale));
-        int height = Math.max(1, (int) Math.round(h * scale));
-        BufferedImage bitmap = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        int[] pixels = image.getFrames().get(0).getArgb();
-        // 결과 픽셀 중심에 대응하는 원본 픽셀을 복사하며 자연 크기의 중간 비트맵은 만들지 않는다.
-        for (int y = 0; y < height; y++) {
-            int row = (int) ((y + 0.5) * h / height) * w;
-            // 같은 행의 열을 표본으로 고른다.
-            for (int x = 0; x < width; x++) {
-                int column = (int) ((x + 0.5) * w / width);
-                bitmap.setRGB(x, y, pixels[row + column]);
-            }
-        }
-        return bitmap;
     }
 }

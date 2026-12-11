@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.Vector;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
+import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
@@ -166,6 +167,9 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      */
     public static final String PROPERTY_TITLE = "title";
 
+    /** Property for the current top-level icon, with values of type {@link Icon} or null. / 현재 최상위 아이콘의 속성. 값은 {@link Icon} 또는 null이다. */
+    public static final String PROPERTY_PAGE_ICON = "pageIcon";
+
     /**
      * Name of the property that announces the page zoom factor ({@link #setZoom(double)}); the values are <code>Double</code>.
      * <p>
@@ -263,6 +267,8 @@ public class SwingWebPanel extends JPanel implements Scrollable {
 
     /** Document-thread layout and EDT drawing bridge. / 문서 스레드 배치와 EDT 그리기를 잇는 뷰. */
     private final transient PageView view;
+    /** Last icon announced to listeners on the EDT. / EDT에서 리스너에 마지막으로 알린 아이콘. */
+    private transient Icon announcedPageIcon;
 
     /** Class name of the optional WebM provider. / 선택 WebM 공급자의 클래스 이름. */
     private static final String VIDEO_PROVIDER_CLASS = "org.duckdns.hjow.swingwebpanel.video.WebmVideoProvider";
@@ -670,6 +676,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
                 controls.layout(SwingWebPanel.this.view.getRenderedPage());
                 // 확대한 직후라면 새 크기가 알려졌으므로 기준점을 다시 제자리에 둔다.
                 keepZoomPoint(true);
+                publishPageIcon();
             }
 
             /** Reads the top-level document's host policy. / 최상위 문서의 호스트 정책을 읽는다. */
@@ -1177,6 +1184,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
                 input.reset();
                 updateViewport();
                 view.pageConfirmed(snapshot);
+                publishPageIcon();
             }
         }
 
@@ -1992,6 +2000,27 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      */
     public String getTitle() {
         return session.getTitle();
+    }
+
+    /** Returns the confirmed page's icon, usable in a Swing label or tab. The icon is immutable and fits within 16 by 16 pixels.
+     * This getter works on any thread. {@link #PROPERTY_PAGE_ICON} changes are delivered on the EDT.
+     * <p>확정된 페이지의 아이콘을 반환한다. Swing 레이블이나 탭에 사용할 수 있고, 불변이며 16×16 픽셀 안에 맞는다.
+     * 어느 스레드에서나 조회할 수 있다. {@link #PROPERTY_PAGE_ICON}의 변경 통지는 EDT에서 전달된다.
+     * @return current icon, or null when none has loaded or after disposal / 현재 아이콘. 읽은 것이 없거나 폐기했으면 null */
+    public Icon getPageIcon() {
+        return disposed ? null : view.getPageIcon();
+    }
+
+    /** Announces a changed icon once on the EDT. / 바뀐 아이콘을 EDT에서 한 번 알린다. */
+    private void publishPageIcon() {
+        Icon next = getPageIcon();
+        Icon previous = announcedPageIcon;
+        if (next != previous) {
+            announcedPageIcon = next;
+            if (!disposed) {
+                firePropertyChange(PROPERTY_PAGE_ICON, previous, next);
+            }
+        }
     }
 
     /**

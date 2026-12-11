@@ -6,6 +6,7 @@ import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -26,7 +27,7 @@ final class TabHeader extends JPanel {
     /** The largest number of characters of a title in the tab strip. / 탭 줄에 보이는 제목의 최대 글자 수. */
     static final int MAX_TITLE = 24;
 
-    /** Shows the title. / 제목을 보인다. */
+    /** Shows the title and its icon. / 제목과 아이콘을 보인다. */
     private final JLabel label = new JLabel();
 
     /** Closes the tab. / 탭을 닫는다. */
@@ -88,15 +89,17 @@ final class TabHeader extends JPanel {
     }
 
     /**
-     * Shows the title and the loading state of the tab.
+     * Shows the title, icon and loading state of the tab.
      * <p>
-     * 탭의 제목과 읽는 중 상태를 보인다.
+     * 탭의 제목, 아이콘과 읽는 중 상태를 보인다.
      *
      * @param title   the full title / 전체 제목
+     * @param icon    the current page icon or null / 현재 페이지 아이콘 또는 null
      * @param loading true while the page loads / 페이지를 읽는 동안 true
      */
-    void show(String title, boolean loading) {
+    void show(String title, Icon icon, boolean loading) {
         label.setText(shorten(title));
+        label.setIcon(icon);
         Font base = label.getFont();
         int style = loading ? Font.ITALIC : Font.PLAIN;
         // 글꼴 모양이 바뀔 때만 새 글꼴을 만든다.
@@ -127,6 +130,12 @@ final class TabHeader extends JPanel {
      */
     String getShownTitle() {
         return label.getText();
+    }
+
+    /** Returns the icon displayed to the left of the tab title. / 탭 제목 왼쪽에 표시하는 아이콘을 반환한다.
+     * @return the shown icon, or null / 표시 아이콘 또는 null */
+    Icon getShownIcon() {
+        return label.getIcon();
     }
 
     /**

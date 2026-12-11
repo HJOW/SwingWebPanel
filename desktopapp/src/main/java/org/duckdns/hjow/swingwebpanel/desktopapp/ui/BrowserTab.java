@@ -236,6 +236,7 @@ public final class BrowserTab {
         };
         panel.addPropertyChangeListener(SwingWebPanel.PROPERTY_PAGE, changes);
         panel.addPropertyChangeListener(SwingWebPanel.PROPERTY_TITLE, changes);
+        panel.addPropertyChangeListener(SwingWebPanel.PROPERTY_PAGE_ICON, changes);
         panel.addPropertyChangeListener(SwingWebPanel.PROPERTY_PROGRESS, changes);
         panel.addPropertyChangeListener(SwingWebPanel.PROPERTY_STATUS_TEXT, changes);
         panel.addPropertyChangeListener(SwingWebPanel.PROPERTY_ZOOM, changes);

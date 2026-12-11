@@ -1799,7 +1799,7 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
             return;
         }
         String title = tab.getTitleText();
-        ((TabHeader) tabPane.getTabComponentAt(index)).show(title, tab.isLoading());
+        ((TabHeader) tabPane.getTabComponentAt(index)).show(title, tab.getPanel().getPageIcon(), tab.isLoading());
         tabPane.setToolTipTextAt(index, title);
     }
 
