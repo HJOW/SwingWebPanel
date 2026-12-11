@@ -98,4 +98,32 @@ public final class ObjectDomTest {
             server.stop();
         }
     }
+
+    /** Skips hidden and source-less objects while completing the parent load with a base element.
+     * base를 포함한 부모 문서의 load를 완료하면서 숨겨진 object와 주소 없는 object를 건너뛴다.
+     * @throws Exception on failure / 실패 시 */
+    public void testUnrenderedObjectsDoNotPreventDocumentLoad() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(420, 180);
+        try {
+            server.routeFixed("/embed/child", TestHttpServer.Response.html("<title>made visible</title>"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><base href='/embed/'>"
+                    + "<style>.hidden{display:none}</style><div class='hidden' id='container'>"
+                    + "<object id='nested' data='child'></object></div><object>no source</object>"
+                    + "<script>var container=document.getElementById('container'), child=document.getElementById('nested');"
+                    + "child.onload=function(){sessionStorage.visible=child.contentDocument.title;};"
+                    + "window.onload=function(){sessionStorage.initial=String(child.contentWindow===null);};"
+                    + "document.body.onclick=function(){container.className='';};</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitStored(panel, "initial", "true");
+            Check.equal(0, server.count("/embed/child"), "hidden object did not request its payload");
+            FrameTestSupport.click(panel, 20, 15);
+            FrameTestSupport.awaitStored(panel, "visible", "made visible");
+            Check.equal(1, server.count("/embed/child"), "the visible object resolves its relative address");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
 }

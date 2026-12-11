@@ -325,13 +325,12 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
         // 추가되거나 제거된 노드와 그 자손에서 프레임 요소를 찾는다.
         for (int i = 0; i < nodes.size(); i++) {
             Node n = nodes.get(i);
-            if (isFrameElement(n) || HtmlObjectData.isObject(n) || n instanceof Element && "base".equals(((Element) n).getLocalName())) {
+            if (isFrameElement(n) || HtmlObjectData.isObject(n)) {
                 return true;
             }
             if (n instanceof Element && (((Element) n).getElementsByTagName("iframe").toList().size() > 0
                     || ((Element) n).getElementsByTagName("frame").toList().size() > 0
-                    || ((Element) n).getElementsByTagName("object").toList().size() > 0
-                    || ((Element) n).getElementsByTagName("base").toList().size() > 0)) {
+                    || ((Element) n).getElementsByTagName("object").toList().size() > 0)) {
                 return true;
             }
         }
@@ -470,11 +469,7 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
             }
         }
         framesChanged();
-        if (includesObject(created) || includesObject(gone)) {
-            presentation.resourceChanged(false);
-        } else {
-            presentation.canvasChanged();
-        }
+        presentation.frameStateChanged(includesObject(created) || includesObject(gone));
     }
 
     /**

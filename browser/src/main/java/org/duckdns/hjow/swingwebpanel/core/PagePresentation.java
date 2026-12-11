@@ -961,6 +961,24 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             }
         }
         invalidate();
+        reportLoadChange();
+    }
+
+    /** Updates frame drawing and permits a load recheck when a scan installs no frame.
+     * 프레임 그림을 갱신하고 검사에서 프레임이 설치되지 않아도 로드 상태를 다시 확인하게 한다.
+     * @param layoutChanged true when an object changed representation / object의 표현이 바뀌었으면 true */
+    void frameStateChanged(boolean layoutChanged) {
+        if (layoutChanged) {
+            invalidate();
+        } else {
+            canvasChanged();
+        }
+        reportLoadChange();
+    }
+
+    /** Tells the owners to recheck whether resources and nested documents finished.
+     * 리소스와 중첩 문서가 끝났는지 소유자가 다시 확인하게 한다. */
+    private void reportLoadChange() {
         // 스크립트 호스트에도 알려, 이 리소스가 load 이벤트가 기다리던 마지막이었다면 load 가 발생하게 한다.
         Runnable observer = resourceObserver;
         if (observer != null && !closed.get()) {
