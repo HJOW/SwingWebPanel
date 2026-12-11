@@ -55,6 +55,10 @@ final class Vp9FrameHeader {
     boolean segmented;
     /** Deblocking level in the uncompressed header. / 비압축 헤더의 블록 경계 필터 강도. */
     int filterLevel;
+    /** Profile 0 color space from the key frame. / 키 프레임의 Profile 0 색 공간. */
+    int colorSpace;
+    /** Whether key-frame samples use the full range. / 키 프레임이 전체 표본 범위를 쓰는지 여부. */
+    boolean fullRange;
     /** Whether the interpolation filter is selected for each block. / 블록마다 보간 필터를 선택하는지 여부. */
     boolean switchableFilter;
     /** Whether motion vectors may use high-precision fractions. / 움직임 벡터에 고정밀 소수부를 허용하는지 여부. */
@@ -152,11 +156,11 @@ final class Vp9FrameHeader {
         if (key) {
             intra = true;
             sync(bits);
-            int color = bits.read(3);
-            if (color >= 6) {
+            colorSpace = bits.read(3);
+            if (colorSpace >= 6) {
                 throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "invalid VP9 Profile 0 color space");
             }
-            bits.flag(); // 제한·전체 색상 범위 비트.
+            fullRange = bits.flag();
             size = readSize(bits, null);
             refreshMask = 255;
             return;

@@ -250,7 +250,7 @@ panel.setPage("https://example.com/");
 `<audio>` 는 PCM/WAV/AIFF/AU/MP3/AAC/FLAC/Ogg Vorbis/Opus(WebM 안의 Vorbis·Opus 포함)를 순수 Java 디코더로 재생하며 Java Sound 로 출력합니다(`protected AudioOutputFactory createAudioOutputFactory()` 를 재정의해
 출력을 바꿀 수 있고, 장치가 없으면 `error` 이벤트가 됩니다).
 
-AV1 WebM을 재생하려면 `video/target/swingwebpanel-video.jar`를 브라우저 클래스패스에 추가하고 페이지를 열기 전에 `panel.setVideoModuleEnabled(true)`를 호출합니다. Java 6에서 순수 Java CPU 복호로 단일 계층 AV1 Main 8비트 SDR을 재생합니다. 기능을 끄거나 지원하지 않는 소스이면 영상 자리에 미지원 문구가 나옵니다. [모듈 사용법과 제약](video/README.md)
+WebM을 재생하려면 `video/target/swingwebpanel-video.jar`를 브라우저 클래스패스에 추가하고 페이지를 열기 전에 `panel.setVideoModuleEnabled(true)`를 호출합니다. Java 6에서 단일 계층 AV1 Main 8비트 SDR과 무손실 독립 키 프레임으로 구성된 VP9 Profile 0을 CPU로 복호합니다. 기능을 끄거나 지원하지 않는 소스이면 영상 자리에 미지원 문구가 나옵니다. [모듈 사용법과 제약](video/README.md)
 이미지/오디오 주소에 접근하지 못하면 그 자리에 미지원 URL 과 `alt` 가 표시됩니다.
 
 Tab으로 `<audio controls>`에 포커스를 옮깁니다. Space나 Enter로 재생과 일시정지를 전환하고, 왼쪽과 오른쪽 화살표로 5초씩 탐색합니다. 위와 아래 화살표로 음량을 10%씩 조절하고 M으로 음소거를 전환합니다.

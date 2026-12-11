@@ -220,7 +220,7 @@ Override `protected DownloadHandle createDownloadPopup(DownloadRequest, Download
 
 The `<audio>` element decodes PCM/WAV, AIFF, AU, MP3, AAC, FLAC and Ogg Vorbis/Opus, including Vorbis or Opus in WebM. It outputs through Java Sound and reports an error if no usable device is available. An inaccessible image or audio address is shown in its place with alternative text when available.
 
-For AV1 WebM playback, add `video/target/swingwebpanel-video.jar` to the browser classpath and call `panel.setVideoModuleEnabled(true)` before loading the page. The Java 6 module decodes single-layer AV1 Main 8-bit SDR on the CPU. Disabled or unsupported video displays a placeholder. [Module setup and limits](video/README.md)
+For WebM playback, add `video/target/swingwebpanel-video.jar` to the browser classpath and call `panel.setVideoModuleEnabled(true)` before loading the page. The Java 6 module decodes single-layer AV1 Main 8-bit SDR and VP9 Profile 0 lossless key-frame-only clips on the CPU. Disabled or unsupported video displays a placeholder. [Module setup and limits](video/README.md)
 
 Tab to focus `<audio controls>`. Use Space or Enter to play or pause, Left and Right to seek by five seconds, Up and Down to adjust volume in 10% steps, and M to mute or unmute.
 

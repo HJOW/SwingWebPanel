@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P34-03-b1 VP9 무손실 키 프레임 WebM의 Swing 재생 (2026-12-11) ===
+현재 작업 번호: P34-03-b1 완료. P34-03-b 및 P34-04 진행 중.
+완료한 내용: 무손실 독립 키 프레임만 가진 VP9 Profile 0 WebM을 선택 모듈의 화면·시각·탐색에 연결했다. AV1과 VP9가 패킷 색인과 미디어 시간축을 공유한다.
+변경 파일: WebmVideoIndex, WebmPictures, WebmAv1Video, WebmVp9Video, WebmVideoProvider, WebmVideoSource, Vp9IntraVideoFrames, Vp9FrameHeader, WebmSwingTest 및 사용·검증 문서.
+검증 결과: mvn -B -o -pl video -am verify -Dtest.filter=org.duckdns.hjow.swingwebpanel.video. 에서 JRE 6u45의 비디오 모듈 22건 통과. VP9의 화면 표시, 탐색과 미지원 입력의 다음 후보 선택을 확인했다.
+미해결 사항: 손실·인터 VP9 복호 및 루프 필터, 슈퍼프레임 재생, 확장된 배포 검증.
+다음 작업 번호: P34-02-c3의 손실·인터 복원.
+
 === P34-02-c3-a VP9 무손실 인트라 픽셀 및 P34-04-a AV1 배포 (2026-12-11) ===
 현재 작업 번호: P34-02-c2-c2-b, P34-02-c3-a 및 P34-04-a 완료.
 완료한 내용: 단일 타일 VP9 인트라 구문을 끝까지 읽고 무손실 프레임을 세 평면으로 복원했다. 선택 AV1 재생이 포함된 전체 배포를 별도로 검증했다.

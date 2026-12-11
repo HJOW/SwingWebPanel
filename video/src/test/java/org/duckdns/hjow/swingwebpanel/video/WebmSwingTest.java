@@ -35,7 +35,7 @@ public final class WebmSwingTest {
                     + "v.onloadeddata=function(){v.currentTime=0.125;};"
                     + "v.onseeked=function(){document.title=v.canPlayType('video/webm;codecs=av01.0.01M.08')"
                     + "+':'+v.canPlayType('video/webm;codecs=vp9')+':'+v.videoWidth+'x'+v.videoHeight+':'+v.paused;};</script>", "text/html");
-            title(panel, "probably::64x48:true");
+            title(panel, "probably:maybe:64x48:true");
             BufferedImage paint = paint(panel);
             Check.isTrue((paint.getRGB(16, 16) & 0xffffff) != (paint.getRGB(24, 16) & 0xffffff), "visible video gradient");
             panel.clean();
@@ -96,8 +96,8 @@ public final class WebmSwingTest {
         }
     }
 
-    /** Clears an unsupported VP9 candidate and loads the following AV1 candidate.
-     * 미지원 VP9 후보를 건너뛰고 그 다음 AV1 후보를 로드한다.
+    /** Clears a lossy VP9 candidate and loads the following AV1 candidate.
+     * 손실 VP9 후보를 건너뛰고 그 다음 AV1 후보를 로드한다.
      * @throws Exception on failure / 실패 시
      */
     public void testSourceFallback() throws Exception {
@@ -109,6 +109,29 @@ public final class WebmSwingTest {
                     + "<script>var v=document.getElementById('v');v.onloadeddata=function(){document.title=v.currentSrc;};"
                     + "v.onerror=function(){document.title='error';};</script>", "text/html");
             title(panel, "classpath://media/av1-hidden.webm");
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Draws a lossless VP9 WebM frame and seeks to an independent picture.
+     * 무손실 VP9 WebM을 그리고 독립 화면으로 탐색한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testLosslessVp9SwingSeek() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<style>body{margin:0}video{width:48px;height:32px;display:block}</style>"
+                    + "<video id=v><source src='classpath://media/vp9-lossless.webm' type='video/webm;codecs=vp09.00.10.08'></video>"
+                    + "<script>var v=document.getElementById('v');"
+                    + "v.onloadeddata=function(){v.currentTime=0.34;};"
+                    + "v.onseeked=function(){document.title=v.videoWidth+'x'+v.videoHeight+':'+v.currentTime+':'+v.paused"
+                    + "+':'+v.canPlayType('video/webm;codecs=vp09.02.10.10');};"
+                    + "v.onerror=function(){document.title='error';};</script>", "text/html");
+            title(panel, "48x32:0.34:true:");
+            BufferedImage image = paint(panel);
+            Check.isTrue(image.getRGB(14, 12) != image.getRGB(30, 12), "the VP9 picture reached the renderer");
         } finally {
             panel.dispose();
         }

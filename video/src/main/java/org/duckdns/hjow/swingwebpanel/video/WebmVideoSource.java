@@ -17,7 +17,7 @@ final class WebmVideoSource implements VideoSource {
     /** File reader owned by this source. / 이 소스가 소유하는 파일 판독기. */
     private final ByteSource input;
     /** Video frame decoder. / 영상 프레임 복호기. */
-    private final WebmAv1Video video;
+    private final WebmPictures video;
     /** Optional audio decoder. / 선택적 오디오 복호기. */
     private final PcmSource audio;
     /** Audio frame position of the first decoded sample on the timeline. / 시간축에서 첫 복호 표본의 오디오 프레임 위치. */
@@ -35,7 +35,7 @@ final class WebmVideoSource implements VideoSource {
      * @param audio audio decoder or null / 오디오 복호기 또는 null
      * @throws MediaException if the audio cannot be synchronized / 오디오를 동기화할 수 없으면
      */
-    WebmVideoSource(ByteSource input, WebmAv1Video video, PcmSource audio) throws MediaException {
+    WebmVideoSource(ByteSource input, WebmPictures video, PcmSource audio) throws MediaException {
         this.input = input;
         this.video = video;
         this.audio = audio;

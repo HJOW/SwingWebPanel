@@ -27,19 +27,37 @@ public final class WebmVideoProvider implements VideoProvider {
         if (codecs == null || codecs.trim().length() == 0) {
             return "maybe";
         }
-        boolean video = false;
+        String result = "";
         for (String value : codecs.split(",", -1)) { // 나열된 영상과 음성 코덱을 확인한다.
             String codec = value.trim().toLowerCase(Locale.ENGLISH);
-            if ("av01".equals(codec) || codec.matches("av01\\.0\\.[0-9]{2}[mh]\\.08(\\.[01]\\.11[0-3]\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}\\.[01])?")) {
-                if (video) {
+            String capability = videoCapability(codec);
+            if (capability.length() != 0) {
+                if (result.length() != 0) {
                     return "";
                 }
-                video = true;
+                result = capability;
             } else if (!"opus".equals(codec) && !"vorbis".equals(codec)) {
                 return "";
             }
         }
-        return video ? "probably" : "maybe";
+        return result.length() == 0 ? "maybe" : result;
+    }
+
+    /** Maps a video codec string to the advertised support level. / 영상 코덱 문자열을 지원 수준으로 바꾼다.
+     * @param codec normalized codec / 정규화한 코덱
+     * @return empty if unsupported, otherwise maybe or probably / 미지원이면 빈 문자열, 아니면 maybe 또는 probably
+     */
+    private static String videoCapability(String codec) {
+        if ("av01".equals(codec) || codec.matches("av01\\.0\\.[0-9]{2}[mh]\\.08(\\.[01]\\.11[0-3]\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}\\.[01])?")) {
+            String[] fields = codec.split("\\.");
+            return fields.length > 7 && ("16".equals(fields[7]) || "18".equals(fields[7])) ? "" : "probably";
+        }
+        // VP9의 코덱 문자열에는 무손실 키 프레임 구성 여부가 없으므로 헤더 확인 전에는 maybe다.
+        if ("vp9".equals(codec) || "vp09".equals(codec)
+                || codec.matches("vp09\\.00\\.[0-9]{2}\\.08(\\.0[01]\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}\\.0[01])?")) {
+            return "maybe";
+        }
+        return "";
     }
 
     /** Opens the video and optionally its supported audio track. / 영상과 선택적으로 그 지원 오디오 트랙을 연다. */
@@ -53,7 +71,8 @@ public final class WebmVideoProvider implements VideoProvider {
         PcmSource audio = null;
         boolean success = false;
         try {
-            WebmAv1Video video = new WebmAv1Video(input);
+            WebmVideoIndex index = new WebmVideoIndex(input, null);
+            WebmPictures video = "V_AV1".equals(index.track.getCodecId()) ? new WebmAv1Video(index) : new WebmVp9Video(index);
             if (video.audioStartNanos() != Long.MIN_VALUE) {
                 audio = AudioDecoders.openMedia(encoded, "audio/webm", DecodeLimits.DEFAULT);
             }
