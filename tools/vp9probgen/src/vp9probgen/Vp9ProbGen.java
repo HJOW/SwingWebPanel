@@ -10,11 +10,11 @@ import java.io.Reader;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Extracts decoding probabilities from VP9 v0.7 chapter 10. / VP9 v0.7 10장의 복호 확률을 추출한다. */
+/** Extracts decoding tables from VP9 v0.7. / VP9 v0.7의 복호 표를 추출한다. */
 public final class Vp9ProbGen {
 
     /** Reads active numeric entries of the VP9 text. / VP9 텍스트에서 숫자 항목을 읽는다. */
-    private static final Pattern NUMBER = Pattern.compile("[0-9]+");
+    private static final Pattern NUMBER = Pattern.compile("-?[0-9]+");
 
     /** The raw specification text with line and block comments removed. / 줄·블록 주석을 제거한 규격 본문. */
     private final String spec;
@@ -32,8 +32,8 @@ public final class Vp9ProbGen {
      * @throws IOException if extraction fails / 추출 실패 시
      */
     public static void main(String[] args) throws IOException {
-        if (args.length < 2 || args.length > 4) {
-            System.err.println("Usage: Vp9ProbGen vp9-v0.7.txt probabilities.dat [scans.dat [quantizers.dat]]");
+        if (args.length < 2 || args.length > 5) {
+            System.err.println("Usage: Vp9ProbGen vp9-v0.7.txt probabilities.dat [scans.dat [quantizers.dat [filters.dat]]]");
             System.exit(1);
         }
         Reader input = new InputStreamReader(new FileInputStream(new File(args[0])), "UTF-8");
@@ -58,8 +58,11 @@ public final class Vp9ProbGen {
         if (args.length >= 3) {
             generator.writeScans(new File(args[2]));
         }
-        if (args.length == 4) {
+        if (args.length >= 4) {
             generator.writeQuantizers(new File(args[3]));
+        }
+        if (args.length == 5) {
+            generator.writeFilters(new File(args[4]));
         }
     }
 
@@ -71,7 +74,7 @@ public final class Vp9ProbGen {
      * @throws IOException when the table or its shape differs / 표가 없거나 형태가 다르면
      */
     private byte[] table(String name, int count) throws IOException {
-        int[] values = numberTable(name, count, 255);
+        int[] values = numberTable(name, count, 0, 255);
         byte[] bytes = new byte[count];
         for (int i = 0; i < count; i++) { // 8비트로 확인한 확률을 결과 바이트에 담는다.
             bytes[i] = (byte) values[i];
@@ -82,11 +85,12 @@ public final class Vp9ProbGen {
     /** Reads a bounded integer table from the specification. / 규격에서 제한된 정수 표를 읽는다.
      * @param name specification table name / 규격 표 이름
      * @param count expected entry count / 예상 항목 수
+     * @param minimum smallest permitted value / 허용하는 최소 값
      * @param maximum largest permitted value / 허용하는 최대 값
      * @return table entries / 표 항목
      * @throws IOException if the table differs / 표가 예상과 다르면
      */
-    private int[] numberTable(String name, int count, int maximum) throws IOException {
+    private int[] numberTable(String name, int count, int minimum, int maximum) throws IOException {
         Pattern declaration = Pattern.compile("(?m)^" + Pattern.quote(name) + "\\s*\\[[^=]*=\\s*\\{");
         Matcher found = declaration.matcher(spec);
         if (!found.find()) {
@@ -111,7 +115,7 @@ public final class Vp9ProbGen {
         int pos = 0;
         while (values.find()) { // 각 항목의 값과 전체 길이를 확인한다.
             int value = Integer.parseInt(values.group());
-            if (pos == count || value > maximum) {
+            if (pos == count || value < minimum || value > maximum) {
                 throw new IOException("bad entry in " + name + " at " + pos);
             }
             result[pos++] = value;
@@ -134,7 +138,7 @@ public final class Vp9ProbGen {
                 int maximum = "default".equals(direction) ? 32 : 16;
                 for (int size = 4; size <= maximum; size *= 2) { // 각 방향에서 지원하는 변환 크기를 처리한다.
                     int count = size * size;
-                    int[] scan = numberTable(direction + "_scan_" + size + "x" + size, count, count - 1);
+                    int[] scan = numberTable(direction + "_scan_" + size + "x" + size, count, 0, count - 1);
                     boolean[] seen = new boolean[count];
                     for (int position : scan) { // 순열을 확인하고 16비트 오프셋을 쓴다.
                         if (seen[position]) {
@@ -159,9 +163,33 @@ public final class Vp9ProbGen {
         DataOutputStream output = new DataOutputStream(new FileOutputStream(file));
         try {
             for (String kind : new String[] { "dc", "ac" }) { // DC와 AC의 8비트 테이블을 순서대로 담는다.
-                int[] values = numberTable(kind + "_qlookup", 768, 32767);
+                int[] values = numberTable(kind + "_qlookup", 768, 0, 32767);
                 for (int i = 0; i < 256; i++) { // 첫 표만 8비트 프로파일에 해당한다.
                     output.writeShort(values[i]);
+                }
+            }
+        } finally {
+            output.close();
+        }
+    }
+
+    /** Writes the four fractional-pixel interpolation tables of §8.5.2.4.
+     * §8.5.2.4의 네 가지 부분 화소 보간 표를 쓴다.
+     * @param file output file / 출력 파일
+     * @throws IOException when the spec table is invalid / 규격 표가 잘못되었으면
+     */
+    private void writeFilters(File file) throws IOException {
+        int[] values = numberTable("subpel_filters", 4 * 16 * 8, -64, 128);
+        DataOutputStream output = new DataOutputStream(new FileOutputStream(file));
+        try {
+            for (int phase = 0; phase < values.length; phase += 8) { // 8탭 응답의 합이 128인지 확인한다.
+                int sum = 0;
+                for (int i = phase; i < phase + 8; i++) { // 음수 탭도 부호 없는 바이트에 담도록 64를 더한다.
+                    sum += values[i];
+                    output.writeByte(values[i] + 64);
+                }
+                if (sum != 128) {
+                    throw new IOException("invalid VP9 filter gain at phase " + phase / 8);
                 }
             }
         } finally {

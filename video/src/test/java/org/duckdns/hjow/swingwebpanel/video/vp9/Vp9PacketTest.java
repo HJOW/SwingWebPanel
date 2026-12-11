@@ -212,6 +212,45 @@ public final class Vp9PacketTest {
         }
     }
 
+    /** Checks all four filters, border extension, chroma scaling and two-reference rounding. / 네 필터, 경계 확장, 색차 배율과 두 참조의 반올림을 확인한다.
+     * @throws Exception when the scale check reports a failure / 배율 검증이 실패하면
+     */
+    public void testInterPredictionKernel() throws Exception {
+        byte[] source = new byte[30];
+        for (int i = 0; i < source.length; i++) { // 표본 차이가 불규칙한 6×5 참조 평면을 만든다.
+            int x = i % 6;
+            int y = i / 6;
+            source[i] = (byte) (31 * x + 47 * y + 9 * x * y);
+        }
+        int[][] expected = {
+            { 63, 86, 132, 133, 213, 210 }, { 72, 112, 142, 118, 150, 154 },
+            { 61, 79, 127, 133, 219, 216 }, { 68, 104, 139, 126, 171, 183 }
+        };
+        Vp9InterPredictor predictor = new Vp9InterPredictor();
+        for (int filter = 0; filter < expected.length; filter++) { // 독립적으로 계산한 2차원 필터 결과와 비교한다.
+            byte[] output = new byte[6];
+            predictor.write(source, 6, 6, 5, 20, 8, 16, 16, 3, 2, filter, output, 0, 3, false);
+            for (int i = 0; i < output.length; i++) { // 분수 위치의 모든 표본을 비교한다.
+                Check.equal(expected[filter][i], output[i] & 255, "filter " + filter + " output " + i);
+            }
+        }
+        byte[] output = { 9, 9, 9 };
+        predictor.write(source, 6, 6, 5, 80, -32, 16, 16, 2, 1, 0, output, 1, 3, true);
+        Check.isTrue(Arrays.equals(new byte[] { 9, 82, 82 }, output), "reference clipping and rounded averaging");
+        int scale = Vp9InterPredictor.scale(64, 48);
+        Check.equal(12288, scale, "luma reference scale");
+        Check.equal(12, Vp9InterPredictor.step(scale), "scaled 1/16 step");
+        Check.equal(55, Vp9InterPredictor.start(5, 0, 1, 8, -3, 0, scale), "luma fractional origin");
+        Check.equal(53, Vp9InterPredictor.start(5, 0, 1, 8, -3, 1, scale), "chroma uses the luma fraction");
+        Check.equal(-192, Vp9InterPredictor.start(0, 0, 1, 8, -1000, 0, 16384), "motion vector clipped before scaling");
+        try {
+            Vp9InterPredictor.scale(64, 129);
+            throw new AssertionError("invalid reference scale accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "reference scale ratio");
+        }
+    }
+
     /** Verifies generated values at group boundaries and independent mutable contexts.
      * 생성한 그룹의 경계 값과 독립적으로 수정할 수 있는 문맥을 확인한다.
      */
