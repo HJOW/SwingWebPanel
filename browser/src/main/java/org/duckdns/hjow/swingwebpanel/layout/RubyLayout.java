@@ -15,6 +15,13 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
  */
 final class RubyLayout {
 
+    /** A level above the base line. 기반 줄 위의 주석 수준. */
+    static final int OVER = 0;
+    /** A level below the base line. 기반 줄 아래의 주석 수준. */
+    static final int UNDER = 1;
+    /** A vertical annotation level to the right of horizontal bases. 가로 기반 오른쪽의 세로 주석 수준. */
+    static final int SIDE = 2;
+
     /** Intrinsic column boundaries and sizing information for rows that share space. 열의 고유 경계와 공간을 공유하는 수준의 크기 정보. */
     private static final class Columns {
         /** Column start and end positions. 열의 시작과 끝 위치. */
@@ -23,16 +30,29 @@ final class RubyLayout {
         final double[] mergedWidth;
         /** Alignment of each shared row, or null for an independently aligned row. 공유 수준의 정렬값. 개별 정렬이면 null. */
         final String[] mergedAlign;
+        /** Width occupied to the right of each base, or null when there are no side annotations. 기반 오른쪽의 주석 폭. 옆 주석이 없으면 null. */
+        final double[] sideWidths;
 
         /**
          * Allocates measurement results for a group. 묶음의 측정 결과를 담는 배열을 만든다.
          * @param count number of columns / 열의 수
          * @param levels number of levels if merging is possible, otherwise zero / 병합할 수 있을 때의 수준 수. 아니면 0
+         * @param hasSide whether the group has side annotations / 이 묶음에 옆 주석이 있는지 여부
          */
-        Columns(int count, int levels) {
+        Columns(int count, int levels, boolean hasSide) {
             edges = new double[count + 1];
             mergedWidth = levels == 0 ? null : new double[levels];
             mergedAlign = levels == 0 ? null : new String[levels];
+            sideWidths = hasSide ? new double[count] : null;
+        }
+
+        /**
+         * Gets the end of the base column excluding its side annotations. 옆 주석을 제외한 기반 열의 끝 위치를 구한다.
+         * @param column the base column index / 기반 열의 위치
+         * @return the right edge of its base / 기반의 오른쪽 끝
+         */
+        double baseEnd(int column) {
+            return edges[column + 1] - (sideWidths == null ? 0 : sideWidths[column]);
         }
     }
 
@@ -40,6 +60,8 @@ final class RubyLayout {
     private final LayoutBox[][] rows;
     /** The index of the base row in layout order. 배치 순서에서 기반 수준의 위치. */
     private final int baseRow;
+    /** Index of the first side annotation in the row array, or the number of rows. 수준 배열에서 첫 옆 주석의 위치. 없으면 배열 크기. */
+    private final int sideStart;
     /** Maps each level in source order to its row in visual order. 원본 수준 순서를 배치 수준 위치로 대응시킨다. */
     private final int[] levelOrder;
     /** The last base box, if it may lose whitespace when the surrounding line ends. 주변 줄 끝에서 공백이 사라질 수 있는 마지막 기반 상자. */
@@ -68,7 +90,7 @@ final class RubyLayout {
      * 일반 배치 및 그리기 과정에서 원래 노드를 찾을 수 있도록 내용 상자를 붙인다.
      * @param group the parent box / 부모 상자
      * @param rows boxes by row and column / 수준 및 열별 상자
-     * @param under whether each level is on the line-under side / 각 수준이 줄 아래쪽에 놓이는지 여부
+     * @param direction placement of each level relative to the base / 기반에 대한 각 수준의 배치 방향
      * @param whitespace whether the group contains only whitespace / 묶음이 공백만 포함하는지 여부
      * @param segmentBreak whether this inter-segment space includes a source line break / 이 세그먼트 사이 공백의 원본에 줄 끝이 있는지 여부
      * @param baseLevel the element containing the bases / 기반을 포함하는 요소
@@ -77,7 +99,7 @@ final class RubyLayout {
      * @param spaceColumns the inter-unit columns of a merged group, or null / 병합 묶음의 단위 사이 공백 열. 없으면 null
      * @param attach whether to link the cells immediately, before frame assignment / 프레임 배정 전에 지금 상자를 연결할지 여부
      */
-    RubyLayout(LayoutBox group, List<LayoutBox[]> rows, boolean[] under, boolean whitespace, boolean segmentBreak, Element baseLevel, ComputedStyle baseLevelStyle,
+    RubyLayout(LayoutBox group, List<LayoutBox[]> rows, int[] direction, boolean whitespace, boolean segmentBreak, Element baseLevel, ComputedStyle baseLevelStyle,
             ComputedStyle[] mergeStyles, boolean[] spaceColumns, boolean attach) {
         this.whitespace = whitespace;
         this.segmentBreak = segmentBreak;
@@ -86,22 +108,27 @@ final class RubyLayout {
         this.mergeStyles = mergeStyles;
         this.spaceColumns = spaceColumns;
         int overCount = 0;
+        int interlinearCount = rows.size();
         // 기반 위에 놓일 주석 수준의 수가 배치 순서에서 기반의 위치가 된다.
-        for (int i = 1; i < under.length; i++) {
-            if (!under[i]) {
+        for (int i = 1; i < direction.length; i++) {
+            if (direction[i] == OVER) {
                 overCount++;
+            } else if (direction[i] == SIDE) {
+                interlinearCount--;
             }
         }
         baseRow = overCount;
+        sideStart = interlinearCount;
         this.rows = new LayoutBox[rows.size()][];
         levelOrder = new int[rows.size()];
         levelOrder[0] = baseRow;
         this.rows[baseRow] = rows.get(0);
         int over = baseRow - 1;
         int below = baseRow + 1;
+        int beside = sideStart;
         // 같은 쪽에 놓이는 수준은 기반에서 바깥쪽으로 차례로 쌓는다.
         for (int i = 1; i < rows.size(); i++) {
-            levelOrder[i] = under[i] ? below++ : over--;
+            levelOrder[i] = direction[i] == SIDE ? beside++ : direction[i] == UNDER ? below++ : over--;
             this.rows[levelOrder[i]] = rows.get(i);
         }
         LayoutBox[] bases = this.rows[baseRow];
@@ -330,7 +357,7 @@ final class RubyLayout {
             count = Math.min(count, positions.size() + 1);
         }
         List<LayoutBox> fragments = new ArrayList<LayoutBox>(count);
-        boolean[] under = directions();
+        int[] direction = directions();
         LayoutBox[][] splitRows = new LayoutBox[rows.length][];
         // 각 수준의 원본 흐름을 한 번만 순회하여 대응 조각들을 준비한다.
         for (int i = 0; i < rows.length; i++) {
@@ -347,7 +374,7 @@ final class RubyLayout {
                 fragmentRows.add(new LayoutBox[] { fragment });
             }
             LayoutBox group = fragmentBox(original);
-            group.ruby = new RubyLayout(group, fragmentRows, under, false, false, baseLevel, baseLevelStyle, mergeStyles, null, true);
+            group.ruby = new RubyLayout(group, fragmentRows, direction, false, false, baseLevel, baseLevelStyle, mergeStyles, null, true);
             fragments.add(group);
         }
         return fragments;
@@ -463,15 +490,15 @@ final class RubyLayout {
 
     /**
      * Reconstructs the original placement sides in source order. 주석 수준의 원래 배치 방향을 원본 순서대로 복원한다.
-     * @return which levels are placed below the base / 기반 아래에 놓이는 수준
+     * @return where each level is placed around the base / 기반에 대한 각 수준의 배치 방향
      */
-    private boolean[] directions() {
-        boolean[] under = new boolean[rows.length];
+    private int[] directions() {
+        int[] direction = new int[rows.length];
         // 기반 이후의 각 주석 수준에서 실제 배치 방향을 읽는다.
         for (int i = 1; i < rows.length; i++) {
-            under[i] = levelOrder[i] > baseRow;
+            direction[i] = levelOrder[i] >= sideStart ? SIDE : levelOrder[i] > baseRow ? UNDER : OVER;
         }
-        return under;
+        return direction;
     }
 
     /**
@@ -603,13 +630,21 @@ final class RubyLayout {
     private Columns measure(BlockLayouter layouter, boolean trim) {
         int count = rows[baseRow].length;
         double[] baseWidths = mergeStyles == null || count < 2 ? null : new double[count];
-        Columns metrics = new Columns(count, baseWidths == null ? 0 : rows.length);
+        Columns metrics = new Columns(count, baseWidths == null ? 0 : rows.length, sideStart < rows.length);
         double[] positions = metrics.edges;
         double spanWidth = 0;
         // 한 열의 너비는 대응하는 기반과 주석 중 가장 넓은 상자의 너비이다.
         for (int source = 0; source < rows.length; source++) {
             int level = levelOrder[source];
             LayoutBox[] row = rows[level];
+            if (level >= sideStart) {
+                // 옆 주석은 대응 기반의 열 폭에 포함하지 않고 기반 다음의 별도 공간을 차지한다.
+                for (int i = 0; i < row.length; i++) {
+                    int column = row.length < count ? count - 1 : i;
+                    metrics.sideWidths[column] += outerWidth(layouter, row[i], false);
+                }
+                continue;
+            }
             if (row.length < count) {
                 spanWidth = Math.max(spanWidth, outerWidth(layouter, row[0], false));
                 continue;
@@ -635,11 +670,15 @@ final class RubyLayout {
         // 열 너비를 합하여 걸친 주석을 수용하는 데 필요한 여유를 구한다.
         for (int i = 1; i <= count; i++) {
             total += positions[i];
+            if (metrics.sideWidths != null && i < count) {
+                // 여러 열에 걸치는 주석은 기반 사이의 옆 주석 공간까지 사용한다.
+                total += metrics.sideWidths[i - 1];
+            }
         }
         double extra = Math.max(0, spanWidth - total) / count;
         // 걸친 주석이 열 전체보다 넓으면 필요한 공간을 열에 나누어 배정한다.
         for (int i = 1; i <= count; i++) {
-            positions[i] += positions[i - 1] + extra;
+            positions[i] += positions[i - 1] + extra + (metrics.sideWidths == null ? 0 : metrics.sideWidths[i - 1]);
         }
         return metrics;
     }
@@ -779,7 +818,7 @@ final class RubyLayout {
         group.width = positions[count];
         double top = 0;
         // 줄 위쪽 주석, 기반, 줄 아래쪽 주석 순서로 배치한다.
-        for (int level = 0; level < rows.length; level++) {
+        for (int level = 0; level < sideStart; level++) {
             LayoutBox[] row = rows[level];
             double above = 0;
             double below = 0;
@@ -794,7 +833,7 @@ final class RubyLayout {
                         units++;
                     }
                 }
-                double extra = Math.max(0, group.width - metrics.mergedWidth[level]);
+                double extra = Math.max(0, metrics.baseEnd(count - 1) - metrics.mergedWidth[level]);
                 if ("space-between".equals(mergedAlign) && units > 1) {
                     gap = extra / (units - 1);
                 } else if ("space-around".equals(mergedAlign) && units > 0) {
@@ -811,7 +850,7 @@ final class RubyLayout {
                     continue;
                 }
                 double left = positions[i];
-                double right = positions[row.length < count ? count : i + 1];
+                double right = metrics.baseEnd(row.length < count ? count - 1 : i);
                 double content = contentWidth(layouter, box, trim);
                 double edges = BlockLayouter.hExtras(box) + box.marginLeft + box.marginRight;
                 if (mergedAlign != null) {
@@ -854,10 +893,62 @@ final class RubyLayout {
             top = baseline + below;
         }
         group.height = top;
+        if (metrics.sideWidths != null) {
+            layoutSides(layouter, group, metrics);
+        }
         if (group.frame == Css.FRAME_VLR) {
             // vertical-lr의 자식 상자 변환은 블록 시작(왼쪽)이 원점이지만 루비의 줄 위쪽은 오른쪽이다.
             for (LayoutBox box : group.children) {
                 box.ly = top - box.ly - box.height;
+            }
+        }
+    }
+
+    /**
+     * Places vertical annotations to the right of their horizontal bases and includes any additional line height.
+     * 세로 주석을 가로 기반 오른쪽에 배치하고 추가로 필요한 줄 높이를 반영한다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param group the ruby group / 루비 묶음
+     * @param metrics the measured columns / 측정한 열
+     */
+    private void layoutSides(BlockLayouter layouter, LayoutBox group, Columns metrics) {
+        int count = rows[baseRow].length;
+        double[] cursor = new double[count];
+        // 각 기반의 오른쪽 끝부터 그 기반에 붙는 주석을 순서대로 놓는다.
+        for (int i = 0; i < count; i++) {
+            cursor[i] = metrics.baseEnd(i);
+        }
+        double top = 0;
+        double bottom = group.height;
+        // 옆 주석 수준은 원본 순서를 유지한다.
+        for (int level = sideStart; level < rows.length; level++) {
+            LayoutBox[] row = rows[level];
+            // 걸친 주석은 덮는 기반 중 가장 오른쪽에 놓는다.
+            for (int i = 0; i < row.length; i++) {
+                LayoutBox box = row[i];
+                if (box == null) {
+                    continue;
+                }
+                int column = row.length < count ? count - 1 : i;
+                LayoutBox base = rows[baseRow][column];
+                double baseTop = base == null ? group.baseline : base.ly + base.borderTop + base.paddingTop;
+                double baseHeight = base == null ? 0 : Math.max(0, base.height - BlockLayouter.vExtras(base));
+                layouter.orthogonal.layoutRubyAnnotation(box, baseHeight);
+                double height = Math.max(0, box.height - BlockLayouter.vExtras(box));
+                double inset = "start".equals(Css.kw(box.style, Prop.RUBY_ALIGN)) ? 0 : (baseHeight - height) / 2;
+                box.lx = cursor[column] + box.marginLeft;
+                box.ly = baseTop + inset - box.borderTop - box.paddingTop;
+                cursor[column] += box.marginLeft + box.width + box.marginRight;
+                top = Math.min(top, box.ly - box.marginTop);
+                bottom = Math.max(bottom, box.ly + box.height + box.marginBottom);
+            }
+        }
+        group.height = bottom - top;
+        group.baseline -= top;
+        if (top < 0) {
+            // 큰 옆 주석이 위로 튀어나오면 묶음 원점을 새 위쪽 경계로 옮긴다.
+            for (LayoutBox box : group.children) {
+                box.ly -= top;
             }
         }
     }

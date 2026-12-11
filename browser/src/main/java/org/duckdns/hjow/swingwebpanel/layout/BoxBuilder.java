@@ -1121,19 +1121,28 @@ final class BoxBuilder {
      */
     private void addRuby(Ctx context, Element element, int depth) {
         RubyPairing pairing = new RubyPairing(styles);
+        boolean horizontal = Css.frameOf(styles.getStyle(element)) == Css.FRAME_H;
         // 걸친 주석과 공간을 공유하는 수준은 여러 열의 너비를 함께 정한다.
         for (RubyPairing.Segment segment : pairing.segments(element, depth)) {
             int count = segment.columns.size();
-            boolean[] under = new boolean[segment.levels.size() + 1];
+            int[] direction = new int[segment.levels.size() + 1];
             ComputedStyle[] mergeStyles = null;
-            // 첫 수준은 자신의 초기 방향을 쓰고 이후의 alternate는 직전 수준과 반대로 둔다.
-            for (int i = 1; i < under.length; i++) {
+            int previous = 0;
+            // alternate는 실제로 줄 위나 아래에 놓이는 직전 주석의 반대 방향에 놓는다.
+            for (int i = 1; i < direction.length; i++) {
                 ComputedStyle levelStyle = styles.getStyle(segment.levels.get(i - 1).container);
                 CssValue position = levelStyle.get(Prop.RUBY_POSITION);
-                under[i] = i > 1 && RubyLayout.hasKeyword(position, "alternate") ? !under[i - 1] : RubyLayout.hasKeyword(position, "under");
+                if (horizontal && RubyLayout.hasKeyword(position, "inter-character")) {
+                    direction[i] = RubyLayout.SIDE;
+                    continue;
+                }
+                boolean under = previous > 0 && RubyLayout.hasKeyword(position, "alternate")
+                        ? direction[previous] != RubyLayout.UNDER : RubyLayout.hasKeyword(position, "under");
+                direction[i] = under ? RubyLayout.UNDER : RubyLayout.OVER;
+                previous = i;
                 if (!"separate".equals(Css.kw(levelStyle, Prop.RUBY_MERGE))) {
                     if (mergeStyles == null) {
-                        mergeStyles = new ComputedStyle[under.length];
+                        mergeStyles = new ComputedStyle[direction.length];
                     }
                     mergeStyles[i] = levelStyle;
                 }
@@ -1142,10 +1151,11 @@ final class BoxBuilder {
             // 분리 가능한 열마다 기반과 모든 대응 주석을 하나의 항목에 넣는다.
             for (int first = 0; first < count; first += step) {
                 List<LayoutBox[]> rows = new ArrayList<LayoutBox[]>();
-                rows.add(rubyRow(segment, segment.bases, first, step, context.decoration(), depth + 1, false));
+                rows.add(rubyRow(segment, segment.bases, first, step, context.decoration(), depth + 1, false, false));
                 // 주석은 기반의 텍스트 장식을 물려받지 않고 자신의 스타일만 쓴다.
                 for (RubyPairing.Level level : segment.levels) {
-                    rows.add(rubyRow(segment, level, level.spans() ? 0 : first, level.spans() ? 1 : step, 0, depth + 1, true));
+                    boolean side = direction[rows.size()] == RubyLayout.SIDE;
+                    rows.add(rubyRow(segment, level, level.spans() ? 0 : first, level.spans() ? 1 : step, 0, depth + 1, true, side));
                 }
                 LayoutBox group = new LayoutBox(LayoutBox.Type.ANONYMOUS_BLOCK, null, context.style());
                 group.inlineLevel = true;
@@ -1161,7 +1171,7 @@ final class BoxBuilder {
                         spaceColumns[i] = segment.columns.get(first + i).whitespace;
                     }
                 }
-                group.ruby = new RubyLayout(group, rows, under, whitespace, segmentBreak, baseLevel, styles.getStyle(baseLevel), mergeStyles, spaceColumns, true);
+                group.ruby = new RubyLayout(group, rows, direction, whitespace, segmentBreak, baseLevel, styles.getStyle(baseLevel), mergeStyles, spaceColumns, true);
                 context.addAtomic(group);
             }
         }
@@ -1177,9 +1187,10 @@ final class BoxBuilder {
      * @param decoration inherited text decoration / 상속한 텍스트 장식
      * @param depth the current box depth / 현재 상자 깊이
      * @param annotation whether this is an annotation level / 주석 수준인지 여부
+     * @param side whether this is a vertical annotation beside a horizontal base / 가로 기반 옆의 세로 주석인지 여부
      * @return the boxes, including null entries where the unit is absent / 각 상자. 빠진 단위는 null
      */
-    private LayoutBox[] rubyRow(RubyPairing.Segment segment, RubyPairing.Level level, int first, int count, int decoration, int depth, boolean annotation) {
+    private LayoutBox[] rubyRow(RubyPairing.Segment segment, RubyPairing.Level level, int first, int count, int decoration, int depth, boolean annotation, boolean side) {
         LayoutBox[] row = new LayoutBox[count];
         // 대응 위치에 실제 단위가 있는 열만 상자를 만든다. 명시적 빈 요소는 상자를 갖는다.
         for (int i = 0; i < count; i++) {
@@ -1189,6 +1200,10 @@ final class BoxBuilder {
             }
             Element element = unit.element;
             ComputedStyle style = styles.getStyle(element == null ? unit.container : element);
+            if (side) {
+                // 가로 루비의 글자 옆 주석은 독립한 vertical-rl 줄을 사용한다.
+                style = style.with(Prop.WRITING_MODE, CssKeyword.of("vertical-rl"));
+            }
             LayoutBox box = new LayoutBox(element == null ? LayoutBox.Type.ANONYMOUS_BLOCK : LayoutBox.Type.INLINE_BLOCK, element, style);
             box.bfcRoot = true;
             box.rubyAnnotation = annotation;

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-f3-c4-b 가로 루비 옆의 세로 주석 (2026-12-11) ===
+현재 작업 번호: P22-16-f3-c4-b 완료.
+완료한 내용: 가로 기반 오른쪽에 vertical-rl 주석을 배치한다. 자동 높이가 짧으면 기반 내용 높이까지 늘리고 ruby-align에 따라 정렬한다.
+변경 파일: BoxBuilder, RubyLayout, OrthogonalLayouter, RubyLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 이전에는 가로 기반 오른쪽에 주석이 배치되지 않았다. 수정 후 JDK 6u45 컴파일, JRE 6u45 회귀 130건 및 sourcecheck 4개 파일이 통과했다. 오른쪽 위치와 배경 픽셀, 주음 부호의 원문 범위를 확인했다.
+미해결 사항: CSSOM의 계산 쓰기 모드와 여러 옆 주석·걸친 주석·alternate 조합, 양방향 및 내부 상자 서식.
+다음 작업 번호: P22-16-f3-c4-c.
+
 === P22-16-f3-c4-a 세로 루비의 inter-character 대체 방향 (2026-12-11) ===
 현재 작업 번호: P22-16-f3-c4-a 완료.
 완료한 내용: ruby-position의 inter-character를 계산값으로 인정한다. vertical-rl·vertical-lr에서는 첫 over 주석과 같은 쪽으로 이어서 배치한다.
@@ -2427,6 +2435,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-f3-c4-b 가로 루비 옆의 세로 주석
+
+가로 기반 옆에 주음 부호를 세로로 배치했다. 높이 보정, `ruby-align:start`와 기본 중앙, 원본 범위 및 그리기를 포함해 JRE 6u45 회귀 130건을 통과했다. [상세 검증](progress/p22.md#38-p22-16-f3-c4-b-가로-루비-옆의-세로-주석-2026-12-11)
 
 ### 2026-12-11 · P22-16-f3-c4-a 세로 루비의 inter-character 대체 방향
 

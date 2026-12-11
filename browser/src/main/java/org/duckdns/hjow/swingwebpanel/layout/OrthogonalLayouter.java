@@ -123,6 +123,17 @@ final class OrthogonalLayouter {
     }
 
     /**
+     * Lays out a vertical ruby annotation with an automatic inline size at least as long as its base is tall.
+     * 세로 루비 주석의 자동 인라인 크기를 기반 내용 높이 이상으로 배치한다.
+     * @param r the vertical annotation root / 세로 주석 루트
+     * @param baseHeight content height of its paired base / 대응 기반의 내용 높이
+     */
+    void layoutRubyAnnotation(LayoutBox r, double baseHeight) {
+        layoutRoot(r, fallback(r), Double.NaN, Double.NaN, baseHeight);
+        bl.edges(r, Double.NaN);
+    }
+
+    /**
      * Returns the width of the margin box of an orthogonal flow root as an atomic inline box (used by the dry run that measures
      * intrinsic widths).
      * <p>
@@ -203,6 +214,19 @@ final class OrthogonalLayouter {
      * @param percentBase  the base of percentage block sizes (the content width of the containing block) / 백분율 블록 크기의 기준(포함 블록의 content 너비)
      */
     private void layoutRoot(LayoutBox r, double availInline, double forcedBlock, double percentBase) {
+        layoutRoot(r, availInline, forcedBlock, percentBase, 0);
+    }
+
+    /**
+     * Lays out an orthogonal root, allowing an automatic ruby annotation to match its base's content height.
+     * 자동 높이의 루비 주석에는 기반 내용 높이를 적용할 수 있게 직교 루트를 배치한다.
+     * @param r the root box / 루트 상자
+     * @param availInline the root's available inline extent / 루트에 사용 가능한 인라인 크기
+     * @param forcedBlock its forced content block extent, or NaN / 고정한 내용 블록 크기 또는 NaN
+     * @param percentBase basis for percentage block sizes / 백분율 블록 크기의 기준
+     * @param minimumInline the minimum automatic inline extent for a vertical ruby annotation / 세로 루비 주석의 자동 최소 인라인 크기
+     */
+    private void layoutRoot(LayoutBox r, double availInline, double forcedBlock, double percentBase, double minimumInline) {
         boolean wasActive = r.orthActive;
         r.orthActive = true;
         try {
@@ -219,6 +243,9 @@ final class OrthogonalLayouter {
                 ci = Math.min(Math.max(bl.contentMin(r), avail), bl.contentMax(r));
             }
             ci = Math.max(bl.minWidth(r, availInline), Math.min(ci, bl.maxWidth(r, availInline)));
+            if (Double.isNaN(spec)) {
+                ci = Math.max(ci, minimumInline);
+            }
             r.forcedH = forcedBlock;
             if (r.type == LayoutBox.Type.TABLE) {
                 bl.tables.layout(r, ci + extrasI + mi, true);

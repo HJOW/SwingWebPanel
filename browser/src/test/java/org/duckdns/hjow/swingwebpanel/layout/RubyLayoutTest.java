@@ -131,6 +131,35 @@ public final class RubyLayoutTest {
         checkInterCharacterFallback("vertical-lr");
     }
 
+    /** Checks right-side vertical annotation text and its paint in horizontal ruby. 가로 루비 오른쪽의 세로 주석 원문과 실제 그리기를 확인한다. */
+    public void testHorizontalInterCharacterAnnotation() {
+        RenderedPage page = RenderTestSupport.page("<div style='font-size:20px'><ruby style='ruby-position:inter-character'>"
+                + "<rb id='base'>字</rb><rt id='side' style='background:#ff0000;color:transparent'>ㄅㄆㄇ</rt></ruby></div>", 200, 150, null);
+        LayoutBox base = RenderTestSupport.box(page, "base");
+        LayoutBox side = RenderTestSupport.box(page, "side");
+        Check.near(base.getX() + base.getWidth(), side.getX(), 0.01, "the side annotation starts at the base's right edge");
+        Check.near(base.getY() + base.getHeight() / 2, side.getY() + side.getHeight() / 2, 0.01, "the vertical annotation and base share their center");
+        Check.isTrue(side.getHeight() > 2 * side.getWidth(), "the upright annotation uses a vertical line");
+        LayoutBox line = side.getChildren().get(0);
+        LayoutBox text = line.getChildren().get(0);
+        Check.equal(LayoutBox.GLYPHS_UPRIGHT, text.getGlyphMode(), "the bopomofo glyphs remain upright");
+        Check.equal(3, text.getSourceEnd(), "the three glyphs retain their source range");
+        BufferedImage image = RenderTestSupport.paint(page, 200, 150);
+        Check.equal(0xff0000, RenderTestSupport.rgb(image, (int) center(side), (int) (side.getY() + side.getHeight() / 2)), "the right-side annotation is painted");
+    }
+
+    /** Checks that a short automatic annotation grows to the base height with start alignment. 짧은 자동 높이 주석이 기반 높이까지 늘어나고 위에서 정렬되는지 확인한다. */
+    public void testInterCharacterHeightAndStart() {
+        LayoutResult result = LayoutTestSupport.layout("<ruby style='ruby-position:inter-character'>"
+                + "<rb id='base' style='font-size:42px'>字</rb><rt id='side' style='font-size:10px;ruby-align:start'>ㄅ</rt></ruby>", 250);
+        LayoutBox base = LayoutTestSupport.box(result, "base");
+        LayoutBox side = LayoutTestSupport.box(result, "side");
+        LayoutBox glyph = result.getBoxes(side.getNode().getFirstChild()).get(0);
+        Check.near(base.getHeight(), side.getHeight(), 0.01, "the short automatic annotation matches the base height");
+        Check.near(base.getY(), side.getY(), 0.01, "start aligns the annotation at the base's top edge");
+        Check.near(side.getY(), glyph.getY(), 0.01, "the glyph starts at the top of the expanded annotation");
+    }
+
     /**
      * Checks that the special value puts a second reading on the same over side as the first.
      * 특수 값이 두 번째 주석도 첫 주석과 같은 줄 위쪽에 두는지 확인한다.
