@@ -10,13 +10,13 @@ package org.duckdns.hjow.swingwebpanel.tls13.crypto;
 public final class MlDsa {
 
     /** ML-DSA-44 parameter set. / ML-DSA-44 매개변수 집합이다. */
-    public static final MlDsa ML_DSA_44 = new MlDsa(4, 4, 39, 78, 18, 88, 80, 32);
+    public static final MlDsa ML_DSA_44 = new MlDsa("ML-DSA-44", 4, 4, 39, 78, 18, 88, 80, 32);
 
     /** ML-DSA-65 parameter set. / ML-DSA-65 매개변수 집합이다. */
-    public static final MlDsa ML_DSA_65 = new MlDsa(6, 5, 49, 196, 20, 32, 55, 48);
+    public static final MlDsa ML_DSA_65 = new MlDsa("ML-DSA-65", 6, 5, 49, 196, 20, 32, 55, 48);
 
     /** ML-DSA-87 parameter set. / ML-DSA-87 매개변수 집합이다. */
-    public static final MlDsa ML_DSA_87 = new MlDsa(8, 7, 60, 120, 20, 32, 75, 64);
+    public static final MlDsa ML_DSA_87 = new MlDsa("ML-DSA-87", 8, 7, 60, 120, 20, 32, 75, 64);
 
     /** Empty FIPS 204 context used by TLS and X.509. / TLS와 X.509에 쓰는 빈 FIPS 204 컨텍스트다. */
     private static final byte[] EMPTY_CONTEXT = new byte[0];
@@ -26,6 +26,9 @@ public final class MlDsa {
 
     /** Byte length of a polynomial encoded at ten bits per coefficient. / 계수당 10비트인 다항식의 바이트 길이다. */
     private static final int PUBLIC_POLY_SIZE = 320;
+
+    /** The FIPS 204 parameter set name. / FIPS 204 매개변수 집합의 이름이다. */
+    private final String name;
 
     /** Number of rows in the public matrix (k). / 공개 행렬의 행 수 k다. */
     private final int rows;
@@ -65,16 +68,18 @@ public final class MlDsa {
      * <p>
      * FIPS 204 표 1의 매개변수 집합 하나를 구성한다.
      *
+     * @param name the standard algorithm name / 표준 알고리즘 이름
      * @param rows the matrix rows / 행렬의 행 수
      * @param columns the matrix columns / 행렬의 열 수
      * @param weight the challenge weight / 도전 다항식의 가중치
      * @param beta the margin subtracted from gamma1 / gamma1에서 뺄 여유 값
      * @param zWidth the packed response coefficient width / 응답 계수의 부호화 비트 폭
-     * @param roundingDivisor the divisor of q minus one giving gamma2 / q에서 1을 뺀 값을 나누어 gamma2를 얻는 divisor
+     * @param roundingDivisor the divisor of q minus one giving gamma2 / q에서 1을 뺀 값을 나누어 gamma2를 얻는 값
      * @param hintLimit the maximum hint weight / 최대 힌트 가중치
      * @param challengeSize the commitment hash length / 커밋 해시의 바이트 길이
      */
-    private MlDsa(int rows, int columns, int weight, int beta, int zWidth, int roundingDivisor, int hintLimit, int challengeSize) {
+    private MlDsa(String name, int rows, int columns, int weight, int beta, int zWidth, int roundingDivisor, int hintLimit, int challengeSize) {
+        this.name = name;
         this.rows = rows;
         this.columns = columns;
         this.weight = weight;
@@ -86,6 +91,17 @@ public final class MlDsa {
         highWidth = 32 - Integer.numberOfLeadingZeros(highCount - 1);
         this.hintLimit = hintLimit;
         this.challengeSize = challengeSize;
+    }
+
+    /**
+     * Returns the standard name of this parameter set.
+     * <p>
+     * 이 매개변수 집합의 표준 이름을 반환한다.
+     *
+     * @return the ML-DSA name / ML-DSA 이름
+     */
+    public String name() {
+        return name;
     }
 
     /**

@@ -28,6 +28,9 @@ public final class X509Cert {
     /** KeyUsage bit keyCertSign. / KeyUsage 비트 keyCertSign. */
     public static final int KU_KEY_CERT_SIGN = 1 << 5;
 
+    /** RFC 9881 signing usages: digitalSignature, nonRepudiation, keyCertSign and cRLSign. / RFC 9881이 ML-DSA 키에 허용하는 서명 용도다. */
+    private static final int KU_ML_DSA_SIGNING = KU_DIGITAL_SIGNATURE | (1 << 1) | KU_KEY_CERT_SIGN | (1 << 6);
+
     /** The object identifier of the extended key usage serverAuth. / 확장 키 용도 serverAuth 의 객체 식별자. */
     public static final String EKU_SERVER_AUTH = "1.3.6.1.5.5.7.3.1";
 
@@ -164,6 +167,10 @@ public final class X509Cert {
             } else if (opt.tag() != 0x81 && opt.tag() != 0x82 && opt.tag() != 0xa1 && opt.tag() != 0xa2) {
                 throw Der.malformed("unexpected TBSCertificate field " + Integer.toHexString(opt.tag()));
             }
+        }
+        // RFC 9881 키 용도는 서명 용도만 허용하고, 확장이 있으면 적어도 하나를 요구한다.
+        if (key.isMlDsa() && keyUsage >= 0 && (keyUsage == 0 || (keyUsage & ~KU_ML_DSA_SIGNING) != 0)) {
+            throw new X509Exception(X509Exception.Reason.KEY_USAGE, "ML-DSA public key restricts keyUsage to signing");
         }
     }
 

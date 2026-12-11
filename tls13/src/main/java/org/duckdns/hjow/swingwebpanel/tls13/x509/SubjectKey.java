@@ -4,13 +4,14 @@ import java.math.BigInteger;
 import java.util.List;
 import javax.net.ssl.SSLException;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.EcCurve;
+import org.duckdns.hjow.swingwebpanel.tls13.crypto.MlDsa;
 
 /**
  * The public key of a certificate (SubjectPublicKeyInfo, RFC 5280 section 4.1.2.7): an RSA key (modulus and exponent) or an EC key on
- * P-256, P-384 or P-521 (RFC 5480). Keys of other kinds are kept as "unsupported", so that a chain with such a certificate can still be
+ * P-256, P-384 or P-521 (RFC 5480), or a pure ML-DSA key (RFC 9881). Other kinds are kept as "unsupported" so the certificate can be
  * parsed; using the key fails. Example: <code>SubjectKey key = cert.key(); if (key.isRsa()) { key.modulus(); }</code>.
  * <p>
- * 인증서의 공개 키(SubjectPublicKeyInfo, RFC 5280 4.1.2.7절): RSA 키(법과 지수) 또는 P-256, P-384, P-521 위의 EC 키(RFC 5480). 다른 종류의 키는
+ * 인증서의 공개 키(SubjectPublicKeyInfo, RFC 5280 4.1.2.7절): RSA, EC(RFC 5480), 또는 순수 ML-DSA 키(RFC 9881). 다른 종류의 키는
  * "지원하지 않음"으로 보관하므로 그런 인증서가 든 사슬도 해석할 수 있고, 그 키를 쓰려고 하면 실패한다.
  */
 public final class SubjectKey {
@@ -39,13 +40,19 @@ public final class SubjectKey {
     /** The point of an EC key, or null. / EC 키의 점. 없으면 null. */
     private BigInteger[] point;
 
+    /** The ML-DSA parameter set, or null. / ML-DSA 매개변수 집합이며 해당하지 않으면 null이다. */
+    private final MlDsa mlDsa;
+
+    /** Raw ML-DSA public key bytes, or null. / ML-DSA 공개 키의 바이트이며 해당하지 않으면 null이다. */
+    private final byte[] mlDsaKey;
+
     /**
      * Parses a SubjectPublicKeyInfo element.
      * <p>
      * SubjectPublicKeyInfo 원소를 해석한다.
      *
      * @param spki the element / 원소
-     * @throws X509Exception if the structure is malformed or an RSA or EC key is invalid / 구조가 잘못되었거나 RSA·EC 키가 유효하지 않으면
+     * @throws X509Exception if the structure or public key encoding is invalid / 구조나 공개 키의 부호화가 유효하지 않으면
      */
     SubjectKey(Der spki) throws X509Exception {
         encoded = spki.encoded();
@@ -59,6 +66,12 @@ public final class SubjectKey {
         }
         algorithm = alg.get(0).oid();
         byte[] bits = parts.get(1).bitStringBytes();
+        mlDsa = SignatureAlgorithm.mlDsaOf(algorithm);
+        // ML-DSA 공개 키는 매개변수 없는 OID와 고정 길이의 원시 비트 문자열로 구성된다.
+        if (mlDsa != null && (alg.size() != 1 || bits.length != mlDsa.publicKeySize())) {
+            throw Der.malformed("invalid ML-DSA public key parameters or length");
+        }
+        mlDsaKey = mlDsa == null ? null : bits;
         if (OID_RSA.equals(algorithm)) {
             // RSAPublicKey ::= SEQUENCE { modulus INTEGER, publicExponent INTEGER }
             List<Der> key = Der.readExactly(bits, 0, bits.length).expect(Der.SEQUENCE).children(2);
@@ -105,6 +118,39 @@ public final class SubjectKey {
      */
     public boolean isEc() {
         return curve != null;
+    }
+
+    /**
+     * Tells if this is a usable pure ML-DSA key.
+     * <p>
+     * 사용 가능한 순수 ML-DSA 공개 키인지 확인한다.
+     *
+     * @return true for ML-DSA / ML-DSA이면 true
+     */
+    public boolean isMlDsa() {
+        return mlDsa != null;
+    }
+
+    /**
+     * Returns the validated ML-DSA parameter set to the certificate verifier.
+     * <p>
+     * 인증서 검증기에 검사한 ML-DSA 매개변수 집합을 반환한다.
+     *
+     * @return the parameter set or null / 매개변수 집합 또는 null
+     */
+    MlDsa mlDsa() {
+        return mlDsa;
+    }
+
+    /**
+     * Provides the encoded ML-DSA key to the certificate verifier without copying.
+     * <p>
+     * 인증서 검증기에 부호화한 ML-DSA 키를 복사하지 않고 전달한다.
+     *
+     * @return the internal read-only key bytes or null / 내부 읽기 전용 키 바이트 또는 null
+     */
+    byte[] mlDsaKey() {
+        return mlDsaKey;
     }
 
     /**
@@ -167,16 +213,16 @@ public final class SubjectKey {
      * <p>
      * {@link java.security.PublicKey#getAlgorithm()} 용으로 JCA 방식의 키 알고리즘 이름을 반환한다.
      *
-     * @return <code>RSA</code>, <code>EC</code> or the OID / <code>RSA</code>, <code>EC</code> 또는 OID
+     * @return the standard key name or the OID / 표준 키 이름 또는 OID
      */
     public String algorithmName() {
-        return isRsa() ? "RSA" : isEc() ? "EC" : algorithm;
+        return isRsa() ? "RSA" : isEc() ? "EC" : isMlDsa() ? mlDsa.name() : algorithm;
     }
 
     /**
-     * Returns the strength relevant size: the modulus length of an RSA key or the field size of an EC key; 0 for unsupported keys.
+     * Returns the modulus length of an RSA key or the field size of an EC key, and 0 for other kinds.
      * <p>
-     * 강도와 관련된 크기를 반환한다: RSA 키는 법의 길이, EC 키는 체의 크기. 지원하지 않는 키는 0.
+     * RSA 키는 법의 길이, EC 키는 체의 크기를 반환한다. 다른 종류의 키는 0을 반환한다.
      *
      * @return the size in bits / 비트 단위 크기
      */

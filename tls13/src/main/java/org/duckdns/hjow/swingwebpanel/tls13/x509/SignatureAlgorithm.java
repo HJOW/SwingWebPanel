@@ -4,19 +4,22 @@ import java.math.BigInteger;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.Ecdsa;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.HashAlg;
+import org.duckdns.hjow.swingwebpanel.tls13.crypto.MlDsa;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.RsaVerify;
 
 /**
  * A signature algorithm with its parameters, and the verification with a certificate key. It comes either from the AlgorithmIdentifier
  * of a certificate (RFC 5280, RFC 4055, RFC 5758) or from a SignatureScheme of TLS (RFC 8446 section 4.2.3). Supported: RSA PKCS #1
- * v1.5, RSA-PSS and ECDSA, each with SHA-256, SHA-384 or SHA-512. SHA-1 and MD5 are rejected as weak. Example:
+ * v1.5, RSA-PSS and ECDSA, each with SHA-256, SHA-384 or SHA-512, as well as pure ML-DSA for X.509 (RFC 9881).
+ * SHA-1 and MD5 are rejected as weak. Example:
  * <pre>
  * SignatureAlgorithm alg = SignatureAlgorithm.forTlsScheme(0x0804);        // rsa_pss_rsae_sha256
  * boolean ok = alg.verify(cert.key(), signedContent, signature);
  * </pre>
  * <p>
  * 매개변수를 가진 서명 알고리즘과 인증서 키로 하는 검증. 인증서의 AlgorithmIdentifier(RFC 5280, RFC 4055, RFC 5758) 또는 TLS 의
- * SignatureScheme(RFC 8446 4.2.3절)에서 만든다. 지원: SHA-256, SHA-384, SHA-512 의 RSA PKCS #1 v1.5, RSA-PSS, ECDSA. SHA-1 과 MD5 는 약한 것으로 거부한다.
+ * SignatureScheme(RFC 8446 4.2.3절)에서 만든다. RSA PKCS #1 v1.5, RSA-PSS, ECDSA의 SHA-256, SHA-384, SHA-512와
+ * X.509의 순수 ML-DSA(RFC 9881)를 지원한다. SHA-1과 MD5는 약한 것으로 거부한다.
  */
 public final class SignatureAlgorithm {
 
@@ -29,6 +32,9 @@ public final class SignatureAlgorithm {
     /** Kind: ECDSA. / 종류: ECDSA. */
     public static final int ECDSA = 3;
 
+    /** Kind: pure ML-DSA. / 종류: 순수 ML-DSA. */
+    public static final int ML_DSA = 4;
+
     /** The kind. / 종류. */
     private final int kind;
 
@@ -37,6 +43,9 @@ public final class SignatureAlgorithm {
 
     /** The salt length of RSA-PSS. / RSA-PSS 의 salt 길이. */
     private final int saltLength;
+
+    /** The ML-DSA parameter set, or null for classical algorithms. / ML-DSA 매개변수 집합이며 고전 알고리즘이면 null이다. */
+    private final MlDsa mlDsa;
 
     /**
      * Creates an algorithm.
@@ -51,12 +60,27 @@ public final class SignatureAlgorithm {
         this.kind = kind;
         this.hash = hash;
         this.saltLength = saltLength;
+        mlDsa = null;
     }
 
     /**
-     * Returns the kind: {@link #RSA_PKCS1}, {@link #RSA_PSS} or {@link #ECDSA}.
+     * Creates a pure ML-DSA signature algorithm.
      * <p>
-     * 종류를 반환한다: {@link #RSA_PKCS1}, {@link #RSA_PSS}, {@link #ECDSA}.
+     * 순수 ML-DSA 서명 알고리즘을 만든다.
+     *
+     * @param mlDsa the expected parameter set / 기대하는 매개변수 집합
+     */
+    private SignatureAlgorithm(MlDsa mlDsa) {
+        kind = ML_DSA;
+        hash = null;
+        saltLength = 0;
+        this.mlDsa = mlDsa;
+    }
+
+    /**
+     * Returns the kind: {@link #RSA_PKCS1}, {@link #RSA_PSS}, {@link #ECDSA} or {@link #ML_DSA}.
+     * <p>
+     * 종류를 반환한다: {@link #RSA_PKCS1}, {@link #RSA_PSS}, {@link #ECDSA}, {@link #ML_DSA}.
      *
      * @return the kind / 종류
      */
@@ -65,9 +89,9 @@ public final class SignatureAlgorithm {
     }
 
     /**
-     * Returns the hash.
+     * Returns the classic scheme's hash, or null for pure ML-DSA.
      * <p>
-     * 해시를 반환한다.
+     * 고전 방식의 해시를 반환하며 순수 ML-DSA이면 null이다.
      *
      * @return the hash / 해시
      */
@@ -89,6 +113,24 @@ public final class SignatureAlgorithm {
     }
 
     /**
+     * Maps a pure ML-DSA algorithm or public key identifier from RFC 9881.
+     * <p>
+     * RFC 9881의 순수 ML-DSA 알고리즘 또는 공개 키 식별자를 매핑한다.
+     *
+     * @param oid the algorithm identifier / 알고리즘 식별자
+     * @return the parameter set, or null if the OID is different / 매개변수 집합 또는 다른 OID이면 null
+     */
+    static MlDsa mlDsaOf(String oid) {
+        if ("2.16.840.1.101.3.4.3.17".equals(oid)) {
+            return MlDsa.ML_DSA_44;
+        }
+        if ("2.16.840.1.101.3.4.3.18".equals(oid)) {
+            return MlDsa.ML_DSA_65;
+        }
+        return "2.16.840.1.101.3.4.3.19".equals(oid) ? MlDsa.ML_DSA_87 : null;
+    }
+
+    /**
      * Parses the AlgorithmIdentifier of a certificate signature.
      * <p>
      * 인증서 서명의 AlgorithmIdentifier 를 해석한다.
@@ -104,6 +146,14 @@ public final class SignatureAlgorithm {
             throw Der.malformed("empty AlgorithmIdentifier");
         }
         String oid = parts.get(0).oid();
+        MlDsa mlDsa = mlDsaOf(oid);
+        if (mlDsa != null) {
+            // RFC 9881의 알고리즘 식별자에는 OID만 들어가며 NULL도 허용하지 않는다.
+            if (parts.size() != 1) {
+                throw Der.malformed("ML-DSA signature parameters must be absent");
+            }
+            return new SignatureAlgorithm(mlDsa);
+        }
         if ("1.2.840.113549.1.1.11".equals(oid)) {
             return new SignatureAlgorithm(RSA_PKCS1, HashAlg.SHA256, 0);
         }
@@ -228,6 +278,9 @@ public final class SignatureAlgorithm {
      * @return true if the signature is valid / 서명이 유효하면 true
      */
     public boolean verify(SubjectKey key, byte[] message, byte[] signature) {
+        if (kind == ML_DSA) {
+            return mlDsa == key.mlDsa() && mlDsa.verify(key.mlDsaKey(), message, signature);
+        }
         if (kind == ECDSA) {
             if (!key.isEc()) {
                 return false;
@@ -260,6 +313,9 @@ public final class SignatureAlgorithm {
      * @return the name / 이름
      */
     public String name() {
+        if (kind == ML_DSA) {
+            return mlDsa.name();
+        }
         String h = hash.name().replace("-", "");
         return kind == ECDSA ? h + "withECDSA" : kind == RSA_PSS ? "RSASSA-PSS" : h + "withRSA";
     }

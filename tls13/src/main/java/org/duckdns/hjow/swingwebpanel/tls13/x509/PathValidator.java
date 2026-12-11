@@ -156,7 +156,7 @@ public final class PathValidator {
             throw new X509Exception(X509Exception.Reason.UNKNOWN_CRITICAL_EXTENSION, "extension " + c.unknownCriticalExtension());
         }
         SubjectKey k = c.key();
-        if (!k.isRsa() && !k.isEc()) {
+        if (!k.isRsa() && !k.isEc() && !k.isMlDsa()) {
             throw new X509Exception(X509Exception.Reason.UNSUPPORTED_ALGORITHM, "key algorithm " + k.algorithm());
         }
         if (k.isRsa() && k.bits() < MIN_RSA_BITS) {

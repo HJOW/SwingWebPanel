@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P33-04-c ML-DSA X.509 인증서 검증 (2026-12-11) ===
+현재 작업 번호: P33-04-c 완료.
+완료한 내용: RFC 9881의 공개 키와 발급자 서명, OID·길이·AlgorithmIdentifier 및 키 용도 조건을 인증서 파서와 경로 검증에 연결했다.
+변경 파일: tls13.crypto의 MlDsa.java, tls13.x509의 SubjectKey·SignatureAlgorithm·PathValidator·X509Cert, MlDsaCertificateTest.java, mldsa-pkix.txt, AGENTS.md, docs/PROGRESS.md, docs/progress/tls-pq.md.
+검증 결과: JDK 6u45로 컴파일했다. JRE 6u45·7u80에서 MlDsaCertificateTest·PathValidatorTest·TrustStoreTest 각각 14건 통과. 잘못된 발급자·서명·파라미터·길이·키 용도·이름을 거부했다. sourcecheck 대상 13개 파일 위반 0건.
+미해결 사항: TLS 1.3 CertificateVerify 협상과 독립 HTTPS·Swing 상호 운용.
+다음 작업 번호: P33-04-d.
+
 === P33-04-b FIPS 204 ML-DSA 서명 검증 (2026-12-11) ===
 현재 작업 번호: P33-04-b 완료.
 완료한 내용: ML-DSA-44·65·87 순수 서명 검증과 정규 부호화·계수 범위 검사를 구현했다.
@@ -2099,6 +2107,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P33-04-c · RFC 9881 인증서 사슬 검증
+
+- ML-DSA 공개 키와 발급자 서명을 인증서 파서·경로 검증에 연결했다. OpenSSL이 만든 세 조합과 오류 사례가 Java 6·7에서 예상대로 동작했다.
 
 ### 2026-12-11 · P33-04-b · ML-DSA-44·65·87 검증
 
