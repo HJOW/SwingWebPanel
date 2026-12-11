@@ -181,7 +181,7 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 
 ## 8. 명시적 예외 (상단 요구사항 기반)
 
-비디오 재생, 3D 가속/WebGL/WebGPU, 외부 플러그인 실행은 지원하지 않는다. 자세한 동작은 `FEATURE_MATRIX.md` 의 EXC 항목과 `API_CONTRACT.md` 를 따른다.
+현재 배포는 `<video>`가 차지하는 자리에 미지원 문구를 표시한다. AV1·VP9 CPU 재생은 별도 선택 모듈을 만드는 최후순위 P34에서 추적한다. 3D 가속, WebGL, WebGPU, 외부 플러그인 실행은 미지원이다. 자세한 동작은 `FEATURE_MATRIX.md`의 EXC 항목과 `API_CONTRACT.md`를 따른다.
 
 ## 9. core 패키지 구성 (P03, 2026-11-16)
 

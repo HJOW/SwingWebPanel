@@ -679,7 +679,7 @@ AGENTS.md 상단 "목표 - 지원 기능"의 각 행이 이 표의 어느 기능
 - DOM 이벤트: 부분 구현 UI-01 UI-02 EVT-04 EVT-05 EVT-07 EVT-09 EVT-11 / 미구현 없음
 - HTML 표시: 부분 구현 HTML-02 HTML-03 HTML-06 HTML-08 HTML-10 HTML-11 HTML-13 HTML-14 HTML-18 HTML-19 HTML-21 LEG-01 LEG-04 LEG-07 LEG-13 LEG-14 LEG-15 / 미구현 없음
 - CSS 표시: 부분 구현 CSS-01 CSS-08 CSS-09 CSS-10 CSS-11 CSS-12 CSS-13 CSS-14 CSS-15 CSS-16 CSS-17 CSS-18 CSS-19 CSS-20 CSS-21 CSS-22 CSS-23 CSS-32 CSS-34 CSS-35 CSS-36 CSS-37 CSS-38 CSS-39 CSS-40 CSS-41 CSS-42 CSS-43 CSS-44 CSS-45 CSS-46(CSS-47 Web Animations 는 검증 완료(제약 있음)) / 미구현 없음
-- 미디어: 부분 구현 IMG-09 AUD-10 VID-02 / 미구현 없음
+- 미디어: 부분 구현 IMG-09 AUD-10 VID-02 / 후속 목표 VID-03(선택형 AV1·VP9, P34)
 - Web Audio: 부분 구현 WAU-12 / 미구현 없음
 - 공개 API와 프로토콜: 부분 구현 없음 / 미구현 없음
 
@@ -687,6 +687,8 @@ AGENTS.md 상단 "목표 - 지원 기능"의 각 행이 이 표의 어느 기능
 ## 14. 검증 환경과 남은 호환성 차이 (P22-14)
 
 **환경**: Windows 10, `C:\Program Files\Java\jdk1.6.0_45`(JRE 6u45), `scripts/pkgtest.sh`(JDK 6 `javac -source 1.6 -target 1.6`). 시험 실행기는 `org.duckdns.hjow.swingwebpanel.testing.TestRunner` 이며 시험은 컴포넌트와 시험 서버를 프로세스 안에서 쓴다(HTTPS 시험 서버는 시험용 인증서). 도구 `tools/webfetch` 는 JRE 25 로 실행해 규격을 조회했다(JRE 6u45 는 TLS 1.0 만 지원해 현대 HTTPS 사이트가 열리지 않는다: P22-07).
+
+**2026-12-11 현재 배포 검증**. `ef18a48`의 `mvn -B -o verify`에서 엔진 892건, TLS 109건, 브라우저 4,008건, 데스크톱 64건이 모두 통과했다. 예제 5개와 데스크톱 실행 JAR도 JRE 6u45에서 기동했다. Java Sound 실제 라인 시험 두 건은 믹서 부재로 건너뛰었다. 외부 HTML 트리 대조에서 일치한 3,072회와 다른 2회는 HTML-02에 기록했다. 현재 비디오 대체 표시와 3D 관련 예외는 EXC-01·02에, 선택형 비디오는 VID-03에 있다. [현재 배포 검증 기록](progress/p22.md#99-p22-16-현재-배포-범위-대조-2026-12-11)
 
 **2026-12-11 HTML 파싱·SVG DOM 포함 검증**. 고정 커밋 `1ff66e3`의 `mvn -B -o verify`에서 JRE 6u45 엔진 892건, TLS 109건, 브라우저 4,002건, 데스크톱 64건 및 예제·데스크톱 JAR 실행이 통과했다. Java Sound 실제 라인 2건은 믹서 부재로 건너뛰었다. [전체 검증 기록](progress/p22.md#98-p22-16-html-파싱과-svg-dom을-포함한-배포-검증-2026-12-11)
 
