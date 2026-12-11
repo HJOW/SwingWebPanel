@@ -3,7 +3,7 @@ package org.duckdns.hjow.swingwebpanel.video.vp9;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.video.vp9.Vp9TransformCoefficients.Type;
 
-/** Fixed-point VP9 inverse DCT and ADST for 8-bit pictures. / 8비트 화면에 쓰는 고정소수점 VP9 역 DCT와 역 ADST. */
+/** Fixed-point VP9 inverse DCT and ADST. / 고정소수점 VP9 역 DCT와 역 ADST. */
 final class Vp9InverseTransform {
 
     /** Quarter-wave cosine table in units of 1/16384. / 1/16384 단위의 사분면 코사인 표. */
@@ -30,13 +30,15 @@ final class Vp9InverseTransform {
      * @param type row and column transform pair / 행과 열의 변환 쌍
      * @param dc the DC multiplier / DC 승수
      * @param ac the AC multiplier / AC 승수
-     * @throws MediaException when a coefficient exceeds the Profile 0 range / 계수가 Profile 0 범위를 넘으면
+     * @param depth sample bit depth / 표본 비트 깊이
+     * @throws MediaException when a coefficient exceeds the allowed range / 계수가 허용 범위를 넘으면
      */
-    void apply(int[] coefficients, int size, Type type, int dc, int ac) throws MediaException {
+    void apply(int[] coefficients, int size, Type type, int dc, int ac, int depth) throws MediaException {
         int divisor = size == 32 ? 2 : 1;
+        long limit = 1L << (depth + 7);
         for (int i = 0; i < coefficients.length; i++) { // DC와 AC 승수를 적용하고 음수를 포함해 0 쪽으로 나눈다.
             long dequantized = (long) coefficients[i] * (i == 0 ? dc : ac) / divisor;
-            if (dequantized < -32768 || dequantized > 32767) {
+            if (dequantized < -limit || dequantized >= limit) {
                 throw new MediaException(MediaException.Kind.CORRUPT, "VP9 coefficient exceeds the dequantization range");
             }
             coefficients[i] = (int) dequantized;

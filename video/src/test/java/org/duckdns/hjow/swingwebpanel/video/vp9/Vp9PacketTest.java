@@ -515,9 +515,9 @@ public final class Vp9PacketTest {
         Arrays.fill(probabilities, (byte) 128);
         byte[] coded = { 0x50, 0, 0, 0, 0 };
         Vp9TransformCoefficients row = Vp9TransformCoefficients.read(new Vp9BoolDecoder(coded, 0, coded.length),
-                probabilities, 0, Vp9TransformCoefficients.Type.ADST_DCT, false, false, 0);
+                probabilities, 0, Vp9TransformCoefficients.Type.ADST_DCT, false, false, 0, 8);
         Vp9TransformCoefficients column = Vp9TransformCoefficients.read(new Vp9BoolDecoder(coded, 0, coded.length),
-                probabilities, 0, Vp9TransformCoefficients.Type.DCT_ADST, false, false, 0);
+                probabilities, 0, Vp9TransformCoefficients.Type.DCT_ADST, false, false, 0, 8);
         Check.equal(2, row.end, "reads zero then one before EOB");
         Check.equal(0, row.samples[0], "zero DC coefficient");
         Check.equal(1, row.samples[1], "second row scan position");
@@ -527,8 +527,68 @@ public final class Vp9PacketTest {
                 "last position of 32x32 scan");
         // 색차와 32×32에서 방향 주사를 요구해도 기본 주사가 적용된다.
         Vp9TransformCoefficients color = Vp9TransformCoefficients.read(new Vp9BoolDecoder(coded, 0, coded.length),
-                probabilities, 1, Vp9TransformCoefficients.Type.ADST_DCT, true, true, 2);
+                probabilities, 1, Vp9TransformCoefficients.Type.ADST_DCT, true, true, 2, 8);
         Check.equal(1, color.samples[8], "second default 8x8 scan position");
+    }
+
+    /** Checks missing intra neighbors and full-width TrueMotion clipping at the highest bit depth.
+     * 가장 깊은 표본에서 인트라 이웃이 없는 경우와 TrueMotion의 최대 범위 제한을 확인한다. */
+    public void testTwelveBitIntraPredictionBoundaries() {
+        short[] samples = new short[64];
+        int[] dc = Vp9IntraPredictor.predict(samples, 8, 8, 8, 0, 0, 4, 0, false, true, 12);
+        int[] vertical = Vp9IntraPredictor.predict(samples, 8, 8, 8, 0, 0, 4, 1, false, true, 12);
+        int[] horizontal = Vp9IntraPredictor.predict(samples, 8, 8, 8, 0, 0, 4, 2, false, true, 12);
+        Check.equal(2048, dc[0], "DC midpoint at two unavailable borders");
+        Check.equal(2047, vertical[0], "unavailable upper sample");
+        Check.equal(2049, horizontal[0], "unavailable left sample");
+        // 왼쪽 위 모서리는 0으로 두고 위·왼쪽 경계의 나머지를 최대값으로 채운다.
+        for (int i = 4; i < 8; i++) {
+            samples[3 * 8 + i] = 4095;
+            samples[8 * i + 3] = 4095;
+        }
+        int[] trueMotion = Vp9IntraPredictor.predict(samples, 8, 8, 8, 4, 4, 4, 9, true, false, 12);
+        Check.equal(4095, trueMotion[0], "TrueMotion clips to the 12-bit maximum");
+    }
+
+    /** Reconstructs the lossless and unfiltered lossy keys at both Profile 2 depths.
+     * 두 Profile 2 깊이에서 무손실 키와 경계 필터를 끈 손실 키를 복원한다.
+     * @throws Exception if a reference differs or the stream is invalid / 참조가 다르거나 스트림이 잘못되었으면 */
+    public void testProfileTwoKeyFrameSamples() throws Exception {
+        compareProfileTwoKeys(10, true);
+        compareProfileTwoKeys(12, true);
+        compareProfileTwoKeys(10, false);
+        compareProfileTwoKeys(12, false);
+    }
+
+    /** Compares every key packet in a Profile 2 fixture with libvpx's little-endian samples.
+     * Profile 2 자료의 모든 키 패킷을 libvpx의 리틀 엔디언 표본과 대조한다.
+     * @param depth sample bit depth / 표본 비트 깊이
+     * @param lossless whether the fixture uses the reversible transform / 가역 변환 자료인지 여부
+     * @throws Exception on a reference or decoding failure / 참조 또는 복호 실패 시 */
+    private static void compareProfileTwoKeys(int depth, boolean lossless) throws Exception {
+        String name = lossless ? "vp9-profile2-lossless-" + depth : "vp9-profile2-" + depth;
+        byte[] data = fixture(name + ".webm");
+        byte[] reference = fixture(name + (lossless ? "" : "-unfiltered-keys") + ".yuv.gz");
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 8).getTracks().get(0);
+        int offset = 0;
+        // 프레임 사이 참조 없이 복원할 수 있는 키 화면만 선택한다.
+        for (int i = 0; i < track.getFrameCount(); i++) {
+            if (!track.isKeyFrame(i)) {
+                continue;
+            }
+            byte[] bytes = payload(data, track, i);
+            if (!lossless) {
+                // 두 고정 자료에서 비트 74~79가 필터 강도다. 기준 자료에도 같은 변경을 적용했다.
+                bytes[9] &= (byte) 0xc0;
+            }
+            Vp9FrameHeader header = header(bytes, new Vp9FrameHeader.Size[8]);
+            Check.equal(depth, header.size.color.depth, "fixture depth");
+            Check.equal(lossless, header.lossless, "reconstruction branch");
+            Check.equal(0, header.filterLevel, "unfiltered comparison");
+            Vp9CompressedHeader compressed = Vp9CompressedHeader.parse(bytes, header, Vp9DefaultProbabilities.newContext());
+            offset = checkPlanes(Vp9Picture.decode(bytes, header, compressed), reference, offset, i);
+        }
+        Check.equal(reference.length, offset, "all key picture samples compared");
     }
 
     /** Reads both complete libvpx key-frame tiles through their final arithmetic padding.
@@ -819,6 +879,9 @@ public final class Vp9PacketTest {
                 for (int x = 0; x < width; x++) { // 행 간격을 적용해 패딩 밖의 표본만 비교한다.
                     int actual = decoded.samples[plane][y * decoded.strides[plane] + x];
                     int reference = expected[offset++] & 255;
+                    if (decoded.size.color.depth > 8) {
+                        reference |= (expected[offset++] & 255) << 8;
+                    }
                     if (reference != actual) {
                         Check.equal(reference, actual, "frame " + frame + ", plane " + plane + ", sample " + x + "," + y);
                     }
@@ -838,7 +901,7 @@ public final class Vp9PacketTest {
     private static int coefficient(int value, boolean checkEnd) throws MediaException {
         byte[] bytes = { (byte) (value >> 8), (byte) value, 0, 0, 0, 0 };
         byte[] probability = { (byte) 128, (byte) 128, (byte) 128 };
-        return Vp9CoefficientToken.read(new Vp9BoolDecoder(bytes, 0, bytes.length), probability, 0, checkEnd);
+        return Vp9CoefficientToken.read(new Vp9BoolDecoder(bytes, 0, bytes.length), probability, 0, checkEnd, 8);
     }
 
     /** Starts a short partition with a fixed arithmetic code value.

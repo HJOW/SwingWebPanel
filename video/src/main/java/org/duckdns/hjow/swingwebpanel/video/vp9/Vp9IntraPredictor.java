@@ -2,7 +2,7 @@ package org.duckdns.hjow.swingwebpanel.video.vp9;
 
 import java.util.Arrays;
 
-/** Predicts Profile 0 intra samples from reconstructed neighboring rows and columns. / 재구성한 이웃 행과 열에서 Profile 0 인트라 표본을 예측한다. */
+/** Predicts intra samples from reconstructed neighboring rows and columns. / 복원한 이웃 행과 열에서 인트라 표본을 예측한다. */
 final class Vp9IntraPredictor {
 
     /** Utility class. / 인트라 예측 유틸리티 클래스. */
@@ -21,27 +21,31 @@ final class Vp9IntraPredictor {
      * @param mode prediction mode number / 예측 모드 번호
      * @param hasLeft whether the left sample column is in this tile / 왼쪽 표본 열이 이 타일에 있는지 여부
      * @param notOnRight whether more samples are available above the block's right edge / 블록 오른쪽 끝 위에 표본이 더 있는지 여부
+     * @param depth sample bit depth / 표본 비트 깊이
      * @return one predicted square block / 예측한 정사각형 블록 하나
      */
-    static int[] predict(short[] plane, int stride, int width, int height, int x, int y, int size, int mode, boolean hasLeft, boolean notOnRight) {
+    static int[] predict(short[] plane, int stride, int width, int height, int x, int y, int size, int mode, boolean hasLeft, boolean notOnRight,
+            int depth) {
         int[] above = new int[2 * size];
         int[] left = new int[size];
-        int topLeft = y == 0 ? 127 : !hasLeft ? 129 : plane[(y - 1) * stride + x - 1];
+        int midpoint = 1 << (depth - 1);
+        int maximum = (1 << depth) - 1;
+        int topLeft = y == 0 ? midpoint - 1 : !hasLeft ? midpoint + 1 : plane[(y - 1) * stride + x - 1];
         for (int i = 0; i < size; i++) { // 왼쪽과 위에서 안쪽 표본을 읽거나 경계의 규격 기본값을 쓴다.
-            left[i] = !hasLeft ? 129 : plane[Math.min(height - 1, y + i) * stride + x - 1];
-            above[i] = y == 0 ? 127 : plane[(y - 1) * stride + Math.min(width - 1, x + i)];
+            left[i] = !hasLeft ? midpoint + 1 : plane[Math.min(height - 1, y + i) * stride + x - 1];
+            above[i] = y == 0 ? midpoint - 1 : plane[(y - 1) * stride + Math.min(width - 1, x + i)];
         }
         for (int i = size; i < above.length; i++) { // 4×4 우상단을 사용할 때 외에는 위 행의 마지막 값을 늘린다.
             above[i] = y > 0 && notOnRight && size == 4 ? plane[(y - 1) * stride + Math.min(width - 1, x + i)] : above[size - 1];
         }
         int[] predicted = new int[size * size];
         if (mode == 0) {
-            Arrays.fill(predicted, dc(above, left, hasLeft, y > 0, size));
+            Arrays.fill(predicted, dc(above, left, hasLeft, y > 0, size, midpoint));
             return predicted;
         }
         for (int row = 0; row < size; row++) { // 각 좌표에서 선택된 방향 예측식을 적용한다.
             for (int col = 0; col < size; col++) {
-                predicted[row * size + col] = directional(above, left, topLeft, mode, row, col);
+                predicted[row * size + col] = directional(above, left, topLeft, mode, row, col, maximum);
             }
         }
         return predicted;
@@ -53,15 +57,16 @@ final class Vp9IntraPredictor {
      * @param hasLeft whether left neighbors exist / 왼쪽 이웃이 있는지 여부
      * @param hasAbove whether upper neighbors exist / 위쪽 이웃이 있는지 여부
      * @param size number of samples on each side / 각 변의 표본 수
+     * @param midpoint fallback when neither side is available / 두 변 모두 사용할 수 없을 때의 중간값
      * @return a DC prediction / DC 예측
      */
-    private static int dc(int[] above, int[] left, boolean hasLeft, boolean hasAbove, int size) {
+    private static int dc(int[] above, int[] left, boolean hasLeft, boolean hasAbove, int size, int midpoint) {
         int divisor = (hasLeft ? size : 0) + (hasAbove ? size : 0);
         int sum = 0;
         for (int i = 0; i < size; i++) { // 존재하는 변의 표본만 평균에 포함한다.
             sum += (hasLeft ? left[i] : 0) + (hasAbove ? above[i] : 0);
         }
-        return divisor == 0 ? 128 : (sum + divisor / 2) / divisor;
+        return divisor == 0 ? midpoint : (sum + divisor / 2) / divisor;
     }
 
     /** Predicts one position under a directional or true-motion mode.
@@ -72,9 +77,10 @@ final class Vp9IntraPredictor {
      * @param mode prediction mode / 예측 모드
      * @param row row within the block / 블록 내 행
      * @param col column within the block / 블록 내 열
+     * @param maximum highest allowed sample at this depth / 이 깊이의 최대 표본 값
      * @return predicted sample / 예측 표본
      */
-    private static int directional(int[] above, int[] left, int topLeft, int mode, int row, int col) {
+    private static int directional(int[] above, int[] left, int topLeft, int mode, int row, int col, int maximum) {
         int diagonal;
         switch (mode) {
         case 1: // 수직 예측.
@@ -116,7 +122,7 @@ final class Vp9IntraPredictor {
             return (row & 1) == 0 ? average2(above[top], above[top + 1])
                     : average3(above[top], above[top + 1], above[top + 2]);
         default: // TrueMotion 예측을 표본 범위로 제한한다.
-            return Math.max(0, Math.min(255, above[col] + left[row] - topLeft));
+            return Math.max(0, Math.min(maximum, above[col] + left[row] - topLeft));
         }
     }
 

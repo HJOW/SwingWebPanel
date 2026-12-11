@@ -3,10 +3,10 @@ package org.duckdns.hjow.swingwebpanel.video.vp9;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
 /**
- * Decodes one signed VP9 Profile 0 transform coefficient or an end-of-block marker.
+ * Decodes one signed VP9 transform coefficient or an end-of-block marker.
  * The transform walker supplies the coefficient band and neighbor context.
  * <p>
- * 부호 있는 VP9 Profile 0 변환 계수 하나 또는 블록 종료 마커를 읽는다.
+ * 부호 있는 VP9 변환 계수 하나 또는 블록 종료 마커를 읽는다.
  * 변환 순회 코드가 계수 대역과 이웃 문맥을 넘겨준다.
  */
 final class Vp9CoefficientToken {
@@ -42,10 +42,11 @@ final class Vp9CoefficientToken {
      * @param probabilities coefficient probability context / 계수 확률 문맥
      * @param offset start of this band's three probabilities / 이 대역의 확률 세 개 시작 위치
      * @param checkEnd whether an end-of-block symbol precedes the token / 토큰 앞에 블록 종료 여부가 있는지 여부
+     * @param depth sample bit depth / 표본 비트 깊이
      * @return signed coefficient or END / 부호 있는 계수 또는 END
      * @throws MediaException on a truncated tile / 타일이 잘렸으면
      */
-    static int read(Vp9BoolDecoder input, byte[] probabilities, int offset, boolean checkEnd) throws MediaException {
+    static int read(Vp9BoolDecoder input, byte[] probabilities, int offset, boolean checkEnd, int depth) throws MediaException {
         // 0 뒤에는 다음 토큰이 확정되어 블록 종료 플래그를 읽지 않는다.
         if (checkEnd && input.tracked(probabilities, offset) == 0) {
             return END;
@@ -64,6 +65,12 @@ final class Vp9CoefficientToken {
         int magnitude = BASE[token];
         if (token >= 5) {
             int extra = 0;
+            if (token == 10) {
+                // 분류 6은 깊이가 8을 넘는 만큼 추가 상위 비트를 확률 255로 읽는다.
+                for (int e = 8; e < depth; e++) {
+                    extra = (extra << 1) | input.bit(255);
+                }
+            }
             for (int probability : CATEGORY[token - 5]) { // 분류에 해당하는 추가 비트를 상위부터 읽는다.
                 extra = (extra << 1) | input.bit(probability);
             }

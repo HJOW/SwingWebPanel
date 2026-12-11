@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P35-20-b2b VP9 Profile 2 키 화면 (2026-12-12)
+
+VP9 v0.7 §6.4.26의 분류 6 추가 비트, §8.6·8.7의 역양자화와 가역·비가역 역변환, 깊이별 인트라 경계와 표본 제한을 적용한다. `vp9-profile2-lossless-*`는 `testsrc2=s=56x40:r=10:d=0.2`를 10·12비트로 만들어 51×35로 자르고, 전체 범위와 `-profile:v 2 -lossless 1 -g 1 -lag-in-frames 0`으로 부호화했다. 기존 제한 범위 손실 자료의 두 키 프레임에서는 `trace_headers`의 비트 위치 74~79를 0으로 만들어 경계 필터 없이 비교했다. 각 자료를 libvpx-vp9로 복호한 16비트 리틀 엔디언 평면을 gzip으로 보관한다.
+
+JRE 6u45의 `Vp9PacketTest`에서 실제 무손실·손실 키 화면 8개의 YUV 표본 29,316개가 libvpx 출력과 일치했다. 12비트의 TrueMotion 상한과 화면 가장자리 이웃 기본값도 확인했다. 경계 필터와 참조 예측은 다음 단계에 남아 있다.
+
 ## P35-20-a VP9 Profile 2 헤더 (2026-12-12)
 
 VP9 v0.7 §6.2·§7.2의 낮은 비트부터의 프로파일 값과 `ten_or_twelve_bit`, Profile 2 인트라 전용 색 설정을 읽는다. 인터 프레임은 참조의 깊이·색 공간 일치를 확인한다. 이미 있는 화면을 표시할 때는 참조 슬롯의 표시·부호화 크기와 색 구성을 쓴다. 기준 PDF는 Java 6의 webfetch를 Zulu JRE 25에서 실행해 2026-12-11 조회한 자료다(SHA-256 `92a5bc772d11572c2f119680998ee202e249d075469515fe43bbb7feb51b963`). [VP9 규격 v0.7](https://storage.googleapis.com/downloads.webmproject.org/docs/vp9/vp9-bitstream-specification-v0.7-20170222-draft.pdf)

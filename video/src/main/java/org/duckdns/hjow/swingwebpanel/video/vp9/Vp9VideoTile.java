@@ -328,7 +328,8 @@ final class Vp9VideoTile implements Vp9TilePartitions.BlockReader {
                     if (!mode.skip) {
                         int context = (any(above[plane], atX, Math.min(units, planeColumns - atX)) ? 1 : 0)
                                 + (any(left[plane], leftOffset, Math.min(units, planeRows - atY)) ? 1 : 0);
-                        residual = Vp9TransformCoefficients.read(input, compressed.probabilities, tx, type, chroma, mode.inter, context);
+                        residual = Vp9TransformCoefficients.read(input, compressed.probabilities, tx, type, chroma, mode.inter, context,
+                                frame.size.color.depth);
                         nonzero = residual.end > 0;
                         anyResidual |= nonzero;
                     }

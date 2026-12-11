@@ -62,11 +62,12 @@ final class Vp9TransformCoefficients {
      * @param chroma whether the plane is chroma / 평면이 색차인지 여부
      * @param inter whether the block predicts from a reference frame / 블록이 참조 프레임으로 예측하는지 여부
      * @param dcContext count of nonzero neighboring transforms, zero through two / 0이 아닌 이웃 변환 수(0~2)
+     * @param depth sample bit depth / 표본 비트 깊이
      * @return the decoded coefficients and end offset / 복호 계수와 종료 위치
      * @throws MediaException if the transform data is truncated / 변환 데이터가 잘렸으면
      */
     static Vp9TransformCoefficients read(Vp9BoolDecoder input, byte[] probabilities, int tx, Type type,
-            boolean chroma, boolean inter, int dcContext) throws MediaException {
+            boolean chroma, boolean inter, int dcContext, int depth) throws MediaException {
         int size = 4 << tx;
         Type scanType = tx == 3 || chroma ? Type.DCT_DCT : type;
         int start = scanStart(tx, scanType);
@@ -82,7 +83,7 @@ final class Vp9TransformCoefficients {
             int band = tx == 0 ? BANDS_4[i] : i < 10 ? BANDS_4[i] : i < 21 ? 4 : 5;
             int neighbors = i == 0 ? dcContext : coefficientContext(position, size, scanType, energy);
             int bandOffset = band == 0 ? 0 : 9 + (band - 1) * 18;
-            int value = Vp9CoefficientToken.read(input, probabilities, probabilityBase + bandOffset + neighbors * 3, checkEnd);
+            int value = Vp9CoefficientToken.read(input, probabilities, probabilityBase + bandOffset + neighbors * 3, checkEnd, depth);
             if (value == Vp9CoefficientToken.END) {
                 break;
             }

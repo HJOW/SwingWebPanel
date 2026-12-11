@@ -177,6 +177,8 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
             Vp9TransformCoefficients.Type type, int segment,
             Vp9TransformCoefficients residual) throws MediaException {
         int stride = strides[plane];
+        int depth = this.size.color.depth;
+        int maximum = (1 << depth) - 1;
         short[] image = samples[plane];
         if (prediction < 0 && (residual == null || residual.end == 0)) {
             return;
@@ -190,7 +192,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
                 }
             }
         } else {
-            pred = Vp9IntraPredictor.predict(image, stride, widths[plane], heights[plane], x, y, size, prediction, leftAvailable, notOnRight);
+            pred = Vp9IntraPredictor.predict(image, stride, widths[plane], heights[plane], x, y, size, prediction, leftAvailable, notOnRight, depth);
         }
         if (residual != null && residual.end != 0) {
             int[] transformed = residual.samples;
@@ -209,10 +211,10 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
                     inverseWalsh(transformed, col, 4);
                 }
             } else {
-                inverse.apply(transformed, size, type, dcValue, acValue);
+                inverse.apply(transformed, size, type, dcValue, acValue, depth);
             }
             for (int i = 0; i < pred.length; i++) { // 예측 값에 잔차를 합치고 표본 범위로 제한한다.
-                pred[i] = Math.max(0, Math.min(255, pred[i] + transformed[i]));
+                pred[i] = Math.max(0, Math.min(maximum, pred[i] + transformed[i]));
             }
         }
         for (int row = 0; row < size; row++) { // 복원한 표본을 평면에 쓴다.
