@@ -687,6 +687,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 - `rel=prefetch`의 HTTP(S) 주소는 문서 표시를 준비한 뒤 문서별로 한 번에 하나씩 요청한다. HTML5 2014의 `link`·`a`·`area`를 지원한다. HTTP 변형과 재사용 여부에는 일반 캐시 정책을 적용한다. 요청은 `Sec-Purpose: prefetch`를 사용한다.
 - `link`에는 HTTP 응답이 오면 `load`, 전송 또는 CORS에 실패하면 `error`를 신뢰 이벤트로 전달한다. `crossorigin`을 읽고 교차 오리진 자격 증명은 명시적인 `use-credentials`에서만 허용한다.
 - 선행 요청은 문서 load와 진행률의 완료 조건에 넣지 않는다. 문서가 폐기되면 남은 요청과 이벤트를 취소하고, `clean()`은 채워 둔 HTTP 캐시도 비운다.
+- `link rel=preload as=image`는 MIME·미디어를 확인하고 `imagesrcset`과 `imagesizes`로 현재 화면의 후보를 고른다. URL·요청 목적·CORS·자격 증명이 일치한 첫 이미지 요청은 진행 중인 가져오기 또는 완료된 응답을 공유한다. HTTP `no-store`여도 같은 문서에서만 선행 응답을 소비할 수 있다. 무결성 속성이 있는 링크의 선행 가져오기는 후속 구현 범위다.
 
 ## 6. 허용 스킴 정책 (P01-12)
 

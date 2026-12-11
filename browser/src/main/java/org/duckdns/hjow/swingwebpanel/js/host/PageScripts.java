@@ -881,8 +881,8 @@ public final class PageScripts {
      * @param type  <code>load</code> or <code>error</code> / <code>load</code> 또는 <code>error</code>
      */
     void fireImageEvent(Element image, String type) {
-        // 이미지 핸들러가 만든 프라미스 작업과 변경 관찰자 전달도 이 작업의 체크포인트에서 실행되도록 페이지 잠금 아래에서 보낸다.
-        fire(image, new Event(type, false, false));
+        // 브라우저가 끝낸 이미지 요청의 통지는 신뢰 이벤트이며 핸들러 뒤에는 작업 검사점을 실행한다.
+        dispatchTrustedEvent(image, new Event(type, false, false));
     }
 
     /**

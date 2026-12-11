@@ -58,6 +58,8 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     private final PageResources resources;
     /** Optional speculative link scheduler installed before parsing. / 파싱 전에 설치하는 선택 선행 링크 예약기. */
     private PageLinkPrefetches prefetches;
+    /** Typed preloads and link events for the owning DOM. / 소유 DOM의 목적별 선행 요청과 링크 이벤트. */
+    private PageLinkPreloads preloads;
     /** The parent embedder policy for frames of this document. / 이 문서의 프레임에 적용할 부모 삽입 정책. */
     private final CrossOriginPolicy.Embedder embedderPolicy;
     /** Parser ownership barrier. / 파서 소유권 장벽. */
@@ -153,6 +155,12 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
      * @param session owner of the document queue / 문서 큐 소유자 */
     void enableLinkHints(BrowserSession session) {
         prefetches = new PageLinkPrefetches(session, document, resources);
+        preloads = new PageLinkPreloads(session, document, resources, new Runnable() {
+            /** Schedules a document render pass for completed preload events. / 완료된 선행 이벤트를 전달할 문서 렌더링을 예약한다. */
+            public void run() {
+                invalidate();
+            }
+        });
     }
 
     /** Connects link events to the script task checkpoint, if a script host exists. / 스크립트 호스트가 있으면 링크 이벤트를 검사점에 연결한다.
@@ -160,6 +168,17 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     void setLinkHintScripts(PageScripts scripts) {
         if (prefetches != null) {
             prefetches.setScripts(scripts);
+            preloads.setScripts(scripts);
+        }
+    }
+
+    /** Starts eligible preloads as soon as the parser inserts their links. / 파서가 링크를 삽입하자마자 적용 가능한 선행 요청을 시작한다.
+     * @param element new parser element / 새 파서 요소
+     * @param width viewport width / 뷰포트 폭
+     * @param height viewport height / 뷰포트 높이 */
+    void parserLinkHint(Element element, int width, int height) {
+        if (preloads != null) {
+            preloads.parserElement(element, width, height);
         }
     }
 
@@ -364,6 +383,9 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     synchronized RenderedPage render(int width, int height) {
         if (closed.get()) {
             return null;
+        }
+        if (!parsing && preloads != null) {
+            preloads.update(width, height);
         }
         boolean changed = dirty.getAndSet(false);
         boolean repaint = paintDirty.getAndSet(false);
@@ -1040,6 +1062,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
         if (prefetches != null) {
             prefetches.close();
+            preloads.close();
         }
         resources.close();
         PageCleanup.submit(new Runnable() {
@@ -1094,6 +1117,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         environment = null;
         document = null;
         prefetches = null;
+        preloads = null;
         parserSheets.clear();
     }
 

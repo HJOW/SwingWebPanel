@@ -489,10 +489,15 @@ final class XhtmlBuilder extends DefaultHandler implements LexicalHandler, DeclH
         String prefix = colon > 0 ? qName.substring(0, colon) : null;
         String local = localName != null && localName.length() > 0 ? localName : (colon > 0 ? qName.substring(colon + 1) : qName);
         Element el = doc.createElementInternal(ns, prefix, local);
-        // 속성을 하나씩 요소에 지정한다. 값의 길이는 상한 검사에 센다.
-        for (int i = 0; i < atts.getLength(); i++) {
-            countChars(atts.getValue(i).length());
-            addAttribute(el, atts.getQName(i), atts.getURI(i), atts.getValue(i));
+        Element previous = ParserNodeData.beginInitialAttributes(el);
+        try {
+            // 초기 속성 묶음을 완성할 때까지 리소스가 중간 srcset이나 sizes를 보지 않게 한다.
+            for (int i = 0; i < atts.getLength(); i++) {
+                countChars(atts.getValue(i).length());
+                addAttribute(el, atts.getQName(i), atts.getURI(i), atts.getValue(i));
+            }
+        } finally {
+            ParserNodeData.endInitialAttributes(previous);
         }
         boolean html = Namespaces.HTML.equals(ns);
         if (html && "template".equals(local)) {

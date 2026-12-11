@@ -431,6 +431,14 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         // 첫 번째로 해석되는 meta http-equiv=refresh 만 쓴다(HTML5 2014 §4.2.5.3: 이미 처리한 refresh 가 있으면 뒤의 것은 무시한다).
         final MetaRefresh[] refresh = new MetaRefresh[1];
         ParserListener listener = new ParserListenerAdapter() {
+            /** Registers typed link hints before a subsequent element can use their responses. / 뒤에 오는 요소가 응답을 쓰기 전에 목적별 링크 힌트를 등록한다.
+             * @param element just-inserted element / 새로 삽입한 요소 */
+            public void elementInserted(Element element) {
+                if (presentation != null && "link".equals(element.getLocalName())) {
+                    presentation.parserLinkHint(element, services.view.viewportWidth(), services.view.viewportHeight());
+                }
+            }
+
             /** Starts a parser stylesheet without blocking HTML tokenization. / HTML 토큰화를 막지 않고 파서 스타일시트를 시작한다.
              * @param style completed style element / 완성된 style 요소 */
             public void styleReady(Element style) {

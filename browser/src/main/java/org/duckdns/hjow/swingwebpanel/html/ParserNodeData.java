@@ -140,6 +140,35 @@ public final class ParserNodeData {
      */
     private static final Map<Element, ScriptFlags> SCRIPT_FLAGS = Collections.synchronizedMap(new WeakHashMap<Element, ScriptFlags>());
 
+    /** Element receiving its initial token attributes on this parser thread. / 이 파서 스레드에서 초기 토큰 속성을 받고 있는 요소. */
+    private static final ThreadLocal<Element> INITIAL_ATTRIBUTES = new ThreadLocal<Element>();
+
+    /** Marks the beginning of one parsed element's initial attribute batch. / 파싱한 요소 하나의 초기 속성 묶음 시작을 표시한다.
+     * @param element element receiving its initial attributes / 초기 속성을 받는 요소
+     * @return the previous batch owner, restored on exit / 끝날 때 복원할 이전 묶음의 요소 */
+    public static Element beginInitialAttributes(Element element) {
+        Element previous = INITIAL_ATTRIBUTES.get();
+        INITIAL_ATTRIBUTES.set(element);
+        return previous;
+    }
+
+    /** Restores the parser's previous batch marker. / 파서의 이전 속성 묶음 표시를 복원한다.
+     * @param previous previous owner or null / 이전 요소 또는 null */
+    public static void endInitialAttributes(Element previous) {
+        if (previous == null) {
+            INITIAL_ATTRIBUTES.remove();
+        } else {
+            INITIAL_ATTRIBUTES.set(previous);
+        }
+    }
+
+    /** Tells whether the parser is still assembling the start tag's attributes. / 파서가 시작 태그의 속성을 아직 조립하고 있는지 알려 준다.
+     * @param element element being observed / 관측할 요소
+     * @return true during its initial token attribute batch / 초기 토큰 속성 묶음 처리 중이면 true */
+    public static boolean hasPartialInitialAttributes(Element element) {
+        return INITIAL_ATTRIBUTES.get() == element;
+    }
+
     /**
      * Private constructor: static helper class.
      * <p>

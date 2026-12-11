@@ -50,7 +50,14 @@ final class ExternalLink {
      * @param base document base URL / 문서 기준 URL
      * @return absolute address or null / 절대 주소 또는 null */
     static String address(Element link, String base) {
-        String href = link.getAttribute("href");
+        return address(link.getAttribute("href"), base);
+    }
+
+    /** Resolves a selected resource reference. / 선택한 리소스 참조를 해석한다.
+     * @param href raw address / 원본 주소
+     * @param base document base URL / 문서 기준 URL
+     * @return absolute address or null / 절대 주소 또는 null */
+    static String address(String href, String base) {
         if (href == null || href.trim().length() == 0) {
             return null;
         }

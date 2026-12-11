@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -97,6 +98,8 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
     private final Listener listener;
     /** Page cancellation closes network streams and interrupts decoding. / 페이지 취소 시 네트워크 스트림을 닫고 디코딩을 인터럽트한다. */
     private final CancelToken cancel = new CancelToken();
+    /** Unconsumed preload responses for this document only. / 이 문서에서 아직 소비하지 않은 선행 응답. */
+    private final PagePreloadCache preloads;
     /** Entries keyed by purpose and URL; guarded by this object. / 목적과 URL별 항목이며 이 객체로 잠근다. */
     private final Map<String, Entry> entries = new HashMap<String, Entry>();
     /** The state of the media resources by URL, from the media elements; guarded by this object. / 미디어 요소가 알려 준 미디어 리소스의 URL 별 상태. 이 객체로 잠근다. */
@@ -138,6 +141,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         this.context = context;
         this.workers = workers;
         this.listener = listener;
+        preloads = new PagePreloadCache(workers);
     }
 
     /**
@@ -495,24 +499,13 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
             if (crossOriginFont && pageUrl != null && pageUrl.startsWith("classpath:")) {
                 throw new IOException("web fonts of a class path page must come from the class path: " + url);
             }
-            ResourceRequest request = new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
-                    .setCookies(cookies).setCancelToken(cancel).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
-                    .setBlobUrlScope(blobUrls)
-                    .setBlobUrlEntry(!font && !stylesheet ? context.documentMedia : null)
-                    .setEmbedderPolicy(context.crossOriginPolicy.getEmbedder())
-                    .setPurpose(font ? RequestPurpose.FONT : (stylesheet ? RequestPurpose.STYLESHEET : RequestPurpose.IMAGE))
-                    .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
-            // 웹 글꼴은 항상 anonymous CORS 모드이다: 교차 오리진 요청에는 자격 증명(쿠키)을 보내지 않는다.
-            if (font) {
-                request.setSameOriginCredentialsOnly(true);
-            }
             String cors = font || stylesheet ? null : target.cors;
-            // crossorigin 속성이 있는 이미지는 CORS 모드로 가져온다: 교차 오리진이면 Origin 헤더를 싣고, anonymous 이면 쿠키를 같은 오리진에만 보낸다.
-            if (cors != null) {
-                request.setPurpose(RequestPurpose.IMAGE_CORS);
-                request.setSameOriginCredentialsOnly(!"use-credentials".equals(cors));
+            ResourceRequest request = font ? pageRequest(url, RequestPurpose.FONT).setSameOriginCredentialsOnly(true)
+                    : stylesheet ? pageRequest(url, RequestPurpose.STYLESHEET) : imageRequest(url, cors);
+            ResourceResponse response = preloads.consume(request);
+            if (response == null) {
+                response = fetcher.fetch(request);
             }
-            ResourceResponse response = fetcher.fetch(request);
             if (response.isError()) {
                 throw new IOException(response.getStatus() + " " + response.getFailureMessage());
             }
@@ -578,6 +571,49 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
             notifyWaiters(target);
             listener.resourceChanged(stylesheet && !font);
         }
+    }
+
+    /** Builds a resource request with the settings shared by preloads and consumers. / 선행 요청과 리소스 소비에 공통으로 적용할 설정으로 요청을 만든다.
+     * @param url absolute resource address / 절대 리소스 주소
+     * @param purpose fetch destination and mode / 요청 목적 및 모드
+     * @return configured request / 설정한 요청 */
+    private ResourceRequest pageRequest(String url, RequestPurpose purpose) {
+        return new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
+                .setCookies(cookies).setCancelToken(cancel).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
+                .setBlobUrlScope(blobUrls).setEmbedderPolicy(context.crossOriginPolicy.getEmbedder()).setPurpose(purpose)
+                .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
+    }
+
+    /** Builds an image request with the exact credentials mode normal image loads use. / 일반 이미지와 같은 자격 증명 모드로 요청을 만든다.
+     * @param url absolute image address / 절대 이미지 주소
+     * @param cors CORS settings attribute state or null / CORS 설정 속성 상태 또는 null
+     * @return configured request / 설정한 요청 */
+    ResourceRequest imageRequest(String url, String cors) {
+        ResourceRequest request = pageRequest(url, cors == null ? RequestPurpose.IMAGE : RequestPurpose.IMAGE_CORS)
+                .setBlobUrlEntry(context.documentMedia);
+        return request.setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
+    }
+
+    /** Starts a typed preload without registering it as a required resource. / 필수 리소스로 등록하지 않고 목적이 있는 선행 요청을 시작한다.
+     * @param request prepared request / 준비한 요청
+     * @param waiter completion receiver / 완료 받는 쪽
+     * @return true if scheduled / 제출되었으면 true */
+    boolean preload(final ResourceRequest request, final PrefetchWaiter waiter) {
+        return preloads.start(request, new Callable<ResourceResponse>() {
+            /** Fetches a response using the same transport as its consumer. / 소비자와 같은 전송 경로로 응답을 가져온다.
+             * @return fetched response / 가져온 응답 */
+            public ResourceResponse call() {
+                return fetcher.fetch(request);
+            }
+        }, new PagePreloadCache.Completion() {
+            /** Checks network and CORS state for the link's notification. / 링크를 통지하기 위한 네트워크 및 CORS 상태를 검사한다.
+             * @param response completed response or null for an unexpected failure / 완료 응답. 예기치 않은 실패면 null */
+            public void complete(ResourceResponse response) {
+                boolean success = response != null && response.getFailureKind() == FailureKind.NONE
+                        && (!OriginPolicy.requiresCors(request.getPurpose()) || corsGranted(response, !request.isSameOriginCredentialsOnly()));
+                waiter.prefetchDone(success);
+            }
+        });
     }
 
     /**
@@ -994,6 +1030,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
     /** Cancels all page resources and drops retained states; safe from any thread. / 페이지 리소스를 모두 취소하고 보관 상태를 놓으며 어느 스레드에서나 안전하다. */
     void close() {
         cancel.cancel();
+        preloads.close();
         // 폐기된 페이지의 스크립트 호스트(캔버스 그림 공급원)를 붙잡지 않는다.
         canvases = null;
         frames = null;

@@ -1312,7 +1312,12 @@ abstract class TreeBuilderBase {
     final Element createElement(String localName, HtmlToken t, int ns, int kind) {
         Element el = doc.createElementInternal(NS_URI[ns], null, localName);
         if (t != null && t.attrNames != null) {
-            applyAttributes(el, t, kind);
+            Element previous = ParserNodeData.beginInitialAttributes(el);
+            try {
+                applyAttributes(el, t, kind);
+            } finally {
+                ParserNodeData.endInitialAttributes(previous);
+            }
         }
         if (ns == NS_HTML) {
             if ("template".equals(localName)) {

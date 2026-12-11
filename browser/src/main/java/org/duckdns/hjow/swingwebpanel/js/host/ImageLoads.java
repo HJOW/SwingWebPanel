@@ -6,6 +6,7 @@ import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
+import org.duckdns.hjow.swingwebpanel.html.ParserNodeData;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
@@ -161,14 +162,16 @@ final class ImageLoads {
      */
     void mutated(MutationRecord record, boolean connected) {
         if (record.getType() == MutationRecord.ATTRIBUTES && record.getTarget() instanceof Element) {
+            Element element = (Element) record.getTarget();
             String name = record.getAttributeName();
-            if (name == null) {
+            // 파서는 삽입 뒤 완성된 시작 태그로 이미지를 고른다. 스크립트로 만든 분리 이미지는 바로 처리한다.
+            if (name == null || ParserNodeData.hasPartialInitialAttributes(element)) {
                 return;
             }
             String lower = name.toLowerCase();
             // 이미지 소스(또는 가져오는 방식인 crossorigin)를 정하는 속성이 바뀐 경우만 다시 고른다.
             if ("src".equals(lower) || "srcset".equals(lower) || "sizes".equals(lower) || "media".equals(lower) || "type".equals(lower) || "crossorigin".equals(lower)) {
-                changed((Element) record.getTarget());
+                changed(element);
             }
         } else if (record.getType() == MutationRecord.CHILD_LIST && connected) {
             java.util.List<Node> added = record.getAddedNodes();

@@ -178,10 +178,19 @@ public final class ImageSelection {
             srcset = img.getAttribute("srcset");
             sizes = img.getAttribute("sizes");
         }
+        return selectSourceSet(fromSource ? null : img.getAttribute("src"), srcset, sizes, env);
+    }
+
+    /** Chooses a source set for an image or a responsive preload link. / 이미지 또는 반응형 선행 링크의 소스 집합을 고른다.
+     * @param fallback fallback URL such as img src or link href / img src 또는 link href와 같은 대체 주소
+     * @param srcset source candidates / 소스 후보
+     * @param sizes source sizing expression / 소스 크기 식
+     * @param env current viewport environment / 현재 뷰포트 환경
+     * @return chosen resource or null / 선택된 리소스 또는 null */
+    public static Choice selectSourceSet(String fallback, String srcset, String sizes, MediaEnvironment env) {
         List<Candidate> candidates = srcset == null ? new ArrayList<Candidate>() : parseSrcset(srcset);
-        String src = img.getAttribute("src");
-        // img 자신의 소스 집합에서는 src 도 1x 후보가 된다(밀도 1 후보가 따로 없을 때).
-        if (!fromSource && src != null && src.trim().length() > 0) {
+        // 다른 1x 또는 너비 후보가 없으면 대체 주소가 1x 후보가 된다.
+        if (fallback != null && fallback.trim().length() > 0) {
             boolean hasOne = false;
             for (int i = 0; i < candidates.size(); i++) {
                 Candidate c = candidates.get(i);
@@ -191,7 +200,7 @@ public final class ImageSelection {
                 }
             }
             if (!hasOne) {
-                candidates.add(new Candidate(src.trim(), 1, 0));
+                candidates.add(new Candidate(fallback.trim(), 1, 0));
             }
         }
         if (candidates.isEmpty()) {
