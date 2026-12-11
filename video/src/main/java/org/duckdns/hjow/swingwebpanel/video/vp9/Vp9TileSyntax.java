@@ -85,6 +85,32 @@ final class Vp9TileSyntax {
         return bits.bit(probability);
     }
 
+    /** Reads the skip flag using the number of skipped available neighbors.
+     * 스킵된 유효 이웃 수에 따라 스킵 플래그를 읽는다.
+     * @param neighborCount number of skipped neighbors / 스킵된 이웃 수
+     * @return true when this block has no coded residual / 부호화 잔차가 없으면 true
+     * @throws MediaException if the flag is truncated / 플래그가 잘렸으면
+     */
+    boolean skip(int neighborCount) throws MediaException {
+        return bits.bit(probabilities[Vp9CompressedHeader.SKIP + neighborCount] & 255) != 0;
+    }
+
+    /** Reads a selected transform size, encoded as the number of consecutive one branches.
+     * 연속된 1 분기 수로 부호화한 변환 크기 선택을 읽는다.
+     * @param maximum the log2 transform size in 4×4 units / 4×4 단위 변환 크기의 로그2 최댓값
+     * @param context zero or one from the above and left transform sizes / 위와 왼쪽 변환 크기에서 구한 0 또는 1
+     * @return log2 transform size in 4×4 units / 4×4 단위 변환 크기의 로그2
+     * @throws MediaException on truncated data / 데이터가 잘렸으면
+     */
+    int transformSize(int maximum, int context) throws MediaException {
+        int start = Vp9CompressedHeader.TRANSFORM + maximum * (maximum - 1) + context * maximum;
+        int chosen = 0;
+        while (chosen < maximum && bits.bit(probabilities[start + chosen] & 255) != 0) { // 더 큰 크기를 고르면 다음 분기로 간다.
+            chosen++;
+        }
+        return chosen;
+    }
+
     /** Decodes an intra luma mode in a key frame or inter frame. / 키 또는 인터 프레임의 인트라 휘도 모드를 읽는다.
      * @param above upper block's intra mode for a key frame / 키 프레임의 위 블록 인트라 모드
      * @param left left block's intra mode for a key frame / 키 프레임의 왼쪽 블록 인트라 모드

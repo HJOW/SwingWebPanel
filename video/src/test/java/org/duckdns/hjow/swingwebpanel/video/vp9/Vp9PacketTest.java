@@ -225,6 +225,25 @@ public final class Vp9PacketTest {
         Check.equal(Arrays.asList("0:0:64:64", "0:8:32:64", "8:0:64:32", "8:8:8:8"), blocks, "decoded edge leaf order");
     }
 
+    /** Checks intra skip, transform selection and subblock mode placement.
+     * 인트라 스킵, 변환 선택과 서브블록 모드 배치를 확인한다.
+     * @throws Exception if the block data is malformed / 블록 데이터가 잘못되었으면
+     */
+    public void testUnsegmentedIntraBlock() throws Exception {
+        Vp9IntraBlockMode fixed = Vp9IntraBlockMode.read(tileSyntax(0, true), 16, 8, 3, null, null);
+        Check.isFalse(fixed.skip, "residual is present");
+        Check.equal(1, fixed.transform, "rectangular block limits the transform to 8x8");
+        Check.isTrue(Arrays.equals(new int[] { 0, 0, 0, 0 }, fixed.luma), "DC mode for the whole block");
+        Vp9IntraBlockMode selected = Vp9IntraBlockMode.read(tileSyntax(0, true), 32, 32, 4, fixed, null);
+        Check.equal(0, selected.transform, "selects a 4x4 transform with an available neighbor");
+        Vp9IntraBlockMode split = Vp9IntraBlockMode.read(tileSyntax(0, true), 4, 8, 4, fixed, selected);
+        Check.equal(0, split.transform, "a sub-8x8 block has implicit 4x4 transforms");
+        Check.isTrue(Arrays.equals(new int[] { 0, 0, 0, 0 }, split.luma), "reads subblock luma");
+        Check.equal(0, split.chroma, "subblock chroma is based on the final luma mode");
+        Vp9IntraBlockMode skipped = Vp9IntraBlockMode.read(tileSyntax(127, true), 8, 8, 0, null, null);
+        Check.isTrue(skipped.skip, "skip with an explicit one bit");
+    }
+
     /** Starts a short partition with a fixed arithmetic code value.
      * 고정 산술 코드 값으로 짧은 파티션을 시작한다.
      * @param value first arithmetic byte / 첫 산술 바이트
