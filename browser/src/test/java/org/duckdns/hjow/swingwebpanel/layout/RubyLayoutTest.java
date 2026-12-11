@@ -412,6 +412,45 @@ public final class RubyLayoutTest {
         Check.isTrue(first.getParent().getParent() != second.getParent().getParent(), "the hidden span no longer binds its bases");
     }
 
+    /** Checks whitespace next to a suppressed annotation in horizontal and vertical flow. 가로·세로 흐름에서 숨긴 주석에 이웃하는 공백을 확인한다. */
+    public void testWhitespaceAtHiddenAnnotationBoundary() {
+        checkHiddenGap(false, false);
+        checkHiddenGap(true, false);
+        checkHiddenGap(false, true);
+        checkHiddenGap(true, true);
+    }
+
+    /**
+     * Compares the annotation gap at a hidden position with gaps in the base and visible annotation levels.
+     * 숨긴 위치의 주석 공백을 기반 수준 및 보이는 주석의 공백과 비교한다.
+     * @param vertical whether the enclosing line is vertical / 바깥 줄이 세로인지 여부
+     * @param preserve whether the annotation preserves spaces / 주석이 공백을 보존하는지 여부
+     */
+    private static void checkHiddenGap(boolean vertical, boolean preserve) {
+        String direction = vertical ? "writing-mode:vertical-rl;width:150px;height:220px" : "width:220px";
+        String whiteSpace = preserve ? "pre-wrap" : "normal";
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;" + direction + "'><ruby>"
+                + "<rbc><rb id='first'>A</rb> <rb>B</rb> <rb>C</rb> <rb>D</rb></rbc>"
+                + "<rtc style='white-space:" + whiteSpace + "'><rt id='a'>1</rt>   <rt id='b'>B</rt>   <rt id='c'>3</rt>   <rt>4</rt></rtc>"
+                + "</ruby></div>", 250);
+        Document doc = result.getRoot().getNode().getOwnerDocument();
+        Node before = doc.getElementById("a").getNextSibling();
+        Node after = doc.getElementById("b").getNextSibling();
+        Node adjacent = doc.getElementById("c").getNextSibling();
+        Check.isTrue(result.getBoxes(doc.getElementById("b")).isEmpty(), "the matching annotation is suppressed");
+        Check.isFalse(result.getBoxes(doc.getElementById("first").getNextSibling()).isEmpty(), "the base gap is independent");
+        Check.isFalse(result.getBoxes(adjacent).isEmpty(), "visible annotations keep the space between them");
+        Check.equal(preserve, !result.getBoxes(before).isEmpty(), "space before the hidden annotation follows its own policy");
+        Check.equal(preserve, !result.getBoxes(after).isEmpty(), "space after the hidden annotation follows its own policy");
+        if (preserve) {
+            LayoutBox gap = result.getBoxes(before).get(0);
+            LayoutBox next = result.getBoxes(after).get(0);
+            Check.equal(3, gap.getSourceEnd(), "all spaces remain in the source range");
+            Check.near(vertical ? gap.getHeight() : gap.getWidth(), vertical ? next.getHeight() : next.getWidth(), 0.01,
+                    "preserved gaps have the same extent on both sides");
+        }
+    }
+
     /**
      * Verifies synchronized fragments for a base and two annotation levels. 기반과 두 주석 수준의 조각이 함께 배치되는지 확인한다.
      * @param size dimensions and writing mode of the surrounding block / 주변 블록의 치수와 쓰기 모드

@@ -366,6 +366,14 @@ final class RubyPairing {
                 }
                 segment.spans |= spans && !unit.hidden;
             }
+            if (!level.spaces.isEmpty() && Css.collapsesSpaces(styles.getStyle(level.container))) {
+                // 숨은 주석 양쪽의 접힐 공백은 각각 독립된 주석 흐름의 끝과 시작에 해당한다.
+                for (Map.Entry<Integer, Unit> entry : level.spaces.entrySet()) {
+                    int index = entry.getKey().intValue();
+                    entry.getValue().hidden = level.units.get(index).hidden
+                            || (index + 1 < level.units.size() && level.units.get(index + 1).hidden);
+                }
+            }
         }
     }
 
