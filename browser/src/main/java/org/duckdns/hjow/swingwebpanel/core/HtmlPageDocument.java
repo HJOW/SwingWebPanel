@@ -351,6 +351,16 @@ public final class HtmlPageDocument implements PageDocument {
         return runtime == null ? target.dispatchTrustedEvent(event) : runtime.scripts().dispatchTrustedEvent(target, event, pasteAction);
     }
 
+    /** Runs an input action together with its default and the document's script checkpoint. / 입력과 기본 동작을 문서의 스크립트 체크포인트와 함께 실행한다.
+     * @param action input task / 입력 작업 */
+    void runInputTask(Runnable action) {
+        if (runtime == null) {
+            action.run();
+        } else {
+            runtime.scripts().runTask(action);
+        }
+    }
+
     /**
      * Applies an action of the user on the control bar of an <code>audio</code> element of this document.
      * <p>

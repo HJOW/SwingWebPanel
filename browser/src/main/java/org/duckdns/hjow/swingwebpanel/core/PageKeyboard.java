@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.Set;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
@@ -16,6 +17,8 @@ import org.duckdns.hjow.swingwebpanel.dom.KeyboardEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
+import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
+import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 
 /**
@@ -110,6 +113,19 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         boolean contextMenu() {
             return !has(KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.META_DOWN_MASK)
                     && ("ContextMenu".equals(key) || ("F10".equals(key) && has(KeyEvent.SHIFT_DOWN_MASK)));
+        }
+
+        /** Reads the logical alphanumeric key of the reserved access-key combination.
+         * 예약한 접근 키 조합에서 논리 알파벳 또는 숫자 키를 읽는다.
+         * @return shortcut character or zero / 단축키 문자 또는 0 */
+        char accessKey() {
+            int required = KeyEvent.ALT_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK;
+            int conflicting = KeyEvent.CTRL_DOWN_MASK | KeyEvent.META_DOWN_MASK | KeyEvent.ALT_GRAPH_DOWN_MASK;
+            if ((modifiersEx & (required | conflicting)) != required) {
+                return 0;
+            }
+            return keyCode >= KeyEvent.VK_A && keyCode <= KeyEvent.VK_Z || keyCode >= KeyEvent.VK_0 && keyCode <= KeyEvent.VK_9
+                    ? (char) keyCode : 0;
         }
     }
 
@@ -229,7 +245,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         boolean again = !down.add(Integer.valueOf(event.getKeyCode()));
         Key key = new Key(event, again, composing);
         // 컴포넌트가 스스로 명령으로 처리하는 키는 소비해, 호스트의 메뉴 단축키 같은 창 범위의 키 바인딩이 같은 일을 한 번 더 하지 않게 한다.
-        if (key.contextMenu() || zoomKey(event)
+        if (key.contextMenu() || key.accessKey() != 0 || zoomKey(event)
                 || (!(event.getSource() instanceof javax.swing.text.JTextComponent) && isCommandKey(event, input.getSelection().isEditableFocus()))) {
             event.consume();
         }
@@ -704,6 +720,14 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
     private void defaultAction(PageSnapshot snapshot, Document doc, Element target, String type, Key key) {
         boolean plain = !key.has(KeyEvent.CTRL_DOWN_MASK) && !key.has(KeyEvent.ALT_DOWN_MASK) && !key.has(KeyEvent.META_DOWN_MASK);
         Object page = snapshot.getDocument();
+        char access = key.accessKey();
+        if ("keydown".equals(type) && access != 0) {
+            // 반복이나 IME 조합 없이 허용된 키에서만 현재 문서의 단축키를 실행한다.
+            if (!key.repeat && !key.composing) {
+                activateAccessKey(snapshot, doc, access);
+            }
+            return;
+        }
         // 메뉴 열기는 취소되지 않은 첫 키 누름에서만 실행한다.
         if ("keydown".equals(type) && key.contextMenu()) {
             if (!key.repeat && !key.composing && target.isConnected()) {
@@ -792,6 +816,64 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
             // select, 슬라이더, 라디오 단추의 화살표와 글자 키는 컨트롤의 기본 동작이다.
             PageFormHost.keyDown(target, key.key, key.has(KeyEvent.ALT_DOWN_MASK), key.has(KeyEvent.CTRL_DOWN_MASK));
         }
+    }
+
+    /** Focuses or activates the current shortcut target in the focused document.
+     * 포커스된 문서의 현재 단축키 대상에 포커스를 주거나 활성화한다.
+     * @param snapshot current top-level page / 현재 최상위 페이지
+     * @param doc focused document / 포커스된 문서
+     * @param key the reserved key / 예약 단축키 */
+    private void activateAccessKey(PageSnapshot snapshot, Document doc, char key) {
+        final Element target = doc.getAccessKeys().target(key);
+        if (target == null) {
+            return;
+        }
+        HtmlPageDocument top = (HtmlPageDocument) snapshot.getDocument();
+        // 화면에 상자가 없는 2011년 command의 단축키도 이전 판본의 활성화 순서로 전달한다.
+        if (LegacyContextMenu.isHistoricalCommand(target)) {
+            top.ownerOf(target).runInputTask(new Runnable() {
+                /** Runs the old command and click in the same task. / 옛 명령과 클릭을 같은 작업에서 실행한다. */
+                public void run() {
+                    LegacyContextMenu.activateHistoricalCommand(target);
+                }
+            });
+            return;
+        }
+        FrameContext frame = top.frames() == null ? null : top.frames().frameOf(doc);
+        RenderedPage page = frame == null ? view.getRenderedPage() : frame.lastRendered();
+        String tag = target.getLocalName();
+        if (!"area".equals(tag) && !displayed(page, target)) {
+            return;
+        }
+        boolean focusable = FocusManager.isFocusable(target);
+        long navigation = session.getNavigationCount();
+        if (focusable) {
+            FocusManager.focus(target, doc.isWindowFocused());
+            input.focusChanged(snapshot);
+        }
+        // 문자 입력과 선택 목록, 단순 포커스 대상은 초점만 받고 링크·단추·체크 등의 명령은 클릭한다.
+        boolean command = isLink(target) || isButton(target) || isToggle(target) || DetailsSummary.isTrigger(target)
+                || "input".equals(tag) && !PageFormHost.isTextControl(target) || !focusable;
+        if (command && input.current(snapshot) && session.getNavigationCount() == navigation && doc.getAccessKeys().target(key) == target) {
+            input.clickElement(snapshot, target);
+        }
+    }
+
+    /** Tests the rendered visibility of a keyboard target. / 키보드 대상이 그려져 보이는지 검사한다.
+     * @param page last rendering of the target document / 대상 문서의 마지막 렌더링
+     * @param target declared element / 단축키 선언 요소
+     * @return whether the target has a visible box / 보이는 상자를 가졌는지 여부 */
+    private static boolean displayed(RenderedPage page, Element target) {
+        if (page != null) {
+            // 여러 줄에 나뉜 요소는 보이는 상자 하나만 있어도 누를 수 있다.
+            for (LayoutBox box : page.getLayout().getBoxes(target)) {
+                String visibility = box.getStyle() == null ? null : box.getStyle().keyword(Prop.VISIBILITY);
+                if (!"hidden".equals(visibility) && !"collapse".equals(visibility)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

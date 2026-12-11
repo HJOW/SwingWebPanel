@@ -13,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.EventListener;
 import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -27,6 +28,9 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  * <code>:focus</code>, <code>:hover</code>, <code>:active</code> 상태.
  */
 public class KeyboardFocusTest {
+
+    /** Modifiers of a page access key. / 페이지 접근 키의 보조 키. */
+    private static final int ACCESS = InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK;
 
     /**
      * The page: a link, a field, a button, an element with a positive <code>tabindex</code> that is first in the Tab order, one that only
@@ -161,7 +165,14 @@ public class KeyboardFocusTest {
          * @throws Exception on failure / 실패 시
          */
         void open() throws Exception {
-            session.setContent(PAGE, "text/html");
+            open(PAGE);
+        }
+
+        /** Opens specified content and installs the event recorders. / 지정한 내용을 열고 이벤트 기록기를 설치한다.
+         * @param html page markup / 페이지 마크업
+         * @throws Exception on failure / 실패 시 */
+        void open(String html) throws Exception {
+            session.setContent(html, "text/html");
             TestSupport.settle(session);
             SwingUtilities.invokeAndWait(new Runnable() {
                 /**
@@ -567,6 +578,115 @@ public class KeyboardFocusTest {
             f.settle();
             f.tap(0, KeyEvent.VK_TAB, '\t');
             Check.equal("a", f.focused(), "a cancelled Tab did not move the focus");
+        } finally {
+            f.close();
+        }
+    }
+
+    /** Gives focus or activates only on an accepted access-key press, excluding repeats and other modifiers.
+     * 취소되지 않은 접근 키 누름에서만 포커스나 활성화를 수행하며 반복과 다른 보조 키는 제외한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAccessKeyDefaultActions() throws Exception {
+        final Fixture f = new Fixture();
+        try {
+            f.session.setJavascriptEnabled(false);
+            f.open("<!doctype html><input id=field accesskey=f><button id=action accesskey='a 1'>Run</button>"
+                    + "<button id=concealed style='visibility:hidden' accesskey=z>Concealed</button>"
+                    + "<button id=blocked accesskey=b>Blocked</button><a id=link accesskey=k href='http://links.test/next'>Link</a>");
+            f.session.submitDocumentTask(new Runnable() {
+                /** Installs the page listener on the document queue. / 문서 큐에서 페이지 리스너를 설치한다. */
+                public void run() {
+                    f.document().addEventListener("keydown", new EventListener() {
+                        /** Cancels one shortcut before its default action. / 기본 동작 전에 단축키 하나를 취소한다.
+                         * @param event DOM key event / DOM 키 이벤트 */
+                        public void handleEvent(org.duckdns.hjow.swingwebpanel.dom.Event event) {
+                            org.duckdns.hjow.swingwebpanel.dom.KeyboardEvent key = (org.duckdns.hjow.swingwebpanel.dom.KeyboardEvent) event;
+                            if (key.isAltKey() && "B".equalsIgnoreCase(key.getKey())) {
+                                event.preventDefault();
+                            }
+                        }
+                    }, false);
+                    f.document().getElementById("link").addEventListener("click", new EventListener() {
+                        /** Cancels navigation after recording link activation. / 링크 활성화를 기록한 뒤 이동을 취소한다.
+                         * @param event DOM click / DOM 클릭 */
+                        public void handleEvent(org.duckdns.hjow.swingwebpanel.dom.Event event) {
+                            event.preventDefault();
+                        }
+                    }, false);
+                }
+            });
+            f.settle();
+            f.tap(0, KeyEvent.VK_F, 'f');
+            Check.equal("-", f.focused(), "ordinary letters do not invoke an access key");
+            f.tap(ACCESS, KeyEvent.VK_F, 'F');
+            Check.equal("field", f.focused(), "the text field receives focus");
+            Check.isFalse(f.take().indexOf("click:field") >= 0, "the text field is focused without a click");
+            f.tap(ACCESS | InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_A, 'A');
+            Check.isFalse(f.take().indexOf("click:action") >= 0, "Ctrl with Alt and Shift does not invoke the page command");
+            f.key(KeyEvent.KEY_PRESSED, ACCESS, KeyEvent.VK_A, 'A');
+            f.key(KeyEvent.KEY_PRESSED, ACCESS, KeyEvent.VK_A, 'A');
+            f.key(KeyEvent.KEY_RELEASED, ACCESS, KeyEvent.VK_A, 'A');
+            String pressed = f.take();
+            int click = pressed.indexOf("click:action");
+            Check.isTrue(click >= 0 && pressed.lastIndexOf("click:action") == click, "one command click follows the first keydown: " + pressed);
+            Check.equal("action", f.focused(), "the invoked button also receives focus");
+            f.tap(ACCESS, KeyEvent.VK_B, 'B');
+            f.tap(ACCESS, KeyEvent.VK_Z, 'Z');
+            Check.equal("action", f.focused(), "a canceled key and an invisible button do not change focus");
+            String stopped = f.take();
+            Check.isTrue(stopped.indexOf("click:blocked") < 0 && stopped.indexOf("click:concealed") < 0, "no default click: " + stopped);
+            f.tap(ACCESS, KeyEvent.VK_K, 'K');
+            Check.equal("link", f.focused(), "an activated shortcut focuses its link");
+            Check.contains(f.take(), "click:link", "the link uses its usual cancelable click");
+        } finally {
+            f.close();
+        }
+    }
+
+    /** Activates native form and historical command state with JavaScript disabled.
+     * JavaScript를 꺼도 기본 폼과 옛 명령의 상태를 활성화한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAccessKeyWithoutScripts() throws Exception {
+        Fixture f = new Fixture();
+        try {
+            f.session.setJavascriptEnabled(false);
+            f.open("<!doctype html><input id=check type=checkbox accesskey=c>"
+                    + "<command id=old type=checkbox accesskey=s label=Old><input id=off type=checkbox accesskey=x disabled>");
+            f.tap(ACCESS, KeyEvent.VK_C, 'C');
+            f.tap(ACCESS, KeyEvent.VK_S, 'S');
+            f.tap(ACCESS, KeyEvent.VK_X, 'X');
+            Check.isTrue(((HtmlInputElement) f.document().getElementById("check")).isChecked(), "native checkbox command");
+            Check.isTrue(f.document().getElementById("old").hasAttribute("checked"), "hidden historical command has its own activation");
+            Check.isFalse(((HtmlInputElement) f.document().getElementById("off")).isChecked(), "disabled command remains unchanged");
+        } finally {
+            f.close();
+        }
+    }
+
+    /** Selects a frame through its Swing hit and uses that frame's assignments. / Swing 히트로 프레임을 선택하고 해당 프레임의 접근 키를 사용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAccessKeyInFocusedFrame() throws Exception {
+        Fixture f = new Fixture();
+        try {
+            f.open("<!doctype html><input id=outside type=checkbox accesskey=c>"
+                    + "<iframe id=frame style='display:block;border:0;width:150px;height:80px' "
+                    + "srcdoc=\"<input id=inside type=checkbox accesskey=c>\"></iframe>");
+            HtmlPageDocument top = (HtmlPageDocument) f.session.getSnapshot().getDocument();
+            FrameContext frame = top.frames().contextOf(f.document().getElementById("frame"));
+            Check.notNull(frame, "the iframe has a context");
+            long deadline = System.nanoTime() + 5000000000L;
+            // 프레임의 srcdoc을 배치할 때까지 문서 큐를 진행한다.
+            while (frame.lastRendered() == null && System.nanoTime() < deadline) {
+                f.settle();
+                Thread.sleep(10);
+            }
+            Check.notNull(frame.lastRendered(), "the frame has rendered");
+            LayoutBox box = f.box("frame");
+            f.pointer(MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, box, MouseEvent.BUTTON1);
+            f.pointer(MouseEvent.MOUSE_RELEASED, 0, box, MouseEvent.BUTTON1);
+            f.tap(ACCESS, KeyEvent.VK_C, 'C');
+            Check.isTrue(((HtmlInputElement) frame.getDocument().getElementById("inside")).isChecked(), "the focused frame owns the key");
+            Check.isFalse(((HtmlInputElement) f.document().getElementById("outside")).isChecked(), "the outer document receives no click");
         } finally {
             f.close();
         }

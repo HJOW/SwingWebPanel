@@ -172,6 +172,13 @@ public final class LegacyContextMenu {
         return is(element, "menuitem");
     }
 
+    /** Checks whether the node is the command element of HTML5 Last Call. / HTML5 Last Call의 명령 요소인지 확인한다.
+     * @param element possible command / 명령 후보
+     * @return whether it is an HTML command / HTML command인지 여부 */
+    public static boolean isHistoricalCommand(Element element) {
+        return is(element, "command");
+    }
+
     /** Returns the canonical reflected menu type, including known historical types. / 알려진 옛 타입을 포함해 정규화한 반영 메뉴 타입을 반환한다.
      * @param menu the menu element / 메뉴 요소
      * @return known type keyword or empty for an invalid value / 알려진 타입 키워드. 잘못된 값이면 빈 문자열 */
@@ -294,25 +301,43 @@ public final class LegacyContextMenu {
         if (!isAvailable(menu, subject, command)) {
             return false;
         }
+        if (isHistoricalCommand(command)) {
+            return activateHistorical(command, subject);
+        }
+        // HTML 5.1 menuitem은 취소되지 않은 클릭이 끝난 뒤 현재 종류와 사용 가능 여부를 확인해 상태를 바꾼다.
+        if (command.dispatchTrustedEvent(commandClick(subject)) && isAvailable(menu, subject, command)) {
+            applyState(command);
+            return true;
+        }
+        return false;
+    }
+
+    /** Runs an independent historical command for its access key. / 독립된 옛 명령을 그 접근 키로 실행한다.
+     * @param command historical command / 옛 명령 요소
+     * @return whether a listener accepted the click / 리스너가 클릭을 허용했는지 여부 */
+    public static boolean activateHistoricalCommand(Element command) {
+        return isHistoricalCommand(command) && command.isConnected() && !isDisabled(command)
+                && activateHistorical(command, null);
+    }
+
+    /** Applies the 2011 order in either a popup or a keyboard shortcut. / 팝업이나 키보드 단축키에서 2011년의 실행 순서를 적용한다.
+     * @param command historical command / 옛 명령 요소
+     * @param subject popup subject or null / 팝업 요청 대상 또는 null
+     * @return whether the click was accepted / 클릭이 허용되었는지 여부 */
+    private static boolean activateHistorical(Element command, Element subject) {
+        // 옛 command는 click 전에 상태를 바꿔 리스너가 새 상태를 읽게 한다.
+        applyState(command);
+        return command.dispatchTrustedEvent(commandClick(subject));
+    }
+
+    /** Creates the trusted command event to be delivered by its DOM target. / DOM 대상이 전달할 명령 이벤트를 만든다.
+     * @param subject popup subject or null / 팝업 요청 대상 또는 null
+     * @return click event / 클릭 이벤트 */
+    private static MouseEvent commandClick(Element subject) {
         MouseEvent click = new MouseEvent("click", true, true);
         click.setComposed(true);
         click.setRelatedTarget(subject);
-        boolean historical = is(command, "command");
-        // 2011년 command는 click 전에 상태를 바꿔 리스너가 새 상태를 읽게 한다.
-        if (historical) {
-            applyState(command);
-        }
-        if (!command.dispatchTrustedEvent(click)) {
-            return false;
-        }
-        // HTML 5.1 menuitem은 취소되지 않은 클릭이 끝난 뒤 현재 종류와 사용 가능 여부를 확인해 상태를 바꾼다.
-        if (!historical) {
-            if (!isAvailable(menu, subject, command)) {
-                return false;
-            }
-            applyState(command);
-        }
-        return true;
+        return click;
     }
 
     /** Applies the state change of a checkbox or radio command. / 체크박스 또는 라디오 명령의 상태를 갱신한다.
@@ -334,7 +359,7 @@ public final class LegacyContextMenu {
      * @param element possible command / 명령 후보
      * @return whether it defines a command / 명령을 정의하는지 여부 */
     private static boolean isCommand(Element element) {
-        return isMenuItem(element) || is(element, "command");
+        return isMenuItem(element) || isHistoricalCommand(element);
     }
 
     /** Checks whether a saved menu command is still available in its source tree. / 보관한 메뉴 명령이 원본 트리에서 여전히 사용 가능한지 확인한다.

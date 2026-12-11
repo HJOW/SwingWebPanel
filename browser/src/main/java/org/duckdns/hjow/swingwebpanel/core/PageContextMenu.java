@@ -24,7 +24,6 @@ import org.duckdns.hjow.swingwebpanel.dom.RelatedEvent;
 import org.duckdns.hjow.swingwebpanel.dom.UiEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
-import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 
@@ -267,17 +266,12 @@ final class PageContextMenu implements PopupMenuListener {
      * @param subject request subject / 요청 대상
      * @param command selected item / 선택한 항목 */
     private static void activate(HtmlPageDocument owner, final Element menu, final Element subject, final Element command) {
-        PageScripts scripts = owner.scripts();
-        if (scripts == null) {
-            LegacyContextMenu.activate(menu, subject, command);
-        } else {
-            scripts.runTask(new Runnable() {
-                /** Delivers the click and applies the default within the same task. / 같은 작업에서 클릭을 보내고 기본 동작을 적용한다. */
-                public void run() {
-                    LegacyContextMenu.activate(menu, subject, command);
-                }
-            });
-        }
+        owner.runInputTask(new Runnable() {
+            /** Delivers the click and applies the default within the same task. / 같은 작업에서 클릭을 보내고 기본 동작을 적용한다. */
+            public void run() {
+                LegacyContextMenu.activate(menu, subject, command);
+            }
+        });
     }
 
     /** Receives a Swing command selection. / Swing 명령 선택을 받는다. */
