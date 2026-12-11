@@ -63,6 +63,27 @@ public interface ScriptSource {
         ScriptText fetchClassicWithIntegrity(String url, String cors, String integrity) throws IOException;
     }
 
+    /** Supplies external code with the author element's complete fetch metadata.
+     * 작성자 요소의 온전한 가져오기 메타데이터로 외부 코드를 공급한다. */
+    interface WithElementMetadata extends WithIntegrity {
+        /** Fetches and checks a document script or module entry.
+         * 문서의 스크립트 또는 모듈 진입점을 가져와 검사한다.
+         * @param url external source address / 외부 원문 주소
+         * @param module whether the script is a module / 모듈 스크립트 여부
+         * @param cors CORS setting or null / CORS 설정 또는 null
+         * @param integrity declared integrity / 선언 무결성
+         * @param nonce element's CSP nonce or null / 요소의 CSP nonce 또는 null
+         * @param parserInserted true when inserted by the parser / 파서 삽입이면 true
+         * @return verified script and its response metadata / 검증한 스크립트와 응답 메타데이터
+         * @throws IOException if a network, origin or policy check fails / 네트워크·오리진·정책 검사에 실패하면 */
+        ScriptText fetchElementScript(String url, boolean module, String cors, String integrity, String nonce, boolean parserInserted) throws IOException;
+
+        /** Tells whether fetch sharing must distinguish CSP metadata.
+         * 가져오기 공유에서 CSP 메타데이터를 구분해야 하는지 알려 준다.
+         * @return true if CSP metadata affects external script requests / CSP 메타데이터가 외부 스크립트 요청에 영향을 주면 true */
+        boolean usesScriptPolicy();
+    }
+
     /**
      * Fetches the text of a script.
      * <p>

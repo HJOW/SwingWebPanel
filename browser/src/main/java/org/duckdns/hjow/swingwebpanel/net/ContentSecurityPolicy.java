@@ -98,12 +98,44 @@ public final class ContentSecurityPolicy {
         if (response.getFailureKind() != FailureKind.NONE) {
             return response;
         }
-        String first = UrlUtil.stripFragment(UrlUtil.normalize(request.getUrl()));
-        String last = UrlUtil.stripFragment(UrlUtil.normalize(response.getFinalUrl()));
-        if (permits(request, first, false) && permits(request, last, !first.equals(last))) {
+        if (permitsResponseAddress(request, response.getFinalUrl())) {
             return response;
         }
         return ResourceResponse.failure(request.getUrl(), FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, "Blocked by Content Security Policy");
+    }
+
+    /** Checks the request and final response addresses without accessing a response body.
+     * 응답 본문에 접근하지 않고 요청 및 최종 응답 주소를 검사한다.
+     * @param request current request / 현재 요청
+     * @param address effective response address / 유효 응답 주소
+     * @return true if both addresses satisfy CSP / 두 주소가 CSP를 충족하면 true */
+    public boolean permitsResponseAddress(ResourceRequest request, String address) {
+        try {
+            String first = UrlUtil.stripFragment(UrlUtil.normalize(request.getUrl()));
+            String last = UrlUtil.stripFragment(UrlUtil.normalize(address));
+            return permits(request, first, false) && permits(request, last, !first.equals(last));
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+    }
+
+    /** Tells whether scripts with different element metadata can have different access.
+     * 스크립트 요소 메타데이터에 따라 접근 판정이 달라질 수 있는지 알려 준다.
+     * @return true for a nonce or strict-dynamic rule / nonce 또는 strict-dynamic 규칙이면 true */
+    public boolean dependsOnScriptMetadata() {
+        // 각 정책의 스크립트 소스 목록에서 요소 메타데이터와 관련한 규칙을 찾는다.
+        for (Map<String, List<String>> policy : policies) {
+            List<String> selected = sources(policy, "script-src-elem");
+            if (selected != null) {
+                // nonce 및 파서 삽입 정보가 없이는 같은 모듈 요청을 안전하게 공유할 수 없다.
+                for (String expression : selected) {
+                    if (expression.regionMatches(true, 0, "'nonce-", 0, 7) || "'strict-dynamic'".equalsIgnoreCase(expression)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** Maps supported Fetch destinations to their most specific directive.

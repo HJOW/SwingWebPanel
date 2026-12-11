@@ -387,17 +387,18 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @throws IOException while pending or on failure / 대기 또는 실패 시
      */
     public LoadedStyleSheet load(String absoluteUrl) throws IOException {
-        return loadStyleSheet(absoluteUrl, null, null);
+        return loadStyleSheet(absoluteUrl, null, null, null);
     }
 
     /** Returns a stylesheet using the owner link's CORS settings. / 소유 링크의 CORS 설정으로 스타일시트를 반환한다.
      * @param absoluteUrl stylesheet address / 스타일시트 주소
      * @param cors CORS mode or null / CORS 모드 또는 null
      * @param integrity stylesheet integrity metadata / 스타일시트 무결성 메타데이터
+     * @param nonce the owning link's CSP nonce / 소유 링크의 CSP nonce
      * @return loaded stylesheet / 읽은 스타일시트
      * @throws IOException while pending or on failure / 대기 또는 실패 시 */
-    LoadedStyleSheet loadStyleSheet(String absoluteUrl, String cors, String integrity) throws IOException {
-        Entry state = entry(absoluteUrl, true, false, cors, integrity);
+    LoadedStyleSheet loadStyleSheet(String absoluteUrl, String cors, String integrity, String nonce) throws IOException {
+        Entry state = entry(absoluteUrl, true, false, cors, integrity, nonce);
         LoadedStyleSheet sheet = state.sheet;
         if (sheet != null) {
             return sheet;
@@ -413,12 +414,13 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @param absoluteUrl stylesheet address / 스타일시트 주소
      * @param cors CORS mode inherited from the link, or null / 링크에서 가져온 CORS 모드 또는 null
      * @param integrity integrity metadata from the stylesheet link / 스타일시트 링크의 무결성 메타데이터
+     * @param nonce the stylesheet link's CSP nonce / 스타일시트 링크의 CSP nonce
      * @param waiter script cancellation token / 스크립트 취소 토큰
      * @return completed stylesheet / 완료된 스타일시트
      * @throws IOException on failure, cancellation or interruption / 실패·취소·인터럽트 시
      */
-    synchronized LoadedStyleSheet awaitStyleSheet(String absoluteUrl, String cors, String integrity, CancelToken waiter) throws IOException {
-        Entry state = entry(absoluteUrl, true, false, cors, integrity);
+    synchronized LoadedStyleSheet awaitStyleSheet(String absoluteUrl, String cors, String integrity, String nonce, CancelToken waiter) throws IOException {
+        Entry state = entry(absoluteUrl, true, false, cors, integrity, nonce);
         // CSS 완료 또는 페이지/스크립트 취소까지 기다리되 취소 토큰은 짧은 간격으로 다시 확인한다.
         while (state.sheet == null && state.error == null && !cancel.isCancelled() && !waiter.isCancelled()) {
             try {
@@ -469,7 +471,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @return state / 상태
      */
     private Entry entry(String url, boolean stylesheet, boolean font, String cors) {
-        return entry(url, stylesheet, font, cors, null);
+        return entry(url, stylesheet, font, cors, null, null);
     }
 
     /** Coalesces a resource with matching origin mode and any stylesheet integrity requirements.
@@ -479,9 +481,10 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @param font true for web fonts / 웹 글꼴이면 true
      * @param cors image or stylesheet CORS settings / 이미지 또는 스타일시트의 CORS 설정
      * @param integrity stylesheet integrity metadata / 스타일시트 무결성 메타데이터
+     * @param nonce stylesheet nonce / 스타일시트 nonce
      * @return a resource entry / 리소스 항목 */
-    private synchronized Entry entry(final String url, final boolean stylesheet, final boolean font, final String cors, final String integrity) {
-        String key = font ? "font:" + url : stylesheet ? sheetKey(url, cors, integrity) : imageKey(url, cors);
+    private synchronized Entry entry(final String url, final boolean stylesheet, final boolean font, String cors, String integrity, String nonce) {
+        String key = font ? "font:" + url : stylesheet ? sheetKey(url, cors, integrity, nonce) : imageKey(url, cors);
         Entry state = entries.get(key);
         if (state != null) {
             return state;
@@ -492,6 +495,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
             state.cors = cors;
         }
         state.integrity = integrity;
+        state.nonce = nonce;
         if (cancel.isCancelled() || url == null || entries.size() >= MAX_ENTRIES) {
             state.fail("Resource cancelled or page resource limit exceeded");
             return state;
@@ -518,9 +522,11 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @param url stylesheet address / 스타일시트 주소
      * @param cors stylesheet mode / 스타일시트 모드
      * @param integrity stylesheet integrity / 스타일시트 무결성
+     * @param nonce stylesheet CSP nonce / 스타일시트 CSP nonce
      * @return stable key / 안정된 키 */
-    private static String sheetKey(String url, String cors, String integrity) {
-        return "css:" + cors + ":" + url + "\n" + SubresourceIntegrity.parse(integrity).identifier();
+    private String sheetKey(String url, String cors, String integrity, String nonce) {
+        return "css:" + cors + ":" + url + "\n" + SubresourceIntegrity.parse(integrity).identifier()
+                + (context.contentSecurityPolicy == null || nonce == null || nonce.length() == 0 ? "" : "\n" + nonce);
     }
 
     /**
@@ -551,7 +557,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
             }
             String cors = target.cors;
             ResourceRequest request = font ? fontRequest(url, "anonymous")
-                    : stylesheet ? stylesheetRequest(url, cors).setIntegrity(target.integrity) : imageRequest(url, cors);
+                    : stylesheet ? stylesheetRequest(url, cors).setIntegrity(target.integrity).setCspMetadata(target.nonce, false) : imageRequest(url, cors);
             ResourceResponse response = consumePreload(request, true);
             if (response == null) {
                 response = fetcher.fetch(request);
@@ -710,7 +716,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @param request prepared request / 준비한 요청
      * @param waiter completion receiver / 완료 받는 쪽
      * @return true if scheduled / 제출되었으면 true */
-    boolean preload(final ResourceRequest request, final PrefetchWaiter waiter) {
+    boolean preload(final ResourceRequest request, PagePreloadCache.Completion waiter) {
         return preloads.start(request, new Callable<ResourceResponse>() {
             /** Fetches a response using the same transport as its consumer. / 소비자와 같은 전송 경로로 응답을 가져온다.
              * @return fetched response / 가져온 응답 */
@@ -730,13 +736,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
                 }
                 return response;
             }
-        }, new PagePreloadCache.Completion() {
-            /** Reports the checked network result to the link. / 검사한 네트워크 결과를 링크에 알린다.
-             * @param response completed response or null for an unexpected failure / 완료 응답. 예기치 않은 실패면 null */
-            public void complete(ResourceResponse response) {
-                waiter.prefetchDone(response != null && response.getFailureKind() == FailureKind.NONE);
-            }
-        });
+        }, waiter);
     }
 
     /**
@@ -1172,6 +1172,8 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         volatile String cors;
         /** Optional stylesheet integrity, set before the worker starts. / 선택 스타일시트 무결성. 작업자가 시작되기 전에 정한다. */
         String integrity;
+        /** The stylesheet's CSP nonce set before loading. / 로딩 전에 설정하는 스타일시트 CSP nonce. */
+        String nonce;
         /** Failure text, null while pending. / 실패 문자열이며 대기 중에는 null. */
         volatile String error;
         /** Receivers of the final image state; guarded by the monitor of the resources. / 최종 이미지 상태를 받을 쪽. 리소스의 모니터로 보호한다. */

@@ -569,6 +569,135 @@ public class EarlyHintsNavigationTest {
         }
     }
 
+    /** Applies each script's nonce and parser insertion state before consuming an early response.
+     * 선행 응답을 소비하기 전에 스크립트별 nonce와 파서 삽입 상태를 적용한다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testFinalScriptPolicyUsesNonceAndParserMetadata() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/classic.js", TestHttpServer.Response.ok("application/javascript", "sessionStorage.setItem('classic','ran')")
+                    .header("Cache-Control", "no-store"));
+            server.routeFixed("/blocked.js", TestHttpServer.Response.ok("application/javascript", "sessionStorage.setItem('blocked','ran')")
+                    .header("Cache-Control", "no-store"));
+            server.routeFixed("/module.js", TestHttpServer.Response.ok("application/javascript", "sessionStorage.setItem('module','ran')")
+                    .header("Cache-Control", "no-store"));
+            server.routeFixed("/dynamic.js", TestHttpServer.Response.ok("application/javascript", "sessionStorage.setItem('dynamic','ran')")
+                    .header("Cache-Control", "no-store"));
+            server.route("/script-policy", new TestHttpServer.Handler() {
+                /** Stages a permitted classic and a parser script that the final CSP denies.
+                 * 최종 CSP가 허용할 일반 스크립트와 거부할 파서 스크립트를 준비한다.
+                 * @param request main navigation / 주 탐색
+                 * @return final document with different script policies / 스크립트별 정책 결과가 다른 최종 문서
+                 * @throws Exception if the HTTP fixture fails / HTTP 시험 환경에 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    request.sendInformational("103 Early Hints", "Link: </classic.js" + SCRIPT, "Link: </blocked.js" + SCRIPT);
+                    if (!server.awaitRequests(3, 10000)) {
+                        return new TestHttpServer.Response(500);
+                    }
+                    return TestHttpServer.Response.html("<script nonce=valid>document.addEventListener('error',function(e){"
+                            + "if(e.target.id)sessionStorage.setItem(e.target.id,e.type);},true);"
+                            + "var dynamic=document.createElement('script');dynamic.src='/dynamic.js';document.head.appendChild(dynamic);</script>"
+                            + "<script id=deniedClassic src=/blocked.js></script><script nonce=valid src=/classic.js></script>"
+                            + "<script id=deniedModule type=module src=/module.js></script>"
+                            + "<script nonce=valid type=module src=/module.js></script>")
+                            .header("Content-Security-Policy", "script-src 'nonce-valid' 'strict-dynamic'");
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/script-policy"));
+            FrameTestSupport.awaitStored(panel, "classic", "ran");
+            FrameTestSupport.awaitStored(panel, "dynamic", "ran");
+            FrameTestSupport.awaitStored(panel, "module", "ran");
+            FrameTestSupport.awaitStored(panel, "deniedClassic", "error");
+            FrameTestSupport.awaitStored(panel, "deniedModule", "error");
+            Check.isNull(WorkerTestSupport.value(panel, "blocked"), "unauthorized parser script cannot execute the early body");
+            Check.equal(1, server.count("/classic.js"), "the nonce-authorized classic uses its early response once");
+            Check.equal(1, server.count("/blocked.js"), "the denied classic makes no final request");
+            Check.equal(1, server.count("/module.js"), "invalid module metadata cannot replace the allowed request");
+            Check.equal(1, server.count("/dynamic.js"), "strict-dynamic permits the dynamic script");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Reports load or error to actual Link elements according to the final policy.
+     * 실제 Link 요소에 최종 정책에 따른 load 또는 error를 알린다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testFinalContentPolicyRechecksLinkEvents() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        final TestHttpServer cross = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            String image = "<svg xmlns='http://www.w3.org/2000/svg' width='2' height='2'/>";
+            server.routeFixed("/good.svg", TestHttpServer.Response.ok("image/svg+xml", image).header("Cache-Control", "no-store"));
+            cross.routeFixed("/bad.svg", TestHttpServer.Response.ok("image/svg+xml", image).header("Cache-Control", "no-store"));
+            cross.start();
+            server.routeFixed("/jump.svg", TestHttpServer.Response.redirect(302, cross.url("/bad.svg")));
+            server.route("/link-events", new TestHttpServer.Handler() {
+                /** Stages two images and supplies events for their final declarations.
+                 * 이미지 두 개를 준비하고 최종 선언이 이벤트를 받을 문서를 보낸다.
+                 * @param request main navigation / 주 탐색
+                 * @return final links and policy / 최종 링크와 정책
+                 * @throws Exception if sending or waiting fails / 전송이나 대기에 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    request.sendInformational("103 Early Hints", "Link: </good.svg>; rel=preload; as=image",
+                            "Link: </jump.svg>; rel=preload; as=image");
+                    if (!server.awaitRequests(3, 10000) || !cross.awaitRequests(1, 10000)) {
+                        return new TestHttpServer.Response(500);
+                    }
+                    return TestHttpServer.Response.html("<script>function record(e){if(e.target.id)"
+                            + "sessionStorage.setItem(e.target.id,e.type+':'+e.isTrusted);}"
+                            + "document.addEventListener('load',record,true);document.addEventListener('error',record,true);</script>"
+                            + "<link id=allowed rel=preload as=image href=/good.svg><link id=redirected rel=preload as=image href=/jump.svg>"
+                            + "<link id=direct rel=preload as=image href='" + cross.url("/bad.svg") + "'>")
+                            .header("Content-Security-Policy", "img-src 'self'");
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/link-events"));
+            FrameTestSupport.awaitStored(panel, "allowed", "load:true");
+            FrameTestSupport.awaitStored(panel, "redirected", "error:true");
+            FrameTestSupport.awaitStored(panel, "direct", "error:true");
+            Check.equal(1, server.count("/good.svg"), "allowed event observes the staged response");
+            Check.equal(1, server.count("/jump.svg"), "link reports its known redirect without refetching");
+            Check.equal(1, cross.count("/bad.svg"), "the final blocked links never reach the cross-origin server");
+        } finally {
+            panel.dispose();
+            server.stop();
+            cross.stop();
+        }
+    }
+
+    /** Applies CSP nonce changes to a stylesheet and leaves imports to their own source checks.
+     * 스타일시트의 CSP nonce 변경을 적용하고 import는 고유 소스 조건을 검사한다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testFinalStylesheetNonceChanges() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/nonce.css", TestHttpServer.Response.ok("text/css", "@import '/import.css';#probe{width:155px}")
+                    .header("Cache-Control", "no-store"));
+            server.routeFixed("/import.css", TestHttpServer.Response.ok("text/css", "div{height:99px}"));
+            server.routeFixed("/nonce-style", TestHttpServer.Response.html("<link id=sheet rel=stylesheet nonce=valid href=/nonce.css>"
+                    + "<div id=probe></div><script>var probe=document.getElementById('probe');"
+                    + "sessionStorage.setItem('before',getComputedStyle(probe).width);"
+                    + "onload=function(){document.getElementById('sheet').removeAttribute('nonce');"
+                    + "setInterval(function(){if(getComputedStyle(probe).width!=='155px')sessionStorage.setItem('after','removed')},10);};"
+                    + "</script>").header("Content-Security-Policy", "style-src 'nonce-valid'"));
+            server.start();
+            panel.setPage(server.url("/nonce-style"));
+            FrameTestSupport.awaitStored(panel, "before", "155px");
+            FrameTestSupport.awaitStored(panel, "after", "removed");
+            Check.equal(1, server.count("/nonce.css"), "only the link with the valid nonce uses the stylesheet");
+            Check.equal(0, server.count("/import.css"), "an import does not inherit the link's nonce");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Registers a no-store script so the HTTP cache cannot conceal duplicate requests.
      * HTTP 캐시가 중복 요청을 숨기지 못하도록 no-store 스크립트를 등록한다.
      * @param server loopback server / 루프백 서버

@@ -169,14 +169,18 @@ final class ScriptLoads {
      * @param module true for a module / 모듈이면 true
      * @param cors explicit script CORS settings or null / 스크립트의 명시적 CORS 설정 또는 null
      * @param integrity integrity attribute or null / 무결성 속성 또는 null
+     * @param nonce CSP nonce attribute or null / CSP nonce 속성 또는 null
+     * @param parserInserted whether this element came from the parser / 파서에서 삽입한 요소인지 여부
      * @return the load / 로드 */
     Load start(final ScriptSource source, String url, Object tag, boolean queued, final boolean background, boolean module, final String cors,
-            final String integrity) {
+            final String integrity, final String nonce, final boolean parserInserted) {
         final Load load = new Load(url, tag, queued);
         load.module = module;
         boolean credentials = "use-credentials".equals(cors);
         load.credentials = credentials;
         final SubresourceIntegrity required = SubresourceIntegrity.parse(integrity);
+        final ScriptSource.WithElementMetadata elementSource = source instanceof ScriptSource.WithElementMetadata
+                ? (ScriptSource.WithElementMetadata) source : null;
         if (source == null) {
             complete(load, null, new IOException("scripts cannot be loaded"));
             return load;
@@ -192,6 +196,10 @@ final class ScriptLoads {
             // 같은 모듈을 이미 가져오고 있거나 가져왔으면 새로 요청하지 않고 그 결과를 공유한다.
             if (module) {
                 String mapKey = url + (credentials ? "|credentials|" : "|same-origin|") + required.identifier();
+                // CSP가 있는 문서의 모듈은 같은 URL이어도 nonce 및 파서 삽입 조건이 다르면 결과를 공유하지 않는다.
+                if (elementSource != null && elementSource.usesScriptPolicy()) {
+                    mapKey += "|" + parserInserted + "|" + (nonce == null ? "" : nonce);
+                }
                 Load leader = moduleMap.get(mapKey);
                 if (leader == null) {
                     moduleMap.put(mapKey, load);
@@ -234,8 +242,10 @@ final class ScriptLoads {
                         complete(load, null, new IOException("page closed"));
                         return;
                     }
-                    // 무결성을 지정한 진입점은 검증할 수 있는 공급자에서만 읽는다.
-                    if (required.hasMetadata()) {
+                    // 마크업 공급자가 있으면 무결성과 CSP 조건을 함께 전달한다.
+                    if (elementSource != null) {
+                        complete(load, elementSource.fetchElementScript(load.url, load.module, cors, integrity, nonce, parserInserted), null);
+                    } else if (required.hasMetadata()) {
                         if (load.module && source instanceof ModuleScriptSource.WithEntryIntegrity) {
                             complete(load, ((ModuleScriptSource.WithEntryIntegrity) source)
                                     .fetchEntryWithIntegrity(load.url, load.credentials, integrity), null);

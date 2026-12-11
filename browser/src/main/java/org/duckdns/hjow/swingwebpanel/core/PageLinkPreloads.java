@@ -15,7 +15,9 @@ import org.duckdns.hjow.swingwebpanel.html.LinkAttributeValues;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
+import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
+import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
 import org.duckdns.hjow.swingwebpanel.net.SchemePolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
@@ -92,7 +94,7 @@ final class PageLinkPreloads {
             ResourceRequest request = typedRequest(responseUrl, responseUrl, hint.address, hint.get("as"), hint.get("type"), hint.get("integrity"),
                     headerCors(hint), null, null, null);
             // 정보 응답 정책이 주소를 막으면 선행 항목을 만들지 않는다. 이후 문서가 자체 정책으로 판정한다.
-            if (request != null && (policy == null || policy.permits(request, request.getUrl(), false))) {
+            if (request != null && permits(policy, request)) {
                 request.setContentSecurityPolicy(policy);
                 register(request, PagePreloadCache.declarationKey(request));
             }
@@ -137,7 +139,7 @@ final class PageLinkPreloads {
             String sizes = hint.get("imagesizes");
             ResourceRequest request = typedRequest(responseUrl, document.getUrl(), hint.address, hint.get("as"), hint.get("type"), hint.get("integrity"),
                     headerCors(hint), sizes == null ? null : hint.get("imagesrcset"), sizes, hint.get("referrerpolicy"));
-            if (request != null) {
+            if (request != null && permits(request.getContentSecurityPolicy(), request)) {
                 register(request, PagePreloadCache.declarationKey(request));
             }
         }
@@ -203,12 +205,38 @@ final class PageLinkPreloads {
         if (request == null) {
             return;
         }
-        String key = PagePreloadCache.declarationKey(request);
-        Status status = register(request, key);
-        if (status != null) {
-            Link old = previous.get(element);
-            links.put(element, old != null && old.status == status ? old : new Link(key, status));
+        String preloadKey = PagePreloadCache.declarationKey(request);
+        String key = eventKey(preloadKey, request, element);
+        Link old = previous.get(element);
+        if (old != null && old.key.equals(key)) {
+            links.put(element, old);
+            return;
         }
+        // 최종 문서가 막은 선언은 독립적으로 오류를 보내고 다른 선언에서 쓸 선행 상태는 교체하지 않는다.
+        Status status = permits(request.getContentSecurityPolicy(), request) ? register(request, preloadKey) : new Status(new Outcome(null));
+        if (status != null) {
+            links.put(element, new Link(key, status));
+        }
+    }
+
+    /** Checks a declaration against the policy before it is added to the shared preload cache.
+     * 공유 선행 응답 캐시에 등록하기 전에 선언을 정책으로 검사한다.
+     * @param policy the applicable policy or null / 적용 정책 또는 null
+     * @param request typed preload request / 목적별 선행 요청
+     * @return true when the declaration is allowed / 선언이 허용되면 true */
+    private static boolean permits(ContentSecurityPolicy policy, ResourceRequest request) {
+        return policy == null || policy.permits(request, request.getUrl(), false);
+    }
+
+    /** Distinguishes a changed nonce on a link that is subject to CSP.
+     * CSP 적용 링크의 nonce 변경을 구분한다.
+     * @param preloadKey shared response key / 공유 응답 키
+     * @param request typed preload request / 목적별 선행 요청
+     * @param element link element / 링크 요소
+     * @return event binding key / 이벤트 연결 키 */
+    private static String eventKey(String preloadKey, ResourceRequest request, Element element) {
+        String nonce = element.getAttribute("nonce");
+        return request.getContentSecurityPolicy() == null || nonce == null ? preloadKey : preloadKey + "\n" + nonce;
     }
 
     /** Starts an eligible request once for all corresponding declarations. / 적용 가능한 요청을 같은 선언 전체에 대해 한 번 시작한다.
@@ -218,21 +246,21 @@ final class PageLinkPreloads {
     private Status register(ResourceRequest request, String key) {
         Status status = requests.get(key);
         if (status == null && requests.size() < MAX_REQUESTS) {
-            final Status pending = new Status();
+            final Status pending = new Status(null);
             status = pending;
             requests.put(key, pending);
-            if (!resources.preload(request, new PageResources.PrefetchWaiter() {
+            if (!resources.preload(request, new PagePreloadCache.Completion() {
                 /** Records the terminal result and requests a document pass. / 완료 결과를 기록하고 문서 처리를 요청한다.
-                 * @param success true for a fetched response / 응답을 가져왔으면 true */
-                public void prefetchDone(boolean success) {
-                    pending.result = Boolean.valueOf(success);
+                 * @param response completed response or null / 완료 응답 또는 null */
+                public void complete(ResourceResponse response) {
+                    pending.result = new Outcome(response);
                     Runnable notify = changed;
                     if (!closed && notify != null) {
                         notify.run();
                     }
                 }
             })) {
-                status.result = Boolean.FALSE;
+                status.result = new Outcome(null);
             }
         }
         return status;
@@ -246,9 +274,11 @@ final class PageLinkPreloads {
                 || !ExternalLink.matchesMedia(element, media)) {
             return null;
         }
-        return typedRequest(document.getBaseUri(), document.getUrl(), element.getAttribute("href"), element.getAttribute("as"), element.getAttribute("type"),
+        ResourceRequest request = typedRequest(document.getBaseUri(), document.getUrl(), element.getAttribute("href"), element.getAttribute("as"),
+                element.getAttribute("type"),
                 element.getAttribute("integrity"), ExternalLink.cors(element), element.getAttribute("imagesrcset"),
                 element.getAttribute("imagesizes"), element.getAttribute("referrerpolicy"));
+        return request == null ? null : request.setCspMetadata(element.getAttribute("nonce"), false);
     }
 
     /** Configures a preload from eligible markup or header options. / 적용 가능한 마크업 또는 헤더 옵션으로 선행 요청을 구성한다.
@@ -341,11 +371,11 @@ final class PageLinkPreloads {
                     return;
                 }
                 ResourceRequest request = requestFor(element);
-                if (request == null || !link.key.equals(PagePreloadCache.declarationKey(request))) {
+                if (request == null || !link.key.equals(eventKey(PagePreloadCache.declarationKey(request), request, element))) {
                     link.eventQueued = false;
                     return;
                 }
-                Event event = new Event(link.status.result.booleanValue() ? "load" : "error", false, false);
+                Event event = new Event(link.status.result.permits(request) ? "load" : "error", false, false);
                 if (scripts == null) {
                     element.dispatchTrustedEvent(event);
                 } else {
@@ -363,10 +393,33 @@ final class PageLinkPreloads {
     /** Request result shared by all declarations of the same typed key. / 같은 목적 키의 선언들이 공유하는 요청 결과. */
     private static final class Status {
         /** Null until the fetch completes. / 요청이 완료될 때까지 null. */
-        volatile Boolean result;
+        volatile Outcome result;
 
-        /** Creates a pending result. / 대기 결과를 만든다. */
-        Status() {
+        /** Creates a pending or rejected result. / 대기 또는 거부 결과를 만든다.
+         * @param result null for a pending result / 대기 결과이면 null */
+        Status(Outcome result) {
+            this.result = result;
+        }
+    }
+
+    /** Keeps the effective successful address without retaining the response bytes.
+     * 응답 바이트를 보관하지 않고 성공 응답의 유효 주소만 유지한다. */
+    private static final class Outcome {
+        /** Effective URL on success, null on failure. / 성공 시 유효 URL. 실패 시 null. */
+        private final String finalUrl;
+
+        /** Copies the information needed to check a link's terminal event. / 링크 최종 이벤트에 필요한 정보를 복사한다.
+         * @param response completed response or null / 완료 응답 또는 null */
+        Outcome(ResourceResponse response) {
+            finalUrl = response != null && response.getFailureKind() == FailureKind.NONE ? response.getFinalUrl() : null;
+        }
+
+        /** Applies the final document's policy to a successful preload. / 성공한 선행 응답에 최종 문서의 정책을 적용한다.
+         * @param request actual declaration request / 실제 선언 요청
+         * @return true if it may observe a successful result / 성공 결과를 관찰해도 되면 true */
+        boolean permits(ResourceRequest request) {
+            ContentSecurityPolicy policy = request.getContentSecurityPolicy();
+            return finalUrl != null && (policy == null || policy.permitsResponseAddress(request, finalUrl));
         }
     }
 
