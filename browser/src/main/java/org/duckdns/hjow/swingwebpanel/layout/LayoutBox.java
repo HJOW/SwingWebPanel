@@ -191,6 +191,8 @@ public final class LayoutBox {
 
     /** Paired rows and columns of an atomic ruby group, or null. 원자적 루비 묶음의 대응하는 수준과 열. 루비 묶음이 아니면 null. */
     RubyLayout ruby;
+    /** The ruby level style used to align an authored base or reading box. 작성자가 지정한 기반이나 주석 상자 정렬에 쓰는 루비 수준의 스타일. */
+    ComputedStyle rubyAlignmentParent;
 
     /** Whether this box is inside a ruby annotation, where forced line breaks are suppressed. 강제 줄바꿈을 억제하는 루비 주석 안의 상자인지 여부. */
     boolean rubyAnnotation;

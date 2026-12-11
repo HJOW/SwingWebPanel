@@ -429,6 +429,30 @@ public final class RubyLayoutTest {
         return -1;
     }
 
+    /** Checks vertical alignment on a ruby container and on its independently aligned levels. 바깥 루비와 각 수준의 세로 기준선 정렬을 확인한다. */
+    public void testRubyBaselineRelativeAlignment() {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:24px monospace'><ruby style='ruby-merge:merge'>"
+                + "<rb id='base' style='line-height:32px'>A</rb><rb id='up' style='line-height:32px;vertical-align:25%'>B</rb>"
+                + "<rtc><rt id='task'>one</rt><rt id='down' style='vertical-align:-3px'>two</rt></rtc></ruby><br>"
+                + "<span id='outside'>X</span><ruby id='raised' style='vertical-align:6px'>C<rt>read</rt></ruby>"
+                + "<ruby id='top' style='vertical-align:top'>D<rt>text</rt></ruby>"
+                + "<ruby id='bottom' style='vertical-align:bottom'>E<rt>label</rt></ruby></div>", 350);
+        LayoutBox base = LayoutTestSupport.box(result, "base");
+        LayoutBox up = LayoutTestSupport.box(result, "up");
+        LayoutBox task = LayoutTestSupport.box(result, "task");
+        LayoutBox down = LayoutTestSupport.box(result, "down");
+        Check.near(8, base.getBaseline() - up.getBaseline(), 0.01, "base shift uses its own 32px line height");
+        Check.near(3, down.getBaseline() - task.getBaseline(), 0.01, "annotation shift is independent of the base shift");
+        Check.isTrue(down.getY() + down.getHeight() <= up.getY() + 0.01, "the shifted annotation and base still have separate levels");
+        LayoutBox outside = result.getBoxes(LayoutTestSupport.box(result, "outside").getNode().getFirstChild()).get(0);
+        LayoutBox raised = result.getBoxes(LayoutTestSupport.box(result, "raised").getNode().getFirstChild()).get(0);
+        LayoutBox top = result.getBoxes(LayoutTestSupport.box(result, "top").getNode().getFirstChild()).get(0);
+        LayoutBox bottom = result.getBoxes(LayoutTestSupport.box(result, "bottom").getNode().getFirstChild()).get(0);
+        Check.near(6, outside.getBaseline() - raised.getBaseline(), 0.01, "the outer ruby shift is applied only once");
+        Check.near(outside.getBaseline(), top.getBaseline(), 0.01, "top does not displace a ruby container");
+        Check.near(outside.getBaseline(), bottom.getBaseline(), 0.01, "bottom does not displace a ruby container");
+    }
+
     /** Checks paint and line height on ruby units and layout-only level containers. 루비 단위와 수준 컨테이너의 그리기 및 줄 높이를 확인한다. */
     public void testStyledRubyUnitAndLevel() {
         RenderedPage page = RenderTestSupport.page("<ruby style='font-size:24px'><rbc>"

@@ -504,6 +504,54 @@ final class InlineLayouter {
         boolean closed;
     }
 
+    /**
+     * Resolves <code>vertical-align</code> of a box: the shift relative to the parent baseline and the alignment kind.
+     * <p>
+     * 상자의 <code>vertical-align</code> 을 푼다: 부모 기준선에 대한 이동량과 정렬 종류.
+     *
+     * @param s       style of the box / 상자의 스타일
+     * @param top     extent above the own baseline / 자기 기준선 위쪽 범위
+     * @param bottom  extent below the own baseline (negative) / 자기 기준선 아래쪽 범위(음수)
+     * @param pAsc    ascent of the parent / 부모 ascent
+     * @param pDesc   descent of the parent / 부모 descent
+     * @param pSize   font size of the parent / 부모 글꼴 크기
+     * @param ownLh   line height of the box (base of percentages) / 상자의 줄 높이(백분율 기준)
+     * @return array of shift and kind / 이동량과 종류 배열
+     */
+    static double[] alignment(ComputedStyle s, double top, double bottom, double pAsc, double pDesc, double pSize, double ownLh) {
+        String k = Css.kw(s, Prop.VERTICAL_ALIGN);
+        if ("top".equals(k)) {
+            return new double[] { 0, 1 };
+        }
+        if ("bottom".equals(k)) {
+            return new double[] { 0, 2 };
+        }
+        if ("sub".equals(k)) {
+            return new double[] { -(pSize / 5 + 1), 0 };
+        }
+        if ("super".equals(k)) {
+            return new double[] { pSize / 3 + 1, 0 };
+        }
+        if ("text-top".equals(k)) {
+            return new double[] { pAsc - top, 0 };
+        }
+        if ("text-bottom".equals(k)) {
+            return new double[] { -pDesc - bottom, 0 };
+        }
+        if ("middle".equals(k)) {
+            return new double[] { pSize * 0.25 - (top + bottom) / 2, 0 };
+        }
+        // 이전 HTML 의 align=middle/center 용 키워드: 상자의 세로 가운데를 부모의 기준선에 둔다(x 높이의 절반을 더하지 않는 middle).
+        if ("-webkit-baseline-middle".equals(k)) {
+            return new double[] { -(top + bottom) / 2, 0 };
+        }
+        if (k.length() == 0) {
+            double v = s.resolve(Prop.VERTICAL_ALIGN, ownLh);
+            return new double[] { Double.isNaN(v) ? 0 : v, 0 };
+        }
+        return new double[] { 0, 0 };
+    }
+
     /** The state of one inline formatting run. 인라인 서식 한 번의 상태. */
     private final class Flow {
         /** The block container. 블록 컨테이너. */
@@ -2423,57 +2471,13 @@ final class InlineLayouter {
             double top = m[0] + hl;
             double bottom = -(m[1] + hl);
             double[] rel = alignment(proto.style, top, bottom, pmet[0], pmet[1], ps.fontSizePx(), m[2]);
+            if (proto.style.isKeyword(Prop.DISPLAY, "ruby")) {
+                // 루비 컨테이너에서 top과 bottom을 기준선에 대한 이동 없음으로 처리한다.
+                rel[1] = 0;
+            }
             r = new double[] { parent[0] + rel[0], top, bottom, rel[1] };
             memo.put(proto, r);
             return r;
-        }
-
-        /**
-         * Resolves <code>vertical-align</code> of a box: the shift relative to the parent baseline and the alignment kind.
-         * <p>
-         * 상자의 <code>vertical-align</code> 을 푼다: 부모 기준선에 대한 이동량과 정렬 종류.
-         *
-         * @param s       style of the box / 상자의 스타일
-         * @param top     extent above the own baseline / 자기 기준선 위쪽 범위
-         * @param bottom  extent below the own baseline (negative) / 자기 기준선 아래쪽 범위(음수)
-         * @param pAsc    ascent of the parent / 부모 ascent
-         * @param pDesc   descent of the parent / 부모 descent
-         * @param pSize   font size of the parent / 부모 글꼴 크기
-         * @param ownLh   line height of the box (base of percentages) / 상자의 줄 높이(백분율 기준)
-         * @return array of shift and kind / 이동량과 종류 배열
-         */
-        double[] alignment(ComputedStyle s, double top, double bottom, double pAsc, double pDesc, double pSize, double ownLh) {
-            String k = Css.kw(s, Prop.VERTICAL_ALIGN);
-            if ("top".equals(k)) {
-                return new double[] { 0, 1 };
-            }
-            if ("bottom".equals(k)) {
-                return new double[] { 0, 2 };
-            }
-            if ("sub".equals(k)) {
-                return new double[] { -(pSize / 5 + 1), 0 };
-            }
-            if ("super".equals(k)) {
-                return new double[] { pSize / 3 + 1, 0 };
-            }
-            if ("text-top".equals(k)) {
-                return new double[] { pAsc - top, 0 };
-            }
-            if ("text-bottom".equals(k)) {
-                return new double[] { -pDesc - bottom, 0 };
-            }
-            if ("middle".equals(k)) {
-                return new double[] { pSize * 0.25 - (top + bottom) / 2, 0 };
-            }
-            // 이전 HTML 의 align=middle/center 용 키워드: 상자의 세로 가운데를 부모의 기준선에 둔다(x 높이의 절반을 더하지 않는 middle).
-            if ("-webkit-baseline-middle".equals(k)) {
-                return new double[] { -(top + bottom) / 2, 0 };
-            }
-            if (k.length() == 0) {
-                double v = s.resolve(Prop.VERTICAL_ALIGN, ownLh);
-                return new double[] { Double.isNaN(v) ? 0 : v, 0 };
-            }
-            return new double[] { 0, 0 };
         }
 
         /**
@@ -2625,7 +2629,9 @@ final class InlineLayouter {
                     double[] pv = owner == null ? new double[] { 0, 0, 0, 0 } : vm(owner, memo);
                     double[] pmet = metricsOf(owner);
                     ComputedStyle ps = owner == null ? bs : owner.style;
-                    double[] rel = alignment(ab.style, above, -below, pmet[0], pmet[1], ps.fontSizePx(), ab.height);
+                    // 루비 묶음은 실제 둘러싼 인라인의 이동만 사용한다. 익명 내부 묶음에서는 한 번 더 이동하지 않는다.
+                    double[] rel = ab.ruby == null ? alignment(ab.style, above, -below, pmet[0], pmet[1], ps.fontSizePx(), ab.height)
+                            : new double[] { 0, 0 };
                     double[] av = new double[] { pv[0] + rel[0], above, -below, rel[1] };
                     atomicVm.put(ab, av);
                     if (av[3] == 0) {

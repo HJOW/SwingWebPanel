@@ -644,6 +644,7 @@ final class RubyLayout {
         box.parentFrame = original.parentFrame;
         box.inlineLevel = original.inlineLevel;
         box.rubyAnnotation = original.rubyAnnotation;
+        box.rubyAlignmentParent = original.rubyAlignmentParent;
         box.bfcRoot = original.bfcRoot;
         box.decoration = original.decoration;
         box.posKind = original.posKind;
@@ -941,6 +942,7 @@ final class RubyLayout {
         int count = positions.length - 1;
         int rightmost = metrics.rtl ? 0 : count - 1;
         group.width = positions[count];
+        double[] decorationBaselines = levelDecorations == null && baseDecorations.isEmpty() ? null : new double[sideStart];
         double top = 0;
         // 줄 위쪽 주석, 기반, 줄 아래쪽 주석 순서로 배치한다.
         for (int level = 0; level < sideStart; level++) {
@@ -1006,15 +1008,20 @@ final class RubyLayout {
                 double baseline = BlockLayouter.firstBaseline(box);
                 box.baseline = Double.isNaN(baseline) ? box.height : baseline;
                 box.lx = left + (right - left - width) / 2 + box.marginLeft;
-                above = Math.max(above, box.marginTop + box.baseline);
-                below = Math.max(below, box.height - box.baseline + box.marginBottom);
+                // 수준의 기준선을 원점으로 삼아 단위가 올라가거나 내려간 양도 줄 공간에 포함한다.
+                box.ly = -box.baseline - baselineShift(box);
+                above = Math.max(above, box.marginTop - box.ly);
+                below = Math.max(below, box.height + box.ly + box.marginBottom);
             }
             double baseline = top + above;
-            // 수준의 내용이 서로 다른 글꼴을 써도 같은 기준선을 공유하게 한다.
+            // 각 단위의 상대 이동을 유지하면서 공통 기준선을 실제 위치로 옮긴다.
             for (LayoutBox box : row) {
                 if (box != null && (!trimGap || keepsSpace(box))) {
-                    box.ly = baseline - box.baseline;
+                    box.ly += baseline;
                 }
+            }
+            if (decorationBaselines != null) {
+                decorationBaselines[level] = baseline;
             }
             if (level == baseRow) {
                 group.baseline = baseline;
@@ -1022,7 +1029,9 @@ final class RubyLayout {
             top = baseline + below;
         }
         group.height = top;
-        addLevelDecorations(group, metrics, trimGap);
+        if (decorationBaselines != null) {
+            addLevelDecorations(group, metrics, decorationBaselines, trimGap);
+        }
         if (metrics.sideWidths != null) {
             layoutSides(layouter, group, metrics);
         }
@@ -1035,16 +1044,37 @@ final class RubyLayout {
     }
 
     /**
+     * Resolves the baseline-relative shift of an authored ruby unit in its level's font metrics.
+     * 명시적 루비 단위의 기준선 상대 이동을 해당 수준의 글꼴 메트릭으로 계산한다.
+     * @param box the measured base or annotation / 크기를 잰 기반 또는 주석
+     * @return the upward baseline shift / 기준선의 위쪽 이동량
+     */
+    private static double baselineShift(LayoutBox box) {
+        ComputedStyle parent = box.rubyAlignmentParent;
+        String align = Css.kw(box.style, Prop.VERTICAL_ALIGN);
+        if (parent == null || "baseline".equals(align) || "top".equals(align) || "bottom".equals(align)) {
+            return 0;
+        }
+        double[] parentFont = FontResolver.metrics(FontResolver.resolve(parent, null));
+        double lineHeight = box.style.lineHeightPx();
+        if (Double.isNaN(lineHeight)) {
+            // normal은 단위 글꼴의 높이를 백분율 기준으로 쓴다.
+            double[] font = FontResolver.metrics(FontResolver.resolve(box.style, null));
+            lineHeight = font[0] + font[1] + font[2];
+        }
+        return InlineLayouter.alignment(box.style, box.baseline, box.baseline - box.height, parentFont[0], parentFont[1], parent.fontSizePx(),
+                lineHeight)[0];
+    }
+
+    /**
      * Attaches paint-only lines covering decorated interlinear levels without changing the dimensions of the group.
      * 묶음의 치수를 바꾸지 않고 장식을 지정한 줄 위·아래 수준 전체에 그리기 전용 선을 붙인다.
      * @param group the paired group / 대응 묶음
      * @param columns measured base column edges / 측정한 기반 열 경계
+     * @param baselines fixed baselines of the interlinear levels / 줄 위와 아래 수준의 기준선
      * @param trimGap whether collapsed gap boxes were omitted / 접힌 공백 상자를 뺐는지 여부
      */
-    private void addLevelDecorations(LayoutBox group, Columns columns, boolean trimGap) {
-        if (levelDecorations == null && baseDecorations.isEmpty()) {
-            return;
-        }
+    private void addLevelDecorations(LayoutBox group, Columns columns, double[] baselines, boolean trimGap) {
         // 같은 수준에 놓인 단위 사이를 포함해 원래 선의 시작과 끝을 정한다.
         for (int source = 0; source < levelOrder.length; source++) {
             ComputedStyle style = levelDecorations == null ? null : levelDecorations[source];
@@ -1055,7 +1085,7 @@ final class RubyLayout {
             }
             double start = Double.POSITIVE_INFINITY;
             double end = Double.NEGATIVE_INFINITY;
-            double baseline = 0;
+            double baseline = baselines[level];
             double ascent = 0;
             double descent = 0;
             // 주석이 숨겨졌거나 줄 끝에서 접혔으면 장식 범위에 넣지 않는다.
@@ -1063,7 +1093,6 @@ final class RubyLayout {
                 if (box != null && (!trimGap || keepsSpace(box))) {
                     start = Math.min(start, box.lx);
                     end = Math.max(end, box.lx + box.width);
-                    baseline = box.ly + box.baseline;
                     double[] metrics = FontResolver.metrics(FontResolver.resolve(box.style, null));
                     ascent = Math.max(ascent, metrics[0]);
                     descent = Math.max(descent, metrics[1]);

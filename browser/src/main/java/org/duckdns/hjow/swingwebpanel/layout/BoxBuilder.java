@@ -1321,6 +1321,7 @@ final class BoxBuilder {
      */
     private LayoutBox[] rubyRow(RubyPairing.Segment segment, RubyPairing.Level level, int first, int count, int decoration, int depth, boolean annotation, boolean side) {
         LayoutBox[] row = new LayoutBox[count];
+        ComputedStyle levelStyle = styles.getStyle(level.container);
         // 대응 위치에 실제 단위가 있는 열만 상자를 만든다. 명시적 빈 요소는 상자를 갖는다.
         for (int i = 0; i < count; i++) {
             RubyPairing.Unit unit = level.at(segment.columns.get(first + i));
@@ -1342,6 +1343,7 @@ final class BoxBuilder {
             box.rubyAnnotation = annotation;
             box.decoration = decoration | Css.decoration(style);
             if (element != null) {
+                box.rubyAlignmentParent = levelStyle;
                 initPosition(box, style, false);
                 fillPositioned(box, element, depth, false);
             } else if (unit.whitespace && Css.collapsesSpaces(style)) {
