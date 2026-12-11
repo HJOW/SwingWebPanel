@@ -1,0 +1,169 @@
+package org.duckdns.hjow.swingwebpanel.video.vp9;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.Arrays;
+import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/** Verifies Profile 0 packet framing with libvpx output. / libvpx 출력의 Profile 0 패킷 경계를 검증한다. */
+public final class Vp9PacketTest {
+
+    /** Creates the test suite. / 시험 모음을 만든다. */
+    public Vp9PacketTest() {
+    }
+
+    /** Checks the libvpx stream through decode order and a later independent key frame.
+     * libvpx 스트림의 복호 순서와 이후의 독립 키 프레임을 검증한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testLibvpxPackets() throws Exception {
+        byte[] data = fixture();
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
+        Check.equal("V_VP9", track.getCodecId(), "track codec");
+        Check.equal(30, track.getFrameCount(), "WebM packet count");
+        Vp9FrameHeader.Size[] slots = new Vp9FrameHeader.Size[8];
+        int keyCount = 0;
+        for (int i = 0; i < track.getFrameCount(); i++) { // 각 패킷의 프레임과 참조 갱신을 검증한다.
+            byte[] frame = payload(data, track, i);
+            Vp9Packet packet = Vp9Packet.parse(frame);
+            Check.equal(1, packet.count(), "one coded frame in each fixture packet");
+            Vp9FrameHeader result = header(frame, slots);
+            Check.equal(track.isKeyFrame(i), result.key, "codec and container key flags");
+            Check.equal(64, result.size.width, "coded width");
+            Check.equal(48, result.size.height, "coded height");
+            Check.equal(64, result.size.renderWidth, "render width");
+            Check.equal(48, result.size.renderHeight, "render height");
+            Check.isTrue(result.show && result.compressedEnd > result.compressedStart, "display frame with compressed partition");
+            Check.equal(result.compressedEnd, result.tileStarts[0], "start of its sole tile");
+            Check.equal(frame.length, result.tileEnds[0], "end of its sole tile");
+            result.refreshReferences(slots);
+            if (result.key) {
+                keyCount++;
+            }
+        }
+        Check.equal(2, keyCount, "two independently coded groups");
+        slots = new Vp9FrameHeader.Size[8];
+        Vp9FrameHeader later = header(payload(data, track, 15), slots);
+        Check.isTrue(later.key, "a clean decoder can seek to the next key frame");
+        later.refreshReferences(slots);
+        Vp9FrameHeader shown = header(new byte[] { (byte) 0x8b }, slots);
+        Check.equal(3, shown.showExisting, "show slot 3");
+        Check.isTrue(shown.size == later.size && shown.tileStarts.length == 0, "uses the reference and has no tile data");
+        Check.isTrue(!header(payload(data, track, 16), slots).key, "inter packet resolves after seeking");
+    }
+
+    /** Checks a superframe combining libvpx key and inter payloads and a malformed extent.
+     * libvpx 키·인터 페이로드를 합친 슈퍼프레임과 손상 경계를 검증한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testSuperframeBoundaries() throws Exception {
+        byte[] data = fixture();
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
+        byte[] key = payload(data, track, 0);
+        byte[] inter = payload(data, track, 1);
+        ByteArrayOutputStream joined = new ByteArrayOutputStream();
+        joined.write(key);
+        joined.write(inter);
+        joined.write(0xc9);
+        joined.write(key.length & 255);
+        joined.write(key.length >> 8);
+        joined.write(inter.length & 255);
+        joined.write(inter.length >> 8);
+        joined.write(0xc9);
+        byte[] bytes = joined.toByteArray();
+        Vp9Packet packet = Vp9Packet.parse(bytes);
+        Check.equal(2, packet.count(), "two superframe members");
+        Check.equal(key.length, packet.end(0), "first member length");
+        Check.equal(key.length, packet.start(1), "second member offset");
+        Check.equal(key.length + inter.length, packet.end(1), "second member end");
+        Vp9FrameHeader.Size[] refs = new Vp9FrameHeader.Size[8];
+        Vp9FrameHeader first = Vp9FrameHeader.parse(bytes, packet.start(0), packet.end(0), refs, DecodeLimits.DEFAULT);
+        first.refreshReferences(refs);
+        Check.isTrue(first.key && !Vp9FrameHeader.parse(bytes, packet.start(1), packet.end(1), refs, DecodeLimits.DEFAULT).key,
+                "both coded frames are bounded and usable in order");
+        bytes[bytes.length - 2] = (byte) 255;
+        try {
+            Vp9Packet.parse(bytes);
+            throw new AssertionError("invalid superframe accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "overflowing member length");
+        }
+    }
+
+    /** Checks profile, size, reference and partition failures.
+     * 프로파일, 크기, 참조, 파티션 오류를 검증한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testMalformedFrameHeader() throws Exception {
+        byte[] data = fixture();
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
+        byte[] key = payload(data, track, 0);
+        byte[] inter = payload(data, track, 1);
+        rejected(inter, MediaException.Kind.CORRUPT);
+        rejected(new byte[] { (byte) 0x88 }, MediaException.Kind.CORRUPT);
+        Vp9FrameHeader parsed = header(key, new Vp9FrameHeader.Size[8]);
+        rejected(Arrays.copyOf(key, parsed.compressedEnd), MediaException.Kind.CORRUPT);
+        rejected(Arrays.copyOf(key, 3), MediaException.Kind.CORRUPT);
+        key[0] |= (byte) 0x20;
+        rejected(key, MediaException.Kind.UNSUPPORTED_FORMAT);
+    }
+
+    /** Reads a coded frame from a WebM packet range. / WebM 패킷 범위에서 부호화 프레임을 읽는다.
+     * @param data whole container / 전체 컨테이너
+     * @param track selected track / 선택한 트랙
+     * @param i packet index / 패킷 번호
+     * @return copied packet bytes / 복사한 패킷
+     */
+    private static byte[] payload(byte[] data, WebmFile.Track track, int i) {
+        int offset = track.getOffset(i);
+        return Arrays.copyOfRange(data, offset, offset + track.getSize(i));
+    }
+
+    /** Parses a single frame. / 단일 프레임을 분석한다.
+     * @param bytes frame data / 프레임 데이터
+     * @param refs reference sizes / 참조 크기
+     * @return parsed header / 분석한 헤더
+     * @throws MediaException on damaged data / 손상 데이터이면
+     */
+    private static Vp9FrameHeader header(byte[] bytes, Vp9FrameHeader.Size[] refs) throws MediaException {
+        return Vp9FrameHeader.parse(bytes, 0, bytes.length, refs, DecodeLimits.DEFAULT);
+    }
+
+    /** Checks the expected rejection with a fresh reference table. / 빈 참조 표에서 예상 오류를 확인한다.
+     * @param frame bytes to parse / 분석할 바이트
+     * @param kind expected rejection kind / 예상 오류 종류
+     * @throws Exception on failure / 실패 시
+     */
+    private static void rejected(byte[] frame, MediaException.Kind kind) throws Exception {
+        try {
+            header(frame, new Vp9FrameHeader.Size[8]);
+            throw new AssertionError("invalid frame accepted");
+        } catch (MediaException error) {
+            Check.equal(kind, error.getKind(), "header rejection");
+        }
+    }
+
+    /** Loads the fixed libvpx fixture. / 고정 libvpx 시험 자료를 읽는다.
+     * @return encoded WebM / 부호화 WebM
+     * @throws Exception on an input error / 읽기 오류 시
+     */
+    private static byte[] fixture() throws Exception {
+        InputStream input = Vp9PacketTest.class.getResourceAsStream("/media/vp9-seek.webm");
+        Check.notNull(input, "test WebM");
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] page = new byte[4096];
+            int n;
+            while ((n = input.read(page)) >= 0) { // 시험 자료를 작은 버퍼로 읽는다.
+                out.write(page, 0, n);
+            }
+            return out.toByteArray();
+        } finally {
+            input.close();
+        }
+    }
+}

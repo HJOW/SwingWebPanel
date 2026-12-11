@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-02-c1 VP9 프레임 경계와 비압축 헤더 (2026-12-11)
+
+`Vp9Packet`, `Vp9Bits`, `Vp9FrameHeader`가 VP9 v0.7 §6.1–6.2 및 부속서 B의 패킷, 비압축 헤더, 압축 파티션 경계와 타일을 읽는다. Profile 0의 키·인터·기존 화면 표시 분기에서 부호화 크기를 얻으며, 갱신 마스크를 사용해 수락한 프레임의 참조 크기만 적용한다. 참조 구현의 비교에는 2026-12-11에 `tools/webfetch`로 받은 [libvpx v1.15.2의 프레임 디코더](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp9/decoder/vp9_decodeframe.c)를 참고했다.
+
+`vp9-seek.webm`은 FFmpeg의 `testsrc2=s=64x48:r=12:d=2.5`를 libvpx-vp9 Profile 0, `-g 15 -crf 29 -b:v 0`로 인코딩했다. `Vp9PacketTest` 3건에서 패킷 30개와 키 프레임 2개, 두 번째 키에서의 새 참조 표, 기존 화면 표시, 합성 슈퍼프레임과 손상 경계를 확인했다. JRE 6u45 명령은 `mvn -B -o -pl video -am test -Dtest.filter=Vp9`이다. 위 시험은 비압축 헤더 단계의 검증이며 VP9 화면 복원은 P34-02-c2·c3에서 진행한다.
+
 ## P34-03-a 선택 모듈의 AV1 WebM 브라우저 연동 (2026-12-11)
 
 `SwingWebPanel.setVideoModuleEnabled(true)`에 별도 JAR의 WebM 공급자를 연결했다. 선택한 공급자는 한 리소스 로드 동안 유지된다. 기존 HTML 미디어 상태 기계가 후보 선택과 재생·정지·탐색을 담당한다. 작업 스레드에서 복호한 화면은 문서 큐를 통해 다시 그리며, UI 스레드는 그림의 읽기 전용 참조를 받는다. 영상과 함께 들어 있는 첫 Opus·Vorbis 음성 트랙을 기존 WebM 오디오 복호기로 열고, 오디오 출력의 현재 위치와 WebM 시각에 따라 영상을 표시한다. 무음 영상은 장치 없이 단조 시계를 쓴다. 앞뒤 비어 있는 오디오 구간은 무음으로 처리한다.

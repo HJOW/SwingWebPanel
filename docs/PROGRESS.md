@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P34-02-c1 VP9 프레임 경계와 비압축 헤더 (2026-12-11) ===
+현재 작업 번호: P34-02-c1 완료. P34-02-c 진행 중.
+완료한 내용: VP9 Profile 0 패킷과 슈퍼프레임 범위, 키·인터·기존 프레임 표시의 비압축 헤더, 타일 범위와 참조 슬롯 크기 갱신을 구현했다.
+변경 파일: video/vp9의 Vp9Packet, Vp9Bits, Vp9FrameHeader와 Vp9PacketTest, AGENTS.md, docs/PROGRESS.md, docs/progress/video.md.
+검증 결과: mvn -B -o -pl video -am test -Dtest.filter=Vp9에서 JRE 6u45 시험 3건 통과. libvpx WebM 30개 패킷, 임의 접근 지점의 새 참조 표 및 잘린 헤더·없는 참조·슈퍼프레임 길이 오류를 확인했다. sourcecheck 위반 0건.
+미해결 사항: 압축 헤더와 타일의 엔트로피, 예측과 실제 픽셀 복원 및 VP9 재생.
+다음 작업 번호: P34-02-c2-a.
+
 === P34-03-a AV1 WebM 선택 모듈의 브라우저 연동 (2026-12-11) ===
 현재 작업 번호: P34-03-a 완료.
 완료한 내용: SwingWebPanel의 선택 설정, HTMLVideoElement의 리소스 선택과 상태, Swing 영상·컨트롤, 기존 WebM 음성 출력과 공유 시간축을 연결했다.
