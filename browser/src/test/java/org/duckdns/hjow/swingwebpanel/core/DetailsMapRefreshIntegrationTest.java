@@ -457,6 +457,46 @@ public class DetailsMapRefreshIntegrationTest {
         awaitPixel(30, 105, 0xFF0000, "grid summary opened its content");
     }
 
+    /** Verifies the exclusive name group under parser and DOM mutations. / 파서와 DOM 변경에서 배타적 이름 그룹을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testNamedDetailsGroupsAcrossParserAndDomMutations() throws Exception {
+        server.routeFixed("/details-group", TestHttpServer.Response.html("<!doctype html>"
+                + "<details id=a name=group open></details><details id=b open name=group></details>"
+                + "<details id=c name=Group open></details><details id=d name='' open></details><details id=e name='' open></details>"));
+        panel.setPage(server.url("/details-group"));
+        await(server.url("/details-group"));
+        final BrowserSession state = session(panel);
+        Check.equal("true,false,true,true,true", evaluate(state, "var a=document.getElementById('a'),b=document.getElementById('b'),"
+                + "c=document.getElementById('c'),d=document.getElementById('d'),e=document.getElementById('e');"
+                + "[a.open,b.open,c.open,d.open,e.open].join(',')"), "first parser item won, name case and empty names were distinct");
+        Check.equal("false,true", evaluate(state, "b.open=true;[a.open,b.open].join(',')"), "explicitly opening a different item won");
+        Check.equal("true,false", evaluate(state, "c.name='group';[b.open,c.open].join(',')"), "renaming did not close the incumbent");
+        Check.equal("true,true,false", evaluate(state, "var f=document.createDocumentFragment(),p=document.createElement('details'),"
+                + "q=document.createElement('details');p.name='group';q.name='group';p.open=true;q.open=true;"
+                + "f.appendChild(p);f.appendChild(q);[b.open,p.open,q.open].join(',')"), "detached group is independent");
+        Check.equal("true,false", evaluate(state, "document.body.appendChild(f);[b.open,p.open].join(',')"),
+                "moving an already open item into an occupied group keeps the incumbent");
+        Check.equal("false,true", evaluate(state, "p.setAttribute('open','');[b.open,p.open].join(',')"),
+                "open attribute insertion switches the incumbent in the destination tree");
+    }
+
+    /** Verifies exclusive fallback summaries with the script engine disabled. / 스크립트가 꺼진 상태에서 기본 요약의 배타적 열림을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testNamedDetailsGroupWithScriptsDisabled() throws Exception {
+        panel.setJavascriptEnabled(false);
+        server.routeFixed("/details-group-native", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}"
+                + "details{position:absolute;left:0;color:#0000ff;font:18px/24px sans-serif;width:120px}"
+                + "#a{top:0}#b{top:70px}div{height:30px;background:#ff0000}</style>"
+                + "<details id=a open name=native><div>one</div></details><details id=b open name=native><div>two</div></details>"));
+        panel.setPage(server.url("/details-group-native"));
+        await(server.url("/details-group-native"));
+        awaitPixel(90, 38, 0xFF0000, "the first group member begins open");
+        awaitPixel(90, 106, 0xFFFFFF, "the later open member was closed during parsing");
+        click(90, 82);
+        awaitPixel(90, 38, 0xFFFFFF, "the first member closed");
+        awaitPixel(90, 106, 0xFF0000, "the second member opened without a script");
+    }
+
     /** Provides geometry shared by fallback summary tests. / 기본 요약 시험에서 공통으로 사용할 기하를 제공한다.
      * @return HTML test source / HTML 시험 원문 */
     private static String defaultDetailsPage() {

@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.dom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsGroup;
 
 /**
  * The base of all DOM tree objects (DOM Standard <code>Node</code>): the tree structure (parent, first/last child, siblings), the
@@ -924,6 +925,10 @@ public abstract class Node extends EventTarget {
             linkBefore(nodes.get(i), child);
         }
         doc.bumpVersion();
+        // 삽입이 완료된 트리에서 details 이름 그룹의 독점적 열림 상태를 확정한다.
+        for (int i = 0; i < nodes.size(); i++) {
+            DetailsGroup.subtreeInserted(nodes.get(i));
+        }
         if (!suppress) {
             doc.recordChildList(this, nodes, NO_NODES, previous, child);
         }

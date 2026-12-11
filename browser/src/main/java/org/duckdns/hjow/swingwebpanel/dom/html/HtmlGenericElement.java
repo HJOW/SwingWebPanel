@@ -30,6 +30,15 @@ public final class HtmlGenericElement extends Element {
         super(owner, namespaceURI, prefix, localName);
     }
 
+    /** Applies details group rules to changed HTML attributes. / 바뀐 HTML 속성에 details 그룹 규칙을 적용한다.
+     * @param local local attribute name / 속성 로컬 이름
+     * @param namespace attribute namespace or null / 속성 네임스페이스 또는 null
+     * @param oldValue previous value or null / 이전 값 또는 null
+     * @param newValue new value or null / 새 값 또는 null */
+    protected void attributeChanged(String local, String namespace, String oldValue, String newValue) {
+        DetailsGroup.attributeChanged(this, local, namespace, oldValue, newValue);
+    }
+
     /**
      * Dispatches an event; a <code>click</code> mouse event also runs the activation behavior of the nearest activatable ancestor.
      * <p>

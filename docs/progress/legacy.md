@@ -86,6 +86,12 @@ JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통
 - 시험: `LegacyFormCompatTest` 7(Document 폼 컬렉션, Document 이름 프로퍼티, 라이브와 가리지 않음, 컨트롤 name/id, window 이름 접근, input type, isindex) + `ImageButtonIntegrationTest` 2. JS 전체(`org.duckdns.hjow.swingwebpanel.js`) 943건 통과(전역 객체 변경 후).
 - 한계: **`input type=image` 의 `src` 그림을 읽지도 그리지도 않는다**(`ImageLoads` 가 `img` 만 추적하고 `ControlPainter` 가 이미지 버튼을 대체 텍스트 단추로 그린다). 좌표 제출은 클릭의 `offsetX/offsetY` 를 쓴다. `document.all`, `document.layers`, `window.event` 같은 IE/Netscape 비표준은 없다.
 
+### P35-06-a details 배타적 이름 그룹 (2026-12-12)
+
+HTML Living Standard §4.11.1의 이름 그룹에서 비어 있지 않은 정확한 이름과 같은 트리를 기준으로 묶는다. 열린 항목을 삽입하거나 이름을 변경하면 기존 열린 항목을 유지한다. 닫힌 그룹 항목의 `open`을 지정하거나 사용자가 요약을 누르면 이전 열린 항목을 닫는다. 분리된 문서 조각은 자기 트리 내에서 그룹을 유지한다. `tools/webfetch`로 2026-12-12에 조회했으며 수정 시각은 2026-12-11 13:22:14 UTC였다. [HTML details 이름 그룹](https://html.spec.whatwg.org/multipage/interactive-elements.html#details-name-group)
+
+`DetailsGroup`은 HTML 요소의 속성 변경과 공통 DOM 삽입 경로를 사용한다. JRE 6u45의 `DetailsMapRefreshIntegrationTest` 10건 및 DOM 회귀 162건을 통과했다.
+
 ### P35-05-b 브라우저의 기본 details 요약 (2026-12-12)
 
 HTML Living Standard §15.5.5의 기본 요약 상자를 적용했다. 2026-12-12에 `tools/webfetch`와 Zulu JRE 25로 조회했다. 서버 수정 시각은 2026-12-11 13:22:15 UTC였다. [HTML의 details·summary 그리기](https://html.spec.whatwg.org/multipage/rendering.html#the-details-and-summary-elements)
