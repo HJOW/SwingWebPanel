@@ -426,6 +426,60 @@ public final class RubyLayoutTest {
         checkRubyAlign(true);
     }
 
+    /** Checks distribution between words, around their edges, and when justification is disabled. 단어 사이와 양 끝의 간격 배분 및 양쪽 정렬을 끈 경우를 확인한다. */
+    public void testRubySpacingModes() {
+        checkRubySpacing("space-between", false, true);
+        checkRubySpacing("space-between", true, true);
+        checkRubySpacing("space-around", false, true);
+        checkRubySpacing("space-around", true, true);
+        checkRubySpacing("space-around", false, false);
+    }
+
+    /** Verifies a character justification opportunity on a ruby row's final line. 루비 수준의 마지막 줄에서 글자 사이 양쪽 정렬 기회를 검증한다. */
+    public void testRubyCharacterDistribution() {
+        LayoutResult result = LayoutTestSupport.layout("<ruby style='font:20px monospace;ruby-align:space-between'>"
+                + "<rb>considerably wide base</rb><rt id='reading' style='text-justify:inter-character'>AB</rt></ruby>", 400);
+        LayoutBox reading = LayoutTestSupport.box(result, "reading");
+        List<LayoutBox> fragments = result.getBoxes(reading.getNode().getFirstChild());
+        Check.equal(2, fragments.size(), "inter-character provides a gap between the two glyphs");
+        Check.near(reading.getX(), fragments.get(0).getX(), 0.01, "first glyph starts at the annotation edge");
+        Check.near(reading.getX() + reading.getWidth(), fragments.get(1).getX() + fragments.get(1).getWidth(), 0.01,
+                "last glyph ends at the annotation edge");
+        Check.equal(1, fragments.get(1).getSourceStart(), "distribution keeps the second glyph's original position");
+    }
+
+    /**
+     * Compares space at each edge and between annotation words. 주석의 양 끝과 단어 사이 간격을 비교한다.
+     * @param alignment ruby-align value / ruby-align 값
+     * @param vertical whether to use vertical lines / 세로쓰기 사용 여부
+     * @param justify whether there is a word justification opportunity / 단어 사이 양쪽 정렬을 허용하는지 여부
+     */
+    private static void checkRubySpacing(String alignment, boolean vertical, boolean justify) {
+        String direction = vertical ? "writing-mode:vertical-lr;width:150px;height:400px" : "width:400px";
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;" + direction + "'>"
+                + "<ruby style='ruby-align:" + alignment + "'><rb>considerably wide base</rb><rt id='row' style='text-justify:"
+                + (justify ? "inter-word" : "none") + "'><span id='first'>read</span> <span id='last'>word</span></rt></ruby></div>", 450);
+        LayoutBox row = LayoutTestSupport.box(result, "row");
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox last = LayoutTestSupport.box(result, "last");
+        double start = vertical ? first.getY() - row.getY() : first.getX() - row.getX();
+        double end = vertical ? row.getY() + row.getHeight() - last.getY() - last.getHeight()
+                : row.getX() + row.getWidth() - last.getX() - last.getWidth();
+        double internal = vertical ? last.getY() - first.getY() - first.getHeight() : last.getX() - first.getX() - first.getWidth();
+        Check.near(start, end, 0.01, "the edge insets are equal");
+        if (justify && "space-between".equals(alignment)) {
+            Check.near(0, start, 0.01, "space-between places the words against the edges");
+            Check.isTrue(internal > 100, "the empty inline space goes between the words");
+        } else if (justify) {
+            Check.isTrue(start > 10, "space-around keeps some space at the edges");
+            Check.isTrue(internal > 2 * start, "the inner gap also includes the source space");
+        } else {
+            Check.isTrue(start > 10, "no justification opportunities centers the content");
+            Check.isTrue(internal < 10, "the original space between words is not expanded");
+        }
+        Check.equal(4, result.getBoxes(last.getNode().getFirstChild()).get(0).getSourceEnd(), "distribution preserves source offsets");
+    }
+
     /**
      * Compares the layout of identical columns with different alignments. 정렬값이 다른 동일한 열의 배치를 비교한다.
      * @param vertical whether to use vertical flow / 세로쓰기 사용 여부

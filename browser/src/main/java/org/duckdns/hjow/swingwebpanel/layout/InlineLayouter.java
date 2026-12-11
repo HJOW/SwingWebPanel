@@ -2460,15 +2460,19 @@ final class InlineLayouter {
                 }
             }
             boolean bidi = !uprightBlock && (rtl || (lt.length() > 0 && Bidi.requiresBidi(lt.toString().toCharArray(), 0, lt.length())));
+            String rubyAlign = b.parent != null && b.parent.ruby != null && !b.parent.ruby.whitespace ? Css.kw(bs, Prop.RUBY_ALIGN) : "";
             String ta = Css.kw(bs, Prop.TEXT_ALIGN);
-            if (b.parent != null && b.parent.ruby != null && !b.parent.ruby.whitespace) {
+            if (!rubyAlign.isEmpty()) {
                 // 루비 단위의 내용 정렬은 바깥 줄의 text-align과 따로 적용한다.
-                ta = "start".equals(Css.kw(bs, Prop.RUBY_ALIGN)) ? "start" : "center";
+                ta = "start".equals(rubyAlign) ? "start" : "center";
             }
             boolean startAlign = ta.length() == 0 || "start".equals(ta) || "match-parent".equals(ta) || "justify".equals(ta);
             boolean alignRight = "right".equals(ta) || (rtl && startAlign) || ("end".equals(ta) && !rtl);
             boolean center = "center".equals(ta);
-            boolean justify = "justify".equals(ta) && !noJustify && !bidi && !"none".equals(Css.kw(bs, Prop.TEXT_JUSTIFY));
+            boolean rubyAround = "space-around".equals(rubyAlign);
+            boolean distributeRuby = rubyAround || "space-between".equals(rubyAlign);
+            String tj = Css.kw(bs, Prop.TEXT_JUSTIFY);
+            boolean justify = !bidi && !"none".equals(tj) && (distributeRuby || ("justify".equals(ta) && !noJustify));
             double ind = first ? indent : 0;
             double lo = rtl ? 0 : ind;
             double hi = rtl ? availW - ind : availW;
@@ -2479,7 +2483,6 @@ final class InlineLayouter {
                 off = lo;
             }
             double extraPerGap = 0;
-            String tj = Css.kw(bs, Prop.TEXT_JUSTIFY);
             justifyByChar = justify && ("inter-character".equals(tj) || "distribute".equals(tj));
             charsLeft = 0;
             if (justify) {
@@ -2512,8 +2515,9 @@ final class InlineLayouter {
                     gaps = Math.max(0, charsLeft - 1);
                 }
                 if (gaps > 0 && room > EPS) {
-                    extraPerGap = room / gaps;
-                    off = lo;
+                    // space-around는 내용을 둘러싼 간격 하나를 더해 절반씩 양 끝에 둔다.
+                    extraPerGap = room / (gaps + (rubyAround ? 1 : 0));
+                    off = lo + (rubyAround ? extraPerGap / 2 : 0);
                 } else {
                     justify = false;
                 }
