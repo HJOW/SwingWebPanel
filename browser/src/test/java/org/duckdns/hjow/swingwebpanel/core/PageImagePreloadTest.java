@@ -97,8 +97,9 @@ public class PageImagePreloadTest {
         });
         server.routeFixed("/page", TestHttpServer.Response.html("<link id=h rel=preload as=image href=/held.svg><script>"
                 + record("h") + "window.addEventListener('load',function(){"
-                + "var d=document.createElement('link');d.id='d';d.rel='preload';d.setAttribute('as','image');"
-                + "d.href='/changed.svg';document.head.appendChild(d);" + record("d") + "sessionStorage.setItem('window','ready');});</script>"));
+                + "var d=document.createElement('link');d.id='d';d.relList.add('preload');d.as='IMAGE';"
+                + "d.href='/changed.svg';d.referrerPolicy='NO-REFERRER';d.fetchPriority='HIGH';"
+                + "document.head.appendChild(d);" + record("d") + "sessionStorage.setItem('window','ready');});</script>"));
         try {
             panel.setPage(server.url("/page"));
             Check.isTrue(reached.await(15, TimeUnit.SECONDS), "unused preload started");
@@ -108,6 +109,7 @@ public class PageImagePreloadTest {
             release.countDown();
             Check.equal("load:true", WorkerTestSupport.await(panel, "h"), "held link eventually finishes");
             Check.equal(1, server.count("/changed.svg"), "dynamic hint requested once");
+            Check.isNull(server.last("/changed.svg").header("Referer"), "dynamic reflected referrer policy takes effect");
         } finally {
             release.countDown();
         }

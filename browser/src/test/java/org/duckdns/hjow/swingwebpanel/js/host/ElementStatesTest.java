@@ -278,6 +278,22 @@ public class ElementStatesTest {
         Check.equal("origin|lazy|async|", f.scripts.evaluate("var i = document.getElementById('i'); [a.referrerPolicy, i.loading, i.decoding, i.lowsrc].join('|')", "t"), "reflecting properties");
     }
 
+    /** Checks relation support against the owner and the errors for lists without supported tokens.
+     * 소유자별 관계 지원 및 지원 토큰을 정의하지 않은 목록의 오류를 확인한다. */
+    public void testLinkAndBlockingTokenSupport() {
+        PageFixture f = new PageFixture().load("<link id=l rel=alternate sizes=any blocking=render><a id=a></a>");
+        Check.equal("true|true|true|false|false|false", f.scripts.evaluate("var l=document.getElementById('l');"
+                + "[l.relList.supports('PRELOAD'),l.relList.supports('icon'),l.relList.supports('prefetch'),"
+                + "l.relList.supports('modulepreload'),l.relList.supports(' preload '),l.relList.contains('preload')].join('|')", "t"),
+                "support is case-insensitive and independent of present tokens");
+        Check.equal("true|false|true|render|true", f.scripts.evaluate("var a=document.getElementById('a');"
+                + "[a.relList.supports('NOOPENER'),a.relList.supports('preload'),l.blocking===l.blocking,l.blocking[0],"
+                + "l.blocking.supports('RENDER')].join('|')", "t"), "relation support follows the element and blocking is a live list");
+        Check.equal("TypeError|TypeError|TypeError", f.scripts.evaluate("function name(f){try{f();}catch(e){return e.name;}}"
+                + "[name(function(){l.sizes.supports('any');}),name(function(){l.classList.supports('x');}),"
+                + "name(function(){l.relList.supports();})].join('|')", "t"), "unsupported token lists and missing argument throw TypeError");
+    }
+
     /**
      * P20-01: <code>document.createAttributeNS</code> makes an attribute node of a qualified name in a namespace.
      * <p>

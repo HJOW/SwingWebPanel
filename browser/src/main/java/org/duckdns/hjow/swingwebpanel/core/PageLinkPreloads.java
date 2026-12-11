@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Locale;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
@@ -12,6 +11,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
+import org.duckdns.hjow.swingwebpanel.html.LinkAttributeValues;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
@@ -240,7 +240,7 @@ final class PageLinkPreloads {
             Origin origin = Origin.of(page);
             boolean same = origin.isSameOrigin(Origin.of(url));
             boolean downgrade = page != null && page.startsWith("https:") && url.startsWith("http:");
-            String policy = referrerPolicy == null ? "" : referrerPolicy.toLowerCase(Locale.ENGLISH);
+            String policy = LinkAttributeValues.referrerPolicy(referrerPolicy);
             request.setReferrer(PageWebRequests.selectReferrer(policy, page, PageWebRequests.originReferrer(origin), same, downgrade));
         }
         return request;

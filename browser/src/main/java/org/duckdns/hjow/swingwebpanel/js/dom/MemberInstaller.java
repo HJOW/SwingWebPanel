@@ -12,6 +12,8 @@ import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
 import org.duckdns.hjow.swingwebpanel.html.MediaPreload;
+import org.duckdns.hjow.swingwebpanel.html.LinkAttributeValues;
+import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -559,6 +561,14 @@ final class MemberInstaller {
                 } else if ("nstring".equals(type)) {
                     // nstring 은 속성이 없으면 null 을 읽는 반영 속성(ARIA 의 role, aria-*)이다.
                     return v == null ? Js.NULL : Js.str(v);
+                } else if ("cors".equals(type)) {
+                    return v == null ? Js.NULL : Js.str(OriginPolicy.corsSettings(v));
+                } else if ("link-as".equals(type)) {
+                    return Js.str(LinkAttributeValues.as(v));
+                } else if ("referrerpolicy".equals(type)) {
+                    return Js.str(LinkAttributeValues.referrerPolicy(v));
+                } else if ("fetchpriority".equals(type)) {
+                    return Js.str(LinkAttributeValues.fetchPriority(v));
                 } else if (type.startsWith("int") || "uint".equals(type) || "uint1".equals(type) || "uintd1".equals(type)) {
                     // uint1 은 "0 보다 큰 수로 제한하고 대체값은 1"인 반영 속성(span, colSpan)이다.
                     // uintd1 은 "0 이상 65534 이하로 제한하고 대체값은 1"인 반영 속성(rowSpan)이다.
@@ -612,6 +622,8 @@ final class MemberInstaller {
                     } else {
                         e.setAttribute(attr, Ops.toString(v));
                     }
+                } else if ("cors".equals(type) && (v.isNull() || v.isUndefined())) {
+                    e.removeAttribute(attr);
                 } else if (type.startsWith("int") || "uint".equals(type) || "uint1".equals(type) || "uintd1".equals(type)) {
                     e.setAttribute(attr, Integer.toString(Ops.toInt32(v)));
                 } else {

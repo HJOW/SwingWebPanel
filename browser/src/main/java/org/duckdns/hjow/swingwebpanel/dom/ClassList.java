@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.dom;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.html.LinkAttributeValues;
 
 /**
  * The token list view of the <code>class</code> attribute of an element (<code>classList</code>, a <code>DOMTokenList</code>). It reads
@@ -170,6 +171,23 @@ public final class ClassList {
      */
     public boolean contains(String token) {
         return tokens().contains(token);
+    }
+
+    /** Checks supported HTML tokens for this attribute, or returns null when no set is defined.
+     * 속성에서 지원하는 HTML 토큰을 확인한다. 지원 집합이 정의되지 않았으면 null을 반환한다.
+     * @param token token to check / 검사할 토큰
+     * @return true or false if this attribute defines supported tokens, otherwise null / 지원 토큰을 정의한 속성이면 true 또는 false. 그 외 null */
+    public Boolean supportsToken(String token) {
+        if (!Namespaces.HTML.equals(element.getNamespaceURI())) {
+            return null;
+        }
+        if ("rel".equals(attribute)) {
+            return LinkAttributeValues.supportsRelation(element.getLocalName(), token);
+        }
+        if ("blocking".equals(attribute) && "link".equals(element.getLocalName())) {
+            return Boolean.valueOf(token != null && "render".equals(Namespaces.asciiLower(token)));
+        }
+        return null;
     }
 
     /**

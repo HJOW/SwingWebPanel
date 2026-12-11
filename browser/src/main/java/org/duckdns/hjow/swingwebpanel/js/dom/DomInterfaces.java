@@ -1472,6 +1472,24 @@ public final class DomInterfaces {
                 return Js.str(c.getValue());
             }
         }));
+        tl.getPrototype().defineBuiltin("supports", realm.newFunction("supports", 1, new NativeFunction.Call() {
+            /** Checks the attribute's supported token set. / 속성의 지원 토큰 집합을 확인한다.
+             * @param r current JavaScript realm / 현재 자바스크립트 렐름
+             * @param self token list receiver / 토큰 목록 수신자
+             * @param args required token / 필수 토큰
+             * @return true or false / true 또는 false */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                ClassList list = (ClassList) DomBridge.targetOf(self, ClassList.class);
+                if (list == null || args.length == 0) {
+                    throw JsException.typeError("DOMTokenList.supports requires a token and a DOMTokenList receiver");
+                }
+                Boolean result = list.supportsToken(Ops.toString(args[0]));
+                if (result == null) {
+                    throw JsException.typeError("The attribute does not define supported tokens");
+                }
+                return Js.bool(result.booleanValue());
+            }
+        }));
         JsValue values = realm.getIntrinsic("%ArrayProto_values%");
         JsValue forEach = realm.getArrayPrototype().get("forEach");
         DomBridge.InterfaceInfo[] iterable = { nl, hc, tl, nm };
@@ -1524,9 +1542,9 @@ public final class DomInterfaces {
         bridge.defineInterface("HTMLMetaElement", "HTMLElement", Element.class, new String[] { "r:name::string", "r:content::string",
             "r:httpEquiv:http-equiv:string", "r:charset::string", "r:scheme::string", "r:media::string" });
         bridge.defineInterface("HTMLLinkElement", "HTMLElement", Element.class, new String[] { "r:href::url", "r:rel::string",
-            "r:type::string", "r:media::string", "r:hreflang::string", "r:crossOrigin:crossorigin:string", "r:disabled::bool",
-            "r:referrerPolicy:referrerpolicy:string", "r:as::string", "r:integrity::string", "r:charset::string", "r:rev::string",
-            "r:target::string", "r:imageSrcset:imagesrcset:string", "r:imageSizes:imagesizes:string" });
+            "r:type::string", "r:media::string", "r:hreflang::string", "r:crossOrigin:crossorigin:cors", "r:disabled::bool",
+            "r:referrerPolicy:referrerpolicy:referrerpolicy", "r:as::link-as", "r:integrity::string", "r:charset::string", "r:rev::string",
+            "r:target::string", "r:imageSrcset:imagesrcset:string", "r:imageSizes:imagesizes:string", "r:fetchPriority:fetchpriority:fetchpriority" });
         bridge.defineInterface("HTMLStyleElement", "HTMLElement", Element.class, new String[] { "r:media::string", "r:type::string",
             "r:disabled::bool" });
         bridge.defineInterface("HTMLScriptElement", "HTMLElement", Element.class, new String[] { "r:src::url", "r:type::string",

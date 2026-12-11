@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-16-c3c2 HTMLLinkElement의 선행 링크 관련 DOM 상태 (2026-12-12) ===
+현재 작업 번호: P35-16-c3c2 및 P35-16-c3c 완료.
+완료한 내용: 선행·아이콘 링크의 지원 관계를 DOMTokenList.supports로 조회하고 HTMLLinkElement의 열거 상태 및 blocking 목록을 읽는다. DOM 프로퍼티에서 바꾼 관계·목적·참조 정책이 실제 동적 링크 요청에 반영된다.
+변경 파일: LinkAttributeValues, ClassList, MemberInstaller, DomInterfaces, ElementStates, PageLinkPreloads, HTML 인터페이스·요소 상태·이미지 선행 시험 및 문서.
+검증 결과: JDK/JRE 6u45에서 HTML 인터페이스 10건, 요소 상태 17건, 이미지 선행 3건, 옛 링크 2건, DOM 바인딩 13건, 정적 상태 1건과 Java 소스 규칙 9개 파일 통과. 고정 3e3a7b6 전체 Maven 5,221건과 예제·데스크톱 JAR 실행도 통과했다.
+미해결 사항: 선행 응답의 무결성 메타데이터, HTTP 103 정보 응답.
+다음 작업 번호: P35-16-c3d1.
+
 === P35-16-c3c1 최종 HTTP Link 헤더의 선행 요청 (2026-12-12) ===
 현재 작업 번호: P35-16-c3c1 완료.
 완료한 내용: 최종 응답의 Link 헤더 여러 필드를 파싱해 문서를 해석하기 전에 공유 선행 캐시에 등록한다. 응답 상대 주소, 인용 매개변수, 미디어, MIME, 반응형 후보와 referrerpolicy를 처리한다.
@@ -3643,6 +3651,13 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-16-c3c2 HTMLLinkElement의 선행 링크 관련 DOM 상태
+
+- [WHATWG HTML의 link 요소 규칙](https://html.spec.whatwg.org/multipage/semantics.html#the-link-element)의 2026-12-12 조회본에 따라 실제 처리하는 관계만 지원 토큰으로 답한다. as·crossOrigin·referrerPolicy·fetchPriority는 표준 상태로 읽고 원문 속성은 별도로 유지한다. blocking은 토큰 목록을 노출하며 별도 렌더링 차단 제어는 이 단계에서 추가하지 않았다.
+- 실제 JDK/JRE 6u45로 HTML 인터페이스 10건, 요소 상태 17건, 이미지 선행 3건, 옛 링크 2건, DOM 바인딩 13건, 정적 상태 1건이 통과했다. 동적 링크가 반영 속성 접근으로 HTTP 요청을 보내고 선언된 참조 정책을 적용하는 것을 확인했다.
+- 고정 `3e3a7b6`의 `mvn -B -o verify`가 성공했다. JRE 6u45의 엔진 892, TLS 109, 브라우저 4,113, 비디오 41, 데스크톱 66건이 모두 실패·건너뜀 없이 통과하고 예제 및 데스크톱 JAR 실행도 통과했다. 로그는 `build/p34-research/reactor-verify-p35-061.log`에 보관했다.
+- 다음 작업은 P35-16-c3d1의 선행 응답·Fetch 무결성이다.
 
 ### 2026-12-12 · P35-16-c3c1 최종 HTTP Link 헤더의 선행 요청
 

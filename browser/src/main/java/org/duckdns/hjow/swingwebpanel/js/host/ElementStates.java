@@ -196,6 +196,7 @@ final class ElementStates {
         tokenList(bridge.getInterface("HTMLLinkElement").getPrototype(), "relList", "rel");
         tokenList(bridge.getInterface("HTMLFormElement").getPrototype(), "relList", "rel");
         tokenList(bridge.getInterface("HTMLLinkElement").getPrototype(), "sizes", "sizes");
+        tokenList(bridge.getInterface("HTMLLinkElement").getPrototype(), "blocking", "blocking");
         // embed 와 iframe 의 getSVGDocument 는 object 와 같이 중첩 문서를 실행하지 않으므로 null 을 반환한다.
         nullMethod(bridge.getInterface("HTMLEmbedElement").getPrototype(), "getSVGDocument");
         nullMethod(bridge.getInterface("HTMLIFrameElement").getPrototype(), "getSVGDocument");

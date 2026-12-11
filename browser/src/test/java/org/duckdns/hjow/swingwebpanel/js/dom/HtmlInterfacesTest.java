@@ -21,6 +21,20 @@ public class HtmlInterfacesTest {
     public HtmlInterfacesTest() {
     }
 
+    /** Checks canonical and missing values for link-specific reflected attributes.
+     * 링크 전용 반영 속성의 표준 값 및 누락 값을 확인한다. */
+    public void testLinkRequestAttributes() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><link id=l as=ScRiPt crossorigin=bad referrerpolicy=ORIGIN fetchpriority=LoW>");
+        Check.equal("script|anonymous|origin|low", e.eval("var l=document.getElementById('l');"
+                + "[l.as,l.crossOrigin,l.referrerPolicy,l.fetchPriority].join('|')"), "known enumerated states");
+        Check.equal("|true||auto|invalid|invalid", e.eval("l.as='invalid';l.crossOrigin=null;l.referrerPolicy='invalid';l.fetchPriority='invalid';"
+                + "[l.as,l.crossOrigin===null,l.referrerPolicy,l.fetchPriority,l.getAttribute('as'),l.getAttribute('fetchpriority')].join('|')"),
+                "invalid getter falls back while raw attributes are retained");
+        Check.equal("use-credentials|UsE-CrEdEnTiAlS|false", e.eval("l.crossOrigin='UsE-CrEdEnTiAlS';"
+                + "var result=[l.crossOrigin,l.getAttribute('crossorigin')];l.crossOrigin=undefined;result.push(l.hasAttribute('crossorigin'));result.join('|')"),
+                "nullable CORS removes the attribute and reflects canonical values");
+    }
+
     /**
      * Every tag of the table gets its interface, and the interface objects form the prototype chain.
      * <p>
