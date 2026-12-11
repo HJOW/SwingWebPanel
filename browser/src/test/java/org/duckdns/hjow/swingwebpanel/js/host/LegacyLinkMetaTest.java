@@ -47,9 +47,9 @@ public class LegacyLinkMetaTest {
 
     /**
      * The link types of <code>rel</code>: the tokens are compared without regard to case and a token list reflects the attribute; a
-     * <code>link</code> with <code>rev</code> only is not a style sheet.
+     * titled alternate link gets an inactive sheet, while an old reverse link has no sheet.
      * <p>
-     * <code>rel</code> 의 링크 타입: 토큰은 대소문자를 구분하지 않고 비교하며 토큰 목록이 속성을 반영한다. <code>rev</code> 만 있는 <code>link</code> 는 스타일 시트가 아니다.
+     * <code>rel</code> 의 링크 타입: 토큰은 대소문자를 구분하지 않고 비교하며 토큰 목록이 속성을 반영한다. 제목이 있는 대체 시트는 비활성으로 연결되고 옛 역방향 링크는 연결되지 않는다.
      */
     public void testLinkTypes() {
         java.util.Map<String, String> files = new java.util.HashMap<String, String>();
@@ -63,7 +63,9 @@ public class LegacyLinkMetaTest {
         Check.equal("true|true|nofollow Noopener", f.scripts.evaluate("var a = document.getElementById('a'); [a.relList.contains('nofollow'), a.relList.contains('Noopener'), a.rel].join('|')", "t"),
                 "the relList of an anchor");
         Check.equal("true|false", f.scripts.evaluate("a.relList.add('external'); [a.getAttribute('rel').indexOf('external') > 0, a.relList.contains('missing')].join('|')", "t"), "the list reflects the attribute");
-        Check.equal("1|http://example.test/dir/c.css", f.scripts.evaluate("[document.styleSheets.length, document.styleSheets[0].href].join('|')", "t"),
-                "only the link with rel=stylesheet makes a sheet: not the alternate one, and not rev=stylesheet (the old reverse link type)");
+        Check.equal("2|http://example.test/dir/a.css|true|http://example.test/dir/c.css|false|true", f.scripts.evaluate(
+                "var sheets=document.styleSheets; [sheets.length, sheets[0].href, sheets[0].disabled, sheets[1].href, sheets[1].disabled,"
+                + "document.getElementById('r').sheet===null].join('|')", "t"),
+                "the alternate is linked but disabled, the persistent sheet is active, and rev does not link a sheet");
     }
 }
