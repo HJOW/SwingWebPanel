@@ -372,6 +372,7 @@ final class TextTrackBindings {
                     }
                     cue.data.region = ((VttRegionValue) region).data;
                 }
+                cue.captionChanged();
                 return Js.UNDEFINED;
             }
         });
@@ -404,6 +405,7 @@ final class TextTrackBindings {
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
                 TextTrackCueValue cue = cueOf(self);
                 cue.data.line = autoOrNumber(Js.arg(args, 0), "line");
+                cue.captionChanged();
                 return Js.UNDEFINED;
             }
         });
@@ -441,6 +443,7 @@ final class TextTrackBindings {
                             + ") is outside the range (0, 100)."));
                 }
                 cue.data.position = d;
+                cue.captionChanged();
                 return Js.UNDEFINED;
             }
         });

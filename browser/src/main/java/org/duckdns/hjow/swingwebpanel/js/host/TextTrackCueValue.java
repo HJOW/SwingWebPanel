@@ -4,6 +4,7 @@ import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.media.vtt.VttCue;
+import org.duckdns.hjow.swingwebpanel.render.VttCaption;
 
 /**
  * The script object of a text track cue (<code>TextTrackCue</code> and <code>VTTCue</code>, HTML 4.8.11.11.5 and WebVTT 9.1): the getters and
@@ -63,6 +64,11 @@ public final class TextTrackCueValue extends EventTarget {
      */
     int order;
 
+    /** Last paint snapshot, reused across video frames. / 영상 프레임 사이에 재사용하는 최근 그림 스냅샷. */
+    private VttCaption caption;
+    /** Track line number for the last snapshot. / 최근 스냅샷의 트랙 줄 번호. */
+    private int automaticLine;
+
     /**
      * Creates the object of a cue.
      * <p>
@@ -74,6 +80,23 @@ public final class TextTrackCueValue extends EventTarget {
     TextTrackCueValue(TextTracks owner, VttCue data) {
         this.owner = owner;
         this.data = data;
+    }
+
+    /** Returns the current paint snapshot on the document thread. / 문서 스레드에서 현재 그림 스냅샷을 반환한다.
+     * @param line automatic line for the showing track / 표시 트랙의 자동 줄 번호
+     * @return the cue snapshot / cue 스냅샷 */
+    VttCaption caption(int line) {
+        if (caption == null || automaticLine != line) {
+            caption = new VttCaption(data, line);
+            automaticLine = line;
+        }
+        return caption;
+    }
+
+    /** Discards the old display data and invalidates active cue paint. / 기존 표시 데이터를 버리고 활성 cue를 다시 그리게 한다. */
+    void captionChanged() {
+        caption = null;
+        owner.cueDisplayChanged(this);
     }
 
     /**
@@ -217,6 +240,7 @@ public final class TextTrackCueValue extends EventTarget {
     public void setVertical(String v) {
         if ("".equals(v) || "rl".equals(v) || "lr".equals(v)) {
             data.vertical = v;
+            captionChanged();
         }
     }
 
@@ -240,6 +264,7 @@ public final class TextTrackCueValue extends EventTarget {
      */
     public void setSnapToLines(boolean v) {
         data.snapToLines = v;
+        captionChanged();
     }
 
     /**
@@ -263,6 +288,7 @@ public final class TextTrackCueValue extends EventTarget {
     public void setLineAlign(String v) {
         if ("start".equals(v) || "center".equals(v) || "end".equals(v)) {
             data.lineAlign = v;
+            captionChanged();
         }
     }
 
@@ -287,6 +313,7 @@ public final class TextTrackCueValue extends EventTarget {
     public void setPositionAlign(String v) {
         if ("line-left".equals(v) || "center".equals(v) || "line-right".equals(v) || "auto".equals(v)) {
             data.positionAlign = v;
+            captionChanged();
         }
     }
 
@@ -314,6 +341,7 @@ public final class TextTrackCueValue extends EventTarget {
             throw DomException.indexSize("Failed to set the 'size' property on 'VTTCue': The value provided (" + v + ") is outside the range (0, 100).");
         }
         data.size = v;
+        captionChanged();
     }
 
     /**
@@ -337,6 +365,7 @@ public final class TextTrackCueValue extends EventTarget {
     public void setAlign(String v) {
         if ("start".equals(v) || "center".equals(v) || "end".equals(v) || "left".equals(v) || "right".equals(v)) {
             data.align = v;
+            captionChanged();
         }
     }
 
@@ -360,6 +389,7 @@ public final class TextTrackCueValue extends EventTarget {
      */
     public void setText(String v) {
         data.text = v;
+        captionChanged();
     }
 
     /**

@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.render;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
@@ -1691,9 +1692,11 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             emit(new DisplayCommands.Placeholder(x, y, w, h, new String[] { UNSUPPORTED_VIDEO }, DisplayCommands.KIND_VIDEO, element));
             return;
         }
-        emit(new DisplayCommands.VideoFrame(x, y, w, h, video.getVideoFrame(element), element));
+        List<VttCaption> captions = video instanceof MediaControlSource.VideoText
+                ? ((MediaControlSource.VideoText) video).getVideoCaptions(element) : Collections.<VttCaption>emptyList();
+        double bar = element.hasVideoControls() ? Math.min(h, MediaControls.VIDEO_BAR_HEIGHT) : 0;
+        emit(new DisplayCommands.VideoFrame(x, y, w, h, video.getVideoFrame(element), captions, y + h - bar, element));
         if (element.hasVideoControls()) {
-            double bar = Math.min(h, MediaControls.VIDEO_BAR_HEIGHT);
             emit(new DisplayCommands.Placeholder(x, y + h - bar, w, bar, new String[0], DisplayCommands.KIND_AUDIO,
                     element, video.getMediaControls(element)));
         }

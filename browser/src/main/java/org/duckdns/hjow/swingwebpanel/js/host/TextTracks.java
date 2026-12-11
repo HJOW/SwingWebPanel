@@ -24,6 +24,7 @@ import org.duckdns.hjow.swingwebpanel.media.vtt.VttFile;
 import org.duckdns.hjow.swingwebpanel.media.vtt.VttNode;
 import org.duckdns.hjow.swingwebpanel.media.vtt.VttParser;
 import org.duckdns.hjow.swingwebpanel.media.vtt.VttRegion;
+import org.duckdns.hjow.swingwebpanel.render.VttCaption;
 
 /**
  * The text tracks of the media elements of one page (plan item P20-13; HTML 4.8.11.11 "Timed text tracks" of the HTML Standard as of 2026-11-17 and WebVTT
@@ -430,6 +431,7 @@ final class TextTracks {
         if (t.mode.equals(v)) {
             return;
         }
+        boolean showingChanged = "showing".equals(t.mode) || "showing".equals(v);
         t.mode = v;
         if ("disabled".equals(v)) {
             deactivate(t);
@@ -437,6 +439,9 @@ final class TextTracks {
         MediaElements.Media m = mediaOf(t);
         if (m != null) {
             queueChange(m);
+            if (showingChanged) {
+                media.captionsChanged(m);
+            }
         }
         startProcessing(t);
     }
@@ -523,6 +528,7 @@ final class TextTracks {
      * @param c the cue / cue
      */
     private void detach(TextTrackValue t, TextTrackCueValue c) {
+        boolean showing = c.active && "showing".equals(t.mode);
         t.cues.remove(c);
         c.track = null;
         c.active = false;
@@ -531,6 +537,43 @@ final class TextTracks {
         if (m != null) {
             media.tracksOf(m).newCues.remove(c);
             requestMarch(m);
+            if (showing) {
+                media.captionsChanged(m);
+            }
+        }
+    }
+
+    /** Collects active visual cues for one video in track and cue order. / 영상 하나의 활성 시각 cue를 트랙 및 cue 순서로 모은다.
+     * @param m media state / 미디어 상태
+     * @return showing caption snapshots / 표시 자막 스냅샷 */
+    List<VttCaption> captions(MediaElements.Media m) {
+        List<VttCaption> captions = new ArrayList<VttCaption>();
+        int automaticLine = -1;
+        // 표시 중인 자막·캡션 트랙마다 자동 줄 번호를 정한다.
+        for (TextTrackValue track : listOf(m)) {
+            String kind = track.getKind();
+            if (!"showing".equals(track.mode) || !("subtitles".equals(kind) || "captions".equals(kind))) {
+                continue;
+            }
+            // 각 트랙에서 현재 활성인 가로 cue를 영상 그림에 포함한다.
+            for (TextTrackCueValue cue : track.sortedCues()) {
+                if (cue.active && cue.data.vertical.length() == 0) {
+                    captions.add(cue.caption(automaticLine));
+                }
+            }
+            automaticLine--;
+        }
+        return captions;
+    }
+
+    /** Requests paint after an active cue's appearance changes. / 활성 cue의 보이는 속성이 바뀌면 다시 그리기를 요청한다.
+     * @param cue the edited cue / 편집한 cue */
+    void cueDisplayChanged(TextTrackCueValue cue) {
+        if (cue.active && cue.track != null && "showing".equals(cue.track.mode)) {
+            MediaElements.Media m = mediaOf(cue.track);
+            if (m != null) {
+                media.captionsChanged(m);
+            }
         }
     }
 
@@ -612,6 +655,9 @@ final class TextTracks {
         }
         queueTrackEvent(m, "removetrack", t);
         requestMarch(m);
+        if ("showing".equals(t.mode)) {
+            media.captionsChanged(m);
+        }
     }
 
     /**
@@ -1021,6 +1067,7 @@ final class TextTracks {
         for (int i = 0; i < list.size(); i++) {
             deactivate(list.get(i));
         }
+        media.captionsChanged(m);
     }
 
     /**
@@ -1190,6 +1237,7 @@ final class TextTracks {
         for (int i = 0; i < other.size(); i++) {
             other.get(i).active = false;
         }
+        media.captionsChanged(m);
     }
 
     /**

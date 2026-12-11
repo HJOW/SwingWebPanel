@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 import java.awt.image.BufferedImage;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,7 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.MediaControlSource;
 import org.duckdns.hjow.swingwebpanel.render.MediaControlState;
 import org.duckdns.hjow.swingwebpanel.render.MediaControls;
+import org.duckdns.hjow.swingwebpanel.render.VttCaption;
 
 /**
  * The state machine of the <code>audio</code> and <code>video</code> elements of one page (plan items P18-05-c, P18-08, P18-09), after
@@ -89,7 +91,7 @@ import org.duckdns.hjow.swingwebpanel.render.MediaControls;
  * element"). 로드 뒤의 재생 실패는 4.7.10.5 의 치명적 디코딩 오류이다(오류 <code>MEDIA_ERR_DECODE</code>, 요소는 일시정지되지 않는다. 소리 장치가 없는 컴퓨터도
  * 같게 알린다).
  */
-final class MediaElements implements MediaControlSource.Video {
+final class MediaElements implements MediaControlSource.VideoText {
 
     /**
      * <code>networkState</code>: the element is not initialized.
@@ -1550,6 +1552,23 @@ final class MediaElements implements MediaControlSource.Video {
     public BufferedImage getVideoFrame(Element element) {
         Media m = states.get(element);
         return m == null || m.error != null || m.player == null ? null : m.player.getVideoFrame();
+    }
+
+    /** Returns active video caption snapshots on the owner thread. / 문서 스레드에서 활성 영상 자막 스냅샷을 반환한다.
+     * @param element the video element / 영상 요소
+     * @return showing cues or an empty list / 표시 cue. 없으면 빈 목록 */
+    public List<VttCaption> getVideoCaptions(Element element) {
+        Media m = states.get(element);
+        return m == null || m.tracks == null ? Collections.<VttCaption>emptyList() : textTracks.captions(m);
+    }
+
+    /** Invalidates paint after a change to video captions, including while paused. / 일시정지 중에도 자막이 바뀌면 다시 그리게 한다.
+     * @param m media state / 미디어 상태 */
+    void captionsChanged(Media m) {
+        Element element = m.element();
+        if (m.video && element != null && !disposed) {
+            host().mediaControlsChanged(element);
+        }
     }
 
     /** Checks a selected video provider, or the current default before selection. / 선택한 비디오 공급자를 확인하고 선택 전에는 현재 기본값을 확인한다.

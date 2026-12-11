@@ -41,7 +41,7 @@ import org.duckdns.hjow.swingwebpanel.render.ImageSource;
  * <p>공통 요청 계층 위의 페이지별 비동기 리소스 상태. 조회는 제한된 백그라운드 작업을 예약하고 대기 상태를 돌려준다. 완료 시 문서 큐에 재배치를 요청한다.
  * 작업자는 DOM을 읽거나 바꾸지 않는다. 인코딩 응답은 컴포넌트 HTTP 캐시를 쓰며 디코딩 상태는 이 페이지 수명에만 보관한다.
  */
-final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.hjow.swingwebpanel.render.FrameSource, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.Video,
+final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.hjow.swingwebpanel.render.FrameSource, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText,
         StyleSheetLoader {
     /**
      * Receives the final state of one image request (the script image loader of <code>img</code> elements). It is called on a worker thread, or
@@ -201,6 +201,16 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         org.duckdns.hjow.swingwebpanel.render.MediaControlSource source = mediaControls;
         return source instanceof org.duckdns.hjow.swingwebpanel.render.MediaControlSource.Video
                 ? ((org.duckdns.hjow.swingwebpanel.render.MediaControlSource.Video) source).getVideoFrame(media) : null;
+    }
+
+    /** Returns the media host's current caption snapshots. / 미디어 호스트의 현재 자막 스냅샷을 반환한다.
+     * @param media the video element / 영상 요소
+     * @return showing captions, or an empty list / 표시 자막. 없으면 빈 목록 */
+    public java.util.List<org.duckdns.hjow.swingwebpanel.render.VttCaption> getVideoCaptions(org.duckdns.hjow.swingwebpanel.dom.Element media) {
+        org.duckdns.hjow.swingwebpanel.render.MediaControlSource source = mediaControls;
+        return source instanceof org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText
+                ? ((org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText) source).getVideoCaptions(media)
+                : java.util.Collections.<org.duckdns.hjow.swingwebpanel.render.VttCaption>emptyList();
     }
 
     /**

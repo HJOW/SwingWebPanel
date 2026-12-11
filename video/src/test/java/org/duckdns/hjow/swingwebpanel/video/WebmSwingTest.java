@@ -280,6 +280,131 @@ public final class WebmSwingTest {
         Check.equal(expected, panel.getTitle(), "page title");
     }
 
+    /** Compares the active external cue with its hidden mode and seeks beyond its end. / 외부 활성 cue의 숨김 모드를 비교하고 끝 이후로 탐색한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testExternalWebVttCaptionsChangeWithModeAndSeek() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        SwingWebPanel reference = new SwingWebPanel();
+        try {
+            panel.setVideoModuleEnabled(true);
+            reference.setVideoModuleEnabled(true);
+            reference.setContent("<style>body{margin:0}video{width:120px;height:80px;display:block}</style>"
+                    + "<video id=v src='classpath://media/vp9-seek.webm'></video>"
+                    + "<script>var v=document.getElementById('v');v.onloadeddata=function(){document.title='ready';};"
+                    + "addEventListener('message',function(){v.currentTime=0.75;});"
+                    + "v.onseeked=function(){document.title='seeked';};</script>", "text/html");
+            panel.setPage("classpath://media/captions.html");
+            title(reference, "ready");
+            title(panel, "showing:1");
+            BufferedImage bare = awaitVideoPaint(reference);
+            awaitVideoPaint(panel);
+            BufferedImage shown = awaitCaptionPaint(panel, bare, true, 60, 80);
+            Check.equal(0, different(shown, bare, 5, 40), "captions leave the upper frame unchanged");
+            panel.postMessage("hidden");
+            title(panel, "hidden:1");
+            awaitCaptionPaint(panel, bare, false, 60, 80);
+            panel.postMessage("showing");
+            title(panel, "showing:1");
+            awaitCaptionPaint(panel, shown, false, 60, 80);
+            reference.postMessage("seek");
+            panel.postMessage("seek");
+            title(reference, "seeked");
+            title(panel, "showing:0");
+            BufferedImage after = awaitCaptionPaint(reference, bare, true, 5, 40);
+            awaitCaptionPaint(panel, after, false, 5, 80);
+        } finally {
+            reference.dispose();
+            panel.dispose();
+        }
+    }
+
+    /** Moves a paused programmatic cue and removes it without changing the video frame. / 같은 일시정지 화면에서 스크립트 cue를 옮기고 제거한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testEditingAnActiveCaptionRepaintsItsPosition() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<style>body{margin:0}video{width:120px;height:80px;display:block}</style>"
+                    + "<video id=v controls src='classpath://media/vp9-seek.webm'></video>"
+                    + "<script>var v=document.getElementById('v'),t=v.addTextTrack('captions'),c=new VTTCue(0,1,'<u>Caption</u>');"
+                    + "t.addCue(c);v.onloadeddata=function(){document.title='ready';};"
+                    + "addEventListener('message',function(e){if(e.data==='show'){t.mode='showing';}"
+                    + "else if(e.data==='move'){c.snapToLines=false;c.line=10;c.position=10;c.positionAlign='line-left';"
+                    + "c.align='left';c.size=40;c.text='<b>Changed</b>';}else{t.removeCue(c);}document.title=e.data;});</script>", "text/html");
+            title(panel, "ready");
+            BufferedImage baseline = awaitVideoPaint(panel);
+            panel.postMessage("show");
+            title(panel, "show");
+            awaitCaptionPaint(panel, baseline, true, 36, 62);
+            panel.postMessage("move");
+            title(panel, "move");
+            awaitCaptionPaint(panel, baseline, true, 4, 25);
+            awaitCaptionPaint(panel, baseline, false, 36, 62);
+            panel.postMessage("remove");
+            title(panel, "remove");
+            awaitCaptionPaint(panel, baseline, false, 4, 25);
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Waits for the first picture rather than the initial empty surface. / 초기 빈 영상 영역에서 첫 화면이 그려질 때까지 기다린다.
+     * @param panel the component / 컴포넌트
+     * @return the displayed frame / 표시 프레임
+     * @throws Exception on failure / 실패 시 */
+    private static BufferedImage awaitVideoPaint(SwingWebPanel panel) throws Exception {
+        long until = System.nanoTime() + 6000000000L;
+        BufferedImage image = paint(panel);
+        // 영상의 질감이 있는 영역 두 점을 비교해 첫 그림 게시를 찾는다.
+        while (image.getRGB(10, 10) == image.getRGB(75, 20) && System.nanoTime() < until) {
+            Thread.sleep(20);
+            image = paint(panel);
+        }
+        Check.isTrue(image.getRGB(10, 10) != image.getRGB(75, 20), "first video picture");
+        return image;
+    }
+
+    /** Waits for a display list reflecting the current caption state. / 현재 자막 상태를 반영한 디스플레이 리스트를 기다린다.
+     * @param panel the component / 컴포넌트
+     * @param reference the comparison image / 비교 그림
+     * @param changed whether pixels should change / 화소가 바뀌어야 하는지 여부
+     * @param top first row to inspect / 조사할 첫 행
+     * @param bottom exclusive last row / 조사할 마지막 행의 다음 행
+     * @return the image that met the condition / 조건에 맞는 그림
+     * @throws Exception on failure / 실패 시 */
+    private static BufferedImage awaitCaptionPaint(SwingWebPanel panel, BufferedImage reference, boolean changed, int top, int bottom)
+            throws Exception {
+        long until = System.nanoTime() + 6000000000L;
+        BufferedImage result = paint(panel);
+        // 화면 명령의 비동기 교체를 기다리면서 지정한 부분의 화소를 비교한다.
+        while ((different(reference, result, top, bottom) > 0) != changed && System.nanoTime() < until) {
+            Thread.sleep(20);
+            result = paint(panel);
+        }
+        Check.isTrue((different(reference, result, top, bottom) > 0) == changed, "caption paint at y=" + top + "…" + bottom);
+        return result;
+    }
+
+    /** Counts changed pixels between two paintings. / 두 그림에서 달라진 화소를 센다.
+     * @param before the first image / 첫 그림
+     * @param after the second image / 두 번째 그림
+     * @param top first row / 첫 행
+     * @param bottom exclusive last row / 마지막 행의 다음 행
+     * @return number of differences / 다른 화소 개수 */
+    private static int different(BufferedImage before, BufferedImage after, int top, int bottom) {
+        int count = 0;
+        // 영상 안쪽의 화소를 행마다 비교한다.
+        for (int y = top; y < bottom; y++) {
+            // 컨트롤의 가장자리와 패널 바깥은 제외한다.
+            for (int x = 12; x < 108; x++) {
+                if (before.getRGB(x, y) != after.getRGB(x, y)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
     /** Paints the public component on the EDT. / EDT에서 공개 컴포넌트를 그린다.
      * @param panel the component / 컴포넌트
      * @return painted image / 그린 이미지

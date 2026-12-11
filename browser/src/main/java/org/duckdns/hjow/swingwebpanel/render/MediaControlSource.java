@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.render;
 
 import java.awt.image.BufferedImage;
+import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 
 /**
@@ -29,6 +30,15 @@ public interface MediaControlSource {
          * @return displayed image or null / 표시 이미지 또는 null
          */
         BufferedImage getVideoFrame(Element media);
+    }
+
+    /** A video host with active caption snapshots. / 활성 자막 스냅샷을 제공하는 영상 호스트. */
+    interface VideoText extends Video {
+
+        /** Returns caption snapshots in text track order without blocking. / 텍스트 트랙 순으로 기다림 없이 자막 스냅샷을 반환한다.
+         * @param media the video element / 영상 요소
+         * @return the showing captions, possibly empty / 표시 자막. 없으면 빈 목록 */
+        List<VttCaption> getVideoCaptions(Element media);
     }
 
     /**

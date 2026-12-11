@@ -17,6 +17,7 @@ import java.awt.image.DataBufferInt;
 import java.awt.image.DirectColorModel;
 import java.awt.image.Raster;
 import java.awt.image.WritableRaster;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -676,6 +677,10 @@ final class DisplayCommands {
     static final class VideoFrame extends DisplayCommand {
         /** Display picture, or null before decoding. / 표시 화면 또는 복호 전이면 null. */
         private final BufferedImage picture;
+        /** Caption snapshots. / 자막 스냅샷. */
+        private final List<VttCaption> captions;
+        /** First y coordinate covered by controls. / 컨트롤이 차지하는 첫 y 좌표. */
+        private final double controlsTop;
 
         /** Captures a single video frame for painting. / 그릴 영상 프레임 하나를 캡처한다.
          * @param x left / 왼쪽
@@ -683,11 +688,15 @@ final class DisplayCommands {
          * @param w width / 너비
          * @param h height / 높이
          * @param picture the display frame or null / 표시 프레임 또는 null
+         * @param captions active caption snapshots / 활성 자막 스냅샷
+         * @param controlsTop the lower limit for captions / 자막의 하단 제한
          * @param node the element / 요소
          */
-        VideoFrame(double x, double y, double w, double h, BufferedImage picture, Node node) {
+        VideoFrame(double x, double y, double w, double h, BufferedImage picture, List<VttCaption> captions, double controlsTop, Node node) {
             super(Type.IMAGE, x, y, w, h, node);
             this.picture = picture;
+            this.captions = captions.isEmpty() ? Collections.<VttCaption>emptyList() : new ArrayList<VttCaption>(captions);
+            this.controlsTop = controlsTop;
         }
 
         /** Paints the picture without distorting its aspect ratio. / 화면의 종횡비를 유지하며 그린다. */
@@ -700,8 +709,12 @@ final class DisplayCommands {
                 double scale = Math.min(bounds.getWidth() / picture.getWidth(), bounds.getHeight() / picture.getHeight());
                 double width = scale * picture.getWidth();
                 double height = scale * picture.getHeight();
-                g.drawImage(picture, (int) Math.round(bounds.getCenterX() - width / 2), (int) Math.round(bounds.getCenterY() - height / 2),
-                        (int) Math.round(width), (int) Math.round(height), null);
+                double x = bounds.getCenterX() - width / 2;
+                double y = bounds.getCenterY() - height / 2;
+                g.drawImage(picture, (int) Math.round(x), (int) Math.round(y), (int) Math.round(width), (int) Math.round(height), null);
+                if (!captions.isEmpty()) {
+                    VttCaption.paintAll(g, new Rectangle2D.Double(x, y, width, height), controlsTop, captions);
+                }
             }
         }
     }

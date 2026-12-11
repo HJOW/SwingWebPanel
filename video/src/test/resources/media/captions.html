@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body{margin:0}video{width:120px;height:80px;display:block}</style>
+<video id="v" src="vp9-seek.webm"><track id="t" kind="captions" src="captions.vtt" default></video>
+<script>
+  var v = document.getElementById('v'), t = document.getElementById('t');
+  function report() {
+    if (t.readyState === 2 && v.readyState >= 2 && !v.seeking) {
+      document.title = t.track.mode + ':' + t.track.activeCues.length;
+    }
+  }
+  t.onload = report;
+  t.onerror = function () { document.title = 'track error'; };
+  t.track.oncuechange = report;
+  v.onloadeddata = report;
+  v.onseeked = report;
+  addEventListener('message', function (e) {
+    if (e.data === 'seek') {
+      v.currentTime = 0.75;
+    } else {
+      t.track.mode = e.data;
+      report();
+    }
+  });
+</script>

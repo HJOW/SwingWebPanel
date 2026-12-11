@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-04-a WebVTT 가로 자막의 영상 그리기 (2026-12-12) ===
+현재 작업 번호: P35-04-a 완료.
+완료한 내용: 영상 합성에 활성 표시 cue를 연결했다. 가로 자막 상자의 위치·너비·줄·정렬, 기본 글꼴과 배경, 굵게·기울임·밑줄을 처리한다. 일시정지 중 텍스트·배치 변경과 숨김, 탐색 후 cue가 사라지는 화면을 검증했다.
+변경 파일: MediaControlSource, PageResources, MediaElements, TextTracks, TextTrackCueValue, TextTrackBindings, DisplayListBuilder, DisplayCommands, VttCaption, WebmSwingTest, 자막 시험 자료 및 기능 문서.
+검증 결과: JDK/JRE 6u45의 WebmSwingTest 11건, 브라우저 텍스트 트랙 시험 18건 통과. Java 소스 검사 10개 파일 위반 0건.
+미해결 사항: 스크립트 없는 문서의 자막, 세로 자막, WebVTT 영역·루비·사용자 스타일 및 인밴드 트랙.
+다음 작업 번호: P35-04-b.
+
 === P35-03 HTTP Refresh 응답 헤더 (2026-12-12) ===
 현재 작업 번호: P35-03 완료.
 완료한 내용: 최종 HTTP 응답의 Refresh로 문서 로드 뒤 이력 항목을 교체한다. 응답 URL 기준 주소, 선언적 이동 우선순위, 샌드박스 안의 자체 프레임 갱신, 탐색 시 타이머 취소를 처리한다.
@@ -3163,6 +3171,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-04-a 영상 위 WebVTT 가로 자막
+
+- 선택형 VP9의 재생 화면에서 외부 자막과 작성자 cue의 표시, 편집, 제거 및 탐색을 JRE 6u45로 검증했다. [상세 결과](progress/video.md#p35-04-a-영상-위-webvtt-가로-자막-2026-12-12)
 
 ### 2026-12-12 · P35-03 HTTP Refresh 응답 헤더
 
