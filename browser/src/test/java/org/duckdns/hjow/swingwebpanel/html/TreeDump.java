@@ -44,10 +44,21 @@ public final class TreeDump {
      * @return the dump, one line per node, each line ending with a line feed / 덤프. 노드당 한 줄이며 각 줄은 줄바꿈으로 끝난다
      */
     public static String dumpChildren(Node parent) {
+        return dumpChildren(parent, true);
+    }
+
+    /**
+     * Dumps the children either with fixture escapes or with literal text.
+     * 자식 노드를 시험 이스케이프 또는 문자 그대로의 텍스트로 덤프한다.
+     * @param parent document or fragment / 문서 또는 조각
+     * @param escaped whether to escape line feeds and backslashes / 줄바꿈과 역슬래시를 이스케이프할지 여부
+     * @return the rendered tree / 표시한 트리
+     */
+    public static String dumpChildren(Node parent, boolean escaped) {
         StringBuilder sb = new StringBuilder();
         // 자식을 순서대로 덤프한다.
         for (Node c = parent.getFirstChild(); c != null; c = c.getNextSibling()) {
-            dump(sb, c, 0);
+            dump(sb, c, 0, escaped);
         }
         return sb.toString();
     }
@@ -58,10 +69,11 @@ public final class TreeDump {
      * 줄바꿈과 역슬래시를 이스케이프한다.
      *
      * @param s text / 문자열
-     * @return escaped text / 이스케이프된 문자열
+     * @param escaped whether to apply fixture escapes / 시험 이스케이프를 적용할지 여부
+     * @return the formatted text / 표기에 맞춘 문자열
      */
-    static String esc(String s) {
-        return s.replace("\\", "\\\\").replace("\n", "\\n");
+    static String esc(String s, boolean escaped) {
+        return escaped ? s.replace("\\", "\\\\").replace("\n", "\\n") : s;
     }
 
     /**
@@ -71,6 +83,7 @@ public final class TreeDump {
      *
      * @param sb    output / 출력
      * @param depth depth / 깊이
+     * @param escaped whether to apply fixture escapes / 시험 이스케이프를 적용할지 여부
      */
     private static void indent(StringBuilder sb, int depth) {
         sb.append("| ");
@@ -89,7 +102,7 @@ public final class TreeDump {
      * @param n     node / 노드
      * @param depth depth / 깊이
      */
-    private static void dump(StringBuilder sb, Node n, int depth) {
+    private static void dump(StringBuilder sb, Node n, int depth, boolean escaped) {
         indent(sb, depth);
         switch (n.getNodeType()) {
         case Node.ELEMENT_NODE:
@@ -108,7 +121,7 @@ public final class TreeDump {
             for (int i = 0; i < names.size(); i++) {
                 Attr a = e.getAttributeNode(names.get(i));
                 String display = a.getNamespaceURI() == null ? a.getLocalName() : (a.getPrefix() == null ? "" : a.getPrefix() + " ") + a.getLocalName();
-                attrs.add(display + "=\"" + esc(a.getValue()) + "\"");
+                attrs.add(display + "=\"" + esc(a.getValue(), escaped) + "\"");
             }
             Collections.sort(attrs);
             // 정렬된 속성을 한 줄씩 쓴다.
@@ -122,19 +135,19 @@ public final class TreeDump {
                 sb.append("content\n");
                 // 내용 조각의 자식을 차례로 덤프한다.
                 for (Node c = content.getFirstChild(); c != null; c = c.getNextSibling()) {
-                    dump(sb, c, depth + 2);
+                    dump(sb, c, depth + 2, escaped);
                 }
             }
             // 자식을 차례로 덤프한다.
             for (Node c = n.getFirstChild(); c != null; c = c.getNextSibling()) {
-                dump(sb, c, depth + 1);
+                dump(sb, c, depth + 1, escaped);
             }
             break;
         case Node.TEXT_NODE:
-            sb.append('"').append(esc(((CharacterData) n).getData())).append("\"\n");
+            sb.append('"').append(esc(((CharacterData) n).getData(), escaped)).append("\"\n");
             break;
         case Node.COMMENT_NODE:
-            sb.append("<!-- ").append(esc(((CharacterData) n).getData())).append(" -->\n");
+            sb.append("<!-- ").append(esc(((CharacterData) n).getData(), escaped)).append(" -->\n");
             break;
         case Node.DOCUMENT_TYPE_NODE:
             DocumentType dt = (DocumentType) n;

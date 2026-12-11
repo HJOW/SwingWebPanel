@@ -159,6 +159,7 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 | `tools/entitygen` | HTML 문자 참조와 인코딩 라벨 JSON에서 Java 상수 표 생성(P07-01/04). 입력 옆 메타데이터의 출처와 조회일을 생성 소스에 기록 | `tools/entitygen/AGENTS.md`, `README.md` |
 | `tools/vogen` | Unicode `VerticalOrientation.txt`(UAX #50)에서 세로쓰기 글자 방향 표를 생성(P10-03-e). 입력 판본 Unicode 18.0.0, 조회 2026-11-17. 사용법은 `tools/vogen/AGENTS.md`, `README.md` |
 | `tools/mathopgen` | MathML Core CR 2025-06-24 부록 B.1에서 연산자 범주와 늘이기 축의 Java 상수 표를 생성(P22-16-g3-b1). `tools/mathopgen/AGENTS.md`, `README.md` |
+| `tools/html5audit` | 고정한 html5lib-tests 자료의 문서·조각 파싱 트리를 JRE 6 브라우저의 결과와 대조(P22-16-h1). `tools/html5audit/AGENTS.md`, `README.md` |
 | `tools/uicheck` | 실제 Swing 창(JFrame+JScrollPane+SwingWebPanel 또는 예제 창)을 띄우고 단계(열기/스크롤/클릭/뒤·앞/새로고침/폐기)를 실행하며 `java.awt.Robot` 으로 실제 화면 스크린샷을 저장(P09-08-b-2, P22-10). 기본은 AWT 이벤트 큐로 클릭하고 `--realmouse` 는 OS 마우스를 쓴다. 사용법은 `tools/uicheck/AGENTS.md`, `README.md`, 결과는 `docs/progress/uicheck.md` |
 | `tools/brotlidict` | RFC 7932 부록 A/B 의 텍스트에서 Brotli 정적 사전(122,784바이트)·변환 표·문맥 조회표를 읽고 RFC 가 적은 CRC-32 와 대조한 뒤 `media.font.BrotliData` 를 생성(P10-08-e) | `tools/brotlidict/AGENTS.md`, `README.md` |
 | `tools/hrtfgen` | MIT KEMAR compact 자료(`tools/webfetch` 로 받은 `compact.zip`)를 귀마다 최소 위상 커널 + 지연으로 바꿔 제품 자원 `media/webaudio/dsp/kemar-compact.hrtf` 를 생성(P25 A2). 저자 표기 조건과 원본 URL·조회일은 도구 문서와 README 에 있음 | `tools/hrtfgen/AGENTS.md`, `README.md` |
