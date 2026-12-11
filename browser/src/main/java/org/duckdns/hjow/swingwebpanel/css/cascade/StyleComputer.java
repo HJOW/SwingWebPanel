@@ -57,7 +57,7 @@ final class StyleComputer {
      */
     static ComputedStyle compute(CssValue[] cascaded, Map<String, List<ComponentValue>> customDeclared, ComputedStyle parent, LengthContext base,
             boolean root) {
-        return compute(cascaded, customDeclared, parent, base, root, null);
+        return compute(cascaded, customDeclared, parent, parent, base, root, null);
     }
 
     /**
@@ -72,22 +72,23 @@ final class StyleComputer {
      * @param cascaded       the winning specified value of each longhand by id / 개별 속성별 승리한 지정 값
      * @param customDeclared the winning custom property declarations / 승리한 사용자 정의 속성 선언
      * @param parent         the parent's computed style or null / 부모의 계산 스타일. 없으면 null
+     * @param boxParent      the parent box's style or null / 부모 상자의 스타일. 없으면 null
      * @param base           viewport size and default font sizes / 뷰포트 크기와 기본 글꼴 크기
      * @param root           true for the root element / 루트 요소이면 true
      * @param registered     the registered custom properties by name, or null / 이름별 등록된 사용자 정의 속성. 없으면 null
      * @return the computed style / 계산 스타일
      */
-    static ComputedStyle compute(CssValue[] cascaded, Map<String, List<ComponentValue>> customDeclared, ComputedStyle parent, LengthContext base,
-            boolean root, Map<String, RegisteredProperty> registered) {
+    static ComputedStyle compute(CssValue[] cascaded, Map<String, List<ComponentValue>> customDeclared, ComputedStyle parent,
+            ComputedStyle boxParent, LengthContext base, boolean root, Map<String, RegisteredProperty> registered) {
         Map<String, CssRaw> inheritedCustom = parent == null ? new LinkedHashMap<String, CssRaw>() : parent.customProperties();
         Map<String, CssRaw> custom = VarResolver.resolveCustom(inheritedCustom, customDeclared);
         if (registered != null && !registered.isEmpty()) {
-            ComputedStyle trial = computeCore(cascaded, customDeclared, parent, base, root, custom);
+            ComputedStyle trial = computeCore(cascaded, customDeclared, parent, boxParent, base, root, custom);
             double fs = trial.fontSizePx();
             LengthContext lc = new LengthContext(fs, trial.rootFontSizePx(), fs * 1.2, base.getViewportWidth(), base.getViewportHeight()).withPrefersDark(base.isPrefersDark()).withContainer(base.getContainerWidth(), base.getContainerHeight());
             custom = RegisteredProperty.apply(custom, inheritedCustom, customDeclared, registered, lc);
         }
-        return computeCore(cascaded, customDeclared, parent, base, root, custom);
+        return computeCore(cascaded, customDeclared, parent, boxParent, base, root, custom);
     }
 
     /**
@@ -98,13 +99,14 @@ final class StyleComputer {
      * @param cascaded       the winning specified value of each longhand by id / 개별 속성별 승리한 지정 값
      * @param customDeclared the winning custom property declarations / 승리한 사용자 정의 속성 선언
      * @param parent         the parent's computed style or null / 부모의 계산 스타일. 없으면 null
+     * @param boxParent      the parent box's style or null / 부모 상자의 스타일. 없으면 null
      * @param base           viewport size and default font sizes / 뷰포트 크기와 기본 글꼴 크기
      * @param root           true for the root element / 루트 요소이면 true
      * @param custom         the custom properties of the element / 요소의 사용자 정의 속성
      * @return the computed style / 계산 스타일
      */
     private static ComputedStyle computeCore(CssValue[] cascaded, Map<String, List<ComponentValue>> customDeclared, ComputedStyle parent,
-            LengthContext base, boolean root, Map<String, CssRaw> custom) {
+            ComputedStyle boxParent, LengthContext base, boolean root, Map<String, CssRaw> custom) {
         PropertyRegistry reg = PropertyRegistry.getInstance();
         CssValue[] computed = new CssValue[Prop.COUNT + 1];
         CssValue[] spec = new CssValue[Prop.COUNT + 1];
@@ -170,7 +172,7 @@ final class StyleComputer {
                 computed[id] = computeOne(id, spec[id], lc, parent, fs);
             }
         }
-        adjust(computed, root, parent);
+        adjust(computed, root, boxParent);
         return new ComputedStyle(computed, custom, rootFs, dark);
     }
 
@@ -461,9 +463,9 @@ final class StyleComputer {
      *
      * @param c    the computed values (modified in place) / 계산 값(제자리에서 바뀜)
      * @param root true for the root element / 루트 요소이면 true
-     * @param parent the parent style, or null / 부모의 계산 스타일. 없으면 null
+     * @param boxParent the parent box's style, or null / 부모 상자의 계산 스타일. 없으면 null
      */
-    private static void adjust(CssValue[] c, boolean root, ComputedStyle parent) {
+    private static void adjust(CssValue[] c, boolean root, ComputedStyle boxParent) {
         int[][] pairs = {{Prop.BORDER_TOP_WIDTH, Prop.BORDER_TOP_STYLE}, {Prop.BORDER_RIGHT_WIDTH, Prop.BORDER_RIGHT_STYLE},
             {Prop.BORDER_BOTTOM_WIDTH, Prop.BORDER_BOTTOM_STYLE}, {Prop.BORDER_LEFT_WIDTH, Prop.BORDER_LEFT_STYLE},
             {Prop.OUTLINE_WIDTH, Prop.OUTLINE_STYLE}, {Prop.COLUMN_RULE_WIDTH, Prop.COLUMN_RULE_STYLE}};
@@ -480,14 +482,14 @@ final class StyleComputer {
         boolean floated = !c[Prop.FLOAT].isKeyword("none");
         if (c[Prop.DISPLAY] instanceof CssKeyword) {
             CssKeyword display = (CssKeyword) c[Prop.DISPLAY];
-            String outer = parent == null ? "" : parent.display();
+            String outer = boxParent == null ? "" : boxParent.display();
             // 플렉스·그리드 항목의 루비에는 블록 주 상자가 필요하다.
             boolean rubyItem = display.isKeyword("ruby") && ("flex".equals(outer) || "inline-flex".equals(outer)
                     || "grid".equals(outer) || "inline-grid".equals(outer) || "-webkit-flex".equals(outer)
                     || "-webkit-inline-flex".equals(outer) || "-webkit-box".equals(outer) || "-webkit-inline-box".equals(outer));
             if (abs || floated || root || rubyItem) {
                 c[Prop.DISPLAY] = blockify(display);
-            } else if (parent != null && (isRubyDisplay(parent.get(Prop.DISPLAY)) || "block ruby".equals(outer))) {
+            } else if (boxParent != null && (isRubyDisplay(boxParent.get(Prop.DISPLAY)) || "block ruby".equals(outer))) {
                 c[Prop.DISPLAY] = inlinify(display);
             }
         }

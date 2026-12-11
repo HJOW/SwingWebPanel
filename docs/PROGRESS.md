@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-f3-c6-e display:contents의 상자 부모 (2026-12-11) ===
+현재 작업 번호: P22-16-f3-c6-e 및 P22-16-f3-c6 완료.
+완료한 내용: 표시 변환은 실제 상자 부모를 따르고 글꼴 등은 DOM 부모에게서 상속한다. 옆 주석의 쓰기 모드도 같은 상자 부모에서 판정한다.
+변경 파일: StyleResolver, StyleComputer, LegacyUaStylesTest, RubyLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 이전에는 중첩 contents 아래의 루비 기반 자식이 블록으로 계산됐다. JDK 6u45 컴파일, JRE 6u45 집중 회귀 145건과 sourcecheck 4개 파일이 통과했다. 직전 소스의 Maven 루비 검증은 48건이 통과했다.
+미해결 사항: 병합 열 내부 줄바꿈과 루비의 장식·가장자리 사례.
+다음 작업 번호: P22-16-f3-c7.
+
 === P22-16-f3-c6-d 비인라인 루비의 주 상자 (2026-12-11) ===
 현재 작업 번호: P22-16-f3-c6-d 완료.
 완료한 내용: block ruby 계산값을 처리하고 블록·float·절대 위치·플렉스 및 그리드의 주 상자 내부에서 루비 대응을 유지한다.
@@ -2515,6 +2523,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-f3-c6-e display:contents의 상자 부모
+
+루비와 플렉스·그리드 표시 변환에서 중첩한 `display:contents` 상자를 건너뛴다. CSS 상속과 배치를 포함한 JRE 6u45 집중 회귀 145건이 통과했다. [상세 검증](progress/p22.md#49-p22-16-f3-c6-e-displaycontents의-상자-부모-2026-12-11)
 
 ### 2026-12-11 · P22-16-f3-c6-d 비인라인 루비의 주 상자
 

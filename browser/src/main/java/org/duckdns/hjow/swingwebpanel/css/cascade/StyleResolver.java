@@ -1340,15 +1340,26 @@ public final class StyleResolver implements DomMutationListener {
                 }
             }
         }
-        ComputedStyle computed = StyleComputer.compute(cascaded, custom, parent, lc, root, index.registrations());
+        Element boxOwner = pseudo == null ? el.getParentElement() : el;
+        ComputedStyle boxParent = parent;
+        CssValue display = cascaded[Prop.DISPLAY];
+        // 표시 변환이 가능한 선언만 실제 상자 부모를 찾는다. 선언이 없으면 기본 inline을 사용한다.
+        if (display != null && !display.isKeyword("contents") && !display.isKeyword("none")) {
+            // 스타일은 DOM 부모에게서 상속하고 표시 변환에서는 contents를 건너뛴 첫 상자를 사용한다.
+            while (boxOwner != null && boxParent != null && "contents".equals(boxParent.display())) {
+                boxOwner = boxOwner.getParentElement();
+                boxParent = boxOwner == null ? null : getComputedStyle(boxOwner);
+            }
+        }
+        ComputedStyle computed = StyleComputer.compute(cascaded, custom, parent, boxParent, lc, root, index.registrations());
         if (pseudo == null && "ruby-text".equals(computed.display()) && !"vertical-rl".equals(computed.keyword(Prop.WRITING_MODE))
-                && hasHorizontalInterCharacterLevel(el, parent)) {
+                && hasHorizontalInterCharacterLevel(boxOwner, boxParent)) {
             // 세로 축으로 논리 선언의 물리 대상부터 다시 정하고 계산한 쓰기 모드를 자손이 상속하게 한다.
             CssValue[] vertical = new CssValue[Prop.COUNT + 1];
             cascadeProperties(apps, vertical, null, new String[] { "vertical-rl", modes[1] }, sink);
             vertical[Prop.COLOR] = cascaded[Prop.COLOR];
             vertical[Prop.WRITING_MODE] = org.duckdns.hjow.swingwebpanel.css.values.CssKeyword.of("vertical-rl");
-            computed = StyleComputer.compute(vertical, custom, parent, lc, root, index.registrations());
+            computed = StyleComputer.compute(vertical, custom, parent, boxParent, lc, root, index.registrations());
         }
         return computed;
     }
@@ -1398,18 +1409,12 @@ public final class StyleResolver implements DomMutationListener {
     /**
      * Identifies an annotation of an inter-character level in a horizontal ruby container.
      * 가로 루비 컨테이너의 inter-character 수준에 속하는 주석인지 확인한다.
-     * @param element the annotation element / 주석 요소
-     * @param parent the computed parent style / 부모의 계산 스타일
+     * @param level the parent box's element / 부모 상자의 요소
+     * @param parent the parent box's style / 부모 상자 스타일
      * @return true if the annotation computes to vertical-rl / 주석의 쓰기 모드를 vertical-rl로 계산해야 하면 true
      */
-    private boolean hasHorizontalInterCharacterLevel(Element element, ComputedStyle parent) {
-        Element level = element.getParentElement();
-        // display:contents는 수준 상자를 만들지 않으므로 실제 주석 수준을 제공하는 부모를 찾는다.
-        while (level != null && "contents".equals(parent.display())) {
-            level = level.getParentElement();
-            parent = level == null ? null : getComputedStyle(level);
-        }
-        if (level == null || !"inter-character".equals(parent.keyword(Prop.RUBY_POSITION))) {
+    private boolean hasHorizontalInterCharacterLevel(Element level, ComputedStyle parent) {
+        if (level == null || parent == null || !"inter-character".equals(parent.keyword(Prop.RUBY_POSITION))) {
             return false;
         }
         if ("ruby".equals(parent.display()) || "block ruby".equals(parent.display())) {

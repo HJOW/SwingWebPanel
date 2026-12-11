@@ -306,7 +306,8 @@ public final class RubyLayoutTest {
                 + "style='display:ruby block;width:100px;padding:8px;border:2px solid black'>甲<rt id='reading'>abc</rt></div>after</div>"
                 + "<ruby id='float' style='float:left'>乙<rt id='floating-reading'>def</rt></ruby>"
                 + "<ruby id='absolute' style='position:absolute;left:140px;top:22px'>丙<rt id='positioned-reading'>ghi</rt></ruby>"
-                + "<div style='display:grid'><ruby id='item'>丁<rt id='item-reading'>jkl</rt></ruby></div>", 260);
+                + "<div style='display:grid'><span style='display:contents'><ruby id='item'>丁<rt id='item-reading'>jkl</rt>"
+                + "</ruby></span></div>", 260);
         LayoutBox block = LayoutTestSupport.box(result, "block");
         LayoutBox reading = LayoutTestSupport.box(result, "reading");
         LayoutBox base = result.getBoxes(block.getNode().getFirstChild()).get(0);

@@ -105,6 +105,18 @@ public class LegacyUaStylesTest {
         Check.equal("block ruby", style("item").display(), "a ruby flex item keeps its inner display");
     }
 
+    /** Checks box-parent transformations and DOM inheritance through contents. contents를 통과할 때 상자 부모 표시 변환과 DOM 상속을 확인한다. */
+    public void testRubyDisplayFixupThroughContents() {
+        init("<ruby><rb><span id=inherit><span class=unwrap><span id=base>text</span></span></span></rb><rt>read</rt></ruby>"
+                + "<div id=grid><span class=unwrap><ruby id=item>text<rt>read</rt></ruby></span></div>"
+                + "<div><span class=unwrap><span id=ordinary>outside</span></span></div>",
+                "#inherit,.unwrap{display:contents} #base,#ordinary{display:block} #inherit{font-size:35px} #grid{display:grid}");
+        Check.equal("inline-block", style("base").display(), "the real ruby base box inlinifies its child");
+        Check.near(35, style("base").fontSizePx(), 0.01, "font size is inherited from the omitted DOM ancestor");
+        Check.equal("block ruby", style("item").display(), "the real grid box blockifies its ruby item");
+        Check.equal("block", style("ordinary").display(), "ordinary block containers preserve the block child");
+    }
+
     /** Releases CSS listeners after each case. / 각 사례 후 CSS 리스너를 해제한다. */
     public void tearDown() {
         if (css != null) {
