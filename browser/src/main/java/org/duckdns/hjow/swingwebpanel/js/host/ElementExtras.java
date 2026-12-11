@@ -406,6 +406,11 @@ final class ElementExtras {
                 return Js.UNDEFINED;
             }
         });
+        JsObject math = bridge.getInterface("MathMLElement").getPrototype();
+        // MathML은 같은 요소용 스타일·데이터·포커스 메서드를 쓰고 HTML 전용 멤버는 받지 않는다.
+        for (String name : new String[] { "style", "dataset", "focus", "blur" }) {
+            math.defineOwnProperty(name, he.getOwnProperty(name));
+        }
         JsObject el = bridge.getInterface("Element").getPrototype();
         method(el, "getBoundingClientRect", 0, new NativeFunction.Call() {
             /**

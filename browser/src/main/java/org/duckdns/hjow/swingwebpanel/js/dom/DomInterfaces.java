@@ -23,6 +23,7 @@ import org.duckdns.hjow.swingwebpanel.dom.InputEvent;
 import org.duckdns.hjow.swingwebpanel.dom.KeyboardEvent;
 import org.duckdns.hjow.swingwebpanel.dom.MouseEvent;
 import org.duckdns.hjow.swingwebpanel.dom.NamedAttributeMap;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.NodeList;
 import org.duckdns.hjow.swingwebpanel.dom.PopStateEvent;
@@ -185,6 +186,7 @@ public final class DomInterfaces {
         installEventTarget(bridge);
         EventHandlers eh = bridge.getEventHandlers();
         eh.define(bridge.getInterface("HTMLElement").getPrototype(), Element.class, EventHandlers.GLOBAL_EVENTS);
+        eh.define(bridge.getInterface("MathMLElement").getPrototype(), Element.class, EventHandlers.GLOBAL_EVENTS);
         eh.define(bridge.getInterface("Document").getPrototype(), Document.class, EventHandlers.GLOBAL_EVENTS);
         eh.define(bridge.getInterface("HTMLBodyElement").getPrototype(), Element.class, EventHandlers.WINDOW_EVENTS);
         DocumentExtras.install(bridge);
@@ -356,6 +358,9 @@ public final class DomInterfaces {
                 return "HTMLElement";
             }
             return "HTMLUnknownElement";
+        }
+        if (Namespaces.MATHML.equals(ns)) {
+            return "MathMLElement";
         }
         return SVG_NS.equals(ns) ? "SVGElement" : "Element";
     }
@@ -1141,6 +1146,8 @@ public final class DomInterfaces {
             "r:ariaSetSize:aria-setsize:nstring", "r:ariaSort:aria-sort:nstring", "r:ariaValueMax:aria-valuemax:nstring",
             "r:ariaValueMin:aria-valuemin:nstring", "r:ariaValueNow:aria-valuenow:nstring", "r:ariaValueText:aria-valuetext:nstring" }));
         bridge.defineInterface("SVGElement", "Element", Element.class, new String[0]);
+        bridge.defineInterface("MathMLElement", "Element", Element.class, new String[] {
+            "r:tabIndex:tabindex:int-1", "r:nonce::string", "r:autofocus::bool" });
         bridge.defineInterface("Attr", null, Attr.class, new String[] { "a:name", "a:localName", "a:namespaceURI", "a:prefix",
             "a:value=", "a:ownerElement" });
         bridge.defineInterface("CharacterData", "Node", CharacterData.class, join(CHILD_NODE, new String[] { "a:data=", "a:length",

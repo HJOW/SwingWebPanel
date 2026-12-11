@@ -59,7 +59,11 @@ public final class FocusManager {
      * @return true if it can have the focus / 포커스를 가질 수 있으면 true
      */
     public static boolean isFocusable(Element e) {
-        if (e == null || !e.isConnected() || !Namespaces.HTML.equals(e.getNamespaceURI())) {
+        if (e == null || !e.isConnected()) {
+            return false;
+        }
+        boolean html = Namespaces.HTML.equals(e.getNamespaceURI());
+        if (!html && !Namespaces.MATHML.equals(e.getNamespaceURI())) {
             return false;
         }
         // hidden 속성을 가진 조상이 있거나 비활성 컨트롤이면 포커스를 가질 수 없다.
@@ -67,6 +71,10 @@ public final class FocusManager {
             if (((Element) n).hasAttribute("hidden")) {
                 return false;
             }
+        }
+        if (!html) {
+            // MathML의 tabindex는 포커스를 허용하며 HTML 요소 이름의 기본 동작은 적용하지 않는다.
+            return tabIndexAttribute(e) != null;
         }
         String name = e.getLocalName();
         boolean control = "button".equals(name) || "input".equals(name) || "select".equals(name) || "textarea".equals(name);

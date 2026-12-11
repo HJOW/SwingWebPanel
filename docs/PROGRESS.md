@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g3-d2 MathMLElement와 동적 수식 배치 (2026-12-11) ===
+현재 작업 번호: P22-16-g3-d2 및 P22-16-g3-d 완료.
+완료한 내용: MathML 노드의 DOM 인터페이스와 스타일·dataset·포커스·이벤트를 노출하고 Swing 클릭에서 수식 크기와 색이 한 화면에 반영되는지 검증했다.
+변경 파일: DomInterfaces, ElementExtras, FocusManager, MixedDocumentsIntegrationTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 변경 전 MathMLElement가 노출되지 않았다. 변경 후 JRE 6u45 집중 회귀 208건이 통과했다.
+미해결 사항: 글꼴의 수식 치수·크기 변형·조립.
+다음 작업 번호: P22-16-g3-e 및 P22-16-g3-c2-b.
+
 === P22-16-g3-d1 MathML 행렬의 행과 셀 (2026-12-11) ===
 현재 작업 번호: P22-16-g3-d1 완료.
 완료한 내용: MathML 행렬의 행·열 병합과 수학 축을 적용하고 셀을 수식 행으로 처리한다.
@@ -2755,6 +2763,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g3-d2 MathMLElement와 동적 수식 배치
+
+- MathML 인터페이스와 이벤트를 연결했다. JRE 6u45 집중 회귀 208건에 Swing 이벤트 이후 수식 크기와 배경색이 바뀌는 사례를 포함했다. [상세 결과](progress/p22.md#78-p22-16-g3-d2-mathmlelement와-동적-수식-배치-2026-12-11)
 
 ### 2026-12-11 · P22-16-g3-d1 MathML 행렬의 행과 셀
 

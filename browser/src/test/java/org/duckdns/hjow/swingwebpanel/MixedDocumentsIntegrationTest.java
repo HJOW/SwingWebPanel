@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel;
 
 import java.awt.Graphics2D;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.Collection;
 import javax.swing.SwingUtilities;
@@ -236,6 +237,40 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(110, 10, 0xFF0000, "the red rectangle of the inline SVG");
         awaitPixel(150, 30, 0x0000FF, "the blue circle of the inline SVG");
         Check.equal(html, panel.getContent(), "getContent() returns the markup that was set");
+    }
+
+    /**
+     * Checks the MathML interface and a rendered mutation triggered by a real Swing click.
+     * MathML 인터페이스와 Swing 클릭으로 일어난 변경의 화면 결과를 확인한다.
+     * @throws Exception if loading, painting or dispatching fails / 로딩·그리기·전달 도중 실패하면
+     */
+    public void testMathElementEventsAndDynamicGeometry() throws Exception {
+        String html = "<!doctype html><body style='margin:0'>"
+                + "<math style='position:absolute;left:2px;top:2px'><mspace id='gap' width='20px' height='18px'"
+                + " mathbackground='#ff0000' data-state='old'/></math>" + REPORT
+                + "<script>window.onload=function(){var e=document.getElementById('gap'), m=document.createElementNS(e.namespaceURI,'mi');"
+                + "put('math-interface',[typeof MathMLElement,Object.prototype.toString.call(e),e instanceof Element,e instanceof HTMLElement].join('|'));"
+                + "if(typeof MathMLElement!=='function')return;"
+                + "e.tabIndex=3;e.focus();put('math-mixins',[e instanceof MathMLElement,m instanceof MathMLElement,e.dataset.state,"
+                + "e.getAttribute('tabindex'),document.activeElement===e].join('|'));e.blur();"
+                + "e.onclick=function(){e.dataset.state='new';e.style.backgroundColor='#0000ff';e.setAttribute('width','55px');"
+                + "put('math-click',[e.getAttribute('data-state'),e.getAttribute('width')].join('|'));};"
+                + "put('math-ready',1);};</script>";
+        open("/math-dom", "text/html; charset=UTF-8", html);
+        Check.equal("function|[object MathMLElement]|true|false", await("math-interface"), "MathML has its own Element interface");
+        Check.equal("true|true|old|3|true", await("math-mixins"), "parsed and created elements expose the mixins");
+        await("math-ready");
+        awaitPixel(8, 8, 0xff0000, "the initial red space is published");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Dispatches a click inside the original box. 원래 상자 안에 클릭을 전달한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 8, 8, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+        Check.equal("new|55px", await("math-click"), "the MathML event handler updated the element");
+        awaitPixel(42, 8, 0x0000ff, "the changed style and width are painted beyond the original box");
+        Check.isNull(session("error"), "the MathML handlers finish without errors");
+        Check.equal(html, panel.getContent(), "getContent retains the received markup");
     }
 
     /**
