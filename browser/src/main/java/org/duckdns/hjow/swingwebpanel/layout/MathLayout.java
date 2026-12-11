@@ -19,6 +19,9 @@ abstract class MathLayout {
             return null;
         }
         String name = ((Element) box.node).getLocalName();
+        if ("mmultiscripts".equals(name)) {
+            return MathScripts.multiple(box);
+        }
         if ("msqrt".equals(name)) {
             LayoutBox row = new LayoutBox(LayoutBox.Type.ANONYMOUS_BLOCK, null, box.style);
             row.items = box.items;
