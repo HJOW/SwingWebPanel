@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-16-c3b Fetch와 WebVTT 트랙 선행 소비 (2026-12-12) ===
+현재 작업 번호: P35-16-c3b 완료.
+완료한 내용: 일반 Fetch GET과 실제 WebVTT 트랙의 목적 및 자격 증명을 문서 선행 응답 재사용에 연결했다. 무단 응답이 드러나지 않도록 소비자의 원래 Fetch·트랙 필터를 적용하며, 대기 소비만 취소하고 문서의 선행 전송은 완료할 수 있다.
+변경 파일: PageLinkPreloads, PagePreloadCache, PageResources, PageWebRequests, PagePresentation, PageRuntime, PageView, PageAudio, WebRequest, FetchApi, TextTracks, HTTP 요청 목적 및 PageWebPreloadTest와 문서.
+검증 결과: 실제 JDK/JRE 6u45에서 새 통합 5건, 텍스트 트랙 3건, Fetch 13건, XHR 15건, 스크립트 선행 4건, 이미지 선행 3건과 Java 소스 규칙 14개 파일 통과.
+미해결 사항: Link 응답 헤더, 링크 DOM 속성, 무결성. 고정 3e3a7b6 Maven 전체 검증 진행 중.
+다음 작업 번호: P35-16-c3c.
+
 === P35-16-c3a 고전·모듈 스크립트 선행 요청 (2026-12-12) ===
 현재 작업 번호: P35-16-c3a 완료.
 완료한 내용: CDN의 CORS 모드를 포함해 스크립트 목적의 선행 응답을 같은 파일을 요청하는 실제 고전 스크립트 또는 모듈에서 소비한다. 파서와 동적 스크립트의 요청 경로를 연결했고 고전 스크립트의 명시적 CORS를 검사한다.
@@ -3627,6 +3635,13 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-16-c3b Fetch와 WebVTT 트랙 선행 소비
+
+- [WHATWG HTML의 링크 요청 작성 절](https://html.spec.whatwg.org/multipage/semantics.html#create-a-link-request)과 [preload 절](https://html.spec.whatwg.org/multipage/links.html#link-type-preload)의 2026-12-12 조회본을 이어서 적용했다. 문서 선행 응답이 일치하면 직접 완료 경로에서도 정상 응답과 같은 오리진·CORS 필터를 거친다.
+- 실제 JDK/JRE 6u45에서 통합 5건과 회귀 38건을 확인했다. no-store의 지연 본문, POST의 독립 요청, 쿠키 생략과 익명 모드 차이, Fetch 중단과 링크 완료, 스크립트를 켜거나 끈 상태의 트랙 이벤트 및 정확히 한 번의 네트워크 요청을 검증했다.
+- 고정 `ea13700` 검증에서 초기 속성의 정적 상태 검사를 제외한 브라우저 4,104건은 통과했다. 해당 결함은 3ea58fd에서 수정했고 수정 이후 고정 3e3a7b6의 전체 검증은 진행 중이다.
+- 다음은 P35-16-c3c의 HTTP Link 응답 헤더 및 DOM이다.
 
 ### 2026-12-12 · P35-16-c3a 고전·모듈 스크립트 선행 요청
 

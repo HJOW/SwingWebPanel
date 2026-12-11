@@ -189,7 +189,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
      * @return a match or null / 일치 응답 또는 null
      * @throws IOException if awaiting the response fails / 응답 대기가 실패하면 */
     ResourceResponse consumePreload(ResourceRequest request) throws IOException {
-        return resources.consumePreload(request);
+        return resources.consumePreload(request, false);
     }
 
     /** The web fonts (<code>@font-face</code>) of the page (P10-05). 페이지의 웹 글꼴(<code>@font-face</code>, P10-05). */

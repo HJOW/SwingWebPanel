@@ -147,7 +147,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         crossOriginIsolated = origin.isPotentiallyTrustworthy() && policy.getEmbedder() != CrossOriginPolicy.Embedder.UNSAFE_NONE
                 && policy.allowsIsolation(origin)
                 && (frame == null ? "same-origin".equals(policy.getOpener()) : frame.inheritsIsolation(origin));
-        webRequests = new PageWebRequests(fetcher, cookies, context, pageUrl, resources, blobUrls);
+        webRequests = new PageWebRequests(fetcher, cookies, context, pageUrl, resources, blobUrls, presentation);
         presentation.setBlobUrlScope(blobUrls);
         parent = request.getCancelToken();
         scheduler = new DocumentScheduler(session);

@@ -18,6 +18,16 @@ import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
  */
 public final class WebRequest {
 
+    /** Preload consumers distinguished by the Fetch destination. / Fetch 목적에 따라 구분하는 선행 응답 소비자. */
+    public enum PreloadDestination {
+        /** An ordinary web request without a matching declarative destination. / 일치하는 선언 목적이 없는 일반 웹 요청. */
+        NONE,
+        /** An ordinary fetch request with an empty destination. / Fetch의 빈 목적을 가진 일반 fetch 요청. */
+        FETCH,
+        /** A media element text track request. / 미디어 요소의 텍스트 트랙 요청. */
+        TRACK
+    }
+
     /** Credentials mode "omit": never send or store cookies. / 자격 증명 모드 "omit": 쿠키를 보내거나 저장하지 않는다. */
     public static final String CREDENTIALS_OMIT = "omit";
 
@@ -44,6 +54,8 @@ public final class WebRequest {
 
     /** The absolute request URL (fragment allowed, it is not sent). / 절대 요청 URL(프래그먼트는 있어도 되며 전송하지 않는다). */
     private final String url;
+    /** Destination considered when looking for a document preload. / 문서 선행 응답 조회에 사용하는 목적. */
+    private PreloadDestination preloadDestination = PreloadDestination.NONE;
 
     /** Optional requesting worker's policy. / 선택적인 요청 워커의 정책. */
     private CrossOriginPolicy.Embedder embedderPolicy;
@@ -101,6 +113,20 @@ public final class WebRequest {
      */
     public String getUrl() {
         return url;
+    }
+
+    /** Returns the preload destination of this request. / 이 요청이 소비할 수 있는 선행 응답 목적을 반환한다.
+     * @return the selected destination / 선택한 목적 */
+    public PreloadDestination getPreloadDestination() {
+        return preloadDestination;
+    }
+
+    /** Sets the request's preload destination before submission. / 제출 전에 요청의 선행 응답 목적을 지정한다.
+     * @param destination the corresponding preload destination / 대응하는 선행 응답 목적
+     * @return this request / 이 요청 */
+    public WebRequest setPreloadDestination(PreloadDestination destination) {
+        preloadDestination = destination;
+        return this;
     }
 
     /**

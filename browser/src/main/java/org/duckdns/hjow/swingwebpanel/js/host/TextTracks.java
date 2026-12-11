@@ -786,7 +786,7 @@ final class TextTracks {
             queueResult(m, t, gen, WebResponse.error("the track has no address or no request service", false));
             return;
         }
-        WebRequest req = new WebRequest(url);
+        WebRequest req = new WebRequest(url).setPreloadDestination(WebRequest.PreloadDestination.TRACK);
         Element mediaEl = m.element();
         String cors = mediaEl == null ? null : mediaEl.getAttribute("crossorigin");
         if (cors == null) {

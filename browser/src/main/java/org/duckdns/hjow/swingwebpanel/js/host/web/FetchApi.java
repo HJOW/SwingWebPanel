@@ -1295,6 +1295,10 @@ final class FetchApi {
     private WebRequest toWebRequest(RequestObject r) {
         WebRequest w = new WebRequest(r.url).setMethod(r.method).setCredentials(r.credentials).setMode(r.mode).setCache(r.cache)
                 .setRedirect(r.redirect).setReferrerPolicy(r.referrerPolicy);
+        // 무결성으로 걸러야 하는 요청은 메타데이터 키를 연결할 때까지 일반 경로에서 검사한다.
+        if (r.integrity.length() == 0) {
+            w.setPreloadDestination(WebRequest.PreloadDestination.FETCH);
+        }
         w.setReferrer("no-referrer".equals(r.referrer) ? WebRequest.REFERRER_NONE : "client".equals(r.referrer) ? WebRequest.REFERRER_CLIENT : r.referrer);
         Map<String, String[]> combined = new LinkedHashMap<String, String[]>();
         String contentType = null;

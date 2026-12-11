@@ -8,6 +8,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
@@ -75,9 +78,10 @@ final class PagePreloadCache {
     /** Retrieves a matching preload once, allowing a consumer worker to run a task still in the queue.
      * 일치하는 선행 응답을 한 번 소비한다. 작업이 큐에 있으면 소비 작업자가 직접 실행할 수 있다.
      * @param request current resource request / 현재 리소스 요청
+     * @param startPending whether a caller on the resource pool must start a queued producer / 리소스 풀의 호출자가 큐의 선행 작업을 시작해야 하는지 여부
      * @return matched response or null if absent / 일치한 응답. 없으면 null
      * @throws IOException if the asynchronous request was interrupted or failed unexpectedly / 비동기 요청이 인터럽트되거나 예기치 않게 실패하면 */
-    ResourceResponse consume(ResourceRequest request) throws IOException {
+    ResourceResponse consume(ResourceRequest request, boolean startPending) throws IOException {
         Fetch task;
         synchronized (this) {
             task = tasks.remove(key(request));
@@ -88,9 +92,12 @@ final class PagePreloadCache {
         if (task == null) {
             return null;
         }
-        // 모든 작업자가 소비에 진입해도 큐 앞의 선행 작업을 기다리며 교착되지 않는다.
-        task.run();
-        return task.response();
+        request.getCancelToken().throwIfCancelled();
+        if (startPending) {
+            // 같은 리소스 풀에서 기다리는 작업자들은 큐 앞의 선행 요청을 직접 시작해 교착을 피한다.
+            task.run();
+        }
+        return task.response(request.getCancelToken());
     }
 
     /** Releases retained state. The page's token cancels network work. / 보관 상태를 해제한다. 페이지 토큰은 네트워크 작업을 취소한다. */
@@ -140,7 +147,7 @@ final class PagePreloadCache {
         protected void done() {
             ResourceResponse result = null;
             try {
-                result = response();
+                result = response(null);
                 retain(this, result);
             } catch (IOException failed) {
                 // 전송 자체가 예외로 끝나면 실패 상태는 후속 소비에도 남는다.
@@ -150,11 +157,23 @@ final class PagePreloadCache {
         }
 
         /** Reads the shared terminal value and preserves interruptions. / 공유 최종 값을 읽고 인터럽트 표시를 보존한다.
+         * @param consumer independent consumer cancellation, or null for an already completed task / 독립 소비 취소. 완료 작업이면 null
          * @return the resource response / 리소스 응답
          * @throws IOException if interrupted or the task threw / 인터럽트나 작업 예외가 있으면 */
-        ResourceResponse response() throws IOException {
+        ResourceResponse response(CancelToken consumer) throws IOException {
             try {
-                return get();
+                if (consumer == null) {
+                    return get();
+                }
+                // 소비자가 기다리기를 그만두어도 문서의 선행 가져오기는 그대로 끝날 수 있다.
+                for (;;) {
+                    consumer.throwIfCancelled();
+                    try {
+                        return get(100, TimeUnit.MILLISECONDS);
+                    } catch (TimeoutException waiting) {
+                        continue;
+                    }
+                }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 throw new IOException("Preload interrupted");

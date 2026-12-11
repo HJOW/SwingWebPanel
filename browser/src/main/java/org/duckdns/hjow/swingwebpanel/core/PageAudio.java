@@ -62,7 +62,7 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
         this.elements = elements;
         this.videos = videos;
         scheduler = new DocumentScheduler(session);
-        tracks = view.createTrackRequests(requests, originUrl, trackCancellation);
+        tracks = view.createTrackRequests(requests, originUrl, trackCancellation, presentation);
         media = new UnscriptedMedia(this);
         presentation.setMediaControlSource(media);
     }

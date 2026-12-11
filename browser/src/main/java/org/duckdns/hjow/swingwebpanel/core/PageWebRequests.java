@@ -103,6 +103,8 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
 
     /** The component's common request layer. / 컴포넌트의 공통 요청 계층. */
     private final ResourceFetcher fetcher;
+    /** Provides document-local preload results to eligible consumers. / 적용 가능한 소비자에게 문서별 선행 응답을 준다. */
+    private final PagePresentation presentation;
 
     /** The component's cookie store. / 컴포넌트의 쿠키 저장소. */
     private final CookieStore cookies;
@@ -139,15 +141,27 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
      * @param pageUrl   the URL of the page / 페이지의 URL
      * @param resources the cancellation token of the page's resources / 페이지 리소스의 취소 토큰
      * @param blobUrls the document's object URL scope / 문서의 객체 URL 범위
+     * @param presentation owning document presentation for preloads / 선행 요청을 소유하는 문서의 표현 상태
      */
     PageWebRequests(ResourceFetcher fetcher, CookieStore cookies, PageRequestContext context, String pageUrl, CancelToken resources,
-            BlobUrlStore.Scope blobUrls) {
+            BlobUrlStore.Scope blobUrls, PagePresentation presentation) {
         this.fetcher = fetcher;
+        this.presentation = presentation;
         this.cookies = cookies;
         this.context = context;
         this.pageUrl = pageUrl;
         this.resources = resources;
         this.blobUrls = blobUrls;
+    }
+
+    /** Returns an HTTP origin URL for use as the cross-origin referrer. / 교차 오리진 참조에 쓸 HTTP 오리진 URL을 반환한다.
+     * @param origin request origin / 요청 오리진
+     * @return origin URL with trailing slash, or null / 끝에 슬래시가 있는 오리진 URL 또는 null */
+    static String originReferrer(Origin origin) {
+        if (origin.isOpaque() || UrlUtil.SCHEME_CLASSPATH.equals(origin.getScheme()) || UrlUtil.SCHEME_FILE.equals(origin.getScheme())) {
+            return null;
+        }
+        return origin.serialize() + "/";
     }
 
     /**
@@ -342,6 +356,16 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                 return WebResponse.futileError("cross-origin request to " + url + " is blocked by the same-origin mode");
             }
             ResourceRequest rr = build(url, same);
+            ResourceResponse r;
+            try {
+                r = consumePreload(rr);
+            } catch (IOException e) {
+                return WebResponse.error(e.getMessage(), token.isCancelled());
+            }
+            if (r != null) {
+                // 선행 응답은 본문을 이미 보관하므로 일반 버퍼 완료 경로에서 필터링해 전달한다.
+                return finish(r);
+            }
             ResponseHandler early;
             if (stream != null) {
                 rr.setReadTimeoutMs(STREAM_READ_TIMEOUT_MS).setStreaming(true);
@@ -360,7 +384,28 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                     }
                 };
             }
-            ResourceResponse r = fetcher.fetch(rr, early);
+            return finish(fetcher.fetch(rr, early));
+        }
+
+        /** Looks for an exact preload without overriding explicit request options. / 명시적 요청 옵션을 덮지 않고 일치하는 선행 응답을 찾는다.
+         * @param rr prepared resource request / 준비한 리소스 요청
+         * @return matching response, or null / 일치하는 응답 또는 null
+         * @throws IOException if the waiting consumer is cancelled or the request fails / 기다리는 소비자가 취소되거나 요청이 실패하면 */
+        private ResourceResponse consumePreload(ResourceRequest rr) throws IOException {
+            if (stream != null || request.getPreloadDestination() == WebRequest.PreloadDestination.NONE
+                    || request.getEmbedderPolicy() != null || !"GET".equals(request.getMethod()) || !request.getHeaders().isEmpty()
+                    || !"default".equals(request.getCache()) || !"follow".equals(request.getRedirect())
+                    || !WebRequest.REFERRER_CLIENT.equals(request.getReferrer()) || !"".equals(request.getReferrerPolicy())
+                    || WebRequest.MODE_SAME_ORIGIN.equals(request.getMode())) {
+                return null;
+            }
+            return presentation == null ? null : presentation.consumePreload(rr);
+        }
+
+        /** Applies the same cancellation and response policy to cached and live results. / 캐시와 실제 전송 결과에 같은 취소·응답 정책을 적용한다.
+         * @param r common transport response / 공통 전송 응답
+         * @return web response or error / 웹 응답 또는 오류 */
+        private WebResponse finish(ResourceResponse r) {
             // 스트림의 받는 쪽이 거부했거나 페이지 규칙에 어긋난 응답은 그 이유가 실패 종류보다 정확하다.
             if (stream != null && refusal != null) {
                 return refusal;
@@ -464,11 +509,14 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             boolean include = WebRequest.CREDENTIALS_INCLUDE.equals(credentials);
             boolean omit = WebRequest.CREDENTIALS_OMIT.equals(credentials);
             boolean noCors = WebRequest.MODE_NO_CORS.equals(request.getMode());
+            boolean track = request.getPreloadDestination() == WebRequest.PreloadDestination.TRACK;
+            RequestPurpose purpose = track ? (noCors ? RequestPurpose.TRACK : RequestPurpose.TRACK_CORS)
+                    : (noCors ? RequestPurpose.OTHER : RequestPurpose.XHR);
             ResourceRequest rr = new ResourceRequest(url).setMethod(request.getMethod()).setUserAgent(context.userAgent).setExtraHeaders(extra)
                     .setCookies(cookies).setCancelToken(token).setInitiator(initiator)
                     .setBlobUrlEntry(blob)
                     .setEmbedderPolicy(request.getEmbedderPolicy() == null ? context.crossOriginPolicy.getEmbedder() : request.getEmbedderPolicy())
-                    .setPurpose(noCors ? RequestPurpose.OTHER : RequestPurpose.XHR).setSendCredentials(!omit)
+                    .setPurpose(purpose).setSendCredentials(!omit)
                     .setSameOriginCredentialsOnly(!omit && !include).setCorsAuthorHeaders(corsDeciding(author));
             if (request.getBody() != null) {
                 rr.setBody(request.getBody(), request.getBodyType());
@@ -540,7 +588,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             }
             String full = WebRequest.REFERRER_CLIENT.equals(ref) ? pageUrl : ref;
             String policy = request.getReferrerPolicy();
-            String originOnly = originReferrer();
+            String originOnly = originReferrer(initiator);
             boolean downgrade = pageUrl.startsWith("https:") && url.startsWith("http:");
             if ("no-referrer".equals(policy)) {
                 return null;
@@ -558,20 +606,6 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                 return full;
             }
             return same ? full : (downgrade ? null : originOnly);
-        }
-
-        /**
-         * Returns the origin of the page as a referrer (<code>scheme://host[:port]/</code>), or null for pages without a web origin.
-         * <p>
-         * 페이지의 오리진을 참조로 반환한다(<code>scheme://host[:port]/</code>). 웹 오리진이 없는 페이지는 null.
-         *
-         * @return the referrer or null / 참조 또는 null
-         */
-        private String originReferrer() {
-            if (initiator.isOpaque() || UrlUtil.SCHEME_CLASSPATH.equals(initiator.getScheme()) || UrlUtil.SCHEME_FILE.equals(initiator.getScheme())) {
-                return null;
-            }
-            return initiator.serialize() + "/";
         }
 
         /**

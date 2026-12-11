@@ -512,7 +512,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
             String cors = target.cors;
             ResourceRequest request = font ? fontRequest(url, "anonymous")
                     : stylesheet ? stylesheetRequest(url, cors) : imageRequest(url, cors);
-            ResourceResponse response = consumePreload(request);
+            ResourceResponse response = consumePreload(request, true);
             if (response == null) {
                 response = fetcher.fetch(request);
             }
@@ -631,12 +631,27 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
                 .setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
     }
 
+    /** Builds an empty-destination Fetch or text track preload. / 빈 목적의 Fetch 또는 텍스트 트랙 선행 요청을 만든다.
+     * @param url absolute resource address / 리소스 절대 주소
+     * @param track true for a text track destination / 텍스트 트랙 목적이면 true
+     * @param cors CORS attribute state or null / CORS 속성 상태 또는 null
+     * @return configured request / 설정한 요청 */
+    ResourceRequest webPreloadRequest(String url, boolean track, String cors) {
+        RequestPurpose purpose = track ? (cors == null ? RequestPurpose.TRACK : RequestPurpose.TRACK_CORS)
+                : (cors == null ? RequestPurpose.OTHER : RequestPurpose.XHR);
+        Origin initiator = Origin.of(pageUrl);
+        String referrer = initiator.isSameOrigin(Origin.of(url)) ? pageUrl : PageWebRequests.originReferrer(initiator);
+        return pageRequest(url, purpose).setReferrer(referrer)
+                .setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
+    }
+
     /** Returns an exact document preload match if present. / 정확히 일치하는 문서 선행 응답이 있으면 반환한다.
      * @param request consuming request / 소비 요청
+     * @param startPending whether the resource worker should start a queued fetch / 리소스 작업자가 큐의 요청을 직접 시작해야 하는지 여부
      * @return response or null / 응답 또는 null
      * @throws IOException if awaiting the request fails / 요청 대기가 실패하면 */
-    ResourceResponse consumePreload(ResourceRequest request) throws IOException {
-        return preloads.consume(request);
+    ResourceResponse consumePreload(ResourceRequest request, boolean startPending) throws IOException {
+        return preloads.consume(request, startPending);
     }
 
     /** Starts a typed preload without registering it as a required resource. / 필수 리소스로 등록하지 않고 목적이 있는 선행 요청을 시작한다.

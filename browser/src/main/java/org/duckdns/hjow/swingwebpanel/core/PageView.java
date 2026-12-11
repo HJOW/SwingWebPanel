@@ -382,8 +382,9 @@ public final class PageView {
      * @param context current page request settings / 현재 페이지의 요청 설정
      * @param originUrl address that supplies the document's origin / 문서 오리진의 기준 주소
      * @param cancellation document-owned cancellation / 문서가 소유한 취소 토큰
+     * @param presentation page's preload state / 페이지의 선행 요청 상태
      * @return the request service / 요청 서비스 */
-    PageWebRequests createTrackRequests(PageRequestContext context, String originUrl, CancelToken cancellation) {
+    PageWebRequests createTrackRequests(PageRequestContext context, String originUrl, CancelToken cancellation, PagePresentation presentation) {
         final BlobUrlStore.Scope scope = fetcher.getBlobUrlStore().open(originUrl);
         cancellation.addHook(new CancelToken.Hook() {
             /** Closes the request scope with the media host. / 미디어 호스트와 함께 요청 범위를 닫는다. */
@@ -391,7 +392,7 @@ public final class PageView {
                 scope.close();
             }
         });
-        return new PageWebRequests(fetcher, cookies, context, originUrl, cancellation, scope);
+        return new PageWebRequests(fetcher, cookies, context, originUrl, cancellation, scope, presentation);
     }
 
     /** The default fonts of the component (API contract 5.27). / 컴포넌트의 기본 글꼴(API 계약 5.27). */

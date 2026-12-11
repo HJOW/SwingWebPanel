@@ -67,6 +67,10 @@ public enum RequestPurpose {
      * 오디오 미디어.
      */
     AUDIO,
+    /** A text track fetched without CORS. / CORS 없이 가져오는 텍스트 트랙. */
+    TRACK,
+    /** A text track fetched with CORS. / CORS로 가져오는 텍스트 트랙. */
+    TRACK_CORS,
     /**
      * A web font (requires CORS across origins).
      * <p>

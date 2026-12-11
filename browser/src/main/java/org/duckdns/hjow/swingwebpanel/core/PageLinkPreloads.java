@@ -190,6 +190,12 @@ final class PageLinkPreloads {
         if ("script".equalsIgnoreCase(destination) && (unspecified || PageScripts.isJavaScriptMimeType(mime))) {
             return resources.scriptPreloadRequest(url, cors);
         }
+        if ("fetch".equalsIgnoreCase(destination)) {
+            return resources.webPreloadRequest(url, false, cors);
+        }
+        if ("track".equalsIgnoreCase(destination) && (unspecified || "text/vtt".equals(mime))) {
+            return resources.webPreloadRequest(url, true, cors);
+        }
         return null;
     }
 
