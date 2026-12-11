@@ -125,6 +125,29 @@ public final class RubyLayoutTest {
         }
     }
 
+    /** Checks the inter-character keyword and its over fallback in vertical writing. 세로쓰기에서 inter-character 계산값과 over 대체 배치를 확인한다. */
+    public void testInterCharacterFallsBackToOverInVerticalRuby() {
+        checkInterCharacterFallback("vertical-rl");
+        checkInterCharacterFallback("vertical-lr");
+    }
+
+    /**
+     * Checks that the special value puts a second reading on the same over side as the first.
+     * 특수 값이 두 번째 주석도 첫 주석과 같은 줄 위쪽에 두는지 확인한다.
+     * @param writingMode the containing vertical writing mode / 컨테이너의 세로 쓰기 모드
+     */
+    private static void checkInterCharacterFallback(String writingMode) {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font-size:20px;width:180px;height:120px;writing-mode:" + writingMode
+                + "'><ruby><rb id='base'>甲</rb><rtc style='ruby-position:over'><rt id='first'>a</rt></rtc>"
+                + "<rtc style='ruby-position:inter-character'><rt id='second'>b</rt></rtc></ruby></div>", 250);
+        LayoutBox base = LayoutTestSupport.box(result, "base");
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox second = LayoutTestSupport.box(result, "second");
+        Check.equal("inter-character", Css.kw(second.getStyle(), Prop.RUBY_POSITION), "the computed keyword is retained");
+        Check.isTrue(first.getX() > base.getX(), "the first annotation is on the line-over side");
+        Check.isTrue(second.getX() > first.getX(), "the second annotation is farther on the same over side in " + writingMode);
+    }
+
     /** Checks that glyphs on a real under annotation reach the renderer. 줄 아래쪽에 놓인 주석의 글자가 실제로 그려지는지 확인한다. */
     public void testHorizontalAnnotationInk() {
         RenderedPage page = RenderTestSupport.page("<ruby style='font-size:40px;ruby-position:under'>"

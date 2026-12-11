@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-f3-c4-a 세로 루비의 inter-character 대체 방향 (2026-12-11) ===
+현재 작업 번호: P22-16-f3-c4-a 완료.
+완료한 내용: ruby-position의 inter-character를 계산값으로 인정한다. vertical-rl·vertical-lr에서는 첫 over 주석과 같은 쪽으로 이어서 배치한다.
+변경 파일: PropertyTable, RubyLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 이전에는 inter-character가 alternate로 해석됐다. JDK 6u45 컴파일과 JRE 6u45 회귀 92건, sourcecheck 2개 파일 위반 0건. 직전 줄별 병합 커밋은 Maven 브라우저 패키징 및 루비 30건을 통과했다.
+미해결 사항: 가로쓰기에서 inter-character의 세로 주석, 기반 높이와 정렬, 섞인 주석 수준.
+다음 작업 번호: P22-16-f3-c4-b.
+
 === P22-16-f3-c3-c 줄별 루비 병합과 대응 (2026-12-11) ===
 현재 작업 번호: P22-16-f3-c3-c 및 P22-16-f3-c3 완료.
 완료한 내용: 기반이 허용하는 열 경계에서 루비를 나눈다. 각 줄에 있는 기반과 주석만으로 병합 폭을 계산하고 줄 끝의 접히는 공백을 없앤다.
@@ -2419,6 +2427,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-f3-c4-a 세로 루비의 inter-character 대체 방향
+
+`inter-character` 계산값을 보존하고 세로쓰기에서 `over` 배치를 사용한다. JRE 6u45 회귀 92건이 통과했다. [상세 검증](progress/p22.md#37-p22-16-f3-c4-a-세로-루비의-inter-character-대체-방향-2026-12-11)
 
 ### 2026-12-11 · P22-16-f3-c3-c 줄별 루비 병합과 대응
 
