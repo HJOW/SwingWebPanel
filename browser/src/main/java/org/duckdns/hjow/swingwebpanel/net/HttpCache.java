@@ -548,6 +548,10 @@ public final class HttpCache {
      * @return the response to return to the caller / 호출자에게 돌려줄 응답
      */
     private static ResourceResponse applyHandler(ResourceRequest req, ResponseHandler handler, ResourceResponse r) {
+        ContentSecurityPolicy policy = req.getContentSecurityPolicy();
+        if (policy != null) {
+            r = policy.checkResponse(req, r);
+        }
         // 다른 정책에서 저장한 응답도 현재 문서의 정책을 통과해야 한다.
         if (r.getFailureKind() == FailureKind.NONE && !CrossOriginPolicy.permits(req, r)) {
             return CrossOriginPolicy.blocked(r);

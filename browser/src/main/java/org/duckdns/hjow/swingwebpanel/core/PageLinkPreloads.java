@@ -14,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.html.LinkAttributeValues;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.SchemePolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -83,13 +84,16 @@ final class PageLinkPreloads {
     /** Starts 103 Link hints before there is a DOM or a media environment.
      * DOM과 미디어 환경이 생기기 전에 103 Link 힌트를 시작한다.
      * @param hints parsed Link fields / 파싱한 Link 필드
-     * @param responseUrl URL of the interim response / 정보 응답 URL */
-    void earlyHeaders(List<HttpLinkPreload> hints, String responseUrl) {
+     * @param responseUrl URL of the interim response / 정보 응답 URL
+     * @param policy interim response policy or null / 정보 응답 정책 또는 null */
+    void earlyHeaders(List<HttpLinkPreload> hints, String responseUrl, ContentSecurityPolicy policy) {
         // 문서가 생기기 전에는 as, type, crossorigin, integrity만 처리한다.
         for (HttpLinkPreload hint : hints) {
             ResourceRequest request = typedRequest(responseUrl, responseUrl, hint.address, hint.get("as"), hint.get("type"), hint.get("integrity"),
                     headerCors(hint), null, null, null);
-            if (request != null) {
+            // 정보 응답 정책이 주소를 막으면 선행 항목을 만들지 않는다. 이후 문서가 자체 정책으로 판정한다.
+            if (request != null && (policy == null || policy.permits(request, request.getUrl(), false))) {
+                request.setContentSecurityPolicy(policy);
                 register(request, PagePreloadCache.declarationKey(request));
             }
         }

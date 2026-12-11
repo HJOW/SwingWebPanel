@@ -2,7 +2,9 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -52,6 +54,29 @@ public final class SubresourceIntegrity {
      * @return true when a hash must match / 해시가 일치해야 하면 true */
     public boolean hasMetadata() {
         return !expressions.isEmpty();
+    }
+
+    /** Tells whether all recognized integrity hashes also occur in the CSP source list.
+     * 인식한 무결성 해시가 CSP 소스 목록에도 모두 있는지 알려 준다.
+     * @param sources CSP source expressions with their quotes / 따옴표를 붙인 CSP 소스 식
+     * @return true if the metadata is nonempty and is covered / 메타데이터가 있고 목록에 모두 들었으면 true */
+    public boolean matchesPolicyHashes(Collection<String> sources) {
+        if (expressions.isEmpty()) {
+            return false;
+        }
+        Set<String> hashes = new TreeSet<String>();
+        // 인용한 CSP 해시의 알고리즘만 소문자로 비교하고 Base64 문자열의 대소문자는 유지한다.
+        for (String source : sources) {
+            int dash = source.indexOf('-');
+            if (source.startsWith("'") && source.endsWith("'") && dash > 1 && dash < source.length() - 2) {
+                String algorithm = source.substring(1, dash).toLowerCase(Locale.ENGLISH);
+                String value = source.substring(dash + 1, source.length() - 1);
+                if (strength(algorithm) >= 0 && value.matches("[A-Za-z0-9+/_-]+={0,2}")) {
+                    hashes.add(algorithm + "-" + value);
+                }
+            }
+        }
+        return hashes.containsAll(expressions);
     }
 
     /** Matches an existing preload when this consumer has no metadata or the parsed sets are equal.

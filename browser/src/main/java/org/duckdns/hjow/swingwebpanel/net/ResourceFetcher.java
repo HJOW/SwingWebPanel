@@ -185,6 +185,10 @@ public final class ResourceFetcher {
     public ResourceResponse fetch(ResourceRequest req, ResponseHandler handler) {
         String url = req.getUrl();
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
+        ContentSecurityPolicy policy = req.getContentSecurityPolicy();
+        if (policy != null && kind != SchemePolicy.Kind.INVALID && !policy.permits(req, url, false)) {
+            return ResourceResponse.failure(url, FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, "Blocked by Content Security Policy");
+        }
         switch (kind) {
         case HTTP:
         case HTTPS:

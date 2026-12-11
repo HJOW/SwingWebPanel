@@ -103,6 +103,12 @@ public final class ResourceRequest {
     private CacheMode cacheMode = CacheMode.DEFAULT;
     /** Subresource integrity metadata, empty when absent. / 하위 리소스 무결성 메타데이터. 없으면 빈 문자열. */
     private String integrity = "";
+    /** Optional CSP of the requesting environment. / 요청 환경의 선택 CSP. */
+    private ContentSecurityPolicy contentSecurityPolicy;
+    /** CSP nonce on the request's markup, if present. / 요청 마크업에 있는 CSP nonce. */
+    private String nonce;
+    /** Whether the HTML parser inserted this request's script. / 이 요청의 스크립트를 HTML 파서가 삽입했는지 여부. */
+    private boolean parserInserted;
     /**
      * Request purpose.
      * <p>
@@ -207,6 +213,10 @@ public final class ResourceRequest {
         c.extraHeaders = extraHeaders == null ? null : extraHeaders.copy();
         c.cookies = cookies;
         c.cacheMode = cacheMode;
+        c.integrity = integrity;
+        c.contentSecurityPolicy = contentSecurityPolicy;
+        c.nonce = nonce;
+        c.parserInserted = parserInserted;
         c.purpose = purpose;
         c.embedderPolicy = embedderPolicy;
         c.embedderOrigin = embedderOrigin;
@@ -447,6 +457,42 @@ public final class ResourceRequest {
      * @return this request / 이 요청 */
     public ResourceRequest setIntegrity(String integrity) {
         this.integrity = integrity == null ? "" : integrity;
+        return this;
+    }
+
+    /** Returns the request's policy, or null when unrestricted. / 요청 정책 또는 제한이 없으면 null을 반환한다.
+     * @return source policy or null / 소스 정책 또는 null */
+    public ContentSecurityPolicy getContentSecurityPolicy() {
+        return contentSecurityPolicy;
+    }
+
+    /** Associates the request with the document's CSP. / 요청을 문서 CSP와 연결한다.
+     * @param policy enforced policy or null / 적용 정책 또는 null
+     * @return this request / 이 요청 */
+    public ResourceRequest setContentSecurityPolicy(ContentSecurityPolicy policy) {
+        contentSecurityPolicy = policy;
+        return this;
+    }
+
+    /** Returns the markup's CSP nonce. / 마크업 CSP nonce를 반환한다.
+     * @return nonce or null / nonce 또는 null */
+    String getNonce() {
+        return nonce;
+    }
+
+    /** Tells whether the parser inserted the script. / 파서가 스크립트를 삽입했는지 알려 준다.
+     * @return true for parser-inserted markup / 파서가 삽입한 마크업이면 true */
+    boolean isParserInserted() {
+        return parserInserted;
+    }
+
+    /** Supplies markup metadata for external CSP checks. / 외부 CSP 검사에 마크업 메타데이터를 제공한다.
+     * @param nonce markup's nonce attribute or null / 마크업 nonce 속성 또는 null
+     * @param parserInserted whether the parser inserted the script / 파서가 스크립트를 삽입했는지 여부
+     * @return this request / 이 요청 */
+    public ResourceRequest setCspMetadata(String nonce, boolean parserInserted) {
+        this.nonce = nonce;
+        this.parserInserted = parserInserted;
         return this;
     }
 

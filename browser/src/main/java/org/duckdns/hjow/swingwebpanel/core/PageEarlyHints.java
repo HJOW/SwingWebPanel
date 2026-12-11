@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.util.List;
 import java.util.concurrent.Executor;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
@@ -83,17 +84,13 @@ final class PageEarlyHints implements CancelToken.Hook {
         if (navigation.isDownload() || frame != null && !frame.flags().allowsSameOrigin()) {
             return;
         }
-        // CSP가 실린 103은 해당 요청 지시어를 적용할 때까지 추측 가져오기를 시작하지 않는다.
-        if (!head.getHeaders("Content-Security-Policy").isEmpty()) {
-            return;
-        }
         String source = head.getFinalUrl();
         List<HttpLinkPreload> hints = HttpLinkPreload.parse(head.getHeaders("Link"), source);
         if (!hints.isEmpty()) {
             PageRequestContext context = new PageRequestContext(navigation, CrossOriginPolicy.from(head));
             PageResources resources = new PageResources(fetcher, cookies, source, context, workers, null);
             staged = new PageLinkPreloads(null, null, resources, null);
-            staged.earlyHeaders(hints, source);
+            staged.earlyHeaders(hints, source, ContentSecurityPolicy.parse(head.getHeaders("Content-Security-Policy"), source));
         }
     }
 

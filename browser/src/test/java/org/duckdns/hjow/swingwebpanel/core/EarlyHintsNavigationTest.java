@@ -372,6 +372,56 @@ public class EarlyHintsNavigationTest {
         }
     }
 
+    /** Checks early policy matching before the first request and before each redirect hop.
+     * 최초 요청과 각 리디렉션 구간을 보내기 전에 정보 응답 정책을 검사한다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testEarlyContentSecurityPolicyControlsActualRequests() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        final TestHttpServer cross = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            registerScript(server, "/switch.js");
+            registerScript(cross, "/direct.js");
+            registerScript(cross, "/redirected.js");
+            cross.start();
+            server.routeFixed("/jump", TestHttpServer.Response.redirect(302, cross.url("/redirected.js")));
+            server.routeFixed("/eventual.svg", TestHttpServer.Response.ok("image/svg+xml",
+                    "<svg xmlns='http://www.w3.org/2000/svg' width='2' height='2'/>").header("Cache-Control", "no-store"));
+            server.route("/csp", new TestHttpServer.Handler() {
+                /** Allows local script hints and denies images and cross-origin scripts in the 103.
+                 * 103의 로컬 스크립트 힌트를 허용하고 이미지 및 교차 오리진 스크립트를 거부한다.
+                 * @param request main navigation / 주 탐색
+                 * @return final unprotected document / 최종 정책을 지정하지 않은 문서
+                 * @throws Exception if sending or waiting fails / 전송이나 대기에 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    request.sendInformational("103 Early Hints", "Content-Security-Policy: default-src 'none'; script-src 'self'",
+                            "Link: </switch.js" + SCRIPT, "Link: </jump" + SCRIPT,
+                            "Link: <" + cross.url("/direct.js") + SCRIPT, "Link: </eventual.svg>; rel=preload; as=image");
+                    if (!server.awaitRequests(3, 10000) || server.count("/eventual.svg") != 0) {
+                        return new TestHttpServer.Response(500);
+                    }
+                    return TestHttpServer.Response.html("<link rel=preload as=script href=/jump onerror=\"sessionStorage.setItem('cross','blocked')\">"
+                            + "<script src=/switch.js></script>"
+                            + "<img src=/eventual.svg onload=\"sessionStorage.setItem('image','loaded')\">");
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/csp"));
+            FrameTestSupport.awaitStored(panel, "early", "executed");
+            FrameTestSupport.awaitStored(panel, "image", "loaded");
+            FrameTestSupport.awaitStored(panel, "cross", "blocked");
+            Check.equal(1, server.count("/switch.js"), "the allowed early script is consumed once");
+            Check.equal(1, server.count("/eventual.svg"), "the early image policy applies before the final document requests its image");
+            Check.equal(1, server.count("/jump"), "same-origin initial hop was allowed");
+            Check.equal(0, cross.count("/direct.js"), "disallowed direct target never receives a request");
+            Check.equal(0, cross.count("/redirected.js"), "CSP stops the next hop before sending the request");
+        } finally {
+            panel.dispose();
+            server.stop();
+            cross.stop();
+        }
+    }
+
     /** Registers a no-store script so the HTTP cache cannot conceal duplicate requests.
      * HTTP 캐시가 중복 요청을 숨기지 못하도록 no-store 스크립트를 등록한다.
      * @param server loopback server / 루프백 서버

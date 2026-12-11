@@ -29,6 +29,8 @@ public enum FailureKind {
     BLOCKED_SCHEME,
     /** A cross-origin resource or frame was blocked by response policy. / 응답 정책이 교차 오리진 리소스나 프레임을 차단했다. */
     BLOCKED_EMBEDDER_POLICY,
+    /** The requesting environment's CSP blocked this resource. / 요청 환경의 CSP가 리소스를 차단했다. */
+    BLOCKED_CONTENT_SECURITY_POLICY,
     /**
      * The host name could not be resolved.
      * <p>
