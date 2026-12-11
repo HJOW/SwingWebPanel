@@ -23,6 +23,25 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
  */
 public class FontBlockIntegrationTest {
 
+    /** A signal published by the HTTP server before it holds the font response. 서버가 글꼴 응답을 보류하기 전에 게시하는 신호. */
+    private static final class FontRequest {
+        /** Released when the font handler has recorded the request time. 글꼴 처리기가 요청 시간을 기록한 뒤 해제한다. */
+        final CountDownLatch arrived = new CountDownLatch(1);
+
+        /** Time measured by the server when the handler starts. 서버가 처리기를 시작할 때 측정한 시각. */
+        long time;
+
+        /**
+         * Waits for the HTTP handler and returns the request time. HTTP 처리기를 기다린 뒤 요청 시각을 반환한다.
+         * @return time of the request in milliseconds / 밀리초 단위 요청 시각
+         * @throws InterruptedException if the waiting thread is interrupted / 기다리는 스레드가 인터럽트되면
+         */
+        long await() throws InterruptedException {
+            Check.isTrue(arrived.await(15, TimeUnit.SECONDS), "the server received the font request");
+            return time;
+        }
+    }
+
     /**
      * Creates the suite (required by the runner).
      * <p>
@@ -139,7 +158,7 @@ public class FontBlockIntegrationTest {
      * @return the server / 서버
      * @throws Exception if it cannot start / 시작할 수 없으면
      */
-    private static TestHttpServer server(String display, final CountDownLatch gate, final long[] requested) throws Exception {
+    private static TestHttpServer server(String display, final CountDownLatch gate, final FontRequest requested) throws Exception {
         TestHttpServer server = new TestHttpServer();
         server.route("/font.ttf", new TestHttpServer.Handler() {
             /**
@@ -152,9 +171,8 @@ public class FontBlockIntegrationTest {
              * @throws Exception if interrupted / 인터럽트되면
              */
             public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
-                synchronized (requested) {
-                    requested[0] = System.currentTimeMillis();
-                }
+                requested.time = System.currentTimeMillis();
+                requested.arrived.countDown();
                 gate.await(30, TimeUnit.SECONDS);
                 return new TestHttpServer.Response(404);
             }
@@ -195,18 +213,15 @@ public class FontBlockIntegrationTest {
      */
     public void testBlockedTextAppearsWhenTheBlockPeriodEnds() throws Exception {
         CountDownLatch gate = new CountDownLatch(1);
-        long[] requested = new long[1];
+        FontRequest requested = new FontRequest();
         TestHttpServer server = server("block", gate, requested);
         SwingWebPanel panel = newPanel();
         try {
             panel.setPage(server.url("/page"));
-            BufferedImage first = awaitPainted(panel);
+            awaitPainted(panel);
+            long asked = requested.await();
+            BufferedImage first = snapshot(panel);
             long at = System.currentTimeMillis();
-            long asked;
-            synchronized (requested) {
-                asked = requested[0];
-            }
-            Check.isTrue(asked > 0, "the font was requested before the page was painted");
             // 그림을 찍은 때가 block 기간 안이었을 때만 보이지 않음을 판정할 수 있다(아주 바쁜 컴퓨터에서는 기간이 이미 지났을 수 있다).
             if (at - asked < WebFontSet.LONG_BLOCK_MS - 1000) {
                 Check.equal(0, count(first, 20, 80, false), "within the block period no pixel of the text is painted");
@@ -247,7 +262,7 @@ public class FontBlockIntegrationTest {
      */
     public void testSwapTextIsPaintedAtOnce() throws Exception {
         CountDownLatch gate = new CountDownLatch(1);
-        long[] requested = new long[1];
+        FontRequest requested = new FontRequest();
         TestHttpServer server = server("swap", gate, requested);
         SwingWebPanel panel = newPanel();
         try {
@@ -259,6 +274,7 @@ public class FontBlockIntegrationTest {
                 Thread.sleep(20);
                 img = snapshot(panel);
             }
+            requested.await();
             Check.isTrue(count(img, 20, 80, false) >= 200, "swap: the text is painted while the font is held back");
         } finally {
             gate.countDown();
@@ -276,12 +292,13 @@ public class FontBlockIntegrationTest {
      */
     public void testDisposeDuringTheBlockPeriod() throws Exception {
         CountDownLatch gate = new CountDownLatch(1);
-        long[] requested = new long[1];
+        FontRequest requested = new FontRequest();
         TestHttpServer server = server("block", gate, requested);
         SwingWebPanel panel = newPanel();
         try {
             panel.setPage(server.url("/page"));
             awaitPainted(panel);
+            requested.await();
             panel.dispose();
             Thread.sleep(WebFontSet.LONG_BLOCK_MS + 500);
             Check.equal("about:blank", panel.getPage(), "the disposed component stays empty");
