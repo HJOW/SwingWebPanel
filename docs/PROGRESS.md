@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P33-02-b ML-KEM 키 생성과 역캡슐화 (2026-12-11) ===
+현재 작업 번호: P33-02-b 완료.
+완료한 내용: FIPS 203 ML-KEM-768·1024 클라이언트 연산과 키 폐기를 구현했다. NIST 정오표와 ACVP 원본 자료를 대조했다.
+변경 파일: tls13.crypto의 MlKem.java, MlKemPolynomial.java, MlKemTest.java, 시험 자료 mlkem-acvp.txt, AGENTS.md, docs/PROGRESS.md, docs/progress/tls-pq.md.
+검증 결과: JDK 6u45로 컴파일했고 JRE 6u45·7u80에서 각각 MlKemTest 3건 통과. 키 생성 8개 및 역캡슐화 8개 벡터, 잘못된 암호문·키, 폐기 시험을 포함한다. 대상 29개 파일 sourcecheck 위반 0건.
+미해결 사항: TLS 그룹 연결, 연결 수명에 따른 키 정리, 독립 HTTPS 서버 검증과 보안 한계 문서화.
+다음 작업 번호: P33-02-c.
+
 === P33-02-a SHA-3와 SHAKE (2026-12-11) ===
 현재 작업 번호: P33-02-a 완료.
 완료한 내용: FIPS 202의 SHA3-256/512 및 SHAKE128/256을 ML-KEM에서 사용할 수 있는 Java 6 구현으로 추가했다.
@@ -2059,6 +2067,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P33-02-b · ML-KEM-768·1024 연산
+
+- Java 6에서 키 생성과 역캡슐화를 구현하고 NIST ACVP 벡터 및 오류 사례를 Java 6·7에서 확인했다. 고정 커밋과 원본 해시는 시험 자료에 있다. [설계와 검증 기록](progress/tls-pq.md)
 
 ### 2026-12-11 · P33-02-a · FIPS 202 SHA-3와 SHAKE
 
