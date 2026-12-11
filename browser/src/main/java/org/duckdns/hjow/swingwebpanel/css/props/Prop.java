@@ -665,7 +665,9 @@ public final class Prop {
     public static final int MATH_STYLE = 322;
     /** Property id of <code>math-depth</code>. <code>math-depth</code> 속성의 id. */
     public static final int MATH_DEPTH = 323;
+    /** Property id of <code>math-shift</code>. <code>math-shift</code> 속성의 id. */
+    public static final int MATH_SHIFT = 324;
 
     /** Number of longhand properties; ids run from 1 to COUNT. / 개별 속성의 수. id 는 1 부터 COUNT 까지이다. */
-    public static final int COUNT = 323;
+    public static final int COUNT = 324;
 }

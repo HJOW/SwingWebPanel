@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g2-c MathML 위첨자와 아래첨자 (2026-12-11) ===
+현재 작업 번호: P22-16-g2-c 및 P22-16-g2 완료.
+완료한 내용: 첨자를 기반 식 뒤의 한 열에 놓고 수식 기준선·글꼴 깊이·방향을 유지한다. math-shift로 위첨자 간격을 줄일 수 있다.
+변경 파일: MathLayout, MathScripts, MathFraction, LayoutBox, BoxBuilder, BlockLayouter, PaintWalker, Prop, PropertyTable, UaStyleSheet, AnimationEngine, KeyframeEffectModel, MathScriptLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 변경 전 첨자 2개 사례에서 기준선 상대 배치가 실패했다. 변경 후 JDK 6u45 전체 브라우저 소스 컴파일, JRE 6u45 집중 회귀 191건, sourcecheck 13개 파일이 통과했다.
+미해결 사항: OpenType MATH 전용 치수와 글리프 늘이기, 근호·연산자·장식·표 및 MathML 인터페이스.
+다음 작업 번호: P22-16-g3.
+
 === P22-16-c8 오디오 디코딩 스레드의 수명 검증 (2026-12-11) ===
 현재 작업 번호: P22-16-c8 완료.
 완료한 내용: 오디오 디코딩의 지연 시작, 유휴 종료 및 닫기 시험에서 해당 서비스의 풀과 실제 콜백 스레드를 확인한다.
@@ -2659,6 +2667,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g2-c MathML 위첨자와 아래첨자
+
+- JRE 6u45 집중 회귀 191건에서 분수·첨자 배치, 첨자 픽셀과 원문 범위, RTL 및 상속된 간격의 적용을 검증했다. [상세 결과](progress/p22.md#66-p22-16-g2-c-mathml-위첨자와-아래첨자-2026-12-11)
 
 ### 2026-12-11 · P22-16-c8 오디오 디코딩 스레드의 수명 검증
 

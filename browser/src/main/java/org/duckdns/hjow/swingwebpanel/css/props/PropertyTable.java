@@ -452,5 +452,6 @@ final class PropertyTable {
         {"ruby-overhang", "i", "auto", "auto | none", ""},
         {"math-style", "i", "normal", "normal | compact", ""},
         {"math-depth", "i", "0", "auto-add | add(<integer>) | <integer>", ""},
+        {"math-shift", "i", "normal", "normal | compact", ""},
     };
 }

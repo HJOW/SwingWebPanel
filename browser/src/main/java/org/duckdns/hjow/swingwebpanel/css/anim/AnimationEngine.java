@@ -763,7 +763,7 @@ public final class AnimationEngine implements StyleAnimator {
      */
     private static boolean discreteTransitionable(int id) {
         return !(id >= Prop.TRANSITION_PROPERTY && id <= Prop.ANIMATION_PLAY_STATE)
-                && id != Prop.TRANSITION_BEHAVIOR && id != Prop.MATH_DEPTH && id != Prop.MATH_STYLE;
+                && id != Prop.TRANSITION_BEHAVIOR && id != Prop.MATH_DEPTH && id != Prop.MATH_STYLE && id != Prop.MATH_SHIFT;
     }
 
     /**

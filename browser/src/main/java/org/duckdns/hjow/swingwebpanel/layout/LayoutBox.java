@@ -193,8 +193,8 @@ public final class LayoutBox {
 
     /** Paired rows and columns of an atomic ruby group, or null. 원자적 루비 묶음의 대응하는 수준과 열. 루비 묶음이 아니면 null. */
     RubyLayout ruby;
-    /** Layout of a two-operand MathML fraction when present. 두 항의 MathML 분수 배치. 분수가 없으면 null. */
-    MathFraction fraction;
+    /** Specialized layout for a MathML expression, null for ordinary flow. MathML 수식의 전용 배치. 일반 흐름이면 null. */
+    MathLayout math;
     /** The ruby level style used to align an authored base or reading box. 작성자가 지정한 기반이나 주석 상자 정렬에 쓰는 루비 수준의 스타일. */
     ComputedStyle rubyAlignmentParent;
 

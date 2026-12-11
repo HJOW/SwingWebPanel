@@ -698,8 +698,8 @@ final class BlockLayouter {
         } else if (b.multicol) {
             // 다단 컨테이너는 내용을 열 너비로 흐름 배치한 뒤 열로 나눈다(P10-03).
             ch = multicol.layout(b, cw, specH, minH, maxH, contentLeft, contentTop);
-        } else if (b.fraction != null) {
-            ch = b.fraction.layout(this, b, cw, contentLeft, contentTop);
+        } else if (b.math != null) {
+            ch = b.math.layout(this, b, cw, contentLeft, contentTop);
         } else if (b.items != null) {
             ch = inline.layout(b, cw, contentLeft, contentTop);
             // text-overflow 의 줄임표와 line-clamp 의 줄 수 제한으로 줄을 자른다.
@@ -737,7 +737,7 @@ final class BlockLayouter {
         } else if (b.node instanceof Element && Css.isMathDisplay(b.style.display()) && "mspace".equals(((Element) b.node).getLocalName())) {
             // mspace는 글자 대신 height 속성에서 기준선을 얻는다.
             b.baseline = b.borderTop + b.paddingTop + MathPresentationalHints.spaceAscent((Element) b.node, mathLengths(b.style));
-        } else if (b.type == LayoutBox.Type.INLINE_BLOCK && b.fraction == null && !b.clipsContent) {
+        } else if (b.type == LayoutBox.Type.INLINE_BLOCK && b.math == null && !b.clipsContent) {
             b.baseline = lastBaseline(b);
         } else if (replaced) {
             // 폼 컨트롤은 글의 기준선을 가진다(그 밖의 치환 요소는 NaN 이라 아래쪽 margin 가장자리가 기준선이다).
@@ -1305,8 +1305,8 @@ final class BlockLayouter {
         if (b.ruby != null) {
             return b.ruby.width(this);
         }
-        if (b.fraction != null) {
-            return b.fraction.intrinsic(this, max);
+        if (b.math != null) {
+            return b.math.intrinsic(this, b, max);
         }
         if (b.flexContainer) {
             return flex.intrinsic(b, max);

@@ -9,7 +9,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
  * Lays out the two operands and optional rule of an mfrac box.
  * mfrac 상자의 두 항과 선택적인 분수선을 배치한다.
  */
-final class MathFraction {
+final class MathFraction extends MathLayout {
 
     /** The numerator box. 분자 상자. */
     private final LayoutBox numerator;
@@ -21,48 +21,20 @@ final class MathFraction {
      * @param numerator the first operand / 첫째 항
      * @param denominator the second operand / 둘째 항
      */
-    private MathFraction(LayoutBox numerator, LayoutBox denominator) {
+    MathFraction(LayoutBox numerator, LayoutBox denominator) {
         this.numerator = numerator;
         this.denominator = denominator;
     }
 
     /**
-     * Finds a two-operand fraction or leaves unsupported arity in ordinary row flow.
-     * 두 항의 분수를 찾으며 항의 수가 다르면 일반 수식 행에 맡긴다.
-     * @param box the built math box / 생성한 수식 상자
-     * @return the fraction, or null for another box or a row fallback / 분수. 다른 상자나 대체 행이면 null
-     */
-    static MathFraction of(LayoutBox box) {
-        if (!(box.node instanceof Element) || !Css.isMathDisplay(box.style.display())
-                || !"mfrac".equals(((Element) box.node).getLocalName()) || box.items == null) {
-            return null;
-        }
-        LayoutBox first = null;
-        LayoutBox second = null;
-        // 들여쓰기 공백은 건너뛰고 정상 흐름의 수식 단위 두 개가 있는지 확인한다.
-        for (InlineItem item : box.items) {
-            if (item.kind == InlineItem.Kind.TEXT && item.text.trim().length() == 0) {
-                continue;
-            }
-            if (item.kind != InlineItem.Kind.ATOMIC || second != null) {
-                return null;
-            }
-            if (first == null) {
-                first = item.box;
-            } else {
-                second = item.box;
-            }
-        }
-        return second == null ? null : new MathFraction(first, second);
-    }
-
-    /**
      * Measures the larger intrinsic width of the operands. 두 항에서 더 큰 고유 너비를 구한다.
      * @param layouter the block layouter / 블록 배치기
+     * @param box the enclosing fraction box / 분수의 바깥 상자
      * @param max whether to measure max-content rather than min-content / max-content 폭이면 true
      * @return content width / 콘텐츠 너비
      */
-    double intrinsic(BlockLayouter layouter, boolean max) {
+    @Override
+    double intrinsic(BlockLayouter layouter, LayoutBox box, boolean max) {
         double available = max ? Double.POSITIVE_INFINITY : 0;
         return Math.max(layouter.atomicOuterWidth(numerator, available), layouter.atomicOuterWidth(denominator, available));
     }
@@ -77,6 +49,7 @@ final class MathFraction {
      * @param top the content block origin / 콘텐츠 블록 원점
      * @return block size of the content / 콘텐츠 블록 크기
      */
+    @Override
     double layout(BlockLayouter layouter, LayoutBox box, double width, double left, double top) {
         layouter.layoutAtomic(numerator, width);
         layouter.layoutAtomic(denominator, width);
@@ -121,16 +94,6 @@ final class MathFraction {
             box.add(bar);
         }
         return ascent + Math.max(0, descent);
-    }
-
-    /**
-     * Returns the local baseline, using the block end of an operand with no own baseline.
-     * 자체 기준선이 없는 항은 블록 끝을 쓰며 각 항의 지역 기준선을 반환한다.
-     * @param operand the laid-out operand / 배치한 항
-     * @return baseline offset in the operand / 항 안의 기준선 오프셋
-     */
-    private static double baseline(LayoutBox operand) {
-        return Double.isNaN(operand.baseline) ? operand.height : operand.baseline;
     }
 
     /**
