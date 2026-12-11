@@ -785,7 +785,7 @@ final class BoxBuilder {
         }
         if (depth < MAX_DEPTH && !skip) {
             if (slot) {
-                addChildren(c, e, DetailsSummary.first(e), depth);
+                addSlotChildren(c, e, DetailsSummary.first(e), depth);
             } else if (DetailsSummary.isDetails(e)) {
                 addDisclosure(c, e, depth);
             } else if ("block ruby".equals(b.style.display()) || "ruby".equals(b.style.display())) {
@@ -847,6 +847,18 @@ final class BoxBuilder {
         }
     }
 
+    /** Adds the slot's generated and assigned children in their box order. / 슬롯의 생성·할당 자식을 상자 순서로 추가한다.
+     * @param c containing flow / 포함 흐름
+     * @param details the originating element / 기원 요소
+     * @param summary the separately placed summary or null / 별도 배치할 요약 또는 null
+     * @param depth nesting depth / 중첩 깊이 */
+    private void addSlotChildren(Ctx c, Element details, Element summary, int depth) {
+        pseudoContent(c, details, DetailsSummary.CONTENT_BEFORE, depth);
+        addChildren(c, details, summary, depth);
+        c.flushRuby();
+        pseudoContent(c, details, DetailsSummary.CONTENT_AFTER, depth);
+    }
+
     /** Lays out the summary and the expandable content slot in the containing flow. / 포함 흐름에 요약과 펼침 내용 슬롯을 배치한다.
      * @param c containing flow / 포함 흐름
      * @param details originating details element / 기원 details 요소
@@ -871,16 +883,15 @@ final class BoxBuilder {
         // contents는 자체 상자를 만들지 않고, 그 밖의 값은 배경과 경계를 가진 별도 상자를 만든다.
         if ("contents".equals(style.display())) {
             if (!Containment.skipsContents(style)) {
-                addChildren(c, details, summary, depth);
+                addSlotChildren(c, details, summary, depth);
             }
             return;
         }
         if (Css.isInline(style.display())) {
             LayoutBox inline = openInline(c, details, style, DetailsSummary.CONTENT_PSEUDO);
             if (!Containment.skipsContents(style)) {
-                addChildren(c, details, summary, depth + 1);
+                addSlotChildren(c, details, summary, depth + 1);
             }
-            c.flushRuby();
             closeInline(c, inline);
             return;
         }
@@ -1620,7 +1631,7 @@ final class BoxBuilder {
         if (depth < MAX_DEPTH && !skip) {
             List<Node> run = new ArrayList<Node>();
             if (slot) {
-                flexNodes(b, e, DetailsSummary.first(e), depth, items, outOfFlow, run);
+                flexSlotChildren(b, e, DetailsSummary.first(e), depth, items, outOfFlow, run);
             } else {
                 flexChildren(b, e, depth, items, outOfFlow, run);
             }
@@ -1672,8 +1683,10 @@ final class BoxBuilder {
         ComputedStyle style = styles.getPseudoStyle(details, DetailsSummary.CONTENT_PSEUDO);
         if (style == null || "contents".equals(style.display())) {
             // 상자가 없는 슬롯은 보이는 자식을 호스트의 직접 항목으로 전달한다.
-            if (style == null ? details.hasAttribute("open") : !Containment.skipsContents(style)) {
+            if (style == null && details.hasAttribute("open")) {
                 flexNodes(b, details, summary, depth, items, oof, run);
+            } else if (style != null && !Containment.skipsContents(style)) {
+                flexSlotChildren(b, details, summary, depth, items, oof, run);
             }
         } else if (!"none".equals(style.display())) {
             flushFlexText(b, run, items);
@@ -1681,6 +1694,23 @@ final class BoxBuilder {
             configureFlexItem(b, content);
             addFlexBox(content, items, oof);
         }
+    }
+
+    /** Places the content slot's generated and assigned children as flex or grid items. / 내용 슬롯의 생성·할당 자식을 플렉스·그리드 항목으로 배치한다.
+     * @param b the container / 컨테이너
+     * @param details the originating element / 기원 요소
+     * @param summary the separately placed summary or null / 별도 배치할 요약 또는 null
+     * @param depth nesting depth / 중첩 깊이
+     * @param items receives the items / 정상 흐름 항목
+     * @param oof receives out-of-flow boxes / 흐름 밖 상자
+     * @param run receives adjacent text nodes / 연속 텍스트 노드 */
+    private void flexSlotChildren(LayoutBox b, Element details, Element summary, int depth, List<LayoutBox> items,
+            List<LayoutBox> oof, List<Node> run) {
+        flushFlexText(b, run, items);
+        flexPseudoContent(b, details, DetailsSummary.CONTENT_BEFORE, items, oof);
+        flexNodes(b, details, summary, depth, items, oof, run);
+        flushFlexText(b, run, items);
+        flexPseudoContent(b, details, DetailsSummary.CONTENT_AFTER, items, oof);
     }
 
     /** Collects flex or grid items in source order. / 원문 순서대로 플렉스 또는 그리드 항목을 수집한다.
@@ -2661,24 +2691,11 @@ final class BoxBuilder {
         gc.applyPseudo(ps, e);
         text = gc.text(ps, e);
         if (Css.isInline(d)) {
-            LayoutBox proto = new LayoutBox(LayoutBox.Type.INLINE, e, ps);
-            proto.pseudo = name;
-            proto.inlineLevel = true;
-            proto.inlineParent = c.current();
-            proto.decoration = c.decoration() | Css.decoration(ps);
-            InlineItem o = new InlineItem(InlineItem.Kind.OPEN);
-            o.box = proto;
-            o.edge = true;
-            c.run.add(o);
-            c.open.add(proto);
+            LayoutBox proto = openInline(c, e, ps, name);
             if (text.length() > 0) {
                 c.addText(text, e);
             }
-            c.open.remove(c.open.size() - 1);
-            InlineItem cl = new InlineItem(InlineItem.Kind.CLOSE);
-            cl.box = proto;
-            cl.edge = true;
-            c.run.add(cl);
+            closeInline(c, proto);
             return;
         }
         boolean atomic = Css.isAtomicInline(d);

@@ -408,6 +408,39 @@ public class DetailsMapRefreshIntegrationTest {
         awaitPixel(10, 132, 0xFF0000, "the slot's table cell paints inside its border");
     }
 
+    /** Checks generated slot children, their cascade and their position between the host's own pseudo-elements.
+     * 생성된 슬롯 자식의 계단식과 호스트 자체의 의사 요소 사이에서의 위치를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testGeneratedChildrenOfDetailsContent() throws Exception {
+        server.routeFixed("/details-generated", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}"
+                + "details{width:120px;color:black}summary{display:block;height:20px;background:lime}"
+                + "details::before,details::after{content:'';display:block;height:6px;background:black}"
+                + "details::details-content{color:blue}"
+                + "details::details-content::before,details::details-content::after{content:'';display:block;width:30px;height:10px;background:currentColor}"
+                + "::details-content::before{background:purple}"
+                + "#child{width:30px;height:10px;background:red}.row::details-content{display:flex}</style>"
+                + "<details id=d><summary></summary><div id=child></div></details>"
+                + "<script>var d=document.querySelector('#d');</script>"));
+        panel.setPage(server.url("/details-generated"));
+        await(server.url("/details-generated"));
+        final BrowserSession state = session(panel);
+        awaitPixel(10, 3, 0x000000, "the host has its own before");
+        awaitPixel(10, 28, 0x000000, "closed content omits both generated children and leaves the host after");
+        Check.equal("true|rgb(0, 0, 255)|rgb(0, 0, 0)|true", evaluate(state,
+                "[CSS.supports('selector(details::details-content::before)'),getComputedStyle(d,'::details-content::before').backgroundColor,"
+                + "getComputedStyle(d,'::before').backgroundColor,document.querySelector('details::details-content::after')===null].join('|')"),
+                "nested specificity, slot inheritance, host CSSOM and DOM selection");
+        evaluate(state, "d.open=true");
+        awaitPixel(10, 30, 0x0000FF, "the slot before inherits blue, and beats the less specific later rule");
+        awaitPixel(10, 40, 0xFF0000, "the assigned child follows the generated one");
+        awaitPixel(10, 50, 0x0000FF, "the slot after follows the assigned child");
+        awaitPixel(10, 59, 0x000000, "the host after follows the whole slot");
+        evaluate(state, "d.className='row'");
+        awaitPixel(10, 30, 0x0000FF, "the nested before starts the flex row");
+        awaitPixel(40, 30, 0xFF0000, "the assigned child takes the second flex place");
+        awaitPixel(70, 30, 0x0000FF, "the nested after finishes the flex row");
+    }
+
     /** Tests keyboard activation and cancellation for the first author summary. / 첫 작성자 요약의 키 활성화와 취소를 검증한다.
      * @throws Exception on failure / 실패 시 */
     public void testAuthorSummaryKeyboardAndCancellation() throws Exception {

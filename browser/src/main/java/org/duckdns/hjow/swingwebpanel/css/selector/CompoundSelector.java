@@ -15,7 +15,7 @@ public final class CompoundSelector {
     /** The simple selectors in source order. / 소스 순서의 단순 선택자. */
     private final List<SimpleSelector> simples;
 
-    /** Pseudo-element name (lower case) without colons, or null. / 콜론 없는 의사 요소 이름(소문자). 없으면 null. */
+    /** Lower-case pseudo-element path without leading colons, or null. / 앞의 콜론을 뺀 소문자 의사 요소 경로. 없으면 null. */
     private final String pseudoElement;
 
     /**
@@ -62,6 +62,10 @@ public final class CompoundSelector {
      */
     public long specificity() {
         long s = pseudoElement != null ? SimpleSelector.SPEC_TYPE : 0;
+        // 연쇄의 생성 자식도 다른 의사 요소와 같이 타입 구체성 하나를 더한다.
+        if (pseudoElement != null && pseudoElement.indexOf("::") >= 0) {
+            s += SimpleSelector.SPEC_TYPE;
+        }
         // 단순 선택자의 구체성을 모두 더한다.
         for (int i = 0; i < simples.size(); i++) {
             s += simples.get(i).specificity();

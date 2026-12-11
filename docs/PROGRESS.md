@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-10-c2 ::details-content의 생성 자식 (2026-12-12) ===
+현재 작업 번호: P35-10-c2 및 P35-10-c 완료.
+완료한 내용: 슬롯의 ::before와 ::after를 연쇄 선택자로 읽고 각각의 구체성과 CSSOM 스타일을 계산한다. 호스트의 생성 상자와 독립적으로 그리며, 닫힌 슬롯에서 숨기고 가로 플렉스 슬롯에서 실제 자식 앞뒤에 배치한다.
+변경 파일: DetailsSummary, SelectorParser, CompoundSelector, StyleResolver, ElementExtras, BoxBuilder, LayoutResult, SelectorTest, DetailsMapRefreshIntegrationTest와 기능·진행 문서.
+검증 결과: JDK/JRE 6u45 SelectorTest 19건, DetailsMapRefreshIntegrationTest 14건, ListAndGeneratedContentTest 5건 및 소스 검사 9개 파일 통과.
+미해결 사항: 내용 슬롯의 다른 요소 기반 선택자와 표 서식에서의 생성 자식. 고정 소스 f826b08의 전체 배포 검증을 실행 중이다.
+다음 작업 번호: P35-10-d.
+
 === P35-10-c1 ::details-content 이산 전환 검증 (2026-12-12) ===
 현재 작업 번호: P35-10-c1 완료.
 완료한 내용: 기존 CSS 전환 엔진에서 슬롯의 content-visibility와 opacity를 함께 진행했다. 열림 중간 이전과 닫힘 중간 이후에는 내용 상자가 존재하고, 닫힘 전환이 끝나면 사라지는 것을 시험 시계와 실제 배치 결과로 검증했다.
@@ -3331,6 +3339,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-10-c2 ::details-content의 생성 자식
+
+- [CSS Pseudo-Elements Level 4 Editor’s Draft §5](https://drafts.csswg.org/css-pseudo-4/#element-backed)를 `tools/webfetch`로 확인한 2026-12-11 판본의 요소 기반 상속과 연쇄 선택자를 참고했다.
+- 호스트와 슬롯의 독립된 `::before`·`::after` 구체성, 슬롯에서 상속한 색 및 열기 전후·플렉스의 Swing 화소를 검증했다.
 
 ### 2026-12-12 · P35-10-c1 ::details-content 이산 전환 검증
 

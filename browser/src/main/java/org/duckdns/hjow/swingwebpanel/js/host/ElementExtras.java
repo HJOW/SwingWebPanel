@@ -669,7 +669,8 @@ final class ElementExtras {
                 }
                 String pseudo = pseudoElement(Js.arg(args, 1));
                 // 선택자가 올바르지 않거나 대상에 details 슬롯이 없으면 빈 선언을 돌려준다.
-                if ("".equals(pseudo) || DetailsSummary.CONTENT_PSEUDO.equals(pseudo) && !DetailsSummary.isDetails(e)) {
+                if ("".equals(pseudo) || (DetailsSummary.CONTENT_PSEUDO.equals(pseudo) || DetailsSummary.isContentChildPseudo(pseudo))
+                        && !DetailsSummary.isDetails(e)) {
                     return new StyleObject(bridge, styleProto, new org.duckdns.hjow.swingwebpanel.css.cssom.CssStyleDeclaration());
                 }
                 StyleResolver sr = env.getStyleResolver();
@@ -737,6 +738,9 @@ final class ElementExtras {
         // 한 콜론 형태는 옛 네 가지만 허용한다.
         if (!s.startsWith("::") && !legacy) {
             return "";
+        }
+        if (DetailsSummary.isContentChildPseudo(name)) {
+            return name;
         }
         String[] known = { "before", "after", "first-line", "first-letter", "marker", "selection", "placeholder", "backdrop", "file-selector-button",
             DetailsSummary.CONTENT_PSEUDO };

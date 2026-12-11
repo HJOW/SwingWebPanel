@@ -9,6 +9,7 @@ import org.duckdns.hjow.swingwebpanel.css.syntax.CssEscape;
 import org.duckdns.hjow.swingwebpanel.css.syntax.CssFunction;
 import org.duckdns.hjow.swingwebpanel.css.syntax.CssParser;
 import org.duckdns.hjow.swingwebpanel.css.syntax.CssToken;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 
 /**
  * The parser of Selectors Level 3/4 selector text. It works on the component values produced by the CSS parser, resolves namespace prefixes
@@ -289,6 +290,15 @@ public final class SelectorParser {
             ComponentValue v = peek();
             if (v == null) {
                 break;
+            }
+            // 내용 슬롯의 생성 자식은 슬롯 이름 뒤에 이어 쓸 수 있다.
+            if (DetailsSummary.CONTENT_PSEUDO.equals(pseudoElement) && isTok(v, CssToken.COLON)) {
+                String name = parsePseudo(new ArrayList<SimpleSelector>(0));
+                pseudoElement += "::" + name;
+                if (!DetailsSummary.isContentChildPseudo(pseudoElement)) {
+                    throw new SelectorSyntaxException("unsupported pseudo selector after ::details-content");
+                }
+                continue;
             }
             if (pseudoElement != null && !(v instanceof CssToken && ((CssToken) v).is(CssToken.WHITESPACE))
                     && !(v instanceof CssToken && peekCombinator() != 0)) {

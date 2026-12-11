@@ -652,13 +652,17 @@ public final class StyleResolver implements DomMutationListener {
     public ComputedStyle getPseudoStyle(Element e, String pseudo) {
         ComputedStyle parent = getComputedStyle(e);
         String p = lowerPseudo(pseudo);
+        boolean slotChild = DetailsSummary.isContentChildPseudo(p);
         // 내용 슬롯은 HTML details에서만 존재한다.
-        if (DetailsSummary.CONTENT_PSEUDO.equals(p) && !DetailsSummary.isDetails(e)) {
+        if ((slotChild || DetailsSummary.CONTENT_PSEUDO.equals(p)) && !DetailsSummary.isDetails(e)) {
             return null;
         }
         Cached c = cache.get(e);
         if (c.pseudo != null && c.pseudo.containsKey(p)) {
             return c.pseudo.get(p);
+        }
+        if (slotChild) {
+            parent = getPseudoStyle(e, DetailsSummary.CONTENT_PSEUDO);
         }
         MatchContext ctx = new MatchContext(null, state);
         ctx.setPseudoElement(p);
@@ -809,7 +813,9 @@ public final class StyleResolver implements DomMutationListener {
         }
         LengthContext lc = new LengthContext(defaultFontSize, defaultFontSize, defaultFontSize * 1.2,
                 env.getWidth(), env.getHeight());
-        return StyleComputer.compute(new CssValue[Prop.COUNT + 1], new LinkedHashMap<String, List<ComponentValue>>(), getComputedStyle(e), lc, false);
+        ComputedStyle parent = DetailsSummary.isContentChildPseudo(lowerPseudo(pseudo)) && DetailsSummary.isDetails(e)
+                ? getPseudoStyle(e, DetailsSummary.CONTENT_PSEUDO) : getComputedStyle(e);
+        return StyleComputer.compute(new CssValue[Prop.COUNT + 1], new LinkedHashMap<String, List<ComponentValue>>(), parent, lc, false);
     }
 
     /**
@@ -1388,7 +1394,8 @@ public final class StyleResolver implements DomMutationListener {
         // 표시 변환이 가능한 선언만 실제 상자 부모를 찾는다. 선언이 없으면 기본 inline을 사용한다.
         if (display != null && !display.isKeyword("contents") && !display.isKeyword("none")) {
             // 내용 슬롯이 contents이면 먼저 details 상자를 검사하고, 표시 변환에서는 상자 없는 부모를 건너뛴다.
-            if (pseudo == null && boxParent != null && "contents".equals(boxParent.display()) && DetailsSummary.isContentChild(el, boxOwner)) {
+            if (boxParent != null && "contents".equals(boxParent.display()) && (DetailsSummary.isContentChildPseudo(pseudo)
+                    || pseudo == null && DetailsSummary.isContentChild(el, boxOwner))) {
                 boxParent = getComputedStyle(boxOwner);
             }
             // 상자가 없는 부모는 실제 배치 부모를 찾을 때 건너뛴다.

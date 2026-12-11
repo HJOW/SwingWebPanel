@@ -177,6 +177,9 @@ public class SelectorTest {
         Check.equal(spec(0, 1, 0), specOf(":is(a, .b)"), "is takes the maximum");
         Check.equal(spec(0, 2, 0), specOf(":nth-child(2 of .a)"), "nth with of");
         Check.equal(spec(0, 0, 2), specOf("a::before"), "pseudo-element counts as a type");
+        Check.equal(spec(0, 0, 3), specOf("details::details-content::before"), "both pseudo-elements count as types");
+        Check.equal("details::details-content::after", ser("details::details-content:after"), "legacy spelling is normalized in the chain");
+        Check.equal("INVALID", ser("details::details-content::before::after"), "a generated child cannot be chained again here");
         Check.equal(spec(0, 1, 0), specOf("[x]"), "attribute");
         Check.equal(spec(0, 1, 1), specOf("a:hover"), "pseudo-class");
         Check.equal(spec(0, 2, 2), specOf("ul li.a:first-child"), "mixed");

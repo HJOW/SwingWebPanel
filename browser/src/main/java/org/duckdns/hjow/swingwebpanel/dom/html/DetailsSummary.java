@@ -10,6 +10,12 @@ public final class DetailsSummary {
     /** Pseudo-element of the slot for the remaining contents. / 나머지 내용을 담는 슬롯의 의사 요소. */
     public static final String CONTENT_PSEUDO = "details-content";
 
+    /** The generated first child of the expandable content slot. / 펼침 내용 슬롯의 생성된 첫 자식. */
+    public static final String CONTENT_BEFORE = CONTENT_PSEUDO + "::before";
+
+    /** The generated last child of the expandable content slot. / 펼침 내용 슬롯의 생성된 마지막 자식. */
+    public static final String CONTENT_AFTER = CONTENT_PSEUDO + "::after";
+
     /** Static helpers only. / 정적 도우미 전용이다. */
     private DetailsSummary() {
     }
@@ -45,6 +51,13 @@ public final class DetailsSummary {
     public static boolean isContentChild(Node child, Element parent) {
         return parent != null && isDetails(parent)
                 && (!(child instanceof Element) || !is((Element) child, "summary") || first(parent) != child);
+    }
+
+    /** Checks for the slot's supported generated child pseudo-elements. / 슬롯에서 지원하는 생성 자식 의사 요소인지 검사한다.
+     * @param name pseudo-element name without leading colons / 앞의 콜론을 뺀 의사 요소 이름
+     * @return whether the pseudo is a child of the content slot / 내용 슬롯의 자식인지 여부 */
+    public static boolean isContentChildPseudo(String name) {
+        return CONTENT_BEFORE.equals(name) || CONTENT_AFTER.equals(name);
     }
 
     /** Checks for an HTML details element. / HTML details 요소인지 확인한다.

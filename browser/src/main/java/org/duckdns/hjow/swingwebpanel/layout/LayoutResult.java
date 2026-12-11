@@ -283,7 +283,8 @@ public final class LayoutResult {
      */
     private static void index(Map<Node, List<LayoutBox>> map, LayoutBox box) {
         // 배경막과 내용 슬롯 상자는 기원 요소 자체의 크기나 텍스트 상자가 아니다.
-        if (box.node != null && !"backdrop".equals(box.pseudo) && !DetailsSummary.CONTENT_PSEUDO.equals(box.pseudo)) {
+        if (box.node != null && !"backdrop".equals(box.pseudo) && !DetailsSummary.CONTENT_PSEUDO.equals(box.pseudo)
+                && !DetailsSummary.isContentChildPseudo(box.pseudo)) {
             List<LayoutBox> boxes = map.get(box.node);
             if (boxes == null) {
                 boxes = new ArrayList<LayoutBox>(1);
