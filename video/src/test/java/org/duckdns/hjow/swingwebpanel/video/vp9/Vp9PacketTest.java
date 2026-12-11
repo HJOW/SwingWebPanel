@@ -2,7 +2,9 @@ package org.duckdns.hjow.swingwebpanel.video.vp9;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
@@ -204,6 +206,23 @@ public final class Vp9PacketTest {
         Check.equal(9, tileSyntax(70, true).lumaMode(0, 0, 0), "key true-motion luma mode");
         Check.equal(0, tileSyntax(0, false).lumaMode(0, 0, 3), "inter frame's intra DC luma mode");
         Check.equal(9, tileSyntax(74, true).chromaMode(0), "true-motion chroma after DC luma");
+    }
+
+    /** Checks the partition walker over the right, bottom and corner superblocks.
+     * 오른쪽, 아래쪽과 모서리 슈퍼블록의 분할 순회를 확인한다.
+     * @throws Exception on a malformed tile / 타일이 잘못되었으면
+     */
+    public void testTilePartitionWalk() throws Exception {
+        Vp9TilePartitions walker = new Vp9TilePartitions(72, 72);
+        final Vp9TileSyntax syntax = tileSyntax(0, true);
+        final List<String> blocks = new ArrayList<String>();
+        walker.walk(0, 9, 0, 9, syntax, new Vp9TilePartitions.BlockReader() {
+            public void readBlock(int row, int column, int width, int height) throws MediaException {
+                blocks.add(row + ":" + column + ":" + width + ":" + height);
+                Check.equal(0, syntax.lumaMode(0, 0, 0), "reads mode before the next partition");
+            }
+        });
+        Check.equal(Arrays.asList("0:0:64:64", "0:8:32:64", "8:0:64:32", "8:8:8:8"), blocks, "decoded edge leaf order");
     }
 
     /** Starts a short partition with a fixed arithmetic code value.
