@@ -506,7 +506,7 @@ final class BoxBuilder {
         LayoutBox b = block(root, s, 1, 0, true);
         b.bfcRoot = true;
         b.stackingContext = true;
-        assignFrames(b, Css.FRAME_H, 0);
+        assignFrames(b, Css.FRAME_H, 0, false);
         return b;
     }
 
@@ -522,8 +522,10 @@ final class BoxBuilder {
      * @param b           the box / 상자
      * @param parentFrame the frame of its parent / 부모의 프레임
      * @param depth       nesting depth / 중첩 깊이
+     * @param rubyAnnotation whether the parent is in a ruby annotation / 부모가 루비 주석에 속하는지 여부
      */
-    private void assignFrames(LayoutBox b, int parentFrame, int depth) {
+    private void assignFrames(LayoutBox b, int parentFrame, int depth, boolean rubyAnnotation) {
+        b.rubyAnnotation |= rubyAnnotation;
         int own = Css.frameOf(b.style);
         LayoutBox.Type t = b.type;
         if (t == LayoutBox.Type.TABLE || t == LayoutBox.Type.TABLE_ROW_GROUP || t == LayoutBox.Type.TABLE_ROW
@@ -553,14 +555,14 @@ final class BoxBuilder {
         }
         // 블록 자식과 인라인 항목이 가진 상자의 프레임을 정한다.
         for (int i = 0; i < b.children.size(); i++) {
-            assignFrames(b.children.get(i), f, depth + 1);
+            assignFrames(b.children.get(i), f, depth + 1, b.rubyAnnotation);
         }
         if (b.items != null) {
             for (int i = 0; i < b.items.size(); i++) {
                 InlineItem it = b.items.get(i);
                 // OPEN 과 CLOSE 는 같은 상자를 가리키므로 OPEN 과 원자적 상자, float, 절대 배치 상자만 처리한다.
                 if (it.box != null && it.kind != InlineItem.Kind.CLOSE) {
-                    assignFrames(it.box, f, depth + 1);
+                    assignFrames(it.box, f, depth + 1, b.rubyAnnotation);
                 }
             }
         }
@@ -987,6 +989,8 @@ final class BoxBuilder {
         if ("br".equals(tag)) {
             InlineItem br = new InlineItem(InlineItem.Kind.BREAK);
             br.node = e;
+            br.owner = c.current();
+            br.decoration = c.decoration();
             // br 의 계산 스타일(clear 속성)을 줄바꿈 뒤의 float 비움에 쓰도록 남긴다.
             br.style = s;
             c.run.add(br);
@@ -1127,10 +1131,10 @@ final class BoxBuilder {
             // 분리 가능한 열마다 기반과 모든 대응 주석을 하나의 항목에 넣는다.
             for (int first = 0; first < count; first += step) {
                 List<LayoutBox[]> rows = new ArrayList<LayoutBox[]>();
-                rows.add(rubyRow(segment.bases, first, step, context.decoration(), depth + 1));
+                rows.add(rubyRow(segment.bases, first, step, context.decoration(), depth + 1, false));
                 // 주석은 기반의 텍스트 장식을 물려받지 않고 자신의 스타일만 쓴다.
                 for (RubyPairing.Level level : segment.levels) {
-                    rows.add(rubyRow(level.units, level.spans() ? 0 : first, level.spans() ? 1 : step, 0, depth + 1));
+                    rows.add(rubyRow(level.units, level.spans() ? 0 : first, level.spans() ? 1 : step, 0, depth + 1, true));
                 }
                 LayoutBox group = new LayoutBox(LayoutBox.Type.ANONYMOUS_BLOCK, null, context.style());
                 group.inlineLevel = true;
@@ -1148,9 +1152,10 @@ final class BoxBuilder {
      * @param count the number of columns in the group / 묶음의 열 수
      * @param decoration inherited text decoration / 상속한 텍스트 장식
      * @param depth the current box depth / 현재 상자 깊이
+     * @param annotation whether this is an annotation level / 주석 수준인지 여부
      * @return the boxes, including null entries where the unit is absent / 각 상자. 빠진 단위는 null
      */
-    private LayoutBox[] rubyRow(List<RubyPairing.Unit> units, int first, int count, int decoration, int depth) {
+    private LayoutBox[] rubyRow(List<RubyPairing.Unit> units, int first, int count, int decoration, int depth, boolean annotation) {
         LayoutBox[] row = new LayoutBox[count];
         // 대응 위치에 실제 단위가 있는 열만 상자를 만든다. 명시적 빈 요소는 상자를 갖는다.
         for (int i = 0; i < count && first + i < units.size(); i++) {
@@ -1162,6 +1167,7 @@ final class BoxBuilder {
             ComputedStyle style = styles.getStyle(element == null ? unit.container : element);
             LayoutBox box = new LayoutBox(element == null ? LayoutBox.Type.ANONYMOUS_BLOCK : LayoutBox.Type.INLINE_BLOCK, element, style);
             box.bfcRoot = true;
+            box.rubyAnnotation = annotation;
             box.decoration = decoration | Css.decoration(style);
             if (element != null) {
                 initPosition(box, style, false);

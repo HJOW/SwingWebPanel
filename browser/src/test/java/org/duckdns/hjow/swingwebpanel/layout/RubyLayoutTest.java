@@ -137,6 +137,24 @@ public final class RubyLayoutTest {
                 "the pixels of the reading's glyphs appear below the base");
     }
 
+    /** Checks that source line breaks and br are suppressed only in annotation content. 원문의 줄 끝과 br이 주석 내용에서만 억제되는지 확인한다. */
+    public void testAnnotationSuppressesForcedLineBreaks() {
+        LayoutResult result = LayoutTestSupport.layout("<ruby><rb id='base'>A<br>B</rb>"
+                + "<rt id='reading' style='white-space:pre'>one\n\nword<br>two</rt></ruby>"
+                + "<ruby>C<rt><span id='nested' style='display:inline-block;white-space:pre-wrap'>up<br>down</span></rt></ruby>", 400);
+        LayoutBox base = LayoutTestSupport.box(result, "base");
+        LayoutBox reading = LayoutTestSupport.box(result, "reading");
+        LayoutBox nested = LayoutTestSupport.box(result, "nested");
+        Check.equal(2, LayoutTestSupport.lines(base).size(), "the br in the base still forces a break");
+        Check.equal(1, LayoutTestSupport.lines(reading).size(), "preformatted annotation is one line");
+        Check.equal("one word two", LayoutTestSupport.lineText(LayoutTestSupport.lines(reading).get(0)), "consecutive newlines collapse and br becomes a separator");
+        Check.equal(1, LayoutTestSupport.lines(nested).size(), "annotation break suppression reaches nested containers");
+        Check.equal("up down", LayoutTestSupport.lineText(LayoutTestSupport.lines(nested).get(0)), "nested br becomes a separator");
+        Node source = reading.getNode().getFirstChild();
+        Check.equal("one\n\nword", source.getNodeValue(), "source text stays in the DOM");
+        Check.equal(9, result.getBoxes(source).get(result.getBoxes(source).size() - 1).getSourceEnd(), "text keeps its source offsets");
+    }
+
     /**
      * Verifies a centered annotation above its paired content. 대응하는 내용 위의 중앙에 주석이 있는지 확인한다.
      * @param base the base or next lower annotation / 기반 또는 바로 아래의 주석

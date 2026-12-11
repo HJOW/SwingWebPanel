@@ -814,6 +814,15 @@ final class InlineLayouter {
                     column++;
                     break;
                 case BREAK:
+                    if (b.rubyAnnotation && !it.soft) {
+                        // 루비 주석의 br도 원문의 줄 끝처럼 접히는 세그먼트 줄바꿈으로 처리한다.
+                        InlineItem pendingSpace = InlineItem.text("\n", it.node, it.style == null ? bs : it.style, it.owner, it.decoration);
+                        pendingSpace.index = it.index;
+                        int[] afterBreak = text(pendingSpace, prevSpace, column);
+                        prevSpace = afterBreak[0] != 0;
+                        column = afterBreak[1];
+                        break;
+                    }
                     Seg br = new Seg();
                     br.kind = InlineItem.Kind.BREAK;
                     br.soft = it.soft;
@@ -917,7 +926,7 @@ final class InlineLayouter {
                     }
                     c = '\n';
                 }
-                if (c == '\n' && keepNewlines) {
+                if (c == '\n' && keepNewlines && !b.rubyAnnotation) {
                     emit(it, s, out, src);
                     smallNow = false;
                     Seg br = new Seg();
@@ -947,7 +956,8 @@ final class InlineLayouter {
                     continue;
                 }
                 boolean space = c == ' ' || c == '\t' || c == '\n' || c == '\f';
-                if (space && collapse) {
+                // 루비 주석의 세그먼트 줄바꿈은 white-space 값과 관계없이 접는다.
+                if (space && (collapse || (c == '\n' && b.rubyAnnotation))) {
                     if (!ps) {
                         out.append(' ');
                         src.add(Integer.valueOf(i));

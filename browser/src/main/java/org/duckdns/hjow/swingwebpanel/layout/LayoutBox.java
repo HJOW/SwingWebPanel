@@ -189,6 +189,9 @@ public final class LayoutBox {
 
     /** Paired rows and columns of an atomic ruby group, or null. 원자적 루비 묶음의 대응하는 수준과 열. 루비 묶음이 아니면 null. */
     RubyLayout ruby;
+
+    /** Whether this box is inside a ruby annotation, where forced line breaks are suppressed. 강제 줄바꿈을 억제하는 루비 주석 안의 상자인지 여부. */
+    boolean rubyAnnotation;
     /** Text of the outside list marker or null. 바깥쪽 목록 표식의 텍스트 또는 null. */
     String markerText;
     /** The image of the outside list marker (<code>list-style-image</code>), or null. 바깥쪽 목록 표식의 이미지(<code>list-style-image</code>). 없으면 null. */
