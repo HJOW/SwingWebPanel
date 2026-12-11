@@ -154,11 +154,69 @@ public final class LegacyContextMenu {
      * @param element possible menu / 메뉴 후보
      * @return whether it represents a popup when referenced / 참조할 때 팝업을 나타내는지 여부 */
     public static boolean isPopupMenu(Element element) {
-        if (!is(element, "menu")) {
-            return false;
+        return isMenu(element) && "context".equals(menuType(element));
+    }
+
+    /** Checks whether the node has the historical HTML menu interface. / 노드가 옛 HTML 메뉴 인터페이스인지 검사한다.
+     * @param element possible menu / 메뉴 후보
+     * @return whether it is an HTML menu / HTML 메뉴인지 여부 */
+    public static boolean isMenu(Element element) {
+        return is(element, "menu");
+    }
+
+    /** Checks whether the node has the historical HTML menuitem interface. / 노드가 옛 HTML 메뉴 항목 인터페이스인지 검사한다.
+     * @param element possible menuitem / 메뉴 항목 후보
+     * @return whether it is an HTML menuitem / HTML 메뉴 항목인지 여부 */
+    public static boolean isMenuItem(Element element) {
+        return is(element, "menuitem");
+    }
+
+    /** Returns the canonical reflected menu type, including known historical types. / 알려진 옛 타입을 포함해 정규화한 반영 메뉴 타입을 반환한다.
+     * @param menu the menu element / 메뉴 요소
+     * @return known type keyword or empty for an invalid value / 알려진 타입 키워드. 잘못된 값이면 빈 문자열 */
+    public static String menuType(Element menu) {
+        String type = menu.getAttributeNS(null, "type");
+        if (type == null || "context".equalsIgnoreCase(type) || "popup".equalsIgnoreCase(type)) {
+            return "context";
         }
-        String type = element.getAttributeNS(null, "type");
-        return type == null || "context".equalsIgnoreCase(type) || "popup".equalsIgnoreCase(type);
+        if ("toolbar".equalsIgnoreCase(type)) {
+            return "toolbar";
+        }
+        return "list".equalsIgnoreCase(type) ? "list" : "";
+    }
+
+    /** Returns the canonical reflected menuitem type. / 정규화한 반영 메뉴 항목 타입을 반환한다.
+     * @param item the menuitem element / 메뉴 항목 요소
+     * @return known type keyword or empty for an invalid value / 알려진 타입 키워드. 잘못된 값이면 빈 문자열 */
+    public static String itemType(Element item) {
+        String type = item.getAttributeNS(null, "type");
+        if (type == null || "command".equalsIgnoreCase(type)) {
+            return "command";
+        }
+        if ("radio".equalsIgnoreCase(type)) {
+            return "radio";
+        }
+        return "checkbox".equalsIgnoreCase(type) ? "checkbox" : "";
+    }
+
+    /** Reads the element-valued IDL reflection without ancestor lookup. / 조상 탐색 없이 요소를 값으로 갖는 IDL 반영값을 읽는다.
+     * @param subject element whose attribute is reflected / 속성을 반영할 요소
+     * @return the referenced HTML menu or null / 참조한 HTML 메뉴 또는 null */
+    public static Element reflectedMenu(Element subject) {
+        String id = subject.getAttributeNS(null, "contextmenu");
+        Element candidate = id == null || id.length() == 0 ? null : elementById(subject.getRootNode(), id);
+        return isMenu(candidate) ? candidate : null;
+    }
+
+    /** Reflects a menu through its unambiguous ID in the same tree. / 같은 트리의 처음 일치하는 ID로 메뉴를 반영한다.
+     * @param subject element whose attribute is reflected / 속성을 반영할 요소
+     * @param menu HTML menu or null / HTML 메뉴 또는 null */
+    public static void reflectMenu(Element subject, Element menu) {
+        Node root = subject.getRootNode();
+        String id = menu == null ? null : menu.getAttributeNS(null, "id");
+        // 분리된 메뉴, ID 없는 메뉴, 뒤쪽에 있는 중복 ID는 빈 참조를 반영한다.
+        boolean identifiable = id != null && id.length() > 0 && root == menu.getRootNode() && elementById(root, id) == menu;
+        subject.setAttributeNS(null, "contextmenu", identifiable ? id : "");
     }
 
     /** Snapshots the visible entries of an author menu. / 작성자 메뉴에서 표시할 항목의 스냅샷을 만든다.
@@ -194,7 +252,7 @@ public final class LegacyContextMenu {
             if (child.hasAttributeNS(null, "hidden")) {
                 continue;
             }
-            if (is(child, "menuitem")) {
+            if (isMenuItem(child)) {
                 String label = child.getAttributeNS(null, "label");
                 if (label != null && label.length() > 0) {
                     entries.add(new Entry(commandKind(child), label, child, null));
@@ -218,11 +276,11 @@ public final class LegacyContextMenu {
      * @param command the menuitem element / menuitem 요소
      * @return command kind / 명령 종류 */
     public static Kind commandKind(Element command) {
-        String type = command.getAttributeNS(null, "type");
-        if ("checkbox".equalsIgnoreCase(type)) {
+        String type = itemType(command);
+        if ("checkbox".equals(type)) {
             return Kind.CHECKBOX;
         }
-        return "radio".equalsIgnoreCase(type) ? Kind.RADIO : Kind.COMMAND;
+        return "radio".equals(type) ? Kind.RADIO : Kind.COMMAND;
     }
 
     /** Tests whether a command is currently disabled or inert. / 현재 명령이 비활성인지 검사한다.

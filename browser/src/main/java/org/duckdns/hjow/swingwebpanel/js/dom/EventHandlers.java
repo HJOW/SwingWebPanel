@@ -34,7 +34,7 @@ public final class EventHandlers {
         "wheel", "auxclick", "beforeinput", "beforetoggle", "canplaythrough", "cancel", "close", "copy", "cuechange", "cut", "emptied", "formdata", "gotpointercapture",
         "loadstart", "lostpointercapture", "paste", "pointercancel", "pointerdown", "pointerenter", "pointerleave", "pointermove", "pointerout",
         "pointerover", "pointerup", "progress", "ratechange", "readystatechange", "selectionchange", "selectstart", "slotchange", "stalled",
-        "suspend", "toggle", "touchcancel", "touchend", "touchmove", "touchstart", "visibilitychange", "waiting", "contextlost", "contextrestored" };
+        "show", "suspend", "toggle", "touchcancel", "touchend", "touchmove", "touchstart", "visibilitychange", "waiting", "contextlost", "contextrestored" };
 
     /**
      * The names of the events with handler attributes on the window only (and on the body element, which forwards them).

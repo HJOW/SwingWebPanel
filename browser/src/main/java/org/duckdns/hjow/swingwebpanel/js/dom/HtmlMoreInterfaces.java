@@ -2,6 +2,14 @@ package org.duckdns.hjow.swingwebpanel.js.dom;
 
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
+import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
 
 /**
  * The element interfaces of HTML5 (W3C Recommendation 2014-10-28, chapters 4.3 to 4.9 and 4.11) and of the obsolete elements (HTML Standard
@@ -58,8 +66,8 @@ final class HtmlMoreInterfaces {
             "r:standby::string", "r:vspace::uint" },
         { "HTMLTrackElement", "track", "c:NONE=0", "c:LOADING=1", "c:LOADED=2", "c:ERROR=3", "r:kind::string", "r:src::url", "r:srclang::string",
             "r:label::string", "r:default::bool" },
-        { "HTMLMenuElement", "menu", "r:type::string", "r:label::string", "r:compact::bool" },
-        { "HTMLMenuItemElement", "menuitem", "r:type::string", "r:label::string", "r:icon::url", "r:disabled::bool", "r:checked::bool",
+        { "HTMLMenuElement", "menu", "r:label::string", "r:compact::bool" },
+        { "HTMLMenuItemElement", "menuitem", "r:label::string", "r:icon::url", "r:disabled::bool", "r:checked::bool",
             "r:radiogroup::string", "r:default::bool" },
         { "HTMLKeygenElement", "keygen", "r:autofocus::bool", "r:challenge::string", "r:disabled::bool", "r:keytype::string",
             "r:name::string" },
@@ -118,5 +126,76 @@ final class HtmlMoreInterfaces {
             System.arraycopy(TABLE[i], 2, specs, 0, specs.length);
             bridge.defineInterface(TABLE[i][0], "HTMLElement", Element.class, specs);
         }
+        installMenuType(bridge, true);
+        installMenuType(bridge, false);
+        installContextMenu(bridge);
+    }
+
+    /** Installs the enumerated type reflection for menus or commands. / 메뉴 또는 명령의 열거 타입 반영을 설치한다.
+     * @param bridge the DOM binding / DOM 연결
+     * @param menu whether the receiver is a menu rather than an item / 수신자가 메뉴인지 여부 */
+    private static void installMenuType(DomBridge bridge, final boolean menu) {
+        JsRealm realm = bridge.getRealm();
+        String name = menu ? "HTMLMenuElement" : "HTMLMenuItemElement";
+        bridge.getInterface(name).getPrototype().defineAccessor("type", realm.newFunction("get type", 0, new NativeFunction.Call() {
+            /** Returns the canonical reflected value. / 정규화한 반영값을 반환한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Element target = menuReceiver(self, menu);
+                return Js.str(menu ? LegacyContextMenu.menuType(target) : LegacyContextMenu.itemType(target));
+            }
+        }), realm.newFunction("set type", 1, new NativeFunction.Call() {
+            /** Stores the supplied attribute text as written. / 받은 속성 문자열을 그대로 저장한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                menuReceiver(self, menu).setAttributeNS(null, "type", Ops.toString(Js.arg(args, 0)));
+                return Js.UNDEFINED;
+            }
+        }), true, true);
+    }
+
+    /** Installs the element-valued contextMenu reflection on HTML elements. / 요소를 값으로 갖는 contextMenu 반영을 HTML 요소에 설치한다.
+     * @param bridge the DOM binding / DOM 연결 */
+    private static void installContextMenu(final DomBridge bridge) {
+        JsRealm realm = bridge.getRealm();
+        bridge.getInterface("HTMLElement").getPrototype().defineAccessor("contextMenu", realm.newFunction("get contextMenu", 0, new NativeFunction.Call() {
+            /** Returns the directly referenced menu. / 직접 참조한 메뉴를 반환한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                return bridge.toJs(LegacyContextMenu.reflectedMenu(receiver(self)));
+            }
+        }), realm.newFunction("set contextMenu", 1, new NativeFunction.Call() {
+            /** Validates the nullable menu interface and reflects the reference. / null 가능 메뉴 인터페이스를 검사하고 참조를 반영한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Element subject = receiver(self);
+                JsValue value = Js.arg(args, 0);
+                Element menu = (Element) DomBridge.targetOf(value, Element.class);
+                if (!value.isNullOrUndefined() && !LegacyContextMenu.isMenu(menu)) {
+                    throw JsException.typeError("contextMenu expects an HTMLMenuElement or null");
+                }
+                LegacyContextMenu.reflectMenu(subject, menu);
+                return Js.UNDEFINED;
+            }
+        }), true, true);
+    }
+
+    /** Requires the menu or menuitem interface of a type accessor. / 타입 접근자에 해당 메뉴 또는 메뉴 항목 인터페이스를 요구한다.
+     * @param self the JavaScript receiver / JavaScript 수신자
+     * @param menu whether this is the menu type accessor / 메뉴 타입 접근자인지 여부
+     * @return the HTML menu or menuitem / HTML 메뉴 또는 메뉴 항목 */
+    private static Element menuReceiver(JsValue self, boolean menu) {
+        Element element = receiver(self);
+        if (!(menu ? LegacyContextMenu.isMenu(element) : LegacyContextMenu.isMenuItem(element))) {
+            throw JsException.typeError("type requires the corresponding menu interface");
+        }
+        return element;
+    }
+
+    /** Checks the receiver of a menu accessor. / 메뉴 접근자의 수신자를 검사한다.
+     * @param self the JavaScript receiver / JavaScript 수신자
+     * @return the DOM element / DOM 요소 */
+    private static Element receiver(JsValue self) {
+        Element element = (Element) DomBridge.targetOf(self, Element.class);
+        if (element == null || !Namespaces.HTML.equals(element.getNamespaceURI())) {
+            throw JsException.typeError("menu attribute requires an HTML element");
+        }
+        return element;
     }
 }

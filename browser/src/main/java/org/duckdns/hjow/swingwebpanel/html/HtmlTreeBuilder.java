@@ -1354,6 +1354,7 @@ final class HtmlTreeBuilder extends TreeBuilderBase {
                 framesetOk = false;
             }
             return;
+        case HtmlTags.MENUITEM:
         case HtmlTags.PARAM:
         case HtmlTags.SOURCE:
         case HtmlTags.TRACK:

@@ -11,6 +11,22 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-12-b 옛 컨텍스트 메뉴의 파싱과 IDL (2026-12-12) ===
+현재 작업 번호: P35-12-b 완료.
+완료한 내용: HTML 5.1의 빈 menuitem 파싱을 적용하고 메뉴 타입과 요소 참조 IDL을 반영한다. 명시적인 context/popup 메뉴 및 menuitem을 일반 페이지 흐름에서 숨긴다. 타입 없는 일반 메뉴는 목록 표시를 계속 지원한다.
+변경 파일: HtmlTags, HtmlTreeBuilder, LegacyContextMenu, HtmlMoreInterfaces, EventHandlers, UaStyleSheet, HtmlInterfacesTest, StyleResolverTest, 트리 예상 자료 및 진행 문서.
+검증 결과: JDK/JRE 6u45 HtmlInterfacesTest 6건, TreeConstructionTest 7건, HtmlParserTest 13건, LegacyContextMenuTest 2건, StyleResolverTest 16건과 Java 소스 검사 8개 파일 통과. html5lib-tests 고정 자료 1,545개, 스크립트 사용 여부를 포함한 3,074회 모두 일치했다.
+미해결 사항: 사용자 트리거 이벤트와 Swing 팝업, 명령 실행, 데스크톱 메뉴·아이콘.
+다음 작업 번호: P35-12-c1.
+
+=== P35-10-d2b까지 고정 소스의 전체 Maven 검증 (2026-12-12) ===
+현재 작업 번호: 4ba3064 배포 검증 완료.
+완료한 내용: 내용 슬롯의 생성 상자, 정적·동적 선택자와 포커스 갱신까지 포함하는 고정 소스를 검증했다.
+변경 파일: 배포 검증 기록.
+검증 결과: JDK/JRE 6u45에서 mvn -B -o verify 5,166건 통과·실패 0·건너뜀 0. 엔진 892, TLS 109, 브라우저 4,060, 비디오 41, 데스크톱 64건. 예제 빌드와 데스크톱 JAR 기동을 확인했다. TLS 서버는 Zulu 25이며 두 Opus RFC 시험 자료를 사용했다.
+미해결 사항: 이후 제목, 내용 슬롯 표, 컨텍스트 메뉴 변경분의 전체 검증.
+다음 작업 번호: P35-12-c1.
+
 === P35-12-a 옛 컨텍스트 메뉴의 DOM 모델 (2026-12-12) ===
 현재 작업 번호: P35-12-a 완료.
 완료한 내용: contextmenu의 ID를 대상과 같은 트리에서 찾고 잘못된 참조는 조상으로 넘긴다. 메뉴의 고정 표시 목록에 기본 명령과 체크 상태, 라디오, 하위 그룹, 중복을 없앤 구분선을 담는다.
@@ -3395,6 +3411,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-12-b 옛 컨텍스트 메뉴의 파싱과 IDL
+
+- [HTML 5.1 §8.2의 본문 파싱](https://www.w3.org/TR/2016/REC-html51-20161101/syntax.html#parsing-main-inbody)과 [요소 참조 반영](https://www.w3.org/TR/2016/REC-html51-20161101/infrastructure.html#reflection)을 `tools/webfetch`로 2026-12-12 확인했다. 두 문서는 2020-11-20 수정 시각을 반환했다. 기준 HTML5 2014의 일반 요소 폴백과 달리 컨텍스트 메뉴에 등록된 `menuitem`은 HTML 5.1의 빈 요소 규칙을 사용한다.
+- 같은 html5lib-tests 리비전에서 기존의 두 `menuitem` 실행을 포함한 3,074회가 모두 일치했다. 메뉴 요소 참조와 일반 메뉴·팝업의 배치 차이도 검증했다.
+- 고정 소스 `4ba3064`의 전체 빌드 검증 5,166건과 데스크톱 JAR 기동이 통과했다.
 
 ### 2026-12-12 · P35-12-a 옛 컨텍스트 메뉴의 DOM 모델
 

@@ -289,6 +289,17 @@ public class StyleResolverTest {
         Check.isNull(r.getPseudoStyle(host, DetailsSummary.CONTENT_BEFORE), "the qualified child rule no longer matches");
     }
 
+    /** Popup menu markup is hidden from page flow, and an ordinary menu remains a visible list.
+     * 팝업 메뉴 마크업은 페이지 흐름에서 숨기며 일반 메뉴는 보이는 목록으로 유지한다. */
+    public void testLegacyPopupMenuVisibility() {
+        init("<menu id=popup type=POPUP><menuitem id=item label=visible></menu><menu id=context type=context></menu>"
+                + "<menu id=list><li>modern menu entry</li></menu>", "menu,menuitem{display:block!important}");
+        Check.equal("none", s("popup").display(), "the draft popup spelling is hidden");
+        Check.equal("none", s("context").display(), "context menu is hidden");
+        Check.equal("none", s("item").display(), "the menuitem does not render on its own");
+        Check.equal("block", s("list").display(), "a plain menu is still a rendered list");
+    }
+
     /**
      * Media dependent rules and environment changes. 미디어에 의존하는 규칙과 환경 변경.
      */

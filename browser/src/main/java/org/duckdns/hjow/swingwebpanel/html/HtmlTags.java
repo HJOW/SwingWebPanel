@@ -877,12 +877,15 @@ public final class HtmlTags {
      */
     public static final int XMP = 122;
 
+    /** HTML 5.1 menu item tag id. / HTML 5.1 메뉴 항목의 태그 번호. */
+    public static final int MENUITEM = 123;
+
     /**
      * Number of ids (the largest id plus one).
      * <p>
      * 번호의 수(가장 큰 번호 더하기 하나).
      */
-    public static final int COUNT = 123;
+    public static final int COUNT = 124;
 
     /**
      * Names by id (index 0 is the empty name of "other").
@@ -905,7 +908,7 @@ public final class HtmlTags {
             "source", "span", "strike", "strong", "style", "sub", "summary", "sup",
             "svg", "table", "tbody", "td", "template", "textarea", "tfoot", "th",
             "thead", "title", "tr", "track", "tt", "u", "ul", "var",
-            "wbr", "xmp"
+            "wbr", "xmp", "menuitem"
     };
 
     /**
@@ -957,7 +960,7 @@ public final class HtmlTags {
         }
         mark(SPECIAL, "address applet area article aside base basefont bgsound blockquote body br button caption center col colgroup dd "
                 + "details dir div dl dt embed fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr "
-                + "html iframe img input keygen li link listing main marquee menu meta nav noembed noframes noscript object ol p param "
+                + "html iframe img input keygen li link listing main marquee menu menuitem meta nav noembed noframes noscript object ol p param "
                 + "plaintext pre script search section select source style summary table tbody td template textarea tfoot th thead title tr "
                 + "track ul wbr xmp");
         mark(FORMATTING, "a b big code em font i nobr s small strike strong tt u");

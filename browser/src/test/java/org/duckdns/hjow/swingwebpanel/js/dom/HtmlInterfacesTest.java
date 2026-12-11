@@ -50,6 +50,24 @@ public class HtmlInterfacesTest {
                 "an obsolete element without interface stays unknown");
     }
 
+    /** Checks parser void markup and historical reflected menu types and element references.
+     * 빈 메뉴 항목 파싱, 옛 메뉴 타입과 요소 참조의 반영을 확인한다. */
+    public void testLegacyMenuReflection() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><div id=outer contextmenu=m><span id=s></span></div>"
+                + "<menu id=m type=CoNtExT><menuitem id=i label=one>next<menuitem id=j type=RADIO label=two></menu>");
+        Check.equal("0|next|true|context|command|radio", e.eval("var m=document.getElementById('m'),i=document.getElementById('i'),"
+                + "j=document.getElementById('j'),outer=document.getElementById('outer'),s=document.getElementById('s');"
+                + "[i.childNodes.length,i.nextSibling.data,j.parentNode===m,m.type,i.type,j.type].join('|')"),
+                "void menuitems remain siblings with canonical type values");
+        Check.equal("true|true|m|true||true", e.eval("[outer.contextMenu===m,s.contextMenu===null,"
+                + "(s.contextMenu=m,s.getAttribute('contextmenu')),s.contextMenu===m,"
+                + "(s.contextMenu=null,s.getAttribute('contextmenu')),s.contextMenu===null].join('|')"),
+                "the IDL reflects the direct ID, not the assigned inherited popup");
+        Check.equal("|ODD|TypeError|function", e.eval("i.type='ODD';var failed;try{s.contextMenu=i;}catch(ex){failed=ex.name;}"
+                + "m.onshow=function(){};[i.type,i.getAttribute('type'),failed,typeof m.onshow].join('|')"),
+                "invalid type reflects as empty while preserving raw text and the nullable menu type is enforced");
+    }
+
     /**
      * The markup of a page gives the same interfaces (the parser creates the elements, not only <code>createElement</code>).
      * <p>
