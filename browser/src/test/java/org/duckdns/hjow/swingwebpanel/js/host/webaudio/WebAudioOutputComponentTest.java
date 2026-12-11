@@ -525,9 +525,11 @@ public class WebAudioOutputComponentTest {
         TestHttpServer server = new TestHttpServer();
         int baseRender = threads("swingwebpanel-audio-render-", false);
         try {
+            // 장치 초기화 시간과 재생 시각을 구분하고, 목표 시각에 도달한 뒤 수명 동작을 확인한다.
             server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><body><script>var rt = new AudioContext(); var g = rt.createGain(); g.connect(rt.destination);"
-                    + " setTimeout(function () { sessionStorage.setItem('state', rt.state + ':' + (rt.currentTime > 0.2) + ':' + (rt.outputLatency >= 0) + ':' + (rt.baseLatency > 0));"
-                    + " rt.suspend().then(function () { return rt.resume(); }).then(function () { return rt.close(); }).then(function () { sessionStorage.setItem('closed', rt.state); }); }, 500);</script></body>"));
+                    + " var check = setInterval(function () { if (rt.currentTime <= 0.2) return; clearInterval(check);"
+                    + " sessionStorage.setItem('state', rt.state + ':' + (rt.currentTime > 0.2) + ':' + (rt.outputLatency >= 0) + ':' + (rt.baseLatency > 0));"
+                    + " rt.suspend().then(function () { return rt.resume(); }).then(function () { return rt.close(); }).then(function () { sessionStorage.setItem('closed', rt.state); }); }, 20);</script></body>"));
             server.start();
             panel.setPage(server.url("/page"));
             Check.equal("running:true:true:true", awaitStored(panel, "state"), "the context runs and its time advances");

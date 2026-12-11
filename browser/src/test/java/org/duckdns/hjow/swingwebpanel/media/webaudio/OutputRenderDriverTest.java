@@ -462,11 +462,15 @@ public class OutputRenderDriverTest {
         } finally {
             ctx.close();
         }
-        RealtimeAudioContext system = OutputRenderDriver.createContext(RATE, 0.01, null, "swingwebpanel-audio-render-system");
+        final RealtimeAudioContext system = OutputRenderDriver.createContext(RATE, 0.01, null, "swingwebpanel-audio-render-system");
         try {
             system.resume();
-            sleep(300);
-            Check.isTrue(system.getCurrentTime() > 0.05, "the default factory runs: " + system.getCurrentTime());
+            boolean progressed = await(new Condition() {
+                public boolean holds() {
+                    return system.getCurrentTime() > 0.05;
+                }
+            }, 5000);
+            Check.isTrue(progressed, "the default factory runs: " + system.getCurrentTime());
             Check.notNull(driver(system).getOutputDescription(), "an output was opened");
             Check.isNull(driver(system).getRenderFailure(), "no failure with the default factory");
             if (!driver(system).isOutputAudible()) {

@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host.webaudio;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import javax.swing.SwingUtilities;
@@ -60,46 +61,41 @@ public class WebAudioComponentTest {
     }
 
     /**
-     * Counts the live threads whose names start with a prefix.
-     * <p>
-     * 이름이 접두사로 시작하는 살아 있는 스레드를 센다.
-     *
-     * @param prefix the prefix / 접두사
-     * @return the number of threads / 스레드 수
+     * Collects live rendering threads. / 살아 있는 렌더링 스레드를 모은다.
+     * @return live rendering threads / 살아 있는 렌더링 스레드
      */
-    private static int threads(String prefix) {
+    private static Set<Thread> threads() {
         Thread[] all = new Thread[Thread.activeCount() + 32];
         int n = Thread.enumerate(all);
-        int count = 0;
-        // 살아 있는 스레드 중 이름이 접두사로 시작하는 것을 센다.
+        Set<Thread> result = new HashSet<Thread>();
+        // 살아 있는 렌더링 스레드만 담는다.
         for (int i = 0; i < n; i++) {
-            if (all[i] != null && all[i].isAlive() && all[i].getName().startsWith(prefix)) {
-                count++;
+            if (all[i] != null && all[i].isAlive() && all[i].getName().startsWith("swingwebpanel-audio-render-")) {
+                result.add(all[i]);
             }
         }
-        return count;
+        return result;
     }
 
     /**
-     * Waits until the number of threads with a prefix is exactly a number (or the time is over) and returns the last count.
-     * <p>
-     * 접두사를 가진 스레드 수가 어떤 수가 될 때까지(또는 시간이 다할 때까지) 기다리고 마지막 수를 반환한다.
-     *
-     * @param prefix   the prefix / 접두사
+     * Waits for a given number of newly created threads. / 새로 만들어진 스레드 수를 확인한다.
+     * @param existing threads already present before this phase / 현재 단계 전에 살아 있던 스레드
      * @param expected the expected number / 기대하는 수
      * @param ms       the longest time to wait / 기다리는 최대 시간
-     * @return the last count / 마지막 수
+     * @return the last set of newly created threads / 새 스레드의 마지막 집합
      * @throws Exception if interrupted / 인터럽트되면
      */
-    private static int awaitThreads(String prefix, int expected, long ms) throws Exception {
+    private static Set<Thread> awaitThreads(Set<Thread> existing, int expected, long ms) throws Exception {
         long end = System.currentTimeMillis() + ms;
-        int n = threads(prefix);
-        // 스레드 수가 기대한 값이 될 때까지 짧게 쉬며 확인한다.
-        while (n != expected && System.currentTimeMillis() < end) {
+        Set<Thread> found = threads();
+        found.removeAll(existing);
+        // 앞선 시험의 스레드는 빼고 새 스레드 수를 확인한다.
+        while (found.size() != expected && System.currentTimeMillis() < end) {
             Thread.sleep(10);
-            n = threads(prefix);
+            found = threads();
+            found.removeAll(existing);
         }
-        return n;
+        return found;
     }
 
     /**
@@ -313,24 +309,33 @@ public class WebAudioComponentTest {
      * @throws Exception on failure / 실패 시
      */
     public void testNavigationEndsTheContexts() throws Exception {
-        int base = threads("swingwebpanel-audio-render-");
+        Set<Thread> base = threads();
         SwingWebPanel panel = newPanel();
         TestHttpServer server = new TestHttpServer();
         try {
             server.routeFixed("/second", TestHttpServer.Response.html("<!doctype html><body><script>var rt2 = new AudioContext(); sessionStorage.setItem('second', 'loaded');</script></body>"));
-            serve(panel, server, "<!doctype html><body><script>var rt = new AudioContext(); setTimeout(function () { sessionStorage.setItem('first', rt.state + ':' + (rt.currentTime > 0.05)); }, 400);</script></body>");
+            // 장치가 열린 뒤 실제 재생 시각이 진행되었을 때만 결과를 게시한다.
+            serve(panel, server, "<!doctype html><body><script>var rt = new AudioContext();"
+                    + " var check = setInterval(function () { if (rt.currentTime <= 0.05) return;"
+                    + " clearInterval(check); sessionStorage.setItem('first', rt.state + ':' + (rt.currentTime > 0.05)); }, 20);</script></body>");
             Check.equal("running:true", awaitStored(panel, "first"), "the context of the first page runs and its time advances");
-            Check.equal(base + 1, threads("swingwebpanel-audio-render-"), "with a thread of its own");
+            Set<Thread> firstPage = awaitThreads(base, 1, 5000);
+            Check.equal(1, firstPage.size(), "with a thread of its own");
+            Thread first = firstPage.iterator().next();
             panel.setPage(server.url("/second"));
             Check.equal("loaded", awaitStored(panel, "second"), "the second page loaded");
-            Check.equal(base + 1, awaitThreads("swingwebpanel-audio-render-", base + 1, 5000), "the thread of the first page ended, the second page has its own");
+            Set<Thread> earlier = new HashSet<Thread>(base);
+            earlier.add(first);
+            Check.equal(1, awaitThreads(earlier, 1, 5000).size(), "the second page has its own thread");
+            first.join(5000);
+            Check.isFalse(first.isAlive(), "the thread of the first page ended");
             panel.clean();
-            Check.equal(base, awaitThreads("swingwebpanel-audio-render-", base, 5000), "clean() ends the thread of the page that was shown");
+            Check.equal(0, awaitThreads(base, 0, 5000).size(), "clean() ends the thread of the page that was shown");
         } finally {
             server.stop();
             panel.dispose();
         }
-        Check.equal(base, awaitThreads("swingwebpanel-audio-render-", base, 5000), "nothing is left after dispose()");
+        Check.equal(0, awaitThreads(base, 0, 5000).size(), "nothing is left after dispose()");
     }
 
     /**
@@ -341,15 +346,15 @@ public class WebAudioComponentTest {
      * @throws Exception on failure / 실패 시
      */
     public void testScriptsOffAndDispose() throws Exception {
-        int base = threads("swingwebpanel-audio-render-");
+        Set<Thread> base = threads();
         SwingWebPanel panel = newPanel();
         TestHttpServer server = new TestHttpServer();
         try {
             serve(panel, server, "<!doctype html><body><script>var a = new AudioContext(), b = new AudioContext(); sessionStorage.setItem('made', 'two'); setInterval(function () { a.currentTime; }, 20);</script></body>");
             Check.equal("two", awaitStored(panel, "made"), "two contexts were made");
-            Check.equal(base + 2, threads("swingwebpanel-audio-render-"), "two threads");
+            Check.equal(2, awaitThreads(base, 2, 5000).size(), "two threads");
             panel.setJavascriptEnabled(false);
-            Check.equal(base, awaitThreads("swingwebpanel-audio-render-", base, 5000), "switching the scripts off ended both");
+            Check.equal(0, awaitThreads(base, 0, 5000).size(), "switching the scripts off ended both");
         } finally {
             server.stop();
             panel.dispose();
