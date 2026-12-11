@@ -891,7 +891,7 @@ final class InlineLayouter {
             String ws = Css.whiteSpace(s);
             boolean collapse = Css.collapsesSpaces(s);
             boolean keepNewlines = !("normal".equals(ws) || "nowrap".equals(ws) || ws.length() == 0);
-            String raw = transform(it.text, Css.kw(s, Prop.TEXT_TRANSFORM));
+            String raw = TextTransform.apply(it.text, Css.kw(s, Prop.TEXT_TRANSFORM));
             double tab = s.number(Prop.TAB_SIZE);
             int tabSize = Double.isNaN(tab) || tab < 1 ? 8 : (int) tab;
             StringBuilder out = new StringBuilder();
@@ -1097,36 +1097,6 @@ final class InlineLayouter {
             segs.add(g);
             out.setLength(0);
             src.clear();
-        }
-
-        /**
-         * Applies <code>text-transform</code>.
-         * <p>
-         * <code>text-transform</code> 을 적용한다.
-         *
-         * @param s the text / 텍스트
-         * @param t the transform keyword / 변환 키워드
-         * @return transformed text / 변환된 텍스트
-         */
-        String transform(String s, String t) {
-            if ("uppercase".equals(t)) {
-                return s.toUpperCase(Locale.ROOT);
-            }
-            if ("lowercase".equals(t)) {
-                return s.toLowerCase(Locale.ROOT);
-            }
-            if ("capitalize".equals(t)) {
-                StringBuilder o = new StringBuilder(s.length());
-                boolean start = true;
-                // 단어의 첫 글자만 대문자로 바꾼다.
-                for (int i = 0; i < s.length(); i++) {
-                    char c = s.charAt(i);
-                    o.append(start && Character.isLetter(c) ? Character.toUpperCase(c) : c);
-                    start = Character.isWhitespace(c);
-                }
-                return o.toString();
-            }
-            return s;
         }
 
         // ------------------------------------------------------------------------------------------ breaking

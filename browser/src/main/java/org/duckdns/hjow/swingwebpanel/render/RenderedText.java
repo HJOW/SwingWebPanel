@@ -14,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Text;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlOptionElement;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutResult;
+import org.duckdns.hjow.swingwebpanel.layout.TextTransform;
 
 /**
  * Collects the layout text read by <code>HTMLElement.innerText</code> (HTML §3.2.7).
@@ -159,12 +160,42 @@ public final class RenderedText {
             }
             if (node instanceof HtmlOptionElement && visible(style)) {
                 require(1);
-                append(((HtmlOptionElement) node).getText());
+                optionText((HtmlOptionElement) node, style);
                 require(1);
             } else if (html(control, "select") && html(element, "optgroup")) {
                 options(element);
             }
         }
+    }
+
+    /** Adds the text of a virtual option box using the option's CSS. / 옵션의 CSS를 적용한 가상 옵션 상자의 글을 더한다.
+     * @param option the option / 옵션
+     * @param style the computed option style / 옵션의 계산 스타일
+     */
+    private void optionText(HtmlOptionElement option, ComputedStyle style) {
+        String whiteSpace = style.keyword(Prop.WHITE_SPACE);
+        String transform = style.keyword(Prop.TEXT_TRANSFORM);
+        boolean keepSpaces = "pre".equals(whiteSpace) || "pre-wrap".equals(whiteSpace) || "break-spaces".equals(whiteSpace);
+        if (!keepSpaces && !"pre-line".equals(whiteSpace)) {
+            append(TextTransform.apply(option.getText(), transform));
+            return;
+        }
+        String raw = option.getUncollapsedText().replace("\r\n", "\n").replace('\r', '\n');
+        String text = TextTransform.apply(raw, transform);
+        if (keepSpaces) {
+            append(text);
+            return;
+        }
+        int start = 0;
+        // pre-line은 원문 줄바꿈을 보존하고 그 앞뒤와 연속 공백은 일반 줄과 같은 규칙으로 접는다.
+        for (int i = 0; i < text.length(); i++) {
+            if (isCollapsible(text.charAt(i))) {
+                append(text.substring(start, i));
+                gap(text, i, i + 1, true);
+                start = i + 1;
+            }
+        }
+        append(text.substring(start));
     }
 
     /**

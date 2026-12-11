@@ -222,9 +222,18 @@ public final class HtmlOptionElement extends HtmlControl {
      * @return the text / 글
      */
     public String getText() {
+        return collapse(getUncollapsedText());
+    }
+
+    /**
+     * Returns the option text with its source white space, omitting script descendants for rendering.
+     * <p>렌더링에 사용할 옵션 글을 원문 공백과 함께 반환하며 script 자손은 제외한다.
+     * @return option text before white-space processing / 공백 처리 전의 옵션 글
+     */
+    public String getUncollapsedText() {
         StringBuilder b = new StringBuilder();
         collectText(this, b);
-        return collapse(b.toString());
+        return b.toString();
     }
 
     /**

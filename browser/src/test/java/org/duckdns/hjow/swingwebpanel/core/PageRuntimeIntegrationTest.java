@@ -738,6 +738,11 @@ public class PageRuntimeIntegrationTest {
             Check.equal("inter" + (char) 0x00ad + "national", evaluate(state, "document.getElementById('soft').innerText"), "preserved soft hyphen");
             Check.equal("", evaluate(state, "document.getElementById('area').innerText"), "textarea text is not a rendered CSS child");
             Check.equal("One\nTwo", evaluate(state, "document.getElementById('choices').innerText"), "visible options are included");
+            Check.equal("  FIRST  \n ROWS  \nMixed Case\nlast line\nnext", evaluate(state,
+                    "el.innerHTML=\"<select id=styled><option style='white-space:pre;text-transform:uppercase'>  First  \\n Rows  </option>"
+                    + "<option style='text-transform:capitalize'>  mixed   case </option>"
+                    + "<option style='white-space:pre-line;text-transform:lowercase'> LAST   LINE  \\n  NEXT </option></select>\";"
+                    + "document.getElementById('styled').innerText"), "virtual option boxes apply CSS text processing");
             Check.equal("true|true|shown", evaluate(state, "var detached=document.createElement('div');detached.textContent='  raw ';"
                     + "el.style.display='none';var hidden=el.innerText===el.textContent;el.style.display='block';"
                     + "el.innerHTML='<span class=skip>hidden</span>shown';[detached.innerText==='  raw ', hidden, el.innerText].join('|')"),

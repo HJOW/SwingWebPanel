@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-b3 옵션의 렌더링 텍스트와 CSS (2026-12-11) ===
+현재 작업 번호: P22-16-b3 완료.
+완료한 내용: select의 가상 옵션 상자에 옵션별 white-space와 text-transform을 적용한다. 일반 인라인 배치의 변환 함수와 옵션 DOM 텍스트 수집을 공유한다.
+변경 파일: 브라우저의 HtmlOptionElement·InlineLayouter·TextTransform·RenderedText·PageRuntimeIntegrationTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 기존 브라우저 JAR에서 공백·문자 변환 회귀를 실패로 확인했다. JDK 6u45 컴파일, JRE 6u45의 DOM·배치 회귀 37건 통과. sourcecheck 5개 파일 위반 0건과 git diff --check 통과.
+미해결 사항: innerText의 나머지 특수 서식과 P22-16의 최종 요구사항 대조.
+다음 작업 번호: P22-16-c4 배포 JAR 전체 회귀 결과 확인.
+
 === P22-16-e 화면 다단 분할 기준 대조 (2026-12-11) ===
 현재 작업 번호: P22-16-e 완료. P22-16-c4의 전체 회귀는 실행 중.
 완료한 내용: 열 분할과 다른 문맥의 규칙, 일반 블록 가장자리 전파, 분할 회피와 배치·렌더링을 두 기준 판본과 기존 시험으로 대조했다. 남은 분할 제약은 CSS-20·CSS-39에 유지한다.
@@ -2211,6 +2219,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-b3 · select 옵션의 `innerText`
+
+기존 JAR에서 가상 옵션 상자가 공백을 항상 접고 대소문자 변환을 생략하는 사례를 재현했다. 옵션별 CSS 적용을 추가한 뒤 JRE 6u45에서 DOM 및 배치 회귀 37건이 통과했다.
 
 ### 2026-12-11 · P22-16-e · 다단 분할 재검증
 
