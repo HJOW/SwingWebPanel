@@ -66,4 +66,34 @@ public final class MathLayoutTest {
         Check.near(first.getBaseline(), last.getBaseline(), 0.01, "the overwide formula stays on one baseline");
         Check.isTrue(last.getX() > formula.getX() + formula.getWidth(), "the additional tokens may overflow instead of wrapping");
     }
+
+    /** Checks mathematical italic transformations and the original token ranges. 수학 이탤릭 변환과 토큰의 원문 범위를 확인한다. */
+    public void testMathIdentifiersAndTokenText() {
+        LayoutResult result = LayoutTestSupport.layout("<math><mi id='latin'>x</mi><mi id='greek'>&#x3f4;</mi><mi id='planck'>h</mi>"
+                + "<mi id='function'>cos</mi><mi id='normal' mathvariant='NORMAL'>x</mi>"
+                + "<mi id='override' mathvariant='normal' style='text-transform:math-auto'>x</mi>"
+                + "<mn id='number'>12   34</mn><mtext id='comment'>two   words</mtext></math>", 300);
+        LayoutBox latin = tokenText(result, "latin");
+        Check.equal(new String(Character.toChars(0x1D465)), latin.getText(), "single-letter variable uses math italic");
+        Check.equal(0, latin.getSourceStart(), "the supplementary glyph starts at the original letter");
+        Check.equal(1, latin.getSourceEnd(), "the supplementary glyph consumes one original UTF-16 unit");
+        Check.equal("x", latin.getNode().getNodeValue(), "transformation never changes the DOM text");
+        Check.equal(new String(Character.toChars(0x1D6F3)), tokenText(result, "greek").getText(), "the capital theta symbol has its distinct italic value");
+        Check.equal("\u210e", tokenText(result, "planck").getText(), "small h uses the mathematical italic exception");
+        Check.equal("cos", tokenText(result, "function").getText(), "multi-letter identifiers remain upright");
+        Check.equal("x", tokenText(result, "normal").getText(), "the normal mathvariant cancels the default transformation");
+        Check.equal(latin.getText(), tokenText(result, "override").getText(), "author CSS can restore math-auto");
+        Check.equal("12 34", tokenText(result, "number").getText(), "number token whitespace collapses");
+        Check.equal("two words", tokenText(result, "comment").getText(), "math text keeps the words with collapsed whitespace");
+    }
+
+    /**
+     * Returns the rendered source text fragment of a token. 토큰 원문의 배치 텍스트 조각을 반환한다.
+     * @param result the layout / 배치 결과
+     * @param id the token ID / 토큰 ID
+     * @return first rendered fragment / 첫 배치 조각
+     */
+    private static LayoutBox tokenText(LayoutResult result, String id) {
+        return result.getBoxes(LayoutTestSupport.box(result, id).getNode().getFirstChild()).get(0);
+    }
 }

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g1-b MathML 수학 이탤릭 식별자 (2026-12-11) ===
+현재 작업 번호: P22-16-g1-b 완료.
+완료한 내용: math-auto를 적용하고 한 글자 식별자를 MathML Core의 수학 이탤릭 문자로 바꾼다. 보충 문자로 바뀌어도 원문 범위는 보존한다.
+변경 파일: PropertyTable, UaStyleSheet, TextTransform, InlineLayouter, MathLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 변경 전 x가 수학 이탤릭으로 변환되지 않았다. JDK 6u45 컴파일, MathML 네 건과 혼합 문서 시험의 게시 순서 보완을 포함한 JRE 6u45 회귀 151건이 통과했다.
+미해결 사항: MathML 공간·표현 속성 및 전체 Maven 실행에서 확인한 JRE 6 SVG 글꼴 배열 문제.
+다음 작업 번호: 혼합 문서·SVG 회귀 확인 후 P22-16-g1-c.
+
 === P22-16-g1-a MathML 기본 표시와 수식 행 (2026-12-11) ===
 현재 작업 번호: P22-16-g1-a 완료.
 완료한 내용: MathML의 인라인·블록 수식 표시를 계산하고 수식 행을 기준선으로 정렬한다. 블록 수식 내용은 가운데에 놓고 대체 주석은 배치에서 제외한다.
@@ -2595,6 +2603,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g1-b MathML 수학 이탤릭 식별자
+
+MathML Core의 한 글자 수학 이탤릭 대응을 추가하고 원문 UTF-16 범위를 보존한다. JRE 6u45 집중 회귀 151건이 통과했다. [상세 검증](progress/p22.md#59-p22-16-g1-b-mathml-수학-이탤릭-식별자-2026-12-11)
 
 ### 2026-12-11 · P22-16-g1-a MathML 기본 표시와 수식 행
 

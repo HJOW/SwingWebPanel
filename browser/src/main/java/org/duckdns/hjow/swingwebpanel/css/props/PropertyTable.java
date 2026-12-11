@@ -175,7 +175,7 @@ final class PropertyTable {
             + " | -webkit-center | -internal-center", ""},
         {"text-align-last", "i", "auto", "auto | start | end | left | right | center | justify", ""},
         {"text-indent", "i", "0", "<length-percentage> && hanging? && each-line?", ""},
-        {"text-transform", "i", "none", "none | [ capitalize | uppercase | lowercase ] || full-width || full-size-kana", ""},
+        {"text-transform", "i", "none", "none | math-auto | [ capitalize | uppercase | lowercase ] || full-width || full-size-kana", ""},
         {"text-decoration-line", "", "none", "none | [ underline || overline || line-through || blink ] | spelling-error | grammar-error", ""},
         {"text-decoration-style", "", "solid", "solid | double | dotted | dashed | wavy", ""},
         {"text-decoration-color", "", "currentcolor", "<color>", ""},

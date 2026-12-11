@@ -1099,7 +1099,9 @@ final class InlineLayouter {
             String ws = Css.whiteSpace(s);
             boolean collapse = Css.collapsesSpaces(s);
             boolean keepNewlines = !("normal".equals(ws) || "nowrap".equals(ws) || ws.length() == 0);
-            String raw = TextTransform.apply(it.text, Css.kw(s, Prop.TEXT_TRANSFORM));
+            String transform = Css.kw(s, Prop.TEXT_TRANSFORM);
+            String raw = TextTransform.apply(it.text, transform);
+            boolean supplementaryMath = "math-auto".equals(transform) && raw.length() != it.text.length();
             double tab = s.number(Prop.TAB_SIZE);
             int tabSize = Double.isNaN(tab) || tab < 1 ? 8 : (int) tab;
             StringBuilder out = new StringBuilder();
@@ -1177,7 +1179,8 @@ final class InlineLayouter {
                     continue;
                 }
                 out.append(smallNow ? Character.toUpperCase(c) : c);
-                src.add(Integer.valueOf(i));
+                // 수학 이탤릭 변환으로 생성된 서로게이트 두 개는 같은 원문 글자를 가리킨다.
+                src.add(Integer.valueOf(supplementaryMath ? 0 : i));
                 ps = space ? false : false;
                 col++;
             }
