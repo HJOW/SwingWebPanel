@@ -576,7 +576,7 @@ JavaScript 를 실행하지 않는 페이지(`setJavascriptEnabled(false)`, `tex
 `WindowRequest`: `getKind()`(`SCRIPT`/`LINK`/`USER`), `getSource()`, `getUrl()`, `getTargetName()`, `getFeatures()`, `getDocumentUrl()`, `getWidth()`/`getHeight()`/`getLeft()`/`getTop()`(없으면 -1),
 `getPlace()`(`PLACE_TAB`/`PLACE_WINDOW`), `getPanel()`, `hasPanel()`, `reject()`, `isRejected()`, `isBlocked()`. EDT 에서 쓴다.
 
-알려진 한계: (1) 처음 빈 문서의 Window 를 첫 같은 오리진 문서가 다시 쓰지 않으므로 `w = window.open(url)` 직후에 건 `w.onload` 는 새 문서에서 실행되지 않는다. (2) 처음 빈 문서의 `document.domain` 은 여는 문서의 것과 같지 않다. (3) `blob:` 주소는 만든 컴포넌트의 것이어서 팝업이 여는 창의 객체 URL 을 열 수 없다. (4) `popup` 등 나머지 창 기능과 `BarProp` 은 반영하지 않는다. (5) 문맥 메뉴는 컴포넌트가 제공하지 않는다(호스트의 일).
+알려진 한계: (1) 처음 빈 문서의 Window 를 첫 같은 오리진 문서가 다시 쓰지 않으므로 `w = window.open(url)` 직후에 건 `w.onload` 는 새 문서에서 실행되지 않는다. (2) 처음 빈 문서의 `document.domain` 은 여는 문서의 것과 같지 않다. (3) `blob:` 주소는 만든 컴포넌트의 것이어서 팝업이 여는 창의 객체 URL 을 열 수 없다. (4) `popup` 등 나머지 창 기능과 `BarProp` 은 반영하지 않는다.
 
 ### 5.29 확장: 페이지 안 찾기 (P31-09, 확장이며 AGENTS.md 의 공개 메서드 목록에는 없다)
 
@@ -655,6 +655,12 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 - `setVideoModuleEnabled(boolean)`은 새 미디어 리소스 선택에 적용된다. 기본값은 꺼짐이다. 켤 때 공급자를 찾을 수 없거나 컴포넌트가 폐기되었으면 `IllegalStateException`이다. 이미 진행 중인 선택은 해당 선택에 사용한 공급자로 실행된다. 활성화 뒤 기존 문서의 리소스를 새로 선택하려면 `refresh()`를 쓰거나 요소의 `load()`를 호출한다.
 - `isVideoModuleEnabled()`은 현재 설정을 반환한다. `clean()` 뒤 유지된다. `dispose()` 뒤에는 false다.
 - 선택 JAR는 같은 실행 클래스패스에서 브라우저 합본 또는 브라우저와 스크립트 엔진 JAR에 추가한다. 지원 범위의 AV1 Main 8비트와 VP9 Profile 0 SDR WebM에서 키·인터 프레임 재생 및 탐색을 지원한다. 유효한 영상의 오디오가 있으면 첫 Opus·Vorbis 트랙을 기존 Java Sound 출력 경로에 연결한다.
+
+### 5.33 확장. 작성자 컨텍스트 메뉴 (P35-12)
+
+- 플랫폼의 포인터 메뉴 조작은 대상 요소에 `contextmenu`를 보낸다. 취소하지 않았고 `contextmenu` 속성으로 연결된 메뉴가 있으면 메뉴에 취소 가능한 `RelatedEvent`인 `show`를 보낸다. `show.relatedTarget`은 요청한 요소다. `show`의 리스너가 바꾼 항목까지 Swing 팝업에 반영한다.
+- 선택은 문서 큐에서 명령에 신뢰된 `click`을 보낸다. 취소하지 않은 체크박스와 라디오의 기본 동작을 적용한다. 메뉴가 다시 요청되거나 주 문서를 교체하면 이전 메뉴의 선택은 무효가 된다. 페이지 교체, `clean()`, `dispose()` 때 열린 팝업을 닫는다.
+- `protected JPopupMenu createContextMenu(JPopupMenu authorMenu, int x, int y)`를 EDT에서 부른다. `x`, `y`는 컴포넌트 기준 Swing 픽셀이다. 작성자 메뉴가 없거나 취소된 경우 `authorMenu`는 null이다. 기본 구현이 반환하는 작성자 팝업은 컴포넌트가 화면에 표시될 때 연다. 호스트는 자체 항목을 더하거나 자체 팝업을 반환할 수 있다.
 
 ## 6. 허용 스킴 정책 (P01-12)
 

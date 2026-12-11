@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JComponent;
+import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
@@ -43,6 +44,16 @@ import org.duckdns.hjow.swingwebpanel.render.TextSelections;
  * Swing 링크 통지·기본 이동은 EDT에서 처리한다. 사용자 통지와 내부 이동을 분리하므로 리스너를 모두 제거해도 링크는 작동한다.
  */
 public final class PageInput extends MouseAdapter implements MouseMotionListener, MouseWheelListener {
+    /** Supplies the Swing context menu for one user request. / 사용자 요청 하나에 대한 Swing 컨텍스트 메뉴를 제공한다. */
+    public interface ContextMenuHost {
+        /** Receives the author's popup on the EDT and chooses the final popup. / EDT에서 작성자 팝업을 받고 최종 팝업을 고른다.
+         * @param authorMenu author's entries, or null when unavailable or canceled / 작성자 항목. 없거나 취소되었으면 null
+         * @param x component x in Swing pixels / Swing 픽셀의 컴포넌트 x
+         * @param y component y in Swing pixels / Swing 픽셀의 컴포넌트 y
+         * @return popup to display, or null / 표시할 팝업 또는 null */
+        JPopupMenu createContextMenu(JPopupMenu authorMenu, int x, int y);
+    }
+
     /** Swing event source and cursor owner. / Swing 이벤트 출처와 커서 소유자. */
     private final JComponent component;
     /** Session owning navigation and document work. / 이동과 문서 작업을 소유한 세션. */
@@ -51,6 +62,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     private final PageView view;
     /** User link notifications, independent of default actions. / 기본 동작과 독립된 사용자 링크 통지. */
     private final HyperlinkDispatcher links;
+    /** Presents a menu requested by the user. / 사용자가 요청한 메뉴를 표시한다. */
+    private final PageContextMenu contextMenu;
+    /** Whether the press already opened the context menu for this gesture, on the document queue. / 이 조작에서 누를 때 이미 메뉴를 열었는지 여부. 문서 큐에서 쓴다. */
+    private boolean contextOnPress;
     /** Suppresses obsolete hover results. / 오래된 호버 결과를 억제하는 번호. */
     private final AtomicInteger pointerVersion = new AtomicInteger();
     /** Coalesces pointer moves to one queued hit test. / 포인터 이동을 대기 중인 좌표 조회 하나로 합친다. */
@@ -118,10 +133,21 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      * @param links user notification registry / 사용자 통지 등록부
      */
     public PageInput(JComponent component, BrowserSession session, PageView view, HyperlinkDispatcher links) {
+        this(component, session, view, links, null);
+    }
+
+    /** Creates an input handler with a host context-menu supplier. / 호스트 컨텍스트 메뉴 제공자를 받는 입력 처리기를 만든다.
+     * @param component Swing event source / Swing 이벤트 출처
+     * @param session owning session / 소유 세션
+     * @param view rendered snapshots / 렌더링 스냅샷
+     * @param links user notification registry / 사용자 통지 등록부
+     * @param menuHost custom menu supplier, or null / 메뉴 제공자 또는 null */
+    public PageInput(JComponent component, BrowserSession session, PageView view, HyperlinkDispatcher links, ContextMenuHost menuHost) {
         this.component = component;
         this.session = session;
         this.view = view;
         this.links = links;
+        contextMenu = new PageContextMenu(component, session, menuHost);
         this.pointers = session.getPointers();
         selection = new PageSelection(component, session, view);
         view.setSelection(selection);
@@ -961,6 +987,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     public void reset() {
         inside = false;
         dragFrame = null;
+        contextMenu.reset();
         leaveDomPointer();
         final int version = pointerVersion.incrementAndGet();
         SwingUtilities.invokeLater(new Runnable() {
@@ -1094,6 +1121,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         final int x;
         /** Document y in whole CSS pixels. / 문서 y(CSS 정수 픽셀). */
         final int y;
+        /** Unscaled Swing component x. / 배율을 적용하기 전 Swing 컴포넌트 x. */
+        final int componentX;
+        /** Unscaled Swing component y. / 배율을 적용하기 전 Swing 컴포넌트 y. */
+        final int componentY;
         /** Document x with its fraction (for selecting text). / 소수를 포함한 문서 x(텍스트 선택용). */
         final double docX;
         /** Document y with its fraction. / 소수를 포함한 문서 y. */
@@ -1120,8 +1151,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
          * @param zoom the zoom factor that converts component coordinates to document coordinates / 컴포넌트 좌표를 문서 좌표로 바꾸는 확대 배율
          */
         Pointer(MouseEvent e, double zoom) {
-            docX = e.getX() / zoom;
-            docY = e.getY() / zoom;
+            componentX = e.getX();
+            componentY = e.getY();
+            docX = componentX / zoom;
+            docY = componentY / zoom;
             x = (int) Math.round(docX);
             y = (int) Math.round(docY);
             screenX = e.getXOnScreen();
@@ -1308,8 +1341,14 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                     return;
                 }
                 Located loc = locate(snapshot, page, pointer.x, pointer.y);
+                boolean popup = withContext && pointer.popup;
+                // 플랫폼이 한 조작의 누름과 뗌을 모두 알릴 때에는 메뉴를 한 번만 요청한다.
                 if ("mousedown".equals(type)) {
                     dismissedBackdrop = null;
+                    contextOnPress = popup;
+                } else if ("mouseup".equals(type)) {
+                    popup = popup && !contextOnPress;
+                    contextOnPress = false;
                 }
                 // 이 이벤트 전에 눌려 있던 버튼을 기억하고 새 상태를 기록한다(포인터 이벤트의 pointerdown/pointerup 판정과 캡처 서비스가 쓴다).
                 final int before = downButtons;
@@ -1371,6 +1410,12 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 }
                 boolean released = "mouseup".equals(type) && downButtons == 0;
                 if (target == null) {
+                    if (popup && current(snapshot)) {
+                        Document document = loc.doc == null ? null : loc.doc.getDocument();
+                        Element body = document == null ? null : document.getElementsByTagName("body").item(0);
+                        Element subject = body != null || document == null ? body : document.getDocumentElement();
+                        requestContextMenu(snapshot, subject, loc, pointer);
+                    }
                     // 대상이 없어도 마지막 버튼을 뗐으면 포인터 이벤트 상태는 정리한다.
                     if (released) {
                         endPointerPress(snapshot, pointer, loc, hitTarget);
@@ -1422,8 +1467,8 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                         selection.released();
                     }
                 }
-                if (withContext && pointer.popup && current(snapshot)) {
-                    fire(snapshot, target, pointerClick("contextmenu", pointer, loc, 2, 0));
+                if (popup && current(snapshot)) {
+                    requestContextMenu(snapshot, target, loc, pointer);
                 }
                 // 마지막 버튼을 뗐으면 캡처를 암묵적으로 풀고 호환 마우스 이벤트를 다시 허용한다.
                 if (released) {
@@ -1431,6 +1476,16 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 }
             }
         });
+    }
+
+    /** Sends a pointer context request at the exact Swing coordinates. / 정확한 Swing 좌표의 포인터 컨텍스트 요청을 보낸다.
+     * @param snapshot active page / 활성 페이지
+     * @param subject requested element or null / 요청 대상 요소 또는 null
+     * @param loc hit location / 맞은 위치
+     * @param pointer device event / 장치 이벤트 */
+    private void requestContextMenu(PageSnapshot snapshot, Element subject, Located loc, Pointer pointer) {
+        contextMenu.request(snapshot, subject, pointerClick("contextmenu", pointer, loc, pointer.domButton(), 0),
+                pointer.componentX, pointer.componentY);
     }
 
     /** Applies dialog light dismissal to the two ends of an actual pointer gesture. / 실제 포인터 조작의 누름과 뗌에 바깥 닫기 규칙을 적용한다.

@@ -36,6 +36,7 @@ import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JViewport;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
@@ -766,7 +767,16 @@ public class SwingWebPanel extends JPanel implements Scrollable {
                 return SwingWebPanel.this.confirmResubmit(url);
             }
         });
-        input = new PageInput(this, session, view, links);
+        input = new PageInput(this, session, view, links, new PageInput.ContextMenuHost() {
+            /** Supplies the host's popup to the EDT for display. / EDT에서 표시할 호스트의 팝업을 제공한다.
+             * @param authorMenu author's popup, or null / 작성자 팝업 또는 null
+             * @param x component x / 컴포넌트 x
+             * @param y component y / 컴포넌트 y
+             * @return final popup or null / 최종 팝업 또는 null */
+            public JPopupMenu createContextMenu(JPopupMenu authorMenu, int x, int y) {
+                return SwingWebPanel.this.createContextMenu(authorMenu, x, y);
+            }
+        });
         internalListeners.add(input);
         addMouseListener(input);
         addMouseMotionListener(input);
@@ -980,6 +990,18 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      */
     protected DownloadHandle createDownloadPopup(DownloadRequest request, DownloadControl control) {
         return new SwingDownloadDialog(SwingUtilities.getWindowAncestor(this), request, control);
+    }
+
+    /** Supplies the popup for a user context-menu request on the EDT. The default uses the author's available entries.
+     * An embedding application can add its own entries or return a popup when the author did not provide one.
+     * <p>EDT에서 사용자 컨텍스트 메뉴 요청에 사용할 팝업을 제공한다. 기본 동작은 사용할 수 있는 작성자 항목을 쓴다.
+     * 내장하는 애플리케이션은 자체 항목을 추가하거나 작성자 팝업이 없을 때 자체 팝업을 반환할 수 있다.
+     * @param authorMenu the author's popup, or null if unavailable or canceled / 작성자 팝업. 없거나 취소되었으면 null
+     * @param x component x in Swing pixels / Swing 픽셀의 컴포넌트 x
+     * @param y component y in Swing pixels / Swing 픽셀의 컴포넌트 y
+     * @return the popup to show, or null / 표시할 팝업 또는 null */
+    protected JPopupMenu createContextMenu(JPopupMenu authorMenu, int x, int y) {
+        return authorMenu;
     }
 
     /**

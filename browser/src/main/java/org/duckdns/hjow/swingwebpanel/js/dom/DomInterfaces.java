@@ -22,6 +22,7 @@ import org.duckdns.hjow.swingwebpanel.dom.HashChangeEvent;
 import org.duckdns.hjow.swingwebpanel.dom.InputEvent;
 import org.duckdns.hjow.swingwebpanel.dom.KeyboardEvent;
 import org.duckdns.hjow.swingwebpanel.dom.MouseEvent;
+import org.duckdns.hjow.swingwebpanel.dom.RelatedEvent;
 import org.duckdns.hjow.swingwebpanel.dom.NamedAttributeMap;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
@@ -302,6 +303,8 @@ public final class DomInterfaces {
             return "TrackEvent";
         } else if (o instanceof ToggleEvent) {
             return "ToggleEvent";
+        } else if (o instanceof RelatedEvent) {
+            return "RelatedEvent";
         } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.CloseEvent) {
             return "CloseEvent";
         } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.PageTransitionEvent) {
@@ -638,7 +641,56 @@ public final class DomInterfaces {
         if (ui) {
             installUiEvents(bridge, evCtor);
             installToggleEvent(bridge, evCtor);
+            installRelatedEvent(bridge, evCtor);
         }
+    }
+
+    /** Installs the window's HTML 5.1 RelatedEvent interface. / 창의 HTML 5.1 RelatedEvent 인터페이스를 설치한다.
+     * @param bridge the DOM bridge / DOM 브리지
+     * @param parent the Event constructor / Event 생성자 */
+    private static void installRelatedEvent(final DomBridge bridge, NativeFunction parent) {
+        final DomBridge.InterfaceInfo info = bridge.defineInterface("RelatedEvent", "Event", RelatedEvent.class,
+                new String[] { "a:relatedTarget" });
+        bridge.setConstructor("RelatedEvent", new NativeFunction(bridge.getRealm(), parent, "RelatedEvent", 1, new NativeFunction.Call() {
+            /** Rejects calling the constructor without new. / new 없이 생성자를 호출하면 거부한다.
+             * @param realm caller realm / 호출한 렐름
+             * @param self receiver / 수신자
+             * @param args arguments / 인수
+             * @return never / 반환하지 않음 */
+            public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
+                throw JsException.typeError("Failed to construct 'RelatedEvent': Please use the 'new' operator.");
+            }
+        }, new NativeFunction.Construct() {
+            /** Creates the event from the Web IDL dictionary. / Web IDL 사전으로 이벤트를 만든다.
+             * @param realm caller realm / 호출한 렐름
+             * @param args arguments / 인수
+             * @param newTarget derived constructor / 파생 생성자
+             * @return the event wrapper / 이벤트 래퍼 */
+            public JsObject construct(JsRealm realm, JsValue[] args, JsObject newTarget) {
+                if (args.length == 0) {
+                    throw JsException.typeError("Failed to construct 'RelatedEvent': 1 argument required.");
+                }
+                String type = Ops.toString(args[0]);
+                JsValue options = Js.arg(args, 1);
+                if (!options.isNullOrUndefined() && !options.isObject()) {
+                    throw JsException.typeError("Failed to construct 'RelatedEvent': options must be a dictionary.");
+                }
+                // EventInit의 기본 속성과 relatedTarget을 사전 변환 순서대로 읽는다.
+                boolean bubbles = flag(options, "bubbles");
+                boolean cancelable = flag(options, "cancelable");
+                boolean composed = flag(options, "composed");
+                JsValue related = options.isObject() ? ((JsObject) options).get("relatedTarget") : Js.UNDEFINED;
+                EventTarget target = (EventTarget) DomBridge.targetOf(related, EventTarget.class);
+                if (!related.isNullOrUndefined() && target == null) {
+                    throw JsException.typeError("Failed to construct 'RelatedEvent': 'relatedTarget' is not an EventTarget.");
+                }
+                RelatedEvent event = new RelatedEvent(type, bubbles, cancelable, target);
+                event.setComposed(composed);
+                HostObject wrapper = bridge.wrap(event);
+                wrapper.setPrototypeOf(Ops.getPrototypeFromConstructor(realm, newTarget, info.getPrototype()));
+                return wrapper;
+            }
+        }));
     }
 
     /** Installs the window's script constructor and prototype for ToggleEvent. / 창에 ToggleEvent 스크립트 생성자와 프로토타입을 설치한다.
