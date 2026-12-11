@@ -5,6 +5,7 @@ import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 
 /**
@@ -157,6 +158,12 @@ public final class MediaPlayer {
      * 인코딩된 데이터(재생기가 끝날 때까지).
      */
     private MediaData data;
+
+    /** Reader owned by a progressively loaded player. / 수신 중 열기를 시작한 재생기가 소유하는 판독기. */
+    private MediaSpool.Reader progressiveInput;
+
+    /** Declared uncompressed length of the progressive input. / 수신 중 입력에 선언된 비압축 길이. */
+    private long declaredLength;
 
     /**
      * The MIME type that the server declared, only a hint.
@@ -426,11 +433,53 @@ public final class MediaPlayer {
      * @throws IllegalStateException if already started or closed / 이미 시작했거나 닫았으면
      */
     public void loadMedia(MediaData encoded, String type) {
+        start(encoded, null, -1, type);
+    }
+
+    /**
+     * Starts a player while its input is being received. Unsupported early reads wait for the completed resource.
+     * <p>입력 수신 중에 재생기를 연다. 수신 중에 열 수 없는 경우에는 완성된 리소스를 기다린다.
+     * @param input part of the input being received, owned by the player after this call / 수신 중 입력. 호출 성공 뒤 재생기가 소유한다.
+     * @param length declared decoded length / 선언된 디코딩 후 길이
+     * @param type MIME type hint or null / MIME 타입 힌트 또는 null
+     */
+    public void loadProgressive(MediaSpool.Reader input, long length, String type) {
+        start(null, input, length, type);
+    }
+
+    /**
+     * Transfers the completed resource to the progressively loaded player. Its reader remains valid until the player closes.
+     * <p>완성한 리소스의 소유권을 수신 중 열기를 시작한 재생기에 넘긴다. 판독기는 재생기가 닫힐 때까지 유효하다.
+     * @param encoded the completed resource / 완성된 리소스
+     * @return true if ownership was accepted / 소유권을 받았으면 true
+     */
+    public boolean completeProgressive(MediaData encoded) {
+        synchronized (lock) {
+            if (closed || progressiveInput == null || data != null) {
+                return false;
+            }
+            data = encoded;
+            lock.notifyAll();
+            return true;
+        }
+    }
+
+    /**
+     * Creates the single playback thread with a received resource or a reader waiting for it.
+     * <p>완성된 리소스나 이를 기다리는 판독기로 재생 스레드 하나를 시작한다.
+     * @param encoded the received resource or null / 받은 리소스 또는 null
+     * @param input the progressive reader or null / 수신 중 판독기 또는 null
+     * @param length the declared size, or -1 / 선언 크기 또는 -1
+     * @param type MIME type hint / MIME 타입 힌트
+     */
+    private void start(MediaData encoded, MediaSpool.Reader input, long length, String type) {
         synchronized (lock) {
             if (closed || thread != null) {
                 throw new IllegalStateException("the player was already loaded or closed");
             }
             this.data = encoded;
+            this.progressiveInput = input;
+            this.declaredLength = length;
             this.mime = type;
             Thread t = new Thread(new Runnable() {
                 /**
@@ -449,6 +498,7 @@ public final class MediaPlayer {
             } catch (RuntimeException e) {
                 thread = null;
                 data = null;
+                progressiveInput = null;
                 throw e;
             }
         }
@@ -785,11 +835,14 @@ public final class MediaPlayer {
         try {
             PcmSource opened;
             try {
-                opened = AudioDecoders.openMedia(data, mime, limits);
+                opened = openSource();
             } catch (MediaException e) {
                 if (e.getKind() != MediaException.Kind.CANCELLED) {
                     report(N_LOAD_FAILED, e, 0);
                 }
+                return;
+            }
+            if (opened == null) {
                 return;
             }
             source = opened;
@@ -810,19 +863,54 @@ public final class MediaPlayer {
     }
 
     /**
+     * Opens the live body if possible. The final body is authoritative when early inspection cannot open it.
+     * <p>가능하면 수신 중에 본문을 연다. 초반 바이트로 열 수 없으면 최종 본문을 기준으로 해석한다.
+     * @return PCM or null if closing / PCM. 닫는 중이면 null
+     * @throws MediaException if the final body cannot be opened / 완성된 본문을 열 수 없으면
+     * @throws InterruptedException if closing interrupts the wait / 닫기 때문에 대기가 인터럽트되면
+     */
+    private PcmSource openSource() throws MediaException, InterruptedException {
+        if (progressiveInput != null) {
+            PcmSource early = null;
+            try {
+                early = AudioDecoders.openProgressive(progressiveInput, declaredLength, mime, limits);
+            } catch (MediaException e) {
+                // 최종 응답의 결과를 받으면 같은 형식의 일반 디코딩에서 오류 여부를 판정한다.
+            }
+            if (early != null) {
+                return early;
+            }
+            progressiveInput.close();
+        }
+        MediaData encoded;
+        synchronized (lock) {
+            // 수신 중인 응답의 완료 보고 또는 닫기까지 기다린다.
+            while (progressiveInput != null && data == null && !closed) {
+                lock.wait();
+            }
+            if (closed) {
+                return null;
+            }
+            encoded = data;
+        }
+        return AudioDecoders.openMedia(encoded, mime, limits);
+    }
+
+    /**
      * Releases everything the thread owns when it ends.
      * <p>
      * 스레드가 끝날 때 스레드가 가진 모든 것을 해제한다.
      */
     private void finish() {
+        MediaData encoded;
         synchronized (lock) {
             closed = true;
             wantPlay = false;
+            encoded = data;
+            data = null;
         }
         PcmSource s = source;
-        MediaData encoded = data;
         source = null;
-        data = null;
         try {
             closeOutput();
         } finally {
@@ -831,6 +919,10 @@ public final class MediaPlayer {
                     s.close();
                 }
             } finally {
+                if (progressiveInput != null) {
+                    progressiveInput.close();
+                    progressiveInput = null;
+                }
                 if (encoded != null) {
                     encoded.release();
                 }

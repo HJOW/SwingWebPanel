@@ -240,6 +240,45 @@ public class AudioIntegrationTest {
     }
 
     /**
+     * Publishes the WAV metadata before the server releases the rest of the body and promotes readiness once it ends.
+     * <p>서버가 나머지 본문을 보내기 전에 WAV 메타데이터를 공개하고 전송을 마치면 준비 상태를 올린다.
+     * @throws Exception if setup or a state check fails / 설정 또는 상태 검사 실패 시
+     */
+    public void testAudioMetadataBeforeTheBodyFinishes() throws Exception {
+        final byte[] samples = new byte[MediaSpool.MEMORY_LIMIT + 2];
+        final byte[] header = wavHeader(samples.length);
+        final CountDownLatch sendRest = new CountDownLatch(1);
+        TestHttpServer server = new TestHttpServer();
+        FakeOutputs outputs = new FakeOutputs();
+        SwingWebPanel panel = newPanel(outputs);
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html(SCRIPT + "<audio id='a' src='/audio.wav'"
+                    + " onloadedmetadata=\"mark('metadata:'+this.readyState+':'+this.networkState)\"></audio>"));
+            server.routeFixed("/audio.wav", new TestHttpServer.Response(200).header("Content-Type", "audio/wav").streamedBy(new TestHttpServer.Streamer() {
+                /** Holds back the sample data after sending the container header. / 컨테이너 헤더만 보내고 표본 데이터는 지연한다. */
+                public void produce(TestHttpServer.Sink sink) throws Exception {
+                    sink.write(header, 0, header.length);
+                    if (sendRest.await(20, TimeUnit.SECONDS)) {
+                        sink.write(samples, 0, samples.length);
+                    }
+                }
+            }, header.length + samples.length));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitPage(panel, server.url("/page"));
+            awaitOrder(panel, "metadata:1:2,", "metadata is known while the body is still loading");
+            Check.isTrue(order(panel).indexOf("a.loadeddata,") < 0, "loading the header does not provide current samples");
+            Check.equal(0, outputs.openCalls, "an element that has not requested playback does not open the device");
+            sendRest.countDown();
+            awaitOrder(panel, "a.canplaythrough,", "the complete body advances readiness");
+        } finally {
+            sendRest.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /**
      * Revalidates a small cached audio response and then replaces it with a chunked WAV larger than the heap.
      * <p>
      * 작은 캐시 오디오를 재검증한 뒤 힙보다 큰 chunked WAV로 교체한다.
@@ -344,7 +383,8 @@ public class AudioIntegrationTest {
         FakeOutputs outputs = new FakeOutputs();
         SwingWebPanel panel = newPanel(outputs);
         try {
-            server.routeFixed("/page", TestHttpServer.Response.html(SCRIPT + "<audio id=cancel src='/cancel.wav' autoplay></audio>"));
+            server.routeFixed("/page", TestHttpServer.Response.html(SCRIPT + "<audio id=cancel src='/cancel.wav' autoplay"
+                    + " onerror=\"mark('failed:'+this.error.code+':'+this.networkState)\"></audio>"));
             server.routeFixed("/cancel.wav", new TestHttpServer.Response(200).header("Content-Type", "audio/wav").streamedBy(new TestHttpServer.Streamer() {
                 /** Writes a file-sized prefix and holds the response open. / 파일에 저장될 앞부분을 쓰고 응답을 열린 채로 둔다. */
                 public void produce(TestHttpServer.Sink sink) throws Exception {
@@ -363,12 +403,13 @@ public class AudioIntegrationTest {
             awaitPage(panel, server.url("/page"));
             File spool = awaitSpool(baseline, MediaSpool.MEMORY_LIMIT);
             awaitOrder(panel, "cancel.progress,", "the active transfer reports progress before completion");
+            awaitOrder(panel, "cancel.loadedmetadata,", "metadata arrives before the cancelled body ends");
             if (navigate) {
                 panel.setPage("about:blank");
                 awaitPage(panel, "about:blank");
             } else {
                 leave.countDown();
-                awaitOrder(panel, "cancel.error,", "the truncated response failed");
+                awaitOrder(panel, "failed:2:1,", "a fatal network error after metadata moves the element to idle");
             }
             awaitSpoolRemoved(spool);
             Check.equal(0, outputs.openCalls, "the incomplete audio was not played");

@@ -181,6 +181,12 @@
 
 ## 작업 기록
 
+### 2026-12-11 P18-08-d5-a — 오디오 요소의 수신 중 메타데이터
+
+`MediaElements`가 선언 길이가 있는 미디어 응답의 판독기를 플레이어로 넘긴다. 길이와 헤더가 준비되면 `loadedmetadata`를 보고하며 `NETWORK_LOADING`이 유지된다. 초반 입력을 열 수 없는 코덱은 같은 플레이어에서 완료한 본문을 열고, 조기 열기가 성공한 경우에는 기존 PCM 소스를 계속 사용한다. 이후 HTTP 응답이 잘리면 HTML5 2014 REC §4.7.10.5의 메타데이터 공개 이후 네트워크 오류에 따라 `MEDIA_ERR_NETWORK`와 `NETWORK_IDLE`을 기록하며 플레이어와 저장소를 닫는다. 재생 준비 상태의 나머지 전이는 아직 완료한 본문을 기다린다.
+
+JRE 6u45 `AudioIntegrationTest`가 서버의 WAV 헤더와 본문을 분리해 `readyState=1`, `networkState=2`, 완료 시 `canplaythrough`를 확인했다. 기존 잘림 및 페이지 취소 시험에 전송 중 메타데이터와 오류 코드 2를 추가했다. `AudioIntegrationTest`·`MediaElementsTest`·`MediaPlayerTest`·`PageResourcesTest` 65건 통과, sourcecheck 대상 3개 파일 위반 0건.
+
 ### 2026-12-11 P18-08-d4-c — 코덱별 완료 경로
 
 | 입력 | 현재 `AudioDecoders` 경로 |

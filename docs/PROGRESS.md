@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P18-08-d5-a 오디오 요소의 수신 중 메타데이터 (2026-12-11) ===
+현재 작업 번호: P18-08-d5-a 완료.
+완료한 내용: 오디오 요소는 수신 중에 플레이어를 열어 `HAVE_METADATA`와 `NETWORK_LOADING`을 보고한다. 헤더 인식 뒤 끊어진 응답을 네트워크 오류 코드 2로 분류하고 스풀을 해제한다.
+변경 파일: 브라우저의 MediaElements·MediaPlayer·AudioIntegrationTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/media-play.md.
+검증 결과: JDK 6u45 격리 컴파일. JRE 6u45에서 AudioIntegrationTest·MediaElementsTest·MediaPlayerTest·PageResourcesTest 65건 통과, sourcecheck 대상 3개 파일 위반 0건, git diff --check 통과.
+미해결 사항: 실제 버퍼 범위, 수신 완료 전 PCM 출력, 정체·재개 및 미수신 위치 탐색.
+다음 작업 번호: P18-08-d5-b.
+
 === P18-08-d4-c 압축 오디오의 완료 경로와 코덱별 범위 (2026-12-11) ===
 현재 작업 번호: P18-08-d4 완료.
 완료한 내용: MP3, ADTS/MP4 AAC, Ogg Vorbis·FLAC·Opus, 네이티브 FLAC, WebM 오디오의 완료 경로를 검증하고 선언 길이와 코덱별 동작을 기능 표에 기록했다.
@@ -2155,6 +2163,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P18-08-d5-a · 수신 중 오디오 응답의 메타데이터
+
+완료 전 WAV 헤더로 오디오 요소가 `loadedmetadata`를 보고함을 확인했다. 응답 완료의 준비 상태와 전송 중 잘림의 네트워크 오류 코드 2, 페이지 이동 시 파일 해제를 실제 HTTP로 시험했고 JRE 6u45 집중 회귀 65건이 통과했다.
 
 ### 2026-12-11 · P18-08-d4-c · 코덱별 수신 중 디코딩 범위
 

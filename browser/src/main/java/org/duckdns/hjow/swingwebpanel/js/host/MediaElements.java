@@ -159,6 +159,9 @@ final class MediaElements implements MediaControlSource {
      */
     static final int MEDIA_ERR_ABORTED = 1;
 
+    /** Fatal network error after the resource became usable. / 리소스를 사용할 수 있게 된 뒤 치명적인 네트워크 오류. */
+    private static final int MEDIA_ERR_NETWORK = 2;
+
     /**
      * The code of <code>MEDIA_ERR_DECODE</code>.
      * <p>
@@ -301,6 +304,9 @@ final class MediaElements implements MediaControlSource {
      */
     private static final int K_RESOLVE = 17;
 
+    /** Task kind: open a reader while the body is arriving. / 작업 종류: 본문이 오는 동안 판독기를 연다. */
+    private static final int K_OPEN_BODY = 18;
+
     /**
      * How long the transfer may give no data before <code>stalled</code> fires, in milliseconds (HTML5 4.7.10.5: three seconds).
      * <p>
@@ -416,6 +422,9 @@ final class MediaElements implements MediaControlSource {
          * 가져온 리소스. 전달 전에는 대기 작업이 소유한다.
          */
         MediaData data;
+
+        /** Body reader owned by an early-open task until delivery. / 수신 중 열기 작업이 전달 전까지 소유하는 본문 판독기. */
+        MediaSpool.Reader input;
 
         /**
          * The MIME type of the fetched resource.
@@ -1371,6 +1380,9 @@ final class MediaElements implements MediaControlSource {
         case K_FETCHED:
             fetched(m, t);
             break;
+        case K_OPEN_BODY:
+            openBody(m, t);
+            break;
         case K_LOADED:
             loaded(m, (MediaInfo) t.arg);
             break;
@@ -1911,7 +1923,29 @@ final class MediaElements implements MediaControlSource {
         }
         final FetchProgress progress = new FetchProgress();
         m.progress = progress;
-        m.fetch = source.request(url, new MediaRequestSource.AudioCallback() {
+        m.fetch = source.request(url, new MediaRequestSource.StreamingAudioCallback() {
+            /** Queues the early reader for opening on the playback thread. / 수신 중 판독기를 재생 스레드에서 열도록 요청한다. */
+            public void startedAudio(MediaSpool.Reader input, long expectedLength, String mimeType) {
+                // 길이를 모르는 본문은 완료한 뒤에 연다.
+                if (expectedLength <= 0) {
+                    input.close();
+                    return;
+                }
+                Task t = new Task(m, epoch, K_OPEN_BODY);
+                t.input = input;
+                t.mime = mimeType;
+                t.number = expectedLength;
+                boolean queued = false;
+                try {
+                    post(t);
+                    queued = true;
+                } finally {
+                    if (!queued) {
+                        discardAudio(t);
+                    }
+                }
+            }
+
             /**
              * Queues a progress report for the owner of the DOM; at most one is waiting at a time (may run on any thread).
              * <p>
@@ -2051,6 +2085,10 @@ final class MediaElements implements MediaControlSource {
         if (data != null) {
             data.release();
         }
+        if (task.input != null) {
+            task.input.close();
+            task.input = null;
+        }
     }
 
     /**
@@ -2169,35 +2207,88 @@ final class MediaElements implements MediaControlSource {
         MediaData encoded = takeAudio(t);
         try {
             if (t.error != null || encoded == null) {
-                resourceFailed(m, t.error == null ? "the resource could not be fetched" : t.error);
+                String reason = t.error == null ? "the resource could not be fetched" : t.error;
+                if (m.readyState == HAVE_NOTHING) {
+                    resourceFailed(m, reason);
+                } else {
+                    transferFailed(m, reason);
+                }
                 return;
             }
-            PlayerLink link = new PlayerLink(m, m.epoch);
-            DecodeLimits limits = new DecodeLimits(DecodeLimits.DEFAULT_MAX_PIXELS, MediaSpool.MAX_BYTES,
-                    DecodeLimits.DEFAULT_MAX_FRAMES, DecodeLimits.DEFAULT_MAX_TOTAL_PIXELS);
-            MediaPlayer p = new MediaPlayer(new ElementOutputs(m, host().getAudioOutputFactory()), link, limits);
-            m.link = link;
-            m.player = p;
-            // 그래프에 연결된 요소는 새 리소스가 페이지에 읽혀도 되는 것인지(같은 오리진인지) 다시 정한다.
-            MediaElementTap connected = m.tap;
-            if (connected != null) {
-                connected.setOutputAllowed(mayReadAudio(m));
+            // 수신 중에 시작한 재생기에 완성된 저장소를 넘기고 필요하면 준비 상태를 올린다.
+            if (m.player != null && m.player.completeProgressive(encoded)) {
+                encoded = null;
+                if (m.info != null) {
+                    finishLoaded(m);
+                }
+            } else if (m.player == null) {
+                createPlayer(m).loadMedia(encoded, t.mime);
+                encoded = null;
             }
-            pruneLive();
-            live.add(p);
-            Element e = m.element();
-            p.setVolume(m.volume);
-            p.setMuted(m.muted);
-            p.setPreservesPitch(m.preservesPitch);
-            p.setRate(m.playbackRate);
-            p.setLoop(e != null && e.hasAttribute("loop"));
-            p.loadMedia(encoded, t.mime);
-            encoded = null;
         } finally {
             if (encoded != null) {
                 encoded.release();
             }
         }
+    }
+
+    /** Opens an early input using a player owned by this load. / 이 로드가 소유하는 재생기로 수신 중 입력을 연다.
+     * @param m media state / 미디어 상태
+     * @param task the early-open task / 수신 중 열기 작업
+     */
+    private void openBody(Media m, Task task) {
+        try {
+            if (m.fetch != null && m.player == null) {
+                createPlayer(m).loadProgressive(task.input, (long) task.number, task.mime);
+                task.input = null;
+            }
+        } finally {
+            discardAudio(task);
+        }
+    }
+
+    /** Creates and configures the player of the chosen media candidate. / 선택한 미디어 후보의 재생기를 만들고 설정한다.
+     * @param m media state / 미디어 상태
+     * @return the new player / 새 재생기
+     */
+    private MediaPlayer createPlayer(Media m) {
+        PlayerLink link = new PlayerLink(m, m.epoch);
+        DecodeLimits limits = new DecodeLimits(DecodeLimits.DEFAULT_MAX_PIXELS, MediaSpool.MAX_BYTES,
+                DecodeLimits.DEFAULT_MAX_FRAMES, DecodeLimits.DEFAULT_MAX_TOTAL_PIXELS);
+        MediaPlayer p = new MediaPlayer(new ElementOutputs(m, host().getAudioOutputFactory()), link, limits);
+        m.link = link;
+        m.player = p;
+        // 그래프에 연결된 요소는 새 리소스가 같은 오리진에서 왔는지 다시 정한다.
+        MediaElementTap connected = m.tap;
+        if (connected != null) {
+            connected.setOutputAllowed(mayReadAudio(m));
+        }
+        pruneLive();
+        live.add(p);
+        Element e = m.element();
+        p.setVolume(m.volume);
+        p.setMuted(m.muted);
+        p.setPreservesPitch(m.preservesPitch);
+        p.setRate(m.playbackRate);
+        p.setLoop(e != null && e.hasAttribute("loop"));
+        return p;
+    }
+
+    /** Reports a fatal network error after metadata is usable. / 메타데이터를 사용할 수 있게 된 뒤 치명적인 네트워크 오류를 보고한다.
+     * @param m media state / 미디어 상태
+     * @param reason failure detail / 실패 상세
+     */
+    private void transferFailed(Media m, String reason) {
+        m.error = new MediaErrorValue(MEDIA_ERR_NETWORK, reason);
+        m.networkState = NETWORK_IDLE;
+        setDelaying(m, false);
+        removePlaying(m);
+        if (m.player != null) {
+            m.player.close();
+            live.remove(m.player);
+        }
+        queue(m, "error");
+        settlePlayPromises(m, "AbortError", reason);
     }
 
     /**
@@ -2392,13 +2483,9 @@ final class MediaElements implements MediaControlSource {
     }
 
     /**
-     * The player opened the data: the metadata is known. Sets the duration and the ready state, and queues the events of HTML5 4.7.10.7 in
-     * their order: durationchange, loadedmetadata, loadeddata, progress, suspend, canplay, (playing), (play, playing for autoplay),
-     * canplaythrough. The complete resource is available, so the state jumps from <code>HAVE_METADATA</code> to <code>HAVE_ENOUGH_DATA</code>.
+     * The player opened the data. Publishes duration and metadata, then advances playback readiness if the transfer is complete.
      * <p>
-     * 재생기가 데이터를 열었다: 메타데이터를 안다. 길이와 준비 상태를 정하고 HTML5 4.7.10.7 의 이벤트를 순서대로 올린다: durationchange,
-     * loadedmetadata, loadeddata, progress, suspend, canplay, (playing), (autoplay 이면 play, playing), canplaythrough. 전체 응답이 준비되어
-     * 상태는 <code>HAVE_METADATA</code> 에서 <code>HAVE_ENOUGH_DATA</code> 로 건너뛴다.
+     * 재생기가 데이터를 열었다. 길이와 메타데이터를 공개하고 전송이 끝났으면 재생 준비 상태를 올린다.
      *
      * @param m    the element state / 요소 상태
      * @param info the facts about the media / 미디어 정보
@@ -2423,6 +2510,19 @@ final class MediaElements implements MediaControlSource {
         m.defaultStart = 0;
         // 메타데이터를 알았으므로 재생 위치에서 활성인 텍스트 트랙 cue 를 계산한다.
         textTracks.timeMarchesOn(m);
+        if (m.fetch == null) {
+            finishLoaded(m);
+        }
+    }
+
+    /** Advances the ready state when both metadata and the complete transfer are available. / 메타데이터와 전송 결과가 모두 준비되면 상태를 올린다.
+     * @param m media state / 미디어 상태
+     */
+    private void finishLoaded(Media m) {
+        Element e = m.element();
+        if (e == null) {
+            return;
+        }
         // preload="metadata": 재생이 요청되지 않았고 autoplay 도 없으면 메타데이터까지만 알고 멈춘다(네트워크는 놀고, 재생할 때 나머지 상태로 올라간다).
         String preload = MediaPreload.keyword(e.getAttribute("preload"));
         boolean autoplay = wantsAutoplay(e);
@@ -2464,7 +2564,7 @@ final class MediaElements implements MediaControlSource {
      */
     private void startPlayback(Media m) {
         // 치명적 디코딩 오류로 죽은 리소스는 새 로드 전까지 다시 재생하지 않는다.
-        if (m.player != null && m.info != null && !m.paused && m.error == null) {
+        if (m.player != null && m.info != null && m.readyState >= HAVE_FUTURE_DATA && !m.paused && m.error == null) {
             m.player.play();
         }
     }
