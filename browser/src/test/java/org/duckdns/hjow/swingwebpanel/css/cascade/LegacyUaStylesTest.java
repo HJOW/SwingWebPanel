@@ -77,6 +77,18 @@ public class LegacyUaStylesTest {
         Check.equal("normal", style("inner").keyword(Prop.UNICODE_BIDI), "ordinary descendants keep their own computed value");
     }
 
+    /** Checks the inline and block transformations for ruby participation. 루비 흐름에 참여하는 상자의 인라인·블록 변환을 확인한다. */
+    public void testRubyInFlowDisplayFixup() {
+        init("<ruby><rb id=base><span id=block>甲</span></rb><rt id=annotation><span id=flex>read</span></rt>"
+                + "<rt id=floated>float</rt><rtc id=absolute><rt>outside</rt></rtc></ruby><span id=ordinary>outside</span>",
+                "#block,#ordinary{display:block} #flex{display:flex} #floated{float:left} #absolute{position:absolute}");
+        Check.equal("inline-block", style("block").display(), "a block child becomes an atomic inline in a ruby base");
+        Check.equal("inline-flex", style("flex").display(), "a flex child keeps its inner formatting model");
+        Check.equal("block", style("floated").display(), "a floated annotation becomes a block");
+        Check.equal("block", style("absolute").display(), "a positioned internal level becomes a block");
+        Check.equal("block", style("ordinary").display(), "a normal block outside ruby stays block");
+    }
+
     /** Releases CSS listeners after each case. / 각 사례 후 CSS 리스너를 해제한다. */
     public void tearDown() {
         if (css != null) {

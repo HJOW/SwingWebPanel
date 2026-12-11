@@ -170,7 +170,7 @@ final class StyleComputer {
                 computed[id] = computeOne(id, spec[id], lc, parent, fs);
             }
         }
-        adjust(computed, root);
+        adjust(computed, root, parent);
         return new ComputedStyle(computed, custom, rootFs, dark);
     }
 
@@ -455,14 +455,15 @@ final class StyleComputer {
 
     /**
      * Applies the computed-value rules that involve several properties: a zero border width where the style is none or hidden, the
-     * blockification of display for floats, absolutely positioned elements and the root, ruby bidi isolation, and the overflow combination.
+     * blockification of display for floats, absolutely positioned elements and the root, ruby display and bidi rules, and overflow.
      * <p>
-     * 여러 속성이 얽힌 계산 값 규칙을 적용한다: 스타일이 none 이나 hidden 이면 테두리 두께 0, float 와 절대 배치 요소와 루트의 display 블록화, 루비 양방향 격리, overflow 조합.
+     * 여러 속성이 얽힌 계산 값 규칙을 적용한다: 스타일이 none 이나 hidden 이면 테두리 두께 0, float 와 절대 배치 요소와 루트의 display 블록화, 루비 표시와 양방향 규칙, overflow 조합.
      *
      * @param c    the computed values (modified in place) / 계산 값(제자리에서 바뀜)
      * @param root true for the root element / 루트 요소이면 true
+     * @param parent the parent style, or null / 부모의 계산 스타일. 없으면 null
      */
-    private static void adjust(CssValue[] c, boolean root) {
+    private static void adjust(CssValue[] c, boolean root, ComputedStyle parent) {
         int[][] pairs = {{Prop.BORDER_TOP_WIDTH, Prop.BORDER_TOP_STYLE}, {Prop.BORDER_RIGHT_WIDTH, Prop.BORDER_RIGHT_STYLE},
             {Prop.BORDER_BOTTOM_WIDTH, Prop.BORDER_BOTTOM_STYLE}, {Prop.BORDER_LEFT_WIDTH, Prop.BORDER_LEFT_STYLE},
             {Prop.OUTLINE_WIDTH, Prop.OUTLINE_STYLE}, {Prop.COLUMN_RULE_WIDTH, Prop.COLUMN_RULE_STYLE}};
@@ -477,12 +478,15 @@ final class StyleComputer {
             c[Prop.FLOAT] = CssKeyword.NONE;
         }
         boolean floated = !c[Prop.FLOAT].isKeyword("none");
-        if ((abs || floated || root) && c[Prop.DISPLAY] instanceof CssKeyword) {
-            c[Prop.DISPLAY] = blockify((CssKeyword) c[Prop.DISPLAY]);
+        if (c[Prop.DISPLAY] instanceof CssKeyword) {
+            CssKeyword display = (CssKeyword) c[Prop.DISPLAY];
+            if (abs || floated || root) {
+                c[Prop.DISPLAY] = blockify(display);
+            } else if (parent != null && isRubyDisplay(parent.get(Prop.DISPLAY))) {
+                c[Prop.DISPLAY] = inlinify(display);
+            }
         }
-        CssValue display = c[Prop.DISPLAY];
-        if (display.isKeyword("ruby") || display.isKeyword("ruby-base") || display.isKeyword("ruby-text")
-                || display.isKeyword("ruby-base-container") || display.isKeyword("ruby-text-container")) {
+        if (isRubyDisplay(c[Prop.DISPLAY])) {
             // 내부 루비 상자와 컨테이너는 각 기반과 주석의 양방향 순서를 서로 격리한다.
             CssValue bidi = c[Prop.UNICODE_BIDI];
             if (bidi.isKeyword("normal") || bidi.isKeyword("embed")) {
@@ -501,6 +505,45 @@ final class StyleComputer {
                 c[Prop.OVERFLOW_Y] = c[Prop.OVERFLOW_Y].isKeyword("clip") ? CssKeyword.of("hidden") : CssKeyword.AUTO;
             }
         }
+    }
+
+    /**
+     * Checks for a display role in a ruby formatting context. 루비 서식 문맥의 표시 역할인지 확인한다.
+     * @param display the computed display value / 계산한 display 값
+     * @return whether this is the ruby container or an internal role / 루비 컨테이너나 내부 역할인지 여부
+     */
+    private static boolean isRubyDisplay(CssValue display) {
+        return display.isKeyword("ruby") || isInternalRuby(display);
+    }
+
+    /**
+     * Checks the ruby-specific internal display roles. 루비 전용 내부 표시 역할을 확인한다.
+     * @param display the computed display value / 계산한 display 값
+     * @return whether it is an internal ruby box / 내부 루비 상자인지 여부
+     */
+    private static boolean isInternalRuby(CssValue display) {
+        return display.isKeyword("ruby-base") || display.isKeyword("ruby-text")
+                || display.isKeyword("ruby-base-container") || display.isKeyword("ruby-text-container");
+    }
+
+    /**
+     * Gives in-flow ruby children an inline outer display while preserving an independent inner formatting context.
+     * 정상 흐름의 루비 자식에 인라인 바깥 표시 역할을 주고 독립한 내부 서식 문맥을 보존한다.
+     * @param display the original display keyword / 원래 display 키워드
+     * @return the inline form of the display role / 표시 역할의 인라인 대응 값
+     */
+    private static CssKeyword inlinify(CssKeyword display) {
+        String name = display.getName();
+        if ("block".equals(name) || "flow-root".equals(name)) {
+            return CssKeyword.of("inline-block");
+        }
+        if ("table".equals(name) || "flex".equals(name) || "grid".equals(name)) {
+            return CssKeyword.of("inline-" + name);
+        }
+        if ("-webkit-box".equals(name) || "-webkit-flex".equals(name)) {
+            return CssKeyword.of("-webkit-inline-" + name.substring(8));
+        }
+        return display;
     }
 
     /**
@@ -527,7 +570,7 @@ final class StyleComputer {
         String k = d.getName();
         if (k.equals("inline") || k.equals("inline-block") || k.equals("run-in") || k.equals("table-row-group") || k.equals("table-header-group")
                 || k.equals("table-footer-group") || k.equals("table-row") || k.equals("table-column-group") || k.equals("table-column")
-                || k.equals("table-cell") || k.equals("table-caption") || k.equals("inline-list-item")) {
+                || k.equals("table-cell") || k.equals("table-caption") || k.equals("inline-list-item") || isInternalRuby(d)) {
             return CssKeyword.of("block");
         }
         if (k.equals("inline-table")) {
