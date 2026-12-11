@@ -769,7 +769,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         }
         // 첫 요약과 작성자 도구 모음 명령은 Enter를 누를 때, Space는 같은 요소에서 뗄 때 클릭한다.
         if (plain && !key.composing && FocusManager.getFocused(doc) == target
-                && (DetailsSummary.isTrigger(target) || LegacyContextMenu.isToolbarCommand(target))) {
+                && (DetailsSummary.isTrigger(target) || LegacyContextMenu.isToolbarCommand(target) || LegacyContextMenu.isToolbarPopup(target))) {
             if ("keydown".equals(type) && "Enter".equals(key.key)) {
                 typedSuppressed = true;
                 if (!key.repeat) {

@@ -15,6 +15,8 @@ import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
+import javax.swing.MenuElement;
+import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -489,6 +491,113 @@ public final class LegacyContextMenuIntegrationTest {
         }
     }
 
+    /** Opens only author commands from a labelled toolbar submenu and observes its cancellation.
+     * 이름 있는 도구 모음 하위 메뉴에서 작성자 명령을 열고 취소를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testToolbarDropdown() throws Exception {
+        final Panel panel = new Panel();
+        try {
+            panel.setContent(SUBJECT + "<menu type=toolbar style='position:absolute;left:10px;top:8px;margin:0;padding:0'>"
+                    + "<menu id=drop label=Tools style='width:65px;height:19px;margin:0;padding:0;border:0'>"
+                    + "<command label=Disabled disabled><button id=button onclick=\"document.title='selected:'+ ++used\">Action</button></menu></menu>"
+                    + "<script>var drop=document.getElementById('drop'),n=0,used=0,block=true;"
+                    + "drop.onshow=function(e){document.title='show:'+ ++n+':'+(e instanceof RelatedEvent && e.isTrusted);if(block)e.preventDefault();};"
+                    + "addEventListener('message',function(e){"
+                    + "if(e.data==='hide'){drop.label='';document.title='hidden';return;}"
+                    + "if(e.data==='report'){document.title='reported:'+used;return;}"
+                    + "block=false;drop.focus();document.title=document.activeElement===drop?'focused':'failed';});</script>", "text/html");
+            awaitPaint(panel, 90, 45);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Enables normal popup display on the headless test invoker. / 헤드리스 시험 호출자에 일반 팝업 표시를 허용한다. */
+                public void run() {
+                    panel.showing = true;
+                    long now = System.currentTimeMillis();
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, now, MouseEvent.BUTTON1_DOWN_MASK,
+                            20, 12, 1, false, MouseEvent.BUTTON1));
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, now, 0, 20, 12, 1, false, MouseEvent.BUTTON1));
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, now, 0, 20, 12, 1, false, MouseEvent.BUTTON1));
+                }
+            });
+            awaitTitle(panel, "show:1:true");
+            panel.postMessage("allow");
+            awaitTitle(panel, "focused");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Reads the cancelled popup state after the first gesture settled. / 첫 조작이 끝난 뒤 취소된 팝업 상태를 읽는다. */
+                public void run() {
+                    Check.isNull(visiblePopup(panel), "canceled show has no visible popup");
+                }
+            });
+            key(panel, KeyEvent.VK_ENTER, 0, false);
+            awaitTitle(panel, "show:2:true");
+            final JPopupMenu popup = awaitPopup(panel);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Checks the real dropdown contents and selects its command. / 실제 드롭다운 항목을 확인하고 명령을 선택한다. */
+                public void run() {
+                    Check.same(panel, popup.getInvoker(), "the toolbar popup is anchored to the page component");
+                    Check.equal(2, popup.getComponentCount(), "the toolbar popup has author commands");
+                    Check.isFalse(((JMenuItem) popup.getComponent(0)).isEnabled(), "disabled item cannot be selected");
+                    Check.equal("Action", ((JMenuItem) popup.getComponent(1)).getText(), "ordinary button is offered by the legacy submenu");
+                    Check.equal(0, panel.requests, "browser context menu hook is not used for toolbar dropdowns");
+                    ((JMenuItem) popup.getComponent(1)).doClick(0);
+                }
+            });
+            awaitTitle(panel, "selected:1");
+            panel.postMessage("hide");
+            awaitTitle(panel, "hidden");
+            choose((JMenuItem) popup.getComponent(1));
+            panel.postMessage("report");
+            awaitTitle(panel, "reported:1");
+            panel.setContent("<!doctype html><title>Replacement</title>", "text/html");
+            awaitTitle(panel, "Replacement");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Confirms the old popup has closed. / 이전 팝업이 닫혔는지 확인한다. */
+                public void run() {
+                    Check.isFalse(popup.isVisible(), "the toolbar dropdown closes on page replacement");
+                }
+            });
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Returns the visible popup attached to the given invoker, on the EDT. / EDT에서 해당 호출자에 붙은 팝업을 반환한다.
+     * @param panel popup invoker / 팝업 호출자
+     * @return visible popup or null / 표시 중인 팝업 또는 null */
+    private static JPopupMenu visiblePopup(Panel panel) {
+        MenuElement[] path = MenuSelectionManager.defaultManager().getSelectedPath();
+        if (path.length > 0 && path[0] instanceof JPopupMenu) {
+            JPopupMenu popup = (JPopupMenu) path[0];
+            if (popup.getInvoker() == panel && popup.isVisible()) {
+                return popup;
+            }
+        }
+        return null;
+    }
+
+    /** Waits until Swing shows a popup for the component. / Swing이 컴포넌트의 팝업을 표시할 때까지 기다린다.
+     * @param panel popup invoker / 팝업 호출자
+     * @return visible popup / 표시 중인 팝업
+     * @throws Exception on failure / 실패 시 */
+    private static JPopupMenu awaitPopup(final Panel panel) throws Exception {
+        final JPopupMenu[] found = new JPopupMenu[1];
+        long until = System.nanoTime() + 5000000000L;
+        // 문서 큐의 show 이후 Swing 메뉴를 확인한다.
+        do {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Finds the active popup on the EDT. / EDT에서 활성 팝업을 찾는다. */
+                public void run() {
+                    found[0] = visiblePopup(panel);
+                }
+            });
+            if (found[0] != null) {
+                return found[0];
+            }
+            Thread.sleep(10);
+        } while (System.nanoTime() < until);
+        Check.notNull(found[0], "the toolbar popup is visible");
+        return found[0];
+    }
+
     /** Sends a real component popup gesture. / 실제 컴포넌트 팝업 조작을 보낸다.
      * @param panel Swing event source / Swing 이벤트 출처
      * @param x component x / 컴포넌트 x
@@ -524,7 +633,9 @@ public final class LegacyContextMenuIntegrationTest {
                     if (listener instanceof PageKeyboard) {
                         KeyEvent press = new KeyEvent(panel, KeyEvent.KEY_PRESSED, now, modifiers, code, KeyEvent.CHAR_UNDEFINED);
                         listener.keyPressed(press);
-                        Check.isTrue(press.isConsumed(), "a menu gesture is consumed at the component");
+                        if (code == KeyEvent.VK_CONTEXT_MENU || code == KeyEvent.VK_F10) {
+                            Check.isTrue(press.isConsumed(), "a context-menu gesture is consumed at the component");
+                        }
                         if (repeat) {
                             listener.keyPressed(new KeyEvent(panel, KeyEvent.KEY_PRESSED, now + 1, modifiers, code, KeyEvent.CHAR_UNDEFINED));
                         }

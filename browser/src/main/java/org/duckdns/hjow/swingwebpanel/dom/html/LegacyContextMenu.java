@@ -191,6 +191,17 @@ public final class LegacyContextMenu {
         return label != null && label.length() != 0 && toolbarOf(element) != null;
     }
 
+    /** Checks for a labelled submenu exposed as a toolbar control. / 도구 모음 컨트롤로 표시할 이름 있는 하위 메뉴인지 검사한다.
+     * @param element possible submenu / 하위 메뉴 후보
+     * @return whether the toolbar can open it / 도구 모음에서 열 수 있는지 여부 */
+    public static boolean isToolbarPopup(Element element) {
+        if (!isMenu(element) || element.hasAttributeNS(null, "hidden")) {
+            return false;
+        }
+        String label = element.getAttributeNS(null, "label");
+        return label != null && label.length() != 0 && toolbarOf(element) != null;
+    }
+
     /** Finds the toolbar ancestor through the historical transparent wrappers.
      * 옛 투명 래퍼를 따라 도구 모음 조상을 찾는다.
      * @param element command or submenu root / 명령 또는 하위 메뉴 요소
@@ -342,7 +353,8 @@ public final class LegacyContextMenu {
      * @param menu root menu / 루트 메뉴
      * @return whether the historical command constructors apply / 옛 명령 구성이 적용되는지 여부 */
     private static boolean allowsLegacyItems(Element menu) {
-        return isMenu(menu) && menu.hasAttributeNS(null, "type") && (isPopupMenu(menu) || "toolbar".equals(menuType(menu)));
+        return isToolbarPopup(menu)
+                || isMenu(menu) && menu.hasAttributeNS(null, "type") && (isPopupMenu(menu) || "toolbar".equals(menuType(menu)));
     }
 
     /** Checks for a wrapper whose children are traversed without a separate menu. / 별도 메뉴를 만들지 않고 자식을 탐색하는 래퍼인지 확인한다.
@@ -540,7 +552,7 @@ public final class LegacyContextMenu {
      * @return whether a user selection can execute the command / 사용자 선택이 명령을 실행할 수 있는지 여부 */
     public static boolean canActivate(Element menu, Element subject, Element command) {
         boolean legacy = allowsLegacyItems(menu);
-        if (!isPopupMenu(menu) || !(isCommand(command) || legacy && isElementCommand(command))
+        if (!(isPopupMenu(menu) || isToolbarPopup(menu)) || !(isCommand(command) || legacy && isElementCommand(command))
                 || !subject.isConnected() || subject.getRootNode() != menu.getRootNode()
                 || command.hasAttributeNS(null, "hidden") || isDisabled(command)) {
             return false;

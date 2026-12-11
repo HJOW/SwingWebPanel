@@ -771,6 +771,8 @@ public final class SelectorMatcher {
             return HtmlStates.isModal(e);
         case PseudoClasses.TOOLBAR_COMMAND:
             return org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu.isToolbarCommand(e);
+        case PseudoClasses.TOOLBAR_POPUP:
+            return org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu.isToolbarPopup(e);
         default:
             return false;
         }

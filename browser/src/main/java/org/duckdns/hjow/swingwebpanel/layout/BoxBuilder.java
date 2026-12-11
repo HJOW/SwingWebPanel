@@ -20,6 +20,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
+import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
 
 /**
  * Builds the box tree from the DOM (plan item P09-01): <code>display:none</code> elements are skipped, <code>display:contents</code>
@@ -790,7 +791,7 @@ final class BoxBuilder {
             } else if ("block ruby".equals(b.style.display()) || "ruby".equals(b.style.display())) {
                 // 테두리와 위치는 주 상자에 두고 그 안에서 루비를 인라인으로 대응시킨다.
                 addRuby(c, e, depth);
-            } else {
+            } else if (!LegacyContextMenu.isToolbarPopup(e)) {
                 addChildren(c, e, null, depth);
             }
         }
@@ -1627,7 +1628,7 @@ final class BoxBuilder {
         if (!skip && !slot) {
             flexPseudo(b, e, "before", items, outOfFlow);
         }
-        if (depth < MAX_DEPTH && !skip) {
+        if (depth < MAX_DEPTH && !skip && !LegacyContextMenu.isToolbarPopup(e)) {
             List<Node> run = new ArrayList<Node>();
             if (slot) {
                 flexSlotChildren(b, e, DetailsSummary.first(e), depth, items, outOfFlow, run);

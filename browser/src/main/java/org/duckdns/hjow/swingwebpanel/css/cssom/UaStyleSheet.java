@@ -138,14 +138,15 @@ public final class UaStyleSheet {
             + "menu[type=context i], menu[type=popup i], menuitem, command { display: none !important }\n"
             + "menu[type=toolbar i] { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em; list-style: none; padding: 0.25em }\n"
             + "menu[type=toolbar i] :is(li, label):not([hidden]) { display: contents }\n"
-            + "menu[type=toolbar i] :-swingwebpanel-toolbar-command { display: inline-block !important; background: buttonface;"
+            + "menu[type=toolbar i] :is(:-swingwebpanel-toolbar-command, :-swingwebpanel-toolbar-popup) { display: inline-block !important; background: buttonface;"
             + " color: buttontext; border: 2px outset buttonborder; padding: 1px 6px; cursor: default }\n"
             + ":-swingwebpanel-toolbar-command::before { content: attr(label) }\n"
             + ":-swingwebpanel-toolbar-command[checked][type=checkbox i], :-swingwebpanel-toolbar-command[checked][type=radio i] { border-style: inset }\n"
             + ":-swingwebpanel-toolbar-command[checked][type=checkbox i]::before { content: '✓ ' attr(label) }\n"
             + ":-swingwebpanel-toolbar-command[checked][type=radio i]::before { content: '● ' attr(label) }\n"
             + ":-swingwebpanel-toolbar-command[disabled] { color: graytext }\n"
-            + ":-swingwebpanel-toolbar-command:focus { outline: 1px dotted buttontext }\n";
+            + ":-swingwebpanel-toolbar-popup::before { content: attr(label) ' ▾' }\n"
+            + ":is(:-swingwebpanel-toolbar-command, :-swingwebpanel-toolbar-popup):focus { outline: 1px dotted buttontext }\n";
 
     /** The rules that apply to documents in quirks mode only. / 호환 모드 문서에만 적용되는 규칙. */
     static final String QUIRKS_TEXT = "@namespace url(http://www.w3.org/1999/xhtml);\n"

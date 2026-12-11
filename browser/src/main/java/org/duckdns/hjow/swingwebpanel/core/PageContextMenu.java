@@ -71,8 +71,18 @@ final class PageContextMenu implements PopupMenuListener {
         event.setPointer(-1, "", false, 1, 1, 0, 0, 0, 0, 0, Math.PI / 2, 0);
         event.setModifiers(false, shift, false, false);
         event.setComposed(true);
-        Point anchor = keyboardAnchor((HtmlPageDocument) snapshot.getDocument(), target);
+        Point anchor = elementAnchor((HtmlPageDocument) snapshot.getDocument(), target);
         request(snapshot, target, event, keyboardLink(target), anchor.x, anchor.y);
+    }
+
+    /** Opens an author toolbar submenu beside its trigger. / 작성자 도구 모음의 하위 메뉴를 여는 요소 옆에 표시한다.
+     * @param snapshot active page / 활성 페이지
+     * @param menu submenu control and source / 하위 메뉴 컨트롤과 원본 */
+    void requestFromToolbar(PageSnapshot snapshot, Element menu) {
+        if (snapshot.getDocument() instanceof HtmlPageDocument) {
+            Point anchor = elementAnchor((HtmlPageDocument) snapshot.getDocument(), menu);
+            request(snapshot, menu, null, null, anchor.x, anchor.y, true);
+        }
     }
 
     /** Resolves a link containing the focused target, if any. / 포커스 대상을 포함한 링크가 있으면 주소를 해석한다.
@@ -94,7 +104,7 @@ final class PageContextMenu implements PopupMenuListener {
      * @param top top-level document holder / 최상위 문서 보관자
      * @param target focused element / 포커스 요소
      * @return anchor inside the visible viewport / 보이는 뷰포트의 표시 위치 */
-    private Point keyboardAnchor(HtmlPageDocument top, Element target) {
+    private Point elementAnchor(HtmlPageDocument top, Element target) {
         RenderedPage outer = view.getRenderedPage();
         Point scroll = view.viewportPosition();
         FrameSet frames = top.frames();
@@ -173,6 +183,19 @@ final class PageContextMenu implements PopupMenuListener {
      * @param x component x / 컴포넌트 x
      * @param y component y / 컴포넌트 y */
     void request(final PageSnapshot snapshot, final Element subject, UiEvent event, final String link, final int x, final int y) {
+        request(snapshot, subject, event, link, x, y, false);
+    }
+
+    /** Retrieves the author menu and marshals its popup to the EDT. / 작성자 메뉴를 구하고 팝업을 EDT로 넘긴다.
+     * @param snapshot the current top-level page / 현재 최상위 페이지
+     * @param subject menu request target, or null / 메뉴 요청 대상 또는 null
+     * @param event cancellable contextmenu event, when present / 취소 가능한 contextmenu 이벤트. 없을 수 있음
+     * @param link requested link address, when present / 요청한 링크 주소. 없을 수 있음
+     * @param x component x / 컴포넌트 x
+     * @param y component y / 컴포넌트 y
+     * @param toolbar true for a labelled toolbar menu / 이름 있는 도구 모음 메뉴이면 true */
+    private void request(final PageSnapshot snapshot, final Element subject, UiEvent event, final String link,
+            final int x, final int y, final boolean toolbar) {
         final int version = generation.incrementAndGet();
         final long navigation = session.getNavigationCount();
         Element menu = null;
@@ -182,12 +205,12 @@ final class PageContextMenu implements PopupMenuListener {
         final HtmlPageDocument owner = subject == null || top == null ? null : top.ownerOf(subject);
         final Document document = owner == null ? null : owner.getDocument();
         // contextmenu 리스너가 연결을 바꿀 수 있으므로 취소 여부를 먼저 확인한 뒤 작성자 메뉴를 찾는다.
-        if (subject != null && PageInput.fire(snapshot, subject, event) && subject.isConnected()
+        if (subject != null && (toolbar || PageInput.fire(snapshot, subject, event)) && subject.isConnected()
                 && current(snapshot, navigation, version, owner, document)) {
-            menu = LegacyContextMenu.assignedMenu(subject);
+            menu = toolbar ? subject : LegacyContextMenu.assignedMenu(subject);
             // show 리스너의 DOM 변경까지 항목에 반영하며, 기본 동작을 막으면 작성자 항목을 제공하지 않는다.
             if (menu != null && owner != null && owner.dispatchInput(menu, new RelatedEvent("show", false, true, subject))
-                    && subject.isConnected() && menu.isConnected()) {
+                    && subject.isConnected() && menu.isConnected() && (!toolbar || LegacyContextMenu.isToolbarPopup(menu))) {
                 entries = LegacyContextMenu.snapshot(menu);
             }
         }
@@ -212,7 +235,8 @@ final class PageContextMenu implements PopupMenuListener {
                             session.submitDocumentTask(new Runnable() {
                                 /** Checks that the page and request still own the action. / 페이지와 요청이 여전히 명령을 소유하는지 확인한다. */
                                 public void run() {
-                                    if (current(snapshot, navigation, version, owner, document)) {
+                                    if (current(snapshot, navigation, version, owner, document)
+                                            && (!toolbar || LegacyContextMenu.isToolbarPopup(source) && !LegacyContextMenu.isDisabled(source))) {
                                         activate(snapshot, owner, source, subject, command);
                                     }
                                 }
@@ -240,7 +264,8 @@ final class PageContextMenu implements PopupMenuListener {
                     });
                 }
                 dismiss();
-                JPopupMenu popup = host == null ? authorMenu : host.createContextMenu(authorMenu, link, x, y);
+                // 도구 모음에서 연 드롭다운에는 작성자 명령만 둔다.
+                JPopupMenu popup = toolbar || host == null ? authorMenu : host.createContextMenu(authorMenu, link, x, y);
                 // 오프스크린 호스트에서도 항목을 만들 수 있으나 화면에 떠 있을 때만 팝업을 연다.
                 if (popup != null && component.isShowing() && current(snapshot, navigation, version, owner, document)) {
                     displayed = popup;

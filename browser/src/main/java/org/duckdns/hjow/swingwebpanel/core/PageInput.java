@@ -506,15 +506,20 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 // click 과 auxclick 은 포인터 장치가 일으킨 것이면 PointerEvent 이다(Pointer Events 4.2.12).
                 org.duckdns.hjow.swingwebpanel.dom.MouseEvent click = pointerClick(primary ? "click" : "auxclick", pointer, loc, pointer.domButton(), pointer.clickCount);
                 boolean toolbar = primary && LegacyContextMenu.isToolbarCommand(target);
+                boolean toolbarPopup = primary && LegacyContextMenu.isToolbarPopup(target);
                 if (toolbar) {
                     dispatchToolbarCommand(snapshot, target, click);
-                } else {
+                } else if (!toolbarPopup || !LegacyContextMenu.isDisabled(target)) {
                     fire(snapshot, target, click);
                 }
-                if (primary && pointer.clickCount == 2 && (!toolbar || !LegacyContextMenu.isDisabled(target))) {
+                if (primary && pointer.clickCount == 2 && (!(toolbar || toolbarPopup) || !LegacyContextMenu.isDisabled(target))) {
                     fire(snapshot, target, mouseEvent("dblclick", pointer, loc, null, true, true, 0, 2));
                 }
                 if (toolbar) {
+                    return;
+                }
+                if (toolbarPopup) {
+                    openToolbarPopup(snapshot, target, click, navigation);
                     return;
                 }
                 if (!primary) {
@@ -677,6 +682,14 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             return;
         }
         boolean defaultSummary = DetailsSummary.isDefault(target);
+        boolean toolbarPopup = LegacyContextMenu.isToolbarPopup(target);
+        if (toolbarPopup) {
+            if (!LegacyContextMenu.isDisabled(target)) {
+                fire(snapshot, target, click);
+                openToolbarPopup(snapshot, target, click, navigation);
+            }
+            return;
+        }
         fire(snapshot, target, click);
         if (defaultSummary) {
             toggleDefaultSummary(snapshot, target, click);
@@ -692,6 +705,19 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             }
         }
         followLink(snapshot, link, click.isDefaultPrevented(), navigation);
+    }
+
+    /** Opens a toolbar dropdown after an accepted activation of its control.
+     * 도구 모음 컨트롤의 활성화가 허용된 뒤 드롭다운을 연다.
+     * @param snapshot active page / 활성 페이지
+     * @param target submenu control / 하위 메뉴 컨트롤
+     * @param click original click / 원래 클릭
+     * @param navigation navigation count before the click / 클릭 전 이동 번호 */
+    private void openToolbarPopup(PageSnapshot snapshot, Element target, Event click, long navigation) {
+        if (!click.isDefaultPrevented() && current(snapshot) && navigation == session.getNavigationCount()
+                && LegacyContextMenu.isToolbarPopup(target) && !LegacyContextMenu.isDisabled(target)) {
+            contextMenu.requestFromToolbar(snapshot, target);
+        }
     }
 
     /** Sends a toolbar command click with the same pointer members and script checkpoint as other input.
