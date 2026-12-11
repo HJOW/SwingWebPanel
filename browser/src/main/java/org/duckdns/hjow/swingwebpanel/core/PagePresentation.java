@@ -34,6 +34,7 @@ import org.duckdns.hjow.swingwebpanel.dom.html.FormHost;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.layout.ReplacedContent;
+import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
@@ -364,6 +365,15 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
         scheduleFrame();
         return rendered;
+    }
+
+    /** Reads the top-level icon through this presentation's resources. / 이 표현 상태의 리소스로 최상위 아이콘을 읽는다.
+     * @param selector top-level icon selector / 최상위 아이콘 선택기
+     * @param width current viewport width / 현재 뷰포트 폭
+     * @param height current viewport height / 현재 뷰포트 높이
+     * @return the current decoded image, or null / 현재 디코딩한 이미지 또는 null */
+    synchronized DecodedImage selectIcon(PageLinkIcons selector, int width, int height) {
+        return closed.get() ? null : selector.select(document, resources, width, height);
     }
 
     /**

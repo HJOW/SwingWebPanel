@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
+import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
@@ -312,6 +313,13 @@ public final class PageView {
             active = state;
             state.request();
         }
+    }
+
+    /** Returns the decoded icon of the current top-level document. / 현재 최상위 문서의 디코딩한 아이콘을 반환한다.
+     * @return the current icon, or null / 현재 아이콘 또는 null */
+    DecodedImage pageIconImage() {
+        State state = active;
+        return state == null || !state.valid() ? null : state.icon;
     }
 
     /**
@@ -751,6 +759,10 @@ public final class PageView {
         private final PagePresentation presentation;
         /** Current immutable drawing commands. / 현재 불변 그림 명령. */
         private volatile RenderedPage page;
+        /** Top-level icon selection confined to the document queue. / 문서 큐 전용 최상위 아이콘 선택기. */
+        private final PageLinkIcons icons = new PageLinkIcons();
+        /** Decoded icon belonging to this snapshot. / 이 스냅샷에 속하는 디코딩한 아이콘. */
+        private volatile DecodedImage icon;
         /** Page retirement flag. / 페이지 교체 표시. */
         private volatile boolean closed;
 
@@ -803,6 +815,7 @@ public final class PageView {
             try {
                 final int w = width;
                 final int h = height;
+                DecodedImage selectedIcon = presentation.selectIcon(icons, w, h);
                 final RenderedPage rendered = presentation.render(w, h);
                 if (rendered == null) {
                     return;
@@ -815,6 +828,7 @@ public final class PageView {
                     return;
                 }
                 page = rendered;
+                icon = selectedIcon;
                 PageSelection controller = selection;
                 // 새 레이아웃이 게시되면 선택 강조를 새 좌표로 다시 계산한다.
                 if (controller != null) {
