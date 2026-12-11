@@ -15,7 +15,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
  * {@link Element} 처럼 동작하되, 이 요소에 전달된 <code>click</code> 은 활성화 동작이 있는 가장 가까운 조상(<code>span</code> 을 품은 <code>button</code>,
  * <code>label</code>; {@link FormActivation} 참조)의 활성화 동작도 실행한다. <code>Element</code> 의 생성자가 protected 이기 때문에 존재하는 클래스이다.
  */
-public final class HtmlGenericElement extends Element {
+public class HtmlGenericElement extends Element {
 
     /**
      * Creates a plain element.

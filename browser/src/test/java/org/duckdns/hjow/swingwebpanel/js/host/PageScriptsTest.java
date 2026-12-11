@@ -157,6 +157,16 @@ public class PageScriptsTest {
         Check.equal(true, f.log().endsWith("inserted"), "attributes of inserted markup are activated");
     }
 
+    /** Activates obsolete marquee attributes through the document's ordinary content-handler path.
+     * 문서의 일반 콘텐츠 핸들러 경로로 이전 marquee 속성을 활성화한다. */
+    public void testMarqueeEventHandlerAttributes() {
+        PageFixture f = new PageFixture().load("<marquee id=m onstart=\"console.log('started')\" onbounce=\"console.log('bounced')\""
+                + " onfinish=\"console.log('finished')\">text</marquee>");
+        f.scripts.evaluate("var m=document.getElementById('m'); m.dispatchEvent(new Event('start'));"
+                + "m.dispatchEvent(new Event('bounce')); m.dispatchEvent(new Event('finish'));", "marquee");
+        Check.equal("started,bounced,finished", f.log(), "markup handlers are compiled and delivered");
+    }
+
     /**
      * P15-12: the click counter page with const and arrow functions (synthetic events, no real input).
      * <p>

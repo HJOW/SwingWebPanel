@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.js.dom;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlMarqueeElement;
 import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -13,7 +14,7 @@ import org.duckdns.hjow.swingwebpanel.js.Ops;
 
 /**
  * The element interfaces of HTML5 (W3C Recommendation 2014-10-28, chapters 4.3 to 4.9 and 4.11) and of the obsolete elements (HTML Standard
- * "Obsolete features") that have attributes to reflect but no behavior of their own: <code>HTMLDListElement</code>,
+ * "Obsolete features") with reflected attributes and element-specific methods: <code>HTMLDListElement</code>,
  * <code>HTMLDataElement</code>, <code>HTMLTimeElement</code>, <code>HTMLModElement</code> (<code>ins</code>, <code>del</code>),
  * <code>HTMLDetailsElement</code>, <code>HTMLDialogElement</code>, <code>HTMLMapElement</code>, <code>HTMLAreaElement</code>,
  * <code>HTMLParamElement</code>, <code>HTMLEmbedElement</code>, <code>HTMLObjectElement</code>, <code>HTMLTrackElement</code>,
@@ -26,7 +27,7 @@ import org.duckdns.hjow.swingwebpanel.js.Ops;
  * methods <code>insertRow</code>, <code>createCaption</code> and so on, <code>HTMLMapElement.areas</code>, <code>HTMLTrackElement.readyState</code>)
  * are not here; the audit note <code>docs/progress/htmlifaces-audit.md</code> and the feature matrix list them as open.
  * <p>
- * HTML5(W3C 권고안 2014-10-28, 4.3~4.9장과 4.11장)의 요소 인터페이스와 반영할 속성만 있고 고유한 동작이 없는 폐기된 요소(HTML Standard "Obsolete
+ * HTML5(W3C 권고안 2014-10-28, 4.3~4.9장과 4.11장)의 요소 인터페이스와 반영 속성 및 요소별 메서드가 있는 폐기된 요소(HTML Standard "Obsolete
  * features")의 인터페이스: <code>HTMLDListElement</code>, <code>HTMLDataElement</code>, <code>HTMLTimeElement</code>, <code>HTMLModElement</code>
  * (<code>ins</code>, <code>del</code>), <code>HTMLDetailsElement</code>, <code>HTMLDialogElement</code>, <code>HTMLMapElement</code>,
  * <code>HTMLAreaElement</code>, <code>HTMLParamElement</code>, <code>HTMLEmbedElement</code>, <code>HTMLObjectElement</code>,
@@ -84,8 +85,8 @@ final class HtmlMoreInterfaces {
         { "HTMLAppletElement", "applet", "r:align::string", "r:alt::string", "r:archive::string", "r:code::string", "r:codeBase:codebase:string",
             "r:height::string", "r:hspace::uint", "r:name::string", "r:object::string", "r:vspace::uint", "r:width::string" },
         { "HTMLMarqueeElement", "marquee", "r:behavior::string", "r:bgColor:bgcolor:string", "r:direction::string", "r:height::string",
-            "r:hspace::uint", "r:loop::int", "r:scrollAmount:scrollamount:uint", "r:scrollDelay:scrolldelay:uint",
-            "r:trueSpeed:truespeed:bool", "r:vspace::uint", "r:width::string" } };
+            "a:hspace=", "a:loop=", "a:scrollAmount=", "a:scrollDelay=", "r:trueSpeed:truespeed:bool", "a:vspace=", "r:width::string",
+            "m:start()", "m:stop()" } };
 
     /**
      * Not instantiable.
@@ -125,8 +126,11 @@ final class HtmlMoreInterfaces {
         for (int i = 0; i < TABLE.length; i++) {
             String[] specs = new String[TABLE[i].length - 2];
             System.arraycopy(TABLE[i], 2, specs, 0, specs.length);
-            bridge.defineInterface(TABLE[i][0], "HTMLElement", Element.class, specs);
+            Class<?> type = "marquee".equals(TABLE[i][1]) ? HtmlMarqueeElement.class : Element.class;
+            bridge.defineInterface(TABLE[i][0], "HTMLElement", type, specs);
         }
+        bridge.getEventHandlers().define(bridge.getInterface("HTMLMarqueeElement").getPrototype(), HtmlMarqueeElement.class,
+                new String[] { "start", "bounce", "finish" });
         installMenuType(bridge, "HTMLMenuElement", "menu");
         installMenuType(bridge, "HTMLMenuItemElement", "menuitem");
         installMenuType(bridge, "HTMLCommandElement", "command");

@@ -87,6 +87,8 @@ public final class HtmlElementFactory implements ElementFactory {
             return new HtmlProgressElement(d, prefix, name);
         } else if ("meter".equals(name)) {
             return new HtmlMeterElement(d, prefix, name);
+        } else if ("marquee".equals(name)) {
+            return new HtmlMarqueeElement(d, prefix, name);
         }
         return null;
     }

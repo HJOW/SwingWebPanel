@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlMarqueeElement;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -192,6 +193,37 @@ public class HtmlInterfacesTest {
         Check.equal("true", e.eval("var em = document.createElement('embed'); em.src = 'e.swf'; em.type = 'application/x-shockwave-flash'; "
                 + "em.getAttribute('src') === 'e.swf' && em.getAttribute('type') === 'application/x-shockwave-flash'"), "embed reflects");
         Check.equal("true", e.eval("var ar = document.createElement('area'); ar.noHref = true; ar.hasAttribute('nohref')"), "area noHref");
+    }
+
+    /** Checks HTML marquee numeric defaults, conversion rules, operation branding and event handlers.
+     * HTML marquee 숫자 기본값, 변환 규칙, 메서드 수신자 검사와 이벤트 핸들러를 확인한다. */
+    public void testMarqueeAttributesStateAndHandlers() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><marquee id=m>1</marquee>");
+        Check.equal("6|85|-1|0|0", e.eval("var m=document.getElementById('m'); var startCount=0;"
+                + "[m.scrollAmount,m.scrollDelay,m.loop,m.hspace,m.vspace].join('|')"), "reflected numeric defaults");
+        Check.equal("0|7", e.eval("m.setAttribute('scrollamount',' -0px');m.setAttribute('scrolldelay','+7ms');"
+                + "[m.scrollAmount,m.scrollDelay].join('|')"), "content numbers use HTML parsing rules");
+        HtmlMarqueeElement marquee = (HtmlMarqueeElement) e.document.getElementById("m");
+        Check.equal(60, marquee.getScrollInterval(), "the ordinary animation interval has a minimum");
+        e.eval("m.trueSpeed=true");
+        Check.equal(7, marquee.getScrollInterval(), "trueSpeed permits shorter intervals");
+        Check.equal("6|85|0|0", e.eval("m.scrollAmount=-1;m.scrollDelay=2147483648;m.hspace=-1;m.vspace=4294967296;"
+                + "[m.getAttribute('scrollamount'),m.getAttribute('scrolldelay'),m.hspace,m.vspace].join('|')"), "unsigned Web IDL and HTML reflection range");
+        Check.equal("2|2|-1|-1", e.eval("m.loop=2;m.loop=0;var first=m.loop;var raw=m.getAttribute('loop');"
+                + "m.loop=-1;m.loop=-3;[first,raw,m.loop,m.getAttribute('loop')].join('|')"), "loop rejects out-of-range assignments");
+        Check.isTrue(marquee.isTurnedOn(), "marquee initializes in the on state");
+        e.eval("m.stop();m.stop();");
+        Check.isFalse(marquee.isTurnedOn(), "stop is idempotent");
+        HtmlMarqueeElement clone = (HtmlMarqueeElement) marquee.cloneNode(true);
+        Check.isTrue(clone.isTurnedOn(), "a new clone begins with fresh motion state");
+        Check.equal(-1, clone.getLoop(), "cloning preserves content attributes");
+        e.eval("m.remove();m.start();");
+        Check.isTrue(marquee.isTurnedOn(), "start applies to detached nodes too");
+        Check.equal("TypeError", e.eval("try{m.start.call(document.createElement('div'));}catch(e){e.name}"), "start validates the interface receiver");
+        Check.equal("1|1|1", e.eval("var bounce=0,finish=0;m.onstart=function(){startCount++};m.onbounce=function(){bounce++};m.onfinish=function(){finish++};"
+                + "m.dispatchEvent(new Event('start'));m.dispatchEvent(new Event('bounce'));m.dispatchEvent(new Event('finish'));"
+                + "[startCount,bounce,finish].join('|')"), "IDL marquee handlers dispatch through the event system");
+        Check.equal("false", e.eval("document.createElementNS('urn:test','marquee') instanceof HTMLMarqueeElement"), "namespace matters");
     }
 
     /**

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-18-a 이전 HTML marquee의 DOM 인터페이스 (2026-12-12) ===
+현재 작업 번호: P35-18-a 완료.
+완료한 내용: HTMLMarqueeElement의 속성과 숫자 반영 기본값, start·stop 상태, 레거시 이벤트 핸들러를 구현한다. 복제 노드는 초기 재생 상태를 가지며 원문 속성을 유지한다.
+변경 파일: HtmlMarqueeElement, HtmlElementFactory, HtmlGenericElement, HtmlMoreInterfaces, HtmlInterfacesTest, PageScriptsTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 HTML 인터페이스 11건, 페이지 스크립트 20건, 레거시 파싱·레이아웃 19건, DOM 바인딩 13건, 폼 바인딩·활성화 22건, 정적 상태 1건 및 Java 소스 규칙 6개 파일 통과. 고정 66fb168의 전체 Maven 5,266건과 예제·데스크톱 JAR 실행 통과.
+미해결 사항: 실제 marquee 콘텐츠 이동 및 자동 start·bounce·finish 이벤트. 고정 f2f3084 전체 Maven 회귀 실행 중.
+다음 작업 번호: P35-18-b1.
+
 === P35-17 Web Audio 종료와 출력 해제 (2026-12-12) ===
 현재 작업 번호: P35-17 완료.
 완료한 내용: `AudioContext.close()`는 문서 큐 밖에서 렌더링 스레드의 출력 해제를 기다린 뒤 하드웨어 슬롯을 반환하고 Promise를 이행한다. 상태 변경 이벤트는 별도 작업으로 전달하고 종료를 요청한 직후의 추가 제어 호출은 거부한다.
@@ -3731,6 +3739,13 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-18-a 이전 HTML marquee의 DOM 인터페이스
+
+- [HTML5 2014 §11.3.2](https://www.w3.org/TR/2014/REC-html5-20141028/obsolete.html#the-marquee-element-0)와 [§2.7.1](https://www.w3.org/TR/2014/REC-html5-20141028/infrastructure.html#reflecting-content-attributes-in-idl-attributes)에 따라 `scrollAmount=6`, `scrollDelay=85`, `loop=-1`, `hspace=0`, `vspace=0`의 기본값을 적용한다. `trueSpeed`를 끈 동안 실효 간격은 최소 60ms이고 IDL의 `scrollDelay` 반영값은 그대로 읽는다. §2.7.1은 JRE 25의 webfetch로 2026-12-12 조회했으며 Last-Modified는 2014-10-24 16:15:24 GMT이다.
+- 실제 JDK/JRE 6u45에서 DOM 및 회귀 86건을 통과했다. 숫자 변환과 원문 속성, 복제와 분리 중 조작, HTML 외 네임스페이스, 스크립트와 마크업으로 설정한 세 이벤트 핸들러의 호출을 검증했다. 이벤트를 자연 발생시키는 이동 연동은 후속 작업에서 확인한다.
+- 고정 `66fb168`의 `mvn -B -o verify`가 06:46 KST에 완료됐다. 엔진 892, TLS 109, 브라우저 4,158, 비디오 41, 데스크톱 66건이 모두 실패와 건너뜀 없이 통과했다. 예제와 데스크톱 JAR이 실행됐다. 로그는 `build/p34-research/reactor-verify-p35-073.log`에 보관했다.
+- 다음은 P35-18-b1의 고정 시각 이동 모델이다.
 
 ### 2026-12-12 · P35-17 Web Audio 종료와 출력 해제
 
