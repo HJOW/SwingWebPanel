@@ -1,7 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -146,5 +148,26 @@ public class ListAndGeneratedContentTest {
             lines.add(LayoutTestSupport.lineText(l));
         }
         Check.equal("[top, body]", lines.toString(), "block pseudo-element is on its own line");
+    }
+
+    /** Checks table fixup for a details slot with generated and ordinary children. / 생성 자식과 일반 자식이 있는 details 슬롯의 표 상자 보정을 확인한다. */
+    public void testDetailsContentTableGeneratedChildren() {
+        LayoutResult r = LayoutTestSupport.layout("<style>details::details-content{display:table}"
+                + "details::details-content::before{content:'before '} details::details-content::after{content:' after'}"
+                + "span{display:table-cell}</style><details id=d open><summary>summary</summary>a<span>cell</span>z</details>"
+                + "<details id=c><summary>closed</summary>hidden</details>", 400);
+        LayoutBox slot = LayoutTestSupport.box(r, "d").getChildren().get(1);
+        Check.equal(DetailsSummary.CONTENT_PSEUDO, slot.getPseudo(), "the pseudo-element is the table after the summary");
+        List<LayoutBox> rows = new ArrayList<LayoutBox>();
+        LayoutTestSupport.collect(slot, LayoutBox.Type.TABLE_ROW, rows);
+        Check.equal(1, rows.size(), "loose generated children and the table cell share one anonymous row");
+        List<LayoutBox> cells = rows.get(0).getChildren();
+        Check.equal(3, cells.size(), "anonymous cells are placed around the explicit cell");
+        Check.equal("before a", LayoutTestSupport.lineText(LayoutTestSupport.lines(cells.get(0)).get(0)), "before combines with leading text");
+        Check.equal("cell", LayoutTestSupport.lineText(LayoutTestSupport.lines(cells.get(1)).get(0)), "explicit cell remains in its place");
+        Check.equal("z after", LayoutTestSupport.lineText(LayoutTestSupport.lines(cells.get(2)).get(0)), "after combines with trailing text");
+        rows.clear();
+        LayoutTestSupport.collect(LayoutTestSupport.box(r, "c"), LayoutBox.Type.TABLE_ROW, rows);
+        Check.isTrue(rows.isEmpty(), "a closed details does not generate cells for the skipped contents");
     }
 }

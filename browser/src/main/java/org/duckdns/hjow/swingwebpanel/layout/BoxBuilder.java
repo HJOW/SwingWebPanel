@@ -919,8 +919,7 @@ final class BoxBuilder {
             if (depth < MAX_DEPTH && !Containment.skipsContents(style)) {
                 flatten(details, children, depth, DetailsSummary.first(details));
             }
-            content = buildTable(details, style, children, depth + 1, "inline-table".equals(display));
-            content.pseudo = DetailsSummary.CONTENT_PSEUDO;
+            content = buildTable(details, style, children, depth + 1, "inline-table".equals(display), true);
         } else {
             content = blockBox(details, style, decoration, false);
             content.pseudo = DetailsSummary.CONTENT_PSEUDO;
@@ -2189,7 +2188,22 @@ final class BoxBuilder {
      * @return the table box / 표 상자
      */
     private LayoutBox buildTable(Element te, ComputedStyle ts, List<Node> kids, int depth, boolean inline) {
+        return buildTable(te, ts, kids, depth, inline, false);
+    }
+
+    /** Builds a table from ordinary children and the optional disclosure-slot generators. / 일반 자식과 선택적인 펼침 슬롯 생성 자식으로 표를 만든다.
+     * @param te originating element or null for an anonymous table / 기원 요소. 익명 표이면 null
+     * @param ts table style / 표 스타일
+     * @param kids source children / 원본 자식
+     * @param depth nesting depth / 중첩 깊이
+     * @param inline whether the table is inline-level / 표가 인라인 수준인지 여부
+     * @param slot whether the table is the disclosure content slot / 펼침 내용 슬롯의 표인지 여부
+     * @return the table box / 표 상자 */
+    private LayoutBox buildTable(Element te, ComputedStyle ts, List<Node> kids, int depth, boolean inline, boolean slot) {
         LayoutBox t = new LayoutBox(LayoutBox.Type.TABLE, te, ts);
+        if (slot) {
+            t.pseudo = DetailsSummary.CONTENT_PSEUDO;
+        }
         if (te != null) {
             initPosition(t, ts, false);
             t.clipsContent = Css.clips(ts);
@@ -2214,14 +2228,14 @@ final class BoxBuilder {
         LayoutBox footer = null;
         LayoutBox anonGroup = null;
         LayoutBox anonRow = null;
-        List<Node> run = new ArrayList<Node>();
+        TableChildRun run = new TableChildRun(te, slot && depth <= MAX_DEPTH && !Containment.skipsContents(ts));
         // 자식을 차례로 보며 부품은 상자로, 홀로 있는 것은 익명 상자 안에 모은다.
         for (int i = 0; i < kids.size(); i++) {
             Node n = kids.get(i);
             String d = n instanceof Element ? styles.getStyle((Element) n).display() : "";
             if (n instanceof Text || !(isTableInternal(d))) {
                 if (!isBlankText(n)) {
-                    run.add(n);
+                    run.nodes.add(n);
                 }
                 continue;
             }
@@ -2236,7 +2250,7 @@ final class BoxBuilder {
                     anonRow = anonymous(LayoutBox.Type.TABLE_ROW, t.style);
                     anonGroup.add(anonRow);
                 }
-                flushRun(anonRow, run, depth);
+                run.flush(anonRow, depth);
                 anonRow.add(buildCell(e, s, depth));
                 continue;
             }
@@ -2250,7 +2264,7 @@ final class BoxBuilder {
                     anonRow = anonymous(LayoutBox.Type.TABLE_ROW, t.style);
                     anonGroup.add(anonRow);
                 }
-                flushRun(anonRow, run, depth);
+                run.flush(anonRow, depth);
             }
             if ("table-row".equals(d)) {
                 if (anonGroup == null) {
@@ -2277,6 +2291,7 @@ final class BoxBuilder {
                 }
             }
         }
+        run.appendAfter();
         if (!run.isEmpty()) {
             if (anonGroup == null) {
                 anonGroup = anonymous(LayoutBox.Type.TABLE_ROW_GROUP, t.style);
@@ -2286,7 +2301,7 @@ final class BoxBuilder {
                 anonRow = anonymous(LayoutBox.Type.TABLE_ROW, t.style);
                 anonGroup.add(anonRow);
             }
-            flushRun(anonRow, run, depth);
+            run.flush(anonRow, depth);
         }
         // 첫 헤더 그룹은 맨 앞에, 첫 푸터 그룹은 맨 뒤에 놓는다.
         if (header != null) {
@@ -2360,6 +2375,78 @@ final class BoxBuilder {
         LayoutBox b = new LayoutBox(type, null, style);
         b.order = ++seq;
         return b;
+    }
+
+    /** Collects loose table children including generated content at the slot's two ends. / 슬롯의 양끝 생성 콘텐츠를 포함해 표의 홀로 있는 자식을 수집한다. */
+    private final class TableChildRun {
+        /** Originating element, only needed for generated content. / 생성 콘텐츠에 사용하는 기원 요소. */
+        private final Element origin;
+        /** Non-table descendants pending an anonymous cell. / 아직 익명 셀을 만들지 않은 일반 자식. */
+        private final List<Node> nodes = new ArrayList<Node>();
+        /** Whether to append the trailing generator after the last actual child. / 마지막 실제 자식 뒤에 생성 콘텐츠를 덧붙일지 여부. */
+        private final boolean afterOnEnd;
+        /** Whether the leading generator is still pending. / 앞의 생성 콘텐츠가 아직 대기 중인지 여부. */
+        private boolean before;
+        /** Whether the trailing generator is now in the run. / 뒤의 생성 콘텐츠가 현재 묶음에 들어왔는지 여부. */
+        private boolean after;
+
+        /** Starts a table run. / 표 자식 묶음을 시작한다.
+         * @param origin the originating element or null / 기원 요소 또는 null
+         * @param generated whether to examine the slot's generators / 슬롯의 생성 콘텐츠를 검사할지 여부 */
+        TableChildRun(Element origin, boolean generated) {
+            this.origin = origin;
+            this.before = generated && hasGenerator(DetailsSummary.CONTENT_BEFORE);
+            this.afterOnEnd = generated && hasGenerator(DetailsSummary.CONTENT_AFTER);
+        }
+
+        /** Checks whether a slot generator will create a box. / 슬롯 생성 콘텐츠가 상자를 만드는지 검사한다.
+         * @param name the pseudo-element name / 의사 요소 이름
+         * @return whether content is present and displayed / 콘텐츠가 있고 표시되는지 여부 */
+        private boolean hasGenerator(String name) {
+            ComputedStyle style = styles.getPseudoStyle(origin, name);
+            return style != null && !"none".equals(style.display()) && !style.isKeyword(Prop.CONTENT, "none")
+                    && !style.isKeyword(Prop.CONTENT, "normal");
+        }
+
+        /** Brings the trailing generator into the last run. / 마지막 묶음에 뒤의 생성 콘텐츠를 넣는다. */
+        void appendAfter() {
+            after = afterOnEnd;
+        }
+
+        /** Tells whether the pending run contains any child. / 묶음에 대기 중인 자식이 있는지 알려 준다.
+         * @return true if there is no pending content / 대기 중인 콘텐츠가 없으면 true */
+        boolean isEmpty() {
+            return nodes.isEmpty() && !before && !after;
+        }
+
+        /** Emits the pending children in a single anonymous cell. / 대기 중인 자식을 익명 셀 하나에 내보낸다.
+         * @param row the target row / 대상 행
+         * @param depth nesting depth / 중첩 깊이 */
+        void flush(LayoutBox row, int depth) {
+            if (!before && !after) {
+                flushRun(row, nodes, depth);
+                return;
+            }
+            LayoutBox cell = anonymous(LayoutBox.Type.TABLE_CELL, row.style);
+            cell.bfcRoot = true;
+            Ctx context = new Ctx(cell);
+            if (before) {
+                pseudoContent(context, origin, DetailsSummary.CONTENT_BEFORE, depth + 1);
+            }
+            // 생성 콘텐츠 사이에 실제 자식을 원문 순서로 끼운다.
+            for (Node node : nodes) {
+                add(context, node, depth + 1);
+            }
+            if (after) {
+                context.flushRuby();
+                pseudoContent(context, origin, DetailsSummary.CONTENT_AFTER, depth + 1);
+            }
+            context.finish();
+            row.add(cell);
+            nodes.clear();
+            before = false;
+            after = false;
+        }
     }
 
     /**
