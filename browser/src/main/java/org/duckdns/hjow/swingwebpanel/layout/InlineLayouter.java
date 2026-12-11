@@ -1714,29 +1714,35 @@ final class InlineLayouter {
             }
             double fit = unitW - unitTrail - closingHang(unit);
             boolean wrapOk = consumeWrapBefore();
+            boolean splitRuby = false;
             // 소프트 하이픈으로 끝나는 단위가 줄의 끝이 되면 하이픈이 붙으므로 그 너비도 맞는지 본다.
             if (lineContent && wrapOk && x + fit + hyphenWidth(unit) > availW + EPS) {
-                endLine(false, false);
-                dropLeadingSpaces();
-                fit = unitW - unitTrail;
-            }
-            // 빈 줄이 float 때문에 좁아져 단위가 들어가지 않으면 float 아래쪽으로 줄을 내린다(CSS 2.1 9.5).
-            while (!lineContent && fc != null && availW < cw - EPS && x + fit > availW + EPS) {
-                double nb = fc.nextBottom(bfcY + y, strutH);
-                if (Double.isInfinite(nb)) {
-                    break;
+                splitRuby = placeRubyFragments();
+                if (!splitRuby) {
+                    endLine(false, false);
+                    dropLeadingSpaces();
+                    fit = unitW - unitTrail;
                 }
-                y = nb - bfcY;
-                refreshBounds();
             }
-            boolean overflows = x + fit > availW + EPS;
-            if (!overflows || !placeRubyFragments()) {
-                if (!lineContent && wrapOk && overflows && hasBreakable()) {
-                    placeSplit();
-                } else {
-                    // 단위의 조각을 모두 현재 줄에 놓는다.
-                    for (int i = 0; i < unit.size(); i++) {
-                        addToLine(unit.get(i));
+            if (!splitRuby) {
+                // 빈 줄이 float 때문에 좁아져 단위가 들어가지 않으면 float 아래쪽으로 줄을 내린다(CSS 2.1 9.5).
+                while (!lineContent && fc != null && availW < cw - EPS && x + fit > availW + EPS) {
+                    double nb = fc.nextBottom(bfcY + y, strutH);
+                    if (Double.isInfinite(nb)) {
+                        break;
+                    }
+                    y = nb - bfcY;
+                    refreshBounds();
+                }
+                boolean overflows = x + fit > availW + EPS;
+                if (!overflows || !placeRubyFragments()) {
+                    if (!lineContent && wrapOk && overflows && hasBreakable()) {
+                        placeSplit();
+                    } else {
+                        // 단위의 조각을 모두 현재 줄에 놓는다.
+                        for (int i = 0; i < unit.size(); i++) {
+                            addToLine(unit.get(i));
+                        }
                     }
                 }
             }
@@ -1746,28 +1752,49 @@ final class InlineLayouter {
         }
 
         /**
-         * Places an overwide ruby column on successive lines if all levels can split together.
-         * 모든 수준을 동시에 나눌 수 있는 넓은 루비 열을 연속한 줄에 놓는다.
+         * Places a pending unit using only the simultaneous internal breaks of its ruby columns.
+         * 대기 단위의 루비 열에서 모든 수준이 동시에 나뉘는 내부 줄바꿈을 사용해 배치한다.
          * @return whether the pending unit was placed as fragments / 대기 단위를 여러 조각으로 놓았는지 여부
          */
         boolean placeRubyFragments() {
-            if (probe || unit.size() != 1) {
+            if (probe || rubyCuts != null) {
                 return false;
             }
-            Piece piece = unit.get(0);
-            if (piece.kind != InlineItem.Kind.ATOMIC || piece.box.ruby == null) {
-                return false;
-            }
-            List<LayoutBox> fragments = piece.box.ruby.fragments(bl, piece.box, availW - x, piece.w);
-            if (fragments == null) {
-                return false;
-            }
-            // 끝 조각을 제외하고 각 기반과 대응한 주석을 놓은 줄은 소프트 줄바꿈으로 닫는다.
-            for (int i = 0; i < fragments.size(); i++) {
-                addToLine(atomicPiece(piece.seg, fragments.get(i)));
-                if (i + 1 < fragments.size()) {
-                    endLine(false, false);
+            int pendingStart = 0;
+            double prefix = 0;
+            double remaining = unitW - unitTrail;
+            // 열 사이의 금지 경계에서는 조각을 내보내지 않고 분리할 수 있는 루비 열 안을 찾는다.
+            for (int i = 0; i < unit.size(); i++) {
+                Piece piece = unit.get(i);
+                RubyLayout ruby = piece.kind == InlineItem.Kind.ATOMIC ? piece.box.ruby : null;
+                double room = availW - x - prefix;
+                List<LayoutBox> fragments = ruby == null || piece.w <= EPS || remaining <= room + EPS ? null
+                        : ruby.fragments(bl, piece.box, Math.min(room, piece.w - 1), piece.w);
+                remaining -= piece.w;
+                if (fragments == null || ((lineContent || prefix > EPS) && fragments.get(0).ruby.edgeWidth(bl) > room + EPS)) {
+                    prefix += piece.w;
+                    continue;
                 }
+                // 첫 조각이 현재 줄에 들어가면 앞서 대기하던 인라인 조각부터 놓는다.
+                for (int j = pendingStart; j < i; j++) {
+                    addToLine(unit.get(j));
+                }
+                // 끝 조각 뒤에서는 줄을 닫지 않아 다음 루비 열의 금지 경계를 보존한다.
+                for (int j = 0; j < fragments.size(); j++) {
+                    addToLine(atomicPiece(piece.seg, fragments.get(j)));
+                    if (j + 1 < fragments.size()) {
+                        endLine(false, false);
+                    }
+                }
+                pendingStart = i + 1;
+                prefix = 0;
+            }
+            if (pendingStart == 0) {
+                return false;
+            }
+            // 분리한 열 다음의 대기 조각은 마지막 루비 조각과 같은 줄에 붙인다.
+            for (int i = pendingStart; i < unit.size(); i++) {
+                addToLine(unit.get(i));
             }
             return true;
         }

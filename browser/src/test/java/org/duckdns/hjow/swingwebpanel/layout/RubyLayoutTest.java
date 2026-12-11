@@ -352,6 +352,31 @@ public final class RubyLayoutTest {
         Check.same(readings.get(1), result.getBoxes(atom).get(0).getParent().getParent(), "the intact inline block stays on the matched middle line");
     }
 
+    /** Checks that a ruby may start in the remaining space of a nonempty line. 루비가 내용이 있는 줄의 남은 공간에서 시작할 수 있는지 확인한다. */
+    public void testParallelWrapAfterInlineText() {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;width:100px'><span id='lead'>X</span> "
+                + "<ruby><rb id='base' style='white-space:normal'>alpha bravo</rb>"
+                + "<rt style='white-space:normal;font-size:12px'>read word</rt></ruby></div>", 300);
+        List<LayoutBox> bases = result.getBoxes(LayoutTestSupport.box(result, "base").getNode());
+        Check.equal(2, bases.size(), "the ruby is split across two lines");
+        Check.same(LayoutTestSupport.box(result, "lead").getParent(), bases.get(0).getParent().getParent(),
+                "the first base fragment fits after the existing inline text");
+        Check.isTrue(bases.get(0).getParent().getParent() != bases.get(1).getParent().getParent(), "the continuation moves to the next line");
+    }
+
+    /** Checks internal wrapping before a base that must stay on the same line as the end of its neighbor. 끝과 다음 기반이 붙어 있는 루비 열의 내부 줄바꿈을 확인한다. */
+    public void testParallelWrapWithJoinedColumn() {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;width:76px'><ruby>"
+                + "<rb id='base' style='white-space:normal'>alpha bravo</rb><rt style='white-space:normal;font-size:12px'>read word</rt>"
+                + "<rb id='next'>Z</rb><rt id='reading'>Z</rt></ruby></div>", 300);
+        List<LayoutBox> bases = result.getBoxes(LayoutTestSupport.box(result, "base").getNode());
+        LayoutBox next = LayoutTestSupport.box(result, "next");
+        Check.equal(2, bases.size(), "the first column can split inside its base and annotation");
+        Check.same(next.getParent().getParent(), bases.get(1).getParent().getParent(), "the base remains with the end of the previous column");
+        Check.isTrue(next.getX() > bases.get(1).getX(), "the next base follows the end fragment");
+        Check.same(next.getParent(), LayoutTestSupport.box(result, "reading").getParent(), "the next base keeps its reading");
+    }
+
     /**
      * Verifies synchronized fragments for a base and two annotation levels. 기반과 두 주석 수준의 조각이 함께 배치되는지 확인한다.
      * @param size dimensions and writing mode of the surrounding block / 주변 블록의 치수와 쓰기 모드
