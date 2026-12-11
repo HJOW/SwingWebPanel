@@ -86,6 +86,12 @@ JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통
 - 시험: `LegacyFormCompatTest` 7(Document 폼 컬렉션, Document 이름 프로퍼티, 라이브와 가리지 않음, 컨트롤 name/id, window 이름 접근, input type, isindex) + `ImageButtonIntegrationTest` 2. JS 전체(`org.duckdns.hjow.swingwebpanel.js`) 943건 통과(전역 객체 변경 후).
 - 한계: **`input type=image` 의 `src` 그림을 읽지도 그리지도 않는다**(`ImageLoads` 가 `img` 만 추적하고 `ControlPainter` 가 이미지 버튼을 대체 텍스트 단추로 그린다). 좌표 제출은 클릭의 `offsetX/offsetY` 를 쓴다. `document.all`, `document.layers`, `window.event` 같은 IE/Netscape 비표준은 없다.
 
+### P35-07-c1 모달 외부 입력 제한 (2026-12-12)
+
+`Document`의 맨 위 모달 밖 요소를 포커스 후보와 포인터 히트에서 제외한다. 배경막의 포인터 처리가 비활성화되어도 모달 아래 버튼으로 입력이 통과하지 않는다. 배경막에서 포인터를 떼며 모달이 닫힐 때 뒤따르는 클릭은 해당 대화상자에 전달한다. 활성 모달이 프레임을 가린 경우 키 입력은 해당 상위 문서가 받는다.
+
+JRE 6u45에서 `DialogInteractionTest` 5건과 히트·포인터·배경막 회귀 34건, 실제 창의 포커스 회귀를 포함한 포커스 15건이 통과했다.
+
 ### P35-07-b2 dialog 바깥 포인터 닫기 (2026-12-12)
 
 HTML Living Standard의 대화상자 바깥 포인터 절차를 적용했다. 열린 대화상자를 기준으로 포인터를 누른 곳과 뗀 곳을 비교한다. 같은 바깥 영역인 경우 `closedby=any`인 마지막 대화상자에 닫기를 요청한다. 모달의 배경막은 이벤트를 모달 요소에 전달하지만 위치는 바깥으로 판정한다. `cancel`을 취소하면 열린 상태를 유지한다. 스크립트 없는 비모달 마크업과 실제 Swing 포인터 입력을 JRE 6u45의 `DialogInteractionTest` 4건 및 포인터 회귀 12건으로 확인했다. [HTML의 대화상자 바깥 조작](https://html.spec.whatwg.org/multipage/interactive-elements.html#light-dismiss-open-dialogs)

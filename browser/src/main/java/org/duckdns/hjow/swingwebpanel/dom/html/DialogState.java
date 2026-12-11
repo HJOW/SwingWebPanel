@@ -31,6 +31,14 @@ public final class DialogState {
         return null;
     }
 
+    /** Checks whether a modal dialog blocks this element. / 모달 대화상자가 이 요소의 조작을 막는지 확인한다.
+     * @param element possible input or focus target / 입력 또는 포커스 대상 후보
+     * @return true when outside the active modal / 활성 모달 밖에 있으면 true */
+    public static boolean blocks(Element element) {
+        Element modal = element.getOwnerDocument().getBlockingDialog();
+        return modal != null && !modal.contains(element);
+    }
+
     /** Gets the computed close policy, including the modal default. / 모달 기본값을 포함한 닫기 정책을 구한다.
      * @param dialog HTML dialog / HTML 대화상자
      * @return any, closerequest or none / any, closerequest, none 중 하나 */

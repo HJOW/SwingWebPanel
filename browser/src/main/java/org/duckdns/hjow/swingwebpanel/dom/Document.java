@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
 
 /**
  * A document: the root of a DOM tree and the factory of its nodes (DOM Standard <code>Document</code>). It also holds the state shared
@@ -860,6 +861,19 @@ public class Document extends Node {
      */
     public synchronized boolean isInTopLayer(Element e) {
         return e != null && e.isConnected() && topLayer.contains(e);
+    }
+
+    /** Returns the modal blocking the rest of this document. / 문서의 나머지 조작을 막는 모달을 반환한다.
+     * @return the top modal dialog or null / 맨 위 모달 대화상자. 없으면 null */
+    public synchronized Element getBlockingDialog() {
+        // 최상위 계층의 위쪽부터 아직 연결된 모달을 찾는다.
+        for (int i = topLayer.size() - 1; i >= 0; i--) {
+            Element dialog = topLayer.get(i);
+            if (dialog.isConnected() && dialog.getOwnerDocument() == this && DialogState.isDialog(dialog)) {
+                return dialog;
+            }
+        }
+        return null;
     }
 
     /**

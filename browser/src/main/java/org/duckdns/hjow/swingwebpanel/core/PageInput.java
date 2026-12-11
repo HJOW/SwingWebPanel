@@ -6,6 +6,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionListener;
 import java.awt.event.MouseWheelEvent;
 import java.awt.event.MouseWheelListener;
+import java.lang.ref.WeakReference;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
@@ -79,6 +80,9 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     private int downButtons;
     /** The element on which a button went down and has not come up yet (for <code>:active</code>); used on the document queue only. / 버튼이 눌린 채 아직 떼지 않은 요소(<code>:active</code> 용). 문서 큐에서만 쓴다. */
     private Element pressedElement;
+
+    /** The backdrop of a just-dismissed modal still owns the click of that gesture. / 방금 닫힌 모달 배경막이 같은 조작의 클릭 대상을 유지한다. */
+    private WeakReference<Element> dismissedBackdrop;
     /** Hovered DOM link identity, compared only on the EDT. / EDT에서만 비교하는 호버 DOM 링크 동일성. */
     private Element hoveredLink;
     /** Hovered absolute address, read only on the EDT. / EDT에서만 읽는 호버 절대 주소. */
@@ -454,8 +458,11 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                     return;
                 }
                 Located loc = locate(snapshot, page, x, y);
-                Element target = loc.hit.getElement();
-                final Element link = loc.hit.getLink();
+                Element modal = dismissedBackdrop == null ? null : dismissedBackdrop.get();
+                dismissedBackdrop = null;
+                boolean useModal = modal != null && modal.isConnected() && loc.doc != null && loc.doc.getDocument() == modal.getOwnerDocument();
+                Element target = useModal ? modal : loc.hit.getElement();
+                Element link = useModal ? null : loc.hit.getLink();
                 // 프레임의 스크롤바 위의 클릭은 스크롤바가 처리하며 문서에는 전달되지 않는다.
                 if (target == null || loc.bar != FrameContext.BAR_NONE) {
                     return;
@@ -1283,6 +1290,9 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                     return;
                 }
                 Located loc = locate(snapshot, page, pointer.x, pointer.y);
+                if ("mousedown".equals(type)) {
+                    dismissedBackdrop = null;
+                }
                 // 이 이벤트 전에 눌려 있던 버튼을 기억하고 새 상태를 기록한다(포인터 이벤트의 pointerdown/pointerup 판정과 캡처 서비스가 쓴다).
                 final int before = downButtons;
                 downButtons = pointer.buttons();
@@ -1416,13 +1426,17 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         Element inside = DialogState.nearestOpen(target);
         // 모달 배경막은 자기 대화상자를 이벤트 대상으로 노출하지만 실제로는 대화상자 바깥이다.
         if (inside == target && document.isInTopLayer(target)
-                && (hit.getBox() != null && "backdrop".equals(hit.getBox().getPseudo()) || !target.contains(hit.getElement()))) {
+                && (hit.getBox() == null || "backdrop".equals(hit.getBox().getPseudo()) || !target.contains(hit.getElement()))) {
             inside = null;
         }
         if (down) {
             document.beginDialogPointer(inside);
         } else if (document.finishDialogPointer(inside)) {
-            requestDialogClose(snapshot, document, true);
+            Element modal = document.getBlockingDialog();
+            if (requestDialogClose(snapshot, document, true) && modal == target && !modal.hasAttributeNS(null, "open")) {
+                // 포인터를 뗄 때 배경막이 사라져도 원래 그 조작의 클릭을 뒤쪽 문서에 전달하지 않는다.
+                dismissedBackdrop = new WeakReference<Element>(modal);
+            }
         }
     }
 
@@ -1591,7 +1605,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      */
     private Element pointerTarget(Element hit) {
         Element captured = pointers.getOverride();
-        return captured != null && captured.isConnected() ? captured : hit;
+        return captured != null && captured.isConnected() && !DialogState.blocks(captured) ? captured : hit;
     }
 
     /**

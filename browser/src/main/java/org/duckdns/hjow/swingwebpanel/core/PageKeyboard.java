@@ -15,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
 import org.duckdns.hjow.swingwebpanel.dom.KeyboardEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
+import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 
 /**
@@ -471,6 +472,16 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         HtmlPageDocument top = (HtmlPageDocument) snapshot.getDocument();
         FrameSet roots = top.frames();
         FrameContext focused = roots == null ? null : roots.focusedFrame();
+        Document blockedAt = null;
+        // 포커스를 가진 프레임의 조상 문서가 모달로 그 프레임을 가리면 해당 조상 문서가 키를 받는다.
+        for (FrameContext frame = focused; frame != null; frame = frame.owner.owner) {
+            if (DialogState.blocks(frame.element)) {
+                blockedAt = frame.element.getOwnerDocument();
+            }
+        }
+        if (blockedAt != null) {
+            return blockedAt;
+        }
         HtmlPageDocument focusedPage = focused == null ? null : focused.page();
         // 프레임 안을 클릭한 뒤에는 키보드 입력을 그 프레임의 문서가 받는다.
         return focusedPage != null && focusedPage.getDocument() != null ? focusedPage.getDocument() : top.getDocument();
@@ -501,6 +512,10 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
      */
     private static Element focusedOrBody(Document doc) {
         Element target = FocusManager.getFocused(doc);
+        Element modal = doc.getBlockingDialog();
+        if (modal != null && !modal.contains(target)) {
+            return modal;
+        }
         if (target == null) {
             // 포커스를 가진 요소가 없으면 키 이벤트는 body(없으면 문서 요소)로 간다.
             org.duckdns.hjow.swingwebpanel.dom.ElementCollection bodies = doc.getElementsByTagName("body");

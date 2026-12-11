@@ -132,8 +132,9 @@ public final class HitTester {
      */
     public HitResult hit(double docX, double docY, int scrollX, int scrollY) {
         LayoutBox box = layout.boxAt(docX, docY, scrollX, scrollY);
+        Element modal = blockingDialog();
         if (box == null) {
-            return new HitResult(null, null, null, null, null, -1);
+            return new HitResult(null, modal, null, null, null, -1);
         }
         Node node = null;
         LayoutBox b = box;
@@ -145,6 +146,10 @@ public final class HitTester {
             node = b.getNode();
         }
         Element element = node instanceof Element ? (Element) node : (node == null ? null : node.getParentElement());
+        // 배경막의 pointer-events가 꺼져도 모달 뒤쪽의 링크와 컨트롤에는 포인터가 닿지 않는다.
+        if (modal != null && !modal.contains(element)) {
+            return new HitResult(null, modal, null, null, null, -1);
+        }
         Node textNode = null;
         int offset = -1;
         if (box.getType() == LayoutBox.Type.TEXT && node != null && !(node instanceof Element)) {
@@ -178,6 +183,15 @@ public final class HitTester {
             href = resolve(link.getOwnerDocument(), link.getAttribute("href"));
         }
         return new HitResult(box, element, link, href, textNode, offset);
+    }
+
+    /** Finds the active modal in the document described by this layout. / 이 배치의 문서에서 활성 모달을 찾는다.
+     * @return the modal when interaction is restricted, otherwise null / 조작이 제한되면 모달. 아니면 null */
+    private Element blockingDialog() {
+        LayoutBox root = layout.getRoot();
+        Node node = root == null ? null : root.getNode();
+        Document doc = node instanceof Document ? (Document) node : node == null ? null : node.getOwnerDocument();
+        return doc == null ? null : doc.getBlockingDialog();
     }
 
     /**

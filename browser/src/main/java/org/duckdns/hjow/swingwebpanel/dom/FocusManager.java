@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
+import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
 
 /**
  * The focus of a document (HTML Standard, "focus"): which elements can have the focus, the order of the Tab key, moving the focus
@@ -60,7 +61,7 @@ public final class FocusManager {
      * @return true if it can have the focus / 포커스를 가질 수 있으면 true
      */
     public static boolean isFocusable(Element e) {
-        if (e == null || !e.isConnected()) {
+        if (e == null || !e.isConnected() || DialogState.blocks(e)) {
             return false;
         }
         boolean html = Namespaces.HTML.equals(e.getNamespaceURI());

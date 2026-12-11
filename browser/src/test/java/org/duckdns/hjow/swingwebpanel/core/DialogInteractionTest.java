@@ -116,6 +116,42 @@ public final class DialogInteractionTest {
         }
     }
 
+    /** Blocks background focus and clicks even when the backdrop cannot receive pointer events. / 배경막의 포인터 이벤트를 꺼도 바깥 포커스와 클릭을 막는다.
+     * @throws Exception on failure / 실패 시 */
+    public void testModalBlocksBackgroundFocusAndClicks() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setContent(dialogPage("<style id=back></style><button id=b style='position:absolute;left:80px;top:10px;width:50px'>bg</button>"
+                    + "<dialog id=d closedby=none>content</dialog>")
+                    + "<script>var d=document.getElementById('d'),b=document.getElementById('b'),clicks=0;"
+                    + "b.onclick=function(){clicks++;};d.showModal();document.title='ready';"
+                    + "addEventListener('message',function(e){if(e.data==='nohit')document.getElementById('back').textContent="
+                    + "'dialog::backdrop{pointer-events:none}';if(e.data==='any')d.closedBy='any';"
+                    + "if(e.data==='focus')b.focus();document.title=e.data+':'+d.open+':'+clicks+':'"
+                    + "+(document.elementFromPoint(100,20)===d)+':'+(document.activeElement===b);});</script>", "text/html");
+            awaitTitle(panel, "ready");
+            awaitPixel(panel, 0xFF0000);
+            pointer(panel, 100, 20, 100, 20);
+            panel.postMessage("focus");
+            awaitTitle(panel, "focus:true:0:true:false");
+            panel.postMessage("nohit");
+            awaitTitle(panel, "nohit:true:0:true:false");
+            pointer(panel, 100, 20, 100, 20);
+            panel.postMessage("focus");
+            awaitTitle(panel, "focus:true:0:true:false");
+            panel.postMessage("any");
+            awaitTitle(panel, "any:true:0:true:false");
+            pointer(panel, 100, 20, 100, 20);
+            panel.postMessage("closed");
+            awaitTitle(panel, "closed:false:0:false:false");
+            pointer(panel, 100, 20, 100, 20);
+            panel.postMessage("focus");
+            awaitTitle(panel, "focus:false:1:false:true");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /** Provides a known rectangle for a dialog over a white page. / 흰 페이지 위 대화상자의 위치와 크기를 고정한다.
      * @param dialog HTML dialog markup / HTML 대화상자 마크업
      * @return the test page / 시험 페이지 */
@@ -140,6 +176,9 @@ public final class DialogInteractionTest {
                 panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, now, MouseEvent.BUTTON1_DOWN_MASK,
                         startX, startY, 1, false, MouseEvent.BUTTON1));
                 panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, now, 0, endX, endY, 1, false, MouseEvent.BUTTON1));
+                if (startX == endX && startY == endY) {
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, now, 0, endX, endY, 1, false, MouseEvent.BUTTON1));
+                }
             }
         });
     }
