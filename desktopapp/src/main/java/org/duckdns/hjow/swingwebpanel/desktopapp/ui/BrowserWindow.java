@@ -14,6 +14,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -53,7 +54,7 @@ import org.duckdns.hjow.swingwebpanel.desktopapp.model.ZoomSteps;
  * 모음, 상태 표시줄은 활성 탭의 상태를 보인다. 탭마다 자기 페이지가 있다. 탭을 닫으면 그 페이지를 폐기하고, 마지막 탭을 닫으면 창을 닫으며, 창을
  * 닫으면 모든 페이지를 폐기하고 응용 프로그램에 알린다. 이벤트 디스패치 스레드에서 쓴다.
  */
-public final class BrowserWindow extends JFrame implements NavigationBar.Actions, BrowserTab.Listener, Settings.Listener, FindBar.Actions {
+public final class BrowserWindow extends JFrame implements NavigationBar.Actions, BrowserTab.MenuListener, Settings.Listener, FindBar.Actions {
 
     /** Serialization version. / 직렬화 버전. */
     private static final long serialVersionUID = 1L;
@@ -106,8 +107,8 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
     /** The source window that was opened last, kept for the tests. / 마지막으로 연 원본 창. 시험을 위해 보관한다. */
     private transient SourceWindow lastSourceWindow;
 
-    /** The context menu that was built last, kept for the tests. / 마지막으로 만든 문맥 메뉴. 시험을 위해 보관한다. */
-    private transient JPopupMenu lastContextMenu;
+    /** Observes the last built menu without retaining its commands and document. / 명령과 문서를 붙잡지 않고 마지막 메뉴를 관찰한다. */
+    private transient WeakReference<JPopupMenu> lastContextMenu;
 
     /** The largest number of bookmarks that a folder opens in tabs without asking. / 묻지 않고 폴더가 탭으로 여는 북마크의 최대 개수. */
     private static final int OPEN_ALL_WITHOUT_ASKING = 10;
@@ -534,15 +535,29 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
      * @param y    the vertical position in the component of the page / 페이지 컴포넌트 안의 세로 위치
      */
     public void contextMenuRequested(BrowserTab tab, String link, int x, int y) {
-        if (closed) {
-            return;
-        }
-        JPopupMenu menu = contextMenu(tab, link);
-        lastContextMenu = menu;
+        JPopupMenu menu = buildContextMenu(tab, null, link);
         // 보이지 않는 창(시험)에서는 메뉴를 만들기만 한다.
-        if (tab.getPanel().isShowing()) {
+        if (menu != null && tab.getPanel().isShowing()) {
             menu.show(tab.getPanel(), x, y);
         }
+    }
+
+    /** Appends browser actions to a popup owned by the requesting page. / 요청한 페이지가 소유한 팝업에 브라우저 동작을 덧붙인다.
+     * @param tab requesting tab / 요청한 탭
+     * @param authorMenu author popup or null / 작성자 팝업 또는 null
+     * @param link requested link address or null / 요청 대상 링크 주소 또는 null
+     * @return combined or default popup, or null when the window is closed / 결합한 팝업이나 기본 팝업. 창이 닫히면 null */
+    public JPopupMenu buildContextMenu(BrowserTab tab, JPopupMenu authorMenu, String link) {
+        if (closed) {
+            return null;
+        }
+        JPopupMenu menu = authorMenu == null ? new JPopupMenu() : authorMenu;
+        if (menu.getComponentCount() != 0) {
+            menu.addSeparator();
+        }
+        contextMenu(menu, tab, link);
+        lastContextMenu = new WeakReference<JPopupMenu>(menu);
+        return menu;
     }
 
     /**
@@ -553,7 +568,7 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
      * @return the menu, or null if none was asked for yet / 메뉴. 아직 요청이 없었으면 null
      */
     JPopupMenu getLastContextMenu() {
-        return lastContextMenu;
+        return lastContextMenu == null ? null : lastContextMenu.get();
     }
 
     /**
@@ -569,7 +584,15 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
      *         <code>forward</code>, <code>reload</code>, <code>copy</code>, <code>select-all</code> 이다
      */
     JPopupMenu contextMenu(final BrowserTab tab, final String link) {
-        JPopupMenu menu = new JPopupMenu();
+        return contextMenu(new JPopupMenu(), tab, link);
+    }
+
+    /** Appends the normal commands to a supplied menu. / 받은 메뉴에 기본 명령을 덧붙인다.
+     * @param menu popup receiving the commands / 명령을 받을 팝업
+     * @param tab requesting tab / 요청한 탭
+     * @param link requested link address or null / 요청 대상 링크 주소 또는 null
+     * @return the populated popup / 항목이 채워진 팝업 */
+    private JPopupMenu contextMenu(JPopupMenu menu, final BrowserTab tab, final String link) {
         final SwingWebPanel panel = tab.getPanel();
         if (link != null && link.length() > 0) {
             menu.add(contextItem("open-link-tab", Texts.of("Open link in new tab", "새 탭에서 링크 열기"), true, new Runnable() {

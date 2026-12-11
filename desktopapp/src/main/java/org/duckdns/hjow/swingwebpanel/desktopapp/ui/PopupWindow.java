@@ -11,6 +11,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import javax.swing.BorderFactory;
 import javax.swing.JDialog;
+import javax.swing.JPopupMenu;
 import javax.swing.JTextField;
 import javax.swing.WindowConstants;
 import org.duckdns.hjow.swingwebpanel.WindowRequest;
@@ -26,7 +27,7 @@ import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
  * 도구 모음, 메뉴는 없다. 페이지가 그것을 연 브라우저 창에 속한 비모달 대화 상자이므로 그 창 위에 머물고 그 창과 함께 닫힌다. 팝업의 페이지가
  * 요청하는 것(또 다른 창, 문맥 메뉴)은 그 브라우저 창으로 간다. 이벤트 디스패치 스레드에서 쓴다.
  */
-final class PopupWindow extends JDialog implements BrowserTab.Listener {
+final class PopupWindow extends JDialog implements BrowserTab.MenuListener {
 
     /** Serialization version. / 직렬화 버전. */
     private static final long serialVersionUID = 1L;
@@ -232,6 +233,15 @@ final class PopupWindow extends JDialog implements BrowserTab.Listener {
      */
     public void contextMenuRequested(BrowserTab source, String link, int x, int y) {
         owner.contextMenuRequested(source, link, x, y);
+    }
+
+    /** Gets the same combined context menu used in the owning browser window. / 소유 브라우저 창과 같은 결합 컨텍스트 메뉴를 구한다.
+     * @param source requesting tab / 요청한 탭
+     * @param authorMenu author popup or null / 작성자 팝업 또는 null
+     * @param link requested link address or null / 요청 대상 링크 주소 또는 null
+     * @return menu to show in the popup window / 팝업 창에서 표시할 메뉴 */
+    public JPopupMenu buildContextMenu(BrowserTab source, JPopupMenu authorMenu, String link) {
+        return owner.buildContextMenu(source, authorMenu, link);
     }
 
     /**

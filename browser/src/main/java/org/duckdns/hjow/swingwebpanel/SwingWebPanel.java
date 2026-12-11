@@ -770,11 +770,12 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         input = new PageInput(this, session, view, links, new PageInput.ContextMenuHost() {
             /** Supplies the host's popup to the EDT for display. / EDT에서 표시할 호스트의 팝업을 제공한다.
              * @param authorMenu author's popup, or null / 작성자 팝업 또는 null
+             * @param link requested link address or null / 요청 대상 링크 주소 또는 null
              * @param x component x / 컴포넌트 x
              * @param y component y / 컴포넌트 y
              * @return final popup or null / 최종 팝업 또는 null */
-            public JPopupMenu createContextMenu(JPopupMenu authorMenu, int x, int y) {
-                return SwingWebPanel.this.createContextMenu(authorMenu, x, y);
+            public JPopupMenu createContextMenu(JPopupMenu authorMenu, String link, int x, int y) {
+                return SwingWebPanel.this.createContextMenu(authorMenu, link, x, y);
             }
         });
         internalListeners.add(input);
@@ -1002,6 +1003,19 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      * @return the popup to show, or null / 표시할 팝업 또는 null */
     protected JPopupMenu createContextMenu(JPopupMenu authorMenu, int x, int y) {
         return authorMenu;
+    }
+
+    /** Supplies the host's popup with the link hit by the pointer or containing the focused element.
+     * The default delegates to {@link #createContextMenu(JPopupMenu, int, int)}.
+     * <p>포인터가 맞힌 링크 또는 포커스된 요소를 포함한 링크와 함께 호스트의 팝업을 제공한다.
+     * 기본 구현은 {@link #createContextMenu(JPopupMenu, int, int)}에 위임한다.
+     * @param authorMenu author's popup, or null / 작성자 팝업 또는 null
+     * @param link link address, or null / 링크 주소 또는 null
+     * @param x component x in Swing pixels / Swing 픽셀의 컴포넌트 x
+     * @param y component y in Swing pixels / Swing 픽셀의 컴포넌트 y
+     * @return the popup to show, or null / 표시할 팝업 또는 null */
+    protected JPopupMenu createContextMenu(JPopupMenu authorMenu, String link, int x, int y) {
+        return createContextMenu(authorMenu, x, y);
     }
 
     /**

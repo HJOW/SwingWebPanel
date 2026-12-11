@@ -2,10 +2,13 @@ package org.duckdns.hjow.swingwebpanel.desktopapp.ui;
 
 import java.awt.Dialog;
 import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.core.PageKeyboard;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.Settings;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -309,6 +312,19 @@ public class PopupsTest extends WindowCase {
         return null;
     }
 
+    /** Waits for the asynchronous document request to produce a Swing popup. / 비동기 문서 요청이 Swing 팝업을 만들 때까지 기다린다.
+     * @param previous prior popup or null / 이전 팝업 또는 null
+     * @throws Exception on failure / 실패 시 */
+    private void awaitMenu(final JPopupMenu previous) throws Exception {
+        await(new TestPages.Condition() {
+            /** Checks the latest popup on the EDT. / EDT에서 마지막 팝업을 확인한다. */
+            public boolean holds() {
+                JPopupMenu latest = window.getLastContextMenu();
+                return latest != null && latest != previous;
+            }
+        }, "the document request builds a new desktop context menu");
+    }
+
     /**
      * Waits until the window has a number of tabs.
      * <p>
@@ -416,6 +432,7 @@ public class PopupsTest extends WindowCase {
             }
         }, "the tab knows the link under the mouse");
         mouse(panel, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON3, InputEvent.BUTTON3_MASK, true);
+        awaitMenu(null);
         final JPopupMenu[] menus = new JPopupMenu[1];
         onEdt(new Runnable() {
             /** Uses the context menu of the link. / 링크의 문맥 메뉴를 쓴다. */
@@ -450,6 +467,7 @@ public class PopupsTest extends WindowCase {
             }
         }, "the tab forgets the link when the mouse leaves it");
         mouse(panel, MouseEvent.MOUSE_PRESSED, 5, MouseEvent.BUTTON3, InputEvent.BUTTON3_MASK, true);
+        awaitMenu(menus[0]);
         onEdt(new Runnable() {
             /** Looks at the context menu of the page. / 페이지의 문맥 메뉴를 본다. */
             public void run() {
@@ -457,6 +475,88 @@ public class PopupsTest extends WindowCase {
                 Check.isTrue(menu != menus[0], "a new menu was built");
                 Check.isTrue(item(menu, "open-link-tab") == null, "away from a link the menu has no link items");
                 Check.notNull(item(menu, "reload"), "but the commands of the page");
+                menu.setVisible(false);
+            }
+        });
+    }
+
+    /** Shares one popup between author and browser commands and still offers browser commands when the author cancels.
+     * 작성자 명령과 브라우저 명령을 팝업 하나에 묶고 작성자가 취소해도 브라우저 명령을 제공한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAuthorAndBrowserContextCommands() throws Exception {
+        if (skipped()) {
+            return;
+        }
+        startPages();
+        pages.serve("/menu", "<!doctype html><title>menu</title><style>body{margin:0}a{display:block;height:40px}</style>"
+                + "<a id=link href=/target contextmenu=author>context link</a><menu id=author type=context onshow='if(window.blockMenu)event.preventDefault()'>"
+                + "<menuitem label='Author command' onclick=\"document.title='selected'\"></menu>" + RUNNER);
+        final SwingWebPanel panel = window.getPanel();
+        final JPopupMenu[] last = new JPopupMenu[1];
+        onEdt(new Runnable() {
+            /** Shows the desktop window off the test display. / 시험 화면 밖에 데스크톱 창을 표시한다. */
+            public void run() {
+                showOffScreen();
+            }
+        });
+        mouse(panel, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON3, InputEvent.BUTTON3_MASK, true);
+        awaitMenu(null);
+        onEdt(new Runnable() {
+            /** Checks the default menu of the blank page and navigates. / 빈 페이지의 기본 메뉴를 확인하고 이동한다. */
+            public void run() {
+                last[0] = window.getLastContextMenu();
+                Check.notNull(item(last[0], "reload"), "blank document has browser actions");
+                last[0].setVisible(false);
+                window.navigate(base + "/menu");
+            }
+        });
+        awaitTitle(panel, "menu", "the author menu page loaded");
+        await(new TestPages.Condition() {
+            /** Waits until painting finds the link before performing an unhovered pointer request. / 호버 없이 요청하기 전에 링크 배치를 기다린다. */
+            public boolean holds() {
+                return panel.getProgress() == 100;
+            }
+        }, "menu page rendered");
+        mouse(panel, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON3, InputEvent.BUTTON3_MASK, true);
+        awaitMenu(last[0]);
+        onEdt(new Runnable() {
+            /** Selects the first author item in the combined popup. / 결합 팝업의 첫 작성자 항목을 선택한다. */
+            public void run() {
+                JPopupMenu menu = window.getLastContextMenu();
+                last[0] = menu;
+                Check.same(panel, menu.getInvoker(), "one popup belongs to the panel");
+                Check.equal("Author command", ((JMenuItem) menu.getComponent(0)).getText(), "author items come first");
+                Check.notNull(item(menu, "open-link-tab"), "pointer hit supplies link even without hover notifications");
+                Check.notNull(item(menu, "reload"), "browser commands remain in the same popup");
+                menu.setVisible(false);
+                ((JMenuItem) menu.getComponent(0)).doClick(0);
+            }
+        });
+        awaitTitle(panel, "selected", "author selection reached the document");
+        run(panel, "window.blockMenu=true;document.getElementById('link').focus();document.title='focus'");
+        awaitTitle(panel, "focus", "the link received document focus");
+        onEdt(new Runnable() {
+            /** Opens the menu of the focused link through the installed key listener. / 설치된 키 리스너로 포커스 링크의 메뉴를 연다. */
+            public void run() {
+                long now = System.currentTimeMillis();
+                // 화면 밖 창의 키를 실제 포커스 관리자 대신 등록된 리스너로 보낸다.
+                for (KeyListener listener : panel.getKeyListeners()) {
+                    if (listener instanceof PageKeyboard) {
+                        listener.keyPressed(new KeyEvent(panel, KeyEvent.KEY_PRESSED, now, InputEvent.SHIFT_DOWN_MASK,
+                                KeyEvent.VK_F10, KeyEvent.CHAR_UNDEFINED));
+                        listener.keyReleased(new KeyEvent(panel, KeyEvent.KEY_RELEASED, now + 1, InputEvent.SHIFT_DOWN_MASK,
+                                KeyEvent.VK_F10, KeyEvent.CHAR_UNDEFINED));
+                    }
+                }
+            }
+        });
+        awaitMenu(last[0]);
+        onEdt(new Runnable() {
+            /** Checks that only browser commands survived the author's cancellation. / 작성자 취소 뒤에 브라우저 명령만 남았는지 확인한다. */
+            public void run() {
+                JPopupMenu menu = window.getLastContextMenu();
+                Check.same(item(menu, "open-link-tab"), menu.getComponent(0), "canceled author menu leaves focused link commands first");
+                Check.notNull(item(menu, "reload"), "author can cancel its menu and browser commands remain");
                 menu.setVisible(false);
             }
         });

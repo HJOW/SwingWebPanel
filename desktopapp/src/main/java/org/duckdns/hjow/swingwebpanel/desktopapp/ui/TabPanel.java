@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.desktopapp.ui;
 
 import java.io.File;
+import javax.swing.JPopupMenu;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.WindowRequest;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
@@ -94,6 +95,17 @@ final class TabPanel extends SwingWebPanel {
             }
         }
         return super.getDownloadDirectory();
+    }
+
+    /** Asks the bound tab to combine author and browser context commands. / 연결된 탭에 작성자 명령과 브라우저 컨텍스트 명령의 결합을 요청한다.
+     * @param authorMenu author popup or null / 작성자 팝업 또는 null
+     * @param link requested link address or null / 요청 대상 링크 주소 또는 null
+     * @param x component x / 컴포넌트 x
+     * @param y component y / 컴포넌트 y
+     * @return the popup to display / 표시할 팝업 */
+    protected JPopupMenu createContextMenu(JPopupMenu authorMenu, String link, int x, int y) {
+        BrowserTab current = tab;
+        return current == null ? authorMenu : current.createContextMenu(authorMenu, link, x, y);
     }
 
     /**

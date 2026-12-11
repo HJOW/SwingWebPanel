@@ -48,10 +48,11 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     public interface ContextMenuHost {
         /** Receives the author's popup on the EDT and chooses the final popup. / EDT에서 작성자 팝업을 받고 최종 팝업을 고른다.
          * @param authorMenu author's entries, or null when unavailable or canceled / 작성자 항목. 없거나 취소되었으면 null
+         * @param link the requested link address or null / 요청 대상 링크 주소 또는 null
          * @param x component x in Swing pixels / Swing 픽셀의 컴포넌트 x
          * @param y component y in Swing pixels / Swing 픽셀의 컴포넌트 y
          * @return popup to display, or null / 표시할 팝업 또는 null */
-        JPopupMenu createContextMenu(JPopupMenu authorMenu, int x, int y);
+        JPopupMenu createContextMenu(JPopupMenu authorMenu, String link, int x, int y);
     }
 
     /** Swing event source and cursor owner. / Swing 이벤트 출처와 커서 소유자. */
@@ -1336,11 +1337,9 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         session.submitDocumentTask(new Runnable() {
             /** Dispatches the event on the document queue. / 문서 큐에서 이벤트를 전달한다. */
             public void run() {
-                RenderedPage page = view.getRenderedPage();
-                if (!current(snapshot) || page == null) {
+                if (!current(snapshot)) {
                     return;
                 }
-                Located loc = locate(snapshot, page, pointer.x, pointer.y);
                 boolean popup = withContext && pointer.popup;
                 // 플랫폼이 한 조작의 누름과 뗌을 모두 알릴 때에는 메뉴를 한 번만 요청한다.
                 if ("mousedown".equals(type)) {
@@ -1350,6 +1349,15 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                     popup = popup && !contextOnPress;
                     contextOnPress = false;
                 }
+                RenderedPage page = view.getRenderedPage();
+                if (page == null) {
+                    // 빈 페이지에는 DOM 대상이 없으므로 호스트가 제공하는 메뉴만 요청한다.
+                    if (popup) {
+                        requestEmptyContextMenu(snapshot, pointer.componentX, pointer.componentY);
+                    }
+                    return;
+                }
+                Located loc = locate(snapshot, page, pointer.x, pointer.y);
                 // 이 이벤트 전에 눌려 있던 버튼을 기억하고 새 상태를 기록한다(포인터 이벤트의 pointerdown/pointerup 판정과 캡처 서비스가 쓴다).
                 final int before = downButtons;
                 downButtons = pointer.buttons();
@@ -1483,7 +1491,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      * @param pointer device event / 장치 이벤트 */
     private void requestContextMenu(PageSnapshot snapshot, Element subject, Located loc, Pointer pointer) {
         contextMenu.request(snapshot, subject, pointerClick("contextmenu", pointer, loc, pointer.domButton(), 0),
-                pointer.componentX, pointer.componentY);
+                loc.hit.getHref(), pointer.componentX, pointer.componentY);
     }
 
     /** Opens a menu from the focused element on the document queue. / 문서 큐에서 포커스된 요소의 메뉴를 연다.
@@ -1493,6 +1501,16 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     void requestKeyboardContextMenu(PageSnapshot snapshot, Element target, boolean shift) {
         if (current(snapshot)) {
             contextMenu.requestFromKeyboard(snapshot, target, shift);
+        }
+    }
+
+    /** Requests only the host menu when no DOM target exists. / DOM 대상이 없을 때 호스트 메뉴를 요청한다.
+     * @param snapshot current page / 현재 페이지
+     * @param x component x / 컴포넌트 x
+     * @param y component y / 컴포넌트 y */
+    void requestEmptyContextMenu(PageSnapshot snapshot, int x, int y) {
+        if (current(snapshot)) {
+            contextMenu.request(snapshot, null, null, null, x, y);
         }
     }
 

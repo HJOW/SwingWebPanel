@@ -68,7 +68,21 @@ final class PageContextMenu implements PopupMenuListener {
         event.setModifiers(false, shift, false, false);
         event.setComposed(true);
         Point anchor = keyboardAnchor((HtmlPageDocument) snapshot.getDocument(), target);
-        request(snapshot, target, event, anchor.x, anchor.y);
+        request(snapshot, target, event, keyboardLink(target), anchor.x, anchor.y);
+    }
+
+    /** Resolves a link containing the focused target, if any. / 포커스 대상을 포함한 링크가 있으면 주소를 해석한다.
+     * @param target focused keyboard target / 키보드 포커스 대상
+     * @return resolved link or null / 링크 주소 또는 null */
+    private static String keyboardLink(Element target) {
+        // 포커스가 링크 내부에 있을 때 그 조상 링크를 컨텍스트 대상으로 사용한다.
+        for (Element element = target; element != null; element = element.getParentElement()) {
+            String name = element.getLocalName();
+            if (("a".equals(name) || "area".equals(name)) && element.hasAttribute("href")) {
+                return PageInput.resolve(element);
+            }
+        }
+        return null;
     }
 
     /** Maps the bottom-left of the focused box through enclosing frames into component pixels.
@@ -150,10 +164,11 @@ final class PageContextMenu implements PopupMenuListener {
      * DOM 이벤트를 전달한 뒤 고정된 항목과 Swing 컴포넌트 위치를 EDT로 보낸다.
      * @param snapshot the current top-level page / 현재 최상위 페이지
      * @param subject the requested element, if any / 요청 대상 요소. 없을 수 있음
-     * @param event user context menu event / 사용자의 컨텍스트 메뉴 이벤트
+     * @param event user context menu event, or null when there is no subject / 사용자의 컨텍스트 메뉴 이벤트. 대상이 없으면 null
+     * @param link requested link address, if any / 요청 대상 링크 주소. 없을 수 있음
      * @param x component x / 컴포넌트 x
      * @param y component y / 컴포넌트 y */
-    void request(final PageSnapshot snapshot, final Element subject, UiEvent event, final int x, final int y) {
+    void request(final PageSnapshot snapshot, final Element subject, UiEvent event, final String link, final int x, final int y) {
         final int version = generation.incrementAndGet();
         final long navigation = session.getNavigationCount();
         Element menu = null;
@@ -200,7 +215,7 @@ final class PageContextMenu implements PopupMenuListener {
                     });
                 }
                 dismiss();
-                JPopupMenu popup = host == null ? authorMenu : host.createContextMenu(authorMenu, x, y);
+                JPopupMenu popup = host == null ? authorMenu : host.createContextMenu(authorMenu, link, x, y);
                 // 오프스크린 호스트에서도 항목을 만들 수 있으나 화면에 떠 있을 때만 팝업을 연다.
                 if (popup != null && component.isShowing() && current(snapshot, navigation, version, owner, document)) {
                     displayed = popup;

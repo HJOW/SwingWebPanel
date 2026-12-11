@@ -662,6 +662,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 - 메뉴 키와 Shift+F10은 취소되지 않은 첫 `keydown`에서 포커스된 요소에 같은 요청을 보낸다. 이벤트의 `pointerId`는 -1, `pointerType`은 빈 문자열이다. 표시 위치는 포커스 상자의 왼쪽 아래를 프레임과 확대 배율에 맞춰 변환하며 뷰포트 안으로 제한한다.
 - 선택은 문서 큐에서 명령에 신뢰된 `click`을 보낸다. 취소하지 않은 체크박스와 라디오의 기본 동작을 적용한다. 메뉴가 다시 요청되거나 주 문서를 교체하면 이전 메뉴의 선택은 무효가 된다. 페이지 교체, `clean()`, `dispose()` 때 열린 팝업을 닫는다.
 - `protected JPopupMenu createContextMenu(JPopupMenu authorMenu, int x, int y)`를 EDT에서 부른다. `x`, `y`는 컴포넌트 기준 Swing 픽셀이다. 작성자 메뉴가 없거나 취소된 경우 `authorMenu`는 null이다. 기본 구현이 반환하는 작성자 팝업은 컴포넌트가 화면에 표시될 때 연다. 호스트는 자체 항목을 더하거나 자체 팝업을 반환할 수 있다.
+- `protected JPopupMenu createContextMenu(JPopupMenu authorMenu, String link, int x, int y)`는 포인터가 가리킨 링크 또는 포커스된 요소를 포함한 링크를 전달한다. 기본 구현은 세 인수 메서드에 위임한다. 데스크톱 앱은 작성자 항목을 앞에 두고 기본 명령을 같은 팝업에 덧붙인다. 작성자 메뉴를 취소한 경우와 빈 페이지에도 데스크톱 기본 명령을 제공한다.
 
 ## 6. 허용 스킴 정책 (P01-12)
 

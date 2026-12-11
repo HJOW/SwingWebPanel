@@ -649,11 +649,12 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
             /** Dispatches the event and the default action on the document queue. / 문서 큐에서 이벤트와 기본 동작을 전달한다. */
             public void run() {
                 Document doc = document(snapshot);
-                if (doc == null) {
-                    return;
-                }
-                Element target = focusedOrBody(doc);
+                Element target = doc == null ? null : focusedOrBody(doc);
                 if (target == null) {
+                    // 빈 페이지에는 기본 호스트 메뉴만 있다.
+                    if ("keydown".equals(type) && defaultOk && key.contextMenu() && !key.repeat && !key.composing) {
+                        input.requestEmptyContextMenu(snapshot, 0, 0);
+                    }
                     return;
                 }
                 // keydown 을 취소했으면 그 키가 만드는 글자(keypress 와 입력)도 없다.

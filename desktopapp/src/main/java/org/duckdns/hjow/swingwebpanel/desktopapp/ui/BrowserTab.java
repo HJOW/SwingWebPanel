@@ -2,8 +2,6 @@ package org.duckdns.hjow.swingwebpanel.desktopapp.ui;
 
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
@@ -11,6 +9,7 @@ import java.util.List;
 import java.util.Vector;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.KeyStroke;
 import javax.swing.event.HyperlinkEvent;
@@ -105,6 +104,17 @@ public final class BrowserTab {
          * @param tab the tab / 탭
          */
         void printRequested(BrowserTab tab);
+    }
+
+    /** Lets a browser window supply its items within the popup requested by the panel.
+     * 브라우저 창이 패널이 요청한 팝업에 자체 항목을 제공하게 한다. */
+    interface MenuListener extends Listener {
+        /** Combines available author and browser commands on the EDT. / EDT에서 사용할 수 있는 작성자 명령과 브라우저 명령을 묶는다.
+         * @param tab requesting tab / 요청한 탭
+         * @param authorMenu author popup or null / 작성자 팝업 또는 null
+         * @param link requested link address or null / 요청 대상 링크 주소 또는 null
+         * @return resulting popup or null / 결과 팝업 또는 null */
+        JPopupMenu buildContextMenu(BrowserTab tab, JPopupMenu authorMenu, String link);
     }
 
     /** The application. / 응용 프로그램. */
@@ -246,9 +256,9 @@ public final class BrowserTab {
         });
         panel.addHyperlinkListener(new HyperlinkListener() {
             /**
-             * Remembers the link under the mouse for the context menu.
+             * Remembers the link under the mouse for observers of the tab.
              * <p>
-             * 문맥 메뉴를 위해 마우스 아래의 링크를 기억한다.
+             * 탭의 관찰자를 위해 마우스 아래의 링크를 기억한다.
              *
              * @param e the event / 이벤트
              */
@@ -260,42 +270,24 @@ public final class BrowserTab {
                 }
             }
         });
-        panel.addMouseListener(new MouseAdapter() {
-            /**
-             * Asks for the context menu where the platform shows it on a press.
-             * <p>
-             * 플랫폼이 누를 때 문맥 메뉴를 보이면 그때 문맥 메뉴를 요청한다.
-             *
-             * @param e the event / 이벤트
-             */
-            public void mousePressed(MouseEvent e) {
-                askForMenu(e);
-            }
-
-            /**
-             * Asks for the context menu where the platform shows it on a release.
-             * <p>
-             * 플랫폼이 뗄 때 문맥 메뉴를 보이면 그때 문맥 메뉴를 요청한다.
-             *
-             * @param e the event / 이벤트
-             */
-            public void mouseReleased(MouseEvent e) {
-                askForMenu(e);
-            }
-        });
     }
 
-    /**
-     * Passes a mouse event that asks for the context menu to the window.
-     * <p>
-     * 문맥 메뉴를 요청하는 마우스 이벤트를 창에 넘긴다.
-     *
-     * @param e the event / 이벤트
-     */
-    private void askForMenu(MouseEvent e) {
-        if (e.isPopupTrigger() && listener != null) {
-            listener.contextMenuRequested(this, hoveredLink, e.getX(), e.getY());
+    /** Asks the window for the context menu of a panel request. / 패널이 요청한 컨텍스트 메뉴를 창에 묻는다.
+     * @param authorMenu author popup or null / 작성자 팝업 또는 null
+     * @param link requested link address or null / 요청 대상 링크 주소 또는 null
+     * @param x panel x / 패널 x
+     * @param y panel y / 패널 y
+     * @return the popup for panel display, if any / 패널에서 표시할 팝업. 없을 수 있음 */
+    JPopupMenu createContextMenu(JPopupMenu authorMenu, String link, int x, int y) {
+        if (listener instanceof MenuListener) {
+            return ((MenuListener) listener).buildContextMenu(this, authorMenu, link);
         }
+        // 예전 확장 리스너는 자체적으로 팝업을 표시하는 기존 호출 계약을 사용한다.
+        if (listener != null) {
+            listener.contextMenuRequested(this, link, x, y);
+            return null;
+        }
+        return authorMenu;
     }
 
     /**
