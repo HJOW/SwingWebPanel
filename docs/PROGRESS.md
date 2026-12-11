@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P18-08-d4-c 압축 오디오의 완료 경로와 코덱별 범위 (2026-12-11) ===
+현재 작업 번호: P18-08-d4 완료.
+완료한 내용: MP3, ADTS/MP4 AAC, Ogg Vorbis·FLAC·Opus, 네이티브 FLAC, WebM 오디오의 완료 경로를 검증하고 선언 길이와 코덱별 동작을 기능 표에 기록했다.
+변경 파일: ReferenceDecodeTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/media-play.md.
+검증 결과: JDK 6u45 격리 컴파일. JRE 6u45 ReferenceDecodeTest 21건 통과. 새 사례는 참조 음원 11개가 응답 완료 뒤 기존과 동일한 PCM을 내는지 확인한다. sourcecheck 대상 1개 파일 위반 0건, git diff --check 통과.
+미해결 사항: 오디오 요소와 재생기가 수신 중 경로를 사용하도록 연결하고 DOM 상태·이벤트를 검증한다.
+다음 작업 번호: P18-08-d5.
+
 === P18-08-d4-b 수신 중 WAV·AIFF·AU 디코딩 (2026-12-11) ===
 현재 작업 번호: P18-08-d4-b 완료.
 완료한 내용: 선언 길이가 있는 스풀 본문에 고정 길이 바이트 원천을 제공한다. WAV·AIFF·AU 디코더는 이미 받은 프레임을 읽으며 미수신 범위는 기다린다.
@@ -2147,6 +2155,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P18-08-d4-c · 코덱별 수신 중 디코딩 범위
+
+참조 음원 11개로 MP3, AAC ADTS와 세 가지 MP4 배치, Ogg Vorbis·Opus·FLAC, 네이티브 FLAC, WebM Vorbis·Opus가 응답 완료 경로를 사용해 기존 PCM을 유지함을 확인했다. JRE 6u45 참조 음원 회귀 21건이 통과했다. 수신 중 재생의 기능 범위는 AUD-10에 기록했다.
 
 ### 2026-12-11 · P18-08-d4-b · WAV·AIFF·AU 수신 중 PCM
 

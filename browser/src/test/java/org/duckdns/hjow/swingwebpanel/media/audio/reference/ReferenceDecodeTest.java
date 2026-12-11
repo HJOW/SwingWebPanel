@@ -14,6 +14,8 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ByteAudioDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSourceException;
 import org.duckdns.hjow.swingwebpanel.media.audio.FileByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.FloatPcmSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.aac.AacDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.flac.FlacDecoder;
@@ -53,6 +55,41 @@ public class ReferenceDecodeTest {
      * 스위트를 만든다(실행기가 필요로 함).
      */
     public ReferenceDecodeTest() {
+    }
+
+    /**
+     * Verifies that indexed formats defer an incomplete prefix and decode the same samples after the spool completes.
+     * <p>색인이 필요한 형식이 미완성 앞부분을 유보하고 스풀이 완성된 뒤 같은 표본을 디코딩하는지 확인한다.
+     * @throws Exception if reading or decoding fails / 읽기 또는 디코딩 실패 시
+     */
+    public void testIndexedFormatsUseTheCompletedResponse() throws Exception {
+        String[] paths = {"mp3/mp3_v6_22050_mono.mp3", "aac/aac_adts_44100_mono_24k.aac", "aac/aac_m4a_44100_st_96k.m4a",
+                "aac/aac_m4a_44100_mono_faststart.m4a", "aac/aac_m4a_44100_mono_frag.m4a", "vorbis/vorbis_q0_22050_mono.ogg",
+                "flac/flac_c5_8000_mono16.flac", "flac/flac_ogg_44100_st.oga", "opus/opus_audio_32k_48000_st.opus",
+                "webm/vorbis_q6_48000_webm.webm", "webm/opus_audio_64k_48000_webm_native.webm"};
+        // 각 컨테이너의 미완성 입력을 보낸 뒤 같은 스풀을 완성해 기존 디코더로 연다.
+        for (String path : paths) {
+            byte[] encoded = ReferenceFixture.resource("/media/audio/" + path);
+            int prefix = encoded.length / 2;
+            MediaSpool spool = new MediaSpool(128, encoded.length);
+            MediaSpool.Reader reader = spool.openStream();
+            MediaData complete = null;
+            try {
+                spool.write(encoded, 0, prefix);
+                Check.equal(null, AudioDecoders.openProgressive(reader, encoded.length, null, null), "defer until complete: " + path);
+                spool.write(encoded, prefix, encoded.length - prefix);
+                complete = spool.finish();
+                byte[] expected = AudioKit.readAll(AudioDecoders.open(encoded, null, null));
+                byte[] actual = AudioKit.readAll(AudioDecoders.openMedia(complete, null, null));
+                Check.isTrue(expected.length > 0 && Arrays.equals(expected, actual), "complete PCM matches: " + path);
+            } finally {
+                reader.close();
+                spool.discard();
+                if (complete != null) {
+                    complete.release();
+                }
+            }
+        }
     }
 
     /**

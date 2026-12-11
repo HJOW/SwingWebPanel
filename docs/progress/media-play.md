@@ -181,6 +181,20 @@
 
 ## 작업 기록
 
+### 2026-12-11 P18-08-d4-c — 코덱별 완료 경로
+
+| 입력 | 현재 `AudioDecoders` 경로 |
+| --- | --- |
+| WAV/RF64/BW64, AIFF/AIFC, AU | 비압축 HTTP 응답의 선언 길이와 스풀 판독기가 있으면 수신 중 경로를 열 수 있다. |
+| MP3·ADTS AAC | 현재 디코더가 프레임 색인을 구성하는 완료 경로를 사용한다. |
+| MP4/M4A AAC | 앞·뒤 `moov`, 조각 MP4 모두 MP4 구조와 표를 읽는 기존 완료 경로를 사용한다. |
+| Ogg Vorbis·Opus·FLAC | 논리 스트림과 패킷 색인을 읽는 완료 경로를 사용한다. |
+| 네이티브 FLAC | 메타데이터와 프레임 창을 사용하는 기존 완료 경로를 유지한다. |
+| WebM Vorbis·Opus | 트랙과 블록을 읽어 Ogg로 재포장하는 완료 경로를 사용한다. |
+| 길이 미상·전송 압축·일반 메모리 캐시 | 완료 경로를 사용한다. |
+
+`ReferenceDecodeTest.testIndexedFormatsUseTheCompletedResponse`는 참조 음원 11개의 절반을 수신한 상태에서 완료 경로가 선택되는지, 나머지를 받은 뒤 배열 판독과 같은 PCM을 반환하는지 확인했다. JRE 6u45에서 참조 시험 21건 통과, sourcecheck 대상 1개 파일 위반 0건. 오디오 요소가 수신 중 경로를 사용하는 시점과 이벤트는 P18-08-d5에서 연결한다.
+
 ### 2026-12-11 P18-08-d4-b — 수신 중 WAV·AIFF·AU 디코딩
 
 `MediaSpool.Reader.asByteSource`는 선언된 길이를 유지하며 디코더가 요청한 범위만 읽는다. 아직 범위 전체가 오지 않았으면 기다리고, 응답 실패와 취소는 접근 오류로 전달한다. `AudioDecoders.openProgressive`는 MPEG으로 선언된 PCM도 실제 시그니처로 판정한다. 선언 길이가 없는 본문과 WAV·AIFF·AU 외 형식에는 완료 경로를 사용하라는 결과를 내준다.
