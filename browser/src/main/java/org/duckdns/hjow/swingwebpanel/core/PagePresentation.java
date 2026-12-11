@@ -367,7 +367,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             sheetsChanged.set(false);
             environment = new MediaEnvironment(width, height);
             environment.setScripting(document.isScriptingEnabled());
-            css = new CssEngine(document, new SheetLoader(true, null), environment);
+            css = new CssEngine(document, new SheetLoader(true, null, null), environment);
             css.getResolver().setElementState(elementState);
             // 스크립트(CSSOM)가 규칙, 미디어, 비활성 플래그를 바꾸면 레이아웃을 무효화하고 뷰에 다시 그리게 한다.
             css.setChangeListener(new Runnable() {
@@ -1147,33 +1147,39 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         private final boolean eligible;
         /** The top-level link's CORS mode, or null for an import or unqualified link. / 최상위 링크의 CORS 모드. import나 설정 없는 링크는 null. */
         private final String cors;
+        /** The owning link's integrity when loading its own stylesheet. / 소유 링크의 스타일시트를 가져올 때의 무결성. */
+        private final String integrity;
         /** Creates an inherited scope. / 상속한 범위를 만든다.
          * @param eligible blocking eligibility / 차단 허용 여부
-         * @param cors stylesheet link mode or null / 스타일시트 링크 모드 또는 null */
-        SheetLoader(boolean eligible, String cors) {
+         * @param cors stylesheet link mode or null / 스타일시트 링크 모드 또는 null
+         * @param integrity stylesheet integrity metadata / 스타일시트 무결성 메타데이터 */
+        SheetLoader(boolean eligible, String cors, String integrity) {
             this.eligible = eligible;
             this.cors = cors;
+            this.integrity = integrity;
         }
         /** Selects an enabled parser owner and its matching media. / 활성 파서 소유자와 일치하는 미디어를 선택한다.
          * @param owner stylesheet owner / 시트 소유자
          * @return child loading policy / 자식 로딩 정책 */
         public StyleSheetLoader forOwner(Element owner) {
+            boolean link = "link".equals(owner.getLocalName());
             return new SheetLoader(eligible && Boolean.TRUE.equals(parserSheets.get(owner)) && !owner.hasAttribute("disabled")
                     && MediaQueryList.parse(owner.getAttribute("media")).matches(environment),
-                    "link".equals(owner.getLocalName()) ? ExternalLink.cors(owner) : null);
+                    link ? ExternalLink.cors(owner) : null, link ? owner.getAttribute("integrity") : null);
         }
         /** Inherits the parent and import media conditions. / 부모와 import 미디어 조건을 상속한다.
          * @param media import media / import 미디어
          * @return child loading policy / 자식 로딩 정책 */
         public StyleSheetLoader forMedia(MediaQueryList media) {
-            return new SheetLoader(eligible && media.matches(environment), null);
+            return new SheetLoader(eligible && media.matches(environment), null, null);
         }
         /** Waits only for a blocking parser scope; otherwise starts an asynchronous resource. / 파서 차단 범위만 기다리고 그 외에는 비동기 리소스를 시작한다.
          * @param url stylesheet address / 시트 주소
          * @return completed stylesheet / 완료된 시트
          * @throws IOException while pending or on failure/cancellation / 대기·실패·취소 시 */
         public LoadedStyleSheet load(String url) throws IOException {
-            return eligible && waitingForStyles && parsing ? resources.awaitStyleSheet(url, cors, styleWaiter) : resources.loadStyleSheet(url, cors);
+            return eligible && waitingForStyles && parsing ? resources.awaitStyleSheet(url, cors, integrity, styleWaiter)
+                    : resources.loadStyleSheet(url, cors, integrity);
         }
     }
 }

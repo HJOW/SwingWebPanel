@@ -15,6 +15,10 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
  * <p>실제 HTTP 장벽·스크립트 계산 스타일/저장소·Swing 픽셀을 사용하는 파서 스타일시트 순서 시험.
  */
 public class ParserStyleBlockingTest {
+    /** Exact stylesheet used to observe integrity checks. / 무결성 검사를 관측할 정확한 스타일시트 원문. */
+    private static final String HASHED_STYLE = "#probe{width:177px}";
+    /** SHA-256 of the stylesheet fixture. / 시험 스타일시트의 SHA-256 다이제스트. */
+    private static final String STYLE_HASH = "sha256-kGTCcEHQJiTRbTNek4VPy+OttJ2kfpmHzNj7R//8pvg=";
     /** Creates the suite. / 시험 스위트를 만든다. */
     public ParserStyleBlockingTest() {
     }
@@ -191,6 +195,56 @@ public class ParserStyleBlockingTest {
             awaitValue(fixture.panel, "cors", "true");
             Check.equal(1, remote.count("/denied.css"), "denied response is shared with the matching style consumer");
             Check.notNull(remote.last("/denied.css").header("Origin"), "stylesheet request uses CORS");
+        } finally {
+            fixture.close();
+            remote.stop();
+        }
+    }
+
+    /** Tests validated preload consumption and revalidation when the linked stylesheet's integrity attribute changes.
+     * 검증한 선행 응답의 소비와 연결 스타일시트의 무결성 속성이 바뀐 뒤의 재검증을 시험한다.
+     * @throws Exception on fixture failure / 시험 환경 실패 시 */
+    public void testStylePreloadIntegrityAndLinkMutation() throws Exception {
+        Fixture fixture = new Fixture();
+        try {
+            fixture.server.routeFixed("/verified.css", TestHttpServer.Response.ok("text/css", HASHED_STYLE)
+                    .header("Cache-Control", "no-store"));
+            fixture.open("<!doctype html><link rel=preload as=style href=/verified.css integrity='" + STYLE_HASH + "'>"
+                    + "<style>#probe{width:81px}</style><link id=s rel=stylesheet href=/verified.css integrity='" + STYLE_HASH + "'>"
+                    + "<div id=probe></div><script>var target=document.getElementById('probe');"
+                    + "sessionStorage.setItem('verified',getComputedStyle(target).width);"
+                    + "window.addEventListener('load',function(){document.getElementById('s').integrity='sha256-AAAA';"
+                    + "setInterval(function(){sessionStorage.setItem('changed',getComputedStyle(target).width);},20);});</script>");
+            awaitValue(fixture.panel, "verified", "177px");
+            awaitValue(fixture.panel, "changed", "81px");
+            long end = System.currentTimeMillis() + 10000;
+            // 바뀐 메타데이터의 독립 요청이 실제 서버에 도착할 때까지 확인한다.
+            while (fixture.server.count("/verified.css") < 2 && System.currentTimeMillis() < end) {
+                Thread.sleep(10);
+            }
+            Check.equal(2, fixture.server.count("/verified.css"), "first consumer uses the preload and changed integrity requests again");
+            Check.equal("81px", value(fixture.panel, "changed"), "wrong digest keeps the fallback stylesheet");
+        } finally {
+            fixture.close();
+        }
+    }
+
+    /** Tests that an opaque cross-origin stylesheet cannot satisfy its declared integrity.
+     * 불투명 교차 오리진 스타일시트가 선언 무결성을 만족할 수 없는지 확인한다.
+     * @throws Exception on fixture failure / 시험 환경 실패 시 */
+    public void testOpaqueStylesheetWithIntegrityIsRejected() throws Exception {
+        Fixture fixture = new Fixture();
+        TestHttpServer remote = new TestHttpServer();
+        try {
+            remote.routeFixed("/style.css", TestHttpServer.Response.ok("text/css", HASHED_STYLE)
+                    .header("Cache-Control", "no-store").header("Access-Control-Allow-Origin", "*"));
+            remote.start();
+            fixture.open("<!doctype html><style>#probe{width:81px}</style><link rel=stylesheet href='"
+                    + remote.url("/style.css") + "' integrity='" + STYLE_HASH + "'><div id=probe></div>"
+                    + "<script>sessionStorage.setItem('w',getComputedStyle(document.getElementById('probe')).width);</script>");
+            awaitValue(fixture.panel, "w", "81px");
+            Check.equal(1, remote.count("/style.css"), "opaque stylesheet was requested once");
+            Check.isNull(remote.last("/style.css").header("Origin"), "a link without crossorigin uses no-CORS mode");
         } finally {
             fixture.close();
             remote.stop();
