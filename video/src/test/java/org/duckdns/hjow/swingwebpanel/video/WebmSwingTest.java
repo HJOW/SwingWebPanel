@@ -96,15 +96,15 @@ public final class WebmSwingTest {
         }
     }
 
-    /** Clears an inter-coded VP9 candidate and loads the following AV1 candidate.
-     * 인터 부호화 VP9 후보를 건너뛰고 그 다음 AV1 후보를 로드한다.
+    /** Clears a high-bit-depth VP9 candidate and loads the following AV1 candidate.
+     * 높은 비트 깊이의 VP9 후보를 건너뛰고 그 다음 AV1 후보를 로드한다.
      * @throws Exception on failure / 실패 시
      */
     public void testSourceFallback() throws Exception {
         SwingWebPanel panel = new SwingWebPanel();
         try {
             panel.setVideoModuleEnabled(true);
-            panel.setContent("<video id=v><source src='classpath://media/vp9-seek.webm'>"
+            panel.setContent("<video id=v><source src='classpath://media/vp9-profile2.webm'>"
                     + "<source src='classpath://media/av1-hidden.webm' type='video/webm;codecs=av01'></video>"
                     + "<script>var v=document.getElementById('v');v.onloadeddata=function(){document.title=v.currentSrc;};"
                     + "v.onerror=function(){document.title='error';};</script>", "text/html");
@@ -153,6 +153,28 @@ public final class WebmSwingTest {
             title(panel, "82x70:0.17");
             BufferedImage image = paint(panel);
             Check.isTrue(image.getRGB(30, 12) != image.getRGB(70, 12), "deblocked VP9 picture reached the renderer");
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Seeks into both GOPs of VP9 with hidden reference frames and checks Swing painting. / 숨은 참조가 있는 VP9의 두 키 구간을 탐색하고 Swing 렌더링을 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testInterVp9SwingSeeks() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<style>body{margin:0}video{width:80px;height:64px;display:block}</style>"
+                    + "<video id=v src='classpath://media/vp9-hidden.webm'></video>"
+                    + "<script>var v=document.getElementById('v'),seeks=0;"
+                    + "v.onloadeddata=function(){v.currentTime=3.2;};"
+                    + "v.onseeked=function(){if(++seeks===1){v.currentTime=1.8;}"
+                    + "else{document.title=v.videoWidth+'x'+v.videoHeight+':'+v.currentTime+':'+v.paused;}};"
+                    + "v.onerror=function(){document.title='error';};</script>", "text/html");
+            title(panel, "80x64:1.8:true");
+            BufferedImage image = paint(panel);
+            Check.isTrue(image.getRGB(10, 10) != image.getRGB(56, 20), "an inter picture reached the renderer after seeking backwards");
         } finally {
             panel.dispose();
         }

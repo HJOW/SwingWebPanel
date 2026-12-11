@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-03-b3 VP9 인터·슈퍼프레임 재생과 탐색 (2026-12-12)
+
+`Vp9VideoFrames`가 참조 화면·확률·움직임 문맥을 프레임 사이에 유지하며 `WebmVp9Video`가 탐색 시 해당 키 패킷부터 다시 복호한다. 숨은 프레임은 슬롯을 갱신하고 기존 참조 표시 패킷은 지정한 슬롯을 사용한다. 두 테스트 클립의 72개 표시 화면과 YUV 표본 460,800개를 libvpx-vp9의 출력과 대조했다. `vp9-hidden.webm`은 `testsrc2=s=80x64:r=12:d=3.5`를 libvpx-vp9 두 패스로 부호화했다. 인코더 옵션은 `-g 32 -lag-in-frames 25 -auto-alt-ref 1 -arnr-maxframes 7 -deadline good -cpu-used 1 -b:v 150k -frame-parallel 1 -aq-mode 0 -colorspace bt709`다. `trace_headers`에서 숨은 프레임 다섯 개를 확인했다. `vp9-seek.yuv.gz`와 `vp9-hidden.yuv.gz`에 libvpx-vp9의 YUV420p 출력을 보관한다.
+
+`mvn -B -o -pl video -am verify -Dtest.filter=org.duckdns.hjow.swingwebpanel.video.`의 JRE 6u45 비디오 모듈 32건이 통과했다. 숨은 참조가 있는 영상에서 다른 키 구간으로 순방향·역방향 탐색한 뒤 Swing에 화면을 표시했다. VP9 Profile 2 후보 다음 AV1을 선택하는 동작과 기존 참조 표시 후 다음 프레임의 표본을 검증했다.
+
 ## P34-02-c2-c3-b1 및 P34-02-c3-d2-a VP9 인터 타일과 참조 화면 복원 (2026-12-12)
 
 `Vp9MotionCandidates`에서 §6.5의 현재 이웃·이전 화면 움직임 벡터를 읽는다. `Vp9VideoTile`은 모드의 참조 벡터와 예측을 부호화 순서로 선택하며 `Vp9Picture`와 `Vp9LoopFilter`가 인터 잔차·경계 필터를 적용한다. `vp9-seek.webm`은 두 키 프레임과 병렬 확률 문맥을 사용하며 `vp9-seek.yuv`는 FFmpeg의 libvpx-vp9 디코더를 지정해 표시 시각 그대로 얻은 8비트 4:2:0 출력이다. JRE 6u45에서 30프레임의 138,240표본이 일치했다. 탐색 상태와 실제 슈퍼프레임은 후속 시험에서 다룬다.

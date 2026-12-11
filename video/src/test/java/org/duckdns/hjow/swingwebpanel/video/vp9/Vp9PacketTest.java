@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.zip.GZIPInputStream;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
@@ -509,39 +510,55 @@ public final class Vp9PacketTest {
      * @throws Exception if reconstructed samples differ / 복원 표본이 다르면
      */
     public void testInterFramePixels() throws Exception {
+        checkInterPixels("vp9-seek", false);
+    }
+
+    /** Compares a stream with hidden alternate reference pictures and coded superframes. / 숨은 대체 참조와 슈퍼프레임을 포함한 스트림을 대조한다.
+     * @throws Exception if reconstructed samples differ / 복원 표본이 다르면
+     */
+    public void testHiddenInterFramePixels() throws Exception {
+        checkInterPixels("vp9-hidden", true);
+    }
+
+    /** Displays an existing reference without changing the decoder's motion history. / 움직임 이력을 바꾸지 않고 기존 참조를 표시한다.
+     * @throws Exception if the reference is missing or if the following frame changes / 참조가 없거나 이후 화면이 바뀌면
+     */
+    public void testShowExistingPicture() throws Exception {
         byte[] data = fixture();
-        byte[] expected = fixture("vp9-seek.yuv");
         WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
-        Vp9FrameHeader.Size[] sizes = new Vp9FrameHeader.Size[8];
-        Vp9Picture[] pictures = new Vp9Picture[sizes.length];
-        byte[][] contexts = new byte[4][];
-        Vp9FrameHeader previous = null;
-        Vp9BlockMode[] prior = null;
+        Vp9VideoFrames decoder = new Vp9VideoFrames(DecodeLimits.DEFAULT);
+        Vp9Picture key = decoder.decodePlanes(payload(data, track, 0));
+        Check.isTrue(key == decoder.decodePlanes(new byte[] { (byte) 0x8d }), "show existing resolves a key-updated reference slot");
+        byte[] expected = fixture("vp9-seek.yuv.gz");
+        int offset = checkPlanes(key, expected, 0, 0);
+        checkPlanes(decoder.decodePlanes(payload(data, track, 1)), expected, offset, 1);
+    }
+
+    /** Compares the actual stateful decoder with libvpx's display pictures. / 실제 상태 유지 복호기와 libvpx의 표시 화면을 비교한다.
+     * @param name fixture basename / 시험 자료의 기본 파일명
+     * @param hidden true if the fixture must contain a coded superframe / 슈퍼프레임이 있는 시험 자료이면 true
+     * @throws Exception if reconstructed samples differ / 복원 표본이 다르면
+     */
+    private static void checkInterPixels(String name, boolean hidden) throws Exception {
+        byte[] data = fixture(name + ".webm");
+        byte[] expected = fixture(name + ".yuv.gz");
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 80).getTracks().get(0);
+        Vp9VideoFrames decoder = new Vp9VideoFrames(DecodeLimits.DEFAULT);
+        Vp9VideoFrames.Inspector inspector = new Vp9VideoFrames.Inspector(DecodeLimits.DEFAULT);
+        int superframes = 0;
         int offset = 0;
         for (int i = 0; i < track.getFrameCount(); i++) { // 실제 순서로 프레임별 확률과 참조를 갱신한다.
             byte[] packet = payload(data, track, i);
-            Vp9FrameHeader frame = Vp9FrameHeader.parse(packet, 0, packet.length, sizes, DecodeLimits.DEFAULT, previous);
-            if (frame.key) {
-                byte[] defaults = Vp9DefaultProbabilities.newContext();
-                Arrays.fill(contexts, defaults);
+            inspector.inspect(packet, track.isKeyFrame(i));
+            if (Vp9Packet.parse(packet).count() > 1) {
+                superframes++;
             }
-            Check.isTrue(frame.parallelContext, "parallel probability context");
-            int contextIndex = frame.intra ? 0 : frame.contextIndex;
-            Vp9CompressedHeader compressed = Vp9CompressedHeader.parse(packet, frame, contexts[contextIndex]);
-            Vp9Picture decoded = Vp9Picture.decode(packet, frame, compressed, pictures, prior);
-            offset = checkPlanes(decoded, expected, offset, i);
-            frame.refreshReferences(sizes);
-            for (int j = 0; j < pictures.length; j++) { // 갱신 마스크에 해당하는 참조 화면을 저장한다.
-                if ((frame.refreshMask & 1 << j) != 0) {
-                    pictures[j] = decoded;
-                }
+            Vp9Picture decoded = decoder.decodePlanes(packet);
+            if (decoded != null) {
+                offset = checkPlanes(decoded, expected, offset, i);
             }
-            if (frame.refreshContext) {
-                contexts[contextIndex] = compressed.probabilities;
-            }
-            prior = frame.intra ? null : decoded.modes;
-            previous = frame;
         }
+        Check.equal(hidden, superframes > 0, "expected superframe layout");
         Check.equal(expected.length, offset, "all inter reference samples were compared");
     }
 
@@ -668,6 +685,9 @@ public final class Vp9PacketTest {
         InputStream input = Vp9PacketTest.class.getResourceAsStream("/media/" + name);
         Check.notNull(input, name);
         try {
+            if (name.endsWith(".gz")) {
+                input = new GZIPInputStream(input);
+            }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] page = new byte[4096];
             int n;

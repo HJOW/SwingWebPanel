@@ -29,6 +29,10 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
     private final int[] ac;
     /** Current frame geometry. / 현재 프레임 배치. */
     final Vp9FrameHeader.Size size;
+    /** Color matrix from the frame's active stream configuration. / 프레임에 적용되는 스트림 설정의 색상 행렬. */
+    final int colorSpace;
+    /** Whether the sample values use the full video range. / 표본 값이 전체 범위를 쓰는지 여부. */
+    final boolean fullRange;
     /** Reconstructed block modes for motion prediction in the next frame. / 다음 프레임의 움직임을 예측할 복호 블록 모드. */
     Vp9BlockMode[] modes;
     /** Pictures referenced by this frame, ordered Last, Golden, AltRef. / LAST, GOLDEN, ALTREF 순서로 참조하는 화면. */
@@ -46,6 +50,8 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
      */
     private Vp9Picture(Vp9FrameHeader header) {
         size = header.size;
+        colorSpace = header.colorSpace;
+        fullRange = header.fullRange;
         int stride = (header.size.width + 63) & ~63;
         int rows = (header.size.height + 63) & ~63;
         int width = (header.size.width + 7) & ~7;
