@@ -86,6 +86,14 @@ public final class CssEngine {
         this.selectors = CssSelectorEngine.install(document);
         this.resolver = new StyleResolver(document, env);
         this.resolver.setDiagnostics(diagnostics);
+        this.document.setStyleSheetSetListener(new Runnable() {
+            /** Applies an inserted pragma immediately, including to held CSSOM objects. / 삽입된 프라그마를 보관 중인 CSSOM 객체에 즉시 적용한다. */
+            public void run() {
+                if (sheets != null) {
+                    DocumentStyleSheets.enableSet(sheets, CssEngine.this.document.getPreferredStyleSheetSetName());
+                }
+            }
+        });
     }
 
     /**
@@ -297,6 +305,7 @@ public final class CssEngine {
      * 리졸버를 해제한다(문서 구독을 멈춘다). 선택자 엔진은 문서에 설치된 채로 남는다.
      */
     public void dispose() {
+        document.setStyleSheetSetListener(null);
         // 쓰던 시트가 더 이상 엔진을 붙잡지 않도록 통지를 끊는다.
         for (int i = 0; combined != null && i < combined.size(); i++) {
             combined.get(i).setChangeListener(null);

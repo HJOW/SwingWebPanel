@@ -123,6 +123,9 @@ public class Document extends Node {
     /** Preferred CSS style sheet set name, initially empty. / 선호 CSS 스타일시트 세트 이름이며 초깃값은 빈 문자열이다. */
     private String preferredStyleSheetSetName = "";
 
+    /** Active style engine's set change callback. / 현재 스타일 엔진의 세트 변경 통지. */
+    private Runnable styleSheetSetListener;
+
     /** Returns the preferred CSS style sheet set name. / 선호 CSS 스타일시트 세트 이름을 반환한다.
      * @return preferred name, or the empty string / 선호 이름 또는 빈 문자열 */
     public String getPreferredStyleSheetSetName() {
@@ -132,7 +135,20 @@ public class Document extends Node {
     /** Records the preferred set for existing and future named style sheets. / 기존 및 이후의 이름 있는 스타일시트에 적용할 선호 이름을 기록한다.
      * @param name case-sensitive set name / 대소문자를 구분하는 세트 이름 */
     public void setPreferredStyleSheetSetName(String name) {
+        // 같은 이름의 재선언은 개별 시트의 기존 CSSOM 설정을 유지한다.
+        if (name.equals(preferredStyleSheetSetName)) {
+            return;
+        }
         preferredStyleSheetSetName = name;
+        if (styleSheetSetListener != null) {
+            styleSheetSetListener.run();
+        }
+    }
+
+    /** Connects the active style engine to changes of the preferred set. / 활성 스타일 엔진에 선호 세트 변경을 연결한다.
+     * @param listener callback or null to detach it / 통지 또는 연결을 끊는 null */
+    public void setStyleSheetSetListener(Runnable listener) {
+        styleSheetSetListener = listener;
     }
 
     /**

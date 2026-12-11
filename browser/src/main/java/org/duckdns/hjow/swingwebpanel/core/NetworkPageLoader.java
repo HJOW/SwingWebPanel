@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.util.List;
 import java.io.IOException;
 import java.io.OutputStream;
 import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
@@ -201,7 +202,10 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         String scheme = UrlUtil.getScheme(loaded.getUrl());
         // 전송에 실패해 만든 페이지와 HTTP가 아닌 응답에서는 선언적 응답 헤더를 적용하지 않는다.
         if (response.getFailureKind() == FailureKind.NONE && ("http".equals(scheme) || "https".equals(scheme))) {
-            loaded = loaded.withHttpRefresh(MetaRefresh.parse(response.getHeader("Refresh"), loaded.getUrl()));
+            List<String> defaults = response.getHeaders("Default-Style");
+            // CSSOM 6.2.1: 같은 이름의 헤더를 순서대로 적용한 결과는 아직 시트가 없으므로 마지막 값이다.
+            String defaultStyle = defaults.isEmpty() ? null : defaults.get(defaults.size() - 1);
+            loaded = loaded.withHttpPragmas(MetaRefresh.parse(response.getHeader("Refresh"), loaded.getUrl()), defaultStyle);
         }
         // 리디렉션을 거치지 않은 응답만 폼 제출이 만든 페이지로 기억한다. 리디렉션 뒤의 페이지는 일반 GET 페이지이다.
         if (request.getPost() != null && response.getRedirects().isEmpty() && response.getFailureKind() == FailureKind.NONE) {
@@ -223,7 +227,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                 ? PageSnapshot.error(stored.getUrl(), stored.getContent(), stored.getMimeType(), stored.getStatusCode())
                 : PageSnapshot.loaded(stored.getUrl(), stored.getContent(), stored.getMimeType(), stored.getBaseUrl(), stored.getStatusCode());
         return page.withEncoding(stored.getEncoding()).withTitle(stored.getTitle()).withPost(stored.getPost())
-                .withCrossOriginPolicy(stored.getCrossOriginPolicy()).withHttpRefresh(stored.getHttpRefresh());
+                .withCrossOriginPolicy(stored.getCrossOriginPolicy()).withHttpPragmas(stored.getHttpRefresh(), stored.getHttpDefaultStyle());
     }
 
     /**

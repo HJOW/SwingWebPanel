@@ -937,6 +937,21 @@ public class HttpFetcher {
             }
             list.addAll(e.getValue());
         }
+        // CSSOM은 Default-Style의 수신 순서를 요구한다. JRE의 이름별 목록 대신 번호순 필드로 읽는다.
+        List<String> defaults = out.get("default-style");
+        if (defaults != null && defaults.size() > 1) {
+            defaults.clear();
+            for (int i = 1; ; i++) {
+                // 번호 0의 상태 줄은 건너뛰고, 응답 필드가 끝날 때까지 같은 이름을 찾는다.
+                String key = conn.getHeaderFieldKey(i);
+                if (key == null) {
+                    break;
+                }
+                if ("default-style".equalsIgnoreCase(key)) {
+                    defaults.add(conn.getHeaderField(i));
+                }
+            }
+        }
         return out;
     }
 

@@ -222,15 +222,15 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         boolean hasHttpRefresh = responseRefresh != null;
         HtmlPageDocument document;
         if ("text/html".equals(mime)) {
-            document = parseHtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, hasHttpRefresh);
+            document = parseHtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, snapshot);
         } else if ("text/markdown".equals(mime)) {
             // 원문은 그대로 두고 변환한 HTML 로만 문서를 만든다.
             document = parseHtml(MarkdownConverter.toHtmlDocument(content, null), url, snapshot.getEncoding(), scripting, title, services, request,
-                    requests, hasHttpRefresh);
+                    requests, snapshot);
         } else if ("text/plain".equals(mime)) {
             document = new HtmlPageDocument(plainTextDocument(content, url), requests);
         } else if ("application/xhtml+xml".equals(mime)) {
-            document = parseXhtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, hasHttpRefresh);
+            document = parseXhtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, snapshot);
         } else {
             return snapshot;
         }
@@ -276,11 +276,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param services optional component services / 선택적 컴포넌트 서비스
      * @param request optional navigation settings / 선택적 이동 설정
      * @param requests copied resource settings / 복사한 리소스 설정
-     * @param hasHttpRefresh whether the response already reserved the redirect / 응답이 이미 이동을 예약했는지 여부
+     * @param snapshot source snapshot with response settings / 응답 설정을 보관한 원문 스냅샷
      * @return the document with an optional script host / 선택적 스크립트 호스트를 가진 문서
      */
     private static HtmlPageDocument parseHtml(final String source, String url, String encoding, final boolean scripting, final String[] title,
-            final ScriptServices services, NavigationRequest request, PageRequestContext requests, boolean hasHttpRefresh) {
+            final ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot) {
         final Document doc = Document.createHtmlDocument();
         return parseMarkup(doc, new MarkupSource() {
             /**
@@ -298,7 +298,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 parser.run();
                 return true;
             }
-        }, url, encoding, scripting, title, services, request, requests, hasHttpRefresh);
+        }, url, encoding, scripting, title, services, request, requests, snapshot);
     }
 
     /**
@@ -317,11 +317,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param services  optional component services / 선택적 컴포넌트 서비스
      * @param request   optional navigation settings / 선택적 이동 설정
      * @param requests  copied resource settings / 복사한 리소스 설정
-     * @param hasHttpRefresh whether the response already reserved the redirect / 응답이 이미 이동을 예약했는지 여부
+     * @param snapshot source snapshot with response settings / 응답 설정을 보관한 원문 스냅샷
      * @return the document, or the document of an error page / 문서. well-formed 가 아니면 오류 페이지의 문서
      */
     private static HtmlPageDocument parseXhtml(final String source, final String url, String encoding, boolean scripting, final String[] title,
-            ScriptServices services, NavigationRequest request, PageRequestContext requests, boolean hasHttpRefresh) {
+            ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot) {
         final Document doc = Document.createXmlDocument(XhtmlParser.CONTENT_TYPE);
         final XhtmlResult[] result = new XhtmlResult[1];
         HtmlPageDocument parsed = parseMarkup(doc, new MarkupSource() {
@@ -339,14 +339,14 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 result[0] = parser.parse(source, url);
                 return result[0].isWellFormed();
             }
-        }, url, encoding, scripting, title, services, request, requests, hasHttpRefresh);
+        }, url, encoding, scripting, title, services, request, requests, snapshot);
         if (parsed != null) {
             return parsed;
         }
         // 구문 오류가 있는 XHTML 은 HTML 로 복구하지 않고 오류 위치를 보여 주는 페이지를 만든다. 오류 페이지의 스크립트는 실행하지 않는다.
         ErrorPage page = ErrorPageBuilder.xmlParseError(url, result[0].getError());
         title[0] = page.getHeading();
-        return parseHtml(page.getHtml(), url, encoding, false, new String[1], services, request, requests, hasHttpRefresh);
+        return parseHtml(page.getHtml(), url, encoding, false, new String[1], services, request, requests, snapshot);
     }
 
     /**
@@ -363,14 +363,20 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param services  optional component services / 선택적 컴포넌트 서비스
      * @param request   optional navigation settings / 선택적 이동 설정
      * @param requests  copied resource settings / 복사한 리소스 설정
-     * @param hasHttpRefresh whether the response already reserved the redirect / 응답이 이미 이동을 예약했는지 여부
+     * @param snapshot source snapshot with response settings / 응답 설정을 보관한 원문 스냅샷
      * @return the document, or null if the markup does not make a tree / 문서. 마크업이 트리가 되지 않으면 null
      */
     private static HtmlPageDocument parseMarkup(Document doc, MarkupSource markup, String url, String encoding, boolean scripting, final String[] title,
-            final ScriptServices services, NavigationRequest request, PageRequestContext requests, final boolean hasHttpRefresh) {
+            final ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot) {
         doc.setMarkupSupport(new HtmlMarkupSupport());
         CssSelectorEngine.install(doc);
         doc.setScriptingEnabled(scripting);
+        final boolean hasHttpRefresh = snapshot.getHttpRefresh() != null;
+        // HTTP의 선호 스타일은 문서 삽입과 스타일시트 연결에 앞서 적용한다.
+        String defaultStyle = snapshot.getHttpDefaultStyle();
+        if (defaultStyle != null) {
+            doc.setPreferredStyleSheetSetName(defaultStyle);
+        }
         // 문서의 문자 인코딩은 수신 바이트를 디코딩한 인코딩이다. 파싱 중 실행되는 외부 일반 스크립트가 이것을 물려받는다.
         doc.setCharacterSet(encoding);
         if (url != null) {

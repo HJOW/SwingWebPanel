@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.dom.html;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 
 /**
  * An element that has no specialized class: every element that the {@link HtmlElementFactory} does not know (other HTML elements, SVG,
@@ -43,13 +44,20 @@ public final class HtmlGenericElement extends Element {
         }
     }
 
-    /** Registers connected open dialogs and drops disconnected ones. / 연결된 열린 대화상자를 등록하고 연결이 끊긴 것은 제거한다.
+    /** Updates connected dialogs and processes document style metadata. / 연결된 대화상자를 갱신하고 문서 스타일 메타데이터를 처리한다.
      * @param connected whether the element is connected / 요소가 연결되었는지 여부 */
     protected void connectedChanged(boolean connected) {
         if (DialogState.isDialog(this)) {
             getOwnerDocument().updateOpenDialog(this, connected && hasAttributeNS(null, "open"));
             if (!connected) {
                 getOwnerDocument().removeFromTopLayer(this);
+            }
+        } else if (connected && "meta".equals(getLocalName()) && Namespaces.HTML.equals(getNamespaceURI())
+                && getRootNode() == getOwnerDocument() && "default-style".equalsIgnoreCase(getAttributeNS(null, "http-equiv"))) {
+            // 삽입할 때만 읽고, 내용의 공백과 대소문자는 세트 이름의 일부로 유지한다.
+            String name = getAttributeNS(null, "content");
+            if (name != null && name.length() > 0) {
+                getOwnerDocument().setPreferredStyleSheetSetName(name);
             }
         }
     }

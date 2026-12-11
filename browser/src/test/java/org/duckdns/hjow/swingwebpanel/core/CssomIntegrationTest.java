@@ -248,6 +248,64 @@ public class CssomIntegrationTest {
         }
     }
 
+    /** A connected pragma changes existing sheet objects, and removing it keeps the resulting choice.
+     * 연결된 프라그마가 기존 시트를 갱신하고, 제거한 뒤에도 선택한 세트가 유지된다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDefaultStylePragmaOnInsertion() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            String page = "<!doctype html><style>body{margin:0}#a{width:40px;height:40px}</style>"
+                    + "<style title=Day>#a{background:red}</style><style title=Night>#a{background:blue}</style>"
+                    + "<meta http-equiv=DEFAULT-STYLE content=Night><meta http-equiv=default-style content=''>"
+                    + "<div id=a></div><script>var day=document.styleSheets[1], night=document.styleSheets[2], states=[];"
+                    + "function note(){states.push(day.disabled+':'+night.disabled); } note();"
+                    + "var m=document.createElement('meta'); m.httpEquiv='default-style'; m.content='Day'; note();"
+                    + "var group=document.createElement('div'); group.appendChild(m); document.body.appendChild(group); note();"
+                    + "m.content='night'; note(); group.remove(); note(); document.body.appendChild(group); note();"
+                    + "document.head.insertAdjacentHTML('beforeend','<meta http-equiv=default-style content=Night>'); note();"
+                    + "sessionStorage.setItem('done',states.join('|')); </script>";
+            server.routeFixed("/pragma", TestHttpServer.Response.html(page));
+            server.start();
+            panel.setPage(server.url("/pragma"));
+            Check.equal("true:false|true:false|false:true|false:true|false:true|true:true|true:false", awaitStored(panel, "done"),
+                    "parser and DOM insertions change the set, even for held sheet objects");
+            awaitPixel(panel, 20, 20, 0x0000FF, "the last inserted set paints with the persistent dimensions");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Checks the final response's ordered defaults, HTML override and reload with scripting disabled.
+     * 최종 응답 헤더의 순서, HTML의 덮어쓰기 및 스크립트를 끈 새로고침을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHttpDefaultStyleWithoutScripts() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            String sheets = "<!doctype html><style>body{margin:0}#a{width:40px;height:40px}</style>"
+                    + "<style title=Day>#a{background:red}</style><style title=Night>#a{background:blue}</style>";
+            String body = "<div id=a></div>";
+            server.routeFixed("/redirect", TestHttpServer.Response.redirect(302, "/final").header("Default-Style", "Ghost"));
+            server.routeFixed("/final", TestHttpServer.Response.html(sheets + body).header("Default-Style", "Day").header("default-style", "Night"));
+            server.routeFixed("/override", TestHttpServer.Response.html(sheets + "<meta http-equiv=default-style content=Day>" + body)
+                    .header("Default-Style", "Night"));
+            server.start();
+            panel.setJavascriptEnabled(false);
+            panel.setPage(server.url("/redirect"));
+            awaitPixel(panel, 20, 20, 0x0000FF, "last header of the final response selects Night");
+            panel.setPage(server.url("/override"));
+            awaitPixel(panel, 20, 20, 0xFF0000, "meta overrides the HTTP preferred set");
+            server.routeFixed("/override", TestHttpServer.Response.html(sheets + body).header("Default-Style", "Night"));
+            panel.refresh(true);
+            awaitPixel(panel, 20, 20, 0x0000FF, "forced refresh uses the new response's set");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /**
      * A rule that a script inserted survives the arrival of another style sheet: the sheet objects are reused when the page collects its sheets again.
      * <p>

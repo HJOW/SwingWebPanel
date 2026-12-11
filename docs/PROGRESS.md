@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-08-b HTML 기본 스타일과 HTTP Default-Style (2026-12-12) ===
+현재 작업 번호: P35-08-b 및 P35-08 완료.
+완료한 내용: 메타 요소가 문서에 삽입되면 선호 세트를 갱신하고 이미 보관 중인 CSSOM 객체에도 즉시 반영한다. 최종 응답 헤더는 수신 순서대로 적용하고 문서 메타가 이어서 갱신한다. 빈 메타, 제거와 재삽입, 스크립트 없는 화면, 리디렉션과 강제 새로고침을 확인했다.
+변경 파일: Document, HtmlGenericElement, CssEngine, DocumentStyleSheets, PageSnapshot, ParsingPageLoader, NetworkPageLoader, HttpFetcher, CssomIntegrationTest와 기능·진행 문서.
+검증 결과: JDK/JRE 6u45의 CssomIntegrationTest 7건, MetaRefreshIntegrationTest 17건, MetaRefreshTest 2건, StyleSheetTest 16건 및 Java 소스 검사 9개 파일 통과.
+미해결 사항: 전체 검증의 AudioWorklet 재생 시작 대기와 기능 표의 나머지 부분 구현.
+다음 작업 번호: P35 AudioWorklet 회귀의 재생 시작 대기 점검.
+
 === P35-08-a 선호·대체 스타일시트 세트 (2026-12-12) ===
 현재 작업 번호: P35-08-a 완료.
 완료한 내용: 제목 없는 지속 시트와 첫 선호 제목, 같은 이름의 일반·대체 시트, 이름의 대소문자 구분을 지원한다. 대체 링크는 비동기로 읽고 CSSOM 목록에 연결하며, 수집을 다시 해도 스크립트가 바꾼 시트 객체와 비활성 상태를 유지한다.
@@ -3283,6 +3291,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-08-b HTML 기본 스타일과 HTTP Default-Style
+
+- [HTML Living Standard Default style state](https://html.spec.whatwg.org/multipage/semantics.html#attr-meta-http-equiv-default-style)와 [CSSOM Editor’s Draft §6.2.1](https://drafts.csswg.org/cssom/#the-http-default-style-header)을 `tools/webfetch`의 Zulu 25로 2026-12-12 조회했다. 수정일은 각각 2026-12-11 13:22:13 UTC, 15:42:07 UTC였다.
+- 실제 HTTP 두 헤더의 순서, 마크업의 덮어쓰기, 스크립트 없는 Swing 그림과 새로고침, 갖고 있던 `CSSStyleSheet` 객체의 즉시 갱신을 확인했다.
 
 ### 2026-12-12 · P35-08-a 선호·대체 스타일시트 세트
 

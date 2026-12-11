@@ -254,7 +254,7 @@ public final class DocumentStyleSheets {
     /** Enables the specified named set, leaving each persistent sheet as it is. / 지정한 이름 세트를 켜고 지속 시트는 원래 상태로 유지한다.
      * @param sheets associated sheets / 연결된 시트
      * @param name selected name / 선택한 이름 */
-    private static void enableSet(List<StyleSheet> sheets, String name) {
+    public static void enableSet(List<StyleSheet> sheets, String name) {
         // 이름 있는 시트만 세트에 속한다. 작성자가 disabled 속성으로 끈 시트는 적용하지 않는다.
         for (StyleSheet sheet : sheets) {
             String title = sheet.getTitle();
