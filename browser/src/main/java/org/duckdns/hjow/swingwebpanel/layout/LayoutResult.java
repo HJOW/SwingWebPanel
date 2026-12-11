@@ -6,6 +6,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 
 /**
  * The result of a layout run (plan items P09-01, P09-02, P09-03): the root of the box tree, the size of the whole document for
@@ -281,8 +282,8 @@ public final class LayoutResult {
      * @param box box to index / 등록할 상자
      */
     private static void index(Map<Node, List<LayoutBox>> map, LayoutBox box) {
-        // ::backdrop 상자는 요소의 크기와 텍스트 조회에 포함하지 않는다.
-        if (box.node != null && !"backdrop".equals(box.pseudo)) {
+        // 배경막과 내용 슬롯 상자는 기원 요소 자체의 크기나 텍스트 상자가 아니다.
+        if (box.node != null && !"backdrop".equals(box.pseudo) && !DetailsSummary.CONTENT_PSEUDO.equals(box.pseudo)) {
             List<LayoutBox> boxes = map.get(box.node);
             if (boxes == null) {
                 boxes = new ArrayList<LayoutBox>(1);

@@ -633,14 +633,25 @@ final class BoxBuilder {
             }
             return buildTable(e, s, kids, depth, "inline-table".equals(disp));
         }
-        LayoutBox b = new LayoutBox(LayoutBox.Type.BLOCK, e, s);
-        initPosition(b, s, root);
-        b.decoration = deco | Css.decoration(s);
-        b.clipsContent = Css.clips(s);
-        b.bfcRoot = root || isBfcRoot(s);
+        LayoutBox b = blockBox(e, s, deco, root);
         fillPositioned(b, e, depth, "list-item".equals(s.display()));
         FirstLine.propagate(b);
         ControlSizes.markLegend(b, e);
+        return b;
+    }
+
+    /** Initializes the box shared by elements and disclosure content. / 요소와 펼침 내용이 공통으로 쓰는 상자를 초기화한다.
+     * @param e the originating element / 기원 요소
+     * @param s the style of the box / 상자 스타일
+     * @param decoration inherited text decoration / 상속한 글 장식
+     * @param root whether this is the root box / 루트 상자인지 여부
+     * @return the initialized block / 초기화한 블록 */
+    private LayoutBox blockBox(Element e, ComputedStyle s, int decoration, boolean root) {
+        LayoutBox b = new LayoutBox(LayoutBox.Type.BLOCK, e, s);
+        initPosition(b, s, root);
+        b.decoration = decoration | Css.decoration(s);
+        b.clipsContent = Css.clips(s);
+        b.bfcRoot = root || isBfcRoot(s);
         return b;
     }
 
@@ -726,12 +737,14 @@ final class BoxBuilder {
             return;
         }
         Ctx c = new Ctx(b);
-        // ::first-letter 는 블록 컨테이너의 첫 줄의 첫 글자를 꾸민다(P10-04).
-        c.firstLetter = styles.getPseudoStyle(e, "first-letter");
-        c.firstLetterOwner = e;
-        // ::first-line 은 블록 컨테이너의 첫 줄을 꾸민다(P10-04-f). 내용이 블록 자식으로 시작하면 block() 이 첫 자식에게 넘긴다.
-        b.firstLineStyle = styles.getPseudoStyle(e, "first-line");
-        b.firstLineBase = b.firstLineStyle == null ? null : b.style;
+        boolean slot = DetailsSummary.CONTENT_PSEUDO.equals(b.pseudo);
+        if (!slot) {
+            // 호스트의 첫 글자와 첫 줄 의사 요소는 호스트 상자에서 시작한다.
+            c.firstLetter = styles.getPseudoStyle(e, "first-letter");
+            c.firstLetterOwner = e;
+            b.firstLineStyle = styles.getPseudoStyle(e, "first-line");
+            b.firstLineBase = b.firstLineStyle == null ? null : b.style;
+        }
         if (listItem) {
             b.listOrdinal = ordinal(e);
             String marker = counterStyles.marker(b.style.get(Prop.LIST_STYLE_TYPE), b.listOrdinal);
@@ -767,33 +780,29 @@ final class BoxBuilder {
         }
         // content-visibility: hidden 이면 내용(과 ::before/::after)의 상자를 만들지 않는다(CSS Containment 2).
         boolean skip = Containment.skipsContents(b.style);
-        if (!skip) {
+        if (!skip && !slot) {
             pseudo(c, e, "before", depth);
         }
         if (depth < MAX_DEPTH && !skip) {
-            if ("block ruby".equals(b.style.display()) || "ruby".equals(b.style.display())) {
+            if (slot) {
+                addChildren(c, e, DetailsSummary.first(e), depth);
+            } else if (DetailsSummary.isDetails(e)) {
+                addDisclosure(c, e, depth);
+            } else if ("block ruby".equals(b.style.display()) || "ruby".equals(b.style.display())) {
                 // 테두리와 위치는 주 상자에 두고 그 안에서 루비를 인라인으로 대응시킨다.
                 addRuby(c, e, depth);
             } else {
-                boolean details = DetailsSummary.isDetails(e);
-                boolean closed = details && !e.hasAttribute("open");
-                Element summary = details ? DetailsSummary.first(e) : null;
-                if (details && summary == null) {
-                    c.addBlock(defaultSummary(b, e));
-                }
-                // 작성자 요약을 앞에 둔다. 닫힌 details에서는 요약 이외의 자식을 배치하지 않는다.
-                for (Node n = summary == null ? e.getFirstChild() : summary; n != null && (!closed || n == summary);
-                        n = nextAfterSummary(n, summary)) {
-                    add(c, n, depth);
-                }
+                addChildren(c, e, null, depth);
             }
         }
         if (!skip) {
             c.flushRuby();
-            pseudo(c, e, "after", depth);
+            if (!slot) {
+                pseudo(c, e, "after", depth);
+            }
         }
         // 최상위 계층의 요소와 그 ::backdrop 은 루트 요소의 형제처럼 문서의 끝에 그린다(CSS Positioned Layout 4 3.1 절).
-        if (topLayer != null && e.getParentNode() == e.getOwnerDocument()) {
+        if (!slot && topLayer != null && e.getParentNode() == e.getOwnerDocument()) {
             addTopLayer(c, depth);
         }
         c.finish();
@@ -824,13 +833,90 @@ final class BoxBuilder {
         return box;
     }
 
-    /** Continues through the content after putting the author summary first. / 작성자 요약을 먼저 처리한 뒤 나머지 콘텐츠를 순회한다.
-     * @param child the current child / 현재 자식
-     * @param summary the author summary already reserved for the first position, or null / 첫 위치의 작성자 요약. 없으면 null
-     * @return the next node in layout order / 배치 순서의 다음 노드 */
-    private static Node nextAfterSummary(Node child, Element summary) {
-        Node next = child == summary ? child.getParentNode().getFirstChild() : child.getNextSibling();
-        return next != null && next == summary ? next.getNextSibling() : next;
+    /** Adds children in source order, excluding the reserved summary for a content slot. / 내용 슬롯의 요약을 빼고 자식을 원문 순서로 추가한다.
+     * @param c containing flow / 포함 흐름
+     * @param parent source of the children / 자식의 원본
+     * @param skip reserved summary or null / 따로 배치할 요약 또는 null
+     * @param depth nesting depth / 중첩 깊이 */
+    private void addChildren(Ctx c, Element parent, Element skip, int depth) {
+        // 첫 작성자 요약은 별도로 배치한다.
+        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n != skip) {
+                add(c, n, depth);
+            }
+        }
+    }
+
+    /** Lays out the summary and the expandable content slot in the containing flow. / 포함 흐름에 요약과 펼침 내용 슬롯을 배치한다.
+     * @param c containing flow / 포함 흐름
+     * @param details originating details element / 기원 details 요소
+     * @param depth nesting depth / 중첩 깊이 */
+    private void addDisclosure(Ctx c, Element details, int depth) {
+        Element summary = DetailsSummary.first(details);
+        if (summary == null) {
+            c.addBlock(defaultSummary(c.box, details));
+        } else {
+            add(c, summary, depth);
+        }
+        ComputedStyle style = styles.getPseudoStyle(details, DetailsSummary.CONTENT_PSEUDO);
+        if (style == null) {
+            if (details.hasAttribute("open")) {
+                addChildren(c, details, summary, depth);
+            }
+            return;
+        }
+        if ("none".equals(style.display())) {
+            return;
+        }
+        // contents는 자체 상자를 만들지 않고, 그 밖의 값은 배경과 경계를 가진 별도 상자를 만든다.
+        if ("contents".equals(style.display())) {
+            if (!Containment.skipsContents(style)) {
+                addChildren(c, details, summary, depth);
+            }
+            return;
+        }
+        if (Css.isInline(style.display())) {
+            LayoutBox inline = openInline(c, details, style, DetailsSummary.CONTENT_PSEUDO);
+            if (!Containment.skipsContents(style)) {
+                addChildren(c, details, summary, depth + 1);
+            }
+            c.flushRuby();
+            closeInline(c, inline);
+            return;
+        }
+        LayoutBox content = disclosureContent(details, style, depth, c.decoration());
+        if (content.isAbsolutelyPositioned() || content.floatSide != LayoutBox.FLOAT_NONE) {
+            addOutOfFlow(c, content);
+        } else if (Css.isAtomicInline(style.display())) {
+            content.inlineLevel = true;
+            c.addAtomic(content);
+        } else {
+            c.addBlock(content);
+        }
+    }
+
+    /** Builds the box of the expandable content pseudo-element. / 펼침 내용 의사 요소 상자를 만든다.
+     * @param details originating details element / 기원 details 요소
+     * @param style style of the content slot / 내용 슬롯의 스타일
+     * @param depth nesting depth / 중첩 깊이
+     * @param decoration inherited text decoration / 상속한 글 장식
+     * @return the styled content box / 스타일을 적용한 내용 상자 */
+    private LayoutBox disclosureContent(Element details, ComputedStyle style, int depth, int decoration) {
+        LayoutBox content;
+        String display = style.display();
+        if ("table".equals(display) || "inline-table".equals(display)) {
+            List<Node> children = new ArrayList<Node>();
+            if (depth < MAX_DEPTH && !Containment.skipsContents(style)) {
+                flatten(details, children, depth, DetailsSummary.first(details));
+            }
+            content = buildTable(details, style, children, depth + 1, "inline-table".equals(display));
+            content.pseudo = DetailsSummary.CONTENT_PSEUDO;
+        } else {
+            content = blockBox(details, style, decoration, false);
+            content.pseudo = DetailsSummary.CONTENT_PSEUDO;
+            fillPositioned(content, details, depth + 1, false);
+        }
+        return content;
     }
 
     /**
@@ -982,28 +1068,6 @@ final class BoxBuilder {
     }
 
     /**
-     * Tells whether a node is content of a closed <code>details</code> element that is not shown: every child (text included) except the
-     * first <code>summary</code> element child. An open <code>details</code> shows all of its children.
-     * <p>
-     * 노드가 보이지 않는 닫힌 <code>details</code> 요소의 내용인지 알려 준다: 첫 <code>summary</code> 요소 자식을 뺀 모든 자식(텍스트 포함). 열린
-     * <code>details</code> 는 모든 자식을 보인다.
-     *
-     * @param n the node / 노드
-     * @return true if the node is hidden / 보이지 않으면 true
-     */
-    static boolean isHiddenDetailsChild(Node n) {
-        Node p = n.getParentNode();
-        if (!(p instanceof Element)) {
-            return false;
-        }
-        Element d = (Element) p;
-        if (!DetailsSummary.isDetails(d) || d.hasAttribute("open")) {
-            return false;
-        }
-        return DetailsSummary.first(d) != n;
-    }
-
-    /**
      * Adds a DOM node to the content of a container.
      * <p>
      * DOM 노드를 컨테이너의 내용에 더한다.
@@ -1013,10 +1077,6 @@ final class BoxBuilder {
      * @param depth depth of the parent / 부모의 깊이
      */
     private void add(Ctx c, Node n, int depth) {
-        // 닫힌 details 는 첫 summary 이외의 자식(텍스트 포함)을 보이지 않는다(HTML 표준 15.5.4 details 와 summary 렌더링).
-        if (isHiddenDetailsChild(n)) {
-            return;
-        }
         if (n instanceof Text) {
             String data = ((Text) n).getData();
             if (c.pendingRuby != null) {
@@ -1075,8 +1135,10 @@ final class BoxBuilder {
         if ("contents".equals(d)) {
             if (depth < MAX_DEPTH) {
                 // display:contents 요소는 상자 없이 자식만 같은 문맥에 더한다.
-                for (Node ch = e.getFirstChild(); ch != null; ch = ch.getNextSibling()) {
-                    add(c, ch, depth + 1);
+                if (DetailsSummary.isDetails(e)) {
+                    addDisclosure(c, e, depth + 1);
+                } else {
+                    addChildren(c, e, null, depth + 1);
                 }
             }
             return;
@@ -1181,35 +1243,54 @@ final class BoxBuilder {
             return;
         }
         if (Css.isInline(d)) {
-            LayoutBox proto = new LayoutBox(LayoutBox.Type.INLINE, e, s);
-            proto.inlineLevel = true;
-            proto.inlineParent = c.current();
-            proto.decoration = c.decoration() | Css.decoration(s);
-            InlineItem o = new InlineItem(InlineItem.Kind.OPEN);
-            o.box = proto;
-            o.edge = true;
-            c.run.add(o);
-            c.open.add(proto);
+            LayoutBox proto = openInline(c, e, s, null);
             pseudo(c, e, "before", depth);
-            if ("ruby".equals(d)) {
+            if (depth < MAX_DEPTH && DetailsSummary.isDetails(e)) {
+                addDisclosure(c, e, depth + 1);
+            } else if ("ruby".equals(d)) {
                 addRuby(c, e, depth);
             } else if (depth < MAX_DEPTH) {
                 // 인라인 요소의 자식을 같은 문맥에 더한다.
-                for (Node ch = e.getFirstChild(); ch != null; ch = ch.getNextSibling()) {
-                    add(c, ch, depth + 1);
-                }
+                addChildren(c, e, null, depth + 1);
             }
             c.flushRuby();
             pseudo(c, e, "after", depth);
-            c.open.remove(c.open.size() - 1);
-            InlineItem cl = new InlineItem(InlineItem.Kind.CLOSE);
-            cl.box = proto;
-            cl.edge = true;
-            c.run.add(cl);
+            closeInline(c, proto);
             return;
         }
         // 그 밖의 display 값(block, list-item, table, flex ...)은 블록 수준 상자로 다룬다.
         c.addBlock(block(e, s, depth + 1, c.decoration(), false));
+    }
+
+    /** Opens a regular or pseudo-element inline box. / 일반 요소 또는 의사 요소의 인라인 상자를 연다.
+     * @param c containing flow / 포함 흐름
+     * @param element originating element / 기원 요소
+     * @param style box style / 상자 스타일
+     * @param pseudo pseudo-element name or null / 의사 요소 이름 또는 null
+     * @return inline box template / 인라인 상자 틀 */
+    private static LayoutBox openInline(Ctx c, Element element, ComputedStyle style, String pseudo) {
+        LayoutBox box = new LayoutBox(LayoutBox.Type.INLINE, element, style);
+        box.pseudo = pseudo;
+        box.inlineLevel = true;
+        box.inlineParent = c.current();
+        box.decoration = c.decoration() | Css.decoration(style);
+        InlineItem item = new InlineItem(InlineItem.Kind.OPEN);
+        item.box = box;
+        item.edge = true;
+        c.run.add(item);
+        c.open.add(box);
+        return box;
+    }
+
+    /** Closes the most recently opened inline box. / 마지막으로 연 인라인 상자를 닫는다.
+     * @param c containing flow / 포함 흐름
+     * @param box inline box template / 인라인 상자 틀 */
+    private static void closeInline(Ctx c, LayoutBox box) {
+        c.open.remove(c.open.size() - 1);
+        InlineItem item = new InlineItem(InlineItem.Kind.CLOSE);
+        item.box = box;
+        item.edge = true;
+        c.run.add(item);
     }
 
     /**
@@ -1532,15 +1613,20 @@ final class BoxBuilder {
         List<LayoutBox> items = new ArrayList<LayoutBox>();
         List<LayoutBox> outOfFlow = new ArrayList<LayoutBox>();
         boolean skip = Containment.skipsContents(b.style);
-        if (!skip) {
+        boolean slot = DetailsSummary.CONTENT_PSEUDO.equals(b.pseudo);
+        if (!skip && !slot) {
             flexPseudo(b, e, "before", items, outOfFlow);
         }
         if (depth < MAX_DEPTH && !skip) {
             List<Node> run = new ArrayList<Node>();
-            flexChildren(b, e, depth, items, outOfFlow, run);
+            if (slot) {
+                flexNodes(b, e, DetailsSummary.first(e), depth, items, outOfFlow, run);
+            } else {
+                flexChildren(b, e, depth, items, outOfFlow, run);
+            }
             flushFlexText(b, run, items);
         }
-        if (!skip) {
+        if (!skip && !slot) {
             flexPseudo(b, e, "after", items, outOfFlow);
         }
         orderFlexItems(items);
@@ -1568,53 +1654,96 @@ final class BoxBuilder {
      * @param run     the text nodes that wait for their anonymous item / 익명 항목을 기다리는 텍스트 노드
      */
     private void flexChildren(LayoutBox b, Node parent, int depth, List<LayoutBox> items, List<LayoutBox> oof, List<Node> run) {
-        Element details = parent instanceof Element && DetailsSummary.isDetails((Element) parent) ? (Element) parent : null;
-        boolean closed = details != null && !details.hasAttribute("open");
-        Element summary = details == null ? null : DetailsSummary.first(details);
-        if (details != null && summary == null) {
+        if (!(parent instanceof Element) || !DetailsSummary.isDetails((Element) parent)) {
+            flexNodes(b, parent, null, depth, items, oof, run);
+            return;
+        }
+        Element details = (Element) parent;
+        Element summary = DetailsSummary.first(details);
+        if (summary == null) {
             flushFlexText(b, run, items);
             LayoutBox fallback = defaultSummary(b, details);
             fallback.order = ++seq;
-            fallback.bfcRoot = true;
-            markItem(b, fallback);
+            configureFlexItem(b, fallback);
             items.add(fallback);
+        } else {
+            flexChild(b, summary, depth, items, oof, run);
         }
-        // 자식을 차례로 보며 텍스트는 모으고 요소는 항목으로 만든다. 닫힌 details는 실제 요약만 항목으로 수집한다.
-        for (Node n = summary == null ? parent.getFirstChild() : summary; n != null && (!closed || n == summary);
-                n = nextAfterSummary(n, summary)) {
-            if (n instanceof Text) {
-                if (((Text) n).getData().length() > 0) {
-                    run.add(n);
-                }
-                continue;
+        ComputedStyle style = styles.getPseudoStyle(details, DetailsSummary.CONTENT_PSEUDO);
+        if (style == null || "contents".equals(style.display())) {
+            // 상자가 없는 슬롯은 보이는 자식을 호스트의 직접 항목으로 전달한다.
+            if (style == null ? details.hasAttribute("open") : !Containment.skipsContents(style)) {
+                flexNodes(b, details, summary, depth, items, oof, run);
             }
-            if (!(n instanceof Element)) {
-                continue;
-            }
-            Element ce = (Element) n;
-            ComputedStyle s = styles.getStyle(ce);
-            String d = s.display();
-            if ("none".equals(d)) {
-                continue;
-            }
-            if ("contents".equals(d)) {
-                if (depth < MAX_DEPTH) {
-                    flexChildren(b, ce, depth + 1, items, oof, run);
-                }
-                continue;
-            }
-            String tag = isHtml(ce) ? ce.getLocalName() : ("svg".equals(ce.getLocalName()) ? "svg" : "");
-            if ("br".equals(tag) || "wbr".equals(tag) || ("input".equals(tag) && "hidden".equalsIgnoreCase(ce.getAttribute("type")))) {
-                continue;
-            }
+        } else if (!"none".equals(style.display())) {
             flushFlexText(b, run, items);
-            LayoutBox box = flexItemBox(b, ce, s, tag, depth);
-            if (box.isAbsolutelyPositioned()) {
-                registerAbsolute(box);
-                oof.add(box);
-            } else {
-                items.add(box);
+            LayoutBox content = disclosureContent(details, style, depth, b.decoration);
+            configureFlexItem(b, content);
+            addFlexBox(content, items, oof);
+        }
+    }
+
+    /** Collects flex or grid items in source order. / 원문 순서대로 플렉스 또는 그리드 항목을 수집한다.
+     * @param b the container / 컨테이너
+     * @param parent source of the children / 자식의 원본
+     * @param skip reserved summary or null / 따로 배치할 요약 또는 null
+     * @param depth nesting depth / 중첩 깊이
+     * @param items receives the items / 정상 흐름 항목
+     * @param oof receives out-of-flow boxes / 흐름 밖 상자
+     * @param run receives adjacent text nodes / 연속 텍스트 노드 */
+    private void flexNodes(LayoutBox b, Node parent, Element skip, int depth, List<LayoutBox> items, List<LayoutBox> oof, List<Node> run) {
+        // 첫 요약은 앞선 슬롯에 배치했으므로 나머지 자식만 방문한다.
+        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n != skip) {
+                flexChild(b, n, depth, items, oof, run);
             }
+        }
+    }
+
+    /** Collects one flex or grid child and its anonymous text run. / 플렉스·그리드 자식 하나와 익명 텍스트열을 수집한다.
+     * @param b the container / 컨테이너
+     * @param n the node / 노드
+     * @param depth nesting depth / 중첩 깊이
+     * @param items receives the items / 정상 흐름 항목
+     * @param oof receives out-of-flow boxes / 흐름 밖 상자
+     * @param run receives adjacent text nodes / 연속 텍스트 노드 */
+    private void flexChild(LayoutBox b, Node n, int depth, List<LayoutBox> items, List<LayoutBox> oof, List<Node> run) {
+        if (n instanceof Text && ((Text) n).getData().length() > 0) {
+            run.add(n);
+        }
+        if (!(n instanceof Element)) {
+            return;
+        }
+        Element child = (Element) n;
+        ComputedStyle s = styles.getStyle(child);
+        String d = s.display();
+        if ("none".equals(d)) {
+            return;
+        }
+        if ("contents".equals(d)) {
+            if (depth < MAX_DEPTH) {
+                flexChildren(b, child, depth + 1, items, oof, run);
+            }
+            return;
+        }
+        String tag = isHtml(child) ? child.getLocalName() : ("svg".equals(child.getLocalName()) ? "svg" : "");
+        if ("br".equals(tag) || "wbr".equals(tag) || ("input".equals(tag) && "hidden".equalsIgnoreCase(child.getAttribute("type")))) {
+            return;
+        }
+        flushFlexText(b, run, items);
+        addFlexBox(flexItemBox(b, child, s, tag, depth), items, oof);
+    }
+
+    /** Adds a prepared flex or grid item in the appropriate flow. / 준비한 플렉스·그리드 항목을 적절한 흐름에 추가한다.
+     * @param box prepared item / 준비한 항목
+     * @param items receives the items in flow / 정상 흐름 항목
+     * @param oof receives absolute children / 절대 배치 자식 */
+    private void addFlexBox(LayoutBox box, List<LayoutBox> items, List<LayoutBox> oof) {
+        if (box.isAbsolutelyPositioned()) {
+            registerAbsolute(box);
+            oof.add(box);
+        } else {
+            items.add(box);
         }
     }
 
@@ -1644,22 +1773,28 @@ final class BoxBuilder {
         } else {
             box = block(ce, s, depth + 1, b.decoration, false);
         }
+        configureFlexItem(b, box);
+        return box;
+    }
+
+    /** Applies the common item flags to ordinary and pseudo-element boxes. / 일반 상자와 의사 요소 상자에 공통 항목 플래그를 적용한다.
+     * @param b the container / 컨테이너
+     * @param box the item / 항목 */
+    private static void configureFlexItem(LayoutBox b, LayoutBox box) {
         box.inlineLevel = false;
-        if (box.isAbsolutelyPositioned()) {
-            box.floatSide = LayoutBox.FLOAT_NONE;
-            return box;
-        }
         box.floatSide = LayoutBox.FLOAT_NONE;
+        if (box.isAbsolutelyPositioned()) {
+            return;
+        }
         markItem(b, box);
         box.bfcRoot = true;
-        double z = s.number(Prop.Z_INDEX);
+        double z = box.style.number(Prop.Z_INDEX);
         // 위치 지정이 없는 플렉스 항목에도 z-index 는 쌓임 맥락을 만든다.
         if (!Double.isNaN(z)) {
             box.hasZ = true;
             box.zIndex = (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, Math.round(z)));
             box.stackingContext = true;
         }
-        return box;
     }
 
     /**
@@ -1905,8 +2040,20 @@ final class BoxBuilder {
      * @param depth  nesting depth / 중첩 깊이
      */
     private void flatten(Node parent, List<Node> out, int depth) {
+        flatten(parent, out, depth, null);
+    }
+
+    /** Collects visible table children, omitting a separately rendered summary. / 별도 배치할 요약을 제외하고 표시할 표 자식을 수집한다.
+     * @param parent source of the children / 자식의 원본
+     * @param out receives the visible children / 표시할 자식을 받는 목록
+     * @param depth nesting depth / 중첩 깊이
+     * @param skip reserved summary or null / 따로 배치할 요약 또는 null */
+    private void flatten(Node parent, List<Node> out, int depth, Element skip) {
         // 자식을 차례로 보며 보이지 않는 요소는 버리고 display:contents 요소는 자식으로 펼친다.
         for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n == skip) {
+                continue;
+            }
             if (n instanceof Element) {
                 String d = styles.getStyle((Element) n).display();
                 if ("none".equals(d)) {

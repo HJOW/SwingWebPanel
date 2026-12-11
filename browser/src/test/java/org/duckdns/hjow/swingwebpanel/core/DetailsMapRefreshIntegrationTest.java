@@ -324,6 +324,90 @@ public class DetailsMapRefreshIntegrationTest {
         Check.isFalse(regionHas(150, 11, 270, 60, 0xFF0000), "the text of a closed details is hidden");
     }
 
+    /** Checks that the closed slot retains its box, while visibility and hits of its contents follow the slot's style.
+     * 닫힌 슬롯의 상자는 유지되고 자식의 표시와 포인터 대상은 슬롯 스타일을 따르는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDetailsContentBoxAndHitTesting() throws Exception {
+        server.routeFixed("/details-box", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}"
+                + "details{width:130px}summary{display:block;height:20px;background:#0f0}"
+                + "details::details-content{width:80px;border:4px solid blue;padding:5px;background:orange}"
+                + "#child{width:50px;height:24px;background:red}.force::details-content{content-visibility:visible}"
+                + ".hide::details-content{display:none}</style><details id=d><div id=child>content</div><summary id=s>summary</summary></details>"
+                + "<script>var d=document.querySelector('#d'),child=document.querySelector('#child');"
+                + "d.onclick=function(e){sessionStorage.setItem('lastHit',e.target.id);};</script>"));
+        panel.setPage(server.url("/details-box"));
+        await(server.url("/details-box"));
+        final BrowserSession state = session(panel);
+        awaitPixel(2, 22, 0x0000FF, "the closed slot retains its border");
+        awaitPixel(10, 27, 0xFFA500, "the closed slot retains its padding and background");
+        Check.equal("38|0|2", evaluate(state, "[d.getBoundingClientRect().height,child.getClientRects().length,d.children.length].join('|')"),
+                "the collapsed contents have no boxes and the wrapper is not a DOM child");
+        click(10, 27);
+        awaitSession("lastHit", "d");
+        Check.equal("false", evaluate(state, "String(d.open)"), "the pseudo box retargets to details without summary activation");
+        click(100, 10);
+        awaitPixel(25, 47, 0xFF0000, "opening shows content within the border and padding");
+        click(25, 47);
+        awaitSession("lastHit", "child");
+        Check.equal("9|29|62", evaluate(state, "var r=child.getBoundingClientRect();[r.left,r.top,d.getBoundingClientRect().height].join('|')"),
+                "the real child's rectangle includes the wrapper offset");
+        evaluate(state, "d.open=false;d.className='force';");
+        awaitPixel(25, 47, 0xFF0000, "the author can override the UA visibility on the closed slot");
+        evaluate(state, "d.open=true;d.className='hide';");
+        awaitPixel(2, 22, 0xFFFFFF, "display none hides the wrapper itself");
+        Check.equal("20|0", evaluate(state, "[d.getBoundingClientRect().height,child.getClientRects().length].join('|')"),
+                "a display-none slot leaves only the summary when open");
+    }
+
+    /** Checks that the content slot is one flex or grid item, and can lay out its own items.
+     * 내용 슬롯이 플렉스·그리드 항목 하나이며 안의 항목을 독립적으로 배치하는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDetailsContentInFlexAndGrid() throws Exception {
+        panel.setJavascriptEnabled(false);
+        server.routeFixed("/details-flow", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}"
+                + "details{position:absolute;width:180px}summary{display:block;width:30px;height:20px;background:#0f0}"
+                + "#f{display:flex;top:0}#g{display:grid;grid-template-columns:30px 100px;top:80px}"
+                + "details::details-content{width:80px;border:4px solid blue;display:flex}"
+                + "#g::details-content{display:grid;grid-template-columns:30px 30px}"
+                + "i,b{display:block;width:30px;height:20px}i{background:red}b{background:orange}</style>"
+                + "<details id=f open><summary></summary><i></i><b></b></details>"
+                + "<details id=g open><summary></summary><i></i><b></b></details>"));
+        panel.setPage(server.url("/details-flow"));
+        await(server.url("/details-flow"));
+        awaitPixel(32, 10, 0x0000FF, "flex host gives the whole slot a border");
+        awaitPixel(45, 10, 0xFF0000, "first nested flex item");
+        awaitPixel(75, 10, 0xFFA500, "second nested flex item");
+        awaitPixel(32, 90, 0x0000FF, "the grid host gives the whole slot a column");
+        awaitPixel(45, 90, 0xFF0000, "first nested grid column");
+        awaitPixel(75, 90, 0xFFA500, "second nested grid column");
+    }
+
+    /** Checks the independent inline, contents and table display roles of the slot. / 슬롯의 인라인·contents·표 표시 역할을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDetailsContentDisplayRoles() throws Exception {
+        server.routeFixed("/details-displays", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}"
+                + "details{position:absolute;width:160px}summary{display:block;height:20px;background:lime}"
+                + "#i{top:0}#i>summary{display:inline;background:none}#i::details-content{display:inline}"
+                + "#i span{display:inline-block;width:20px;height:12px;background:red}"
+                + "#c{top:50px}#c::details-content{display:contents;border:4px solid blue}#c div{height:20px;background:orange}"
+                + "#t{top:100px}#t::details-content{display:table;border:4px solid blue;border-spacing:0}"
+                + "#t div{display:table-row}#t span{display:table-cell;width:30px;height:20px;background:red}</style>"
+                + "<details id=i open><summary>first</summary><span id=inlineChild></span></details>"
+                + "<details id=c open><summary></summary><div id=directChild></div></details>"
+                + "<details id=t open><summary></summary><div><span id=cell></span></div></details>"));
+        panel.setPage(server.url("/details-displays"));
+        await(server.url("/details-displays"));
+        final BrowserSession state = session(panel);
+        Check.equal("true|70|0|124", evaluate(state,
+                "[document.querySelector('#inlineChild').getBoundingClientRect().left>0,"
+                + "document.querySelector('#directChild').getBoundingClientRect().top,document.querySelector('#directChild').getBoundingClientRect().left,"
+                + "document.querySelector('#cell').getBoundingClientRect().top].join('|')"),
+                "the text line, boxless contents and table cell follow the slot display roles");
+        awaitPixel(2, 73, 0xFFA500, "a contents slot has no border box");
+        awaitPixel(2, 122, 0x0000FF, "the slot's table border paints below the summary");
+        awaitPixel(10, 132, 0xFF0000, "the slot's table cell paints inside its border");
+    }
+
     /** Tests keyboard activation and cancellation for the first author summary. / 첫 작성자 요약의 키 활성화와 취소를 검증한다.
      * @throws Exception on failure / 실패 시 */
     public void testAuthorSummaryKeyboardAndCancellation() throws Exception {
