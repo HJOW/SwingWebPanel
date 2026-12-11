@@ -211,7 +211,7 @@ public final class MediaSpool extends OutputStream {
      * 성공적으로 완료한 본문에서만 스트림 끝을 반환한다. 판독기를 닫으면 읽기를 중단한다.
      * @return independent reader / 독립적인 판독기
      */
-    public InputStream openStream() {
+    public Reader openStream() {
         return new Reader();
     }
 
@@ -331,8 +331,8 @@ public final class MediaSpool extends OutputStream {
         }
     }
 
-    /** Sequential reader whose state is guarded by the spool monitor. / 스풀 모니터가 상태를 보호하는 순방향 판독기. */
-    private final class Reader extends InputStream {
+    /** Reader whose state is guarded by the spool monitor. / 스풀 모니터가 상태를 보호하는 판독기. */
+    public final class Reader extends InputStream {
         /** Position of the next byte. / 다음 바이트 위치. */
         private long position;
         /** Source opened after successful completion. / 성공적으로 완료한 뒤 연 원천. */
@@ -341,7 +341,22 @@ public final class MediaSpool extends OutputStream {
         private boolean closed;
 
         /** Starts at the beginning of the body. / 본문 시작 위치에서 연다. */
-        Reader() {
+        private Reader() {
+        }
+
+        /**
+         * Shares this reader with a decoder that knows the declared body length. A range inside that length waits for all of its bytes.
+         * The decoder must close the view when done. Closing either view stops both.
+         * <p>선언된 본문 길이를 아는 디코더와 이 판독기를 공유한다. 그 길이 안의 범위를 요청하면 범위 전체가 도착하기를 기다린다.
+         * 디코더는 다 읽으면 원천을 닫아야 한다. 어느 쪽을 닫아도 둘 다 닫힌다.
+         * @param length declared decoded length / 선언된 디코딩 후 본문 길이
+         * @return fixed-length view of the body / 길이가 고정된 본문 원천
+         */
+        public ByteSource asByteSource(long length) {
+            if (length < 0 || length > maxBytes) {
+                throw new IllegalArgumentException("invalid declared audio length");
+            }
+            return new DeclaredByteSource(this, length);
         }
 
         /** Reads one byte or returns -1 at the end. / 한 바이트를 읽거나 끝에서 -1을 반환한다.
@@ -371,45 +386,63 @@ public final class MediaSpool extends OutputStream {
                 return 0;
             }
             synchronized (MediaSpool.this) {
-                // 아직 바이트가 도착하지 않았으면 스풀 모니터를 놓고 쓰기나 종료를 기다린다.
-                while (!closed && !done && position == count) {
-                    try {
-                        MediaSpool.this.wait();
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        throw new InterruptedIOException("interrupted while waiting for media data");
-                    }
-                }
-                checkOpen();
-                if (position == count) {
+                int n = readAt(position, b, off, len, 1);
+                if (n == 0) {
                     return -1;
-                }
-                int n = (int) Math.min(len, count - position);
-                // 저장 위치와 수신 단계에 맞춰 이미 도착한 범위만 읽는다.
-                if (completed != null) {
-                    if (source == null) {
-                        source = completed.open();
-                    }
-                    try {
-                        n = source.read(position, b, off, n);
-                    } catch (ByteSourceException e) {
-                        throw new IOException(e.getMessage(), e);
-                    }
-                } else if (memory != null) {
-                    memory.copy((int) position, b, off, n);
-                } else {
-                    if (position + n > flushed) {
-                        flush();
-                    }
-                    if (input == null) {
-                        input = new RandomAccessFile(file, "r");
-                    }
-                    input.seek(position);
-                    input.readFully(b, off, n);
                 }
                 position += n;
                 return n;
             }
+        }
+
+        /** Reads a range while guarding both the backing storage and this reader. / 저장소와 판독기의 상태를 보호하며 범위를 읽는다.
+         * @param start source position / 원천 위치
+         * @param b destination / 대상
+         * @param off offset / 시작 위치
+         * @param len maximum bytes / 최대 바이트 수
+         * @param min minimum bytes before a pending read can return / 대기 중인 읽기를 끝낼 최소 바이트 수
+         * @return bytes read or 0 at successful end / 읽은 바이트 수 또는 완료 후 끝에서 0
+         * @throws IOException on cancellation or input failure / 취소 또는 입력 실패 시
+         */
+        private int readAt(long start, byte[] b, int off, int len, int min) throws IOException {
+            // 아직 범위가 도착하지 않았으면 스풀 모니터를 놓고 쓰기나 종료를 기다린다.
+            while (!closed && !done && count < start + min) {
+                try {
+                    MediaSpool.this.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new InterruptedIOException("interrupted while waiting for media data");
+                }
+            }
+            checkOpen();
+            int n = (int) Math.min(len, Math.max(0, count - start));
+            if (n == 0) {
+                return 0;
+            }
+            // 저장 위치와 수신 단계에 맞춰 이미 도착한 범위만 읽는다.
+            if (completed != null) {
+                if (source == null) {
+                    source = completed.open();
+                }
+                try {
+                    return source.read(start, b, off, n);
+                } catch (ByteSourceException e) {
+                    throw new IOException(e.getMessage(), e);
+                }
+            }
+            if (memory != null) {
+                memory.copy((int) start, b, off, n);
+            } else {
+                if (start + n > flushed) {
+                    flush();
+                }
+                if (input == null) {
+                    input = new RandomAccessFile(file, "r");
+                }
+                input.seek(start);
+                input.readFully(b, off, n);
+            }
+            return n;
         }
 
         /** Reports how many bytes can be read without waiting for reception. / 수신을 기다리지 않고 읽을 수 있는 바이트 수를 반환한다.
@@ -442,6 +475,65 @@ public final class MediaSpool extends OutputStream {
             if (closed || (done && (completed == null || completed.isReleased()))) {
                 throw new IOException("the media input was closed");
             }
+        }
+    }
+
+    /** Fixed-length random-access view for the container readers. / 컨테이너 판독기가 사용하는 고정 길이 임의 접근 원천. */
+    private final class DeclaredByteSource implements ByteSource {
+        /** The shared reader. / 공유하는 판독기. */
+        private final Reader reader;
+        /** Length of the declared body. / 선언된 본문 길이. */
+        private final long length;
+
+        /** Wraps the reader. / 판독기를 감싼다.
+         * @param reader body reader / 본문 판독기
+         * @param length declared length / 선언된 길이
+         */
+        DeclaredByteSource(Reader reader, long length) {
+            this.reader = reader;
+            this.length = length;
+        }
+
+        /** Returns the fixed declared length. / 선언된 고정 길이를 반환한다. */
+        public long length() {
+            return length;
+        }
+
+        /** Gets one unsigned byte within the declared range. / 선언 범위 내 부호 없는 한 바이트를 반환한다. */
+        public int get(long position) {
+            if (position < 0 || position >= length) {
+                throw new IndexOutOfBoundsException("position outside declared audio length");
+            }
+            byte[] b = new byte[1];
+            read(position, b, 0, 1);
+            return b[0] & 0xff;
+        }
+
+        /** Gets a range, waiting for the final requested byte inside the body. / 본문 안에서 마지막으로 요청한 바이트까지 기다려 범위를 읽는다. */
+        public int read(long position, byte[] b, int off, int len) {
+            if (b == null) {
+                throw new NullPointerException("bytes");
+            }
+            if (position < 0 || off < 0 || len < 0 || off > b.length - len) {
+                throw new IndexOutOfBoundsException();
+            }
+            int n = (int) Math.min(len, Math.max(0, length - position));
+            synchronized (MediaSpool.this) {
+                try {
+                    reader.checkOpen();
+                    if (n > 0 && reader.readAt(position, b, off, n, n) != n) {
+                        throw new IOException("the audio response ended before its declared length");
+                    }
+                    return n;
+                } catch (IOException e) {
+                    throw new ByteSourceException(e.getMessage(), e);
+                }
+            }
+        }
+
+        /** Closes the reader and stops its pending reads. / 판독기를 닫고 대기 중인 읽기를 중단한다. */
+        public void close() {
+            reader.close();
         }
     }
 }

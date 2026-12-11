@@ -220,6 +220,46 @@ public final class AudioDecoders {
     }
 
     /**
+     * Opens a supported container from a growing body on a decoder thread. Returns null for bodies without a declared length and
+     * for formats that currently require a completed body. On success the PCM source owns the input reader.
+     * <p>
+     * 디코더 스레드에서 아직 수신 중인 본문을 열어 지원 컨테이너를 디코딩한다. 선언 길이가 없거나 완성된 본문이 필요한 형식에는 null을 반환한다.
+     * 성공하면 PCM 소스가 판독기를 소유한다.
+     * @param reader reader of the growing body / 수신 중인 본문의 판독기
+     * @param declaredLength decoded body length or -1 / 디코딩 후 본문 길이 또는 -1
+     * @param mimeHint MIME type hint or null / MIME 타입 힌트 또는 null
+     * @param limits resource limits, null for defaults / 리소스 제한. null이면 기본값
+     * @return PCM source or null for the complete-body path / PCM 소스 또는 전체 본문 처리 경로를 사용할 때 null
+     * @throws MediaException if the source exceeds limits, is malformed or fails during reading / 크기 한도 초과, 형식 손상 또는 읽기 실패 시
+     */
+    public static PcmSource openProgressive(MediaSpool.Reader reader, long declaredLength, String mimeHint, DecodeLimits limits) throws MediaException {
+        if (declaredLength < 0) {
+            return null;
+        }
+        DecodeLimits lim = limits == null ? DecodeLimits.DEFAULT : limits;
+        checkSize(declaredLength, lim);
+        ByteSource data = reader.asByteSource(declaredLength);
+        try {
+            // 순방향 적재 중에 전체 색인 없이 열 수 있다고 확인한 디코더만 선택한다.
+            for (AudioDecoder decoder : preferredDecoders(normalizeMime(mimeHint))) {
+                if (decoder instanceof WavDecoder || decoder instanceof AiffDecoder || decoder instanceof AuDecoder) {
+                    ByteAudioDecoder pcm = (ByteAudioDecoder) decoder;
+                    if (accepts(pcm, data)) {
+                        try {
+                            return pcm.openSource(data, lim);
+                        } catch (RuntimeException e) {
+                            throw damaged(decoder, e);
+                        }
+                    }
+                }
+            }
+            return null;
+        } catch (ByteSourceException e) {
+            throw e.toMediaException();
+        }
+    }
+
+    /**
      * Opens encoded audio for decoding with the channels and the precision of the file (plan item P25-05): the decoder is chosen exactly as
      * {@link #open} chooses it (by the signature of the data, the MIME type is only a hint); a decoder that implements {@link WideAudioDecoder} delivers
      * 32 bit float samples in every channel of the file, any other decoder is used through its 16 bit path ({@link PcmFloatAdapter}, at most two

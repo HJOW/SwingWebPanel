@@ -181,6 +181,12 @@
 
 ## 작업 기록
 
+### 2026-12-11 P18-08-d4-b — 수신 중 WAV·AIFF·AU 디코딩
+
+`MediaSpool.Reader.asByteSource`는 선언된 길이를 유지하며 디코더가 요청한 범위만 읽는다. 아직 범위 전체가 오지 않았으면 기다리고, 응답 실패와 취소는 접근 오류로 전달한다. `AudioDecoders.openProgressive`는 MPEG으로 선언된 PCM도 실제 시그니처로 판정한다. 선언 길이가 없는 본문과 WAV·AIFF·AU 외 형식에는 완료 경로를 사용하라는 결과를 내준다.
+
+`PcmByteSourceTest`에서 세 컨테이너의 초반 PCM을 완료 전에 읽고 남은 수신과 소유권 이전이 끝난 뒤에도 완성 파일의 디코딩과 같음을 확인했다. `PageResourcesTest`에서는 HTTP WAV가 끝나기 전에 첫 PCM을 받고, 아직 전송하지 않은 위치에서 다음 바이트 또는 잘림 오류를 구분했다. JDK 6u45 컴파일과 JRE 6u45 집중 회귀 50건 통과, sourcecheck 대상 5개 파일 위반 0건. 오디오 요소의 재생과 스크립트의 준비 상태는 P18-08-d5에서 연결한다.
+
 ### 2026-12-11 P18-08-d4-a — WAV와 AIFF의 필수 청크
 
 `WavDecoder`는 `fmt `와 첫 `data`, `AiffDecoder`는 `COMM`과 첫 `SSND` 범위를 찾은 뒤 청크 탐색을 끝낸다. 오디오 청크가 먼저 나온 경우 형식 청크를 찾을 때까지 계속 탐색한다. AU는 고정 헤더에서 범위를 읽는 기존 경로를 사용한다. 전체 길이만 알려진 상태에서 뒤쪽 청크에 접근하면 실패하는 `ByteSource`로 WAV·AIFF의 초반 PCM과 프레임 수를 완성 입력과 비교했다.

@@ -1,7 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
-import java.io.InputStream;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 
 /**
  * The service through which a page asks the component to fetch the resource of an <code>audio</code> or <code>video</code> element (plan
@@ -94,7 +94,7 @@ public interface MediaRequestSource {
          * @param expectedLength declared decoded length, or -1 when unknown / 선언된 디코딩 후 길이. 모르면 -1
          * @param mimeType the response MIME type / 응답 MIME 타입
          */
-        void startedAudio(InputStream input, long expectedLength, String mimeType);
+        void startedAudio(MediaSpool.Reader input, long expectedLength, String mimeType);
     }
 
     /**

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P18-08-d4-b 수신 중 WAV·AIFF·AU 디코딩 (2026-12-11) ===
+현재 작업 번호: P18-08-d4-b 완료.
+완료한 내용: 선언 길이가 있는 스풀 본문에 고정 길이 바이트 원천을 제공한다. WAV·AIFF·AU 디코더는 이미 받은 프레임을 읽으며 미수신 범위는 기다린다.
+변경 파일: 브라우저의 MediaRequestSource·MediaSpool·AudioDecoders·PageResourcesTest·PcmByteSourceTest, AGENTS.md, docs/PROGRESS.md, docs/progress/media-play.md.
+검증 결과: JDK 6u45 격리 컴파일. JRE 6u45 공통 요청·오디오 요소·스풀·PCM 50건 통과. sourcecheck 대상 5개 파일 위반 0건, git diff --check 통과.
+미해결 사항: 코덱별 완료 필요 조건과 실제 요소의 수신 중 재생·준비 상태 연결.
+다음 작업 번호: P18-08-d4-c.
+
 === P18-08-d4-a WAV·AIFF 필수 청크에서 헤더 탐색 종료 (2026-12-11) ===
 현재 작업 번호: P18-08-d4-a 완료.
 완료한 내용: WAV·AIFF 디코더는 형식 정보와 첫 오디오 범위를 찾으면 뒤쪽 청크에 접근하지 않는다.
@@ -2139,6 +2147,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P18-08-d4-b · WAV·AIFF·AU 수신 중 PCM
+
+`AudioDecoders.openProgressive`는 선언 길이가 있는 세 PCM 컨테이너를 수신 중에 열 수 있다. 길이를 알 수 없거나 다른 형식은 완료 경로에서 해석한다. JRE 6u45에서 최종 데이터와 동일한 PCM 및 수신 중 HTTP WAV의 첫 PCM을 확인하고 회귀 50건을 통과했다.
 
 ### 2026-12-11 · P18-08-d4-a · WAV와 AIFF의 필수 청크
 

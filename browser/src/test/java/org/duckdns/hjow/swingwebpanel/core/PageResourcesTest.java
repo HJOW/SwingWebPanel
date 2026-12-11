@@ -2,7 +2,6 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -11,8 +10,13 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
+import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.ByteSourceException;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
+import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.testkit.AudioKit;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
@@ -63,8 +67,10 @@ public class PageResourcesTest {
      * @param cancel whether to cancel while the server is still waiting / 서버가 기다리는 중 취소할지 여부
      * @throws Exception on failure / 실패 시
      */
-    private static void checkStreamingAudio(final boolean truncate, boolean cancel) throws Exception {
+    private static void checkStreamingAudio(final boolean truncate, final boolean cancel) throws Exception {
         final byte[] prefix = new byte[MediaSpool.MEMORY_LIMIT + 1];
+        byte[] wav = AudioKit.wav(1, 1, 8000, 16, new byte[] { 7, 18, 29, 30 }, -1);
+        System.arraycopy(wav, 0, prefix, 0, wav.length);
         prefix[prefix.length - 1] = 81;
         final CountDownLatch sendTail = new CountDownLatch(1);
         final AudioReceiver result = new AudioReceiver();
@@ -93,10 +99,29 @@ public class PageResourcesTest {
                 /** Reads past the first fragment and reports errors separately from EOF. / 첫 조각 뒤까지 읽고 오류를 EOF와 구분한다. */
                 public Integer call() throws Exception {
                     DataInputStream stream = new DataInputStream(result.input);
+                    PcmSource pcm = null;
+                    // 길이가 있는 응답은 서버가 마지막 바이트를 보내기 전에도 첫 PCM을 읽을 수 있다.
+                    if (!cancel) {
+                        pcm = AudioDecoders.openProgressive(result.input, result.length, result.mime, null);
+                        byte[] first = new byte[4];
+                        Check.equal(4, pcm.read(first, 0, first.length), "PCM can be decoded while the response is still open");
+                        Check.equal(7, first[0] & 0xff, "the decoder sees the original samples");
+                    }
                     byte[] received = new byte[prefix.length];
                     stream.readFully(received);
                     Check.equal(81, received[received.length - 1] & 0xff, "disk-backed prefix read during transfer");
                     readPrefix.countDown();
+                    // 길이를 아는 응답은 같은 위치의 무작위 접근이 도착을 기다리거나 입력 오류로 끝난다.
+                    if (!cancel) {
+                        ByteSource bytes = result.input.asByteSource(result.length);
+                        try {
+                            return Integer.valueOf(bytes.get(prefix.length));
+                        } catch (ByteSourceException e) {
+                            return Integer.valueOf(-2);
+                        } finally {
+                            pcm.close();
+                        }
+                    }
                     try {
                         return Integer.valueOf(stream.read());
                     } catch (IOException e) {
@@ -122,7 +147,6 @@ public class PageResourcesTest {
                 Check.isTrue(result.finished.await(8, TimeUnit.SECONDS), "completion callback arrives");
                 Check.equal(truncate, result.error != null, "the fetch also distinguishes truncation from success");
                 if (!truncate) {
-                    Check.equal(-1, result.input.read(), "EOF only after success");
                     Check.equal((long) prefix.length + 1, result.data.length(), "final body owns the same complete spool");
                 }
             }
@@ -150,7 +174,7 @@ public class PageResourcesTest {
         /** Signals receipt of the terminal result. / 최종 결과가 도착했음을 알린다. */
         final CountDownLatch finished = new CountDownLatch(1);
         /** Early body reader. / 수신 중 본문 판독기. */
-        volatile InputStream input;
+        volatile MediaSpool.Reader input;
         /** Declared size or -1. / 선언한 크기 또는 -1. */
         long length;
         /** MIME type received with the reader. / 판독기와 함께 받은 MIME 타입. */
@@ -165,7 +189,7 @@ public class PageResourcesTest {
         }
 
         /** Stores the early reader and response information. / 수신 중 판독기와 응답 정보를 보관한다. */
-        public void startedAudio(InputStream input, long expectedLength, String mimeType) {
+        public void startedAudio(MediaSpool.Reader input, long expectedLength, String mimeType) {
             this.input = input;
             length = expectedLength;
             mime = mimeType;

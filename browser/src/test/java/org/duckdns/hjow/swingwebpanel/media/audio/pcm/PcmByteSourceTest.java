@@ -8,11 +8,14 @@ import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteAudioDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSourceException;
 import org.duckdns.hjow.swingwebpanel.media.audio.FileByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.FloatPcmSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.testkit.AudioKit;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -26,6 +29,51 @@ public final class PcmByteSourceTest {
 
     /** Creates the suite. / 시험 스위트를 만든다. */
     public PcmByteSourceTest() {
+    }
+
+    /**
+     * Compares PCM from a growing WAV, AIFF and AU body before and after completing it.
+     * <p>수신 중인 WAV·AIFF·AU 본문에서 완료 전후 PCM을 비교한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testProgressivePcmMatchesCompletedInput() throws Exception {
+        byte[] samples = new byte[8192];
+        // 첫 블록과 다음 블록이 구별되도록 표본을 채운다.
+        for (int i = 0; i < samples.length; i++) {
+            samples[i] = (byte) (i * 7 + (i / 4096));
+        }
+        byte[][] encoded = {AudioKit.wav(1, 1, 8000, 16, samples, -1), AudioKit.aiff(null, 1, 16, 8000, 4096, samples),
+                AudioKit.au(3, 1, 8000, samples, samples.length)};
+        // 형식마다 헤더와 첫 PCM 블록만 수신한 상태에서 디코딩을 시작한다.
+        for (byte[] body : encoded) {
+            MediaSpool spool = new MediaSpool(256, body.length);
+            MediaSpool.Reader reader = spool.openStream();
+            PcmSource complete = AudioDecoders.open(body, null, null);
+            MediaData result = null;
+            try {
+                int prefix = body.length - 4096;
+                spool.write(body, 0, prefix);
+                Check.equal(null, AudioDecoders.openProgressive(reader, -1, null, null), "unknown size selects the completed-body path");
+                PcmSource live = AudioDecoders.openProgressive(reader, body.length, "audio/mpeg", null);
+                try {
+                    Check.equal(4096L, live.getFrameCount(), "length is based on the declared body, not the received fragment");
+                    comparePcm(complete, live, 4096);
+                    spool.write(body, prefix, body.length - prefix);
+                    result = spool.finish();
+                    comparePcm(complete, live, 4096);
+                    Check.equal(-1, live.read(new byte[2], 0, 2), "end of the declared audio range");
+                } finally {
+                    live.close();
+                }
+            } finally {
+                reader.close();
+                complete.close();
+                spool.discard();
+                if (result != null) {
+                    result.release();
+                }
+            }
+        }
     }
 
     /**
