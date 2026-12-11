@@ -420,6 +420,10 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             css.setChangeListener(new Runnable() {
                 /** Invalidates the layout after a style sheet changed. / 스타일 시트가 바뀐 뒤 레이아웃을 무효화한다. */
                 public void run() {
+                    FrameSet set = frameSet;
+                    if (set != null) {
+                        set.stylesChanged();
+                    }
                     invalidate();
                 }
             });
@@ -459,15 +463,20 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
         boolean changed = dirty.getAndSet(false);
         boolean repaint = paintDirty.getAndSet(false);
+        boolean viewportChanged = width != layoutWidth || height != layoutHeight;
         // 전환과 애니메이션의 시간을 진행한다: 값이 움직이면 다시 배치한다(문서 스레드에서 이벤트도 발생한다).
         boolean animated = animations != null && animations.tick();
-        if (geometry == null || changed || animated || width != layoutWidth || height != layoutHeight) {
+        if (geometry == null || changed || animated || viewportChanged) {
             updateStyles(width, height);
             geometry = PageRenderer.layout(document, css, resources, width, height, fonts);
             // 웹 글꼴의 block 기간 때문에 보이지 않게 배치한 텍스트가 있으면 기간이 끝날 때 다시 렌더링한다(CSS Fonts 4 4.8).
             scheduleBlockEnd(fonts.takeBlockDeadline());
             layoutWidth = width;
             layoutHeight = height;
+            FrameSet set = frameSet;
+            if (viewportChanged && set != null) {
+                set.stylesChanged();
+            }
         }
         LayoutResult visual = parsing ? geometry : marquees.update(geometry, monotonicMillis());
         // 캔버스 그림이나 marquee의 위치만 바뀌면 자연 배치를 그대로 두고 디스플레이 리스트만 갱신한다.
@@ -946,6 +955,10 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     public void resourceChanged(boolean stylesheet) {
         if (stylesheet) {
             sheetsChanged.set(true);
+            FrameSet set = frameSet;
+            if (set != null) {
+                set.stylesChanged();
+            }
         }
         invalidate();
         // 스크립트 호스트에도 알려, 이 리소스가 load 이벤트가 기다리던 마지막이었다면 load 가 발생하게 한다.
@@ -1012,6 +1025,12 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     void setFrameSet(FrameSet set) {
         frameSet = set;
         resources.setFrameSource(set);
+    }
+
+    /** Returns the resources used to select an object representation. / object 표현을 결정하는 리소스를 반환한다.
+     * @return this document's resource state / 이 문서의 리소스 상태 */
+    PageResources objectResources() {
+        return resources;
     }
 
     /**

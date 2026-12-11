@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-21-b2 object의 중첩 문맥과 Swing 표시 (2026-12-12) ===
+현재 작업 번호: P35-21-b 완료.
+완료한 내용: 선택한 문서 원문을 기존 프레임의 파싱·탐색·입력·정리에 연결했다. 응답 지연, 주소 바뀜, 오류와 제거는 현재 요소의 구성에 따라 대체 콘텐츠를 표시한다.
+변경 파일: HtmlObjectData, FrameSet, FrameContext, PageInput, PageResources, PagePresentation, ImageReplacedResolver, FrameSource, DisplayListBuilder, ObjectDocumentTest 및 문서.
+검증 결과: JDK/JRE 6u45의 `mvn -B -o -pl browser -am test -Dtest.filter=ObjectDocumentTest` 2건 통과. 앞선 프레임 시험 66건은 통과했고 추가 시험 2건은 빈 본문에 색상 영역을 지정한 뒤 통과했다.
+미해결 사항: HTMLObjectElement 두 접근자, 완료 이벤트 및 비트맵의 이미지 맵.
+다음 작업 번호: P35-21-c1.
+
 === P35-21-b1 object 문서 유형과 원문 (2026-12-12) ===
 현재 작업 번호: P35-21-b1 완료.
 완료한 내용: 이미지 후보와 HTML·XHTML 문서 후보가 한 요청을 사용한다. 최종 주소, 문자셋, CSP와 선호 스타일을 문서 원문에 보관하고 첨부·오류·필수 MIME 불일치를 거부한다.
@@ -3867,6 +3875,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-21-b2 중첩 object 문서 표시와 입력
+
+- 실제 Swing에서 CSS 크기와 클리핑, 리디렉션된 문서의 상대 링크 클릭, 최상위 원문과 이력 유지, 같은 오리진의 이름 있는 문맥, 실패 시 대체 내용과 제거 후 지연 응답을 확인했다. 선택 범위는 HTML·XHTML이며 별도 XML 문서 렌더러가 필요한 형식은 대체 콘텐츠를 사용한다.
 
 ### 2026-12-12 · P35-21-b1 object 문서 원문 선택
 

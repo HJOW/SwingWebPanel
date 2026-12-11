@@ -1660,6 +1660,13 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             // 배치가 선택한 비트맵을 그린다. 이 사이에 리소스가 완료되더라도 이미 배치한 상자의 내용은 바뀌지 않는다.
             ImageReplacedResolver.BitmapContent bitmap = (ImageReplacedResolver.BitmapContent) c.getReplacedContent();
             emit(new DisplayCommands.Image(x, y, w, h, bitmap.image, e));
+        } else if ((c.getReplacedContent() == ImageReplacedResolver.EmbeddedDocument.CONTENT
+                || "iframe".equals(tag) || "frame".equals(tag)) && images instanceof FrameSource) {
+            // 중첩 문서는 상자 크기로 배치하고 콘텐츠 상자의 경계에서 자른다.
+            FramePicture frame = ((FrameSource) images).getFrame(e, w, h);
+            if (frame != null) {
+                emit(new FrameCommand(x, y, w, h, frame, e));
+            }
         } else if ("object".equals(tag) || "embed".equals(tag)) {
             // 외부 콘텐츠와 대체 자식이 없는 object 및 embed에는 안내와 주소를 그린다.
             String target = e.getAttribute("embed".equals(tag) ? "src" : "data");
@@ -1673,12 +1680,6 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             org.duckdns.hjow.swingwebpanel.media.image.DecodedImage drawing = InlineSvg.rasterize(e, Math.max(1, (int) Math.round(w)), Math.max(1, (int) Math.round(h)));
             if (drawing != null) {
                 emit(new DisplayCommands.Image(x, y, w, h, drawing, e));
-            }
-        } else if (("iframe".equals(tag) || "frame".equals(tag)) && images instanceof FrameSource) {
-            // 중첩된 브라우징 문맥은 프레임 소유자가 이 상자 크기로 배치한 불변 페이지를 상자 안에 클립해서 그린다.
-            FramePicture frame = ((FrameSource) images).getFrame(e, w, h);
-            if (frame != null) {
-                emit(new FrameCommand(x, y, w, h, frame, e));
             }
         }
     }

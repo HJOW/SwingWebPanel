@@ -49,7 +49,7 @@ import org.duckdns.hjow.swingwebpanel.render.ObjectImageSource;
  * <p>공통 요청 계층 위의 페이지별 비동기 리소스 상태. 조회는 제한된 백그라운드 작업을 예약하고 대기 상태를 돌려준다. 완료 시 문서 큐에 재배치를 요청한다.
  * 작업자는 DOM을 읽거나 바꾸지 않는다. 인코딩 응답은 컴포넌트 HTTP 캐시를 쓰며 디코딩 상태는 이 페이지 수명에만 보관한다.
  */
-final class PageResources implements CorsImageSource, CanvasSource, ObjectImageSource, org.duckdns.hjow.swingwebpanel.render.FrameSource, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText,
+final class PageResources implements CorsImageSource, CanvasSource, ObjectImageSource, org.duckdns.hjow.swingwebpanel.render.FrameSource.EmbeddedDocuments, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText,
         StyleSheetLoader {
     /**
      * Receives the final state of one image request (the script image loader of <code>img</code> elements). It is called on a worker thread, or
@@ -249,14 +249,14 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * The frames of the page (the frame set of the document), or null for a page without frames.
      * <p>페이지의 프레임들(문서의 프레임 집합). 프레임이 없는 페이지는 null.
      */
-    private volatile org.duckdns.hjow.swingwebpanel.render.FrameSource frames;
+    private volatile FrameSet frames;
 
     /**
      * Sets the source of the frame pictures that the renderer paints.
      * <p>렌더러가 그리는 프레임 그림의 공급원을 정한다.
      * @param source the source or null / 공급원 또는 null
      */
-    void setFrameSource(org.duckdns.hjow.swingwebpanel.render.FrameSource source) {
+    void setFrameSource(FrameSet source) {
         // 이미 닫힌 리소스는 공급원을 받지 않는다.
         frames = cancel.isCancelled() ? null : source;
     }
@@ -272,6 +272,16 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
     public org.duckdns.hjow.swingwebpanel.render.FramePicture getFrame(org.duckdns.hjow.swingwebpanel.dom.Element frameElement, double width, double height) {
         org.duckdns.hjow.swingwebpanel.render.FrameSource source = frames;
         return source == null ? null : source.getFrame(frameElement, width, height);
+    }
+
+    /** Tests if a document has been installed on an object frame.
+     * object 프레임에 문서가 설치됐는지 확인한다.
+     * @param element object element / object 요소
+     * @return true when the context has a document / 문맥에 문서가 있으면 true */
+    public boolean hasObjectDocument(org.duckdns.hjow.swingwebpanel.dom.Element element) {
+        FrameSet set = frames;
+        FrameContext frame = set == null ? null : set.contextOf(element);
+        return frame != null && frame.page() != null;
     }
 
     /**
@@ -676,7 +686,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
                         throw new IOException("Object response cannot be rendered as a document");
                     }
                     PageSnapshot source = NetworkPageLoader.objectDocument(url, response, mime);
-                    if (context.crossOriginPolicy.getEmbedder() != CrossOriginPolicy.Embedder.UNSAFE_NONE
+                    if (!"about:blank".equals(source.getUrl()) && context.crossOriginPolicy.getEmbedder() != CrossOriginPolicy.Embedder.UNSAFE_NONE
                             && source.getCrossOriginPolicy().getEmbedder() == CrossOriginPolicy.Embedder.UNSAFE_NONE) {
                         throw new IOException("Object document does not meet the parent's embedder policy");
                     }
@@ -712,6 +722,11 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
             target.fail(String.valueOf(e));
         } finally {
             cancel.removeHook(interrupt);
+            FrameSet set = frames;
+            // 최상위 load가 리소스를 완료로 보기 전에 문서 큐에서 object 응답을 처리하도록 예약한다.
+            if (target.objectType != null && set != null && !cancel.isCancelled()) {
+                set.objectResponseReady();
+            }
             synchronized (this) {
                 // 성공이든 실패든 이 가져오기는 끝난 것으로 센다. 실패한 리소스 하나가 로딩 완료를 영원히 막지 않는다.
                 // close() 가 이미 모두 끝난 것으로 센 뒤에 인터럽트된 작업자가 다시 세어 시작한 수를 넘지 않게 한다.

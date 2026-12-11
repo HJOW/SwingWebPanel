@@ -995,7 +995,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         int sx = scroll.x;
         int sy = scroll.y;
         // 맞은 요소가 프레임 요소이고 점이 콘텐츠 상자 안이면 프레임의 문서에서 다시 조회한다(중첩된 프레임은 반복).
-        while (doc != null && doc.frames() != null && FrameSet.isFrameElement(hit.getElement()) && hit.getBox() != null) {
+        while (doc != null && doc.frames() != null && hit.getBox() != null) {
             FrameContext f = doc.frames().contextOf(hit.getElement());
             RenderedPage inner = f == null ? null : f.lastRendered();
             HtmlPageDocument innerDoc = f == null ? null : f.page();

@@ -16,6 +16,16 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
  */
 public interface FrameSource {
 
+    /** A frame source that can indicate an object element represents a document.
+     * object 요소가 문서를 나타내는지 알려 줄 수 있는 프레임 공급원. */
+    interface EmbeddedDocuments extends FrameSource {
+        /** Tests if the object has a nested document to lay out.
+         * object를 중첩 문서로 배치할지 확인한다.
+         * @param element object element / object 요소
+         * @return true when the document is available / 문서가 준비됐으면 true */
+        boolean hasObjectDocument(Element element);
+    }
+
     /**
      * Returns the current picture of the frame of an element.
      * <p>

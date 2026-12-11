@@ -7,16 +7,20 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameLimits;
+import org.duckdns.hjow.swingwebpanel.core.frames.FrameUrls;
 import org.duckdns.hjow.swingwebpanel.core.frames.SandboxFlags;
+import org.duckdns.hjow.swingwebpanel.css.cascade.StyleResolver;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomMutationListener;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.HtmlObjectData;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.render.FramePicture;
 import org.duckdns.hjow.swingwebpanel.render.FrameSource;
+import org.duckdns.hjow.swingwebpanel.render.ImageResource;
 
 /**
  * The nested browsing contexts of one document: it watches the DOM for <code>iframe</code> and <code>frame</code> elements and keeps one
@@ -186,6 +190,9 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
     /** True once the document got a frame element (before the contexts exist). / 문서에 프레임 요소가 생기면(문맥이 생기기 전에) true. */
     private volatile boolean sawFrames;
 
+    /** True after a scan finds an object that may depend on style changes. / 검사에서 스타일에 의존하는 object를 찾았으면 true. */
+    private volatile boolean sawObjects;
+
     /** The confirmed top-level snapshot that the scripts of the frames are validated against. / 프레임의 스크립트를 검증하는 기준인 확정된 최상위 스냅샷. */
     private volatile PageSnapshot topSnapshot;
 
@@ -258,9 +265,22 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
                 sawFrames = true;
             }
             relevant = relevant || containsFrame(record.getRemovedNodes());
-        } else if (record.getType() == MutationRecord.ATTRIBUTES && isFrameElement(record.getTarget())) {
+            if (!relevant && sawObjects) {
+                requestScan();
+            }
+        } else if (record.getType() == MutationRecord.ATTRIBUTES) {
             String name = record.getAttributeName();
-            relevant = "src".equals(name) || "srcdoc".equals(name) || "name".equals(name) || "sandbox".equals(name);
+            Node target = record.getTarget();
+            if (HtmlObjectData.isObject(target)) {
+                relevant = "data".equals(name) || "type".equals(name) || "typemustmatch".equals(name)
+                        || "classid".equals(name) || "name".equals(name);
+            } else if (isFrameElement(target)) {
+                relevant = "src".equals(name) || "srcdoc".equals(name) || "name".equals(name) || "sandbox".equals(name);
+            } else {
+                relevant = sawObjects;
+            }
+        } else if (sawObjects && record.getType() == MutationRecord.CHARACTER_DATA) {
+            requestScan();
         }
         if (relevant) {
             // 스크립트가 프레임을 넣거나 빼면(문서 스레드) 그 자리에서 문맥을 맞춘다. 그래야 appendChild 직후에 contentWindow 가 있고 removeChild 직후에
@@ -281,7 +301,7 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
      * @param node the node / 노드
      * @return true for a frame element / 프레임 요소이면 true
      */
-    static boolean isFrameElement(Node node) {
+    private static boolean isFrameElement(Node node) {
         if (!(node instanceof Element)) {
             return false;
         }
@@ -301,11 +321,13 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
         // 추가되거나 제거된 노드와 그 자손에서 프레임 요소를 찾는다.
         for (int i = 0; i < nodes.size(); i++) {
             Node n = nodes.get(i);
-            if (isFrameElement(n)) {
+            if (isFrameElement(n) || HtmlObjectData.isObject(n) || n instanceof Element && "base".equals(((Element) n).getLocalName())) {
                 return true;
             }
             if (n instanceof Element && (((Element) n).getElementsByTagName("iframe").toList().size() > 0
-                    || ((Element) n).getElementsByTagName("frame").toList().size() > 0)) {
+                    || ((Element) n).getElementsByTagName("frame").toList().size() > 0
+                    || ((Element) n).getElementsByTagName("object").toList().size() > 0
+                    || ((Element) n).getElementsByTagName("base").toList().size() > 0)) {
                 return true;
             }
         }
@@ -323,6 +345,18 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
         }
         if (scanQueued.compareAndSet(false, true) && !tree.session.submitDocumentTask(this)) {
             scanQueued.set(false);
+        }
+    }
+
+    /** Queues a scan after an object request publishes its result. / object 요청이 결과를 게시한 뒤 검사를 예약한다. */
+    void objectResponseReady() {
+        requestScan();
+    }
+
+    /** Rechecks object eligibility after stylesheet or viewport changes. / 스타일시트나 뷰포트가 바뀐 뒤 object 표시 가능 여부를 다시 검사한다. */
+    void stylesChanged() {
+        if (sawObjects) {
+            requestScan();
         }
     }
 
@@ -365,15 +399,24 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
      *               문서(<code>srcdoc</code>)는 스크립트가 돌아온 뒤에 만든다
      */
     private void scan(boolean inline) {
-        List<Element> elements = frameElements();
+        Map<Element, PageResources.ObjectDocument> objects = new IdentityHashMap<Element, PageResources.ObjectDocument>();
+        List<Element> elements = frameElements(objects);
+        Map<Element, Boolean> selected = new IdentityHashMap<Element, Boolean>();
+        // 현재 탐색 목록을 요소 동일성으로 조회할 수 있게 한다.
+        for (int i = 0; i < elements.size(); i++) {
+            selected.put(elements.get(i), Boolean.TRUE);
+        }
         List<FrameContext> gone = new ArrayList<FrameContext>();
         List<FrameContext> created = new ArrayList<FrameContext>();
         List<FrameContext> kept = new ArrayList<FrameContext>();
         synchronized (this) {
+            if (closed) {
+                return;
+            }
             // 문서에서 사라진 요소의 문맥을 찾는다.
             for (int i = 0; i < contexts.size(); i++) {
                 FrameContext c = contexts.get(i);
-                if (!containsIdentity(elements, c.element)) {
+                if (!selected.containsKey(c.element)) {
                     gone.add(c);
                 } else {
                     kept.add(c);
@@ -384,14 +427,18 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
                 contexts.remove(gone.get(i));
                 byElement.remove(gone.get(i).element);
             }
-            // 새 요소에는 문맥을 만든다(페이지의 프레임 수 한도 안에서).
+            contexts.clear();
+            // 새 문맥 및 기존 문맥을 문서 순서로 보관한다.
             for (int i = 0; i < elements.size(); i++) {
                 Element e = elements.get(i);
-                if (!byElement.containsKey(e) && tree.reserve()) {
-                    FrameContext c = new FrameContext(this, e);
-                    contexts.add(c);
+                FrameContext c = byElement.get(e);
+                if (c == null && tree.reserve()) {
+                    c = new FrameContext(this, e);
                     byElement.put(e, c);
                     created.add(c);
+                }
+                if (c != null) {
+                    contexts.add(c);
                 }
             }
         }
@@ -401,14 +448,27 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
         }
         // 기존 문맥은 바뀐 속성을 다시 처리한다.
         for (int i = 0; i < kept.size(); i++) {
-            kept.get(i).attributesChanged();
+            FrameContext c = kept.get(i);
+            c.attributesChanged();
+            if (objects.containsKey(c.element)) {
+                c.showObject(objects.get(c.element), inline);
+            }
         }
         // 새 문맥은 로드를 시작한다.
         for (int i = 0; i < created.size(); i++) {
-            created.get(i).start(inline);
+            FrameContext c = created.get(i);
+            if (objects.containsKey(c.element)) {
+                c.showObject(objects.get(c.element), inline);
+            } else {
+                c.start(inline);
+            }
         }
         framesChanged();
-        presentation.canvasChanged();
+        if (includesObject(created) || includesObject(gone)) {
+            presentation.resourceChanged(false);
+        } else {
+            presentation.canvasChanged();
+        }
     }
 
     /**
@@ -430,28 +490,93 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
      * <p>
      * 문서의 일부인 프레임 요소를 모은다.
      *
-     * @return the elements, <code>iframe</code> first / 요소들. <code>iframe</code> 이 먼저
+     * @param objects receives object document sources / object 문서 원문을 받을 맵
+     * @return frame elements in document order / 문서 순서대로 프레임 요소
      */
-    private List<Element> frameElements() {
+    private List<Element> frameElements(Map<Element, PageResources.ObjectDocument> objects) {
         List<Element> out = new ArrayList<Element>();
-        out.addAll(document.getElementsByTagName("iframe").toList());
-        out.addAll(document.getElementsByTagName("frame").toList());
+        PageResources resources = presentation.objectResources();
+        List<String> ancestors = ancestorUrls();
+        StyleResolver styles = null;
+        boolean skipChildren = false;
+        // 트리 순서대로 선택해 외부 콘텐츠가 차지한 object의 대체 하위 트리를 건너뛴다.
+        for (Node cursor = document.getFirstChild(); cursor != null; cursor = nextNode(cursor, skipChildren)) {
+            skipChildren = false;
+            if (HtmlObjectData.isObject(cursor)) {
+                sawObjects = true;
+                Element element = (Element) cursor;
+                String url = HtmlObjectData.address(element);
+                if (url == null || FrameUrls.isLoop(url, ancestors)) {
+                    continue;
+                }
+                if (styles == null) {
+                    styles = presentation.styleResolver(owner == null ? tree.view.viewportWidth() : owner.viewportWidth(),
+                            owner == null ? tree.view.viewportHeight() : owner.viewportHeight());
+                }
+                if (!isObjectEligible(element, styles)) {
+                    continue;
+                }
+                String type = element.getAttribute("type");
+                boolean match = element.hasAttribute("typemustmatch");
+                ImageResource image = resources.getObjectImage(url, type, match);
+                PageResources.ObjectDocument source = resources.getObjectDocument(url, type, match);
+                if (source != null && depth() < FrameLimits.MAX_DEPTH && !FrameUrls.isLoop(source.source.getUrl(), ancestors)) {
+                    objects.put(element, source);
+                    out.add(element);
+                    skipChildren = true;
+                } else if (image.getState() != ImageResource.State.FAILED) {
+                    skipChildren = true;
+                }
+            } else if (isFrameElement(cursor)) {
+                out.add((Element) cursor);
+            }
+        }
         return out;
     }
 
-    /**
-     * Tells whether a list contains an element (by identity).
-     * <p>
-     * 목록에 요소가 들어 있는지(동일성으로) 알려 준다.
-     *
-     * @param list    the list / 목록
-     * @param element the element / 요소
-     * @return true if contained / 들어 있으면 true
-     */
-    private static boolean containsIdentity(List<Element> list, Element element) {
-        // 목록의 요소를 동일성으로 비교한다.
-        for (int i = 0; i < list.size(); i++) {
-            if (list.get(i) == element) {
+    /** Checks whether an object can display external content in its surrounding tree.
+     * object가 현재 트리에서 외부 콘텐츠를 표시할 수 있는지 확인한다.
+     * @param element the object / object 요소
+     * @param styles current computed styles / 현재 계산 스타일
+     * @return true if the object is eligible / 외부 콘텐츠 표시가 가능하면 true */
+    private static boolean isObjectEligible(Element element, StyleResolver styles) {
+        if (styles == null) {
+            return false;
+        }
+        // 요소 및 조상에서 배치를 막는 display 값과 미디어 요소를 찾는다.
+        for (Element e = element; e != null; e = e.getParentElement()) {
+            String name = e.getLocalName();
+            if ("none".equals(styles.getComputedStyle(e).display()) || e != element && ("audio".equals(name) || "video".equals(name))) {
+                return false;
+            }
+        }
+        return !"contents".equals(styles.getComputedStyle(element).display());
+    }
+
+    /** Advances through the DOM without walking a selected object's fallback children.
+     * 외부 콘텐츠가 선택된 object의 대체 자식을 건너뛰어 DOM을 순회한다.
+     * @param node current node / 현재 노드
+     * @param skipChildren true to skip the subtree / 하위 트리를 건너뛰면 true
+     * @return next node or null / 다음 노드 또는 null */
+    private static Node nextNode(Node node, boolean skipChildren) {
+        if (!skipChildren && node.getFirstChild() != null) {
+            return node.getFirstChild();
+        }
+        // 현재 노드 뒤에 형제가 없으면 형제가 있는 조상까지 올라간다.
+        while (node != null && node.getNextSibling() == null) {
+            node = node.getParentNode();
+        }
+        return node == null ? null : node.getNextSibling();
+    }
+
+    /** Tests if a retired list includes an object, whose layout must be recomputed.
+     * 배치를 다시 계산해야 하는 object가 폐기 목록에 있는지 확인한다.
+     * @param frames retired contexts / 폐기할 문맥
+     * @return true if an object context was removed / object 문맥이 제거됐으면 true */
+    private static boolean includesObject(List<FrameContext> frames) {
+        // 레이아웃 형태가 바뀌는 object 문맥을 찾는다.
+        for (int i = 0; i < frames.size(); i++) {
+            if (HtmlObjectData.isObject(frames.get(i).element)) {
                 return true;
             }
         }

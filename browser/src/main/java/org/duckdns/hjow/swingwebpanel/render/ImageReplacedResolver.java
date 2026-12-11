@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.render;
 
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
+import org.duckdns.hjow.swingwebpanel.dom.HtmlObjectData;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.layout.OrientedContent;
 import org.duckdns.hjow.swingwebpanel.layout.ReplacedContent;
@@ -121,13 +122,16 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
                 }
             };
         }
-        if ("object".equals(element.getLocalName()) && images instanceof ObjectImageSource) {
-            String data = element.getAttribute("data");
+        if (HtmlObjectData.isObject(element) && images instanceof ObjectImageSource) {
+            if (images instanceof FrameSource.EmbeddedDocuments && ((FrameSource.EmbeddedDocuments) images).hasObjectDocument(element)) {
+                return EmbeddedDocument.CONTENT;
+            }
+            String address = HtmlObjectData.address(element);
             // 주소가 없거나 플러그인 classid를 지정한 object는 하위 대체 콘텐츠를 사용한다.
-            if (data == null || data.trim().length() == 0 || element.hasAttribute("classid")) {
+            if (address == null) {
                 return null;
             }
-            ImageResource resource = ((ObjectImageSource) images).getObjectImage(absoluteUrl(element, data),
+            ImageResource resource = ((ObjectImageSource) images).getObjectImage(address,
                     element.getAttribute("type"), element.hasAttribute("typemustmatch"));
             return imageContent(resource, 1);
         }
@@ -140,6 +144,25 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
         }
         String url = absoluteUrl(element, choice.getUrl());
         return imageContent(ImageLookup.of(images, element, url), choice.getDensity());
+    }
+
+    /** Layout marker for an object that has a nested document and no intrinsic size.
+     * 중첩 문서를 포함하고 고유 크기가 없는 object의 배치 표시값. */
+    enum EmbeddedDocument implements ReplacedContent {
+        /** The replaced content marker. / 치환 콘텐츠 표시값. */
+        CONTENT;
+
+        /** Returns the unspecified natural width. / 지정되지 않은 자연 너비를 반환한다.
+         * @return NaN / 수치 없음 */
+        public double getNaturalWidth() {
+            return Double.NaN;
+        }
+
+        /** Returns the unspecified natural height. / 지정되지 않은 자연 높이를 반환한다.
+         * @return NaN / 수치 없음 */
+        public double getNaturalHeight() {
+            return Double.NaN;
+        }
     }
 
     /** Captures a loaded image and its CSS pixel dimensions for a layout pass. / 한 배치에서 쓸 읽은 이미지와 CSS 픽셀 치수를 보관한다.

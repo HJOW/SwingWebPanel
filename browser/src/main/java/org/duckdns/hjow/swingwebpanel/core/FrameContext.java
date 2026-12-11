@@ -12,6 +12,7 @@ import org.duckdns.hjow.swingwebpanel.core.frames.FrameUrls;
 import org.duckdns.hjow.swingwebpanel.core.frames.SandboxFlags;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.HtmlObjectData;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
@@ -116,6 +117,9 @@ final class FrameContext implements BrowsingContext {
 
     /** The attribute state that was processed last, to find changes. / 마지막으로 처리한 속성 상태. 변경을 찾는 데 쓴다. */
     private String key;
+
+    /** Source last handed off by an object element, or null for an ordinary frame. / object 요소가 마지막에 넘긴 원문. 일반 프레임이면 null. */
+    private PageResources.ObjectDocument objectSource;
 
     /** The kind of the document that is being loaded. / 로드 중인 문서의 종류. */
     private int kind = KIND_BLANK;
@@ -264,7 +268,7 @@ final class FrameContext implements BrowsingContext {
      */
     void attributesChanged() {
         // 아직 시작하지 않은 문맥(같은 검사에서 만들어졌고 곧 시작될 문맥)은 건드리지 않는다.
-        if (key == null) {
+        if (key == null && objectSource == null) {
             return;
         }
         String n = element.getAttribute("name");
@@ -274,7 +278,38 @@ final class FrameContext implements BrowsingContext {
             nameAttribute = seen;
             name = seen;
         }
-        processAttributes(false);
+        if (objectSource == null) {
+            processAttributes(false);
+        }
+    }
+
+    /** Loads a classified object response into the existing nested context.
+     * 분류한 object 응답을 기존 중첩 문맥에 로드한다.
+     * @param document reusable source selected for the element / 요소에 선택한 재사용 가능 원문
+     * @param defer true during a synchronous script mutation / 스크립트의 동기 변경 중이면 true */
+    void showObject(PageResources.ObjectDocument document, boolean defer) {
+        // 같은 data 구성을 다시 검사해도 문맥 내부에서 일어난 탐색을 유지한다.
+        if (destroyed || owner.isClosed() || document == objectSource) {
+            return;
+        }
+        objectSource = document;
+        PageSnapshot source = document.source;
+        String url = source.getUrl();
+        CancelToken cancel = beginNavigation(url, null, null, true);
+        if (kind == KIND_BLANK) {
+            source = source.withCrossOriginPolicy(CrossOriginPolicy.inheritedEmbedder(owner.presentation.embedderPolicy()));
+        }
+        NavigationRequest request = owner.tree.session.frameRequest(owner.tree.requestId, url, owner.tree.force, cancel, this, null,
+                flags.allowsScripts()).withBlobUrlEntry(document.blob);
+        if (UrlUtil.SCHEME_FILE.equals(UrlUtil.getScheme(url))) {
+            request.withFileFrameInitiator(Origin.of(owner.document.getOriginUrl()));
+        }
+        deferred = defer;
+        try {
+            commitLater(generation, source, request);
+        } finally {
+            deferred = false;
+        }
     }
 
     /** The last value of the <code>name</code> attribute that was applied. / 마지막으로 적용한 <code>name</code> 속성의 값. */
@@ -349,21 +384,8 @@ final class FrameContext implements BrowsingContext {
         }
         BlobUrlStore.Scope scope = requester == null ? null : requester.getEnvironment().getBlobUrlScope();
         BlobUrlStore.Entry blob = scope != null && "blob".equals(UrlUtil.getScheme(url)) ? scope.resolve(url) : null;
-        generation++;
+        final CancelToken cancel = beginNavigation(url, srcdoc, post, replace);
         final int gen = generation;
-        if (token != null) {
-            token.cancel();
-        }
-        final CancelToken cancel = new CancelToken();
-        token = cancel;
-        loadFired = false;
-        settled = false;
-        lastUrl = url;
-        lastSrcdoc = srcdoc;
-        lastPost = post;
-        kind = srcdoc != null ? KIND_SRCDOC : FrameUrls.ABOUT_BLANK.equals(url) ? KIND_BLANK : KIND_SRC;
-        flags = SandboxFlags.parse(element.hasAttribute("sandbox") ? element.getAttribute("sandbox") : null).inherit(owner.effectiveFlags());
-        recordEntry(url, replace);
         String problem = null;
         // 한도: 너무 깊은 중첩과 조상이 이미 보여 주는 주소(자기 자신을 임베드하는 페이지)는 로드하지 않고 오류 문서를 보여 준다.
         if (depth > FrameLimits.MAX_DEPTH) {
@@ -397,6 +419,33 @@ final class FrameContext implements BrowsingContext {
         })) {
             cancel.cancel();
         }
+    }
+
+    /** Starts a generation shared by network navigations and already fetched object documents.
+     * 네트워크 탐색과 미리 읽은 object 문서가 공통으로 쓰는 새 탐색 세대를 시작한다.
+     * @param url destination URL / 목적지 주소
+     * @param srcdoc inline source or null / 인라인 원문 또는 null
+     * @param post form body or null / 폼 본문 또는 null
+     * @param replace whether to replace the history entry / 이력 항목을 교체하는지 여부
+     * @return cancellation of the new navigation / 새 탐색의 취소 토큰 */
+    private CancelToken beginNavigation(String url, String srcdoc, PostData post, boolean replace) {
+        generation++;
+        if (token != null) {
+            token.cancel();
+        }
+        CancelToken cancel = new CancelToken();
+        token = cancel;
+        loadFired = false;
+        settled = false;
+        lastUrl = url;
+        lastSrcdoc = srcdoc;
+        lastPost = post;
+        kind = srcdoc != null ? KIND_SRCDOC : FrameUrls.ABOUT_BLANK.equals(url) ? KIND_BLANK : KIND_SRC;
+        // object는 조상의 샌드박스만 상속하며 iframe의 sandbox 속성을 따로 지원하지 않는다.
+        flags = (HtmlObjectData.isObject(element) ? SandboxFlags.NONE
+                : SandboxFlags.parse(element.hasAttribute("sandbox") ? element.getAttribute("sandbox") : null)).inherit(owner.effectiveFlags());
+        recordEntry(url, replace);
+        return cancel;
     }
 
     /**
