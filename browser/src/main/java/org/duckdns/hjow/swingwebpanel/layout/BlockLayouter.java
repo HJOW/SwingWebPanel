@@ -1,7 +1,10 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
+import org.duckdns.hjow.swingwebpanel.css.cascade.MathPresentationalHints;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
+import org.duckdns.hjow.swingwebpanel.css.values.LengthContext;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
 
 /**
  * Block formatting (plan item P09-02): CSS 2.1 normal flow of block-level boxes: used widths and horizontal margins (auto, percentage,
@@ -729,6 +732,12 @@ final class BlockLayouter {
             if (b.clipsContent) {
                 b.baseline = Double.NaN;
             }
+        } else if (b.node instanceof Element && Css.isMathDisplay(b.style.display()) && "mspace".equals(((Element) b.node).getLocalName())) {
+            // mspace는 글자 대신 height 속성에서 기준선을 얻는다.
+            double em = b.style.fontSizePx();
+            double lh = b.style.lineHeightPx();
+            LengthContext context = new LengthContext(em, b.style.rootFontSizePx(), Double.isNaN(lh) ? em * 1.2 : lh, viewportW, viewportH);
+            b.baseline = b.borderTop + b.paddingTop + MathPresentationalHints.spaceAscent((Element) b.node, context);
         } else if (b.type == LayoutBox.Type.INLINE_BLOCK && !b.clipsContent) {
             b.baseline = lastBaseline(b);
         } else if (replaced) {

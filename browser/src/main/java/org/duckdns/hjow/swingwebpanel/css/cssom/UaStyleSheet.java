@@ -46,7 +46,7 @@ public final class UaStyleSheet {
             + "m|math[display='block' i] { display:block math }\n"
             + "m|semantics > *|*:not(:first-child), m|maction > *|*:not(:first-child) { display:none }\n"
             + "m|merror { border:1px solid red; background-color:lightyellow } m|mphantom { visibility:hidden }\n"
-            + "m|mi { text-transform:math-auto } m|mi[mathvariant='normal' i] { text-transform:none }\n"
+            + "m|mi { text-transform:math-auto }\n"
             + "m|mtable { display:inline-table } m|mtr { display:table-row } m|mtd { display:table-cell; text-align:center; padding:0.5ex 0.4em }\n"
             + "ruby { display: ruby } rb { display: ruby-base; white-space: nowrap }\n"
             + "rt { display: ruby-text; white-space: nowrap; font-size: 50%; font-variant-east-asian: ruby; text-emphasis: none }\n"

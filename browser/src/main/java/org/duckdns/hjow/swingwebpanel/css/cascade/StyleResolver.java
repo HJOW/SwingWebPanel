@@ -1521,6 +1521,13 @@ public final class StyleResolver implements DomMutationListener {
      */
     private void addElementLevel(Element el, List<App> apps, MatchContext context) {
         String base = doc.getBaseUri() != null && doc.getBaseUri().length() > 0 ? doc.getBaseUri() : doc.getUrl();
+        if (Namespaces.MATHML.equals(el.getNamespaceURI())) {
+            String math = MathPresentationalHints.hintsFor(el);
+            if (math != null) {
+                // 수식 표현 속성은 작성자 스타일보다 낮은 힌트 순서에 넣는다.
+                apps.add(new App(TIER_HINTS, 0, -1, CssStyleDeclaration.parse(math, base, diag), false));
+            }
+        }
         if (hints != null) {
             String h = hints instanceof StatefulPresentationalHints
                     ? ((StatefulPresentationalHints) hints).hintsFor(el, base, context) : hints.hintsFor(el, base);
