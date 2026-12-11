@@ -3,6 +3,8 @@ package org.duckdns.hjow.swingwebpanel.js.host.webaudio;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -34,8 +36,18 @@ public class WebAudioLifecycleTest {
      * @return the number of threads / 스레드 수
      */
     private static int threads(String prefix) {
-        Thread[] all = new Thread[Thread.activeCount() + 32];
-        int n = Thread.enumerate(all);
+        return threads(Thread.currentThread().getThreadGroup(), prefix);
+    }
+
+    /**
+     * Counts live engine threads in a given group and its children. 지정한 그룹과 하위 그룹의 살아 있는 엔진 스레드를 센다.
+     * @param group the scope of the count / 집계할 그룹
+     * @param prefix the audio thread name prefix / 오디오 스레드 이름 접두사
+     * @return number of matching threads / 일치하는 스레드 수
+     */
+    private static int threads(ThreadGroup group, String prefix) {
+        Thread[] all = new Thread[group.activeCount() + 32];
+        int n = group.enumerate(all);
         int count = 0;
         // 살아 있는 스레드 중 이름이 접두사로 시작하는 것을 센다.
         for (int i = 0; i < n; i++) {
@@ -57,8 +69,20 @@ public class WebAudioLifecycleTest {
      * @return the number of threads at the end / 끝에서의 스레드 수
      */
     private static int awaitThreads(String prefix, int max, long ms) {
+        return awaitThreads(Thread.currentThread().getThreadGroup(), prefix, max, ms);
+    }
+
+    /**
+     * Waits for matching threads in a specific group to exit. 지정한 그룹에서 일치하는 스레드가 끝날 때까지 기다린다.
+     * @param group the scope of the wait / 기다릴 그룹
+     * @param prefix the audio thread name prefix / 오디오 스레드 이름 접두사
+     * @param max the largest number accepted / 허용하는 최대 수
+     * @param ms maximum wait in milliseconds / 기다리는 최대 밀리초
+     * @return number of remaining threads / 남아 있는 스레드 수
+     */
+    private static int awaitThreads(ThreadGroup group, String prefix, int max, long ms) {
         long end = System.currentTimeMillis() + ms;
-        int n = threads(prefix);
+        int n = threads(group, prefix);
         // 스레드가 끝날 때까지(최대 ms) 기다린다.
         while (n > max && System.currentTimeMillis() < end) {
             try {
@@ -66,7 +90,7 @@ public class WebAudioLifecycleTest {
             } catch (InterruptedException e) {
                 Check.fail("interrupted");
             }
-            n = threads(prefix);
+            n = threads(group, prefix);
         }
         return n;
     }
@@ -105,25 +129,41 @@ public class WebAudioLifecycleTest {
     }
 
     /**
-     * Many pages that create contexts and are disposed leave no thread behind (the threads are daemon threads with the product's names, so they are counted by name).
+     * Pages that create contexts and are disposed leave no audio thread in the group used to run them.
      * <p>
-     * 컨텍스트를 만들고 폐기하는 많은 페이지가 스레드를 남기지 않는다(스레드는 제품 이름의 데몬 스레드이므로 이름으로 센다).
+     * 컨텍스트를 만들고 폐기하는 많은 페이지가 실행에 사용한 그룹에 오디오 스레드를 남기지 않는다.
+     * @throws Exception if the workload fails or the test is interrupted / 페이지 작업이 실패하거나 시험이 인터럽트되면
      */
-    public void testManyPagesLeaveNoThreads() {
-        int render = threads("swingwebpanel-audio-render-");
-        int offline = threads("swingwebpanel-audio-offline-");
-        int decode = threads("swingwebpanel-audio-decode-");
-        // 페이지를 스무 번 만들고 컨텍스트, 렌더링, 디코딩을 시작한 뒤 폐기한다.
-        for (int i = 0; i < 20; i++) {
-            WebAudioPage p = new WebAudioPage();
-            p.run("var rt = new AudioContext(); var osc = rt.createOscillator(); osc.connect(rt.destination); osc.start(); var o = new OfflineAudioContext(1, 48000 * 4, 48000);"
-                    + " var s = o.createOscillator(); s.connect(o.destination); s.start(); o.startRendering(); o.decodeAudioData(new ArrayBuffer(64)); 1");
-            p.pumpFor(5);
-            p.fixture.scripts.dispose();
+    public void testManyPagesLeaveNoThreads() throws Exception {
+        ThreadGroup group = new ThreadGroup("WebAudioLifecycleTest pages");
+        FutureTask<Void> workload = new FutureTask<Void>(new Runnable() {
+            public void run() {
+                // 각 페이지를 그룹 안에서 만들고 렌더링과 디코딩을 시작한 뒤 폐기한다.
+                for (int i = 0; i < 20; i++) {
+                    WebAudioPage p = new WebAudioPage();
+                    try {
+                        p.run("var rt = new AudioContext(); var osc = rt.createOscillator(); osc.connect(rt.destination); osc.start();"
+                                + " var o = new OfflineAudioContext(1, 48000 * 4, 48000); var s = o.createOscillator(); s.connect(o.destination);"
+                                + " s.start(); o.startRendering(); o.decodeAudioData(new ArrayBuffer(64)); 1");
+                        Check.isTrue(threads("swingwebpanel-audio-decode-") > 0, "the page started a decoder");
+                        p.pumpFor(5);
+                    } finally {
+                        p.fixture.scripts.dispose();
+                    }
+                }
+            }
+        }, null);
+        Thread test = new Thread(group, workload, "Web Audio page workload");
+        test.setDaemon(true);
+        test.start();
+        try {
+            workload.get(35, TimeUnit.SECONDS);
+            Check.equal(0, awaitThreads(group, "swingwebpanel-audio-render-", 0, 5000), "no rendering thread is left in the test group");
+            Check.equal(0, awaitThreads(group, "swingwebpanel-audio-offline-", 0, 5000), "no offline rendering thread is left in the test group");
+            Check.equal(0, awaitThreads(group, "swingwebpanel-audio-decode-", 0, 8000), "no decoding thread is left in the test group");
+        } finally {
+            workload.cancel(true);
         }
-        Check.isTrue(awaitThreads("swingwebpanel-audio-render-", render, 5000) <= render, "no rendering thread is left");
-        Check.isTrue(awaitThreads("swingwebpanel-audio-offline-", offline, 5000) <= offline, "no offline rendering thread is left");
-        Check.isTrue(awaitThreads("swingwebpanel-audio-decode-", decode, 8000) <= decode, "no decoding thread is left");
     }
 
     /**
@@ -197,16 +237,21 @@ public class WebAudioLifecycleTest {
     public void testResultsAreTasksOfThePage() {
         WebAudioPage p = new WebAudioPage();
         try {
-            p.run("var settled = false; var ctx = new OfflineAudioContext(1, 1024, 8000); ctx.startRendering().then(function () { settled = true; }); 1");
-            // 렌더링은 짧아서 곧 끝나지만 페이지의 작업을 실행하지 않는 동안에는 프라미스가 확정되지 않는다.
-            try {
-                Thread.sleep(300);
-            } catch (InterruptedException e) {
-                Check.fail("interrupted");
-            }
-            Check.equal("false", p.run("String(settled)"), "not settled while the page runs no task");
             p.pump();
-            Check.equal("true", p.run("String(settled)"), "settled by a task of the page");
+            p.run("var settled = false; var ctx = new OfflineAudioContext(1, 1024, 8000); ctx.startRendering().then(function () { settled = true; }); 1");
+            long end = System.currentTimeMillis() + 10000;
+            // 스레드가 결과를 게시할 때까지 기다리되 아직 페이지 작업을 실행하지 않는다.
+            while (p.fixture.env.scheduler.pending() == 0 && System.currentTimeMillis() < end) {
+                try {
+                    Thread.sleep(5);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    Check.fail("interrupted");
+                }
+            }
+            Check.isTrue(p.fixture.env.scheduler.pending() > 0, "the rendering queued a page task");
+            Check.equal("false", p.run("String(settled)"), "not settled while the page runs no task");
+            p.waitFor("settled", 10000, "settled by a task of the page");
         } finally {
             p.fixture.scripts.dispose();
         }
