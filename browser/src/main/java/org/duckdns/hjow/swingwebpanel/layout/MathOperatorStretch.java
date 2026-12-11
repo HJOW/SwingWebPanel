@@ -23,6 +23,12 @@ final class MathOperatorStretch {
     private final LayoutBox core;
     /** The source glyph outline from the selected font. 선택한 글꼴의 원래 글리프 윤곽. */
     private final Shape glyph;
+    /** The selected font and MATH data. 선택한 글꼴과 MATH 데이터. */
+    private final MathFontMetrics metrics;
+    /** Glyph ID of the original character. 원래 문자의 글리프 ID. */
+    private final int original;
+    /** A native variant or compound outline when the font supplies one. 글꼴의 변형 또는 합성 윤곽. 없으면 null. */
+    private MathGlyph chosen;
     /** Whether to balance the target around the math axis. 수학 축을 중심으로 목표 높이를 맞추는지 여부. */
     private final boolean symmetric;
     /** Distance above the alphabetic baseline. 알파벳 기준선 위까지의 거리. */
@@ -42,12 +48,16 @@ final class MathOperatorStretch {
      * @param glyph the glyph outline / 글리프 윤곽
      * @param symmetric whether to use a symmetric target / 대칭 목표를 사용하는지 여부
      * @param axis the distance from baseline to math axis / 기준선에서 수학 축까지의 거리
+     * @param metrics the selected font and data / 선택한 글꼴과 데이터
+     * @param original the glyph ID of the character / 문자의 글리프 ID
      */
-    private MathOperatorStretch(LayoutBox core, Shape glyph, boolean symmetric, double axis) {
+    private MathOperatorStretch(LayoutBox core, Shape glyph, boolean symmetric, double axis, MathFontMetrics metrics, int original) {
         this.core = core;
         this.glyph = glyph;
         this.symmetric = symmetric;
         this.axis = axis;
+        this.metrics = metrics;
+        this.original = original;
     }
 
     /**
@@ -63,11 +73,12 @@ final class MathOperatorStretch {
         if (!font.canDisplay(content.codePointAt(0))) {
             return null;
         }
-        Shape glyph = font.createGlyphVector(FontResolver.FRC, content).getOutline();
+        GlyphVector nativeGlyph = font.createGlyphVector(FontResolver.FRC, content);
+        Shape glyph = nativeGlyph.getOutline();
         if (glyph.getBounds2D().isEmpty()) {
             return null;
         }
-        return new MathOperatorStretch(core, glyph, symmetric, metrics.axis());
+        return new MathOperatorStretch(core, glyph, symmetric, metrics.axis(), metrics, nativeGlyph.getGlyphCode(0));
     }
 
     /**
@@ -95,7 +106,7 @@ final class MathOperatorStretch {
         if (bounds.isEmpty()) {
             return null;
         }
-        MathOperatorStretch result = new MathOperatorStretch(core, outline, false, metrics.axis());
+        MathOperatorStretch result = new MathOperatorStretch(core, outline, false, metrics.axis(), metrics, original);
         result.height = bounds.getHeight();
         result.ascent = -bounds.getY();
         result.variantWidth = variant.getGlyphMetrics(0).getAdvanceX();
@@ -109,10 +120,11 @@ final class MathOperatorStretch {
      * @param row the containing row / 포함하는 수식 행
      * @param operands atomic pieces in visual line formation order / 줄을 만드는 순서의 원자적 항
      * @param width width used to lay out the line's atomic pieces / 원자적 항에 적용한 줄 너비
+     * @return whether at least one operand was laid out again / 항을 하나 이상 다시 배치했으면 true
      */
-    static void apply(BlockLayouter layouter, LayoutBox row, List<LayoutBox> operands, double width) {
+    static boolean apply(BlockLayouter layouter, LayoutBox row, List<LayoutBox> operands, double width) {
         if (row.mathOperator != null && row.node instanceof Element && !"math".equals(((Element) row.node).getLocalName())) {
-            return;
+            return false;
         }
         Map<LayoutBox, MathOperatorStretch> candidates = null;
         double up = 0;
@@ -132,7 +144,7 @@ final class MathOperatorStretch {
             }
         }
         if (candidates == null) {
-            return;
+            return false;
         }
         // 각 외부 상자를 다시 배치하며 핵심 mo에만 해당 높이를 전달한다.
         for (Map.Entry<LayoutBox, MathOperatorStretch> entry : candidates.entrySet()) {
@@ -140,6 +152,7 @@ final class MathOperatorStretch {
             stretch.target(layouter, up, down);
             stretch.relayout(layouter, entry.getKey(), width);
         }
+        return true;
     }
 
     /**
@@ -170,7 +183,9 @@ final class MathOperatorStretch {
                 double ownWidth = core.width - core.borderLeft - core.borderRight - core.paddingLeft - core.paddingRight;
                 double marginWidth = operands[i].width + operands[i].marginLeft + operands[i].marginRight;
                 if (target > marginWidth) {
-                    stretch.inlineSize = ownWidth + target - marginWidth;
+                    double requested = ownWidth + target - marginWidth;
+                    stretch.chosen = MathGlyph.stretch(stretch.metrics, stretch.original, true, requested);
+                    stretch.inlineSize = stretch.chosen == null ? requested : stretch.chosen.inlineSize;
                     stretch.relayout(layouter, operands[i], available);
                 }
             }
@@ -184,6 +199,15 @@ final class MathOperatorStretch {
      */
     double inlineSize() {
         return Double.isNaN(inlineSize) ? variantWidth : inlineSize;
+    }
+
+    /**
+     * Measures the largest inline advance of the source's vertical constructions.
+     * 원본 글리프의 세로 기록에서 최대 인라인 진행 너비를 잰다.
+     * @return preferred block-stretch width or NaN / 블록 늘이기의 선호 너비. 없으면 NaN
+     */
+    double preferredBlockWidth() {
+        return MathGlyph.preferredWidth(metrics, original);
     }
 
     /**
@@ -225,6 +249,15 @@ final class MathOperatorStretch {
         double sum = up + down;
         height = Math.max(min, Math.min(sum, max));
         ascent = sum <= 0 ? height / 2 + axis : Math.max(0, (up - axis) * height / sum + axis);
+        chosen = MathGlyph.stretch(metrics, original, false, height);
+        if (chosen != null && chosen.blockSize <= max) {
+            double resolved = Math.max(height, chosen.blockSize);
+            ascent += (resolved - height) / 2;
+            height = resolved;
+            variantWidth = Math.max(chosen.inlineSize, preferredBlockWidth());
+        } else {
+            chosen = null;
+        }
     }
 
     /**
@@ -245,20 +278,23 @@ final class MathOperatorStretch {
         if (text.type != LayoutBox.Type.TEXT) {
             return fallback;
         }
-        Rectangle2D bounds = glyph.getBounds2D();
+        Shape outline = chosen == null ? glyph : chosen.outline;
+        Rectangle2D bounds = outline.getBounds2D();
         if (!Double.isNaN(inlineSize)) {
             // 가로 확대는 현재 텍스트의 기준선과 세로 치수를 유지한다.
             AffineTransform transform = new AffineTransform();
             transform.translate(0, text.baseline);
-            transform.scale(inlineSize / bounds.getWidth(), 1);
-            transform.translate(-bounds.getX(), 0);
-            text.mathGlyph = transform.createTransformedShape(glyph);
+            if (chosen == null) {
+                transform.scale(inlineSize / bounds.getWidth(), 1);
+                transform.translate(-bounds.getX(), 0);
+            }
+            text.mathGlyph = transform.createTransformedShape(outline);
             replaceAdvance(text, inlineSize);
             return fallback;
         }
-        AffineTransform transform = AffineTransform.getScaleInstance(1, height / bounds.getHeight());
+        AffineTransform transform = AffineTransform.getScaleInstance(1, chosen == null ? height / bounds.getHeight() : 1);
         transform.translate(0, -bounds.getY());
-        text.mathGlyph = transform.createTransformedShape(glyph);
+        text.mathGlyph = transform.createTransformedShape(outline);
         text.ly = 0;
         text.height = line.height = height;
         text.ascent = text.baseline = line.baseline = ascent;

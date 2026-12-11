@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.awt.Font;
+import java.awt.Shape;
+import java.awt.geom.PathIterator;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -444,6 +446,66 @@ public class WebFontTest {
         Check.equal(symbol, normal.getText(), "the layout fragment retains the original operator text");
         Check.isNull(textOf(page, doc, "disabled").getMathGlyphOutline(), "largeop=false uses the base glyph");
         Check.isNull(textOf(page, doc, "compact").getMathGlyphOutline(), "compact style uses the base glyph");
+    }
+
+    /**
+     * Checks that the selected web fonts supply repeated parts on both axes.
+     * 선택된 웹 글꼴에서 두 축의 반복 부품을 사용하는지 확인한다.
+     * @throws Exception if the fixture font cannot be read / 시험 글꼴을 읽을 수 없으면
+     */
+    public void testStretchUsesAssemblyFromSelectedFont() throws Exception {
+        byte[] source = jreFont("LucidaSansRegular.ttf");
+        if (source == null) {
+            Check.skip("the JRE has no lib/fonts/LucidaSansRegular.ttf");
+            return;
+        }
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(source)).deriveFont(32f);
+        String arrow = font.canDisplay('\u2192') ? "\u2192" : "=";
+        int vertical = font.createGlyphVector(FontResolver.FRC, "(").getGlyphCode(0);
+        int verticalPart = font.createGlyphVector(FontResolver.FRC, "|").getGlyphCode(0);
+        int horizontal = font.createGlyphVector(FontResolver.FRC, arrow).getGlyphCode(0);
+        int horizontalPart = font.createGlyphVector(FontResolver.FRC, "-").getGlyphCode(0);
+        String css = "@font-face{font-family:MathV;src:url(v.ttf)} @font-face{font-family:MathH;src:url(h.ttf)}"
+                + "math{font-size:32px} #vertical{font-family:MathV,monospace} #horizontal{font-family:MathH,monospace}";
+        Document doc = HtmlParser.parseDocument("<!doctype html><style>" + css + "</style>"
+                + "<math id='vertical'><mo id='delim'>(</mo><mspace id='tall' height='78px' depth='40px' width='12px'/>"
+                + "<mn>1</mn></math><math id='horizontal'><mover accent='true'><mn id='wide'>123456789</mn>"
+                + "<mo id='accent' stretchy='true'>" + arrow + "</mo></mover></math>", "http://t.test/dir/page.html", null, false);
+        CssEngine engine = new CssEngine(doc, null, new MediaEnvironment(400, 300));
+        engine.loadStyleSheets();
+        MapLoader loader = new MapLoader();
+        WebFontSet set = new WebFontSet(loader);
+        set.setRules(rules(css));
+        loader.files.put("http://t.test/dir/v.ttf", MathFontDataTest.fontWithAssembly(source, vertical, verticalPart, false));
+        loader.files.put("http://t.test/dir/h.ttf", MathFontDataTest.fontWithAssembly(source, horizontal, horizontalPart, true));
+        LayoutResult page = LayoutEngine.layout(doc, new CssStyleSource(engine), null, 400, 300, set);
+        LayoutBox delim = textOf(page, doc, "delim");
+        LayoutBox accent = textOf(page, doc, "accent");
+        Check.isTrue(delim.getHeight() >= LayoutTestSupport.box(page, "tall").getHeight() - 0.01, "vertical glyph spans the tall peer");
+        Check.isTrue(accent.getWidth() >= LayoutTestSupport.box(page, "wide").getWidth() - 0.01, "horizontal glyph spans the base");
+        Check.equal("(", delim.getText(), "the vertical operator retains the original character");
+        Check.equal(arrow, accent.getText(), "the horizontal operator retains the original character");
+        Check.isTrue(contours(delim.getMathGlyphOutline()) > 6, "vertical extender leaves repeated contours");
+        Check.isTrue(contours(accent.getMathGlyphOutline()) > 6, "horizontal extender leaves repeated contours");
+    }
+
+    /**
+     * Counts the independent contours of a compound glyph.
+     * 합성 글리프의 독립된 윤곽 수를 센다.
+     * @param outline the glyph path / 글리프 경로
+     * @return the number of contours / 윤곽 수
+     */
+    private static int contours(Shape outline) {
+        Check.notNull(outline, "the glyph has its own outline");
+        int count = 0;
+        double[] coordinates = new double[6];
+        // 각 윤곽의 시작 세그먼트를 센다.
+        for (PathIterator path = outline.getPathIterator(null); !path.isDone(); path.next()) {
+            if (path.currentSegment(coordinates) == PathIterator.SEG_MOVETO) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**

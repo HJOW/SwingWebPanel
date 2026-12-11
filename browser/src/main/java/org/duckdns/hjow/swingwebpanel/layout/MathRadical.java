@@ -42,7 +42,7 @@ final class MathRadical extends MathLayout {
         double before = Math.max(0, font.value(Metric.RADICAL_KERN_BEFORE_DEGREE, 5 * em / 18));
         double after = font.value(Metric.RADICAL_KERN_AFTER_DEGREE, -10 * em / 18);
         double degree = index == null ? 0 : beforeRadical(layouter.atomicOuterWidth(index, available), before, after);
-        return baseWidth + outline(font.font, em).getBounds2D().getWidth() + degree;
+        return baseWidth + preferredWidth(font, outline(font.font, em)) + degree;
     }
 
     /** Preserves the radicand baseline and stretches the fallback surd beside the bar. 기반 항의 기준선을 유지하고 덮개선 옆에서 근호를 늘인다. */
@@ -52,7 +52,7 @@ final class MathRadical extends MathLayout {
         MathFontMetrics font = FontResolver.math(box.style, ROOT);
         Shape outline = outline(font.font, em);
         Rectangle2D bounds = outline.getBounds2D();
-        double radicalWidth = bounds.getWidth();
+        double radicalWidth = preferredWidth(font, outline);
         double degreeOffset = 0;
         double before = Math.max(0, font.value(Metric.RADICAL_KERN_BEFORE_DEGREE, 5 * em / 18));
         double after = font.value(Metric.RADICAL_KERN_AFTER_DEGREE, -10 * em / 18);
@@ -76,6 +76,13 @@ final class MathRadical extends MathLayout {
         double baseBaseline = baseline(base);
         double upper = baseBaseline + base.marginTop + gap + rule;
         double lower = base.height - baseBaseline + base.marginBottom;
+        int original = font.font.createGlyphVector(FontResolver.FRC, ROOT).getGlyphCode(0);
+        MathGlyph nativeRoot = font.font.canDisplay(ROOT.charAt(0)) ? MathGlyph.stretch(font, original, false, upper + lower) : null;
+        if (nativeRoot != null) {
+            outline = nativeRoot.outline;
+            bounds = outline.getBounds2D();
+            lower = Math.max(lower, nativeRoot.blockSize - upper);
+        }
         double indexRise = 0;
         double ascender = upper + font.value(Metric.RADICAL_EXTRA_ASCENDER, standardRule);
         if (index != null) {
@@ -102,8 +109,9 @@ final class MathRadical extends MathLayout {
 
         LayoutBox surd = part(box, LayoutBox.Type.MATH_GLYPH, radicalX, barY, radicalWidth, upper + lower);
         AffineTransform transform = new AffineTransform();
-        transform.translate(rtl ? radicalWidth : 0, 0);
-        transform.scale(rtl ? -1 : 1, surd.height / bounds.getHeight());
+        double alignment = radicalWidth - bounds.getWidth();
+        transform.translate(rtl ? radicalWidth - alignment : alignment, 0);
+        transform.scale(rtl ? -1 : 1, nativeRoot == null ? surd.height / bounds.getHeight() : 1);
         transform.translate(-bounds.getX(), -bounds.getY());
         surd.mathGlyph = transform.createTransformedShape(outline);
         if (baseWidth > 0 && rule > 0) {
@@ -112,6 +120,24 @@ final class MathRadical extends MathLayout {
             part(box, LayoutBox.Type.MATH_RULE, rtl ? baseX : baseX - join, barY, baseWidth + join, rule);
         }
         return ascender + Math.max(0, lower);
+    }
+
+    /**
+     * Measures the widest vertical construction or the fallback glyph.
+     * 가장 넓은 세로 변형·조립 또는 대체 글리프의 너비를 잰다.
+     * @param font the resolved math font / 선택한 수식 글꼴
+     * @param fallback the base outline / 기본 윤곽
+     * @return the preferred advance / 선호 진행 너비
+     */
+    private static double preferredWidth(MathFontMetrics font, Shape fallback) {
+        if (font.data != null && font.font.canDisplay(ROOT.charAt(0))) {
+            int glyph = font.font.createGlyphVector(FontResolver.FRC, ROOT).getGlyphCode(0);
+            double preferred = MathGlyph.preferredWidth(font, glyph);
+            if (!Double.isNaN(preferred)) {
+                return Math.max(preferred, fallback.getBounds2D().getWidth());
+            }
+        }
+        return fallback.getBounds2D().getWidth();
     }
 
     /**

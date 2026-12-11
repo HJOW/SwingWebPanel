@@ -37,6 +37,10 @@ final class MathOperatorSpacing {
     private boolean variantChecked;
     /** Selected display-operator variant when available. 사용할 수 있는 경우 선택한 표시형 연산자 변형. */
     private MathOperatorStretch largeVariant;
+    /** Cached width of block-axis constructions, or NaN when absent. 블록 방향 변형·조립의 캐시 너비. 없으면 NaN. */
+    private double blockWidth = Double.NaN;
+    /** Whether the preferred width has already been looked up. 선호 너비를 이미 조회했는지 여부. */
+    private boolean blockWidthChecked;
 
     /**
      * Associates a layout box with the innermost mo. 배치 상자를 가장 안쪽 mo 요소와 연결한다.
@@ -157,6 +161,8 @@ final class MathOperatorSpacing {
         this.category = MathOperators.lookup(content, explicit == null ? implied : explicit, explicit != null);
         this.variantChecked = false;
         this.largeVariant = null;
+        this.blockWidthChecked = false;
+        this.blockWidth = Double.NaN;
     }
 
     /**
@@ -212,7 +218,16 @@ final class MathOperatorSpacing {
      */
     double activeInlineSize() {
         MathOperatorStretch sized = sizing();
-        return sized == null ? Double.NaN : sized.inlineSize();
+        double active = sized == null ? Double.NaN : sized.inlineSize();
+        if (!Double.isNaN(active)) {
+            return active;
+        }
+        if (!blockWidthChecked) {
+            blockWidthChecked = true;
+            MathOperatorStretch stretch = blockStretch();
+            blockWidth = stretch == null ? Double.NaN : stretch.preferredBlockWidth();
+        }
+        return blockWidth;
     }
 
     /**

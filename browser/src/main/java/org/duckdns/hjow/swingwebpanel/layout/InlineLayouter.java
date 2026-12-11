@@ -2499,7 +2499,16 @@ final class InlineLayouter {
                         operands.add(p.box);
                     }
                 }
-                MathOperatorStretch.apply(bl, b, operands, cw);
+                if (MathOperatorStretch.apply(bl, b, operands, cw)) {
+                    // 실제 변형의 진행 너비가 달라졌으면 줄 정렬 전에 폭을 갱신한다.
+                    for (Piece p : line) {
+                        if (p.kind == InlineItem.Kind.ATOMIC) {
+                            double advance = p.box.marginLeft + p.box.width + p.box.marginRight;
+                            x += advance - p.w;
+                            p.w = advance;
+                        }
+                    }
+                }
             }
             // text-orientation: upright 는 방향을 ltr 로 강제하고 모든 글자를 강한 ltr 로 본다(CSS Writing Modes 5.1).
             boolean rtl = !uprightBlock && "rtl".equals(Css.kw(bs, Prop.DIRECTION));

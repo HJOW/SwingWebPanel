@@ -116,6 +116,8 @@ final class MathFontData {
 
     /** The four initial parts of MathConstants preceding the MathValueRecord sequence. MathValueRecord 배열에 앞서는 MathConstants의 처음 네 필드. */
     private static final int RECORD_START = 8;
+    /** A shared empty list of glyph indices. 글리프 번호의 공용 빈 배열. */
+    private static final int[] NO_GLYPHS = new int[0];
     /** Number of design units per em from the font header. 글꼴 헤더의 em당 디자인 단위 개수. */
     private final int unitsPerEm;
     /** The bounded, read-only MathConstants subtable. 길이 제한이 적용된 읽기 전용 MathConstants 부표. */
@@ -263,6 +265,59 @@ final class MathFontData {
             }
         }
         return best >= 0 ? best : (displayOperator ? largest : -1);
+    }
+
+    /**
+     * Reports whether the glyph has a construction on the specified axis.
+     * 주어진 축에 글리프 변형·조립 기록이 있는지 확인한다.
+     * @param glyph the original glyph ID / 원본 글리프 ID
+     * @param inline whether to select the inline axis / 인라인 축을 선택하는지 여부
+     * @return true when a bounded construction header exists / 범위 안에 기록 헤더가 있으면 true
+     */
+    boolean hasConstruction(int glyph, boolean inline) {
+        return construction(glyph, inline) >= 0;
+    }
+
+    /**
+     * Lists the IDs of recorded variants on the requested axis. 요청한 축의 변형 글리프 ID를 나열한다.
+     * @param glyph the original glyph ID / 원본 글리프 ID
+     * @param inline whether to select the inline axis / 인라인 축을 선택하는지 여부
+     * @return variant glyph IDs / 변형 글리프 ID
+     */
+    int[] variantIds(int glyph, boolean inline) {
+        int offset = construction(glyph, inline);
+        if (offset < 0) {
+            return NO_GLYPHS;
+        }
+        int count = u16(offset + 2);
+        if (!has(offset + 4, count * 4)) {
+            return NO_GLYPHS;
+        }
+        int[] ids = new int[count];
+        // 변형 기록의 첫 필드만 추출한다.
+        for (int i = 0; i < count; i++) {
+            ids[i] = u16(offset + 4 + 4 * i);
+        }
+        return ids;
+    }
+
+    /**
+     * Reads the optional construction's glyph assembly. 변형·조립 기록의 선택적인 글리프 조립 부표를 읽는다.
+     * @param glyph the original glyph ID / 원본 글리프 ID
+     * @param inline whether to select the inline axis / 인라인 축을 선택하는지 여부
+     * @return the assembly or null if unavailable / 글리프 조립. 없거나 사용할 수 없으면 null
+     */
+    MathGlyphAssembly assembly(int glyph, boolean inline) {
+        int offset = construction(glyph, inline);
+        if (offset < 0) {
+            return null;
+        }
+        int assembly = u16(offset);
+        int recordsEnd = 4 + 4 * u16(offset + 2);
+        if (assembly < recordsEnd || !has(offset, recordsEnd)) {
+            return null;
+        }
+        return MathGlyphAssembly.read(math, offset + assembly, u16(u16(8)), unitsPerEm);
     }
 
     /**

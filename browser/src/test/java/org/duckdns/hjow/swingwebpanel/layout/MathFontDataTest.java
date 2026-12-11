@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
+import java.awt.Font;
 import java.nio.ByteBuffer;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -87,6 +88,34 @@ public final class MathFontDataTest {
         Check.equal(-1, MathFontData.read(buffer.array()).variant(17, false, 5, 20, true), "truncated variant data is unavailable");
     }
 
+    /** Checks part bounds, minimum overlap and growth. 부품 범위, 최소 겹침과 증가 길이를 확인한다. */
+    public void testAssemblyBoundsAndConnectors() {
+        ByteBuffer buffer = ByteBuffer.allocate(36);
+        buffer.putShort(4, (short) 3);
+        // 앞뒤 고정 부품 사이에 반복 부품 하나를 둔다.
+        for (int at = 6; at < 36; at += 10) {
+            buffer.putShort(at, (short) 7);
+            buffer.putShort(at + 2, (short) 250);
+            buffer.putShort(at + 4, (short) 250);
+            buffer.putShort(at + 6, (short) 1000);
+        }
+        buffer.putShort(24, (short) 1);
+        buffer.putShort(8, (short) 0);
+        buffer.putShort(30, (short) 0);
+        MathGlyphAssembly assembly = MathGlyphAssembly.read(buffer, 0, 125, 2000);
+        Check.notNull(assembly, "three valid assembly parts");
+        Check.isNull(assembly.shape(new Font("Serif", Font.PLAIN, 32), false, 1e9), "excessive repetition falls back");
+        buffer.putShort(10, (short) 30);
+        MathGlyphAssembly badConnector = MathGlyphAssembly.read(buffer, 0, 125, 2000);
+        Check.isNull(badConnector.shape(new Font("Serif", Font.PLAIN, 32), false, 64), "internal connector shorter than the minimum overlap");
+        buffer.putShort(10, (short) 250);
+        buffer.putShort(24, (short) 0);
+        Check.isNull(MathGlyphAssembly.read(buffer, 0, 125, 2000), "no part can extend the assembly");
+        buffer.putShort(24, (short) 1);
+        buffer.limit(35);
+        Check.isNull(MathGlyphAssembly.read(buffer, 0, 125, 2000), "one truncated record");
+    }
+
     /**
      * Builds a minimal sfnt directory and both relevant tables.
      * 최소 sfnt 디렉터리와 관련 표 두 개를 만든다.
@@ -127,11 +156,39 @@ public final class MathFontDataTest {
      * @return the sfnt with its new MATH table / 새 MATH 표를 담은 sfnt
      */
     static byte[] fontWithDisplayVariant(byte[] ttf, int baseGlyph, int alternate) {
+        return fontWithGlyphData(ttf, baseGlyph, alternate, false, false);
+    }
+
+    /**
+     * Adds a fixture with one assembly of three parts.
+     * 부품 세 개로 이루어진 조립 기록이 있는 시험 글꼴을 만든다.
+     * @param ttf font without the MATH table / MATH 표가 없는 글꼴
+     * @param baseGlyph the original glyph ID / 원본 글리프 ID
+     * @param partGlyph the glyph ID used by each part / 부품에 쓰는 글리프 ID
+     * @param inline whether the construction uses the inline axis / 인라인 방향 기록인지 여부
+     * @return the sfnt with its new MATH table / 새 MATH 표를 담은 sfnt
+     */
+    static byte[] fontWithAssembly(byte[] ttf, int baseGlyph, int partGlyph, boolean inline) {
+        return fontWithGlyphData(ttf, baseGlyph, partGlyph, true, inline);
+    }
+
+    /**
+     * Writes a test MATH table and an optional glyph construction.
+     * 시험용 MATH 표와 선택적인 글리프 변형·조립 기록을 쓴다.
+     * @param ttf the original sfnt / 원래 sfnt
+     * @param baseGlyph original glyph ID, or -1 to omit constructions / 원래 글리프 ID. 기록을 생략하면 -1
+     * @param extraGlyph alternate or part glyph ID / 변형 또는 부품 글리프 ID
+     * @param assembly whether to write three assembly parts / 조립 부품 세 개를 쓸지 여부
+     * @param inline whether the construction is horizontal / 가로 방향 기록인지 여부
+     * @return the modified sfnt / 변경한 sfnt
+     */
+    private static byte[] fontWithGlyphData(byte[] ttf, int baseGlyph, int extraGlyph, boolean assembly, boolean inline) {
         ByteBuffer original = ByteBuffer.wrap(ttf);
         int count = original.getShort(4) & 0xffff;
         int oldDirectoryEnd = 12 + count * 16;
         int mathStart = (ttf.length + 19) & ~3;
-        int mathLength = 10 + CONSTANTS_SIZE + (baseGlyph < 0 ? 0 : 30);
+        int extraLength = assembly ? 58 : (baseGlyph < 0 ? 0 : 30);
+        int mathLength = 10 + CONSTANTS_SIZE + extraLength;
         int paddedLength = (mathLength + 3) & ~3;
         byte[] data = new byte[mathStart + paddedLength];
         System.arraycopy(ttf, 0, data, 0, 12);
@@ -179,17 +236,32 @@ public final class MathFontDataTest {
             int at = constants + CONSTANTS_SIZE;
             result.putShort(mathStart + 8, (short) (at - mathStart));
             result.putShort(constants + 6, (short) (3 * units / 4));
-            result.putShort(at + 2, (short) 12);
-            result.putShort(at + 6, (short) 1);
+            result.putShort(at + (inline ? 4 : 2), (short) 12);
+            result.putShort(at + (inline ? 8 : 6), (short) 1);
             result.putShort(at + 10, (short) 18);
             result.putShort(at + 12, (short) 1);
             result.putShort(at + 14, (short) 1);
             result.putShort(at + 16, (short) baseGlyph);
-            result.putShort(at + 20, (short) 2);
-            result.putShort(at + 22, (short) baseGlyph);
-            result.putShort(at + 24, (short) (units / 2));
-            result.putShort(at + 26, (short) alternate);
-            result.putShort(at + 28, (short) units);
+            if (assembly) {
+                result.putShort(at, (short) (units / 16));
+                result.putShort(at + 18, (short) 4);
+                result.putShort(at + 26, (short) 3);
+                // 첫 부품과 마지막 부품 사이에 같은 글리프를 반복하는 기록을 넣는다.
+                for (int i = 0; i < 3; i++) {
+                    int part = at + 28 + 10 * i;
+                    result.putShort(part, (short) extraGlyph);
+                    result.putShort(part + 2, (short) (i == 0 ? 0 : units / 8));
+                    result.putShort(part + 4, (short) (i == 2 ? 0 : units / 8));
+                    result.putShort(part + 6, (short) (units / 2));
+                    result.putShort(part + 8, (short) (i == 1 ? 1 : 0));
+                }
+            } else {
+                result.putShort(at + 20, (short) 2);
+                result.putShort(at + 22, (short) baseGlyph);
+                result.putShort(at + 24, (short) (units / 2));
+                result.putShort(at + 26, (short) extraGlyph);
+                result.putShort(at + 28, (short) units);
+            }
         }
         result.putInt(newEntry, mathTag);
         result.putInt(newEntry + 4, checksum(result, mathStart, paddedLength));
