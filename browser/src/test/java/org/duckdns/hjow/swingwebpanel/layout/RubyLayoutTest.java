@@ -155,6 +155,51 @@ public final class RubyLayoutTest {
         Check.equal(9, result.getBoxes(source).get(result.getBoxes(source).size() - 1).getSourceEnd(), "text keeps its source offsets");
     }
 
+    /** Checks that only the base text decides where paired columns may wrap. 대응한 열의 줄바꿈 위치를 기반 텍스트로 결정하는지 확인한다. */
+    public void testColumnWrappingUsesBaseText() {
+        columnWrap("蝴", "蝶", "", true, false);
+        columnWrap("한", "글", "", true, false);
+        columnWrap("ひ", "ら", "", true, false);
+        columnWrap("蝴", "蝶", "word-break:keep-all", false, false);
+        columnWrap("한", "글", "word-break:keep-all", false, false);
+        columnWrap("one", "two", "", false, false);
+        columnWrap("one", "two", "word-break:break-all", true, false);
+        columnWrap("蝴", "蝶", "white-space:nowrap", false, false);
+        columnWrap("蝴", "蝶", "", true, true);
+        columnWrap("蝴", "蝶", "word-break:keep-all", false, true);
+    }
+
+    /** Checks that an annotation spanning bases still prevents a break between those bases. 여러 기반에 걸친 주석이 해당 기반 사이의 줄바꿈을 금지하는지 확인한다. */
+    public void testSpanningAnnotationPreventsColumnWrap() {
+        LayoutResult result = LayoutTestSupport.layout("<div style='width:30px;font-size:20px'>"
+                + "<ruby><rb id='first'>蝴</rb><rb id='second'>蝶</rb><rtc>spans both</rtc></ruby></div>", 250);
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox second = LayoutTestSupport.box(result, "second");
+        Check.same(first.getParent(), second.getParent(), "a single spanning annotation keeps the base columns together");
+        Check.near(first.getBaseline(), second.getBaseline(), 0.01, "the spanning annotation does not allow a line break");
+    }
+
+    /**
+     * Lays out two columns where both together exceed the line, then compares their containing lines.
+     * 한 줄에 두 열이 모두 들어가지 않는 경우를 배치하고 열이 속한 줄을 비교한다.
+     * @param left first base text / 첫 기반 텍스트
+     * @param right second base text / 둘째 기반 텍스트
+     * @param style properties on the ruby container / 루비 컨테이너의 스타일
+     * @param wraps expected wrap between the columns / 열 사이에서 줄이 나뉘어야 하는지 여부
+     * @param vertical true for a vertical line / 세로 줄인지 여부
+     */
+    private static void columnWrap(String left, String right, String style, boolean wraps, boolean vertical) {
+        String boxStyle = vertical ? "writing-mode:vertical-rl;width:150px;height:40px" : "width:40px";
+        LayoutResult result = LayoutTestSupport.layout("<div style='font-size:20px;" + boxStyle + "'><ruby style='" + style + "'>"
+                + "<rb id='first'>" + left + "</rb><rt id='a'>read-a</rt><rb id='second'>" + right + "</rb><rt id='b'>read-b</rt></ruby></div>", 250);
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox second = LayoutTestSupport.box(result, "second");
+        LayoutBox line = first.getParent().getParent();
+        Check.same(first.getParent(), LayoutTestSupport.box(result, "a").getParent(), "first reading remains with its base");
+        Check.same(second.getParent(), LayoutTestSupport.box(result, "b").getParent(), "second reading remains with its base");
+        Check.equal(wraps, line != second.getParent().getParent(), "wrap from " + left + " to " + right + " in " + boxStyle + " under " + style);
+    }
+
     /**
      * Verifies a centered annotation above its paired content. 대응하는 내용 위의 중앙에 주석이 있는지 확인한다.
      * @param base the base or next lower annotation / 기반 또는 바로 아래의 주석

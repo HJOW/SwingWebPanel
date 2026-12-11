@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.css.values.CssList;
 import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
 
@@ -46,6 +47,51 @@ final class RubyLayout {
                 if (box != null) {
                     group.add(box);
                 }
+            }
+        }
+    }
+
+    /**
+     * Appends only the base content for line break analysis. 줄바꿈을 판단할 때 주석을 제외하고 기반 내용만 더한다.
+     * @param text destination for the base text / 기반 텍스트를 담는 곳
+     */
+    void appendBaseText(StringBuilder text) {
+        // 걸친 주석 그룹에 기반이 여러 개 있으면 논리 순서로 이어 붙인다.
+        for (LayoutBox base : rows[baseRow]) {
+            if (base != null) {
+                appendBreakText(base, text);
+            }
+        }
+    }
+
+    /**
+     * Reads the inline source without reintroducing hidden nodes or annotation text.
+     * 숨겨진 노드나 주석을 되살리지 않고 배치 대상 인라인 원문을 읽는다.
+     * @param box the source box / 원본 상자
+     * @param text destination for the base text / 기반 텍스트를 담는 곳
+     */
+    private static void appendBreakText(LayoutBox box, StringBuilder text) {
+        if (box.items != null) {
+            // 글자와 줄바꿈 기회를 모으고 원자적 요소는 텍스트 흐름의 객체 문자로 나타낸다.
+            for (InlineItem item : box.items) {
+                if (item.kind == InlineItem.Kind.TEXT) {
+                    text.append(TextTransform.apply(item.text, Css.kw(item.style, Prop.TEXT_TRANSFORM)));
+                } else if (item.kind == InlineItem.Kind.BREAK) {
+                    text.append('\n');
+                } else if (item.kind == InlineItem.Kind.OPPORTUNITY) {
+                    text.append('\u200b');
+                } else if (item.kind == InlineItem.Kind.ATOMIC) {
+                    if (item.box.ruby == null) {
+                        text.append('\ufffc');
+                    } else {
+                        item.box.ruby.appendBaseText(text);
+                    }
+                }
+            }
+        } else {
+            // 기반 내부에 익명 블록 상자가 있으면 그 안의 인라인 원문도 읽는다.
+            for (LayoutBox child : box.children) {
+                appendBreakText(child, text);
             }
         }
     }

@@ -4,6 +4,7 @@ import java.awt.Font;
 import java.text.BreakIterator;
 import java.text.Bidi;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -406,6 +407,10 @@ final class InlineLayouter {
         int deco;
         /** True if no soft wrap is allowed. 부드러운 줄바꿈이 금지되면 true. */
         boolean nowrap;
+        /** Whether a ruby column must stay with its preceding column. 루비 열이 앞 열과 같은 줄에 있어야 하는지 여부. */
+        boolean joinRubyBefore;
+        /** Whether a ruby column must stay with its following column. 루비 열이 다음 열과 같은 줄에 있어야 하는지 여부. */
+        boolean joinRubyAfter;
         /** True if white space collapses. 공백이 접히면 true. */
         boolean collapse;
         /** True if an overlong word may be broken anywhere. 긴 단어를 아무 데서나 끊을 수 있으면 true. */
@@ -870,6 +875,64 @@ final class InlineLayouter {
                     break;
                 }
             }
+            markRubyWraps();
+        }
+
+        /**
+         * Finds wrap opportunities between paired columns using only the base text of each ruby container.
+         * 각 루비 컨테이너에서 기반 텍스트만 사용해 대응한 열 사이의 줄바꿈 기회를 찾는다.
+         */
+        void markRubyWraps() {
+            // 같은 루비 요소 안에서 이어지는 열을 모아 일반 텍스트와 같은 줄바꿈 규칙을 적용한다.
+            for (int first = 0; first < segs.size();) {
+                Seg start = segs.get(first);
+                int end = first + 1;
+                if (start.kind != InlineItem.Kind.ATOMIC || start.box.ruby == null) {
+                    first = end;
+                    continue;
+                }
+                // 다른 인라인 요소나 다른 루비 컨테이너의 항목에 닿으면 현재 묶음을 끝낸다.
+                while (end < segs.size()) {
+                    Seg next = segs.get(end);
+                    if (next.kind != InlineItem.Kind.ATOMIC || next.box.ruby == null || next.owner != start.owner) {
+                        break;
+                    }
+                    end++;
+                }
+                if (end - first > 1) {
+                    markRubyRun(first, end, start.owner == null ? bs : start.owner.style);
+                }
+                first = end;
+            }
+        }
+
+        /**
+         * Joins columns across forbidden boundaries, preserving the column itself as an atomic piece.
+         * 금지된 경계를 사이에 둔 열은 하나의 줄바꿈 단위로 묶되 각 열의 원자적 배치는 보존한다.
+         * @param first the first column / 첫 루비 열
+         * @param end the position after the last column / 마지막 루비 열 뒤의 위치
+         * @param style the common ruby container's style / 공통 루비 컨테이너 스타일
+         */
+        void markRubyRun(int first, int end, ComputedStyle style) {
+            StringBuilder bases = new StringBuilder();
+            int[] offsets = new int[end - first];
+            // 결합한 기반 텍스트에서 각 열 끝의 위치를 기록한다.
+            for (int i = first; i < end; i++) {
+                segs.get(i).box.ruby.appendBaseText(bases);
+                offsets[i - first] = bases.length();
+            }
+            Seg text = new Seg();
+            text.text = bases.toString();
+            text.nowrap = isNoWrap(style);
+            setWordBreak(text, style);
+            int[] breaks = boundaries(text);
+            // 대응 기반의 끝 위치가 실제 기회일 때만 다음 열과 다른 줄에 놓을 수 있다.
+            for (int i = first; i < end - 1; i++) {
+                int offset = offsets[i - first];
+                boolean join = offset == 0 || offset == bases.length() || Arrays.binarySearch(breaks, offset) < 0;
+                segs.get(i).joinRubyAfter = join;
+                segs.get(i + 1).joinRubyBefore = join;
+            }
         }
 
         /**
@@ -1092,14 +1155,7 @@ final class InlineLayouter {
             g.ws = Double.isNaN(wsp) ? 0 : wsp;
             g.nowrap = isNoWrap(s);
             g.collapse = Css.collapsesSpaces(s);
-            String wb = Css.kw(s, Prop.WORD_BREAK);
-            String ow = Css.kw(s, Prop.OVERFLOW_WRAP);
-            boolean anywhere = "anywhere".equals(Css.kw(s, Prop.LINE_BREAK));
-            g.breakAll = "break-all".equals(wb) || anywhere;
-            g.keepAll = "keep-all".equals(wb);
-            g.lineBreak = Css.kw(s, Prop.LINE_BREAK);
-            // wbr가 덩어리 앞의 줄바꿈을 허용해도 nowrap 덩어리 내부의 긴 단어를 나누지는 않는다.
-            g.breakWord = !g.nowrap && (g.breakAll || "break-word".equals(wb) || "break-word".equals(ow) || "anywhere".equals(ow) || anywhere);
+            setWordBreak(g, s);
             // 세로쓰기에서는 글자마다 눕힘/똑바로/조합을 정한다(CSS Writing Modes 5.1, 9.1).
             if (vert) {
                 g.kinds = VerticalText.classify(g.text, VerticalText.orientationOf(s, Css.kw(bs, Prop.WRITING_MODE)), VerticalText.combineOf(s));
@@ -1110,6 +1166,23 @@ final class InlineLayouter {
         }
 
         // ------------------------------------------------------------------------------------------ breaking
+
+        /**
+         * Reads the text wrapping properties shared by ordinary inline text and ruby bases.
+         * 일반 인라인 텍스트와 루비 기반에 공통으로 적용되는 줄바꿈 속성을 읽는다.
+         * @param segment the segment receiving the settings / 설정을 받는 세그먼트
+         * @param style the applicable computed style / 적용되는 계산 스타일
+         */
+        void setWordBreak(Seg segment, ComputedStyle style) {
+            String word = Css.kw(style, Prop.WORD_BREAK);
+            String overflow = Css.kw(style, Prop.OVERFLOW_WRAP);
+            segment.lineBreak = Css.kw(style, Prop.LINE_BREAK);
+            segment.breakAll = "break-all".equals(word) || "anywhere".equals(segment.lineBreak);
+            segment.keepAll = "keep-all".equals(word);
+            // nowrap은 외부에 명시적 줄바꿈 기회가 있어도 내부 단어를 나누지 않는다.
+            segment.breakWord = !segment.nowrap && (segment.breakAll || "break-word".equals(word)
+                    || "break-word".equals(overflow) || "anywhere".equals(overflow));
+        }
 
         /**
          * Handles one segment: text and atomic boxes become pieces of the pending unit, a break ends the line.
@@ -1135,7 +1208,7 @@ final class InlineLayouter {
             case ATOMIC:
                 boolean glued = isGluedImage(s);
                 // 붙여 두는 이미지 앞에서는 단위를 내보내지 않는다(줄바꿈 기회가 없다).
-                if (!glued) {
+                if (!glued && !s.joinRubyBefore) {
                     flushUnit();
                 }
                 Piece a = new Piece();
@@ -1150,7 +1223,7 @@ final class InlineLayouter {
                 }
                 unit.add(a);
                 unitW += a.w;
-                if (!s.nowrap && !glued) {
+                if (!s.nowrap && !glued && !s.joinRubyAfter) {
                     flushUnit();
                 }
                 break;
