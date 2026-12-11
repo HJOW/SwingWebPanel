@@ -615,11 +615,11 @@ public final class SelectorMatcher {
         case PseudoClasses.ONLY_CHILD:
             return e.getPreviousElementSibling() == null && e.getNextElementSibling() == null;
         case PseudoClasses.FIRST_OF_TYPE:
-            return position(e, false, true, null, ctx) == 1;
+            return position(e, false, true, null, ctx, 1) == 1;
         case PseudoClasses.LAST_OF_TYPE:
-            return position(e, true, true, null, ctx) == 1;
+            return position(e, true, true, null, ctx, 1) == 1;
         case PseudoClasses.ONLY_OF_TYPE:
-            return position(e, false, true, null, ctx) == 1 && position(e, true, true, null, ctx) == 1;
+            return position(e, false, true, null, ctx, 1) == 1 && position(e, true, true, null, ctx, 1) == 1;
         case PseudoClasses.NTH_CHILD:
             return matchNth(s, e, false, false, ctx);
         case PseudoClasses.NTH_LAST_CHILD:
@@ -745,9 +745,10 @@ public final class SelectorMatcher {
      * @param ofType true to count only siblings of the same type / 같은 종류의 형제만 세려면 true
      * @param filter selector list that siblings must match (the <code>of S</code> clause), or null / 형제가 일치해야 하는 선택자 목록(<code>of S</code> 절). 없으면 null
      * @param ctx    matching context / 매칭 컨텍스트
-     * @return the position, or 0 if the element does not match the filter / 위치. 요소가 필터와 일치하지 않으면 0
+     * @param limit largest position that can match / 매칭할 수 있는 가장 큰 위치
+     * @return position, or 0 if outside the filter or limit / 위치. 필터에 맞지 않거나 범위를 넘으면 0
      */
-    private static int position(Element e, boolean last, boolean ofType, SelectorList filter, MatchContext ctx) {
+    private static int position(Element e, boolean last, boolean ofType, SelectorList filter, MatchContext ctx, int limit) {
         if (filter != null && !matchesNested(filter, e, ctx)) {
             return 0;
         }
@@ -760,6 +761,10 @@ public final class SelectorMatcher {
             }
             if (filter != null && !matchesNested(filter, s, ctx)) {
                 continue;
+            }
+            // 더 큰 위치가 일치할 수 없으면 남은 형제를 훑지 않는다.
+            if (pos >= limit) {
+                return 0;
             }
             pos++;
         }
@@ -792,7 +797,13 @@ public final class SelectorMatcher {
      * @return true if the position is selected / 위치가 선택되면 true
      */
     private static boolean matchNth(SimpleSelector s, Element e, boolean last, boolean ofType, MatchContext ctx) {
-        int p = position(e, last, ofType, s.getList(), ctx);
-        return p > 0 && s.getAnPlusB().matches(p);
+        AnPlusB formula = s.getAnPlusB();
+        // 증가하지 않는 An+B는 B를 넘는 위치에 절대 일치하지 않는다.
+        int limit = formula.getA() <= 0 ? formula.getB() : Integer.MAX_VALUE;
+        if (limit < 1) {
+            return false;
+        }
+        int p = position(e, last, ofType, s.getList(), ctx, limit);
+        return p > 0 && formula.matches(p);
     }
 }
