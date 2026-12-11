@@ -1,0 +1,279 @@
+package org.duckdns.hjow.swingwebpanel.dom.html;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.Document;
+import org.duckdns.hjow.swingwebpanel.dom.DocumentFragment;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
+import org.duckdns.hjow.swingwebpanel.dom.Node;
+
+/** Resolves the old HTML context-menu association and snapshots its visible entries.
+ * 옛 HTML 컨텍스트 메뉴의 연결을 찾아 표시할 항목을 스냅샷으로 만든다. */
+public final class LegacyContextMenu {
+
+    /** Maximum nested menu depth used while processing page markup. / 페이지 마크업을 처리할 때 허용할 최대 메뉴 깊이. */
+    private static final int MAX_DEPTH = 128;
+
+    /** A reusable separator that carries no association with a document. / 문서와 연결되지 않은 재사용 구분선. */
+    private static final Entry SEPARATOR = new Entry(Kind.SEPARATOR, null, null, null);
+
+    /** Indicates how Swing can present an entry. / Swing에서 항목을 표시하는 방식을 나타낸다. */
+    public enum Kind {
+        /** Executes one command. / 명령 하나를 실행한다. */
+        COMMAND,
+        /** Toggles a checkmark. / 체크 표시를 전환한다. */
+        CHECKBOX,
+        /** Selects a choice in a group. / 그룹에서 선택지 하나를 고른다. */
+        RADIO,
+        /** Divides two command groups. / 두 명령 그룹을 구분한다. */
+        SEPARATOR,
+        /** Opens a group with its own label. / 자체 이름이 있는 그룹을 연다. */
+        SUBMENU
+    }
+
+    /** A display snapshot of one menu entry, retaining its command element for later selection.
+     * 나중의 선택을 위해 명령 요소를 담는 메뉴 항목 하나의 표시 스냅샷이다. */
+    public static final class Entry {
+        /** The presentation kind. / 표시 종류. */
+        private final Kind kind;
+        /** The visible label or null for a separator. / 표시 이름. 구분선은 null. */
+        private final String label;
+        /** The command's tooltip or null. / 명령 설명. 없으면 null. */
+        private final String title;
+        /** The command's icon source or null. / 명령 아이콘 출처. 없으면 null. */
+        private final String icon;
+        /** The current display checkmark. / 표시할 체크 상태. */
+        private final boolean checked;
+        /** Whether the displayed command is disabled. / 표시할 명령이 비활성인지 여부. */
+        private final boolean disabled;
+        /** Whether the author marked this as the default command. / 작성자가 기본 명령으로 표시했는지 여부. */
+        private final boolean defaultCommand;
+        /** The live element for the command's activation, or null for a group or separator. / 명령 활성화에 쓸 실제 요소. 하위 메뉴와 구분선은 null. */
+        private final Element command;
+        /** Immutable entries of a submenu, empty for other kinds. / 하위 메뉴의 불변 항목. 그 밖에는 빈 목록. */
+        private final List<Entry> children;
+
+        /** Copies the facets of a displayed item. / 표시할 항목의 속성을 복사한다.
+         * @param kind display kind / 표시 종류
+         * @param name label or null / 표시 이름 또는 null
+         * @param command command element or null / 명령 요소 또는 null
+         * @param children submenu contents or null / 하위 메뉴 내용 또는 null */
+        private Entry(Kind kind, String name, Element command, List<Entry> children) {
+            this.kind = kind;
+            this.label = name;
+            this.command = command;
+            this.children = children == null ? Collections.<Entry>emptyList() : children;
+            this.title = command == null ? null : command.getAttributeNS(null, "title");
+            this.icon = command == null ? null : command.getAttributeNS(null, "icon");
+            this.checked = (kind == Kind.CHECKBOX || kind == Kind.RADIO) && command.hasAttributeNS(null, "checked");
+            this.disabled = command != null && LegacyContextMenu.isDisabled(command);
+            this.defaultCommand = command != null && command.hasAttributeNS(null, "default");
+        }
+
+        /** Returns the presentation kind. / 표시 종류를 반환한다.
+         * @return the kind / 종류 */
+        public Kind getKind() {
+            return kind;
+        }
+
+        /** Returns the visible label. / 표시할 이름을 반환한다.
+         * @return label, or null for a separator / 이름. 구분선이면 null */
+        public String getLabel() {
+            return label;
+        }
+
+        /** Returns the tooltip of the command. / 명령 설명을 반환한다.
+         * @return tooltip or null / 명령 설명 또는 null */
+        public String getTitle() {
+            return title;
+        }
+
+        /** Returns the icon attribute as supplied by the author. / 작성자가 지정한 아이콘 속성 값을 반환한다.
+         * @return icon source or null / 아이콘 출처 또는 null */
+        public String getIcon() {
+            return icon;
+        }
+
+        /** Returns the copied check state. / 복사한 체크 상태를 반환한다.
+         * @return whether the entry is checked / 체크했는지 여부 */
+        public boolean isChecked() {
+            return checked;
+        }
+
+        /** Returns the copied disabled state. / 복사한 비활성 상태를 반환한다.
+         * @return whether the entry is disabled / 비활성인지 여부 */
+        public boolean isDisabled() {
+            return disabled;
+        }
+
+        /** Returns whether to highlight the default command. / 기본 명령을 강조할지 반환한다.
+         * @return whether this is the default command / 기본 명령인지 여부 */
+        public boolean isDefaultCommand() {
+            return defaultCommand;
+        }
+
+        /** Returns the live command element. / 실제 명령 요소를 반환한다.
+         * @return element or null for a group or separator / 요소. 하위 메뉴와 구분선은 null */
+        public Element getCommand() {
+            return command;
+        }
+
+        /** Returns the fixed contents of a submenu. / 하위 메뉴의 고정된 내용을 반환한다.
+         * @return immutable list, empty for an entry with no children / 불변 목록. 자식이 없으면 빈 목록 */
+        public List<Entry> getChildren() {
+            return children;
+        }
+    }
+
+    /** Static HTML helpers only. / 정적 HTML 도우미 전용이다. */
+    private LegacyContextMenu() {
+    }
+
+    /** Finds the nearest valid association in the subject's own DOM tree. / 대상 자체의 DOM 트리에서 가장 가까운 유효한 연결을 찾는다.
+     * @param subject element at which the menu was requested / 메뉴를 요청한 요소
+     * @return assigned popup menu or null / 연결된 팝업 메뉴 또는 null */
+    public static Element assignedMenu(Element subject) {
+        Node root = subject.getRootNode();
+        // 잘못된 참조를 만나면 대상의 조상에서 계속 찾는다.
+        for (Element element = subject; element != null; element = element.getParentElement()) {
+            String id = element.getAttributeNS(null, "contextmenu");
+            if (id == null || id.length() == 0) {
+                continue;
+            }
+            Element menu = elementById(root, id);
+            if (isPopupMenu(menu)) {
+                return menu;
+            }
+        }
+        return null;
+    }
+
+    /** Whether an HTML menu declares a popup or uses the legacy default. / HTML 메뉴가 팝업을 선언하거나 옛 기본값을 쓰는지 여부.
+     * @param element possible menu / 메뉴 후보
+     * @return whether it represents a popup when referenced / 참조할 때 팝업을 나타내는지 여부 */
+    public static boolean isPopupMenu(Element element) {
+        if (!is(element, "menu")) {
+            return false;
+        }
+        String type = element.getAttributeNS(null, "type");
+        return type == null || "context".equalsIgnoreCase(type) || "popup".equalsIgnoreCase(type);
+    }
+
+    /** Snapshots the visible entries of an author menu. / 작성자 메뉴에서 표시할 항목의 스냅샷을 만든다.
+     * @param menu assigned menu / 연결된 메뉴 요소
+     * @return immutable entries in display order / 불변 표시 순서 목록 */
+    public static List<Entry> snapshot(Element menu) {
+        return snapshot(menu, 0);
+    }
+
+    /** Copies one menu list and removes its trailing separator. / 메뉴 목록 하나를 복사하고 끝 구분선을 제거한다.
+     * @param menu current menu element / 현재 메뉴 요소
+     * @param depth nesting depth / 중첩 깊이
+     * @return immutable entries / 불변 항목 */
+    private static List<Entry> snapshot(Element menu, int depth) {
+        List<Entry> entries = new ArrayList<Entry>();
+        appendChildren(menu, entries, depth);
+        if (!entries.isEmpty() && entries.get(entries.size() - 1) == SEPARATOR) {
+            entries.remove(entries.size() - 1);
+        }
+        return Collections.unmodifiableList(entries);
+    }
+
+    /** Appends the children of one menu in tree order. / 메뉴 하나의 자식을 트리 순서로 덧붙인다.
+     * @param menu current menu element / 현재 메뉴 요소
+     * @param entries output list / 출력 목록
+     * @param depth nesting depth / 중첩 깊이 */
+    private static void appendChildren(Element menu, List<Entry> entries, int depth) {
+        if (depth >= MAX_DEPTH) {
+            return;
+        }
+        // 직접 자식의 명령과 하위 메뉴만 표시하며, 설명 없는 항목이나 숨긴 자식은 빼고 진행한다.
+        for (Element child = menu.getFirstElementChild(); child != null; child = child.getNextElementSibling()) {
+            if (child.hasAttributeNS(null, "hidden")) {
+                continue;
+            }
+            if (is(child, "menuitem")) {
+                String label = child.getAttributeNS(null, "label");
+                if (label != null && label.length() > 0) {
+                    entries.add(new Entry(commandKind(child), label, child, null));
+                }
+            } else if (is(child, "hr")) {
+                separator(entries);
+            } else if (is(child, "menu")) {
+                String label = child.getAttributeNS(null, "label");
+                if (label == null) {
+                    separator(entries);
+                    appendChildren(child, entries, depth + 1);
+                    separator(entries);
+                } else if (label.length() > 0) {
+                    entries.add(new Entry(Kind.SUBMENU, label, null, snapshot(child, depth + 1)));
+                }
+            }
+        }
+    }
+
+    /** Finds the command kind from its enumerated type. / 열거된 타입 속성에서 명령 종류를 찾는다.
+     * @param command the menuitem element / menuitem 요소
+     * @return command kind / 명령 종류 */
+    public static Kind commandKind(Element command) {
+        String type = command.getAttributeNS(null, "type");
+        if ("checkbox".equalsIgnoreCase(type)) {
+            return Kind.CHECKBOX;
+        }
+        return "radio".equalsIgnoreCase(type) ? Kind.RADIO : Kind.COMMAND;
+    }
+
+    /** Tests whether a command is currently disabled or inert. / 현재 명령이 비활성인지 검사한다.
+     * @param command menuitem element / menuitem 요소
+     * @return whether the command cannot be activated / 명령을 활성화할 수 없는지 여부 */
+    public static boolean isDisabled(Element command) {
+        if (command.hasAttributeNS(null, "disabled") || DialogState.blocks(command)) {
+            return true;
+        }
+        // 명령의 조상에 지정한 inert도 적용한다.
+        for (Element e = command; e != null; e = e.getParentElement()) {
+            if (e.hasAttributeNS(null, "inert")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Appends a separator only after a displayed item. / 표시 항목 뒤에만 구분선을 덧붙인다.
+     * @param entries destination list / 대상 목록 */
+    private static void separator(List<Entry> entries) {
+        if (!entries.isEmpty() && entries.get(entries.size() - 1) != SEPARATOR) {
+            entries.add(SEPARATOR);
+        }
+    }
+
+    /** Finds the first matching id in this tree. / 이 트리에서 처음 일치하는 ID를 찾는다.
+     * @param root the tree root / 트리 루트
+     * @param id the exact id / 정확한 ID
+     * @return the first element or null / 첫 요소 또는 null */
+    private static Element elementById(Node root, String id) {
+        if (root instanceof Document) {
+            return ((Document) root).getElementById(id);
+        }
+        if (root instanceof DocumentFragment) {
+            return ((DocumentFragment) root).getElementById(id);
+        }
+        // 분리된 일반 서브트리는 루트부터 직접 순회한다.
+        for (Node n = root; n != null; n = Node.nextInTree(n, root)) {
+            if (n instanceof Element && id.equals(((Element) n).getAttributeNS(null, "id"))) {
+                return (Element) n;
+            }
+        }
+        return null;
+    }
+
+    /** Checks an element's name in the HTML namespace. / 요소의 HTML 네임스페이스와 이름을 검사한다.
+     * @param e possible HTML element / HTML 요소 후보
+     * @param name expected local name / 기대하는 로컬 이름
+     * @return whether the element has that HTML name / 해당 HTML 이름과 일치하는지 여부 */
+    private static boolean is(Element e, String name) {
+        return e != null && Namespaces.HTML.equals(e.getNamespaceURI()) && name.equals(e.getLocalName());
+    }
+}

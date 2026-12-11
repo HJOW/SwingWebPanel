@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-12-a 옛 컨텍스트 메뉴의 DOM 모델 (2026-12-12) ===
+현재 작업 번호: P35-12-a 완료.
+완료한 내용: contextmenu의 ID를 대상과 같은 트리에서 찾고 잘못된 참조는 조상으로 넘긴다. 메뉴의 고정 표시 목록에 기본 명령과 체크 상태, 라디오, 하위 그룹, 중복을 없앤 구분선을 담는다.
+변경 파일: LegacyContextMenu, LegacyContextMenuTest와 기능·진행 문서.
+검증 결과: JDK/JRE 6u45 LegacyContextMenuTest 2건과 소스 검사 2개 파일 위반 0건. 중복 ID, 분리 트리, 숨김·비활성, 설명과 아이콘 속성, 표시 목록 재사용을 확인했다.
+미해결 사항: HTML 5.1의 파싱·IDL 및 Swing 표시와 명령 실행.
+다음 작업 번호: P35-12-b.
+
 === P35-10-e 내용 슬롯의 표 생성 자식 (2026-12-12) ===
 현재 작업 번호: P35-10-e 및 P35-10 완료.
 완료한 내용: 표로 표시되는 내용 슬롯에서 앞뒤 생성 콘텐츠와 일반 자식을 익명 셀에 원래 순서로 묶는다. 실제 표 셀은 순서를 유지하고 닫힌 슬롯은 생성 자식을 그리지 않는다.
@@ -3387,6 +3395,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-12-a 옛 컨텍스트 메뉴의 DOM 모델
+
+- 2026-12-12 `tools/webfetch`를 Zulu 25로 실행해 [HTML 5.1 2016 §4.11](https://www.w3.org/TR/2016/REC-html51-20161101/interactive-elements.html#context-menus), [HTML5 2014 REC](https://www.w3.org/TR/2014/REC-html5-20141028/single-page.html), [HTML5 2011 Last Call](https://dev.w3.org/html5/spec-LC/interactive-elements.html#context-menus)를 확인했다. 반환된 수정일은 각각 2020-11-20, 2019-03-20, 2011-05-18이었다. HTML5 2014 분할 문서의 interactive-elements.html은 404여서 단일 페이지를 사용했다.
+- 메뉴 연결과 표시 항목은 HTML 5.1의 처리 순서를 따르며 이전 초안의 popup 이름도 인식한다. 명령 요소의 참조와 표시 문자열·선택 상태의 복사본을 JRE 6u45에서 확인했다.
 
 ### 2026-12-12 · P35-10-e 내용 슬롯의 표 생성 자식
 
