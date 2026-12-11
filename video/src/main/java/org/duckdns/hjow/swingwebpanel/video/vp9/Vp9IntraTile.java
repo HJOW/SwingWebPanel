@@ -87,9 +87,11 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
      * @param frame the uncompressed header / 비압축 헤더
      * @param compressed the compressed frame header / 압축 프레임 헤더
      * @param receiver recipient of transforms / 변환을 받는 객체
+     * @return modes in raster order on the frame's 8×8 grid / 프레임 8×8 격자의 래스터 순서 모드
      * @throws MediaException if the frame cannot be read by this intra path / 인트라 경로에서 프레임을 읽을 수 없으면
      */
-    static void decode(byte[] packet, Vp9FrameHeader frame, Vp9CompressedHeader compressed, TransformReceiver receiver) throws MediaException {
+    static Vp9IntraBlockMode[] decode(byte[] packet, Vp9FrameHeader frame, Vp9CompressedHeader compressed, TransformReceiver receiver)
+            throws MediaException {
         if (!frame.intra || frame.segmented || frame.tileStarts.length != 1) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "the VP9 intra path requires one unsegmented tile");
         }
@@ -98,6 +100,7 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
         Vp9TilePartitions partitions = new Vp9TilePartitions(frame.size.width, frame.size.height);
         partitions.walk(0, tile.rows, 0, tile.columns, tile.syntax, tile);
         input.finish();
+        return tile.modes;
     }
 
     /** Decodes one leaf mode and the three planes' residuals. / 잎 하나의 모드와 세 색면 잔차를 복호한다. */
@@ -112,8 +115,8 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
         Vp9IntraBlockMode upper = row == 0 ? null : modes[index - columns];
         Vp9IntraBlockMode side = column == 0 ? null : modes[index - 1];
         Vp9IntraBlockMode mode = Vp9IntraBlockMode.read(syntax, width, height, compressed.transformMode, upper, side);
-        int w = Math.max(8, width);
-        int h = Math.max(8, height);
+        int w = mode.width;
+        int h = mode.height;
         int endColumn = Math.min(columns, column + w / 8);
         int endRow = Math.min(rows, row + h / 8);
         for (int y = row; y < endRow; y++) { // 모드를 블록의 유효 8×8 범위에 반영한다.

@@ -96,8 +96,8 @@ public final class WebmSwingTest {
         }
     }
 
-    /** Clears a lossy VP9 candidate and loads the following AV1 candidate.
-     * 손실 VP9 후보를 건너뛰고 그 다음 AV1 후보를 로드한다.
+    /** Clears an inter-coded VP9 candidate and loads the following AV1 candidate.
+     * 인터 부호화 VP9 후보를 건너뛰고 그 다음 AV1 후보를 로드한다.
      * @throws Exception on failure / 실패 시
      */
     public void testSourceFallback() throws Exception {
@@ -132,6 +132,27 @@ public final class WebmSwingTest {
             title(panel, "48x32:0.34:true:");
             BufferedImage image = paint(panel);
             Check.isTrue(image.getRGB(14, 12) != image.getRGB(30, 12), "the VP9 picture reached the renderer");
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Draws a lossy VP9 key picture after seeking across a superblock boundary.
+     * 슈퍼블록 경계가 있는 손실 VP9 키 화면을 탐색 후 그린다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testLossyVp9SwingSeek() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<style>body{margin:0}video{width:82px;height:70px;display:block}</style>"
+                    + "<video id=v src='classpath://media/vp9-filter-odd-grid.webm'></video>"
+                    + "<script>var v=document.getElementById('v');v.onloadeddata=function(){v.currentTime=0.17;};"
+                    + "v.onseeked=function(){document.title=v.videoWidth+'x'+v.videoHeight+':'+v.currentTime;};"
+                    + "v.onerror=function(){document.title='error';};</script>", "text/html");
+            title(panel, "82x70:0.17");
+            BufferedImage image = paint(panel);
+            Check.isTrue(image.getRGB(30, 12) != image.getRGB(70, 12), "deblocked VP9 picture reached the renderer");
         } finally {
             panel.dispose();
         }

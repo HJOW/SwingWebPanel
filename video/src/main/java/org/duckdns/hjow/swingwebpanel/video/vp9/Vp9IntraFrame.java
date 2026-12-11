@@ -3,10 +3,10 @@ package org.duckdns.hjow.swingwebpanel.video.vp9;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
 /**
- * Reconstructs Profile 0 intra frame samples before loop filtering.
+ * Reconstructs and loop-filters Profile 0 intra frame samples.
  * Uses one unsegmented tile.
  * <p>
- * 루프 필터 적용 전의 Profile 0 인트라 프레임 표본을 복원한다.
+ * Profile 0 인트라 프레임 표본을 복원하고 경계 필터를 적용한다.
  * 세그먼트가 없는 타일 한 개를 사용한다.
  */
 final class Vp9IntraFrame implements Vp9IntraTile.TransformReceiver {
@@ -51,8 +51,8 @@ final class Vp9IntraFrame implements Vp9IntraTile.TransformReceiver {
         }
     }
 
-    /** Reconstructs one intra frame before loop filtering.
-     * 루프 필터 적용 전 인트라 프레임 하나를 복원한다.
+    /** Reconstructs and filters one intra frame.
+     * 인트라 프레임 하나를 복원하고 필터를 적용한다.
      * @param data the frame packet / 프레임 패킷
      * @param header the validated uncompressed header / 검증된 비압축 헤더
      * @param compressed the decoded probabilities / 압축 헤더의 복호 확률
@@ -61,7 +61,10 @@ final class Vp9IntraFrame implements Vp9IntraTile.TransformReceiver {
      */
     static Vp9IntraFrame decode(byte[] data, Vp9FrameHeader header, Vp9CompressedHeader compressed) throws MediaException {
         Vp9IntraFrame frame = new Vp9IntraFrame(header);
-        Vp9IntraTile.decode(data, header, compressed, frame);
+        Vp9IntraBlockMode[] modes = Vp9IntraTile.decode(data, header, compressed, frame);
+        if (header.filterLevel != 0) { // 전체 화면 복원 뒤, 외부에 표본을 전달하기 전에 경계를 필터링한다.
+            new Vp9IntraLoopFilter(header, modes).apply(frame.samples, frame.strides);
+        }
         return frame;
     }
 

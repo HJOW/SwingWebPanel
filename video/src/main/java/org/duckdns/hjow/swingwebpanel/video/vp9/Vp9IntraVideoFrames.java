@@ -5,9 +5,9 @@ import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
 /**
- * Supplies optional playback with independent, lossless VP9 key pictures.
+ * Supplies optional playback with independent VP9 key pictures.
  * <p>
- * 독립 무손실 VP9 키 화면을 선택 재생에 제공한다.
+ * 독립 VP9 키 화면을 선택 재생에 제공한다.
  */
 public final class Vp9IntraVideoFrames {
 
@@ -49,9 +49,9 @@ public final class Vp9IntraVideoFrames {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback currently requires independent key frames");
         }
         Vp9FrameHeader header = Vp9FrameHeader.parse(data, 0, packet.end(0), new Vp9FrameHeader.Size[8], limits);
-        if (!header.key || !header.show || !header.lossless || header.segmented || header.filterLevel != 0 || header.tileStarts.length != 1
+        if (!header.key || !header.show || header.segmented || header.tileStarts.length != 1
                 || header.colorSpace > 3 || header.size.width != header.size.renderWidth || header.size.height != header.size.renderHeight) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback requires unsegmented, single-tile lossless SDR key frames");
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback requires unsegmented, single-tile SDR key frames");
         }
         return header;
     }

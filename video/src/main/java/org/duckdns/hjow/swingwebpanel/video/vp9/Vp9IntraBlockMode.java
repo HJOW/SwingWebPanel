@@ -20,14 +20,22 @@ final class Vp9IntraBlockMode {
     final int[] luma = new int[4];
     /** Chroma prediction mode. / 색차 예측 모드. */
     int chroma;
+    /** Covered width in luma samples, at least one mode-info cell. / 모드 정보 셀 하나 이상인 휘도 너비. */
+    final int width;
+    /** Covered height in luma samples, at least one mode-info cell. / 모드 정보 셀 하나 이상인 휘도 높이. */
+    final int height;
 
     /** Creates the block mode with its flags and transform. / 플래그와 변환 크기를 써서 블록 모드를 만든다.
      * @param skip whether to omit the residual / 잔차 생략 여부
      * @param transform transform size index / 변환 크기 번호
+     * @param width prediction block width / 예측 블록 너비
+     * @param height prediction block height / 예측 블록 높이
      */
-    private Vp9IntraBlockMode(boolean skip, int transform) {
+    private Vp9IntraBlockMode(boolean skip, int transform, int width, int height) {
         this.skip = skip;
         this.transform = transform;
+        this.width = Math.max(8, width);
+        this.height = Math.max(8, height);
     }
 
     /**
@@ -61,7 +69,7 @@ final class Vp9IntraBlockMode {
             }
             transform = syntax.transformSize(maximum, aboveTx + leftTx > maximum ? 1 : 0);
         }
-        Vp9IntraBlockMode mode = new Vp9IntraBlockMode(skip, transform);
+        Vp9IntraBlockMode mode = new Vp9IntraBlockMode(skip, transform, width, height);
         if (width >= 8 && height >= 8) {
             int yMode = syntax.lumaMode(above == null ? 0 : above.luma[2], left == null ? 0 : left.luma[1], 0);
             Arrays.fill(mode.luma, yMode);

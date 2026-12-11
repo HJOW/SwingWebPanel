@@ -21,7 +21,7 @@ final class WebmVp9Video implements WebmPictures {
      */
     WebmVp9Video(WebmVideoIndex index) throws MediaException {
         this.index = index;
-        for (int i = 0; i < index.track.getFrameCount(); i++) { // 무손실 키 프레임만 표시 가능한지 검사한다.
+        for (int i = 0; i < index.track.getFrameCount(); i++) { // 독립 키 프레임으로 구성한 트랙인지 검사한다.
             if (Thread.currentThread().isInterrupted()) {
                 throw new MediaException(MediaException.Kind.CANCELLED, "VP9 header inspection was cancelled");
             }

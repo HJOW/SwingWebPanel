@@ -330,31 +330,41 @@ public final class Vp9PacketTest {
      * @throws Exception if the samples differ / 표본이 다르면
      */
     public void testLosslessIntraPixels() throws Exception {
-        checkIntraPixels("vp9-lossless", true);
+        checkIntraPixels(fixture("vp9-lossless.webm"), fixture("vp9-lossless.yuv"), new int[] { 0, 1 }, true, false);
     }
 
     /** Compares unfiltered lossy intra samples with libvpx. / 필터를 끈 손실 인트라 표본을 libvpx와 비교한다.
      * @throws Exception if reconstruction differs / 화면 복원 결과가 다르면
      */
     public void testLossyIntraPixels() throws Exception {
-        checkIntraPixels("vp9-unfiltered-keys", false);
+        checkIntraPixels(fixture("vp9-unfiltered-keys.webm"), fixture("vp9-unfiltered-keys.yuv"), new int[] { 0, 1 }, false, false);
+    }
+
+    /** Compares deblocked key frames against libvpx's normal decoder output. / 경계 필터를 적용한 키 프레임을 libvpx의 정상 출력과 비교한다.
+     * @throws Exception if deblocking or reconstruction differs / 경계 필터 또는 화면 복원 결과가 다르면
+     */
+    public void testFilteredIntraPixels() throws Exception {
+        byte[] filtered = fixture("vp9-intra-filtered.yuv");
+        Check.isTrue(!Arrays.equals(filtered, fixture("vp9-unfiltered-keys.yuv")), "deblocking changes decoded samples");
+        checkIntraPixels(fixture(), filtered, new int[] { 0, 15 }, false, true);
+        checkIntraPixels(fixture("vp9-filter-odd-grid.webm"), fixture("vp9-filter-odd-grid.yuv"), new int[] { 0, 1 }, false, true);
     }
 
     /** Compares two independently reconstructed key frames in a WebM fixture. / WebM 시험 자료의 키 프레임 두 개를 독립 복호 결과와 비교한다.
-     * @param name basename of the WebM and YUV fixtures / WebM 및 YUV 시험 자료의 기본 이름
+     * @param data WebM data / WebM 데이터
+     * @param expected contiguous expected YUV planes / 연속된 YUV 평면 예상 결과
+     * @param keys indexes of the key packets to decode / 복호할 키 패킷의 번호
      * @param lossless whether the frames use reversible transforms / 프레임의 가역 변환 사용 여부
+     * @param filtered whether the loop filter is active / 경계 필터의 사용 여부
      * @throws Exception if the samples differ / 표본이 다르면
      */
-    private static void checkIntraPixels(String name, boolean lossless) throws Exception {
-        byte[] data = fixture(name + ".webm");
-        byte[] expected = fixture(name + ".yuv");
-        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 2).getTracks().get(0);
+    private static void checkIntraPixels(byte[] data, byte[] expected, int[] keys, boolean lossless, boolean filtered) throws Exception {
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
         int offset = 0;
-        Check.equal(2, track.getFrameCount(), "two key frames");
-        for (int i = 0; i < 2; i++) { // 키 프레임마다 새 확률과 경계로 화면을 복원한다.
+        for (int i : keys) { // 키 프레임마다 새 확률과 경계로 화면을 복원한다.
             byte[] packet = payload(data, track, i);
             Vp9FrameHeader frame = header(packet, new Vp9FrameHeader.Size[8]);
-            Check.isTrue(frame.lossless == lossless && frame.key && frame.filterLevel == 0, "unfiltered key frame");
+            Check.isTrue(frame.lossless == lossless && frame.key && (frame.filterLevel > 0) == filtered, "expected key-frame coding");
             Vp9CompressedHeader compressed = Vp9CompressedHeader.parse(packet, frame, Vp9DefaultProbabilities.newContext());
             Vp9IntraFrame decoded = Vp9IntraFrame.decode(packet, frame, compressed);
             for (int plane = 0; plane < 3; plane++) { // 휘도와 색차 표본을 원본 순서로 대조한다.

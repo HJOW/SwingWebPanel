@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-02-c3-c 및 P34-03-b2 VP9 인트라 루프 필터와 재생 (2026-12-11)
+
+`Vp9IntraLoopFilter`는 §8.8의 블록·변환 경계, 밝기 변화 임계값 및 4·8·16 표본 범위의 필터를 적용한다. 필터 적용은 타일 전체 복원 뒤와 색 변환 전이다. `vp9-seek.webm`의 원본 키 프레임 두 개를 정상 libvpx로 복호한 YUV420p가 `vp9-intra-filtered.yuv`에 있다. 필터를 끈 이전 출력과 표본이 달라지는 것을 확인했다. `vp9-filter-odd-grid.webm`은 `testsrc2=s=82x70:r=8:d=0.25`를 libvpx-vp9의 `-g 1 -crf 46 -b:v 0 -deadline good -cpu-used 0 -lag-in-frames 0 -color_range tv -colorspace bt709`로 생성했다. 두 프레임의 8×8 격자는 11×9로 가로·세로 슈퍼블록 경계와 부분 색차 블록을 포함한다.
+
+`mvn -B -o -pl video -am verify -Dtest.filter=org.duckdns.hjow.swingwebpanel.video.`의 JRE 6u45 비디오 회귀 25건을 통과했다. 두 입력의 필터 적용 결과 26,436표본이 libvpx-vp9와 정확히 일치했다. 브라우저에서 82×70 손실 영상의 두 번째 키 프레임으로 탐색해 표시했다. 미지원 인터 코딩을 포함한 WebM은 후보 선택에서 넘긴다.
+
 ## P34-02-c3-b VP9 손실 인트라 역변환 (2026-12-11)
 
 `Vp9IntraFrame`은 `Vp9Quantizers`와 `Vp9InverseTransform`을 사용해 §8.6–8.7의 Profile 0 손실 인트라 표본을 복원한다. 규격의 8비트 DC·AC 양자화 표는 Java 6의 `vp9probgen`으로 추출했다. 복원 경로는 4·8·16·32점 역 DCT와 4·8·16점 역 ADST, 무손실 4점 WHT를 적용한다. 프레임 오른쪽·아래쪽의 부분 슈퍼블록도 변환 영역을 할당한다.

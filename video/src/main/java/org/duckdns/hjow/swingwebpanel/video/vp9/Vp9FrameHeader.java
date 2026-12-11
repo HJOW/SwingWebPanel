@@ -55,6 +55,14 @@ final class Vp9FrameHeader {
     boolean segmented;
     /** Deblocking level in the uncompressed header. / 비압축 헤더의 블록 경계 필터 강도. */
     int filterLevel;
+    /** Sharpness adjustment of deblocking thresholds. / 블록 경계 필터 임계값의 선명도 조정. */
+    int filterSharpness;
+    /** Whether reference and mode deltas modify the filter level. / 참조와 모드 변화량이 필터 강도를 바꾸는지 여부. */
+    boolean filterDeltasEnabled;
+    /** References' filter offsets, or the default offsets after a key frame. / 참조별 필터 오프셋 또는 키 프레임 이후의 기본값. */
+    final int[] filterReferenceDeltas = { 1, 0, -1, -1 };
+    /** Mode filter offsets. / 모드별 필터 오프셋. */
+    final int[] filterModeDeltas = new int[2];
     /** Profile 0 color space from the key frame. / 키 프레임의 Profile 0 색 공간. */
     int colorSpace;
     /** Whether key-frame samples use the full range. / 키 프레임이 전체 표본 범위를 쓰는지 여부. */
@@ -129,7 +137,7 @@ final class Vp9FrameHeader {
             bits.read(2);
         }
         bits.read(2);
-        header.filterLevel = loopFilter(bits);
+        header.loopFilter(bits);
         header.quantization(bits);
         header.segmented = segmentation(bits);
         int tileCount = tileCount(bits, header.size.width);
@@ -251,20 +259,29 @@ final class Vp9FrameHeader {
 
     /** Reads the filter level, sharpness and optional loop-filter deltas. / 필터 강도, 선명도와 선택적 필터 변화량을 읽는다.
      * @param bits header reader / 헤더 판독기
-     * @return deblocking filter level / 블록 경계 필터 강도
      * @throws MediaException if fields are truncated / 필드가 잘렸으면
      */
-    private static int loopFilter(Vp9Bits bits) throws MediaException {
-        int level = bits.read(6);
-        bits.read(3);
-        if (bits.flag() && bits.flag()) {
-            for (int i = 0; i < 6; i++) { // 참조 변화량 4개와 모드 변화량 2개.
-                if (bits.flag()) {
-                    bits.signed(6);
-                }
+    private void loopFilter(Vp9Bits bits) throws MediaException {
+        filterLevel = bits.read(6);
+        filterSharpness = bits.read(3);
+        filterDeltasEnabled = bits.flag();
+        if (filterDeltasEnabled && bits.flag()) { // 갱신이 표시된 오프셋에 새 값을 적용한다.
+            readFilterDeltas(bits, filterReferenceDeltas);
+            readFilterDeltas(bits, filterModeDeltas);
+        }
+    }
+
+    /** Applies each signaled delta to its previous value. / 갱신이 표시된 변화량에만 부호 있는 새 값을 적용한다.
+     * @param bits header reader / 헤더 판독기
+     * @param deltas previous deltas updated in place / 제자리에서 갱신할 이전 변화량
+     * @throws MediaException if fields are truncated / 필드가 잘렸으면
+     */
+    private static void readFilterDeltas(Vp9Bits bits, int[] deltas) throws MediaException {
+        for (int i = 0; i < deltas.length; i++) { // 참조 또는 모드 순서로 선택적 변화량을 읽는다.
+            if (bits.flag()) {
+                deltas[i] = bits.signed(6);
             }
         }
-        return level;
     }
 
     /** Reads the base quantizer and optional quantizer deltas. / 기본 양자화와 선택적 양자화 변화량을 읽는다.
