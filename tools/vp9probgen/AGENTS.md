@@ -1,0 +1,9 @@
+# vp9probgen
+
+VP9 v0.7 §10.4–10.5에서 기본 확률 자료를 생성한다. 입력은 [2017-02-22 규격 PDF](https://storage.googleapis.com/downloads.webmproject.org/docs/vp9/vp9-bitstream-specification-v0.7-20170222-draft.pdf)를 읽기 순서로 변환한 UTF-8 텍스트다. 2026-12-11에 `tools/webfetch`로 조회한 PDF의 SHA-256은 `92a5bc772d11572c2f119680998ee202e249d075469515fe43bbb7feb51b963`이다. 표가 있는 행을 UTF-8로 옮기는 데 pypdf 7.3.1의 텍스트 추출을 사용했다. Java 도구와 제품은 PDF 라이브러리에 의존하지 않는다.
+
+`tools/vp9probgen/build.bat` 또는 `sh tools/vp9probgen/build.sh`로 빌드한다. `tools/vp9probgen/run.bat <spec.txt> <probabilities.dat>` 또는 `sh tools/vp9probgen/run.sh <spec.txt> <probabilities.dat>`로 생성한다. `JAVA6_HOME`으로 JDK 6 위치를 지정할 수 있다. 사용법 오류 또는 JDK 누락은 종료 코드 1이며 표 파싱과 입출력 실패는 예외와 0이 아닌 종료 코드로 전달한다.
+
+출력은 항목당 한 바이트다. 오프셋 0부터 압축 헤더 확률 1,805개, 키 프레임 분할 48개, 키 프레임 휘도 900개, 키 프레임 색차 90개, 일반 색차 90개를 배치한다. 출력의 SHA-256은 `04d1cea32ff5e2301545f86539365146612c7834f3165e906f1acf82005e0043`이다. 제품 리소스는 `video/src/main/resources/org/duckdns/hjow/swingwebpanel/video/vp9/probabilities.dat`다.
+
+JDK/JRE 6u45로 빌드와 생성 명령을 실행했다. Java 6 공개 API만 사용하며 제품 JAR과 단위 시험은 생성 도구 클래스에 의존하지 않는다.

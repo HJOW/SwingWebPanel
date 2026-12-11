@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P34-02-c2-b1 VP9 규격의 기본 확률 표 (2026-12-11) ===
+현재 작업 번호: P34-02-c2-b1 완료. P34-02-c2-b 진행 중.
+완료한 내용: VP9 v0.7의 기본 확률 표를 Java 6 도구로 추출하고 압축 헤더 읽기 및 타일에서 사용할 키 프레임 분할·휘도·색차 확률 조회에 연결했다.
+변경 파일: tools/vp9probgen, Vp9DefaultProbabilities, probabilities.dat, Vp9PacketTest, .gitattributes, AGENTS.md, docs/{ARCHITECTURE,PROGRESS}.md, docs/progress/video.md.
+검증 결과: JDK/JRE 6u45에서 표 생성 성공. 규격 표의 그룹 순서, 확률 문맥 사본 및 libvpx 압축 헤더를 포함해 VP9 회귀 6건 통과. sourcecheck 위반 0건.
+미해결 사항: 타일 분할과 모드의 순회 및 확률 문맥 적응, 계수 및 움직임 벡터, 화소 복원과 VP9 재생.
+다음 작업 번호: P34-02-c2-b의 타일 구문.
+
 === P34-02-c2-a VP9 Boolean 복호와 압축 헤더 (2026-12-11) ===
 현재 작업 번호: P34-02-c2-a 완료. P34-02-c2 진행 중.
 완료한 내용: VP9 Boolean 파티션을 범위 안에서 해독하고 압축 헤더의 변환·참조 모드와 확률 갱신을 적용한다.

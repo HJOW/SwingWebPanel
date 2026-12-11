@@ -120,8 +120,8 @@ public final class Vp9PacketTest {
         byte[] data = fixture();
         WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
         Vp9FrameHeader.Size[] refs = new Vp9FrameHeader.Size[8];
-        byte[] probability = new byte[Vp9CompressedHeader.PROBABILITIES];
-        Arrays.fill(probability, (byte) 128);
+        byte[] probability = Vp9DefaultProbabilities.newContext();
+        byte[] initial = probability.clone();
         int modified = 0;
         for (int i = 0; i < track.getFrameCount(); i++) { // libvpx가 쓴 각 압축 헤더를 끝까지 읽는다.
             byte[] copy = payload(data, track, i);
@@ -130,7 +130,7 @@ public final class Vp9PacketTest {
             Check.isTrue(changes.transformMode >= 0 && changes.transformMode <= 4, "transform mode");
             Check.isTrue(changes.referenceMode >= 0 && changes.referenceMode <= 2, "reference mode");
             for (int j = 0; j < changes.probabilities.length; j++) { // 복사본의 갱신 여부와 원본 보존을 확인한다.
-                Check.equal((byte) 128, probability[j], "original probability");
+                Check.equal(initial[j], probability[j], "original probability");
                 if (probability[j] != changes.probabilities[j]) {
                     modified++;
                 }
@@ -167,6 +167,25 @@ public final class Vp9PacketTest {
         Check.equal(9, Vp9CompressedHeader.remap(26, 1), "first omitted tail value");
         Check.equal(248, Vp9CompressedHeader.remap(0, 255), "upper endpoint reflected");
         Check.equal(254, Vp9CompressedHeader.remap(254, 1), "terminal duplicated entry");
+    }
+
+    /** Verifies generated values at group boundaries and independent mutable contexts.
+     * 생성한 그룹의 경계 값과 독립적으로 수정할 수 있는 문맥을 확인한다.
+     */
+    public void testDefaultProbabilities() {
+        byte[] context = Vp9DefaultProbabilities.newContext();
+        Check.equal(1805, context.length, "packed compressed-header probabilities");
+        Check.equal(100, context[Vp9CompressedHeader.TRANSFORM] & 255, "first 8x8 transform probability");
+        Check.equal(195, context[Vp9CompressedHeader.COEFFICIENT] & 255, "first 4x4 coefficient probability");
+        Check.equal(31, context[Vp9CompressedHeader.COEFFICIENT + 9] & 255, "unused coefficient contexts removed");
+        Check.equal(192, context[Vp9CompressedHeader.SKIP] & 255, "first skip context");
+        Check.equal(222, context[Vp9CompressedHeader.PARTITION + 36] & 255, "inter-frame 64x64 context");
+        Check.equal(174, Vp9DefaultProbabilities.keyPartition(12, 0), "key-frame 64x64 context");
+        Check.equal(92, Vp9DefaultProbabilities.keyLuma(0, 1, 0), "key luma context with left V");
+        Check.equal(144, Vp9DefaultProbabilities.chroma(true, 0, 0), "key chroma with DC luma");
+        Check.equal(120, Vp9DefaultProbabilities.chroma(false, 0, 0), "inter chroma with DC luma");
+        context[0] = 0;
+        Check.equal(100, Vp9DefaultProbabilities.newContext()[0] & 255, "context mutation is local");
     }
 
     /** Reads a coded frame from a WebM packet range. / WebM 패킷 범위에서 부호화 프레임을 읽는다.

@@ -151,6 +151,8 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 
 ## 6. 도구 목록 (`tools/`)
 
+`tools/vp9probgen`은 VP9 v0.7의 §10.4–10.5 확률 기본값을 선택 비디오 모듈의 자료로 추출한다. [입력과 재현 명령](../tools/vp9probgen/AGENTS.md)
+
 | 도구 | 용도 | 문서 |
 | --- | --- | --- |
 | `tools/sourcecheck` | 인코딩(UTF-8/MS949), 금지 API/네이티브/Java 6 위반, 영어+한국어 Javadoc, 반복문 한국어 주석 검사(P02-07/08/09, P22-08). `tools/sourcecheck/run.sh` 또는 `run.bat` | `tools/sourcecheck/AGENTS.md`, `README.md` |

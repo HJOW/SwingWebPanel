@@ -1,0 +1,10 @@
+# VP9 기본 확률 표 생성
+
+VP9 v0.7 10장의 기본 확률 표로 복호기가 읽는 데이터 파일을 만듭니다. 규격 PDF에서 줄 순서를 유지한 UTF-8 본문을 준비합니다.
+
+```bat
+tools\vp9probgen\build.bat
+tools\vp9probgen\run.bat build\vp9-spec.txt build\probabilities.dat
+```
+
+POSIX 셸에서는 `sh tools/vp9probgen/build.sh`와 `sh tools/vp9probgen/run.sh build/vp9-spec.txt build/probabilities.dat`를 실행합니다. JDK 6이 기본 위치에 없다면 `JAVA6_HOME`을 지정합니다. 출력은 2,933바이트입니다.
