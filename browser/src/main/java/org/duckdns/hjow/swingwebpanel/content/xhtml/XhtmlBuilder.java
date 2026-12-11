@@ -489,7 +489,7 @@ final class XhtmlBuilder extends DefaultHandler implements LexicalHandler, DeclH
         String prefix = colon > 0 ? qName.substring(0, colon) : null;
         String local = localName != null && localName.length() > 0 ? localName : (colon > 0 ? qName.substring(colon + 1) : qName);
         Element el = doc.createElementInternal(ns, prefix, local);
-        Element previous = ParserNodeData.beginInitialAttributes(el);
+        el.setPartialInitialAttributes(true);
         try {
             // 초기 속성 묶음을 완성할 때까지 리소스가 중간 srcset이나 sizes를 보지 않게 한다.
             for (int i = 0; i < atts.getLength(); i++) {
@@ -497,7 +497,7 @@ final class XhtmlBuilder extends DefaultHandler implements LexicalHandler, DeclH
                 addAttribute(el, atts.getQName(i), atts.getURI(i), atts.getValue(i));
             }
         } finally {
-            ParserNodeData.endInitialAttributes(previous);
+            el.setPartialInitialAttributes(false);
         }
         boolean html = Namespaces.HTML.equals(ns);
         if (html && "template".equals(local)) {

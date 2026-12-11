@@ -6,7 +6,6 @@ import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
-import org.duckdns.hjow.swingwebpanel.html.ParserNodeData;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
@@ -165,7 +164,7 @@ final class ImageLoads {
             Element element = (Element) record.getTarget();
             String name = record.getAttributeName();
             // 파서는 삽입 뒤 완성된 시작 태그로 이미지를 고른다. 스크립트로 만든 분리 이미지는 바로 처리한다.
-            if (name == null || ParserNodeData.hasPartialInitialAttributes(element)) {
+            if (name == null || element.hasPartialInitialAttributes()) {
                 return;
             }
             String lower = name.toLowerCase();

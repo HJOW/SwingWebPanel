@@ -15,6 +15,20 @@ import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
  * 클래스에서 {@link #attributeChanged(String, String, String, String)} 를 재정의해 변경에 반응한다.
  */
 public class Element extends Node {
+    /** True while the parser copies the fresh start tag's initial attributes. / 파서가 새 시작 태그의 초기 속성을 복사하는 동안 true. */
+    private boolean partialInitialAttributes;
+
+    /** Marks the initial parser attribute batch before the element is inserted. / 요소를 삽입하기 전 파서의 초기 속성 묶음을 표시한다.
+     * @param partial whether its attributes are still being copied / 속성을 아직 복사 중인지 여부 */
+    public void setPartialInitialAttributes(boolean partial) {
+        partialInitialAttributes = partial;
+    }
+
+    /** Tells whether the parser has yet to finish the initial attributes. / 파서가 초기 속성을 아직 완성하지 않았는지 알려 준다.
+     * @return true during the attribute batch / 속성 묶음 처리 중이면 true */
+    public boolean hasPartialInitialAttributes() {
+        return partialInitialAttributes;
+    }
 
     /** Guards reentrant calls to the element's synthetic click method. / 같은 요소의 합성 클릭 메서드 재진입을 막는다. */
     private boolean scriptClickInProgress;
