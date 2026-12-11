@@ -102,7 +102,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
             frame.reference = new Vp9Picture[3];
             frame.scaleX = new int[3];
             frame.scaleY = new int[3];
-            frame.interPredictor = new Vp9InterPredictor();
+            frame.interPredictor = new Vp9InterPredictor(frame.size.color.depth);
             for (int i = 0; i < 3; i++) { // LAST, GOLDEN, ALTREF 순서로 참조 화면을 찾는다.
                 Vp9Picture picture = slots == null ? null : slots[header.referenceSlots[i]];
                 if (picture == null) {

@@ -16,9 +16,13 @@ final class Vp9InterPredictor {
     private static final int BLOCK_LIMIT = 64;
     /** Horizontally filtered working rows at up to twice the block height. / 최대 블록 높이의 두 배에서 가로로 필터링한 임시 행. */
     private final int[] intermediate = new int[BLOCK_LIMIT * (2 * BLOCK_LIMIT + 8)];
+    /** Highest sample value at the frame's bit depth. / 프레임 비트 깊이에서 허용하는 최대 표본 값. */
+    private final int maximum;
 
-    /** Allocates one worker's interpolation workspace. / 작업 스레드 하나의 보간 임시 공간을 만든다. */
-    Vp9InterPredictor() {
+    /** Allocates one worker's interpolation workspace. / 작업 스레드 하나의 보간 임시 공간을 만든다.
+     * @param depth bit depth of the current and reference planes / 현재와 참조 평면의 비트 깊이 */
+    Vp9InterPredictor(int depth) {
+        maximum = (1 << depth) - 1;
     }
 
     /** Computes the scale between a current and reference luma dimension. / 현재 화면과 참조의 휘도 크기 사이 배율을 계산한다.
@@ -98,7 +102,7 @@ final class Vp9InterPredictor {
                     for (int i = 0; i < 8; i++) { // 화면 밖 탭은 가장 가까운 참조 표본을 반복한다.
                         sum += ((FILTERS[taps + i] & 255) - 64) * source[start + clip(column + i - 3, 0, refWidth - 1)];
                     }
-                    value = clip((sum + 64) >> 7, 0, 255);
+                    value = clip((sum + 64) >> 7, 0, maximum);
                 }
                 intermediate[r * width + c] = value;
             }
@@ -115,7 +119,7 @@ final class Vp9InterPredictor {
                     for (int i = 0; i < 8; i++) { // 세로 탭의 가중합을 구한다.
                         sum += ((FILTERS[taps + i] & 255) - 64) * intermediate[start + i * width + c];
                     }
-                    value = clip((sum + 64) >> 7, 0, 255);
+                    value = clip((sum + 64) >> 7, 0, maximum);
                 }
                 output[line + c] = (short) (average ? (output[line + c] + value + 1) >> 1 : value);
             }

@@ -321,7 +321,7 @@ public final class Vp9PacketTest {
             { 63, 86, 132, 133, 213, 210 }, { 72, 112, 142, 118, 150, 154 },
             { 61, 79, 127, 133, 219, 216 }, { 68, 104, 139, 126, 171, 183 }
         };
-        Vp9InterPredictor predictor = new Vp9InterPredictor();
+        Vp9InterPredictor predictor = new Vp9InterPredictor(8);
         for (int filter = 0; filter < expected.length; filter++) { // 독립적으로 계산한 2차원 필터 결과와 비교한다.
             short[] output = new short[6];
             predictor.write(source, 6, 6, 5, 20, 8, 16, 16, 3, 2, filter, output, 0, 3, false);
@@ -817,29 +817,52 @@ public final class Vp9PacketTest {
         checkPlanes(seek.decodePlanes(payload(data, track, 16)), samples, next, 16);
     }
 
-    /** Compares the actual stateful decoder with libvpx's display pictures. / 실제 상태 유지 복호기와 libvpx의 표시 화면을 비교한다.
+    /** Compares high-bit-depth streams with and without hidden alternate references.
+     * 숨은 대체 참조가 있는 경우와 없는 경우의 고비트 깊이 스트림을 비교한다.
+     * @throws Exception on invalid compressed data or a sample mismatch / 압축 자료가 잘못되었거나 표본이 다르면 */
+    public void testProfileTwoInterAndHiddenReferences() throws Exception {
+        checkInterPixels("vp9-profile2-10", false, 10);
+        checkInterPixels("vp9-profile2-12", false, 12);
+        checkInterPixels("vp9-profile2-hidden-10", true, 10);
+        checkInterPixels("vp9-profile2-hidden-12", true, 12);
+    }
+
+    /** Compares the Profile 0 decoder with libvpx's display pictures. / Profile 0 복호기와 libvpx의 표시 화면을 비교한다.
      * @param name fixture basename / 시험 자료의 기본 파일명
      * @param hidden true if the fixture must contain a coded superframe / 슈퍼프레임이 있는 시험 자료이면 true
      * @throws Exception if reconstructed samples differ / 복원 표본이 다르면
      */
     private static void checkInterPixels(String name, boolean hidden) throws Exception {
+        checkInterPixels(name, hidden, 8);
+    }
+
+    /** Compares a coded sequence in its native sample precision. / 부호화 시퀀스를 원래 표본 정밀도로 비교한다.
+     * @param name fixture basename / 시험 자료의 기본 파일명
+     * @param hidden whether the fixture contains hidden superframe members / 슈퍼프레임에 숨은 화면이 있는지 여부
+     * @param depth expected bit depth / 기대 비트 깊이
+     * @throws Exception if reconstructed samples differ / 복원 표본이 다르면 */
+    private static void checkInterPixels(String name, boolean hidden, int depth) throws Exception {
         byte[] data = fixture(name + ".webm");
         byte[] expected = fixture(name + ".yuv.gz");
         WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 80).getTracks().get(0);
         Vp9VideoFrames decoder = new Vp9VideoFrames(DecodeLimits.DEFAULT);
-        Vp9VideoFrames.Inspector inspector = new Vp9VideoFrames.Inspector(DecodeLimits.DEFAULT);
+        Vp9VideoFrames.Inspector inspector = depth == 8 ? new Vp9VideoFrames.Inspector(DecodeLimits.DEFAULT) : null;
         int superframes = 0;
         int offset = 0;
         boolean compound = false;
         boolean subblockMotion = false;
+        boolean fractionalMotion = false;
         for (int i = 0; i < track.getFrameCount(); i++) { // 실제 순서로 프레임별 확률과 참조를 갱신한다.
             byte[] packet = payload(data, track, i);
-            inspector.inspect(packet, track.isKeyFrame(i));
+            if (inspector != null) {
+                inspector.inspect(packet, track.isKeyFrame(i));
+            }
             if (Vp9Packet.parse(packet).count() > 1) {
                 superframes++;
             }
             Vp9Picture decoded = decoder.decodePlanes(packet);
             if (decoded != null) {
+                Check.equal(depth, decoded.size.color.depth, "decoded plane depth");
                 offset = checkPlanes(decoded, expected, offset, i);
             }
             if (hidden) { // 숨은 참조 자료의 복합 및 서브블록 예측이 실제 표본 비교에 들어갔는지 확인한다.
@@ -849,13 +872,14 @@ public final class Vp9PacketTest {
                         Vp9MotionVector a = mode.motion[0][0];
                         Vp9MotionVector b = mode.motion[0][3];
                         subblockMotion |= a.row != b.row || a.column != b.column;
+                        fractionalMotion |= ((a.row | a.column | b.row | b.column) & 7) != 0;
                     }
                 }
             }
         }
         Check.equal(hidden, superframes > 0, "expected superframe layout");
         if (hidden) {
-            Check.isTrue(compound && subblockMotion, "the fixture predicts compound and subblock samples");
+            Check.isTrue(compound && subblockMotion && fractionalMotion, "the fixture predicts compound, fractional and subblock samples");
         }
         Check.equal(expected.length, offset, "all inter reference samples were compared");
     }

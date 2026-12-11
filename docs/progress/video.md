@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P35-20-c2 VP9 Profile 2 인터 화면과 숨은 참조 (2026-12-12)
+
+`vp9-profile2-hidden-*`는 `testsrc2=s=80x64:r=12:d=3.5`를 4:2:0 10·12비트로 만들고 libvpx-vp9 두 패스로 부호화했다. 옵션은 `-profile:v 2 -g 30 -lag-in-frames 25 -auto-alt-ref 1 -arnr-maxframes 7 -deadline good -cpu-used 1 -b:v 150k -frame-parallel 1 -aq-mode 0 -colorspace bt709 -color_range tv`다. 출력마다 `trace_headers`로 숨은 프레임 다섯 개를 확인했다. 64×48의 기존 Profile 2 자료와 함께 절차를 검증했다.
+
+JDK/JRE 6u45에서 키·인터와 숨은 참조가 있는 10·12비트 표시 화면 96개의 YUV 표본 700,416개가 libvpx 출력과 일치했다. 슈퍼프레임의 복합·분수·독립 서브블록 움직임을 시험했고, 기존 Profile 0을 포함한 비디오 52건을 통과했다. `<source>` 선택과 GUI의 자동 검증은 P35-20-d에서 다룬다.
+
 ## P35-20-c1 VP9 Profile 2 경계 필터 (2026-12-12)
 
 VP9 v0.7 §8.8에 따라 임계값과 평탄도를 표본 깊이에 맞추고 부호 보정과 최종 범위를 조정한다. `vp9-profile2-filtered-*`는 `testsrc2=s=88x76:r=10:d=0.2`를 4:2:0 10·12비트로 만든 뒤 83×71로 자르고, `-profile:v 2 -g 1 -crf 44 -b:v 0 -lag-in-frames 0`으로 부호화했다. libvpx로 복호한 표본 35,668개가 JRE 6u45 복호기의 키 화면 4개와 일치했다. 경계 필터를 끄면 각 화면의 표본이 달라졌다. 비디오 모듈 51건을 통과했다.

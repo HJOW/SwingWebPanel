@@ -63,6 +63,10 @@ public final class Vp9VideoFrames {
             for (int i = 0; i < packet.count(); i++) { // 숨은 화면도 임의 접근과 참조 슬롯의 유효성을 검사한다.
                 Vp9FrameHeader frame = Vp9FrameHeader.parse(data, packet.start(i), packet.end(i), sizes, limits, predecessor);
                 check(frame);
+                // 전체 스트림과 Swing 경로를 연결하기 전까지 후보 선택에서는 8비트 재생만 알린다.
+                if (frame.size.color.depth != 8) {
+                    throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 WebM source selection currently requires 8-bit samples");
+                }
                 if (key && i == 0 && !frame.key) {
                     throw new MediaException(MediaException.Kind.CORRUPT, "WebM VP9 seek packet must start with a key frame");
                 }
@@ -154,10 +158,6 @@ public final class Vp9VideoFrames {
      * @throws MediaException for out-of-scope streams / 지원 범위 밖의 스트림이면
      */
     private static void check(Vp9FrameHeader frame) throws MediaException {
-        // 비트 깊이 헤더를 해석해도 높은 깊이의 표본 복원이 준비되기 전에는 재생하지 않는다.
-        if (frame.size.color.depth != 8) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback currently requires 8-bit samples");
-        }
         if (frame.showExisting >= 0) {
             return;
         }
@@ -167,7 +167,7 @@ public final class Vp9VideoFrames {
     }
 
     /** Converts the reconstructed BT.601 or BT.709 samples into display RGB. / 복원한 BT.601 또는 BT.709 표본을 표시 RGB로 바꾼다.
-     * @param frame planar Profile 0 samples / Profile 0 평면 표본
+     * @param frame reconstructed planar samples / 복원한 평면 표본
      * @return display RGB image / 표시 RGB 이미지
      * @throws MediaException if the task is cancelled / 작업이 취소되면
      */
@@ -178,9 +178,13 @@ public final class Vp9VideoFrames {
         double kr = frame.colorSpace == 2 ? 0.2126 : 0.299;
         double kb = frame.colorSpace == 2 ? 0.0722 : 0.114;
         double kg = 1 - kr - kb;
-        double chromaScale = frame.fullRange ? 1 : 255.0 / 224;
-        double lumaScale = frame.fullRange ? 1 : 255.0 / 219;
-        int lumaOffset = frame.fullRange ? 0 : 16;
+        int depth = frame.size.color.depth;
+        int shift = depth - 8;
+        int fullScale = (1 << depth) - 1;
+        double chromaScale = 255.0 / (frame.fullRange ? fullScale : 224 << shift);
+        double lumaScale = 255.0 / (frame.fullRange ? fullScale : 219 << shift);
+        int lumaOffset = frame.fullRange ? 0 : 16 << shift;
+        int chromaOffset = 128 << shift;
         for (int y = 0; y < height; y++) { // 휘도 위치마다 대응하는 4:2:0 색차 표본을 사용한다.
             if (Thread.currentThread().isInterrupted()) {
                 throw new MediaException(MediaException.Kind.CANCELLED, "VP9 color conversion was cancelled");
@@ -190,8 +194,8 @@ public final class Vp9VideoFrames {
             int chroma = (y / 2) * frame.strides[1];
             for (int x = 0; x < width; x++) { // 지정한 색상 행렬로 화소 하나를 변환한다.
                 double yy = (frame.samples[0][luma + x] - lumaOffset) * lumaScale;
-                double cb = (frame.samples[1][chroma + x / 2] - 128) * chromaScale;
-                double cr = (frame.samples[2][chroma + x / 2] - 128) * chromaScale;
+                double cb = (frame.samples[1][chroma + x / 2] - chromaOffset) * chromaScale;
+                double cr = (frame.samples[2][chroma + x / 2] - chromaOffset) * chromaScale;
                 double red = yy + 2 * (1 - kr) * cr;
                 double blue = yy + 2 * (1 - kb) * cb;
                 double green = (yy - kr * red - kb * blue) / kg;
