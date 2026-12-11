@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgLength;
 
 /**
  * The presentational hints of HTML (the "non-CSS presentational hints" of the HTML Standard and the long-standing browser behaviour for old pages):
@@ -90,7 +91,10 @@ public final class HtmlPresentationalHints implements StatefulPresentationalHint
      */
     public String hintsFor(Element e, String base, MatchContext context) {
         if (!Namespaces.HTML.equals(e.getNamespaceURI())) {
-            return null;
+            Document owner = e.getOwnerDocument();
+            // 독립 SVG 문서의 루트 크기 속성은 작성자 CSS로 덮을 수 있는 표현 힌트다.
+            return Namespaces.SVG.equals(e.getNamespaceURI()) && owner != null && "image/svg+xml".equals(owner.getContentType())
+                    && e == owner.getDocumentElement() ? svgDocumentSize(e) : null;
         }
         String n = Namespaces.asciiLower(e.getLocalName());
         String attributes = attributeHints(e, n, base, context);
@@ -100,6 +104,24 @@ public final class HtmlPresentationalHints implements StatefulPresentationalHint
             return attributes;
         }
         return attributes == null ? quirks : quirks + attributes;
+    }
+
+    /** Returns valid width and height declarations for a standalone SVG root.
+     * 독립 SVG 루트의 유효한 너비와 높이 선언을 반환한다.
+     * @param root SVG document element / SVG 문서 요소
+     * @return geometry hints or null / 크기 힌트 또는 null */
+    private static String svgDocumentSize(Element root) {
+        StringBuilder result = new StringBuilder();
+        String[] names = { "width", "height" };
+        // 단위 없는 SVG 수치를 CSS 픽셀로 해석하고 음수와 잘못된 단위를 건너뛴다.
+        for (int i = 0; i < names.length; i++) {
+            SvgLength length = SvgLength.parse(root.getAttribute(names[i]));
+            if (length != null && length.getMagnitude() >= 0 && !Double.isInfinite(length.getMagnitude())) {
+                String unit = length.getUnit();
+                result.append(names[i]).append(':').append(CssEscape.number(length.getMagnitude())).append(unit.length() == 0 ? "px" : unit).append(';');
+            }
+        }
+        return result.length() == 0 ? null : result.toString();
     }
 
     /**

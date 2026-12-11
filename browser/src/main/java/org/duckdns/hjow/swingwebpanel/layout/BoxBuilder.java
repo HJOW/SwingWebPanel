@@ -13,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.css.values.CssFunctionValue;
 import org.duckdns.hjow.swingwebpanel.css.values.CssKeyword;
 import org.duckdns.hjow.swingwebpanel.css.values.CssLength;
 import org.duckdns.hjow.swingwebpanel.css.values.CssList;
+import org.duckdns.hjow.swingwebpanel.css.values.CssPercentage;
 import org.duckdns.hjow.swingwebpanel.css.values.CssString;
 import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
@@ -545,7 +546,23 @@ final class BoxBuilder {
             return r;
         }
         topLayer = renderedTopLayer(doc);
-        LayoutBox b = block(root, s, 1, 0, true);
+        LayoutBox b;
+        // 독립 SVG는 XML 자손을 일반 블록으로 배치하지 않고 문서 루트 하나를 그린다.
+        if ("image/svg+xml".equals(doc.getContentType()) && Namespaces.SVG.equals(root.getNamespaceURI())
+                && "svg".equals(root.getLocalName())) {
+            ComputedStyle viewport = s;
+            if (viewport.isAuto(Prop.WIDTH)) {
+                viewport = viewport.with(Prop.WIDTH, new CssPercentage(100));
+            }
+            if (viewport.isAuto(Prop.HEIGHT)) {
+                viewport = viewport.with(Prop.HEIGHT, new CssPercentage(100));
+            }
+            b = new LayoutBox(LayoutBox.Type.REPLACED, root, viewport);
+            initPosition(b, viewport, true);
+            b.clipsContent = Css.clips(viewport);
+        } else {
+            b = block(root, s, 1, 0, true);
+        }
         b.bfcRoot = true;
         b.stackingContext = true;
         assignFrames(b, Css.FRAME_H, 0, false);

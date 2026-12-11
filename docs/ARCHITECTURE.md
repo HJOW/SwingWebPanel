@@ -296,6 +296,8 @@ HTML·XHTML을 선택하면 같은 리소스 항목에 최종 주소, 디코딩�
 `ImageMaps`는 포인터 위치에 있는 치환 상자가 object 비트맵을 보관하고 있을 때 그 요소의 `usemap`을 해석한다. 이미지 콘텐츠 상자 안의 점만 영역과 대조한다. 중첩 문서와 대체 자식의 클릭은 해당 문서 또는 DOM 요소가 처리한다.
 
 최종 HTTP 응답의 `FrameEmbeddingPolicy`는 강제 CSP `frame-ancestors`가 있으면 해당 정책을 적용하고, 없으면 `X-Frame-Options`로 각 조상을 검사한다. `NetworkPageLoader`는 탐색 요청에 복사한 조상 오리진으로 프레임 원문을 판정하고, `FrameSet`은 같은 정책을 object 문서 소비 때 적용한다. 거부된 프레임은 불투명 오류 문서를 표시하며 거부된 object는 원래 대체 콘텐츠를 표시한다.
+
+`image/svg+xml`을 선택하면 기존 XML 파서가 SVG 루트와 네임스페이스를 검사한다. 독립 SVG 문서 루트는 뷰포트 또는 작성자가 지정한 치수로 치환 상자를 만들며 기존 SVG 래스터 경로로 그린다. SVG DOM 수정은 해당 문서의 표현 상태를 무효화하고 다음 프레임 그림에 반영한다.
 CSS 완료는 시트 수집을 반복하여 새로 발견된 @import도 가져온다. 이미지 완료는 자연 크기와 DisplayList를 재계산한다.
 페이지당 서로 다른 주소 256개/디코딩 결과 64 MiB를 한도로 보관한다. 이미지 디코더 한도는 입력 8 MiB, 프레임 8 Mi 픽셀/전체 16 Mi 픽셀/256프레임이다.
 `PageRequestContext`는 이동 시 UA/추가 헤더/force만 복사하고 요청·세션·이전 페이지를 저장하지 않는다. 표준 PageLoader와 뷰는 하나의 ResourceFetcher/쿠키/캐시/SSL 훅을 공유한다.
