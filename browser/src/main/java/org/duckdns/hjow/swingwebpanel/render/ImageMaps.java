@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
-import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.HtmlObjectData;
 import org.duckdns.hjow.swingwebpanel.dom.ElementCollection;
 import org.duckdns.hjow.swingwebpanel.dom.ElementCollections;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
@@ -295,7 +295,12 @@ public final class ImageMaps {
         if (p == null) {
             return null;
         }
-        return areaAt(img, p[0] - box.getContentX(), p[1] - box.getContentY(), box.getContentWidth(), box.getContentHeight());
+        double x = p[0] - box.getContentX();
+        double y = p[1] - box.getContentY();
+        double width = box.getContentWidth();
+        double height = box.getContentHeight();
+        // 이미지의 콘텐츠 상자 밖에 있는 패딩과 테두리는 영역의 일부가 아니다.
+        return x >= 0 && y >= 0 && x < width && y < height ? areaAt(img, x, y, width, height) : null;
     }
 
     /**
@@ -373,14 +378,16 @@ public final class ImageMaps {
     }
 
     /**
-     * Tells whether an element is an <code>img</code> in the HTML namespace that has a <code>usemap</code> attribute.
+     * Tells whether a box represents an image that can use an image map.
      * <p>
-     * 요소가 <code>usemap</code> 속성이 있는 HTML 네임스페이스의 <code>img</code> 인지 알려 준다.
+     * 상자가 이미지 맵을 적용할 수 있는 이미지를 나타내는지 알려 준다.
      *
-     * @param e the element, may be null / 요소. null 일 수 있다
+     * @param box the hit layout box / 맞은 배치 상자
+     * @param element the hit element / 맞은 요소
      * @return true if it may have an image map / 이미지 맵이 있을 수 있으면 true
      */
-    static boolean hasMap(Node e) {
-        return e instanceof Element && "img".equals(((Element) e).getLocalName()) && ((Element) e).hasAttribute("usemap");
+    static boolean hasMap(LayoutBox box, Element element) {
+        return element.hasAttribute("usemap") && ("img".equals(element.getLocalName())
+                || HtmlObjectData.isObject(element) && box.getReplacedContent() instanceof ImageReplacedResolver.BitmapContent);
     }
 }

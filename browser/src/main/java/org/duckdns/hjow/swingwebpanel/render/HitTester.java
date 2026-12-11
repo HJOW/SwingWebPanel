@@ -160,8 +160,8 @@ public final class HitTester {
         }
         Element link = null;
         Element area = null;
-        // 이미지 맵이 있는 img 위의 점은 그 점을 덮는 첫 area 가 받는다(HTML5 2014 §4.7.13.2: 이벤트는 맨 위 모양에, 없으면 img 에 간다).
-        if (box.getType() == LayoutBox.Type.REPLACED && ImageMaps.hasMap(element)) {
+        // 이미지 맵이 있는 img 또는 비트맵 object 위의 점은 그 점을 덮는 첫 area가 받는다.
+        if (box.getType() == LayoutBox.Type.REPLACED && ImageMaps.hasMap(box, element)) {
             area = ImageMaps.areaAt(box, element, docX, docY, scrollX, scrollY);
         }
         if (area != null) {

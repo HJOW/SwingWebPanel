@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-21-c2 object의 이미지 맵과 실제 영역 클릭 (2026-12-12) ===
+현재 작업 번호: P35-21 완료.
+완료한 내용: 비트맵 object의 콘텐츠 상자에 이미지 맵을 적용한다. Swing에서 area 클릭과 링크 탐색을 확인하고 문서·대체 콘텐츠·패딩에서 각자의 입력 대상이 선택되는지 검증했다.
+변경 파일: ImageMaps, HitTester, ObjectImageMapTest, 계획·기능 표·구조·진행 문서.
+검증 결과: JDK/JRE 6u45의 ObjectImageMapTest 1건 통과. 집중 시험에서 글자·스크롤 표시의 화소와 배경 화소를 구분하도록 시험 화면을 수정했다.
+미해결 사항: 기능 표의 일반 XML·SVG 중첩 문서, HTML·DOM·CSS 등 부분 구현 항목. 기존 프레임 응답에서 frame-ancestors와 X-Frame-Options를 검사하는 작업을 계획에 추가했다.
+다음 작업 번호: P35-22-a.
+
 === P35-21-c1 object DOM 접근자와 완료 이벤트 (2026-12-12) ===
 현재 작업 번호: P35-21-c1 완료.
 완료한 내용: HTMLObjectElement의 연결 창과 문서를 읽을 수 있다. 중첩 문서와 비트맵·실패의 신뢰된 이벤트를 부모 load 전에 전달하며, 주소·타입·연결이 다른 옛 완료는 버린다.
@@ -3883,6 +3891,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-21-c2 object 비트맵의 이미지 맵
+
+- `ObjectImageMapTest`가 Swing 포인터로 비트맵 영역과 패딩을 클릭한다. 문서 링크는 해당 하위 문서에서 이동하고 대체 링크는 부모 DOM 이벤트를 받으며, area는 실제 부모 탐색으로 연결된다. JRE 6u45에서 통과했다.
+- 프레임 진행 기록의 응답 정책 공백을 P35-22-a~c로 나눴다. [CSP Level 3](https://www.w3.org/TR/2026/WD-CSP3-20260505/#frame-ancestors)와 [WHATWG HTML X-Frame-Options](https://html.spec.whatwg.org/multipage/speculative-loading.html#x-frame-options)를 2026-12-12 JRE 25의 `tools/webfetch`로 조회했다. Last-Modified는 각각 2026-05-05 10:46:32 GMT, 2026-12-11 23:18:11 GMT다.
 
 ### 2026-12-12 · P35-21-c1 HTMLObjectElement의 문서·창 접근과 이벤트
 

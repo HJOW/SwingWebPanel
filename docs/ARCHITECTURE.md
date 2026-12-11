@@ -292,6 +292,8 @@ HTML `object[data]`의 비트맵은 `render.ObjectImageSource`를 통해 가져�
 HTML·XHTML을 선택하면 같은 리소스 항목에 최종 주소, 디코딩한 원문, 응답 정책을 보관하고 `FrameSet`이 활성 문서 큐에서 해당 요소에 `FrameContext`를 연결한다. `FrameContext`는 기존 프레임과 같은 문서 로더, 오리진 검사, 지역 이력 및 정리를 사용한다. 중첩 문서를 선택한 상자는 프레임과 같이 배치·클리핑하며 입력은 해당 문서로 전달한다. 실패나 요소 분리로 문맥이 제거되면 배치가 원래 대체 자식을 다시 선택한다.
 
 `FrameApi`는 HTMLObjectElement의 `contentWindow`에 현재 문맥의 WindowProxy를 제공하고, `contentDocument`는 같은 오리진의 문서만 반환한다. `FrameContext`가 중첩 문서의 완료 이벤트를 전달하고, `ObjectLoadEvents`가 비트맵과 실패 결과의 이벤트를 전달한다. 후자는 전달 전에 현재 data·type 구성과 문서 연결을 검사하며 같은 결과를 다시 통지하지 않는다.
+
+`ImageMaps`는 포인터 위치에 있는 치환 상자가 object 비트맵을 보관하고 있을 때 그 요소의 `usemap`을 해석한다. 이미지 콘텐츠 상자 안의 점만 영역과 대조한다. 중첩 문서와 대체 자식의 클릭은 해당 문서 또는 DOM 요소가 처리한다.
 CSS 완료는 시트 수집을 반복하여 새로 발견된 @import도 가져온다. 이미지 완료는 자연 크기와 DisplayList를 재계산한다.
 페이지당 서로 다른 주소 256개/디코딩 결과 64 MiB를 한도로 보관한다. 이미지 디코더 한도는 입력 8 MiB, 프레임 8 Mi 픽셀/전체 16 Mi 픽셀/256프레임이다.
 `PageRequestContext`는 이동 시 UA/추가 헤더/force만 복사하고 요청·세션·이전 페이지를 저장하지 않는다. 표준 PageLoader와 뷰는 하나의 ResourceFetcher/쿠키/캐시/SSL 훅을 공유한다.
