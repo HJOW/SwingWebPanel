@@ -135,6 +135,16 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * @throws Exception                 on cancellation / 취소되었을 때
      */
     public PageSnapshot load(final NavigationRequest request) throws Exception {
+        return load(request, null);
+    }
+
+    /** Loads a navigation with optional observation of 103 response headers.
+     * 선택적인 103 응답 헤더 관찰과 함께 탐색을 읽는다.
+     * @param request what to load / 읽을 대상
+     * @param earlyHints staged hints or null / 준비 중인 힌트 또는 null
+     * @return the confirmed page / 확정된 페이지
+     * @throws Exception when the transfer is cancelled or becomes a download / 전송을 취소했거나 다운로드이면 */
+    PageSnapshot load(final NavigationRequest request, PageEarlyHints earlyHints) throws Exception {
         // 폼 제출(POST)이 만든 페이지는 이력 이동에서 폼을 다시 보내지 않고 저장한 원문으로 다시 보여 준다.
         PageSnapshot stored = request.getRestore();
         if (request.getType() == NavigationType.HISTORY && request.getPost() == null && stored != null && stored.getPost() != null) {
@@ -172,7 +182,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                     .setEmbedderPolicy(frame.owner.presentation.embedderPolicy());
         }
         applyPost(req, request.getPost());
-        ResourceResponse response = fetcher.fetch(req, new ResponseHandler() {
+        ResponseHandler bodyHandler = new ResponseHandler() {
             /**
              * Stops the request when the response must be downloaded instead of shown.
              * <p>
@@ -193,10 +203,14 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                 }
                 return null;
             }
-        });
+        };
+        ResourceResponse response = fetcher.fetch(req, earlyHints == null ? bodyHandler : earlyHints.observe(bodyHandler));
         request.getCancelToken().throwIfCancelled();
         if (download[0] != null) {
             throw download[0];
+        }
+        if (earlyHints != null) {
+            earlyHints.finish(response);
         }
         PageSnapshot loaded = toSnapshot(url, response).withCrossOriginPolicy(CrossOriginPolicy.from(response));
         String scheme = UrlUtil.getScheme(loaded.getUrl());

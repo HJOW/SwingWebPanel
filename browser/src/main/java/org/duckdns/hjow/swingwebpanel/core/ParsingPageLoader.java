@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.html.ParserControl;
 import org.duckdns.hjow.swingwebpanel.html.ParserListener;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
+import org.duckdns.hjow.swingwebpanel.net.SchemePolicy;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /**
@@ -97,7 +98,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @return the snapshot with a document (unchanged if the type has none) / 문서가 붙은 스냅샷(문서가 없는 형식이면 그대로)
      */
     PageSnapshot attachFrame(PageSnapshot snapshot, NavigationRequest request) {
-        return attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()), services, request);
+        return attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()), services, request, null);
     }
 
     /**
@@ -112,7 +113,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @return the snapshot with a document / 문서가 붙은 스냅샷
      */
     PageSnapshot attachInitial(PageSnapshot snapshot, NavigationRequest request) {
-        return attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()), services, request);
+        return attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()), services, request, null);
     }
 
     /**
@@ -139,19 +140,28 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @throws Exception if the wrapped loader fails / 감싼 로더가 실패하면
      */
     public PageSnapshot load(NavigationRequest request) throws Exception {
-        PageSnapshot snapshot = delegate.load(request);
         ScriptServices bound = services;
-        // 문서를 만들기 전에 응답의 opener 정책을 적용한다: 새 문서의 window.opener 가 그 결과를 본다.
-        if (bound != null && snapshot != null) {
-            bound.session.applyOpenerPolicy(request, snapshot);
+        SchemePolicy.Kind scheme = SchemePolicy.classify(request.getUrl());
+        PageEarlyHints early = bound != null && delegate instanceof NetworkPageLoader && !request.isDownload()
+                && (scheme == SchemePolicy.Kind.HTTP || scheme == SchemePolicy.Kind.HTTPS) ? bound.view.createEarlyHints(request) : null;
+        try {
+            PageSnapshot snapshot = early == null ? delegate.load(request) : ((NetworkPageLoader) delegate).load(request, early);
+            // 문서를 만들기 전에 응답의 opener 정책을 적용한다: 새 문서의 window.opener 가 그 결과를 본다.
+            if (bound != null && snapshot != null) {
+                bound.session.applyOpenerPolicy(request, snapshot);
+            }
+            PageSnapshot result = attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()),
+                    bound, request, early);
+            if (request.getCancelToken().isCancelled()) {
+                result.dispose();
+                request.getCancelToken().throwIfCancelled();
+            }
+            return result;
+        } finally {
+            if (early != null) {
+                early.close();
+            }
         }
-        PageSnapshot result = attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()), services,
-                request);
-        if (request.getCancelToken().isCancelled()) {
-            result.dispose();
-            request.getCancelToken().throwIfCancelled();
-        }
-        return result;
     }
 
     /**
@@ -196,7 +206,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @return the snapshot with a document, or the same snapshot if its type is not handled / 문서가 붙은 스냅샷. 처리하지 않는 형식이면 같은 스냅샷
      */
     static PageSnapshot attach(PageSnapshot snapshot, boolean scripting) {
-        return attach(snapshot, scripting, new PageRequestContext(null, snapshot.getCrossOriginPolicy()), null, null);
+        return attach(snapshot, scripting, new PageRequestContext(null, snapshot.getCrossOriginPolicy()), null, null, null);
     }
 
     /**
@@ -207,10 +217,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param requests copied resource settings / 복사한 리소스 설정
      * @param services component services, null for standalone parsing / 컴포넌트 서비스이며 독립 파싱이면 null
      * @param request navigation settings, null for standalone parsing / 이동 설정이며 독립 파싱이면 null
+     * @param early pending 103 responses or null / 대기하는 103 응답 또는 null
      * @return snapshot with DOM / DOM이 있는 스냅샷
      */
     private static PageSnapshot attach(PageSnapshot snapshot, boolean scripting, PageRequestContext requests,
-            ScriptServices services, NavigationRequest request) {
+            ScriptServices services, NavigationRequest request, PageEarlyHints early) {
         if (snapshot.getDocument() != null) {
             return snapshot;
         }
@@ -222,15 +233,15 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         boolean hasHttpRefresh = responseRefresh != null;
         HtmlPageDocument document;
         if ("text/html".equals(mime)) {
-            document = parseHtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, snapshot);
+            document = parseHtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, snapshot, early);
         } else if ("text/markdown".equals(mime)) {
             // 원문은 그대로 두고 변환한 HTML 로만 문서를 만든다.
             document = parseHtml(MarkdownConverter.toHtmlDocument(content, null), url, snapshot.getEncoding(), scripting, title, services, request,
-                    requests, snapshot);
+                    requests, snapshot, early);
         } else if ("text/plain".equals(mime)) {
             document = new HtmlPageDocument(plainTextDocument(content, url), requests);
         } else if ("application/xhtml+xml".equals(mime)) {
-            document = parseXhtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, snapshot);
+            document = parseXhtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, snapshot, early);
         } else {
             return snapshot;
         }
@@ -277,10 +288,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param request optional navigation settings / 선택적 이동 설정
      * @param requests copied resource settings / 복사한 리소스 설정
      * @param snapshot source snapshot with response settings / 응답 설정을 보관한 원문 스냅샷
+     * @param early pending 103 responses or null / 대기하는 103 응답 또는 null
      * @return the document with an optional script host / 선택적 스크립트 호스트를 가진 문서
      */
     private static HtmlPageDocument parseHtml(final String source, String url, String encoding, final boolean scripting, final String[] title,
-            final ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot) {
+            final ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot, PageEarlyHints early) {
         final Document doc = Document.createHtmlDocument();
         return parseMarkup(doc, new MarkupSource() {
             /**
@@ -298,7 +310,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 parser.run();
                 return true;
             }
-        }, url, encoding, scripting, title, services, request, requests, snapshot);
+        }, url, encoding, scripting, title, services, request, requests, snapshot, early);
     }
 
     /**
@@ -318,10 +330,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param request   optional navigation settings / 선택적 이동 설정
      * @param requests  copied resource settings / 복사한 리소스 설정
      * @param snapshot source snapshot with response settings / 응답 설정을 보관한 원문 스냅샷
+     * @param early pending 103 responses or null / 대기하는 103 응답 또는 null
      * @return the document, or the document of an error page / 문서. well-formed 가 아니면 오류 페이지의 문서
      */
     private static HtmlPageDocument parseXhtml(final String source, final String url, String encoding, boolean scripting, final String[] title,
-            ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot) {
+            ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot, PageEarlyHints early) {
         final Document doc = Document.createXmlDocument(XhtmlParser.CONTENT_TYPE);
         final XhtmlResult[] result = new XhtmlResult[1];
         HtmlPageDocument parsed = parseMarkup(doc, new MarkupSource() {
@@ -339,14 +352,14 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 result[0] = parser.parse(source, url);
                 return result[0].isWellFormed();
             }
-        }, url, encoding, scripting, title, services, request, requests, snapshot);
+        }, url, encoding, scripting, title, services, request, requests, snapshot, early);
         if (parsed != null) {
             return parsed;
         }
         // 구문 오류가 있는 XHTML 은 HTML 로 복구하지 않고 오류 위치를 보여 주는 페이지를 만든다. 오류 페이지의 스크립트는 실행하지 않는다.
         ErrorPage page = ErrorPageBuilder.xmlParseError(url, result[0].getError());
         title[0] = page.getHeading();
-        return parseHtml(page.getHtml(), url, encoding, false, title, services, request, requests, snapshot);
+        return parseHtml(page.getHtml(), url, encoding, false, title, services, request, requests, snapshot, null);
     }
 
     /**
@@ -364,10 +377,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param request   optional navigation settings / 선택적 이동 설정
      * @param requests  copied resource settings / 복사한 리소스 설정
      * @param snapshot source snapshot with response settings / 응답 설정을 보관한 원문 스냅샷
+     * @param early pending 103 responses or null / 대기하는 103 응답 또는 null
      * @return the document, or null if the markup does not make a tree / 문서. 마크업이 트리가 되지 않으면 null
      */
     private static HtmlPageDocument parseMarkup(Document doc, MarkupSource markup, String url, String encoding, boolean scripting, final String[] title,
-            final ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot) {
+            final ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot, PageEarlyHints early) {
         doc.setMarkupSupport(new HtmlMarkupSupport());
         CssSelectorEngine.install(doc);
         doc.setScriptingEnabled(scripting);
@@ -402,7 +416,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 doc.setBaseUri(request.getInheritedBase());
             }
         }
-        final PagePresentation presentation = services == null ? null : services.view.createPresentation(doc, requests);
+        final PagePresentation presentation = services == null ? null : services.view.createPresentation(doc, requests, early == null ? null : early.take());
         if (presentation != null) {
             // 폼 컨트롤의 호스트는 파싱 전에 설치한다: 파싱 중 스크립트가 폼을 조작해도 상태 변경이 페이지에 전달된다.
             doc.setFormHost(services.view.createFormHost(doc, presentation, frame));

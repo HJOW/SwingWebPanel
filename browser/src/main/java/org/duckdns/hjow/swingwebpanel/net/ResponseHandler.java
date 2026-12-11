@@ -36,6 +36,10 @@ public interface ResponseHandler {
          * @param head interim head with the URL of this hop / 현재 구간 URL을 가진 정보 응답 머리
          * @throws IOException to abort the transfer / 전송을 중단하려면 던진다 */
         void onEarlyHints(ResourceResponse head) throws IOException;
+
+        /** Discards the earlier origin's hints before the next request starts.
+         * 다음 요청을 보내기 전에 이전 오리진의 힌트를 폐기한다. */
+        void onEarlyHintsOriginChanged();
     }
 
     /**

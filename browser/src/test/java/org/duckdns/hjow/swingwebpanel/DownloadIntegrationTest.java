@@ -520,6 +520,60 @@ public class DownloadIntegrationTest {
         }
     }
 
+    /** Drops a navigation's early response when its final response becomes an attachment.
+     * 탐색의 최종 응답이 첨부 파일이면 그 탐색의 선행 응답을 폐기한다.
+     * @throws Exception on fixture failure / 시험 환경에서 실패하면 */
+    public void testEarlyHintsDoNotCarryIntoPageAfterDownload() throws Exception {
+        File dir = tempDirectory();
+        try {
+            final TestHttpServer server = new TestHttpServer();
+            servers.add(server);
+            server.routeFixed("/before", TestHttpServer.Response.html("<title>Before</title>"));
+            server.routeFixed("/next", TestHttpServer.Response.html("<title>Next</title><script src=/pre.js></script>"));
+            server.routeFixed("/pre.js", TestHttpServer.Response.ok("application/javascript", "document.title='Ran';")
+                    .header("Cache-Control", "no-store"));
+            server.route("/file", new TestHttpServer.Handler() {
+                /** Sends a hint for the navigation and the attachment again for the file download.
+                 * 탐색에 힌트를 보내고 파일 다운로드에 첨부 응답을 다시 보낸다.
+                 * @param request request to the attachment / 첨부 파일 요청
+                 * @return attachment response / 첨부 파일 응답
+                 * @throws Exception if sending or waiting fails / 전송이나 대기에 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    if (server.count("/file") == 1) {
+                        request.sendInformational("103 Early Hints", "Link: </pre.js>; rel=preload; as=script");
+                        if (!server.awaitRequests(3, 10000)) {
+                            return new TestHttpServer.Response(500);
+                        }
+                    }
+                    return TestHttpServer.Response.ok("text/plain", "file").header("Content-Disposition", "attachment; filename=early.txt");
+                }
+            });
+            server.start();
+            TestPanel panel = new TestPanel(dir);
+            panels.add(panel);
+            panel.setPage(server.url("/before"));
+            settle(panel);
+            panel.setPage(server.url("/file"));
+            long deadline = System.currentTimeMillis() + 30000;
+            // 첨부 전송 시작을 기다린 뒤 탐색이 기존 페이지를 유지하는지 확인한다.
+            while (panel.popups.isEmpty() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+            }
+            Check.equal(1, panel.popups.size(), "the final attachment goes to the download popup");
+            RecordingPopup popup = panel.popups.get(0);
+            Check.isTrue(popup.finished.await(30, TimeUnit.SECONDS), "download finishes");
+            Check.equal(DownloadState.COMPLETED, popup.state, "the attachment was saved");
+            Check.equal(server.url("/before"), panel.getPage(), "attachment never replaced the document");
+            Check.equal(1, server.count("/pre.js"), "the attachment's hint was requested");
+            panel.setPage(server.url("/next"));
+            settle(panel);
+            Check.equal(server.url("/next"), panel.getPage(), "next page is confirmed");
+            Check.equal(2, server.count("/pre.js"), "next page fetches its own no-store script");
+        } finally {
+            delete(dir);
+        }
+    }
+
     /**
      * P01-18: <code>clean</code> cancels a transfer that is still running; no file is left in the directory.
      * <p>

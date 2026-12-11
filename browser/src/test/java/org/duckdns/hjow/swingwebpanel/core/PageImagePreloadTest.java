@@ -124,9 +124,11 @@ public class PageImagePreloadTest {
             cdn.routeFixed("/image.svg", image());
             cdn.start();
             String url = cdn.url("/image.svg");
-            server.routeFixed("/page", TestHttpServer.Response.html("<link id=l rel=preload as=image crossorigin href='" + url
-                    + "'><img id=i crossorigin src='" + url + "'><img id=n src='" + url + "'>"
-                    + "<script>" + record("l") + record("i") + record("n") + "</script>"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<script>"
+                    + "function capture(e){if(e.target.id){sessionStorage.setItem(e.target.id,e.type+':'+e.isTrusted);}}"
+                    + "document.addEventListener('load',capture,true);document.addEventListener('error',capture,true);</script>"
+                    + "<link id=l rel=preload as=image crossorigin href='" + url
+                    + "'><img id=i crossorigin src='" + url + "'><img id=n src='" + url + "'>"));
             panel.setPage(server.url("/page"));
             Check.equal("error:true", WorkerTestSupport.await(panel, "l"), "cross-origin preload reports CORS failure");
             Check.equal("error:true", WorkerTestSupport.await(panel, "i"), "matching image consumes the failed preload");

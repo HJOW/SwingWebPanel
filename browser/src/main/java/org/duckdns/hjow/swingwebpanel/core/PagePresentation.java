@@ -154,15 +154,22 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     }
 
     /** Connects speculative hints to the component document queue before parsing starts. / 파싱 전에 선행 힌트를 컴포넌트 문서 큐에 연결한다.
-     * @param session owner of the document queue / 문서 큐 소유자 */
-    void enableLinkHints(BrowserSession session) {
+     * @param session owner of the document queue / 문서 큐 소유자
+     * @param early staged hints or null / 준비한 힌트 또는 null */
+    void enableLinkHints(BrowserSession session, PageLinkPreloads early) {
         prefetches = new PageLinkPrefetches(session, document, resources);
-        preloads = new PageLinkPreloads(session, document, resources, new Runnable() {
+        Runnable changed = new Runnable() {
             /** Schedules a document render pass for completed preload events. / 완료된 선행 이벤트를 전달할 문서 렌더링을 예약한다. */
             public void run() {
                 invalidate();
             }
-        });
+        };
+        if (early == null) {
+            preloads = new PageLinkPreloads(session, document, resources, changed);
+        } else {
+            early.attach(session, document, resources, changed);
+            preloads = early;
+        }
     }
 
     /** Connects link events to the script task checkpoint, if a script host exists. / 스크립트 호스트가 있으면 링크 이벤트를 검사점에 연결한다.

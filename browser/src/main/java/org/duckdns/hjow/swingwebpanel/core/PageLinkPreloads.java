@@ -26,13 +26,13 @@ final class PageLinkPreloads {
     /** Maximum URL and mode combinations tracked per document. / 문서에서 추적하는 URL·모드 조합의 상한. */
     private static final int MAX_REQUESTS = 256;
     /** Document queue used for link events after parser ownership returns. / 파서 소유권 반환 뒤 링크 이벤트를 보내는 문서 큐. */
-    private final BrowserSession session;
+    private BrowserSession session;
     /** Owning DOM. / 소유 DOM. */
-    private final Document document;
+    private Document document;
     /** Document resource requests and preload cache. / 문서 리소스 요청과 선행 요청 캐시. */
-    private final PageResources resources;
+    private PageResources resources;
     /** Requests that another render pass from a resource worker when needed. / 필요하면 리소스 작업자가 다시 렌더링을 요청하는 콜백. */
-    private final Runnable changed;
+    private volatile Runnable changed;
     /** Result per URL, destination, mode and credentials. / URL, 목적, 모드 및 자격 증명별 결과. */
     private final Map<String, Status> requests = new HashMap<String, Status>();
     /** Hint bound to each currently tracked element. / 추적 중인 요소별 힌트. */
@@ -58,6 +58,41 @@ final class PageLinkPreloads {
         this.document = document;
         this.resources = resources;
         this.changed = changed;
+    }
+
+    /** Transfers the hint declarations and pending responses to the new document before parsing.
+     * 파싱 전에 힌트 선언과 대기 응답을 새 문서로 넘긴다.
+     * @param owner document queue owner / 문서 큐 소유자
+     * @param dom owning DOM / 소유 DOM
+     * @param target final document resources / 최종 문서 리소스
+     * @param onChanged schedules another render / 다시 렌더링을 예약하는 콜백 */
+    void attach(BrowserSession owner, Document dom, PageResources target, Runnable onChanged) {
+        target.adoptPreloads(resources);
+        session = owner;
+        document = dom;
+        resources = target;
+        changed = onChanged;
+    }
+
+    /** Cancels staged hints that never acquire a document. / 문서에 인계하지 않은 선행 힌트를 취소한다. */
+    void discard() {
+        close();
+        resources.close();
+    }
+
+    /** Starts 103 Link hints before there is a DOM or a media environment.
+     * DOM과 미디어 환경이 생기기 전에 103 Link 힌트를 시작한다.
+     * @param hints parsed Link fields / 파싱한 Link 필드
+     * @param responseUrl URL of the interim response / 정보 응답 URL */
+    void earlyHeaders(List<HttpLinkPreload> hints, String responseUrl) {
+        // 문서가 생기기 전에는 as, type, crossorigin, integrity만 처리한다.
+        for (HttpLinkPreload hint : hints) {
+            ResourceRequest request = typedRequest(responseUrl, responseUrl, hint.address, hint.get("as"), hint.get("type"), hint.get("integrity"),
+                    headerCors(hint), null, null, null);
+            if (request != null) {
+                register(request, PagePreloadCache.declarationKey(request));
+            }
+        }
     }
 
     /** Installs the script event dispatcher before ownership transfer. / 소유권 이전 전 스크립트 이벤트 디스패처를 설치한다.
@@ -95,17 +130,24 @@ final class PageLinkPreloads {
             if (condition != null && !MediaQueryList.parse(condition).matches(media)) {
                 continue;
             }
-            String cors = hint.get("crossorigin");
-            if (cors != null && cors.length() != 0 && !"anonymous".equalsIgnoreCase(cors) && !"use-credentials".equalsIgnoreCase(cors)) {
-                cors = null;
-            }
             String sizes = hint.get("imagesizes");
-            ResourceRequest request = typedRequest(responseUrl, hint.address, hint.get("as"), hint.get("type"), hint.get("integrity"),
-                    OriginPolicy.corsSettings(cors), sizes == null ? null : hint.get("imagesrcset"), sizes, hint.get("referrerpolicy"));
+            ResourceRequest request = typedRequest(responseUrl, document.getUrl(), hint.address, hint.get("as"), hint.get("type"), hint.get("integrity"),
+                    headerCors(hint), sizes == null ? null : hint.get("imagesrcset"), sizes, hint.get("referrerpolicy"));
             if (request != null) {
                 register(request, PagePreloadCache.declarationKey(request));
             }
         }
+    }
+
+    /** Returns the defined CORS setting of a Link header parameter. / Link 헤더 매개변수의 정의된 CORS 설정을 반환한다.
+     * @param hint parsed link header hint / 파싱한 링크 헤더 힌트
+     * @return normalized mode or null / 정규화한 모드 또는 null */
+    private static String headerCors(HttpLinkPreload hint) {
+        String cors = hint.get("crossorigin");
+        if (cors != null && cors.length() != 0 && !"anonymous".equalsIgnoreCase(cors) && !"use-credentials".equalsIgnoreCase(cors)) {
+            return null;
+        }
+        return OriginPolicy.corsSettings(cors);
     }
 
     /** Updates screen media used by hints. / 힌트에 적용할 화면 미디어를 갱신한다.
@@ -180,8 +222,9 @@ final class PageLinkPreloads {
                  * @param success true for a fetched response / 응답을 가져왔으면 true */
                 public void prefetchDone(boolean success) {
                     pending.result = Boolean.valueOf(success);
-                    if (!closed) {
-                        changed.run();
+                    Runnable notify = changed;
+                    if (!closed && notify != null) {
+                        notify.run();
                     }
                 }
             })) {
@@ -199,13 +242,14 @@ final class PageLinkPreloads {
                 || !ExternalLink.matchesMedia(element, media)) {
             return null;
         }
-        return typedRequest(document.getBaseUri(), element.getAttribute("href"), element.getAttribute("as"), element.getAttribute("type"),
+        return typedRequest(document.getBaseUri(), document.getUrl(), element.getAttribute("href"), element.getAttribute("as"), element.getAttribute("type"),
                 element.getAttribute("integrity"), ExternalLink.cors(element), element.getAttribute("imagesrcset"),
                 element.getAttribute("imagesizes"), element.getAttribute("referrerpolicy"));
     }
 
     /** Configures a preload from eligible markup or header options. / 적용 가능한 마크업 또는 헤더 옵션으로 선행 요청을 구성한다.
      * @param base source URL for relative addresses / 상대 주소의 기준 URL
+     * @param page origin and referrer address / 오리진과 참조 주소
      * @param href default target address / 기본 대상 주소
      * @param destination destination keyword / 목적 키워드
      * @param type advisory MIME type / 참고 MIME 타입
@@ -215,7 +259,7 @@ final class PageLinkPreloads {
      * @param sizes responsive image sizes / 반응형 이미지 크기
      * @param referrerPolicy optional referrer policy / 선택 참조 정책
      * @return request or null / 요청 또는 null */
-    private ResourceRequest typedRequest(String base, String href, String destination, String type, String integrity, String cors,
+    private ResourceRequest typedRequest(String base, String page, String href, String destination, String type, String integrity, String cors,
             String srcset, String sizes, String referrerPolicy) {
         String mime = ContentType.mimeOf(type);
         boolean unspecified = type == null || type.trim().length() == 0;
@@ -223,8 +267,10 @@ final class PageLinkPreloads {
             if (!unspecified && !ImageDecoders.isSupportedMime(mime)) {
                 return null;
             }
-            ImageSelection.Choice choice = ImageSelection.selectSourceSet(href, srcset, sizes, media);
-            href = choice == null ? null : choice.getUrl();
+            if (media != null) {
+                ImageSelection.Choice choice = ImageSelection.selectSourceSet(href, srcset, sizes, media);
+                href = choice == null ? null : choice.getUrl();
+            }
         }
         String url = ExternalLink.address(href, base);
         if (url == null || !SchemePolicy.isFetchAllowed(url)) {
@@ -232,7 +278,6 @@ final class PageLinkPreloads {
         }
         ResourceRequest request = forDestination(destination, mime, unspecified, url, cors);
         if (request != null) {
-            String page = document.getUrl();
             Origin origin = Origin.of(page);
             boolean same = origin.isSameOrigin(Origin.of(url));
             boolean downgrade = page != null && page.startsWith("https:") && url.startsWith("http:");

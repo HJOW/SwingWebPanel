@@ -474,7 +474,7 @@ public class HttpFetcher {
             conn = open(st.current, sendsOrigin(st) || secPurpose(st.req.getPurpose()) != null || "PATCH".equals(st.method) || streamed, hints);
             final HttpURLConnection c = conn;
             // 오래 열려 있는 스트림을 JRE 연결로 읽는 중이면(프록시 때문에) disconnect 가 읽기 잠금을 기다릴 수 있으므로 별도 스레드에서 끊는다.
-            final boolean detached = streamed && !(conn instanceof SocketHttpURLConnection) && !(conn instanceof SocketHttpsURLConnection);
+            final boolean detached = streamed && !oneShotConnection(conn);
             hook = new CancelToken.Hook() {
                 /**
                  * Disconnects so that blocked reads end. The JRE connection cannot be closed while another thread waits in a read of it
@@ -531,7 +531,9 @@ public class HttpFetcher {
             }
             if (st.current.startsWith("https:") && httpFallbackEnabled && !st.inBody
                     && (kind == FailureKind.TLS || kind == FailureKind.CONNECT)) {
-                st.current = toHttp(st.current);
+                String fallback = toHttp(st.current);
+                discardOriginHints(st, fallback);
+                st.current = fallback;
                 st.retryWithJsse = false;
                 st.downgraded = true;
                 st.result.setHttpFallbackUsed();
@@ -544,10 +546,18 @@ public class HttpFetcher {
             if (hook != null) {
                 token.removeHook(hook);
             }
-            if (conn != null && !keep) {
+            // 소켓 전송은 연결을 재사용하지 않으므로 길이가 있는 본문이나 본문 없는 응답도 직접 닫는다.
+            if (conn != null && (!keep || oneShotConnection(conn))) {
                 conn.disconnect();
             }
         }
+    }
+
+    /** Identifies connections with no keep-alive pool. / 연결 유지 풀을 쓰지 않는 연결을 확인한다.
+     * @param connection current connection / 현재 연결
+     * @return true for a one-request connection / 한 요청만 처리하는 연결이면 true */
+    private static boolean oneShotConnection(HttpURLConnection connection) {
+        return connection instanceof SocketHttpURLConnection || connection instanceof SocketHttpsURLConnection;
     }
 
     /**
@@ -1057,6 +1067,7 @@ public class HttpFetcher {
         if (nextFragment != null) {
             st.fragment = nextFragment;
         }
+        discardOriginHints(st, next);
         st.current = UrlUtil.stripFragment(next);
         st.retryWithJsse = false;
         // 301/302 의 POST 와 303 의 GET/HEAD 이외 메서드는 GET 으로 바꾸고 본문을 버린다. 307/308 은 그대로 둔다.
@@ -1068,6 +1079,16 @@ public class HttpFetcher {
             st.bodyType = null;
         }
         return CONTINUE;
+    }
+
+    /** Notifies the observer before a redirect or downgrade changes origins.
+     * 리디렉션이나 다운그레이드로 오리진이 바뀌기 전에 관찰자에게 알린다.
+     * @param st current request state / 현재 요청 상태
+     * @param next next address / 다음 주소 */
+    private static void discardOriginHints(State st, String next) {
+        if (st.handler instanceof ResponseHandler.EarlyHintsObserver && !Origin.of(st.current).isSameOrigin(Origin.of(next))) {
+            ((ResponseHandler.EarlyHintsObserver) st.handler).onEarlyHintsOriginChanged();
+        }
     }
 
     /**

@@ -371,11 +371,29 @@ public final class PageView {
      * @param context copied resource settings / 복사한 리소스 설정
      * @return new presentation / 새 표현 상태 */
     PagePresentation createPresentation(Document document, PageRequestContext context) {
+        return createPresentation(document, context, null);
+    }
+
+    /** Creates document presentation with any early Link hints retained by the navigation.
+     * 탐색에 보관한 이른 Link 힌트와 함께 문서 표현을 만든다.
+     * @param document unshared DOM / 독립 DOM
+     * @param context copied resource settings / 복사한 리소스 설정
+     * @param early staged link preloads or null / 준비한 선행 링크 또는 null
+     * @return new presentation / 새 표현 상태 */
+    PagePresentation createPresentation(Document document, PageRequestContext context, PageLinkPreloads early) {
         PagePresentation created = new PagePresentation(document, context, fetcher, cookies, workers);
-        created.enableLinkHints(session);
+        created.enableLinkHints(session, early);
         created.setFontDefaults(fontDefaults);
         presentations.put(created, Boolean.TRUE);
         return created;
+    }
+
+    /** Creates a navigation-owned stage on the component subresource executor.
+     * 컴포넌트의 하위 리소스 실행기에 탐색이 소유한 준비 상태를 만든다.
+     * @param request owner navigation / 소유 탐색
+     * @return stage for HTTP 103 hints / HTTP 103 힌트 준비 상태 */
+    PageEarlyHints createEarlyHints(NavigationRequest request) {
+        return new PageEarlyHints(request, fetcher, cookies, workers);
     }
 
     /** Creates an origin-checked track request service for the scriptless media host. / 스크립트 없는 미디어 호스트에 오리진을 검사하는 트랙 요청 서비스를 만든다.

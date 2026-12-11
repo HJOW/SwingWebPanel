@@ -1,9 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.net;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -696,6 +700,11 @@ public class HttpFetcherTest {
                 hintsReceived.countDown();
             }
 
+            /** Fails if this single-hop request reports a new origin. / 구간이 하나인 요청에서 새 오리진을 알리면 실패한다. */
+            public void onEarlyHintsOriginChanged() {
+                Check.fail("unexpected change of origin");
+            }
+
             /** Keeps the final body in memory. / 최종 본문을 메모리에 둔다.
              * @param head final response / 최종 응답
              * @return null to buffer the body / 본문을 버퍼링하는 null */
@@ -739,6 +748,11 @@ public class HttpFetcherTest {
                     token.cancel();
                 }
 
+                /** Fails if this single-hop request reports a new origin. / 구간이 하나인 요청에서 새 오리진을 알리면 실패한다. */
+                public void onEarlyHintsOriginChanged() {
+                    Check.fail("unexpected change of origin");
+                }
+
                 /** Fails if a final head is delivered despite cancellation. / 취소했는데도 최종 응답을 받으면 시험을 실패시킨다.
                  * @param head final response / 최종 응답
                  * @return unused sink / 쓰이지 않는 목적지 */
@@ -750,6 +764,51 @@ public class HttpFetcherTest {
             Check.equal(FailureKind.CANCELLED, response.getFailureKind(), "cancellation while reading head");
         } finally {
             finished.countDown();
+        }
+    }
+
+    /** Verifies that a fully read response releases its one-shot socket while the server still holds its end open.
+     * 서버가 연결을 유지하는 동안 본문을 다 읽은 요청이 일회용 소켓을 해제하는지 확인한다.
+     * @throws Exception if the transfer or assertion fails / 전송 또는 검증에 실패하면 */
+    public void testFinishedDirectResponseClosesSocket() throws Exception {
+        final ServerSocket listener = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+        final CountDownLatch eof = new CountDownLatch(1);
+        Thread responder = new Thread(new Runnable() {
+            /** Sends a fixed body and waits for the client to close. / 길이가 정해진 본문을 보내고 클라이언트가 닫기를 기다린다. */
+            public void run() {
+                try {
+                    Socket peer = listener.accept();
+                    try {
+                        peer.setSoTimeout(4000);
+                        BufferedReader in = new BufferedReader(new InputStreamReader(peer.getInputStream(), "ISO-8859-1"));
+                        String line;
+                        // 빈 줄까지 요청 머리를 다 읽은 뒤 길이가 정해진 최종 응답을 보낸다.
+                        while ((line = in.readLine()) != null && line.length() != 0) {
+                            // 다음 헤더를 읽는다.
+                        }
+                        OutputStream out = peer.getOutputStream();
+                        out.write("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ndone".getBytes("ISO-8859-1"));
+                        out.flush();
+                        if (in.read() < 0) {
+                            eof.countDown();
+                        }
+                    } finally {
+                        peer.close();
+                    }
+                } catch (IOException failure) {
+                    // EOF를 받지 못하면 아래 시험이 실패한다.
+                }
+            }
+        }, "direct-http-release-fixture");
+        responder.setDaemon(true);
+        responder.start();
+        try {
+            ResourceRequest request = new ResourceRequest("http://127.0.0.1:" + listener.getLocalPort() + "/").setStreaming(true);
+            Check.equal("done", text(fetcher.fetch(request)), "fully read the fixed-length body");
+            Check.isTrue(eof.await(5, TimeUnit.SECONDS), "client closes the one-shot connection after the body");
+        } finally {
+            listener.close();
+            responder.join(5000);
         }
     }
 

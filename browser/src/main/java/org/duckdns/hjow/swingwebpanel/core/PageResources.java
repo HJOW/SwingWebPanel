@@ -100,7 +100,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
     /** Page cancellation closes network streams and interrupts decoding. / 페이지 취소 시 네트워크 스트림을 닫고 디코딩을 인터럽트한다. */
     private final CancelToken cancel = new CancelToken();
     /** Unconsumed preload responses for this document only. / 이 문서에서 아직 소비하지 않은 선행 응답. */
-    private final PagePreloadCache preloads;
+    private PagePreloadCache preloads;
     /** Entries keyed by purpose and URL; guarded by this object. / 목적과 URL별 항목이며 이 객체로 잠근다. */
     private final Map<String, Entry> entries = new HashMap<String, Entry>();
     /** The state of the media resources by URL, from the media elements; guarded by this object. / 미디어 요소가 알려 준 미디어 리소스의 URL 별 상태. 이 객체로 잠근다. */
@@ -143,6 +143,20 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         this.workers = workers;
         this.listener = listener;
         preloads = new PagePreloadCache(workers);
+    }
+
+    /** Shares the already active navigation preload cache before this document starts any requests.
+     * 이 문서가 요청을 시작하기 전에 탐색의 활성 선행 응답 캐시를 공유한다.
+     * @param early producer of the same-origin hints / 같은 오리진의 힌트 생성자 */
+    void adoptPreloads(final PageResources early) {
+        preloads.close();
+        preloads = early.preloads;
+        cancel.addHook(new CancelToken.Hook() {
+            /** Retires outstanding 103 fetches with the document. / 문서와 함께 진행 중인 103 요청을 폐기한다. */
+            public void onCancel() {
+                early.cancel.cancel();
+            }
+        });
     }
 
     /**
