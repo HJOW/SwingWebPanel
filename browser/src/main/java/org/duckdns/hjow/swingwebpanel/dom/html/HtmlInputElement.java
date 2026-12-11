@@ -1498,10 +1498,8 @@ public final class HtmlInputElement extends HtmlListedElement {
                 fireChangeEvent();
             }
         } else if (kind == InputKinds.SUBMIT || kind == InputKinds.IMAGE) {
-            if (kind == InputKinds.IMAGE && click instanceof MouseEvent) {
-                MouseEvent m = (MouseEvent) click;
-                imageX = Math.max(0, (int) Math.round(m.getOffsetX()));
-                imageY = Math.max(0, (int) Math.round(m.getOffsetY()));
+            if (kind == InputKinds.IMAGE) { // 대체 단추와 위치 지정 없는 활성화는 좌표를 초기화한다.
+                updateImageCoordinate(click);
             }
             HtmlFormElement form = getForm();
             if (form != null) {
@@ -1542,6 +1540,57 @@ public final class HtmlInputElement extends HtmlListedElement {
                 fireChangeEvent();
             }
         }
+    }
+
+    /** Sets the coordinate of the image activation, using the image content origin. / 이미지 내용의 원점을 기준으로 활성화 좌표를 지정한다.
+     * @param event click or activation event / 클릭 또는 활성화 이벤트
+     */
+    private void updateImageCoordinate(Event event) {
+        imageX = 0;
+        imageY = 0;
+        if (event instanceof MouseEvent) {
+            MouseEvent mouse = (MouseEvent) event;
+            FormHost formHost = host();
+            if (formHost instanceof FormHost.ImageButtons) { // 실패했거나 마우스가 이미지 밖을 누르면 (0,0)을 보낸다.
+                FormHost.ImageMetrics metrics = ((FormHost.ImageButtons) formHost).imageMetrics(this);
+                if (metrics != null && (mouse.getOffsetX() != 0 || mouse.getOffsetY() != 0)) {
+                    double x = mouse.getOffsetX() - metrics.paddingLeft;
+                    double y = mouse.getOffsetY() - metrics.paddingTop;
+                    if (x >= 0 && y >= 0 && x < metrics.width && y < metrics.height) {
+                        imageX = (int) x;
+                        imageY = (int) y;
+                    }
+                }
+            } else {
+                imageX = Math.max(0, (int) Math.round(mouse.getOffsetX()));
+                imageY = Math.max(0, (int) Math.round(mouse.getOffsetY()));
+            }
+        }
+    }
+
+    /** Returns the image button's displayed width or natural width in CSS pixels. / 이미지 버튼의 표시 너비 또는 고유 너비를 CSS 픽셀로 반환한다.
+     * @return width, or zero if there is no image / 너비. 이미지가 없으면 0
+     */
+    public long getImageWidth() {
+        FormHost.ImageMetrics metrics = imageMetrics();
+        return metrics == null ? 0 : Math.round(metrics.width);
+    }
+
+    /** Returns the image button's displayed height or natural height in CSS pixels. / 이미지 버튼의 표시 높이 또는 고유 높이를 CSS 픽셀로 반환한다.
+     * @return height, or zero if there is no image / 높이. 이미지가 없으면 0
+     */
+    public long getImageHeight() {
+        FormHost.ImageMetrics metrics = imageMetrics();
+        return metrics == null ? 0 : Math.round(metrics.height);
+    }
+
+    /** Queries the component for the currently available image. / 컴포넌트에 현재 사용 가능한 이미지를 조회한다.
+     * @return metrics or null if this input has no available image / 치수. 이 입력에 사용 가능한 이미지가 없으면 null
+     */
+    private FormHost.ImageMetrics imageMetrics() {
+        FormHost formHost = host();
+        return kind == InputKinds.IMAGE && formHost instanceof FormHost.ImageButtons
+                ? ((FormHost.ImageButtons) formHost).imageMetrics(this) : null;
     }
 
     /**

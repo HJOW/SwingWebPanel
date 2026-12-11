@@ -54,7 +54,7 @@ import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
  * </ul>
  * DOM 이 부르는 메서드는 페이지의 문서 스레드에서 실행되고, Swing 쪽 일은 이벤트 디스패치 스레드에 넘긴다.
  */
-final class PageFormHost implements FormHost, EventListener {
+final class PageFormHost implements FormHost.ImageButtons, EventListener {
 
     /** The largest file that is read for an upload, in bytes. 업로드를 위해 읽는 파일의 최대 크기(바이트). */
     static final long MAX_FILE_BYTES = 64L * 1024 * 1024;
@@ -145,6 +145,14 @@ final class PageFormHost implements FormHost, EventListener {
     // ---------------------------------------------------------------------------------------------------------------------------
     // FormHost
     // ---------------------------------------------------------------------------------------------------------------------------
+
+    /** Returns the current image button's content size and padding. / 현재 이미지 버튼의 콘텐츠 크기와 패딩을 반환한다.
+     * @param input the image submit button / 이미지 제출 버튼
+     * @return available image metrics or null / 사용 가능한 이미지의 치수 또는 null
+     */
+    public ImageMetrics imageMetrics(HtmlInputElement input) {
+        return closed ? null : presentation.formImageMetrics(input, view.viewportWidth(), view.viewportHeight());
+    }
 
     /**
      * Hands a submission to the sink.

@@ -18,6 +18,40 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
  */
 public interface FormHost {
 
+    /** A form host that supplies the available image and its visual metrics. / 사용 가능한 이미지와 표시 치수를 제공하는 폼 호스트. */
+    interface ImageButtons extends FormHost {
+        /** Returns the dimensions and padding of the image in its current presentation. / 현재 표현에서 이미지의 크기와 패딩을 반환한다.
+         * @param input the image submit button / 이미지 제출 버튼
+         * @return available image metrics or null / 사용 가능한 이미지의 치수 또는 null
+         */
+        ImageMetrics imageMetrics(HtmlInputElement input);
+    }
+
+    /** Image size and padding, in CSS pixels. / CSS 픽셀 단위의 이미지 크기와 패딩. */
+    final class ImageMetrics {
+        /** Content width, natural width when the element is hidden. / 콘텐츠 너비. 숨은 요소라면 고유 너비. */
+        final double width;
+        /** Content height, natural height when the element is hidden. / 콘텐츠 높이. 숨은 요소라면 고유 높이. */
+        final double height;
+        /** Padding from the offsetX origin to the content. / offsetX 원점부터 콘텐츠까지의 패딩. */
+        final double paddingLeft;
+        /** Padding from the offsetY origin to the content. / offsetY 원점부터 콘텐츠까지의 패딩. */
+        final double paddingTop;
+
+        /** Captures available image metrics. / 사용 가능한 이미지의 치수를 보관한다.
+         * @param width content or natural width / 콘텐츠 또는 고유 너비
+         * @param height content or natural height / 콘텐츠 또는 고유 높이
+         * @param paddingLeft left padding or zero / 왼쪽 패딩 또는 0
+         * @param paddingTop top padding or zero / 위쪽 패딩 또는 0
+         */
+        public ImageMetrics(double width, double height, double paddingLeft, double paddingTop) {
+            this.width = width;
+            this.height = height;
+            this.paddingLeft = paddingLeft;
+            this.paddingTop = paddingTop;
+        }
+    }
+
     /**
      * Starts the navigation that a form submission asks for. The submission may use a scheme that this project does not support (for
      * example <code>mailto:</code>); the host decides what to do with it and normally applies the same navigation policy as for links.

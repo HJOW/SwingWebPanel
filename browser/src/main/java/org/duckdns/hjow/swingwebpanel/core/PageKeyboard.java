@@ -781,7 +781,8 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
     private static boolean isButton(Element e) {
         String type = e.getAttribute("type");
         boolean inputButton = "input".equals(e.getLocalName()) && type != null
-                && ("button".equalsIgnoreCase(type) || "submit".equalsIgnoreCase(type) || "reset".equalsIgnoreCase(type));
+                && ("button".equalsIgnoreCase(type) || "submit".equalsIgnoreCase(type) || "reset".equalsIgnoreCase(type)
+                        || "image".equalsIgnoreCase(type));
         return ("button".equals(e.getLocalName()) || inputButton) && !e.hasAttribute("disabled");
     }
 

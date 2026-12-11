@@ -29,13 +29,16 @@ import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomMutationListener;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
+import org.duckdns.hjow.swingwebpanel.dom.html.FormHost;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
+import org.duckdns.hjow.swingwebpanel.layout.ReplacedContent;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.render.PageRenderer;
+import org.duckdns.hjow.swingwebpanel.render.ImageReplacedResolver;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 
 /**
@@ -584,6 +587,28 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             nonempty = true;
         }
         return new double[] {left - position.x, top - position.y, nonempty ? right - left : 0, nonempty ? bottom - top : 0};
+    }
+
+    /** Retrieves image submit metrics from the content box or the available hidden image. / 이미지 제출 버튼의 콘텐츠 상자 또는 숨은 실제 이미지에서 치수를 구한다.
+     * @param element queried image submit button / 조회할 이미지 제출 버튼
+     * @param width viewport width / 뷰포트 너비
+     * @param height viewport height / 뷰포트 높이
+     * @return available image metrics or null / 사용 가능한 이미지 치수 또는 null
+     */
+    synchronized FormHost.ImageMetrics formImageMetrics(Element element, int width, int height) {
+        if (element.getOwnerDocument() != document) {
+            return null;
+        }
+        RenderedPage page = render(width, height);
+        if (page != null) {
+            for (LayoutBox box : page.getLayout().getBoxes(element)) { // 배치된 그림의 콘텐츠 상자를 사용한다.
+                if (box.getReplacedContent() != null) {
+                    return new FormHost.ImageMetrics(box.getContentWidth(), box.getContentHeight(), box.getPaddingLeft(), box.getPaddingTop());
+                }
+            }
+        }
+        ReplacedContent image = new ImageReplacedResolver(resources, width, height).getReplacedContent(element);
+        return image == null ? null : new FormHost.ImageMetrics(image.getNaturalWidth(), image.getNaturalHeight(), 0, 0);
     }
 
     /** Tells whether a media query matches the page now (<code>window.matchMedia</code>), using the media environment of the style engine. / 미디어 질의가 지금 페이지에 일치하는지 알려 준다(<code>window.matchMedia</code>). 스타일 엔진의 미디어 환경을 쓴다.

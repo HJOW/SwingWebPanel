@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.event.MouseEvent;
+import java.awt.event.KeyEvent;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -63,7 +64,7 @@ public class ImageButtonIntegrationTest {
         server.routeFixed("/pic.png", new TestHttpServer.Response(200).bytes("image/png", out.toByteArray()));
         server.routeFixed("/form", TestHttpServer.Response.html("<!doctype html><style>html,body{margin:0}</style>"
                 + "<form action=\"/named\" method=\"get\"><input type=\"hidden\" name=\"h\" value=\"1\">"
-                + "<input type=\"image\" name=\"go\" src=\"/pic.png\" alt=\"Go\" style=\"position:absolute;left:10px;top:20px;width:100px;height:50px\"></form>"
+                + "<input type=\"image\" name=\"go\" src=\"/pic.png\" alt=\"Go\" style=\"position:absolute;left:10px;top:20px;width:100px;height:50px;padding:4px\"></form>"
                 + "<form action=\"/unnamed\" method=\"get\"><input type=\"image\" src=\"/pic.png\" alt=\"Go\" style=\"position:absolute;left:10px;top:120px;width:100px;height:50px\"></form>"));
         server.routeFixed("/named", TestHttpServer.Response.html("<p>named</p>"));
         server.routeFixed("/unnamed", TestHttpServer.Response.html("<p>unnamed</p>"));
@@ -76,6 +77,22 @@ public class ImageButtonIntegrationTest {
                 + "image.onerror=function(){order+=',error';};window.onload=function(){document.title=order+',window';};"
                 + "image.src='/pic.png';image.type='image';</script>"));
         server.routeFixed("/not-an-image", TestHttpServer.Response.html("<p>not a picture</p>"));
+        server.routeFixed("/dimensions", TestHttpServer.Response.html("<!doctype html>"
+                + "<input id='shown' type='image' src='/pic.png' width='120' height='70' style='width:80px;height:30px;padding:3px'>"
+                + "<input id='hiddenImage' type='image' src='/pic.png' width='10' style='display:none'>"
+                + "<input id='invalid' type='image' src='/not-an-image' width='55' height='20'>"
+                + "<script>window.onload=function(){var a=document.getElementById('shown'),b=document.getElementById('hiddenImage'),"
+                + "c=document.getElementById('invalid');a.width=140;"
+                + "document.title=[a.width,a.height,a.getAttribute('width'),b.width,b.height,c.width,c.height].join(',');};</script>"));
+        server.routeFixed("/broken-button", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}</style>"
+                + "<form action='/unnamed'><input type='image' src='/not-an-image' alt='Go'"
+                + " style='position:absolute;left:10px;top:20px;width:100px;height:50px'></form>"));
+        server.routeFixed("/programmatic", TestHttpServer.Response.html("<!doctype html>"
+                + "<form action='/unnamed'><input id='image' type='image' src='/pic.png'></form>"
+                + "<script>window.onload=function(){document.getElementById('image').click();};</script>"));
+        server.routeFixed("/keyboard", TestHttpServer.Response.html("<!doctype html>"
+                + "<form action='/unnamed'><input id='image' type='image' src='/pic.png'></form>"
+                + "<script>window.onload=function(){document.getElementById('image').focus();document.title='focused';};</script>"));
     }
 
     /**
@@ -101,12 +118,22 @@ public class ImageButtonIntegrationTest {
      * @throws Exception on failure / 실패 시
      */
     private void openAndClick(final int x, final int y) throws Exception {
+        openAndClick("/form", x, y);
+    }
+
+    /** Opens the selected form and clicks its button. / 지정한 폼을 열어 버튼을 클릭한다.
+     * @param route test page route / 시험 페이지 경로
+     * @param x horizontal position / 가로 위치
+     * @param y vertical position / 세로 위치
+     * @throws Exception on failure / 실패 시
+     */
+    private void openAndClick(String route, final int x, final int y) throws Exception {
         final SwingWebPanel panel = new SwingWebPanel();
         panels.add(panel);
-        panel.setPage(server.url("/form"));
+        panel.setPage(server.url(route));
         long end = System.currentTimeMillis() + 30000;
         // 페이지가 확정될 때까지 기다린다. 이 사례의 버튼은 CSS로 크기를 지정한다.
-        while (!server.url("/form").equals(panel.getPage()) && System.currentTimeMillis() < end) {
+        while (!server.url(route).equals(panel.getPage()) && System.currentTimeMillis() < end) {
             Thread.sleep(10);
         }
         Thread.sleep(600);
@@ -121,7 +148,14 @@ public class ImageButtonIntegrationTest {
                 panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, x, y, 1, false, MouseEvent.BUTTON1));
             }
         });
-        end = System.currentTimeMillis() + 30000;
+        waitForSubmission();
+    }
+
+    /** Awaits the application's form request. / 애플리케이션의 폼 요청을 기다린다.
+     * @throws InterruptedException when waiting is interrupted / 기다리는 중 인터럽트되면
+     */
+    private void waitForSubmission() throws InterruptedException {
+        long end = System.currentTimeMillis() + 10000;
         // 폼 제출이 서버에 도착할 때까지 기다린다.
         while (server.count("/named") + server.count("/unnamed") < 1 && System.currentTimeMillis() < end) {
             Thread.sleep(10);
@@ -155,7 +189,7 @@ public class ImageButtonIntegrationTest {
      * @throws Exception on failure / 실패 시
      */
     public void testNamedImageButton() throws Exception {
-        openAndClick(10 + 37, 20 + 12);
+        openAndClick(10 + 4 + 37, 20 + 4 + 12);
         Check.equal("h=1&go.x=37&go.y=12", queryOf("/named"), "the fields and the position of the click");
         Check.equal(0, server.count("/unnamed"), "the other form was not submitted");
     }
@@ -210,6 +244,49 @@ public class ImageButtonIntegrationTest {
         waitForTitle(panel, "image,error,window");
         Check.equal(1, server.count("/pic.png"), "type change starts the image request");
         Check.equal(1, server.count("/not-an-image"), "the replacement image failed once");
+    }
+
+    /** Checks CSS and natural image dimensions on the input IDL, including reflection on assignment. / input IDL의 CSS·고유 이미지 크기와 대입 반영을 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testImageDimensionIdl() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        panels.add(panel);
+        panel.setPage(server.url("/dimensions"));
+        waitForTitle(panel, "80,30,140,100,50,0,0");
+    }
+
+    /** A failed image submits the default origin even if the fallback was clicked away from its corner. / 실패한 이미지의 대체 영역을 클릭하면 기본 원점을 제출한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testBrokenImageSubmitsOrigin() throws Exception {
+        openAndClick("/broken-button", 50, 45);
+        Check.equal("x=0&y=0", queryOf("/unnamed"), "a fallback submitter uses the origin");
+    }
+
+    /** Activating an available image without a pointing coordinate submits the origin. / 위치를 지정하지 않고 이미지를 활성화하면 원점을 제출한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testProgrammaticImageSubmitsOrigin() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        panels.add(panel);
+        panel.setPage(server.url("/programmatic"));
+        waitForSubmission();
+        Check.equal("x=0&y=0", queryOf("/unnamed"), "coordinate-free activation uses the origin");
+    }
+
+    /** Checks that keyboard activation submits the image at the origin. / 키보드 활성화가 이미지의 원점을 제출하는지 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testKeyboardImageSubmitsOrigin() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        panels.add(panel);
+        panel.setPage(server.url("/keyboard"));
+        waitForTitle(panel, "focused");
+        EditingFixture.keyEvent(panel, KeyEvent.KEY_PRESSED, KeyEvent.VK_ENTER, '\n', 0);
+        EditingFixture.keyEvent(panel, KeyEvent.KEY_RELEASED, KeyEvent.VK_ENTER, '\n', 0);
+        waitForSubmission();
+        Check.equal("x=0&y=0", queryOf("/unnamed"), "keyboard activation uses the origin");
     }
 
     /** Waits for the document test script to publish its result. / 문서의 시험 스크립트가 결과를 알릴 때까지 기다린다.

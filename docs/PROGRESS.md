@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-02 이미지 제출 버튼 크기와 기본 동작 (2026-12-12) ===
+현재 작업 번호: P35-02 완료.
+완료한 내용: 이미지 제출 버튼의 표시·고유 크기 IDL, 패딩 제외 클릭 좌표, 실패·키보드·스크립트 활성화 원점을 처리한다.
+변경 파일: FormHost, HtmlInputElement, PageFormHost, PagePresentation, PageKeyboard, FormBindings, FormBindingsMembers, ImageButtonIntegrationTest와 기능·진행 문서.
+검증 결과: JDK/JRE 6u45의 ImageButtonIntegrationTest 8건 및 ImagePaintTest 8건 통과. CSS와 고유 크기, 크기 속성 쓰기, 실패, 실제 키 리스너와 클릭·제출을 검증했다.
+미해결 사항: 기능 표 §13·14의 다른 부분 구현 항목. 실제 청취는 사용자 확인으로 남긴다.
+다음 작업 번호: P35의 LEG-15 HTTP Refresh 헤더.
+
 === P35-01 이미지 제출 버튼 리소스와 그리기 (2026-12-12) ===
 현재 작업 번호: P35-01 완료. 기능 표의 나머지 범위가 남아 있다.
 완료한 내용: 이미지 제출 버튼의 그림 로드·자연 크기·디코딩 화소·실패 안내, 속성 변경 및 로드·오류 이벤트의 순서를 기존 폼 경로와 연결했다.

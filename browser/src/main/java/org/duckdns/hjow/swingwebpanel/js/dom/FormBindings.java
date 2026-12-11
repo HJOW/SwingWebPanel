@@ -176,9 +176,9 @@ public final class FormBindings {
         DomBridge.InterfaceInfo input = bridge.defineInterface("HTMLInputElement", "HTMLElement", HtmlInputElement.class, join(new String[] {
             "r:accept::string", "r:alt::string", "r:autocomplete::string", "r:autofocus::bool", "r:dirName:dirname:string", "r:disabled::bool",
             "r:formAction:formaction:url", "r:formEnctype:formenctype:string", "r:formMethod:formmethod:string",
-            "r:formNoValidate:formnovalidate:bool", "r:formTarget:formtarget:string", "r:height::uint", "r:max::string", "r:min::string",
+            "r:formNoValidate:formnovalidate:bool", "r:formTarget:formtarget:string", "r:max::string", "r:min::string",
             "r:multiple::bool", "r:name::string", "r:pattern::string", "r:placeholder::string", "r:readOnly:readonly:bool", "r:required::bool",
-            "r:src::url", "r:step::string", "r:width::uint", "r:align::string", "r:useMap:usemap:string", "r:capture::string", "a:type=", "a:value=", "a:defaultValue=", "a:checked=", "a:defaultChecked=",
+            "r:src::url", "r:step::string", "r:align::string", "r:useMap:usemap:string", "r:capture::string", "a:type=", "a:value=", "a:defaultValue=", "a:checked=", "a:defaultChecked=",
             "a:indeterminate=", "a:valueAsNumber=", "a:maxLength=", "a:minLength=", "a:size=", "a:form", "a:labels", "a:list",
             "a:selectionDirection=", "m:select()", "m:setSelectionRange(int,int,String*)" }, VALIDATION));
         FormBindingsMembers.installInput(bridge, input);

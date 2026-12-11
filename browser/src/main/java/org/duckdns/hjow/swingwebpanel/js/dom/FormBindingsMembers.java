@@ -216,6 +216,29 @@ final class FormBindingsMembers {
         });
     }
 
+    /** Installs an image dimension that reflects on setting but reads the actual image on getting.
+     * 설정은 속성에 반영하고 읽을 때는 실제 이미지 치수를 쓰는 멤버를 설치한다.
+     * @param bridge bridge exposing the input interface / input 인터페이스 브리지
+     * @param proto input prototype / input 프로토타입
+     * @param name width or height attribute name / width 또는 height 속성 이름
+     * @param horizontal whether to read the width / 너비를 읽는지 여부
+     */
+    private static void installImageDimension(DomBridge bridge, JsObject proto, final String name, final boolean horizontal) {
+        accessor(bridge, proto, name, HtmlInputElement.class, new Op() {
+            /** Reads the current image size. / 현재 이미지 크기를 읽는다. */
+            JsValue run(Object target, JsValue[] args) {
+                HtmlInputElement input = (HtmlInputElement) target;
+                return Js.num(horizontal ? input.getImageWidth() : input.getImageHeight());
+            }
+        }, new Op() {
+            /** Reflects the assigned unsigned integer to the attribute. / 대입한 부호 없는 정수를 속성에 반영한다. */
+            JsValue run(Object target, JsValue[] args) {
+                ((HtmlInputElement) target).setAttribute(name, Long.toString(Ops.toUint32(args[0])));
+                return Js.UNDEFINED;
+            }
+        });
+    }
+
     /**
      * Installs the custom members of <code>HTMLInputElement</code>.
      * <p>
@@ -226,6 +249,8 @@ final class FormBindingsMembers {
      */
     static void installInput(final DomBridge bridge, DomBridge.InterfaceInfo info) {
         JsObject proto = info.getPrototype();
+        installImageDimension(bridge, proto, "width", true);
+        installImageDimension(bridge, proto, "height", false);
         accessor(bridge, proto, "selectionStart", HtmlInputElement.class, new Op() {
             /**
              * Reads the start of the selection, or null if the selection API does not apply to the type.
