@@ -341,6 +341,24 @@ public final class RubyLayoutTest {
         checkRubyLevelDecoration(true);
     }
 
+    /** Checks that an inter-character level paints its own vertical decoration on each annotation. 글자 옆 수준의 세로 장식이 각각의 주석에 그려지는지 확인한다. */
+    public void testSideRubyLevelDecoration() {
+        RenderedPage page = RenderTestSupport.page("<div style='font:24px monospace'><ruby>"
+                + "<rb id='base' style='color:transparent'>A</rb><rb style='color:transparent'>B</rb>"
+                + "<rtc style='ruby-position:inter-character;text-decoration:overline solid blue 2px'>"
+                + "<rt id='first' style='color:transparent'>read</rt><rt id='second' style='color:transparent'>side</rt>"
+                + "</rtc></ruby></div>", 240, 120, null);
+        LayoutBox base = RenderTestSupport.box(page, "base");
+        LayoutBox first = RenderTestSupport.box(page, "first");
+        LayoutBox second = RenderTestSupport.box(page, "second");
+        BufferedImage ink = RenderTestSupport.paint(page, 240, 120);
+        int firstLine = rubyInk(ink, first, (int) (first.getY() + first.getHeight() / 2), 0x0000ff, true);
+        int secondLine = rubyInk(ink, second, (int) (second.getY() + second.getHeight() / 2), 0x0000ff, true);
+        Check.isTrue(firstLine >= base.getX() + base.getWidth(), "the first vertical line is alongside the first base");
+        Check.isTrue(secondLine > firstLine, "the next annotation has its own vertical line");
+        Check.equal(-1, rubyInk(ink, base, (int) center(base), 0x0000ff, false), "side annotation decoration stays outside its base");
+    }
+
     /** Checks that propagated decorations cover column alignment space and local decorations cover only content. 상위 장식은 정렬 여유까지 덮고 직접 지정한 장식은 콘텐츠에만 그리는지 확인한다. */
     public void testRubyAncestorDecorationCoversBaseLevel() {
         RenderedPage page = RenderTestSupport.page("<div style='font:24px monospace'>"

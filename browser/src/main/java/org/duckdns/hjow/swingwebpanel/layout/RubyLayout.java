@@ -1092,8 +1092,8 @@ final class RubyLayout {
     }
 
     /**
-     * Attaches a text-decoration line to its ruby group. 루비 묶음에 텍스트 장식선을 붙인다.
-     * @param group the paired group / 대응 묶음
+     * Attaches a text-decoration line to a ruby group or a side annotation. 루비 묶음이나 옆 주석에 텍스트 장식선을 붙인다.
+     * @param group the paired group or a side annotation / 대응 묶음 또는 옆 주석
      * @param style the source of the decoration / 장식의 원본 스타일
      * @param start the start coordinate along the line / 줄 축의 시작 위치
      * @param end the end coordinate along the line / 줄 축의 끝 위치
@@ -1101,7 +1101,7 @@ final class RubyLayout {
      * @param ascent the decorated row's ascent / 장식할 수준의 ascent
      * @param descent the decorated row's descent / 장식할 수준의 descent
      */
-    private static void addDecorationLine(LayoutBox group, ComputedStyle style, double start, double end, double baseline, double ascent, double descent) {
+    static void addDecorationLine(LayoutBox group, ComputedStyle style, double start, double end, double baseline, double ascent, double descent) {
         if (end <= start) {
             return;
         }
@@ -1138,8 +1138,13 @@ final class RubyLayout {
         double top = 0;
         double bottom = group.height;
         // 옆 주석 수준은 원본 순서를 유지한다.
-        for (int level = sideStart; level < rows.length; level++) {
+        for (int source = 1; source < levelOrder.length; source++) {
+            int level = levelOrder[source];
+            if (level < sideStart) {
+                continue;
+            }
             LayoutBox[] row = rows[level];
+            ComputedStyle decoration = levelDecorations == null ? null : levelDecorations[source];
             // 걸친 주석은 덮는 기반 중 가장 오른쪽에 놓는다.
             for (int i = 0; i < row.length; i++) {
                 LayoutBox box = row[i];
@@ -1150,7 +1155,7 @@ final class RubyLayout {
                 LayoutBox base = rows[baseRow][column];
                 double baseTop = base == null ? group.baseline : base.ly + base.borderTop + base.paddingTop;
                 double baseHeight = base == null ? 0 : Math.max(0, base.height - BlockLayouter.vExtras(base));
-                layouter.orthogonal.layoutRubyAnnotation(box, baseHeight);
+                layouter.orthogonal.layoutRubyAnnotation(box, baseHeight, decoration);
                 double height = Math.max(0, box.height - BlockLayouter.vExtras(box));
                 double inset = "start".equals(Css.kw(box.style, Prop.RUBY_ALIGN)) ? 0 : (baseHeight - height) / 2;
                 box.lx = cursor[column] + box.marginLeft;

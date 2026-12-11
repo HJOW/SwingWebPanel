@@ -791,7 +791,8 @@ final class BlockLayouter {
         }
         // 블록 자식은 빌더가 만든 것이므로 두고 표식만 지운다.
         for (int i = b.children.size() - 1; i >= 0; i--) {
-            if (b.children.get(i).type == LayoutBox.Type.MARKER) {
+            LayoutBox.Type type = b.children.get(i).type;
+            if (type == LayoutBox.Type.MARKER || type == LayoutBox.Type.RUBY_DECORATION) {
                 b.children.remove(i);
             }
         }

@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
 
 /**
  * Layout of orthogonal flow roots and the conversion between writing mode frames (plan item P10-03, CSS Writing Modes Level 3, W3C
@@ -127,9 +128,10 @@ final class OrthogonalLayouter {
      * 세로 루비 주석의 자동 인라인 크기를 기반 내용 높이 이상으로 배치한다.
      * @param r the vertical annotation root / 세로 주석 루트
      * @param baseHeight content height of its paired base / 대응 기반의 내용 높이
+     * @param decoration the annotation level's decoration style or null / 주석 수준의 장식 스타일. 없으면 null
      */
-    void layoutRubyAnnotation(LayoutBox r, double baseHeight) {
-        layoutRoot(r, fallback(r), Double.NaN, Double.NaN, baseHeight);
+    void layoutRubyAnnotation(LayoutBox r, double baseHeight, ComputedStyle decoration) {
+        layoutRoot(r, fallback(r), Double.NaN, Double.NaN, baseHeight, decoration);
         bl.edges(r, Double.NaN);
     }
 
@@ -214,7 +216,7 @@ final class OrthogonalLayouter {
      * @param percentBase  the base of percentage block sizes (the content width of the containing block) / 백분율 블록 크기의 기준(포함 블록의 content 너비)
      */
     private void layoutRoot(LayoutBox r, double availInline, double forcedBlock, double percentBase) {
-        layoutRoot(r, availInline, forcedBlock, percentBase, 0);
+        layoutRoot(r, availInline, forcedBlock, percentBase, 0, null);
     }
 
     /**
@@ -225,8 +227,9 @@ final class OrthogonalLayouter {
      * @param forcedBlock its forced content block extent, or NaN / 고정한 내용 블록 크기 또는 NaN
      * @param percentBase basis for percentage block sizes / 백분율 블록 크기의 기준
      * @param minimumInline the minimum automatic inline extent for a vertical ruby annotation / 세로 루비 주석의 자동 최소 인라인 크기
+     * @param decoration an explicit side annotation decoration or null / 글자 옆 주석의 명시적 장식. 없으면 null
      */
-    private void layoutRoot(LayoutBox r, double availInline, double forcedBlock, double percentBase, double minimumInline) {
+    private void layoutRoot(LayoutBox r, double availInline, double forcedBlock, double percentBase, double minimumInline, ComputedStyle decoration) {
         boolean wasActive = r.orthActive;
         r.orthActive = true;
         try {
@@ -253,6 +256,15 @@ final class OrthogonalLayouter {
                 bl.finish(r, ci, percentBase, null);
             }
             r.forcedH = Double.NaN;
+            if (decoration != null) {
+                // 주석의 원래 줄 축으로 장식을 붙이면 아래에서 주석 글자와 함께 물리 좌표로 회전한다.
+                double baseline = BlockLayouter.firstBaseline(r);
+                if (!Double.isNaN(baseline)) {
+                    double[] fm = FontResolver.metrics(FontResolver.resolve(r.style, null));
+                    RubyLayout.addDecorationLine(r, decoration, r.borderLeft + r.paddingLeft, r.width - r.borderRight - r.paddingRight,
+                            baseline, fm[0], fm[1]);
+                }
+            }
             double w = r.width;
             double h = r.height;
             // 세로 루트의 내용은 물리적 방향으로 바꾼다. 가로 상자(섬)는 내용을 그대로 두고 자신의 상자만 바꾼다.
