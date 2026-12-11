@@ -539,6 +539,22 @@ public final class Vp9PacketTest {
         rejected(key, MediaException.Kind.CORRUPT);
     }
 
+    /** Compares two tile rows with independent libvpx output. / 타일 행 두 개를 libvpx 출력과 비교한다.
+     * @throws Exception if the coded tile or samples differ / 부호화 타일 또는 표본이 다르면
+     */
+    public void testMultiTileRows() throws Exception {
+        byte[] data = fixture("vp9-tile-rows.webm");
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 1).getTracks().get(0);
+        byte[] packet = payload(data, track, 0);
+        Vp9FrameHeader first = header(packet, new Vp9FrameHeader.Size[8]);
+        Check.equal(1, first.tileRows, "stream uses two coded tile rows");
+        Check.equal(0, first.tileColumns, "stream uses a single column");
+        byte[] reference = new byte[64 * 128 * 3 / 2];
+        Arrays.fill(reference, (byte) 128);
+        Vp9VideoFrames decoder = new Vp9VideoFrames(DecodeLimits.DEFAULT);
+        Check.equal(reference.length, checkPlanes(decoder.decodePlanes(packet), reference, 0, 0), "decoded two rows of neutral-gray samples");
+    }
+
     /** Compares segment-map persistence and temporal prediction with libvpx. / 세그먼트 맵 유지와 시간 예측을 libvpx와 비교한다.
      * @throws Exception if the segmented pictures differ / 세그먼트 화면이 다르면
      */

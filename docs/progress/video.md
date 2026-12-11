@@ -1,5 +1,13 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-04-b 두 코덱의 선택 배포 (2026-12-12)
+
+`4186e5f` 비디오 소스를 포함한 `mvn -B -o verify`가 JRE 6u45에서 통과했다. 엔진 892건, TLS 109건, 브라우저 4,012건, 비디오 37건, 데스크톱 64건이 통과했다. 실패와 건너뜀은 0건이다. 독립 TLS 서버는 Zulu 25를 쓰고 Opus의 RFC 6716·8251 자료를 함께 넣었다. 예제 다섯 개와 데스크톱 JAR 기동도 통과했다. JDK 6의 `jar tf`로 `WebmVideoProvider`와 VP9 복호 클래스가 선택 비디오 JAR에 들어 있는 것을 확인했다. 선택 JAR를 제외한 브라우저는 비디오 미지원 표시를 제공한다.
+
+두 타일 행 시험인 `vp9-tile-rows.webm`은 libvpx로 부호화한 64×128 무손실 키 헤더의 타일 행 수를 2로 설정하고 행마다 64×64 DC 예측과 잔차 스킵을 산술 부호화했다. libvpx의 YUV420p 출력 12,288개 값이 모두 128이었다. JRE 6u45에서 이 행 시험과 실제 두 열의 영상 시험을 각각 확인했다.
+
+P34의 범위는 WebM 안의 단일 계층 AV1 Main 8비트와 VP9 Profile 0의 4:2:0 SDR이며 BT.601·BT.709로 표시한다. VP9의 저장 크기와 표시 크기는 일치해야 한다. AV1·VP9 모두 패킷마다 표시 화면이 최대 하나이고 참조 슬롯은 여덟 개다. 파일은 64 MiB, 패킷은 4 MiB, 영상 패킷은 200,000개, 영상은 4시간, 키 간격은 600패킷, 화면은 2,073,600픽셀 이내로 제한한다. 다른 비트 깊이 또는 HDR, MP4와 여러 영상 계층은 범위 밖이다. 자동 검증은 PCM 전달을 포함한다. 사용자가 선택한 실제 청취는 별도다.
+
 ## P34-02-c2-b3-f VP9 비병렬 확률 적응과 음성 재생 (2026-12-12)
 
 `Vp9ProbabilityCounts`가 §8.4·§9.3.4에 따라 실제·암묵 분기를 계수하고 압축 헤더 적용 전 확률과 결합한다. 타일의 관측치는 프레임 문맥 갱신을 알린 비병렬 프레임에서 모은다. 보조 비교에는 2026-12-12에 `tools/webfetch`로 받은 libvpx v1.15.2의 [벡터 관측치](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp9/common/vp9_entropymv.c), [모드 복호](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp9/decoder/vp9_decodemv.c), [계수 적응](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp9/common/vp9_entropy.c) 및 [모드 적응](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp9/common/vp9_entropymode.c)을 사용했다.
