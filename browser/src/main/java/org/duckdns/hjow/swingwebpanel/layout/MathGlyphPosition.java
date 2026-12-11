@@ -92,4 +92,23 @@ final class MathGlyphPosition {
         int glyph = font.font.createGlyphVector(FontResolver.FRC, text).getGlyphCode(0);
         return of(font, glyph);
     }
+
+    /**
+     * Finds the single text fragment holding the operand's shaped glyph.
+     * 항에서 조형된 글리프를 담은 단일 텍스트 조각을 찾는다.
+     * @param box the laid-out operand / 배치한 항
+     * @return the text fragment or null / 텍스트 조각. 없으면 null
+     */
+    static LayoutBox fragment(LayoutBox box) {
+        LayoutBox core = box.mathOperator == null ? box : box.mathOperator.coreBox();
+        if (core.children.size() != 1) {
+            return null;
+        }
+        LayoutBox line = core.children.get(0);
+        if (line.type != LayoutBox.Type.LINE || line.children.size() != 1) {
+            return null;
+        }
+        LayoutBox text = line.children.get(0);
+        return text.type == LayoutBox.Type.TEXT ? text : null;
+    }
 }

@@ -490,8 +490,8 @@ public class WebFontTest {
     }
 
     /**
-     * Checks source and display-variant italic corrections on postscript positions.
-     * 원본 글리프와 표시형 변형의 기울임 보정이 뒤첨자 위치에 적용되는지 확인한다.
+     * Checks glyph corrections on scripts, limits and the overscript attachment.
+     * 글리프 보정이 뒤첨자, 한계와 위쪽 장식 접점에 적용되는지 확인한다.
      * @throws Exception if the fixture font cannot be read / 시험 글꼴을 읽을 수 없으면
      */
     public void testItalicCorrectionUsesTheDrawnGlyph() throws Exception {
@@ -529,6 +529,16 @@ public class WebFontTest {
         Check.notNull(textOf(page, doc, "movedlarge").getMathGlyphOutline(), "large operator is the selected variant");
         Check.near(-8, relativeStart(page, "movedlower", "movedlarge") - relativeStart(page, "plainlower", "plainlarge"),
                 0.05, "large variant pulls the subscript back");
+        LayoutBox accentBase = LayoutTestSupport.box(page, "movedaccentbase");
+        LayoutBox drawnAccent = textOf(page, doc, "movedaccent");
+        Check.near(center(accentBase), drawnAccent.getX(), 0.05, "the recorded zero attachment aligns the glyph origin with the base center");
+        Check.near(center(LayoutTestSupport.box(page, "plainaccentbase")), center(LayoutTestSupport.box(page, "plainaccent")),
+                0.05, "a missing attachment centers the margin box");
+        LayoutBox limitBase = LayoutTestSupport.box(page, "movedlimitbase");
+        Check.near(-4, center(LayoutTestSupport.box(page, "movedunder")) - center(limitBase), 0.05,
+                "the lower limit shifts back by half the correction");
+        Check.near(4, center(LayoutTestSupport.box(page, "movedover")) - center(limitBase), 0.05,
+                "the upper limit shifts forward by half the correction");
     }
 
     /**
@@ -542,7 +552,10 @@ public class WebFontTest {
         return "<math display='block' class='" + css + "'><mmultiscripts id='" + id + "multi'>"
                 + "<mi mathvariant='normal' id='" + id + "base'>f</mi><none/><mn id='" + id + "upper'>1</mn>"
                 + "<none/><mn id='" + id + "second'>2</mn><mprescripts/><mn id='" + id + "pre'>3</mn><none/>"
-                + "</mmultiscripts><msub><mo id='" + id + "large' largeop='true'>+</mo><mn id='" + id + "lower'>4</mn></msub></math>";
+                + "</mmultiscripts><msub><mo id='" + id + "large' largeop='true'>+</mo><mn id='" + id + "lower'>4</mn></msub>"
+                + "<mover accent='true'><mn id='" + id + "accentbase'>0</mn><mo id='" + id + "accent' stretchy='false' style='padding-left:3px'>^</mo></mover>"
+                + "<munderover><mo id='" + id + "limitbase' largeop='true'>+</mo><mn id='" + id + "under'>123</mn>"
+                + "<mn id='" + id + "over'>123</mn></munderover></math>";
     }
 
     /**
@@ -555,6 +568,15 @@ public class WebFontTest {
      */
     private static double relativeStart(LayoutResult page, String script, String base) {
         return LayoutTestSupport.box(page, script).getX() - LayoutTestSupport.box(page, base).getX();
+    }
+
+    /**
+     * Returns the physical center of a layout box. 배치 상자의 물리적 가로 중심을 반환한다.
+     * @param box the box / 배치 상자
+     * @return the horizontal center / 가로 중심
+     */
+    private static double center(LayoutBox box) {
+        return box.getX() + box.getWidth() / 2;
     }
 
     /**

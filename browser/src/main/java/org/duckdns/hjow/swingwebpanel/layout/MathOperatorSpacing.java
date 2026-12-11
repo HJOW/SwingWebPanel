@@ -264,6 +264,14 @@ final class MathOperatorSpacing {
     }
 
     /**
+     * Returns the actual text-bearing operator box. 연산자 텍스트를 직접 담은 상자를 반환한다.
+     * @return the core operator box / 핵심 연산자 상자
+     */
+    LayoutBox coreBox() {
+        return core;
+    }
+
+    /**
      * Determines whether limits move to the side in compact math. compact 수식에서 한계를 옆으로 옮기는지 확인한다.
      * @return the effective movablelimits flag / 적용할 movablelimits 값
      */

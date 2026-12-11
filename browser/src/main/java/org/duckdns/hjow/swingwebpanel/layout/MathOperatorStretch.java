@@ -277,19 +277,14 @@ final class MathOperatorStretch {
      * @return resulting token content height / 계산한 토큰 내용의 높이
      */
     double fit(double fallback) {
-        if (core.children.size() != 1) {
+        LayoutBox text = MathGlyphPosition.fragment(core);
+        if (text == null) {
             return fallback;
         }
-        LayoutBox line = core.children.get(0);
-        if (line.type != LayoutBox.Type.LINE || line.children.size() != 1) {
-            return fallback;
-        }
-        LayoutBox text = line.children.get(0);
-        if (text.type != LayoutBox.Type.TEXT) {
-            return fallback;
-        }
+        LayoutBox line = text.parent;
         Shape outline = chosen == null ? glyph : chosen.outline;
         Rectangle2D bounds = outline.getBounds2D();
+        text.mathGlyphPosition = position();
         if (!Double.isNaN(inlineSize)) {
             // 가로 확대는 현재 텍스트의 기준선과 세로 치수를 유지한다.
             AffineTransform transform = new AffineTransform();
@@ -297,6 +292,8 @@ final class MathOperatorStretch {
             if (chosen == null) {
                 transform.scale(inlineSize / bounds.getWidth(), 1);
                 transform.translate(-bounds.getX(), 0);
+                double attachment = (text.mathGlyphPosition.topAccent - bounds.getX()) * inlineSize / bounds.getWidth();
+                text.mathGlyphPosition = new MathGlyphPosition(text.mathGlyphPosition.italic, attachment);
             }
             text.mathGlyph = transform.createTransformedShape(outline);
             replaceAdvance(text, inlineSize);

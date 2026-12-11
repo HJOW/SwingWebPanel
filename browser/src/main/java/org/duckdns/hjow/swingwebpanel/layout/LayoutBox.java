@@ -207,6 +207,8 @@ public final class LayoutBox {
     boolean mathSpaceLike;
     /** The normalized outline carried by a math glyph box. 수식 글리프 상자가 보관한 지역 좌표의 윤곽. */
     Shape mathGlyph;
+    /** Position metrics of an explicitly fitted math outline. 명시적으로 크기를 맞춘 수식 윤곽의 위치 치수. */
+    MathGlyphPosition mathGlyphPosition;
     /** The ruby level style used to align an authored base or reading box. 작성자가 지정한 기반이나 주석 상자 정렬에 쓰는 루비 수준의 스타일. */
     ComputedStyle rubyAlignmentParent;
 
