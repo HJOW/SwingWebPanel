@@ -688,7 +688,9 @@ AGENTS.md 상단 "목표 - 지원 기능"의 각 행이 이 표의 어느 기능
 
 **환경**: Windows 10, `C:\Program Files\Java\jdk1.6.0_45`(JRE 6u45), `scripts/pkgtest.sh`(JDK 6 `javac -source 1.6 -target 1.6`). 시험 실행기는 `org.duckdns.hjow.swingwebpanel.testing.TestRunner` 이며 시험은 컴포넌트와 시험 서버를 프로세스 안에서 쓴다(HTTPS 시험 서버는 시험용 인증서). 도구 `tools/webfetch` 는 JRE 25 로 실행해 규격을 조회했다(JRE 6u45 는 TLS 1.0 만 지원해 현대 HTTPS 사이트가 열리지 않는다: P22-07).
 
-**2026-12-11 MathML 포함 검증**. 고정 커밋 `b6f3bdc`의 `mvn -B -o verify`에서 JRE 6u45 엔진 892건, TLS 109건, 브라우저 3,996건, 데스크톱 64건 및 예제·데스크톱 JAR 실행이 통과했다. RFC Opus 벡터 12건이 포함되었고 Java Sound 실제 라인 2건은 믹서 부재로 건너뛰었다. 이후 HTML 파싱과 SVG DOM 변경은 각각 집중 회귀에서 확인했다. [전체 검증 기록](progress/p22.md#91-p22-16-mathml-포함-jre-6u45-전체-검증-2026-12-11)
+**2026-12-11 HTML 파싱·SVG DOM 포함 검증**. 고정 커밋 `1ff66e3`의 `mvn -B -o verify`에서 JRE 6u45 엔진 892건, TLS 109건, 브라우저 4,002건, 데스크톱 64건 및 예제·데스크톱 JAR 실행이 통과했다. Java Sound 실제 라인 2건은 믹서 부재로 건너뛰었다. [전체 검증 기록](progress/p22.md#98-p22-16-html-파싱과-svg-dom을-포함한-배포-검증-2026-12-11)
+
+**2026-12-11 MathML 포함 검증**. 고정 커밋 `b6f3bdc`의 `mvn -B -o verify`에서 JRE 6u45 엔진 892건, TLS 109건, 브라우저 3,996건, 데스크톱 64건 및 예제·데스크톱 JAR 실행이 통과했다. RFC Opus 벡터 12건이 포함되었고 Java Sound 실제 라인 2건은 믹서 부재로 건너뛰었다. [전체 검증 기록](progress/p22.md#91-p22-16-mathml-포함-jre-6u45-전체-검증-2026-12-11)
 
 **2026-12-11 검증**. 루트의 `mvn -B -o verify`가 성공했다. JRE 6u45에서 엔진 892건, TLS 109건, 브라우저 3,885건, 데스크톱 64건이 통과했다. 브라우저 전체 실행에서 건너뛴 Opus 원본 벡터 12건은 같은 배포 JAR의 별도 `OpusVectorTest` 28건에 포함해 통과했다. Java Sound 실제 라인 두 시험은 믹서 부재로 건너뛰었다. 글꼴·Web Audio 사례의 개별 실행과 패키징 및 데스크톱 smoke를 포함한 근거는 [P22 배포 검증](progress/p22.md#15-p22-16-c4-배포-jar-전체-재검증-2026-12-11)에 있다.
 
@@ -699,7 +701,7 @@ AGENTS.md 상단 "목표 - 지원 기능"의 각 행이 이 표의 어느 기능
 **남은 호환성 차이(요약)**: 위 13절의 부분 구현·미구현 행과 3절의 예외, 그리고 아래 자동 검증으로 확인할 수 없는 것.
 1. **실제 환경 확인**(2026-11-19 갱신): 실제 Swing 창·OS 마우스·키보드·**Windows 한국어 입력기**·OS 클립보드·`JFileChooser`·다운로드 팝업을 `tools/uicheck` 로 조작해 확인했고, 오디오는 OS 오디오 엔진의 피크 미터로 실제 장치 출력의 크기·음량·음소거·혼합을 쟀다(`docs/progress/uicheck.md`, `docs/progress/p22.md`). **사람의 귀로 듣는 확인은 하지 않았다.**
 2. **네트워크**: JRE 6u45의 기본 TLS는 TLS 1.0까지 지원한다. 선택 TLS 모듈의 Java 6·7 실환경 결과는 `docs/progress/tls13.md` 6절에 있다. 교차 오리진 요청의 `Origin` 헤더는 JVM 프록시가 없을 때만 보낸다.
-3. **엔진 한계**: MathML 기본 수식 행과 인라인·블록 표시 지원(그 밖의 수식은 HTML-08 참고), 인라인 SVG 의 페이지 스타일시트 미적용, Custom Elements/Shadow DOM 없음. `innerText`는 일반적인 레이아웃을 반영하며 특수 서식 제약은 DOM-05에 기록한다. `alert/confirm/prompt`는 콘솔 리스너에 알린다(P24). 스크립트를 끈 페이지의 `meta refresh`는 `MetaRefreshIntegrationTest`에서 검증했다.
+3. **엔진 한계**: MathML 기본 수식, 첨자·분수·근호·행렬과 선택한 웹 글꼴의 MATH 치수를 검증했다. 설치 글꼴의 MATH 치수는 읽을 수 없어 대체값을 쓰며 장치별 보정과 MathKern은 구현하지 않았다(HTML-08). 인라인 SVG 내부에는 페이지 스타일시트가 적용되지 않으며 경계 조회와 속성 반영을 포함한 SVG DOM의 범위는 HEI-09에 기록한다. Custom Elements와 Shadow DOM은 미구현이다. `innerText`의 특수 서식 제약은 DOM-05에 기록한다. `alert/confirm/prompt`는 콘솔 리스너에 알린다(P24). 스크립트를 끈 페이지의 `meta refresh`는 `MetaRefreshIntegrationTest`에서 검증했다.
 4. **규격 판본 차이**: HTML5 2014 REC 기준으로 구현한 부분이 현행 WHATWG 와 다르다(예: `isindex` 확장, `li value` 의 적용 범위: LEG-03/08). Chromium 과 다른 선택은 각 행의 `제약` 과 `docs/progress/*.md` 에 있다.
 
 ## 15. 데스크톱 웹 브라우저 앱 `desktopapp` (DESK) (P31)

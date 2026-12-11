@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16 HTML 파싱과 SVG DOM을 포함한 배포 검증 (2026-12-11) ===
+현재 작업 번호: P22-16 진행 중. 1ff66e3 전체 검증 완료.
+완료한 내용: MathML, 외부 이름 공간 조각, 루비 파싱과 SVG 도형 경계를 포함한 JRE 6u45 배포를 확인했다.
+변경 파일: docs/{FEATURE_MATRIX,PROGRESS}.md, docs/progress/p22.md.
+검증 결과: mvn -B -o verify에서 5,067건과 예제·데스크톱 JAR 실행 통과. 실제 출력 라인 시험 2건은 Java Sound 믹서 부재로 건너뛰었다.
+미해결 사항: Grid·Flex 기준선과 SVG 요소 API를 포함하는 ef18a48의 전체 실행과 현재 배포 범위 대조.
+다음 작업 번호: P22-16.
+
 === P22-16-l SVG 요소의 class와 공유 DOM API (2026-12-11) ===
 현재 작업 번호: P22-16-l 완료. P22-16 배포 대조 진행 중.
 완료한 내용: SVG className을 실시간 SVGAnimatedString으로 반영한다. SVG 요소의 스타일, dataset, tabindex 포커스와 이벤트 속성을 연결했다.
@@ -2915,6 +2923,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16 HTML 파싱과 SVG DOM을 포함한 배포 검증
+
+- `1ff66e3`의 `mvn -B -o verify`에서 5,067건과 예제·데스크톱 JAR 실행이 통과했다. [상세 결과](progress/p22.md#98-p22-16-html-파싱과-svg-dom을-포함한-배포-검증-2026-12-11)
 
 ### 2026-12-11 · P22-16-l SVG 요소의 class와 공유 DOM API
 
