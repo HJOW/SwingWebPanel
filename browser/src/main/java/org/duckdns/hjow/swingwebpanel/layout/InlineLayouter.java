@@ -411,6 +411,8 @@ final class InlineLayouter {
         boolean joinRubyBefore;
         /** Whether a ruby column must stay with its following column. 루비 열이 다음 열과 같은 줄에 있어야 하는지 여부. */
         boolean joinRubyAfter;
+        /** Whether a segment break between Han or Kana bases collapses to no space. 한자·가나 사이의 세그먼트 줄바꿈이 공백 없이 접히는지 여부. */
+        boolean omitRubyGap;
         /** True if white space collapses. 공백이 접히면 true. */
         boolean collapse;
         /** True if an overlong word may be broken anywhere. 긴 단어를 아무 데서나 끊을 수 있으면 true. */
@@ -916,9 +918,22 @@ final class InlineLayouter {
         void markRubyRun(int first, int end, ComputedStyle style) {
             StringBuilder bases = new StringBuilder();
             int[] offsets = new int[end - first];
+            String[] parts = new String[end - first];
             // 결합한 기반 텍스트에서 각 열 끝의 위치를 기록한다.
             for (int i = first; i < end; i++) {
-                segs.get(i).box.ruby.appendBaseText(bases);
+                StringBuilder part = new StringBuilder();
+                segs.get(i).box.ruby.appendBaseText(part);
+                parts[i - first] = part.toString();
+            }
+            // 한자·가나 사이의 줄 끝으로 된 세그먼트 간 들여쓰기는 공백을 남기지 않는다.
+            for (int i = first; i < end; i++) {
+                Seg current = segs.get(i);
+                int at = i - first;
+                current.omitRubyGap = current.box.ruby.segmentBreak && current.box.ruby.collapsibleGap
+                        && i > first && i + 1 < end && unspacedScriptEdge(parts[at - 1], parts[at + 1]);
+                if (!current.omitRubyGap) {
+                    bases.append(parts[at]);
+                }
                 offsets[i - first] = bases.length();
             }
             Seg text = new Seg();
@@ -929,10 +944,27 @@ final class InlineLayouter {
             // 대응 기반의 끝 위치가 실제 기회일 때만 다음 열과 다른 줄에 놓을 수 있다.
             for (int i = first; i < end - 1; i++) {
                 int offset = offsets[i - first];
-                boolean join = offset == 0 || offset == bases.length() || Arrays.binarySearch(breaks, offset) < 0;
+                boolean join = segs.get(i + 1).box.ruby.whitespace || offset == 0 || offset == bases.length() || Arrays.binarySearch(breaks, offset) < 0;
                 segs.get(i).joinRubyAfter = join;
                 segs.get(i + 1).joinRubyBefore = join;
             }
+        }
+
+        /**
+         * Checks whether the preceding and following base characters use unspaced Han or Kana writing.
+         * 공백 주변의 기반 글자가 단어를 공백으로 나누지 않는 한자 또는 가나인지 확인한다.
+         * @param before the preceding base text / 앞 기반 텍스트
+         * @param after the following base text / 뒤 기반 텍스트
+         * @return true for adjacent Han or Kana characters / 양쪽이 한자 또는 가나이면 true
+         */
+        boolean unspacedScriptEdge(String before, String after) {
+            if (before.isEmpty() || after.isEmpty()) {
+                return false;
+            }
+            int left = before.codePointBefore(before.length());
+            int right = after.codePointAt(0);
+            return InlineLayouter.isCjk(left) && Character.UnicodeBlock.of(left) != Character.UnicodeBlock.HANGUL_SYLLABLES
+                    && InlineLayouter.isCjk(right) && Character.UnicodeBlock.of(right) != Character.UnicodeBlock.HANGUL_SYLLABLES;
         }
 
         /**
@@ -1206,6 +1238,9 @@ final class InlineLayouter {
                 unitW += e.w;
                 break;
             case ATOMIC:
+                if (s.omitRubyGap) {
+                    break;
+                }
                 boolean glued = isGluedImage(s);
                 // 붙여 두는 이미지 앞에서는 단위를 내보내지 않는다(줄바꿈 기회가 없다).
                 if (!glued && !s.joinRubyBefore) {
@@ -1223,6 +1258,10 @@ final class InlineLayouter {
                 }
                 unit.add(a);
                 unitW += a.w;
+                if (s.box.ruby != null) {
+                    // 접히는 루비 공백은 일반 뒤 공백처럼 현재 줄의 너비 판정에서 제외한다.
+                    unitTrail = s.box.ruby.collapsibleGap ? unitTrail + a.w : 0;
+                }
                 if (!s.nowrap && !glued && !s.joinRubyAfter) {
                     flushUnit();
                 }
@@ -1816,13 +1855,26 @@ final class InlineLayouter {
                     i++;
                     continue;
                 }
-                if (p.kind == InlineItem.Kind.TEXT && p.coreW == 0 && p.to > p.from && p.seg.collapse && p.seg.text.charAt(p.from) == ' ') {
+                if (collapsibleRubyGap(p) || (p.kind == InlineItem.Kind.TEXT && p.coreW == 0 && p.to > p.from && p.seg.collapse && p.seg.text.charAt(p.from) == ' ')) {
                     unitW -= p.w;
                     unit.remove(i);
                     continue;
                 }
                 break;
             }
+            if (unit.isEmpty()) {
+                unitTrail = 0;
+            }
+        }
+
+        /**
+         * Tells whether an atomic ruby piece consists solely of collapsible whitespace.
+         * 원자적 루비 조각이 접히는 공백만 담고 있는지 확인한다.
+         * @param piece the line or pending unit piece / 줄 또는 대기 단위의 조각
+         * @return true for removable ruby whitespace / 줄 앞뒤에서 없앨 수 있는 루비 공백이면 true
+         */
+        boolean collapsibleRubyGap(Piece piece) {
+            return piece.kind == InlineItem.Kind.ATOMIC && piece.box.ruby != null && piece.box.ruby.collapsibleGap;
         }
 
         /**
@@ -1956,7 +2008,7 @@ final class InlineLayouter {
         void addToLine(Piece p) {
             line.add(p);
             x += p.w;
-            if (p.kind == InlineItem.Kind.ATOMIC || (p.kind == InlineItem.Kind.TEXT && p.coreW > 0)
+            if ((p.kind == InlineItem.Kind.ATOMIC && !collapsibleRubyGap(p)) || (p.kind == InlineItem.Kind.TEXT && p.coreW > 0)
                     || (p.kind == InlineItem.Kind.TEXT && !p.seg.collapse && p.to > p.from)) {
                 lineContent = true;
             }
@@ -2056,6 +2108,12 @@ final class InlineLayouter {
             for (int i = line.size() - 1; i >= 0; i--) {
                 Piece p = line.get(i);
                 if (p.kind == InlineItem.Kind.OPEN || p.kind == InlineItem.Kind.CLOSE) {
+                    continue;
+                }
+                if (collapsibleRubyGap(p)) {
+                    // 줄 끝에 남은 루비 공백의 상자와 폭을 제거한다.
+                    x -= p.w;
+                    line.remove(i);
                     continue;
                 }
                 if (p.kind == InlineItem.Kind.TEXT && p.seg.collapse && p.spaceW > 0) {

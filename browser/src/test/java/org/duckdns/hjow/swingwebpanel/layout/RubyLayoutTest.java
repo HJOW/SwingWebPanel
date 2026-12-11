@@ -179,6 +179,99 @@ public final class RubyLayoutTest {
         Check.near(first.getBaseline(), second.getBaseline(), 0.01, "the spanning annotation does not allow a line break");
     }
 
+    /** Checks matching of the white space between corresponding units, including trimming at a real line break. 대응한 단위 사이의 공백과 실제 줄바꿈 시 제거를 확인한다. */
+    public void testInterLevelWhitespaceColumnsAndTrimming() {
+        String markup = "<ruby><rbc id='bases'><rb id='first'>one</rb>  <rb id='second'>two</rb></rbc> \n "
+                + "<rtc><rt id='a'>1</rt> <rt id='b'>2</rt></rtc></ruby>";
+        LayoutResult wide = LayoutTestSupport.layout("<div style='font-size:20px;width:150px'>" + markup + "</div>", 250);
+        LayoutBox first = LayoutTestSupport.box(wide, "first");
+        LayoutBox second = LayoutTestSupport.box(wide, "second");
+        LayoutBox before = LayoutTestSupport.box(wide, "a");
+        LayoutBox after = LayoutTestSupport.box(wide, "b");
+        Node baseGap = first.getNode().getNextSibling();
+        Node annotationGap = before.getNode().getNextSibling();
+        Check.isFalse(wide.getBoxes(baseGap).isEmpty(), "a retained inter-base gap has a box");
+        Check.isFalse(wide.getBoxes(annotationGap).isEmpty(), "a retained inter-annotation gap has a box");
+        LayoutBox space = wide.getBoxes(baseGap).get(0);
+        LayoutBox annotationSpace = wide.getBoxes(annotationGap).get(0);
+        Check.equal(" ", space.getText(), "two source spaces in the base collapse to one");
+        Check.equal("  ", baseGap.getNodeValue(), "normalization preserves the source");
+        Check.near(space.getX() + space.getWidth(), second.getX(), 0.01, "space takes its column width");
+        Check.near(center(space), center(annotationSpace), 0.01, "matching spaces share a column");
+        paired(first, before);
+        paired(second, after);
+        Node betweenLevels = first.getNode().getParentNode().getNextSibling();
+        Check.isTrue(wide.getBoxes(betweenLevels).isEmpty(), "indentation before rtc has no box");
+
+        LayoutResult narrow = LayoutTestSupport.layout("<div style='font-size:20px;width:45px'>" + markup + "</div>", 250);
+        LayoutBox start = LayoutTestSupport.box(narrow, "first");
+        LayoutBox next = LayoutTestSupport.box(narrow, "second");
+        Check.isTrue(next.getBaseline() > start.getBaseline(), "space between Latin bases permits wrapping");
+        Check.near(start.getX(), next.getX(), 0.01, "wrapped second base begins without indentation");
+        Check.isTrue(narrow.getBoxes(start.getNode().getNextSibling()).isEmpty(), "base gap is trimmed when wrapping there");
+        Check.isTrue(narrow.getBoxes(LayoutTestSupport.box(narrow, "a").getNode().getNextSibling()).isEmpty(), "annotation gap is also trimmed when wrapping there");
+
+        LayoutResult vertical = LayoutTestSupport.layout("<div style='writing-mode:vertical-rl;font-size:20px;width:150px;height:45px'>" + markup + "</div>", 250);
+        LayoutBox top = LayoutTestSupport.box(vertical, "first");
+        LayoutBox newLine = LayoutTestSupport.box(vertical, "second");
+        Check.isTrue(newLine.getX() < top.getX(), "space also permits wrapping in vertical writing");
+        Check.near(top.getY(), newLine.getY(), 0.01, "wrapped vertical line starts without indentation");
+        Check.isTrue(vertical.getBoxes(top.getNode().getNextSibling()).isEmpty(), "vertical line trims the inter-base gap");
+    }
+
+    /** Checks that spaces separate ruby segments and that annotation-only spaces do not affect breaking. 세그먼트 사이 공백과 줄바꿈에 영향을 주지 않는 주석 전용 공백을 확인한다. */
+    public void testInterSegmentAndAnnotationOnlyWhitespace() {
+        LayoutResult segments = LayoutTestSupport.layout("<ruby><rb id='first'>one</rb><rt id='a'>1</rt> "
+                + "<rb id='second'>two</rb><rt id='b'>2</rt></ruby>", 250);
+        LayoutBox first = LayoutTestSupport.box(segments, "first");
+        LayoutBox second = LayoutTestSupport.box(segments, "second");
+        Node space = LayoutTestSupport.box(segments, "a").getNode().getNextSibling();
+        Check.isTrue(second.getX() > first.getX() + first.getWidth(), "inter-segment gap advances the second base");
+        Check.equal(" ", segments.getBoxes(space).get(0).getText(), "gap keeps its own source node");
+
+        LayoutResult annotations = LayoutTestSupport.layout("<div style='width:45px;font-size:20px'>"
+                + "<ruby><rb id='first'>one</rb><rb id='second'>two</rb><rt id='a'>1</rt> <rt id='b'>2</rt></ruby></div>", 250);
+        LayoutBox left = LayoutTestSupport.box(annotations, "first");
+        LayoutBox right = LayoutTestSupport.box(annotations, "second");
+        Check.near(left.getBaseline(), right.getBaseline(), 0.01, "annotation-only gap does not create a base wrap opportunity");
+        Node gap = LayoutTestSupport.box(annotations, "a").getNode().getNextSibling();
+        Check.isTrue(annotations.getBoxes(gap).get(0).getWidth() > 0, "the annotation-only space still has width");
+    }
+
+    /** Checks leading whitespace in implicit bases and the source offsets when it is extracted or collapsed. 암시적 기반 앞 공백을 나누거나 접을 때 원본 위치를 확인한다. */
+    public void testImplicitBaseWhitespaceAndSegmentBreaks() {
+        LayoutResult japanese = LayoutTestSupport.layout("<ruby id='jp'>屋<rt id='a'>おく</rt>\n内<rt id='b'>ない</rt> 禁<rt id='c'>きん</rt></ruby>", 400);
+        Node newline = LayoutTestSupport.box(japanese, "a").getNode().getNextSibling();
+        Node literal = LayoutTestSupport.box(japanese, "b").getNode().getNextSibling();
+        Check.equal(1, japanese.getBoxes(newline).size(), "a Japanese inter-segment line feed has no space box");
+        Check.equal("内", japanese.getBoxes(newline).get(0).getText(), "the base after the line feed remains visible");
+        Check.equal(1, japanese.getBoxes(newline).get(0).getSourceStart(), "the omitted newline keeps its source position");
+        Check.equal(2, japanese.getBoxes(literal).size(), "an ordinary Japanese space has its own box");
+        Check.equal(" ", japanese.getBoxes(literal).get(0).getText(), "the literal space is preserved");
+        Check.equal(1, japanese.getBoxes(literal).get(1).getSourceStart(), "the following base retains its source range");
+
+        LayoutResult korean = LayoutTestSupport.layout("<ruby>한<rt id='a'>1</rt>\n글<rt>2</rt></ruby>", 400);
+        Node wordSpace = LayoutTestSupport.box(korean, "a").getNode().getNextSibling();
+        Check.equal(" ", korean.getBoxes(wordSpace).get(0).getText(), "Korean inter-segment line feed leaves a word separator");
+
+        LayoutResult latin = LayoutTestSupport.layout("<div style='width:45px;font-size:20px'>"
+                + "<ruby id='latin'>one<rt id='a'>1</rt> two<rt id='b'>2</rt></ruby></div>", 250);
+        Node second = LayoutTestSupport.box(latin, "a").getNode().getNextSibling();
+        Check.isTrue(LayoutTestSupport.box(latin, "b").getY() > LayoutTestSupport.box(latin, "a").getY(), "implicit Latin base wraps at its space");
+        Check.equal(1, latin.getBoxes(second).size(), "the space is omitted at the wrap");
+        Check.equal("two", latin.getBoxes(second).get(0).getText(), "the base is preserved after trimming");
+    }
+
+    /** Checks that non-collapsing white-space retains every source space in a paired level. 공백을 접지 않는 설정에서 대응 수준의 원본 공백을 모두 보존하는지 확인한다. */
+    public void testPreservedInterBaseWhitespace() {
+        LayoutResult result = LayoutTestSupport.layout("<ruby><rbc style='white-space:pre'><rb id='first'>A</rb>   "
+                + "<rb id='second'>B</rb></rbc><rtc><rt>1</rt><rt>2</rt></rtc></ruby>", 400);
+        Node source = LayoutTestSupport.box(result, "first").getNode().getNextSibling();
+        LayoutBox spaces = result.getBoxes(source).get(0);
+        Check.equal("   ", spaces.getText(), "pre preserves all spaces between bases");
+        Check.equal(3, spaces.getSourceEnd(), "the full space run is indexed");
+    }
+
     /**
      * Lays out two columns where both together exceed the line, then compares their containing lines.
      * 한 줄에 두 열이 모두 들어가지 않는 경우를 배치하고 열이 속한 줄을 비교한다.

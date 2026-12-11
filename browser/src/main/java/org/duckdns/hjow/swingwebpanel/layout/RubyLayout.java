@@ -15,6 +15,12 @@ final class RubyLayout {
     private final LayoutBox[][] rows;
     /** The index of the base row in layout order. 배치 순서에서 기반 수준의 위치. */
     private final int baseRow;
+    /** Whether this group is an inter-unit or inter-segment space. 이 묶음이 단위 또는 세그먼트 사이 공백인지 여부. */
+    final boolean whitespace;
+    /** Whether the outer line may trim this whitespace group. 바깥 줄에서 공백 묶음을 제거할 수 있는지 여부. */
+    final boolean collapsibleGap;
+    /** Whether the source of the inter-segment gap contains a line break. 세그먼트 사이 공백의 원본에 줄 끝이 있는지 여부. */
+    final boolean segmentBreak;
 
     /**
      * Attaches the content boxes so the regular layout and paint walks can reach their original nodes.
@@ -22,8 +28,12 @@ final class RubyLayout {
      * @param group the parent box / 부모 상자
      * @param rows boxes by row and column / 수준 및 열별 상자
      * @param under whether each level is on the line-under side / 각 수준이 줄 아래쪽에 놓이는지 여부
+     * @param whitespace whether the group contains only whitespace / 묶음이 공백만 포함하는지 여부
+     * @param segmentBreak whether this inter-segment space includes a source line break / 이 세그먼트 사이 공백의 원본에 줄 끝이 있는지 여부
      */
-    RubyLayout(LayoutBox group, List<LayoutBox[]> rows, boolean[] under) {
+    RubyLayout(LayoutBox group, List<LayoutBox[]> rows, boolean[] under, boolean whitespace, boolean segmentBreak) {
+        this.whitespace = whitespace;
+        this.segmentBreak = segmentBreak;
         int overCount = 0;
         // 기반 위에 놓일 주석 수준의 수가 배치 순서에서 기반의 위치가 된다.
         for (int i = 1; i < under.length; i++) {
@@ -40,15 +50,18 @@ final class RubyLayout {
         for (int i = 1; i < rows.size(); i++) {
             this.rows[under[i] ? below++ : over--] = rows.get(i);
         }
+        boolean collapsible = whitespace;
         // 기반을 먼저 붙인 다음 각 주석 수준을 붙인다.
         for (LayoutBox[] row : rows) {
             // 대응하는 내용이 없는 열에는 그릴 상자가 없다.
             for (LayoutBox box : row) {
                 if (box != null) {
                     group.add(box);
+                    collapsible &= Css.collapsesSpaces(box.style);
                 }
             }
         }
+        collapsibleGap = collapsible;
     }
 
     /**

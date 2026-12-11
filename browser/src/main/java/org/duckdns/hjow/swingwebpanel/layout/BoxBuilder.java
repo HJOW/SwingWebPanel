@@ -41,6 +41,9 @@ final class BoxBuilder {
     /** Maximum nesting depth of boxes that is built. 만드는 상자 중첩의 최대 깊이. */
     static final int MAX_DEPTH = 512;
 
+    /** Preserves the one normalized space inside a ruby whitespace box until the outer line decides whether to trim it. 바깥 줄이 자를지 정할 때까지 루비 공백 상자 안의 정규화한 공백 한 칸을 보존하는 값. */
+    private static final CssKeyword RUBY_SPACE = new CssKeyword("pre");
+
     /** Source of styles. 스타일 공급자. */
     private final StyleSource styles;
     /** Source of replaced content, may be null. 치환 콘텐츠 공급자(null 가능). */
@@ -1120,7 +1123,7 @@ final class BoxBuilder {
         RubyPairing pairing = new RubyPairing(styles);
         // 걸친 주석 아래의 열은 분리하지 않고, 그 외의 열은 인라인 흐름에 각각 더한다.
         for (RubyPairing.Segment segment : pairing.segments(element, depth)) {
-            int count = segment.bases.size();
+            int count = segment.columns.size();
             int step = segment.spans ? count : 1;
             boolean[] under = new boolean[segment.levels.size() + 1];
             // 첫 수준은 자신의 초기 방향을 쓰고 이후의 alternate는 직전 수준과 반대로 둔다.
@@ -1131,14 +1134,17 @@ final class BoxBuilder {
             // 분리 가능한 열마다 기반과 모든 대응 주석을 하나의 항목에 넣는다.
             for (int first = 0; first < count; first += step) {
                 List<LayoutBox[]> rows = new ArrayList<LayoutBox[]>();
-                rows.add(rubyRow(segment.bases, first, step, context.decoration(), depth + 1, false));
+                rows.add(rubyRow(segment, segment.bases, first, step, context.decoration(), depth + 1, false));
                 // 주석은 기반의 텍스트 장식을 물려받지 않고 자신의 스타일만 쓴다.
                 for (RubyPairing.Level level : segment.levels) {
-                    rows.add(rubyRow(level.units, level.spans() ? 0 : first, level.spans() ? 1 : step, 0, depth + 1, true));
+                    rows.add(rubyRow(segment, level, level.spans() ? 0 : first, level.spans() ? 1 : step, 0, depth + 1, true));
                 }
                 LayoutBox group = new LayoutBox(LayoutBox.Type.ANONYMOUS_BLOCK, null, context.style());
                 group.inlineLevel = true;
-                group.ruby = new RubyLayout(group, rows, under);
+                boolean whitespace = step == 1 && (segment.columns.get(first).whitespace || segment.interSegmentSpace
+                        || segment.bases.units.size() == 1 && segment.bases.units.get(0).whitespace && segment.levels.isEmpty());
+                boolean segmentBreak = segment.interSegmentSpace && segment.bases.units.get(0).hasSegmentBreak();
+                group.ruby = new RubyLayout(group, rows, under, whitespace, segmentBreak);
                 context.addAtomic(group);
             }
         }
@@ -1147,7 +1153,8 @@ final class BoxBuilder {
     /**
      * Builds one ruby row, keeping missing units empty and retaining the nodes of existing units.
      * 루비 수준의 상자를 만들며 빠진 단위는 비워 두고 있는 단위의 노드는 그대로 쓴다.
-     * @param units the units of this level / 이 수준의 단위
+     * @param segment the paired segment / 대응한 세그먼트
+     * @param level the base or annotation level / 기반 또는 주석 수준
      * @param first the first column of the group / 묶음의 첫 열
      * @param count the number of columns in the group / 묶음의 열 수
      * @param decoration inherited text decoration / 상속한 텍스트 장식
@@ -1155,11 +1162,11 @@ final class BoxBuilder {
      * @param annotation whether this is an annotation level / 주석 수준인지 여부
      * @return the boxes, including null entries where the unit is absent / 각 상자. 빠진 단위는 null
      */
-    private LayoutBox[] rubyRow(List<RubyPairing.Unit> units, int first, int count, int decoration, int depth, boolean annotation) {
+    private LayoutBox[] rubyRow(RubyPairing.Segment segment, RubyPairing.Level level, int first, int count, int decoration, int depth, boolean annotation) {
         LayoutBox[] row = new LayoutBox[count];
         // 대응 위치에 실제 단위가 있는 열만 상자를 만든다. 명시적 빈 요소는 상자를 갖는다.
-        for (int i = 0; i < count && first + i < units.size(); i++) {
-            RubyPairing.Unit unit = units.get(first + i);
+        for (int i = 0; i < count; i++) {
+            RubyPairing.Unit unit = level.at(segment.columns.get(first + i));
             if (unit == null) {
                 continue;
             }
@@ -1172,11 +1179,31 @@ final class BoxBuilder {
             if (element != null) {
                 initPosition(box, style, false);
                 fillPositioned(box, element, depth, false);
+            } else if (unit.whitespace && Css.collapsesSpaces(style)) {
+                // 공백 열에서는 문자 하나에 폭만 주고 루비의 바깥 줄이 앞뒤 공백을 처리한다.
+                box.items = new ArrayList<InlineItem>();
+                // 빈 텍스트 노드를 건너뛴 뒤 실제로 접힌 공백의 원본 위치를 기록한다.
+                for (int j = 0; j < unit.nodes.size(); j++) {
+                    if (!unit.text(j).isEmpty()) {
+                        InlineItem space = InlineItem.text(" ", unit.nodes.get(j), style.with(Prop.WHITE_SPACE, RUBY_SPACE), null, box.decoration);
+                        space.srcOffset = j == 0 ? unit.start : 0;
+                        box.items.add(space);
+                        break;
+                    }
+                }
             } else {
                 Ctx content = new Ctx(box);
                 // 익명 상자 안의 노드도 표준 빌더에 전달해 원문 위치와 인라인 서식을 보존한다.
-                for (Node node : unit.nodes) {
-                    add(content, node, depth);
+                for (int j = 0; j < unit.nodes.size(); j++) {
+                    Node node = unit.nodes.get(j);
+                    if (node instanceof Text && ((j == 0 && unit.start != 0) || (j == unit.nodes.size() - 1 && unit.end >= 0))) {
+                        // 같은 텍스트 노드를 공백과 기반에서 쓰더라도 각 범위는 원본 위치를 가리킨다.
+                        InlineItem text = InlineItem.text(unit.text(j), node, content.style(), content.current(), content.decoration());
+                        text.srcOffset = j == 0 ? unit.start : 0;
+                        content.run.add(text);
+                    } else {
+                        add(content, node, depth);
+                    }
                 }
                 content.finish();
             }
@@ -1697,12 +1724,20 @@ final class BoxBuilder {
         String d = ((Text) n).getData();
         // 문자를 하나씩 보며 공백이 아닌 글자가 있는지 확인한다.
         for (int i = 0; i < d.length(); i++) {
-            char ch = d.charAt(i);
-            if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r' && ch != '\f') {
+            if (!isDocumentWhitespace(d.charAt(i))) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * Tells whether a source character is HTML document whitespace. 원문 문자가 HTML 문서 공백인지 확인한다.
+     * @param ch the source character / 원문 문자
+     * @return true for a document space, tab or segment break / 문서 공백, 탭 또는 줄 끝이면 true
+     */
+    static boolean isDocumentWhitespace(char ch) {
+        return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f';
     }
 
     /**

@@ -1,7 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
@@ -20,6 +22,12 @@ final class RubyPairing {
         final Element container;
         /** The source nodes of the anonymous box. 익명 상자의 원본 노드. */
         final List<Node> nodes;
+        /** Whether this is an anonymous whitespace run. 이 단위가 익명 공백 묶음인지 여부. */
+        final boolean whitespace;
+        /** Offset within the first source text node. 첫 원본 텍스트 노드 안에서의 시작 위치. */
+        final int start;
+        /** End offset within the last source text node, or -1 to keep it in full. 마지막 원본 텍스트 노드 안에서의 끝 위치. 전체를 쓰면 -1. */
+        final int end;
 
         /**
          * Records a box without modifying its source nodes. 원본 노드를 변경하지 않고 상자를 기록한다.
@@ -28,27 +36,94 @@ final class RubyPairing {
          * @param nodes anonymous contents, if any / 익명 내용 또는 null
          */
         Unit(Element element, Element container, List<Node> nodes) {
+            this(element, container, nodes, 0, -1, element == null && blank(nodes));
+        }
+
+        /**
+         * Records a source range when anonymous text is divided between a base and a space.
+         * 익명 텍스트가 기반과 공백으로 나뉘면 원본 범위를 기록한다.
+         * @param element explicit box element, if any / 명시적 상자의 요소 또는 null
+         * @param container the parent ruby level or ruby element / 부모 루비 수준 또는 루비 요소
+         * @param nodes the original nodes in this range / 이 범위의 원본 노드
+         * @param start offset in the first text node / 첫 텍스트 노드 안의 시작 위치
+         * @param end offset in the last text node, or -1 / 마지막 텍스트 노드 안의 끝 위치 또는 -1
+         * @param whitespace whether this part is all whitespace / 공백으로만 이루어졌는지 여부
+         */
+        Unit(Element element, Element container, List<Node> nodes, int start, int end, boolean whitespace) {
             this.element = element;
             this.container = container;
             this.nodes = nodes;
+            this.start = start;
+            this.end = end;
+            this.whitespace = whitespace;
+        }
+
+        /**
+         * Reads the included part of a source text node. 원본 텍스트 노드에서 이 단위에 포함되는 텍스트를 읽는다.
+         * @param index index in the source node list / 원본 노드 목록 안에서의 위치
+         * @return the included text / 이 단위에 포함되는 텍스트
+         */
+        String text(int index) {
+            String data = ((Text) nodes.get(index)).getData();
+            return data.substring(index == 0 ? start : 0, index == nodes.size() - 1 && end >= 0 ? end : data.length());
+        }
+
+        /**
+         * Tells whether this whitespace contains a source segment break. 원본 공백에 세그먼트 줄바꿈이 있는지 확인한다.
+         * @return true if the source contains a carriage return or line feed / 원본에 CR이나 LF가 있으면 true
+         */
+        boolean hasSegmentBreak() {
+            // 원본 범위의 공백에 한자·가나 사이에서 접힐 줄 끝이 있는지 본다.
+            for (int i = 0; i < nodes.size(); i++) {
+                String text = text(i);
+                if (text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
-    /** The annotation container and its units. 주석 컨테이너와 그 주석 단위. */
+    /** A base or annotation level with separate entries for its inter-unit whitespace. 단위 사이의 공백을 별도로 기록하는 기반 또는 주석 수준. */
     static final class Level {
         /** The real container, or the owner of an anonymous container. 명시적 컨테이너 또는 익명 컨테이너의 부모 요소. */
         final Element container;
-        /** Annotations in their source order. 원본 순서의 주석 단위. */
-        final List<Unit> units;
+        /** Bases or annotations in source order, excluding inter-unit whitespace. 원본 순서의 기반 또는 주석. 단위 사이 공백은 제외한다. */
+        final List<Unit> units = new ArrayList<Unit>();
+        /** Whitespace following a normal unit, keyed by its zero-based ordinal. 일반 단위 뒤의 공백. 앞 단위의 0부터 시작하는 순서가 키이다. */
+        final Map<Integer, Unit> spaces = new HashMap<Integer, Unit>();
 
         /**
          * Records a level and its source. 주석 수준과 그 원본을 기록한다.
          * @param container the element supplying its style / 스타일을 제공하는 요소
-         * @param units annotations in this level / 이 수준의 주석 단위
          */
-        Level(Element container, List<Unit> units) {
+        Level(Element container) {
             this.container = container;
-            this.units = units;
+        }
+
+        /**
+         * Adds an ordinary unit or remembers whitespace after the previous unit.
+         * 일반 단위를 더하거나 앞 단위 뒤 공백을 따로 기억한다.
+         * @param unit the box being added / 더하는 상자
+         */
+        void add(Unit unit) {
+            if (unit.whitespace && !units.isEmpty()) {
+                spaces.put(Integer.valueOf(units.size() - 1), unit);
+            } else {
+                units.add(unit);
+            }
+        }
+
+        /**
+         * Reads the unit occupying a paired column, if any. 대응한 열에 놓일 단위가 있으면 읽는다.
+         * @param column the column of the paired segment / 대응한 세그먼트의 열
+         * @return an existing unit or null for an empty slot / 기존 단위. 빈 자리이면 null
+         */
+        Unit at(Column column) {
+            if (column.whitespace) {
+                return spaces.get(Integer.valueOf(column.ordinal));
+            }
+            return column.ordinal < units.size() ? units.get(column.ordinal) : null;
         }
 
         /**
@@ -61,27 +136,80 @@ final class RubyPairing {
         }
     }
 
+    /** A paired position, either a normal column or the whitespace after it. 일반 열 또는 그 뒤 공백을 가리키는 대응 위치. */
+    static final class Column {
+        /** The index among normal units. 일반 단위 사이에서의 순서. */
+        final int ordinal;
+        /** True for the whitespace after this index. 이 순서의 단위 뒤 공백이면 true. */
+        final boolean whitespace;
+
+        /**
+         * Records a position among the units. 단위 사이의 위치를 기록한다.
+         * @param ordinal index of this or the preceding normal unit / 이 열 또는 앞 일반 단위의 순서
+         * @param whitespace true for the space after that unit / 해당 단위 뒤 공백이면 true
+         */
+        Column(int ordinal, boolean whitespace) {
+            this.ordinal = ordinal;
+            this.whitespace = whitespace;
+        }
+    }
+
     /** Bases and successive annotation levels paired by their ordinal within a segment. 세그먼트에서 순서로 대응하는 기반과 여러 주석 수준. */
     static final class Segment {
         /** The ordered bases, including anonymous empty bases for excess annotations. 기반 순서. 남는 주석에 대응하는 익명 빈 기반을 포함한다. */
-        final List<Unit> bases = new ArrayList<Unit>();
+        final Level bases;
         /** The annotation rows, each with a unit per column or a single spanning unit. 열당 하나의 주석 또는 여러 열을 덮는 주석 하나가 있는 수준 목록. */
         final List<Level> levels = new ArrayList<Level>();
         /** Whether any annotation in this segment covers all of its bases. 세그먼트의 모든 기반에 걸친 주석이 있는지 여부. */
         boolean spans;
+        /** True when the segment is inter-segment whitespace. 세그먼트 자체가 세그먼트 사이 공백이면 true. */
+        boolean interSegmentSpace;
+        /** Paired positions including matching whitespace across levels. 수준 사이의 공백 대응을 포함한 열 위치. */
+        final List<Column> columns = new ArrayList<Column>();
+
+        /**
+         * Starts a segment with the given base level. 지정한 기반 수준으로 세그먼트를 시작한다.
+         * @param owner the base level's element or the ruby container / 기반 수준 요소 또는 루비 컨테이너
+         */
+        Segment(Element owner) {
+            bases = new Level(owner);
+        }
 
         /** Pads missing bases and records whether an anonymous annotation spans the segment. 빠진 기반을 채우고 세그먼트에 걸치는 익명 주석이 있는지 기록한다. */
         void pair() {
-            int count = bases.size();
+            int count = bases.units.size();
             // 기반보다 주석이 많을 때 대응할 수 있도록 가장 긴 수준의 길이까지 확보한다.
             for (Level level : levels) {
                 count = Math.max(count, level.units.size());
                 spans |= level.spans();
             }
-            // 원본 기반이 부족한 열은 익명 빈 기반으로 남긴다.
-            while (bases.size() < count) {
-                bases.add(null);
+            // 대응 열 사이에 어느 수준이라도 공백이 있으면 별도 열로 만들며 일반 단위의 순서는 그대로 둔다.
+            for (int i = 0; i < count; i++) {
+                columns.add(new Column(i, false));
+                if (hasSpaceAfter(i)) {
+                    columns.add(new Column(i, true));
+                }
             }
+        }
+
+        /**
+         * Tells whether any level supplies whitespace after the given normal column.
+         * 지정한 일반 열 뒤에 어느 수준에서든 공백을 제공하는지 확인한다.
+         * @param ordinal the normal column index / 일반 열 순서
+         * @return true if a whitespace column is needed / 공백 열이 필요하면 true
+         */
+        private boolean hasSpaceAfter(int ordinal) {
+            Integer key = Integer.valueOf(ordinal);
+            if (bases.spaces.containsKey(key)) {
+                return true;
+            }
+            // 기반에 공백이 없더라도 주석 수준의 공백을 같은 열 위치에 대응시킨다.
+            for (Level level : levels) {
+                if (level.spaces.containsKey(key)) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -106,32 +234,59 @@ final class RubyPairing {
     List<Segment> segments(Element ruby, int depth) {
         List<Unit> units = units(ruby, depth);
         List<Segment> result = new ArrayList<Segment>();
-        Segment segment = new Segment();
-        List<Unit> annotations = null;
+        Segment segment = new Segment(ruby);
+        Level annotations = null;
         // 연속된 기반과 rt를 각각 묶으며 명시적 수준 컨테이너는 각각 독립된 묶음을 만든다.
-        for (Unit unit : units) {
+        for (int i = 0; i < units.size(); i++) {
+            Unit unit = units.get(i);
             String role = role(unit.element);
+            if (unit.whitespace && i > 0 && i + 1 < units.size()) {
+                String previous = role(units.get(i - 1).element);
+                String next = role(units.get(i + 1).element);
+                // 수준 사이의 들여쓰기는 버리고 같은 수준 안의 공백만 단위 뒤에 둔다.
+                if ("ruby-text-container".equals(next) || ("ruby-text".equals(next) && !"ruby-text".equals(previous))) {
+                    continue;
+                }
+                if (annotations != null && "ruby-text".equals(next)) {
+                    annotations.add(unit);
+                } else if ("ruby-base-container".equals(previous) || "ruby-base-container".equals(next) || !segment.levels.isEmpty()) {
+                    // 세그먼트 경계의 공백은 어느 쪽 주석 수준에도 속하지 않는다.
+                    append(result, segment);
+                    Segment space = new Segment(ruby);
+                    space.interSegmentSpace = true;
+                    space.bases.add(unit);
+                    append(result, space);
+                    segment = new Segment(ruby);
+                    annotations = null;
+                } else {
+                    segment.bases.add(unit);
+                }
+                continue;
+            }
             if ("ruby-text".equals(role)) {
                 if (annotations == null) {
-                    annotations = new ArrayList<Unit>();
-                    segment.levels.add(new Level(ruby, annotations));
+                    annotations = new Level(ruby);
+                    segment.levels.add(annotations);
                 }
                 annotations.add(unit);
                 continue;
             }
             annotations = null;
             if ("ruby-text-container".equals(role)) {
-                segment.levels.add(new Level(unit.element, units(unit.element, depth + 1)));
+                Level level = new Level(unit.element);
+                addUnits(level, unit.element, depth + 1);
+                segment.levels.add(level);
                 continue;
             }
             // 주석 다음의 기반, 명시적 기반 컨테이너, 또는 명시적 기반 컨테이너 다음의 기반은 새 세그먼트를 시작한다.
-            if (!segment.levels.isEmpty() || (!segment.bases.isEmpty() && ("ruby-base-container".equals(role)
-                    || segment.bases.get(0).container != ruby))) {
+            if (!segment.levels.isEmpty() || (!segment.bases.units.isEmpty() && ("ruby-base-container".equals(role)
+                    || segment.bases.container != ruby))) {
                 append(result, segment);
-                segment = new Segment();
+                segment = new Segment(ruby);
             }
             if ("ruby-base-container".equals(role)) {
-                segment.bases.addAll(units(unit.element, depth + 1));
+                segment = new Segment(unit.element);
+                addUnits(segment.bases, unit.element, depth + 1);
             } else {
                 segment.bases.add(unit);
             }
@@ -147,8 +302,21 @@ final class RubyPairing {
      */
     private static void append(List<Segment> result, Segment segment) {
         segment.pair();
-        if (!segment.bases.isEmpty()) {
+        if (!segment.columns.isEmpty()) {
             result.add(segment);
+        }
+    }
+
+    /**
+     * Collects the units of an explicit base or annotation level. 명시적 기반 또는 주석 수준의 단위를 모은다.
+     * @param level the target level / 대상 수준
+     * @param element the explicit container / 명시적 컨테이너
+     * @param depth the current box depth / 현재 상자 깊이
+     */
+    private void addUnits(Level level, Element element, int depth) {
+        // 일반 단위와 그 사이의 공백을 구분하여 해당 수준에 넣는다.
+        for (Unit unit : units(element, depth)) {
+            level.add(unit);
         }
     }
 
@@ -173,16 +341,56 @@ final class RubyPairing {
                 anonymous.add(node);
                 continue;
             }
-            if (!blank(anonymous)) {
-                units.add(new Unit(null, container, anonymous));
-            }
+            addAnonymous(units, container, anonymous);
             anonymous = new ArrayList<Node>();
             units.add(new Unit(element, container, null));
         }
-        if (!blank(anonymous)) {
-            units.add(new Unit(null, container, anonymous));
+        addAnonymous(units, container, anonymous);
+        // 수준의 앞뒤 공백은 안쪽의 다른 단위가 있을 때 버린다.
+        if (units.size() > 1 && units.get(units.size() - 1).whitespace) {
+            units.remove(units.size() - 1);
+        }
+        if (units.size() > 1 && units.get(0).whitespace) {
+            units.remove(0);
         }
         return units;
+    }
+
+    /**
+     * Adds an anonymous unit and separates its leading inter-segment whitespace when it follows an annotation level.
+     * 주석 수준을 뒤따르는 익명 단위를 더할 때 앞쪽의 세그먼트 사이 공백을 분리한다.
+     * @param units the destination / 결과 목록
+     * @param container the owner of the anonymous unit / 익명 단위의 부모
+     * @param nodes the original inline run / 원본 인라인 묶음
+     */
+    private void addAnonymous(List<Unit> units, Element container, List<Node> nodes) {
+        if (nodes.isEmpty()) {
+            return;
+        }
+        Unit anonymous = new Unit(null, container, nodes);
+        String previous = units.isEmpty() ? "" : role(units.get(units.size() - 1).element);
+        if (!anonymous.whitespace && "ruby".equals(role(container)) && ("ruby-text".equals(previous) || "ruby-text-container".equals(previous))) {
+            // 주석 뒤의 텍스트 시작에서 공백만 찾되 같은 원본 텍스트 노드의 위치를 보존한다.
+            for (int i = 0; i < nodes.size(); i++) {
+                Node node = nodes.get(i);
+                String text = node instanceof Text ? ((Text) node).getData() : "";
+                int start = 0;
+                // 이 노드의 공백으로 된 접두사를 찾는다.
+                while (start < text.length() && BoxBuilder.isDocumentWhitespace(text.charAt(start))) {
+                    start++;
+                }
+                if (node instanceof Text && start == text.length()) {
+                    continue;
+                }
+                if (i > 0 || start > 0) {
+                    int gapEnd = i + (start > 0 ? 1 : 0);
+                    units.add(new Unit(null, container, nodes.subList(0, gapEnd), 0, start > 0 ? start : -1, true));
+                    anonymous = new Unit(null, container, nodes.subList(i, nodes.size()), start, -1, false);
+                }
+                break;
+            }
+        }
+        units.add(anonymous);
     }
 
     /**
