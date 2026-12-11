@@ -353,10 +353,24 @@ public final class AvifDecoder implements ImageDecoder {
                 }
             }
         }
-        int[] argb = AvifColor.toArgb(pic, alpha, premultiplied);
-        // 색 프로파일이나 코드 값이 sRGB 가 아니면 알파를 미리 곱하지 않은 픽셀을 sRGB 로 바꾼다(회전과 오려내기 전에 한 번).
-        colorProfile(pic).convert(argb);
+        int[] argb = toDisplayPixels(pic, alpha, premultiplied);
         return transformed(c, primary, argb, new int[] { pic.width, pic.height }, limits);
+    }
+
+    /**
+     * Converts an AV1 picture from the coded color space to straight sRGB pixels.
+     * <p>
+     * AV1 화면을 부호화 색 공간에서 알파를 미리 곱하지 않은 sRGB 화소로 변환한다.
+     * @param picture luma and chroma planes / 휘도와 색차 평면
+     * @param alpha optional alpha plane / 선택적 알파 평면
+     * @param premultiplied whether color samples are premultiplied / 색에 알파가 미리 곱해졌는지 여부
+     * @return the sRGB pixels / sRGB 화소
+     * @throws MediaException if the color format is unsupported / 색상 형식이 미지원이면
+     */
+    static int[] toDisplayPixels(Av1Picture picture, Av1Picture alpha, boolean premultiplied) throws MediaException {
+        int[] argb = AvifColor.toArgb(picture, alpha, premultiplied);
+        colorProfile(picture).convert(argb);
+        return argb;
     }
 
     /**

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P34-02-b AV1 WebM CPU 복호와 탐색 (2026-12-11) ===
+현재 작업 번호: P34-02-b 완료. P34-02 및 P34-03 진행 중.
+완료한 내용: 별도 video 모듈에서 WebM의 AV1 시간 단위를 순수 Java로 복호한다. 컨테이너 시각과 키 플래그를 이용해 프레임을 표시하고 탐색 시 참조 상태를 복원한다.
+변경 파일: pom.xml, video/, Av1Decoder, Av1VideoFrames, AvifDecoder, SourceCheck, AGENTS.md, docs/{FEATURE_MATRIX,ARCHITECTURE,PROGRESS}.md, docs/progress/video.md.
+검증 결과: JRE 6u45 Maven WebM 회귀 17건과 영상 시험 3건 통과. libdav1d의 65개 표시 프레임과 임의 탐색을 비교하고 손상 OBU를 거부했다. 참조 도구에서 숨은 프레임 22개를 확인했다.
+미해결 사항: VP9 CPU 디코더, HTMLVideoElement와 Swing의 재생 경로, 동기화 및 전체 패키지 검증.
+다음 작업 번호: P34-03-a의 AV1 연동 및 P34-02-c의 VP9.
+
 === P34-02-a WebM 영상 패킷 색인 (2026-12-11) ===
 현재 작업 번호: P34-02-a 완료.
 완료한 내용: 기존 EBML 판독기에서 영상 패킷의 바이트 범위, 타임스탬프, 기본 길이와 키 프레임 플래그를 읽는다. 영상 색인에서 트랙·패킷 수를 제한하고 잘린 요소·시각 오버플로를 거부한다.

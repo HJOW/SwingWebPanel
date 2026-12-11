@@ -66,6 +66,12 @@ final class Av1Decoder {
      */
     private final DecodeLimits limits;
 
+    /** Enforces WebM temporal units and the supported video profile. / WebM 시간 단위와 지원 영상 프로파일을 확인한다. */
+    private final boolean video;
+
+    /** Number of frame headers seen in the current WebM block. / 현재 WebM 블록에서 읽은 프레임 헤더 수. */
+    private int videoFrames;
+
     /**
      * The reference frame store: eight slots (null for an empty slot).
      * <p>
@@ -186,7 +192,19 @@ final class Av1Decoder {
      * @param limits the limits / 제한
      */
     Av1Decoder(DecodeLimits limits) {
+        this(limits, false);
+    }
+
+    /**
+     * Creates a decoder for still images, image sequences or bounded WebM temporal units.
+     * <p>
+     * 정지 이미지, 이미지 시퀀스 또는 제한된 WebM 시간 단위의 디코더를 만든다.
+     * @param limits the limits / 제한
+     * @param video whether each decode call is one complete WebM block / 각 복호 호출이 완전한 WebM 블록이면 true
+     */
+    Av1Decoder(DecodeLimits limits, boolean video) {
         this.limits = limits;
+        this.video = video;
     }
 
     /**
@@ -322,7 +340,12 @@ final class Av1Decoder {
         outputs.clear();
         outputLayers.clear();
         seenFrameHeader = false;
+        videoFrames = 0;
         parseObus(data, offset, length, false);
+        // 영상 블록 내 프레임이 잘렸거나 표시 시각 하나에 화면이 여럿이면 거부한다.
+        if (video && (frame != null || videoFrames == 0 || outputs.size() > 1)) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "AV1: invalid WebM temporal unit");
+        }
         return new ArrayList<Av1Picture>(outputs);
     }
 
@@ -346,6 +369,10 @@ final class Av1Decoder {
                 throw new MediaException(MediaException.Kind.CANCELLED, "AV1: decoding was cancelled");
             }
             int h = data[pos++] & 0xFF;
+            // 영상 저오버헤드 비트스트림에서 예약 비트는 0이어야 한다.
+            if (video && (h & 0x81) != 0) {
+                throw new MediaException(MediaException.Kind.CORRUPT, "AV1: invalid OBU header");
+            }
             int type = (h >> 3) & 15;
             boolean ext = (h & 4) != 0;
             boolean hasSize = (h & 2) != 0;
@@ -356,6 +383,9 @@ final class Av1Decoder {
                     throw new MediaException(MediaException.Kind.CORRUPT, "AV1: truncated OBU extension");
                 }
                 int e = data[pos++] & 0xFF;
+                if (video && (e & 7) != 0) {
+                    throw new MediaException(MediaException.Kind.CORRUPT, "AV1: invalid OBU extension");
+                }
                 obuTemporalId = e >> 5;
                 obuSpatialId = (e >> 3) & 3;
             }
@@ -383,6 +413,11 @@ final class Av1Decoder {
             }
             if (type == OBU_SEQUENCE_HEADER) {
                 seq = Av1Sequence.parse(new Av1BitReader(data, payload, payloadEnd - payload));
+                // 재생 대상 밖인 프로파일과 HDR 전달 특성은 타일 버퍼를 할당하기 전에 거부한다.
+                if (video && (seq.profile != 0 || seq.bitDepth != 8 || seq.operatingPointsCntMinus1 != 0
+                        || seq.operatingPointIdc[0] != 0 || seq.transferCharacteristics == 16 || seq.transferCharacteristics == 18)) {
+                    throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "AV1: video requires single-layer Main 8-bit SDR");
+                }
                 if (operatingPoint > seq.operatingPointsCntMinus1) {
                     throw new MediaException(MediaException.Kind.CORRUPT, "AV1: the operating point " + operatingPoint + " does not exist (the sequence has "
                             + (seq.operatingPointsCntMinus1 + 1) + ")");
@@ -432,6 +467,15 @@ final class Av1Decoder {
      * @throws MediaException CORRUPT, UNSUPPORTED_FORMAT or TOO_LARGE / CORRUPT, UNSUPPORTED_FORMAT 또는 TOO_LARGE
      */
     private void frameHeader(Av1BitReader r) throws MediaException {
+        // 한 블록에 포함된 숨은 프레임 수에도 상한을 둔다.
+        if (video) {
+            if (frame != null) {
+                throw new MediaException(MediaException.Kind.CORRUPT, "AV1: incomplete frame before next header");
+            }
+            if (++videoFrames > 8) {
+                throw new MediaException(MediaException.Kind.TOO_LARGE, "AV1: too many frames in a WebM block");
+            }
+        }
         if (seq == null) {
             throw new MediaException(MediaException.Kind.CORRUPT, "AV1: a frame header appears before the sequence header");
         }
@@ -513,7 +557,7 @@ final class Av1Decoder {
         r.byteAlign();
         int pos = (int) (r.position() >> 3);
         int end = offset + size;
-        if (tgEnd >= numTiles || tgStart > tgEnd) {
+        if (tgEnd >= numTiles || tgStart > tgEnd || (video && tgStart != tilesDecoded)) {
             throw new MediaException(MediaException.Kind.CORRUPT, "AV1: invalid tile group range");
         }
         // 타일 그룹의 타일을 순서대로 디코딩한다. 마지막 타일을 제외하면 앞에 크기가 있다.
@@ -535,7 +579,7 @@ final class Av1Decoder {
                 tileSize = (int) (v + 1);
                 pos += hdr.tileSizeBytes;
             }
-            if (tileSize < 0 || pos + tileSize > end) {
+            if (tileSize < (video ? 1 : 0) || tileSize > end - pos) {
                 throw new MediaException(MediaException.Kind.CORRUPT, "AV1: the tile exceeds the tile group");
             }
             Av1Cdfs tileCdfs = frameCdfs.copy();

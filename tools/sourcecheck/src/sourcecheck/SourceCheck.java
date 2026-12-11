@@ -123,7 +123,7 @@ public final class SourceCheck {
             return SelfTest.run(out, err);
         }
         if (paths.isEmpty()) {
-            paths.addAll(Arrays.asList("browser", "engine", "tls13", "examples", "desktopapp", "tools", "scripts", "docs", "AGENTS.md", "build.sh", "build.bat", "test.sh", "test.bat"));
+            paths.addAll(Arrays.asList("browser", "engine", "tls13", "video", "examples", "desktopapp", "tools", "scripts", "docs", "AGENTS.md", "build.sh", "build.bat", "test.sh", "test.bat"));
         }
         List<File> files = new ArrayList<File>();
         // 지정한 경로(파일 또는 디렉터리)마다 검사 대상 파일을 모은다.
@@ -202,7 +202,8 @@ public final class SourceCheck {
             return;
         }
         // 시험 입력 자료는 의도적으로 다른 인코딩일 수 있어 내용 검사를 하지 않는다.
-        if (path.startsWith("browser/src/test/resources/") || path.startsWith("engine/src/test/resources/") || path.startsWith("tls13/src/test/resources/")) {
+        if (path.startsWith("browser/src/test/resources/") || path.startsWith("engine/src/test/resources/")
+                || path.startsWith("tls13/src/test/resources/") || path.startsWith("video/src/test/resources/")) {
             return;
         }
         if (!"java".equals(ext) && !"md".equals(ext) && !"sh".equals(ext) && !"bat".equals(ext)) {
