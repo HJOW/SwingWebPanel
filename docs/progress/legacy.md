@@ -86,6 +86,12 @@ JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통
 - 시험: `LegacyFormCompatTest` 7(Document 폼 컬렉션, Document 이름 프로퍼티, 라이브와 가리지 않음, 컨트롤 name/id, window 이름 접근, input type, isindex) + `ImageButtonIntegrationTest` 2. JS 전체(`org.duckdns.hjow.swingwebpanel.js`) 943건 통과(전역 객체 변경 후).
 - 한계: **`input type=image` 의 `src` 그림을 읽지도 그리지도 않는다**(`ImageLoads` 가 `img` 만 추적하고 `ControlPainter` 가 이미지 버튼을 대체 텍스트 단추로 그린다). 좌표 제출은 클릭의 `offsetX/offsetY` 를 쓴다. `document.all`, `document.layers`, `window.event` 같은 IE/Netscape 비표준은 없다.
 
+### P35-07-a dialog.requestClose와 closedBy (2026-12-12)
+
+HTML Living Standard §4.11.4의 `requestClose()`와 `closedBy`를 적용했다. `requestClose()`의 `cancel`이 취소되면 기존 열림과 반환값을 유지한다. 취소되지 않으면 직접 `close()`와 같은 반환값·닫기 경로를 사용한다. 닫기 요청은 `closedby`의 사용자 조작 정책과 관계없이 작동한다. 계산된 `closedBy`의 기본값은 모달에서 `closerequest`, 비모달에서 `none`이다. [HTMLDialogElement](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-dialog-element)
+
+JRE 6u45에서 `ElementStatesTest` 12건이 통과했다. 같은 대화상자에서 이미 `cancel`을 처리 중인 경우, 닫힌 대화상자, 속성 값의 대소문자와 모달 기본값을 검증했다.
+
 ### P35-06-b details ToggleEvent (2026-12-12)
 
 HTML Living Standard §4.11.1 및 §6.5.1의 이벤트와 사전을 적용했다. 2026-12-12에 `tools/webfetch`로 조회했으며 두 문서의 서버 수정 시각은 2026-12-11 13:22:14 UTC였다. [details 알림 절차](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-details-element) · [ToggleEvent](https://html.spec.whatwg.org/multipage/interaction.html#toggleevent)

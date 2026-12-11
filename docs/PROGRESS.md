@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-07-a dialog.requestClose와 closedBy (2026-12-12) ===
+현재 작업 번호: P35-07-a 완료.
+완료한 내용: requestClose가 취소할 수 있는 신뢰 cancel을 전달한 뒤 공통 close 경로를 이용한다. 반환값과 비동기 close 알림을 처리한다. closedBy는 작성자 값을 반영하고 모달·비모달의 계산 기본값을 반환한다.
+변경 파일: ElementStates, ElementStatesTest, 기능·진행 문서.
+검증 결과: JDK/JRE 6u45의 ElementStatesTest 12건 및 Java 소스 검사 2개 파일 통과.
+미해결 사항: 사용자 Escape·바깥 클릭, 모달 외부의 입력·포커스 및 전환 이벤트.
+다음 작업 번호: P35-07-b1.
+
 === P35-06-b details ToggleEvent 상태와 합치기 (2026-12-12) ===
 현재 작업 번호: P35-06-b 및 P35-06 완료.
 완료한 내용: details 열림이 바뀌면 ToggleEvent에 첫 이전 상태와 마지막 상태를 담는다. 같은 요소의 예약은 갱신해 순서를 유지한다. 분리한 요소의 알림과 리스너 안의 새로운 전환, JS 생성자와 초기화 사전을 지원한다.
@@ -3219,6 +3227,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-07-a dialog.requestClose와 closedBy
+
+- 계산된 닫기 정책, 취소, 반환값 및 close 태스크를 JRE 6u45에서 확인했다. [상세 결과](progress/legacy.md#p35-07-a-dialogrequestclose와-closedby-2026-12-12)
 
 ### 2026-12-12 · P35-06-b details ToggleEvent
 

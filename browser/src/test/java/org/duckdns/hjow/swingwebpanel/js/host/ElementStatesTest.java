@@ -68,6 +68,38 @@ public class ElementStatesTest {
                 "close without an argument keeps the value");
     }
 
+    /** Reads the computed close policy and reflects the author value. / 계산된 닫기 정책을 읽고 작성자 값을 반영한다. */
+    public void testDialogClosedBy() {
+        PageFixture f = new PageFixture().load("<dialog id=d></dialog>");
+        Check.equal("none", f.scripts.evaluate("var d=document.getElementById('d');d.show();d.closedBy", "t"), "non-modal auto policy");
+        Check.equal("any,ANY", f.scripts.evaluate("d.closedBy='ANY';[d.closedBy,d.getAttribute('closedby')].join(',')", "t"),
+                "valid keyword is canonical and the authored string is reflected");
+        Check.equal("closerequest", f.scripts.evaluate("d.close();d.closedBy='invalid';d.showModal();d.closedBy", "t"),
+                "modal auto policy");
+        Check.equal("none", f.scripts.evaluate("d.closedBy='none';d.closedBy", "t"), "explicit policy overrides modal default");
+    }
+
+    /** Tests the cancelable step, argument and close-task delivery of requestClose. / requestClose의 취소 단계, 인수와 close 태스크를 검증한다. */
+    public void testDialogRequestCloseAndCancellation() {
+        PageFixture f = new PageFixture().load("<dialog id=d closedby=none></dialog>");
+        String init = "var d=document.getElementById('d'),calls=[],block=true;"
+                + "d.oncancel=function(e){calls.push('cancel:'+e.cancelable+':'+e.bubbles+':'+e.isTrusted);"
+                + "if(block){d.requestClose('nested');e.preventDefault();}};"
+                + "d.onclose=function(){calls.push('close')};d.returnValue='old';d.showModal();";
+        f.scripts.evaluate(init, "t");
+        Check.equal("true,old,cancel:true:false:true", f.scripts.evaluate(
+                "d.requestClose('blocked');[d.open,d.returnValue,calls.join('|')].join(',')", "t"),
+                "cancelling prevents close and a nested request does not fire again");
+        f.advance(1);
+        Check.equal("false,result,cancel:true:false:true|cancel:true:false:true", f.scripts.evaluate(
+                "block=false;d.requestClose('result');[d.open,d.returnValue,calls.join('|')].join(',')", "t"),
+                "requestClose honors the return value and ignores the user dismissal policy");
+        f.advance(1);
+        Check.equal("cancel:true:false:true|cancel:true:false:true|close", f.scripts.evaluate("d.requestClose('unused');calls.join('|')", "t"),
+                "close was delivered once in a task and a closed dialog ignores the request");
+        Check.equal("result", f.scripts.evaluate("d.returnValue", "t"), "closed dialog kept its return value");
+    }
+
     /** Replaces queued tasks while retaining the first old state of each details element. / 태스크를 합치며 각 details의 처음 상태를 유지한다. */
     public void testDetailsToggleCoalescingAndOrder() {
         PageFixture f = new PageFixture().load("<details id=a></details><details id=b></details>");

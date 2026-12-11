@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.lang.ref.WeakReference;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -84,6 +85,9 @@ final class ElementStates {
      * <code>showModal()</code> 로 열었고 아직 열려 있는 대화상자.
      */
     private final Set<Element> modals = Collections.newSetFromMap(new WeakHashMap<Element, Boolean>());
+
+    /** Dialogs whose cancel listeners are running. / cancel 리스너를 실행 중인 대화상자. */
+    private final Set<Element> requestingClose = Collections.newSetFromMap(new WeakHashMap<Element, Boolean>());
 
     /** Pending toggle task for each details element. / 각 details 요소의 아직 처리되지 않은 toggle 태스크. */
     private final Map<Element, PendingToggle> toggles = new WeakHashMap<Element, PendingToggle>();
@@ -353,6 +357,73 @@ final class ElementStates {
         }, 0);
     }
 
+    /** Gets the computed close policy, including the modal default. / 모달 기본값을 포함한 닫기 정책을 구한다.
+     * @param dialog HTML dialog / HTML 대화상자
+     * @return any, closerequest or none / any, closerequest, none 중 하나 */
+    private static String closedBy(Element dialog) {
+        String value = dialog.getAttributeNS(null, "closedby");
+        if (value != null) {
+            String keyword = value.toLowerCase(Locale.ENGLISH);
+            if ("any".equals(keyword) || "closerequest".equals(keyword) || "none".equals(keyword)) {
+                return keyword;
+            }
+        }
+        return dialog.getOwnerDocument().isInTopLayer(dialog) ? "closerequest" : "none";
+    }
+
+    /** Checks the receiver of the dialog API. / 대화상자 API의 수신자를 검사한다.
+     * @param self script receiver / 스크립트 수신자
+     * @return the HTML dialog / HTML 대화상자 */
+    private static Element dialog(JsValue self) {
+        Element element = element(self);
+        if (!"dialog".equals(element.getLocalName()) || !org.duckdns.hjow.swingwebpanel.dom.Namespaces.HTML.equals(element.getNamespaceURI())) {
+            throw JsException.typeError("The receiver is not an HTMLDialogElement.");
+        }
+        return element;
+    }
+
+    /** Converts the optional closing result on method entry. / 메서드 진입 때 선택 반환값을 변환한다.
+     * @param args script arguments / 스크립트 인수
+     * @return the string, or null for an omitted value / 문자열. 생략하면 null */
+    private static String closeResult(JsValue[] args) {
+        return args.length == 0 || args[0].isUndefined() ? null : Ops.toString(args[0]);
+    }
+
+    /** Closes a dialog and queues its notification. / 대화상자를 닫고 알림을 예약한다.
+     * @param dialog the HTML dialog / HTML 대화상자
+     * @param result a new return value or null / 새 반환값 또는 null */
+    private void closeDialog(Element dialog, String result) {
+        if (!dialog.hasAttributeNS(null, "open")) {
+            return;
+        }
+        // open 변경을 관찰하는 스타일이 닫힌 최상위 계층 상태를 읽도록 먼저 계층을 바꾼다.
+        dialog.getOwnerDocument().removeFromTopLayer(dialog);
+        dialog.removeAttributeNS(null, "open");
+        modals.remove(dialog);
+        if (result != null) {
+            returnValues.put(dialog, result);
+        }
+        queueClose(dialog);
+    }
+
+    /** Dispatches the cancelable close request before closing a connected dialog. / 연결된 대화상자를 닫기 전에 취소 가능한 요청을 전달한다.
+     * @param dialog HTML dialog / HTML 대화상자
+     * @param result a new return value or null / 새 반환값 또는 null */
+    private void requestDialogClose(Element dialog, String result) {
+        if (!dialog.isConnected() || !dialog.hasAttributeNS(null, "open") || !requestingClose.add(dialog)) {
+            return;
+        }
+        boolean accepted;
+        try {
+            accepted = page.dispatchTrustedEvent(dialog, new Event("cancel", false, true));
+        } finally {
+            requestingClose.remove(dialog);
+        }
+        if (accepted) {
+            closeDialog(dialog, result);
+        }
+    }
+
     /**
      * Installs the members of <code>HTMLDialogElement</code>.
      * <p>
@@ -360,6 +431,26 @@ final class ElementStates {
      */
     private void installDialog() {
         JsObject proto = page.getBridge().getInterface("HTMLDialogElement").getPrototype();
+        accessor(proto, "closedBy", new NativeFunction.Call() {
+            /** Reads the computed closing keyword. / 계산된 닫기 키워드를 읽는다.
+             * @param realm script realm / 스크립트 렐름
+             * @param self receiver / 수신자
+             * @param args arguments / 인수
+             * @return closing keyword / 닫기 키워드 */
+            public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
+                return Js.str(closedBy(dialog(self)));
+            }
+        }, new NativeFunction.Call() {
+            /** Reflects the assigned string to the closedby attribute. / 대입한 문자열을 closedby 속성에 반영한다.
+             * @param realm script realm / 스크립트 렐름
+             * @param self receiver / 수신자
+             * @param args assigned value / 대입한 값
+             * @return undefined / undefined */
+            public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
+                dialog(self).setAttribute("closedby", Ops.toString(Js.arg(args, 0)));
+                return Js.UNDEFINED;
+            }
+        });
         accessor(proto, "returnValue", new NativeFunction.Call() {
             /**
              * Reads the return value.
@@ -449,19 +540,18 @@ final class ElementStates {
              * @return undefined / undefined
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                Element d = element(self);
-                // 열려 있지 않으면 아무것도 하지 않는다.
-                if (!d.hasAttribute("open")) {
-                    return Js.UNDEFINED;
-                }
-                // 최상위 계층에서 먼저 빼서 open 속성의 변경으로 다시 계산하는 스타일이 :modal 이 아님을 보게 한다.
-                d.getOwnerDocument().removeFromTopLayer(d);
-                d.removeAttribute("open");
-                modals.remove(d);
-                if (args.length > 0 && !args[0].isUndefined()) {
-                    returnValues.put(d, Ops.toString(args[0]));
-                }
-                queueClose(d);
+                closeDialog(dialog(self), closeResult(args));
+                return Js.UNDEFINED;
+            }
+        });
+        method(proto, "requestClose", 0, new NativeFunction.Call() {
+            /** Requests closing explicitly, independent of the user dismissal policy. / 사용자 닫기 정책과 관계없이 명시적으로 닫기를 요청한다.
+             * @param realm script realm / 스크립트 렐름
+             * @param self receiver / 수신자
+             * @param args optional return value / 선택 반환값
+             * @return undefined / undefined */
+            public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
+                requestDialogClose(dialog(self), closeResult(args));
                 return Js.UNDEFINED;
             }
         });
