@@ -188,6 +188,36 @@ public final class Vp9PacketTest {
         Check.equal(100, Vp9DefaultProbabilities.newContext()[0] & 255, "context mutation is local");
     }
 
+    /** Checks partition contexts, cropped edge choices and the intra mode tree.
+     * 분할 문맥, 화면 끝에서의 분할 선택과 인트라 모드 트리를 확인한다.
+     * @throws Exception on a malformed tile / 타일이 잘못되었으면
+     */
+    public void testTileModeTrees() throws Exception {
+        Check.equal(Vp9TileSyntax.Partition.SPLIT, tileSyntax(100, true).partition(12, true, true),
+                "key-frame root using fixed probabilities");
+        Check.equal(Vp9TileSyntax.Partition.NONE, tileSyntax(100, false).partition(12, true, true),
+                "inter-frame root using the current context");
+        Check.equal(Vp9TileSyntax.Partition.HORIZONTAL, tileSyntax(0, true).partition(12, false, true), "bottom edge");
+        Check.equal(Vp9TileSyntax.Partition.VERTICAL, tileSyntax(0, true).partition(12, true, false), "right edge");
+        Check.equal(Vp9TileSyntax.Partition.SPLIT, tileSyntax(0, true).partition(12, false, false), "bottom-right corner");
+        Check.equal(0, tileSyntax(0, true).lumaMode(0, 0, 0), "key DC luma mode");
+        Check.equal(9, tileSyntax(70, true).lumaMode(0, 0, 0), "key true-motion luma mode");
+        Check.equal(0, tileSyntax(0, false).lumaMode(0, 0, 3), "inter frame's intra DC luma mode");
+        Check.equal(9, tileSyntax(74, true).chromaMode(0), "true-motion chroma after DC luma");
+    }
+
+    /** Starts a short partition with a fixed arithmetic code value.
+     * 고정 산술 코드 값으로 짧은 파티션을 시작한다.
+     * @param value first arithmetic byte / 첫 산술 바이트
+     * @param intra whether to use intra probabilities / 인트라 확률 사용 여부
+     * @return tile syntax reader / 타일 구문 판독기
+     * @throws MediaException for an invalid partition / 잘못된 파티션이면
+     */
+    private static Vp9TileSyntax tileSyntax(int value, boolean intra) throws MediaException {
+        byte[] partition = { (byte) value, 0, 0, 0 };
+        return new Vp9TileSyntax(new Vp9BoolDecoder(partition, 0, partition.length), intra, Vp9DefaultProbabilities.newContext());
+    }
+
     /** Reads a coded frame from a WebM packet range. / WebM 패킷 범위에서 부호화 프레임을 읽는다.
      * @param data whole container / 전체 컨테이너
      * @param track selected track / 선택한 트랙

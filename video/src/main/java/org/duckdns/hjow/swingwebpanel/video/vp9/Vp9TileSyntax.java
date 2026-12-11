@@ -1,0 +1,118 @@
+package org.duckdns.hjow.swingwebpanel.video.vp9;
+
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+
+/**
+ * Entropy syntax for the VP9 tile partition and intra prediction mode trees.
+ * The tile walker supplies neighbor contexts and frame boundaries.
+ * <p>
+ * VP9 타일의 분할 및 인트라 예측 모드 트리에 대한 엔트로피 구문.
+ * 타일 순회 코드가 이웃 문맥과 프레임 경계를 넘겨준다.
+ */
+final class Vp9TileSyntax {
+
+    /** Partition choices in VP9 syntax order. / VP9 구문 순서의 분할 선택. */
+    enum Partition {
+        /** Keep the block square. / 정사각형 블록을 유지한다. */
+        NONE,
+        /** Split into two horizontal parts. / 가로로 두 부분을 나눈다. */
+        HORIZONTAL,
+        /** Split into two vertical parts. / 세로로 두 부분을 나눈다. */
+        VERTICAL,
+        /** Split into four square parts. / 정사각형 네 부분으로 나눈다. */
+        SPLIT
+    }
+
+    /** Intra mode tree of section 9.3.1, with internal offsets and negated mode numbers.
+     * 9.3.1절의 인트라 모드 트리. 내부 노드는 오프셋으로 표시하고 끝 노드는 모드 번호에 음수 부호를 붙인다.
+     */
+    private static final int[] INTRA_TREE = {
+        0, 2, -9, 4, -1, 6, 8, 12, -2, 10, -4, -5, -3, 14, -8, 16, -6, -7
+    };
+
+    /** Arithmetic-coded tile data. / 산술 부호화 타일 데이터. */
+    private final Vp9BoolDecoder bits;
+    /** Whether to select the fixed intra-frame probabilities. / 인트라 고정 확률을 선택하는지 여부. */
+    private final boolean intra;
+    /** Current probability context updated by the compressed header. / 압축 헤더가 갱신한 현재 확률 문맥. */
+    private final byte[] probabilities;
+
+    /** Starts one tile with the frame's probability context. / 프레임 확률 문맥으로 타일 하나를 시작한다.
+     * @param bits the tile entropy reader / 타일 엔트로피 판독기
+     * @param intra whether the frame is intra-only / 인트라 전용 프레임인지 여부
+     * @param probabilities the compressed-header context / 압축 헤더 문맥
+     */
+    Vp9TileSyntax(Vp9BoolDecoder bits, boolean intra, byte[] probabilities) {
+        this.bits = bits;
+        this.intra = intra;
+        this.probabilities = probabilities;
+    }
+
+    /** Decodes the partition choice with the available halves of the block.
+     * 블록에서 사용할 수 있는 절반을 기준으로 분할 선택을 읽는다.
+     * @param context partition context, including block size and neighbors / 블록 크기와 이웃이 반영된 분할 문맥
+     * @param hasRows whether the lower half begins inside the frame / 아래쪽 절반이 프레임 안에서 시작하는지 여부
+     * @param hasCols whether the right half begins inside the frame / 오른쪽 절반이 프레임 안에서 시작하는지 여부
+     * @return decoded partition / 복호된 분할
+     * @throws MediaException on a truncated tile / 타일이 잘렸으면
+     */
+    Partition partition(int context, boolean hasRows, boolean hasCols) throws MediaException {
+        // 화면 경계에서는 두 자식 방향 중 허용되는 선택만 부호화한다.
+        if (!hasRows) {
+            return hasCols && partitionBit(context, 1) == 0 ? Partition.HORIZONTAL : Partition.SPLIT;
+        }
+        if (!hasCols) {
+            return partitionBit(context, 2) == 0 ? Partition.VERTICAL : Partition.SPLIT;
+        }
+        if (partitionBit(context, 0) == 0) {
+            return Partition.NONE;
+        }
+        if (partitionBit(context, 1) == 0) {
+            return Partition.HORIZONTAL;
+        }
+        return partitionBit(context, 2) == 0 ? Partition.VERTICAL : Partition.SPLIT;
+    }
+
+    /** Reads one branch of the partition tree. / 분할 트리 분기 하나를 읽는다.
+     * @param context partition context / 분할 문맥
+     * @param node probability node / 확률 노드
+     * @return decoded bit / 복호 비트
+     * @throws MediaException if the tile ends early / 타일이 잘렸으면
+     */
+    private int partitionBit(int context, int node) throws MediaException {
+        int probability = intra ? Vp9DefaultProbabilities.keyPartition(context, node)
+                : probabilities[Vp9CompressedHeader.PARTITION + context * 3 + node] & 255;
+        return bits.bit(probability);
+    }
+
+    /** Decodes an intra luma mode in a key frame or inter frame. / 키 또는 인터 프레임의 인트라 휘도 모드를 읽는다.
+     * @param above upper block's intra mode for a key frame / 키 프레임의 위 블록 인트라 모드
+     * @param left left block's intra mode for a key frame / 키 프레임의 왼쪽 블록 인트라 모드
+     * @param sizeGroup block size group for an inter frame / 인터 프레임의 블록 크기 그룹
+     * @return mode in VP9 enumeration order / VP9 열거 순서의 모드
+     * @throws MediaException if the tile is truncated / 타일이 잘렸으면
+     */
+    int lumaMode(int above, int left, int sizeGroup) throws MediaException {
+        int branch = 0;
+        do { // 잎 노드에 도달할 때까지 부호화한 예측 분기를 읽는다.
+            int node = branch >> 1;
+            int probability = intra ? Vp9DefaultProbabilities.keyLuma(above, left, node)
+                    : probabilities[Vp9CompressedHeader.LUMA_MODE + sizeGroup * 9 + node] & 255;
+            branch = INTRA_TREE[branch + bits.bit(probability)];
+        } while (branch > 0);
+        return -branch;
+    }
+
+    /** Decodes the chroma mode given the block's luma prediction. / 블록의 휘도 예측에 따라 색차 모드를 읽는다.
+     * @param luma the block's luma prediction mode / 블록의 휘도 예측 모드
+     * @return mode in VP9 enumeration order / VP9 열거 순서의 모드
+     * @throws MediaException if the tile is truncated / 타일이 잘렸으면
+     */
+    int chromaMode(int luma) throws MediaException {
+        int branch = 0;
+        do { // 색차는 대응하는 휘도 모드의 확률 표를 쓴다.
+            branch = INTRA_TREE[branch + bits.bit(Vp9DefaultProbabilities.chroma(intra, luma, branch >> 1))];
+        } while (branch > 0);
+        return -branch;
+    }
+}
