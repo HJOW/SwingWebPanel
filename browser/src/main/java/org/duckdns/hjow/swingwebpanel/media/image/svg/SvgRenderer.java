@@ -257,6 +257,42 @@ final class SvgRenderer {
     }
 
     /**
+     * Measures a graphical element in its own SVG coordinates.
+     * 그래픽 요소를 자체 SVG 좌표에서 측정한다.
+     * @param target element selected in the renderer tree / 렌더러 트리에서 선택한 요소
+     * @return the local object box, or null for empty geometry / 자체 객체 상자. 기하가 비어 있으면 null
+     * @throws MediaException if the renderer's measurement budget is exhausted / 렌더러의 측정 한도를 넘으면
+     */
+    Rectangle2D objectBounds(SvgElement target) throws MediaException {
+        vpW = doc.viewBox == null ? doc.getNaturalWidth() : doc.viewBox[2];
+        vpH = doc.viewBox == null ? doc.getNaturalHeight() : doc.viewBox[3];
+        List<SvgElement> ancestors = new ArrayList<SvgElement>();
+        // 대상에 이르는 경로를 모아 루트부터 상속 스타일을 계산한다.
+        for (SvgElement node = target; node != null; node = node.parent) {
+            ancestors.add(node);
+        }
+        SvgStyle style = new SvgStyle(vpW, vpH);
+        // 바깥 뷰포트에서 안쪽으로 이동하며 사용자 단위와 상속 스타일을 갱신한다.
+        for (int i = ancestors.size() - 1; i >= 0; i--) {
+            SvgElement node = ancestors.get(i);
+            style = new SvgStyle(style, node, vpW, vpH);
+            if (node != doc.root && node.is("svg")) {
+                // 중첩 SVG의 자손은 그 뷰포트의 사용자 단위로 해석한다.
+                double width = lengthAttr(node, "width", style, vpW, 0);
+                double height = lengthAttr(node, "height", style, vpH, 1);
+                double[] view = SvgImage.parseViewBoxValues(node.attr("viewBox"));
+                vpW = view == null ? width : view[2];
+                vpH = view == null ? height : view[3];
+            }
+        }
+        try {
+            return SvgBounds.bbox(this, target, style);
+        } catch (Abort abort) {
+            throw abort.media;
+        }
+    }
+
+    /**
      * Returns the limits of the run.
      * <p>
      * 이번 그리기의 제한을 반환한다.

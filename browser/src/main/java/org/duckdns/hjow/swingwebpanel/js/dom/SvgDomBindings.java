@@ -1,9 +1,12 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
 import java.lang.ref.WeakReference;
+import java.awt.geom.Rectangle2D;
 import java.util.Map;
 import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.DomException;
+import org.duckdns.hjow.swingwebpanel.dom.DomRect;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -13,12 +16,25 @@ import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgImage;
 
 /**
  * SVG DOM interfaces for inline, parsed and detached element trees.
  * 인라인·파싱·분리 요소 트리를 위한 SVG DOM 인터페이스이다.
  */
 final class SvgDomBindings {
+
+    /** Names of supported primitive geometry elements and their DOM interfaces. 지원하는 기본 도형과 해당 DOM 인터페이스의 이름. */
+    private static final String[][] SHAPES = {
+        {"rect", "SVGRectElement"}, {"circle", "SVGCircleElement"}, {"ellipse", "SVGEllipseElement"}, {"line", "SVGLineElement"},
+        {"polyline", "SVGPolylineElement"}, {"polygon", "SVGPolygonElement"}, {"path", "SVGPathElement"}
+    };
+    /** Group and other graphical element interfaces. 그룹과 기타 그래픽 요소의 인터페이스. */
+    private static final String[][] GRAPHICS = {
+        {"svg", "SVGSVGElement"}, {"g", "SVGGElement"}, {"a", "SVGAElement"}, {"switch", "SVGSwitchElement"},
+        {"use", "SVGUseElement"}, {"text", "SVGTextElement"}, {"image", "SVGImageElement"}
+    };
 
     /** Provides only static bindings. 정적 바인딩만 제공한다. */
     private SvgDomBindings() {
@@ -31,7 +47,20 @@ final class SvgDomBindings {
      * @return the interface name / 인터페이스 이름
      */
     static String elementInterface(Element element) {
-        return "svg".equals(element.getLocalName()) ? "SVGSVGElement" : "SVGElement";
+        String name = element.getLocalName();
+        // 그래픽 요소 이름은 SVG 대소문자 규칙에 따라 정확히 일치시킨다.
+        for (String[] entry : GRAPHICS) {
+            if (entry[0].equals(name)) {
+                return entry[1];
+            }
+        }
+        // 일반 그래픽 요소에 없으면 기하 도형 목록에서 같은 이름을 찾는다.
+        for (String[] entry : SHAPES) {
+            if (entry[0].equals(name)) {
+                return entry[1];
+            }
+        }
+        return "SVGElement";
     }
 
     /**
@@ -43,8 +72,12 @@ final class SvgDomBindings {
     static void install(final DomBridge bridge, HostEnvironment env) {
         JsRealm realm = bridge.getRealm();
         JsObject element = bridge.defineInterface("SVGElement", "Element", Element.class, new String[0]).getPrototype();
-        bridge.defineInterface("SVGGraphicsElement", "SVGElement", Element.class, new String[0]);
-        JsObject root = bridge.defineInterface("SVGSVGElement", "SVGGraphicsElement", Element.class, new String[0]).getPrototype();
+        JsObject graphics = bridge.defineInterface("SVGGraphicsElement", "SVGElement", Element.class, new String[0]).getPrototype();
+        bridge.defineInterface("SVGGeometryElement", "SVGGraphicsElement", Element.class, new String[0]);
+        installInterfaces(bridge, "SVGGraphicsElement", GRAPHICS);
+        installInterfaces(bridge, "SVGGeometryElement", SHAPES);
+        JsObject root = bridge.getInterface("SVGSVGElement").getPrototype();
+        installBounds(bridge, graphics);
         installViewBox(bridge, root);
         installLengths(bridge, root, env);
         element.defineAccessor("ownerSVGElement", realm.newFunction("get ownerSVGElement", 0, new NativeFunction.Call() {
@@ -82,6 +115,49 @@ final class SvgDomBindings {
                     }
                 }
                 return bridge.toJs(null);
+            }
+        }), true, true, true);
+    }
+
+    /**
+     * Installs element interfaces with a common parent prototype. 같은 상위 프로토타입을 쓰는 요소 인터페이스를 설치한다.
+     * @param bridge DOM bridge / DOM 브리지
+     * @param parent parent prototype name / 상위 프로토타입 이름
+     * @param interfaces element and interface names / 요소·인터페이스 이름
+     */
+    private static void installInterfaces(DomBridge bridge, String parent, String[][] interfaces) {
+        // 각 SVG 이름에 해당하는 인터페이스를 같은 상위 프로토타입에 붙인다.
+        for (String[] entry : interfaces) {
+            bridge.defineInterface(entry[1], parent, Element.class, new String[0]);
+        }
+    }
+
+    /**
+     * Installs the renderer-backed bounding box query. 렌더러를 사용하는 경계 상자 조회를 설치한다.
+     * @param bridge DOM bridge / DOM 브리지
+     * @param graphics prototype for graphical SVG elements / 그래픽 SVG 요소의 프로토타입
+     */
+    private static void installBounds(final DomBridge bridge, JsObject graphics) {
+        graphics.defineData("getBBox", bridge.getRealm().newFunction("getBBox", 0, new NativeFunction.Call() {
+            /**
+             * Returns the current object geometry in SVG user units.
+             * SVG 사용자 단위의 현재 객체 기하를 반환한다.
+             * @param r current realm / 현재 realm
+             * @param self graphical SVG element / 그래픽 SVG 요소
+             * @param args options, currently using the default object geometry / 옵션. 현재는 기본 객체 기하를 사용함
+             * @return a new rectangle / 새 사각형
+             */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Element svg = requireElement(self, false);
+                if ("SVGElement".equals(elementInterface(svg))) {
+                    throw JsException.typeError("Illegal invocation");
+                }
+                try {
+                    Rectangle2D box = SvgImage.boundsOf(svg);
+                    return bridge.toJs(box == null ? new DomRect(0, 0, 0, 0) : new DomRect(box.getX(), box.getY(), box.getWidth(), box.getHeight()));
+                } catch (MediaException failure) {
+                    throw bridge.domError(DomException.invalidState(failure.getMessage()));
+                }
             }
         }), true, true, true);
     }

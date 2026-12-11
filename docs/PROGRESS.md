@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-i3 SVG 객체 경계 조회 (2026-12-11) ===
+현재 작업 번호: P22-16-i3 및 P22-16-i 완료.
+완료한 내용: 인라인 SVG 그래픽 요소의 getBBox를 기존 렌더러의 객체 경계 계산에 연결하고 도형과 그룹의 프로토타입을 노출한다.
+변경 파일: SvgDomBindings, SvgDomTree, SvgImage, SvgRenderer, DomBindingTest, AGENTS.md, docs/{FEATURE_MATRIX,PROGRESS}.md, docs/progress/p22.md.
+검증 결과: 변경 전 SVGRectElement가 없었다. JDK 6u45 컴파일, JRE 6u45 집중 회귀 77건 통과. 도형과 그룹, 자식 변환과 로컬 use를 검증했다.
+미해결 사항: SVG DOM의 선택적 경계 옵션, 애니메이션 및 기타 호환성 차이는 기능 표 HEI-09에 기록했다.
+다음 작업 번호: P22-16.
+
 === P22-16-i2-b SVG 루트 길이 반영 (2026-12-11) ===
 현재 작업 번호: P22-16-i2-b 및 P22-16-i2 완료.
 완료한 내용: x·y·width·height에 실시간 SVGAnimatedLength를 연결하고 스칼라 단위 변환, 특성 갱신 및 animVal 쓰기 거부를 구현했다.
@@ -2883,6 +2891,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-i3 SVG 객체 경계 조회
+
+- getBBox의 사용자 좌표와 자식 변환을 렌더러에서 계산한다. JRE 6u45 집중 회귀 77건이 통과했다. [상세 결과](progress/p22.md#94-p22-16-i3-svg-객체-경계-조회-2026-12-11)
 
 ### 2026-12-11 · P22-16-i2-b SVG 루트 길이 반영
 

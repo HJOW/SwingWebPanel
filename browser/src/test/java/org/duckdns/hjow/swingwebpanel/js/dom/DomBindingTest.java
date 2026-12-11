@@ -113,6 +113,29 @@ public class DomBindingTest {
     }
 
     /**
+     * Checks renderer-backed boxes of shape, group, reference and detached SVG elements.
+     * 도형·그룹·참조·분리 SVG 요소의 렌더러 경계 상자를 확인한다.
+     */
+    public void testSvgGraphicalBoundsUseLocalCoordinates() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 200 100' width='80' height='40'>"
+                + "<defs><rect id='source' width='7' height='9'/></defs>"
+                + "<g id='group' transform='translate(100 200)'>"
+                + "<rect id='shape' x='2' y='4' width='10' height='12' transform='translate(20 -2)'/>"
+                + "<circle cx='10' cy='10' r='3'/><rect width='500' height='900' display='none'/></g>"
+                + "<use id='ref' href='#source' x='8' y='6'/><g id='empty'/></svg>");
+        Check.equal("true", e.eval("var d=document, rect=d.getElementById('shape'), group=d.getElementById('group');"
+                + "rect instanceof SVGRectElement && rect instanceof SVGGeometryElement && group instanceof SVGGElement"
+                + " && rect instanceof SVGGraphicsElement && rect.getBBox() instanceof DOMRect"), "graphics and geometry prototypes");
+        String function = "function coordinates(e){var b=e.getBBox();return [b.x,b.y,b.width,b.height].join('|');}";
+        Check.equal("2|4|10|12", e.eval(function + "coordinates(rect)"), "shape bbox excludes own and ancestor transforms");
+        Check.equal("7|2|25|12", e.eval("coordinates(group)"), "group bbox includes child transforms and ignores hidden geometry");
+        Check.equal("8|6|7|9", e.eval("coordinates(d.getElementById('ref'))"), "use bbox resolves the target in the SVG tree");
+        Check.equal("0|0|0|0", e.eval("coordinates(d.getElementById('empty'))"), "empty group has an empty box");
+        Check.equal("2|4|3|12", e.eval("var before=rect.getBBox();rect.remove();rect.setAttribute('width','3');"
+                + "if(before.width!==10)throw Error('retained rectangle changed');coordinates(rect)"), "detached shape and fresh query after mutation");
+    }
+
+    /**
      * P15-02: tree navigation and mutation.
      * <p>
      * P15-02: 트리 탐색과 변경.

@@ -1,10 +1,12 @@
 package org.duckdns.hjow.swingwebpanel.media.image.svg;
 
 import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
@@ -197,6 +199,20 @@ public final class SvgImage {
     public static double[] parseViewBoxValues(String text) {
         double[] values = SvgScanner.numberList(text);
         return values == null || values.length != 4 || values[2] < 0 || values[3] < 0 ? null : values;
+    }
+
+    /**
+     * Measures the live DOM element with the renderer's object geometry algorithm.
+     * 렌더러의 객체 기하 계산으로 실시간 DOM 요소를 측정한다.
+     * @param target queried SVG element / 조회 대상 SVG 요소
+     * @return local object bounds or null when the geometry is empty / 자체 좌표의 객체 경계. 비어 있으면 null
+     * @throws MediaException if the tree or geometry exceeds the SVG limits / 트리 또는 기하가 SVG 한도를 넘으면
+     */
+    public static Rectangle2D boundsOf(Element target) throws MediaException {
+        SvgDomTree snapshot = new SvgDomTree(target);
+        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
+        return new SvgRenderer(document, probe).objectBounds(snapshot.selected);
     }
 
     /**
