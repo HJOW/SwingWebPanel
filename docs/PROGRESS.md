@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g2-b MathML 수식 스타일과 깊이 (2026-12-11) ===
+현재 작업 번호: P22-16-g2-b 완료.
+완료한 내용: CSS와 MathML 속성에서 수식 스타일 및 깊이를 계산하고 글꼴 크기와 분수 간격을 조절한다.
+변경 파일: Prop, PropertyTable, UaStyleSheet, MathPresentationalHints, StyleComputer, MathFraction, AnimationEngine, KeyframeEffectModel, MathDepthLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: MathML 선택 Maven 검증 11건, JRE 6u45 집중 회귀 188건, sourcecheck 9개 파일이 통과했다.
+미해결 사항: 첨자와 OpenType MATH 글꼴 치수. P22 배포 검증에서 AudioDecodeServiceTest 한 건 실패.
+다음 작업 번호: P22-16-c8 및 P22-16-g2-c.
+
 === P22-16-g2-a MathML 분수의 항과 분수선 (2026-12-11) ===
 현재 작업 번호: P22-16-g2-a 완료.
 완료한 내용: 분자·분모를 가운데 정렬하고 수학 축과 외부 기준선, 길이·백분율·0 굵기의 분수선을 배치한다.
@@ -2643,6 +2651,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g2-b MathML 수식 스타일과 깊이
+
+- CSS의 수식 스타일·깊이와 MathML 표현 속성을 적용해 인라인·블록 수식의 중첩 분수 크기를 검증했다. JRE 6u45 집중 회귀 188건이 통과했다. [상세 결과](progress/p22.md#64-p22-16-g2-b-mathml-수식-스타일과-깊이-2026-12-11)
 
 ### 2026-12-11 · P22-16-g2-a MathML 분수의 항과 분수선
 

@@ -41,6 +41,17 @@ public final class MathPresentationalHints {
         if (size != null) {
             LegacyAttributes.add(out, "font-size", size.toCssText());
         }
+        String displayStyle = element.getAttributeNS(null, "displaystyle");
+        if ("true".equalsIgnoreCase(displayStyle) || "false".equalsIgnoreCase(displayStyle)) {
+            LegacyAttributes.add(out, "math-style", "true".equalsIgnoreCase(displayStyle) ? "normal" : "compact");
+        }
+        String scriptLevel = element.getAttributeNS(null, "scriptlevel");
+        // 정수의 접두 부호만 상대 깊이로 해석하고 그 밖의 CSS 구문은 받지 않는다.
+        if (scriptLevel != null && scriptLevel.matches("[+-]?[0-9]+")) {
+            char sign = scriptLevel.charAt(0);
+            String depth = sign == '+' || sign == '-' ? "add(" + scriptLevel + ")" : scriptLevel;
+            LegacyAttributes.add(out, "math-depth", depth);
+        }
         if ("mi".equals(element.getLocalName()) && "normal".equalsIgnoreCase(element.getAttributeNS(null, "mathvariant"))) {
             LegacyAttributes.add(out, "text-transform", "none");
         }

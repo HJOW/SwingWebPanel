@@ -43,13 +43,15 @@ public final class KeyframeEffectModel {
 
     /**
      * The properties that keyframes never animate (their animation type is "not animatable"): the properties of animations and transitions themselves,
-     * <code>direction</code>, <code>unicode-bidi</code>, <code>writing-mode</code>, <code>text-orientation</code>, <code>will-change</code> and <code>all</code>.
+     * <code>direction</code>, <code>unicode-bidi</code>, <code>writing-mode</code>, <code>text-orientation</code>, <code>will-change</code>, the two math
+     * styling properties and <code>all</code>.
      * <p>
      * 키프레임이 결코 애니메이션하지 않는 속성(애니메이션 종류가 "not animatable"): 애니메이션과 전환 자체의 속성, <code>direction</code>, <code>unicode-bidi</code>,
-     * <code>writing-mode</code>, <code>text-orientation</code>, <code>will-change</code>, <code>all</code>.
+     * <code>writing-mode</code>, <code>text-orientation</code>, <code>will-change</code>, 수식 스타일 속성 두 개와 <code>all</code>.
      */
     private static final Set<String> NOT_ANIMATABLE = Collections.unmodifiableSet(new HashSet<String>(java.util.Arrays.asList(new String[] { "all",
-        "animation", "transition", "direction", "unicode-bidi", "writing-mode", "text-orientation", "will-change", "transition-behavior" })));
+        "animation", "transition", "direction", "unicode-bidi", "writing-mode", "text-orientation", "will-change", "transition-behavior",
+        "math-style", "math-depth" })));
 
     /** The target element, or null. 대상 요소. 없으면 null. */
     private Element target;

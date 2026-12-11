@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.awt.Font;
 import org.duckdns.hjow.swingwebpanel.css.cascade.MathPresentationalHints;
+import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 
 /**
@@ -83,7 +84,7 @@ final class MathFraction {
         double naturalThickness = font.getLineMetrics("x", FontResolver.FRC).getUnderlineThickness();
         double thickness = MathPresentationalHints.fractionThickness((Element) box.node, layouter.mathLengths(box.style), naturalThickness);
         double axis = font.createGlyphVector(FontResolver.FRC, "x").getVisualBounds().getHeight() / 2;
-        boolean displayStyle = "true".equalsIgnoreCase(((Element) box.node).getAttributeNS(null, "displaystyle"));
+        boolean displayStyle = box.style.isKeyword(Prop.MATH_STYLE, "normal");
         double numBaseline = baseline(numerator);
         double denBaseline = baseline(denominator);
         double numBottom = numerator.height - numBaseline + numerator.marginBottom;

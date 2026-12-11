@@ -160,7 +160,7 @@ final class PropertyTable {
         {"color", "i", "black", "<color>", ""},
         {"font-family", "i", "serif", "[ <string> | <custom-ident>+ ]#", ""},
         {"font-size", "i", "medium", "xx-small | x-small | small | medium | large | x-large | xx-large | xxx-large | larger | smaller"
-            + " | <length-percentage [0,inf]>", ""},
+            + " | math | <length-percentage [0,inf]>", ""},
         {"font-style", "i", "normal", "normal | italic | oblique [ <angle> ]?", ""},
         {"font-variant-caps", "i", "normal", "normal | small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps", ""},
         {"font-weight", "i", "normal", "normal | bold | bolder | lighter | <number [1,1000]>", ""},
@@ -450,5 +450,7 @@ final class PropertyTable {
         {"ruby-align", "i", "space-around", "start | center | space-between | space-around", ""},
         {"ruby-merge", "i", "separate", "separate | merge | auto", ""},
         {"ruby-overhang", "i", "auto", "auto | none", ""},
+        {"math-style", "i", "normal", "normal | compact", ""},
+        {"math-depth", "i", "0", "auto-add | add(<integer>) | <integer>", ""},
     };
 }

@@ -35,6 +35,9 @@ import org.duckdns.hjow.swingwebpanel.css.values.LengthContext;
  */
 final class StyleComputer {
 
+    /** Maximum scaled math font size, below the legacy rasterizer's signed 16-bit coordinate limit. 구형 래스터라이저의 부호 있는 16비트 좌표 범위 안에서 지정한 수식 글꼴의 최대 크기. */
+    private static final int MAX_MATH_FONT_SIZE = 32767;
+
     /**
      * Private constructor: static helper class.
      * <p>
@@ -146,8 +149,22 @@ final class StyleComputer {
         double defaultFs = base.getFontSize();
         double parentFs = parent != null ? parent.fontSizePx() : defaultFs;
         double rootFs = parent != null ? parent.rootFontSizePx() : defaultFs;
+        int parentDepth = parent == null ? 0 : (int) parent.number(Prop.MATH_DEPTH);
+        // 수식 글꼴 크기는 계산된 깊이와 상속된 깊이의 차이에 의존한다.
+        if (computed[Prop.MATH_DEPTH] == null) {
+            boolean parentCompact = parent != null && parent.isKeyword(Prop.MATH_STYLE, "compact");
+            computed[Prop.MATH_DEPTH] = computeMathDepth(spec[Prop.MATH_DEPTH], parentDepth, parentCompact, base);
+        }
         if (computed[Prop.FONT_SIZE] == null) {
-            computed[Prop.FONT_SIZE] = computeFontSize(spec[Prop.FONT_SIZE], parentFs, root ? defaultFs : rootFs, base);
+            if (spec[Prop.FONT_SIZE].isKeyword("math")) {
+                double depth = ((CssNumber) computed[Prop.MATH_DEPTH]).getValue();
+                double scale = Math.pow(0.71, depth - parentDepth);
+                // 비정상적으로 큰 깊이 차이에서도 Java2D에 무한대 글꼴 크기를 넘기지 않는다.
+                double size = parentFs == 0 ? 0 : parentFs * scale;
+                computed[Prop.FONT_SIZE] = CssLength.px(Math.min(size, MAX_MATH_FONT_SIZE));
+            } else {
+                computed[Prop.FONT_SIZE] = computeFontSize(spec[Prop.FONT_SIZE], parentFs, root ? defaultFs : rootFs, base);
+            }
         }
         double fs = ((CssLength) computed[Prop.FONT_SIZE]).getValue();
         if (root) {
@@ -174,6 +191,28 @@ final class StyleComputer {
         }
         adjust(computed, root, boxParent);
         return new ComputedStyle(computed, custom, rootFs, dark);
+    }
+
+    /**
+     * Resolves MathML Core depth to an integer before computing font-size.
+     * 글꼴 크기를 계산하기 전에 MathML Core의 깊이를 정수로 구한다.
+     * @param value the specified depth / 지정한 깊이
+     * @param inherited the parent's depth / 부모의 깊이
+     * @param parentCompact whether inherited math-style is compact / 상속된 수식 스타일이 compact인지 여부
+     * @param base reference values for a numeric calculation / 숫자 계산의 기준값
+     * @return computed integer depth / 계산한 정수 깊이
+     */
+    private static CssNumber computeMathDepth(CssValue value, int inherited, boolean parentCompact, LengthContext base) {
+        if (value.isKeyword("auto-add")) {
+            return new CssNumber(parentCompact && inherited < Integer.MAX_VALUE ? inherited + 1 : inherited, true);
+        }
+        boolean relative = value instanceof CssFunctionValue;
+        if (relative) {
+            value = ((CssFunctionValue) value).getArguments().get(0);
+        }
+        double amount = value instanceof CssCalc ? ((CssCalc) value).resolve(base, 0) : ((CssNumber) value).getValue();
+        double rounded = Double.isNaN(amount) ? 0 : Math.floor(amount + 0.5);
+        return new CssNumber((int) (relative ? inherited + rounded : rounded), true);
     }
 
     /**

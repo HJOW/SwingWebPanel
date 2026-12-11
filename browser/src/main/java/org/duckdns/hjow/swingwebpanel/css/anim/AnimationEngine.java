@@ -754,15 +754,16 @@ public final class AnimationEngine implements StyleAnimator {
 
     /**
      * Tells whether a property whose values cannot be interpolated may transition with <code>transition-behavior: allow-discrete</code>: every property
-     * except the properties of transitions and animations themselves.
+     * except properties that cannot animate, including transition, animation and math styling controls.
      * <p>
-     * 값을 보간할 수 없는 속성이 <code>transition-behavior: allow-discrete</code> 로 전환할 수 있는지 알려 준다: 전환과 애니메이션 자체의 속성을 뺀 모든 속성.
+     * 값을 보간할 수 없는 속성이 <code>transition-behavior: allow-discrete</code> 로 전환할 수 있는지 알려 준다. 전환, 애니메이션, 수식 스타일을 제어하는 속성은 제외한다.
      *
      * @param id the property id / 속성 id
      * @return true if it may transition discretely / 이산 전환할 수 있으면 true
      */
     private static boolean discreteTransitionable(int id) {
-        return !(id >= Prop.TRANSITION_PROPERTY && id <= Prop.ANIMATION_PLAY_STATE) && id != Prop.TRANSITION_BEHAVIOR;
+        return !(id >= Prop.TRANSITION_PROPERTY && id <= Prop.ANIMATION_PLAY_STATE)
+                && id != Prop.TRANSITION_BEHAVIOR && id != Prop.MATH_DEPTH && id != Prop.MATH_STYLE;
     }
 
     /**
@@ -775,7 +776,7 @@ public final class AnimationEngine implements StyleAnimator {
      * @return true if it may transition / 전환할 수 있으면 true
      */
     private static boolean transitionable(int id) {
-        return !(id >= Prop.TRANSITION_PROPERTY && id <= Prop.ANIMATION_PLAY_STATE) && id != Prop.TRANSITION_BEHAVIOR && id != Prop.DISPLAY && id != Prop.POSITION && id != Prop.FLOAT;
+        return discreteTransitionable(id) && id != Prop.DISPLAY && id != Prop.POSITION && id != Prop.FLOAT;
     }
 
     /**

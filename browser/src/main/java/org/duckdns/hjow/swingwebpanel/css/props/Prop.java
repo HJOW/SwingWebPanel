@@ -661,7 +661,11 @@ public final class Prop {
     public static final int RUBY_MERGE = 320;
     /** Property id of <code>ruby-overhang</code> (CSS Ruby Layout 1 section 5.1). <code>ruby-overhang</code> 속성의 id(CSS Ruby Layout 1 5.1절). */
     public static final int RUBY_OVERHANG = 321;
+    /** Property id of <code>math-style</code>. <code>math-style</code> 속성의 id. */
+    public static final int MATH_STYLE = 322;
+    /** Property id of <code>math-depth</code>. <code>math-depth</code> 속성의 id. */
+    public static final int MATH_DEPTH = 323;
 
     /** Number of longhand properties; ids run from 1 to COUNT. / 개별 속성의 수. id 는 1 부터 COUNT 까지이다. */
-    public static final int COUNT = 321;
+    public static final int COUNT = 323;
 }
