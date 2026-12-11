@@ -26,12 +26,25 @@ public final class HtmlMarqueeElement extends HtmlGenericElement {
 
     /** Turns on movement at the existing playback position. / 보관한 재생 위치에서 움직임을 켠다. */
     public void start() {
-        turnedOn = true;
+        setTurnedOn(true);
     }
 
     /** Turns off movement without changing content attributes. / 콘텐츠 속성을 바꾸지 않고 움직임을 끈다. */
     public void stop() {
-        turnedOn = false;
+        setTurnedOn(false);
+    }
+
+    /** Updates independent playback state and wakes the connected presentation on a change.
+     * 독립 재생 상태를 갱신하고 값이 바뀌면 연결된 표시 계층을 깨운다.
+     * @param enabled whether to animate / 움직이게 할지 여부 */
+    private void setTurnedOn(boolean enabled) {
+        if (turnedOn == enabled) {
+            return;
+        }
+        turnedOn = enabled;
+        if (isConnected()) {
+            getOwnerDocument().marqueePlaybackChanged();
+        }
     }
 
     /** Returns the motion state independently of visibility. / 가시성과 관계없이 움직임 상태를 반환한다.

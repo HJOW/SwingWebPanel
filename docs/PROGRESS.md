@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-18-b3 활성 페이지와 프레임의 marquee 타이머 (2026-12-12) ===
+현재 작업 번호: P35-18-b3 완료.
+완료한 내용: 한 문서의 각 marquee가 배치 치수와 HTML 속성으로 다음 시각을 계산한다. 가장 빠른 프레임을 기존 표시 타이머에 예약하고 정지·숨김·완료·교체된 문서의 예약을 정리한다. 이동 중에도 레이아웃 치수는 공유한다.
+변경 파일: MarqueePresentation, PagePresentation, PageRenderer, Document, HtmlMarqueeElement, SwingRenderingTest, AnimationIntegrationTest, MarqueeMotionTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 가시성·속성·일시정지의 고정 시각, 스크립트를 끈 주 문서·하위 프레임의 실제 Swing 화소, 클릭으로 재생 재개, 유한 반복 뒤 유휴 타이머 해제를 포함한 집중 시험 100건 및 Java 소스 규칙 8개 파일 통과.
+미해결 사항: 신뢰된 생성·반전·완료 이벤트와 실제 이동 링크 클릭을 검증해야 한다.
+다음 작업 번호: P35-18-c.
+
 === P35-18-b2 marquee 콘텐츠 그리기 위치 분리 (2026-12-12) ===
 현재 작업 번호: P35-18-b2 완료.
 완료한 내용: 자연 콘텐츠 경계를 측정하고 marquee의 외부 장식과 클립 안쪽에서 자손만 옮긴다. 화소와 포인터가 같은 변환과 클립을 사용하고 문서 스크롤 치수는 유지된다.
@@ -3755,6 +3763,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-18-b3 활성 문서와 하위 프레임의 marquee 재생
+
+- `MarqueePresentation`이 자연 배치와 현재 표시 위치를 보관하며 `PagePresentation`은 문서마다 가장 이른 marquee 프레임 하나를 공유 타이머에 예약한다. 표시 작업은 문서 큐에 올라가고 새 위치만 적용한다. 임시로 숨긴 요소의 위치는 보관하지만 예약은 해제하고, 요소가 폐기되면 움직임 상태의 참조도 정리된다.
+- 실제 JDK/JRE 6u45에서 `MarqueeMotionTest`, `SwingRenderingTest`, `AnimationIntegrationTest`, `LegacyElementsTest`, `FontBlockIntegrationTest`, `FontDisplayIntegrationTest`, `WebFontIntegrationTest`, `FrameRenderingTest`, `FrameInputTest`, `FrameLifecycleTest`, `StackingPaintTest`, `TransformPaintTest`, `HitTestTest`, `ClipPathPaintTest` 100건을 통과했다. `tools/sourcecheck/run.bat`는 8개 파일을 위반 없이 검사했다. 다음은 P35-18-c의 생성·반복 이벤트와 문서 폐기 경계다.
 
 ### 2026-12-12 · P35-18-b2 marquee 화소와 포인터 클리핑
 

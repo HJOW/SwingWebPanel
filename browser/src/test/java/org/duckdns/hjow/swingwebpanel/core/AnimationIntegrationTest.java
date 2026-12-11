@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.Map;
 import javax.swing.SwingUtilities;
@@ -237,6 +238,47 @@ public class AnimationIntegrationTest {
         } finally {
             panel.dispose();
             server.stop();
+        }
+    }
+
+    /** A real click wakes a stopped marquee; completing its finite loop releases the idle timer.
+     * 실제 클릭이 멈춰 있는 marquee를 깨우고 유한 반복을 마치면 유휴 타이머를 해제한다.
+     * @throws Exception on EDT or asynchronous rendering failure / EDT 또는 비동기 그리기 실패 시 */
+    public void testMarqueeStartWakesIdlePresentation() throws Exception {
+        final SwingWebPanel panel = newPanel();
+        try {
+            panel.setContent("<!doctype html><style>html,body{margin:0}</style>"
+                    + "<marquee id=m style='position:absolute;left:10px;top:10px' width=100 height=20 behavior=alternate direction=right"
+                    + " bgcolor=#00ff00 loop=1 scrollamount=30 scrolldelay=100><div style='width:20px;height:20px;background:#ff0000'></div></marquee>"
+                    + "<button style='position:absolute;left:10px;top:50px;width:60px;height:30px'"
+                    + " onclick=\"document.getElementById('m').start()\">Start</button>"
+                    + "<script>document.getElementById('m').stop();</script>", "text/html");
+            awaitPage(panel, "about:text");
+            long limit = System.currentTimeMillis() + 15000;
+            int color = pixel(panel);
+            // 정지 상태의 빨간 콘텐츠가 최초 위치에 게시될 때까지 기다린다.
+            while (color != 0xFF0000 && System.currentTimeMillis() < limit) {
+                Thread.sleep(10);
+                color = pixel(panel);
+            }
+            Check.equal(0xFF0000, color, "initially stopped content remains at the original position");
+            Check.equal(0, frameThreads(), "a stopped marquee has no frame timer");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Clicks the start button through the browser component. / 브라우저 컴포넌트로 시작 단추를 클릭한다. */
+                public void run() {
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 20, 60, 1, false, MouseEvent.BUTTON1));
+                }
+            });
+            limit = System.currentTimeMillis() + 15000;
+            // 콘텐츠가 떠난 뒤 초록색 바탕이 남고 마지막 이동 뒤 예약 스레드도 없어야 한다.
+            do {
+                Thread.sleep(10);
+                color = pixel(panel);
+            } while ((color != 0x00FF00 || frameThreads() != 0) && System.currentTimeMillis() < limit);
+            Check.equal(0x00FF00, color, "start wakes the renderer and moves the content");
+            Check.equal(0, frameThreads(), "finite completion releases the idle timer before disposal");
+        } finally {
+            panel.dispose();
         }
     }
 }

@@ -108,6 +108,22 @@ public class Document extends Node {
     /** Presentation callback for focus changes. / 포커스 변경을 표시 계층에 전달하는 콜백. */
     private Runnable focusListener;
 
+    /** Callback to wake the presentation after a marquee starts or stops. / marquee 시작·정지 뒤 표시를 깨우는 콜백. */
+    private Runnable marqueePlaybackListener;
+
+    /** Sets the presentation callback for marquee playback changes. / marquee 재생 변경의 표시 콜백을 지정한다.
+     * @param listener callback or null to detach / 콜백 또는 분리할 때 null */
+    public void setMarqueePlaybackListener(Runnable listener) {
+        marqueePlaybackListener = listener;
+    }
+
+    /** Requests an update after a connected marquee changes playback. / 연결된 marquee의 재생 상태가 바뀐 뒤 갱신을 요청한다. */
+    public void marqueePlaybackChanged() {
+        if (marqueePlaybackListener != null) {
+            marqueePlaybackListener.run();
+        }
+    }
+
     /** Sets the internal callback that synchronizes presentation state with DOM focus. / DOM 포커스를 표시 상태와 맞추는 내부 콜백을 지정한다.
      * @param listener callback or null to detach / 콜백 또는 분리할 때 null */
     public void setFocusListener(Runnable listener) {

@@ -163,6 +163,31 @@ public class SwingRenderingTest {
         }
     }
 
+    /** Animates a horizontal main marquee and a vertical frame marquee with JavaScript disabled.
+     * JavaScript를 끈 상태에서 주 문서의 가로 marquee와 프레임의 세로 marquee를 움직인다.
+     * @throws Exception on EDT or asynchronous rendering failure / EDT 또는 비동기 그리기 실패 시 */
+    public void testMarqueesInMainDocumentAndFrameWithoutScripts() throws Exception {
+        Panel panel = createPanel();
+        try {
+            panel.setJavascriptEnabled(false);
+            String head = "<!doctype html><style>html,body{margin:0;padding:0}</style>";
+            String main = "<marquee style='position:absolute;left:10px;top:10px' width=100 height=20 direction=right behavior=alternate"
+                    + " loop=1 scrollamount=20 scrolldelay=100 bgcolor=#00ff00><div style='width:20px;height:20px;background:#ff0000'></div></marquee>";
+            String frame = head + "<marquee width=20 height=60 direction=down behavior=alternate loop=1 scrollamount=10 scrolldelay=100"
+                    + " bgcolor=#00ff00><div style='width:20px;height:10px;background:#0000ff'></div></marquee>";
+            panel.setContent(head + main + "<iframe style='position:absolute;left:10px;top:50px;border:0;width:120px;height:75px' srcdoc=\""
+                    + frame + "\"></iframe>", "text/html");
+            awaitPixelAt(panel, 100, 15, 0xff0000);
+            awaitPixelAt(panel, 15, 105, 0x0000ff);
+            Check.equal(0x00ff00, pixel(panel, 15, 15), "fixed main marquee background at the original content position");
+            Check.equal(0x00ff00, pixel(panel, 15, 55), "fixed frame marquee background at the original content position");
+            Check.equal(0xffffff, pixel(panel, 115, 15), "main content stays inside its box");
+        } finally {
+            panel.dispose();
+            TestSupport.flushEdt();
+        }
+    }
+
     /**
      * Waits until a pixel has the expected color.
      * <p>픽셀이 기대한 색이 될 때까지 기다린다.

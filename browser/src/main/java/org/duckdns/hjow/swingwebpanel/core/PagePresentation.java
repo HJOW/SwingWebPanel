@@ -34,6 +34,7 @@ import org.duckdns.hjow.swingwebpanel.dom.html.FormHost;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
+import org.duckdns.hjow.swingwebpanel.layout.LayoutResult;
 import org.duckdns.hjow.swingwebpanel.layout.ReplacedContent;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
@@ -87,8 +88,14 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     private CssEngine css;
     /** The transitions and animations of the page (P10-07), created with the style engine. 페이지의 전환과 애니메이션(P10-07). 스타일 엔진과 함께 만든다. */
     private AnimationEngine animations;
-    /** The timer of the animation frames and of the ends of web font block periods, created when it is first needed. 애니메이션 프레임과 웹 글꼴 block 기간 끝의 타이머. 처음 필요할 때 만든다. */
+    /** Timer shared by animations and web font block periods, created on demand. / 애니메이션과 웹 글꼴 block 기간이 공유하며 필요할 때 만드는 타이머. */
     private Timer frameTimer;
+    /** A single pending wake for all marquees in this document. / 이 문서의 모든 marquee가 공유하는 예약 작업 하나. */
+    private TimerTask marqueeWake;
+    /** Time of the pending marquee wake. / 예약된 marquee 작업의 시각. */
+    private long marqueeDeadline = MarqueeMotion.NO_FRAME;
+    /** Visual positions of the legacy scrolling elements. / 이전 HTML 움직이는 요소들의 시각 위치. */
+    private final MarqueePresentation marquees = new MarqueePresentation();
     /** The end of a web font block period (milliseconds of the system clock) for which a new rendering is scheduled, 0 if none. 새 렌더링을 예약한 웹 글꼴 block 기간의 끝(시스템 시계 ms). 없으면 0. */
     private long blockWake;
     /** True while a frame is scheduled. 프레임이 예약되어 있는 동안 true. */
@@ -103,7 +110,9 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     private boolean waitingForStyles;
     /** Script cancellation for a temporary stylesheet wait. / 임시 스타일시트 대기용 스크립트 취소. */
     private CancelToken styleWaiter;
-    /** Last layout result, guarded by this object. / 이 객체로 보호하는 마지막 배치 결과. */
+    /** Unshifted geometry retained across visual frames. / 시각 프레임 사이에 보관하는 이동 전 치수. */
+    private LayoutResult geometry;
+    /** Last rendered page, guarded by this object. / 이 객체로 보호하는 마지막 렌더링 결과. */
     private RenderedPage rendered;
     /** Width of the retained layout. / 보관한 배치의 폭. */
     private int layoutWidth;
@@ -126,6 +135,12 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             public void run() {
                 elementState.setFocus(FocusManager.getFocused(PagePresentation.this.document));
                 elementStateChanged();
+            }
+        });
+        document.setMarqueePlaybackListener(new Runnable() {
+            /** Wakes the visual pass even when no frame is scheduled. / 예약된 프레임이 없어도 시각 갱신을 요청한다. */
+            public void run() {
+                requestRendering();
             }
         });
         fonts = new WebFontSet(new WebFontSet.TimedLoader() {
@@ -422,22 +437,26 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         boolean repaint = paintDirty.getAndSet(false);
         // 전환과 애니메이션의 시간을 진행한다: 값이 움직이면 다시 배치한다(문서 스레드에서 이벤트도 발생한다).
         boolean animated = animations != null && animations.tick();
-        if (rendered == null || changed || animated || width != layoutWidth || height != layoutHeight) {
+        if (geometry == null || changed || animated || width != layoutWidth || height != layoutHeight) {
             updateStyles(width, height);
-            rendered = PageRenderer.render(document, css, resources, width, height, fonts);
+            geometry = PageRenderer.layout(document, css, resources, width, height, fonts);
             // 웹 글꼴의 block 기간 때문에 보이지 않게 배치한 텍스트가 있으면 기간이 끝날 때 다시 렌더링한다(CSS Fonts 4 4.8).
             scheduleBlockEnd(fonts.takeBlockDeadline());
             layoutWidth = width;
             layoutHeight = height;
-        } else if (repaint) {
-            // 캔버스 그림만 바뀐 경우에는 배치를 그대로 두고 디스플레이 리스트만 다시 만든다.
-            rendered = PageRenderer.fromLayout(rendered.getLayout(), resources);
+        }
+        LayoutResult visual = parsing ? geometry : marquees.update(geometry, monotonicMillis());
+        // 캔버스 그림이나 marquee의 위치만 바뀌면 자연 배치를 그대로 두고 디스플레이 리스트만 갱신한다.
+        if (rendered == null || repaint || rendered.getLayout() != visual) {
+            rendered = PageRenderer.fromLayout(visual, resources);
         }
         // 실제 화면 리소스를 요청한 뒤부터 선행 네트워크 힌트를 처리한다.
         if (!parsing && prefetches != null) {
             prefetches.schedule();
         }
         scheduleFrame();
+        scheduleMarqueeFrame(marquees.deadline());
+        releaseIdleFrameTimer();
         return rendered;
     }
 
@@ -533,6 +552,11 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
      */
     void canvasChanged() {
         paintDirty.set(true);
+        requestRendering();
+    }
+
+    /** Requests a visual update without requiring layout or display list invalidation. / 배치나 표시 명령을 무효화하지 않고 화면 갱신을 요청한다. */
+    private void requestRendering() {
         Runnable callback = invalidation;
         if (!closed.get() && callback != null) {
             callback.run();
@@ -632,6 +656,58 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
                 invalidate();
             }
         }, FRAME_MILLIS);
+    }
+
+    /** Returns a monotonic time for scheduling legacy marquee steps. / 이전 HTML marquee 단계를 예약할 단조 시각을 반환한다.
+     * @return monotonic milliseconds / 단조 시각 밀리초 */
+    private static long monotonicMillis() {
+        return System.nanoTime() / 1000000L;
+    }
+
+    /** Replaces the pending wake when the earliest visible marquee frame changes. The caller holds the presentation lock.
+     * 보이는 marquee의 가장 이른 프레임 시각이 바뀌면 예약을 교체한다. 표현 상태의 잠금을 잡고 호출한다.
+     * @param deadline earliest time or NO_FRAME / 가장 이른 시각 또는 NO_FRAME */
+    private void scheduleMarqueeFrame(long deadline) {
+        if (closed.get() || marqueeDeadline == deadline) {
+            return;
+        }
+        // 속성·정지·문서 변경으로 이전 시각이 무효가 되면 기존 예약을 제거한다.
+        if (marqueeWake != null) {
+            marqueeWake.cancel();
+            marqueeWake = null;
+            frameTimer.purge();
+        }
+        marqueeDeadline = deadline;
+        if (deadline == MarqueeMotion.NO_FRAME || invalidation == null) {
+            marqueeDeadline = MarqueeMotion.NO_FRAME;
+            return;
+        }
+        if (frameTimer == null) {
+            frameTimer = new Timer("swingwebpanel-animation", true);
+        }
+        marqueeWake = new TimerTask() {
+            /** Clears this wake and posts a render without touching the DOM. / 이 예약을 비우고 DOM 접근 없이 렌더링을 요청한다. */
+            public void run() {
+                synchronized (PagePresentation.this) {
+                    if (marqueeWake != this) {
+                        return;
+                    }
+                    marqueeWake = null;
+                    marqueeDeadline = MarqueeMotion.NO_FRAME;
+                }
+                requestRendering();
+            }
+        };
+        frameTimer.schedule(marqueeWake, Math.max(1, deadline - monotonicMillis()));
+    }
+
+    /** Releases the shared timer when no visual or font wake remains. The caller holds the presentation lock.
+     * 화면이나 글꼴을 갱신할 예약이 없으면 공용 타이머를 해제한다. 표현 상태의 잠금을 잡고 호출한다. */
+    private void releaseIdleFrameTimer() {
+        if (frameTimer != null && blockWake == 0 && !frameQueued.get() && marqueeWake == null) {
+            frameTimer.cancel();
+            frameTimer = null;
+        }
     }
 
     /** Returns the union of element border boxes in document coordinates (the origin is the top left of the page, scrolling is not subtracted) at the
@@ -1134,6 +1210,8 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         synchronized (this) {
             t = frameTimer;
             frameTimer = null;
+            marqueeWake = null;
+            marqueeDeadline = MarqueeMotion.NO_FRAME;
             if (animations != null) {
                 animations.dispose();
             }
@@ -1147,10 +1225,13 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     private synchronized void release() {
         document.removeMutationListener(this);
         document.setFocusListener(null);
+        document.setMarqueePlaybackListener(null);
         if (css != null) {
             css.dispose();
         }
         css = null;
+        geometry = null;
+        marquees.clear();
         rendered = null;
         environment = null;
         document = null;

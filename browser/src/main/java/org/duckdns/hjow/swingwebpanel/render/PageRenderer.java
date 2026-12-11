@@ -97,7 +97,21 @@ public final class PageRenderer {
      * @return the rendered page / 렌더링된 페이지
      */
     public static RenderedPage render(Document doc, CssEngine css, ImageSource images, double viewportW, double viewportH, WebFontSource webFonts) {
-        return render(doc, new CssStyleSource(css), new ImageReplacedResolver(images, viewportW, viewportH), images, viewportW, viewportH, webFonts);
+        return fromLayout(layout(doc, css, images, viewportW, viewportH, webFonts), images);
+    }
+
+    /** Computes the screen geometry for a host that can update its painting independently.
+     * 그리기를 따로 갱신할 수 있는 호스트에 화면 치수를 계산한다.
+     * @param doc document / 문서
+     * @param css CSS engine / CSS 엔진
+     * @param images image and media source, possibly null / 이미지와 미디어 공급원. null일 수 있음
+     * @param viewportW viewport width in CSS pixels / 뷰포트 너비(CSS 픽셀)
+     * @param viewportH viewport height in CSS pixels / 뷰포트 높이(CSS 픽셀)
+     * @param webFonts custom fonts, possibly null / 사용자 글꼴. null일 수 있음
+     * @return unshifted layout / 이동이 적용되지 않은 배치 */
+    public static LayoutResult layout(Document doc, CssEngine css, ImageSource images, double viewportW, double viewportH, WebFontSource webFonts) {
+        return LayoutEngine.layout(doc, new CssStyleSource(css), new ImageReplacedResolver(images, viewportW, viewportH), viewportW, viewportH,
+                webFonts);
     }
 
     /**

@@ -1,5 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import org.duckdns.hjow.swingwebpanel.css.cascade.LegacyFixture;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlMarqueeElement;
+import org.duckdns.hjow.swingwebpanel.layout.LayoutResult;
+import org.duckdns.hjow.swingwebpanel.render.PageRenderer;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Tests legacy marquee motion against a deterministic clock and CSS pixel edges.
@@ -7,6 +11,44 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
 public class MarqueeMotionTest {
     /** Creates a suite. / 시험 모음을 만든다. */
     public MarqueeMotionTest() {
+    }
+
+    /** Samples pause, hidden layout, resumption and changed timing through the actual DOM and layout.
+     * 실제 DOM과 배치에서 일시 정지, 숨김 배치, 재개 및 바뀐 간격을 계산한다. */
+    public void testPresentationTracksPlaybackAndLayoutChanges() {
+        LegacyFixture fixture = new LegacyFixture();
+        try {
+            fixture.init("<marquee id=m style='position:absolute;left:10px;top:10px' width=100 height=50 direction=right behavior=alternate"
+                    + " scrollamount=10 scrolldelay=5><a id=a href='#link' style='display:block;width:10px;height:10px;background:red'></a></marquee>", "");
+            HtmlMarqueeElement element = (HtmlMarqueeElement) fixture.element("m");
+            LayoutResult base = fixture.render().getLayout();
+            MarqueePresentation presentation = new MarqueePresentation();
+            LayoutResult first = presentation.update(base, 100);
+            Check.equal(160L, presentation.deadline(), "small author delay is clamped");
+            Check.equal(first, presentation.update(base, 159), "an early wake returns the same snapshot");
+            LayoutResult shifted = presentation.update(base, 160);
+            Check.equal(fixture.element("a"), PageRenderer.fromLayout(shifted, null).hitTestDocument(22, 12).getLink(), "link moved 10px right");
+            element.stop();
+            Check.equal(shifted, presentation.update(base, 1000), "stop preserves the last position");
+            Check.equal(MarqueeMotion.NO_FRAME, presentation.deadline(), "no frame during pause");
+            element.setAttribute("style", "display:none");
+            presentation.update(fixture.render().getLayout(), 2000);
+            Check.equal(MarqueeMotion.NO_FRAME, presentation.deadline(), "no frame while hidden");
+            element.setAttribute("style", "position:absolute;left:10px;top:10px");
+            element.setAttribute("truespeed", "");
+            base = fixture.render().getLayout();
+            element.start();
+            LayoutResult resumed = presentation.update(base, 3000);
+            Check.equal(3005L, presentation.deadline(), "trueSpeed uses the reflected interval on resume");
+            Check.equal(fixture.element("a"), PageRenderer.fromLayout(resumed, null).hitTestDocument(22, 12).getLink(), "retained position after hidden layout");
+            element.setAttribute("direction", "down");
+            base = fixture.render().getLayout();
+            presentation.update(base, 3005);
+            LayoutResult vertical = presentation.update(base, 3010);
+            Check.equal(fixture.element("a"), PageRenderer.fromLayout(vertical, null).hitTestDocument(12, 22).getLink(), "new direction moves vertically");
+        } finally {
+            fixture.dispose();
+        }
     }
 
     /** Checks the first position, frame delay and maximum travel in one frame.
