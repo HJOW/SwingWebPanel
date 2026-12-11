@@ -639,9 +639,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
     ResourceRequest webPreloadRequest(String url, boolean track, String cors) {
         RequestPurpose purpose = track ? (cors == null ? RequestPurpose.TRACK : RequestPurpose.TRACK_CORS)
                 : (cors == null ? RequestPurpose.OTHER : RequestPurpose.XHR);
-        Origin initiator = Origin.of(pageUrl);
-        String referrer = initiator.isSameOrigin(Origin.of(url)) ? pageUrl : PageWebRequests.originReferrer(initiator);
-        return pageRequest(url, purpose).setReferrer(referrer)
+        return pageRequest(url, purpose)
                 .setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
     }
 

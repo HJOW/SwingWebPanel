@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-16-c3c1 최종 HTTP Link 헤더의 선행 요청 (2026-12-12) ===
+현재 작업 번호: P35-16-c3c1 완료.
+완료한 내용: 최종 응답의 Link 헤더 여러 필드를 파싱해 문서를 해석하기 전에 공유 선행 캐시에 등록한다. 응답 상대 주소, 인용 매개변수, 미디어, MIME, 반응형 후보와 referrerpolicy를 처리한다.
+변경 파일: HttpLinkPreload, PageSnapshot, NetworkPageLoader, ParsingPageLoader, PagePresentation, PageLinkPreloads, PageResources, PageWebRequests, HttpLinkPreloadTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 헤더 3건, Fetch·트랙 선행 5건, 스크립트 선행 4건, BrowserSession 15건, CSSOM 8건 및 Java 소스 규칙 9개 파일을 통과했다.
+미해결 사항: 링크 DOM 상태 및 무결성, HTTP 103 Early Hints의 정보 응답 처리.
+다음 작업 번호: P35-16-c3c2.
+
 === P35-16-c3b Fetch와 WebVTT 트랙 선행 소비 (2026-12-12) ===
 현재 작업 번호: P35-16-c3b 완료.
 완료한 내용: 일반 Fetch GET과 실제 WebVTT 트랙의 목적 및 자격 증명을 문서 선행 응답 재사용에 연결했다. 무단 응답이 드러나지 않도록 소비자의 원래 Fetch·트랙 필터를 적용하며, 대기 소비만 취소하고 문서의 선행 전송은 완료할 수 있다.
@@ -3635,6 +3643,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-16-c3c1 최종 HTTP Link 헤더의 선행 요청
+
+- [RFC 8288 (2017-10) 부록 B](https://www.rfc-editor.org/rfc/rfc8288.html#appendix-B)와 [WHATWG HTML의 Link 헤더 처리 절](https://html.spec.whatwg.org/multipage/semantics.html#processing-link-headers)을 참조했다. RFC 원문은 JRE 25의 도구로 2026-12-12 조회했다(ETag `W/"4682043dcdd44651b6423e90accd109b"`). 지원하는 선언은 최종 HTTP(S) 응답의 preload이며 별도 anchor 문맥은 채택하지 않는다.
+- 실제 JDK/JRE 6u45로 헤더 구문·스크립트·스크립트 없는 반응형 이미지 3건과 후속 회귀 32건을 통과했다. 최종 주소, base 독립성, 참조 생략, 지원하지 않는 타입·매체 및 실제 HTTP 요청 횟수를 확인했다. 다음은 P35-16-c3c2이다.
 
 ### 2026-12-12 · P35-16-c3b Fetch와 WebVTT 트랙 선행 소비
 

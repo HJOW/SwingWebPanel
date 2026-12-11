@@ -164,6 +164,33 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
         return origin.serialize() + "/";
     }
 
+    /** Computes a request referrer, using strict-origin-when-cross-origin by default.
+     * 요청 참조를 계산한다. 기본 정책은 strict-origin-when-cross-origin이다.
+     * @param policy normalized declared policy / 정규화한 선언 정책
+     * @param full full referrer address / 전체 참조 주소
+     * @param originOnly the origin referrer / 오리진만 있는 참조
+     * @param same whether the target is same-origin / 대상이 동일 오리진인지
+     * @param downgrade whether HTTPS is going to HTTP / HTTPS에서 HTTP로 내려가는지
+     * @return selected referrer or null / 선택 참조 또는 null */
+    static String selectReferrer(String policy, String full, String originOnly, boolean same, boolean downgrade) {
+        if ("no-referrer".equals(policy)) {
+            return null;
+        } else if ("origin".equals(policy)) {
+            return originOnly;
+        } else if ("same-origin".equals(policy)) {
+            return same ? full : null;
+        } else if ("origin-when-cross-origin".equals(policy)) {
+            return same ? full : originOnly;
+        } else if ("strict-origin".equals(policy)) {
+            return downgrade ? null : originOnly;
+        } else if ("no-referrer-when-downgrade".equals(policy)) {
+            return downgrade ? null : full;
+        } else if ("unsafe-url".equals(policy)) {
+            return full;
+        }
+        return same ? full : (downgrade ? null : originOnly);
+    }
+
     /**
      * Starts a streaming GET request on its own daemon thread and returns at once. The listener hears about the head, every piece of the body
      * and the end; the stream is not subject to the concurrent request slots.
@@ -590,22 +617,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             String policy = request.getReferrerPolicy();
             String originOnly = originReferrer(initiator);
             boolean downgrade = pageUrl.startsWith("https:") && url.startsWith("http:");
-            if ("no-referrer".equals(policy)) {
-                return null;
-            } else if ("origin".equals(policy)) {
-                return originOnly;
-            } else if ("same-origin".equals(policy)) {
-                return same ? full : null;
-            } else if ("origin-when-cross-origin".equals(policy)) {
-                return same ? full : originOnly;
-            } else if ("strict-origin".equals(policy)) {
-                return downgrade ? null : originOnly;
-            } else if ("no-referrer-when-downgrade".equals(policy)) {
-                return downgrade ? null : full;
-            } else if ("unsafe-url".equals(policy)) {
-                return full;
-            }
-            return same ? full : (downgrade ? null : originOnly);
+            return selectReferrer(policy, full, originOnly, same, downgrade);
         }
 
         /**

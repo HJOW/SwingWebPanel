@@ -426,6 +426,9 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
             presentation.bindCancellation(request.getCancelToken());
             // 이 문서의 iframe/frame 요소를 중첩 브라우징 문맥으로 연결한다. 확정되기 전에는 요소만 관찰한다.
             presentation.setFrameSet(FrameSet.create(services.session, services.loader, services.view, request, doc, presentation, runtime, frame));
+            int width = frame == null ? services.view.viewportWidth() : frame.viewportWidth();
+            int height = frame == null ? services.view.viewportHeight() : frame.viewportHeight();
+            presentation.parserHeaderHints(snapshot, width, height);
         }
         final ParserListener scripts = runtime == null ? null : runtime.scripts().createParserListener();
         // 첫 번째로 해석되는 meta http-equiv=refresh 만 쓴다(HTML5 2014 §4.2.5.3: 이미 처리한 refresh 가 있으면 뒤의 것은 무시한다).
@@ -435,7 +438,9 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
              * @param element just-inserted element / 새로 삽입한 요소 */
             public void elementInserted(Element element) {
                 if (presentation != null && "link".equals(element.getLocalName())) {
-                    presentation.parserLinkHint(element, services.view.viewportWidth(), services.view.viewportHeight());
+                    int width = frame == null ? services.view.viewportWidth() : frame.viewportWidth();
+                    int height = frame == null ? services.view.viewportHeight() : frame.viewportHeight();
+                    presentation.parserLinkHint(element, width, height);
                 }
             }
 

@@ -2,9 +2,12 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
+import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
@@ -13,6 +16,8 @@ import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.SchemePolicy;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
 import org.duckdns.hjow.swingwebpanel.render.ImageSelection;
 
 /** Discovers typed preload links during parsing and after document or viewport changes.
@@ -73,6 +78,36 @@ final class PageLinkPreloads {
         }
     }
 
+    /** Starts final HTTP response hints before the parser meets elements that consume them.
+     * 파서가 소비 요소를 만나기 전에 최종 HTTP 응답 힌트를 시작한다.
+     * @param hints parsed final response Link fields / 파싱한 최종 응답 Link 필드
+     * @param responseUrl effective response address for relative candidates / 상대 후보의 유효 응답 주소
+     * @param width initial viewport width / 초기 뷰포트 폭
+     * @param height initial viewport height / 초기 뷰포트 높이 */
+    void parserHeaders(List<HttpLinkPreload> hints, String responseUrl, int width, int height) {
+        if (closed || hints.isEmpty()) {
+            return;
+        }
+        updateMedia(width, height);
+        // 응답의 힌트에는 DOM 요소가 없으므로 요청에만 등록하고 이벤트를 연결하지 않는다.
+        for (HttpLinkPreload hint : hints) {
+            String condition = hint.get("media");
+            if (condition != null && !MediaQueryList.parse(condition).matches(media)) {
+                continue;
+            }
+            String cors = hint.get("crossorigin");
+            if (cors != null && cors.length() != 0 && !"anonymous".equalsIgnoreCase(cors) && !"use-credentials".equalsIgnoreCase(cors)) {
+                cors = null;
+            }
+            String sizes = hint.get("imagesizes");
+            ResourceRequest request = typedRequest(responseUrl, hint.address, hint.get("as"), hint.get("type"), hint.get("integrity"),
+                    OriginPolicy.corsSettings(cors), sizes == null ? null : hint.get("imagesrcset"), sizes, hint.get("referrerpolicy"));
+            if (request != null) {
+                register(request, PagePreloadCache.key(request));
+            }
+        }
+    }
+
     /** Updates screen media used by hints. / 힌트에 적용할 화면 미디어를 갱신한다.
      * @param width viewport width / 뷰포트 폭
      * @param height viewport height / 뷰포트 높이
@@ -123,6 +158,18 @@ final class PageLinkPreloads {
             return;
         }
         String key = PagePreloadCache.key(request);
+        Status status = register(request, key);
+        if (status != null) {
+            Link old = previous.get(element);
+            links.put(element, old != null && old.status == status ? old : new Link(key, status));
+        }
+    }
+
+    /** Starts an eligible request once for all corresponding declarations. / 적용 가능한 요청을 같은 선언 전체에 대해 한 번 시작한다.
+     * @param request configured preload / 설정한 선행 요청
+     * @param key matching key / 일치 키
+     * @return shared status or null when the per-document limit is reached / 공유 상태. 문서별 상한에 도달하면 null */
+    private Status register(ResourceRequest request, String key) {
         Status status = requests.get(key);
         if (status == null && requests.size() < MAX_REQUESTS) {
             final Status pending = new Status();
@@ -141,10 +188,7 @@ final class PageLinkPreloads {
                 status.result = Boolean.FALSE;
             }
         }
-        if (status != null) {
-            Link old = previous.get(element);
-            links.put(element, old != null && old.status == status ? old : new Link(key, status));
-        }
+        return status;
     }
 
     /** Resolves the requested destination and its selected request variant. / 요청 목적과 선택한 요청 변형을 해석한다.
@@ -155,29 +199,61 @@ final class PageLinkPreloads {
                 || !ExternalLink.matchesMedia(element, media)) {
             return null;
         }
+        return typedRequest(document.getBaseUri(), element.getAttribute("href"), element.getAttribute("as"), element.getAttribute("type"),
+                element.getAttribute("integrity"), ExternalLink.cors(element), element.getAttribute("imagesrcset"),
+                element.getAttribute("imagesizes"), element.getAttribute("referrerpolicy"));
+    }
+
+    /** Configures a preload from eligible markup or header options. / 적용 가능한 마크업 또는 헤더 옵션으로 선행 요청을 구성한다.
+     * @param base source URL for relative addresses / 상대 주소의 기준 URL
+     * @param href default target address / 기본 대상 주소
+     * @param destination destination keyword / 목적 키워드
+     * @param type advisory MIME type / 참고 MIME 타입
+     * @param integrity integrity metadata / 무결성 메타데이터
+     * @param cors normalized CORS state / 정규화 CORS 상태
+     * @param srcset responsive image candidates / 반응형 이미지 후보
+     * @param sizes responsive image sizes / 반응형 이미지 크기
+     * @param referrerPolicy optional referrer policy / 선택 참조 정책
+     * @return request or null / 요청 또는 null */
+    private ResourceRequest typedRequest(String base, String href, String destination, String type, String integrity, String cors,
+            String srcset, String sizes, String referrerPolicy) {
         // 무결성 비교가 연결되기 전에는 검증을 선언한 링크를 선행 캐시에 넣지 않는다.
-        String integrity = element.getAttribute("integrity");
         if (integrity != null && integrity.trim().length() != 0) {
             return null;
         }
-        String destination = element.getAttribute("as");
-        String type = element.getAttribute("type");
         String mime = ContentType.mimeOf(type);
         boolean unspecified = type == null || type.trim().length() == 0;
-        String href = element.getAttribute("href");
         if ("image".equalsIgnoreCase(destination)) {
             if (!unspecified && !ImageDecoders.isSupportedMime(mime)) {
                 return null;
             }
-            ImageSelection.Choice choice = ImageSelection.selectSourceSet(href, element.getAttribute("imagesrcset"),
-                    element.getAttribute("imagesizes"), media);
+            ImageSelection.Choice choice = ImageSelection.selectSourceSet(href, srcset, sizes, media);
             href = choice == null ? null : choice.getUrl();
         }
-        String url = ExternalLink.address(href, document.getBaseUri());
+        String url = ExternalLink.address(href, base);
         if (url == null || !SchemePolicy.isFetchAllowed(url)) {
             return null;
         }
-        String cors = ExternalLink.cors(element);
+        ResourceRequest request = forDestination(destination, mime, unspecified, url, cors);
+        if (request != null) {
+            String page = document.getUrl();
+            Origin origin = Origin.of(page);
+            boolean same = origin.isSameOrigin(Origin.of(url));
+            boolean downgrade = page != null && page.startsWith("https:") && url.startsWith("http:");
+            String policy = referrerPolicy == null ? "" : referrerPolicy.toLowerCase(Locale.ENGLISH);
+            request.setReferrer(PageWebRequests.selectReferrer(policy, page, PageWebRequests.originReferrer(origin), same, downgrade));
+        }
+        return request;
+    }
+
+    /** Selects the ordinary request builder for a supported preload destination. / 지원 선행 요청 목적에 맞는 일반 요청 생성기를 고른다.
+     * @param destination destination keyword / 목적 키워드
+     * @param mime MIME type essence / MIME 타입 본질 값
+     * @param unspecified whether the author omitted the MIME hint / 작성자가 MIME 힌트를 생략했는지 여부
+     * @param url chosen absolute address / 선택한 절대 주소
+     * @param cors normalized CORS state / 정규화 CORS 상태
+     * @return the request or null / 요청 또는 null */
+    private ResourceRequest forDestination(String destination, String mime, boolean unspecified, String url, String cors) {
         if ("image".equalsIgnoreCase(destination)) {
             return resources.imageRequest(url, cors);
         }

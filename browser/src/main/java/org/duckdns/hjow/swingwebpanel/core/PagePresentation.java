@@ -184,6 +184,16 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
     }
 
+    /** Passes response-based preloads to the document before parsing starts. / 파싱이 시작되기 전에 응답 기반 선행 힌트를 문서에 전달한다.
+     * @param snapshot response snapshot / 응답 스냅샷
+     * @param width initial viewport width / 초기 뷰포트 폭
+     * @param height initial viewport height / 초기 뷰포트 높이 */
+    void parserHeaderHints(PageSnapshot snapshot, int width, int height) {
+        if (preloads != null) {
+            preloads.parserHeaders(snapshot.getHttpPreloads(), snapshot.getUrl(), width, height);
+        }
+    }
+
     /** Lets a matching script or other consumer worker use a document preload. / 일치하는 스크립트 등 소비 작업자가 문서 선행 응답을 쓰게 한다.
      * @param request consuming request / 소비 요청
      * @return a match or null / 일치 응답 또는 null
