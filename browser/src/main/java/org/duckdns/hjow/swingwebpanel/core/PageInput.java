@@ -148,7 +148,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         this.session = session;
         this.view = view;
         this.links = links;
-        contextMenu = new PageContextMenu(component, session, view, menuHost);
+        contextMenu = new PageContextMenu(component, session, view, this, menuHost);
         this.pointers = session.getPointers();
         selection = new PageSelection(component, session, view);
         view.setSelection(selection);

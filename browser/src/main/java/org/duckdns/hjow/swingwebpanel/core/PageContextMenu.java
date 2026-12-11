@@ -37,6 +37,8 @@ final class PageContextMenu implements PopupMenuListener {
     private final BrowserSession session;
     /** The rendered page and its viewport geometry. / 렌더링한 페이지와 뷰포트 기하. */
     private final PageView view;
+    /** The existing activation path for links and controls. / 링크와 컨트롤의 기존 활성화 경로. */
+    private final PageInput input;
     /** The host's optional menu supplier. / 호스트의 선택적 메뉴 제공자. */
     private final PageInput.ContextMenuHost host;
     /** Invalidates earlier presentations and actions. / 앞선 표시와 명령을 무효화하는 번호. */
@@ -48,11 +50,13 @@ final class PageContextMenu implements PopupMenuListener {
      * @param component owning component / 소유 컴포넌트
      * @param session active page and task queue / 활성 페이지와 작업 큐
      * @param view rendered page and viewport / 렌더링한 페이지와 뷰포트
+     * @param input existing link and control activation controller / 기존 링크·컨트롤 활성화 제어기
      * @param host menu supplier, or null to use only author entries / 메뉴 제공자. 작성자 항목만 쓰면 null */
-    PageContextMenu(JComponent component, BrowserSession session, PageView view, PageInput.ContextMenuHost host) {
+    PageContextMenu(JComponent component, BrowserSession session, PageView view, PageInput input, PageInput.ContextMenuHost host) {
         this.component = component;
         this.session = session;
         this.view = view;
+        this.input = input;
         this.host = host;
     }
 
@@ -209,7 +213,7 @@ final class PageContextMenu implements PopupMenuListener {
                                 /** Checks that the page and request still own the action. / 페이지와 요청이 여전히 명령을 소유하는지 확인한다. */
                                 public void run() {
                                     if (current(snapshot, navigation, version, owner, document)) {
-                                        activate(owner, source, subject, command);
+                                        activate(snapshot, owner, source, subject, command);
                                     }
                                 }
                             });
@@ -261,11 +265,19 @@ final class PageContextMenu implements PopupMenuListener {
     }
 
     /** Runs the command and its default before the script task checkpoint. / 명령과 기본 동작을 스크립트 작업 체크포인트 전에 실행한다.
+     * @param snapshot active top-level page / 활성 최상위 페이지
      * @param owner command document / 명령 문서
      * @param menu popup element / 팝업 요소
      * @param subject request subject / 요청 대상
      * @param command selected item / 선택한 항목 */
-    private static void activate(HtmlPageDocument owner, final Element menu, final Element subject, final Element command) {
+    private void activate(PageSnapshot snapshot, HtmlPageDocument owner, final Element menu, final Element subject, final Element command) {
+        // 일반 HTML 명령은 기존 클릭 경로에서 양식과 링크의 기본 동작까지 이어서 처리한다.
+        if (LegacyContextMenu.isElementCommand(command)) {
+            if (LegacyContextMenu.canActivate(menu, subject, command)) {
+                input.clickElement(snapshot, command);
+            }
+            return;
+        }
         owner.runInputTask(new Runnable() {
             /** Delivers the click and applies the default within the same task. / 같은 작업에서 클릭을 보내고 기본 동작을 적용한다. */
             public void run() {

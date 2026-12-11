@@ -80,6 +80,34 @@ public class LegacyContextMenuTest {
         }
     }
 
+    /** Handles links, buttons and the transparent list and label wrappers of the historical menu.
+     * 옛 메뉴의 링크, 단추와 목록·레이블 투명 래퍼를 처리한다. */
+    public void testHistoricalLinkAndButtonFacets() {
+        Document doc = HtmlParser.parseDocument("<!doctype html><div id=subject contextmenu=old></div>"
+                + "<menu id=old type=context><li><a id=link href=/next title=Hint><img src=first.png><img src=later.png>Go</a></li>"
+                + "<label><button id=button disabled>Run</button></label><div><a href=/ignored>Ignored</a></div><li hidden><button>Hidden</button></li></menu>"
+                + "<menu id=plain><a href=/ignored>Ignored</a><menuitem label=Modern></menu>");
+        Element menu = doc.getElementById("old");
+        Element subject = doc.getElementById("subject");
+        Element link = doc.getElementById("link");
+        Element button = doc.getElementById("button");
+        List<Entry> entries = LegacyContextMenu.snapshot(menu);
+        Check.equal(2, entries.size(), "only the recognized wrappers expose commands");
+        Entry first = entries.get(0);
+        Check.equal("Go", first.getLabel(), "link label comes from its text");
+        Check.equal("Hint", first.getTitle(), "the native hint is copied");
+        Check.equal("first.png", first.getIcon(), "the first descendant image supplies the icon");
+        Check.isTrue(LegacyContextMenu.canActivate(menu, subject, link), "a wrapped link belongs to the popup");
+        Check.isTrue(entries.get(1).isDisabled(), "the native button state is copied");
+        Check.isFalse(LegacyContextMenu.canActivate(menu, subject, button), "disabled button cannot activate");
+        button.removeAttribute("disabled");
+        Check.isTrue(LegacyContextMenu.canActivate(menu, subject, button), "clearing disabled takes effect on selection");
+        link.setAttribute("hidden", "");
+        Check.isFalse(LegacyContextMenu.canActivate(menu, subject, link), "a newly hidden command cannot activate");
+        Check.equal("Modern", LegacyContextMenu.snapshot(doc.getElementById("plain")).get(0).getLabel(),
+                "the default menu form uses the HTML 5.1 item generator");
+    }
+
     /** Checks activation ordering, related target and cancellation for a checkbox command.
      * 체크박스 명령의 활성화 순서와 관련 대상 및 취소를 확인한다. */
     public void testCheckboxActivation() {

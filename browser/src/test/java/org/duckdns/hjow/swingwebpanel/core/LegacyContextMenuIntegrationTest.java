@@ -399,6 +399,43 @@ public final class LegacyContextMenuIntegrationTest {
         }
     }
 
+    /** Uses ordinary HTML navigation and form activation from a historical menu.
+     * 옛 메뉴에서 일반 HTML 링크 이동과 폼 활성화를 사용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHistoricalElementCommands() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        Panel panel = new Panel();
+        try {
+            server.routeFixed("/menu", new TestHttpServer.Response(200).text("text/html",
+                    SUBJECT.replace("id=target", "id=target contextmenu=menu") + "<title>Legacy form</title>"
+                    + "<form><input id=field value=original><menu type=popup id=menu>"
+                    + "<label><button id=reset type=reset>Reset form</button></label><li><a href=/next>Follow link</a></li></menu></form>"
+                    + "<script>var field=document.getElementById('field');field.value='changed';"
+                    + "document.getElementById('reset').onclick=function(){Promise.resolve().then(function(){document.title='reset:'+field.value;});};</script>"));
+            server.routeFixed("/next", new TestHttpServer.Response(200).text("text/html", "<!doctype html><title>Navigated</title>"));
+            server.start();
+            panel.setPage(server.url("/menu"));
+            awaitTitle(panel, "Legacy form");
+            awaitPaint(panel);
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 1);
+            JMenuItem reset = (JMenuItem) panel.popup.getComponent(0);
+            Check.equal("Reset form", reset.getText(), "the wrapped reset button is offered by its text");
+            choose(reset);
+            awaitTitle(panel, "reset:original");
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 2);
+            JMenuItem link = (JMenuItem) panel.popup.getComponent(1);
+            Check.equal("Follow link", link.getText(), "the wrapped hyperlink is offered by its text");
+            choose(link);
+            awaitTitle(panel, "Navigated");
+            Check.equal(server.url("/next"), panel.getPage(), "the usual link action changes the active page");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Sends a real component popup gesture. / 실제 컴포넌트 팝업 조작을 보낸다.
      * @param panel Swing event source / Swing 이벤트 출처
      * @param x component x / 컴포넌트 x

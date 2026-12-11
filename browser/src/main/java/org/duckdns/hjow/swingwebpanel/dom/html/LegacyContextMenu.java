@@ -67,7 +67,7 @@ public final class LegacyContextMenu {
             this.command = command;
             this.children = children == null ? Collections.<Entry>emptyList() : children;
             this.title = command == null ? null : command.getAttributeNS(null, "title");
-            this.icon = command == null ? null : command.getAttributeNS(null, "icon");
+            this.icon = command == null ? null : commandIcon(command);
             this.checked = (kind == Kind.CHECKBOX || kind == Kind.RADIO) && command.hasAttributeNS(null, "checked");
             this.disabled = command != null && LegacyContextMenu.isDisabled(command);
             this.defaultCommand = command != null && command.hasAttributeNS(null, "default");
@@ -231,16 +231,17 @@ public final class LegacyContextMenu {
      * @param menu assigned menu / 연결된 메뉴 요소
      * @return immutable entries in display order / 불변 표시 순서 목록 */
     public static List<Entry> snapshot(Element menu) {
-        return snapshot(menu, 0);
+        return menu.hasAttributeNS(null, "hidden") ? Collections.<Entry>emptyList() : snapshot(menu, allowsLegacyItems(menu), 0);
     }
 
     /** Copies one menu list and removes its trailing separator. / 메뉴 목록 하나를 복사하고 끝 구분선을 제거한다.
      * @param menu current menu element / 현재 메뉴 요소
+     * @param legacy whether the root includes historical elements / 루트가 옛 요소를 포함하는지 여부
      * @param depth nesting depth / 중첩 깊이
      * @return immutable entries / 불변 항목 */
-    private static List<Entry> snapshot(Element menu, int depth) {
+    private static List<Entry> snapshot(Element menu, boolean legacy, int depth) {
         List<Entry> entries = new ArrayList<Entry>();
-        appendChildren(menu, entries, depth);
+        appendChildren(menu, entries, legacy, depth);
         if (!entries.isEmpty() && entries.get(entries.size() - 1) == SEPARATOR) {
             entries.remove(entries.size() - 1);
         }
@@ -250,41 +251,83 @@ public final class LegacyContextMenu {
     /** Appends the children of one menu in tree order. / 메뉴 하나의 자식을 트리 순서로 덧붙인다.
      * @param menu current menu element / 현재 메뉴 요소
      * @param entries output list / 출력 목록
+     * @param legacy whether to include historical command sources / 옛 명령 출처를 포함하는지 여부
      * @param depth nesting depth / 중첩 깊이 */
-    private static void appendChildren(Element menu, List<Entry> entries, int depth) {
+    private static void appendChildren(Element menu, List<Entry> entries, boolean legacy, int depth) {
         if (depth >= MAX_DEPTH) {
             return;
         }
-        // 직접 자식의 명령과 하위 메뉴만 표시하며, 설명 없는 항목이나 숨긴 자식은 빼고 진행한다.
+        // 명령과 하위 메뉴를 표시하며 옛 메뉴는 투명 래퍼의 자식도 순서대로 방문한다.
         for (Element child = menu.getFirstElementChild(); child != null; child = child.getNextElementSibling()) {
             if (child.hasAttributeNS(null, "hidden")) {
                 continue;
             }
-            if (isCommand(child)) {
-                String label = child.getAttributeNS(null, "label");
+            if (isCommand(child) || legacy && isElementCommand(child)) {
+                String label = isCommand(child) ? child.getAttributeNS(null, "label") : child.getTextContent();
                 if (label != null && label.length() > 0) {
                     entries.add(new Entry(commandKind(child), label, child, null));
                 }
+            } else if (legacy && isTransparentWrapper(child)) {
+                appendChildren(child, entries, true, depth + 1);
             } else if (is(child, "hr")) {
                 separator(entries);
             } else if (is(child, "menu")) {
                 String label = child.getAttributeNS(null, "label");
                 if (label == null) {
                     separator(entries);
-                    appendChildren(child, entries, depth + 1);
+                    appendChildren(child, entries, legacy, depth + 1);
                     separator(entries);
                 } else if (label.length() > 0) {
-                    entries.add(new Entry(Kind.SUBMENU, label, null, snapshot(child, depth + 1)));
+                    entries.add(new Entry(Kind.SUBMENU, label, null, snapshot(child, legacy, depth + 1)));
                 }
             }
         }
+    }
+
+    /** Tests the explicit historical menu forms that permit commands from ordinary elements.
+     * 일반 요소를 명령으로 사용할 수 있는 명시적인 옛 메뉴 형식을 검사한다.
+     * @param menu root menu / 루트 메뉴
+     * @return whether the historical command constructors apply / 옛 명령 구성이 적용되는지 여부 */
+    private static boolean allowsLegacyItems(Element menu) {
+        return isMenu(menu) && menu.hasAttributeNS(null, "type") && (isPopupMenu(menu) || "toolbar".equals(menuType(menu)));
+    }
+
+    /** Checks for a wrapper whose children are traversed without a separate menu. / 별도 메뉴를 만들지 않고 자식을 탐색하는 래퍼인지 확인한다.
+     * @param element possible wrapper / 래퍼 후보
+     * @return whether it transparently groups entries / 항목을 투명하게 묶는지 여부 */
+    private static boolean isTransparentWrapper(Element element) {
+        return is(element, "li") || is(element, "label");
+    }
+
+    /** Tests structural link and button commands of the old menu rules. / 옛 메뉴 규칙에서 링크와 단추 명령인지 검사한다.
+     * @param element possible command / 명령 후보
+     * @return whether it uses an existing element activation behavior / 기존 요소 활성화를 사용하는지 여부 */
+    public static boolean isElementCommand(Element element) {
+        return is(element, "button") || is(element, "a") && element.hasAttributeNS(null, "href");
+    }
+
+    /** Finds the icon source from the command or the link or button's first descendant image.
+     * 명령 자체 또는 링크·단추의 첫 자손 이미지에서 아이콘 원본을 찾는다.
+     * @param command command element / 명령 요소
+     * @return icon attribute or image source, or null / 아이콘 속성이나 이미지 출처. 없으면 null */
+    private static String commandIcon(Element command) {
+        if (isCommand(command)) {
+            return command.getAttributeNS(null, "icon");
+        }
+        // 첫 HTML 이미지의 주소가 없으면 그 뒤의 이미지까지 찾아가지 않는다.
+        for (Node child = command.getFirstChild(); child != null; child = Node.nextInTree(child, command)) {
+            if (child instanceof Element && is((Element) child, "img")) {
+                return ((Element) child).getAttributeNS(null, "src");
+            }
+        }
+        return null;
     }
 
     /** Finds the command kind from its enumerated type. / 열거된 타입 속성에서 명령 종류를 찾는다.
      * @param command the menuitem or command element / 메뉴 항목 또는 명령 요소
      * @return command kind / 명령 종류 */
     public static Kind commandKind(Element command) {
-        String type = itemType(command);
+        String type = isCommand(command) ? itemType(command) : "command";
         if ("checkbox".equals(type)) {
             return Kind.CHECKBOX;
         }
@@ -298,15 +341,17 @@ public final class LegacyContextMenu {
      * @param command live command represented by the chosen entry / 선택 항목이 가리키는 실제 명령
      * @return whether the command's click was accepted / 명령의 클릭을 처리했는지 여부 */
     public static boolean activate(Element menu, Element subject, Element command) {
-        if (!isAvailable(menu, subject, command)) {
+        if (!canActivate(menu, subject, command)) {
             return false;
         }
         if (isHistoricalCommand(command)) {
             return activateHistorical(command, subject);
         }
         // HTML 5.1 menuitem은 취소되지 않은 클릭이 끝난 뒤 현재 종류와 사용 가능 여부를 확인해 상태를 바꾼다.
-        if (command.dispatchTrustedEvent(commandClick(subject)) && isAvailable(menu, subject, command)) {
-            applyState(command);
+        if (command.dispatchTrustedEvent(commandClick(subject)) && canActivate(menu, subject, command)) {
+            if (isMenuItem(command)) {
+                applyState(command);
+            }
             return true;
         }
         return false;
@@ -367,18 +412,20 @@ public final class LegacyContextMenu {
      * @param subject the original subject / 원래 요청 요소
      * @param command the live command / 실제 명령 요소
      * @return whether a user selection can execute the command / 사용자 선택이 명령을 실행할 수 있는지 여부 */
-    private static boolean isAvailable(Element menu, Element subject, Element command) {
-        if (!isPopupMenu(menu) || !isCommand(command) || !subject.isConnected() || subject.getRootNode() != menu.getRootNode()
+    public static boolean canActivate(Element menu, Element subject, Element command) {
+        boolean legacy = allowsLegacyItems(menu);
+        if (!isPopupMenu(menu) || !(isCommand(command) || legacy && isElementCommand(command))
+                || !subject.isConnected() || subject.getRootNode() != menu.getRootNode()
                 || command.hasAttributeNS(null, "hidden") || isDisabled(command)) {
             return false;
         }
-        // 현재 명령도 원본 메뉴까지 직접 메뉴 자식으로 연결되어 있어야 한다.
-        for (Element parent = command.getParentElement(); isMenu(parent); parent = parent.getParentElement()) {
+        // 현재 명령도 허용된 메뉴·래퍼를 따라 원본 메뉴까지 연결되어 있어야 한다.
+        for (Element parent = command.getParentElement(); parent != null; parent = parent.getParentElement()) {
+            if (!(isMenu(parent) || legacy && isTransparentWrapper(parent)) || parent.hasAttributeNS(null, "hidden")) {
+                break;
+            }
             if (parent == menu) {
                 return true;
-            }
-            if (parent.hasAttributeNS(null, "hidden")) {
-                return false;
             }
         }
         return false;
@@ -409,7 +456,8 @@ public final class LegacyContextMenu {
      * @param command menuitem element / menuitem 요소
      * @return whether the command cannot be activated / 명령을 활성화할 수 없는지 여부 */
     public static boolean isDisabled(Element command) {
-        if (command.hasAttributeNS(null, "disabled") || DialogState.blocks(command)) {
+        if (isCommand(command) && command.hasAttributeNS(null, "disabled")
+                || command instanceof HtmlListedElement && ((HtmlListedElement) command).isDisabled() || DialogState.blocks(command)) {
             return true;
         }
         // 명령의 조상에 지정한 inert도 적용한다.
