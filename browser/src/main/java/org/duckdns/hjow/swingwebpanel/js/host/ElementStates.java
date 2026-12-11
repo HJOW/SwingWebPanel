@@ -90,7 +90,7 @@ final class ElementStates {
     /** Focus saved immediately before opening each dialog. / 각 대화상자가 열리기 직전에 저장한 포커스. */
     private final Map<Element, WeakReference<Element>> previousDialogFocus = new WeakHashMap<Element, WeakReference<Element>>();
 
-    /** Pending toggle task for each details element. / 각 details 요소의 아직 처리되지 않은 toggle 태스크. */
+    /** Pending toggle task for each details element or dialog. / 각 details 또는 대화상자의 아직 처리되지 않은 toggle 태스크. */
     private final Map<Element, PendingToggle> toggles = new WeakHashMap<Element, PendingToggle>();
 
     /** Tracks the first and last states of a queued transition. / 대기 중인 전환의 처음 상태와 끝 상태를 추적한다. */
@@ -220,18 +220,25 @@ final class ElementStates {
         if (was == now || !DetailsSummary.isDetails(details)) {
             return;
         }
+        queueToggle(details, was ? "open" : "closed", now ? "open" : "closed");
+    }
+
+    /** Schedules the latest transition while retaining its first old state. / 첫 변경 전 상태를 담아 마지막 전환을 예약한다.
+     * @param element transitioning element / 전환하는 요소
+     * @param oldState state before this change / 이번 전환 전 상태
+     * @param newState state after this change / 이번 전환 후 상태 */
+    private void queueToggle(Element element, String oldState, String newState) {
         Scheduler scheduler = page.getEnvironment().getScheduler();
         if (scheduler == null) {
             return;
         }
-        PendingToggle previous = toggles.get(details);
+        PendingToggle previous = toggles.get(element);
         if (previous != null && previous.handle != null) {
             previous.handle.cancel();
         }
-        String oldState = previous == null ? (was ? "open" : "closed") : previous.oldState;
-        final PendingToggle pending = new PendingToggle(oldState, now ? "open" : "closed");
-        final WeakReference<Element> target = new WeakReference<Element>(details);
-        toggles.put(details, pending);
+        final PendingToggle pending = new PendingToggle(previous == null ? oldState : previous.oldState, newState);
+        final WeakReference<Element> target = new WeakReference<Element>(element);
+        toggles.put(element, pending);
         try {
             pending.handle = scheduler.post(new Runnable() {
                 /** Delivers the current event under the page lock. / 페이지 잠금 아래 현재 이벤트를 전달한다. */
@@ -239,11 +246,11 @@ final class ElementStates {
                     page.runTask(new Runnable() {
                         /** Checks that the queued event still belongs to the element. / 예약된 이벤트가 여전히 요소에 속하는지 확인한다. */
                         public void run() {
-                            Element element = target.get();
-                            if (element != null && toggles.get(element) == pending) {
+                            Element affected = target.get();
+                            if (affected != null && toggles.get(affected) == pending) {
                                 // 리스너에서 전환을 시작하면 이번에 알린 상태 이후부터 새로 추적한다.
-                                toggles.remove(element);
-                                page.dispatchTrustedEvent(element, new ToggleEvent("toggle", false, false, pending.oldState, pending.newState, null));
+                                toggles.remove(affected);
+                                page.dispatchTrustedEvent(affected, new ToggleEvent("toggle", false, false, pending.oldState, pending.newState, null));
                             }
                         }
                     });
@@ -251,7 +258,7 @@ final class ElementStates {
             }, 0);
         } catch (RejectedExecutionException e) {
             // 문서가 끝나 태스크를 받지 않으면 추적 항목을 바로 지운다.
-            toggles.remove(details);
+            toggles.remove(element);
         }
     }
 
@@ -351,7 +358,7 @@ final class ElementStates {
                      * 이벤트를 발생시킨다.
                      */
                     public void run() {
-                        page.dispatchEvent(dialog, new Event("close", false, false));
+                        page.dispatchTrustedEvent(dialog, new Event("close", false, false));
                     }
                 });
             }
@@ -426,6 +433,12 @@ final class ElementStates {
      * @param dialog the HTML dialog / HTML 대화상자
      * @param modal whether it opens into the top layer / 최상위 계층에서 여는지 여부 */
     private void openDialog(Element dialog, boolean modal) {
+        boolean allowed = page.dispatchTrustedEvent(dialog, new ToggleEvent("beforetoggle", false, true, "closed", "open", null));
+        // 리스너가 열기를 취소하거나 요소 상태를 직접 바꾼 경우 같은 작업을 되풀이하지 않는다.
+        if (!allowed || dialog.hasAttributeNS(null, "open") || modal && !dialog.isConnected()) {
+            return;
+        }
+        queueToggle(dialog, "closed", "open");
         Document doc = dialog.getOwnerDocument();
         previousDialogFocus.put(dialog, new WeakReference<Element>(FocusManager.getFocused(doc)));
         if (modal) {
@@ -442,6 +455,11 @@ final class ElementStates {
         if (!dialog.hasAttributeNS(null, "open")) {
             return;
         }
+        page.dispatchTrustedEvent(dialog, new ToggleEvent("beforetoggle", false, false, "open", "closed", null));
+        if (!dialog.hasAttributeNS(null, "open")) {
+            return;
+        }
+        queueToggle(dialog, "open", "closed");
         Document doc = dialog.getOwnerDocument();
         Element focused = FocusManager.getFocused(doc);
         WeakReference<Element> saved = previousDialogFocus.remove(dialog);
@@ -555,11 +573,15 @@ final class ElementStates {
              * @return undefined / undefined
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                Element d = element(self);
-                // 이미 열려 있으면 아무것도 하지 않는다.
-                if (!d.hasAttribute("open")) {
-                    openDialog(d, false);
+                Element d = dialog(self);
+                // 이미 비모달로 열려 있으면 같은 요청을 무시하고, 모달을 비모달로 다시 열 수는 없다.
+                if (d.hasAttributeNS(null, "open")) {
+                    if (d.getOwnerDocument().isInTopLayer(d)) {
+                        throw error(DomException.invalidState("A modal dialog cannot be shown non-modally."));
+                    }
+                    return Js.UNDEFINED;
                 }
+                openDialog(d, false);
                 return Js.UNDEFINED;
             }
         });
@@ -575,9 +597,12 @@ final class ElementStates {
              * @return undefined / undefined
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                Element d = element(self);
-                // 이미 열려 있거나 문서에 연결되어 있지 않으면 InvalidStateError.
-                if (d.hasAttribute("open")) {
+                Element d = dialog(self);
+                // 같은 모달을 다시 여는 요청은 무시하고, 비모달을 모달로 다시 열 수는 없다.
+                if (d.hasAttributeNS(null, "open")) {
+                    if (d.getOwnerDocument().isInTopLayer(d)) {
+                        return Js.UNDEFINED;
+                    }
                     throw error(DomException.invalidState("The element already has an 'open' attribute, and therefore cannot be opened modally."));
                 }
                 if (!d.isConnected()) {

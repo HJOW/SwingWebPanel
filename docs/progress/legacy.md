@@ -86,6 +86,12 @@ JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통
 - 시험: `LegacyFormCompatTest` 7(Document 폼 컬렉션, Document 이름 프로퍼티, 라이브와 가리지 않음, 컨트롤 name/id, window 이름 접근, input type, isindex) + `ImageButtonIntegrationTest` 2. JS 전체(`org.duckdns.hjow.swingwebpanel.js`) 943건 통과(전역 객체 변경 후).
 - 한계: **`input type=image` 의 `src` 그림을 읽지도 그리지도 않는다**(`ImageLoads` 가 `img` 만 추적하고 `ControlPainter` 가 이미지 버튼을 대체 텍스트 단추로 그린다). 좌표 제출은 클릭의 `offsetX/offsetY` 를 쓴다. `document.all`, `document.layers`, `window.event` 같은 IE/Netscape 비표준은 없다.
 
+### P35-07-c3 대화상자 전환 이벤트 (2026-12-12)
+
+`show()`·`showModal()`·`close()`와 사용자 닫기 요청은 동기 `beforetoggle`을 보낸다. 여는 이벤트는 취소할 수 있으며 닫는 이벤트는 취소 플래그가 없다. 닫기 요청 자체의 `cancel`은 계속 취소할 수 있다. 대화상자의 비동기 `toggle`은 여러 전환을 첫·끝 상태로 묶으며 닫을 때는 `close`보다 먼저 전달한다. 모달을 반복해 열면 상태를 유지하고 열린 모달에 `show()`를 호출하면 예외를 던진다. [HTML 대화상자 동작](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-dialog-element)
+
+JRE 6u45의 `ElementStatesTest` 14건, `DialogInteractionTest` 6건, `ModalDialogTest` 1건이 통과했다.
+
 ### P35-07-c2 대화상자 포커스 배치와 복원 (2026-12-12)
 
 대화상자가 자신에게 `autofocus`를 선언하거나 표시되는 자손이 `autofocus`를 선언하면 해당 요소를 선택한다. 그 뒤에는 트리 순서의 순차 포커스 대상, 마지막으로 대화상자 자체를 사용한다. 모달의 Tab과 Shift+Tab은 내부에서 순환한다. 중첩 모달을 닫으면 열기 전에 포커스를 가진 요소를 복원한다. 비모달을 열어도 닫기 전에 다른 곳으로 포커스를 옮겼으면 그 이동을 보존한다. [HTML 대화상자 포커스 절차](https://html.spec.whatwg.org/multipage/interactive-elements.html#dialog-focusing-steps)

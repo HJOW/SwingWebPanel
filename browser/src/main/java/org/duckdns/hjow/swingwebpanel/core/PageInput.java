@@ -21,6 +21,7 @@ import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.ToggleEvent;
 import org.duckdns.hjow.swingwebpanel.dom.UiEvent;
 import org.duckdns.hjow.swingwebpanel.dom.WheelEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
@@ -679,19 +680,32 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         if (scripts != null && !scripts.isDisposed() && scripts.getEnvironment().isScriptingEnabled()) {
             scripts.requestDialogClose(dialog);
         } else if (dialog.dispatchTrustedEvent(new Event("cancel", false, true)) && dialog.hasAttributeNS(null, "open")) {
+            dialog.dispatchTrustedEvent(new ToggleEvent("beforetoggle", false, false, "open", "closed", null));
             // 렐름이 없는 문서의 대화상자도 취소 여부에 맞춰 닫은 뒤 독립된 태스크로 close를 보낸다.
-            document.removeFromTopLayer(dialog);
-            dialog.removeAttributeNS(null, "open");
-            session.submitDocumentTask(new Runnable() {
-                /** Delivers the task while the same document still owns the frame. / 프레임이 같은 문서를 소유하는 동안 태스크를 전달한다. */
-                public void run() {
-                    if (current(snapshot) && owner.getDocument() == document) {
-                        dialog.dispatchTrustedEvent(new Event("close", false, false));
-                    }
-                }
-            });
+            if (dialog.hasAttributeNS(null, "open")) {
+                document.removeFromTopLayer(dialog);
+                dialog.removeAttributeNS(null, "open");
+                queueDialogEvent(snapshot, owner, dialog, new ToggleEvent("toggle", false, false, "open", "closed", null));
+                queueDialogEvent(snapshot, owner, dialog, new Event("close", false, false));
+            }
         }
         return true;
+    }
+
+    /** Delivers a scriptless dialog event on the owning document queue. / 스크립트 없는 대화상자의 이벤트를 소유 문서 큐에 전달한다.
+     * @param snapshot current panel snapshot / 현재 패널 스냅샷
+     * @param owner the live document holder / 살아 있는 문서 보관 객체
+     * @param dialog the event target / 이벤트 대상
+     * @param event the queued event / 예약된 이벤트 */
+    private void queueDialogEvent(final PageSnapshot snapshot, final HtmlPageDocument owner, final Element dialog, final Event event) {
+        session.submitDocumentTask(new Runnable() {
+            /** Delivers the task while the same holder still owns the document. / 같은 보관 객체가 문서를 소유하는 동안 이벤트를 전달한다. */
+            public void run() {
+                if (current(snapshot) && owner.getDocument() == dialog.getOwnerDocument()) {
+                    dialog.dispatchTrustedEvent(event);
+                }
+            }
+        });
     }
 
     /**

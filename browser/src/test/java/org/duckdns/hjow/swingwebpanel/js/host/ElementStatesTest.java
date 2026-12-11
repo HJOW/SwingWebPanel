@@ -111,6 +111,29 @@ public class ElementStatesTest {
                 "t"), "a non-modal close preserves focus that deliberately moved elsewhere");
     }
 
+    /** Checks synchronous beforetoggle and coalesced dialog transitions. / 동기 beforetoggle과 합쳐진 대화상자 전환을 확인한다. */
+    public void testDialogToggleAndBeforeToggle() {
+        PageFixture f = new PageFixture().load("<dialog id=d></dialog>");
+        String setup = "var d=document.getElementById('d'),seen=[],block=true;"
+                + "d.onbeforetoggle=function(e){seen.push('before:'+e.oldState+':'+e.newState+':'+e.cancelable+':'+d.open);"
+                + "if(block||e.newState==='closed')e.preventDefault();};"
+                + "d.ontoggle=function(e){seen.push('toggle:'+e.oldState+':'+e.newState+':'+e.isTrusted+':'+(e.source===null));};"
+                + "d.onclose=function(e){seen.push('close:'+e.isTrusted);};";
+        f.scripts.evaluate(setup, "t");
+        Check.equal("false,before:closed:open:true:false", f.scripts.evaluate("d.showModal();[d.open,seen.join('|')].join(',')", "t"),
+                "cancelling beforetoggle prevents opening");
+        f.advance(1);
+        Check.equal("1", f.scripts.evaluate("String(seen.length)", "t"), "cancelled open queued no toggle event");
+        Check.equal("false,before:closed:open:true:false|before:open:closed:false:true", f.scripts.evaluate(
+                "block=false;seen=[];d.showModal();d.showModal();d.close();[d.open,seen.join('|')].join(',')", "t"),
+                "the first opening and closing dispatch synchronously and closing cannot be canceled");
+        f.advance(1);
+        Check.equal("before:closed:open:true:false|before:open:closed:false:true|toggle:closed:closed:true:true|close:true",
+                f.scripts.evaluate("seen.join('|')", "t"), "toggle retained the first and final states and preceded close");
+        Check.equal("InvalidStateError", f.scripts.evaluate("d.showModal();try{d.show()}catch(e){e.name}", "t"),
+                "show cannot change an existing modal to non-modal");
+    }
+
     /** Replaces queued tasks while retaining the first old state of each details element. / 태스크를 합치며 각 details의 처음 상태를 유지한다. */
     public void testDetailsToggleCoalescingAndOrder() {
         PageFixture f = new PageFixture().load("<details id=a></details><details id=b></details>");
