@@ -95,6 +95,65 @@ final class Vp9TileSyntax {
         return bits.bit(probabilities[Vp9CompressedHeader.SKIP + neighborCount] & 255) != 0;
     }
 
+    /** Reads whether a block uses inter prediction, unless the frame is intra-only. / 인트라 전용 프레임이 아니면 인터 예측 여부를 읽는다.
+     * @param above upper block or null / 위 블록 또는 null
+     * @param left left block or null / 왼쪽 블록 또는 null
+     * @return true for inter prediction / 인터 예측이면 true
+     * @throws MediaException if the flag is truncated / 플래그가 잘렸으면
+     */
+    boolean isInter(Vp9BlockMode above, Vp9BlockMode left) throws MediaException {
+        if (intra) {
+            return false;
+        }
+        int context = 0;
+        if (above != null && left != null) { // 두 인트라 이웃은 문맥 3, 한 인트라 이웃은 1이다.
+            context = !above.inter && !left.inter ? 3 : !above.inter || !left.inter ? 1 : 0;
+        } else {
+            Vp9BlockMode neighbor = above != null ? above : left;
+            context = neighbor != null && !neighbor.inter ? 2 : 0;
+        }
+        return flag(Vp9CompressedHeader.IS_INTER + context);
+    }
+
+    /** Reads a tile flag from the indicated probability entry. / 해당 확률 항목을 사용하여 타일 플래그를 읽는다.
+     * @param entry offset in the current probability context / 현재 확률 문맥의 오프셋
+     * @return arithmetic sample / 산술 심볼
+     * @throws MediaException if the tile ends before the next symbol / 다음 심볼 전에 타일이 끝나면
+     */
+    boolean flag(int entry) throws MediaException {
+        return bits.bit(probabilities[entry] & 255) != 0;
+    }
+
+    /** Reads the inter prediction mode tree. / 인터 예측 모드 트리를 읽는다.
+     * @param context mode context from nearby blocks / 주변 블록에서 구한 모드 문맥
+     * @return VP9 mode number / VP9 모드 번호
+     * @throws MediaException if the encoded mode is truncated / 부호화 모드가 잘렸으면
+     */
+    int interMode(int context) throws MediaException {
+        int offset = Vp9CompressedHeader.INTER_MODE + context * 3;
+        if (!flag(offset)) {
+            return Vp9BlockMode.ZERO_MV;
+        }
+        if (!flag(offset + 1)) {
+            return Vp9BlockMode.NEAREST;
+        }
+        return flag(offset + 2) ? Vp9BlockMode.NEW_MV : Vp9BlockMode.NEAR;
+    }
+
+    /** Reads a switchable interpolation filter. / 전환 가능한 보간 필터를 읽는다.
+     * @param above upper block or null / 위 블록 또는 null
+     * @param left left block or null / 왼쪽 블록 또는 null
+     * @return filter number / 필터 번호
+     * @throws MediaException if the filter syntax is truncated / 필터 구문이 잘렸으면
+     */
+    int interpolation(Vp9BlockMode above, Vp9BlockMode left) throws MediaException {
+        int up = above == null || !above.inter ? 3 : above.filter;
+        int side = left == null || !left.inter ? 3 : left.filter;
+        int context = up == side ? up : up == 3 ? side : side == 3 ? up : 3;
+        int offset = Vp9CompressedHeader.INTERPOLATION + context * 2;
+        return !flag(offset) ? 0 : flag(offset + 1) ? 2 : 1;
+    }
+
     /** Reads a selected transform size, encoded as the number of consecutive one branches.
      * 연속된 1 분기 수로 부호화한 변환 크기 선택을 읽는다.
      * @param maximum the log2 transform size in 4×4 units / 4×4 단위 변환 크기의 로그2 최댓값

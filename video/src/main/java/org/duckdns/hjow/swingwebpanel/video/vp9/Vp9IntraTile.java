@@ -42,7 +42,7 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
     /** Height in 8×8 mode-info units. / 8×8 모드 정보 단위의 높이. */
     private final int rows;
     /** Previously decoded block modes at each mode-info position. / 각 모드 정보 위치에서 먼저 복호한 블록 모드. */
-    private final Vp9IntraBlockMode[] modes;
+    private final Vp9BlockMode[] modes;
     /** Nonzero context of the row above each plane. / 각 색면의 상단 0이 아닌 문맥. */
     private final boolean[][] above = new boolean[3][];
     /** Nonzero context to the left within one superblock row. / 슈퍼블록 한 행의 왼쪽 0이 아닌 문맥. */
@@ -74,7 +74,7 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
         lossless = frame.lossless;
         columns = (frame.size.width + 7) >> 3;
         rows = (frame.size.height + 7) >> 3;
-        modes = new Vp9IntraBlockMode[rows * columns];
+        modes = new Vp9BlockMode[rows * columns];
         int padded = (columns + 7) & ~7;
         above[0] = new boolean[padded * 2];
         above[1] = new boolean[padded];
@@ -90,7 +90,7 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
      * @return modes in raster order on the frame's 8×8 grid / 프레임 8×8 격자의 래스터 순서 모드
      * @throws MediaException if the frame cannot be read by this intra path / 인트라 경로에서 프레임을 읽을 수 없으면
      */
-    static Vp9IntraBlockMode[] decode(byte[] packet, Vp9FrameHeader frame, Vp9CompressedHeader compressed, TransformReceiver receiver)
+    static Vp9BlockMode[] decode(byte[] packet, Vp9FrameHeader frame, Vp9CompressedHeader compressed, TransformReceiver receiver)
             throws MediaException {
         if (!frame.intra || frame.segmented || frame.tileStarts.length != 1) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "the VP9 intra path requires one unsegmented tile");
@@ -112,9 +112,10 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
             }
         }
         int index = row * columns + column;
-        Vp9IntraBlockMode upper = row == 0 ? null : modes[index - columns];
-        Vp9IntraBlockMode side = column == 0 ? null : modes[index - 1];
-        Vp9IntraBlockMode mode = Vp9IntraBlockMode.read(syntax, width, height, compressed.transformMode, upper, side);
+        Vp9BlockMode upper = row == 0 ? null : modes[index - columns];
+        Vp9BlockMode side = column == 0 ? null : modes[index - 1];
+        Vp9BlockMode mode = Vp9BlockMode.readFlags(syntax, width, height, compressed.transformMode, upper, side);
+        mode.readIntra(syntax, width, height, upper, side);
         int w = mode.width;
         int h = mode.height;
         int endColumn = Math.min(columns, column + w / 8);
@@ -136,7 +137,7 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
      * @param mode block mode / 블록 모드
      * @throws MediaException for invalid coefficients / 계수가 잘못되었으면
      */
-    private void readPlane(int plane, int row, int column, int width, int height, Vp9IntraBlockMode mode) throws MediaException {
+    private void readPlane(int plane, int row, int column, int width, int height, Vp9BlockMode mode) throws MediaException {
         boolean chroma = plane != 0;
         int planeColumns = chroma ? columns : columns * 2;
         int planeRows = chroma ? rows : rows * 2;

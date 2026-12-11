@@ -10,7 +10,7 @@ final class Vp9IntraLoopFilter {
     /** Mode-info grid height. / 모드 정보 격자의 높이. */
     private final int rows;
     /** Per-cell transform sizes and prediction block bounds. / 셀별 변환 크기와 예측 블록 범위. */
-    private final Vp9IntraBlockMode[] modes;
+    private final Vp9BlockMode[] modes;
     /** Maximum adjacent difference on either side of an edge. / 경계 양쪽에서 이웃한 표본의 차이 한도. */
     private final int limit;
     /** Maximum combined difference across an edge. / 경계를 가로지르는 표본 차이의 합산 한도. */
@@ -26,7 +26,7 @@ final class Vp9IntraLoopFilter {
      * @param header frame and filter parameters / 프레임 및 필터 매개변수
      * @param modes prediction block modes in raster order / 래스터 순서의 예측 블록 모드
      */
-    Vp9IntraLoopFilter(Vp9FrameHeader header, Vp9IntraBlockMode[] modes) {
+    Vp9IntraLoopFilter(Vp9FrameHeader header, Vp9BlockMode[] modes) {
         this.modes = modes;
         columns = (header.size.width + 7) >> 3;
         rows = (header.size.height + 7) >> 3;
@@ -89,7 +89,7 @@ final class Vp9IntraLoopFilter {
                 if (x >= columns * 8 || y >= rows * 8) {
                     break;
                 }
-                Vp9IntraBlockMode mode = modes[(y >> 3 & subMask) * columns + (x >> 3 & subMask)];
+                Vp9BlockMode mode = modes[(y >> 3 & subMask) * columns + (x >> 3 & subMask)];
                 int tx = mode.transform;
                 if (sub != 0) {
                     tx = Math.min(tx, Integer.numberOfTrailingZeros(Math.min(mode.width, mode.height)) - 3);

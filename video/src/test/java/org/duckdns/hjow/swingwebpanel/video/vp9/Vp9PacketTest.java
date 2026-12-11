@@ -251,6 +251,73 @@ public final class Vp9PacketTest {
         }
     }
 
+    /** Checks reference and filter decision contexts and compound reference order. / 참조와 필터의 선택 문맥 및 복합 참조 순서를 확인한다.
+     * @throws Exception if the reference flags cannot be decoded / 참조 플래그를 해독할 수 없으면
+     */
+    public void testInterReferenceContexts() throws Exception {
+        Vp9BlockMode intra = block(0, 0);
+        Vp9BlockMode last = block(1, 0);
+        Vp9BlockMode golden = block(2, 0);
+        Vp9BlockMode alt = block(3, 0);
+        Vp9BlockMode lastAlt = block(1, 3);
+        Vp9BlockMode goldAlt = block(2, 3);
+        Check.equal(2, Vp9InterReferences.lastContext(intra, null), "LAST context at the first inter boundary");
+        Check.equal(4, Vp9InterReferences.lastContext(last, lastAlt), "single and compound both use LAST");
+        Check.equal(1, Vp9InterReferences.lastContext(golden, lastAlt), "only the compound neighbor uses LAST");
+        Check.equal(3, Vp9InterReferences.goldenContext(last, intra), "intra and LAST select context 3");
+        Check.equal(2, Vp9InterReferences.goldenContext(last, null), "LAST alone selects context 2");
+        Check.equal(4, Vp9InterReferences.goldenContext(golden, last), "GOLDEN alongside LAST");
+        Check.equal(4, Vp9InterReferences.goldenContext(golden, goldAlt), "GOLDEN in a single and compound pair");
+        Check.equal(2, Vp9InterReferences.goldenContext(lastAlt, goldAlt), "two different compound pairs");
+
+        byte[] data = fixture();
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
+        Vp9FrameHeader header = header(payload(data, track, 0), new Vp9FrameHeader.Size[8]);
+        header.signBias[2] = true;
+        Vp9InterReferences compound = new Vp9InterReferences(header, 1);
+        Check.equal(1, compound.compoundModeContext(last, alt), "only one neighbor uses fixed reference");
+        Check.equal(3, compound.compoundModeContext(lastAlt, intra), "intra and compound selector");
+        Check.equal(4, compound.compoundReferenceContext(last, alt), "fixed and first variable reference");
+        Check.equal(0, compound.compoundReferenceContext(golden, goldAlt), "both use the second variable reference");
+        Check.equal(2, compound.compoundReferenceContext(lastAlt, goldAlt), "different compound reference pairs");
+        Vp9BlockMode current = block(1, 0);
+        compound.read(tileSyntax(0, false), current, null, null);
+        Check.equal(Vp9BlockMode.LAST, current.first, "backward slot is the first variable reference");
+        Check.equal(Vp9BlockMode.ALTREF, current.second, "forward slot is the fixed reference");
+        Check.equal(Vp9BlockMode.ZERO_MV, tileSyntax(0, false).interMode(2), "first inter mode tree branch");
+        Check.equal(0, tileSyntax(0, false).interpolation(intra, golden), "first interpolation tree branch");
+        Check.isTrue(!tileSyntax(0, false).isInter(alt, golden), "zero chooses intra with two inter neighbors");
+    }
+
+    /** Creates a neighbor with specific reference names for a context test. / 문맥 시험에 쓸 참조 이름으로 이웃 블록을 만든다.
+     * @param first first reference, or 0 for intra / 첫 참조 또는 인트라의 경우 0
+     * @param second second reference or 0 / 둘째 참조 또는 0
+     * @return representative mode / 해당 모드
+     */
+    private static Vp9BlockMode block(int first, int second) {
+        Vp9BlockMode mode = new Vp9BlockMode(false, 0, 8, 8, first != 0);
+        mode.first = first;
+        mode.second = second;
+        return mode;
+    }
+
+    /** Reads a full intra mode for the unsegmented-block tests. / 비분할 세그먼트 시험에서 인트라 모드 전체를 읽는다.
+     * @param syntax tile reader / 타일 판독기
+     * @param width coded block width / 부호화 블록 너비
+     * @param height coded block height / 부호화 블록 높이
+     * @param tx transform selection mode / 변환 선택 모드
+     * @param above upper block or null / 위 블록 또는 null
+     * @param left left block or null / 왼쪽 블록 또는 null
+     * @return decoded intra mode / 복호한 인트라 모드
+     * @throws MediaException if the flags or modes are truncated / 플래그나 모드가 잘렸으면
+     */
+    private static Vp9BlockMode intraBlock(Vp9TileSyntax syntax, int width, int height, int tx, Vp9BlockMode above, Vp9BlockMode left)
+            throws MediaException {
+        Vp9BlockMode mode = Vp9BlockMode.readFlags(syntax, width, height, tx, above, left);
+        mode.readIntra(syntax, width, height, above, left);
+        return mode;
+    }
+
     /** Verifies generated values at group boundaries and independent mutable contexts.
      * 생성한 그룹의 경계 값과 독립적으로 수정할 수 있는 문맥을 확인한다.
      */
@@ -310,17 +377,17 @@ public final class Vp9PacketTest {
      * @throws Exception if the block data is malformed / 블록 데이터가 잘못되었으면
      */
     public void testUnsegmentedIntraBlock() throws Exception {
-        Vp9IntraBlockMode fixed = Vp9IntraBlockMode.read(tileSyntax(0, true), 16, 8, 3, null, null);
+        Vp9BlockMode fixed = intraBlock(tileSyntax(0, true), 16, 8, 3, null, null);
         Check.isFalse(fixed.skip, "residual is present");
         Check.equal(1, fixed.transform, "rectangular block limits the transform to 8x8");
         Check.isTrue(Arrays.equals(new int[] { 0, 0, 0, 0 }, fixed.luma), "DC mode for the whole block");
-        Vp9IntraBlockMode selected = Vp9IntraBlockMode.read(tileSyntax(0, true), 32, 32, 4, fixed, null);
+        Vp9BlockMode selected = intraBlock(tileSyntax(0, true), 32, 32, 4, fixed, null);
         Check.equal(0, selected.transform, "selects a 4x4 transform with an available neighbor");
-        Vp9IntraBlockMode split = Vp9IntraBlockMode.read(tileSyntax(0, true), 4, 8, 4, fixed, selected);
+        Vp9BlockMode split = intraBlock(tileSyntax(0, true), 4, 8, 4, fixed, selected);
         Check.equal(0, split.transform, "a sub-8x8 block has implicit 4x4 transforms");
         Check.isTrue(Arrays.equals(new int[] { 0, 0, 0, 0 }, split.luma), "reads subblock luma");
         Check.equal(0, split.chroma, "subblock chroma is based on the final luma mode");
-        Vp9IntraBlockMode skipped = Vp9IntraBlockMode.read(tileSyntax(127, true), 8, 8, 0, null, null);
+        Vp9BlockMode skipped = intraBlock(tileSyntax(127, true), 8, 8, 0, null, null);
         Check.isTrue(skipped.skip, "skip with an explicit one bit");
     }
 

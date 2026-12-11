@@ -61,7 +61,7 @@ final class Vp9IntraFrame implements Vp9IntraTile.TransformReceiver {
      */
     static Vp9IntraFrame decode(byte[] data, Vp9FrameHeader header, Vp9CompressedHeader compressed) throws MediaException {
         Vp9IntraFrame frame = new Vp9IntraFrame(header);
-        Vp9IntraBlockMode[] modes = Vp9IntraTile.decode(data, header, compressed, frame);
+        Vp9BlockMode[] modes = Vp9IntraTile.decode(data, header, compressed, frame);
         if (header.filterLevel != 0) { // 전체 화면 복원 뒤, 외부에 표본을 전달하기 전에 경계를 필터링한다.
             new Vp9IntraLoopFilter(header, modes).apply(frame.samples, frame.strides);
         }
