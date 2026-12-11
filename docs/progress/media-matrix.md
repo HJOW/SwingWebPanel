@@ -413,3 +413,22 @@ Web Audio 의 `decodeAudioData` 를 위해 아홉 디코더(WAV, AIFF, AU, FLAC,
 - **다채널 검증**: 다채널 시험 자료 14개를 ffmpeg 의 채널별 참조와 비교해 정확한 형식은 최대 차이 0, 손실 코덱은 최대 0~1 LSB(rms 0.18 LSB 이하).
 - **손상 정책**: 첫 프레임 뒤의 손상/잘림은 디코딩한 만큼 성공으로 돌려주고(`DecodeResult.isTruncated()`, 경고) 프레임이 하나도 없거나 헤더 손상, 지원하지 않는 변형, 한도 초과, 채널 32개 초과는 `EncodingError`. 표시 없이 짧게 디코딩되는 잘림이 있다(MP3, ADTS AAC, Ogg Vorbis/Opus, Ogg FLAC; `truncated` 표시를 시험한 것은 FLAC 네이티브뿐).
 - 시험 `media.audio.wide.*`(5개 클래스, 13건)와 `media.webaudio.decode.*`, 시험 자료 `tests/resources/media/audio/{wide,trunc,generation}`(352,232 바이트, `generation/*.sh` 로 재생성, ffmpeg `N-125875-g5d4d3bdc61-20260731`). 상세와 한계는 `docs/progress/webaudio-b.md` 10절.
+
+## 13. P18-11 형식별 자동 검증 대조 (2026-12-11)
+
+형식별 입력과 기대 픽셀은 5·9·10절, 참조 PCM과 허용 오차는 11절에 있다. Maven 이전의 자료 경로 `tests/resources`는 현재 `browser/src/test/resources`다. 다음 표는 현재 기능 표의 ID와 대표 시험을 연결한다.
+
+| 기능 표 | 입력과 기대 결과 | 실패·상태 검증 |
+| --- | --- | --- |
+| IMG-01~06 PNG, APNG, GIF, JPEG, BMP, ICO/CUR | 각 형식의 디코더 시험에서 저장된 픽셀, 투명도, 프레임, 방향을 확인한다. `ColorImageTest`, `ExifOrientationTest`가 색 변환과 EXIF 방향을 확인한다. | 잘린 PNG, 잘못된 GIF, BMP 구조와 제한을 각 디코더 시험에서 다룬다. `ImagePaintTest.testFailedImagePlaceholder`가 실패 시 문구와 `alt`를 확인한다. |
+| IMG-07 SVG | `SvgReferenceTest`의 기준 래스터와 `SvgDecoderTest`의 도형·문자·스타일을 비교한다. | `SvgDecoderTest.testCorruptDocuments` 및 `SvgXmlParserTest`에서 문서와 참조 오류를 확인한다. |
+| IMG-08 WebP | `media/webp`의 참조 자료를 `WebpLibwebpTest`에서 libwebp 픽셀과 비교한다. 무손실·손실·알파·애니메이션을 포함한다. | `WebpRobustnessTest`에서 손상 입력과 크기 한도를 확인한다. |
+| IMG-09 AVIF | `media/avif`의 정지 영상·시퀀스·계층 자료를 `AvifDecoderTest`, `AvifSequenceTest`, `AvifLayerTest`에서 비교한다. 10절에 참조 픽셀과 판본이 있다. | 시퀀스의 손상된 샘플 표, 잘린 비트스트림, 잘못된 계층 선택을 시험한다. |
+| IMG-10, VID-02 선택과 텍스트 트랙 | `ImageSelectionTest`는 `picture`와 `srcset`의 후보를, `MediaElementsTest`는 `<source>` 선택과 다음 후보를 확인한다. 텍스트 트랙은 VID-02의 사례를 따른다. | 표시 실패 및 자식 후보의 오류·대기 상태를 확인한다. |
+| AUD-01~09 오디오 형식 | `media/audio`의 참조 음원과 PCM을 `ReferenceDecodeTest`에서 비교한다. WAV·AIFF·AU·FLAC의 비트 단위 비교와 AAC·MP3·Vorbis·Opus·WebM의 오차 비교를 포함한다. | 지원하지 않는 형식, 손상 헤더, 잘린 프레임과 배열·파일의 탐색을 같은 스위트에서 확인한다. |
+| AUD-10 오디오 재생 | `AudioIntegrationTest`·`PageResourcesTest`·`PcmByteSourceTest`에서 조각 HTTP를 통해 수신 중 WAV의 PCM과 `readyState`, `buffered`, 탐색, 취소를 확인한다. 파일·배열과 같은 PCM, 길이가 선언된 WAV·AIFF·AU와 완료 경로의 범위는 `media-play.md`에 있다. | 잘린 응답의 코드 2, 장치 오류 코드 3, 네트워크 정체 및 페이지 교체 시 출력·파일 해제를 검증한다. |
+| VID-01 비디오 예외 | `ImagePaintTest.testVideoNotice`에서 레이아웃 위치의 미지원 문구를, `MediaElementsTest.testVideoIsExplicitlyUnsupported`에서 DOM의 명시적 실패를 확인한다. | 비디오 본문 가져오기와 디코딩은 명시적 예외다. |
+
+JDK 6u45로 시험을 컴파일하고 JRE 6u45에서 재구축한 브라우저 JAR 복사본을 사용했다. 이미지·렌더러 시험 236건, `ReferenceDecodeTest` 21건, `AudioIntegrationTest.testLongAudioStreamsAfterCacheRevalidation`의 32 MiB 힙 시험이 통과했다. 모듈 빌드가 다시 쓰던 JAR을 읽은 첫 이미지 실행은 클래스 조회가 실패했으며, 완성 JAR의 별도 복사본에서 이미지·렌더러를 다시 검증했다.
+
+2026-11-26 사용자 결정에 따라 실제 스피커 청취는 개발자의 샘플 웹게임 확인으로 이월했다. 형식별 미검증 변형과 구현 제약은 위 10.5·11.6절 및 기능 표를 따른다.
