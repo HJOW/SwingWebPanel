@@ -1,14 +1,18 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.RejectedExecutionException;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.ToggleEvent;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -80,6 +84,27 @@ final class ElementStates {
      * <code>showModal()</code> 로 열었고 아직 열려 있는 대화상자.
      */
     private final Set<Element> modals = Collections.newSetFromMap(new WeakHashMap<Element, Boolean>());
+
+    /** Pending toggle task for each details element. / 각 details 요소의 아직 처리되지 않은 toggle 태스크. */
+    private final Map<Element, PendingToggle> toggles = new WeakHashMap<Element, PendingToggle>();
+
+    /** Tracks the first and last states of a queued transition. / 대기 중인 전환의 처음 상태와 끝 상태를 추적한다. */
+    private static final class PendingToggle {
+        /** State before the first change. / 첫 번째 변경 전 상태. */
+        final String oldState;
+        /** State after the last change. / 마지막 변경 뒤 상태. */
+        final String newState;
+        /** The scheduled task to replace when another change occurs. / 또 바뀌었을 때 교체할 예약 태스크. */
+        Scheduler.Handle handle;
+
+        /** Records both states for an event. / 이벤트의 두 상태를 기록한다.
+         * @param oldState first state / 첫 상태
+         * @param newState final state / 최종 상태 */
+        PendingToggle(String oldState, String newState) {
+            this.oldState = oldState;
+            this.newState = newState;
+        }
+    }
 
     /**
      * Creates the installer of a page.
@@ -172,50 +197,57 @@ final class ElementStates {
     }
 
     /**
-     * Reacts to a change of the document: when the <code>open</code> attribute of a connected <code>details</code> element is added or removed,
-     * a task is queued that fires the <code>toggle</code> event at the element (it does not bubble and cannot be cancelled; HTML Standard
-     * 4.11.1). A change of the value of the attribute fires nothing.
+     * Queues a ToggleEvent when the open attribute changes presence. A newer task replaces the previous task for the same element,
+     * retaining the first old state (HTML Standard 4.11.1).
      * <p>
-     * 문서의 변경에 반응한다: 문서에 연결된 <code>details</code> 요소의 <code>open</code> 속성이 더해지거나 지워지면 요소에 <code>toggle</code> 이벤트(버블링하지
-     * 않고 취소할 수 없음, HTML 표준 4.11.1)를 발생시키는 작업을 예약한다. 속성 값만 바뀐 경우에는 아무것도 발생시키지 않는다.
+     * open 속성이 추가되거나 없어지면 ToggleEvent를 예약한다. 같은 요소의 예약을 교체할 때 첫 변경 전 상태를 이어받는다(HTML 표준 4.11.1).
      *
      * @param record    the change / 변경
-     * @param connected whether the target is in the document / 대상이 문서에 있는지 여부
      */
-    void mutated(MutationRecord record, boolean connected) {
-        if (!connected || record.getType() != MutationRecord.ATTRIBUTES || !"open".equals(record.getAttributeName())
+    void mutated(MutationRecord record) {
+        if (record.getType() != MutationRecord.ATTRIBUTES || !"open".equals(record.getAttributeName()) || record.getAttributeNamespace() != null
                 || !(record.getTarget() instanceof Element)) {
             return;
         }
-        final Element details = (Element) record.getTarget();
+        Element details = (Element) record.getTarget();
         boolean was = record.getOldValue() != null;
-        boolean now = details.hasAttribute("open");
-        if (was == now || !"details".equals(details.getLocalName()) || !org.duckdns.hjow.swingwebpanel.dom.Namespaces.HTML.equals(details.getNamespaceURI())) {
+        boolean now = details.hasAttributeNS(null, "open");
+        if (was == now || !DetailsSummary.isDetails(details)) {
             return;
         }
-        Scheduler s = page.getEnvironment().getScheduler();
-        if (s == null) {
+        Scheduler scheduler = page.getEnvironment().getScheduler();
+        if (scheduler == null) {
             return;
         }
-        s.post(new Runnable() {
-            /**
-             * Fires the event under the page lock.
-             * <p>
-             * 페이지 잠금 아래에서 이벤트를 발생시킨다.
-             */
-            public void run() {
-                page.runTask(new Runnable() {
-                    /**
-                     * Fires the event.
-                     * <p>
-                     * 이벤트를 발생시킨다.
-                     */
-                    public void run() {
-                        page.dispatchEvent(details, new Event("toggle", false, false));
-                    }
-                });
-            }
-        }, 0);
+        PendingToggle previous = toggles.get(details);
+        if (previous != null && previous.handle != null) {
+            previous.handle.cancel();
+        }
+        String oldState = previous == null ? (was ? "open" : "closed") : previous.oldState;
+        final PendingToggle pending = new PendingToggle(oldState, now ? "open" : "closed");
+        final WeakReference<Element> target = new WeakReference<Element>(details);
+        toggles.put(details, pending);
+        try {
+            pending.handle = scheduler.post(new Runnable() {
+                /** Delivers the current event under the page lock. / 페이지 잠금 아래 현재 이벤트를 전달한다. */
+                public void run() {
+                    page.runTask(new Runnable() {
+                        /** Checks that the queued event still belongs to the element. / 예약된 이벤트가 여전히 요소에 속하는지 확인한다. */
+                        public void run() {
+                            Element element = target.get();
+                            if (element != null && toggles.get(element) == pending) {
+                                // 리스너에서 전환을 시작하면 이번에 알린 상태 이후부터 새로 추적한다.
+                                toggles.remove(element);
+                                page.dispatchTrustedEvent(element, new ToggleEvent("toggle", false, false, pending.oldState, pending.newState, null));
+                            }
+                        }
+                    });
+                }
+            }, 0);
+        } catch (RejectedExecutionException e) {
+            // 문서가 끝나 태스크를 받지 않으면 추적 항목을 바로 지운다.
+            toggles.remove(details);
+        }
     }
 
     /**

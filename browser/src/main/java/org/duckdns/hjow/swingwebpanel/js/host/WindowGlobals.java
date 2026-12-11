@@ -119,13 +119,12 @@ final class WindowGlobals {
      * <p>
      * 문서의 변경을 그에 반응하는 부분(<code>details</code> 의 <code>toggle</code> 이벤트)에 전달한다.
      *
-     * @param record    the change / 변경
-     * @param connected whether the target is in the document / 대상이 문서에 있는지 여부
+     * @param record the change / 변경
      */
-    void mutated(org.duckdns.hjow.swingwebpanel.dom.MutationRecord record, boolean connected) {
+    void mutated(org.duckdns.hjow.swingwebpanel.dom.MutationRecord record) {
         ElementStates s = elementStates;
         if (s != null) {
-            s.mutated(record, connected);
+            s.mutated(record);
         }
     }
 

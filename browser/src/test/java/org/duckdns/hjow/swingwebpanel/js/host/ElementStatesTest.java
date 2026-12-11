@@ -68,6 +68,44 @@ public class ElementStatesTest {
                 "close without an argument keeps the value");
     }
 
+    /** Replaces queued tasks while retaining the first old state of each details element. / 태스크를 합치며 각 details의 처음 상태를 유지한다. */
+    public void testDetailsToggleCoalescingAndOrder() {
+        PageFixture f = new PageFixture().load("<details id=a></details><details id=b></details>");
+        String setup = "var a=document.getElementById('a'),b=document.getElementById('b'),seen=[];"
+                + "function mark(e){seen.push(this.id+':'+e.oldState+':'+e.newState+':'+(e instanceof ToggleEvent)"
+                + "+':'+e.bubbles+':'+e.cancelable+':'+e.isTrusted+':'+(e.source===null));}"
+                + "a.ontoggle=mark;b.ontoggle=mark;a.open=true;b.open=true;a.open=false;"
+                + "String(seen.length)";
+        Check.equal("0", f.scripts.evaluate(setup, "t"), "toggle delivery waits for its task");
+        f.advance(1);
+        Check.equal("b:closed:open:true:false:false:true:true|a:closed:closed:true:false:false:true:true",
+                f.scripts.evaluate("seen.join('|')", "t"), "the newer task moved after b and retained the original closed state");
+        f.scripts.evaluate("seen=[];b.setAttribute('open','changed')", "t");
+        f.advance(1);
+        Check.equal("0", f.scripts.evaluate("String(seen.length)", "t"), "changing the value of open alone queues no event");
+        f.scripts.evaluate("a.ontoggle=function(e){mark.call(this,e);if(e.newState==='open')a.open=false};a.open=true", "t");
+        f.advance(1);
+        f.advance(1);
+        Check.equal("a:closed:open:true:false:false:true:true|a:open:closed:true:false:false:true:true",
+                f.scripts.evaluate("seen.join('|')", "t"), "a listener's change starts a new sequence from the delivered state");
+    }
+
+    /** Supports synthetic events and detached details notifications. / 합성 이벤트와 분리된 details의 알림을 지원한다. */
+    public void testToggleEventConstructorAndDetachedDetails() {
+        PageFixture f = new PageFixture().load("<p id=p>source</p>");
+        Check.equal("hello,closed,open,true,true,true,true", f.scripts.evaluate(
+                "var p=document.getElementById('p');var event=new ToggleEvent('hello',{oldState:'closed',newState:'open',"
+                + "source:p,bubbles:true,cancelable:true,composed:true});"
+                + "[event.type,event.oldState,event.newState,event.source===p,event.bubbles,event.cancelable,event.composed].join(',')",
+                "t"), "ToggleEventInit fields and Event flags");
+        Check.equal(",,true", f.scripts.evaluate("var blank=new ToggleEvent('toggle');[blank.oldState,blank.newState,blank.source===null].join(',')",
+                "t"), "default states and source");
+        Check.equal("TypeError", f.scripts.evaluate("try {new ToggleEvent('hello',{source:3});} catch (e) {e.name}", "t"), "source requires an element");
+        f.scripts.evaluate("var q=document.createElement('details'),out='';q.ontoggle=function(e){out=e.oldState+':'+e.newState;};q.open=true", "t");
+        f.advance(1);
+        Check.equal("closed:open", f.scripts.evaluate("out", "t"), "the detached element receives its own toggle notification");
+    }
+
     /**
      * P20-01: <code>track.readyState</code> is <code>NONE</code> until a track is fetched and <code>track.track</code> follows the attributes (the
      * fetch and the cues are tested by <code>TextTrackTest</code>).

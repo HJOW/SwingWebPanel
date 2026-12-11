@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-06-b details ToggleEvent 상태와 합치기 (2026-12-12) ===
+현재 작업 번호: P35-06-b 및 P35-06 완료.
+완료한 내용: details 열림이 바뀌면 ToggleEvent에 첫 이전 상태와 마지막 상태를 담는다. 같은 요소의 예약은 갱신해 순서를 유지한다. 분리한 요소의 알림과 리스너 안의 새로운 전환, JS 생성자와 초기화 사전을 지원한다.
+변경 파일: ToggleEvent, DomInterfaces, ElementStates, PageScripts, WindowGlobals, ElementStatesTest와 기능·진행 문서.
+검증 결과: JDK/JRE 6u45의 ElementStatesTest 10건, DetailsMapRefreshIntegrationTest 10건, DomBindingTest 13건 통과. Java 소스 검사 6개 파일 위반 0건.
+미해결 사항: dialog의 닫힘 요청 정책과 바깥 문서의 비활성 상태, details-content 스타일 등 기능 표 잔여 동작.
+다음 작업 번호: P35 HTML-11 dialog 사용자 닫힘 요청.
+
 === P35-06-a details 배타적 이름 그룹 (2026-12-12) ===
 현재 작업 번호: P35-06-a 완료.
 완료한 내용: 동일 트리의 동일한 비어 있지 않은 이름에서 열림을 하나로 제한한다. 기존 항목의 열기는 이전 항목을 닫고 이미 열린 항목을 삽입·이동하거나 이름을 바꾸면 목적지의 기존 열림을 우선한다.
@@ -3211,6 +3219,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-06-b details ToggleEvent
+
+- 예약 교체 순서, 첫·끝 상태, 분리된 요소, 리스너에서 이어지는 상태 변경을 JRE 6u45로 확인했다. [상세 결과](progress/legacy.md#p35-06-b-details-toggleevent-2026-12-12)
 
 ### 2026-12-12 · P35-06-a details 배타적 이름 그룹
 

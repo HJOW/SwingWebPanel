@@ -29,6 +29,7 @@ import org.duckdns.hjow.swingwebpanel.dom.NodeList;
 import org.duckdns.hjow.swingwebpanel.dom.PopStateEvent;
 import org.duckdns.hjow.swingwebpanel.dom.ProcessingInstruction;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
+import org.duckdns.hjow.swingwebpanel.dom.ToggleEvent;
 import org.duckdns.hjow.swingwebpanel.dom.UiEvent;
 import org.duckdns.hjow.swingwebpanel.dom.WheelEvent;
 import org.duckdns.hjow.swingwebpanel.js.Js;
@@ -299,6 +300,8 @@ public final class DomInterfaces {
             return "MediaQueryListEvent";
         } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.TrackEvent) {
             return "TrackEvent";
+        } else if (o instanceof ToggleEvent) {
+            return "ToggleEvent";
         } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.CloseEvent) {
             return "CloseEvent";
         } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.PageTransitionEvent) {
@@ -634,7 +637,58 @@ public final class DomInterfaces {
         // 문서가 없는 문맥(worker)에는 마우스·키보드 같은 UI 이벤트 인터페이스를 만들지 않는다.
         if (ui) {
             installUiEvents(bridge, evCtor);
+            installToggleEvent(bridge, evCtor);
         }
+    }
+
+    /** Installs the window's script constructor and prototype for ToggleEvent. / 창에 ToggleEvent 스크립트 생성자와 프로토타입을 설치한다.
+     * @param bridge the DOM bridge / DOM 브리지
+     * @param parent the Event constructor / Event 생성자 */
+    private static void installToggleEvent(final DomBridge bridge, NativeFunction parent) {
+        final DomBridge.InterfaceInfo info = bridge.defineInterface("ToggleEvent", "Event", ToggleEvent.class,
+                new String[] { "a:oldState", "a:newState", "a:source" });
+        bridge.setConstructor("ToggleEvent", new NativeFunction(bridge.getRealm(), parent, "ToggleEvent", 1, new NativeFunction.Call() {
+            /** Rejects a constructor call without new. / new 없이 생성자를 호출하면 거부한다.
+             * @param realm caller realm / 호출한 렐름
+             * @param self receiver / 수신자
+             * @param args arguments / 인수
+             * @return never / 반환하지 않음 */
+            public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
+                throw JsException.typeError("Failed to construct 'ToggleEvent': Please use the 'new' operator.");
+            }
+        }, new NativeFunction.Construct() {
+            /** Creates a toggle event from its Web IDL dictionary. / Web IDL 사전으로 toggle 이벤트를 만든다.
+             * @param realm caller realm / 호출한 렐름
+             * @param args arguments / 인수
+             * @param newTarget derived constructor / 파생 생성자
+             * @return the event wrapper / 이벤트 래퍼 */
+            public JsObject construct(JsRealm realm, JsValue[] args, JsObject newTarget) {
+                if (args.length == 0) {
+                    throw JsException.typeError("Failed to construct 'ToggleEvent': 1 argument required.");
+                }
+                String type = Ops.toString(args[0]);
+                JsValue options = Js.arg(args, 1);
+                if (!options.isNullOrUndefined() && !options.isObject()) {
+                    throw JsException.typeError("Failed to construct 'ToggleEvent': options must be a dictionary.");
+                }
+                // EventInit과 ToggleEventInit의 멤버를 사전 변환 순서대로 읽는다.
+                boolean bubbles = flag(options, "bubbles");
+                boolean cancelable = flag(options, "cancelable");
+                boolean composed = flag(options, "composed");
+                String newState = text(options, "newState", "");
+                String oldState = text(options, "oldState", "");
+                JsValue sourceValue = options.isObject() ? ((JsObject) options).get("source") : Js.UNDEFINED;
+                Element source = (Element) DomBridge.targetOf(sourceValue, Element.class);
+                if (!sourceValue.isNullOrUndefined() && source == null) {
+                    throw JsException.typeError("Failed to construct 'ToggleEvent': 'source' is not an Element.");
+                }
+                ToggleEvent event = new ToggleEvent(type, bubbles, cancelable, oldState, newState, source);
+                event.setComposed(composed);
+                HostObject wrapper = bridge.wrap(event);
+                wrapper.setPrototypeOf(Ops.getPrototypeFromConstructor(realm, newTarget, info.getPrototype()));
+                return wrapper;
+            }
+        }));
     }
 
     /**

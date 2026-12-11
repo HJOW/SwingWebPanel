@@ -634,7 +634,7 @@ public final class PageScripts {
                 handlerAttributes(record);
                 images.mutated(record, connected);
                 media.mutated(record, connected);
-                globals.mutated(record, connected);
+                globals.mutated(record);
                 if (connected) {
                     // 문서에 연결된 곳에 삽입된 script 요소는 삽입 즉시 준비한다.
                     if (record.getType() == MutationRecord.CHILD_LIST) {

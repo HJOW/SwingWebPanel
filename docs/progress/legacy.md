@@ -86,6 +86,14 @@ JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통
 - 시험: `LegacyFormCompatTest` 7(Document 폼 컬렉션, Document 이름 프로퍼티, 라이브와 가리지 않음, 컨트롤 name/id, window 이름 접근, input type, isindex) + `ImageButtonIntegrationTest` 2. JS 전체(`org.duckdns.hjow.swingwebpanel.js`) 943건 통과(전역 객체 변경 후).
 - 한계: **`input type=image` 의 `src` 그림을 읽지도 그리지도 않는다**(`ImageLoads` 가 `img` 만 추적하고 `ControlPainter` 가 이미지 버튼을 대체 텍스트 단추로 그린다). 좌표 제출은 클릭의 `offsetX/offsetY` 를 쓴다. `document.all`, `document.layers`, `window.event` 같은 IE/Netscape 비표준은 없다.
 
+### P35-06-b details ToggleEvent (2026-12-12)
+
+HTML Living Standard §4.11.1 및 §6.5.1의 이벤트와 사전을 적용했다. 2026-12-12에 `tools/webfetch`로 조회했으며 두 문서의 서버 수정 시각은 2026-12-11 13:22:14 UTC였다. [details 알림 절차](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-details-element) · [ToggleEvent](https://html.spec.whatwg.org/multipage/interaction.html#toggleevent)
+
+태스크를 실행하기 전에 같은 요소가 또 바뀌면 이전 태스크를 교체하며 `oldState`는 첫 변경 전 값, `newState`는 마지막 값이다. 리스너에서 추가로 전환하면 그 시점부터 새 상태를 추적한다. 연결 여부와 무관하게 `open`의 유무가 바뀔 때만 알린다. 프로그램에서 만든 `ToggleEvent`는 일반 이벤트 플래그 및 `oldState`·`newState`·`source`를 받는다. 기본 세부 정보는 두 빈 상태 문자열과 null 소스다.
+
+JRE 6u45에서 `ElementStatesTest` 10건, `DetailsMapRefreshIntegrationTest` 10건, `DomBindingTest` 13건을 통과했다.
+
 ### P35-06-a details 배타적 이름 그룹 (2026-12-12)
 
 HTML Living Standard §4.11.1의 이름 그룹에서 비어 있지 않은 정확한 이름과 같은 트리를 기준으로 묶는다. 열린 항목을 삽입하거나 이름을 변경하면 기존 열린 항목을 유지한다. 닫힌 그룹 항목의 `open`을 지정하거나 사용자가 요약을 누르면 이전 열린 항목을 닫는다. 분리된 문서 조각은 자기 트리 내에서 그룹을 유지한다. `tools/webfetch`로 2026-12-12에 조회했으며 수정 시각은 2026-12-11 13:22:14 UTC였다. [HTML details 이름 그룹](https://html.spec.whatwg.org/multipage/interactive-elements.html#details-name-group)
