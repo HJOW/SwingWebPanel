@@ -2236,6 +2236,9 @@ final class MediaElements implements MediaControlSource {
         m.fetch = null;
         MediaData encoded = takeAudio(t);
         try {
+            if (m.error != null) {
+                return;
+            }
             if (t.error != null || encoded == null) {
                 String reason = t.error == null ? "the resource could not be fetched" : t.error;
                 if (m.readyState == HAVE_NOTHING) {
@@ -2311,6 +2314,9 @@ final class MediaElements implements MediaControlSource {
     private void transferFailed(Media m, String reason) {
         m.error = new MediaErrorValue(MEDIA_ERR_NETWORK, reason);
         m.networkState = NETWORK_IDLE;
+        m.seeking = false;
+        m.buffering = false;
+        m.started = false;
         setDelaying(m, false);
         removePlaying(m);
         if (m.player != null) {
@@ -2552,11 +2558,12 @@ final class MediaElements implements MediaControlSource {
     private boolean updateReadiness(Media m) {
         MediaPlayer player = m.player;
         Element e = m.element();
-        if (m.fetch == null || player == null || m.info == null || m.readyState >= HAVE_FUTURE_DATA || m.buffering || m.seeking || e == null) {
+        if (m.fetch == null || player == null || m.info == null || m.readyState >= HAVE_ENOUGH_DATA || m.buffering || m.seeking || e == null) {
             return false;
         }
+        boolean autoplay = wantsAutoplay(e);
         // metadata 힌트로 대기 중인 요소는 사용자가 재생을 요청할 때 준비 상태를 올린다.
-        if (m.paused && "metadata".equals(MediaPreload.keyword(e.getAttribute("preload"))) && !wantsAutoplay(e)) {
+        if (m.paused && "metadata".equals(MediaPreload.keyword(e.getAttribute("preload"))) && !autoplay) {
             return false;
         }
         MediaRanges received = player.getBuffered();
@@ -2564,16 +2571,26 @@ final class MediaElements implements MediaControlSource {
             m.readyState = HAVE_CURRENT_DATA;
             reportLoadedData(m);
         }
-        if (player.hasFutureData()) {
-            m.readyState = HAVE_FUTURE_DATA;
+        boolean enough = received.size() > 0 && received.end(0) >= m.duration;
+        if (!enough && (m.readyState >= HAVE_FUTURE_DATA || !player.hasFutureData())) {
+            return false;
+        }
+        boolean firstCanPlay = m.readyState < HAVE_FUTURE_DATA;
+        m.readyState = enough ? HAVE_ENOUGH_DATA : HAVE_FUTURE_DATA;
+        if (firstCanPlay) {
             queue(m, "canplay");
             if (!m.paused) {
                 notifyPlaying(m);
-                startPlayback(m);
             }
-            return true;
         }
-        return false;
+        boolean started = enough && startAutoplay(m, autoplay);
+        if (enough) {
+            queue(m, "canplaythrough");
+        }
+        if (firstCanPlay || started) {
+            startPlayback(m);
+        }
+        return firstCanPlay || started;
     }
 
     /** Handles depletion or replenishment of the playback buffer. / 재생 버퍼 고갈이나 재충전을 처리한다.
@@ -2634,17 +2651,30 @@ final class MediaElements implements MediaControlSource {
                 notifyPlaying(m);
             }
         }
-        // 자동 재생: 스크립트가 재생이나 일시정지를 부르지 않았고 autoplay 속성이 있으면 재생을 시작한다.
-        if (m.autoplaying && m.paused && autoplay) {
-            m.paused = false;
-            addPlaying(m);
-            queue(m, "play");
-            notifyPlaying(m);
+        boolean started = previous < HAVE_ENOUGH_DATA && startAutoplay(m, autoplay);
+        if (previous < HAVE_ENOUGH_DATA) {
+            queue(m, "canplaythrough");
         }
-        queue(m, "canplaythrough");
-        if (previous < HAVE_FUTURE_DATA || autoplay) {
+        if (previous < HAVE_FUTURE_DATA || started) {
             startPlayback(m);
         }
+    }
+
+    /** Starts permitted autoplay once the frames to the end are available. / 끝까지 재생할 프레임이 있으면 허용된 자동 재생을 시작한다.
+     * @param m media state / 미디어 상태
+     * @param allowed whether autoplay is requested and allowed / 자동 재생을 요청했고 허용됐는지 여부
+     * @return true if autoplay began / 자동 재생을 시작했으면 true
+     */
+    private boolean startAutoplay(Media m, boolean allowed) {
+        if (!m.autoplaying || !m.paused || !allowed) {
+            return false;
+        }
+        m.autoplaying = false;
+        m.paused = false;
+        addPlaying(m);
+        queue(m, "play");
+        notifyPlaying(m);
+        return true;
     }
 
     /** Queues the initial data event only once per load. / 이 로드의 첫 데이터 이벤트를 한 번만 올린다.
@@ -2721,6 +2751,7 @@ final class MediaElements implements MediaControlSource {
             // 이미 치명적 오류로 끝난 리소스이다.
             return;
         }
+        cancelFetch(m);
         m.error = new MediaErrorValue(MEDIA_ERR_DECODE, e.getMessage());
         if (m.networkState != NETWORK_EMPTY) {
             m.networkState = NETWORK_IDLE;

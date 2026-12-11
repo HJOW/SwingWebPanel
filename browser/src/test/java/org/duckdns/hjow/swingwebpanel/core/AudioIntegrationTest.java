@@ -177,11 +177,12 @@ public class AudioIntegrationTest {
      * @return the WAV container header / WAV 컨테이너 헤더
      */
     private static byte[] wavHeader(int payload) {
-        byte[] header = AudioKit.wav(1, 1, 8000, 16, new byte[0], payload);
+        byte[] header = AudioKit.wav(1, 1, 8000, 16, new byte[0], -1);
         int riff = header.length + payload - 8;
-        // 전체 RIFF 길이를 리틀 엔디언으로 써서 뒤에 흐를 PCM을 포함한다.
+        // 전체 RIFF와 data 청크 길이를 리틀 엔디언으로 써서 뒤에 흐를 PCM을 포함한다.
         for (int i = 0; i < 4; i++) {
             header[4 + i] = (byte) (riff >> (8 * i));
+            header[header.length - 4 + i] = (byte) (payload >> (8 * i));
         }
         return header;
     }
@@ -394,6 +395,78 @@ public class AudioIntegrationTest {
     }
 
     /**
+     * Autoplay proceeds with the audio fully buffered even while trailing non-audio bytes are still arriving.
+     * <p>뒤쪽 비오디오 바이트를 아직 받고 있어도 오디오가 모두 버퍼에 도착하면 자동 재생을 시작한다.
+     * @throws Exception if autoplay or a preload check fails / 자동 재생 또는 preload 검사 실패 시
+     */
+    public void testAutoplayWaitsForAllSamplesWithPreloadHints() throws Exception {
+        checkAutoplayWithTrailingChunk("none");
+        checkAutoplayWithTrailingChunk("metadata");
+    }
+
+    /**
+     * Sends a WAV in two audio fragments with a later JUNK chunk.
+     * <p>WAV를 오디오 조각 둘과 나중의 JUNK 청크로 나누어 보낸다.
+     * @param hint preload hint / preload 힌트
+     * @throws Exception if playback or the transfer fails / 재생 또는 전송 실패 시
+     */
+    private static void checkAutoplayWithTrailingChunk(String hint) throws Exception {
+        final byte[] samples = new byte[8192];
+        final byte[] header = wavHeader(samples.length);
+        final byte[] trailing = new byte[8 + MediaSpool.MEMORY_LIMIT];
+        trailing[0] = 'J';
+        trailing[1] = 'U';
+        trailing[2] = 'N';
+        trailing[3] = 'K';
+        int riff = header.length + samples.length + trailing.length - 8;
+        // RIFF 길이와 JUNK 청크의 본문 크기를 리틀 엔디언으로 넣는다.
+        for (int i = 0; i < 4; i++) {
+            header[4 + i] = (byte) (riff >> (8 * i));
+            trailing[4 + i] = (byte) (MediaSpool.MEMORY_LIMIT >> (8 * i));
+        }
+        final CountDownLatch sendSamples = new CountDownLatch(1);
+        final CountDownLatch sendTrailing = new CountDownLatch(1);
+        TestHttpServer server = new TestHttpServer();
+        FakeOutputs outputs = new FakeOutputs();
+        SwingWebPanel panel = newPanel(outputs);
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html(SCRIPT + "<audio id='a' src='/audio.wav' preload='" + hint + "' autoplay"
+                    + " onplaying=\"mark('autoplay:'+this.readyState+':'+this.networkState)\"></audio>"));
+            server.routeFixed("/audio.wav", new TestHttpServer.Response(200).header("Content-Type", "audio/wav").streamedBy(new TestHttpServer.Streamer() {
+                /** Sends sample blocks and the trailing data on demand. / 요청에 따라 표본 블록과 뒤쪽 데이터를 보낸다. */
+                public void produce(TestHttpServer.Sink sink) throws Exception {
+                    sink.write(header, 0, header.length);
+                    sink.write(samples, 0, 4096);
+                    if (sendSamples.await(20, TimeUnit.SECONDS)) {
+                        sink.write(samples, 4096, samples.length - 4096);
+                    }
+                    if (sendTrailing.await(20, TimeUnit.SECONDS)) {
+                        sink.write(trailing, 0, trailing.length);
+                    }
+                }
+            }, header.length + samples.length + trailing.length));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitPage(panel, server.url("/page"));
+            awaitOrder(panel, "a.canplay,", "autoplay with " + hint + " fetched the first audio block");
+            Check.equal(0, outputs.openCalls, "autoplay waits for enough data");
+            sendSamples.countDown();
+            awaitOrder(panel, "autoplay:4:2,", "autoplay starts when the audio is buffered while non-audio bytes are still pending");
+            outputs.await(0).awaitWritten(samples.length);
+            awaitOrder(panel, "a.canplaythrough,", "autoplay reports enough data");
+            sendTrailing.countDown();
+            awaitOrder(panel, "a.suspend,", "the network goes idle at body completion");
+            String events = order(panel);
+            Check.equal(events.indexOf("a.canplaythrough,"), events.lastIndexOf("a.canplaythrough,"), "body completion does not duplicate canplaythrough");
+        } finally {
+            sendSamples.countDown();
+            sendTrailing.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /**
      * Revalidates a small cached audio response and then replaces it with a chunked WAV larger than the heap.
      * <p>
      * 작은 캐시 오디오를 재검증한 뒤 힙보다 큰 chunked WAV로 교체한다.
@@ -498,7 +571,7 @@ public class AudioIntegrationTest {
         FakeOutputs outputs = new FakeOutputs();
         SwingWebPanel panel = newPanel(outputs);
         try {
-            server.routeFixed("/page", TestHttpServer.Response.html(SCRIPT + "<audio id=cancel src='/cancel.wav' autoplay"
+            server.routeFixed("/page", TestHttpServer.Response.html(SCRIPT + "<audio id=cancel src='/cancel.wav' onloadedmetadata='this.play()'"
                     + " onerror=\"mark('failed:'+this.error.code+':'+this.networkState)\"></audio>"));
             server.routeFixed("/cancel.wav", new TestHttpServer.Response(200).header("Content-Type", "audio/wav").streamedBy(new TestHttpServer.Streamer() {
                 /** Writes a file-sized prefix and holds the response open. / 파일에 저장될 앞부분을 쓰고 응답을 열린 채로 둔다. */
@@ -519,6 +592,8 @@ public class AudioIntegrationTest {
             File spool = awaitSpool(baseline, MediaSpool.MEMORY_LIMIT);
             awaitOrder(panel, "cancel.progress,", "the active transfer reports progress before completion");
             awaitOrder(panel, "cancel.loadedmetadata,", "metadata arrives before the cancelled body ends");
+            FakeOutputs.Out line = outputs.await(0);
+            line.awaitWritten(2);
             if (navigate) {
                 panel.setPage("about:blank");
                 awaitPage(panel, "about:blank");
@@ -527,7 +602,13 @@ public class AudioIntegrationTest {
                 awaitOrder(panel, "failed:2:1,", "a fatal network error after metadata moves the element to idle");
             }
             awaitSpoolRemoved(spool);
-            Check.equal(0, outputs.openCalls, "the incomplete audio was not played");
+            awaitClosed(line, "the output is closed even after the incomplete response started playing");
+            String events = order(panel);
+            if (navigate) {
+                Check.isTrue(events.indexOf("cancel.error,") < 0, "navigation did not post an error to the old page");
+            } else {
+                Check.equal(events.indexOf("cancel.error,"), events.lastIndexOf("cancel.error,"), "the failure posts one error event");
+            }
         } finally {
             leave.countDown();
             panel.dispose();

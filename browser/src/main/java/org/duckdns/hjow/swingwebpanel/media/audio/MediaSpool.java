@@ -359,6 +359,13 @@ public final class MediaSpool extends OutputStream {
             return new DeclaredByteSource(this, length);
         }
 
+        /** Checks whether the pending body was discarded by the fetch owner. / 가져오기 소유자가 미완성 본문을 버렸는지 검사한다. */
+        public boolean isDiscarded() {
+            synchronized (MediaSpool.this) {
+                return done && completed == null;
+            }
+        }
+
         /** Reads one byte or returns -1 at the end. / 한 바이트를 읽거나 끝에서 -1을 반환한다.
          * @return unsigned byte or -1 / 부호 없는 바이트 또는 -1
          * @throws IOException on cancellation or input failure / 취소 또는 입력 실패 시

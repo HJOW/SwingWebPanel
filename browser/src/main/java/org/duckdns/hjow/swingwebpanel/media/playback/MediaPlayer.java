@@ -1640,7 +1640,10 @@ public final class MediaPlayer {
         blockLength = 0;
         blockOffset = 0;
         resetConverter();
-        report(N_FAILED, error, 0);
+        // 응답을 잃은 경우 전송 완료 콜백에서 네트워크 오류를 보고한다.
+        if (progressiveInput == null || !progressiveInput.isDiscarded()) {
+            report(N_FAILED, error, 0);
+        }
     }
 
     /**
