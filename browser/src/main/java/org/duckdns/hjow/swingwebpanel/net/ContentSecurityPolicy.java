@@ -10,8 +10,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 
-/** Enforced CSP fetch source lists of one response, evaluated separately for each policy.
- * 응답 하나의 CSP 가져오기 소스 목록을 정책별로 적용한다. */
+/** Enforced Content Security Policies of one response, evaluated separately.
+ * 응답 하나의 적용 콘텐츠 보안 정책들을 각각 평가한다. */
 public final class ContentSecurityPolicy {
     /** CSP scheme and optional host, port and path syntax. / CSP 스킴과 선택 호스트·포트·경로 문법. */
     private static final Pattern HOST = Pattern.compile("(?:([a-z][a-z0-9+.-]*)://)?(\\*|(?:\\*\\.)?[a-z0-9.-]+)"
@@ -83,6 +83,36 @@ public final class ContentSecurityPolicy {
         for (Map<String, List<String>> policy : policies) {
             List<String> sources = sources(policy, directive);
             if (sources != null && !allows(sources, directive, request, address, target, redirected)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Tells whether an enforced policy explicitly controls embedding ancestors.
+     * 적용 정책이 삽입 조상을 명시적으로 제어하는지 확인한다.
+     * @return true when frame-ancestors is present / frame-ancestors가 있으면 true */
+    boolean hasFrameAncestors() {
+        // default-src를 대체 목록으로 적용하지 않고 명시된 지시어만 찾는다.
+        for (Map<String, List<String>> policy : policies) {
+            if (policy.containsKey("frame-ancestors")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Checks a nested container origin against every explicit frame-ancestors directive.
+     * 중첩 컨테이너의 오리진을 모든 명시적 frame-ancestors 지시어와 대조한다.
+     * @param ancestor origin of one active container document / 활성 컨테이너 문서 하나의 오리진
+     * @return true when all enforced lists permit this origin / 모든 적용 목록이 오리진을 허용하면 true */
+    boolean permitsFrameAncestor(Origin ancestor) {
+        String address = ancestor.isOpaque() ? null : ancestor.serialize() + "/";
+        UrlUtil.Parts target = address == null ? null : UrlUtil.parse(address);
+        // 불투명 오리진은 소스 식과 일치하지 않으며 여러 정책은 모두 충족해야 한다.
+        for (Map<String, List<String>> policy : policies) {
+            List<String> expressions = policy.get("frame-ancestors");
+            if (expressions != null && (target == null || !matchesAny(expressions, address, target, false))) {
                 return false;
             }
         }
@@ -226,6 +256,17 @@ public final class ContentSecurityPolicy {
                 }
             }
         }
+        return matchesAny(sources, address, target, redirected);
+    }
+
+    /** Matches an address against the URL expressions of one source list.
+     * 주소를 소스 목록 하나의 URL 식과 대조한다.
+     * @param sources URL expressions / URL 식
+     * @param address normalized URL / 정규화된 URL
+     * @param target parsed normalized URL / 파싱한 정규 URL
+     * @param redirected true after a redirect / 리디렉션 이후이면 true
+     * @return true when an expression matches / 일치한 식이 있으면 true */
+    private boolean matchesAny(List<String> sources, String address, UrlUtil.Parts target, boolean redirected) {
         // 'none'은 어떤 URL에도 일치하지 않는다. 다른 식이 있으면 그 식을 각각 검사한다.
         for (String expression : sources) {
             if (matches(expression, address, target, redirected)) {
