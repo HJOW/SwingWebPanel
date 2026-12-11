@@ -22,6 +22,25 @@ final class RubyLayout {
     /** A vertical annotation level to the right of horizontal bases. 가로 기반 오른쪽의 세로 주석 수준. */
     static final int SIDE = 2;
 
+    /** An internal wrap shared by the populated rows of one column. 한 열에서 내용이 있는 수준들이 공유하는 내부 줄바꿈. */
+    private static final class ColumnSplit {
+        /** Index of the source column. 원본 열 위치. */
+        final int column;
+        /** Paired fragments in line order. 줄 순서에 따른 대응 조각. */
+        final List<LayoutBox> fragments;
+
+        /**
+         * Records the split so its first and last fragments can merge with neighboring columns.
+         * 처음과 마지막 조각을 인접 열과 병합할 수 있도록 분리 결과를 기록한다.
+         * @param column index of the source column / 원본 열 위치
+         * @param fragments paired fragments in line order / 줄 순서의 대응 조각
+         */
+        ColumnSplit(int column, List<LayoutBox> fragments) {
+            this.column = column;
+            this.fragments = fragments;
+        }
+    }
+
     /** Intrinsic column boundaries and sizing information for rows that share space. 열의 고유 경계와 공간을 공유하는 수준의 크기 정보. */
     private static final class Columns {
         /** Column start and end positions. 열의 시작과 끝 위치. */
@@ -363,7 +382,8 @@ final class RubyLayout {
                 cuts.add(null);
                 continue;
             }
-            if (!fragmentable(box)) {
+            if (i >= sideStart || !fragmentable(box)) {
+                // 글자 옆 주석과 분리할 수 없는 서식은 열 안에서 나누지 않는다.
                 return null;
             }
             double room = Math.max(0, layouter.contentMax(box) * available / fullWidth);
@@ -412,22 +432,71 @@ final class RubyLayout {
      * @return the line fragments, or null if the group stays together / 줄 조각들. 한 줄에 유지되면 null
      */
     List<LayoutBox> mergedFragments(BlockLayouter layouter, LayoutBox original, int[] ends, double available, double nextWidth) {
-        if (ends.length < 2) {
-            return null;
-        }
         List<LayoutBox> fragments = new ArrayList<LayoutBox>();
         int start = 0;
         double room = available;
+        RubyLayout continuation = null;
         // 첫 줄에서 공간을 사용한 다음 각 후속 줄에 들어가는 가장 긴 열 범위를 고른다.
         for (int first = 0; first < ends.length;) {
-            int fit = farthestFit(layouter, original, ends, first, start, room);
+            int fit = farthestFit(layouter, original, ends, first, start, continuation, room);
             int end = ends[fit];
-            fragments.add(slice(original, start, end));
-            start = end;
-            first = fit + 1;
+            LayoutBox group = slice(original, start, end, continuation, null, true);
+            ColumnSplit split = fit == first && group.ruby.edgeWidth(layouter) > room + InlineLayouter.EPS
+                    ? splitColumn(layouter, original, start, end, continuation, room) : null;
+            if (split == null) {
+                fragments.add(group);
+                start = end;
+                first = fit + 1;
+                continuation = null;
+            } else {
+                // 첫 조각은 앞 열과 병합하고, 끝 조각부터는 다음 줄의 전체 너비로 다시 잰다.
+                List<LayoutBox> parts = split.fragments;
+                fragments.add(split.column == start ? parts.get(0)
+                        : slice(original, start, split.column + 1, continuation, parts.get(0).ruby, true));
+                fragments.addAll(parts.subList(1, parts.size() - 1));
+                start = split.column;
+                continuation = parts.get(parts.size() - 1).ruby;
+            }
             room = nextWidth;
         }
         return fragments.size() > 1 ? fragments : null;
+    }
+
+    /**
+     * Looks inside an overwide interval when no legal column boundary fits.
+     * 허용된 열 경계가 줄에 들어오지 않으면 너비를 넘긴 범위에서 열 내부 줄바꿈을 찾는다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param original the unsplit group box / 나누기 전의 묶음 상자
+     * @param start the first column / 첫 열
+     * @param end the exclusive end / 끝 열 다음 위치
+     * @param continuation a remaining fragment of the first column, or null / 첫 열의 남은 조각 또는 null
+     * @param room available inline space / 사용 가능한 인라인 너비
+     * @return the first synchronized split, or null / 모든 수준에서 가능한 첫 분리 결과 또는 null
+     */
+    private ColumnSplit splitColumn(BlockLayouter layouter, LayoutBox original, int start, int end, RubyLayout continuation, double room) {
+        // 앞의 열을 같은 줄에 유지하면서 기반과 모든 주석을 함께 나눌 수 있는 열을 찾는다.
+        for (int column = start; column < end; column++) {
+            if (isSpaceColumn(column)) {
+                continue;
+            }
+            double available = room;
+            if (column > start) {
+                RubyLayout prefix = slice(original, start, column, continuation, null, false).ruby;
+                available -= prefix.measuredWidth(layouter, false);
+                if (available <= InlineLayouter.EPS) {
+                    break;
+                }
+            }
+            LayoutBox single = slice(original, column, column + 1, column == start ? continuation : null, null, false);
+            double width = single.ruby.measuredWidth(layouter, false);
+            if (width > InlineLayouter.EPS) {
+                List<LayoutBox> parts = single.ruby.fragments(layouter, single, Math.min(available, width - 1), width);
+                if (parts != null) {
+                    return new ColumnSplit(column, parts);
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -438,21 +507,22 @@ final class RubyLayout {
      * @param ends permitted column boundaries / 허용 열 경계
      * @param first index of the first legal end / 첫 허용 경계의 배열 위치
      * @param start the starting column / 시작 열
+     * @param continuation a remaining fragment of the first column, or null / 첫 열의 남은 조각 또는 null
      * @param room available inline width / 사용 가능한 인라인 너비
      * @return index of the selected end / 선택한 끝 경계의 배열 위치
      */
-    private int farthestFit(BlockLayouter layouter, LayoutBox original, int[] ends, int first, int start, double room) {
+    private int farthestFit(BlockLayouter layouter, LayoutBox original, int[] ends, int first, int start, RubyLayout continuation, double room) {
         int low = first;
         int high = first + 1;
         // 멀리 있는 경계를 바로 재지 않고 적합한 범위를 배수로 넓혀 좁은 줄의 측정 비용을 줄인다.
-        while (high < ends.length && slice(original, start, ends[high]).ruby.edgeWidth(layouter) <= room + InlineLayouter.EPS) {
+        while (high < ends.length && slice(original, start, ends[high], continuation, null, true).ruby.edgeWidth(layouter) <= room + InlineLayouter.EPS) {
             low = high;
             high = (int) Math.min(ends.length, first + 2L * (high - first));
         }
         // 적합한 경계와 들어가지 않는 경계 사이에서 마지막 적합 위치를 찾는다.
         while (high - low > 1) {
             int middle = low + (high - low) / 2;
-            if (slice(original, start, ends[middle]).ruby.edgeWidth(layouter) <= room + InlineLayouter.EPS) {
+            if (slice(original, start, ends[middle], continuation, null, true).ruby.edgeWidth(layouter) <= room + InlineLayouter.EPS) {
                 low = middle;
             } else {
                 high = middle;
@@ -467,21 +537,30 @@ final class RubyLayout {
      * @param original the unsplit group box / 나누기 전의 묶음 상자
      * @param start the first retained column / 처음 남기는 열
      * @param limit the exclusive last column / 마지막 열 뒤의 위치
+     * @param firstPart replacement for the first column, or null / 첫 열을 대신할 조각 또는 null
+     * @param lastPart replacement for the last column, or null / 끝 열을 대신할 조각 또는 null
+     * @param trimGap whether to omit collapsible whitespace at a break / 줄 끝의 접히는 공백을 뺄지 여부
      * @return a group containing the selected columns / 선택한 열을 담은 묶음
      */
-    private LayoutBox slice(LayoutBox original, int start, int limit) {
+    private LayoutBox slice(LayoutBox original, int start, int limit, RubyLayout firstPart, RubyLayout lastPart, boolean trimGap) {
         int count = rows[baseRow].length;
         int end = limit;
         // 줄 끝에서 모든 수준이 접히는 공백 열은 아예 분리 묶음에서 빼고 남은 열로 크기를 구한다.
-        while (limit < count && end > start + 1 && isSpaceColumn(end - 1) && !preservesGap(end - 1)) {
+        while (trimGap && limit < count && end > start + 1 && isSpaceColumn(end - 1) && !preservesGap(end - 1)) {
             end--;
         }
         List<LayoutBox[]> parts = new ArrayList<LayoutBox[]>(rows.length);
         // 모든 수준에서 같은 열 범위를 고른다. 숨은 걸친 주석에는 배치할 상자가 없다.
         for (int level : levelOrder) {
             LayoutBox[] part = rows[level].length == count ? Arrays.copyOfRange(rows[level], start, end) : new LayoutBox[end - start];
+            if (firstPart != null) {
+                part[0] = firstPart.rows[level][0];
+            }
+            if (lastPart != null) {
+                part[part.length - 1] = lastPart.rows[level][0];
+            }
             // 남는 혼합 공백 열에서는 접히는 수준의 상자만 제외한다.
-            for (int i = end - 1; limit < count && i >= start && isSpaceColumn(i); i--) {
+            for (int i = end - 1; trimGap && limit < count && i >= start && isSpaceColumn(i); i--) {
                 if (!keepsSpace(part[i - start])) {
                     part[i - start] = null;
                 }
@@ -803,7 +882,17 @@ final class RubyLayout {
      * @return the visible width at the line edge / 줄 가장자리에서 보이는 너비
      */
     double edgeWidth(BlockLayouter layouter) {
-        double[] positions = measure(layouter, true).edges;
+        return measuredWidth(layouter, true);
+    }
+
+    /**
+     * Measures a candidate with the requested handling of edge whitespace. 가장자리 공백 처리 방법에 맞춰 후보 폭을 잰다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param trim whether the candidate ends a line that trims spaces / 후보가 공백을 접는 줄 끝인지 여부
+     * @return inline width / 인라인 너비
+     */
+    private double measuredWidth(BlockLayouter layouter, boolean trim) {
+        double[] positions = measure(layouter, trim).edges;
         return positions[positions.length - 1];
     }
 

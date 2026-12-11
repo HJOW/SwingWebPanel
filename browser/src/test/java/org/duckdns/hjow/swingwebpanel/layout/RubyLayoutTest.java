@@ -732,6 +732,48 @@ public final class RubyLayoutTest {
         Check.near(merged, automatic, 0.01, "auto shares space when a reading is wider than its own base");
     }
 
+    /** Checks internal wraps with merged and automatically shared annotations. 병합 및 자동 공유 주석의 열 내부 줄바꿈을 확인한다. */
+    public void testMergedAnnotationWrapsInsideJoinedColumn() {
+        checkMergedInternalWrap("width:84px", "merge", "normal", 2);
+        checkMergedInternalWrap("width:84px", "auto", "normal", 2);
+        checkMergedInternalWrap("width:84px", "merge", "nowrap", 1);
+        checkMergedInternalWrap("writing-mode:vertical-rl;width:160px;height:84px", "merge", "normal", 2);
+    }
+
+    /**
+     * Verifies that a wrap inside a shared group preserves both adjacent boundaries.
+     * 폭을 공유하는 묶음 안에서 나누면서 양쪽 열 경계를 유지하는지 검증한다.
+     * @param size dimensions and writing mode of the containing block / 포함 블록의 치수와 쓰기 모드
+     * @param merge the annotation level's sharing policy / 주석 수준의 공유 정책
+     * @param annotationSpace white-space of the middle reading / 가운데 주석의 white-space
+     * @param count the expected number of middle fragments / 가운데 조각의 예상 수
+     */
+    private static void checkMergedInternalWrap(String size, String merge, String annotationSpace, int count) {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;" + size + "'><ruby style='ruby-merge:" + merge + "'>"
+                + "<rb id='lead'>X</rb><rb id='middle' style='white-space:normal'>alpha bravo</rb><rb id='tail'>Z</rb>"
+                + "<rtc><rt id='lead-reading'>x</rt><rt id='middle-reading' style='white-space:" + annotationSpace
+                + ";font-size:12px'>read word</rt><rt id='tail-reading'>z</rt></rtc></ruby></div>", 300);
+        LayoutBox lead = LayoutTestSupport.box(result, "lead");
+        LayoutBox tail = LayoutTestSupport.box(result, "tail");
+        List<LayoutBox> bases = result.getBoxes(LayoutTestSupport.box(result, "middle").getNode());
+        List<LayoutBox> readings = result.getBoxes(LayoutTestSupport.box(result, "middle-reading").getNode());
+        Check.equal(count, bases.size(), "a shared column splits only where the reading can also split");
+        Check.equal(count, readings.size(), "the corresponding reading stays with the base fragments");
+        Check.same(lead.getParent(), bases.get(0).getParent(), "the first part stays with the joined preceding base");
+        Check.same(tail.getParent(), bases.get(count - 1).getParent(), "the last part stays with the joined following base");
+        Check.same(lead.getParent(), LayoutTestSupport.box(result, "lead-reading").getParent(), "the leading reading stays in its group");
+        Check.same(tail.getParent(), LayoutTestSupport.box(result, "tail-reading").getParent(), "the trailing reading stays in its group");
+        // 각 조각은 독립적으로 병합하고 원본 단위끼리는 같은 줄에 둔다.
+        for (int i = 0; i < count; i++) {
+            Check.same(bases.get(i).getParent(), readings.get(i).getParent(), "each reading fragment stays with its base fragment");
+        }
+        if (count > 1) {
+            List<LayoutBox> source = result.getBoxes(bases.get(0).getNode().getFirstChild());
+            Check.equal(6, source.get(1).getSourceStart(), "the second base word retains its source start");
+            Check.equal(11, source.get(1).getSourceEnd(), "the second base word retains its source end");
+        }
+    }
+
     /** Verifies that each line independently merges the readings of the bases on that line. 각 줄이 그 줄에 있는 기반의 주석만 병합하는지 검증한다. */
     public void testMergedAnnotationWrapsByColumn() {
         checkMergedWrap("width:45px", "normal", true);
