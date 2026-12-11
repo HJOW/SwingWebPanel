@@ -1295,10 +1295,7 @@ final class FetchApi {
     private WebRequest toWebRequest(RequestObject r) {
         WebRequest w = new WebRequest(r.url).setMethod(r.method).setCredentials(r.credentials).setMode(r.mode).setCache(r.cache)
                 .setRedirect(r.redirect).setReferrerPolicy(r.referrerPolicy);
-        // 무결성으로 걸러야 하는 요청은 메타데이터 키를 연결할 때까지 일반 경로에서 검사한다.
-        if (r.integrity.length() == 0) {
-            w.setPreloadDestination(WebRequest.PreloadDestination.FETCH);
-        }
+        w.setPreloadDestination(WebRequest.PreloadDestination.FETCH).setIntegrity(r.integrity);
         w.setReferrer("no-referrer".equals(r.referrer) ? WebRequest.REFERRER_NONE : "client".equals(r.referrer) ? WebRequest.REFERRER_CLIENT : r.referrer);
         Map<String, String[]> combined = new LinkedHashMap<String, String[]>();
         String contentType = null;
@@ -1395,43 +1392,6 @@ final class FetchApi {
      * @return true if the body matches / 본문이 일치하면 true
      */
     static boolean integrityOk(String metadata, byte[] body) {
-        String[] algs = { "sha512", "sha384", "sha256" };
-        String[] names = { "SHA-512", "SHA-384", "SHA-256" };
-        String[] tokens = metadata.trim().split("\\s+");
-        // 가장 강한 알고리즘부터 그 알고리즘을 쓴 토큰이 있는지 찾는다.
-        for (int a = 0; a < algs.length; a++) {
-            List<byte[]> digests = new ArrayList<byte[]>();
-            // 토큰마다 현재 알고리즘의 다이제스트를 모은다.
-            for (int i = 0; i < tokens.length; i++) {
-                String t = tokens[i];
-                int q = t.indexOf('?');
-                if (q >= 0) {
-                    t = t.substring(0, q);
-                }
-                if (t.startsWith(algs[a] + "-")) {
-                    byte[] d = Encodings.base64Decode(t.substring(algs[a].length() + 1));
-                    if (d != null) {
-                        digests.add(d);
-                    }
-                }
-            }
-            if (digests.isEmpty()) {
-                continue;
-            }
-            byte[] actual;
-            try {
-                actual = java.security.MessageDigest.getInstance(names[a]).digest(body);
-            } catch (java.security.NoSuchAlgorithmException e) {
-                return false;
-            }
-            // 같은 알고리즘의 다이제스트 중 하나라도 본문의 것과 같으면 일치한다.
-            for (int i = 0; i < digests.size(); i++) {
-                if (java.util.Arrays.equals(digests.get(i), actual)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return true;
+        return SubresourceIntegrity.parse(metadata).matches(body);
     }
 }

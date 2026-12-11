@@ -14,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.css.cssom.LoadedStyleSheet;
 import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetDecoder;
 import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetLoader;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
+import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
@@ -661,15 +662,27 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
             /** Fetches a response using the same transport as its consumer. / 소비자와 같은 전송 경로로 응답을 가져온다.
              * @return fetched response / 가져온 응답 */
             public ResourceResponse call() {
-                return fetcher.fetch(request);
+                ResourceResponse response = fetcher.fetch(request);
+                if (response.getFailureKind() != FailureKind.NONE) {
+                    return response;
+                }
+                boolean cors = OriginPolicy.requiresCors(request.getPurpose());
+                if (cors && !corsGranted(response, !request.isSameOriginCredentialsOnly())) {
+                    return ResourceResponse.failure(request.getUrl(), FailureKind.CORS, "Preload response did not grant CORS access");
+                }
+                SubresourceIntegrity integrity = SubresourceIntegrity.parse(request.getIntegrity());
+                boolean same = response.getBlobUrlEntry() != null || Origin.of(pageUrl).isSameOrigin(Origin.of(response.getFinalUrl()));
+                // 불투명 응답은 해시의 입력으로 쓸 수 없다. 거부 결과도 소비할 때까지 보관한다.
+                if (integrity.hasMetadata() && ((!cors && !same) || !integrity.matches(response.getBody()))) {
+                    return ResourceResponse.failure(request.getUrl(), FailureKind.INTEGRITY, "Preload response failed integrity verification");
+                }
+                return response;
             }
         }, new PagePreloadCache.Completion() {
-            /** Checks network and CORS state for the link's notification. / 링크를 통지하기 위한 네트워크 및 CORS 상태를 검사한다.
+            /** Reports the checked network result to the link. / 검사한 네트워크 결과를 링크에 알린다.
              * @param response completed response or null for an unexpected failure / 완료 응답. 예기치 않은 실패면 null */
             public void complete(ResourceResponse response) {
-                boolean success = response != null && response.getFailureKind() == FailureKind.NONE
-                        && (!OriginPolicy.requiresCors(request.getPurpose()) || corsGranted(response, !request.isSameOriginCredentialsOnly()));
-                waiter.prefetchDone(success);
+                waiter.prefetchDone(response != null && response.getFailureKind() == FailureKind.NONE);
             }
         });
     }

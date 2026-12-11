@@ -56,6 +56,8 @@ public final class WebRequest {
     private final String url;
     /** Destination considered when looking for a document preload. / 문서 선행 응답 조회에 사용하는 목적. */
     private PreloadDestination preloadDestination = PreloadDestination.NONE;
+    /** Integrity metadata used to select document preloads. / 문서 선행 응답을 선택하는 무결성 메타데이터. */
+    private String integrity = "";
 
     /** Optional requesting worker's policy. / 선택적인 요청 워커의 정책. */
     private CrossOriginPolicy.Embedder embedderPolicy;
@@ -126,6 +128,20 @@ public final class WebRequest {
      * @return this request / 이 요청 */
     public WebRequest setPreloadDestination(PreloadDestination destination) {
         preloadDestination = destination;
+        return this;
+    }
+
+    /** Returns the consumer integrity metadata. / 소비자의 무결성 메타데이터를 반환한다.
+     * @return metadata or empty string / 메타데이터 또는 빈 문자열 */
+    public String getIntegrity() {
+        return integrity;
+    }
+
+    /** Sets integrity data before submitting the request. / 요청을 제출하기 전에 무결성 데이터를 지정한다.
+     * @param value metadata or null / 메타데이터 또는 null
+     * @return this request / 이 요청 */
+    public WebRequest setIntegrity(String value) {
+        integrity = value == null ? "" : value;
         return this;
     }
 

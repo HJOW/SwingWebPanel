@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-16-c3d1 선행 응답과 Fetch 무결성 (2026-12-12) ===
+현재 작업 번호: P35-16-c3d1 완료.
+완료한 내용: 마크업과 HTTP Link의 선행 무결성을 Fetch와 공통 검사기로 검증한다. 소비자가 지정한 해시 집합의 일치 여부를 확인하고, 거부 결과도 성공 응답과 같은 문서 수명 동안 유지한다.
+변경 파일: SubresourceIntegrity, PagePreloadCache, PageLinkPreloads, PageResources, PageWebRequests, FetchApi, WebRequest, ResourceRequest, ResourceResponse, FailureKind, PreloadIntegrityTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 SRI 선행 3건과 Fetch 13건, 웹 선행 5건, HTTP Link 3건, 스크립트 선행 4건, 이미지 선행 3건 및 Java 소스 규칙 11개 파일 통과.
+미해결 사항: 고전·모듈 진입 스크립트와 스타일시트가 선언한 무결성, HTTP 103 정보 응답.
+다음 작업 번호: P35-16-c3d2.
+
 === P35-16-c3c2 HTMLLinkElement의 선행 링크 관련 DOM 상태 (2026-12-12) ===
 현재 작업 번호: P35-16-c3c2 및 P35-16-c3c 완료.
 완료한 내용: 선행·아이콘 링크의 지원 관계를 DOMTokenList.supports로 조회하고 HTMLLinkElement의 열거 상태 및 blocking 목록을 읽는다. DOM 프로퍼티에서 바꾼 관계·목적·참조 정책이 실제 동적 링크 요청에 반영된다.
@@ -3651,6 +3659,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-16-c3d1 선행 응답과 Fetch 무결성
+
+- [WHATWG HTML의 무결성 메타데이터 일치 규칙](https://html.spec.whatwg.org/multipage/urls-and-fetching.html#match-integrity-metadata) 및 [W3C Subresource Integrity 편집자 초안](https://w3c.github.io/webappsec-subresource-integrity/#does-response-match-metadatalist)의 2026-12-12 조회본을 사용했다. JRE 25의 webfetch로 확인한 ETag는 각각 `"6b1bf905-13d90"`, `"69bcdafc-33b2d"`이다.
+- 실제 JDK/JRE 6u45에서 순서나 알 수 없는 옵션이 달라도 같은 해시 집합, 다른 집합의 독립 요청, 해시를 지정하지 않은 소비자로의 실패 유지, 정리 뒤 새 요청을 검증했다. 일치한 실패의 경우 네트워크 재요청 및 검증되지 않은 본문 전달이 일어나지 않는다.
+- 다음은 P35-16-c3d2의 고전 및 모듈 진입 스크립트 무결성이다.
 
 ### 2026-12-12 · P35-16-c3c2 HTMLLinkElement의 선행 링크 관련 DOM 상태
 

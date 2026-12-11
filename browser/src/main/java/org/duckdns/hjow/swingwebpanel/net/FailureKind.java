@@ -101,6 +101,8 @@ public enum FailureKind {
      * CORS 사전 요청이 필요한 교차 오리진 요청을 서버가 허락하지 않아 본 요청을 보내지 않음.
      */
     CORS,
+    /** The response did not satisfy its integrity metadata. / 응답이 무결성 메타데이터를 만족하지 못했다. */
+    INTEGRITY,
     /**
      * Other I/O failure.
      * <p>

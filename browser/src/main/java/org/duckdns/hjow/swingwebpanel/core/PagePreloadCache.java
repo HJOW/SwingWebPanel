@@ -10,6 +10,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
@@ -44,14 +45,22 @@ final class PagePreloadCache {
         this.workers = workers;
     }
 
-    /** Builds a matching key for a resource with no integrity metadata. / 무결성 메타데이터가 없는 리소스의 일치 키를 만든다.
+    /** Builds the Fetch preload key, shared by consumers with different integrity metadata. / 무결성 메타데이터가 다른 소비자가 공유하는 Fetch 선행 요청 키를 만든다.
      * @param request document subresource request / 문서 하위 리소스 요청
      * @return normalized URL, destination, request mode and credentials key / 정규화 URL, 목적, 요청 모드, 자격 증명 키 */
-    static String key(ResourceRequest request) {
+    private static String key(ResourceRequest request) {
         // 모듈과 CORS 일반 스크립트는 Fetch의 script 목적을 공유한다. 모듈 고유 MIME·실행 규칙은 실제 소비자가 적용한다.
         RequestPurpose purpose = request.getPurpose() == RequestPurpose.MODULE ? RequestPurpose.SCRIPT_CORS : request.getPurpose();
         return purpose + " " + request.isSendCredentials() + " " + request.isSameOriginCredentialsOnly() + " "
                 + UrlUtil.stripFragment(request.getUrl());
+    }
+
+    /** Distinguishes declarations that share the Fetch key but specify different integrity sets.
+     * 같은 Fetch 키에 다른 무결성 집합을 지정한 선언을 구분한다.
+     * @param request declarative preload request / 선언 선행 요청
+     * @return declaration key / 선언 키 */
+    static String declarationKey(ResourceRequest request) {
+        return key(request) + "\n" + SubresourceIntegrity.parse(request.getIntegrity()).identifier();
     }
 
     /** Reserves and starts a preload. / 선행 요청을 예약하고 시작한다.
@@ -61,16 +70,26 @@ final class PagePreloadCache {
      * @return true if a task was submitted / 작업이 제출되었으면 true */
     synchronized boolean start(ResourceRequest request, Callable<ResourceResponse> fetch, Completion waiter) {
         String key = key(request);
-        if (closed || tasks.size() >= MAX_ENTRIES || tasks.containsKey(key)) {
+        Fetch previous = tasks.get(key);
+        if (closed || (previous == null && tasks.size() >= MAX_ENTRIES)) {
             return false;
         }
-        Fetch task = new Fetch(key, fetch, waiter);
+        Fetch task = new Fetch(key, SubresourceIntegrity.parse(request.getIntegrity()), fetch, waiter);
+        // 같은 Fetch 키의 뒤 선언은 무결성 데이터가 달라도 캐시에 남는 항목을 교체한다.
         tasks.put(key, task);
+        if (previous != null) {
+            retainedBytes -= previous.retained;
+        }
         try {
             workers.execute(task);
             return true;
         } catch (RejectedExecutionException full) {
-            tasks.remove(key);
+            if (previous == null) {
+                tasks.remove(key);
+            } else {
+                tasks.put(key, previous);
+                retainedBytes += previous.retained;
+            }
             return false;
         }
     }
@@ -84,9 +103,13 @@ final class PagePreloadCache {
     ResourceResponse consume(ResourceRequest request, boolean startPending) throws IOException {
         Fetch task;
         synchronized (this) {
-            task = tasks.remove(key(request));
-            if (task != null) {
+            String key = key(request);
+            task = tasks.get(key);
+            if (task != null && SubresourceIntegrity.parse(request.getIntegrity()).permitsPreload(task.integrity)) {
+                tasks.remove(key);
                 retainedBytes -= task.retained;
+            } else {
+                task = null;
             }
         }
         if (task == null) {
@@ -128,6 +151,8 @@ final class PagePreloadCache {
     private final class Fetch extends FutureTask<ResourceResponse> {
         /** Matching cache key. / 일치 캐시 키. */
         final String key;
+        /** Integrity metadata supplied by the declaration. / 선언이 지정한 무결성 메타데이터. */
+        final SubresourceIntegrity integrity;
         /** Reserved bytes, guarded by the outer cache. / 바깥 캐시로 보호하는 예약 바이트. */
         int retained;
         /** Callback on a resource or consumer worker. / 리소스 또는 소비 작업자의 콜백. */
@@ -135,11 +160,13 @@ final class PagePreloadCache {
 
         /** Configures a task with the usual transport. / 일반 전송 방식으로 작업을 구성한다.
          * @param key matching cache key / 일치 캐시 키
+         * @param integrity declared integrity metadata / 선언한 무결성 메타데이터
          * @param fetch checked resource transport / 리소스 검사 및 전송
          * @param waiter completion callback / 완료 콜백 */
-        Fetch(String key, Callable<ResourceResponse> fetch, Completion waiter) {
+        Fetch(String key, SubresourceIntegrity integrity, Callable<ResourceResponse> fetch, Completion waiter) {
             super(fetch);
             this.key = key;
+            this.integrity = integrity;
             this.waiter = waiter;
         }
 

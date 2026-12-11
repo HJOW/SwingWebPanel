@@ -170,7 +170,7 @@ public final class ResourceResponse {
      * @param message failure message / 실패 메시지
      * @return the response / 응답
      */
-    static ResourceResponse failure(String url, FailureKind kind, String message) {
+    public static ResourceResponse failure(String url, FailureKind kind, String message) {
         ResourceResponse r = new ResourceResponse(url);
         r.failureKind = kind;
         r.failureMessage = message == null ? "" : message;

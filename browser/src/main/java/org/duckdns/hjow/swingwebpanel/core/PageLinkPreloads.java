@@ -103,7 +103,7 @@ final class PageLinkPreloads {
             ResourceRequest request = typedRequest(responseUrl, hint.address, hint.get("as"), hint.get("type"), hint.get("integrity"),
                     OriginPolicy.corsSettings(cors), sizes == null ? null : hint.get("imagesrcset"), sizes, hint.get("referrerpolicy"));
             if (request != null) {
-                register(request, PagePreloadCache.key(request));
+                register(request, PagePreloadCache.declarationKey(request));
             }
         }
     }
@@ -157,7 +157,7 @@ final class PageLinkPreloads {
         if (request == null) {
             return;
         }
-        String key = PagePreloadCache.key(request);
+        String key = PagePreloadCache.declarationKey(request);
         Status status = register(request, key);
         if (status != null) {
             Link old = previous.get(element);
@@ -217,10 +217,6 @@ final class PageLinkPreloads {
      * @return request or null / 요청 또는 null */
     private ResourceRequest typedRequest(String base, String href, String destination, String type, String integrity, String cors,
             String srcset, String sizes, String referrerPolicy) {
-        // 무결성 비교가 연결되기 전에는 검증을 선언한 링크를 선행 캐시에 넣지 않는다.
-        if (integrity != null && integrity.trim().length() != 0) {
-            return null;
-        }
         String mime = ContentType.mimeOf(type);
         boolean unspecified = type == null || type.trim().length() == 0;
         if ("image".equalsIgnoreCase(destination)) {
@@ -241,7 +237,8 @@ final class PageLinkPreloads {
             boolean same = origin.isSameOrigin(Origin.of(url));
             boolean downgrade = page != null && page.startsWith("https:") && url.startsWith("http:");
             String policy = LinkAttributeValues.referrerPolicy(referrerPolicy);
-            request.setReferrer(PageWebRequests.selectReferrer(policy, page, PageWebRequests.originReferrer(origin), same, downgrade));
+            request.setReferrer(PageWebRequests.selectReferrer(policy, page, PageWebRequests.originReferrer(origin), same, downgrade))
+                    .setIntegrity(integrity);
         }
         return request;
     }
@@ -295,7 +292,7 @@ final class PageLinkPreloads {
                     return;
                 }
                 ResourceRequest request = requestFor(element);
-                if (request == null || !link.key.equals(PagePreloadCache.key(request))) {
+                if (request == null || !link.key.equals(PagePreloadCache.declarationKey(request))) {
                     link.eventQueued = false;
                     return;
                 }

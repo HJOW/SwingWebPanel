@@ -101,6 +101,8 @@ public final class ResourceRequest {
      * 캐시 모드.
      */
     private CacheMode cacheMode = CacheMode.DEFAULT;
+    /** Subresource integrity metadata, empty when absent. / 하위 리소스 무결성 메타데이터. 없으면 빈 문자열. */
+    private String integrity = "";
     /**
      * Request purpose.
      * <p>
@@ -431,6 +433,20 @@ public final class ResourceRequest {
      */
     public ResourceRequest setCacheMode(CacheMode mode) {
         this.cacheMode = mode == null ? CacheMode.DEFAULT : mode;
+        return this;
+    }
+
+    /** Returns metadata used to validate and match a preload. / 검증과 선행 응답 일치 확인에 사용하는 메타데이터를 반환한다.
+     * @return integrity text or empty string / 무결성 문자열 또는 빈 문자열 */
+    public String getIntegrity() {
+        return integrity;
+    }
+
+    /** Stores request integrity metadata for the resource consumer. / 리소스 소비자의 요청 무결성 메타데이터를 보관한다.
+     * @param integrity declared metadata or null / 선언 메타데이터 또는 null
+     * @return this request / 이 요청 */
+    public ResourceRequest setIntegrity(String integrity) {
+        this.integrity = integrity == null ? "" : integrity;
         return this;
     }
 
