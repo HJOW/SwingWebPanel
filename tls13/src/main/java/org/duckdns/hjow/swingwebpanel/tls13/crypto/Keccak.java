@@ -116,7 +116,19 @@ final class Keccak {
      * @return the output bytes / 출력 바이트
      */
     static byte[] shake256(int length, byte[]... parts) {
-        return new Keccak(136, 0x1f, parts).digest(length);
+        return shake256Stream(parts).digest(length);
+    }
+
+    /**
+     * Opens a SHAKE256 stream for callers that do not know the output length in advance.
+     * <p>
+     * 출력 길이를 미리 알 수 없는 호출자가 읽을 SHAKE256 스트림을 만든다.
+     *
+     * @param parts the input parts / 입력 조각
+     * @return the stream, to be destroyed after reading / 읽은 뒤 지워야 할 스트림
+     */
+    static Keccak shake256Stream(byte[]... parts) {
+        return new Keccak(136, 0x1f, parts);
     }
 
     /**

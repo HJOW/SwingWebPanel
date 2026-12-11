@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P33-04-b FIPS 204 ML-DSA 서명 검증 (2026-12-11) ===
+현재 작업 번호: P33-04-b 완료.
+완료한 내용: ML-DSA-44·65·87 순수 서명 검증과 정규 부호화·계수 범위 검사를 구현했다.
+변경 파일: tls13.crypto의 Keccak.java, MlDsa.java, MlDsaPolynomial.java, MlDsaTest.java 및 NIST 시험 자료 mldsa-acvp.txt, AGENTS.md, docs/PROGRESS.md, docs/progress/tls-pq.md.
+검증 결과: JDK 6u45로 컴파일했다. JRE 6u45·7u80에서 MlDsaTest와 MlKemTest 각각 합계 5건 통과. NIST ACVP 서명 사례 12개 및 입력 오류 확인. sourcecheck 대상 32개 파일 위반 0건.
+미해결 사항: RFC 9881 인증서 사슬과 TLS 1.3 CertificateVerify 연결.
+다음 작업 번호: P33-04-c.
+
 === P33-04-a 양자내성 TLS 서버 인증 설계 (2026-12-11) ===
 현재 작업 번호: P33-04-a 완료.
 완료한 내용: FIPS 204, RFC 9881 정오표, TLS ML-DSA 초안과 IANA 번호를 대조하고 서명 검증, X.509, TLS 협상 작업으로 나눴다.
@@ -2091,6 +2099,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P33-04-b · ML-DSA-44·65·87 검증
+
+- 순수 신뢰 서명 검증을 구현했다. NIST의 유효·무효 서명 12개와 잘못된 길이, 힌트, 응답 계수를 Java 6·7에서 확인했다.
 
 ### 2026-12-11 · P33-04-a · ML-DSA 서버 인증 범위 확정
 
