@@ -688,6 +688,8 @@ AGENTS.md 상단 "목표 - 지원 기능"의 각 행이 이 표의 어느 기능
 
 **환경**: Windows 10, `C:\Program Files\Java\jdk1.6.0_45`(JRE 6u45), `scripts/pkgtest.sh`(JDK 6 `javac -source 1.6 -target 1.6`). 시험 실행기는 `org.duckdns.hjow.swingwebpanel.testing.TestRunner` 이며 시험은 컴포넌트와 시험 서버를 프로세스 안에서 쓴다(HTTPS 시험 서버는 시험용 인증서). 도구 `tools/webfetch` 는 JRE 25 로 실행해 규격을 조회했다(JRE 6u45 는 TLS 1.0 만 지원해 현대 HTTPS 사이트가 열리지 않는다: P22-07).
 
+**2026-12-11 MathML 포함 검증**. 고정 커밋 `b6f3bdc`의 `mvn -B -o verify`에서 JRE 6u45 엔진 892건, TLS 109건, 브라우저 3,996건, 데스크톱 64건 및 예제·데스크톱 JAR 실행이 통과했다. RFC Opus 벡터 12건이 포함되었고 Java Sound 실제 라인 2건은 믹서 부재로 건너뛰었다. 이후 HTML 파싱과 SVG DOM 변경은 각각 집중 회귀에서 확인했다. [전체 검증 기록](progress/p22.md#91-p22-16-mathml-포함-jre-6u45-전체-검증-2026-12-11)
+
 **2026-12-11 검증**. 루트의 `mvn -B -o verify`가 성공했다. JRE 6u45에서 엔진 892건, TLS 109건, 브라우저 3,885건, 데스크톱 64건이 통과했다. 브라우저 전체 실행에서 건너뛴 Opus 원본 벡터 12건은 같은 배포 JAR의 별도 `OpusVectorTest` 28건에 포함해 통과했다. Java Sound 실제 라인 두 시험은 믹서 부재로 건너뛰었다. 글꼴·Web Audio 사례의 개별 실행과 패키징 및 데스크톱 smoke를 포함한 근거는 [P22 배포 검증](progress/p22.md#15-p22-16-c4-배포-jar-전체-재검증-2026-12-11)에 있다.
 
 **2026-11-26 검증**. 프로젝트 루트의 Maven 패키징과 JRE 6 패키지 예제를 통과했다. 당시 전체 실행의 엔진 892건 통과, 브라우저 3,799건 통과·6건 실패·4건 건너뜀과 재현된 오디오 디코딩 취소 오류는 [P22 인계](progress/p22.md#5-일시-중지-시점-인계-2026-11-26)에 기록했다.
