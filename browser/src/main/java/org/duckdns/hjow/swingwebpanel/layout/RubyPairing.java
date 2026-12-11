@@ -343,6 +343,12 @@ final class RubyPairing {
         // 별도 주석 수준마다 대응을 유지한 채 배치에 참여할 상자를 결정한다.
         for (Level level : segment.levels) {
             boolean spans = level.spans();
+            ComputedStyle levelStyle = styles.getStyle(level.container);
+            if ("merge".equals(Css.kw(levelStyle, Prop.RUBY_MERGE))) {
+                // 병합한 수준에서는 숨김이 대응의 기하를 제거하지 않는다.
+                segment.spans |= spans;
+                continue;
+            }
             if (spans && spanningText == null) {
                 StringBuilder text = new StringBuilder();
                 // 걸친 주석은 자신이 덮는 기반 수준 전체와 비교한다.
@@ -366,7 +372,7 @@ final class RubyPairing {
                 }
                 segment.spans |= spans && !unit.hidden;
             }
-            if (!level.spaces.isEmpty() && Css.collapsesSpaces(styles.getStyle(level.container))) {
+            if (!level.spaces.isEmpty() && Css.collapsesSpaces(levelStyle)) {
                 // 숨은 주석 양쪽의 접힐 공백은 각각 독립된 주석 흐름의 끝과 시작에 해당한다.
                 for (Map.Entry<Integer, Unit> entry : level.spaces.entrySet()) {
                     int index = entry.getKey().intValue();

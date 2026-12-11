@@ -447,5 +447,6 @@ final class PropertyTable {
         // CSS 루비 배치 1: 주석 수준을 놓을 방향을 상속한다.
         {"ruby-position", "i", "alternate", "[ alternate || [ over | under ] ]", ""},
         {"ruby-align", "i", "space-around", "start | center | space-between | space-around", ""},
+        {"ruby-merge", "i", "separate", "separate | merge | auto", ""},
     };
 }

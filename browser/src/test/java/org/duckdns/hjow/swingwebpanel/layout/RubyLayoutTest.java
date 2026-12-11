@@ -412,6 +412,21 @@ public final class RubyLayoutTest {
         Check.isTrue(first.getParent().getParent() != second.getParent().getParent(), "the hidden span no longer binds its bases");
     }
 
+    /** Checks how the annotation container's merge value controls suppression of identical readings. 주석 컨테이너의 병합값이 같은 주석의 숨김을 제어하는지 확인한다. */
+    public void testMergePolicyInAnnotationLevel() {
+        LayoutResult result = LayoutTestSupport.layout("<ruby><rb>same</rb><rt id='initial'>same</rt></ruby>"
+                + "<ruby style='ruby-merge:merge'><rb>same</rb><rtc><rt id='merged'>same</rt></rtc></ruby>"
+                + "<ruby style='ruby-merge:merge'><rb>same</rb><rtc style='ruby-merge:separate'><rt id='separate'>same</rt></rtc></ruby>"
+                + "<ruby style='ruby-merge:auto'><rb>same</rb><rt id='auto'>same</rt></ruby>", 450);
+        Document doc = result.getRoot().getNode().getOwnerDocument();
+        Check.isTrue(result.getBoxes(doc.getElementById("initial")).isEmpty(), "separate is the initial value");
+        Check.isTrue(result.getBoxes(doc.getElementById("separate")).isEmpty(), "the level can override inherited merge");
+        Check.isTrue(result.getBoxes(doc.getElementById("auto")).isEmpty(), "auto may keep suppression when annotations stay separate");
+        List<LayoutBox> merged = result.getBoxes(doc.getElementById("merged"));
+        Check.equal(1, merged.size(), "merge preserves the matching annotation");
+        Check.isTrue(merged.get(0).getWidth() > 0, "the preserved annotation participates in layout");
+    }
+
     /** Checks whitespace next to a suppressed annotation in horizontal and vertical flow. 가로·세로 흐름에서 숨긴 주석에 이웃하는 공백을 확인한다. */
     public void testWhitespaceAtHiddenAnnotationBoundary() {
         checkHiddenGap(false, false);

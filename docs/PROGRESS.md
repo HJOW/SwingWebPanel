@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-f3-c3-a 루비 병합값과 주석 숨김 (2026-12-11) ===
+현재 작업 번호: P22-16-f3-c3-a 완료.
+완료한 내용: ruby-merge의 계산값을 상속한다. merge인 주석 수준에서는 같은 원문과 collapse에 따른 기하 생략을 해제한다.
+변경 파일: Prop, PropertyTable, RubyPairing, RubyLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 이전에는 상속한 merge에서 동일 원문 주석이 숨겨졌다. JDK 6u45 컴파일, JRE 6u45 회귀 124건 통과, sourcecheck 4개 파일 위반 0건.
+미해결 사항: 실제 주석 폭 공유와 줄 분리, inter-character 및 양방향·내부 상자 규칙.
+다음 작업 번호: P22-16-f3-c3-b.
+
 === P22-16-f3-c2-b 루비 단어와 글자 사이의 간격 배분 (2026-12-11) ===
 현재 작업 번호: P22-16-f3-c2-b 및 P22-16-f3-c2 완료.
 완료한 내용: space-between과 space-around에 기존 text-justify의 단어·문자 정렬 기회를 사용한다. 정렬 기회가 없으면 중앙에 둔다.
@@ -2387,6 +2395,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-f3-c3-a 루비 병합값과 주석 숨김
+
+`ruby-merge`를 등록하고 주석 수준이 `merge`를 상속하거나 `separate`로 재정의할 때의 주석 기하를 확인했다. JRE 6u45 회귀 124건이 통과했다. [상세 검증](progress/p22.md#33-p22-16-f3-c3-a-루비-병합값과-주석-숨김-2026-12-11)
 
 ### 2026-12-11 · P22-16-f3-c2-b 루비 단어와 글자 사이의 간격 배분
 
