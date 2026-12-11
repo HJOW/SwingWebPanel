@@ -8,6 +8,7 @@ import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.HtmlObjectData;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -484,9 +485,10 @@ final class FrameApi {
      */
     private void installElementMembers() {
         DomBridge bridge = page.getBridge();
-        String[] names = { "HTMLIFrameElement", "HTMLFrameElement" };
-        // 두 인터페이스의 프로토타입에 같은 접근자를 정의한다.
+        String[] names = { "HTMLIFrameElement", "HTMLFrameElement", "HTMLObjectElement" };
+        // 중첩 문맥을 담는 인터페이스의 프로토타입에 같은 접근자를 정의한다.
         for (int i = 0; i < names.length; i++) {
+            final boolean objectInterface = "HTMLObjectElement".equals(names[i]);
             DomBridge.InterfaceInfo info = bridge.getInterface(names[i]);
             if (info == null) {
                 continue;
@@ -505,7 +507,7 @@ final class FrameApi {
                  * @return the window, or null if the element is not in a document / window. 요소가 문서에 없으면 null
                  */
                 public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                    BrowsingContext child = childOf(element(self));
+                    BrowsingContext child = childOf(element(self, objectInterface));
                     return child == null ? Js.NULL : windowOf(child);
                 }
             }), null, true, true);
@@ -521,7 +523,7 @@ final class FrameApi {
                  * @return the document or null / 문서 또는 null
                  */
                 public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                    BrowsingContext child = childOf(element(self));
+                    BrowsingContext child = childOf(element(self, objectInterface));
                     Document d = child == null ? null : child.getDocument();
                     if (d == null || !sameOrigin(child)) {
                         return Js.NULL;
@@ -538,11 +540,12 @@ final class FrameApi {
      * 수신자의 요소를 반환하거나 표준 TypeError 를 던진다.
      *
      * @param self this value / this 값
+     * @param objectInterface whether the getter belongs to HTMLObjectElement / HTMLObjectElement의 접근자인지 여부
      * @return the element / 요소
      */
-    private static Element element(JsValue self) {
+    private static Element element(JsValue self, boolean objectInterface) {
         Element e = (Element) DomBridge.targetOf(self, Element.class);
-        if (e == null) {
+        if (e == null || objectInterface && !HtmlObjectData.isObject(e)) {
             throw JsException.typeError("Illegal invocation");
         }
         return e;

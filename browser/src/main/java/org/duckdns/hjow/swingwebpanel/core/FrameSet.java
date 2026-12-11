@@ -181,6 +181,9 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
     /** The contexts by element; guarded by this object. / 요소별 문맥. 이 객체로 보호한다. */
     private final Map<Element, FrameContext> byElement = new IdentityHashMap<Element, FrameContext>();
 
+    /** Bitmap and failed object events which are not sent by frame contexts. / 프레임 문맥이 보내지 않는 비트맵과 실패 object 이벤트. */
+    private final ObjectLoadEvents objectEvents = new ObjectLoadEvents(this);
+
     /** True once the page was confirmed and contexts may be created. / 페이지가 확정되어 문맥을 만들 수 있게 되면 true. */
     private volatile boolean activated;
 
@@ -400,7 +403,8 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
      */
     private void scan(boolean inline) {
         Map<Element, PageResources.ObjectDocument> objects = new IdentityHashMap<Element, PageResources.ObjectDocument>();
-        List<Element> elements = frameElements(objects);
+        List<ObjectLoadEvents.Result> completed = new ArrayList<ObjectLoadEvents.Result>();
+        List<Element> elements = frameElements(objects, completed);
         Map<Element, Boolean> selected = new IdentityHashMap<Element, Boolean>();
         // 현재 탐색 목록을 요소 동일성으로 조회할 수 있게 한다.
         for (int i = 0; i < elements.size(); i++) {
@@ -442,6 +446,7 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
                 }
             }
         }
+        objectEvents.update(completed);
         // 잠금 밖에서 문맥의 로드를 시작하거나 정리한다(스크립트와 이벤트가 실행될 수 있다).
         for (int i = 0; i < gone.size(); i++) {
             gone.get(i).destroy();
@@ -491,9 +496,10 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
      * 문서의 일부인 프레임 요소를 모은다.
      *
      * @param objects receives object document sources / object 문서 원문을 받을 맵
+     * @param completed receives object bitmap and failure results / object의 비트맵과 실패 결과를 받을 목록
      * @return frame elements in document order / 문서 순서대로 프레임 요소
      */
-    private List<Element> frameElements(Map<Element, PageResources.ObjectDocument> objects) {
+    private List<Element> frameElements(Map<Element, PageResources.ObjectDocument> objects, List<ObjectLoadEvents.Result> completed) {
         List<Element> out = new ArrayList<Element>();
         PageResources resources = presentation.objectResources();
         List<String> ancestors = ancestorUrls();
@@ -524,8 +530,13 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
                     objects.put(element, source);
                     out.add(element);
                     skipChildren = true;
-                } else if (image.getState() != ImageResource.State.FAILED) {
-                    skipChildren = true;
+                } else {
+                    ImageResource.State state = image.getState();
+                    // 문서를 선택하지 않은 완료 결과는 프레임과 별도로 요소에 통지한다.
+                    if (state != ImageResource.State.PENDING) {
+                        completed.add(new ObjectLoadEvents.Result(element, url, type, match, state == ImageResource.State.LOADED));
+                    }
+                    skipChildren = state != ImageResource.State.FAILED;
                 }
             } else if (isFrameElement(cursor)) {
                 out.add((Element) cursor);
@@ -693,7 +704,7 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
         if (!activated) {
             return sawFrames;
         }
-        if (scanQueued.get()) {
+        if (scanQueued.get() || objectEvents.hasPending()) {
             return true;
         }
         List<FrameContext> list = contexts();
