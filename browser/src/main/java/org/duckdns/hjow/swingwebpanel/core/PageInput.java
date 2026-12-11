@@ -1323,6 +1323,9 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                         pointerBoundary(snapshot, pointer, loc, target);
                         boolean first = "mousedown".equals(type) ? before == 0 : downButtons == 0;
                         String pointerType = first ? ("mousedown".equals(type) ? "pointerdown" : "pointerup") : "pointermove";
+                        if (first) {
+                            dialogPointer(snapshot, target, loc.hit, "pointerdown".equals(pointerType));
+                        }
                         boolean pointerNotCancelled = fire(snapshot, target, pointerEvent(pointerType, pointer, loc, null, pointer.domButton()));
                         // 취소된 pointerdown 은 버튼을 뗄 때까지 호환 마우스 이벤트(mousedown, mousemove, mouseup)를 막는다.
                         if ("pointerdown".equals(pointerType) && !pointerNotCancelled) {
@@ -1397,6 +1400,30 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 }
             }
         });
+    }
+
+    /** Applies dialog light dismissal to the two ends of an actual pointer gesture. / 실제 포인터 조작의 누름과 뗌에 바깥 닫기 규칙을 적용한다.
+     * @param snapshot active panel snapshot / 활성 패널 스냅샷
+     * @param target pointer event target, including capture / 캡처를 반영한 포인터 이벤트 대상
+     * @param hit geometric hit before capture / 캡처 전에 조사한 상자
+     * @param down true at pointerdown, false at pointerup / 누르는 순간이면 true, 떼는 순간이면 false */
+    private void dialogPointer(PageSnapshot snapshot, Element target, HitResult hit, boolean down) {
+        Document document = target.getOwnerDocument();
+        if (document.getLastOpenDialog() == null) {
+            document.cancelDialogPointer();
+            return;
+        }
+        Element inside = DialogState.nearestOpen(target);
+        // 모달 배경막은 자기 대화상자를 이벤트 대상으로 노출하지만 실제로는 대화상자 바깥이다.
+        if (inside == target && document.isInTopLayer(target)
+                && (hit.getBox() != null && "backdrop".equals(hit.getBox().getPseudo()) || !target.contains(hit.getElement()))) {
+            inside = null;
+        }
+        if (down) {
+            document.beginDialogPointer(inside);
+        } else if (document.finishDialogPointer(inside)) {
+            requestDialogClose(snapshot, document, true);
+        }
     }
 
     /**
@@ -1709,6 +1736,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         processPendingCapture(snapshot, p, loc);
         Element target = pointerOverSnapshot == snapshot ? pointerOver : null;
         if (target != null) {
+            target.getOwnerDocument().cancelDialogPointer();
             fire(snapshot, pointerTarget(target), pointerEvent("pointercancel", p, loc, null, -1));
             pointerBoundary(snapshot, p, loc, null);
         }

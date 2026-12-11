@@ -782,6 +782,11 @@ public class Document extends Node {
     /** Connected dialogs in opening order, including non-modal dialogs. / 모달 여부와 관계없이 열린 순서로 연결된 대화상자를 보관한다. */
     private final List<Element> openDialogs = new ArrayList<Element>(0);
 
+    /** Nearest open dialog at pointerdown, or null for a press outside dialogs. / 포인터를 누른 곳에 가장 가까운 열린 대화상자. 바깥을 누르면 null. */
+    private Element dialogPointerDown;
+    /** Whether the document saw the beginning of the current pointer gesture. / 이 문서에서 현재 포인터 조작을 시작했는지 여부. */
+    private boolean dialogPointerTracking;
+
     /** Updates the document's open-dialog order after a DOM change. / DOM 변경 뒤 문서의 열린 대화상자 순서를 갱신한다.
      * @param dialog the affected dialog / 영향을 받는 대화상자
      * @param open whether it is open and connected / 열려 있고 연결되었는지 여부 */
@@ -797,6 +802,28 @@ public class Document extends Node {
      * @return the dialog or null / 대화상자 또는 null */
     public synchronized Element getLastOpenDialog() {
         return openDialogs.isEmpty() ? null : openDialogs.get(openDialogs.size() - 1);
+    }
+
+    /** Records the area of a pointer press while a dialog is open. / 대화상자가 열린 문서에서 포인터를 누른 영역을 보관한다.
+     * @param inside the enclosing dialog or null outside / 둘러싼 대화상자. 바깥이면 null */
+    public synchronized void beginDialogPointer(Element inside) {
+        dialogPointerTracking = !openDialogs.isEmpty();
+        dialogPointerDown = dialogPointerTracking ? inside : null;
+    }
+
+    /** Ends a gesture and checks whether both ends were outside the latest dialog. / 조작을 마치고 양 끝이 마지막 대화상자의 바깥인지 확인한다.
+     * @param inside the enclosing dialog at release, or null outside / 뗄 때 둘러싼 대화상자. 바깥이면 null
+     * @return true for a matching outside gesture / 바깥의 같은 영역에서 누르고 뗐으면 true */
+    public synchronized boolean finishDialogPointer(Element inside) {
+        boolean matches = dialogPointerTracking && dialogPointerDown == inside && inside != getLastOpenDialog();
+        cancelDialogPointer();
+        return matches;
+    }
+
+    /** Clears an unfinished pointer gesture. / 완결되지 않은 포인터 조작을 지운다. */
+    public synchronized void cancelDialogPointer() {
+        dialogPointerTracking = false;
+        dialogPointerDown = null;
     }
 
     /**

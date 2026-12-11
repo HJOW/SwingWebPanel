@@ -86,6 +86,10 @@ JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통
 - 시험: `LegacyFormCompatTest` 7(Document 폼 컬렉션, Document 이름 프로퍼티, 라이브와 가리지 않음, 컨트롤 name/id, window 이름 접근, input type, isindex) + `ImageButtonIntegrationTest` 2. JS 전체(`org.duckdns.hjow.swingwebpanel.js`) 943건 통과(전역 객체 변경 후).
 - 한계: **`input type=image` 의 `src` 그림을 읽지도 그리지도 않는다**(`ImageLoads` 가 `img` 만 추적하고 `ControlPainter` 가 이미지 버튼을 대체 텍스트 단추로 그린다). 좌표 제출은 클릭의 `offsetX/offsetY` 를 쓴다. `document.all`, `document.layers`, `window.event` 같은 IE/Netscape 비표준은 없다.
 
+### P35-07-b2 dialog 바깥 포인터 닫기 (2026-12-12)
+
+HTML Living Standard의 대화상자 바깥 포인터 절차를 적용했다. 열린 대화상자를 기준으로 포인터를 누른 곳과 뗀 곳을 비교한다. 같은 바깥 영역인 경우 `closedby=any`인 마지막 대화상자에 닫기를 요청한다. 모달의 배경막은 이벤트를 모달 요소에 전달하지만 위치는 바깥으로 판정한다. `cancel`을 취소하면 열린 상태를 유지한다. 스크립트 없는 비모달 마크업과 실제 Swing 포인터 입력을 JRE 6u45의 `DialogInteractionTest` 4건 및 포인터 회귀 12건으로 확인했다. [HTML의 대화상자 바깥 조작](https://html.spec.whatwg.org/multipage/interactive-elements.html#light-dismiss-open-dialogs)
+
 ### P35-07-b1 Escape와 열린 대화상자 순서 (2026-12-12)
 
 `Document`는 연결된 대화상자의 열림 순서를 추적한다. 마지막으로 열린 대화상자의 정책이 허용하면 기본 Escape 동작이 닫기를 요청한다. 키 이벤트나 `cancel`이 취소되면 열림 상태를 유지한다. 스크립트 없는 HTML 문서의 열린 비모달도 `closedby=closerequest`이면 같은 키 입력으로 닫힌다. JRE 6u45의 실 Swing 리스너를 사용한 `DialogInteractionTest` 두 건에서 확인했다.

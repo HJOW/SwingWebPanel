@@ -18,6 +18,19 @@ public final class DialogState {
         return "dialog".equals(element.getLocalName()) && Namespaces.HTML.equals(element.getNamespaceURI());
     }
 
+    /** Finds the nearest open dialog around an element. / 요소를 둘러싼 가장 가까운 열린 대화상자를 찾는다.
+     * @param target the input target / 입력 대상
+     * @return the dialog or null outside / 대화상자. 바깥이면 null */
+    public static Element nearestOpen(Element target) {
+        // 대상에서 조상으로 올라가며 열린 대화상자를 찾는다.
+        for (Element element = target; element != null; element = element.getParentElement()) {
+            if (isDialog(element) && element.hasAttributeNS(null, "open")) {
+                return element;
+            }
+        }
+        return null;
+    }
+
     /** Gets the computed close policy, including the modal default. / 모달 기본값을 포함한 닫기 정책을 구한다.
      * @param dialog HTML dialog / HTML 대화상자
      * @return any, closerequest or none / any, closerequest, none 중 하나 */

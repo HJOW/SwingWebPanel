@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 import java.awt.Graphics2D;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
@@ -58,15 +59,89 @@ public final class DialogInteractionTest {
         SwingWebPanel panel = new SwingWebPanel();
         try {
             panel.setJavascriptEnabled(false);
-            panel.setContent("<!doctype html><style>body{margin:0}dialog{position:absolute;margin:0;left:0;top:0;"
-                    + "width:60px;height:45px;border:0;padding:0;background:#ff0000;color:#ff0000}</style>"
-                    + "<dialog open closedby=closerequest>content</dialog>", "text/html");
+            panel.setContent(dialogPage("<dialog open closedby=closerequest>content</dialog>"), "text/html");
             awaitPixel(panel, 0xFF0000);
             escape(panel);
             awaitPixel(panel, 0xFFFFFF);
         } finally {
             panel.dispose();
         }
+    }
+
+    /** Exercises an outside gesture on a modal backdrop, including cancellation. / 모달 배경막의 바깥 포인터 조작과 취소를 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBackdropDismissalRequiresMatchingOutsideGesture() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setContent(dialogPage("<dialog id=d closedby=any>content</dialog>")
+                    + "<script>var d=document.getElementById('d'),steps=0,cancels=0,block=true;"
+                    + "d.oncancel=function(e){cancels++;if(block)e.preventDefault();};"
+                    + "addEventListener('pointerup',function(){document.title='up'+(++steps)+':'+d.open+':'+cancels;});"
+                    + "addEventListener('message',function(e){d.closedBy=e.data;block=false;document.title=e.data;});"
+                    + "d.showModal();document.title='ready';</script>", "text/html");
+            awaitTitle(panel, "ready");
+            awaitPixel(panel, 0xFF0000);
+            pointer(panel, 20, 35, 20, 35);
+            awaitTitle(panel, "up1:true:0");
+            pointer(panel, 20, 35, 120, 75);
+            awaitTitle(panel, "up2:true:0");
+            pointer(panel, 120, 75, 120, 75);
+            awaitTitle(panel, "up3:true:1");
+            panel.postMessage("closerequest");
+            awaitTitle(panel, "closerequest");
+            pointer(panel, 120, 75, 120, 75);
+            awaitTitle(panel, "up4:true:1");
+            panel.postMessage("any");
+            awaitTitle(panel, "any");
+            pointer(panel, 120, 75, 130, 75);
+            awaitTitle(panel, "up5:false:2");
+            awaitPixel(panel, 0xFFFFFF);
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Dismisses a non-modal markup dialog via an outside click without JavaScript. / JavaScript 없이 바깥 클릭으로 마크업 비모달 대화상자를 닫는다.
+     * @throws Exception on failure / 실패 시 */
+    public void testOutsideDismissalWithoutScripts() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setJavascriptEnabled(false);
+            panel.setContent(dialogPage("<dialog open closedby=any>content</dialog>"), "text/html");
+            awaitPixel(panel, 0xFF0000);
+            pointer(panel, 120, 75, 120, 75);
+            awaitPixel(panel, 0xFFFFFF);
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Provides a known rectangle for a dialog over a white page. / 흰 페이지 위 대화상자의 위치와 크기를 고정한다.
+     * @param dialog HTML dialog markup / HTML 대화상자 마크업
+     * @return the test page / 시험 페이지 */
+    private static String dialogPage(String dialog) {
+        return "<!doctype html><style>body{margin:0;min-height:90px}dialog{position:absolute;margin:0;left:0;top:0;"
+                + "width:60px;height:45px;border:0;padding:0;background:#ff0000;color:#ff0000}</style>" + dialog;
+    }
+
+    /** Sends the pointer press and release to the Swing component. / Swing 컴포넌트에 포인터 누름과 뗌을 보낸다.
+     * @param panel the component / 컴포넌트
+     * @param startX press x coordinate / 누른 x 좌표
+     * @param startY press y coordinate / 누른 y 좌표
+     * @param endX release x coordinate / 뗀 x 좌표
+     * @param endY release y coordinate / 뗀 y 좌표
+     * @throws Exception on EDT failure / EDT 실패 시 */
+    private static void pointer(final SwingWebPanel panel, final int startX, final int startY, final int endX, final int endY)
+            throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Sends the gesture through the installed mouse listeners. / 설치된 마우스 리스너로 포인터 조작을 전달한다. */
+            public void run() {
+                long now = System.currentTimeMillis();
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, now, MouseEvent.BUTTON1_DOWN_MASK,
+                        startX, startY, 1, false, MouseEvent.BUTTON1));
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, now, 0, endX, endY, 1, false, MouseEvent.BUTTON1));
+            }
+        });
     }
 
     /** Sends an Escape key press and release on the EDT. / EDT에서 Escape의 누름과 뗌을 보낸다.
