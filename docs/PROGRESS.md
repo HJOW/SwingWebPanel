@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-16-c3d2 외부 스크립트와 모듈 진입점 무결성 (2026-12-12) ===
+현재 작업 번호: P35-16-c3d2 완료.
+완료한 내용: 요소가 선언한 외부 고전·모듈 진입 스크립트 무결성을 가져오기 및 선행 응답 소비에 전달한다. 가져온 응답은 디코딩과 실행 전에 검증하며 서로 다른 해시 집합의 모듈 진입 요청을 분리한다.
+변경 파일: ScriptSource, ModuleScriptSource, ScriptLoads, PageScripts, PageRuntime, PageResources, SubresourceIntegrity, PageScriptPreloadTest 및 문서.
+검증 결과: 실제 JDK/JRE 6u45의 스크립트 선행·무결성 7건, 모듈 HTTP 6건, 병렬 및 일반 로딩 17건, PageScripts 19건, 선행 SRI 3건 및 Java 소스 규칙 8개 파일 통과.
+미해결 사항: 스타일시트의 소비 검증, HTTP 103 정보 응답.
+다음 작업 번호: P35-16-c3d3.
+
 === P35-16-c3d1 선행 응답과 Fetch 무결성 (2026-12-12) ===
 현재 작업 번호: P35-16-c3d1 완료.
 완료한 내용: 마크업과 HTTP Link의 선행 무결성을 Fetch와 공통 검사기로 검증한다. 소비자가 지정한 해시 집합의 일치 여부를 확인하고, 거부 결과도 성공 응답과 같은 문서 수명 동안 유지한다.
@@ -3659,6 +3667,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-16-c3d2 외부 스크립트와 모듈 진입점 무결성
+
+- [W3C Subresource Integrity의 HTML 하위 리소스 검증 절](https://w3c.github.io/webappsec-subresource-integrity/#verification-of-html-document-subresources)의 2026-12-12 조회본을 코드 실행 경로에 적용했다. 외부 고전과 모듈 진입만 각 요소에서 메타데이터를 받고, 모듈 의존 항목에 진입 바이트의 메타데이터를 전파하지 않는다.
+- JDK/JRE 6u45에서 스크립트 관련 49건과 선행 SRI 3건을 통과했다. 선행 응답 한 번을 실행한 고전 코드, 손상 및 불투명 코드 실행 거부, 같은 모듈 URL에 대한 상이한 해시의 실패와 정상 소비를 검증했다.
+- 다음은 P35-16-c3d3의 스타일시트 무결성이다.
 
 ### 2026-12-12 · P35-16-c3d1 선행 응답과 Fetch 무결성
 

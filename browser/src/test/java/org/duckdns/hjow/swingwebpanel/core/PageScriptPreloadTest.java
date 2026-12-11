@@ -10,6 +10,14 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 /** Verifies that document scripts consume matching preloads without evaluating the hints.
  * 문서 스크립트가 일치하는 선행 응답을 소비하고 힌트 자체는 실행하지 않는지 검증한다. */
 public class PageScriptPreloadTest {
+    /** Verified classic script text. / 검증할 일반 스크립트 원문. */
+    private static final String CLASSIC = "sessionStorage.setItem('classic','verified');";
+    /** SHA-256 of the exact classic script text. / 일반 스크립트 원문의 SHA-256 다이제스트. */
+    private static final String CLASSIC_HASH = "sha256-xpfFe2S06j2ZNm88xGXrw4nTcGUem+00LM/f+87nqL8=";
+    /** Verified module script text. / 검증할 모듈 스크립트 원문. */
+    private static final String MODULE = "export const result=7; sessionStorage.setItem('module',String(result));";
+    /** SHA-256 of the exact module script text. / 모듈 스크립트 원문의 SHA-256 다이제스트. */
+    private static final String MODULE_HASH = "sha256-MUmmJRlzmShLboDr1u//+C5zpmFKuFu29UuwuFBsjcc=";
     /** Component of the current case. / 현재 사례의 컴포넌트. */
     private SwingWebPanel panel;
     /** Main document server. / 주 문서 서버. */
@@ -121,6 +129,56 @@ public class PageScriptPreloadTest {
             Check.equal("done", WorkerTestSupport.value(panel, "parsed"), "the parser continued after the denied script");
             Check.isNull(WorkerTestSupport.value(panel, "execution"), "the bytes never ran");
             Check.equal(1, remote.count("/denied.js"), "matching script reuses the rejected response");
+        } finally {
+            remote.stop();
+        }
+    }
+
+    /** Verifies successful classic-script SRI reuse and rejects a changed response without a preload.
+     * 일반 스크립트 SRI의 정상 선행 재사용과 선행 요청 없이 바뀐 응답의 거부를 검증한다.
+     * @throws Exception on fixture failure / 시험 환경 실패 시 */
+    public void testClassicIntegrityAndTamperedCode() throws Exception {
+        server.routeFixed("/classic.js", script(CLASSIC));
+        server.routeFixed("/tampered.js", script("sessionStorage.setItem('tampered','wrong');"));
+        server.routeFixed("/page", TestHttpServer.Response.html("<link rel=preload as=script href=/classic.js integrity='" + CLASSIC_HASH + "'>"
+                + "<script src=/classic.js integrity='" + CLASSIC_HASH + "'></script>"
+                + "<script src=/tampered.js integrity='" + CLASSIC_HASH + "'></script>"
+                + "<script>sessionStorage.setItem('done','parsed');</script>"));
+        panel.setPage(server.url("/page"));
+        Check.equal("parsed", WorkerTestSupport.await(panel, "done"), "parser passes both script tags");
+        Check.equal("verified", WorkerTestSupport.value(panel, "classic"), "verified classic executes");
+        Check.isNull(WorkerTestSupport.value(panel, "tampered"), "tampered classic does not execute");
+        Check.equal(1, server.count("/classic.js"), "verified no-store preload was consumed");
+        Check.equal(1, server.count("/tampered.js"), "unpreloaded script was fetched and checked");
+    }
+
+    /** Tests a valid module consumer after a declaration of the same URL with a failing digest.
+     * 같은 주소에서 잘못된 다이제스트를 선언한 뒤 올바른 모듈 소비를 검증한다.
+     * @throws Exception on fixture failure / 시험 환경 실패 시 */
+    public void testModuleIntegrityUsesMatchingPreload() throws Exception {
+        server.routeFixed("/module.js", script(MODULE));
+        server.routeFixed("/page", TestHttpServer.Response.html("<link rel=preload as=script crossorigin href=/module.js integrity='" + MODULE_HASH + "'>"
+                + "<script type=module src=/module.js integrity='" + CLASSIC_HASH + "'></script>"
+                + "<script type=module src=/module.js integrity='" + MODULE_HASH + "'></script>"));
+        panel.setPage(server.url("/page"));
+        Check.equal("7", WorkerTestSupport.await(panel, "module"), "the verified entry evaluates the module");
+        Check.equal(2, server.count("/module.js"), "different metadata requests separate bytes and the match uses the preload");
+    }
+
+    /** Tests that integrity blocks an opaque cross-origin classic script even when its bytes would match.
+     * 스크립트 바이트가 해시와 일치해도 불투명 교차 오리진 응답은 무결성 검사에서 거부하는지 확인한다.
+     * @throws Exception on fixture failure / 시험 환경 실패 시 */
+    public void testOpaqueClassicScriptWithIntegrityIsRejected() throws Exception {
+        TestHttpServer remote = new TestHttpServer();
+        try {
+            remote.routeFixed("/classic.js", script(CLASSIC).header("Access-Control-Allow-Origin", "*"));
+            remote.start();
+            server.routeFixed("/page", TestHttpServer.Response.html("<script src='" + remote.url("/classic.js") + "' integrity='" + CLASSIC_HASH
+                    + "'></script><script>sessionStorage.setItem('done','parsed');</script>"));
+            panel.setPage(server.url("/page"));
+            Check.equal("parsed", WorkerTestSupport.await(panel, "done"), "parser proceeds after opaque response");
+            Check.isNull(WorkerTestSupport.value(panel, "classic"), "opaque code with integrity was not executed");
+            Check.equal(1, remote.count("/classic.js"), "attempted once");
         } finally {
             remote.stop();
         }

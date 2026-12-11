@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.io.IOException;
+import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 import java.util.LinkedList;
 import java.util.concurrent.Semaphore;
 
@@ -167,12 +168,15 @@ final class ScriptLoads {
      * @param background true for a load that does not block the parser / 파서를 막지 않는 경우 true
      * @param module true for a module / 모듈이면 true
      * @param cors explicit script CORS settings or null / 스크립트의 명시적 CORS 설정 또는 null
+     * @param integrity integrity attribute or null / 무결성 속성 또는 null
      * @return the load / 로드 */
-    Load start(final ScriptSource source, String url, Object tag, boolean queued, final boolean background, boolean module, final String cors) {
+    Load start(final ScriptSource source, String url, Object tag, boolean queued, final boolean background, boolean module, final String cors,
+            final String integrity) {
         final Load load = new Load(url, tag, queued);
         load.module = module;
         boolean credentials = "use-credentials".equals(cors);
         load.credentials = credentials;
+        final SubresourceIntegrity required = SubresourceIntegrity.parse(integrity);
         if (source == null) {
             complete(load, null, new IOException("scripts cannot be loaded"));
             return load;
@@ -187,7 +191,7 @@ final class ScriptLoads {
             }
             // 같은 모듈을 이미 가져오고 있거나 가져왔으면 새로 요청하지 않고 그 결과를 공유한다.
             if (module) {
-                String mapKey = url + (credentials ? "|credentials" : "|same-origin");
+                String mapKey = url + (credentials ? "|credentials|" : "|same-origin|") + required.identifier();
                 Load leader = moduleMap.get(mapKey);
                 if (leader == null) {
                     moduleMap.put(mapKey, load);
@@ -230,8 +234,17 @@ final class ScriptLoads {
                         complete(load, null, new IOException("page closed"));
                         return;
                     }
-                    // 모듈은 모듈 규칙을 아는 공급원이면 그 규칙으로, 아니면 일반 가져오기로 가져온다.
-                    if (load.module && source instanceof ModuleScriptSource) {
+                    // 무결성을 지정한 진입점은 검증할 수 있는 공급자에서만 읽는다.
+                    if (required.hasMetadata()) {
+                        if (load.module && source instanceof ModuleScriptSource.WithEntryIntegrity) {
+                            complete(load, ((ModuleScriptSource.WithEntryIntegrity) source)
+                                    .fetchEntryWithIntegrity(load.url, load.credentials, integrity), null);
+                        } else if (!load.module && source instanceof ScriptSource.WithIntegrity) {
+                            complete(load, ((ScriptSource.WithIntegrity) source).fetchClassicWithIntegrity(load.url, cors, integrity), null);
+                        } else {
+                            complete(load, null, new IOException("script source does not verify integrity"));
+                        }
+                    } else if (load.module && source instanceof ModuleScriptSource) {
                         complete(load, ((ModuleScriptSource) source).fetchModule(load.url, load.credentials), null);
                     } else if (!load.module && cors != null && source instanceof ScriptSource.WithCors) {
                         complete(load, ((ScriptSource.WithCors) source).fetchScriptWithCors(load.url, cors), null);

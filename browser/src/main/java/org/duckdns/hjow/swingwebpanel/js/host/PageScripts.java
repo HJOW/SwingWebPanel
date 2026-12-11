@@ -1952,17 +1952,18 @@ public final class PageScripts {
             flags.setAlreadyStarted(true);
             Pending p = new Pending(script, url, null, module);
             String cors = OriginPolicy.corsSettings(script.getAttribute("crossorigin"));
+            String integrity = script.getAttribute("integrity");
             if (script.hasAttribute("async")) {
                 // async 스크립트는 발굴 즉시 가져오기를 시작하고, 가져오기가 끝나면 파서의 다음 경계나 대기 중에 실행된다.
-                p.load = loads.start(env.getScriptSource(), url, p, true, true, module, cors);
+                p.load = loads.start(env.getScriptSource(), url, p, true, true, module, cors, integrity);
                 asyncScripts.add(p);
             } else if (module || script.hasAttribute("defer")) {
                 // defer 와 module 스크립트도 발굴 즉시 가져오기를 시작하지만 파싱이 끝난 뒤 문서 순서로 실행한다.
-                p.load = loads.start(env.getScriptSource(), url, p, false, true, module, cors);
+                p.load = loads.start(env.getScriptSource(), url, p, false, true, module, cors, integrity);
                 deferred.add(p);
             } else {
                 // 파서를 막는 일반 스크립트는 가져오는 동안 파서를 세운 채 기다리고, 그 사이 끝난 async 스크립트는 실행한다.
-                p.load = loads.start(env.getScriptSource(), url, p, false, false, false, cors);
+                p.load = loads.start(env.getScriptSource(), url, p, false, false, false, cors, integrity);
                 if (awaitLoad(p.load)) {
                     runPending(p, control);
                 }
@@ -2266,7 +2267,7 @@ public final class PageScripts {
             flags.setAlreadyStarted(true);
             Pending p = new Pending(script, url, null, module);
             String cors = OriginPolicy.corsSettings(script.getAttribute("crossorigin"));
-            p.load = loads.start(env.getScriptSource(), url, p, true, true, module, cors);
+            p.load = loads.start(env.getScriptSource(), url, p, true, true, module, cors, script.getAttribute("integrity"));
             if (script.hasAttribute("async") || flags.isForceAsync()) {
                 // async 이거나 스크립트가 만든 스크립트는 가져오는 대로 실행한다.
                 asyncScripts.add(p);

@@ -671,9 +671,8 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
                     return ResourceResponse.failure(request.getUrl(), FailureKind.CORS, "Preload response did not grant CORS access");
                 }
                 SubresourceIntegrity integrity = SubresourceIntegrity.parse(request.getIntegrity());
-                boolean same = response.getBlobUrlEntry() != null || Origin.of(pageUrl).isSameOrigin(Origin.of(response.getFinalUrl()));
                 // 불투명 응답은 해시의 입력으로 쓸 수 없다. 거부 결과도 소비할 때까지 보관한다.
-                if (integrity.hasMetadata() && ((!cors && !same) || !integrity.matches(response.getBody()))) {
+                if (!integrity.matchesResponse(response, Origin.of(pageUrl), cors)) {
                     return ResourceResponse.failure(request.getUrl(), FailureKind.INTEGRITY, "Preload response failed integrity verification");
                 }
                 return response;

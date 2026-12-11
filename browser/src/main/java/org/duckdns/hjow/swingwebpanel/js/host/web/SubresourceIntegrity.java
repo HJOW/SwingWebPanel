@@ -5,6 +5,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Collections;
 import java.util.Set;
 import java.util.TreeSet;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
 
 /** Parses and checks Subresource Integrity metadata shared by Fetch and preload consumers.
  * Fetch와 선행 응답 소비자가 공유하는 하위 리소스 무결성 메타데이터를 해석하고 검사한다. */
@@ -102,6 +104,20 @@ public final class SubresourceIntegrity {
             }
         }
         return false;
+    }
+
+    /** Checks a response whose CORS result has already been validated by the consumer.
+     * 소비자가 CORS 결과를 확인한 응답의 본문을 검증한다.
+     * @param response fetched response / 가져온 응답
+     * @param origin initiating origin / 시작 오리진
+     * @param corsGranted true when the request had a successful CORS mode / CORS 모드 요청이 허가되었으면 true
+     * @return true for a matching response or absent recognized metadata / 응답이 일치하거나 인식한 메타데이터가 없으면 true */
+    public boolean matchesResponse(ResourceResponse response, Origin origin, boolean corsGranted) {
+        if (!hasMetadata()) {
+            return true;
+        }
+        boolean readable = corsGranted || response.getBlobUrlEntry() != null || origin.isSameOrigin(Origin.of(response.getFinalUrl()));
+        return readable && matches(response.getBody());
     }
 
     /** Returns the priority of a supported algorithm. / 지원되는 알고리즘의 순위를 반환한다.

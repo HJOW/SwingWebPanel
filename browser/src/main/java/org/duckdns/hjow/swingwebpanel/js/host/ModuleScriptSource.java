@@ -52,6 +52,17 @@ public interface ModuleScriptSource extends ScriptSource {
         ScriptText fetchModule(ModuleRequest request, Credentials credentials, boolean workerEntry) throws IOException;
     }
 
+    /** Applies a script element's integrity to its entry module. / script 요소의 무결성을 진입 모듈에 적용한다. */
+    interface WithEntryIntegrity extends WithAttributes {
+        /** Fetches one document entry module with its integrity metadata. / 문서 진입 모듈 하나를 무결성 메타데이터로 가져온다.
+         * @param url module script address / 모듈 스크립트 주소
+         * @param useCredentials whether to include cross-origin credentials / 교차 오리진 자격 증명 포함 여부
+         * @param integrity the script element's metadata / script 요소의 메타데이터
+         * @return verified module source / 검증한 모듈 소스
+         * @throws IOException if the request, type or integrity check fails / 요청·타입·무결성 검사에 실패하면 */
+        ScriptText fetchEntryWithIntegrity(String url, boolean useCredentials, String integrity) throws IOException;
+    }
+
     /**
      * Fetches a module script or a module that a module imports.
      * <p>

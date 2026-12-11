@@ -52,6 +52,17 @@ public interface ScriptSource {
         ScriptText fetchScriptWithCors(String url, String cors) throws IOException;
     }
 
+    /** Adds integrity validation to a document classic script request. / 문서의 일반 스크립트 요청에 무결성 검증을 추가한다. */
+    interface WithIntegrity extends WithCors {
+        /** Fetches a classic script and checks its declared integrity before exposing text. / 일반 스크립트를 가져오고 텍스트를 제공하기 전에 선언 무결성을 확인한다.
+         * @param url requested address / 요청 주소
+         * @param cors CORS settings or null / CORS 설정 또는 null
+         * @param integrity declared integrity / 선언 무결성
+         * @return fetched and verified script / 가져와 검증한 스크립트
+         * @throws IOException if the request or integrity check fails / 요청이나 무결성 검사에 실패하면 */
+        ScriptText fetchClassicWithIntegrity(String url, String cors, String integrity) throws IOException;
+    }
+
     /**
      * Fetches the text of a script.
      * <p>

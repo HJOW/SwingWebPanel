@@ -27,6 +27,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.ModuleScriptSource;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 import org.duckdns.hjow.swingwebpanel.js.host.ScriptSource;
+import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 import org.duckdns.hjow.swingwebpanel.js.host.ScriptText;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.HostMessageValues;
@@ -55,7 +56,7 @@ import org.duckdns.hjow.swingwebpanel.storage.SessionStorage;
  * <p>페이지별 스크립트 호스트. 파싱 중에는 로더가 소유하고 확정 뒤에는 문서 큐에서 작업한다. 취소는 기다리지 않고 영구 적용되며
  * JavaScript를 다시 켜도 새 페이지가 필요하다. 이동 요청·이력 스냅샷을 보관하지 않고 해제 작업자만 실행 중인 스크립트 잠금을 기다린다.
  */
-final class PageRuntime extends HostEnvironment implements ModuleScriptSource.WithAttributes, ScriptSource.WithCors, CancelToken.Hook {
+final class PageRuntime extends HostEnvironment implements ModuleScriptSource.WithEntryIntegrity, ScriptSource.WithIntegrity, CancelToken.Hook {
     /** Owning component state. / 소유 컴포넌트 상태. */
     private final BrowserSession session;
     /** Component view with document-queue query hooks. / 문서 큐 조회 훅이 있는 컴포넌트 뷰. */
@@ -1460,7 +1461,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on request failure / 요청 실패 시
      */
     public ScriptText fetchScript(String url) throws IOException {
-        return fetchClassicScript(url, getEmbedderPolicy(), null, true);
+        return fetchClassicScript(url, getEmbedderPolicy(), null, "", true);
     }
 
     /** Fetches a document's classic script with explicit CORS. / 명시적인 CORS로 문서의 일반 스크립트를 가져온다.
@@ -1469,7 +1470,17 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return classic script source and response policy / 일반 스크립트 원문과 응답 정책
      * @throws IOException if refused or fetching fails / 거부하거나 가져오지 못하면 */
     public ScriptText fetchScriptWithCors(String url, String cors) throws IOException {
-        return fetchClassicScript(url, getEmbedderPolicy(), cors, true);
+        return fetchClassicScript(url, getEmbedderPolicy(), cors, "", true);
+    }
+
+    /** Fetches a document's classic script with the declared integrity. / 선언 무결성과 함께 문서의 일반 스크립트를 가져온다.
+     * @param url classic script address / 일반 스크립트 주소
+     * @param cors CORS settings or null / CORS 설정 또는 null
+     * @param integrity declared integrity / 선언 무결성
+     * @return verified script and response metadata / 검증한 스크립트와 응답 메타데이터
+     * @throws IOException if the request or verification fails / 요청이나 검증에 실패하면 */
+    public ScriptText fetchClassicWithIntegrity(String url, String cors, String integrity) throws IOException {
+        return fetchClassicScript(url, getEmbedderPolicy(), cors, integrity, true);
     }
 
     /**
@@ -1483,17 +1494,19 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on request failure / 요청 실패 시
      */
     public ScriptText fetchScript(String url, CrossOriginPolicy.Embedder policy) throws IOException {
-        return fetchClassicScript(url, policy, null, false);
+        return fetchClassicScript(url, policy, null, "", false);
     }
 
     /** Fetches a classic script and consumes matching document preloads when allowed. / 일반 스크립트를 가져오고 허용되면 일치하는 문서 선행 응답을 소비한다.
      * @param url absolute script URL / 절대 스크립트 URL
      * @param policy embedding policy / 삽입 정책
      * @param cors explicit CORS settings or null / 명시적인 CORS 설정 또는 null
+     * @param integrity declared integrity / 선언 무결성
      * @param documentRequest true for a document rather than a worker / 문서의 요청이면 true
      * @return classic script and response metadata / 일반 스크립트와 응답 정보
      * @throws IOException on cancellation, network or policy failure / 취소·네트워크·정책 실패 시 */
-    private ScriptText fetchClassicScript(String url, CrossOriginPolicy.Embedder policy, String cors, boolean documentRequest) throws IOException {
+    private ScriptText fetchClassicScript(String url, CrossOriginPolicy.Embedder policy, String cors, String integrity,
+            boolean documentRequest) throws IOException {
         resources.throwIfCancelled();
         Origin initiator = Origin.of(pageUrl);
         boolean credentials = "use-credentials".equals(cors);
@@ -1503,6 +1516,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 .setEmbedderPolicy(policy)
                 .setPurpose(cors == null ? RequestPurpose.SCRIPT : RequestPurpose.SCRIPT_CORS)
                 .setSameOriginCredentialsOnly(cors != null && !credentials)
+                .setIntegrity(integrity)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
         ResourceResponse response = documentRequest ? presentation.consumePreload(request) : null;
         if (response == null) {
@@ -1517,6 +1531,9 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 && !OriginPolicy.corsAllowsDocument(initiator, response.getHeader("Access-Control-Allow-Origin"),
                         response.getHeader("Access-Control-Allow-Credentials"), credentials)) {
             throw new IOException("blocked by CORS policy: " + finalUrl);
+        }
+        if (!SubresourceIntegrity.parse(integrity).matchesResponse(response, initiator, cors != null)) {
+            throw new IOException("script integrity verification failed: " + finalUrl);
         }
         String text = decode(response.getBody(), response.getCharset(), scripts.getDocument().getCharacterSet());
         return new ScriptText(text, finalUrl, CrossOriginPolicy.from(response));
@@ -1533,7 +1550,17 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on cancellation, policy failure, CORS refusal, wrong MIME type or response error / 취소, 정책 실패, CORS 거부, 잘못된 MIME 타입, 응답 오류 시
      */
     public ScriptText fetchModule(String url, boolean useCredentials) throws IOException {
-        return fetchModule(new ModuleRequest(url), useCredentials ? Credentials.INCLUDE : Credentials.SAME_ORIGIN, false);
+        return fetchEntryWithIntegrity(url, useCredentials, "");
+    }
+
+    /** Fetches a document module entry and verifies its declared integrity. / 문서의 모듈 진입점을 가져와 선언 무결성을 검증한다.
+     * @param url module script address / 모듈 스크립트 주소
+     * @param useCredentials whether to include cross-origin cookies / 교차 오리진 쿠키 포함 여부
+     * @param integrity declared integrity / 선언 무결성
+     * @return verified module source / 검증한 모듈 소스
+     * @throws IOException on fetch, type, CORS or verification failure / 가져오기·타입·CORS·검증 실패 시 */
+    public ScriptText fetchEntryWithIntegrity(String url, boolean useCredentials, String integrity) throws IOException {
+        return fetchModule(new ModuleRequest(url), useCredentials ? Credentials.INCLUDE : Credentials.SAME_ORIGIN, false, integrity);
     }
 
     /**
@@ -1548,6 +1575,17 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException if the module cannot be loaded / 모듈을 불러올 수 없으면
      */
     public ScriptText fetchModule(ModuleRequest module, Credentials credentials, boolean workerEntry) throws IOException {
+        return fetchModule(module, credentials, workerEntry, "");
+    }
+
+    /** Fetches a module and checks the document entry's integrity when present. / 모듈을 가져오고 문서 진입 무결성이 지정되면 확인한다.
+     * @param module resolved module request / 해석한 모듈 요청
+     * @param credentials credential mode / 자격 증명 모드
+     * @param workerEntry true for a same-origin worker entry / 동일 오리진의 워커 진입이면 true
+     * @param integrity document entry metadata or an empty string / 문서 진입 메타데이터 또는 빈 문자열
+     * @return verified source and metadata / 검증한 원문과 메타데이터
+     * @throws IOException on failed fetch, type, origin or integrity verification / 가져오기·타입·오리진·무결성 확인 실패 시 */
+    private ScriptText fetchModule(ModuleRequest module, Credentials credentials, boolean workerEntry, String integrity) throws IOException {
         resources.throwIfCancelled();
         String url = module.getSpecifier();
         Origin initiator = Origin.of(pageUrl);
@@ -1557,6 +1595,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 .setBlobUrlScope(blobUrls)
                 .setPurpose(workerEntry ? RequestPurpose.WORKER_MODULE : RequestPurpose.MODULE)
                 .setSendCredentials(credentials != Credentials.OMIT).setSameOriginCredentialsOnly(credentials == Credentials.SAME_ORIGIN)
+                .setIntegrity(integrity)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
         ResourceResponse response = workerEntry ? null : presentation.consumePreload(request);
         if (response == null) {
@@ -1575,6 +1614,9 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         }
         if (!ownBlob && !OriginPolicy.mayUse(initiator, target, RequestPurpose.MODULE, response, credentials == Credentials.INCLUDE)) {
             throw new IOException("blocked by CORS policy: " + finalUrl);
+        }
+        if (!SubresourceIntegrity.parse(integrity).matchesResponse(response, initiator, true)) {
+            throw new IOException("module integrity verification failed: " + finalUrl);
         }
         String mime = response.getMimeType();
         boolean json = module.isJson();
