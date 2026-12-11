@@ -58,19 +58,29 @@ final class Vp9TileSyntax {
      */
     Partition partition(int context, boolean hasRows, boolean hasCols) throws MediaException {
         // 화면 경계에서는 두 자식 방향 중 허용되는 선택만 부호화한다.
+        Partition result;
         if (!hasRows) {
-            return hasCols && partitionBit(context, 1) == 0 ? Partition.HORIZONTAL : Partition.SPLIT;
+            result = hasCols && partitionBit(context, 1) == 0 ? Partition.HORIZONTAL : Partition.SPLIT;
+        } else if (!hasCols) {
+            result = partitionBit(context, 2) == 0 ? Partition.VERTICAL : Partition.SPLIT;
+        } else if (partitionBit(context, 0) == 0) {
+            result = Partition.NONE;
+        } else if (partitionBit(context, 1) == 0) {
+            result = Partition.HORIZONTAL;
+        } else {
+            result = partitionBit(context, 2) == 0 ? Partition.VERTICAL : Partition.SPLIT;
         }
-        if (!hasCols) {
-            return partitionBit(context, 2) == 0 ? Partition.VERTICAL : Partition.SPLIT;
+        if (!intra) { // 실제 읽은 비트 수와 관계없이 분할 결과에 대응하는 전체 트리 경로를 기록한다.
+            int at = Vp9CompressedHeader.PARTITION + context * 3;
+            bits.observe(at, result == Partition.NONE ? 0 : 1);
+            if (result != Partition.NONE) {
+                bits.observe(at + 1, result == Partition.HORIZONTAL ? 0 : 1);
+                if (result != Partition.HORIZONTAL) {
+                    bits.observe(at + 2, result == Partition.VERTICAL ? 0 : 1);
+                }
+            }
         }
-        if (partitionBit(context, 0) == 0) {
-            return Partition.NONE;
-        }
-        if (partitionBit(context, 1) == 0) {
-            return Partition.HORIZONTAL;
-        }
-        return partitionBit(context, 2) == 0 ? Partition.VERTICAL : Partition.SPLIT;
+        return result;
     }
 
     /** Reads one branch of the partition tree. / 분할 트리 분기 하나를 읽는다.
@@ -92,7 +102,7 @@ final class Vp9TileSyntax {
      * @throws MediaException if the flag is truncated / 플래그가 잘렸으면
      */
     boolean skip(int neighborCount) throws MediaException {
-        return bits.bit(probabilities[Vp9CompressedHeader.SKIP + neighborCount] & 255) != 0;
+        return flag(Vp9CompressedHeader.SKIP + neighborCount);
     }
 
     /** Reads whether a block uses inter prediction, unless the frame is intra-only. / 인트라 전용 프레임이 아니면 인터 예측 여부를 읽는다.
@@ -121,7 +131,7 @@ final class Vp9TileSyntax {
      * @throws MediaException if the tile ends before the next symbol / 다음 심볼 전에 타일이 끝나면
      */
     boolean flag(int entry) throws MediaException {
-        return bits.bit(probabilities[entry] & 255) != 0;
+        return bits.tracked(probabilities, entry) != 0;
     }
 
     /** Reads the inter prediction mode tree. / 인터 예측 모드 트리를 읽는다.
@@ -164,7 +174,7 @@ final class Vp9TileSyntax {
     int transformSize(int maximum, int context) throws MediaException {
         int start = Vp9CompressedHeader.TRANSFORM + maximum * (maximum - 1) + context * maximum;
         int chosen = 0;
-        while (chosen < maximum && bits.bit(probabilities[start + chosen] & 255) != 0) { // 더 큰 크기를 고르면 다음 분기로 간다.
+        while (chosen < maximum && flag(start + chosen)) { // 더 큰 크기를 고르면 다음 분기로 간다.
             chosen++;
         }
         return chosen;
@@ -181,9 +191,9 @@ final class Vp9TileSyntax {
         int branch = 0;
         do { // 잎 노드에 도달할 때까지 부호화한 예측 분기를 읽는다.
             int node = branch >> 1;
-            int probability = intra ? Vp9DefaultProbabilities.keyLuma(above, left, node)
-                    : probabilities[Vp9CompressedHeader.LUMA_MODE + sizeGroup * 9 + node] & 255;
-            branch = INTRA_TREE[branch + bits.bit(probability)];
+            int bit = intra ? bits.bit(Vp9DefaultProbabilities.keyLuma(above, left, node))
+                    : bits.tracked(probabilities, Vp9CompressedHeader.LUMA_MODE + sizeGroup * 9 + node);
+            branch = INTRA_TREE[branch + bit];
         } while (branch > 0);
         return -branch;
     }
@@ -196,7 +206,10 @@ final class Vp9TileSyntax {
     int chromaMode(int luma) throws MediaException {
         int branch = 0;
         do { // 색차는 대응하는 휘도 모드의 확률 표를 쓴다.
-            branch = INTRA_TREE[branch + bits.bit(Vp9DefaultProbabilities.chroma(intra, luma, branch >> 1))];
+            int node = branch >> 1;
+            int bit = intra ? bits.bit(Vp9DefaultProbabilities.chroma(true, luma, node))
+                    : bits.tracked(probabilities, Vp9CompressedHeader.CHROMA_MODE + luma * 9 + node);
+            branch = INTRA_TREE[branch + bit];
         } while (branch > 0);
         return -branch;
     }

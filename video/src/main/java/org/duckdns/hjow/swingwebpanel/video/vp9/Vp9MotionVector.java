@@ -64,26 +64,42 @@ final class Vp9MotionVector {
      */
     private static int component(Vp9BoolDecoder input, byte[] probs, int axis, boolean high) throws MediaException {
         int offset = SIGN + 22 * axis;
-        boolean negative = input.bit(probs[offset] & 255) != 0;
+        boolean negative = input.tracked(probs, offset) != 0;
         int size = tree(input, probs, offset + 1, CLASSES);
         int fraction = FRACTION + 9 * axis;
         int precision = PRECISION + 2 * axis;
         int result;
         if (size == 0) { // 등급 0은 단일 정수 비트와 그 값의 소수부 문맥을 사용한다.
-            int whole = input.bit(probs[offset + 11] & 255);
+            int whole = input.tracked(probs, offset + 11);
             int f = tree(input, probs, fraction + 3 * whole, FRACTIONS);
-            int hp = high ? input.bit(probs[precision] & 255) : 1;
+            int hp = highBit(input, probs, precision, high);
             result = (whole << 3) + (f << 1) + hp + 1;
         } else {
             int whole = 0;
             for (int i = 0; i < size; i++) { // 등급만큼 정수부를 하위 비트부터 읽는다.
-                whole |= input.bit(probs[offset + 12 + i] & 255) << i;
+                whole |= input.tracked(probs, offset + 12 + i) << i;
             }
             int f = tree(input, probs, fraction + 6, FRACTIONS);
-            int hp = high ? input.bit(probs[precision + 1] & 255) : 1;
+            int hp = highBit(input, probs, precision + 1, high);
             result = (8 << size) + (whole << 3) + (f << 1) + hp + 1;
         }
         return negative ? -result : result;
+    }
+
+    /** Decodes the precision bit or records its inferred value. / 정밀도 비트를 복호하거나 암묵적 값을 기록한다.
+     * @param input tile entropy reader / 타일 엔트로피 판독기
+     * @param probs probability context / 확률 문맥
+     * @param offset precision probability index / 정밀도 확률 번호
+     * @param coded whether an explicit bit is present / 비트가 명시되었는지 여부
+     * @return decoded or inferred precision bit / 복호했거나 추론한 정밀도 비트
+     * @throws MediaException when the partition ends early / 파티션이 잘렸으면
+     */
+    private static int highBit(Vp9BoolDecoder input, byte[] probs, int offset, boolean coded) throws MediaException {
+        if (coded) {
+            return input.tracked(probs, offset);
+        }
+        input.observe(offset, 1);
+        return 1;
     }
 
     /** Reads a tree with negative leaf values and probability nodes in tree order. / 음수 잎과 트리 순서의 확률 노드를 사용하는 트리를 읽는다.
@@ -97,7 +113,7 @@ final class Vp9MotionVector {
     private static int tree(Vp9BoolDecoder input, byte[] probs, int start, int[] nodes) throws MediaException {
         int branch = 0;
         do { // 값에 도달할 때까지 분기마다 하나의 산술 심볼을 읽는다.
-            branch = nodes[branch + input.bit(probs[start + (branch >> 1)] & 255)];
+            branch = nodes[branch + input.tracked(probs, start + (branch >> 1))];
         } while (branch > 0);
         return -branch;
     }

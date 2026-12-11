@@ -22,8 +22,8 @@ public final class Vp9VideoFrames {
     private final byte[][] contexts = new byte[4][];
     /** Most recent frame that advanced coded state. / 부호화 상태를 갱신한 가장 최근 화면. */
     private Vp9FrameHeader predecessor;
-    /** Last frame's motion predictor grid. / 이전 프레임의 움직임 예측 격자. */
-    private Vp9BlockMode[] previousModes;
+    /** Last frame's motion and segmentation predictor grid. / 이전 프레임의 움직임 및 세그먼트 예측 격자. */
+    Vp9BlockMode[] previousModes;
 
     /** Creates a decoder at an independent key frame. / 독립 키 프레임에서 복호기를 만든다.
      * @param limits bounds used for each coded picture / 부호화 화면마다 적용할 한도
@@ -125,11 +125,14 @@ public final class Vp9VideoFrames {
             frame.fullRange = predecessor.fullRange;
         }
         int contextIndex = frame.intra || frame.errorResilient ? 0 : frame.contextIndex;
-        Vp9CompressedHeader state = Vp9CompressedHeader.parse(data, frame, contexts[contextIndex]);
+        byte[] original = contexts[contextIndex];
+        Vp9CompressedHeader state = Vp9CompressedHeader.parse(data, frame, original);
+        Vp9ProbabilityCounts counts = frame.refreshContext && !frame.parallelContext ? new Vp9ProbabilityCounts() : null;
         boolean sameSize = !frame.intra && !frame.errorResilient && predecessor != null
                 && frame.size.width == predecessor.size.width && frame.size.height == predecessor.size.height;
         boolean usePrevious = sameSize && !predecessor.intra && predecessor.show;
-        Vp9Picture picture = Vp9Picture.decode(data, frame, state, pictures, usePrevious ? previousModes : null, sameSize ? previousModes : null);
+        Vp9Picture picture = Vp9Picture.decode(data, frame, state, pictures, usePrevious ? previousModes : null,
+                sameSize ? previousModes : null, counts);
         frame.refreshReferences(sizes);
         for (int i = 0; i < pictures.length; i++) { // 수락한 화면을 갱신 마스크에 표시된 슬롯에 보관한다.
             if ((frame.refreshMask & (1 << i)) != 0) {
@@ -137,7 +140,7 @@ public final class Vp9VideoFrames {
             }
         }
         if (frame.refreshContext) {
-            contexts[contextIndex] = state.probabilities;
+            contexts[contextIndex] = counts == null ? state.probabilities : counts.adapt(original, state, frame, predecessor != null && predecessor.key);
         }
         predecessor = frame;
         previousModes = picture.modes;
@@ -155,9 +158,6 @@ public final class Vp9VideoFrames {
         }
         if (frame.colorSpace > 3 || frame.size.width != frame.size.renderWidth || frame.size.height != frame.size.renderHeight) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback requires SDR frames with matching coded and display dimensions");
-        }
-        if (!frame.errorResilient && !frame.parallelContext && frame.refreshContext) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 probability adaptation is not supported");
         }
     }
 

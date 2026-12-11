@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-02-c2-b3-f VP9 비병렬 확률 적응과 음성 재생 (2026-12-12)
+
+`Vp9ProbabilityCounts`가 §8.4·§9.3.4에 따라 실제·암묵 분기를 계수하고 압축 헤더 적용 전 확률과 결합한다. 타일의 관측치는 프레임 문맥 갱신을 알린 비병렬 프레임에서 모은다. 보조 비교에는 2026-12-12에 `tools/webfetch`로 받은 libvpx v1.15.2의 [벡터 관측치](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp9/common/vp9_entropymv.c), [모드 복호](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp9/decoder/vp9_decodemv.c), [계수 적응](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp9/common/vp9_entropy.c) 및 [모드 적응](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp9/common/vp9_entropymode.c)을 사용했다.
+
+`vp9-adaptive.webm`은 `testsrc2=s=96x72:r=12:d=1.5`를 libvpx-vp9의 `-g 10 -crf 34 -b:v 0 -lag-in-frames 0 -deadline good -cpu-used 1 -frame-parallel 0 -aq-mode 0`으로 부호화했다. JRE 6u45 시험에서 libvpx의 18개 키·인터 화면과 186,624개 YUV 표본이 동일했다. 슈퍼프레임 시험은 복합 및 서로 다른 서브블록 벡터가 실제 선택된다는 점도 확인한다. 손상된 인터 산술 마커를 거부했고 새 키 구간을 정상 복호했다. `vp9-seek-opus.webm`은 `vp9-seek.webm`의 영상에 48 kHz 420 Hz Opus 합성음을 담았다. JRE 6u45의 비디오 모듈 시험 37건에서 공유 시간축 종료와 PCM 전달 및 출력 닫힘을 확인했다.
+
 ## P34-02-c2-b3-e VP9 세그먼트 맵과 양자화·필터 (2026-12-12)
 
 `Vp9Segments`는 §6.2.11의 세그먼트 특성과 맵 갱신 헤더를 읽는다. `Vp9VideoTile`은 §6.4.7·§6.4.12의 맵 갱신·시간 예측을 수행한다. 해독된 세그먼트의 양자화·필터 강도 및 명시적 참조·스킵은 한 블록을 복호할 때 적용한다. `vp9-segments-1`과 `vp9-segments-3`은 `testsrc2=s=96x74:r=10:d=1.0`에 각각 libvpx-vp9의 `-aq-mode 1`과 `-aq-mode 3`을 사용했다. 공통 인수는 `-g 6 -crf 38 -b:v 100k -lag-in-frames 0 -deadline good -cpu-used 1 -frame-parallel 1`이다. JRE 6u45의 VP9 시험 26건에서 두 스트림의 맵 재사용·시간 예측 및 libvpx의 20화면·213,120표본을 확인했다.

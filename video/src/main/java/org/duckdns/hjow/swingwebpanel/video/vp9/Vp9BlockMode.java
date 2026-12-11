@@ -4,10 +4,10 @@ import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
 /**
- * Mode information for an unsegmented VP9 block.
+ * Mode information for a VP9 prediction block.
  * Four submodes are retained even when the whole block has a single luma mode so adjacent subblocks can read their correct contexts.
  * <p>
- * 세그먼트를 쓰지 않는 VP9 블록의 모드 정보.
+ * VP9 예측 블록의 모드 정보.
  * 단일 휘도 모드인 블록도 하위 모드 네 개를 유지하여 이웃 서브블록에서 해당 문맥을 읽게 한다.
  */
 final class Vp9BlockMode {
@@ -30,7 +30,7 @@ final class Vp9BlockMode {
     static final int NEW_MV = 13;
 
     /** Whether the block has no residual. / 블록에 잔차가 없는지 여부. */
-    final boolean skip;
+    boolean skip;
     /** Transform log2 size in multiples of 4×4. / 4×4 단위 변환 크기의 로그2. */
     final int transform;
     /** Luma modes in subblock raster order. / 래스터 순서의 서브블록 휘도 모드. */

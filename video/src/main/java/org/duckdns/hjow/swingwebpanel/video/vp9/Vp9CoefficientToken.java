@@ -47,17 +47,15 @@ final class Vp9CoefficientToken {
      */
     static int read(Vp9BoolDecoder input, byte[] probabilities, int offset, boolean checkEnd) throws MediaException {
         // 0 뒤에는 다음 토큰이 확정되어 블록 종료 플래그를 읽지 않는다.
-        if (checkEnd && input.bit(probabilities[offset] & 255) == 0) {
+        if (checkEnd && input.tracked(probabilities, offset) == 0) {
             return END;
         }
         int branch = 0;
         do { // 고정 확률 두 개와 파레토 확률로 토큰 잎을 찾는다.
             int node = branch >> 1;
-            int probability = probabilities[offset + Math.min(2, 1 + node)] & 255;
-            if (node >= 2) {
-                probability = Vp9DefaultProbabilities.pareto(probability, node - 2);
-            }
-            branch = TREE[branch + input.bit(probability)];
+            int bit = node < 2 ? input.tracked(probabilities, offset + 1 + node)
+                    : input.bit(Vp9DefaultProbabilities.pareto(probabilities[offset + 2] & 255, node - 2));
+            branch = TREE[branch + bit];
         } while (branch > 0);
         int token = -branch;
         if (token == 0) {

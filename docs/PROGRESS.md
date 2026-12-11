@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P34-02-c2-b3-f VP9 비병렬 확률 적응과 음성 재생 (2026-12-12) ===
+현재 작업 번호: P34-02-c2-b3-f, P34-02-c2-c3-b2, P34-02-c3-d2-b 및 P34-03-b4 완료.
+완료한 내용: VP9의 계수·모드·움직임 분기 관측치로 비병렬 확률을 적응시키고 다음 프레임에 넘긴다. 부호화된 복합·서브블록 예측, 손상 이후 독립 접근과 VP9·Opus 시간축을 검증했다.
+변경 파일: Vp9ProbabilityCounts, Vp9BoolDecoder, Vp9CompressedHeader, Vp9DefaultProbabilities, Vp9TileSyntax, Vp9CoefficientToken, Vp9MotionVector, Vp9VideoTile, Vp9VideoFrames, Vp9Picture 및 VP9 시험 자료와 문서.
+검증 결과: JDK/JRE 6u45의 비디오 모듈 시험 37건 통과. libvpx 비병렬 스트림 18화면의 186,624표본이 일치했다. 손상 타일 뒤의 새 키 구간과 VP9·Opus PCM·시간축·출력 해제를 확인했다.
+미해결 사항: 현재 소스의 전체 Maven 배포와 JAR 분리 검증. 복수 타일 행의 독립 입력은 확보하지 못했다.
+다음 작업 번호: P34-04.
+
 === P34-02-c2-b3-e VP9 세그먼트 맵과 양자화·필터 (2026-12-12) ===
 현재 작업 번호: P34-02-c2-b3-e 완료. P34-02-c2-b3-f 진행 예정.
 완료한 내용: 세그먼트 맵과 시간 예측, 양자화 및 필터 조정, 명시 참조와 스킵 특성의 파싱·타일 적용을 연결했다.

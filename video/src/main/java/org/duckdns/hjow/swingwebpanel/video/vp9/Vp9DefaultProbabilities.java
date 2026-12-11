@@ -15,7 +15,7 @@ import java.util.Arrays;
 final class Vp9DefaultProbabilities {
 
     /** First key-frame partition probability. / 첫 키 프레임 분할 확률. */
-    private static final int KEY_PARTITION = Vp9CompressedHeader.PROBABILITIES;
+    private static final int KEY_PARTITION = Vp9CompressedHeader.CHROMA_MODE;
     /** First key-frame luma mode probability. / 첫 키 프레임 휘도 모드 확률. */
     private static final int KEY_LUMA = KEY_PARTITION + 48;
     /** First key-frame chroma mode probability. / 첫 키 프레임 색차 모드 확률. */
@@ -64,7 +64,9 @@ final class Vp9DefaultProbabilities {
      * @return independent context initialized to VP9 defaults / VP9 기본값으로 초기화된 독립 문맥
      */
     static byte[] newContext() {
-        return Arrays.copyOf(DEFAULTS, KEY_PARTITION);
+        byte[] context = Arrays.copyOf(DEFAULTS, Vp9CompressedHeader.PROBABILITIES);
+        System.arraycopy(DEFAULTS, CHROMA, context, Vp9CompressedHeader.CHROMA_MODE, 90);
+        return context;
     }
 
     /** Looks up the intra-frame partition probability. / 인트라 프레임의 분할 확률을 찾는다.

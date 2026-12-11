@@ -324,7 +324,9 @@ public final class Vp9PacketTest {
      */
     public void testDefaultProbabilities() {
         byte[] context = Vp9DefaultProbabilities.newContext();
-        Check.equal(1805, context.length, "packed compressed-header probabilities");
+        Check.equal(1895, context.length, "stored compressed-header and chroma probabilities");
+        Check.equal(1805, Vp9CompressedHeader.CHROMA_MODE, "chroma begins after all coded probability entries");
+        Check.equal(120, context[Vp9CompressedHeader.CHROMA_MODE] & 255, "adaptive chroma default");
         Check.equal(100, context[Vp9CompressedHeader.TRANSFORM] & 255, "first 8x8 transform probability");
         Check.equal(195, context[Vp9CompressedHeader.COEFFICIENT] & 255, "first 4x4 coefficient probability");
         Check.equal(31, context[Vp9CompressedHeader.COEFFICIENT + 9] & 255, "unused coefficient contexts removed");
@@ -461,7 +463,7 @@ public final class Vp9PacketTest {
                         seen[3]++;
                     }
                 }
-            }, null, null);
+            }, null, null, null);
             Check.isTrue(seen[0] > 0 && seen[1] > 0 && seen[2] > 0, "all planes have transforms");
             Check.isTrue(seen[3] > 0, "key frame has nonzero residuals");
             frame.tileEnds[0] = frame.tileStarts[0] + 1;
@@ -475,7 +477,7 @@ public final class Vp9PacketTest {
                             Vp9TransformCoefficients.Type type, int segment,
                             Vp9TransformCoefficients residual) {
                     }
-                }, null, null);
+                }, null, null, null);
                 throw new AssertionError("truncated tile accepted");
             } catch (MediaException error) {
                 Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "truncated coefficient data");
@@ -547,6 +549,17 @@ public final class Vp9PacketTest {
         checkInterPixels("vp9-segments-3", false);
     }
 
+    /** Compares a stream that uses backward probability adaptation across frames. / 프레임 간 후방 확률 적응이 있는 스트림을 대조한다.
+     * @throws Exception if the probabilities or reconstructed samples differ / 확률 또는 복원 표본이 다르면
+     */
+    public void testAdaptiveFramePixels() throws Exception {
+        byte[] data = fixture("vp9-adaptive.webm");
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 20).getTracks().get(0);
+        Vp9FrameHeader first = header(payload(data, track, 0), new Vp9FrameHeader.Size[8]);
+        Check.isTrue(!first.parallelContext && first.refreshContext, "the bitstream refreshes adaptive probability contexts");
+        checkInterPixels("vp9-adaptive", false);
+    }
+
     /** Verifies the fixture actually exercises segmentation and its expected map-update mode. / 시험 스트림이 세그먼트와 예상 맵 갱신 방식을 사용하는지 확인한다.
      * @param name fixture basename / 시험 자료의 기본 파일명
      * @param temporal true for a stream with temporal prediction / 시간 예측을 쓰는 스트림이면 true
@@ -589,6 +602,33 @@ public final class Vp9PacketTest {
         checkPlanes(decoder.decodePlanes(payload(data, track, 1)), expected, offset, 1);
     }
 
+    /** Rejects a corrupt compressed inter packet and decodes the next independent key interval. / 손상된 압축 인터 패킷을 거부하고 다음 독립 키 구간을 복호한다.
+     * @throws Exception if decoding or its recovery differs / 복호 또는 복구 결과가 다르면
+     */
+    public void testCorruptInterFrameAndNewKey() throws Exception {
+        byte[] data = fixture();
+        byte[] samples = fixture("vp9-seek.yuv.gz");
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
+        Vp9FrameHeader.Size[] slots = new Vp9FrameHeader.Size[8];
+        byte[] first = payload(data, track, 0);
+        header(first, slots).refreshReferences(slots);
+        Vp9VideoFrames decoder = new Vp9VideoFrames(DecodeLimits.DEFAULT);
+        decoder.decodePlanes(first);
+        byte[] inter = payload(data, track, 1);
+        Vp9FrameHeader damaged = header(inter, slots);
+        inter[damaged.tileStarts[0]] |= (byte) 128;
+        try {
+            decoder.decodePlanes(inter);
+            throw new AssertionError("invalid inter tile accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "invalid inter tile marker");
+        }
+        Vp9VideoFrames seek = new Vp9VideoFrames(DecodeLimits.DEFAULT);
+        int offset = 15 * 64 * 48 * 3 / 2;
+        int next = checkPlanes(seek.decodePlanes(payload(data, track, 15)), samples, offset, 15);
+        checkPlanes(seek.decodePlanes(payload(data, track, 16)), samples, next, 16);
+    }
+
     /** Compares the actual stateful decoder with libvpx's display pictures. / 실제 상태 유지 복호기와 libvpx의 표시 화면을 비교한다.
      * @param name fixture basename / 시험 자료의 기본 파일명
      * @param hidden true if the fixture must contain a coded superframe / 슈퍼프레임이 있는 시험 자료이면 true
@@ -602,6 +642,8 @@ public final class Vp9PacketTest {
         Vp9VideoFrames.Inspector inspector = new Vp9VideoFrames.Inspector(DecodeLimits.DEFAULT);
         int superframes = 0;
         int offset = 0;
+        boolean compound = false;
+        boolean subblockMotion = false;
         for (int i = 0; i < track.getFrameCount(); i++) { // 실제 순서로 프레임별 확률과 참조를 갱신한다.
             byte[] packet = payload(data, track, i);
             inspector.inspect(packet, track.isKeyFrame(i));
@@ -612,8 +654,21 @@ public final class Vp9PacketTest {
             if (decoded != null) {
                 offset = checkPlanes(decoded, expected, offset, i);
             }
+            if (hidden) { // 숨은 참조 자료의 복합 및 서브블록 예측이 실제 표본 비교에 들어갔는지 확인한다.
+                for (Vp9BlockMode mode : decoder.previousModes) {
+                    if (mode.inter) {
+                        compound |= mode.second != 0;
+                        Vp9MotionVector a = mode.motion[0][0];
+                        Vp9MotionVector b = mode.motion[0][3];
+                        subblockMotion |= a.row != b.row || a.column != b.column;
+                    }
+                }
+            }
         }
         Check.equal(hidden, superframes > 0, "expected superframe layout");
+        if (hidden) {
+            Check.isTrue(compound && subblockMotion, "the fixture predicts compound and subblock samples");
+        }
         Check.equal(expected.length, offset, "all inter reference samples were compared");
     }
 

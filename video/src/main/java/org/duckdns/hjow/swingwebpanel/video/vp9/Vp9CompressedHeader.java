@@ -38,8 +38,10 @@ final class Vp9CompressedHeader {
     static final int PARTITION = LUMA_MODE + 36;
     /** First motion vector probability. / 첫 움직임 벡터 확률. */
     static final int MOTION_VECTOR = PARTITION + 48;
-    /** Number of probabilities covered by compressed headers. / 압축 헤더가 다루는 확률 수. */
-    static final int PROBABILITIES = MOTION_VECTOR + 69;
+    /** First chroma mode probability. Adapted by tiles rather than coded in the header. / 첫 색차 모드 확률. 헤더에서 읽지 않고 타일의 관측치로 갱신한다. */
+    static final int CHROMA_MODE = MOTION_VECTOR + 69;
+    /** Number of probabilities in the stored context. / 저장하는 문맥의 확률 수. */
+    static final int PROBABILITIES = CHROMA_MODE + 90;
 
     /** Frame transform mode or lossless 4×4. / 프레임 변환 모드 또는 무손실 4×4. */
     final int transformMode;

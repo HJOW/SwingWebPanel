@@ -13,6 +13,8 @@ final class Vp9BoolDecoder {
     private int range = 255;
     /** Offset into the arithmetic interval. / 산술 구간 안의 위치. */
     private int value;
+    /** Probability observations when decoding an adapting frame. / 적응 프레임 복호에서의 확률 관측치. */
+    private final Vp9ProbabilityCounts counts;
 
     /** Reads the initial value and validates the zero marker. / 초기값과 0 마커를 읽고 검증한다.
      * @param data the packet / 패킷
@@ -21,6 +23,18 @@ final class Vp9BoolDecoder {
      * @throws MediaException for a damaged marker or incomplete partition / 마커가 잘못되었거나 파티션이 잘렸으면
      */
     Vp9BoolDecoder(byte[] data, int start, int end) throws MediaException {
+        this(data, start, end, null);
+    }
+
+    /** Starts a tile partition with an optional branch counter. / 선택적 분기 관측치로 타일 파티션을 시작한다.
+     * @param data packet bytes / 패킷 바이트
+     * @param start partition start / 파티션 시작
+     * @param end partition end, exclusive / 파티션 끝(미포함)
+     * @param counts frame adaptation counts or null / 프레임 적응 관측치 또는 null
+     * @throws MediaException for an invalid compressed partition / 압축 파티션이 잘못되었으면
+     */
+    Vp9BoolDecoder(byte[] data, int start, int end, Vp9ProbabilityCounts counts) throws MediaException {
+        this.counts = counts;
         input = new Vp9Bits(data, start, end);
         remaining = (end - start - 1) * 8;
         value = input.read(8);
@@ -50,6 +64,28 @@ final class Vp9BoolDecoder {
             remaining--;
         }
         return symbol;
+    }
+
+    /** Reads and records a branch from the current probability table. / 현재 확률 표에서 분기를 읽고 기록한다.
+     * @param probabilities current table of probabilities / 현재 확률 표
+     * @param index probability entry / 확률 항목
+     * @return decoded branch / 복호한 분기
+     * @throws MediaException if the tile ends early / 타일이 잘렸으면
+     */
+    int tracked(byte[] probabilities, int index) throws MediaException {
+        int value = bit(probabilities[index] & 255);
+        observe(index, value);
+        return value;
+    }
+
+    /** Records a decoded or implicit branch for probability adaptation. / 확률 적응을 위해 복호했거나 암묵적인 분기를 기록한다.
+     * @param index probability entry / 확률 항목
+     * @param symbol boolean branch / Boolean 분기
+     */
+    void observe(int index, int symbol) {
+        if (counts != null) {
+            counts.count(index, symbol);
+        }
     }
 
     /** Reads equiprobable symbols as an unsigned integer. / 같은 확률의 심볼을 부호 없는 정수로 읽는다.

@@ -115,11 +115,12 @@ final class Vp9VideoTile implements Vp9TilePartitions.BlockReader {
      * @param receiver recipient of transforms / 변환을 받는 객체
      * @param previous previous block mode grid, when applicable / 적용할 경우 이전 블록 모드 격자
      * @param priorSegments previous segmentation map cells, when applicable / 적용할 경우 이전 세그먼트 맵 셀
+     * @param counts probability observations or null / 확률 관측치 또는 null
      * @return modes in raster order on the frame's 8×8 grid / 프레임 8×8 격자의 래스터 순서 모드
      * @throws MediaException if the tile cannot be decoded / 타일을 복호할 수 없으면
      */
     static Vp9BlockMode[] decode(byte[] packet, Vp9FrameHeader frame, Vp9CompressedHeader compressed, TransformReceiver receiver,
-            Vp9BlockMode[] previous, Vp9BlockMode[] priorSegments)
+            Vp9BlockMode[] previous, Vp9BlockMode[] priorSegments, Vp9ProbabilityCounts counts)
             throws MediaException {
         Vp9VideoTile tile = new Vp9VideoTile(frame, compressed, receiver, previous, priorSegments);
         Vp9TilePartitions partitions = new Vp9TilePartitions(frame.size.width, frame.size.height);
@@ -134,7 +135,7 @@ final class Vp9VideoTile implements Vp9TilePartitions.BlockReader {
             if (tile.candidates != null) {
                 tile.candidates.tileColumns(left, right);
             }
-            tile.input = new Vp9BoolDecoder(packet, frame.tileStarts[i], frame.tileEnds[i]);
+            tile.input = new Vp9BoolDecoder(packet, frame.tileStarts[i], frame.tileEnds[i], counts);
             tile.syntax = new Vp9TileSyntax(tile.input, frame.intra, compressed.probabilities);
             partitions.walk(tileOffset(row, tile.rows, frame.tileRows), tileOffset(row + 1, tile.rows, frame.tileRows),
                     left, right, tile.syntax, tile);
@@ -201,9 +202,13 @@ final class Vp9VideoTile implements Vp9TilePartitions.BlockReader {
         for (int y = row; y < endRow; y++) { // 모드를 블록의 유효 8×8 범위에 반영한다.
             Arrays.fill(modes, y * columns + column, y * columns + endColumn, mode);
         }
-        readPlane(0, row * 2, column * 2, w / 4, h / 4, mode);
-        readPlane(1, row, column, w / 8, h / 8, mode);
-        readPlane(2, row, column, w / 8, h / 8, mode);
+        boolean lumaResidual = readPlane(0, row * 2, column * 2, w / 4, h / 4, mode);
+        boolean uResidual = readPlane(1, row, column, w / 8, h / 8, mode);
+        boolean vResidual = readPlane(2, row, column, w / 8, h / 8, mode);
+        if (mode.inter && width >= 8 && height >= 8 && !lumaResidual && !uResidual && !vResidual) {
+            // 세 색면 모두 잔차가 없으면 이후 문맥과 경계 필터에서 스킵으로 취급한다.
+            mode.skip = true;
+        }
     }
 
     /** Reads one of eight segment leaves. / 세그먼트 잎 여덟 개 중 하나를 읽는다.
@@ -299,14 +304,16 @@ final class Vp9VideoTile implements Vp9TilePartitions.BlockReader {
      * @param width width in units of four samples / 네 표본 단위 너비
      * @param height height in units of four samples / 네 표본 단위 높이
      * @param mode block mode / 블록 모드
+     * @return whether any transform has coefficients / 계수를 복호한 변환이 있는지 여부
      * @throws MediaException for invalid coefficients / 계수가 잘못되었으면
      */
-    private void readPlane(int plane, int row, int column, int width, int height, Vp9BlockMode mode) throws MediaException {
+    private boolean readPlane(int plane, int row, int column, int width, int height, Vp9BlockMode mode) throws MediaException {
         boolean chroma = plane != 0;
         int planeColumns = chroma ? columns : columns * 2;
         int planeRows = chroma ? rows : rows * 2;
         int tx = Math.min(mode.transform, Integer.numberOfTrailingZeros(Math.min(width, height)));
         int units = 1 << tx;
+        boolean anyResidual = false;
         int y = 0;
         for (; y < height; y += units) { // 이 색면에서 변환 블록을 왼쪽 위부터 읽는다.
             for (int x = 0; x < width; x += units) {
@@ -323,6 +330,7 @@ final class Vp9VideoTile implements Vp9TilePartitions.BlockReader {
                                 + (any(left[plane], leftOffset, Math.min(units, planeRows - atY)) ? 1 : 0);
                         residual = Vp9TransformCoefficients.read(input, compressed.probabilities, tx, type, chroma, mode.inter, context);
                         nonzero = residual.end > 0;
+                        anyResidual |= nonzero;
                     }
                     boolean leftAvailable = atX > tileLeft * (chroma ? 1 : 2);
                     receiver.transform(plane, atX * 4, atY * 4, units * 4, prediction, leftAvailable, x + units < width, type, mode.segment, residual);
@@ -331,6 +339,7 @@ final class Vp9VideoTile implements Vp9TilePartitions.BlockReader {
                 Arrays.fill(left[plane], leftOffset, leftOffset + units, nonzero);
             }
         }
+        return anyResidual;
     }
 
     /** Checks for a nonzero coefficient context within a contiguous interval. / 연속 범위에 0이 아닌 계수 문맥이 있는지 확인한다.

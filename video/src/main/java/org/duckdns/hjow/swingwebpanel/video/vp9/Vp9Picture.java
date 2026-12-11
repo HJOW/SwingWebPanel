@@ -4,10 +4,8 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
 /**
  * Reconstructs and loop-filters Profile 0 intra and inter frame samples.
- * Uses one unsegmented tile.
  * <p>
  * Profile 0 인트라·인터 프레임 표본을 복원하고 경계 필터를 적용한다.
- * 세그먼트가 없는 타일 한 개를 사용한다.
  */
 final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
 
@@ -81,7 +79,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
      * @throws MediaException for invalid or unsupported data / 잘못되었거나 미지원 데이터이면
      */
     static Vp9Picture decode(byte[] data, Vp9FrameHeader header, Vp9CompressedHeader compressed) throws MediaException {
-        return decode(data, header, compressed, null, null, null);
+        return decode(data, header, compressed, null, null, null, null);
     }
 
     /** Reconstructs an intra or inter frame using already decoded reference pictures.
@@ -92,11 +90,12 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
      * @param slots previously refreshed reference slots / 이전에 갱신한 참조 슬롯
      * @param previous previous mode grid when allowed / 허용할 경우 이전 모드 격자
      * @param priorSegments previous segment grid when allowed / 허용할 경우 이전 세그먼트 격자
+     * @param counts probability observations or null / 확률 관측치 또는 null
      * @return the reconstructed frame / 복원한 화면
      * @throws MediaException if the frame or its references are invalid / 프레임 또는 참조가 잘못되었으면
      */
     static Vp9Picture decode(byte[] data, Vp9FrameHeader header, Vp9CompressedHeader compressed, Vp9Picture[] slots,
-            Vp9BlockMode[] previous, Vp9BlockMode[] priorSegments) throws MediaException {
+            Vp9BlockMode[] previous, Vp9BlockMode[] priorSegments, Vp9ProbabilityCounts counts) throws MediaException {
         Vp9Picture frame = new Vp9Picture(header);
         if (!header.intra) { // 세 참조의 배율은 블록 복호를 시작하기 전에 검증한다.
             frame.reference = new Vp9Picture[3];
@@ -113,7 +112,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
                 frame.scaleY[i] = Vp9InterPredictor.scale(frame.size.height, picture.size.height);
             }
         }
-        frame.modes = Vp9VideoTile.decode(data, header, compressed, frame, previous, priorSegments);
+        frame.modes = Vp9VideoTile.decode(data, header, compressed, frame, previous, priorSegments, counts);
         if (header.filterLevel != 0) { // 전체 화면 복원 뒤, 외부에 표본을 전달하기 전에 경계를 필터링한다.
             new Vp9LoopFilter(header, frame.modes).apply(frame.samples, frame.strides);
         }

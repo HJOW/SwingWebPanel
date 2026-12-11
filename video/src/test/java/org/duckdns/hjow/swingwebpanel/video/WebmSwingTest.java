@@ -185,6 +185,21 @@ public final class WebmSwingTest {
      * @throws Exception on failure / 실패 시
      */
     public void testAudioClockAndDisposal() throws Exception {
+        checkAudioClockAndDisposal("av1-seek");
+    }
+
+    /** Plays VP9 with Opus and checks that the shared clock completes and releases the output. / VP9과 Opus를 재생해 공유 시계 완료와 출력 해제를 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testVp9AudioClockAndDisposal() throws Exception {
+        checkAudioClockAndDisposal("vp9-seek-opus");
+    }
+
+    /** Verifies playback with audio for a complete fixture. / 시험용 클립의 오디오 동반 재생을 검증한다.
+     * @param name fixture basename / 시험 자료의 기본 파일명
+     * @throws Exception on failure / 실패 시
+     */
+    private static void checkAudioClockAndDisposal(String name) throws Exception {
         final RecordingOutput recording = new RecordingOutput();
         SwingWebPanel panel = new SwingWebPanel() {
             protected AudioOutputFactory createAudioOutputFactory() {
@@ -197,7 +212,7 @@ public final class WebmSwingTest {
         };
         try {
             panel.setVideoModuleEnabled(true);
-            panel.setContent("<video id=v src='classpath://media/av1-seek.webm'></video>"
+            panel.setContent("<video id=v src='classpath://media/" + name + ".webm'></video>"
                     + "<script>var v=document.getElementById('v');"
                     + "v.onloadeddata=function(){v.play();};"
                     + "v.onended=function(){document.title='ended:'+v.videoWidth;};"
