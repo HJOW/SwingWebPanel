@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.media.audio.pcm;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.BlockPcmSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.BufferedPcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ChannelMixer;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmConverter;
@@ -17,7 +18,7 @@ import org.duckdns.hjow.swingwebpanel.media.audio.PcmConverter;
  * 변환하므로 미리 디코딩하는 것이 없다. 데이터 범위가 프레임 중간에서 끝나도(잘린 파일) 불완전한 마지막 프레임은 무시하고 스트림이 그냥 끝난다.
  * 채널이 둘보다 많으면 {@link ChannelMixer} 로 다운믹스한다.
  */
-public final class RawPcmSource extends BlockPcmSource {
+public final class RawPcmSource extends BlockPcmSource implements BufferedPcmSource {
 
     /**
      * Frames converted per block.
@@ -136,6 +137,20 @@ public final class RawPcmSource extends BlockPcmSource {
         this.data = new byte[(int) Math.min(BLOCK_FRAMES, frames) * inFrameBytes];
         this.mixer = channels > 2 ? (mixer != null ? mixer : ChannelMixer.forChannels(channels)) : null;
         this.frameBuf = new float[channels];
+    }
+
+    /** Counts complete sample frames in the received byte range. / 수신된 바이트 범위의 완전한 표본 프레임을 센다. */
+    public long getBufferedFrames() {
+        if (source instanceof ByteSource.Growing) {
+            long received = ((ByteSource.Growing) source).receivedLength();
+            return Math.min(frames, Math.max(0, received - start) / inFrameBytes);
+        }
+        return frames;
+    }
+
+    /** Returns the conversion block size. / 변환 블록 크기를 반환한다. */
+    public int getDecodeBlockFrames() {
+        return BLOCK_FRAMES;
     }
 
     /**

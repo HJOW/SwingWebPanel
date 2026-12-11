@@ -25,6 +25,12 @@ package org.duckdns.hjow.swingwebpanel.media.audio;
  */
 public interface ByteSource {
 
+    /** Source whose received prefix grows up to its declared length. / 선언된 길이까지 수신한 앞부분이 커지는 원천. */
+    interface Growing extends ByteSource {
+        /** Returns the byte count already received without waiting. / 기다리지 않고 이미 수신한 바이트 수를 반환한다. */
+        long receivedLength();
+    }
+
     /**
      * Returns the number of bytes.
      * <p>

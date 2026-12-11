@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.media.audio.pcm;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.BlockPcmSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.BufferedPcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.Bytes;
 import org.duckdns.hjow.swingwebpanel.media.audio.ChannelMixer;
@@ -18,7 +19,10 @@ import org.duckdns.hjow.swingwebpanel.media.audio.PcmConverter;
  * 채널의 예측기 상태로 시작) 블록 하나씩 디코딩하고, 탐색은 블록으로 점프한 뒤 원하는 프레임 앞을 버린다. 마지막 블록은 다른 블록보다 짧을 수 있으며
  * 그 안에서는 완전한 샘플 묶음만 디코딩한다.
  */
-public final class AdpcmSource extends BlockPcmSource {
+public final class AdpcmSource extends BlockPcmSource implements BufferedPcmSource {
+
+    /** Number of decoded frames held in the PCM block buffer. / PCM 블록 버퍼에 넣는 디코딩 프레임 수. */
+    private static final int PCM_BLOCK_FRAMES = 4096;
 
     /**
      * Kind of codec: IMA ADPCM.
@@ -233,7 +237,7 @@ public final class AdpcmSource extends BlockPcmSource {
      */
     AdpcmSource(ByteSource source, int start, int end, int kind, int channels, int sampleRate, int blockAlign, int samplesPerBlock,
             int[] coefs, ChannelMixer mixer) {
-        super(sampleRate, Math.min(channels, 2), countFrames(end - start, kind, channels, blockAlign, samplesPerBlock), 4096);
+        super(sampleRate, Math.min(channels, 2), countFrames(end - start, kind, channels, blockAlign, samplesPerBlock), PCM_BLOCK_FRAMES);
         this.source = source;
         this.data = new byte[Math.min(blockAlign, end - start)];
         this.start = start;
@@ -248,6 +252,22 @@ public final class AdpcmSource extends BlockPcmSource {
         this.qtPred = new int[channels];
         this.qtIdx = new int[channels];
         this.blocks = (int) (((long) (end - start) + blockAlign - 1) / blockAlign);
+    }
+
+    /** Counts frames in received blocks. The last short block counts once its bytes have arrived. / 받은 블록의 프레임을 센다. 끝의 짧은 블록은 바이트가 모두 도착하면 센다. */
+    public long getBufferedFrames() {
+        if (source instanceof ByteSource.Growing) {
+            long received = ((ByteSource.Growing) source).receivedLength();
+            if (received < end) {
+                return Math.max(0, received - start) / blockAlign * samplesPerBlock;
+            }
+        }
+        return getFrameCount();
+    }
+
+    /** Returns the decoded block buffer size. / 디코딩 블록 버퍼 크기를 반환한다. */
+    public int getDecodeBlockFrames() {
+        return PCM_BLOCK_FRAMES;
     }
 
     /**

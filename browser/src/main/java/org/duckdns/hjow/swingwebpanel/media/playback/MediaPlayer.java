@@ -4,6 +4,7 @@ import java.lang.ref.WeakReference;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
+import org.duckdns.hjow.swingwebpanel.media.audio.BufferedPcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
@@ -342,7 +343,7 @@ public final class MediaPlayer {
      * <p>
      * 디코더(재생 스레드만 쓴다).
      */
-    private PcmSource source;
+    private volatile PcmSource source;
 
     /**
      * The decoded block that is being written (only used by the playback thread).
@@ -797,6 +798,32 @@ public final class MediaPlayer {
             return MediaRanges.EMPTY;
         }
         return MediaRanges.of(0, i.getDuration());
+    }
+
+    /** Returns the range with complete frames already received. / 완전한 프레임을 이미 수신한 범위를 반환한다.
+     * @return buffered range / 버퍼 범위
+     */
+    public MediaRanges getBuffered() {
+        PcmSource current = source;
+        if (!(current instanceof BufferedPcmSource)) {
+            return MediaRanges.EMPTY;
+        }
+        BufferedPcmSource buffered = (BufferedPcmSource) current;
+        return MediaRanges.of(0, (double) buffered.getBufferedFrames() / buffered.getSampleRate());
+    }
+
+    /** Checks for enough received samples to decode the next block at the current position. / 현재 위치에서 다음 블록의 디코딩에 필요한 표본이 수신됐는지 검사한다.
+     * @return true if the next block is available / 다음 블록을 사용할 수 있으면 true
+     */
+    public boolean hasFutureData() {
+        PcmSource current = source;
+        if (!(current instanceof BufferedPcmSource)) {
+            return false;
+        }
+        BufferedPcmSource buffered = (BufferedPcmSource) current;
+        long position = (long) (getPosition() * buffered.getSampleRate());
+        long endOfBlock = Math.min(buffered.getFrameCount(), position + buffered.getDecodeBlockFrames());
+        return position < endOfBlock && buffered.getBufferedFrames() >= endOfBlock;
     }
 
     /**

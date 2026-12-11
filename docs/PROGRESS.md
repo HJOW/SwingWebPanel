@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P18-08-d5-b 오디오 요소의 수신 중 PCM 출력 (2026-12-11) ===
+현재 작업 번호: P18-08-d5-b 완료.
+완료한 내용: 스풀과 PCM 디코더의 수신 프레임으로 오디오 요소의 buffered와 준비 상태를 계산한다. 첫 재생 블록이 도착하면 재생 요청을 처리하며, 전송을 마칠 때 이미 발생한 loadeddata와 canplay를 중복하지 않는다.
+변경 파일: 브라우저의 MediaElements·MediaPlayer·ByteSource·BufferedPcmSource·MediaSpool·RawPcmSource·AdpcmSource·AudioIntegrationTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/media-play.md.
+검증 결과: JDK 6u45 격리 컴파일. JRE 6u45 오디오 요소·재생기·공통 미디어 요청·WAV·AIFF·AU 94건 통과. sourcecheck 대상 8개 파일 위반 0건, git diff --check 통과.
+미해결 사항: 출력 중 버퍼 고갈과 재개, 미수신 위치 탐색, 활성 재생 중 취소·네트워크 실패 및 자동 재생 조합.
+다음 작업 번호: P18-08-d5-c.
+
 === P18-08-d5-a 오디오 요소의 수신 중 메타데이터 (2026-12-11) ===
 현재 작업 번호: P18-08-d5-a 완료.
 완료한 내용: 오디오 요소는 수신 중에 플레이어를 열어 `HAVE_METADATA`와 `NETWORK_LOADING`을 보고한다. 헤더 인식 뒤 끊어진 응답을 네트워크 오류 코드 2로 분류하고 스풀을 해제한다.
@@ -2163,6 +2171,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P18-08-d5-b · 오디오 응답의 수신 중 재생
+
+받은 WAV 프레임 4,096개의 버퍼 범위와 `HAVE_FUTURE_DATA`에서의 PCM 출력을 실제 HTTP 조각 응답으로 확인했다. 이후 전송을 완료했을 때 `loadeddata`와 `canplay`가 각각 한 번 게시됐다. JRE 6u45 집중 회귀 94건이 통과했다.
 
 ### 2026-12-11 · P18-08-d5-a · 수신 중 오디오 응답의 메타데이터
 

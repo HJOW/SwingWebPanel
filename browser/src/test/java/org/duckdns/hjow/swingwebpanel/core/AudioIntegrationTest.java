@@ -279,6 +279,55 @@ public class AudioIntegrationTest {
     }
 
     /**
+     * Checks ready state, buffered time and PCM output before the final fragment is sent.
+     * <p>마지막 조각을 보내기 전에 준비 상태, 버퍼 시간 및 PCM 출력을 확인한다.
+     * @throws Exception if setup or a playback check fails / 설정 또는 재생 검사 실패 시
+     */
+    public void testRequestedAudioPlaysWhileTheBodyArrives() throws Exception {
+        final byte[] samples = new byte[MediaSpool.MEMORY_LIMIT + 4];
+        samples[0] = 0x11;
+        samples[1] = 0x22;
+        final byte[] header = wavHeader(samples.length);
+        final int initial = 8192;
+        final CountDownLatch sendRest = new CountDownLatch(1);
+        TestHttpServer server = new TestHttpServer();
+        FakeOutputs outputs = new FakeOutputs();
+        SwingWebPanel panel = newPanel(outputs);
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html(SCRIPT + "<audio id='a' src='/audio.wav'"
+                    + " onloadedmetadata=\"this.play()\""
+                    + " onplaying=\"mark('buffer:'+this.readyState+':'+this.networkState+':'+Math.round(8000*this.buffered.end(0)))\"></audio>"));
+            server.routeFixed("/audio.wav", new TestHttpServer.Response(200).header("Content-Type", "audio/wav").streamedBy(new TestHttpServer.Streamer() {
+                /** Holds back the remaining frames after the first fragment. / 첫 조각을 보낸 뒤 나머지 프레임을 지연한다. */
+                public void produce(TestHttpServer.Sink sink) throws Exception {
+                    sink.write(header, 0, header.length);
+                    sink.write(samples, 0, initial);
+                    if (sendRest.await(20, TimeUnit.SECONDS)) {
+                        sink.write(samples, initial, samples.length - initial);
+                    }
+                }
+            }, header.length + samples.length));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitPage(panel, server.url("/page"));
+            awaitOrder(panel, "buffer:3:2:4096,", "only the complete received frames are buffered during playback");
+            FakeOutputs.Out line = outputs.await(0);
+            line.awaitWritten(4);
+            Check.equal(0x11, line.written()[0] & 0xff, "first PCM was output before the server released the tail");
+            Check.isTrue(order(panel).indexOf("a.canplaythrough,") < 0, "completion is still pending");
+            sendRest.countDown();
+            awaitOrder(panel, "a.canplaythrough,", "the complete body reaches enough data");
+            String events = order(panel);
+            Check.equal(events.indexOf("a.loadeddata,"), events.lastIndexOf("a.loadeddata,"), "loadeddata is posted once");
+            Check.equal(events.indexOf("a.canplay,"), events.lastIndexOf("a.canplay,"), "canplay is posted once");
+        } finally {
+            sendRest.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /**
      * Revalidates a small cached audio response and then replaces it with a chunked WAV larger than the heap.
      * <p>
      * 작은 캐시 오디오를 재검증한 뒤 힙보다 큰 chunked WAV로 교체한다.

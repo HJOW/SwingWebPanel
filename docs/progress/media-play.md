@@ -181,6 +181,12 @@
 
 ## 작업 기록
 
+### 2026-12-11 P18-08-d5-b — 오디오 요소의 수신 중 PCM 출력
+
+PCM 소스는 스풀에서 받은 바이트를 완전한 프레임 또는 ADPCM 블록으로 환산한다. 오디오 요소는 그 범위를 `buffered`로 노출하고 현재 프레임과 다음 디코딩 블록이 준비됐는지에 따라 `loadeddata`와 `canplay`를 보고한다. 사용자가 재생을 요청했으면 마지막 응답 조각 전에 PCM을 출력한다. 본문을 완료할 때 이미 보고한 두 이벤트는 중복하지 않는다. 자동 재생과 버퍼 정체·재개는 다음 하위 작업에서 확인한다.
+
+`AudioIntegrationTest.testRequestedAudioPlaysWhileTheBodyArrives`에서 서버가 나머지 바이트를 보내기 전에 `readyState=3`, `networkState=2`, 수신 프레임 4,096개의 `buffered`, 첫 PCM을 확인했다. 이후 `canplaythrough`와 `loadeddata`·`canplay`의 횟수를 비교했다. JDK 6u45 컴파일, JRE 6u45 집중 회귀 94건 통과, sourcecheck 대상 8개 파일 위반 0건.
+
 ### 2026-12-11 P18-08-d5-a — 오디오 요소의 수신 중 메타데이터
 
 `MediaElements`가 선언 길이가 있는 미디어 응답의 판독기를 플레이어로 넘긴다. 길이와 헤더가 준비되면 `loadedmetadata`를 보고하며 `NETWORK_LOADING`이 유지된다. 초반 입력을 열 수 없는 코덱은 같은 플레이어에서 완료한 본문을 열고, 조기 열기가 성공한 경우에는 기존 PCM 소스를 계속 사용한다. 이후 HTTP 응답이 잘리면 HTML5 2014 REC §4.7.10.5의 메타데이터 공개 이후 네트워크 오류에 따라 `MEDIA_ERR_NETWORK`와 `NETWORK_IDLE`을 기록하며 플레이어와 저장소를 닫는다. 재생 준비 상태의 나머지 전이는 아직 완료한 본문을 기다린다.

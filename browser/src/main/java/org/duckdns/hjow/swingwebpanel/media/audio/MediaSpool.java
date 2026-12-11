@@ -479,7 +479,7 @@ public final class MediaSpool extends OutputStream {
     }
 
     /** Fixed-length random-access view for the container readers. / 컨테이너 판독기가 사용하는 고정 길이 임의 접근 원천. */
-    private final class DeclaredByteSource implements ByteSource {
+    private final class DeclaredByteSource implements ByteSource.Growing {
         /** The shared reader. / 공유하는 판독기. */
         private final Reader reader;
         /** Length of the declared body. / 선언된 본문 길이. */
@@ -497,6 +497,11 @@ public final class MediaSpool extends OutputStream {
         /** Returns the fixed declared length. / 선언된 고정 길이를 반환한다. */
         public long length() {
             return length;
+        }
+
+        /** Returns the received part of this view. / 이 원천에서 이미 수신한 부분의 길이를 반환한다. */
+        public long receivedLength() {
+            return Math.min(length, getCount());
         }
 
         /** Gets one unsigned byte within the declared range. / 선언 범위 내 부호 없는 한 바이트를 반환한다. */

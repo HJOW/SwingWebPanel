@@ -2025,6 +2025,7 @@ final class MediaElements implements MediaControlSource {
             return;
         }
         armStall(m);
+        updateReadiness(m);
         if (progress.timer != null || progress.bytes() <= progress.reported) {
             return;
         }
@@ -2512,7 +2513,41 @@ final class MediaElements implements MediaControlSource {
         textTracks.timeMarchesOn(m);
         if (m.fetch == null) {
             finishLoaded(m);
+        } else {
+            updateReadiness(m);
         }
+    }
+
+    /** Promotes readiness from the frames received while a transfer is active. / 전송 중 수신한 프레임에 따라 준비 상태를 올린다.
+     * @param m media state / 미디어 상태
+     * @return whether this call advanced to future data / 이 호출에서 앞으로 재생할 데이터가 있는 상태로 올렸으면 true
+     */
+    private boolean updateReadiness(Media m) {
+        MediaPlayer player = m.player;
+        Element e = m.element();
+        if (m.fetch == null || player == null || m.info == null || m.readyState >= HAVE_FUTURE_DATA || e == null) {
+            return false;
+        }
+        // metadata 힌트로 대기 중인 요소는 사용자가 재생을 요청할 때 준비 상태를 올린다.
+        if (m.paused && "metadata".equals(MediaPreload.keyword(e.getAttribute("preload"))) && !wantsAutoplay(e)) {
+            return false;
+        }
+        MediaRanges received = player.getBuffered();
+        if (m.readyState == HAVE_METADATA && received.size() > 0 && received.end(0) > player.getPosition()) {
+            m.readyState = HAVE_CURRENT_DATA;
+            queue(m, "loadeddata");
+            post(new Task(m, m.epoch, K_RELEASE));
+        }
+        if (player.hasFutureData()) {
+            m.readyState = HAVE_FUTURE_DATA;
+            queue(m, "canplay");
+            if (!m.paused) {
+                notifyPlaying(m);
+                startPlayback(m);
+            }
+            return true;
+        }
+        return false;
     }
 
     /** Advances the ready state when both metadata and the complete transfer are available. / 메타데이터와 전송 결과가 모두 준비되면 상태를 올린다.
@@ -2526,7 +2561,7 @@ final class MediaElements implements MediaControlSource {
         // preload="metadata": 재생이 요청되지 않았고 autoplay 도 없으면 메타데이터까지만 알고 멈춘다(네트워크는 놀고, 재생할 때 나머지 상태로 올라간다).
         String preload = MediaPreload.keyword(e.getAttribute("preload"));
         boolean autoplay = wantsAutoplay(e);
-        if ("metadata".equals(preload) && !autoplay && m.paused) {
+        if (m.readyState == HAVE_METADATA && "metadata".equals(preload) && !autoplay && m.paused) {
             m.metadataOnly = true;
             post(new Task(m, m.epoch, K_RELEASE));
             queue(m, "progress");
@@ -2534,15 +2569,20 @@ final class MediaElements implements MediaControlSource {
             queue(m, "suspend");
             return;
         }
+        int previous = m.readyState;
         m.readyState = HAVE_ENOUGH_DATA;
-        queue(m, "loadeddata");
-        post(new Task(m, m.epoch, K_RELEASE));
+        if (previous < HAVE_CURRENT_DATA) {
+            queue(m, "loadeddata");
+            post(new Task(m, m.epoch, K_RELEASE));
+        }
         queue(m, "progress");
         m.networkState = NETWORK_IDLE;
         queue(m, "suspend");
-        queue(m, "canplay");
-        if (!m.paused) {
-            notifyPlaying(m);
+        if (previous < HAVE_FUTURE_DATA) {
+            queue(m, "canplay");
+            if (!m.paused) {
+                notifyPlaying(m);
+            }
         }
         // 자동 재생: 스크립트가 재생이나 일시정지를 부르지 않았고 autoplay 속성이 있으면 재생을 시작한다.
         if (m.autoplaying && m.paused && autoplay) {
@@ -2552,7 +2592,9 @@ final class MediaElements implements MediaControlSource {
             notifyPlaying(m);
         }
         queue(m, "canplaythrough");
-        startPlayback(m);
+        if (previous < HAVE_FUTURE_DATA || autoplay) {
+            startPlayback(m);
+        }
     }
 
     /**
@@ -2978,7 +3020,9 @@ final class MediaElements implements MediaControlSource {
             beginFetch(m, url);
         }
         promoteMetadataOnly(m);
-        startPlayback(m);
+        if (!updateReadiness(m)) {
+            startPlayback(m);
+        }
         textTracks.playbackChanged(m);
     }
 
@@ -3158,6 +3202,9 @@ final class MediaElements implements MediaControlSource {
     MediaRanges buffered(Media m) {
         if (m.player == null || m.info == null) {
             return MediaRanges.EMPTY;
+        }
+        if (m.fetch != null || (m.error != null && m.error.getCode() == MEDIA_ERR_NETWORK)) {
+            return m.player.getBuffered();
         }
         double d = m.duration;
         return MediaRanges.of(0, Double.isInfinite(d) ? m.player.getPosition() : d);
