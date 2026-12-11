@@ -394,3 +394,17 @@
 |   <body>
 |     <textarea>
 |       "a<b"
+
+#data
+<ruby>base<rtc><rt>annotation<rp>fallback</ruby>
+#document
+| <html>
+|   <head>
+|   <body>
+|     <ruby>
+|       "base"
+|       <rtc>
+|         <rt>
+|           "annotation"
+|       <rp>
+|         "fallback"

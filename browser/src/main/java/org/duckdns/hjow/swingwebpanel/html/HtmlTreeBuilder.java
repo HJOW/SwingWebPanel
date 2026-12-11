@@ -1414,7 +1414,9 @@ final class HtmlTreeBuilder extends TreeBuilderBase {
             insertHtml(t);
             return;
         case HtmlTags.RB:
+        case HtmlTags.RP:
         case HtmlTags.RTC:
+            // HTML5 2014에서 rp는 rtc를 닫고, rt만 rtc를 열린 상태로 둔다.
             if (inScope(HtmlTags.RUBY, SCOPE_DEFAULT)) {
                 generateImpliedEndTags(null);
                 if (!currentIs(HtmlTags.RUBY)) {
@@ -1423,7 +1425,6 @@ final class HtmlTreeBuilder extends TreeBuilderBase {
             }
             insertHtml(t);
             return;
-        case HtmlTags.RP:
         case HtmlTags.RT:
             if (inScope(HtmlTags.RUBY, SCOPE_DEFAULT)) {
                 generateImpliedEndTags("rtc");
@@ -2864,13 +2865,16 @@ final class HtmlTreeBuilder extends TreeBuilderBase {
         if (t.type == HtmlToken.START_TAG) {
             if (breaksOut(t)) {
                 err("unexpected-html-element-in-foreign-content");
-                // 현재 노드가 MathML 텍스트 통합 지점, HTML 통합 지점, HTML 요소가 될 때까지 꺼내고 HTML 규칙으로 다시 처리한다.
-                while (stackSize > 1 && !(stackNs[stackSize - 1] == NS_HTML || isMathTextIntegration(stackSize - 1)
-                        || isHtmlIntegrationPoint(stackEl[stackSize - 1], stackId[stackSize - 1], stackNs[stackSize - 1]))) {
-                    pop();
+                // HTML5 2014의 조각 파싱에서는 현재 외부 이름 공간에서 태그를 삽입한다.
+                if (!fragment) {
+                    // 문서 파싱에서는 통합 지점이나 HTML 요소까지 꺼내고 HTML 규칙으로 다시 처리한다.
+                    while (stackSize > 1 && !(stackNs[stackSize - 1] == NS_HTML || isMathTextIntegration(stackSize - 1)
+                            || isHtmlIntegrationPoint(stackEl[stackSize - 1], stackId[stackSize - 1], stackNs[stackSize - 1]))) {
+                        pop();
+                    }
+                    htmlToken(t);
+                    return;
                 }
-                htmlToken(t);
-                return;
             }
             int ns = adjustedNs();
             String name = t.name;

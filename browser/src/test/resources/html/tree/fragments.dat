@@ -122,6 +122,23 @@ svg foreignObject
 |   "x"
 
 #data
+<div><h2>svg content</h2></div>
+#fragment
+svg g
+#document
+| <svg div>
+|   <svg h2>
+|     "svg content"
+
+#data
+<span>math content</span>
+#fragment
+math mrow
+#document
+| <math span>
+|   "math content"
+
+#data
 <b>x
 #fragment
 math mi
