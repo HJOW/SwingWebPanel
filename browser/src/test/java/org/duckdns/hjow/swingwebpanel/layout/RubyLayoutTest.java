@@ -300,6 +300,27 @@ public final class RubyLayoutTest {
         checkAnonymousRuby(true);
     }
 
+    /** Checks paint and line height on ruby units and layout-only level containers. 루비 단위와 수준 컨테이너의 그리기 및 줄 높이를 확인한다. */
+    public void testStyledRubyUnitAndLevel() {
+        RenderedPage page = RenderTestSupport.page("<ruby style='font-size:24px'><rbc>"
+                + "<rb id='base' style='vertical-align:top;line-height:32px'>A</rb>"
+                + "<rb id='next' style='vertical-align:bottom;line-height:32px'>B</rb></rbc>"
+                + "<rtc id='level' style='padding:60px;border:20px solid blue;background:blue'>"
+                + "<rt id='reading' style='font-size:12px;line-height:100px;border:2px solid red;background:#00ff00;color:transparent'>read</rt>"
+                + "<rt>other</rt></rtc></ruby>", 250, 150, null);
+        LayoutBox base = RenderTestSupport.box(page, "base");
+        LayoutBox next = RenderTestSupport.box(page, "next");
+        LayoutBox reading = RenderTestSupport.box(page, "reading");
+        Check.near(base.getBaseline(), next.getBaseline(), 0.01, "line-relative top and bottom are ignored on the bases");
+        Check.isTrue(base.getHeight() >= 32, "the base keeps its line height");
+        Check.isTrue(reading.getHeight() < 40, "an annotation's line-height does not enlarge its box");
+        Check.isTrue(page.getLayout().getBoxes(page.getLayout().getRoot().getNode().getOwnerDocument().getElementById("level")).isEmpty(),
+                "the level container adds no padded and bordered box");
+        BufferedImage ink = RenderTestSupport.paint(page, 250, 150);
+        Check.equal(0xff0000, RenderTestSupport.rgb(ink, (int) center(reading), (int) reading.getY() + 1), "the annotation border is drawn");
+        Check.equal(0x00ff00, RenderTestSupport.rgb(ink, (int) center(reading), (int) reading.getY() + 5), "the annotation background is drawn");
+    }
+
     /**
      * Checks pairing, drawing order and retained document nodes in an anonymous ruby.
      * 익명 루비의 대응과 실제 위치 및 보존된 문서 노드를 확인한다.

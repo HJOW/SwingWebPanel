@@ -1271,6 +1271,10 @@ final class BoxBuilder {
             }
             Element element = unit.element;
             ComputedStyle style = styles.getStyle(element == null ? unit.container : element);
+            if (annotation && !style.get(Prop.LINE_HEIGHT).isKeyword("normal")) {
+                // 주석의 계산 스타일은 그대로 두고 자체 줄의 높이에는 line-height를 적용하지 않는다.
+                style = style.with(Prop.LINE_HEIGHT, CssKeyword.of("normal"));
+            }
             if (side && !"vertical-rl".equals(Css.kw(style, Prop.WRITING_MODE))) {
                 // 가로 루비의 글자 옆 주석은 독립한 vertical-rl 줄을 사용한다.
                 style = style.with(Prop.WRITING_MODE, CssKeyword.of("vertical-rl"));
