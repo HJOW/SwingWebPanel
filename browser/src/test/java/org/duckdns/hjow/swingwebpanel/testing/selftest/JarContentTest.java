@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.Enumeration;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -28,9 +29,9 @@ public class JarContentTest {
     }
 
     /**
-     * Checks that every entry of the product JAR belongs to the product.
+     * Checks that every entry belongs to the product and that the runtime version matches the manifest.
      * <p>
-     * 제품 JAR 의 모든 항목이 제품에 속하는지 확인한다.
+     * 제품 JAR 의 모든 항목이 제품에 속하고 실행 시 버전이 매니페스트와 일치하는지 확인한다.
      *
      * @throws IOException if the JAR cannot be read / JAR 를 읽을 수 없을 때
      */
@@ -56,6 +57,11 @@ public class JarContentTest {
                 Check.isFalse(name.indexOf("test-keystore") >= 0, "test resource in the product JAR: " + name);
             }
             Check.isTrue(classes > 0, "the product JAR must contain classes");
+            String version = jf.getManifest().getMainAttributes().getValue("Implementation-Version");
+            Check.equal(version, Version.VERSION, "the library version must match the JAR manifest");
+            String[] parts = version.split("[.+-]", 3);
+            Check.isTrue(parts.length >= 2, "the JAR version must have major and minor numbers");
+            Check.equal("swingwebpanel/" + parts[0] + "." + parts[1], Version.DEFAULT_USER_AGENT, "the User-Agent uses only major and minor");
             Check.isTrue(jf.getEntry("org/duckdns/hjow/swingwebpanel/SwingWebPanel.class") != null || jf.getEntry("org/duckdns/hjow/swingwebpanel/core/Version.class") != null,
                     "the product JAR must contain product classes");
             // 합친 JAR 는 엔진(P26)과 javax.script 제공자 등록도 함께 가진다.

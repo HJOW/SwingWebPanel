@@ -181,7 +181,7 @@ java Swing 에서 사용할 수 있는 웹브라우저 컴포넌트 개발.
 선행 작업: P00. 산출물: `docs/API_CONTRACT.md`의 메서드별 입력, 반환값, 예외, 상태 변화, 검증 사례.
 
 - [x] P01-01. (2026-11-19 사용자 요청으로 주 패키지를 `swingwebpanel` 에서 `org.duckdns.hjow.swingwebpanel` 로 변경했다. 소스 경로는 `src/org/duckdns/hjow/swingwebpanel`, 클래스패스 자료 경로는 `org/duckdns/hjow/swingwebpanel/` 이다. User-Agent 기본값 `swingwebpanel/1.0`, JAR 이름 `swingwebpanel.jar`, 스레드 이름 접두사 `swingwebpanel-` 는 패키지명이 아니므로 그대로 둔다.) 공개 진입점을 `org.duckdns.hjow.swingwebpanel.SwingWebPanel`로 정하고 `JPanel`을 상속하며 `Scrollable`을 구현하도록 설계한다. 호출자가 `new JScrollPane(panel)`로 감쌀 수 있게 하고, 내부에 또 다른 스크롤 창을 강제하지 않는다. 렌더링 부품과 페이지 상태는 별도 클래스에 둔다.
-- [x] P01-02. 생성 직후 URL은 `about:blank`, 원문은 빈 문자열, 이력은 `about:blank` 하나, User-Agent는 `swingwebpanel/1.0`, 추가 헤더와 쿠키는 빈 상태, JavaScript는 활성 상태, 진행률은 100으로 정한다. JavaScript 기본값과 초기 상태를 사용자 문서에도 기록한다.
+- [x] P01-02. 생성 직후 URL은 `about:blank`, 원문은 빈 문자열, 이력은 `about:blank` 하나, User-Agent는 `swingwebpanel/<메이저>.<마이너>` (Maven 프로젝트 버전에서 가져옴), 추가 헤더와 쿠키는 빈 상태, JavaScript는 활성 상태, 진행률은 100으로 정한다. JavaScript 기본값과 초기 상태를 사용자 문서에도 기록한다.
 - [x] P01-03. 이동/콘텐츠 설정 메서드는 반환형 `void`, URL/원문/상태/쿠키/User-Agent 조회는 `String`, 진행률은 `int`로 정한다. 이력은 `Vector<String>`, 헤더는 `Map<String,String>`, 저장소 조회는 `Collection<StorageEntry>`로 정한다. `StorageEntry`에는 origin, key, value를 포함하고 읽기 전용 복사본을 반환한다.
 - [x] P01-04. 모든 공개 메서드를 EDT와 일반 스레드에서 호출할 수 있도록 계약을 정한다. 입력 검증은 호출 시 수행하고, 화면 상태 변경은 EDT에 요청한다. 네트워크와 긴 파싱/실행은 EDT를 막지 않는다. 조회 메서드는 마지막 확정 상태의 복사본이나 불변 값을 반환한다.
 - [x] P01-05. `setPage`는 비동기 이동으로 정한다. 로딩 중 `getPage()`와 `getContent()`는 이전 확정 페이지를 반환하고, 새 페이지가 확정되면 URL/원문/문서/이력 위치를 함께 교체한다. 네트워크 실패는 오류 페이지로 확정하며, 잘못된 메서드 인수는 `IllegalArgumentException`으로 처리한다.

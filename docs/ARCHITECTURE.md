@@ -57,7 +57,9 @@ build/                        도구 작업 자료
 ```
 
 주 패키지는 `org.duckdns.hjow.swingwebpanel` 이다(2026-11-19 에 `swingwebpanel` 에서 변경). 아래 표의 패키지는 모두 이 이름을 접두사로 한다.
-User-Agent 기본값 `swingwebpanel/1.0`, JAR 이름 `swingwebpanel.jar`, 스레드 이름(`swingwebpanel-…`)과 임시 디렉터리 이름은 패키지명이 아니므로 바꾸지 않았다.
+패키지명을 바꿀 때 JAR 이름(`swingwebpanel.jar`), 스레드 이름(`swingwebpanel-…`)과 임시 디렉터리 이름은 유지했다.
+Maven은 브라우저 모듈의 `src/main/version`에서 `version.properties`에 `${project.version}`을 채워 배포한다.
+`core.Version`이 이 리소스에서 전체 버전을 읽고 메이저·마이너로 기본 User-Agent를 만든다. 브라우저 세션, 리소스 요청과 스크립트가 이 기본값을 공유한다.
 
 | 패키지 | 책임 |
 | --- | --- |

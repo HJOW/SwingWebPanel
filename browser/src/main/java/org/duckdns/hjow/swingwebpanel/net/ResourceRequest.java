@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.net;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 
 /**
  * Describes one resource request for {@link ResourceFetcher}: method, URL, optional body, the component's User-Agent and
@@ -23,7 +24,7 @@ public final class ResourceRequest {
      * <p>
      * 지정하지 않았을 때의 기본 User-Agent(컴포넌트 기본값과 같음).
      */
-    public static final String DEFAULT_USER_AGENT = "swingwebpanel/1.0";
+    public static final String DEFAULT_USER_AGENT = Version.DEFAULT_USER_AGENT;
 
     /**
      * Cache behaviour requested for this fetch.

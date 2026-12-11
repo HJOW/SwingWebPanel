@@ -10,6 +10,7 @@ import org.duckdns.hjow.swingwebpanel.ConsoleEvent;
 import org.duckdns.hjow.swingwebpanel.ConsoleListener;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -229,7 +230,7 @@ public class AudioWorkletComponentTest {
             Check.equal(null, stored(panel, "failure"), "no failure");
             TestHttpServer.Request module = server.last("/short.js");
             Check.notNull(module, "the module was requested through the redirect");
-            Check.equal("swingwebpanel/1.0", module.header("User-Agent"), "the user agent of the component");
+            Check.equal(Version.DEFAULT_USER_AGENT, module.header("User-Agent"), "the user agent of the component");
             Check.equal("worklet", module.header("X-Probe"), "the extra header of the component");
             Check.contains(module.header("Cookie"), "sid=abc", "the cookie of the page");
             Check.equal(1, server.count("/mods/dep.js"), "the import was resolved against the final address of the redirect and fetched once");

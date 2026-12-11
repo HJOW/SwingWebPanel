@@ -152,7 +152,7 @@ panel.dispose();                          // 창을 닫을 때 반드시 호출�
 | `setContent(String content, String contentType)` / `getContent()` | `text/html`, `text/plain`, `text/markdown`, `application/xhtml+xml` 를 지원한다. `getContent()`는 DOM 변경이나 Markdown 변환과 관계없이 **받은 원문**을 돌려줍니다. |
 | `back()`, `back(int n)`, `forward()`, `forward(int n)`, `getHistories()` | 이력 이동(정확히 n 칸 갈 수 없으면 아무 일도 하지 않음)과 이력 URL 의 `Vector<String>` 복사본. |
 | `refresh()`, `refresh(boolean force)` | 새로고침. `force` 는 이 컴포넌트가 읽는 주 문서와 하위 리소스의 캐시를 우회한다. |
-| `setUserAgent(String)` / `getUserAgent()` | 기본값 `swingwebpanel/1.0`. |
+| `setUserAgent(String)` / `getUserAgent()` | 기본값은 Maven 버전의 메이저·마이너를 사용한다. 버전 `0.2.0`에서는 `swingwebpanel/0.2`이다. |
 | `addHeaders(Map<String,String>)` / `getHeaders()` | 모든 요청에 붙는 추가 헤더(이름은 대소문자 무시, 기존 값을 덮어씀, `User-Agent` 는 받지 않고 조회에서도 제외). |
 | `getCookies()` | 이 컴포넌트의 만료되지 않은 쿠키 전부(`name=value; name=value`). 쿠키 저장소는 기본적으로 컴포넌트별이다. |
 | `new SwingWebPanel(CookieJar)`, `getCookieJar()`, `clearCookies()` | 여러 컴포넌트가 쿠키를 공유하게 합니다. `CookieJar` 하나를 만들어 각 컴포넌트의 생성자에 넘기면 한 컴포넌트의 로그인이 나머지에서도 유효합니다(브라우저의 탭). 공유 저장소는 컴포넌트를 폐기해도 남습니다. `clearCookies()` 와 `CookieJar.clear()` 는 쿠키를 지웁니다(`clean()` 은 쿠키를 유지합니다). |

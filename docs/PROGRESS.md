@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P01-02 POM 버전 연동 User-Agent (2026-12-11) ===
+현재 작업 번호: P01-02 기본 User-Agent 계약 변경 완료.
+완료한 내용: Maven이 기록한 전체 버전에서 메이저·마이너를 추려 기본 User-Agent를 만든다. POM 0.2.0에서 브라우저 초기값, 요청 헤더와 navigator.userAgent에 swingwebpanel/0.2를 사용한다.
+변경 파일: browser/pom.xml, 버전 리소스, Version·BrowserSession·ResourceRequest·HostEnvironment·SwingWebPanel, 브라우저 회귀 9개 파일, AGENTS.md, README 두 판, docs/{API_CONTRACT,ARCHITECTURE,FEATURE_MATRIX,PROGRESS}.md.
+검증 결과: mvn -B -o -pl browser -am -DskipTests package 성공(JDK 6u45). 합본 JAR로 JRE 6u45의 TestRunner에서 브라우저·공개 API·HTTP·스크립트·AudioWorklet·JAR 검증 106건 통과. sourcecheck Java 14개 파일 위반 0건, git diff --check 통과.
+미해결 사항: 이 변경의 집중 검증은 완료했다. 전체 회귀는 이번 작업에서 실행하지 않았다.
+다음 작업 번호: P22-16-f3-b2-c.
+
 === P22-16-f3-b2-b 루비 수준과 세그먼트의 공백 (2026-12-11) ===
 현재 작업 번호: P22-16-f3-b2-b 완료.
 완료한 내용: 일반 기반·주석의 대응 순서를 보존하면서 내부 공백을 독립 열에 대응한다. 수준 사이 들여쓰기를 버리고 접히는 공백은 가로·세로의 줄 끝에서 제거한다. 암시적 기반 앞에서 분리한 공백은 원본 노드와 오프셋을 가진다.
@@ -2291,6 +2299,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P01-02 · POM 버전 연동 User-Agent
+
+브라우저 JAR의 매니페스트와 `Version.VERSION`이 Maven의 전체 버전 `0.2.0`과 일치하고, 기본 User-Agent는 `swingwebpanel/0.2`임을 JRE 6u45에서 검증했다. `setUserAgent`로 지정한 값은 기본값보다 우선한다.
 
 ### 2026-12-11 · P22-16-f3-b2-b · 루비 수준과 세그먼트의 공백
 

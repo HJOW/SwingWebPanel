@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -192,22 +193,22 @@ public class HttpFetcherTest {
     }
 
     /**
-     * The default User-Agent is swingwebpanel/1.0 and the Accept header depends on the purpose.
+     * The default User-Agent uses the library version and the Accept header depends on the purpose.
      * <p>
-     * 기본 User-Agent 는 swingwebpanel/1.0 이고 Accept 헤더는 목적에 따라 달라진다.
+     * 기본 User-Agent 는 라이브러리 버전을 사용하고 Accept 헤더는 목적에 따라 달라진다.
      *
      * @throws Exception on failure / 실패 시
      */
     public void testDefaultUserAgentAndAccept() throws Exception {
         server.routeFixed("/x", TestHttpServer.Response.ok("text/plain", "x"));
         fetcher.fetch(start("/x").setPurpose(RequestPurpose.IMAGE));
-        Check.equal("swingwebpanel/1.0", server.last("/x").header("user-agent"), "default user agent");
+        Check.equal(Version.DEFAULT_USER_AGENT, server.last("/x").header("user-agent"), "default user agent");
         Check.contains(server.last("/x").header("accept"), "image/*", "image accept");
         fetcher.fetch(new ResourceRequest(server.url("/x")).setPurpose(RequestPurpose.STYLESHEET));
         Check.contains(server.last("/x").header("accept"), "text/css", "stylesheet accept");
         fetcher.fetch(new ResourceRequest(server.url("/x")).setPurpose(RequestPurpose.DOCUMENT).setUserAgent(""));
         Check.contains(server.last("/x").header("accept"), "text/html", "document accept");
-        Check.equal("swingwebpanel/1.0", server.last("/x").header("user-agent"), "empty user agent restores the default");
+        Check.equal(Version.DEFAULT_USER_AGENT, server.last("/x").header("user-agent"), "empty user agent restores the default");
     }
 
     /**

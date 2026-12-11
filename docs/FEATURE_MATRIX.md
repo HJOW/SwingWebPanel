@@ -50,7 +50,7 @@
 | 기능 ID | 요구사항 | 규격/판본 | 구현 클래스 | 검증 사례 | 지원 상태 | 제약 |
 | --- | --- | --- | --- | --- | --- | --- |
 | API-01 | `setUserAgent(String)` | 프로젝트 요구, 계약 5.1 | `SwingWebPanel`, `core.BrowserSession` | `PublicApiContractIntegrationTest`, `NetworkIntegrationTest` | 검증 완료 | User-Agent 가 모든 목적의 요청에 실림(통합 시험), 검증/보관 확인 |
-| API-02 | `getUserAgent()` 기본 `swingwebpanel/1.0` | 계약 5.1 | 동상 | `PublicApiContractIntegrationTest` | 검증 완료 | 기본값/설정 반영 확인 |
+| API-02 | `getUserAgent()` 기본 `swingwebpanel/<메이저>.<마이너>` | 계약 5.1 | `SwingWebPanel`, `core.BrowserSession`, `core.Version` | `PublicApiContractIntegrationTest`, `JarContentTest` | 검증 완료 | POM 버전에서 메이저·마이너를 가져옴. 설정값 우선 |
 | API-03 | `setPage(String)` 비동기 이동, HTTP/HTTPS/FTP, `classpath:`, `file:`, `blob:`, `about:blank` | 계약 5.2, 6 | `core.NavigationController`, `net.ResourceFetcher` | `PublicApiContractIntegrationTest`, `NetworkIntegrationTest`, `LocalFileIntegrationTest`, `BlobUrlIntegrationTest`, `core.BrowserSessionTest` | 검증 완료 | 허용 주소 로딩, 오류 페이지, 비동기, 입력 검증 확인. 렌더링은 P09, 객체 URL의 제약은 WEB-17 |
 | API-04 | `getPage()` (`setContent` 후 `about:text`) | 계약 5.3 | `core.PageSnapshot` | `PublicApiContractIntegrationTest`, `core.BrowserSessionTest` | 검증 완료 | final URL, about:text, about:blank 확인 |
 | API-05 | `setJavascriptEnabled(boolean)` | 계약 5.4 | `js.JsRealm`, `core.BrowserSession`, `core.PageRuntime` | `core.PageRuntimeIntegrationTest`(끄기·다시 켜기·파싱 중 중단), `IntegratedPageIntegrationTest`(끈 뒤 클릭/타이머 없음, CSS·링크·폼은 동작), `PublicApiContractIntegrationTest` | 검증 완료 | 끄면 파싱 중이거나 확정된 페이지의 스크립트·인라인 핸들러·타이머가 멈추고 HTML/CSS/링크/기본 폼은 계속 동작한다. 다시 켜도 멈춘 페이지를 재실행하지 않고 다음 콘텐츠 설정/이동/새로고침부터 실행(P15-10, P22-01) |

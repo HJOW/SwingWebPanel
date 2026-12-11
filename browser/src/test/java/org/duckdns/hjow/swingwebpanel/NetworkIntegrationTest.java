@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.DefaultSslConfigurer;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestFtpServer;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -151,7 +152,7 @@ public class NetworkIntegrationTest {
         Check.equal("text/html", p.getMimeType(), "MIME type");
         Check.equal("Done", p.getStatusText(), "status");
         Check.equal(2, p.getHistories().size(), "history");
-        Check.equal("swingwebpanel/1.0", s.last("/a").header("user-agent"), "default user agent is sent");
+        Check.equal(Version.DEFAULT_USER_AGENT, s.last("/a").header("user-agent"), "default user agent is sent");
     }
 
     /**

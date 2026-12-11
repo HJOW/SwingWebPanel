@@ -9,6 +9,7 @@ import java.util.Vector;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -131,7 +132,7 @@ public class PublicApiContractIntegrationTest {
      */
     public void testInitialValuesAndInvalidArguments() throws Exception {
         SwingWebPanel p = panel();
-        Check.equal("swingwebpanel/1.0", p.getUserAgent(), "default user agent");
+        Check.equal(Version.DEFAULT_USER_AGENT, p.getUserAgent(), "default user agent");
         Check.equal("about:blank", p.getPage(), "initial page");
         Check.equal("", p.getContent(), "initial content");
         Check.isTrue(p.isJavascriptEnabled(), "JavaScript is on at the start");
@@ -147,7 +148,7 @@ public class PublicApiContractIntegrationTest {
                 Check.isTrue(true, "refused " + i);
             }
         }
-        Check.equal("swingwebpanel/1.0", p.getUserAgent(), "a refused value changes nothing");
+        Check.equal(Version.DEFAULT_USER_AGENT, p.getUserAgent(), "a refused value changes nothing");
         String[] badPages = { null, "", "   ", "about:text", "not a url" };
         // 잘못된 주소를 하나씩 넣어 모두 IllegalArgumentException 인지 확인한다.
         for (int i = 0; i < badPages.length; i++) {
@@ -459,7 +460,7 @@ public class PublicApiContractIntegrationTest {
         await(p, server.url("/h"), "headers");
         Check.equal("uno", server.last("/h").header("X-One"), "the header reached the server");
         Check.equal("ko", server.last("/h").header("Accept-Language"), "the second header reached the server");
-        Check.equal("swingwebpanel/1.0", server.last("/h").header("User-Agent"), "the user agent is the component's");
+        Check.equal(Version.DEFAULT_USER_AGENT, server.last("/h").header("User-Agent"), "the user agent is the component's");
     }
 
     /**

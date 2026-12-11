@@ -18,6 +18,7 @@ import javax.swing.event.HyperlinkListener;
 import org.duckdns.hjow.swingwebpanel.core.FakeLoader;
 import org.duckdns.hjow.swingwebpanel.core.TestSupport;
 import org.duckdns.hjow.swingwebpanel.testing.Block;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -70,7 +71,7 @@ public class SwingWebPanelTest {
             Check.equal("", p.getContent(), "getContent");
             Check.equal(1, p.getHistories().size(), "getHistories size");
             Check.equal("about:blank", p.getHistories().get(0), "getHistories entry");
-            Check.equal("swingwebpanel/1.0", p.getUserAgent(), "getUserAgent");
+            Check.equal(Version.DEFAULT_USER_AGENT, p.getUserAgent(), "getUserAgent");
             Check.isTrue(p.getHeaders().isEmpty(), "getHeaders");
             Check.equal("", p.getCookies(), "getCookies");
             Check.isTrue(p.isJavascriptEnabled(), "JavaScript is enabled by default");

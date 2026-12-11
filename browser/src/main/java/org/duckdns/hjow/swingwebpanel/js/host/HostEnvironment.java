@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import org.duckdns.hjow.swingwebpanel.js.host.structured.HostMessageValues;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.css.cascade.StyleResolver;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
@@ -79,7 +80,7 @@ public abstract class HostEnvironment {
      * @return the user agent / User-Agent
      */
     public String getUserAgent() {
-        return "swingwebpanel/1.0";
+        return Version.DEFAULT_USER_AGENT;
     }
 
     /**

@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -360,7 +361,7 @@ public class PageScriptsTest {
      */
     public void testNavigatorAndGlobals() {
         PageFixture f = new PageFixture().load("<p></p>");
-        Check.equal("swingwebpanel/1.0|false|Mozilla", f.scripts.evaluate("[navigator.userAgent, navigator.cookieEnabled, navigator.appCodeName].join('|')",
+        Check.equal(Version.DEFAULT_USER_AGENT + "|false|Mozilla", f.scripts.evaluate("[navigator.userAgent, navigator.cookieEnabled, navigator.appCodeName].join('|')",
                 "t"), "navigator");
         Check.equal("undefined,undefined,undefined,undefined", f.scripts.evaluate("[typeof navigator.gpu, typeof WebGLRenderingContext, "
                 + "typeof WebGL2RenderingContext, typeof GPU].join(',')", "t"), "no WebGL or WebGPU objects");

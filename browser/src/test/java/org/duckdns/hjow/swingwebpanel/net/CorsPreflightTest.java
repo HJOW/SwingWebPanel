@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -209,7 +210,7 @@ public class CorsPreflightTest {
         Check.equal("PUT", pre.header("access-control-request-method"), "requested method");
         Check.isNull(pre.header("access-control-request-headers"), "no page header, nothing announced");
         Check.isNull(pre.header("cookie"), "a preflight has no cookies");
-        Check.equal("swingwebpanel/1.0", pre.header("user-agent"), "User-Agent of the preflight");
+        Check.equal(Version.DEFAULT_USER_AGENT, pre.header("user-agent"), "User-Agent of the preflight");
         Check.equal("http://page.example", api.last("/data").header("origin"), "Origin of the actual request");
     }
 

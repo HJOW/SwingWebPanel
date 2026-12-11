@@ -75,7 +75,7 @@ public class BrowserSessionTest {
         Check.equal(1, session.getHistories().size(), "history size");
         Check.equal("about:blank", session.getHistories().get(0), "history entry");
         Check.equal(0, session.getHistoryIndex(), "history index");
-        Check.equal("swingwebpanel/1.0", session.getUserAgent(), "default user agent");
+        Check.equal(Version.DEFAULT_USER_AGENT, session.getUserAgent(), "default user agent");
         Check.isTrue(session.getHeaders().isEmpty(), "no extra headers");
         Check.isTrue(session.isJavascriptEnabled(), "JavaScript is enabled by default");
         Check.equal(100, session.getProgress(), "initial progress");
@@ -377,7 +377,7 @@ public class BrowserSessionTest {
         Check.equal(2, got.size(), "two headers, user agent excluded");
         Check.equal("uno", lookup(got, "x-one"), "overwritten value");
         Check.equal("2", lookup(got, "x-two"), "untouched header stays");
-        Check.equal("swingwebpanel/1.0", session.getUserAgent(), "user agent cannot be changed through headers");
+        Check.equal(Version.DEFAULT_USER_AGENT, session.getUserAgent(), "user agent cannot be changed through headers");
         got.clear();
         Check.equal(2, session.getHeaders().size(), "getHeaders returns a copy");
 

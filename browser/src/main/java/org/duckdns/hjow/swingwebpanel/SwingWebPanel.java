@@ -1242,9 +1242,10 @@ public class SwingWebPanel extends JPanel implements Scrollable {
     }
 
     /**
-     * Sets the User-Agent header value used by all later requests. Without a call the value is "swingwebpanel/1.0".
+     * Sets the User-Agent header value used by all later requests. By default it is <code>swingwebpanel/major.minor</code>,
+     * using the library version.
      * <p>
-     * 이후 모든 요청에 쓰는 User-Agent 헤더 값을 지정한다. 호출하지 않으면 "swingwebpanel/1.0" 이다.
+     * 이후 모든 요청에 쓰는 User-Agent 헤더 값을 지정한다. 기본값은 라이브러리 버전을 사용한 <code>swingwebpanel/major.minor</code>이다.
      *
      * @param agent user agent text: not null, not blank, no CR/LF / User-Agent 문자열(null, 공백뿐, CR/LF 포함 불가)
      * @throws IllegalArgumentException for an invalid value / 잘못된 값일 때

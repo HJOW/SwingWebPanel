@@ -24,7 +24,7 @@ public class SwingWebPanel extends javax.swing.JPanel implements javax.swing.Scr
 | 메서드 | 입력 | 반환 | 예외 | 요약 |
 | --- | --- | --- | --- | --- |
 | `setUserAgent(String)` | 비어 있지 않은 문자열 | void | IAE(null/빈/CR·LF), ISE(폐기) | 이후 요청부터 적용 |
-| `getUserAgent()` | - | String | - | 기본 `swingwebpanel/1.0` |
+| `getUserAgent()` | - | String | - | 기본 `swingwebpanel/<메이저>.<마이너>` |
 | `setPage(String)` | 절대 URL | void | IAE, ISE | 비동기 이동 |
 | `getPage()` | - | String | - | 확정된 현재 URL |
 | `setJavascriptEnabled(boolean)` | - | void | ISE | 다음 콘텐츠 설정/이동/새로고침부터 효과 |
@@ -66,7 +66,7 @@ IAE = `IllegalArgumentException`, ISE = `IllegalStateException`.
 | `getPage()` | `about:blank` |
 | `getContent()` | `""` (빈 문자열) |
 | `getHistories()` | `["about:blank"]` (원소 1개), `getHistoryIndex()` = 0 |
-| `getUserAgent()` | `swingwebpanel/1.0` |
+| `getUserAgent()` | `swingwebpanel/<메이저>.<마이너>` |
 | `getHeaders()` | 빈 맵 |
 | `getCookies()` | `""` |
 | JavaScript | **활성**(`true`). 사용자 문서에도 기록한다 |
@@ -92,7 +92,8 @@ IAE = `IllegalArgumentException`, ISE = `IllegalStateException`.
 - `setUserAgent(null)`, 빈 문자열(공백만 포함 포함), CR/LF 포함은 `IllegalArgumentException`. (P01-17: 빈 User-Agent 거부)
 - 설정 후 이후 모든 요청(주 문서, 이미지, 오디오, CSS, 스크립트, 다운로드)의 `User-Agent` 헤더와 JavaScript `navigator.userAgent` 에 반영한다.
   이미 진행 중인 요청은 바꾸지 않는다.
-- 호출하지 않으면 `swingwebpanel/1.0` 이다. `getUserAgent()` 는 마지막으로 설정한 값을 그대로 반환한다.
+- 기본값은 Maven 프로젝트 버전의 메이저와 마이너를 사용한다. 버전 `0.2.0`의 기본값은 `swingwebpanel/0.2`이다.
+  빌드 버전 정보가 없거나 유효하지 않으면 `swingwebpanel/0.0`을 사용한다. `getUserAgent()`는 설정한 값이 있으면 그대로 반환한다.
 - `addHeaders` 로는 변경할 수 없다(5.15).
 
 ### 5.2 setPage(String url) (C-PAGE-*) (P01-05, P01-12, P01-13)

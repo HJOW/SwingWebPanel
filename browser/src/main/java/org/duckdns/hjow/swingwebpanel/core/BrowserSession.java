@@ -48,7 +48,7 @@ public final class BrowserSession implements FormSubmitSink {
      * <p>
      * 지정하지 않았을 때 쓰는 기본 User-Agent(API 계약 5.1).
      */
-    public static final String DEFAULT_USER_AGENT = "swingwebpanel/1.0";
+    public static final String DEFAULT_USER_AGENT = Version.DEFAULT_USER_AGENT;
 
     /**
      * Guards the confirmed page, the history and the navigation start.
