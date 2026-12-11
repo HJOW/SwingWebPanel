@@ -278,11 +278,12 @@ public class HandshakeFailureTest {
         for (int version = 0; version < 2; version++) {
             boolean v13 = version == 0;
             String tag = v13 ? "TLS 1.3 " : "TLS 1.2 ";
+            long now = System.currentTimeMillis();
 
             ScriptedServer untrusted = v13 ? server13(null) : server12(null);
             Parameters otherRoot = new Parameters(TrustStore.ofCertificates(Arrays.asList(
-                    new CertBuilder("Other Root", TestKey.rsa("other-root")).selfSigned().ca(-1).build())));
-            otherRoot.fixedTime = CertBuilder.NOW;
+                    new CertBuilder("Other Root", TestKey.rsa("other-root")).selfSigned().ca(-1)
+                            .validity(now - CertBuilder.DAY, now + CertBuilder.DAY).build())));
             certificateError(tag + "unknown root", untrusted, otherRoot, Tls13Exception.UNKNOWN_CA);
 
             ScriptedServer expired = v13 ? server13(null) : server12(null);
@@ -297,7 +298,6 @@ public class HandshakeFailureTest {
 
             TestKey key = TlsFixture.rsaKey();
             List<byte[]> wrongName = new ArrayList<byte[]>();
-            long now = System.currentTimeMillis();
             wrongName.add(new CertBuilder("other.example.test", key).issuer("TLS Test Root", TestKey.rsa("tls-root")).dns("other.example.test")
                     .validity(now - CertBuilder.DAY, now + CertBuilder.DAY).build());
             ScriptedServer mismatch = new ScriptedServer(key, wrongName);
