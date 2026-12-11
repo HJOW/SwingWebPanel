@@ -16,6 +16,27 @@ import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
  */
 public class Element extends Node {
 
+    /** Guards reentrant calls to the element's synthetic click method. / 같은 요소의 합성 클릭 메서드 재진입을 막는다. */
+    private boolean scriptClickInProgress;
+
+    /** Runs the scripting click method on this element.
+     * 요소에서 스크립트의 클릭 메서드를 실행한다.
+     * @return true if a click was sent and accepted / 클릭을 보냈으며 허용되었으면 true */
+    public boolean clickFromScript() {
+        if (scriptClickInProgress) {
+            return false;
+        }
+        scriptClickInProgress = true;
+        try {
+            if (LegacyContextMenu.isHistoricalCommand(this)) {
+                return LegacyContextMenu.clickHistoricalCommand(this);
+            }
+            return dispatchEvent(new MouseEvent("click", true, true));
+        } finally {
+            scriptClickInProgress = false;
+        }
+    }
+
     /** Returns the type of the historical HTML command defined by this element. / 이 요소가 정의하는 옛 HTML 명령 타입을 반환한다.
      * @return command, checkbox, radio or null / command, checkbox, radio 또는 null */
     public String getLegacyCommandType() {
@@ -44,7 +65,7 @@ public class Element extends Node {
     /** Returns whether this element defines a disabled historical command. / 비활성 옛 명령을 정의하는 요소인지 반환한다.
      * @return true for a disabled command / 비활성 명령이면 true */
     public boolean isLegacyCommandDisabled() {
-        return LegacyContextMenu.definesCommand(this) && LegacyContextMenu.isDisabled(this);
+        return LegacyContextMenu.definesCommand(this) && LegacyContextMenu.isDisabled(LegacyContextMenu.commandTarget(this));
     }
 
     /** Returns the checked state of this historical HTML command. / 옛 HTML 명령의 체크 상태를 반환한다.

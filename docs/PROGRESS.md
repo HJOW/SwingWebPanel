@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-15-c 옛 명령의 프로그램 클릭과 접근 키 대상 (2026-12-12) ===
+현재 작업 번호: P35-15-c 및 P35-15 완료.
+완료한 내용: command.click()의 체크·라디오와 신뢰되지 않은 클릭을 옛 실행 순서에 연결했다. label과 legend가 가리키는 명령의 현재 비활성·숨김 상태를 확인하고 실제 컨트롤을 포커스하거나 실행한다.
+변경 파일: Element, ElementExtras, LegacyContextMenu, AccessKeys, ElementStatesTest, KeyboardFocusTest와 API·기능·진행 문서.
+검증 결과: 실제 JDK/JRE 6u45 ElementStatesTest 16건, KeyboardFocusTest 11건, Java 소스 규칙 6개 파일 통과. 단순 이벤트와 click(), 스크립트 재진입, 분리 라디오와 프래그먼트 그룹, label 위임, legend 내부 건너뛰기 및 비활성을 확인했다.
+미해결 사항: HTML-03의 문서 아이콘과 링크 선행 리소스.
+다음 작업 번호: P35-16-a.
+
 === P35-15-b 옛 HTMLElement 명령 속성 (2026-12-12) ===
 현재 작업 번호: P35-15-b 완료.
 완료한 내용: 이전 초안의 commandType·label·icon·disabled·checked를 명령 상태로 노출한다. 링크 이미지의 상대 주소를 해석하고 일반 요소의 접근 키 명령 이름을 구하며 입력 및 명령 요소의 기존 반영 속성은 상속으로 유지한다.
@@ -3555,6 +3563,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-15-c 옛 명령의 프로그램 클릭과 접근 키 대상
+
+- 명령의 `click()`과 DOM 합성 이벤트 전달을 구분한다. `label` 또는 `legend`의 할당 키가 실제 명령을 찾아 기존 활성화 경로를 실행한다.
+- 실제 JDK/JRE 6u45에서 요소 상태 16건과 키보드 11건을 통과했다. 다음은 P35-16-a의 문서 아이콘이다.
 
 ### 2026-12-12 · P35-15-b 옛 HTMLElement 명령 속성
 

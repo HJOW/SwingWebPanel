@@ -539,6 +539,18 @@ public final class LegacyContextMenu {
                 && activateHistorical(command, null);
     }
 
+    /** Supports the old standalone element's synthetic click method.
+     * 옛 독립 명령 요소의 합성 클릭 메서드를 지원한다.
+     * @param command historical command / 옛 명령
+     * @return whether the untrusted click was accepted / 신뢰되지 않은 클릭이 허용되었는지 여부 */
+    public static boolean clickHistoricalCommand(Element command) {
+        if (!isHistoricalCommand(command) || command.hasAttributeNS(null, "disabled")) {
+            return false;
+        }
+        applyState(command);
+        return command.dispatchEvent(commandClick(null));
+    }
+
     /** Applies the 2011 order in either a popup or a keyboard shortcut. / 팝업이나 키보드 단축키에서 2011년의 실행 순서를 적용한다.
      * @param command historical command / 옛 명령 요소
      * @param subject popup subject or null / 팝업 요청 대상 또는 null
@@ -589,6 +601,34 @@ public final class LegacyContextMenu {
         return element != null && (isCommand(element) || isElementCommand(element)
                 || Namespaces.HTML.equals(element.getNamespaceURI()) && element.hasAttributeNS(null, "accesskey")
                         && element.getOwnerDocument() != null && element.getOwnerDocument().getAccessKeys().hasAssignment(element));
+    }
+
+    /** Resolves the effective control of a historical label or legend access-key command.
+     * 옛 label 또는 legend 접근 키 명령의 실제 컨트롤을 찾는다.
+     * @param element defining element / 명령 정의 요소
+     * @return the represented command or the original element / 가리키는 명령 또는 원래 요소 */
+    public static Element commandTarget(Element element) {
+        boolean label = element instanceof HtmlLabelElement;
+        Element parent = element.getParentElement();
+        boolean legend = is(element, "legend") && parent instanceof HtmlFieldSetElement;
+        if (!(label || legend) || !element.hasAttributeNS(null, "accesskey")
+                || !element.getOwnerDocument().getAccessKeys().hasAssignment(element)) {
+            return element;
+        }
+        if (label) {
+            Element control = ((HtmlLabelElement) element).getControl();
+            return definesCommand(control) ? control : element;
+        }
+        // fieldset의 첫 명령을 찾되 그 legend 안의 요소와 다른 label·legend 자체는 건너뛴다.
+        for (Node child = parent.getFirstChild(); child != null; child = Node.nextInTree(child, parent)) {
+            if (child instanceof Element && !element.contains(child)) {
+                Element candidate = (Element) child;
+                if (!is(candidate, "label") && !is(candidate, "legend") && definesCommand(candidate)) {
+                    return candidate;
+                }
+            }
+        }
+        return element;
     }
 
     /** Reads the historical command label exposed through HTMLElement.
@@ -676,10 +716,14 @@ public final class LegacyContextMenu {
      * @param command selected radio command / 선택된 라디오 명령 */
     private static void selectRadio(Element command) {
         String group = radioGroup(command);
+        Node parent = command.getParentNode();
         // 같은 부모와 같은 HTML 요소 종류에서 같은 이름을 쓰는 형제의 체크를 지운다.
-        for (Element e = command.getParentElement().getFirstElementChild(); e != null; e = e.getNextElementSibling()) {
-            if (e != command && is(e, command.getLocalName()) && group.equals(radioGroup(e))) {
-                e.removeAttributeNS(null, "checked");
+        for (Node node = parent == null ? null : parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof Element && node != command) {
+                Element e = (Element) node;
+                if (is(e, command.getLocalName()) && group.equals(radioGroup(e))) {
+                    e.removeAttributeNS(null, "checked");
+                }
             }
         }
         command.setAttributeNS(null, "checked", "checked");

@@ -664,6 +664,42 @@ public class KeyboardFocusTest {
         }
     }
 
+    /** Uses the control represented by a label or legend instead of activating its caption.
+     * label 또는 legend의 이름 자체 대신 그 요소가 가리키는 컨트롤을 활성화한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHistoricalLabelAndLegendAccessKeys() throws Exception {
+        final Fixture f = new Fixture();
+        try {
+            f.session.setJavascriptEnabled(false);
+            f.open("<!doctype html><label id=caption for=first accesskey=l>Label</label>"
+                    + "<input id=first type=checkbox><fieldset><legend id=group accesskey=g>Group"
+                    + "<button type=button id=skip>Caption control</button></legend><span><input id=second type=checkbox></span>"
+                    + "<button type=button id=last>Last</button></fieldset>");
+            f.tap(ACCESS, KeyEvent.VK_L, 'L');
+            Check.isTrue(((HtmlInputElement) f.document().getElementById("first")).isChecked(), "label activates the represented checkbox");
+            Check.equal("first", f.focused(), "label gives focus to the represented command");
+            Check.isFalse(f.take().contains("click:caption"), "the actual control receives the command click");
+            f.tap(ACCESS, KeyEvent.VK_G, 'G');
+            Check.isTrue(((HtmlInputElement) f.document().getElementById("second")).isChecked(), "legend activates the first command outside it");
+            Check.equal("second", f.focused(), "fieldset command receives focus");
+            String events = f.take();
+            Check.isTrue(events.contains("click:second") && !events.contains("click:skip"), "the legend skips contained controls");
+            f.session.submitDocumentTask(new Runnable() {
+                /** Disables the command represented by the label. / label이 가리키는 명령을 비활성화한다. */
+                public void run() {
+                    f.document().getElementById("first").setAttribute("disabled", "");
+                }
+            });
+            f.settle();
+            Check.isTrue(f.document().getElementById("caption").isLegacyCommandDisabled(), "label reads the delegated disabled facet");
+            f.tap(ACCESS, KeyEvent.VK_L, 'L');
+            Check.equal("second", f.focused(), "the delegated disabled command cannot receive focus");
+            Check.isFalse(f.take().contains("click:first"), "disabled control receives no click");
+        } finally {
+            f.close();
+        }
+    }
+
     /** Selects a frame through its Swing hit and uses that frame's assignments. / Swing 히트로 프레임을 선택하고 해당 프레임의 접근 키를 사용한다.
      * @throws Exception on failure / 실패 시 */
     public void testAccessKeyInFocusedFrame() throws Exception {

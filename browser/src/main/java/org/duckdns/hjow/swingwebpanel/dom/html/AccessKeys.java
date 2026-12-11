@@ -68,7 +68,11 @@ public final class AccessKeys {
     public Element target(char key) {
         refresh();
         Element element = owners.get(Character.valueOf(canonical(key)));
-        return element != null && available(element) ? element : null;
+        if (element == null || !available(element)) {
+            return null;
+        }
+        Element action = LegacyContextMenu.commandTarget(element);
+        return action == element || available(action) ? action : null;
     }
 
     /** Returns whether the current document state permits invoking a declaration.

@@ -34,6 +34,23 @@ public class ElementStatesTest {
                 "reflection refreshes the assignment without taking an earlier allocation");
     }
 
+    /** Distinguishes a plain event from the old command's synthetic click activation.
+     * 단순 이벤트와 옛 명령의 합성 클릭 활성화를 구분한다. */
+    public void testHistoricalCommandClick() {
+        PageFixture f = new PageFixture().load("<command id=c type=checkbox label=Toggle>");
+        Check.equal("false|false:false", f.scripts.evaluate("var c=document.getElementById('c'),log=[],reopen=false;"
+                + "c.onclick=function(e){log.push(e.isTrusted+':'+c.checked);if(reopen)c.click();e.preventDefault();};"
+                + "c.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));[c.checked,log.join(',')].join('|')", "t"),
+                "dispatchEvent sends the event without activating it");
+        Check.equal("true|checked|false:false,false:true", f.scripts.evaluate("reopen=true;c.click();c.disabled=true;c.click();"
+                + "[c.checked,c.getAttribute('checked'),log.join(',')].join('|')", "t"),
+                "synthetic click toggles first, blocks reentry, and respects disabled");
+        Check.equal("true|false|true", f.scripts.evaluate("var a=document.createElement('command'),b=document.createElement('command'),"
+                + "g=document.createDocumentFragment();a.type=b.type='radio';a.click();var detached=a.checked;"
+                + "g.appendChild(a);g.appendChild(b);b.click();[detached,a.checked,b.checked].join('|')", "t"),
+                "detached activation and fragment sibling radio groups");
+    }
+
     /**
      * P20-01: <code>map.areas</code> is the live collection of the <code>area</code> descendants and is the same object every time.
      * <p>

@@ -10,7 +10,6 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
-import org.duckdns.hjow.swingwebpanel.dom.MouseEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.html.ParserNodeData;
 import org.duckdns.hjow.swingwebpanel.js.Js;
@@ -365,7 +364,7 @@ final class ElementExtras {
                 if (e.hasAttribute("disabled") && ("button".equals(tag) || "input".equals(tag) || "select".equals(tag) || "textarea".equals(tag))) {
                     return Js.UNDEFINED;
                 }
-                if (e.dispatchEvent(new MouseEvent("click", true, true)) && "a".equals(tag) && e.hasAttribute("download")) {
+                if (e.clickFromScript() && "a".equals(tag) && e.hasAttribute("download")) {
                     page.getEnvironment().activateObjectDownload(e);
                 }
                 return Js.UNDEFINED;
