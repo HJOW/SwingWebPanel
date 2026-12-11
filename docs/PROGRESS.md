@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P33-03 양자내성 TLS 키 교환 상호 운용 검증 (2026-12-11) ===
+현재 작업 번호: P33-03 완료. P33-04는 미완료.
+완료한 내용: 독립 OpenSSL 4.1.1에서 Java 6·7 독립 HTTPS 및 SwingWebPanel 경로를 확인했다. 하이브리드 그룹 필수 설정과 기존 호환 설정을 사용자 문서에 기록했다.
+변경 파일: AGENTS.md, docs/PROGRESS.md, docs/FEATURE_MATRIX.md, docs/API_CONTRACT.md, docs/progress/{tls13,tls-pq}.md, 루트 README 두 개, tls13/README.md.
+검증 결과: Java 6u45·7u80에서 각각 하이브리드 그룹 3종과 고전 그룹 2개 연결의 HTTP 200·본문, 하이브리드 필수 설정의 협상 실패를 확인했다. 기본 모듈 경로로 시작한 패널이 하이브리드만 허용한 HTTPS 서버에서 원문을 받았다. 생성된 JAR로 OptionalTlsBrowserTest 5건(6u45) 통과. 문서 예제 JDK 6u45 컴파일 및 git diff --check 통과.
+미해결 사항: 일반 Maven 데스크톱 회귀는 브라우저 중간 클래스 파일 접근 오류로 시험 컴파일 중단. 같은 JAR로 TLS 연동을 별도 검증했다. ML-DSA 서버 인증과 P18·P22의 기존 항목은 남아 있다.
+다음 작업 번호: P33-04.
+
 === P33-02-c TLS 핸드셰이크 연결 (2026-12-11) ===
 현재 작업 번호: P33-02-c 및 P33-02 완료.
 완료한 내용: RFC 10024 하이브리드 그룹 세 가지, TLS 1.3 우선 그룹 및 기존 X25519 공유, HelloRetryRequest, 키 스케줄과 사용한 키 정리를 연결했다.
@@ -2075,6 +2083,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P33-03 · Java 6·7 양자내성 TLS 상호 운용
+
+- 각 JVM에서 OpenSSL 루프백 서버와 하이브리드 TLS 1.3 협상, HTTPS 상태와 본문, SwingWebPanel의 응답 원문을 확인했다. [검증표](progress/tls-pq.md#p33-02-c와-p33-03-협상-및-상호-운용-검증)
 
 ### 2026-12-11 · P33-02-c · 하이브리드 TLS 그룹
 

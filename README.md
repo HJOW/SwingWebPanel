@@ -310,7 +310,14 @@ try {
 }
 ```
 
-The default factory offers TLS 1.3 and 1.2 and validates the certificate chain and host name. To require TLS 1.3, use `new Tls13SocketFactory(Tls13Config.defaults().withProtocols("TLSv1.3"))` (import `Tls13Config`). This direct connection does not use the component's HTTP fallback. The module does not yet support post-quantum key exchange; its security limits and trust-store configuration are described in the [module README](tls13/README.md).
+The default factory offers TLS 1.3 and 1.2 and validates the certificate chain and host name. It offers the hybrid `X25519MLKEM768` group first, with classical groups available for compatibility. To require both TLS 1.3 and hybrid key exchange, import `Tls13Config` and use this factory:
+
+```java
+connection.setSSLSocketFactory(new Tls13SocketFactory(Tls13Config.defaults()
+        .withProtocols("TLSv1.3").withGroups("X25519MLKEM768")));
+```
+
+This direct connection has no component HTTP fallback. Server authentication still uses classical signatures. See the [module README](tls13/README.md) for the other supported groups and trust-store configuration.
 
 ### Standalone JavaScript and JSR 223
 

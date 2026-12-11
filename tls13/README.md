@@ -25,6 +25,19 @@ try {
 
 별도 신뢰 저장소를 쓰려면 `new Tls13SocketFactory(Tls13Config.defaults().withKeyStore(myKeyStore))`로 해당 연결의 팩터리를 지정합니다.
 
+## TLS 1.3 양자내성 키 교환
+
+기본 팩터리는 [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html)의 `X25519MLKEM768`을 우선 제안하며, 기존 서버를 위해 고전 키 교환도 제안합니다. `Tls13Config.withGroups`로 `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`도 선택할 수 있습니다. 고전 그룹만 지원하는 서버에는 연결하지 않도록 제한하는 예입니다.
+
+```java
+Tls13Config hybridOnly = Tls13Config.defaults()
+        .withProtocols("TLSv1.3")
+        .withGroups("X25519MLKEM768");
+connection.setSSLSocketFactory(new Tls13SocketFactory(hybridOnly));
+```
+
+세 하이브리드 그룹은 Java 6u45와 7u80에서 독립 OpenSSL 서버와 검증했습니다. 서버 인증서와 핸드셰이크의 서명 검증에는 기존 RSA와 ECDSA를 사용합니다. 컴포넌트의 모듈 활성화는 일반 호환 설정을 사용합니다. [하이브리드 TLS 설계와 검증 기록](../docs/progress/tls-pq.md)
+
 ## 주의
 
 - 이 모듈은 표준 시험 벡터와 독립 JSSE 상호 운용 시험으로 검증했습니다. 외부 보안 감사는 받지 않았습니다.

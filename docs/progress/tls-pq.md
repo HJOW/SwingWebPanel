@@ -45,3 +45,26 @@ P33의 키 교환 완료 판정은 ML-DSA 인증까지 지원한다는 뜻이 �
 키 생성 사례 여덟 개의 공개·개인 키 전체를 SHA-256으로 대조했고, 역캡슐화 사례 여덟 개의 비밀 전체를 비교했다. 네 사례는 암묵적 거부 경로를 다룬다. 길이 오류, 손상된 내장 키 해시, 폐기한 키 사용 거부도 확인했다. JDK 6u45로 컴파일한 `MlKemTest`는 JRE 6u45·7u80에서 각각 세 시험을 통과했다.
 
 소스 수준에서 비밀 다항식을 처리하는 루프의 길이와 주소는 공개 매개변수·인덱스로 결정된다. 체 연산의 모듈러 보정과 암묵적 거부의 결과 선택은 마스크로 수행한다. 가변 길이 거부 표본 추출은 공개 행렬 씨앗만 사용한다. 비밀 배열은 호출 수명에 맞춰 덮어쓰며, JVM의 JIT 또는 GC에서 상수 시간이나 사본 지우기는 보장하지 않는다.
+
+## P33-02-c와 P33-03 협상 및 상호 운용 검증
+
+2026-12-11에 [MSYS2 OpenSSL](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-openssl) 4.1.1 패키지(리비전 2, SHA-256 `13573870b96706a91d1670f641aaf9828d471105a272f14ef01eba9c9d66dfaf`)를 확인했다. 시험은 저장소 밖에서 실행한 OpenSSL과 루프백 주소만 사용했다. 시험 CA를 만들어 Java 검증 프로그램의 `KeyStore`에 넣었다.
+
+서버는 다음 명령으로 시작했다. 각 시험은 서버 그룹과 TLS 버전을 하나로 제한했다.
+
+```sh
+openssl s_server -accept 127.0.0.1:8443 -www -naccept 1 -tls1_3 \
+  -groups X25519MLKEM768 -cert leaf.pem -key leaf.key -state
+```
+
+| 서버 제한 | Java 6u45 및 7u80 검증 결과 |
+| --- | --- |
+| `X25519MLKEM768` | 기본 팩터리의 독립 `HttpsURLConnection`이 HTTP 200과 본문 수신. 두 JVM의 SwingWebPanel에서도 선택 모듈 활성화를 확인했고, 시험 신뢰 저장소를 설치한 상태로 HTTPS URL과 원문 4,411자를 확인. |
+| `SecP256r1MLKEM768` | 처음에 `x25519` 공유만 보낸 독립 요청이 HelloRetryRequest 후 HTTP 200과 본문 수신. 서버 로그로 두 번째 ClientHello 확인. |
+| `SecP384r1MLKEM1024` | TLS 1.3과 해당 그룹을 지정한 독립 요청이 HTTP 200과 본문 수신. |
+| 고전 `X25519` 및 TLS 1.2 전용 P-256 | TLS 1.3 기본 설정 및 TLS 1.2 전용 설정에서 각각 HTTP 200과 본문 수신. |
+| 고전 `X25519`, 클라이언트는 `X25519MLKEM768` 필수 | `handshake_failure` 경보를 받은 협상 실패. |
+
+`Tls13Config`가 그룹의 설정을, `ClientHello`와 `HybridKeyShare`가 암호 자료의 수명을 맡는다. HelloRetryRequest에서 사용하지 않는 첫 임시 하이브리드 키를 지우고, 성공과 실패 양쪽에서 핸드셰이크가 끝나면 키를 정리한다.
+잘못된 공유 길이 또는 ECDHE 값의 `illegal_parameter`, 기본 그룹 순서 및 TLS 1.2 전용 그룹 목록은 자동 시험에서 검증했다. 독립 Java 25 JSSE 서버를 포함한 TLS 회귀는 JRE 6u45·7u80에서 각각 104건을 통과했다.
+브라우저 Maven 검증은 중간 산출물의 클래스 파일을 열지 못해 시험 컴파일에서 중단됐다. 이미 생성한 브라우저·엔진·TLS JAR에 대해 JDK 6u45로 `OptionalTlsBrowserTest`를 따로 컴파일하고 실행했으며, 팝업과 재시도를 포함한 5건을 통과했다.

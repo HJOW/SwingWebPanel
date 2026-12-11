@@ -347,7 +347,14 @@ try {
 }
 ```
 
-기본 팩터리는 TLS 1.3과 1.2를 제안하며 인증서 체인과 호스트 이름을 검증합니다. TLS 1.3만 허용하려면 `new Tls13SocketFactory(Tls13Config.defaults().withProtocols("TLSv1.3"))`를 사용합니다(`Tls13Config` import 필요). 이 직접 연결에는 컴포넌트의 HTTP 재시도가 적용되지 않습니다. 양자내성 키 교환은 아직 지원하지 않으며, 보안 제한과 신뢰 저장소 설정은 [모듈 README](tls13/README.md)를 참고하세요.
+기본 팩터리는 TLS 1.3과 1.2를 제안하며 인증서 체인과 호스트 이름을 검증합니다. 하이브리드 그룹 `X25519MLKEM768`을 우선 제안하며, 호환을 위해 고전 그룹도 유지합니다. TLS 1.3과 하이브리드 키 교환을 모두 필수로 하려면 `Tls13Config`를 가져오고 다음 팩터리를 사용합니다.
+
+```java
+connection.setSSLSocketFactory(new Tls13SocketFactory(Tls13Config.defaults()
+        .withProtocols("TLSv1.3").withGroups("X25519MLKEM768")));
+```
+
+이 직접 연결에서는 컴포넌트의 HTTP 재시도가 적용되지 않습니다. 서버 인증에는 고전 서명을 사용합니다. 나머지 지원 그룹과 신뢰 저장소 설정은 [모듈 README](tls13/README.md)에서 확인할 수 있습니다.
 
 ### 독립 JavaScript 엔진과 `javax.script`
 
