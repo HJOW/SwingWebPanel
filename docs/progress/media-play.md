@@ -181,6 +181,12 @@
 
 ## 작업 기록
 
+### 2026-12-11 P18-08-d4-a — WAV와 AIFF의 필수 청크
+
+`WavDecoder`는 `fmt `와 첫 `data`, `AiffDecoder`는 `COMM`과 첫 `SSND` 범위를 찾은 뒤 청크 탐색을 끝낸다. 오디오 청크가 먼저 나온 경우 형식 청크를 찾을 때까지 계속 탐색한다. AU는 고정 헤더에서 범위를 읽는 기존 경로를 사용한다. 전체 길이만 알려진 상태에서 뒤쪽 청크에 접근하면 실패하는 `ByteSource`로 WAV·AIFF의 초반 PCM과 프레임 수를 완성 입력과 비교했다.
+
+이전 브라우저 JAR로 `testContainersDoNotReadPastFirstAudioChunk`를 실행했을 때 WAV가 아직 받지 않은 오프셋을 읽어 실패했다. 수정 뒤 JRE 6u45 `PcmByteSourceTest`·`WavDecoderTest`·`AiffAuDecoderTest`·`ReferenceDecodeTest` 47건 통과, sourcecheck 대상 3개 파일 위반 0건. 이 작업은 디코더가 뒤쪽 청크를 기다리지 않는 조건을 확인했으며, HTTP 수신 중 디코더 연결은 P18-08-d4-b에서 다룬다.
+
 ### 2026-12-11 P18-08-d3 — 미디어 응답의 수신 중 판독기
 
 `PageResources`의 `MediaRequestSource.StreamingAudioCallback`은 스풀을 사용하는 본문에 대해 MIME 타입, 비압축 길이(미지정이면 `-1`), `InputStream`을 전송 시작 시 전달한다. 다른 스레드의 판독기는 받은 부분을 바로 읽고 아직 바이트가 없으면 기다린다. 메모리에서 파일로 옮길 때와 성공 결과인 `MediaData`로 소유권을 넘길 때 판독 위치는 그대로다. 응답 잘림과 페이지 취소는 입력 오류로 판독기를 깨우며 미완성 파일을 지운다. 최종 `MediaData`를 해제하면 완료된 파일의 열린 원천도 닫힌다. 알려진 크기가 1 MiB 이하인 비압축 응답은 기존 메모리 캐시를 사용한다.

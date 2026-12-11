@@ -95,7 +95,8 @@ public final class AiffDecoder extends ByteAudioDecoder {
                 sound = body;
                 soundSize = Math.min(size, remaining);
             }
-            if (size > remaining) {
+            // COMM과 SSND 범위를 찾은 뒤에는 뒤쪽 청크를 기다리지 않는다.
+            if ((comm >= 0 && sound >= 0) || size > remaining) {
                 break;
             }
             pos = (int) (body + size + (size & 1));

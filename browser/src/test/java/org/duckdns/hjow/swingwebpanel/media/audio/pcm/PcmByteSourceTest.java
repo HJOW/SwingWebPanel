@@ -9,6 +9,7 @@ import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteAudioDecoder;
+import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSourceException;
 import org.duckdns.hjow.swingwebpanel.media.audio.FileByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.FloatPcmSource;
@@ -25,6 +26,52 @@ public final class PcmByteSourceTest {
 
     /** Creates the suite. / 시험 스위트를 만든다. */
     public PcmByteSourceTest() {
+    }
+
+    /**
+     * Opens WAV and AIFF with a known total size but no trailing chunks available yet.
+     * <p>전체 길이를 알지만 뒤쪽 청크는 아직 읽을 수 없는 WAV와 AIFF를 연다.
+     * @throws Exception if reading beyond the available bytes or decoding fails / 가용 범위 밖을 읽거나 디코딩에 실패하면
+     */
+    public void testContainersDoNotReadPastFirstAudioChunk() throws Exception {
+        byte[] pcm = {0x12, 0x34, 0x56, 0x78};
+        ByteAudioDecoder[] decoders = {new WavDecoder(), new AiffDecoder()};
+        byte[][] prefixes = {AudioKit.wav(1, 1, 8000, 16, pcm, -1), AudioKit.aiff(null, 1, 16, 8000, 2, pcm)};
+        // WAV와 AIFF는 첫 데이터 청크까지만 받아도 형식을 열고 그 안의 PCM을 읽을 수 있다.
+        for (int i = 0; i < decoders.length; i++) {
+            final ArrayByteSource prefix = new ArrayByteSource(prefixes[i]);
+            ByteSource pendingTail = new ByteSource() {
+                /** Includes a trailing chunk whose bytes are unavailable. / 아직 받지 않은 뒤쪽 청크까지 포함한 길이. */
+                public long length() {
+                    return prefix.length() + 16;
+                }
+
+                /** Reads only from the prefix. / 이미 받은 앞부분에서만 읽는다. */
+                public int get(long position) {
+                    return prefix.get(position);
+                }
+
+                /** Reads only a range inside the received bytes. / 받은 바이트 안의 범위만 읽는다. */
+                public int read(long position, byte[] target, int offset, int length) {
+                    Check.isTrue(position + length <= prefix.length(), "the decoder did not access the pending tail");
+                    return prefix.read(position, target, offset, length);
+                }
+
+                /** Closes the underlying reader. / 바탕 판독기를 닫는다. */
+                public void close() {
+                    prefix.close();
+                }
+            };
+            PcmSource expected = decoders[i].open(prefixes[i], DecodeLimits.DEFAULT);
+            PcmSource early = decoders[i].openSource(pendingTail, DecodeLimits.DEFAULT);
+            try {
+                Check.equal(2L, early.getFrameCount(), "frame count requires the headers through the first sound chunk");
+                comparePcm(expected, early, pcm.length);
+            } finally {
+                early.close();
+                expected.close();
+            }
+        }
     }
 
     /**

@@ -181,7 +181,8 @@ public final class WavDecoder extends ByteAudioDecoder {
                 }
                 dataLen = (size == 0 || size > remaining) ? remaining : size;
             }
-            if (size > remaining) {
+            // 형식과 첫 데이터 범위를 알면 뒤쪽 청크를 읽을 필요가 없다.
+            if ((fmt != null && dataStart >= 0) || size > remaining) {
                 break;
             }
             pos = (int) (body + size + (size & 1));
