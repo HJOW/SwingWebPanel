@@ -2,8 +2,8 @@ package org.duckdns.hjow.swingwebpanel.video.vp9;
 
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Profile 0 loop filtering for one unsegmented intra frame. / 세그먼트가 없는 Profile 0 인트라 화면의 루프 필터. */
-final class Vp9IntraLoopFilter {
+/** Profile 0 loop filtering for an unsegmented frame. / 세그먼트가 없는 Profile 0 화면의 루프 필터. */
+final class Vp9LoopFilter {
 
     /** Mode-info grid width. / 모드 정보 격자의 너비. */
     private final int columns;
@@ -11,14 +11,10 @@ final class Vp9IntraLoopFilter {
     private final int rows;
     /** Per-cell transform sizes and prediction block bounds. / 셀별 변환 크기와 예측 블록 범위. */
     private final Vp9BlockMode[] modes;
-    /** Maximum adjacent difference on either side of an edge. / 경계 양쪽에서 이웃한 표본의 차이 한도. */
-    private final int limit;
-    /** Maximum combined difference across an edge. / 경계를 가로지르는 표본 차이의 합산 한도. */
-    private final int boundaryLimit;
-    /** Threshold for high edge variance. / 경계 변동을 크게 판정하는 임계값. */
-    private final int highVariance;
-    /** Effective strength after applying the intra reference adjustment. / 인트라 참조 변화량을 적용한 필터 강도. */
-    private final int level;
+    /** Filter level by reference name and motion mode class. / 참조 이름과 움직임 모드 분류별 필터 강도. */
+    private final int[][] levels = new int[4][2];
+    /** Adjacent difference threshold by filter level. / 필터 강도별 이웃 표본 차이 임계값. */
+    private final int[] limits = new int[64];
     /** Scratch for the wide filter's simultaneous writes. / 넓은 필터 결과를 동시에 쓰기 위한 임시 공간. */
     private final byte[] filtered = new byte[14];
 
@@ -26,20 +22,26 @@ final class Vp9IntraLoopFilter {
      * @param header frame and filter parameters / 프레임 및 필터 매개변수
      * @param modes prediction block modes in raster order / 래스터 순서의 예측 블록 모드
      */
-    Vp9IntraLoopFilter(Vp9FrameHeader header, Vp9BlockMode[] modes) {
+    Vp9LoopFilter(Vp9FrameHeader header, Vp9BlockMode[] modes) {
         this.modes = modes;
         columns = (header.size.width + 7) >> 3;
         rows = (header.size.height + 7) >> 3;
-        int strength = header.filterLevel;
-        if (header.filterDeltasEnabled) { // 인트라 참조에 해당하는 강도 조정만 적용한다.
-            strength += header.filterReferenceDeltas[0] << (strength >> 5);
-        }
-        level = clip(strength, 0, 63);
         int sharpness = header.filterSharpness;
         int shift = sharpness > 4 ? 2 : sharpness > 0 ? 1 : 0;
-        limit = clip(level >> shift, 1, sharpness > 0 ? 9 - sharpness : 63);
-        boundaryLimit = 2 * (level + 2) + limit;
-        highVariance = level >> 4;
+        for (int level = 0; level < limits.length; level++) { // 각 강도의 선명도 임계값을 미리 계산한다.
+            limits[level] = clip(level >> shift, 1, sharpness > 0 ? 9 - sharpness : 63);
+        }
+        int offsetShift = header.filterLevel >> 5;
+        for (int ref = 0; ref < levels.length; ref++) { // 현재 참조와 움직임 유형에 따른 필터 강도를 계산한다.
+            for (int mode = 0; mode < 2; mode++) {
+                int level = header.filterLevel;
+                if (header.filterDeltasEnabled) {
+                    int modeOffset = ref == 0 ? 0 : header.filterModeDeltas[mode];
+                    level += (header.filterReferenceDeltas[ref] + modeOffset) << offsetShift;
+                }
+                levels[ref][mode] = clip(level, 0, 63);
+            }
+        }
     }
 
     /** Filters the sample planes in place in raster superblock order. / 슈퍼블록의 래스터 순서로 평면을 제자리에서 필터링한다.
@@ -48,9 +50,6 @@ final class Vp9IntraLoopFilter {
      * @throws MediaException if the decoding job was cancelled / 복호 작업이 취소되었으면
      */
     void apply(byte[][] planes, int[] strides) throws MediaException {
-        if (level == 0) {
-            return;
-        }
         for (int row = 0; row < rows; row += 8) { // 각 슈퍼블록 행에서 취소를 확인한다.
             if (Thread.currentThread().isInterrupted()) {
                 throw new MediaException(MediaException.Kind.CANCELLED, "VP9 deblocking was cancelled");
@@ -100,7 +99,8 @@ final class Vp9IntraLoopFilter {
                 if (horizontal && sub != 0 && (columns & edge & 1) != 0 && x + 8 >= columns * 8) {
                     txEdge = false;
                 }
-                if (blockEdge || txEdge) { // 경계의 변환 크기와 남은 색차 여백으로 필터 너비를 선택한다.
+                int level = levels[mode.first][mode.inter && mode.luma[3] != Vp9BlockMode.ZERO_MV ? 1 : 0];
+                if (level != 0 && (blockEdge || (txEdge && (!mode.inter || !mode.skip)))) {
                     int size = tx == 0 && edge % 8 == 0 ? 1 : Math.min(2, tx);
                     if (sub != 0 && size == 2 && (line >> 3) == acrossCells - 1) {
                         size = 1;
@@ -108,7 +108,7 @@ final class Vp9IntraLoopFilter {
                     int start = (y >> sub) * stride + (x >> sub);
                     int pitch = horizontal ? 1 : stride;
                     for (int i = 0; i < 4; i++) { // 같은 경계 구간의 각 표본을 독립적으로 필터링한다.
-                        filter(plane, start + i * pitch, step, size);
+                        filter(plane, start + i * pitch, step, size, level);
                     }
                 }
             }
@@ -120,8 +120,12 @@ final class Vp9IntraLoopFilter {
      * @param at position of the first sample beyond the boundary / 경계를 지난 첫 표본의 위치
      * @param step distance between perpendicular samples / 경계에 수직인 표본 사이의 거리
      * @param size maximum filter size index / 최대 필터 크기 번호
+     * @param level effective strength for this edge / 이 경계에 적용할 강도
      */
-    private void filter(byte[] plane, int at, int step, int size) {
+    private void filter(byte[] plane, int at, int step, int size, int level) {
+        int limit = limits[level];
+        int boundaryLimit = 2 * (level + 2) + limit;
+        int highVariance = level >> 4;
         int p0 = plane[at - step] & 255;
         int q0 = plane[at] & 255;
         int p1 = plane[at - step * 2] & 255;

@@ -123,6 +123,22 @@ final class Vp9FrameHeader {
      * @throws MediaException for invalid or unsupported data / 잘못되었거나 미지원 데이터이면
      */
     static Vp9FrameHeader parse(byte[] data, int start, int end, Size[] references, DecodeLimits limits) throws MediaException {
+        return parse(data, start, end, references, limits, null);
+    }
+
+    /** Parses the header using previous filter offsets when this frame keeps persistent state.
+     * 프레임이 상태를 유지하면 이전 필터 오프셋을 사용해 헤더를 읽는다.
+     * @param data packet containing the frame / 프레임을 가진 패킷
+     * @param start frame start / 프레임 시작
+     * @param end exclusive frame end / 프레임 끝(미포함)
+     * @param references sizes of eight previously accepted reference slots / 전에 수락한 8개 참조 슬롯의 크기
+     * @param limits picture limits / 화면 크기 제한
+     * @param previous last successfully decoded frame header or null / 마지막 복호 성공 프레임 헤더 또는 null
+     * @return parsed header / 분석한 헤더
+     * @throws MediaException for invalid or unsupported data / 잘못되었거나 미지원 데이터이면
+     */
+    static Vp9FrameHeader parse(byte[] data, int start, int end, Size[] references, DecodeLimits limits, Vp9FrameHeader previous)
+            throws MediaException {
         Vp9FrameHeader header = new Vp9FrameHeader();
         Vp9Bits bits = new Vp9Bits(data, start, end);
         if (bits.read(2) != 2) {
@@ -152,6 +168,10 @@ final class Vp9FrameHeader {
         header.refreshContext = !header.errorResilient && bits.flag();
         header.parallelContext = header.errorResilient || bits.flag();
         header.contextIndex = bits.read(2);
+        if (previous != null && !header.intra && !header.errorResilient) { // 독립적이지 않은 프레임은 필터 변화량을 상속한다.
+            System.arraycopy(previous.filterReferenceDeltas, 0, header.filterReferenceDeltas, 0, header.filterReferenceDeltas.length);
+            System.arraycopy(previous.filterModeDeltas, 0, header.filterModeDeltas, 0, header.filterModeDeltas.length);
+        }
         header.loopFilter(bits);
         header.quantization(bits);
         header.segmented = segmentation(bits);

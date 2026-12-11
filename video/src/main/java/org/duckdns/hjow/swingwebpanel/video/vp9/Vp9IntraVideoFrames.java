@@ -33,7 +33,7 @@ public final class Vp9IntraVideoFrames {
     public static BufferedImage decode(byte[] data, DecodeLimits limits) throws MediaException {
         Vp9FrameHeader header = header(data, limits);
         Vp9CompressedHeader state = Vp9CompressedHeader.parse(data, header, Vp9DefaultProbabilities.newContext());
-        Vp9IntraFrame frame = Vp9IntraFrame.decode(data, header, state);
+        Vp9Picture frame = Vp9Picture.decode(data, header, state);
         return display(frame, header);
     }
 
@@ -62,7 +62,7 @@ public final class Vp9IntraVideoFrames {
      * @return display RGB image / 표시 RGB 이미지
      * @throws MediaException if the task is cancelled / 작업이 취소되면
      */
-    private static BufferedImage display(Vp9IntraFrame frame, Vp9FrameHeader header) throws MediaException {
+    private static BufferedImage display(Vp9Picture frame, Vp9FrameHeader header) throws MediaException {
         int width = header.size.width;
         int height = header.size.height;
         int[] pixels = new int[width * height];

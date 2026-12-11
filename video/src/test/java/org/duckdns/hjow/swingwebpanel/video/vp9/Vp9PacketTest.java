@@ -447,7 +447,11 @@ public final class Vp9PacketTest {
             Vp9FrameHeader frame = header(packet, new Vp9FrameHeader.Size[8]);
             Vp9CompressedHeader compressed = Vp9CompressedHeader.parse(packet, frame, Vp9DefaultProbabilities.newContext());
             final int[] seen = new int[4];
-            Vp9IntraTile.decode(packet, frame, compressed, new Vp9IntraTile.TransformReceiver() {
+            Vp9VideoTile.decode(packet, frame, compressed, new Vp9VideoTile.TransformReceiver() {
+                public void predictInter(int row, int column, int width, int height, Vp9BlockMode mode) {
+                    throw new AssertionError("intra fixture contains an inter block");
+                }
+
                 public void transform(int plane, int x, int y, int size, int prediction, boolean notOnRight, Vp9TransformCoefficients.Type type,
                         Vp9TransformCoefficients residual) {
                     seen[plane]++;
@@ -455,16 +459,20 @@ public final class Vp9PacketTest {
                         seen[3]++;
                     }
                 }
-            });
+            }, null);
             Check.isTrue(seen[0] > 0 && seen[1] > 0 && seen[2] > 0, "all planes have transforms");
             Check.isTrue(seen[3] > 0, "key frame has nonzero residuals");
             frame.tileEnds[0] = frame.tileStarts[0] + 1;
             try {
-                Vp9IntraTile.decode(packet, frame, compressed, new Vp9IntraTile.TransformReceiver() {
+                Vp9VideoTile.decode(packet, frame, compressed, new Vp9VideoTile.TransformReceiver() {
+                    public void predictInter(int row, int column, int width, int height, Vp9BlockMode mode) {
+                        throw new AssertionError("intra fixture contains an inter block");
+                    }
+
                     public void transform(int plane, int x, int y, int size, int prediction, boolean notOnRight, Vp9TransformCoefficients.Type type,
                             Vp9TransformCoefficients residual) {
                     }
-                });
+                }, null);
                 throw new AssertionError("truncated tile accepted");
             } catch (MediaException error) {
                 Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "truncated coefficient data");
@@ -497,6 +505,46 @@ public final class Vp9PacketTest {
         checkIntraPixels(fixture("vp9-filter-odd-grid.webm"), fixture("vp9-filter-odd-grid.yuv"), new int[] { 0, 1 }, false, true);
     }
 
+    /** Compares inter frame sequences and reference updates with libvpx. / 인터 프레임 시퀀스와 참조 갱신 결과를 libvpx와 비교한다.
+     * @throws Exception if reconstructed samples differ / 복원 표본이 다르면
+     */
+    public void testInterFramePixels() throws Exception {
+        byte[] data = fixture();
+        byte[] expected = fixture("vp9-seek.yuv");
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
+        Vp9FrameHeader.Size[] sizes = new Vp9FrameHeader.Size[8];
+        Vp9Picture[] pictures = new Vp9Picture[sizes.length];
+        byte[][] contexts = new byte[4][];
+        Vp9FrameHeader previous = null;
+        Vp9BlockMode[] prior = null;
+        int offset = 0;
+        for (int i = 0; i < track.getFrameCount(); i++) { // 실제 순서로 프레임별 확률과 참조를 갱신한다.
+            byte[] packet = payload(data, track, i);
+            Vp9FrameHeader frame = Vp9FrameHeader.parse(packet, 0, packet.length, sizes, DecodeLimits.DEFAULT, previous);
+            if (frame.key) {
+                byte[] defaults = Vp9DefaultProbabilities.newContext();
+                Arrays.fill(contexts, defaults);
+            }
+            Check.isTrue(frame.parallelContext, "parallel probability context");
+            int contextIndex = frame.intra ? 0 : frame.contextIndex;
+            Vp9CompressedHeader compressed = Vp9CompressedHeader.parse(packet, frame, contexts[contextIndex]);
+            Vp9Picture decoded = Vp9Picture.decode(packet, frame, compressed, pictures, prior);
+            offset = checkPlanes(decoded, expected, offset, i);
+            frame.refreshReferences(sizes);
+            for (int j = 0; j < pictures.length; j++) { // 갱신 마스크에 해당하는 참조 화면을 저장한다.
+                if ((frame.refreshMask & 1 << j) != 0) {
+                    pictures[j] = decoded;
+                }
+            }
+            if (frame.refreshContext) {
+                contexts[contextIndex] = compressed.probabilities;
+            }
+            prior = frame.intra ? null : decoded.modes;
+            previous = frame;
+        }
+        Check.equal(expected.length, offset, "all inter reference samples were compared");
+    }
+
     /** Compares two independently reconstructed key frames in a WebM fixture. / WebM 시험 자료의 키 프레임 두 개를 독립 복호 결과와 비교한다.
      * @param data WebM data / WebM 데이터
      * @param expected contiguous expected YUV planes / 연속된 YUV 평면 예상 결과
@@ -513,22 +561,34 @@ public final class Vp9PacketTest {
             Vp9FrameHeader frame = header(packet, new Vp9FrameHeader.Size[8]);
             Check.isTrue(frame.lossless == lossless && frame.key && (frame.filterLevel > 0) == filtered, "expected key-frame coding");
             Vp9CompressedHeader compressed = Vp9CompressedHeader.parse(packet, frame, Vp9DefaultProbabilities.newContext());
-            Vp9IntraFrame decoded = Vp9IntraFrame.decode(packet, frame, compressed);
-            for (int plane = 0; plane < 3; plane++) { // 휘도와 색차 표본을 원본 순서로 대조한다.
-                int width = plane == 0 ? frame.size.width : (frame.size.width + 1) / 2;
-                int height = plane == 0 ? frame.size.height : (frame.size.height + 1) / 2;
-                for (int y = 0; y < height; y++) { // 각 평면의 실제 높이까지만 비교한다.
-                    for (int x = 0; x < width; x++) { // 행 간격을 적용해 패딩 밖의 표본만 비교한다.
-                        byte actual = decoded.samples[plane][y * decoded.strides[plane] + x];
-                        byte reference = expected[offset++];
-                        if (reference != actual) {
-                            Check.equal(reference & 255, actual & 255, "frame " + i + ", plane " + plane + ", sample " + x + "," + y);
-                        }
+            Vp9Picture decoded = Vp9Picture.decode(packet, frame, compressed);
+            offset = checkPlanes(decoded, expected, offset, i);
+        }
+        Check.equal(expected.length, offset, "all reference samples were compared");
+    }
+
+    /** Compares the coded samples of a frame with contiguous reference planes. / 프레임의 부호화 표본을 연속 참조 평면으로 비교한다.
+     * @param decoded reconstructed planes / 복원한 평면
+     * @param expected raw reference frames / 원시 참조 프레임
+     * @param offset start position in the reference / 참조의 시작 위치
+     * @param frame unit number for diagnostics / 진단에 쓰는 프레임 번호
+     * @return next reference position / 다음 참조 위치
+     */
+    private static int checkPlanes(Vp9Picture decoded, byte[] expected, int offset, int frame) {
+        for (int plane = 0; plane < 3; plane++) { // 휘도와 색차 표본을 원본 순서로 대조한다.
+            int width = plane == 0 ? decoded.size.width : (decoded.size.width + 1) / 2;
+            int height = plane == 0 ? decoded.size.height : (decoded.size.height + 1) / 2;
+            for (int y = 0; y < height; y++) { // 각 평면의 실제 높이까지만 비교한다.
+                for (int x = 0; x < width; x++) { // 행 간격을 적용해 패딩 밖의 표본만 비교한다.
+                    byte actual = decoded.samples[plane][y * decoded.strides[plane] + x];
+                    byte reference = expected[offset++];
+                    if (reference != actual) {
+                        Check.equal(reference & 255, actual & 255, "frame " + frame + ", plane " + plane + ", sample " + x + "," + y);
                     }
                 }
             }
         }
-        Check.equal(expected.length, offset, "all reference samples were compared");
+        return offset;
     }
 
     /** Reads one coefficient after a specific arithmetic code prefix.

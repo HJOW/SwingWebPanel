@@ -4,22 +4,32 @@ import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
 /**
- * Decodes mode and quantized residual syntax for a single unsegmented intra tile in Profile 0.
+ * Decodes mode, motion and quantized residual syntax for a single unsegmented tile in Profile 0.
  * A transform receiver handles reconstruction after the syntax is read.
  * <p>
- * Profile 0에서 세그먼트가 없는 인트라 단일 타일의 모드와 양자화 잔차 구문을 복호한다.
+ * Profile 0에서 세그먼트가 없는 단일 타일의 모드, 움직임 벡터와 양자화 잔차 구문을 복호한다.
  * 구문을 읽은 뒤에는 변환 수신기가 화면을 복원한다.
  */
-final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
+final class Vp9VideoTile implements Vp9TilePartitions.BlockReader {
 
     /** Receives one transform block in prediction order. / 예측 순서로 변환 블록 하나를 받는다. */
     interface TransformReceiver {
+        /** Predicts an inter block before applying its residuals. / 잔차를 적용하기 전에 인터 블록을 예측한다.
+         * @param row mode-info row / 모드 정보 행
+         * @param column mode-info column / 모드 정보 열
+         * @param width coded block width / 부호화 블록 너비
+         * @param height coded block height / 부호화 블록 높이
+         * @param mode decoded block mode and vectors / 복호한 블록 모드와 벡터
+         * @throws MediaException if prediction fails / 예측에 실패하면
+         */
+        void predictInter(int row, int column, int width, int height, Vp9BlockMode mode) throws MediaException;
+
         /** Receives the transform data and prediction mode. / 변환 데이터와 예측 모드를 받는다.
          * @param plane luma, U or V (0, 1, 2) / 휘도·U·V(0, 1, 2)
          * @param x horizontal sample coordinate / 가로 표본 좌표
          * @param y vertical sample coordinate / 세로 표본 좌표
          * @param size transform size in samples / 표본 단위 변환 크기
-         * @param prediction luma or chroma prediction mode / 휘도 또는 색차 예측 모드
+         * @param prediction luma or chroma intra mode, or -1 for an existing inter prediction / 휘도·색차 인트라 모드 또는 인터 예측이 있으면 -1
          * @param notOnRight whether the transform is not on the block's right edge / 변환이 블록 오른쪽 끝에 있지 않은지 여부
          * @param type transform type / 변환 종류
          * @param residual quantized coefficients, or null if skipped / 양자화 계수 또는 스킵이면 null
@@ -59,6 +69,12 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
     private final Vp9CompressedHeader compressed;
     /** Recipient of transforms. / 변환을 받는 쪽. */
     private final TransformReceiver receiver;
+    /** Current frame header. / 현재 프레임 헤더. */
+    private final Vp9FrameHeader frame;
+    /** Inter reference selector for this tile. / 이 타일의 인터 참조 선택기. */
+    private final Vp9InterReferences references;
+    /** Motion vector predictor operating on the tile's mode grid. / 타일 모드 격자의 움직임 벡터 예측기. */
+    private final Vp9MotionCandidates candidates;
 
     /** Allocates one tile's contexts after the caller checks its header.
      * 호출자가 헤더를 확인한 뒤 타일 한 개의 문맥을 할당한다.
@@ -66,8 +82,11 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
      * @param input tile entropy reader / 타일 엔트로피 판독기
      * @param compressed compressed frame header / 압축 프레임 헤더
      * @param receiver recipient of transforms / 변환을 받는 객체
+     * @param previous previous block mode grid, when applicable / 적용할 경우 이전 블록 모드 격자
      */
-    private Vp9IntraTile(Vp9FrameHeader frame, Vp9BoolDecoder input, Vp9CompressedHeader compressed, TransformReceiver receiver) {
+    private Vp9VideoTile(Vp9FrameHeader frame, Vp9BoolDecoder input, Vp9CompressedHeader compressed, TransformReceiver receiver,
+            Vp9BlockMode[] previous) {
+        this.frame = frame;
         this.input = input;
         this.compressed = compressed;
         this.receiver = receiver;
@@ -79,24 +98,28 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
         above[0] = new boolean[padded * 2];
         above[1] = new boolean[padded];
         above[2] = new boolean[padded];
-        syntax = new Vp9TileSyntax(input, true, compressed.probabilities);
+        syntax = new Vp9TileSyntax(input, frame.intra, compressed.probabilities);
+        references = frame.intra ? null : new Vp9InterReferences(frame, compressed.referenceMode);
+        candidates = frame.intra ? null : new Vp9MotionCandidates(frame, modes, previous);
     }
 
-    /** Reads one full intra tile through its padding bits. / 인트라 타일 하나를 패딩 비트까지 읽는다.
+    /** Reads one full tile through its padding bits. / 타일 하나를 패딩 비트까지 읽는다.
      * @param packet encoded packet holding the frame / 프레임을 담은 부호화 패킷
      * @param frame the uncompressed header / 비압축 헤더
      * @param compressed the compressed frame header / 압축 프레임 헤더
      * @param receiver recipient of transforms / 변환을 받는 객체
+     * @param previous previous block mode grid, when applicable / 적용할 경우 이전 블록 모드 격자
      * @return modes in raster order on the frame's 8×8 grid / 프레임 8×8 격자의 래스터 순서 모드
-     * @throws MediaException if the frame cannot be read by this intra path / 인트라 경로에서 프레임을 읽을 수 없으면
+     * @throws MediaException if the tile cannot be decoded / 타일을 복호할 수 없으면
      */
-    static Vp9BlockMode[] decode(byte[] packet, Vp9FrameHeader frame, Vp9CompressedHeader compressed, TransformReceiver receiver)
+    static Vp9BlockMode[] decode(byte[] packet, Vp9FrameHeader frame, Vp9CompressedHeader compressed, TransformReceiver receiver,
+            Vp9BlockMode[] previous)
             throws MediaException {
-        if (!frame.intra || frame.segmented || frame.tileStarts.length != 1) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "the VP9 intra path requires one unsegmented tile");
+        if (frame.segmented || frame.tileStarts.length != 1) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 reconstruction requires one unsegmented tile");
         }
         Vp9BoolDecoder input = new Vp9BoolDecoder(packet, frame.tileStarts[0], frame.tileEnds[0]);
-        Vp9IntraTile tile = new Vp9IntraTile(frame, input, compressed, receiver);
+        Vp9VideoTile tile = new Vp9VideoTile(frame, input, compressed, receiver, previous);
         Vp9TilePartitions partitions = new Vp9TilePartitions(frame.size.width, frame.size.height);
         partitions.walk(0, tile.rows, 0, tile.columns, tile.syntax, tile);
         input.finish();
@@ -115,7 +138,13 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
         Vp9BlockMode upper = row == 0 ? null : modes[index - columns];
         Vp9BlockMode side = column == 0 ? null : modes[index - 1];
         Vp9BlockMode mode = Vp9BlockMode.readFlags(syntax, width, height, compressed.transformMode, upper, side);
-        mode.readIntra(syntax, width, height, upper, side);
+        if (mode.inter) {
+            references.read(syntax, mode, upper, side);
+            readInter(row, column, width, height, mode, upper, side);
+            receiver.predictInter(row, column, width, height, mode);
+        } else {
+            mode.readIntra(syntax, width, height, upper, side);
+        }
         int w = mode.width;
         int h = mode.height;
         int endColumn = Math.min(columns, column + w / 8);
@@ -126,6 +155,60 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
         readPlane(0, row * 2, column * 2, w / 4, h / 4, mode);
         readPlane(1, row, column, w / 8, h / 8, mode);
         readPlane(2, row, column, w / 8, h / 8, mode);
+    }
+
+    /** Reads inter prediction modes, interpolation and the referenced vectors. / 인터 예측 모드, 보간 필터와 해당 참조 벡터를 읽는다.
+     * @param row mode-info row / 모드 정보 행
+     * @param column mode-info column / 모드 정보 열
+     * @param width coded block width / 부호화 블록 너비
+     * @param height coded block height / 부호화 블록 높이
+     * @param mode current inter block / 현재 인터 블록
+     * @param above upper block or null / 위쪽 블록 또는 null
+     * @param left left block or null / 왼쪽 블록 또는 null
+     * @throws MediaException when an inter symbol cannot be read / 인터 심볼을 읽을 수 없으면
+     */
+    private void readInter(int row, int column, int width, int height, Vp9BlockMode mode, Vp9BlockMode above, Vp9BlockMode left)
+            throws MediaException {
+        int refs = mode.second == 0 ? 1 : 2;
+        Vp9MotionCandidates.Selection[] normal = new Vp9MotionCandidates.Selection[refs];
+        normal[0] = candidates.find(row, column, width, height, mode.first, -1);
+        if (refs == 2) {
+            normal[1] = candidates.find(row, column, width, height, mode.second, -1);
+        }
+        boolean small = width < 8 || height < 8;
+        int context = normal[0].context;
+        int fullMode = small ? -1 : syntax.interMode(context);
+        mode.filter = frame.switchableFilter ? syntax.interpolation(above, left) : frame.interpolationFilter;
+        int w = Math.min(2, width / 4);
+        int h = Math.min(2, height / 4);
+        mode.motion = new Vp9MotionVector[refs][4];
+        for (int y = 0; y < 2; y += h) { // 서브블록마다 모드와 움직임 벡터를 한 번 읽는다.
+            for (int x = 0; x < 2; x += w) {
+                int sub = 2 * y + x;
+                int code = small ? syntax.interMode(context) : fullMode;
+                for (int ref = 0; ref < refs; ref++) { // 참조마다 최근접·차선 또는 명시 벡터를 선택한다.
+                    Vp9MotionCandidates.Selection pair = normal[ref];
+                    if (small && (code == Vp9BlockMode.NEAREST || code == Vp9BlockMode.NEAR)) {
+                        Vp9MotionCandidates.Selection outside = candidates.find(row, column, width, height, ref == 0 ? mode.first : mode.second, sub);
+                        pair = Vp9MotionCandidates.forSubblock(outside, mode.motion[ref], sub);
+                    }
+                    Vp9MotionVector value;
+                    if (code == Vp9BlockMode.NEW_MV) {
+                        value = Vp9MotionVector.read(input, compressed.probabilities, pair.vectors[0], frame.highPrecision);
+                    } else if (code == Vp9BlockMode.ZERO_MV) {
+                        value = Vp9MotionVector.ZERO;
+                    } else {
+                        value = pair.vectors[code - Vp9BlockMode.NEAREST];
+                    }
+                    for (int r = y; r < y + h; r++) { // 선택 벡터를 이 서브블록이 덮는 범위에 기록한다.
+                        Arrays.fill(mode.motion[ref], r * 2 + x, r * 2 + x + w, value);
+                    }
+                }
+                for (int r = y; r < y + h; r++) { // 가장 오른쪽 아래 모드도 이웃 문맥 계산에 보관한다.
+                    Arrays.fill(mode.luma, r * 2 + x, r * 2 + x + w, code);
+                }
+            }
+        }
     }
 
     /** Reads transforms in raster order within one plane of the leaf. / 잎의 한 색면에서 래스터 순서로 변환을 읽는다.
@@ -151,13 +234,13 @@ final class Vp9IntraTile implements Vp9TilePartitions.BlockReader {
                 int leftOffset = atY & (left[plane].length - 1);
                 boolean nonzero = false;
                 if (atX < planeColumns && atY < planeRows) {
-                    int prediction = chroma ? mode.chroma : mode.luma[(y & 1) * 2 + (x & 1)];
-                    Vp9TransformCoefficients.Type type = chroma || lossless || tx == 3 ? TYPES[0] : TYPES[prediction];
+                    int prediction = mode.inter ? -1 : chroma ? mode.chroma : mode.luma[(y & 1) * 2 + (x & 1)];
+                    Vp9TransformCoefficients.Type type = mode.inter || chroma || lossless || tx == 3 ? TYPES[0] : TYPES[prediction];
                     Vp9TransformCoefficients residual = null;
                     if (!mode.skip) {
                         int context = (any(above[plane], atX, Math.min(units, planeColumns - atX)) ? 1 : 0)
                                 + (any(left[plane], leftOffset, Math.min(units, planeRows - atY)) ? 1 : 0);
-                        residual = Vp9TransformCoefficients.read(input, compressed.probabilities, tx, type, chroma, false, context);
+                        residual = Vp9TransformCoefficients.read(input, compressed.probabilities, tx, type, chroma, mode.inter, context);
                         nonzero = residual.end > 0;
                     }
                     receiver.transform(plane, atX * 4, atY * 4, units * 4, prediction, x + units < width, type, residual);
