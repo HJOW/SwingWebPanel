@@ -3,7 +3,12 @@ package org.duckdns.hjow.swingwebpanel;
 import java.awt.Graphics2D;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.Collection;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -460,5 +465,153 @@ public class MixedDocumentsIntegrationTest {
         Check.equal("50x20", session("embed"), "the embed keeps its size");
         awaitPixel(25, 102, 0xF4F4F4, "the embed shows the notice of an unsupported plug-in");
         awaitPixel(25, 142, 0xF4F4F4, "an object without fallback content shows the notice of an unsupported plug-in");
+    }
+
+    /** Encodes a solid test image with the given natural dimensions. / 지정한 고유 치수로 단색 시험 이미지를 인코딩한다.
+     * @param width natural image width / 이미지 고유 너비
+     * @param height natural image height / 이미지 고유 높이
+     * @param rgb sample color / 화소 색
+     * @return the image response / 이미지 응답
+     * @throws IOException if PNG encoding fails / PNG 인코딩에 실패하면 */
+    private static TestHttpServer.Response objectBitmap(int width, int height, int rgb) throws IOException {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D painter = image.createGraphics();
+        try {
+            painter.setColor(new java.awt.Color(rgb));
+            painter.fillRect(0, 0, width, height);
+        } finally {
+            painter.dispose();
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        Check.isTrue(ImageIO.write(image, "png", bytes), "PNG test writer is available");
+        return new TestHttpServer.Response(200).bytes("image/png", bytes.toByteArray()).header("Cache-Control", "no-store");
+    }
+
+    /** Checks pending fallback, intrinsic dimensions and CSS-sized flex and grid items with JavaScript disabled.
+     * <p>JavaScript를 끈 상태에서 대기 중인 대체 콘텐츠, 고유 치수 및 CSS 크기의 플렉스·그리드 항목을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testObjectImagesAndFallbackWithoutJavaScript() throws Exception {
+        final CountDownLatch naturalRequested = new CountDownLatch(1);
+        final CountDownLatch sendImage = new CountDownLatch(1);
+        final TestHttpServer.Response natural = objectBitmap(25, 12, 0x00ff00);
+        server.route("/natural.png", new TestHttpServer.Handler() {
+            /** Sends the natural-size image after the pending fallback is checked. / 대기 중 대체 내용 확인 후 고유 크기의 이미지를 보낸다.
+             * @param request received request / 받은 요청
+             * @return delayed image / 지연된 이미지
+             * @throws Exception if interrupted / 인터럽트 시 */
+            public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                naturalRequested.countDown();
+                sendImage.await(20, TimeUnit.SECONDS);
+                return natural;
+            }
+        });
+        server.routeFixed("/styled.png", objectBitmap(8, 4, 0xff0000));
+        server.routeFixed("/broken-object", new TestHttpServer.Response(404).text("text/plain", "missing"));
+        panel.setJavascriptEnabled(false);
+        String html = "<!doctype html><body style='margin:0;background:white'>"
+                + "<style>.fallback{display:block;width:70px;height:25px;background:#ffff00}</style>"
+                + "<object data='natural.png' style='position:absolute;left:10px;top:10px'><span class='fallback'></span></object>"
+                + "<div style='display:flex;position:absolute;left:100px;top:10px'>"
+                + "<object data='/styled.png' type='image/png' typemustmatch width='60' height='20' style='width:45px'>"
+                + "<span class='fallback'></span></object></div>"
+                + "<div style='display:grid;position:absolute;left:160px;top:10px'>"
+                + "<object data='/styled.png' style='width:32px;height:16px'><span class='fallback'></span></object></div>"
+                + "<object data='/broken-object' style='position:absolute;left:10px;top:65px'><span class='fallback'></span></object>"
+                + "<object data='/hidden-object' style='display:none'><span class='fallback'></span></object>";
+        try {
+            open("/object-images", "text/html", html);
+            Check.isTrue(naturalRequested.await(10, TimeUnit.SECONDS), "natural image request started");
+            awaitPixel(50, 15, 0xffff00, "fallback is visible while the bitmap is held back");
+            Check.equal(1, server.count("/natural.png"), "one request for the pending relative source");
+            sendImage.countDown();
+            awaitPixel(34, 21, 0x00ff00, "last pixel at the intrinsic width and height");
+            awaitPixel(35, 21, 0xffffff, "outside the intrinsic width and no painted fallback");
+            awaitPixel(34, 22, 0xffffff, "outside the intrinsic height");
+            awaitPixel(144, 29, 0xff0000, "CSS width and HTML height size the flex item bitmap");
+            awaitPixel(145, 29, 0xffffff, "author CSS wins over the HTML width hint");
+            awaitPixel(191, 25, 0xff0000, "grid item displays the bitmap in its authored size");
+            awaitPixel(192, 25, 0xffffff, "outside grid item bitmap");
+            awaitPixel(50, 70, 0xffff00, "HTTP failure leaves fallback visible");
+            Check.equal(1, server.count("/natural.png"), "repaint and relayout keep the document's decoded image");
+            Check.equal(1, server.count("/broken-object"), "failed object request finishes once");
+            Check.equal(0, server.count("/hidden-object"), "unrendered object makes no request");
+            Check.equal(html, panel.getContent(), "the original fallback markup remains in page source");
+        } finally {
+            sendImage.countDown();
+        }
+    }
+
+    /** Checks that a superseded object download cannot replace the current picture or fallback.
+     * <p>이전 object 다운로드가 현재 그림이나 대체 콘텐츠를 덮어쓸 수 없는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testObjectDataAndTypeChangeDuringDownload() throws Exception {
+        final CountDownLatch firstRequested = new CountDownLatch(1);
+        final CountDownLatch sendFirst = new CountDownLatch(1);
+        final CountDownLatch newRequests = new CountDownLatch(2);
+        final TestHttpServer.Response first = objectBitmap(15, 15, 0xff0000);
+        server.route("/old-object", new TestHttpServer.Handler() {
+            /** Waits until the DOM is changed before returning the first picture. / DOM 변경 뒤에 첫 그림을 반환한다.
+             * @param request received request / 받은 요청
+             * @return original picture / 원래 그림
+             * @throws Exception if interrupted / 인터럽트 시 */
+            public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                firstRequested.countDown();
+                sendFirst.await(20, TimeUnit.SECONDS);
+                return first;
+            }
+        });
+        final TestHttpServer.Response next = objectBitmap(15, 15, 0x0000ff);
+        server.route("/new-object", new TestHttpServer.Handler() {
+            /** Records each reevaluation of the second picture. / 두 번째 그림을 다시 판정할 때마다 기록한다.
+             * @param request received request / 받은 요청
+             * @return second picture / 두 번째 그림 */
+            public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                newRequests.countDown();
+                return next;
+            }
+        });
+        String html = "<!doctype html><body style='margin:0;background:white'>"
+                + "<object id='picture' data='/old-object' style='position:absolute;left:10px;top:10px'>"
+                + "<span id='original' style='display:block;width:45px;height:20px;background:#ffff00'></span></object>"
+                + "<div id='button' style='position:absolute;left:100px;top:10px;width:25px;height:15px;background:#00ff00'></div>"
+                + REPORT + "<script>var pic=document.getElementById('picture'), stage=0;"
+                + "document.getElementById('button').onclick=function(){stage++;"
+                + "if(stage===1)pic.setAttribute('data','/new-object');"
+                + "if(stage===2){pic.setAttribute('type','image/gif');pic.setAttribute('typemustmatch','');}"
+                + "if(stage===3)pic.remove();put('object-stage-'+stage, !!document.getElementById('original'));};</script>";
+        try {
+            open("/changing-object", "text/html", html);
+            Check.isTrue(firstRequested.await(10, TimeUnit.SECONDS), "original request started");
+            awaitPixel(106, 15, 0x00ff00, "click target was published");
+            awaitPixel(15, 15, 0xffff00, "initial fallback is visible");
+            clickObjectControl();
+            Check.equal("true", await("object-stage-1"), "changing data keeps the original fallback node");
+            awaitPixel(15, 15, 0x0000ff, "new URL supplies the displayed image");
+            clickObjectControl();
+            Check.equal("true", await("object-stage-2"), "fallback node remains after a type mutation");
+            Check.isTrue(newRequests.await(10, TimeUnit.SECONDS), "matching mode change requested a new response");
+            awaitPixel(15, 15, 0xffff00, "required type mismatch restores fallback");
+            sendFirst.countDown();
+            clickObjectControl();
+            Check.equal("false", await("object-stage-3"), "removing the object detaches its fallback subtree");
+            awaitPixel(15, 15, 0xffffff, "removed picture and fallback do not paint");
+            Check.equal(1, server.count("/old-object"), "superseded URL does not restart");
+            Check.equal(2, server.count("/new-object"), "different matching mode reevaluates a no-store response");
+            Check.isNull(session("error"), "object mutations raised no script error");
+        } finally {
+            sendFirst.countDown();
+        }
+    }
+
+    /** Clicks the control used by the object mutation test. / object 변경 시험의 컨트롤을 클릭한다.
+     * @throws Exception when event delivery fails / 이벤트 전달에 실패하면 */
+    private void clickObjectControl() throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Dispatches the click on the EDT. / 클릭을 EDT에 전달한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 106, 15,
+                        1, false, MouseEvent.BUTTON1));
+            }
+        });
     }
 }

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-21-a2 object 비트맵과 대체 콘텐츠 표시 (2026-12-12) ===
+현재 작업 번호: P35-21-a 완료. 사용자 요청으로 현재 작업 단위 커밋 후 목표 일시 중지.
+완료한 내용: 배치와 그리기가 같은 비트맵을 사용한다. 고유 크기, HTML 크기와 작성자 CSS, 응답 대기·실패의 대체 콘텐츠를 연결했다. data·type 변경과 DOM 제거 후 이전 요청이 화면의 콘텐츠를 바꾸지 않는다.
+변경 파일: ObjectImageSource, PageResources, ImageReplacedResolver, BoxBuilder, Replaced, DisplayListBuilder, MixedDocumentsIntegrationTest, 계획·기능 표·구조·진행 문서.
+검증 결과: JRE 6u45 배치·렌더링·Swing·리소스 915건 통과, 실패·건너뜀 0건. 변경 Java 파일 7개 규칙 위반 0건. 비디오 완료 커밋 8c02cf34의 별도 전체 Maven verify 5,293건 통과.
+미해결 사항: object 중첩 문서와 해당 스크립트 접근·이벤트·이미지 맵은 남아 있다. 다른 부분 구현 항목은 기능 표에 유지한다.
+다음 작업 번호: P35-21-b.
+
 === P35-21-a1 object 이미지 요청과 응답 유형 (2026-12-12) ===
 현재 작업 번호: P35-21-a1 완료.
 완료한 내용: object 이미지 로드를 img와 분리하고 object-src 및 리디렉션에 같은 정책을 적용한다. 응답 MIME, 누락 시 유형 추정, 선언 타입과 typemustmatch를 처리한다.
@@ -3851,6 +3859,13 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-21-a2 object 이미지와 대체 콘텐츠의 실제 표시
+
+- `ObjectImageSource`를 거쳐 페이지별 `PageResources`의 비트맵을 고른다. 일반·플렉스·그리드 배치는 비트맵이 준비되면 그리기와 같은 스냅샷 및 고유 크기를 쓰고, 대기·실패 중에는 원래 대체 자식을 배치한다. 자식은 DOM에 남는다. 기존 플러그인 안내는 사용할 이미지와 대체 자식이 없는 경우에 보인다.
+- `MixedDocumentsIntegrationTest`에서 JavaScript를 끄고 고유 치수, 작성자 CSS의 너비, HTML 높이 힌트와 대체 자식의 실제 화소를 확인했다. 또 느린 URL을 교체하고 `type`과 `typemustmatch`를 바꾸면서 현재 비트맵에서 원래 대체 자식으로 돌아오고 제거 뒤에는 그리지 않는 것을 확인했다. 로딩 목적과 실패·캐시는 `PageResourcesTest`에서 검증한다.
+- `javac -encoding UTF-8 -source 1.6 -target 1.6`과 JRE 6u45 `TestRunner`로 전체 `layout`·`render` 시험과 `MixedDocumentsIntegrationTest`, `SwingRenderingTest`, `PageResourcesTest`, `PageImagePreloadTest`, `CrossOriginImageIntegrationTest`, `ImageLoadIntegrationTest`, `ContentSecurityPolicyTest` 915건을 실행했다. 실패와 건너뜀이 없었고 `tools/sourcecheck/run.bat`와 `git diff --check`도 통과했다.
+- 비디오 배포 완료 커밋 `8c02cf34`의 `mvn -B -o verify`는 엔진 892, TLS 109, 브라우저 4,173, 비디오 53, 데스크톱 66건으로 5,293건을 통과했다. 예제와 데스크톱 JAR 검사도 성공했다. 다음은 P35-21-b의 중첩 문서다.
 
 ### 2026-12-12 · P35-21-a1 object 이미지 요청과 응답 유형
 

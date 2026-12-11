@@ -1235,10 +1235,13 @@ final class BoxBuilder {
             c.run.add(cl);
             return;
         }
-        if (Replaced.isReplaced(e, tag) && !LegacyContextMenu.isToolbarChoice(e)) {
+        boolean object = "object".equals(tag);
+        ReplacedContent objectContent = object ? replacedContent(e, s) : null;
+        // object가 이미지를 얻으면 대체 자식 대신 치환 상자 하나를 배치한다.
+        if (Replaced.isReplaced(e, tag, objectContent) && !LegacyContextMenu.isToolbarChoice(e)) {
             LayoutBox r = new LayoutBox(LayoutBox.Type.REPLACED, e, s);
             initPosition(r, s, false);
-            r.replaced = replacedContent(e, s);
+            r.replaced = object ? objectContent : replacedContent(e, s);
             ControlSizes.prepare(r, e, s);
             // 텍스트 필드와 텍스트 영역은 ::placeholder 의 스타일(글자색)로 placeholder 를 그린다.
             if ("input".equals(tag) || "textarea".equals(tag)) {
@@ -1842,10 +1845,13 @@ final class BoxBuilder {
      */
     private LayoutBox flexItemBox(LayoutBox b, Element ce, ComputedStyle s, String tag, int depth) {
         LayoutBox box;
-        if (Replaced.isReplaced(ce, tag) && !LegacyContextMenu.isToolbarChoice(ce)) {
+        boolean object = "object".equals(tag);
+        ReplacedContent objectContent = object ? replacedContent(ce, s) : null;
+        // 플렉스·그리드 항목도 일반 흐름과 같은 object 콘텐츠를 사용한다.
+        if (Replaced.isReplaced(ce, tag, objectContent) && !LegacyContextMenu.isToolbarChoice(ce)) {
             box = new LayoutBox(LayoutBox.Type.REPLACED, ce, s);
             initPosition(box, s, false);
-            box.replaced = replacedContent(ce, s);
+            box.replaced = object ? objectContent : replacedContent(ce, s);
             ControlSizes.prepare(box, ce, s);
             box.clipsContent = Css.clips(s);
             box.bfcRoot = true;

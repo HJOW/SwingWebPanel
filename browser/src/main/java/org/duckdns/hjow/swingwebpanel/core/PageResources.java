@@ -39,6 +39,7 @@ import org.duckdns.hjow.swingwebpanel.render.CanvasSource;
 import org.duckdns.hjow.swingwebpanel.render.ImageResource;
 import org.duckdns.hjow.swingwebpanel.render.CorsImageSource;
 import org.duckdns.hjow.swingwebpanel.render.ImageSource;
+import org.duckdns.hjow.swingwebpanel.render.ObjectImageSource;
 
 /**
  * Nonblocking per-page resource states on the common request layer. Reads schedule bounded background work and return
@@ -47,7 +48,7 @@ import org.duckdns.hjow.swingwebpanel.render.ImageSource;
  * <p>공통 요청 계층 위의 페이지별 비동기 리소스 상태. 조회는 제한된 백그라운드 작업을 예약하고 대기 상태를 돌려준다. 완료 시 문서 큐에 재배치를 요청한다.
  * 작업자는 DOM을 읽거나 바꾸지 않는다. 인코딩 응답은 컴포넌트 HTTP 캐시를 쓰며 디코딩 상태는 이 페이지 수명에만 보관한다.
  */
-final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.hjow.swingwebpanel.render.FrameSource, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText,
+final class PageResources implements CorsImageSource, CanvasSource, ObjectImageSource, org.duckdns.hjow.swingwebpanel.render.FrameSource, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText,
         StyleSheetLoader {
     /**
      * Receives the final state of one image request (the script image loader of <code>img</code> elements). It is called on a worker thread, or
@@ -353,7 +354,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @param declaredType raw type attribute, or null / 원래 type 속성 또는 null
      * @param typeMustMatch whether the response must have the declared type / 선언한 타입과 응답이 일치해야 하는지 여부
      * @return pending or terminal image state / 대기 또는 최종 이미지 상태 */
-    ImageResource getObjectImage(String absoluteUrl, String declaredType, boolean typeMustMatch) {
+    public ImageResource getObjectImage(String absoluteUrl, String declaredType, boolean typeMustMatch) {
         String mime = ContentType.parse(declaredType).getMime();
         // 잘못 선언한 타입은 선언이 없는 경우와 달리 누락된 응답 타입을 추정하지 않는다.
         if (declaredType != null && mime.length() == 0) {

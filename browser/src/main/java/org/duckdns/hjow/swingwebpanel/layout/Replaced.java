@@ -23,27 +23,25 @@ final class Replaced {
     }
 
     /**
-     * Tells whether an element is laid out as a replaced element. Like {@link #isReplacedTag(String)}, except for the <code>object</code>
-     * element: the component runs no plug-in and loads no nested document into an <code>object</code>, so an <code>object</code> that has
-     * fallback content (an element child other than <code>param</code>, or text that is not only white space) is laid out as an ordinary
-     * element that shows the fallback content (HTML5 2014 REC section 4.8.7, the content of <code>object</code> is the fallback).
+     * Selects a replaced box. An <code>object</code> with no supported content presents its fallback children, if present (HTML5 2014
+     * §4.7.4). Without either, it uses a replaced box for the unsupported resource notice.
      * <p>
-     * 요소를 치환 요소로 배치하는지 알려 준다. <code>object</code> 요소를 제외하면 {@link #isReplacedTag(String)} 과 같다: 컴포넌트는 <code>object</code> 에
-     * 플러그인을 실행하거나 중첩 문서를 읽지 않으므로, 대체 내용(<code>param</code> 이외의 요소 자식이나 공백뿐이 아닌 텍스트)이 있는 <code>object</code> 는 대체 내용을
-     * 보이는 일반 요소로 배치한다(HTML5 2014 REC 4.8.7절, <code>object</code> 의 내용이 대체 내용이다).
+     * 치환 상자를 선택한다. 지원하는 콘텐츠가 없는 <code>object</code>는 대체 자식이 있으면 그 자식을 표시한다(HTML5 2014 §4.7.4).
+     * 지원하는 콘텐츠와 대체 자식이 모두 없으면 미지원 리소스 안내를 치환 상자로 표시한다.
      *
      * @param e   the element / 요소
      * @param tag the lower-case tag name / 소문자 태그 이름
+     * @param objectContent selected external content of an object, or null / object에 선택된 외부 콘텐츠 또는 null
      * @return true if laid out as a replaced element / 치환 요소로 배치하면 true
      */
-    static boolean isReplaced(Element e, String tag) {
+    static boolean isReplaced(Element e, String tag, ReplacedContent objectContent) {
         if (!isReplacedTag(tag)) {
             return false;
         }
-        if (!"object".equals(tag)) {
+        if (!"object".equals(tag) || objectContent != null) {
             return true;
         }
-        // 대체 내용이 있는 object 는 치환 요소가 아니다.
+        // 외부 콘텐츠가 없는 object는 param과 공백을 제외한 대체 내용을 찾는다.
         for (org.duckdns.hjow.swingwebpanel.dom.Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
             if (n instanceof Element && !"param".equals(BoxBuilder.lower(((Element) n).getLocalName()))) {
                 return false;

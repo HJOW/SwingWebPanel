@@ -14,11 +14,11 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /**
- * Gives the layout the natural size of loaded <code>img</code> elements, read from an {@link ImageSource}; images that are not loaded give
+ * Gives the layout the natural size of loaded <code>img</code> and <code>object</code> images, read from an {@link ImageSource}; images that are not loaded give
  * no content, so the layout falls back to the <code>width</code>/<code>height</code> attributes and its defaults (plan items P09-02,
  * P18-05).
  * <p>
- * 읽은 <code>img</code> 요소의 자연 크기를 {@link ImageSource} 에서 읽어 레이아웃에 알려 준다. 읽지 않은 이미지는 콘텐츠를 주지 않으므로 레이아웃이
+ * 읽은 <code>img</code> 및 <code>object</code> 이미지의 자연 크기를 {@link ImageSource} 에서 읽어 레이아웃에 알려 준다. 읽지 않은 이미지는 콘텐츠를 주지 않으므로 레이아웃이
  * <code>width</code>/<code>height</code> 속성과 기본값을 쓴다(계획 P09-02, P18-05).
  */
 public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFallback, ShapeImageSource, org.duckdns.hjow.swingwebpanel.layout.MarkerImageSource {
@@ -121,6 +121,16 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
                 }
             };
         }
+        if ("object".equals(element.getLocalName()) && images instanceof ObjectImageSource) {
+            String data = element.getAttribute("data");
+            // 주소가 없거나 플러그인 classid를 지정한 object는 하위 대체 콘텐츠를 사용한다.
+            if (data == null || data.trim().length() == 0 || element.hasAttribute("classid")) {
+                return null;
+            }
+            ImageResource resource = ((ObjectImageSource) images).getObjectImage(absoluteUrl(element, data),
+                    element.getAttribute("type"), element.hasAttribute("typemustmatch"));
+            return imageContent(resource, 1);
+        }
         if (images == null || (!"img".equals(element.getLocalName()) && !ImageSelection.isSubmitImage(element))) {
             return null;
         }
@@ -129,95 +139,54 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
             return null;
         }
         String url = absoluteUrl(element, choice.getUrl());
-        ImageResource r = ImageLookup.of(images, element, url);
-        if (r == null || r.getState() != ImageResource.State.LOADED || r.getImage() == null) {
+        return imageContent(ImageLookup.of(images, element, url), choice.getDensity());
+    }
+
+    /** Captures a loaded image and its CSS pixel dimensions for a layout pass. / 한 배치에서 쓸 읽은 이미지와 CSS 픽셀 치수를 보관한다.
+     * @param resource current request state / 현재 요청 상태
+     * @param density samples per CSS pixel / CSS 픽셀당 표본 수
+     * @return the loaded content, or null / 읽은 콘텐츠 또는 null */
+    private static BitmapContent imageContent(ImageResource resource, double density) {
+        if (resource == null || resource.getState() != ImageResource.State.LOADED || resource.getImage() == null) {
             return null;
         }
-        final DecodedImage di = r.getImage();
-        final double density = choice.getDensity();
-        // 방향이 적용된 이미지는 image-orientation: none 일 때 저장된 크기를 줄 수 있도록 OrientedContent 로 돌려준다.
-        if (di.getAppliedOrientation() != 1) {
-            return new OrientedContent() {
-                /**
-                 * Returns the width of the image (after the orientation).
-                 * <p>
-                 * 이미지의 너비를 반환한다(방향 적용 뒤).
-                 *
-                 * @return width in px / 너비(px)
-                 */
-                public double getNaturalWidth() {
-                    return di.getWidth() / density;
-                }
+        return new BitmapContent(resource.getImage(), density);
+    }
 
-                /**
-                 * Returns the height of the image (after the orientation).
-                 * <p>
-                 * 이미지의 높이를 반환한다(방향 적용 뒤).
-                 *
-                 * @return height in px / 높이(px)
-                 */
-                public double getNaturalHeight() {
-                    return di.getHeight() / density;
-                }
+    /** Immutable bitmap and natural dimensions shared by layout and paint. / 배치와 그리기가 공유하는 불변 비트맵과 고유 크기. */
+    static final class BitmapContent implements OrientedContent {
 
-                /**
-                 * Returns the content of the picture as stored in the file.
-                 * <p>
-                 * 파일에 저장된 그대로의 그림의 콘텐츠를 반환한다.
-                 *
-                 * @return the content with the stored size / 저장된 크기의 콘텐츠
-                 */
-                public ReplacedContent withoutOrientation() {
-                    final DecodedImage stored = di.unoriented();
-                    return new ReplacedContent() {
-                        /**
-                         * Returns the width of the stored picture.
-                         * <p>
-                         * 저장된 그림의 너비를 반환한다.
-                         *
-                         * @return width in px / 너비(px)
-                         */
-                        public double getNaturalWidth() {
-                            return stored.getWidth() / density;
-                        }
+        /** Image to paint in the selected orientation. / 선택한 방향으로 그릴 이미지. */
+        final DecodedImage image;
 
-                        /**
-                         * Returns the height of the stored picture.
-                         * <p>
-                         * 저장된 그림의 높이를 반환한다.
-                         *
-                         * @return height in px / 높이(px)
-                         */
-                        public double getNaturalHeight() {
-                            return stored.getHeight() / density;
-                        }
-                    };
-                }
-            };
+        /** Number of image samples per CSS pixel. / CSS 픽셀 하나에 해당하는 이미지 표본 수. */
+        private final double density;
+
+        /** Captures a ready bitmap for layout and paint. / 배치와 그리기에 쓸 비트맵을 보관한다.
+         * @param image ready bitmap / 읽은 비트맵
+         * @param density source density / 소스 밀도 */
+        BitmapContent(DecodedImage image, double density) {
+            this.image = image;
+            this.density = density;
         }
-        return new ReplacedContent() {
-            /**
-             * Returns the width of the image.
-             * <p>
-             * 이미지의 너비를 반환한다.
-             *
-             * @return width in px / 너비(px)
-             */
-            public double getNaturalWidth() {
-                return di.getWidth() / density;
-            }
 
-            /**
-             * Returns the height of the image.
-             * <p>
-             * 이미지의 높이를 반환한다.
-             *
-             * @return height in px / 높이(px)
-             */
-            public double getNaturalHeight() {
-                return di.getHeight() / density;
-            }
-        };
+        /** Returns the selected width. / 선택한 너비를 반환한다.
+         * @return width in CSS pixels / CSS 픽셀 너비 */
+        public double getNaturalWidth() {
+            return image.getWidth() / density;
+        }
+
+        /** Returns the selected height. / 선택한 높이를 반환한다.
+         * @return height in CSS pixels / CSS 픽셀 높이 */
+        public double getNaturalHeight() {
+            return image.getHeight() / density;
+        }
+
+        /** Returns content in the source orientation. / 파일에 저장된 방향의 콘텐츠를 반환한다.
+         * @return content using stored dimensions / 저장된 치수를 사용하는 콘텐츠 */
+        public ReplacedContent withoutOrientation() {
+            return image.getAppliedOrientation() == 1 ? this : new BitmapContent(image.unoriented(), density);
+        }
     }
 
     /**

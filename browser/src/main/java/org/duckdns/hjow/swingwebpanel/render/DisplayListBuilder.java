@@ -1656,8 +1656,12 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             if (picture != null) {
                 emit(new DisplayCommands.Image(x, y, w, h, picture, e));
             }
+        } else if ("object".equals(tag) && c.getReplacedContent() instanceof ImageReplacedResolver.BitmapContent) {
+            // 배치가 선택한 비트맵을 그린다. 이 사이에 리소스가 완료되더라도 이미 배치한 상자의 내용은 바뀌지 않는다.
+            ImageReplacedResolver.BitmapContent bitmap = (ImageReplacedResolver.BitmapContent) c.getReplacedContent();
+            emit(new DisplayCommands.Image(x, y, w, h, bitmap.image, e));
         } else if ("object".equals(tag) || "embed".equals(tag)) {
-            // 플러그인과 중첩 문서는 실행하지 않는다: 안내와 주소를 보인다(object 의 대체 내용이 있으면 레이아웃이 치환 상자를 만들지 않으므로 여기에 오지 않는다).
+            // 외부 콘텐츠와 대체 자식이 없는 object 및 embed에는 안내와 주소를 그린다.
             String target = e.getAttribute("embed".equals(tag) ? "src" : "data");
             if (target == null || target.trim().length() == 0) {
                 emit(new DisplayCommands.Placeholder(x, y, w, h, new String[] { UNSUPPORTED_PLUGIN }, DisplayCommands.KIND_BROKEN, e));
