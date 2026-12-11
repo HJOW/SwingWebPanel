@@ -411,6 +411,42 @@ public class WebFontTest {
     }
 
     /**
+     * Checks display glyph selection and the normal glyph used in compact math.
+     * 표시형 글리프 선택과 compact 수식에서 쓰는 일반 글리프를 확인한다.
+     * @throws Exception if the fixture font cannot be read / 시험 글꼴을 읽을 수 없으면
+     */
+    public void testDisplayOperatorSelectsActualVariant() throws Exception {
+        byte[] source = jreFont("LucidaSansRegular.ttf");
+        if (source == null) {
+            Check.skip("the JRE has no lib/fonts/LucidaSansRegular.ttf");
+            return;
+        }
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(source)).deriveFont(32f);
+        String symbol = font.canDisplay('\u2211') ? "\u2211" : "+";
+        int original = font.createGlyphVector(FontResolver.FRC, symbol).getGlyphCode(0);
+        int alternate = font.createGlyphVector(FontResolver.FRC, "W").getGlyphCode(0);
+        double alternateWidth = font.createGlyphVector(FontResolver.FRC, new int[] { alternate }).getGlyphMetrics(0).getAdvanceX();
+        String css = "@font-face{font-family:VariantMath;src:url(w.ttf)} math{font-family:VariantMath,monospace;font-size:32px}";
+        Document doc = HtmlParser.parseDocument("<!doctype html><style>" + css + "</style>"
+                + "<math display='block'><mo id='normal' largeop='true'>" + symbol + "</mo>"
+                + "<mo id='disabled' largeop='false'>" + symbol + "</mo></math>"
+                + "<math><mo id='compact' largeop='true'>" + symbol + "</mo></math>", "http://t.test/dir/page.html", null, false);
+        CssEngine engine = new CssEngine(doc, null, new MediaEnvironment(400, 300));
+        engine.loadStyleSheets();
+        MapLoader loader = new MapLoader();
+        WebFontSet set = new WebFontSet(loader);
+        set.setRules(rules(css));
+        loader.files.put("http://t.test/dir/w.ttf", MathFontDataTest.fontWithDisplayVariant(source, original, alternate));
+        LayoutResult page = LayoutEngine.layout(doc, new CssStyleSource(engine), null, 400, 300, set);
+        LayoutBox normal = textOf(page, doc, "normal");
+        Check.near(alternateWidth, normal.getWidth(), 0.01, "the chosen variant supplies the advance");
+        Check.notNull(normal.getMathGlyphOutline(), "the actual alternate outline is drawn");
+        Check.equal(symbol, normal.getText(), "the layout fragment retains the original operator text");
+        Check.isNull(textOf(page, doc, "disabled").getMathGlyphOutline(), "largeop=false uses the base glyph");
+        Check.isNull(textOf(page, doc, "compact").getMathGlyphOutline(), "compact style uses the base glyph");
+    }
+
+    /**
      * Locates a synthesized fraction or radical rule. 합성한 분수선이나 근호 덮개선을 찾는다.
      * @param box the enclosing box / 선을 담은 상자
      * @return the rule box / 선의 상자

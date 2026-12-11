@@ -2,12 +2,14 @@ package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.awt.Font;
 import java.awt.Shape;
+import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.css.cascade.MathPresentationalHints;
+import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.css.values.LengthContext;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 
@@ -31,6 +33,8 @@ final class MathOperatorStretch {
     private double height;
     /** Inline size when stretching horizontally, NaN for a block-only operation. 가로로 늘일 때의 인라인 크기. 블록 전용이면 NaN. */
     private double inlineSize = Double.NaN;
+    /** Advance width of a display-operator variant. 표시형 연산자 변형의 진행 너비. */
+    private double variantWidth = Double.NaN;
 
     /**
      * Stores the operator's natural geometry. 연산자의 원래 기하를 보관한다.
@@ -64,6 +68,38 @@ final class MathOperatorStretch {
             return null;
         }
         return new MathOperatorStretch(core, glyph, symmetric, metrics.axis());
+    }
+
+    /**
+     * Selects a large-operator glyph variant at its unscaled size.
+     * 큰 연산자의 변형 글리프를 확대하지 않은 크기로 선택한다.
+     * @param core the box owning the operator text / 연산자 텍스트를 소유한 상자
+     * @param content a single operator character / 연산자 문자 하나
+     * @return a sized glyph operation or null / 크기가 정해진 글리프 정보. 없으면 null
+     */
+    static MathOperatorStretch displayOperator(LayoutBox core, String content) {
+        MathFontMetrics metrics = FontResolver.math(core.style, content);
+        if (metrics.data == null || !metrics.font.canDisplay(content.codePointAt(0))) {
+            return null;
+        }
+        Font font = metrics.font;
+        float size = font.getSize2D();
+        int original = font.createGlyphVector(FontResolver.FRC, content).getGlyphCode(0);
+        int id = metrics.data.variant(original, false, metrics.data.displayOperatorMinHeight(size), size, true);
+        if (id < 0 || id >= font.getNumGlyphs() || id == font.getMissingGlyphCode()) {
+            return null;
+        }
+        GlyphVector variant = font.createGlyphVector(FontResolver.FRC, new int[] { id });
+        Shape outline = variant.getGlyphOutline(0);
+        Rectangle2D bounds = outline.getBounds2D();
+        if (bounds.isEmpty()) {
+            return null;
+        }
+        MathOperatorStretch result = new MathOperatorStretch(core, outline, false, metrics.axis());
+        result.height = bounds.getHeight();
+        result.ascent = -bounds.getY();
+        result.variantWidth = variant.getGlyphMetrics(0).getAdvanceX();
+        return result;
     }
 
     /**
@@ -147,7 +183,7 @@ final class MathOperatorStretch {
      * @return target content width, or NaN for block stretching / 목표 콘텐츠 너비. 블록 늘이기에는 NaN
      */
     double inlineSize() {
-        return inlineSize;
+        return Double.isNaN(inlineSize) ? variantWidth : inlineSize;
     }
 
     /**
@@ -217,7 +253,7 @@ final class MathOperatorStretch {
             transform.scale(inlineSize / bounds.getWidth(), 1);
             transform.translate(-bounds.getX(), 0);
             text.mathGlyph = transform.createTransformedShape(glyph);
-            text.width = inlineSize;
+            replaceAdvance(text, inlineSize);
             return fallback;
         }
         AffineTransform transform = AffineTransform.getScaleInstance(1, height / bounds.getHeight());
@@ -227,6 +263,27 @@ final class MathOperatorStretch {
         text.height = line.height = height;
         text.ascent = text.baseline = line.baseline = ascent;
         text.descent = height - ascent;
+        if (!Double.isNaN(variantWidth)) {
+            replaceAdvance(text, variantWidth);
+        }
         return height;
+    }
+
+    /**
+     * Changes a fragment advance without shifting the edge selected by text alignment.
+     * 텍스트 정렬로 선택한 가장자리를 유지하며 텍스트 조각의 진행 너비를 바꾼다.
+     * @param text the original text fragment / 원래 텍스트 조각
+     * @param width the selected glyph advance / 선택한 글리프 진행 너비
+     */
+    private static void replaceAdvance(LayoutBox text, double width) {
+        double delta = text.width - width;
+        String align = text.style.keyword(Prop.TEXT_ALIGN);
+        boolean rtl = text.style.isKeyword(Prop.DIRECTION, "rtl");
+        if ("center".equals(align)) {
+            text.lx += delta / 2;
+        } else if ("right".equals(align) || (rtl && "start".equals(align)) || (!rtl && "end".equals(align))) {
+            text.lx += delta;
+        }
+        text.width = width;
     }
 }

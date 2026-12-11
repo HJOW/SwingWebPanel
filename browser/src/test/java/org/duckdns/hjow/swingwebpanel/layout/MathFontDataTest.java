@@ -57,6 +57,36 @@ public final class MathFontDataTest {
         Check.isNull(MathFontData.read(new byte[5]), "an incomplete directory falls back");
     }
 
+    /** Checks variant policy and truncated construction data. 변형 선택과 잘린 변형 레코드를 확인한다. */
+    public void testVariantSelectionAndBounds() {
+        int start = CONSTANTS + CONSTANTS_SIZE;
+        ByteBuffer buffer = ByteBuffer.allocate(start + 34);
+        buffer.put(fixture().array());
+        buffer.putInt(40, buffer.capacity() - MATH);
+        buffer.putShort(MATH + 8, (short) (start - MATH));
+        buffer.putShort(start + 2, (short) 12);
+        buffer.putShort(start + 6, (short) 1);
+        buffer.putShort(start + 10, (short) 18);
+        buffer.putShort(start + 12, (short) 1);
+        buffer.putShort(start + 14, (short) 1);
+        buffer.putShort(start + 16, (short) 17);
+        buffer.putShort(start + 20, (short) 3);
+        buffer.putShort(start + 22, (short) 17);
+        buffer.putShort(start + 24, (short) 512);
+        buffer.putShort(start + 26, (short) 21);
+        buffer.putShort(start + 28, (short) 1024);
+        buffer.putShort(start + 30, (short) 51);
+        buffer.putShort(start + 32, (short) 2304);
+        MathFontData data = MathFontData.read(buffer.array());
+        Check.equal(17, data.variant(17, false, 5, 20, false), "a normal stretch may use the base glyph");
+        Check.equal(21, data.variant(17, false, 5, 20, true), "display uses a matching non-base glyph");
+        Check.equal(51, data.variant(17, false, 30, 20, true), "display falls back to the largest size");
+        Check.equal(-1, data.variant(17, false, 30, 20, false), "an unsatisfied stretch permits assembly");
+        Check.equal(-1, data.variant(17, true, 5, 20, true), "horizontal coverage is independent");
+        buffer.putInt(40, buffer.capacity() - MATH - 1);
+        Check.equal(-1, MathFontData.read(buffer.array()).variant(17, false, 5, 20, true), "truncated variant data is unavailable");
+    }
+
     /**
      * Builds a minimal sfnt directory and both relevant tables.
      * 최소 sfnt 디렉터리와 관련 표 두 개를 만든다.
@@ -85,12 +115,25 @@ public final class MathFontDataTest {
      * @return a font with a quarter-em axis and conspicuous rule and script metrics / 1/4em 축과 큰 선·첨자 치수를 지정한 글꼴
      */
     static byte[] fontWithMath(byte[] ttf) {
+        return fontWithDisplayVariant(ttf, -1, -1);
+    }
+
+    /**
+     * Adds test math metrics and an optional display glyph mapping.
+     * 시험용 수식 치수와 선택적인 표시형 글리프 매핑을 추가한다.
+     * @param ttf font without the MATH table / MATH 표가 없는 글꼴
+     * @param baseGlyph original glyph ID, or -1 to omit variants / 원본 글리프 ID. 변형을 생략하면 -1
+     * @param alternate display glyph ID / 표시형 글리프 ID
+     * @return the sfnt with its new MATH table / 새 MATH 표를 담은 sfnt
+     */
+    static byte[] fontWithDisplayVariant(byte[] ttf, int baseGlyph, int alternate) {
         ByteBuffer original = ByteBuffer.wrap(ttf);
         int count = original.getShort(4) & 0xffff;
         int oldDirectoryEnd = 12 + count * 16;
         int mathStart = (ttf.length + 19) & ~3;
-        int mathLength = 10 + CONSTANTS_SIZE;
-        byte[] data = new byte[mathStart + mathLength];
+        int mathLength = 10 + CONSTANTS_SIZE + (baseGlyph < 0 ? 0 : 30);
+        int paddedLength = (mathLength + 3) & ~3;
+        byte[] data = new byte[mathStart + paddedLength];
         System.arraycopy(ttf, 0, data, 0, 12);
         System.arraycopy(ttf, oldDirectoryEnd, data, oldDirectoryEnd + 16, ttf.length - oldDirectoryEnd);
         ByteBuffer result = ByteBuffer.wrap(data);
@@ -130,9 +173,26 @@ public final class MathFontDataTest {
         result.putShort(constants + 8 + 4 * 34, (short) (units / 8));
         result.putShort(constants + 8 + 4 * 45, (short) (units / 8));
         result.putShort(constants + 8 + 4 * 47, (short) (units / 8));
-        result.putShort(constants + mathLength - 12, (short) 60);
+        result.putShort(constants + CONSTANTS_SIZE - 2, (short) 60);
+        if (baseGlyph >= 0) {
+            // 동일한 글꼴 파일에 실제 기본 글리프와 대체 글리프를 가리키는 기록을 넣는다.
+            int at = constants + CONSTANTS_SIZE;
+            result.putShort(mathStart + 8, (short) (at - mathStart));
+            result.putShort(constants + 6, (short) (3 * units / 4));
+            result.putShort(at + 2, (short) 12);
+            result.putShort(at + 6, (short) 1);
+            result.putShort(at + 10, (short) 18);
+            result.putShort(at + 12, (short) 1);
+            result.putShort(at + 14, (short) 1);
+            result.putShort(at + 16, (short) baseGlyph);
+            result.putShort(at + 20, (short) 2);
+            result.putShort(at + 22, (short) baseGlyph);
+            result.putShort(at + 24, (short) (units / 2));
+            result.putShort(at + 26, (short) alternate);
+            result.putShort(at + 28, (short) units);
+        }
         result.putInt(newEntry, mathTag);
-        result.putInt(newEntry + 4, checksum(result, mathStart, mathLength));
+        result.putInt(newEntry + 4, checksum(result, mathStart, paddedLength));
         result.putInt(newEntry + 8, mathStart);
         result.putInt(newEntry + 12, mathLength);
         result.putInt(head + 8, 0xb1b0afba - checksum(result, 0, data.length));

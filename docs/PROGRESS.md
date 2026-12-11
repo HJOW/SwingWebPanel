@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g3-e3-a OpenType 글리프 변형과 큰 연산자 (2026-12-11) ===
+현재 작업 번호: P22-16-g3-e3-a, P22-16-g3-c2-b 및 P22-16-g3-c 완료.
+완료한 내용: MathVariants 커버리지와 크기 기록을 읽어 표시형의 큰 연산자 윤곽을 선택한다. compact와 largeop=false에는 기본 글리프를 적용한다.
+변경 파일: MathFontData, MathOperatorStretch, MathOperatorSpacing, BlockLayouter, MathFontDataTest, WebFontTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: JRE 6u45 집중 회귀 219건 통과. 범위 검사 강화 후 글꼴·변형 11건과 sourcecheck 6개 파일 통과.
+미해결 사항: 늘이는 글리프의 변형·조립 경로, 글리프별 보정 및 글꼴 고유 depth 배율.
+다음 작업 번호: P22-16-g3-e3-b.
+
 === P22-16-g3-e2 웹 글꼴의 수식 치수 적용 (2026-12-11) ===
 현재 작업 번호: P22-16-g3-e2 완료.
 완료한 내용: 선택된 웹 글꼴의 OpenType MATH 치수를 분수·근호·첨자·축 배치에서 사용한다.
@@ -2787,6 +2795,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g3-e3-a OpenType 글리프 변형과 큰 연산자
+
+- 큰 연산자의 실제 글꼴 변형을 선택하고 원문 연결을 유지한다. JRE 6u45 집중 회귀 219건이 통과했다. [상세 결과](progress/p22.md#82-p22-16-g3-e3-a-opentype-글리프-변형과-큰-연산자-2026-12-11)
 
 ### 2026-12-11 · P22-16-g3-e2 웹 글꼴의 수식 치수 적용
 

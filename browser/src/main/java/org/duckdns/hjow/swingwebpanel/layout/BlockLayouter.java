@@ -707,8 +707,11 @@ final class BlockLayouter {
             ch = b.math.layout(this, b, cw, contentLeft, contentTop);
         } else if (b.items != null) {
             ch = inline.layout(b, cw, contentLeft, contentTop);
-            if (b.mathStretch != null) {
-                ch = b.mathStretch.fit(ch);
+            if (b.mathOperator != null && b.mathOperator.isCore(b)) {
+                MathOperatorStretch sized = b.mathOperator.sizing();
+                if (sized != null) {
+                    ch = sized.fit(ch);
+                }
             }
             // text-overflow 의 줄임표와 line-clamp 의 줄 수 제한으로 줄을 자른다.
             ch = TextOverflow.apply(b, cw, ch, contentLeft, contentTop, tm);

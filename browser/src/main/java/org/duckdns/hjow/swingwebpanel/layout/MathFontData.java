@@ -120,15 +120,19 @@ final class MathFontData {
     private final int unitsPerEm;
     /** The bounded, read-only MathConstants subtable. 길이 제한이 적용된 읽기 전용 MathConstants 부표. */
     private final ByteBuffer constants;
+    /** The complete, bounded MATH table for relative offsets. 상대 오프셋을 읽는 범위 제한 MATH 표 전체. */
+    private final ByteBuffer math;
 
     /**
      * Holds a validated MathConstants subtable. 유효성이 확인된 MathConstants 부표를 보관한다.
      * @param unitsPerEm design units per em / em당 디자인 단위
      * @param constants MathConstants subtable / MathConstants 부표
+     * @param math complete MATH table / MATH 표 전체
      */
-    private MathFontData(int unitsPerEm, ByteBuffer constants) {
+    private MathFontData(int unitsPerEm, ByteBuffer constants, ByteBuffer math) {
         this.unitsPerEm = unitsPerEm;
         this.constants = constants;
+        this.math = math;
     }
 
     /**
@@ -156,9 +160,10 @@ final class MathFontData {
             if (units < 16 || units > 16384 || off < 10 || off > math.limit() - length) {
                 return null;
             }
-            math.position(off);
-            math.limit(off + length);
-            return new MathFontData(units, math.slice().asReadOnlyBuffer());
+            ByteBuffer constants = math.duplicate();
+            constants.position(off);
+            constants.limit(off + length);
+            return new MathFontData(units, constants.slice().asReadOnlyBuffer(), math.asReadOnlyBuffer());
         } catch (IndexOutOfBoundsException badDirectory) {
             return null;
         }
@@ -214,5 +219,128 @@ final class MathFontData {
      */
     double radicalDegreeRaise() {
         return (constants.getShort(constants.limit() - 2) & 0xffff) / 100.0;
+    }
+
+    /**
+     * Selects a variant for the requested size on an axis.
+     * 요청 방향과 목표 크기에 맞는 변형 글리프를 선택한다.
+     * @param glyph original glyph ID / 원래 글리프 ID
+     * @param inline whether the requested axis is inline / 요청 방향이 인라인인지 여부
+     * @param size target in CSS pixels / CSS 픽셀 단위 목표 크기
+     * @param fontSize the reference CSS font size / 기준 CSS 글꼴 크기
+     * @param displayOperator skip the base glyph and allow the largest remaining variant / 기본 글리프를 빼고 가장 큰 변형으로 대체할지 여부
+     * @return chosen glyph ID, or -1 if no usable variant exists / 선택한 글리프 ID. 유효한 변형이 없으면 -1
+     */
+    int variant(int glyph, boolean inline, double size, double fontSize, boolean displayOperator) {
+        int offset = construction(glyph, inline);
+        if (offset < 0 || !(fontSize > 0)) {
+            return -1;
+        }
+        int count = u16(offset + 2);
+        if (!has(offset + 4, count * 4)) {
+            return -1;
+        }
+        double target = size * unitsPerEm / fontSize;
+        int best = -1;
+        int bestSize = Integer.MAX_VALUE;
+        int largest = -1;
+        int largestSize = -1;
+        // 목표 크기를 만족하는 가장 작은 변형을 고르고 큰 연산자에는 가장 큰 대체 글리프도 기억한다.
+        for (int i = 0; i < count; i++) {
+            int entry = offset + 4 + 4 * i;
+            int id = u16(entry);
+            int advance = u16(entry + 2);
+            if (displayOperator && id == glyph) {
+                continue;
+            }
+            if (advance >= target && advance < bestSize) {
+                best = id;
+                bestSize = advance;
+            }
+            if (advance > largestSize) {
+                largest = id;
+                largestSize = advance;
+            }
+        }
+        return best >= 0 ? best : (displayOperator ? largest : -1);
+    }
+
+    /**
+     * Finds the glyph construction for one glyph and stretch axis. 글리프와 늘이기 축에 대응하는 변형·조립 기록을 찾는다.
+     * @param glyph the glyph ID / 글리프 ID
+     * @param inline whether the requested axis is inline / 요청 방향이 인라인인지 여부
+     * @return construction offset, or -1 when missing or invalid / 변형·조립 기록의 오프셋. 없거나 잘못됐으면 -1
+     */
+    private int construction(int glyph, boolean inline) {
+        int variants = u16(8);
+        if (variants < 10 || !has(variants, 10)) {
+            return -1;
+        }
+        int vertical = u16(variants + 6);
+        int horizontal = u16(variants + 8);
+        int headerSize = 10 + 2 * (vertical + horizontal);
+        if (!has(variants, headerSize)) {
+            return -1;
+        }
+        int relativeCoverage = u16(variants + (inline ? 4 : 2));
+        int index = relativeCoverage < headerSize ? -1 : coverageIndex(variants + relativeCoverage, glyph);
+        if (index < 0 || index >= (inline ? horizontal : vertical)) {
+            return -1;
+        }
+        int relativeConstruction = u16(variants + 10 + 2 * (index + (inline ? vertical : 0)));
+        int offset = variants + relativeConstruction;
+        return relativeConstruction >= headerSize && has(offset, 4) ? offset : -1;
+    }
+
+    /**
+     * Looks up a glyph in OpenType coverage format 1 or 2. OpenType 커버리지 형식 1 또는 2에서 글리프를 찾는다.
+     * @param offset coverage table position / 커버리지 표 위치
+     * @param glyph the glyph ID / 글리프 ID
+     * @return coverage index or -1 / 커버리지 인덱스. 없으면 -1
+     */
+    private int coverageIndex(int offset, int glyph) {
+        if (!has(offset, 4)) {
+            return -1;
+        }
+        int type = u16(offset);
+        int count = u16(offset + 2);
+        if (type == 1 && has(offset + 4, 2 * count)) {
+            // 형식 1은 글리프 ID 목록을 정렬해 저장한다.
+            for (int i = 0; i < count; i++) {
+                int id = u16(offset + 4 + 2 * i);
+                if (id >= glyph) {
+                    return id == glyph ? i : -1;
+                }
+            }
+        } else if (type == 2 && has(offset + 4, 6 * count)) {
+            // 형식 2는 글리프 구간과 그 시작 인덱스를 저장한다.
+            for (int i = 0; i < count; i++) {
+                int entry = offset + 4 + 6 * i;
+                int first = u16(entry);
+                if (glyph >= first && glyph <= u16(entry + 2)) {
+                    return u16(entry + 4) + glyph - first;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Reads an unsigned short at a validated MATH offset. 검증한 MATH 위치에서 부호 없는 short를 읽는다.
+     * @param offset the byte offset / 바이트 위치
+     * @return unsigned value / 부호 없는 값
+     */
+    private int u16(int offset) {
+        return math.getShort(offset) & 0xffff;
+    }
+
+    /**
+     * Checks for a bounded MATH table interval. MATH 표의 유효한 범위를 확인한다.
+     * @param offset the start / 시작 위치
+     * @param length the byte length / 바이트 길이
+     * @return whether the interval fits in the table / 범위가 표 안에 들어가면 true
+     */
+    private boolean has(int offset, int length) {
+        return offset >= 0 && length >= 0 && offset <= math.limit() - length;
     }
 }

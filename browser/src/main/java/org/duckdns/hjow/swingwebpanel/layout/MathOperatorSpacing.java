@@ -33,6 +33,10 @@ final class MathOperatorSpacing {
     private MathOperators.Category category;
     /** The normalized text if the core contains no elements. 핵심 요소에 자식 요소가 없을 때 정규화한 텍스트. */
     private String content;
+    /** Whether display glyph selection has been attempted for this box. 이 상자에서 표시형 글리프 선택을 시도했는지 여부. */
+    private boolean variantChecked;
+    /** Selected display-operator variant when available. 사용할 수 있는 경우 선택한 표시형 연산자 변형. */
+    private MathOperatorStretch largeVariant;
 
     /**
      * Associates a layout box with the innermost mo. 배치 상자를 가장 안쪽 mo 요소와 연결한다.
@@ -151,6 +155,8 @@ final class MathOperatorSpacing {
         this.spaced = addSpace;
         this.rtl = rtl;
         this.category = MathOperators.lookup(content, explicit == null ? implied : explicit, explicit != null);
+        this.variantChecked = false;
+        this.largeVariant = null;
     }
 
     /**
@@ -205,7 +211,32 @@ final class MathOperatorSpacing {
      * @return active inline width, or NaN / 활성 인라인 너비. 없으면 NaN
      */
     double activeInlineSize() {
-        return core.mathStretch == null ? Double.NaN : core.mathStretch.inlineSize();
+        MathOperatorStretch sized = sizing();
+        return sized == null ? Double.NaN : sized.inlineSize();
+    }
+
+    /**
+     * Obtains an active stretched glyph or a selected display variant for the core.
+     * 핵심 연산자의 활성 늘이기 글리프 또는 선택한 표시형 변형을 얻는다.
+     * @return the operation or null when ordinary text layout applies / 글리프 정보. 일반 텍스트 배치면 null
+     */
+    MathOperatorStretch sizing() {
+        if (core.mathStretch != null) {
+            return core.mathStretch;
+        }
+        MathOperatorSpacing inner = core.mathOperator;
+        if (inner != this) {
+            return inner == null ? null : inner.sizing();
+        }
+        if (!variantChecked) {
+            variantChecked = true;
+            Element node = (Element) core.node;
+            if (core.style.isKeyword(Prop.MATH_STYLE, "normal") && content.codePointCount(0, content.length()) == 1
+                    && flag(node, "largeop", category.largeOp) && !flag(node, "stretchy", category.stretchy)) {
+                largeVariant = MathOperatorStretch.displayOperator(core, content);
+            }
+        }
+        return largeVariant;
     }
 
     /**
