@@ -29,6 +29,25 @@ public class LegacyUaStylesTest {
     public LegacyUaStylesTest() {
     }
 
+    /** Checks the default ruby roles and annotation styles from HTML5 §10.3.4. / HTML5 §10.3.4의 루비 기본 역할과 주석 스타일을 확인한다. */
+    public void testRubyRolesAndAnnotationStyle() {
+        init("<ruby id=r><rb id=b>東</rb><rp id=p>(</rp><rt id=t>ひがし</rt><rp>)</rp>"
+                + "<rtc id=c><rt id=second>east</rt></rtc></ruby><rbc id=baseGroup>東</rbc>",
+                "#r{text-emphasis:filled dot} #second{font-size:75%;white-space:normal}");
+        Check.equal("ruby", style("r").display(), "ruby container role");
+        Check.equal("ruby-base", style("b").display(), "explicit base role");
+        Check.equal("ruby-base-container", style("baseGroup").display(), "base container role");
+        Check.equal("ruby-text-container", style("c").display(), "annotation container role");
+        Check.equal("ruby-text", style("t").display(), "annotation role");
+        Check.equal("none", style("p").display(), "fallback punctuation is hidden");
+        Check.equal("isolate", style("r").keyword(Prop.UNICODE_BIDI), "ruby isolates directionality");
+        Check.equal("nowrap", style("b").keyword(Prop.WHITE_SPACE), "the base stays together");
+        Check.near(10, style("t").fontSizePx(), 0.001, "annotation size is relative to the inherited 20px");
+        Check.equal("none", style("t").keyword(Prop.TEXT_EMPHASIS_STYLE), "annotation clears emphasis marks");
+        Check.near(15, style("second").fontSizePx(), 0.001, "author size overrides the annotation default");
+        Check.equal("normal", style("second").keyword(Prop.WHITE_SPACE), "author white space overrides the annotation default");
+    }
+
     /** Releases CSS listeners after each case. / 각 사례 후 CSS 리스너를 해제한다. */
     public void tearDown() {
         if (css != null) {
