@@ -10,7 +10,8 @@ import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 
 /** Queues trusted marquee events on their document's task queue. / marquee의 신뢰된 이벤트를 소유 문서 작업 큐에 올린다. */
 final class PageMarqueeEvents implements Document.MarqueeCreationListener {
-    /** Component that owns the document task queue. / 문서 작업 큐를 소유하는 컴포넌트. */
+    /** Component that owns the document task queue, or null in a standalone presentation.
+     * 문서 작업 큐를 소유하는 컴포넌트. 단독 표현에서는 null. */
     private final BrowserSession session;
     /** Document whose active lifetime owns the tasks. / 활성 수명이 작업을 소유하는 문서. */
     private Document document;
@@ -26,7 +27,7 @@ final class PageMarqueeEvents implements Document.MarqueeCreationListener {
     private volatile boolean closed;
 
     /** Creates a queue before the parser constructs elements. / 파서가 요소를 만들기 전에 큐를 만든다.
-     * @param session document task owner / 문서 작업 소유자
+     * @param session document task owner, or null for a standalone presentation / 문서 작업 소유자. 단독 표현이면 null
      * @param document owning document / 소유 문서 */
     PageMarqueeEvents(BrowserSession session, Document document) {
         this.session = session;
@@ -106,7 +107,7 @@ final class PageMarqueeEvents implements Document.MarqueeCreationListener {
         Scheduler current = scheduler;
         if (current != null) {
             current.post(task, 0);
-        } else {
+        } else if (session != null) {
             session.submitDocumentTask(task);
         }
     }

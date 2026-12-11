@@ -121,13 +121,23 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     /** Height of the retained layout. / 보관한 배치의 높이. */
     private int layoutHeight;
 
+    /** Creates a standalone presentation without a session task queue. / 세션 작업 큐 없이 단독 표현 상태를 만든다.
+     * @param document unshared DOM / 독립 DOM
+     * @param context copied resource settings / 복사한 리소스 설정
+     * @param fetcher shared fetcher / 공용 가져오기 객체
+     * @param cookies component cookies / 컴포넌트 쿠키
+     * @param workers resource executor / 리소스 실행기 */
+    PagePresentation(Document document, PageRequestContext context, ResourceFetcher fetcher, CookieStore cookies, Executor workers) {
+        this(document, context, fetcher, cookies, workers, null);
+    }
+
     /** Creates the presentation on the loader thread before parsing. / 파싱 전 로더 스레드에서 표현 상태를 만든다.
      * @param document unshared DOM / 독립 DOM
      * @param context copied resource settings / 복사한 리소스 설정
      * @param fetcher shared fetcher / 공용 가져오기 객체
      * @param cookies component cookies / 컴포넌트 쿠키
      * @param workers resource executor / 리소스 실행기
-     * @param session owner of the document queue / 문서 작업 큐의 소유자 */
+     * @param session owner of the document queue, or null for a standalone presentation / 문서 작업 큐의 소유자. 단독 표현이면 null */
     PagePresentation(Document document, PageRequestContext context, ResourceFetcher fetcher, CookieStore cookies, Executor workers,
             BrowserSession session) {
         this.document = document;
@@ -136,7 +146,9 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         resources = new PageResources(fetcher, cookies, document.getOriginUrl(), context, workers, this);
         marqueeEvents = new PageMarqueeEvents(session, document);
         marquees = new MarqueePresentation(marqueeEvents);
-        document.setMarqueeCreationListener(marqueeEvents);
+        if (session != null) {
+            document.setMarqueeCreationListener(marqueeEvents);
+        }
         document.setFocusListener(new Runnable() {
             /** Synchronizes focus styles for focus changes from any DOM entry point. / 모든 DOM 진입점에서 바뀐 포커스 스타일을 동기화한다. */
             public void run() {
