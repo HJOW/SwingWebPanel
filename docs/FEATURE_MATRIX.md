@@ -685,7 +685,9 @@ AGENTS.md 상단 "목표 - 지원 기능"의 각 행이 이 표의 어느 기능
 
 **환경**: Windows 10, `C:\Program Files\Java\jdk1.6.0_45`(JRE 6u45), `scripts/pkgtest.sh`(JDK 6 `javac -source 1.6 -target 1.6`). 시험 실행기는 `org.duckdns.hjow.swingwebpanel.testing.TestRunner` 이며 시험은 컴포넌트와 시험 서버를 프로세스 안에서 쓴다(HTTPS 시험 서버는 시험용 인증서). 도구 `tools/webfetch` 는 JRE 25 로 실행해 규격을 조회했다(JRE 6u45 는 TLS 1.0 만 지원해 현대 HTTPS 사이트가 열리지 않는다: P22-07).
 
-**2026-11-26 검증**. 프로젝트 루트의 Maven 패키징과 JRE 6 패키지 예제를 통과했다. 최신 Maven 전체 실행은 엔진 892건 통과, 브라우저 3,799건 통과·6건 실패·4건 건너뜀이다. 실패한 캐시·워커 사례의 별도 실행 결과와 재현된 오디오 디코딩 취소 오류는 [P22 인계](progress/p22.md#5-일시-중지-시점-인계-2026-11-26)에 기록했다.
+**2026-12-11 검증**. 루트의 `mvn -B -o verify`가 성공했다. JRE 6u45에서 엔진 892건, TLS 109건, 브라우저 3,885건, 데스크톱 64건이 통과했다. 브라우저의 Opus 원본 벡터 12건과 실제 Java Sound 라인 2건은 실행 환경에 따라 건너뛰었다. 네 가지 글꼴·Web Audio 사례의 개별 실행과 패키징 및 데스크톱 smoke를 포함한 근거는 [P22 배포 검증](progress/p22.md#15-p22-16-c4-배포-jar-전체-재검증-2026-12-11)에 있다.
+
+**2026-11-26 검증**. 프로젝트 루트의 Maven 패키징과 JRE 6 패키지 예제를 통과했다. 당시 전체 실행의 엔진 892건 통과, 브라우저 3,799건 통과·6건 실패·4건 건너뜀과 재현된 오디오 디코딩 취소 오류는 [P22 인계](progress/p22.md#5-일시-중지-시점-인계-2026-11-26)에 기록했다.
 
 **이전 전체 회귀(2026-11-22)**. `sh test.sh`(엔진 단계 + 브라우저 단계, P26)는 JDK 6u45에서 3,823건 통과, 0건 실패, 14건 건너뜀. **2026-11-17**. `scripts/pkgtest.sh full2 "js dom html css net storage core content layout render download media @root" "js dom html css net storage core content layout render download media testing @root"`에서 2,988건 통과, 0건 실패, 13건 건너뜀(712,626 ms). Opus 원본 벡터 시험 12건은 환경 변수 `SWP_OPUS_VECTORS`/`SWP_OPUS_VECTORS_8251`로 자료를 지정하면 실행된다. 제품 JAR 내용 시험은 JAR가 있어야 실행된다. 시간에 민감한 시험(`XhrTest.testTimeout`, `FrameLifecycleTest`, `WorkerLifecycleTest`, `PendingNavigationIntegrationTest`, `MediaElementsTest`, `ScriptLoadingTest`)은 컴퓨터 부하에 따라 간헐적으로 실패하므로 전체와 별도 실행 결과를 함께 기록한다.
 
