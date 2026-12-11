@@ -346,9 +346,12 @@ public class AudioWorkletComponentTest {
         SwingWebPanel panel = newPanel();
         TestHttpServer server = new TestHttpServer();
         try {
+            // 실행 상태 뒤 오디오 장치와 렌더 스레드가 준비될 수 있으므로, 실제 첫 렌더링을 기다린다.
             String live = "<!doctype html><body><script>var rt = new AudioContext(); rt.audioWorklet.addModule('/mods/real.js').then(function () {"
                     + "var src = new ConstantSourceNode(rt, {offset: 0.5}); var n = new AudioWorkletNode(rt, 'gain'); src.connect(n); n.connect(rt.destination); src.start();"
-                    + "setTimeout(function () { sessionStorage.setItem('%KEY%', rt.state + ':' + (rt.currentTime > 0)); }, 400); });</script></body>";
+                    + "var deadline = Date.now() + 15000; function started() {"
+                    + "if (rt.currentTime > 0 || Date.now() >= deadline) sessionStorage.setItem('%KEY%', rt.state + ':' + (rt.currentTime > 0));"
+                    + "else setTimeout(started, 20); } started(); }, function (error) { sessionStorage.setItem('%KEY%', error.name); });</script></body>";
             serve(server, live.replace("%KEY%", "one"));
             server.routeFixed("/second", TestHttpServer.Response.html(live.replace("%KEY%", "two")));
             server.routeFixed("/empty", TestHttpServer.Response.html("<!doctype html><body>empty</body>"));
