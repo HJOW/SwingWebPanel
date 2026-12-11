@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g3-b3 MathML 수직 연산자와 구분자 (2026-12-11) ===
+현재 작업 번호: P22-16-g3-b3 및 P22-16-g3-b 완료.
+완료한 내용: 수식 행의 높이에 맞춰 괄호와 세로 연산자를 늘이고 대칭·최소·최대 크기와 핵심 텍스트 범위를 유지한다.
+변경 파일: MathOperatorStretch, MathOperatorSpacing, LayoutBox, InlineLayouter, BlockLayouter, MathPresentationalHints, DisplayListBuilder, MathOperatorStretchTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 변경 전 수직 늘이기 시험 2건 실패. 변경 후 JRE 6u45 집중 회귀 200건 및 sourcecheck 9개 파일 통과.
+미해결 사항: 인라인 장식 글리프, 큰 연산자 배치, OpenType MATH의 글리프 변형·조립 및 전체 배포 검증.
+다음 작업 번호: P22-16-g3-c.
+
 === P22-16-c9 웹 글꼴 요청의 시험 동기화 (2026-12-11) ===
 현재 작업 번호: P22-16-c9 완료.
 완료한 내용: 첫 화면과 테스트 HTTP 서버의 웹 글꼴 요청 신호를 기다린 뒤 글꼴 차단·교체·폐기를 검증한다.
@@ -2699,6 +2707,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g3-b3 MathML 수직 연산자와 구분자
+
+- JRE 6u45 집중 회귀 200건에서 괄호의 세로 늘이기, 포장된 연산자, 색상 픽셀, 텍스트 범위 및 크기 제약을 검증했다. [상세 결과](progress/p22.md#71-p22-16-g3-b3-mathml-수직-연산자와-구분자-2026-12-11)
 
 ### 2026-12-11 · P22-16-c9 웹 글꼴 요청의 시험 동기화
 

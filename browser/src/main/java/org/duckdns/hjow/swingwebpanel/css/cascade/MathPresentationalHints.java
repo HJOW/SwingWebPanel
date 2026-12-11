@@ -95,14 +95,14 @@ public final class MathPresentationalHints {
     }
 
     /**
-     * Resolves an operator space relative to its dictionary value. 사전의 간격을 기준으로 연산자 간격을 계산한다.
+     * Resolves an operator length relative to the supplied default. 제공한 기본값을 기준으로 연산자의 길이를 계산한다.
      * @param element the core mo element / 핵심 mo 요소
-     * @param attribute lspace or rspace / lspace 또는 rspace
+     * @param attribute a spacing or size attribute / 간격 또는 크기 속성
      * @param context reference sizes from the core operator / 핵심 연산자의 길이 기준
-     * @param normal spacing from the dictionary in pixels / 사전의 간격. 픽셀 단위
-     * @return a signed space in pixels / 부호 있는 픽셀 간격
+     * @param normal default or percentage base in pixels / 기본값 또는 백분율 기준. 픽셀 단위
+     * @return a signed length in pixels / 부호 있는 픽셀 길이
      */
-    public static double operatorSpace(Element element, String attribute, LengthContext context, double normal) {
+    public static double operatorLength(Element element, String attribute, LengthContext context, double normal) {
         return signedLength(length(element, attribute, true), context, normal);
     }
 

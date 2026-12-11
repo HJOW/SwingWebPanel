@@ -201,6 +201,8 @@ public final class LayoutBox {
     MathLayout math;
     /** The embellished operator that this box represents, if any. 이 상자가 나타내는 포장된 연산자. 없으면 null. */
     MathOperatorSpacing mathOperator;
+    /** An incoming block stretch constraint during operator layout. 연산자 배치에 전달하는 블록 늘이기 제약. */
+    MathOperatorStretch mathStretch;
     /** Whether this MathML box is space-like for operator-form inference. 연산자 형태 추론에서 공백처럼 동작하는 MathML 상자인지 여부. */
     boolean mathSpaceLike;
     /** The normalized outline carried by a math glyph box. 수식 글리프 상자가 보관한 지역 좌표의 윤곽. */

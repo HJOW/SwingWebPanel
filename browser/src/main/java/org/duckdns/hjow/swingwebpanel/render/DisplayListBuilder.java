@@ -1338,6 +1338,11 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             return;
         }
         int color = maskColor != 0 ? maskColor : (s == null ? 0xFF000000 : s.color(Prop.COLOR));
+        java.awt.Shape mathOutline = t.getMathGlyphOutline();
+        if (mathOutline != null) {
+            emit(new BoxCommands.ShapeFill(mathOutline, color, t.getNode()));
+            return;
+        }
         int decoColor = color;
         int decoStyle = TextRenderer.STYLE_SOLID;
         double thickness = Double.NaN;

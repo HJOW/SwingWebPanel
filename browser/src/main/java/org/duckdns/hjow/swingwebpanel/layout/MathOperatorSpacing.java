@@ -31,6 +31,8 @@ final class MathOperatorSpacing {
     private boolean rtl;
     /** Category selected by the surrounding row and any explicit form. 바깥 행과 명시적인 형태가 정한 범주. */
     private MathOperators.Category category;
+    /** The normalized text if the core contains no elements. 핵심 요소에 자식 요소가 없을 때 정규화한 텍스트. */
+    private String content;
 
     /**
      * Associates a layout box with the innermost mo. 배치 상자를 가장 안쪽 mo 요소와 연결한다.
@@ -137,7 +139,7 @@ final class MathOperatorSpacing {
         } else if ("infix".equalsIgnoreCase(attr)) {
             explicit = MathOperators.Form.INFIX;
         }
-        String content = element.getTextContent().trim().replaceAll("[\\t\\n\\r\\f ]+", " ");
+        content = element.getTextContent().trim().replaceAll("[\\t\\n\\r\\f ]+", " ");
         // 자식 요소가 있는 mo는 텍스트 전용 사전 항목으로 취급하지 않는다.
         for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element) {
@@ -163,6 +165,36 @@ final class MathOperatorSpacing {
         boolean start = left != rtl;
         double normal = (start ? category.left : category.right) * core.style.fontSizePx() / 18;
         LengthContext context = layouter.mathLengths(core.style);
-        return MathPresentationalHints.operatorSpace((Element) core.node, start ? "lspace" : "rspace", context, normal);
+        return MathPresentationalHints.operatorLength((Element) core.node, start ? "lspace" : "rspace", context, normal);
+    }
+
+    /**
+     * Builds a block stretch operation when the core can stretch and has a drawable single glyph.
+     * 핵심 연산자가 늘어날 수 있고 그릴 글리프 하나가 있으면 블록 늘이기 정보를 만든다.
+     * @return a block stretch operation or null / 블록 늘이기 정보. 없으면 null
+     */
+    MathOperatorStretch blockStretch() {
+        Element element = (Element) core.node;
+        if (!flag(element, "stretchy", category.stretchy) || content.codePointCount(0, content.length()) != 1
+                || MathOperators.stretchesInline(content)) {
+            return null;
+        }
+        return MathOperatorStretch.create(core, content, flag(element, "symmetric", category.symmetric));
+    }
+
+    /**
+     * Reads a boolean MathML attribute or uses the dictionary value if invalid or absent.
+     * MathML 불리언 속성을 읽고 없거나 잘못되면 사전 값을 사용한다.
+     * @param element the core operator element / 핵심 연산자 요소
+     * @param name the attribute name / 속성 이름
+     * @param fallback the dictionary value / 사전 값
+     * @return the effective flag / 적용할 불리언 값
+     */
+    private static boolean flag(Element element, String name, boolean fallback) {
+        String value = element.getAttributeNS(null, name);
+        if ("true".equalsIgnoreCase(value)) {
+            return true;
+        }
+        return !"false".equalsIgnoreCase(value) && fallback;
     }
 }
