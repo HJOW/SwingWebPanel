@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g3-b2 MathML 연산자의 문맥별 간격 (2026-12-11) ===
+현재 작업 번호: P22-16-g3-b2 완료.
+완료한 내용: 공백 계열 항을 제외해 연산자 형태를 결정하고 포장된 연산자의 바깥 간격에 핵심 mo의 길이·백분율 속성을 적용한다.
+변경 파일: MathOperatorSpacing, BoxBuilder, BlockLayouter, LayoutBox, MathPresentationalHints, MathOperatorSpacingTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 변경 전 간격 시험 2개 실패. 변경 후 JRE 6u45 집중 회귀 198건 및 sourcecheck 6개 파일 통과.
+미해결 사항: 늘어나는 연산자·구분자와 수식 표 내부의 별도 셀 서식.
+다음 작업 번호: P22-16-g3-b3.
+
 === P22-16-g3-b1 MathML 연산자 사전 (2026-12-11) ===
 현재 작업 번호: P22-16-g3-b1 완료.
 완료한 내용: MathML Core CR의 연산자 725항목과 두 글자 ASCII 18개, 인라인 늘이기 방향 246개를 생성하고 사전 검색을 구현했다.
@@ -2683,6 +2691,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g3-b2 MathML 연산자의 문맥별 간격
+
+- 사전 형태와 길이·백분율 간격을 수식 행에 적용하고 JRE 6u45 집중 회귀 198건에서 RTL 및 포장된 연산자 간격을 확인했다. [상세 결과](progress/p22.md#69-p22-16-g3-b2-mathml-연산자의-문맥별-간격-2026-12-11)
 
 ### 2026-12-11 · P22-16-g3-b1 MathML 연산자 사전
 

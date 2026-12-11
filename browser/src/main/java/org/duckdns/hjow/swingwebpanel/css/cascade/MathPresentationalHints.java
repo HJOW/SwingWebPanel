@@ -95,6 +95,18 @@ public final class MathPresentationalHints {
     }
 
     /**
+     * Resolves an operator space relative to its dictionary value. 사전의 간격을 기준으로 연산자 간격을 계산한다.
+     * @param element the core mo element / 핵심 mo 요소
+     * @param attribute lspace or rspace / lspace 또는 rspace
+     * @param context reference sizes from the core operator / 핵심 연산자의 길이 기준
+     * @param normal spacing from the dictionary in pixels / 사전의 간격. 픽셀 단위
+     * @return a signed space in pixels / 부호 있는 픽셀 간격
+     */
+    public static double operatorSpace(Element element, String attribute, LengthContext context, double normal) {
+        return signedLength(length(element, attribute, true), context, normal);
+    }
+
+    /**
      * Resolves an attribute length against its context or uses the default.
      * 속성 길이를 문맥에서 계산하며 유효한 길이가 없으면 기본값을 사용한다.
      * @param value parsed length or null / 파싱한 길이. 없으면 null
@@ -103,6 +115,18 @@ public final class MathPresentationalHints {
      * @return the resolved non-negative length / 계산한 음이 아닌 길이
      */
     private static double resolvedLength(CssValue value, LengthContext context, double normal) {
+        return Math.max(0, signedLength(value, context, normal));
+    }
+
+    /**
+     * Resolves a signed length and falls back when it is missing or nonfinite.
+     * 부호 있는 길이를 계산하며 값이 없거나 유한하지 않으면 기본값을 사용한다.
+     * @param value parsed length or null / 파싱한 길이. 없으면 null
+     * @param context reference sizes for relative lengths / 상대 길이의 기준값
+     * @param normal default and percentage base / 기본값 및 백분율 기준
+     * @return signed length / 부호 있는 길이
+     */
+    private static double signedLength(CssValue value, LengthContext context, double normal) {
         double px = normal;
         if (value instanceof CssLength) {
             px = ((CssLength) value).toPx(context);
@@ -111,7 +135,7 @@ public final class MathPresentationalHints {
         } else if (value instanceof CssCalc) {
             px = ((CssCalc) value).resolve(context, normal);
         }
-        return Double.isNaN(px) || Double.isInfinite(px) ? normal : Math.max(0, px);
+        return Double.isNaN(px) || Double.isInfinite(px) ? normal : px;
     }
 
     /**

@@ -179,6 +179,11 @@ final class BlockLayouter {
             auto |= 2;
             mr = 0;
         }
+        if (b.mathOperator != null) {
+            // 작성자 margin에 수식 행이 사용한 연산자 간격을 더한다.
+            ml += b.mathOperator.space(this, true);
+            mr += b.mathOperator.space(this, false);
+        }
         b.marginLeft = ml;
         b.marginRight = mr;
         return auto;

@@ -1,0 +1,168 @@
+package org.duckdns.hjow.swingwebpanel.layout;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import org.duckdns.hjow.swingwebpanel.css.cascade.MathPresentationalHints;
+import org.duckdns.hjow.swingwebpanel.css.props.Prop;
+import org.duckdns.hjow.swingwebpanel.css.values.LengthContext;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
+import org.duckdns.hjow.swingwebpanel.dom.Node;
+
+/**
+ * Tracks the core operator of a MathML box and resolves its contextual spacing.
+ * MathML 상자의 핵심 연산자를 추적하고 문맥에 따른 간격을 계산한다.
+ */
+final class MathOperatorSpacing {
+
+    /** MathML Core elements with a first operand that can supply an operator. 첫 항에서 핵심 연산자를 얻을 수 있는 MathML Core 요소. */
+    private static final Set<String> SCRIPTS = new HashSet<String>(Arrays.asList(
+            "msub", "msup", "msubsup", "munder", "mover", "munderover", "mmultiscripts"));
+    /** Known nongrouping MathML elements, excluding the scripted elements. 첨자 요소를 제외한 알려진 MathML 비그룹 요소. */
+    private static final Set<String> NON_GROUPING = new HashSet<String>(Arrays.asList(
+            "mi", "mn", "mo", "mtext", "ms", "mspace", "mfrac", "msqrt", "mroot", "mtable", "mtr", "mtd"));
+
+    /** The original mo box whose style and attributes govern this operator. 이 연산자의 스타일과 속성을 정하는 원본 mo 상자. */
+    private final LayoutBox core;
+    /** Present only when the row containing the operator adds spacing. 연산자가 들어 있는 행에서 간격을 더할 때 true. */
+    private boolean spaced;
+    /** Whether space at inline start is physically on the right. 인라인 시작의 간격이 물리적으로 오른쪽인지 여부. */
+    private boolean rtl;
+    /** Category selected by the surrounding row and any explicit form. 바깥 행과 명시적인 형태가 정한 범주. */
+    private MathOperators.Category category;
+
+    /**
+     * Associates a layout box with the innermost mo. 배치 상자를 가장 안쪽 mo 요소와 연결한다.
+     * @param core the operator's own box / 연산자 자체의 상자
+     */
+    private MathOperatorSpacing(LayoutBox core) {
+        this.core = core;
+    }
+
+    /**
+     * Classifies a math box after its children are constructed and configures its in-flow children.
+     * 자식이 생성된 뒤 수식 상자를 분류하고 정상 흐름의 자식에 연산자 형태를 지정한다.
+     * @param box the newly built box / 새로 만든 상자
+     */
+    static void prepare(LayoutBox box) {
+        if (!(box.node instanceof Element) || !Css.isMathDisplay(box.style.display()) || box.items == null) {
+            return;
+        }
+        Element element = (Element) box.node;
+        if (!Namespaces.MATHML.equals(element.getNamespaceURI())) {
+            return;
+        }
+        String name = element.getLocalName();
+        if ("mo".equals(name)) {
+            box.mathOperator = new MathOperatorSpacing(box);
+            box.mathOperator.configure(MathOperators.Form.INFIX, false, false);
+            return;
+        }
+        if ("mtext".equals(name) || "mspace".equals(name)) {
+            box.mathSpaceLike = true;
+            return;
+        }
+
+        boolean scripted = SCRIPTS.contains(name);
+        boolean grouping = !scripted && !NON_GROUPING.contains(name);
+        LayoutBox first = null;
+        LayoutBox last = null;
+        LayoutBox firstAtomic = null;
+        int count = 0;
+        // 공백처럼 동작하는 상자는 형태의 첫째·마지막 항을 셀 때 제외한다.
+        for (InlineItem item : box.items) {
+            if (item.kind == InlineItem.Kind.ATOMIC) {
+                LayoutBox child = item.box;
+                if (firstAtomic == null) {
+                    firstAtomic = child;
+                }
+                if (!child.mathSpaceLike) {
+                    if (count == 0) {
+                        first = child;
+                    }
+                    last = child;
+                    count++;
+                }
+            } else if (item.kind != InlineItem.Kind.TEXT || item.text.trim().length() != 0) {
+                count++;
+                last = null;
+            }
+        }
+        box.mathSpaceLike = grouping && count == 0;
+        LayoutBox candidate = grouping && count == 1 ? first : ((scripted || "mfrac".equals(name)) ? firstAtomic : null);
+        if (candidate != null && candidate.mathOperator != null) {
+            box.mathOperator = new MathOperatorSpacing(candidate.mathOperator.core);
+            box.mathOperator.configure(MathOperators.Form.INFIX, false, false);
+        }
+
+        boolean sqrt = "msqrt".equals(name);
+        boolean row = sqrt || box.math == null;
+        boolean spaced = row && (box.mathOperator == null || "math".equals(name));
+        boolean rtl = box.style.isKeyword(Prop.DIRECTION, "rtl");
+        // 정상 흐름의 포장된 연산자에만 문맥에 맞는 형태와 바깥 간격을 지정한다.
+        for (InlineItem item : box.items) {
+            if (item.kind != InlineItem.Kind.ATOMIC || item.box.mathOperator == null) {
+                continue;
+            }
+            LayoutBox child = item.box;
+            MathOperators.Form implied = MathOperators.Form.INFIX;
+            if ((grouping || sqrt) && count > 1) {
+                if (child == first) {
+                    implied = MathOperators.Form.PREFIX;
+                } else if (child == last) {
+                    implied = MathOperators.Form.POSTFIX;
+                }
+            } else if (scripted && child != firstAtomic) {
+                implied = MathOperators.Form.POSTFIX;
+            }
+            child.mathOperator.configure(implied, spaced, rtl);
+        }
+    }
+
+    /**
+     * Sets operator form and whether the row adds its spacing. 연산자 형태와 행의 간격 적용 여부를 지정한다.
+     * @param implied form inferred from in-flow siblings / 정상 흐름의 형제에서 추정한 형태
+     * @param addSpace whether the row includes operator margins / 행에 연산자 간격을 포함하는지 여부
+     * @param rtl whether inline start is at the right / 오른쪽이 인라인 시작인지 여부
+     */
+    private void configure(MathOperators.Form implied, boolean addSpace, boolean rtl) {
+        Element element = (Element) core.node;
+        String attr = element.getAttributeNS(null, "form");
+        MathOperators.Form explicit = null;
+        if ("prefix".equalsIgnoreCase(attr)) {
+            explicit = MathOperators.Form.PREFIX;
+        } else if ("postfix".equalsIgnoreCase(attr)) {
+            explicit = MathOperators.Form.POSTFIX;
+        } else if ("infix".equalsIgnoreCase(attr)) {
+            explicit = MathOperators.Form.INFIX;
+        }
+        String content = element.getTextContent().trim().replaceAll("[\\t\\n\\r\\f ]+", " ");
+        // 자식 요소가 있는 mo는 텍스트 전용 사전 항목으로 취급하지 않는다.
+        for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element) {
+                content = "";
+                break;
+            }
+        }
+        this.spaced = addSpace;
+        this.rtl = rtl;
+        this.category = MathOperators.lookup(content, explicit == null ? implied : explicit, explicit != null);
+    }
+
+    /**
+     * Resolves space in the given physical direction. 주어진 물리 방향의 연산자 간격을 계산한다.
+     * @param layouter reference sizes of the current layout / 현재 배치의 길이 기준
+     * @param left whether to resolve the physical left margin / 물리적 왼쪽 여백을 구하면 true
+     * @return additional margin in pixels / 픽셀 단위의 추가 여백
+     */
+    double space(BlockLayouter layouter, boolean left) {
+        if (!spaced) {
+            return 0;
+        }
+        boolean start = left != rtl;
+        double normal = (start ? category.left : category.right) * core.style.fontSizePx() / 18;
+        LengthContext context = layouter.mathLengths(core.style);
+        return MathPresentationalHints.operatorSpace((Element) core.node, start ? "lspace" : "rspace", context, normal);
+    }
+}

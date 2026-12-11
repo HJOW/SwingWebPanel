@@ -199,6 +199,10 @@ public final class LayoutBox {
     RubyLayout ruby;
     /** Specialized layout for a MathML expression, null for ordinary flow. MathML 수식의 전용 배치. 일반 흐름이면 null. */
     MathLayout math;
+    /** The embellished operator that this box represents, if any. 이 상자가 나타내는 포장된 연산자. 없으면 null. */
+    MathOperatorSpacing mathOperator;
+    /** Whether this MathML box is space-like for operator-form inference. 연산자 형태 추론에서 공백처럼 동작하는 MathML 상자인지 여부. */
+    boolean mathSpaceLike;
     /** The normalized outline carried by a math glyph box. 수식 글리프 상자가 보관한 지역 좌표의 윤곽. */
     Shape mathGlyph;
     /** The ruby level style used to align an authored base or reading box. 작성자가 지정한 기반이나 주석 상자 정렬에 쓰는 루비 수준의 스타일. */

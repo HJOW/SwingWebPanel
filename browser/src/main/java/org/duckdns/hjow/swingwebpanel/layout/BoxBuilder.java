@@ -790,6 +790,7 @@ final class BoxBuilder {
         }
         c.finish();
         b.math = MathLayout.of(b);
+        MathOperatorSpacing.prepare(b);
         if (isMulticolStyle(b.style) && b.type != LayoutBox.Type.REPLACED) {
             // 다단 컨테이너는 독립된 블록 서식 문맥이며 column-span:all 인 자식은 열 구간을 나눈다(P10-03).
             b.multicol = true;
