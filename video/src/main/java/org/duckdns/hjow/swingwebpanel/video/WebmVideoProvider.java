@@ -54,9 +54,14 @@ public final class WebmVideoProvider implements VideoProvider {
             return fields.length > 7 && ("16".equals(fields[7]) || "18".equals(fields[7])) ? "" : "probably";
         }
         // VP9의 코덱 문자열에는 키 프레임과 타일 구성 정보가 없으므로 헤더 확인 전에는 maybe다.
-        if ("vp9".equals(codec) || "vp09".equals(codec)
-                || codec.matches("vp09\\.00\\.[0-9]{2}\\.08(\\.0[01]\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}\\.0[01])?")) {
+        if ("vp9".equals(codec) || "vp09".equals(codec)) {
             return "maybe";
+        }
+        if (codec.matches("vp09\\.(00\\.[0-9]{2}\\.08|02\\.[0-9]{2}\\.(10|12))"
+                + "(\\.0[01]\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}\\.0[01])?")) {
+            String[] fields = codec.split("\\.");
+            // 전송 특성을 명시한 후보 중 PQ와 HLG는 SDR 표시의 대상에서 제외한다.
+            return fields.length > 6 && ("16".equals(fields[6]) || "18".equals(fields[6])) ? "" : "maybe";
         }
         return "";
     }

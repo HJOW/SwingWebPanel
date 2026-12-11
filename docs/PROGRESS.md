@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-20-d VP9 Profile 2 WebM 배포와 Swing 재생 (2026-12-12) ===
+현재 작업 번호: P35-20 완료.
+완료한 내용: VP9 Profile 2 10·12비트 SDR을 WebM 후보 선택, 코덱 표기, 재생과 탐색에 연결했다. 실제 Swing에서 두 깊이의 역방향 탐색 결과를 기준 RGB와 대조했다.
+변경 파일: WebmVideoProvider, Vp9VideoFrames, Vp9PacketTest, WebmSwingTest, VP9 Profile 1 거부 자료, 선택 모듈 README 및 진행 문서.
+검증 결과: JRE 6u45 집중 53건과 선택 비디오 Maven verify 53건 통과, Java 소스 규칙 4개 파일 위반 0건. JDK 6 jar로 공급자·복호기·양자화 표를 확인했다.
+미해결 사항: HTML object의 이미지·문서 표시 및 기능 표의 다른 부분 구현 항목.
+다음 작업 번호: P35-21-a.
+
 === P35-20-c2 VP9 Profile 2 참조 화면과 모션 보간 (2026-12-12) ===
 현재 작업 번호: P35-20-c 완료.
 완료한 내용: 참조 보간의 두 패스와 표시 범위를 깊이에 맞추고 10·12비트로 키·인터·숨은 참조를 순서대로 복원한다.
@@ -3835,6 +3843,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-20-d VP9 Profile 2 소스 선택과 배포
+
+- 실제 Swing에서 VP9 Profile 1 후보를 지나 Profile 2의 10·12비트 SDR을 재생했다. 재생 시각을 진행한 뒤 3.2초로 탐색하고 다시 0.95초로 돌아와 기준 화소를 확인했다. `canPlayType()`의 세부 표기에서 PQ와 깊이가 맞지 않는 코덱을 거부했다. [선택 모듈 검증](progress/video.md#p35-20-d-vp9-profile-2-실제-재생과-배포-2026-12-12)
+- JDK/JRE 6u45에서 직접 실행한 집중 비디오 시험 53건과 `mvn -B -o -pl video -am verify -Dtest.filter=org.duckdns.hjow.swingwebpanel.video.`의 비디오 53건을 통과했다. 변경 Java 파일 4개의 규칙 위반은 없다. 다음은 P35-21-a의 `object` 이미지 표시다. [HTML5 2014 §4.7.4](https://www.w3.org/TR/2014/REC-html5-20141028/embedded-content-0.html#the-object-element)는 JRE 25의 Java 6 webfetch로 2026-12-12 조회했다. Last-Modified는 2014-10-24 16:15:24 GMT다.
 
 ### 2026-12-12 · P35-20-c2 VP9 Profile 2 모션과 슈퍼프레임
 

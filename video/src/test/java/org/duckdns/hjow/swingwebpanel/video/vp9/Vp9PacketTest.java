@@ -846,7 +846,7 @@ public final class Vp9PacketTest {
         byte[] expected = fixture(name + ".yuv.gz");
         WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 80).getTracks().get(0);
         Vp9VideoFrames decoder = new Vp9VideoFrames(DecodeLimits.DEFAULT);
-        Vp9VideoFrames.Inspector inspector = depth == 8 ? new Vp9VideoFrames.Inspector(DecodeLimits.DEFAULT) : null;
+        Vp9VideoFrames.Inspector inspector = new Vp9VideoFrames.Inspector(DecodeLimits.DEFAULT);
         int superframes = 0;
         int offset = 0;
         boolean compound = false;
@@ -854,9 +854,7 @@ public final class Vp9PacketTest {
         boolean fractionalMotion = false;
         for (int i = 0; i < track.getFrameCount(); i++) { // 실제 순서로 프레임별 확률과 참조를 갱신한다.
             byte[] packet = payload(data, track, i);
-            if (inspector != null) {
-                inspector.inspect(packet, track.isKeyFrame(i));
-            }
+            inspector.inspect(packet, track.isKeyFrame(i));
             if (Vp9Packet.parse(packet).count() > 1) {
                 superframes++;
             }

@@ -63,10 +63,6 @@ public final class Vp9VideoFrames {
             for (int i = 0; i < packet.count(); i++) { // 숨은 화면도 임의 접근과 참조 슬롯의 유효성을 검사한다.
                 Vp9FrameHeader frame = Vp9FrameHeader.parse(data, packet.start(i), packet.end(i), sizes, limits, predecessor);
                 check(frame);
-                // 전체 스트림과 Swing 경로를 연결하기 전까지 후보 선택에서는 8비트 재생만 알린다.
-                if (frame.size.color.depth != 8) {
-                    throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 WebM source selection currently requires 8-bit samples");
-                }
                 if (key && i == 0 && !frame.key) {
                     throw new MediaException(MediaException.Kind.CORRUPT, "WebM VP9 seek packet must start with a key frame");
                 }

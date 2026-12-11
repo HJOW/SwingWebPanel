@@ -1,5 +1,9 @@
 # P34 선택형 CPU 비디오 재생
 
+## P35-20-d VP9 Profile 2 실제 재생과 배포 (2026-12-12)
+
+선택형 WebM 모듈에서 VP9 Profile 2 10·12비트 SDR을 재생한다. 두 깊이에서 Profile 1 4:4:4 후보를 지나 원래 Profile 2 소스를 골랐다. 재생 후 3.2초로 갔다가 0.95초에 일시정지했을 때 실제 Swing `(22, 25)` 화소를 libvpx 평면에서 계산한 기준 RGB와 대조했다. `mvn -B -o -pl video -am verify -Dtest.filter=org.duckdns.hjow.swingwebpanel.video.`로 비디오 53건을 통과했고 JDK 6 `jar tf`에서 공급자, VP9 복호기 및 양자화 표의 포함을 확인했다.
+
 ## P35-20-c2 VP9 Profile 2 인터 화면과 숨은 참조 (2026-12-12)
 
 `vp9-profile2-hidden-*`는 `testsrc2=s=80x64:r=12:d=3.5`를 4:2:0 10·12비트로 만들고 libvpx-vp9 두 패스로 부호화했다. 옵션은 `-profile:v 2 -g 30 -lag-in-frames 25 -auto-alt-ref 1 -arnr-maxframes 7 -deadline good -cpu-used 1 -b:v 150k -frame-parallel 1 -aq-mode 0 -colorspace bt709 -color_range tv`다. 출력마다 `trace_headers`로 숨은 프레임 다섯 개를 확인했다. 64×48의 기존 Profile 2 자료와 함께 절차를 검증했다.

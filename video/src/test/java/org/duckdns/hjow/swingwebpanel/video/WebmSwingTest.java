@@ -131,15 +131,15 @@ public final class WebmSwingTest {
         }
     }
 
-    /** Clears a high-bit-depth VP9 candidate and loads the following AV1 candidate.
-     * 높은 비트 깊이의 VP9 후보를 건너뛰고 그 다음 AV1 후보를 로드한다.
+    /** Clears a 4:4:4 VP9 candidate and loads the following AV1 candidate.
+     * 4:4:4 VP9 후보를 건너뛰고 그 다음 AV1 후보를 로드한다.
      * @throws Exception on failure / 실패 시
      */
     public void testSourceFallback() throws Exception {
         SwingWebPanel panel = new SwingWebPanel();
         try {
             panel.setVideoModuleEnabled(true);
-            panel.setContent("<video id=v><source src='classpath://media/vp9-profile2.webm'>"
+            panel.setContent("<video id=v><source src='classpath://media/vp9-profile1.webm'>"
                     + "<source src='classpath://media/av1-hidden.webm' type='video/webm;codecs=av01'></video>"
                     + "<script>var v=document.getElementById('v');v.onloadeddata=function(){document.title=v.currentSrc;};"
                     + "v.onerror=function(){document.title='error';};</script>", "text/html");
@@ -164,9 +164,56 @@ public final class WebmSwingTest {
                     + "v.onseeked=function(){document.title=v.videoWidth+'x'+v.videoHeight+':'+v.currentTime+':'+v.paused"
                     + "+':'+v.canPlayType('video/webm;codecs=vp09.02.10.10');};"
                     + "v.onerror=function(){document.title='error';};</script>", "text/html");
-            title(panel, "48x32:0.34:true:");
+            title(panel, "48x32:0.34:true:maybe");
             BufferedImage image = paint(panel);
             Check.isTrue(image.getRGB(14, 12) != image.getRGB(30, 12), "the VP9 picture reached the renderer");
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Selects and plays both Profile 2 depths, then compares a frame reached by backward seeking in Swing.
+     * 두 Profile 2 깊이로 재생한 뒤 역방향 탐색으로 도달한 Swing 화면을 대조한다.
+     * @throws Exception on media, script or EDT failure / 미디어, 스크립트 또는 EDT 실패 시 */
+    public void testProfileTwoSourcesPlaybackAndSeeks() throws Exception {
+        checkProfileTwoSwing(10, 0x230044);
+        checkProfileTwoSwing(12, 0x220041);
+    }
+
+    /** Plays one typed high-bit-depth WebM and checks the sampled RGB after two seeks.
+     * 형식을 지정한 고비트 깊이 WebM을 재생해 두 번의 탐색 뒤 RGB 표본을 확인한다.
+     * @param depth sample depth, 10 or 12 / 표본 깊이 10 또는 12
+     * @param expectedRgb reference color at the final timestamp / 최종 시각의 기준 색
+     * @throws Exception on media, script or EDT failure / 미디어, 스크립트 또는 EDT 실패 시 */
+    private static void checkProfileTwoSwing(int depth, int expectedRgb) throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String url = "classpath://media/vp9-profile2-hidden-" + depth + ".webm";
+            String mime = "video/webm;codecs=vp09.02.10." + depth;
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<style>body{margin:0}video{width:80px;height:64px;display:block}</style>"
+                    + "<video id=v><source src='classpath://media/vp9-profile1.webm'><source src='" + url + "' type='" + mime + "'></video>"
+                    + "<script>var v=document.getElementById('v'),step=0;"
+                    + "v.onloadeddata=function(){v.play().catch(function(e){document.title=e.name;});};"
+                    + "v.ontimeupdate=function(){if(step===0&&v.currentTime>0.12){step=1;v.pause();v.currentTime=3.2;}};"
+                    + "v.onseeked=function(){if(step===1){step=2;v.currentTime=0.95;return;}"
+                    + "document.title=v.currentSrc+':'+v.videoWidth+'x'+v.videoHeight+':'+v.currentTime+':'+v.paused"
+                    + "+':'+v.canPlayType('" + mime + ".01.01.01.01.00')"
+                    + "+':'+v.canPlayType('" + mime + ".01.09.16.09.00')"
+                    + "+':'+v.canPlayType('video/webm;codecs=vp09.02.10.08');};"
+                    + "v.onerror=function(){document.title='error';};</script>", "text/html");
+            title(panel, url + ":80x64:0.95:true:maybe::");
+            long until = System.nanoTime() + 8000000000L;
+            int color;
+            // 이전 키 구간으로 이동한 실제 화소가 Swing에 게시될 때까지 확인한다.
+            do {
+                color = paint(panel).getRGB(22, 25) & 0xffffff;
+                if (color == expectedRgb) {
+                    break;
+                }
+                Thread.sleep(20);
+            } while (System.nanoTime() < until);
+            Check.equal(expectedRgb, color, "the Profile 2 frame after a backward seek reached Swing painting");
         } finally {
             panel.dispose();
         }
