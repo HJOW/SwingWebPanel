@@ -2,12 +2,37 @@ package org.duckdns.hjow.swingwebpanel.layout;
 
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 
 /**
  * Layout of a MathML element that positions its operands outside ordinary row flow.
  * 일반 수식 행의 흐름과 다른 위치에 항을 배치하는 MathML 요소의 배치이다.
  */
 abstract class MathLayout {
+
+    /**
+     * Checks a box for the given MathML element name. 상자가 주어진 MathML 요소인지 확인한다.
+     * @param box a layout box / 배치 상자
+     * @param name the local name / 로컬 이름
+     * @return whether the box belongs to the named MathML element / 상자가 이름이 같은 MathML 요소에 속하면 true
+     */
+    static boolean isElement(LayoutBox box, String name) {
+        if (!(box.node instanceof Element)) {
+            return false;
+        }
+        Element e = (Element) box.node;
+        return Namespaces.MATHML.equals(e.getNamespaceURI()) && name.equals(e.getLocalName());
+    }
+
+    /**
+     * Checks whether a container lays its inline content out as a math row.
+     * 컨테이너가 인라인 내용을 수식 행으로 배치하는지 확인한다.
+     * @param box the container / 컨테이너
+     * @return whether this is math flow or a math table cell / 수식 흐름 또는 수식 표 셀이면 true
+     */
+    static boolean isRow(LayoutBox box) {
+        return Css.isMathDisplay(box.style.display()) || (box.type == LayoutBox.Type.TABLE_CELL && isElement(box, "mtd"));
+    }
 
     /**
      * Matches a supported element and its in-flow operand count. 지원하는 요소와 정상 흐름의 항 개수를 확인한다.

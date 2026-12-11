@@ -2491,7 +2491,7 @@ final class InlineLayouter {
          * @param noJustify true if the line must not be justified (last line or before a forced break) / 양쪽 정렬을 하지 않을 줄(마지막 줄이거나 강제 줄바꿈 앞)이면 true
          */
         void buildLine(boolean noJustify) {
-            if (Css.isMathDisplay(b.style.display())) {
+            if (MathLayout.isRow(b)) {
                 List<LayoutBox> operands = new ArrayList<LayoutBox>();
                 // 실제 줄에 놓인 수식 항을 수집한 뒤 같은 줄의 높이로 늘일 제약을 계산한다.
                 for (Piece p : line) {

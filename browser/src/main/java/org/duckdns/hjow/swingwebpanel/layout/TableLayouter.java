@@ -865,7 +865,11 @@ final class TableLayouter {
         positionParts(t, m, colX, rowY, rowH, above, topH, hs, vs);
         t.baseline = Double.NaN;
         // inline-table 의 기준선은 첫 행의 기준선이다(없으면 첫 셀의 첫 줄 기준선).
-        if (nRows > 0 && nCols > 0) {
+        if (t.inlineLevel && MathLayout.isElement(t, "mtable")) {
+            // MathML 표의 중심을 수학 축에 맞춘다. 글꼴 x 높이의 절반을 축의 대체값으로 쓴다.
+            double axis = FontResolver.resolve(t.style, "x").createGlyphVector(FontResolver.FRC, "x").getVisualBounds().getHeight() / 2;
+            t.baseline = t.height / 2 + axis;
+        } else if (nRows > 0 && nCols > 0) {
             double rb = above[0];
             // 기준선 정렬 셀이 없으면 첫 행의 첫 셀에서 기준선을 찾는다.
             for (int i = 0; i < m.cells.size() && rb <= 0; i++) {

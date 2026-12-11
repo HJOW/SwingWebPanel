@@ -1919,10 +1919,10 @@ final class BoxBuilder {
     }
 
     /**
-     * Reads a positive integer attribute of an HTML table element (<code>colspan</code>, <code>rowspan</code>, <code>span</code>)
+     * Reads a table span attribute of an HTML table element or MathML cell
      * following the HTML rules: a missing or invalid value gives the default and values are limited.
      * <p>
-     * HTML 표 요소의 양의 정수 속성(<code>colspan</code>, <code>rowspan</code>, <code>span</code>)을 HTML 규칙에 따라 읽는다: 없거나 잘못된 값은 기본값이고 값은 제한된다.
+     * HTML 표 요소나 MathML 셀의 병합 속성을 HTML 규칙에 따라 읽는다. 없거나 잘못된 값은 기본값이고 값은 제한된다.
      *
      * @param e    the element or null / 요소 또는 null
      * @param name the attribute name / 속성 이름
@@ -1932,7 +1932,8 @@ final class BoxBuilder {
      * @return the value / 값
      */
     private static int intAttribute(Element e, String name, int def, int min, int max) {
-        if (e == null || !isHtml(e)) {
+        if (e == null || !(isHtml(e) || (Namespaces.MATHML.equals(e.getNamespaceURI()) && "mtd".equals(e.getLocalName())
+                && ("columnspan".equals(name) || "rowspan".equals(name))))) {
             return def;
         }
         String v = e.getAttribute(name);
@@ -2201,7 +2202,8 @@ final class BoxBuilder {
         cell.bfcRoot = true;
         cell.decoration = Css.decoration(s);
         cell.clipsContent = Css.clips(s);
-        cell.colSpan = intAttribute(e, "colspan", 1, 1, 1000);
+        // 수식 표의 열 병합 속성 이름은 HTML 표와 다르다.
+        cell.colSpan = intAttribute(e, MathLayout.isElement(cell, "mtd") ? "columnspan" : "colspan", 1, 1, 1000);
         cell.rowSpan = intAttribute(e, "rowspan", 1, 0, 65534);
         fillPositioned(cell, e, depth + 1, false);
         return cell;

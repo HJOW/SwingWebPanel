@@ -48,7 +48,7 @@ final class MathOperatorSpacing {
      * @param box the newly built box / 새로 만든 상자
      */
     static void prepare(LayoutBox box) {
-        if (!(box.node instanceof Element) || !Css.isMathDisplay(box.style.display()) || box.items == null) {
+        if (!(box.node instanceof Element) || !MathLayout.isRow(box) || box.items == null) {
             return;
         }
         Element element = (Element) box.node;
@@ -68,6 +68,7 @@ final class MathOperatorSpacing {
 
         boolean scripted = SCRIPTS.contains(name);
         boolean grouping = !scripted && !NON_GROUPING.contains(name);
+        boolean cell = "mtd".equals(name);
         LayoutBox first = null;
         LayoutBox last = null;
         LayoutBox firstAtomic = null;
@@ -109,7 +110,7 @@ final class MathOperatorSpacing {
             }
             LayoutBox child = item.box;
             MathOperators.Form implied = MathOperators.Form.INFIX;
-            if ((grouping || sqrt) && count > 1) {
+            if ((grouping || sqrt || cell) && count > 1) {
                 if (child == first) {
                     implied = MathOperators.Form.PREFIX;
                 } else if (child == last) {

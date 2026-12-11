@@ -5,8 +5,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
-import org.duckdns.hjow.swingwebpanel.dom.Element;
-import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 
 /**
  * Positions the base and pairs of scripts on either side of a MathML expression.
@@ -66,7 +64,7 @@ final class MathScripts extends MathLayout {
                 return null;
             }
             LayoutBox child = item.box;
-            if (hasName(child, "mprescripts")) {
+            if (isElement(child, "mprescripts")) {
                 if (base == null || marker != null || slots.size() % 2 != 0) {
                     return null;
                 }
@@ -75,27 +73,13 @@ final class MathScripts extends MathLayout {
             } else if (base == null) {
                 base = child;
             } else {
-                slots.add(hasName(child, "none") ? null : child);
+                slots.add(isElement(child, "none") ? null : child);
             }
         }
         if (base == null || slots.size() % 2 != 0) {
             return null;
         }
         return new MathScripts(base, slots, marker == null ? slots.size() : postEnd, marker);
-    }
-
-    /**
-     * Checks an operand's MathML local name. 항의 MathML 로컬 이름을 확인한다.
-     * @param box the operand box / 항 상자
-     * @param name expected local name / 기대 로컬 이름
-     * @return whether it is a MathML element with the given name / 지정한 이름의 MathML 요소이면 true
-     */
-    private static boolean hasName(LayoutBox box, String name) {
-        if (!(box.node instanceof Element)) {
-            return false;
-        }
-        Element e = (Element) box.node;
-        return Namespaces.MATHML.equals(e.getNamespaceURI()) && name.equals(e.getLocalName());
     }
 
     /** Measures the base plus the width of every script pair. 기반과 각 첨자 쌍의 너비 합을 구한다. */
