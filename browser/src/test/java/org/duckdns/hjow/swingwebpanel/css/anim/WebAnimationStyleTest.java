@@ -10,7 +10,10 @@ import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.html.HtmlParser;
+import org.duckdns.hjow.swingwebpanel.layout.CssStyleSource;
+import org.duckdns.hjow.swingwebpanel.layout.LayoutEngine;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -296,6 +299,35 @@ public class WebAnimationStyleTest {
         Check.equal("left", p.value("d", Prop.TEXT_ALIGN), "before half way");
         p.at(1600);
         Check.equal("right", p.value("d", Prop.TEXT_ALIGN), "after half way");
+    }
+
+    /** Checks a disclosure's child boxes and opacity across both directions of a discrete visibility transition.
+     * 펼침 슬롯 표시를 양방향으로 이산 전환할 때 자식 상자와 불투명도를 확인한다. */
+    public void testDetailsContentVisibilityTransition() {
+        Page p = new Page("details::details-content { opacity:0; transition:content-visibility 1s linear allow-discrete, opacity 1s linear }"
+                + "details[open]::details-content { opacity:1 }", "<details id=d><summary>toggle</summary><div id=body>content</div></details>");
+        Element d = p.el("d");
+        Element body = p.el("body");
+        CssStyleSource styles = new CssStyleSource(p.css);
+        Check.isTrue(LayoutEngine.layout(p.doc, styles, null, 400, 300).getBoxes(body).isEmpty(), "closed content is initially skipped");
+        d.setAttribute("open", "");
+        p.css.getResolver().getPseudoStyle(d, DetailsSummary.CONTENT_PSEUDO);
+        p.cssTime[0] = 250;
+        p.engine.tick();
+        Check.near(0.25, p.css.getResolver().getPseudoStyle(d, DetailsSummary.CONTENT_PSEUDO).number(Prop.OPACITY), 1e-6, "opening opacity");
+        Check.isFalse(LayoutEngine.layout(p.doc, styles, null, 400, 300).getBoxes(body).isEmpty(), "content is visible before the opening midpoint");
+        p.cssTime[0] = 1000;
+        p.engine.tick();
+        Check.near(1, p.css.getResolver().getPseudoStyle(d, DetailsSummary.CONTENT_PSEUDO).number(Prop.OPACITY), 1e-6, "opening ends");
+        d.removeAttribute("open");
+        p.css.getResolver().getPseudoStyle(d, DetailsSummary.CONTENT_PSEUDO);
+        p.cssTime[0] = 1750;
+        p.engine.tick();
+        Check.near(0.25, p.css.getResolver().getPseudoStyle(d, DetailsSummary.CONTENT_PSEUDO).number(Prop.OPACITY), 1e-6, "closing opacity");
+        Check.isFalse(LayoutEngine.layout(p.doc, styles, null, 400, 300).getBoxes(body).isEmpty(), "content remains past the closing midpoint");
+        p.cssTime[0] = 2000;
+        p.engine.tick();
+        Check.isTrue(LayoutEngine.layout(p.doc, styles, null, 400, 300).getBoxes(body).isEmpty(), "content is skipped when the closing transition ends");
     }
 
     /**

@@ -1705,6 +1705,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P35-10-a. `PseudoClasses`, `UaStyleSheet`, `StyleResolver`, `ElementExtras`에서 선택자와 CSSOM, 열림에 따른 `content-visibility`, 요약을 제외한 자식의 상속을 처리한다. 일반 요소, SVG 및 DOM 선택자와 구분하고 JRE 6u45에서 계산 스타일을 검증했다.
   - [x] P35-10-b. `BoxBuilder`에서 요약과 내용 슬롯을 배치한다. 닫힌 상태의 내용 상자 경계와 숨은 자식, 열림·CSS 재정의, 플렉스·그리드, 인라인·표·contents 및 포인터 동작을 JRE 6u45에서 검증했다.
   - [ ] P35-10-c. 요소 기반 의사 요소의 연쇄 선택자와 콘텐츠 표시의 이산 전환을 기존 의사 요소·애니메이션 경로로 검증한다.
+    - [x] P35-10-c1. `content-visibility` 이산 전환과 불투명도를 시험 시계로 진행하고, 열릴 때 내용이 나타나며 닫힐 때 완료까지 남아 있는지 배치 결과로 확인했다.
+    - [ ] P35-10-c2. `::details-content::before`와 `::details-content::after`를 파싱하고 내용 슬롯에서 생성한다. 별개의 호스트 의사 요소, 결과 상속, 우선순위, CSSOM 및 닫힌 슬롯의 숨김을 검증한다.
 
 ## 중간 실행 목표와 다음 작업 선택
 
