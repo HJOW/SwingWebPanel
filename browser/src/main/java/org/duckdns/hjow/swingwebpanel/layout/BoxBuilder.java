@@ -1085,7 +1085,9 @@ final class BoxBuilder {
             c.run.add(o);
             c.open.add(proto);
             pseudo(c, e, "before", depth);
-            if (depth < MAX_DEPTH) {
+            if ("ruby".equals(d)) {
+                addRuby(c, e, depth);
+            } else if (depth < MAX_DEPTH) {
                 // 인라인 요소의 자식을 같은 문맥에 더한다.
                 for (Node ch = e.getFirstChild(); ch != null; ch = ch.getNextSibling()) {
                     add(c, ch, depth + 1);
@@ -1101,6 +1103,75 @@ final class BoxBuilder {
         }
         // 그 밖의 display 값(block, list-item, table, flex ...)은 블록 수준 상자로 다룬다.
         c.addBlock(block(e, s, depth + 1, c.decoration(), false));
+    }
+
+    /**
+     * Builds an atomic inline item for each paired ruby column or group covered by a spanning annotation.
+     * 대응한 루비 열마다 원자적 인라인 항목을 만든다. 여러 열에 걸친 주석이 있으면 함께 묶는다.
+     * @param context the containing inline flow / 포함 인라인 흐름
+     * @param element the ruby element / 루비 요소
+     * @param depth the current box depth / 현재 상자 깊이
+     */
+    private void addRuby(Ctx context, Element element, int depth) {
+        RubyPairing pairing = new RubyPairing(styles);
+        // 걸친 주석 아래의 열은 분리하지 않고, 그 외의 열은 인라인 흐름에 각각 더한다.
+        for (RubyPairing.Segment segment : pairing.segments(element, depth)) {
+            int count = segment.bases.size();
+            int step = segment.spans ? count : 1;
+            // 분리 가능한 열마다 기반과 모든 대응 주석을 하나의 항목에 넣는다.
+            for (int first = 0; first < count; first += step) {
+                List<LayoutBox[]> rows = new ArrayList<LayoutBox[]>();
+                rows.add(rubyRow(segment.bases, first, step, context.decoration(), depth + 1));
+                // 주석은 기반의 텍스트 장식을 물려받지 않고 자신의 스타일만 쓴다.
+                for (List<RubyPairing.Unit> level : segment.levels) {
+                    boolean spans = level.size() == 1 && level.get(0).element == null;
+                    rows.add(rubyRow(level, spans ? 0 : first, spans ? 1 : step, 0, depth + 1));
+                }
+                LayoutBox group = new LayoutBox(LayoutBox.Type.ANONYMOUS_BLOCK, null, context.style());
+                group.inlineLevel = true;
+                group.ruby = new RubyLayout(group, rows);
+                context.addAtomic(group);
+            }
+        }
+    }
+
+    /**
+     * Builds one ruby row, keeping missing units empty and retaining the nodes of existing units.
+     * 루비 수준의 상자를 만들며 빠진 단위는 비워 두고 있는 단위의 노드는 그대로 쓴다.
+     * @param units the units of this level / 이 수준의 단위
+     * @param first the first column of the group / 묶음의 첫 열
+     * @param count the number of columns in the group / 묶음의 열 수
+     * @param decoration inherited text decoration / 상속한 텍스트 장식
+     * @param depth the current box depth / 현재 상자 깊이
+     * @return the boxes, including null entries where the unit is absent / 각 상자. 빠진 단위는 null
+     */
+    private LayoutBox[] rubyRow(List<RubyPairing.Unit> units, int first, int count, int decoration, int depth) {
+        LayoutBox[] row = new LayoutBox[count];
+        // 대응 위치에 실제 단위가 있는 열만 상자를 만든다. 명시적 빈 요소는 상자를 갖는다.
+        for (int i = 0; i < count && first + i < units.size(); i++) {
+            RubyPairing.Unit unit = units.get(first + i);
+            if (unit == null) {
+                continue;
+            }
+            Element element = unit.element;
+            ComputedStyle style = styles.getStyle(element == null ? unit.container : element);
+            LayoutBox box = new LayoutBox(element == null ? LayoutBox.Type.ANONYMOUS_BLOCK : LayoutBox.Type.INLINE_BLOCK, element, style);
+            box.bfcRoot = true;
+            box.decoration = decoration | Css.decoration(style);
+            if (element != null) {
+                initPosition(box, style, false);
+                fillPositioned(box, element, depth, false);
+            } else {
+                Ctx content = new Ctx(box);
+                // 익명 상자 안의 노드도 표준 빌더에 전달해 원문 위치와 인라인 서식을 보존한다.
+                for (Node node : unit.nodes) {
+                    add(content, node, depth);
+                }
+                content.finish();
+            }
+            row[i] = box;
+        }
+        return row;
     }
 
     /**
@@ -1608,7 +1679,7 @@ final class BoxBuilder {
      * @param n the node / 노드
      * @return true for blank text / 공백뿐인 텍스트이면 true
      */
-    private static boolean isBlankText(Node n) {
+    static boolean isBlankText(Node n) {
         if (!(n instanceof Text)) {
             return false;
         }

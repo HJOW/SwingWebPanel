@@ -186,6 +186,9 @@ public final class LayoutBox {
 
     /** Inline content of a block container that establishes an inline formatting context. 인라인 서식 문맥을 만드는 블록의 인라인 콘텐츠. */
     List<InlineItem> items;
+
+    /** Paired rows and columns of an atomic ruby group, or null. 원자적 루비 묶음의 대응하는 수준과 열. 루비 묶음이 아니면 null. */
+    RubyLayout ruby;
     /** Text of the outside list marker or null. 바깥쪽 목록 표식의 텍스트 또는 null. */
     String markerText;
     /** The image of the outside list marker (<code>list-style-image</code>), or null. 바깥쪽 목록 표식의 이미지(<code>list-style-image</code>). 없으면 null. */

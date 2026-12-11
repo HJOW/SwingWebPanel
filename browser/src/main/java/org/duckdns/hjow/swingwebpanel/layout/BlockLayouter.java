@@ -557,6 +557,10 @@ final class BlockLayouter {
             tables.layout(b, availW, true);
             return;
         }
+        if (b.ruby != null) {
+            b.ruby.layout(this, b);
+            return;
+        }
         edges(b, availW);
         double cw;
         double[] rsz = null;
@@ -607,6 +611,9 @@ final class BlockLayouter {
         }
         if (b.type == LayoutBox.Type.TABLE) {
             return tables.outerWidth(b, availW);
+        }
+        if (b.ruby != null) {
+            return b.ruby.width(this);
         }
         edges(b, availW);
         double cw = b.type == LayoutBox.Type.REPLACED ? replacedSize(b, availW, Double.NaN)[0] : atomicContentWidth(b, availW);
@@ -1273,6 +1280,9 @@ final class BlockLayouter {
         if (b.type == LayoutBox.Type.REPLACED) {
             edges(b, Double.NaN);
             return replacedSize(b, Double.NaN, Double.NaN)[0];
+        }
+        if (b.ruby != null) {
+            return b.ruby.width(this);
         }
         if (b.flexContainer) {
             return flex.intrinsic(b, max);
