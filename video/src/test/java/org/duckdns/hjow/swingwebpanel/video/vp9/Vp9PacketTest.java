@@ -42,6 +42,14 @@ public final class Vp9PacketTest {
             Check.isTrue(result.show && result.compressedEnd > result.compressedStart, "display frame with compressed partition");
             Check.equal(result.compressedEnd, result.tileStarts[0], "start of its sole tile");
             Check.equal(frame.length, result.tileEnds[0], "end of its sole tile");
+            if (i == 1) { // 독립 trace_headers 출력에 기록된 참조·필터·확률 문맥을 대조한다.
+                Check.isTrue(Arrays.equals(new int[] { 0, 1, 2 }, result.referenceSlots), "Last, Golden and AltRef slots");
+                Check.isTrue(Arrays.equals(new boolean[3], result.signBias) && !result.compoundAllowed, "unbiased references");
+                Check.isTrue(!result.switchableFilter && result.interpolationFilter == 0, "fixed regular eight-tap interpolation");
+                Check.isTrue(result.refreshContext && result.parallelContext && !result.errorResilient, "parallel context refresh");
+                Check.equal(0, result.resetContext, "keep previous contexts");
+                Check.equal(0, result.contextIndex, "first probability context");
+            }
             result.refreshReferences(slots);
             if (result.key) {
                 keyCount++;
@@ -169,6 +177,39 @@ public final class Vp9PacketTest {
         Check.equal(9, Vp9CompressedHeader.remap(26, 1), "first omitted tail value");
         Check.equal(248, Vp9CompressedHeader.remap(0, 255), "upper endpoint reflected");
         Check.equal(254, Vp9CompressedHeader.remap(254, 1), "terminal duplicated entry");
+    }
+
+    /** Checks signed motion-vector differences at both coded precisions.
+     * 두 부호화 정밀도에서 부호 있는 움직임 벡터 차이를 확인한다.
+     * @throws Exception for invalid or truncated test partitions / 시험 파티션이 잘못되었거나 잘렸으면
+     */
+    public void testMotionVectorDifferences() throws Exception {
+        byte[] probs = Vp9DefaultProbabilities.newContext();
+        // 등급 0의 음수 행 -6과 등급 2의 양수 열 +51을 기본 확률로 부호화한 데이터다.
+        byte[] code = { 0x75, 0x29, 0x12, (byte) 0x80 };
+        Vp9BoolDecoder input = new Vp9BoolDecoder(code, 0, code.length);
+        Vp9MotionVector vector = Vp9MotionVector.read(input, probs, new Vp9MotionVector(3, -7), true);
+        Check.equal(-3, vector.row, "negative eighth-precision row delta");
+        Check.equal(44, vector.column, "positive class-2 column delta");
+        input.finish();
+
+        // 큰 기준 벡터는 고정밀 플래그가 켜져 있어도 1/4 표본만 읽는다.
+        code = new byte[] { 0x19, (byte) 0x90 };
+        input = new Vp9BoolDecoder(code, 0, code.length);
+        vector = Vp9MotionVector.read(input, probs, new Vp9MotionVector(64, -12), true);
+        Check.equal(64, vector.row, "no vertical delta");
+        Check.equal(-2, vector.column, "omitted precision bit is one");
+        input.finish();
+
+        input = new Vp9BoolDecoder(new byte[2], 0, 2);
+        Check.isTrue(Vp9MotionVector.read(input, probs, Vp9MotionVector.ZERO, false) == Vp9MotionVector.ZERO, "zero joint");
+        input.finish();
+        try {
+            Vp9MotionVector.read(new Vp9BoolDecoder(code, 0, code.length), probs, new Vp9MotionVector(0, 16380), false);
+            throw new AssertionError("out-of-bounds motion vector accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "invalid motion-vector magnitude");
+        }
     }
 
     /** Verifies generated values at group boundaries and independent mutable contexts.

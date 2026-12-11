@@ -41,6 +41,16 @@ final class Vp9FrameHeader {
     boolean key;
     /** Whether the frame is shown. / 프레임이 표시되는지 여부. */
     boolean show;
+    /** Whether decoding can proceed without past entropy state. / 이전 엔트로피 상태 없이 복호할 수 있는지 여부. */
+    boolean errorResilient;
+    /** Probability contexts reset by an intra-only frame. / 인트라 전용 프레임이 초기화할 확률 문맥. */
+    int resetContext;
+    /** Probability context signaled in the header. / 헤더에 명시한 확률 문맥. */
+    int contextIndex;
+    /** Whether to store the frame's resulting probability context. / 프레임의 결과 확률 문맥을 저장하는지 여부. */
+    boolean refreshContext;
+    /** Whether probability adaptation from tile symbols is disabled. / 타일 심볼에 따른 확률 적응이 꺼져 있는지 여부. */
+    boolean parallelContext;
     /** Reference to display directly, or -1. / 직접 표시할 참조 슬롯 또는 -1. */
     int showExisting = -1;
     /** Coded and rendered size. / 부호화 크기와 표시 크기. */
@@ -77,6 +87,12 @@ final class Vp9FrameHeader {
     int chromaAc;
     /** Whether the interpolation filter is selected for each block. / 블록마다 보간 필터를 선택하는지 여부. */
     boolean switchableFilter;
+    /** Fixed interpolation filter: regular, smooth, sharp or bilinear. / 고정 보간 필터: 일반, 부드러움, 선명함 또는 쌍선형. */
+    int interpolationFilter;
+    /** Slot indexes for LAST, GOLDEN and ALTREF, in that order. / LAST, GOLDEN, ALTREF 순서의 참조 슬롯 번호. */
+    final int[] referenceSlots = new int[3];
+    /** Sign biases for LAST, GOLDEN and ALTREF. / LAST, GOLDEN, ALTREF의 부호 편향. */
+    final boolean[] signBias = new boolean[3];
     /** Whether motion vectors may use high-precision fractions. / 움직임 벡터에 고정밀 소수부를 허용하는지 여부. */
     boolean highPrecision;
     /** Whether the reference sign biases permit compound inter prediction. / 참조 부호 편향이 복합 인터 예측을 허용하는지 여부. */
@@ -129,14 +145,13 @@ final class Vp9FrameHeader {
         }
         header.key = !bits.flag();
         header.show = bits.flag();
-        boolean errorResilient = bits.flag();
-        header.frameSize(bits, references, errorResilient);
+        header.errorResilient = bits.flag();
+        header.frameSize(bits, references);
         limits.checkImageSize(header.size.width, header.size.height);
         // 확률 문맥 선택 뒤의 필터, 양자화, 세그먼트, 타일 헤더를 읽어 파티션 경계에 도달한다.
-        if (!errorResilient) {
-            bits.read(2);
-        }
-        bits.read(2);
+        header.refreshContext = !header.errorResilient && bits.flag();
+        header.parallelContext = header.errorResilient || bits.flag();
+        header.contextIndex = bits.read(2);
         header.loopFilter(bits);
         header.quantization(bits);
         header.segmented = segmentation(bits);
@@ -165,10 +180,9 @@ final class Vp9FrameHeader {
     /** Reads key, intra-only or inter-frame size and reference information. / 키, 인트라 전용 또는 인터 프레임의 크기와 참조 정보를 읽는다.
      * @param bits frame input / 프레임 입력
      * @param references current reference table / 현재 참조 표
-     * @param errorResilient whether probability state is reset independently / 확률 상태를 독립 초기화하는지 여부
      * @throws MediaException for invalid input / 입력이 잘못되었으면
      */
-    private void frameSize(Vp9Bits bits, Size[] references, boolean errorResilient) throws MediaException {
+    private void frameSize(Vp9Bits bits, Size[] references) throws MediaException {
         if (key) {
             intra = true;
             sync(bits);
@@ -182,27 +196,22 @@ final class Vp9FrameHeader {
             return;
         }
         intra = !show && bits.flag();
-        if (!errorResilient) {
-            bits.read(2);
-        }
+        resetContext = errorResilient ? 0 : bits.read(2);
         if (intra) {
             sync(bits);
+            colorSpace = 1;
             refreshMask = bits.read(8);
             size = readSize(bits, null);
             return;
         }
         refreshMask = bits.read(8);
         Size[] selected = new Size[3];
-        boolean firstBias = false;
         for (int i = 0; i < selected.length; i++) { // LAST, GOLDEN, ALTREF 세 슬롯과 움직임 방향 플래그를 읽는다.
-            selected[i] = reference(references, bits.read(3));
-            boolean bias = bits.flag();
-            if (i == 0) {
-                firstBias = bias;
-            } else {
-                compoundAllowed |= bias != firstBias;
-            }
+            referenceSlots[i] = bits.read(3);
+            selected[i] = reference(references, referenceSlots[i]);
+            signBias[i] = bits.flag();
         }
+        compoundAllowed = signBias[0] != signBias[1] || signBias[0] != signBias[2];
         Size inherited = null;
         for (Size candidate : selected) { // 처음 선택된 참조에서 크기를 얻거나 명시 크기를 읽는다.
             if (bits.flag()) {
@@ -214,7 +223,8 @@ final class Vp9FrameHeader {
         highPrecision = bits.flag();
         switchableFilter = bits.flag();
         if (!switchableFilter) {
-            bits.read(2);
+            int value = bits.read(2);
+            interpolationFilter = value < 2 ? 1 - value : value;
         }
     }
 
