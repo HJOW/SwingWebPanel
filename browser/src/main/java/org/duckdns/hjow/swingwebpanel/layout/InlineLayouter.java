@@ -2510,7 +2510,7 @@ final class InlineLayouter {
             boolean rubyAround = "space-around".equals(rubyAlign);
             boolean distributeRuby = rubyAround || "space-between".equals(rubyAlign);
             String tj = Css.kw(bs, Prop.TEXT_JUSTIFY);
-            boolean justify = !bidi && !"none".equals(tj) && (distributeRuby || ("justify".equals(ta) && !noJustify));
+            boolean justify = !"none".equals(tj) && (distributeRuby || (!bidi && "justify".equals(ta) && !noJustify));
             double ind = first ? indent : 0;
             double lo = rtl ? 0 : ind;
             double hi = rtl ? availW - ind : availW;
@@ -2572,7 +2572,7 @@ final class InlineLayouter {
             if (!bidi) {
                 placeLtr(off, extraPerGap, justify, content, spans, frags);
             } else {
-                placeBidi(rtl, rubyOverride, lo, hi, center, alignRight, content, spans, frags);
+                placeBidi(rtl, rubyOverride, lo, hi, center, alignRight, justify ? extraPerGap : 0, rubyAround, content, spans, frags);
             }
             // 세로 메트릭: strut 와 인라인 요소, 원자적 상자의 범위로 줄 높이와 기준선을 구한다.
             Map<LayoutBox, double[]> memo = new IdentityHashMap<LayoutBox, double[]>();
@@ -2942,29 +2942,46 @@ final class InlineLayouter {
         double placeChars(Piece p, double start, double extra, List<LayoutBox> body) {
             double cur = start;
             String t = p.text;
-            int i = 0;
-            // 글자(클러스터)를 차례로 놓는다. 줄의 마지막 글자가 아니면 뒤에 간격을 더한다.
-            while (i < t.length()) {
-                int j = nextCluster(t, i);
-                double w = w(p.seg, p.from + i, p.from + j);
-                charsLeft--;
-                if (t.charAt(i) != ' ') {
-                    Piece q = new Piece();
-                    q.kind = InlineItem.Kind.TEXT;
-                    q.seg = p.seg;
-                    q.text = t.substring(i, j);
-                    q.from = p.from + i;
-                    q.to = p.from + j;
-                    q.srcFrom = srcOf(p.seg, p.from + i, true);
-                    q.srcTo = srcOf(p.seg, p.from + j - 1, false);
-                    q.w = w;
-                    q.level = 0;
-                    addTextBoxes(q, cur, body);
+            if ((p.level & 1) != 0) {
+                int[] edges = new int[t.length() + 1];
+                int count = 0;
+                // RTL 조각은 원문 순서에서 클러스터 경계를 먼저 찾아 결합 문자와 서로게이트 쌍을 유지한다.
+                for (int i = 0; i < t.length(); i = nextCluster(t, i)) {
+                    edges[count++] = i;
                 }
-                cur += w + (charsLeft > 0 ? extra : 0);
-                i = j;
+                edges[count] = t.length();
+                // 화면의 왼쪽에서 오른쪽으로 놓도록 찾은 클러스터를 역순으로 사용한다.
+                for (int i = count - 1; i >= 0; i--) {
+                    cur = placeCluster(p, edges[i], edges[i + 1], cur, extra, body);
+                }
+            } else {
+                // LTR 조각의 클러스터는 원본 순서가 시각 순서이다.
+                for (int i = 0; i < t.length();) {
+                    int end = nextCluster(t, i);
+                    cur = placeCluster(p, i, end, cur, extra, body);
+                    i = end;
+                }
             }
             return cur;
+        }
+
+        /**
+         * Places one cluster and reserves the advance for the next visual character. 클러스터 하나를 놓고 시각적으로 다음 글자와의 간격을 확보한다.
+         * @param piece the directional text piece / 방향이 정해진 텍스트 조각
+         * @param from start within the piece / 조각 안의 시작 위치
+         * @param to exclusive end within the piece / 조각 안의 끝 위치 바로 뒤
+         * @param x inline position of the cluster / 클러스터의 인라인 위치
+         * @param extra additional spacing / 추가 간격
+         * @param body destination of the layout fragments / 배치 조각의 저장 위치
+         * @return inline position after the cluster and its additional spacing / 클러스터와 추가 간격 뒤의 인라인 위치
+         */
+        double placeCluster(Piece piece, int from, int to, double x, double extra, List<LayoutBox> body) {
+            Piece cluster = textPart(piece, from, to, piece.level);
+            if (cluster.text.charAt(0) != ' ') {
+                addTextBoxes(cluster, x, body);
+            }
+            charsLeft--;
+            return x + cluster.w + (charsLeft > 0 ? extra : 0);
         }
 
         /**
@@ -2981,36 +2998,51 @@ final class InlineLayouter {
         double placeWords(Piece p, double start, double extra, List<LayoutBox> body) {
             double cur = start;
             String t = p.text;
-            int i = 0;
-            // 텍스트를 공백 단위로 훑어 낱말과 공백을 번갈아 놓는다.
-            while (i < t.length()) {
-                int j = i;
+            boolean rtl = (p.level & 1) != 0;
+            int step = rtl ? -1 : 1;
+            int i = rtl ? t.length() - 1 : 0;
+            // 조각의 시각 순서가 되도록 해당 방향으로 낱말과 공백을 번갈아 놓는다.
+            while (i >= 0 && i < t.length()) {
+                int j = i + step;
                 boolean sp = t.charAt(i) == ' ';
-                // 공백인지 아닌지가 같은 동안 구간 끝을 늘린다.
-                while (j < t.length() && (t.charAt(j) == ' ') == sp) {
-                    j++;
+                // 공백인지 아닌지가 같은 동안 경계를 글자의 방향대로 옮긴다.
+                while (j >= 0 && j < t.length() && (t.charAt(j) == ' ') == sp) {
+                    j += step;
                 }
-                String piece = t.substring(i, j);
-                double w = w(p.seg, p.from + i, p.from + j);
+                int from = rtl ? j + 1 : i;
+                int to = rtl ? i + 1 : j;
                 if (sp) {
-                    cur += w + extra * piece.length();
+                    cur += w(p.seg, p.from + from, p.from + to) + extra * (to - from);
                 } else {
-                    Piece q = new Piece();
-                    q.kind = InlineItem.Kind.TEXT;
-                    q.seg = p.seg;
-                    q.text = piece;
-                    q.from = p.from + i;
-                    q.to = p.from + j;
-                    q.srcFrom = srcOf(p.seg, p.from + i, true);
-                    q.srcTo = srcOf(p.seg, p.from + j - 1, false);
-                    q.w = w;
-                    q.level = 0;
+                    Piece q = textPart(p, from, to, p.level);
                     addTextBoxes(q, cur, body);
-                    cur += w;
+                    cur += q.w;
                 }
                 i = j;
             }
             return cur;
+        }
+
+        /**
+         * Measures part of a piece and preserves the mapping to its source node. 조각 일부의 너비를 재고 원본 노드 위치를 보존한다.
+         * @param piece the original text piece / 원래 텍스트 조각
+         * @param from start within the piece / 조각 안의 시작 위치
+         * @param to exclusive end within the piece / 조각 안의 끝 위치 바로 뒤
+         * @param level bidi level of the new part / 새 부분의 양방향 수준
+         * @return the measured part / 너비를 잰 부분
+         */
+        Piece textPart(Piece piece, int from, int to, int level) {
+            Piece part = new Piece();
+            part.kind = InlineItem.Kind.TEXT;
+            part.seg = piece.seg;
+            part.text = piece.text.substring(from, to);
+            part.from = piece.from + from;
+            part.to = piece.from + to;
+            part.srcFrom = srcOf(piece.seg, part.from, true);
+            part.srcTo = srcOf(piece.seg, part.to - 1, false);
+            part.w = w(piece.seg, part.from, part.to);
+            part.level = level;
+            return part;
         }
 
         /**
@@ -3027,12 +3059,14 @@ final class InlineLayouter {
          * @param hi         right limit of the content area / 내용 영역의 오른쪽 한계
          * @param center     true for centered text / 가운데 정렬이면 true
          * @param alignRight true for text aligned to the right / 오른쪽 정렬이면 true
+         * @param gap        additional spacing of a distributed ruby line, or zero / 루비 줄에 배분할 추가 간격. 없으면 0
+         * @param around     whether half a gap belongs at each edge / 양 끝에 간격의 절반을 둘지 여부
          * @param content    receives the content pieces / 내용 조각을 받는다
          * @param spans      receives the extents / 범위를 받는다
          * @param out        receives the fragments / 조각을 받는다
          * @return x of the end of the content / 내용 끝 x
          */
-        double placeBidi(boolean rtl, boolean override, double lo, double hi, boolean center, boolean alignRight, List<Piece> content,
+        double placeBidi(boolean rtl, boolean override, double lo, double hi, boolean center, boolean alignRight, double gap, boolean around, List<Piece> content,
                 Map<LayoutBox, Span> spans, List<LayoutBox> out) {
             StringBuilder lt = new StringBuilder();
             // 줄의 텍스트를 이어 붙여 양방향 분석 대상으로 만든다.
@@ -3061,17 +3095,7 @@ final class InlineLayouter {
                         while (m < p.text.length() && (override || bd.getLevelAt(pos + m) == lv)) {
                             m++;
                         }
-                        Piece q = new Piece();
-                        q.kind = InlineItem.Kind.TEXT;
-                        q.seg = p.seg;
-                        q.text = p.text.substring(k, m);
-                        q.level = lv;
-                        q.from = p.from + k;
-                        q.to = p.from + m;
-                        q.w = w(p.seg, p.from + k, p.from + m);
-                        q.srcFrom = srcOf(p.seg, p.from + k, true);
-                        q.srcTo = srcOf(p.seg, p.from + m - 1, false);
-                        parts.add(q);
+                        parts.add(textPart(p, k, m, lv));
                         k = m;
                     }
                     pos += p.text.length();
@@ -3095,6 +3119,9 @@ final class InlineLayouter {
             if (room < 0 && !rtl) {
                 cur = lo;
             }
+            if (gap > 0) {
+                cur = lo + (around ? gap / 2 : 0);
+            }
             List<LayoutBox> body = new ArrayList<LayoutBox>();
             // 시각 순서로 조각의 x 를 정하고 둘러싼 인라인 요소의 범위를 넓힌다.
             for (int i = 0; i < n; i++) {
@@ -3106,10 +3133,13 @@ final class InlineLayouter {
                     p.box.inlineOwner = p.seg.owner;
                     body.add(p.box);
                     fragTag.put(p.box, p);
+                    cur += p.w;
+                } else if (gap > 0) {
+                    cur = justifyByChar ? placeChars(p, cur, gap, body) : placeWords(p, cur, gap, body);
                 } else {
                     addTextBoxes(p, cur, body);
+                    cur += p.w;
                 }
-                cur += p.w;
                 // 조각을 둘러싼 인라인 요소를 바깥으로 올라가며 범위를 넓힌다.
                 for (LayoutBox pr = p.seg.owner; pr != null; pr = pr.inlineParent) {
                     Span s = spans.get(pr);

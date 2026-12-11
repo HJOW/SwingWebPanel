@@ -248,6 +248,52 @@ public final class RubyLayoutTest {
         Check.equal(2, latin.getSourceEnd(), "reordering does not change the original text range");
     }
 
+    /** Verifies character distribution in both physical axes of an RTL ruby annotation. RTL 루비 주석에서 두 물리 축의 문자 간격 배분을 검증한다. */
+    public void testRtlRubyCharacterDistribution() {
+        checkRtlRubyCharacterDistribution(false);
+        checkRtlRubyCharacterDistribution(true);
+    }
+
+    /**
+     * Checks that the last logical character appears first and adjacent to the physical start edge.
+     * 마지막 논리 문자가 물리 시작 가장자리에 먼저 놓이는지 확인한다.
+     * @param vertical whether to lay out the line vertically / 줄을 세로로 놓을지 여부
+     */
+    private static void checkRtlRubyCharacterDistribution(boolean vertical) {
+        String flow = vertical ? "writing-mode:vertical-lr;width:100px;height:250px" : "width:250px";
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;" + flow + "'>"
+                + "<ruby style='ruby-align:space-between'><rb>wide base</rb>"
+                + "<rt id='reading' style='direction:rtl;unicode-bidi:bidi-override;text-justify:inter-character'>AB</rt></ruby></div>", 300);
+        LayoutBox reading = LayoutTestSupport.box(result, "reading");
+        List<LayoutBox> text = result.getBoxes(reading.getNode().getFirstChild());
+        Check.equal(2, text.size(), "RTL character distribution separates the glyphs");
+        LayoutBox visualFirst = text.get(0);
+        LayoutBox visualLast = text.get(1);
+        Check.equal("B", visualFirst.getText(), "the second logical character is visually first");
+        Check.equal(1, visualFirst.getSourceStart(), "the visual first character retains offset one");
+        Check.near(vertical ? reading.getY() : reading.getX(), vertical ? visualFirst.getY() : visualFirst.getX(), 0.01,
+                "the first glyph starts against the annotation edge");
+        Check.near(vertical ? reading.getY() + reading.getHeight() : reading.getX() + reading.getWidth(),
+                vertical ? visualLast.getY() + visualLast.getHeight() : visualLast.getX() + visualLast.getWidth(), 0.01,
+                "the last glyph ends against the opposite edge");
+    }
+
+    /** Checks space-around for an annotation with Hebrew and Latin words. 히브리어와 라틴어가 섞인 주석의 space-around 간격을 확인한다. */
+    public void testMixedRubyWordDistribution() {
+        LayoutResult result = LayoutTestSupport.layout("<ruby style='font:20px monospace;ruby-align:space-around'>"
+                + "<rb>considerably wide base</rb><rt id='row' style='direction:rtl;text-justify:inter-word'>"
+                + "<span id='latin'>ab</span> <span id='hebrew'>אב</span></rt></ruby>", 450);
+        LayoutBox row = LayoutTestSupport.box(result, "row");
+        LayoutBox hebrew = LayoutTestSupport.box(result, "hebrew");
+        LayoutBox latin = LayoutTestSupport.box(result, "latin");
+        double start = hebrew.getX() - row.getX();
+        double end = row.getX() + row.getWidth() - latin.getX() - latin.getWidth();
+        Check.isTrue(start > 10 && end > 10, "the mixed run has extra space at both edges");
+        Check.near(start, end, 0.01, "the visual edge insets are equal");
+        Check.isTrue(latin.getX() - hebrew.getX() - hebrew.getWidth() > start * 2, "the visual inner gap includes the source space");
+        Check.equal(2, result.getBoxes(hebrew.getNode().getFirstChild()).get(0).getSourceEnd(), "the Hebrew word keeps its source range");
+    }
+
     /**
      * Checks that bases move with their readings under independent paragraph, ruby and level directions.
      * 문단·루비·수준의 독립 방향에 따라 기반과 주석이 함께 움직이는지 확인한다.
