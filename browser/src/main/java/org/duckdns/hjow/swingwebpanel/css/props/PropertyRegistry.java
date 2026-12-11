@@ -405,11 +405,20 @@ public final class PropertyRegistry implements GrammarRegistry {
             if (v == null) {
                 return INVALID;
             }
-            if (p.getId() == Prop.DISPLAY && v instanceof CssList) {
-                // 루비의 두 표시 키워드를 축약된 표준 순서로 저장한다.
-                CssList display = (CssList) v;
-                boolean block = display.get(0).isKeyword("block") || display.get(1).isKeyword("block");
-                v = CssKeyword.of(block ? "block ruby" : "ruby");
+            if (p.getId() == Prop.DISPLAY) {
+                // 안쪽·바깥쪽 표시의 여러 순서를 같은 계산 표현으로 기록한다.
+                if (v instanceof CssList) {
+                    CssList display = (CssList) v;
+                    boolean block = display.get(0).isKeyword("block") || display.get(1).isKeyword("block");
+                    boolean math = display.get(0).isKeyword("math") || display.get(1).isKeyword("math");
+                    if (math) {
+                        v = CssKeyword.of(block ? "block math" : "inline math");
+                    } else {
+                        v = CssKeyword.of(block ? "block ruby" : "ruby");
+                    }
+                } else if (v.isKeyword("math")) {
+                    v = CssKeyword.of("block math");
+                }
             }
             out.put(Integer.valueOf(p.getId()), v);
             return OK;

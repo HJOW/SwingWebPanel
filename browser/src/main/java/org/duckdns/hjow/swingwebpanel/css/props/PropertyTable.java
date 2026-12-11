@@ -86,7 +86,8 @@ final class PropertyTable {
         {"display", "", "inline", "none | contents | block | inline | inline-block | list-item | inline-list-item | table | inline-table"
             + " | table-row-group | table-header-group | table-footer-group | table-row | table-column-group | table-column | table-cell"
             + " | table-caption | flex | inline-flex | grid | inline-grid | flow-root | ruby | ruby-base | ruby-text | ruby-base-container"
-            + " | ruby-text-container | [ [ block | inline ] && ruby ] | run-in | -webkit-box | -webkit-inline-box | -webkit-flex | -webkit-inline-flex", ""},
+            + " | ruby-text-container | [ [ block | inline ] && [ ruby | math ] ] | math"
+            + " | run-in | -webkit-box | -webkit-inline-box | -webkit-flex | -webkit-inline-flex", ""},
         {"position", "", "static", "static | relative | absolute | fixed | sticky | -webkit-sticky", ""},
         {"top", "", "auto", "auto | <length-percentage> | <anchor-function>", ""},
         {"right", "", "auto", "auto | <length-percentage> | <anchor-function>", ""},

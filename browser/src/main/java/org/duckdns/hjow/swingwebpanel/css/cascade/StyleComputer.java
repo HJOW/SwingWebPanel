@@ -544,6 +544,9 @@ final class StyleComputer {
         if ("block ruby".equals(name)) {
             return CssKeyword.of("ruby");
         }
+        if ("block math".equals(name)) {
+            return CssKeyword.of("inline math");
+        }
         if ("block".equals(name) || "flow-root".equals(name)) {
             return CssKeyword.of("inline-block");
         }
@@ -580,6 +583,9 @@ final class StyleComputer {
         String k = d.getName();
         if ("ruby".equals(k)) {
             return CssKeyword.of("block ruby");
+        }
+        if ("inline math".equals(k)) {
+            return CssKeyword.of("block math");
         }
         if (k.equals("inline") || k.equals("inline-block") || k.equals("run-in") || k.equals("table-row-group") || k.equals("table-header-group")
                 || k.equals("table-footer-group") || k.equals("table-row") || k.equals("table-column-group") || k.equals("table-column")

@@ -213,7 +213,16 @@ final class Css {
      * @return true for atomic inlines / 원자적 인라인이면 true
      */
     static boolean isAtomicInline(String d) {
-        return "inline-block".equals(d) || "inline-table".equals(d) || "inline-flex".equals(d) || "inline-grid".equals(d);
+        return "inline-block".equals(d) || "inline-table".equals(d) || "inline-flex".equals(d) || "inline-grid".equals(d) || "inline math".equals(d);
+    }
+
+    /**
+     * Checks whether the computed display requests math layout. 계산한 표시값이 수식 배치를 요청하는지 확인한다.
+     * @param d the computed display / 계산한 표시값
+     * @return whether it establishes a math layout context / 수식 배치 문맥을 만드는지 여부
+     */
+    static boolean isMathDisplay(String d) {
+        return "block math".equals(d) || "inline math".equals(d);
     }
 
     /**
@@ -242,6 +251,10 @@ final class Css {
      * @return the keyword / 키워드
      */
     static String whiteSpace(ComputedStyle s) {
+        if (isMathDisplay(s.display())) {
+            // 수식 상자는 white-space 선언과 별도로 줄을 나누지 않는 문맥이다.
+            return "nowrap";
+        }
         String w = kw(s, Prop.WHITE_SPACE);
         if ("nowrap".equals(kw(s, Prop.TEXT_WRAP_MODE))) {
             if ("normal".equals(w) || w.length() == 0) {

@@ -621,6 +621,10 @@ final class BoxBuilder {
      */
     private LayoutBox block(Element e, ComputedStyle s, int depth, int deco, boolean root) {
         String disp = s.display();
+        if ("block math".equals(disp) && "math".equals(e.getLocalName())) {
+            // 블록 수식의 전체 상자는 같은 너비를 유지하고 수식 콘텐츠는 그 안에서 가운데에 놓는다.
+            s = s.with(Prop.TEXT_ALIGN, CssKeyword.of("center"));
+        }
         if (!root && ("table".equals(disp) || "inline-table".equals(disp))) {
             List<Node> kids = new ArrayList<Node>();
             if (depth < MAX_DEPTH) {
@@ -1132,7 +1136,12 @@ final class BoxBuilder {
             c.addAtomic(it);
             return;
         }
-        if (Css.isAtomicInline(d)) {
+        String enclosingDisplay = c.style().display();
+        boolean mathCell = "table-cell".equals(enclosingDisplay) && c.box.node instanceof Element
+                && Namespaces.MATHML.equals(((Element) c.box.node).getNamespaceURI());
+        boolean mathUnit = "block math".equals(d) && (Css.isMathDisplay(enclosingDisplay) || mathCell);
+        if (Css.isAtomicInline(d) || mathUnit) {
+            // 수식 행에서는 자식의 수식 상자가 자신의 폭과 기준선을 가진 인라인 단위가 된다.
             LayoutBox ib = new LayoutBox(LayoutBox.Type.INLINE_BLOCK, e, s);
             initPosition(ib, s, false);
             ib.inlineLevel = true;

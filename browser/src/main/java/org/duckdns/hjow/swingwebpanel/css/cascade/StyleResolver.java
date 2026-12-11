@@ -21,6 +21,7 @@ import org.duckdns.hjow.swingwebpanel.css.selector.ElementState;
 import org.duckdns.hjow.swingwebpanel.css.selector.MatchContext;
 import org.duckdns.hjow.swingwebpanel.css.selector.SelectorMatcher;
 import org.duckdns.hjow.swingwebpanel.css.syntax.ComponentValue;
+import org.duckdns.hjow.swingwebpanel.css.values.CssKeyword;
 import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
 import org.duckdns.hjow.swingwebpanel.css.values.LengthContext;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
@@ -1360,6 +1361,24 @@ public final class StyleResolver implements DomMutationListener {
             vertical[Prop.COLOR] = cascaded[Prop.COLOR];
             vertical[Prop.WRITING_MODE] = org.duckdns.hjow.swingwebpanel.css.values.CssKeyword.of("vertical-rl");
             computed = StyleComputer.compute(vertical, custom, parent, boxParent, lc, root, index.registrations());
+        }
+        String computedDisplay = computed.display();
+        if ("inline math".equals(computedDisplay) || "block math".equals(computedDisplay)) {
+            // 수식 표시값은 MathML의 실제 요소에만 적용하며 표 계열은 자신의 상자 역할을 쓴다.
+            boolean inlineMath = "inline math".equals(computedDisplay);
+            String displayRole = null;
+            if (pseudo != null || !Namespaces.MATHML.equals(el.getNamespaceURI())) {
+                displayRole = inlineMath ? "inline" : "block";
+            } else if ("mtable".equals(local)) {
+                displayRole = inlineMath ? "inline-table" : "table";
+            } else if ("mtr".equals(local)) {
+                displayRole = "table-row";
+            } else if ("mtd".equals(local)) {
+                displayRole = "table-cell";
+            }
+            if (displayRole != null) {
+                computed = computed.with(Prop.DISPLAY, CssKeyword.of(displayRole));
+            }
         }
         return computed;
     }

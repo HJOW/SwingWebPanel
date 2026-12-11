@@ -7,17 +7,18 @@ import org.duckdns.hjow.swingwebpanel.css.CssDiagnostics;
  * what is hidden; margins and sizes of headings, lists and tables; colors of links; bold, italic, underline and monospace elements; the look of form
  * controls and fieldsets), with the additions of browsers where the standard is silent. A second small sheet holds the rules that only apply to
  * documents in quirks mode and a third one the rules of HTML documents only (forms in tables). All are written as Java string constants so that they travel with the class files (no resource files are needed) and are
- * parsed once, lazily. Type selectors only match HTML elements because the sheet declares the XHTML namespace as the default namespace.
+ * parsed once, lazily. Type selectors without a prefix match HTML elements; MathML rules use their own declared namespace.
  * <p>
  * 사용자 에이전트 기본 스타일 시트: HTML 표준이 HTML 요소에 정한 렌더링 기본값(어떤 요소가 블록, 목록, 표인지, 무엇이 숨겨지는지, 제목과 목록과 표의 여백과 크기, 링크 색,
  * 굵은/기울임/밑줄/고정폭 요소, 폼 컨트롤과 fieldset 의 모양)과, 표준이 말하지 않은 곳의 브라우저 보완. 작은 두 번째 시트에는 호환 모드 문서에만, 세 번째 시트에는
  * HTML 문서에만(표 안의 폼) 적용되는 규칙이 있다. 모두 Java 문자열 상수로 써서 클래스 파일과 함께 다니며(리소스 파일 불필요) 한 번만 지연 파싱한다. 시트가 XHTML 네임스페이스를 기본 네임스페이스로 선언하므로
- * 타입 선택자는 HTML 요소에만 일치한다.
+ * 접두사가 없는 타입 선택자는 HTML 요소에만 일치하며 MathML 규칙은 별도 네임스페이스를 사용한다.
  */
 public final class UaStyleSheet {
 
     /** The default style sheet text for all documents. / 모든 문서의 기본 스타일 시트 문자열. */
     static final String TEXT = "@namespace url(http://www.w3.org/1999/xhtml);\n"
+            + "@namespace m url(http://www.w3.org/1998/Math/MathML);\n"
             + "html, body { display: block }\n"
             + "[hidden], area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, source, style, template, track, title"
             + " { display: none }\n"
@@ -39,6 +40,13 @@ public final class UaStyleSheet {
             + "thead { display: table-header-group } tbody { display: table-row-group } tfoot { display: table-footer-group }\n"
             + "tr { display: table-row } td, th { display: table-cell }\n"
             + "input, select, button, textarea, progress, meter { display: inline-block }\n"
+            + "m|* { display: block math; writing-mode: horizontal-tb !important; white-space: nowrap }\n"
+            + "m|math { display:inline math; direction:ltr; text-indent:0; letter-spacing:normal; word-spacing:normal;"
+            + " line-height:normal; font-family:math,serif; font-weight:normal; font-style:normal }\n"
+            + "m|math[display='block' i] { display:block math }\n"
+            + "m|semantics > *|*:not(:first-child), m|maction > *|*:not(:first-child) { display:none }\n"
+            + "m|merror { border:1px solid red; background-color:lightyellow } m|mphantom { visibility:hidden }\n"
+            + "m|mtable { display:inline-table } m|mtr { display:table-row } m|mtd { display:table-cell; text-align:center; padding:0.5ex 0.4em }\n"
             + "ruby { display: ruby } rb { display: ruby-base; white-space: nowrap }\n"
             + "rt { display: ruby-text; white-space: nowrap; font-size: 50%; font-variant-east-asian: ruby; text-emphasis: none }\n"
             + "rbc { display: ruby-base-container } rtc { display: ruby-text-container }\n"
