@@ -230,6 +230,24 @@ public final class RubyLayoutTest {
         Check.isTrue(LayoutTestSupport.box(result, "under1").getX() > LayoutTestSupport.box(result, "under2").getX(), "the merged lower level uses rtl");
     }
 
+    /** Checks directional overrides only inside a paired base or annotation box. 방향 재정의가 대응 기반과 주석 상자 내부에 각각 적용되는지 검증한다. */
+    public void testOverrideInsideRubyUnits() {
+        LayoutResult result = LayoutTestSupport.layout("<ruby><rb style='direction:ltr;unicode-bidi:bidi-override'>"
+                + "<span id='a'>א</span><span id='b'>ב</span></rb>"
+                + "<rt style='direction:rtl;unicode-bidi:bidi-override'><span id='c'>ab</span><span id='d'>cd</span></rt></ruby>", 250);
+        LayoutBox a = LayoutTestSupport.box(result, "a");
+        LayoutBox b = LayoutTestSupport.box(result, "b");
+        LayoutBox c = LayoutTestSupport.box(result, "c");
+        LayoutBox d = LayoutTestSupport.box(result, "d");
+        Check.isTrue(a.getX() < b.getX(), "the base forces its Hebrew spans to flow left to right");
+        Check.isTrue(c.getX() > d.getX(), "the annotation forces its Latin spans to flow right to left");
+        LayoutBox hebrew = result.getBoxes(b.getNode().getFirstChild()).get(0);
+        LayoutBox latin = result.getBoxes(d.getNode().getFirstChild()).get(0);
+        Check.equal(0, hebrew.getBidiLevel() & 1, "the base glyph level follows the override");
+        Check.equal(1, latin.getBidiLevel() & 1, "the annotation glyph level follows the override");
+        Check.equal(2, latin.getSourceEnd(), "reordering does not change the original text range");
+    }
+
     /**
      * Checks that bases move with their readings under independent paragraph, ruby and level directions.
      * 문단·루비·수준의 독립 방향에 따라 기반과 주석이 함께 움직이는지 확인한다.

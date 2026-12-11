@@ -2495,8 +2495,10 @@ final class InlineLayouter {
                     lt.append(p.text);
                 }
             }
-            boolean bidi = !uprightBlock && (rtl || (lt.length() > 0 && Bidi.requiresBidi(lt.toString().toCharArray(), 0, lt.length())));
-            String rubyAlign = b.parent != null && b.parent.ruby != null && !b.parent.ruby.whitespace ? Css.kw(bs, Prop.RUBY_ALIGN) : "";
+            boolean rubyUnit = b.parent != null && b.parent.ruby != null && !b.parent.ruby.whitespace;
+            boolean rubyOverride = rubyUnit && "isolate-override".equals(Css.kw(bs, Prop.UNICODE_BIDI));
+            boolean bidi = !uprightBlock && (rtl || rubyOverride || (lt.length() > 0 && Bidi.requiresBidi(lt.toString().toCharArray(), 0, lt.length())));
+            String rubyAlign = rubyUnit ? Css.kw(bs, Prop.RUBY_ALIGN) : "";
             String ta = Css.kw(bs, Prop.TEXT_ALIGN);
             if (!rubyAlign.isEmpty()) {
                 // 루비 단위의 내용 정렬은 바깥 줄의 text-align과 따로 적용한다.
@@ -2570,7 +2572,7 @@ final class InlineLayouter {
             if (!bidi) {
                 placeLtr(off, extraPerGap, justify, content, spans, frags);
             } else {
-                placeBidi(rtl, lo, hi, center, alignRight, content, spans, frags);
+                placeBidi(rtl, rubyOverride, lo, hi, center, alignRight, content, spans, frags);
             }
             // 세로 메트릭: strut 와 인라인 요소, 원자적 상자의 범위로 줄 높이와 기준선을 구한다.
             Map<LayoutBox, double[]> memo = new IdentityHashMap<LayoutBox, double[]>();
@@ -3020,6 +3022,7 @@ final class InlineLayouter {
          * 인라인 요소의 가로 margin, border, padding 을 적용하지 않는다.
          *
          * @param rtl        true if the base direction is right to left / 기본 방향이 오른쪽에서 왼쪽이면 true
+         * @param override   true when this isolated ruby unit forces its base direction / 격리된 루비 단위에서 기본 방향을 강제하면 true
          * @param lo         left limit of the content area / 내용 영역의 왼쪽 한계
          * @param hi         right limit of the content area / 내용 영역의 오른쪽 한계
          * @param center     true for centered text / 가운데 정렬이면 true
@@ -3029,7 +3032,7 @@ final class InlineLayouter {
          * @param out        receives the fragments / 조각을 받는다
          * @return x of the end of the content / 내용 끝 x
          */
-        double placeBidi(boolean rtl, double lo, double hi, boolean center, boolean alignRight, List<Piece> content,
+        double placeBidi(boolean rtl, boolean override, double lo, double hi, boolean center, boolean alignRight, List<Piece> content,
                 Map<LayoutBox, Span> spans, List<LayoutBox> out) {
             StringBuilder lt = new StringBuilder();
             // 줄의 텍스트를 이어 붙여 양방향 분석 대상으로 만든다.
@@ -3038,7 +3041,7 @@ final class InlineLayouter {
                     lt.append(line.get(i).text);
                 }
             }
-            Bidi bd = new Bidi(lt.toString(), rtl ? Bidi.DIRECTION_RIGHT_TO_LEFT : Bidi.DIRECTION_LEFT_TO_RIGHT);
+            Bidi bd = override ? null : new Bidi(lt.toString(), rtl ? Bidi.DIRECTION_RIGHT_TO_LEFT : Bidi.DIRECTION_LEFT_TO_RIGHT);
             int base = rtl ? 1 : 0;
             List<Piece> parts = new ArrayList<Piece>();
             int pos = 0;
@@ -3052,10 +3055,10 @@ final class InlineLayouter {
                     int k = 0;
                     // 텍스트 조각을 끝까지 훑으며 수준이 바뀌는 곳에서 나눈다.
                     while (k < p.text.length()) {
-                        int lv = bd.getLevelAt(pos + k);
-                        int m = k;
+                        int lv = override ? base : bd.getLevelAt(pos + k);
+                        int m = k + 1;
                         // 같은 수준이 이어지는 동안 구간 끝을 늘린다.
-                        while (m < p.text.length() && bd.getLevelAt(pos + m) == lv) {
+                        while (m < p.text.length() && (override || bd.getLevelAt(pos + m) == lv)) {
                             m++;
                         }
                         Piece q = new Piece();
