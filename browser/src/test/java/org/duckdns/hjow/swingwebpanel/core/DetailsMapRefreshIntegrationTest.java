@@ -387,6 +387,97 @@ public class DetailsMapRefreshIntegrationTest {
         Check.equal(0, server.count("/unused"), "default link navigation was canceled");
     }
 
+    /** Shows a default summary without exposing a DOM child and keeps regular content clicks separate. / DOM 자식 없이 기본 요약을 그리고 본문 클릭과 구분한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDefaultSummaryLayoutAndRetargetedClick() throws Exception {
+        server.routeFixed("/details-default", TestHttpServer.Response.html(defaultDetailsPage()
+                + "<script>var d=document.getElementById('d');d.onclick=function(e){sessionStorage.setItem('clickTarget',e.target.id);};</script>"));
+        panel.setPage(server.url("/details-default"));
+        await(server.url("/details-default"));
+        awaitDefaultSummary();
+        final BrowserSession state = session(panel);
+        Check.equal("content|0|", evaluate(state, "d.textContent+'|'+d.querySelectorAll('summary').length+'|'+d.innerText"),
+                "fallback label does not enter the DOM or the rendered text API");
+        awaitPixel(90, 38, 0xFFFFFF, "content is hidden");
+        click(90, 12);
+        awaitSession("clickTarget", "d");
+        awaitPixel(90, 38, 0xFF0000, "clicking the fallback row opened the details");
+        click(90, 38);
+        awaitSession("clickTarget", "c");
+        Check.equal("true", evaluate(state, "String(d.open)"), "clicking the body does not close the details");
+        evaluate(state, "var cancel=function(e){e.preventDefault()};d.addEventListener('click',cancel);");
+        click(90, 12);
+        Check.equal("true", evaluate(state, "String(d.open)"), "the retargeted click is cancelable");
+        evaluate(state, "d.removeEventListener('click',cancel);var s=document.createElement('summary');s.textContent='author';"
+                + "s.style.cssText='height:24px;background:#00ff00';d.appendChild(s)");
+        awaitPixel(90, 12, 0x00FF00, "the appended author summary occupies the first row");
+        click(90, 12);
+        awaitPixel(90, 38, 0xFFFFFF, "the author summary now closes the details");
+        Check.equal("author", evaluate(state, "d.lastElementChild.textContent"), "layout left the document order unchanged");
+    }
+
+    /** Shows and operates the fallback label with JavaScript disabled. / JavaScript를 꺼도 기본 요약을 그리고 조작한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDefaultSummaryWorksWithoutScripts() throws Exception {
+        panel.setJavascriptEnabled(false);
+        server.routeFixed("/details-unscripted", TestHttpServer.Response.html(defaultDetailsPage()));
+        panel.setPage(server.url("/details-unscripted"));
+        await(server.url("/details-unscripted"));
+        awaitDefaultSummary();
+        sendKey(KeyEvent.KEY_PRESSED, KeyEvent.VK_TAB, '\t');
+        sendKey(KeyEvent.KEY_RELEASED, KeyEvent.VK_TAB, '\t');
+        sendKey(KeyEvent.KEY_PRESSED, KeyEvent.VK_ENTER, '\n');
+        sendKey(KeyEvent.KEY_RELEASED, KeyEvent.VK_ENTER, '\n');
+        awaitPixel(90, 38, 0xFF0000, "tab and Enter open the fallback");
+        click(90, 12);
+        awaitPixel(90, 38, 0xFFFFFF, "a scriptless pointer click closes it again");
+    }
+
+    /** Keeps the default summary usable in flex and grid details containers. / 플렉스와 그리드 details에서 기본 요약을 조작할 수 있게 한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDefaultSummaryInFlexAndGrid() throws Exception {
+        panel.setJavascriptEnabled(false);
+        server.routeFixed("/details-layout", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}"
+                + "details{color:#0000ff;font:18px/24px sans-serif;width:140px}"
+                + "#f{display:flex;position:absolute;top:0}#g{display:grid;position:absolute;top:70px;grid-auto-rows:24px}"
+                + "div{width:36px;height:24px;background:#ff0000}</style>"
+                + "<details id=f><div>flex</div></details><details id=g><div>grid</div></details>"));
+        panel.setPage(server.url("/details-layout"));
+        await(server.url("/details-layout"));
+        awaitDefaultSummary();
+        Check.isFalse(regionHas(0, 0, 140, 105, 0xFF0000), "both content items are initially hidden");
+        click(12, 12);
+        long until = System.nanoTime() + 5000000000L;
+        // 플렉스 첫 요약을 누른 뒤 나머지 항목이 보일 때까지 기다린다.
+        while (System.nanoTime() < until && !regionHas(0, 0, 140, 35, 0xFF0000)) {
+            Thread.sleep(20);
+        }
+        Check.isTrue(regionHas(0, 0, 140, 35, 0xFF0000), "flex summary opened its content");
+        click(12, 82);
+        awaitPixel(30, 105, 0xFF0000, "grid summary opened its content");
+    }
+
+    /** Provides geometry shared by fallback summary tests. / 기본 요약 시험에서 공통으로 사용할 기하를 제공한다.
+     * @return HTML test source / HTML 시험 원문 */
+    private static String defaultDetailsPage() {
+        return "<!doctype html><style>body{margin:0}details{width:120px;color:#0000ff;font:18px/24px sans-serif}"
+                + "#c{height:30px;background:#ff0000}</style><details id=d><div id=c>content</div></details>";
+    }
+
+    /** Waits for the actual blue text of the default summary. / 기본 요약의 파란 문구가 실제로 그려질 때까지 기다린다.
+     * @throws Exception on drawing failure / 그리기 실패 시 */
+    private void awaitDefaultSummary() throws Exception {
+        long until = System.nanoTime() + 5000000000L;
+        // 페이지 커밋 뒤 비동기 배치와 글자 그리기를 기다린다.
+        while (System.nanoTime() < until) {
+            if (regionHas(0, 0, 99, 24, 0x0000FF)) {
+                return;
+            }
+            Thread.sleep(20);
+        }
+        Check.isTrue(regionHas(0, 0, 99, 24, 0x0000FF), "blue fallback label was painted");
+    }
+
     /** Sends a headless Swing keyboard event using the component's listener. / 컴포넌트 리스너로 헤드리스 Swing 키 이벤트를 보낸다.
      * @param type key event ID / 키 이벤트 ID
      * @param code virtual key code / 가상 키 코드

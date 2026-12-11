@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-05-b 브라우저의 기본 details 요약 (2026-12-12) ===
+현재 작업 번호: P35-05-b 및 P35-05 완료.
+완료한 내용: 작성자 요약이 없으면 열림 표식과 Details 문구를 블록·플렉스·그리드에서 표시한다. 합성 요약은 DOM 자식과 geometry·innerText 조회에 들어가지 않으며, 해당 요약의 포인터와 키 입력, 취소 여부에 맞춰 열림을 바꾼다.
+변경 파일: DetailsSummary, FocusManager, PageInput, PageKeyboard, BoxBuilder, LayoutBox, HitResult, DetailsMapRefreshIntegrationTest와 기능·진행 문서.
+검증 결과: JDK/JRE 6u45의 DetailsMapRefreshIntegrationTest 8건과 레이아웃 회귀 546건 통과. Java 소스 검사 8개 파일 위반 0건.
+미해결 사항: details 이름 그룹의 상호 배타적 열림 및 ::details-content 스타일. 기능 표의 다른 호환성 동작이 남아 있다.
+다음 작업 번호: P35 HTML-11 details 이름 그룹.
+
 === P35-04-b 자막 전송 시험의 Maven 모듈 배치 (2026-12-12) ===
 현재 작업 번호: P35-04-b의 회귀 배치 정정.
 완료한 내용: 진행 중인 WebVTT 전송 취소는 공통 미디어 경로를 대상으로 브라우저 모듈에서 검증한다. 선택 비디오 모듈에는 실제 자막 그리기 검증을 둔다.
@@ -3195,6 +3203,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-05-b 브라우저의 기본 details 요약
+
+- 블록·플렉스·그리드의 기본 요약을 그리며 스크립트를 꺼도 키보드와 포인터로 전환된다. [상세 결과](progress/legacy.md#p35-05-b-브라우저의-기본-details-요약-2026-12-12)
 
 ### 2026-12-12 · P35-05-a 작성자 summary의 활성화
 

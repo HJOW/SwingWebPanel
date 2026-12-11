@@ -20,6 +20,7 @@ import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.UiEvent;
 import org.duckdns.hjow.swingwebpanel.dom.WheelEvent;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.FrameScroll;
@@ -469,6 +470,11 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                     }
                     return;
                 }
+                // 브라우저 기본 요약의 click은 details에 전달하고, 상자 자체를 눌렀을 때만 열림을 전환한다.
+                if (loc.hit.isDefaultSummary()) {
+                    toggleDefaultSummary(snapshot, target, click);
+                    return;
+                }
                 // img 의 ismap 속성이 있는 서버 쪽 이미지 맵을 클릭했으면 주소 뒤에 ?x,y 를 붙인다(HTML5 2014 §4.5.1).
                 String suffix = ImageMaps.serverSideSuffix(loc.hit.getBox(), target, link, loc.x, loc.y, loc.scrollX, loc.scrollY);
                 followLink(snapshot, link, click.isDefaultPrevented(), navigation, suffix, place);
@@ -612,7 +618,12 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         final long navigation = session.getNavigationCount();
         org.duckdns.hjow.swingwebpanel.dom.MouseEvent click = new org.duckdns.hjow.swingwebpanel.dom.MouseEvent("click", true, true);
         click.setCoordinates(0, 0, 0, 0, 0, 0, 0, 0);
+        boolean defaultSummary = DetailsSummary.isDefault(target);
         fire(snapshot, target, click);
+        if (defaultSummary) {
+            toggleDefaultSummary(snapshot, target, click);
+            return;
+        }
         Element link = null;
         // 클릭한 요소에서 위로 올라가며 href 가 있는 링크를 찾는다.
         for (org.duckdns.hjow.swingwebpanel.dom.Node n = target; n instanceof Element; n = n.getParentNode()) {
@@ -623,6 +634,16 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             }
         }
         followLink(snapshot, link, click.isDefaultPrevented(), navigation);
+    }
+
+    /** Runs the default action of a browser-provided summary. / 브라우저가 제공한 요약의 기본 동작을 실행한다.
+     * @param snapshot the page being activated / 활성화하는 페이지
+     * @param target the details host / details 호스트
+     * @param click the dispatched click / 전달된 click */
+    private void toggleDefaultSummary(PageSnapshot snapshot, Element target, org.duckdns.hjow.swingwebpanel.dom.MouseEvent click) {
+        if (!click.isDefaultPrevented() && current(snapshot) && target.isConnected() && DetailsSummary.isDefault(target)) {
+            DetailsSummary.toggle(target);
+        }
     }
 
     /**

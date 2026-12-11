@@ -708,7 +708,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
             }
         }
         // 첫 summary만 기본 키 동작을 가진다. Enter는 누를 때, Space는 같은 요소에서 뗄 때 클릭한다.
-        if (plain && !key.composing && FocusManager.getFocused(doc) == target && DetailsSummary.owner(target) != null) {
+        if (plain && !key.composing && FocusManager.getFocused(doc) == target && DetailsSummary.isTrigger(target)) {
             if ("keydown".equals(type) && "Enter".equals(key.key)) {
                 typedSuppressed = true;
                 if (!key.repeat) {

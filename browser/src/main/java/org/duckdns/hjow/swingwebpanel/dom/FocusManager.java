@@ -94,7 +94,7 @@ public final class FocusManager {
         if (("a".equals(name) || "area".equals(name)) && e.hasAttribute("href")) {
             return true;
         }
-        if (control || "iframe".equals(name) || ("summary".equals(name) && DetailsSummary.owner(e) != null)
+        if (control || "iframe".equals(name) || DetailsSummary.isTrigger(e)
                 || e.hasAudioControls() || e.hasVideoControls()) {
             return true;
         }

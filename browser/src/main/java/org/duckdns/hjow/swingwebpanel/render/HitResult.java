@@ -87,6 +87,18 @@ public final class HitResult {
         return box;
     }
 
+    /** Checks whether the hit was on an anonymous default details summary. / DOM 노드 없는 기본 details 요약을 눌렀는지 확인한다.
+     * @return true on the summary label or its box / 기본 요약의 문구나 상자 위이면 true */
+    public boolean isDefaultSummary() {
+        // 글자나 줄 상자에서 시작해 DOM 요소에 도달하기 전에 기본 요약을 찾는다.
+        for (LayoutBox ancestor = box; ancestor != null && ancestor.getNode() == null; ancestor = ancestor.getParent()) {
+            if (ancestor.isDefaultSummary()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Returns the element at the point (the parent element when the point is over text).
      * <p>

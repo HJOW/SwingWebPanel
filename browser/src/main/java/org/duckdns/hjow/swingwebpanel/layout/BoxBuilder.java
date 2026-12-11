@@ -19,6 +19,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 
 /**
  * Builds the box tree from the DOM (plan item P09-01): <code>display:none</code> elements are skipped, <code>display:contents</code>
@@ -774,8 +775,15 @@ final class BoxBuilder {
                 // 테두리와 위치는 주 상자에 두고 그 안에서 루비를 인라인으로 대응시킨다.
                 addRuby(c, e, depth);
             } else {
-                // 요소의 자식을 차례로 처리한다.
-                for (Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
+                boolean details = DetailsSummary.isDetails(e);
+                boolean closed = details && !e.hasAttribute("open");
+                Element summary = details ? DetailsSummary.first(e) : null;
+                if (details && summary == null) {
+                    c.addBlock(defaultSummary(b, e));
+                }
+                // 작성자 요약을 앞에 둔다. 닫힌 details에서는 요약 이외의 자식을 배치하지 않는다.
+                for (Node n = summary == null ? e.getFirstChild() : summary; n != null && (!closed || n == summary);
+                        n = nextAfterSummary(n, summary)) {
                     add(c, n, depth);
                 }
             }
@@ -799,6 +807,30 @@ final class BoxBuilder {
                 groupColumnSections(b);
             }
         }
+    }
+
+    /** Builds a browser-provided summary with the existing disclosure markers. / 기존 공개 표식으로 브라우저가 제공하는 기본 요약 상자를 만든다.
+     * @param container the details box / details 상자
+     * @param details the originating details element / 기원 details 요소
+     * @return an anonymous box without a DOM node / DOM 노드 없는 익명 상자 */
+    private LayoutBox defaultSummary(LayoutBox container, Element details) {
+        LayoutBox box = new LayoutBox(LayoutBox.Type.ANONYMOUS_BLOCK, null, container.style);
+        box.pseudo = LayoutBox.DEFAULT_SUMMARY;
+        box.decoration = container.decoration;
+        String name = details.hasAttribute("open") ? "disclosure-open" : "disclosure-closed";
+        String marker = counterStyles.marker(new CssKeyword(name), 1);
+        box.items = new ArrayList<InlineItem>(1);
+        box.items.add(InlineItem.text(marker + "Details", null, box.style, null, box.decoration));
+        return box;
+    }
+
+    /** Continues through the content after putting the author summary first. / 작성자 요약을 먼저 처리한 뒤 나머지 콘텐츠를 순회한다.
+     * @param child the current child / 현재 자식
+     * @param summary the author summary already reserved for the first position, or null / 첫 위치의 작성자 요약. 없으면 null
+     * @return the next node in layout order / 배치 순서의 다음 노드 */
+    private static Node nextAfterSummary(Node child, Element summary) {
+        Node next = child == summary ? child.getParentNode().getFirstChild() : child.getNextSibling();
+        return next != null && next == summary ? next.getNextSibling() : next;
     }
 
     /**
@@ -965,16 +997,10 @@ final class BoxBuilder {
             return false;
         }
         Element d = (Element) p;
-        if (!isHtml(d) || !"details".equals(d.getLocalName()) || d.hasAttribute("open")) {
+        if (!DetailsSummary.isDetails(d) || d.hasAttribute("open")) {
             return false;
         }
-        // details 의 자식 중 첫 summary 요소만 보인다.
-        for (Node ch = d.getFirstChild(); ch != null; ch = ch.getNextSibling()) {
-            if (ch instanceof Element && isHtml((Element) ch) && "summary".equals(((Element) ch).getLocalName())) {
-                return ch != n;
-            }
-        }
-        return true;
+        return DetailsSummary.first(d) != n;
     }
 
     /**
@@ -1542,8 +1568,20 @@ final class BoxBuilder {
      * @param run     the text nodes that wait for their anonymous item / 익명 항목을 기다리는 텍스트 노드
      */
     private void flexChildren(LayoutBox b, Node parent, int depth, List<LayoutBox> items, List<LayoutBox> oof, List<Node> run) {
-        // 자식을 차례로 보며 텍스트는 모으고 요소는 항목으로 만든다.
-        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+        Element details = parent instanceof Element && DetailsSummary.isDetails((Element) parent) ? (Element) parent : null;
+        boolean closed = details != null && !details.hasAttribute("open");
+        Element summary = details == null ? null : DetailsSummary.first(details);
+        if (details != null && summary == null) {
+            flushFlexText(b, run, items);
+            LayoutBox fallback = defaultSummary(b, details);
+            fallback.order = ++seq;
+            fallback.bfcRoot = true;
+            markItem(b, fallback);
+            items.add(fallback);
+        }
+        // 자식을 차례로 보며 텍스트는 모으고 요소는 항목으로 만든다. 닫힌 details는 실제 요약만 항목으로 수집한다.
+        for (Node n = summary == null ? parent.getFirstChild() : summary; n != null && (!closed || n == summary);
+                n = nextAfterSummary(n, summary)) {
             if (n instanceof Text) {
                 if (((Text) n).getData().length() > 0) {
                     run.add(n);

@@ -4,7 +4,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 
-/** Identifies the author summary of an HTML details element. / HTML details 요소의 작성자 요약을 식별한다. */
+/** Identifies the author and default summaries of an HTML details element. / HTML details 요소의 작성자 및 기본 요약을 식별한다. */
 public final class DetailsSummary {
 
     /** Static helpers only. / 정적 도우미 전용이다. */
@@ -28,8 +28,32 @@ public final class DetailsSummary {
      * @param summary the possible author summary / 작성자 요약 후보
      * @return the owning details element or null / 소유 details 요소. 없으면 null */
     public static Element owner(Element summary) {
+        if (!is(summary, "summary")) {
+            return null;
+        }
         Element parent = summary.getParentElement();
-        return parent != null && is(summary, "summary") && is(parent, "details") && first(parent) == summary ? parent : null;
+        return parent != null && is(parent, "details") && first(parent) == summary ? parent : null;
+    }
+
+    /** Checks for an HTML details element. / HTML details 요소인지 확인한다.
+     * @param element possible details element / details 후보 요소
+     * @return true for HTML details / HTML details이면 true */
+    public static boolean isDetails(Element element) {
+        return is(element, "details");
+    }
+
+    /** Checks whether the element owns a default summary. / 요소가 기본 요약을 가지는지 확인한다.
+     * @param element possible details element / details 후보 요소
+     * @return true when an author summary is absent / 작성자 요약이 없으면 true */
+    public static boolean isDefault(Element element) {
+        return isDetails(element) && first(element) == null;
+    }
+
+    /** Checks whether keyboard activation applies to this summary or its host. / 요약 또는 호스트에 키 활성화가 적용되는지 확인한다.
+     * @param element possible author summary or details host / 작성자 요약 또는 details 호스트 후보
+     * @return true for either summary control / 요약 컨트롤이면 true */
+    public static boolean isTrigger(Element element) {
+        return owner(element) != null || isDefault(element);
     }
 
     /** Switches the details element's open state. / details 요소의 열림 상태를 바꾼다.

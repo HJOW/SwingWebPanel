@@ -32,6 +32,9 @@ import org.duckdns.hjow.swingwebpanel.dom.Node;
  */
 public final class LayoutBox {
 
+    /** Internal box label for the default details summary. / details 기본 요약의 내부 상자 이름. */
+    static final String DEFAULT_SUMMARY = "default-summary";
+
     /**
      * The kind of a box.
      * <p>
@@ -429,6 +432,12 @@ public final class LayoutBox {
      */
     public String getPseudo() {
         return pseudo;
+    }
+
+    /** Checks whether this box is the browser's default summary. / 브라우저의 기본 요약 상자인지 확인한다.
+     * @return true for the default summary box / 기본 요약 상자이면 true */
+    public boolean isDefaultSummary() {
+        return DEFAULT_SUMMARY.equals(pseudo);
     }
 
     /**

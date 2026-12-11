@@ -86,6 +86,14 @@ JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통
 - 시험: `LegacyFormCompatTest` 7(Document 폼 컬렉션, Document 이름 프로퍼티, 라이브와 가리지 않음, 컨트롤 name/id, window 이름 접근, input type, isindex) + `ImageButtonIntegrationTest` 2. JS 전체(`org.duckdns.hjow.swingwebpanel.js`) 943건 통과(전역 객체 변경 후).
 - 한계: **`input type=image` 의 `src` 그림을 읽지도 그리지도 않는다**(`ImageLoads` 가 `img` 만 추적하고 `ControlPainter` 가 이미지 버튼을 대체 텍스트 단추로 그린다). 좌표 제출은 클릭의 `offsetX/offsetY` 를 쓴다. `document.all`, `document.layers`, `window.event` 같은 IE/Netscape 비표준은 없다.
 
+### P35-05-b 브라우저의 기본 details 요약 (2026-12-12)
+
+HTML Living Standard §15.5.5의 기본 요약 상자를 적용했다. 2026-12-12에 `tools/webfetch`와 Zulu JRE 25로 조회했다. 서버 수정 시각은 2026-12-11 13:22:15 UTC였다. [HTML의 details·summary 그리기](https://html.spec.whatwg.org/multipage/rendering.html#the-details-and-summary-elements)
+
+작성자 요약이 없으면 기존 공개 표식과 영어 `Details` 문구를 익명 상자로 그린다. 작성자 요약이 나중에 생기면 그 요소를 먼저 배치한다. DOM 자식의 목록과 순서는 그대로이며 기본 요약의 입력 이벤트 대상은 `details`다. 자식 본문을 클릭해도 열림은 유지된다. 스크립트 설정과 무관하게 포인터와 Tab·Enter·Space를 사용한다. `::details-content`와 UA 섀도 하위 트리의 전체 스타일 모델은 미구현이다.
+
+JRE 6u45의 `DetailsMapRefreshIntegrationTest` 8건과 레이아웃 회귀 546건을 통과했다. 픽셀, 열림 상태, 이벤트 대상·취소, DOM 자식 순서와 작성자 요약으로의 교체 및 플렉스·그리드에서의 동작을 확인했다.
+
 ### P35-05-a 작성자 summary의 활성화 (2026-12-12)
 
 HTML의 첫 작성자 `summary`만 자기 `details`의 열림 전환을 맡는다. `DetailsSummary`는 첫 HTML 요약을 공통으로 찾으며 `FocusManager`와 `FormActivation`에서 사용한다. Tab으로 초점을 옮길 수 있다. Enter는 누를 때, Space는 같은 요약에서 뗄 때 클릭을 전달한다. 취소된 키 또는 클릭은 열림을 바꾸지 않는다. 포함된 링크와 버튼 또는 두 번째 요약의 클릭은 첫 요약을 전환하지 않는다. [HTML details·summary](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-summary-element)
