@@ -587,9 +587,15 @@ public final class WebAudioApi {
             offlineSamples -= c.reservedSamples;
             c.reservedSamples = 0;
         }
-        // 닫히거나 렌더링이 끝난 컨텍스트의 오디오 worklet 도 끝낸다.
+        closeWorklets(c);
+    }
+
+    /** Stops a context's worklets, allowing its rendering thread to return before unregistering it.
+     * 컨텍스트를 등록에서 빼기 전에 렌더링 스레드가 돌아올 수 있도록 worklet을 끝낸다.
+     * @param context closing context / 종료 중인 컨텍스트 */
+    void closeWorklets(ContextValue context) {
         if (worklets != null) {
-            worklets.contextClosed(c);
+            worklets.contextClosed(context);
         }
     }
 

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-17 Web Audio 종료와 출력 해제 (2026-12-12) ===
+현재 작업 번호: P35-17 완료.
+완료한 내용: `AudioContext.close()`는 문서 큐 밖에서 렌더링 스레드의 출력 해제를 기다린 뒤 하드웨어 슬롯을 반환하고 Promise를 이행한다. 상태 변경 이벤트는 별도 작업으로 전달하고 종료를 요청한 직후의 추가 제어 호출은 거부한다.
+변경 파일: ContextApi, WebAudioApi, RealtimeContextScriptTest, WebAudioOutputScriptTest, ManualOutput 및 문서.
+검증 결과: 실제 JDK/JRE 6u45에서 Web Audio 출력 12건, 실시간 컨텍스트 8건, Worklet 수명 6건, 미디어 요소 소스 10건, 출력 컴포넌트 5건, 드라이버 15건, 디코딩 7건, 정적 상태 1건과 Java 소스 규칙 5개 파일을 통과했다.
+미해결 사항: 실제 청취는 사용자의 게임 샘플 준비 후 확인한다. 고정 66fb168 전체 Maven 회귀가 실행 중이다.
+다음 작업 번호: P35-18-a.
+
 === P35-16-c3e3b2 스크립트와 선행 링크 이벤트의 최종 정책 (2026-12-12) ===
 현재 작업 번호: P35-16-c3e3b2 및 P35-16 완료.
 완료한 내용: 외부 고전·모듈 진입 및 스타일시트가 요소의 nonce·파서 메타데이터를 사용해 CSP를 평가한다. Link가 받은 선행 응답을 실제 URL과 문서 조건으로 다시 평가하고 load 또는 error를 전달한다.
@@ -3723,6 +3731,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-17 Web Audio 종료와 출력 해제
+
+- [Web Audio API 1.0 권고안의 AudioContext.close()](https://www.w3.org/TR/webaudio-1.0/#dom-audiocontext-close)를 JRE 25의 webfetch로 2026-12-12에 확인했다(2021-06-08 판본). 렌더러가 출력을 놓기 전에 Promise가 이행될 수 있던 경쟁 상태를 수정했다. `close()` 요청 중인 컨텍스트는 출력을 해제할 때까지 하드웨어 한도에 남는다. 이행 이후 별도 작업으로 `statechange`를 전달한다.
+- 실제 JDK/JRE 6u45의 64건을 통과했다. 가짜 출력 해제를 보류하면 문서 타이머와 중복 종료 거부는 처리되며 상태 이벤트·Promise 이행은 기다렸다. 가짜 출력이 해제되고 렌더링 스레드가 종료된 뒤 Promise가 이행됐으며 출력 장치에서 소리를 재생하지 않았다. 예전 실시간 컨텍스트 시험은 하드웨어 슬롯을 다시 쓰기 전에 `close()`의 Promise를 명시적으로 기다린다.
+- 다음은 P35-18-a의 `HTMLMarqueeElement` 상태와 인터페이스다. [HTML5 2014 §11.3.2](https://www.w3.org/TR/2014/REC-html5-20141028/obsolete.html#the-marquee-element-0)와 [§10.5.10](https://www.w3.org/TR/2014/REC-html5-20141028/rendering.html#the-marquee-element)을 2026-12-12에 조회했다. 두 문서의 응답 Last-Modified는 2014-10-24 16:15:24 GMT이다.
 
 ### 2026-12-12 · P35-16-c3e3b2 스크립트와 선행 링크 이벤트의 최종 정책
 

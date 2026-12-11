@@ -43,6 +43,8 @@ public final class ManualOutput implements AudioOutput {
      * 아래 필드를 지킨다.
      */
     private final Object lock = new Object();
+    /** Optional control point before releasing the mock device. / 가짜 장치를 놓기 전의 선택 제어 지점. */
+    private volatile Runnable beforeClose;
 
     /**
      * The recorded channels.
@@ -154,6 +156,13 @@ public final class ManualOutput implements AudioOutput {
      */
     public int getBufferFrames() {
         return bufferFrames;
+    }
+
+    /** Installs a hook that can hold output release without blocking ordinary device methods.
+     * 일반 장치 메서드를 막지 않으면서 출력 해제를 보류할 수 있는 훅을 설치한다.
+     * @param hook action before closing or null / 닫기 전 동작 또는 null */
+    public void setBeforeClose(Runnable hook) {
+        beforeClose = hook;
     }
 
     /**
@@ -344,6 +353,10 @@ public final class ManualOutput implements AudioOutput {
      * 출력을 닫는다.
      */
     public void close() {
+        Runnable hook = beforeClose;
+        if (hook != null) {
+            hook.run();
+        }
         synchronized (lock) {
             closed = true;
             started = false;

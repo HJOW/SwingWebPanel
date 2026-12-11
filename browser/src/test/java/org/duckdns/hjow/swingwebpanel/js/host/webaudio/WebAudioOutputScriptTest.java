@@ -1,5 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.js.host.webaudio;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.output.ManualOutput;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.output.ManualOutputFactory;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -217,6 +220,47 @@ public class WebAudioOutputScriptTest {
         Check.isTrue(second.isClosed(), "and closes the output");
         page.pump();
         Check.equal("[running, suspended, running, closed]", page.run("'[' + log.join(', ') + ']'"), "the states in order");
+    }
+
+    /** Holds real-time output release while verifying that the document continues without resolving close early.
+     * 실시간 출력 해제를 보류한 동안 문서가 계속 실행되고 종료 프라미스가 일찍 이행되지 않음을 검증한다.
+     * @throws Exception if the fixture or assertions fail / 시험 환경이나 검증에 실패하면 */
+    public void testClosePromiseWaitsForRenderThreadAndKeepsDocumentResponsive() throws Exception {
+        final CountDownLatch closing = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final AtomicReference<Thread> renderer = new AtomicReference<Thread>();
+        page.run("var rt = new AudioContext(); var done = false; var timerRan = false; var rejected = null;");
+        ManualOutput output = open(1);
+        output.setBeforeClose(new Runnable() {
+            /** Holds the simulated device while its rendering thread is closing it. / 렌더링 스레드가 닫는 동안 가짜 장치를 보류한다. */
+            public void run() {
+                renderer.set(Thread.currentThread());
+                closing.countDown();
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        try {
+            page.waitFor("rt.state === 'running'", 5000, "the state was published before requesting closure");
+            page.run("rt.onstatechange=function(){log.push('event:'+rt.state)};"
+                    + "rt.close().then(function(){done=true;log.push('promise:'+rt.state)});"
+                    + "rt.close().then(null,function(error){rejected=error.name});"
+                    + "setTimeout(function(){timerRan=true},0);");
+            Check.isTrue(closing.await(5, TimeUnit.SECONDS), "the renderer reached the held output close");
+            page.waitFor("timerRan && rejected === 'InvalidStateError'", 5000, "document tasks still run while the device is closing");
+            Check.equal("false:running:", page.run("[String(done),rt.state,log.join('|')].join(':')"), "no close completion or event before release");
+            Check.isTrue(renderer.get().isAlive(), "the held renderer is still alive");
+            release.countDown();
+            page.waitFor("done && log.length === 2", 5000, "close completes after the renderer ends");
+            Check.equal("promise:closed|event:closed", page.run("log.join('|')"), "close settles and then dispatches statechange");
+            Check.isTrue(output.isClosed(), "the output was released");
+            Check.isFalse(renderer.get().isAlive(), "the rendering thread was joined before settling the promise");
+        } finally {
+            release.countDown();
+        }
     }
 
     /**

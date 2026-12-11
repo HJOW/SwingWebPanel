@@ -323,6 +323,7 @@ IAE = `IllegalArgumentException`, ISE = `IllegalStateException`.
 
 - 실시간 `AudioContext` 의 출력을 여는 팩터리를 만든다. 기본은 `new SystemOutputFactory()`(Java Sound 기본 믹서)이다. 장치가 없거나 열 수 없으면 컨텍스트는 **소리 없이 실제 속도로** 돌고 스크립트에는 예외가 없다. `null` 을 반환하면 모든 컨텍스트가 소리 없이 돈다.
 - 첫 실시간 컨텍스트가 돌기 시작할 때 **한 번** 호출한다(그 컨텍스트의 렌더링 스레드에서). 팩터리의 `open(sampleRate, channels, bufferFrames)` 는 컨텍스트의 **구간**(`resume()` 에서 다음 `suspend()` 까지)마다 그 컨텍스트의 렌더링 스레드에서 불리며 `IOException`/`RuntimeException` 은 "장치 없음"으로 처리된다. 반환한 `AudioOutput.write` 는 장치에 자리가 생길 때까지 막혀도 되지만 `stop()` 이 불리면 곧바로 돌아와야 한다.
+- `AudioContext.close()`는 새 제어 호출을 즉시 거부한다. 출력과 렌더링 스레드가 해제되면 하드웨어 컨텍스트 슬롯을 반환하고 Promise를 이행한다. 이 과정에서 문서 작업은 계속 처리한다. Promise 후속 작업에는 `closed` 상태가 보이고 `statechange`는 별도 작업에서 전달한다.
 - `<audio>` 요소의 `createAudioOutputFactory()` 와는 **독립**이다(두 출력의 성격이 다르다: float·블록 쓰기 대 16비트·비블록 쓰기). 모든 소리를 다른 곳으로 돌리려면 둘 다 재정의한다.
 - 공개 면의 변화: `js.host.HostEnvironment.getWebAudioOutputFactory()`(공개 추상 클래스의 새 메서드, 기본 null), `js.host.PageScripts.connectMediaElement(Element, float)`, `media.playback.MediaPlayer.reopenOutput()`, `media.webaudio.MediaElementTap`, `media.webaudio.OutputRenderDriver.restart()`.
 - 검증 사례: `WebAudioOutputScriptTest`, `WebAudioOutputComponentTest`(실제 컴포넌트), `OutputRenderDriverTest`, `OutputRenderDriverSwitchTest`, `MediaElementTapTest`, `MediaElementSourceScriptTest`.

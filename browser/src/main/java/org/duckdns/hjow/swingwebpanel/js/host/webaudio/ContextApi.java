@@ -31,9 +31,9 @@ import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
  * timestamp and the sink) and <code>OfflineAudioContext</code> (<code>startRendering</code>, <code>suspend(time)</code>, <code>resume</code>, <code>length</code>, <code>oncomplete</code>), with the events
  * <code>statechange</code>, <code>sinkchange</code> and <code>complete</code> and the interface <code>OfflineAudioCompletionEvent</code>.
  * <p>
- * <b>State.</b> The <code>state</code> attribute is the <em>visible</em> state of the {@link ContextValue}. A control call (<code>resume</code>, <code>suspend</code>, <code>close</code>) asks the engine at once and
- * queues a task of the page; in that task the visible state is set to what the engine is in at that moment, the <code>statechange</code> event is fired when it changed, and the promise is
- * resolved, as the specification describes ("queue a media element task"). A new <code>AudioContext</code> is <code>suspended</code> until its first task has run and <code>running</code> afterwards
+ * <b>State.</b> The <code>state</code> attribute is the visible state of the {@link ContextValue}. Control calls ask the engine at once and complete through tasks of the page.
+ * <code>close()</code> waits for the rendering thread to release the output, resolves its promise and queues a separate <code>statechange</code> task.
+ * A new <code>AudioContext</code> is <code>suspended</code> until its first task has run and <code>running</code> afterwards
  * (there is no autoplay restriction: the decision (e) of the plan, because the component is a Swing application whose host can decide for itself), whether or not a sound device exists; time
  * advances with the output that the context plays to (see {@link OutputRenderDriver}), or with the wall clock if the output cannot be opened. An offline context is <code>suspended</code>, becomes
  * <code>running</code> when its rendering starts, <code>suspended</code> at a suspension and <code>closed</code> when the rendering is complete.
@@ -52,9 +52,9 @@ import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
  * (<code>startRendering</code>, <code>suspend(time)</code>, <code>resume</code>, <code>length</code>, <code>oncomplete</code>)와 이벤트 <code>statechange</code>, <code>sinkchange</code>, <code>complete</code>,
  * 인터페이스 <code>OfflineAudioCompletionEvent</code>.
  * <p>
- * <b>상태.</b> <code>state</code> 속성은 {@link ContextValue} 의 <em>보이는</em> 상태이다. 제어 호출(<code>resume</code>, <code>suspend</code>, <code>close</code>)은 엔진에 즉시 요청하고 페이지의
- * 작업을 쌓는다. 그 작업에서 보이는 상태를 그 순간 엔진이 있는 상태로 정하고, 바뀌었으면 <code>statechange</code> 이벤트를 발생시키고, 프라미스를 resolve 한다(규격이 말하는
- * "queue a media element task"). 새 <code>AudioContext</code> 는 첫 작업이 실행될 때까지 <code>suspended</code> 이고 그 뒤에는 <code>running</code> 이다(자동 재생 제한은 없다: 계획의 결정 e.
+ * <b>상태.</b> <code>state</code> 속성은 {@link ContextValue} 의 보이는 상태이다. 제어 호출은 엔진에 즉시 요청하며 페이지 작업으로 완료한다.
+ * <code>close()</code> 는 렌더링 스레드가 출력을 놓은 뒤 프라미스를 이행하고 별도 작업으로 <code>statechange</code> 이벤트를 예약한다.
+ * 새 <code>AudioContext</code> 는 첫 작업이 실행될 때까지 <code>suspended</code> 이고 그 뒤에는 <code>running</code> 이다(자동 재생 제한은 없다: 계획의 결정 e.
  * 컴포넌트는 호스트가 스스로 정할 수 있는 Swing 응용이기 때문이다). 소리 장치가 있든 없든 같다. 시간은 컨텍스트가 재생하는 출력과 함께 흐르고({@link OutputRenderDriver} 참고),
  * 출력을 열 수 없으면 벽시계와 함께 흐른다. 오프라인 컨텍스트는 <code>suspended</code> 이고, 렌더링이 시작되면 <code>running</code>, 일시 중단에서 <code>suspended</code>, 렌더링이 끝나면
  * <code>closed</code> 이다.
@@ -968,6 +968,10 @@ final class ContextApi {
      * @param c the context / 컨텍스트
      */
     private void syncState(ContextValue c) {
+        // 앞서 예약된 resume/suspend 작업은 출력 해제 전의 종료 상태를 게시하지 않는다.
+        if (c.closeRequested) {
+            return;
+        }
         if (c.setState(c.engine().getState().getScriptName())) {
             api.fire(c, "statechange");
         }
@@ -1297,12 +1301,8 @@ final class ContextApi {
         } else if (what == 1) {
             c.realtime().suspend();
         } else {
-            c.closeRequested = true;
-            c.realtime().close();
-            c.closeDecoder();
-            // 연결된 미디어 요소는 영구히 노드에 묶인 채 소리 없이 계속 진행하도록 탭을 놓는다.
-            c.releaseTaps();
-            api.unregister(c);
+            requestClose(c, d);
+            return d.promise;
         }
         api.postTask(new Runnable() {
             /**
@@ -1316,6 +1316,52 @@ final class ContextApi {
             }
         });
         return d.promise;
+    }
+
+    /** Stops audio work and completes closure only after the renderer has released the output.
+     * 오디오 작업을 멈추고 렌더러가 출력을 놓은 뒤에만 종료를 완료한다.
+     * @param context the closing context / 종료 중인 컨텍스트
+     * @param deferred the close promise / 종료 프라미스 */
+    private void requestClose(final ContextValue context, final Promises.Deferred deferred) {
+        context.closeRequested = true;
+        final Thread renderer = context.outputDriver().getThread();
+        context.realtime().close();
+        context.closeDecoder();
+        // 출력이 작업에서 빠져나올 수 있게 연결된 미디어와 worklet도 정리한다.
+        context.releaseTaps();
+        api.closeWorklets(context);
+        final Runnable complete = new Runnable() {
+            /** Resolves the promise, sets the visible state and schedules its event. / 프라미스를 이행하고 보이는 상태를 정하며 이벤트를 예약한다. */
+            public void run() {
+                api.unregister(context);
+                deferred.resolve(Js.UNDEFINED);
+                if (context.setState("closed")) {
+                    api.postTask(new Runnable() {
+                        /** Delivers the close state event in its own task. / 종료 상태 이벤트를 별도 작업으로 전달한다. */
+                        public void run() {
+                            api.fire(context, "statechange");
+                        }
+                    });
+                }
+            }
+        };
+        if (renderer == null || !renderer.isAlive()) {
+            api.postTask(complete);
+            return;
+        }
+        Thread release = new Thread(new Runnable() {
+            /** Waits for resource release off the document queue. / 문서 큐 밖에서 자원 해제를 기다린다. */
+            public void run() {
+                try {
+                    renderer.join();
+                    api.postTask(complete);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }, "swingwebpanel-audio-release");
+        release.setDaemon(true);
+        release.start();
     }
 
     /**

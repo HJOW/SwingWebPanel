@@ -66,7 +66,9 @@ public class RealtimeContextScriptTest {
         Check.equal("22050", page.run("var r2 = new AudioContext({sampleRate: 22050}); String(r2.sampleRate)"), "the sample rate option");
         Check.equal("true:true:true", page.run("var rI = new AudioContext({latencyHint: 'interactive'}), rB = new AudioContext({latencyHint: 'balanced'}), rP = new AudioContext({latencyHint: 'playback'});"
                 + " var rN = new AudioContext({latencyHint: 0.05}); [rI.baseLatency < rB.baseLatency, rB.baseLatency < rP.baseLatency, rN.baseLatency >= 0.05].join(':')"), "the latency hints order the base latency");
-        page.run("rI.close(); rB.close(); rP.close(); rN.close(); r2.close(); 1");
+        page.run("var released = false; Promise.all([rI.close(),rB.close(),rP.close(),rN.close(),r2.close()])"
+                + ".then(function(){released=true});");
+        page.waitFor("released", 5000, "the closing contexts release their hardware slots");
         Check.equal("TypeError", page.errorOf("new AudioContext({latencyHint: 'fastest'})"), "an invalid latency category");
         Check.equal("TypeError", page.errorOf("new AudioContext({latencyHint: NaN})"), "a non-finite latency");
         Check.equal("NotSupportedError", page.errorOf("new AudioContext({sampleRate: 100})"), "a sample rate out of range");
@@ -94,11 +96,11 @@ public class RealtimeContextScriptTest {
     }
 
     /**
-     * The promises and the events of <code>suspend</code>, <code>resume</code> and <code>close</code>: the state changes and the event fires before the promise is settled, a context that
-     * is closed refuses everything with <code>InvalidStateError</code>, and the promise of a call that changes nothing is settled without an event.
+     * State and promises follow the control operations. Closing settles its promise before the separate state event.
+     * A context that is closed refuses control calls with <code>InvalidStateError</code>.
      * <p>
-     * <code>suspend</code>, <code>resume</code>, <code>close</code> 의 프라미스와 이벤트: 상태가 바뀌고 이벤트가 프라미스를 확정하기 전에 발생하며, 닫힌 컨텍스트는 모든 것을
-     * <code>InvalidStateError</code> 로 거부하고, 아무것도 바꾸지 않는 호출의 프라미스는 이벤트 없이 확정된다.
+     * 제어 연산에 따라 상태와 프라미스가 바뀐다. 종료는 프라미스를 이행한 뒤 별도 작업에서 상태 이벤트를 보낸다.
+     * 닫힌 컨텍스트는 제어 호출을 <code>InvalidStateError</code> 로 거부한다.
      */
     public void testSuspendResumeClose() {
         page.run("var rt = new AudioContext(); rt.onstatechange = function () { log.push('event:' + rt.state); };");
@@ -115,7 +117,7 @@ public class RealtimeContextScriptTest {
         Check.equal("resume-noop", page.run("log.join('|')"), "resume of a running context fires no event");
         page.run("log.length = 0; rt.close().then(function () { log.push('close-promise:' + rt.state); });");
         page.waitFor("log.length >= 2", 5000, "closed");
-        Check.equal("event:closed|close-promise:closed", page.run("log.join('|')"), "close");
+        Check.equal("close-promise:closed|event:closed", page.run("log.join('|')"), "close settles before its separate state event");
         page.run("var errs = []; ['close', 'resume', 'suspend'].forEach(function (m) { rt[m]().then(null, function (e) { errs.push(m + ':' + e.name); }); });");
         page.waitFor("errs.length === 3", 5000, "rejections");
         Check.equal("close:InvalidStateError|resume:InvalidStateError|suspend:InvalidStateError", page.run("errs.join('|')"), "a closed context refuses");
