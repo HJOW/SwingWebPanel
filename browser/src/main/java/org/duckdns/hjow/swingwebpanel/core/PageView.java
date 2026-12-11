@@ -381,7 +381,7 @@ public final class PageView {
      * @param early staged link preloads or null / 준비한 선행 링크 또는 null
      * @return new presentation / 새 표현 상태 */
     PagePresentation createPresentation(Document document, PageRequestContext context, PageLinkPreloads early) {
-        PagePresentation created = new PagePresentation(document, context, fetcher, cookies, workers);
+        PagePresentation created = new PagePresentation(document, context, fetcher, cookies, workers, session);
         created.enableLinkHints(session, early);
         created.setFontDefaults(fontDefaults);
         presentations.put(created, Boolean.TRUE);

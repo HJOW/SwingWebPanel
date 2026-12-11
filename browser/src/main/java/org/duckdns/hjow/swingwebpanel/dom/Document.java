@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.html.AccessKeys;
 import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlMarqueeElement;
 
 /**
  * A document: the root of a DOM tree and the factory of its nodes (DOM Standard <code>Document</code>). It also holds the state shared
@@ -110,6 +111,22 @@ public class Document extends Node {
 
     /** Callback to wake the presentation after a marquee starts or stops. / marquee 시작·정지 뒤 표시를 깨우는 콜백. */
     private Runnable marqueePlaybackListener;
+
+    /** Receives marquee creation in this document, including detached elements. / 분리된 요소를 포함한 이 문서의 marquee 생성을 전달받는다. */
+    public interface MarqueeCreationListener {
+        /** Records the new element after its construction. / 생성이 끝난 새 요소를 기록한다.
+         * @param element new marquee / 새 marquee */
+        void created(HtmlMarqueeElement element);
+    }
+
+    /** Records creations before the task that fires their start event. / start 이벤트 작업에 앞서 생성을 기록한다. */
+    private MarqueeCreationListener marqueeCreationListener;
+
+    /** Sets the document's marquee creation observer. / 문서의 marquee 생성 관찰자를 설정한다.
+     * @param listener creation observer or null / 생성 관찰자 또는 null */
+    public void setMarqueeCreationListener(MarqueeCreationListener listener) {
+        marqueeCreationListener = listener;
+    }
 
     /** Sets the presentation callback for marquee playback changes. / marquee 재생 변경의 표시 콜백을 지정한다.
      * @param listener callback or null to detach / 콜백 또는 분리할 때 null */
@@ -629,7 +646,12 @@ public class Document extends Node {
      * @return the element / 요소
      */
     public final Element createElementInternal(String namespace, String prefix, String local) {
-        return elementFactory.createElement(this, namespace, prefix, local);
+        Element element = elementFactory.createElement(this, namespace, prefix, local);
+        // 파서, DOM 생성 API와 복제 경로가 같은 HTML 요소 팩터리 결과를 통지한다.
+        if (marqueeCreationListener != null && element instanceof HtmlMarqueeElement) {
+            marqueeCreationListener.created((HtmlMarqueeElement) element);
+        }
+        return element;
     }
 
     /**

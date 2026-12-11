@@ -34,6 +34,9 @@ final class MarqueePresentation {
         }
     }
 
+    /** Owner of boundary tasks, or null for a standalone layout. / 경계 작업의 소유자. 단독 배치면 null. */
+    private final PageMarqueeEvents events;
+
     /** Kept during temporary removal or display:none without retaining disconnected elements. / 분리한 요소를 붙잡지 않고 임시 분리나 display:none 동안 유지하는 이동 상태. */
     private final Map<HtmlMarqueeElement, MarqueeMotion> motions = new WeakHashMap<HtmlMarqueeElement, MarqueeMotion>();
     /** Visible tracks of the last geometry, in tree order. / 마지막 치수에 나타난 트랙을 트리 순서대로 보관한다. */
@@ -45,8 +48,10 @@ final class MarqueePresentation {
     /** Earliest pending frame or NO_FRAME. / 가장 이른 예약 프레임 또는 NO_FRAME. */
     private long deadline = MarqueeMotion.NO_FRAME;
 
-    /** Starts with no sampled geometry. / 계산해 둔 배치 없이 시작한다. */
-    MarqueePresentation() {
+    /** Starts with no sampled geometry. / 계산해 둔 배치 없이 시작한다.
+     * @param events page event queue, or null for a standalone layout / 페이지 이벤트 큐. 단독 배치면 null */
+    MarqueePresentation(PageMarqueeEvents events) {
+        this.events = events;
     }
 
     /** Samples the current time and updates visual offsets only when necessary.
@@ -70,6 +75,9 @@ final class MarqueePresentation {
                     element.getScrollInterval(), element.getLoop());
             if (boundary == MarqueeMotion.Boundary.FINISH) {
                 element.stop();
+            }
+            if (events != null) {
+                events.boundary(element, boundary);
             }
             changed |= x != motion.x() || y != motion.y();
             deadline = Math.min(deadline, motion.nextFrame());

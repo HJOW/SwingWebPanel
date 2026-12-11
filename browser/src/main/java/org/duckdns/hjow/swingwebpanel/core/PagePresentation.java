@@ -95,7 +95,9 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     /** Time of the pending marquee wake. / 예약된 marquee 작업의 시각. */
     private long marqueeDeadline = MarqueeMotion.NO_FRAME;
     /** Visual positions of the legacy scrolling elements. / 이전 HTML 움직이는 요소들의 시각 위치. */
-    private final MarqueePresentation marquees = new MarqueePresentation();
+    private final MarqueePresentation marquees;
+    /** Task queue for the scrolling elements' events. / 움직이는 요소들의 이벤트 작업 큐. */
+    private final PageMarqueeEvents marqueeEvents;
     /** The end of a web font block period (milliseconds of the system clock) for which a new rendering is scheduled, 0 if none. 새 렌더링을 예약한 웹 글꼴 block 기간의 끝(시스템 시계 ms). 없으면 0. */
     private long blockWake;
     /** True while a frame is scheduled. 프레임이 예약되어 있는 동안 true. */
@@ -124,12 +126,17 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
      * @param context copied resource settings / 복사한 리소스 설정
      * @param fetcher shared fetcher / 공용 가져오기 객체
      * @param cookies component cookies / 컴포넌트 쿠키
-     * @param workers resource executor / 리소스 실행기 */
-    PagePresentation(Document document, PageRequestContext context, ResourceFetcher fetcher, CookieStore cookies, Executor workers) {
+     * @param workers resource executor / 리소스 실행기
+     * @param session owner of the document queue / 문서 작업 큐의 소유자 */
+    PagePresentation(Document document, PageRequestContext context, ResourceFetcher fetcher, CookieStore cookies, Executor workers,
+            BrowserSession session) {
         this.document = document;
         embedderPolicy = context.crossOriginPolicy.getEmbedder();
         contentSecurityPolicy = context.contentSecurityPolicy;
         resources = new PageResources(fetcher, cookies, document.getOriginUrl(), context, workers, this);
+        marqueeEvents = new PageMarqueeEvents(session, document);
+        marquees = new MarqueePresentation(marqueeEvents);
+        document.setMarqueeCreationListener(marqueeEvents);
         document.setFocusListener(new Runnable() {
             /** Synchronizes focus styles for focus changes from any DOM entry point. / 모든 DOM 진입점에서 바뀐 포커스 스타일을 동기화한다. */
             public void run() {
@@ -191,9 +198,11 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
     }
 
-    /** Connects link events to the script task checkpoint, if a script host exists. / 스크립트 호스트가 있으면 링크 이벤트를 검사점에 연결한다.
-     * @param scripts owning script host / 소유 스크립트 호스트 */
-    void setLinkHintScripts(PageScripts scripts) {
+    /** Connects page presentation events to the script task checkpoint. / 페이지 표현 이벤트를 스크립트 작업 검사점에 연결한다.
+     * @param runtime owning script runtime / 소유 스크립트 실행 환경 */
+    void setEventScripts(PageRuntime runtime) {
+        PageScripts scripts = runtime.scripts();
+        marqueeEvents.setScripts(scripts, runtime.getScheduler());
         if (prefetches != null) {
             prefetches.setScripts(scripts);
             preloads.setScripts(scripts);
@@ -433,6 +442,9 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         if (!parsing && preloads != null) {
             preloads.update(width, height);
         }
+        if (!parsing && invalidation != null) {
+            marqueeEvents.activate();
+        }
         boolean changed = dirty.getAndSet(false);
         boolean repaint = paintDirty.getAndSet(false);
         // 전환과 애니메이션의 시간을 진행한다: 값이 움직이면 다시 배치한다(문서 스레드에서 이벤트도 발생한다).
@@ -566,6 +578,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     /** Makes controls and styles use the scripting-off state. / 컨트롤과 스타일에 스크립트 비활성 상태를 적용한다. */
     void scriptsDisabled() {
         document.setScriptingEnabled(false);
+        marqueeEvents.setScripts(null, null);
         invalidate();
     }
 
@@ -1165,6 +1178,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             return;
         }
         invalidation = null;
+        marqueeEvents.close();
         if (parent != null) {
             parent.removeHook(this);
         }
@@ -1226,12 +1240,14 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         document.removeMutationListener(this);
         document.setFocusListener(null);
         document.setMarqueePlaybackListener(null);
+        document.setMarqueeCreationListener(null);
         if (css != null) {
             css.dispose();
         }
         css = null;
         geometry = null;
         marquees.clear();
+        marqueeEvents.release();
         rendered = null;
         environment = null;
         document = null;

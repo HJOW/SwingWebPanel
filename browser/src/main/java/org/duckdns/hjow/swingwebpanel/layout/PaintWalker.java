@@ -485,7 +485,7 @@ public final class PaintWalker {
      * @param c the box / 상자
      * @return true for in-flow blocks / 정상 흐름 블록이면 true
      */
-    private boolean inFlowBlock(LayoutBox c) {
+    private static boolean inFlowBlock(LayoutBox c) {
         LayoutBox.Type t = c.type;
         boolean tablePart = t == LayoutBox.Type.TABLE_CAPTION || t == LayoutBox.Type.TABLE_ROW_GROUP || t == LayoutBox.Type.TABLE_ROW
                 || t == LayoutBox.Type.TABLE_CELL || t == LayoutBox.Type.TABLE_COLUMN_GROUP || t == LayoutBox.Type.TABLE_COLUMN
@@ -493,7 +493,7 @@ public final class PaintWalker {
         if (t != LayoutBox.Type.BLOCK && t != LayoutBox.Type.ANONYMOUS_BLOCK && !tablePart && !(t == LayoutBox.Type.REPLACED && !c.inlineLevel)) {
             return false;
         }
-        return c.floatSide == LayoutBox.FLOAT_NONE && c.posKind == LayoutBox.POS_STATIC && !ownsContext(c) && !c.flexItem && !c.gridItem;
+        return c.floatSide == LayoutBox.FLOAT_NONE && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext && !c.flexItem && !c.gridItem;
     }
 
     /**
@@ -504,6 +504,14 @@ public final class PaintWalker {
      * @param c the box that forms the context / 맥락을 만드는 상자
      */
     private void context(LayoutBox c) {
+        context(c, true);
+    }
+
+    /** Paints a layered group, optionally keeping its previously painted decoration.
+     * 쌓임 그룹을 그리며 필요한 경우 이미 그린 장식을 보존한다.
+     * @param c group box / 그룹 상자
+     * @param decorate whether to draw the box's own decoration / 이 상자의 장식도 그리는지 여부 */
+    private void context(LayoutBox c, boolean decorate) {
         // element() 의 이미지로 그리는 상자는 자신의 고정 배치, sticky, 변환을 무시한다(CSS Images 4 2.7 절).
         boolean asImage = c == imageRoot;
         boolean fixed = !asImage && c.isFixedPosition();
@@ -537,7 +545,9 @@ public final class PaintWalker {
             v.beginEffects(c);
         }
         boolean rect = beginRect(c);
-        decor(c);
+        if (decorate) {
+            decor(c);
+        }
         boolean clip = clips(c);
         if (clip) {
             beginPadding(c);
@@ -639,6 +649,11 @@ public final class PaintWalker {
      * @param u the box / 상자
      */
     private void atomic(LayoutBox u) {
+        // 이동하는 원자 상자는 원래 인라인 또는 float 순서에서 자손과 함께 그린다.
+        if (contentTranslations.containsKey(u)) {
+            context(u);
+            return;
+        }
         boolean rect = beginRect(u);
         decor(u);
         boolean clip = clips(u);
@@ -712,14 +727,13 @@ public final class PaintWalker {
         // 자식을 차례로 보며 위치 지정 상자나 맥락을 항목으로 모은다.
         for (int i = 0; i < p.children.size(); i++) {
             LayoutBox c = p.children.get(i);
-            if (ownsContext(c) || c.posKind != LayoutBox.POS_STATIC) {
+            if (c.stackingContext || c.posKind != LayoutBox.POS_STATIC) {
                 out.add(new Item(c, clipChain(c, ctx)));
-                if (!ownsContext(c)) {
-                    collect(c, ctx, out);
-                }
-                continue;
             }
-            collect(c, ctx, out);
+            // 이동 상자의 자손은 이 맥락으로 끌어올리지 않고 해당 상자의 흐름 순서에서 자른다.
+            if (!ownsContext(c)) {
+                collect(c, ctx, out);
+            }
         }
     }
 
@@ -786,7 +800,7 @@ public final class PaintWalker {
                 continue;
             }
             decor(c);
-            if (c.type == LayoutBox.Type.REPLACED) {
+            if (c.type == LayoutBox.Type.REPLACED || contentTranslations.containsKey(c)) {
                 continue;
             }
             boolean clip = clips(c);
@@ -841,7 +855,7 @@ public final class PaintWalker {
         // 자식 중 float 를 모으고 정상 흐름 블록 안으로 내려간다.
         for (int i = 0; i < p.children.size(); i++) {
             LayoutBox c = p.children.get(i);
-            if (c.floatSide != LayoutBox.FLOAT_NONE && c.posKind == LayoutBox.POS_STATIC && !ownsContext(c)
+            if (c.floatSide != LayoutBox.FLOAT_NONE && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext
                     && (c.type == LayoutBox.Type.BLOCK || c.type == LayoutBox.Type.REPLACED || c.type == LayoutBox.Type.TABLE)) {
                 List<LayoutBox> inner = new ArrayList<LayoutBox>(clips.size());
                 // 가장 안쪽이 먼저 오도록 거꾸로 복사한다.
@@ -849,7 +863,7 @@ public final class PaintWalker {
                     inner.add(clips.get(k));
                 }
                 out.add(new Item(c, inner));
-            } else if (inFlowBlock(c) && c.type != LayoutBox.Type.REPLACED) {
+            } else if (inFlowBlock(c) && c.type != LayoutBox.Type.REPLACED && !contentTranslations.containsKey(c)) {
                 boolean clip = clips(c);
                 if (clip) {
                     clips.add(c);
@@ -879,16 +893,20 @@ public final class PaintWalker {
             } else if (t == LayoutBox.Type.MARKER || t == LayoutBox.Type.RUBY_DECORATION
                     || t == LayoutBox.Type.MATH_RULE || t == LayoutBox.Type.MATH_GLYPH) {
                 v.content(c);
-            } else if (parent.math != null && c.inlineLevel && c.posKind == LayoutBox.POS_STATIC && !ownsContext(c)) {
+            } else if (parent.math != null && c.inlineLevel && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext) {
                 // 분수의 두 독립 상자는 줄 상자 없이 배치되므로 각 상자 전체를 그린다.
                 atomic(c);
-            } else if (parent.ruby != null && t == LayoutBox.Type.INLINE_BLOCK && c.posKind == LayoutBox.POS_STATIC && !ownsContext(c)) {
+            } else if (parent.ruby != null && t == LayoutBox.Type.INLINE_BLOCK && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext) {
                 // 루비의 명시적 기반과 주석 상자를 배경 및 콘텐츠와 함께 그린다.
                 atomic(c);
-            } else if ((c.flexItem || c.gridItem) && c.posKind == LayoutBox.POS_STATIC && !ownsContext(c)) {
+            } else if ((c.flexItem || c.gridItem) && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext) {
                 // 플렉스 항목은 inline-block 처럼 통째로 그린다(순서는 order 를 반영한 자식 순서).
                 atomic(c);
             } else if (inFlowBlock(c)) {
+                if (contentTranslations.containsKey(c)) {
+                    context(c, false);
+                    continue;
+                }
                 if (t == LayoutBox.Type.REPLACED) {
                     v.content(c);
                     continue;
@@ -928,9 +946,10 @@ public final class PaintWalker {
             LayoutBox.Type t = c.type;
             if (t == LayoutBox.Type.TEXT || t == LayoutBox.Type.MARKER) {
                 v.content(c);
-            } else if ((c.ruby != null || t == LayoutBox.Type.INLINE_BLOCK || t == LayoutBox.Type.REPLACED || t == LayoutBox.Type.TABLE)
+            } else if ((c.ruby != null || t == LayoutBox.Type.INLINE_BLOCK || t == LayoutBox.Type.REPLACED || t == LayoutBox.Type.TABLE
+                    || contentTranslations.containsKey(c))
                     && c.posKind == LayoutBox.POS_STATIC
-                    && !ownsContext(c)) {
+                    && !c.stackingContext) {
                 atomic(c);
             }
         }

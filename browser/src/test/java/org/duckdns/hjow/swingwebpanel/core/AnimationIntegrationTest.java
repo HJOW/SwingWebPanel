@@ -281,4 +281,95 @@ public class AnimationIntegrationTest {
             panel.dispose();
         }
     }
+
+    /** Creation, restart, bounce and finish are trusted tasks; clicking the final visual link follows its moved position.
+     * 생성·재시작·반전·완료는 신뢰된 작업이며 최종 화면의 링크를 클릭하면 옮긴 위치에서 이동한다.
+     * @throws Exception on EDT, network or asynchronous rendering failure / EDT, 네트워크, 비동기 그리기 실패 시 */
+    public void testMarqueeTrustedEventsAndMovedLink() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        final SwingWebPanel panel = newPanel();
+        try {
+            String events = " onstart='record(event)' onbounce='record(event)' onfinish='record(event)' ";
+            String style = " style='position:absolute;left:10px;top:10px' width=100 height=20 bgcolor=#00ff00";
+            String shortPass = " scrollamount=200 scrolldelay=40 truespeed direction=right ";
+            String script = "<script>function record(e){var k=e.target.id;var s=sessionStorage.getItem(k)||'';"
+                    + "sessionStorage.setItem(k,s+e.type.charAt(0)+Number(e.isTrusted)+Number(e.bubbles)+Number(e.cancelable));"
+                    + "Promise.resolve().then(function(){sessionStorage.setItem(k,sessionStorage.getItem(k)+'.');});}"
+                    + "var detached=document.createElement('marquee');detached.id='detached';detached.onstart=record;"
+                    + "var copy=document.getElementById('alt').cloneNode(false);copy.id='copy';copy.onstart=record;"
+                    + "document.getElementById('alt').addEventListener('finish',function(){var fresh=document.createElement('marquee');"
+                    + "fresh.id='fresh';fresh.addEventListener('start',record);});</script>";
+            server.routeFixed("/motion", TestHttpServer.Response.html("<!doctype html><style>html,body{margin:0}</style>"
+                    + "<marquee id=link" + style + shortPass + "loop=2" + events
+                    + " onclick=\"sessionStorage.setItem('clicked',event.target.id)\">"
+                    + "<a id=moved href='/target' style='display:block;width:20px;height:20px;background:#ff0000'>Go</a></marquee>"
+                    + "<marquee id=alt behavior=alternate loop=2 width=100" + shortPass + events + ">Text</marquee>"
+                    + "<marquee id=infinite behavior=alternate width=100" + shortPass + events + ">Text</marquee>"
+                    + "<marquee id=slow loop=1 scrolldelay=120000" + events + ">Text</marquee>"
+                    + "<iframe style='position:absolute;top:60px;left:0;border:0' src='/child'></iframe>" + script));
+            server.routeFixed("/child", TestHttpServer.Response.html("<!doctype html><marquee id=frame loop=1" + shortPass
+                    + " onstart=\"sessionStorage.setItem('frameStart',String(event.isTrusted))\""
+                    + " onfinish=\"sessionStorage.setItem('frameFinish',String(event.isTrusted))\">Child</marquee>"));
+            server.routeFixed("/target", TestHttpServer.Response.html("<!doctype html><title>Moved link</title><p>Navigation arrived</p>"));
+            server.start();
+            panel.setPage(server.url("/motion"));
+            awaitPage(panel, server.url("/motion"));
+            awaitStored(panel, "link", "s100.s100.f100.");
+            awaitStored(panel, "alt", "s100.b100.f100.");
+            awaitStored(panel, "fresh", "s100.");
+            awaitStored(panel, "detached", "s100.");
+            awaitStored(panel, "copy", "s100.");
+            awaitStored(panel, "frameStart", "true");
+            awaitStored(panel, "frameFinish", "true");
+            Check.equal("s100.", stored(panel, "infinite"), "infinite replay emits only the creation event");
+            clickMarqueeLink(panel, 20);
+            awaitStored(panel, "clicked", "link");
+            Check.equal(server.url("/motion"), panel.getPage(), "the link's natural position no longer navigates");
+            clickMarqueeLink(panel, 95);
+            awaitPage(panel, server.url("/target"));
+            Check.equal("moved", stored(panel, "clicked"), "the moved anchor received the click");
+            Check.equal("s100.", stored(panel, "slow"), "leaving cancels the still pending finite cycle");
+            long limit = System.currentTimeMillis() + 10000;
+            // 문서를 떠나면 무한 반복과 먼 시각의 예약 프레임도 함께 사라진다.
+            while (frameThreads() != 0 && System.currentTimeMillis() < limit) {
+                Thread.sleep(10);
+            }
+            Check.equal(0, frameThreads(), "navigation releases the previous document's timers");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Clicks the moving link's row at a document coordinate in panel pixels. / 옮기는 링크가 있는 줄의 패널 픽셀 좌표를 클릭한다.
+     * @param panel browser component / 브라우저 컴포넌트
+     * @param x horizontal click location / 가로 클릭 위치
+     * @throws Exception if EDT processing fails / EDT 처리 실패 시 */
+    private static void clickMarqueeLink(final SwingWebPanel panel, final int x) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Delivers the click to the real Swing listener. / 실제 Swing 리스너에 클릭을 전달한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, x, 20, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+    }
+
+    /** Waits for a script's observable result. / 스크립트의 관찰 가능한 결과를 기다린다.
+     * @param panel component / 컴포넌트
+     * @param key storage key / 저장 키
+     * @param expected expected value / 기대 값
+     * @throws Exception if waiting is interrupted / 기다리는 동안 인터럽트되면 */
+    private static void awaitStored(SwingWebPanel panel, String key, String expected) throws Exception {
+        long limit = System.currentTimeMillis() + 10000;
+        String value;
+        // 끝난 이벤트 작업과 마이크로태스크의 저장 값이 게시되기를 기다린다.
+        do {
+            value = stored(panel, key);
+            if (expected.equals(value)) {
+                return;
+            }
+            Thread.sleep(10);
+        } while (System.currentTimeMillis() < limit);
+        Check.equal(expected, value, key + " event sequence");
+    }
 }

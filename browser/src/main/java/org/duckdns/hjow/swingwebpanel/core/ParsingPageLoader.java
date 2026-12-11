@@ -438,7 +438,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         final PageRuntime runtime = !scripting || services == null ? null
                 : new PageRuntime(services.session, services.fetcher, services.cookies, doc, request, requests, services.view, presentation);
         if (runtime != null) {
-            presentation.setLinkHintScripts(runtime.scripts());
+            presentation.setEventScripts(runtime);
         }
         // HTTP 헤더가 먼저 예약했으면 스크립트가 삽입한 meta에서도 뒤따르는 예약을 만들지 않는다.
         if (runtime != null && hasHttpRefresh) {

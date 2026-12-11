@@ -22,7 +22,7 @@ public class MarqueeMotionTest {
                     + " scrollamount=10 scrolldelay=5><a id=a href='#link' style='display:block;width:10px;height:10px;background:red'></a></marquee>", "");
             HtmlMarqueeElement element = (HtmlMarqueeElement) fixture.element("m");
             LayoutResult base = fixture.render().getLayout();
-            MarqueePresentation presentation = new MarqueePresentation();
+            MarqueePresentation presentation = new MarqueePresentation(null);
             LayoutResult first = presentation.update(base, 100);
             Check.equal(160L, presentation.deadline(), "small author delay is clamped");
             Check.equal(first, presentation.update(base, 159), "an early wake returns the same snapshot");
