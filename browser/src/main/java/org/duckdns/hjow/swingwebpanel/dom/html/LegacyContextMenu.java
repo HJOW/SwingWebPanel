@@ -68,7 +68,7 @@ public final class LegacyContextMenu {
             this.children = children == null ? Collections.<Entry>emptyList() : children;
             this.title = command == null ? null : command.getAttributeNS(null, "title");
             this.icon = command == null ? null : commandIcon(command);
-            this.checked = (kind == Kind.CHECKBOX || kind == Kind.RADIO) && command.hasAttributeNS(null, "checked");
+            this.checked = (kind == Kind.CHECKBOX || kind == Kind.RADIO) && commandChecked(command);
             this.disabled = command != null && LegacyContextMenu.isDisabled(command);
             this.defaultCommand = command != null && command.hasAttributeNS(null, "default");
         }
@@ -263,21 +263,25 @@ public final class LegacyContextMenu {
                 continue;
             }
             if (isCommand(child) || legacy && isElementCommand(child)) {
-                String label = isCommand(child) ? child.getAttributeNS(null, "label") : child.getTextContent();
+                String label = commandLabel(child);
                 if (label != null && label.length() > 0) {
                     entries.add(new Entry(commandKind(child), label, child, null));
                 }
             } else if (legacy && isTransparentWrapper(child)) {
                 appendChildren(child, entries, true, depth + 1);
-            } else if (is(child, "hr")) {
+            } else if (is(child, "hr") || legacy && isOptionSeparator(child)) {
                 separator(entries);
-            } else if (is(child, "menu")) {
+            } else if (legacy && is(child, "select")) {
+                separator(entries);
+                appendChildren(child, entries, true, depth + 1);
+                separator(entries);
+            } else if (isMenu(child) || legacy && is(child, "optgroup")) {
                 String label = child.getAttributeNS(null, "label");
-                if (label == null) {
+                if (label == null && isMenu(child)) {
                     separator(entries);
                     appendChildren(child, entries, legacy, depth + 1);
                     separator(entries);
-                } else if (label.length() > 0) {
+                } else if (label != null && label.length() > 0) {
                     entries.add(new Entry(Kind.SUBMENU, label, null, snapshot(child, legacy, depth + 1)));
                 }
             }
@@ -299,11 +303,73 @@ public final class LegacyContextMenu {
         return is(element, "li") || is(element, "label");
     }
 
-    /** Tests structural link and button commands of the old menu rules. / 옛 메뉴 규칙에서 링크와 단추 명령인지 검사한다.
+    /** Tests structural link and form commands of the old menu rules. / 옛 메뉴 규칙에서 링크와 폼 명령인지 검사한다.
      * @param element possible command / 명령 후보
      * @return whether it uses an existing element activation behavior / 기존 요소 활성화를 사용하는지 여부 */
     public static boolean isElementCommand(Element element) {
+        if (element instanceof HtmlInputElement) {
+            String type = ((HtmlInputElement) element).getType();
+            return ControlDisplay.isPushButton(type) || "image".equals(type) || "checkbox".equals(type) || "radio".equals(type);
+        }
+        if (element instanceof HtmlOptionElement) {
+            return ((HtmlOptionElement) element).getSelect() != null && !"".equals(element.getAttributeNS(null, "value"));
+        }
         return is(element, "button") || is(element, "a") && element.hasAttributeNS(null, "href");
+    }
+
+    /** Returns the visible name of an old menu command. / 옛 메뉴 명령의 표시 이름을 반환한다.
+     * @param command command element / 명령 요소
+     * @return command label or null / 명령 이름 또는 null */
+    private static String commandLabel(Element command) {
+        if (isCommand(command)) {
+            return command.getAttributeNS(null, "label");
+        }
+        if (command instanceof HtmlOptionElement) {
+            return ((HtmlOptionElement) command).getLabel();
+        }
+        if (command instanceof HtmlInputElement) {
+            HtmlInputElement input = (HtmlInputElement) command;
+            String value = input.getAttributeNS(null, "value");
+            String type = input.getType();
+            if ("checkbox".equals(type) || "radio".equals(type)) {
+                Element label = input.getLabels().item(0);
+                return label != null ? label.getTextContent() : value;
+            }
+            return value != null ? value : ControlDisplay.buttonLabel(input);
+        }
+        return command.getTextContent();
+    }
+
+    /** Reads the selected state from the underlying form control or command attribute.
+     * 실제 폼 컨트롤이나 명령 속성에서 선택 상태를 읽는다.
+     * @param command command element / 명령 요소
+     * @return whether currently checked or selected / 현재 체크 또는 선택 여부 */
+    private static boolean commandChecked(Element command) {
+        if (command instanceof HtmlInputElement) {
+            return ((HtmlInputElement) command).isChecked();
+        }
+        if (command instanceof HtmlOptionElement) {
+            return ((HtmlOptionElement) command).isSelected();
+        }
+        return command.hasAttributeNS(null, "checked");
+    }
+
+    /** Checks for the legacy dashed, disabled empty-value option separator.
+     * 하이픈으로만 구성되고 비활성이며 값이 빈 옛 선택지 구분선을 검사한다.
+     * @param element possible separator / 구분선 후보
+     * @return whether it is a separator / 구분선인지 여부 */
+    private static boolean isOptionSeparator(Element element) {
+        if (!is(element, "option") || !"".equals(element.getAttributeNS(null, "value")) || !element.hasAttributeNS(null, "disabled")) {
+            return false;
+        }
+        String text = element.getTextContent();
+        // 하나 이상의 하이픈 외 다른 문자가 있으면 구분선이 아니다.
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) != '-') {
+                return false;
+            }
+        }
+        return text.length() > 0;
     }
 
     /** Finds the icon source from the command or the link or button's first descendant image.
@@ -313,6 +379,12 @@ public final class LegacyContextMenu {
     private static String commandIcon(Element command) {
         if (isCommand(command)) {
             return command.getAttributeNS(null, "icon");
+        }
+        if (command instanceof HtmlInputElement) {
+            return "image".equals(((HtmlInputElement) command).getType()) ? command.getAttributeNS(null, "src") : null;
+        }
+        if (command instanceof HtmlOptionElement) {
+            return null;
         }
         // 첫 HTML 이미지의 주소가 없으면 그 뒤의 이미지까지 찾아가지 않는다.
         for (Node child = command.getFirstChild(); child != null; child = Node.nextInTree(child, command)) {
@@ -327,7 +399,12 @@ public final class LegacyContextMenu {
      * @param command the menuitem or command element / 메뉴 항목 또는 명령 요소
      * @return command kind / 명령 종류 */
     public static Kind commandKind(Element command) {
-        String type = isCommand(command) ? itemType(command) : "command";
+        if (command instanceof HtmlOptionElement) {
+            HtmlSelectElement select = ((HtmlOptionElement) command).getSelect();
+            return select != null && select.isMultiple() ? Kind.CHECKBOX : Kind.RADIO;
+        }
+        String type = command instanceof HtmlInputElement ? ((HtmlInputElement) command).getType()
+                : isCommand(command) ? itemType(command) : "command";
         if ("checkbox".equals(type)) {
             return Kind.CHECKBOX;
         }
@@ -421,7 +498,8 @@ public final class LegacyContextMenu {
         }
         // 현재 명령도 허용된 메뉴·래퍼를 따라 원본 메뉴까지 연결되어 있어야 한다.
         for (Element parent = command.getParentElement(); parent != null; parent = parent.getParentElement()) {
-            if (!(isMenu(parent) || legacy && isTransparentWrapper(parent)) || parent.hasAttributeNS(null, "hidden")) {
+            boolean formGroup = legacy && (is(parent, "select") || is(parent, "optgroup") && parent.hasAttributeNS(null, "label"));
+            if (!(isMenu(parent) || legacy && isTransparentWrapper(parent) || formGroup) || parent.hasAttributeNS(null, "hidden")) {
                 break;
             }
             if (parent == menu) {
@@ -459,6 +537,13 @@ public final class LegacyContextMenu {
         if (isCommand(command) && command.hasAttributeNS(null, "disabled")
                 || command instanceof HtmlListedElement && ((HtmlListedElement) command).isDisabled() || DialogState.blocks(command)) {
             return true;
+        }
+        if (command instanceof HtmlOptionElement) {
+            HtmlOptionElement option = (HtmlOptionElement) command;
+            HtmlSelectElement select = option.getSelect();
+            if (option.isDisabled() || select != null && select.isDisabled()) {
+                return true;
+            }
         }
         // 명령의 조상에 지정한 inert도 적용한다.
         for (Element e = command; e != null; e = e.getParentElement()) {

@@ -436,6 +436,59 @@ public final class LegacyContextMenuIntegrationTest {
         }
     }
 
+    /** Maps historical form commands to the native input and select default actions.
+     * 옛 폼 명령을 기본 input과 select 동작에 연결한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHistoricalFormChoicesInMenu() throws Exception {
+        Panel panel = new Panel();
+        try {
+            panel.setContent(SUBJECT.replace("id=target", "id=target contextmenu=menu")
+                    + "<menu type=context id=menu><label><input id=check type=checkbox>Toggle input</label>"
+                    + "<select id=single><option selected value=alpha>Alpha</option><option disabled value=''>---</option>"
+                    + "<optgroup label=Group><option disabled value=off>Disabled</option><option label=Beta value=beta>Source</option></optgroup></select>"
+                    + "<menu label=Extra><select id=multi multiple><option value=one selected>One</option><option value=two selected>Two</option></select></menu>"
+                    + "</menu><script>var c=document.getElementById('check'),s=document.getElementById('single'),m=document.getElementById('multi'),flow='';"
+                    + "c.onchange=function(){document.title='check:'+c.checked};"
+                    + "s.oninput=function(){flow='input:'+s.value;};s.onchange=function(){document.title=flow+'|change:'+s.value;};"
+                    + "m.oninput=function(){flow='input:'+m.options[0].selected+':'+m.options[1].selected;};"
+                    + "m.onchange=function(){document.title=flow+'|change';};</script>", "text/html");
+            awaitPaint(panel);
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 1);
+            JCheckBoxMenuItem check = (JCheckBoxMenuItem) panel.popup.getComponent(0);
+            Check.equal("Toggle input", check.getText(), "checkbox name comes from its associated label");
+            Check.isFalse(check.isSelected(), "unchecked native input");
+            Check.isTrue(panel.popup.getComponent(1) instanceof JPopupMenu.Separator, "a select is placed after a separator");
+            JRadioButtonMenuItem first = (JRadioButtonMenuItem) panel.popup.getComponent(2);
+            Check.equal("Alpha", first.getText(), "single select choice uses radio");
+            Check.isTrue(first.isSelected(), "selected option is checked");
+            Check.isTrue(panel.popup.getComponent(3) instanceof JPopupMenu.Separator, "disabled dashed empty option is a separator");
+            choose(check);
+            awaitTitle(panel, "check:true");
+
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 2);
+            JMenu group = (JMenu) panel.popup.getComponent(4);
+            Check.equal("Group", group.getText(), "option group becomes a submenu");
+            Check.isFalse(group.getItem(0).isEnabled(), "disabled option is shown in its group");
+            Check.equal("Beta", group.getItem(1).getText(), "explicit option label is used");
+            choose(group.getItem(1));
+            awaitTitle(panel, "input:beta|change:beta");
+
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 3);
+            first = (JRadioButtonMenuItem) panel.popup.getComponent(2);
+            Check.isFalse(first.isSelected(), "a new single choice clears the former selection");
+            JMenu extra = (JMenu) panel.popup.getComponent(6);
+            JCheckBoxMenuItem second = (JCheckBoxMenuItem) extra.getItem(1);
+            Check.isTrue(second.isSelected(), "multiple options are independent checked items");
+            choose(second);
+            awaitTitle(panel, "input:true:false|change");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /** Sends a real component popup gesture. / 실제 컴포넌트 팝업 조작을 보낸다.
      * @param panel Swing event source / Swing 이벤트 출처
      * @param x component x / 컴포넌트 x

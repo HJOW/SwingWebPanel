@@ -101,7 +101,7 @@ public final class HtmlOptionElement extends HtmlControl {
      *
      * @return the select or null / select 또는 null
      */
-    HtmlSelectElement getSelect() {
+    public HtmlSelectElement getSelect() {
         Node p = getParentNode();
         if (p instanceof HtmlSelectElement) {
             return (HtmlSelectElement) p;

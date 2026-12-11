@@ -271,10 +271,10 @@ final class PageContextMenu implements PopupMenuListener {
      * @param subject request subject / 요청 대상
      * @param command selected item / 선택한 항목 */
     private void activate(PageSnapshot snapshot, HtmlPageDocument owner, final Element menu, final Element subject, final Element command) {
-        // 일반 HTML 명령은 기존 클릭 경로에서 양식과 링크의 기본 동작까지 이어서 처리한다.
+        // 일반 HTML 명령은 기존 입력 경로에서 폼과 링크의 기본 동작까지 이어서 처리한다.
         if (LegacyContextMenu.isElementCommand(command)) {
             if (LegacyContextMenu.canActivate(menu, subject, command)) {
-                input.clickElement(snapshot, command);
+                input.activateMenuElement(snapshot, command);
             }
             return;
         }

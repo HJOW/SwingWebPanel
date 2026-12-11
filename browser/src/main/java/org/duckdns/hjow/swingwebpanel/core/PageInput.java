@@ -27,6 +27,8 @@ import org.duckdns.hjow.swingwebpanel.dom.UiEvent;
 import org.duckdns.hjow.swingwebpanel.dom.WheelEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlOptionElement;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlSelectElement;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
@@ -677,6 +679,28 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             }
         }
         followLink(snapshot, link, click.isDefaultPrevented(), navigation);
+    }
+
+    /** Applies the ordinary element action represented by a historical menu entry.
+     * 옛 메뉴 항목이 나타내는 일반 HTML 요소 동작을 적용한다.
+     * @param snapshot active page / 활성 페이지
+     * @param target command element / 명령 요소 */
+    void activateMenuElement(PageSnapshot snapshot, Element target) {
+        if (!(target instanceof HtmlOptionElement)) {
+            clickElement(snapshot, target);
+            return;
+        }
+        final HtmlOptionElement option = (HtmlOptionElement) target;
+        final HtmlSelectElement select = option.getSelect();
+        if (select != null && snapshot.getDocument() instanceof HtmlPageDocument) {
+            // 옛 메뉴의 option은 일반 선택 목록과 같은 방식으로 선택하고 입력·변경 이벤트를 보낸다.
+            ((HtmlPageDocument) snapshot.getDocument()).ownerOf(option).runInputTask(new Runnable() {
+                /** Picks a single choice or toggles a multiple choice. / 단일 선택을 고르거나 다중 선택을 전환한다. */
+                public void run() {
+                    ControlActions.choose(select, option, select.isMultiple());
+                }
+            });
+        }
     }
 
     /** Runs the default action of a browser-provided summary. / 브라우저가 제공한 요약의 기본 동작을 실행한다.
