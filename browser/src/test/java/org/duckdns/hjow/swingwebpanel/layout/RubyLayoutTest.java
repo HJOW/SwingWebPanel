@@ -195,6 +195,36 @@ public final class RubyLayoutTest {
         Check.equal(2, glyphs.getSourceEnd(), "the spanning annotation retains both characters");
     }
 
+    /** Checks segment and column order in paragraphs of both directions. 두 방향의 문단에서 세그먼트와 열 순서를 확인한다. */
+    public void testRubyDirectionalSegments() {
+        checkDirectionalSegments("ltr", "rtl", "ltr", new String[] {"c", "d", "b", "a"});
+        checkDirectionalSegments("rtl", "ltr", "rtl", new String[] {"a", "b", "d", "c"});
+    }
+
+    /**
+     * Checks that bases move with their readings under independent paragraph, ruby and level directions.
+     * 문단·루비·수준의 독립 방향에 따라 기반과 주석이 함께 움직이는지 확인한다.
+     * @param paragraph direction of the paragraph / 문단 방향
+     * @param ruby direction of the enclosing ruby / 바깥 루비 방향
+     * @param second direction of the second base level / 둘째 기반 수준 방향
+     * @param order expected physical order of the base IDs / 기반 ID의 예상 물리 순서
+     */
+    private static void checkDirectionalSegments(String paragraph, String ruby, String second, String[] order) {
+        LayoutResult result = LayoutTestSupport.layout("<div style='direction:" + paragraph + ";font-size:20px'>lead "
+                + "<ruby style='direction:" + ruby + "'>"
+                + "<rbc><rb id='a'>甲</rb><rb id='b'>乙</rb></rbc><rtc><rt id='ar'>1</rt><rt id='br'>2</rt></rtc>"
+                + "<rbc style='direction:" + second + "'><rb id='c'>丙</rb><rb id='d'>丁</rb></rbc>"
+                + "<rtc><rt id='cr'>3</rt><rt id='dr'>4</rt></rtc></ruby> tail</div>", 350);
+        double previous = Double.NEGATIVE_INFINITY;
+        // 기대한 시각 순서로 진행하며 각 열에 원래 주석이 붙어 있는지 확인한다.
+        for (String id : order) {
+            LayoutBox base = LayoutTestSupport.box(result, id);
+            Check.isTrue(base.getX() > previous, "visual order of " + id + " in " + paragraph + " / " + ruby + " / " + second);
+            Check.same(base.getParent(), LayoutTestSupport.box(result, id + "r").getParent(), "the paired reading moves with " + id);
+            previous = base.getX();
+        }
+    }
+
     /**
      * Checks that the special value puts a second reading on the same over side as the first.
      * 특수 값이 두 번째 주석도 첫 주석과 같은 줄 위쪽에 두는지 확인한다.

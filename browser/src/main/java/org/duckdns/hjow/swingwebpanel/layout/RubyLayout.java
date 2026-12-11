@@ -84,6 +84,8 @@ final class RubyLayout {
     private final ComputedStyle[] mergeStyles;
     /** The inter-unit columns of a merged group. 병합 묶음 안에서 단위 사이 공백인 열. */
     private final boolean[] spaceColumns;
+    /** The source segment's ordinal within the enclosing ruby element. 루비 요소 안에서 원본 세그먼트의 순서. */
+    final int segmentIndex;
 
     /**
      * Attaches the content boxes so the regular layout and paint walks can reach their original nodes.
@@ -97,16 +99,18 @@ final class RubyLayout {
      * @param baseLevelStyle its computed style / 해당 요소의 계산 스타일
      * @param mergeStyles styles of levels requesting width sharing, or null / 공간을 공유하려는 수준의 스타일. 없으면 null
      * @param spaceColumns the inter-unit columns of a merged group, or null / 병합 묶음의 단위 사이 공백 열. 없으면 null
+     * @param segmentIndex the enclosing ruby segment ordinal / 바깥 루비 세그먼트의 순서
      * @param attach whether to link the cells immediately, before frame assignment / 프레임 배정 전에 지금 상자를 연결할지 여부
      */
     RubyLayout(LayoutBox group, List<LayoutBox[]> rows, int[] direction, boolean whitespace, boolean segmentBreak, Element baseLevel, ComputedStyle baseLevelStyle,
-            ComputedStyle[] mergeStyles, boolean[] spaceColumns, boolean attach) {
+            ComputedStyle[] mergeStyles, boolean[] spaceColumns, int segmentIndex, boolean attach) {
         this.whitespace = whitespace;
         this.segmentBreak = segmentBreak;
         this.baseLevel = baseLevel;
         this.baseLevelStyle = baseLevelStyle;
         this.mergeStyles = mergeStyles;
         this.spaceColumns = spaceColumns;
+        this.segmentIndex = segmentIndex;
         int overCount = 0;
         int interlinearCount = rows.size();
         // 기반 위에 놓일 주석 수준의 수가 배치 순서에서 기반의 위치가 된다.
@@ -374,7 +378,7 @@ final class RubyLayout {
                 fragmentRows.add(new LayoutBox[] { fragment });
             }
             LayoutBox group = fragmentBox(original);
-            group.ruby = new RubyLayout(group, fragmentRows, direction, false, false, baseLevel, baseLevelStyle, mergeStyles, null, true);
+            group.ruby = new RubyLayout(group, fragmentRows, direction, false, false, baseLevel, baseLevelStyle, mergeStyles, null, segmentIndex, true);
             fragments.add(group);
         }
         return fragments;
@@ -469,7 +473,7 @@ final class RubyLayout {
         }
         boolean[] spaces = spaceColumns == null ? null : Arrays.copyOfRange(spaceColumns, start, end);
         LayoutBox group = fragmentBox(original);
-        group.ruby = new RubyLayout(group, parts, directions(), false, false, baseLevel, baseLevelStyle, mergeStyles, spaces, false);
+        group.ruby = new RubyLayout(group, parts, directions(), false, false, baseLevel, baseLevelStyle, mergeStyles, spaces, segmentIndex, false);
         return group;
     }
 

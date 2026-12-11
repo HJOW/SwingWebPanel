@@ -1122,6 +1122,7 @@ final class BoxBuilder {
     private void addRuby(Ctx context, Element element, int depth) {
         RubyPairing pairing = new RubyPairing(styles);
         boolean horizontal = Css.frameOf(styles.getStyle(element)) == Css.FRAME_H;
+        int segmentIndex = 0;
         // 걸친 주석과 공간을 공유하는 수준은 여러 열의 너비를 함께 정한다.
         for (RubyPairing.Segment segment : pairing.segments(element, depth)) {
             int count = segment.columns.size();
@@ -1171,9 +1172,11 @@ final class BoxBuilder {
                         spaceColumns[i] = segment.columns.get(first + i).whitespace;
                     }
                 }
-                group.ruby = new RubyLayout(group, rows, direction, whitespace, segmentBreak, baseLevel, styles.getStyle(baseLevel), mergeStyles, spaceColumns, true);
+                group.ruby = new RubyLayout(group, rows, direction, whitespace, segmentBreak, baseLevel, styles.getStyle(baseLevel), mergeStyles, spaceColumns,
+                        segmentIndex, true);
                 context.addAtomic(group);
             }
+            segmentIndex++;
         }
     }
 

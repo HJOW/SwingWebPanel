@@ -2486,6 +2486,7 @@ final class InlineLayouter {
         void buildLine(boolean noJustify) {
             // text-orientation: upright 는 방향을 ltr 로 강제하고 모든 글자를 강한 ltr 로 본다(CSS Writing Modes 5.1).
             boolean rtl = !uprightBlock && "rtl".equals(Css.kw(bs, Prop.DIRECTION));
+            orderRubyColumns(rtl);
             StringBuilder lt = new StringBuilder();
             // 줄의 텍스트를 이어 붙여 양방향 재배열이 필요한지 판단한다.
             for (int i = 0; i < line.size(); i++) {
@@ -2705,6 +2706,51 @@ final class InlineLayouter {
             fragTag.clear();
             b.add(lb);
             y += span;
+        }
+
+        /**
+         * Orders each ruby's segments and their paired columns independently of the enclosing paragraph direction.
+         * 루비의 세그먼트와 대응 열을 바깥 문단의 방향과 독립적으로 정렬한다.
+         * @param paragraphRtl whether bidi placement will reverse this run of atomic boxes / 양방향 배치가 이 원자적 상자 묶음을 뒤집는지 여부
+         */
+        void orderRubyColumns(boolean paragraphRtl) {
+            // 한 루비 요소 안에서 이어진 원자적 상자만 같은 순서 조정에 참여한다.
+            for (int first = 0; first < line.size();) {
+                Piece head = line.get(first);
+                int end = first + 1;
+                if (head.kind != InlineItem.Kind.ATOMIC || head.box.ruby == null) {
+                    first = end;
+                    continue;
+                }
+                LayoutBox owner = head.seg.owner;
+                // 다른 루비 요소나 일반 인라인 조각에 닿으면 현재 묶음을 끝낸다.
+                while (end < line.size()) {
+                    Piece next = line.get(end);
+                    if (next.kind != InlineItem.Kind.ATOMIC || next.box.ruby == null || next.seg.owner != owner) {
+                        break;
+                    }
+                    end++;
+                }
+                boolean rubyRtl = "rtl".equals(Css.kw(owner == null ? bs : owner.style, Prop.DIRECTION));
+                // 루비의 방향에서 본 각 세그먼트 안의 열 순서를 먼저 정한다.
+                for (int at = first; at < end;) {
+                    RubyLayout ruby = line.get(at).box.ruby;
+                    int next = at + 1;
+                    // 원본 세그먼트 경계까지 해당 기반 수준에 속한다.
+                    while (next < end && line.get(next).box.ruby.segmentIndex == ruby.segmentIndex) {
+                        next++;
+                    }
+                    if (rubyRtl != "rtl".equals(Css.kw(ruby.baseLevelStyle, Prop.DIRECTION))) {
+                        Collections.reverse(line.subList(at, next));
+                    }
+                    at = next;
+                }
+                if (rubyRtl != paragraphRtl) {
+                    // 바깥 줄의 양방향 배치와 합해 루비 자체가 지정한 순서가 되도록 조정한다.
+                    Collections.reverse(line.subList(first, end));
+                }
+                first = end;
+            }
         }
 
         /**
