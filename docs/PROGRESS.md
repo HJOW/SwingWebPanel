@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g3-b1 MathML 연산자 사전 (2026-12-11) ===
+현재 작업 번호: P22-16-g3-b1 완료.
+완료한 내용: MathML Core CR의 연산자 725항목과 두 글자 ASCII 18개, 인라인 늘이기 방향 246개를 생성하고 사전 검색을 구현했다.
+변경 파일: tools/mathopgen/**, MathOperatorData, MathOperators, MathOperatorDictionaryTest, AGENTS.md, docs/{ARCHITECTURE,PROGRESS}.md, docs/progress/p22.md.
+검증 결과: 고정 주소 HTTP 200, JDK 6u45의 sh·bat 생성물 해시 일치, JRE 6u45 사전 검색 시험 2건, sourcecheck 10개 파일 통과.
+미해결 사항: 수식 행의 문맥별 간격과 늘이기 연결.
+다음 작업 번호: P22-16-g3-b2.
+
 === P22-16-g3-a MathML 제곱근과 일반 근호 (2026-12-11) ===
 현재 작업 번호: P22-16-g3-a 완료.
 완료한 내용: 제곱근의 여러 항을 한 행으로 묶고 근호 글리프와 덮개선을 배치한다. 일반 근호의 지수와 RTL, 중첩 분수를 처리한다.
@@ -2675,6 +2683,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g3-b1 MathML 연산자 사전
+
+- MathML Core 부록 B.1에서 연산자 범주와 늘이기 축 자료를 생성하고 형태 대체를 검증했다. sh·bat의 생성물은 일치했다. [상세 결과](progress/p22.md#68-p22-16-g3-b1-mathml-연산자-사전-2026-12-11)
 
 ### 2026-12-11 · P22-16-g3-a MathML 제곱근과 일반 근호
 
