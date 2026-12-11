@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.html.MediaPreload;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
@@ -1877,9 +1878,9 @@ final class MediaElements implements MediaControlSource {
     private void startFetch(Media m, String url, Element c) {
         m.candidate = c;
         Element e = m.element();
-        String preload = e == null ? null : e.getAttribute("preload");
+        String preload = MediaPreload.keyword(e == null ? null : e.getAttribute("preload"));
         // preload=none 이고 자동 재생도 재생 요청도 없으면 사용자가 재생할 때까지 가져오기를 미룬다.
-        if (e != null && preload != null && "none".equalsIgnoreCase(preload.trim()) && !wantsAutoplay(e) && m.paused) {
+        if ("none".equals(preload) && !wantsAutoplay(e) && m.paused) {
             m.deferredUrl = url;
             m.deferredCandidate = c;
             m.networkState = NETWORK_IDLE;
@@ -2423,9 +2424,9 @@ final class MediaElements implements MediaControlSource {
         // 메타데이터를 알았으므로 재생 위치에서 활성인 텍스트 트랙 cue 를 계산한다.
         textTracks.timeMarchesOn(m);
         // preload="metadata": 재생이 요청되지 않았고 autoplay 도 없으면 메타데이터까지만 알고 멈춘다(네트워크는 놀고, 재생할 때 나머지 상태로 올라간다).
-        String preload = e.getAttribute("preload");
+        String preload = MediaPreload.keyword(e.getAttribute("preload"));
         boolean autoplay = wantsAutoplay(e);
-        if (preload != null && "metadata".equalsIgnoreCase(preload.trim()) && !autoplay && m.paused) {
+        if ("metadata".equals(preload) && !autoplay && m.paused) {
             m.metadataOnly = true;
             post(new Task(m, m.epoch, K_RELEASE));
             queue(m, "progress");

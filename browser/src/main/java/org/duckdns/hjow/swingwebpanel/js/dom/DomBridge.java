@@ -390,7 +390,8 @@ public final class DomBridge {
      * last type <code>Object...</code> collects all remaining arguments;</li>
      * <li><code>c:NAME=value</code> integer constant;</li>
      * <li><code>r:prop:attribute:type</code> attribute reflection of a content attribute (types <code>string</code>, <code>url</code>,
-     * <code>bool</code>, <code>int</code>, <code>uint</code>); an empty attribute means the lower-cased property name.</li>
+     * <code>bool</code>, <code>int</code>, <code>uint</code>, <code>preload</code> for the media hint);
+     * an empty attribute means the lower-cased property name.</li>
      * </ul>
      * Types: String, int, long, short, double, boolean, Boolean, Node, Element, Attr, Document, Event, EventTarget, Object.
      * <p>

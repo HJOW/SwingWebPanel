@@ -724,6 +724,31 @@ public class MediaElementsTest {
     }
 
     /**
+     * Checks that the preload IDL value and the request scheduler interpret the same enumerated attribute.
+     * <p>
+     * preload IDL 값과 요청 스케줄러가 같은 열거 속성 규칙을 따르는지 확인한다.
+     *
+     * @throws Exception if the document or script fails / 문서나 스크립트가 실패하면
+     */
+    public void testPreloadEnumeratedReflection() throws Exception {
+        FakeMedia media = new FakeMedia();
+        PageFixture f = fixture(media, new FakeOutputs());
+        f.start("http://example.test/p.html", PRELUDE + "<audio id=a src='one.wav' preload='NoNe'></audio>"
+                + "<audio id=b src='two.wav' preload=' none '></audio><video id=v></video>");
+        settleBriefly(f);
+        Check.equal(1, media.count(), "only the whitespace-padded invalid hint starts a request");
+        Check.equal("1,2", js(f, "[document.getElementById('a').networkState,document.getElementById('b').networkState].join(',')"),
+                "valid none is idle while the invalid hint loads");
+        Check.equal("none,auto,NoNe, none ", js(f, "var aa=document.getElementById('a'), bb=document.getElementById('b');"
+                + "[aa.preload,bb.preload,aa.getAttribute('preload'),bb.getAttribute('preload')].join(',')"), "ASCII keyword and raw attribute");
+        Check.equal("auto,metadata,MeTaDaTa,auto,other,auto,,auto", js(f, "var v=document.getElementById('v'), values=[v.preload];"
+                + "v.preload='MeTaDaTa'; values.push(v.preload,v.getAttribute('preload'));"
+                + "v.preload='other'; values.push(v.preload,v.getAttribute('preload'));"
+                + "v.setAttribute('preload',''); values.push(v.preload,v.getAttribute('preload'));"
+                + "v.removeAttribute('preload'); values.push(v.preload); values.join(',')"), "video inherits the limited IDL reflector");
+    }
+
+    /**
      * A new load removes the old one: the fetch is cancelled, <code>abort</code> and <code>emptied</code> are queued, the state is reset, a
      * late result of the old fetch is ignored and the new fetch decides. Changing <code>src</code> starts the load algorithm, and
      * <code>load()</code> resets a playing element (paused, position 0).

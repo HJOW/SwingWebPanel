@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P18-08-d2 오디오 preload 속성과 로더 해석 일치 (2026-12-11) ===
+현재 작업 번호: P18-08-d2 완료.
+완료한 내용: HTML 열거 속성 규칙으로 media.preload의 IDL과 로더를 통일했다. 원래 속성 문자열을 보존하며 미지정·빈 값·잘못된 값은 기본 auto로 해석한다.
+변경 파일: 브라우저의 MediaPreload·DomBridge·DomInterfaces·MemberInstaller·MediaElements·MediaElementsTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/media-play.md.
+검증 결과: JDK 6u45 격리 컴파일과 JRE 6u45 MediaElementsTest·DomBindingTest 33건 통과. sourcecheck 대상 6개 파일 위반 0건. git diff --check 통과.
+미해결 사항: 전송 완료 전에 쓸 수 있는 인코딩 데이터와 메타데이터 및 재생 상태.
+다음 작업 번호: P18-08-d3.
+
 === P33-04-d ML-DSA TLS 1.3 서버 인증과 P33 완료 (2026-12-11) ===
 현재 작업 번호: P33-04-d 및 P33 완료.
 완료한 내용: TLS 1.3에서 ML-DSA-44·65·87 서버 CertificateVerify를 협상하고 검증한다. 키 교환과 인증의 사용자 문서·기능 표를 갱신했다.
@@ -2115,6 +2123,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P18-08-d2 · 미디어 preload 열거 속성
+
+`HTMLMediaElement.preload`와 오디오 로더는 `MediaPreload`에서 같은 값을 사용한다. `NoNe`는 가져오기를 미루고 공백이 붙은 ` none `은 기본값 `auto`를 사용한다. IDL로 읽으면 정규 키워드를 반환하며 `getAttribute`는 원래 값을 보존한다. JRE 6u45에서 `MediaElementsTest`와 `DomBindingTest` 33건이 통과했다. 판본과 입력 사례는 `docs/progress/media-play.md`에 기록했다.
 
 ### 2026-12-11 · P33-04-d · TLS 1.3 ML-DSA 서버 인증
 

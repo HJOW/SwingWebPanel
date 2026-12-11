@@ -11,6 +11,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
+import org.duckdns.hjow.swingwebpanel.html.MediaPreload;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -553,6 +554,8 @@ final class MemberInstaller {
                 String v = e.getAttribute(attr);
                 if ("bool".equals(type)) {
                     return Js.bool(e.hasAttribute(attr));
+                } else if ("preload".equals(type)) {
+                    return Js.str(MediaPreload.keyword(v));
                 } else if ("nstring".equals(type)) {
                     // nstring 은 속성이 없으면 null 을 읽는 반영 속성(ARIA 의 role, aria-*)이다.
                     return v == null ? Js.NULL : Js.str(v);

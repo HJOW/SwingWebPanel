@@ -1449,7 +1449,7 @@ public final class DomInterfaces {
         bridge.defineInterface("HTMLMediaElement", "HTMLElement", Element.class, new String[] { "c:NETWORK_EMPTY=0", "c:NETWORK_IDLE=1",
             "c:NETWORK_LOADING=2", "c:NETWORK_NO_SOURCE=3", "c:HAVE_NOTHING=0", "c:HAVE_METADATA=1", "c:HAVE_CURRENT_DATA=2",
             "c:HAVE_FUTURE_DATA=3", "c:HAVE_ENOUGH_DATA=4", "r:src::url", "r:autoplay::bool",
-            "r:loop::bool", "r:defaultMuted:muted:bool", "r:controls::bool", "r:preload::string", "r:crossOrigin:crossorigin:string" });
+            "r:loop::bool", "r:defaultMuted:muted:bool", "r:controls::bool", "r:preload::preload", "r:crossOrigin:crossorigin:string" });
         bridge.defineInterface("HTMLAudioElement", "HTMLMediaElement", Element.class, new String[0]);
         bridge.defineInterface("HTMLVideoElement", "HTMLMediaElement", Element.class, new String[] { "r:width::uint", "r:height::uint",
             "r:playsInline:playsinline:bool", "r:poster::url" });

@@ -181,6 +181,14 @@
 
 ## 작업 기록
 
+### 2026-12-11 P18-08-d2 — preload 열거 속성
+
+`MediaPreload`를 통해 오디오 요청과 `HTMLMediaElement.preload` IDL 읽기에 같은 열거 상태를 적용한다. ASCII 대소문자는 무시하고 앞뒤 공백이 붙은 키워드는 잘못된 값으로 처리한다. 기본 정책은 `auto`다. 미지정·빈 값·잘못된 값은 `auto`, `none`과 `metadata`는 해당 정규 키워드를 반환한다. IDL 대입은 원래 문자열을 콘텐츠 속성에 보존한다. `none`은 자동 재생이나 재생 요청이 없을 때 가져오기를 미루고, `metadata`는 여전히 전체 HTTP 응답을 가져온 뒤 준비 상태를 제한한다.
+
+조회 도구 `tools/webfetch`를 Zulu 25에서 실행해 2026-12-11에 [HTML5 2014 REC §2.4.3·§2.7.1](https://www.w3.org/TR/2014/REC-html5-20141028/infrastructure.html) 및 [§4.7.10.5](https://www.w3.org/TR/2014/REC-html5-20141028/embedded-content-0.html)를 다시 확인했다(두 원문 Last-Modified `2014-10-24 16:15:24 GMT`). [WPT의 미디어 반영 사례](https://github.com/web-platform-tests/wpt/blob/master/html/dom/elements-embedded.js)도 대조했다(조회 응답 ETag `d59419fd3acf723cdc33f65185d187a41fb74153237b3ddea660cb24152c75cb`).
+
+수정 소스와 `MediaElementsTest`·`DomBindingTest`를 JDK 6u45 `javac -encoding UTF-8 -source 1.6 -target 1.6`으로 격리 컴파일했다. JRE 6u45 TestRunner에서 33건 통과, sourcecheck 대상 6개 파일 위반 0건. 새 회귀는 혼합 대소문자와 공백이 실제 요청 시작 여부를 바꾸는지, 비디오의 상속된 IDL 읽기·대입이 올바른지 확인했다.
+
 ### 2026-11-26 P18-08-d1 — 전송 중 progress·stalled 간격
 
 새 바이트를 받은 미디어 로드는 `progress` 알림을 350 ms 간격으로 합친다. 바이트가 3초 동안 늘지 않으면 `stalled`를 한 번 발생시킨다. 같은 누적 수치를 반복해서 받거나 이전 로드의 알림이 늦게 와도 현재 전송의 타이머는 바뀌지 않는다. 전송을 마치거나 취소하면 대기 타이머를 해제하고 전체 응답 경로의 완료 이벤트는 유지한다. [W3C HTML5 REC, 2014-10-28 §4.7.10.5](https://www.w3.org/TR/2014/REC-html5-20141028/embedded-content-0.html#concept-media-load-algorithm), 2026-11-26 Java 25의 webfetch로 조회.
