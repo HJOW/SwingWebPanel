@@ -1,6 +1,7 @@
 package vp9probgen;
 
 import java.io.File;
+import java.io.DataOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.FileInputStream;
@@ -27,12 +28,12 @@ public final class Vp9ProbGen {
     }
 
     /** Entry point for the extraction tool. / 추출 도구의 진입점.
-     * @param args UTF-8 specification text and output file / UTF-8 규격 본문과 출력 파일
+     * @param args UTF-8 specification text, probability file and optional scan file / UTF-8 규격 본문, 확률 파일과 선택 주사 표 파일
      * @throws IOException if extraction fails / 추출 실패 시
      */
     public static void main(String[] args) throws IOException {
-        if (args.length != 2) {
-            System.err.println("Usage: Vp9ProbGen vp9-v0.7.txt probabilities.dat");
+        if (args.length < 2 || args.length > 3) {
+            System.err.println("Usage: Vp9ProbGen vp9-v0.7.txt probabilities.dat [scans.dat]");
             System.exit(1);
         }
         Reader input = new InputStreamReader(new FileInputStream(new File(args[0])), "UTF-8");
@@ -54,6 +55,9 @@ public final class Vp9ProbGen {
         } finally {
             output.close();
         }
+        if (args.length == 3) {
+            generator.writeScans(new File(args[2]));
+        }
     }
 
     /** Extracts numbered values from a table and checks its total entry count.
@@ -64,6 +68,22 @@ public final class Vp9ProbGen {
      * @throws IOException when the table or its shape differs / 표가 없거나 형태가 다르면
      */
     private byte[] table(String name, int count) throws IOException {
+        int[] values = numberTable(name, count, 255);
+        byte[] bytes = new byte[count];
+        for (int i = 0; i < count; i++) { // 8비트로 확인한 확률을 결과 바이트에 담는다.
+            bytes[i] = (byte) values[i];
+        }
+        return bytes;
+    }
+
+    /** Reads a bounded integer table from the specification. / 규격에서 제한된 정수 표를 읽는다.
+     * @param name specification table name / 규격 표 이름
+     * @param count expected entry count / 예상 항목 수
+     * @param maximum largest permitted value / 허용하는 최대 값
+     * @return table entries / 표 항목
+     * @throws IOException if the table differs / 표가 예상과 다르면
+     */
+    private int[] numberTable(String name, int count, int maximum) throws IOException {
         Pattern declaration = Pattern.compile("(?m)^" + Pattern.quote(name) + "\\s*\\[[^=]*=\\s*\\{");
         Matcher found = declaration.matcher(spec);
         if (!found.find()) {
@@ -84,19 +104,47 @@ public final class Vp9ProbGen {
             throw new IOException("incomplete default table " + name);
         }
         Matcher values = NUMBER.matcher(spec.substring(start, end));
-        byte[] result = new byte[count];
+        int[] result = new int[count];
         int pos = 0;
-        while (values.find()) { // 각 항목의 8비트 값과 길이를 확인한다.
+        while (values.find()) { // 각 항목의 값과 전체 길이를 확인한다.
             int value = Integer.parseInt(values.group());
-            if (pos == count || value > 255) {
+            if (pos == count || value > maximum) {
                 throw new IOException("bad entry in " + name + " at " + pos);
             }
-            result[pos++] = (byte) value;
+            result[pos++] = value;
         }
         if (pos != count) {
             throw new IOException(name + " has " + pos + " values, expected " + count);
         }
         return result;
+    }
+
+    /** Writes the default and directional scan permutations in §10.1.
+     * 10.1절의 기본·방향 주사 순열을 쓴다.
+     * @param file output file / 출력 파일
+     * @throws IOException if the scan table is invalid / 주사 표가 잘못되었으면
+     */
+    private void writeScans(File file) throws IOException {
+        DataOutputStream output = new DataOutputStream(new FileOutputStream(file));
+        try {
+            for (String direction : new String[] { "default", "row", "col" }) { // 기본, 행, 열 주사 순서로 배치한다.
+                int maximum = "default".equals(direction) ? 32 : 16;
+                for (int size = 4; size <= maximum; size *= 2) { // 각 방향에서 지원하는 변환 크기를 처리한다.
+                    int count = size * size;
+                    int[] scan = numberTable(direction + "_scan_" + size + "x" + size, count, count - 1);
+                    boolean[] seen = new boolean[count];
+                    for (int position : scan) { // 순열을 확인하고 16비트 오프셋을 쓴다.
+                        if (seen[position]) {
+                            throw new IOException("repeated position in " + direction + " " + size + "x" + size);
+                        }
+                        seen[position] = true;
+                        output.writeShort(position);
+                    }
+                }
+            }
+        } finally {
+            output.close();
+        }
     }
 
     /** Packs tables in compressed-header update order with key-frame and chroma tables appended.

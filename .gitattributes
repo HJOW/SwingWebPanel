@@ -11,5 +11,6 @@
 *.woff2 -text
 *.ttf -text
 video/src/main/resources/org/duckdns/hjow/swingwebpanel/video/vp9/probabilities.dat binary
+video/src/main/resources/org/duckdns/hjow/swingwebpanel/video/vp9/scans.dat binary
 browser/src/main/resources/org/duckdns/hjow/swingwebpanel/net/public_suffix_list.dat text eol=lf
 engine/src/main/resources/META-INF/services/* text eol=lf

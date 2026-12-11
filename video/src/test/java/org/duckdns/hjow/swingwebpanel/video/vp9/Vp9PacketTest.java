@@ -262,6 +262,31 @@ public final class Vp9PacketTest {
         Check.equal(6, Vp9DefaultProbabilities.pareto(2, 0), "even-probability Pareto interpolation");
     }
 
+    /** Verifies scan placement, zero-run continuation and the end position.
+     * 주사에 따른 위치, 0 계수 뒤의 토큰 계속 읽기와 종료 위치를 검증한다.
+     * @throws Exception on damaged syntax / 구문이 손상되었으면
+     */
+    public void testTransformCoefficients() throws Exception {
+        byte[] probabilities = new byte[Vp9CompressedHeader.PROBABILITIES];
+        Arrays.fill(probabilities, (byte) 128);
+        byte[] coded = { 0x50, 0, 0, 0, 0 };
+        Vp9TransformCoefficients row = Vp9TransformCoefficients.read(new Vp9BoolDecoder(coded, 0, coded.length),
+                probabilities, 0, Vp9TransformCoefficients.Type.ADST_DCT, false, false, 0);
+        Vp9TransformCoefficients column = Vp9TransformCoefficients.read(new Vp9BoolDecoder(coded, 0, coded.length),
+                probabilities, 0, Vp9TransformCoefficients.Type.DCT_ADST, false, false, 0);
+        Check.equal(2, row.end, "reads zero then one before EOB");
+        Check.equal(0, row.samples[0], "zero DC coefficient");
+        Check.equal(1, row.samples[1], "second row scan position");
+        Check.equal(1, column.samples[4], "second column scan position");
+        Check.equal(0, column.samples[1], "column scan avoids the row position");
+        Check.equal(1023, Vp9TransformCoefficients.scan(3, Vp9TransformCoefficients.Type.DCT_DCT, 1023),
+                "last position of 32x32 scan");
+        // 색차와 32×32에서 방향 주사를 요구해도 기본 주사가 적용된다.
+        Vp9TransformCoefficients color = Vp9TransformCoefficients.read(new Vp9BoolDecoder(coded, 0, coded.length),
+                probabilities, 1, Vp9TransformCoefficients.Type.ADST_DCT, true, true, 2);
+        Check.equal(1, color.samples[8], "second default 8x8 scan position");
+    }
+
     /** Reads one coefficient after a specific arithmetic code prefix.
      * 지정한 산술 부호의 첫 두 바이트에서 계수 하나를 읽는다.
      * @param value arithmetic prefix / 산술 부호 앞부분

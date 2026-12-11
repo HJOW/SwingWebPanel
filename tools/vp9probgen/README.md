@@ -4,7 +4,7 @@ VP9 v0.7 10장의 기본 확률 표로 복호기가 읽는 데이터 파일을 �
 
 ```bat
 tools\vp9probgen\build.bat
-tools\vp9probgen\run.bat build\vp9-spec.txt build\probabilities.dat
+tools\vp9probgen\run.bat build\vp9-spec.txt build\probabilities.dat build\scans.dat
 ```
 
-POSIX 셸에서는 `sh tools/vp9probgen/build.sh`와 `sh tools/vp9probgen/run.sh build/vp9-spec.txt build/probabilities.dat`를 실행합니다. JDK 6이 기본 위치에 없다면 `JAVA6_HOME`을 지정합니다. 출력은 파레토 표를 포함해 3,957바이트입니다.
+POSIX 셸에서는 `sh tools/vp9probgen/build.sh`와 `sh tools/vp9probgen/run.sh build/vp9-spec.txt build/probabilities.dat build/scans.dat`를 실행합니다. JDK 6이 기본 위치에 없다면 `JAVA6_HOME`을 지정합니다. 파레토 표를 포함한 확률 표는 3,957바이트이고 변환 주사 표는 4,064바이트입니다.
