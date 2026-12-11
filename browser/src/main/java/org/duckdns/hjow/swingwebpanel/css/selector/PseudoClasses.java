@@ -198,7 +198,7 @@ public final class PseudoClasses {
         add("host-context", NEVER, ARG_ANY);
         add("state", NEVER, ARG_ANY);
         String[] elems = {"before", "after", "first-line", "first-letter", "marker", "placeholder", "selection", "backdrop",
-            "file-selector-button", "cue"};
+            "file-selector-button", "cue", "details-content"};
         // 지원하는 의사 요소 이름을 등록한다.
         for (int i = 0; i < elems.length; i++) {
             ELEMENTS.add(elems[i]);

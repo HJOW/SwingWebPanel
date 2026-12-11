@@ -306,6 +306,35 @@ public class CssomIntegrationTest {
         }
     }
 
+    /** Checks disclosure pseudo-element selector support, computed properties and inheritance through the content slot.
+     * 펼침 의사 요소의 선택자 지원과 계산 속성 및 내용 슬롯을 통한 상속을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDetailsContentPseudoComputedStyle() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            String page = "<!doctype html><style>details{color:red} ::details-content{color:blue;--slot:green}"
+                    + "#child{background-color:var(--slot)} details[open]::details-content{display:grid}</style>"
+                    + "<details id=d><span id=child>content</span><summary id=s>summary</summary><summary id=s2>second</summary></details>"
+                    + "<div id=other></div><svg><details id=foreign></details></svg><script>var d=document.querySelector('#d');"
+                    + "function color(sel){return getComputedStyle(document.querySelector(sel)).color;}"
+                    + "var pseudo=getComputedStyle(d,'::details-content'); var values=[CSS.supports('selector(details::details-content)'),"
+                    + "document.querySelector('details::details-content')===null,pseudo.display,pseudo.contentVisibility,color('#s'),color('#s2'),"
+                    + "getComputedStyle(document.querySelector('#child')).backgroundColor, getComputedStyle(document.querySelector('#other'),'::details-content').color,"
+                    + "getComputedStyle(document.querySelector('#foreign'),'::details-content').color, getComputedStyle(d,':details-content').color];"
+                    + "d.open=true; pseudo=getComputedStyle(d,'::details-content'); values.push(pseudo.display,pseudo.contentVisibility);"
+                    + "sessionStorage.setItem('done',values.join('|'));</script>";
+            server.routeFixed("/details-style", TestHttpServer.Response.html(page));
+            server.start();
+            panel.setPage(server.url("/details-style"));
+            Check.equal("true|true|block|hidden|rgb(255, 0, 0)|rgb(0, 0, 255)|rgb(0, 128, 0)||||grid|visible",
+                    awaitStored(panel, "done"), "computed detail styles and live open state agree with the content slot");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /**
      * A rule that a script inserted survives the arrival of another style sheet: the sheet objects are reused when the page collects its sheets again.
      * <p>

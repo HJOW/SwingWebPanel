@@ -7,6 +7,7 @@ import org.duckdns.hjow.swingwebpanel.css.cascade.StyleResolver;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DocumentFragment;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
 import org.duckdns.hjow.swingwebpanel.dom.MouseEvent;
@@ -667,8 +668,8 @@ final class ElementExtras {
                     throw JsException.typeError("Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'.");
                 }
                 String pseudo = pseudoElement(Js.arg(args, 1));
-                // 올바른 의사 요소가 아니면 규격대로 빈 선언 객체를 돌려준다.
-                if ("".equals(pseudo) && !Js.arg(args, 1).isNullOrUndefined()) {
+                // 선택자가 올바르지 않거나 대상에 details 슬롯이 없으면 빈 선언을 돌려준다.
+                if ("".equals(pseudo) || DetailsSummary.CONTENT_PSEUDO.equals(pseudo) && !DetailsSummary.isDetails(e)) {
                     return new StyleObject(bridge, styleProto, new org.duckdns.hjow.swingwebpanel.css.cssom.CssStyleDeclaration());
                 }
                 StyleResolver sr = env.getStyleResolver();
@@ -737,7 +738,8 @@ final class ElementExtras {
         if (!s.startsWith("::") && !legacy) {
             return "";
         }
-        String[] known = { "before", "after", "first-line", "first-letter", "marker", "selection", "placeholder", "backdrop", "file-selector-button" };
+        String[] known = { "before", "after", "first-line", "first-letter", "marker", "selection", "placeholder", "backdrop", "file-selector-button",
+            DetailsSummary.CONTENT_PSEUDO };
         // 알려진 의사 요소 이름과 비교한다.
         for (int i = 0; i < known.length; i++) {
             if (known[i].equals(name)) {

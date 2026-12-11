@@ -7,6 +7,9 @@ import org.duckdns.hjow.swingwebpanel.dom.Node;
 /** Identifies the author and default summaries of an HTML details element. / HTML details 요소의 작성자 및 기본 요약을 식별한다. */
 public final class DetailsSummary {
 
+    /** Pseudo-element of the slot for the remaining contents. / 나머지 내용을 담는 슬롯의 의사 요소. */
+    public static final String CONTENT_PSEUDO = "details-content";
+
     /** Static helpers only. / 정적 도우미 전용이다. */
     private DetailsSummary() {
     }
@@ -33,6 +36,15 @@ public final class DetailsSummary {
         }
         Element parent = summary.getParentElement();
         return parent != null && is(parent, "details") && first(parent) == summary ? parent : null;
+    }
+
+    /** Determines whether a direct child belongs to the expandable content slot. / 직접 자식이 펼칠 내용 슬롯에 속하는지 판단한다.
+     * @param child an element or text node / 요소 또는 텍스트 노드
+     * @param parent its parent or null / 부모. 없으면 null
+     * @return whether the child is under the content slot / 자식이 내용 슬롯에 속하는지 여부 */
+    public static boolean isContentChild(Node child, Element parent) {
+        return parent != null && isDetails(parent)
+                && (!(child instanceof Element) || !is((Element) child, "summary") || first(parent) != child);
     }
 
     /** Checks for an HTML details element. / HTML details 요소인지 확인한다.

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-10-a ::details-content 계산 스타일 (2026-12-12) ===
+현재 작업 번호: P35-10-a 완료.
+완료한 내용: details 내용 슬롯의 선택자와 계산 스타일을 지원한다. 첫 작성자 summary 이외의 자식은 슬롯의 속성과 사용자 정의 속성을 상속한다. 닫힌 상태 기본값과 열림, 작성자 스타일, 일반 HTML·SVG 요소 및 DOM 선택자의 동작을 검증했다.
+변경 파일: DetailsSummary, PseudoClasses, UaStyleSheet, StyleResolver, ElementExtras, CssomIntegrationTest와 기능·진행 문서.
+검증 결과: JDK/JRE 6u45 CssomIntegrationTest 8건, StyleResolverTest 14건, SelectorTest 19건, DetailsMapRefreshIntegrationTest 10건, ElementStatesTest 14건 및 소스 검사 6개 파일 통과.
+미해결 사항: 실제 내용 상자와 포인터, 연쇄 의사 요소·전환. 공통 getComputedStyle 객체는 현재 계산 시점의 값을 보관한다.
+다음 작업 번호: P35-10-b.
+
 === P35-09 AudioWorklet 회귀의 첫 렌더링 대기 (2026-12-12) ===
 현재 작업 번호: P35-09 집중 검증 완료.
 완료한 내용: AudioWorklet 수명 주기 시험은 실시간 컨텍스트가 실행 상태에 도달한 후 실제 계산 시간이 진행하는 것을 기다린다. 모듈 요청 오류와 렌더 시작 시간 초과도 시험 결과에 전달한다.
@@ -3299,6 +3307,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-10-a ::details-content 계산 스타일
+
+- [CSS Pseudo-Elements Level 4 Editor’s Draft §5.2](https://drafts.csswg.org/css-pseudo-4/#details-content-pseudo)와 [HTML Living Standard §15.5.5](https://html.spec.whatwg.org/multipage/rendering.html#the-details-and-summary-elements)를 `tools/webfetch`의 Zulu 25로 2026-12-12 조회했다. 수정일은 각각 2026-12-11 15:42:07 UTC, 13:22:15 UTC였다.
+- 닫혔을 때 `content-visibility`가 숨김으로 계산되는 것과, 첫 요약과 내용 자식이 서로 다른 상속 경로를 쓰는 것을 JRE 6u45에서 확인했다.
 
 ### 2026-12-12 · P35-09 AudioWorklet 회귀의 첫 렌더링 대기
 

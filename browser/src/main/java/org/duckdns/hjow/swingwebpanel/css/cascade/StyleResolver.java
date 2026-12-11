@@ -30,6 +30,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 
 /**
  * The style engine of a document: it finds the rules that match an element, orders their declarations by the cascade (origin and importance, then
@@ -458,8 +459,7 @@ public final class StyleResolver implements DomMutationListener {
         if (cascaded[Prop.FONT_SIZE] == null && own != null) {
             cascaded[Prop.FONT_SIZE] = own.get(Prop.FONT_SIZE);
         }
-        Element parentEl = e.getParentElement();
-        ComputedStyle parent = parentEl == null ? null : getComputedStyle(parentEl);
+        ComputedStyle parent = inheritedParent(e);
         LengthContext lc = new LengthContext(defaultFontSize, defaultFontSize, defaultFontSize * 1.2,
                 env.getWidth(), env.getHeight()).withPrefersDark("dark".equals(env.getColorScheme()));
         return StyleComputer.compute(cascaded, new LinkedHashMap<String, List<org.duckdns.hjow.swingwebpanel.css.syntax.ComponentValue>>(), parent, parent, lc,
@@ -567,7 +567,7 @@ public final class StyleResolver implements DomMutationListener {
         for (int i = chain.size() - 1; i >= 0; i--) {
             Element el = chain.get(i);
             MatchContext ctx = new MatchContext(null, state);
-            ComputedStyle s = compute(el, parent, null, ctx);
+            ComputedStyle s = compute(el, slottedParent(el, parent), null, ctx);
             // 애니메이터가 있으면 전환과 애니메이션이 적용된 스타일이 요소의 스타일이다(자손은 그것을 상속한다).
             if (animator != null) {
                 s = animator.animate(el, s);
@@ -584,6 +584,23 @@ public final class StyleResolver implements DomMutationListener {
             parent = s;
         }
         return cache.get(e).self;
+    }
+
+    /** Finds the style a child inherits, including the details slot. / details 슬롯을 포함해 자식이 상속하는 스타일을 찾는다.
+     * @param el child element / 자식 요소
+     * @return style of the inheritance parent, or null at the root / 상속 부모 스타일. 루트에서는 null */
+    private ComputedStyle inheritedParent(Element el) {
+        Element parent = el.getParentElement();
+        return parent == null ? null : slottedParent(el, getComputedStyle(parent));
+    }
+
+    /** Substitutes the content slot for an ordinary details child. / 일반 details 자식의 상속 부모를 내용 슬롯으로 대체한다.
+     * @param el child element / 자식 요소
+     * @param parent computed style of its DOM parent, or null / DOM 부모의 계산 스타일 또는 null
+     * @return style inherited by the child / 자식이 상속하는 스타일 */
+    private ComputedStyle slottedParent(Element el, ComputedStyle parent) {
+        Element details = el.getParentElement();
+        return DetailsSummary.isContentChild(el, details) ? getPseudoStyle(details, DetailsSummary.CONTENT_PSEUDO) : parent;
     }
 
     /**
@@ -618,9 +635,7 @@ public final class StyleResolver implements DomMutationListener {
         if (!index.hasStarting) {
             return null;
         }
-        Element p = e.getParentElement();
-        ComputedStyle parent = p == null ? null : getComputedStyle(p);
-        return compute(e, parent, null, new MatchContext(null, state), true);
+        return compute(e, inheritedParent(e), null, new MatchContext(null, state), true);
     }
 
     /**
@@ -637,6 +652,10 @@ public final class StyleResolver implements DomMutationListener {
     public ComputedStyle getPseudoStyle(Element e, String pseudo) {
         ComputedStyle parent = getComputedStyle(e);
         String p = lowerPseudo(pseudo);
+        // 내용 슬롯은 HTML details에서만 존재한다.
+        if (DetailsSummary.CONTENT_PSEUDO.equals(p) && !DetailsSummary.isDetails(e)) {
+            return null;
+        }
         Cached c = cache.get(e);
         if (c.pseudo != null && c.pseudo.containsKey(p)) {
             return c.pseudo.get(p);
@@ -987,9 +1006,7 @@ public final class StyleResolver implements DomMutationListener {
     public ComputedStyle restyleWithCustom(Element e, Map<String, String> overrides) {
         check(e);
         ensureIndex();
-        Element p = e.getParentElement();
-        ComputedStyle parent = p == null ? null : getComputedStyle(p);
-        return compute(e, parent, null, new MatchContext(null, state), false, overrides);
+        return compute(e, inheritedParent(e), null, new MatchContext(null, state), false, overrides);
     }
 
     /**
@@ -1370,7 +1387,11 @@ public final class StyleResolver implements DomMutationListener {
         CssValue display = cascaded[Prop.DISPLAY];
         // 표시 변환이 가능한 선언만 실제 상자 부모를 찾는다. 선언이 없으면 기본 inline을 사용한다.
         if (display != null && !display.isKeyword("contents") && !display.isKeyword("none")) {
-            // 스타일은 DOM 부모에게서 상속하고 표시 변환에서는 contents를 건너뛴 첫 상자를 사용한다.
+            // 내용 슬롯이 contents이면 먼저 details 상자를 검사하고, 표시 변환에서는 상자 없는 부모를 건너뛴다.
+            if (pseudo == null && boxParent != null && "contents".equals(boxParent.display()) && DetailsSummary.isContentChild(el, boxOwner)) {
+                boxParent = getComputedStyle(boxOwner);
+            }
+            // 상자가 없는 부모는 실제 배치 부모를 찾을 때 건너뛴다.
             while (boxOwner != null && boxParent != null && "contents".equals(boxParent.display())) {
                 boxOwner = boxOwner.getParentElement();
                 boxParent = boxOwner == null ? null : getComputedStyle(boxOwner);
