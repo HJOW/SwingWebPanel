@@ -96,11 +96,19 @@ public final class LayoutEngine {
             public void run() {
                 try {
                     FontResolver.setWebFonts(webFonts);
+                    CssStyleSource cssStyles = styles instanceof CssStyleSource ? (CssStyleSource) styles : null;
                     // 웹 글꼴은 페이지의 @font-feature-values 로 font-variant-alternates 의 이름을 푼다(CSS Fonts 4 6.9 절).
-                    if (webFonts instanceof WebFontSet && styles instanceof CssStyleSource) {
-                        ((WebFontSet) webFonts).setFeatureValues(((CssStyleSource) styles).getFontFeatureValues());
+                    if (cssStyles != null) {
+                        if (webFonts instanceof WebFontSet) {
+                            ((WebFontSet) webFonts).setFeatureValues(cssStyles.getFontFeatureValues());
+                        }
+                        cssStyles.updateMathFonts(webFonts);
                     }
                     result[0] = layoutWithContainers(doc, styles, replaced, vw, vh);
+                    // 첫 배치 도중 글꼴이 도착해 배율이 바뀌면 문서 전체에서 같은 크기를 사용한다.
+                    if (cssStyles != null && cssStyles.updateMathFonts(webFonts)) {
+                        result[0] = layoutWithContainers(doc, styles, replaced, vw, vh);
+                    }
                     // contain-intrinsic-size: auto 인 요소의 크기를 기억한다(CSS Box Sizing 4 5.2.1 절).
                     Containment.rememberSizes(doc, result[0]);
                 } catch (Throwable e) {

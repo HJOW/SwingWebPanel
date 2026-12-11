@@ -60,6 +60,16 @@ public final class CssStyleSource implements StyleSource, ContainerSource, Count
     }
 
     /**
+     * Synchronizes computed math font sizes with the fonts of this layout.
+     * 계산된 수식 글꼴 크기를 현재 배치에서 쓰는 글꼴과 동기화한다.
+     * @param source the font source or null / 글꼴 공급자. 없으면 null
+     * @return true if computed styles changed / 계산 스타일이 바뀌었으면 true
+     */
+    boolean updateMathFonts(WebFontSource source) {
+        return resolver().setMathFontScale(source instanceof WebFontSet ? (WebFontSet) source : null);
+    }
+
+    /**
      * Returns the computed style of an element.
      * <p>
      * 요소의 계산 스타일을 반환한다.

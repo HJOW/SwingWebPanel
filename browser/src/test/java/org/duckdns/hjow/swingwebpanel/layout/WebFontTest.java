@@ -413,6 +413,48 @@ public class WebFontTest {
     }
 
     /**
+     * Checks that computed math font sizes update when their inherited font arrives or is removed.
+     * 상속 글꼴이 도착하거나 제거될 때 계산된 수식 글꼴 크기가 바뀌는지 확인한다.
+     * @throws Exception if the fixture font cannot be read / 시험 글꼴을 읽을 수 없으면
+     */
+    public void testMathFontScriptScaleRefreshesComputedStyle() throws Exception {
+        byte[] ttf = jreFont("LucidaSansRegular.ttf");
+        if (ttf == null) {
+            Check.skip("the JRE has no lib/fonts/LucidaSansRegular.ttf");
+            return;
+        }
+        String css = "@font-face{font-family:ScaleMath;src:url(scale.ttf)}"
+                + "math{font-family:ScaleMath,monospace;font-size:40px}"
+                + ".firstFallback{font-family:monospace,ScaleMath} .reset{math-depth:0}";
+        Document doc = HtmlParser.parseDocument("<!doctype html><style>" + css + "</style>"
+                + "<math><msup><mn>1</mn><msup id='one'><mn>2</mn><mn id='two'>3</mn></msup></msup>"
+                + "<mroot><mn>4</mn><mrow id='jump'><mn id='reverse' class='reset'>5</mn></mrow></mroot>"
+                + "<msup><mn>6</mn><mn id='ownFamily' style='font-family:serif'>7</mn></msup></math>"
+                + "<math class='firstFallback'><msup><mn>8</mn><mn id='generic'>9</mn></msup></math>",
+                "http://t.test/dir/page.html", null, false);
+        CssEngine engine = new CssEngine(doc, null, new MediaEnvironment(640, 480));
+        engine.loadStyleSheets();
+        CssStyleSource styles = new CssStyleSource(engine);
+        MapLoader loader = new MapLoader();
+        WebFontSet set = new WebFontSet(loader);
+        set.setRules(rules(css));
+        LayoutEngine.layout(doc, styles, null, 640, 480, set);
+        Check.near(28.4, styles.getStyle(doc.getElementById("one")).fontSizePx(), 0.01, "pending font uses .71");
+        loader.files.put("http://t.test/dir/scale.ttf", MathFontDataTest.fontWithMath(ttf));
+        LayoutResult page = LayoutEngine.layout(doc, styles, null, 640, 480, set);
+        Check.near(32, styles.getStyle(doc.getElementById("one")).fontSizePx(), 0.01, "one level uses the first font scale");
+        Check.near(22, styles.getStyle(doc.getElementById("two")).fontSizePx(), 0.01, "the second level uses the ratio of both scales");
+        Check.near(22, styles.getStyle(doc.getElementById("jump")).fontSizePx(), 0.01, "jumping two depths uses the second font scale");
+        Check.near(40, styles.getStyle(doc.getElementById("reverse")).fontSizePx(), 0.01, "reversing the depth inverts the complete factor");
+        Check.near(32, styles.getStyle(doc.getElementById("ownFamily")).fontSizePx(), 0.01, "choosing a new font for the child keeps the inherited scale");
+        Check.near(28.4, styles.getStyle(doc.getElementById("generic")).fontSizePx(), 0.01, "a generic first available font uses the fallback");
+        Check.near(22, textOf(page, doc, "two").getFont().getSize2D(), 0.01, "the painted text uses the computed size");
+        set.setRules(rules(""));
+        LayoutEngine.layout(doc, styles, null, 640, 480, set);
+        Check.near(28.4, styles.getStyle(doc.getElementById("one")).fontSizePx(), 0.01, "removing the face restores the cached fallback");
+    }
+
+    /**
      * Checks display glyph selection and the normal glyph used in compact math.
      * 표시형 글리프 선택과 compact 수식에서 쓰는 일반 글리프를 확인한다.
      * @throws Exception if the fixture font cannot be read / 시험 글꼴을 읽을 수 없으면

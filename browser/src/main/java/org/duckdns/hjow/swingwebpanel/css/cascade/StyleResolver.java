@@ -194,6 +194,10 @@ public final class StyleResolver implements DomMutationListener {
 
     /** Counts invalidations. / 무효화 횟수. */
     private int version;
+    /** Page-specific math font scale source. 페이지별 수식 글꼴 배율 공급자. */
+    private MathFontScale mathFonts;
+    /** Revision of the font scales used by cached styles. 캐시한 스타일에서 사용한 글꼴 배율 리비전. */
+    private long mathFontRevision;
 
     /** True if a style or link element changed since the flag was last read. / 플래그를 마지막으로 읽은 뒤 style 이나 link 요소가 바뀌었으면 true. */
     private boolean sheetSourceChanged;
@@ -458,8 +462,8 @@ public final class StyleResolver implements DomMutationListener {
         ComputedStyle parent = parentEl == null ? null : getComputedStyle(parentEl);
         LengthContext lc = new LengthContext(defaultFontSize, defaultFontSize, defaultFontSize * 1.2,
                 env.getWidth(), env.getHeight()).withPrefersDark("dark".equals(env.getColorScheme()));
-        return StyleComputer.compute(cascaded, new LinkedHashMap<String, List<org.duckdns.hjow.swingwebpanel.css.syntax.ComponentValue>>(), parent, lc,
-                e == doc.getDocumentElement());
+        return StyleComputer.compute(cascaded, new LinkedHashMap<String, List<org.duckdns.hjow.swingwebpanel.css.syntax.ComponentValue>>(), parent, parent, lc,
+                e == doc.getDocumentElement(), null, mathFonts);
     }
 
     /**
@@ -473,6 +477,26 @@ public final class StyleResolver implements DomMutationListener {
         dynamic.clear();
         version++;
         notifyListeners(null);
+    }
+
+    /**
+     * Refreshes script scales and clears computed styles when the available font selection changed.
+     * 첨자 배율을 갱신하고 사용할 수 있는 글꼴 선택이 바뀌었으면 계산 스타일을 비운다.
+     * @param fonts page font scale source, or null to use fallback metrics / 페이지 글꼴 배율 공급자. 대체값을 쓰려면 null
+     * @return true if computed styles were cleared / 캐시한 계산 스타일을 비웠으면 true
+     */
+    public boolean setMathFontScale(MathFontScale fonts) {
+        long revision = fonts == null ? 0 : fonts.refreshMathScales();
+        if (mathFonts == fonts && mathFontRevision == revision) {
+            return false;
+        }
+        mathFonts = fonts;
+        mathFontRevision = revision;
+        cache.clear();
+        dynamic.clear();
+        version++;
+        notifyListeners(null);
+        return true;
     }
 
     /**
@@ -1352,7 +1376,7 @@ public final class StyleResolver implements DomMutationListener {
                 boxParent = boxOwner == null ? null : getComputedStyle(boxOwner);
             }
         }
-        ComputedStyle computed = StyleComputer.compute(cascaded, custom, parent, boxParent, lc, root, index.registrations());
+        ComputedStyle computed = StyleComputer.compute(cascaded, custom, parent, boxParent, lc, root, index.registrations(), mathFonts);
         if (pseudo == null && "ruby-text".equals(computed.display()) && !"vertical-rl".equals(computed.keyword(Prop.WRITING_MODE))
                 && hasHorizontalInterCharacterLevel(boxOwner, boxParent)) {
             // 세로 축으로 논리 선언의 물리 대상부터 다시 정하고 계산한 쓰기 모드를 자손이 상속하게 한다.
@@ -1360,7 +1384,7 @@ public final class StyleResolver implements DomMutationListener {
             cascadeProperties(apps, vertical, null, new String[] { "vertical-rl", modes[1] }, sink);
             vertical[Prop.COLOR] = cascaded[Prop.COLOR];
             vertical[Prop.WRITING_MODE] = org.duckdns.hjow.swingwebpanel.css.values.CssKeyword.of("vertical-rl");
-            computed = StyleComputer.compute(vertical, custom, parent, boxParent, lc, root, index.registrations());
+            computed = StyleComputer.compute(vertical, custom, parent, boxParent, lc, root, index.registrations(), mathFonts);
         }
         String computedDisplay = computed.display();
         if ("inline math".equals(computedDisplay) || "block math".equals(computedDisplay)) {

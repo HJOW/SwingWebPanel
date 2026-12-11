@@ -7,10 +7,13 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
+import org.duckdns.hjow.swingwebpanel.css.cascade.MathFontScale;
 import org.duckdns.hjow.swingwebpanel.css.cssom.FontFaceRule;
 import org.duckdns.hjow.swingwebpanel.media.font.Woff2;
 
@@ -47,7 +50,7 @@ import org.duckdns.hjow.swingwebpanel.media.font.Woff2;
  * 면에 요청한 굵기나 이탤릭이 없으면 JRE 가 합성 굵게/기울임을 만든다. 페이지마다 최대 {@link #MAX_FACES} 개의 면을 읽고 파일 크기는 {@link Woff#MAX_SFNT_SIZE} 로
  * 제한한다. JRE 는 만든 글꼴을 임시 파일에 쓰고 글꼴이 수거되거나 JVM 이 끝날 때 지운다. 클래스는 스레드 안전하다(레이아웃 보조 스레드가 묻고 문서 스레드가 규칙을 정한다).
  */
-public final class WebFontSet implements WebFontSource {
+public final class WebFontSet implements WebFontSource, MathFontScale {
 
     /** The largest number of faces that are read per page. 페이지마다 읽는 면의 최대 수. */
     public static final int MAX_FACES = 32;
@@ -188,6 +191,10 @@ public final class WebFontSet implements WebFontSource {
     }
     /** The faces in the order of the rules. 규칙 순서의 면. */
     private List<Face> faces = new ArrayList<Face>();
+    /** Pending faces consulted for a script scale. 첨자 배율 조회에서 대기 중인 글꼴 면. */
+    private final Set<Face> mathPending = new HashSet<Face>();
+    /** Revision of the script-scale font selection. 첨자 배율용 글꼴 선택의 리비전. */
+    private long mathRevision;
     /** The earliest end of a block period that {@link #blockedUntil} reported since the last {@link #takeBlockDeadline()}, 0 if none. 마지막 {@link #takeBlockDeadline()} 뒤 {@link #blockedUntil} 이 알린 가장 이른 block 기간의 끝. 없으면 0. */
     private long blockDeadline;
     /** The installed family names in lower case, made when the first <code>local()</code> source is tried. 설치된 패밀리 이름(소문자). 첫 <code>local()</code> 소스를 시도할 때 만든다. */
@@ -229,7 +236,38 @@ public final class WebFontSet implements WebFontSource {
             }
             next.add(f != null ? f : makeFace(r));
         }
-        faces = next;
+        if (!faces.equals(next)) {
+            mathPending.retainAll(next);
+            mathRevision++;
+            faces = next;
+        }
+    }
+
+    /**
+     * Reads script scales from the inherited first available face. 상속한 첫 사용 가능 글꼴 면에서 첨자 배율을 읽는다.
+     * @param inherited the inherited computed style / 상속 계산 스타일
+     * @return the two scale records, or null / 배율 레코드 두 개. 없으면 null
+     */
+    public double[] scriptScales(ComputedStyle inherited) {
+        MathFontData math = FontResolver.mathScriptData(inherited, this);
+        return math == null ? null : new double[] {math.scriptScale(false), math.scriptScale(true)};
+    }
+
+    /**
+     * Checks the fonts still needed for cached script scales. 캐시한 첨자 배율에 필요한 글꼴을 확인한다.
+     * @return font selection revision / 글꼴 선택 리비전
+     */
+    public synchronized long refreshMathScales() {
+        // 일반 글꼴을 새로 요청하지 않고 첨자 배율 계산에서 대기한 면만 확인한다.
+        for (Iterator<Face> pending = mathPending.iterator(); pending.hasNext();) {
+            Face face = pending.next();
+            ensureLoaded(face);
+            if (face.state != PENDING) {
+                pending.remove();
+                mathRevision++;
+            }
+        }
+        return mathRevision;
     }
 
     /**
@@ -575,6 +613,9 @@ public final class WebFontSet implements WebFontSource {
                 return null;
             }
             if (best.state == PENDING) {
+                if (math != null && text == null) {
+                    mathPending.add(best);
+                }
                 return null;
             }
             cands.remove(best);

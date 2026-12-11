@@ -323,6 +323,9 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
                 css.refreshIfNeeded();
             }
         }
+        // 파싱 중 계산 스타일 조회도 현재 규칙과 도착한 수식 글꼴을 사용한다.
+        fonts.setRules(fontFaceRules());
+        css.getResolver().setMathFontScale(fonts);
     }
 
     /** Renders dirty state synchronously on the current owner, without publishing Swing changes. / 현재 소유자에서 변경 상태를 동기 배치하되 Swing 변경은 게시하지 않는다.
@@ -339,8 +342,6 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         boolean animated = animations != null && animations.tick();
         if (rendered == null || changed || animated || width != layoutWidth || height != layoutHeight) {
             updateStyles(width, height);
-            // @font-face 규칙을 갱신한다(읽힌 글꼴은 유지된다). 글꼴이 도착하면 resourceChanged 가 다시 렌더링을 요청한다.
-            fonts.setRules(fontFaceRules());
             rendered = PageRenderer.render(document, css, resources, width, height, fonts);
             // 웹 글꼴의 block 기간 때문에 보이지 않게 배치한 텍스트가 있으면 기간이 끝날 때 다시 렌더링한다(CSS Fonts 4 4.8).
             scheduleBlockEnd(fonts.takeBlockDeadline());
@@ -372,7 +373,6 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
         // 스타일 엔진이 최신 스타일 시트를 갖게 한다(화면의 뷰포트 크기는 그대로 둔다).
         updateStyles(layoutWidth > 0 ? layoutWidth : 800, layoutHeight > 0 ? layoutHeight : 600);
-        fonts.setRules(fontFaceRules());
         return PrintLayout.build(document, css, resources, fonts, environment, elementState, appliedFontDefaults,
                 userSheets(appliedFontDefaults), paper, backgrounds);
     }

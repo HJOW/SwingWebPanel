@@ -125,12 +125,12 @@ final class FontResolver {
      * CSS 패밀리 이름에 해당하는 논리 또는 물리 글꼴 이름을 반환한다. 쓸 수 없으면 null.
      *
      * @param css a CSS family name / CSS 패밀리 이름
+     * @param web the page web fonts or null / 페이지 웹 글꼴. 없으면 null
      * @return the Java font name or null / Java 글꼴 이름 또는 null
      */
-    private static String javaName(String css) {
+    private static String javaName(String css, WebFontSource web) {
         String l = css.toLowerCase(Locale.ENGLISH);
         // 호스트가 일반 이름에 패밀리를 정해 두었고(API 계약 5.27) 그 패밀리가 설치되어 있으면 그것을 쓴다.
-        WebFontSource web = WEB.get();
         if (web instanceof WebFontSet) {
             String chosen = ((WebFontSet) web).genericFamily(l);
             if (chosen != null && installed().contains(chosen.toLowerCase(Locale.ENGLISH))) {
@@ -200,7 +200,7 @@ final class FontResolver {
      * @return the font, never null / 글꼴(null 이 아님)
      */
     static Font resolve(ComputedStyle s, String sample, long[] blocked) {
-        return resolve(s, sample, blocked, null);
+        return resolve(s, sample, blocked, null, WEB.get());
     }
 
     /**
@@ -212,8 +212,21 @@ final class FontResolver {
      */
     static MathFontMetrics math(ComputedStyle style, String sample) {
         MathFontData[] selected = new MathFontData[1];
-        Font found = resolve(style, sample, null, selected);
+        Font found = resolve(style, sample, null, selected, WEB.get());
         return new MathFontMetrics(found, selected[0]);
+    }
+
+    /**
+     * Looks up the inherited first available font without a glyph coverage test.
+     * 글리프 지원 여부를 검사하지 않고 상속한 첫 사용 가능 글꼴을 찾는다.
+     * @param style inherited computed style / 상속 계산 스타일
+     * @param web page font set / 페이지 글꼴 집합
+     * @return the selected MATH table or null / 선택한 MATH 표. 없으면 null
+     */
+    static MathFontData mathScriptData(ComputedStyle style, WebFontSet web) {
+        MathFontData[] selected = new MathFontData[1];
+        resolve(style, null, null, selected, web);
+        return selected[0];
     }
 
     /**
@@ -223,9 +236,10 @@ final class FontResolver {
      * @param sample the glyph sample or null / 글리프 표본. 없으면 null
      * @param blocked receives the block deadline or null / 차단 기한을 받는 배열. 없으면 null
      * @param math receives the selected font data or null / 선택한 글꼴 데이터를 받는 배열. 없으면 null
+     * @param web page font source or null / 페이지 글꼴 공급자. 없으면 null
      * @return the selected font / 선택한 글꼴
      */
-    private static synchronized Font resolve(ComputedStyle s, String sample, long[] blocked, MathFontData[] math) {
+    private static synchronized Font resolve(ComputedStyle s, String sample, long[] blocked, MathFontData[] math, WebFontSource web) {
         if (blocked != null) {
             blocked[0] = 0;
         }
@@ -241,7 +255,6 @@ final class FontResolver {
         String clean = sample == null ? null : clean(sample);
         List<String> list = s.fontFamilies();
         // 패밀리 목록을 차례로 보며 텍스트를 모두 표시할 수 있는 첫 글꼴을 고른다.
-        WebFontSource web = WEB.get();
         for (int i = 0; i < list.size(); i++) {
             // 페이지의 @font-face 가 그 패밀리를 선언했고 읽혔으면 웹 글꼴이 먼저다(P10-05).
             if (web != null) {
@@ -256,7 +269,7 @@ final class FontResolver {
                     blocked[0] = web.blockedUntil(list.get(i), s.fontWeight(), (style & Font.ITALIC) != 0, clean);
                 }
             }
-            String name = javaName(list.get(i));
+            String name = javaName(list.get(i), web);
             if (name == null) {
                 continue;
             }

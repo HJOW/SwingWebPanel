@@ -60,7 +60,7 @@ final class StyleComputer {
      */
     static ComputedStyle compute(CssValue[] cascaded, Map<String, List<ComponentValue>> customDeclared, ComputedStyle parent, LengthContext base,
             boolean root) {
-        return compute(cascaded, customDeclared, parent, parent, base, root, null);
+        return compute(cascaded, customDeclared, parent, parent, base, root, null, null);
     }
 
     /**
@@ -79,19 +79,20 @@ final class StyleComputer {
      * @param base           viewport size and default font sizes / 뷰포트 크기와 기본 글꼴 크기
      * @param root           true for the root element / 루트 요소이면 true
      * @param registered     the registered custom properties by name, or null / 이름별 등록된 사용자 정의 속성. 없으면 null
+     * @param mathFonts       inherited font script scales, or null / 상속한 글꼴의 첨자 배율 공급자. 없으면 null
      * @return the computed style / 계산 스타일
      */
     static ComputedStyle compute(CssValue[] cascaded, Map<String, List<ComponentValue>> customDeclared, ComputedStyle parent,
-            ComputedStyle boxParent, LengthContext base, boolean root, Map<String, RegisteredProperty> registered) {
+            ComputedStyle boxParent, LengthContext base, boolean root, Map<String, RegisteredProperty> registered, MathFontScale mathFonts) {
         Map<String, CssRaw> inheritedCustom = parent == null ? new LinkedHashMap<String, CssRaw>() : parent.customProperties();
         Map<String, CssRaw> custom = VarResolver.resolveCustom(inheritedCustom, customDeclared);
         if (registered != null && !registered.isEmpty()) {
-            ComputedStyle trial = computeCore(cascaded, customDeclared, parent, boxParent, base, root, custom);
+            ComputedStyle trial = computeCore(cascaded, customDeclared, parent, boxParent, base, root, custom, mathFonts);
             double fs = trial.fontSizePx();
             LengthContext lc = new LengthContext(fs, trial.rootFontSizePx(), fs * 1.2, base.getViewportWidth(), base.getViewportHeight()).withPrefersDark(base.isPrefersDark()).withContainer(base.getContainerWidth(), base.getContainerHeight());
             custom = RegisteredProperty.apply(custom, inheritedCustom, customDeclared, registered, lc);
         }
-        return computeCore(cascaded, customDeclared, parent, boxParent, base, root, custom);
+        return computeCore(cascaded, customDeclared, parent, boxParent, base, root, custom, mathFonts);
     }
 
     /**
@@ -106,10 +107,11 @@ final class StyleComputer {
      * @param base           viewport size and default font sizes / 뷰포트 크기와 기본 글꼴 크기
      * @param root           true for the root element / 루트 요소이면 true
      * @param custom         the custom properties of the element / 요소의 사용자 정의 속성
+     * @param mathFonts       inherited font script scales, or null / 상속한 글꼴의 첨자 배율 공급자. 없으면 null
      * @return the computed style / 계산 스타일
      */
     private static ComputedStyle computeCore(CssValue[] cascaded, Map<String, List<ComponentValue>> customDeclared, ComputedStyle parent,
-            ComputedStyle boxParent, LengthContext base, boolean root, Map<String, CssRaw> custom) {
+            ComputedStyle boxParent, LengthContext base, boolean root, Map<String, CssRaw> custom, MathFontScale mathFonts) {
         PropertyRegistry reg = PropertyRegistry.getInstance();
         CssValue[] computed = new CssValue[Prop.COUNT + 1];
         CssValue[] spec = new CssValue[Prop.COUNT + 1];
@@ -158,7 +160,7 @@ final class StyleComputer {
         if (computed[Prop.FONT_SIZE] == null) {
             if (spec[Prop.FONT_SIZE].isKeyword("math")) {
                 double depth = ((CssNumber) computed[Prop.MATH_DEPTH]).getValue();
-                double scale = Math.pow(0.71, depth - parentDepth);
+                double scale = mathFontScale(parent, parentDepth, depth, mathFonts);
                 // 비정상적으로 큰 깊이 차이에서도 Java2D에 무한대 글꼴 크기를 넘기지 않는다.
                 double size = parentFs == 0 ? 0 : parentFs * scale;
                 computed[Prop.FONT_SIZE] = CssLength.px(Math.min(size, MAX_MATH_FONT_SIZE));
@@ -191,6 +193,33 @@ final class StyleComputer {
         }
         adjust(computed, root, boxParent);
         return new ComputedStyle(computed, custom, rootFs, dark);
+    }
+
+    /**
+     * Scales the first two script transitions from MATH and uses the standard factor for other steps.
+     * 처음 두 첨자 단계는 MATH 배율을, 나머지 단계는 규격의 기본 계수를 사용한다.
+     * @param parent the inherited style or null / 상속 스타일. 없으면 null
+     * @param parentDepth the inherited math depth / 상속 수식 깊이
+     * @param depth the computed math depth / 계산된 수식 깊이
+     * @param fonts the font scale provider or null / 글꼴 배율 공급자. 없으면 null
+     * @return the factor applied to the inherited font size / 상속 글꼴 크기에 곱할 계수
+     */
+    private static double mathFontScale(ComputedStyle parent, int parentDepth, double depth, MathFontScale fonts) {
+        double lower = Math.min(parentDepth, depth);
+        double upper = Math.max(parentDepth, depth);
+        boolean firstStep = lower < 1 && upper >= 1;
+        boolean secondStep = lower < 2 && upper >= 2;
+        // 1 또는 2 깊이를 지날 때만 부모의 첫 번째 사용 가능 글꼴을 확인한다.
+        double[] scales = fonts == null || parent == null || !(firstStep || secondStep) ? null : fonts.scriptScales(parent);
+        if (scales == null) {
+            return Math.pow(0.71, depth - parentDepth);
+        }
+        double first = Double.isNaN(scales[0]) ? 0.71 : scales[0];
+        double second = Double.isNaN(scales[1]) ? 0.71 * 0.71 : scales[1];
+        double scale = Math.pow(0.71, upper - lower - (firstStep ? 1 : 0) - (secondStep ? 1 : 0));
+        scale *= firstStep ? first : 1;
+        scale *= secondStep ? second / first : 1;
+        return depth < parentDepth ? 1 / scale : scale;
     }
 
     /**
