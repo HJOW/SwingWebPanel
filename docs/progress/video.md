@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P35-20-a VP9 Profile 2 헤더 (2026-12-12)
+
+VP9 v0.7 §6.2·§7.2의 낮은 비트부터의 프로파일 값과 `ten_or_twelve_bit`, Profile 2 인트라 전용 색 설정을 읽는다. 인터 프레임은 참조의 깊이·색 공간 일치를 확인한다. 이미 있는 화면을 표시할 때는 참조 슬롯의 표시·부호화 크기와 색 구성을 쓴다. 기준 PDF는 Java 6의 webfetch를 Zulu JRE 25에서 실행해 2026-12-11 조회한 자료다(SHA-256 `92a5bc772d11572c2f119680998ee202e249d075469515fe43bbb7feb51b963`). [VP9 규격 v0.7](https://storage.googleapis.com/downloads.webmproject.org/docs/vp9/vp9-bitstream-specification-v0.7-20170222-draft.pdf)
+
+두 자료는 `testsrc2=s=64x48:r=10:d=0.6`에 `yuv420p10le`·`yuv420p12le`를 지정해 각각 libvpx-vp9 `-profile:v 2 -g 3 -crf 26 -b:v 0 -lag-in-frames 0 -deadline good -cpu-used 1 -frame-parallel 1`으로 부호화했다. 둘 다 BT.709 제한 범위며 여섯 패킷에 키 프레임 두 개가 있다. JRE 6u45 집중 시험 47건에서 두 자료의 헤더, 인트라 전용 전체 범위와 참조 재표시, 잘린 헤더·섞인 참조 깊이를 확인했다. 표본 처리 전까지 선택 모듈의 Profile 2 재생은 아직 미지원이다.
+
 ## P35-19-b AV1 Main 10비트 재생과 배포 (2026-12-12)
 
 `WebmVideoProvider`가 Main 10비트 `av01`을 인식한다. `WebmSwingTest`에서 HDR로 표시한 후보를 지나 실제 10비트 SDR 소스를 선택했고, 무음 시간축으로 재생한 뒤 일시정지와 0.95초 탐색을 확인했다. 실제 Swing의 물리 화소 `(12, 16)`이 libdav1d 기준의 0.9초 표시 프레임과 일치했다. JRE 6u45에서 영상 시험 44건을 통과했고 JDK 6에서 선택 JAR의 공급자 및 복호 클래스 포함을 확인했다.

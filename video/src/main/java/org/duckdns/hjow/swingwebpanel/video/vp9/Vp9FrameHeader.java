@@ -4,15 +4,38 @@ import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
 /**
- * Reads a Profile 0 uncompressed frame header and validates the partition and tile extents.
+ * Reads Profile 0 and Profile 2 frame headers and validates the partition and tile extents.
  * The caller refreshes reference slots separately, after accepting the frame.
  * <p>
- * Profile 0 비압축 프레임 헤더를 읽고 파티션과 타일 범위를 검증한다.
+ * Profile 0과 Profile 2 프레임 헤더를 읽고 파티션과 타일 범위를 검증한다.
  * 참조 슬롯 갱신은 호출자가 프레임을 수락한 뒤 별도로 한다.
  */
 final class Vp9FrameHeader {
 
-    /** Pixel and display sizes retained in reference slots. / 참조 슬롯에 보존하는 화소 및 표시 크기. */
+    /** Color configuration retained across references in a 4:2:0 stream. / 4:2:0 스트림의 참조 화면에 보관하는 색 설정. */
+    static final class Color {
+        /** Bit depth of each plane. / 각 평면의 비트 깊이. */
+        final int depth;
+        /** Signaled YUV color-space identifier. / 스트림에 기록한 YUV 색 공간 번호. */
+        final int space;
+        /** Whether samples use the full range. / 표본이 전체 범위를 사용하는지 여부. */
+        final boolean fullRange;
+
+        /** Creates a color configuration for retained frames. / 보관할 프레임의 색 설정을 만든다.
+         * @param depth sample bit depth / 표본의 비트 깊이
+         * @param space color-space identifier / 색 공간 번호
+         * @param fullRange whether samples use the full range / 전체 범위를 쓰는지 여부 */
+        Color(int depth, int space, boolean fullRange) {
+            this.depth = depth;
+            this.space = space;
+            this.fullRange = fullRange;
+        }
+    }
+
+    /** Default color configuration of a Profile 0 intra-only frame. / Profile 0 인트라 전용 프레임의 기본 색 설정. */
+    private static final Color INTRA_PROFILE_ZERO = new Color(8, 1, false);
+
+    /** Dimensions and color information retained in reference slots. / 참조 슬롯에 보존하는 화면 크기와 색 정보. */
     static final class Size {
         /** Coded horizontal dimension. / 부호화 가로 크기. */
         final int width;
@@ -22,21 +45,27 @@ final class Vp9FrameHeader {
         final int renderWidth;
         /** Display height. / 표시 높이. */
         final int renderHeight;
+        /** Color settings of this coded picture. / 이 부호화 화면의 색 설정. */
+        final Color color;
 
         /** Creates a coded and display size. / 부호화 크기와 표시 크기를 만든다.
          * @param width coded width / 부호화 너비
          * @param height coded height / 부호화 높이
          * @param renderWidth display width / 표시 너비
          * @param renderHeight display height / 표시 높이
+         * @param color decoded color configuration / 해석된 색 설정
          */
-        Size(int width, int height, int renderWidth, int renderHeight) {
+        Size(int width, int height, int renderWidth, int renderHeight, Color color) {
             this.width = width;
             this.height = height;
             this.renderWidth = renderWidth;
             this.renderHeight = renderHeight;
+            this.color = color;
         }
     }
 
+    /** Profile signaled by the current packet member. / 현재 패킷 프레임에 기록한 프로파일. */
+    int profile;
     /** Key-frame flag. / 키 프레임 플래그. */
     boolean key;
     /** Whether the frame is shown. / 프레임이 표시되는지 여부. */
@@ -73,10 +102,6 @@ final class Vp9FrameHeader {
     final int[] filterReferenceDeltas = { 1, 0, -1, -1 };
     /** Mode filter offsets. / 모드별 필터 오프셋. */
     final int[] filterModeDeltas = new int[2];
-    /** Profile 0 color space from the key frame. / 키 프레임의 Profile 0 색 공간. */
-    int colorSpace;
-    /** Whether key-frame samples use the full range. / 키 프레임이 전체 표본 범위를 쓰는지 여부. */
-    boolean fullRange;
     /** Base quantizer index. / 기본 양자화 번호. */
     int baseQuantizer;
     /** Luma DC quantizer delta. / 휘도 DC 양자화 변화량. */
@@ -148,8 +173,9 @@ final class Vp9FrameHeader {
         if (bits.read(2) != 2) {
             throw new MediaException(MediaException.Kind.CORRUPT, "invalid VP9 frame marker");
         }
-        if (bits.read(2) != 0) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 profile is not Profile 0");
+        header.profile = bits.read(1) | (bits.read(1) << 1);
+        if (header.profile != 0 && header.profile != 2) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 header requires Profile 0 or Profile 2");
         }
         // 기존 화면을 표시하는 프레임에는 압축 헤더와 타일이 없다.
         if (bits.flag()) {
@@ -166,7 +192,7 @@ final class Vp9FrameHeader {
         header.key = !bits.flag();
         header.show = bits.flag();
         header.errorResilient = bits.flag();
-        header.frameSize(bits, references);
+        header.frameSize(bits, references, previous);
         limits.checkImageSize(header.size.width, header.size.height);
         // 확률 문맥 선택 뒤의 필터, 양자화, 세그먼트, 타일 헤더를 읽어 파티션 경계에 도달한다.
         header.refreshContext = !header.errorResilient && bits.flag();
@@ -204,18 +230,14 @@ final class Vp9FrameHeader {
     /** Reads key, intra-only or inter-frame size and reference information. / 키, 인트라 전용 또는 인터 프레임의 크기와 참조 정보를 읽는다.
      * @param bits frame input / 프레임 입력
      * @param references current reference table / 현재 참조 표
+     * @param previous prior coded frame, if available / 직전 부호화 화면. 없을 수 있음
      * @throws MediaException for invalid input / 입력이 잘못되었으면
      */
-    private void frameSize(Vp9Bits bits, Size[] references) throws MediaException {
+    private void frameSize(Vp9Bits bits, Size[] references, Vp9FrameHeader previous) throws MediaException {
         if (key) {
             intra = true;
             sync(bits);
-            colorSpace = bits.read(3);
-            if (colorSpace >= 6) {
-                throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "invalid VP9 Profile 0 color space");
-            }
-            fullRange = bits.flag();
-            size = readSize(bits, null);
+            size = readSize(bits, null, colorConfig(bits));
             refreshMask = 255;
             return;
         }
@@ -223,9 +245,9 @@ final class Vp9FrameHeader {
         resetContext = errorResilient ? 0 : bits.read(2);
         if (intra) {
             sync(bits);
-            colorSpace = 1;
+            Color color = profile == 0 ? INTRA_PROFILE_ZERO : colorConfig(bits);
             refreshMask = bits.read(8);
-            size = readSize(bits, null);
+            size = readSize(bits, null, color);
             return;
         }
         refreshMask = bits.read(8);
@@ -235,6 +257,17 @@ final class Vp9FrameHeader {
             selected[i] = reference(references, referenceSlots[i]);
             signBias[i] = bits.flag();
         }
+        Color color = previous == null ? selected[0].color : previous.size.color;
+        // 새 색 설정이 없는 인터 프레임의 프로파일과 세 참조의 색 구성은 현재 시퀀스와 일치해야 한다.
+        if ((profile == 0) != (color.depth == 8)) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "VP9 inter profile differs from the current color configuration");
+        }
+        // 선택한 참조마다 비트 깊이와 색 공간을 대조한다.
+        for (Size candidate : selected) {
+            if (candidate.color.depth != color.depth || candidate.color.space != color.space) {
+                throw new MediaException(MediaException.Kind.CORRUPT, "VP9 inter reference has a different color configuration");
+            }
+        }
         compoundAllowed = signBias[0] != signBias[1] || signBias[0] != signBias[2];
         Size inherited = null;
         for (Size candidate : selected) { // 처음 선택된 참조에서 크기를 얻거나 명시 크기를 읽는다.
@@ -243,13 +276,31 @@ final class Vp9FrameHeader {
                 break;
             }
         }
-        size = readSize(bits, inherited);
+        size = readSize(bits, inherited, color);
         highPrecision = bits.flag();
         switchableFilter = bits.flag();
         if (!switchableFilter) {
             int value = bits.read(2);
             interpolationFilter = value < 2 ? 1 - value : value;
         }
+    }
+
+    /** Reads the Profile 0 or Profile 2 color configuration before frame dimensions.
+     * 프레임 크기 앞의 Profile 0 또는 Profile 2 색 설정을 읽는다.
+     * @param bits frame input / 프레임 입력
+     * @return decoded color configuration / 해석한 색 설정
+     * @throws MediaException if the fields are truncated or inconsistent / 필드가 잘렸거나 일치하지 않으면 */
+    private Color colorConfig(Vp9Bits bits) throws MediaException {
+        int depth = 8;
+        if (profile == 2) {
+            depth = bits.flag() ? 12 : 10;
+        }
+        int space = bits.read(3);
+        // 두 프로파일 모두 4:2:0이므로 예약 값이나 RGB는 허용하지 않는다.
+        if (space >= 6) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "invalid VP9 4:2:0 color space");
+        }
+        return new Color(depth, space, bits.flag());
     }
 
     /** Checks the fixed 24-bit sync code. / 고정된 24비트 동기화 코드를 확인한다.
@@ -279,16 +330,17 @@ final class Vp9FrameHeader {
     /** Reads the coded and render dimensions. / 부호화 크기와 표시 크기를 읽는다.
      * @param bits frame input / 프레임 입력
      * @param reference inherited coded size or null / 상속한 부호화 크기 또는 null
+     * @param color current color configuration / 현재 색 설정
      * @return the dimensions / 크기
      * @throws MediaException on truncated input / 입력이 잘렸으면
      */
-    private static Size readSize(Vp9Bits bits, Size reference) throws MediaException {
+    private static Size readSize(Vp9Bits bits, Size reference, Color color) throws MediaException {
         int width = reference == null ? bits.read(16) + 1 : reference.width;
         int height = reference == null ? bits.read(16) + 1 : reference.height;
         if (bits.flag()) {
-            return new Size(width, height, bits.read(16) + 1, bits.read(16) + 1);
+            return new Size(width, height, bits.read(16) + 1, bits.read(16) + 1, color);
         }
-        return new Size(width, height, width, height);
+        return new Size(width, height, width, height, color);
     }
 
     /** Reads the filter level, sharpness and optional loop-filter deltas. / 필터 강도, 선명도와 선택적 필터 변화량을 읽는다.

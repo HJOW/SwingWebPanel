@@ -12,7 +12,7 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
-/** Verifies Profile 0 packet framing with libvpx output. / libvpx 출력의 Profile 0 패킷 경계를 검증한다. */
+/** Verifies VP9 packet framing and reconstruction with libvpx output. / libvpx 출력으로 VP9 패킷 경계와 복원을 검증한다. */
 public final class Vp9PacketTest {
 
     /** Creates the test suite. / 시험 모음을 만든다. */
@@ -121,6 +121,82 @@ public final class Vp9PacketTest {
         rejected(Arrays.copyOf(key, 3), MediaException.Kind.CORRUPT);
         key[0] |= (byte) 0x20;
         rejected(key, MediaException.Kind.UNSUPPORTED_FORMAT);
+    }
+
+    /** Reads actual 10-bit and 12-bit Profile 2 headers, then shows an already retained reference.
+     * 실제 10·12비트 Profile 2 헤더를 읽은 뒤 보관한 참조 화면을 표시한다.
+     * @throws Exception if parsing or the fixture fails / 해석 또는 자료 실패 시 */
+    public void testProfileTwoKeyInterAndShowExistingHeaders() throws Exception {
+        int[] depths = { 10, 12 };
+        // 비트 깊이마다 실제 키·인터 패킷을 순서대로 읽고 참조를 갱신한다.
+        for (int depth : depths) {
+            byte[] data = fixture("vp9-profile2-" + depth + ".webm");
+            WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 8).getTracks().get(0);
+            Vp9FrameHeader.Size[] refs = new Vp9FrameHeader.Size[8];
+            Vp9FrameHeader previous = null;
+            Check.equal(6, track.getFrameCount(), "six coded packets");
+            // 두 키 구간에서 프레임마다 동일한 깊이와 크기가 전달되는지 확인한다.
+            for (int i = 0; i < track.getFrameCount(); i++) {
+                byte[] bytes = payload(data, track, i);
+                Vp9FrameHeader frame = Vp9FrameHeader.parse(bytes, 0, bytes.length, refs, DecodeLimits.DEFAULT, previous);
+                Check.equal(2, frame.profile, "profile bits appear least significant first");
+                Check.equal(depth, frame.size.color.depth, "declared or inherited bit depth");
+                Check.equal(2, frame.size.color.space, "BT.709 color space");
+                Check.isTrue(!frame.size.color.fullRange, "limited sample range");
+                Check.equal(i == 0 || i == 3, frame.key, "key and inter frames in each group");
+                Check.equal(64, frame.size.width, "key or inherited width");
+                Check.equal(48, frame.size.height, "key or inherited height");
+                Check.equal(bytes.length, frame.tileEnds[0], "tile ends at the packet boundary");
+                frame.refreshReferences(refs);
+                previous = frame;
+            }
+            Vp9FrameHeader shown = header(new byte[] { (byte) 0x9b }, refs);
+            Check.equal(3, shown.showExisting, "existing slot");
+            Check.isTrue(shown.size == refs[3], "show-existing keeps the retained size and depth");
+            rejected(Arrays.copyOf(payload(data, track, 0), 4), MediaException.Kind.CORRUPT);
+        }
+    }
+
+    /** Reads a constructed Profile 2 intra-only header, including its independent full-range color configuration.
+     * 제작한 Profile 2 인트라 전용 헤더의 독립 전체 범위 색 설정을 읽는다.
+     * @throws Exception if the header fails validation / 헤더 검증 실패 시 */
+    public void testProfileTwoIntraOnlyColorConfiguration() throws Exception {
+        // Profile 2, 오류 복원, 인트라 전용, 12비트 전체 범위 BT.709, 64×48, 참조 마스크 2, 더미 파티션 두 개다.
+        byte[] data = { (byte) 0x95, (byte) 0xa4, (byte) 0xc1, (byte) 0xa1, 0x54, 0x08, 0, (byte) 0xfc, 0, (byte) 0xbc,
+                0, 0, 0, 0, 1, 0, 0 };
+        Vp9FrameHeader.Size[] refs = new Vp9FrameHeader.Size[8];
+        Vp9FrameHeader frame = header(data, refs);
+        Check.isTrue(frame.intra && frame.errorResilient && !frame.key && !frame.show, "hidden intra-only frame");
+        Check.equal(2, frame.profile, "profile");
+        Check.equal(12, frame.size.color.depth, "explicit bit depth");
+        Check.equal(2, frame.size.color.space, "explicit color space");
+        Check.isTrue(frame.size.color.fullRange, "explicit full range");
+        Check.equal(15, frame.compressedStart, "compressed partition begins after 120 syntax bits");
+        frame.refreshReferences(refs);
+        Check.isNull(refs[0], "unselected slot stays empty");
+        Check.equal(12, header(new byte[] { (byte) 0x99 }, refs).size.color.depth, "show-existing sees the intra-only color config");
+    }
+
+    /** Rejects an inter header that points to a reference of a different bit depth.
+     * 다른 비트 깊이의 화면을 참조하는 인터 헤더를 거부한다.
+     * @throws Exception on missing reference fixtures / 참조 자료를 읽지 못한 경우 */
+    public void testProfileTwoInterDepthMismatch() throws Exception {
+        byte[] ten = fixture("vp9-profile2-10.webm");
+        byte[] twelve = fixture("vp9-profile2-12.webm");
+        WebmFile.Track a = WebmFile.parseVideoSource(new ArrayByteSource(ten), 8).getTracks().get(0);
+        WebmFile.Track b = WebmFile.parseVideoSource(new ArrayByteSource(twelve), 8).getTracks().get(0);
+        Vp9FrameHeader.Size[] refs = new Vp9FrameHeader.Size[8];
+        Vp9FrameHeader prior = header(payload(ten, a, 0), refs);
+        prior.refreshReferences(refs);
+        byte[] inter = payload(ten, a, 1);
+        Vp9FrameHeader normal = header(inter, refs);
+        refs[normal.referenceSlots[0]] = header(payload(twelve, b, 0), refs).size;
+        try {
+            Vp9FrameHeader.parse(inter, 0, inter.length, refs, DecodeLimits.DEFAULT, prior);
+            throw new AssertionError("inter packet accepted a 12-bit reference in a 10-bit sequence");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "reference configuration mismatch");
+        }
     }
 
     /** Reads every compressed partition with a supplied context and verifies that only a successful parse publishes it.

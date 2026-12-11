@@ -48,8 +48,8 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
      */
     private Vp9Picture(Vp9FrameHeader header) {
         size = header.size;
-        colorSpace = header.colorSpace;
-        fullRange = header.fullRange;
+        colorSpace = header.size.color.space;
+        fullRange = header.size.color.fullRange;
         int stride = (header.size.width + 63) & ~63;
         int rows = (header.size.height + 63) & ~63;
         int width = (header.size.width + 7) & ~7;

@@ -42,6 +42,8 @@ public final class Vp9VideoFrames {
         private final DecodeLimits limits;
         /** Picture sizes recovered in coded order. / 부호화 순서로 얻은 참조 화면 크기. */
         private final Vp9FrameHeader.Size[] sizes = new Vp9FrameHeader.Size[8];
+        /** Last header carrying coded state for the next inter frame. / 다음 인터 프레임이 쓸 부호화 상태의 마지막 헤더. */
+        private Vp9FrameHeader predecessor;
 
         /** Creates a header-only inspector. / 헤더 전용 검사기를 만든다.
          * @param limits picture size limits / 화면 크기 한도
@@ -59,13 +61,16 @@ public final class Vp9VideoFrames {
             Vp9Packet packet = Vp9Packet.parse(data);
             int visible = 0;
             for (int i = 0; i < packet.count(); i++) { // 숨은 화면도 임의 접근과 참조 슬롯의 유효성을 검사한다.
-                Vp9FrameHeader frame = Vp9FrameHeader.parse(data, packet.start(i), packet.end(i), sizes, limits);
+                Vp9FrameHeader frame = Vp9FrameHeader.parse(data, packet.start(i), packet.end(i), sizes, limits, predecessor);
                 check(frame);
                 if (key && i == 0 && !frame.key) {
                     throw new MediaException(MediaException.Kind.CORRUPT, "WebM VP9 seek packet must start with a key frame");
                 }
                 visible += frame.show ? 1 : 0;
                 frame.refreshReferences(sizes);
+                if (frame.showExisting < 0) {
+                    predecessor = frame;
+                }
             }
             if (key && visible == 0) {
                 throw new MediaException(MediaException.Kind.CORRUPT, "WebM VP9 seek packet does not display a frame");
@@ -120,10 +125,6 @@ public final class Vp9VideoFrames {
         } else if (frame.intra && frame.resetContext == 2) {
             contexts[frame.contextIndex] = Vp9DefaultProbabilities.newContext();
         }
-        if (!frame.intra && predecessor != null) { // 인터 프레임에는 새 색상 설정이 없다.
-            frame.colorSpace = predecessor.colorSpace;
-            frame.fullRange = predecessor.fullRange;
-        }
         int contextIndex = frame.intra || frame.errorResilient ? 0 : frame.contextIndex;
         byte[] original = contexts[contextIndex];
         Vp9CompressedHeader state = Vp9CompressedHeader.parse(data, frame, original);
@@ -153,10 +154,14 @@ public final class Vp9VideoFrames {
      * @throws MediaException for out-of-scope streams / 지원 범위 밖의 스트림이면
      */
     private static void check(Vp9FrameHeader frame) throws MediaException {
+        // 비트 깊이 헤더를 해석해도 높은 깊이의 표본 복원이 준비되기 전에는 재생하지 않는다.
+        if (frame.size.color.depth != 8) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback currently requires 8-bit samples");
+        }
         if (frame.showExisting >= 0) {
             return;
         }
-        if (frame.colorSpace > 3 || frame.size.width != frame.size.renderWidth || frame.size.height != frame.size.renderHeight) {
+        if (frame.size.color.space > 3 || frame.size.width != frame.size.renderWidth || frame.size.height != frame.size.renderHeight) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback requires SDR frames with matching coded and display dimensions");
         }
     }

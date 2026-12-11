@@ -1780,8 +1780,10 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P35-19-a. `WebmAv1Video`·`Av1VideoFrames`·`Av1Decoder`가 WebM Main 10비트의 설정 레코드와 실제 시퀀스 선언을 대조한다. 두 SDR 색 범위의 키·인터 및 탐색 결과를 libdav1d 자료와 비교했고, 선언 불일치·다른 프로파일·HDR을 자동 거부하는지 확인했다.
   - [x] P35-19-b. `WebmVideoProvider`가 10비트 SDR 코덱 표기를 알려 준다. HDR 후보를 지나 10비트 SDR 소스를 선택하고, 재생에서 일시정지·탐색한 뒤의 실제 Swing 화소와 선택 JAR를 JRE 6u45로 검증했다.
 - [ ] P35-20. VP9 Profile 2의 10·12비트 4:2:0 SDR WebM을 선택 비디오 모듈에 추가한다. libvpx 표본과 Java 6에서 비교한 키·인터·숨은 화면과 탐색, Profile 0 회귀 및 실제 Swing 표시가 완료 조건이다.
-  - [ ] P35-20-a. `Vp9FrameHeader`에서 Profile 2의 비트 깊이·색 범위와 참조 수명을 읽고 검증한다. 키·인트라 전용·인터·기존 참조 표시, 잘린 헤더 및 깊이가 다른 참조를 시험한다.
+  - [x] P35-20-a. `Vp9FrameHeader`에서 Profile 2의 비트 깊이·색 범위와 참조 수명을 읽고 검증했다. 키·인트라 전용·인터·기존 참조 표시, 잘린 헤더 및 깊이가 다른 참조를 JRE 6u45로 시험했다.
   - [ ] P35-20-b. `Vp9Picture`, `Vp9IntraPredictor`, 양자화 표와 역변환에서 10·12비트 표본을 보존한다. 무손실·손실 키 화면의 평면을 libvpx와 비교한다.
+    - [ ] P35-20-b1. `vp9probgen`과 `Vp9Quantizers`에서 규격의 8·10·12비트 DC·AC 표를 생성하고 읽는다. 여섯 표의 길이, 경계 값, 기존 8비트 표 바이트를 JDK/JRE 6u45에서 확인한다.
+    - [ ] P35-20-b2. `Vp9Picture`, `Vp9IntraPredictor`, `Vp9InverseTransform`에서 넓은 정밀도를 유지한다. 첫 단계는 무손실 키 화면이고 다음으로 손실·경계 필터를 끈 키 화면을 비교한다. 높거나 홀수인 화면 크기와 최대 표본 값의 안전한 처리도 검증한다.
   - [ ] P35-20-c. `Vp9InterPredictor`, 참조 화면과 `Vp9LoopFilter`를 높은 비트 깊이에 연결한다. 분수 벡터, 필터, 숨은 참조 및 슈퍼프레임을 두 깊이의 기준 자료와 비교한다.
   - [ ] P35-20-d. `WebmVideoProvider`의 코덱 표기, `WebmVp9Video`의 탐색, Swing 화소와 선택 JAR 배포를 검증하고 문서를 갱신한다.
 
