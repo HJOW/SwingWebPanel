@@ -2461,6 +2461,10 @@ final class InlineLayouter {
             }
             boolean bidi = !uprightBlock && (rtl || (lt.length() > 0 && Bidi.requiresBidi(lt.toString().toCharArray(), 0, lt.length())));
             String ta = Css.kw(bs, Prop.TEXT_ALIGN);
+            if (b.parent != null && b.parent.ruby != null && !b.parent.ruby.whitespace) {
+                // 루비 단위의 내용 정렬은 바깥 줄의 text-align과 따로 적용한다.
+                ta = "start".equals(Css.kw(bs, Prop.RUBY_ALIGN)) ? "start" : "center";
+            }
             boolean startAlign = ta.length() == 0 || "start".equals(ta) || "match-parent".equals(ta) || "justify".equals(ta);
             boolean alignRight = "right".equals(ta) || (rtl && startAlign) || ("end".equals(ta) && !rtl);
             boolean center = "center".equals(ta);

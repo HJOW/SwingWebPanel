@@ -539,7 +539,12 @@ final class RubyLayout {
                 double left = positions[i];
                 double right = positions[row.length < count ? count : i + 1];
                 double content = contentWidth(layouter, box, trim);
-                double width = content + BlockLayouter.hExtras(box) + box.marginLeft + box.marginRight;
+                double edges = BlockLayouter.hExtras(box) + box.marginLeft + box.marginRight;
+                // 기반과 주석의 내용은 같은 열의 여유 공간 안에서 정렬한다. 공백 상자는 본래 폭을 유지한다.
+                if (!whitespace) {
+                    content = Math.max(content, right - left - edges);
+                }
+                double width = content + edges;
                 boolean trimBase = trim && box == trailingBase;
                 if (trimBase) {
                     box.keepRubyTrailingSpace = false;

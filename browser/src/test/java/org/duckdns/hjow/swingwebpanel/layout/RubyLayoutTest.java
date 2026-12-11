@@ -396,7 +396,7 @@ public final class RubyLayoutTest {
         Check.near(kana.getX() + kana.getWidth(), after.getX(), 0.01, "the matching annotation adds no width");
         LayoutBox hidden = LayoutTestSupport.box(result, "hidden");
         paired(regular, hidden);
-        Check.isTrue(hidden.getWidth() > regular.getWidth(), "visibility hidden still affects layout");
+        Check.isTrue(hidden.getParent().getWidth() > kana.getParent().getWidth(), "visibility hidden still affects the column width");
         paired(LayoutTestSupport.box(result, "transformed"), LayoutTestSupport.box(result, "uppercase"));
         paired(LayoutTestSupport.box(result, "spaced"), LayoutTestSupport.box(result, "unspaced"));
     }
@@ -418,6 +418,40 @@ public final class RubyLayoutTest {
         checkHiddenGap(true, false);
         checkHiddenGap(false, true);
         checkHiddenGap(true, true);
+    }
+
+    /** Checks ruby-align inheritance and content alignment in horizontal and vertical columns. 가로·세로 열에서 ruby-align 상속과 내용 정렬을 확인한다. */
+    public void testRubyAlignStartAndCenter() {
+        checkRubyAlign(false);
+        checkRubyAlign(true);
+    }
+
+    /**
+     * Compares the layout of identical columns with different alignments. 정렬값이 다른 동일한 열의 배치를 비교한다.
+     * @param vertical whether to use vertical flow / 세로쓰기 사용 여부
+     */
+    private static void checkRubyAlign(boolean vertical) {
+        String direction = vertical ? "writing-mode:vertical-rl;width:150px;height:350px" : "width:350px";
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;ruby-align:start;" + direction + "'>"
+                + "<ruby><rb>wide base</rb><rt id='start'>x</rt></ruby>"
+                + "<ruby><rb>wide base</rb><rt id='center' style='ruby-align:center'>x</rt></ruby>"
+                + "<ruby><rb>wide base</rb><rt id='invalid' style='ruby-align:bogus'>x</rt></ruby></div>", 400);
+        LayoutBox start = LayoutTestSupport.box(result, "start");
+        LayoutBox center = LayoutTestSupport.box(result, "center");
+        LayoutBox invalid = LayoutTestSupport.box(result, "invalid");
+        Check.equal("start", Css.kw(start.getStyle(), Prop.RUBY_ALIGN), "ruby-align inherits from the outer block");
+        Check.equal("center", Css.kw(center.getStyle(), Prop.RUBY_ALIGN), "an annotation can override its alignment");
+        Check.equal("start", Css.kw(invalid.getStyle(), Prop.RUBY_ALIGN), "an invalid alignment leaves inheritance in effect");
+        LayoutBox firstGlyph = result.getBoxes(start.getNode().getFirstChild()).get(0);
+        LayoutBox centeredGlyph = result.getBoxes(center.getNode().getFirstChild()).get(0);
+        double startExtent = vertical ? start.getHeight() : start.getWidth();
+        double centerExtent = vertical ? center.getHeight() : center.getWidth();
+        Check.near(startExtent, centerExtent, 0.01, "alignment does not change the annotation box extent");
+        Check.near(vertical ? start.getY() : start.getX(), vertical ? firstGlyph.getY() : firstGlyph.getX(), 0.01, "start puts the glyph at the inline start");
+        double inset = vertical ? centeredGlyph.getY() - center.getY() : centeredGlyph.getX() - center.getX();
+        double glyphExtent = vertical ? centeredGlyph.getHeight() : centeredGlyph.getWidth();
+        Check.isTrue(inset > 10, "the centered glyph is inset from the inline start");
+        Check.near((centerExtent - glyphExtent) / 2, inset, 0.01, "center gives equal insets on both sides");
     }
 
     /**
