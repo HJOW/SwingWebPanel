@@ -109,7 +109,7 @@ public class DomRectReadOnly {
      * @return the top / 위쪽
      */
     public double getTop() {
-        return Math.min(y, y + height);
+        return Math.min(getY(), getY() + getHeight());
     }
 
     /**
@@ -120,7 +120,7 @@ public class DomRectReadOnly {
      * @return the right / 오른쪽
      */
     public double getRight() {
-        return Math.max(x, x + width);
+        return Math.max(getX(), getX() + getWidth());
     }
 
     /**
@@ -131,7 +131,7 @@ public class DomRectReadOnly {
      * @return the bottom / 아래쪽
      */
     public double getBottom() {
-        return Math.max(y, y + height);
+        return Math.max(getY(), getY() + getHeight());
     }
 
     /**
@@ -142,6 +142,6 @@ public class DomRectReadOnly {
      * @return the left / 왼쪽
      */
     public double getLeft() {
-        return Math.min(x, x + width);
+        return Math.min(getX(), getX() + getWidth());
     }
 }

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-i2-a SVG viewBox 속성 반영 (2026-12-11) ===
+현재 작업 번호: P22-16-i2-a 완료.
+완료한 내용: SVG 루트의 viewBox를 안정적인 SVGAnimatedRect 및 DOMRect 객체에 연결했다. 보유 중인 두 객체가 특성 변경을 반영하며 baseVal에 쓴 값은 렌더러에 전달된다.
+변경 파일: DomRectReadOnly, SvgAnimatedRect, SvgDomBindings, SvgImage, DomBindingTest, MixedDocumentsIntegrationTest, AGENTS.md, docs/{FEATURE_MATRIX,PROGRESS}.md, docs/progress/p22.md.
+검증 결과: 변경 전 viewBox 객체가 없었다. JDK 6u45 컴파일 및 JRE 6u45 집중 회귀 74건 통과. Swing 클릭 이후 SVG 화소가 바뀌는 사례를 포함했다.
+미해결 사항: x·y·width·height의 SVGAnimatedLength와 도형 경계.
+다음 작업 번호: P22-16-i2-b.
+
 === P22-16 MathML 포함 JRE 6u45 전체 검증 (2026-12-11) ===
 현재 작업 번호: P22-16 진행 중. b6f3bdc 전체 배포 검증 완료.
 완료한 내용: MathML 글꼴 첨자 배율까지 포함한 고정 Maven 소스에서 전체 모듈과 배포 JAR를 검증했다.
@@ -2867,6 +2875,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-i2-a SVG viewBox 속성 반영
+
+- viewBox 객체의 양방향 반영과 Swing 화소 변경까지 JRE 6u45 집중 회귀 74건에서 검증했다. [상세 결과](progress/p22.md#92-p22-16-i2-a-svg-viewbox-속성-반영-2026-12-11)
 
 ### 2026-12-11 · P22-16 MathML 포함 JRE 6u45 전체 검증
 

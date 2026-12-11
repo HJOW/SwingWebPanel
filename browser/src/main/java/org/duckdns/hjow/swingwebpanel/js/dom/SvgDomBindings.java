@@ -1,5 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
+import java.lang.ref.WeakReference;
+import java.util.Map;
+import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
@@ -40,6 +43,7 @@ final class SvgDomBindings {
         JsObject element = bridge.defineInterface("SVGElement", "Element", Element.class, new String[0]).getPrototype();
         bridge.defineInterface("SVGGraphicsElement", "SVGElement", Element.class, new String[0]);
         JsObject root = bridge.defineInterface("SVGSVGElement", "SVGGraphicsElement", Element.class, new String[0]).getPrototype();
+        installViewBox(bridge, root);
         element.defineAccessor("ownerSVGElement", realm.newFunction("get ownerSVGElement", 0, new NativeFunction.Call() {
             /**
              * Returns the nearest ancestor SVG root. 가장 가까운 조상 SVG 루트를 반환한다.
@@ -84,6 +88,49 @@ final class SvgDomBindings {
                 return bridge.toJs(null);
             }
         }), true, true, true);
+    }
+
+    /**
+     * Reflects the SVG root's viewBox while preserving live rectangle identity.
+     * 실시간 사각형의 동일성을 유지하며 SVG 루트의 viewBox를 반영한다.
+     * @param bridge the DOM bridge / DOM 브리지
+     * @param root the SVG root prototype / SVG 루트 프로토타입
+     */
+    private static void installViewBox(final DomBridge bridge, JsObject root) {
+        bridge.addClassifier(new DomBridge.Classifier() {
+            /**
+             * Chooses the wrapper for an animated rectangle.
+             * 애니메이션 사각형의 래퍼를 고른다.
+             * @param object host object / 호스트 객체
+             * @return interface name or null / 인터페이스 이름. 없으면 null
+             */
+            public String classify(Object object) {
+                return object instanceof SvgAnimatedRect ? "SVGAnimatedRect" : null;
+            }
+        });
+        bridge.defineInterface("SVGAnimatedRect", null, SvgAnimatedRect.class, new String[] {"a:baseVal", "a:animVal"});
+        final Map<Element, WeakReference<SvgAnimatedRect>> rectangles = new WeakHashMap<Element, WeakReference<SvgAnimatedRect>>();
+        root.defineAccessor("viewBox", bridge.getRealm().newFunction("get viewBox", 0, new NativeFunction.Call() {
+            /**
+             * Returns the cached reflector for this root.
+             * 이 루트에 대해 캐시한 반영 객체를 반환한다.
+             * @param r current realm / 현재 realm
+             * @param self the SVG root receiver / SVG 루트 수신자
+             * @param args unused arguments / 사용하지 않는 인수
+             * @return the same animated rectangle while retained / 보유 중인 동일한 애니메이션 사각형
+             */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Element owner = requireElement(self, true);
+                WeakReference<SvgAnimatedRect> cached = rectangles.get(owner);
+                SvgAnimatedRect rect = cached == null ? null : cached.get();
+                // 래퍼 또는 사각형을 보유하는 동안 동일성을 유지하고 해제된 트리는 보존하지 않는다.
+                if (rect == null) {
+                    rect = new SvgAnimatedRect(owner);
+                    rectangles.put(owner, new WeakReference<SvgAnimatedRect>(rect));
+                }
+                return bridge.toJs(rect);
+            }
+        }), null, true, true);
     }
 
     /**

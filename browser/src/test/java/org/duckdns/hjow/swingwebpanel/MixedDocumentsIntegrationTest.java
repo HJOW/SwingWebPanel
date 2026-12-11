@@ -240,6 +240,29 @@ public class MixedDocumentsIntegrationTest {
     }
 
     /**
+     * Checks that a viewBox base-value mutation repaints the inline SVG.
+     * viewBox 기본값을 변경하면 인라인 SVG를 다시 그리는지 확인한다.
+     * @throws Exception on page or EDT failure / 페이지 또는 EDT 실패 시
+     */
+    public void testSvgViewBoxMutationRepaints() throws Exception {
+        String html = "<!doctype html><body style='margin:0'><svg id='icon' width='40' height='20' viewBox='0 0 40 20'>"
+                + "<rect width='10' height='20' fill='#ff0000'/><rect x='20' width='10' height='20' fill='#0000ff'/></svg>"
+                + REPORT + "<script>window.onload=function(){document.body.addEventListener('click',function(){"
+                + "var svg=document.getElementById('icon');svg.viewBox.baseVal.x=20;put('view',svg.getAttribute('viewBox'));});put('done','1');};</script>";
+        open("/viewbox", "text/html; charset=UTF-8", html);
+        await("done");
+        awaitPixel(5, 5, 0xff0000, "initial viewBox shows the red rectangle at the origin");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Clicks the visible SVG. 보이는 SVG를 클릭한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 5, 5, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+        Check.equal("20 0 40 20", await("view"), "the base rectangle setter changed the content attribute");
+        awaitPixel(5, 5, 0x0000ff, "the changed viewBox moves the blue rectangle to the origin");
+    }
+
+    /**
      * Checks the MathML interface and a rendered mutation triggered by a real Swing click.
      * MathML 인터페이스와 Swing 클릭으로 일어난 변경의 화면 결과를 확인한다.
      * @throws Exception if loading, painting or dispatching fails / 로딩·그리기·전달 도중 실패하면

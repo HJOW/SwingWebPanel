@@ -181,11 +181,22 @@ public final class SvgImage {
      * @return {x, y, width, height} or null if missing, invalid, or empty / {x, y, 너비, 높이}. 없거나 올바르지 않거나 비어 있으면 null
      */
     static double[] parseViewBox(String text) {
-        double[] v = SvgScanner.numberList(text);
-        if (v == null || v.length != 4 || v[2] <= 0 || v[3] <= 0) {
+        double[] v = parseViewBoxValues(text);
+        if (v == null || v[2] == 0 || v[3] == 0) {
             return null;
         }
         return v;
+    }
+
+    /**
+     * Parses a viewBox attribute including zero extents, which represent an empty viewport.
+     * 빈 뷰포트를 나타내는 0 크기도 허용해 viewBox 특성을 읽는다.
+     * @param text the SVG attribute value / SVG 특성 값
+     * @return four numbers, or null if invalid / 숫자 네 개. 잘못됐으면 null
+     */
+    public static double[] parseViewBoxValues(String text) {
+        double[] values = SvgScanner.numberList(text);
+        return values == null || values.length != 4 || values[2] < 0 || values[3] < 0 ? null : values;
     }
 
     /**

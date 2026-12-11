@@ -73,6 +73,23 @@ public class DomBindingTest {
     }
 
     /**
+     * Checks viewBox reflection on retained base and animated rectangles.
+     * 보유한 기본·애니메이션 사각형에 viewBox가 반영되는지 확인한다.
+     */
+    public void testSvgViewBoxReflectsBothWays() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' viewBox='-4, 2, 30, 40'></svg>");
+        Check.equal("true", e.eval("var svg=document.getElementById('s'), box=svg.viewBox, b=box.baseVal, a=box.animVal;"
+                + "box instanceof SVGAnimatedRect && b instanceof DOMRect && a instanceof DOMRectReadOnly && !(a instanceof DOMRect)"
+                + " && svg.viewBox === box && box.baseVal === b && box.animVal === a"), "stable typed rectangle views");
+        Check.equal("-4|2|30|40|26|42", e.eval("[b.x,b.y,b.width,b.height,a.right,a.bottom].join('|')"), "initial numeric values and edges");
+        Check.equal("3 2 36 40|3|36|39", e.eval("b.x=3;b.width=36;[svg.getAttribute('viewBox'),a.x,a.width,b.right].join('|')"),
+                "base setters serialize the attribute and update the retained animVal");
+        Check.equal("2|4|0|8|2", e.eval("svg.setAttribute('viewBox','2 4 0 8');[b.x,b.y,b.width,a.height,a.right].join('|')"),
+                "explicit zero width is reflected");
+        Check.equal("0|0|0|0", e.eval("svg.removeAttribute('viewBox');[b.x,b.y,a.width,a.height].join('|')"), "removed values reset");
+    }
+
+    /**
      * P15-02: tree navigation and mutation.
      * <p>
      * P15-02: 트리 탐색과 변경.
