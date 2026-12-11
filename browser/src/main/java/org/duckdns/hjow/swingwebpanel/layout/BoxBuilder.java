@@ -1118,18 +1118,23 @@ final class BoxBuilder {
         for (RubyPairing.Segment segment : pairing.segments(element, depth)) {
             int count = segment.bases.size();
             int step = segment.spans ? count : 1;
+            boolean[] under = new boolean[segment.levels.size() + 1];
+            // 첫 수준은 자신의 초기 방향을 쓰고 이후의 alternate는 직전 수준과 반대로 둔다.
+            for (int i = 1; i < under.length; i++) {
+                CssValue position = styles.getStyle(segment.levels.get(i - 1).container).get(Prop.RUBY_POSITION);
+                under[i] = i > 1 && RubyLayout.hasKeyword(position, "alternate") ? !under[i - 1] : RubyLayout.hasKeyword(position, "under");
+            }
             // 분리 가능한 열마다 기반과 모든 대응 주석을 하나의 항목에 넣는다.
             for (int first = 0; first < count; first += step) {
                 List<LayoutBox[]> rows = new ArrayList<LayoutBox[]>();
                 rows.add(rubyRow(segment.bases, first, step, context.decoration(), depth + 1));
                 // 주석은 기반의 텍스트 장식을 물려받지 않고 자신의 스타일만 쓴다.
-                for (List<RubyPairing.Unit> level : segment.levels) {
-                    boolean spans = level.size() == 1 && level.get(0).element == null;
-                    rows.add(rubyRow(level, spans ? 0 : first, spans ? 1 : step, 0, depth + 1));
+                for (RubyPairing.Level level : segment.levels) {
+                    rows.add(rubyRow(level.units, level.spans() ? 0 : first, level.spans() ? 1 : step, 0, depth + 1));
                 }
                 LayoutBox group = new LayoutBox(LayoutBox.Type.ANONYMOUS_BLOCK, null, context.style());
                 group.inlineLevel = true;
-                group.ruby = new RubyLayout(group, rows);
+                group.ruby = new RubyLayout(group, rows, under);
                 context.addAtomic(group);
             }
         }

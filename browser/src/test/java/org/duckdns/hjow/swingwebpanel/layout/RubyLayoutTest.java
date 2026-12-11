@@ -1,8 +1,12 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
+import java.awt.image.BufferedImage;
+import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.render.RenderTestSupport;
+import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -38,7 +42,7 @@ public final class RubyLayoutTest {
 
     /** Checks explicit bases, successive annotation levels, and an anonymous annotation that spans a row. 명시적 기반, 연속 주석 수준, 여러 열을 덮는 익명 주석을 확인한다. */
     public void testExplicitLevelsAndSpan() {
-        LayoutResult result = LayoutTestSupport.layout("<ruby><rbc><rb id='b1'>AB</rb><rb id='b2'>CD</rb></rbc>\n"
+        LayoutResult result = LayoutTestSupport.layout("<ruby style='ruby-position:over'><rbc><rb id='b1'>AB</rb><rb id='b2'>CD</rb></rbc>\n"
                 + "<rt id='a1'>one</rt><rt id='a2'>two</rt>\n"
                 + "<rtc><rt id='c1'>1</rt><rt id='c2'>2</rt></rtc><rtc id='span'>all bases</rtc></ruby>", 400);
         LayoutBox base1 = LayoutTestSupport.box(result, "b1");
@@ -75,6 +79,62 @@ public final class RubyLayoutTest {
         Check.isTrue(center(lead) < center(emptyAnnotation), "a leading annotation has a separate anonymous base");
         Check.isTrue(center(second) < center(excess), "an excess annotation has a separate anonymous base");
         Check.isTrue(LayoutTestSupport.box(result, "bare").getX() > LayoutTestSupport.box(result, "after").getX(), "bases survive empty or missing annotations");
+    }
+
+    /** Checks the initial and combined alternate values and an explicitly positioned annotation container. 기본 및 조합 alternate 값과 명시적으로 위치를 정한 주석 컨테이너를 확인한다. */
+    public void testPositionAndAlternateLevels() {
+        LayoutResult result = LayoutTestSupport.layout("<p id='line'>x<ruby style='font-size:16px; ruby-position:alternate under'>"
+                + "<rb id='base'>B</rb><rt id='under'>U</rt>"
+                + "<rtc><rt id='over'>O</rt></rtc>"
+                + "<rtc style='ruby-position:over'><rt id='outer'>A</rt></rtc></ruby>"
+                + "<ruby><rb id='default-base'>N</rb><rt id='default-over'>O</rt><rtc><rt id='default-under'>U</rt></rtc></ruby></p>", 400);
+        LayoutBox base = LayoutTestSupport.box(result, "base");
+        LayoutBox over = LayoutTestSupport.box(result, "over");
+        LayoutBox under = LayoutTestSupport.box(result, "under");
+        LayoutBox outer = LayoutTestSupport.box(result, "outer");
+        paired(base, over);
+        paired(over, outer);
+        paired(under, base);
+        Check.isTrue(RubyLayout.hasKeyword(under.getStyle().get(Prop.RUBY_POSITION), "alternate"), "alternate survives the cascade");
+        Check.isTrue(RubyLayout.hasKeyword(under.getStyle().get(Prop.RUBY_POSITION), "under"), "under survives the cascade");
+        Node preceding = result.getRoot().getNode().getOwnerDocument().getElementById("line").getFirstChild();
+        Check.near(result.getBoxes(preceding).get(0).getBaseline(), base.getBaseline(), 0.01, "reading on either side preserves the surrounding baseline");
+        LayoutBox defaultBase = LayoutTestSupport.box(result, "default-base");
+        paired(defaultBase, LayoutTestSupport.box(result, "default-over"));
+        paired(LayoutTestSupport.box(result, "default-under"), defaultBase);
+    }
+
+    /** Checks line-over and line-under and the painted annotation in both vertical flows. 두 세로 쓰기 모드에서 줄 위·아래와 실제 그린 주석을 확인한다. */
+    public void testVerticalPositionAndPaint() {
+        // 세로 줄이 쌓이는 방향과 관계없이 주석은 글줄의 오른쪽과 왼쪽에 놓인다.
+        for (String mode : new String[] {"vertical-rl", "vertical-lr"}) {
+            RenderedPage page = RenderTestSupport.page("<div style='writing-mode:" + mode + ";width:150px;height:130px;font-size:24px'>"
+                    + "<ruby><rb id='base'>B</rb><rtc style='ruby-position:over'><rt id='over' style='background:#ff0000;color:transparent'>UP</rt></rtc>"
+                    + "<rtc style='ruby-position:under'><rt id='under' style='background:#0000ff;color:transparent'>DN</rt></rtc></ruby></div>",
+                    200, 150, null);
+            LayoutBox base = RenderTestSupport.box(page, "base");
+            LayoutBox over = RenderTestSupport.box(page, "over");
+            LayoutBox under = RenderTestSupport.box(page, "under");
+            Check.isTrue(center(over) > center(base), "line-over is physically right in " + mode);
+            Check.isTrue(center(under) < center(base), "line-under is physically left in " + mode);
+            Check.near(base.getY() + base.getHeight() / 2, over.getY() + over.getHeight() / 2, 0.01, "vertical inline centers match");
+            BufferedImage image = RenderTestSupport.paint(page, 200, 150);
+            Check.equal(0xff0000, RenderTestSupport.rgb(image, (int) center(over), (int) (over.getY() + over.getHeight() / 2)), "red over annotation is painted");
+            Check.equal(0x0000ff, RenderTestSupport.rgb(image, (int) center(under), (int) (under.getY() + under.getHeight() / 2)), "blue under annotation is painted");
+        }
+    }
+
+    /** Checks that glyphs on a real under annotation reach the renderer. 줄 아래쪽에 놓인 주석의 글자가 실제로 그려지는지 확인한다. */
+    public void testHorizontalAnnotationInk() {
+        RenderedPage page = RenderTestSupport.page("<ruby style='font-size:40px;ruby-position:under'>"
+                + "<rb id='b'>Base</rb><rt id='reading'>READ</rt></ruby>", 200, 150, null);
+        LayoutBox base = RenderTestSupport.box(page, "b");
+        LayoutBox reading = RenderTestSupport.box(page, "reading");
+        Check.isTrue(reading.getY() >= base.getY() + base.getHeight() - 0.01, "under annotation is entirely below the base");
+        BufferedImage image = RenderTestSupport.paint(page, 200, 150);
+        Check.isTrue(RenderTestSupport.ink(image, (int) Math.floor(reading.getX()), (int) Math.ceil(reading.getY()),
+                (int) Math.ceil(reading.getX() + reading.getWidth()), (int) Math.ceil(reading.getY() + reading.getHeight())) > 0,
+                "the pixels of the reading's glyphs appear below the base");
     }
 
     /**

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-f3-a 루비 주석의 방향과 그리기 (2026-12-11) ===
+현재 작업 번호: P22-16-f3-a 완료.
+완료한 내용: 루비의 over, under, alternate와 조합 값을 상속하고 수준 컨테이너별로 적용한다. 가로 기준선은 기반에 맞추고 vertical-rl과 vertical-lr의 주석을 줄 위·아래 방향으로 그린다.
+변경 파일: Prop, PropertyTable, PropertyRegistry, BoxBuilder, RubyPairing, RubyLayout, PaintWalker, RubyLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 이전 배포 JAR에서 새 사례 3건 실패. 수정 후 JDK 6u45 컴파일, JRE 6u45 루비·인라인·세로쓰기·다단·선택 및 그리기 회귀 128건 통과, sourcecheck 8개 파일 위반 0건. Maven 브라우저 패키징 및 필터 검증에서 루비 6건 통과.
+미해결 사항: 루비의 줄 분리·내부 공백과 inter-character·병합·정렬·숨김·양방향 세부 규칙.
+다음 작업 번호: P22-16-f3-b.
+
 === P22-16-f2 HTML 루비 기반과 주석 대응 (2026-12-11) ===
 현재 작업 번호: P22-16-f2 완료.
 완료한 내용: 암시적·명시적 기반에 주석을 순서대로 대응시키고 별도 주석 수준, 걸친 주석 및 빈 열을 처리했다. 실제 인라인 배치에서 기반의 기준선과 원래 텍스트 노드·위치를 유지한다.
@@ -2259,6 +2267,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-f3-a · 루비 주석 방향과 그리기
+
+`ruby-position`의 `over`·`under`·`alternate`를 기반 기준선 기준으로 배치한다. `vertical-rl`과 `vertical-lr` 모두 주석의 배경을 지정된 쪽에 그리고, 가로 주석의 글리프가 기반 아래에 실제로 그려지는지 JRE 6에서 검증했다.
 
 ### 2026-12-11 · P22-16-f2 · 루비 기반과 주석 대응
 

@@ -847,6 +847,9 @@ public final class PaintWalker {
                 line(c);
             } else if (t == LayoutBox.Type.MARKER) {
                 v.content(c);
+            } else if (parent.ruby != null && t == LayoutBox.Type.INLINE_BLOCK && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext) {
+                // 루비의 명시적 기반과 주석 상자를 배경 및 콘텐츠와 함께 그린다.
+                atomic(c);
             } else if ((c.flexItem || c.gridItem) && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext) {
                 // 플렉스 항목은 inline-block 처럼 통째로 그린다(순서는 order 를 반영한 자식 순서).
                 atomic(c);
@@ -890,7 +893,7 @@ public final class PaintWalker {
             LayoutBox.Type t = c.type;
             if (t == LayoutBox.Type.TEXT || t == LayoutBox.Type.MARKER) {
                 v.content(c);
-            } else if ((t == LayoutBox.Type.INLINE_BLOCK || t == LayoutBox.Type.REPLACED || t == LayoutBox.Type.TABLE)
+            } else if ((c.ruby != null || t == LayoutBox.Type.INLINE_BLOCK || t == LayoutBox.Type.REPLACED || t == LayoutBox.Type.TABLE)
                     && c.posKind == LayoutBox.POS_STATIC
                     && !c.stackingContext) {
                 atomic(c);

@@ -444,5 +444,7 @@ final class PropertyTable {
         // 논리 contain-intrinsic 크기(CSS Box Sizing 4 5.2 절, id 316~317): 쓰기 모드에 따라 contain-intrinsic-width/height 에 쓴다
         {"contain-intrinsic-inline-size", "", "none", "none | <length [0,inf]> | auto [ none | <length [0,inf]> ]", ""},
         {"contain-intrinsic-block-size", "", "none", "none | <length [0,inf]> | auto [ none | <length [0,inf]> ]", ""},
+        // CSS 루비 배치 1: 주석 수준을 놓을 방향을 상속한다.
+        {"ruby-position", "i", "alternate", "[ alternate || [ over | under ] ]", ""},
     };
 }

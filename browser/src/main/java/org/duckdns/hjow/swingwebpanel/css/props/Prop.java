@@ -653,7 +653,9 @@ public final class Prop {
     public static final int CONTAIN_INTRINSIC_INLINE_SIZE = 316;
     /** Property id of <code>contain-intrinsic-block-size</code> (a logical longhand). <code>contain-intrinsic-block-size</code> 속성의 id(논리 개별 속성). */
     public static final int CONTAIN_INTRINSIC_BLOCK_SIZE = 317;
+    /** Property id of <code>ruby-position</code> (CSS Ruby Layout 1 section 4.1). <code>ruby-position</code> 속성의 id(CSS Ruby Layout 1 4.1절). */
+    public static final int RUBY_POSITION = 318;
 
     /** Number of longhand properties; ids run from 1 to COUNT. / 개별 속성의 수. id 는 1 부터 COUNT 까지이다. */
-    public static final int COUNT = 317;
+    public static final int COUNT = 318;
 }

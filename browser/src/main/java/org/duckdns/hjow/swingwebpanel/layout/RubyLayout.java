@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.css.values.CssList;
+import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
 
 /**
  * Measures and places a group of paired ruby columns in the surrounding inline flow.
@@ -8,17 +10,35 @@ import java.util.List;
  */
 final class RubyLayout {
 
-    /** The base row followed by the annotation rows, nearest first. 기반 수준에 이어 가까운 순서로 배치하는 주석 수준 목록. */
-    private final List<LayoutBox[]> rows;
+    /** The base and annotation rows in line-over to line-under order. 줄 위쪽에서 아래쪽 순서로 정렬된 기반 및 주석 수준. */
+    private final LayoutBox[][] rows;
+    /** The index of the base row in layout order. 배치 순서에서 기반 수준의 위치. */
+    private final int baseRow;
 
     /**
      * Attaches the content boxes so the regular layout and paint walks can reach their original nodes.
      * 일반 배치 및 그리기 과정에서 원래 노드를 찾을 수 있도록 내용 상자를 붙인다.
      * @param group the parent box / 부모 상자
      * @param rows boxes by row and column / 수준 및 열별 상자
+     * @param under whether each level is on the line-under side / 각 수준이 줄 아래쪽에 놓이는지 여부
      */
-    RubyLayout(LayoutBox group, List<LayoutBox[]> rows) {
-        this.rows = rows;
+    RubyLayout(LayoutBox group, List<LayoutBox[]> rows, boolean[] under) {
+        int overCount = 0;
+        // 기반 위에 놓일 주석 수준의 수가 배치 순서에서 기반의 위치가 된다.
+        for (int i = 1; i < under.length; i++) {
+            if (!under[i]) {
+                overCount++;
+            }
+        }
+        baseRow = overCount;
+        this.rows = new LayoutBox[rows.size()][];
+        this.rows[baseRow] = rows.get(0);
+        int over = baseRow - 1;
+        int below = baseRow + 1;
+        // 같은 쪽에 놓이는 수준은 기반에서 바깥쪽으로 차례로 쌓는다.
+        for (int i = 1; i < rows.size(); i++) {
+            this.rows[under[i] ? below++ : over--] = rows.get(i);
+        }
         // 기반을 먼저 붙인 다음 각 주석 수준을 붙인다.
         for (LayoutBox[] row : rows) {
             // 대응하는 내용이 없는 열에는 그릴 상자가 없다.
@@ -31,13 +51,32 @@ final class RubyLayout {
     }
 
     /**
+     * Checks a keyword of the possibly combined ruby-position value. 조합일 수 있는 ruby-position 값의 키워드를 확인한다.
+     * @param value the computed value / 계산한 값
+     * @param keyword the keyword to find / 찾을 키워드
+     * @return whether the value contains the keyword / 값에 해당 키워드가 있는지 여부
+     */
+    static boolean hasKeyword(CssValue value, String keyword) {
+        if (value instanceof CssList) {
+            // 조합 값에서 지정된 키워드를 찾는다.
+            for (CssValue item : ((CssList) value).getItems()) {
+                if (item.isKeyword(keyword)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return value != null && value.isKeyword(keyword);
+    }
+
+    /**
      * Computes column boundaries using each column's widest box and any spanning annotations.
      * 각 열의 가장 넓은 상자와 여러 열에 걸친 주석의 너비로 열 경계를 계산한다.
      * @param layouter the block layouter / 블록 배치기
      * @return the column boundaries including the total width / 전체 너비를 포함하는 열 경계
      */
     private double[] boundaries(BlockLayouter layouter) {
-        int count = rows.get(0).length;
+        int count = rows[baseRow].length;
         double[] positions = new double[count + 1];
         double spanWidth = 0;
         // 한 열의 너비는 대응하는 기반과 주석 중 가장 넓은 상자의 너비이다.
@@ -99,9 +138,9 @@ final class RubyLayout {
         int count = positions.length - 1;
         group.width = positions[count];
         double top = 0;
-        // 먼저 바깥쪽에 있는 주석부터 배치한 뒤 마지막에 기반을 놓는다.
-        for (int level = rows.size() - 1; level >= 0; level--) {
-            LayoutBox[] row = rows.get(level);
+        // 줄 위쪽 주석, 기반, 줄 아래쪽 주석 순서로 배치한다.
+        for (int level = 0; level < rows.length; level++) {
+            LayoutBox[] row = rows[level];
             double above = 0;
             double below = 0;
             // 수준 안의 상자를 재고 같은 기준선 위·아래에 필요한 최대 공간을 구한다.
@@ -127,11 +166,17 @@ final class RubyLayout {
                     box.ly = baseline - box.baseline;
                 }
             }
-            if (level == 0) {
+            if (level == baseRow) {
                 group.baseline = baseline;
             }
             top = baseline + below;
         }
         group.height = top;
+        if (group.frame == Css.FRAME_VLR) {
+            // vertical-lr의 자식 상자 변환은 블록 시작(왼쪽)이 원점이지만 루비의 줄 위쪽은 오른쪽이다.
+            for (LayoutBox box : group.children) {
+                box.ly = top - box.ly - box.height;
+            }
+        }
     }
 }

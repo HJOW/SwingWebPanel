@@ -34,12 +34,39 @@ final class RubyPairing {
         }
     }
 
+    /** The annotation container and its units. 주석 컨테이너와 그 주석 단위. */
+    static final class Level {
+        /** The real container, or the owner of an anonymous container. 명시적 컨테이너 또는 익명 컨테이너의 부모 요소. */
+        final Element container;
+        /** Annotations in their source order. 원본 순서의 주석 단위. */
+        final List<Unit> units;
+
+        /**
+         * Records a level and its source. 주석 수준과 그 원본을 기록한다.
+         * @param container the element supplying its style / 스타일을 제공하는 요소
+         * @param units annotations in this level / 이 수준의 주석 단위
+         */
+        Level(Element container, List<Unit> units) {
+            this.container = container;
+            this.units = units;
+        }
+
+        /**
+         * Tells whether this level consists of an anonymous annotation covering the whole segment.
+         * 이 수준이 세그먼트 전체를 덮는 익명 주석 하나로 구성되는지 알려 준다.
+         * @return true for a spanning level / 걸친 주석 수준이면 true
+         */
+        boolean spans() {
+            return units.size() == 1 && units.get(0).element == null;
+        }
+    }
+
     /** Bases and successive annotation levels paired by their ordinal within a segment. 세그먼트에서 순서로 대응하는 기반과 여러 주석 수준. */
     static final class Segment {
         /** The ordered bases, including anonymous empty bases for excess annotations. 기반 순서. 남는 주석에 대응하는 익명 빈 기반을 포함한다. */
         final List<Unit> bases = new ArrayList<Unit>();
         /** The annotation rows, each with a unit per column or a single spanning unit. 열당 하나의 주석 또는 여러 열을 덮는 주석 하나가 있는 수준 목록. */
-        final List<List<Unit>> levels = new ArrayList<List<Unit>>();
+        final List<Level> levels = new ArrayList<Level>();
         /** Whether any annotation in this segment covers all of its bases. 세그먼트의 모든 기반에 걸친 주석이 있는지 여부. */
         boolean spans;
 
@@ -47,9 +74,9 @@ final class RubyPairing {
         void pair() {
             int count = bases.size();
             // 기반보다 주석이 많을 때 대응할 수 있도록 가장 긴 수준의 길이까지 확보한다.
-            for (List<Unit> level : levels) {
-                count = Math.max(count, level.size());
-                spans |= level.size() == 1 && level.get(0).element == null;
+            for (Level level : levels) {
+                count = Math.max(count, level.units.size());
+                spans |= level.spans();
             }
             // 원본 기반이 부족한 열은 익명 빈 기반으로 남긴다.
             while (bases.size() < count) {
@@ -87,14 +114,14 @@ final class RubyPairing {
             if ("ruby-text".equals(role)) {
                 if (annotations == null) {
                     annotations = new ArrayList<Unit>();
-                    segment.levels.add(annotations);
+                    segment.levels.add(new Level(ruby, annotations));
                 }
                 annotations.add(unit);
                 continue;
             }
             annotations = null;
             if ("ruby-text-container".equals(role)) {
-                segment.levels.add(units(unit.element, depth + 1));
+                segment.levels.add(new Level(unit.element, units(unit.element, depth + 1)));
                 continue;
             }
             // 주석 다음의 기반, 명시적 기반 컨테이너, 또는 명시적 기반 컨테이너 다음의 기반은 새 세그먼트를 시작한다.

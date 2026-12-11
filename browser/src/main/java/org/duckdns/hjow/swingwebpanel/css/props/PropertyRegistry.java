@@ -156,7 +156,7 @@ public final class PropertyRegistry implements GrammarRegistry {
             "-webkit-box-orient", "-webkit-box-flex", "-webkit-font-smoothing",
             "-moz-osx-font-smoothing", "-webkit-text-size-adjust", "-moz-text-size-adjust", "-ms-text-size-adjust", "text-size-adjust",
             "-webkit-tap-highlight-color", "-webkit-overflow-scrolling", "-ms-overflow-style", "-webkit-print-color-adjust", "grid-area", "grid-row", "grid-column",
-            "grid-template", "grid", "grid-auto-position", "zoom", "ruby-position", "ruby-align", "dominant-baseline",
+            "grid-template", "grid", "grid-auto-position", "zoom", "ruby-align", "dominant-baseline",
             "alignment-baseline", "baseline-shift", "vector-effect", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
             "stroke-dasharray", "stroke-dashoffset", "stroke-opacity", "fill-opacity", "fill-rule", "stop-color", "stop-opacity",
             "marker", "marker-start", "marker-mid", "marker-end", "paint-order", "shape-rendering", "text-anchor", "color-interpolation",
