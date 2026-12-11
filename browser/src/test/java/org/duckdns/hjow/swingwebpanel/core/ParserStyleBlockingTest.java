@@ -137,6 +137,66 @@ public class ParserStyleBlockingTest {
         return rgb[0];
     }
 
+    /** Consumes the same pending no-store stylesheet response when a parser script waits for linked CSS.
+     * 파서 스크립트가 연결 CSS를 기다릴 때 진행 중인 동일 no-store 스타일 응답을 소비한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testPreloadedStyleJoinsParserWait() throws Exception {
+        final Fixture fixture = new Fixture();
+        try {
+            fixture.server.route("/warm.css", new TestHttpServer.Handler() {
+                /** Holds one CSS response while the parser encounters the consumer. / 파서가 소비자를 만날 때까지 CSS 응답 하나를 보류한다.
+                 * @param request incoming request / 들어온 요청
+                 * @return cache-disabled CSS / HTTP 캐시를 비활성화한 CSS
+                 * @throws Exception if interrupted / 인터럽트되면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    fixture.entered.countDown();
+                    fixture.release.await(20, TimeUnit.SECONDS);
+                    return TestHttpServer.Response.ok("text/css", "#probe{width:177px}")
+                            .header("Cache-Control", "no-store");
+                }
+            });
+            fixture.open("<!doctype html><link rel=preload as=style href=/warm.css type='text/css' crossorigin>"
+                    + "<link rel=preload as=style href=/wrong.css type='image/png'>"
+                    + "<script>sessionStorage.setItem('early','yes');</script>"
+                    + "<link rel=stylesheet href=/warm.css crossorigin><div id=probe></div>"
+                    + "<script>sessionStorage.setItem('w',getComputedStyle(document.getElementById('probe')).width);</script>");
+            Check.isTrue(fixture.entered.await(10, TimeUnit.SECONDS), "parser discovered the preload");
+            awaitValue(fixture.panel, "early", "yes");
+            Check.isNull(value(fixture.panel, "w"), "the preload by itself does not apply the CSS");
+            fixture.release.countDown();
+            awaitValue(fixture.panel, "w", "177px");
+            Check.equal(1, fixture.server.count("/warm.css"), "stylesheet uses the pending preload");
+            Check.equal(0, fixture.server.count("/wrong.css"), "unsupported style type is skipped");
+        } finally {
+            fixture.close();
+        }
+    }
+
+    /** Checks that a denied CORS preload cannot apply to a matching style link. / CORS를 거부당한 선행 시트가 일치하는 스타일 링크에 적용되지 않는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDeniedCorsStylePreloadRemainsFailed() throws Exception {
+        Fixture fixture = new Fixture();
+        TestHttpServer remote = new TestHttpServer();
+        try {
+            remote.routeFixed("/denied.css", TestHttpServer.Response.ok("text/css", "#probe{width:177px}")
+                    .header("Cache-Control", "no-store"));
+            remote.start();
+            String href = remote.url("/denied.css");
+            fixture.open("<!doctype html><link id=l rel=preload as=style crossorigin href='" + href + "'>"
+                    + "<script>document.getElementById('l').addEventListener('error',function(e){"
+                    + "sessionStorage.setItem('cors',String(e.isTrusted));});</script>"
+                    + "<style>#probe{width:81px}</style><link rel=stylesheet crossorigin href='" + href + "'>"
+                    + "<div id=probe></div><script>sessionStorage.setItem('w',getComputedStyle(document.getElementById('probe')).width);</script>");
+            awaitValue(fixture.panel, "w", "81px");
+            awaitValue(fixture.panel, "cors", "true");
+            Check.equal(1, remote.count("/denied.css"), "denied response is shared with the matching style consumer");
+            Check.notNull(remote.last("/denied.css").header("Origin"), "stylesheet request uses CORS");
+        } finally {
+            fixture.close();
+            remote.stop();
+        }
+    }
+
     /** A classic external and then inline script wait for nested CSS imports and see their layout. / 일반 외부·후속 인라인 스크립트가 중첩 CSS import를 기다리고 그 배치를 본다.
      * @throws Exception on failure / 실패 시 */
     public void testClassicAndInlineWaitForImport() throws Exception {

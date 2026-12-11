@@ -109,15 +109,17 @@ public final class DocumentStyleSheets {
                 }
                 StyleSheetLoader scoped = scope(loader, e);
                 String abs = linkAddress(e, base);
+                String originMode = e.getAttribute("crossorigin");
+                String sourceKey = abs == null || originMode == null ? abs : abs + " crossorigin=" + originMode;
                 StyleSheet s;
-                if (prev != null && abs != null && abs.equals(prev.getSourceKey())) {
-                    // 주소가 같고 이미 읽은 시트이면 그대로 쓰되 대기 중이던 가져오기를 읽는다.
+                if (prev != null && sourceKey != null && sourceKey.equals(prev.getSourceKey())) {
+                    // 같은 주소와 요청 모드의 읽은 시트는 유지하며 대기 중이던 가져오기를 읽는다.
                     s = prev;
                     s.resolvePendingImports(scoped, diag);
                 } else {
                     s = loadLink(e, base, scoped, diag, quirks);
                     if (s != null) {
-                        s.setSourceKey(abs);
+                        s.setSourceKey(sourceKey);
                     }
                 }
                 if (s != null) {

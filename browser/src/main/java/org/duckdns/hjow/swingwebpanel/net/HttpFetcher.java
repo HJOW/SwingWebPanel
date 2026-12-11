@@ -883,6 +883,7 @@ public class HttpFetcher {
         case IMAGE_CORS:
             return "image/*,*/*;q=0.8";
         case STYLESHEET:
+        case STYLESHEET_CORS:
             return "text/css,*/*;q=0.1";
         case AUDIO:
             return "audio/*,*/*;q=0.5";

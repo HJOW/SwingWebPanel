@@ -344,4 +344,79 @@ public class WebFontIntegrationTest {
             fontServer.stop();
         }
     }
+
+    /** A font preload with anonymous CORS matches an actual CSS font and its no-store response is consumed once.
+     * 익명 CORS 선행 요청이 실제 CSS 글꼴과 일치하고 no-store 응답을 한 번 소비한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAnonymousFontPreloadFeedsCssFont() throws Exception {
+        byte[] ttf = jreFont();
+        if (ttf == null) {
+            Check.skip("the JRE has no lib/fonts/LucidaSansRegular.ttf");
+            return;
+        }
+        Font web = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(ttf)).deriveFont(20f);
+        double webWidth = web.getStringBounds(TEXT, new FontRenderContext(null, true, true)).getWidth();
+        TestHttpServer pageServer = new TestHttpServer();
+        TestHttpServer fontServer = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            fontServer.routeFixed("/warm.ttf", new TestHttpServer.Response(200).bytes("font/ttf", ttf)
+                    .header("Access-Control-Allow-Origin", "*").header("Cache-Control", "no-store"));
+            fontServer.start();
+            String fontUrl = fontServer.url("/warm.ttf");
+            String probe = page("url(" + fontUrl + ")");
+            String link = "<link rel=preload as=font type=font/ttf crossorigin href='" + fontUrl + "'>";
+            pageServer.routeFixed("/page", TestHttpServer.Response.html(probe.replace("<head>", "<head>" + link)));
+            pageServer.start();
+            panel.setPage(pageServer.url("/page"));
+            awaitWidth(panel, webWidth, "font from the preload is used for layout");
+            Check.equal(1, fontServer.count("/warm.ttf"), "anonymous CSS request consumes the preloaded bytes");
+            Check.notNull(fontServer.last("/warm.ttf").header("Origin"), "cross-origin preload sends Origin");
+            Check.isNull(fontServer.last("/warm.ttf").header("Cookie"), "anonymous cross-origin font has no cookies");
+        } finally {
+            panel.dispose();
+            pageServer.stop();
+            fontServer.stop();
+        }
+    }
+
+    /** A font preload without a CORS attribute is a different mode from the CSS font request.
+     * CORS 속성이 없는 글꼴 선행 요청은 CSS 글꼴 요청과 다른 모드다.
+     * @throws Exception on failure / 실패 시 */
+    public void testFontPreloadWithoutCorsCannotSatisfyCssFont() throws Exception {
+        byte[] ttf = jreFont();
+        if (ttf == null) {
+            Check.skip("the JRE has no lib/fonts/LucidaSansRegular.ttf");
+            return;
+        }
+        Font web = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(ttf)).deriveFont(20f);
+        double webWidth = web.getStringBounds(TEXT, new FontRenderContext(null, true, true)).getWidth();
+        TestHttpServer pageServer = new TestHttpServer();
+        TestHttpServer fontServer = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            fontServer.routeFixed("/variant.ttf", new TestHttpServer.Response(200).bytes("font/ttf", ttf)
+                    .header("Access-Control-Allow-Origin", "*").header("Cache-Control", "no-store"));
+            fontServer.start();
+            String url = fontServer.url("/variant.ttf");
+            String html = page("url(" + url + ")").replace("<head>", "<head><link rel=preload as=font href='" + url + "'>");
+            pageServer.routeFixed("/page", TestHttpServer.Response.html(html));
+            pageServer.start();
+            panel.setPage(pageServer.url("/page"));
+            awaitWidth(panel, webWidth, "CSS loads the font independently");
+            Check.equal(2, fontServer.count("/variant.ttf"), "one no-CORS preload and one CORS consumer");
+            int withOrigin = 0;
+            // 두 요청 중 CSS 소비 요청에만 Origin이 있는지 센다.
+            for (TestHttpServer.Request request : fontServer.requests()) {
+                if (request.header("Origin") != null) {
+                    withOrigin++;
+                }
+            }
+            Check.equal(1, withOrigin, "only the normal CSS request carries Origin");
+        } finally {
+            panel.dispose();
+            pageServer.stop();
+            fontServer.stop();
+        }
+    }
 }

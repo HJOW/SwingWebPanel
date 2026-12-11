@@ -50,7 +50,7 @@ public final class OriginPolicy {
      */
     public static boolean requiresCors(RequestPurpose purpose) {
         return purpose == RequestPurpose.XHR || purpose == RequestPurpose.FONT || purpose == RequestPurpose.MODULE
-                || purpose == RequestPurpose.IMAGE_CORS || purpose == RequestPurpose.PREFETCH_CORS;
+                || purpose == RequestPurpose.IMAGE_CORS || purpose == RequestPurpose.STYLESHEET_CORS || purpose == RequestPurpose.PREFETCH_CORS;
     }
 
     /**

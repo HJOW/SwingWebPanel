@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.content.ContentType;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
@@ -146,24 +147,56 @@ final class PageLinkPreloads {
         }
     }
 
-    /** Resolves the image destination and its selected request variant. / 이미지 목적과 선택한 요청 변형을 해석한다.
+    /** Resolves the requested destination and its selected request variant. / 요청 목적과 선택한 요청 변형을 해석한다.
      * @param element connected declaration / 연결된 선언
      * @return typed resource request or null / 목적별 리소스 요청 또는 null */
     private ResourceRequest requestFor(Element element) {
         if (element.getOwnerDocument() != document || !element.isConnected() || !ExternalLink.hasRelation(element, "preload")
-                || !"image".equalsIgnoreCase(element.getAttribute("as")) || !ExternalLink.matchesMedia(element, media)) {
+                || !ExternalLink.matchesMedia(element, media)) {
             return null;
         }
         // 무결성 비교가 연결되기 전에는 검증을 선언한 링크를 선행 캐시에 넣지 않는다.
         String integrity = element.getAttribute("integrity");
-        String mime = element.getAttribute("type");
-        if (integrity != null && integrity.trim().length() != 0 || mime != null && mime.trim().length() != 0 && !ImageDecoders.isSupportedMime(mime)) {
+        if (integrity != null && integrity.trim().length() != 0) {
             return null;
         }
-        ImageSelection.Choice choice = ImageSelection.selectSourceSet(element.getAttribute("href"), element.getAttribute("imagesrcset"),
-                element.getAttribute("imagesizes"), media);
-        String url = choice == null ? null : ExternalLink.address(choice.getUrl(), document.getBaseUri());
-        return url != null && SchemePolicy.isFetchAllowed(url) ? resources.imageRequest(url, ExternalLink.cors(element)) : null;
+        String destination = element.getAttribute("as");
+        String type = element.getAttribute("type");
+        String mime = ContentType.mimeOf(type);
+        boolean unspecified = type == null || type.trim().length() == 0;
+        String href = element.getAttribute("href");
+        if ("image".equalsIgnoreCase(destination)) {
+            if (!unspecified && !ImageDecoders.isSupportedMime(mime)) {
+                return null;
+            }
+            ImageSelection.Choice choice = ImageSelection.selectSourceSet(href, element.getAttribute("imagesrcset"),
+                    element.getAttribute("imagesizes"), media);
+            href = choice == null ? null : choice.getUrl();
+        }
+        String url = ExternalLink.address(href, document.getBaseUri());
+        if (url == null || !SchemePolicy.isFetchAllowed(url)) {
+            return null;
+        }
+        String cors = ExternalLink.cors(element);
+        if ("image".equalsIgnoreCase(destination)) {
+            return resources.imageRequest(url, cors);
+        }
+        if ("style".equalsIgnoreCase(destination) && (unspecified || "text/css".equals(mime))) {
+            return resources.stylesheetRequest(url, cors);
+        }
+        if ("font".equalsIgnoreCase(destination) && (unspecified || fontType(mime))) {
+            return resources.fontRequest(url, cors);
+        }
+        return null;
+    }
+
+    /** Recognizes font types the CSS font loader can use. / CSS 글꼴 로더에서 사용할 수 있는 글꼴 타입을 확인한다.
+     * @param mime normalized MIME type / 정규화한 MIME 타입
+     * @return true for a supported font container / 지원하는 글꼴 컨테이너면 true */
+    private static boolean fontType(String mime) {
+        return "font/ttf".equals(mime) || "font/otf".equals(mime) || "font/sfnt".equals(mime)
+                || "font/woff".equals(mime) || "font/woff2".equals(mime) || "application/font-sfnt".equals(mime)
+                || "application/font-woff".equals(mime) || "application/x-font-ttf".equals(mime) || "application/x-font-opentype".equals(mime);
     }
 
     /** Queues a link event without reentering the renderer from a script callback. / 스크립트 콜백이 렌더러에 재진입하지 않도록 링크 이벤트를 예약한다.

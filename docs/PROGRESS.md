@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-16-c2b 스타일시트와 글꼴 선행 요청 (2026-12-12) ===
+현재 작업 번호: P35-16-c2b 및 P35-16-c2 완료.
+완료한 내용: 스타일시트와 글꼴이 목적·CORS·자격 증명이 일치하는 선행 응답을 소비한다. 파서 차단 스타일은 진행 중인 요청을 기다리고 스타일 링크의 CORS 거부와 모드 변경을 반영한다. 익명 CORS로 선행한 웹 글꼴을 CSS 글꼴 요청에서 재사용한다.
+변경 파일: PageResources, PagePresentation, PageLinkPreloads, DocumentStyleSheets, HTTP 요청 목적·CORS, ParserStyleBlockingTest, WebFontIntegrationTest와 관련 문서.
+검증 결과: JDK/JRE 6u45에서 파서 스타일 11건, 웹 글꼴 6건, 이미지 선행 3건, CSSOM 8건, 스타일시트 16건, XML 스타일시트 2건, HTTP 캐시 17건과 Java 소스 규칙 9개 파일 통과.
+미해결 사항: 스크립트·Fetch·트랙의 소비, 응답 헤더와 링크의 DOM 속성, 무결성.
+다음 작업 번호: P35-16-c3a.
+
 === P35-16-c2a 문서별 preload 캐시와 반응형 이미지 (2026-12-12) ===
 현재 작업 번호: P35-16-c2a 완료.
 완료한 내용: 선행 응답을 문서에서 목적과 요청 모드별로 보관하고 일치한 첫 소비가 사용한다. 파서 및 동적으로 연결된 이미지 링크는 타입·미디어·반응형 크기와 CORS를 거친다. 시작 태그의 일부 속성만으로 일반 이미지가 임시 후보를 요청하던 동작을 고쳤다.
@@ -3603,6 +3611,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-16-c2b 스타일시트와 글꼴 선행 요청
+
+- [WHATWG HTML §4.6.8.20](https://html.spec.whatwg.org/multipage/links.html#link-type-preload)의 2026-12-12 조회본과 [CSSOM Working Draft 2021-08-26 §6.3.1](https://www.w3.org/TR/2021/WD-cssom-1-20210826/#fetching-css-style-sheets)을 참고했다. CSSOM은 `tools/webfetch` 및 JRE 25로 2026-12-12 조회했다.
+- 실제 JDK/JRE 6u45에서 파서 스타일 11건, 웹 글꼴 6건, CSSOM 8건과 관련 회귀를 통과했다. 대기 중인 no-store 스타일·글꼴 응답의 실측 요청 수, CSS 적용과 레이아웃, CORS 실패 재사용, CSS 글꼴과 다른 모드의 선행 요청을 확인했다.
+- 다음은 P35-16-c3a이다.
 
 ### 2026-12-12 · P35-16-c2a 문서별 preload 캐시와 반응형 이미지
 

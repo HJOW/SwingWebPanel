@@ -43,6 +43,8 @@ public enum RequestPurpose {
      * 스타일시트.
      */
     STYLESHEET,
+    /** A stylesheet requested with a CORS settings attribute. / CORS 설정 속성으로 요청한 스타일시트. */
+    STYLESHEET_CORS,
     /**
      * An image.
      * <p>
@@ -69,6 +71,8 @@ public enum RequestPurpose {
      * 웹 글꼴(교차 오리진은 CORS 필요).
      */
     FONT,
+    /** A font preload without CORS settings. / CORS 설정이 없는 글꼴 선행 요청. */
+    FONT_NO_CORS,
     /**
      * XMLHttpRequest or fetch (CORS mode).
      * <p>

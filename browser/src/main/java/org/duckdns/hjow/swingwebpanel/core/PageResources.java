@@ -371,7 +371,16 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @throws IOException while pending or on failure / 대기 또는 실패 시
      */
     public LoadedStyleSheet load(String absoluteUrl) throws IOException {
-        Entry state = entry(absoluteUrl, true);
+        return loadStyleSheet(absoluteUrl, null);
+    }
+
+    /** Returns a stylesheet using the owner link's CORS settings. / 소유 링크의 CORS 설정으로 스타일시트를 반환한다.
+     * @param absoluteUrl stylesheet address / 스타일시트 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @return loaded stylesheet / 읽은 스타일시트
+     * @throws IOException while pending or on failure / 대기 또는 실패 시 */
+    LoadedStyleSheet loadStyleSheet(String absoluteUrl, String cors) throws IOException {
+        Entry state = entry(absoluteUrl, true, false, cors);
         LoadedStyleSheet sheet = state.sheet;
         if (sheet != null) {
             return sheet;
@@ -385,12 +394,13 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * <p>로더 스레드에서 파서를 막는 스타일시트 하나를 기다린다. JS 비활성화는 이 대기만 취소하며 페이지 폐기는 네트워크 리소스도 취소한다.
      * EDT와 확정 뒤 문서 렌더링은 이 메서드를 사용하지 않는다.
      * @param absoluteUrl stylesheet address / 스타일시트 주소
+     * @param cors CORS mode inherited from the link, or null / 링크에서 가져온 CORS 모드 또는 null
      * @param waiter script cancellation token / 스크립트 취소 토큰
      * @return completed stylesheet / 완료된 스타일시트
      * @throws IOException on failure, cancellation or interruption / 실패·취소·인터럽트 시
      */
-    synchronized LoadedStyleSheet awaitStyleSheet(String absoluteUrl, CancelToken waiter) throws IOException {
-        Entry state = entry(absoluteUrl, true);
+    synchronized LoadedStyleSheet awaitStyleSheet(String absoluteUrl, String cors, CancelToken waiter) throws IOException {
+        Entry state = entry(absoluteUrl, true, false, cors);
         // CSS 완료 또는 페이지/스크립트 취소까지 기다리되 취소 토큰은 짧은 간격으로 다시 확인한다.
         while (state.sheet == null && state.error == null && !cancel.isCancelled() && !waiter.isCancelled()) {
             try {
@@ -437,18 +447,18 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @param url resource address / 리소스 주소
      * @param stylesheet whether it is a stylesheet / 스타일시트 여부
      * @param font whether it is a web font (then stylesheet is false) / 웹 글꼴 여부(그러면 stylesheet 는 false)
-     * @param cors the CORS mode of an image or null / 이미지의 CORS 모드 또는 null
+     * @param cors image or stylesheet CORS mode or null / 이미지 또는 스타일시트의 CORS 모드 또는 null
      * @return state / 상태
      */
     private synchronized Entry entry(final String url, final boolean stylesheet, final boolean font, final String cors) {
-        String key = font ? "font:" + url : (stylesheet ? "css:" + url : imageKey(url, cors));
+        String key = font ? "font:" + url : stylesheet ? "css:" + cors + ":" + url : imageKey(url, cors);
         Entry state = entries.get(key);
         if (state != null) {
             return state;
         }
         state = new Entry();
-        // crossorigin 속성이 있는 요소의 이미지는 CORS 모드로 가져온다.
-        if (!font && !stylesheet) {
+        // crossorigin 속성이 있는 이미지와 스타일시트는 모드를 보관한다.
+        if (!font) {
             state.cors = cors;
         }
         if (cancel.isCancelled() || url == null || entries.size() >= MAX_ENTRIES) {
@@ -499,9 +509,9 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
             if (crossOriginFont && pageUrl != null && pageUrl.startsWith("classpath:")) {
                 throw new IOException("web fonts of a class path page must come from the class path: " + url);
             }
-            String cors = font || stylesheet ? null : target.cors;
-            ResourceRequest request = font ? pageRequest(url, RequestPurpose.FONT).setSameOriginCredentialsOnly(true)
-                    : stylesheet ? pageRequest(url, RequestPurpose.STYLESHEET) : imageRequest(url, cors);
+            String cors = target.cors;
+            ResourceRequest request = font ? fontRequest(url, "anonymous")
+                    : stylesheet ? stylesheetRequest(url, cors) : imageRequest(url, cors);
             ResourceResponse response = preloads.consume(request);
             if (response == null) {
                 response = fetcher.fetch(request);
@@ -510,9 +520,9 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
                 throw new IOException(response.getStatus() + " " + response.getFailureMessage());
             }
             cancel.throwIfCancelled();
-            // CORS 모드의 교차 오리진 이미지는 응답이 문서의 오리진을 허용해야 한다(아니면 이미지는 로드되지 않고 error 이벤트가 난다).
+            // CORS 모드 이미지와 스타일시트는 응답이 이 문서의 오리진을 허용해야 한다.
             if (cors != null && !corsGranted(response, "use-credentials".equals(cors))) {
-                throw new IOException("CORS: the image at " + response.getFinalUrl() + " does not allow the origin of this document");
+                throw new IOException("CORS: " + response.getFinalUrl() + " does not allow the origin of this document");
             }
             // 교차 오리진 글꼴은 응답이 문서의 오리진을 허용해야 쓸 수 있다(아니면 글꼴은 적재되지 않고 다음 패밀리를 쓴다).
             if (crossOriginFont && !corsGranted(response, false)) {
@@ -592,6 +602,24 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         ResourceRequest request = pageRequest(url, cors == null ? RequestPurpose.IMAGE : RequestPurpose.IMAGE_CORS)
                 .setBlobUrlEntry(context.documentMedia);
         return request.setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
+    }
+
+    /** Builds a stylesheet request for a preload or its consumer. / 선행 스타일시트 또는 소비자의 요청을 만든다.
+     * @param url absolute stylesheet address / 스타일시트 절대 주소
+     * @param cors CORS attribute state or null / CORS 속성 상태 또는 null
+     * @return configured request / 설정한 요청 */
+    ResourceRequest stylesheetRequest(String url, String cors) {
+        return pageRequest(url, cors == null ? RequestPurpose.STYLESHEET : RequestPurpose.STYLESHEET_CORS)
+                .setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
+    }
+
+    /** Builds a font preload or CSS Fonts request. CSS font consumers always pass anonymous. / 글꼴 선행 또는 CSS Fonts 요청을 만든다. CSS 글꼴 소비자는 항상 anonymous를 쓴다.
+     * @param url absolute font address / 글꼴 절대 주소
+     * @param cors CORS settings attribute state or null / CORS 설정 속성 상태 또는 null
+     * @return configured request / 설정한 요청 */
+    ResourceRequest fontRequest(String url, String cors) {
+        return pageRequest(url, cors == null ? RequestPurpose.FONT_NO_CORS : RequestPurpose.FONT)
+                .setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
     }
 
     /** Starts a typed preload without registering it as a required resource. / 필수 리소스로 등록하지 않고 목적이 있는 선행 요청을 시작한다.
