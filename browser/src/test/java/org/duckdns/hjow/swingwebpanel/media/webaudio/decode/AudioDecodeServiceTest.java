@@ -89,24 +89,6 @@ public class AudioDecodeServiceTest {
     }
 
     /**
-     * Counts the live decoding threads of all services.
-     * <p>
-     * 모든 서비스의 살아 있는 디코딩 스레드 수를 센다.
-     *
-     * @return the number of threads / 스레드 수
-     */
-    private static int liveDecodeThreads() {
-        int n = 0;
-        // 살아 있는 모든 스레드 중 이름 접두사가 맞는 것을 센다.
-        for (Thread t : Thread.getAllStackTraces().keySet()) {
-            if (t.getName().startsWith(PREFIX) && t.isAlive()) {
-                n++;
-            }
-        }
-        return n;
-    }
-
-    /**
      * Creates a service that is cheap to leave behind: threads end after 300 ms of idleness.
      * <p>
      * 놔두어도 부담이 작은 서비스를 만든다: 스레드는 300 ms 동안 일이 없으면 끝난다.
@@ -644,7 +626,6 @@ public class AudioDecodeServiceTest {
      * @throws Exception if the wait fails / 기다림이 실패하면
      */
     public void testCloseCancelsEverythingAndEndsTheThreads() throws Exception {
-        final int before = liveDecodeThreads();
         final AudioDecodeService s = service(2);
         Gate g1 = new Gate();
         Gate g2 = new Gate();
@@ -656,7 +637,7 @@ public class AudioDecodeServiceTest {
         DecodeRequest w1 = s.decode(smallWav(100), null, 8000f, waiting, null);
         DecodeRequest w2 = s.decode(smallWav(100), null, 8000f, waiting2, null);
         Check.equal(2, s.getPendingRequestCount(), "two requests wait");
-        Check.isTrue(liveDecodeThreads() > before, "decoding threads exist");
+        Check.equal(2, s.getWorkerCount(), "both workers belong to this service");
         s.close();
         s.close();
         Check.isTrue(s.isClosed(), "closed");
@@ -669,13 +650,11 @@ public class AudioDecodeServiceTest {
         }, "a request after the closing");
         g1.release.countDown();
         g2.release.countDown();
-        Thread.sleep(200);
+        Check.isTrue(g1.await() && g2.await(), "both running callbacks returned");
+        g1.thread.join(10000);
+        g2.thread.join(10000);
+        Check.isTrue(!g1.thread.isAlive() && !g2.thread.isAlive(), "both decoding threads ended");
         Check.equal(0, waiting.calls.get() + waiting2.calls.get(), "no callback of a cancelled request");
-        Check.isTrue(await(new Condition() {
-            boolean holds() {
-                return liveDecodeThreads() <= before;
-            }
-        }, 10000), "the decoding threads ended: " + liveDecodeThreads() + " left, " + before + " before");
     }
 
     /**
@@ -709,21 +688,22 @@ public class AudioDecodeServiceTest {
      * @throws Exception if the wait fails / 기다림이 실패하면
      */
     public void testIdleThreadsEndWithoutClosing() throws Exception {
-        final int before = liveDecodeThreads();
         AudioDecodeService s = new AudioDecodeService(2, 150, 8, 1 << 20);
-        Check.equal(before, liveDecodeThreads(), "a new service has no thread");
-        Recorder r = new Recorder();
-        s.decode(smallWav(800), null, 8000f, r, null);
-        Check.isTrue(r.await(), "served");
-        Check.isTrue(await(new Condition() {
-            boolean holds() {
-                return liveDecodeThreads() <= before;
-            }
-        }, 10000), "the idle thread ended by itself");
-        Recorder r2 = new Recorder();
-        s.decode(smallWav(800), null, 8000f, r2, null);
-        Check.isTrue(r2.await(), "the service works again after its threads ended");
-        s.close();
+        try {
+            Check.equal(0, s.getWorkerCount(), "a new service has no thread");
+            Recorder r = new Recorder();
+            s.decode(smallWav(800), null, 8000f, r, null);
+            Check.isTrue(r.await(), "served");
+            r.thread.join(10000);
+            Check.isTrue(!r.thread.isAlive(), "the idle thread ended by itself");
+            Check.equal(0, s.getWorkerCount(), "the service is idle");
+            Recorder r2 = new Recorder();
+            s.decode(smallWav(800), null, 8000f, r2, null);
+            Check.isTrue(r2.await(), "the service works again after its threads ended");
+            Check.isTrue(r2.thread != r.thread, "a new worker ran the second request");
+        } finally {
+            s.close();
+        }
     }
 
     /**
@@ -912,7 +892,6 @@ public class AudioDecodeServiceTest {
      * @throws Exception if the wait fails / 기다림이 실패하면
      */
     public void testRandomCancellationKeepsTheBooks() throws Exception {
-        final int before = liveDecodeThreads();
         Random rnd = new Random(20261122L);
         int n = 150;
         int maxFrames = 30100;
@@ -955,7 +934,7 @@ public class AudioDecodeServiceTest {
         }
         Check.isTrue(await(new Condition() {
             boolean holds() {
-                return liveDecodeThreads() <= before;
+                return s.getWorkerCount() == 0;
             }
         }, 10000), "no thread is left after the closing");
     }

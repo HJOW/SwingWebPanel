@@ -308,6 +308,15 @@ public final class AudioDecodeService {
     }
 
     /**
+     * Counts the workers owned by this service, including idle workers.
+     * 유휴 스레드를 포함해 이 서비스가 소유한 작업 스레드를 센다.
+     * @return the current worker count / 현재 작업 스레드 수
+     */
+    int getWorkerCount() {
+        return executor.getPoolSize();
+    }
+
+    /**
      * Returns the number of callbacks that threw an exception; the service dropped the exceptions so that other requests are not affected.
      * <p>
      * 예외를 던진 콜백의 수를 반환한다. 다른 요청에 영향을 주지 않도록 서비스가 그 예외를 버렸다.
