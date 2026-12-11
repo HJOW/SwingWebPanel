@@ -1,0 +1,34 @@
+# TLS 1.3 양자내성 키 교환 (P33)
+
+## P33-01 규격과 적용 범위
+
+2026-12-11에 아래 판본을 확인했다. 규격 원문과 ACVP 자료는 저장소의 `tools/webfetch`를 Java 25에서 실행해 조회했다.
+
+| 자료 | 적용 |
+| --- | --- |
+| [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html) (2026-08) | TLS 1.3용 ML-KEM + ECDHE 그룹의 번호, 키 공유 형식과 오류 처리 |
+| [RFC 9954](https://www.rfc-editor.org/rfc/rfc9954.html), [RFC 9846](https://www.rfc-editor.org/rfc/rfc9846.html) (2026-07) | 하이브리드 키 교환 구조와 TLS 1.3 협상. RFC 9846은 RFC 8446을 대체한다. |
+| [FIPS 203 최종판](https://csrc.nist.gov/pubs/fips/203/final) (2024-08), [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) (2015-08) | ML-KEM 및 SHA-3/SHAKE. FIPS 203은 NIST가 게시한 정오표도 구현 시 대조한다. |
+| [NIST ACVP 시험 자료](https://github.com/usnistgov/ACVP-Server/tree/master/gen-val/json-files) | FIPS203의 키 생성과 역캡슐화 기대값. `prompt.json`과 `expectedResults.json`을 같은 리비전에서 추출하여 시험 입력으로 쓴다. |
+| [OpenSSL 그룹 지원 문서](https://docs.openssl.org/master/man3/SSL_CTX_set1_groups_list/) | OpenSSL 3.5가 세 하이브리드 그룹을 모두 지원한다. 한 그룹만 허용한 독립 시험 서버로 쓸 수 있다. 설치된 Git for Windows의 OpenSSL 3.2.3은 기준 버전보다 낮다. |
+
+| 그룹 | 번호 | 클라이언트 공유 | 서버 공유 | 키 스케줄 입력 |
+| --- | --- | --- | --- | --- |
+| `X25519MLKEM768` | `0x11ec` | ML-KEM 공개 키 + X25519, 1216바이트 | ML-KEM 암호문 + X25519, 1120바이트 | ML-KEM + X25519, 64바이트 |
+| `SecP256r1MLKEM768` | `0x11eb` | P-256 + ML-KEM 공개 키, 1249바이트 | P-256 + ML-KEM 암호문, 1153바이트 | P-256 + ML-KEM, 64바이트 |
+| `SecP384r1MLKEM1024` | `0x11ed` | P-384 + ML-KEM 공개 키, 1665바이트 | P-384 + ML-KEM 암호문, 1665바이트 | P-384 + ML-KEM, 80바이트 |
+
+기본 설정은 IANA 권장 그룹인 `X25519MLKEM768`을 가장 먼저 제안한다. 첫 ClientHello에 해당 공유와 고전 `x25519` 공유를 함께 넣어 기존 서버도 한 번에 협상할 수 있게 한다.
+`secp256r1`과 `secp384r1`도 기존처럼 제안하며, 지원을 알렸지만 첫 메시지에 공유를 넣지 않은 그룹은 HelloRetryRequest에서 처리한다. NIST 곡선을 사용하는 하이브리드 두 그룹은 `Tls13Config.withGroups`로 선택할 수 있게 한다.
+TLS 1.2 전용 연결에는 고전 그룹만 제안한다. TLS 1.2 응답에서 하이브리드 그룹이 선택되면 연결을 종료한다. RFC 10024가 폐기한 초기 Kyber 코드 포인트는 지원 범위에서 제외한다.
+
+클라이언트는 TLS 1.3에서 선택한 그룹의 키 공유 길이와 ECDHE 값을 검사한다. 공유 길이 또는 ECDHE 값이 잘못되면 `illegal_parameter`, 내부 역캡슐화 오류는 `internal_error`로 처리한다.
+올바른 길이의 잘못된 ML-KEM 암호문에는 FIPS 203의 암묵적 거부를 적용하므로 별도 경보를 드러내지 않는다. 잘못된 공유로 협상이 완료될 수 없음을 시험한다.
+호환 설정에서는 서버가 제안된 고전 그룹을 고를 수 있다. 양자내성 키 교환을 필수로 하는 독립 요청은 TLS 1.3과 하이브리드 그룹만 허용한다.
+SwingWebPanel은 P32의 HTTPS/HTTP 재시도 계약을 따른다. 따라서 패널의 모듈 활성화는 양자내성 키 교환 강제 설정으로 간주하지 않는다.
+
+## 양자내성 인증과 서명 (별도 추적)
+
+[FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)는 ML-DSA를 정의하고 [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html)은 X.509에서의 사용 방식을 정의한다.
+TLS 1.3 CertificateVerify의 ML-DSA 적용은 [draft-ietf-tls-mldsa-06](https://datatracker.ietf.org/doc/draft-ietf-tls-mldsa/)에서 다루며, 조회일 기준 RFC 편집 대기 상태다.
+P33의 키 교환 완료 판정은 ML-DSA 인증까지 지원한다는 뜻이 아니다. 인증서 사슬과 핸드셰이크의 서명 검증은 별도 작업 P33-04 및 기능 표 NET-17에서 추적한다.
