@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P33-02-a SHA-3와 SHAKE (2026-12-11) ===
+현재 작업 번호: P33-02-a 완료.
+완료한 내용: FIPS 202의 SHA3-256/512 및 SHAKE128/256을 ML-KEM에서 사용할 수 있는 Java 6 구현으로 추가했다.
+변경 파일: tls13.crypto의 Keccak.java 및 KeccakTest.java, AGENTS.md, docs/PROGRESS.md, docs/progress/tls-pq.md.
+검증 결과: JDK 6u45로 컴파일했고 JRE 6u45·7u80에서 집중 시험이 각각 2건 통과했다. SWP_TLS_SERVER_JAVA_HOME=Zulu 25와 mvn -B -o -pl tls13 -am "-Dtest.filter=tls13" verify로 Java 6 전체 TLS 시험 99건 통과. 두 Java 파일 sourcecheck 위반 0건.
+미해결 사항: ML-KEM 키 생성과 역캡슐화, 하이브리드 핸드셰이크와 상호 운용 검증이 남아 있다.
+다음 작업 번호: P33-02-b.
+
 === P33 기준 회귀의 인증서 시험 시계 수정 (2026-12-11) ===
 현재 작업 번호: P33-01 후 기준 회귀 정비.
 완료한 내용: 신뢰하지 않는 루트 시험이 현재 날짜에 생성한 서버 인증서를 고정된 과거 시각으로 판단하던 문제를 고쳤다.
@@ -2051,6 +2059,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P33-02-a · FIPS 202 SHA-3와 SHAKE
+
+- SHA-3 다이제스트와 SHAKE 스트림을 Java 6으로 구현했다. 독립 참고값을 사용한 집중 시험이 Java 6·7에서 통과했고 Java 6 TLS 모듈 회귀 99건이 통과했다.
 
 ### 2026-12-11 · P33-01 · 하이브리드 TLS 범위 확정과 기준 시험 정비
 

@@ -32,3 +32,8 @@ SwingWebPanel은 P32의 HTTPS/HTTP 재시도 계약을 따른다. 따라서 패�
 [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)는 ML-DSA를 정의하고 [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html)은 X.509에서의 사용 방식을 정의한다.
 TLS 1.3 CertificateVerify의 ML-DSA 적용은 [draft-ietf-tls-mldsa-06](https://datatracker.ietf.org/doc/draft-ietf-tls-mldsa/)에서 다루며, 조회일 기준 RFC 편집 대기 상태다.
 P33의 키 교환 완료 판정은 ML-DSA 인증까지 지원한다는 뜻이 아니다. 인증서 사슬과 핸드셰이크의 서명 검증은 별도 작업 P33-04 및 기능 표 NET-17에서 추적한다.
+
+## P33-02-a SHA-3와 SHAKE 검증
+
+`tls13.crypto.Keccak`은 FIPS 202의 Keccak-p[1600, 24]로 SHA3-256/512 및 SHAKE128/256을 계산한다. 순열의 분기와 배열 위치는 공개 블록 길이와 인덱스에만 의존한다. 사용을 마치면 상태와 작업 배열을 지운다.
+`KeccakTest`는 Python `hashlib`(OpenSSL 3.0.15)의 빈 입력, 블록 경계와 여러 블록의 출력에 대조했다. 짧은 출력은 전체 바이트를 비교하고 긴 출력은 SHA-256 다이제스트 전체를 비교했다. JRE 6u45·7u80에서 두 시험이 각각 통과했다.
