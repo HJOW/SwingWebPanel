@@ -239,7 +239,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
             document.setMetaRefresh(responseRefresh, services.session, request == null ? null : request.getFrame());
         }
         PageSnapshot result = snapshot.withDocument(document);
-        if (title[0] != null && title[0].length() > 0 && (snapshot.getTitle() == null || snapshot.getTitle().length() == 0)) {
+        if (title[0] != null && !title[0].equals(snapshot.getTitle())) {
             result = result.withTitle(title[0]);
         }
         return result;
@@ -346,7 +346,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         // 구문 오류가 있는 XHTML 은 HTML 로 복구하지 않고 오류 위치를 보여 주는 페이지를 만든다. 오류 페이지의 스크립트는 실행하지 않는다.
         ErrorPage page = ErrorPageBuilder.xmlParseError(url, result[0].getError());
         title[0] = page.getHeading();
-        return parseHtml(page.getHtml(), url, encoding, false, new String[1], services, request, requests, snapshot);
+        return parseHtml(page.getHtml(), url, encoding, false, title, services, request, requests, snapshot);
     }
 
     /**
@@ -465,18 +465,6 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 }
             }
 
-            /**
-             * Remembers the title of the document.
-             * <p>
-             * 문서의 제목을 기억한다.
-             *
-             * @param t the title text / 제목 문자열
-             */
-            public void titleReady(String t) {
-                if (title[0] == null) {
-                    title[0] = t;
-                }
-            }
         };
         boolean complete = false;
         try {
@@ -490,6 +478,8 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
             if (runtime != null) {
                 runtime.scripts().completeParsing();
             }
+            // 파서 스크립트의 변경도 처음 확정 상태에 넣기 위해 문서 소유권을 넘기기 전에 실제 제목을 읽는다.
+            title[0] = org.duckdns.hjow.swingwebpanel.js.dom.DocumentExtras.titleOf(doc);
             complete = true;
             PageAudio audio = null;
             // 스크립트 호스트가 없는 문서에는 프레임의 제한과 함께 마크업의 오디오를 준비한다.

@@ -161,6 +161,23 @@ public class LiveTitleTest {
         panel.setPage(server.url("/p"));
         awaitTitle("set while parsing");
         Check.equal(server.url("/p"), panel.getPage(), "the page is the confirmed one");
+        Check.equal(">set while parsing", recorded(), "only the title from the parser's final DOM is published");
+    }
+
+    /** A parser script can create or remove a title before the first property event for its page.
+     * 파서 스크립트가 첫 페이지 속성 이벤트 전에 제목을 만들거나 제거할 수 있다.
+     * @throws Exception on failure / 실패 시 */
+    public void testParserCreatedAndRemovedTitle() throws Exception {
+        server.routeFixed("/add", TestHttpServer.Response.html("<!doctype html><script>document.title='created';</script>"));
+        server.routeFixed("/remove", TestHttpServer.Response.html("<!doctype html><title>unused</title>"
+                + "<script>document.querySelector('title').remove();</script>"));
+        server.start();
+        panel.setPage(server.url("/add"));
+        awaitTitle("created");
+        panel.setPage(server.url("/remove"));
+        awaitTitle("");
+        Check.equal(server.url("/remove"), panel.getPage(), "the page with a removed title was confirmed");
+        Check.equal(">created|created>", recorded(), "no temporary parser-source title is published");
     }
 
     /**
