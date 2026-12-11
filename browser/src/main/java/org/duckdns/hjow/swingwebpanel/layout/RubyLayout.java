@@ -30,20 +30,36 @@ final class RubyLayout {
         final double[] mergedWidth;
         /** Alignment of each shared row, or null for an independently aligned row. 공유 수준의 정렬값. 개별 정렬이면 null. */
         final String[] mergedAlign;
+        /** Direction of the shared levels, in layout order. 배치 순서로 기록하는 공유 수준의 오른쪽에서 왼쪽 방향. */
+        final boolean[] mergedRtl;
         /** Width occupied to the right of each base, or null when there are no side annotations. 기반 오른쪽의 주석 폭. 옆 주석이 없으면 null. */
         final double[] sideWidths;
+        /** Whether the base level's columns advance from the right. 기반 수준의 열이 오른쪽부터 진행하는지 여부. */
+        final boolean rtl;
 
         /**
          * Allocates measurement results for a group. 묶음의 측정 결과를 담는 배열을 만든다.
          * @param count number of columns / 열의 수
          * @param levels number of levels if merging is possible, otherwise zero / 병합할 수 있을 때의 수준 수. 아니면 0
          * @param hasSide whether the group has side annotations / 이 묶음에 옆 주석이 있는지 여부
+         * @param rtl whether the bases are ordered from right to left / 기반의 순서가 오른쪽에서 왼쪽인지 여부
          */
-        Columns(int count, int levels, boolean hasSide) {
+        Columns(int count, int levels, boolean hasSide, boolean rtl) {
             edges = new double[count + 1];
             mergedWidth = levels == 0 ? null : new double[levels];
             mergedAlign = levels == 0 ? null : new String[levels];
+            mergedRtl = levels == 0 ? null : new boolean[levels];
             sideWidths = hasSide ? new double[count] : null;
+            this.rtl = rtl;
+        }
+
+        /**
+         * Gets the left edge of the selected base column. 주어진 기반 열의 왼쪽 끝을 구한다.
+         * @param column the base column index / 기반 열의 위치
+         * @return the left edge / 왼쪽 끝
+         */
+        double baseStart(int column) {
+            return rtl ? edges[edges.length - 1] - edges[column + 1] : edges[column];
         }
 
         /**
@@ -52,7 +68,8 @@ final class RubyLayout {
          * @return the right edge of its base / 기반의 오른쪽 끝
          */
         double baseEnd(int column) {
-            return edges[column + 1] - (sideWidths == null ? 0 : sideWidths[column]);
+            double edge = rtl ? edges[edges.length - 1] - edges[column] : edges[column + 1];
+            return edge - (sideWidths == null ? 0 : sideWidths[column]);
         }
     }
 
@@ -634,8 +651,10 @@ final class RubyLayout {
     private Columns measure(BlockLayouter layouter, boolean trim) {
         int count = rows[baseRow].length;
         double[] baseWidths = mergeStyles == null || count < 2 ? null : new double[count];
-        Columns metrics = new Columns(count, baseWidths == null ? 0 : rows.length, sideStart < rows.length);
+        boolean rtl = "rtl".equals(Css.kw(baseLevelStyle, Prop.DIRECTION));
+        Columns metrics = new Columns(count, baseWidths == null ? 0 : rows.length, sideStart < rows.length, rtl);
         double[] positions = metrics.edges;
+        int rightmost = rtl ? 0 : count - 1;
         double spanWidth = 0;
         // 한 열의 너비는 대응하는 기반과 주석 중 가장 넓은 상자의 너비이다.
         for (int source = 0; source < rows.length; source++) {
@@ -644,7 +663,7 @@ final class RubyLayout {
             if (level >= sideStart) {
                 // 옆 주석은 대응 기반의 열 폭에 포함하지 않고 기반 다음의 별도 공간을 차지한다.
                 for (int i = 0; i < row.length; i++) {
-                    int column = row.length < count ? count - 1 : i;
+                    int column = row.length < count ? rightmost : i;
                     metrics.sideWidths[column] += outerWidth(layouter, row[i], false);
                 }
                 continue;
@@ -674,7 +693,7 @@ final class RubyLayout {
         // 열 너비를 합하여 걸친 주석을 수용하는 데 필요한 여유를 구한다.
         for (int i = 1; i <= count; i++) {
             total += positions[i];
-            if (metrics.sideWidths != null && i < count) {
+            if (metrics.sideWidths != null && i - 1 != rightmost) {
                 // 여러 열에 걸치는 주석은 기반 사이의 옆 주석 공간까지 사용한다.
                 total += metrics.sideWidths[i - 1];
             }
@@ -711,6 +730,7 @@ final class RubyLayout {
         if (share) {
             metrics.mergedWidth[level] = width;
             metrics.mergedAlign[level] = Css.kw(style, Prop.RUBY_ALIGN);
+            metrics.mergedRtl[level] = "rtl".equals(Css.kw(style, Prop.DIRECTION));
         }
         return share;
     }
@@ -819,6 +839,7 @@ final class RubyLayout {
         Columns metrics = measure(layouter, trim);
         double[] positions = metrics.edges;
         int count = positions.length - 1;
+        int rightmost = metrics.rtl ? 0 : count - 1;
         group.width = positions[count];
         double top = 0;
         // 줄 위쪽 주석, 기반, 줄 아래쪽 주석 순서로 배치한다.
@@ -827,6 +848,7 @@ final class RubyLayout {
             double above = 0;
             double below = 0;
             String mergedAlign = metrics.mergedAlign == null ? null : metrics.mergedAlign[level];
+            boolean mergedRtl = mergedAlign != null && metrics.mergedRtl[level];
             double gap = 0;
             double cursor = 0;
             if (mergedAlign != null) {
@@ -837,7 +859,7 @@ final class RubyLayout {
                         units++;
                     }
                 }
-                double extra = Math.max(0, metrics.baseEnd(count - 1) - metrics.mergedWidth[level]);
+                double extra = Math.max(0, metrics.baseEnd(rightmost) - metrics.mergedWidth[level]);
                 if ("space-between".equals(mergedAlign) && units > 1) {
                     gap = extra / (units - 1);
                 } else if ("space-around".equals(mergedAlign) && units > 0) {
@@ -845,16 +867,19 @@ final class RubyLayout {
                     cursor = gap / 2;
                 } else if (!"start".equals(mergedAlign)) {
                     cursor = extra / 2;
+                } else if (mergedRtl) {
+                    cursor = extra;
                 }
             }
             // 수준 안의 상자를 재고 같은 기준선 위·아래에 필요한 최대 공간을 구한다.
-            for (int i = 0; i < row.length; i++) {
+            for (int order = 0; order < row.length; order++) {
+                int i = mergedRtl ? row.length - 1 - order : order;
                 LayoutBox box = row[i];
                 if (box == null || (trimGap && !keepsSpace(box))) {
                     continue;
                 }
-                double left = positions[i];
-                double right = metrics.baseEnd(row.length < count ? count - 1 : i);
+                double left = row.length < count ? 0 : metrics.baseStart(i);
+                double right = metrics.baseEnd(row.length < count ? rightmost : i);
                 double content = contentWidth(layouter, box, trim);
                 double edges = BlockLayouter.hExtras(box) + box.marginLeft + box.marginRight;
                 if (mergedAlign != null) {
@@ -917,6 +942,7 @@ final class RubyLayout {
      */
     private void layoutSides(BlockLayouter layouter, LayoutBox group, Columns metrics) {
         int count = rows[baseRow].length;
+        int rightmost = metrics.rtl ? 0 : count - 1;
         double[] cursor = new double[count];
         // 각 기반의 오른쪽 끝부터 그 기반에 붙는 주석을 순서대로 놓는다.
         for (int i = 0; i < count; i++) {
@@ -933,7 +959,7 @@ final class RubyLayout {
                 if (box == null) {
                     continue;
                 }
-                int column = row.length < count ? count - 1 : i;
+                int column = row.length < count ? rightmost : i;
                 LayoutBox base = rows[baseRow][column];
                 double baseTop = base == null ? group.baseline : base.ly + base.borderTop + base.paddingTop;
                 double baseHeight = base == null ? 0 : Math.max(0, base.height - BlockLayouter.vExtras(base));

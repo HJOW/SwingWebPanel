@@ -201,6 +201,35 @@ public final class RubyLayoutTest {
         checkDirectionalSegments("rtl", "ltr", "rtl", new String[] {"a", "b", "d", "c"});
     }
 
+    /** Checks physical side placement and spanning extents inside a right-to-left group. 오른쪽에서 왼쪽인 묶음 안에서 옆 주석과 걸침 범위를 확인한다. */
+    public void testRtlRubySpanningAndSide() {
+        LayoutResult result = LayoutTestSupport.layout("<ruby style='direction:rtl;font-size:24px'>"
+                + "<rbc><rb id='first'>甲</rb><rb id='last'>乙</rb></rbc>"
+                + "<rtc id='wide' style='ruby-position:over'>entire span</rtc>"
+                + "<rtc id='side' style='ruby-position:inter-character'>ㄅㄆ</rtc></ruby>", 350);
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox last = LayoutTestSupport.box(result, "last");
+        Document doc = result.getRoot().getNode().getOwnerDocument();
+        LayoutBox wide = result.getBoxes(doc.getElementById("wide").getFirstChild()).get(0).getParent().getParent();
+        LayoutBox side = result.getBoxes(doc.getElementById("side").getFirstChild()).get(0).getParent().getParent();
+        Check.isTrue(first.getX() > last.getX(), "the first logical base is at the right of the group");
+        Check.same(first.getParent(), last.getParent(), "the spanning annotation keeps the bases together");
+        Check.near(first.getX() + first.getWidth(), side.getX(), 0.01, "the side reading remains physically to the right");
+        Check.near(last.getX(), wide.getX(), 0.01, "the upper span starts at the leftmost base");
+        Check.near(side.getX(), wide.getX() + wide.getWidth(), 0.01, "the upper span excludes the outer side reading");
+    }
+
+    /** Checks that each merged annotation level orders independently of its bases. 각 병합 주석 수준이 기반과 독립적으로 정렬되는지 확인한다. */
+    public void testMergedRubyLevelDirection() {
+        LayoutResult result = LayoutTestSupport.layout("<ruby style='font-size:24px;direction:rtl;ruby-merge:merge'>"
+                + "<rbc><rb id='first'>甲</rb><rb id='last'>乙</rb></rbc>"
+                + "<rtc style='ruby-position:over;direction:ltr'><rt id='over1'>a</rt><rt id='over2'>b</rt></rtc>"
+                + "<rtc style='ruby-position:under;direction:rtl'><rt id='under1'>c</rt><rt id='under2'>d</rt></rtc></ruby>", 350);
+        Check.isTrue(LayoutTestSupport.box(result, "first").getX() > LayoutTestSupport.box(result, "last").getX(), "base level uses rtl");
+        Check.isTrue(LayoutTestSupport.box(result, "over1").getX() < LayoutTestSupport.box(result, "over2").getX(), "the merged upper level uses ltr");
+        Check.isTrue(LayoutTestSupport.box(result, "under1").getX() > LayoutTestSupport.box(result, "under2").getX(), "the merged lower level uses rtl");
+    }
+
     /**
      * Checks that bases move with their readings under independent paragraph, ruby and level directions.
      * 문단·루비·수준의 독립 방향에 따라 기반과 주석이 함께 움직이는지 확인한다.
