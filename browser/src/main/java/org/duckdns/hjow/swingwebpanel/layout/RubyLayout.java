@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
@@ -21,6 +22,8 @@ final class RubyLayout {
     final boolean whitespace;
     /** Whether the outer line may trim this whitespace group. 바깥 줄에서 공백 묶음을 제거할 수 있는지 여부. */
     final boolean collapsibleGap;
+    /** The original boxes of a gap with both collapsible and preserved spaces, in tree order. 접히는 공백과 보존 공백이 함께 있는 공백 열의 원래 상자를 트리 순서로 담는다. */
+    private final List<LayoutBox> mixedGap;
     /** Whether the source of the inter-segment gap contains a line break. 세그먼트 사이 공백의 원본에 줄 끝이 있는지 여부. */
     final boolean segmentBreak;
     /** The element containing the bases of these columns. 이 열들의 기반을 포함하는 요소. */
@@ -61,17 +64,21 @@ final class RubyLayout {
             this.rows[under[i] ? below++ : over--] = rows.get(i);
         }
         boolean collapsible = whitespace;
+        boolean containsCollapsible = false;
         // 기반을 먼저 붙인 다음 각 주석 수준을 붙인다.
         for (LayoutBox[] row : rows) {
             // 대응하는 내용이 없는 열에는 그릴 상자가 없다.
             for (LayoutBox box : row) {
                 if (box != null) {
                     group.add(box);
-                    collapsible &= Css.collapsesSpaces(box.style);
+                    boolean collapses = Css.collapsesSpaces(box.style);
+                    collapsible &= collapses;
+                    containsCollapsible |= collapses;
                 }
             }
         }
         collapsibleGap = collapsible;
+        mixedGap = whitespace && !collapsible && containsCollapsible ? new ArrayList<LayoutBox>(group.children) : null;
     }
 
     /**
@@ -142,9 +149,10 @@ final class RubyLayout {
      * Computes column boundaries using each column's widest box and any spanning annotations.
      * 각 열의 가장 넓은 상자와 여러 열에 걸친 주석의 너비로 열 경계를 계산한다.
      * @param layouter the block layouter / 블록 배치기
+     * @param trim whether to omit the collapsible levels of a gap / 공백 열에서 접히는 수준을 제외할지 여부
      * @return the column boundaries including the total width / 전체 너비를 포함하는 열 경계
      */
-    private double[] boundaries(BlockLayouter layouter) {
+    private double[] boundaries(BlockLayouter layouter, boolean trim) {
         int count = rows[baseRow].length;
         double[] positions = new double[count + 1];
         double spanWidth = 0;
@@ -156,7 +164,9 @@ final class RubyLayout {
             }
             // 같은 열에서 각 수준의 너비를 비교한다.
             for (int i = 0; i < count; i++) {
-                positions[i + 1] = Math.max(positions[i + 1], outerWidth(layouter, row[i]));
+                if (!trim || keepsSpace(row[i])) {
+                    positions[i + 1] = Math.max(positions[i + 1], outerWidth(layouter, row[i]));
+                }
             }
         }
         double total = 0;
@@ -192,8 +202,35 @@ final class RubyLayout {
      * @return the group's inline width / 묶음의 인라인 너비
      */
     double width(BlockLayouter layouter) {
-        double[] positions = boundaries(layouter);
+        double[] positions = boundaries(layouter, false);
         return positions[positions.length - 1];
+    }
+
+    /**
+     * Tells whether this gap needs to be rebuilt with just its preserved levels at a line edge.
+     * 줄 가장자리에서 보존 수준만으로 공백 열을 다시 배치해야 하는지 확인한다.
+     * @return whether both white-space policies are present / 두 공백 정책이 함께 있는지 여부
+     */
+    boolean hasMixedGap() {
+        return mixedGap != null;
+    }
+
+    /**
+     * Measures the part of a mixed gap left visible at the edge of the line. 줄 가장자리에서 남는 혼합 공백의 너비를 구한다.
+     * @param layouter the block layouter / 블록 배치기
+     * @return the width of the preserved whitespace / 보존된 공백의 너비
+     */
+    double edgeWidth(BlockLayouter layouter) {
+        return boundaries(layouter, true)[1];
+    }
+
+    /**
+     * Checks whether one row contains preserved spaces. 한 수준의 공백이 보존되는지 확인한다.
+     * @param box the whitespace box for the row / 해당 수준의 공백 상자
+     * @return true for a populated row that preserves spaces / 내용이 있으며 공백을 보존하는 수준이면 true
+     */
+    private static boolean keepsSpace(LayoutBox box) {
+        return box != null && !Css.collapsesSpaces(box.style);
     }
 
     /**
@@ -203,7 +240,27 @@ final class RubyLayout {
      * @param group the outer box of the paired group / 대응 묶음의 바깥 상자
      */
     void layout(BlockLayouter layouter, LayoutBox group) {
-        double[] positions = boundaries(layouter);
+        layout(layouter, group, false);
+    }
+
+    /**
+     * Lays out a ruby group, optionally omitting the collapsible levels of a shared gap.
+     * 루비 묶음을 배치한다. 공유 공백 열에서는 접히는 수준을 제외할 수 있다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param group the outer box of the paired group / 대응 묶음의 바깥 상자
+     * @param trim whether the gap is at a line edge / 공백 열이 줄 가장자리에 있는지 여부
+     */
+    void layout(BlockLayouter layouter, LayoutBox group, boolean trim) {
+        if (mixedGap != null) {
+            group.children.clear();
+            // 실제 줄 가장자리에서만 접히는 수준을 트리에서 빼고 다음 배치에서 복원할 수 있게 한다.
+            for (LayoutBox box : mixedGap) {
+                if (!trim || keepsSpace(box)) {
+                    group.add(box);
+                }
+            }
+        }
+        double[] positions = boundaries(layouter, trim);
         int count = positions.length - 1;
         group.width = positions[count];
         double top = 0;
@@ -215,7 +272,7 @@ final class RubyLayout {
             // 수준 안의 상자를 재고 같은 기준선 위·아래에 필요한 최대 공간을 구한다.
             for (int i = 0; i < row.length; i++) {
                 LayoutBox box = row[i];
-                if (box == null) {
+                if (box == null || (trim && !keepsSpace(box))) {
                     continue;
                 }
                 double left = positions[i];
@@ -231,7 +288,7 @@ final class RubyLayout {
             double baseline = top + above;
             // 수준의 내용이 서로 다른 글꼴을 써도 같은 기준선을 공유하게 한다.
             for (LayoutBox box : row) {
-                if (box != null) {
+                if (box != null && (!trim || keepsSpace(box))) {
                     box.ly = baseline - box.baseline;
                 }
             }

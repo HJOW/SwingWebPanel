@@ -458,6 +458,8 @@ final class InlineLayouter {
         double coreW;
         /** Width of the trailing spaces. 뒤 공백의 너비. */
         double spaceW;
+        /** Advance remaining when a mixed ruby gap reaches a line edge. 혼합 루비 공백이 줄 가장자리에 왔을 때 남는 진행 폭. */
+        double rubyEdgeWidth;
         /** Total width on the line. 줄에서의 전체 너비. */
         double w;
         /** Atomic box or inline element. 원자적 상자 또는 인라인 요소. */
@@ -1290,9 +1292,15 @@ final class InlineLayouter {
                 }
                 unit.add(a);
                 unitW += a.w;
-                if (s.box.ruby != null) {
+                RubyLayout ruby = s.box.ruby;
+                if (ruby != null) {
                     // 접히는 루비 공백은 일반 뒤 공백처럼 현재 줄의 너비 판정에서 제외한다.
-                    unitTrail = s.box.ruby.collapsibleGap ? unitTrail + a.w : 0;
+                    if (ruby.hasMixedGap()) {
+                        a.rubyEdgeWidth = ruby.edgeWidth(bl);
+                    } else {
+                        a.rubyEdgeWidth = ruby.collapsibleGap ? 0 : a.w;
+                    }
+                    unitTrail = ruby.whitespace ? unitTrail + a.w - a.rubyEdgeWidth : 0;
                 }
                 if (!s.nowrap && !glued && !s.joinRubyAfter) {
                     flushUnit();
@@ -1892,6 +1900,9 @@ final class InlineLayouter {
                     unit.remove(i);
                     continue;
                 }
+                if (p.kind == InlineItem.Kind.ATOMIC && p.box.ruby != null && p.box.ruby.hasMixedGap()) {
+                    unitW -= trimRubyGap(p);
+                }
                 break;
             }
             if (unit.isEmpty()) {
@@ -1907,6 +1918,21 @@ final class InlineLayouter {
          */
         boolean collapsibleRubyGap(Piece piece) {
             return piece.kind == InlineItem.Kind.ATOMIC && piece.box.ruby != null && piece.box.ruby.collapsibleGap;
+        }
+
+        /**
+         * Removes only the collapsible levels of a mixed gap and returns the advance removed.
+         * 혼합 공백 열에서 접히는 수준만 없애고 줄어든 진행 폭을 반환한다.
+         * @param piece the mixed gap / 혼합 공백 열
+         * @return the reduction in inline width / 줄어든 인라인 너비
+         */
+        double trimRubyGap(Piece piece) {
+            double removed = piece.w - piece.rubyEdgeWidth;
+            if (!dry) {
+                piece.box.ruby.layout(bl, piece.box, true);
+            }
+            piece.w = piece.rubyEdgeWidth;
+            return removed;
         }
 
         /**
@@ -2147,6 +2173,9 @@ final class InlineLayouter {
                     x -= p.w;
                     line.remove(i);
                     continue;
+                }
+                if (p.kind == InlineItem.Kind.ATOMIC && p.box.ruby != null && p.box.ruby.hasMixedGap()) {
+                    x -= trimRubyGap(p);
                 }
                 if (p.kind == InlineItem.Kind.TEXT && p.seg.collapse && p.spaceW > 0) {
                     x -= p.spaceW;

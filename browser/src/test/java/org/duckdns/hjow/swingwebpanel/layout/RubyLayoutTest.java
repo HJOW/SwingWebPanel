@@ -302,6 +302,41 @@ public final class RubyLayoutTest {
         Check.equal(3, spaces.getSourceEnd(), "the full space run is indexed");
     }
 
+    /** Checks that each level in a shared gap keeps its own white-space policy at a wrap. 공유 공백 열에서 줄이 바뀔 때 수준별 공백 정책을 확인한다. */
+    public void testMixedWhitespaceAtRubyWrap() {
+        checkMixedGap(true, false);
+        checkMixedGap(false, false);
+        checkMixedGap(true, true);
+        checkMixedGap(false, true);
+    }
+
+    /**
+     * Lays out a paired gap with a different white-space value on each level. 각 수준의 white-space 값이 다른 공백 열을 배치한다.
+     * @param preserveBase whether the base level keeps spaces / 기반 수준이 공백을 보존하는지 여부
+     * @param vertical whether to use vertical lines / 세로쓰기 사용 여부
+     */
+    private static void checkMixedGap(boolean preserveBase, boolean vertical) {
+        String baseSpace = preserveBase ? "pre-wrap" : "normal";
+        String annotationSpace = preserveBase ? "normal;font-size:96px" : "pre-wrap";
+        String size = vertical ? "writing-mode:vertical-rl;width:150px;height:48px" : "width:48px";
+        LayoutResult result = LayoutTestSupport.layout("<div style='font-size:20px;" + size + "'><ruby><rbc style='white-space:"
+                + baseSpace + "'><rb id='first'>one</rb>   <rb id='second'>two</rb></rbc><rtc style='white-space:"
+                + annotationSpace + "'><rt id='a' style='font-size:10px'>1</rt>   <rt id='b' style='font-size:10px'>2</rt></rtc></ruby></div>", 250);
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox second = LayoutTestSupport.box(result, "second");
+        Check.isTrue(first.getParent().getParent() != second.getParent().getParent(), "bases wrap at the shared gap");
+        Node baseGap = first.getNode().getNextSibling();
+        Node annotationGap = LayoutTestSupport.box(result, "a").getNode().getNextSibling();
+        Check.isTrue(result.getBoxes(preserveBase ? annotationGap : baseGap).isEmpty(), "collapsing level loses its gap");
+        LayoutBox retained = result.getBoxes(preserveBase ? baseGap : annotationGap).get(0);
+        Check.equal("   ", retained.getText(), "preserving level keeps all three spaces");
+        Check.equal(3, retained.getSourceEnd(), "the preserved boxes use the entire original gap");
+        double advance = vertical ? retained.getHeight() : retained.getWidth();
+        LayoutBox column = retained.getParent().getParent().getParent();
+        Check.isTrue(advance > 0, "the preserved gap has inline extent");
+        Check.near(advance, vertical ? column.getHeight() : column.getWidth(), 0.01, "gap width is remeasured without the collapsed row");
+    }
+
     /**
      * Lays out two columns where both together exceed the line, then compares their containing lines.
      * 한 줄에 두 열이 모두 들어가지 않는 경우를 배치하고 열이 속한 줄을 비교한다.
