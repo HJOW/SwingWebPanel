@@ -480,9 +480,14 @@ final class StyleComputer {
         boolean floated = !c[Prop.FLOAT].isKeyword("none");
         if (c[Prop.DISPLAY] instanceof CssKeyword) {
             CssKeyword display = (CssKeyword) c[Prop.DISPLAY];
-            if (abs || floated || root) {
+            String outer = parent == null ? "" : parent.display();
+            // 플렉스·그리드 항목의 루비에는 블록 주 상자가 필요하다.
+            boolean rubyItem = display.isKeyword("ruby") && ("flex".equals(outer) || "inline-flex".equals(outer)
+                    || "grid".equals(outer) || "inline-grid".equals(outer) || "-webkit-flex".equals(outer)
+                    || "-webkit-inline-flex".equals(outer) || "-webkit-box".equals(outer) || "-webkit-inline-box".equals(outer));
+            if (abs || floated || root || rubyItem) {
                 c[Prop.DISPLAY] = blockify(display);
-            } else if (parent != null && isRubyDisplay(parent.get(Prop.DISPLAY))) {
+            } else if (parent != null && (isRubyDisplay(parent.get(Prop.DISPLAY)) || "block ruby".equals(outer))) {
                 c[Prop.DISPLAY] = inlinify(display);
             }
         }
@@ -534,6 +539,9 @@ final class StyleComputer {
      */
     private static CssKeyword inlinify(CssKeyword display) {
         String name = display.getName();
+        if ("block ruby".equals(name)) {
+            return CssKeyword.of("ruby");
+        }
         if ("block".equals(name) || "flow-root".equals(name)) {
             return CssKeyword.of("inline-block");
         }
@@ -568,6 +576,9 @@ final class StyleComputer {
      */
     private static CssKeyword blockify(CssKeyword d) {
         String k = d.getName();
+        if ("ruby".equals(k)) {
+            return CssKeyword.of("block ruby");
+        }
         if (k.equals("inline") || k.equals("inline-block") || k.equals("run-in") || k.equals("table-row-group") || k.equals("table-header-group")
                 || k.equals("table-footer-group") || k.equals("table-row") || k.equals("table-column-group") || k.equals("table-column")
                 || k.equals("table-cell") || k.equals("table-caption") || k.equals("inline-list-item") || isInternalRuby(d)) {

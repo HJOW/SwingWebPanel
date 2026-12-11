@@ -89,6 +89,22 @@ public class LegacyUaStylesTest {
         Check.equal("block", style("ordinary").display(), "a normal block outside ruby stays block");
     }
 
+    /** Checks both outer displays and blockification of ruby. 루비의 두 바깥 표시와 블록화를 확인한다. */
+    public void testNonInlineRubyDisplay() {
+        init("<div id=first><span id=child>base</span></div><div id=second></div>"
+                + "<ruby id=inline>inline</ruby><ruby id=floated>float</ruby><ruby id=absolute>abs</ruby>"
+                + "<div id=flex><ruby id=item>item</ruby></div>",
+                "#first{display:ruby block} #second{--role:block ruby;display:var(--role)} #inline{display:ruby inline}"
+                + "#child{display:block} #floated{float:left} #absolute{position:absolute} #flex{display:flex}");
+        Check.equal("block ruby", style("first").display(), "inner-outer display is canonicalized");
+        Check.equal("block ruby", style("second").display(), "outer-inner display is accepted after var substitution");
+        Check.equal("ruby", style("inline").display(), "inline ruby serializes as ruby");
+        Check.equal("inline-block", style("child").display(), "children are inlinified inside the anonymous ruby");
+        Check.equal("block ruby", style("floated").display(), "a floated ruby keeps its inner display");
+        Check.equal("block ruby", style("absolute").display(), "a positioned ruby keeps its inner display");
+        Check.equal("block ruby", style("item").display(), "a ruby flex item keeps its inner display");
+    }
+
     /** Releases CSS listeners after each case. / 각 사례 후 CSS 리스너를 해제한다. */
     public void tearDown() {
         if (css != null) {

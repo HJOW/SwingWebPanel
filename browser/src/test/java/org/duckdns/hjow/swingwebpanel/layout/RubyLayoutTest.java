@@ -300,6 +300,40 @@ public final class RubyLayoutTest {
         checkAnonymousRuby(true);
     }
 
+    /** Checks block and floated principal boxes around paired ruby. 블록과 float 주 상자 안에서 루비 대응을 확인한다. */
+    public void testNonInlineRubyPrincipalBox() {
+        LayoutResult result = LayoutTestSupport.layout("<div id='parent'>before<div id='block' "
+                + "style='display:ruby block;width:100px;padding:8px;border:2px solid black'>甲<rt id='reading'>abc</rt></div>after</div>"
+                + "<ruby id='float' style='float:left'>乙<rt id='floating-reading'>def</rt></ruby>"
+                + "<ruby id='absolute' style='position:absolute;left:140px;top:22px'>丙<rt id='positioned-reading'>ghi</rt></ruby>"
+                + "<div style='display:grid'><ruby id='item'>丁<rt id='item-reading'>jkl</rt></ruby></div>", 260);
+        LayoutBox block = LayoutTestSupport.box(result, "block");
+        LayoutBox reading = LayoutTestSupport.box(result, "reading");
+        LayoutBox base = result.getBoxes(block.getNode().getFirstChild()).get(0);
+        Node parent = block.getNode().getParentNode();
+        LayoutBox before = result.getBoxes(parent.getFirstChild()).get(0);
+        LayoutBox after = result.getBoxes(parent.getLastChild()).get(0);
+        Check.equal(LayoutBox.Type.BLOCK, block.getType(), "the principal box participates as a block");
+        Check.near(120, block.getWidth(), 0.01, "principal width includes its own padding and border");
+        Check.isTrue(before.getY() < block.getY() && after.getY() >= block.getY() + block.getHeight(),
+                "ordinary text before and after the block has its own lines");
+        Check.isTrue(base.getX() >= block.getX() + 10 && reading.getY() < base.getY(),
+                "implicit base and reading stay paired inside the padded content area");
+        LayoutBox floated = LayoutTestSupport.box(result, "float");
+        LayoutBox floatingBase = result.getBoxes(floated.getNode().getFirstChild()).get(0);
+        Check.equal(LayoutBox.FLOAT_LEFT, floated.getFloatSide(), "a ruby creates a floating principal box");
+        Check.isTrue(LayoutTestSupport.box(result, "floating-reading").getY() < floatingBase.getY(),
+                "the float still contains an annotation above its base");
+        LayoutBox absolute = LayoutTestSupport.box(result, "absolute");
+        Check.isTrue(absolute.isAbsolutelyPositioned(), "the positioned principal box stays out of flow");
+        Check.near(140, absolute.getX(), 0.01, "the position applies to the principal box");
+        Check.isTrue(LayoutTestSupport.box(result, "positioned-reading").getY() < result.getBoxes(absolute.getNode().getFirstChild()).get(0).getY(),
+                "the positioned ruby still pairs its base and reading");
+        LayoutBox item = LayoutTestSupport.box(result, "item");
+        Check.isTrue(LayoutTestSupport.box(result, "item-reading").getY() < result.getBoxes(item.getNode().getFirstChild()).get(0).getY(),
+                "a grid item still pairs its base and reading");
+    }
+
     /** Checks paint and line height on ruby units and layout-only level containers. 루비 단위와 수준 컨테이너의 그리기 및 줄 높이를 확인한다. */
     public void testStyledRubyUnitAndLevel() {
         RenderedPage page = RenderTestSupport.page("<ruby style='font-size:24px'><rbc>"

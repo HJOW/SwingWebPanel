@@ -765,9 +765,14 @@ final class BoxBuilder {
             pseudo(c, e, "before", depth);
         }
         if (depth < MAX_DEPTH && !skip) {
-            // 요소의 자식을 차례로 처리한다.
-            for (Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
-                add(c, n, depth);
+            if ("block ruby".equals(b.style.display()) || "ruby".equals(b.style.display())) {
+                // 테두리와 위치는 주 상자에 두고 그 안에서 루비를 인라인으로 대응시킨다.
+                addRuby(c, e, depth);
+            } else {
+                // 요소의 자식을 차례로 처리한다.
+                for (Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
+                    add(c, n, depth);
+                }
             }
         }
         if (!skip) {

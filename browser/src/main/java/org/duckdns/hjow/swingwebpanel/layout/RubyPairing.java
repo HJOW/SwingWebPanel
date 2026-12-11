@@ -432,7 +432,8 @@ final class RubyPairing {
     private List<Unit> units(Element container, int depth) {
         List<Node> children = new ArrayList<Node>();
         visibleChildren(children, container, depth);
-        return units(container, children, role(container));
+        String display = role(container);
+        return units(container, children, "block ruby".equals(display) ? "ruby" : display);
     }
 
     /**

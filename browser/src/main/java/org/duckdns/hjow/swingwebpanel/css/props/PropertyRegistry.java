@@ -15,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.css.syntax.CssFunction;
 import org.duckdns.hjow.swingwebpanel.css.syntax.CssParser;
 import org.duckdns.hjow.swingwebpanel.css.syntax.CssToken;
 import org.duckdns.hjow.swingwebpanel.css.values.CssKeyword;
+import org.duckdns.hjow.swingwebpanel.css.values.CssList;
 import org.duckdns.hjow.swingwebpanel.css.values.CssPending;
 import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
 import org.duckdns.hjow.swingwebpanel.css.values.GrammarRegistry;
@@ -403,6 +404,12 @@ public final class PropertyRegistry implements GrammarRegistry {
             CssValue v = p.getGrammar().match(items, env);
             if (v == null) {
                 return INVALID;
+            }
+            if (p.getId() == Prop.DISPLAY && v instanceof CssList) {
+                // 루비의 두 표시 키워드를 축약된 표준 순서로 저장한다.
+                CssList display = (CssList) v;
+                boolean block = display.get(0).isKeyword("block") || display.get(1).isKeyword("block");
+                v = CssKeyword.of(block ? "block ruby" : "ruby");
             }
             out.put(Integer.valueOf(p.getId()), v);
             return OK;

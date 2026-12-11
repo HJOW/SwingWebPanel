@@ -1412,7 +1412,7 @@ public final class StyleResolver implements DomMutationListener {
         if (level == null || !"inter-character".equals(parent.keyword(Prop.RUBY_POSITION))) {
             return false;
         }
-        if ("ruby".equals(parent.display())) {
+        if ("ruby".equals(parent.display()) || "block ruby".equals(parent.display())) {
             return "horizontal-tb".equals(parent.keyword(Prop.WRITING_MODE));
         }
         if (!"ruby-text-container".equals(parent.display())) {
@@ -1421,7 +1421,7 @@ public final class StyleResolver implements DomMutationListener {
         // 명시적 주석 수준의 배치 여부는 수준 자체가 아닌 가장 가까운 루비 컨테이너의 쓰기 모드로 정한다.
         for (Element ancestor = level.getParentElement(); ancestor != null; ancestor = ancestor.getParentElement()) {
             ComputedStyle style = getComputedStyle(ancestor);
-            if ("ruby".equals(style.display())) {
+            if ("ruby".equals(style.display()) || "block ruby".equals(style.display())) {
                 return "horizontal-tb".equals(style.keyword(Prop.WRITING_MODE));
             }
         }
