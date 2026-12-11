@@ -36,7 +36,13 @@ Tls13Config hybridOnly = Tls13Config.defaults()
 connection.setSSLSocketFactory(new Tls13SocketFactory(hybridOnly));
 ```
 
-세 하이브리드 그룹은 Java 6u45와 7u80에서 독립 OpenSSL 서버와 검증했습니다. 서버 인증서와 핸드셰이크의 서명 검증에는 기존 RSA와 ECDSA를 사용합니다. 컴포넌트의 모듈 활성화는 일반 호환 설정을 사용합니다. [하이브리드 TLS 설계와 검증 기록](../docs/progress/tls-pq.md)
+세 하이브리드 그룹은 Java 6u45와 7u80에서 독립 OpenSSL 서버와 검증했습니다. 컴포넌트의 모듈 활성화는 일반 호환 설정을 사용합니다. [하이브리드 TLS 설계와 검증 기록](../docs/progress/tls-pq.md)
+
+## TLS 1.3 양자내성 서버 인증
+
+선택 모듈은 TLS 1.3에서 순수 ML-DSA-44·65·87로 서명한 서버의 핸드셰이크를 검증합니다. 인증서에는 RFC 9881, TLS 서명 협상에는 [draft-ietf-tls-mldsa-06](https://datatracker.ietf.org/doc/draft-ietf-tls-mldsa/06/)의 코드 포인트를 적용했습니다. 별도 활성화 설정 없이 기존 RSA·ECDSA 서버와도 연결합니다.
+
+ML-DSA 인증서도 내장 목록이나 사용자가 지정한 신뢰 저장소의 루트에 연결되어야 합니다. 위 예제의 하이브리드 그룹 제한은 키 교환 설정입니다. ML-DSA 클라이언트 인증은 지원 범위에 포함되지 않습니다. [서버 인증 검증 기록](../docs/progress/tls-pq.md#p33-04-d-tls-13-certificateverify-상호-운용)
 
 ## 주의
 

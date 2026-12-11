@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P33-04-d ML-DSA TLS 1.3 서버 인증과 P33 완료 (2026-12-11) ===
+현재 작업 번호: P33-04-d 및 P33 완료.
+완료한 내용: TLS 1.3에서 ML-DSA-44·65·87 서버 CertificateVerify를 협상하고 검증한다. 키 교환과 인증의 사용자 문서·기능 표를 갱신했다.
+변경 파일: tls13의 SignatureAlgorithm·ClientHello·ClientHandshake·HandshakeFailureTest, tls13 문서, 루트 README 두 개, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX,API_CONTRACT}.md, docs/progress/tls-pq.md.
+검증 결과: JDK 6u45로 빌드했다. JRE 6u45·7u80 TLS 회귀 각각 109건, JRE 6u45 브라우저 TLS 연동 5건 통과. OpenSSL 4.1.1의 ML-DSA 제한 서버로 독립 HTTPS 세 방식과 Swing 경로 양쪽 JVM에서 응답 확인. sourcecheck 대상 80개 파일 위반 0건.
+미해결 사항: 전체 프로젝트 차원의 P18 미디어 네트워크·준비 상태 및 P22 마무리가 남아 있다.
+다음 작업 번호: P18-08-d.
+
 === P33-04-c ML-DSA X.509 인증서 검증 (2026-12-11) ===
 현재 작업 번호: P33-04-c 완료.
 완료한 내용: RFC 9881의 공개 키와 발급자 서명, OID·길이·AlgorithmIdentifier 및 키 용도 조건을 인증서 파서와 경로 검증에 연결했다.
@@ -2107,6 +2115,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P33-04-d · TLS 1.3 ML-DSA 서버 인증
+
+- 순수 ML-DSA 세 방식의 TLS 1.3 서버 인증을 연결했다. OpenSSL과 Java 6·7로 검증해 P33을 완료했다. [상호 운용 기록](progress/tls-pq.md#p33-04-d-tls-13-certificateverify-상호-운용)
 
 ### 2026-12-11 · P33-04-c · RFC 9881 인증서 사슬 검증
 

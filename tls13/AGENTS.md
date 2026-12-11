@@ -4,7 +4,7 @@
 
 Java 6·7 에서 쓰는 TLS 1.3·1.2 클라이언트를 순수 Java 로 구현한 선택 모듈이다(저장소 루트 `AGENTS.md` 의 P32).
 제품 JAR(`swingwebpanel.jar` 등)에 들어가지 않으며, 엔진·브라우저 모듈과 서로 컴파일 의존성이 없다.
-설계와 결정 기록은 `docs/progress/tls13.md` 에 있다. 작업 전에 그 문서와 루트 `AGENTS.md` 의 P32 를 읽는다.
+기본 설계는 `docs/progress/tls13.md`, 하이브리드 키 교환과 TLS 1.3 서버 인증은 `docs/progress/tls-pq.md`에 있다. 작업 전에 관련 문서와 루트 `AGENTS.md`의 P32·P33을 읽는다.
 
 ## 규칙
 

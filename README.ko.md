@@ -354,7 +354,7 @@ connection.setSSLSocketFactory(new Tls13SocketFactory(Tls13Config.defaults()
         .withProtocols("TLSv1.3").withGroups("X25519MLKEM768")));
 ```
 
-이 직접 연결에서는 컴포넌트의 HTTP 재시도가 적용되지 않습니다. 서버 인증에는 고전 서명을 사용합니다. 나머지 지원 그룹과 신뢰 저장소 설정은 [모듈 README](tls13/README.md)에서 확인할 수 있습니다.
+이 직접 연결에서는 컴포넌트의 HTTP 재시도가 적용되지 않습니다. TLS 1.3에서는 기존 RSA·ECDSA와 함께 순수 ML-DSA-44·65·87 서버 인증도 지원합니다. 위 설정은 키 교환 방식을 제한하며, 서버 인증 방식은 인증서와 핸드셰이크 서명으로 정해집니다. 적용한 규격과 신뢰 저장소 설정은 [모듈 README](tls13/README.md)에서 확인할 수 있습니다.
 
 ### 독립 JavaScript 엔진과 `javax.script`
 

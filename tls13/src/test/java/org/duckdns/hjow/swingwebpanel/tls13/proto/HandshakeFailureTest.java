@@ -2,16 +2,21 @@ package org.duckdns.hjow.swingwebpanel.tls13.proto;
 
 import java.io.EOFException;
 import java.io.IOException;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.testing.Block;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.tls13.CertBuilder;
+import org.duckdns.hjow.swingwebpanel.tls13.Hex;
 import org.duckdns.hjow.swingwebpanel.tls13.TestKey;
 import org.duckdns.hjow.swingwebpanel.tls13.Tls13Exception;
 import org.duckdns.hjow.swingwebpanel.tls13.Tls13Failures;
+import org.duckdns.hjow.swingwebpanel.tls13.Vectors;
+import org.duckdns.hjow.swingwebpanel.tls13.x509.SignatureAlgorithm;
 import org.duckdns.hjow.swingwebpanel.tls13.x509.TrustStore;
+import org.duckdns.hjow.swingwebpanel.tls13.x509.X509Cert;
 
 /**
  * Handshakes that must fail (plan item P32-05-d): a server that misbehaves in one way at a time, and certificates that the client must
@@ -24,6 +29,52 @@ import org.duckdns.hjow.swingwebpanel.tls13.x509.TrustStore;
  * 시도할 수 있고, 틀린 서명, 틀린 Finished 값, 거부된 인증서, 다운그레이드 표식은 그럴 수 없다.
  */
 public class HandshakeFailureTest {
+
+    /**
+     * Rejects the wrong ML-DSA parameter set, an invalid ML-DSA signature, and ML-DSA in TLS 1.2.
+     * <p>
+     * 잘못된 ML-DSA 매개변수 집합과 서명, TLS 1.2에서의 ML-DSA를 각각 거부한다.
+     *
+     * @throws Exception on an unexpected failure / 예상 밖의 실패 시
+     */
+    public void testMlDsaHandshakeRejections() throws Exception {
+        Vectors certificates = Vectors.load("/mldsa-pkix.txt");
+        byte[] leaf = Hex.decode(certificates.value("leaf", "44"));
+        byte[] issuer = Hex.decode(certificates.value("root", "65"));
+        Parameters parameters = new Parameters(TrustStore.ofCertificates(Arrays.asList(issuer)));
+        parameters.fixedTime = X509Cert.parse(leaf).notBefore() + 1000L;
+        int[] schemes = { SignatureAlgorithm.SCHEME_ML_DSA_65, SignatureAlgorithm.SCHEME_ML_DSA_44 };
+        int[] alerts = { Tls13Exception.ILLEGAL_PARAMETER, Tls13Exception.DECRYPT_ERROR };
+        // 다른 집합을 선언한 경우와 집합은 맞지만 유효하지 않은 서명을 보낸 경우를 확인한다.
+        for (int i = 0; i < schemes.length; i++) {
+            ScriptedServer server = new ScriptedServer(TlsFixture.rsaKey(), Arrays.asList(leaf));
+            server.scheme = schemes[i];
+            server.faults.add(ScriptedServer.Fault.BAD_SIGNATURE);
+            server.start();
+            try {
+                Socket socket = new Socket("127.0.0.1", server.port());
+                try {
+                    socket.setSoTimeout(10000);
+                    Connection client = new Connection(socket.getInputStream(), socket.getOutputStream(), parameters, "localhost");
+                    try {
+                        client.handshake();
+                        Check.fail("invalid ML-DSA CertificateVerify accepted");
+                    } catch (Tls13Exception e) {
+                        Check.equal(Tls13Exception.Kind.PROTOCOL, e.kind(), "signature rejection kind");
+                        Check.equal(alerts[i], e.alert(), "signature rejection alert");
+                    }
+                } finally {
+                    socket.close();
+                }
+            } finally {
+                server.finish();
+            }
+            Check.equal(alerts[i], server.clientAlert, "server received fatal alert");
+        }
+        ScriptedServer v12 = server12(ScriptedServer.Fault.BAD_SIGNATURE);
+        v12.scheme = SignatureAlgorithm.SCHEME_ML_DSA_44;
+        protocolError("ML-DSA in TLS 1.2 ServerKeyExchange", v12, Tls13Exception.ILLEGAL_PARAMETER);
+    }
 
     /**
      * Checks RFC 10024 alert handling for wrong share lengths and invalid elliptic curve components.

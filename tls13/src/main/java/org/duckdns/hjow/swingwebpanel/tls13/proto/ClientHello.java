@@ -7,6 +7,7 @@ import org.duckdns.hjow.swingwebpanel.tls13.crypto.EcCurve;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.Ecdh;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.X25519;
 import org.duckdns.hjow.swingwebpanel.tls13.x509.HostNames;
+import org.duckdns.hjow.swingwebpanel.tls13.x509.SignatureAlgorithm;
 
 /**
  * The ClientHello of a connection and the secrets that belong to it: the random value, the legacy session identifier and the private
@@ -77,10 +78,15 @@ public class ClientHello {
     public static final int EXT_RENEGOTIATION_INFO = 0xff01;
 
     /** The signature schemes accepted in handshake signatures, in order of preference. / 핸드셰이크 서명에 받아들이는 서명 방식(선호 순서). */
-    static final int[] SIGNATURE_SCHEMES = { 0x0403, 0x0503, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601 };
+    private static final int[] SIGNATURE_SCHEMES = { 0x0403, 0x0503, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601 };
 
     /** The signature schemes accepted in certificates: the handshake schemes and ECDSA on P-521. / 인증서에 받아들이는 서명 방식: 핸드셰이크 방식과 P-521 의 ECDSA. */
-    static final int[] CERTIFICATE_SCHEMES = { 0x0403, 0x0503, 0x0603, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601 };
+    private static final int[] CERTIFICATE_SCHEMES = { 0x0403, 0x0503, 0x0603, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601 };
+
+    /** Pure ML-DSA signature schemes offered when TLS 1.3 is enabled. / TLS 1.3이 활성화되었을 때 제안하는 순수 ML-DSA 방식이다. */
+    private static final int[] TLS13_ML_DSA_SCHEMES = {
+        SignatureAlgorithm.SCHEME_ML_DSA_44, SignatureAlgorithm.SCHEME_ML_DSA_65, SignatureAlgorithm.SCHEME_ML_DSA_87
+    };
 
     /** The settings of the connection. / 연결의 설정. */
     protected final Parameters parameters;
@@ -261,6 +267,50 @@ public class ClientHello {
     }
 
     /**
+     * Checks whether a server handshake signature scheme is accepted at its selected version.
+     * <p>
+     * 서버의 핸드셰이크 서명 방식이 선택한 TLS 버전에서 허용되는지 검사한다.
+     *
+     * @param scheme the signature scheme number / 서명 방식 번호
+     * @param tls13 whether TLS 1.3 was selected / TLS 1.3으로 협상했는지
+     * @return true if the scheme can be used with that version / 해당 버전에서 서명 방식을 사용할 수 있으면 true
+     */
+    static boolean offersHandshakeSignature(int scheme, boolean tls13) {
+        // 고전 서명은 등록한 목록에서 찾는다.
+        for (int classical : SIGNATURE_SCHEMES) {
+            if (classical == scheme) {
+                return true;
+            }
+        }
+        if (!tls13) {
+            return false;
+        }
+        // 양자내성 서명은 TLS 1.3에만 사용한다.
+        for (int quantum : TLS13_ML_DSA_SCHEMES) {
+            if (quantum == scheme) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Encodes a signature scheme list for the offered TLS versions.
+     * <p>
+     * 제안할 TLS 버전에 맞춰 서명 방식 목록을 부호화한다.
+     *
+     * @param classical the classical signature scheme list / 고전 서명 방식 목록
+     * @return the encoded signature scheme vector / 부호화한 서명 방식 벡터
+     */
+    private byte[] signatureList(int[] classical) {
+        byte[] schemes = list16(classical);
+        if (parameters.tls13) {
+            schemes = Bytes.concat(schemes, list16(TLS13_ML_DSA_SCHEMES));
+        }
+        return new ByteWriter().vector16(schemes).toByteArray();
+    }
+
+    /**
      * Writes one extension.
      * <p>
      * 확장 하나를 쓴다.
@@ -317,8 +367,8 @@ public class ClientHello {
         if (groupList.length > 0) {
             extension(ext, EXT_SUPPORTED_GROUPS, new ByteWriter().vector16(groupList).toByteArray());
         }
-        extension(ext, EXT_SIGNATURE_ALGORITHMS, new ByteWriter().vector16(list16(SIGNATURE_SCHEMES)).toByteArray());
-        extension(ext, EXT_SIGNATURE_ALGORITHMS_CERT, new ByteWriter().vector16(list16(CERTIFICATE_SCHEMES)).toByteArray());
+        extension(ext, EXT_SIGNATURE_ALGORITHMS, signatureList(SIGNATURE_SCHEMES));
+        extension(ext, EXT_SIGNATURE_ALGORITHMS_CERT, signatureList(CERTIFICATE_SCHEMES));
         byte[] http11 = { 'h', 't', 't', 'p', '/', '1', '.', '1' };
         extension(ext, EXT_ALPN, new ByteWriter().vector16(new ByteWriter().vector8(http11).toByteArray()).toByteArray());
         if (parameters.tls12) {

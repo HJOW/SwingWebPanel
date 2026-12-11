@@ -420,21 +420,15 @@ public class ClientHandshake {
      * @throws Tls13Exception illegal_parameter if the scheme is not acceptable / 받아들일 수 없는 방식이면 illegal_parameter
      */
     private static SignatureAlgorithm scheme(int scheme, SubjectKey key, boolean v13) throws Tls13Exception {
-        boolean offered = false;
-        // 제안한 방식인지 본다.
-        for (int i = 0; i < ClientHello.SIGNATURE_SCHEMES.length; i++) {
-            offered |= ClientHello.SIGNATURE_SCHEMES[i] == scheme;
-        }
-        SignatureAlgorithm alg = offered ? SignatureAlgorithm.forTlsScheme(scheme) : null;
-        boolean ok = alg != null;
-        if (ok && alg.kind() == SignatureAlgorithm.ECDSA) {
-            ok = key.isEc();
-            if (ok && v13) {
+        SignatureAlgorithm alg = ClientHello.offersHandshakeSignature(scheme, v13) ? SignatureAlgorithm.forTlsScheme(scheme) : null;
+        boolean ok = alg != null && alg.acceptsKey(key);
+        if (ok && v13) {
+            if (alg.kind() == SignatureAlgorithm.ECDSA) {
                 // TLS 1.3 에서는 ecdsa_secp256r1_sha256 은 P-256 키, ecdsa_secp384r1_sha384 는 P-384 키여야 한다.
                 ok = key.curve().fieldBytes() == (scheme == 0x0403 ? 32 : 48);
+            } else {
+                ok = alg.kind() != SignatureAlgorithm.RSA_PKCS1;
             }
-        } else if (ok) {
-            ok = key.isRsa() && !(v13 && alg.kind() == SignatureAlgorithm.RSA_PKCS1);
         }
         if (!ok) {
             throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "signature scheme " + Integer.toHexString(scheme) + " is not acceptable");

@@ -317,7 +317,7 @@ connection.setSSLSocketFactory(new Tls13SocketFactory(Tls13Config.defaults()
         .withProtocols("TLSv1.3").withGroups("X25519MLKEM768")));
 ```
 
-This direct connection has no component HTTP fallback. Server authentication still uses classical signatures. See the [module README](tls13/README.md) for the other supported groups and trust-store configuration.
+This direct connection has no component HTTP fallback. With TLS 1.3, the module can authenticate servers that use pure ML-DSA-44, ML-DSA-65 or ML-DSA-87, alongside RSA and ECDSA. The factory above restricts key exchange. The server's certificate and handshake signature determine the authentication algorithm. See the [module README](tls13/README.md) for the protocol revision and trust-store configuration.
 
 ### Standalone JavaScript and JSR 223
 

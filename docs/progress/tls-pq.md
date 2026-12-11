@@ -95,3 +95,15 @@ NIST ACVP 시험 자료 12개는 세 집합마다 유효 서명 2개와 유효�
 
 OpenSSL 4.1.1이 만든 공개 인증서 자료 `mldsa-pkix.txt`에는 ML-DSA-44·65·87의 루트와 서로 다른 집합으로 서명한 말단 인증서가 있다. OpenSSL과 JRE 6u45·7u80의 모듈에서 세 서명을 검증했다. 검증 시각은 인증서에 기록한 발급 시각을 기준으로 정했다.
 인증서 검증은 서명 OID와 발급자 키의 집합을 맞춰 확인한다. RFC 9881의 규칙대로 알고리즘 매개변수가 있는 부호화, 잘못된 ML-DSA-87 공개 키 길이, 서명 이외의 키 용도를 거부한다. 잘못된 이름, 다른 발급자 및 손상된 서명도 거부했고 기존 인증서 경로·저장소 시험을 포함해 각 런타임에서 14건을 통과했다.
+
+## P33-04-d TLS 1.3 CertificateVerify 상호 운용
+
+2026-12-11에 Java 6u45·7u80에서 OpenSSL 4.1.1로 HTTPS 상호 운용을 검증했다. 위의 루프백 서버 설정에 `-sigalgs mldsa44`, `-sigalgs mldsa65`, `-sigalgs mldsa87` 중 하나와 해당 말단 인증서를 적용했다. 키 교환은 `X25519MLKEM768`로 제한했고, 시험 발급 루트를 연결에 지정했다.
+
+| 경로 | Java 6u45 및 7u80 결과 |
+| --- | --- |
+| 독립 `HttpsURLConnection` | ML-DSA-44·65·87 각각 HTTP 200과 본문 4,328바이트를 받았다. 각 사슬의 OpenSSL 발급자는 다른 ML-DSA 집합을 사용했다. |
+| `SwingWebPanel` 선택 TLS 모듈 | ML-DSA-44만 허용한 해당 서버의 주소가 HTTPS로 유지됐고 페이지 원문 4,328자를 읽었다. |
+
+`HandshakeFailureTest`는 인증서와 다른 매개변수 집합의 CertificateVerify를 `illegal_parameter`, 집합은 맞지만 유효하지 않은 서명을 `decrypt_error`로 거부하는지 확인한다. TLS 1.2의 ServerKeyExchange에서 ML-DSA를 고른 경우도 거부한다.
+Java 6u45로 컴파일한 TLS 모듈 전체 회귀는 JRE 6u45·7u80에서 각각 109건이 통과했다. 독립 Zulu 25 JSSE 서버와 기존 RSA/ECDSA 경로를 포함한다. Java 6u45에서 선택 브라우저 모듈 연동 회귀 5건도 통과했다.

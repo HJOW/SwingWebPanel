@@ -10,7 +10,7 @@ import org.duckdns.hjow.swingwebpanel.tls13.crypto.RsaVerify;
 /**
  * A signature algorithm with its parameters, and the verification with a certificate key. It comes either from the AlgorithmIdentifier
  * of a certificate (RFC 5280, RFC 4055, RFC 5758) or from a SignatureScheme of TLS (RFC 8446 section 4.2.3). Supported: RSA PKCS #1
- * v1.5, RSA-PSS and ECDSA, each with SHA-256, SHA-384 or SHA-512, as well as pure ML-DSA for X.509 (RFC 9881).
+ * v1.5, RSA-PSS and ECDSA, each with SHA-256, SHA-384 or SHA-512, as well as pure ML-DSA for X.509 and TLS 1.3.
  * SHA-1 and MD5 are rejected as weak. Example:
  * <pre>
  * SignatureAlgorithm alg = SignatureAlgorithm.forTlsScheme(0x0804);        // rsa_pss_rsae_sha256
@@ -19,7 +19,7 @@ import org.duckdns.hjow.swingwebpanel.tls13.crypto.RsaVerify;
  * <p>
  * 매개변수를 가진 서명 알고리즘과 인증서 키로 하는 검증. 인증서의 AlgorithmIdentifier(RFC 5280, RFC 4055, RFC 5758) 또는 TLS 의
  * SignatureScheme(RFC 8446 4.2.3절)에서 만든다. RSA PKCS #1 v1.5, RSA-PSS, ECDSA의 SHA-256, SHA-384, SHA-512와
- * X.509의 순수 ML-DSA(RFC 9881)를 지원한다. SHA-1과 MD5는 약한 것으로 거부한다.
+ * X.509와 TLS 1.3의 순수 ML-DSA를 지원한다. SHA-1과 MD5는 약한 것으로 거부한다.
  */
 public final class SignatureAlgorithm {
 
@@ -34,6 +34,15 @@ public final class SignatureAlgorithm {
 
     /** Kind: pure ML-DSA. / 종류: 순수 ML-DSA. */
     public static final int ML_DSA = 4;
+
+    /** TLS SignatureScheme mldsa44. / TLS 서명 방식 mldsa44다. */
+    public static final int SCHEME_ML_DSA_44 = 0x0904;
+
+    /** TLS SignatureScheme mldsa65. / TLS 서명 방식 mldsa65다. */
+    public static final int SCHEME_ML_DSA_65 = 0x0905;
+
+    /** TLS SignatureScheme mldsa87. / TLS 서명 방식 mldsa87다. */
+    public static final int SCHEME_ML_DSA_87 = 0x0906;
 
     /** The kind. / 종류. */
     private final int kind;
@@ -262,9 +271,29 @@ public final class SignatureAlgorithm {
             return new SignatureAlgorithm(RSA_PSS, HashAlg.SHA384, 48);
         case 0x0806:
             return new SignatureAlgorithm(RSA_PSS, HashAlg.SHA512, 64);
+        case SCHEME_ML_DSA_44:
+            return new SignatureAlgorithm(MlDsa.ML_DSA_44);
+        case SCHEME_ML_DSA_65:
+            return new SignatureAlgorithm(MlDsa.ML_DSA_65);
+        case SCHEME_ML_DSA_87:
+            return new SignatureAlgorithm(MlDsa.ML_DSA_87);
         default:
             return null;
         }
+    }
+
+    /**
+     * Checks whether the public key has the algorithm and parameter set needed for this signature.
+     * A TLS caller still checks any additional constraints of its protocol version.
+     * <p>
+     * 공개 키가 이 서명에 필요한 알고리즘과 매개변수 집합을 쓰는지 확인한다.
+     * TLS 호출자는 프로토콜 버전에 따른 추가 제약도 확인한다.
+     *
+     * @param key the signer's public key / 서명자의 공개 키
+     * @return true if the key fits the signature algorithm / 키가 서명 알고리즘과 맞으면 true
+     */
+    public boolean acceptsKey(SubjectKey key) {
+        return kind == ML_DSA ? mlDsa == key.mlDsa() : kind == ECDSA ? key.isEc() : key.isRsa();
     }
 
     /**
@@ -278,13 +307,13 @@ public final class SignatureAlgorithm {
      * @return true if the signature is valid / 서명이 유효하면 true
      */
     public boolean verify(SubjectKey key, byte[] message, byte[] signature) {
+        if (!acceptsKey(key)) {
+            return false;
+        }
         if (kind == ML_DSA) {
-            return mlDsa == key.mlDsa() && mlDsa.verify(key.mlDsaKey(), message, signature);
+            return mlDsa.verify(key.mlDsaKey(), message, signature);
         }
         if (kind == ECDSA) {
-            if (!key.isEc()) {
-                return false;
-            }
             try {
                 // ECDSA-Sig-Value ::= SEQUENCE { r INTEGER, s INTEGER }
                 List<Der> rs = Der.readExactly(signature, 0, signature.length).expect(Der.SEQUENCE).children(2);
@@ -295,9 +324,6 @@ public final class SignatureAlgorithm {
             } catch (X509Exception e) {
                 return false;
             }
-        }
-        if (!key.isRsa()) {
-            return false;
         }
         if (kind == RSA_PSS) {
             return RsaVerify.pss(key.modulus(), key.exponent(), hash, message, signature, saltLength);
