@@ -112,6 +112,63 @@ public final class Vp9PacketTest {
         rejected(key, MediaException.Kind.UNSUPPORTED_FORMAT);
     }
 
+    /** Reads every compressed partition with a supplied context and verifies that only a successful parse publishes it.
+     * 모든 압축 파티션을 주어진 문맥으로 읽고 분석에 성공할 때만 갱신 결과를 제공하는지 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testCompressedProbabilityUpdates() throws Exception {
+        byte[] data = fixture();
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
+        Vp9FrameHeader.Size[] refs = new Vp9FrameHeader.Size[8];
+        byte[] probability = new byte[Vp9CompressedHeader.PROBABILITIES];
+        Arrays.fill(probability, (byte) 128);
+        int modified = 0;
+        for (int i = 0; i < track.getFrameCount(); i++) { // libvpx가 쓴 각 압축 헤더를 끝까지 읽는다.
+            byte[] copy = payload(data, track, i);
+            Vp9FrameHeader frame = header(copy, refs);
+            Vp9CompressedHeader changes = Vp9CompressedHeader.parse(copy, frame, probability);
+            Check.isTrue(changes.transformMode >= 0 && changes.transformMode <= 4, "transform mode");
+            Check.isTrue(changes.referenceMode >= 0 && changes.referenceMode <= 2, "reference mode");
+            for (int j = 0; j < changes.probabilities.length; j++) { // 복사본의 갱신 여부와 원본 보존을 확인한다.
+                Check.equal((byte) 128, probability[j], "original probability");
+                if (probability[j] != changes.probabilities[j]) {
+                    modified++;
+                }
+            }
+            frame.refreshReferences(refs);
+        }
+        Check.isTrue(modified > 0, "the stream updates the initial context");
+        byte[] key = payload(data, track, 0);
+        Vp9FrameHeader first = header(key, new Vp9FrameHeader.Size[8]);
+        key[first.compressedStart] |= (byte) 0x80;
+        try {
+            Vp9CompressedHeader.parse(key, first, probability);
+            throw new AssertionError("nonzero partition marker accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "compressed partition rejection");
+        }
+        key[first.compressedStart] &= 0x7f;
+        first.compressedEnd = first.compressedStart + 1;
+        try {
+            Vp9CompressedHeader.parse(key, first, probability);
+            throw new AssertionError("truncated compressed partition accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "truncated partition");
+        }
+    }
+
+    /** Covers first, middle and terminal entries of the inverse probability map.
+     * 역확률 매핑 표의 처음·중간·마지막 값을 검증한다.
+     */
+    public void testProbabilityMap() {
+        Check.equal(124, Vp9CompressedHeader.remap(0, 128), "first inverse-map value");
+        Check.equal(255, Vp9CompressedHeader.remap(19, 1), "last regularly spaced value");
+        Check.equal(127, Vp9CompressedHeader.remap(20, 128), "start of the tail map");
+        Check.equal(9, Vp9CompressedHeader.remap(26, 1), "first omitted tail value");
+        Check.equal(248, Vp9CompressedHeader.remap(0, 255), "upper endpoint reflected");
+        Check.equal(254, Vp9CompressedHeader.remap(254, 1), "terminal duplicated entry");
+    }
+
     /** Reads a coded frame from a WebM packet range. / WebM 패킷 범위에서 부호화 프레임을 읽는다.
      * @param data whole container / 전체 컨테이너
      * @param track selected track / 선택한 트랙

@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-02-c2-a VP9 Boolean 복호와 압축 헤더 (2026-12-11)
+
+`Vp9BoolDecoder`와 `Vp9CompressedHeader`가 VP9 v0.7 §6.3·§9.2의 산술 복호 및 압축 헤더 구문을 처리한다. 지정한 확률 문맥의 복사본에 변환 크기, 계수, 스킵, 인터·참조·보간 모드, 휘도 모드, 분할 및 움직임 벡터 확률 갱신을 적용한다. 파티션이 범위를 넘거나 마커·패딩이 잘못된 경우에는 오류로 처리한다.
+
+JDK 6u45의 `javac -encoding UTF-8 -source 1.6 -target 1.6`과 JRE 6u45에서 `Vp9PacketTest` 5건을 확인했다. libvpx의 키·인터 WebM 압축 헤더 30개를 고정 초기 확률로 읽어 파티션 종료와 갱신 적용을 검증했다. 차분 확률 역매핑, 잘린 파티션, 마커 변경과 원본 문맥 보존을 확인했다. 이 검증은 파티션 구문 범위다. 기본 확률 및 프레임 문맥·타일 적응과 화면 복원은 후속 항목에서 확인한다.
+
 ## P34-02-c1 VP9 프레임 경계와 비압축 헤더 (2026-12-11)
 
 `Vp9Packet`, `Vp9Bits`, `Vp9FrameHeader`가 VP9 v0.7 §6.1–6.2 및 부속서 B의 패킷, 비압축 헤더, 압축 파티션 경계와 타일을 읽는다. Profile 0의 키·인터·기존 화면 표시 분기에서 부호화 크기를 얻으며, 갱신 마스크를 사용해 수락한 프레임의 참조 크기만 적용한다. 참조 구현의 비교에는 2026-12-11에 `tools/webfetch`로 받은 [libvpx v1.15.2의 프레임 디코더](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp9/decoder/vp9_decodeframe.c)를 참고했다.

@@ -47,6 +47,16 @@ final class Vp9FrameHeader {
     Size size;
     /** Mask of the reference slots refreshed on acceptance. / 프레임 수락 시 갱신할 참조 슬롯 마스크. */
     int refreshMask;
+    /** Whether tile syntax uses intra-only modes. / 타일 구문이 인트라 전용 모드를 쓰는지 여부. */
+    boolean intra;
+    /** Whether the frame uses lossless transforms. / 프레임이 무손실 변환을 사용하는지 여부. */
+    boolean lossless;
+    /** Whether the interpolation filter is selected for each block. / 블록마다 보간 필터를 선택하는지 여부. */
+    boolean switchableFilter;
+    /** Whether motion vectors may use high-precision fractions. / 움직임 벡터에 고정밀 소수부를 허용하는지 여부. */
+    boolean highPrecision;
+    /** Whether the reference sign biases permit compound inter prediction. / 참조 부호 편향이 복합 인터 예측을 허용하는지 여부. */
+    boolean compoundAllowed;
     /** Offset of the encoded probability updates. / 압축 확률 갱신의 오프셋. */
     int compressedStart;
     /** Exclusive end of the encoded probability updates. / 압축 확률 갱신의 끝 위치(미포함). */
@@ -104,7 +114,7 @@ final class Vp9FrameHeader {
         }
         bits.read(2);
         loopFilter(bits);
-        quantization(bits);
+        header.lossless = quantization(bits);
         segmentation(bits);
         int tileCount = tileCount(bits, header.size.width);
         int headerLength = bits.read(16);
@@ -136,6 +146,7 @@ final class Vp9FrameHeader {
      */
     private void frameSize(Vp9Bits bits, Size[] references, boolean errorResilient) throws MediaException {
         if (key) {
+            intra = true;
             sync(bits);
             int color = bits.read(3);
             if (color >= 6) {
@@ -146,7 +157,7 @@ final class Vp9FrameHeader {
             refreshMask = 255;
             return;
         }
-        boolean intra = !show && bits.flag();
+        intra = !show && bits.flag();
         if (!errorResilient) {
             bits.read(2);
         }
@@ -158,9 +169,15 @@ final class Vp9FrameHeader {
         }
         refreshMask = bits.read(8);
         Size[] selected = new Size[3];
+        boolean firstBias = false;
         for (int i = 0; i < selected.length; i++) { // LAST, GOLDEN, ALTREF 세 슬롯과 움직임 방향 플래그를 읽는다.
             selected[i] = reference(references, bits.read(3));
-            bits.flag();
+            boolean bias = bits.flag();
+            if (i == 0) {
+                firstBias = bias;
+            } else {
+                compoundAllowed |= bias != firstBias;
+            }
         }
         Size inherited = null;
         for (Size candidate : selected) { // 처음 선택된 참조에서 크기를 얻거나 명시 크기를 읽는다.
@@ -170,13 +187,14 @@ final class Vp9FrameHeader {
             }
         }
         size = readSize(bits, inherited);
-        bits.flag(); // 고정밀 움직임 벡터 허용 여부.
-        if (!bits.flag()) {
+        highPrecision = bits.flag();
+        switchableFilter = bits.flag();
+        if (!switchableFilter) {
             bits.read(2);
         }
     }
 
-    /** Checks the byte-aligned sync value as a 24-bit field. / 24비트 필드인 동기화 값을 확인한다.
+    /** Checks the fixed 24-bit sync code. / 고정된 24비트 동기화 코드를 확인한다.
      * @param bits input / 입력
      * @throws MediaException for an invalid sync code / 동기화 코드가 잘못되었으면
      */
@@ -233,15 +251,17 @@ final class Vp9FrameHeader {
 
     /** Reads the base quantizer and optional quantizer deltas. / 기본 양자화와 선택적 양자화 변화량을 읽는다.
      * @param bits header reader / 헤더 판독기
+     * @return true if the base quantizer and deltas are zero / 기본 양자화와 변화량이 0이면 true
      * @throws MediaException if fields are truncated / 필드가 잘렸으면
      */
-    private static void quantization(Vp9Bits bits) throws MediaException {
-        bits.read(8);
+    private static boolean quantization(Vp9Bits bits) throws MediaException {
+        boolean zero = bits.read(8) == 0;
         for (int i = 0; i < 3; i++) { // Y DC, UV DC, UV AC 변화량을 읽는다.
             if (bits.flag()) {
-                bits.signed(4);
+                zero &= bits.signed(4) == 0;
             }
         }
+        return zero;
     }
 
     /** Reads segmentation map probabilities and feature values. / 세그먼트 맵 확률과 특성 값을 읽는다.
