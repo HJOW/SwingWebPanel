@@ -16,7 +16,7 @@ final class Vp9LoopFilter {
     /** Adjacent difference threshold by filter level. / 필터 강도별 이웃 표본 차이 임계값. */
     private final int[] limits = new int[64];
     /** Scratch for the wide filter's simultaneous writes. / 넓은 필터 결과를 동시에 쓰기 위한 임시 공간. */
-    private final byte[] filtered = new byte[14];
+    private final short[] filtered = new short[14];
 
     /** Initializes the filter thresholds and retains the block geometry. / 필터 임계값을 초기화하고 블록 배치를 보관한다.
      * @param header frame and filter parameters / 프레임 및 필터 매개변수
@@ -52,7 +52,7 @@ final class Vp9LoopFilter {
      * @param strides sample stride of each plane / 평면별 표본 행 간격
      * @throws MediaException if the decoding job was cancelled / 복호 작업이 취소되었으면
      */
-    void apply(byte[][] planes, int[] strides) throws MediaException {
+    void apply(short[][] planes, int[] strides) throws MediaException {
         for (int row = 0; row < rows; row += 8) { // 각 슈퍼블록 행에서 취소를 확인한다.
             if (Thread.currentThread().isInterrupted()) {
                 throw new MediaException(MediaException.Kind.CANCELLED, "VP9 deblocking was cancelled");
@@ -75,7 +75,7 @@ final class Vp9LoopFilter {
      * @param sub whether 4:2:0 subsampling applies / 4:2:0 서브샘플링 적용 여부
      * @param horizontal true for horizontal edges / 가로 경계이면 true
      */
-    private void pass(byte[] plane, int stride, int top, int left, int sub, boolean horizontal) {
+    private void pass(short[] plane, int stride, int top, int left, int sub, boolean horizontal) {
         int subMask = (-1) << sub;
         int along = 64 >> sub;
         int step = horizontal ? stride : 1;
@@ -125,14 +125,14 @@ final class Vp9LoopFilter {
      * @param size maximum filter size index / 최대 필터 크기 번호
      * @param level effective strength for this edge / 이 경계에 적용할 강도
      */
-    private void filter(byte[] plane, int at, int step, int size, int level) {
+    private void filter(short[] plane, int at, int step, int size, int level) {
         int limit = limits[level];
         int boundaryLimit = 2 * (level + 2) + limit;
         int highVariance = level >> 4;
-        int p0 = plane[at - step] & 255;
-        int q0 = plane[at] & 255;
-        int p1 = plane[at - step * 2] & 255;
-        int q1 = plane[at + step] & 255;
+        int p0 = plane[at - step];
+        int q0 = plane[at];
+        int p1 = plane[at - step * 2];
+        int q1 = plane[at + step];
         int pVariance = Math.abs(p1 - p0);
         int qVariance = Math.abs(q1 - q0);
         if (pVariance > limit || qVariance > limit || 2 * Math.abs(p0 - q0) + Math.abs(p1 - q1) / 2 > boundaryLimit) {
@@ -142,8 +142,8 @@ final class Vp9LoopFilter {
         int previousQ = q1;
         boolean flat = pVariance <= 1 && qVariance <= 1;
         for (int i = 2; i < 4; i++) { // 양쪽에서 네 표본의 차이와 평탄 여부를 확인한다.
-            int p = plane[at - (i + 1) * step] & 255;
-            int q = plane[at + i * step] & 255;
+            int p = plane[at - (i + 1) * step];
+            int q = plane[at + i * step];
             if (Math.abs(p - previousP) > limit || Math.abs(q - previousQ) > limit) {
                 return;
             }
@@ -157,19 +157,19 @@ final class Vp9LoopFilter {
             int value = clip(gradient + 3 * (q0 - p0), -128, 127);
             int advance = clip(value + 4, -128, 127) >> 3;
             int retreat = clip(value + 3, -128, 127) >> 3;
-            plane[at] = (byte) clip(q0 - advance, 0, 255);
-            plane[at - step] = (byte) clip(p0 + retreat, 0, 255);
+            plane[at] = (short) clip(q0 - advance, 0, 255);
+            plane[at - step] = (short) clip(p0 + retreat, 0, 255);
             if (!high) {
                 int outer = (advance + 1) >> 1;
-                plane[at + step] = (byte) clip(q1 - outer, 0, 255);
-                plane[at - 2 * step] = (byte) clip(p1 + outer, 0, 255);
+                plane[at + step] = (short) clip(q1 - outer, 0, 255);
+                plane[at - 2 * step] = (short) clip(p1 + outer, 0, 255);
             }
             return;
         }
         if (size == 2) {
             for (int i = 4; i < 8; i++) { // 16표본 필터에는 더 먼 표본도 평탄해야 한다.
-                int p = plane[at - (i + 1) * step] & 255;
-                int q = plane[at + i * step] & 255;
+                int p = plane[at - (i + 1) * step];
+                int q = plane[at + i * step];
                 if (Math.abs(p - p0) > 1 || Math.abs(q - q0) > 1) {
                     size = 1;
                     break;
@@ -185,18 +185,18 @@ final class Vp9LoopFilter {
      * @param step distance across the edge / 경계에 수직인 표본 간격
      * @param bits base-2 logarithm of the total weight / 전체 가중치의 로그2
      */
-    private void average(byte[] plane, int at, int step, int bits) {
+    private void average(short[] plane, int at, int step, int bits) {
         int outer = 1 << (bits - 1);
         int radius = outer - 1;
         int sum = 0;
         for (int i = -2 * radius; i <= 0; i++) { // 처음 7개 또는 15개의 표본 합을 한 번 구한다.
-            sum += plane[at + Math.max(i, -outer) * step] & 255;
+            sum += plane[at + Math.max(i, -outer) * step];
         }
         for (int i = -radius; i < radius; i++) { // 이동하는 창에 중앙 표본 가중치를 한 번 더 더한다.
-            int center = plane[at + i * step] & 255;
-            filtered[i + radius] = (byte) ((sum + center + outer) >> bits);
-            sum -= plane[at + clip(i - radius, -outer, radius) * step] & 255;
-            sum += plane[at + clip(i + radius + 1, -outer, radius) * step] & 255;
+            int center = plane[at + i * step];
+            filtered[i + radius] = (short) ((sum + center + outer) >> bits);
+            sum -= plane[at + clip(i - radius, -outer, radius) * step];
+            sum += plane[at + clip(i + radius + 1, -outer, radius) * step];
         }
         for (int i = -radius; i < radius; i++) { // 모든 출력을 계산한 뒤 원본 평면에 쓴다.
             plane[at + i * step] = filtered[i + radius];

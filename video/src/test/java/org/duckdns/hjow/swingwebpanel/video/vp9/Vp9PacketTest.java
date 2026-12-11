@@ -311,11 +311,11 @@ public final class Vp9PacketTest {
      * @throws Exception when the scale check reports a failure / 배율 검증이 실패하면
      */
     public void testInterPredictionKernel() throws Exception {
-        byte[] source = new byte[30];
+        short[] source = new short[30];
         for (int i = 0; i < source.length; i++) { // 표본 차이가 불규칙한 6×5 참조 평면을 만든다.
             int x = i % 6;
             int y = i / 6;
-            source[i] = (byte) (31 * x + 47 * y + 9 * x * y);
+            source[i] = (short) ((31 * x + 47 * y + 9 * x * y) & 255);
         }
         int[][] expected = {
             { 63, 86, 132, 133, 213, 210 }, { 72, 112, 142, 118, 150, 154 },
@@ -323,15 +323,15 @@ public final class Vp9PacketTest {
         };
         Vp9InterPredictor predictor = new Vp9InterPredictor();
         for (int filter = 0; filter < expected.length; filter++) { // 독립적으로 계산한 2차원 필터 결과와 비교한다.
-            byte[] output = new byte[6];
+            short[] output = new short[6];
             predictor.write(source, 6, 6, 5, 20, 8, 16, 16, 3, 2, filter, output, 0, 3, false);
             for (int i = 0; i < output.length; i++) { // 분수 위치의 모든 표본을 비교한다.
-                Check.equal(expected[filter][i], output[i] & 255, "filter " + filter + " output " + i);
+                Check.equal(expected[filter][i], output[i], "filter " + filter + " output " + i);
             }
         }
-        byte[] output = { 9, 9, 9 };
+        short[] output = { 9, 9, 9 };
         predictor.write(source, 6, 6, 5, 80, -32, 16, 16, 2, 1, 0, output, 1, 3, true);
-        Check.isTrue(Arrays.equals(new byte[] { 9, 82, 82 }, output), "reference clipping and rounded averaging");
+        Check.isTrue(Arrays.equals(new short[] { 9, 82, 82 }, output), "reference clipping and rounded averaging");
         int scale = Vp9InterPredictor.scale(64, 48);
         Check.equal(12288, scale, "luma reference scale");
         Check.equal(12, Vp9InterPredictor.step(scale), "scaled 1/16 step");
@@ -817,10 +817,10 @@ public final class Vp9PacketTest {
             int height = plane == 0 ? decoded.size.height : (decoded.size.height + 1) / 2;
             for (int y = 0; y < height; y++) { // 각 평면의 실제 높이까지만 비교한다.
                 for (int x = 0; x < width; x++) { // 행 간격을 적용해 패딩 밖의 표본만 비교한다.
-                    byte actual = decoded.samples[plane][y * decoded.strides[plane] + x];
-                    byte reference = expected[offset++];
+                    int actual = decoded.samples[plane][y * decoded.strides[plane] + x];
+                    int reference = expected[offset++] & 255;
                     if (reference != actual) {
-                        Check.equal(reference & 255, actual & 255, "frame " + frame + ", plane " + plane + ", sample " + x + "," + y);
+                        Check.equal(reference, actual, "frame " + frame + ", plane " + plane + ", sample " + x + "," + y);
                     }
                 }
             }

@@ -10,8 +10,8 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
 final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
 
     /** Raster samples of the three planes, padded to the superblock grid. / 슈퍼블록 격자까지 확장한 세 평면의 래스터 표본. */
-    final byte[][] samples = new byte[3][];
-    /** Raster strides in bytes. / 바이트 단위의 래스터 행 간격. */
+    final short[][] samples = new short[3][];
+    /** Raster strides in samples. / 표본 단위의 래스터 행 간격. */
     final int[] strides;
     /** Prediction heights measured in mode-info units. / 모드 정보 단위의 평면별 예측 높이. */
     private final int[] heights;
@@ -67,7 +67,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
             ac[i][1] = ac[i][2] = Vp9Quantizers.get(depth, 1, base + header.chromaAc);
         }
         for (int plane = 0; plane < 3; plane++) { // 부분 슈퍼블록에서 변환이 차지할 공간까지 할당한다.
-            samples[plane] = new byte[strides[plane] * (plane == 0 ? rows : rows / 2)];
+            samples[plane] = new short[strides[plane] * (plane == 0 ? rows : rows / 2)];
         }
     }
 
@@ -177,7 +177,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
             Vp9TransformCoefficients.Type type, int segment,
             Vp9TransformCoefficients residual) throws MediaException {
         int stride = strides[plane];
-        byte[] image = samples[plane];
+        short[] image = samples[plane];
         if (prediction < 0 && (residual == null || residual.end == 0)) {
             return;
         }
@@ -186,7 +186,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
             pred = new int[size * size];
             for (int row = 0; row < size; row++) { // 해당 변환이 덮는 예측 표본을 읽는다.
                 for (int col = 0; col < size; col++) { // 행의 표본을 부호 없는 값으로 해석한다.
-                    pred[row * size + col] = image[(y + row) * stride + x + col] & 255;
+                    pred[row * size + col] = image[(y + row) * stride + x + col];
                 }
             }
         } else {
@@ -218,7 +218,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
         for (int row = 0; row < size; row++) { // 복원한 표본을 평면에 쓴다.
             int at = (y + row) * stride + x;
             for (int col = 0; col < size; col++) { // 현재 변환 행을 순서대로 기록한다.
-                image[at + col] = (byte) pred[row * size + col];
+                image[at + col] = (short) pred[row * size + col];
             }
         }
     }

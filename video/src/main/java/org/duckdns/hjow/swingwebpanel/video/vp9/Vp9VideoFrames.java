@@ -189,9 +189,9 @@ public final class Vp9VideoFrames {
             int luma = y * frame.strides[0];
             int chroma = (y / 2) * frame.strides[1];
             for (int x = 0; x < width; x++) { // 지정한 색상 행렬로 화소 하나를 변환한다.
-                double yy = ((frame.samples[0][luma + x] & 255) - lumaOffset) * lumaScale;
-                double cb = ((frame.samples[1][chroma + x / 2] & 255) - 128) * chromaScale;
-                double cr = ((frame.samples[2][chroma + x / 2] & 255) - 128) * chromaScale;
+                double yy = (frame.samples[0][luma + x] - lumaOffset) * lumaScale;
+                double cb = (frame.samples[1][chroma + x / 2] - 128) * chromaScale;
+                double cr = (frame.samples[2][chroma + x / 2] - 128) * chromaScale;
                 double red = yy + 2 * (1 - kr) * cr;
                 double blue = yy + 2 * (1 - kb) * cb;
                 double green = (yy - kr * red - kb * blue) / kg;

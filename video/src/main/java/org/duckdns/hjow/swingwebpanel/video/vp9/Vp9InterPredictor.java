@@ -81,8 +81,8 @@ final class Vp9InterPredictor {
      * @param pitch destination row stride / 목적 평면 행 간격
      * @param average whether to combine with the first reference / 첫 참조와 평균을 내는지 여부
      */
-    void write(byte[] source, int stride, int refWidth, int refHeight, int x, int y, int dx, int dy,
-            int width, int height, int filter, byte[] output, int offset, int pitch, boolean average) {
+    void write(short[] source, int stride, int refWidth, int refHeight, int x, int y, int dx, int dy,
+            int width, int height, int filter, short[] output, int offset, int pitch, boolean average) {
         int filterStart = filter * 16 * 8;
         int rows = (((height - 1) * dy + 15) >> 4) + 8;
         int top = (y >> 4) - 3;
@@ -91,12 +91,12 @@ final class Vp9InterPredictor {
             for (int c = 0, pos = x; c < width; c++, pos += dx) { // 각 출력 열의 위상에 맞는 탭을 적용한다.
                 int column = pos >> 4;
                 int phase = pos & 15;
-                int value = source[start + clip(column, 0, refWidth - 1)] & 255;
+                int value = source[start + clip(column, 0, refWidth - 1)];
                 if (phase != 0) { // 위상이 0이면 필터 대신 참조 화소를 복사한다.
                     int taps = filterStart + phase * 8;
                     int sum = 0;
                     for (int i = 0; i < 8; i++) { // 화면 밖 탭은 가장 가까운 참조 표본을 반복한다.
-                        sum += ((FILTERS[taps + i] & 255) - 64) * (source[start + clip(column + i - 3, 0, refWidth - 1)] & 255);
+                        sum += ((FILTERS[taps + i] & 255) - 64) * source[start + clip(column + i - 3, 0, refWidth - 1)];
                     }
                     value = clip((sum + 64) >> 7, 0, 255);
                 }
@@ -117,7 +117,7 @@ final class Vp9InterPredictor {
                     }
                     value = clip((sum + 64) >> 7, 0, 255);
                 }
-                output[line + c] = (byte) (average ? ((output[line + c] & 255) + value + 1) >> 1 : value);
+                output[line + c] = (short) (average ? (output[line + c] + value + 1) >> 1 : value);
             }
         }
     }

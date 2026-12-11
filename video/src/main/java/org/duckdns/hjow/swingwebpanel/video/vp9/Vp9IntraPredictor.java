@@ -23,16 +23,16 @@ final class Vp9IntraPredictor {
      * @param notOnRight whether more samples are available above the block's right edge / 블록 오른쪽 끝 위에 표본이 더 있는지 여부
      * @return one predicted square block / 예측한 정사각형 블록 하나
      */
-    static int[] predict(byte[] plane, int stride, int width, int height, int x, int y, int size, int mode, boolean hasLeft, boolean notOnRight) {
+    static int[] predict(short[] plane, int stride, int width, int height, int x, int y, int size, int mode, boolean hasLeft, boolean notOnRight) {
         int[] above = new int[2 * size];
         int[] left = new int[size];
-        int topLeft = y == 0 ? 127 : !hasLeft ? 129 : plane[(y - 1) * stride + x - 1] & 255;
+        int topLeft = y == 0 ? 127 : !hasLeft ? 129 : plane[(y - 1) * stride + x - 1];
         for (int i = 0; i < size; i++) { // 왼쪽과 위에서 안쪽 표본을 읽거나 경계의 규격 기본값을 쓴다.
-            left[i] = !hasLeft ? 129 : plane[Math.min(height - 1, y + i) * stride + x - 1] & 255;
-            above[i] = y == 0 ? 127 : plane[(y - 1) * stride + Math.min(width - 1, x + i)] & 255;
+            left[i] = !hasLeft ? 129 : plane[Math.min(height - 1, y + i) * stride + x - 1];
+            above[i] = y == 0 ? 127 : plane[(y - 1) * stride + Math.min(width - 1, x + i)];
         }
         for (int i = size; i < above.length; i++) { // 4×4 우상단을 사용할 때 외에는 위 행의 마지막 값을 늘린다.
-            above[i] = y > 0 && notOnRight && size == 4 ? plane[(y - 1) * stride + Math.min(width - 1, x + i)] & 255 : above[size - 1];
+            above[i] = y > 0 && notOnRight && size == 4 ? plane[(y - 1) * stride + Math.min(width - 1, x + i)] : above[size - 1];
         }
         int[] predicted = new int[size * size];
         if (mode == 0) {
