@@ -53,6 +53,7 @@ public final class UaStyleSheet {
             + "m|msub > *|*:not(:first-child), m|msup > *|*:not(:first-child), m|msubsup > *|*:not(:first-child)"
             + " { math-style:compact; math-depth:add(1) }\n"
             + "m|mfrac > *|*:nth-child(2), m|msub > *|*:nth-child(2), m|msubsup > *|*:nth-child(2) { math-shift:compact }\n"
+            + "m|msqrt, m|mroot { math-shift:compact } m|mroot > *|*:not(:first-child) { math-style:compact; math-depth:add(2) }\n"
             + "m|mtable { display:inline-table } m|mtr { display:table-row } m|mtd { display:table-cell; text-align:center; padding:0.5ex 0.4em }\n"
             + "ruby { display: ruby } rb { display: ruby-base; white-space: nowrap }\n"
             + "rt { display: ruby-text; white-space: nowrap; font-size: 50%; font-variant-east-asian: ruby; text-emphasis: none }\n"

@@ -488,6 +488,8 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             paintText(b);
         } else if (t == LayoutBox.Type.MATH_RULE && visible(b.getStyle())) {
             emit(new DisplayCommands.FillRect(b.getX(), b.getY(), b.getWidth(), b.getHeight(), b.getStyle().color(Prop.COLOR), b.getNode()));
+        } else if (t == LayoutBox.Type.MATH_GLYPH && visible(b.getStyle())) {
+            emit(new BoxCommands.ShapeFill(b.getMathGlyphOutline(), b.getStyle().color(Prop.COLOR), b.getNode()));
         } else if (t == LayoutBox.Type.MARKER) {
             paintMarker(b);
         } else if (t == LayoutBox.Type.REPLACED) {

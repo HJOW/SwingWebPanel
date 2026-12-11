@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g3-a MathML 제곱근과 일반 근호 (2026-12-11) ===
+현재 작업 번호: P22-16-g3-a 완료.
+완료한 내용: 제곱근의 여러 항을 한 행으로 묶고 근호 글리프와 덮개선을 배치한다. 일반 근호의 지수와 RTL, 중첩 분수를 처리한다.
+변경 파일: MathRadical, MathLayout, LayoutBox, PaintWalker, DisplayListBuilder, UaStyleSheet, MathRadicalLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 추가 전 합성 근호 상자가 없어 대표 사례 3건이 실패했다. 변경 후 JRE 6u45 집중 회귀 194건과 sourcecheck 7개 파일이 통과했다.
+미해결 사항: OpenType MATH의 변형·글리프 조립, 연산자·장식·표·MathML 인터페이스 및 전체 배포 검증.
+다음 작업 번호: P22-16-g3-b.
+
 === P22-16-g2-c MathML 위첨자와 아래첨자 (2026-12-11) ===
 현재 작업 번호: P22-16-g2-c 및 P22-16-g2 완료.
 완료한 내용: 첨자를 기반 식 뒤의 한 열에 놓고 수식 기준선·글꼴 깊이·방향을 유지한다. math-shift로 위첨자 간격을 줄일 수 있다.
@@ -2667,6 +2675,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g3-a MathML 제곱근과 일반 근호
+
+- 기준선을 유지하는 제곱근·일반 근호를 구현했다. JRE 6u45 집중 회귀 194건에서 분수 안팎의 배치, RTL과 합성 부품 가시성을 검증했다. [상세 결과](progress/p22.md#67-p22-16-g3-a-mathml-제곱근과-일반-근호-2026-12-11)
 
 ### 2026-12-11 · P22-16-g2-c MathML 위첨자와 아래첨자
 

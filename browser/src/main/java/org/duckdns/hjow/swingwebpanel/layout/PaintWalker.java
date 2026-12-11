@@ -845,7 +845,8 @@ public final class PaintWalker {
             LayoutBox.Type t = c.type;
             if (t == LayoutBox.Type.LINE) {
                 line(c);
-            } else if (t == LayoutBox.Type.MARKER || t == LayoutBox.Type.RUBY_DECORATION || t == LayoutBox.Type.MATH_RULE) {
+            } else if (t == LayoutBox.Type.MARKER || t == LayoutBox.Type.RUBY_DECORATION
+                    || t == LayoutBox.Type.MATH_RULE || t == LayoutBox.Type.MATH_GLYPH) {
                 v.content(c);
             } else if (parent.math != null && c.inlineLevel && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext) {
                 // 분수의 두 독립 상자는 줄 상자 없이 배치되므로 각 상자 전체를 그린다.

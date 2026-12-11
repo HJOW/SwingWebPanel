@@ -18,11 +18,19 @@ abstract class MathLayout {
             return null;
         }
         String name = ((Element) box.node).getLocalName();
+        if ("msqrt".equals(name)) {
+            LayoutBox row = new LayoutBox(LayoutBox.Type.ANONYMOUS_BLOCK, null, box.style);
+            row.items = box.items;
+            row.frame = box.frame;
+            row.parentFrame = box.frame;
+            row.decoration = box.decoration;
+            return new MathRadical(row, null);
+        }
         int count;
         // 필요한 항 개수는 요소마다 다르며 다른 요소의 배치는 수식 행에 맡긴다.
         if ("msubsup".equals(name)) {
             count = 3;
-        } else if ("mfrac".equals(name) || "msub".equals(name) || "msup".equals(name)) {
+        } else if ("mfrac".equals(name) || "mroot".equals(name) || "msub".equals(name) || "msup".equals(name)) {
             count = 2;
         } else {
             return null;
@@ -44,6 +52,9 @@ abstract class MathLayout {
         }
         if ("mfrac".equals(name)) {
             return new MathFraction(operands[0], operands[1]);
+        }
+        if ("mroot".equals(name)) {
+            return new MathRadical(operands[0], operands[1]);
         }
         LayoutBox subscript = "msup".equals(name) ? null : operands[1];
         LayoutBox superscript = count == 3 ? operands[2] : (subscript == null ? operands[1] : null);

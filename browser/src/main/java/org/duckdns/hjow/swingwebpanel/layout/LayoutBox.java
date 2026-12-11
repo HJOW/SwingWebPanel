@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.awt.Font;
+import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -52,8 +54,10 @@ public final class LayoutBox {
         TEXT,
         /** A paint-only decoration line across a ruby level, with no generated text or DOM node. 생성 텍스트나 DOM 노드 없이 루비 수준을 덮는 장식선. */
         RUBY_DECORATION,
-        /** A horizontal fraction rule with no DOM node. DOM 노드가 없는 가로 분수선. */
+        /** A horizontal math rule with no DOM node. DOM 노드가 없는 가로 수식선. */
         MATH_RULE,
+        /** An outline painted as part of a formula with no separate DOM node. 별도 DOM 노드 없이 수식의 일부로 그리는 글리프 윤곽. */
+        MATH_GLYPH,
         /** A list marker (outside of the list item, or inside as text). 목록 표식. */
         MARKER,
         /**
@@ -195,6 +199,8 @@ public final class LayoutBox {
     RubyLayout ruby;
     /** Specialized layout for a MathML expression, null for ordinary flow. MathML 수식의 전용 배치. 일반 흐름이면 null. */
     MathLayout math;
+    /** The normalized outline carried by a math glyph box. 수식 글리프 상자가 보관한 지역 좌표의 윤곽. */
+    Shape mathGlyph;
     /** The ruby level style used to align an authored base or reading box. 작성자가 지정한 기반이나 주석 상자 정렬에 쓰는 루비 수준의 스타일. */
     ComputedStyle rubyAlignmentParent;
 
@@ -426,6 +432,15 @@ public final class LayoutBox {
      */
     public ComputedStyle getStyle() {
         return style;
+    }
+
+    /**
+     * Returns the paint-only math glyph outline in document coordinates.
+     * 그리기 전용 수식 글리프 윤곽을 문서 좌표로 반환한다.
+     * @return the translated outline or null when absent / 문서 위치로 옮긴 윤곽. 없으면 null
+     */
+    public Shape getMathGlyphOutline() {
+        return mathGlyph == null ? null : AffineTransform.getTranslateInstance(getX(), getY()).createTransformedShape(mathGlyph);
     }
 
     /**
