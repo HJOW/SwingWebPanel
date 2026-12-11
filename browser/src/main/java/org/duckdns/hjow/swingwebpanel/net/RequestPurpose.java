@@ -81,6 +81,10 @@ public enum RequestPurpose {
      * 파일 다운로드.
      */
     DOWNLOAD,
+    /** Speculative retrieval for a future page or subresource. / 이후 문서 또는 하위 리소스를 위한 사전 가져오기. */
+    PREFETCH,
+    /** Speculative retrieval with an explicit CORS mode. / 명시적 CORS 모드의 사전 가져오기. */
+    PREFETCH_CORS,
     /**
      * Anything else.
      * <p>

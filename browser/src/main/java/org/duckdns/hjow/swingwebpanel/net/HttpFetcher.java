@@ -468,7 +468,8 @@ public class HttpFetcher {
                 return fail(st, FailureKind.CORS, denied);
             }
             boolean streamed = st.req.isStreaming() || st.handler instanceof ResponseHandler.BodyObserver;
-            conn = open(st.current, sendsOrigin(st) || "PATCH".equals(st.method) || streamed);
+            // JRE HTTP 연결이 Origin과 Sec-로 시작하는 헤더를 제한하므로 같은 공개 소켓 전송을 이용한다.
+            conn = open(st.current, sendsOrigin(st) || secPurpose(st.req.getPurpose()) != null || "PATCH".equals(st.method) || streamed);
             final HttpURLConnection c = conn;
             // 오래 열려 있는 스트림을 JRE 연결로 읽는 중이면(프록시 때문에) disconnect 가 읽기 잠금을 기다릴 수 있으므로 별도 스레드에서 끊는다.
             final boolean detached = streamed && !(conn instanceof SocketHttpURLConnection) && !(conn instanceof SocketHttpsURLConnection);
@@ -574,7 +575,7 @@ public class HttpFetcher {
      * @param initiator the initiating origin / 시작한 오리진
      * @return the header value / 헤더 값
      */
-    private static String originHeader(Origin initiator) {
+    static String originHeader(Origin initiator) {
         boolean hide = initiator.isOpaque() || UrlUtil.SCHEME_CLASSPATH.equals(initiator.getScheme())
                 || UrlUtil.SCHEME_FILE.equals(initiator.getScheme());
         return hide ? "null" : initiator.serialize();
@@ -840,6 +841,11 @@ public class HttpFetcher {
                 conn.setRequestProperty("Cookie", cookie);
             }
         }
+        // 미리 읽는 링크는 탐색과 구분할 수 있도록 요청 목적을 알린다.
+        String purpose = secPurpose(req.getPurpose());
+        if (purpose != null) {
+            conn.setRequestProperty("Sec-Purpose", purpose);
+        }
         String referer = referrerFor(req.getReferrer(), st.current);
         if (referer != null) {
             conn.setRequestProperty("Referer", referer);
@@ -866,10 +872,12 @@ public class HttpFetcher {
      * @param purpose request purpose / 요청 목적
      * @return Accept value / Accept 값
      */
-    private static String acceptFor(RequestPurpose purpose) {
+    static String acceptFor(RequestPurpose purpose) {
         switch (purpose) {
         case DOCUMENT:
         case FRAME:
+        case PREFETCH:
+        case PREFETCH_CORS:
             return "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
         case IMAGE:
         case IMAGE_CORS:
@@ -885,6 +893,13 @@ public class HttpFetcher {
         default:
             return "*/*";
         }
+    }
+
+    /** Returns the managed speculative purpose header, if any. / 관리하는 선행 요청 목적 헤더가 있으면 반환한다.
+     * @param purpose request purpose / 요청 목적
+     * @return header value or null / 헤더 값 또는 null */
+    static String secPurpose(RequestPurpose purpose) {
+        return purpose == RequestPurpose.PREFETCH || purpose == RequestPurpose.PREFETCH_CORS ? "prefetch" : null;
     }
 
     /**

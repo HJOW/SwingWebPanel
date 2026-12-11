@@ -46,11 +46,11 @@ public final class OriginPolicy {
      * 목적의 교차 오리진 사용에 CORS 허용이 필요한지 알려 준다.
      *
      * @param purpose request purpose / 요청 목적
-     * @return true for XHR, fonts, module scripts and images with a <code>crossorigin</code> attribute / XHR, 글꼴, 모듈 스크립트, <code>crossorigin</code> 속성이 있는 이미지이면 true
+     * @return true when a cross-origin response must grant access / 교차 오리진 응답에 허가가 필요하면 true
      */
     public static boolean requiresCors(RequestPurpose purpose) {
         return purpose == RequestPurpose.XHR || purpose == RequestPurpose.FONT || purpose == RequestPurpose.MODULE
-                || purpose == RequestPurpose.IMAGE_CORS;
+                || purpose == RequestPurpose.IMAGE_CORS || purpose == RequestPurpose.PREFETCH_CORS;
     }
 
     /**

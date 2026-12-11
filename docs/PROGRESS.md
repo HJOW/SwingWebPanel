@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-16-c1 HTML 링크 prefetch와 HTTP 캐시 (2026-12-12) ===
+현재 작업 번호: P35-16-c1 완료.
+완료한 내용: link·a·area의 HTTP(S) prefetch 요청을 컴포넌트 HTTP 캐시로 연결했다. 실제 사용 요청을 먼저 준비하고 선행 요청을 문서마다 직렬로 보낸다. 중복 주소와 CORS 모드를 합쳐 가져오고, 연결된 link에 신뢰 이벤트를 보낸다.
+변경 파일: PageLinkPrefetches, PageResources, PagePresentation, PageView, ParsingPageLoader, ExternalLink, HTTP 요청·목적·캐시와 PageLinkPrefetchesTest 및 문서.
+검증 결과: JDK/JRE 6u45 prefetch 통합 4건, HTTP 캐시 17건, 문서 아이콘 3건, PageView 3건, Java 소스 규칙 11개 파일 통과. 네트워크 요청 횟수, 캐시 변형, 잘린 응답, CORS, 늦은 응답과 clean을 확인했다.
+미해결 사항: 문서 내 preload 캐시, 목적별 실제 리소스 요청과 선행 응답 연결.
+다음 작업 번호: P35-16-c2.
+
 === P35-16-b Swing 호스트 및 데스크톱 탭 아이콘 (2026-12-12) ===
 현재 작업 번호: P35-16-b 완료.
 완료한 내용: 최상위 문서의 선택 결과를 불변 Swing 아이콘으로 조회하고 EDT에서 변경을 통지한다. 데스크톱 탭 레이블에 선택 결과를 전하고 문서 교체·정리를 반영한다. 컨텍스트 메뉴도 같은 이미지 축소를 쓴다.
@@ -3579,6 +3587,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-16-c1 HTML 링크 prefetch와 HTTP 캐시
+
+- [W3C HTML5 Recommendation 2014-10-28 §4.8.4.9](https://www.w3.org/TR/2014/REC-html5-20141028/links.html#link-type-prefetch)와 [WHATWG HTML §4.6.8.19/20](https://html.spec.whatwg.org/multipage/links.html#link-type-prefetch)을 참고했다. Living Standard의 다중 페이지 사본은 `tools/webfetch`를 JRE 25에서 실행해 2026-12-12 조회했다(Last-Modified 2026-12-11 13:22:13 GMT, ETag `"6b1bf905-5c8ee"`).
+- JRE 6의 기본 HTTP 연결이 `Sec-Purpose`를 보내지 않아 기존 공개 소켓 경로에 연결했다. 실제 헤더를 `Vary: Sec-Purpose` 비교에 사용하고 관리하는 기본 Accept와 Origin도 캐시 변형과 일치시켰다.
+- 실제 JDK/JRE 6u45에서 prefetch 통합 4건, 캐시 17건, 아이콘 3건 및 PageView 3건이 통과했다. 기존 브라우저 탐색과 일치하는 따뜻한 캐시 및 다른 표현을 요구하는 Vary, 잘린 본문과 익명 CORS 거부·허용, 호스트 문서의 load와 정리 중 늦은 응답을 확인했다. 다음은 P35-16-c2이다.
 
 ### 2026-12-12 · P35-16-b Swing 호스트 및 데스크톱 탭 아이콘
 

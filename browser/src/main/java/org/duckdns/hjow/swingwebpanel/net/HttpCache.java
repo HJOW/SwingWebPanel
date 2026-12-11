@@ -783,7 +783,22 @@ public final class HttpCache {
             return req.getReferrer();
         }
         RequestHeaders h = req.getExtraHeaders();
-        return h == null ? null : h.get(name);
+        String supplied = h == null ? null : h.get(name);
+        if ("sec-purpose".equals(name)) {
+            String purpose = HttpFetcher.secPurpose(req.getPurpose());
+            return purpose == null ? supplied : purpose;
+        }
+        Origin initiator = req.getInitiator();
+        // 자동으로 붙는 교차 오리진 GET의 Origin도 다른 요청의 Vary 항목에 재사용하지 않는다.
+        if ("origin".equals(name) && initiator != null && OriginPolicy.requiresCors(req.getPurpose())
+                && !initiator.isSameOrigin(Origin.of(req.getUrl()))) {
+            return HttpFetcher.originHeader(initiator);
+        }
+        // Accept을 지정하지 않은 호출에도 요청 목적에 맞는 실제 기본 헤더를 비교한다.
+        if ("accept".equals(name) && supplied == null) {
+            return HttpFetcher.acceptFor(req.getPurpose());
+        }
+        return supplied;
     }
 
     /**

@@ -60,4 +60,12 @@ final class ExternalLink {
             return null;
         }
     }
+
+    /** Reads the optional CORS settings attribute. / 선택 CORS 설정 속성을 읽는다.
+     * @param link HTML external resource link / HTML 외부 리소스 링크
+     * @return credentials mode attribute state, or null when absent / 자격 증명 모드의 속성 상태. 속성이 없으면 null */
+    static String cors(Element link) {
+        String value = link.getAttribute("crossorigin");
+        return value == null ? null : "use-credentials".equalsIgnoreCase(value) ? "use-credentials" : "anonymous";
+    }
 }

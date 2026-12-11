@@ -32,6 +32,7 @@ import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormHost;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
+import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.layout.ReplacedContent;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
@@ -55,6 +56,8 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     private Document document;
     /** Single resource state shared across ownership handoff. / 소유권 인계 전후 공유하는 단일 리소스 상태. */
     private final PageResources resources;
+    /** Optional speculative link scheduler installed before parsing. / 파싱 전에 설치하는 선택 선행 링크 예약기. */
+    private PageLinkPrefetches prefetches;
     /** The parent embedder policy for frames of this document. / 이 문서의 프레임에 적용할 부모 삽입 정책. */
     private final CrossOriginPolicy.Embedder embedderPolicy;
     /** Parser ownership barrier. / 파서 소유권 장벽. */
@@ -144,6 +147,20 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             }
         });
         document.addMutationListener(this);
+    }
+
+    /** Connects speculative hints to the component document queue before parsing starts. / 파싱 전에 선행 힌트를 컴포넌트 문서 큐에 연결한다.
+     * @param session owner of the document queue / 문서 큐 소유자 */
+    void enableLinkHints(BrowserSession session) {
+        prefetches = new PageLinkPrefetches(session, document, resources);
+    }
+
+    /** Connects link events to the script task checkpoint, if a script host exists. / 스크립트 호스트가 있으면 링크 이벤트를 검사점에 연결한다.
+     * @param scripts owning script host / 소유 스크립트 호스트 */
+    void setLinkHintScripts(PageScripts scripts) {
+        if (prefetches != null) {
+            prefetches.setScripts(scripts);
+        }
     }
 
     /** The web fonts (<code>@font-face</code>) of the page (P10-05). 페이지의 웹 글꼴(<code>@font-face</code>, P10-05). */
@@ -362,6 +379,10 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         } else if (repaint) {
             // 캔버스 그림만 바뀐 경우에는 배치를 그대로 두고 디스플레이 리스트만 다시 만든다.
             rendered = PageRenderer.fromLayout(rendered.getLayout(), resources);
+        }
+        // 실제 화면 리소스를 요청한 뒤부터 선행 네트워크 힌트를 처리한다.
+        if (!parsing && prefetches != null) {
+            prefetches.schedule();
         }
         scheduleFrame();
         return rendered;
@@ -1017,6 +1038,9 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         if (set != null) {
             set.close();
         }
+        if (prefetches != null) {
+            prefetches.close();
+        }
         resources.close();
         PageCleanup.submit(new Runnable() {
             /** Finishes observer cleanup after parsing returns. / 파싱 반환 뒤 관찰자 해제를 끝낸다. */
@@ -1069,6 +1093,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         rendered = null;
         environment = null;
         document = null;
+        prefetches = null;
         parserSheets.clear();
     }
 

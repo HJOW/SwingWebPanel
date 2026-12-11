@@ -372,6 +372,7 @@ public final class PageView {
      * @return new presentation / 새 표현 상태 */
     PagePresentation createPresentation(Document document, PageRequestContext context) {
         PagePresentation created = new PagePresentation(document, context, fetcher, cookies, workers);
+        created.enableLinkHints(session);
         created.setFontDefaults(fontDefaults);
         presentations.put(created, Boolean.TRUE);
         return created;

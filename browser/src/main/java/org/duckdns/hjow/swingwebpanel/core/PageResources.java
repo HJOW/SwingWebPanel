@@ -21,6 +21,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
+import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
@@ -59,6 +60,13 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
          * @param image the loaded or failed state (never pending) / 읽었거나 실패한 상태(진행 중이 아님)
          */
         void imageDone(ImageResource image);
+    }
+
+    /** Receives a speculative request's terminal result. / 선행 요청의 최종 결과를 받는다. */
+    interface PrefetchWaiter {
+        /** Reports whether there was a usable HTTP response. / 사용할 수 있는 HTTP 응답이 있었는지 알린다.
+         * @param success false for network or CORS failure / 네트워크 또는 CORS 실패 시 false */
+        void prefetchDone(boolean success);
     }
 
     /** Completion callback that only schedules document work. / 문서 작업 예약만 하는 완료 콜백. */
@@ -695,6 +703,45 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         }
         if (done != null) {
             waiter.imageDone(done);
+        }
+    }
+
+    /** Warms the HTTP cache without including speculative work in document load progress.
+     * 문서 로드 진행률에 선행 작업을 포함하지 않으면서 HTTP 캐시를 준비한다.
+     * @param url HTTP(S) address / HTTP(S) 주소
+     * @param cors CORS attribute state or null / CORS 속성 상태 또는 null
+     * @param waiter result receiver / 결과를 받는 쪽 */
+    void prefetch(final String url, final String cors, final PrefetchWaiter waiter) {
+        if (cancel.isCancelled()) {
+            return;
+        }
+        try {
+            workers.execute(new Runnable() {
+                /** Fetches a response under the same component settings and document cancellation. / 같은 컴포넌트 설정과 문서 취소를 적용해 응답을 가져온다. */
+                public void run() {
+                    if (cancel.isCancelled()) {
+                        return;
+                    }
+                    boolean success = false;
+                    try {
+                        boolean credentialed = "use-credentials".equals(cors);
+                        ResourceRequest request = new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
+                                .setCookies(cookies).setCancelToken(cancel).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
+                                .setEmbedderPolicy(context.crossOriginPolicy.getEmbedder())
+                                .setPurpose(cors == null ? RequestPurpose.PREFETCH : RequestPurpose.PREFETCH_CORS)
+                                .setSameOriginCredentialsOnly(!credentialed)
+                                .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
+                        ResourceResponse response = fetcher.fetch(request);
+                        success = response.getFailureKind() == FailureKind.NONE && (cors == null || corsGranted(response, credentialed));
+                    } finally {
+                        if (!cancel.isCancelled()) {
+                            waiter.prefetchDone(success);
+                        }
+                    }
+                }
+            });
+        } catch (RejectedExecutionException full) {
+            waiter.prefetchDone(false);
         }
     }
 
