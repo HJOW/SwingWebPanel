@@ -530,7 +530,7 @@ P34의 AV1·VP9 CPU 재생은 최후순위 후속 목표다. 현재 배포의 �
 | --- | --- | --- | --- |
 | VID-01 | `<video>` 요소 | EXC-01(미지원 표시). DOM 부분 구현: `HTMLVideoElement` 는 아무것도 가져오지 않고 `canPlayType` 은 항상 `""`, 선택은 `error`(MEDIA_ERR_SRC_NOT_SUPPORTED, code 4), `play()` 는 `NotSupportedError` 로 reject, `videoWidth`/`videoHeight` 는 0(`MediaElementsTest`). 렌더러가 요소 위치에 미지원 문구를 표시함(`ImagePaintTest.testVideoNotice`) | 예외, DOM·표시 검증 완료 |
 | VID-02 | `<track>`(자막), `<source>` 선택 | 오디오 `<source>` 선택(`type`, `media` 질의, 가져오기/디코딩 실패 시 다음 후보, 새로 삽입된 `source` 대기)은 검증 완료(`MediaElementsTest`). **텍스트 트랙(`audio` 요소만)**: `<track>`(`kind/src/srclang/label/default/readyState/track`, `load`/`error`/`cuechange`), `TextTrack`/`TextTrackList`/`TextTrackCueList`/`TextTrackCue`/`VTTCue`/`VTTRegion`/`TrackEvent`, `textTracks`/`addTextTrack`, WebVTT 파일 파서와 cue 텍스트 파서(`media.vtt.*`), 재생 위치에 따른 `activeCues` 와 `enter`/`exit`/`cuechange`(time marches on, `pauseOnExit`), `default` 자동 선택을 구현·검증했다(`media.vtt.VttParserTest` 7, `VttCueTextTest` 6, `js.host.TextTrackTest` 16, `core.TextTrackIntegrationTest` 2). 한계: 자막을 화면에 그리지 않는다(audio 요소에는 그릴 곳이 없고 video 는 EXC-01), 인밴드 트랙과 `::cue` 스타일, 언어 선호에 의한 자동 선택은 없다. 구현 클래스는 `js.host.{TextTracks,TextTrackBindings,TextTrackValue,TextTrackCueValue,...}`, `media.vtt.*` | 부분 구현 |
-| VID-03 | 선택형 AV1·VP9 CPU 비디오 재생 | Java 6 순수 Java 선택 모듈. 코덱 프로파일·컨테이너·검증 기준은 P34-01에서 확정한다. 모듈을 사용하지 않거나 지원 범위를 벗어나면 VID-01 미지원 표시를 적용한다 | 미구현(P34, 최후순위) |
+| VID-03 | 선택형 AV1·VP9 CPU 비디오 재생 | Java 6 순수 Java 선택 모듈. WebM의 AV1 Main과 VP9 Profile 0부터 검증한다. 모듈을 사용하지 않거나 지원 범위를 벗어나면 VID-01 미지원 표시를 적용한다. [규격과 검증 범위](progress/video.md) | 미구현(P34-02~04) |
 
 ### 8.4 Web Audio API (P25, 2026-11-22)
 
