@@ -68,3 +68,20 @@ openssl s_server -accept 127.0.0.1:8443 -www -naccept 1 -tls1_3 \
 `Tls13Config`가 그룹의 설정을, `ClientHello`와 `HybridKeyShare`가 암호 자료의 수명을 맡는다. HelloRetryRequest에서 사용하지 않는 첫 임시 하이브리드 키를 지우고, 성공과 실패 양쪽에서 핸드셰이크가 끝나면 키를 정리한다.
 잘못된 공유 길이 또는 ECDHE 값의 `illegal_parameter`, 기본 그룹 순서 및 TLS 1.2 전용 그룹 목록은 자동 시험에서 검증했다. 독립 Java 25 JSSE 서버를 포함한 TLS 회귀는 JRE 6u45·7u80에서 각각 104건을 통과했다.
 브라우저 Maven 검증은 중간 산출물의 클래스 파일을 열지 못해 시험 컴파일에서 중단됐다. 이미 생성한 브라우저·엔진·TLS JAR에 대해 JDK 6u45로 `OptionalTlsBrowserTest`를 따로 컴파일하고 실행했으며, 팝업과 재시도를 포함한 5건을 통과했다.
+
+## P33-04-a 양자내성 인증 설계
+
+2026-12-11에 `tools/webfetch`를 Java 25로 실행해 [FIPS 204 최종판](https://nvlpubs.nist.gov/nistpubs/fips/NIST.FIPS.204.pdf), [FIPS 204 잠재 수정 사항](https://csrc.nist.gov/files/pubs/fips/204/final/docs/fips-204-potential-updates.xlsx), [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html), [검증된 정오표 8699](https://errata.rfc-editor.org/eid8699/), [TLS 초안 06](https://www.ietf.org/archive/id/draft-ietf-tls-mldsa-06.txt), [IANA TLS 등록부](https://www.iana.org/assignments/tls-parameters/tls-parameters.xml)를 대조했다.
+TLS 초안의 번호는 IANA 등록부와 일치한다. 상호 운용 기준은 초안 06이며, 이후 판본이 발행되면 메시지와 매개변수 차이를 검토한다.
+
+| FIPS 204 집합 | X.509 OID | TLS 서명 번호 | 공개 키 길이 | 서명 길이 |
+| --- | --- | --- | --- | --- |
+| ML-DSA-44 | `2.16.840.1.101.3.4.3.17` | `mldsa44` / `0x0904` | 1312 | 2420 |
+| ML-DSA-65 | `2.16.840.1.101.3.4.3.18` | `mldsa65` / `0x0905` | 1952 | 3309 |
+| ML-DSA-87 | `2.16.840.1.101.3.4.3.19` | `mldsa87` / `0x0906` | 2592 | 4627 |
+
+서버 인증에는 세 집합의 pure ML-DSA 검증을 적용한다. X.509 공개 키와 인증서 서명은 RFC 9881의 BIT STRING으로 읽고, AlgorithmIdentifier에는 OID만 허용한다. 서명은 발급자의 키, TLS CertificateVerify는 말단 인증서의 키와 매개변수 집합이 일치해야 한다.
+CertificateVerify의 입력은 기존 TLS 1.3 전사 데이터 형식을 사용한다. 그 메시지를 ML-DSA에 전달할 때 FIPS 204 컨텍스트는 빈 배열이다. X.509도 순수 ML-DSA와 빈 컨텍스트를 사용한다. TLS 1.2는 기존 RSA·ECDSA 처리 범위를 유지한다.
+
+기존 `Keccak` 구현을 재사용한다. NTT와 다항식 표현은 FIPS 204의 소수와 변환 차수가 ML-KEM과 달라 별도 구현한다. NIST 수정 사항의 NTT 설명, 메시지 대표값 입력 (M'), `mu || w1` 결합 순서와 UseHint 상한을 검증 알고리즘 및 벡터와 대조한다.
+`gen-val/json-files/ML-DSA-sigVer-FIPS204` 원본 두 파일을 NIST ACVP-Server 고정 커밋 `c719d09ba78c58c8a2083f0967c23fafb2e088bc`에서 조회했다. 순수 서명에 해당하는 외부 인터페이스의 세 집합을 검증에 사용한다. OpenSSL 4.1.1의 TLS 서명 목록에 세 코드 포인트에 해당하는 이름이 있는 것도 확인했다.
