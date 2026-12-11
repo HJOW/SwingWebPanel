@@ -12,6 +12,7 @@ import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.css.selector.SimpleElementState;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.testing.Block;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -266,6 +267,26 @@ public class StyleResolverTest {
         Check.equal("open-quote", r.getPseudoStyle(doc.getElementById("q"), "before").get(Prop.CONTENT).toCssText(), "q::before content");
         Check.equal("normal", s("a").get(Prop.CONTENT).toCssText(), "the element itself is not affected by pseudo-element rules");
         Check.same(before, r.getPseudoStyle(a, "before"), "pseudo styles are cached");
+    }
+
+    /** Checks selectors of the internal slot, its language and direction, and exclusions for structure.
+     * 내부 슬롯 선택자, 언어와 방향 및 구조 선택자의 불일치를 확인한다. */
+    public void testDetailsContentSelectorQualifiers() {
+        init("<section id=wrap lang=ko-KR dir=rtl><details id=d open><summary>title</summary>text</details></section>",
+                "details::details-content { color:black }"
+                + "details::details-content:defined:lang(ko):dir(rtl):is(slot):where(*):not(:first-child) { color:blue }"
+                + "#d::details-content:first-child,#d::details-content:empty,#d::details-content:scope,#d::details-content:open { color:red }"
+                + "#d::details-content:has(summary),#d::details-content:is(details) { color:orange }"
+                + "details::details-content:lang(ko)::before { content:'ko' }");
+        Element host = doc.getElementById("d");
+        Check.equal("rgb(0, 0, 255)", r.getPseudoStyle(host, DetailsSummary.CONTENT_PSEUDO).getPropertyValue("color"),
+                "the slot inherits language and direction but has independent state and structure");
+        Check.equal("\"ko\"", r.getPseudoStyle(host, DetailsSummary.CONTENT_BEFORE).get(Prop.CONTENT).toCssText(),
+                "the qualifier belongs to the slot before the generated child");
+        doc.getElementById("wrap").setAttribute("lang", "en");
+        Check.equal("rgb(0, 0, 0)", r.getPseudoStyle(host, DetailsSummary.CONTENT_PSEUDO).getPropertyValue("color"),
+                "changing the inherited language recomputes the qualified slot");
+        Check.isNull(r.getPseudoStyle(host, DetailsSummary.CONTENT_BEFORE), "the qualified child rule no longer matches");
     }
 
     /**

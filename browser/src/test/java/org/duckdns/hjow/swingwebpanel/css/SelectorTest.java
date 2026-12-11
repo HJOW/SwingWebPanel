@@ -179,6 +179,8 @@ public class SelectorTest {
         Check.equal(spec(0, 0, 2), specOf("a::before"), "pseudo-element counts as a type");
         Check.equal(spec(0, 0, 3), specOf("details::details-content::before"), "both pseudo-elements count as types");
         Check.equal("details::details-content::after", ser("details::details-content:after"), "legacy spelling is normalized in the chain");
+        Check.equal("details::details-content:lang(ko)::before", ser("details::details-content:lang(ko)::before"), "slot qualifier precedes its child pseudo-element");
+        Check.equal(spec(0, 1, 3), specOf("details::details-content:lang(ko)::before"), "the slot qualifier contributes its specificity");
         Check.equal("INVALID", ser("details::details-content::before::after"), "a generated child cannot be chained again here");
         Check.equal(spec(0, 1, 0), specOf("[x]"), "attribute");
         Check.equal(spec(0, 1, 1), specOf("a:hover"), "pseudo-class");

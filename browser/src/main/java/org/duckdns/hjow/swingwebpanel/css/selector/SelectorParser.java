@@ -280,6 +280,7 @@ public final class SelectorParser {
      */
     private CompoundSelector parseCompound() throws SelectorSyntaxException {
         List<SimpleSelector> simples = new ArrayList<SimpleSelector>();
+        List<SimpleSelector> slotQualifiers = null;
         String pseudoElement = null;
         SimpleSelector type = tryParseType();
         if (type != null) {
@@ -291,12 +292,17 @@ public final class SelectorParser {
             if (v == null) {
                 break;
             }
-            // 내용 슬롯의 생성 자식은 슬롯 이름 뒤에 이어 쓸 수 있다.
+            // 내용 슬롯 이름 뒤에 슬롯의 의사 클래스와 지원하는 하위 의사 요소를 이어 쓴다.
             if (DetailsSummary.CONTENT_PSEUDO.equals(pseudoElement) && isTok(v, CssToken.COLON)) {
-                String name = parsePseudo(new ArrayList<SimpleSelector>(0));
-                pseudoElement += "::" + name;
-                if (!DetailsSummary.isContentChildPseudo(pseudoElement)) {
-                    throw new SelectorSyntaxException("unsupported pseudo selector after ::details-content");
+                if (slotQualifiers == null) {
+                    slotQualifiers = new ArrayList<SimpleSelector>();
+                }
+                String name = parsePseudo(slotQualifiers);
+                if (name != null) {
+                    pseudoElement += "::" + name;
+                    if (!DetailsSummary.isContentChildPseudo(pseudoElement)) {
+                        throw new SelectorSyntaxException("unsupported pseudo selector after ::details-content");
+                    }
                 }
                 continue;
             }
@@ -331,7 +337,7 @@ public final class SelectorParser {
             ComponentValue v = peek();
             throw new SelectorSyntaxException(v == null ? "a selector is missing" : "unexpected token " + v.toCssText());
         }
-        return new CompoundSelector(simples, pseudoElement);
+        return slotQualifiers == null ? new CompoundSelector(simples, pseudoElement) : new CompoundSelector(simples, pseudoElement, slotQualifiers);
     }
 
     /**

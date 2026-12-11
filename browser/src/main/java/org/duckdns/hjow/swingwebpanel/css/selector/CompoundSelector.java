@@ -18,6 +18,9 @@ public final class CompoundSelector {
     /** Lower-case pseudo-element path without leading colons, or null. / 앞의 콜론을 뺀 소문자 의사 요소 경로. 없으면 null. */
     private final String pseudoElement;
 
+    /** Pseudo-classes that qualify the details content slot rather than its host. / 호스트 대신 details 내용 슬롯을 한정하는 의사 클래스. */
+    private final List<SimpleSelector> slotQualifiers;
+
     /**
      * Creates a compound selector.
      * <p>
@@ -27,8 +30,18 @@ public final class CompoundSelector {
      * @param pseudoElement pseudo-element name or null / 의사 요소 이름 또는 null
      */
     public CompoundSelector(List<SimpleSelector> simples, String pseudoElement) {
+        this(simples, pseudoElement, Collections.<SimpleSelector>emptyList());
+    }
+
+    /** Creates a compound selector with optional qualifiers on the details slot. / details 슬롯의 선택적 한정을 포함한 복합 선택자를 만든다.
+     * @param simples simple selectors on the originating element / 기원 요소의 단순 선택자
+     * @param pseudoElement pseudo-element path or null / 의사 요소 경로 또는 null
+     * @param slotQualifiers pseudo-classes on the slot / 슬롯의 의사 클래스 */
+    CompoundSelector(List<SimpleSelector> simples, String pseudoElement, List<SimpleSelector> slotQualifiers) {
         this.simples = Collections.unmodifiableList(new ArrayList<SimpleSelector>(simples));
         this.pseudoElement = pseudoElement;
+        this.slotQualifiers = slotQualifiers.isEmpty() ? Collections.<SimpleSelector>emptyList()
+                : Collections.unmodifiableList(new ArrayList<SimpleSelector>(slotQualifiers));
     }
 
     /**
@@ -53,6 +66,12 @@ public final class CompoundSelector {
         return pseudoElement;
     }
 
+    /** Returns the qualifiers of the slot in source order. / 원문 순서대로 슬롯의 한정 선택자를 반환한다.
+     * @return unmodifiable list of pseudo-classes / 수정할 수 없는 의사 클래스 목록 */
+    List<SimpleSelector> getSlotQualifiers() {
+        return slotQualifiers;
+    }
+
     /**
      * Returns the specificity of this compound selector (a pseudo-element counts as a type selector).
      * <p>
@@ -69,6 +88,10 @@ public final class CompoundSelector {
         // 단순 선택자의 구체성을 모두 더한다.
         for (int i = 0; i < simples.size(); i++) {
             s += simples.get(i).specificity();
+        }
+        // 슬롯을 한정한 의사 클래스도 본 선택자의 구체성에 더한다.
+        for (SimpleSelector qualifier : slotQualifiers) {
+            s += qualifier.specificity();
         }
         return s;
     }
@@ -87,7 +110,15 @@ public final class CompoundSelector {
             sb.append(simples.get(i).toCssText());
         }
         if (pseudoElement != null) {
-            sb.append("::").append(pseudoElement);
+            int child = pseudoElement.indexOf("::");
+            sb.append("::").append(child < 0 ? pseudoElement : pseudoElement.substring(0, child));
+            // 한정 선택자는 호스트가 아닌 슬롯 이름 뒤에 복원한다.
+            for (SimpleSelector qualifier : slotQualifiers) {
+                sb.append(qualifier.toCssText());
+            }
+            if (child >= 0) {
+                sb.append(pseudoElement.substring(child));
+            }
         }
         return sb.toString();
     }
