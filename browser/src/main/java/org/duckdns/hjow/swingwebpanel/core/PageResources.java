@@ -26,6 +26,7 @@ import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.ContentType;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
+import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
@@ -355,12 +356,32 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param typeMustMatch whether the response must have the declared type / 선언한 타입과 응답이 일치해야 하는지 여부
      * @return pending or terminal image state / 대기 또는 최종 이미지 상태 */
     public ImageResource getObjectImage(String absoluteUrl, String declaredType, boolean typeMustMatch) {
+        return objectEntry(absoluteUrl, declaredType, typeMustMatch).image;
+    }
+
+    /** Gets the document source from the same request used for a possible object image.
+     * object 이미지 후보와 같은 요청에서 문서 원문을 얻는다.
+     * @param url absolute address / 절대 주소
+     * @param declaredType raw type attribute or null / 원래 type 속성 또는 null
+     * @param mustMatch whether metadata must match / 메타데이터 일치 필요 여부
+     * @return markup source or null / 마크업 원문 또는 null */
+    ObjectDocument getObjectDocument(String url, String declaredType, boolean mustMatch) {
+        return objectEntry(url, declaredType, mustMatch).objectDocument;
+    }
+
+    /** Finds or starts an object request with normalized type attributes.
+     * 정규화한 타입 속성으로 object 요청을 찾거나 시작한다.
+     * @param url absolute address / 절대 주소
+     * @param declaredType raw type attribute or null / 원래 type 속성 또는 null
+     * @param mustMatch whether metadata must match / 메타데이터 일치 필요 여부
+     * @return the shared page resource entry / 페이지의 공유 리소스 항목 */
+    private Entry objectEntry(String url, String declaredType, boolean mustMatch) {
         String mime = ContentType.parse(declaredType).getMime();
         // 잘못 선언한 타입은 선언이 없는 경우와 달리 누락된 응답 타입을 추정하지 않는다.
         if (declaredType != null && mime.length() == 0) {
             mime = ContentClassifier.OCTET_STREAM;
         }
-        return entry(absoluteUrl, false, false, null, null, null, mime, typeMustMatch).image;
+        return entry(url, false, false, null, null, null, mime, mustMatch);
     }
 
     /**
@@ -627,6 +648,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
             }
             LoadedStyleSheet sheet = null;
             ImageResource image = null;
+            ObjectDocument document = null;
             long size;
             if (font) {
                 // 웹 글꼴은 바이트만 보관한다(디코딩은 레이아웃이 글꼴을 쓸 때 WebFontSet 이 한다).
@@ -647,11 +669,29 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
             } else {
                 byte[] body = response.getBody();
                 String mime = target.objectType == null ? response.getMimeType()
-                        : objectImageType(response.getHeader("Content-Type"), body, target.objectType, target.typeMustMatch);
-                DecodedImage decoded = ImageDecoders.decode(body, mime, IMAGE_LIMITS);
-                image = ImageResource.loaded(decoded, response.getFinalUrl(), response.getHeader("Access-Control-Allow-Origin"),
-                        response.getHeader("Access-Control-Allow-Credentials"));
-                size = (long) decoded.getWidth() * decoded.getHeight() * decoded.getFrames().size() * 4;
+                        : objectResourceType(response.getHeader("Content-Type"), body, target.objectType, target.typeMustMatch);
+                // 문서 응답은 비트맵과 같은 요청에서 선택하며, 다운로드 응답은 하위 페이지로 실행하지 않는다.
+                if (target.objectType != null && ("text/html".equals(mime) || "application/xhtml+xml".equals(mime))) {
+                    if (response.isAttachment() || response.getStatus() == 204 || response.getStatus() == 205) {
+                        throw new IOException("Object response cannot be rendered as a document");
+                    }
+                    PageSnapshot source = NetworkPageLoader.objectDocument(url, response, mime);
+                    if (context.crossOriginPolicy.getEmbedder() != CrossOriginPolicy.Embedder.UNSAFE_NONE
+                            && source.getCrossOriginPolicy().getEmbedder() == CrossOriginPolicy.Embedder.UNSAFE_NONE) {
+                        throw new IOException("Object document does not meet the parent's embedder policy");
+                    }
+                    document = new ObjectDocument(source, response.getBlobUrlEntry());
+                    image = ImageResource.failed("Object resource represents a document");
+                    size = (long) source.getContent().length() * 2;
+                } else {
+                    if (target.objectType != null && (!mime.startsWith("image/") || mime.endsWith("+xml"))) {
+                        throw new IOException("Object resource type is unsupported");
+                    }
+                    DecodedImage decoded = ImageDecoders.decode(body, mime, IMAGE_LIMITS);
+                    image = ImageResource.loaded(decoded, response.getFinalUrl(), response.getHeader("Access-Control-Allow-Origin"),
+                            response.getHeader("Access-Control-Allow-Credentials"));
+                    size = (long) decoded.getWidth() * decoded.getHeight() * decoded.getFrames().size() * 4;
+                }
             }
             synchronized (this) {
                 if (cancel.isCancelled()) {
@@ -663,6 +703,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
                 }
                 retainedBytes += size;
                 target.sheet = sheet;
+                target.objectDocument = document;
                 if (image != null) {
                     target.image = image;
                 }
@@ -686,15 +727,15 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         }
     }
 
-    /** Determines the image handler for an object response under the HTML type rules.
-     * HTML의 타입 규칙에 따라 object 응답에 맞는 이미지 처리 유형을 정한다.
+    /** Determines an object response's type under the HTML type rules.
+     * HTML의 타입 규칙에 따라 object 응답에 맞는 유형을 정한다.
      * @param contentType raw response header / 원래 응답 헤더
      * @param body response body / 응답 본문
      * @param declared normalized type attribute / 정규화한 type 속성
      * @param mustMatch whether the declared type must match the response metadata / 선언한 타입이 응답 메타데이터와 일치해야 하는지 여부
-     * @return an image MIME type / 이미지 MIME 타입
-     * @throws IOException if the response cannot use the image handler / 응답에 이미지 처리기를 적용할 수 없으면 */
-    private static String objectImageType(String contentType, byte[] body, String declared, boolean mustMatch) throws IOException {
+     * @return selected MIME type / 선택한 MIME 타입
+     * @throws IOException if required response metadata does not match / 필수 응답 메타데이터가 일치하지 않으면 */
+    private static String objectResourceType(String contentType, byte[] body, String declared, boolean mustMatch) throws IOException {
         String supplied = ContentType.parse(contentType).getMime();
         // 필수 일치는 바이트로 추정한 타입을 사용하지 않고 실제 응답 메타데이터와 비교한다.
         if (mustMatch && (declared.length() == 0 || !declared.equals(supplied))) {
@@ -703,17 +744,12 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         String actual = supplied;
         if (supplied.length() == 0) {
             actual = declared.length() == 0 ? ContentClassifier.sniff(body) : declared;
-        } else if (ContentClassifier.OCTET_STREAM.equals(supplied)) {
-            actual = declared;
-        } else if ("text/plain".equals(supplied)) {
-            String sniffed = ContentClassifier.sniff(body);
-            if (sniffed.startsWith("image/") || ContentClassifier.OCTET_STREAM.equals(sniffed)) {
+        } else if (declared.startsWith("image/") && !declared.endsWith("+xml")) {
+            // 이진 응답의 작성자 힌트는 이미지 처리에만 사용한다.
+            String sniffed = "text/plain".equals(supplied) ? ContentClassifier.sniff(body) : supplied;
+            if (ContentClassifier.OCTET_STREAM.equals(sniffed) || "text/plain".equals(supplied) && sniffed.startsWith("image/")) {
                 actual = declared;
             }
-        }
-        // XML 계열 응답은 HTML의 문맥 처리 대상으로 둔다.
-        if (!actual.startsWith("image/") || actual.endsWith("+xml")) {
-            throw new IOException("Object resource does not have a bitmap image type");
         }
         return actual;
     }
@@ -1242,10 +1278,28 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         }
     }
 
+    /** Immutable source of a document embedded by an object. / object가 삽입하는 문서의 불변 원문. */
+    static final class ObjectDocument {
+        /** Decoded markup and response policies. / 디코딩한 마크업과 응답 정책. */
+        final PageSnapshot source;
+        /** Captured object URL entry, or null for a non-blob URL. / 캡처한 객체 URL 항목. blob 주소가 아니면 null. */
+        final BlobUrlStore.Entry blob;
+
+        /** Stores the source and its object URL identity. / 원문과 객체 URL의 정체성을 보관한다.
+         * @param source decoded document source / 디코딩한 문서 원문
+         * @param blob captured object URL entry or null / 캡처한 객체 URL 항목 또는 null */
+        ObjectDocument(PageSnapshot source, BlobUrlStore.Entry blob) {
+            this.source = source;
+            this.blob = blob;
+        }
+    }
+
     /** Volatile terminal values published by a worker. / 작업자가 게시하는 volatile 최종 값. */
     private static final class Entry {
         /** Current immutable image state. / 현재 불변 이미지 상태. */
         volatile ImageResource image = ImageResource.PENDING;
+        /** Document source when the object selected markup. / object가 마크업을 선택했을 때의 문서 원문. */
+        volatile ObjectDocument objectDocument;
         /** Loaded stylesheet or null. / 읽은 시트 또는 null. */
         volatile LoadedStyleSheet sheet;
         /** Bytes of a loaded web font or null. 읽은 웹 글꼴의 바이트 또는 null. */

@@ -214,7 +214,34 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         if (earlyHints != null) {
             earlyHints.finish(response);
         }
-        PageSnapshot loaded = toSnapshot(url, response).withCrossOriginPolicy(CrossOriginPolicy.from(response));
+        PageSnapshot loaded = withResponsePolicies(toSnapshot(url, response), response);
+        // 리디렉션을 거치지 않은 응답만 폼 제출이 만든 페이지로 기억한다. 리디렉션 뒤의 페이지는 일반 GET 페이지이다.
+        if (request.getPost() != null && response.getRedirects().isEmpty() && response.getFailureKind() == FailureKind.NONE) {
+            loaded = loaded.withPost(request.getPost());
+        }
+        return loaded;
+    }
+
+    /** Decodes the object response using its selected markup type and final URL.
+     * object 응답을 선정된 마크업 타입과 최종 주소로 디코딩한다.
+     * @param requested original resource URL / 처음 리소스 주소
+     * @param response loaded response / 읽은 응답
+     * @param mime selected HTML or XHTML MIME type / 선택한 HTML 또는 XHTML MIME 타입
+     * @return reusable source without a live document / 살아 있는 문서를 붙이지 않은 재사용 가능 원문 */
+    static PageSnapshot objectDocument(String requested, ResourceResponse response, String mime) {
+        String finalUrl = response.getFinalUrl() == null ? requested : response.getFinalUrl();
+        String[] decoded = decodeBody(response.getBody(), response.getCharset(), mime);
+        return withResponsePolicies(PageSnapshot.loaded(finalUrl, decoded[0], mime, finalUrl, response.getStatus())
+                .withEncoding(decoded[1]), response);
+    }
+
+    /** Applies response policies shared by navigation and embedded document sources.
+     * 탐색과 임베디드 문서 원문에 공통인 응답 정책을 적용한다.
+     * @param source decoded source / 디코딩한 원문
+     * @param response response headers / 응답 헤더
+     * @return source with response settings / 응답 설정을 붙인 원문 */
+    private static PageSnapshot withResponsePolicies(PageSnapshot source, ResourceResponse response) {
+        PageSnapshot loaded = source.withCrossOriginPolicy(CrossOriginPolicy.from(response));
         String scheme = UrlUtil.getScheme(loaded.getUrl());
         // 전송에 실패해 만든 페이지와 HTTP가 아닌 응답에서는 선언적 응답 헤더를 적용하지 않는다.
         if (response.getFailureKind() == FailureKind.NONE && ("http".equals(scheme) || "https".equals(scheme))) {
@@ -224,10 +251,6 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             List<HttpLinkPreload> preloads = HttpLinkPreload.parse(response.getHeaders("Link"), loaded.getUrl());
             ContentSecurityPolicy csp = ContentSecurityPolicy.parse(response.getHeaders("Content-Security-Policy"), loaded.getUrl());
             loaded = loaded.withHttpPragmas(MetaRefresh.parse(response.getHeader("Refresh"), loaded.getUrl()), defaultStyle, preloads, csp);
-        }
-        // 리디렉션을 거치지 않은 응답만 폼 제출이 만든 페이지로 기억한다. 리디렉션 뒤의 페이지는 일반 GET 페이지이다.
-        if (request.getPost() != null && response.getRedirects().isEmpty() && response.getFailureKind() == FailureKind.NONE) {
-            loaded = loaded.withPost(request.getPost());
         }
         return loaded;
     }

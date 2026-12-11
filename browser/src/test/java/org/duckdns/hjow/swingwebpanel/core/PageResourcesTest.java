@@ -316,6 +316,63 @@ public class PageResourcesTest {
         }
     }
 
+    /** Verifies the document source selected by the same request as the object bitmap.
+     * object 비트맵과 같은 요청으로 선택하는 문서 원문을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testObjectDocumentSourceAndResponsePolicies() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        PageResources resources = null;
+        try {
+            String html = "<!doctype html><title>café</title>";
+            server.routeFixed("/entry", TestHttpServer.Response.redirect(302, "/path/child"));
+            server.routeFixed("/path/child", new TestHttpServer.Response(200).bytes("text/html; charset=windows-1252", html.getBytes("windows-1252"))
+                    .header("Cache-Control", "no-store").header("Content-Security-Policy", "img-src 'none'").header("Default-Style", "embedded"));
+            server.routeFixed("/xhtml", new TestHttpServer.Response(200).text("application/xhtml+xml",
+                    "<html xmlns='http://www.w3.org/1999/xhtml'/>"));
+            server.routeFixed("/download", new TestHttpServer.Response(200).text("text/html", html)
+                    .header("Content-Disposition", "attachment; filename=child.html"));
+            server.routeFixed("/binary-html", new TestHttpServer.Response(200).text("application/octet-stream", html));
+            server.routeFixed("/not-found", new TestHttpServer.Response(404).text("text/html", html));
+            TestHttpServer.Response untyped = new TestHttpServer.Response(200);
+            untyped.body = html.getBytes("UTF-8");
+            server.routeFixed("/sniffed", untyped);
+            server.start();
+            resources = newResources(server, workers);
+            String url = server.url("/entry");
+            awaitObjectImage(resources, url, "image/png", false);
+            PageResources.ObjectDocument loaded = resources.getObjectDocument(url, "image/png", false);
+            Check.isTrue(loaded != null, "HTML metadata selects markup over the bitmap hint");
+            Check.equal(html, loaded.source.getContent(), "response charset preserved");
+            Check.equal(server.url("/path/child"), loaded.source.getUrl(), "final address");
+            Check.equal(loaded.source.getUrl(), loaded.source.getBaseUrl(), "final document base");
+            Check.equal("embedded", loaded.source.getHttpDefaultStyle(), "Default-Style applied");
+            Check.isTrue(loaded.source.getContentSecurityPolicy() != null, "CSP preserved");
+            Check.isTrue(resources.getObjectDocument(url, "image/png", false) == loaded, "same terminal source reused");
+            Check.equal(1, server.count("/path/child"), "one no-store response serves both branches");
+            awaitObjectImage(resources, server.url("/xhtml"), "application/xhtml+xml", true);
+            Check.equal("application/xhtml+xml", resources.getObjectDocument(server.url("/xhtml"), "application/xhtml+xml", true)
+                    .source.getMimeType(), "XHTML and required MIME match");
+            awaitObjectImage(resources, server.url("/sniffed"), null, false);
+            Check.equal("text/html", resources.getObjectDocument(server.url("/sniffed"), null, false).source.getMimeType(), "untyped markup");
+            String[] failures = { "/download", "/binary-html", "/not-found", "/entry" };
+            // 첨부, 바이너리, 오류 상태 및 필수 타입 불일치는 문서 원문을 게시하지 않는다.
+            for (int i = 0; i < failures.length; i++) {
+                String target = server.url(failures[i]);
+                String type = i == 3 ? "image/png" : "text/html";
+                awaitObjectImage(resources, target, type, i == 3);
+                Check.equal(null, resources.getObjectDocument(target, type, i == 3), failures[i]);
+            }
+        } finally {
+            if (resources != null) {
+                resources.close();
+            }
+            workers.shutdownNow();
+            workers.awaitTermination(10, TimeUnit.SECONDS);
+            server.stop();
+        }
+    }
+
     /** Exercises object-src independently of ordinary images, including a redirect to another origin.
      * <p>다른 오리진으로 보내는 리디렉션을 포함해 object-src와 일반 이미지의 정책이 독립적인지 확인한다.
      * @throws Exception on failure / 실패 시 */

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-21-b1 object 문서 유형과 원문 (2026-12-12) ===
+현재 작업 번호: P35-21-b1 완료.
+완료한 내용: 이미지 후보와 HTML·XHTML 문서 후보가 한 요청을 사용한다. 최종 주소, 문자셋, CSP와 선호 스타일을 문서 원문에 보관하고 첨부·오류·필수 MIME 불일치를 거부한다.
+변경 파일: PageResources, NetworkPageLoader, PageResourcesTest, 계획과 진행 문서.
+검증 결과: JDK/JRE 6u45에서 `mvn -B -o -pl browser -am test -Dtest.filter=PageResourcesTest`로 10건 통과. Java 소스 규칙 3개 파일 위반 0건.
+미해결 사항: 원문을 실제 하위 브라우징 문맥과 표시·입력·스크립트에 연결한다.
+다음 작업 번호: P35-21-b2.
+
 === P35-21-a2 object 비트맵과 대체 콘텐츠 표시 (2026-12-12) ===
 현재 작업 번호: P35-21-a 완료. 사용자 요청으로 현재 작업 단위 커밋 후 목표 일시 중지.
 완료한 내용: 배치와 그리기가 같은 비트맵을 사용한다. 고유 크기, HTML 크기와 작성자 CSS, 응답 대기·실패의 대체 콘텐츠를 연결했다. data·type 변경과 DOM 제거 후 이전 요청이 화면의 콘텐츠를 바꾸지 않는다.
@@ -3859,6 +3867,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-21-b1 object 문서 원문 선택
+
+- `PageResources`가 HTML·XHTML을 선택하면 `NetworkPageLoader`와 디코딩·응답 헤더 처리를 공유한다. 루프백 서버로 응답 유형, 문자셋, 최종 주소, 첨부·오류·불일치 및 no-store 본문의 요청 횟수를 확인했다.
+- [HTML5 2014 §4.7.4](https://www.w3.org/TR/2014/REC-html5-20141028/embedded-content-0.html#the-object-element)를 2026-12-12 JRE 25의 `tools/webfetch`로 조회했다. Last-Modified는 2014-10-24 16:15:24 GMT다. JRE 6u45 집중 시험 10건과 Java 파일 3개 규칙 검사를 통과했다. 다음은 P35-21-b2다.
 
 ### 2026-12-12 · P35-21-a2 object 이미지와 대체 콘텐츠의 실제 표시
 
