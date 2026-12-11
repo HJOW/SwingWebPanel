@@ -1,10 +1,10 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
-import java.awt.Font;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
+import org.duckdns.hjow.swingwebpanel.layout.MathFontData.Metric;
 
 /**
  * Positions the base and pairs of scripts on either side of a MathML expression.
@@ -87,7 +87,8 @@ final class MathScripts extends MathLayout {
     double intrinsic(BlockLayouter layouter, LayoutBox box, boolean max) {
         double available = max ? Double.POSITIVE_INFINITY : 0;
         double width = layouter.atomicOuterWidth(base, available);
-        double gap = box.style.fontSizePx() / 24;
+        MathFontMetrics font = FontResolver.math(box.style, null);
+        double gap = font.value(Metric.SPACE_AFTER_SCRIPT, box.style.fontSizePx() / 24);
         // 한 열의 너비는 그 열의 두 첨자 중 넓은 항의 너비로 정한다.
         for (int i = 0; i < scripts.size(); i += 2) {
             LayoutBox sub = scripts.get(i);
@@ -105,14 +106,22 @@ final class MathScripts extends MathLayout {
         layouter.layoutAtomic(base, width);
         double baseAscent = ascent(base);
         double baseDescent = descent(base);
-        Font font = FontResolver.resolve(box.style, null);
-        double xHeight = font.createGlyphVector(FontResolver.FRC, "x").getVisualBounds().getHeight();
-        double rule = font.getLineMetrics("x", FontResolver.FRC).getUnderlineThickness();
-        double shift = box.style.isKeyword(Prop.MATH_SHIFT, "compact") ? 0.75 * xHeight : xHeight;
+        MathFontMetrics font = FontResolver.math(box.style, null);
+        double xHeight = font.xHeight();
+        double rule = font.defaultRule();
+        boolean compact = box.style.isKeyword(Prop.MATH_SHIFT, "compact");
+        double shift = font.value(compact ? Metric.SUPERSCRIPT_SHIFT_UP_CRAMPED : Metric.SUPERSCRIPT_SHIFT_UP, compact ? 0.75 * xHeight : xHeight);
+        double subMin = font.value(Metric.SUBSCRIPT_SHIFT_DOWN, xHeight / 2);
+        double subTop = font.value(Metric.SUBSCRIPT_TOP_MAX, 0.8 * xHeight);
+        double subDrop = font.value(Metric.SUBSCRIPT_BASELINE_DROP_MIN, rule);
+        double supBottom = font.value(Metric.SUPERSCRIPT_BOTTOM_MIN, xHeight / 4);
+        double supDrop = font.value(Metric.SUPERSCRIPT_BASELINE_DROP_MAX, xHeight);
+        double pairGap = font.value(Metric.SUB_SUPERSCRIPT_GAP_MIN, 4 * rule);
+        double pairBottom = font.value(Metric.SUPERSCRIPT_BOTTOM_MAX_WITH_SUBSCRIPT, 0.8 * xHeight);
         double down = 0;
         double up = 0;
         double prescriptsWidth = 0;
-        double gap = box.style.fontSizePx() / 24;
+        double gap = font.value(Metric.SPACE_AFTER_SCRIPT, box.style.fontSizePx() / 24);
         // 각 열을 독립적으로 측정한 뒤 모든 열에 쓸 위아래 이동량의 최댓값을 고른다.
         for (int i = 0; i < scripts.size(); i += 2) {
             LayoutBox sub = scripts.get(i);
@@ -121,17 +130,17 @@ final class MathScripts extends MathLayout {
             double superShift = 0;
             if (sub != null) {
                 layouter.layoutAtomic(sub, width);
-                subShift = Math.max(xHeight / 2, Math.max(ascent(sub) - 0.8 * xHeight, baseDescent + rule));
+                subShift = Math.max(subMin, Math.max(ascent(sub) - subTop, baseDescent + subDrop));
             }
             if (sup != null) {
                 layouter.layoutAtomic(sup, width);
-                superShift = Math.max(shift, Math.max(descent(sup) + xHeight / 4, baseAscent - xHeight));
+                superShift = Math.max(shift, Math.max(descent(sup) + supBottom, baseAscent - supDrop));
             }
             if (sub != null && sup != null) {
                 // 첨자 사이 간격이 작으면 위첨자를 허용 범위까지 올리고 나머지는 아래첨자를 내린다.
-                double missing = 4 * rule - (superShift - descent(sup) + subShift - ascent(sub));
+                double missing = pairGap - (superShift - descent(sup) + subShift - ascent(sub));
                 if (missing > 0) {
-                    double rise = Math.max(0, Math.min(missing, 0.8 * xHeight - (superShift - descent(sup))));
+                    double rise = Math.max(0, Math.min(missing, pairBottom - (superShift - descent(sup))));
                     superShift += rise;
                     subShift += missing - rise;
                 }

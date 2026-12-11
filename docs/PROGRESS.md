@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g3-e2 웹 글꼴의 수식 치수 적용 (2026-12-11) ===
+현재 작업 번호: P22-16-g3-e2 완료.
+완료한 내용: 선택된 웹 글꼴의 OpenType MATH 치수를 분수·근호·첨자·축 배치에서 사용한다.
+변경 파일: WebFontSet, FontResolver, MathFontMetrics, MathFraction, MathRadical, MathScripts, MathOperatorStretch, TableLayouter, MathFontDataTest, WebFontTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 변경 전 웹 글꼴을 읽은 뒤 분수선이 1.5625px로 남았다. 변경 후 4px 분수선, 수학 축, 근호와 첨자 위치를 확인했다. JRE 6u45 집중 회귀 217건 및 sourcecheck 10개 파일 통과.
+미해결 사항: MathVariants의 크기별 글리프·조립과 글꼴 고유 depth 배율.
+다음 작업 번호: P22-16-g3-e3 및 P22-16-g3-c2-b.
+
 === P22-16-g3-e1 OpenType MATH 상수 읽기 (2026-12-11) ===
 현재 작업 번호: P22-16-g3-e1 완료.
 완료한 내용: sfnt MATH의 상수·크기·배율을 읽어 CSS 픽셀로 환산한다. 지원하지 않는 버전과 잘린 표는 대체 경로를 사용한다.
@@ -2779,6 +2787,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g3-e2 웹 글꼴의 수식 치수 적용
+
+- 실제로 선택된 웹 글꼴의 OpenType MATH 상수를 분수·근호·첨자·축에 적용했다. JRE 6u45 집중 회귀 217건이 통과했다. [상세 결과](progress/p22.md#81-p22-16-g3-e2-웹-글꼴의-수식-치수-적용-2026-12-11)
 
 ### 2026-12-11 · P22-16-g3-e1 OpenType MATH 상수 읽기
 

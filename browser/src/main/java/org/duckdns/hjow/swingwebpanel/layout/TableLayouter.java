@@ -867,7 +867,7 @@ final class TableLayouter {
         // inline-table 의 기준선은 첫 행의 기준선이다(없으면 첫 셀의 첫 줄 기준선).
         if (t.inlineLevel && MathLayout.isElement(t, "mtable")) {
             // MathML 표의 중심을 수학 축에 맞춘다. 글꼴 x 높이의 절반을 축의 대체값으로 쓴다.
-            double axis = FontResolver.resolve(t.style, "x").createGlyphVector(FontResolver.FRC, "x").getVisualBounds().getHeight() / 2;
+            double axis = FontResolver.math(t.style, null).axis();
             t.baseline = t.height / 2 + axis;
         } else if (nRows > 0 && nCols > 0) {
             double rb = above[0];

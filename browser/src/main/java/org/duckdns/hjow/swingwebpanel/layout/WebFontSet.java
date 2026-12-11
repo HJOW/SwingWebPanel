@@ -133,6 +133,8 @@ public final class WebFontSet implements WebFontSource {
         Font font;
         /** The TrueType bytes of the loaded font (for the glyph alternates), or null. 읽은 글꼴의 TrueType 바이트(대체 글리프용). 없으면 null. */
         byte[] sfnt;
+        /** Parsed MATH constants of the source font when available. 원본 글꼴에서 읽을 수 있는 MATH 상수. */
+        MathFontData math;
         /** The fonts with glyph alternates by the description of their features. 기능 기술별 대체 글리프 글꼴. */
         Map<String, Font> variants;
         /** The reason of a failure, for diagnostics. 실패 이유(진단용). */
@@ -523,6 +525,25 @@ public final class WebFontSet implements WebFontSource {
      */
     public synchronized Font find(String family, int weight, boolean italic, String text, float size, boolean synthBold, boolean synthItalic,
             org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle style) {
+        return find(family, weight, italic, text, size, synthBold, synthItalic, style, null);
+    }
+
+    /**
+     * Selects the same font used for normal text and optionally returns its MATH data.
+     * 일반 텍스트와 같은 글꼴을 선택하고 요청한 경우 MATH 데이터를 함께 반환한다.
+     * @param family requested family / 요청한 패밀리
+     * @param weight requested weight / 요청한 굵기
+     * @param italic whether an italic face is requested / 이탤릭 요청 여부
+     * @param text the optional glyph sample / 선택적 글리프 표본
+     * @param size requested pixel size / 요청한 픽셀 크기
+     * @param synthBold whether to allow synthesized bold / 굵게 합성 허용 여부
+     * @param synthItalic whether to allow synthesized italic / 이탤릭 합성 허용 여부
+     * @param style the computed style, or null / 계산 스타일. 없으면 null
+     * @param math receives the selected MATH data, or null / 선택한 MATH 데이터를 받는 배열. 없으면 null
+     * @return the selected font or null / 선택한 글꼴. 없으면 null
+     */
+    synchronized Font find(String family, int weight, boolean italic, String text, float size, boolean synthBold, boolean synthItalic,
+            org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle style, MathFontData[] math) {
         String l = family.toLowerCase(Locale.ENGLISH);
         List<Face> cands = new ArrayList<Face>();
         // 패밀리가 같고 텍스트를 덮는 면을 모은다.
@@ -546,6 +567,9 @@ public final class WebFontSet implements WebFontSource {
                 }
                 Font f = withAlternates(best, family, style).deriveFont(synth, size);
                 if (text == null || text.length() == 0 || f.canDisplayUpTo(text) < 0) {
+                    if (math != null) {
+                        math[0] = best.math;
+                    }
                     return f;
                 }
                 return null;
@@ -798,6 +822,7 @@ public final class WebFontSet implements WebFontSource {
                 byte[] sfnt = sfntOf(bytes);
                 f.font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(sfnt));
                 f.sfnt = sfnt;
+                f.math = MathFontData.read(sfnt);
                 f.state = LOADED;
                 return;
             } catch (IOException e) {

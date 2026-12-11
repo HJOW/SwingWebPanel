@@ -77,4 +77,81 @@ public final class MathFontDataTest {
         b.putShort(MATH + 4, (short) 10);
         return b;
     }
+
+    /**
+     * Adds a test MATH table to a real TrueType font held in memory.
+     * 메모리의 실제 TrueType 글꼴에 시험용 MATH 표를 추가한다.
+     * @param ttf font without the MATH table / MATH 표가 없는 글꼴
+     * @return a font with a quarter-em axis and conspicuous rule and script metrics / 1/4em 축과 큰 선·첨자 치수를 지정한 글꼴
+     */
+    static byte[] fontWithMath(byte[] ttf) {
+        ByteBuffer original = ByteBuffer.wrap(ttf);
+        int count = original.getShort(4) & 0xffff;
+        int oldDirectoryEnd = 12 + count * 16;
+        int mathStart = (ttf.length + 19) & ~3;
+        int mathLength = 10 + CONSTANTS_SIZE;
+        byte[] data = new byte[mathStart + mathLength];
+        System.arraycopy(ttf, 0, data, 0, 12);
+        System.arraycopy(ttf, oldDirectoryEnd, data, oldDirectoryEnd + 16, ttf.length - oldDirectoryEnd);
+        ByteBuffer result = ByteBuffer.wrap(data);
+        int power = Integer.highestOneBit(count + 1);
+        result.putShort(4, (short) (count + 1));
+        result.putShort(6, (short) (16 * power));
+        result.putShort(8, (short) Integer.numberOfTrailingZeros(power));
+        result.putShort(10, (short) ((count + 1 - power) * 16));
+        int mathTag = 0x4d415448;
+        int newEntry = oldDirectoryEnd;
+        int head = -1;
+        // 앞선 디렉터리에 MATH 항목을 정렬 순서로 끼우고 기존 표의 위치를 16바이트 옮긴다.
+        for (int i = 0; i < count; i++) {
+            int old = 12 + i * 16;
+            int tag = original.getInt(old);
+            if (tag > mathTag && newEntry == oldDirectoryEnd) {
+                newEntry = old;
+            }
+            int entry = old + (tag > mathTag ? 16 : 0);
+            System.arraycopy(ttf, old, data, entry, 16);
+            int offset = original.getInt(old + 8) + 16;
+            result.putInt(entry + 8, offset);
+            if (tag == 0x68656164) {
+                head = offset;
+            }
+        }
+        Check.isTrue(head >= 0, "the source fixture has a head table");
+        int units = result.getShort(head + 18) & 0xffff;
+        result.putInt(head + 8, 0);
+        result.putShort(mathStart, (short) 1);
+        result.putShort(mathStart + 4, (short) 10);
+        int constants = mathStart + 10;
+        result.putShort(constants, (short) 80);
+        result.putShort(constants + 2, (short) 55);
+        result.putShort(constants + 8 + 4 * 1, (short) (units / 4));
+        result.putShort(constants + 8 + 4 * 7, (short) (3 * units / 4));
+        result.putShort(constants + 8 + 4 * 34, (short) (units / 8));
+        result.putShort(constants + 8 + 4 * 45, (short) (units / 8));
+        result.putShort(constants + 8 + 4 * 47, (short) (units / 8));
+        result.putShort(constants + mathLength - 12, (short) 60);
+        result.putInt(newEntry, mathTag);
+        result.putInt(newEntry + 4, checksum(result, mathStart, mathLength));
+        result.putInt(newEntry + 8, mathStart);
+        result.putInt(newEntry + 12, mathLength);
+        result.putInt(head + 8, 0xb1b0afba - checksum(result, 0, data.length));
+        return data;
+    }
+
+    /**
+     * Sums aligned unsigned sfnt words modulo 2^32. 정렬된 sfnt 낱말을 2의 32제곱을 법으로 합한다.
+     * @param data the buffer / 버퍼
+     * @param start first byte to sum / 합할 첫 바이트
+     * @param length number of bytes / 바이트 개수
+     * @return the low 32 bits of the sum / 합의 하위 32비트
+     */
+    private static int checksum(ByteBuffer data, int start, int length) {
+        int sum = 0;
+        // 네 바이트 단위로 더하며 int 오버플로는 OpenType의 합산 방식이다.
+        for (int i = start; i < start + length; i += 4) {
+            sum += data.getInt(i);
+        }
+        return sum;
+    }
 }

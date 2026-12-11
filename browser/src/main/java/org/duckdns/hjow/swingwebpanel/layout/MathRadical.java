@@ -7,12 +7,15 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
+import org.duckdns.hjow.swingwebpanel.layout.MathFontData.Metric;
 
 /**
  * Lays out a square root or a root with an index. 제곱근 또는 지수가 있는 근호를 배치한다.
  */
 final class MathRadical extends MathLayout {
 
+    /** The square-root character used for the surd. 근호에 쓰는 제곱근 문자. */
+    private static final String ROOT = "\u221a";
     /** The radicand or anonymous row of radicands. 피제곱항 또는 여러 항을 담은 익명 행. */
     private final LayoutBox base;
     /** The root index, null for a square root. 근호의 지수. 제곱근이면 null. */
@@ -35,18 +38,24 @@ final class MathRadical extends MathLayout {
         double baseWidth = index == null ? (max ? layouter.contentMax(base) : layouter.contentMin(base))
                 : layouter.atomicOuterWidth(base, available);
         double em = box.style.fontSizePx();
-        double degree = index == null ? 0 : beforeRadical(layouter.atomicOuterWidth(index, available), em);
-        return baseWidth + outline(box).getBounds2D().getWidth() + degree;
+        MathFontMetrics font = FontResolver.math(box.style, ROOT);
+        double before = Math.max(0, font.value(Metric.RADICAL_KERN_BEFORE_DEGREE, 5 * em / 18));
+        double after = font.value(Metric.RADICAL_KERN_AFTER_DEGREE, -10 * em / 18);
+        double degree = index == null ? 0 : beforeRadical(layouter.atomicOuterWidth(index, available), before, after);
+        return baseWidth + outline(font.font, em).getBounds2D().getWidth() + degree;
     }
 
     /** Preserves the radicand baseline and stretches the fallback surd beside the bar. 기반 항의 기준선을 유지하고 덮개선 옆에서 근호를 늘인다. */
     @Override
     double layout(BlockLayouter layouter, LayoutBox box, double width, double left, double top) {
         double em = box.style.fontSizePx();
-        Shape outline = outline(box);
+        MathFontMetrics font = FontResolver.math(box.style, ROOT);
+        Shape outline = outline(font.font, em);
         Rectangle2D bounds = outline.getBounds2D();
         double radicalWidth = bounds.getWidth();
         double degreeOffset = 0;
+        double before = Math.max(0, font.value(Metric.RADICAL_KERN_BEFORE_DEGREE, 5 * em / 18));
+        double after = font.value(Metric.RADICAL_KERN_AFTER_DEGREE, -10 * em / 18);
         if (index == null) {
             // msqrt의 피제곱항들은 하나의 익명 행으로 배치하며 행 자체의 배경은 그리지 않는다.
             base.width = Math.max(0, width - radicalWidth);
@@ -55,22 +64,24 @@ final class MathRadical extends MathLayout {
         } else {
             // mroot의 두 항은 각자 독립된 상자로 배치한다.
             layouter.layoutAtomic(index, width);
-            degreeOffset = beforeRadical(index.marginLeft + index.width + index.marginRight, em);
+            degreeOffset = beforeRadical(index.marginLeft + index.width + index.marginRight, before, after);
             layouter.layoutAtomic(base, Math.max(0, width - radicalWidth - degreeOffset));
         }
 
-        Font font = FontResolver.resolve(box.style, "x");
-        double rule = Math.max(0.01, font.getLineMetrics("x", FontResolver.FRC).getUnderlineThickness());
-        double xHeight = font.createGlyphVector(FontResolver.FRC, "x").getVisualBounds().getHeight();
-        double gap = box.style.isKeyword(Prop.MATH_STYLE, "compact") ? 1.25 * rule : rule + xHeight / 4;
+        double standardRule = Math.max(0.01, font.defaultRule());
+        double rule = Math.max(0, font.value(Metric.RADICAL_RULE_THICKNESS, standardRule));
+        boolean compact = box.style.isKeyword(Prop.MATH_STYLE, "compact");
+        double fallbackGap = compact ? 1.25 * standardRule : standardRule + font.xHeight() / 4;
+        double gap = font.value(compact ? Metric.RADICAL_VERTICAL_GAP : Metric.RADICAL_DISPLAY_STYLE_VERTICAL_GAP, fallbackGap);
         double baseBaseline = baseline(base);
         double upper = baseBaseline + base.marginTop + gap + rule;
         double lower = base.height - baseBaseline + base.marginBottom;
         double indexRise = 0;
-        double ascender = upper + rule;
+        double ascender = upper + font.value(Metric.RADICAL_EXTRA_ASCENDER, standardRule);
         if (index != null) {
             // 덮개선이 있는 근호의 아래에서 60% 올라간 지점에 지수의 아래 margin 가장자리를 맞춘다.
-            indexRise = 0.6 * (ascender + lower) - lower + index.marginBottom + index.height - baseline(index);
+            double raise = font.data == null ? 0.6 : font.data.radicalDegreeRaise();
+            indexRise = raise * (ascender + lower) - lower + index.marginBottom + index.height - baseline(index);
             ascender = Math.max(ascender, indexRise + index.marginTop + baseline(index));
         }
 
@@ -84,7 +95,7 @@ final class MathRadical extends MathLayout {
         base.ly = box.baseline - baseBaseline;
         box.add(base);
         if (index != null) {
-            index.lx = rtl ? left + width - 5 * em / 18 - index.marginRight - index.width : left + 5 * em / 18 + index.marginLeft;
+            index.lx = rtl ? left + width - before - index.marginRight - index.width : left + before + index.marginLeft;
             index.ly = box.baseline - indexRise - baseline(index);
             box.add(index);
         }
@@ -95,7 +106,7 @@ final class MathRadical extends MathLayout {
         transform.scale(rtl ? -1 : 1, surd.height / bounds.getHeight());
         transform.translate(-bounds.getX(), -bounds.getY());
         surd.mathGlyph = transform.createTransformedShape(outline);
-        if (baseWidth > 0) {
+        if (baseWidth > 0 && rule > 0) {
             // 모서리의 안티앨리어싱 틈을 피하도록 두 그리기 명령을 조금 겹친다.
             double join = Math.min(radicalWidth, rule / 2);
             part(box, LayoutBox.Type.MATH_RULE, rtl ? baseX : baseX - join, barY, baseWidth + join, rule);
@@ -107,29 +118,29 @@ final class MathRadical extends MathLayout {
      * Returns the spacing occupied by a root index before the radical.
      * 근호 앞의 지수가 차지하는 간격을 계산한다.
      * @param width the degree margin-box width / 지수의 margin 상자 너비
-     * @param em the font size / 글꼴 크기
+     * @param before the space before the index / 지수 앞 간격
+     * @param after the signed space after the index / 지수 뒤의 부호 있는 간격
      * @return the offset to the radical / 근호까지의 오프셋
      */
-    private static double beforeRadical(double width, double em) {
-        return 5 * em / 18 + Math.max(0, width - 10 * em / 18);
+    private static double beforeRadical(double width, double before, double after) {
+        return before + Math.max(0, width + after);
     }
 
     /**
      * Obtains the square-root glyph and supplies a simple outline for fonts without it.
      * 제곱근 글리프의 윤곽을 얻으며, 글리프가 없으면 간단한 윤곽을 사용한다.
-     * @param box the root element box / 근호 요소 상자
+     * @param font the selected glyph font / 선택한 글리프 글꼴
+     * @param em the CSS font size / CSS 글꼴 크기
      * @return an outline with nonempty bounds / 비어 있지 않은 윤곽
      */
-    private static Shape outline(LayoutBox box) {
-        String root = "\u221a";
-        Font font = FontResolver.resolve(box.style, root);
-        if (font.canDisplay(root.charAt(0))) {
-            Shape shape = font.createGlyphVector(FontResolver.FRC, root).getOutline();
+    private static Shape outline(Font font, double em) {
+        if (font.canDisplay(ROOT.charAt(0))) {
+            Shape shape = font.createGlyphVector(FontResolver.FRC, ROOT).getOutline();
             if (!shape.getBounds2D().isEmpty()) {
                 return shape;
             }
         }
-        double em = Math.max(0.01, box.style.fontSizePx());
+        em = Math.max(0.01, em);
         Path2D.Double path = new Path2D.Double();
         path.moveTo(0, 0.6 * em);
         path.lineTo(0.15 * em, 0.52 * em);

@@ -199,7 +199,33 @@ final class FontResolver {
      *                첫 원소에 block 기간의 끝(시스템 시계 ms)을 받는다. 텍스트가 보이면 0. null 가능
      * @return the font, never null / 글꼴(null 이 아님)
      */
-    static synchronized Font resolve(ComputedStyle s, String sample, long[] blocked) {
+    static Font resolve(ComputedStyle s, String sample, long[] blocked) {
+        return resolve(s, sample, blocked, null);
+    }
+
+    /**
+     * Selects a font for a formula and binds the corresponding OpenType data if available.
+     * 수식에 쓸 글꼴을 고르고 해당 OpenType 데이터가 있으면 연결한다.
+     * @param style the computed math style / 계산된 수식 스타일
+     * @param sample the glyph sample or null / 글리프 표본. 없으면 null
+     * @return font and metrics for the current formula / 수식에 쓸 글꼴과 치수
+     */
+    static MathFontMetrics math(ComputedStyle style, String sample) {
+        MathFontData[] selected = new MathFontData[1];
+        Font found = resolve(style, sample, null, selected);
+        return new MathFontMetrics(found, selected[0]);
+    }
+
+    /**
+     * Resolves the font and optional block-period and MathML metadata.
+     * 글꼴과 선택적인 차단 시간 및 MathML 메타데이터를 구한다.
+     * @param s computed style / 계산 스타일
+     * @param sample the glyph sample or null / 글리프 표본. 없으면 null
+     * @param blocked receives the block deadline or null / 차단 기한을 받는 배열. 없으면 null
+     * @param math receives the selected font data or null / 선택한 글꼴 데이터를 받는 배열. 없으면 null
+     * @return the selected font / 선택한 글꼴
+     */
+    private static synchronized Font resolve(ComputedStyle s, String sample, long[] blocked, MathFontData[] math) {
         if (blocked != null) {
             blocked[0] = 0;
         }
@@ -219,7 +245,9 @@ final class FontResolver {
         for (int i = 0; i < list.size(); i++) {
             // 페이지의 @font-face 가 그 패밀리를 선언했고 읽혔으면 웹 글꼴이 먼저다(P10-05).
             if (web != null) {
-                Font wf = web.find(list.get(i), s.fontWeight(), (style & Font.ITALIC) != 0, clean, size, synthBold, synthItalic, s);
+                Font wf = math != null && web instanceof WebFontSet
+                        ? ((WebFontSet) web).find(list.get(i), s.fontWeight(), (style & Font.ITALIC) != 0, clean, size, synthBold, synthItalic, s, math)
+                        : web.find(list.get(i), s.fontWeight(), (style & Font.ITALIC) != 0, clean, size, synthBold, synthItalic, s);
                 if (wf != null) {
                     return wf;
                 }

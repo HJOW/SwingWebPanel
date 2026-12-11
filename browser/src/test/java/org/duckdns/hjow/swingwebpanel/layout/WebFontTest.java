@@ -375,6 +375,57 @@ public class WebFontTest {
     }
 
     /**
+     * Checks layout using the MATH data of the selected font when the web resource arrives.
+     * 웹 자원이 도착하면 선택한 글꼴의 MATH 데이터로 배치하는지 확인한다.
+     * @throws Exception when the base font cannot be read / 기반 글꼴을 읽을 수 없으면
+     */
+    public void testTheSelectedWebFontSuppliesMathMetrics() throws Exception {
+        byte[] ttf = jreFont("LucidaSansRegular.ttf");
+        if (ttf == null) {
+            Check.skip("the JRE has no lib/fonts/LucidaSansRegular.ttf");
+            return;
+        }
+        String css = "@font-face{font-family:FixtureMath;src:url(w.ttf)} math{font-family:FixtureMath,monospace;font-size:32px}";
+        Document doc = HtmlParser.parseDocument("<!doctype html><style>" + css + "</style><math>"
+                + "<mfrac id='frac'><mn>1</mn><mn>2</mn></mfrac>"
+                + "<msup><mn id='base'>3</mn><mn id='upper'>4</mn></msup>"
+                + "<msqrt id='radical'><mn>5</mn></msqrt></math>", "http://t.test/dir/page.html", null, false);
+        CssEngine engine = new CssEngine(doc, null, new MediaEnvironment(400, 300));
+        engine.loadStyleSheets();
+        MapLoader loader = new MapLoader();
+        WebFontSet set = new WebFontSet(loader);
+        set.setRules(rules(css));
+        LayoutResult pending = LayoutEngine.layout(doc, new CssStyleSource(engine), null, 400, 300, set);
+        double fallback = mathRule(LayoutTestSupport.box(pending, "frac")).getHeight();
+        Check.isTrue(fallback < 3, "the pending face uses the fallback rule thickness");
+        loader.files.put("http://t.test/dir/w.ttf", MathFontDataTest.fontWithMath(ttf));
+        LayoutResult loaded = LayoutEngine.layout(doc, new CssStyleSource(engine), null, 400, 300, set);
+        LayoutBox fraction = LayoutTestSupport.box(loaded, "frac");
+        LayoutBox rule = mathRule(fraction);
+        Check.near(4, rule.getHeight(), 0.02, "the MATH fraction line is one eighth em");
+        Check.near(8, fraction.getBaseline() - rule.getY() - rule.getHeight() / 2, 0.02, "the MATH axis is one quarter em");
+        LayoutBox upper = LayoutTestSupport.box(loaded, "upper");
+        LayoutBox base = LayoutTestSupport.box(loaded, "base");
+        Check.isTrue(base.getBaseline() - upper.getBaseline() >= 23.99, "the MATH superscript rise is at least three quarters em");
+        Check.near(4, mathRule(LayoutTestSupport.box(loaded, "radical")).getHeight(), 0.02, "the MATH radical rule is one eighth em");
+    }
+
+    /**
+     * Locates a synthesized fraction or radical rule. 합성한 분수선이나 근호 덮개선을 찾는다.
+     * @param box the enclosing box / 선을 담은 상자
+     * @return the rule box / 선의 상자
+     */
+    private static LayoutBox mathRule(LayoutBox box) {
+        // 그리기 전용 수식선을 찾는다.
+        for (LayoutBox child : box.getChildren()) {
+            if (child.getType().name().equals("MATH_RULE")) {
+                return child;
+            }
+        }
+        throw new AssertionError("missing math rule");
+    }
+
+    /**
      * Returns the first text box of the element with an id.
      * <p>
      * id 를 가진 요소의 첫 텍스트 상자를 반환한다.

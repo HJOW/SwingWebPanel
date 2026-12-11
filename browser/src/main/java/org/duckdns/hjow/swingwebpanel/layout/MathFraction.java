@@ -1,9 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
-import java.awt.Font;
 import org.duckdns.hjow.swingwebpanel.css.cascade.MathPresentationalHints;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.layout.MathFontData.Metric;
 
 /**
  * Lays out the two operands and optional rule of an mfrac box.
@@ -53,10 +53,11 @@ final class MathFraction extends MathLayout {
     double layout(BlockLayouter layouter, LayoutBox box, double width, double left, double top) {
         layouter.layoutAtomic(numerator, width);
         layouter.layoutAtomic(denominator, width);
-        Font font = FontResolver.resolve(box.style, null);
-        double naturalThickness = font.getLineMetrics("x", FontResolver.FRC).getUnderlineThickness();
+        MathFontMetrics metrics = FontResolver.math(box.style, null);
+        double rule = metrics.defaultRule();
+        double naturalThickness = Math.max(0, metrics.value(Metric.FRACTION_RULE_THICKNESS, rule));
         double thickness = MathPresentationalHints.fractionThickness((Element) box.node, layouter.mathLengths(box.style), naturalThickness);
-        double axis = font.createGlyphVector(FontResolver.FRC, "x").getVisualBounds().getHeight() / 2;
+        double axis = metrics.axis();
         boolean displayStyle = box.style.isKeyword(Prop.MATH_STYLE, "normal");
         double numBaseline = baseline(numerator);
         double denBaseline = baseline(denominator);
@@ -66,13 +67,21 @@ final class MathFraction extends MathLayout {
         double down;
         if (thickness > 0) {
             // 분수선이 있으면 선의 양쪽 여유를 확보한 위치에 항의 기준선을 둔다.
-            double gap = naturalThickness * (displayStyle ? 3 : 1);
-            up = Math.max(0, axis + thickness / 2 + gap + numBottom);
-            down = Math.max(0, thickness / 2 + gap + denTop - axis);
+            double gap = rule * (displayStyle ? 3 : 1);
+            double upperGap = metrics.value(displayStyle ? Metric.FRACTION_NUM_DISPLAY_STYLE_GAP_MIN : Metric.FRACTION_NUMERATOR_GAP_MIN, gap);
+            double lowerGap = metrics.value(displayStyle ? Metric.FRACTION_DENOM_DISPLAY_STYLE_GAP_MIN : Metric.FRACTION_DENOMINATOR_GAP_MIN, gap);
+            double upMin = metrics.value(displayStyle ? Metric.FRACTION_NUMERATOR_DISPLAY_STYLE_SHIFT_UP : Metric.FRACTION_NUMERATOR_SHIFT_UP, 0);
+            double downMin = metrics.value(displayStyle ? Metric.FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN : Metric.FRACTION_DENOMINATOR_SHIFT_DOWN, 0);
+            up = Math.max(upMin, axis + thickness / 2 + upperGap + numBottom);
+            down = Math.max(downMin, thickness / 2 + lowerGap + denTop - axis);
         } else {
             // 선이 없는 묶음은 두 항의 여유를 위아래 이동량에 똑같이 더한다.
-            double gap = naturalThickness * (displayStyle ? 7 : 3);
-            up = down = Math.max(0, (gap + numBottom + denTop) / 2);
+            double gap = metrics.value(displayStyle ? Metric.STACK_DISPLAY_STYLE_GAP_MIN : Metric.STACK_GAP_MIN, rule * (displayStyle ? 7 : 3));
+            up = metrics.value(displayStyle ? Metric.STACK_TOP_DISPLAY_STYLE_SHIFT_UP : Metric.STACK_TOP_SHIFT_UP, 0);
+            down = metrics.value(displayStyle ? Metric.STACK_BOTTOM_DISPLAY_STYLE_SHIFT_DOWN : Metric.STACK_BOTTOM_SHIFT_DOWN, 0);
+            double padding = Math.max(0, (gap + numBottom + denTop - up - down) / 2);
+            up += padding;
+            down += padding;
         }
         double ascent = Math.max(up + numBaseline + numerator.marginTop, -down + denTop);
         double descent = Math.max(-up + numBottom, down + denominator.height - denBaseline + denominator.marginBottom);

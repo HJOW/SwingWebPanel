@@ -54,7 +54,8 @@ final class MathOperatorStretch {
      * @return the operation or null when no outline is available / 늘이기 정보. 윤곽이 없으면 null
      */
     static MathOperatorStretch create(LayoutBox core, String content, boolean symmetric) {
-        Font font = FontResolver.resolve(core.style, content);
+        MathFontMetrics metrics = FontResolver.math(core.style, content);
+        Font font = metrics.font;
         if (!font.canDisplay(content.codePointAt(0))) {
             return null;
         }
@@ -62,8 +63,7 @@ final class MathOperatorStretch {
         if (glyph.getBounds2D().isEmpty()) {
             return null;
         }
-        double axis = font.createGlyphVector(FontResolver.FRC, "x").getVisualBounds().getHeight() / 2;
-        return new MathOperatorStretch(core, glyph, symmetric, axis);
+        return new MathOperatorStretch(core, glyph, symmetric, metrics.axis());
     }
 
     /**
