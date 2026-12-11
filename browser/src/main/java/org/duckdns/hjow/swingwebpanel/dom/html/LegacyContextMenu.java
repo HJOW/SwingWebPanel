@@ -6,6 +6,7 @@ import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DocumentFragment;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.MouseEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 
@@ -281,6 +282,79 @@ public final class LegacyContextMenu {
             return Kind.CHECKBOX;
         }
         return "radio".equals(type) ? Kind.RADIO : Kind.COMMAND;
+    }
+
+    /** Invokes a command selected by the user, applying the uncanceled default action after its click.
+     * 사용자가 선택한 명령의 click을 전달하고 취소되지 않은 기본 동작을 이어서 수행한다.
+     * @param menu the source popup / 원본 팝업 요소
+     * @param subject the element for which the menu was requested / 메뉴를 요청한 요소
+     * @param command live command represented by the chosen entry / 선택 항목이 가리키는 실제 명령
+     * @return whether the command's click was accepted / 명령의 클릭을 처리했는지 여부 */
+    public static boolean activate(Element menu, Element subject, Element command) {
+        if (!isAvailable(menu, subject, command)) {
+            return false;
+        }
+        MouseEvent click = new MouseEvent("click", true, true);
+        click.setComposed(true);
+        click.setRelatedTarget(subject);
+        if (!command.dispatchTrustedEvent(click) || !isAvailable(menu, subject, command)) {
+            return false;
+        }
+        // 리스너 안에서 바꿨을 수 있으므로 현재 명령 종류로 기본 동작을 결정한다.
+        Kind type = commandKind(command);
+        if (type == Kind.CHECKBOX) {
+            if (command.hasAttributeNS(null, "checked")) {
+                command.removeAttributeNS(null, "checked");
+            } else {
+                command.setAttributeNS(null, "checked", "checked");
+            }
+        } else if (type == Kind.RADIO) {
+            selectRadio(command);
+        }
+        return true;
+    }
+
+    /** Checks whether a saved menu command is still available in its source tree. / 보관한 메뉴 명령이 원본 트리에서 여전히 사용 가능한지 확인한다.
+     * @param menu the original popup / 원래 팝업 요소
+     * @param subject the original subject / 원래 요청 요소
+     * @param command the live command / 실제 명령 요소
+     * @return whether a user selection can execute the command / 사용자 선택이 명령을 실행할 수 있는지 여부 */
+    private static boolean isAvailable(Element menu, Element subject, Element command) {
+        if (!isPopupMenu(menu) || !isMenuItem(command) || !subject.isConnected() || subject.getRootNode() != menu.getRootNode()
+                || command.hasAttributeNS(null, "hidden") || isDisabled(command)) {
+            return false;
+        }
+        // 현재 명령도 원본 메뉴까지 직접 메뉴 자식으로 연결되어 있어야 한다.
+        for (Element parent = command.getParentElement(); isMenu(parent); parent = parent.getParentElement()) {
+            if (parent == menu) {
+                return true;
+            }
+            if (parent.hasAttributeNS(null, "hidden")) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /** Selects a radio command within its exact sibling group. / 정확히 같은 형제 그룹에서 라디오 명령을 선택한다.
+     * @param command selected radio command / 선택된 라디오 명령 */
+    private static void selectRadio(Element command) {
+        String group = radioGroup(command);
+        // 같은 부모와 같은 이름을 쓰는 형제의 체크를 지운다.
+        for (Element e = command.getParentElement().getFirstElementChild(); e != null; e = e.getNextElementSibling()) {
+            if (e != command && isMenuItem(e) && group.equals(radioGroup(e))) {
+                e.removeAttributeNS(null, "checked");
+            }
+        }
+        command.setAttributeNS(null, "checked", "checked");
+    }
+
+    /** Reads the exact radio group name, treating omission as empty. / 생략을 빈 값으로 보아 정확한 라디오 그룹 이름을 읽는다.
+     * @param command menuitem element / 메뉴 항목 요소
+     * @return group name, possibly empty / 그룹 이름. 빈 값일 수 있음 */
+    private static String radioGroup(Element command) {
+        String value = command.getAttributeNS(null, "radiogroup");
+        return value == null ? "" : value;
     }
 
     /** Tests whether a command is currently disabled or inert. / 현재 명령이 비활성인지 검사한다.

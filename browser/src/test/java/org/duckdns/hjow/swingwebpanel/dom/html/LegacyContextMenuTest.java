@@ -1,9 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.dom.html;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DocumentFragment;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.EventListener;
+import org.duckdns.hjow.swingwebpanel.dom.MouseEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu.Entry;
 import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu.Kind;
 import org.duckdns.hjow.swingwebpanel.html.HtmlParser;
@@ -74,5 +78,63 @@ public class LegacyContextMenuTest {
         } catch (UnsupportedOperationException expected) {
             // DOM이 바뀔 때까지 공개 목록 자체가 바뀔 수 없는지 확인했다.
         }
+    }
+
+    /** Checks activation ordering, related target and cancellation for a checkbox command.
+     * 체크박스 명령의 활성화 순서와 관련 대상 및 취소를 확인한다. */
+    public void testCheckboxActivation() {
+        Document doc = HtmlParser.parseDocument("<!doctype html><div id=subject contextmenu=menu></div>"
+                + "<menu type=context id=menu><menuitem id=toggle type=checkbox label=toggle></menu>");
+        Element subject = doc.getElementById("subject");
+        Element menu = doc.getElementById("menu");
+        final Element toggle = doc.getElementById("toggle");
+        final List<String> checkedBefore = new ArrayList<String>();
+        final List<MouseEvent> clicks = new ArrayList<MouseEvent>();
+        final boolean[] cancel = { false };
+        toggle.addEventListener("click", new EventListener() {
+            /** Captures the event and optionally cancels activation. / 이벤트를 기록하고 선택적으로 활성화를 취소한다. */
+            public void handleEvent(Event e) {
+                clicks.add((MouseEvent) e);
+                checkedBefore.add(toggle.getAttributeNS(null, "checked"));
+                if (cancel[0]) {
+                    e.preventDefault();
+                }
+            }
+        }, false);
+        Check.isTrue(LegacyContextMenu.activate(menu, subject, toggle), "a user can choose the enabled checkbox");
+        Check.isTrue(clicks.get(0).isTrusted(), "the menu selection is trusted");
+        Check.same(subject, clicks.get(0).getRelatedTarget(), "click relates to the menu subject");
+        Check.isNull(checkedBefore.get(0), "the listener sees the state before the default action");
+        Check.equal("checked", toggle.getAttributeNS(null, "checked"), "the uncanceled action checks the command");
+        cancel[0] = true;
+        Check.isFalse(LegacyContextMenu.activate(menu, subject, toggle), "cancel suppresses the action");
+        Check.isTrue(toggle.hasAttribute("checked"), "canceled action preserves the checked state");
+        cancel[0] = false;
+        Check.isTrue(LegacyContextMenu.activate(menu, subject, toggle), "the next uncanceled activation works");
+        Check.isFalse(toggle.hasAttribute("checked"), "the checkbox toggles back");
+        toggle.dispatchEvent(new MouseEvent("click", true, true));
+        Check.isFalse(toggle.hasAttribute("checked"), "a directly dispatched event does not select the command");
+        toggle.setAttribute("disabled", "");
+        Check.isFalse(LegacyContextMenu.activate(menu, subject, toggle), "disabled commands are ignored before dispatch");
+        Check.equal(4, clicks.size(), "disabled activation sent no click");
+    }
+
+    /** Checks radio grouping by sibling parent and exact group name, and rejects stale entries.
+     * 라디오 그룹의 형제 범위와 이름 일치를 검사하고 오래된 항목을 거부한다. */
+    public void testRadioActivationAndStaleCommand() {
+        Document doc = HtmlParser.parseDocument("<!doctype html><div id=subject contextmenu=menu></div>"
+                + "<menu type=context id=menu><menuitem id=old type=radio radiogroup=g label=old checked>"
+                + "<menuitem id=new type=radio radiogroup=g label=new><menuitem id=other type=radio radiogroup=G label=other checked>"
+                + "<menu label=sub><menuitem id=nested type=radio radiogroup=g label=nested checked></menu></menu>");
+        Element subject = doc.getElementById("subject");
+        Element menu = doc.getElementById("menu");
+        Element choice = doc.getElementById("new");
+        Check.isTrue(LegacyContextMenu.activate(menu, subject, choice), "the new radio is selected");
+        Check.isTrue(choice.hasAttribute("checked"), "radio is checked");
+        Check.isFalse(doc.getElementById("old").hasAttribute("checked"), "only the matching sibling is unchecked");
+        Check.isTrue(doc.getElementById("other").hasAttribute("checked"), "group names are case-sensitive");
+        Check.isTrue(doc.getElementById("nested").hasAttribute("checked"), "the nested group's selection is independent");
+        menu.getParentNode().removeChild(menu);
+        Check.isFalse(LegacyContextMenu.activate(menu, subject, choice), "a command from a removed popup is stale");
     }
 }
