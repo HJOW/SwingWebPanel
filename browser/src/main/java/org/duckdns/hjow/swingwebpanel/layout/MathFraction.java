@@ -81,8 +81,8 @@ final class MathFraction extends MathLayout {
             descent = Math.max(descent, -axis + thickness / 2);
         }
         box.baseline = top + ascent;
-        position(box, numerator, left, width, box.baseline - up - numBaseline);
-        position(box, denominator, left, width, box.baseline + down - denBaseline);
+        center(box, numerator, left, width, box.baseline - up - numBaseline);
+        center(box, denominator, left, width, box.baseline + down - denBaseline);
         if (thickness > 0 && width > 0) {
             LayoutBox bar = new LayoutBox(LayoutBox.Type.MATH_RULE, null, box.style);
             bar.frame = box.frame;
@@ -96,19 +96,4 @@ final class MathFraction extends MathLayout {
         return ascent + Math.max(0, descent);
     }
 
-    /**
-     * Centers an operand's margin box and attaches it at the chosen block coordinate.
-     * 항의 margin 상자를 가로 가운데에 놓고 지정한 블록 좌표에 붙인다.
-     * @param fraction the enclosing fraction box / 바깥 분수 상자
-     * @param operand the operand box / 항 상자
-     * @param left the content inline origin / 콘텐츠 인라인 원점
-     * @param width the fraction content width / 분수 콘텐츠 너비
-     * @param y the operand's block coordinate / 항의 블록 좌표
-     */
-    private static void position(LayoutBox fraction, LayoutBox operand, double left, double width, double y) {
-        double marginWidth = operand.marginLeft + operand.width + operand.marginRight;
-        operand.lx = left + (width - marginWidth) / 2 + operand.marginLeft;
-        operand.ly = y;
-        fraction.add(operand);
-    }
 }

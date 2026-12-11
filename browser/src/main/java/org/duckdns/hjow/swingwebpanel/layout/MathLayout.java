@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
+import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 
 /**
@@ -28,9 +29,10 @@ abstract class MathLayout {
         }
         int count;
         // 필요한 항 개수는 요소마다 다르며 다른 요소의 배치는 수식 행에 맡긴다.
-        if ("msubsup".equals(name)) {
+        boolean limits = "munder".equals(name) || "mover".equals(name) || "munderover".equals(name);
+        if ("msubsup".equals(name) || "munderover".equals(name)) {
             count = 3;
-        } else if ("mfrac".equals(name) || "mroot".equals(name) || "msub".equals(name) || "msup".equals(name)) {
+        } else if (limits || "mfrac".equals(name) || "mroot".equals(name) || "msub".equals(name) || "msup".equals(name)) {
             count = 2;
         } else {
             return null;
@@ -56,8 +58,15 @@ abstract class MathLayout {
         if ("mroot".equals(name)) {
             return new MathRadical(operands[0], operands[1]);
         }
-        LayoutBox subscript = "msup".equals(name) ? null : operands[1];
+        LayoutBox subscript = "msup".equals(name) || "mover".equals(name) ? null : operands[1];
         LayoutBox superscript = count == 3 ? operands[2] : (subscript == null ? operands[1] : null);
+        if (limits) {
+            // 이동 가능한 한계를 가진 연산자는 compact 수식에서만 옆첨자 방식을 사용한다.
+            MathOperatorSpacing operator = operands[0].mathOperator;
+            if (operator == null || !operator.movableLimits() || !box.style.isKeyword(Prop.MATH_STYLE, "compact")) {
+                return new MathLimits(operands[0], subscript, superscript);
+            }
+        }
         return new MathScripts(operands[0], subscript, superscript);
     }
 
@@ -89,5 +98,21 @@ abstract class MathLayout {
      */
     static double baseline(LayoutBox operand) {
         return Double.isNaN(operand.baseline) ? operand.height : operand.baseline;
+    }
+
+    /**
+     * Centers an operand's margin box and attaches it at the chosen block coordinate.
+     * 항의 margin 상자를 가로 가운데에 놓고 지정한 블록 좌표에 붙인다.
+     * @param box the enclosing math box / 바깥 수식 상자
+     * @param operand the operand box / 항 상자
+     * @param left the content inline origin / 콘텐츠 인라인 원점
+     * @param width the content width / 콘텐츠 너비
+     * @param y the operand's block coordinate / 항의 블록 좌표
+     */
+    static void center(LayoutBox box, LayoutBox operand, double left, double width, double y) {
+        double marginWidth = operand.marginLeft + operand.width + operand.marginRight;
+        operand.lx = left + (width - marginWidth) / 2 + operand.marginLeft;
+        operand.ly = y;
+        box.add(operand);
     }
 }

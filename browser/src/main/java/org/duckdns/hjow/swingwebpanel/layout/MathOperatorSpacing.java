@@ -183,6 +183,14 @@ final class MathOperatorSpacing {
     }
 
     /**
+     * Determines whether limits move to the side in compact math. compact 수식에서 한계를 옆으로 옮기는지 확인한다.
+     * @return the effective movablelimits flag / 적용할 movablelimits 값
+     */
+    boolean movableLimits() {
+        return flag((Element) core.node, "movablelimits", category.movableLimits);
+    }
+
+    /**
      * Reads a boolean MathML attribute or uses the dictionary value if invalid or absent.
      * MathML 불리언 속성을 읽고 없거나 잘못되면 사전 값을 사용한다.
      * @param element the core operator element / 핵심 연산자 요소
