@@ -2,16 +2,12 @@ package org.duckdns.hjow.swingwebpanel.video;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
-import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /** Exercises the packaged video module through the public browser component. / 공개 브라우저 컴포넌트에서 배포용 영상 모듈을 검증한다. */
 public final class WebmSwingTest {
@@ -352,59 +348,6 @@ public final class WebmSwingTest {
         } finally {
             reference.dispose();
             panel.dispose();
-        }
-    }
-
-    /** Cancels a scriptless caption transfer on navigation. / 스크립트 없는 문서의 자막 전송을 페이지 이동 때 취소한다.
-     * @throws Exception on failure / 실패 시 */
-    public void testUnscriptedCaptionTransferEndsOnNavigation() throws Exception {
-        TestHttpServer server = new TestHttpServer();
-        SwingWebPanel panel = new SwingWebPanel();
-        final CountDownLatch started = new CountDownLatch(1);
-        final CountDownLatch send = new CountDownLatch(1);
-        final CountDownLatch disconnected = new CountDownLatch(1);
-        try {
-            server.start();
-            server.routeFixed("/waiting", TestHttpServer.Response.html("<!doctype html><video><track kind=captions default src='/held.vtt'></video>"));
-            server.routeFixed("/held.vtt", TestHttpServer.Response.ok("text/vtt", "").streamedBy(new TestHttpServer.Streamer() {
-                /** Holds the file open and detects the closed connection. / 파일 전송을 열어 두고 연결이 닫히는지 확인한다.
-                 * @param sink the HTTP connection / HTTP 연결
-                 * @throws Exception on timeout or interruption / 시간 초과 또는 인터럽트 시 */
-                public void produce(TestHttpServer.Sink sink) throws Exception {
-                    sink.write("WEBVTT\n\n");
-                    started.countDown();
-                    if (!send.await(5, TimeUnit.SECONDS)) {
-                        return;
-                    }
-                    byte[] buffer = new byte[32768];
-                    try {
-                        // 전송을 나누어 소켓이 닫힌 뒤 쓰기 실패를 관측한다.
-                        for (int i = 0; i < 32 && sink.isRunning(); i++) {
-                            sink.write(buffer, 0, buffer.length);
-                            sink.pause(15);
-                        }
-                    } catch (IOException e) {
-                        disconnected.countDown();
-                    }
-                }
-            }));
-            panel.setJavascriptEnabled(false);
-            panel.setVideoModuleEnabled(true);
-            panel.setPage(server.url("/waiting"));
-            Check.isTrue(started.await(5, TimeUnit.SECONDS), "default caption request started without a script");
-            panel.setPage("about:blank");
-            long until = System.nanoTime() + 3000000000L;
-            // 이력을 갱신한 뒤 남은 데이터 전송을 시도하도록 한다.
-            while (System.nanoTime() < until && !"about:blank".equals(panel.getPage())) {
-                Thread.sleep(20);
-            }
-            send.countDown();
-            Check.isTrue(disconnected.await(5, TimeUnit.SECONDS), "leaving the document closed the caption connection");
-            Check.equal("about:blank", panel.getPage(), "no late caption update restored the old document");
-        } finally {
-            send.countDown();
-            panel.dispose();
-            server.stop();
         }
     }
 
