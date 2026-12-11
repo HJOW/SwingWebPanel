@@ -1217,7 +1217,7 @@ public final class DomInterfaces {
             "m:createEvent(String)", "m:importNode(Node,boolean*)",
             "m:adoptNode(Node)", "m:getElementById(String)", "m:getElementsByTagName(String)", "m:getElementsByTagNameNS(String?,String)",
             "m:getElementsByClassName(String)", "m:querySelector(String)", "m:querySelectorAll(String)" }));
-        bridge.defineInterface("HTMLDocument", "Document", Document.class, new String[0]);
+        bridge.defineInterface("HTMLDocument", "Document", Document.class, new String[] { "a:commands" });
         // HTML 문서는 옛 페이지처럼 document.myform, document.logo 같은 이름 있는 프로퍼티를 가진다(HTML5 2014 §5.3).
         bridge.setFactory("HTMLDocument", new DomBridge.Factory() {
             /**

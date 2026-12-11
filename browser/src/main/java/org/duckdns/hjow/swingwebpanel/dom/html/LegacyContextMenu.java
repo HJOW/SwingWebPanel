@@ -580,6 +580,16 @@ public final class LegacyContextMenu {
         return isMenuItem(element) || isHistoricalCommand(element);
     }
 
+    /** Tests whether an HTML element defines a command for the old DOM interfaces.
+     * HTML 요소가 옛 DOM 인터페이스의 명령을 정의하는지 검사한다.
+     * @param element candidate element / 후보 요소
+     * @return whether the element defines a command / 명령을 정의하는지 여부 */
+    public static boolean definesCommand(Element element) {
+        return element != null && (isCommand(element) || isElementCommand(element)
+                || Namespaces.HTML.equals(element.getNamespaceURI()) && element.hasAttributeNS(null, "accesskey")
+                        && element.getOwnerDocument() != null && element.getOwnerDocument().getAccessKeys().hasAssignment(element));
+    }
+
     /** Checks whether a saved menu command is still available in its source tree. / 보관한 메뉴 명령이 원본 트리에서 여전히 사용 가능한지 확인한다.
      * @param menu the original popup / 원래 팝업 요소
      * @param subject the original subject / 원래 요청 요소

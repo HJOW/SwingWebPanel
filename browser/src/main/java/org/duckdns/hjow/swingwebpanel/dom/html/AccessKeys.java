@@ -54,6 +54,14 @@ public final class AccessKeys {
         return binding == null ? "" : "Alt+Shift+" + binding.key;
     }
 
+    /** Checks for a keyboard assignment without building its displayed name. / 표시 이름을 만들지 않고 키보드 할당 여부를 확인한다.
+     * @param element element to check / 검사하는 요소
+     * @return whether it has an assigned key / 할당된 키가 있는지 여부 */
+    public boolean hasAssignment(Element element) {
+        refresh();
+        return bindings.containsKey(element);
+    }
+
     /** Finds the element that is still available for the given keyboard key. / 지정한 키로 여전히 접근할 수 있는 요소를 찾는다.
      * @param key ASCII letter or digit / ASCII 문자 또는 숫자
      * @return current target or null / 현재 대상 또는 null */

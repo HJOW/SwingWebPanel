@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.dom;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
 
 /**
  * Factory of the live element collections of the DOM Standard: by tag name, by namespace and local name, by class names, and the
@@ -545,6 +546,21 @@ public final class ElementCollections {
              */
             boolean matches(Element e) {
                 return documentNames(e).contains(name);
+            }
+        };
+    }
+
+    /** Creates the HTML5 Last Call collection of commands that have an ID. / ID가 있는 명령의 HTML5 Last Call 컬렉션을 만든다.
+     * @param document the search root / 검색 루트
+     * @return live collection in tree order / 트리 순서의 살아 있는 컬렉션 */
+    static ElementCollection commands(Document document) {
+        return new ElementCollection(document) {
+            /** Matches named command definitions, including access-key declarations. / 접근 키 선언을 포함해 이름 있는 명령 정의를 검사한다.
+             * @param element candidate element / 후보 요소
+             * @return whether the element has an ID and defines a command / ID가 있는 명령의 요소인지 여부 */
+            boolean matches(Element element) {
+                String id = element.getAttributeNS(null, "id");
+                return id != null && id.length() != 0 && LegacyContextMenu.definesCommand(element);
             }
         };
     }

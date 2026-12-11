@@ -84,6 +84,25 @@ public class HtmlInterfacesTest {
                 "historical reflection uses its own receiver and both forms serialize as HTML void elements");
     }
 
+    /** Checks the document's live historical command collection and named access.
+     * 문서의 옛 명령 실시간 컬렉션과 이름 조회를 확인한다. */
+    public void testHistoricalDocumentCommands() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><a id=link href=/next>Link</a><button id=button disabled>Button</button>"
+                + "<input id=radio type=radio><input id=field type=text><span id=shortcut accesskey=k>Shortcut</span>"
+                + "<command id=old label=Old><select id=select><option id=one>One</option><option id=separator disabled value=''>---</option></select>"
+                + "<button name=anonymous>Anonymous</button><button id=''>Empty ID</button><svg><a id=svg href=/next></a></svg>");
+        Check.equal("true|true|link,button,radio,shortcut,old,one|true|true", e.eval("var commands=document.commands;"
+                + "function ids(){return Array.prototype.map.call(commands,function(x){return x.id;}).join(',');}"
+                + "[commands instanceof HTMLCollection,commands===document.commands,ids(),commands.namedItem('old').id==='old',commands.anonymous===undefined].join('|')"),
+                "defines commands with nonempty IDs in HTML tree order");
+        Check.equal("button,newradio,field,one,old|true|true", e.eval("var link=document.getElementById('link'),r=document.getElementById('radio'),"
+                + "field=document.getElementById('field'),shortcut=document.getElementById('shortcut'),old=commands.namedItem('old');"
+                + "link.removeAttribute('href');r.id='newradio';field.type='checkbox';shortcut.accessKey='?';document.body.appendChild(old);"
+                + "[ids(),commands.namedItem('radio')===null,commands.newradio===r].join('|')"), "the same collection observes mutations and moves");
+        Check.equal("button,newradio,field,one|true", e.eval("old.remove();[ids(),commands.item(commands.length)===null].join('|')"),
+                "removed elements and out-of-range indices");
+    }
+
     /**
      * The markup of a page gives the same interfaces (the parser creates the elements, not only <code>createElement</code>).
      * <p>

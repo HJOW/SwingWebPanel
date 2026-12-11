@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-15-a 옛 문서 명령의 실시간 컬렉션 (2026-12-12) ===
+현재 작업 번호: P35-15-a 완료.
+완료한 내용: 2011년 Last Call의 document.commands를 HTMLDocument에 연결했다. ID가 있는 링크·단추·폼 선택지·명령 요소 및 접근 키가 할당된 HTML 요소를 실제 문서 순서로 제공한다.
+변경 파일: Document, ElementCollections, AccessKeys, LegacyContextMenu, DomInterfaces, HtmlInterfacesTest와 진행 문서.
+검증 결과: 실제 JDK/JRE 6u45 HtmlInterfacesTest 8건, Java 소스 규칙 6개 파일 통과. HTMLCollection의 동일성·인덱스·이름 조회, ID나 명령 조건 변경, 이동과 분리, 이름만 있는 요소 및 SVG 제외를 확인했다.
+미해결 사항: 일반 HTMLElement 명령 속성과 프로그램 클릭.
+다음 작업 번호: P35-15-b.
+
 === P35-14-b3 옛 도구 모음 선택 목록과 그룹 (2026-12-12) ===
 현재 작업 번호: P35-14-b3 및 P35-14 완료.
 완료한 내용: 같은 명령 모델로 이름 없는 그룹과 선택 목록을 펼친다. 구분선을 정리해 익명 상자로 그리고 실제 요소에 포커스와 폼 상태를 보존한다. 이름 있는 옵션 그룹을 드롭다운으로 표시한다.
@@ -3539,6 +3547,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-15-a 옛 문서 명령의 실시간 컬렉션
+
+- [HTML5 Last Call §4.11.5](https://dev.w3.org/html5/spec-LC/commands.html#commands)의 기존 조회 사본(2026-12-12)을 사용해 HTMLDocument 명령 컬렉션을 기존 실시간 요소 컬렉션으로 구현했다.
+- 실제 JDK/JRE 6u45에서 HtmlInterfacesTest 8건과 소스 규칙 6개 파일을 통과했다. 다음은 P35-15-b의 이전 명령 속성이다.
 
 ### 2026-12-12 · P35-14-b3 옛 도구 모음 선택 목록과 그룹
 

@@ -268,11 +268,23 @@ public class Document extends Node {
 
     /** Stable keyboard shortcut assignments for the document. / 문서의 안정적인 키보드 단축키 할당. */
     private final AccessKeys accessKeys = new AccessKeys(this);
+    /** The live legacy collection of named commands, created on demand. / 처음 요청할 때 만드는 이름 있는 옛 명령 컬렉션. */
+    private ElementCollection commands;
 
     /** Returns the access-key assignments owned by this document. / 이 문서가 소유하는 접근 키 할당표를 반환한다.
      * @return document access keys / 문서 접근 키 */
     public AccessKeys getAccessKeys() {
         return accessKeys;
+    }
+
+    /** Returns the live, document-ordered collection of legacy commands with an ID.
+     * ID가 있는 옛 명령의 문서 순서 실시간 컬렉션을 반환한다.
+     * @return the same collection for this document / 이 문서에 대한 동일한 컬렉션 */
+    public ElementCollection getCommands() {
+        if (commands == null) {
+            commands = ElementCollections.commands(this);
+        }
+        return commands;
     }
 
     /**
