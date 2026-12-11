@@ -984,18 +984,19 @@ final class ElementStates {
         }, null);
         accessor(he, "accessKeyLabel", new NativeFunction.Call() {
             /**
-             * Returns the label of the access key: the keyboard shortcuts of the page are not assigned, so it is empty.
+             * Returns the label of the shortcut assigned in the document.
              * <p>
-             * 접근 키의 레이블을 반환한다: 페이지의 키보드 단축키를 할당하지 않으므로 빈 문자열이다.
+             * 문서에서 할당한 단축키의 레이블을 반환한다.
              *
              * @param r    the realm / realm
              * @param self this value / this 값
              * @param args arguments / 인수
-             * @return an empty string / 빈 문자열
+             * @return the shortcut label, or an empty string without an assignment / 할당한 단축키 레이블. 없으면 빈 문자열
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                element(self);
-                return Js.str("");
+                Element target = element(self);
+                Document document = target.getOwnerDocument();
+                return Js.str(document == null ? "" : document.getAccessKeys().label(target));
             }
         }, null);
         accessor(he, "outerText", new NativeFunction.Call() {

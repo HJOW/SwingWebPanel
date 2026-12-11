@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.dom.html.AccessKeys;
 import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
 
 /**
@@ -264,6 +265,15 @@ public class Document extends Node {
      * id 색인의 문서 버전.
      */
     private long idIndexVersion = -1;
+
+    /** Stable keyboard shortcut assignments for the document. / 문서의 안정적인 키보드 단축키 할당. */
+    private final AccessKeys accessKeys = new AccessKeys(this);
+
+    /** Returns the access-key assignments owned by this document. / 이 문서가 소유하는 접근 키 할당표를 반환한다.
+     * @return document access keys / 문서 접근 키 */
+    public AccessKeys getAccessKeys() {
+        return accessKeys;
+    }
 
     /**
      * Creates an empty document.

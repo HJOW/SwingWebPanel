@@ -20,6 +20,20 @@ public class ElementStatesTest {
     public ElementStatesTest() {
     }
 
+    /** Exposes the selected key through a read-only label while reflecting the authored accesskey.
+     * 작성한 accesskey는 반영하고 선택된 키를 읽기 전용 레이블로 제공한다. */
+    public void testAccessKeyLabel() {
+        PageFixture f = new PageFixture().load("<button id=a accesskey='many q'>A</button>"
+                + "<command id=b accesskey='Q 7' label=B><a id=c accesskey='?'>C</a>");
+        Check.equal("many q|Alt+Shift+Q|Alt+Shift+7|", f.scripts.evaluate(
+                "var a=document.getElementById('a'),b=document.getElementById('b'),c=document.getElementById('c');"
+                + "[a.accessKey,a.accessKeyLabel,b.accessKeyLabel,c.accessKeyLabel].join('|')", "t"), "selected and unassigned labels");
+        Check.equal("7 z|Alt+Shift+Z|true|", f.scripts.evaluate("a.accessKey='7 z';"
+                + "var d=document.createElement('button');d.accessKey='9';var readOnly=typeof Object.getOwnPropertyDescriptor(HTMLElement.prototype,'accessKeyLabel').set==='undefined';"
+                + "[a.getAttribute('accesskey'),a.accessKeyLabel,readOnly,d.accessKeyLabel].join('|')", "t"),
+                "reflection refreshes the assignment without taking an earlier allocation");
+    }
+
     /**
      * P20-01: <code>map.areas</code> is the live collection of the <code>area</code> descendants and is the same object every time.
      * <p>

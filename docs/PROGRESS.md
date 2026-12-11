@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-13-a 접근 키의 문서 할당과 IDL (2026-12-12) ===
+현재 작업 번호: P35-13-a 완료.
+완료한 내용: Alt+Shift와 ASCII 문자·숫자의 문서 단축키를 할당한다. 순서가 있는 후보, 대문자와 소문자의 같은 물리 키, 기존 할당 유지, 비활성·숨김·inert·모달에 의한 실행 제한을 적용한다. accessKeyLabel에 할당 결과를 반영한다.
+변경 파일: Document, AccessKeys, ElementStates, AccessKeysTest, ElementStatesTest와 진행 문서.
+검증 결과: 실제 JDK/JRE 6u45 AccessKeysTest 2건, ElementStatesTest 15건, 소스 규칙 5개 파일 통과. 긴 토큰과 지원 밖 문자, 중복 뒤 대체 토큰, 새 요소 삽입과 제거·속성 변경, 비활성 fieldset의 legend 예외, JS 반영을 확인했다.
+미해결 사항: 실제 키보드 입력의 기본 동작, 비 ASCII 키.
+다음 작업 번호: P35-13-b.
+
 === P35-12-d3 HTML5 이전 command의 팝업 호환 (2026-12-12) ===
 현재 작업 번호: P35-12-d3 및 P35-12 완료.
 완료한 내용: 2011년 Last Call command를 head와 본문에서 빈 요소로 파싱하고 전용 IDL을 제공한다. 작성자 메뉴에 섞인 command는 클릭 전에 상태를 갱신하며 HTML 5.1 menuitem과 각각의 형제 라디오 그룹을 쓴다.
@@ -3467,6 +3475,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-13-a 접근 키의 문서 할당과 IDL
+
+- [HTML5 REC 2014 §7.5](https://www.w3.org/TR/2014/REC-html5-20141028/editing.html#assigning-keyboard-shortcuts)의 보관 사본을 참조했다. 문자와 숫자의 Alt+Shift를 지원한다. 초기 할당은 문서 순서를 쓰고 다른 요소의 변경은 기존 할당에 영향을 주지 않는다.
+- 실제 JDK/JRE 6u45에서 DOM 할당 2건, ElementStates 15건과 소스 규칙을 통과했다. 다음은 P35-13-b의 실제 키보드 기본 동작이다.
 
 ### 2026-12-12 · P35-12-d3 HTML5 이전 command의 팝업 호환
 
