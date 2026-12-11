@@ -1296,7 +1296,6 @@ public final class StyleResolver implements DomMutationListener {
         }
         Collections.sort(apps, ORDER);
         CssValue[] cascaded = new CssValue[Prop.COUNT + 1];
-        CssValue[] base = null;
         CssValue wmDecl = null;
         CssValue dirDecl = null;
         // 논리 속성의 선언을 어느 물리 속성에 쓸지 정하려면 이기는 writing-mode 와 direction 을 먼저 알아야 한다.
@@ -1309,33 +1308,7 @@ public final class StyleResolver implements DomMutationListener {
         }
         String[] modes = StyleComputer.modes(wmDecl, dirDecl, parent);
         Map<String, List<ComponentValue>> custom = new LinkedHashMap<String, List<ComponentValue>>();
-        // 층 순서대로 선언을 적용한다: 나중에 적용한 것이 앞의 것을 대체한다.
-        for (int i = 0; i < apps.size(); i++) {
-            App a = apps.get(i);
-            if (a.tier >= TIER_HINTS && base == null) {
-                base = cascaded.clone();
-            }
-            Map<Integer, CssValue> m = a.important ? a.style.important() : a.style.normal();
-            // 항목 의 항목을 하나씩 처리한다.
-            for (Map.Entry<Integer, CssValue> e : m.entrySet()) {
-                CssValue v = e.getValue();
-                // 논리 속성의 선언은 쓰기 모드와 방향이 가리키는 물리 속성에 쓴다(계단식 순서로 물리 선언과 겨룬다).
-                int target = LogicalProps.physical(e.getKey().intValue(), modes[0], modes[1]);
-                if (v.isKeyword("revert") || v.isKeyword("revert-layer")) {
-                    v = base == null ? null : base[target];
-                }
-                cascaded[target] = v;
-            }
-            custom.putAll(a.important ? a.style.customImportant() : a.style.customNormal());
-        }
-        if (sink != null) {
-            // 계단식이 값을 준 속성을 기록한다.
-            for (int i = 0; i < cascaded.length; i++) {
-                if (cascaded[i] != null) {
-                    sink.set(i);
-                }
-            }
-        }
+        cascadeProperties(apps, cascaded, custom, modes, sink);
         // 애니메이션이 정한 사용자 정의 속성의 값은 모든 선언을 이긴다.
         if (overrides != null) {
             // 이름마다 새 값을 토큰으로 파싱해 선언 맵에 덮어쓴다.
@@ -1367,7 +1340,92 @@ public final class StyleResolver implements DomMutationListener {
                 }
             }
         }
-        return StyleComputer.compute(cascaded, custom, parent, lc, root, index.registrations());
+        ComputedStyle computed = StyleComputer.compute(cascaded, custom, parent, lc, root, index.registrations());
+        if (pseudo == null && "ruby-text".equals(computed.display()) && !"vertical-rl".equals(computed.keyword(Prop.WRITING_MODE))
+                && hasHorizontalInterCharacterLevel(el, parent)) {
+            // 세로 축으로 논리 선언의 물리 대상부터 다시 정하고 계산한 쓰기 모드를 자손이 상속하게 한다.
+            CssValue[] vertical = new CssValue[Prop.COUNT + 1];
+            cascadeProperties(apps, vertical, null, new String[] { "vertical-rl", modes[1] }, sink);
+            vertical[Prop.COLOR] = cascaded[Prop.COLOR];
+            vertical[Prop.WRITING_MODE] = org.duckdns.hjow.swingwebpanel.css.values.CssKeyword.of("vertical-rl");
+            computed = StyleComputer.compute(vertical, custom, parent, lc, root, index.registrations());
+        }
+        return computed;
+    }
+
+    /**
+     * Applies the matched declarations in cascade order, resolving logical names in the requested writing mode.
+     * 일치한 선언을 계단식 순서로 적용하며 요청한 쓰기 모드로 논리 속성 이름을 해석한다.
+     * @param apps the sorted declarations / 정렬한 선언 목록
+     * @param cascaded the destination indexed by physical property / 물리 속성별 저장 배열
+     * @param custom destination for custom declarations, or null on remapping / 사용자 정의 선언 저장소. 재대응만 할 때는 null
+     * @param modes writing mode and direction / 쓰기 모드와 방향
+     * @param sink the declared property set, if requested / 요청이 있을 때 선언된 속성 집합
+     */
+    private static void cascadeProperties(List<App> apps, CssValue[] cascaded, Map<String, List<ComponentValue>> custom, String[] modes,
+            java.util.BitSet sink) {
+        CssValue[] base = null;
+        // 적용 순서에서 뒤의 선언이 앞서 기록한 물리 속성을 덮어쓴다.
+        for (App app : apps) {
+            if (app.tier >= TIER_HINTS && base == null) {
+                base = cascaded.clone();
+            }
+            Map<Integer, CssValue> values = app.important ? app.style.important() : app.style.normal();
+            // 논리 선언과 물리 선언은 같은 물리 속성을 두고 계단식 순서대로 겨룬다.
+            for (Map.Entry<Integer, CssValue> entry : values.entrySet()) {
+                CssValue value = entry.getValue();
+                int target = LogicalProps.physical(entry.getKey().intValue(), modes[0], modes[1]);
+                if (value.isKeyword("revert") || value.isKeyword("revert-layer")) {
+                    value = base == null ? null : base[target];
+                }
+                cascaded[target] = value;
+            }
+            if (custom != null) {
+                custom.putAll(app.important ? app.style.customImportant() : app.style.customNormal());
+            }
+        }
+        if (sink != null) {
+            sink.clear();
+            // 계단식이 실제로 값을 지정한 물리 속성을 기록한다.
+            for (int i = 0; i < cascaded.length; i++) {
+                if (cascaded[i] != null) {
+                    sink.set(i);
+                }
+            }
+        }
+    }
+
+    /**
+     * Identifies an annotation of an inter-character level in a horizontal ruby container.
+     * 가로 루비 컨테이너의 inter-character 수준에 속하는 주석인지 확인한다.
+     * @param element the annotation element / 주석 요소
+     * @param parent the computed parent style / 부모의 계산 스타일
+     * @return true if the annotation computes to vertical-rl / 주석의 쓰기 모드를 vertical-rl로 계산해야 하면 true
+     */
+    private boolean hasHorizontalInterCharacterLevel(Element element, ComputedStyle parent) {
+        Element level = element.getParentElement();
+        // display:contents는 수준 상자를 만들지 않으므로 실제 주석 수준을 제공하는 부모를 찾는다.
+        while (level != null && "contents".equals(parent.display())) {
+            level = level.getParentElement();
+            parent = level == null ? null : getComputedStyle(level);
+        }
+        if (level == null || !"inter-character".equals(parent.keyword(Prop.RUBY_POSITION))) {
+            return false;
+        }
+        if ("ruby".equals(parent.display())) {
+            return "horizontal-tb".equals(parent.keyword(Prop.WRITING_MODE));
+        }
+        if (!"ruby-text-container".equals(parent.display())) {
+            return false;
+        }
+        // 명시적 주석 수준의 배치 여부는 수준 자체가 아닌 가장 가까운 루비 컨테이너의 쓰기 모드로 정한다.
+        for (Element ancestor = level.getParentElement(); ancestor != null; ancestor = ancestor.getParentElement()) {
+            ComputedStyle style = getComputedStyle(ancestor);
+            if ("ruby".equals(style.display())) {
+                return "horizontal-tb".equals(style.keyword(Prop.WRITING_MODE));
+            }
+        }
+        return false;
     }
 
     /**

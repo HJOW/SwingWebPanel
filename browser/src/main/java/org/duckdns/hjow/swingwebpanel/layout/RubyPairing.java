@@ -258,6 +258,7 @@ final class RubyPairing {
      */
     List<Segment> segments(Element ruby, int depth) {
         List<Unit> units = units(ruby, depth);
+        boolean horizontal = Css.frameOf(styles.getStyle(ruby)) == Css.FRAME_H;
         List<Segment> result = new ArrayList<Segment>();
         Segment segment = new Segment(ruby);
         Level annotations = null;
@@ -276,11 +277,11 @@ final class RubyPairing {
                     annotations.add(unit);
                 } else if ("ruby-base-container".equals(previous) || "ruby-base-container".equals(next) || !segment.levels.isEmpty()) {
                     // 세그먼트 경계의 공백은 어느 쪽 주석 수준에도 속하지 않는다.
-                    append(result, segment);
+                    append(result, segment, horizontal);
                     Segment space = new Segment(ruby);
                     space.interSegmentSpace = true;
                     space.bases.add(unit);
-                    append(result, space);
+                    append(result, space, horizontal);
                     segment = new Segment(ruby);
                     annotations = null;
                 } else {
@@ -306,7 +307,7 @@ final class RubyPairing {
             // 주석 다음의 기반, 명시적 기반 컨테이너, 또는 명시적 기반 컨테이너 다음의 기반은 새 세그먼트를 시작한다.
             if (!segment.levels.isEmpty() || (!segment.bases.units.isEmpty() && ("ruby-base-container".equals(role)
                     || segment.bases.container != ruby))) {
-                append(result, segment);
+                append(result, segment, horizontal);
                 segment = new Segment(ruby);
             }
             if ("ruby-base-container".equals(role)) {
@@ -316,7 +317,7 @@ final class RubyPairing {
                 segment.bases.add(unit);
             }
         }
-        append(result, segment);
+        append(result, segment, horizontal);
         return result;
     }
 
@@ -324,11 +325,12 @@ final class RubyPairing {
      * Pairs a segment and keeps it if it has columns. 세그먼트를 대응시키고 열이 있으면 결과에 넣는다.
      * @param result destination / 결과 목록
      * @param segment the current segment / 현재 세그먼트
+     * @param horizontal whether the enclosing ruby is horizontal / 바깥 루비가 가로쓰기인지 여부
      */
-    private void append(List<Segment> result, Segment segment) {
+    private void append(List<Segment> result, Segment segment, boolean horizontal) {
         segment.pair();
         if (!segment.columns.isEmpty()) {
-            hideAnnotations(segment);
+            hideAnnotations(segment, horizontal);
             result.add(segment);
         }
     }
@@ -337,14 +339,16 @@ final class RubyPairing {
      * Marks identical and collapsed annotations after pairing so that their original slots remain occupied.
      * 대응을 마친 뒤 일치하는 주석과 collapse 주석을 표시하여 원래 대응 자리를 유지한다.
      * @param segment the paired segment / 대응을 마친 세그먼트
+     * @param horizontal whether the enclosing ruby is horizontal / 바깥 루비가 가로쓰기인지 여부
      */
-    private void hideAnnotations(Segment segment) {
+    private void hideAnnotations(Segment segment, boolean horizontal) {
         String spanningText = null;
         // 별도 주석 수준마다 대응을 유지한 채 배치에 참여할 상자를 결정한다.
         for (Level level : segment.levels) {
             boolean spans = level.spans();
             ComputedStyle levelStyle = styles.getStyle(level.container);
-            if ("merge".equals(Css.kw(levelStyle, Prop.RUBY_MERGE))) {
+            boolean interCharacter = horizontal && "inter-character".equals(Css.kw(levelStyle, Prop.RUBY_POSITION));
+            if (!interCharacter && "merge".equals(Css.kw(levelStyle, Prop.RUBY_MERGE))) {
                 // 병합한 수준에서는 숨김이 대응의 기하를 제거하지 않는다.
                 segment.spans |= spans;
                 continue;

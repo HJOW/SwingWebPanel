@@ -1200,7 +1200,7 @@ final class BoxBuilder {
             }
             Element element = unit.element;
             ComputedStyle style = styles.getStyle(element == null ? unit.container : element);
-            if (side) {
+            if (side && !"vertical-rl".equals(Css.kw(style, Prop.WRITING_MODE))) {
                 // 가로 루비의 글자 옆 주석은 독립한 vertical-rl 줄을 사용한다.
                 style = style.with(Prop.WRITING_MODE, CssKeyword.of("vertical-rl"));
             }

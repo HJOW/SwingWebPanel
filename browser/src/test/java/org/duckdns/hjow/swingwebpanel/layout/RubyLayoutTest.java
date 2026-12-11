@@ -160,6 +160,41 @@ public final class RubyLayoutTest {
         Check.near(side.getY(), glyph.getY(), 0.01, "the glyph starts at the top of the expanded annotation");
     }
 
+    /** Checks side annotation order, inter-base space and the choice of the preceding interlinear level. 옆 주석 순서와 기반 사이 공백, 직전 줄 위아래 수준 선택을 확인한다. */
+    public void testSideLevelsRespectOtherRubyLevels() {
+        LayoutResult result = LayoutTestSupport.layout("<ruby style='font-size:24px'><rbc><rb id='first'>甲</rb> <rb id='last'>乙</rb></rbc>"
+                + "<rtc style='ruby-position:over'><rt id='over'>above</rt><rt>above2</rt></rtc>"
+                + "<rtc style='ruby-position:inter-character;ruby-merge:merge'><rt id='side1'>ㄅ</rt><rt id='same'>乙</rt></rtc>"
+                + "<rtc style='ruby-position:inter-character'><rt id='side2'>ㄆ</rt><rt>ㄇ</rt></rtc>"
+                + "<rtc style='ruby-position:alternate'><rt id='alternate'>below</rt><rt>below2</rt></rtc></ruby>", 350);
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox side1 = LayoutTestSupport.box(result, "side1");
+        LayoutBox side2 = LayoutTestSupport.box(result, "side2");
+        LayoutBox gap = result.getBoxes(first.getNode().getNextSibling()).get(0);
+        Check.near(first.getX() + first.getWidth(), side1.getX(), 0.01, "the first side level follows its base");
+        Check.near(side1.getX() + side1.getWidth(), side2.getX(), 0.01, "side levels are adjacent in source order");
+        Check.near(side2.getX() + side2.getWidth(), gap.getX(), 0.01, "side annotations come before the inter-base gap");
+        Check.isTrue(LayoutTestSupport.box(result, "over").getY() < first.getY(), "the first interlinear reading is over");
+        Check.isTrue(LayoutTestSupport.box(result, "alternate").getY() > first.getY(), "alternate follows the prior interlinear level");
+        Document doc = result.getRoot().getNode().getOwnerDocument();
+        Check.isTrue(result.getBoxes(doc.getElementById("same")).isEmpty(), "merge does not disable hiding on a side level");
+    }
+
+    /** Verifies a spanning side reading after the last base and its source range on a narrow line. 좁은 줄에서 걸친 옆 주석이 마지막 기반 뒤에 놓이고 원본 범위를 유지하는지 검증한다. */
+    public void testSpanningSideAnnotation() {
+        LayoutResult result = LayoutTestSupport.layout("<div style='width:25px;font-size:20px'><ruby>"
+                + "<rbc><rb id='first'>甲</rb><rb id='last'>乙</rb></rbc><rtc id='level' style='ruby-position:inter-character'>ㄅㄆ</rtc>"
+                + "</ruby></div>", 250);
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox last = LayoutTestSupport.box(result, "last");
+        Node source = result.getRoot().getNode().getOwnerDocument().getElementById("level").getFirstChild();
+        LayoutBox glyphs = result.getBoxes(source).get(0);
+        Check.same(first.getParent(), last.getParent(), "a spanning annotation keeps both bases in one group");
+        Check.near(last.getX() + last.getWidth(), glyphs.getParent().getParent().getX(), 0.01,
+                "the spanning side box follows the rightmost base");
+        Check.equal(2, glyphs.getSourceEnd(), "the spanning annotation retains both characters");
+    }
+
     /**
      * Checks that the special value puts a second reading on the same over side as the first.
      * 특수 값이 두 번째 주석도 첫 주석과 같은 줄 위쪽에 두는지 확인한다.

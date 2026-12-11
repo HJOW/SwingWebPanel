@@ -48,6 +48,22 @@ public class LegacyUaStylesTest {
         Check.equal("normal", style("second").keyword(Prop.WHITE_SPACE), "author white space overrides the annotation default");
     }
 
+    /** Checks forced writing-mode through the computed style path, including inheritance and logical margins. 계산 스타일에서 쓰기 모드의 강제 지정과 상속 및 논리 여백을 확인한다. */
+    public void testInterCharacterComputedWritingMode() {
+        init("<ruby id=r><rb>甲</rb><rtc id=level><rt id=side><span id=inner>ㄅ</span></rt></rtc></ruby>"
+                + "<ruby id=implicit>乙<rt id=direct>ㄆ</rt></ruby>"
+                + "<ruby id=vertical>丙<rt id=over>ㄇ</rt></ruby>",
+                "#level,#implicit,#vertical{ruby-position:inter-character} #side{writing-mode:horizontal-tb;margin-inline-start:7px}"
+                + "#vertical{writing-mode:vertical-lr}");
+        Check.equal("horizontal-tb", style("r").keyword(Prop.WRITING_MODE), "the enclosing ruby stays horizontal");
+        Check.equal("horizontal-tb", style("level").keyword(Prop.WRITING_MODE), "the annotation container stays horizontal");
+        Check.equal("vertical-rl", style("side").keyword(Prop.WRITING_MODE), "an explicit annotation gets the forced mode");
+        Check.equal("vertical-rl", style("inner").keyword(Prop.WRITING_MODE), "the annotation's child inherits the forced mode");
+        Check.equal("vertical-rl", style("direct").keyword(Prop.WRITING_MODE), "an annotation in an anonymous level gets the forced mode");
+        Check.equal("vertical-lr", style("over").keyword(Prop.WRITING_MODE), "a vertical Ruby container uses the normal inheritance path");
+        Check.near(7, style("side").resolve(Prop.MARGIN_TOP, 100), 0.01, "the logical margin follows the forced writing mode");
+    }
+
     /** Releases CSS listeners after each case. / 각 사례 후 CSS 리스너를 해제한다. */
     public void tearDown() {
         if (css != null) {

@@ -668,10 +668,10 @@ java Swing 에서 사용할 수 있는 웹브라우저 컴포넌트 개발.
           - [x] P22-16-f3-c3-a. 입력: `ruby-merge`의 기본값과 `merge`·`separate`·`auto`가 지정된 주석 수준. 기대: 계산값을 상속하고 `merge` 수준에서 대응 후의 주석 숨김을 해제한다. 구현: CSS 속성 표, `RubyPairing`. 완료: JRE 6u45에서 재정의와 주석 노드·기하를 검증했다.
           - [x] P22-16-f3-c3-b. 입력: 한 줄에서 폭이 다른 여러 기반과 주석, 별도의 주석 수준. 기대: 병합한 수준에서 공간을 공유하고 지정한 정렬을 적용한다. 구현: `BoxBuilder`, `RubyLayout`. 완료: JRE 6u45에서 한 줄의 전체 폭, 독립 수준과 대응 노드를 검증했다.
           - [x] P22-16-f3-c3-c. 입력: 병합하면 한 줄에 들어가는 루비와 줄이 나뉘는 루비. 기대: 실제 병합 폭으로 줄을 나누고 각 줄의 병합에 대응한 주석만 사용한다. 구현: `RubyLayout`, `InlineLayouter`. 완료: JRE 6u45에서 폭 경계, 줄바꿈 금지, 공백 및 각 줄의 원문·대응을 검증했다.
-        - [ ] P22-16-f3-c4. 입력: `ruby-position:inter-character`와 가로·세로쓰기. 기대: 가로에서 주석을 기반 수준의 규격 위치에 놓고 세로에서는 규격의 대체 방향을 적용한다. 구현: CSS 속성 표, `RubyLayout`. 완료 조건: JRE 6에서 기하, 방향, 그리기와 줄바꿈을 검증한다.
+        - [x] P22-16-f3-c4. 입력: `ruby-position:inter-character`와 가로·세로쓰기. 기대: 가로에서 주석을 기반 수준의 규격 위치에 놓고 세로에서는 규격의 대체 방향을 적용한다. 구현: CSS 속성 표, `RubyLayout`. 완료: JRE 6u45에서 기하, 방향, 그리기와 줄바꿈을 검증했다. 양방향 순서와 옆 주석의 조합은 P22-16-f3-c5에서 다룬다.
           - [x] P22-16-f3-c4-a. 입력: 세로쓰기의 여러 주석 수준에 지정한 `inter-character`. 기대: 계산값을 보존하되 배치는 `over`로 한다. 구현: CSS 속성 표와 기존 `BoxBuilder` 배치. 완료: JRE 6u45에서 두 세로쓰기 모드의 계산값과 위치를 확인했다.
           - [x] P22-16-f3-c4-b. 입력: 가로 기반과 그 오른쪽의 단일 주음 부호 주석, 서로 다른 내용 높이. 기대: 주석을 세로쓰기로 배치하고 기반 내용 높이 및 `ruby-align`에 맞춘다. 구현: `BoxBuilder`, `RubyLayout`, 직교 배치. 완료: JRE 6u45에서 원문 범위, 기하와 그리기를 검증했다.
-          - [ ] P22-16-f3-c4-c. 입력: 여러 inter-character 수준과 걸친 주석, 기반 사이 공백, 주변 `alternate`. 기대: 주석을 순서대로 붙이고 공유·줄바꿈 및 계산 writing-mode에 규격의 규칙을 적용한다. 구현: `RubyPairing`, `RubyLayout`, `InlineLayouter`, CSS 계산. 완료 조건: JRE 6에서 섞인 수준과 여러 열의 배치·범위를 검증한다.
+          - [x] P22-16-f3-c4-c. 입력: 여러 inter-character 수준과 걸친 주석, 기반 사이 공백, 주변 `alternate`. 기대: 주석을 순서대로 붙이고 공유·줄바꿈 및 계산 writing-mode에 규격의 규칙을 적용한다. 구현: `RubyPairing`, `BoxBuilder`, `StyleResolver`. 완료: JRE 6u45에서 섞인 수준과 여러 열의 배치·범위를 검증했다.
         - [ ] P22-16-f3-c5. 입력: RTL·LTR 혼합 루비, 기반·주석 수준의 `direction`, 걸친 주석. 기대: 루비 세그먼트와 열의 순서를 바꾸고 연결된 기반·주석을 같이 이동한다. 구현: `RubyPairing`, `RubyLayout`, `InlineLayouter`. 완료 조건: JRE 6에서 순서와 DOM 범위, 상자 내부 양방향 처리를 검증한다.
         - [ ] P22-16-f3-c6. 입력: 작성자가 재정의한 내부 루비 `display`, 테두리·배경·배치. 기대: 익명 구조와 내부 상자에 적용하는 CSS를 규격대로 정규화하고 표시한다. 구현: `BoxBuilder`, `RubyPairing`, `RubyLayout`, 그리기 경로. 완료 조건: JRE 6에서 요소 의미와 서식에 따른 배치 및 픽셀을 검증한다.
 
