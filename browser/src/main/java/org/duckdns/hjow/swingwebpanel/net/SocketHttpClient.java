@@ -183,6 +183,9 @@ final class SocketHttpClient {
      */
     private final List<String[]> responseHeaders = new ArrayList<String[]>();
 
+    /** Optional recipient of HTTP 103 responses. / HTTP 103 응답을 받을 수신자. */
+    private final ResponseHandler.EarlyHintsObserver earlyHints;
+
     /**
      * The stream of the response body.
      * <p>
@@ -197,10 +200,12 @@ final class SocketHttpClient {
      *
      * @param url    the URL, http or https / URL(http 또는 https)
      * @param secure true for https / https 이면 true
+     * @param earlyHints optional interim head observer / 선택 정보 응답 머리 관찰자
      */
-    SocketHttpClient(URL url, boolean secure) {
+    SocketHttpClient(URL url, boolean secure, ResponseHandler.EarlyHintsObserver earlyHints) {
         this.url = url;
         this.secure = secure;
+        this.earlyHints = earlyHints;
     }
 
     /**
@@ -453,10 +458,10 @@ final class SocketHttpClient {
     }
 
     /**
-     * Sends the request and reads the response head (the status line and the headers; interim 1xx responses are skipped). Does nothing
+     * Sends the request and reads the final response head; HTTP 103 heads are reported to the optional observer. Does nothing
      * after the first call.
      * <p>
-     * 요청을 보내고 응답 머리(상태 줄과 헤더. 중간 1xx 응답은 건너뛴다)를 읽는다. 처음 부른 뒤에는 아무것도 하지 않는다.
+     * 요청을 보내고 최종 응답 머리를 읽는다. HTTP 103 머리는 선택 관찰자에게 알린다. 처음 부른 뒤에는 아무것도 하지 않는다.
      *
      * @throws IOException on failure / 실패 시
      */
@@ -550,7 +555,10 @@ final class SocketHttpClient {
             }
             responseHeaders.add(new String[] { null, line });
             readHeaderLines();
-            // 중간 응답(100 Continue 등)은 건너뛰고 다음 응답을 읽는다.
+            // 103은 현재 구간의 머리로 먼저 알리고, 중간 응답의 헤더는 최종 응답에 합치지 않는다.
+            if (code == 103 && earlyHints != null) {
+                reportHints(code, reason);
+            }
             if (code >= 100 && code < 200 && code != 101) {
                 continue;
             }
@@ -559,6 +567,22 @@ final class SocketHttpClient {
             break;
         }
         bodyStream = openBody();
+    }
+
+    /** Copies the current interim headers in wire order and calls the observer.
+     * 현재 정보 응답 헤더를 전송 순서대로 복사하고 관찰자를 호출한다.
+     * @param code informational status / 정보 응답 상태
+     * @param reason response reason phrase / 응답 이유 문구
+     * @throws IOException if the observer aborts / 관찰자가 중단하면 */
+    private void reportHints(int code, String reason) throws IOException {
+        ResourceResponse hint = new ResourceResponse(url.toExternalForm());
+        hint.setStatus(code, reason);
+        // 상태 줄을 제외하고 같은 이름의 여러 필드도 각각 보존한다.
+        for (int i = 1; i < responseHeaders.size(); i++) {
+            String[] header = responseHeaders.get(i);
+            hint.addHeader(header[0], header[1]);
+        }
+        earlyHints.onEarlyHints(hint);
     }
 
     /**

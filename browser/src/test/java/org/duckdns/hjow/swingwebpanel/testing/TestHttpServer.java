@@ -177,6 +177,9 @@ public class TestHttpServer {
          */
         public final long time;
 
+        /** Connection output scoped to the active handler. / 실행 중인 처리기에만 연결한 출력. */
+        private OutputStream interimOutput;
+
         /**
          * Creates a request record.
          * <p>
@@ -206,6 +209,21 @@ public class TestHttpServer {
             this.headers = map;
             this.body = body;
             this.time = System.currentTimeMillis();
+        }
+
+        /** Sends a raw informational head while this request's handler is running.
+         * 요청 처리기 실행 중에 정보 응답 머리를 바로 전송한다.
+         * @param status status code and reason phrase / 상태 코드와 이유 문구
+         * @param fields complete header lines / 온전한 헤더 줄
+         * @throws IOException if the client disconnected / 클라이언트가 연결을 끊었으면 */
+        public void sendInformational(String status, String... fields) throws IOException {
+            StringBuilder head = new StringBuilder("HTTP/1.1 ").append(status).append("\r\n");
+            // 이름이 같은 필드도 합치지 않고 전달한 순서대로 전송한다.
+            for (String field : fields) {
+                head.append(field).append("\r\n");
+            }
+            interimOutput.write(head.append("\r\n").toString().getBytes("ISO-8859-1"));
+            interimOutput.flush();
         }
 
         /**
@@ -902,7 +920,13 @@ public class TestHttpServer {
             synchronized (this) {
                 log.add(req);
             }
-            Response resp = dispatch(req);
+            Response resp;
+            req.interimOutput = out;
+            try {
+                resp = dispatch(req);
+            } finally {
+                req.interimOutput = null;
+            }
             writeResponse(out, req, resp);
         } catch (IOException e) {
             failedConnections++;

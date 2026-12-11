@@ -5,9 +5,12 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -659,6 +662,95 @@ public class HttpFetcherTest {
         server.start();
         fetcher.fetch(new ResourceRequest(server.url("/doc?x=1#top")));
         Check.equal("/doc?x=1", server.requests().get(0).target, "request target has no fragment");
+    }
+
+    /** Reports 103 fields while a loopback server still withholds the final response.
+     * 로컬 서버가 최종 응답을 보류한 동안 103 필드를 알린다.
+     * @throws Exception if the transfer or assertion fails / 전송 또는 검증에 실패하면 */
+    public void testEarlyHintsArriveBeforeFinalResponse() throws Exception {
+        final CountDownLatch hintsReceived = new CountDownLatch(2);
+        final List<ResourceResponse> hints = new ArrayList<ResourceResponse>();
+        server.route("/early", new TestHttpServer.Handler() {
+            /** Sends two 103 responses, then waits for their delivery to the observer. / 103 응답을 두 번 보낸 뒤 관찰자에게 전달될 때까지 기다린다.
+             * @param request loopback request / 루프백 요청
+             * @return final response / 최종 응답
+             * @throws Exception on transfer or wait failure / 전송이나 대기 실패 시 */
+            public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                request.sendInformational("100 Continue", "Link: </ignored>");
+                request.sendInformational("103 Early Hints", "Link: </first>", "link: </second>", "Set-Cookie: early=no");
+                request.sendInformational("103 Early Hints", "Link: </later>");
+                if (!hintsReceived.await(3, TimeUnit.SECONDS)) {
+                    return new TestHttpServer.Response(500);
+                }
+                return TestHttpServer.Response.ok("text/plain", "complete").header("Link", "</final>")
+                        .header("Set-Cookie", "complete=yes; Path=/");
+            }
+        });
+        ResourceRequest request = start("/early");
+        CookieStore cookies = new CookieStore();
+        ResourceResponse response = fetcher.fetch(request.setCookies(cookies), new ResponseHandler.EarlyHintsObserver() {
+            /** Records only informational heads. / 정보 응답 머리만 기록한다.
+             * @param head interim response / 정보 응답 */
+            public void onEarlyHints(ResourceResponse head) {
+                hints.add(head);
+                hintsReceived.countDown();
+            }
+
+            /** Keeps the final body in memory. / 최종 본문을 메모리에 둔다.
+             * @param head final response / 최종 응답
+             * @return null to buffer the body / 본문을 버퍼링하는 null */
+            public OutputStream onResponse(ResourceResponse head) {
+                Check.equal(2, hints.size(), "final head follows both 103 responses");
+                return null;
+            }
+        });
+        Check.equal(200, response.getStatus(), "final status");
+        Check.equal("complete", text(response), "final body");
+        Check.equal("</final>", response.getHeader("Link"), "interim fields stay separate");
+        Check.equal("complete=yes", cookies.getCookies(), "interim response cannot set cookies");
+        Check.equal(request.getUrl(), hints.get(0).getFinalUrl(), "current hop address");
+        Check.equal(103, hints.get(0).getStatus(), "interim status");
+        Check.equal(Arrays.asList("</first>", "</second>"), hints.get(0).getHeaders("Link"), "repeated fields in wire order");
+        Check.equal("</later>", hints.get(1).getHeader("Link"), "separate second response");
+    }
+
+    /** Cancels a 103-observing connection while the final head is still pending.
+     * 최종 머리를 기다리는 103 관찰 연결을 취소한다.
+     * @throws Exception if the transfer or assertion fails / 전송 또는 검증에 실패하면 */
+    public void testCancelAfterEarlyHints() throws Exception {
+        final CountDownLatch finished = new CountDownLatch(1);
+        final CancelToken token = new CancelToken();
+        server.route("/early", new TestHttpServer.Handler() {
+            /** Withholds the final response until the transfer returns. / 전송이 반환될 때까지 최종 응답을 보류한다.
+             * @param request loopback request / 루프백 요청
+             * @return unused final response / 사용하지 않는 최종 응답
+             * @throws Exception on transfer or wait failure / 전송이나 대기 실패 시 */
+            public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                request.sendInformational("103 Early Hints", "Link: </early.css>; rel=preload; as=style");
+                finished.await(5, TimeUnit.SECONDS);
+                return TestHttpServer.Response.html("late");
+            }
+        });
+        try {
+            ResourceResponse response = fetcher.fetch(start("/early").setCancelToken(token), new ResponseHandler.EarlyHintsObserver() {
+                /** Cancels as soon as the interim response is seen. / 정보 응답을 보자마자 취소한다.
+                 * @param head interim response / 정보 응답 */
+                public void onEarlyHints(ResourceResponse head) {
+                    token.cancel();
+                }
+
+                /** Fails if a final head is delivered despite cancellation. / 취소했는데도 최종 응답을 받으면 시험을 실패시킨다.
+                 * @param head final response / 최종 응답
+                 * @return unused sink / 쓰이지 않는 목적지 */
+                public OutputStream onResponse(ResourceResponse head) {
+                    Check.fail("cancellation must stop before the final head");
+                    return null;
+                }
+            });
+            Check.equal(FailureKind.CANCELLED, response.getFailureKind(), "cancellation while reading head");
+        } finally {
+            finished.countDown();
+        }
     }
 
     /**

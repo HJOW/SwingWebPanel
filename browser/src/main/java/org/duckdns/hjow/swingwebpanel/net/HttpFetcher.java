@@ -468,8 +468,10 @@ public class HttpFetcher {
                 return fail(st, FailureKind.CORS, denied);
             }
             boolean streamed = st.req.isStreaming() || st.handler instanceof ResponseHandler.BodyObserver;
-            // JRE HTTP 연결이 Origin과 Sec-로 시작하는 헤더를 제한하므로 같은 공개 소켓 전송을 이용한다.
-            conn = open(st.current, sendsOrigin(st) || secPurpose(st.req.getPurpose()) != null || "PATCH".equals(st.method) || streamed);
+            ResponseHandler.EarlyHintsObserver hints = st.handler instanceof ResponseHandler.EarlyHintsObserver
+                    ? (ResponseHandler.EarlyHintsObserver) st.handler : null;
+            // JRE가 제한하는 헤더, 스트리밍 및 103 관찰에는 공개 소켓 전송을 이용한다.
+            conn = open(st.current, sendsOrigin(st) || secPurpose(st.req.getPurpose()) != null || "PATCH".equals(st.method) || streamed, hints);
             final HttpURLConnection c = conn;
             // 오래 열려 있는 스트림을 JRE 연결로 읽는 중이면(프록시 때문에) disconnect 가 읽기 잠금을 기다릴 수 있으므로 별도 스레드에서 끊는다.
             final boolean detached = streamed && !(conn instanceof SocketHttpURLConnection) && !(conn instanceof SocketHttpsURLConnection);
@@ -585,22 +587,23 @@ public class HttpFetcher {
      * Opens the connection of a request. The <code>HttpURLConnection</code> of the JRE silently drops restricted request headers such as
      * <code>Origin</code> and <code>Access-Control-Request-Method</code>, so a request that must carry one is made with
      * {@link SocketHttpURLConnection}/{@link SocketHttpsURLConnection} instead, unless a proxy of the JVM applies to it (this client cannot
-     * use proxies; the request then goes through the JRE and the restricted headers are lost as before).
+     * use proxies). The socket path also allows HTTP 103 observation, which is unavailable through a JVM proxy.
      * <p>
      * 요청의 연결을 연다. JRE 의 <code>HttpURLConnection</code> 은 <code>Origin</code>, <code>Access-Control-Request-Method</code> 같은 제한 요청
      * 헤더를 조용히 버리므로, 그런 헤더를 실어야 하는 요청은 JVM 의 프록시가 적용되지 않는 한 대신
      * {@link SocketHttpURLConnection}/{@link SocketHttpsURLConnection} 으로 보낸다(이 클라이언트는 프록시를 쓸 수 없다. 그 요청은 JRE 를 지나며 제한
-     * 헤더가 예전처럼 사라진다).
+     * 헤더가 예전처럼 사라진다). 소켓 경로에서는 103도 관찰할 수 있으며 JVM 프록시를 쓸 때는 관찰할 수 없다.
      *
      * @param url        the absolute http or https URL / 절대 http 또는 https URL
      * @param restricted true if the request carries a restricted header / 제한 헤더를 싣는 요청이면 true
+     * @param hints optional interim response observer / 선택 정보 응답 관찰자
      * @return the connection / 연결
      * @throws IOException if the URL is malformed or has no http connection / URL 이 잘못되었거나 http 연결이 없으면
      */
-    private HttpURLConnection open(String url, boolean restricted) throws IOException {
+    private HttpURLConnection open(String url, boolean restricted, ResponseHandler.EarlyHintsObserver hints) throws IOException {
         URL u = new URL(url);
-        if (restricted && !SocketHttpClient.viaProxy(u)) {
-            return "https".equalsIgnoreCase(u.getProtocol()) ? new SocketHttpsURLConnection(u) : new SocketHttpURLConnection(u);
+        if ((restricted || hints != null) && !SocketHttpClient.viaProxy(u)) {
+            return "https".equalsIgnoreCase(u.getProtocol()) ? new SocketHttpsURLConnection(u, hints) : new SocketHttpURLConnection(u, hints);
         }
         return (HttpURLConnection) u.openConnection();
     }
@@ -668,7 +671,7 @@ public class HttpFetcher {
             return null;
         }
         CancelToken token = req.getCancelToken();
-        HttpURLConnection conn = open(st.current, true);
+        HttpURLConnection conn = open(st.current, true, null);
         final HttpURLConnection c = conn;
         CancelToken.Hook hook = new CancelToken.Hook() {
             /**

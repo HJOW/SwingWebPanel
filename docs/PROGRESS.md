@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-16-c3e1 HTTP 103 전송 관찰 (2026-12-12) ===
+현재 작업 번호: P35-16-c3e1 완료.
+완료한 내용: 직접 HTTP(S) 연결에서 103 머리를 전송 도중 별도로 전달한다. 중복 필드의 순서를 보관하고 1xx 응답을 최종 헤더·본문·쿠키와 분리한다.
+변경 파일: ResponseHandler, HttpFetcher, SocketHttpClient, SocketHttpURLConnection, SocketHttpsURLConnection, TestHttpServer, HttpFetcherTest 및 문서.
+검증 결과: 실제 JDK/JRE 6u45에서 HTTP 22건, HTTPS 9건, 소켓 21건, HTTP 캐시 17건 통과. Java 소스 규칙 7개 파일 통과.
+미해결 사항: 탐색의 첫 103 선택과 선행 링크 인계, 취소 및 리디렉션. JVM 프록시 경로에서는 103을 별도 관찰할 수 없다.
+다음 작업 번호: P35-16-c3e2.
+
 === P35-16-c3d3 스타일시트 무결성 (2026-12-12) ===
 현재 작업 번호: P35-16-c3d3 및 P35-16-c3d 완료.
 완료한 내용: 스타일시트의 선언 무결성을 파서 대기와 일반 CSS 로딩에 전달한다. 받아온 바이트를 디코딩 전에 검사하고 DOM 속성이 바뀌면 링크를 새 조건으로 평가한다.
@@ -3675,6 +3683,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-16-c3e1 HTTP 103 전송 관찰
+
+- [RFC 8297 §2](https://www.rfc-editor.org/rfc/rfc8297.html#section-2)(2017-12) 및 [WHATWG HTML §4.2.4.5](https://html.spec.whatwg.org/multipage/semantics.html#early-hints)의 2026-12-12 조회본을 참고했다. RFC 원문은 JRE 25의 webfetch로 조회했다(ETag `W/"cef9de34222b509c162807d29d3aac8c"`). 관찰을 요청한 직접 HTTP(S) 연결은 기존 소켓 전송에 연결한다. JVM 프록시에는 기존 JRE 전송을 사용한다.
+- JDK/JRE 6u45에서 최종 응답을 멈춘 서버의 103 두 건과 같은 이름의 헤더 보존, 100 및 임시 `Set-Cookie` 무시, 최종 본문 수신, 대기 중 취소를 검증했다. 기존 HTTPS·소켓·HTTP 캐시 회귀를 포함해 69건을 통과했다.
+- 다음은 P35-16-c3e2에서 103의 링크 선행 요청을 실제 탐색에 연결하는 작업이다.
 
 ### 2026-12-12 · P35-16-c3d3 스타일시트 무결성
 

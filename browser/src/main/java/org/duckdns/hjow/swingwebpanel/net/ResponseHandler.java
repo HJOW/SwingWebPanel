@@ -28,6 +28,16 @@ public interface ResponseHandler {
     interface BodyObserver extends ResponseHandler {
     }
 
+    /** Receives HTTP 103 heads on a direct connection before the final response.
+     * 직접 연결에서 최종 응답보다 먼저 HTTP 103 머리를 받는다. */
+    interface EarlyHintsObserver extends ResponseHandler {
+        /** Observes hints on the request thread without waiting for the final response.
+         * 최종 응답을 기다리지 않고 요청 스레드에서 힌트를 관찰한다.
+         * @param head interim head with the URL of this hop / 현재 구간 URL을 가진 정보 응답 머리
+         * @throws IOException to abort the transfer / 전송을 중단하려면 던진다 */
+        void onEarlyHints(ResourceResponse head) throws IOException;
+    }
+
     /**
      * Decides where the body goes.
      * <p>

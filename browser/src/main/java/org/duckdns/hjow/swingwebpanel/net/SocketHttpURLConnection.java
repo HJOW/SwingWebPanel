@@ -40,8 +40,16 @@ final class SocketHttpURLConnection extends HttpURLConnection {
      * @param url the http URL / http URL
      */
     SocketHttpURLConnection(URL url) {
+        this(url, null);
+    }
+
+    /** Creates a connection with optional HTTP 103 observation.
+     * HTTP 103을 선택 관찰하는 연결을 만든다.
+     * @param url the HTTP address / HTTP 주소
+     * @param observer interim response recipient or null / 정보 응답 수신자 또는 null */
+    SocketHttpURLConnection(URL url, ResponseHandler.EarlyHintsObserver observer) {
         super(url);
-        client = new SocketHttpClient(url, false);
+        client = new SocketHttpClient(url, false, observer);
     }
 
     /**
