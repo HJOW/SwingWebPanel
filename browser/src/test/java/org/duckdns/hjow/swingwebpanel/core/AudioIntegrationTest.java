@@ -339,6 +339,61 @@ public class AudioIntegrationTest {
     }
 
     /**
+     * Supersedes a seek into unavailable audio and finishes the replacement before the original target arrives.
+     * <p>아직 못 받은 오디오를 향한 탐색을 대체하고 원래 위치를 받기 전에 새 탐색을 끝낸다.
+     * @throws Exception if setup or a seek check fails / 설정 또는 탐색 검사 실패 시
+     */
+    public void testSeekWaitsForTheLatestTargetDuringTransfer() throws Exception {
+        final byte[] samples = new byte[MediaSpool.MEMORY_LIMIT + 4];
+        samples[16000] = 0x27;
+        samples[16001] = 0x54;
+        final byte[] header = wavHeader(samples.length);
+        final CountDownLatch sendTarget = new CountDownLatch(1);
+        final CountDownLatch sendRest = new CountDownLatch(1);
+        TestHttpServer server = new TestHttpServer();
+        FakeOutputs outputs = new FakeOutputs();
+        SwingWebPanel panel = newPanel(outputs);
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html(SCRIPT + "<audio id='a' src='/audio.wav'"
+                    + " onloadedmetadata=\"this.currentTime=2\""
+                    + " onseeking=\"mark('seeking:'+this.currentTime+':'+this.seeking);if(this.currentTime===2)this.currentTime=1\""
+                    + " onseeked=\"mark('seeked:'+this.currentTime+':'+this.seeking);this.play()\"></audio>"));
+            server.routeFixed("/audio.wav", new TestHttpServer.Response(200).header("Content-Type", "audio/wav").streamedBy(new TestHttpServer.Streamer() {
+                /** Sends three fragments, with the original seek target in the final one. / 원래 탐색 위치를 마지막에 넣어 세 조각을 보낸다. */
+                public void produce(TestHttpServer.Sink sink) throws Exception {
+                    sink.write(header, 0, header.length);
+                    sink.write(samples, 0, 8192);
+                    if (sendTarget.await(20, TimeUnit.SECONDS)) {
+                        sink.write(samples, 8192, 24000 - 8192);
+                    }
+                    if (sendRest.await(20, TimeUnit.SECONDS)) {
+                        sink.write(samples, 24000, samples.length - 24000);
+                    }
+                }
+            }, header.length + samples.length));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitPage(panel, server.url("/page"));
+            awaitOrder(panel, "seeking:1:true,", "the replacement seek is still pending");
+            Check.isTrue(order(panel).indexOf("seeked:") < 0, "neither seek can finish before its samples arrive");
+            sendTarget.countDown();
+            awaitOrder(panel, "seeked:1:false,", "only the replacement seek finishes on its samples");
+            FakeOutputs.Out line = outputs.await(0);
+            line.awaitWritten(2);
+            Check.equal(0x27, line.written()[0] & 0xff, "the first output comes from the replacement seek");
+            sendRest.countDown();
+            awaitOrder(panel, "a.canplaythrough,", "body completion follows the early seek");
+            String events = order(panel);
+            Check.equal(events.indexOf("seeked:"), events.lastIndexOf("seeked:"), "there was only one seek completion");
+        } finally {
+            sendTarget.countDown();
+            sendRest.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /**
      * Revalidates a small cached audio response and then replaces it with a chunked WAV larger than the heap.
      * <p>
      * 작은 캐시 오디오를 재검증한 뒤 힙보다 큰 chunked WAV로 교체한다.

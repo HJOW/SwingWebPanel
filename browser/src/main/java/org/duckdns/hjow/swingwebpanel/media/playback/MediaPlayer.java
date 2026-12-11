@@ -718,6 +718,11 @@ public final class MediaPlayer {
         return currentFrame(i) / i.getSampleRate();
     }
 
+    /** Reports whether a seek is still pending. / 처리 중인 탐색이 남아 있는지 반환한다. */
+    public boolean isSeeking() {
+        return seekRequest >= 0;
+    }
+
     /**
      * Returns the duration in seconds: NaN before the media is loaded, positive infinity while the length is not known.
      * <p>
@@ -1009,7 +1014,9 @@ public final class MediaPlayer {
                 }
             }
             if (seek >= 0) {
-                performSeek(seek);
+                if (!waitForSeekInput(seek)) {
+                    performSeek(seek);
+                }
                 continue;
             }
             if (reopen) {
@@ -1143,6 +1150,33 @@ public final class MediaPlayer {
         synchronized (lock) {
             if (!closed && seekRequest < 0 && wantPlay && !canDecodeAt(pcm, pcm.getPosition())) {
                 lock.wait(drained ? IDLE_CHECK_MILLIS : POLL_MILLIS);
+            }
+        }
+        return true;
+    }
+
+    /** Waits for a requested seek frame without entering the decoder. / 디코더에 들어가지 않고 요청한 탐색 프레임을 기다린다.
+     * @param frame requested frame / 요청한 프레임
+     * @return true if the seek was deferred / 탐색을 지연했으면 true
+     * @throws InterruptedException if closing interrupts the wait / 닫기 때문에 대기가 인터럽트되면
+     */
+    private boolean waitForSeekInput(long frame) throws InterruptedException {
+        if (progressiveInput == null || !(source instanceof BufferedPcmSource)) {
+            return false;
+        }
+        BufferedPcmSource pcm = (BufferedPcmSource) source;
+        long required = Math.min(frame + 1, pcm.getFrameCount());
+        if (pcm.getBufferedFrames() >= required) {
+            return false;
+        }
+        // 이전 위치에서 장치에 넣은 소리를 지운다. 새 탐색이나 닫기 요청은 바이트 도착을 기다리지 않는다.
+        AudioOutput device = output;
+        if (device != null && device.getQueuedFrames() > 0) {
+            device.flush();
+        }
+        synchronized (lock) {
+            if (!closed && seekRequest == frame && pcm.getBufferedFrames() < required) {
+                lock.wait(IDLE_CHECK_MILLIS);
             }
         }
         return true;

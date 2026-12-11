@@ -807,6 +807,9 @@ final class MediaElements implements MediaControlSource {
         /** Whether the player has reported an underrun during this load. / 이 로드에서 재생기가 버퍼 고갈을 보고했는지 여부. */
         boolean buffering;
 
+        /** Whether this load has queued its single loadeddata event. / 이 로드에서 한 번만 발생하는 loadeddata를 올렸는지 여부. */
+        boolean loadedData;
+
         /**
          * The promises of the <code>play()</code> calls that wait for playback to start.
          * <p>
@@ -1408,10 +1411,13 @@ final class MediaElements implements MediaControlSource {
             resourceFailed(m, ((MediaException) t.arg).getMessage());
             break;
         case K_SEEKED:
-            m.seeking = false;
-            textTracks.timeMarchesOn(m);
-            queue(m, "timeupdate");
-            queue(m, "seeked");
+            if (m.seeking && m.player != null && !m.player.isSeeking()) {
+                m.seeking = false;
+                textTracks.timeMarchesOn(m);
+                queue(m, "timeupdate");
+                queue(m, "seeked");
+                updateReadiness(m);
+            }
             break;
         case K_LOOPED:
             queue(m, "seeking");
@@ -1595,6 +1601,7 @@ final class MediaElements implements MediaControlSource {
         m.everLoaded = true;
         m.metadataOnly = false;
         m.buffering = false;
+        m.loadedData = false;
         m.timePending.set(false);
         cancelFetch(m);
         releasePlayer(m);
@@ -2526,9 +2533,7 @@ final class MediaElements implements MediaControlSource {
         queue(m, "loadedmetadata");
         // 메타데이터 전에 정한 currentTime 이 있으면 그 위치로 건너뛴다.
         if (m.defaultStart > 0 && m.player != null) {
-            m.seeking = true;
-            queue(m, "seeking");
-            m.player.seek(m.defaultStart);
+            seek(m, m.defaultStart);
         }
         m.defaultStart = 0;
         // 메타데이터를 알았으므로 재생 위치에서 활성인 텍스트 트랙 cue 를 계산한다.
@@ -2547,7 +2552,7 @@ final class MediaElements implements MediaControlSource {
     private boolean updateReadiness(Media m) {
         MediaPlayer player = m.player;
         Element e = m.element();
-        if (m.fetch == null || player == null || m.info == null || m.readyState >= HAVE_FUTURE_DATA || m.buffering || e == null) {
+        if (m.fetch == null || player == null || m.info == null || m.readyState >= HAVE_FUTURE_DATA || m.buffering || m.seeking || e == null) {
             return false;
         }
         // metadata 힌트로 대기 중인 요소는 사용자가 재생을 요청할 때 준비 상태를 올린다.
@@ -2557,8 +2562,7 @@ final class MediaElements implements MediaControlSource {
         MediaRanges received = player.getBuffered();
         if (m.readyState == HAVE_METADATA && received.size() > 0 && received.end(0) > player.getPosition()) {
             m.readyState = HAVE_CURRENT_DATA;
-            queue(m, "loadeddata");
-            post(new Task(m, m.epoch, K_RELEASE));
+            reportLoadedData(m);
         }
         if (player.hasFutureData()) {
             m.readyState = HAVE_FUTURE_DATA;
@@ -2619,8 +2623,7 @@ final class MediaElements implements MediaControlSource {
         int previous = m.readyState;
         m.readyState = HAVE_ENOUGH_DATA;
         if (previous < HAVE_CURRENT_DATA) {
-            queue(m, "loadeddata");
-            post(new Task(m, m.epoch, K_RELEASE));
+            reportLoadedData(m);
         }
         queue(m, "progress");
         m.networkState = NETWORK_IDLE;
@@ -2641,6 +2644,17 @@ final class MediaElements implements MediaControlSource {
         queue(m, "canplaythrough");
         if (previous < HAVE_FUTURE_DATA || autoplay) {
             startPlayback(m);
+        }
+    }
+
+    /** Queues the initial data event only once per load. / 이 로드의 첫 데이터 이벤트를 한 번만 올린다.
+     * @param m media state / 미디어 상태
+     */
+    private void reportLoadedData(Media m) {
+        if (!m.loadedData) {
+            m.loadedData = true;
+            queue(m, "loadeddata");
+            post(new Task(m, m.epoch, K_RELEASE));
         }
     }
 
@@ -2981,7 +2995,15 @@ final class MediaElements implements MediaControlSource {
             v = m.duration;
         }
         m.seeking = true;
+        m.buffering = false;
         queue(m, "seeking");
+        // 새 위치의 프레임을 아직 받지 않았으면 현재 데이터 상태를 내려 다시 받을 때까지 기다린다.
+        if (m.fetch != null && !m.player.getBuffered().contains(v)) {
+            if (m.readyState >= HAVE_FUTURE_DATA && !m.paused) {
+                queue(m, "waiting");
+            }
+            m.readyState = HAVE_METADATA;
+        }
         textTracks.positionJumped(m);
         m.player.seek(v);
     }
@@ -3090,7 +3112,7 @@ final class MediaElements implements MediaControlSource {
         }
         m.metadataOnly = false;
         m.readyState = HAVE_ENOUGH_DATA;
-        queue(m, "loadeddata");
+        reportLoadedData(m);
         queue(m, "canplay");
         notifyPlaying(m);
         queue(m, "canplaythrough");
