@@ -29,6 +29,8 @@ final class MathOperatorStretch {
     private double ascent;
     /** Fitted glyph height. 배치 후 글리프 높이. */
     private double height;
+    /** Inline size when stretching horizontally, NaN for a block-only operation. 가로로 늘일 때의 인라인 크기. 블록 전용이면 NaN. */
+    private double inlineSize = Double.NaN;
 
     /**
      * Stores the operator's natural geometry. 연산자의 원래 기하를 보관한다.
@@ -100,13 +102,68 @@ final class MathOperatorStretch {
         for (Map.Entry<LayoutBox, MathOperatorStretch> entry : candidates.entrySet()) {
             MathOperatorStretch stretch = entry.getValue();
             stretch.target(layouter, up, down);
-            LayoutBox core = stretch.core;
-            core.mathStretch = stretch;
-            try {
-                layouter.layoutAtomic(entry.getKey(), width);
-            } finally {
-                core.mathStretch = null;
+            stretch.relayout(layouter, entry.getKey(), width);
+        }
+    }
+
+    /**
+     * Stretches inline operators across the widest fixed-size operand of a limit or accent.
+     * 한계와 장식 중 고정 크기 항의 최대 너비에 맞춰 연산자를 인라인으로 늘인다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param available the containing box width / 포함 상자 너비
+     * @param operands the already laid-out operands; absent scripts are null / 배치한 항들. 없는 첨자는 null
+     */
+    static void applyInline(BlockLayouter layouter, double available, LayoutBox... operands) {
+        MathOperatorStretch[] stretches = new MathOperatorStretch[operands.length];
+        double target = 0;
+        // 늘이지 않는 항의 margin 상자 중 가장 큰 너비를 목표로 삼는다.
+        for (int i = 0; i < operands.length; i++) {
+            LayoutBox operand = operands[i];
+            if (operand != null) {
+                stretches[i] = operand.mathOperator == null ? null : operand.mathOperator.inlineStretch();
+                if (stretches[i] == null) {
+                    target = Math.max(target, operand.width + operand.marginLeft + operand.marginRight);
+                }
             }
+        }
+        // 글리프가 자연 너비보다 넓어져야 할 때만 다시 배치한다.
+        for (int i = 0; i < operands.length; i++) {
+            MathOperatorStretch stretch = stretches[i];
+            if (stretch != null) {
+                LayoutBox core = stretch.core;
+                double ownWidth = core.width - core.borderLeft - core.borderRight - core.paddingLeft - core.paddingRight;
+                double marginWidth = operands[i].width + operands[i].marginLeft + operands[i].marginRight;
+                if (target > marginWidth) {
+                    stretch.inlineSize = ownWidth + target - marginWidth;
+                    stretch.relayout(layouter, operands[i], available);
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns an active inline width when measuring with a horizontal constraint.
+     * 가로 늘이기 제약을 적용하는 동안 활성 인라인 너비를 반환한다.
+     * @return target content width, or NaN for block stretching / 목표 콘텐츠 너비. 블록 늘이기에는 NaN
+     */
+    double inlineSize() {
+        return inlineSize;
+    }
+
+    /**
+     * Relays a constraint through the wrapper until the core operator is laid out.
+     * 핵심 연산자의 배치가 완료될 때까지 바깥 상자를 통해 제약을 전달한다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param operand the outer operator box / 바깥 연산자 상자
+     * @param width the containing width / 포함 상자 너비
+     */
+    private void relayout(BlockLayouter layouter, LayoutBox operand, double width) {
+        MathOperatorStretch old = core.mathStretch;
+        core.mathStretch = this;
+        try {
+            layouter.layoutAtomic(operand, width);
+        } finally {
+            core.mathStretch = old;
         }
     }
 
@@ -153,6 +210,16 @@ final class MathOperatorStretch {
             return fallback;
         }
         Rectangle2D bounds = glyph.getBounds2D();
+        if (!Double.isNaN(inlineSize)) {
+            // 가로 확대는 현재 텍스트의 기준선과 세로 치수를 유지한다.
+            AffineTransform transform = new AffineTransform();
+            transform.translate(0, text.baseline);
+            transform.scale(inlineSize / bounds.getWidth(), 1);
+            transform.translate(-bounds.getX(), 0);
+            text.mathGlyph = transform.createTransformedShape(glyph);
+            text.width = inlineSize;
+            return fallback;
+        }
         AffineTransform transform = AffineTransform.getScaleInstance(1, height / bounds.getHeight());
         transform.translate(0, -bounds.getY());
         text.mathGlyph = transform.createTransformedShape(glyph);

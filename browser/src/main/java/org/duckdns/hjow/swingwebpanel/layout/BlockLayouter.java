@@ -1261,6 +1261,11 @@ final class BlockLayouter {
         if (b.orthRoot && !b.orthActive) {
             return orthogonal.contentWidth(b);
         }
+        double stretched = b.mathOperator == null ? Double.NaN : b.mathOperator.activeInlineSize();
+        if (!Double.isNaN(stretched)) {
+            // 늘이는 동안만 핵심 너비를 적용하고 바깥 상자의 기존 크기 캐시는 유지한다.
+            return b.mathOperator.isCore(b) ? stretched : intrinsic(b, false);
+        }
         if (!Double.isNaN(b.minContent)) {
             return b.minContent;
         }
@@ -1280,6 +1285,10 @@ final class BlockLayouter {
     double contentMax(LayoutBox b) {
         if (b.orthRoot && !b.orthActive) {
             return orthogonal.contentWidth(b);
+        }
+        double stretched = b.mathOperator == null ? Double.NaN : b.mathOperator.activeInlineSize();
+        if (!Double.isNaN(stretched)) {
+            return b.mathOperator.isCore(b) ? stretched : intrinsic(b, true);
         }
         if (!Double.isNaN(b.maxContent)) {
             return b.maxContent;

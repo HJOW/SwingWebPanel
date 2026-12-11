@@ -174,12 +174,46 @@ final class MathOperatorSpacing {
      * @return a block stretch operation or null / 블록 늘이기 정보. 없으면 null
      */
     MathOperatorStretch blockStretch() {
+        return stretch(false);
+    }
+
+    /**
+     * Builds a horizontal stretch operation for inline-axis glyphs. 인라인 축의 글리프에 가로 늘이기 정보를 만든다.
+     * @return a stretch operation or null / 늘이기 정보. 없으면 null
+     */
+    MathOperatorStretch inlineStretch() {
+        return stretch(true);
+    }
+
+    /**
+     * Finds a stretchy single glyph of the requested intrinsic axis. 요청 방향으로 늘어나는 단일 글리프를 찾는다.
+     * @param inline whether to select the inline axis / 인라인 축을 선택하는지 여부
+     * @return a stretch operation or null / 늘이기 정보. 없으면 null
+     */
+    private MathOperatorStretch stretch(boolean inline) {
         Element element = (Element) core.node;
         if (!flag(element, "stretchy", category.stretchy) || content.codePointCount(0, content.length()) != 1
-                || MathOperators.stretchesInline(content)) {
+                || MathOperators.stretchesInline(content) != inline) {
             return null;
         }
         return MathOperatorStretch.create(core, content, flag(element, "symmetric", category.symmetric));
+    }
+
+    /**
+     * Returns the active width imposed on the core by the current inline stretch. 현재 가로 늘이기가 핵심 연산자에 적용한 너비를 반환한다.
+     * @return active inline width, or NaN / 활성 인라인 너비. 없으면 NaN
+     */
+    double activeInlineSize() {
+        return core.mathStretch == null ? Double.NaN : core.mathStretch.inlineSize();
+    }
+
+    /**
+     * Reports whether the supplied box is the origin of the operator text. 지정한 상자가 연산자 텍스트의 원본인지 알려 준다.
+     * @param box the box to check / 확인할 상자
+     * @return true when this box owns the text / 텍스트를 직접 담으면 true
+     */
+    boolean isCore(LayoutBox box) {
+        return core == box;
     }
 
     /**

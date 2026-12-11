@@ -1,5 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
+import java.awt.image.BufferedImage;
+import org.duckdns.hjow.swingwebpanel.render.RenderTestSupport;
+import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -41,6 +44,38 @@ public final class MathLimitLayoutTest {
         Check.isTrue(moved.getBaseline() > sum.getBaseline(), "the moved limit remains a lower script");
         Check.near(center(LayoutTestSupport.box(page, "fixed")), center(LayoutTestSupport.box(page, "stacked")), 0.01, "explicit false keeps a centered limit");
         Check.near(center(LayoutTestSupport.box(page, "normal")), center(LayoutTestSupport.box(page, "above")), 0.01, "normal style keeps a centered limit");
+    }
+
+    /** Checks horizontal accent stretching, wrapped cores, and paint output. 가로 장식 늘이기와 포장된 연산자 및 픽셀 출력을 확인한다. */
+    public void testInlineStretchCoversBase() {
+        RenderedPage page = RenderTestSupport.page("<math style='font:28px monospace'>"
+                + "<mover accent='true'><mn id='wide'>1234567</mn><mrow id='wrapped'><mo id='arrow' style='color:red'>&#x2192;</mo>"
+                + "<mtext> </mtext></mrow></mover>"
+                + "<munder accentunder='true'><mn id='wide2'>9876</mn><mo id='direct'>&#x2192;</mo></munder>"
+                + "<mover><mn id='wide3'>4567</mn><mo id='off' stretchy='false'>&#x2192;</mo></mover></math>", 360, 140, null);
+        LayoutBox wide = RenderTestSupport.box(page, "wide");
+        LayoutBox wrap = RenderTestSupport.box(page, "wrapped");
+        LayoutBox arrow = RenderTestSupport.box(page, "arrow");
+        Check.near(wide.getWidth(), wrap.getWidth(), 0.01, "inline constraint reaches a wrapped accent");
+        Check.near(wide.getWidth(), arrow.getWidth(), 0.01, "a horizontally stretched glyph covers the base");
+        Check.near(center(wide), center(arrow), 0.01, "the stretched operator remains centered");
+        Check.near(RenderTestSupport.box(page, "wide2").getWidth(), RenderTestSupport.box(page, "direct").getWidth(), 0.01, "the direct underscript stretches");
+        Check.isTrue(RenderTestSupport.box(page, "off").getWidth() < RenderTestSupport.box(page, "wide3").getWidth(), "explicit false preserves natural width");
+        LayoutBox text = page.getLayout().getBoxes(arrow.getNode().getFirstChild()).get(0);
+        Check.equal(1, text.getSourceEnd(), "the stretched glyph maps to its source");
+        BufferedImage image = RenderTestSupport.paint(page, 360, 140);
+        int inkColumns = 0;
+        // 넓어진 장식에서 붉은 획이 존재하는 열의 수를 센다.
+        for (int x = (int) arrow.getX(); x < Math.ceil(arrow.getX() + arrow.getWidth()); x++) {
+            for (int y = (int) arrow.getY(); y < Math.ceil(arrow.getY() + arrow.getHeight()); y++) { // 한 열에서 붉은 획을 확인한다.
+                int rgb = RenderTestSupport.rgb(image, x, y);
+                if ((rgb >>> 16) > 175 && (rgb & 0xffff) < 0x8080) {
+                    inkColumns++;
+                    break;
+                }
+            }
+        }
+        Check.isTrue(inkColumns > 60, "the red outline spans the wide accent");
     }
 
     /**

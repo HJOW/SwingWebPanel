@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g3-c2-a MathML 인라인 장식 늘이기 (2026-12-11) ===
+현재 작업 번호: P22-16-g3-c2-a 완료.
+완료한 내용: 기반 항의 폭에 맞춰 인라인 장식을 늘이고 포장된 장식의 핵심 연산자까지 너비를 전달한다.
+변경 파일: MathOperatorStretch, MathOperatorSpacing, MathLimits, BlockLayouter, MathLimitLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 수정 전 장식 폭 28px로 실패. 수정 후 JRE 6u45 집중 회귀 203건 및 sourcecheck 5개 파일 통과.
+미해결 사항: 큰 연산자 글리프 선택은 g3-e의 OpenType MATH 테이블 경로에 의존한다.
+다음 작업 번호: P22-16-g3-c3.
+
 === P22-16-c11 유한한 CSS 형제 위치 검색 (2026-12-11) ===
 현재 작업 번호: P22-16-c11 완료.
 완료한 내용: 일정 위치까지만 일치할 수 있는 nth 선택자의 형제 탐색을 중단한다. MathML UA 규칙이 대형 HTML 문서를 늦추던 경로를 해결했다.
@@ -2731,6 +2739,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g3-c2-a MathML 인라인 장식 늘이기
+
+- 기반 항 너비에 맞춰 직접·포장된 장식 연산자를 확대하고 JRE 6u45 집중 회귀 203건에서 픽셀과 원문 범위를 확인했다. [상세 결과](progress/p22.md#75-p22-16-g3-c2-a-mathml-인라인-장식-늘이기-2026-12-11)
 
 ### 2026-12-11 · P22-16-c11 유한한 CSS 형제 위치 검색
 

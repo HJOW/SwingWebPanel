@@ -41,13 +41,19 @@ final class MathLimits extends MathLayout {
     @Override
     double layout(BlockLayouter layouter, LayoutBox box, double width, double left, double top) {
         layouter.layoutAtomic(base, width);
+        if (over != null) {
+            layouter.layoutAtomic(over, width);
+        }
+        if (under != null) {
+            layouter.layoutAtomic(under, width);
+        }
+        MathOperatorStretch.applyInline(layouter, width, base, under, over);
         Font font = FontResolver.resolve(box.style, "x");
         double rule = font.getLineMetrics("x", FontResolver.FRC).getUnderlineThickness();
         double baseTop = top + base.marginTop;
         Element node = (Element) box.node;
         if (over != null) {
             // 장식은 한계보다 가까이 두며 양쪽 margin을 포함한 높이로 자리를 만든다.
-            layouter.layoutAtomic(over, width);
             double gap = "true".equalsIgnoreCase(node.getAttributeNS(null, "accent")) ? rule : 3 * rule;
             baseTop += over.marginTop + over.height + over.marginBottom + gap;
         }
@@ -56,7 +62,6 @@ final class MathLimits extends MathLayout {
         double bottom = baseTop + base.height + base.marginBottom;
         if (under != null) {
             // 아래첨자는 기반의 아래쪽 가장자리에서 간격을 둔 뒤 가운데에 붙인다.
-            layouter.layoutAtomic(under, width);
             double gap = "true".equalsIgnoreCase(node.getAttributeNS(null, "accentunder")) ? rule : 3 * rule;
             center(box, under, left, width, bottom + gap + under.marginTop);
             bottom += gap + under.marginTop + under.height + under.marginBottom;
