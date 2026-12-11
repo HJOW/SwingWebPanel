@@ -1629,6 +1629,14 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
         if (w <= 0 || h <= 0) {
             return;
         }
+        if (ImageSelection.isSubmitImage(e)) {
+            String src = e.getAttribute("src");
+            if (src != null && src.trim().length() != 0) {
+                // 제출 동작은 컨트롤에 남겨두고 내용만 이미지 또는 실패 안내로 그린다.
+                paintImageElement(e, c, x, y, w, h);
+                return;
+            }
+        }
         ControlSnapshot control = ControlPainter.snapshot(e, c);
         if (control != null) {
             // 폼 컨트롤은 상태를 스냅샷으로 떠서 그리기 명령 하나로 낸다(배경과 경계선은 상자 그리기가 이미 냈다).
@@ -1692,9 +1700,9 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
     }
 
     /**
-     * Paints an <code>img</code> element.
+     * Paints an image element or an image submit button.
      * <p>
-     * <code>img</code> 요소를 그린다.
+     * 이미지 요소 또는 이미지 제출 버튼을 그린다.
      *
      * @param e the element / 요소
      * @param c the box / 상자

@@ -121,7 +121,7 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
                 }
             };
         }
-        if (images == null || !"img".equals(element.getLocalName())) {
+        if (images == null || (!"img".equals(element.getLocalName()) && !ImageSelection.isSubmitImage(element))) {
             return null;
         }
         ImageSelection.Choice choice = ImageSelection.select(element, environment);

@@ -8,12 +8,13 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.ImageLookup;
 import org.duckdns.hjow.swingwebpanel.render.ImageSelection;
 
 /**
- * The image loading of the <code>img</code> elements of one page (plan items P18-05, P15-04-b-2): it chooses the source of an image
+ * The image loading of img elements and image submit buttons (plan items P18-05, P15-04-b-2, P35-01): it chooses the source of an image
  * ({@link ImageSelection}: <code>src</code>, <code>srcset</code>, <code>sizes</code>, <code>picture</code>), asks the component to load it
  * through the {@link ImageRequestSource}, and when the load ended it tells the owner of the DOM, which fires the <code>load</code> or
  * <code>error</code> event at the element and updates <code>complete</code>, <code>naturalWidth</code>, <code>naturalHeight</code> and
@@ -23,7 +24,7 @@ import org.duckdns.hjow.swingwebpanel.render.ImageSelection;
  * except the callback of the request runs on the thread that owns the DOM of the page. The class never touches pixels; the renderer paints from
  * the same cached image.
  * <p>
- * 한 페이지의 <code>img</code> 요소의 이미지 로딩(계획 P18-05, P15-04-b-2): 이미지의 소스를 고르고({@link ImageSelection}: <code>src</code>,
+ * 한 페이지의 img 요소와 이미지 제출 버튼 로딩(계획 P18-05, P15-04-b-2, P35-01): 이미지의 소스를 고르고({@link ImageSelection}: <code>src</code>,
  * <code>srcset</code>, <code>sizes</code>, <code>picture</code>), {@link ImageRequestSource} 로 컴포넌트에 로드를 요청하며, 로드가 끝나면 DOM
  * 소유자에게 알려 요소에 <code>load</code> 또는 <code>error</code> 이벤트를 보내고 <code>complete</code>, <code>naturalWidth</code>,
  * <code>naturalHeight</code>, <code>currentSrc</code> 를 갱신한다. 문서를 로딩하는 동안에는 시작한 이미지마다 성공이든 실패든 자신의 이벤트가
@@ -198,8 +199,14 @@ final class ImageLoads {
             return;
         }
         String tag = e.getLocalName().toLowerCase();
-        if ("img".equals(tag)) {
+        if ("img".equals(tag) || ImageSelection.isSubmitImage(e)) {
             track(e);
+        } else if (e instanceof HtmlInputElement) {
+            // type을 바꾼 컨트롤의 예전 그림 요청은 load 이벤트를 지연시키지 않는다.
+            State state = states.get(e);
+            if (state != null) {
+                noSource(e, state);
+            }
         } else if ("source".equals(tag) && e.getParentNode() instanceof Element
                 && "picture".equals(((Element) e.getParentNode()).getLocalName())) {
             // picture 의 source 가 바뀌면 같은 picture 안의 img 의 소스를 다시 고른다.
@@ -317,7 +324,7 @@ final class ImageLoads {
         }
         String src = img.getAttribute("src");
         // src 속성이 있는데 비어 있으면 error 이벤트를 올린다(소스를 비운 경우도 포함).
-        if (src != null && src.trim().length() == 0 && !img.hasAttribute("srcset")) {
+        if (!(img instanceof HtmlInputElement) && src != null && src.trim().length() == 0 && !img.hasAttribute("srcset")) {
             Task task = new Task(img, s.version);
             task.error = "empty src";
             s.pending = true;
@@ -375,7 +382,7 @@ final class ImageLoads {
             s.height = 0;
         }
         page.fireImageEvent(task.image, ok ? "load" : "error");
-        if (s.delaying) {
+        if (s.version == task.version && s.delaying) { // 이벤트 처리기가 새 이미지를 요청하면 그 결과가 load를 풀어 준다.
             s.delaying = false;
             delaying--;
         }

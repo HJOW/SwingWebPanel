@@ -1,5 +1,11 @@
 # 과거 HTML 표시 규칙 진행 기록
 
+## P35-01 이미지 제출 버튼의 이미지와 로드 이벤트 (2026-12-12)
+
+`input[type=image]`가 `src`의 이미지를 기존 요청·디코딩·치환 상자 경로에서 가져온다. 성공하면 실제 화소와 자연 크기를 쓰고, 속성 또는 작성자 CSS로 크기를 지정할 수 있다. 실패하면 미지원 URL과 `alt`를 글자로 그린다. `src`와 `type`이 바뀌면 요청 상태가 갱신되고 `load`·`error`를 요소에 보낸다. 이미지의 `load` 처리기에서 소스를 다시 설정하면 새 요청까지 window `load`를 기다린다. [HTML5 2014 REC §4.10.5.1.16, 2026-12-12 조회](https://www.w3.org/TR/2014/REC-html5-20141028/forms.html#image-button-state-(type=image))
+
+JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통과했다. 100×50 이미지의 실제 Swing 화소, HTML 크기를 가진 실패 영역, 실패 주소와 텍스트, 속성 변경에 이은 `load`, `error`, window `load` 순서와 기존 폼 좌표를 확인했다. 실패한 버튼의 클릭 좌표를 (0,0)으로 고정하는 규칙과 `input.width/height`의 실제 표시 크기 반영은 남아 있다.
+
 현재 작업 번호: P07-07-b-11 완료와 P07-07-c(LEG-07/12/13/14/15) 구현·검증 완료(2026-11-17, LEGACY 후속 작업자 worktree). 이전 기록(P07-07-b-3~b-10)은 아래에 그대로 보존한다.
 
 ## 인계 요약 (LEGACY 후속 작업자, 2026-11-17)

@@ -124,6 +124,20 @@ public class ImagePaintTest {
         Check.equal("only alt", ((DisplayCommands.Placeholder) find(r, DisplayCommand.Type.PLACEHOLDER)).getLines()[0], "an image without src shows its alt text");
     }
 
+    /** Paints a failed image submit button with its URL and plain alternative label. / 이미지 제출 버튼을 읽지 못하면 URL과 대체 이름을 글자로 그린다. */
+    public void testFailedImageSubmitPlaceholder() {
+        RenderTestSupport.FixedImages src = new RenderTestSupport.FixedImages().put("http://t.test/dir/button.png", ImageResource.failed("404"));
+        RenderedPage page = RenderTestSupport.page("<form><input type='IMAGE' src='button.png' srcset='other.png 1x' alt='Send &lt;now&gt;'"
+                + " width='200' height='45'></form>", 220, 60, src);
+        DisplayCommands.Placeholder placeholder = (DisplayCommands.Placeholder) find(page, DisplayCommand.Type.PLACEHOLDER);
+        Check.notNull(placeholder, "an input image uses the shared failure drawing");
+        String[] lines = placeholder.getLines();
+        Check.equal(DisplayListBuilder.UNSUPPORTED_URL + "http://t.test/dir/button.png", lines[0], "uses only the input src");
+        Check.equal("Send <now>", lines[1], "the fallback label is literal text");
+        Check.equal(200.0, placeholder.getBounds().getWidth(), "keeps the input's width");
+        Check.isNull(find(page, DisplayCommand.Type.IMAGE), "failed input does not paint an image");
+    }
+
     /**
      * A video is replaced by the notice that videos are not supported, in its own box.
      * <p>

@@ -5,6 +5,7 @@ import java.util.List;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 
@@ -121,6 +122,15 @@ public final class ImageSelection {
     private ImageSelection() {
     }
 
+    /** Checks for an HTML input in the Image Button state. / 이미지 버튼 상태인 HTML input인지 확인한다.
+     * @param element element to check / 확인할 요소
+     * @return whether it uses an image submit button / 이미지 제출 버튼을 쓰는지 여부
+     */
+    public static boolean isSubmitImage(Element element) {
+        // 동기 변경 통지는 컨트롤의 캐시된 type 상태가 갱신되기 전에 도착할 수 있다.
+        return element instanceof HtmlInputElement && "image".equalsIgnoreCase(element.getAttribute("type"));
+    }
+
     /**
      * Selects the source of an image element for a viewport. The environment decides the media queries, the <code>vw</code> units of
      * <code>sizes</code> and the device pixel ratio.
@@ -132,6 +142,10 @@ public final class ImageSelection {
      * @return the choice, or null when the element names no image / 선택 결과. 요소가 이미지를 가리키지 않으면 null
      */
     public static Choice select(Element img, MediaEnvironment env) {
+        if (isSubmitImage(img)) { // 이미지 제출 버튼은 srcset이나 picture 없이 src만 사용한다.
+            String src = img.getAttribute("src");
+            return src == null || src.trim().length() == 0 ? null : new Choice(src.trim(), 1);
+        }
         String srcset = null;
         String sizes = null;
         Node parent = img.getParentNode();

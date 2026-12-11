@@ -28,10 +28,10 @@ public final class ImageLookup {
      * <code>img</code> 요소의 CORS 모드를 반환한다.
      *
      * @param img the element / 요소
-     * @return <code>anonymous</code>, <code>use-credentials</code>, or null without the attribute / <code>anonymous</code>, <code>use-credentials</code>. 속성이 없으면 null
+     * @return <code>anonymous</code>, <code>use-credentials</code>, or null for a plain image / <code>anonymous</code>, <code>use-credentials</code>. 일반 이미지면 null
      */
     public static String corsMode(Element img) {
-        String value = img.getAttribute("crossorigin");
+        String value = ImageSelection.isSubmitImage(img) ? null : img.getAttribute("crossorigin");
         if (value == null) {
             return null;
         }

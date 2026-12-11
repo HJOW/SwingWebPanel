@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.event.MouseEvent;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -56,7 +57,9 @@ public class ImageButtonIntegrationTest {
         server = new TestHttpServer();
         server.start();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(new BufferedImage(100, 50, BufferedImage.TYPE_INT_RGB), "png", out);
+        BufferedImage image = new BufferedImage(100, 50, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(18, 11, 0xff1565c0);
+        ImageIO.write(image, "png", out);
         server.routeFixed("/pic.png", new TestHttpServer.Response(200).bytes("image/png", out.toByteArray()));
         server.routeFixed("/form", TestHttpServer.Response.html("<!doctype html><style>html,body{margin:0}</style>"
                 + "<form action=\"/named\" method=\"get\"><input type=\"hidden\" name=\"h\" value=\"1\">"
@@ -64,6 +67,15 @@ public class ImageButtonIntegrationTest {
                 + "<form action=\"/unnamed\" method=\"get\"><input type=\"image\" src=\"/pic.png\" alt=\"Go\" style=\"position:absolute;left:10px;top:120px;width:100px;height:50px\"></form>"));
         server.routeFixed("/named", TestHttpServer.Response.html("<p>named</p>"));
         server.routeFixed("/unnamed", TestHttpServer.Response.html("<p>unnamed</p>"));
+        server.routeFixed("/visual", TestHttpServer.Response.html("<!doctype html><style>body{margin:0; background:white}</style>"
+                + "<input id='image' type='image' src='/pic.png' alt='Go'><script>var order='';"
+                + "image.onload=function(){order='image';};window.onload=function(){var r=image.getBoundingClientRect();"
+                + "document.title=order+',window:'+r.width+'x'+r.height;};</script>"));
+        server.routeFixed("/change", TestHttpServer.Response.html("<!doctype html><input id='image' alt='Go' width='160' height='40'>"
+                + "<script>var image=document.getElementById('image'),order='';image.onload=function(){order='image';image.src='/not-an-image';};"
+                + "image.onerror=function(){order+=',error';};window.onload=function(){document.title=order+',window';};"
+                + "image.src='/pic.png';image.type='image';</script>"));
+        server.routeFixed("/not-an-image", TestHttpServer.Response.html("<p>not a picture</p>"));
     }
 
     /**
@@ -93,7 +105,7 @@ public class ImageButtonIntegrationTest {
         panels.add(panel);
         panel.setPage(server.url("/form"));
         long end = System.currentTimeMillis() + 30000;
-        // 페이지가 확정될 때까지 기다린다(input type=image 의 그림은 로드하지 않으므로 그림 요청을 기다리지 않는다).
+        // 페이지가 확정될 때까지 기다린다. 이 사례의 버튼은 CSS로 크기를 지정한다.
         while (!server.url("/form").equals(panel.getPage()) && System.currentTimeMillis() < end) {
             Thread.sleep(10);
         }
@@ -158,5 +170,58 @@ public class ImageButtonIntegrationTest {
     public void testUnnamedImageButton() throws Exception {
         openAndClick(10 + 5, 120 + 49);
         Check.equal("x=5&y=49", queryOf("/unnamed"), "x and y");
+    }
+
+    /** Checks natural size, image pixels and the order of input load and window load.
+     * 고유 크기, 이미지 화소 및 input load와 window load의 순서를 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testImagePaintingAndLoadOrder() throws Exception {
+        final SwingWebPanel panel = new SwingWebPanel();
+        panels.add(panel);
+        panel.setPage(server.url("/visual"));
+        waitForTitle(panel, "image,window:100x50");
+        BufferedImage view = new BufferedImage(300, 180, BufferedImage.TYPE_INT_RGB);
+        final BufferedImage destination = view;
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Paints the actual component on the EDT. / EDT에서 실제 컴포넌트를 그린다. */
+            public void run() {
+                panel.setSize(300, 180);
+                Graphics2D g = destination.createGraphics();
+                try {
+                    panel.paint(g);
+                } finally {
+                    g.dispose();
+                }
+            }
+        });
+        Check.equal(0xff1565c0, view.getRGB(18, 11), "the decoded image pixel reached the input");
+        Check.equal(1, server.count("/pic.png"), "layout and script share the decoded input image");
+    }
+
+    /** Verifies dynamic image state selection and failure after a source change.
+     * 동적 이미지 버튼 상태 선택과 소스를 변경한 뒤의 오류를 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testImageTypeAndFailedSourceChange() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        panels.add(panel);
+        panel.setPage(server.url("/change"));
+        waitForTitle(panel, "image,error,window");
+        Check.equal(1, server.count("/pic.png"), "type change starts the image request");
+        Check.equal(1, server.count("/not-an-image"), "the replacement image failed once");
+    }
+
+    /** Waits for the document test script to publish its result. / 문서의 시험 스크립트가 결과를 알릴 때까지 기다린다.
+     * @param panel loaded component / 페이지를 연 컴포넌트
+     * @param expected expected document title / 예상 문서 제목
+     * @throws InterruptedException if interrupted / 대기 중 인터럽트되면
+     */
+    private static void waitForTitle(SwingWebPanel panel, String expected) throws InterruptedException {
+        long end = System.currentTimeMillis() + 10000;
+        while (!expected.equals(panel.getTitle()) && System.currentTimeMillis() < end) { // 문서 큐의 이미지 콜백과 load를 기다린다.
+            Thread.sleep(15);
+        }
+        Check.equal(expected, panel.getTitle(), "asynchronous image state");
     }
 }

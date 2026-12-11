@@ -144,6 +144,9 @@ final class ControlSizes {
             double nameWidth = advance(f, fileText(e));
             return new double[] { advance(f, FILE_BUTTON_TEXT) + 2 * FILE_BUTTON_PAD + FILE_GAP + nameWidth, lh + 4 };
         }
+        if ("image".equals(kind) && b.replaced != null) { // 이미지 제출 버튼의 고유 크기는 읽은 그림에서 얻는다.
+            return new double[] { b.replaced.getNaturalWidth(), b.replaced.getNaturalHeight() };
+        }
         if (ControlDisplay.isPushButton(kind) || "image".equals(kind)) {
             return new double[] { advance(f, ControlDisplay.buttonLabel(e)), lh };
         }
