@@ -100,8 +100,8 @@ final class MathOperatorStretch {
         if (id < 0 || id >= font.getNumGlyphs() || id == font.getMissingGlyphCode()) {
             return null;
         }
-        GlyphVector variant = font.createGlyphVector(FontResolver.FRC, new int[] { id });
-        Shape outline = variant.getGlyphOutline(0);
+        MathGlyph variant = MathGlyph.nativeGlyph(metrics, id);
+        Shape outline = variant.outline;
         Rectangle2D bounds = outline.getBounds2D();
         if (bounds.isEmpty()) {
             return null;
@@ -109,8 +109,18 @@ final class MathOperatorStretch {
         MathOperatorStretch result = new MathOperatorStretch(core, outline, false, metrics.axis(), metrics, original);
         result.height = bounds.getHeight();
         result.ascent = -bounds.getY();
-        result.variantWidth = variant.getGlyphMetrics(0).getAdvanceX();
+        result.variantWidth = variant.inlineSize;
+        result.chosen = variant;
         return result;
+    }
+
+    /**
+     * Returns the correction and accent attachment for the shaped outline.
+     * 조형한 윤곽의 기울임 보정과 장식 접점을 반환한다.
+     * @return the placement metrics / 위치 치수
+     */
+    MathGlyphPosition position() {
+        return chosen == null ? MathGlyphPosition.of(metrics, original) : chosen.position;
     }
 
     /**

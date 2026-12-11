@@ -87,17 +87,29 @@ final class MathScripts extends MathLayout {
     double intrinsic(BlockLayouter layouter, LayoutBox box, boolean max) {
         double available = max ? Double.POSITIVE_INFINITY : 0;
         double width = layouter.atomicOuterWidth(base, available);
+        double after = width;
         MathFontMetrics font = FontResolver.math(box.style, null);
         double gap = font.value(Metric.SPACE_AFTER_SCRIPT, box.style.fontSizePx() / 24);
-        // 한 열의 너비는 그 열의 두 첨자 중 넓은 항의 너비로 정한다.
+        double correction = postEnd == 0 ? 0 : MathGlyphPosition.of(base).italic;
+        boolean large = base.mathOperator != null && base.mathOperator.largeOperator();
+        double prescriptsWidth = 0;
+        // 각 뒤첨자의 보정된 끝을 포함하되 뒤 열의 시작은 두 첨자의 원래 너비로 정한다.
         for (int i = 0; i < scripts.size(); i += 2) {
             LayoutBox sub = scripts.get(i);
             LayoutBox sup = scripts.get(i + 1);
             double lower = sub == null ? 0 : layouter.atomicOuterWidth(sub, available);
             double upper = sup == null ? 0 : layouter.atomicOuterWidth(sup, available);
-            width += Math.max(lower, upper) + gap;
+            double advance = Math.max(lower, upper) + gap;
+            if (i < postEnd) {
+                double lowerEnd = sub == null ? 0 : lower - (large ? correction : 0);
+                double upperEnd = sup == null ? 0 : upper + (large ? 0 : correction);
+                width = Math.max(width, after + Math.max(lowerEnd, upperEnd) + gap);
+                after += advance;
+            } else {
+                prescriptsWidth += advance;
+            }
         }
-        return width;
+        return width + prescriptsWidth;
     }
 
     /** Lays out and places the operands using fallbacks for unavailable MATH constants. MATH 상수의 대체값으로 항의 크기와 위치를 계산한다. */
@@ -167,7 +179,11 @@ final class MathScripts extends MathLayout {
         position(box, base, rtl, width, left, prescriptsWidth, box.baseline);
         double after = prescriptsWidth + marginWidth(base);
         double before = 0;
-        // 뒤첨자는 인라인 시작 변을 맞추고 앞첨자는 쌍의 인라인 끝을 맞춘다.
+        double correction = postEnd == 0 ? 0 : MathGlyphPosition.of(base).italic;
+        boolean large = base.mathOperator != null && base.mathOperator.largeOperator();
+        double lowerOffset = large ? -correction : 0;
+        double upperOffset = large ? 0 : correction;
+        // 뒤첨자에는 글리프 보정을 적용하고 앞첨자는 쌍의 인라인 끝을 맞춘다.
         for (int i = 0; i < scripts.size(); i += 2) {
             if (i == postEnd && marker != null) {
                 layouter.layoutAtomic(marker, width);
@@ -177,8 +193,8 @@ final class MathScripts extends MathLayout {
             LayoutBox sup = scripts.get(i + 1);
             double pairWidth = Math.max(marginWidth(sub), marginWidth(sup));
             if (i < postEnd) {
-                position(box, sub, rtl, width, left, after, box.baseline + down);
-                position(box, sup, rtl, width, left, after, box.baseline - up);
+                position(box, sub, rtl, width, left, after + lowerOffset, box.baseline + down);
+                position(box, sup, rtl, width, left, after + upperOffset, box.baseline - up);
                 after += pairWidth + gap;
             } else {
                 before += pairWidth + gap;

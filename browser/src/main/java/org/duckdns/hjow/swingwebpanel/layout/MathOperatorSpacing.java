@@ -272,6 +272,25 @@ final class MathOperatorSpacing {
     }
 
     /**
+     * Determines whether the embellished operator has the largeop property.
+     * 포장된 연산자의 largeop 속성이 유효한지 확인한다.
+     * @return the effective largeop flag / 적용할 largeop 값
+     */
+    boolean largeOperator() {
+        return flag((Element) core.node, "largeop", category.largeOp);
+    }
+
+    /**
+     * Returns the location metrics of the operator's currently selected outline.
+     * 연산자에서 현재 선택한 윤곽의 위치 치수를 반환한다.
+     * @return the core glyph placement metrics / 핵심 글리프의 위치 치수
+     */
+    MathGlyphPosition position() {
+        MathOperatorStretch shaped = sizing();
+        return shaped == null ? MathGlyphPosition.of(core, content) : shaped.position();
+    }
+
+    /**
      * Reads a boolean MathML attribute or uses the dictionary value if invalid or absent.
      * MathML 불리언 속성을 읽고 없거나 잘못되면 사전 값을 사용한다.
      * @param element the core operator element / 핵심 연산자 요소

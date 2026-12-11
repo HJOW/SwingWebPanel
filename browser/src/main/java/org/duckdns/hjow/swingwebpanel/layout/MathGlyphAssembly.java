@@ -24,6 +24,8 @@ final class MathGlyphAssembly {
     private final int minimumOverlap;
     /** Number of design units in one em. em당 디자인 단위 수. */
     private final int unitsPerEm;
+    /** Assembly-wide italic correction in design units. 디자인 단위의 조립 기울임 보정. */
+    private final int italic;
 
     /** One glyph part with its two connectors, advance and extender flag. 연결부 두 개와 진행 치수 및 반복 여부를 갖는 글리프 부품. */
     private static final class Part {
@@ -57,11 +59,13 @@ final class MathGlyphAssembly {
      * @param parts the validated parts / 검증한 부품
      * @param minimumOverlap smallest allowed overlap / 최소 허용 겹침
      * @param unitsPerEm design units per em / em당 디자인 단위
+     * @param italic assembly italic correction / 조립 기울임 보정
      */
-    private MathGlyphAssembly(Part[] parts, int minimumOverlap, int unitsPerEm) {
+    private MathGlyphAssembly(Part[] parts, int minimumOverlap, int unitsPerEm, int italic) {
         this.parts = parts;
         this.minimumOverlap = minimumOverlap;
         this.unitsPerEm = unitsPerEm;
+        this.italic = italic;
     }
 
     /**
@@ -94,7 +98,7 @@ final class MathGlyphAssembly {
                 growth += part.advance - minimumOverlap;
             }
         }
-        return growth > 0 ? new MathGlyphAssembly(parts, minimumOverlap, unitsPerEm) : null;
+        return growth > 0 ? new MathGlyphAssembly(parts, minimumOverlap, unitsPerEm, table.getShort(at)) : null;
     }
 
     /**
@@ -181,7 +185,8 @@ final class MathGlyphAssembly {
         if (bounds.isEmpty()) {
             return null;
         }
-        return inline ? new MathGlyph(path, extent, bounds.getHeight()) : new MathGlyph(path, width, extent);
+        MathGlyphPosition position = new MathGlyphPosition(italic * unit, Double.NaN);
+        return inline ? new MathGlyph(path, extent, bounds.getHeight(), position) : new MathGlyph(path, width, extent, position);
     }
 
     /**

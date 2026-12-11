@@ -193,7 +193,7 @@ public final class MathFontDataTest {
      * @return the sfnt with its new MATH table / 새 MATH 표를 담은 sfnt
      */
     static byte[] fontWithDisplayVariant(byte[] ttf, int baseGlyph, int alternate) {
-        return fontWithGlyphData(ttf, baseGlyph, alternate, false, false);
+        return fontWithGlyphData(ttf, baseGlyph, alternate, false, false, -1, -1);
     }
 
     /**
@@ -206,7 +206,21 @@ public final class MathFontDataTest {
      * @return the sfnt with its new MATH table / 새 MATH 표를 담은 sfnt
      */
     static byte[] fontWithAssembly(byte[] ttf, int baseGlyph, int partGlyph, boolean inline) {
-        return fontWithGlyphData(ttf, baseGlyph, partGlyph, true, inline);
+        return fontWithGlyphData(ttf, baseGlyph, partGlyph, true, inline, -1, -1);
+    }
+
+    /**
+     * Adds quarter-em corrections for a character and the display variant, and an accent attachment.
+     * 한 문자와 표시형 변형에 1/4em 보정을, 또 다른 문자에 장식 접점을 추가한다.
+     * @param ttf the original sfnt / 원래 sfnt
+     * @param base the original operator glyph ID / 연산자 원본 글리프 ID
+     * @param alternate the display variant glyph ID / 표시형 변형 글리프 ID
+     * @param slanted the ordinary glyph ID with italic correction / 기울임 보정을 지정할 일반 글리프 ID
+     * @param accent the accented glyph ID with an attachment at zero / 접점이 0인 장식 글리프 ID
+     * @return modified sfnt / 변경한 sfnt
+     */
+    static byte[] fontWithPositioning(byte[] ttf, int base, int alternate, int slanted, int accent) {
+        return fontWithGlyphData(ttf, base, alternate, false, false, slanted, accent);
     }
 
     /**
@@ -217,15 +231,17 @@ public final class MathFontDataTest {
      * @param extraGlyph alternate or part glyph ID / 변형 또는 부품 글리프 ID
      * @param assembly whether to write three assembly parts / 조립 부품 세 개를 쓸지 여부
      * @param inline whether the construction is horizontal / 가로 방향 기록인지 여부
+     * @param slanted the ordinary glyph ID with a correction, or -1 / 보정할 일반 글리프 ID. 없으면 -1
+     * @param accent the glyph with a zero attachment, or -1 / 접점이 0인 장식 글리프 ID. 없으면 -1
      * @return the modified sfnt / 변경한 sfnt
      */
-    private static byte[] fontWithGlyphData(byte[] ttf, int baseGlyph, int extraGlyph, boolean assembly, boolean inline) {
+    private static byte[] fontWithGlyphData(byte[] ttf, int baseGlyph, int extraGlyph, boolean assembly, boolean inline, int slanted, int accent) {
         ByteBuffer original = ByteBuffer.wrap(ttf);
         int count = original.getShort(4) & 0xffff;
         int oldDirectoryEnd = 12 + count * 16;
         int mathStart = (ttf.length + 19) & ~3;
         int extraLength = assembly ? 58 : (baseGlyph < 0 ? 0 : 30);
-        int mathLength = 10 + CONSTANTS_SIZE + extraLength;
+        int mathLength = 10 + CONSTANTS_SIZE + extraLength + (slanted < 0 ? 0 : 42);
         int paddedLength = (mathLength + 3) & ~3;
         byte[] data = new byte[mathStart + paddedLength];
         System.arraycopy(ttf, 0, data, 0, 12);
@@ -300,12 +316,47 @@ public final class MathFontDataTest {
                 result.putShort(at + 28, (short) units);
             }
         }
+        if (slanted >= 0) {
+            int info = constants + CONSTANTS_SIZE + extraLength;
+            result.putShort(mathStart + 6, (short) (info - mathStart));
+            writePositioning(result, info, extraGlyph, slanted, accent, units);
+        }
         result.putInt(newEntry, mathTag);
         result.putInt(newEntry + 4, checksum(result, mathStart, paddedLength));
         result.putInt(newEntry + 8, mathStart);
         result.putInt(newEntry + 12, mathLength);
         result.putInt(head + 8, 0xb1b0afba - checksum(result, 0, data.length));
         return data;
+    }
+
+    /**
+     * Writes two correction records and one top accent record.
+     * 기울임 보정 두 개와 위쪽 장식 접점 하나를 기록한다.
+     * @param table the sfnt buffer / sfnt 버퍼
+     * @param at position of the MathGlyphInfo header / MathGlyphInfo 헤더 위치
+     * @param alternate display variant ID / 표시형 변형 ID
+     * @param slanted ordinary slanted glyph ID / 일반 기울임 글리프 ID
+     * @param accent accent glyph ID / 장식 글리프 ID
+     * @param units design units in one em / em당 디자인 단위
+     */
+    private static void writePositioning(ByteBuffer table, int at, int alternate, int slanted, int accent, int units) {
+        table.putShort(at, (short) 8);
+        table.putShort(at + 2, (short) 28);
+        int italic = at + 8;
+        table.putShort(italic, (short) 12);
+        table.putShort(italic + 2, (short) 2);
+        table.putShort(italic + 4, (short) (units / 4));
+        table.putShort(italic + 8, (short) (units / 4));
+        table.putShort(italic + 12, (short) 1);
+        table.putShort(italic + 14, (short) 2);
+        table.putShort(italic + 16, (short) Math.min(alternate, slanted));
+        table.putShort(italic + 18, (short) Math.max(alternate, slanted));
+        int top = at + 28;
+        table.putShort(top, (short) 8);
+        table.putShort(top + 2, (short) 1);
+        table.putShort(top + 8, (short) 1);
+        table.putShort(top + 10, (short) 1);
+        table.putShort(top + 12, (short) accent);
     }
 
     /**

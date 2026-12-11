@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g3-e3-c2 수식 뒤첨자의 기울임 보정 (2026-12-11) ===
+현재 작업 번호: P22-16-g3-e3-c2 완료.
+완료한 내용: 일반 글리프의 뒤 위첨자와 큰 연산자의 뒤 아래첨자를 선택한 글리프의 치수만큼 이동하고 고유 너비에 반영한다.
+변경 파일: MathGlyph, MathGlyphAssembly, MathGlyphPosition, MathOperatorSpacing, MathOperatorStretch, MathScripts, MathFontDataTest, WebFontTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 변경 전 이동량 0px를 재현했다. JDK 6u45 컴파일, JRE 6u45 집중 회귀 223건과 sourcecheck 8개 소스 통과.
+미해결 사항: 위아래 한계와 장식 접점, 글꼴 고유 depth 배율.
+다음 작업 번호: P22-16-g3-e3-c3.
+
 === P22-16-g3-e3-c1 OpenType 글리프별 치수 읽기 (2026-12-11) ===
 현재 작업 번호: P22-16-g3-e3-c1 완료.
 완료한 내용: 글리프별 기울임 보정과 위쪽 장식 접점을 읽어 픽셀로 환산한다. 접점이 없거나 잘렸으면 대체 경로에 필요한 결측값을 반환한다.
@@ -2811,6 +2819,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g3-e3-c2 수식 뒤첨자의 기울임 보정
+
+- 글꼴이 지정한 기울임 보정을 뒤첨자 위치와 수식 너비에 적용한다. JRE 6u45 집중 회귀 223건이 통과했다. [상세 결과](progress/p22.md#85-p22-16-g3-e3-c2-수식-뒤첨자의-기울임-보정-2026-12-11)
 
 ### 2026-12-11 · P22-16-g3-e3-c1 OpenType 글리프별 치수 읽기
 

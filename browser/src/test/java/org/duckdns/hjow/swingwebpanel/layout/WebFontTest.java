@@ -490,6 +490,74 @@ public class WebFontTest {
     }
 
     /**
+     * Checks source and display-variant italic corrections on postscript positions.
+     * 원본 글리프와 표시형 변형의 기울임 보정이 뒤첨자 위치에 적용되는지 확인한다.
+     * @throws Exception if the fixture font cannot be read / 시험 글꼴을 읽을 수 없으면
+     */
+    public void testItalicCorrectionUsesTheDrawnGlyph() throws Exception {
+        byte[] source = jreFont("LucidaSansRegular.ttf");
+        if (source == null) {
+            Check.skip("the JRE has no lib/fonts/LucidaSansRegular.ttf");
+            return;
+        }
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(source));
+        int base = font.createGlyphVector(FontResolver.FRC, "+").getGlyphCode(0);
+        int alternate = font.createGlyphVector(FontResolver.FRC, "W").getGlyphCode(0);
+        int slanted = font.createGlyphVector(FontResolver.FRC, "f").getGlyphCode(0);
+        int accent = font.createGlyphVector(FontResolver.FRC, "^").getGlyphCode(0);
+        String css = "@font-face{font-family:BasicMath;src:url(base.ttf)} @font-face{font-family:PositionMath;src:url(pos.ttf)}"
+                + "math{font-size:32px;font-family:BasicMath,monospace} .pos{font-family:PositionMath,monospace}";
+        Document doc = HtmlParser.parseDocument("<!doctype html><style>" + css + "</style>"
+                + correctionSample("plain", "") + correctionSample("moved", "pos"), "http://t.test/dir/page.html", null, false);
+        CssEngine engine = new CssEngine(doc, null, new MediaEnvironment(640, 480));
+        engine.loadStyleSheets();
+        MapLoader loader = new MapLoader();
+        WebFontSet set = new WebFontSet(loader);
+        set.setRules(rules(css));
+        loader.files.put("http://t.test/dir/base.ttf", MathFontDataTest.fontWithDisplayVariant(source, base, alternate));
+        loader.files.put("http://t.test/dir/pos.ttf", MathFontDataTest.fontWithPositioning(source, base, alternate, slanted, accent));
+        LayoutResult page = LayoutEngine.layout(doc, new CssStyleSource(engine), null, 640, 480, set);
+        double plainRise = relativeStart(page, "plainupper", "plainbase");
+        double movedRise = relativeStart(page, "movedupper", "movedbase");
+        Check.near(8, movedRise - plainRise, 0.05, "ordinary glyph moves the first post-superscript forward");
+        Check.near(8, relativeStart(page, "movedsecond", "movedbase") - relativeStart(page, "plainsecond", "plainbase"),
+                0.05, "ordinary glyph also moves the second post-superscript forward");
+        Check.near(0, relativeStart(page, "movedpre", "movedbase") - relativeStart(page, "plainpre", "plainbase"),
+                0.05, "prescripts remain aligned");
+        Check.near(8, LayoutTestSupport.box(page, "movedmulti").getWidth() - LayoutTestSupport.box(page, "plainmulti").getWidth(),
+                0.05, "intrinsic width includes the moved superscript");
+        Check.notNull(textOf(page, doc, "movedlarge").getMathGlyphOutline(), "large operator is the selected variant");
+        Check.near(-8, relativeStart(page, "movedlower", "movedlarge") - relativeStart(page, "plainlower", "plainlarge"),
+                0.05, "large variant pulls the subscript back");
+    }
+
+    /**
+     * Builds matching ordinary and large-operator script samples.
+     * 일반 문자와 큰 연산자의 첨자를 대조할 마크업을 만든다.
+     * @param id prefix for the sample IDs / 시험 ID의 접두사
+     * @param css class selecting the fixture family / 시험 글꼴을 고르는 클래스
+     * @return the sample markup / 시험 마크업
+     */
+    private static String correctionSample(String id, String css) {
+        return "<math display='block' class='" + css + "'><mmultiscripts id='" + id + "multi'>"
+                + "<mi mathvariant='normal' id='" + id + "base'>f</mi><none/><mn id='" + id + "upper'>1</mn>"
+                + "<none/><mn id='" + id + "second'>2</mn><mprescripts/><mn id='" + id + "pre'>3</mn><none/>"
+                + "</mmultiscripts><msub><mo id='" + id + "large' largeop='true'>+</mo><mn id='" + id + "lower'>4</mn></msub></math>";
+    }
+
+    /**
+     * Measures a script's physical start relative to its base.
+     * 기반에 상대적인 첨자의 물리적 시작 위치를 잰다.
+     * @param page the layout result / 배치 결과
+     * @param script the script ID / 첨자의 ID
+     * @param base the base ID / 기반의 ID
+     * @return the distance between starts / 시작 좌표 사이 거리
+     */
+    private static double relativeStart(LayoutResult page, String script, String base) {
+        return LayoutTestSupport.box(page, script).getX() - LayoutTestSupport.box(page, base).getX();
+    }
+
+    /**
      * Counts the independent contours of a compound glyph.
      * 합성 글리프의 독립된 윤곽 수를 센다.
      * @param outline the glyph path / 글리프 경로

@@ -15,17 +15,21 @@ final class MathGlyph {
     final double inlineSize;
     /** The height along the block axis. 블록 축의 높이. */
     final double blockSize;
+    /** Position metrics of the chosen glyph or assembly. 선택한 글리프 또는 조립 윤곽의 위치 치수. */
+    final MathGlyphPosition position;
 
     /**
      * Stores the outline and dimensions. 윤곽과 치수를 보관한다.
      * @param outline the glyph path / 글리프 경로
      * @param inlineSize its advance width / 진행 너비
      * @param blockSize its block dimension / 블록 높이
+     * @param position its placement metrics / 위치 치수
      */
-    MathGlyph(Shape outline, double inlineSize, double blockSize) {
+    MathGlyph(Shape outline, double inlineSize, double blockSize, MathGlyphPosition position) {
         this.outline = outline;
         this.inlineSize = inlineSize;
         this.blockSize = blockSize;
+        this.position = position;
     }
 
     /**
@@ -98,9 +102,9 @@ final class MathGlyph {
      * @param id glyph ID / 글리프 ID
      * @return native glyph dimensions / 원래 글리프 치수
      */
-    private static MathGlyph nativeGlyph(MathFontMetrics metrics, int id) {
+    static MathGlyph nativeGlyph(MathFontMetrics metrics, int id) {
         GlyphVector vector = metrics.font.createGlyphVector(FontResolver.FRC, new int[] { id });
         Shape outline = vector.getGlyphOutline(0);
-        return new MathGlyph(outline, vector.getGlyphMetrics(0).getAdvanceX(), outline.getBounds2D().getHeight());
+        return new MathGlyph(outline, vector.getGlyphMetrics(0).getAdvanceX(), outline.getBounds2D().getHeight(), MathGlyphPosition.of(metrics, id));
     }
 }
