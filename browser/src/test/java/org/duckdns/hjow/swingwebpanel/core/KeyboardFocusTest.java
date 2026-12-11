@@ -692,6 +692,56 @@ public class KeyboardFocusTest {
         }
     }
 
+    /** Draws and activates command boxes inside the historical toolbar.
+     * 옛 도구 모음에 명령 상자를 그리고 활성화한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHistoricalToolbarCommands() throws Exception {
+        final Fixture f = new Fixture();
+        try {
+            f.session.setJavascriptEnabled(false);
+            f.open("<!doctype html><menu type=ToOlBaR id=bar><li><label><command id=check type=checkbox label=First></label></li>"
+                    + "<command id=off disabled label=Disabled><menuitem id=later type=checkbox label=Later>"
+                    + "<div><command id=unlisted label=Skip></div></menu>"
+                    + "<menu id=plain><li>Ordinary</li><command id=unrelated label=Invisible></menu>");
+            LayoutBox box = f.box("check");
+            Check.isTrue(f.box("bar").isFlexContainer(), "toolbar uses a row of command boxes");
+            Check.isTrue(box.getWidth() > box.getPaddingLeft() + box.getPaddingRight(), "the label contributes to box width");
+            Check.isTrue(f.view.getRenderedPage().getLayout().getBoxes(f.document().getElementById("unlisted")).isEmpty(),
+                    "an unsupported wrapper has no command box");
+            Check.isTrue(f.view.getRenderedPage().getLayout().getBoxes(f.document().getElementById("unrelated")).isEmpty(),
+                    "ordinary menus do not expose toolbar commands");
+            f.pointer(MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, box, MouseEvent.BUTTON1);
+            f.pointer(MouseEvent.MOUSE_RELEASED, 0, box, MouseEvent.BUTTON1);
+            f.pointer(MouseEvent.MOUSE_CLICKED, 0, box, MouseEvent.BUTTON1);
+            Check.equal("check", f.focused(), "pointer focuses the visible command");
+            Check.isTrue(f.document().getElementById("check").hasAttribute("checked"), "pointer click toggles the old command");
+            Check.contains(f.take(), "click:check", "the DOM command receives the real pointer click");
+
+            f.tap(0, KeyEvent.VK_TAB, '\t');
+            Check.equal("later", f.focused(), "Tab skips the disabled toolbar item");
+            f.tap(0, KeyEvent.VK_SPACE, ' ');
+            Check.isTrue(f.document().getElementById("later").hasAttribute("checked"), "Space activates the focused item on release");
+            f.tap(0, KeyEvent.VK_ENTER, '\n');
+            Check.isFalse(f.document().getElementById("later").hasAttribute("checked"), "Enter activates it on press");
+            LayoutBox disabled = f.box("off");
+            f.take();
+            f.pointer(MouseEvent.MOUSE_CLICKED, 0, disabled, MouseEvent.BUTTON1);
+            Check.isFalse(f.take().contains("click:off"), "a disabled command cannot be clicked");
+
+            final double originalWidth = f.box("later").getWidth();
+            f.session.submitDocumentTask(new Runnable() {
+                /** Renames the command in its DOM. / DOM에서 명령의 이름을 바꾼다. */
+                public void run() {
+                    f.document().getElementById("later").setAttribute("label", "A longer toolbar command");
+                }
+            });
+            f.settle();
+            Check.isTrue(f.box("later").getWidth() > originalWidth, "renaming the command updates layout");
+        } finally {
+            f.close();
+        }
+    }
+
     /**
      * P11-02: a click gives the focus to the nearest element that can have it and takes it away on a plain area; a cancelled
      * <code>mousedown</code> does not move the focus; the focus of the component itself is passed on to the focused element.

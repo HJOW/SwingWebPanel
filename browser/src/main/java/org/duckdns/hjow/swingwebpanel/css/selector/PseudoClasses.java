@@ -107,6 +107,8 @@ public final class PseudoClasses {
     public static final int OPEN = 44;
     /** Id: <code>:modal</code> (a dialog in the top layer). / 의사 클래스 id: <code>:modal</code>(최상위 계층의 대화상자). */
     public static final int MODAL = 45;
+    /** Internal UA matching for visible legacy toolbar commands. / 표시할 옛 도구 모음 명령을 위한 내부 UA 선택자. */
+    public static final int TOOLBAR_COMMAND = 46;
     /** Id: valid pseudo-classes that never match in this engine. / 의사 클래스 id: 올바르지만 이 엔진에서는 일치하지 않는 의사 클래스. */
     public static final int NEVER = 99;
 
@@ -187,6 +189,7 @@ public final class PseudoClasses {
         add("defined", DEFINED, ARG_NONE);
         add("open", OPEN, ARG_NONE);
         add("modal", MODAL, ARG_NONE);
+        add("-swingwebpanel-toolbar-command", TOOLBAR_COMMAND, ARG_NONE);
         String[] never = {"fullscreen", "popover-open", "picture-in-picture", "playing", "paused", "seeking", "buffering", "stalled",
             "muted", "volume-locked", "autofill", "-webkit-autofill", "target-within", "local-link", "current", "past", "future",
             "user-valid", "user-invalid", "blank", "-moz-focusring", "-moz-placeholder", "-ms-input-placeholder"};

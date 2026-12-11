@@ -179,6 +179,55 @@ public final class LegacyContextMenu {
         return is(element, "command");
     }
 
+    /** Checks for a named command that belongs to an on-page legacy toolbar.
+     * 페이지 안의 옛 도구 모음에 속한 이름 있는 명령인지 검사한다.
+     * @param element potential command / 명령 후보
+     * @return whether the element is rendered as a toolbar command / 도구 모음 명령으로 표시하는지 여부 */
+    public static boolean isToolbarCommand(Element element) {
+        if (!isCommand(element) || element.hasAttributeNS(null, "hidden")) {
+            return false;
+        }
+        String label = element.getAttributeNS(null, "label");
+        return label != null && label.length() != 0 && toolbarOf(element) != null;
+    }
+
+    /** Finds the toolbar ancestor through the historical transparent wrappers.
+     * 옛 투명 래퍼를 따라 도구 모음 조상을 찾는다.
+     * @param element command or submenu root / 명령 또는 하위 메뉴 요소
+     * @return owning toolbar or null / 소유 도구 모음 또는 null */
+    private static Element toolbarOf(Element element) {
+        // 직접 부모나 li·label 래퍼를 통해 연결된 도구 모음만 허용한다.
+        for (Element parent = element.getParentElement(); parent != null; parent = parent.getParentElement()) {
+            if (parent.hasAttributeNS(null, "hidden")) {
+                break;
+            }
+            if (isMenu(parent) && "toolbar".equals(menuType(parent))) {
+                return parent;
+            }
+            if (!isTransparentWrapper(parent)) {
+                break;
+            }
+        }
+        return null;
+    }
+
+    /** Applies the original command behavior to a click on its real toolbar box.
+     * 실제 도구 모음 상자의 클릭에 원래 명령 동작을 적용한다.
+     * @param command toolbar command / 도구 모음 명령
+     * @param click existing pointer or keyboard click / 기존 포인터 또는 키보드 클릭 */
+    public static void activateToolbarCommand(Element command, MouseEvent click) {
+        if (!isToolbarCommand(command) || isDisabled(command)) {
+            return;
+        }
+        boolean historical = isHistoricalCommand(command);
+        if (historical) {
+            applyState(command);
+        }
+        if (command.dispatchTrustedEvent(click) && !historical && isToolbarCommand(command) && !isDisabled(command)) {
+            applyState(command);
+        }
+    }
+
     /** Returns the canonical reflected menu type, including known historical types. / 알려진 옛 타입을 포함해 정규화한 반영 메뉴 타입을 반환한다.
      * @param menu the menu element / 메뉴 요소
      * @return known type keyword or empty for an invalid value / 알려진 타입 키워드. 잘못된 값이면 빈 문자열 */

@@ -79,6 +79,9 @@ public final class FocusManager {
             return tabIndexAttribute(e) != null;
         }
         String name = e.getLocalName();
+        if (org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu.isToolbarCommand(e)) {
+            return !org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu.isDisabled(e);
+        }
         boolean control = "button".equals(name) || "input".equals(name) || "select".equals(name) || "textarea".equals(name);
         if (control && e.hasAttribute("disabled")) {
             return false;

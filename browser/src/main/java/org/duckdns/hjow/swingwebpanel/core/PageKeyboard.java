@@ -172,8 +172,8 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
      */
     private boolean typedSuppressed;
 
-    /** The summary with an accepted Space keydown, owned by the document queue. / 취소되지 않은 Space keydown의 summary. 문서 큐에서만 사용한다. */
-    private WeakReference<Element> summarySpace;
+    /** The special control with an accepted Space keydown, owned by the document queue. / 취소되지 않은 Space keydown의 특수 컨트롤. 문서 큐에서만 사용한다. */
+    private WeakReference<Element> spaceActivation;
 
     /**
      * Changes the page zoom for the zoom keys, or null.
@@ -454,7 +454,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
             /** Sends the events on the document queue. / 문서 큐에서 이벤트를 보낸다. */
             public void run() {
                 if (!gained) {
-                    summarySpace = null;
+                    spaceActivation = null;
                 }
                 Document doc = topDocument(snapshot);
                 if (doc == null) {
@@ -686,9 +686,9 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
                 boolean space = " ".equals(key.key);
                 if ("keydown".equals(type)) {
                     typedSuppressed = !allowed;
-                    // 새 스페이스 입력이 취소되거나 대상이 달라져도 앞의 요약 누름을 이어 쓰지 않는다.
+                    // 새 스페이스 입력이 취소되거나 대상이 달라져도 앞의 컨트롤 누름을 이어 쓰지 않는다.
                     if (space && !key.repeat) {
-                        summarySpace = null;
+                        spaceActivation = null;
                     }
                 } else if ("keyup".equals(type)) {
                     typedSuppressed = false;
@@ -699,7 +699,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
                     }
                 } finally {
                     if (space && "keyup".equals(type)) {
-                        summarySpace = null;
+                        spaceActivation = null;
                     }
                 }
             }
@@ -767,8 +767,9 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
                 }
             }
         }
-        // 첫 summary만 기본 키 동작을 가진다. Enter는 누를 때, Space는 같은 요소에서 뗄 때 클릭한다.
-        if (plain && !key.composing && FocusManager.getFocused(doc) == target && DetailsSummary.isTrigger(target)) {
+        // 첫 요약과 작성자 도구 모음 명령은 Enter를 누를 때, Space는 같은 요소에서 뗄 때 클릭한다.
+        if (plain && !key.composing && FocusManager.getFocused(doc) == target
+                && (DetailsSummary.isTrigger(target) || LegacyContextMenu.isToolbarCommand(target))) {
             if ("keydown".equals(type) && "Enter".equals(key.key)) {
                 typedSuppressed = true;
                 if (!key.repeat) {
@@ -780,9 +781,9 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
                 if ("keydown".equals(type)) {
                     typedSuppressed = true;
                     if (!key.repeat) {
-                        summarySpace = new WeakReference<Element>(target);
+                        spaceActivation = new WeakReference<Element>(target);
                     }
-                } else if ("keyup".equals(type) && summarySpace != null && summarySpace.get() == target) {
+                } else if ("keyup".equals(type) && spaceActivation != null && spaceActivation.get() == target) {
                     input.clickElement(snapshot, target);
                 }
                 return;

@@ -29,6 +29,7 @@ import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlOptionElement;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlSelectElement;
+import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
@@ -504,9 +505,17 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 final long navigation = session.getNavigationCount();
                 // click 과 auxclick 은 포인터 장치가 일으킨 것이면 PointerEvent 이다(Pointer Events 4.2.12).
                 org.duckdns.hjow.swingwebpanel.dom.MouseEvent click = pointerClick(primary ? "click" : "auxclick", pointer, loc, pointer.domButton(), pointer.clickCount);
-                fire(snapshot, target, click);
-                if (primary && pointer.clickCount == 2) {
+                boolean toolbar = primary && LegacyContextMenu.isToolbarCommand(target);
+                if (toolbar) {
+                    dispatchToolbarCommand(snapshot, target, click);
+                } else {
+                    fire(snapshot, target, click);
+                }
+                if (primary && pointer.clickCount == 2 && (!toolbar || !LegacyContextMenu.isDisabled(target))) {
                     fire(snapshot, target, mouseEvent("dblclick", pointer, loc, null, true, true, 0, 2));
+                }
+                if (toolbar) {
+                    return;
                 }
                 if (!primary) {
                     // 가운데 단추로 누른 링크를 새 탭에서 열도록 호스트에 제안한다. 호스트가 받지 않으면 아무 일도 없다.
@@ -663,6 +672,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         final long navigation = session.getNavigationCount();
         org.duckdns.hjow.swingwebpanel.dom.MouseEvent click = new org.duckdns.hjow.swingwebpanel.dom.MouseEvent("click", true, true);
         click.setCoordinates(0, 0, 0, 0, 0, 0, 0, 0);
+        if (LegacyContextMenu.isToolbarCommand(target)) {
+            dispatchToolbarCommand(snapshot, target, click);
+            return;
+        }
         boolean defaultSummary = DetailsSummary.isDefault(target);
         fire(snapshot, target, click);
         if (defaultSummary) {
@@ -679,6 +692,26 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             }
         }
         followLink(snapshot, link, click.isDefaultPrevented(), navigation);
+    }
+
+    /** Sends a toolbar command click with the same pointer members and script checkpoint as other input.
+     * 기존 포인터 속성과 스크립트 체크포인트로 도구 모음 명령 클릭을 보낸다.
+     * @param snapshot active page / 활성 페이지
+     * @param target visible toolbar command / 표시 중인 도구 모음 명령
+     * @param click the pointer or keyboard click / 포인터나 키보드 클릭 */
+    private static void dispatchToolbarCommand(PageSnapshot snapshot, final Element target,
+            final org.duckdns.hjow.swingwebpanel.dom.MouseEvent click) {
+        click.setComposed(true);
+        if (snapshot.getDocument() instanceof HtmlPageDocument) {
+            ((HtmlPageDocument) snapshot.getDocument()).ownerOf(target).runInputTask(new Runnable() {
+                /** Sends the command inside the page task. / 페이지 작업 안에서 명령을 보낸다. */
+                public void run() {
+                    LegacyContextMenu.activateToolbarCommand(target, click);
+                }
+            });
+        } else {
+            LegacyContextMenu.activateToolbarCommand(target, click);
+        }
     }
 
     /** Applies the ordinary element action represented by a historical menu entry.
