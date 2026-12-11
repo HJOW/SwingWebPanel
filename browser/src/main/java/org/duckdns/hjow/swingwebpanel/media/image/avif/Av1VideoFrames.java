@@ -26,7 +26,20 @@ public final class Av1VideoFrames {
      * @throws MediaException if settings are damaged or unsupported / 설정이 손상되었거나 미지원이면
      */
     public Av1VideoFrames(DecodeLimits limits, byte[] configObus) throws MediaException {
-        decoder = new Av1Decoder(limits, true);
+        this(limits, configObus, 0);
+    }
+
+    /** Initializes decoding and checks sequence headers against the container's recorded bit depth.
+     * 디코딩을 초기화하고 시퀀스 헤더를 컨테이너의 비트 깊이와 대조한다.
+     * @param limits frame and encoded size limits / 프레임과 부호화 크기 제한
+     * @param configObus metadata from the configuration record / 초기화 레코드에서 가져온 메타데이터
+     * @param bitDepth declared depth (8 or 10), or zero if unspecified / 선언한 비트 깊이(8 또는 10), 지정하지 않았으면 0
+     * @throws MediaException if settings are damaged or unsupported / 설정이 손상되었거나 미지원이면 */
+    public Av1VideoFrames(DecodeLimits limits, byte[] configObus, int bitDepth) throws MediaException {
+        if (bitDepth != 0 && bitDepth != 8 && bitDepth != 10) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "AV1: unsupported video bit depth");
+        }
+        decoder = new Av1Decoder(limits, true, bitDepth);
         decoder.configure(configObus);
     }
 

@@ -1,5 +1,13 @@
 # P34 선택형 CPU 비디오 재생
 
+## P35-19-a AV1 Main 10비트 SDR 복호 (2026-12-12)
+
+Matroska/WebM AV1 `CodecPrivate`의 `high_bitdepth`를 Main 8·10비트로 해석하고 `twelve_bit`를 거부한다. 복호기는 초기화 OBU와 각 영상 시퀀스의 깊이를 트랙 선언과 대조한다. 영상의 PQ·HLG와 다중 계층 제한은 기존과 같다. 매핑 원문은 `tools/webfetch`와 JRE 25로 2026-12-11 확인했다(ETag `ef55cc9d92b6f83255b385153841f2fe9e24fd1a66e5041887f28314be2adf1a`). [Matroska/WebM AV1 매핑](https://raw.githubusercontent.com/ietf-wg-cellar/matroska-specification/master/codec/av1.md)
+
+`av1-main10.webm`과 `av1-main10-full.webm`은 FFmpeg `testsrc2=s=64x48:r=10`, `yuv420p10le`, libaom `-cpu-used 5 -lag-in-frames 0`으로 만들었다. 제한 범위는 BT.709, 12프레임, `-g 4 -crf 28`이고 전체 범위는 SMPTE 170M 행렬, BT.709 원색, 5프레임, `-g 3 -crf 25`다. `av1_metadata`로 시퀀스 헤더의 SDR 전달 코드 1을 명시했다. 별도 거부 자료에는 PQ 코드 16을 기록했다.
+
+FFmpeg `N-125875-g5d4d3bdc61-20260731`과 libdav1d의 `yuv420p10le` 표본 78,336개가 JRE 6u45 복호 결과와 일치했다. RGB 참조는 libdav1d 출력에 `zscale`의 `chromalin=center:matrix=gbr:range=full:filter=bilinear`를 적용했다. 입력은 각각 `matrixin=709:rangein=limited`, `matrixin=170m:rangein=full`이며 `format=gbrp,format=rgb24`로 저장했다. RGB 채널 156,672개도 정확히 일치했다. 기본 FFmpeg 색차 확대는 다른 정렬을 사용해 경계에서 차이가 컸다. `WebmAv1VideoTest`는 고정 RGB와 두 탐색 방향, 설정 깊이 불일치·12비트 표시·다른 프로파일·PQ 거부를 반복 검증한다. JRE 6u45에서 비디오 모듈 43건과 AVIF 39건이 통과했다.
+
 ## P35-05-b까지 고정 소스의 전체 배포 검증 (2026-12-12)
 
 `4e5c941`의 Git 스냅샷에서 `mvn -B -o verify`를 실행했다. JDK/JRE 6u45에서 엔진 892건, TLS 109건, 브라우저 4,032건, 비디오 41건, 데스크톱 64건을 합한 5,138건이 통과했다. 실패와 건너뜀은 없었다. 독립 TLS 서버는 Zulu 25이며 Opus의 RFC 6716·8251 시험 자료를 사용했다. 예제와 데스크톱 실행 JAR 기동도 통과했다. 선택 비디오는 스크립트 설정과 관계없이 가로 WebVTT 자막을 표시한다.

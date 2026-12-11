@@ -19,6 +19,8 @@ public final class WebmAv1Video implements WebmPictures {
     private final WebmVideoIndex index;
     /** Codec initialization OBUs. / 코덱 초기화 OBU. */
     private final byte[] configObus;
+    /** The track's declared Main profile bit depth. / 트랙의 Main 프로파일 비트 깊이 선언. */
+    private final int bitDepth;
     /** Decoder for the current reference chain. / 현재 참조 사슬의 복호기. */
     private Av1VideoFrames decoder;
     /** Index of the next packet to decode. / 다음으로 복호할 패킷 번호. */
@@ -43,7 +45,9 @@ public final class WebmAv1Video implements WebmPictures {
      */
     WebmAv1Video(WebmVideoIndex index) throws MediaException {
         this.index = index;
-        configObus = configObus(index.track.getCodecPrivate());
+        byte[] record = index.track.getCodecPrivate();
+        configObus = configObus(record);
+        bitDepth = (record[2] & 0x40) != 0 ? 10 : 8;
     }
 
     /** Reads configuration OBUs after the four-byte AV1 configuration. / 네 바이트 AV1 초기화 레코드 뒤의 OBU를 읽는다.
@@ -55,8 +59,9 @@ public final class WebmAv1Video implements WebmPictures {
         if (record.length < 4 || (record[0] & 255) != 0x81 || (record[3] & 0xe0) != 0) {
             throw new MediaException(MediaException.Kind.CORRUPT, "invalid AV1 WebM configuration record");
         }
-        if ((record[1] & 0xe0) != 0 || (record[2] & 0x60) != 0) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "AV1 WebM video requires Main 8-bit");
+        // Main은 high_bitdepth에 따라 8 또는 10비트이며 twelve_bit는 지정하지 않는다.
+        if ((record[1] & 0xe0) != 0 || (record[2] & 0x20) != 0) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "AV1 WebM video requires Main 8-bit or 10-bit");
         }
         return Arrays.copyOfRange(record, 4, record.length);
     }
@@ -94,7 +99,7 @@ public final class WebmAv1Video implements WebmPictures {
             int key = index.seekPoints[target];
             // 역방향 이동이나 키 프레임을 건너뛰는 이동은 그 키에서 참조 상태를 다시 만든다.
             if (decoder == null || target < next - 1 || next < key) {
-                decoder = new Av1VideoFrames(WebmVideoIndex.LIMITS, configObus);
+                decoder = new Av1VideoFrames(WebmVideoIndex.LIMITS, configObus, bitDepth);
                 next = key;
                 picture = null;
             }

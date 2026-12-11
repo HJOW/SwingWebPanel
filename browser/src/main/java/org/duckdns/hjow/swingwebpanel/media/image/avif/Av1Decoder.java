@@ -69,6 +69,9 @@ final class Av1Decoder {
     /** Enforces WebM temporal units and the supported video profile. / WebM 시간 단위와 지원 영상 프로파일을 확인한다. */
     private final boolean video;
 
+    /** Bit depth declared by the video container, or zero when unspecified. / 영상 컨테이너의 표시 비트 깊이. 지정하지 않으면 0. */
+    private final int videoBitDepth;
+
     /** Number of frame headers seen in the current WebM block. / 현재 WebM 블록에서 읽은 프레임 헤더 수. */
     private int videoFrames;
 
@@ -192,7 +195,7 @@ final class Av1Decoder {
      * @param limits the limits / 제한
      */
     Av1Decoder(DecodeLimits limits) {
-        this(limits, false);
+        this(limits, false, 0);
     }
 
     /**
@@ -201,10 +204,12 @@ final class Av1Decoder {
      * 정지 이미지, 이미지 시퀀스 또는 제한된 WebM 시간 단위의 디코더를 만든다.
      * @param limits the limits / 제한
      * @param video whether each decode call is one complete WebM block / 각 복호 호출이 완전한 WebM 블록이면 true
+     * @param videoBitDepth declared bit depth or zero / 컨테이너에 선언한 비트 깊이 또는 0
      */
-    Av1Decoder(DecodeLimits limits, boolean video) {
+    Av1Decoder(DecodeLimits limits, boolean video, int videoBitDepth) {
         this.limits = limits;
         this.video = video;
+        this.videoBitDepth = videoBitDepth;
     }
 
     /**
@@ -413,10 +418,8 @@ final class Av1Decoder {
             }
             if (type == OBU_SEQUENCE_HEADER) {
                 seq = Av1Sequence.parse(new Av1BitReader(data, payload, payloadEnd - payload));
-                // 재생 대상 밖인 프로파일과 HDR 전달 특성은 타일 버퍼를 할당하기 전에 거부한다.
-                if (video && (seq.profile != 0 || seq.bitDepth != 8 || seq.operatingPointsCntMinus1 != 0
-                        || seq.operatingPointIdc[0] != 0 || seq.transferCharacteristics == 16 || seq.transferCharacteristics == 18)) {
-                    throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "AV1: video requires single-layer Main 8-bit SDR");
+                if (video) {
+                    checkVideoSequence();
                 }
                 if (operatingPoint > seq.operatingPointsCntMinus1) {
                     throw new MediaException(MediaException.Kind.CORRUPT, "AV1: the operating point " + operatingPoint + " does not exist (the sequence has "
@@ -444,6 +447,20 @@ final class Av1Decoder {
                 }
                 tileGroup(data, payload, payloadEnd - payload);
             }
+        }
+    }
+
+    /** Checks the stream against the supported profile and the container's bit-depth declaration.
+     * 시퀀스가 지원 프로파일과 컨테이너의 비트 깊이 선언에 맞는지 확인한다.
+     * @throws MediaException for an unsupported or inconsistent sequence / 미지원이거나 일치하지 않는 시퀀스이면 */
+    private void checkVideoSequence() throws MediaException {
+        // 재생 대상 밖인 프로파일과 HDR 전달 특성은 타일 버퍼를 할당하기 전에 거부한다.
+        if (seq.profile != 0 || (seq.bitDepth != 8 && seq.bitDepth != 10) || seq.operatingPointsCntMinus1 != 0
+                || seq.operatingPointIdc[0] != 0 || seq.transferCharacteristics == 16 || seq.transferCharacteristics == 18) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "AV1: video requires single-layer Main SDR");
+        }
+        if (videoBitDepth != 0 && seq.bitDepth != videoBitDepth) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "AV1: sequence bit depth differs from the video configuration");
         }
     }
 
