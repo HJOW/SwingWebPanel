@@ -845,7 +845,7 @@ public final class PaintWalker {
             LayoutBox.Type t = c.type;
             if (t == LayoutBox.Type.LINE) {
                 line(c);
-            } else if (t == LayoutBox.Type.MARKER) {
+            } else if (t == LayoutBox.Type.MARKER || t == LayoutBox.Type.RUBY_DECORATION) {
                 v.content(c);
             } else if (parent.ruby != null && t == LayoutBox.Type.INLINE_BLOCK && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext) {
                 // 루비의 명시적 기반과 주석 상자를 배경 및 콘텐츠와 함께 그린다.

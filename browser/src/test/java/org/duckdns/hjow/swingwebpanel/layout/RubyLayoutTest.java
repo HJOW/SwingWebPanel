@@ -335,6 +335,60 @@ public final class RubyLayoutTest {
                 "a grid item still pairs its base and reading");
     }
 
+    /** Checks painted decoration colors and continuity within each ruby level. 루비 수준마다 장식선의 색과 연속성을 확인한다. */
+    public void testRubyLevelTextDecoration() {
+        checkRubyLevelDecoration(false);
+        checkRubyLevelDecoration(true);
+    }
+
+    /**
+     * Checks the decoration geometry in horizontal or vertical writing.
+     * 가로 또는 세로쓰기에서 장식선의 배치 좌표를 확인한다.
+     * @param vertical whether to use vertical writing / 세로쓰기 사용 여부
+     */
+    private static void checkRubyLevelDecoration(boolean vertical) {
+        String mode = vertical ? ";writing-mode:vertical-rl;height:220px" : "";
+        RenderedPage page = RenderTestSupport.page("<div style='font:24px monospace" + mode + "'><ruby>"
+                + "<rbc style='text-decoration:underline solid red 2px'><rb id='base' style='color:transparent'>A</rb>"
+                + " <rb style='color:transparent'>B</rb></rbc>"
+                + "<rtc style='text-decoration:overline solid blue 2px'><rt id='reading' style='color:transparent'>first</rt>"
+                + " <rt style='color:transparent'>second</rt></rtc></ruby></div>", 240, 240, null);
+        LayoutBox base = RenderTestSupport.box(page, "base");
+        LayoutBox reading = RenderTestSupport.box(page, "reading");
+        BufferedImage ink = RenderTestSupport.paint(page, 240, 240);
+        int baseMiddle = (int) (vertical ? base.getY() + base.getHeight() / 2 : center(base));
+        int gap = (int) Math.ceil(vertical ? base.getY() + base.getHeight() : base.getX() + base.getWidth()) + 1;
+        int readingMiddle = (int) (vertical ? reading.getY() + reading.getHeight() / 2 : center(reading));
+        int baseLine = rubyInk(ink, base, baseMiddle, 0xff0000, vertical);
+        Check.isTrue(baseLine >= 0, "the base level's underline is painted");
+        Check.equal(0xff0000, RenderTestSupport.rgb(ink, vertical ? baseLine : gap, vertical ? gap : baseLine),
+                "the level's underline continues between its bases");
+        Check.isTrue(rubyInk(ink, reading, readingMiddle, 0x0000ff, vertical) >= 0, "the annotation level's blue overline is painted");
+        Check.equal(-1, rubyInk(ink, reading, readingMiddle, 0xff0000, vertical), "the base level's underline is never drawn over the annotations");
+    }
+
+    /**
+     * Looks for an opaque decoration color within the block-axis extent of a ruby unit.
+     * 루비 단위의 블록 축 범위에서 불투명한 장식선 색을 찾는다.
+     * @param ink rendered page pixels / 렌더링한 페이지 픽셀
+     * @param box base or annotation box / 기반 또는 주석 상자
+     * @param inline the inline-axis pixel coordinate / 줄 축의 픽셀 위치
+     * @param color the expected RGB color / 예상 RGB 색
+     * @param vertical whether the line is vertical / 세로 줄인지 여부
+     * @return the block-axis coordinate of the color, or -1 / 찾은 색의 블록 축 위치. 없으면 -1
+     */
+    private static int rubyInk(BufferedImage ink, LayoutBox box, int inline, int color, boolean vertical) {
+        double start = vertical ? box.getX() : box.getY();
+        double end = start + (vertical ? box.getWidth() : box.getHeight());
+        // 글꼴 위치 반올림의 영향을 피하도록 상자 위아래 안쪽의 픽셀을 훑는다.
+        for (int block = (int) Math.floor(start); block < (int) Math.ceil(end); block++) {
+            if (RenderTestSupport.rgb(ink, vertical ? block : inline, vertical ? inline : block) == color) {
+                return block;
+            }
+        }
+        return -1;
+    }
+
     /** Checks paint and line height on ruby units and layout-only level containers. 루비 단위와 수준 컨테이너의 그리기 및 줄 높이를 확인한다. */
     public void testStyledRubyUnitAndLevel() {
         RenderedPage page = RenderTestSupport.page("<ruby style='font-size:24px'><rbc>"

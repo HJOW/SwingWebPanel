@@ -484,7 +484,7 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
      */
     public void content(LayoutBox b) {
         LayoutBox.Type t = b.getType();
-        if (t == LayoutBox.Type.TEXT) {
+        if (t == LayoutBox.Type.TEXT || t == LayoutBox.Type.RUBY_DECORATION) {
             paintText(b);
         } else if (t == LayoutBox.Type.MARKER) {
             paintMarker(b);
@@ -1323,7 +1323,9 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
      */
     private void paintText(LayoutBox t) {
         ComputedStyle s = t.getStyle();
-        String text = t.getText();
+        boolean lineOnly = t.getType() == LayoutBox.Type.RUBY_DECORATION;
+        // 장식 전용 상자는 DOM 텍스트를 만들지 않고 너비가 있는 선만 그린다.
+        String text = lineOnly ? " " : t.getText();
         if (text == null || text.length() == 0 || t.getFont() == null || !visible(s)) {
             return;
         }
@@ -1338,7 +1340,7 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
         double wordSpacing = 0;
         if (s != null) {
             int dc = s.color(Prop.TEXT_DECORATION_COLOR);
-            if ((dc >>> 24) != 0 && maskColor == 0) {
+            if ((lineOnly || (dc >>> 24) != 0) && maskColor == 0) {
                 decoColor = dc;
             }
             String st = s.keyword(Prop.TEXT_DECORATION_STYLE);
@@ -1364,7 +1366,7 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
                 emitRotated(t, text, color, wordSpacing, t.getTextDecoration(), decoStyle, decoColor, thickness);
             }
             // 세로 조판 모드(vertical-rl, vertical-lr)의 강조점은 글리프의 오른쪽(또는 왼쪽)에 똑바로 선다. 눕힌 조각의 시계 반대 방향 쓰기(sideways-lr)는 그리지 않는다.
-            TextEmphasis verticalEmphasis = t.getTextRotation() == 1 ? TextEmphasis.of(s) : null;
+            TextEmphasis verticalEmphasis = !lineOnly && t.getTextRotation() == 1 ? TextEmphasis.of(s) : null;
             if (verticalEmphasis != null && verticalEmphasis.isVertical()) {
                 emit(new VerticalTextCommands.EmphasisColumn(t, text, verticalEmphasis, wordSpacing, t.getNode()));
             }
@@ -1377,7 +1379,11 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             double offset = s.resolve(Prop.TEXT_UNDERLINE_OFFSET, t.getFont().getSize2D());
             String position = s.get(Prop.TEXT_UNDERLINE_POSITION) == null ? "" : s.get(Prop.TEXT_UNDERLINE_POSITION).toCssText();
             boolean skipInk = !"none".equals(s.keyword(Prop.TEXT_DECORATION_SKIP_INK));
-            textCommand.withUnderlineOptions(offset, position.indexOf("under") >= 0, t.getDescent(), skipInk && maskColor == 0);
+            textCommand.withUnderlineOptions(offset, position.indexOf("under") >= 0, t.getDescent(), !lineOnly && skipInk && maskColor == 0);
+        }
+        if (lineOnly) {
+            emit(textCommand);
+            return;
         }
         // 사용자 정의 하이라이트(CSS Custom Highlight API)가 덮는 부분은 배경을 깔고 그 하이라이트의 색과 장식으로 다시 그린다.
         List<HighlightOverlay.Layer> highlights = maskColor == 0 ? HighlightOverlay.layersOf(result, doc, t) : java.util.Collections.<HighlightOverlay.Layer>emptyList();

@@ -120,6 +120,8 @@ final class RubyLayout {
     private final ComputedStyle[] mergeStyles;
     /** The inter-unit columns of a merged group. 병합 묶음 안에서 단위 사이 공백인 열. */
     private final boolean[] spaceColumns;
+    /** Explicit level decorations in source order, or null. 원본 순서의 수준별 명시적 텍스트 장식. 없으면 null. */
+    private final ComputedStyle[] levelDecorations;
     /** The source segment's ordinal within the enclosing ruby element. 루비 요소 안에서 원본 세그먼트의 순서. */
     final int segmentIndex;
 
@@ -135,17 +137,19 @@ final class RubyLayout {
      * @param baseLevelStyle its computed style / 해당 요소의 계산 스타일
      * @param mergeStyles styles of levels requesting width sharing, or null / 공간을 공유하려는 수준의 스타일. 없으면 null
      * @param spaceColumns the inter-unit columns of a merged group, or null / 병합 묶음의 단위 사이 공백 열. 없으면 null
+     * @param levelDecorations explicit level decoration styles in source order, or null / 원본 순서의 수준별 명시적 장식 스타일. 없으면 null
      * @param segmentIndex the enclosing ruby segment ordinal / 바깥 루비 세그먼트의 순서
      * @param attach whether to link the cells immediately, before frame assignment / 프레임 배정 전에 지금 상자를 연결할지 여부
      */
     RubyLayout(LayoutBox group, List<LayoutBox[]> rows, int[] direction, boolean whitespace, boolean segmentBreak, Element baseLevel, ComputedStyle baseLevelStyle,
-            ComputedStyle[] mergeStyles, boolean[] spaceColumns, int segmentIndex, boolean attach) {
+            ComputedStyle[] mergeStyles, boolean[] spaceColumns, ComputedStyle[] levelDecorations, int segmentIndex, boolean attach) {
         this.whitespace = whitespace;
         this.segmentBreak = segmentBreak;
         this.baseLevel = baseLevel;
         this.baseLevelStyle = baseLevelStyle;
         this.mergeStyles = mergeStyles;
         this.spaceColumns = spaceColumns;
+        this.levelDecorations = levelDecorations;
         this.segmentIndex = segmentIndex;
         int overCount = 0;
         int interlinearCount = rows.size();
@@ -415,7 +419,8 @@ final class RubyLayout {
                 fragmentRows.add(new LayoutBox[] { fragment });
             }
             LayoutBox group = fragmentBox(original);
-            group.ruby = new RubyLayout(group, fragmentRows, direction, false, false, baseLevel, baseLevelStyle, mergeStyles, null, segmentIndex, true);
+            group.ruby = new RubyLayout(group, fragmentRows, direction, false, false, baseLevel, baseLevelStyle, mergeStyles, null, levelDecorations,
+                    segmentIndex, true);
             fragments.add(group);
         }
         return fragments;
@@ -569,7 +574,8 @@ final class RubyLayout {
         }
         boolean[] spaces = spaceColumns == null ? null : Arrays.copyOfRange(spaceColumns, start, end);
         LayoutBox group = fragmentBox(original);
-        group.ruby = new RubyLayout(group, parts, directions(), false, false, baseLevel, baseLevelStyle, mergeStyles, spaces, segmentIndex, false);
+        group.ruby = new RubyLayout(group, parts, directions(), false, false, baseLevel, baseLevelStyle, mergeStyles, spaces, levelDecorations,
+                segmentIndex, false);
         return group;
     }
 
@@ -1011,6 +1017,7 @@ final class RubyLayout {
             top = baseline + below;
         }
         group.height = top;
+        addLevelDecorations(group, trimGap);
         if (metrics.sideWidths != null) {
             layoutSides(layouter, group, metrics);
         }
@@ -1018,6 +1025,57 @@ final class RubyLayout {
             // vertical-lr의 자식 상자 변환은 블록 시작(왼쪽)이 원점이지만 루비의 줄 위쪽은 오른쪽이다.
             for (LayoutBox box : group.children) {
                 box.ly = top - box.ly - box.height;
+            }
+        }
+    }
+
+    /**
+     * Attaches paint-only lines covering decorated interlinear levels without changing the dimensions of the group.
+     * 묶음의 치수를 바꾸지 않고 장식을 지정한 줄 위·아래 수준 전체에 그리기 전용 선을 붙인다.
+     * @param group the paired group / 대응 묶음
+     * @param trimGap whether collapsed gap boxes were omitted / 접힌 공백 상자를 뺐는지 여부
+     */
+    private void addLevelDecorations(LayoutBox group, boolean trimGap) {
+        if (levelDecorations == null) {
+            return;
+        }
+        // 같은 수준에 놓인 단위 사이를 포함해 원래 선의 시작과 끝을 정한다.
+        for (int source = 0; source < levelDecorations.length; source++) {
+            ComputedStyle style = levelDecorations[source];
+            int level = levelOrder[source];
+            if (style == null || level >= sideStart) {
+                continue;
+            }
+            double start = Double.POSITIVE_INFINITY;
+            double end = Double.NEGATIVE_INFINITY;
+            double baseline = 0;
+            double ascent = 0;
+            double descent = 0;
+            // 주석이 숨겨졌거나 줄 끝에서 접혔으면 장식 범위에 넣지 않는다.
+            for (LayoutBox box : rows[level]) {
+                if (box != null && (!trimGap || keepsSpace(box))) {
+                    start = Math.min(start, box.lx);
+                    end = Math.max(end, box.lx + box.width);
+                    baseline = box.ly + box.baseline;
+                    double[] metrics = FontResolver.metrics(FontResolver.resolve(box.style, null));
+                    ascent = Math.max(ascent, metrics[0]);
+                    descent = Math.max(descent, metrics[1]);
+                }
+            }
+            if (end > start) {
+                LayoutBox line = new LayoutBox(LayoutBox.Type.RUBY_DECORATION, null, style);
+                line.frame = group.frame;
+                line.parentFrame = group.frame;
+                line.decoration = Css.decoration(style);
+                line.font = FontResolver.resolve(style, null);
+                line.ascent = ascent;
+                line.descent = descent;
+                line.lx = start;
+                line.ly = baseline - line.ascent;
+                line.width = end - start;
+                line.height = line.ascent + line.descent;
+                line.baseline = line.ascent;
+                group.add(line);
             }
         }
     }

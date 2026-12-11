@@ -50,6 +50,8 @@ public final class LayoutBox {
         INLINE,
         /** A run of text on one line. 한 줄 위의 텍스트 조각. */
         TEXT,
+        /** A paint-only decoration line across a ruby level, with no generated text or DOM node. 생성 텍스트나 DOM 노드 없이 루비 수준을 덮는 장식선. */
+        RUBY_DECORATION,
         /** A list marker (outside of the list item, or inside as text). 목록 표식. */
         MARKER,
         /**

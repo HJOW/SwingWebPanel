@@ -1201,10 +1201,23 @@ final class BoxBuilder {
             int count = segment.columns.size();
             int[] direction = new int[segment.levels.size() + 1];
             ComputedStyle[] mergeStyles = null;
+            ComputedStyle[] levelDecorations = null;
+            ComputedStyle basesStyle = styles.getStyle(segment.bases.container);
+            if ("ruby-base-container".equals(basesStyle.display()) && Css.decoration(basesStyle) != 0) {
+                levelDecorations = new ComputedStyle[direction.length];
+                levelDecorations[0] = basesStyle;
+            }
             int previous = 0;
             // alternate는 실제로 줄 위나 아래에 놓이는 직전 주석의 반대 방향에 놓는다.
             for (int i = 1; i < direction.length; i++) {
                 ComputedStyle levelStyle = styles.getStyle(segment.levels.get(i - 1).container);
+                if ("ruby-text-container".equals(levelStyle.display()) && Css.decoration(levelStyle) != 0) {
+                    // 수준에 직접 지정한 장식은 해당 수준의 연속된 선으로 그린다.
+                    if (levelDecorations == null) {
+                        levelDecorations = new ComputedStyle[direction.length];
+                    }
+                    levelDecorations[i] = levelStyle;
+                }
                 CssValue position = levelStyle.get(Prop.RUBY_POSITION);
                 if (horizontal && RubyLayout.hasKeyword(position, "inter-character")) {
                     direction[i] = RubyLayout.SIDE;
@@ -1245,8 +1258,8 @@ final class BoxBuilder {
                         spaceColumns[i] = segment.columns.get(first + i).whitespace;
                     }
                 }
-                group.ruby = new RubyLayout(group, rows, direction, whitespace, segmentBreak, baseLevel, styles.getStyle(baseLevel), mergeStyles, spaceColumns,
-                        segmentIndex, true);
+                group.ruby = new RubyLayout(group, rows, direction, whitespace, segmentBreak, baseLevel, basesStyle, mergeStyles, spaceColumns,
+                        levelDecorations, segmentIndex, true);
                 context.addAtomic(group);
             }
             segmentIndex++;

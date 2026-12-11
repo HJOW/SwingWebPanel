@@ -316,7 +316,7 @@ final class OrthogonalLayouter {
             c.height = w;
             c.baseline = Double.NaN;
             rotateEdges(c, mode);
-            if (c.type == LayoutBox.Type.TEXT || c.type == LayoutBox.Type.MARKER) {
+            if (c.type == LayoutBox.Type.TEXT || c.type == LayoutBox.Type.MARKER || c.type == LayoutBox.Type.RUBY_DECORATION) {
                 c.textRot = (c.textRot + (mode == Css.FRAME_SLR ? 3 : 1)) & 3;
             }
             if (c.columnRules != null) {
