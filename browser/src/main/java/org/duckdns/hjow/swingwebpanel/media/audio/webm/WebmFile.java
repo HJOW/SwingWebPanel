@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.audio.webm;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
@@ -10,12 +11,12 @@ import org.duckdns.hjow.swingwebpanel.media.audio.Bytes;
 
 /**
  * A demultiplexer of WebM / Matroska files (EBML, RFC 8794 and the Matroska specification): it reads the segment info (time scale), the
- * audio tracks (codec id, channels, sampling frequency, codec private data, codec delay) and every block of every cluster (SimpleBlock and
+ * audio and video track metadata and the requested blocks of every cluster (SimpleBlock and
  * BlockGroup, with Xiph, EBML and fixed-size lacing), also in files with unknown-size segments and clusters (live style). The frames are
  * kept as positions in the original data, so no frame is copied.
  * <p>
- * WebM / Matroska 파일(EBML, RFC 8794 와 Matroska 규격)의 역다중화기: 세그먼트 정보(시간 단위), 오디오 트랙(코덱 id, 채널, 샘플링 주파수, 코덱 비공개
- * 데이터, 코덱 지연), 모든 클러스터의 모든 블록(SimpleBlock 과 BlockGroup, Xiph/EBML/고정 크기 레이싱)을 읽으며 크기를 모르는 세그먼트와 클러스터(라이브
+ * WebM / Matroska 파일(EBML, RFC 8794 와 Matroska 규격)의 역다중화기: 세그먼트 정보(시간 단위), 오디오·비디오 트랙 정보,
+ * 클러스터의 요청된 블록(SimpleBlock 과 BlockGroup, Xiph/EBML/고정 크기 레이싱)을 읽으며 크기를 모르는 세그먼트와 클러스터(라이브
  * 방식)가 있는 파일도 다룬다. 프레임은 원본 데이터 안의 위치로 보관하므로 복사하지 않는다.
  */
 public final class WebmFile {
@@ -32,11 +33,14 @@ public final class WebmFile {
     /** Element ids of the children of a segment, used to find the end of an unknown-size cluster. / 크기를 모르는 클러스터의 끝을 찾는 데 쓰는 세그먼트 자식 id. */
     private static final int[] SEGMENT_CHILDREN = { 0x1F43B675, 0x1C53BB6B, 0x1254C367, 0x1043A770, 0x1941A469, 0x1549A966, 0x1654AE6B, 0x114D9B74 };
 
-    /** One audio track. / 오디오 트랙 하나. */
+    /** Maximum retained track entries when indexing a video. / 영상 색인에서 보관하는 트랙 항목 한도. */
+    private static final int MAX_VIDEO_FILE_TRACKS = 32;
+
+    /** One track. / 트랙 하나. */
     public static final class Track {
         /** Track number used by the blocks. / 블록이 쓰는 트랙 번호. */
         int number;
-        /** Track type (2 = audio). / 트랙 종류(2 = 오디오). */
+        /** Track type (1 = video, 2 = audio). / 트랙 종류(1 = 비디오, 2 = 오디오). */
         int type;
         /** Codec id, for example A_OPUS. / 코덱 id. 예: A_OPUS. */
         String codecId = "";
@@ -50,6 +54,10 @@ public final class WebmFile {
         long codecDelay;
         /** Seek pre-roll in nanoseconds. / 탐색 사전 구간(나노초). */
         long seekPreRoll;
+        /** Nominal duration per frame in nanoseconds. / 프레임 하나의 기본 길이(나노초). */
+        long defaultDuration;
+        /** Whether packets require content decoding before codec input. / 코덱에 전달하기 전에 콘텐츠 복원이 필요한지 여부. */
+        boolean encodedContent;
         /** DiscardPadding of the last block that has one, in nanoseconds (samples to drop at the end of the track). / 있는 마지막 블록의 DiscardPadding(나노초. 트랙의 끝에서 버릴 샘플). */
         long discardPadding;
         /** Offsets of the frames. / 프레임의 위치. */
@@ -60,6 +68,8 @@ public final class WebmFile {
         long[] times = new long[64];
         /** Duration of the frames in nanoseconds (0 if unknown). / 프레임의 길이(나노초, 모르면 0). */
         long[] durations = new long[64];
+        /** Packet indexes of video random access points. / 영상의 임의 접근 지점 패킷 번호. */
+        final BitSet keyFrames = new BitSet();
         /** Number of frames. / 프레임 수. */
         int count;
 
@@ -70,6 +80,20 @@ public final class WebmFile {
          */
         public int getNumber() {
             return number;
+        }
+
+        /** Returns the Matroska track type. / Matroska 트랙 종류를 반환한다.
+         * @return 1 for video, 2 for audio / 영상 1, 오디오 2
+         */
+        public int getType() {
+            return type;
+        }
+
+        /** Indicates whether packets require decompression or decryption. / 패킷의 압축 해제 또는 복호화가 필요한지 알려 준다.
+         * @return true if content encodings are present / 콘텐츠 인코딩이 있으면 true
+         */
+        public boolean hasContentEncodings() {
+            return encodedContent;
         }
 
         /**
@@ -183,7 +207,15 @@ public final class WebmFile {
          * @return nanoseconds / 나노초
          */
         public long getFrameDuration(int i) {
-            return durations[i];
+            return durations[i] == 0 ? defaultDuration : durations[i];
+        }
+
+        /** Reports the container's random access flag. / 컨테이너의 임의 접근 플래그를 반환한다.
+         * @param i packet index / 패킷 번호
+         * @return true for a video key frame / 영상 키 프레임이면 true
+         */
+        public boolean isKeyFrame(int i) {
+            return keyFrames.get(i);
         }
 
         /**
@@ -226,14 +258,20 @@ public final class WebmFile {
 
     /** DiscardPadding of the block group that is being read, or 0. / 읽는 중인 블록 그룹의 DiscardPadding. 없으면 0. */
     private long pendingDiscard;
+    /** Video packet budget, or zero for the audio index. / 영상 패킷 한도. 오디오 색인은 0. */
+    private final int videoPacketLimit;
+    /** Count of video packets indexed across tracks. / 영상 트랙에 걸쳐 색인한 패킷 수. */
+    private int videoPackets;
 
     /**
      * Private constructor. / 비공개 생성자.
      *
      * @param d data / 데이터
+     * @param videoPacketLimit video packet budget or zero for audio / 영상 패킷 한도 또는 오디오 색인이면 0
      */
-    private WebmFile(ByteSource d) {
+    private WebmFile(ByteSource d, int videoPacketLimit) {
         this.d = d;
+        this.videoPacketLimit = videoPacketLimit;
     }
 
     /**
@@ -279,15 +317,57 @@ public final class WebmFile {
      * @throws MediaException if the data cannot be parsed / 데이터를 해석할 수 없으면
      */
     public static WebmFile parseSource(ByteSource d) throws MediaException {
+        return parseSource(d, 0);
+    }
+
+    /**
+     * Indexes video blocks in a complete WebM document. The caller retains input ownership.
+     * <p>
+     * 완전한 WebM 문서의 영상 블록을 색인한다. 입력은 호출자가 계속 소유한다.
+     * @param d encoded input / 인코딩 입력
+     * @param maxPackets maximum number of video packets across tracks / 전체 영상 트랙의 최대 패킷 수
+     * @return the video index / 영상 색인
+     * @throws MediaException for unsupported or damaged data / 미지원 또는 손상된 데이터이면
+     */
+    public static WebmFile parseVideoSource(ByteSource d, int maxPackets) throws MediaException {
+        if (maxPackets <= 0) {
+            throw new IllegalArgumentException("maxPackets");
+        }
+        WebmFile file = parseSource(d, maxPackets);
+        if (!"webm".equals(file.docType)) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "video requires a WebM document");
+        }
+        return file;
+    }
+
+    /** Parses with the selected indexing policy. / 선택한 색인 정책으로 분석한다.
+     * @param d encoded input / 인코딩 입력
+     * @param maxPackets video packet budget or zero for audio / 영상 패킷 한도 또는 오디오 색인이면 0
+     * @return the parsed file / 해석된 파일
+     * @throws MediaException if the data cannot be parsed / 데이터를 해석할 수 없으면
+     */
+    private static WebmFile parseSource(ByteSource d, int maxPackets) throws MediaException {
         if (d.length() > Integer.MAX_VALUE) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "WebM data exceeds the container-offset limit");
         }
-        WebmFile f = new WebmFile(d);
+        WebmFile f = new WebmFile(d, maxPackets);
         try {
+            if (maxPackets > 0 && !looksLikeEbmlSource(d)) {
+                throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "video requires an EBML header");
+            }
             f.level(0, (int) d.length(), 0);
             return f;
         } catch (ByteSourceException e) {
             throw e.toMediaException();
+        }
+    }
+
+    /** Rejects malformed elements for a complete video document. / 완전한 영상 문서에서 손상된 요소를 거부한다.
+     * @throws MediaException if the parser is indexing video / 영상 색인 중이면
+     */
+    private void malformedElement() throws MediaException {
+        if (videoPacketLimit > 0) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "invalid or truncated WebM element");
         }
     }
 
@@ -437,15 +517,18 @@ public final class WebmFile {
             }
             int id = readId(pos, end);
             if (id < 0) {
+                malformedElement();
                 return;
             }
             long size = readSize(pos, end);
-            if (size == -2) {
+            if (size == -2 || (videoPacketLimit > 0 && size == -1 && id != 0x18538067 && id != 0x1F43B675)) {
+                malformedElement();
                 return;
             }
             int body = pos[0];
             long limit = size < 0 ? end : body + size;
             if (limit > end) {
+                malformedElement();
                 limit = end;
             }
             int bodyEnd = (int) limit;
@@ -520,6 +603,7 @@ public final class WebmFile {
             int id = readId(pos, end);
             long size = readSize(pos, end);
             if (id < 0 || size < 0 || pos[0] + size > end) {
+                malformedElement();
                 return;
             }
             if (id == 0x4282) {
@@ -536,19 +620,23 @@ public final class WebmFile {
      *
      * @param start start / 시작
      * @param end   end / 끝
+     * @throws MediaException if the video timing information is malformed / 영상 시간 정보가 손상되었으면
      */
-    private void readInfo(int start, int end) {
+    private void readInfo(int start, int end) throws MediaException {
         int[] pos = { start };
         while (pos[0] < end) { // 하위 요소에서 TimecodeScale 을 찾는다
             int id = readId(pos, end);
             long size = readSize(pos, end);
             if (id < 0 || size < 0 || pos[0] + size > end) {
+                malformedElement();
                 return;
             }
             if (id == 0x2AD7B1) {
                 long v = uint(pos[0], (int) size);
-                if (v > 0) {
+                if (v > 0 && (videoPacketLimit == 0 || size <= 8)) {
                     timecodeScale = v;
+                } else {
+                    malformedElement();
                 }
             }
             pos[0] += (int) size;
@@ -570,9 +658,13 @@ public final class WebmFile {
             int id = readId(pos, end);
             long size = readSize(pos, end);
             if (id < 0 || size < 0 || pos[0] + size > end) {
+                malformedElement();
                 return;
             }
             if (id == 0xAE) {
+                if (videoPacketLimit > 0 && tracks.size() >= MAX_VIDEO_FILE_TRACKS) {
+                    throw new MediaException(MediaException.Kind.TOO_LARGE, "too many tracks in WebM video");
+                }
                 tracks.add(readTrack(pos[0], pos[0] + (int) size));
             }
             pos[0] += (int) size;
@@ -596,6 +688,7 @@ public final class WebmFile {
             int id = readId(pos, end);
             long size = readSize(pos, end);
             if (id < 0 || size < 0 || pos[0] + size > end) {
+                malformedElement();
                 return t;
             }
             int p = pos[0];
@@ -615,6 +708,13 @@ public final class WebmFile {
                 t.codecDelay = uint(p, s);
             } else if (id == 0x56BB) {
                 t.seekPreRoll = uint(p, s);
+            } else if (id == 0x23E383 && videoPacketLimit > 0) {
+                t.defaultDuration = uint(p, s);
+                if (s > 8 || t.defaultDuration <= 0L) {
+                    malformedElement();
+                }
+            } else if (id == 0x6D80) {
+                t.encodedContent = true;
             } else if (id == 0xE1) {
                 readAudio(p, p + s, t);
             }
@@ -645,13 +745,15 @@ public final class WebmFile {
      * @param start start / 시작
      * @param end   end / 끝
      * @param t     track / 트랙
+     * @throws MediaException if a complete video document has damaged audio settings / 완전한 영상 문서의 오디오 설정이 손상되었으면
      */
-    private void readAudio(int start, int end, Track t) {
+    private void readAudio(int start, int end, Track t) throws MediaException {
         int[] pos = { start };
         while (pos[0] < end) { // 채널 수와 샘플링 주파수를 찾는다
             int id = readId(pos, end);
             long size = readSize(pos, end);
             if (id < 0 || size < 0 || pos[0] + size > end) {
+                malformedElement();
                 return;
             }
             if (id == 0x9F) {
@@ -674,6 +776,7 @@ public final class WebmFile {
      */
     private void readCluster(int start, int end) throws MediaException {
         clusterTime = 0;
+        boolean hasTime = false;
         int[] pos = { start };
         while (pos[0] < end) { // 클러스터의 하위 요소를 읽는다
             if (Thread.currentThread().isInterrupted()) {
@@ -682,15 +785,26 @@ public final class WebmFile {
             int id = readId(pos, end);
             long size = readSize(pos, end);
             if (id < 0 || size < 0 || pos[0] + size > end) {
+                malformedElement();
                 return;
             }
             int p = pos[0];
             int s = (int) size;
             if (id == 0xE7) {
                 clusterTime = uint(p, s);
+                if (s < 1 || s > 8 || clusterTime < 0 || hasTime) {
+                    malformedElement();
+                }
+                hasTime = true;
             } else if (id == 0xA3) {
-                readBlock(p, p + s, 0);
+                if (!hasTime || tracks.isEmpty()) {
+                    malformedElement();
+                }
+                readBlock(p, p + s, 0, true, false);
             } else if (id == 0xA0) {
+                if (!hasTime || tracks.isEmpty()) {
+                    malformedElement();
+                }
                 readGroup(p, p + s);
             }
             pos[0] += s;
@@ -711,10 +825,12 @@ public final class WebmFile {
         long duration = 0;
         int blockStart = -1;
         int blockEnd = -1;
+        boolean hasReference = false;
         while (pos[0] < end) { // 블록과 BlockDuration 을 찾는다
             int id = readId(pos, end);
             long size = readSize(pos, end);
             if (id < 0 || size < 0 || pos[0] + size > end) {
+                malformedElement();
                 break;
             }
             if (id == 0xA1) {
@@ -722,6 +838,11 @@ public final class WebmFile {
                 blockEnd = pos[0] + (int) size;
             } else if (id == 0x9B) {
                 duration = uint(pos[0], (int) size);
+                if (size > 8 || duration < 0) {
+                    malformedElement();
+                }
+            } else if (id == 0xFB) {
+                hasReference = true;
             } else if (id == 0x75A2 && size >= 1 && size <= 8) {
                 // DiscardPadding 은 부호 있는 정수이므로 상위 비트를 확장한다.
                 long raw = uint(pos[0], (int) size);
@@ -731,7 +852,7 @@ public final class WebmFile {
             pos[0] += (int) size;
         }
         if (blockStart >= 0) {
-            readBlock(blockStart, blockEnd, duration);
+            readBlock(blockStart, blockEnd, duration, false, hasReference);
         }
         pendingDiscard = 0;
     }
@@ -744,12 +865,15 @@ public final class WebmFile {
      * @param start    start of the block body / 블록 본문 시작
      * @param end      end / 끝
      * @param duration block duration in ticks, or 0 / 블록 길이(틱). 없으면 0
+     * @param simple whether the key flag is in the block header / 키 플래그가 블록 헤더에 있는지 여부
+     * @param hasReference whether the group specifies a reference block / 그룹에 참조 블록이 있는지 여부
      * @throws MediaException on damaged data / 손상된 데이터일 때
      */
-    private void readBlock(int start, int end, long duration) throws MediaException {
+    private void readBlock(int start, int end, long duration, boolean simple, boolean hasReference) throws MediaException {
         int[] pos = { start };
         long track = readSize(pos, end);
         if (track < 0 || pos[0] > end - 3) {
+            malformedElement();
             return;
         }
         int rel = (short) Bytes.be16(d, pos[0]);
@@ -761,7 +885,11 @@ public final class WebmFile {
                 t = x;
             }
         }
-        if (t == null || t.type != 2) {
+        if (t == null || t.type != (videoPacketLimit > 0 ? 1 : 2)) {
+            return;
+        }
+        if (videoPacketLimit > 0) {
+            readVideoBlock(t, pos[0], end, rel, flags, duration, simple ? (flags & 0x80) != 0 : !hasReference);
             return;
         }
         if (pendingDiscard != 0) {
@@ -848,5 +976,43 @@ public final class WebmFile {
             t.add(p, sizes[i], time + frameDuration * i, frameDuration);
             p += sizes[i];
         }
+    }
+
+    /**
+     * Adds one bounded video packet with its original presentation timestamp and random access flag.
+     * <p>
+     * 제한을 확인한 영상 패킷과 원래 표시 시각, 임의 접근 플래그를 색인에 추가한다.
+     * @param track owning video track / 소유 영상 트랙
+     * @param start payload start / 페이로드 시작
+     * @param end payload end / 페이로드 끝
+     * @param relative signed block timestamp in ticks / 부호 있는 블록 상대 시각(틱)
+     * @param flags raw block flags / 블록 플래그
+     * @param duration block duration in ticks / 블록 길이(틱)
+     * @param key whether the block is a random access point / 블록이 임의 접근 지점인지 여부
+     * @throws MediaException if the packet is invalid or over budget / 패킷이 잘못되었거나 한도를 초과하면
+     */
+    private void readVideoBlock(Track track, int start, int end, int relative, int flags, long duration, boolean key) throws MediaException {
+        // 각 영상 블록을 하나의 시간 단위로 다룬다.
+        if ((flags & 6) != 0) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "laced WebM video blocks are unsupported");
+        }
+        if (videoPackets >= videoPacketLimit) {
+            throw new MediaException(MediaException.Kind.TOO_LARGE, "too many WebM video packets");
+        }
+        // 덧셈과 나노초 환산 두 단계에서 오버플로를 차단한다.
+        long maxTicks = Long.MAX_VALUE / timecodeScale;
+        if (start == end || (relative > 0 && clusterTime > Long.MAX_VALUE - relative) || duration > maxTicks) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "invalid WebM video block");
+        }
+        long time = clusterTime + relative;
+        if (time > maxTicks || time < -maxTicks) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "WebM video timestamp is out of range");
+        }
+        int packet = track.count;
+        track.add(start, end - start, time * timecodeScale, duration * timecodeScale);
+        if (key) {
+            track.keyFrames.set(packet);
+        }
+        videoPackets++;
     }
 }

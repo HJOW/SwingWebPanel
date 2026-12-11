@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-02-a WebM 영상 패킷 색인 (2026-12-11)
+
+`WebmFile.parseVideoSource`는 기존 EBML 판독기로 영상 트랙의 블록과 타임스탬프를 색인한다. 패킷의 오프셋과 크기를 보관하고 SimpleBlock 키 플래그와 BlockGroup의 ReferenceBlock을 구분한다. 블록에 길이가 없으면 트랙의 DefaultDuration을 반환한다. 오디오 전용 입구는 기존 레이싱과 잘린 꼬리 처리 정책을 사용한다. 영상 입구는 완전한 WebM 리소스를 기준으로 잘린 요소와 시각 오버플로를 거부하고 트랙 수와 패킷 수를 제한한다. 영상 레이싱은 미지원으로 보고한다.
+
+`mvn -B -o -pl browser -am test -Dtest.filter=Webm`에서 JRE 6u45 WebM 시험 17건이 통과했다. `WebmVideoIndexTest`에서 혼합 트랙, 음수 상대 시각, 다른 TimecodeScale, 두 키 플래그 방식, 알려지지 않은 요소 길이, 패킷 제한과 손상 입력을 확인했다. 두 Java 파일의 sourcecheck 결과는 위반 0건이다. 다음은 P34-02-b AV1 복호 모듈이다.
+
 ## P34-01 규격과 검증 범위 (2026-12-11)
 
 | 영역 | 판본과 원본 | 적용 |
