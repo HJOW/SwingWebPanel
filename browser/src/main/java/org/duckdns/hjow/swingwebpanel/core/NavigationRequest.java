@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.util.Collections;
+import java.util.List;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
@@ -128,6 +130,9 @@ public final class NavigationRequest {
      */
     private FrameContext frame;
 
+    /** Active container origins captured before a frame navigation is queued. / 프레임 탐색을 예약하기 전에 복사한 활성 컨테이너 오리진. */
+    private List<Origin> frameAncestors = Collections.emptyList();
+
     /** Object URL entry accepted before the previous document could be unloaded. / 이전 문서가 언로드되기 전에 받아들인 객체 URL 항목. */
     private BlobUrlStore.Entry blobUrlEntry;
 
@@ -180,7 +185,15 @@ public final class NavigationRequest {
      */
     NavigationRequest withFrame(FrameContext value) {
         this.frame = value;
+        this.frameAncestors = Collections.unmodifiableList(value.owner.ancestorOrigins());
         return this;
+    }
+
+    /** Returns the captured origins, empty for a top-level navigation.
+     * 복사해 둔 오리진들을 반환한다. 최상위 탐색이면 빈 목록이다.
+     * @return immutable active container origins / 불변 활성 컨테이너 오리진 목록 */
+    List<Origin> getFrameAncestors() {
+        return frameAncestors;
     }
 
     /** The origin address that the document of this request inherits from the document that created its window, or null. / 이 요청의 문서가 자기 창을 만든 문서에서 물려받는 오리진 주소. 없으면 null. */

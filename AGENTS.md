@@ -1802,7 +1802,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P35-21-c2. `ImageMaps`가 object 비트맵에만 `usemap`을 적용한다. 화면에서 영역 클릭과 탐색, 패딩, 대체 콘텐츠 및 하위 문서 클릭을 검증했다.
 - [ ] P35-22. 응답의 CSP `frame-ancestors`와 `X-Frame-Options`를 프레임과 object의 문서 설치 전에 검사한다(WEB-12, `docs/progress/frames.md`).
   - [x] P35-22-a. `ContentSecurityPolicy`와 `FrameEmbeddingPolicy`가 모든 조상 오리진을 검사한다. 정책 우선순위, 누락·복수 헤더, 잘못된 값 및 불투명 오리진을 JRE 6u45 단위 시험으로 확인했다.
-  - [ ] P35-22-b. `NetworkPageLoader`의 프레임 응답에 정책을 적용한다. 루프백으로 같은·다른 오리진, 다단 중첩, 리디렉션, 캐시, 거부한 원문의 미실행 및 최상위 탐색을 확인한다.
+  - [x] P35-22-b. `NetworkPageLoader`의 프레임 응답에 정책을 적용한다. 루프백으로 같은·다른 오리진, 다단 중첩, 리디렉션, 캐시, 거부한 원문의 미실행 및 최상위 탐색을 확인했다.
   - [ ] P35-22-c. `PageResources`와 `FrameSet`의 object 문서 소비에 같은 정책을 적용한다. 비트맵, 허용 문서, 거부 시 대체 콘텐츠와 오류 이벤트를 검증한다.
 
 ## 중간 실행 목표와 다음 작업 선택

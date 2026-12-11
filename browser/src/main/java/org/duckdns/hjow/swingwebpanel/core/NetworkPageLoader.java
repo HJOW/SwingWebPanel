@@ -8,6 +8,8 @@ import org.duckdns.hjow.swingwebpanel.content.ContentDecision;
 import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.content.error.ErrorPage;
 import org.duckdns.hjow.swingwebpanel.content.error.ErrorPageBuilder;
+import org.duckdns.hjow.swingwebpanel.content.error.ErrorKind;
+import org.duckdns.hjow.swingwebpanel.core.frames.FrameUrls;
 import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlDecoder;
 import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlText;
 import org.duckdns.hjow.swingwebpanel.html.DecodedText;
@@ -17,6 +19,7 @@ import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
+import org.duckdns.hjow.swingwebpanel.net.FrameEmbeddingPolicy;
 import org.duckdns.hjow.swingwebpanel.net.HttpCache;
 import org.duckdns.hjow.swingwebpanel.net.ProgressListener;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
@@ -210,6 +213,16 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         request.getCancelToken().throwIfCancelled();
         if (download[0] != null) {
             throw download[0];
+        }
+        // 최종 응답의 정책은 캐시 응답에도 적용한다. 거부하면 원문과 선행 응답을 파서에 전달하지 않는다.
+        if (frame != null && response.getFailureKind() == FailureKind.NONE
+                && !FrameEmbeddingPolicy.from(response).permits(request.getFrameAncestors())) {
+            if (earlyHints != null) {
+                earlyHints.onCancel();
+            }
+            ErrorPage denied = ErrorPageBuilder.failure(ErrorKind.LOAD_FAILED, response.getFinalUrl(), "Blocked by the document's embedding policy");
+            return PageSnapshot.error(FrameUrls.ABOUT_BLANK, denied.getHtml(), denied.getMimeType(), denied.getStatus())
+                    .withTitle(denied.getHeading());
         }
         if (earlyHints != null) {
             earlyHints.finish(response);

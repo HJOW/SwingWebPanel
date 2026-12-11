@@ -151,6 +151,7 @@ public class EarlyHintsNavigationTest {
             Check.isTrue(server.awaitRequests(2, 10000), "asset requested before the old final response exists");
             panel.setPage(server.url("/replacement"));
             FrameTestSupport.awaitStored(panel, "early", "executed");
+            WorkerTestSupport.awaitPage(panel, server.url("/replacement"));
             Check.equal(2, server.count("/switch.js"), "replacement fetches its own no-store response");
             Check.equal(server.url("/replacement"), panel.getPage(), "only the replacement is confirmed");
         } finally {

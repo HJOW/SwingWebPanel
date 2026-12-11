@@ -18,6 +18,7 @@ import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.render.FramePicture;
 import org.duckdns.hjow.swingwebpanel.render.FrameSource;
 import org.duckdns.hjow.swingwebpanel.render.ImageResource;
@@ -818,6 +819,18 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
             s = s.owner == null ? null : s.owner.owner;
         }
         return out;
+    }
+
+    /** Captures active container origins, including inherited and sandboxed origins.
+     * 상속·샌드박스 오리진을 포함한 활성 컨테이너 오리진을 복사한다.
+     * @return origins from the parent document to the top-level document / 부모 문서부터 최상위 문서까지의 오리진 */
+    List<Origin> ancestorOrigins() {
+        List<Origin> result = new ArrayList<Origin>();
+        // 문서 주소 대신 실제 오리진을 사용하여 샌드박스와 상속을 반영한다.
+        for (FrameSet set = this; set != null; set = set.owner == null ? null : set.owner.owner) {
+            result.add(Origin.of(set.document.getOriginUrl()));
+        }
+        return result;
     }
 
     /**
