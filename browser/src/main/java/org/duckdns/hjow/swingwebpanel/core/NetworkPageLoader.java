@@ -13,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlText;
 import org.duckdns.hjow.swingwebpanel.html.DecodedText;
 import org.duckdns.hjow.swingwebpanel.html.EncodingSniffer;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
@@ -179,7 +180,8 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         FrameContext frame = request.getFrame();
         if (frame != null) {
             req.setPurpose(RequestPurpose.FRAME).setEmbedderOrigin(Origin.of(frame.owner.document.getOriginUrl()))
-                    .setEmbedderPolicy(frame.owner.presentation.embedderPolicy());
+                    .setEmbedderPolicy(frame.owner.presentation.embedderPolicy())
+                    .setContentSecurityPolicy(frame.owner.presentation.contentSecurityPolicy());
         }
         applyPost(req, request.getPost());
         ResponseHandler bodyHandler = new ResponseHandler() {
@@ -220,7 +222,8 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             // CSSOM 6.2.1: 같은 이름의 헤더를 순서대로 적용한 결과는 아직 시트가 없으므로 마지막 값이다.
             String defaultStyle = defaults.isEmpty() ? null : defaults.get(defaults.size() - 1);
             List<HttpLinkPreload> preloads = HttpLinkPreload.parse(response.getHeaders("Link"), loaded.getUrl());
-            loaded = loaded.withHttpPragmas(MetaRefresh.parse(response.getHeader("Refresh"), loaded.getUrl()), defaultStyle, preloads);
+            ContentSecurityPolicy csp = ContentSecurityPolicy.parse(response.getHeaders("Content-Security-Policy"), loaded.getUrl());
+            loaded = loaded.withHttpPragmas(MetaRefresh.parse(response.getHeader("Refresh"), loaded.getUrl()), defaultStyle, preloads, csp);
         }
         // 리디렉션을 거치지 않은 응답만 폼 제출이 만든 페이지로 기억한다. 리디렉션 뒤의 페이지는 일반 GET 페이지이다.
         if (request.getPost() != null && response.getRedirects().isEmpty() && response.getFailureKind() == FailureKind.NONE) {
@@ -243,7 +246,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                 : PageSnapshot.loaded(stored.getUrl(), stored.getContent(), stored.getMimeType(), stored.getBaseUrl(), stored.getStatusCode());
         return page.withEncoding(stored.getEncoding()).withTitle(stored.getTitle()).withPost(stored.getPost())
                 .withCrossOriginPolicy(stored.getCrossOriginPolicy())
-                .withHttpPragmas(stored.getHttpRefresh(), stored.getHttpDefaultStyle(), stored.getHttpPreloads());
+                .withHttpPragmas(stored.getHttpRefresh(), stored.getHttpDefaultStyle(), stored.getHttpPreloads(), stored.getContentSecurityPolicy());
     }
 
     /**

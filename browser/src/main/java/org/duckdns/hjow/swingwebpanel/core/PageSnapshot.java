@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 import java.util.Collections;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.SchemePolicy;
 
@@ -118,6 +119,8 @@ public final class PageSnapshot {
     private final String httpDefaultStyle;
     /** Immutable preload declarations from final HTTP Link fields. / 최종 HTTP Link 필드의 불변 선행 선언. */
     private final List<HttpLinkPreload> httpPreloads;
+    /** Enforced fetch policies from the final HTTP document. / 최종 HTTP 문서의 가져오기 적용 정책. */
+    private final ContentSecurityPolicy contentSecurityPolicy;
 
     /**
      * The form submission that made this page, or null for a page that was loaded by a plain request. It is kept with the history entry so that
@@ -155,7 +158,7 @@ public final class PageSnapshot {
     private PageSnapshot(String url, String content, String mimeType, String baseUrl, PageKind kind, String title,
             int statusCode, PageDocument document) {
         this(url, content, mimeType, baseUrl, kind, title, statusCode, document, DOCUMENT_IDS.incrementAndGet(), "UTF-8", null,
-                CrossOriginPolicy.NONE, null, null, Collections.<HttpLinkPreload>emptyList());
+                CrossOriginPolicy.NONE, null, null, Collections.<HttpLinkPreload>emptyList(), null);
     }
 
     /**
@@ -178,10 +181,11 @@ public final class PageSnapshot {
      * @param refresh    the final response's declarative redirect / 최종 응답의 선언적 이동
      * @param defaultStyle the final response's preferred set name / 최종 응답의 선호 세트 이름
      * @param preloads immutable response preload declarations / 응답의 불변 선행 선언
+     * @param csp the final response's content policy / 최종 응답의 콘텐츠 정책
      */
     private PageSnapshot(String url, String content, String mimeType, String baseUrl, PageKind kind, String title,
             int statusCode, PageDocument document, long documentId, String encoding, PostData post, CrossOriginPolicy policy, MetaRefresh refresh,
-            String defaultStyle, List<HttpLinkPreload> preloads) {
+            String defaultStyle, List<HttpLinkPreload> preloads, ContentSecurityPolicy csp) {
         this.post = post;
         this.documentId = documentId;
         this.encoding = encoding;
@@ -189,6 +193,7 @@ public final class PageSnapshot {
         this.httpRefresh = refresh;
         this.httpDefaultStyle = defaultStyle;
         this.httpPreloads = preloads;
+        this.contentSecurityPolicy = csp;
         this.url = url;
         this.content = content;
         this.mimeType = mimeType;
@@ -264,7 +269,7 @@ public final class PageSnapshot {
      */
     public PageSnapshot withDocument(PageDocument doc) {
         return carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode, doc, documentId, encoding, post, crossOriginPolicy,
-                httpRefresh, httpDefaultStyle, httpPreloads));
+                httpRefresh, httpDefaultStyle, httpPreloads, contentSecurityPolicy));
     }
 
     /**
@@ -277,7 +282,8 @@ public final class PageSnapshot {
      */
     public PageSnapshot withEncoding(String name) {
         return carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode, document, documentId,
-                name == null || name.length() == 0 ? "UTF-8" : name, post, crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads));
+                name == null || name.length() == 0 ? "UTF-8" : name, post, crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads,
+                contentSecurityPolicy));
     }
 
     /**
@@ -301,7 +307,7 @@ public final class PageSnapshot {
      */
     PageSnapshot withCrossOriginPolicy(CrossOriginPolicy policy) {
         return policy == crossOriginPolicy ? this : carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode,
-                document, documentId, encoding, post, policy, httpRefresh, httpDefaultStyle, httpPreloads));
+                document, documentId, encoding, post, policy, httpRefresh, httpDefaultStyle, httpPreloads, contentSecurityPolicy));
     }
 
     /**
@@ -319,11 +325,12 @@ public final class PageSnapshot {
      * @param refresh response redirect or null / 응답의 이동. 없으면 null
      * @param defaultStyle response set name or null / 응답의 세트 이름. 없으면 null
      * @param preloads immutable Link preloads / Link의 불변 선행 요청
+     * @param csp final response Content-Security-Policy or null / 최종 응답 Content-Security-Policy 또는 null
      * @return a new snapshot or this one if unchanged / 새 스냅샷. 변경 사항이 없으면 이 스냅샷 */
-    PageSnapshot withHttpPragmas(MetaRefresh refresh, String defaultStyle, List<HttpLinkPreload> preloads) {
-        return refresh == httpRefresh && defaultStyle == httpDefaultStyle && preloads == httpPreloads ? this
+    PageSnapshot withHttpPragmas(MetaRefresh refresh, String defaultStyle, List<HttpLinkPreload> preloads, ContentSecurityPolicy csp) {
+        return refresh == httpRefresh && defaultStyle == httpDefaultStyle && preloads == httpPreloads && csp == contentSecurityPolicy ? this
                 : carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode,
-                        document, documentId, encoding, post, crossOriginPolicy, refresh, defaultStyle, preloads));
+                        document, documentId, encoding, post, crossOriginPolicy, refresh, defaultStyle, preloads, csp));
     }
 
     /** Returns the response's declarative redirect. / 응답의 선언적 이동을 반환한다.
@@ -344,6 +351,12 @@ public final class PageSnapshot {
         return httpPreloads;
     }
 
+    /** Returns the fetch policies of the final document. / 최종 문서의 가져오기 정책을 반환한다.
+     * @return enforced CSP or null / 적용 CSP 또는 null */
+    ContentSecurityPolicy getContentSecurityPolicy() {
+        return contentSecurityPolicy;
+    }
+
     /**
      * Returns a copy of this snapshot that remembers the form submission that made the page. A history move then shows the stored source
      * instead of sending the form again, and a refresh sends it again only after the user agreed.
@@ -356,7 +369,7 @@ public final class PageSnapshot {
      */
     public PageSnapshot withPost(PostData data) {
         return carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode, document, documentId, encoding, data,
-                crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads));
+                crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads, contentSecurityPolicy));
     }
 
     /**
@@ -379,7 +392,7 @@ public final class PageSnapshot {
      */
     public PageSnapshot withoutDocument() {
         return document == null ? this : carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode, null, documentId, encoding,
-                post, crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads));
+                post, crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads, contentSecurityPolicy));
     }
 
     /**
@@ -392,7 +405,7 @@ public final class PageSnapshot {
      */
     public PageSnapshot withTitle(String newTitle) {
         return carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, newTitle == null ? "" : newTitle, statusCode, document, documentId,
-                encoding, post, crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads));
+                encoding, post, crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads, contentSecurityPolicy));
     }
 
     /**

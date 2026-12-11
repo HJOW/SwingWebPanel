@@ -542,6 +542,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             ResourceRequest rr = new ResourceRequest(url).setMethod(request.getMethod()).setUserAgent(context.userAgent).setExtraHeaders(extra)
                     .setCookies(cookies).setCancelToken(token).setInitiator(initiator)
                     .setBlobUrlEntry(blob)
+                    .setContentSecurityPolicy(context.contentSecurityPolicy)
                     .setEmbedderPolicy(request.getEmbedderPolicy() == null ? context.crossOriginPolicy.getEmbedder() : request.getEmbedderPolicy())
                     .setPurpose(purpose).setSendCredentials(!omit).setIntegrity(request.getIntegrity())
                     .setSameOriginCredentialsOnly(!omit && !include).setCorsAuthorHeaders(corsDeciding(author));

@@ -37,6 +37,7 @@ import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.layout.ReplacedContent;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
@@ -64,6 +65,8 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     private PageLinkPreloads preloads;
     /** The parent embedder policy for frames of this document. / 이 문서의 프레임에 적용할 부모 삽입 정책. */
     private final CrossOriginPolicy.Embedder embedderPolicy;
+    /** Content source policy used for child navigation. / 하위 탐색에 적용할 콘텐츠 소스 정책. */
+    private final ContentSecurityPolicy contentSecurityPolicy;
     /** Parser ownership barrier. / 파서 소유권 장벽. */
     private final CountDownLatch parsed = new CountDownLatch(1);
     /** Resource-driven stylesheet recollection. / 리소스로 인한 스타일시트 재수집 표시. */
@@ -116,6 +119,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     PagePresentation(Document document, PageRequestContext context, ResourceFetcher fetcher, CookieStore cookies, Executor workers) {
         this.document = document;
         embedderPolicy = context.crossOriginPolicy.getEmbedder();
+        contentSecurityPolicy = context.contentSecurityPolicy;
         resources = new PageResources(fetcher, cookies, document.getOriginUrl(), context, workers, this);
         document.setFocusListener(new Runnable() {
             /** Synchronizes focus styles for focus changes from any DOM entry point. / 모든 DOM 진입점에서 바뀐 포커스 스타일을 동기화한다. */
@@ -929,6 +933,13 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
      */
     CrossOriginPolicy.Embedder embedderPolicy() {
         return embedderPolicy;
+    }
+
+    /** Returns the document's policy for child navigation requests.
+     * 하위 탐색 요청에 적용할 문서 정책을 반환한다.
+     * @return enforced CSP or null / 적용 CSP 또는 null */
+    ContentSecurityPolicy contentSecurityPolicy() {
+        return contentSecurityPolicy;
     }
 
     /**

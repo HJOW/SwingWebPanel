@@ -98,11 +98,10 @@ final class PageEarlyHints implements CancelToken.Hook {
      * 최종 응답이 같은 정책으로 소비할 수 있는 준비 작업만 유지한다.
      * @param response completed navigation response / 완료한 탐색 응답 */
     synchronized void finish(ResourceResponse response) {
-        // 다른 삽입 정책이나 CSP로는 이미 시작한 응답의 자격 증명·접근 결정을 이월하지 않는다.
+        // 다른 삽입 정책에서는 이미 시작한 응답의 자격 증명 결정을 이월하지 않는다. CSP는 실제 소비 요청에서 다시 검사한다.
         if (staged != null && (response.getFailureKind() != FailureKind.NONE
                 || !Origin.of(first.getFinalUrl()).isSameOrigin(Origin.of(response.getFinalUrl()))
-                || CrossOriginPolicy.from(first).getEmbedder() != CrossOriginPolicy.from(response).getEmbedder()
-                || !response.getHeaders("Content-Security-Policy").isEmpty())) {
+                || CrossOriginPolicy.from(first).getEmbedder() != CrossOriginPolicy.from(response).getEmbedder())) {
             onCancel();
         }
     }

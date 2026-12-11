@@ -100,7 +100,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @return the snapshot with a document (unchanged if the type has none) / 문서가 붙은 스냅샷(문서가 없는 형식이면 그대로)
      */
     PageSnapshot attachFrame(PageSnapshot snapshot, NavigationRequest request, PageEarlyHints early) {
-        return attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()), services, request, early);
+        return attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot), services, request, early);
     }
 
     /**
@@ -115,7 +115,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @return the snapshot with a document / 문서가 붙은 스냅샷
      */
     PageSnapshot attachInitial(PageSnapshot snapshot, NavigationRequest request) {
-        return attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()), services, request, null);
+        return attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot), services, request, null);
     }
 
     /**
@@ -150,7 +150,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
             if (bound != null && snapshot != null) {
                 bound.session.applyOpenerPolicy(request, snapshot);
             }
-            PageSnapshot result = attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()),
+            PageSnapshot result = attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot),
                     bound, request, early);
             if (request.getCancelToken().isCancelled()) {
                 result.dispose();
@@ -217,7 +217,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @return the snapshot with a document, or the same snapshot if its type is not handled / 문서가 붙은 스냅샷. 처리하지 않는 형식이면 같은 스냅샷
      */
     static PageSnapshot attach(PageSnapshot snapshot, boolean scripting) {
-        return attach(snapshot, scripting, new PageRequestContext(null, snapshot.getCrossOriginPolicy()), null, null, null);
+        return attach(snapshot, scripting, new PageRequestContext(null, snapshot), null, null, null);
     }
 
     /**

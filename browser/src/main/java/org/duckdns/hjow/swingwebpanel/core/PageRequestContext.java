@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
 import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 
@@ -20,6 +21,8 @@ final class PageRequestContext {
     final boolean force;
     /** The policies of the document issuing subresource requests. / 하위 리소스를 요청하는 문서의 정책. */
     final CrossOriginPolicy crossOriginPolicy;
+    /** Enforced fetch policies of the requesting document. / 하위 리소스를 요청하는 문서의 가져오기 적용 정책. */
+    final ContentSecurityPolicy contentSecurityPolicy;
     /** Captured bytes for the generated document of a media object. / 미디어 객체의 생성 문서에 확보한 바이트. */
     final BlobUrlStore.Entry documentMedia;
 
@@ -41,10 +44,26 @@ final class PageRequestContext {
      * @param policy the parsed response policy / 응답에서 읽은 정책
      */
     PageRequestContext(NavigationRequest request, CrossOriginPolicy policy) {
+        this(request, policy, null);
+    }
+
+    /** Captures the finalized document's resource settings. / 확정한 문서의 리소스 설정을 복사한다.
+     * @param request navigation settings or null / 이동 설정 또는 null
+     * @param snapshot page with final response headers / 최종 응답 헤더가 있는 페이지 */
+    PageRequestContext(NavigationRequest request, PageSnapshot snapshot) {
+        this(request, snapshot.getCrossOriginPolicy(), snapshot.getContentSecurityPolicy());
+    }
+
+    /** Copies navigation data and both response policy types. / 이동 자료와 두 종류의 응답 정책을 복사한다.
+     * @param request navigation settings or null / 이동 설정 또는 null
+     * @param policy the parsed cross-origin policy / 파싱한 교차 오리진 정책
+     * @param csp enforced content policy or null / 콘텐츠 적용 정책 또는 null */
+    private PageRequestContext(NavigationRequest request, CrossOriginPolicy policy, ContentSecurityPolicy csp) {
         userAgent = request == null ? BrowserSession.DEFAULT_USER_AGENT : request.getUserAgent();
         headers = request == null ? new RequestHeaders() : request.getHeaders().copy();
         force = request != null && request.isForce();
         crossOriginPolicy = policy;
+        contentSecurityPolicy = csp;
         BlobUrlStore.Entry entry = request == null ? null : request.getBlobUrlEntry();
         ContentKind kind = entry == null ? null : ContentClassifier.kindOfMime(entry.getMimeType());
         documentMedia = kind == ContentKind.IMAGE || kind == ContentKind.AUDIO || kind == ContentKind.VIDEO ? entry : null;

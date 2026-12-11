@@ -422,6 +422,153 @@ public class EarlyHintsNavigationTest {
         }
     }
 
+    /** Keeps valid early CSS while applying the final document's policy to every consumer.
+     * 유효한 이른 CSS는 유지하고 모든 소비에는 최종 문서 정책을 적용한다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testFinalContentPolicyKeepsOnlyAllowedStylesheetResponse() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        final TestHttpServer cross = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/allowed.css", TestHttpServer.Response.ok("text/css", "#probe{width:119px}").header("Cache-Control", "no-store"));
+            cross.routeFixed("/blocked.css", TestHttpServer.Response.ok("text/css", "#probe{width:292px}").header("Cache-Control", "no-store"));
+            cross.routeFixed("/normal.css", TestHttpServer.Response.ok("text/css", "#probe{width:313px}").header("Cache-Control", "no-store"));
+            cross.start();
+            server.route("/css", new TestHttpServer.Handler() {
+                /** Starts two early fetches and allows only same-origin styles in the final document.
+                 * 두 선행 요청을 시작하며 최종 문서에는 같은 오리진 스타일만 허용한다.
+                 * @param request main navigation / 주 탐색
+                 * @return final document and policy / 최종 문서와 정책
+                 * @throws Exception if sending or waiting fails / 전송이나 대기에 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    String blocked = cross.url("/blocked.css");
+                    request.sendInformational("103 Early Hints", "Link: </allowed.css>; rel=preload; as=style",
+                            "Link: <" + blocked + ">; rel=preload; as=style");
+                    if (!server.awaitRequests(2, 10000) || !cross.awaitRequests(1, 10000)) {
+                        return new TestHttpServer.Response(500);
+                    }
+                    return TestHttpServer.Response.html("<link rel=stylesheet href=/allowed.css><link rel=stylesheet href='" + blocked
+                            + "'><link rel=stylesheet href='" + cross.url("/normal.css") + "'><div id=probe></div>"
+                            + "<script>sessionStorage.setItem('width',getComputedStyle(document.getElementById('probe')).width)</script>")
+                            .header("Content-Security-Policy", "style-src 'self'");
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/css"));
+            FrameTestSupport.awaitStored(panel, "width", "119px");
+            Check.equal(1, server.count("/allowed.css"), "allowed no-store CSS is not fetched again");
+            Check.equal(1, cross.count("/blocked.css"), "retained early response is not visible or requested again");
+            Check.equal(0, cross.count("/normal.css"), "ordinary CSS load obeys the final policy before connecting");
+        } finally {
+            panel.dispose();
+            server.stop();
+            cross.stop();
+        }
+    }
+
+    /** Checks both URLs of a previously allowed response under the final policy.
+     * 앞서 허용한 응답의 최초 주소와 최종 주소를 확정 정책으로 검사한다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testFinalContentPolicyChecksRedirectedPreloadAddress() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        final TestHttpServer cross = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            cross.routeFixed("/redirected.css", TestHttpServer.Response.ok("text/css", "#probe{width:213px}").header("Cache-Control", "no-store"));
+            cross.start();
+            server.routeFixed("/jump.css", TestHttpServer.Response.redirect(302, cross.url("/redirected.css")));
+            server.routeFixed("/allowed.css", TestHttpServer.Response.ok("text/css", "#probe{width:99px}"));
+            server.route("/redirect-policy", new TestHttpServer.Handler() {
+                /** Waits for the cross-origin early hop before sending a restrictive final policy.
+                 * 교차 오리진 선행 구간을 기다린 뒤 제한하는 최종 정책을 보낸다.
+                 * @param request main navigation / 주 탐색
+                 * @return final document and its policy / 최종 문서와 정책
+                 * @throws Exception if sending or waiting fails / 전송이나 대기에 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    request.sendInformational("103 Early Hints", "Link: </jump.css>; rel=preload; as=style");
+                    if (!cross.awaitRequests(1, 10000)) {
+                        return new TestHttpServer.Response(500);
+                    }
+                    return TestHttpServer.Response.html("<link rel=stylesheet href=/allowed.css><link rel=stylesheet href=/jump.css>"
+                            + "<div id=probe></div><script>sessionStorage.setItem('width',getComputedStyle(document.getElementById('probe')).width)</script>")
+                            .header("Content-Security-Policy", "style-src 'self'");
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/redirect-policy"));
+            FrameTestSupport.awaitStored(panel, "width", "99px");
+            Check.equal(1, server.count("/jump.css"), "the consumer checks the known redirect without requesting it again");
+            Check.equal(1, cross.count("/redirected.css"), "only the early request reached this host");
+        } finally {
+            panel.dispose();
+            server.stop();
+            cross.stop();
+        }
+    }
+
+    /** Checks CSP for an early Fetch response and ordinary Fetch and image requests.
+     * 이른 Fetch 응답과 일반 Fetch·이미지 요청의 CSP를 확인한다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testFinalContentPolicyRejectsEarlyAndOrdinaryFetch() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/early-data", TestHttpServer.Response.ok("text/plain", "early").header("Cache-Control", "no-store"));
+            server.routeFixed("/ordinary", TestHttpServer.Response.ok("text/plain", "ordinary"));
+            server.routeFixed("/ordinary-image", TestHttpServer.Response.ok("image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg'/>"));
+            server.route("/fetch-policy", new TestHttpServer.Handler() {
+                /** Makes a matching early response available under a later stricter policy.
+                 * 나중에 더 제한하는 정책에서 일치 선행 응답을 받게 한다.
+                 * @param request main navigation / 주 탐색
+                 * @return document and policy / 문서와 정책
+                 * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    request.sendInformational("103 Early Hints", "Link: </early-data>; rel=preload; as=fetch; crossorigin");
+                    if (!server.awaitRequests(2, 10000)) {
+                        return new TestHttpServer.Response(500);
+                    }
+                    return TestHttpServer.Response.html("<script>function check(url,key){fetch(url).then(function(){"
+                            + "sessionStorage.setItem(key,'resolved')},function(e){sessionStorage.setItem(key,e.name)}); }"
+                            + "check('/early-data','earlyFetch');check('/ordinary','ordinaryFetch');</script>"
+                            + "<img src=/ordinary-image onerror=\"sessionStorage.setItem('ordinaryImage','blocked')\">")
+                            .header("Content-Security-Policy", "connect-src 'none'; img-src 'none'");
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/fetch-policy"));
+            FrameTestSupport.awaitStored(panel, "earlyFetch", "TypeError");
+            FrameTestSupport.awaitStored(panel, "ordinaryFetch", "TypeError");
+            FrameTestSupport.awaitStored(panel, "ordinaryImage", "blocked");
+            Check.equal(1, server.count("/early-data"), "the final document cannot access the early response");
+            Check.equal(0, server.count("/ordinary"), "the ordinary fetch is blocked before touching the network");
+            Check.equal(0, server.count("/ordinary-image"), "the ordinary image is blocked before touching the network");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** A parent policy checks the frame address before any child request or hint can start.
+     * 자식 요청 또는 힌트를 시작하기 전에 부모 정책으로 프레임 주소를 확인한다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testFinalContentPolicyBlocksFrameBeforeRequest() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/parent-policy", TestHttpServer.Response.html("<iframe src=/blocked-frame></iframe>"
+                    + "<script>onload=function(){sessionStorage.setItem('loadComplete','ready')}</script>")
+                    .header("Content-Security-Policy", "frame-src 'none'"));
+            server.routeFixed("/blocked-frame", TestHttpServer.Response.html("this should not be requested"));
+            server.start();
+            panel.setPage(server.url("/parent-policy"));
+            FrameTestSupport.awaitStored(panel, "loadComplete", "ready");
+            Check.equal(0, server.count("/blocked-frame"), "the frame never reaches the network");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Registers a no-store script so the HTTP cache cannot conceal duplicate requests.
      * HTTP 캐시가 중복 요청을 숨기지 못하도록 no-store 스크립트를 등록한다.
      * @param server loopback server / 루프백 서버

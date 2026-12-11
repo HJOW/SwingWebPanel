@@ -1517,6 +1517,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 .setPurpose(cors == null ? RequestPurpose.SCRIPT : RequestPurpose.SCRIPT_CORS)
                 .setSameOriginCredentialsOnly(cors != null && !credentials)
                 .setIntegrity(integrity)
+                .setContentSecurityPolicy(documentRequest ? context.contentSecurityPolicy : null)
+                .setCspMetadata(null, true)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
         ResourceResponse response = documentRequest ? presentation.consumePreload(request) : null;
         if (response == null) {
@@ -1596,6 +1598,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 .setPurpose(workerEntry ? RequestPurpose.WORKER_MODULE : RequestPurpose.MODULE)
                 .setSendCredentials(credentials != Credentials.OMIT).setSameOriginCredentialsOnly(credentials == Credentials.SAME_ORIGIN)
                 .setIntegrity(integrity)
+                .setContentSecurityPolicy(context.contentSecurityPolicy)
+                .setCspMetadata(null, true)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
         ResourceResponse response = workerEntry ? null : presentation.consumePreload(request);
         if (response == null) {

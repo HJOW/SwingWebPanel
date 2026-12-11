@@ -22,6 +22,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -633,6 +634,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
         return new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
                 .setCookies(cookies).setCancelToken(cancel).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
                 .setBlobUrlScope(blobUrls).setEmbedderPolicy(context.crossOriginPolicy.getEmbedder()).setPurpose(purpose)
+                .setContentSecurityPolicy(context.contentSecurityPolicy)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
     }
 
@@ -691,7 +693,17 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
      * @return response or null / 응답 또는 null
      * @throws IOException if awaiting the request fails / 요청 대기가 실패하면 */
     ResourceResponse consumePreload(ResourceRequest request, boolean startPending) throws IOException {
-        return preloads.consume(request, startPending);
+        ContentSecurityPolicy policy = request.getContentSecurityPolicy();
+        // 대상이 명시적으로 거부되면 선행 응답을 기다리거나 소비하지 않는다.
+        if (policy != null && !policy.permits(request, request.getUrl(), false)) {
+            return ResourceResponse.failure(request.getUrl(), FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, "Blocked by Content Security Policy");
+        }
+        ResourceResponse response = preloads.consume(request, startPending);
+        // 앞선 정책의 리디렉션 거부는 실제 소비 요청에 적용될 정책으로 다시 판정할 수 있게 한다.
+        if (response == null || response.getFailureKind() == FailureKind.BLOCKED_CONTENT_SECURITY_POLICY) {
+            return null;
+        }
+        return policy == null ? response : policy.checkResponse(request, response);
     }
 
     /** Starts a typed preload without registering it as a required resource. / 필수 리소스로 등록하지 않고 목적이 있는 선행 요청을 시작한다.
@@ -872,12 +884,8 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
                     boolean success = false;
                     try {
                         boolean credentialed = "use-credentials".equals(cors);
-                        ResourceRequest request = new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
-                                .setCookies(cookies).setCancelToken(cancel).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
-                                .setEmbedderPolicy(context.crossOriginPolicy.getEmbedder())
-                                .setPurpose(cors == null ? RequestPurpose.PREFETCH : RequestPurpose.PREFETCH_CORS)
-                                .setSameOriginCredentialsOnly(!credentialed)
-                                .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
+                        ResourceRequest request = pageRequest(url, cors == null ? RequestPurpose.PREFETCH : RequestPurpose.PREFETCH_CORS)
+                                .setSameOriginCredentialsOnly(!credentialed);
                         ResourceResponse response = fetcher.fetch(request);
                         success = response.getFailureKind() == FailureKind.NONE && (cors == null || corsGranted(response, credentialed));
                     } finally {
@@ -930,13 +938,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
                 String mime = null;
                 String error = null;
                 try {
-                    ResourceRequest request = new ResourceRequest(absoluteUrl).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
-                            .setCookies(cookies).setCancelToken(token).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
-                            .setBlobUrlScope(blobUrls)
-                            .setBlobUrlEntry(context.documentMedia)
-                            .setEmbedderPolicy(context.crossOriginPolicy.getEmbedder())
-                            .setPurpose(RequestPurpose.AUDIO)
-                            .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
+                    ResourceRequest request = pageRequest(absoluteUrl, RequestPurpose.AUDIO).setCancelToken(token).setBlobUrlEntry(context.documentMedia);
                     // 받는 쪽이 진행 상황도 원하면 전송 중에 도착한 바이트 수를 알려 준다(취소되었거나 페이지가 닫혔으면 알리지 않는다).
                     if (callback instanceof MediaRequestSource.ProgressCallback) {
                         final MediaRequestSource.ProgressCallback watcher = (MediaRequestSource.ProgressCallback) callback;
