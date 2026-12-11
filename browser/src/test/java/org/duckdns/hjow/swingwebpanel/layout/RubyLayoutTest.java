@@ -368,13 +368,48 @@ public final class RubyLayoutTest {
     public void testParallelWrapWithJoinedColumn() {
         LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;width:76px'><ruby>"
                 + "<rb id='base' style='white-space:normal'>alpha bravo</rb><rt style='white-space:normal;font-size:12px'>read word</rt>"
-                + "<rb id='next'>Z</rb><rt id='reading'>Z</rt></ruby></div>", 300);
+                + "<rb id='next'>Z</rb><rt id='reading'>z</rt></ruby></div>", 300);
         List<LayoutBox> bases = result.getBoxes(LayoutTestSupport.box(result, "base").getNode());
         LayoutBox next = LayoutTestSupport.box(result, "next");
         Check.equal(2, bases.size(), "the first column can split inside its base and annotation");
         Check.same(next.getParent().getParent(), bases.get(1).getParent().getParent(), "the base remains with the end of the previous column");
         Check.isTrue(next.getX() > bases.get(1).getX(), "the next base follows the end fragment");
         Check.same(next.getParent(), LayoutTestSupport.box(result, "reading").getParent(), "the next base keeps its reading");
+    }
+
+    /** Checks that hiding preserves pairing and compares the source before CSS text processing. 숨김이 대응을 보존하고 CSS 텍스트 처리 전 원문을 비교하는지 확인한다. */
+    public void testCollapsedAndIdenticalAnnotations() {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace'><ruby>"
+                + "<rb id='kana'><span>り</span></rb><rb id='collapse-base'>A</rb><rb id='hidden-base'>B</rb>"
+                + "<rb id='transformed' style='text-transform:uppercase'>abc</rb><rb id='spaced'>word </rb>"
+                + "<rt id='same' style='font-size:100px'><em>り</em></rt>"
+                + "<rt id='collapsed' style='visibility:collapse;font-size:100px'>large reading</rt>"
+                + "<rt id='hidden' style='visibility:hidden'>invisible but wide</rt>"
+                + "<rt id='uppercase'>ABC</rt><rt id='unspaced'>word</rt></ruby></div>", 450);
+        Document doc = result.getRoot().getNode().getOwnerDocument();
+        Check.equal("り", doc.getElementById("same").getTextContent(), "the hidden annotation remains in the DOM");
+        Check.isTrue(result.getBoxes(doc.getElementById("same")).isEmpty(), "an exact source match has no layout box");
+        Check.isTrue(result.getBoxes(doc.getElementById("collapsed")).isEmpty(), "visibility collapse has no layout box");
+        LayoutBox kana = LayoutTestSupport.box(result, "kana");
+        LayoutBox after = LayoutTestSupport.box(result, "collapse-base");
+        LayoutBox regular = LayoutTestSupport.box(result, "hidden-base");
+        Check.near(kana.getX() + kana.getWidth(), after.getX(), 0.01, "the matching annotation adds no width");
+        LayoutBox hidden = LayoutTestSupport.box(result, "hidden");
+        paired(regular, hidden);
+        Check.isTrue(hidden.getWidth() > regular.getWidth(), "visibility hidden still affects layout");
+        paired(LayoutTestSupport.box(result, "transformed"), LayoutTestSupport.box(result, "uppercase"));
+        paired(LayoutTestSupport.box(result, "spaced"), LayoutTestSupport.box(result, "unspaced"));
+    }
+
+    /** Checks that a hidden spanning annotation does not prevent column wrapping. 숨긴 걸친 주석이 열 사이의 줄바꿈을 막지 않는지 확인한다. */
+    public void testHiddenSpanningAnnotationReleasesColumns() {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font-size:20px;width:25px'>"
+                + "<ruby><rbc><rb id='first'>屋</rb><rb id='second'>内</rb></rbc><rtc id='same'>屋内</rtc></ruby></div>", 250);
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox second = LayoutTestSupport.box(result, "second");
+        Node source = result.getRoot().getNode().getOwnerDocument().getElementById("same").getFirstChild();
+        Check.isTrue(result.getBoxes(source).isEmpty(), "the matching spanning annotation is hidden");
+        Check.isTrue(first.getParent().getParent() != second.getParent().getParent(), "the hidden span no longer binds its bases");
     }
 
     /**

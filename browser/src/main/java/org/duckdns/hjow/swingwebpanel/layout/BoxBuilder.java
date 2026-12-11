@@ -1168,7 +1168,7 @@ final class BoxBuilder {
         // 대응 위치에 실제 단위가 있는 열만 상자를 만든다. 명시적 빈 요소는 상자를 갖는다.
         for (int i = 0; i < count; i++) {
             RubyPairing.Unit unit = level.at(segment.columns.get(first + i));
-            if (unit == null) {
+            if (unit == null || unit.hidden) {
                 continue;
             }
             Element element = unit.element;

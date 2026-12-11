@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
+import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
@@ -28,6 +30,8 @@ final class RubyPairing {
         final int start;
         /** End offset within the last source text node, or -1 to keep it in full. 마지막 원본 텍스트 노드 안에서의 끝 위치. 전체를 쓰면 -1. */
         final int end;
+        /** Whether this annotation remains paired but contributes no layout box. 대응은 유지하지만 배치 상자가 없는 주석인지 여부. */
+        boolean hidden;
 
         /**
          * Records a box without modifying its source nodes. 원본 노드를 변경하지 않고 상자를 기록한다.
@@ -66,6 +70,28 @@ final class RubyPairing {
         String text(int index) {
             String data = ((Text) nodes.get(index)).getData();
             return data.substring(index == 0 ? start : 0, index == nodes.size() - 1 && end >= 0 ? end : data.length());
+        }
+
+        /**
+         * Gets the unit's original text without applying text transformation or whitespace processing.
+         * 텍스트 변환과 공백 처리 전의 원본 단위 문자열을 구한다.
+         * @return the source text of the explicit or anonymous unit / 명시적 또는 익명 단위의 원본 텍스트
+         */
+        String rawText() {
+            if (element != null) {
+                return element.getTextContent();
+            }
+            StringBuilder raw = new StringBuilder();
+            // 익명 단위는 원문 노드 전체가 아닌 실제로 대응에 포함된 텍스트 범위만 읽는다.
+            for (int i = 0; i < nodes.size(); i++) {
+                Node node = nodes.get(i);
+                if (node instanceof Text) {
+                    raw.append(text(i));
+                } else if (node instanceof Element) {
+                    raw.append(node.getTextContent());
+                }
+            }
+            return raw.toString();
         }
 
         /**
@@ -175,13 +201,12 @@ final class RubyPairing {
             bases = new Level(owner);
         }
 
-        /** Pads missing bases and records whether an anonymous annotation spans the segment. 빠진 기반을 채우고 세그먼트에 걸치는 익명 주석이 있는지 기록한다. */
+        /** Pairs units and their whitespace by ordinal, including columns with a missing base. 빠진 기반이 있는 열도 포함해 단위와 공백을 차례로 대응시킨다. */
         void pair() {
             int count = bases.units.size();
             // 기반보다 주석이 많을 때 대응할 수 있도록 가장 긴 수준의 길이까지 확보한다.
             for (Level level : levels) {
                 count = Math.max(count, level.units.size());
-                spans |= level.spans();
             }
             // 대응 열 사이에 어느 수준이라도 공백이 있으면 별도 열로 만들며 일반 단위의 순서는 그대로 둔다.
             for (int i = 0; i < count; i++) {
@@ -300,10 +325,47 @@ final class RubyPairing {
      * @param result destination / 결과 목록
      * @param segment the current segment / 현재 세그먼트
      */
-    private static void append(List<Segment> result, Segment segment) {
+    private void append(List<Segment> result, Segment segment) {
         segment.pair();
         if (!segment.columns.isEmpty()) {
+            hideAnnotations(segment);
             result.add(segment);
+        }
+    }
+
+    /**
+     * Marks identical and collapsed annotations after pairing so that their original slots remain occupied.
+     * 대응을 마친 뒤 일치하는 주석과 collapse 주석을 표시하여 원래 대응 자리를 유지한다.
+     * @param segment the paired segment / 대응을 마친 세그먼트
+     */
+    private void hideAnnotations(Segment segment) {
+        String spanningText = null;
+        // 별도 주석 수준마다 대응을 유지한 채 배치에 참여할 상자를 결정한다.
+        for (Level level : segment.levels) {
+            boolean spans = level.spans();
+            if (spans && spanningText == null) {
+                StringBuilder text = new StringBuilder();
+                // 걸친 주석은 자신이 덮는 기반 수준 전체와 비교한다.
+                for (Column column : segment.columns) {
+                    Unit base = segment.bases.at(column);
+                    if (base != null) {
+                        text.append(base.rawText());
+                    }
+                }
+                spanningText = text.toString();
+            }
+            // 개별 주석은 자기 순서의 기반과만 비교하고 건너뛴 자리도 순서에 포함한다.
+            for (int i = 0; i < level.units.size(); i++) {
+                Unit unit = level.units.get(i);
+                ComputedStyle style = styles.getStyle(unit.element == null ? unit.container : unit.element);
+                if ("collapse".equals(Css.kw(style, Prop.VISIBILITY))) {
+                    unit.hidden = true;
+                } else {
+                    String base = spans ? spanningText : i < segment.bases.units.size() ? segment.bases.units.get(i).rawText() : "";
+                    unit.hidden = base.equals(unit.rawText());
+                }
+                segment.spans |= spans && !unit.hidden;
+            }
         }
     }
 
