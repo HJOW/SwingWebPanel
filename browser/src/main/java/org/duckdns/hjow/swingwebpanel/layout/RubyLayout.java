@@ -18,6 +18,8 @@ final class RubyLayout {
     private final LayoutBox[][] rows;
     /** The index of the base row in layout order. 배치 순서에서 기반 수준의 위치. */
     private final int baseRow;
+    /** Maps each level in source order to its row in visual order. 원본 수준 순서를 배치 수준 위치로 대응시킨다. */
+    private final int[] levelOrder;
     /** The last base box, if it may lose whitespace when the surrounding line ends. 주변 줄 끝에서 공백이 사라질 수 있는 마지막 기반 상자. */
     private final LayoutBox trailingBase;
     /** The style directly containing that base's last collapsible space, if present. 마지막 접히는 기반 공백을 직접 포함하는 상자의 스타일. 공백이 없으면 null. */
@@ -60,12 +62,15 @@ final class RubyLayout {
         }
         baseRow = overCount;
         this.rows = new LayoutBox[rows.size()][];
+        levelOrder = new int[rows.size()];
+        levelOrder[0] = baseRow;
         this.rows[baseRow] = rows.get(0);
         int over = baseRow - 1;
         int below = baseRow + 1;
         // 같은 쪽에 놓이는 수준은 기반에서 바깥쪽으로 차례로 쌓는다.
         for (int i = 1; i < rows.size(); i++) {
-            this.rows[under[i] ? below++ : over--] = rows.get(i);
+            levelOrder[i] = under[i] ? below++ : over--;
+            this.rows[levelOrder[i]] = rows.get(i);
         }
         LayoutBox[] bases = this.rows[baseRow];
         ComputedStyle lastStyle = null;
@@ -185,6 +190,102 @@ final class RubyLayout {
             return false;
         }
         return value != null && value.isKeyword(keyword);
+    }
+
+    /**
+     * Splits one plain-text ruby column where all populated levels have an internal soft break.
+     * 내용이 있는 모든 수준에 소프트 줄바꿈 기회가 있을 때 단일 텍스트 루비 열을 나눈다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param original the unbroken column / 줄을 나누기 전의 열
+     * @param available available inline space / 사용 가능한 인라인 너비
+     * @param fullWidth the unbroken column's width / 줄을 나누기 전의 열 너비
+     * @return the paired fragments, or null if any level cannot wrap / 대응한 조각. 나눌 수 없는 수준이 있으면 null
+     */
+    List<LayoutBox> fragments(BlockLayouter layouter, LayoutBox original, double available, double fullWidth) {
+        if (whitespace || rows.length < 2 || rows[baseRow].length != 1 || rows[baseRow][0] == null) {
+            return null;
+        }
+        int count = Integer.MAX_VALUE;
+        int[][] cuts = new int[rows.length][];
+        // 모든 수준에서 같은 비율의 길이로 줄을 재고 부족하면 더 좁은 곳에서 소프트 줄바꿈 기회를 찾는다.
+        for (int i = 0; i < rows.length; i++) {
+            LayoutBox box = rows[i][0];
+            if (box == null) {
+                continue;
+            }
+            if (box.orthRoot || box.items == null || box.items.size() != 1 || box.items.get(0).kind != InlineItem.Kind.TEXT) {
+                return null;
+            }
+            double room = Math.max(0, layouter.contentMax(box) * available / fullWidth);
+            cuts[i] = layouter.inline.rubyTextCuts(box, room);
+            if (cuts[i].length == 0 && room > 0) {
+                cuts[i] = layouter.inline.rubyTextCuts(box, 0);
+            }
+            if (cuts[i].length == 0) {
+                return null;
+            }
+            count = Math.min(count, cuts[i].length + 1);
+        }
+        List<LayoutBox> fragments = new ArrayList<LayoutBox>(count);
+        boolean[] under = new boolean[rows.length];
+        // 기존 주석 수준의 상대적인 방향을 조각에 전달한다.
+        for (int i = 1; i < rows.length; i++) {
+            under[i] = levelOrder[i] > baseRow;
+        }
+        // 줄바꿈 기회가 가장 적은 수준에 조각 수를 맞추고 각 수준의 길이를 고르게 나눈다.
+        for (int part = 0; part < count; part++) {
+            List<LayoutBox[]> fragmentRows = new ArrayList<LayoutBox[]>(rows.length);
+            // 새 조각을 만들 때 기반과 주석의 원본 순서와 노드를 보존한다.
+            for (int row : levelOrder) {
+                LayoutBox box = rows[row][0];
+                LayoutBox fragment = box == null ? null : textFragment(box, cuts[row], part, count);
+                fragmentRows.add(new LayoutBox[] { fragment });
+            }
+            LayoutBox group = fragmentBox(original);
+            group.ruby = new RubyLayout(group, fragmentRows, under, false, false, baseLevel, baseLevelStyle);
+            fragments.add(group);
+        }
+        return fragments;
+    }
+
+    /**
+     * Copies box properties used by ruby layout before computing a fragment's geometry.
+     * 조각의 기하를 구하기 전에 루비 배치가 사용하는 상자 속성을 복사한다.
+     * @param original the unsplit box / 나누기 전의 상자
+     * @return an empty box with the same source and style / 같은 원본과 스타일을 가진 빈 상자
+     */
+    private static LayoutBox fragmentBox(LayoutBox original) {
+        LayoutBox box = new LayoutBox(original.type, original.node, original.style);
+        box.frame = original.frame;
+        box.parentFrame = original.parentFrame;
+        box.inlineLevel = original.inlineLevel;
+        box.rubyAnnotation = original.rubyAnnotation;
+        box.bfcRoot = original.bfcRoot;
+        box.decoration = original.decoration;
+        box.posKind = original.posKind;
+        box.hasZ = original.hasZ;
+        box.zIndex = original.zIndex;
+        return box;
+    }
+
+    /**
+     * Copies a slice of one text item, using offsets relative to the original DOM text.
+     * 원본 DOM 텍스트의 오프셋을 유지하여 텍스트 항목 일부를 복사한다.
+     * @param original the unit before splitting / 분리 전 단위 상자
+     * @param cuts soft break offsets / 소프트 줄바꿈 오프셋
+     * @param part index of this fragment / 이 조각의 순서
+     * @param count total number of fragments / 전체 조각 수
+     * @return the unit for this line / 이 줄의 단위 상자
+     */
+    private static LayoutBox textFragment(LayoutBox original, int[] cuts, int part, int count) {
+        InlineItem source = original.items.get(0);
+        int start = part == 0 ? 0 : cuts[(int) (part * (cuts.length + 1L) / count) - 1];
+        int end = part + 1 == count ? source.text.length() : cuts[(int) ((part + 1) * (cuts.length + 1L) / count) - 1];
+        InlineItem item = InlineItem.text(source.text.substring(start, end), source.node, source.style, source.owner, source.decoration);
+        item.srcOffset = source.srcOffset + start;
+        LayoutBox box = fragmentBox(original);
+        box.items = java.util.Collections.singletonList(item);
+        return box;
     }
 
     /**

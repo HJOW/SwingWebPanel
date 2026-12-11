@@ -355,6 +355,27 @@ final class InlineLayouter {
     }
 
     /**
+     * Reads soft line ends of a ruby unit containing a single source text item. 원본 텍스트 항목 하나를 가진 루비 단위의 소프트 줄 끝을 읽는다.
+     * @param box the ruby base or annotation / 루비 기반 또는 주석
+     * @param available inline width for the probe / 탐색에 사용할 인라인 너비
+     * @return source offsets allowing an internal wrap / 내부 줄바꿈을 허용하는 원본 오프셋
+     */
+    int[] rubyTextCuts(LayoutBox box, double available) {
+        Flow flow = new Flow(box, box.items, null, available, true, false, 0, 0);
+        flow.rubyTextCuts = new ArrayList<Integer>();
+        flow.run();
+        if (flow.rubyForcedBreak) {
+            return new int[0];
+        }
+        int[] cuts = new int[flow.rubyTextCuts.size()];
+        // 실제 줄 끝에서 얻은 원본 위치를 배열로 옮긴다.
+        for (int i = 0; i < cuts.length; i++) {
+            cuts[i] = flow.rubyTextCuts.get(i).intValue();
+        }
+        return cuts;
+    }
+
+    /**
      * Returns the style of the strut of the first line of a container whose <code>::first-line</code> applies: the style of the
      * container with the first-line style laid over it (the line height and the font of the first line).
      * <p>
@@ -576,6 +597,10 @@ final class InlineLayouter {
         final boolean probe;
         /** {index of the item, offset in its raw text (-1: the whole item)} where the first line ended, set by the probe, else null. 첫 줄이 끝난 {항목 위치, 원문 안의 위치(-1: 항목 전체)}. 탐색이 정하며 아니면 null. */
         int[] probeEnd;
+        /** Internal source offsets collected while measuring a plain-text ruby unit, or null for normal layout. 텍스트 루비 단위를 잴 때 모은 내부 원본 위치. 일반 배치에서는 null. */
+        List<Integer> rubyTextCuts;
+        /** Whether a forced break prevents using this unit's soft break positions. 강제 줄바꿈 때문에 이 단위의 소프트 줄바꿈 위치를 사용할 수 없는지 여부. */
+        boolean rubyForcedBreak;
         /** The style of the strut of the first line when <code>::first-line</code> applies, else null. <code>::first-line</code> 이 적용될 때 첫 줄의 strut 스타일. 아니면 null. */
         final ComputedStyle firstStrut;
         /** True if no soft wrap opportunity exists before and after an <code>img</code> (the table cell width quirk of quirks mode, Quirks Mode Standard 3.8). 이미지 앞뒤에 줄바꿈 기회가 없으면 true(호환 모드의 표 셀 너비 quirk, 호환 모드 표준 3.8). */
@@ -1284,26 +1309,12 @@ final class InlineLayouter {
                 if (!glued && !s.joinRubyBefore) {
                     flushUnit();
                 }
-                Piece a = new Piece();
-                a.kind = InlineItem.Kind.ATOMIC;
-                a.seg = s;
-                a.box = s.box;
-                if (dry) {
-                    a.w = bl.atomicOuterWidth(s.box, cw);
-                } else {
-                    bl.layoutAtomic(s.box, cw);
-                    a.w = s.box.marginLeft + s.box.width + s.box.marginRight;
-                }
+                Piece a = atomicPiece(s, s.box);
                 unit.add(a);
                 unitW += a.w;
                 RubyLayout ruby = s.box.ruby;
                 if (ruby != null) {
                     // 접히는 루비 공백은 일반 뒤 공백처럼 현재 줄의 너비 판정에서 제외한다.
-                    if (ruby.hasMixedGap() || ruby.trailingSpaceStyle != null) {
-                        a.rubyEdgeWidth = ruby.edgeWidth(bl);
-                    } else {
-                        a.rubyEdgeWidth = ruby.collapsibleGap ? 0 : a.w;
-                    }
                     unitTrail = (ruby.whitespace ? unitTrail : 0) + a.w - a.rubyEdgeWidth;
                 }
                 if (!s.nowrap && !glued && !s.joinRubyAfter) {
@@ -1345,6 +1356,30 @@ final class InlineLayouter {
                 addText(s);
                 break;
             }
+        }
+
+        /**
+         * Measures one atomic piece in the surrounding line's formatting context. 주변 줄의 서식 문맥에서 원자적 조각의 크기를 잰다.
+         * @param segment the outer segment / 바깥 세그먼트
+         * @param box the original box or a ruby fragment / 원래 상자 또는 루비 조각
+         * @return the prepared piece / 배치 준비가 된 조각
+         */
+        Piece atomicPiece(Seg segment, LayoutBox box) {
+            Piece piece = new Piece();
+            piece.kind = InlineItem.Kind.ATOMIC;
+            piece.seg = segment;
+            piece.box = box;
+            if (dry) {
+                piece.w = bl.atomicOuterWidth(box, cw);
+            } else {
+                bl.layoutAtomic(box, cw);
+                piece.w = box.marginLeft + box.width + box.marginRight;
+            }
+            RubyLayout ruby = box.ruby;
+            if (ruby != null) {
+                piece.rubyEdgeWidth = ruby.hasMixedGap() || ruby.trailingSpaceStyle != null ? ruby.edgeWidth(bl) : ruby.collapsibleGap ? 0 : piece.w;
+            }
+            return piece;
         }
 
         /**
@@ -1701,17 +1736,47 @@ final class InlineLayouter {
                 y = nb - bfcY;
                 refreshBounds();
             }
-            if (!lineContent && wrapOk && x + fit > availW + EPS && hasBreakable()) {
-                placeSplit();
-            } else {
-                // 단위의 조각을 모두 현재 줄에 놓는다.
-                for (int i = 0; i < unit.size(); i++) {
-                    addToLine(unit.get(i));
+            boolean overflows = x + fit > availW + EPS;
+            if (!overflows || !placeRubyFragments()) {
+                if (!lineContent && wrapOk && overflows && hasBreakable()) {
+                    placeSplit();
+                } else {
+                    // 단위의 조각을 모두 현재 줄에 놓는다.
+                    for (int i = 0; i < unit.size(); i++) {
+                        addToLine(unit.get(i));
+                    }
                 }
             }
             unit.clear();
             unitW = 0;
             unitTrail = 0;
+        }
+
+        /**
+         * Places an overwide ruby column on successive lines if all levels can split together.
+         * 모든 수준을 동시에 나눌 수 있는 넓은 루비 열을 연속한 줄에 놓는다.
+         * @return whether the pending unit was placed as fragments / 대기 단위를 여러 조각으로 놓았는지 여부
+         */
+        boolean placeRubyFragments() {
+            if (probe || unit.size() != 1) {
+                return false;
+            }
+            Piece piece = unit.get(0);
+            if (piece.kind != InlineItem.Kind.ATOMIC || piece.box.ruby == null) {
+                return false;
+            }
+            List<LayoutBox> fragments = piece.box.ruby.fragments(bl, piece.box, availW - x, piece.w);
+            if (fragments == null) {
+                return false;
+            }
+            // 끝 조각을 제외하고 각 기반과 대응한 주석을 놓은 줄은 소프트 줄바꿈으로 닫는다.
+            for (int i = 0; i < fragments.size(); i++) {
+                addToLine(atomicPiece(piece.seg, fragments.get(i)));
+                if (i + 1 < fragments.size()) {
+                    endLine(false, false);
+                }
+            }
+            return true;
         }
 
         /**
@@ -2107,6 +2172,9 @@ final class InlineLayouter {
                 if (!dry) {
                     buildLine(forced || last);
                 }
+                if (rubyTextCuts != null && !last) {
+                    recordRubyTextCut(forced);
+                }
                 // 첫 줄 탐색은 첫 줄이 끝나는 곳(마지막 텍스트나 원자적 조각의 끝)을 기록한다.
                 if (probe && first && probeEnd == null && !last) {
                     int[] pe = firstLineEnd();
@@ -2134,6 +2202,22 @@ final class InlineLayouter {
             refreshBounds();
             if (!pendingFloats.isEmpty() && !last) {
                 flushPendingFloats();
+            }
+        }
+
+        /**
+         * Records a source offset when the line ends inside the single text item of a ruby unit.
+         * 루비 단위의 단일 텍스트 항목 안에서 줄이 끝나면 원본 위치를 기록한다.
+         * @param forced whether this line was terminated explicitly / 강제 줄바꿈으로 끝났는지 여부
+         */
+        void recordRubyTextCut(boolean forced) {
+            rubyForcedBreak |= forced;
+            int[] end = firstLineEnd();
+            if (!forced && end != null && end[1] > 0 && end[1] < items.get(0).text.length()) {
+                int offset = end[1];
+                if (rubyTextCuts.isEmpty() || offset > rubyTextCuts.get(rubyTextCuts.size() - 1).intValue()) {
+                    rubyTextCuts.add(Integer.valueOf(offset));
+                }
             }
         }
 

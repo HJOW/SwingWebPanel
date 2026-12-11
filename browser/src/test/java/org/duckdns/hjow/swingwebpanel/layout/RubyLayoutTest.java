@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.awt.image.BufferedImage;
+import java.util.List;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
@@ -319,6 +320,48 @@ public final class RubyLayoutTest {
                 + ruby.replace("white-space:normal", "white-space:nowrap") + "</div>", 250);
         Check.same(LayoutTestSupport.box(nowrap, "one").getParent().getParent(), LayoutTestSupport.box(nowrap, "two").getParent().getParent(),
                 "the box containing the collapsible space can forbid the break");
+    }
+
+    /** Checks soft wrapping inside matching plain-text units at all ruby levels. 모든 루비 수준에서 대응하는 텍스트 단위 내부의 소프트 줄바꿈을 확인한다. */
+    public void testParallelPlainTextWrap() {
+        checkParallelText("width:74px", "normal", "uno dos tres", 3);
+        checkParallelText("writing-mode:vertical-lr;width:150px;height:74px", "normal", "uno dos tres", 3);
+        checkParallelText("width:260px", "normal", "uno dos tres", 1);
+        checkParallelText("width:74px", "nowrap", "uno dos tres", 1);
+        checkParallelText("width:74px", "normal", "uncontinuoustext", 1);
+    }
+
+    /**
+     * Verifies synchronized fragments for a base and two annotation levels. 기반과 두 주석 수준의 조각이 함께 배치되는지 확인한다.
+     * @param size dimensions and writing mode of the surrounding block / 주변 블록의 치수와 쓰기 모드
+     * @param annotationSpace white-space of the second annotation / 둘째 주석의 white-space
+     * @param secondReading text of the second annotation / 둘째 주석의 텍스트
+     * @param count expected number of each unit's fragments / 각 단위의 예상 조각 수
+     */
+    private static void checkParallelText(String size, String annotationSpace, String secondReading, int count) {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;" + size + "'><ruby>"
+                + "<rb id='base' style='white-space:normal'>alpha bravo final</rb>"
+                + "<rtc><rt id='upper' style='white-space:normal;font-size:12px'>read each word</rt></rtc>"
+                + "<rtc style='ruby-position:under'><rt id='lower' style='white-space:" + annotationSpace + ";font-size:12px'>"
+                + secondReading + "</rt></rtc></ruby></div>", 300);
+        List<LayoutBox> bases = result.getBoxes(LayoutTestSupport.box(result, "base").getNode());
+        List<LayoutBox> upper = result.getBoxes(LayoutTestSupport.box(result, "upper").getNode());
+        List<LayoutBox> lower = result.getBoxes(LayoutTestSupport.box(result, "lower").getNode());
+        Check.equal(count, bases.size(), "base fragments in " + size);
+        Check.equal(count, upper.size(), "upper fragments match the base");
+        Check.equal(count, lower.size(), "lower fragments match the base");
+        // 각 줄 조각을 같은 기반 묶음에 붙이고 원본 문자의 범위를 확인한다.
+        for (int i = 0; i < count; i++) {
+            Check.same(bases.get(i).getParent(), upper.get(i).getParent(), "upper annotation stays with its part of the base");
+            Check.same(bases.get(i).getParent(), lower.get(i).getParent(), "lower annotation stays with its part of the base");
+        }
+        if (count > 1) {
+            List<LayoutBox> text = result.getBoxes(bases.get(0).getNode().getFirstChild());
+            Check.equal(count, text.size(), "each base word appears once");
+            Check.equal("alpha", text.get(0).getText(), "first word stays intact");
+            Check.equal(6, text.get(1).getSourceStart(), "middle word retains its source start");
+            Check.equal(17, text.get(2).getSourceEnd(), "last word retains its source end");
+        }
     }
 
     /**
