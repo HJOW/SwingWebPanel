@@ -116,29 +116,6 @@ final class FirstLine {
     }
 
     /**
-     * Copies an item.
-     * <p>
-     * 항목을 복사한다.
-     *
-     * @param it the item / 항목
-     * @return the copy / 사본
-     */
-    private static InlineItem copy(InlineItem it) {
-        InlineItem c = new InlineItem(it.kind);
-        c.text = it.text;
-        c.node = it.node;
-        c.style = it.style;
-        c.box = it.box;
-        c.owner = it.owner;
-        c.edge = it.edge;
-        c.decoration = it.decoration;
-        c.marker = it.marker;
-        c.srcOffset = it.srcOffset;
-        c.soft = it.soft;
-        return c;
-    }
-
-    /**
      * Makes the list of the items with the first-line style applied to all text: the opening and closing of the first-line fragment
      * around copies of the items whose text styles are laid over by the style of the pseudo-element.
      * <p>
@@ -156,7 +133,7 @@ final class FirstLine {
         out.add(open);
         // 항목마다 사본을 만들고 텍스트 항목의 스타일과 장식을 첫 줄 스타일로 덮는다.
         for (int i = 0; i < b.items.size(); i++) {
-            InlineItem c = copy(b.items.get(i));
+            InlineItem c = b.items.get(i).copy();
             if (c.kind == InlineItem.Kind.TEXT && c.style != null) {
                 c.style = c.style.overlay(b.firstLineBase, b.firstLineStyle, IDS);
                 c.decoration |= Css.decoration(c.style);
@@ -197,13 +174,13 @@ final class FirstLine {
         boolean needSoft = end.length < 3 || end[2] == 0;
         if (at.kind == InlineItem.Kind.TEXT && off > 0 && off < at.text.length()) {
             // 끝 항목은 둘로 나눈다: 앞은 첫 줄 스타일, 뒤는 원래 스타일.
-            InlineItem head = copy(at);
+            InlineItem head = at.copy();
             head.text = at.text.substring(0, off);
             out.add(head);
             if (needSoft) {
                 out.add(soft);
             }
-            InlineItem tail = copy(b.items.get(idx - 1));
+            InlineItem tail = b.items.get(idx - 1).copy();
             tail.text = at.text.substring(off);
             tail.srcOffset = at.srcOffset + off;
             out.add(tail);

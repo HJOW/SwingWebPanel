@@ -331,6 +331,27 @@ public final class RubyLayoutTest {
         checkParallelText("width:74px", "normal", "uncontinuoustext", 1);
     }
 
+    /** Checks that matched fragments retain inline markup and a whole inline block. 대응 조각이 인라인 태그와 온전한 인라인 블록을 유지하는지 확인한다. */
+    public void testParallelStyledWrap() {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;width:74px'><ruby>"
+                + "<rb id='base' style='white-space:normal'><span id='paint' style='color:#ff0000'>alpha bravo</span> <b id='tail'>final</b></rb>"
+                + "<rt id='reading' style='white-space:normal;font-size:12px'>one <span id='atom' style='display:inline-block;width:24px;height:8px'></span> last</rt>"
+                + "</ruby></div>", 300);
+        List<LayoutBox> bases = result.getBoxes(LayoutTestSupport.box(result, "base").getNode());
+        List<LayoutBox> readings = result.getBoxes(LayoutTestSupport.box(result, "reading").getNode());
+        Node styled = LayoutTestSupport.box(result, "paint").getNode();
+        Node atom = LayoutTestSupport.box(result, "atom").getNode();
+        Check.equal(3, bases.size(), "styled base splits with the annotation");
+        Check.equal(3, readings.size(), "matched readings occupy three lines");
+        Check.equal(2, result.getBoxes(styled).size(), "the inline span is present in both fragments it spans");
+        List<LayoutBox> text = result.getBoxes(styled.getFirstChild());
+        Check.equal("bravo", text.get(1).getText(), "second fragment keeps the source text");
+        Check.equal(6, text.get(1).getSourceStart(), "the second fragment keeps its source offset");
+        Check.equal(1, result.getBoxes(atom).size(), "the atomic span occurs once");
+        Check.near(24, result.getBoxes(atom).get(0).getWidth(), 0.01, "the atomic span keeps its full width");
+        Check.same(readings.get(1), result.getBoxes(atom).get(0).getParent().getParent(), "the intact inline block stays on the matched middle line");
+    }
+
     /**
      * Verifies synchronized fragments for a base and two annotation levels. 기반과 두 주석 수준의 조각이 함께 배치되는지 확인한다.
      * @param size dimensions and writing mode of the surrounding block / 주변 블록의 치수와 쓰기 모드

@@ -5,6 +5,7 @@ import java.text.BreakIterator;
 import java.text.Bidi;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -355,24 +356,16 @@ final class InlineLayouter {
     }
 
     /**
-     * Reads soft line ends of a ruby unit containing a single source text item. 원본 텍스트 항목 하나를 가진 루비 단위의 소프트 줄 끝을 읽는다.
+     * Finds the item index and raw text offset of each soft line end in a ruby unit. 루비 단위의 소프트 줄 끝마다 항목 위치와 원문 오프셋을 구한다.
      * @param box the ruby base or annotation / 루비 기반 또는 주석
      * @param available inline width for the probe / 탐색에 사용할 인라인 너비
-     * @return source offsets allowing an internal wrap / 내부 줄바꿈을 허용하는 원본 오프셋
+     * @return item boundaries allowing an internal wrap / 내부 줄바꿈을 허용하는 항목 경계
      */
-    int[] rubyTextCuts(LayoutBox box, double available) {
+    List<int[]> rubyCuts(LayoutBox box, double available) {
         Flow flow = new Flow(box, box.items, null, available, true, false, 0, 0);
-        flow.rubyTextCuts = new ArrayList<Integer>();
+        flow.rubyCuts = new ArrayList<int[]>();
         flow.run();
-        if (flow.rubyForcedBreak) {
-            return new int[0];
-        }
-        int[] cuts = new int[flow.rubyTextCuts.size()];
-        // 실제 줄 끝에서 얻은 원본 위치를 배열로 옮긴다.
-        for (int i = 0; i < cuts.length; i++) {
-            cuts[i] = flow.rubyTextCuts.get(i).intValue();
-        }
-        return cuts;
+        return flow.rubyForcedBreak ? Collections.<int[]>emptyList() : flow.rubyCuts;
     }
 
     /**
@@ -597,8 +590,8 @@ final class InlineLayouter {
         final boolean probe;
         /** {index of the item, offset in its raw text (-1: the whole item)} where the first line ended, set by the probe, else null. 첫 줄이 끝난 {항목 위치, 원문 안의 위치(-1: 항목 전체)}. 탐색이 정하며 아니면 null. */
         int[] probeEnd;
-        /** Internal source offsets collected while measuring a plain-text ruby unit, or null for normal layout. 텍스트 루비 단위를 잴 때 모은 내부 원본 위치. 일반 배치에서는 null. */
-        List<Integer> rubyTextCuts;
+        /** Item boundaries collected while measuring a ruby unit, or null for ordinary layout. 루비 단위를 잴 때 모은 항목 경계. 일반 배치에서는 null. */
+        List<int[]> rubyCuts;
         /** Whether a forced break prevents using this unit's soft break positions. 강제 줄바꿈 때문에 이 단위의 소프트 줄바꿈 위치를 사용할 수 없는지 여부. */
         boolean rubyForcedBreak;
         /** The style of the strut of the first line when <code>::first-line</code> applies, else null. <code>::first-line</code> 이 적용될 때 첫 줄의 strut 스타일. 아니면 null. */
@@ -2172,8 +2165,8 @@ final class InlineLayouter {
                 if (!dry) {
                     buildLine(forced || last);
                 }
-                if (rubyTextCuts != null && !last) {
-                    recordRubyTextCut(forced);
+                if (rubyCuts != null && !last) {
+                    recordRubyCut(forced);
                 }
                 // 첫 줄 탐색은 첫 줄이 끝나는 곳(마지막 텍스트나 원자적 조각의 끝)을 기록한다.
                 if (probe && first && probeEnd == null && !last) {
@@ -2206,17 +2199,37 @@ final class InlineLayouter {
         }
 
         /**
-         * Records a source offset when the line ends inside the single text item of a ruby unit.
-         * 루비 단위의 단일 텍스트 항목 안에서 줄이 끝나면 원본 위치를 기록한다.
+         * Records the source boundary of a candidate split in the ruby unit.
+         * 루비 단위를 나눌 수 있는 위치의 원본 경계를 기록한다.
          * @param forced whether this line was terminated explicitly / 강제 줄바꿈으로 끝났는지 여부
          */
-        void recordRubyTextCut(boolean forced) {
+        void recordRubyCut(boolean forced) {
             rubyForcedBreak |= forced;
             int[] end = firstLineEnd();
-            if (!forced && end != null && end[1] > 0 && end[1] < items.get(0).text.length()) {
-                int offset = end[1];
-                if (rubyTextCuts.isEmpty() || offset > rubyTextCuts.get(rubyTextCuts.size() - 1).intValue()) {
-                    rubyTextCuts.add(Integer.valueOf(offset));
+            if (forced || end == null) {
+                return;
+            }
+            int index = end[0];
+            int offset = end[1];
+            InlineItem item = items.get(index);
+            if (offset >= 0 && Css.collapsesSpaces(item.style)) {
+                // 줄에서 없앤 공백도 앞 조각의 원문에 두어 뒤쪽 인라인 닫힘이 그 조각의 가장자리를 유지하게 한다.
+                while (offset < item.text.length() && " \t\f\r\n".indexOf(item.text.charAt(offset)) >= 0) {
+                    offset++;
+                }
+            }
+            if (offset < 0 || offset >= item.text.length()) {
+                index++;
+                offset = 0;
+                // 이 조각의 마지막 인라인 요소를 닫는 항목까지 같은 줄에 둔다.
+                while (index < items.size() && items.get(index).kind == InlineItem.Kind.CLOSE) {
+                    index++;
+                }
+            }
+            if (index < items.size()) {
+                int[] previous = rubyCuts.isEmpty() ? null : rubyCuts.get(rubyCuts.size() - 1);
+                if (previous == null || index > previous[0] || (index == previous[0] && offset > previous[1])) {
+                    rubyCuts.add(new int[] { index, offset });
                 }
             }
         }

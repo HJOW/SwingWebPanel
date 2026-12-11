@@ -70,6 +70,25 @@ final class InlineItem {
     }
 
     /**
+     * Copies this item for a different inline layout pass or fragment. 다른 인라인 배치나 조각을 위해 이 항목을 복사한다.
+     * @return the item with its content and style copied / 내용과 스타일을 복사한 항목
+     */
+    InlineItem copy() {
+        InlineItem item = new InlineItem(kind);
+        item.text = text;
+        item.node = node;
+        item.style = style;
+        item.box = box;
+        item.owner = owner;
+        item.edge = edge;
+        item.decoration = decoration;
+        item.marker = marker;
+        item.srcOffset = srcOffset;
+        item.soft = soft;
+        return item;
+    }
+
+    /**
      * Creates a text item.
      * <p>
      * 텍스트 항목을 만든다.

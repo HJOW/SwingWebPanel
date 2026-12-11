@@ -193,8 +193,8 @@ final class RubyLayout {
     }
 
     /**
-     * Splits one plain-text ruby column where all populated levels have an internal soft break.
-     * 내용이 있는 모든 수준에 소프트 줄바꿈 기회가 있을 때 단일 텍스트 루비 열을 나눈다.
+     * Splits one ruby column where all populated levels have an internal soft break.
+     * 내용이 있는 모든 수준에 소프트 줄바꿈 기회가 있을 때 루비 열을 나눈다.
      * @param layouter the block layouter / 블록 배치기
      * @param original the unbroken column / 줄을 나누기 전의 열
      * @param available available inline space / 사용 가능한 인라인 너비
@@ -206,25 +206,27 @@ final class RubyLayout {
             return null;
         }
         int count = Integer.MAX_VALUE;
-        int[][] cuts = new int[rows.length][];
+        List<List<int[]>> cuts = new ArrayList<List<int[]>>(rows.length);
         // 모든 수준에서 같은 비율의 길이로 줄을 재고 부족하면 더 좁은 곳에서 소프트 줄바꿈 기회를 찾는다.
         for (int i = 0; i < rows.length; i++) {
             LayoutBox box = rows[i][0];
             if (box == null) {
+                cuts.add(null);
                 continue;
             }
-            if (box.orthRoot || box.items == null || box.items.size() != 1 || box.items.get(0).kind != InlineItem.Kind.TEXT) {
+            if (!fragmentable(box)) {
                 return null;
             }
             double room = Math.max(0, layouter.contentMax(box) * available / fullWidth);
-            cuts[i] = layouter.inline.rubyTextCuts(box, room);
-            if (cuts[i].length == 0 && room > 0) {
-                cuts[i] = layouter.inline.rubyTextCuts(box, 0);
+            List<int[]> positions = layouter.inline.rubyCuts(box, room);
+            if (positions.isEmpty() && room > 0) {
+                positions = layouter.inline.rubyCuts(box, 0);
             }
-            if (cuts[i].length == 0) {
+            if (positions.isEmpty()) {
                 return null;
             }
-            count = Math.min(count, cuts[i].length + 1);
+            cuts.add(positions);
+            count = Math.min(count, positions.size() + 1);
         }
         List<LayoutBox> fragments = new ArrayList<LayoutBox>(count);
         boolean[] under = new boolean[rows.length];
@@ -232,13 +234,19 @@ final class RubyLayout {
         for (int i = 1; i < rows.length; i++) {
             under[i] = levelOrder[i] > baseRow;
         }
+        LayoutBox[][] splitRows = new LayoutBox[rows.length][];
+        // 각 수준의 원본 흐름을 한 번만 순회하여 대응 조각들을 준비한다.
+        for (int i = 0; i < rows.length; i++) {
+            if (cuts.get(i) != null) {
+                splitRows[i] = splitRow(rows[i][0], cuts.get(i), count);
+            }
+        }
         // 줄바꿈 기회가 가장 적은 수준에 조각 수를 맞추고 각 수준의 길이를 고르게 나눈다.
         for (int part = 0; part < count; part++) {
             List<LayoutBox[]> fragmentRows = new ArrayList<LayoutBox[]>(rows.length);
             // 새 조각을 만들 때 기반과 주석의 원본 순서와 노드를 보존한다.
             for (int row : levelOrder) {
-                LayoutBox box = rows[row][0];
-                LayoutBox fragment = box == null ? null : textFragment(box, cuts[row], part, count);
+                LayoutBox fragment = splitRows[row] == null ? null : splitRows[row][part];
                 fragmentRows.add(new LayoutBox[] { fragment });
             }
             LayoutBox group = fragmentBox(original);
@@ -246,6 +254,26 @@ final class RubyLayout {
             fragments.add(group);
         }
         return fragments;
+    }
+
+    /**
+     * Checks whether the unit can split independently of positioned or nested formatting contexts.
+     * 위치 지정이나 중첩 인라인 서식 문맥의 영향 없이 단위를 나눌 수 있는지 확인한다.
+     * @param box the base or annotation unit / 기반 또는 주석 단위
+     * @return whether the normal inline probe can split it / 일반 인라인 탐색으로 단위를 나눌 수 있는지 여부
+     */
+    private static boolean fragmentable(LayoutBox box) {
+        if (box.orthRoot || box.items == null) {
+            return false;
+        }
+        // 흐름 밖의 항목과 안쪽 루비의 원자적 배치는 이 단위에서 별도로 나누지 않는다.
+        for (InlineItem item : box.items) {
+            if (item.kind == InlineItem.Kind.ABS || item.kind == InlineItem.Kind.FLOAT
+                    || (item.kind == InlineItem.Kind.ATOMIC && item.box.ruby != null)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -269,23 +297,82 @@ final class RubyLayout {
     }
 
     /**
-     * Copies a slice of one text item, using offsets relative to the original DOM text.
-     * 원본 DOM 텍스트의 오프셋을 유지하여 텍스트 항목 일부를 복사한다.
+     * Divides a row into independently formatted ranges while keeping its open inline elements around each range.
+     * 수준을 따로 배치할 범위로 나누고 각 범위를 둘러싼 인라인 요소를 이어 붙인다.
      * @param original the unit before splitting / 분리 전 단위 상자
-     * @param cuts soft break offsets / 소프트 줄바꿈 오프셋
-     * @param part index of this fragment / 이 조각의 순서
+     * @param cuts soft break boundaries / 소프트 줄바꿈 경계
      * @param count total number of fragments / 전체 조각 수
-     * @return the unit for this line / 이 줄의 단위 상자
+     * @return the unit fragments in logical order / 논리 순서의 단위 조각들
      */
-    private static LayoutBox textFragment(LayoutBox original, int[] cuts, int part, int count) {
-        InlineItem source = original.items.get(0);
-        int start = part == 0 ? 0 : cuts[(int) (part * (cuts.length + 1L) / count) - 1];
-        int end = part + 1 == count ? source.text.length() : cuts[(int) ((part + 1) * (cuts.length + 1L) / count) - 1];
-        InlineItem item = InlineItem.text(source.text.substring(start, end), source.node, source.style, source.owner, source.decoration);
-        item.srcOffset = source.srcOffset + start;
-        LayoutBox box = fragmentBox(original);
-        box.items = java.util.Collections.singletonList(item);
-        return box;
+    private static LayoutBox[] splitRow(LayoutBox original, List<int[]> cuts, int count) {
+        LayoutBox[] fragments = new LayoutBox[count];
+        List<LayoutBox> open = new ArrayList<LayoutBox>();
+        int[] start = { 0, 0 };
+        // 수준의 각 조각에 실제 항목과 이어지는 인라인 시작·끝을 넣는다.
+        for (int part = 0; part < count; part++) {
+            int number = (int) ((part + 1) * (cuts.size() + 1L) / count);
+            int[] end = part + 1 == count ? new int[] { original.items.size(), 0 } : cuts.get(number - 1);
+            LayoutBox fragment = fragmentBox(original);
+            fragment.items = new ArrayList<InlineItem>();
+            // 이전 줄에서 열렸던 인라인 요소를 시작 가장자리 없이 다시 연다.
+            for (LayoutBox box : open) {
+                fragment.items.add(inlineBoundary(InlineItem.Kind.OPEN, box));
+            }
+            appendItems(original.items, fragment.items, open, start, end);
+            // 다음 줄에 이어지는 요소는 끝 가장자리 없이 닫는다.
+            for (int i = open.size() - 1; i >= 0; i--) {
+                fragment.items.add(inlineBoundary(InlineItem.Kind.CLOSE, open.get(i)));
+            }
+            fragments[part] = fragment;
+            start = end;
+        }
+        return fragments;
+    }
+
+    /**
+     * Appends the items within a fragment and tracks which inline elements continue into the next fragment.
+     * 조각 범위의 항목을 추가하고 다음 조각에 이어지는 인라인 요소를 기록한다.
+     * @param source source inline items / 원본 인라인 항목
+     * @param target items in the current fragment / 현재 조각의 항목
+     * @param open inline elements that are still open / 아직 열려 있는 인라인 요소
+     * @param start fragment start boundary / 조각 시작 경계
+     * @param end fragment end boundary / 조각 끝 경계
+     */
+    private static void appendItems(List<InlineItem> source, List<InlineItem> target, List<LayoutBox> open, int[] start, int[] end) {
+        // 시작 항목에 앞 조각의 텍스트가 있으면 나머지만 복사한다. 원자적 항목은 통째로 옮긴다.
+        for (int i = start[0]; i < end[0]; i++) {
+            InlineItem item = source.get(i).copy();
+            if (i == start[0] && start[1] > 0) {
+                item.text = item.text.substring(start[1]);
+                item.srcOffset += start[1];
+            }
+            target.add(item);
+            if (item.kind == InlineItem.Kind.OPEN) {
+                open.add(item.box);
+            } else if (item.kind == InlineItem.Kind.CLOSE && !open.isEmpty()) {
+                open.remove(open.size() - 1);
+            }
+        }
+        if (end[1] > 0) {
+            int offset = start[0] == end[0] ? start[1] : 0;
+            InlineItem item = source.get(end[0]).copy();
+            item.text = item.text.substring(offset, end[1]);
+            item.srcOffset += offset;
+            target.add(item);
+        }
+    }
+
+    /**
+     * Creates a continuation marker for an inline element split across ruby fragments.
+     * 루비 조각을 넘어 이어지는 인라인 요소의 경계 항목을 만든다.
+     * @param kind opening or closing marker / 시작 또는 끝 항목
+     * @param box the original inline element / 원래 인라인 요소
+     * @return a continuation item without a margin, border, or padding edge / 바깥 여백·테두리·안쪽 여백을 반복하지 않는 경계 항목
+     */
+    private static InlineItem inlineBoundary(InlineItem.Kind kind, LayoutBox box) {
+        InlineItem item = new InlineItem(kind);
+        item.box = box;
+        return item;
     }
 
     /**
