@@ -294,6 +294,36 @@ public final class RubyLayoutTest {
         Check.equal(2, result.getBoxes(hebrew.getNode().getFirstChild()).get(0).getSourceEnd(), "the Hebrew word keeps its source range");
     }
 
+    /** Checks anonymous ruby generation around CSS-defined internal roles in normal inline flow. 일반 인라인 흐름의 CSS 내부 역할을 익명 루비로 묶는지 확인한다. */
+    public void testAnonymousRubyContainer() {
+        checkAnonymousRuby(false);
+        checkAnonymousRuby(true);
+    }
+
+    /**
+     * Checks pairing, drawing order and retained document nodes in an anonymous ruby.
+     * 익명 루비의 대응과 실제 위치 및 보존된 문서 노드를 확인한다.
+     * @param vertical whether the containing block is vertical / 포함 블록의 세로쓰기 여부
+     */
+    private static void checkAnonymousRuby(boolean vertical) {
+        String mode = vertical ? "writing-mode:vertical-rl;width:150px;height:250px" : "width:250px";
+        LayoutResult result = LayoutTestSupport.layout("<div style='font-size:24px;" + mode + "'><b id='before'>x</b>"
+                + "<span id='wrap'><span style='display:ruby-base-container'><span id='base' style='display:ruby-base'>甲</span></span> "
+                + "<span style='display:contents'><span style='display:ruby-text-container'>"
+                + "<span id='reading' style='display:ruby-text;font-size:12px'>ㄅ</span></span></span></span>"
+                + "<i id='after'>y</i></div>", 300);
+        LayoutBox before = LayoutTestSupport.box(result, "before");
+        LayoutBox base = LayoutTestSupport.box(result, "base");
+        LayoutBox reading = LayoutTestSupport.box(result, "reading");
+        LayoutBox after = LayoutTestSupport.box(result, "after");
+        Check.same(base.getParent(), reading.getParent(), "the author-defined roles share an anonymous ruby group");
+        Check.isTrue(vertical ? reading.getX() > base.getX() : reading.getY() < base.getY(), "the reading is placed line-over the base");
+        Check.isTrue(vertical ? before.getY() < base.getY() && base.getY() < after.getY() : before.getX() < base.getX() && base.getX() < after.getX(),
+                "the anonymous ruby stays between the surrounding inline content");
+        Check.equal("ㄅ", reading.getNode().getTextContent(), "the source DOM annotation survives the anonymous wrapper");
+        Check.equal(1, result.getBoxes(reading.getNode().getFirstChild()).get(0).getSourceEnd(), "the source range is preserved");
+    }
+
     /**
      * Checks that bases move with their readings under independent paragraph, ruby and level directions.
      * 문단·루비·수준의 독립 방향에 따라 기반과 주석이 함께 움직이는지 확인한다.

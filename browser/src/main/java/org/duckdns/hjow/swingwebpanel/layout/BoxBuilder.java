@@ -235,6 +235,12 @@ final class BoxBuilder {
         final List<Node> pendingTable = new ArrayList<Node>();
         /** Nesting depth of the pending table parts. 대기 중인 표 부품의 중첩 깊이. */
         int pendingDepth;
+        /** Ruby internal parts outside a ruby container, with whitespace between or after them. 루비 컨테이너 밖의 내부 부품과 사이 또는 뒤의 공백. */
+        List<Node> pendingRuby;
+        /** End of the last internal part before possible trailing whitespace. 마지막 내부 부품의 뒤쪽 위치. */
+        int pendingRubyEnd;
+        /** Nesting depth of the first pending ruby part. 대기 중인 첫 루비 부품의 중첩 깊이. */
+        int pendingRubyDepth;
         /** The style of <code>::first-letter</code> while the first letter of the container has not been found, else null (P10-04). 컨테이너의 첫 글자를 찾기 전의 <code>::first-letter</code> 스타일. 찾은 뒤에는 null(P10-04). */
         ComputedStyle firstLetter;
         /** The element that <code>::first-letter</code> belongs to. <code>::first-letter</code> 가 속한 요소. */
@@ -397,6 +403,34 @@ final class BoxBuilder {
         }
 
         /**
+         * Wraps the pending internal ruby boxes and leaves trailing whitespace in the surrounding flow.
+         * 대기 중인 루비 내부 상자를 감싸고 뒤쪽 공백은 주변 인라인 흐름에 남긴다.
+         */
+        void flushRuby() {
+            if (pendingRuby == null) {
+                return;
+            }
+            List<Node> nodes = pendingRuby;
+            int end = pendingRubyEnd;
+            int depth = pendingRubyDepth;
+            pendingRuby = null;
+            LayoutBox owner = current();
+            Node parent = owner == null ? box.node : owner.node;
+            Element first = (Element) nodes.get(0);
+            Element host = parent instanceof Element ? (Element) parent : first.getParentElement();
+            if (host == null) {
+                host = first;
+            }
+            RubyPairing pairing = new RubyPairing(styles);
+            addRuby(this, pairing.anonymous(host, nodes.subList(0, end), depth), Css.frameOf(style()) == Css.FRAME_H, depth);
+            // 내부 상자가 뒤따르지 않는 공백은 익명 루비 바깥에서 같은 원본 노드로 배치한다.
+            for (int i = end; i < nodes.size(); i++) {
+                Text text = (Text) nodes.get(i);
+                addText(text.getData(), text);
+            }
+        }
+
+        /**
          * Adds a block-level child, splitting the open inline elements around it.
          * <p>
          * 블록 수준 자식을 더하며 열린 인라인 요소를 그 둘레에서 나눈다.
@@ -443,6 +477,7 @@ final class BoxBuilder {
          * 컨테이너를 마친다: 인라인 항목 또는 블록 자식이 정해진다.
          */
         void finish() {
+            flushRuby();
             flushTable();
             if (blocks.isEmpty()) {
                 box.items = run;
@@ -736,6 +771,7 @@ final class BoxBuilder {
             }
         }
         if (!skip) {
+            c.flushRuby();
             pseudo(c, e, "after", depth);
         }
         // 최상위 계층의 요소와 그 ::backdrop 은 루트 요소의 형제처럼 문서의 끝에 그린다(CSS Positioned Layout 4 3.1 절).
@@ -945,6 +981,14 @@ final class BoxBuilder {
         }
         if (n instanceof Text) {
             String data = ((Text) n).getData();
+            if (c.pendingRuby != null) {
+                // 루비 역할 사이에 올 수 있는 공백은 다음 실제 상자가 정해질 때까지 보류한다.
+                if (isBlankText(n)) {
+                    c.pendingRuby.add(n);
+                    return;
+                }
+                c.flushRuby();
+            }
             if (!c.pendingTable.isEmpty()) {
                 // 표 부품 사이의 공백은 버리고 다른 텍스트가 오면 모아 둔 표를 먼저 내보낸다.
                 if (isBlankText(n)) {
@@ -971,6 +1015,7 @@ final class BoxBuilder {
             return;
         }
         if (isTableInternal(d)) {
+            c.flushRuby();
             // 표 밖에서 만난 표 내부 부품은 모아 두었다가 익명 표로 감싼다.
             c.pendingTable.add(e);
             c.pendingDepth = depth;
@@ -978,6 +1023,16 @@ final class BoxBuilder {
         }
         if (!"contents".equals(d)) {
             c.flushTable();
+        }
+        if (d.startsWith("ruby-")) {
+            // 바깥 루비 없이 직접 만난 내부 역할은 연속한 부품끼리 익명 컨테이너로 감싼다.
+            if (c.pendingRuby == null) {
+                c.pendingRuby = new ArrayList<Node>();
+                c.pendingRubyDepth = depth;
+            }
+            c.pendingRuby.add(n);
+            c.pendingRubyEnd = c.pendingRuby.size();
+            return;
         }
         if ("contents".equals(d)) {
             if (depth < MAX_DEPTH) {
@@ -988,6 +1043,7 @@ final class BoxBuilder {
             }
             return;
         }
+        c.flushRuby();
         String tag = isHtml(e) ? e.getLocalName() : ("svg".equals(e.getLocalName()) ? "svg" : "");
         if ("br".equals(tag)) {
             InlineItem br = new InlineItem(InlineItem.Kind.BREAK);
@@ -1100,6 +1156,7 @@ final class BoxBuilder {
                     add(c, ch, depth + 1);
                 }
             }
+            c.flushRuby();
             pseudo(c, e, "after", depth);
             c.open.remove(c.open.size() - 1);
             InlineItem cl = new InlineItem(InlineItem.Kind.CLOSE);
@@ -1121,10 +1178,21 @@ final class BoxBuilder {
      */
     private void addRuby(Ctx context, Element element, int depth) {
         RubyPairing pairing = new RubyPairing(styles);
-        boolean horizontal = Css.frameOf(styles.getStyle(element)) == Css.FRAME_H;
+        addRuby(context, pairing.segments(element, depth), Css.frameOf(styles.getStyle(element)) == Css.FRAME_H, depth);
+    }
+
+    /**
+     * Adds the paired segments of an authored or anonymous ruby container to the inline context.
+     * 작성자 또는 익명 루비 컨테이너에서 대응한 세그먼트를 인라인 문맥에 추가한다.
+     * @param context the current inline context / 현재 인라인 문맥
+     * @param segments the normalized segments / 정규화한 세그먼트
+     * @param horizontal whether the enclosing ruby is horizontal / 바깥 루비가 가로쓰기인지 여부
+     * @param depth the current box depth / 현재 상자 깊이
+     */
+    private void addRuby(Ctx context, List<RubyPairing.Segment> segments, boolean horizontal, int depth) {
         int segmentIndex = 0;
         // 걸친 주석과 공간을 공유하는 수준은 여러 열의 너비를 함께 정한다.
-        for (RubyPairing.Segment segment : pairing.segments(element, depth)) {
+        for (RubyPairing.Segment segment : segments) {
             int count = segment.columns.size();
             int[] direction = new int[segment.levels.size() + 1];
             ComputedStyle[] mergeStyles = null;

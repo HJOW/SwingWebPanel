@@ -257,7 +257,29 @@ final class RubyPairing {
      * @return the paired segments in source order / 원본 순서대로 대응한 세그먼트
      */
     List<Segment> segments(Element ruby, int depth) {
-        List<Unit> units = units(ruby, depth);
+        return segments(ruby, units(ruby, depth), depth);
+    }
+
+    /**
+     * Pairs a run of internal boxes wrapped in an anonymous ruby container. 익명 루비 컨테이너가 감싸는 내부 상자 묶음을 대응시킨다.
+     * @param owner the element supplying inherited styles / 상속 스타일을 주는 요소
+     * @param nodes the internal boxes and their intervening whitespace / 내부 상자와 그 사이 공백
+     * @param depth the current box depth / 현재 상자 깊이
+     * @return the ruby segments in source order / 원본 순서의 루비 세그먼트
+     */
+    List<Segment> anonymous(Element owner, List<Node> nodes, int depth) {
+        return segments(owner, units(owner, nodes, "ruby"), depth);
+    }
+
+    /**
+     * Matches normalized units in either an authored or an anonymous ruby container.
+     * 작성자 또는 익명 루비 컨테이너 안의 정규화한 단위를 대응시킨다.
+     * @param ruby the element supplying inherited styles / 상속 스타일을 주는 요소
+     * @param units the normalized units / 정규화한 단위
+     * @param depth the current box depth / 현재 상자 깊이
+     * @return the ruby segments in source order / 원본 순서의 루비 세그먼트
+     */
+    private List<Segment> segments(Element ruby, List<Unit> units, int depth) {
         boolean horizontal = Css.frameOf(styles.getStyle(ruby)) == Css.FRAME_H;
         List<Segment> result = new ArrayList<Segment>();
         Segment segment = new Segment(ruby);
@@ -410,9 +432,20 @@ final class RubyPairing {
     private List<Unit> units(Element container, int depth) {
         List<Node> children = new ArrayList<Node>();
         visibleChildren(children, container, depth);
+        return units(container, children, role(container));
+    }
+
+    /**
+     * Normalizes the children of a ruby role, using the parent element only for inherited values.
+     * 부모 요소에서 상속값을 받으며 루비 역할의 자식을 정규화한다.
+     * @param container the owner of inherited styles / 상속 스타일의 부모 요소
+     * @param children the participating child nodes / 참여하는 자식 노드
+     * @param containerRole display role of this actual or anonymous container / 실제 또는 익명 컨테이너의 표시 역할
+     * @return the normalized units / 정규화한 단위
+     */
+    private List<Unit> units(Element container, List<Node> children, String containerRole) {
         List<Unit> units = new ArrayList<Unit>();
         List<Node> anonymous = new ArrayList<Node>();
-        String containerRole = role(container);
         // 정상 역할의 상자마다 익명 단위를 닫는다. 다른 내용은 같은 익명 단위에 계속 넣는다.
         for (Node node : children) {
             Element element = node instanceof Element ? (Element) node : null;
@@ -421,11 +454,11 @@ final class RubyPairing {
                 anonymous.add(node);
                 continue;
             }
-            addAnonymous(units, container, anonymous);
+            addAnonymous(units, container, anonymous, containerRole);
             anonymous = new ArrayList<Node>();
             units.add(new Unit(element, container, null));
         }
-        addAnonymous(units, container, anonymous);
+        addAnonymous(units, container, anonymous, containerRole);
         // 수준의 앞뒤 공백은 안쪽의 다른 단위가 있을 때 버린다.
         if (units.size() > 1 && units.get(units.size() - 1).whitespace) {
             units.remove(units.size() - 1);
@@ -442,14 +475,15 @@ final class RubyPairing {
      * @param units the destination / 결과 목록
      * @param container the owner of the anonymous unit / 익명 단위의 부모
      * @param nodes the original inline run / 원본 인라인 묶음
+     * @param containerRole the ruby role of the unit's container / 단위 컨테이너의 루비 역할
      */
-    private void addAnonymous(List<Unit> units, Element container, List<Node> nodes) {
+    private void addAnonymous(List<Unit> units, Element container, List<Node> nodes, String containerRole) {
         if (nodes.isEmpty()) {
             return;
         }
         Unit anonymous = new Unit(null, container, nodes);
         String previous = units.isEmpty() ? "" : role(units.get(units.size() - 1).element);
-        if (!anonymous.whitespace && "ruby".equals(role(container)) && ("ruby-text".equals(previous) || "ruby-text-container".equals(previous))) {
+        if (!anonymous.whitespace && "ruby".equals(containerRole) && ("ruby-text".equals(previous) || "ruby-text-container".equals(previous))) {
             // 주석 뒤의 텍스트 시작에서 공백만 찾되 같은 원본 텍스트 노드의 위치를 보존한다.
             for (int i = 0; i < nodes.size(); i++) {
                 Node node = nodes.get(i);
