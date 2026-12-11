@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-g2-a MathML 분수의 항과 분수선 (2026-12-11) ===
+현재 작업 번호: P22-16-g2-a 완료.
+완료한 내용: 분자·분모를 가운데 정렬하고 수학 축과 외부 기준선, 길이·백분율·0 굵기의 분수선을 배치한다.
+변경 파일: MathFraction, MathPresentationalHints, UaStyleSheet, BoxBuilder, BlockLayouter, LayoutBox, PaintWalker, DisplayListBuilder, MathFractionLayoutTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 변경 전 분자와 분모가 같은 행에 나타났다. 변경 후 JDK 6u45 컴파일과 JRE 6u45 집중 회귀 162건이 통과했다.
+미해결 사항: 상속된 수식 스타일·깊이, 첨자, OpenType MATH 글꼴의 전용 치수.
+다음 작업 번호: P22-16-g2-b.
+
 === P22-16-g1-c MathML 공간과 표현 속성 (2026-12-11) ===
 현재 작업 번호: P22-16-g1-c 및 P22-16-g1 완료.
 완료한 내용: mspace의 너비·높이·기준선을 계산하고 방향·색·배경·글꼴 크기의 속성을 CSS 표현 힌트로 처리한다.
@@ -2635,6 +2643,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-g2-a MathML 분수의 항과 분수선
+
+- 분수의 정상 흐름 두 항과 선택적 분수선을 배치하고 잘못된 항 개수에서는 일반 수식 행을 사용한다. JRE 6u45 집중 회귀 162건이 통과했다. [상세 결과](progress/p22.md#63-p22-16-g2-a-mathml-분수의-항과-분수선-2026-12-11)
 
 ### 2026-12-11 · P22-16-g1-c MathML 공간과 표현 속성
 

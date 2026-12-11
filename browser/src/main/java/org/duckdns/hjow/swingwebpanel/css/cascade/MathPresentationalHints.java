@@ -68,12 +68,39 @@ public final class MathPresentationalHints {
      * @return a non-negative ascent in pixels / 픽셀 단위의 음이 아닌 ascent
      */
     public static double spaceAscent(Element element, LengthContext context) {
-        CssValue value = length(element, "height", false);
-        if (value instanceof CssCalc) {
-            value = ((CssCalc) value).simplify(context);
+        return resolvedLength(length(element, "height", false), context, 0);
+    }
+
+    /**
+     * Resolves the fraction rule thickness, using the default as the percentage base.
+     * 기본 굵기를 백분율 기준으로 삼아 분수선의 굵기를 계산한다.
+     * @param element the fraction element / 분수 요소
+     * @param context reference sizes for relative lengths / 상대 길이의 기준 크기
+     * @param normal the default rule thickness / 기본 선 굵기
+     * @return a non-negative rule thickness in pixels / 픽셀 단위의 음이 아닌 선 굵기
+     */
+    public static double fractionThickness(Element element, LengthContext context, double normal) {
+        return resolvedLength(length(element, "linethickness", true), context, normal);
+    }
+
+    /**
+     * Resolves an attribute length against its context or uses the default.
+     * 속성 길이를 문맥에서 계산하며 유효한 길이가 없으면 기본값을 사용한다.
+     * @param value parsed length or null / 파싱한 길이. 없으면 null
+     * @param context reference sizes for relative lengths / 상대 길이의 기준 크기
+     * @param normal default and percentage base / 기본값 및 백분율 기준
+     * @return the resolved non-negative length / 계산한 음이 아닌 길이
+     */
+    private static double resolvedLength(CssValue value, LengthContext context, double normal) {
+        double px = normal;
+        if (value instanceof CssLength) {
+            px = ((CssLength) value).toPx(context);
+        } else if (value instanceof CssPercentage) {
+            px = ((CssPercentage) value).getValue() * normal / 100;
+        } else if (value instanceof CssCalc) {
+            px = ((CssCalc) value).resolve(context, normal);
         }
-        double px = value instanceof CssLength ? ((CssLength) value).toPx(context) : 0;
-        return Double.isNaN(px) || Double.isInfinite(px) ? 0 : Math.max(0, px);
+        return Double.isNaN(px) || Double.isInfinite(px) ? normal : Math.max(0, px);
     }
 
     /**

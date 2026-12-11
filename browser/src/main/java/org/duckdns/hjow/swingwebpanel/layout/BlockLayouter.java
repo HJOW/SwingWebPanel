@@ -698,6 +698,8 @@ final class BlockLayouter {
         } else if (b.multicol) {
             // 다단 컨테이너는 내용을 열 너비로 흐름 배치한 뒤 열로 나눈다(P10-03).
             ch = multicol.layout(b, cw, specH, minH, maxH, contentLeft, contentTop);
+        } else if (b.fraction != null) {
+            ch = b.fraction.layout(this, b, cw, contentLeft, contentTop);
         } else if (b.items != null) {
             ch = inline.layout(b, cw, contentLeft, contentTop);
             // text-overflow 의 줄임표와 line-clamp 의 줄 수 제한으로 줄을 자른다.
@@ -734,11 +736,8 @@ final class BlockLayouter {
             }
         } else if (b.node instanceof Element && Css.isMathDisplay(b.style.display()) && "mspace".equals(((Element) b.node).getLocalName())) {
             // mspace는 글자 대신 height 속성에서 기준선을 얻는다.
-            double em = b.style.fontSizePx();
-            double lh = b.style.lineHeightPx();
-            LengthContext context = new LengthContext(em, b.style.rootFontSizePx(), Double.isNaN(lh) ? em * 1.2 : lh, viewportW, viewportH);
-            b.baseline = b.borderTop + b.paddingTop + MathPresentationalHints.spaceAscent((Element) b.node, context);
-        } else if (b.type == LayoutBox.Type.INLINE_BLOCK && !b.clipsContent) {
+            b.baseline = b.borderTop + b.paddingTop + MathPresentationalHints.spaceAscent((Element) b.node, mathLengths(b.style));
+        } else if (b.type == LayoutBox.Type.INLINE_BLOCK && b.fraction == null && !b.clipsContent) {
             b.baseline = lastBaseline(b);
         } else if (replaced) {
             // 폼 컨트롤은 글의 기준선을 가진다(그 밖의 치환 요소는 NaN 이라 아래쪽 margin 가장자리가 기준선이다).
@@ -750,6 +749,18 @@ final class BlockLayouter {
         if (b.absList != null) {
             absolute.layoutContaining(b);
         }
+    }
+
+    /**
+     * Returns the reference lengths for resolving MathML geometry attributes.
+     * MathML 배치 속성을 계산할 때 쓰는 길이 기준을 반환한다.
+     * @param style the box style / 상자 스타일
+     * @return the length references / 길이의 기준 크기
+     */
+    LengthContext mathLengths(ComputedStyle style) {
+        double em = style.fontSizePx();
+        double lh = style.lineHeightPx();
+        return new LengthContext(em, style.rootFontSizePx(), Double.isNaN(lh) ? em * 1.2 : lh, viewportW, viewportH);
     }
 
     /**
@@ -1293,6 +1304,9 @@ final class BlockLayouter {
         }
         if (b.ruby != null) {
             return b.ruby.width(this);
+        }
+        if (b.fraction != null) {
+            return b.fraction.intrinsic(this, max);
         }
         if (b.flexContainer) {
             return flex.intrinsic(b, max);

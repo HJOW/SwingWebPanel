@@ -486,6 +486,8 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
         LayoutBox.Type t = b.getType();
         if (t == LayoutBox.Type.TEXT || t == LayoutBox.Type.RUBY_DECORATION) {
             paintText(b);
+        } else if (t == LayoutBox.Type.MATH_RULE && visible(b.getStyle())) {
+            emit(new DisplayCommands.FillRect(b.getX(), b.getY(), b.getWidth(), b.getHeight(), b.getStyle().color(Prop.COLOR), b.getNode()));
         } else if (t == LayoutBox.Type.MARKER) {
             paintMarker(b);
         } else if (t == LayoutBox.Type.REPLACED) {

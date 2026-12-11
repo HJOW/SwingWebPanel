@@ -52,6 +52,8 @@ public final class LayoutBox {
         TEXT,
         /** A paint-only decoration line across a ruby level, with no generated text or DOM node. 생성 텍스트나 DOM 노드 없이 루비 수준을 덮는 장식선. */
         RUBY_DECORATION,
+        /** A horizontal fraction rule with no DOM node. DOM 노드가 없는 가로 분수선. */
+        MATH_RULE,
         /** A list marker (outside of the list item, or inside as text). 목록 표식. */
         MARKER,
         /**
@@ -191,6 +193,8 @@ public final class LayoutBox {
 
     /** Paired rows and columns of an atomic ruby group, or null. 원자적 루비 묶음의 대응하는 수준과 열. 루비 묶음이 아니면 null. */
     RubyLayout ruby;
+    /** Layout of a two-operand MathML fraction when present. 두 항의 MathML 분수 배치. 분수가 없으면 null. */
+    MathFraction fraction;
     /** The ruby level style used to align an authored base or reading box. 작성자가 지정한 기반이나 주석 상자 정렬에 쓰는 루비 수준의 스타일. */
     ComputedStyle rubyAlignmentParent;
 

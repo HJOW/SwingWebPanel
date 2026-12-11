@@ -845,8 +845,11 @@ public final class PaintWalker {
             LayoutBox.Type t = c.type;
             if (t == LayoutBox.Type.LINE) {
                 line(c);
-            } else if (t == LayoutBox.Type.MARKER || t == LayoutBox.Type.RUBY_DECORATION) {
+            } else if (t == LayoutBox.Type.MARKER || t == LayoutBox.Type.RUBY_DECORATION || t == LayoutBox.Type.MATH_RULE) {
                 v.content(c);
+            } else if (parent.fraction != null && c.inlineLevel && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext) {
+                // 분수의 두 독립 상자는 줄 상자 없이 배치되므로 각 상자 전체를 그린다.
+                atomic(c);
             } else if (parent.ruby != null && t == LayoutBox.Type.INLINE_BLOCK && c.posKind == LayoutBox.POS_STATIC && !c.stackingContext) {
                 // 루비의 명시적 기반과 주석 상자를 배경 및 콘텐츠와 함께 그린다.
                 atomic(c);
