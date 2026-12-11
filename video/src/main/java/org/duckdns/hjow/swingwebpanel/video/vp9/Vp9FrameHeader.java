@@ -105,6 +105,10 @@ final class Vp9FrameHeader {
     int[] tileEnds = new int[0];
     /** Offsets of tiles, after their size fields. / 크기 필드 뒤 타일 오프셋. */
     int[] tileStarts = new int[0];
+    /** Log2 of the number of tile columns. / 타일 열 수의 로그2. */
+    int tileColumns;
+    /** Log2 of the number of tile rows. / 타일 행 수의 로그2. */
+    int tileRows;
 
     /** Creates an empty header record for the parser. / 파서를 위한 빈 헤더 레코드를 만든다. */
     private Vp9FrameHeader() {
@@ -175,14 +179,14 @@ final class Vp9FrameHeader {
         header.loopFilter(bits);
         header.quantization(bits);
         header.segmented = segmentation(bits);
-        int tileCount = tileCount(bits, header.size.width);
+        header.readTileLayout(bits);
         int headerLength = bits.read(16);
         header.compressedStart = bits.align();
         if (headerLength == 0 || headerLength >= end - header.compressedStart) {
             throw new MediaException(MediaException.Kind.CORRUPT, "VP9 compressed header exceeds frame");
         }
         header.compressedEnd = header.compressedStart + headerLength;
-        header.readTiles(data, end, tileCount);
+        header.readTiles(data, end, 1 << (header.tileColumns + header.tileRows));
         return header;
     }
 
@@ -372,14 +376,12 @@ final class Vp9FrameHeader {
         }
     }
 
-    /** Computes the number of tiles from the superblock-aligned width and row flags. / 슈퍼블록 단위 가로 크기와 행 플래그에서 타일 수를 계산한다.
+    /** Reads the tile grid shape from the superblock-aligned width and row flags. / 슈퍼블록 단위 가로 크기와 행 플래그에서 타일 격자 모양을 읽는다.
      * @param bits header reader / 헤더 판독기
-     * @param width frame width in samples / 샘플 단위 프레임 너비
-     * @return tile count / 타일 수
      * @throws MediaException on invalid or truncated data / 입력이 잘못되었거나 잘렸으면
      */
-    private static int tileCount(Vp9Bits bits, int width) throws MediaException {
-        int sbCols = (width + 63) / 64;
+    private void readTileLayout(Vp9Bits bits) throws MediaException {
+        int sbCols = (size.width + 63) / 64;
         int columns = 0;
         while ((64 << columns) < sbCols) { // 최대 타일 너비에 맞는 최소 열 수를 찾는다.
             columns++;
@@ -394,8 +396,8 @@ final class Vp9FrameHeader {
         if (columns > 6) {
             throw new MediaException(MediaException.Kind.CORRUPT, "too many VP9 tile columns");
         }
-        int rows = bits.flag() ? (bits.flag() ? 2 : 1) : 0;
-        return 1 << (columns + rows);
+        tileColumns = columns;
+        tileRows = bits.flag() ? (bits.flag() ? 2 : 1) : 0;
     }
 
     /** Validates tile extents without copying payloads. / 페이로드를 복사하지 않고 타일 경계를 확인한다.

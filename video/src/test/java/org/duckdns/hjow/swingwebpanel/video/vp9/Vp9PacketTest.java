@@ -453,7 +453,8 @@ public final class Vp9PacketTest {
                     throw new AssertionError("intra fixture contains an inter block");
                 }
 
-                public void transform(int plane, int x, int y, int size, int prediction, boolean notOnRight, Vp9TransformCoefficients.Type type,
+                public void transform(int plane, int x, int y, int size, int prediction, boolean leftAvailable, boolean notOnRight,
+                        Vp9TransformCoefficients.Type type,
                         Vp9TransformCoefficients residual) {
                     seen[plane]++;
                     if (residual != null && residual.end > 0) {
@@ -470,7 +471,8 @@ public final class Vp9PacketTest {
                         throw new AssertionError("intra fixture contains an inter block");
                     }
 
-                    public void transform(int plane, int x, int y, int size, int prediction, boolean notOnRight, Vp9TransformCoefficients.Type type,
+                    public void transform(int plane, int x, int y, int size, int prediction, boolean leftAvailable, boolean notOnRight,
+                            Vp9TransformCoefficients.Type type,
                             Vp9TransformCoefficients residual) {
                     }
                 }, null);
@@ -518,6 +520,21 @@ public final class Vp9PacketTest {
      */
     public void testHiddenInterFramePixels() throws Exception {
         checkInterPixels("vp9-hidden", true);
+    }
+
+    /** Compares a two-column picture across the tile boundary with libvpx. / 두 열로 구성된 화면의 타일 경계를 libvpx와 비교한다.
+     * @throws Exception if a tile or its reconstructed samples differ / 타일 또는 복원 표본이 다르면
+     */
+    public void testMultiTilePixels() throws Exception {
+        byte[] data = fixture("vp9-multitile.webm");
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 4).getTracks().get(0);
+        byte[] key = payload(data, track, 0);
+        Vp9FrameHeader first = header(key, new Vp9FrameHeader.Size[8]);
+        Check.equal(1, first.tileColumns, "stream uses two tile columns");
+        Check.equal(2, first.tileStarts.length, "each tile has its own arithmetic partition");
+        checkInterPixels("vp9-multitile", false);
+        key[first.compressedEnd] = (byte) 255;
+        rejected(key, MediaException.Kind.CORRUPT);
     }
 
     /** Displays an existing reference without changing the decoder's motion history. / 움직임 이력을 바꾸지 않고 기존 참조를 표시한다.

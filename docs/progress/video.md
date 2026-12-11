@@ -1,5 +1,9 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-02-c2-b3-d VP9 타일 경계 및 다중 타일 복원 (2026-12-12)
+
+`Vp9VideoTile`이 §6.4의 타일 오프셋을 이용해 산술 구간과 상·좌 문맥을 분리한다. 인트라 예측과 움직임 후보는 왼쪽 타일 경계를 따른다. `vp9-multitile.webm`은 `testsrc2=s=528x258:r=8:d=0.5`를 libvpx-vp9의 `-g 4 -crf 32 -b:v 0 -lag-in-frames 0 -tile-columns 1 -tile-rows 1 -threads 4 -deadline good -cpu-used 1 -frame-parallel 1 -aq-mode 0`로 부호화했다. 이 입력의 실제 헤더에 타일 행 하나와 열 두 개가 있다. JRE 6u45에서 네 프레임의 817,344개 복원 표본이 libvpx-vp9 YUV420p 출력과 일치했고 초과 타일 길이도 거부했다.
+
 ## P34-03-b3 VP9 인터·슈퍼프레임 재생과 탐색 (2026-12-12)
 
 `Vp9VideoFrames`가 참조 화면·확률·움직임 문맥을 프레임 사이에 유지하며 `WebmVp9Video`가 탐색 시 해당 키 패킷부터 다시 복호한다. 숨은 프레임은 슬롯을 갱신하고 기존 참조 표시 패킷은 지정한 슬롯을 사용한다. 두 테스트 클립의 72개 표시 화면과 YUV 표본 460,800개를 libvpx-vp9의 출력과 대조했다. `vp9-hidden.webm`은 `testsrc2=s=80x64:r=12:d=3.5`를 libvpx-vp9 두 패스로 부호화했다. 인코더 옵션은 `-g 32 -lag-in-frames 25 -auto-alt-ref 1 -arnr-maxframes 7 -deadline good -cpu-used 1 -b:v 150k -frame-parallel 1 -aq-mode 0 -colorspace bt709`다. `trace_headers`에서 숨은 프레임 다섯 개를 확인했다. `vp9-seek.yuv.gz`와 `vp9-hidden.yuv.gz`에 libvpx-vp9의 YUV420p 출력을 보관한다.

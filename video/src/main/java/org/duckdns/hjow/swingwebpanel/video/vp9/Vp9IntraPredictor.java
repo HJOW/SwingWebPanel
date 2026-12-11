@@ -19,15 +19,16 @@ final class Vp9IntraPredictor {
      * @param y first sample row / 첫 표본 행
      * @param size transform width / 변환 너비
      * @param mode prediction mode number / 예측 모드 번호
+     * @param hasLeft whether the left sample column is in this tile / 왼쪽 표본 열이 이 타일에 있는지 여부
      * @param notOnRight whether more samples are available above the block's right edge / 블록 오른쪽 끝 위에 표본이 더 있는지 여부
      * @return one predicted square block / 예측한 정사각형 블록 하나
      */
-    static int[] predict(byte[] plane, int stride, int width, int height, int x, int y, int size, int mode, boolean notOnRight) {
+    static int[] predict(byte[] plane, int stride, int width, int height, int x, int y, int size, int mode, boolean hasLeft, boolean notOnRight) {
         int[] above = new int[2 * size];
         int[] left = new int[size];
-        int topLeft = y == 0 ? 127 : x == 0 ? 129 : plane[(y - 1) * stride + x - 1] & 255;
+        int topLeft = y == 0 ? 127 : !hasLeft ? 129 : plane[(y - 1) * stride + x - 1] & 255;
         for (int i = 0; i < size; i++) { // 왼쪽과 위에서 안쪽 표본을 읽거나 경계의 규격 기본값을 쓴다.
-            left[i] = x == 0 ? 129 : plane[Math.min(height - 1, y + i) * stride + x - 1] & 255;
+            left[i] = !hasLeft ? 129 : plane[Math.min(height - 1, y + i) * stride + x - 1] & 255;
             above[i] = y == 0 ? 127 : plane[(y - 1) * stride + Math.min(width - 1, x + i)] & 255;
         }
         for (int i = size; i < above.length; i++) { // 4×4 우상단을 사용할 때 외에는 위 행의 마지막 값을 늘린다.
@@ -35,7 +36,7 @@ final class Vp9IntraPredictor {
         }
         int[] predicted = new int[size * size];
         if (mode == 0) {
-            Arrays.fill(predicted, dc(above, left, x > 0, y > 0, size));
+            Arrays.fill(predicted, dc(above, left, hasLeft, y > 0, size));
             return predicted;
         }
         for (int row = 0; row < size; row++) { // 각 좌표에서 선택된 방향 예측식을 적용한다.

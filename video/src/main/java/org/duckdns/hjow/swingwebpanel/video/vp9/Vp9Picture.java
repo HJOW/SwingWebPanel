@@ -170,7 +170,8 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
     }
 
     /** Predicts and reconstructs one transform in raster order. / 래스터 순서의 변환 하나를 예측하고 복원한다. */
-    public void transform(int plane, int x, int y, int size, int prediction, boolean notOnRight, Vp9TransformCoefficients.Type type,
+    public void transform(int plane, int x, int y, int size, int prediction, boolean leftAvailable, boolean notOnRight,
+            Vp9TransformCoefficients.Type type,
             Vp9TransformCoefficients residual) throws MediaException {
         int stride = strides[plane];
         byte[] image = samples[plane];
@@ -186,7 +187,7 @@ final class Vp9Picture implements Vp9VideoTile.TransformReceiver {
                 }
             }
         } else {
-            pred = Vp9IntraPredictor.predict(image, stride, widths[plane], heights[plane], x, y, size, prediction, notOnRight);
+            pred = Vp9IntraPredictor.predict(image, stride, widths[plane], heights[plane], x, y, size, prediction, leftAvailable, notOnRight);
         }
         if (residual != null && residual.end != 0) {
             int[] transformed = residual.samples;

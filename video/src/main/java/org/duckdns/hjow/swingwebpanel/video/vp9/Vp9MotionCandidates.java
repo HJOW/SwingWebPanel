@@ -34,6 +34,10 @@ final class Vp9MotionCandidates {
     private final Vp9BlockMode[] current;
     /** Previous frame grid when permitted by the frame flags. / 프레임 플래그가 허용하는 경우의 이전 프레임 격자. */
     private final Vp9BlockMode[] previous;
+    /** Start of the current tile column in mode-info units. / 모드 정보 단위의 현재 타일 시작 열. */
+    private int left;
+    /** Exclusive end of the current tile column in mode-info units. / 모드 정보 단위의 현재 타일 끝 열(미포함). */
+    private int right;
 
     /** Stores the current and optional previous tile mode grids. / 현재 및 선택적 이전 타일의 모드 격자를 보관한다.
      * @param header current frame flags / 현재 프레임 플래그
@@ -47,6 +51,16 @@ final class Vp9MotionCandidates {
         highPrecision = header.highPrecision;
         this.current = current;
         this.previous = previous;
+        right = columns;
+    }
+
+    /** Restricts spatial candidates to the current tile column. / 공간 이웃 후보를 현재 타일 열로 제한한다.
+     * @param start first mode-info column / 첫 모드 정보 열
+     * @param end exclusive last column / 마지막 열 다음 위치
+     */
+    void tileColumns(int start, int end) {
+        left = start;
+        right = end;
     }
 
     /** Lists two predictor slots and the corresponding inter mode context, following §6.5. / §6.5에 따라 두 예측 슬롯과 인터 모드 문맥을 나열한다. */
@@ -150,7 +164,7 @@ final class Vp9MotionCandidates {
      * @return decoded neighbor or null / 복호한 이웃 또는 null
      */
     private Vp9BlockMode block(int row, int column) {
-        return row < 0 || row >= rows || column < 0 || column >= columns ? null : current[row * columns + column];
+        return row < 0 || row >= rows || column < left || column >= right ? null : current[row * columns + column];
     }
 
     /** Adds the first exact reference match of a block. / 한 블록에서 참조가 일치하는 첫 후보를 추가한다.

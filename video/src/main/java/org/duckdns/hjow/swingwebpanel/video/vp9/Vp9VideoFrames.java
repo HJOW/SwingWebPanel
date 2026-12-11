@@ -152,9 +152,9 @@ public final class Vp9VideoFrames {
         if (frame.showExisting >= 0) {
             return;
         }
-        if (frame.segmented || frame.tileStarts.length != 1 || frame.colorSpace > 3
+        if (frame.segmented || frame.colorSpace > 3
                 || frame.size.width != frame.size.renderWidth || frame.size.height != frame.size.renderHeight) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback requires unsegmented, single-tile SDR frames");
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 playback requires unsegmented SDR frames");
         }
         if (!frame.errorResilient && !frame.parallelContext && frame.refreshContext) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "VP9 probability adaptation is not supported");
