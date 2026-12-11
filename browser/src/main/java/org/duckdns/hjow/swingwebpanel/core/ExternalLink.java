@@ -4,6 +4,7 @@ import java.util.regex.Pattern;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /** Reads common HTML external resource link attributes. / HTML 외부 리소스 링크의 공통 속성을 읽는다. */
@@ -72,7 +73,6 @@ final class ExternalLink {
      * @param link HTML external resource link / HTML 외부 리소스 링크
      * @return credentials mode attribute state, or null when absent / 자격 증명 모드의 속성 상태. 속성이 없으면 null */
     static String cors(Element link) {
-        String value = link.getAttribute("crossorigin");
-        return value == null ? null : "use-credentials".equalsIgnoreCase(value) ? "use-credentials" : "anonymous";
+        return OriginPolicy.corsSettings(link.getAttribute("crossorigin"));
     }
 }

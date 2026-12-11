@@ -10,6 +10,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
+import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /** Bounded document-local cache for matching preload responses, including failures.
@@ -44,7 +45,9 @@ final class PagePreloadCache {
      * @param request document subresource request / 문서 하위 리소스 요청
      * @return normalized URL, destination, request mode and credentials key / 정규화 URL, 목적, 요청 모드, 자격 증명 키 */
     static String key(ResourceRequest request) {
-        return request.getPurpose() + " " + request.isSendCredentials() + " " + request.isSameOriginCredentialsOnly() + " "
+        // 모듈과 CORS 일반 스크립트는 Fetch의 script 목적을 공유한다. 모듈 고유 MIME·실행 규칙은 실제 소비자가 적용한다.
+        RequestPurpose purpose = request.getPurpose() == RequestPurpose.MODULE ? RequestPurpose.SCRIPT_CORS : request.getPurpose();
+        return purpose + " " + request.isSendCredentials() + " " + request.isSameOriginCredentialsOnly() + " "
                 + UrlUtil.stripFragment(request.getUrl());
     }
 

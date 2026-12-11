@@ -512,7 +512,7 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
             String cors = target.cors;
             ResourceRequest request = font ? fontRequest(url, "anonymous")
                     : stylesheet ? stylesheetRequest(url, cors) : imageRequest(url, cors);
-            ResourceResponse response = preloads.consume(request);
+            ResourceResponse response = consumePreload(request);
             if (response == null) {
                 response = fetcher.fetch(request);
             }
@@ -620,6 +620,23 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
     ResourceRequest fontRequest(String url, String cors) {
         return pageRequest(url, cors == null ? RequestPurpose.FONT_NO_CORS : RequestPurpose.FONT)
                 .setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
+    }
+
+    /** Builds a script destination preload without evaluating the response. / 응답을 실행하지 않고 스크립트 목적의 선행 요청을 만든다.
+     * @param url absolute script address / 스크립트 절대 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @return configured request / 설정한 요청 */
+    ResourceRequest scriptPreloadRequest(String url, String cors) {
+        return pageRequest(url, cors == null ? RequestPurpose.SCRIPT : RequestPurpose.SCRIPT_CORS)
+                .setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
+    }
+
+    /** Returns an exact document preload match if present. / 정확히 일치하는 문서 선행 응답이 있으면 반환한다.
+     * @param request consuming request / 소비 요청
+     * @return response or null / 응답 또는 null
+     * @throws IOException if awaiting the request fails / 요청 대기가 실패하면 */
+    ResourceResponse consumePreload(ResourceRequest request) throws IOException {
+        return preloads.consume(request);
     }
 
     /** Starts a typed preload without registering it as a required resource. / 필수 리소스로 등록하지 않고 목적이 있는 선행 요청을 시작한다.

@@ -28,6 +28,8 @@ public enum RequestPurpose {
      * 스크립트 파일.
      */
     SCRIPT,
+    /** A classic script fetched with a CORS settings attribute. / CORS 설정 속성으로 가져오는 일반 스크립트. */
+    SCRIPT_CORS,
     /**
      * A module script or a module that a module imports: the fetch uses CORS mode across origins (the response must grant access) and
      * the response must carry the MIME type for the module being requested.

@@ -49,8 +49,16 @@ public final class OriginPolicy {
      * @return true when a cross-origin response must grant access / 교차 오리진 응답에 허가가 필요하면 true
      */
     public static boolean requiresCors(RequestPurpose purpose) {
-        return purpose == RequestPurpose.XHR || purpose == RequestPurpose.FONT || purpose == RequestPurpose.MODULE
+        return purpose == RequestPurpose.XHR || purpose == RequestPurpose.FONT || purpose == RequestPurpose.MODULE || purpose == RequestPurpose.SCRIPT_CORS
                 || purpose == RequestPurpose.IMAGE_CORS || purpose == RequestPurpose.STYLESHEET_CORS || purpose == RequestPurpose.PREFETCH_CORS;
+    }
+
+    /** Resolves an HTML CORS settings attribute to its keywords, keeping the missing state distinct.
+     * HTML CORS 설정 속성을 키워드로 해석하며 속성이 없는 상태를 구분한다.
+     * @param value raw attribute value or null / 원래 속성 값 또는 null
+     * @return use-credentials, anonymous, or null / use-credentials, anonymous 또는 null */
+    public static String corsSettings(String value) {
+        return value == null ? null : "use-credentials".equalsIgnoreCase(value) ? "use-credentials" : "anonymous";
     }
 
     /**

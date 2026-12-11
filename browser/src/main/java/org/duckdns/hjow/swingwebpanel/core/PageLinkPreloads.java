@@ -187,6 +187,9 @@ final class PageLinkPreloads {
         if ("font".equalsIgnoreCase(destination) && (unspecified || fontType(mime))) {
             return resources.fontRequest(url, cors);
         }
+        if ("script".equalsIgnoreCase(destination) && (unspecified || PageScripts.isJavaScriptMimeType(mime))) {
+            return resources.scriptPreloadRequest(url, cors);
+        }
         return null;
     }
 

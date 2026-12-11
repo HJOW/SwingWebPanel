@@ -55,7 +55,7 @@ import org.duckdns.hjow.swingwebpanel.storage.SessionStorage;
  * <p>페이지별 스크립트 호스트. 파싱 중에는 로더가 소유하고 확정 뒤에는 문서 큐에서 작업한다. 취소는 기다리지 않고 영구 적용되며
  * JavaScript를 다시 켜도 새 페이지가 필요하다. 이동 요청·이력 스냅샷을 보관하지 않고 해제 작업자만 실행 중인 스크립트 잠금을 기다린다.
  */
-final class PageRuntime extends HostEnvironment implements ModuleScriptSource.WithAttributes, ScriptSource.WithResponse, CancelToken.Hook {
+final class PageRuntime extends HostEnvironment implements ModuleScriptSource.WithAttributes, ScriptSource.WithCors, CancelToken.Hook {
     /** Owning component state. / 소유 컴포넌트 상태. */
     private final BrowserSession session;
     /** Component view with document-queue query hooks. / 문서 큐 조회 훅이 있는 컴포넌트 뷰. */
@@ -1460,7 +1460,16 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on request failure / 요청 실패 시
      */
     public ScriptText fetchScript(String url) throws IOException {
-        return fetchScript(url, getEmbedderPolicy());
+        return fetchClassicScript(url, getEmbedderPolicy(), null, true);
+    }
+
+    /** Fetches a document's classic script with explicit CORS. / 명시적인 CORS로 문서의 일반 스크립트를 가져온다.
+     * @param url absolute script URL / 절대 스크립트 URL
+     * @param cors declared CORS settings / 선언된 CORS 설정
+     * @return classic script source and response policy / 일반 스크립트 원문과 응답 정책
+     * @throws IOException if refused or fetching fails / 거부하거나 가져오지 못하면 */
+    public ScriptText fetchScriptWithCors(String url, String cors) throws IOException {
+        return fetchClassicScript(url, getEmbedderPolicy(), cors, true);
     }
 
     /**
@@ -1474,20 +1483,42 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on request failure / 요청 실패 시
      */
     public ScriptText fetchScript(String url, CrossOriginPolicy.Embedder policy) throws IOException {
+        return fetchClassicScript(url, policy, null, false);
+    }
+
+    /** Fetches a classic script and consumes matching document preloads when allowed. / 일반 스크립트를 가져오고 허용되면 일치하는 문서 선행 응답을 소비한다.
+     * @param url absolute script URL / 절대 스크립트 URL
+     * @param policy embedding policy / 삽입 정책
+     * @param cors explicit CORS settings or null / 명시적인 CORS 설정 또는 null
+     * @param documentRequest true for a document rather than a worker / 문서의 요청이면 true
+     * @return classic script and response metadata / 일반 스크립트와 응답 정보
+     * @throws IOException on cancellation, network or policy failure / 취소·네트워크·정책 실패 시 */
+    private ScriptText fetchClassicScript(String url, CrossOriginPolicy.Embedder policy, String cors, boolean documentRequest) throws IOException {
         resources.throwIfCancelled();
+        Origin initiator = Origin.of(pageUrl);
+        boolean credentials = "use-credentials".equals(cors);
         ResourceRequest request = new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
-                .setCookies(cookies).setCancelToken(resources).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
+                .setCookies(cookies).setCancelToken(resources).setReferrer(pageUrl).setInitiator(initiator)
                 .setBlobUrlScope(blobUrls)
                 .setEmbedderPolicy(policy)
-                .setPurpose(RequestPurpose.SCRIPT)
+                .setPurpose(cors == null ? RequestPurpose.SCRIPT : RequestPurpose.SCRIPT_CORS)
+                .setSameOriginCredentialsOnly(cors != null && !credentials)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
-        ResourceResponse response = fetcher.fetch(request);
+        ResourceResponse response = documentRequest ? presentation.consumePreload(request) : null;
+        if (response == null) {
+            response = fetcher.fetch(request);
+        }
         resources.throwIfCancelled();
         if (response.isError()) {
             throw new IOException(response.getStatus() + " " + response.getFailureMessage());
         }
-        String text = decode(response.getBody(), response.getCharset(), scripts.getDocument().getCharacterSet());
         String finalUrl = response.getFinalUrl() == null ? url : response.getFinalUrl();
+        if (cors != null && response.getBlobUrlEntry() == null && !initiator.isSameOrigin(Origin.of(finalUrl))
+                && !OriginPolicy.corsAllowsDocument(initiator, response.getHeader("Access-Control-Allow-Origin"),
+                        response.getHeader("Access-Control-Allow-Credentials"), credentials)) {
+            throw new IOException("blocked by CORS policy: " + finalUrl);
+        }
+        String text = decode(response.getBody(), response.getCharset(), scripts.getDocument().getCharacterSet());
         return new ScriptText(text, finalUrl, CrossOriginPolicy.from(response));
     }
 
@@ -1527,7 +1558,10 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 .setPurpose(workerEntry ? RequestPurpose.WORKER_MODULE : RequestPurpose.MODULE)
                 .setSendCredentials(credentials != Credentials.OMIT).setSameOriginCredentialsOnly(credentials == Credentials.SAME_ORIGIN)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
-        ResourceResponse response = fetcher.fetch(request);
+        ResourceResponse response = workerEntry ? null : presentation.consumePreload(request);
+        if (response == null) {
+            response = fetcher.fetch(request);
+        }
         resources.throwIfCancelled();
         if (response.isError()) {
             throw new IOException(response.getStatus() + " " + response.getFailureMessage());

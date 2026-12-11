@@ -30,6 +30,7 @@ import org.duckdns.hjow.swingwebpanel.html.ParserControl;
 import org.duckdns.hjow.swingwebpanel.html.ParserListener;
 import org.duckdns.hjow.swingwebpanel.html.ParserListenerAdapter;
 import org.duckdns.hjow.swingwebpanel.html.ParserNodeData;
+import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleHook;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleRecord;
 import org.duckdns.hjow.swingwebpanel.js.JobQueue;
@@ -1950,18 +1951,18 @@ public final class PageScripts {
             }
             flags.setAlreadyStarted(true);
             Pending p = new Pending(script, url, null, module);
-            boolean credentials = useCredentials(script);
+            String cors = OriginPolicy.corsSettings(script.getAttribute("crossorigin"));
             if (script.hasAttribute("async")) {
                 // async 스크립트는 발굴 즉시 가져오기를 시작하고, 가져오기가 끝나면 파서의 다음 경계나 대기 중에 실행된다.
-                p.load = loads.start(env.getScriptSource(), url, p, true, true, module, credentials);
+                p.load = loads.start(env.getScriptSource(), url, p, true, true, module, cors);
                 asyncScripts.add(p);
             } else if (module || script.hasAttribute("defer")) {
                 // defer 와 module 스크립트도 발굴 즉시 가져오기를 시작하지만 파싱이 끝난 뒤 문서 순서로 실행한다.
-                p.load = loads.start(env.getScriptSource(), url, p, false, true, module, credentials);
+                p.load = loads.start(env.getScriptSource(), url, p, false, true, module, cors);
                 deferred.add(p);
             } else {
                 // 파서를 막는 일반 스크립트는 가져오는 동안 파서를 세운 채 기다리고, 그 사이 끝난 async 스크립트는 실행한다.
-                p.load = loads.start(env.getScriptSource(), url, p, false, false, false, false);
+                p.load = loads.start(env.getScriptSource(), url, p, false, false, false, cors);
                 if (awaitLoad(p.load)) {
                     runPending(p, control);
                 }
@@ -2264,7 +2265,8 @@ public final class PageScripts {
             }
             flags.setAlreadyStarted(true);
             Pending p = new Pending(script, url, null, module);
-            p.load = loads.start(env.getScriptSource(), url, p, true, true, module, useCredentials(script));
+            String cors = OriginPolicy.corsSettings(script.getAttribute("crossorigin"));
+            p.load = loads.start(env.getScriptSource(), url, p, true, true, module, cors);
             if (script.hasAttribute("async") || flags.isForceAsync()) {
                 // async 이거나 스크립트가 만든 스크립트는 가져오는 대로 실행한다.
                 asyncScripts.add(p);
@@ -2306,19 +2308,6 @@ public final class PageScripts {
             fireScriptEvent(script, "error");
         }
         return ok;
-    }
-
-    /**
-     * Tells whether a script asks for cookies on every origin: <code>crossorigin="use-credentials"</code>.
-     * <p>
-     * 스크립트가 모든 오리진에 대한 쿠키를 요청하는지 알려 준다: <code>crossorigin="use-credentials"</code>.
-     *
-     * @param script the element / 요소
-     * @return true for use-credentials / use-credentials 이면 true
-     */
-    private static boolean useCredentials(Element script) {
-        String value = script.getAttribute("crossorigin");
-        return value != null && "use-credentials".equals(value.trim().toLowerCase());
     }
 
     /**
@@ -2377,7 +2366,7 @@ public final class PageScripts {
             try {
                 if (module) {
                     // 그래프를 먼저 가져와 파싱한 뒤 평가한다. 가져오기나 구문 오류는 error 이벤트이고 평가 중의 오류는 보고만 한다.
-                    moduleCredentials = useCredentials(script);
+                    moduleCredentials = "use-credentials".equals(OriginPolicy.corsSettings(script.getAttribute("crossorigin")));
                     ModuleGraph graph = null;
                     try {
                         graph = realm.loadModule(name, code);

@@ -159,42 +159,19 @@ final class ScriptLoads {
      */
     private final java.util.Map<String, Load> moduleMap = new java.util.HashMap<String, Load>();
 
-    /**
-     * Starts fetching a script on its own thread (or fails at once when there is no source).
-     * <p>
-     * 스크립트 가져오기를 자기 스레드에서 시작한다(공급원이 없으면 즉시 실패한다).
-     *
-     * @param source     the source of script texts, or null / 스크립트 텍스트 공급원. 없으면 null
-     * @param url        the absolute URL / 절대 URL
-     * @param tag        the owner's entry / 소유자의 항목
-     * @param queued     true to queue the completion for the owner (async scripts) / 완료를 소유자에게 줄 세우려면 true(async 스크립트)
-     * @param background true if the fetch does not block the parser (it then uses a background slot) / 파서를 막지 않는 가져오기이면 true(배경 칸을 쓴다)
-     * @return the load / 로드
-     */
-    Load start(final ScriptSource source, String url, Object tag, boolean queued, final boolean background) {
-        return start(source, url, tag, queued, background, false, false);
-    }
-
-    /**
-     * Starts fetching a script or a module on its own thread (or fails at once when there is no source). A module is fetched through
-     * {@link ModuleScriptSource#fetchModule(String, boolean)} when the source offers it.
-     * <p>
-     * 스크립트나 모듈의 가져오기를 자기 스레드에서 시작한다(공급원이 없으면 즉시 실패한다). 모듈은 공급원이 제공하면
-     * {@link ModuleScriptSource#fetchModule(String, boolean)} 로 가져온다.
-     *
-     * @param source      the source of script texts, or null / 스크립트 텍스트 공급원. 없으면 null
-     * @param url         the absolute URL / 절대 URL
-     * @param tag         the owner's entry / 소유자의 항목
-     * @param queued      true to queue the completion for the owner / 완료를 소유자에게 줄 세우려면 true
-     * @param background  true if the fetch does not block the parser / 파서를 막지 않는 가져오기이면 true
-     * @param module      true for a module script / 모듈 스크립트이면 true
-     * @param credentials true to send cookies to every origin (modules only) / 모든 오리진에 쿠키를 보내려면 true(모듈에만 해당)
-     * @return the load / 로드
-     */
-    Load start(final ScriptSource source, String url, Object tag, boolean queued, final boolean background, boolean module,
-            boolean credentials) {
+    /** Starts a script request with its declared mode on a fetch thread. / 선언한 모드로 가져오기 스레드의 스크립트 요청을 시작한다.
+     * @param source script supplier, or null to fail immediately / 스크립트 공급자. 즉시 실패하려면 null
+     * @param url absolute address / 절대 주소
+     * @param tag owner's entry / 소유자 항목
+     * @param queued true to queue the result / 결과를 큐에 넣으려면 true
+     * @param background true for a load that does not block the parser / 파서를 막지 않는 경우 true
+     * @param module true for a module / 모듈이면 true
+     * @param cors explicit script CORS settings or null / 스크립트의 명시적 CORS 설정 또는 null
+     * @return the load / 로드 */
+    Load start(final ScriptSource source, String url, Object tag, boolean queued, final boolean background, boolean module, final String cors) {
         final Load load = new Load(url, tag, queued);
         load.module = module;
+        boolean credentials = "use-credentials".equals(cors);
         load.credentials = credentials;
         if (source == null) {
             complete(load, null, new IOException("scripts cannot be loaded"));
@@ -256,6 +233,8 @@ final class ScriptLoads {
                     // 모듈은 모듈 규칙을 아는 공급원이면 그 규칙으로, 아니면 일반 가져오기로 가져온다.
                     if (load.module && source instanceof ModuleScriptSource) {
                         complete(load, ((ModuleScriptSource) source).fetchModule(load.url, load.credentials), null);
+                    } else if (!load.module && cors != null && source instanceof ScriptSource.WithCors) {
+                        complete(load, ((ScriptSource.WithCors) source).fetchScriptWithCors(load.url, cors), null);
                     } else {
                         complete(load, new ScriptText(source.fetch(load.url), load.url), null);
                     }

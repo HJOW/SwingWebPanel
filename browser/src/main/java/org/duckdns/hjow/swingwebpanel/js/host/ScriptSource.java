@@ -42,6 +42,16 @@ public interface ScriptSource {
         ScriptText fetchScript(String url, CrossOriginPolicy.Embedder policy) throws IOException;
     }
 
+    /** Extends classic script requests with a CORS settings attribute. / 일반 스크립트 요청에 CORS 설정 속성을 추가한다. */
+    interface WithCors extends WithResponse {
+        /** Fetches a classic script in its element's CORS mode. / 요소의 CORS 모드로 일반 스크립트를 가져온다.
+         * @param url the requested URL / 요청 URL
+         * @param cors anonymous or use-credentials / anonymous 또는 use-credentials
+         * @return fetched text and response metadata / 읽은 원문과 응답 메타데이터
+         * @throws IOException if the request is refused or fails / 요청이 거부되거나 실패하면 */
+        ScriptText fetchScriptWithCors(String url, String cors) throws IOException;
+    }
+
     /**
      * Fetches the text of a script.
      * <p>

@@ -40,6 +40,8 @@ import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
+import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
+import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
 import org.duckdns.hjow.swingwebpanel.render.PageRenderer;
 import org.duckdns.hjow.swingwebpanel.render.ImageReplacedResolver;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
@@ -180,6 +182,14 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         if (preloads != null) {
             preloads.parserElement(element, width, height);
         }
+    }
+
+    /** Lets a matching script or other consumer worker use a document preload. / 일치하는 스크립트 등 소비 작업자가 문서 선행 응답을 쓰게 한다.
+     * @param request consuming request / 소비 요청
+     * @return a match or null / 일치 응답 또는 null
+     * @throws IOException if awaiting the response fails / 응답 대기가 실패하면 */
+    ResourceResponse consumePreload(ResourceRequest request) throws IOException {
+        return resources.consumePreload(request);
     }
 
     /** The web fonts (<code>@font-face</code>) of the page (P10-05). 페이지의 웹 글꼴(<code>@font-face</code>, P10-05). */

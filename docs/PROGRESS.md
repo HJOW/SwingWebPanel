@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-16-c3a 고전·모듈 스크립트 선행 요청 (2026-12-12) ===
+현재 작업 번호: P35-16-c3a 완료.
+완료한 내용: CDN의 CORS 모드를 포함해 스크립트 목적의 선행 응답을 같은 파일을 요청하는 실제 고전 스크립트 또는 모듈에서 소비한다. 파서와 동적 스크립트의 요청 경로를 연결했고 고전 스크립트의 명시적 CORS를 검사한다.
+변경 파일: PageLinkPreloads, PagePreloadCache, PageResources, PagePresentation, PageRuntime, PageScripts, ScriptLoads, ScriptSource, OriginPolicy, RequestPurpose, ExternalLink, PageScriptPreloadTest 및 문서.
+검증 결과: 실제 JDK/JRE 6u45에서 스크립트 선행 4건, 모듈 HTTP 6건, 병렬·일반 스크립트 로딩 17건, PageScripts 19건과 Java 소스 규칙 12개 파일 통과.
+미해결 사항: Fetch·텍스트 트랙, 응답 헤더, 링크 DOM 속성, 무결성 및 최신 전체 Maven 재검증.
+다음 작업 번호: P35-16-c3b.
+
 === P35-16-c2a 초기 이미지 속성 표시의 수명 수정 (2026-12-12) ===
 현재 작업 번호: P35-16-c2a 정적 상태 회귀 수정. P35-16-c3a 진행 중.
 완료한 내용: 파서의 초기 속성 묶음 표시는 해당 요소가 직접 소유하며 속성 복사가 끝날 때 해제한다.
@@ -3619,6 +3627,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-16-c3a 고전·모듈 스크립트 선행 요청
+
+- [WHATWG HTML의 링크 요청 작성 절](https://html.spec.whatwg.org/multipage/semantics.html#create-a-link-request)과 [preload 절](https://html.spec.whatwg.org/multipage/links.html#link-type-preload)의 2026-12-12 조회본을 참고했다. 링크 요청 원문은 JRE 25의 `tools/webfetch`로 조회했다(Last-Modified 2026-12-11 13:22:13 GMT, ETag `"6b1bf905-5169f"`).
+- 파서 진행 중 받은 no-store 응답을 고전 스크립트가 한 번만 요청하고 실행한다. 명시적 CORS로 받은 선행 응답은 동적 고전 스크립트와 모듈 목적에 맞춰 소비한다. CORS를 거부한 경우 같은 응답을 소비해도 코드는 실행하지 않는다. 실제 JDK/JRE 6u45로 총 46건과 Java 소스 규칙 12개 파일의 검증을 통과했다.
+- 다음은 P35-16-c3b의 Fetch 및 트랙 소비다.
 
 ### 2026-12-12 · P35-16-c2a 초기 이미지 속성 표시의 수명
 
