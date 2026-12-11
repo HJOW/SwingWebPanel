@@ -287,6 +287,77 @@ public final class Vp9PacketTest {
         Check.equal(1, color.samples[8], "second default 8x8 scan position");
     }
 
+    /** Reads both complete libvpx key-frame tiles through their final arithmetic padding.
+     * libvpx 키 프레임 타일 두 개를 마지막 산술 패딩까지 읽는다.
+     * @throws Exception if the tile cannot be decoded / 타일을 해독할 수 없으면
+     */
+    public void testCompleteKeyTileSyntax() throws Exception {
+        byte[] data = fixture();
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 30).getTracks().get(0);
+        int[] keys = { 0, 15 };
+        for (int index : keys) { // 두 임의 접근 지점에서 각 타일을 독립 복호한다.
+            byte[] packet = payload(data, track, index);
+            Vp9FrameHeader frame = header(packet, new Vp9FrameHeader.Size[8]);
+            Vp9CompressedHeader compressed = Vp9CompressedHeader.parse(packet, frame, Vp9DefaultProbabilities.newContext());
+            final int[] seen = new int[4];
+            Vp9IntraTile.decode(packet, frame, compressed, new Vp9IntraTile.TransformReceiver() {
+                public void transform(int plane, int x, int y, int size, int prediction, boolean notOnRight, Vp9TransformCoefficients.Type type,
+                        Vp9TransformCoefficients residual) {
+                    seen[plane]++;
+                    if (residual != null && residual.end > 0) {
+                        seen[3]++;
+                    }
+                }
+            });
+            Check.isTrue(seen[0] > 0 && seen[1] > 0 && seen[2] > 0, "all planes have transforms");
+            Check.isTrue(seen[3] > 0, "key frame has nonzero residuals");
+            frame.tileEnds[0] = frame.tileStarts[0] + 1;
+            try {
+                Vp9IntraTile.decode(packet, frame, compressed, new Vp9IntraTile.TransformReceiver() {
+                    public void transform(int plane, int x, int y, int size, int prediction, boolean notOnRight, Vp9TransformCoefficients.Type type,
+                            Vp9TransformCoefficients residual) {
+                    }
+                });
+                throw new AssertionError("truncated tile accepted");
+            } catch (MediaException error) {
+                Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "truncated coefficient data");
+            }
+        }
+    }
+
+    /** Compares reconstructed lossless intra samples with libvpx's three planes.
+     * 무손실 인트라 복원 표본을 libvpx의 세 평면과 비교한다.
+     * @throws Exception if the samples differ / 표본이 다르면
+     */
+    public void testLosslessIntraPixels() throws Exception {
+        byte[] data = fixture("vp9-lossless.webm");
+        byte[] expected = fixture("vp9-lossless.yuv");
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 2).getTracks().get(0);
+        int offset = 0;
+        Check.equal(2, track.getFrameCount(), "two lossless key frames");
+        for (int i = 0; i < 2; i++) { // 키 프레임마다 새 확률과 경계로 화면을 복원한다.
+            byte[] packet = payload(data, track, i);
+            Vp9FrameHeader frame = header(packet, new Vp9FrameHeader.Size[8]);
+            Check.isTrue(frame.lossless && frame.key, "lossless key frame");
+            Vp9CompressedHeader compressed = Vp9CompressedHeader.parse(packet, frame, Vp9DefaultProbabilities.newContext());
+            Vp9LosslessFrame decoded = Vp9LosslessFrame.decode(packet, frame, compressed);
+            for (int plane = 0; plane < 3; plane++) { // 휘도와 색차 표본을 원본 순서로 대조한다.
+                int width = plane == 0 ? 48 : 24;
+                int height = plane == 0 ? 32 : 16;
+                for (int y = 0; y < height; y++) { // 각 평면의 실제 높이까지만 비교한다.
+                    for (int x = 0; x < width; x++) { // 행 간격을 적용해 패딩 밖의 표본만 비교한다.
+                        byte actual = decoded.samples[plane][y * decoded.strides[plane] + x];
+                        byte reference = expected[offset++];
+                        if (reference != actual) {
+                            Check.equal(reference & 255, actual & 255, "frame " + i + ", plane " + plane + ", sample " + x + "," + y);
+                        }
+                    }
+                }
+            }
+        }
+        Check.equal(expected.length, offset, "all reference samples were compared");
+    }
+
     /** Reads one coefficient after a specific arithmetic code prefix.
      * 지정한 산술 부호의 첫 두 바이트에서 계수 하나를 읽는다.
      * @param value arithmetic prefix / 산술 부호 앞부분
@@ -352,8 +423,17 @@ public final class Vp9PacketTest {
      * @throws Exception on an input error / 읽기 오류 시
      */
     private static byte[] fixture() throws Exception {
-        InputStream input = Vp9PacketTest.class.getResourceAsStream("/media/vp9-seek.webm");
-        Check.notNull(input, "test WebM");
+        return fixture("vp9-seek.webm");
+    }
+
+    /** Loads the named VP9 test resource. / 이름으로 VP9 시험 리소스를 읽는다.
+     * @param name test resource name / 시험 자료 이름
+     * @return encoded WebM or reference data / 부호화 WebM 또는 기준 자료
+     * @throws Exception on an input error / 읽기 오류 시
+     */
+    private static byte[] fixture(String name) throws Exception {
+        InputStream input = Vp9PacketTest.class.getResourceAsStream("/media/" + name);
+        Check.notNull(input, name);
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] page = new byte[4096];

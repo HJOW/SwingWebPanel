@@ -688,6 +688,8 @@ AGENTS.md 상단 "목표 - 지원 기능"의 각 행이 이 표의 어느 기능
 
 **환경**: Windows 10, `C:\Program Files\Java\jdk1.6.0_45`(JRE 6u45), `scripts/pkgtest.sh`(JDK 6 `javac -source 1.6 -target 1.6`). 시험 실행기는 `org.duckdns.hjow.swingwebpanel.testing.TestRunner` 이며 시험은 컴포넌트와 시험 서버를 프로세스 안에서 쓴다(HTTPS 시험 서버는 시험용 인증서). 도구 `tools/webfetch` 는 JRE 25 로 실행해 규격을 조회했다(JRE 6u45 는 TLS 1.0 만 지원해 현대 HTTPS 사이트가 열리지 않는다: P22-07).
 
+**2026-12-11 선택 AV1 모듈 포함 배포 검증**. JRE 6u45의 `mvn -B -o verify`에서 엔진 892건, TLS 109건, 브라우저 4,012건, 비디오 19건, 데스크톱 64건이 통과했다. 독립 TLS 서버와 RFC Opus 원본 자료를 포함했다. AV1 모듈 JAR는 별도로 배포한다. [선택 모듈 검증 기록](progress/video.md)
+
 **2026-12-11 현재 배포 검증**. `ef18a48`의 `mvn -B -o verify`에서 엔진 892건, TLS 109건, 브라우저 4,008건, 데스크톱 64건이 모두 통과했다. 예제 5개와 데스크톱 실행 JAR도 JRE 6u45에서 기동했다. Java Sound 실제 라인 시험 두 건은 믹서 부재로 건너뛰었다. 외부 HTML 트리 대조에서 일치한 3,072회와 다른 2회는 HTML-02에 기록했다. 현재 비디오 대체 표시와 3D 관련 예외는 EXC-01·02에, 선택형 비디오는 VID-03에 있다. [현재 배포 검증 기록](progress/p22.md#99-p22-16-현재-배포-범위-대조-2026-12-11)
 
 **2026-12-11 HTML 파싱·SVG DOM 포함 검증**. 고정 커밋 `1ff66e3`의 `mvn -B -o verify`에서 JRE 6u45 엔진 892건, TLS 109건, 브라우저 4,002건, 데스크톱 64건 및 예제·데스크톱 JAR 실행이 통과했다. Java Sound 실제 라인 2건은 믹서 부재로 건너뛰었다. [전체 검증 기록](progress/p22.md#98-p22-16-html-파싱과-svg-dom을-포함한-배포-검증-2026-12-11)

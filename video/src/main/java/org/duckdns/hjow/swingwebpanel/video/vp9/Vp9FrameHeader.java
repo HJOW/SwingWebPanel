@@ -51,6 +51,10 @@ final class Vp9FrameHeader {
     boolean intra;
     /** Whether the frame uses lossless transforms. / 프레임이 무손실 변환을 사용하는지 여부. */
     boolean lossless;
+    /** Whether segmentation features are enabled. / 세그먼트 기능의 활성 여부. */
+    boolean segmented;
+    /** Deblocking level in the uncompressed header. / 비압축 헤더의 블록 경계 필터 강도. */
+    int filterLevel;
     /** Whether the interpolation filter is selected for each block. / 블록마다 보간 필터를 선택하는지 여부. */
     boolean switchableFilter;
     /** Whether motion vectors may use high-precision fractions. / 움직임 벡터에 고정밀 소수부를 허용하는지 여부. */
@@ -113,9 +117,9 @@ final class Vp9FrameHeader {
             bits.read(2);
         }
         bits.read(2);
-        loopFilter(bits);
+        header.filterLevel = loopFilter(bits);
         header.lossless = quantization(bits);
-        segmentation(bits);
+        header.segmented = segmentation(bits);
         int tileCount = tileCount(bits, header.size.width);
         int headerLength = bits.read(16);
         header.compressedStart = bits.align();
@@ -235,10 +239,11 @@ final class Vp9FrameHeader {
 
     /** Reads the filter level, sharpness and optional loop-filter deltas. / 필터 강도, 선명도와 선택적 필터 변화량을 읽는다.
      * @param bits header reader / 헤더 판독기
+     * @return deblocking filter level / 블록 경계 필터 강도
      * @throws MediaException if fields are truncated / 필드가 잘렸으면
      */
-    private static void loopFilter(Vp9Bits bits) throws MediaException {
-        bits.read(6);
+    private static int loopFilter(Vp9Bits bits) throws MediaException {
+        int level = bits.read(6);
         bits.read(3);
         if (bits.flag() && bits.flag()) {
             for (int i = 0; i < 6; i++) { // 참조 변화량 4개와 모드 변화량 2개.
@@ -247,6 +252,7 @@ final class Vp9FrameHeader {
                 }
             }
         }
+        return level;
     }
 
     /** Reads the base quantizer and optional quantizer deltas. / 기본 양자화와 선택적 양자화 변화량을 읽는다.
@@ -266,11 +272,12 @@ final class Vp9FrameHeader {
 
     /** Reads segmentation map probabilities and feature values. / 세그먼트 맵 확률과 특성 값을 읽는다.
      * @param bits header reader / 헤더 판독기
+     * @return true if segmentation is enabled / 세그먼트가 켜졌으면 true
      * @throws MediaException if fields are truncated / 필드가 잘렸으면
      */
-    private static void segmentation(Vp9Bits bits) throws MediaException {
+    private static boolean segmentation(Vp9Bits bits) throws MediaException {
         if (!bits.flag()) {
-            return;
+            return false;
         }
         if (bits.flag()) {
             readProbabilities(bits, 7);
@@ -293,6 +300,7 @@ final class Vp9FrameHeader {
                 bits.flag();
             }
         }
+        return true;
     }
 
     /** Reads explicitly updated header probabilities. / 명시된 헤더 확률 갱신을 읽는다.
