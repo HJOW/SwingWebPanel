@@ -1,6 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Font;
+import java.awt.Point;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Point2D;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -15,10 +18,14 @@ import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.PointerEvent;
 import org.duckdns.hjow.swingwebpanel.dom.RelatedEvent;
 import org.duckdns.hjow.swingwebpanel.dom.UiEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
+import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
+import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
+import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 
 /** Constructs author context menus on the EDT and executes their commands on the document queue.
  * 작성자 컨텍스트 메뉴를 EDT에서 만들고 명령을 문서 큐에서 실행한다. */
@@ -28,6 +35,8 @@ final class PageContextMenu implements PopupMenuListener {
     private final JComponent component;
     /** The page and document queue. / 페이지와 문서 큐. */
     private final BrowserSession session;
+    /** The rendered page and its viewport geometry. / 렌더링한 페이지와 뷰포트 기하. */
+    private final PageView view;
     /** The host's optional menu supplier. / 호스트의 선택적 메뉴 제공자. */
     private final PageInput.ContextMenuHost host;
     /** Invalidates earlier presentations and actions. / 앞선 표시와 명령을 무효화하는 번호. */
@@ -38,11 +47,103 @@ final class PageContextMenu implements PopupMenuListener {
     /** Creates the controller once for a component. / 컴포넌트에서 사용하는 제어기를 만든다.
      * @param component owning component / 소유 컴포넌트
      * @param session active page and task queue / 활성 페이지와 작업 큐
+     * @param view rendered page and viewport / 렌더링한 페이지와 뷰포트
      * @param host menu supplier, or null to use only author entries / 메뉴 제공자. 작성자 항목만 쓰면 null */
-    PageContextMenu(JComponent component, BrowserSession session, PageInput.ContextMenuHost host) {
+    PageContextMenu(JComponent component, BrowserSession session, PageView view, PageInput.ContextMenuHost host) {
         this.component = component;
         this.session = session;
+        this.view = view;
         this.host = host;
+    }
+
+    /** Requests the menu by keyboard, with a synthetic pointer event and a separate visual anchor.
+     * 합성 포인터 이벤트와 별도 표시 위치로 키보드 메뉴를 요청한다.
+     * @param snapshot the current top-level page / 현재 최상위 페이지
+     * @param target focused keyboard target / 키보드 포커스 대상
+     * @param shift whether Shift was pressed / Shift 누름 여부 */
+    void requestFromKeyboard(PageSnapshot snapshot, Element target, boolean shift) {
+        PointerEvent event = new PointerEvent("contextmenu", true, true);
+        // Pointer Events에서는 포인팅 장치가 아닌 입력을 ID -1과 빈 장치 종류로 표시한다.
+        event.setPointer(-1, "", false, 1, 1, 0, 0, 0, 0, 0, Math.PI / 2, 0);
+        event.setModifiers(false, shift, false, false);
+        event.setComposed(true);
+        Point anchor = keyboardAnchor((HtmlPageDocument) snapshot.getDocument(), target);
+        request(snapshot, target, event, anchor.x, anchor.y);
+    }
+
+    /** Maps the bottom-left of the focused box through enclosing frames into component pixels.
+     * 포커스 상자의 왼쪽 아래를 상위 프레임을 따라 컴포넌트 픽셀로 바꾼다.
+     * @param top top-level document holder / 최상위 문서 보관자
+     * @param target focused element / 포커스 요소
+     * @return anchor inside the visible viewport / 보이는 뷰포트의 표시 위치 */
+    private Point keyboardAnchor(HtmlPageDocument top, Element target) {
+        RenderedPage outer = view.getRenderedPage();
+        Point scroll = view.viewportPosition();
+        FrameSet frames = top.frames();
+        FrameContext frame = frames == null ? null : frames.frameOf(target.getOwnerDocument());
+        RenderedPage rendered = frame == null ? outer : frame.lastRendered();
+        LayoutBox box = firstBox(rendered, target);
+        Point2D point = new Point2D.Double();
+        if (box != null) {
+            point.setLocation(box.getX(), box.getY() + box.getHeight());
+            toViewport(box, point, frame == null ? scroll : frame.scrollPosition());
+        }
+        // 각 프레임 안의 점을 콘텐츠 영역에 제한하고 상위 문서의 뷰포트 위치로 바꾼다.
+        while (frame != null) {
+            BrowsingContext parent = frame.getParent();
+            FrameContext parentFrame = parent instanceof FrameContext ? (FrameContext) parent : null;
+            RenderedPage parentPage = parentFrame == null ? outer : parentFrame.lastRendered();
+            LayoutBox frameBox = firstBox(parentPage, frame.getFrameElement());
+            if (frameBox == null) {
+                point.setLocation(0, 0);
+                break;
+            }
+            point.setLocation(frameBox.getContentX() + clamp(point.getX(), frameBox.getContentWidth()),
+                    frameBox.getContentY() + clamp(point.getY(), frameBox.getContentHeight()));
+            toViewport(frameBox, point, parentFrame == null ? scroll : parentFrame.scrollPosition());
+            frame = parentFrame;
+        }
+        double width = outer == null ? 1 : outer.getLayout().getViewportWidth();
+        double height = outer == null ? 1 : outer.getLayout().getViewportHeight();
+        double zoom = view.getZoom();
+        return new Point((int) Math.round((scroll.x + clamp(point.getX(), width)) * zoom),
+                (int) Math.round((scroll.y + clamp(point.getY(), height)) * zoom));
+    }
+
+    /** Finds the first rendered box of the element. / 요소의 첫 렌더링 상자를 찾는다.
+     * @param rendered presentation or null / 화면 표시 상태 또는 null
+     * @param element element to find / 찾을 요소
+     * @return first box or null / 첫 상자 또는 null */
+    private static LayoutBox firstBox(RenderedPage rendered, Element element) {
+        List<LayoutBox> boxes = rendered == null ? Collections.<LayoutBox>emptyList() : rendered.getLayout().getBoxes(element);
+        return boxes.isEmpty() ? null : boxes.get(0);
+    }
+
+    /** Maps a point through the box transform, then accounts for scroll and fixed positioning.
+     * 상자의 변환으로 점을 옮긴 다음 스크롤과 고정 배치를 반영한다.
+     * @param box box defining the coordinate space / 좌표 공간을 정하는 상자
+     * @param point position to update / 갱신할 위치
+     * @param scroll the owning viewport scroll / 소유 뷰포트의 스크롤 */
+    private static void toViewport(LayoutBox box, Point2D point, Point scroll) {
+        AffineTransform transform = box.getFullTransform();
+        if (transform != null) {
+            transform.transform(point, point);
+        }
+        // 자신이나 조상이 뷰포트에 고정되었으면 그 좌표에 스크롤을 빼지 않는다.
+        for (LayoutBox at = box; at != null; at = at.getParent()) {
+            if (at.isFixedPosition()) {
+                return;
+            }
+        }
+        point.setLocation(point.getX() - scroll.x, point.getY() - scroll.y);
+    }
+
+    /** Keeps an anchor inside its viewport even when the focus is scrolled out. / 포커스가 스크롤 밖에 있어도 표시 위치를 뷰포트 안에 둔다.
+     * @param value coordinate / 좌표
+     * @param extent size along the axis / 해당 축의 크기
+     * @return coordinate inside the extent / 범위 안의 좌표 */
+    private static double clamp(double value, double extent) {
+        return Math.max(0, Math.min(value, extent - 1));
     }
 
     /** Dispatches the DOM events, then forwards a fixed set of entries and a Swing component position to the EDT.

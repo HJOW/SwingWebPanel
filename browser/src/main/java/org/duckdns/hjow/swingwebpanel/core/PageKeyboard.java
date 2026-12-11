@@ -104,6 +104,13 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         boolean has(int mask) {
             return (modifiersEx & mask) != 0;
         }
+
+        /** Tests the menu key and the Shift+F10 equivalent. / 메뉴 키와 같은 동작의 Shift+F10을 검사한다.
+         * @return whether the key requests a context menu / 컨텍스트 메뉴 요청인지 여부 */
+        boolean contextMenu() {
+            return !has(KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.META_DOWN_MASK)
+                    && ("ContextMenu".equals(key) || ("F10".equals(key) && has(KeyEvent.SHIFT_DOWN_MASK)));
+        }
     }
 
     /**
@@ -220,11 +227,12 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
             return;
         }
         boolean again = !down.add(Integer.valueOf(event.getKeyCode()));
+        Key key = new Key(event, again, composing);
         // 컴포넌트가 스스로 명령으로 처리하는 키는 소비해, 호스트의 메뉴 단축키 같은 창 범위의 키 바인딩이 같은 일을 한 번 더 하지 않게 한다.
-        if (zoomKey(event) || (!(event.getSource() instanceof javax.swing.text.JTextComponent) && isCommandKey(event, input.getSelection().isEditableFocus()))) {
+        if (key.contextMenu() || zoomKey(event)
+                || (!(event.getSource() instanceof javax.swing.text.JTextComponent) && isCommandKey(event, input.getSelection().isEditableFocus()))) {
             event.consume();
         }
-        Key key = new Key(event, again, composing);
         // 붙여넣기 키이면 클립보드를 이벤트 디스패치 스레드에서 읽어 둔다(페이지가 편집 가능한 곳이면 문서 큐에서 붙여넣는다).
         if (isPasteKey(event)) {
             key.clipboard = input.getEditing().readClipboard();
@@ -518,8 +526,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         }
         if (target == null) {
             // 포커스를 가진 요소가 없으면 키 이벤트는 body(없으면 문서 요소)로 간다.
-            org.duckdns.hjow.swingwebpanel.dom.ElementCollection bodies = doc.getElementsByTagName("body");
-            target = bodies.getLength() > 0 ? bodies.item(0) : doc.getDocumentElement();
+            target = PageInput.bodyOrRoot(doc);
         }
         return target;
     }
@@ -696,6 +703,13 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
     private void defaultAction(PageSnapshot snapshot, Document doc, Element target, String type, Key key) {
         boolean plain = !key.has(KeyEvent.CTRL_DOWN_MASK) && !key.has(KeyEvent.ALT_DOWN_MASK) && !key.has(KeyEvent.META_DOWN_MASK);
         Object page = snapshot.getDocument();
+        // 메뉴 열기는 취소되지 않은 첫 키 누름에서만 실행한다.
+        if ("keydown".equals(type) && key.contextMenu()) {
+            if (!key.repeat && !key.composing && target.isConnected()) {
+                input.requestKeyboardContextMenu(snapshot, target, key.has(KeyEvent.SHIFT_DOWN_MASK));
+            }
+            return;
+        }
         // 취소되지 않은 첫 Escape 누름을 현재 문서의 열린 대화상자에 닫기 요청으로 전달한다.
         if ("keydown".equals(type) && "Escape".equals(key.key) && plain && !key.repeat && !key.composing
                 && input.requestDialogClose(snapshot, doc, false)) {

@@ -2,6 +2,8 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import javax.swing.JCheckBoxMenuItem;
@@ -200,6 +202,77 @@ public final class LegacyContextMenuIntegrationTest {
         }
     }
 
+    /** Requests the focused menu with both keyboard shortcuts and checks placement, modifier state and cancellation.
+     * 두 키보드 단축키로 포커스 메뉴를 요청하고 위치, 보조 키 상태와 취소를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testKeyboardContextMenu() throws Exception {
+        Panel panel = new Panel();
+        try {
+            panel.setZoom(1.5);
+            panel.setContent(SUBJECT.replace("id=target", "id=target tabindex=0 contextmenu=menu")
+                    + "<style>#target{margin-left:10px;margin-top:10px}</style>"
+                    + "<menu type=context id=menu><menuitem label=Keyboard></menu>"
+                    + "<script>var target=document.getElementById('target'),count=0;"
+                    + "target.onkeydown=function(e){if(e.key==='ContextMenu')e.preventDefault();};"
+                    + "target.onkeyup=function(){document.title=count?document.title+':released':'canceled';};"
+                    + "target.oncontextmenu=function(e){document.title=[++count,e.pointerId,e.pointerType,e.isTrusted,e.shiftKey,e.target===target].join(':');};"
+                    + "addEventListener('message',function(){target.focus();document.title=document.activeElement===target?'focused':'failed';});</script>", "text/html");
+            awaitPaint(panel);
+            panel.postMessage("focus");
+            awaitTitle(panel, "focused");
+            key(panel, KeyEvent.VK_CONTEXT_MENU, 0, false);
+            awaitTitle(panel, "canceled");
+            Check.equal(0, panel.requests, "canceled keydown never requests a menu");
+            key(panel, KeyEvent.VK_F10, KeyEvent.SHIFT_DOWN_MASK, true);
+            awaitRequests(panel, 1);
+            awaitTitle(panel, "1:-1::true:true:true:released");
+            Check.equal(15, panel.x, "focused box left after zoom");
+            Check.equal(105, panel.y, "focused box bottom after zoom");
+            panel.setContent(SUBJECT.replace("id=target", "id=target tabindex=0 contextmenu=menu")
+                    + "<title>second-ready</title><menu type=context id=menu><menuitem label=MenuKey></menu>"
+                    + "<script>var target=document.getElementById('target');"
+                    + "addEventListener('message',function(){target.focus();document.title='second';});</script>", "text/html");
+            awaitTitle(panel, "second-ready");
+            awaitPaint(panel);
+            panel.postMessage("focus");
+            awaitTitle(panel, "second");
+            key(panel, KeyEvent.VK_CONTEXT_MENU, 0, false);
+            awaitRequests(panel, 2);
+            Check.equal("MenuKey", ((JMenuItem) panel.popup.getComponent(0)).getText(), "dedicated menu key opens the focused menu");
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Positions a keyboard menu inside a frame in outer component coordinates.
+     * 프레임 안의 키보드 메뉴를 바깥 컴포넌트 좌표에 배치한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testKeyboardContextMenuInFrame() throws Exception {
+        final Panel panel = new Panel();
+        try {
+            panel.setContent("<!doctype html><style>body{margin:0}iframe{position:absolute;left:40px;top:25px;border:4px solid;width:154px;height:98px}</style>"
+                    + "<iframe srcdoc=\"<!doctype html><style>body{margin:0}#child{position:absolute;left:7px;top:8px;width:70px;height:30px;background:red}</style>"
+                    + "<div tabindex=0 id=child contextmenu=menu></div><menu type=context id=menu><menuitem label=Frame></menu>\"></iframe>", "text/html");
+            awaitPaint(panel, 55, 44);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Focuses the frame element through the normal pointer listener. / 일반 포인터 리스너로 프레임 안 요소에 포커스를 둔다. */
+                public void run() {
+                    long now = System.currentTimeMillis();
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, now, MouseEvent.BUTTON1_DOWN_MASK,
+                            55, 44, 1, false, MouseEvent.BUTTON1));
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, now, 0, 55, 44, 1, false, MouseEvent.BUTTON1));
+                }
+            });
+            key(panel, KeyEvent.VK_CONTEXT_MENU, 0, false);
+            awaitRequests(panel, 1);
+            Check.equal("Frame", ((JMenuItem) panel.popup.getComponent(0)).getText(), "the frame supplies its own menu");
+            Check.equal(51, panel.x, "frame content offset plus focus left");
+            Check.equal(67, panel.y, "frame content offset plus focus bottom");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /** Sends a real component popup gesture. / 실제 컴포넌트 팝업 조작을 보낸다.
      * @param panel Swing event source / Swing 이벤트 출처
      * @param x component x / 컴포넌트 x
@@ -214,6 +287,34 @@ public final class LegacyContextMenuIntegrationTest {
                 panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, now, MouseEvent.BUTTON3_DOWN_MASK,
                         x, y, 1, pressTrigger, MouseEvent.BUTTON3));
                 panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, now, 0, x, y, 1, true, MouseEvent.BUTTON3));
+            }
+        });
+    }
+
+    /** Sends a key gesture through the component's installed keyboard controller.
+     * 컴포넌트에 설치된 키보드 제어기에 키 조작을 보낸다.
+     * @param panel browser component / 브라우저 컴포넌트
+     * @param code AWT key code / AWT 키 코드
+     * @param modifiers AWT modifier mask / AWT 보조 키 마스크
+     * @param repeat whether to send a repeat before release / 떼기 전에 반복 입력을 보낼지 여부
+     * @throws Exception if EDT processing fails / EDT 처리 실패 시 */
+    private static void key(final Panel panel, final int code, final int modifiers, final boolean repeat) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Dispatches the key press and release and checks host consumption. / 키 누름과 뗌을 전달하고 호스트 단축키 소비를 확인한다. */
+            public void run() {
+                long now = System.currentTimeMillis();
+                // 헤드리스 환경에서는 시스템 포커스 없이 설치된 리스너에 전달한다.
+                for (KeyListener listener : panel.getKeyListeners()) {
+                    if (listener instanceof PageKeyboard) {
+                        KeyEvent press = new KeyEvent(panel, KeyEvent.KEY_PRESSED, now, modifiers, code, KeyEvent.CHAR_UNDEFINED);
+                        listener.keyPressed(press);
+                        Check.isTrue(press.isConsumed(), "a menu gesture is consumed at the component");
+                        if (repeat) {
+                            listener.keyPressed(new KeyEvent(panel, KeyEvent.KEY_PRESSED, now + 1, modifiers, code, KeyEvent.CHAR_UNDEFINED));
+                        }
+                        listener.keyReleased(new KeyEvent(panel, KeyEvent.KEY_RELEASED, now + 2, modifiers, code, KeyEvent.CHAR_UNDEFINED));
+                    }
+                }
             }
         });
     }
@@ -234,6 +335,15 @@ public final class LegacyContextMenuIntegrationTest {
      * @param panel browser component / 브라우저 컴포넌트
      * @throws Exception on failure / 실패 시 */
     private static void awaitPaint(final Panel panel) throws Exception {
+        awaitPaint(panel, 20, 20);
+    }
+
+    /** Waits until the specified component point paints the red subject. / 지정한 컴포넌트 지점이 붉게 그려질 때까지 기다린다.
+     * @param panel browser component / 브라우저 컴포넌트
+     * @param x sample x / 표본 x
+     * @param y sample y / 표본 y
+     * @throws Exception on failure / 실패 시 */
+    private static void awaitPaint(final Panel panel, int x, int y) throws Exception {
         final BufferedImage image = new BufferedImage(240, 140, BufferedImage.TYPE_INT_RGB);
         long until = System.nanoTime() + 5000000000L;
         // 비동기 렌더링 결과의 대상 색상을 확인한다.
@@ -250,12 +360,12 @@ public final class LegacyContextMenuIntegrationTest {
                     }
                 }
             });
-            if (image.getRGB(20, 20) == 0xffff0000) {
+            if (image.getRGB(x, y) == 0xffff0000) {
                 return;
             }
             Thread.sleep(10);
         } while (System.nanoTime() < until);
-        Check.equal(0xffff0000, image.getRGB(20, 20), "the context-menu subject is rendered");
+        Check.equal(0xffff0000, image.getRGB(x, y), "the context-menu subject is rendered");
     }
 
     /** Waits for the EDT to receive the popup. / EDT가 팝업을 받을 때까지 기다린다.

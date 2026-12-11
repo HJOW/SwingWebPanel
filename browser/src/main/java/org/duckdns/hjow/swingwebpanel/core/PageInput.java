@@ -147,7 +147,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         this.session = session;
         this.view = view;
         this.links = links;
-        contextMenu = new PageContextMenu(component, session, menuHost);
+        contextMenu = new PageContextMenu(component, session, view, menuHost);
         this.pointers = session.getPointers();
         selection = new PageSelection(component, session, view);
         view.setSelection(selection);
@@ -1412,9 +1412,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 if (target == null) {
                     if (popup && current(snapshot)) {
                         Document document = loc.doc == null ? null : loc.doc.getDocument();
-                        Element body = document == null ? null : document.getElementsByTagName("body").item(0);
-                        Element subject = body != null || document == null ? body : document.getDocumentElement();
-                        requestContextMenu(snapshot, subject, loc, pointer);
+                        requestContextMenu(snapshot, bodyOrRoot(document), loc, pointer);
                     }
                     // 대상이 없어도 마지막 버튼을 뗐으면 포인터 이벤트 상태는 정리한다.
                     if (released) {
@@ -1486,6 +1484,27 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     private void requestContextMenu(PageSnapshot snapshot, Element subject, Located loc, Pointer pointer) {
         contextMenu.request(snapshot, subject, pointerClick("contextmenu", pointer, loc, pointer.domButton(), 0),
                 pointer.componentX, pointer.componentY);
+    }
+
+    /** Opens a menu from the focused element on the document queue. / 문서 큐에서 포커스된 요소의 메뉴를 연다.
+     * @param snapshot active page / 활성 페이지
+     * @param target current keyboard target / 현재 키보드 대상
+     * @param shift whether Shift was pressed / Shift 누름 여부 */
+    void requestKeyboardContextMenu(PageSnapshot snapshot, Element target, boolean shift) {
+        if (current(snapshot)) {
+            contextMenu.requestFromKeyboard(snapshot, target, shift);
+        }
+    }
+
+    /** Finds the default target when no element has focus or is hit. / 포커스나 히트 대상이 없을 때 기본 대상을 찾는다.
+     * @param document active document or null / 활성 문서 또는 null
+     * @return document body, root, or null / 문서의 body, 루트 또는 null */
+    static Element bodyOrRoot(Document document) {
+        if (document == null) {
+            return null;
+        }
+        Element body = document.getElementsByTagName("body").item(0);
+        return body == null ? document.getDocumentElement() : body;
     }
 
     /** Applies dialog light dismissal to the two ends of an actual pointer gesture. / 실제 포인터 조작의 누름과 뗌에 바깥 닫기 규칙을 적용한다.

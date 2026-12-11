@@ -659,6 +659,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 ### 5.33 확장. 작성자 컨텍스트 메뉴 (P35-12)
 
 - 플랫폼의 포인터 메뉴 조작은 대상 요소에 `contextmenu`를 보낸다. 취소하지 않았고 `contextmenu` 속성으로 연결된 메뉴가 있으면 메뉴에 취소 가능한 `RelatedEvent`인 `show`를 보낸다. `show.relatedTarget`은 요청한 요소다. `show`의 리스너가 바꾼 항목까지 Swing 팝업에 반영한다.
+- 메뉴 키와 Shift+F10은 취소되지 않은 첫 `keydown`에서 포커스된 요소에 같은 요청을 보낸다. 이벤트의 `pointerId`는 -1, `pointerType`은 빈 문자열이다. 표시 위치는 포커스 상자의 왼쪽 아래를 프레임과 확대 배율에 맞춰 변환하며 뷰포트 안으로 제한한다.
 - 선택은 문서 큐에서 명령에 신뢰된 `click`을 보낸다. 취소하지 않은 체크박스와 라디오의 기본 동작을 적용한다. 메뉴가 다시 요청되거나 주 문서를 교체하면 이전 메뉴의 선택은 무효가 된다. 페이지 교체, `clean()`, `dispose()` 때 열린 팝업을 닫는다.
 - `protected JPopupMenu createContextMenu(JPopupMenu authorMenu, int x, int y)`를 EDT에서 부른다. `x`, `y`는 컴포넌트 기준 Swing 픽셀이다. 작성자 메뉴가 없거나 취소된 경우 `authorMenu`는 null이다. 기본 구현이 반환하는 작성자 팝업은 컴포넌트가 화면에 표시될 때 연다. 호스트는 자체 항목을 더하거나 자체 팝업을 반환할 수 있다.
 
