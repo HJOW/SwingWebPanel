@@ -224,6 +224,56 @@ final class MathFontData {
     }
 
     /**
+     * Reads a glyph's italic correction. 글리프의 기울임 보정치를 읽는다.
+     * @param glyph the glyph ID / 글리프 ID
+     * @param fontSize font size in CSS pixels / CSS 픽셀 단위의 글꼴 크기
+     * @return the correction in CSS pixels, or zero when absent / CSS 픽셀 단위의 보정치. 값이 없으면 0
+     */
+    double italicCorrection(int glyph, double fontSize) {
+        double value = glyphValue(0, glyph, fontSize);
+        return Double.isNaN(value) ? 0 : value;
+    }
+
+    /**
+     * Reads a glyph's top accent attachment. 글리프의 위쪽 장식 접점을 읽는다.
+     * @param glyph the glyph ID / 글리프 ID
+     * @param fontSize font size in CSS pixels / CSS 픽셀 단위의 글꼴 크기
+     * @return the attachment in CSS pixels, or NaN when absent / CSS 픽셀 단위의 접점. 값이 없으면 NaN
+     */
+    double topAccent(int glyph, double fontSize) {
+        return glyphValue(2, glyph, fontSize);
+    }
+
+    /**
+     * Finds a MathValueRecord by its coverage index and limits all reads to the MATH table.
+     * 커버리지 인덱스로 MathValueRecord를 찾고 MATH 표 범위 안에서 읽는다.
+     * @param field byte position of the subtable offset within MathGlyphInfo / MathGlyphInfo 안의 하위 표 위치 필드
+     * @param glyph the glyph ID / 글리프 ID
+     * @param fontSize font size in CSS pixels / CSS 픽셀 단위의 글꼴 크기
+     * @return a signed value in CSS pixels, or NaN / 부호 있는 CSS 픽셀 치수. 값이 없으면 NaN
+     */
+    private double glyphValue(int field, int glyph, double fontSize) {
+        int info = u16(6);
+        if (info < 10 || !has(info, 8)) {
+            return Double.NaN;
+        }
+        int offset = u16(info + field);
+        int table = info + offset;
+        if (offset < 8 || !has(table, 4)) {
+            return Double.NaN;
+        }
+        int coverage = u16(table);
+        int count = u16(table + 2);
+        int size = 4 + 4 * count;
+        // 값 배열 뒤에 있는 커버리지만 읽어 레코드와 겹치는 오프셋을 배제한다.
+        if (coverage < size || !has(table, size)) {
+            return Double.NaN;
+        }
+        int index = coverageIndex(table + coverage, glyph);
+        return index < 0 || index >= count ? Double.NaN : math.getShort(table + 4 + 4 * index) * fontSize / unitsPerEm;
+    }
+
+    /**
      * Selects a variant for the requested size on an axis.
      * 요청 방향과 목표 크기에 맞는 변형 글리프를 선택한다.
      * @param glyph original glyph ID / 원래 글리프 ID

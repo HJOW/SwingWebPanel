@@ -88,6 +88,43 @@ public final class MathFontDataTest {
         Check.equal(-1, MathFontData.read(buffer.array()).variant(17, false, 5, 20, true), "truncated variant data is unavailable");
     }
 
+    /** Checks signed per-glyph metrics, coverage formats and missing values. 글리프별 부호 있는 치수, 커버리지 형식과 없는 값을 확인한다. */
+    public void testGlyphInfoCoverageAndBounds() {
+        int info = CONSTANTS + CONSTANTS_SIZE;
+        ByteBuffer buffer = ByteBuffer.allocate(info + 48);
+        buffer.put(fixture().array());
+        buffer.putInt(40, buffer.capacity() - MATH);
+        buffer.putShort(MATH + 6, (short) (info - MATH));
+        buffer.putShort(info, (short) 8);
+        buffer.putShort(info + 2, (short) 24);
+        int italic = info + 8;
+        buffer.putShort(italic, (short) 8);
+        buffer.putShort(italic + 2, (short) 1);
+        buffer.putShort(italic + 4, (short) -250);
+        buffer.putShort(italic + 8, (short) 1);
+        buffer.putShort(italic + 10, (short) 1);
+        buffer.putShort(italic + 12, (short) 17);
+        int accent = info + 24;
+        buffer.putShort(accent, (short) 12);
+        buffer.putShort(accent + 2, (short) 2);
+        buffer.putShort(accent + 8, (short) 500);
+        buffer.putShort(accent + 12, (short) 2);
+        buffer.putShort(accent + 14, (short) 1);
+        buffer.putShort(accent + 16, (short) 18);
+        buffer.putShort(accent + 18, (short) 19);
+        MathFontData data = MathFontData.read(buffer.array());
+        Check.near(-2.5, data.italicCorrection(17, 20), 0, "signed correction for coverage format 1");
+        Check.near(0, data.italicCorrection(18, 20), 0, "missing italic correction");
+        Check.near(0, data.topAccent(18, 20), 0, "a recorded zero is an attachment");
+        Check.near(5, data.topAccent(19, 20), 0, "second index in coverage format 2");
+        Check.isTrue(Double.isNaN(data.topAccent(20, 20)), "no attachment for a missing glyph");
+        buffer.putShort(accent, (short) 8);
+        Check.isTrue(Double.isNaN(data.topAccent(18, 20)), "coverage offset cannot point into its records");
+        buffer.putShort(accent, (short) 12);
+        buffer.putInt(40, accent + 21 - MATH);
+        Check.isTrue(Double.isNaN(MathFontData.read(buffer.array()).topAccent(18, 20)), "truncated coverage");
+    }
+
     /** Checks part bounds, minimum overlap and growth. 부품 범위, 최소 겹침과 증가 길이를 확인한다. */
     public void testAssemblyBoundsAndConnectors() {
         ByteBuffer buffer = ByteBuffer.allocate(36);
