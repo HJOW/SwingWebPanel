@@ -592,6 +592,29 @@ public class SvgDecoderTest {
     }
 
     /**
+     * Checks that the left side of a Hebrew run starts with its visually first letter.
+     * 히브리어 구간의 왼쪽에 시각 순서의 첫 글자가 그려지는지 확인한다.
+     * @throws Exception on a decode failure / 디코딩 실패 시
+     */
+    public void testBidiTextInk() throws Exception {
+        String start = "<text x=\"5\" y=\"24\" font-family=\"sans-serif\" font-size=\"24\">";
+        DecodedImage rtl = SvgTestKit.decode(SvgTestKit.doc(60, 30, start + "&#x05D0;&#x05D1;</text>"));
+        DecodedImage visualFirst = SvgTestKit.decode(SvgTestKit.doc(60, 30, start + "&#x05D1;</text>"));
+        int ink = 0;
+        // 둘째 글자의 영역을 피하고 시각 순서 첫 글자의 왼쪽 픽셀만 비교한다.
+        for (int y = 8; y < 25; y++) {
+            for (int x = 5; x < 13; x++) {
+                int expected = SvgTestKit.px(visualFirst, x, y) >>> 24;
+                SvgTestKit.near(expected << 24, SvgTestKit.px(rtl, x, y) & 0xff000000, 3, "left edge of visually first letter");
+                if (expected > 0) {
+                    ink++;
+                }
+            }
+        }
+        Check.isTrue(ink > 0, "the checked region contains visible glyph pixels");
+    }
+
+    /**
      * An unsupported filter primitive: the lighting primitives are skipped, so a filter that has only those hides the element.
      * <p>
      * 지원하지 않는 필터 기본 요소: 조명 기본 요소는 건너뛰므로 그것만 가진 필터는 요소를 숨긴다.

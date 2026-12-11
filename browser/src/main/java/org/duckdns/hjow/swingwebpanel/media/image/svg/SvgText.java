@@ -5,12 +5,15 @@ import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.awt.Shape;
 import java.awt.font.FontRenderContext;
+import java.awt.font.GlyphVector;
 import java.awt.font.LineMetrics;
 import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.GeneralPath;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Rectangle2D;
+import java.text.Bidi;
+import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -44,12 +47,89 @@ final class SvgText {
      */
     private static final FontRenderContext FRC = new FontRenderContext(null, true, true);
 
+    /** Whether to use glyph vectors without the JRE 6 native text layout engine. JRE 6 글꼴 배치 엔진을 거치지 않는 글리프 벡터를 쓸지 여부. */
+    private static final boolean USE_SIMPLE_GLYPHS = "1.6".equals(System.getProperty("java.specification.version"));
+
     /**
      * The lower-case names of the installed font families (loaded once, on first use).
      * <p>
      * 설치된 글꼴 계열의 소문자 이름(처음 쓸 때 한 번 읽는다).
      */
     private static volatile Map<String, String> installed;
+
+    /** Advances and outlines from one consistent font layout. 같은 글꼴 배치에서 구한 글리프 진행 너비와 윤곽. */
+    private static final class GlyphRun {
+        /** The shaped text when the runtime provides reliable layout. 신뢰할 수 있는 글꼴 배치를 제공하는 런타임의 조판 텍스트. */
+        private final TextLayout layout;
+        /** Glyph mapping without contextual shaping on JRE 6. JRE 6에서 문맥에 따른 조판을 거치지 않은 글리프. */
+        private final GlyphVector glyphs;
+
+        /**
+         * Creates the glyph layout for an SVG run. SVG 텍스트 구간의 글리프 배치를 만든다.
+         * @param text the nonempty source text / 빈 문자열이 아닌 원문
+         * @param font the selected font / 선택한 글꼴
+         */
+        GlyphRun(String text, Font font) {
+            if (USE_SIMPLE_GLYPHS) {
+                // JRE 6의 TextLayout은 단순 텍스트에서도 fontmanager.dll 접근 위반으로 프로세스를 끝낼 수 있다.
+                layout = null;
+                glyphs = font.createGlyphVector(FRC, visualOrder(text));
+            } else {
+                layout = new TextLayout(text, font, FRC);
+                glyphs = null;
+            }
+        }
+
+        /**
+         * Returns the advance from the same layout that produces the outline. 윤곽을 만드는 배치와 같은 배치에서 진행 너비를 구한다.
+         * @return the run advance / 구간의 진행 너비
+         */
+        double advance() {
+            return layout != null ? layout.getAdvance() : glyphs.getGlyphPosition(glyphs.getNumGlyphs()).getX();
+        }
+
+        /**
+         * Returns the outline advanced to a horizontal offset. 가로 오프셋을 적용한 글리프 윤곽을 반환한다.
+         * @param x the offset from the baseline origin / 글자 기준선 원점부터의 오프셋
+         * @return the outline shape / 윤곽 도형
+         */
+        Shape outline(double x) {
+            if (layout == null) {
+                return glyphs.getOutline((float) x, 0);
+            }
+            return layout.getOutline(x == 0 ? null : AffineTransform.getTranslateInstance(x, 0));
+        }
+    }
+
+    /**
+     * Reorders graphemes into display order before unshaped glyph mapping.
+     * 문맥 조판 없이 글리프를 얻기 전에 문자 군집을 표시 순서로 재배열한다.
+     * @param text the logical text / 논리 순서의 텍스트
+     * @return the display text / 표시 순서의 텍스트
+     */
+    private static String visualOrder(String text) {
+        if (!Bidi.requiresBidi(text.toCharArray(), 0, text.length())) {
+            return text;
+        }
+        Bidi bidi = new Bidi(text, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT);
+        BreakIterator boundaries = BreakIterator.getCharacterInstance(Locale.ROOT);
+        boundaries.setText(text);
+        List<String> clusters = new ArrayList<String>();
+        byte[] levels = new byte[text.length()];
+        // 결합 문자와 보충 문자를 한 군집에 두고 첫 문자의 방향 수준을 기록한다.
+        for (int start = boundaries.first(), end = boundaries.next(); end != BreakIterator.DONE; start = end, end = boundaries.next()) {
+            levels[clusters.size()] = (byte) bidi.getLevelAt(start);
+            clusters.add(text.substring(start, end));
+        }
+        String[] visual = clusters.toArray(new String[clusters.size()]);
+        Bidi.reorderVisually(levels, 0, visual, 0, visual.length);
+        StringBuilder out = new StringBuilder(text.length());
+        // 시각 순서로 재배열한 군집을 하나의 글리프 구간으로 이어 붙인다.
+        for (String cluster : visual) {
+            out.append(cluster);
+        }
+        return out.toString();
+    }
 
     /**
      * One addressable character with its style and position adjustments.
@@ -849,7 +929,7 @@ final class SvgText {
         if (run.text.length() == 0) {
             return 0;
         }
-        double adv = new TextLayout(run.text, run.font, FRC).getAdvance();
+        double adv = new GlyphRun(run.text, run.font).advance();
         if (spaced) {
             double ls = spacing(st, "letter-spacing");
             double wsp = spacing(st, "word-spacing");
@@ -1038,14 +1118,14 @@ final class SvgText {
             while (idx < run.text.length()) {
                 int cp = run.text.codePointAt(idx);
                 String one = new String(Character.toChars(cp));
-                TextLayout tl = new TextLayout(one, run.font, FRC);
-                gp.append(tl.getOutline(AffineTransform.getTranslateInstance(x, 0)), false);
-                x += tl.getAdvance() + ls + (cp == ' ' ? wsp : 0);
+                GlyphRun oneGlyph = new GlyphRun(one, run.font);
+                gp.append(oneGlyph.outline(x), false);
+                x += oneGlyph.advance() + ls + (cp == ' ' ? wsp : 0);
                 idx += Character.charCount(cp);
             }
             glyphs = gp;
         } else {
-            glyphs = new TextLayout(run.text, run.font, FRC).getOutline(null);
+            glyphs = new GlyphRun(run.text, run.font).outline(0);
         }
         AffineTransform t = new AffineTransform();
         if (run.path != null) {

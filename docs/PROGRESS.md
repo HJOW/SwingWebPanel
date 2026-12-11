@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-c7 JRE 6 SVG 글꼴 중단 우회 (2026-12-11) ===
+현재 작업 번호: P22-16-c7 완료.
+완료한 내용: JRE 6의 SVG는 양방향 문자 군집을 시각 순서로 배열한 뒤 Java2D GlyphVector에서 진행 폭과 윤곽을 얻는다. 더 새 JRE는 TextLayout을 쓴다.
+변경 파일: SvgText, SvgDecoderTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 전체 Maven에서 재현한 fontmanager.dll 경로를 우회한다. JRE 6u45와 8u202에서 각각 50건, JRE 6u45 글자 두 사례 12회씩, sourcecheck 2개 파일이 통과했다.
+미해결 사항: JRE 6의 SVG는 아랍어 연결·인도계 결합 등 문맥 조판을 생략한다. 전체 Maven 재검증과 MathML 나머지 작업은 진행 대상이다.
+다음 작업 번호: P22-16-g1-c.
+
 === P22-16-c6 혼합 문서의 화면 게시 대기 (2026-12-11) ===
 현재 작업 번호: P22-16-c6 완료.
 완료한 내용: XHTML·SVG와 혼합 HTML 시험에서 Swing 화면을 확인한 뒤 getContent()의 원문을 검증한다.
@@ -2611,6 +2619,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-c7 JRE 6 SVG 글꼴 중단 우회
+
+JRE 6의 SVG에서 글자 진행 폭과 윤곽을 구할 때 중단된 글꼴 배열 경로를 피한다. JRE 6u45·8u202에서 각각 50건과 JRE 6u45 글자 시험 24회가 통과했다. [상세 검증](progress/p22.md#61-p22-16-c7-jre-6-svg-글꼴-중단-우회-2026-12-11)
 
 ### 2026-12-11 · P22-16-c6 혼합 문서의 화면 게시 대기
 
