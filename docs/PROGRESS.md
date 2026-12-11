@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-i1 SVG 루트와 소유 요소 탐색 (2026-12-11) ===
+현재 작업 번호: P22-16-i1 완료.
+완료한 내용: SVGSVGElement와 상위 프로토타입을 연결하고 ownerSVGElement 및 루트 범위 getElementById를 노출했다.
+변경 파일: DomInterfaces, SvgDomBindings, DomBindingTest, MixedDocumentsIntegrationTest, AGENTS.md, docs/{FEATURE_MATRIX,PROGRESS}.md, docs/progress/p22.md.
+검증 결과: 변경 전 SVGSVGElement가 전역에 없었다. JDK 6u45 컴파일, JRE 6u45 집중 회귀 55건과 sourcecheck 통과.
+미해결 사항: SVG 루트의 반영 속성과 도형 경계.
+다음 작업 번호: P22-16-i2.
+
 === P22-16-h2 HTML5 외부 조각과 루비 파싱 (2026-12-11) ===
 현재 작업 번호: P22-16-h2 및 P22-16-h 완료. P22-16 배포 대조 진행 중.
 완료한 내용: HTML5 2014의 문서·조각 모드 구분에 맞게 외부 이름 공간을 처리하고 rp의 시작 태그가 rtc를 닫도록 했다.
@@ -2851,6 +2859,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-i1 SVG 루트와 소유 요소 탐색
+
+- SVG 루트의 프로토타입과 문서 안팎의 하위 트리 탐색을 JRE 6u45에서 검증했다. 집중 회귀 55건이 통과했다. [상세 결과](progress/p22.md#90-p22-16-i1-svg-루트와-소유-요소-탐색-2026-12-11)
 
 ### 2026-12-11 · P22-16-h2 HTML5 외부 조각과 루비 파싱
 

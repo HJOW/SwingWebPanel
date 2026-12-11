@@ -226,7 +226,7 @@ public class MixedDocumentsIntegrationTest {
         await("done");
         Check.isNull(session("error"), "the page raised an error: " + session("error"));
         Check.equal("CSS1Compat", session("compat"), "the HTML5 doctype gives standards mode");
-        Check.equal("http://www.w3.org/2000/svg|svg|[object SVGElement]|1|http://www.w3.org/2000/svg", session("svg"), "inline SVG elements are in the SVG namespace");
+        Check.equal("http://www.w3.org/2000/svg|svg|[object SVGSVGElement]|1|http://www.w3.org/2000/svg", session("svg"), "the inline SVG root has its specialized interface");
         Check.equal("http://www.w3.org/1998/Math/MathML|x+1|mi", session("math"), "inline MathML elements are in the MathML namespace");
         Check.equal("1|2|1|#ffff00|4|rgb(255, 255, 0)", session("table"), "the legacy table attributes reach the DOM and the style");
         Check.equal("2|1|1", session("form"), "the form elements");

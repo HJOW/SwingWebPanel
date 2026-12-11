@@ -362,7 +362,7 @@ public final class DomInterfaces {
         if (Namespaces.MATHML.equals(ns)) {
             return "MathMLElement";
         }
-        return SVG_NS.equals(ns) ? "SVGElement" : "Element";
+        return SVG_NS.equals(ns) ? SvgDomBindings.elementInterface(e) : "Element";
     }
 
     /**
@@ -1145,7 +1145,7 @@ public final class DomInterfaces {
             "r:ariaRowIndex:aria-rowindex:nstring", "r:ariaRowSpan:aria-rowspan:nstring", "r:ariaSelected:aria-selected:nstring",
             "r:ariaSetSize:aria-setsize:nstring", "r:ariaSort:aria-sort:nstring", "r:ariaValueMax:aria-valuemax:nstring",
             "r:ariaValueMin:aria-valuemin:nstring", "r:ariaValueNow:aria-valuenow:nstring", "r:ariaValueText:aria-valuetext:nstring" }));
-        bridge.defineInterface("SVGElement", "Element", Element.class, new String[0]);
+        SvgDomBindings.install(bridge);
         bridge.defineInterface("MathMLElement", "Element", Element.class, new String[] {
             "r:tabIndex:tabindex:int-1", "r:nonce::string", "r:autofocus::bool" });
         bridge.defineInterface("Attr", null, Attr.class, new String[] { "a:name", "a:localName", "a:namespaceURI", "a:prefix",

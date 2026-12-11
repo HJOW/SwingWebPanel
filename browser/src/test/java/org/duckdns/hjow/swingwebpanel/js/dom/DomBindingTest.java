@@ -50,6 +50,29 @@ public class DomBindingTest {
     }
 
     /**
+     * Checks the SVG root prototype and tree-scoped queries during node movement.
+     * SVG 루트 프로토타입, 트리 범위 검색과 노드를 옮긴 뒤의 결과를 확인한다.
+     */
+    public void testSvgRootOwnershipAndScopedLookup() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><div id='same'></div><svg id='outer'>"
+                + "<g id='same'><svg id='inner'><rect id='same'/></svg></g></svg>");
+        Check.equal("true", e.eval("var outer=document.getElementById('outer'), inner=document.getElementById('inner');"
+                + "outer instanceof SVGSVGElement && outer instanceof SVGGraphicsElement && outer instanceof SVGElement"
+                + " && !(document.getElementById('same') instanceof SVGElement)"), "root prototype chain");
+        Check.equal("true", e.eval("var group=outer.getElementById('same'), rect=inner.getElementById('same');"
+                + "group === inner.parentNode && rect === inner.firstElementChild"
+                + " && outer.getElementById('outer') === null && inner.getElementById('missing') === null"), "scoped lookup and duplicate IDs");
+        Check.equal("true", e.eval("outer.ownerSVGElement === null && inner.ownerSVGElement === outer"
+                + " && rect.ownerSVGElement === inner && group.ownerSVGElement === outer"), "closest SVG owner");
+        Check.equal("true", e.eval("var detached=document.createElementNS('http://www.w3.org/2000/svg','svg');"
+                + "detached.appendChild(rect); rect.ownerSVGElement === detached"
+                + " && detached.getElementById('same') === rect && inner.getElementById('same') === null"), "ownership follows DOM movement");
+        Check.equal("TypeError", e.eval("try { SVGSVGElement.prototype.getElementById.call(group,'same'); } catch(err) { err.name; }"),
+                "the method checks the SVG root receiver");
+        Check.equal("TypeError", e.eval("try { detached.getElementById(); } catch(err) { err.name; }"), "the ID argument is required");
+    }
+
+    /**
      * P15-02: tree navigation and mutation.
      * <p>
      * P15-02: 트리 탐색과 변경.
