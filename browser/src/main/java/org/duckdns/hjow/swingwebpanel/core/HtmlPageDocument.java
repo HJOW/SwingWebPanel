@@ -367,6 +367,21 @@ public final class HtmlPageDocument implements PageDocument {
         }
     }
 
+    /** Checks whether this document draws controls for the target video. / 이 문서가 대상 영상의 컨트롤을 그리는지 확인한다.
+     * @param target media element / 미디어 요소
+     * @return true if the target's controls are visible / 대상 컨트롤이 표시되면 true
+     */
+    boolean hasVideoControls(Element target) {
+        if (!target.hasVideoControls()) {
+            return false;
+        }
+        PageAudio media = audio;
+        org.duckdns.hjow.swingwebpanel.render.MediaControlSource source = media != null ? media.media
+                : runtime != null ? runtime.scripts().mediaControlSource() : null;
+        return source instanceof org.duckdns.hjow.swingwebpanel.render.MediaControlSource.Video
+                && ((org.duckdns.hjow.swingwebpanel.render.MediaControlSource.Video) source).isVideoAvailable(target);
+    }
+
     /**
      * Handles control keys for a focused audio element on the document thread.
      * <p>
@@ -379,7 +394,8 @@ public final class HtmlPageDocument implements PageDocument {
      */
     boolean controlAudioKey(Element target, String key, boolean repeat) {
         PageAudio media = audio;
-        if (runtime == null && media == null || target.getOwnerDocument() != document || !target.isConnected() || !target.hasAudioControls()) {
+        if (runtime == null && media == null || target.getOwnerDocument() != document || !target.isConnected()
+                || (!target.hasAudioControls() && !hasVideoControls(target))) {
             return false;
         }
         // 누른 채로 있더라도 재생이나 음소거를 한 번만 전환한다.

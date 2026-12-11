@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
+import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
@@ -84,6 +85,23 @@ public final class PageView {
 
     /** The factory of the sound outputs of the media elements, or null. / 미디어 요소의 소리 출력 팩터리. 없으면 null. */
     private volatile AudioOutputFactory audioOutputs;
+
+    /** Optional video provider for new loads. / 새 로드에 쓰는 선택 비디오 공급자. */
+    private volatile VideoProvider videoProvider;
+
+    /** Stores the component's video provider. / 컴포넌트의 비디오 공급자를 저장한다.
+     * @param provider enabled provider or null / 활성화한 공급자 또는 null
+     */
+    public void setVideoProvider(VideoProvider provider) {
+        videoProvider = provider;
+    }
+
+    /** Returns the provider for new video loads. / 새 비디오 로드의 공급자를 반환한다.
+     * @return provider or null / 공급자 또는 null
+     */
+    public VideoProvider getVideoProvider() {
+        return videoProvider;
+    }
 
     /** The factory of the outputs of the real-time Web Audio contexts, or null for the system output. / 실시간 Web Audio 컨텍스트의 출력 팩터리. 시스템 출력이면 null. */
     private volatile OutputFactory webAudioOutputs;

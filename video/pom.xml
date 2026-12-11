@@ -14,6 +14,7 @@
   <properties>
     <swp.jdk6.checkPhase>none</swp.jdk6.checkPhase>
     <swp.createdBy>video (JDK 6)</swp.createdBy>
+    <swp.test.runtimePath>${project.build.directory}/swingwebpanel-video.jar</swp.test.runtimePath>
   </properties>
   <dependencies>
     <dependency>

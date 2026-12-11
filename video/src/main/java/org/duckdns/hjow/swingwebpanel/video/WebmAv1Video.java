@@ -37,6 +37,8 @@ public final class WebmAv1Video {
     private final int[] seekPoints;
     /** End of the video in nanoseconds. / 나노초 단위 영상 끝. */
     private final long duration;
+    /** First audio block time on the container timeline. / 컨테이너 시간축의 첫 오디오 블록 시각. */
+    private final long audioStart;
     /** Decoder for the current reference chain. / 현재 참조 사슬의 복호기. */
     private Av1VideoFrames decoder;
     /** Index of the next packet to decode. / 다음으로 복호할 패킷 번호. */
@@ -56,7 +58,9 @@ public final class WebmAv1Video {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "WebM video exceeds the encoded size limit");
         }
         this.input = input;
-        track = av1Track(WebmFile.parseVideoSource(input, LIMITS.getMaxFrames()));
+        WebmFile file = WebmFile.parseVideoSource(input, LIMITS.getMaxFrames());
+        track = av1Track(file);
+        audioStart = audioStart(file);
         configObus = configObus(track.getCodecPrivate());
         seekPoints = new int[track.getFrameCount()];
         int key = -1;
@@ -125,6 +129,33 @@ public final class WebmAv1Video {
      */
     public long durationNanos() {
         return duration;
+    }
+
+    /** Finds the first occupied audio track and validates its initial timestamp. / 데이터가 있는 첫 오디오 트랙의 시작 시각을 확인한다.
+     * @param file complete video index / 완전한 영상 색인
+     * @return audio start or Long.MIN_VALUE for absence / 오디오 시작 시각 또는 없으면 Long.MIN_VALUE
+     * @throws MediaException for an unsupported first audio track / 첫 오디오 트랙이 미지원이면
+     */
+    private static long audioStart(WebmFile file) throws MediaException {
+        for (WebmFile.Track candidate : file.getTracks()) { // 기존 WebM 오디오 판독기처럼 첫 오디오 트랙을 선택한다.
+            long start = candidate.getAudioStart();
+            if (start != Long.MIN_VALUE) {
+                String codec = candidate.getCodecId();
+                if (candidate.hasContentEncodings() || (!"A_OPUS".equals(codec) && !"A_VORBIS".equals(codec))
+                        || start < -MAX_DURATION || start > MAX_DURATION) {
+                    throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "unsupported WebM video audio track");
+                }
+                return start;
+            }
+        }
+        return Long.MIN_VALUE;
+    }
+
+    /** Returns the start time of the first audio block. / 첫 오디오 블록의 시작 시각을 반환한다.
+     * @return nanoseconds or Long.MIN_VALUE when there is no audio / 나노초 또는 오디오가 없으면 Long.MIN_VALUE
+     */
+    long audioStartNanos() {
+        return audioStart;
     }
 
     /**

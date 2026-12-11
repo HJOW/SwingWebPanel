@@ -1404,13 +1404,23 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      */
     private boolean pressMediaControls(PageSnapshot snapshot, Element target, Located loc, Pointer pointer) {
         LayoutBox box = loc.hit.getBox();
-        if (box == null || loc.doc == null || !target.hasAudioControls()) {
+        if (box == null || loc.doc == null) {
+            return false;
+        }
+        boolean video = loc.doc.hasVideoControls(target);
+        if (!target.hasAudioControls() && !video) {
             return false;
         }
         double w = box.getContentWidth();
         double h = box.getContentHeight();
         double lx = loc.x - box.getContentX();
         double ly = loc.y - box.getContentY();
+        // 영상 컨트롤은 화면 아래 막대에만 있다.
+        if (video) {
+            double bar = Math.min(h, org.duckdns.hjow.swingwebpanel.render.MediaControls.VIDEO_BAR_HEIGHT);
+            ly -= h - bar;
+            h = bar;
+        }
         // 막대 밖(여백이나 경계선)을 누른 것은 막대의 것이 아니다.
         if (lx < 0 || ly < 0 || lx >= w || ly >= h) {
             return false;

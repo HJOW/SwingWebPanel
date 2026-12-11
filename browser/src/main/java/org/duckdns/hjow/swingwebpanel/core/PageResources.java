@@ -41,7 +41,7 @@ import org.duckdns.hjow.swingwebpanel.render.ImageSource;
  * <p>공통 요청 계층 위의 페이지별 비동기 리소스 상태. 조회는 제한된 백그라운드 작업을 예약하고 대기 상태를 돌려준다. 완료 시 문서 큐에 재배치를 요청한다.
  * 작업자는 DOM을 읽거나 바꾸지 않는다. 인코딩 응답은 컴포넌트 HTTP 캐시를 쓰며 디코딩 상태는 이 페이지 수명에만 보관한다.
  */
-final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.hjow.swingwebpanel.render.FrameSource, org.duckdns.hjow.swingwebpanel.render.MediaControlSource,
+final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.hjow.swingwebpanel.render.FrameSource, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.Video,
         StyleSheetLoader {
     /**
      * Receives the final state of one image request (the script image loader of <code>img</code> elements). It is called on a worker thread, or
@@ -187,6 +187,20 @@ final class PageResources implements CorsImageSource, CanvasSource, org.duckdns.
     public org.duckdns.hjow.swingwebpanel.render.MediaControlState getMediaControls(org.duckdns.hjow.swingwebpanel.dom.Element media) {
         org.duckdns.hjow.swingwebpanel.render.MediaControlSource source = mediaControls;
         return source == null ? null : source.getMediaControls(media);
+    }
+
+    /** Checks whether the document's media host can show this video. / 문서 미디어 호스트가 영상을 표시할 수 있는지 확인한다. */
+    public boolean isVideoAvailable(org.duckdns.hjow.swingwebpanel.dom.Element media) {
+        org.duckdns.hjow.swingwebpanel.render.MediaControlSource source = mediaControls;
+        return source instanceof org.duckdns.hjow.swingwebpanel.render.MediaControlSource.Video
+                && ((org.duckdns.hjow.swingwebpanel.render.MediaControlSource.Video) source).isVideoAvailable(media);
+    }
+
+    /** Returns the current frame from the media host. / 미디어 호스트의 현재 화면을 반환한다. */
+    public java.awt.image.BufferedImage getVideoFrame(org.duckdns.hjow.swingwebpanel.dom.Element media) {
+        org.duckdns.hjow.swingwebpanel.render.MediaControlSource source = mediaControls;
+        return source instanceof org.duckdns.hjow.swingwebpanel.render.MediaControlSource.Video
+                ? ((org.duckdns.hjow.swingwebpanel.render.MediaControlSource.Video) source).getVideoFrame(media) : null;
     }
 
     /**

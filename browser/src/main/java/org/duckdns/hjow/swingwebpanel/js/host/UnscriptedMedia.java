@@ -12,7 +12,7 @@ import org.duckdns.hjow.swingwebpanel.render.MediaControlState;
  * <p>
  * 스크립트 렐름 없이 공통 미디어 상태 기계로 HTML 오디오를 실행한다.
  */
-public final class UnscriptedMedia implements MediaControlSource {
+public final class UnscriptedMedia implements MediaControlSource.Video {
 
     /** Document services. / 문서 서비스. */
     private final HostEnvironment host;
@@ -79,6 +79,20 @@ public final class UnscriptedMedia implements MediaControlSource {
     public MediaControlState getMediaControls(Element target) {
         synchronized (media) {
             return media.getMediaControls(target);
+        }
+    }
+
+    /** Checks whether a video surface is available. / 영상 영역을 표시할 수 있는지 확인한다. */
+    public boolean isVideoAvailable(Element target) {
+        synchronized (media) {
+            return !closed && media.isVideoAvailable(target);
+        }
+    }
+
+    /** Returns the current picture for rendering. / 그릴 현재 화면을 반환한다. */
+    public java.awt.image.BufferedImage getVideoFrame(Element target) {
+        synchronized (media) {
+            return closed ? null : media.getVideoFrame(target);
         }
     }
 

@@ -18,7 +18,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.MediaPlayer;
  * <code>duration</code>, <code>paused</code>, <code>ended</code>, <code>seeking</code>, the rates, <code>volume</code>, <code>muted</code>, the
  * time ranges, <code>load()</code>, <code>play()</code>, <code>pause()</code>, <code>canPlayType()</code>), the interfaces
  * <code>MediaError</code> and <code>TimeRanges</code>, <code>videoWidth</code> and <code>videoHeight</code> of <code>HTMLVideoElement</code>
- * (always 0), and the <code>Audio</code> constructor. The reflected content attributes (<code>src</code>, <code>autoplay</code>,
+ * (zero before a picture is available), and the <code>Audio</code> constructor. The reflected content attributes (<code>src</code>, <code>autoplay</code>,
  * <code>loop</code>, <code>controls</code>, <code>preload</code>, <code>defaultMuted</code>) and the constants come from the interface
  * definitions of the DOM bridge. The members are thin: they find the state of the element in {@link MediaElements} and convert the values as
  * WebIDL does (a non-finite number is a <code>TypeError</code>).
@@ -27,7 +27,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.MediaPlayer;
  * (<code>error</code>, <code>networkState</code>, <code>readyState</code>, <code>currentTime</code>, <code>duration</code>, <code>paused</code>,
  * <code>ended</code>, <code>seeking</code>, 속도, <code>volume</code>, <code>muted</code>, 시간 범위, <code>load()</code>, <code>play()</code>,
  * <code>pause()</code>, <code>canPlayType()</code>), 인터페이스 <code>MediaError</code> 와 <code>TimeRanges</code>, <code>HTMLVideoElement</code> 의
- * <code>videoWidth</code>, <code>videoHeight</code>(항상 0), <code>Audio</code> 생성자. 속성으로 반영되는 콘텐츠 속성(<code>src</code>,
+ * <code>videoWidth</code>, <code>videoHeight</code>(화면이 준비되기 전에는 0), <code>Audio</code> 생성자. 속성으로 반영되는 콘텐츠 속성(<code>src</code>,
  * <code>autoplay</code>, <code>loop</code>, <code>controls</code>, <code>preload</code>, <code>defaultMuted</code>)과 상수는 DOM 브리지의 인터페이스
  * 정의에서 온다. 멤버는 얇다: {@link MediaElements} 에서 요소의 상태를 찾고 WebIDL 처럼 값을 변환한다(유한하지 않은 수는 <code>TypeError</code>).
  */
@@ -146,11 +146,14 @@ final class MediaBindings {
     private static final int A_PLAYED = 15;
 
     /**
-     * The id of the <code>videoWidth</code> and <code>videoHeight</code> getters (always 0).
+     * The id of the <code>videoWidth</code> getter.
      * <p>
-     * <code>videoWidth</code>, <code>videoHeight</code> getter 의 번호(항상 0).
+     * <code>videoWidth</code> getter의 번호.
      */
-    private static final int A_VIDEO_SIZE = 16;
+    private static final int A_VIDEO_WIDTH = 16;
+
+    /** The id of the videoHeight getter. / videoHeight getter의 번호. */
+    private static final int A_VIDEO_HEIGHT = 18;
 
     /**
      * The id of the <code>preservesPitch</code> accessor.
@@ -343,6 +346,10 @@ final class MediaBindings {
                 return bridge.toJs(new TimeRangesValue(media.seekable(m)));
             case A_PLAYED:
                 return bridge.toJs(new TimeRangesValue(media.played(m)));
+            case A_VIDEO_WIDTH:
+            case A_VIDEO_HEIGHT:
+                java.awt.image.BufferedImage frame = media.getVideoFrame(m.element());
+                return Js.num(frame == null ? 0 : id == A_VIDEO_WIDTH ? frame.getWidth() : frame.getHeight());
             default:
                 return Js.num(0);
             }
@@ -526,8 +533,8 @@ final class MediaBindings {
         method(proto, "pause", 0, M_PAUSE);
         method(proto, "canPlayType", 1, M_CAN_PLAY_TYPE);
         JsObject video = bridge.getInterface("HTMLVideoElement").getPrototype();
-        accessor(video, "videoWidth", A_VIDEO_SIZE, false);
-        accessor(video, "videoHeight", A_VIDEO_SIZE, false);
+        accessor(video, "videoWidth", A_VIDEO_WIDTH, false);
+        accessor(video, "videoHeight", A_VIDEO_HEIGHT, false);
         installAudioConstructor(g, bridge);
     }
 

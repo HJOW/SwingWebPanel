@@ -14,6 +14,9 @@ package org.duckdns.hjow.swingwebpanel.render;
  */
 public final class MediaControls {
 
+    /** Maximum height of the bar over a video. / 영상 위에 표시되는 막대 최대 높이. */
+    public static final double VIDEO_BAR_HEIGHT = 32.0;
+
     /**
      * Part: nothing (the background of the bar).
      * <p>

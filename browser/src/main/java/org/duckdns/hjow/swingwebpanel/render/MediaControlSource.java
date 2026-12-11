@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.render;
 
+import java.awt.image.BufferedImage;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 
 /**
@@ -13,6 +14,22 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
  * 구현하는 {@link ImageSource} 가 페이지의 미디어 요소에 쓰인다. 없으면 렌더러는 0:00 을 보여 주는 일시정지 상태의 막대를 그린다.
  */
 public interface MediaControlSource {
+
+    /** A media host that can supply video pictures. / 영상 화면을 제공할 수 있는 미디어 호스트. */
+    interface Video extends MediaControlSource {
+
+        /** Reports whether to display the video surface and controls. / 영상 영역과 컨트롤을 표시할지 알려 준다.
+         * @param media the video element / 영상 요소
+         * @return true when video is enabled and has no error / 영상이 활성화되었고 오류가 없으면 true
+         */
+        boolean isVideoAvailable(Element media);
+
+        /** Returns the latest read-only video image without performing decoding. / 복호하지 않고 최근 읽기 전용 영상 이미지를 반환한다.
+         * @param media the video element / 영상 요소
+         * @return displayed image or null / 표시 이미지 또는 null
+         */
+        BufferedImage getVideoFrame(Element media);
+    }
 
     /**
      * Returns the state that the control bar of an element shows now.

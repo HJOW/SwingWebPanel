@@ -77,6 +77,7 @@ import org.duckdns.hjow.swingwebpanel.core.ZoomControl;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
+import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.media.playback.JavaSoundOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.output.SystemOutputFactory;
@@ -261,6 +262,9 @@ public class SwingWebPanel extends JPanel implements Scrollable {
 
     /** Document-thread layout and EDT drawing bridge. / 문서 스레드 배치와 EDT 그리기를 잇는 뷰. */
     private final transient PageView view;
+
+    /** Class name of the optional WebM provider. / 선택 WebM 공급자의 클래스 이름. */
+    private static final String VIDEO_PROVIDER_CLASS = "org.duckdns.hjow.swingwebpanel.video.WebmVideoProvider";
 
     /** Download manager and popups of this component. / 이 컴포넌트의 다운로드 관리자와 팝업. */
     private final transient SwingDownloadHandler downloads;
@@ -1411,6 +1415,52 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      */
     public boolean isTls13ModuleEnabled() {
         return !disposed && tls13Factory != null;
+    }
+
+    /** Checks whether the separate video module is on this component's classpath. / 선택 비디오 모듈이 컴포넌트 클래스패스에 있는지 확인한다.
+     * @return true if the provider is loadable / 공급자를 로드할 수 있으면 true
+     */
+    public static boolean isVideoModuleAvailable() {
+        return loadVideoProvider() != null;
+    }
+
+    /** Enables video decoding for new media loads. Existing selections retain their provider.
+     * 새 미디어 로드에 영상 복호를 활성화한다. 진행 중인 선택은 기존 공급자를 유지한다.
+     * @param enabled whether to use the optional module / 선택 모듈을 사용할지 여부
+     * @throws IllegalStateException if disposed or the module is unavailable / 폐기됐거나 모듈을 사용할 수 없으면
+     */
+    public void setVideoModuleEnabled(boolean enabled) {
+        synchronized (internalListeners) {
+            checkAlive();
+            if (enabled == (view.getVideoProvider() != null)) {
+                return;
+            }
+            VideoProvider provider = enabled ? loadVideoProvider() : null;
+            if (enabled && provider == null) {
+                throw new IllegalStateException("The optional swingwebpanel-video module is unavailable.");
+            }
+            view.setVideoProvider(provider);
+        }
+    }
+
+    /** Reports whether new media loads use the video module. / 새 미디어 로드에서 비디오 모듈을 사용하는지 알려 준다.
+     * @return false by default and after disposal / 기본값과 폐기 뒤에는 false
+     */
+    public boolean isVideoModuleEnabled() {
+        return !disposed && view.getVideoProvider() != null;
+    }
+
+    /** Creates the optional provider when it is installed. / 선택 공급자가 설치되어 있으면 생성한다.
+     * @return provider or null / 공급자 또는 null
+     */
+    private static VideoProvider loadVideoProvider() {
+        try {
+            return Class.forName(VIDEO_PROVIDER_CLASS).asSubclass(VideoProvider.class).newInstance();
+        } catch (Exception ex) {
+            return null;
+        } catch (LinkageError ex) {
+            return null;
+        }
     }
 
     /**

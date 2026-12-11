@@ -1,0 +1,222 @@
+package org.duckdns.hjow.swingwebpanel.video;
+
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
+import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/** Exercises the packaged video module through the public browser component. / 공개 브라우저 컴포넌트에서 배포용 영상 모듈을 검증한다. */
+public final class WebmSwingTest {
+
+    /** Creates the suite. / 시험 모음을 만든다. */
+    public WebmSwingTest() {
+    }
+
+    /** Tests media capability, seek events, intrinsic sizes and the Swing frame.
+     * 형식 판단, 탐색 이벤트, 영상 고유 크기와 Swing 표시를 검증한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testVideoCapabilityAndPausedSeek() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            Check.isTrue(SwingWebPanel.isVideoModuleAvailable(), "module can load");
+            Check.isTrue(!panel.isVideoModuleEnabled(), "disabled by default");
+            panel.setContent("<video id=v src='classpath://media/av1-hidden.webm'></video>"
+                    + "<script>var v=document.getElementById('v');v.play().catch(function(e){document.title=e.name;});</script>", "text/html");
+            title(panel, "NotSupportedError");
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<style>body{margin:0}video{width:64px;height:48px;display:block}</style>"
+                    + "<video id=v src='classpath://media/av1-hidden.webm'></video>"
+                    + "<script>var v=document.getElementById('v');"
+                    + "v.onloadeddata=function(){v.currentTime=0.125;};"
+                    + "v.onseeked=function(){document.title=v.canPlayType('video/webm;codecs=av01.0.01M.08')"
+                    + "+':'+v.canPlayType('video/webm;codecs=vp9')+':'+v.videoWidth+'x'+v.videoHeight+':'+v.paused;};</script>", "text/html");
+            title(panel, "probably::64x48:true");
+            BufferedImage paint = paint(panel);
+            Check.isTrue((paint.getRGB(16, 16) & 0xffffff) != (paint.getRGB(24, 16) & 0xffffff), "visible video gradient");
+            panel.clean();
+            Check.isTrue(panel.isVideoModuleEnabled(), "clean preserves video setting");
+        } finally {
+            panel.dispose();
+        }
+        Check.isTrue(!panel.isVideoModuleEnabled(), "dispose clears the observable setting");
+    }
+
+    /** Plays and pauses a video on the silent clock without opening a Java Sound line.
+     * Java Sound 라인을 열지 않고 무음 시계로 영상을 재생하고 일시정지한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testVideoOnlyClock() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<video id=v src='classpath://media/av1-hidden.webm'></video>"
+                    + "<script>var v=document.getElementById('v'),p=-1;"
+                    + "v.onloadeddata=function(){v.play();};"
+                    + "v.ontimeupdate=function(){if(p<0&&v.currentTime>0.12){v.pause();p=v.currentTime;"
+                    + "setTimeout(function(){document.title=(v.paused&&Math.abs(p-v.currentTime)<0.02)?'paused':'moved';},100);}};"
+                    + "v.onerror=function(){document.title='error';};</script>", "text/html");
+            title(panel, "paused");
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Loads a direct WebM URL with scripts disabled. / 스크립트를 비활성화하고 WebM URL을 직접 연다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testUnscriptedDirectPage() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setJavascriptEnabled(false);
+            panel.setVideoModuleEnabled(true);
+            String url = "classpath://media/av1-hidden.webm";
+            panel.setPage(url);
+            long until = System.nanoTime() + 8000000000L;
+            int sample = -1;
+            while (System.nanoTime() < until) { // 스크립트 없는 직접 탐색과 첫 화면이 준비될 때까지 기다린다.
+                if (url.equals(panel.getPage())) {
+                    BufferedImage image = paint(panel);
+                    // 300×150 기본 영상은 종횡비를 유지하므로 왼쪽 검정 여백 뒤의 화소를 본다.
+                    sample = image.getRGB(95, 30) & 0xffffff;
+                    if (sample != 0 && sample != 0xffffff && sample == (sample & 0xff) * 0x10101) {
+                        break;
+                    }
+                }
+                Thread.sleep(20);
+            }
+            Check.equal(url, panel.getPage(), "direct URL");
+            Check.isTrue(sample > 0 && sample != 0xffffff && sample == (sample & 0xff) * 0x10101, "video picture without script");
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Clears an unsupported VP9 candidate and loads the following AV1 candidate.
+     * 미지원 VP9 후보를 건너뛰고 그 다음 AV1 후보를 로드한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testSourceFallback() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<video id=v><source src='classpath://media/vp9-seek.webm'>"
+                    + "<source src='classpath://media/av1-hidden.webm' type='video/webm;codecs=av01'></video>"
+                    + "<script>var v=document.getElementById('v');v.onloadeddata=function(){document.title=v.currentSrc;};"
+                    + "v.onerror=function(){document.title='error';};</script>", "text/html");
+            title(panel, "classpath://media/av1-hidden.webm");
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Plays a combined AV1 and Opus file through the browser's audio-output hook.
+     * 브라우저의 오디오 출력 훅을 통해 AV1과 Opus가 들어 있는 영상을 재생한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testAudioClockAndDisposal() throws Exception {
+        final RecordingOutput recording = new RecordingOutput();
+        SwingWebPanel panel = new SwingWebPanel() {
+            protected AudioOutputFactory createAudioOutputFactory() {
+                return new AudioOutputFactory() {
+                    public AudioOutput open(int rate, int channels) {
+                        return recording;
+                    }
+                };
+            }
+        };
+        try {
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<video id=v src='classpath://media/av1-seek.webm'></video>"
+                    + "<script>var v=document.getElementById('v');"
+                    + "v.onloadeddata=function(){v.play();};"
+                    + "v.onended=function(){document.title='ended:'+v.videoWidth;};"
+                    + "v.onerror=function(){document.title='error';};</script>", "text/html");
+            title(panel, "ended:64");
+            Check.isTrue(recording.nonzero.get() > 1000, "Opus PCM reached the audio output");
+            panel.setPage("about:blank");
+        } finally {
+            panel.dispose();
+        }
+        Check.isTrue(recording.closed.get() > 0, "closed output");
+    }
+
+    /** An immediate test sound device that records non-silent samples. / 무음이 아닌 표본을 기록하며 즉시 소비하는 시험 출력. */
+    private static final class RecordingOutput implements AudioOutput {
+
+        /** Number of nonzero PCM bytes. / 0이 아닌 PCM 바이트 수. */
+        final AtomicInteger nonzero = new AtomicInteger();
+        /** Number of closed outputs. / 닫힌 출력 수. */
+        final AtomicInteger closed = new AtomicInteger();
+
+        /** Records the offered PCM. / 제안된 PCM을 기록한다. */
+        public int write(byte[] data, int offset, int length) {
+            for (int i = offset; i < offset + length; i++) { // 무음 이외의 실제 음성 바이트를 센다.
+                if (data[i] != 0) {
+                    nonzero.incrementAndGet();
+                }
+            }
+            return length;
+        }
+
+        /** Simulates immediate delivery. / 즉시 전달을 흉내 낸다. */
+        public long getQueuedFrames() {
+            return 0;
+        }
+
+        /** Starts the mock device. / 모의 장치를 시작한다. */
+        public void start() {
+        }
+
+        /** Stops the mock device. / 모의 장치를 멈춘다. */
+        public void stop() {
+        }
+
+        /** Flushes the mock device. / 모의 장치를 비운다. */
+        public void flush() {
+        }
+
+        /** Records that the device closed. / 장치가 닫혔음을 기록한다. */
+        public void close() {
+            closed.incrementAndGet();
+        }
+    }
+
+    /** Waits for the page script to publish an outcome via its title. / 페이지 스크립트가 제목에 결과를 게시할 때까지 기다린다.
+     * @param panel component / 컴포넌트
+     * @param expected expected title / 예상 제목
+     * @throws InterruptedException if the waiting thread is interrupted / 대기가 인터럽트되면
+     */
+    private static void title(SwingWebPanel panel, String expected) throws InterruptedException {
+        long until = System.nanoTime() + 8000000000L;
+        while (System.nanoTime() < until && !expected.equals(panel.getTitle())) { // 비동기 DOM 결과를 기다린다.
+            Thread.sleep(15);
+        }
+        Check.equal(expected, panel.getTitle(), "page title");
+    }
+
+    /** Paints the public component on the EDT. / EDT에서 공개 컴포넌트를 그린다.
+     * @param panel the component / 컴포넌트
+     * @return painted image / 그린 이미지
+     * @throws Exception on EDT error / EDT 오류 시
+     */
+    private static BufferedImage paint(final SwingWebPanel panel) throws Exception {
+        final BufferedImage image = new BufferedImage(130, 90, BufferedImage.TYPE_INT_RGB);
+        SwingUtilities.invokeAndWait(new Runnable() {
+            public void run() {
+                panel.setSize(image.getWidth(), image.getHeight());
+                Graphics2D g = image.createGraphics();
+                try {
+                    panel.paint(g);
+                } finally {
+                    g.dispose();
+                }
+            }
+        });
+        return image;
+    }
+}

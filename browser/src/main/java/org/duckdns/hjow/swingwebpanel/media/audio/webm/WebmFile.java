@@ -58,6 +58,8 @@ public final class WebmFile {
         long defaultDuration;
         /** Whether packets require content decoding before codec input. / 코덱에 전달하기 전에 콘텐츠 복원이 필요한지 여부. */
         boolean encodedContent;
+        /** Presentation time of the first audio block in a video index. / 영상 색인에서 첫 오디오 블록의 표시 시각. */
+        long audioStart = Long.MIN_VALUE;
         /** DiscardPadding of the last block that has one, in nanoseconds (samples to drop at the end of the track). / 있는 마지막 블록의 DiscardPadding(나노초. 트랙의 끝에서 버릴 샘플). */
         long discardPadding;
         /** Offsets of the frames. / 프레임의 위치. */
@@ -94,6 +96,14 @@ public final class WebmFile {
          */
         public boolean hasContentEncodings() {
             return encodedContent;
+        }
+
+        /** Returns the first audio timestamp when there is an audio block in a video index.
+         * 영상 색인에 오디오 블록이 있으면 첫 오디오 블록의 시각을 반환한다.
+         * @return nanoseconds or Long.MIN_VALUE for absence / 나노초 또는 블록이 없으면 Long.MIN_VALUE
+         */
+        public long getAudioStart() {
+            return audioStart;
         }
 
         /**
@@ -885,11 +895,18 @@ public final class WebmFile {
                 t = x;
             }
         }
-        if (t == null || t.type != (videoPacketLimit > 0 ? 1 : 2)) {
+        if (t == null) {
             return;
         }
         if (videoPacketLimit > 0) {
-            readVideoBlock(t, pos[0], end, rel, flags, duration, simple ? (flags & 0x80) != 0 : !hasReference);
+            if (t.type == 1) {
+                readVideoBlock(t, pos[0], end, rel, flags, duration, simple ? (flags & 0x80) != 0 : !hasReference);
+            } else if (t.type == 2 && t.audioStart == Long.MIN_VALUE && pos[0] < end) {
+                t.audioStart = timestampNanos(rel);
+            }
+            return;
+        }
+        if (t.type != 2) {
             return;
         }
         if (pendingDiscard != 0) {
@@ -999,20 +1016,32 @@ public final class WebmFile {
         if (videoPackets >= videoPacketLimit) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "too many WebM video packets");
         }
-        // 덧셈과 나노초 환산 두 단계에서 오버플로를 차단한다.
-        long maxTicks = Long.MAX_VALUE / timecodeScale;
-        if (start == end || (relative > 0 && clusterTime > Long.MAX_VALUE - relative) || duration > maxTicks) {
+        if (start == end || duration > Long.MAX_VALUE / timecodeScale) {
             throw new MediaException(MediaException.Kind.CORRUPT, "invalid WebM video block");
         }
-        long time = clusterTime + relative;
-        if (time > maxTicks || time < -maxTicks) {
-            throw new MediaException(MediaException.Kind.CORRUPT, "WebM video timestamp is out of range");
-        }
         int packet = track.count;
-        track.add(start, end - start, time * timecodeScale, duration * timecodeScale);
+        track.add(start, end - start, timestampNanos(relative), duration * timecodeScale);
         if (key) {
             track.keyFrames.set(packet);
         }
         videoPackets++;
+    }
+
+    /** Converts a relative block timestamp to nanoseconds. / 블록 상대 시각을 나노초로 변환한다.
+     * @param relative signed block time in ticks / 부호 있는 블록 시각(틱)
+     * @return absolute presentation time in nanoseconds / 절대 표시 시각(나노초)
+     * @throws MediaException if the timestamp overflows / 시각이 범위를 벗어나면
+     */
+    private long timestampNanos(int relative) throws MediaException {
+        // 덧셈과 나노초 환산 두 단계에서 오버플로를 차단한다.
+        long maxTicks = Long.MAX_VALUE / timecodeScale;
+        if (relative > 0 && clusterTime > Long.MAX_VALUE - relative) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "WebM timestamp is out of range");
+        }
+        long time = clusterTime + relative;
+        if (time > maxTicks || time < -maxTicks) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "WebM timestamp is out of range");
+        }
+        return time * timecodeScale;
     }
 }

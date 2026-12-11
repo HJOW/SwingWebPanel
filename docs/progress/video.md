@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-03-a 선택 모듈의 AV1 WebM 브라우저 연동 (2026-12-11)
+
+`SwingWebPanel.setVideoModuleEnabled(true)`에 별도 JAR의 WebM 공급자를 연결했다. 선택한 공급자는 한 리소스 로드 동안 유지된다. 기존 HTML 미디어 상태 기계가 후보 선택과 재생·정지·탐색을 담당한다. 작업 스레드에서 복호한 화면은 문서 큐를 통해 다시 그리며, UI 스레드는 그림의 읽기 전용 참조를 받는다. 영상과 함께 들어 있는 첫 Opus·Vorbis 음성 트랙을 기존 WebM 오디오 복호기로 열고, 오디오 출력의 현재 위치와 WebM 시각에 따라 영상을 표시한다. 무음 영상은 장치 없이 단조 시계를 쓴다. 앞뒤 비어 있는 오디오 구간은 무음으로 처리한다.
+
+JRE 6u45에서 `swingwebpanel-video.jar`와 `swingwebpanel.jar`를 클래스패스에 둔 `WebmSwingTest` 5건이 통과했다. 모듈 기본 비활성, 일시정지 상태 탐색과 화면, 음성 없는 영상의 재생·일시정지, Opus PCM과 출력 닫힘, 스크립트 없는 직접 WebM URL, 읽을 수 없는 VP9 후보 다음의 AV1 선택을 확인했다. 브라우저 합본 JAR만 둔 `MediaElementsTest`·`ImagePaintTest` 32건도 통과했다. 오디오 장치는 시험용 출력으로 대체했다. [배포 사용법](../../video/README.md)
+
 ## P34-02-b AV1 WebM CPU 복호와 탐색 (2026-12-11)
 
 `video` Maven 모듈의 `WebmAv1Video`는 트랙 패킷의 WebM 표시 시각과 키 플래그부터 색인한다. 새 참조 사슬이 필요하면 가장 가까운 이전 키 프레임부터 복호한다. 숨은 프레임은 동일한 디코더의 참조 상태를 갱신한다. 브라우저의 `Av1VideoFrames`와 `AvifColor`를 통해 비디오 시간 단위를 복호하고 화면만 sRGB로 변환한다.

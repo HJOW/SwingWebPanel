@@ -332,6 +332,17 @@ public class Element extends Node {
         return hasAttribute("controls") || owner != null && !owner.isScriptingEnabled();
     }
 
+    /** Checks whether a video would have a user-agent toolbar when supported. / 영상을 지원할 때 사용자 에이전트 컨트롤이 필요한지 확인한다.
+     * @return true for explicit controls or an unscripted video / 명시적 컨트롤 또는 스크립트가 없는 영상이면 true
+     */
+    public boolean hasVideoControls() {
+        if (!"video".equals(getLocalName()) || !Namespaces.HTML.equals(getNamespaceURI())) {
+            return false;
+        }
+        Document owner = getOwnerDocument();
+        return hasAttribute("controls") || owner != null && !owner.isScriptingEnabled();
+    }
+
     /**
      * Tells whether an attribute with a namespace exists.
      * <p>

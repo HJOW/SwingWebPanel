@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.media.playback;
 
+import java.awt.image.BufferedImage;
 import java.lang.ref.WeakReference;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
@@ -120,6 +121,9 @@ public final class MediaPlayer {
 
     /** Input wait or resumption on the playback thread. / 재생 스레드의 입력 대기 또는 재개. */
     private static final int N_BUFFERING = 9;
+
+    /** Notification type for a changed video picture. / 바뀐 영상 화면의 알림 유형. */
+    private static final int N_VIDEO = 10;
 
     /**
      * Opens the outputs; null means that there is no sound device (playing then fails).
@@ -386,6 +390,15 @@ public final class MediaPlayer {
      */
     private long lastTimeUpdate;
 
+    /** Optional video provider selected by the host for this load. / 호스트가 이번 로드에 선택한 비디오 공급자. */
+    private final VideoProvider videoProvider;
+
+    /** Picture last published by the playback thread. / 재생 스레드가 마지막으로 공개한 화면. */
+    private volatile BufferedImage videoFrame;
+
+    /** Sample of the audio clock at the last video refresh. / 마지막 영상 갱신 때의 오디오 시계 샘플. */
+    private long lastVideoUpdate;
+
     /**
      * Creates a player with the default limits.
      * <p>
@@ -408,12 +421,30 @@ public final class MediaPlayer {
      * @param limits   the limits for the decoders / 디코더에 적용하는 제한
      */
     public MediaPlayer(AudioOutputFactory outputs, PlaybackListener listener, DecodeLimits limits) {
+        this(outputs, listener, limits, null);
+    }
+
+    /** Creates a player with the optional decoder for one complete video resource. / 완전한 영상 리소스용 선택 복호기로 재생기를 만든다.
+     * @param outputs opens the sound outputs / 소리 출력 팩터리
+     * @param listener receives worker reports / 작업 스레드 보고를 받는 리스너
+     * @param limits limits for audio resources / 오디오 리소스 한도
+     * @param videoProvider provider, or null for an audio-only player / 공급자 또는 오디오 재생기이면 null
+     */
+    public MediaPlayer(AudioOutputFactory outputs, PlaybackListener listener, DecodeLimits limits, VideoProvider videoProvider) {
         if (listener == null) {
             throw new IllegalArgumentException("listener must not be null");
         }
         this.outputs = outputs;
         this.listener = new WeakReference<PlaybackListener>(listener);
         this.limits = limits == null ? DecodeLimits.DEFAULT : limits;
+        this.videoProvider = videoProvider;
+    }
+
+    /** Returns the latest read-only video image. / 최근 읽기 전용 영상 이미지를 반환한다.
+     * @return image or null before a picture is available / 이미지 또는 화면을 얻기 전이면 null
+     */
+    public BufferedImage getVideoFrame() {
+        return videoFrame;
     }
 
     /**
@@ -890,6 +921,10 @@ public final class MediaPlayer {
             PcmSource opened;
             try {
                 opened = openSource();
+                source = opened;
+                if (opened instanceof VideoSource) {
+                    videoFrame = ((VideoSource) opened).frameAt(0);
+                }
             } catch (MediaException e) {
                 if (e.getKind() != MediaException.Kind.CANCELLED) {
                     report(N_LOAD_FAILED, e, 0);
@@ -899,7 +934,6 @@ public final class MediaPlayer {
             if (opened == null) {
                 return;
             }
-            source = opened;
             block = new byte[BLOCK_FRAMES * opened.getChannels() * 2];
             pending = block;
             MediaInfo i = new MediaInfo(opened.getSampleRate(), opened.getChannels(), opened.getFrameCount(), opened.isSeekable());
@@ -947,7 +981,7 @@ public final class MediaPlayer {
             }
             encoded = data;
         }
-        return AudioDecoders.openMedia(encoded, mime, limits);
+        return videoProvider == null ? AudioDecoders.openMedia(encoded, mime, limits) : videoProvider.open(encoded);
     }
 
     /**
@@ -965,6 +999,7 @@ public final class MediaPlayer {
         }
         PcmSource s = source;
         source = null;
+        videoFrame = null;
         try {
             closeOutput();
         } finally {
@@ -1042,6 +1077,21 @@ public final class MediaPlayer {
                 continue;
             }
             startOutput();
+            if (source instanceof VideoSource) {
+                long now = System.nanoTime();
+                if (now - lastVideoUpdate >= 10000000L) {
+                    lastVideoUpdate = now;
+                    try {
+                        updateVideo(livePosition());
+                    } catch (MediaException error) {
+                        if (error.getKind() == MediaException.Kind.CANCELLED) {
+                            throw new InterruptedException("video decoding was cancelled");
+                        }
+                        failPlayback(error);
+                        continue;
+                    }
+                }
+            }
             if (blockOffset >= blockLength) {
                 // 다음 블록을 만든다(필요하면 디코딩하고 속도를 변환한다). 모두 끝났으면 끝을 처리한다.
                 int filled = fillBlock();
@@ -1252,8 +1302,8 @@ public final class MediaPlayer {
             info = i = new MediaInfo(i.getSampleRate(), i.getChannels(), total, i.isSeekable());
             report(N_DURATION, null, i.getDuration());
         }
-        // 소리가 없는 미디어(길이 0)는 반복해도 의미가 없으므로 바쁜 반복을 막기 위해 끝으로 처리한다.
-        if (loop && total > 0) {
+        // 오디오만 재생할 때의 틈 없는 반복을 유지한다. 영상은 화면을 마지막 출력 시각까지 동기화한다.
+        if (loop && total > 0 && !(source instanceof VideoSource)) {
             restart();
             return;
         }
@@ -1261,6 +1311,19 @@ public final class MediaPlayer {
         // 마지막 소리가 재생될 때까지(출력 큐가 빌 때까지) 기다린다.
         if (o != null && o.getQueuedFrames() > 0) {
             waitForRoom();
+            return;
+        }
+        try {
+            updateVideo(livePosition());
+        } catch (MediaException error) {
+            if (error.getKind() == MediaException.Kind.CANCELLED) {
+                throw new InterruptedException("video decoding was cancelled");
+            }
+            failPlayback(error);
+            return;
+        }
+        if (loop && total > 0) {
+            restart();
             return;
         }
         endRun();
@@ -1352,6 +1415,7 @@ public final class MediaPlayer {
                 rewindSource();
                 skipFrames(frame);
             }
+            updateVideo((double) frame / source.getSampleRate());
         } catch (MediaException e) {
             if (e.getKind() == MediaException.Kind.CANCELLED) {
                 throw new InterruptedException("decoding was cancelled");
@@ -1479,9 +1543,12 @@ public final class MediaPlayer {
         MediaInfo i = info;
         try {
             if (outputs == null) {
-                throw new MediaException(MediaException.Kind.ACCESS_FAILED, "this component has no audio output");
+                if (!(source instanceof VideoSource) || ((VideoSource) source).hasAudio()) {
+                    throw new MediaException(MediaException.Kind.ACCESS_FAILED, "this component has no audio output");
+                }
             }
-            AudioOutput opened = outputs.open(i.getSampleRate(), i.getChannels());
+            AudioOutput opened = source instanceof VideoSource && !((VideoSource) source).hasAudio()
+                    ? new ClockedOutput(i.getSampleRate(), i.getChannels()) : outputs.open(i.getSampleRate(), i.getChannels());
             if (opened == null) {
                 throw new MediaException(MediaException.Kind.ACCESS_FAILED, "the audio output could not be opened");
             }
@@ -1579,6 +1646,20 @@ public final class MediaPlayer {
         if (now - lastTimeUpdate >= TIME_UPDATE_NANOS) {
             lastTimeUpdate = now;
             report(N_TIME, null, 0);
+        }
+    }
+
+    /** Synchronizes the displayed picture to the playback position. / 표시 화면을 재생 위치와 동기화한다.
+     * @param seconds the current position / 현재 위치(초)
+     * @throws MediaException if the picture cannot be decoded / 화면을 복호할 수 없으면
+     */
+    private void updateVideo(double seconds) throws MediaException {
+        if (source instanceof VideoSource) {
+            BufferedImage next = ((VideoSource) source).frameAt(seconds);
+            if (next != videoFrame) {
+                videoFrame = next;
+                report(N_VIDEO, null, 0);
+            }
         }
     }
 
@@ -1798,6 +1879,11 @@ public final class MediaPlayer {
             case N_BUFFERING:
                 if (l instanceof PlaybackListener.Buffering) {
                     ((PlaybackListener.Buffering) l).bufferingChanged(number != 0);
+                }
+                break;
+            case N_VIDEO:
+                if (l instanceof PlaybackListener.Video) {
+                    ((PlaybackListener.Video) l).videoFrameChanged();
                 }
                 break;
             default:

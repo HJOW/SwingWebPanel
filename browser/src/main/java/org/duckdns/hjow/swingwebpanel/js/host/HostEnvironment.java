@@ -229,6 +229,13 @@ public abstract class HostEnvironment {
         return null;
     }
 
+    /** Returns the provider for new video loads. / 새 비디오 로드의 공급자를 반환한다.
+     * @return provider or null if disabled / 공급자 또는 비활성 상태이면 null
+     */
+    public org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider getVideoProvider() {
+        return null;
+    }
+
     /**
      * Returns the factory that opens the sound outputs for the media elements of the page, or null if there is no sound output (the elements can
      * load and seek but <code>play()</code> then fails with an <code>error</code> event).

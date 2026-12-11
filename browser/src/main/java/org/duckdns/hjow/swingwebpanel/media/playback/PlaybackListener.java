@@ -22,6 +22,12 @@ public interface PlaybackListener {
         void bufferingChanged(boolean waiting);
     }
 
+    /** Listener for changed video pictures. / 영상 화면의 변경을 받는 리스너. */
+    interface Video extends PlaybackListener {
+        /** Reports that the read-only displayed picture changed. / 읽기 전용 표시 화면이 바뀌었음을 알린다. */
+        void videoFrameChanged();
+    }
+
     /**
      * The headers were read and the media can be played: the duration and the format are known.
      * <p>

@@ -1247,6 +1247,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return view.getAudioOutputFactory();
     }
 
+    /** Returns the owning component's video provider. / 소유 컴포넌트의 비디오 공급자를 반환한다. */
+    public org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider getVideoProvider() {
+        return view.getVideoProvider();
+    }
+
     /**
      * Returns the factory of the outputs that the component chose for the real-time Web Audio contexts of its pages (null for the system output).
      * <p>

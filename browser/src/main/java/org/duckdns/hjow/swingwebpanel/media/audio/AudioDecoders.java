@@ -525,7 +525,7 @@ public final class AudioDecoders {
      * @param type MIME type with parameters / 매개변수가 있는 MIME 타입
      * @return the codecs list without quotes, or null / 따옴표를 뗀 코덱 목록. 없으면 null
      */
-    private static String codecsParameter(String type) {
+    public static String codecsParameter(String type) {
         int semi = type.indexOf(';');
         if (semi < 0) {
             return null;

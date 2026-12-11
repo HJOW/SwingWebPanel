@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import java.awt.image.BufferedImage;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -35,6 +36,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.MediaInfo;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaPlayer;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaRanges;
 import org.duckdns.hjow.swingwebpanel.media.playback.PlaybackListener;
+import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.MediaElementTap;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
@@ -60,7 +62,7 @@ import org.duckdns.hjow.swingwebpanel.render.MediaControls;
  * <p>
  * Differences from the Recommendation (the more recent HTML standard in these points): <code>play()</code> returns a promise; a media resource
  * becomes decodable after the full response arrives (progress is reported during transfer and <code>preload=none</code> defers the fetch);
- * <code>video</code> elements never load: their resource selection fails with <code>MEDIA_ERR_SRC_NOT_SUPPORTED</code> (plan item P18-09);
+ * the optional video provider handles supported <code>video</code> resources; otherwise selection fails with <code>MEDIA_ERR_SRC_NOT_SUPPORTED</code>;
  * the text tracks (<code>track</code> elements, <code>addTextTrack()</code>, WebVTT cues and their events) are kept by {@link TextTracks}, which
  * this class tells about every change of the playback position; there are no audio or video tracks and no media controllers. The promise of
  * <code>play()</code> is fulfilled in the task that fires <code>playing</code> (WHATWG "notify about playing the media element"), never by the
@@ -80,14 +82,14 @@ import org.duckdns.hjow.swingwebpanel.render.MediaControls;
  * 수거되면 재생기가 끝난다.
  * <p>
  * 권고안과 다른 점(이 부분의 더 최근 HTML 표준을 따름): <code>play()</code> 는 프라미스를 반환한다. 전체 응답이 도착하면 미디어를 디코딩할 수 있다(진행 상황은
- * 전송 중 알리며 <code>preload=none</code> 은 <code>play()</code> 까지 가져오기를 미룬다). <code>video</code> 요소의 리소스 선택은
- * <code>MEDIA_ERR_SRC_NOT_SUPPORTED</code> 로 실패한다(계획 P18-09). 텍스트 트랙(<code>track</code> 요소,
+ * 전송 중 알리며 <code>preload=none</code> 은 <code>play()</code> 까지 가져오기를 미룬다). 선택 비디오 공급자가 지원하는 영상 리소스를 처리한다.
+ * 그 외의 영상 선택은 <code>MEDIA_ERR_SRC_NOT_SUPPORTED</code>로 실패한다. 텍스트 트랙(<code>track</code> 요소,
  * <code>addTextTrack()</code>, WebVTT cue 와 그 이벤트)은 {@link TextTracks} 가 관리하며 이 클래스는 재생 위치가 바뀔 때마다 그것에 알린다. 오디오/비디오 트랙과
  * 미디어 컨트롤러는 없다. <code>play()</code> 의 프라미스는 소리 장치가 아니라 <code>playing</code> 을 내는 작업에서 이행된다(WHATWG "notify about playing the media
  * element"). 로드 뒤의 재생 실패는 4.7.10.5 의 치명적 디코딩 오류이다(오류 <code>MEDIA_ERR_DECODE</code>, 요소는 일시정지되지 않는다. 소리 장치가 없는 컴퓨터도
  * 같게 알린다).
  */
-final class MediaElements implements MediaControlSource {
+final class MediaElements implements MediaControlSource.Video {
 
     /**
      * <code>networkState</code>: the element is not initialized.
@@ -309,6 +311,9 @@ final class MediaElements implements MediaControlSource {
 
     /** Task kind: the playback input ran short or resumed. / 작업 종류: 재생 입력 부족 또는 재개. */
     private static final int K_BUFFERING = 19;
+
+    /** Task kind for a changed video picture. / 바뀐 영상 화면의 작업 종류. */
+    private static final int K_VIDEO_FRAME = 20;
 
     /**
      * How long the transfer may give no data before <code>stalled</code> fires, in milliseconds (HTML5 4.7.10.5: three seconds).
@@ -564,6 +569,9 @@ final class MediaElements implements MediaControlSource {
          * <code>video</code> 요소이면 true.
          */
         final boolean video;
+
+        /** Provider captured for this video source selection. / 이번 영상 소스 선택 때 고정한 공급자. */
+        VideoProvider videoProvider;
 
         /**
          * The load generation; every media element load algorithm starts a new one.
@@ -863,7 +871,17 @@ final class MediaElements implements MediaControlSource {
      * <p>
      * 재생기의 보고를 받아 DOM 소유자를 위해 줄 세운다.
      */
-    private final class PlayerLink implements PlaybackListener.Buffering {
+    private final class PlayerLink implements PlaybackListener.Buffering, PlaybackListener.Video {
+
+        /** One redraw at a time for this player. / 이 재생기에서 다시 그리기 요청을 한 번에 하나씩 전달한다. */
+        final AtomicBoolean videoPending = new AtomicBoolean();
+
+        /** Queues a redraw on the owning document thread. / 소유 문서 스레드에 다시 그리기를 올린다. */
+        public void videoFrameChanged() {
+            if (videoPending.compareAndSet(false, true)) {
+                post(new Task(media, epoch, K_VIDEO_FRAME));
+            }
+        }
         /**
          * The element state.
          * <p>
@@ -1440,6 +1458,15 @@ final class MediaElements implements MediaControlSource {
                 textTracks.timeMarchesOn(m);
             }
             break;
+        case K_VIDEO_FRAME:
+            if (m.link != null) {
+                m.link.videoPending.set(false);
+                Element video = m.element();
+                if (video != null) {
+                    host().mediaControlsChanged(video);
+                }
+            }
+            break;
         case K_FAILED:
             playbackFailed(m, (MediaException) t.arg);
             break;
@@ -1512,6 +1539,27 @@ final class MediaElements implements MediaControlSource {
         return new MediaControlState(m.readyState >= HAVE_METADATA && m.error == null, m.paused, isEnded(m), position(m), m.duration, m.volume, m.muted);
     }
 
+    /** Reports whether to draw the video surface. / 영상 영역을 그릴지 알려 준다. */
+    public boolean isVideoAvailable(Element element) {
+        Media m = states.get(element);
+        return !disposed && (m == null ? host().getVideoProvider() != null
+                : m.error == null && canUseVideo(m));
+    }
+
+    /** Returns the last decoded picture without blocking the document thread. / 문서 스레드를 막지 않고 최근 복호 화면을 반환한다. */
+    public BufferedImage getVideoFrame(Element element) {
+        Media m = states.get(element);
+        return m == null || m.error != null || m.player == null ? null : m.player.getVideoFrame();
+    }
+
+    /** Checks a selected video provider, or the current default before selection. / 선택한 비디오 공급자를 확인하고 선택 전에는 현재 기본값을 확인한다.
+     * @param m media state / 미디어 상태
+     * @return true when the video can load / 영상을 로드할 수 있으면 true
+     */
+    private boolean canUseVideo(Media m) {
+        return m.videoProvider != null || (!m.everLoaded && host().getVideoProvider() != null);
+    }
+
     /**
      * Applies an action of the user on the control bar (see {@link PageScripts#controlMedia(Element, int, double)}): exactly what a script
      * would do with <code>play()</code>, <code>pause()</code>, <code>currentTime</code>, <code>muted</code> and <code>volume</code>. The
@@ -1526,7 +1574,7 @@ final class MediaElements implements MediaControlSource {
      * @param fraction the position on the seek bar or the volume, 0 to 1 / 탐색 막대의 위치 또는 음량(0에서 1)
      */
     void control(Element e, int part, double fraction) {
-        if (disposed || !isMedia(e) || "video".equals(e.getLocalName())) {
+        if (disposed || !isMedia(e) || ("video".equals(e.getLocalName()) && !isVideoAvailable(e))) {
             return;
         }
         Media m = state(e);
@@ -1659,6 +1707,9 @@ final class MediaElements implements MediaControlSource {
      * @param m the element state / 요소 상태
      */
     private void startSelection(Media m) {
+        if (m.video) {
+            m.videoProvider = host().getVideoProvider();
+        }
         m.everLoaded = true;
         m.networkState = NETWORK_NO_SOURCE;
         setDelaying(m, true);
@@ -1702,7 +1753,7 @@ final class MediaElements implements MediaControlSource {
                 return;
             }
             m.currentSrc = url;
-            if (m.video) {
+            if (m.video && m.videoProvider == null) {
                 failedWithAttribute(m, "video playback is not supported");
                 return;
             }
@@ -1777,7 +1828,8 @@ final class MediaElements implements MediaControlSource {
         String media = c.getAttribute("media");
         if (url == null) {
             failedWithElements(m, c);
-        } else if (m.video || (type != null && knowsCannotRender(type))) {
+        } else if (m.video ? m.videoProvider == null || (type != null && m.videoProvider.canPlayType(type).length() == 0)
+                : type != null && knowsCannotRender(type)) {
             failedWithElements(m, c);
         } else if (media != null && media.trim().length() > 0 && !MediaQueryList.parse(media).matches(environment())) {
             failedWithElements(m, c);
@@ -1953,7 +2005,7 @@ final class MediaElements implements MediaControlSource {
             /** Queues the early reader for opening on the playback thread. / 수신 중 판독기를 재생 스레드에서 열도록 요청한다. */
             public void startedAudio(MediaSpool.Reader input, long expectedLength, String mimeType) {
                 // 길이를 모르는 본문은 완료한 뒤에 연다.
-                if (expectedLength <= 0) {
+                if (m.video || expectedLength <= 0) {
                     input.close();
                     return;
                 }
@@ -2288,7 +2340,7 @@ final class MediaElements implements MediaControlSource {
         PlayerLink link = new PlayerLink(m, m.epoch);
         DecodeLimits limits = new DecodeLimits(DecodeLimits.DEFAULT_MAX_PIXELS, MediaSpool.MAX_BYTES,
                 DecodeLimits.DEFAULT_MAX_FRAMES, DecodeLimits.DEFAULT_MAX_TOTAL_PIXELS);
-        MediaPlayer p = new MediaPlayer(new ElementOutputs(m, host().getAudioOutputFactory()), link, limits);
+        MediaPlayer p = new MediaPlayer(new ElementOutputs(m, host().getAudioOutputFactory()), link, limits, m.videoProvider);
         m.link = link;
         m.player = p;
         // 그래프에 연결된 요소는 새 리소스가 같은 오리진에서 왔는지 다시 정한다.
@@ -3042,12 +3094,12 @@ final class MediaElements implements MediaControlSource {
     /**
      * Implements <code>play()</code>: starts the resource selection if none ran, restarts an ended element, sets <code>paused</code> to false
      * with the events <code>play</code> and <code>waiting</code> or <code>playing</code>, and returns a promise that is fulfilled when the
-     * <code>playing</code> event fires and rejected when the element cannot play. A <code>video</code> element always rejects with a
-     * <code>NotSupportedError</code> (plan item P18-09).
+     * <code>playing</code> event fires and rejected when the element cannot play. A <code>video</code> element with no provider rejects
+     * with a <code>NotSupportedError</code>.
      * <p>
      * <code>play()</code> 를 구현한다: 선택이 실행되지 않았으면 리소스 선택을 시작하고, 끝난 요소는 다시 시작하며, <code>paused</code> 를 false 로 하고
      * <code>play</code> 와 <code>waiting</code> 또는 <code>playing</code> 이벤트를 올리고, <code>playing</code> 이벤트가 발생하면 이행되고 요소가 재생할
-     * 수 없으면 거부되는 프라미스를 반환한다. <code>video</code> 요소는 언제나 <code>NotSupportedError</code> 로 거부한다(계획 P18-09).
+     * 수 없으면 거부되는 프라미스를 반환한다. 공급자가 없는 <code>video</code> 요소는 <code>NotSupportedError</code>로 거부한다.
      *
      * @param m the element state / 요소 상태
      * @return the promise / 프라미스
@@ -3058,7 +3110,7 @@ final class MediaElements implements MediaControlSource {
         if (e == null) {
             return d.promise;
         }
-        if (m.video) {
+        if (m.video && !canUseVideo(m)) {
             m.everLoaded = true;
             videoUnsupported(m, "video playback is not supported");
             d.reject(DomExceptionObjects.create(page.getBridge(), "NotSupportedError", "video playback is not supported"));
@@ -3157,7 +3209,8 @@ final class MediaElements implements MediaControlSource {
      * @param m the element state / 요소 상태
      */
     void pause(Media m) {
-        if (m.networkState == NETWORK_EMPTY && !m.video && m.element() != null && (m.element().hasAttribute("src") || firstSourceChild(m.element()) != null)) {
+        if (m.networkState == NETWORK_EMPTY && (!m.video || canUseVideo(m)) && m.element() != null
+                && (m.element().hasAttribute("src") || firstSourceChild(m.element()) != null)) {
             startSelection(m);
         }
         pauseAlgorithm(m);
@@ -3336,19 +3389,21 @@ final class MediaElements implements MediaControlSource {
     }
 
     /**
-     * Implements <code>canPlayType</code>: <code>video</code> elements answer the empty string for every type (plan item P18-09), audio
-     * elements ask the decoders of the component.
+     * Implements <code>canPlayType</code> using the component's video provider or audio decoders.
      * <p>
-     * <code>canPlayType</code> 을 구현한다: <code>video</code> 요소는 모든 타입에 빈 문자열로 답하고(계획 P18-09), 오디오 요소는 컴포넌트의 디코더에
-     * 묻는다.
+     * 컴포넌트의 영상 공급자 또는 오디오 복호기로 <code>canPlayType</code>을 구현한다.
      *
      * @param e    the element / 요소
      * @param type the type / 타입
      * @return <code>""</code>, <code>"maybe"</code> or <code>"probably"</code> / <code>""</code>, <code>"maybe"</code>, <code>"probably"</code>
      */
     String canPlayType(Element e, String type) {
-        if ("video".equals(e.getLocalName()) || type == null) {
+        if (type == null) {
             return "";
+        }
+        if ("video".equals(e.getLocalName())) {
+            VideoProvider provider = host().getVideoProvider();
+            return provider == null ? "" : provider.canPlayType(type);
         }
         return AudioDecoders.canPlayType(type);
     }

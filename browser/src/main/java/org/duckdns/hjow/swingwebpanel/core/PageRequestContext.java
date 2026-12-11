@@ -47,7 +47,7 @@ final class PageRequestContext {
         crossOriginPolicy = policy;
         BlobUrlStore.Entry entry = request == null ? null : request.getBlobUrlEntry();
         ContentKind kind = entry == null ? null : ContentClassifier.kindOfMime(entry.getMimeType());
-        documentMedia = kind == ContentKind.IMAGE || kind == ContentKind.AUDIO ? entry : null;
+        documentMedia = kind == ContentKind.IMAGE || kind == ContentKind.AUDIO || kind == ContentKind.VIDEO ? entry : null;
     }
 
     /** Returns a copy so request construction cannot mutate this context. / 요청 구성이 문맥을 바꾸지 않도록 복사본을 반환한다.

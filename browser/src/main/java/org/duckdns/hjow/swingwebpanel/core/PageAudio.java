@@ -29,6 +29,8 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
     private final DocumentScheduler scheduler;
     /** Parser-created audio elements to discover on confirmation. / 페이지 확정 때 살펴볼 파서 생성 오디오 요소. */
     private final ElementCollection elements;
+    /** Parser-created videos to discover on confirmation. / 페이지 확정 때 살펴볼 파서 생성 영상 요소. */
+    private final ElementCollection videos;
     /** Shared media state machine without a script realm. / 스크립트 렐름을 이용하지 않는 공통 미디어 상태 기계. */
     final UnscriptedMedia media;
 
@@ -41,13 +43,16 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
      * @param presentation the confirmed page's resources / 확정될 페이지의 리소스
      * @param frame the owning frame or null / 소유 프레임 또는 null
      * @param elements the parsed audio elements / 파싱한 오디오 요소
+     * @param videos the parsed video elements / 파싱한 영상 요소
      */
-    private PageAudio(BrowserSession session, PageView view, PagePresentation presentation, FrameContext frame, ElementCollection elements) {
+    private PageAudio(BrowserSession session, PageView view, PagePresentation presentation, FrameContext frame, ElementCollection elements,
+            ElementCollection videos) {
         this.view = view;
         this.frame = frame;
         autoplayAllowed = frame == null || frame.flags().allowsScripts();
         this.presentation = presentation;
         this.elements = elements;
+        this.videos = videos;
         scheduler = new DocumentScheduler(session);
         media = new UnscriptedMedia(this);
         presentation.setMediaControlSource(media);
@@ -64,7 +69,9 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
      */
     static PageAudio prepare(BrowserSession session, PageView view, PagePresentation presentation, FrameContext frame, Document document) {
         ElementCollection elements = document.getElementsByTagNameNS(Namespaces.HTML, "audio");
-        return elements.getLength() == 0 ? null : new PageAudio(session, view, presentation, frame, elements);
+        ElementCollection videos = document.getElementsByTagNameNS(Namespaces.HTML, "video");
+        return elements.getLength() == 0 && (videos.getLength() == 0 || view.getVideoProvider() == null)
+                ? null : new PageAudio(session, view, presentation, frame, elements, videos);
     }
 
     /**
@@ -80,6 +87,9 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
         // 현재 문서에서 스크립트를 끄면 종료한 미디어를 자동으로 다시 로드하지 않는다. 사용자가 컨트롤에서 시작할 수 있다.
         if (loadElements) {
             media.start(elements);
+            if (view.getVideoProvider() != null) {
+                media.start(videos);
+            }
         }
         return true;
     }
@@ -98,6 +108,11 @@ final class PageAudio extends HostEnvironment implements MediaRequestSource {
     /** Returns the component output factory. / 컴포넌트의 출력 팩터리를 반환한다. */
     public AudioOutputFactory getAudioOutputFactory() {
         return view.getAudioOutputFactory();
+    }
+
+    /** Returns the component's video provider. / 컴포넌트의 비디오 공급자를 반환한다. */
+    public org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider getVideoProvider() {
+        return view.getVideoProvider();
     }
 
     /** Checks the frame's sandboxed automatic-features flag. / 프레임의 자동 기능 샌드박스 제한을 확인한다. */

@@ -1638,7 +1638,7 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
         if ("img".equals(tag)) {
             paintImageElement(e, c, x, y, w, h);
         } else if ("video".equals(tag)) {
-            emit(new DisplayCommands.Placeholder(x, y, w, h, new String[] { UNSUPPORTED_VIDEO }, DisplayCommands.KIND_VIDEO, e));
+            paintVideoElement(e, x, y, w, h);
         } else if ("audio".equals(tag)) {
             paintAudioElement(e, x, y, w, h);
         } else if ("canvas".equals(tag) && images instanceof CanvasSource) {
@@ -1667,6 +1667,27 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             if (frame != null) {
                 emit(new FrameCommand(x, y, w, h, frame, e));
             }
+        }
+    }
+
+    /** Paints video and its controls or the unsupported placeholder. / 영상과 컨트롤 또는 미지원 대체 표시를 그린다.
+     * @param element the video element / 영상 요소
+     * @param x left / 왼쪽
+     * @param y top / 위
+     * @param w width / 너비
+     * @param h height / 높이
+     */
+    private void paintVideoElement(Element element, double x, double y, double w, double h) {
+        MediaControlSource.Video video = images instanceof MediaControlSource.Video ? (MediaControlSource.Video) images : null;
+        if (video == null || !video.isVideoAvailable(element)) {
+            emit(new DisplayCommands.Placeholder(x, y, w, h, new String[] { UNSUPPORTED_VIDEO }, DisplayCommands.KIND_VIDEO, element));
+            return;
+        }
+        emit(new DisplayCommands.VideoFrame(x, y, w, h, video.getVideoFrame(element), element));
+        if (element.hasVideoControls()) {
+            double bar = Math.min(h, MediaControls.VIDEO_BAR_HEIGHT);
+            emit(new DisplayCommands.Placeholder(x, y + h - bar, w, bar, new String[0], DisplayCommands.KIND_AUDIO,
+                    element, video.getMediaControls(element)));
         }
     }
 

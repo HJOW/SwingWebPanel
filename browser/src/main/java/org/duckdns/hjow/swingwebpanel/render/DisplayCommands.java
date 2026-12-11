@@ -672,6 +672,40 @@ final class DisplayCommands {
         }
     }
 
+    /** A published video picture and its letterbox. / 공개된 영상 화면과 레터박스. */
+    static final class VideoFrame extends DisplayCommand {
+        /** Display picture, or null before decoding. / 표시 화면 또는 복호 전이면 null. */
+        private final BufferedImage picture;
+
+        /** Captures a single video frame for painting. / 그릴 영상 프레임 하나를 캡처한다.
+         * @param x left / 왼쪽
+         * @param y top / 위
+         * @param w width / 너비
+         * @param h height / 높이
+         * @param picture the display frame or null / 표시 프레임 또는 null
+         * @param node the element / 요소
+         */
+        VideoFrame(double x, double y, double w, double h, BufferedImage picture, Node node) {
+            super(Type.IMAGE, x, y, w, h, node);
+            this.picture = picture;
+        }
+
+        /** Paints the picture without distorting its aspect ratio. / 화면의 종횡비를 유지하며 그린다. */
+        void paint(PaintContext ctx) {
+            Rectangle2D bounds = getBounds();
+            Graphics2D g = ctx.g;
+            g.setColor(Color.BLACK);
+            g.fill(bounds);
+            if (picture != null) {
+                double scale = Math.min(bounds.getWidth() / picture.getWidth(), bounds.getHeight() / picture.getHeight());
+                double width = scale * picture.getWidth();
+                double height = scale * picture.getHeight();
+                g.drawImage(picture, (int) Math.round(bounds.getCenterX() - width / 2), (int) Math.round(bounds.getCenterY() - height / 2),
+                        (int) Math.round(width), (int) Math.round(height), null);
+            }
+        }
+    }
+
     /**
      * Paints a background image (single or tiled) inside a box.
      * <p>

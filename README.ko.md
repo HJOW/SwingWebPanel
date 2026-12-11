@@ -248,7 +248,9 @@ panel.setPage("https://example.com/");
 ### 오디오와 비디오
 
 `<audio>` 는 PCM/WAV/AIFF/AU/MP3/AAC/FLAC/Ogg Vorbis/Opus(WebM 안의 Vorbis·Opus 포함)를 순수 Java 디코더로 재생하며 Java Sound 로 출력합니다(`protected AudioOutputFactory createAudioOutputFactory()` 를 재정의해
-출력을 바꿀 수 있고, 장치가 없으면 `error` 이벤트가 됩니다). `<video>` 는 **재생하지 않으며** 요소의 자리에 미지원 비디오임을 표시합니다(`canPlayType` 은 항상 `""`).
+출력을 바꿀 수 있고, 장치가 없으면 `error` 이벤트가 됩니다).
+
+AV1 WebM을 재생하려면 `video/target/swingwebpanel-video.jar`를 브라우저 클래스패스에 추가하고 페이지를 열기 전에 `panel.setVideoModuleEnabled(true)`를 호출합니다. Java 6에서 순수 Java CPU 복호로 단일 계층 AV1 Main 8비트 SDR을 재생합니다. 기능을 끄거나 지원하지 않는 소스이면 영상 자리에 미지원 문구가 나옵니다. [모듈 사용법과 제약](video/README.md)
 이미지/오디오 주소에 접근하지 못하면 그 자리에 미지원 URL 과 `alt` 가 표시됩니다.
 
 Tab으로 `<audio controls>`에 포커스를 옮깁니다. Space나 Enter로 재생과 일시정지를 전환하고, 왼쪽과 오른쪽 화살표로 5초씩 탐색합니다. 위와 아래 화살표로 음량을 10%씩 조절하고 M으로 음소거를 전환합니다.
@@ -406,7 +408,7 @@ Invocable inv = (Invocable) engine;                  // Compilable 도 구현
 
 ### 지원하지 않는 것(명시적 예외)
 
-- **비디오 재생**, **3D 가속**, **WebGL/WebGPU**: `canvas.getContext('webgl' 등)` 은 `null` 을 반환하고 관련 전역 객체는 노출하지 않습니다. 2D 캔버스는 지원 대상입니다.
+- **3D 가속**, **WebGL/WebGPU**. `canvas.getContext('webgl' 등)`은 `null`을 반환하고 관련 전역 객체는 노출하지 않습니다. 2D 캔버스는 지원 대상입니다.
 - `mailto:`, `javascript:`, `data:`, `jar:` 등 허용 목록에 없는 스킴, 외부 플러그인이 필요한 Flash·Java 애플릿 등의 기능, CSS 3D 변환, 이모지 렌더링 및 이모지 전용 정규식 속성은 지원하지 않습니다.
 
 ## 문서
