@@ -69,6 +69,7 @@ final class HtmlMoreInterfaces {
         { "HTMLMenuElement", "menu", "r:label::string", "r:compact::bool" },
         { "HTMLMenuItemElement", "menuitem", "r:label::string", "r:icon::url", "r:disabled::bool", "r:checked::bool",
             "r:radiogroup::string", "r:default::bool" },
+        { "HTMLCommandElement", "command", "r:label::string", "r:icon::url", "r:disabled::bool", "r:checked::bool", "r:radiogroup::string" },
         { "HTMLKeygenElement", "keygen", "r:autofocus::bool", "r:challenge::string", "r:disabled::bool", "r:keytype::string",
             "r:name::string" },
         { "HTMLPictureElement", "picture" },
@@ -126,27 +127,28 @@ final class HtmlMoreInterfaces {
             System.arraycopy(TABLE[i], 2, specs, 0, specs.length);
             bridge.defineInterface(TABLE[i][0], "HTMLElement", Element.class, specs);
         }
-        installMenuType(bridge, true);
-        installMenuType(bridge, false);
+        installMenuType(bridge, "HTMLMenuElement", "menu");
+        installMenuType(bridge, "HTMLMenuItemElement", "menuitem");
+        installMenuType(bridge, "HTMLCommandElement", "command");
         installContextMenu(bridge);
     }
 
     /** Installs the enumerated type reflection for menus or commands. / 메뉴 또는 명령의 열거 타입 반영을 설치한다.
      * @param bridge the DOM binding / DOM 연결
-     * @param menu whether the receiver is a menu rather than an item / 수신자가 메뉴인지 여부 */
-    private static void installMenuType(DomBridge bridge, final boolean menu) {
+     * @param name the interface name / 인터페이스 이름
+     * @param tag required local name for that interface / 해당 인터페이스의 로컬 이름 */
+    private static void installMenuType(DomBridge bridge, String name, final String tag) {
         JsRealm realm = bridge.getRealm();
-        String name = menu ? "HTMLMenuElement" : "HTMLMenuItemElement";
         bridge.getInterface(name).getPrototype().defineAccessor("type", realm.newFunction("get type", 0, new NativeFunction.Call() {
             /** Returns the canonical reflected value. / 정규화한 반영값을 반환한다. */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                Element target = menuReceiver(self, menu);
-                return Js.str(menu ? LegacyContextMenu.menuType(target) : LegacyContextMenu.itemType(target));
+                Element target = menuReceiver(self, tag);
+                return Js.str("menu".equals(tag) ? LegacyContextMenu.menuType(target) : LegacyContextMenu.itemType(target));
             }
         }), realm.newFunction("set type", 1, new NativeFunction.Call() {
             /** Stores the supplied attribute text as written. / 받은 속성 문자열을 그대로 저장한다. */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                menuReceiver(self, menu).setAttributeNS(null, "type", Ops.toString(Js.arg(args, 0)));
+                menuReceiver(self, tag).setAttributeNS(null, "type", Ops.toString(Js.arg(args, 0)));
                 return Js.UNDEFINED;
             }
         }), true, true);
@@ -176,13 +178,13 @@ final class HtmlMoreInterfaces {
         }), true, true);
     }
 
-    /** Requires the menu or menuitem interface of a type accessor. / 타입 접근자에 해당 메뉴 또는 메뉴 항목 인터페이스를 요구한다.
+    /** Requires the matching HTML interface of a type accessor. / 타입 접근자에 해당하는 HTML 인터페이스를 요구한다.
      * @param self the JavaScript receiver / JavaScript 수신자
-     * @param menu whether this is the menu type accessor / 메뉴 타입 접근자인지 여부
-     * @return the HTML menu or menuitem / HTML 메뉴 또는 메뉴 항목 */
-    private static Element menuReceiver(JsValue self, boolean menu) {
+     * @param tag local name of the interface / 해당 인터페이스의 로컬 이름
+     * @return the HTML menu or command element / HTML 메뉴 또는 명령 요소 */
+    private static Element menuReceiver(JsValue self, String tag) {
         Element element = receiver(self);
-        if (!(menu ? LegacyContextMenu.isMenu(element) : LegacyContextMenu.isMenuItem(element))) {
+        if (!tag.equals(element.getLocalName())) {
             throw JsException.typeError("type requires the corresponding menu interface");
         }
         return element;

@@ -135,7 +135,7 @@ public final class UaStyleSheet {
             + "details[open] > summary:first-of-type { list-style-type: disclosure-open }\n"
             + "details::details-content { display: block }\n"
             + "details:not([open])::details-content { content-visibility: hidden }\n"
-            + "menu[type=context i], menu[type=popup i], menuitem { display: none !important }\n";
+            + "menu[type=context i], menu[type=popup i], menuitem, command { display: none !important }\n";
 
     /** The rules that apply to documents in quirks mode only. / 호환 모드 문서에만 적용되는 규칙. */
     static final String QUIRKS_TEXT = "@namespace url(http://www.w3.org/1999/xhtml);\n"

@@ -367,6 +367,38 @@ public final class LegacyContextMenuIntegrationTest {
         }
     }
 
+    /** Selects an HTML5 Last Call command alongside HTML 5.1 menu items with their different state timing.
+     * HTML5 Last Call 명령을 HTML 5.1 항목과 함께 선택해 서로 다른 상태 갱신 시점을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHistoricalCommandActivation() throws Exception {
+        Panel panel = new Panel();
+        try {
+            panel.setContent(SUBJECT.replace("id=target", "id=target contextmenu=menu")
+                    + "<menu type=popup id=menu><command id=old type=checkbox label='Old check'>"
+                    + "<command id=previous type=radio radiogroup=g checked label='Old selected'>"
+                    + "<command id=next type=radio radiogroup=g label='Old choice'>"
+                    + "<menuitem id=modern type=radio radiogroup=g checked label='New selected'>"
+                    + "<command id=blocked disabled label='Unavailable'></menu>"
+                    + "<script>var old=document.getElementById('old'),previous=document.getElementById('previous'),next=document.getElementById('next'),"
+                    + "modern=document.getElementById('modern');"
+                    + "old.onclick=function(e){document.title='old:'+old.checked;e.preventDefault();};"
+                    + "next.onclick=function(){document.title=[previous.checked,next.checked,modern.checked].join(':');};</script>", "text/html");
+            awaitPaint(panel);
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 1);
+            Check.isFalse(((JMenuItem) panel.popup.getComponent(4)).isEnabled(), "disabled old command is visible and unavailable");
+            choose((JMenuItem) panel.popup.getComponent(0));
+            awaitTitle(panel, "old:true");
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 2);
+            Check.isTrue(((JCheckBoxMenuItem) panel.popup.getComponent(0)).isSelected(), "old state survives click cancellation");
+            choose((JMenuItem) panel.popup.getComponent(2));
+            awaitTitle(panel, "false:true:true");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /** Sends a real component popup gesture. / 실제 컴포넌트 팝업 조작을 보낸다.
      * @param panel Swing event source / Swing 이벤트 출처
      * @param x component x / 컴포넌트 x

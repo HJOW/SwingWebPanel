@@ -30,7 +30,7 @@ public final class XmlSerializer {
      * <p>
      * 자식이 없을 때 <code>&lt;name /&gt;</code> 로 쓰는 HTML 요소의 이름.
      */
-    private static final String VOID_ELEMENTS = " area base basefont bgsound br col embed frame hr img input keygen link menuitem meta param source "
+    private static final String VOID_ELEMENTS = " area base basefont bgsound br col command embed frame hr img input keygen link menuitem meta param source "
             + "track wbr ";
 
     /**

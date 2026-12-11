@@ -186,8 +186,8 @@ public final class LegacyContextMenu {
         return "list".equalsIgnoreCase(type) ? "list" : "";
     }
 
-    /** Returns the canonical reflected menuitem type. / 정규화한 반영 메뉴 항목 타입을 반환한다.
-     * @param item the menuitem element / 메뉴 항목 요소
+    /** Returns the canonical reflected menuitem or historical command type. / 정규화한 메뉴 항목 또는 옛 명령 타입을 반환한다.
+     * @param item the menuitem or command element / 메뉴 항목 또는 명령 요소
      * @return known type keyword or empty for an invalid value / 알려진 타입 키워드. 잘못된 값이면 빈 문자열 */
     public static String itemType(Element item) {
         String type = item.getAttributeNS(null, "type");
@@ -253,7 +253,7 @@ public final class LegacyContextMenu {
             if (child.hasAttributeNS(null, "hidden")) {
                 continue;
             }
-            if (isMenuItem(child)) {
+            if (isCommand(child)) {
                 String label = child.getAttributeNS(null, "label");
                 if (label != null && label.length() > 0) {
                     entries.add(new Entry(commandKind(child), label, child, null));
@@ -274,7 +274,7 @@ public final class LegacyContextMenu {
     }
 
     /** Finds the command kind from its enumerated type. / 열거된 타입 속성에서 명령 종류를 찾는다.
-     * @param command the menuitem element / menuitem 요소
+     * @param command the menuitem or command element / 메뉴 항목 또는 명령 요소
      * @return command kind / 명령 종류 */
     public static Kind commandKind(Element command) {
         String type = itemType(command);
@@ -284,8 +284,8 @@ public final class LegacyContextMenu {
         return "radio".equals(type) ? Kind.RADIO : Kind.COMMAND;
     }
 
-    /** Invokes a command selected by the user, applying the uncanceled default action after its click.
-     * 사용자가 선택한 명령의 click을 전달하고 취소되지 않은 기본 동작을 이어서 수행한다.
+    /** Invokes a command selected by the user using the activation order of its element.
+     * 사용자가 선택한 명령을 요소에 해당하는 활성화 순서로 실행한다.
      * @param menu the source popup / 원본 팝업 요소
      * @param subject the element for which the menu was requested / 메뉴를 요청한 요소
      * @param command live command represented by the chosen entry / 선택 항목이 가리키는 실제 명령
@@ -297,10 +297,27 @@ public final class LegacyContextMenu {
         MouseEvent click = new MouseEvent("click", true, true);
         click.setComposed(true);
         click.setRelatedTarget(subject);
-        if (!command.dispatchTrustedEvent(click) || !isAvailable(menu, subject, command)) {
+        boolean historical = is(command, "command");
+        // 2011년 command는 click 전에 상태를 바꿔 리스너가 새 상태를 읽게 한다.
+        if (historical) {
+            applyState(command);
+        }
+        if (!command.dispatchTrustedEvent(click)) {
             return false;
         }
-        // 리스너 안에서 바꿨을 수 있으므로 현재 명령 종류로 기본 동작을 결정한다.
+        // HTML 5.1 menuitem은 취소되지 않은 클릭이 끝난 뒤 현재 종류와 사용 가능 여부를 확인해 상태를 바꾼다.
+        if (!historical) {
+            if (!isAvailable(menu, subject, command)) {
+                return false;
+            }
+            applyState(command);
+        }
+        return true;
+    }
+
+    /** Applies the state change of a checkbox or radio command. / 체크박스 또는 라디오 명령의 상태를 갱신한다.
+     * @param command active command / 활성 명령 요소 */
+    private static void applyState(Element command) {
         Kind type = commandKind(command);
         if (type == Kind.CHECKBOX) {
             if (command.hasAttributeNS(null, "checked")) {
@@ -311,7 +328,13 @@ public final class LegacyContextMenu {
         } else if (type == Kind.RADIO) {
             selectRadio(command);
         }
-        return true;
+    }
+
+    /** Finds either generation of the old command element. / 옛 명령 요소의 두 형태를 판별한다.
+     * @param element possible command / 명령 후보
+     * @return whether it defines a command / 명령을 정의하는지 여부 */
+    private static boolean isCommand(Element element) {
+        return isMenuItem(element) || is(element, "command");
     }
 
     /** Checks whether a saved menu command is still available in its source tree. / 보관한 메뉴 명령이 원본 트리에서 여전히 사용 가능한지 확인한다.
@@ -320,7 +343,7 @@ public final class LegacyContextMenu {
      * @param command the live command / 실제 명령 요소
      * @return whether a user selection can execute the command / 사용자 선택이 명령을 실행할 수 있는지 여부 */
     private static boolean isAvailable(Element menu, Element subject, Element command) {
-        if (!isPopupMenu(menu) || !isMenuItem(command) || !subject.isConnected() || subject.getRootNode() != menu.getRootNode()
+        if (!isPopupMenu(menu) || !isCommand(command) || !subject.isConnected() || subject.getRootNode() != menu.getRootNode()
                 || command.hasAttributeNS(null, "hidden") || isDisabled(command)) {
             return false;
         }
@@ -340,9 +363,9 @@ public final class LegacyContextMenu {
      * @param command selected radio command / 선택된 라디오 명령 */
     private static void selectRadio(Element command) {
         String group = radioGroup(command);
-        // 같은 부모와 같은 이름을 쓰는 형제의 체크를 지운다.
+        // 같은 부모와 같은 HTML 요소 종류에서 같은 이름을 쓰는 형제의 체크를 지운다.
         for (Element e = command.getParentElement().getFirstElementChild(); e != null; e = e.getNextElementSibling()) {
-            if (e != command && isMenuItem(e) && group.equals(radioGroup(e))) {
+            if (e != command && is(e, command.getLocalName()) && group.equals(radioGroup(e))) {
                 e.removeAttributeNS(null, "checked");
             }
         }

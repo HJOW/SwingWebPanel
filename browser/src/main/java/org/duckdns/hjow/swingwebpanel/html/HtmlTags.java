@@ -880,12 +880,15 @@ public final class HtmlTags {
     /** HTML 5.1 menu item tag id. / HTML 5.1 메뉴 항목의 태그 번호. */
     public static final int MENUITEM = 123;
 
+    /** HTML5 Last Call command tag id. / HTML5 Last Call 명령 요소의 태그 번호. */
+    public static final int COMMAND = 124;
+
     /**
      * Number of ids (the largest id plus one).
      * <p>
      * 번호의 수(가장 큰 번호 더하기 하나).
      */
-    public static final int COUNT = 124;
+    public static final int COUNT = 125;
 
     /**
      * Names by id (index 0 is the empty name of "other").
@@ -908,7 +911,7 @@ public final class HtmlTags {
             "source", "span", "strike", "strong", "style", "sub", "summary", "sup",
             "svg", "table", "tbody", "td", "template", "textarea", "tfoot", "th",
             "thead", "title", "tr", "track", "tt", "u", "ul", "var",
-            "wbr", "xmp", "menuitem"
+            "wbr", "xmp", "menuitem", "command"
     };
 
     /**

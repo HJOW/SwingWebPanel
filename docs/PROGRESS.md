@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-12-d3 HTML5 이전 command의 팝업 호환 (2026-12-12) ===
+현재 작업 번호: P35-12-d3 및 P35-12 완료.
+완료한 내용: 2011년 Last Call command를 head와 본문에서 빈 요소로 파싱하고 전용 IDL을 제공한다. 작성자 메뉴에 섞인 command는 클릭 전에 상태를 갱신하며 HTML 5.1 menuitem과 각각의 형제 라디오 그룹을 쓴다.
+변경 파일: HtmlTags, HtmlTreeBuilder, HtmlMarkupSupport, XmlSerializer, UaStyleSheet, LegacyContextMenu, HtmlMoreInterfaces, HTML IDL·Swing 메뉴 통합 시험과 추적 문서.
+검증 결과: 실제 JDK/JRE 6u45 메뉴 통합 8건, HTML IDL 7건, 트리 7건, 메뉴 DOM 4건, HTML 직렬화 6건, XML 직렬화 7건, 스타일 16건과 소스 규칙 9개 파일 통과. 고정 외부 HTML5 트리 3,074회 중 3,072회 일치. tests25.dat:79의 명령 다음 문자 한 사례는 두 스크립트 설정에서 모두 2011년 빈 요소 규칙과 비교 자료가 다르다.
+미해결 사항: 옛 도구 모음 표시, 독립 command 접근 키 및 HTML-11의 나머지 details 선택자·표 역할.
+다음 작업 번호: P35-13-a.
+
 === P35-12-d2 작성자 메뉴 이미지 (2026-12-12) ===
 현재 작업 번호: P35-12-d2 완료.
 완료한 내용: 메뉴 icon을 문서 기준 URL과 일반 이미지 요청·캐시에서 비동기로 가져온다. 첫 프레임을 16픽셀 범위에 종횡비와 알파를 유지해 표시한다. 불러오지 못한 아이콘의 이름과 명령은 계속 사용할 수 있다.
@@ -3459,6 +3467,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-12-d3 HTML5 이전 command의 팝업 호환
+
+- [HTML5 Last Call의 command](https://dev.w3.org/html5/spec-LC/interactive-elements.html#the-command-element)와 [트리 구축](https://dev.w3.org/html5/spec-LC/tree-construction.html)을 Java 6 호환 `tools/webfetch`와 Zulu 25로 2026-12-12에 조회했다. 두 문서의 Last-Modified는 2011-05-18이다. head·본문의 빈 태그, 별도 IDL, 클릭 전에 체크하는 옛 명령을 구현했다.
+- 실제 JDK/JRE 6u45에서 메뉴 통합·HTML IDL·트리·직렬화·스타일 시험을 통과했다. 외부 고정 자료의 `tests25.dat:79`는 명령 뒤 텍스트를 그 자식으로 둔다. 제품은 이전 판본을 따라 형제로 두므로 스크립트 켬·끔 두 실행이 의도적으로 다르다.
+- 다음은 P35-13의 접근 키다.
 
 ### 2026-12-12 · P35-12-d2 작성자 메뉴 이미지
 

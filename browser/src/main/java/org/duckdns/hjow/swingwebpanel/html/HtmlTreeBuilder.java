@@ -868,6 +868,7 @@ final class HtmlTreeBuilder extends TreeBuilderBase {
             case HtmlTags.BASE:
             case HtmlTags.BASEFONT:
             case HtmlTags.BGSOUND:
+            case HtmlTags.COMMAND:
             case HtmlTags.LINK:
             case HtmlTags.META:
                 insertVoid(t);
@@ -1154,6 +1155,7 @@ final class HtmlTreeBuilder extends TreeBuilderBase {
         case HtmlTags.BASE:
         case HtmlTags.BASEFONT:
         case HtmlTags.BGSOUND:
+        case HtmlTags.COMMAND:
         case HtmlTags.LINK:
         case HtmlTags.META:
         case HtmlTags.NOFRAMES:

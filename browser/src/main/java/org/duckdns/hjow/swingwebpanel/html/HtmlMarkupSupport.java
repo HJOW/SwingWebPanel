@@ -37,7 +37,8 @@ public final class HtmlMarkupSupport implements MarkupSupport {
      * <p>
      * void 요소의 이름. 종료 태그와 자식 없이 직렬화된다.
      */
-    private static final String VOID_ELEMENTS = ",area,base,basefont,bgsound,br,col,embed,frame,hr,img,input,keygen,link,meta,param,source,track,wbr,";
+    private static final String VOID_ELEMENTS =
+            ",area,base,basefont,bgsound,br,col,command,embed,frame,hr,img,input,keygen,link,menuitem,meta,param,source,track,wbr,";
 
     /**
      * Names of the elements whose text children are serialized without escaping.

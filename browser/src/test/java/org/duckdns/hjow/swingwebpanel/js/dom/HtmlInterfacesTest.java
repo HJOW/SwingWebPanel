@@ -32,7 +32,7 @@ public class HtmlInterfacesTest {
             { "ins", "HTMLModElement" }, { "del", "HTMLModElement" }, { "details", "HTMLDetailsElement" }, { "dialog", "HTMLDialogElement" },
             { "map", "HTMLMapElement" }, { "area", "HTMLAreaElement" }, { "param", "HTMLParamElement" }, { "embed", "HTMLEmbedElement" },
             { "object", "HTMLObjectElement" }, { "track", "HTMLTrackElement" }, { "menu", "HTMLMenuElement" },
-            { "menuitem", "HTMLMenuItemElement" }, { "keygen", "HTMLKeygenElement" }, { "picture", "HTMLPictureElement" },
+            { "menuitem", "HTMLMenuItemElement" }, { "command", "HTMLCommandElement" }, { "keygen", "HTMLKeygenElement" }, { "picture", "HTMLPictureElement" },
             { "caption", "HTMLTableCaptionElement" }, { "col", "HTMLTableColElement" }, { "colgroup", "HTMLTableColElement" },
             { "thead", "HTMLTableSectionElement" }, { "tbody", "HTMLTableSectionElement" }, { "tfoot", "HTMLTableSectionElement" },
             { "font", "HTMLFontElement" }, { "basefont", "HTMLBaseFontElement" }, { "dir", "HTMLDirectoryElement" },
@@ -66,6 +66,22 @@ public class HtmlInterfacesTest {
         Check.equal("|ODD|TypeError|function", e.eval("i.type='ODD';var failed;try{s.contextMenu=i;}catch(ex){failed=ex.name;}"
                 + "m.onshow=function(){};[i.type,i.getAttribute('type'),failed,typeof m.onshow].join('|')"),
                 "invalid type reflects as empty while preserving raw text and the nullable menu type is enforced");
+    }
+
+    /** Checks the HTML5 Last Call command syntax and reflected interface. / HTML5 Last Call의 command 문법과 반영 인터페이스를 확인한다. */
+    public void testHistoricalCommandReflection() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><head><command id=metadata><title>Legacy</title></head>"
+                + "<body><menu type=context><command id=first type=ChEcKbOx label=Old>next<menuitem id=second label=New></menu></body>");
+        Check.equal("HEAD|true|0|next|true|true|true|checkbox|Old", e.eval("var meta=document.getElementById('metadata'),"
+                + "c=document.getElementById('first'),i=document.getElementById('second');"
+                + "[meta.parentNode.tagName,meta.nextSibling===document.querySelector('title'),c.childNodes.length,c.nextSibling.data,"
+                + "c.parentNode===i.parentNode,c instanceof HTMLCommandElement,i instanceof HTMLMenuItemElement,c.type,c.label].join('|')"),
+                "command is void in the head and the menu with its own interface");
+        Check.equal("true|true|group|icon.svg|true|true|TypeError", e.eval("c.checked=true;c.disabled=true;c.radiogroup='group';c.icon='icon.svg';"
+                + "var failed;try{Object.getOwnPropertyDescriptor(HTMLCommandElement.prototype,'type').get.call(i);}catch(ex){failed=ex.name;}"
+                + "[c.hasAttribute('checked'),c.hasAttribute('disabled'),c.getAttribute('radiogroup'),c.getAttribute('icon'),"
+                + "c.outerHTML.indexOf('</command>')<0,i.outerHTML.indexOf('</menuitem>')<0,failed].join('|')"),
+                "historical reflection uses its own receiver and both forms serialize as HTML void elements");
     }
 
     /**
