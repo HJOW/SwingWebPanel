@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-08-a 선호·대체 스타일시트 세트 (2026-12-12) ===
+현재 작업 번호: P35-08-a 완료.
+완료한 내용: 제목 없는 지속 시트와 첫 선호 제목, 같은 이름의 일반·대체 시트, 이름의 대소문자 구분을 지원한다. 대체 링크는 비동기로 읽고 CSSOM 목록에 연결하며, 수집을 다시 해도 스크립트가 바꾼 시트 객체와 비활성 상태를 유지한다.
+변경 파일: Document, StyleSheet, DocumentStyleSheets, StyleSheetTest, CssomIntegrationTest 및 기능·진행 문서.
+검증 결과: JDK/JRE 6u45의 StyleSheetTest 16건, CssomIntegrationTest 5건, CssomSheetsTest 8건, CssomModelTest 6건 및 Java 소스 검사 5개 파일 통과. 고정 커밋 72f34f1의 전체 Maven은 엔진 892건·TLS 109건 통과, 브라우저 4,042건 통과와 AudioWorkletComponentTest.testTheThreadsEndWithThePage 1건 실패를 기록했다. 같은 커밋에서 그 시험을 단독으로 다시 실행해 5회 통과했다.
+미해결 사항: HTML 메타·HTTP 헤더 선호 이름 처리와 전체 검증의 AudioWorklet 재생 시작 대기 점검.
+다음 작업 번호: P35-08-b.
+
 === P35-07-c3 대화상자 beforetoggle과 전환 알림 (2026-12-12) ===
 현재 작업 번호: P35-07-c3 및 P35-07 완료.
 완료한 내용: 대화상자를 열거나 닫기 전 beforetoggle을 보내고, 비동기 toggle을 같은 요소의 첫·끝 상태로 합친다. 열기 취소, 닫기 진행, 모달의 중복 showModal과 show 호출, close 이벤트 순서를 검증했다.
@@ -3275,6 +3283,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-08-a 선호·대체 스타일시트 세트
+
+- [CSSOM Editor’s Draft §6.2](https://drafts.csswg.org/cssom/#css-style-sheet-collections)과 [HTML Living Standard `rel=stylesheet`](https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet)를 `tools/webfetch`의 Zulu 25로 2026-12-12 조회했다. 수정일은 각각 2026-12-11 15:42:07 UTC, 13:22:13 UTC였다.
+- 제목 조건과 CSSOM 객체 유지, 실제 HTTP에서 늦게 연결된 대체 시트의 플래그 및 Swing 화소를 JDK/JRE 6u45에서 검증했다.
 
 ### 2026-12-12 · P35-07-c3 대화상자 전환 이벤트
 

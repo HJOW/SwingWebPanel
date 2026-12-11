@@ -120,6 +120,21 @@ public class Document extends Node {
      */
     private int compatibilityMode = NO_QUIRKS_MODE;
 
+    /** Preferred CSS style sheet set name, initially empty. / 선호 CSS 스타일시트 세트 이름이며 초깃값은 빈 문자열이다. */
+    private String preferredStyleSheetSetName = "";
+
+    /** Returns the preferred CSS style sheet set name. / 선호 CSS 스타일시트 세트 이름을 반환한다.
+     * @return preferred name, or the empty string / 선호 이름 또는 빈 문자열 */
+    public String getPreferredStyleSheetSetName() {
+        return preferredStyleSheetSetName;
+    }
+
+    /** Records the preferred set for existing and future named style sheets. / 기존 및 이후의 이름 있는 스타일시트에 적용할 선호 이름을 기록한다.
+     * @param name case-sensitive set name / 대소문자를 구분하는 세트 이름 */
+    public void setPreferredStyleSheetSetName(String name) {
+        preferredStyleSheetSetName = name;
+    }
+
     /**
      * Counter that grows with every change of the tree structure or of an attribute.
      * <p>

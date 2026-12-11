@@ -218,6 +218,36 @@ public class CssomIntegrationTest {
         }
     }
 
+    /** Verifies alternate link loading and the same CSSOM flag through later collection and painting.
+     * 대체 링크 로드 및 이후의 수집과 그리기에서도 유지되는 CSSOM 비활성 플래그를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testNamedStyleSheetsThroughCssomAndPaint() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            String page = "<!doctype html><style>body{margin:0}#a{width:40px;height:40px}</style>"
+                    + "<style id=day title=Day>#a{background:red}</style>"
+                    + "<link id=night rel='alternate stylesheet' title=Night href='/night.css'>"
+                    + "<div id=a></div><script>var day=document.querySelector('#day'), night=document.querySelector('#night');"
+                    + "var square=document.querySelector('#a'); function color(){return getComputedStyle(square).backgroundColor;}"
+                    + "var watch=setInterval(function(){var s=night.sheet;if(s===null)return; clearInterval(watch);"
+                    + "sessionStorage.setItem('before',[document.styleSheets.length,s.title,s.disabled,color()].join('|'));"
+                    + "day.sheet.disabled=true; s.disabled=false;"
+                    + "var extra=document.createElement('style'); extra.textContent='#a{border:1px solid black}'; document.head.append(extra);"
+                    + "sessionStorage.setItem('done',[night.sheet===s,s.disabled,day.sheet.disabled,color()].join('|'));},20);</script>";
+            server.routeFixed("/named", TestHttpServer.Response.html(page));
+            server.routeFixed("/night.css", TestHttpServer.Response.ok("text/css", "#a{background:blue}"));
+            server.start();
+            panel.setPage(server.url("/named"));
+            Check.equal("true|false|true|rgb(0, 0, 255)", awaitStored(panel, "done"), "a CSSOM choice persists during recollection");
+            Check.equal("3|Night|true|rgb(255, 0, 0)", stored(panel, "before"), "alternate sheet loads and is initially inactive");
+            awaitPixel(panel, 20, 20, 0x0000FF, "when explicitly enabled, the alternate sheet is painted");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /**
      * A rule that a script inserted survives the arrival of another style sheet: the sheet objects are reused when the page collects its sheets again.
      * <p>

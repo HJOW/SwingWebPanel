@@ -16,12 +16,12 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 /**
  * Collects the author style sheets of a document in tree order: the <code>&lt;style&gt;</code> elements (their text, with the <code>media</code>,
  * <code>title</code> and <code>type</code> attributes) and the <code>&lt;link rel="stylesheet"&gt;</code> elements (loaded through a
- * {@link StyleSheetLoader}; alternate style sheets and links without a URL are skipped). <code>@import</code> rules inside the sheets are loaded with
- * the same loader. The collector is synchronous: the page loader calls it on a loading thread, not on the event dispatch thread.
+ * {@link StyleSheetLoader}). Each named sheet is enabled according to the document's preferred set when it is associated. <code>@import</code> rules
+ * inside the sheets are loaded with the same loader. Call the collector on the document's loading thread.
  * <p>
  * 문서의 작성자 스타일 시트를 트리 순서로 모은다: <code>&lt;style&gt;</code> 요소(<code>media</code>, <code>title</code>, <code>type</code> 속성이 있는 텍스트)와
- * <code>&lt;link rel="stylesheet"&gt;</code> 요소({@link StyleSheetLoader} 로 읽음. 대체 스타일 시트와 URL 이 없는 link 는 건너뜀). 시트 안의 <code>@import</code> 규칙은 같은
- * 로더로 읽는다. 수집기는 동기식이며 페이지 로더가 이벤트 디스패치 스레드가 아니라 로딩 스레드에서 호출한다.
+ * <code>&lt;link rel="stylesheet"&gt;</code> 요소({@link StyleSheetLoader}로 읽음). 연결할 때 문서의 선호 세트에 맞춰 이름 있는 시트를 활성화한다.
+ * <code>@import</code> 규칙도 같은 로더로 읽는다. 문서 로딩 스레드에서 호출한다.
  */
 public final class DocumentStyleSheets {
 
@@ -65,6 +65,7 @@ public final class DocumentStyleSheets {
      */
     public static List<StyleSheet> collect(Document doc, StyleSheetLoader loader, CssDiagnostics diag, Map<Element, StyleSheet> previous) {
         List<StyleSheet> out = new ArrayList<StyleSheet>();
+        String oldPreferred = doc.getPreferredStyleSheetSetName();
         String base = doc.getBaseUri() != null && doc.getBaseUri().length() > 0 ? doc.getBaseUri() : doc.getUrl();
         // 호환 모드 문서의 스타일 시트는 호환 모드로 파싱한다(단위 없는 길이, # 없는 16진수 색).
         boolean quirks = doc.getCompatibilityMode() == Document.QUIRKS_MODE;
@@ -97,9 +98,15 @@ public final class DocumentStyleSheets {
                     s = StyleSheet.parse(text, base, StyleSheet.ORIGIN_AUTHOR, scoped, diag, quirks);
                     s.setSourceKey(text);
                 }
-                decorate(s, e);
+                associate(doc, s, s == prev, e, false);
                 out.add(s);
-            } else if (name.equals("link") && isStylesheetLink(e) && typeOk(e)) {
+            } else if (name.equals("link") && hasRel(e, "stylesheet") && typeOk(e)) {
+                boolean alternate = hasRel(e, "alternate");
+                String title = e.getAttribute("title");
+                // 제목이 비어 있는 대체 링크는 세트를 만들 수 없다.
+                if (alternate && (title == null || title.length() == 0)) {
+                    continue;
+                }
                 StyleSheetLoader scoped = scope(loader, e);
                 String abs = linkAddress(e, base);
                 StyleSheet s;
@@ -114,10 +121,15 @@ public final class DocumentStyleSheets {
                     }
                 }
                 if (s != null) {
-                    decorate(s, e);
+                    associate(doc, s, s == prev, e, alternate);
                     out.add(s);
                 }
             }
+        }
+        // 새 선호 이름이 생기면 이미 연결되어 있던 대체 시트에도 적용한다.
+        String preferred = doc.getPreferredStyleSheetSetName();
+        if (!preferred.equals(oldPreferred)) {
+            enableSet(out, preferred);
         }
         return out;
     }
@@ -204,16 +216,52 @@ public final class DocumentStyleSheets {
     }
 
     /**
-     * Applies the media, title and disabled attributes of the owning element to a sheet.
+     * Associates a sheet and applies set selection when its association changes.
      * <p>
-     * 소유 요소의 media, title, disabled 속성을 시트에 적용한다.
+     * 스타일시트를 연결하고, 연결 조건이 바뀌면 세트 선택을 적용한다.
      *
+     * @param doc document retaining the preferred set / 선호 세트를 유지하는 문서
      * @param s the sheet / 시트
+     * @param reused whether this owner already held the sheet / 소유자가 이전에도 같은 시트를 가졌는지 여부
      * @param e the owning element / 소유 요소
+     * @param alternate whether the sheet can join a set without establishing it / 선호 세트를 정하지 않고 합류하는 대체 시트 여부
      */
-    private static void decorate(StyleSheet s, Element e) {
-        s.applyOwnerAttributes(e.getAttribute("media"), e.getAttribute("title"), e.getAttribute("disabled") != null);
+    private static void associate(Document doc, StyleSheet s, boolean reused, Element e, boolean alternate) {
+        String title = e.getAttribute("title");
+        String oldTitle = s.getTitle();
+        boolean disabled = e.hasAttribute("disabled");
+        boolean alternateChanged = s.updateAlternate(alternate);
+        boolean associationChanged = !reused || alternateChanged || disabled != s.hadOwnerDisabledAttribute()
+                || (title == null ? oldTitle != null : !title.equals(oldTitle));
+        s.applyOwnerAttributes(e.getAttribute("media"), title, disabled);
         s.setOwner(e);
+        // 시트를 다시 모으기만 할 때는 스크립트가 직접 바꾼 disabled 플래그를 유지한다.
+        if (associationChanged && !disabled) {
+            String preferred = doc.getPreferredStyleSheetSetName();
+            if (title != null && title.length() > 0) {
+                // 먼저 연결된 일반 시트의 제목을 선호 이름으로 쓴다.
+                if (preferred.length() == 0 && !alternate) {
+                    preferred = title;
+                    doc.setPreferredStyleSheetSetName(title);
+                }
+                s.setDisabled(!title.equals(preferred));
+            } else if (reused && oldTitle != null && oldTitle.length() > 0) {
+                s.setDisabled(false);
+            }
+        }
+    }
+
+    /** Enables the specified named set, leaving each persistent sheet as it is. / 지정한 이름 세트를 켜고 지속 시트는 원래 상태로 유지한다.
+     * @param sheets associated sheets / 연결된 시트
+     * @param name selected name / 선택한 이름 */
+    private static void enableSet(List<StyleSheet> sheets, String name) {
+        // 이름 있는 시트만 세트에 속한다. 작성자가 disabled 속성으로 끈 시트는 적용하지 않는다.
+        for (StyleSheet sheet : sheets) {
+            String title = sheet.getTitle();
+            if (title != null && title.length() > 0 && !sheet.hadOwnerDisabledAttribute()) {
+                sheet.setDisabled(!name.equals(title));
+            }
+        }
     }
 
     /**
@@ -229,32 +277,23 @@ public final class DocumentStyleSheets {
         return t == null || t.trim().length() == 0 || t.trim().equalsIgnoreCase("text/css");
     }
 
-    /**
-     * Tells whether a link element is a persistent or preferred style sheet link (<code>rel</code> contains <code>stylesheet</code> but not
-     * <code>alternate</code>).
-     * <p>
-     * link 요소가 고정 또는 선호 스타일 시트 링크인지(<code>rel</code> 에 <code>stylesheet</code> 가 있고 <code>alternate</code> 는 없음) 알려 준다.
-     *
-     * @param e the link element / link 요소
-     * @return true for style sheet links / 스타일 시트 링크이면 true
-     */
-    private static boolean isStylesheetLink(Element e) {
+    /** Tests a link relation using HTML ASCII whitespace. / HTML ASCII 공백으로 나눈 링크 관계를 검사한다.
+     * @param e link element / 링크 요소
+     * @param relation ASCII keyword / ASCII 키워드
+     * @return whether the token is present / 토큰 존재 여부 */
+    private static boolean hasRel(Element e, String relation) {
         String rel = e.getAttribute("rel");
         if (rel == null) {
             return false;
         }
-        String[] tokens = rel.toLowerCase().split("\\s+");
-        boolean sheet = false;
-        // rel 토큰을 훑어 stylesheet 와 alternate 가 있는지 본다.
+        String[] tokens = rel.split("[\\t\\n\\f\\r ]+");
+        // rel의 각 토큰을 대소문자를 무시하고 비교한다.
         for (int i = 0; i < tokens.length; i++) {
-            if (tokens[i].equals("stylesheet")) {
-                sheet = true;
-            }
-            if (tokens[i].equals("alternate")) {
-                return false;
+            if (relation.equalsIgnoreCase(tokens[i])) {
+                return true;
             }
         }
-        return sheet;
+        return false;
     }
 
     /**

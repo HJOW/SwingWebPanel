@@ -25,6 +25,7 @@ import org.duckdns.hjow.swingwebpanel.css.cssom.UnknownRule;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -413,5 +414,45 @@ public class StyleSheetTest {
         Check.isTrue(d.count(CssDiagnostics.INVALID) >= 1, "the failing link is reported");
         List<StyleSheet> noLoader = DocumentStyleSheets.collect(doc, null, null);
         Check.equal(4, noLoader.size(), "without a loader linked sheets are skipped");
+    }
+
+    /** Checks the first preferred title, matching alternates, and untitled persistent sheets. / 첫 선호 제목과 일치하는 대체 시트 및 제목 없는 지속 시트를 검사한다. */
+    public void testPreferredStyleSheetSet() {
+        Document doc = MiniHtml.parse("<html><head><link rel='ALTERNATE stylesheet' title='Day' href='/alternate.css'>"
+                + "<style title='Skipped' disabled></style><style title='Day'></style><style title='day'></style>"
+                + "<style></style><style title=''></style><style title='Day'></style></head><body></body></html>");
+        doc.setUrl("http://example.com/page.html");
+        MapLoader loader = new MapLoader();
+        loader.sheets.put("http://example.com/alternate.css", "body { color: blue }");
+        List<StyleSheet> sheets = DocumentStyleSheets.collect(doc, loader, null);
+        Check.equal(7, sheets.size(), "the alternate is also associated with the document");
+        Check.equal("Day", doc.getPreferredStyleSheetSetName(), "only an enabled ordinary sheet establishes a preferred name");
+        Check.isFalse(sheets.get(0).isDisabled(), "earlier alternate joins the preferred set");
+        Check.isTrue(sheets.get(1).isDisabled(), "the owner disabled the sheet");
+        Check.isFalse(sheets.get(2).isDisabled(), "first preferred sheet");
+        Check.isTrue(sheets.get(3).isDisabled(), "titles are case-sensitive");
+        Check.isFalse(sheets.get(4).isDisabled(), "untitled sheet is persistent");
+        Check.isFalse(sheets.get(5).isDisabled(), "empty title is persistent");
+        Check.isFalse(sheets.get(6).isDisabled(), "all sheets with the preferred title apply");
+    }
+
+    /** An already loaded alternate joins a set that is first established later. / 이미 읽은 대체 시트는 나중에 처음 정한 선호 세트에 합류한다. */
+    public void testExistingAlternateJoinsNewPreferredSet() {
+        Document doc = MiniHtml.parse("<html><head><link rel='alternate stylesheet' title='Day' href='/alternate.css'></head><body></body></html>");
+        doc.setUrl("http://example.com/page.html");
+        MapLoader loader = new MapLoader();
+        loader.sheets.put("http://example.com/alternate.css", "body { color: blue }");
+        CssEngine engine = new CssEngine(doc, loader, new MediaEnvironment(100, 100));
+        engine.loadStyleSheets();
+        StyleSheet alternate = engine.getDocumentStyleSheets().get(0);
+        Check.isTrue(alternate.isDisabled(), "an alternate cannot establish the preferred name");
+        Element style = doc.createElement("style");
+        style.setAttribute("title", "Day");
+        Element head = doc.querySelector("head");
+        head.insertBefore(style, head.getFirstChild());
+        engine.refreshIfNeeded();
+        Check.same(alternate, engine.getDocumentStyleSheets().get(1), "the alternate retains its CSSOM identity");
+        Check.isFalse(alternate.isDisabled(), "the already associated sheet joins the newly established set");
+        engine.dispose();
     }
 }

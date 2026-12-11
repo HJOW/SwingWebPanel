@@ -65,6 +65,9 @@ public final class StyleSheet {
     /** True if the sheet is disabled. / 비활성이면 true. */
     private boolean disabled;
 
+    /** Whether the owner links this sheet as an alternate. / 소유자가 이 시트를 대체 시트로 연결하는지 여부. */
+    private boolean alternate;
+
     /** The element that owns the sheet (a style or link element), or null. / 시트를 소유한 요소(style 이나 link 요소). 없으면 null. */
     private Object owner;
 
@@ -536,6 +539,21 @@ public final class StyleSheet {
             this.appliedDisabledAttribute = disabledAttribute;
         }
         this.attributesApplied = true;
+    }
+
+    /** Updates the alternate flag and reports whether it changed. / 대체 플래그를 갱신하고 변경 여부를 반환한다.
+     * @param value new flag / 새 플래그
+     * @return whether the flag changed / 플래그가 바뀌었는지 여부 */
+    boolean updateAlternate(boolean value) {
+        boolean changed = alternate != value;
+        alternate = value;
+        return changed;
+    }
+
+    /** Returns the disabled attribute as it was last applied. / 마지막으로 반영한 비활성 속성의 상태를 반환한다.
+     * @return whether the owner had the attribute / 소유자에게 속성이 있었는지 여부 */
+    boolean hadOwnerDisabledAttribute() {
+        return appliedDisabledAttribute;
     }
 
     /**
