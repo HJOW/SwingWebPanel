@@ -198,6 +198,7 @@ public final class DomInterfaces {
         EventHandlers eh = bridge.getEventHandlers();
         eh.define(bridge.getInterface("HTMLElement").getPrototype(), Element.class, EventHandlers.GLOBAL_EVENTS);
         eh.define(bridge.getInterface("MathMLElement").getPrototype(), Element.class, EventHandlers.GLOBAL_EVENTS);
+        eh.define(bridge.getInterface("SVGElement").getPrototype(), Element.class, EventHandlers.GLOBAL_EVENTS);
         eh.define(bridge.getInterface("Document").getPrototype(), Document.class, EventHandlers.GLOBAL_EVENTS);
         eh.define(bridge.getInterface("HTMLBodyElement").getPrototype(), Element.class, EventHandlers.WINDOW_EVENTS);
         DocumentExtras.install(bridge);

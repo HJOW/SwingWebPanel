@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-l SVG 요소의 class와 공유 DOM API (2026-12-11) ===
+현재 작업 번호: P22-16-l 완료. P22-16 배포 대조 진행 중.
+완료한 내용: SVG className을 실시간 SVGAnimatedString으로 반영한다. SVG 요소의 스타일, dataset, tabindex 포커스와 이벤트 속성을 연결했다.
+변경 파일: FocusManager, DomInterfaces, SvgDomBindings, ElementExtras, DomBindingTest, MixedDocumentsIntegrationTest, AGENTS.md, docs/{FEATURE_MATRIX,PROGRESS}.md, docs/progress/p22.md.
+검증 결과: 변경 전 SVGAnimatedString이 없었다. JDK 6u45 컴파일과 JRE 6u45 집중 회귀 79건이 통과했다.
+미해결 사항: SVG 전용 CSSOM 프로퍼티 및 표준 호환성 차이는 HEI-09에 기록했다. HTML·SVG 포함 고정 커밋의 전체 실행과 최신 조합 검증이 남았다.
+다음 작업 번호: P22-16.
+
 === P22-16-k CSS Flex 행의 마지막 기준선 (2026-12-11) ===
 현재 작업 번호: P22-16-k 완료. P22-16 진행 중.
 완료한 내용: 첫·마지막 기준선을 두 독립 그룹으로 배치하고 행의 교차 크기에 반영했다. wrap-reverse에서도 논리 시작과 끝을 사용한다.
@@ -2907,6 +2915,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-l SVG 요소의 class와 공유 DOM API
+
+- 클래스 반영, SVG 포커스와 DOM 이벤트를 화면 결과와 함께 검증했다. JRE 6u45 집중 회귀 79건이 통과했다. [상세 결과](progress/p22.md#97-p22-16-l-svg-요소의-class와-공유-dom-api-2026-12-11)
 
 ### 2026-12-11 · P22-16-k CSS Flex 행의 마지막 기준선
 

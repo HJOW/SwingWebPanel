@@ -136,6 +136,20 @@ public class DomBindingTest {
     }
 
     /**
+     * Checks the live SVG class string alongside classList and selectors.
+     * 실시간 SVG class 문자열을 classList·선택자와 함께 확인한다.
+     */
+    public void testSvgClassNameReflectsTheClassAttribute() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg><rect id='r' class='old'/></svg>");
+        Check.equal("true", e.eval("var svgRect=document.getElementById('r'), n=svgRect.className;"
+                + "n instanceof SVGAnimatedString && n===svgRect.className && n.baseVal==='old' && n.animVal==='old'"), "typed live className");
+        Check.equal("true", e.eval("n.baseVal='new selected'; svgRect.classList.contains('selected')"
+                + " && document.querySelector('rect.new')===svgRect && n.animVal==='new selected'"), "writes update SVG selectors and classList");
+        Check.equal("new selected extra", e.eval("svgRect.classList.add('extra');n.baseVal"), "classList writes are seen through the same reflector");
+        Check.equal("", e.eval("svgRect.removeAttribute('class');n.animVal"), "missing class reflects the empty string");
+    }
+
+    /**
      * P15-02: tree navigation and mutation.
      * <p>
      * P15-02: 트리 탐색과 변경.

@@ -63,7 +63,7 @@ public final class FocusManager {
             return false;
         }
         boolean html = Namespaces.HTML.equals(e.getNamespaceURI());
-        if (!html && !Namespaces.MATHML.equals(e.getNamespaceURI())) {
+        if (!html && !Namespaces.MATHML.equals(e.getNamespaceURI()) && !Namespaces.SVG.equals(e.getNamespaceURI())) {
             return false;
         }
         // hidden 속성을 가진 조상이 있거나 비활성 컨트롤이면 포커스를 가질 수 없다.

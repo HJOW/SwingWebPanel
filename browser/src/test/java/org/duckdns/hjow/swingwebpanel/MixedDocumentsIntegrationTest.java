@@ -288,6 +288,26 @@ public class MixedDocumentsIntegrationTest {
     }
 
     /**
+     * Checks SVG element style, data, focus and event handling on a published page.
+     * 게시된 페이지에서 SVG 요소의 스타일, 데이터, 포커스와 이벤트를 확인한다.
+     * @throws Exception on page or EDT failure / 페이지 또는 EDT 실패 시
+     */
+    public void testSvgElementMixins() throws Exception {
+        String html = "<!doctype html><body style='margin:0'><svg width='40' height='20'>"
+                + "<rect id='r' width='40' height='20' fill='currentColor' color='#ff0000'/></svg>"
+                + REPORT + "<script>window.onload=function(){var rect=document.getElementById('r');"
+                + "rect.tabIndex=2;rect.focus();put('focused',document.activeElement===rect);rect.blur();"
+                + "rect.onclick=function(){rect.dataset.colour='blue';rect.style.color='#0000ff';};"
+                + "rect.dispatchEvent(new Event('click'));put('svg-mixins',[rect.getAttribute('tabindex'),rect.getAttribute('data-colour'),"
+                + "!!rect.style.getPropertyValue('color'),document.activeElement!==rect].join('|'));put('done','1');};</script>";
+        open("/svg-mixins", "text/html; charset=UTF-8", html);
+        await("done");
+        Check.equal("true", await("focused"), "an SVG with tabindex can receive focus");
+        Check.equal("2|blue|true|true", await("svg-mixins"), "SVG style, dataset, event handler and blur are connected");
+        awaitPixel(5, 5, 0x0000ff, "the SVG element's inline style is painted");
+    }
+
+    /**
      * Checks the MathML interface and a rendered mutation triggered by a real Swing click.
      * MathML 인터페이스와 Swing 클릭으로 일어난 변경의 화면 결과를 확인한다.
      * @throws Exception if loading, painting or dispatching fails / 로딩·그리기·전달 도중 실패하면

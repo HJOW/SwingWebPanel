@@ -36,6 +36,46 @@ final class SvgDomBindings {
         {"use", "SVGUseElement"}, {"text", "SVGTextElement"}, {"image", "SVGImageElement"}
     };
 
+    /** Reflected class string of one SVG element. SVG 요소 하나의 반영된 class 문자열. */
+    static final class AnimatedClass {
+        /** The owning SVG element. class를 소유한 SVG 요소. */
+        private final Element owner;
+
+        /**
+         * Binds the class attribute of one element. 요소 하나의 class 특성을 연결한다.
+         * @param owner the SVG element / SVG 요소
+         */
+        AnimatedClass(Element owner) {
+            this.owner = owner;
+        }
+
+        /**
+         * Returns the current class attribute. 현재 class 특성을 반환한다.
+         * @return class string or the empty string / class 문자열. 없으면 빈 문자열
+         */
+        public String getBaseVal() {
+            return owner.getClassName();
+        }
+
+        /**
+         * Sets the class attribute and updates classList and selectors.
+         * class 특성을 쓰고 classList와 선택자 일치를 갱신한다.
+         * @param value the class string / class 문자열
+         */
+        public void setBaseVal(String value) {
+            owner.setClassName(value);
+        }
+
+        /**
+         * Gets the static class value used without animation.
+         * 애니메이션이 없을 때 쓰는 정적 class 값을 반환한다.
+         * @return the current class string / 현재 class 문자열
+         */
+        public String getAnimVal() {
+            return getBaseVal();
+        }
+    }
+
     /** Provides only static bindings. 정적 바인딩만 제공한다. */
     private SvgDomBindings() {
     }
@@ -71,13 +111,15 @@ final class SvgDomBindings {
      */
     static void install(final DomBridge bridge, HostEnvironment env) {
         JsRealm realm = bridge.getRealm();
-        JsObject element = bridge.defineInterface("SVGElement", "Element", Element.class, new String[0]).getPrototype();
+        JsObject element = bridge.defineInterface("SVGElement", "Element", Element.class,
+                new String[] {"r:tabIndex:tabindex:int-1", "r:nonce::string", "r:autofocus::bool"}).getPrototype();
         JsObject graphics = bridge.defineInterface("SVGGraphicsElement", "SVGElement", Element.class, new String[0]).getPrototype();
         bridge.defineInterface("SVGGeometryElement", "SVGGraphicsElement", Element.class, new String[0]);
         installInterfaces(bridge, "SVGGraphicsElement", GRAPHICS);
         installInterfaces(bridge, "SVGGeometryElement", SHAPES);
         JsObject root = bridge.getInterface("SVGSVGElement").getPrototype();
         installBounds(bridge, graphics);
+        installClassName(bridge, element);
         installViewBox(bridge, root);
         installLengths(bridge, root, env);
         element.defineAccessor("ownerSVGElement", realm.newFunction("get ownerSVGElement", 0, new NativeFunction.Call() {
@@ -175,6 +217,46 @@ final class SvgDomBindings {
             }
         }
         return null;
+    }
+
+    /**
+     * Replaces the generic class string accessor with SVG's live animated string.
+     * 일반 class 문자열 접근자를 SVG의 실시간 애니메이션 문자열로 바꾼다.
+     * @param bridge DOM bridge / DOM 브리지
+     * @param prototype SVG element prototype / SVG 요소 프로토타입
+     */
+    private static void installClassName(final DomBridge bridge, JsObject prototype) {
+        bridge.addClassifier(new DomBridge.Classifier() {
+            /**
+             * Chooses the wrapper for the class attribute. class 특성의 래퍼를 고른다.
+             * @param target the host object / 호스트 객체
+             * @return interface name or null / 인터페이스 이름. 없으면 null
+             */
+            public String classify(Object target) {
+                return target instanceof AnimatedClass ? "SVGAnimatedString" : null;
+            }
+        });
+        bridge.defineInterface("SVGAnimatedString", null, AnimatedClass.class, new String[] {"a:baseVal=", "a:animVal"});
+        final Map<Element, WeakReference<AnimatedClass>> classes = new WeakHashMap<Element, WeakReference<AnimatedClass>>();
+        prototype.defineAccessor("className", bridge.getRealm().newFunction("get className", 0, new NativeFunction.Call() {
+            /**
+             * Returns the retained animated class object. 보유 중인 애니메이션 class 객체를 반환한다.
+             * @param r current realm / 현재 realm
+             * @param self the SVG element receiver / SVG 요소 수신자
+             * @param args unused arguments / 사용하지 않는 인수
+             * @return the class reflector / class 반영 객체
+             */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Element owner = requireElement(self, false);
+                WeakReference<AnimatedClass> entry = classes.get(owner);
+                AnimatedClass value = entry == null ? null : entry.get();
+                if (value == null) {
+                    value = new AnimatedClass(owner);
+                    classes.put(owner, new WeakReference<AnimatedClass>(value));
+                }
+                return bridge.toJs(value);
+            }
+        }), null, true, true);
     }
 
     /**
