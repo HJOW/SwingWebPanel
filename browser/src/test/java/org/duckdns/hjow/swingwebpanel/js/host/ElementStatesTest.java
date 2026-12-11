@@ -100,6 +100,17 @@ public class ElementStatesTest {
         Check.equal("result", f.scripts.evaluate("d.returnValue", "t"), "closed dialog kept its return value");
     }
 
+    /** Restores focus for a focused non-modal dialog and preserves an unrelated focus move. / 포커스를 가진 비모달은 이전 포커스를 복원하고 다른 이동은 보존한다. */
+    public void testNonModalDialogFocusRestoration() {
+        PageFixture f = new PageFixture().load("<button id=start>start</button><button id=elsewhere>elsewhere</button>"
+                + "<dialog id=d><button id=first tabindex=-1>skip</button><button id=second>second</button></dialog>");
+        Check.equal("second", f.scripts.evaluate("var start=document.getElementById('start'),d=document.getElementById('d');"
+                + "start.focus();d.show();document.activeElement.id", "t"), "first sequential inner element was focused");
+        Check.equal("start", f.scripts.evaluate("d.close();document.activeElement.id", "t"), "the opening focus was restored");
+        Check.equal("elsewhere", f.scripts.evaluate("d.show();document.getElementById('elsewhere').focus();d.close();document.activeElement.id",
+                "t"), "a non-modal close preserves focus that deliberately moved elsewhere");
+    }
+
     /** Replaces queued tasks while retaining the first old state of each details element. / 태스크를 합치며 각 details의 처음 상태를 유지한다. */
     public void testDetailsToggleCoalescingAndOrder() {
         PageFixture f = new PageFixture().load("<details id=a></details><details id=b></details>");

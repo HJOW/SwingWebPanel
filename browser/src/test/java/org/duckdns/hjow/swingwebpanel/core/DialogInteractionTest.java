@@ -152,6 +152,37 @@ public final class DialogInteractionTest {
         }
     }
 
+    /** Focuses the right control, cycles inside modals and restores nested opening focus. / 올바른 컨트롤에 포커스를 주고 모달 안에서 순환하며 중첩 열기 전 포커스를 복원한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testModalFocusDelegationTabCycleAndRestore() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setContent(dialogPage("<button id=original>out</button><dialog id=a><input autofocus style='display:none'>"
+                    + "<button id=first>1</button><button id=second autofocus>2</button></dialog><dialog id=b></dialog>")
+                    + "<script>var a=document.getElementById('a'),b=document.getElementById('b'),step=0;"
+                    + "function report(mark){document.title=mark+':'+document.activeElement.id;}"
+                    + "addEventListener('keyup',function(){report('key'+(++step));});"
+                    + "addEventListener('message',function(e){if(e.data==='nested')b.showModal();else a.close();report(e.data);});"
+                    + "document.getElementById('original').focus();a.showModal();report('ready');</script>", "text/html");
+            awaitTitle(panel, "ready:second");
+            awaitPixel(panel, 0xFF0000);
+            key(panel, KeyEvent.VK_TAB, '\t', 0);
+            awaitTitle(panel, "key1:first");
+            key(panel, KeyEvent.VK_TAB, '\t', KeyEvent.SHIFT_DOWN_MASK);
+            awaitTitle(panel, "key2:second");
+            panel.postMessage("nested");
+            awaitTitle(panel, "nested:b");
+            key(panel, KeyEvent.VK_TAB, '\t', 0);
+            awaitTitle(panel, "key3:b");
+            escape(panel);
+            awaitTitle(panel, "key4:second");
+            panel.postMessage("close");
+            awaitTitle(panel, "close:original");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /** Provides a known rectangle for a dialog over a white page. / 흰 페이지 위 대화상자의 위치와 크기를 고정한다.
      * @param dialog HTML dialog markup / HTML 대화상자 마크업
      * @return the test page / 시험 페이지 */
@@ -187,6 +218,16 @@ public final class DialogInteractionTest {
      * @param panel the component / 컴포넌트
      * @throws Exception on EDT failure / EDT 실패 시 */
     private static void escape(final SwingWebPanel panel) throws Exception {
+        key(panel, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED, 0);
+    }
+
+    /** Sends a key press and release with the chosen modifiers. / 지정한 보조 키와 함께 키 누름과 뗌을 보낸다.
+     * @param panel the component / 컴포넌트
+     * @param code AWT key code / AWT 키 코드
+     * @param character the key character / 키 문자
+     * @param modifiers keyboard modifiers / 키보드 보조 키
+     * @throws Exception on EDT failure / EDT 실패 시 */
+    private static void key(final SwingWebPanel panel, final int code, final char character, final int modifiers) throws Exception {
         SwingUtilities.invokeAndWait(new Runnable() {
             /** Delivers the two key events to the registered listener. / 등록된 리스너에 두 키 이벤트를 전달한다. */
             public void run() {
@@ -194,8 +235,8 @@ public final class DialogInteractionTest {
                 // 실제 포커스가 없는 헤드리스 환경에서도 컴포넌트의 키 처리 진입점을 사용한다.
                 for (KeyListener listener : panel.getKeyListeners()) {
                     if (listener instanceof PageKeyboard) {
-                        listener.keyPressed(new KeyEvent(panel, KeyEvent.KEY_PRESSED, now, 0, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED));
-                        listener.keyReleased(new KeyEvent(panel, KeyEvent.KEY_RELEASED, now, 0, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED));
+                        listener.keyPressed(new KeyEvent(panel, KeyEvent.KEY_PRESSED, now, modifiers, code, character));
+                        listener.keyReleased(new KeyEvent(panel, KeyEvent.KEY_RELEASED, now, modifiers, code, character));
                     }
                 }
             }

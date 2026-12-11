@@ -96,7 +96,7 @@ public final class FocusManager {
             return true;
         }
         if (control || "iframe".equals(name) || DetailsSummary.isTrigger(e)
-                || e.hasAudioControls() || e.hasVideoControls()) {
+                || DialogState.isDialog(e) && e.hasAttributeNS(null, "open") || e.hasAudioControls() || e.hasVideoControls()) {
             return true;
         }
         // 편집 호스트(바깥쪽 것)는 포커스를 가진다. 편집 호스트 안의 contenteditable 요소는 따로 포커스를 가지지 않는다.
@@ -150,7 +150,10 @@ public final class FocusManager {
             return -1;
         }
         Integer v = tabIndexAttribute(e);
-        return v == null ? 0 : v.intValue();
+        if (v != null) {
+            return v.intValue();
+        }
+        return DialogState.isDialog(e) ? -1 : 0;
     }
 
     /**

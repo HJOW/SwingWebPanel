@@ -861,7 +861,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         HtmlPageDocument top = (HtmlPageDocument) snapshot.getDocument();
         FrameContext inFrame = top.frames() == null ? null : top.frames().frameOf(doc);
         final RenderedPage page = inFrame != null ? inFrame.lastRendered() : view.getRenderedPage();
-        Element next = FocusManager.next(doc, FocusManager.getFocused(doc), forward, new FocusManager.Visibility() {
+        FocusManager.Visibility visible = new FocusManager.Visibility() {
             /**
              * An element is displayed if the layout made a box for it.
              * <p>
@@ -873,7 +873,16 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
             public boolean isDisplayed(Element e) {
                 return page == null || !page.getLayout().getBoxes(e).isEmpty();
             }
-        });
+        };
+        Element next = FocusManager.next(doc, FocusManager.getFocused(doc), forward, visible);
+        Element modal = doc.getBlockingDialog();
+        if (next == null && modal != null) {
+            // 모달의 끝에서 다시 처음으로 돌아가며, 자식이 없으면 대화상자에 포커스를 둔다.
+            next = FocusManager.next(doc, null, forward, visible);
+            if (next == null) {
+                next = modal;
+            }
+        }
         if (next != null) {
             FocusManager.focus(next, doc.isWindowFocused());
             input.focusChanged(snapshot);

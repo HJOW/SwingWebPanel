@@ -86,6 +86,12 @@ JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통
 - 시험: `LegacyFormCompatTest` 7(Document 폼 컬렉션, Document 이름 프로퍼티, 라이브와 가리지 않음, 컨트롤 name/id, window 이름 접근, input type, isindex) + `ImageButtonIntegrationTest` 2. JS 전체(`org.duckdns.hjow.swingwebpanel.js`) 943건 통과(전역 객체 변경 후).
 - 한계: **`input type=image` 의 `src` 그림을 읽지도 그리지도 않는다**(`ImageLoads` 가 `img` 만 추적하고 `ControlPainter` 가 이미지 버튼을 대체 텍스트 단추로 그린다). 좌표 제출은 클릭의 `offsetX/offsetY` 를 쓴다. `document.all`, `document.layers`, `window.event` 같은 IE/Netscape 비표준은 없다.
 
+### P35-07-c2 대화상자 포커스 배치와 복원 (2026-12-12)
+
+대화상자가 자신에게 `autofocus`를 선언하거나 표시되는 자손이 `autofocus`를 선언하면 해당 요소를 선택한다. 그 뒤에는 트리 순서의 순차 포커스 대상, 마지막으로 대화상자 자체를 사용한다. 모달의 Tab과 Shift+Tab은 내부에서 순환한다. 중첩 모달을 닫으면 열기 전에 포커스를 가진 요소를 복원한다. 비모달을 열어도 닫기 전에 다른 곳으로 포커스를 옮겼으면 그 이동을 보존한다. [HTML 대화상자 포커스 절차](https://html.spec.whatwg.org/multipage/interactive-elements.html#dialog-focusing-steps)
+
+JRE 6u45의 `DialogInteractionTest` 6건과 `ElementStatesTest` 13건에서 표시되지 않는 autofocus, 순차 포커스, 내·외부 이동과 복원을 확인했다.
+
 ### P35-07-c1 모달 외부 입력 제한 (2026-12-12)
 
 `Document`의 맨 위 모달 밖 요소를 포커스 후보와 포인터 히트에서 제외한다. 배경막의 포인터 처리가 비활성화되어도 모달 아래 버튼으로 입력이 통과하지 않는다. 배경막에서 포인터를 떼며 모달이 닫힐 때 뒤따르는 클릭은 해당 대화상자에 전달한다. 활성 모달이 프레임을 가린 경우 키 입력은 해당 상위 문서가 받는다.

@@ -6,9 +6,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.RejectedExecutionException;
+import org.duckdns.hjow.swingwebpanel.css.CssEngine;
+import org.duckdns.hjow.swingwebpanel.css.props.Prop;
+import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
+import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.ToggleEvent;
@@ -79,15 +84,11 @@ final class ElementStates {
      */
     private final Map<Element, String> returnValues = new WeakHashMap<Element, String>();
 
-    /**
-     * The dialogs that were opened with <code>showModal()</code> and are still open.
-     * <p>
-     * <code>showModal()</code> 로 열었고 아직 열려 있는 대화상자.
-     */
-    private final Set<Element> modals = Collections.newSetFromMap(new WeakHashMap<Element, Boolean>());
-
     /** Dialogs whose cancel listeners are running. / cancel 리스너를 실행 중인 대화상자. */
     private final Set<Element> requestingClose = Collections.newSetFromMap(new WeakHashMap<Element, Boolean>());
+
+    /** Focus saved immediately before opening each dialog. / 각 대화상자가 열리기 직전에 저장한 포커스. */
+    private final Map<Element, WeakReference<Element>> previousDialogFocus = new WeakHashMap<Element, WeakReference<Element>>();
 
     /** Pending toggle task for each details element. / 각 details 요소의 아직 처리되지 않은 toggle 태스크. */
     private final Map<Element, PendingToggle> toggles = new WeakHashMap<Element, PendingToggle>();
@@ -375,6 +376,65 @@ final class ElementStates {
         return args.length == 0 || args[0].isUndefined() ? null : Ops.toString(args[0]);
     }
 
+    /** Focuses the autofocus delegate, first sequential focus target or dialog itself. / autofocus 대상, 첫 순차 포커스 대상 또는 대화상자 자체에 포커스를 준다.
+     * @param dialog the dialog that just opened / 방금 열린 대화상자 */
+    private void focusDialog(Element dialog) {
+        if (!isDisplayed(dialog)) {
+            return;
+        }
+        Document doc = dialog.getOwnerDocument();
+        Element delegate = null;
+        if (!dialog.hasAttributeNS(null, "autofocus")) {
+            // 보여지는 후보를 트리 순서로 찾되, autofocus가 지정된 첫 요소를 우선한다.
+            for (Node node = Node.nextInTree(dialog, dialog); node != null; node = Node.nextInTree(node, dialog)) {
+                if (!(node instanceof Element)) {
+                    continue;
+                }
+                Element candidate = (Element) node;
+                boolean auto = candidate.hasAttributeNS(null, "autofocus");
+                if ((!auto && delegate != null) || !FocusManager.isFocusable(candidate) || !isDisplayed(candidate)) {
+                    continue;
+                }
+                if (auto) {
+                    delegate = candidate;
+                    break;
+                }
+                if (FocusManager.tabIndex(candidate) >= 0) {
+                    delegate = candidate;
+                }
+            }
+        }
+        FocusManager.focus(delegate == null ? dialog : delegate, doc.isWindowFocused());
+        page.getEnvironment().documentChanged();
+    }
+
+    /** Checks layout visibility when the host has a layout. / 호스트에 배치가 있으면 표시 여부를 확인한다.
+     * @param element possible focus delegate / 포커스를 받을 후보
+     * @return true when the element can be displayed / 요소가 표시되면 true */
+    private boolean isDisplayed(Element element) {
+        HostEnvironment environment = page.getEnvironment();
+        double[][] rectangles = environment.getElementRects(element);
+        if (rectangles != null && rectangles.length == 0) {
+            return false;
+        }
+        CssEngine css = environment.getCssEngine();
+        CssValue visibility = css == null ? null : css.getResolver().getComputedStyle(element).get(Prop.VISIBILITY);
+        return visibility == null || !visibility.isKeyword("hidden") && !visibility.isKeyword("collapse");
+    }
+
+    /** Saves the opening focus and opens and focuses the dialog. / 열기 전 포커스를 저장한 뒤 대화상자를 열고 포커스를 준다.
+     * @param dialog the HTML dialog / HTML 대화상자
+     * @param modal whether it opens into the top layer / 최상위 계층에서 여는지 여부 */
+    private void openDialog(Element dialog, boolean modal) {
+        Document doc = dialog.getOwnerDocument();
+        previousDialogFocus.put(dialog, new WeakReference<Element>(FocusManager.getFocused(doc)));
+        if (modal) {
+            doc.addToTopLayer(dialog);
+        }
+        dialog.setAttribute("open", "");
+        focusDialog(dialog);
+    }
+
     /** Closes a dialog and queues its notification. / 대화상자를 닫고 알림을 예약한다.
      * @param dialog the HTML dialog / HTML 대화상자
      * @param result a new return value or null / 새 반환값 또는 null */
@@ -382,12 +442,28 @@ final class ElementStates {
         if (!dialog.hasAttributeNS(null, "open")) {
             return;
         }
+        Document doc = dialog.getOwnerDocument();
+        Element focused = FocusManager.getFocused(doc);
+        WeakReference<Element> saved = previousDialogFocus.remove(dialog);
+        Element previous = saved == null ? null : saved.get();
         // open 변경을 관찰하는 스타일이 닫힌 최상위 계층 상태를 읽도록 먼저 계층을 바꾼다.
-        dialog.getOwnerDocument().removeFromTopLayer(dialog);
+        boolean modal = doc.removeFromTopLayer(dialog);
         dialog.removeAttributeNS(null, "open");
-        modals.remove(dialog);
         if (result != null) {
             returnValues.put(dialog, result);
+        }
+        if (modal || dialog.contains(focused)) {
+            if (previous != null && previous.getOwnerDocument() == doc && FocusManager.isFocusable(previous) && isDisplayed(previous)) {
+                FocusManager.focus(previous, doc.isWindowFocused());
+            } else if (dialog.contains(focused)) {
+                Element remaining = doc.getBlockingDialog();
+                if (remaining != null) {
+                    focusDialog(remaining);
+                } else {
+                    FocusManager.blur(focused, doc.isWindowFocused());
+                }
+            }
+            page.getEnvironment().documentChanged();
         }
         queueClose(dialog);
     }
@@ -482,7 +558,7 @@ final class ElementStates {
                 Element d = element(self);
                 // 이미 열려 있으면 아무것도 하지 않는다.
                 if (!d.hasAttribute("open")) {
-                    d.setAttribute("open", "");
+                    openDialog(d, false);
                 }
                 return Js.UNDEFINED;
             }
@@ -507,10 +583,7 @@ final class ElementStates {
                 if (!d.isConnected()) {
                     throw error(DomException.invalidState("The element is not in a Document."));
                 }
-                // 모달 대화상자는 최상위 계층에 들어가 :modal 이 되고 ::backdrop 위에 그려진다(CSS Positioned Layout 4 3 절). 속성보다 먼저 넣어 다시 계산하는 스타일이 보게 한다.
-                d.getOwnerDocument().addToTopLayer(d);
-                d.setAttribute("open", "");
-                modals.add(d);
+                openDialog(d, true);
                 return Js.UNDEFINED;
             }
         });
