@@ -554,21 +554,30 @@ public final class Vp9PacketTest {
      * 두 Profile 2 깊이에서 무손실 키와 경계 필터를 끈 손실 키를 복원한다.
      * @throws Exception if a reference differs or the stream is invalid / 참조가 다르거나 스트림이 잘못되었으면 */
     public void testProfileTwoKeyFrameSamples() throws Exception {
-        compareProfileTwoKeys(10, true);
-        compareProfileTwoKeys(12, true);
-        compareProfileTwoKeys(10, false);
-        compareProfileTwoKeys(12, false);
+        compareProfileTwoKeys("vp9-profile2-lossless-10", 10, true, false);
+        compareProfileTwoKeys("vp9-profile2-lossless-12", 12, true, false);
+        compareProfileTwoKeys("vp9-profile2-10", 10, false, true);
+        compareProfileTwoKeys("vp9-profile2-12", 12, false, true);
+    }
+
+    /** Compares luma and chroma at filtered high-bit-depth edges, including partial superblocks.
+     * 부분 슈퍼블록을 포함한 고비트 깊이의 필터 경계에서 휘도와 색차 평면을 비교한다.
+     * @throws Exception if a reference differs or the stream is invalid / 참조가 다르거나 스트림이 잘못되었으면 */
+    public void testProfileTwoFilteredIntraFrames() throws Exception {
+        compareProfileTwoKeys("vp9-profile2-filtered-10", 10, false, false);
+        compareProfileTwoKeys("vp9-profile2-filtered-12", 12, false, false);
     }
 
     /** Compares every key packet in a Profile 2 fixture with libvpx's little-endian samples.
      * Profile 2 자료의 모든 키 패킷을 libvpx의 리틀 엔디언 표본과 대조한다.
+     * @param name fixture base name / 자료 기본 이름
      * @param depth sample bit depth / 표본 비트 깊이
      * @param lossless whether the fixture uses the reversible transform / 가역 변환 자료인지 여부
+     * @param clearFilter whether to compare with a reference decoded without the loop filter / 경계 필터를 끈 기준과 대조하는지 여부
      * @throws Exception on a reference or decoding failure / 참조 또는 복호 실패 시 */
-    private static void compareProfileTwoKeys(int depth, boolean lossless) throws Exception {
-        String name = lossless ? "vp9-profile2-lossless-" + depth : "vp9-profile2-" + depth;
+    private static void compareProfileTwoKeys(String name, int depth, boolean lossless, boolean clearFilter) throws Exception {
         byte[] data = fixture(name + ".webm");
-        byte[] reference = fixture(name + (lossless ? "" : "-unfiltered-keys") + ".yuv.gz");
+        byte[] reference = fixture(name + (clearFilter ? "-unfiltered-keys" : "") + ".yuv.gz");
         WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 8).getTracks().get(0);
         int offset = 0;
         // 프레임 사이 참조 없이 복원할 수 있는 키 화면만 선택한다.
@@ -577,16 +586,25 @@ public final class Vp9PacketTest {
                 continue;
             }
             byte[] bytes = payload(data, track, i);
-            if (!lossless) {
+            if (clearFilter) {
                 // 두 고정 자료에서 비트 74~79가 필터 강도다. 기준 자료에도 같은 변경을 적용했다.
                 bytes[9] &= (byte) 0xc0;
             }
             Vp9FrameHeader header = header(bytes, new Vp9FrameHeader.Size[8]);
             Check.equal(depth, header.size.color.depth, "fixture depth");
             Check.equal(lossless, header.lossless, "reconstruction branch");
-            Check.equal(0, header.filterLevel, "unfiltered comparison");
             Vp9CompressedHeader compressed = Vp9CompressedHeader.parse(bytes, header, Vp9DefaultProbabilities.newContext());
-            offset = checkPlanes(Vp9Picture.decode(bytes, header, compressed), reference, offset, i);
+            Vp9Picture decoded = Vp9Picture.decode(bytes, header, compressed);
+            offset = checkPlanes(decoded, reference, offset, i);
+            // 필터 기준 자료는 경계 필터가 실제로 어느 한 평면 이상의 표본을 바꿨는지도 확인한다.
+            if (lossless || clearFilter) {
+                Check.equal(0, header.filterLevel, "unfiltered comparison");
+            } else {
+                Check.isTrue(header.filterLevel != 0, "fixture enables the loop filter");
+                header.filterLevel = 0;
+                Vp9Picture unfiltered = Vp9Picture.decode(bytes, header, compressed);
+                Check.isTrue(!Arrays.deepEquals(unfiltered.samples, decoded.samples), "filter changes reconstructed samples");
+            }
         }
         Check.equal(reference.length, offset, "all key picture samples compared");
     }

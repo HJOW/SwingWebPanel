@@ -2,13 +2,17 @@ package org.duckdns.hjow.swingwebpanel.video.vp9;
 
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Profile 0 in-loop filtering after frame reconstruction. / Profile 0 화면 복원 뒤의 루프 필터. */
+/** In-loop filtering at the bit depth of the reconstructed frame. / 복원한 화면의 비트 깊이로 적용하는 루프 필터. */
 final class Vp9LoopFilter {
 
     /** Mode-info grid width. / 모드 정보 격자의 너비. */
     private final int columns;
     /** Mode-info grid height. / 모드 정보 격자의 높이. */
     private final int rows;
+    /** Scale for edge thresholds relative to 8-bit values. / 8비트 기준 경계 임계값에 곱할 배율. */
+    private final int depthScale;
+    /** Upper bound of reconstructed samples. / 복원 표본의 상한. */
+    private final int sampleMaximum;
     /** Per-cell transform sizes and prediction block bounds. / 셀별 변환 크기와 예측 블록 범위. */
     private final Vp9BlockMode[] modes;
     /** Filter level by segment, reference name and motion mode class. / 세그먼트, 참조 이름과 움직임 모드 분류별 필터 강도. */
@@ -26,6 +30,8 @@ final class Vp9LoopFilter {
         this.modes = modes;
         columns = (header.size.width + 7) >> 3;
         rows = (header.size.height + 7) >> 3;
+        depthScale = 1 << (header.size.color.depth - 8);
+        sampleMaximum = (1 << header.size.color.depth) - 1;
         int sharpness = header.filterSharpness;
         int shift = sharpness > 4 ? 2 : sharpness > 0 ? 1 : 0;
         for (int level = 0; level < limits.length; level++) { // 각 강도의 선명도 임계값을 미리 계산한다.
@@ -126,9 +132,9 @@ final class Vp9LoopFilter {
      * @param level effective strength for this edge / 이 경계에 적용할 강도
      */
     private void filter(short[] plane, int at, int step, int size, int level) {
-        int limit = limits[level];
-        int boundaryLimit = 2 * (level + 2) + limit;
-        int highVariance = level >> 4;
+        int limit = limits[level] * depthScale;
+        int boundaryLimit = (2 * (level + 2) + limits[level]) * depthScale;
+        int highVariance = (level >> 4) * depthScale;
         int p0 = plane[at - step];
         int q0 = plane[at];
         int p1 = plane[at - step * 2];
@@ -140,29 +146,30 @@ final class Vp9LoopFilter {
         }
         int previousP = p1;
         int previousQ = q1;
-        boolean flat = pVariance <= 1 && qVariance <= 1;
+        boolean flat = pVariance <= depthScale && qVariance <= depthScale;
         for (int i = 2; i < 4; i++) { // 양쪽에서 네 표본의 차이와 평탄 여부를 확인한다.
             int p = plane[at - (i + 1) * step];
             int q = plane[at + i * step];
             if (Math.abs(p - previousP) > limit || Math.abs(q - previousQ) > limit) {
                 return;
             }
-            flat &= Math.abs(p - p0) <= 1 && Math.abs(q - q0) <= 1;
+            flat &= Math.abs(p - p0) <= depthScale && Math.abs(q - q0) <= depthScale;
             previousP = p;
             previousQ = q;
         }
         if (size == 0 || !flat) { // 평탄하지 않은 경계는 최대 두 표본씩만 조정한다.
             boolean high = pVariance > highVariance || qVariance > highVariance;
-            int gradient = high ? clip(p1 - q1, -128, 127) : 0;
-            int value = clip(gradient + 3 * (q0 - p0), -128, 127);
-            int advance = clip(value + 4, -128, 127) >> 3;
-            int retreat = clip(value + 3, -128, 127) >> 3;
-            plane[at] = (short) clip(q0 - advance, 0, 255);
-            plane[at - step] = (short) clip(p0 + retreat, 0, 255);
+            int half = 128 * depthScale;
+            int gradient = high ? clip(p1 - q1, -half, half - 1) : 0;
+            int value = clip(gradient + 3 * (q0 - p0), -half, half - 1);
+            int advance = clip(value + 4, -half, half - 1) >> 3;
+            int retreat = clip(value + 3, -half, half - 1) >> 3;
+            plane[at] = (short) clip(q0 - advance, 0, sampleMaximum);
+            plane[at - step] = (short) clip(p0 + retreat, 0, sampleMaximum);
             if (!high) {
                 int outer = (advance + 1) >> 1;
-                plane[at + step] = (short) clip(q1 - outer, 0, 255);
-                plane[at - 2 * step] = (short) clip(p1 + outer, 0, 255);
+                plane[at + step] = (short) clip(q1 - outer, 0, sampleMaximum);
+                plane[at - 2 * step] = (short) clip(p1 + outer, 0, sampleMaximum);
             }
             return;
         }
@@ -170,7 +177,7 @@ final class Vp9LoopFilter {
             for (int i = 4; i < 8; i++) { // 16표본 필터에는 더 먼 표본도 평탄해야 한다.
                 int p = plane[at - (i + 1) * step];
                 int q = plane[at + i * step];
-                if (Math.abs(p - p0) > 1 || Math.abs(q - q0) > 1) {
+                if (Math.abs(p - p0) > depthScale || Math.abs(q - q0) > depthScale) {
                     size = 1;
                     break;
                 }
