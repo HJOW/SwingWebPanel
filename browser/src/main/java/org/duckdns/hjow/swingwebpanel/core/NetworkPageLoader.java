@@ -239,7 +239,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * object 응답을 선정된 마크업 타입과 최종 주소로 디코딩한다.
      * @param requested original resource URL / 처음 리소스 주소
      * @param response loaded response / 읽은 응답
-     * @param mime selected HTML or XHTML MIME type / 선택한 HTML 또는 XHTML MIME 타입
+     * @param mime selected HTML or XML MIME type / 선택한 HTML 또는 XML MIME 타입
      * @return reusable source without a live document / 살아 있는 문서를 붙이지 않은 재사용 가능 원문 */
     static PageSnapshot objectDocument(String requested, ResourceResponse response, String mime) {
         String finalUrl = response.getFinalUrl() == null ? requested : response.getFinalUrl();
@@ -459,7 +459,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * @return the decoded text and the name of the character encoding that was used / 디코딩한 텍스트와 사용한 문자 인코딩의 이름
      */
     private static String[] decodeBody(byte[] body, String charset, String mime) {
-        if ("application/xhtml+xml".equals(mime)) {
+        if ("application/xhtml+xml".equals(mime) || "image/svg+xml".equals(mime)) {
             XmlText text = XmlDecoder.decode(body, charset);
             return text.hasError() ? new String[] { TextDecoder.decode(body, charset), "UTF-8" } : new String[] { text.getText(), text.getEncoding() };
         }

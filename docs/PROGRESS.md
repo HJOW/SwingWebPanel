@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-23-a object SVG 원문과 XML 문서 (2026-12-12) ===
+현재 작업 번호: P35-23-a 완료.
+완료한 내용: object의 SVG 응답을 비트맵 캐시 대신 XML 문서 원문으로 디코딩한다. XML 파서는 자손을 처리하기 전에 SVG 루트와 네임스페이스를 검사하며 구문 오류에는 오류 문서를 제공한다.
+변경 파일: PageResources, NetworkPageLoader, ParsingPageLoader, XhtmlBuilder, PageResourcesTest, ObjectSvgTest 및 문서.
+검증 결과: JDK/JRE 6u45 직접 TestRunner 11건 통과. XML 선언의 문자셋, 접두사 있는 SVG 루트, 손상 XML 및 잘못된 HTML 루트의 미실행을 확인했다. Java 파일 6개 규칙 위반 0건.
+미해결 사항: SVG 문서 루트의 표시 크기와 실제 픽셀 검증. 고정 d37b0c05 전체 Maven 회귀 실행 중.
+다음 작업 번호: P35-23-b.
+
 === P35-21 초기 프레임 대기와 base 회귀 수정 (2026-12-12) ===
 현재 작업 번호: P35-21 후속 회귀 수정 완료.
 완료한 내용: base 요소를 프레임 후보로 세지 않는다. 검사에서 실제 중첩 문맥이 생기지 않아도 부모 load를 다시 확인한다.
@@ -3923,6 +3931,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-23-a object SVG 응답의 XML 문서화
+
+- `image/svg+xml`을 XML 문서 경로로 보내 MIME, XML 선언의 문자 인코딩과 SVG 네임스페이스를 보존한다. 올바른 접두사와 손상·다른 네임스페이스 루트를 루프백 시험에서 확인했다. JRE 6u45 시험 11건 통과.
 
 ### 2026-12-12 · P35-21 base와 비표시 object의 문서 load
 

@@ -305,6 +305,7 @@ public class PageResourcesTest {
             Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, server.url("/untagged"), "image/png", true).getState(), "required header absent");
             Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, server.url("/html"), "image/png", false).getState(), "HTML is not a bitmap");
             Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, server.url("/svg"), null, false).getState(), "SVG uses the XML document branch");
+            Check.equal("image/svg+xml", resources.getObjectDocument(server.url("/svg"), null, false).source.getMimeType(), "SVG document MIME preserved");
             Check.equal(ImageResource.State.FAILED, awaitObjectImage(resources, server.url("/missing"), null, false).getState(), "HTTP error");
         } finally {
             if (resources != null) {

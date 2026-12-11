@@ -251,8 +251,8 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                     requests, snapshot, early);
         } else if ("text/plain".equals(mime)) {
             document = new HtmlPageDocument(plainTextDocument(content, url), requests);
-        } else if ("application/xhtml+xml".equals(mime)) {
-            document = parseXhtml(content, url, snapshot.getEncoding(), scripting, title, services, request, requests, snapshot, early);
+        } else if ("application/xhtml+xml".equals(mime) || "image/svg+xml".equals(mime)) {
+            document = parseXml(content, url, mime, snapshot.getEncoding(), scripting, title, services, request, requests, snapshot, early);
         } else {
             return snapshot;
         }
@@ -325,15 +325,16 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
     }
 
     /**
-     * Parses an XHTML document with the XML parser (plan item P17-05). The result is a document in XML style (case-sensitive names, no
+     * Parses XHTML or SVG with the XML parser. The result is a document in XML style (case-sensitive names, no
      * error recovery); a document that is not well-formed gives an error page instead of a tree: the page shows the position of the error,
      * and the received text stays the source of the page.
      * <p>
-     * XHTML 문서를 XML 파서로 해석한다(계획 P17-05). 결과는 XML 방식의 문서(대소문자를 구분하는 이름, 오류 복구 없음)이며, well-formed 가 아닌 문서는
+     * XHTML 또는 SVG 문서를 XML 파서로 해석한다. 결과는 XML 방식의 문서(대소문자를 구분하는 이름, 오류 복구 없음)이며, well-formed 가 아닌 문서는
      * 트리 대신 오류 페이지를 만든다. 페이지는 오류 위치를 보여 주고 수신 원문은 페이지의 원문으로 남는다.
      *
-     * @param source    XHTML source / XHTML 원문
+     * @param source    XML source / XML 원문
      * @param url       document URL / 문서 URL
+     * @param mime      XML document MIME type / XML 문서 MIME 타입
      * @param encoding  name of the character encoding of the source / 원문의 문자 인코딩 이름
      * @param scripting JavaScript enabled flag / JavaScript 활성 여부
      * @param title     one-element array that receives the document title / 문서 제목을 받는 원소 하나짜리 배열
@@ -344,9 +345,9 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @param early pending 103 responses or null / 대기하는 103 응답 또는 null
      * @return the document, or the document of an error page / 문서. well-formed 가 아니면 오류 페이지의 문서
      */
-    private static HtmlPageDocument parseXhtml(final String source, final String url, String encoding, boolean scripting, final String[] title,
+    private static HtmlPageDocument parseXml(final String source, final String url, String mime, String encoding, boolean scripting, final String[] title,
             ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot, PageEarlyHints early) {
-        final Document doc = Document.createXmlDocument(XhtmlParser.CONTENT_TYPE);
+        final Document doc = Document.createXmlDocument(mime);
         final XhtmlResult[] result = new XhtmlResult[1];
         HtmlPageDocument parsed = parseMarkup(doc, new MarkupSource() {
             /**
@@ -367,7 +368,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         if (parsed != null) {
             return parsed;
         }
-        // 구문 오류가 있는 XHTML 은 HTML 로 복구하지 않고 오류 위치를 보여 주는 페이지를 만든다. 오류 페이지의 스크립트는 실행하지 않는다.
+        // 구문 오류가 있는 XML은 오류 위치를 보여 주는 페이지로 바꾼다. 오류 페이지에는 실행할 스크립트가 없다.
         ErrorPage page = ErrorPageBuilder.xmlParseError(url, result[0].getError());
         title[0] = page.getHeading();
         return parseHtml(page.getHtml(), url, encoding, false, title, services, request, requests, snapshot, null);

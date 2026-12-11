@@ -682,7 +682,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
                 String mime = target.objectType == null ? response.getMimeType()
                         : objectResourceType(response.getHeader("Content-Type"), body, target.objectType, target.typeMustMatch);
                 // 문서 응답은 비트맵과 같은 요청에서 선택하며, 다운로드 응답은 하위 페이지로 실행하지 않는다.
-                if (target.objectType != null && ("text/html".equals(mime) || "application/xhtml+xml".equals(mime))) {
+                if (target.objectType != null && ("text/html".equals(mime) || "application/xhtml+xml".equals(mime) || "image/svg+xml".equals(mime))) {
                     if (response.isAttachment() || response.getStatus() == 204 || response.getStatus() == 205) {
                         throw new IOException("Object response cannot be rendered as a document");
                     }

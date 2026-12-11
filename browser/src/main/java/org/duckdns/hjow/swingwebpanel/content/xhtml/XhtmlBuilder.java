@@ -488,6 +488,10 @@ final class XhtmlBuilder extends DefaultHandler implements LexicalHandler, DeclH
         int colon = qName.indexOf(':');
         String prefix = colon > 0 ? qName.substring(0, colon) : null;
         String local = localName != null && localName.length() > 0 ? localName : (colon > 0 ? qName.substring(colon + 1) : qName);
+        // SVG 응답은 루트의 이름과 네임스페이스를 콜백이나 자손 처리 전에 확인한다.
+        if (stack.isEmpty() && "image/svg+xml".equals(doc.getContentType()) && (!Namespaces.SVG.equals(ns) || !"svg".equals(local))) {
+            throw new SAXParseException("An SVG document must have an svg root in the SVG namespace.", locator);
+        }
         Element el = doc.createElementInternal(ns, prefix, local);
         el.setPartialInitialAttributes(true);
         try {
