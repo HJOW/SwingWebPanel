@@ -103,6 +103,26 @@ public class HtmlInterfacesTest {
                 "removed elements and out-of-range indices");
     }
 
+    /** Exposes earlier command facets while preserving the more specific element properties.
+     * 이전 명령 속성을 노출하면서 요소별 속성 반영을 유지한다. */
+    public void testHistoricalCommandFacets() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><a id=link href=/go><img src=pic.svg>Go</a>"
+                + "<button id=button disabled>Button</button><command id=old type=radio checked label=Old icon=other.svg>"
+                + "<input id=check type=checkbox checked><label for=field>Text entry</label><input id=field accesskey=t>"
+                + "<select><option id=option selected>Choice</option></select><div id=plain></div>");
+        Check.equal("command|Go|http://example.test/dir/pic.svg|false|false|true|true|true", e.eval("var a=document.getElementById('link'),"
+                + "p=document.getElementById('plain');[a.commandType,a.label,a.icon,a.disabled,a.checked,p.commandType===null,p.label===null,p.icon===null].join('|')"),
+                "link labels and icons are computed and noncommands return null");
+        Check.equal("command|Button|true|radio|Old|true|checkbox|true|command|Text entry|radio|true", e.eval(
+                "var b=document.getElementById('button'),c=document.getElementById('old'),i=document.getElementById('check'),"
+                + "f=document.getElementById('field'),o=document.getElementById('option');"
+                + "[b.commandType,b.label,b.disabled,c.commandType,c.label,c.checked,i.commandType,i.checked,f.commandType,f.label,o.commandType,o.checked].join('|')"),
+                "native properties coexist with structural command facets");
+        Check.equal("false|false|New|true|true", e.eval("b.disabled=false;i.checked=false;c.label='New';a.removeAttribute('href');"
+                + "[b.hasAttribute('disabled'),i.checked,c.getAttribute('label'),a.commandType===null,a.icon===null].join('|')"),
+                "existing setters still update the element and command status is live");
+    }
+
     /**
      * The markup of a page gives the same interfaces (the parser creates the elements, not only <code>createElement</code>).
      * <p>

@@ -9,6 +9,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.MouseEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /** Resolves the old HTML context-menu association and snapshots its visible entries.
  * 옛 HTML 컨텍스트 메뉴의 연결을 찾아 표시할 항목을 스냅샷으로 만든다. */
@@ -588,6 +589,54 @@ public final class LegacyContextMenu {
         return element != null && (isCommand(element) || isElementCommand(element)
                 || Namespaces.HTML.equals(element.getNamespaceURI()) && element.hasAttributeNS(null, "accesskey")
                         && element.getOwnerDocument() != null && element.getOwnerDocument().getAccessKeys().hasAssignment(element));
+    }
+
+    /** Reads the historical command label exposed through HTMLElement.
+     * HTMLElement에 노출하는 옛 명령 이름을 읽는다.
+     * @param element candidate element / 후보 요소
+     * @return visible label, or null if there is no command label / 표시 이름. 명령 이름이 없으면 null */
+    public static String commandName(Element element) {
+        if (isCommand(element) || isElementCommand(element)) {
+            return commandLabel(element);
+        }
+        if (!definesCommand(element)) {
+            return null;
+        }
+        if (element instanceof HtmlControl) {
+            Element label = ((HtmlControl) element).getLabels().item(0);
+            if (label != null) {
+                return label.getTextContent();
+            }
+        }
+        return element.getTextContent();
+    }
+
+    /** Resolves the icon URL of a structural command, where applicable.
+     * 구조로 정의되는 명령의 아이콘 주소가 있으면 해석해 반환한다.
+     * @param element candidate element / 후보 요소
+     * @return absolute icon URL or null / 절대 아이콘 주소 또는 null */
+    public static String commandIconUrl(Element element) {
+        if (!(isCommand(element) || isElementCommand(element))) {
+            return null;
+        }
+        String value = commandIcon(element);
+        if (value == null || value.trim().length() == 0) {
+            return null;
+        }
+        Document document = element.getOwnerDocument();
+        try {
+            return UrlUtil.resolve(document == null ? null : document.getBaseUri(), value.trim());
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
+    /** Reads the checked facet of a command or option. / 명령 또는 선택지의 체크 정보를 읽는다.
+     * @param element possible command / 명령 후보
+     * @return whether the command defines a checked state and is checked / 명령이 체크를 정의하고 실제 체크되었는지 여부 */
+    public static boolean isCommandChecked(Element element) {
+        return isCommand(element) && commandChecked(element) || isElementCommand(element)
+                && (commandKind(element) == Kind.CHECKBOX || commandKind(element) == Kind.RADIO) && commandChecked(element);
     }
 
     /** Checks whether a saved menu command is still available in its source tree. / 보관한 메뉴 명령이 원본 트리에서 여전히 사용 가능한지 확인한다.

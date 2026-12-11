@@ -1497,7 +1497,9 @@ public final class DomInterfaces {
     private static void installHtml(DomBridge bridge) {
         bridge.defineInterface("HTMLElement", "Element", Element.class, new String[] { "r:title::string", "r:lang::string",
             "r:dir::string", "r:hidden::bool", "r:tabIndex:tabindex:int-1", "r:accessKey::string", "r:inputMode:inputmode:string",
-            "r:enterKeyHint:enterkeyhint:string", "r:autocapitalize::string", "r:nonce::string", "r:inert::bool" });
+            "r:enterKeyHint:enterkeyhint:string", "r:autocapitalize::string", "r:nonce::string", "r:inert::bool",
+            "a:commandType@LegacyCommandType", "a:label@LegacyCommandLabel", "a:icon@LegacyCommandIcon",
+            "a:disabled@LegacyCommandDisabled", "a:checked@LegacyCommandChecked" });
         bridge.defineInterface("HTMLUnknownElement", "HTMLElement", Element.class, new String[0]);
         // 아래의 일부 반영 속성은 HTML5 2014 REC §11.2(Non-conforming features)의 폐기된 IDL 속성이다.
         bridge.defineInterface("HTMLHtmlElement", "HTMLElement", Element.class, new String[] { "r:version::string" });

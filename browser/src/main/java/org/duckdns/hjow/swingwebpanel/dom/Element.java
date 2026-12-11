@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.dom;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
 
 /**
  * An element: a node with a namespace, a name, attributes and children. The names follow the DOM Standard: the tag name of an element
@@ -14,6 +15,43 @@ import java.util.List;
  * 클래스에서 {@link #attributeChanged(String, String, String, String)} 를 재정의해 변경에 반응한다.
  */
 public class Element extends Node {
+
+    /** Returns the type of the historical HTML command defined by this element. / 이 요소가 정의하는 옛 HTML 명령 타입을 반환한다.
+     * @return command, checkbox, radio or null / command, checkbox, radio 또는 null */
+    public String getLegacyCommandType() {
+        if (!LegacyContextMenu.definesCommand(this)) {
+            return null;
+        }
+        LegacyContextMenu.Kind kind = LegacyContextMenu.commandKind(this);
+        if (kind == LegacyContextMenu.Kind.CHECKBOX) {
+            return "checkbox";
+        }
+        return kind == LegacyContextMenu.Kind.RADIO ? "radio" : "command";
+    }
+
+    /** Returns this historical HTML command's display name. / 옛 HTML 명령의 표시 이름을 반환한다.
+     * @return command name or null / 명령 이름 또는 null */
+    public String getLegacyCommandLabel() {
+        return LegacyContextMenu.commandName(this);
+    }
+
+    /** Returns this historical HTML command's icon URL. / 옛 HTML 명령의 아이콘 주소를 반환한다.
+     * @return resolved icon or null / 해석한 아이콘 주소 또는 null */
+    public String getLegacyCommandIcon() {
+        return LegacyContextMenu.commandIconUrl(this);
+    }
+
+    /** Returns whether this element defines a disabled historical command. / 비활성 옛 명령을 정의하는 요소인지 반환한다.
+     * @return true for a disabled command / 비활성 명령이면 true */
+    public boolean isLegacyCommandDisabled() {
+        return LegacyContextMenu.definesCommand(this) && LegacyContextMenu.isDisabled(this);
+    }
+
+    /** Returns the checked state of this historical HTML command. / 옛 HTML 명령의 체크 상태를 반환한다.
+     * @return true for a checked command / 체크된 명령이면 true */
+    public boolean isLegacyCommandChecked() {
+        return LegacyContextMenu.isCommandChecked(this);
+    }
 
     /**
      * Namespace URI or null.
