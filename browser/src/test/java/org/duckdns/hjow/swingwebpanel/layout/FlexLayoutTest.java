@@ -428,6 +428,43 @@ public class FlexLayoutTest {
     }
 
     /**
+     * Checks independent first and last baseline groups with either direction of the cross axis.
+     * 교차축의 두 방향에서 첫·마지막 기준선 그룹을 따로 맞추는지 확인한다.
+     */
+    public void testRowLastBaselineAndWrapReverse() {
+        // 같은 한 줄에서 보통 교차 방향과 wrap-reverse 교차 방향을 대조한다.
+        for (String wrap : new String[] {"nowrap", "wrap-reverse"}) {
+            LayoutResult r = LayoutTestSupport.layout("<style>.item{width:60px;flex:none}.first{align-self:first baseline}</style>"
+                    + "<div id='row' style='display:flex;width:240px;height:130px;align-items:last baseline;flex-wrap:" + wrap + "'>"
+                    + "<div id='large' class='item' style='font-size:24px;line-height:24px'>A<br>A</div>"
+                    + "<div id='small' class='item' style='font-size:12px;line-height:12px;padding-bottom:22px'>B</div>"
+                    + "<div id='firstA' class='item first' style='font-size:18px;line-height:18px'>C</div>"
+                    + "<div id='firstB' class='item first' style='font-size:10px;line-height:10px;padding-top:5px'>D</div></div>", 400);
+            double last = lineBaseline(b(r, "large"), true);
+            double first = lineBaseline(b(r, "firstA"), false);
+            Check.near(last, lineBaseline(b(r, "small"), true), T, "last line baselines match with " + wrap);
+            Check.near(first, lineBaseline(b(r, "firstB"), false), T, "first baselines match with " + wrap);
+            Check.isTrue(last > first + 50, "the last group remains at the opposite edge with " + wrap);
+            LayoutBox small = b(r, "small");
+            LayoutBox row = b(r, "row");
+            Check.near(row.getY() + row.getHeight(), small.getY() + small.getHeight(), T, "the greatest descent meets the block end");
+        }
+    }
+
+    /**
+     * Reads the first or last visible line baseline in page coordinates.
+     * 첫째 또는 마지막 가시 줄의 기준선을 페이지 좌표로 읽는다.
+     * @param box flex item / 플렉스 항목
+     * @param last whether to read the last line / 마지막 줄을 읽을지 여부
+     * @return the page baseline / 페이지 기준선
+     */
+    private static double lineBaseline(LayoutBox box, boolean last) {
+        List<LayoutBox> lines = new java.util.ArrayList<LayoutBox>();
+        LayoutTestSupport.collect(box, LayoutBox.Type.LINE, lines);
+        return lines.get(last ? lines.size() - 1 : 0).getBaseline();
+    }
+
+    /**
      * A nested flex container is a flex item: it takes part in the outer layout, and its own children stretch to it.
      * <p>
      * 중첩된 플렉스 컨테이너는 플렉스 항목이다. 바깥 레이아웃에 참여하고 자신의 자식은 그것에 맞춰 늘어난다.

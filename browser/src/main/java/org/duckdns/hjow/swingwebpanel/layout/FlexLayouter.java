@@ -13,7 +13,7 @@ import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
  * order-modified document order. The algorithm follows the specification: the flex base size and the hypothetical main size of every
  * item (flex-basis, the specified size, the content size, the automatic minimum size, min/max sizes), the collection of items into flex
  * lines (<code>flex-wrap</code>), the resolution of flexible lengths with freezing and min/max violations, the hypothetical cross size,
- * the cross size of the lines, <code>align-content</code>, <code>align-self</code> (stretch, start, end, center, first baseline), auto
+ * the cross size of the lines, <code>align-content</code>, <code>align-self</code> (stretch, start, end, center, first and last row baselines), auto
  * margins, <code>justify-content</code>, <code>gap</code>, the reversed directions (<code>row-reverse</code>,
  * <code>column-reverse</code>, <code>wrap-reverse</code>, <code>direction:rtl</code>), the baseline of the container and its intrinsic
  * sizes. The layout works in "flex coordinates" (main-start and cross-start are 0) and mirrors the positions at the end if an axis runs
@@ -21,21 +21,21 @@ import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
  * its height is forced, at the used height (<code>flex-direction:column</code>, stretch); an item is laid out again only if the width or
  * the forced height changed. Absolutely positioned children take their static position from the alignment of the container.
  * <p>
- * Not supported (documented limits): <code>visibility:collapse</code> items, <code>last baseline</code> (treated as <code>end</code>),
- * baseline alignment in column containers and with <code>wrap-reverse</code> (treated as <code>start</code>), table items are not
+ * Not supported (documented limits): <code>visibility:collapse</code> items, cross-axis baseline synthesis in column containers and
+ * for orthogonal items, table items are not
  * stretched, the <code>aspect-ratio</code> property.
  * <p>
  * 플렉스 컨테이너의 레이아웃(계획 P10-03, CSS Flexible Box Layout Module Level 1, W3C CRD 2025-10-14 9장 "Flex Layout Algorithm"). 플렉스 항목은
  * {@link BoxBuilder} 가 {@link LayoutBox#flexItem} 으로 표시한 컨테이너 상자의 자식이며 order 를 반영한 문서 순서이다. 알고리즘은 규격을 따른다: 항목마다
  * flex base size 와 가상 주축 크기(flex-basis, 지정 크기, 내용 크기, 자동 최소 크기, min/max 크기), 플렉스 줄 모으기(<code>flex-wrap</code>), 고정과 min/max
- * 위반을 포함한 유연한 길이 풀이, 가상 교차축 크기, 줄의 교차축 크기, <code>align-content</code>, <code>align-self</code>(stretch, start, end, center, 첫 기준선),
+ * 위반을 포함한 유연한 길이 풀이, 가상 교차축 크기, 줄의 교차축 크기, <code>align-content</code>, <code>align-self</code>(stretch, start, end, center, 행의 첫·마지막 기준선),
  * auto margin, <code>justify-content</code>, <code>gap</code>, 뒤집힌 방향(<code>row-reverse</code>, <code>column-reverse</code>, <code>wrap-reverse</code>,
  * <code>direction:rtl</code>), 컨테이너의 기준선, 고유 크기. 배치는 "플렉스 좌표"(주축 시작과 교차축 시작이 0)로 하고 축이 큰 좌표에서 작은 좌표로 가면 마지막에
  * 위치를 거울처럼 뒤집는다. 플렉스 항목은 {@link BlockLayouter#finish} 로 사용 content 너비에서, 높이가 강제되면(<code>flex-direction:column</code>, stretch) 사용
  * 높이로 배치한다. 너비나 강제 높이가 바뀐 경우에만 항목을 다시 배치한다. 절대 배치 자식은 컨테이너의 정렬에서 정적 위치를 얻는다.
  * <p>
- * 지원하지 않음(문서화된 한계): <code>visibility:collapse</code> 항목, <code>last baseline</code>(<code>end</code> 로 취급), 열 방향 컨테이너와
- * <code>wrap-reverse</code> 에서의 기준선 정렬(<code>start</code> 로 취급), 표 항목의 stretch, <code>aspect-ratio</code> 속성.
+ * 지원하지 않음(문서화된 한계): <code>visibility:collapse</code> 항목, 열 방향 컨테이너와 직교 항목의 교차축 기준선 합성,
+ * 표 항목의 stretch, <code>aspect-ratio</code> 속성.
  */
 final class FlexLayouter {
 
@@ -108,12 +108,12 @@ final class FlexLayouter {
         double crossW;
         /** True if the specified cross size is auto. 지정된 교차축 크기가 auto 이면 true. */
         boolean crossAuto;
-        /** Normalized align-self: stretch, start, end, center or baseline. 정규화한 align-self: stretch, start, end, center, baseline. */
+        /** Normalized align-self including first and last baseline. 첫·마지막 기준선을 포함한 정규화된 align-self. */
         String align = "stretch";
         /** True for a <code>safe</code> alignment. <code>safe</code> 정렬이면 true. */
         boolean safe;
-        /** Distance of the baseline from the cross-start margin edge. 교차축 시작 margin 가장자리에서 기준선까지 거리. */
-        double above;
+        /** Distance from the logical margin edge to the selected baseline. 논리적 margin 가장자리에서 선택된 기준선까지 거리. */
+        double baselineDistance;
         /** True once the item was laid out at least once. 한 번이라도 배치했으면 true. */
         boolean laid;
         /** Content width of the last layout. 마지막 배치의 content 너비. */
@@ -168,8 +168,10 @@ final class FlexLayouter {
         double cross;
         /** Start of the line along the cross axis. 교차축 방향 줄의 시작. */
         double crossPos;
-        /** The largest distance from the cross-start edge to the baseline among the baseline-aligned items. 기준선 정렬 항목의 시작 가장자리에서 기준선까지 최대 거리. */
-        double maxAbove;
+        /** Largest distance from the start edge to a first baseline. 시작 가장자리에서 첫 기준선까지 최대 거리. */
+        double maxFirstStart;
+        /** Largest distance from the end edge to a last baseline. 끝 가장자리에서 마지막 기준선까지 최대 거리. */
+        double maxLastEnd;
     }
 
     /**
@@ -503,7 +505,12 @@ final class FlexLayouter {
                     lastBase = true;
                 }
             }
-            it.align = alignKind(k, lastBase);
+            // 같은 방향의 행 항목끼리 첫 기준선과 마지막 기준선을 따로 공유한다.
+            if ("baseline".equals(k) && row && !it.box.orthRoot) {
+                it.align = lastBase ? "last-baseline" : "baseline";
+            } else {
+                it.align = alignKind(k, lastBase);
+            }
         }
 
         /**
@@ -533,10 +540,7 @@ final class FlexLayouter {
                 return wrapRev ? "start" : "end";
             }
             if ("baseline".equals(k)) {
-                if (lastBase) {
-                    return "end";
-                }
-                return (row && !crossMirror) ? "baseline" : "start";
+                return lastBase != wrapRev ? "end" : "start";
             }
             return "stretch";
         }
@@ -897,30 +901,35 @@ final class FlexLayouter {
             // 항목을 사용 주축 크기로 배치해 가상 교차축 크기와 기준선을 구한다.
             for (int i = 0; i < lines.size(); i++) {
                 Line l = lines.get(i);
-                l.maxAbove = Double.NaN;
-                double maxBelow = 0;
+                l.maxFirstStart = Double.NaN;
+                l.maxLastEnd = Double.NaN;
+                double maxFirstEnd = 0;
+                double maxLastStart = 0;
                 double plain = 0;
                 // 줄의 항목마다 가상 교차축 크기를 구하고 기준선 정렬 항목은 따로 모은다.
                 for (int k = 0; k < l.items.size(); k++) {
                     Item it = l.items.get(k);
                     hypotheticalCross(it);
-                    if ("baseline".equals(it.align) && !it.autoCs && !it.autoCe) {
-                        double base = it.box.baseline;
-                        if (Double.isNaN(base)) {
-                            base = BlockLayouter.firstBaseline(it.box);
+                    boolean last = "last-baseline".equals(it.align);
+                    if (("baseline".equals(it.align) || last) && !it.autoCs && !it.autoCe) {
+                        double start = (crossMirror ? it.ce : it.cs) + itemBaseline(it, last);
+                        double end = it.outerCross() - start;
+                        if (last) {
+                            it.baselineDistance = end;
+                            l.maxLastEnd = Math.max(or(l.maxLastEnd, end), end);
+                            maxLastStart = Math.max(maxLastStart, start);
+                        } else {
+                            it.baselineDistance = start;
+                            l.maxFirstStart = Math.max(or(l.maxFirstStart, start), start);
+                            maxFirstEnd = Math.max(maxFirstEnd, end);
                         }
-                        if (Double.isNaN(base)) {
-                            base = it.box.height;
-                        }
-                        it.above = it.cs + base;
-                        l.maxAbove = Double.isNaN(l.maxAbove) ? it.above : Math.max(l.maxAbove, it.above);
-                        maxBelow = Math.max(maxBelow, it.outerCross() - it.above);
                     } else {
                         plain = Math.max(plain, it.outerCross());
                     }
                 }
-                double span = Double.isNaN(l.maxAbove) ? 0 : l.maxAbove + maxBelow;
-                l.cross = Math.max(plain, span);
+                double firstSpan = or(l.maxFirstStart, 0) + maxFirstEnd;
+                double lastSpan = maxLastStart + or(l.maxLastEnd, 0);
+                l.cross = Math.max(plain, Math.max(firstSpan, lastSpan));
             }
             double lineSum = crossGap * Math.max(0, lines.size() - 1);
             // 한 줄 컨테이너는 정해진 교차축 크기를 줄 크기로 쓰고 아니면 min/max 로 제한한다.
@@ -1125,8 +1134,11 @@ final class FlexLayouter {
                     it.crossPos = line.crossPos + free;
                 } else if ("center".equals(a)) {
                     it.crossPos = line.crossPos + free / 2;
-                } else if ("baseline".equals(a)) {
-                    it.crossPos = line.crossPos + (Double.isNaN(line.maxAbove) ? 0 : line.maxAbove - it.above);
+                } else if ("baseline".equals(a) || "last-baseline".equals(a)) {
+                    boolean last = "last-baseline".equals(a);
+                    double shared = last ? line.maxLastEnd : line.maxFirstStart;
+                    double offset = or(shared, it.baselineDistance) - it.baselineDistance;
+                    it.crossPos = line.crossPos + (last != crossMirror ? free - offset : offset);
                 } else {
                     it.crossPos = line.crossPos;
                 }
@@ -1256,7 +1268,7 @@ final class FlexLayouter {
                 if ("auto".equals(aw[aw.length - 1]) || aw[aw.length - 1].length() == 0) {
                     aw = words(c.style, Prop.ALIGN_ITEMS);
                 }
-                String ak = alignKind(aw[aw.length - 1], false);
+                String ak = alignKind(aw[aw.length - 1], "last".equals(aw[0]));
                 a.staticX = contentLeft;
                 a.staticY = contentTop;
                 a.staticW = cw;
@@ -1321,15 +1333,20 @@ final class FlexLayouter {
                     break;
                 }
             }
-            LayoutBox b = pick.box;
-            double base = b.baseline;
-            if (Double.isNaN(base)) {
-                base = BlockLayouter.firstBaseline(b);
-            }
-            if (Double.isNaN(base)) {
-                base = b.height;
-            }
-            return b.ly + base;
+            return pick.box.ly + itemBaseline(pick, false);
+        }
+
+        /**
+         * Gets the item's first or last line baseline, synthesizing from the border edge if absent.
+         * 항목의 첫째 또는 마지막 줄 기준선을 구하고 없으면 border 가장자리에서 합성한다.
+         * @param item the flex item / 플렉스 항목
+         * @param last whether to use the last line / 마지막 줄을 사용할지 여부
+         * @return baseline offset from the item's block start / 항목의 블록 시작에서 기준선까지 거리
+         */
+        private double itemBaseline(Item item, boolean last) {
+            LayoutBox box = item.box;
+            double line = last ? BlockLayouter.lastBaseline(box) : BlockLayouter.firstBaseline(box);
+            return or(line, or(box.baseline, box.height));
         }
     }
 }
