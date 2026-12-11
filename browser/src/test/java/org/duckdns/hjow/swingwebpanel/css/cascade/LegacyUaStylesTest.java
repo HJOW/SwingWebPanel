@@ -117,6 +117,17 @@ public class LegacyUaStylesTest {
         Check.equal("block", style("ordinary").display(), "ordinary block containers preserve the block child");
     }
 
+    /** Checks inherited ruby overhang values and the initial value. 루비 겹침 속성의 상속값과 초기값을 확인한다. */
+    public void testRubyOverhangComputedValues() {
+        init("<div id=parent><ruby id=ruby>甲<rtc id=level><rt id=reading>words</rt></rtc></ruby></div>"
+                + "<ruby id=initial>乙<rt>word</rt></ruby>",
+                "#parent{ruby-overhang:none} #level{ruby-overhang:invalid} #reading{ruby-overhang:auto}");
+        Check.equal("none", style("ruby").keyword(Prop.RUBY_OVERHANG), "the ruby inherits none");
+        Check.equal("none", style("level").keyword(Prop.RUBY_OVERHANG), "a level rejects an invalid declaration and inherits none");
+        Check.equal("auto", style("reading").keyword(Prop.RUBY_OVERHANG), "an explicit auto overrides the inherited value");
+        Check.equal("auto", style("initial").keyword(Prop.RUBY_OVERHANG), "initial value is auto");
+    }
+
     /** Releases CSS listeners after each case. / 각 사례 후 CSS 리스너를 해제한다. */
     public void tearDown() {
         if (css != null) {

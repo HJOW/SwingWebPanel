@@ -448,5 +448,6 @@ final class PropertyTable {
         {"ruby-position", "i", "alternate", "[ alternate || [ over | under ] ] | inter-character", ""},
         {"ruby-align", "i", "space-around", "start | center | space-between | space-around", ""},
         {"ruby-merge", "i", "separate", "separate | merge | auto", ""},
+        {"ruby-overhang", "i", "auto", "auto | none", ""},
     };
 }

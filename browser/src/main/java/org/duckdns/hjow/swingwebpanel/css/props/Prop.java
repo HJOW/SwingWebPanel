@@ -659,7 +659,9 @@ public final class Prop {
     public static final int RUBY_ALIGN = 319;
     /** Property id of <code>ruby-merge</code> (CSS Ruby Layout 1 section 4.2). <code>ruby-merge</code> 속성의 id(CSS Ruby Layout 1 4.2절). */
     public static final int RUBY_MERGE = 320;
+    /** Property id of <code>ruby-overhang</code> (CSS Ruby Layout 1 section 5.1). <code>ruby-overhang</code> 속성의 id(CSS Ruby Layout 1 5.1절). */
+    public static final int RUBY_OVERHANG = 321;
 
     /** Number of longhand properties; ids run from 1 to COUNT. / 개별 속성의 수. id 는 1 부터 COUNT 까지이다. */
-    public static final int COUNT = 320;
+    public static final int COUNT = 321;
 }

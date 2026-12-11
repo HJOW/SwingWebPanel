@@ -732,6 +732,34 @@ public final class RubyLayoutTest {
         Check.near(merged, automatic, 0.01, "auto shares space when a reading is wider than its own base");
     }
 
+    /** Checks that either overhang value keeps annotations inside their columns. 두 겹침 지정값에서 주석이 열 안에 놓이는지 확인한다. */
+    public void testRubyOverhangKeepsAnnotationsWithinLine() {
+        checkRubyOverhang("auto", false);
+        checkRubyOverhang("none", false);
+        checkRubyOverhang("auto", true);
+        checkRubyOverhang("none", true);
+    }
+
+    /**
+     * Checks a long annotation before other text, leaving the neighboring advances disjoint.
+     * 주변 글자가 뒤따르는 긴 주석을 배치하여 서로의 인라인 영역을 침범하지 않는지 확인한다.
+     * @param value the ruby-overhang policy / ruby-overhang 정책
+     * @param vertical whether the line is vertical / 세로 줄인지 여부
+     */
+    private static void checkRubyOverhang(String value, boolean vertical) {
+        String size = vertical ? "writing-mode:vertical-rl;width:160px;height:220px" : "width:220px";
+        LayoutResult result = LayoutTestSupport.layout("<div id='line' style='font:20px monospace;" + size + "'>"
+                + "<ruby style='ruby-overhang:" + value + "'>x<rt id='reading'>a long reading</rt></ruby>"
+                + "<span id='next'>tail</span></div>", 300);
+        LayoutBox line = LayoutTestSupport.box(result, "line");
+        LayoutBox reading = LayoutTestSupport.box(result, "reading");
+        LayoutBox next = LayoutTestSupport.box(result, "next");
+        double start = vertical ? reading.getY() : reading.getX();
+        double end = start + (vertical ? reading.getHeight() : reading.getWidth());
+        Check.isTrue(start >= (vertical ? line.getY() : line.getX()) - 0.01, "the long annotation stays inside the line start");
+        Check.isTrue(end <= (vertical ? next.getY() : next.getX()) + 0.01, "the long annotation never intrudes into adjacent text");
+    }
+
     /** Checks internal wraps with merged and automatically shared annotations. 병합 및 자동 공유 주석의 열 내부 줄바꿈을 확인한다. */
     public void testMergedAnnotationWrapsInsideJoinedColumn() {
         checkMergedInternalWrap("width:84px", "merge", "normal", 2);
