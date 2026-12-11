@@ -427,6 +427,42 @@ public final class RubyLayoutTest {
         Check.isTrue(merged.get(0).getWidth() > 0, "the preserved annotation participates in layout");
     }
 
+    /** Checks width sharing by merged and automatically shared levels on a single line. 한 줄에서 병합 및 자동 공유 수준의 너비 공유를 확인한다. */
+    public void testMergedAnnotationSharesWidth() {
+        double separate = mergedWidth("separate");
+        double merged = mergedWidth("merge");
+        double automatic = mergedWidth("auto");
+        Check.isTrue(separate > merged + 50, "merging lets a long reading use the adjacent base's spare width");
+        Check.near(merged, automatic, 0.01, "auto shares space when a reading is wider than its own base");
+    }
+
+    /**
+     * Measures the span of two bases with one variable and one independent annotation level.
+     * 병합값을 바꾸는 주석 수준과 독립한 다른 수준이 있는 두 기반의 폭을 잰다.
+     * @param policy ruby-merge of the first level / 첫 수준의 ruby-merge
+     * @return the combined inline width / 합친 인라인 너비
+     */
+    private static double mergedWidth(String policy) {
+        LayoutResult result = LayoutTestSupport.layout("<div style='font:20px monospace;width:500px'><ruby>"
+                + "<rbc><rb id='first'>WWWWWWWW</rb><rb id='last'>B</rb></rbc>"
+                + "<rtc style='ruby-merge:" + policy + ";ruby-position:over;ruby-align:center'>"
+                + "<rt id='short' style='font-size:20px'>x</rt><rt id='long' style='font-size:20px'>readingxxy</rt></rtc>"
+                + "<rtc style='ruby-merge:separate;ruby-position:under'><rt id='below1'>1</rt><rt id='below2'>2</rt></rtc>"
+                + "</ruby></div>", 550);
+        LayoutBox first = LayoutTestSupport.box(result, "first");
+        LayoutBox last = LayoutTestSupport.box(result, "last");
+        LayoutBox shortReading = LayoutTestSupport.box(result, "short");
+        LayoutBox longReading = LayoutTestSupport.box(result, "long");
+        Check.near(center(first), center(LayoutTestSupport.box(result, "below1")), 0.01, "the independent first reading keeps its column");
+        Check.near(center(last), center(LayoutTestSupport.box(result, "below2")), 0.01, "the independent last reading keeps its column");
+        if (!"separate".equals(policy)) {
+            Check.isTrue(longReading.getX() < last.getX(), "the merged reading extends over the preceding base");
+            Check.near(shortReading.getX() + shortReading.getWidth(), longReading.getX(), 0.01, "merged readings occupy a contiguous run");
+            Check.equal("readingxxy", longReading.getNode().getTextContent(), "the shared reading uses its original DOM node");
+        }
+        return last.getX() + last.getWidth() - first.getX();
+    }
+
     /** Checks whitespace next to a suppressed annotation in horizontal and vertical flow. 가로·세로 흐름에서 숨긴 주석에 이웃하는 공백을 확인한다. */
     public void testWhitespaceAtHiddenAnnotationBoundary() {
         checkHiddenGap(false, false);

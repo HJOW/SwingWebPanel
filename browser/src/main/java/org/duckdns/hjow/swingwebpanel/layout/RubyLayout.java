@@ -14,6 +14,27 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
  */
 final class RubyLayout {
 
+    /** Intrinsic column boundaries and sizing information for rows that share space. 열의 고유 경계와 공간을 공유하는 수준의 크기 정보. */
+    private static final class Columns {
+        /** Column start and end positions. 열의 시작과 끝 위치. */
+        final double[] edges;
+        /** Total intrinsic widths of the shared rows, in layout order. 배치 순서의 공유 수준 고유 너비 합계. */
+        final double[] mergedWidth;
+        /** Alignment of each shared row, or null for an independently aligned row. 공유 수준의 정렬값. 개별 정렬이면 null. */
+        final String[] mergedAlign;
+
+        /**
+         * Allocates measurement results for a group. 묶음의 측정 결과를 담는 배열을 만든다.
+         * @param count number of columns / 열의 수
+         * @param levels number of levels if merging is possible, otherwise zero / 병합할 수 있을 때의 수준 수. 아니면 0
+         */
+        Columns(int count, int levels) {
+            edges = new double[count + 1];
+            mergedWidth = levels == 0 ? null : new double[levels];
+            mergedAlign = levels == 0 ? null : new String[levels];
+        }
+    }
+
     /** The base and annotation rows in line-over to line-under order. 줄 위쪽에서 아래쪽 순서로 정렬된 기반 및 주석 수준. */
     private final LayoutBox[][] rows;
     /** The index of the base row in layout order. 배치 순서에서 기반 수준의 위치. */
@@ -36,6 +57,8 @@ final class RubyLayout {
     final Element baseLevel;
     /** The wrapping style of that level. 해당 수준의 줄바꿈 스타일. */
     final ComputedStyle baseLevelStyle;
+    /** Styles of the annotation containers that request width sharing, in source order. 공간 공유를 요청한 주석 컨테이너의 스타일을 원본 순서로 담는다. */
+    private final ComputedStyle[] mergeStyles;
 
     /**
      * Attaches the content boxes so the regular layout and paint walks can reach their original nodes.
@@ -47,12 +70,15 @@ final class RubyLayout {
      * @param segmentBreak whether this inter-segment space includes a source line break / 이 세그먼트 사이 공백의 원본에 줄 끝이 있는지 여부
      * @param baseLevel the element containing the bases / 기반을 포함하는 요소
      * @param baseLevelStyle its computed style / 해당 요소의 계산 스타일
+     * @param mergeStyles styles of levels requesting width sharing, or null / 공간을 공유하려는 수준의 스타일. 없으면 null
      */
-    RubyLayout(LayoutBox group, List<LayoutBox[]> rows, boolean[] under, boolean whitespace, boolean segmentBreak, Element baseLevel, ComputedStyle baseLevelStyle) {
+    RubyLayout(LayoutBox group, List<LayoutBox[]> rows, boolean[] under, boolean whitespace, boolean segmentBreak, Element baseLevel, ComputedStyle baseLevelStyle,
+            ComputedStyle[] mergeStyles) {
         this.whitespace = whitespace;
         this.segmentBreak = segmentBreak;
         this.baseLevel = baseLevel;
         this.baseLevelStyle = baseLevelStyle;
+        this.mergeStyles = mergeStyles;
         int overCount = 0;
         // 기반 위에 놓일 주석 수준의 수가 배치 순서에서 기반의 위치가 된다.
         for (int i = 1; i < under.length; i++) {
@@ -250,7 +276,7 @@ final class RubyLayout {
                 fragmentRows.add(new LayoutBox[] { fragment });
             }
             LayoutBox group = fragmentBox(original);
-            group.ruby = new RubyLayout(group, fragmentRows, under, false, false, baseLevel, baseLevelStyle);
+            group.ruby = new RubyLayout(group, fragmentRows, under, false, false, baseLevel, baseLevelStyle, mergeStyles);
             fragments.add(group);
         }
         return fragments;
@@ -380,22 +406,36 @@ final class RubyLayout {
      * 각 열의 가장 넓은 상자와 여러 열에 걸친 주석의 너비로 열 경계를 계산한다.
      * @param layouter the block layouter / 블록 배치기
      * @param trim whether to omit the collapsible levels of a gap / 공백 열에서 접히는 수준을 제외할지 여부
-     * @return the column boundaries including the total width / 전체 너비를 포함하는 열 경계
+     * @return the column boundaries and widths of the merged levels / 열 경계와 병합 수준의 너비
      */
-    private double[] boundaries(BlockLayouter layouter, boolean trim) {
+    private Columns measure(BlockLayouter layouter, boolean trim) {
         int count = rows[baseRow].length;
-        double[] positions = new double[count + 1];
+        double[] baseWidths = mergeStyles == null || count < 2 ? null : new double[count];
+        Columns metrics = new Columns(count, baseWidths == null ? 0 : rows.length);
+        double[] positions = metrics.edges;
         double spanWidth = 0;
         // 한 열의 너비는 대응하는 기반과 주석 중 가장 넓은 상자의 너비이다.
-        for (LayoutBox[] row : rows) {
+        for (int source = 0; source < rows.length; source++) {
+            int level = levelOrder[source];
+            LayoutBox[] row = rows[level];
             if (row.length < count) {
                 spanWidth = Math.max(spanWidth, outerWidth(layouter, row[0], false));
+                continue;
+            }
+            ComputedStyle merging = baseWidths == null ? null : mergeStyles[source];
+            if (merging != null && measureSharedLevel(layouter, trim, metrics, level, row, baseWidths, merging)) {
+                // 병합 수준은 각 열 대신 묶음 전체에 필요한 너비를 정한다.
+                spanWidth = Math.max(spanWidth, metrics.mergedWidth[level]);
                 continue;
             }
             // 같은 열에서 각 수준의 너비를 비교한다.
             for (int i = 0; i < count; i++) {
                 if (!trim || mixedGap == null || keepsSpace(row[i])) {
-                    positions[i + 1] = Math.max(positions[i + 1], outerWidth(layouter, row[i], trim));
+                    double width = outerWidth(layouter, row[i], trim);
+                    positions[i + 1] = Math.max(positions[i + 1], width);
+                    if (baseWidths != null && level == baseRow) {
+                        baseWidths[i] = width;
+                    }
                 }
             }
         }
@@ -409,7 +449,35 @@ final class RubyLayout {
         for (int i = 1; i <= count; i++) {
             positions[i] += positions[i - 1] + extra;
         }
-        return positions;
+        return metrics;
+    }
+
+    /**
+     * Measures a merged level, or decides that an automatic level can stay separate.
+     * 병합 수준의 폭을 재거나 자동 수준을 분리 상태로 둘 수 있는지 판단한다.
+     * @param layouter the block layouter / 블록 배치기
+     * @param trim whether the enclosing line ends at the group / 바깥 줄이 이 묶음에서 끝나는지 여부
+     * @param metrics the measurements being filled / 채울 측정 결과
+     * @param level the visual index of this annotation level / 주석 수준의 배치 순서 위치
+     * @param row the annotation boxes / 주석 상자
+     * @param baseWidths intrinsic widths of the paired bases / 대응 기반의 고유 너비
+     * @param style the annotation container style / 주석 컨테이너의 스타일
+     * @return true if this row shares space / 이 수준이 공간을 공유하면 true
+     */
+    private boolean measureSharedLevel(BlockLayouter layouter, boolean trim, Columns metrics, int level, LayoutBox[] row, double[] baseWidths, ComputedStyle style) {
+        boolean share = "merge".equals(Css.kw(style, Prop.RUBY_MERGE));
+        double width = 0;
+        // auto는 대응 기반보다 넓은 주석이 하나라도 있을 때 병합한다.
+        for (int i = 0; i < row.length; i++) {
+            double advance = outerWidth(layouter, row[i], trim);
+            width += advance;
+            share |= advance > baseWidths[i];
+        }
+        if (share) {
+            metrics.mergedWidth[level] = width;
+            metrics.mergedAlign[level] = Css.kw(style, Prop.RUBY_ALIGN);
+        }
+        return share;
     }
 
     /**
@@ -453,7 +521,7 @@ final class RubyLayout {
      * @return the group's inline width / 묶음의 인라인 너비
      */
     double width(BlockLayouter layouter) {
-        double[] positions = boundaries(layouter, false);
+        double[] positions = measure(layouter, false).edges;
         return positions[positions.length - 1];
     }
 
@@ -480,7 +548,7 @@ final class RubyLayout {
      * @return the visible width at the line edge / 줄 가장자리에서 보이는 너비
      */
     double edgeWidth(BlockLayouter layouter) {
-        double[] positions = boundaries(layouter, true);
+        double[] positions = measure(layouter, true).edges;
         return positions[positions.length - 1];
     }
 
@@ -520,7 +588,8 @@ final class RubyLayout {
                 }
             }
         }
-        double[] positions = boundaries(layouter, trim);
+        Columns metrics = measure(layouter, trim);
+        double[] positions = metrics.edges;
         boolean trimGap = trim && mixedGap != null;
         int count = positions.length - 1;
         group.width = positions[count];
@@ -530,6 +599,27 @@ final class RubyLayout {
             LayoutBox[] row = rows[level];
             double above = 0;
             double below = 0;
+            String mergedAlign = metrics.mergedAlign == null ? null : metrics.mergedAlign[level];
+            double gap = 0;
+            double cursor = 0;
+            if (mergedAlign != null) {
+                int units = 0;
+                // 실제 주석 사이에만 추가 간격을 배분한다.
+                for (LayoutBox box : row) {
+                    if (box != null) {
+                        units++;
+                    }
+                }
+                double extra = Math.max(0, group.width - metrics.mergedWidth[level]);
+                if ("space-between".equals(mergedAlign) && units > 1) {
+                    gap = extra / (units - 1);
+                } else if ("space-around".equals(mergedAlign) && units > 0) {
+                    gap = extra / units;
+                    cursor = gap / 2;
+                } else if (!"start".equals(mergedAlign)) {
+                    cursor = extra / 2;
+                }
+            }
             // 수준 안의 상자를 재고 같은 기준선 위·아래에 필요한 최대 공간을 구한다.
             for (int i = 0; i < row.length; i++) {
                 LayoutBox box = row[i];
@@ -540,8 +630,13 @@ final class RubyLayout {
                 double right = positions[row.length < count ? count : i + 1];
                 double content = contentWidth(layouter, box, trim);
                 double edges = BlockLayouter.hExtras(box) + box.marginLeft + box.marginRight;
-                // 기반과 주석의 내용은 같은 열의 여유 공간 안에서 정렬한다. 공백 상자는 본래 폭을 유지한다.
-                if (!whitespace) {
+                if (mergedAlign != null) {
+                    // 병합한 각 주석의 원래 폭을 유지하고 다음 주석과 같은 수준에 이어 붙인다.
+                    left = cursor;
+                    right = cursor + content + edges;
+                    cursor = right + gap;
+                } else if (!whitespace) {
+                    // 기반과 개별 주석의 내용은 할당된 열의 여유 공간 안에서 정렬한다.
                     content = Math.max(content, right - left - edges);
                 }
                 double width = content + edges;

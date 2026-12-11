@@ -1121,16 +1121,24 @@ final class BoxBuilder {
      */
     private void addRuby(Ctx context, Element element, int depth) {
         RubyPairing pairing = new RubyPairing(styles);
-        // 걸친 주석 아래의 열은 분리하지 않고, 그 외의 열은 인라인 흐름에 각각 더한다.
+        // 걸친 주석과 공간을 공유하는 수준은 여러 열의 너비를 함께 정한다.
         for (RubyPairing.Segment segment : pairing.segments(element, depth)) {
             int count = segment.columns.size();
-            int step = segment.spans ? count : 1;
             boolean[] under = new boolean[segment.levels.size() + 1];
+            ComputedStyle[] mergeStyles = null;
             // 첫 수준은 자신의 초기 방향을 쓰고 이후의 alternate는 직전 수준과 반대로 둔다.
             for (int i = 1; i < under.length; i++) {
-                CssValue position = styles.getStyle(segment.levels.get(i - 1).container).get(Prop.RUBY_POSITION);
+                ComputedStyle levelStyle = styles.getStyle(segment.levels.get(i - 1).container);
+                CssValue position = levelStyle.get(Prop.RUBY_POSITION);
                 under[i] = i > 1 && RubyLayout.hasKeyword(position, "alternate") ? !under[i - 1] : RubyLayout.hasKeyword(position, "under");
+                if (!"separate".equals(Css.kw(levelStyle, Prop.RUBY_MERGE))) {
+                    if (mergeStyles == null) {
+                        mergeStyles = new ComputedStyle[under.length];
+                    }
+                    mergeStyles[i] = levelStyle;
+                }
             }
+            int step = segment.spans || mergeStyles != null ? count : 1;
             // 분리 가능한 열마다 기반과 모든 대응 주석을 하나의 항목에 넣는다.
             for (int first = 0; first < count; first += step) {
                 List<LayoutBox[]> rows = new ArrayList<LayoutBox[]>();
@@ -1145,7 +1153,7 @@ final class BoxBuilder {
                         || segment.bases.units.size() == 1 && segment.bases.units.get(0).whitespace && segment.levels.isEmpty());
                 boolean segmentBreak = segment.interSegmentSpace && segment.bases.units.get(0).hasSegmentBreak();
                 Element baseLevel = segment.bases.container;
-                group.ruby = new RubyLayout(group, rows, under, whitespace, segmentBreak, baseLevel, styles.getStyle(baseLevel));
+                group.ruby = new RubyLayout(group, rows, under, whitespace, segmentBreak, baseLevel, styles.getStyle(baseLevel), mergeStyles);
                 context.addAtomic(group);
             }
         }
