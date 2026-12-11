@@ -221,7 +221,7 @@ public final class RenderedText {
      * @param text the text node / 텍스트 노드
      */
     private void text(Text text) {
-        List<LayoutBox> boxes = layout.getBoxes(text);
+        List<LayoutBox> boxes = layout.getBoxesBeforeTextOverflow(text);
         if (boxes.size() > 1) {
             boxes = new ArrayList<LayoutBox>(boxes);
             Collections.sort(boxes, CONTENT_ORDER);
@@ -337,7 +337,7 @@ public final class RenderedText {
      */
     private LayoutBox boxOf(Element element) {
         // 의사 요소와 목록 표식은 대상 요소가 만든 주 상자가 아니다.
-        for (LayoutBox box : layout.getBoxes(element)) {
+        for (LayoutBox box : layout.getBoxesBeforeTextOverflow(element)) {
             if (box.getPseudo() == null && box.getType() != LayoutBox.Type.MARKER && box.getType() != LayoutBox.Type.TEXT) {
                 return box;
             }

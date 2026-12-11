@@ -161,6 +161,10 @@ final class TextOverflow {
             return;
         }
         double cutX = overflow || right > room ? room : right;
+        // 글이 넘쳐 그리기만 잘리는 경우에는 렌더링 텍스트가 읽을 수 있도록 기존 줄 자식을 보관한다.
+        if (!forced) {
+            line.beforeTextOverflow = frags;
+        }
         double end = 0;
         boolean cut = false;
         // 조각을 왼쪽에서 오른쪽으로 보며 자르는 위치 앞의 것만 남긴다.
@@ -196,6 +200,13 @@ final class TextOverflow {
             } else if (f.lx + f.width <= cutX + 0.01) {
                 end = Math.max(end, f.lx + f.width);
             } else if (f.type == LayoutBox.Type.TEXT && f.lx < cutX) {
+                if (!forced) {
+                    LayoutBox original = f.fragmentCopy();
+                    original.text = f.text;
+                    original.srcStart = f.srcStart;
+                    original.srcEnd = f.srcEnd;
+                    frags.set(frags.indexOf(f), original);
+                }
                 end = Math.max(end, cutText(f, cutX, tm));
                 if (f.text.length() == 0) {
                     line.children.remove(f);

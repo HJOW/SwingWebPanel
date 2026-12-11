@@ -103,6 +103,9 @@ public final class LayoutBox {
     LayoutBox parent;
     /** Children in paint order. 그리기 순서의 자식. */
     final List<LayoutBox> children = new ArrayList<LayoutBox>();
+
+    /** Line children before paint-only text overflow, when available. / 그리기용 텍스트 넘침을 적용하기 전 줄 자식 상자. */
+    List<LayoutBox> beforeTextOverflow;
     /** True for inline-level boxes (inline fragments, atomic inlines, inline replaced). 인라인 수준이면 true. */
     boolean inlineLevel;
 
@@ -1237,6 +1240,7 @@ public final class LayoutBox {
      */
     LayoutBox fragmentCopy() {
         LayoutBox f = new LayoutBox(type, node, style);
+        f.beforeTextOverflow = beforeTextOverflow;
         f.pseudo = pseudo;
         f.inlineLevel = inlineLevel;
         f.marginTop = marginTop;

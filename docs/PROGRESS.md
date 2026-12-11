@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-b4 줄임표와 innerText 분리 (2026-12-11) ===
+현재 작업 번호: P22-16-b4 완료.
+완료한 내용: text-overflow가 그림에서 가린 변환 텍스트와 인라인 상자를 innerText에서 읽는다. 그리기와 기하의 기존 색인은 유지하고 논리 텍스트 조회에서 필요한 색인만 지연 생성한다.
+변경 파일: 브라우저의 LayoutBox·LayoutResult·TextOverflow·RenderedText·PageRuntimeIntegrationTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 기존 제품에서 줄임표 위치의 innerText 잘림을 재현했다. JDK 6u45 컴파일, JRE 6u45 집중 회귀 64건 통과. sourcecheck 대상 5개 파일 위반 0건, git diff --check 통과.
+미해결 사항: 옵션 자손의 개별 서식과 익명 표 상자 일부, 다른 HTML·CSS 호환성.
+다음 작업 번호: P22-16의 최종 대조와 남은 호환성 보완.
+
 === P22-16-c4 배포 JAR의 JRE 6 전체 검증 (2026-12-11) ===
 현재 작업 번호: P22-16-c4 완료.
 완료한 내용: 이전에 실패한 웹 글꼴과 Web Audio 사례 네 건이 새 배포 JAR의 개별 실행과 Maven 전체 실행에서 모두 통과했다.
@@ -2227,6 +2235,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-b4 · `text-overflow`와 `innerText`
+
+줄임표가 그려져도 `innerText`는 가려진 인라인 자손과 CSS로 변환한 글자를 읽는다. 그림에서 잘린 기존 제품과 비교했고 JRE 6u45의 DOM·인라인·줄임표·그리기 회귀 64건이 통과했다.
 
 ### 2026-12-11 · P22-16-c4 · 새 배포 JAR의 전체 검증
 

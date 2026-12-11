@@ -743,6 +743,11 @@ public class PageRuntimeIntegrationTest {
                     + "<option style='text-transform:capitalize'>  mixed   case </option>"
                     + "<option style='white-space:pre-line;text-transform:lowercase'> LAST   LINE  \\n  NEXT </option></select>\";"
                     + "document.getElementById('styled').innerText"), "virtual option boxes apply CSS text processing");
+            Check.equal("ALPHA BETA GAMMA|BETA GAMMA", evaluate(state,
+                    "el.innerHTML=\"<div id=clipped style='width:42px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:uppercase'>"
+                    + "alpha <span id=elided>beta gamma</span></div>\";"
+                    + "[document.getElementById('clipped').innerText,document.getElementById('elided').innerText].join('|')"),
+                    "paint ellipsis preserves the full logical text and the elided inline element's styles");
             Check.equal("true|true|shown", evaluate(state, "var detached=document.createElement('div');detached.textContent='  raw ';"
                     + "el.style.display='none';var hidden=el.innerText===el.textContent;el.style.display='block';"
                     + "el.innerHTML='<span class=skip>hidden</span>shown';[detached.innerText==='  raw ', hidden, el.innerText].join('|')"),

@@ -31,6 +31,10 @@ public final class LayoutResult {
     private final double contentHeight;
     /** Boxes by DOM node. DOM 노드별 상자. */
     private final Map<Node, List<LayoutBox>> byNode;
+    /** Whether the layout contains text-overflow paint cuts. / 배치 결과에 그리기용 텍스트 넘침 자르기가 있는지 여부. */
+    private final boolean hasTextOverflow;
+    /** Node index before paint cuts, built only when logical text is requested. / 논리 텍스트를 요청할 때만 만드는 그리기 자르기 전 노드 색인. */
+    private Map<Node, List<LayoutBox>> beforeTextOverflow;
     /** Number of boxes. 상자 수. */
     private final int count;
     /** The boxes in painting order, built when the first point is looked up. 그리기 순서의 상자. 처음 점을 찾을 때 만든다. */
@@ -64,10 +68,12 @@ public final class LayoutResult {
         double bottom = root.y + root.height + root.marginBottom;
         limits.put(root, new double[] { Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY });
         int n = 0;
+        boolean overflow = false;
         // 모든 상자를 훑어 노드 색인을 만들고 스크롤 영역의 크기를 구한다(명시적 스택으로 깊이 제한이 없다).
         while (!stack.isEmpty()) {
             LayoutBox b = stack.remove(stack.size() - 1);
             n++;
+            overflow |= b.beforeTextOverflow != null;
             double[] lim = limits.get(b);
             java.awt.geom.AffineTransform full = chains.get(b);
             if (full == null) {
@@ -79,15 +85,7 @@ public final class LayoutResult {
                 right = Math.max(right, Math.min(tr.getMaxX(), lim[0]));
                 bottom = Math.max(bottom, Math.min(tr.getMaxY(), lim[1]));
             }
-            // ::backdrop 상자는 요소의 상자가 아니므로 노드 색인에 넣지 않는다(요소의 크기와 그림에 섞이지 않게).
-            if (b.node != null && !"backdrop".equals(b.pseudo)) {
-                List<LayoutBox> l = map.get(b.node);
-                if (l == null) {
-                    l = new ArrayList<LayoutBox>(1);
-                    map.put(b.node, l);
-                }
-                l.add(b);
-            }
+            index(map, b);
             // 자르는 상자의 자손은 padding box 의 오른쪽/아래쪽을 넘는 부분이 스크롤 영역에 들지 않는다.
             double[] in = lim;
             if (b.clipsContent && b.type != LayoutBox.Type.REPLACED) {
@@ -124,6 +122,7 @@ public final class LayoutResult {
         this.contentWidth = right;
         this.contentHeight = bottom;
         this.byNode = map;
+        this.hasTextOverflow = overflow;
         this.count = n;
     }
 
@@ -237,6 +236,60 @@ public final class LayoutResult {
     public List<LayoutBox> getBoxes(Node node) {
         List<LayoutBox> l = byNode.get(node);
         return l == null ? Collections.<LayoutBox>emptyList() : Collections.unmodifiableList(l);
+    }
+
+    /**
+     * Returns boxes before the paint-only text-overflow ellipsis was applied.
+     * <p>그리기용 text-overflow 줄임표가 적용되기 전의 상자를 반환한다.
+     * @param node DOM node / DOM 노드
+     * @return logical text-layout boxes / 논리 텍스트 배치 상자
+     */
+    public List<LayoutBox> getBoxesBeforeTextOverflow(Node node) {
+        if (!hasTextOverflow) {
+            return getBoxes(node);
+        }
+        List<LayoutBox> boxes = textIndex().get(node);
+        return boxes == null ? Collections.<LayoutBox>emptyList() : Collections.unmodifiableList(boxes);
+    }
+
+    /**
+     * Indexes the original line children for rendered-text queries. / 렌더링 텍스트 조회를 위해 원래 줄 자식으로 색인을 만든다.
+     * @return the lazily built index / 필요할 때 만드는 색인
+     */
+    private synchronized Map<Node, List<LayoutBox>> textIndex() {
+        if (beforeTextOverflow == null) {
+            Map<Node, List<LayoutBox>> map = new IdentityHashMap<Node, List<LayoutBox>>();
+            List<LayoutBox> stack = new ArrayList<LayoutBox>();
+            stack.add(root);
+            // 자른 줄은 원래 상자를 쓰고 나머지 상자는 기존 자식을 문서 순서로 방문한다.
+            while (!stack.isEmpty()) {
+                LayoutBox box = stack.remove(stack.size() - 1);
+                index(map, box);
+                List<LayoutBox> children = box.beforeTextOverflow == null ? box.children : box.beforeTextOverflow;
+                // 자식은 스택에서 DOM 순서로 꺼내도록 뒤에서부터 넣는다.
+                for (int i = children.size() - 1; i >= 0; i--) {
+                    stack.add(children.get(i));
+                }
+            }
+            beforeTextOverflow = map;
+        }
+        return beforeTextOverflow;
+    }
+
+    /** Records a box owned by a node. / 노드가 소유한 상자를 기록한다.
+     * @param map index to update / 갱신할 색인
+     * @param box box to index / 등록할 상자
+     */
+    private static void index(Map<Node, List<LayoutBox>> map, LayoutBox box) {
+        // ::backdrop 상자는 요소의 크기와 텍스트 조회에 포함하지 않는다.
+        if (box.node != null && !"backdrop".equals(box.pseudo)) {
+            List<LayoutBox> boxes = map.get(box.node);
+            if (boxes == null) {
+                boxes = new ArrayList<LayoutBox>(1);
+                map.put(box.node, boxes);
+            }
+            boxes.add(box);
+        }
     }
 
     /**
