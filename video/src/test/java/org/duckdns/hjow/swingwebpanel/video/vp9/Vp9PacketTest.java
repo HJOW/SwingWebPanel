@@ -244,6 +244,37 @@ public final class Vp9PacketTest {
         Check.isTrue(skipped.skip, "skip with an explicit one bit");
     }
 
+    /** Covers coefficient token leaves, sign and category extra bits.
+     * 계수 토큰 잎, 부호와 분류 추가 비트를 확인한다.
+     * @throws Exception if the arithmetic symbol cannot be read / 산술 심볼을 읽을 수 없으면
+     */
+    public void testCoefficientTokens() throws Exception {
+        Check.equal(Vp9CoefficientToken.END, coefficient(0, true), "end of block");
+        Check.equal(0, coefficient(0, false), "without the end marker the same stream yields zero");
+        Check.equal(0, coefficient(0x4000, true), "zero coefficient");
+        Check.equal(1, coefficient(0x6000, true), "unit coefficient");
+        Check.equal(-1, coefficient(0x6800, true), "signed unit coefficient");
+        Check.equal(-2, coefficient(0x7400, true), "Pareto magnitude and sign");
+        Check.equal(-5, coefficient(0x7e00, true), "category one");
+        Check.equal(7, coefficient(0x7f00, true), "category two");
+        Check.equal(29, coefficient(0x7fff, true), "category four with extra bits");
+        Check.equal(5, Vp9CoefficientToken.energy(-29), "context energy ignores sign");
+        Check.equal(6, Vp9DefaultProbabilities.pareto(2, 0), "even-probability Pareto interpolation");
+    }
+
+    /** Reads one coefficient after a specific arithmetic code prefix.
+     * 지정한 산술 부호의 첫 두 바이트에서 계수 하나를 읽는다.
+     * @param value arithmetic prefix / 산술 부호 앞부분
+     * @param checkEnd whether to read an end flag / 종료 플래그를 읽는지 여부
+     * @return coefficient or VP9 end marker / 계수 또는 VP9 종료 표식
+     * @throws MediaException if the partition is truncated / 파티션이 잘렸으면
+     */
+    private static int coefficient(int value, boolean checkEnd) throws MediaException {
+        byte[] bytes = { (byte) (value >> 8), (byte) value, 0, 0, 0, 0 };
+        byte[] probability = { (byte) 128, (byte) 128, (byte) 128 };
+        return Vp9CoefficientToken.read(new Vp9BoolDecoder(bytes, 0, bytes.length), probability, 0, checkEnd);
+    }
+
     /** Starts a short partition with a fixed arithmetic code value.
      * 고정 산술 코드 값으로 짧은 파티션을 시작한다.
      * @param value first arithmetic byte / 첫 산술 바이트

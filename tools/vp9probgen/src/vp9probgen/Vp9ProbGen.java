@@ -130,6 +130,7 @@ public final class Vp9ProbGen {
         append(out, table("kf_y_mode_probs", 900));
         append(out, table("kf_uv_mode_probs", 90));
         append(out, table("default_uv_mode_probs", 90));
+        append(out, table("pareto_table", 1024));
         return out.toByteArray();
     }
 

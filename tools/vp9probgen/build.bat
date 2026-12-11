@@ -8,6 +8,6 @@ if not exist "%JAVA6_HOME%\bin\javac.exe" (
   echo Set JAVA6_HOME to a JDK 6 directory. 1>&2
   exit /b 1
 )
-mkdir "%DIR%build\classes"
+if not exist "%DIR%build\classes" mkdir "%DIR%build\classes"
 "%JAVA6_HOME%\bin\javac.exe" -encoding UTF-8 -source 1.6 -target 1.6 -d "%DIR%build\classes" "%DIR%src\vp9probgen\*.java"
 exit /b %ERRORLEVEL%

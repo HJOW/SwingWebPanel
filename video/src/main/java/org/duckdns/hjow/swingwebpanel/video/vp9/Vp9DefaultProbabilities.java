@@ -22,6 +22,8 @@ final class Vp9DefaultProbabilities {
     private static final int KEY_CHROMA = KEY_LUMA + 900;
     /** First inter-frame chroma mode probability. / 첫 인터 프레임 색차 모드 확률. */
     private static final int CHROMA = KEY_CHROMA + 90;
+    /** First Pareto probability for coefficient magnitudes. / 계수 크기의 첫 파레토 확률. */
+    private static final int PARETO = CHROMA + 90;
     /** Packed defaults in syntax order. / 구문 순서로 배치된 확률 기본값. */
     private static final byte[] DEFAULTS = load();
 
@@ -40,7 +42,7 @@ final class Vp9DefaultProbabilities {
         }
         DataInputStream input = new DataInputStream(stream);
         try {
-            byte[] bytes = new byte[CHROMA + 90];
+            byte[] bytes = new byte[PARETO + 1024];
             input.readFully(bytes);
             if (input.read() >= 0) {
                 throw new IOException("VP9 probability table length");
@@ -93,5 +95,17 @@ final class Vp9DefaultProbabilities {
     static int chroma(boolean intra, int luma, int node) {
         int begin = intra ? KEY_CHROMA : CHROMA;
         return DEFAULTS[begin + luma * 9 + node] & 255;
+    }
+
+    /** Derives an unconstrained coefficient tree branch probability for nodes two through nine.
+     * 계수 트리의 세 번째부터 열 번째 노드까지의 분기 확률을 산출한다.
+     * @param probability the third coefficient-context probability / 계수 문맥의 세 번째 확률
+     * @param node Pareto column (zero through seven) / 파레토 열(0~7)
+     * @return interpolated probability / 보간 확률
+     */
+    static int pareto(int probability, int node) {
+        int offset = PARETO + ((probability - 1) >> 1) * 8 + node;
+        int first = DEFAULTS[offset] & 255;
+        return (probability & 1) != 0 ? first : (first + (DEFAULTS[offset + 8] & 255)) >> 1;
     }
 }
