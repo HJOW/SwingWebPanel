@@ -34,6 +34,15 @@ public class ClientHello {
     /** Named group secp384r1. / 이름 붙은 그룹 secp384r1. */
     public static final int GROUP_SECP384R1 = 0x0018;
 
+    /** Named group X25519MLKEM768. / X25519MLKEM768 그룹 번호다. */
+    public static final int GROUP_X25519_MLKEM768 = 0x11ec;
+
+    /** Named group SecP256r1MLKEM768. / SecP256r1MLKEM768 그룹 번호다. */
+    public static final int GROUP_P256_MLKEM768 = 0x11eb;
+
+    /** Named group SecP384r1MLKEM1024. / SecP384r1MLKEM1024 그룹 번호다. */
+    public static final int GROUP_P384_MLKEM1024 = 0x11ed;
+
     /** Extension server_name. / 확장 server_name. */
     public static final int EXT_SERVER_NAME = 0;
 
@@ -91,8 +100,14 @@ public class ClientHello {
     /** The ECDH key pairs by group, created on demand. / 그룹별 ECDH 키 쌍. 필요할 때 만든다. */
     private Ecdh p256, p384;
 
-    /** The group of the key share in the hello that was built last. / 마지막으로 만든 hello 의 키 공유 그룹. */
-    private int sentGroup;
+    /** The primary group sent in the last ClientHello. / 마지막 ClientHello의 첫 키 공유 그룹이다. */
+    private int primaryShare;
+
+    /** The optional classical share sent alongside a hybrid share. / 하이브리드 공유와 함께 보내는 선택적 고전 그룹 공유다. */
+    private int classicalShare;
+
+    /** Private keys for the offered hybrid share. / 제안한 하이브리드 공유의 개인 키다. */
+    private HybridKeyShare hybrid;
 
     /**
      * Creates the hello state with fresh random values.
@@ -137,14 +152,15 @@ public class ClientHello {
     }
 
     /**
-     * Returns the group of the key share that was sent last.
+     * Tests whether the last ClientHello carried a key share for the given group.
      * <p>
-     * 마지막으로 보낸 키 공유의 그룹을 반환한다.
+     * 마지막 ClientHello에 주어진 그룹의 키 공유가 있는지 확인한다.
      *
-     * @return the group number / 그룹 번호
+     * @param group the selected group / 선택한 그룹
+     * @return true if its key share was sent / 그 그룹의 키 공유를 보냈으면 true
      */
-    public int sentGroup() {
-        return sentGroup;
+    public boolean sentShare(int group) {
+        return group != 0 && (group == primaryShare || group == classicalShare);
     }
 
     /**
@@ -189,6 +205,16 @@ public class ClientHello {
      * @return the key exchange value / 키 교환 값
      */
     public byte[] keyShare(int group) {
+        // 설정한 하이브리드 그룹에 연결별 임시 키를 붙인다.
+        if (HybridKeyShare.supports(group)) {
+            if (hybrid == null) {
+                hybrid = new HybridKeyShare(group, parameters.random);
+            }
+            if (hybrid.group() != group) {
+                throw new IllegalStateException("a different hybrid key share is active");
+            }
+            return hybrid.publicShare();
+        }
         return group == GROUP_X25519 ? X25519.publicKey(x25519Private) : ecdh(group).publicKey();
     }
 
@@ -203,6 +229,13 @@ public class ClientHello {
      * @throws Tls13Exception illegal_parameter if the value is invalid / 값이 유효하지 않으면 illegal_parameter
      */
     public byte[] sharedSecret(int group, byte[] peerShare) throws Tls13Exception {
+        if (HybridKeyShare.supports(group)) {
+            // 서버가 선택한 공유에 해당하는 키를 보냈는지 확인한다.
+            if (hybrid == null || hybrid.group() != group) {
+                throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "the selected hybrid share was not sent");
+            }
+            return hybrid.sharedSecret(peerShare);
+        }
         try {
             return group == GROUP_X25519 ? X25519.sharedSecret(x25519Private, peerShare) : ecdh(group).sharedSecret(peerShare);
         } catch (SSLException e) {
@@ -273,7 +306,17 @@ public class ClientHello {
             byte[] entry = new ByteWriter().u8(0).vector16(name).toByteArray();
             extension(ext, EXT_SERVER_NAME, new ByteWriter().vector16(entry).toByteArray());
         }
-        extension(ext, EXT_SUPPORTED_GROUPS, new ByteWriter().vector16(list16(parameters.groups)).toByteArray());
+        ByteWriter offeredGroups = new ByteWriter();
+        // TLS 1.2 전용 연결에는 TLS 1.3 하이브리드 그룹을 넣지 않는다.
+        for (int group : parameters.groups) {
+            if (parameters.tls13 || !HybridKeyShare.supports(group)) {
+                offeredGroups.u16(group);
+            }
+        }
+        byte[] groupList = offeredGroups.toByteArray();
+        if (groupList.length > 0) {
+            extension(ext, EXT_SUPPORTED_GROUPS, new ByteWriter().vector16(groupList).toByteArray());
+        }
         extension(ext, EXT_SIGNATURE_ALGORITHMS, new ByteWriter().vector16(list16(SIGNATURE_SCHEMES)).toByteArray());
         extension(ext, EXT_SIGNATURE_ALGORITHMS_CERT, new ByteWriter().vector16(list16(CERTIFICATE_SCHEMES)).toByteArray());
         byte[] http11 = { 'h', 't', 't', 'p', '/', '1', '.', '1' };
@@ -289,9 +332,19 @@ public class ClientHello {
                 versions.u16(0x0303);
             }
             extension(ext, EXT_SUPPORTED_VERSIONS, new ByteWriter().vector8(versions.toByteArray()).toByteArray());
-            sentGroup = retryGroup != 0 ? retryGroup : parameters.groups[0];
-            byte[] share = new ByteWriter().u16(sentGroup).vector16(keyShare(sentGroup)).toByteArray();
-            extension(ext, EXT_KEY_SHARE, new ByteWriter().vector16(share).toByteArray());
+            // 다시 보낼 때는 첫 메시지의 하이브리드 키를 지우고 새 요청에 맞춘다.
+            if (retryGroup != 0) {
+                dropHybrid();
+            }
+            primaryShare = retryGroup != 0 ? retryGroup : parameters.groups[0];
+            classicalShare = 0;
+            ByteWriter shares = new ByteWriter().u16(primaryShare).vector16(keyShare(primaryShare));
+            // 첫 메시지에서는 고전 X25519 공유도 보내 기존 서버의 반복 협상을 줄인다.
+            if (retryGroup == 0 && HybridKeyShare.supports(primaryShare) && parameters.offersGroup(GROUP_X25519)) {
+                classicalShare = GROUP_X25519;
+                shares.u16(classicalShare).vector16(keyShare(classicalShare));
+            }
+            extension(ext, EXT_KEY_SHARE, new ByteWriter().vector16(shares.toByteArray()).toByteArray());
             if (cookie != null) {
                 extension(ext, EXT_COOKIE, new ByteWriter().vector16(cookie).toByteArray());
             }
@@ -306,12 +359,25 @@ public class ClientHello {
      * 개인 키를 지운다.
      */
     public void destroy() {
+        dropHybrid();
         Bytes.wipe(x25519Private);
         if (p256 != null) {
             p256.destroy();
         }
         if (p384 != null) {
             p384.destroy();
+        }
+    }
+
+    /**
+     * Releases the previous hybrid key share when retrying or finishing the handshake.
+     * <p>
+     * 핸드셰이크를 재시도하거나 마칠 때 이전 하이브리드 공유를 해제한다.
+     */
+    private void dropHybrid() {
+        if (hybrid != null) {
+            hybrid.destroy();
+            hybrid = null;
         }
     }
 }

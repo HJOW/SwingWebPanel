@@ -26,6 +26,41 @@ import org.duckdns.hjow.swingwebpanel.tls13.x509.TrustStore;
 public class HandshakeFailureTest {
 
     /**
+     * Checks RFC 10024 alert handling for wrong share lengths and invalid elliptic curve components.
+     * <p>
+     * 잘못된 키 공유 길이와 유효하지 않은 타원 곡선 성분의 RFC 10024 경보를 확인한다.
+     *
+     * @throws Exception if key generation fails / 키 생성에 실패하면
+     */
+    public void testInvalidHybridServerShare() throws Exception {
+        int[] groups = { ClientHello.GROUP_X25519_MLKEM768, ClientHello.GROUP_P256_MLKEM768, ClientHello.GROUP_P384_MLKEM1024 };
+        int[] sizes = { 1120, 1153, 1665 };
+        Parameters parameters = TlsFixture.parameters();
+        // 세 그룹에서 짧은 공유와 길이만 맞는 잘못된 공유를 각각 확인한다.
+        for (int i = 0; i < groups.length; i++) {
+            HybridKeyShare key = new HybridKeyShare(groups[i], parameters.random);
+            try {
+                try {
+                    key.sharedSecret(new byte[sizes[i] - 1]);
+                    Check.fail("short hybrid share was accepted for group " + groups[i]);
+                } catch (Tls13Exception e) {
+                    Check.equal(Tls13Exception.ILLEGAL_PARAMETER, e.alert(), "length error alert");
+                    Check.isTrue(e.getMessage().contains("length"), "length error precedes point decoding");
+                }
+                try {
+                    key.sharedSecret(new byte[sizes[i]]);
+                    Check.fail("invalid point was accepted for group " + groups[i]);
+                } catch (Tls13Exception e) {
+                    Check.equal(Tls13Exception.ILLEGAL_PARAMETER, e.alert(), "curve error alert");
+                    Check.isTrue(e.getMessage().contains("ECDHE"), "invalid elliptic curve component");
+                }
+            } finally {
+                key.destroy();
+            }
+        }
+    }
+
+    /**
      * Creates the suite (required by the runner).
      * <p>
      * 스위트를 만든다(실행기가 필요로 함).

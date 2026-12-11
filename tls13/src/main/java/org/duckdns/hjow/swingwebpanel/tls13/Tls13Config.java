@@ -61,16 +61,18 @@ public final class Tls13Config {
     }
 
     /**
-     * Returns the default configuration: the bundled Mozilla root list, TLS 1.3 and TLS 1.2, all cipher suites of the module, and the
-     * groups x25519, secp256r1 and secp384r1.
+     * Returns the default configuration: the bundled Mozilla root list, both protocol versions, all cipher suites,
+     * and the groups X25519MLKEM768, x25519, secp256r1 and secp384r1.
      * <p>
-     * 기본 설정을 반환한다: 내장 Mozilla 루트 목록, TLS 1.3 과 TLS 1.2, 모듈의 모든 암호 스위트, 그룹 x25519, secp256r1, secp384r1.
+     * 기본 설정을 반환한다. 내장 Mozilla 루트 목록, 두 프로토콜 버전, 모든 암호 스위트 및
+     * X25519MLKEM768, x25519, secp256r1, secp384r1 그룹을 사용한다.
      *
      * @return the configuration / 설정
      */
     public static Tls13Config defaults() {
         return new Tls13Config(null, true, true, CipherSuite.all(),
-                new int[] { ClientHello.GROUP_X25519, ClientHello.GROUP_SECP256R1, ClientHello.GROUP_SECP384R1 });
+                new int[] { ClientHello.GROUP_X25519_MLKEM768, ClientHello.GROUP_X25519,
+                        ClientHello.GROUP_SECP256R1, ClientHello.GROUP_SECP384R1 });
     }
 
     /**
@@ -165,11 +167,14 @@ public final class Tls13Config {
     }
 
     /**
-     * Returns a copy that offers the given key exchange groups in the given order; the first one is sent as key share.
+     * Returns a copy that offers the groups in the given order. If the primary share is hybrid,
+     * the first hello also sends the classical x25519 share when configured.
      * <p>
-     * 주어진 키 교환 그룹을 주어진 순서로 제안하는 사본을 반환한다. 첫째 것을 키 공유로 보낸다.
+     * 키 교환 그룹을 주어진 순서로 제안하는 사본을 반환한다. 첫째 공유가 하이브리드이면
+     * 설정에 고전 x25519가 있을 때 첫 메시지에 그 공유도 넣는다.
      *
-     * @param names <code>x25519</code>, <code>secp256r1</code>, <code>secp384r1</code>
+     * @param names RFC 10024 group names, <code>x25519</code>, <code>secp256r1</code>, or <code>secp384r1</code>
+     *              / RFC 10024 그룹 또는 고전 그룹의 이름
      * @return the changed copy / 바뀐 사본
      * @throws IllegalArgumentException for another name or an empty list / 다른 이름이거나 목록이 비었으면
      */
@@ -183,6 +188,12 @@ public final class Tls13Config {
                 g[i] = ClientHello.GROUP_SECP256R1;
             } else if ("secp384r1".equals(names[i])) {
                 g[i] = ClientHello.GROUP_SECP384R1;
+            } else if ("X25519MLKEM768".equals(names[i])) {
+                g[i] = ClientHello.GROUP_X25519_MLKEM768;
+            } else if ("SecP256r1MLKEM768".equals(names[i])) {
+                g[i] = ClientHello.GROUP_P256_MLKEM768;
+            } else if ("SecP384r1MLKEM1024".equals(names[i])) {
+                g[i] = ClientHello.GROUP_P384_MLKEM1024;
             } else {
                 throw new IllegalArgumentException("unsupported group " + names[i]);
             }

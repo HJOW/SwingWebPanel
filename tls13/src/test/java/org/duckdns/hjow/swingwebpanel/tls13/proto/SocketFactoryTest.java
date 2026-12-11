@@ -538,6 +538,45 @@ public class SocketFactoryTest {
     }
 
     /**
+     * Checks that the default client offers the hybrid group while a classical server can complete the
+     * handshake without a retry. TLS 1.2-only connections advertise classical groups.
+     * <p>
+     * 기본 클라이언트는 하이브리드 그룹을 제안하며 고전 서버는 반복 없이 협상할 수 있다.
+     * TLS 1.2 전용 연결에서는 고전 그룹을 제안한다.
+     *
+     * @throws Exception if either handshake fails / 핸드셰이크에 실패하면
+     */
+    public void testHybridDefaultsAndClassicalCompatibility() throws Exception {
+        Tls13Config defaults = Tls13Config.defaults().withTrustStore(TlsFixture.trust());
+
+        ScriptedServer modern = TlsFixture.server(TlsFixture.rsaKey()).start();
+        SSLSocket tls = open(new Tls13SocketFactory(defaults), modern);
+        try {
+            tls.startHandshake();
+            Check.equal("TLSv1.3", tls.getSession().getProtocol(), "classical TLS 1.3");
+        } finally {
+            tls.close();
+            modern.finish();
+        }
+        Check.equal("[4588, 29, 23, 24]", modern.offeredGroups.toString(), "default group order");
+        Check.isFalse(modern.retried, "classical x25519 share was in the first ClientHello");
+
+        ScriptedServer older = TlsFixture.server(TlsFixture.rsaKey());
+        older.tls13 = false;
+        older.suite = 0xc02f;
+        older.start();
+        tls = open(new Tls13SocketFactory(defaults.withProtocols("TLSv1.2")), older);
+        try {
+            tls.startHandshake();
+            Check.equal("TLSv1.2", tls.getSession().getProtocol(), "classical TLS 1.2");
+        } finally {
+            tls.close();
+            older.finish();
+        }
+        Check.equal("[29, 23, 24]", older.offeredGroups.toString(), "TLS 1.2 group list");
+    }
+
+    /**
      * Creates a server that answers one HTTP request.
      * <p>
      * HTTP 요청 하나에 답하는 서버를 만든다.

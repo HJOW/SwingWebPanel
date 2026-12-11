@@ -269,6 +269,21 @@ public class ClientHandshake {
      *                        협상이 실패하거나 인증서를 거부하거나 서버가 프로토콜을 어기면
      */
     public void run() throws IOException {
+        try {
+            negotiate();
+        } finally {
+            hello.destroy();
+        }
+    }
+
+    /**
+     * Negotiates the protocol and completes its handshake.
+     * <p>
+     * 프로토콜을 협상하고 해당 핸드셰이크를 마친다.
+     *
+     * @throws IOException if the handshake fails / 핸드셰이크에 실패하면
+     */
+    private void negotiate() throws IOException {
         io.sendEncoded(clientHelloMessage(0, null), true);
         records.useRecordVersion12();
         HandshakeIo.Message m = expect(HandshakeIo.SERVER_HELLO);
@@ -280,7 +295,7 @@ public class ClientHandshake {
                 throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "unacceptable HelloRetryRequest");
             }
             sh.allowOnly(ClientHello.EXT_SUPPORTED_VERSIONS, ClientHello.EXT_KEY_SHARE, ClientHello.EXT_COOKIE);
-            if (sh.keyShareGroup == 0 || !parameters.offersGroup(sh.keyShareGroup) || sh.keyShareGroup == hello.sentGroup()) {
+            if (sh.keyShareGroup == 0 || !parameters.offersGroup(sh.keyShareGroup) || hello.sentShare(sh.keyShareGroup)) {
                 throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "HelloRetryRequest selects group " + sh.keyShareGroup);
             }
             suite = s;
@@ -323,7 +338,6 @@ public class ClientHandshake {
             throw new Tls13Exception(Tls13Exception.Kind.NEGOTIATION, Tls13Exception.PROTOCOL_VERSION, false,
                     "the server chose the protocol version " + Integer.toHexString(version) + " that this module does not offer");
         }
-        hello.destroy();
     }
 
     /**
@@ -447,7 +461,7 @@ public class ClientHandshake {
             throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "the server did not echo the session identifier");
         }
         sh.allowOnly(ClientHello.EXT_SUPPORTED_VERSIONS, ClientHello.EXT_KEY_SHARE);
-        if (sh.keyShare == null || sh.keyShareGroup != hello.sentGroup()) {
+        if (sh.keyShare == null || !hello.sentShare(sh.keyShareGroup)) {
             throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "the server key share is missing or of another group");
         }
         io.negotiated();
@@ -600,7 +614,7 @@ public class ClientHandshake {
         int group = r.u16();
         byte[] serverPoint = r.vector8();
         int paramsLength = ske.length - r.remaining();
-        if (!parameters.offersGroup(group)) {
+        if (!parameters.offersGroup(group) || HybridKeyShare.supports(group)) {
             throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "the server chose the group " + group + " that was not offered");
         }
         SignatureAlgorithm alg = scheme(r.u16(), key, false);
