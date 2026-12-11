@@ -28,12 +28,12 @@ public final class Vp9ProbGen {
     }
 
     /** Entry point for the extraction tool. / 추출 도구의 진입점.
-     * @param args UTF-8 specification text, probability file and optional scan file / UTF-8 규격 본문, 확률 파일과 선택 주사 표 파일
+     * @param args UTF-8 specification text and output files / UTF-8 규격 본문과 출력 파일
      * @throws IOException if extraction fails / 추출 실패 시
      */
     public static void main(String[] args) throws IOException {
-        if (args.length < 2 || args.length > 3) {
-            System.err.println("Usage: Vp9ProbGen vp9-v0.7.txt probabilities.dat [scans.dat]");
+        if (args.length < 2 || args.length > 4) {
+            System.err.println("Usage: Vp9ProbGen vp9-v0.7.txt probabilities.dat [scans.dat [quantizers.dat]]");
             System.exit(1);
         }
         Reader input = new InputStreamReader(new FileInputStream(new File(args[0])), "UTF-8");
@@ -55,8 +55,11 @@ public final class Vp9ProbGen {
         } finally {
             output.close();
         }
-        if (args.length == 3) {
+        if (args.length >= 3) {
             generator.writeScans(new File(args[2]));
+        }
+        if (args.length == 4) {
+            generator.writeQuantizers(new File(args[3]));
         }
     }
 
@@ -140,6 +143,25 @@ public final class Vp9ProbGen {
                         seen[position] = true;
                         output.writeShort(position);
                     }
+                }
+            }
+        } finally {
+            output.close();
+        }
+    }
+
+    /** Writes the DC and AC quantizer tables for 8-bit profiles from §8.6.1.
+     * 8.6.1절의 8비트 프로파일 DC·AC 양자화 표를 쓴다.
+     * @param file output file / 출력 파일
+     * @throws IOException if the input table cannot be parsed / 입력 표를 분석할 수 없으면
+     */
+    private void writeQuantizers(File file) throws IOException {
+        DataOutputStream output = new DataOutputStream(new FileOutputStream(file));
+        try {
+            for (String kind : new String[] { "dc", "ac" }) { // DC와 AC의 8비트 테이블을 순서대로 담는다.
+                int[] values = numberTable(kind + "_qlookup", 768, 32767);
+                for (int i = 0; i < 256; i++) { // 첫 표만 8비트 프로파일에 해당한다.
+                    output.writeShort(values[i]);
                 }
             }
         } finally {

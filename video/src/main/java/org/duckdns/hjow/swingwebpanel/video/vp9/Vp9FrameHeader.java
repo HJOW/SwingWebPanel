@@ -59,6 +59,14 @@ final class Vp9FrameHeader {
     int colorSpace;
     /** Whether key-frame samples use the full range. / 키 프레임이 전체 표본 범위를 쓰는지 여부. */
     boolean fullRange;
+    /** Base quantizer index. / 기본 양자화 번호. */
+    int baseQuantizer;
+    /** Luma DC quantizer delta. / 휘도 DC 양자화 변화량. */
+    int lumaDc;
+    /** Chroma DC quantizer delta. / 색차 DC 양자화 변화량. */
+    int chromaDc;
+    /** Chroma AC quantizer delta. / 색차 AC 양자화 변화량. */
+    int chromaAc;
     /** Whether the interpolation filter is selected for each block. / 블록마다 보간 필터를 선택하는지 여부. */
     boolean switchableFilter;
     /** Whether motion vectors may use high-precision fractions. / 움직임 벡터에 고정밀 소수부를 허용하는지 여부. */
@@ -122,7 +130,7 @@ final class Vp9FrameHeader {
         }
         bits.read(2);
         header.filterLevel = loopFilter(bits);
-        header.lossless = quantization(bits);
+        header.quantization(bits);
         header.segmented = segmentation(bits);
         int tileCount = tileCount(bits, header.size.width);
         int headerLength = bits.read(16);
@@ -261,17 +269,14 @@ final class Vp9FrameHeader {
 
     /** Reads the base quantizer and optional quantizer deltas. / 기본 양자화와 선택적 양자화 변화량을 읽는다.
      * @param bits header reader / 헤더 판독기
-     * @return true if the base quantizer and deltas are zero / 기본 양자화와 변화량이 0이면 true
      * @throws MediaException if fields are truncated / 필드가 잘렸으면
      */
-    private static boolean quantization(Vp9Bits bits) throws MediaException {
-        boolean zero = bits.read(8) == 0;
-        for (int i = 0; i < 3; i++) { // Y DC, UV DC, UV AC 변화량을 읽는다.
-            if (bits.flag()) {
-                zero &= bits.signed(4) == 0;
-            }
-        }
-        return zero;
+    private void quantization(Vp9Bits bits) throws MediaException {
+        baseQuantizer = bits.read(8);
+        lumaDc = bits.flag() ? bits.signed(4) : 0;
+        chromaDc = bits.flag() ? bits.signed(4) : 0;
+        chromaAc = bits.flag() ? bits.signed(4) : 0;
+        lossless = baseQuantizer == 0 && lumaDc == 0 && chromaDc == 0 && chromaAc == 0;
     }
 
     /** Reads segmentation map probabilities and feature values. / 세그먼트 맵 확률과 특성 값을 읽는다.

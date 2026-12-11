@@ -330,20 +330,36 @@ public final class Vp9PacketTest {
      * @throws Exception if the samples differ / 표본이 다르면
      */
     public void testLosslessIntraPixels() throws Exception {
-        byte[] data = fixture("vp9-lossless.webm");
-        byte[] expected = fixture("vp9-lossless.yuv");
+        checkIntraPixels("vp9-lossless", true);
+    }
+
+    /** Compares unfiltered lossy intra samples with libvpx. / 필터를 끈 손실 인트라 표본을 libvpx와 비교한다.
+     * @throws Exception if reconstruction differs / 화면 복원 결과가 다르면
+     */
+    public void testLossyIntraPixels() throws Exception {
+        checkIntraPixels("vp9-unfiltered-keys", false);
+    }
+
+    /** Compares two independently reconstructed key frames in a WebM fixture. / WebM 시험 자료의 키 프레임 두 개를 독립 복호 결과와 비교한다.
+     * @param name basename of the WebM and YUV fixtures / WebM 및 YUV 시험 자료의 기본 이름
+     * @param lossless whether the frames use reversible transforms / 프레임의 가역 변환 사용 여부
+     * @throws Exception if the samples differ / 표본이 다르면
+     */
+    private static void checkIntraPixels(String name, boolean lossless) throws Exception {
+        byte[] data = fixture(name + ".webm");
+        byte[] expected = fixture(name + ".yuv");
         WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(data), 2).getTracks().get(0);
         int offset = 0;
-        Check.equal(2, track.getFrameCount(), "two lossless key frames");
+        Check.equal(2, track.getFrameCount(), "two key frames");
         for (int i = 0; i < 2; i++) { // 키 프레임마다 새 확률과 경계로 화면을 복원한다.
             byte[] packet = payload(data, track, i);
             Vp9FrameHeader frame = header(packet, new Vp9FrameHeader.Size[8]);
-            Check.isTrue(frame.lossless && frame.key, "lossless key frame");
+            Check.isTrue(frame.lossless == lossless && frame.key && frame.filterLevel == 0, "unfiltered key frame");
             Vp9CompressedHeader compressed = Vp9CompressedHeader.parse(packet, frame, Vp9DefaultProbabilities.newContext());
-            Vp9LosslessFrame decoded = Vp9LosslessFrame.decode(packet, frame, compressed);
+            Vp9IntraFrame decoded = Vp9IntraFrame.decode(packet, frame, compressed);
             for (int plane = 0; plane < 3; plane++) { // 휘도와 색차 표본을 원본 순서로 대조한다.
-                int width = plane == 0 ? 48 : 24;
-                int height = plane == 0 ? 32 : 16;
+                int width = plane == 0 ? frame.size.width : (frame.size.width + 1) / 2;
+                int height = plane == 0 ? frame.size.height : (frame.size.height + 1) / 2;
                 for (int y = 0; y < height; y++) { // 각 평면의 실제 높이까지만 비교한다.
                     for (int x = 0; x < width; x++) { // 행 간격을 적용해 패딩 밖의 표본만 비교한다.
                         byte actual = decoded.samples[plane][y * decoded.strides[plane] + x];

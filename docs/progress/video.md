@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P34-02-c3-b VP9 손실 인트라 역변환 (2026-12-11)
+
+`Vp9IntraFrame`은 `Vp9Quantizers`와 `Vp9InverseTransform`을 사용해 §8.6–8.7의 Profile 0 손실 인트라 표본을 복원한다. 규격의 8비트 DC·AC 양자화 표는 Java 6의 `vp9probgen`으로 추출했다. 복원 경로는 4·8·16·32점 역 DCT와 4·8·16점 역 ADST, 무손실 4점 WHT를 적용한다. 프레임 오른쪽·아래쪽의 부분 슈퍼블록도 변환 영역을 할당한다.
+
+`vp9-unfiltered-keys.webm`은 `vp9-seek.webm`의 키 패킷 두 개를 골라 그 비압축 헤더의 6비트 루프 필터 강도만 0으로 바꾸고 WebM으로 다시 담은 입력이다. libvpx-vp9의 YUV420p 출력은 `ffmpeg -c:v libvpx-vp9 -i vp9-unfiltered-keys.webm -fps_mode passthrough -pix_fmt yuv420p -f rawvideo vp9-unfiltered-keys.yuv`로 만들었다. JRE 6u45 집중 시험 15건에서 손실 출력 9,216표본과 기존 무손실 4,608표본이 각각 일치했다. 루프 필터 구현이 끝날 때까지 손실 프레임의 복원은 시험에서 확인한다.
+
 ## P34-03-b1 VP9 무손실 키 프레임 WebM의 Swing 재생 (2026-12-11)
 
 비디오 공급자는 첫 지원 WebM 영상 트랙에서 AV1 또는 VP9를 선택한다. VP9는 전체 패킷 헤더를 먼저 확인하고 단일 타일의 무손실 독립 키 프레임만 받은 후 재생한다. 행렬은 BT.601과 BT.709를 사용하고 색차는 4:2:0 표본 위치에 맞춰 확대한다. 손실·인터·세그먼트·참조 화면 표시·루프 필터·슈퍼프레임은 이 재생 범위에 들어 있지 않다. VP9 코덱 문자열로 무손실 부호화를 판정할 수 없어 `canPlayType()`는 `maybe`다.
