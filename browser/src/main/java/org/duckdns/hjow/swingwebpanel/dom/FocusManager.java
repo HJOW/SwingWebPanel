@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 
 /**
  * The focus of a document (HTML Standard, "focus"): which elements can have the focus, the order of the Tab key, moving the focus
@@ -93,7 +94,8 @@ public final class FocusManager {
         if (("a".equals(name) || "area".equals(name)) && e.hasAttribute("href")) {
             return true;
         }
-        if (control || "iframe".equals(name) || "summary".equals(name) || e.hasAudioControls() || e.hasVideoControls()) {
+        if (control || "iframe".equals(name) || ("summary".equals(name) && DetailsSummary.owner(e) != null)
+                || e.hasAudioControls() || e.hasVideoControls()) {
             return true;
         }
         // 편집 호스트(바깥쪽 것)는 포커스를 가진다. 편집 호스트 안의 contenteditable 요소는 따로 포커스를 가지지 않는다.

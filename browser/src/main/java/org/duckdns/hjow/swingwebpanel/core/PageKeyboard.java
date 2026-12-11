@@ -4,6 +4,7 @@ import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import java.util.Set;
 import javax.swing.JComponent;
@@ -13,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
 import org.duckdns.hjow.swingwebpanel.dom.KeyboardEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 
 /**
@@ -145,6 +147,9 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
      * 입력 중인 키의 keydown 이 취소되었으면 true. 입력한 글자는 keypress 도 입력도 만들지 않는다. 문서 큐에서만 쓴다.
      */
     private boolean typedSuppressed;
+
+    /** The summary with an accepted Space keydown, owned by the document queue. / 취소되지 않은 Space keydown의 summary. 문서 큐에서만 사용한다. */
+    private WeakReference<Element> summarySpace;
 
     /**
      * Changes the page zoom for the zoom keys, or null.
@@ -423,6 +428,9 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         session.submitDocumentTask(new Runnable() {
             /** Sends the events on the document queue. / 문서 큐에서 이벤트를 보낸다. */
             public void run() {
+                if (!gained) {
+                    summarySpace = null;
+                }
                 Document doc = topDocument(snapshot);
                 if (doc == null) {
                     return;
@@ -636,13 +644,24 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
                 event.setModifiers(key.has(KeyEvent.CTRL_DOWN_MASK), key.has(KeyEvent.SHIFT_DOWN_MASK), key.has(KeyEvent.ALT_DOWN_MASK),
                         key.has(KeyEvent.META_DOWN_MASK));
                 boolean allowed = PageInput.fire(snapshot, target, event, key.clipboard != null);
+                boolean space = " ".equals(key.key);
                 if ("keydown".equals(type)) {
                     typedSuppressed = !allowed;
+                    // 새 스페이스 입력이 취소되거나 대상이 달라져도 앞의 요약 누름을 이어 쓰지 않는다.
+                    if (space && !key.repeat) {
+                        summarySpace = null;
+                    }
                 } else if ("keyup".equals(type)) {
                     typedSuppressed = false;
                 }
-                if (allowed && defaultOk && session.getSnapshot() == snapshot) {
-                    defaultAction(snapshot, doc, target, type, key);
+                try {
+                    if (allowed && defaultOk && session.getSnapshot() == snapshot) {
+                        defaultAction(snapshot, doc, target, type, key);
+                    }
+                } finally {
+                    if (space && "keyup".equals(type)) {
+                        summarySpace = null;
+                    }
                 }
             }
         });
@@ -686,6 +705,27 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
                 if (editing.keyDown(snapshot, doc, target, key.key, key.keyCode, ctrl, shift, key.has(KeyEvent.ALT_DOWN_MASK), key.has(KeyEvent.META_DOWN_MASK))) {
                     return;
                 }
+            }
+        }
+        // 첫 summary만 기본 키 동작을 가진다. Enter는 누를 때, Space는 같은 요소에서 뗄 때 클릭한다.
+        if (plain && !key.composing && FocusManager.getFocused(doc) == target && DetailsSummary.owner(target) != null) {
+            if ("keydown".equals(type) && "Enter".equals(key.key)) {
+                typedSuppressed = true;
+                if (!key.repeat) {
+                    input.clickElement(snapshot, target);
+                }
+                return;
+            }
+            if (" ".equals(key.key)) {
+                if ("keydown".equals(type)) {
+                    typedSuppressed = true;
+                    if (!key.repeat) {
+                        summarySpace = new WeakReference<Element>(target);
+                    }
+                } else if ("keyup".equals(type) && summarySpace != null && summarySpace.get() == target) {
+                    input.clickElement(snapshot, target);
+                }
+                return;
             }
         }
         if ("keydown".equals(type) && "Tab".equals(key.key) && plain) {

@@ -130,42 +130,13 @@ final class FormActivation {
                     || !"summary".equals(((Element) n).getLocalName())) {
                 continue;
             }
-            Node parent = n.getParentNode();
-            if (!(parent instanceof Element) || !"details".equals(((Element) parent).getLocalName())
-                    || !org.duckdns.hjow.swingwebpanel.dom.Namespaces.HTML.equals(((Element) parent).getNamespaceURI())) {
-                return;
-            }
             // 첫 summary 자식이 아니거나 안에 상호작용 콘텐츠가 있으면 토글하지 않는다.
-            if (firstSummary((Element) parent) != n || insideInteractiveContent(target, n)) {
-                return;
-            }
-            Element details = (Element) parent;
-            if (details.hasAttribute("open")) {
-                details.removeAttribute("open");
-            } else {
-                details.setAttribute("open", "");
+            Element details = DetailsSummary.owner((Element) n);
+            if (details != null && !insideInteractiveContent(target, n)) {
+                DetailsSummary.toggle(details);
             }
             return;
         }
-    }
-
-    /**
-     * Returns the first <code>summary</code> child element of a <code>details</code> element.
-     * <p>
-     * <code>details</code> 요소의 첫 <code>summary</code> 자식 요소를 반환한다.
-     *
-     * @param details the details element / details 요소
-     * @return the summary or null / summary 또는 null
-     */
-    private static Node firstSummary(Element details) {
-        // 자식 중 첫 HTML summary 요소를 찾는다.
-        for (Node c = details.getFirstChild(); c != null; c = c.getNextSibling()) {
-            if (c instanceof Element && org.duckdns.hjow.swingwebpanel.dom.Namespaces.HTML.equals(((Element) c).getNamespaceURI())
-                    && "summary".equals(((Element) c).getLocalName())) {
-                return c;
-            }
-        }
-        return null;
     }
 
     /**

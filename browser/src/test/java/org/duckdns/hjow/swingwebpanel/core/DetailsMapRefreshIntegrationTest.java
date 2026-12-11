@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Graphics2D;
+import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -320,6 +322,93 @@ public class DetailsMapRefreshIntegrationTest {
         Thread.sleep(300);
         Check.equal("3:true:false", session("toggle"), "no toggle for a change of the value of open");
         Check.isFalse(regionHas(150, 11, 270, 60, 0xFF0000), "the text of a closed details is hidden");
+    }
+
+    /** Tests keyboard activation and cancellation for the first author summary. / 첫 작성자 요약의 키 활성화와 취소를 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAuthorSummaryKeyboardAndCancellation() throws Exception {
+        server.routeFixed("/details-key", TestHttpServer.Response.html("<!doctype html><body><details id=d>"
+                + "<summary id=s style='height:20px;background:#00ff00'>first</summary>"
+                + "<summary id=later>second</summary><p>content</p></details>"
+                + "<script>var d=document.getElementById('d'),s=document.getElementById('s'),later=document.getElementById('later');"
+                + "var cancelKey=false,cancelClick=false; s.onkeydown=function(e){if(cancelKey)e.preventDefault();};"
+                + "s.onclick=function(e){if(cancelClick)e.preventDefault();};sessionStorage.setItem('ready','1');</script>"));
+        panel.setPage(server.url("/details-key"));
+        await(server.url("/details-key"));
+        awaitSession("ready", "1");
+        awaitPixel(240, 14, 0x00FF00, "the focus candidate is displayed");
+        final BrowserSession state = session(panel);
+        sendKey(KeyEvent.KEY_PRESSED, KeyEvent.VK_TAB, '\t');
+        sendKey(KeyEvent.KEY_RELEASED, KeyEvent.VK_TAB, '\t');
+        Check.equal("s", evaluate(state, "document.activeElement.id"), "Tab focuses the first summary");
+        sendKey(KeyEvent.KEY_PRESSED, KeyEvent.VK_ENTER, '\n');
+        sendKey(KeyEvent.KEY_RELEASED, KeyEvent.VK_ENTER, '\n');
+        Check.equal("true", evaluate(state, "String(d.open)"), "Enter opened the focused summary");
+        Check.equal("s", evaluate(state, "later.focus();document.activeElement.id"), "the second summary is ordinary content");
+        sendKey(KeyEvent.KEY_PRESSED, KeyEvent.VK_SPACE, ' ');
+        Check.equal("true", evaluate(state, "String(d.open)"), "space waits for keyup");
+        sendKey(KeyEvent.KEY_RELEASED, KeyEvent.VK_SPACE, ' ');
+        Check.equal("false", evaluate(state, "String(d.open)"), "space release closed the summary");
+        evaluate(state, "cancelKey=true");
+        sendKey(KeyEvent.KEY_PRESSED, KeyEvent.VK_SPACE, ' ');
+        sendKey(KeyEvent.KEY_RELEASED, KeyEvent.VK_SPACE, ' ');
+        Check.equal("false", evaluate(state, "String(d.open)"), "cancelling keydown prevents a click at keyup");
+        evaluate(state, "cancelKey=false;cancelClick=true");
+        sendKey(KeyEvent.KEY_PRESSED, KeyEvent.VK_ENTER, '\n');
+        sendKey(KeyEvent.KEY_RELEASED, KeyEvent.VK_ENTER, '\n');
+        Check.equal("false", evaluate(state, "String(d.open)"), "the synthesized click is cancelable");
+        evaluate(state, "d.open=true; later.tabIndex=0; later.focus()");
+        Check.equal("later", evaluate(state, "document.activeElement.id"), "explicit tabindex can focus a later summary");
+        sendKey(KeyEvent.KEY_PRESSED, KeyEvent.VK_ENTER, '\n');
+        sendKey(KeyEvent.KEY_RELEASED, KeyEvent.VK_ENTER, '\n');
+        Check.equal("true", evaluate(state, "String(d.open)"), "the later summary has no toggle action");
+    }
+
+    /** Verifies that a nested link and button keep their own pointer activation. / 하위 링크와 단추가 각각 자기 포인터 활성화를 수행하는지 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testInteractiveDescendantsOfSummary() throws Exception {
+        server.routeFixed("/details-actions", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}"
+                + "summary{height:30px;list-style:none;background:#00ff00}a{display:inline-block;width:55px}button{width:55px}</style>"
+                + "<details id=d><summary><a id=a href='/unused'>link</a><button id=b type=button>button</button></summary>body</details>"
+                + "<script>var d=document.getElementById('d');document.getElementById('a').onclick=function(e){"
+                + "sessionStorage.setItem('action','link');e.preventDefault();};document.getElementById('b').onclick=function(){"
+                + "sessionStorage.setItem('action','button')};</script>"));
+        panel.setPage(server.url("/details-actions"));
+        await(server.url("/details-actions"));
+        awaitPixel(150, 10, 0x00FF00, "summary painted");
+        click(10, 10);
+        awaitSession("action", "link");
+        Check.equal("false", evaluate(session(panel), "String(d.open)"), "clicking the link leaves details closed");
+        click(70, 10);
+        awaitSession("action", "button");
+        Check.equal("false", evaluate(session(panel), "String(d.open)"), "clicking the button leaves details closed");
+        click(150, 10);
+        Check.equal("true", evaluate(session(panel), "String(d.open)"), "clicking the summary itself opens it");
+        Check.equal(0, server.count("/unused"), "default link navigation was canceled");
+    }
+
+    /** Sends a headless Swing keyboard event using the component's listener. / 컴포넌트 리스너로 헤드리스 Swing 키 이벤트를 보낸다.
+     * @param type key event ID / 키 이벤트 ID
+     * @param code virtual key code / 가상 키 코드
+     * @param character key character / 키 문자
+     * @throws Exception on EDT failure / EDT 실패 시 */
+    private void sendKey(final int type, final int code, final char character) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Delivers the event with an EDT origin. / 이벤트를 EDT에서 전달한다. */
+            public void run() {
+                KeyEvent event = new KeyEvent(panel, type, System.currentTimeMillis(), 0, code, character);
+                // OS 창 포커스 없이도 평소 키 리스너의 진입점을 호출한다.
+                for (KeyListener listener : panel.getKeyListeners()) {
+                    if (listener instanceof PageKeyboard) {
+                        if (type == KeyEvent.KEY_PRESSED) {
+                            listener.keyPressed(event);
+                        } else {
+                            listener.keyReleased(event);
+                        }
+                    }
+                }
+            }
+        });
     }
 
     /**
