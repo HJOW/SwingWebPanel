@@ -104,6 +104,24 @@ public class Document extends Node {
      */
     Element focusedElement;
 
+    /** Presentation callback for focus changes. / 포커스 변경을 표시 계층에 전달하는 콜백. */
+    private Runnable focusListener;
+
+    /** Sets the internal callback that synchronizes presentation state with DOM focus. / DOM 포커스를 표시 상태와 맞추는 내부 콜백을 지정한다.
+     * @param listener callback or null to detach / 콜백 또는 분리할 때 null */
+    public void setFocusListener(Runnable listener) {
+        focusListener = listener;
+    }
+
+    /** Updates focus and invalidates computed focus-dependent styles before dispatch. / 포커스를 갱신하고 이벤트 전달 전 포커스 의존 스타일을 무효화한다.
+     * @param focus the new focused element, or null / 새로 포커스된 요소 또는 null */
+    void updateFocus(Element focus) {
+        focusedElement = focus;
+        if (focusListener != null) {
+            focusListener.run();
+        }
+    }
+
     /**
      * Tells whether the window of this document has the focus; the focus events of elements are only sent while it has.
      * <p>

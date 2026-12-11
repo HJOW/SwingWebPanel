@@ -7,6 +7,7 @@ import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.dom.Attr;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
@@ -303,17 +304,18 @@ public final class SelectorMatcher {
             }
         }
         List<SimpleSelector> qualifiers = c.getSlotQualifiers();
-        return qualifiers.isEmpty() || DetailsSummary.isDetails(e) && matchesSlotSimples(qualifiers, e);
+        return qualifiers.isEmpty() || DetailsSummary.isDetails(e) && matchesSlotSimples(qualifiers, e, ctx);
     }
 
     /** Tests simple selectors against the internal HTML slot with inherited language and direction. / 상속한 언어와 방향을 쓰는 내부 HTML 슬롯에 단순 선택자를 맞춘다.
      * @param selectors the selectors for the slot / 슬롯의 선택자
      * @param host the originating details element / 기원 details 요소
+     * @param ctx matching context / 매칭 컨텍스트
      * @return whether all selectors match the slot / 슬롯과 모든 선택자가 일치하는지 여부 */
-    private static boolean matchesSlotSimples(List<SimpleSelector> selectors, Element host) {
+    private static boolean matchesSlotSimples(List<SimpleSelector> selectors, Element host, MatchContext ctx) {
         // 각 선택자는 호스트 태그가 아닌 내부 slot을 대상으로 검사한다.
         for (SimpleSelector selector : selectors) {
-            if (!matchesSlotSimple(selector, host)) {
+            if (!matchesSlotSimple(selector, host, ctx)) {
                 return false;
             }
         }
@@ -323,8 +325,9 @@ public final class SelectorMatcher {
     /** Tests a simple selector on the inaccessible slot. / 직접 접근할 수 없는 슬롯에 단순 선택자 하나를 맞춘다.
      * @param s selector on the slot / 슬롯의 선택자
      * @param host the originating details element / 기원 details 요소
+     * @param ctx matching context / 매칭 컨텍스트
      * @return whether the selector matches / 선택자가 일치하는지 여부 */
-    private static boolean matchesSlotSimple(SimpleSelector s, Element host) {
+    private static boolean matchesSlotSimple(SimpleSelector s, Element host, MatchContext ctx) {
         if (s.getKind() == SimpleSelector.TYPE || s.getKind() == SimpleSelector.UNIVERSAL) {
             String name = inHtmlDocument(host) ? Namespaces.asciiLower(s.getName()) : s.getName();
             return (s.isNamespaceAny() || Namespaces.HTML.equals(s.getNamespace()))
@@ -344,11 +347,19 @@ public final class SelectorMatcher {
             return !HtmlStates.isReadWrite(host);
         case PseudoClasses.READ_WRITE:
             return HtmlStates.isReadWrite(host);
+        case PseudoClasses.HOVER:
+        case PseudoClasses.ACTIVE:
+            ctx.markDynamic();
+            ElementState state = ctx.getState();
+            return state instanceof SimpleElementState && ((SimpleElementState) state).matchesDetailsPointer(host, s.getPseudoId());
+        case PseudoClasses.FOCUS_WITHIN:
+            ctx.markDynamic();
+            return DetailsSummary.containsContent(host, FocusManager.getFocused(host.getOwnerDocument()));
         case PseudoClasses.NOT:
-            return !matchesSlotList(s.getList(), host);
+            return !matchesSlotList(s.getList(), host, ctx);
         case PseudoClasses.IS:
         case PseudoClasses.WHERE:
-            return matchesSlotList(s.getList(), host);
+            return matchesSlotList(s.getList(), host, ctx);
         default:
             // 요소 기반 의사 요소에서는 구조 및 범위 의사 클래스가 일치하지 않는다.
             return false;
@@ -358,11 +369,12 @@ public final class SelectorMatcher {
     /** Tests a logical pseudo-class argument whose subject is the slot. / 대상이 슬롯인 논리 의사 클래스의 인수 목록을 검사한다.
      * @param list selector alternatives / 선택자 후보
      * @param host the originating details element / 기원 details 요소
+     * @param ctx matching context / 매칭 컨텍스트
      * @return whether an alternative matches / 일치하는 후보가 있는지 여부 */
-    private static boolean matchesSlotList(SelectorList list, Element host) {
+    private static boolean matchesSlotList(SelectorList list, Element host, MatchContext ctx) {
         // 내부 슬롯에는 선택 가능한 부모 요소가 없으므로 한 복합 선택자만 연결 없이 검사한다.
         for (ComplexSelector alternative : list.getSelectors()) {
-            if (alternative.getCompounds().size() == 1 && matchesSlotSimples(alternative.getCompounds().get(0).getSimples(), host)) {
+            if (alternative.getCompounds().size() == 1 && matchesSlotSimples(alternative.getCompounds().get(0).getSimples(), host, ctx)) {
                 return true;
             }
         }

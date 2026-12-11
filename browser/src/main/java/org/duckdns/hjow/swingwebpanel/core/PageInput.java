@@ -67,6 +67,8 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     private volatile Pointer lastPointer;
     /** The element under the pointer for mouseover, mouseout, mouseenter and mouseleave; used on the document queue only. / mouseover, mouseout, mouseenter, mouseleave 를 위한 포인터 아래의 요소. 문서 큐에서만 쓴다. */
     private Element overElement;
+    /** Owner of an explicitly hit content slot under the pointer. / 포인터 아래에서 직접 히트한 내용 슬롯의 소유자. */
+    private Element overDetailsSlot;
     /** The page that {@link #overElement} belongs to. / {@link #overElement} 가 속한 페이지. */
     private PageSnapshot overSnapshot;
     /** The state of the mouse pointer that the scripts of the pages share (buttons, active document, pointer capture). / 페이지의 스크립트가 공유하는 마우스 포인터 상태(버튼, 활성 문서, 포인터 캡처). */
@@ -81,6 +83,8 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     private int downButtons;
     /** The element on which a button went down and has not come up yet (for <code>:active</code>); used on the document queue only. / 버튼이 눌린 채 아직 떼지 않은 요소(<code>:active</code> 용). 문서 큐에서만 쓴다. */
     private Element pressedElement;
+    /** Owner of the content slot at the button press. / 버튼을 누른 자리의 내용 슬롯 소유자. */
+    private Element pressedDetailsSlot;
 
     /** The backdrop of a just-dismissed modal still owns the click of that gesture. / 방금 닫힌 모달 배경막이 같은 조작의 클릭 대상을 유지한다. */
     private WeakReference<Element> dismissedBackdrop;
@@ -765,8 +769,8 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             return;
         }
         org.duckdns.hjow.swingwebpanel.css.selector.SimpleElementState state = presentation.elementState();
-        state.setHover(hover);
-        state.setActive(active);
+        state.setHover(hover, hover == null ? null : overDetailsSlot);
+        state.setActive(active, active == null ? null : pressedDetailsSlot);
         state.setFocus(page.getDocument() == null ? null : org.duckdns.hjow.swingwebpanel.dom.FocusManager.getFocused(page.getDocument()));
         presentation.elementStateChanged();
     }
@@ -1330,6 +1334,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                     // 끌어다 놓기가 도는 동안의 뗌은 끌기를 끝낸다(mouseup 도 click 도 보내지 않는다). 포인터는 끌기가 시작될 때 이미 취소되었다.
                     if (pointer.button == MouseEvent.BUTTON1 && dragDrop.released(snapshot, page, pointer)) {
                         pressedElement = null;
+                        pressedDetailsSlot = null;
                         preventMouse = false;
                         applyElementState(snapshot, overElement, null);
                         selection.released();
@@ -1379,6 +1384,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 }
                 if ("mousedown".equals(type)) {
                     pressedElement = target;
+                    pressedDetailsSlot = target == hitTarget && target != null ? loc.hit.getDetailsContentOwner() : null;
                     // 취소되지 않은 mousedown 은 클릭한 곳으로 포커스를 옮긴다: 포커스를 가질 수 있는 가장 가까운 요소로, 없으면 포커스를 거둔다.
                     // 프레임 안을 클릭하면 그 프레임의 문서에서 옮기며, 이후 키보드 입력도 그 문서가 받는다.
                     if (notCancelled && loc.doc != null) {
@@ -1410,6 +1416,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 } else if ("mouseup".equals(type)) {
                     mediaDrag = null;
                     pressedElement = null;
+                    pressedDetailsSlot = null;
                     applyElementState(snapshot, overElement, null);
                     if (pointer.button == MouseEvent.BUTTON1) {
                         selection.released();
@@ -1825,6 +1832,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      * @param target   the element that the events go to, or null / 이벤트가 가는 요소. 없으면 null
      */
     private void mouseBoundary(PageSnapshot snapshot, Pointer p, Located hit, Element target) {
+        Element slot = target != null && hit.hit.getElement() == target ? hit.hit.getDetailsContentOwner() : null;
         if (target != overElement) {
             Element old = overSnapshot == snapshot ? overElement : null;
             if (old != null) {
@@ -1835,6 +1843,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 }
             }
             overElement = target;
+            overDetailsSlot = slot;
             overSnapshot = snapshot;
             applyElementState(snapshot, target, pressedElement);
             if (target != null) {
@@ -1849,6 +1858,11 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                     fire(snapshot, entered.get(i), mouseEvent("mouseenter", p, hit, old, false, false, 0, 0));
                 }
             }
+        } else if (slot != overDetailsSlot) {
+            // DOM 대상이 같은 채 호스트에서 슬롯으로 옮겨도 CSS의 호버만 갱신한다.
+            overDetailsSlot = slot;
+            overSnapshot = snapshot;
+            applyElementState(snapshot, target, pressedElement);
         }
     }
 
@@ -1902,6 +1916,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 Element old = overElement;
                 PageSnapshot snapshot = overSnapshot;
                 overElement = null;
+                overDetailsSlot = null;
                 overSnapshot = null;
                 if (snapshot != null && current(snapshot)) {
                     applyElementState(snapshot, null, pressedElement);

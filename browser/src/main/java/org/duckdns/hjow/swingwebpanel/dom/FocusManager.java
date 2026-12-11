@@ -194,7 +194,7 @@ public final class FocusManager {
         if (old == target) {
             return false;
         }
-        doc.focusedElement = target;
+        doc.updateFocus(target);
         if (windowHasFocus) {
             if (old != null) {
                 send(old, "blur", false, target);
@@ -220,7 +220,7 @@ public final class FocusManager {
         if (getFocused(doc) != e) {
             return false;
         }
-        doc.focusedElement = null;
+        doc.updateFocus(null);
         if (windowHasFocus) {
             send(e, "blur", false, null);
             send(e, "focusout", true, null);

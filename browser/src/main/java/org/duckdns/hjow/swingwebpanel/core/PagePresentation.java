@@ -28,6 +28,7 @@ import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomMutationListener;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormHost;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
@@ -108,6 +109,13 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         this.document = document;
         embedderPolicy = context.crossOriginPolicy.getEmbedder();
         resources = new PageResources(fetcher, cookies, document.getOriginUrl(), context, workers, this);
+        document.setFocusListener(new Runnable() {
+            /** Synchronizes focus styles for focus changes from any DOM entry point. / 모든 DOM 진입점에서 바뀐 포커스 스타일을 동기화한다. */
+            public void run() {
+                elementState.setFocus(FocusManager.getFocused(PagePresentation.this.document));
+                elementStateChanged();
+            }
+        });
         fonts = new WebFontSet(new WebFontSet.TimedLoader() {
             /**
              * Tells when the request of a web font started and when its bytes arrived (for <code>font-display</code>).
@@ -1043,6 +1051,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     /** Drops observers under the same lock as rendering. / 렌더링과 같은 잠금 아래 관찰자를 제거한다. */
     private synchronized void release() {
         document.removeMutationListener(this);
+        document.setFocusListener(null);
         if (css != null) {
             css.dispose();
         }

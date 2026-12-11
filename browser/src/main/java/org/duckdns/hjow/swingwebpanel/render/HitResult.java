@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.render;
 
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 
 /**
@@ -97,6 +98,20 @@ public final class HitResult {
             }
         }
         return false;
+    }
+
+    /** Finds the innermost details content slot in this hit's box ancestry. / 이 히트의 상자 조상에서 가장 안쪽 details 내용 슬롯을 찾는다.
+     * @return originating details element or null / 기원 details 요소 또는 null */
+    public Element getDetailsContentOwner() {
+        // 내용 슬롯의 상자 또는 슬롯의 생성 자식을 만날 때까지 상자 조상을 따라간다.
+        for (LayoutBox ancestor = box; ancestor != null; ancestor = ancestor.getParent()) {
+            String pseudo = ancestor.getPseudo();
+            if ((DetailsSummary.CONTENT_PSEUDO.equals(pseudo) || DetailsSummary.isContentChildPseudo(pseudo))
+                    && ancestor.getNode() instanceof Element) {
+                return (Element) ancestor.getNode();
+            }
+        }
+        return null;
     }
 
     /**

@@ -62,6 +62,20 @@ public final class DetailsSummary {
                 && (!(child instanceof Element) || !is((Element) child, "summary") || first(parent) != child);
     }
 
+    /** Checks whether a DOM descendant is assigned to the content rather than the summary. / DOM 자손이 요약 대신 내용 슬롯에 속하는지 확인한다.
+     * @param details originating details element / 기원 details 요소
+     * @param descendant possible content descendant or null / 내용 자손 후보 또는 null
+     * @return whether the descendant is assigned to the content slot / 자손이 내용 슬롯에 할당되는지 여부 */
+    public static boolean containsContent(Element details, Element descendant) {
+        // 호스트 바로 아래로 올라가 첫 요약인지 검사한다.
+        for (Element child = descendant; child != null && child != details; child = child.getParentElement()) {
+            if (child.getParentElement() == details) {
+                return isContentChild(child, details);
+            }
+        }
+        return false;
+    }
+
     /** Checks for a supported sub-pseudo-element of the slot. / 슬롯에서 지원하는 하위 의사 요소인지 검사한다.
      * @param name pseudo-element name without leading colons / 앞의 콜론을 뺀 의사 요소 이름
      * @return whether the pseudo is a child of the content slot / 내용 슬롯의 자식인지 여부 */

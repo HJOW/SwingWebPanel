@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.css.selector;
 
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 
 /**
  * A small mutable {@link ElementState}: the host sets which element is hovered, active, focused and which one is the fragment target. It
@@ -16,8 +17,14 @@ public final class SimpleElementState implements ElementState {
     /** Hovered element. / 마우스가 올라간 요소. */
     private volatile Element hover;
 
+    /** Innermost content pseudo-element under the pointer, by owner. / 포인터 아래 가장 안쪽 내용 의사 요소의 소유자. */
+    private volatile Element hoverSlot;
+
     /** Active element. / 활성 요소. */
     private volatile Element active;
+
+    /** Innermost content pseudo-element under the pressed pointer, by owner. / 누른 포인터 아래 가장 안쪽 내용 의사 요소의 소유자. */
+    private volatile Element activeSlot;
 
     /** Focused element. / 포커스를 가진 요소. */
     private volatile Element focus;
@@ -36,7 +43,15 @@ public final class SimpleElementState implements ElementState {
      * @param e element or null / 요소 또는 null
      */
     public void setHover(Element e) {
+        setHover(e, null);
+    }
+
+    /** Records the hovered element and its explicit content slot hit. / 호버 요소와 실제 내용 슬롯 히트를 기록한다.
+     * @param e DOM target or null / DOM 대상 또는 null
+     * @param slotOwner owner of the hit content pseudo box or null / 히트한 내용 의사 상자의 소유자 또는 null */
+    public void setHover(Element e, Element slotOwner) {
         hover = e;
+        hoverSlot = slotOwner;
     }
 
     /**
@@ -47,7 +62,25 @@ public final class SimpleElementState implements ElementState {
      * @param e element or null / 요소 또는 null
      */
     public void setActive(Element e) {
+        setActive(e, null);
+    }
+
+    /** Records the pressed element and its explicit content slot hit. / 눌린 요소와 실제 내용 슬롯 히트를 기록한다.
+     * @param e DOM target or null / DOM 대상 또는 null
+     * @param slotOwner owner of the hit content pseudo box or null / 히트한 내용 의사 상자의 소유자 또는 null */
+    public void setActive(Element e, Element slotOwner) {
         active = e;
+        activeSlot = slotOwner;
+    }
+
+    /** Checks pointer state on the slot itself or one of its assigned descendants. / 슬롯 자체 또는 슬롯에 할당된 자손의 포인터 상태를 확인한다.
+     * @param host originating details element / 기원 details 요소
+     * @param id hover or active pseudo-class / 호버 또는 활성 의사 클래스
+     * @return whether the pointer state matches the content slot / 포인터 상태가 내용 슬롯에 일치하는지 여부 */
+    public boolean matchesDetailsPointer(Element host, int id) {
+        Element slot = id == PseudoClasses.HOVER ? hoverSlot : activeSlot;
+        Element element = id == PseudoClasses.HOVER ? hover : active;
+        return slot == host || DetailsSummary.containsContent(host, slot == null ? element : slot);
     }
 
     /**

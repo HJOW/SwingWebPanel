@@ -285,6 +285,23 @@ public class DetailsMapRefreshIntegrationTest {
         });
     }
 
+    /** Sends a mouse event without sending the rest of a click sequence. / 나머지 클릭 동작 없이 마우스 이벤트 하나를 보낸다.
+     * @param type AWT event type / AWT 이벤트 종류
+     * @param x horizontal coordinate / 가로 좌표
+     * @param y vertical coordinate / 세로 좌표
+     * @throws Exception if the EDT fails / EDT 실패 시 */
+    private void sendMouse(final int type, final int x, final int y) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Dispatches the event on the EDT. / EDT에서 이벤트를 전달한다. */
+            public void run() {
+                boolean move = type == MouseEvent.MOUSE_MOVED;
+                int modifiers = type == MouseEvent.MOUSE_PRESSED ? MouseEvent.BUTTON1_MASK : 0;
+                panel.dispatchEvent(new MouseEvent(panel, type, System.currentTimeMillis(), modifiers, x, y, move ? 0 : 1, false,
+                        move ? MouseEvent.NOBUTTON : MouseEvent.BUTTON1));
+            }
+        });
+    }
+
     /**
      * A closed <code>details</code> shows only its first summary; a click on the summary opens it and fires <code>toggle</code>; a script that
      * closes it fires <code>toggle</code> again; text content of the closed element is hidden too.
@@ -439,6 +456,43 @@ public class DetailsMapRefreshIntegrationTest {
         awaitPixel(10, 30, 0x0000FF, "the nested before starts the flex row");
         awaitPixel(40, 30, 0xFF0000, "the assigned child takes the second flex place");
         awaitPixel(70, 30, 0x0000FF, "the nested after finishes the flex row");
+    }
+
+    /** Distinguishes the summary, host and content slot for hover, active and focus-within styles.
+     * 호버·활성·내부 포커스 스타일에서 요약, 호스트 및 내용 슬롯을 구분한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDetailsContentPointerAndFocusSelectors() throws Exception {
+        server.routeFixed("/details-state", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}"
+                + "details{width:100px;border:4px solid gray}summary{display:block;height:20px}"
+                + "details::details-content{min-height:16px;padding:4px;background:red}"
+                + "details::details-content:hover{background:blue}details::details-content:focus-within{background:lime}"
+                + "details::details-content:active{background:orange}button{width:20px;height:15px;padding:0}</style>"
+                + "<details id=d><summary id=s>summary</summary><button id=b>B</button></details>"
+                + "<script>var d=document.querySelector('#d'),s=document.querySelector('#s'),b=document.querySelector('#b');</script>"));
+        panel.setPage(server.url("/details-state"));
+        await(server.url("/details-state"));
+        final BrowserSession state = session(panel);
+        awaitPixel(65, 35, 0xFF0000, "closed content slot starts with its ordinary background");
+        sendMouse(MouseEvent.MOUSE_MOVED, 70, 16);
+        awaitPixel(65, 35, 0xFF0000, "hovering the summary does not hover the slot");
+        sendMouse(MouseEvent.MOUSE_MOVED, 65, 35);
+        awaitPixel(65, 35, 0x0000FF, "the closed slot itself can be hovered");
+        sendMouse(MouseEvent.MOUSE_MOVED, 1, 35);
+        awaitPixel(65, 35, 0xFF0000, "crossing onto the host border keeps the same DOM target but stops slot hover");
+        sendMouse(MouseEvent.MOUSE_MOVED, 65, 35);
+        awaitPixel(65, 35, 0x0000FF, "pointer returns to the slot before pressing");
+        sendMouse(MouseEvent.MOUSE_PRESSED, 65, 35);
+        awaitPixel(65, 35, 0xFFA500, "press on slot makes it active");
+        sendMouse(MouseEvent.MOUSE_RELEASED, 65, 35);
+        awaitPixel(65, 35, 0x0000FF, "release clears the active state");
+        evaluate(state, "d.open=true;b.focus();");
+        awaitPixel(65, 35, 0x00FF00, "focus on assigned content matches focus-within");
+        evaluate(state, "s.focus();");
+        awaitPixel(65, 35, 0x0000FF, "moving focus to a summary leaves only hover on the slot");
+        sendMouse(MouseEvent.MOUSE_MOVED, 12, 34);
+        awaitPixel(65, 35, 0x0000FF, "hovering a real child also matches the content slot");
+        sendMouse(MouseEvent.MOUSE_MOVED, 70, 16);
+        awaitPixel(65, 35, 0xFF0000, "hover and focus on the summary leave the slot unselected");
     }
 
     /** Tests keyboard activation and cancellation for the first author summary. / 첫 작성자 요약의 키 활성화와 취소를 검증한다.
