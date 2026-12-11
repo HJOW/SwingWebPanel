@@ -393,7 +393,7 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             return;
         }
         paintCanvasBackground(root);
-        PaintWalker.walk(root, this);
+        result.visitPaintOrder(this);
     }
 
     /**

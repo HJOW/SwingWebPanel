@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
+import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -38,6 +39,8 @@ public final class LayoutResult {
     private Map<Node, List<LayoutBox>> beforeTextOverflow;
     /** Number of boxes. 상자 수. */
     private final int count;
+    /** Paint-time transforms of a box's contents, independent of its outer decoration. / 상자 외부 장식과 독립적인 콘텐츠 그리기 변환. */
+    private final Map<LayoutBox, AffineTransform> contentTranslations;
     /** The boxes in painting order, built when the first point is looked up. 그리기 순서의 상자. 처음 점을 찾을 때 만든다. */
     private volatile PaintSequence sequence;
 
@@ -125,6 +128,47 @@ public final class LayoutResult {
         this.byNode = map;
         this.hasTextOverflow = overflow;
         this.count = n;
+        this.contentTranslations = Collections.emptyMap();
+    }
+
+    /** Reuses a layout's immutable boxes and size with a new snapshot of visual positions.
+     * 레이아웃의 불변 상자와 크기를 보존하고 시각 위치 스냅샷만 새로 둔다.
+     * @param layout original layout geometry / 원래 레이아웃 치수
+     * @param translations privately owned visual translations / 독립적으로 소유한 시각 이동 */
+    private LayoutResult(LayoutResult layout, Map<LayoutBox, AffineTransform> translations) {
+        root = layout.root;
+        viewportWidth = layout.viewportWidth;
+        viewportHeight = layout.viewportHeight;
+        contentWidth = layout.contentWidth;
+        contentHeight = layout.contentHeight;
+        byNode = layout.byNode;
+        hasTextOverflow = layout.hasTextOverflow;
+        count = layout.count;
+        styles = layout.styles;
+        contentTranslations = translations;
+    }
+
+    /** Captures paint-time content transforms without changing the original layout or its hit testing.
+     * 원래 레이아웃과 포인터 판정을 바꾸지 않고 콘텐츠 그리기 변환을 복사한다.
+     * @param translations transforms by container box / 컨테이너 상자별 변환
+     * @return geometry shared with a fresh visual snapshot / 치수를 공유하는 새 시각 스냅샷 */
+    public LayoutResult withContentTranslations(Map<LayoutBox, AffineTransform> translations) {
+        if (translations.isEmpty() && contentTranslations.isEmpty()) {
+            return this;
+        }
+        Map<LayoutBox, AffineTransform> copy = new IdentityHashMap<LayoutBox, AffineTransform>();
+        // 호출자가 다음 프레임을 계산할 때 수정해도 그리기와 포인터 판정이 같은 과거 위치를 보도록 값을 복사한다.
+        for (Map.Entry<LayoutBox, AffineTransform> entry : translations.entrySet()) {
+            copy.put(entry.getKey(), new AffineTransform(entry.getValue()));
+        }
+        return new LayoutResult(this, copy);
+    }
+
+    /** Visits the boxes with this result's visual content positions.
+     * 이 결과의 시각 콘텐츠 위치로 상자를 방문한다.
+     * @param visitor receiver of painting operations / 그리기 연산을 받을 방문자 */
+    public void visitPaintOrder(PaintWalker.Visitor visitor) {
+        PaintWalker.walk(root, visitor, contentTranslations);
     }
 
     /**
@@ -343,7 +387,7 @@ public final class LayoutResult {
     private PaintSequence sequence() {
         PaintSequence s = sequence;
         if (s == null) {
-            s = PaintSequence.of(root);
+            s = PaintSequence.of(this);
             sequence = s;
         }
         return s;

@@ -713,6 +713,35 @@ public final class LayoutBox {
         return Math.max(0, height - borderTop - borderBottom - paddingTop - paddingBottom);
     }
 
+    /** Measures the lower and higher edges of painted descendants along a content axis.
+     * 콘텐츠 축에서 그려지는 자손의 작은 경계와 큰 경계를 측정한다.
+     * @param vertical true for the vertical axis / 세로 축이면 true
+     * @return edges relative to the content start, or null for empty content / 내용 시작점 기준 경계. 콘텐츠가 없으면 null */
+    public double[] getChildSpan(boolean vertical) {
+        double origin = vertical ? getContentY() : getContentX();
+        double lower = Double.POSITIVE_INFINITY;
+        double higher = Double.NEGATIVE_INFINITY;
+        List<LayoutBox> pending = new ArrayList<LayoutBox>(children);
+        // 배치 트리를 훑되 내부에서 잘린 넘침과 뷰포트에 고정된 상자는 거리로 세지 않는다.
+        while (!pending.isEmpty()) {
+            LayoutBox box = pending.remove(pending.size() - 1);
+            if (box.isFixedPosition()) {
+                continue;
+            }
+            double position = vertical ? box.y : box.x;
+            double extent = vertical ? box.height : box.width;
+            // 가로로 줄·익명 상자 전체가 차지하는 가용 너비 대신 실제로 그려지는 조각을 사용한다.
+            if (extent > 0 && (vertical || box.type != Type.LINE && box.type != Type.ANONYMOUS_BLOCK)) {
+                lower = Math.min(lower, position);
+                higher = Math.max(higher, position + extent);
+            }
+            if (!box.clipsContent) {
+                pending.addAll(box.children);
+            }
+        }
+        return lower < higher ? new double[] { lower - origin, higher - origin } : null;
+    }
+
     /**
      * Returns the absolute y of the baseline of a line, text fragment, inline fragment, marker, atomic inline or replaced box (NaN where a
      * box has no baseline).

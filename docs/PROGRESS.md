@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-18-b2 marquee 콘텐츠 그리기 위치 분리 (2026-12-12) ===
+현재 작업 번호: P35-18-b2 완료.
+완료한 내용: 자연 콘텐츠 경계를 측정하고 marquee의 외부 장식과 클립 안쪽에서 자손만 옮긴다. 화소와 포인터가 같은 변환과 클립을 사용하고 문서 스크롤 치수는 유지된다.
+변경 파일: LayoutBox, LayoutResult, PaintSequence, PaintWalker, DisplayListBuilder, LegacyElementsTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 레거시·Swing·스택·변환·클리핑·포인터 52건과 소스 규칙 6개 파일을 통과했다. Web Audio 종료 수정이 들어간 고정 f2f3084의 전체 Maven 5,267건도 통과했다.
+미해결 사항: 활성 문서에 시간 갱신을 연결하고 이벤트를 전달해야 한다.
+다음 작업 번호: P35-18-b3.
+
 === P35-18-b1 고정 시각 marquee 이동 모델 (2026-12-12) ===
 현재 작업 번호: P35-18-b1 완료.
 완료한 내용: 물리 네 방향과 scroll·slide·alternate의 양끝 경계, 프레임 거리, 유한 반복, 일시정지 및 크기 변경 때의 이동량을 계산한다. 끝 경계 결과를 화면과 이벤트에서 함께 쓸 수 있다.
@@ -3747,6 +3755,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-18-b2 marquee 화소와 포인터 클리핑
+
+- 콘텐츠를 옮겨 그려도 컨테이너의 문서 좌표와 스크롤 영역 크기가 유지된다. 그리기 스냅샷마다 콘텐츠 이동량을 따로 복사한다. `PaintWalker`는 소유 상자의 장식과 클립을 적용하고 그 안쪽에서 자손을 옮긴다. 포인터 판정의 `PaintSequence`도 같은 순서와 변환을 사용한다.
+- `LegacyElementsTest`에서 가로 이동하는 링크의 표시 및 클릭 위치, 중첩된 가로·세로 이동, 두 클립, 원래 상자의 크기와 이전 스냅샷을 확인했다. JDK/JRE 6u45의 자체 실행기로 `LegacyElementsTest`, `SwingRenderingTest`, `StackingPaintTest`, `TransformPaintTest`, `HitTestTest`, `ClipPathPaintTest` 52건 통과. `tools/sourcecheck/run.bat` 6개 파일 규칙 위반 0건.
+- `f2f3084`의 고정 소스로 `mvn -B -o verify` 성공. JRE 6u45의 엔진 892, TLS 109, 브라우저 4,159, 비디오 41, 데스크톱 66건으로 5,267건 통과, 실패·건너뜀 0건. 두 종류의 Opus 원본 벡터와 예제·데스크톱 JAR 실행을 포함했다. 다음은 P35-18-b3의 표시 타이머와 DOM 재생 상태 연결이다.
 
 ### 2026-12-12 · P35-18-b1 고정 시각 marquee 이동 모델
 

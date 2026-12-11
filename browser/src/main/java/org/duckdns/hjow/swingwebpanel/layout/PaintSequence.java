@@ -208,12 +208,12 @@ final class PaintSequence implements PaintWalker.Visitor {
      * <p>
      * 상자 트리의 순서를 기록한다.
      *
-     * @param root the root box / 루트 상자
+     * @param layout the boxes and visual positions / 상자와 시각 위치
      * @return the sequence / 순서
      */
-    static PaintSequence of(LayoutBox root) {
+    static PaintSequence of(LayoutResult layout) {
         PaintSequence s = new PaintSequence();
-        PaintWalker.walk(root, s);
+        layout.visitPaintOrder(s);
         return s;
     }
 

@@ -1,9 +1,15 @@
 package org.duckdns.hjow.swingwebpanel.css.cascade;
 
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
+import org.duckdns.hjow.swingwebpanel.layout.LayoutResult;
+import org.duckdns.hjow.swingwebpanel.render.PageRenderer;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -293,6 +299,59 @@ public class LegacyElementsTest {
         Check.equal(0xFFFFFF, image.getRGB(65, 15) & 0xFFFFFF, "the content that does not fit is clipped");
         Check.equal(0x00FF00, image.getRGB(40, 60) & 0xFFFFFF, "the background color of the second marquee");
         Check.equal(0xFFFFFF, image.getRGB(75, 60) & 0xFFFFFF, "outside the 60px wide marquee");
+    }
+
+    /** A translated link paints and receives hits inside the stationary marquee; layout dimensions remain stable.
+     * 이동 링크는 제자리에 있는 marquee 안에서 그리고 포인터를 받으며 레이아웃 치수는 그대로다. */
+    public void testMarqueeContentTranslation() {
+        fx.init("<marquee id=m style='position:absolute;left:10px;top:10px;overflow:visible' width=50 height=20 bgcolor=#00ff00>"
+                + "<a id=a href='#link' style='display:block;width:20px;height:20px;background:#ff0000'></a></marquee>"
+                + "<marquee id=t style='position:absolute;left:10px;top:50px' width=150>x</marquee>", "");
+        RenderedPage original = fx.render();
+        LayoutResult layout = original.getLayout();
+        LayoutBox box = layout.getBoxes(fx.element("m")).get(0);
+        double[] span = box.getChildSpan(false);
+        Check.near(0, span[0], 0.001, "content starts at the natural left edge");
+        Check.near(20, span[1], 0.001, "the end follows the child, not the available width");
+        LayoutBox textBox = layout.getBoxes(fx.element("t")).get(0);
+        Check.isTrue(textBox.getChildSpan(false)[1] < 30, "an inline letter does not measure as its 150px line");
+        Map<LayoutBox, AffineTransform> translations = new IdentityHashMap<LayoutBox, AffineTransform>();
+        AffineTransform horizontal = AffineTransform.getTranslateInstance(35, 0);
+        translations.put(box, horizontal);
+        LayoutResult snapshot = layout.withContentTranslations(translations);
+        horizontal.setToIdentity();
+        translations.clear();
+        RenderedPage moved = PageRenderer.fromLayout(snapshot, null);
+        BufferedImage pixels = LegacyFixture.paint(moved);
+        Check.equal(0x00FF00, pixels.getRGB(12, 15) & 0xFFFFFF, "stationary background at the old link location");
+        Check.equal(0xFF0000, pixels.getRGB(48, 15) & 0xFFFFFF, "translated link");
+        Check.equal(0xFFFFFF, pixels.getRGB(62, 15) & 0xFFFFFF, "content is clipped at the old container edge");
+        Check.equal(fx.element("a"), original.hitTestDocument(12, 15).getLink(), "the old layout can still be hit");
+        Check.isNull(moved.hitTestDocument(12, 15).getLink(), "the old location has no link in the new snapshot");
+        Check.equal(fx.element("a"), moved.hitTestDocument(48, 15).getLink(), "the link follows the paint translation");
+        Check.isNull(moved.hitTestDocument(62, 15).getLink(), "the clipped part is not clickable");
+        Check.near(layout.getContentWidth(), snapshot.getContentWidth(), 0.001, "scroll width is unchanged");
+        Check.near(layout.getContentHeight(), snapshot.getContentHeight(), 0.001, "scroll height is unchanged");
+    }
+
+    /** Nested offsets move the inner decoration only with its parent and intersect both clips.
+     * 중첩된 이동에서 내부 장식은 부모와 함께만 움직이며 두 클리핑 영역이 교차한다. */
+    public void testNestedMarqueeContentTranslations() {
+        fx.init("<marquee id=o style='position:absolute;left:10px;top:10px' width=55 height=35 bgcolor=#ffff00>"
+                + "<marquee id=i style='position:absolute;left:10px;top:0' width=30 height=25 bgcolor=#00ff00>"
+                + "<a id=a href='#nested' style='display:block;width:30px;height:25px;background:#ff0000'></a></marquee></marquee>", "");
+        LayoutResult layout = fx.render().getLayout();
+        Map<LayoutBox, AffineTransform> translations = new IdentityHashMap<LayoutBox, AffineTransform>();
+        translations.put(layout.getBoxes(fx.element("o")).get(0), AffineTransform.getTranslateInstance(20, 10));
+        translations.put(layout.getBoxes(fx.element("i")).get(0), AffineTransform.getTranslateInstance(12, 9));
+        RenderedPage moved = PageRenderer.fromLayout(layout.withContentTranslations(translations), null);
+        BufferedImage pixels = LegacyFixture.paint(moved);
+        Check.equal(0xFFFF00, pixels.getRGB(25, 22) & 0xFFFFFF, "outer decoration stays in place");
+        Check.equal(0x00FF00, pixels.getRGB(45, 23) & 0xFFFFFF, "inner decoration follows the outer motion");
+        Check.equal(0xFF0000, pixels.getRGB(56, 33) & 0xFFFFFF, "content moves on both axes");
+        Check.equal(0xFFFFFF, pixels.getRGB(67, 33) & 0xFFFFFF, "outer clip bounds the translated inner box");
+        Check.equal(fx.element("a"), moved.hitTestDocument(56, 33).getLink(), "translated link accepts the hit");
+        Check.isNull(moved.hitTestDocument(67, 33).getLink(), "outer clip removes the hit");
     }
 
     /**
