@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.net;
 
 import java.util.Arrays;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy.InlineType;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies CSP fetch source matching independently of network timing.
@@ -85,6 +86,52 @@ public class ContentSecurityPolicyTest {
         ResourceResponse restricted = policy("style-src 'self'").checkResponse(request, first);
         Check.equal(FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, restricted.getFailureKind(), "checked the stored final address");
         Check.equal(0, restricted.getBody().length, "the blocked body was dropped");
+    }
+
+    /** Verifies per-kind inline directives, fallback and independent enforced policies.
+     * 종류별 인라인 지시어, 대체 및 독립 강제 정책을 검증한다. */
+    public void testInlineDirectiveFallbackAndIntersection() {
+        ContentSecurityPolicy csp = policy("default-src 'none'; script-src 'unsafe-inline'; script-src-attr 'none'; style-src 'nonce-style'");
+        Check.isTrue(csp.permitsInline(InlineType.SCRIPT_ELEMENT, "hello", null, true), "script elements fall back to script-src");
+        Check.isFalse(csp.permitsInline(InlineType.SCRIPT_ATTRIBUTE, "hello", null, false), "script-src-attr overrides fallback");
+        Check.isTrue(csp.permitsInline(InlineType.STYLE_ELEMENT, "hello", "style", true), "style elements accept their matching nonce");
+        Check.isFalse(csp.permitsInline(InlineType.STYLE_ATTRIBUTE, "hello", "style", false), "attributes cannot use a nonce");
+        Check.isFalse(policy("default-src 'self'").permitsInline(InlineType.SCRIPT_ELEMENT, "hello", null, true), "self does not permit inline text");
+        Check.isTrue(policy("img-src 'none'").permitsInline(InlineType.STYLE_ATTRIBUTE, "hello", null, false), "unrelated directives do not apply");
+        Check.isFalse(policy("script-src 'unsafe-inline'", "script-src-elem 'none'")
+                .permitsInline(InlineType.SCRIPT_ELEMENT, "hello", null, false), "every policy must permit inline text");
+    }
+
+    /** Checks SHA digests over exact UTF-8 text and unsafe-hashes for attributes.
+     * 정확한 UTF-8 원문의 SHA 다이제스트와 속성에 대한 unsafe-hashes를 확인한다. */
+    public void testInlineHashesUseUtf8AndExactText() {
+        String hash = "'SHA256-hQ99xDkQ_4kPiHnA7Sb-aXyToGetk6fVD0ZqcCipv04='";
+        ContentSecurityPolicy csp = policy("script-src 'unsafe-inline' 'sha512-valid' " + hash);
+        Check.isTrue(csp.permitsInline(InlineType.SCRIPT_ELEMENT, "café", null, true), "URL-safe hash matches without strongest-algorithm selection");
+        Check.isFalse(csp.permitsInline(InlineType.SCRIPT_ELEMENT, " café", null, true), "whitespace is included in the digest");
+        Check.isFalse(csp.permitsInline(InlineType.SCRIPT_ATTRIBUTE, "café", null, false), "bare hashes do not apply to event content");
+        Check.isTrue(policy("script-src 'unsafe-hashes' " + hash).permitsInline(InlineType.SCRIPT_ATTRIBUTE, "café", null, false),
+                "unsafe-hashes extends matching to attributes");
+        Check.isTrue(policy("style-src-attr 'unsafe-hashes' " + hash).permitsInline(InlineType.STYLE_ATTRIBUTE, "café", null, false),
+                "style attributes use their own source list");
+        Check.isFalse(policy("style-src " + hash.replace("=", "")).permitsInline(InlineType.STYLE_ELEMENT, "café", null, true),
+                "the expected hash must match standard padding");
+    }
+
+    /** Distinguishes nonce spelling, malformed expressions and strict-dynamic.
+     * nonce 문자열, 잘못된 식 및 strict-dynamic을 구분한다. */
+    public void testInlineUnsafeInlineAndStrictDynamic() {
+        ContentSecurityPolicy nonce = policy("script-src 'unsafe-inline' 'NONCE-Valid'");
+        Check.isTrue(nonce.permitsInline(InlineType.SCRIPT_ELEMENT, "hello", "Valid", true), "nonce source prefix is case-insensitive");
+        Check.isFalse(nonce.permitsInline(InlineType.SCRIPT_ELEMENT, "hello", "valid", true), "nonce value is case-sensitive");
+        Check.isFalse(nonce.permitsInline(InlineType.SCRIPT_ELEMENT, "hello", null, false), "nonce overrides unsafe-inline");
+        Check.isTrue(policy("script-src 'unsafe-inline' 'nonce-!'").permitsInline(InlineType.SCRIPT_ELEMENT, "hello", null, true),
+                "invalid nonce expressions do not override unsafe-inline");
+        ContentSecurityPolicy strict = policy("default-src 'strict-dynamic' 'unsafe-inline'");
+        Check.isFalse(strict.permitsInline(InlineType.SCRIPT_ELEMENT, "hello", null, true), "strict-dynamic does not allow parser content");
+        Check.isTrue(strict.permitsInline(InlineType.SCRIPT_ELEMENT, "hello", null, false), "dynamic script follows the pinned draft rule");
+        Check.isFalse(strict.permitsInline(InlineType.SCRIPT_ATTRIBUTE, "hello", null, false), "strict-dynamic does not allow event attributes");
+        Check.isTrue(strict.permitsInline(InlineType.STYLE_ELEMENT, "hello", null, true), "strict-dynamic does not override style");
     }
 
     /** Parses test header fields for the same protected page. / 같은 보호 페이지의 시험 헤더 필드를 파싱한다.

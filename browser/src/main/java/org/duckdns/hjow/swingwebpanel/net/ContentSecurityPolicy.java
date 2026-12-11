@@ -18,10 +18,45 @@ public final class ContentSecurityPolicy {
             + "(?::(\\*|[0-9]+))?(/[^?#]*)?", Pattern.CASE_INSENSITIVE);
     /** The scheme of a scheme-source expression. / 스킴 소스 식의 스킴. */
     private static final Pattern SCHEME = Pattern.compile("[a-z][a-z0-9+.-]*:", Pattern.CASE_INSENSITIVE);
+    /** Syntax of a CSP nonce-source expression. / CSP nonce-source 식의 문법. */
+    private static final Pattern NONCE_SOURCE = Pattern.compile("'nonce-[a-z0-9+/_-]+={0,2}'", Pattern.CASE_INSENSITIVE);
+    /** Syntax and captures for an inline digest expression. / 인라인 다이제스트 식의 문법과 캡처. */
+    private static final Pattern HASH_SOURCE = Pattern.compile("'(sha256|sha384|sha512)-([a-z0-9+/_-]+={0,2})'", Pattern.CASE_INSENSITIVE);
     /** Origin against which this policy interprets source expressions. / 이 정책의 소스 식을 해석하는 기준 오리진. */
     private final Origin origin;
     /** Parsed directives in each enforced policy, privately owned. / 독립적으로 보관한 적용 정책별 파싱 지시어. */
     private final List<Map<String, List<String>>> policies;
+
+    /** Connects each inline behavior to its effective Content Security Policy directive.
+     * 인라인 동작마다 실효 콘텐츠 보안 정책 지시어를 연결한다. */
+    public enum InlineType {
+        /** The text of a classic or module script element. / 일반·모듈 스크립트 요소의 텍스트. */
+        SCRIPT_ELEMENT("script-src-elem", true, true),
+        /** A JavaScript event content attribute. / JavaScript 이벤트 콘텐츠 속성. */
+        SCRIPT_ATTRIBUTE("script-src-attr", true, false),
+        /** An inline style sheet element. / 인라인 스타일시트 요소. */
+        STYLE_ELEMENT("style-src-elem", false, true),
+        /** CSS in a style content attribute. / style 콘텐츠 속성의 CSS. */
+        STYLE_ATTRIBUTE("style-src-attr", false, false);
+
+        /** The most specific source directive. / 가장 구체적인 소스 지시어. */
+        private final String directive;
+        /** True for behavior that can execute JavaScript. / JavaScript를 실행할 수 있는 동작이면 true. */
+        private final boolean script;
+        /** Whether the policy accepts a nonce or bare hash for the element. / 요소에 nonce 또는 단독 해시를 허용하는지 여부. */
+        private final boolean element;
+
+        /** Associates the effective directive and inline matching rules.
+         * 실효 지시어와 인라인 비교 규칙을 연결한다.
+         * @param directive the most specific directive / 가장 구체적인 지시어
+         * @param script true for JavaScript behavior / JavaScript 동작이면 true
+         * @param element true for element text / 요소 텍스트이면 true */
+        InlineType(String directive, boolean script, boolean element) {
+            this.directive = directive;
+            this.script = script;
+            this.element = element;
+        }
+    }
 
     /** Stores the protected origin and parsed policies. / 보호하는 오리진과 파싱한 정책을 보관한다.
      * @param origin protected origin / 보호 오리진
@@ -87,6 +122,84 @@ public final class ContentSecurityPolicy {
             }
         }
         return true;
+    }
+
+    /** Checks inline text against every applicable enforced policy.
+     * 인라인 텍스트를 적용 가능한 모든 강제 정책과 대조한다.
+     * @param type element or attribute behavior / 요소 또는 속성 동작
+     * @param source original inline source after markup decoding / 마크업 디코딩 후 원래 인라인 원문
+     * @param nonce nonce of an eligible element, or null / 적용할 수 있는 요소의 nonce 또는 null
+     * @param parserInserted whether an inline script was parser-inserted / 인라인 스크립트를 파서가 삽입했는지 여부
+     * @return true when all applicable lists allow it / 모든 적용 목록에서 허용하면 true */
+    public boolean permitsInline(InlineType type, String source, String nonce, boolean parserInserted) {
+        Map<String, String> digests = new LinkedHashMap<String, String>();
+        // 인라인 동작을 제한하는 모든 정책을 만족해야 하며 한 번 계산한 해시는 다음 정책에서 공유한다.
+        for (Map<String, List<String>> policy : policies) {
+            List<String> sources = sources(policy, type.directive);
+            if (sources != null && !allowsInline(sources, type, source, nonce, parserInserted, digests)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Applies the inline matching rules of one directive's source list.
+     * 지시어 하나의 소스 목록에 인라인 비교 규칙을 적용한다.
+     * @param sources selected source list / 선택한 소스 목록
+     * @param type element or attribute behavior / 요소 또는 속성 동작
+     * @param source original source text / 원래 원문
+     * @param nonce eligible nonce or null / 적용 가능한 nonce 또는 null
+     * @param parserInserted true for parser-inserted script / 파서 삽입 스크립트이면 true
+     * @param digests computed hashes for this source / 이 원문의 계산한 해시
+     * @return true if the list permits the inline behavior / 목록이 인라인 동작을 허용하면 true */
+    private static boolean allowsInline(List<String> sources, InlineType type, String source, String nonce, boolean parserInserted,
+            Map<String, String> digests) {
+        if (type.element && matchesNonce(sources, nonce)) {
+            return true;
+        }
+        boolean nonceOrHash = false;
+        boolean unsafeInline = false;
+        boolean unsafeHashes = false;
+        boolean strictDynamic = false;
+        // 유효한 nonce·해시와 스크립트의 strict-dynamic은 unsafe-inline의 일괄 허용을 우선한다.
+        for (String expression : sources) {
+            nonceOrHash |= NONCE_SOURCE.matcher(expression).matches() || HASH_SOURCE.matcher(expression).matches();
+            unsafeInline |= "'unsafe-inline'".equalsIgnoreCase(expression);
+            unsafeHashes |= "'unsafe-hashes'".equalsIgnoreCase(expression);
+            strictDynamic |= "'strict-dynamic'".equalsIgnoreCase(expression);
+        }
+        if (unsafeInline && !nonceOrHash && (!type.script || !strictDynamic)) {
+            return true;
+        }
+        if (type == InlineType.SCRIPT_ELEMENT && strictDynamic && !parserInserted) {
+            return true;
+        }
+        return (type.element || unsafeHashes) && matchesInlineHash(sources, source, digests);
+    }
+
+    /** Checks UTF-8 inline digests without removing whitespace or Base64 padding.
+     * 공백이나 Base64 패딩을 제거하지 않고 UTF-8 인라인 다이제스트를 확인한다.
+     * @param sources selected source list / 선택한 소스 목록
+     * @param source original inline text / 원래 인라인 텍스트
+     * @param digests computed hashes for this source / 이 원문의 계산한 해시
+     * @return true if any declared hash matches / 일치하는 선언 해시가 있으면 true */
+    private static boolean matchesInlineHash(List<String> sources, String source, Map<String, String> digests) {
+        // 알고리즘마다 원문을 한 번만 해시하고 같은 알고리즘의 다른 선언도 확인한다.
+        for (String expression : sources) {
+            Matcher matcher = HASH_SOURCE.matcher(expression);
+            if (!matcher.matches()) {
+                continue;
+            }
+            String algorithm = matcher.group(1).toLowerCase(Locale.ENGLISH);
+            if (!digests.containsKey(algorithm)) {
+                digests.put(algorithm, SubresourceIntegrity.inlineDigest(algorithm, source));
+            }
+            String expected = matcher.group(2).replace('-', '+').replace('_', '/');
+            if (expected.equals(digests.get(algorithm))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Tells whether an enforced policy explicitly controls embedding ancestors.
@@ -219,7 +332,7 @@ public final class ContentSecurityPolicy {
             return explicit;
         }
         // elem용 지시어는 일반 script/style 목록으로, frame과 worker는 child 목록으로 내려간다.
-        if ("script-src-elem".equals(name) || "style-src-elem".equals(name)) {
+        if (name.endsWith("-elem") || name.endsWith("-attr")) {
             explicit = policy.get(name.substring(0, name.length() - 5));
         } else if ("frame-src".equals(name) || "worker-src".equals(name)) {
             explicit = policy.get("child-src");

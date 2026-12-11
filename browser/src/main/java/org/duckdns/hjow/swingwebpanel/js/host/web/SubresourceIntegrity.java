@@ -79,6 +79,23 @@ public final class SubresourceIntegrity {
         return hashes.containsAll(expressions);
     }
 
+    /** Computes a CSP inline digest over the UTF-8 source with padded Base64 encoding.
+     * UTF-8 원문의 인라인 CSP 다이제스트를 패딩한 Base64로 계산한다.
+     * @param algorithm lowercase CSP hash algorithm / 소문자 CSP 해시 알고리즘
+     * @param source the inline text / 인라인 텍스트
+     * @return encoded digest or null when the algorithm is unavailable / 인코딩한 다이제스트. 알고리즘이 없으면 null */
+    public static String inlineDigest(String algorithm, String source) {
+        int rank = strength(algorithm);
+        if (rank < 0) {
+            return null;
+        }
+        try {
+            return Encodings.base64Encode(MessageDigest.getInstance(DIGEST_ALGORITHMS[rank]).digest(Encodings.utf8(source)));
+        } catch (NoSuchAlgorithmException unavailable) {
+            return null;
+        }
+    }
+
     /** Matches an existing preload when this consumer has no metadata or the parsed sets are equal.
      * 소비자 메타데이터가 없거나 파싱한 집합이 같으면 기존 선행 응답과 일치한다.
      * @param existing metadata of the existing preload / 기존 선행 응답의 메타데이터
