@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.layout;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -1196,6 +1197,12 @@ final class BoxBuilder {
      */
     private void addRuby(Ctx context, List<RubyPairing.Segment> segments, boolean horizontal, int depth) {
         int segmentIndex = 0;
+        List<ComputedStyle> baseDecorations = rubyDecorationSources(context);
+        int textDecoration = context.decoration();
+        // 수준 전체에 그릴 장식은 루비 기반의 텍스트에서 반복하지 않는다.
+        for (ComputedStyle style : baseDecorations) {
+            textDecoration &= ~Css.decoration(style);
+        }
         // 걸친 주석과 공간을 공유하는 수준은 여러 열의 너비를 함께 정한다.
         for (RubyPairing.Segment segment : segments) {
             int count = segment.columns.size();
@@ -1238,7 +1245,7 @@ final class BoxBuilder {
             // 분리 가능한 열마다 기반과 모든 대응 주석을 하나의 항목에 넣는다.
             for (int first = 0; first < count; first += step) {
                 List<LayoutBox[]> rows = new ArrayList<LayoutBox[]>();
-                rows.add(rubyRow(segment, segment.bases, first, step, context.decoration(), depth + 1, false, false));
+                rows.add(rubyRow(segment, segment.bases, first, step, textDecoration, depth + 1, false, false));
                 // 주석은 기반의 텍스트 장식을 물려받지 않고 자신의 스타일만 쓴다.
                 for (RubyPairing.Level level : segment.levels) {
                     boolean side = direction[rows.size()] == RubyLayout.SIDE;
@@ -1259,11 +1266,44 @@ final class BoxBuilder {
                     }
                 }
                 group.ruby = new RubyLayout(group, rows, direction, whitespace, segmentBreak, baseLevel, basesStyle, mergeStyles, spaceColumns,
-                        levelDecorations, segmentIndex, true);
+                        levelDecorations, baseDecorations, segmentIndex, true);
                 context.addAtomic(group);
             }
             segmentIndex++;
         }
+    }
+
+    /**
+     * Finds the style sources of decorations propagated to the base level.
+     * 기반 수준에 전파되는 장식의 원본 스타일을 찾는다.
+     * @param context the inline context already tracking propagated decorations / 전파된 장식을 기록한 인라인 문맥
+     * @return styles supplying the base-level lines / 기반 수준의 장식선을 정한 스타일 목록
+     */
+    private List<ComputedStyle> rubyDecorationSources(Ctx context) {
+        int remaining = context.decoration();
+        if (remaining == 0) {
+            return Collections.emptyList();
+        }
+        List<ComputedStyle> sources = new ArrayList<ComputedStyle>();
+        // 열린 인라인의 원본 스타일(의사 요소 포함)을 가장 가까운 곳부터 사용한다.
+        for (LayoutBox owner = context.current(); owner != null && remaining != 0; owner = owner.inlineParent) {
+            int bits = Css.decoration(owner.style);
+            if ((remaining & bits) != 0) {
+                sources.add(owner.style);
+                remaining &= ~bits;
+            }
+        }
+        // 블록 조상의 장식도 실제로 전파된 비트가 있을 때만 가져온다.
+        for (Node n = context.box.node; n instanceof Element && remaining != 0; n = n.getParentNode()) {
+            ComputedStyle style = styles.getStyle((Element) n);
+            int bits = Css.decoration(style);
+            if ((remaining & bits) != 0) {
+                sources.add(style);
+                remaining &= ~bits;
+            }
+        }
+        Collections.reverse(sources);
+        return sources;
     }
 
     /**

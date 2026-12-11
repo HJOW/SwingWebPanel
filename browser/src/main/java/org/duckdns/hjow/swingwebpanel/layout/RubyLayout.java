@@ -122,6 +122,8 @@ final class RubyLayout {
     private final boolean[] spaceColumns;
     /** Explicit level decorations in source order, or null. 원본 순서의 수준별 명시적 텍스트 장식. 없으면 null. */
     private final ComputedStyle[] levelDecorations;
+    /** Decoration styles inherited by the base level from ruby and nearby ancestors. 루비와 가까운 조상에서 기반 수준에 전파된 장식 스타일. */
+    private final List<ComputedStyle> baseDecorations;
     /** The source segment's ordinal within the enclosing ruby element. 루비 요소 안에서 원본 세그먼트의 순서. */
     final int segmentIndex;
 
@@ -138,11 +140,13 @@ final class RubyLayout {
      * @param mergeStyles styles of levels requesting width sharing, or null / 공간을 공유하려는 수준의 스타일. 없으면 null
      * @param spaceColumns the inter-unit columns of a merged group, or null / 병합 묶음의 단위 사이 공백 열. 없으면 null
      * @param levelDecorations explicit level decoration styles in source order, or null / 원본 순서의 수준별 명시적 장식 스타일. 없으면 null
+     * @param baseDecorations decoration styles propagated from the container or its ancestors / 컨테이너 또는 조상에서 기반 수준에 전파된 장식 스타일
      * @param segmentIndex the enclosing ruby segment ordinal / 바깥 루비 세그먼트의 순서
      * @param attach whether to link the cells immediately, before frame assignment / 프레임 배정 전에 지금 상자를 연결할지 여부
      */
     RubyLayout(LayoutBox group, List<LayoutBox[]> rows, int[] direction, boolean whitespace, boolean segmentBreak, Element baseLevel, ComputedStyle baseLevelStyle,
-            ComputedStyle[] mergeStyles, boolean[] spaceColumns, ComputedStyle[] levelDecorations, int segmentIndex, boolean attach) {
+            ComputedStyle[] mergeStyles, boolean[] spaceColumns, ComputedStyle[] levelDecorations, List<ComputedStyle> baseDecorations, int segmentIndex,
+            boolean attach) {
         this.whitespace = whitespace;
         this.segmentBreak = segmentBreak;
         this.baseLevel = baseLevel;
@@ -150,6 +154,7 @@ final class RubyLayout {
         this.mergeStyles = mergeStyles;
         this.spaceColumns = spaceColumns;
         this.levelDecorations = levelDecorations;
+        this.baseDecorations = baseDecorations;
         this.segmentIndex = segmentIndex;
         int overCount = 0;
         int interlinearCount = rows.size();
@@ -420,7 +425,7 @@ final class RubyLayout {
             }
             LayoutBox group = fragmentBox(original);
             group.ruby = new RubyLayout(group, fragmentRows, direction, false, false, baseLevel, baseLevelStyle, mergeStyles, null, levelDecorations,
-                    segmentIndex, true);
+                    baseDecorations, segmentIndex, true);
             fragments.add(group);
         }
         return fragments;
@@ -575,7 +580,7 @@ final class RubyLayout {
         boolean[] spaces = spaceColumns == null ? null : Arrays.copyOfRange(spaceColumns, start, end);
         LayoutBox group = fragmentBox(original);
         group.ruby = new RubyLayout(group, parts, directions(), false, false, baseLevel, baseLevelStyle, mergeStyles, spaces, levelDecorations,
-                segmentIndex, false);
+                baseDecorations, segmentIndex, false);
         return group;
     }
 
@@ -1017,7 +1022,7 @@ final class RubyLayout {
             top = baseline + below;
         }
         group.height = top;
-        addLevelDecorations(group, trimGap);
+        addLevelDecorations(group, metrics, trimGap);
         if (metrics.sideWidths != null) {
             layoutSides(layouter, group, metrics);
         }
@@ -1033,17 +1038,19 @@ final class RubyLayout {
      * Attaches paint-only lines covering decorated interlinear levels without changing the dimensions of the group.
      * 묶음의 치수를 바꾸지 않고 장식을 지정한 줄 위·아래 수준 전체에 그리기 전용 선을 붙인다.
      * @param group the paired group / 대응 묶음
+     * @param columns measured base column edges / 측정한 기반 열 경계
      * @param trimGap whether collapsed gap boxes were omitted / 접힌 공백 상자를 뺐는지 여부
      */
-    private void addLevelDecorations(LayoutBox group, boolean trimGap) {
-        if (levelDecorations == null) {
+    private void addLevelDecorations(LayoutBox group, Columns columns, boolean trimGap) {
+        if (levelDecorations == null && baseDecorations.isEmpty()) {
             return;
         }
         // 같은 수준에 놓인 단위 사이를 포함해 원래 선의 시작과 끝을 정한다.
-        for (int source = 0; source < levelDecorations.length; source++) {
-            ComputedStyle style = levelDecorations[source];
+        for (int source = 0; source < levelOrder.length; source++) {
+            ComputedStyle style = levelDecorations == null ? null : levelDecorations[source];
+            boolean propagate = source == 0 && !baseDecorations.isEmpty();
             int level = levelOrder[source];
-            if (style == null || level >= sideStart) {
+            if ((style == null && !propagate) || level >= sideStart) {
                 continue;
             }
             double start = Double.POSITIVE_INFINITY;
@@ -1062,22 +1069,55 @@ final class RubyLayout {
                     descent = Math.max(descent, metrics[1]);
                 }
             }
-            if (end > start) {
-                LayoutBox line = new LayoutBox(LayoutBox.Type.RUBY_DECORATION, null, style);
-                line.frame = group.frame;
-                line.parentFrame = group.frame;
-                line.decoration = Css.decoration(style);
-                line.font = FontResolver.resolve(style, null);
-                line.ascent = ascent;
-                line.descent = descent;
-                line.lx = start;
-                line.ly = baseline - line.ascent;
-                line.width = end - start;
-                line.height = line.ascent + line.descent;
-                line.baseline = line.ascent;
-                group.add(line);
+            if (end <= start) {
+                continue;
+            }
+            if (propagate) {
+                // 상위 장식은 할당한 기반 폭을 덮고 별도 열인 글자 옆 주석의 폭은 비운다.
+                for (ComputedStyle ancestor : baseDecorations) {
+                    if (columns.sideWidths == null) {
+                        addDecorationLine(group, ancestor, 0, group.width, baseline, ascent, descent);
+                    } else {
+                        // 옆 주석이 끼는 열의 장식은 개별 기반 끝까지만 긋는다.
+                        for (int i = 0; i < rows[baseRow].length; i++) {
+                            addDecorationLine(group, ancestor, columns.baseStart(i), columns.baseEnd(i), baseline, ascent, descent);
+                        }
+                    }
+                }
+            }
+            if (style != null) {
+                addDecorationLine(group, style, start, end, baseline, ascent, descent);
             }
         }
+    }
+
+    /**
+     * Attaches a text-decoration line to its ruby group. 루비 묶음에 텍스트 장식선을 붙인다.
+     * @param group the paired group / 대응 묶음
+     * @param style the source of the decoration / 장식의 원본 스타일
+     * @param start the start coordinate along the line / 줄 축의 시작 위치
+     * @param end the end coordinate along the line / 줄 축의 끝 위치
+     * @param baseline the block-axis baseline / 블록 축의 기준선
+     * @param ascent the decorated row's ascent / 장식할 수준의 ascent
+     * @param descent the decorated row's descent / 장식할 수준의 descent
+     */
+    private static void addDecorationLine(LayoutBox group, ComputedStyle style, double start, double end, double baseline, double ascent, double descent) {
+        if (end <= start) {
+            return;
+        }
+        LayoutBox line = new LayoutBox(LayoutBox.Type.RUBY_DECORATION, null, style);
+        line.frame = group.frame;
+        line.parentFrame = group.frame;
+        line.decoration = Css.decoration(style);
+        line.font = FontResolver.resolve(style, null);
+        line.ascent = ascent;
+        line.descent = descent;
+        line.lx = start;
+        line.ly = baseline - ascent;
+        line.width = end - start;
+        line.height = ascent + descent;
+        line.baseline = ascent;
+        group.add(line);
     }
 
     /**

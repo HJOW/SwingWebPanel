@@ -341,6 +341,28 @@ public final class RubyLayoutTest {
         checkRubyLevelDecoration(true);
     }
 
+    /** Checks that propagated decorations cover column alignment space and local decorations cover only content. 상위 장식은 정렬 여유까지 덮고 직접 지정한 장식은 콘텐츠에만 그리는지 확인한다. */
+    public void testRubyAncestorDecorationCoversBaseLevel() {
+        RenderedPage page = RenderTestSupport.page("<div style='font:24px monospace'>"
+                + "<span style='text-decoration:underline solid red 2px'><ruby>"
+                + "<rb id='base' style='color:transparent'>A</rb><rt id='reading' style='color:transparent'>a wide annotation</rt>"
+                + "</ruby></span><br><ruby><rb id='local' style='color:transparent;text-decoration:underline solid blue 2px'>B</rb>"
+                + "<rt style='color:transparent'>a wide annotation</rt></ruby></div>", 240, 120, null);
+        LayoutBox base = RenderTestSupport.box(page, "base");
+        LayoutBox reading = RenderTestSupport.box(page, "reading");
+        LayoutBox local = RenderTestSupport.box(page, "local");
+        LayoutBox localText = page.getLayout().getBoxes(local.getNode().getFirstChild()).get(0);
+        BufferedImage ink = RenderTestSupport.paint(page, 240, 120);
+        int expanded = (int) Math.ceil(base.getX()) + 3;
+        int localEdge = (int) Math.ceil(local.getX()) + 3;
+        int baseLine = rubyInk(ink, base, expanded, 0xff0000, false);
+        int localLine = rubyInk(ink, local, (int) center(localText), 0x0000ff, false);
+        Check.isTrue(baseLine >= 0, "the ancestor underlines the extra column width");
+        Check.isTrue(localLine >= 0, "the base underlines its own glyph content");
+        Check.equal(0xffffff, RenderTestSupport.rgb(ink, localEdge, localLine), "the local underline stops before alignment space");
+        Check.equal(-1, rubyInk(ink, reading, expanded, 0xff0000, false), "the ancestor's decoration does not transfer to the annotation");
+    }
+
     /**
      * Checks the decoration geometry in horizontal or vertical writing.
      * 가로 또는 세로쓰기에서 장식선의 배치 좌표를 확인한다.
