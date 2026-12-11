@@ -80,10 +80,19 @@ final class TestPages {
      * @throws IOException if the file cannot be written / 파일을 쓸 수 없으면
      */
     String page(String name, String title, String body) throws IOException {
+        return write(name, "<!doctype html>\n<meta charset=\"utf-8\">\n<title>" + title + "</title>\n<body>" + body + "</body>\n");
+    }
+
+    /** Writes a UTF-8 fixture as supplied and tracks its cleanup. / 주어진 UTF-8 시험 자료를 쓰고 정리할 파일로 기록한다.
+     * @param name fixture file name / 시험 파일 이름
+     * @param content raw file content / 파일 원문
+     * @return the fixture's file URL / 시험 자료의 파일 URL
+     * @throws IOException if the file cannot be written / 파일을 쓸 수 없으면 */
+    String write(String name, String content) throws IOException {
         File f = new File(dir, name);
         Writer out = new OutputStreamWriter(new FileOutputStream(f), "UTF-8");
         try {
-            out.write("<!doctype html>\n<meta charset=\"utf-8\">\n<title>" + title + "</title>\n<body>" + body + "</body>\n");
+            out.write(content);
         } finally {
             out.close();
         }

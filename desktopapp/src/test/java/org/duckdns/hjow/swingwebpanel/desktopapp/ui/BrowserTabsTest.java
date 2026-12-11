@@ -6,7 +6,6 @@ import javax.swing.Icon;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.Settings;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
-import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /**
  * Tabbed browsing with real pages (plan item P31-04): opening, selecting, closing and reopening tabs, what the window shows for the
@@ -113,71 +112,65 @@ public class BrowserTabsTest extends WindowCase {
 
     /** Displays each document icon on its own tab and removes it on page replacement and clean.
      * 각 문서 아이콘을 제 탭에 표시하고 페이지 교체와 정리 때 없앤다.
-     * @throws Exception if the Swing window or the HTTP fixture fails / Swing 창 또는 HTTP 시험 실패 시 */
+     * @throws Exception if the Swing window or the file fixture fails / Swing 창 또는 파일 시험 실패 시 */
     public void testPageIconsFollowTheirTabs() throws Exception {
         if (skipped()) {
             return;
         }
-        final TestHttpServer server = new TestHttpServer();
-        server.routeFixed("/a", TestHttpServer.Response.html("<title>icon A</title><link rel=icon href=/red.svg>"));
-        server.routeFixed("/b", TestHttpServer.Response.html("<title>icon B</title><link rel=icon href=/blue.svg>"));
-        server.routeFixed("/replacement", TestHttpServer.Response.html("<title>plain page</title>"));
-        server.routeFixed("/red.svg", tabIcon("#a43210"));
-        server.routeFixed("/blue.svg", tabIcon("#1234bb"));
-        try {
-            server.start();
-            onEdt(new Runnable() {
-                /** Opens a foreground and a background tab. / 앞 탭과 배경 탭을 연다. */
-                public void run() {
-                    window.navigate(server.url("/a"));
-                    window.newTab(server.url("/b"), false);
-                }
-            });
-            awaitTab(0, "icon A");
-            awaitTab(1, "icon B");
-            await(new TestPages.Condition() {
-                /** Waits for both Swing labels to paint their icons. / Swing 레이블 둘의 아이콘을 기다린다.
-                 * @return true when both colors are correct / 두 색이 맞으면 true */
-                public boolean holds() {
-                    return iconPixel(0) == 0xffa43210 && iconPixel(1) == 0xff1234bb;
-                }
-            }, "both tab headers paint their own page icons");
-            onEdt(new Runnable() {
-                /** Checks selection and then replaces the second page. / 탭 선택을 확인한 뒤 둘째 페이지를 교체한다. */
-                public void run() {
-                    window.selectTab(1);
-                    Check.equal(0xffa43210, iconPixel(0), "background keeps first tab's icon");
-                    Check.equal(0xff1234bb, iconPixel(1), "selected tab keeps second tab's icon");
-                    window.navigate(server.url("/replacement"));
-                }
-            });
-            awaitTab(1, "plain page");
-            onEdt(new Runnable() {
-                /** Verifies replacement and clears the remaining icon's document. / 페이지 교체를 확인하고 남은 아이콘의 문서를 정리한다. */
-                public void run() {
-                    Check.isNull(window.getTabHeader(1).getShownIcon(), "replacement clears second tab icon");
-                    Check.equal(0xffa43210, iconPixel(0), "replacing second tab leaves first tab's icon");
-                    window.getTabs().get(0).getPanel().clean();
-                }
-            });
-            await(new TestPages.Condition() {
-                /** Waits until the first tab reflects the blank page. / 첫 탭이 빈 페이지를 반영할 때까지 기다린다.
-                 * @return true when the icon disappears / 아이콘이 사라지면 true */
-                public boolean holds() {
-                    return window.getTabHeader(0).getShownIcon() == null;
-                }
-            }, "clean clears the first tab's icon");
-        } finally {
-            server.stop();
-        }
+        pages.write("red.svg", tabIcon("#a43210"));
+        pages.write("blue.svg", tabIcon("#1234bb"));
+        final String first = pages.page("a.html", "icon A", "<link rel=icon href=red.svg>");
+        final String second = pages.page("b.html", "icon B", "<link rel=icon href=blue.svg>");
+        final String replacement = pages.page("plain.html", "plain page", "<p>replacement</p>");
+        onEdt(new Runnable() {
+            /** Opens a foreground and a background tab. / 앞 탭과 배경 탭을 연다. */
+            public void run() {
+                window.navigate(first);
+                window.newTab(second, false);
+            }
+        });
+        awaitTab(0, "icon A");
+        awaitTab(1, "icon B");
+        await(new TestPages.Condition() {
+            /** Waits for both Swing labels to paint their icons. / Swing 레이블 둘의 아이콘을 기다린다.
+             * @return true when both colors are correct / 두 색이 맞으면 true */
+            public boolean holds() {
+                return iconPixel(0) == 0xffa43210 && iconPixel(1) == 0xff1234bb;
+            }
+        }, "both tab headers paint their own page icons");
+        onEdt(new Runnable() {
+            /** Checks selection and then replaces the second page. / 탭 선택을 확인한 뒤 둘째 페이지를 교체한다. */
+            public void run() {
+                window.selectTab(1);
+                Check.equal(0xffa43210, iconPixel(0), "background keeps first tab's icon");
+                Check.equal(0xff1234bb, iconPixel(1), "selected tab keeps second tab's icon");
+                window.navigate(replacement);
+            }
+        });
+        awaitTab(1, "plain page");
+        onEdt(new Runnable() {
+            /** Verifies replacement and clears the remaining icon's document. / 페이지 교체를 확인하고 남은 아이콘의 문서를 정리한다. */
+            public void run() {
+                Check.isNull(window.getTabHeader(1).getShownIcon(), "replacement clears second tab icon");
+                Check.equal(0xffa43210, iconPixel(0), "replacing second tab leaves first tab's icon");
+                window.getTabs().get(0).getPanel().clean();
+            }
+        });
+        await(new TestPages.Condition() {
+            /** Waits until the first tab reflects the blank page. / 첫 탭이 빈 페이지를 반영할 때까지 기다린다.
+             * @return true when the icon disappears / 아이콘이 사라지면 true */
+            public boolean holds() {
+                return window.getTabHeader(0).getShownIcon() == null;
+            }
+        }, "clean clears the first tab's icon");
     }
 
-    /** Builds a small opaque SVG response. / 작은 불투명 SVG 응답을 만든다.
+    /** Builds a small opaque SVG fixture. / 작은 불투명 SVG 시험 자료를 만든다.
      * @param fill CSS fill color / CSS 채움 색
-     * @return test image response / 시험 이미지 응답 */
-    private static TestHttpServer.Response tabIcon(String fill) {
-        return TestHttpServer.Response.ok("image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'>"
-                + "<rect width='16' height='16' fill='" + fill + "'/></svg>");
+     * @return test image source / 시험 이미지 원문 */
+    private static String tabIcon(String fill) {
+        return "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'>"
+                + "<rect width='16' height='16' fill='" + fill + "'/></svg>";
     }
 
     /** Paints the tab label's icon into a single pixel on the EDT. / EDT에서 탭 레이블의 아이콘을 화소 한 개에 그린다.
