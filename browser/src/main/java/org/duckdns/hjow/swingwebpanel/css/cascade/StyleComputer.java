@@ -455,9 +455,9 @@ final class StyleComputer {
 
     /**
      * Applies the computed-value rules that involve several properties: a zero border width where the style is none or hidden, the
-     * blockification of display for floats, absolutely positioned elements and the root, and the overflow combination.
+     * blockification of display for floats, absolutely positioned elements and the root, ruby bidi isolation, and the overflow combination.
      * <p>
-     * 여러 속성이 얽힌 계산 값 규칙을 적용한다: 스타일이 none 이나 hidden 이면 테두리 두께 0, float 와 절대 배치 요소와 루트의 display 블록화, overflow 조합.
+     * 여러 속성이 얽힌 계산 값 규칙을 적용한다: 스타일이 none 이나 hidden 이면 테두리 두께 0, float 와 절대 배치 요소와 루트의 display 블록화, 루비 양방향 격리, overflow 조합.
      *
      * @param c    the computed values (modified in place) / 계산 값(제자리에서 바뀜)
      * @param root true for the root element / 루트 요소이면 true
@@ -479,6 +479,17 @@ final class StyleComputer {
         boolean floated = !c[Prop.FLOAT].isKeyword("none");
         if ((abs || floated || root) && c[Prop.DISPLAY] instanceof CssKeyword) {
             c[Prop.DISPLAY] = blockify((CssKeyword) c[Prop.DISPLAY]);
+        }
+        CssValue display = c[Prop.DISPLAY];
+        if (display.isKeyword("ruby") || display.isKeyword("ruby-base") || display.isKeyword("ruby-text")
+                || display.isKeyword("ruby-base-container") || display.isKeyword("ruby-text-container")) {
+            // 내부 루비 상자와 컨테이너는 각 기반과 주석의 양방향 순서를 서로 격리한다.
+            CssValue bidi = c[Prop.UNICODE_BIDI];
+            if (bidi.isKeyword("normal") || bidi.isKeyword("embed")) {
+                c[Prop.UNICODE_BIDI] = CssKeyword.of("isolate");
+            } else if (bidi.isKeyword("bidi-override")) {
+                c[Prop.UNICODE_BIDI] = CssKeyword.of("isolate-override");
+            }
         }
         boolean xv = isVisibleOverflow(c[Prop.OVERFLOW_X]);
         boolean yv = isVisibleOverflow(c[Prop.OVERFLOW_Y]);

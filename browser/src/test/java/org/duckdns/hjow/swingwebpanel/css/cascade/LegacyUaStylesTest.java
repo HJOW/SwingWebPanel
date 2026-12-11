@@ -64,6 +64,19 @@ public class LegacyUaStylesTest {
         Check.near(7, style("side").resolve(Prop.MARGIN_TOP, 100), 0.01, "the logical margin follows the forced writing mode");
     }
 
+    /** Checks forced bidi isolation on ruby roles with author rules. 작성자 규칙이 있는 루비 역할의 강제 양방향 격리를 확인한다. */
+    public void testComputedRubyBidiIsolation() {
+        init("<ruby id=r><rbc id=levels><rb id=b><span id=inner>甲</span></rb></rbc>"
+                + "<rtc id=annotations><rt id=t>ㄅ</rt></rtc></ruby>",
+                "#r,#t{unicode-bidi:normal} #levels,#annotations{unicode-bidi:embed} #b{unicode-bidi:bidi-override}");
+        Check.equal("isolate", style("r").keyword(Prop.UNICODE_BIDI), "normal computes to isolate on ruby");
+        Check.equal("isolate", style("levels").keyword(Prop.UNICODE_BIDI), "a base level computes embed to isolate");
+        Check.equal("isolate", style("annotations").keyword(Prop.UNICODE_BIDI), "an annotation level computes embed to isolate");
+        Check.equal("isolate", style("t").keyword(Prop.UNICODE_BIDI), "the annotation itself is also isolated");
+        Check.equal("isolate-override", style("b").keyword(Prop.UNICODE_BIDI), "the override remains active inside isolation");
+        Check.equal("normal", style("inner").keyword(Prop.UNICODE_BIDI), "ordinary descendants keep their own computed value");
+    }
+
     /** Releases CSS listeners after each case. / 각 사례 후 CSS 리스너를 해제한다. */
     public void tearDown() {
         if (css != null) {

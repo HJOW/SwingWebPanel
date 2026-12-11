@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P22-16-f3-c5-a 루비 양방향 격리 계산값 (2026-12-11) ===
+현재 작업 번호: P22-16-f3-c5-a 완료.
+완료한 내용: 루비의 unicode-bidi normal·embed는 isolate로, bidi-override는 isolate-override로 계산한다. 일반 자손의 계산값은 각자 CSS를 따른다.
+변경 파일: StyleComputer, LegacyUaStylesTest, AGENTS.md, docs/{PROGRESS,FEATURE_MATRIX}.md, docs/progress/p22.md.
+검증 결과: 이전에는 작성자의 normal이 ruby에 그대로 적용됐다. JDK 6u45 컴파일, JRE 6u45의 UA 16건·CSS 339건·루비 배치 35건과 sourcecheck 2개 파일이 통과했다.
+미해결 사항: 시각 순서의 루비 세그먼트와 열, 병합 수준의 독립 방향, 상자 내부 문자 방향과 간격.
+다음 작업 번호: P22-16-f3-c5-b.
+
 === P22-16-f3-c4-c 섞인 루비 주석 수준과 계산 쓰기 모드 (2026-12-11) ===
 현재 작업 번호: P22-16-f3-c4-c 및 P22-16-f3-c4 완료.
 완료한 내용: 가로 루비의 inter-character 주석과 자손에 vertical-rl 계산값을 적용하고 논리 속성을 해당 축에 맞춘다. 옆 주석을 공백 앞에 순서대로 붙이며 병합 예외와 직전 interlinear 수준에 따른 alternate를 확인했다.
@@ -2443,6 +2451,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-11 · P22-16-f3-c5-a 루비 양방향 격리 계산값
+
+루비 컨테이너·수준 컨테이너·기반·주석의 `unicode-bidi` 계산값을 CSS Ruby 격리 규칙에 맞췄다. JRE 6u45 UA 16건, CSS 339건과 루비 배치 35건이 통과했다. [상세 검증](progress/p22.md#40-p22-16-f3-c5-a-루비-양방향-격리-계산값-2026-12-11)
 
 ### 2026-12-11 · P22-16-f3-c4-c 섞인 루비 주석 수준과 계산 쓰기 모드
 
