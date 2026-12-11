@@ -17,10 +17,14 @@ import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.UiEvent;
 import org.duckdns.hjow.swingwebpanel.dom.WheelEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
+import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
+import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.FrameScroll;
@@ -644,6 +648,43 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         if (!click.isDefaultPrevented() && current(snapshot) && target.isConnected() && DetailsSummary.isDefault(target)) {
             DetailsSummary.toggle(target);
         }
+    }
+
+    /** Requests closing the most recently opened dialog if its user policy allows it. / 사용자 정책이 허용하면 마지막으로 열린 대화상자에 닫기를 요청한다.
+     * @param snapshot active panel snapshot / 활성 패널 스냅샷
+     * @param document the document receiving the input / 입력을 받은 문서
+     * @param outside whether the request came from an outside pointer action / 바깥 포인터 조작으로 생긴 요청인지 여부
+     * @return whether the dialog handled the request / 대화상자가 요청을 처리했는지 여부 */
+    boolean requestDialogClose(final PageSnapshot snapshot, final Document document, boolean outside) {
+        if (!current(snapshot) || !(snapshot.getDocument() instanceof HtmlPageDocument)) {
+            return false;
+        }
+        final Element dialog = document.getLastOpenDialog();
+        if (dialog == null) {
+            return false;
+        }
+        String policy = DialogState.closedBy(dialog);
+        if ("none".equals(policy) || outside && !"any".equals(policy)) {
+            return false;
+        }
+        final HtmlPageDocument owner = ((HtmlPageDocument) snapshot.getDocument()).ownerOf(dialog);
+        PageScripts scripts = owner.scripts();
+        if (scripts != null && !scripts.isDisposed() && scripts.getEnvironment().isScriptingEnabled()) {
+            scripts.requestDialogClose(dialog);
+        } else if (dialog.dispatchTrustedEvent(new Event("cancel", false, true)) && dialog.hasAttributeNS(null, "open")) {
+            // 렐름이 없는 문서의 대화상자도 취소 여부에 맞춰 닫은 뒤 독립된 태스크로 close를 보낸다.
+            document.removeFromTopLayer(dialog);
+            dialog.removeAttributeNS(null, "open");
+            session.submitDocumentTask(new Runnable() {
+                /** Delivers the task while the same document still owns the frame. / 프레임이 같은 문서를 소유하는 동안 태스크를 전달한다. */
+                public void run() {
+                    if (current(snapshot) && owner.getDocument() == document) {
+                        dialog.dispatchTrustedEvent(new Event("close", false, false));
+                    }
+                }
+            });
+        }
+        return true;
     }
 
     /**

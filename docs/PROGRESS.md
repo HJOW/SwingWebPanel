@@ -11,6 +11,22 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-07-b1 Escape와 열린 대화상자 순서 (2026-12-12) ===
+현재 작업 번호: P35-07-b1 완료.
+완료한 내용: 연결된 열린 대화상자를 열림 순서로 유지한다. Escape는 문서의 마지막 대화상자의 닫기 정책과 DOM 키 및 cancel 취소를 적용한다. 스크립트 없는 마크업에서도 동작한다.
+변경 파일: Document, DialogState, HtmlGenericElement, PageInput, PageKeyboard, PageScripts, WindowGlobals, ElementStates, DialogInteractionTest 및 기능·진행 문서.
+검증 결과: JDK/JRE 6u45의 DialogInteractionTest 2건과 Java 소스 검사 9개 파일 통과.
+미해결 사항: 바깥 포인터 닫기, 모달 외부 입력·포커스 및 전환 이벤트.
+다음 작업 번호: P35-07-b2.
+
+=== P35-05-b까지 고정 소스의 전체 Maven 검증 (2026-12-12) ===
+현재 작업 번호: 4e5c941 배포 검증 완료.
+완료한 내용: 해당 커밋의 고정 파일 집합에서 선택 비디오 및 자막, 브라우저, TLS, 예제와 데스크톱 실행 JAR를 검증했다.
+변경 파일: 배포 검증 기록.
+검증 결과: JDK/JRE 6u45의 mvn -B -o verify 5,138건 통과·실패 0·건너뜀 0. 엔진 892, TLS 109, 브라우저 4,032, 비디오 41, 데스크톱 64건이며 예제 및 데스크톱 JAR 기동을 통과했다. TLS 상대는 Zulu 25이고 두 Opus RFC 시험 자료를 사용했다.
+미해결 사항: 4e5c941 이후의 P35-06과 P35-07은 개별 집중 시험을 적용하고 이후 전체 검증에 포함한다.
+다음 작업 번호: P35의 dialog 호환성 후속.
+
 === P35-07-a dialog.requestClose와 closedBy (2026-12-12) ===
 현재 작업 번호: P35-07-a 완료.
 완료한 내용: requestClose가 취소할 수 있는 신뢰 cancel을 전달한 뒤 공통 close 경로를 이용한다. 반환값과 비동기 close 알림을 처리한다. closedBy는 작성자 값을 반영하고 모달·비모달의 계산 기본값을 반환한다.
@@ -3227,6 +3243,14 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-07-b1 Escape와 열린 대화상자 순서
+
+- 모달·비모달과 스크립트 없는 문서의 Escape, 키와 cancel 취소를 확인했다. [상세 결과](progress/legacy.md#p35-07-b1-escape와-열린-대화상자-순서-2026-12-12)
+
+### 2026-12-12 · P35-05-b까지 고정 소스 전체 배포 검증
+
+- `4e5c941`의 Maven 배포 검증 5,138건과 예제·데스크톱 JAR 기동이 통과했다. [비디오 배포 검증 기록](progress/video.md#p35-05-b까지-고정-소스의-전체-배포-검증-2026-12-12)
 
 ### 2026-12-12 · P35-07-a dialog.requestClose와 closedBy
 

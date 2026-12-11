@@ -772,6 +772,14 @@ public final class PageScripts {
         });
     }
 
+    /** Handles an allowed close request from user interaction on the document thread. / 문서 스레드에서 허용된 사용자의 닫기 요청을 처리한다.
+     * @param dialog the currently active dialog / 현재 활성 대화상자 */
+    public void requestDialogClose(Element dialog) {
+        if (!isDisposed()) {
+            globals.requestDialogClose(dialog);
+        }
+    }
+
     /**
      * Claims the document's first declarative refresh for the HTTP header or a dynamically inserted <code>meta</code> element.
      * <p>

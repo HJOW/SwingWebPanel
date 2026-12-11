@@ -37,6 +37,21 @@ public final class HtmlGenericElement extends Element {
      * @param newValue new value or null / 새 값 또는 null */
     protected void attributeChanged(String local, String namespace, String oldValue, String newValue) {
         DetailsGroup.attributeChanged(this, local, namespace, oldValue, newValue);
+        if (namespace == null && "open".equals(local) && (oldValue == null) != (newValue == null)
+                && DialogState.isDialog(this) && isConnected()) {
+            getOwnerDocument().updateOpenDialog(this, newValue != null);
+        }
+    }
+
+    /** Registers connected open dialogs and drops disconnected ones. / 연결된 열린 대화상자를 등록하고 연결이 끊긴 것은 제거한다.
+     * @param connected whether the element is connected / 요소가 연결되었는지 여부 */
+    protected void connectedChanged(boolean connected) {
+        if (DialogState.isDialog(this)) {
+            getOwnerDocument().updateOpenDialog(this, connected && hasAttributeNS(null, "open"));
+            if (!connected) {
+                getOwnerDocument().removeFromTopLayer(this);
+            }
+        }
     }
 
     /**

@@ -681,6 +681,12 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
     private void defaultAction(PageSnapshot snapshot, Document doc, Element target, String type, Key key) {
         boolean plain = !key.has(KeyEvent.CTRL_DOWN_MASK) && !key.has(KeyEvent.ALT_DOWN_MASK) && !key.has(KeyEvent.META_DOWN_MASK);
         Object page = snapshot.getDocument();
+        // 취소되지 않은 첫 Escape 누름을 현재 문서의 열린 대화상자에 닫기 요청으로 전달한다.
+        if ("keydown".equals(type) && "Escape".equals(key.key) && plain && !key.repeat && !key.composing
+                && input.requestDialogClose(snapshot, doc, false)) {
+            typedSuppressed = true;
+            return;
+        }
         // 포커스한 오디오 컨트롤에는 편집 호스트보다 먼저 취소되지 않은 전용 키를 전달한다.
         if ("keydown".equals(type) && "audio".equals(target.getLocalName()) && plain && !key.has(KeyEvent.SHIFT_DOWN_MASK)
                 && !key.composing && FocusManager.getFocused(doc) == target

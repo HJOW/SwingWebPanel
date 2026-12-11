@@ -86,6 +86,10 @@ JRE 6u45에서 `ImageButtonIntegrationTest` 4건과 `ImagePaintTest` 8건이 통
 - 시험: `LegacyFormCompatTest` 7(Document 폼 컬렉션, Document 이름 프로퍼티, 라이브와 가리지 않음, 컨트롤 name/id, window 이름 접근, input type, isindex) + `ImageButtonIntegrationTest` 2. JS 전체(`org.duckdns.hjow.swingwebpanel.js`) 943건 통과(전역 객체 변경 후).
 - 한계: **`input type=image` 의 `src` 그림을 읽지도 그리지도 않는다**(`ImageLoads` 가 `img` 만 추적하고 `ControlPainter` 가 이미지 버튼을 대체 텍스트 단추로 그린다). 좌표 제출은 클릭의 `offsetX/offsetY` 를 쓴다. `document.all`, `document.layers`, `window.event` 같은 IE/Netscape 비표준은 없다.
 
+### P35-07-b1 Escape와 열린 대화상자 순서 (2026-12-12)
+
+`Document`는 연결된 대화상자의 열림 순서를 추적한다. 마지막으로 열린 대화상자의 정책이 허용하면 기본 Escape 동작이 닫기를 요청한다. 키 이벤트나 `cancel`이 취소되면 열림 상태를 유지한다. 스크립트 없는 HTML 문서의 열린 비모달도 `closedby=closerequest`이면 같은 키 입력으로 닫힌다. JRE 6u45의 실 Swing 리스너를 사용한 `DialogInteractionTest` 두 건에서 확인했다.
+
 ### P35-07-a dialog.requestClose와 closedBy (2026-12-12)
 
 HTML Living Standard §4.11.4의 `requestClose()`와 `closedBy`를 적용했다. `requestClose()`의 `cancel`이 취소되면 기존 열림과 반환값을 유지한다. 취소되지 않으면 직접 `close()`와 같은 반환값·닫기 경로를 사용한다. 닫기 요청은 `closedby`의 사용자 조작 정책과 관계없이 작동한다. 계산된 `closedBy`의 기본값은 모달에서 `closerequest`, 비모달에서 `none`이다. [HTMLDialogElement](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-dialog-element)

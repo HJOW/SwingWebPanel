@@ -2,7 +2,6 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.lang.ref.WeakReference;
 import java.util.Collections;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -14,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.ToggleEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
+import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -357,26 +357,12 @@ final class ElementStates {
         }, 0);
     }
 
-    /** Gets the computed close policy, including the modal default. / 모달 기본값을 포함한 닫기 정책을 구한다.
-     * @param dialog HTML dialog / HTML 대화상자
-     * @return any, closerequest or none / any, closerequest, none 중 하나 */
-    private static String closedBy(Element dialog) {
-        String value = dialog.getAttributeNS(null, "closedby");
-        if (value != null) {
-            String keyword = value.toLowerCase(Locale.ENGLISH);
-            if ("any".equals(keyword) || "closerequest".equals(keyword) || "none".equals(keyword)) {
-                return keyword;
-            }
-        }
-        return dialog.getOwnerDocument().isInTopLayer(dialog) ? "closerequest" : "none";
-    }
-
     /** Checks the receiver of the dialog API. / 대화상자 API의 수신자를 검사한다.
      * @param self script receiver / 스크립트 수신자
      * @return the HTML dialog / HTML 대화상자 */
     private static Element dialog(JsValue self) {
         Element element = element(self);
-        if (!"dialog".equals(element.getLocalName()) || !org.duckdns.hjow.swingwebpanel.dom.Namespaces.HTML.equals(element.getNamespaceURI())) {
+        if (!DialogState.isDialog(element)) {
             throw JsException.typeError("The receiver is not an HTMLDialogElement.");
         }
         return element;
@@ -409,7 +395,7 @@ final class ElementStates {
     /** Dispatches the cancelable close request before closing a connected dialog. / 연결된 대화상자를 닫기 전에 취소 가능한 요청을 전달한다.
      * @param dialog HTML dialog / HTML 대화상자
      * @param result a new return value or null / 새 반환값 또는 null */
-    private void requestDialogClose(Element dialog, String result) {
+    void requestDialogClose(Element dialog, String result) {
         if (!dialog.isConnected() || !dialog.hasAttributeNS(null, "open") || !requestingClose.add(dialog)) {
             return;
         }
@@ -438,7 +424,7 @@ final class ElementStates {
              * @param args arguments / 인수
              * @return closing keyword / 닫기 키워드 */
             public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
-                return Js.str(closedBy(dialog(self)));
+                return Js.str(DialogState.closedBy(dialog(self)));
             }
         }, new NativeFunction.Call() {
             /** Reflects the assigned string to the closedby attribute. / 대입한 문자열을 closedby 속성에 반영한다.

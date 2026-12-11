@@ -128,6 +128,14 @@ final class WindowGlobals {
         }
     }
 
+    /** Forwards a host dismissal to the dialog's script state. / 호스트의 닫기 요청을 대화상자 스크립트 상태로 전달한다.
+     * @param dialog the dialog being dismissed / 닫기를 요청받은 대화상자 */
+    void requestDialogClose(Element dialog) {
+        if (elementStates != null) {
+            elementStates.requestDialogClose(dialog, null);
+        }
+    }
+
     /**
      * The workers of the page (<code>Worker</code>, <code>BroadcastChannel</code>), installed with the window and terminated with the page.
      * <p>

@@ -779,6 +779,26 @@ public class Document extends Node {
      */
     private final List<Element> topLayer = new ArrayList<Element>(0);
 
+    /** Connected dialogs in opening order, including non-modal dialogs. / 모달 여부와 관계없이 열린 순서로 연결된 대화상자를 보관한다. */
+    private final List<Element> openDialogs = new ArrayList<Element>(0);
+
+    /** Updates the document's open-dialog order after a DOM change. / DOM 변경 뒤 문서의 열린 대화상자 순서를 갱신한다.
+     * @param dialog the affected dialog / 영향을 받는 대화상자
+     * @param open whether it is open and connected / 열려 있고 연결되었는지 여부 */
+    public synchronized void updateOpenDialog(Element dialog, boolean open) {
+        if (!open) {
+            openDialogs.remove(dialog);
+        } else if (!openDialogs.contains(dialog)) {
+            openDialogs.add(dialog);
+        }
+    }
+
+    /** Returns the most recently opened, connected dialog. / 마지막으로 열린 연결 대화상자를 반환한다.
+     * @return the dialog or null / 대화상자 또는 null */
+    public synchronized Element getLastOpenDialog() {
+        return openDialogs.isEmpty() ? null : openDialogs.get(openDialogs.size() - 1);
+    }
+
     /**
      * Adds an element to the top layer, moving it to the end if it is already there (CSS Positioned Layout 4 section 3.3, "add an element to the top layer").
      * <p>
