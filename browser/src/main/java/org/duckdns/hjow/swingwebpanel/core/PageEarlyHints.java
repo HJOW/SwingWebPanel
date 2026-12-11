@@ -78,6 +78,11 @@ final class PageEarlyHints implements CancelToken.Hook {
             return;
         }
         first = head;
+        FrameContext frame = navigation.getFrame();
+        // 다운로드와 불투명 오리진 프레임은 정보 응답을 건너뛰고 최종 응답만 사용한다.
+        if (navigation.isDownload() || frame != null && !frame.flags().allowsSameOrigin()) {
+            return;
+        }
         // CSP가 실린 103은 해당 요청 지시어를 적용할 때까지 추측 가져오기를 시작하지 않는다.
         if (!head.getHeaders("Content-Security-Policy").isEmpty()) {
             return;
@@ -106,9 +111,10 @@ final class PageEarlyHints implements CancelToken.Hook {
     }
 
     /** Hands the staged state to the document once. / 준비 상태를 문서에 한 번 인계한다.
+     * @param originUrl the committed document's origin address / 확정 문서의 오리진 주소
      * @return the staged hints or null / 준비한 힌트 또는 null */
-    synchronized PageLinkPreloads take() {
-        if (navigation.getCancelToken().isCancelled()) {
+    synchronized PageLinkPreloads take(String originUrl) {
+        if (staged == null || navigation.getCancelToken().isCancelled() || !Origin.of(first.getFinalUrl()).isSameOrigin(Origin.of(originUrl))) {
             return null;
         }
         PageLinkPreloads hints = staged;

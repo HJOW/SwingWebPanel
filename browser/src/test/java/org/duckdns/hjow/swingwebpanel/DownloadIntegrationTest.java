@@ -533,17 +533,15 @@ public class DownloadIntegrationTest {
             server.routeFixed("/pre.js", TestHttpServer.Response.ok("application/javascript", "document.title='Ran';")
                     .header("Cache-Control", "no-store"));
             server.route("/file", new TestHttpServer.Handler() {
-                /** Sends a hint for the navigation and the attachment again for the file download.
-                 * 탐색에 힌트를 보내고 파일 다운로드에 첨부 응답을 다시 보낸다.
+                /** Sends an informational response on both requests for the attachment.
+                 * 첨부 파일에 대한 두 요청 모두에서 정보 응답을 보낸다.
                  * @param request request to the attachment / 첨부 파일 요청
                  * @return attachment response / 첨부 파일 응답
                  * @throws Exception if sending or waiting fails / 전송이나 대기에 실패하면 */
                 public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
-                    if (server.count("/file") == 1) {
-                        request.sendInformational("103 Early Hints", "Link: </pre.js>; rel=preload; as=script");
-                        if (!server.awaitRequests(3, 10000)) {
-                            return new TestHttpServer.Response(500);
-                        }
+                    request.sendInformational("103 Early Hints", "Link: </pre.js>; rel=preload; as=script");
+                    if (server.count("/file") == 1 && !server.awaitRequests(3, 10000)) {
+                        return new TestHttpServer.Response(500);
                     }
                     return TestHttpServer.Response.ok("text/plain", "file").header("Content-Disposition", "attachment; filename=early.txt");
                 }
@@ -563,6 +561,7 @@ public class DownloadIntegrationTest {
             RecordingPopup popup = panel.popups.get(0);
             Check.isTrue(popup.finished.await(30, TimeUnit.SECONDS), "download finishes");
             Check.equal(DownloadState.COMPLETED, popup.state, "the attachment was saved");
+            Check.equal("file", new String(read(new File(dir, "early.txt")), "UTF-8"), "the final body follows the informational response");
             Check.equal(server.url("/before"), panel.getPage(), "attachment never replaced the document");
             Check.equal(1, server.count("/pre.js"), "the attachment's hint was requested");
             panel.setPage(server.url("/next"));

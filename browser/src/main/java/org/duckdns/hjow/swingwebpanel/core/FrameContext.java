@@ -388,7 +388,7 @@ final class FrameContext implements BrowsingContext {
                     .withCrossOriginPolicy(CrossOriginPolicy.inheritedEmbedder(owner.presentation.embedderPolicy())), request);
         } else if (kind == KIND_BLANK) {
             commit(gen, PageSnapshot.loaded(FrameUrls.ABOUT_BLANK, "", "text/html", base, 200)
-                    .withCrossOriginPolicy(CrossOriginPolicy.inheritedEmbedder(owner.presentation.embedderPolicy())), request);
+                    .withCrossOriginPolicy(CrossOriginPolicy.inheritedEmbedder(owner.presentation.embedderPolicy())), request, null);
         } else if (!tree.session.submitRead(new Runnable() {
             /** Reads the document on a loader thread. / 읽기 스레드에서 문서를 읽는다. */
             public void run() {
@@ -411,11 +411,11 @@ final class FrameContext implements BrowsingContext {
      */
     private void commitLater(final int gen, final PageSnapshot snapshot, final NavigationRequest request) {
         if (!deferred) {
-            commit(gen, snapshot, request);
+            commit(gen, snapshot, request, null);
         } else if (!owner.tree.session.submitDocumentTask(new Runnable() {
             /** Builds the document on the document queue. / 문서 큐에서 문서를 만든다. */
             public void run() {
-                commit(gen, snapshot, request);
+                commit(gen, snapshot, request, null);
             }
         })) {
             snapshot.dispose();
@@ -433,17 +433,55 @@ final class FrameContext implements BrowsingContext {
      */
     private void read(final int gen, final NavigationRequest request) {
         final FrameSet.Tree tree = owner.tree;
-        PageSnapshot snapshot;
+        final PageEarlyHints early = tree.loader.createEarlyHints(request);
+        boolean handedOff = false;
         try {
-            snapshot = tree.loader.loadFrameSource(request);
+            final PageSnapshot loaded = readSource(gen, request, early, tree);
+            if (loaded == null) {
+                return;
+            }
+            // 문서 큐가 원문과 선행 응답의 인계 및 정리를 맡는다.
+            handedOff = tree.session.submitDocumentTask(new Runnable() {
+                /** Builds the document and retires any hints left over. / 문서를 만들고 인계되지 않은 힌트를 폐기한다. */
+                public void run() {
+                    try {
+                        commit(gen, loaded, request, early);
+                    } finally {
+                        if (early != null) {
+                            early.close();
+                        }
+                    }
+                }
+            });
+            if (!handedOff) {
+                loaded.dispose();
+            }
+        } finally {
+            if (!handedOff && early != null) {
+                early.close();
+            }
+        }
+    }
+
+    /** Reads a frame response and routes downloads without creating a document.
+     * 문서를 만들지 않고 프레임 응답을 읽으며 다운로드는 다운로드 처리에 보낸다.
+     * @param gen the number of the navigation / 이동 번호
+     * @param request the request / 요청
+     * @param early optional early stage / 선택 선행 요청 준비 상태
+     * @param tree frame tree / 프레임 트리
+     * @return source, or null when cancelled or downloaded / 원문. 취소했거나 다운로드면 null */
+    private PageSnapshot readSource(final int gen, final NavigationRequest request, PageEarlyHints early, final FrameSet.Tree tree) {
+        try {
+            PageSnapshot snapshot = tree.loader.loadSource(request, early);
             if (snapshot == null) {
                 throw new IllegalStateException("page loader returned null");
             }
+            return snapshot;
         } catch (CancelledException e) {
-            return;
+            return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return;
+            return null;
         } catch (final DownloadRequiredException e) {
             // 저장할 응답이면 프레임은 그대로 두고 다운로드 처리에 넘긴다.
             tree.session.submitDocumentTask(new Runnable() {
@@ -455,22 +493,15 @@ final class FrameContext implements BrowsingContext {
                     }
                 }
             });
-            return;
+            return null;
         } catch (Throwable t) {
             if (request.getCancelToken().isCancelled()) {
-                return;
+                return null;
             }
-            snapshot = errorSnapshot(request.getUrl(), String.valueOf(t));
-        }
-        final PageSnapshot loaded = snapshot;
-        // 문서의 파싱과 스크립트 실행은 문서 큐에서 한다.
-        if (!tree.session.submitDocumentTask(new Runnable() {
-            /** Builds the document on the document queue. / 문서 큐에서 문서를 만든다. */
-            public void run() {
-                commit(gen, loaded, request);
+            if (early != null) {
+                early.onCancel();
             }
-        })) {
-            loaded.dispose();
+            return errorSnapshot(request.getUrl(), String.valueOf(t));
         }
     }
 
@@ -496,15 +527,16 @@ final class FrameContext implements BrowsingContext {
      * @param gen      the number of the navigation / 이동 번호
      * @param snapshot the source / 원문
      * @param request  the request / 요청
+     * @param early optional early stage / 선택 선행 요청 준비 상태
      */
-    private void commit(int gen, PageSnapshot snapshot, NavigationRequest request) {
+    private void commit(int gen, PageSnapshot snapshot, NavigationRequest request, PageEarlyHints early) {
         if (destroyed || gen != generation || owner.isClosed()) {
             snapshot.dispose();
             return;
         }
         PageSnapshot result;
         try {
-            result = owner.tree.loader.attachFrame(snapshot, request);
+            result = owner.tree.loader.attachFrame(snapshot, request, early);
         } catch (RuntimeException e) {
             snapshot.dispose();
             result = null;
@@ -516,7 +548,7 @@ final class FrameContext implements BrowsingContext {
             // 문서를 만들지 못하면 그 이유를 보여 주는 오류 문서로 대신한다.
             PageSnapshot error = errorSnapshot(request.getUrl(), "The document of the frame could not be built.");
             try {
-                result = owner.tree.loader.attachFrame(error, request);
+                result = owner.tree.loader.attachFrame(error, request, null);
             } catch (RuntimeException e) {
                 error.dispose();
                 finishWithoutDocument();

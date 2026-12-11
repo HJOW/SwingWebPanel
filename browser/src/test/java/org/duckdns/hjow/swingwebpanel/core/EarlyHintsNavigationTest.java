@@ -232,6 +232,146 @@ public class EarlyHintsNavigationTest {
         }
     }
 
+    /** Revalidates cached markup with a 304 while starting a fresh early asset before the 304 arrives.
+     * 304를 받기 전에 이른 리소스를 새로 요청하고 캐시의 마크업을 304로 재검증한다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testConditionalResponseDeliversHintsBeforeUsingStoredMarkup() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/switch.js", TestHttpServer.Response.ok("application/javascript", "sessionStorage.setItem('count',"
+                    + "Number(sessionStorage.getItem('count'))+1)").header("Cache-Control", "no-store"));
+            server.route("/page", new TestHttpServer.Handler() {
+                /** Sends the same stored markup on the first visit and 103 followed by 304 on revalidation.
+                 * 첫 방문에는 저장할 마크업을 보내고 재검증 때에는 103 뒤에 304를 보낸다.
+                 * @param request initial or conditional navigation / 첫 탐색 또는 조건부 탐색
+                 * @return response with entity or validator / 본문 또는 검증자가 있는 응답
+                 * @throws Exception if sending fails / 전송에 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    if ("\"page\"".equals(request.header("If-None-Match"))) {
+                        request.sendInformational("103 Early Hints", "Link: </switch.js" + SCRIPT);
+                        return server.awaitRequests(4, 10000) ? new TestHttpServer.Response(304).header("ETag", "\"page\"")
+                                : new TestHttpServer.Response(500);
+                    }
+                    return TestHttpServer.Response.html("<script src=/switch.js></script>").header("Cache-Control", "no-cache")
+                            .header("ETag", "\"page\"");
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitStored(panel, "count", "1");
+            WorkerTestSupport.awaitPage(panel, server.url("/page"));
+            panel.refresh();
+            FrameTestSupport.awaitStored(panel, "count", "2");
+            Check.equal(2, server.count("/page"), "one conditional navigation");
+            Check.equal("\"page\"", server.last("/page").header("If-None-Match"), "stored page validator was sent");
+            Check.equal(2, server.count("/switch.js"), "the stored markup consumes the new no-store response once");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Verifies a frame uses its early response on the document queue.
+     * 프레임이 문서 큐에서 자기 선행 응답을 사용하는지 확인한다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testFrameConsumesItsOwnEarlyResponse() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            registerScript(server, "/switch.js");
+            server.routeFixed("/parent", TestHttpServer.Response.html("<iframe src=/child></iframe>"));
+            server.route("/child", new TestHttpServer.Handler() {
+                /** Waits for the asset before sending the frame markup. / 리소스를 기다렸다가 프레임 마크업을 보낸다.
+                 * @param request frame document request / 프레임 문서 요청
+                 * @return frame response / 프레임 응답
+                 * @throws Exception if sending fails / 전송에 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    request.sendInformational("103 Early Hints", "Link: </switch.js" + SCRIPT);
+                    return server.awaitRequests(3, 10000) ? TestHttpServer.Response.html("<script src=/switch.js></script>")
+                            .header("Link", "</switch.js" + SCRIPT) : new TestHttpServer.Response(500);
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/parent"));
+            FrameTestSupport.awaitStored(panel, "early", "executed");
+            Check.equal(1, server.count("/switch.js"), "frame consumes the no-store response once");
+            Check.equal(server.url("/child"), server.last("/switch.js").header("Referer"), "frame's own response supplied the referrer");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Cancels a frame navigation with staged hints when its source changes.
+     * 프레임 주소가 바뀌면 준비한 힌트가 있는 탐색을 취소한다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testReplacedFrameDropsEarlyResponse() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        final CountDownLatch release = new CountDownLatch(1);
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            registerScript(server, "/switch.js");
+            server.routeFixed("/parent", TestHttpServer.Response.html("<script>onmessage=function(){"
+                    + "document.getElementById('frame').src='/replacement';};</script><iframe id=frame src=/child></iframe>"));
+            server.routeFixed("/replacement", TestHttpServer.Response.html("<script src=/switch.js></script>"));
+            server.route("/child", new TestHttpServer.Handler() {
+                /** Keeps the old frame document from finishing before the host replaces it.
+                 * 호스트가 바꾸기 전에 기존 프레임 문서가 완료되지 않도록 보류한다.
+                 * @param request frame document request / 프레임 문서 요청
+                 * @return abandoned markup / 폐기할 마크업
+                 * @throws Exception if sending fails / 전송에 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    request.sendInformational("103 Early Hints", "Link: </switch.js" + SCRIPT);
+                    release.await(15, TimeUnit.SECONDS);
+                    return TestHttpServer.Response.html("abandoned frame");
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/parent"));
+            WorkerTestSupport.awaitPage(panel, server.url("/parent"));
+            Check.isTrue(server.awaitRequests(3, 10000), "the old frame's early asset reached the server");
+            panel.postMessage("replace");
+            FrameTestSupport.awaitStored(panel, "early", "executed");
+            Check.equal(2, server.count("/switch.js"), "replacement frame loads its own response");
+            Check.equal(server.url("/replacement"), server.last("/switch.js").header("Referer"), "replacement has the new referrer");
+        } finally {
+            release.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Reads an opaque frame's final document without using the response origin's speculative credentials.
+     * 응답 오리진의 추측 요청 자격 증명을 쓰지 않고 불투명 프레임의 최종 문서를 읽는다.
+     * @throws Exception if the fixture fails / 시험 환경에서 실패하면 */
+    public void testOpaqueFrameReadsFinalResponseWithoutSpeculation() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            registerScript(server, "/switch.js");
+            server.routeFixed("/parent", TestHttpServer.Response.html("<script>onmessage=function(e){"
+                    + "sessionStorage.setItem(e.data,e.origin);};</script><iframe sandbox=allow-scripts src=/opaque></iframe>"));
+            server.route("/opaque", new TestHttpServer.Handler() {
+                /** Sends an unused speculative script link before the opaque document. / 불투명 문서에 앞서 쓰이지 않을 선행 스크립트 링크를 보낸다.
+                 * @param request frame document request / 프레임 문서 요청
+                 * @return opaque frame markup / 불투명 프레임 마크업
+                 * @throws Exception if sending fails / 전송에 실패하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    request.sendInformational("103 Early Hints", "Link: </switch.js" + SCRIPT);
+                    return TestHttpServer.Response.html("<script>parent.postMessage('opaque-ready','*')</script>");
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/parent"));
+            FrameTestSupport.awaitStored(panel, "opaque-ready", "null");
+            Check.equal(0, server.count("/switch.js"), "opaque document does not get a normal-origin speculative request");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Registers a no-store script so the HTTP cache cannot conceal duplicate requests.
      * HTTP 캐시가 중복 요청을 숨기지 못하도록 no-store 스크립트를 등록한다.
      * @param server loopback server / 루프백 서버

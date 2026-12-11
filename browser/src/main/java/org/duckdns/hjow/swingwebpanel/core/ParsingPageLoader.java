@@ -73,19 +73,20 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
     }
 
     /**
-     * Reads the source of a frame with the wrapped loader (network, class path, error pages). Call it on a loader thread; the DOM is built
+     * Reads a document source with the wrapped loader (network, class path, error pages). For a frame the DOM is built
      * later on the document thread with {@link #attachFrame}, so that all documents of a page are parsed and scripted on one thread.
      * <p>
-     * 감싼 로더로 프레임의 원문을 읽는다(네트워크, 클래스패스, 오류 페이지). 읽기 스레드에서 부른다. DOM 은 나중에 문서 스레드에서
+     * 감싼 로더로 문서의 원문을 읽는다(네트워크, 클래스패스, 오류 페이지). 프레임 DOM 은 나중에 문서 스레드에서
      * {@link #attachFrame} 로 만들므로 한 페이지의 모든 문서가 한 스레드에서 파싱되고 스크립트가 실행된다.
      *
-     * @param request the request of the frame / 프레임의 요청
+     * @param request top-level or frame navigation / 최상위 또는 프레임 탐색
+     * @param early optional 103 hint stage / 선택 103 힌트 준비 상태
      * @return the snapshot without a document / 문서가 없는 스냅샷
      * @throws Exception if the wrapped loader fails (a {@link DownloadRequiredException} when the response has to be saved) / 감싼 로더가 실패하면
      *                   (응답을 저장해야 하면 {@link DownloadRequiredException})
      */
-    PageSnapshot loadFrameSource(NavigationRequest request) throws Exception {
-        return delegate.load(request);
+    PageSnapshot loadSource(NavigationRequest request, PageEarlyHints early) throws Exception {
+        return early == null ? delegate.load(request) : ((NetworkPageLoader) delegate).load(request, early);
     }
 
     /**
@@ -95,10 +96,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      *
      * @param snapshot the source of the frame / 프레임의 원문
      * @param request  the request of the frame / 프레임의 요청
+     * @param early optional 103 hint stage / 선택 103 힌트 준비 상태
      * @return the snapshot with a document (unchanged if the type has none) / 문서가 붙은 스냅샷(문서가 없는 형식이면 그대로)
      */
-    PageSnapshot attachFrame(PageSnapshot snapshot, NavigationRequest request) {
-        return attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()), services, request, null);
+    PageSnapshot attachFrame(PageSnapshot snapshot, NavigationRequest request, PageEarlyHints early) {
+        return attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot.getCrossOriginPolicy()), services, request, early);
     }
 
     /**
@@ -141,11 +143,9 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      */
     public PageSnapshot load(NavigationRequest request) throws Exception {
         ScriptServices bound = services;
-        SchemePolicy.Kind scheme = SchemePolicy.classify(request.getUrl());
-        PageEarlyHints early = bound != null && delegate instanceof NetworkPageLoader && !request.isDownload()
-                && (scheme == SchemePolicy.Kind.HTTP || scheme == SchemePolicy.Kind.HTTPS) ? bound.view.createEarlyHints(request) : null;
+        PageEarlyHints early = createEarlyHints(request);
         try {
-            PageSnapshot snapshot = early == null ? delegate.load(request) : ((NetworkPageLoader) delegate).load(request, early);
+            PageSnapshot snapshot = loadSource(request, early);
             // 문서를 만들기 전에 응답의 opener 정책을 적용한다: 새 문서의 window.opener 가 그 결과를 본다.
             if (bound != null && snapshot != null) {
                 bound.session.applyOpenerPolicy(request, snapshot);
@@ -162,6 +162,17 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 early.close();
             }
         }
+    }
+
+    /** Creates a stage for a navigation that can receive direct HTTP hints.
+     * 직접 HTTP 힌트를 받을 수 있는 탐색에 준비 상태를 만든다.
+     * @param request top-level or frame navigation / 최상위 또는 프레임 탐색
+     * @return stage or null / 준비 상태 또는 null */
+    PageEarlyHints createEarlyHints(NavigationRequest request) {
+        ScriptServices bound = services;
+        SchemePolicy.Kind scheme = SchemePolicy.classify(request.getUrl());
+        return bound != null && delegate instanceof NetworkPageLoader
+                && (scheme == SchemePolicy.Kind.HTTP || scheme == SchemePolicy.Kind.HTTPS) ? bound.view.createEarlyHints(request) : null;
     }
 
     /**
@@ -416,7 +427,8 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 doc.setBaseUri(request.getInheritedBase());
             }
         }
-        final PagePresentation presentation = services == null ? null : services.view.createPresentation(doc, requests, early == null ? null : early.take());
+        final PagePresentation presentation = services == null ? null
+                : services.view.createPresentation(doc, requests, early == null ? null : early.take(doc.getOriginUrl()));
         if (presentation != null) {
             // 폼 컨트롤의 호스트는 파싱 전에 설치한다: 파싱 중 스크립트가 폼을 조작해도 상태 변경이 페이지에 전달된다.
             doc.setFormHost(services.view.createFormHost(doc, presentation, frame));

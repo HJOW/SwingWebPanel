@@ -649,14 +649,8 @@ public final class HttpCache {
         }
         long start = clock.now();
         // 바뀐 오디오 본문은 클 수 있으므로 응답 헤더에서 바로 저장 방식을 정한다. 304는 병합한 저장본에서만 호출한다.
-        final ResponseHandler audioHandler = req.getPurpose() == RequestPurpose.AUDIO ? handler : null;
-        ResponseHandler conditionalHandler = audioHandler == null ? null : new ResponseHandler() {
-            /** Opens storage for a replacement response. / 교체 응답의 저장소를 연다. */
-            public OutputStream onResponse(ResourceResponse head) throws IOException {
-                return head.getStatus() == 304 ? null : audioHandler.onResponse(head);
-            }
-        };
-        ResourceResponse response = net.fetch(conditional, conditionalHandler);
+        ResponseHandler audioHandler = req.getPurpose() == RequestPurpose.AUDIO ? handler : null;
+        ResourceResponse response = net.fetch(conditional, conditionalHandler(handler, audioHandler));
         long end = clock.now();
         if (response.getFailureKind() == FailureKind.NONE && response.getStatus() == 304) {
             ResourceResponse confirmed;
@@ -669,6 +663,44 @@ public final class HttpCache {
         }
         store(key, req, response, start, end);
         return audioHandler == null ? applyHandler(req, handler, response) : response;
+    }
+
+    /** Preserves live header observation and selects the body only for a replacement audio response.
+     * 실시간 정보 헤더 관찰을 유지하고 교체 오디오 응답에서만 본문의 목적지를 고른다.
+     * @param handler original response handler / 원래 응답 처리기
+     * @param audioHandler handler for replacement audio or null / 교체 오디오 처리기 또는 null
+     * @return handler for the conditional network request / 조건부 네트워크 요청의 처리기 */
+    private static ResponseHandler conditionalHandler(ResponseHandler handler, final ResponseHandler audioHandler) {
+        if (handler instanceof ResponseHandler.EarlyHintsObserver) {
+            final ResponseHandler.EarlyHintsObserver hints = (ResponseHandler.EarlyHintsObserver) handler;
+            return new ResponseHandler.EarlyHintsObserver() {
+                /** Forwards the interim head before the revalidation result. / 재검증 결과보다 먼저 정보 응답을 전달한다.
+                 * @param head interim response / 정보 응답
+                 * @throws IOException if the observer aborts / 관찰자가 전송을 중단하면 */
+                public void onEarlyHints(ResourceResponse head) throws IOException {
+                    hints.onEarlyHints(head);
+                }
+
+                /** Propagates a redirect across origins. / 오리진을 바꾸는 리디렉션을 전달한다. */
+                public void onEarlyHintsOriginChanged() {
+                    hints.onEarlyHintsOriginChanged();
+                }
+
+                /** Leaves the navigation body decision to the merged cache response. / 탐색 본문 판정을 병합된 캐시 응답에 맡긴다.
+                 * @param head final network response / 최종 네트워크 응답
+                 * @return audio stream or null / 오디오 스트림 또는 null
+                 * @throws IOException if opening the audio stream fails / 오디오 스트림을 열지 못하면 */
+                public OutputStream onResponse(ResourceResponse head) throws IOException {
+                    return audioHandler == null || head.getStatus() == 304 ? null : audioHandler.onResponse(head);
+                }
+            };
+        }
+        return audioHandler == null ? null : new ResponseHandler() {
+            /** Opens storage for a replacement response. / 교체 응답의 저장소를 연다. */
+            public OutputStream onResponse(ResourceResponse head) throws IOException {
+                return head.getStatus() == 304 ? null : audioHandler.onResponse(head);
+            }
+        };
     }
 
     /**
