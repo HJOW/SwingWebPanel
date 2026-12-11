@@ -291,18 +291,20 @@ public class PendingNavigationIntegrationTest {
         CountDownLatch arrived = new CountDownLatch(1);
         CountDownLatch gate = start(arrived, new TestHttpServer.Response(200).text("text/html", "<p>0123456789</p>").truncateAt(5));
         String base = "http://127.0.0.1:" + servers.get(0).getPort();
+        String failed = base + "/slow";
         SwingWebPanel p = new SwingWebPanel();
         panels.add(p);
-        p.setPage(base + "/slow");
+        p.setPage(failed);
         Check.isTrue(arrived.await(30, TimeUnit.SECONDS), "the slow request reached the server");
         gate.countDown();
         long end = System.currentTimeMillis() + 30000;
-        // 오류 페이지가 확정될 때까지 짧게 쉬며 기다린다.
-        while (!(base + "/slow").equals(p.getPage()) && System.currentTimeMillis() < end) {
+        // URL과 별도로 완료되는 상태 메시지와 진행률까지 확인한다.
+        while ((!failed.equals(p.getPage()) || p.getProgress() != 100 || !p.getStatusText().startsWith("Error"))
+                && System.currentTimeMillis() < end) {
             Thread.sleep(10);
         }
         TestSupport.flushEdt();
-        Check.equal(base + "/slow", p.getPage(), "the failed address is the page");
+        Check.equal(failed, p.getPage(), "the failed address is the page");
         Check.isTrue(p.getStatusText().startsWith("Error"), "an error page was confirmed: " + p.getStatusText());
         Check.equal(100, p.getProgress(), "the load of the error page ended");
         p.setPage(base + "/fast");

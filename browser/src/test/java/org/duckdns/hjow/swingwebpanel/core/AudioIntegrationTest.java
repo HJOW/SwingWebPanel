@@ -293,7 +293,7 @@ public class AudioIntegrationTest {
         final CountDownLatch sendMore = new CountDownLatch(1);
         final CountDownLatch sendRest = new CountDownLatch(1);
         TestHttpServer server = new TestHttpServer();
-        FakeOutputs outputs = new FakeOutputs();
+        FakeOutputs outputs = new FakeOutputs(initial / 2);
         SwingWebPanel panel = newPanel(outputs);
         try {
             server.routeFixed("/page", TestHttpServer.Response.html(SCRIPT + "<audio id='a' src='/audio.wav'"
@@ -318,8 +318,10 @@ public class AudioIntegrationTest {
             awaitPage(panel, server.url("/page"));
             awaitOrder(panel, "buffer:3:2:4096,", "only the complete received frames are buffered during playback");
             FakeOutputs.Out line = outputs.await(0);
-            line.awaitWritten(4);
+            line.awaitQueued(initial / 2);
             Check.equal(0x11, line.written()[0] & 0xff, "first PCM was output before the server released the tail");
+            // playing 처리기가 상태를 읽은 뒤 장치 큐를 비우고 입력 부족을 확인한다.
+            line.consume(initial / 2);
             awaitOrder(panel, "wait:2:2,", "draining the device and buffer reports waiting during transfer");
             sendMore.countDown();
             awaitOrder(panel, "buffer:3:2:8192,", "another fragment resumes playback at future data");
