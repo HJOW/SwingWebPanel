@@ -69,9 +69,11 @@ public final class SrtpRtpTest {
             forged[changed[i]] ^= 1;
             reject(reader, forged);
         }
-        SrtpRtp untouched = new SrtpRtp(SOURCE, KEY, SALT, false);
+        SrtpRtp untouched = new SrtpRtp(-1, KEY, SALT, false);
         reject(untouched, tamperSource(newest));
-        Check.equal(0, untouched.unprotect(oldest).getSequence(), "wrong source changes no state");
+        Check.equal(0, untouched.unprotect(oldest).getSequence(), "a forged source could not bind the receiver");
+        SrtpRtp alternate = new SrtpRtp(SOURCE ^ 1, KEY, SALT, true);
+        reject(untouched, alternate.protect(tamperSource(rtp(1))));
         Check.equal(0, reader.unprotect(oldest).getSequence(), "unauthenticated sequence does not age the window");
         Check.equal(64, reader.unprotect(newest).getSequence(), "valid packet after forged candidates");
         Check.equal(1, reader.unprotect(windowEdge).getSequence(), "oldest in-window index");

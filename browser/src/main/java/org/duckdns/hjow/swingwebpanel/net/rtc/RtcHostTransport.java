@@ -7,6 +7,7 @@ import java.security.SecureRandom;
 import java.util.Collections;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcVp8Sdp.Direction;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
 
 /** Owns one peer's local candidate socket and initiates ICE from its negotiated descriptions. / 피어의 로컬 후보 소켓을 소유하고 협상한 설명으로 ICE를 시작한다. */
@@ -24,8 +25,12 @@ public final class RtcHostTransport {
     private final RtcDataSdpWriter sdp;
     /** Optional DTLS protection for the candidate socket. / 후보 소켓의 선택 DTLS 보호. */
     private final RtcDtlsTransport security;
-    /** Optional selected VP8 stream on this candidate pair. / 이 후보 쌍에서 선택한 VP8 스트림. */
-    private final RtcVp8Transport video;
+    /** Locally chosen RTP synchronization source. / 로컬에서 고른 RTP 동기 출처. */
+    private final long videoSource;
+    /** Random session-specific RTCP canonical name. / 세션별 임의 RTCP 정규 이름. */
+    private final String videoCname;
+    /** VP8 stream published after successful negotiation, if any. / 협상 성공 뒤 게시한 선택 VP8 스트림. */
+    private volatile RtcVp8Transport video;
 
     /** Binds a local address and associates it with the fingerprint of the peer's DTLS identity. / 로컬 주소에 바인딩하고 피어 DTLS 식별자의 지문을 연결한다.
      * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
@@ -33,7 +38,7 @@ public final class RtcHostTransport {
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
      * @throws IOException if the candidate socket cannot be bound / 후보 소켓에 바인딩할 수 없으면 */
     public RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random) throws IOException {
-        this(address, fingerprint, random, null, null);
+        this(address, fingerprint, random, null);
     }
 
     /** Opens a peer transport with a real signing identity from the optional TLS module. / 선택 TLS 모듈의 실제 서명 식별자로 피어 전송을 연다.
@@ -41,16 +46,7 @@ public final class RtcHostTransport {
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
      * @throws IOException when the optional module or candidate socket cannot be opened / 선택 모듈 또는 후보 소켓을 열 수 없을 때 */
     public RtcHostTransport(InetAddress address, SecureRandom random) throws IOException {
-        this(address, random, null);
-    }
-
-    /** Opens a peer transport with protection for the selected media configuration. / 선택한 미디어 구성의 보호를 갖춘 피어 전송을 연다.
-     * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
-     * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
-     * @param video optionally selected VP8 stream / 미디어를 사용할 때 선택한 VP8 스트림
-     * @throws IOException when the selected module or socket cannot be opened / 선택 모듈 또는 소켓을 열 수 없을 때 */
-    RtcHostTransport(InetAddress address, SecureRandom random, RtcVp8Transport video) throws IOException {
-        this(address, null, random, new RtcDtlsTransport(), video);
+        this(address, null, random, new RtcDtlsTransport());
     }
 
     /** Creates the local candidate and its matching local SDP writer. / 로컬 후보와 대응하는 로컬 SDP 작성기를 만든다.
@@ -58,25 +54,24 @@ public final class RtcHostTransport {
      * @param fingerprint explicit fingerprint, used when no security context is attached / 보안 문맥을 연결하지 않을 때 쓸 명시 지문
      * @param random secure random source / 안전한 난수원
      * @param security optional DTLS context / 선택 DTLS 문맥
-     * @param video optional selected video transport / 선택한 경우의 비디오 전송
      * @throws IOException for socket or optional module initialization failure / 소켓 또는 선택 모듈 초기화 실패 시 */
-    private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security,
-            RtcVp8Transport video) throws IOException {
+    private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security) throws IOException {
         this.security = security;
-        this.video = video;
         IceHostConnection created = null;
         boolean initialized = false;
         try {
             credentials = IceCredentials.generate(random);
             long sessionId = random.nextLong() & Long.MAX_VALUE;
             String tlsId = IceCredentials.randomText(random, 24);
+            videoSource = random.nextInt() & 0xffffffffL;
+            videoCname = IceCredentials.randomText(random, 24);
             created = new IceHostConnection(address, credentials);
             ice = created;
             byte[] actual = security == null ? fingerprint : security.fingerprint();
             sdp = new RtcDataSdpWriter(sessionId, credentials.getUsernameFragment(), credentials.getPassword(),
                     actual, tlsId, SCTP_PORT, RECEIVE_LIMIT, Collections.singletonList(ice.getLocalCandidate()), true);
             if (security != null) {
-                ice.attach(security, video);
+                ice.attach(security);
             }
             initialized = true;
         } finally {
@@ -103,6 +98,27 @@ public final class RtcHostTransport {
         return sdp;
     }
 
+    /** Creates a local VP8 offer using this candidate's real identity and address. / 이 후보의 실제 식별자와 주소로 로컬 VP8 제안을 만든다.
+     * @param version session description version / 세션 설명 판번호
+     * @param send whether the local peer is willing to send video / 로컬 피어의 비디오 송신 의사
+     * @param receive whether the local peer is willing to receive video / 로컬 피어의 비디오 수신 의사
+     * @param reducedSize whether to offer reduced-size RTCP / 축소 크기 RTCP를 제안할지 여부
+     * @return SDP for a single VP8 section / VP8 섹션 하나의 SDP */
+    public String createVideoOffer(long version, boolean send, boolean receive, boolean reducedSize) {
+        return sdp.createVp8Offer(version, Direction.of(send, receive), videoSource, videoCname, reducedSize);
+    }
+
+    /** Answers a compatible VP8 offer on this candidate. / 이 후보에서 호환 VP8 제안에 응답한다.
+     * @param version session description version / 세션 설명 판번호
+     * @param offer parsed remote SDP / 해석한 원격 SDP
+     * @param passive whether the local peer is the DTLS server / 로컬 피어가 DTLS 서버인지 여부
+     * @param send whether the local peer is willing to send video / 로컬 피어의 비디오 송신 의사
+     * @param receive whether the local peer is willing to receive video / 로컬 피어의 비디오 수신 의사
+     * @return SDP accepting one supported video section / 지원 영상 섹션 하나를 수락하는 SDP */
+    public String createVideoAnswer(long version, SdpDescription offer, boolean passive, boolean send, boolean receive) {
+        return sdp.createVp8Answer(version, offer, passive, Direction.of(send, receive), videoSource, videoCname);
+    }
+
     /** Starts an initial host check when complementary final descriptions supply a compatible candidate. / 서로 대응하는 최종 설명의 호환 후보로 초기 호스트 검사를 시작한다.
      * @param local finalized local description / 확정 로컬 설명
      * @param remote finalized remote description / 확정 원격 설명
@@ -116,18 +132,53 @@ public final class RtcHostTransport {
         if (!localOffer && !remoteOffer) {
             throw new IllegalArgumentException("ICE needs a final offer and answer");
         }
+        SdpDescription offer = (localOffer ? local : remote).getSdp();
+        SdpDescription answer = (localOffer ? remote : local).getSdp();
+        RtcVp8Sdp accepted = RtcVp8Sdp.read(answer, -1);
+        RtcVp8Sdp offered = accepted == null ? null : RtcVp8Sdp.read(offer, accepted.payloadType);
+        boolean controlling = localOffer || !remote.getSdp().getSession().getAttributes("ice-lite").isEmpty();
+        if (accepted != null && offered == null) {
+            throw new IllegalArgumentException("The VP8 answer selected an unoffered format");
+        }
+        if (RtcVp8Sdp.negotiated(offered, accepted)) {
+            if (security == null) {
+                return false;
+            }
+            RtcVp8Sdp localVideo = localOffer ? offered : accepted;
+            RtcVp8Sdp remoteVideo = localOffer ? accepted : offered;
+            if (localVideo.source >= 0 && localVideo.source != videoSource) {
+                throw new IllegalArgumentException("Negotiated video does not use the local RTP source");
+            }
+            RtcSdpTransport left = new RtcSdpTransport(local.getSdp().getMedia().get(localVideo.index),
+                    local.getSdp().getSession(), localOffer);
+            RtcSdpTransport right = new RtcSdpTransport(remote.getSdp().getMedia().get(remoteVideo.index),
+                    remote.getSdp().getSession(), remoteOffer);
+            boolean send = localVideo.direction.send && remoteVideo.direction.receive;
+            boolean receive = localVideo.direction.receive && remoteVideo.direction.send;
+            RtcVp8Transport media = new RtcVp8Transport(videoSource, remoteVideo.source, localVideo.payloadType,
+                    accepted.reducedSize, accepted.pictureLoss, send, receive, videoCname);
+            return begin(left, right, localOffer, controlling, media);
+        }
         RtcDataSdp localData = RtcDataSdp.read(local.getSdp(), localOffer);
         RtcDataSdp remoteData = RtcDataSdp.read(remote.getSdp(), remoteOffer);
-        if (localData == null || remoteData == null) { // 응답으로 거부한 데이터 연결에는 UDP 검사를 보내지 않는다.
-            return false;
-        }
-        if (!credentials.getUsernameFragment().equals(localData.getUsernameFragment())
-                || !credentials.getPassword().equals(localData.getPassword()) || !localData.getMid().equals(remoteData.getMid())) {
+        return localData != null && remoteData != null && begin(localData.transport, remoteData.transport, localOffer, controlling, null);
+    }
+
+    /** Applies the transport shared by the selected media or data section. / 선택한 미디어 또는 데이터 섹션의 전송을 적용한다.
+     * @param local local transport attributes / 로컬 전송 속성
+     * @param remote remote transport attributes / 원격 전송 속성
+     * @param localOffer whether this peer offered the section / 이 피어가 섹션을 제안했는지 여부
+     * @param controlling whether this peer nominates the candidate pair / 이 피어가 후보 쌍을 지명할지 여부
+     * @param media negotiated video path or null / 협상한 비디오 경로 또는 null
+     * @return true when a check started / 검사를 시작했으면 true */
+    private boolean begin(RtcSdpTransport local, RtcSdpTransport remote, boolean localOffer, boolean controlling, RtcVp8Transport media) {
+        if (!credentials.getUsernameFragment().equals(local.usernameFragment)
+                || !credentials.getPassword().equals(local.password) || !local.mid.equals(remote.mid)) {
             throw new IllegalArgumentException("Negotiated SDP does not belong to this ICE transport");
         }
         IceCandidate best = null;
         int addressSize = ice.getLocalAddress().getAddress().getAddress().length;
-        for (IceCandidate candidate : remoteData.getCandidates()) { // 현 단계의 단일 호스트 검사와 맞는 후보를 SDP 우선순위로 고른다.
+        for (IceCandidate candidate : remote.candidates) { // 현 단계의 단일 호스트 검사와 맞는 후보를 SDP 우선순위로 고른다.
             InetSocketAddress endpoint = candidate.getEndpoint();
             if ("udp".equals(candidate.getTransport()) && "host".equals(candidate.getType()) && candidate.getComponent() == 1 && endpoint != null
                     && !endpoint.getAddress().isAnyLocalAddress() && !endpoint.getAddress().isMulticastAddress()
@@ -138,12 +189,16 @@ public final class RtcHostTransport {
         if (best == null) {
             return false;
         }
-        IceCredentials peer = new IceCredentials(remoteData.getUsernameFragment(), remoteData.getPassword());
+        IceCredentials peer = new IceCredentials(remote.usernameFragment, remote.password);
         if (security != null) {
-            boolean active = localOffer ? "passive".equals(remoteData.getSetup()) : "active".equals(localData.getSetup());
-            security.prepare(active, remoteData.getFingerprints(), video != null);
+            boolean active = localOffer ? "passive".equals(remote.setup) : "active".equals(local.setup);
+            security.prepare(active, remote.getFingerprints(), media != null);
         }
-        ice.start(peer, best.getEndpoint(), localOffer || !remote.getSdp().getSession().getAttributes("ice-lite").isEmpty());
+        if (media != null) {
+            ice.attachVideo(media);
+            video = media;
+        }
+        ice.start(peer, best.getEndpoint(), controlling);
         return true;
     }
 

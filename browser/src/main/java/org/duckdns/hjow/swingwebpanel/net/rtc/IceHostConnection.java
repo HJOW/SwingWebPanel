@@ -122,13 +122,20 @@ public final class IceHostConnection {
     }
 
     /** Attaches the peer's optional DTLS context before ICE starts. / ICE 시작 전에 피어의 선택 DTLS 문맥을 연결한다.
-     * @param security initialized peer security context / 초기화한 피어 보안 문맥
-     * @param video optional selected VP8 stream / 선택한 경우의 VP8 스트림 */
-    synchronized void attach(RtcDtlsTransport security, RtcVp8Transport video) {
+     * @param security initialized peer security context / 초기화한 피어 보안 문맥 */
+    synchronized void attach(RtcDtlsTransport security) {
         if (state != State.NEW || this.security != null) {
             throw new IllegalStateException("DTLS must be attached once before using ICE");
         }
         this.security = security;
+    }
+
+    /** Attaches the negotiated video stream before the selected path starts checking. / 선택 경로가 검사를 시작하기 전에 협상 영상 스트림을 연결한다.
+     * @param video selected VP8 stream / 선택한 VP8 스트림 */
+    synchronized void attachVideo(RtcVp8Transport video) {
+        if (state != State.NEW || security == null || this.video != null) {
+            throw new IllegalStateException("VP8 needs one new secure ICE route");
+        }
         this.video = video;
     }
 

@@ -5,6 +5,7 @@ import java.util.LinkedList;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcDtlsTransport.SrtpKeys;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.RtcpPictureLoss;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.RtpPacket;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.SrtpRtcp;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.SrtpRtp;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
@@ -23,6 +24,12 @@ final class RtcVp8Transport {
     private final int payloadType;
     /** Whether the peers negotiated reduced-size feedback. / 피어들이 축소 크기 피드백을 협상했는지 여부. */
     private final boolean reducedSize;
+    /** Whether the negotiated payload supports picture loss feedback. / 협상 페이로드가 화면 손실 피드백을 지원하는지 여부. */
+    private final boolean pictureLoss;
+    /** Whether the local peer may send video. / 로컬 피어가 비디오를 송신할 수 있는지 여부. */
+    private final boolean send;
+    /** Whether the local peer may receive video. / 로컬 피어가 비디오를 수신할 수 있는지 여부. */
+    private final boolean receive;
     /** Local RTCP name for compound feedback. / 복합 피드백에 사용하는 로컬 RTCP 이름. */
     private final String canonicalName;
     /** Receiver for authenticated and sequenced compressed fragments. / 인증한 순번별 압축 조각을 수신하는 조립기. */
@@ -50,20 +57,27 @@ final class RtcVp8Transport {
 
     /** Captures the selected payload format and the source identifiers. / 선택한 페이로드 형식과 출처 식별자를 확보한다.
      * @param localSource local RTP and RTCP SSRC / 로컬 RTP·RTCP SSRC
-     * @param remoteSource remote RTP and RTCP SSRC / 원격 RTP·RTCP SSRC
+     * @param remoteSource remote RTP SSRC or minus one for a source learned after authentication / 원격 RTP SSRC. 인증 뒤 알아내려면 -1
      * @param payloadType negotiated dynamic VP8 type / 협상한 동적 VP8 유형
      * @param reducedSize whether RTCP can send feedback by itself / RTCP 피드백을 단독 전송할 수 있는지 여부
+     * @param pictureLoss whether PLI was negotiated / PLI 협상 여부
+     * @param send whether local video can be sent / 로컬 비디오 송신 허용 여부
+     * @param receive whether remote video can be received / 원격 비디오 수신 허용 여부
      * @param canonicalName random session-specific local RTCP name / 세션별 임의 로컬 RTCP 이름 */
-    RtcVp8Transport(long localSource, long remoteSource, int payloadType, boolean reducedSize, String canonicalName) {
-        if (localSource < 0 || localSource > 0xffffffffL || payloadType < 96 || payloadType > 127) {
+    RtcVp8Transport(long localSource, long remoteSource, int payloadType, boolean reducedSize, boolean pictureLoss,
+            boolean send, boolean receive, String canonicalName) {
+        if (localSource < 0 || localSource > 0xffffffffL || remoteSource < -1 || remoteSource > 0xffffffffL
+                || payloadType < 96 || payloadType > 127) {
             throw new IllegalArgumentException("Invalid VP8 RTP media parameters");
         }
         this.localSource = localSource;
         this.remoteSource = remoteSource;
         this.payloadType = payloadType;
         this.reducedSize = reducedSize;
+        this.pictureLoss = pictureLoss;
+        this.send = send;
+        this.receive = receive;
         this.canonicalName = canonicalName;
-        assembler = new Vp8RtpAssembler(payloadType, remoteSource);
     }
 
     /** Initializes the four directional protection contexts after DTLS authentication. / DTLS 인증 뒤 방향별 보호 문맥 네 개를 초기화한다.
@@ -82,7 +96,7 @@ final class RtcVp8Transport {
             outgoingMedia = new SrtpRtp(localSource, keys.sendKey, keys.sendSalt, true);
             incomingMedia = new SrtpRtp(remoteSource, keys.receiveKey, keys.receiveSalt, false);
             outgoingControl = new SrtpRtcp(localSource, keys.sendKey, keys.sendSalt, true);
-            incomingControl = new SrtpRtcp(remoteSource, keys.receiveKey, keys.receiveSalt, false);
+            incomingControl = new SrtpRtcp(-1, keys.receiveKey, keys.receiveSalt, false);
             return true;
         } catch (IOException e) {
             close();
@@ -97,7 +111,7 @@ final class RtcVp8Transport {
      * @return protected media UDP payload / 보호한 미디어 UDP 페이로드
      * @throws IOException when protection fails or media is unavailable / 보호에 실패하거나 미디어를 사용할 수 없을 때 */
     synchronized byte[] protect(byte[] rtp) throws IOException {
-        if (closed || outgoingMedia == null) {
+        if (closed || !send || outgoingMedia == null) {
             throw new IOException("No authenticated VP8 media association");
         }
         if (rtp == null || rtp.length < 2 || (rtp[1] & 0x7f) != payloadType) {
@@ -117,19 +131,25 @@ final class RtcVp8Transport {
         }
         int type = wire[1] & 0xff;
         Vp8RtpAssembler.Frame frame;
+        long source;
         try {
             // 다중화 RTCP 유형은 RFC 5761의 두 번째 바이트 범위로 분리한다.
             if (type >= 192 && type <= 223) {
                 for (RtcpPictureLoss pli : RtcpPictureLoss.parse(incomingControl.unprotect(wire))) {
                     // 이 송신자가 제공하는 영상에 대한 인증 피드백만 기억한다.
-                    requested |= pli.getSource() == localSource;
+                    requested |= send && pictureLoss && pli.getSource() == localSource;
                 }
                 return null;
             }
-            if ((type & 0x7f) != payloadType) {
+            if (!receive || (type & 0x7f) != payloadType) {
                 return null;
             }
-            frame = assembler.offer(incomingMedia.unprotect(wire));
+            RtpPacket packet = incomingMedia.unprotect(wire);
+            source = packet.getSsrc();
+            if (assembler == null) { // SSRC가 SDP에 없으면 첫 인증 패킷의 출처로 조립기를 연다.
+                assembler = new Vp8RtpAssembler(payloadType, source);
+            }
+            frame = assembler.offer(packet);
         } catch (IOException e) {
             return null; // 인증 실패와 재생 데이터는 경로 수명에 영향을 주지 않는다.
         } catch (IllegalArgumentException e) {
@@ -152,10 +172,10 @@ final class RtcVp8Transport {
             frames.add(frame);
             return null;
         }
-        if (sentFeedback && now - feedbackAt < FEEDBACK_INTERVAL) {
+        if (!pictureLoss || (sentFeedback && now - feedbackAt < FEEDBACK_INTERVAL)) {
             return null;
         }
-        RtcpPictureLoss pli = new RtcpPictureLoss(localSource, remoteSource);
+        RtcpPictureLoss pli = new RtcpPictureLoss(localSource, source);
         byte[] feedback = outgoingControl.protect(reducedSize ? pli.encode() : pli.encodeCompound(canonicalName));
         feedbackAt = now;
         sentFeedback = true;

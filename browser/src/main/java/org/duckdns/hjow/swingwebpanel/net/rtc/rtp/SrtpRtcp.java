@@ -15,8 +15,8 @@ public final class SrtpRtcp {
     private static final long MAX_INDEX = 0x7fffffffL;
     /** Longest UDP datagram the protection context accepts. / 보호 컨텍스트가 허용하는 최대 UDP 데이터그램 크기. */
     private static final int MAX_DATAGRAM = 65535;
-    /** First sender SSRC of the expected RTCP packet. / 기대하는 RTCP 패킷의 첫 송신자 SSRC. */
-    private final long source;
+    /** First sender SSRC, which may be learned after authentication. / 인증 뒤 알아낼 수 있는 첫 송신자 SSRC. */
+    private long source;
     /** True for outgoing feedback and report packets. / 송신 피드백과 보고서 패킷용이면 true. */
     private final boolean writing;
     /** Control-specific encryption and authentication keys. / 제어 패킷 전용 암호화와 인증 키. */
@@ -27,13 +27,13 @@ public final class SrtpRtcp {
     private boolean closed;
 
     /** Creates the AES-CM/HMAC-SHA1-80 context for an RTCP source. / RTCP 출처의 AES-CM/HMAC-SHA1-80 컨텍스트를 만든다.
-     * @param source sender SSRC / 송신자 SSRC
+     * @param source sender SSRC or minus one for learning on receive / 송신자 SSRC. 수신 시 알아내려면 -1
      * @param key directional 16-byte master key / 방향별 16바이트 마스터 키
      * @param salt directional 14-byte master salt / 방향별 14바이트 마스터 솔트
      * @param writing true for outgoing feedback / 송신 피드백에 쓰면 true
      * @throws IOException if the key derivation fails / 키 파생에 실패할 때 */
     public SrtpRtcp(long source, byte[] key, byte[] salt, boolean writing) throws IOException {
-        if (source < 0 || source > 0xffffffffL) {
+        if (source < (writing ? 0 : -1) || source > 0xffffffffL) {
             throw new IllegalArgumentException("Invalid SRTCP source");
         }
         this.source = source;
@@ -69,7 +69,8 @@ public final class SrtpRtcp {
     public synchronized byte[] unprotect(byte[] wire) throws IOException {
         requireDirection(false);
         int length = checkedLength(wire, false);
-        requireSource(RtcpPacket.sender(wire, length));
+        long sender = RtcpPacket.sender(wire, length);
+        requireSource(sender);
         int trailer = ByteBuffer.wrap(wire).getInt(length);
         long index = trailer & MAX_INDEX;
         if (!window.accepts(index)) {
@@ -81,9 +82,10 @@ public final class SrtpRtcp {
         }
         byte[] plaintext = Arrays.copyOf(wire, length);
         if (trailer < 0) { // E 플래그가 있는 제어 패킷의 첫 SSRC 뒤부터 복호화한다.
-            crypto.crypt(source, index, plaintext, RtcpPacket.CLEAR_BYTES, length - RtcpPacket.CLEAR_BYTES);
+            crypto.crypt(sender, index, plaintext, RtcpPacket.CLEAR_BYTES, length - RtcpPacket.CLEAR_BYTES);
         }
         RtcpPacket.validate(plaintext);
+        source = sender; // 제어 패킷의 인증과 프레이밍 검사 뒤에만 출처를 기록한다.
         window.record(index);
         return plaintext;
     }
@@ -118,7 +120,7 @@ public final class SrtpRtcp {
      * @param sender SSRC of the first RTCP entry / 첫 RTCP 항목의 SSRC
      * @throws IOException if the control packet is from another source / 제어 패킷이 다른 출처에서 왔을 때 */
     private void requireSource(long sender) throws IOException {
-        if (sender != source) {
+        if (source >= 0 && sender != source) {
             throw new IOException("SRTCP sender mismatch");
         }
     }

@@ -12,11 +12,6 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Exercises optional DTLS on the same UDP socket used for real ICE checks. / 실제 ICE 검사에 쓴 소켓에서 선택 DTLS를 시험한다. */
 public final class RtcSelectedDtlsTest {
-    /** Left endpoint's fixed media source for loopback tests. / 루프백 시험에서 왼쪽 끝점의 고정 미디어 출처. */
-    private static final long LEFT_SOURCE = 0x87654321L;
-    /** Right endpoint's fixed media source for loopback tests. / 루프백 시험에서 오른쪽 끝점의 고정 미디어 출처. */
-    private static final long RIGHT_SOURCE = 0xabcdef01L;
-
     /** Creates the suite. / 시험 모음을 만든다. */
     public RtcSelectedDtlsTest() {
     }
@@ -82,12 +77,12 @@ public final class RtcSelectedDtlsTest {
         requireModule();
         InetAddress address = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
         SecureRandom random = new SecureRandom();
-        RtcHostTransport offerer = new RtcHostTransport(address, random, new RtcVp8Transport(LEFT_SOURCE, RIGHT_SOURCE, 96, true, "left"));
+        RtcHostTransport offerer = new RtcHostTransport(address, random);
         try {
-            RtcHostTransport answerer = new RtcHostTransport(address, random, new RtcVp8Transport(RIGHT_SOURCE, LEFT_SOURCE, 96, true, "right"));
+            RtcHostTransport answerer = new RtcHostTransport(address, random);
             try {
                 Check.equal(null, offerer.mediaKeys(), "SRTP keys unavailable before DTLS");
-                negotiate(offerer, answerer, false);
+                negotiateVideo(offerer, answerer, true);
                 await(offerer, "connected");
                 await(answerer, "connected");
                 RtcDtlsTransport.SrtpKeys left = offerer.mediaKeys();
@@ -120,29 +115,29 @@ public final class RtcSelectedDtlsTest {
         requireModule();
         InetAddress address = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
         SecureRandom random = new SecureRandom();
-        RtcHostTransport offerer = new RtcHostTransport(address, random, new RtcVp8Transport(LEFT_SOURCE, RIGHT_SOURCE, 96, false, "left"));
+        RtcHostTransport offerer = new RtcHostTransport(address, random);
         try {
-            RtcHostTransport answerer = new RtcHostTransport(address, random, new RtcVp8Transport(RIGHT_SOURCE, LEFT_SOURCE, 96, false, "right"));
+            RtcHostTransport answerer = new RtcHostTransport(address, random);
             try {
-                negotiate(offerer, answerer, false);
+                long source = negotiateVideo(offerer, answerer, false);
                 await(offerer, "connected");
                 await(answerer, "connected");
-                offerer.sendVideo(vp8(1, true));
+                offerer.sendVideo(vp8(source, 1, true));
                 Check.isTrue(waitForVideo(answerer).isKeyFrame(), "initial authenticated key picture");
-                offerer.sendVideo(vp8(3, false));
+                offerer.sendVideo(vp8(source, 3, false));
                 awaitPictureLoss(offerer);
                 Check.equal(0, answerer.drainVideo().length, "inter frame after missing references was withheld");
-                offerer.sendVideo(vp8(4, true));
+                offerer.sendVideo(vp8(source, 4, true));
                 Check.isTrue(Arrays.equals(new byte[] { 0, 42, 84 }, waitForVideo(answerer).getData()), "replacement key picture bytes");
                 // 소비를 멈추고 인터 화면 다섯 개를 보내 수신 버퍼가 넘치면 복구를 요청하는지 확인한다.
                 for (int i = 5; i <= 9; i++) {
-                    offerer.sendVideo(vp8(i, false));
+                    offerer.sendVideo(vp8(source, i, false));
                 }
                 awaitPictureLoss(offerer);
                 Check.equal(0, answerer.drainVideo().length, "slow decoder drops a whole dependency chain");
-                offerer.sendVideo(vp8(10, true));
+                offerer.sendVideo(vp8(source, 10, true));
                 Check.isTrue(waitForVideo(answerer).isKeyFrame(), "video resumes from a fresh key frame after queue overflow");
-                offerer.sendVideo(vp8(11, false));
+                offerer.sendVideo(vp8(source, 11, false));
                 offerer.close();
                 await(answerer, "closed");
                 Check.equal(0, answerer.drainVideo().length, "remote close cleared the media queue");
@@ -157,13 +152,61 @@ public final class RtcSelectedDtlsTest {
         }
     }
 
+    /** Checks that declining video leaves the candidate unused and does not export media keys. / 비디오 거절 뒤 후보를 사용하지 않고 미디어 키를 내보내지 않는지 확인한다.
+     * @throws Exception if binding or negotiation fails / 바인딩 또는 협상에 실패할 때 */
+    public void testRejectedVideoDoesNotActivateIceOrMedia() throws Exception {
+        requireModule();
+        InetAddress address = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport left = new RtcHostTransport(address, random);
+        try {
+            RtcHostTransport right = new RtcHostTransport(address, random);
+            try {
+                RtcSignalingSession offerer = new RtcSignalingSession(true);
+                String offer = left.createVideoOffer(1, true, false, true);
+                String answer = right.getSdpWriter().createAnswer(1, SdpDescription.parse(offer), false);
+                offerer.setLocal(Type.OFFER, offer);
+                offerer.setRemote(Type.ANSWER, answer);
+                Check.isFalse(left.connect(offerer.getCurrentLocal(), offerer.getCurrentRemote()), "declined video is not selected");
+                Check.equal(IceHostConnection.State.NEW, left.getIceState(), "no ICE checks for a declined video section");
+                Check.equal(null, left.mediaKeys(), "no SRTP on the declined candidate");
+            } finally {
+                right.close();
+            }
+        } finally {
+            left.close();
+        }
+    }
+
+    /** Exchanges active send-only and receive-only video descriptions on the chosen transports. / 선택한 전송에서 송신 전용과 수신 전용 영상 설명을 교환한다.
+     * @param offerer RTP sender / RTP 송신자
+     * @param answerer RTP receiver / RTP 수신자
+     * @param reducedSize whether the offer enables reduced-size RTCP / 제안의 축소 크기 RTCP 허용 여부
+     * @return offered unsigned synchronization source / 제안한 부호 없는 동기 출처 */
+    private static long negotiateVideo(RtcHostTransport offerer, RtcHostTransport answerer, boolean reducedSize) {
+        RtcSignalingSession left = new RtcSignalingSession(true);
+        RtcSignalingSession right = new RtcSignalingSession(true);
+        String offer = offerer.createVideoOffer(1, true, false, reducedSize);
+        SdpDescription parsed = SdpDescription.parse(offer);
+        String answer = answerer.createVideoAnswer(1, parsed, false, false, true);
+        left.setLocal(Type.OFFER, offer);
+        right.setRemote(Type.OFFER, offer);
+        right.setLocal(Type.ANSWER, answer);
+        left.setRemote(Type.ANSWER, answer);
+        Check.isTrue(offerer.connect(left.getCurrentLocal(), left.getCurrentRemote()), "video offerer starts media ICE");
+        Check.isTrue(answerer.connect(right.getCurrentLocal(), right.getCurrentRemote()), "video answerer starts media ICE");
+        Check.equal(RtcVp8Sdp.Direction.RECEIVE, RtcVp8Sdp.read(SdpDescription.parse(answer), -1).direction, "receive-only answer");
+        return RtcVp8Sdp.read(parsed, -1).source;
+    }
+
     /** Creates a complete sample VP8 RTP picture. / 완전한 시험용 VP8 RTP 화면을 만든다.
+     * @param source negotiated RTP stream identifier / 협상한 RTP 스트림 식별자
      * @param sequence outgoing RTP sequence / 송신 RTP 순번
      * @param key whether the synthetic VP8 tag describes a key picture / 합성 VP8 태그가 키 화면을 나타내는지 여부
      * @return complete synthetic RTP packet / 완전한 합성 RTP 패킷 */
-    private static byte[] vp8(int sequence, boolean key) {
+    private static byte[] vp8(long source, int sequence, boolean key) {
         return ByteBuffer.allocate(16).put((byte) 0x80).put((byte) 0xe0).putShort((short) sequence)
-                .putInt(sequence * 3000).putInt((int) LEFT_SOURCE).put((byte) 0x10)
+                .putInt(sequence * 3000).putInt((int) source).put((byte) 0x10)
                 .put((byte) (key ? 0 : 1)).put((byte) 42).put((byte) 84).array();
     }
 

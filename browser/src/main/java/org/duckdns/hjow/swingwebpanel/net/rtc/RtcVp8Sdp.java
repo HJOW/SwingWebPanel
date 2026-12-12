@@ -34,6 +34,14 @@ final class RtcVp8Sdp {
             this.send = send;
             this.receive = receive;
         }
+
+        /** Converts send and receive permissions to their SDP direction. / 송수신 권한을 해당 SDP 방향으로 변환한다.
+         * @param send outgoing permitted / 송신 허용 여부
+         * @param receive incoming permitted / 수신 허용 여부
+         * @return the corresponding direction / 해당 방향 */
+        static Direction of(boolean send, boolean receive) {
+            return send ? (receive ? SEND_RECEIVE : SEND) : (receive ? RECEIVE : INACTIVE);
+        }
     }
 
     /** Media section position. / 미디어 섹션 위치. */

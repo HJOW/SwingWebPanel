@@ -3,8 +3,9 @@ package org.duckdns.hjow.swingwebpanel.net.rtc;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcVp8Sdp.Direction;
 
-/** Builds local JSEP descriptions for a UDP data channel transport. / UDP 데이터 채널 전송의 로컬 JSEP 설명을 만든다. */
+/** Builds local JSEP descriptions for a single UDP transport. / UDP 전송 하나의 로컬 JSEP 설명을 만든다. */
 public final class RtcDataSdpWriter {
     /** Offer media identifier allocated to the sole data association. / 단일 데이터 연결에 배정한 제안 미디어 식별자. */
     private static final String LOCAL_MID = "0";
@@ -12,6 +13,8 @@ public final class RtcDataSdpWriter {
     private static final String DEFAULT_ADDRESS = "IN IP4 0.0.0.0";
     /** Characters for uppercase hexadecimal certificate digests. / 인증서 다이제스트의 대문자 16진 문자. */
     private static final String HEX = "0123456789ABCDEF";
+    /** Default dynamic payload mapping in an initial VP8 offer. / 초기 VP8 제안의 기본 동적 페이로드 매핑. */
+    private static final int DEFAULT_VP8 = 96;
 
     /** Stable SDP session identifier across offers. / 여러 제안에서 유지하는 SDP 세션 식별자. */
     private final long sessionId;
@@ -104,6 +107,76 @@ public final class RtcDataSdpWriter {
             }
         }
         return builder.toString();
+    }
+
+    /** Generates an independent VP8 offer on the captured transport. / 확보한 전송에서 독립 VP8 제안을 생성한다.
+     * @param version session description version / 세션 설명 판번호
+     * @param direction local sending and receiving permissions / 로컬 송수신 권한
+     * @param source local synchronization source / 로컬 동기 출처
+     * @param cname local RTCP canonical name / 로컬 RTCP 정규 이름
+     * @param reducedSize whether to offer reduced-size RTCP / 축소 크기 RTCP 사용 제안 여부
+     * @return CRLF-separated offer SDP / CRLF로 구분한 제안 SDP */
+    String createVp8Offer(long version, Direction direction, long source, String cname, boolean reducedSize) {
+        StringBuilder builder = start(version);
+        line(builder, "a=group:BUNDLE " + LOCAL_MID);
+        appendVideo(builder, LOCAL_MID, "actpass", DEFAULT_VP8, direction, source, cname, true, reducedSize);
+        return builder.toString();
+    }
+
+    /** Accepts one compatible VP8 section and preserves the order of unsupported sections. / 호환 VP8 섹션 하나를 수락하고 미지원 섹션의 순서를 보존한다.
+     * @param version session description version / 세션 설명 판번호
+     * @param offer remote parsed offer / 해석한 원격 제안
+     * @param passive whether this side uses the server DTLS role / 이쪽이 DTLS 서버 역할을 사용할지 여부
+     * @param preferred initial local video permissions / 최초 로컬 영상 권한
+     * @param source local synchronization source / 로컬 동기 출처
+     * @param cname local RTCP canonical name / 로컬 RTCP 정규 이름
+     * @return CRLF-separated answer SDP / CRLF로 구분한 응답 SDP */
+    String createVp8Answer(long version, SdpDescription offer, boolean passive, Direction preferred, long source, String cname) {
+        RtcVp8Sdp video = RtcVp8Sdp.read(offer, -1);
+        StringBuilder builder = start(version);
+        if (video != null && inOfferedBundle(offer.getSession(), video.mid)) {
+            line(builder, "a=group:BUNDLE " + video.mid);
+        }
+        List<SdpDescription.Media> sections = offer.getMedia();
+        for (int i = 0; i < sections.size(); i++) { // 응답은 받았던 m= 줄의 순서를 따른다.
+            if (video != null && video.index == i) {
+                Direction direction = Direction.of(preferred.send && video.direction.receive, preferred.receive && video.direction.send);
+                appendVideo(builder, video.mid, passive ? "passive" : "active", video.payloadType, direction, source, cname,
+                        video.pictureLoss, video.reducedSize);
+            } else {
+                appendRejected(builder, sections.get(i));
+            }
+        }
+        return builder.toString();
+    }
+
+    /** Emits a secure bundled-capable VP8 section with its transport attributes. / 전송 속성을 포함한 번들 가능 보안 VP8 섹션을 쓴다.
+     * @param builder SDP being generated / 생성 중인 SDP
+     * @param mid media identifier / 미디어 식별자
+     * @param setup SDP DTLS role / SDP DTLS 역할
+     * @param payload negotiated VP8 type / 협상 VP8 유형
+     * @param direction sending and receiving permissions / 송수신 권한
+     * @param source local synchronization source / 로컬 동기 출처
+     * @param cname local RTCP canonical name / 로컬 RTCP 정규 이름
+     * @param pli whether picture loss feedback is enabled / 화면 손실 피드백 활성 여부
+     * @param reducedSize whether to advertise reduced-size RTCP / 축소 크기 RTCP를 알릴지 여부 */
+    private void appendVideo(StringBuilder builder, String mid, String setup, int payload, Direction direction, long source,
+            String cname, boolean pli, boolean reducedSize) {
+        line(builder, "m=video 9 " + RtcVp8Sdp.PROFILE + " " + payload);
+        appendTransport(builder, mid, setup);
+        line(builder, "a=" + direction.attribute);
+        line(builder, "a=rtcp-mux");
+        if (reducedSize) {
+            line(builder, "a=rtcp-rsize");
+        }
+        line(builder, "a=rtpmap:" + payload + " VP8/90000");
+        if (pli) {
+            line(builder, "a=rtcp-fb:" + payload + " nack pli");
+        }
+        if (direction.send) {
+            line(builder, "a=ssrc:" + source + " cname:" + cname);
+        }
+        appendCandidates(builder);
     }
 
     /** Writes common session-level origin and ICE options. / 세션 수준 공통 원점과 ICE 옵션을 쓴다.

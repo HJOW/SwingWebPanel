@@ -11,8 +11,8 @@ public final class SrtpRtp {
     private static final long MAX_ROLLOVER = 0xffffffffL;
     /** Longest possible UDP datagram, including its security data. / 보호 데이터를 포함한 최대 UDP 데이터그램 길이. */
     private static final int MAX_DATAGRAM = 65535;
-    /** Synchronization source bound to these keys and counters. / 이 키와 카운터에 연결한 동기 출처. */
-    private final long ssrc;
+    /** Synchronization source, which may be learned on the first authenticated packet. / 처음 인증한 패킷에서 배울 수 있는 동기 출처. */
+    private long ssrc;
     /** True for outgoing packets. / 송신 패킷용이면 true. */
     private final boolean writing;
     /** Directional key material. / 방향별 키 자료. */
@@ -23,13 +23,13 @@ public final class SrtpRtp {
     private boolean closed;
 
     /** Creates a directional media protection context. / 방향별 미디어 보호 컨텍스트를 만든다.
-     * @param ssrc unsigned 32-bit synchronization source / 부호 없는 32비트 동기 출처
+     * @param ssrc unsigned 32-bit synchronization source or minus one for learning on receive / 부호 없는 32비트 동기 출처. 수신 시 알아내려면 -1
      * @param masterKey directional 16-byte master key / 방향별 16바이트 마스터 키
      * @param masterSalt directional 14-byte master salt / 방향별 14바이트 마스터 솔트
      * @param writing true for RTP protection, false for reception / RTP 보호 송신이면 true, 수신이면 false
      * @throws IOException if session keys cannot be derived / 세션 키를 파생할 수 없을 때 */
     public SrtpRtp(long ssrc, byte[] masterKey, byte[] masterSalt, boolean writing) throws IOException {
-        if (ssrc < 0 || ssrc > 0xffffffffL) {
+        if (ssrc < (writing ? 0 : -1) || ssrc > 0xffffffffL) {
             throw new IllegalArgumentException("Invalid SRTP synchronization source");
         }
         this.ssrc = ssrc;
@@ -68,7 +68,8 @@ public final class SrtpRtp {
         int length = checkedLength(wire, false);
         int header = RtpPacket.headerLength(wire, 0, length);
         ByteBuffer fields = ByteBuffer.wrap(wire);
-        requireSsrc(fields.getInt(8) & 0xffffffffL);
+        long source = fields.getInt(8) & 0xffffffffL;
+        requireSsrc(source);
         long index = packetIndex(fields.getShort(2) & 0xffff);
         if (!window.accepts(index)) {
             throw new IOException("SRTP replayed or expired packet");
@@ -78,8 +79,9 @@ public final class SrtpRtp {
             throw new IOException("SRTP authentication failed");
         }
         byte[] plaintext = Arrays.copyOf(wire, length);
-        crypto.crypt(ssrc, index, plaintext, header, length - header);
+        crypto.crypt(source, index, plaintext, header, length - header);
         RtpPacket packet = RtpPacket.parse(plaintext, 0, length);
+        ssrc = source; // 인증과 RTP 파싱을 마친 출처만 수신 문맥에 연결한다.
         window.record(index);
         return packet;
     }
@@ -137,7 +139,7 @@ public final class SrtpRtp {
      * @param source packet synchronization source / 패킷 동기 출처
      * @throws IOException if the packet belongs to a different source / 패킷이 다른 출처에 속할 때 */
     private void requireSsrc(long source) throws IOException {
-        if (source != ssrc) {
+        if (ssrc >= 0 && source != ssrc) {
             throw new IOException("SRTP synchronization source mismatch");
         }
     }

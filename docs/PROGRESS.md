@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-b3-c2-b VP8 SDP 제안·응답과 보호 영상 (2026-12-12) ===
+현재 작업 번호: P55-04-b 완료.
+완료한 내용: 독립 VP8 영상 SDP와 실제 로컬 후보를 생성하고 송수신 방향, PLI와 RTCP 크기를 협상한다. 수신 SSRC를 알리지 않은 경우 인증한 패킷으로 확인한다.
+변경 파일: RtcHostTransport, RtcDataSdpWriter, RtcVp8Transport, IceHostConnection, RtcVp8Sdp, SrtpRtp, SrtpRtcp, 관련 시험, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45의 SDP·실제 ICE/DTLS 영상·SRTP·SRTCP 시험 20건 통과(build/p55-jre6/negotiated-vp8-ice.log), 변경 Java 9개 sourcecheck 통과.
+미해결 사항: 독립 영상 전송을 선택 비디오 복호기·MediaStream·Swing에 연결한다. 데이터와 영상의 혼합 BUNDLE, 독립 WebRTC 피어와 SCTP/DCEP·캡처 작업이 남았다.
+다음 작업 번호: P55-04-c 및 P55-03-d.
+
 === P55-04-b3-c2-a 공통 ICE·DTLS SDP 전송 설정 (2026-12-12) ===
 현재 작업 번호: P55-04-b3-c2-a 완료.
 완료한 내용: 섹션별 ICE 인증 정보·후보와 DTLS 역할·지문 읽기, 로컬 전송·후보 속성 쓰기를 미디어 형식과 분리했다.
