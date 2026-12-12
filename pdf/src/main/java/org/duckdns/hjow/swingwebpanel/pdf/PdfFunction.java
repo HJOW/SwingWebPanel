@@ -268,6 +268,14 @@ abstract class PdfFunction {
                 streamBytes -= sampled.byteCount();
                 return sampled;
             }
+            if (kind == 4) {
+                if (indirect == null || indirect.streamOffset < 0 || range == null) {
+                    throw PdfLexer.error("Calculator PDF function requires a stream and Range", 0);
+                }
+                PdfCalculatorFunction calculator = PdfCalculatorFunction.read(file, indirect, domain, range, streamBytes);
+                streamBytes -= calculator.retainedBytes();
+                return calculator;
+            }
             if (kind == 2 || kind == 3) {
                 if (domain.length != 2 || (indirect != null && indirect.streamOffset >= 0)) {
                     throw PdfLexer.error("Expected a one-input PDF function dictionary", 0);
