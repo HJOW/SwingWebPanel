@@ -61,7 +61,7 @@ final class PdfInlineImage {
         }
     }
 
-    /** Consumes exactly the expected sample bytes and moves interpretation past EI. / 기대한 샘플 바이트를 정확히 읽고 해석 위치를 EI 뒤로 옮긴다.
+    /** Consumes image samples through the initial filter's data end and then EI. / 첫 필터의 데이터 끝까지 이미지 샘플을 읽은 뒤 EI를 소비한다.
      * @param image validated image layout / 검증한 이미지 배치
      * @param content shared page budget / 공용 쪽 예산
      * @param offset start of BI for reporting errors / 오류 보고에 사용할 BI 시작 위치
@@ -70,36 +70,74 @@ final class PdfInlineImage {
      */
     byte[] samples(PdfImage image, PdfContent content, long offset) throws IOException {
         PdfObject filter = entries.get("Filter");
-        if (!PdfCatalog.missing(filter) && !(filter.type == PdfObject.Type.ARRAY && filter.items().isEmpty())) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Filtered PDF inline image at byte " + offset);
-        }
-        image.charge(content, image.dataLength, offset);
-        int separator = lexer.read();
-        if (!PdfLexer.isSpace(separator)) {
+        boolean filtered = !PdfCatalog.missing(filter) && !(filter.type == PdfObject.Type.ARRAY && filter.items().isEmpty());
+        boolean ascii = filtered && isAscii(filter);
+        image.charge(content, filtered ? 0 : image.dataLength, offset);
+        int separator = lexer.peek();
+        if (PdfLexer.isSpace(separator)) {
+            lexer.read();
+        } else if (!ascii) {
             throw PdfLexer.error("Missing white space after PDF inline image ID", lexer.position());
         }
         int start = (int) lexer.position();
-        int end = start + image.dataLength;
         try {
-            finish(end);
+            return decode(filter, filtered, ascii, start, image.dataLength, content, offset);
         } catch (PdfException failure) {
             // 단일 공백 해석이 실패할 때만 CRLF를 줄끝 구분 하나로 보고 다시 확인한다.
             if (failure.getKind() != PdfException.Kind.INVALID_FORMAT || separator != '\r' || start == bytes.length || bytes[start] != '\n') {
                 throw failure;
             }
-            start++;
-            end++;
-            finish(end);
+            return decode(filter, filtered, ascii, start + 1, image.dataLength, content, offset);
         }
+    }
+
+    /** Uses the selected data boundary method and validates the following EI token. / 선택한 데이터 경계 계산 방법을 쓰고 다음 EI 토큰을 검증한다.
+     * @param filter image filter declaration or null / 이미지 필터 선언 또는 null
+     * @param filtered true if there is a filter / 필터가 있으면 true
+     * @param ascii true when the first filter has an ASCII end marker / 첫 필터에 ASCII 종료 표식이 있으면 true
+     * @param start first data offset / 첫 데이터 위치
+     * @param length exact decoded sample byte length / 디코딩한 샘플 바이트의 정확한 길이
+     * @param content shared page budget / 공용 쪽 예산
+     * @param offset BI source location / BI 원본 위치
+     * @return decoded samples / 디코딩한 샘플
+     * @throws IOException on invalid data, filter or EI / 데이터·필터·EI 오류 시
+     */
+    private byte[] decode(PdfObject filter, boolean filtered, boolean ascii, int start, int length, PdfContent content, long offset)
+            throws IOException {
+        if (filtered) {
+            PdfFilters.Source source = new PdfFilters.Source(bytes, start, bytes.length);
+            byte[] samples = PdfFilters.decodeInline(source, filter, entries.get("DecodeParms"), length, content, offset);
+            if (samples.length != length) {
+                throw PdfLexer.error("Incorrect PDF inline image sample length", start);
+            }
+            finish(source.consumed, ascii);
+            return samples;
+        }
+        int end = start + length;
+        finish(end, false);
         return Arrays.copyOfRange(bytes, start, end);
+    }
+
+    /** Identifies an ASCII outer filter whose end marker can delimit EI directly. / 종료 표식이 곧바로 EI를 구분할 수 있는 ASCII 바깥 필터를 식별한다.
+     * @param filter nonempty filter declaration / 비어 있지 않은 필터 선언
+     * @return true for ASCIIHex or ASCII85 / ASCIIHex 또는 ASCII85이면 true
+     */
+    private static boolean isAscii(PdfObject filter) {
+        PdfObject first = filter.type == PdfObject.Type.ARRAY ? filter.items().get(0) : filter;
+        if (first.type != PdfObject.Type.NAME) {
+            return false;
+        }
+        String name = first.name();
+        return "ASCIIHexDecode".equals(name) || "AHx".equals(name) || "ASCII85Decode".equals(name) || "A85".equals(name);
     }
 
     /** Requires the next token outside the exact data range to be EI. / 정확히 계산한 데이터 범위 밖의 다음 토큰이 EI인지 확인한다.
      * @param end first byte after encoded image data / 인코딩 이미지 데이터 다음 첫 바이트
+     * @param ascii whether a text EOD marker already separated the tokens / 텍스트 EOD 표식으로 토큰을 이미 구분했는지 여부
      * @throws IOException when the data or terminator is incomplete / 데이터 또는 종료 표식이 불완전할 때
      */
-    private void finish(int end) throws IOException {
-        if (end >= bytes.length || !PdfLexer.isSpace(bytes[end] & 255)) {
+    private void finish(int end, boolean ascii) throws IOException {
+        if (end >= bytes.length || (!ascii && !PdfLexer.isSpace(bytes[end] & 255))) {
             throw PdfLexer.error("Missing EI after PDF inline image data", Math.min(end, bytes.length));
         }
         lexer.seek(end);

@@ -20,14 +20,14 @@ final class PdfLzw {
     }
 
     /** Inflates one PDF LZW stream without exceeding its output budget. / 출력 한도를 지키며 PDF LZW 스트림 하나의 압축을 푼다.
-     * @param data compressed codes / 압축된 코드
+     * @param source compressed code range / 압축된 코드 구간
      * @param earlyChange 0 for the full-width transition or 1 for an earlier transition / 전체 범위 전환은 0, 빠른 전환은 1
      * @param limit decoded byte budget / 디코딩한 바이트 예산
      * @return decoded bytes / 디코딩한 바이트
      * @throws IOException on cancellation, invalid codes, missing EOD or excessive output / 중단·코드 형식·종료 누락·출력 한도 오류 시
      */
-    static byte[] decode(byte[] data, int earlyChange, int limit) throws IOException {
-        Bits bits = new Bits(data);
+    static byte[] decode(PdfFilters.Source source, int earlyChange, int limit) throws IOException {
+        Bits bits = new Bits(source);
         int[] prefix = new int[CAPACITY];
         byte[] suffix = new byte[CAPACITY];
         byte[] reversed = new byte[CAPACITY];
@@ -43,6 +43,7 @@ final class PdfLzw {
             }
             int code = bits.read(width);
             if (code == END) {
+                source.consumed = bits.offset;
                 return result.toByteArray();
             }
             if (code == CLEAR) {
@@ -100,6 +101,8 @@ final class PdfLzw {
     private static final class Bits {
         /** Source bytes. / 원본 바이트. */
         private final byte[] data;
+        /** Exclusive end of the encoded interval. / 인코딩 구간에서 끝 다음 위치. */
+        private final int end;
         /** Next input byte index. / 다음 입력 바이트 인덱스. */
         private int offset;
         /** Pending bits in the low part of this word. / 정수의 아래쪽에 대기 중인 비트. */
@@ -108,10 +111,12 @@ final class PdfLzw {
         private int count;
 
         /** Creates an accumulator over the compressed bytes. / 압축 바이트의 누적기를 만든다.
-         * @param data encoded bytes / 인코딩된 바이트
+         * @param source encoded byte range / 인코딩한 바이트 구간
          */
-        Bits(byte[] data) {
-            this.data = data;
+        Bits(PdfFilters.Source source) {
+            data = source.data;
+            offset = source.start;
+            end = source.end;
         }
 
         /** Reads the next code from the high end of the pending bits. / 대기 비트의 상위 부분에서 다음 코드를 읽는다.
@@ -121,7 +126,7 @@ final class PdfLzw {
         int read(int width) {
             // 요청한 코드 너비에 도달할 때까지 바이트를 이어 붙인다.
             while (count < width) {
-                if (offset == data.length) {
+                if (offset == end) {
                     return -1;
                 }
                 bits = (bits << 8) | (data[offset++] & 255);
