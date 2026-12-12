@@ -186,3 +186,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-04-b1 SRTP 보호와 수신 재생 창
 
 `SrtpRtp`는 SSRC와 방향별 세션 키를 사용해 RTP 페이로드와 패딩을 AES-CM으로 보호하고, RTP 패킷과 ROC를 잘린 80비트 HMAC으로 인증한다. 유효한 수신 인덱스만 64개 재생 창에 기록하고 송신 인덱스 재사용을 거부한다. Java 6u45에서 RFC 키 파생 값과 OpenSSL AES-CTR·Python HMAC으로 독립 계산한 순번 넘김 전후 패킷을 비교했다. 헤더·확장·페이로드·태그 변경, 창 경계, 순번 재정렬을 포함해 8건이 통과했다. [SRTP RFC 3711 §3.3, §4.1.1, §4.3과 부록 B.3](https://www.rfc-editor.org/rfc/rfc3711#section-3.3) (2026-12-12 조회)
+
+## P55-04-b2 SRTCP 제어 보호와 VP8 화면 손실 알림
+
+`SrtpRtcp`는 제어 전용 키·솔트와 암호화 여부 및 31비트 인덱스로 RTCP를 인증한다. 첫 헤더와 송신 SSRC 뒤부터 암호화할 수 있다. `RtcpPictureLoss`는 축소 크기 또는 복합 RTCP의 화면 손실 알림을 기록하고 읽는다. Java 6u45에서 참조 VP8 화면이 유실된 상황 뒤 인증한 PLI가 송신 피어에 전달하는 미디어 SSRC를 확인했다. OpenSSL AES-CTR·Python HMAC으로 독립 계산한 암호화된 복합·축소 크기 패킷과 인증된 평문 패킷을 비교했다. 보호·재조립 시험 11건이 통과했다. [SRTCP RFC 3711 §3.4](https://www.rfc-editor.org/rfc/rfc3711#section-3.4), [PLI RFC 4585 §6.3.1](https://www.rfc-editor.org/rfc/rfc4585#section-6.3.1), [축소 크기 RTCP RFC 5506](https://www.rfc-editor.org/rfc/rfc5506) (2026-12-12 조회)

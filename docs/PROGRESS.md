@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-b2 SRTCP 보호와 RTCP 화면 손실 피드백 (2026-12-12) ===
+현재 작업 번호: P55-04-b2 완료.
+완료한 내용: 제어 전용 AES-CM·HMAC 키와 명시적 인덱스로 SRTCP를 보호한다. 복합·축소 크기 RTCP와 VP8 손실 이후 미디어 SSRC를 포함한 PLI를 검증했다.
+변경 파일: RtcpPacket, RtcpPictureLoss, SrtpRtcp, SrtpRtcpTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 SRTCP·SRTP·VP8 재조립 시험 11건 통과(build/p55-jre6/srtcp.log). OpenSSL AES-CTR 및 Python HMAC의 암호화 복합·축소와 평문 제어 참조 패킷을 대조했다(build/p55-jre6/srtcp-independent.log). 변경 Java 4개 sourcecheck 통과.
+미해결 사항: SDP에서 협상한 선택 UDP 경로의 보호 미디어 수신, 실제 PLI 송신과 트랙·화면 수명주기.
+다음 작업 번호: P55-04-b3 및 P55-03-d.
+
 === P55-04-b1 SRTP 미디어 보호와 순번 넘김 (2026-12-12) ===
 현재 작업 번호: P55-04-b1 완료.
 완료한 내용: AES-CM/HMAC-SHA1-80으로 송신 SSRC의 RTP 페이로드를 보호한다. 순번과 ROC를 추적하고 인증을 통과한 수신 인덱스만 64개 재생 창에 반영한다.
