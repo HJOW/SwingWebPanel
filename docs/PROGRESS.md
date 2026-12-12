@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-b1 SRTP 미디어 보호와 순번 넘김 (2026-12-12) ===
+현재 작업 번호: P55-04-b1 완료.
+완료한 내용: AES-CM/HMAC-SHA1-80으로 송신 SSRC의 RTP 페이로드를 보호한다. 순번과 ROC를 추적하고 인증을 통과한 수신 인덱스만 64개 재생 창에 반영한다.
+변경 파일: SrtpCrypto, SrtpReplayWindow, SrtpRtp, SrtpRtpTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 SRTP·RTP 시험 8건 통과(build/p55-jre6/srtp-rtp.log). RFC 3711의 키 파생 벡터, OpenSSL AES-CTR 및 Python HMAC의 순번 넘김 전후 암호문과 태그 비교(build/p55-jre6/srtp-independent.log), 변경 Java 4개 sourcecheck 통과.
+미해결 사항: SRTCP·PLI와 ICE 소켓 수명주기 연동, WebRTC 공개 데이터 채널과 미디어 API.
+다음 작업 번호: P55-04-b2 및 P55-03-d.
+
 === P55-04-a2 RTP VP8 화면 재조립과 선택 복호 출력 (2026-12-12) ===
 현재 작업 번호: P55-04-a 완료.
 완료한 내용: 프레임의 시작·끝 마커와 순번에 따라 VP8 압축 화면을 재조립한다. WebM 실제 프레임 12개에서 RTP 조각을 역순 전달한 뒤 압축 바이트와 선택 복호기의 YUV 평면을 비교했다.
