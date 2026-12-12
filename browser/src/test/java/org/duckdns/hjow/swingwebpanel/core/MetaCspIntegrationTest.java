@@ -102,4 +102,41 @@ public final class MetaCspIntegrationTest {
             server.stop();
         }
     }
+
+    /** Applies the submission policy to classic scripts, module entries and previously loaded preload responses.
+     * 일반 스크립트, 모듈 진입점 및 선행 응답의 소비에 제출 시점 정책을 적용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testExternalScriptsAndModuleMapUseTheirSubmissionPolicy() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(380, 135);
+        try {
+            server.routeFixed("/classic-first.js", TestHttpServer.Response.ok("text/javascript", "sessionStorage.classicBefore='yes'"));
+            server.routeFixed("/module.js", TestHttpServer.Response.ok("text/javascript", "sessionStorage.moduleBefore='yes'; export var value=1;"));
+            server.routeFixed("/classic-denied.js", TestHttpServer.Response.ok("text/javascript", "sessionStorage.classicAfter='wrong'"));
+            server.routeFixed("/preload.js", TestHttpServer.Response.ok("text/javascript", "sessionStorage.preloadRan='wrong'"));
+            server.routeFixed("/dynamic.js", TestHttpServer.Response.ok("text/javascript", "sessionStorage.allowedDynamic='yes'"));
+            String body = "<!doctype html><head><script async src='/classic-first.js'></script>"
+                    + "<script type='module' src='/module.js'></script><link rel='preload' as='script' href='/preload.js'>"
+                    + "<meta http-equiv='content-security-policy' content=\"script-src 'nonce-Allow'\">"
+                    + "<script id='moduleDenied' type='module' src='/module.js'></script>"
+                    + "<script id='classicDenied' defer src='/classic-denied.js'></script>"
+                    + "<script id='preloadDenied' defer src='/preload.js'></script></head><body>"
+                    + "<script nonce='Allow'>['moduleDenied','classicDenied','preloadDenied'].forEach(function(id){"
+                    + "document.getElementById(id).addEventListener('error',function(){sessionStorage[id]='blocked';});});"
+                    + "var dynamic=document.createElement('script');dynamic.setAttribute('nonce','Allow');dynamic.src='/dynamic.js';"
+                    + "document.body.appendChild(dynamic);window.onload=function(){sessionStorage.externalOutcome=[sessionStorage.classicBefore,"
+                    + "sessionStorage.moduleBefore,sessionStorage.moduleDenied,sessionStorage.classicDenied,sessionStorage.preloadDenied,"
+                    + "!sessionStorage.classicAfter,!sessionStorage.preloadRan,sessionStorage.allowedDynamic].join('|');};</script>";
+            server.routeFixed("/external", TestHttpServer.Response.html(body));
+            server.start();
+            panel.setPage(server.url("/external"));
+            FrameTestSupport.awaitStored(panel, "externalOutcome", "yes|yes|blocked|blocked|blocked|true|true|yes");
+            Check.equal(0, server.count("/classic-denied.js"), "blocked classic script never reached the server");
+            Check.equal(1, server.count("/module.js"), "the denied module cannot reuse the first entry load or reach the server");
+            Check.equal(1, server.count("/preload.js"), "the pre-meta HTTP request is preserved but post-meta consumption is blocked");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
 }

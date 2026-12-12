@@ -1487,7 +1487,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on request failure / 요청 실패 시
      */
     public ScriptText fetchScript(String url) throws IOException {
-        return fetchClassicScript(url, getEmbedderPolicy(), null, "", true, null, true);
+        return fetchClassicScript(url, getEmbedderPolicy(), null, "", true, null, true, currentScriptPolicy());
     }
 
     /** Fetches a document's classic script with explicit CORS. / 명시적인 CORS로 문서의 일반 스크립트를 가져온다.
@@ -1496,7 +1496,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return classic script source and response policy / 일반 스크립트 원문과 응답 정책
      * @throws IOException if refused or fetching fails / 거부하거나 가져오지 못하면 */
     public ScriptText fetchScriptWithCors(String url, String cors) throws IOException {
-        return fetchClassicScript(url, getEmbedderPolicy(), cors, "", true, null, true);
+        return fetchClassicScript(url, getEmbedderPolicy(), cors, "", true, null, true, currentScriptPolicy());
     }
 
     /** Fetches a document's classic script with the declared integrity. / 선언 무결성과 함께 문서의 일반 스크립트를 가져온다.
@@ -1506,7 +1506,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return verified script and response metadata / 검증한 스크립트와 응답 메타데이터
      * @throws IOException if the request or verification fails / 요청이나 검증에 실패하면 */
     public ScriptText fetchClassicWithIntegrity(String url, String cors, String integrity) throws IOException {
-        return fetchClassicScript(url, getEmbedderPolicy(), cors, integrity, true, null, true);
+        return fetchClassicScript(url, getEmbedderPolicy(), cors, integrity, true, null, true, currentScriptPolicy());
     }
 
     /** Applies the author element's CSP and SRI metadata to the external script fetch.
@@ -1517,22 +1517,22 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @param integrity declared integrity / 선언 무결성
      * @param nonce CSP nonce or null / CSP nonce 또는 null
      * @param parserInserted true for parser insertion / 파서 삽입이면 true
+     * @param sourcePolicy the captured document source policy / 확보한 문서 소스 정책
      * @return verified script and its response metadata / 검증한 스크립트와 응답 메타데이터
      * @throws IOException if the fetch or a policy check fails / 가져오기나 정책 검사에 실패하면 */
-    public ScriptText fetchElementScript(String url, boolean module, String cors, String integrity, String nonce, boolean parserInserted)
-            throws IOException {
+    public ScriptText fetchElementScript(String url, boolean module, String cors, String integrity, String nonce, boolean parserInserted,
+            ContentSecurityPolicy sourcePolicy) throws IOException {
         if (module) {
             Credentials credentials = "use-credentials".equals(cors) ? Credentials.INCLUDE : Credentials.SAME_ORIGIN;
-            return fetchModule(new ModuleRequest(url), credentials, false, integrity, nonce, parserInserted);
+            return fetchModule(new ModuleRequest(url), credentials, false, integrity, nonce, parserInserted, sourcePolicy);
         }
-        return fetchClassicScript(url, getEmbedderPolicy(), cors, integrity, true, nonce, parserInserted);
+        return fetchClassicScript(url, getEmbedderPolicy(), cors, integrity, true, nonce, parserInserted, sourcePolicy);
     }
 
-    /** Whether the document's CSP changes script access according to element metadata.
-     * 문서 CSP가 요소 메타데이터에 따라 스크립트 접근을 변경하는지 알려 준다.
-     * @return true when the source sharing should distinguish these options / 가져오기 공유에서 이 설정을 구분해야 하면 true */
-    public boolean usesScriptPolicy() {
-        return context.contentSecurityPolicy != null && context.contentSecurityPolicy.dependsOnScriptMetadata();
+    /** Captures the document's active source policy for a script submission. / 스크립트를 제출할 때 활성 문서 소스 정책을 확보한다.
+     * @return source policy or null / 소스 정책 또는 null */
+    public ContentSecurityPolicy currentScriptPolicy() {
+        return scripts.getDocument().getContentSecurityPolicy();
     }
 
     /**
@@ -1546,7 +1546,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on request failure / 요청 실패 시
      */
     public ScriptText fetchScript(String url, CrossOriginPolicy.Embedder policy) throws IOException {
-        return fetchClassicScript(url, policy, null, "", false, null, false);
+        return fetchClassicScript(url, policy, null, "", false, null, false, null);
     }
 
     /** Fetches a classic script and consumes matching document preloads when allowed. / 일반 스크립트를 가져오고 허용되면 일치하는 문서 선행 응답을 소비한다.
@@ -1557,10 +1557,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @param documentRequest true for a document rather than a worker / 문서의 요청이면 true
      * @param nonce CSP nonce or null / CSP nonce 또는 null
      * @param parserInserted true for parser insertion / 파서 삽입이면 true
+     * @param sourcePolicy content policy captured at submission / 제출할 때 확보한 콘텐츠 정책
      * @return classic script and response metadata / 일반 스크립트와 응답 정보
      * @throws IOException on cancellation, network or policy failure / 취소·네트워크·정책 실패 시 */
     private ScriptText fetchClassicScript(String url, CrossOriginPolicy.Embedder policy, String cors, String integrity,
-            boolean documentRequest, String nonce, boolean parserInserted) throws IOException {
+            boolean documentRequest, String nonce, boolean parserInserted, ContentSecurityPolicy sourcePolicy) throws IOException {
         resources.throwIfCancelled();
         Origin initiator = Origin.of(pageUrl);
         boolean credentials = "use-credentials".equals(cors);
@@ -1571,8 +1572,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 .setPurpose(cors == null ? RequestPurpose.SCRIPT : RequestPurpose.SCRIPT_CORS)
                 .setSameOriginCredentialsOnly(cors != null && !credentials)
                 .setIntegrity(integrity)
-                .setContentSecurityPolicy(documentRequest ? context.contentSecurityPolicy : null)
-                .setCspViolationListener(documentRequest && context.contentSecurityPolicy != null ? presentation.cspViolationListener() : null)
+                .setContentSecurityPolicy(sourcePolicy)
+                .setCspViolationListener(sourcePolicy == null ? null : presentation.cspViolationListener())
                 .setCspMetadata(nonce, parserInserted)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
         ResourceResponse response = documentRequest ? presentation.consumePreload(request) : null;
@@ -1617,7 +1618,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return verified module source / 검증한 모듈 소스
      * @throws IOException on fetch, type, CORS or verification failure / 가져오기·타입·CORS·검증 실패 시 */
     public ScriptText fetchEntryWithIntegrity(String url, boolean useCredentials, String integrity) throws IOException {
-        return fetchModule(new ModuleRequest(url), useCredentials ? Credentials.INCLUDE : Credentials.SAME_ORIGIN, false, integrity, null, true);
+        return fetchModule(new ModuleRequest(url), useCredentials ? Credentials.INCLUDE : Credentials.SAME_ORIGIN, false, integrity, null, true,
+                currentScriptPolicy());
     }
 
     /**
@@ -1632,7 +1634,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException if the module cannot be loaded / 모듈을 불러올 수 없으면
      */
     public ScriptText fetchModule(ModuleRequest module, Credentials credentials, boolean workerEntry) throws IOException {
-        return fetchModule(module, credentials, workerEntry, "", null, false);
+        return fetchModule(module, credentials, workerEntry, "", null, false, currentScriptPolicy());
     }
 
     /** Fetches a module and checks the document entry's integrity when present. / 모듈을 가져오고 문서 진입 무결성이 지정되면 확인한다.
@@ -1642,10 +1644,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @param integrity document entry metadata or an empty string / 문서 진입 메타데이터 또는 빈 문자열
      * @param nonce CSP nonce or null / CSP nonce 또는 null
      * @param parserInserted true for parser insertion / 파서 삽입이면 true
+     * @param sourcePolicy content policy captured for the module request / 모듈 요청에 확보한 콘텐츠 정책
      * @return verified source and metadata / 검증한 원문과 메타데이터
      * @throws IOException on failed fetch, type, origin or integrity verification / 가져오기·타입·오리진·무결성 확인 실패 시 */
     private ScriptText fetchModule(ModuleRequest module, Credentials credentials, boolean workerEntry, String integrity, String nonce,
-            boolean parserInserted) throws IOException {
+            boolean parserInserted, ContentSecurityPolicy sourcePolicy) throws IOException {
         resources.throwIfCancelled();
         String url = module.getSpecifier();
         Origin initiator = Origin.of(pageUrl);
@@ -1656,8 +1659,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 .setPurpose(workerEntry ? RequestPurpose.WORKER_MODULE : RequestPurpose.MODULE)
                 .setSendCredentials(credentials != Credentials.OMIT).setSameOriginCredentialsOnly(credentials == Credentials.SAME_ORIGIN)
                 .setIntegrity(integrity)
-                .setContentSecurityPolicy(context.contentSecurityPolicy)
-                .setCspViolationListener(context.contentSecurityPolicy == null ? null : presentation.cspViolationListener())
+                .setContentSecurityPolicy(sourcePolicy)
+                .setCspViolationListener(sourcePolicy == null ? null : presentation.cspViolationListener())
                 .setCspMetadata(nonce, parserInserted)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
         ResourceResponse response = workerEntry ? null : presentation.consumePreload(request);

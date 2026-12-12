@@ -1,9 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.io.IOException;
-import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedList;
+import java.util.Map;
 import java.util.concurrent.Semaphore;
+import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 
 /**
  * The external script fetches of one page. A fetch starts when the parser finds the script (the HTML Standard starts fetching at "prepare a
@@ -152,13 +156,11 @@ final class ScriptLoads {
     private Runnable notifier;
 
     /**
-     * The first load of each module URL and credentials mode (the "module map" of the HTML Standard): a second script element for the same
-     * module shares the one fetch instead of requesting it again. Guarded by the monitor.
+     * The module entry loads by submitted policy, URL and credentials mode. Guarded by the monitor.
      * <p>
-     * 모듈 URL과 자격 증명 모드별 첫 번째 로드(HTML 표준의 "module map"). 같은 모듈의 두 번째 script 요소는 다시 요청하지 않고 하나의 가져오기를
-     * 공유한다. 모니터로 보호한다.
+     * 제출한 정책, 모듈 URL과 자격 증명 모드별 모듈 진입점 로드. 모니터로 보호한다.
      */
-    private final java.util.Map<String, Load> moduleMap = new java.util.HashMap<String, Load>();
+    private final Map<ContentSecurityPolicy, Map<String, Load>> moduleMaps = new IdentityHashMap<ContentSecurityPolicy, Map<String, Load>>();
 
     /** Starts a script request with its declared mode on a fetch thread. / 선언한 모드로 가져오기 스레드의 스크립트 요청을 시작한다.
      * @param source script supplier, or null to fail immediately / 스크립트 공급자. 즉시 실패하려면 null
@@ -181,6 +183,7 @@ final class ScriptLoads {
         final SubresourceIntegrity required = SubresourceIntegrity.parse(integrity);
         final ScriptSource.WithElementMetadata elementSource = source instanceof ScriptSource.WithElementMetadata
                 ? (ScriptSource.WithElementMetadata) source : null;
+        final ContentSecurityPolicy policy = elementSource == null ? null : elementSource.currentScriptPolicy();
         if (source == null) {
             complete(load, null, new IOException("scripts cannot be loaded"));
             return load;
@@ -196,9 +199,14 @@ final class ScriptLoads {
             // 같은 모듈을 이미 가져오고 있거나 가져왔으면 새로 요청하지 않고 그 결과를 공유한다.
             if (module) {
                 String mapKey = url + (credentials ? "|credentials|" : "|same-origin|") + required.identifier();
-                // CSP가 있는 문서의 모듈은 같은 URL이어도 nonce 및 파서 삽입 조건이 다르면 결과를 공유하지 않는다.
-                if (elementSource != null && elementSource.usesScriptPolicy()) {
+                // 같은 정책 안에서도 nonce 및 파서 삽입 조건이 허용 결과에 영향을 주면 결과를 구분한다.
+                if (policy != null && policy.dependsOnScriptMetadata()) {
                     mapKey += "|" + parserInserted + "|" + (nonce == null ? "" : nonce);
+                }
+                Map<String, Load> moduleMap = moduleMaps.get(policy);
+                if (moduleMap == null) {
+                    moduleMap = new HashMap<String, Load>();
+                    moduleMaps.put(policy, moduleMap);
                 }
                 Load leader = moduleMap.get(mapKey);
                 if (leader == null) {
@@ -244,7 +252,7 @@ final class ScriptLoads {
                     }
                     // 마크업 공급자가 있으면 무결성과 CSP 조건을 함께 전달한다.
                     if (elementSource != null) {
-                        complete(load, elementSource.fetchElementScript(load.url, load.module, cors, integrity, nonce, parserInserted), null);
+                        complete(load, elementSource.fetchElementScript(load.url, load.module, cors, integrity, nonce, parserInserted, policy), null);
                     } else if (required.hasMetadata()) {
                         if (load.module && source instanceof ModuleScriptSource.WithEntryIntegrity) {
                             complete(load, ((ModuleScriptSource.WithEntryIntegrity) source)
@@ -481,6 +489,7 @@ final class ScriptLoads {
         synchronized (monitor) {
             closed = true;
             ready.clear();
+            moduleMaps.clear();
             notifier = null;
             monitor.notifyAll();
         }

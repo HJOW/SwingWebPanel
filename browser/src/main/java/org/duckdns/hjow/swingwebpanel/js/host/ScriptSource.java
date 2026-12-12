@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.io.IOException;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 
 /**
@@ -74,14 +75,16 @@ public interface ScriptSource {
          * @param integrity declared integrity / 선언 무결성
          * @param nonce element's CSP nonce or null / 요소의 CSP nonce 또는 null
          * @param parserInserted true when inserted by the parser / 파서 삽입이면 true
+         * @param policy the document policy at submission or null / 제출 시점의 문서 정책 또는 null
          * @return verified script and its response metadata / 검증한 스크립트와 응답 메타데이터
          * @throws IOException if a network, origin or policy check fails / 네트워크·오리진·정책 검사에 실패하면 */
-        ScriptText fetchElementScript(String url, boolean module, String cors, String integrity, String nonce, boolean parserInserted) throws IOException;
+        ScriptText fetchElementScript(String url, boolean module, String cors, String integrity, String nonce, boolean parserInserted,
+                ContentSecurityPolicy policy) throws IOException;
 
-        /** Tells whether fetch sharing must distinguish CSP metadata.
-         * 가져오기 공유에서 CSP 메타데이터를 구분해야 하는지 알려 준다.
-         * @return true if CSP metadata affects external script requests / CSP 메타데이터가 외부 스크립트 요청에 영향을 주면 true */
-        boolean usesScriptPolicy();
+        /** Captures the current source policy before dispatching the request to a worker.
+         * 작업자에 요청을 전달하기 전에 현재 소스 정책을 확보한다.
+         * @return the captured policy or null / 확보한 정책 또는 null */
+        ContentSecurityPolicy currentScriptPolicy();
     }
 
     /**
