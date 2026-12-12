@@ -1,0 +1,191 @@
+package org.duckdns.hjow.swingwebpanel.tls13.dtls;
+
+import java.util.HashSet;
+import java.util.Set;
+import org.duckdns.hjow.swingwebpanel.tls13.Tls13Exception;
+import org.duckdns.hjow.swingwebpanel.tls13.proto.ByteReader;
+import org.duckdns.hjow.swingwebpanel.tls13.proto.ByteWriter;
+
+/** Encodes and validates the DTLS 1.2 Hello messages for the initial WebRTC cipher profile. / 초기 WebRTC 암호 프로파일의 DTLS 1.2 Hello 메시지를 생성하고 검증한다. */
+final class DtlsHello {
+    /** Mandatory WebRTC ECDHE/ECDSA AES-128-GCM suite. / 필수 WebRTC ECDHE/ECDSA AES-128-GCM 스위트. */
+    static final int CIPHER_SUITE = 0xc02b;
+    /** Named curve secp256r1. / 명명 곡선 secp256r1. */
+    static final int P256 = 23;
+    /** TLS 1.2 ECDSA with SHA-256 signature scheme. / TLS 1.2 SHA-256 ECDSA 서명 방식. */
+    static final int ECDSA_SHA256 = 0x0403;
+    /** Initial handshake secure renegotiation signaling value. / 초기 핸드셰이크의 안전한 재협상 시그널링 값. */
+    private static final int RENEGOTIATION_SCSV = 0x00ff;
+    /** supported_groups extension number. / supported_groups 확장 번호. */
+    private static final int GROUPS = 10;
+    /** ec_point_formats extension number. / ec_point_formats 확장 번호. */
+    private static final int POINT_FORMATS = 11;
+    /** signature_algorithms extension number. / signature_algorithms 확장 번호. */
+    private static final int SIGNATURES = 13;
+    /** extended_master_secret extension number. / extended_master_secret 확장 번호. */
+    private static final int EXTENDED_MASTER = 23;
+    /** renegotiation_info extension number. / renegotiation_info 확장 번호. */
+    private static final int RENEGOTIATION = 0xff01;
+
+    /** Decoded 32-byte Hello random. / 해석한 32바이트 Hello 난수. */
+    final byte[] random;
+    /** ClientHello cookie, or an empty value before verification or for a server. / ClientHello 쿠키. 검증 전 또는 서버이면 빈 값. */
+    final byte[] cookie;
+    /** Whether the peer supports secure renegotiation signaling. / 피어가 안전한 재협상 시그널링을 지원하는지 여부. */
+    final boolean secureRenegotiation;
+    /** Whether the point formats extension was sent. / 점 형식 확장이 보내졌는지 여부. */
+    final boolean pointFormats;
+
+    /** Captures Hello data after validating the negotiated profile. / 협상 프로파일을 검증한 뒤 Hello 데이터를 확보한다.
+     * @param random Hello random / Hello 난수
+     * @param cookie ClientHello cookie / ClientHello 쿠키
+     * @param secureRenegotiation support for secure renegotiation signaling / 안전한 재협상 시그널링 지원 여부
+     * @param pointFormats whether point formats were advertised / 점 형식을 알렸는지 여부 */
+    private DtlsHello(byte[] random, byte[] cookie, boolean secureRenegotiation, boolean pointFormats) {
+        this.random = random;
+        this.cookie = cookie;
+        this.secureRenegotiation = secureRenegotiation;
+        this.pointFormats = pointFormats;
+    }
+
+    /** Makes a full DTLS ClientHello body, including its current cookie. / 현재 쿠키를 포함해 완전한 DTLS ClientHello 본문을 만든다.
+     * @param random 32-byte client random / 클라이언트 난수 32바이트
+     * @param cookie empty before a cookie challenge, or challenged value / 쿠키 요청 전이면 빈 값. 이후에는 받은 값
+     * @return encoded ClientHello body / 인코딩한 ClientHello 본문 */
+    static byte[] client(byte[] random, byte[] cookie) {
+        if (random == null || random.length != 32 || cookie == null || cookie.length > 255) {
+            throw new IllegalArgumentException("Invalid DTLS ClientHello fields");
+        }
+        ByteWriter extensions = new ByteWriter();
+        extensions.u16(GROUPS).u16(4).u16(2).u16(P256);
+        extensions.u16(POINT_FORMATS).u16(2).u8(1).u8(0);
+        extensions.u16(SIGNATURES).u16(4).u16(2).u16(ECDSA_SHA256);
+        extensions.u16(EXTENDED_MASTER).u16(0);
+        extensions.u16(RENEGOTIATION).u16(1).u8(0);
+        return new ByteWriter().u16(DtlsRecord.VERSION_12).bytes(random).u8(0).vector8(cookie)
+                .u16(2).u16(CIPHER_SUITE).u8(1).u8(0).vector16(extensions.toByteArray()).toByteArray();
+    }
+
+    /** Makes the matching ServerHello body without establishing a resumable session ID. / 재개할 세션 ID를 설정하지 않고 대응하는 ServerHello 본문을 만든다.
+     * @param random 32-byte server random / 서버 난수 32바이트
+     * @param client received ClientHello parameters / 수신한 ClientHello 매개변수
+     * @return encoded ServerHello body / 인코딩한 ServerHello 본문 */
+    static byte[] server(byte[] random, DtlsHello client) {
+        if (random == null || random.length != 32) {
+            throw new IllegalArgumentException("Invalid DTLS ServerHello random");
+        }
+        ByteWriter extensions = new ByteWriter();
+        if (client.pointFormats) { // 클라이언트가 제안한 선택형 확장만 응답한다.
+            extensions.u16(POINT_FORMATS).u16(2).u8(1).u8(0);
+        }
+        extensions.u16(EXTENDED_MASTER).u16(0);
+        if (client.secureRenegotiation) {
+            extensions.u16(RENEGOTIATION).u16(1).u8(0);
+        }
+        return new ByteWriter().u16(DtlsRecord.VERSION_12).bytes(random).u8(0).u16(CIPHER_SUITE).u8(0)
+                .vector16(extensions.toByteArray()).toByteArray();
+    }
+
+    /** Reads a Hello compatible with the DTLS cipher profile and required EMS extension. / DTLS 암호 프로파일과 필수 EMS 확장에 맞는 Hello를 읽는다.
+     * @param bytes Hello handshake body / Hello 핸드셰이크 본문
+     * @param client whether this was sent by the client / 클라이언트가 보냈는지 여부
+     * @return validated Hello parameters / 검증한 Hello 매개변수
+     * @throws Tls13Exception when parsing or profile validation fails / 파싱이나 프로파일 검증이 실패할 때 */
+    static DtlsHello read(byte[] bytes, boolean client) throws Tls13Exception {
+        ByteReader input = new ByteReader(bytes);
+        if (input.u16() != DtlsRecord.VERSION_12) {
+            throw Tls13Exception.protocol(Tls13Exception.PROTOCOL_VERSION, "This DTLS profile uses DTLS 1.2");
+        }
+        byte[] random = input.bytes(32);
+        if (input.vector8().length > 32) {
+            throw Tls13Exception.protocol(Tls13Exception.DECODE_ERROR, "Invalid DTLS session identifier length");
+        }
+        byte[] cookie = client ? input.vector8() : new byte[0];
+        boolean offeredRenegotiation = false;
+        if (client) {
+            ByteReader suites = input.sub16();
+            boolean compatible = false;
+            while (suites.remaining() != 0) { // 호환할 수 있는 스위트와 초기 재협상 표시를 찾는다.
+                int suite = suites.u16();
+                compatible |= suite == CIPHER_SUITE;
+                offeredRenegotiation |= suite == RENEGOTIATION_SCSV;
+            }
+            boolean nullCompression = false;
+            for (byte compression : input.vector8()) { // NULL 압축이 실제로 제안됐어야 한다.
+                nullCompression |= compression == 0;
+            }
+            if (!compatible || !nullCompression) {
+                throw unsupported();
+            }
+        } else if (input.u16() != CIPHER_SUITE || input.u8() != 0) {
+            throw unsupported();
+        }
+        ByteReader extensions = input.sub16();
+        input.expectEnd();
+        boolean extendedMaster = false;
+        boolean signature = !client;
+        boolean group = true;
+        boolean uncompressed = true;
+        Set<Integer> seen = new HashSet<Integer>();
+        while (extensions.remaining() != 0) { // 알려진 확장은 개별 길이와 프로파일을 확인하고 나머지는 범위만 소비한다.
+            int extension = extensions.u16();
+            ByteReader value = extensions.sub16();
+            if (!seen.add(Integer.valueOf(extension))) {
+                throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "Duplicate DTLS Hello extension");
+            }
+            switch (extension) {
+                case EXTENDED_MASTER:
+                    value.expectEnd();
+                    extendedMaster = true;
+                    break;
+                case GROUPS:
+                    group = contains(value.sub16(), P256);
+                    value.expectEnd();
+                    break;
+                case SIGNATURES:
+                    signature = contains(value.sub16(), ECDSA_SHA256);
+                    value.expectEnd();
+                    break;
+                case POINT_FORMATS:
+                    uncompressed = false;
+                    for (byte format : value.vector8()) { // 이 프로파일은 압축하지 않은 P-256 점을 사용한다.
+                        uncompressed |= format == 0;
+                    }
+                    value.expectEnd();
+                    break;
+                case RENEGOTIATION:
+                    if (value.vector8().length != 0) {
+                        throw Tls13Exception.protocol(Tls13Exception.HANDSHAKE_FAILURE, "Unexpected DTLS renegotiation binding");
+                    }
+                    value.expectEnd();
+                    offeredRenegotiation = true;
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (!extendedMaster || !signature || !group || !uncompressed) {
+            throw unsupported();
+        }
+        return new DtlsHello(random, cookie, offeredRenegotiation, seen.contains(Integer.valueOf(POINT_FORMATS)));
+    }
+
+    /** Checks a two-byte vector for a requested identifier. / 2바이트 벡터에 요구한 식별자가 있는지 검사한다.
+     * @param values vector bounds / 벡터 범위
+     * @param expected required value / 요구 값
+     * @return true when the value is present / 값이 있으면 true
+     * @throws Tls13Exception on a malformed vector / 벡터 형식이 잘못됐을 때 */
+    static boolean contains(ByteReader values, int expected) throws Tls13Exception {
+        boolean found = false;
+        while (values.remaining() != 0) { // 나머지 길이도 끝까지 적용한다.
+            found |= values.u16() == expected;
+        }
+        return found;
+    }
+
+    /** Creates the error for an unsupported WebRTC negotiation profile. / 지원하지 않는 WebRTC 협상 프로파일 오류를 만든다.
+     * @return handshake failure alert / 핸드셰이크 실패 경보 */
+    private static Tls13Exception unsupported() {
+        return Tls13Exception.protocol(Tls13Exception.HANDSHAKE_FAILURE, "DTLS peer did not negotiate the P-256 AES-GCM profile with EMS");
+    }
+}

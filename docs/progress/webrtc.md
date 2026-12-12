@@ -144,3 +144,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-c2-c1 DTLS 트랜스크립트와 확장 마스터 비밀
 
 `DtlsTranscript`는 완료된 메시지를 조각화하지 않은 헤더를 포함해 쌓는다. 쿠키 재시작의 예비 기록을 제거할 수 있다. `DtlsKeySchedule`은 ClientKeyExchange까지의 해시로 확장 마스터 비밀을 파생하고 클라이언트·서버의 AES 키·salt와 Finished를 각각 계산한다. Python 표준 HMAC과 .NET AES-GCM으로 계산한 독립 값과 비교했고 양쪽 역할의 레코드를 서로 복호했다. Java 6u45 집중 시험 7건이 통과했다. [EMS RFC 7627 §3–5](https://www.rfc-editor.org/rfc/rfc7627#section-3), [DTLS RFC 6347 §4.2.6](https://www.rfc-editor.org/rfc/rfc6347#section-4.2.6)
+
+## P55-03-c2-c2-a DTLS Hello와 키 교환 페이로드
+
+`DtlsHello`는 DTLS 1.2의 ECDHE·ECDSA P-256·AES-128-GCM, NULL 압축과 확장 마스터 비밀을 확인한다. `DtlsHandshakePayloads`는 양쪽 인증서 목록, 서버 ECDHE 서명, 클라이언트 P-256 키와 CertificateVerify를 처리한다. Java 6u45의 양쪽 Hello·쿠키, 동일 ECDHE 비밀, 난수를 변경한 서명 거부 및 잘못된 공개 점 시험과 인증서 회귀 6건이 통과했다. 양쪽 핸드셰이크 상태에서 Finished를 교환하는 작업은 다음 단위에 있다.
