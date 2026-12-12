@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c2-a TURN UDP 패킷 전송 형식 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c2-a 완료.
+완료한 내용: RFC 8656의 Allocate·Refresh·CreatePermission 요청과 Send·Data 통지를 작성하거나 해석한다. 실제 피어 포트, IPv6 거래 식별자 마스크, 빈 데이터그램과 32비트 수명을 처리한다.
+변경 파일: TurnWire, TurnWireTest, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45 TURN·STUN 집중 시험 9건 통과(build/p55-jre6/turn-wire.log), sourcecheck 위반 0건. 기준점 6a3655db의 Maven -B -o -Pdesktop-video verify에서 5,638건 통과·실패 0건·건너뜀 26건(build/p55-jre6/verify-6a3655db.log).
+미해결 사항: TURN 장기 인증·할당 상태, 피어 권한·릴레이와 공개 피어 연계.
+다음 작업 번호: P55-03-b4-c2-b.
+
 === P55-03-b4-c1-c2-b 공개 ICE 서버 구성과 STUN 수집 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c1-c2-b 및 P55-03-b4-c1 완료.
 완료한 내용: iceServers.urls의 UDP STUN 서버를 실제 후보 소켓에서 조회하고 다른 문서 작업을 진행하는 동안 새 주소를 수집한다. 세대별 SDP, 중복 응답 정리, 시간 초과 시 호스트 후보 및 대기 중 닫힘을 구현했다.
