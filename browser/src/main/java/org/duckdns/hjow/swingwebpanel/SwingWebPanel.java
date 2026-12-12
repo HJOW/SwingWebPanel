@@ -3,8 +3,10 @@ package org.duckdns.hjow.swingwebpanel;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Point;
+import java.awt.Window;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.ComponentListener;
@@ -18,6 +20,8 @@ import java.awt.event.KeyListener;
 import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionListener;
 import java.awt.event.MouseWheelListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeListenerProxy;
 import java.beans.VetoableChangeListener;
@@ -36,6 +40,7 @@ import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
 import javax.swing.Icon;
 import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JViewport;
@@ -403,6 +408,9 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      * {@link #dispose()} 가 실행되면 true.
      */
     private volatile boolean disposed;
+
+    /** Currently owned source dialog, accessed only on the EDT. / 현재 소유한 원문 보기 창. EDT에서만 접근한다. */
+    private transient JDialog sourceWindow;
 
     /**
      * Last viewport width for which {@link #viewportWidthChanged(int)} was called.
@@ -2048,6 +2056,92 @@ public class SwingWebPanel extends JPanel implements Scrollable {
     }
 
     /**
+     * Opens a source window with the last committed page at the time of the call. May be called from any thread.
+     * 호출 시점에 확정된 페이지의 원문 보기 창을 연다. 어느 스레드에서든 호출할 수 있다.
+     * @throws IllegalStateException if the panel is disposed / 컴포넌트가 폐기된 경우
+     */
+    public void showSource() {
+        checkAlive();
+        PageSnapshot page = session.getSnapshot();
+        showSource(page.getUrl(), page.getMimeType(), page.getContent());
+    }
+
+    /** Sends only the source snapshot values to the EDT. / 원문 스냅샷 값만 EDT로 보낸다.
+     * @param url committed address / 확정 주소
+     * @param mimeType committed media type / 확정 MIME 타입
+     * @param source received source text / 수신 원문 */
+    private void showSource(final String url, final String mimeType, final String source) {
+        if (GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        if (SwingUtilities.isEventDispatchThread()) {
+            openSourceWindow(url, mimeType, source);
+        } else {
+            SwingUtilities.invokeLater(new Runnable() {
+                /** Opens the captured source on the EDT. / 캡처한 원문을 EDT에서 연다. */
+                public void run() {
+                    openSourceWindow(url, mimeType, source);
+                }
+            });
+        }
+    }
+
+    /** Replaces the source window owned by this component. / 이 컴포넌트가 소유한 원문 창을 교체한다.
+     * @param url committed address / 확정 주소
+     * @param mimeType committed media type / 확정 MIME 타입
+     * @param source received source text / 수신 원문 */
+    private void openSourceWindow(String url, String mimeType, String source) {
+        // 작업이 EDT에 도착하기 전에 컴포넌트가 폐기됐으면 창을 열지 않는다.
+        if (disposed) {
+            return;
+        }
+        closeSourceWindow();
+        final JDialog dialog = createSourceWindow(SwingUtilities.getWindowAncestor(this), url, mimeType, source);
+        if (dialog == null) {
+            return;
+        }
+        // 재정의한 생성 메서드가 컴포넌트를 폐기했을 수도 있다.
+        if (disposed) {
+            dialog.dispose();
+            return;
+        }
+        sourceWindow = dialog;
+        dialog.addWindowListener(new WindowAdapter() {
+            /** Drops the reference when the user closes the source window. / 사용자가 원문 창을 닫으면 참조를 해제한다.
+             * @param event window close event / 창 닫힘 이벤트 */
+            public void windowClosed(WindowEvent event) {
+                dialog.removeWindowListener(this);
+                if (sourceWindow == dialog) {
+                    sourceWindow = null;
+                }
+            }
+        });
+        dialog.setVisible(true);
+    }
+
+    /** Releases the owned dialog on the EDT. / EDT에서 소유한 원문 창을 해제한다. */
+    private void closeSourceWindow() {
+        JDialog current = sourceWindow;
+        sourceWindow = null;
+        if (current != null) {
+            current.dispose();
+        }
+    }
+
+    /**
+     * Creates a modeless source window on the EDT. Overrides may return null to suppress the window.
+     * EDT에서 비모달 원문 보기 창을 만든다. 재정의하여 null을 반환하면 창 표시를 생략한다.
+     * @param owner the nearest owning window or null / 가장 가까운 소유 창 또는 null
+     * @param url committed address / 확정 주소
+     * @param mimeType committed media type / 확정 MIME 타입
+     * @param source original source text / 수신 원문
+     * @return a source dialog ready to show, or null / 표시할 원문 창 또는 null
+     */
+    protected JDialog createSourceWindow(Window owner, String url, String mimeType, String source) {
+        return new SourceWindow(owner, url, mimeType, source);
+    }
+
+    /**
      * Shows content you already have. The page URL becomes "about:text" and the history gets a new entry.
      * Supported types: text/html, text/plain, text/markdown, application/xhtml+xml (parameters such as charset and letter case
      * are ignored).
@@ -2320,11 +2414,13 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         removeAttachedListeners();
         if (SwingUtilities.isEventDispatchThread()) {
             detachViewport();
+            closeSourceWindow();
         } else {
             SwingUtilities.invokeLater(new Runnable() {
-                /** Removes the external viewport connection on its owning EDT. / 소유 EDT에서 외부 뷰포트 연결을 제거한다. */
+                /** Releases the viewport connection and source window on the EDT. / EDT에서 뷰포트 연결과 원문 창을 해제한다. */
                 public void run() {
                     detachViewport();
+                    closeSourceWindow();
                 }
             });
         }
