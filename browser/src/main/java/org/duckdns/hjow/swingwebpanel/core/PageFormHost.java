@@ -10,6 +10,7 @@ import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.dom.CompositionEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.ElementCollection;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventListener;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
@@ -19,6 +20,7 @@ import org.duckdns.hjow.swingwebpanel.dom.html.FileEntry;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormHost;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormSubmission;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlControl;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlDataListElement;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlFormElement;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlOptionElement;
@@ -357,6 +359,9 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
      * @param t the control / 컨트롤
      */
     private void focusOut(final Element t) {
+        if (t == pickerOwner && t instanceof HtmlInputElement) {
+            closePicker();
+        }
         if (editing != t) {
             return;
         }
@@ -640,8 +645,8 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
     /** The slider that the mouse is dragging, or null. 마우스로 끌고 있는 슬라이더. 없으면 null. */
     private HtmlInputElement dragging;
 
-    /** The select element whose drop-down list is open, or null. 드롭다운 목록이 열려 있는 select. 없으면 null. */
-    private HtmlSelectElement pickerOwner;
+    /** The control whose list is open, or null. 드롭다운 목록이 열려 있는 컨트롤. 없으면 null. */
+    private Element pickerOwner;
 
     /** The option that was chosen last in a list box (the anchor of a range). 리스트 박스에서 마지막으로 고른 option(범위의 기준). */
     private HtmlOptionElement listAnchor;
@@ -790,14 +795,98 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
             }
         }
         pickerOwner = select;
-        final PickSpec spec = new PickSpec(select, c, labels, enabled, group, indent, selected, new PickEvents(select, rows));
+        showPicker(new PickSpec(select, c, labels, enabled, group, indent, selected, new PickEvents(select, rows)));
+    }
+
+    /** Shows an assembled list on the event dispatch thread. / 준비한 목록을 이벤트 디스패치 스레드에서 보여 준다.
+     * @param spec the list and its owner / 목록과 소유 컨트롤 */
+    private void showPicker(final PickSpec spec) {
         SwingUtilities.invokeLater(new Runnable() {
+            /** Shows the list while its page is current. / 현재 페이지인 동안 목록을 보여 준다. */
             public void run() {
                 if (!closed && overlays != null) {
                     overlays.openPicker(spec);
                 }
             }
         });
+    }
+
+    /** Opens the enabled, nonempty suggestions from the current source. / 현재 제안 원본의 활성이고 비어 있지 않은 제안을 연다.
+     * @param input the editable input / 편집 가능한 입력
+     * @return whether a list opened or was already open / 목록을 열었거나 이미 열려 있었으면 true */
+    private boolean openSuggestions(HtmlInputElement input) {
+        HtmlDataListElement source = (HtmlDataListElement) input.getList();
+        RenderedPage page = view.getRenderedPage();
+        ControlSnapshot control = page == null ? null : page.getControl(input);
+        if (closed || overlays == null || source == null || control == null || ControlDisplay.isReadOnly(input)) {
+            return false;
+        }
+        if (pickerOwner == input) {
+            return true;
+        }
+        List<HtmlOptionElement> options = new ArrayList<HtmlOptionElement>();
+        List<String> values = new ArrayList<String>();
+        List<String> labels = new ArrayList<String>();
+        ElementCollection members = source.getOptions();
+        // 현재 입력에서 사용할 수 있는 option과 표시 문자열을 모은다.
+        for (int i = 0, length = members.getLength(); i < length; i++) {
+            Element element = members.item(i);
+            if (!(element instanceof HtmlOptionElement)) {
+                continue;
+            }
+            HtmlOptionElement option = (HtmlOptionElement) element;
+            String value = input.textSuggestionValue(option.getValue());
+            if (!option.isDisabled() && value.length() != 0) {
+                String label = option.getLabel();
+                options.add(option);
+                values.add(value);
+                labels.add(label.length() == 0 || label.equals(value) ? value : value + "  —  " + label);
+            }
+        }
+        int size = labels.size();
+        if (size == 0) {
+            return false;
+        }
+        boolean[] enabled = new boolean[size];
+        Arrays.fill(enabled, true);
+        pickerOwner = input;
+        showPicker(new PickSpec(input, control, labels.toArray(new String[size]), enabled, new boolean[size], new int[size], 0,
+                new SuggestionEvents(input, source, options, values)));
+        return true;
+    }
+
+    /** Commits a suggestion with the events of a user edit. / 사용자 편집 이벤트와 함께 제안을 확정한다.
+     * @param input the input / 입력 요소
+     * @param suggestion the selected value / 선택한 값 */
+    private void applySuggestion(HtmlInputElement input, String suggestion) {
+        String current = input.getValue();
+        String inputType = "insertReplacementText";
+        HtmlDataListElement source = (HtmlDataListElement) input.getList();
+        if (current.equals(input.valueWithTextSuggestion(suggestion)) || !input.fireBeforeInputEvent(inputType, suggestion) || closed
+                || !input.isConnected() || ControlDisplay.isReadOnly(input) || ControlDisplay.isDisabled(input) || input.getList() != source
+                || !suggestion.equals(input.textSuggestionValue(suggestion))) {
+            return;
+        }
+        current = input.getValue();
+        userDepth++;
+        try {
+            input.setValueFromUser(input.valueWithTextSuggestion(suggestion));
+        } finally {
+            userDepth--;
+        }
+        String committed = input.getValue();
+        if (current.equals(committed)) {
+            return;
+        }
+        // input 리스너가 포커스를 옮겨도 같은 값에 change를 다시 보내지 않도록 먼저 확정한다.
+        if (editing == input) {
+            valueAtFocus = committed;
+            lastValue = committed;
+            editedSinceFocus = false;
+            syncEditor(input, committed);
+        }
+        input.fireInputEvent(inputType, suggestion);
+        input.fireChangeEvent();
     }
 
     /**
@@ -869,6 +958,9 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
             }
         } else if (target instanceof HtmlInputElement && !ControlDisplay.isDisabled(target)) {
             HtmlInputElement in = (HtmlInputElement) target;
+            if (host != null && !ctrl && "ArrowDown".equals(key) && host.openSuggestions(in)) {
+                return;
+            }
             if ("range".equals(in.getType())) {
                 ControlActions.slide(in, key);
             } else if ("radio".equals(in.getType())) {
@@ -878,6 +970,75 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
                     ControlActions.moveRadio(in, -1);
                 }
             }
+        }
+    }
+
+    /** Returns a selected suggestion to the document thread. / 선택된 제안을 문서 스레드로 돌려보낸다. */
+    private final class SuggestionEvents implements PickSpec.Listener {
+
+        /** The input receiving the suggestion. 제안을 받는 입력. */
+        private final HtmlInputElement input;
+
+        /** The source at the time of opening. 열었을 때의 제안 원본. */
+        private final HtmlDataListElement source;
+
+        /** The displayed options in row order. 행 순서로 표시한 option. */
+        private final List<HtmlOptionElement> options;
+
+        /** The displayed values in row order. 행 순서로 표시한 값. */
+        private final List<String> values;
+
+        /** Creates a receiver for the displayed rows. / 표시한 행의 선택을 받는 객체를 만든다.
+         * @param input the input / 입력
+         * @param source the source / 제안 원본
+         * @param options the options / option 목록
+         * @param values the displayed values / 표시한 값 */
+        SuggestionEvents(HtmlInputElement input, HtmlDataListElement source, List<HtmlOptionElement> options, List<String> values) {
+            this.input = input;
+            this.source = source;
+            this.options = options;
+            this.values = values;
+        }
+
+        /** Receives a choice on the EDT. / EDT에서 선택을 받는다.
+         * @param row the selected row / 선택한 행 */
+        public void picked(int row) {
+            finish(row);
+        }
+
+        /** Closes the list without a selection. / 값을 선택하지 않고 목록을 닫는다. */
+        public void cancelled() {
+            finish(-1);
+        }
+
+        /** Checks that the presentation still belongs to the view. / 화면에 여전히 이 페이지가 표시되는지 확인한다.
+         * @return whether the view is still current / 현재 페이지이면 true */
+        public boolean isCurrent() {
+            return !closed && view.isCurrent(presentation);
+        }
+
+        /** Closes the Swing list and checks the live DOM before using a selection. / Swing 목록을 닫고 선택값을 쓰기 전 현재 DOM을 확인한다.
+         * @param row the selected row, or -1 when cancelled / 선택한 행. 취소이면 -1 */
+        private void finish(final int row) {
+            overlays.closePicker();
+            session.submitDocumentTask(new Runnable() {
+                /** Applies the choice if the displayed option is still available. / 표시한 option이 여전히 있으면 선택을 적용한다. */
+                public void run() {
+                    if (pickerOwner != input) {
+                        return;
+                    }
+                    pickerOwner = null;
+                    if (row < 0 || !isCurrent() || !input.isConnected() || ControlDisplay.isReadOnly(input)
+                            || ControlDisplay.isDisabled(input) || input.getList() != source) {
+                        return;
+                    }
+                    HtmlOptionElement option = options.get(row);
+                    String expected = values.get(row);
+                    if (source.contains(option) && !option.isDisabled() && expected.equals(input.textSuggestionValue(option.getValue()))) {
+                        applySuggestion(input, expected);
+                    }
+                }
+            });
         }
     }
 

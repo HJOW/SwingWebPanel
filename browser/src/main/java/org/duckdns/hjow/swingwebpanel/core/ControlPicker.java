@@ -19,6 +19,7 @@ import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
 import org.duckdns.hjow.swingwebpanel.render.ControlSnapshot;
 
 /**
@@ -56,7 +57,7 @@ final class ControlPicker {
      * @param spec  what to choose / 고를 대상
      * @param focus receives the focus events of the list (they are focus events of the page) / 목록의 포커스 이벤트(페이지의 포커스 이벤트이다)를 받는다
      */
-    ControlPicker(final PickSpec spec, FocusListener focus) {
+    ControlPicker(final PickSpec spec, PageKeyboard focus) {
         this(spec, focus, 1.0);
     }
 
@@ -69,8 +70,9 @@ final class ControlPicker {
      * @param focus receives the focus events of the list / 목록의 포커스 이벤트를 받는다
      * @param zoom  the zoom factor of the page / 페이지의 확대 배율
      */
-    ControlPicker(final PickSpec spec, FocusListener focus, double zoom) {
+    ControlPicker(final PickSpec spec, final PageKeyboard focus, double zoom) {
         this.spec = spec;
+        final boolean suggestions = spec.element instanceof HtmlInputElement;
         final DefaultListModel model = new DefaultListModel();
         // 행의 글을 모델에 넣는다.
         for (int i = 0; i < spec.labels.length; i++) {
@@ -163,13 +165,17 @@ final class ControlPicker {
                     e.consume();
                 } else if (code == KeyEvent.VK_ESCAPE || code == KeyEvent.VK_TAB) {
                     cancel();
+                    // 제안 목록을 닫는 Tab은 페이지 안에서 다음 또는 이전 필드로 이동한다.
+                    if (suggestions && code == KeyEvent.VK_TAB) {
+                        focus.keyPressed(e);
+                    }
                     e.consume();
                 }
             }
         });
         root = new JScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         root.setBorder(BorderFactory.createLineBorder(new Color(0x767676)));
-        root.setName("select-list");
+        root.setName(suggestions ? "datalist-suggestions" : "select-list");
         Dimension pref = list.getPreferredSize();
         int rows = Math.min(MAX_ROWS, Math.max(1, spec.labels.length));
         int width = Math.max((int) Math.ceil(c.getBorderBox()[2] * zoom), pref.width + 8 + (spec.labels.length > MAX_ROWS ? 18 : 0));

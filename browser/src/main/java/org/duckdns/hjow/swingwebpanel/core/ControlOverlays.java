@@ -195,9 +195,9 @@ public final class ControlOverlays {
     }
 
     /**
-     * Opens the drop-down list of a select element under its control, with the keyboard focus. A list that is already open closes first.
+     * Opens a drop-down list under its control, with the keyboard focus. A list that is already open closes first.
      * <p>
-     * select 요소의 드롭다운 목록을 컨트롤 아래에 키보드 포커스와 함께 연다. 이미 열려 있는 목록은 먼저 닫는다.
+     * 드롭다운 목록을 컨트롤 아래에 키보드 포커스와 함께 연다. 이미 열려 있는 목록은 먼저 닫는다.
      *
      * @param spec what to choose / 고를 대상
      */
@@ -225,9 +225,9 @@ public final class ControlOverlays {
     }
 
     /**
-     * Closes the drop-down list that is open; the keyboard focus goes back to the page component if the list had it.
+     * Closes the drop-down list. If the list had focus, it returns to the editor of its control or to the page component.
      * <p>
-     * 열려 있는 드롭다운 목록을 닫는다. 목록이 키보드 포커스를 가졌으면 페이지 컴포넌트로 돌려준다.
+     * 열려 있는 드롭다운 목록을 닫는다. 목록이 포커스를 가졌으면 해당 컨트롤의 편집기나 페이지 컴포넌트로 돌려준다.
      */
     void closePicker() {
         ControlPicker p = picker;
@@ -239,7 +239,8 @@ public final class ControlOverlays {
             panel.remove(p.getComponent());
             panel.repaint(bounds);
             if (focused) {
-                panel.requestFocusInWindow();
+                JTextComponent editor = getEditor(p.getSpec().element);
+                (editor == null ? panel : editor).requestFocusInWindow();
             }
         }
     }

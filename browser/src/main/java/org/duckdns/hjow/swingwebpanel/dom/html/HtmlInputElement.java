@@ -1299,6 +1299,47 @@ public final class HtmlInputElement extends HtmlListedElement {
     }
 
     /**
+     * Returns the value of a suggestion for a text input. An email suggestion represents one address.
+     * <p>
+     * 텍스트 입력용 제안 값을 반환한다. 이메일 제안 하나는 주소 하나를 나타낸다.
+     *
+     * @param text the option value / option 값
+     * @return the usable value or an empty string / 사용할 수 있는 값 또는 빈 문자열
+     */
+    public String textSuggestionValue(String text) {
+        if (kind > InputKinds.EMAIL) {
+            return "";
+        }
+        String candidate = sanitize(text);
+        // 여러 주소를 받는 입력에서도 제안 하나는 유효한 주소 하나여야 한다.
+        if (kind == InputKinds.EMAIL && !isEmailAddress(candidate)) {
+            return "";
+        }
+        return candidate;
+    }
+
+    /**
+     * Combines a text suggestion with the addresses already entered in a multiple email input.
+     * <p>
+     * 텍스트 제안을 여러 주소를 받는 입력에 이미 적은 주소와 합친다.
+     *
+     * @param suggestion the selected suggestion / 선택한 제안
+     * @return the new input value / 새 입력 값
+     */
+    public String valueWithTextSuggestion(String suggestion) {
+        if (kind != InputKinds.EMAIL || !hasAttribute("multiple")) {
+            return suggestion;
+        }
+        String current = getValue();
+        if (current.length() == 0) {
+            return suggestion;
+        }
+        int last = current.lastIndexOf(',') + 1;
+        // 마지막 조각이 주소를 이루면 추가하고, 작성 중인 조각이면 대체한다.
+        return isEmailAddress(current.substring(last)) ? current + ',' + suggestion : current.substring(0, last) + suggestion;
+    }
+
+    /**
      * Tells whether this is a submit button (the Submit Button or Image Button state).
      * <p>
      * 제출 버튼(Submit Button 또는 Image Button 상태)인지 알려 준다.

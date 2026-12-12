@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P39-02-a 텍스트 입력 제안 (2026-12-12) ===
+현재 작업 번호: P39-02-a 완료.
+완료한 내용: ArrowDown으로 텍스트 입력의 제안을 열고 Enter 또는 마우스로 고른다. 값과 라벨, Esc 취소, Tab 이동, 옵션 변경 재검사, 읽기 전용, beforeinput 취소와 input·change를 적용한다. 여러 이메일 주소는 입력 중인 마지막 조각을 대체하거나 유효한 주소들 뒤에 새 주소를 붙인다.
+변경 파일: PageFormHost, ControlPicker, ControlOverlays, PickSpec, HtmlInputElement, FormPickerIntegrationTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45 분리 클래스패스에서 FormPickerIntegrationTest·FormControlIntegrationTest·FormImeEventsTest 28건 통과. sourcecheck와 git diff --check 통과.
+미해결 사항: 수치·날짜·시간·색·범위 제안 및 마우스로 목록 열기, 실제 창 확인.
+다음 작업 번호: P39-02-b.
+
 === P39-01 datalist DOM 정합 (2026-12-12) ===
 현재 작업 번호: P39-01 완료.
 완료한 내용: datalist.options는 HTML option 후손의 라이브 HTMLCollection을 반환한다. password에는 list 연관을 적용하지 않는다.

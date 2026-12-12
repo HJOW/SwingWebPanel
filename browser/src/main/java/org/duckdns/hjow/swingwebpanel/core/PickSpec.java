@@ -4,11 +4,11 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.render.ControlSnapshot;
 
 /**
- * Everything that the drop-down list of a <code>select</code> element needs: the element, the geometry and style of the control as it was drawn,
+ * Everything that a form control's drop-down list needs: the element, the geometry and style of the control as it was drawn,
  * the rows (labels, which can be chosen, which are group labels) and the listener that is told what the user chose. The form host makes it on
  * the document thread and the overlay manager reads it on the EDT; it never changes.
  * <p>
- * <code>select</code> 요소의 드롭다운 목록이 필요로 하는 모든 것: 요소, 그려진 컨트롤의 위치와 스타일, 행(라벨, 고를 수 있는 행, 그룹 라벨), 사용자가 고른 것을
+ * 폼 컨트롤의 드롭다운 목록이 필요로 하는 모든 것: 요소, 그려진 컨트롤의 위치와 스타일, 행(라벨, 고를 수 있는 행, 그룹 라벨), 사용자가 고른 것을
  * 받는 리스너. 폼 호스트가 문서 스레드에서 만들고 오버레이 관리자가 EDT 에서 읽으며, 바뀌지 않는다.
  */
 final class PickSpec {
@@ -46,7 +46,7 @@ final class PickSpec {
         boolean isCurrent();
     }
 
-    /** The select element. select 요소. */
+    /** The owner of the list. 목록의 소유 컨트롤. */
     final Element element;
 
     /** The drawn control, for the geometry and the font. 그려진 컨트롤(위치와 글꼴). */
@@ -75,7 +75,7 @@ final class PickSpec {
      * <p>
      * 명세를 만든다.
      *
-     * @param element  the select element / select 요소
+     * @param element  the owner of the list / 목록의 소유 컨트롤
      * @param control  the drawn control / 그려진 컨트롤
      * @param labels   the row texts / 행의 글
      * @param enabled  the rows that can be chosen / 고를 수 있는 행

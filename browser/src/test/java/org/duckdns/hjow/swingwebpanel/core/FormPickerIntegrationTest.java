@@ -3,12 +3,15 @@ package org.duckdns.hjow.swingwebpanel.core;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import javax.swing.JList;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.core.FormControlIntegrationTest.Condition;
 import org.duckdns.hjow.swingwebpanel.core.FormControlIntegrationTest.Fixture;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.EventListener;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlOptionElement;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlSelectElement;
@@ -24,6 +27,14 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  * 입력 클래스, 문서 스레드, 드롭다운 아래에 열리는 Swing 목록으로 확인한다. 브라우저가 발생시키는 이벤트(<code>input</code>, <code>change</code>)를 센다.
  */
 public class FormPickerIntegrationTest {
+
+    /** Text and email suggestions, including unavailable options. 텍스트 및 이메일 제안과 선택할 수 없는 option. */
+    private static final String SUGGESTIONS = "<!doctype html><style>input{display:block}</style>"
+            + "<input id=text list=words value=old><input id=other><input id=locked list=words readonly>"
+            + "<datalist id=words><option disabled value=hidden><option value=''>empty</option>"
+            + "<option id=first value=one label=First><option value=two>two</option></datalist>"
+            + "<input id=mail type=email multiple list=addresses value='a@example.com,part'>"
+            + "<datalist id=addresses><option value='broken address'><option value=b@example.com><option value=c@example.com></datalist>";
 
     /** A page with controls that are chosen in. 고르는 컨트롤이 있는 페이지. */
     private static final String PAGE = "<!doctype html><style>html,body{margin:0} select,input{font:12px monospace;margin:0;display:block}"
@@ -168,6 +179,112 @@ public class FormPickerIntegrationTest {
         key(f, "Enter");
         TestSupport.flushEdt();
         Check.notNull(f.overlays.getPicker(), "Enter opens the list");
+    }
+
+    /** Verifies available rows, labels, mouse selection, Escape, read-only and Tab navigation.
+     * 표시할 행과 라벨, 마우스 선택, Escape, 읽기 전용, Tab 이동을 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testTextSuggestionsAndFocus() throws Exception {
+        final Fixture f = new Fixture();
+        f.open(SUGGESTIONS);
+        f.focus("text");
+        key(f, "ArrowDown");
+        JList list = f.overlays.getPicker();
+        Check.notNull(list, "ArrowDown opens the suggestions");
+        Check.equal(2, list.getModel().getSize(), "unavailable options are excluded");
+        Check.equal("one  —  First", list.getModel().getElementAt(0), "row presents both value and label");
+        dismiss(f, KeyEvent.VK_ESCAPE, 0);
+        Check.equal("old", ((HtmlInputElement) f.el("text")).getValue(), "Escape keeps the value");
+        Check.equal(0, f.count("input:text"), "Escape does not edit");
+        key(f, "ArrowDown");
+        release(f.overlays.getPicker(), 1);
+        TestSupport.settle(f.session);
+        TestSupport.flushEdt();
+        HtmlInputElement input = (HtmlInputElement) f.el("text");
+        Check.equal("two", input.getValue(), "mouse chooses the option value");
+        Check.equal("two", f.overlays.getEditor(input).getText(), "open editor reflects the selection");
+        key(f, "ArrowDown");
+        dismiss(f, KeyEvent.VK_TAB, 0);
+        Check.equal(1, f.count("focusin:other"), "Tab goes to the next input");
+        Check.equal(1, f.count("input:text"), "one input event");
+        Check.equal(1, f.count("change:text"), "change fires only once across blur");
+        f.focus("locked");
+        key(f, "ArrowDown");
+        Check.isNull(f.overlays.getPicker(), "read-only field offers no picker");
+    }
+
+    /** Verifies that an invalid address is excluded and earlier addresses survive replacement and addition.
+     * 올바르지 않은 주소를 제외하고 마지막 주소를 대체하거나 추가할 때 앞의 주소를 보존하는지 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testMultipleEmailSuggestions() throws Exception {
+        final Fixture f = new Fixture();
+        f.open(SUGGESTIONS);
+        f.focus("mail");
+        key(f, "ArrowDown");
+        Check.equal(2, f.overlays.getPicker().getModel().getSize(), "invalid email is excluded");
+        dismiss(f, KeyEvent.VK_ENTER, 0);
+        HtmlInputElement input = (HtmlInputElement) f.el("mail");
+        Check.equal("a@example.com,b@example.com", input.getValue(), "the incomplete address is replaced");
+        key(f, "ArrowDown");
+        dismiss(f, KeyEvent.VK_ENTER, 1);
+        Check.equal("a@example.com,b@example.com,c@example.com", input.getValue(), "a completed address is appended");
+        Check.equal(2, f.count("change:mail"), "one change per selection");
+    }
+
+    /** Verifies that a changed option and a cancelled beforeinput leave the original value in place.
+     * option이 바뀌거나 beforeinput이 취소되면 기존 값을 유지하는지 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testSuggestionRechecksOptionAndBeforeInput() throws Exception {
+        final Fixture f = new Fixture();
+        f.open(SUGGESTIONS);
+        f.focus("text");
+        key(f, "ArrowDown");
+        f.onDocument(new Runnable() {
+            /** Changes an option that is already displayed. / 이미 표시한 option을 바꾼다. */
+            public void run() {
+                f.el("first").setAttribute("value", "changed");
+                f.el("text").addEventListener("beforeinput", new EventListener() {
+                    /** Cancels the replacement. / 대체 입력을 취소한다. */
+                    public void handleEvent(Event event) {
+                        event.preventDefault();
+                    }
+                }, false);
+            }
+        });
+        dismiss(f, KeyEvent.VK_ENTER, 0);
+        Check.equal("old", ((HtmlInputElement) f.el("text")).getValue(), "stale suggestion is ignored");
+        key(f, "ArrowDown");
+        Check.equal("changed  —  First", f.overlays.getPicker().getModel().getElementAt(0), "fresh list shows the current value");
+        dismiss(f, KeyEvent.VK_ENTER, 0);
+        Check.equal("old", ((HtmlInputElement) f.el("text")).getValue(), "cancelled beforeinput keeps the value");
+        Check.equal(0, f.count("input:text"), "no input after cancellation");
+        Check.equal(0, f.count("change:text"), "no change after cancellation");
+    }
+
+    /** Sends a key to a picker that cannot gain native focus in headless tests. / 헤드리스 시험에서 포커스를 받을 수 없는 목록에 키를 보낸다.
+     * @param f the fixture / 고정 설정
+     * @param code the key code / 키 코드
+     * @param row the selected row / 선택 행
+     * @throws Exception on failure / 실패하면 */
+    private static void dismiss(final Fixture f, final int code, final int row) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Dispatches directly to the picker's registered listeners. / 목록에 등록된 리스너에 직접 전달한다. */
+            public void run() {
+                JList list = f.overlays.getPicker();
+                list.setSelectedIndex(row);
+                KeyEvent event = new KeyEvent(list, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, code, KeyEvent.CHAR_UNDEFINED);
+                // 목록이 키를 소비할 때까지 등록된 리스너에 키를 보낸다.
+                for (KeyListener listener : list.getKeyListeners()) {
+                    listener.keyPressed(event);
+                    if (event.isConsumed()) {
+                        break;
+                    }
+                }
+            }
+        });
+        TestSupport.settle(f.session);
+        TestSupport.flushEdt();
+        Check.isNull(f.overlays.getPicker(), "picker closes");
     }
 
     /**
