@@ -101,7 +101,7 @@ public final class DomExceptionObjects {
      * <p>
      * ErrorData 브랜드와 직렬화할 Web IDL 값을 가진 DOMException.
      */
-    public static final class Value extends JsErrorObject {
+    public static class Value extends JsErrorObject {
         /** Stored exception name. / 저장한 예외 이름. */
         private final String domName;
 
@@ -117,7 +117,7 @@ public final class DomExceptionObjects {
          * @param name exception name / 예외 이름
          * @param message normalized message / 정규화한 메시지
          */
-        private Value(JsObject proto, String name, String message) {
+        protected Value(JsObject proto, String name, String message) {
             super(proto);
             domName = name;
             domMessage = message;

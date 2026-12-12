@@ -62,11 +62,11 @@ public final class RtcSignalingTasksTest {
         f.submit("offer", false, Type.OFFER, SDP);
         f.submit("bad", true, Type.ANSWER, "invalid");
         f.submit("answer", true, Type.ANSWER, SDP);
-        f.web.js("offer.then(() => log.push('offer')); bad.catch(e => log.push(e.errorDetail + ':' + e.sdpLineNumber));"
+        f.web.js("offer.then(() => log.push('offer')); bad.catch(e => log.push((e instanceof RTCError) + ':' + e.errorDetail + ':' + e.sdpLineNumber));"
                 + "answer.then(() => log.push('answer'));");
         Check.equal(State.STABLE, f.tasks.getState(), "no description applied before queued tasks");
         f.web.run();
-        Check.equal("have-local-offer|offer|sdp-syntax-error:1|stable|answer", f.web.js("log.join('|')"),
+        Check.equal("have-local-offer|offer|true:sdp-syntax-error:1|stable|answer", f.web.js("log.join('|')"),
                 "event before its settlement and recovery before the next operation");
     }
 

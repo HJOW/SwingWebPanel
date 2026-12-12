@@ -80,3 +80,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-a4-a 설명 객체의 문서 인터페이스
 
 문서에서 `RTCSessionDescription`으로 설명 사전의 타입과 SDP 원문을 확보할 수 있다. Web IDL의 변환 순서, 읽기 전용 속성과 독립 `toJSON()` 결과를 검증했다. 설명을 협상에 적용하는 피어 인터페이스는 P55-03-a4-c에 있다. Java 6의 문서 API 시험 3건과 같은 설치 경로를 쓰는 EventSource 회귀 14건이 통과했다. [WebRTC 1.0 §4.6.2](https://www.w3.org/TR/2025/REC-webrtc-20250313/#rtcsessiondescription-class)
+
+## P55-03-a4-b WebRTC 오류 인터페이스
+
+문서의 `RTCError`는 DOMException의 하위 타입이다. 필수 오류 열거형, 선택적 32비트 수치 변환 및 읽기 전용 속성을 지원한다. 시그널링 작업이 잘못된 SDP 구문을 거부할 때 같은 렐름의 `RTCError`에 `sdp-syntax-error`와 1부터 세는 줄 번호를 담는다. 신규 오류·문서 작업과 EventSource를 합친 Java 6 시험 23건이 통과했다. [WebRTC 1.0 §11](https://www.w3.org/TR/2025/REC-webrtc-20250313/#error-handling)

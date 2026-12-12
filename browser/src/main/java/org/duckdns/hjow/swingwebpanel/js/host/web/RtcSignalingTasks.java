@@ -149,9 +149,7 @@ final class RtcSignalingTasks {
         } catch (IllegalStateException e) {
             failure = error("InvalidStateError", e.getMessage());
         } catch (SdpDescription.SyntaxException e) {
-            failure = error("OperationError", e.getMessage());
-            failure.defineData("errorDetail", Js.str("sdp-syntax-error"), false, true, false);
-            failure.defineData("sdpLineNumber", Js.num(e.getLineNumber()), false, true, false);
+            failure = RtcErrorApi.syntaxError(page.getRealm(), e.getMessage(), e.getLineNumber());
         } catch (RtcSignalingSession.NegotiationException e) {
             failure = error("OperationError", e.getMessage());
         }

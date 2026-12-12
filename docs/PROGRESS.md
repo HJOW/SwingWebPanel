@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-a4-b RTCError와 SDP 오류 브랜드 (2026-12-12) ===
+현재 작업 번호: P55-03-a4-b 완료.
+완료한 내용: RTCError의 DOMException 상속, 오류 열거형·정수 필드·읽기 전용 속성을 구현했다. SDP 구문 오류의 프라미스가 해당 렐름의 RTCError를 반환한다.
+변경 파일: DomExceptionObjects, RtcErrorApi, RtcSignalingTasks, WebApis, 관련 시험, AGENTS.md와 지원 문서.
+검증 결과: Java 6u45의 오류·시그널링·EventSource 회귀 23건 통과(build/p55-jre6/rtc-error-api.log), 변경 Java 6개 sourcecheck 통과.
+미해결 사항: 문서의 피어 API, ICE·DTLS·SCTP와 미디어 트랙을 계속 구현한다.
+다음 작업 번호: P55-03-a4-c.
+
 === P55-03-a4-a RTCSessionDescription 문서 인터페이스 (2026-12-12) ===
 현재 작업 번호: P55-03-a4-a 완료.
 완료한 내용: Window의 RTCSessionDescription 생성자와 열거형·DOMString 사전 변환, 읽기 전용 속성·toJSON을 연결했다.
