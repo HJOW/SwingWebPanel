@@ -90,3 +90,5 @@ Form XObject는 ISO 32000-1 §7.8.3과 §8.10의 콘텐츠와 리소스 규칙�
 CalGray·CalRGB·Lab의 ISO 32000-1 §8.6.5 변환으로 얻은 XYZ에는 유효한 성분별 검정점 보상과 브라우저의 Bradford D65 적응, sRGB 인코딩을 적용한다. 검정점 보상은 지정한 검정을 0에 대응시키고 상대 백색을 보존한다. 브라우저 보정·ICC 회귀와 PDF의 회색·원색·Lab 기준을 Java 6u45에서 확인했다. [ISO 32000-1 §8.6.5](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=153) · [sRGB 변환](https://www.w3.org/Graphics/Color/srgb)
 
 ICCBased는 1 MiB 한도에서 기존 브라우저 디코더가 처리하는 Gray TRC·RGB 행렬/TRC 프로파일을 적용한다. 색 관리 변환은 8비트 표본을 받으므로 내장 ICC 변환의 Gray·RGB 입력을 이 정밀도로 양자화한다. LUT·CMYK·Lab 프로파일, 또는 읽을 수 없는 프로파일은 Alternate로 연결하고 Alternate가 빠지면 N으로 정한 장치 공간을 사용한다. 장치 기본 대체는 명시 및 암시 선택에 적용하며 현재 리소스 범위를 따른다. CMYK의 초기값은 K=1을 유지한다. [ISO 32000-1 §8.6.5.5–6](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=159)
+
+Indexed는 문자열 또는 필터 스트림의 팔레트 길이를 hival과 기본 공간의 성분 수로 검증한다. 색인을 가장 가까운 정수와 유효 범위에 맞추고 각 바이트를 기본 색 공간의 성분 범위에 선형 대응한다. 첫 사용 때 변환한 팔레트 결과를 재사용한다. [ISO 32000-1 §8.6.6.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=164)

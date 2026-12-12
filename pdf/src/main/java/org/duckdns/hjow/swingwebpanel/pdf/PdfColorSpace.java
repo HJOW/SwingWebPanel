@@ -237,6 +237,13 @@ abstract class PdfColorSpace {
                 }
                 return icc(items.get(1), depth);
             }
+            if ("Indexed".equals(family) || "I".equals(family)) {
+                if (items.size() != 4) {
+                    throw PdfLexer.error("Invalid PDF Indexed colour space array", 0);
+                }
+                PdfColorSpace base = read(items.get(1), remap, depth + 1);
+                return PdfIndexedColor.read(file, base, items.get(2), items.get(3));
+            }
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF colour space /" + family);
         }
 
