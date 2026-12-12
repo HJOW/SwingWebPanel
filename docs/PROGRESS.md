@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d1-a SCTP 공통 헤더와 CRC32C (2026-12-12) ===
+현재 작업 번호: P55-03-d1-a 완료.
+완료한 내용: SCTP의 포트·검증 태그와 청크 길이·패딩을 읽고 쓴다. 패킷의 CRC32C를 검사하고 INIT의 0 태그와 단독 청크를 검증한다.
+변경 파일: SctpPacket, SctpPacketTest, AGENTS.md 및 진행 문서.
+검증 결과: mvn -B -o -pl browser -am -Dtest.filter=SctpPacketTest test 빌드 성공, Java 6u45의 집중 시험 4건 통과. JDK 25 CRC32C로 만든 바이트와 대조, sourcecheck 위반 0건.
+미해결 사항: 청크별 값과 SCTP 연결 상태, DTLS·데이터 채널 연동.
+다음 작업 번호: P55-03-d1-b.
+
 === P55-03-d SCTP·DCEP 검증 단위 계획 (2026-12-12) ===
 현재 작업 번호: P55-03-d1-a 착수.
 완료한 내용: SCTP 패킷, 연결 상태, 문서 API 및 독립 브라우저 검증의 하위 작업과 완료 조건을 정했다.

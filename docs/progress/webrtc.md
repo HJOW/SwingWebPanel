@@ -256,3 +256,5 @@ Chromium 159.0.0.0의 캔버스에서 VP8 전용 영상 제안을 보내고 Java
 ## P55-03-d SCTP와 DCEP
 
 선택 UDP 경로의 DTLS 평문 데이터그램에 SCTP 패킷을 싣는다. 패킷 프레이밍과 CRC32C, 기본 청크의 의미, 연결 상태와 수신 창, DCEP 채널과 DOM 인터페이스 순서로 개발한다. 비디오 모듈 없이 양방향 데이터 채널을 확인하는 Java 6 및 Chromium 시험까지 추적한다. [SCTP RFC 9260](https://www.rfc-editor.org/rfc/rfc9260)(2022-06), [WebRTC Data Channels RFC 8831](https://www.rfc-editor.org/rfc/rfc8831), [DCEP RFC 8832](https://www.rfc-editor.org/rfc/rfc8832)(2021-01, 모두 2026-12-12 `tools/webfetch` 조회)
+
+`SctpPacket`은 공통 헤더와 청크를 분리하고 수신 바이트를 바꾸지 않고 CRC를 검사한다. JDK 25의 `java.util.zip.CRC32C`로 만든 INIT과 COOKIE ECHO·DATA 번들의 체크섬과 생성 바이트를 대조했다. 같은 청크의 0이 아닌 패딩, 유효 CRC를 가진 잘못된 청크 길이, 수신 버퍼의 시작 위치 및 손상을 검사한 Java 6 시험 4건이 통과했다. [RFC 9260 §3, §6.8 및 부록 A](https://www.rfc-editor.org/rfc/rfc9260#section-3)
