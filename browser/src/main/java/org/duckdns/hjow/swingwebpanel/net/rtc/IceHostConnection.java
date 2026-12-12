@@ -64,6 +64,8 @@ public final class IceHostConnection {
     private InetSocketAddress selected;
     /** Consent associated with the nominated pair. / 지명한 후보 쌍의 송신 동의. */
     private volatile IceConsent consent;
+    /** ICE role retained from the authenticated nomination for a restart. / 재시작을 위해 인증한 지명에서 보존하는 ICE 역할. */
+    private volatile Boolean nominatedRole;
     /** Optional security context, assigned before the receive thread starts. / 수신 스레드 시작 전에 지정하는 선택 보안 문맥. */
     private RtcDtlsTransport security;
     /** Optional video state owned by this nominated route. / 이 지명 경로가 소유한 선택 비디오 상태. */
@@ -109,6 +111,12 @@ public final class IceHostConnection {
      * @return latest state / 가장 최근 상태 */
     public State getState() {
         return state;
+    }
+
+    /** Returns the final controlling role after the first nomination. / 첫 지명 뒤 확정 제어 역할을 반환한다.
+     * @return whether local is controlling, or null before nomination / 로컬이 제어 역할인지 여부, 지명 전에는 null */
+    Boolean getNominatedRole() {
+        return nominatedRole;
     }
 
     /** Returns the remote socket address after successful regular nomination. / 정규 지명이 성공한 뒤 원격 소켓 주소를 반환한다.
@@ -237,11 +245,13 @@ public final class IceHostConnection {
 
     /** Publishes a successful selection only while checks are still active. / 검사 중인 상태에서만 성공한 선택을 게시한다.
      * @param peer authenticated peer address / 인증한 피어 주소
-     * @param fresh current consent for the same pair / 같은 후보 쌍의 현재 동의 */
-    private synchronized void select(InetSocketAddress peer, IceConsent fresh) {
+     * @param fresh current consent for the same pair / 같은 후보 쌍의 현재 동의
+     * @param controlling negotiated controlling role / 협상한 제어 역할 */
+    private synchronized void select(InetSocketAddress peer, IceConsent fresh, boolean controlling) {
         if (state == State.CHECKING) {
             selected = peer;
             consent = fresh;
+            nominatedRole = Boolean.valueOf(controlling);
             state = State.CONNECTED;
         }
     }
@@ -667,7 +677,7 @@ public final class IceHostConnection {
         private void selectIfReady(CandidatePair pair) throws IOException {
             if (pair.validated && pair.nominated && state == State.CHECKING) {
                 connected = pair;
-                select(pair.endpoint, new IceConsent(local, remote, random, System.nanoTime()));
+                select(pair.endpoint, new IceConsent(local, remote, random, System.nanoTime()), controlling);
                 if (state == State.CONNECTED && security != null) {
                     sendAll(security.start(pair.endpoint));
                 }

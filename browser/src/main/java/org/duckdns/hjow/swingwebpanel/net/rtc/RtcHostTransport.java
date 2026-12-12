@@ -33,6 +33,12 @@ public final class RtcHostTransport {
     private final RtcDtlsTransport security;
     /** Per-peer random source for negotiated SCTP identity and state cookies. / 협상한 SCTP 식별자와 쿠키를 위한 피어별 난수원. */
     private final SecureRandom random;
+    /** Stable SDP origin session ID shared by this peer's generations. / 피어의 세대들이 공유하는 고정 SDP 원점 세션 ID. */
+    private final long sessionId;
+    /** Fingerprint used by a generation with an explicit identity. / 명시 식별자를 쓰는 세대에서 사용하는 지문. */
+    private final byte[] localFingerprint;
+    /** Known controlling role when the new generation restarts a previous route. / 새 세대가 이전 경로를 재시작할 때 이미 확보한 제어 역할. */
+    private final Boolean retainedRole;
     /** Locally chosen RTP synchronization source. / 로컬에서 고른 RTP 동기 출처. */
     private final long videoSource;
     /** Random session-specific RTCP canonical name. / 세션별 임의 RTCP 정규 이름. */
@@ -52,7 +58,7 @@ public final class RtcHostTransport {
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
      * @throws IOException if the candidate socket cannot be bound / 후보 소켓에 바인딩할 수 없으면 */
     public RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random) throws IOException {
-        this(address, fingerprint, random, null);
+        this(address, fingerprint, random, null, null);
     }
 
     /** Opens a peer transport with a real signing identity from the optional TLS module. / 선택 TLS 모듈의 실제 서명 식별자로 피어 전송을 연다.
@@ -60,7 +66,7 @@ public final class RtcHostTransport {
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
      * @throws IOException when the optional module or candidate socket cannot be opened / 선택 모듈 또는 후보 소켓을 열 수 없을 때 */
     public RtcHostTransport(InetAddress address, SecureRandom random) throws IOException {
-        this(address, null, random, new RtcDtlsTransport());
+        this(address, null, random, new RtcDtlsTransport(), null);
     }
 
     /** Creates the local candidate and its matching local SDP writer. / 로컬 후보와 대응하는 로컬 SDP 작성기를 만든다.
@@ -68,23 +74,27 @@ public final class RtcHostTransport {
      * @param fingerprint explicit fingerprint, used when no security context is attached / 보안 문맥을 연결하지 않을 때 쓸 명시 지문
      * @param random secure random source / 안전한 난수원
      * @param security optional DTLS context / 선택 DTLS 문맥
+     * @param previous prior ICE generation, or null for a new peer / 이전 ICE 세대, 새 피어이면 null
      * @throws IOException for socket or optional module initialization failure / 소켓 또는 선택 모듈 초기화 실패 시 */
-    private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security) throws IOException {
+    private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security,
+            RtcHostTransport previous) throws IOException {
         this.security = security;
         this.random = random;
         IceHostConnection created = null;
         boolean initialized = false;
         try {
             credentials = IceCredentials.generate(random);
-            long sessionId = random.nextLong() & Long.MAX_VALUE;
+            sessionId = previous == null ? random.nextLong() & Long.MAX_VALUE : previous.sessionId;
+            retainedRole = previous == null ? null : previous.ice.getNominatedRole();
             String tlsId = IceCredentials.randomText(random, 24);
-            videoSource = random.nextInt() & 0xffffffffL;
-            videoCname = IceCredentials.randomText(random, 24);
+            videoSource = previous == null ? random.nextInt() & 0xffffffffL : previous.videoSource;
+            videoCname = previous == null ? IceCredentials.randomText(random, 24) : previous.videoCname;
             created = new IceHostConnection(address, credentials);
             ice = created;
             byte[] actual = security == null ? fingerprint : security.fingerprint();
             sdp = new RtcDataSdpWriter(sessionId, credentials.getUsernameFragment(), credentials.getPassword(),
                     actual, tlsId, SCTP_PORT, RECEIVE_LIMIT, Collections.singletonList(ice.getLocalCandidate()), true);
+            localFingerprint = actual.clone();
             if (security != null) {
                 ice.attach(security);
             }
@@ -111,6 +121,58 @@ public final class RtcHostTransport {
      * @return immutable local SDP writer / 불변 로컬 SDP 작성기 */
     public RtcDataSdpWriter getSdpWriter() {
         return sdp;
+    }
+
+    /** Allocates a fresh ICE generation while an existing path stays active. / 기존 경로를 활성 상태로 유지하며 새 ICE 세대를 할당한다.
+     * @return independent candidate socket, credentials and DTLS context / 독립 후보 소켓·인증 정보·DTLS 문맥
+     * @throws IOException if the new generation cannot be created / 새 세대를 만들 수 없을 때 */
+    public RtcHostTransport newGeneration() throws IOException {
+        if (ice.getState() == IceHostConnection.State.CLOSED) {
+            throw new IllegalStateException("The ICE generation is closed");
+        }
+        return new RtcHostTransport(ice.getLocalAddress().getAddress(), localFingerprint, random,
+                security == null ? null : new RtcDtlsTransport(), this);
+    }
+
+    /** Determines whether the selected remote route's ICE credentials are replaced. / 선택한 원격 경로의 ICE 인증 정보가 교체되는지 판단한다.
+     * @param old prior finalized remote description / 앞서 확정한 원격 설명
+     * @param next next remote offer / 다음 원격 제안
+     * @return whether both ICE credentials identify a new generation / ICE 인증 정보 두 개가 새 세대를 나타내는지 여부 */
+    public boolean requestsRestart(Description old, Description next) {
+        RtcSdpTransport before = routeParameters(old);
+        RtcSdpTransport after = routeParameters(next);
+        if (before == null || after == null || !before.mid.equals(after.mid)) {
+            return false;
+        }
+        boolean usernameChanged = !before.usernameFragment.equals(after.usernameFragment);
+        boolean passwordChanged = !before.password.equals(after.password);
+        if (usernameChanged != passwordChanged) {
+            throw new IllegalArgumentException("ICE restart requires both a new username fragment and password");
+        }
+        return usernameChanged;
+    }
+
+    /** Reads transport parameters for the media already selected by this peer. / 이 피어가 선택한 미디어의 전송 속성을 읽는다.
+     * @param description input SDP description or null / 입력 SDP 설명 또는 null
+     * @return corresponding route or null / 대응하는 전송 속성 또는 null */
+    private RtcSdpTransport routeParameters(Description description) {
+        if (description == null) {
+            return null;
+        }
+        SdpDescription session = description.getSdp();
+        boolean offer = description.getType() == Type.OFFER;
+        String selectedMid = videoMid;
+        if (selectedMid == null) {
+            RtcDataSdp dataSection = RtcDataSdp.read(session, offer);
+            return dataSection == null ? null : dataSection.transport;
+        }
+        // 이미 협상한 영상과 같은 식별자를 사용하는 활성 섹션의 인증 정보만 비교한다.
+        for (SdpDescription.Media media : session.getMedia()) {
+            if (media.getPort() > 0 && media.getAttributes("mid").contains(selectedMid)) {
+                return new RtcSdpTransport(media, session.getSession(), offer);
+            }
+        }
+        return null;
     }
 
     /** Creates a local VP8 offer using this candidate's real identity and address. / 이 후보의 실제 식별자와 주소로 로컬 VP8 제안을 만든다.
@@ -158,7 +220,8 @@ public final class RtcHostTransport {
         SdpDescription offer = (localOffer ? local : remote).getSdp();
         SdpDescription answer = (localOffer ? remote : local).getSdp();
         RtcVp8Sdp accepted = RtcVp8Sdp.accepted(offer, answer);
-        boolean controlling = localOffer || !remote.getSdp().getSession().getAttributes("ice-lite").isEmpty();
+        boolean controlling = !remote.getSdp().getSession().getAttributes("ice-lite").isEmpty()
+                || (retainedRole == null ? localOffer : retainedRole.booleanValue());
         if (accepted != null) {
             if (security == null) {
                 return false;

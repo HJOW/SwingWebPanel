@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection.State;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies a local UDP transport driven entirely by finalized SDP descriptions. / 확정 SDP 설명으로 동작하는 로컬 UDP 전송을 검증한다. */
@@ -64,6 +65,56 @@ public final class RtcHostTransportTest {
             transport.close();
         }
         assertReleased(transport);
+    }
+
+    /** Replaces both ICE credentials and the local tuple while retaining the SDP origin. / ICE 인증 정보와 로컬 주소 쌍을 교체하고 SDP 원점을 유지한다.
+     * @throws Exception on socket or wait failure / 소켓 또는 대기에 실패했을 때 */
+    public void testRestartGenerationKeepsOriginAndValidatesCredentials() throws Exception {
+        InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        RtcHostTransport transport = new RtcHostTransport(loopback, new byte[32], new SecureRandom());
+        try {
+            RtcHostTransport replacement = transport.newGeneration();
+            try {
+                String initial = transport.getSdpWriter().createOffer(1);
+                String renewed = replacement.getSdpWriter().createOffer(2);
+                Description before = remoteOffer(initial);
+                Description after = remoteOffer(renewed);
+                RtcDataSdp previous = RtcDataSdp.read(before.getSdp(), true);
+                RtcDataSdp next = RtcDataSdp.read(after.getSdp(), true);
+                String origin = before.getSdp().getSession().getFields('o').get(0);
+                String newOrigin = after.getSdp().getSession().getFields('o').get(0);
+                Check.equal(origin.split(" ")[1], newOrigin.split(" ")[1], "ICE restart preserves the SDP origin ID");
+                Check.equal("2", newOrigin.split(" ")[2], "SDP origin version advances");
+                Check.isFalse(previous.getUsernameFragment().equals(next.getUsernameFragment()), "new ICE username fragment");
+                Check.isFalse(previous.getPassword().equals(next.getPassword()), "new ICE password");
+                Check.isFalse(transport.getLocalAddress().equals(replacement.getLocalAddress()), "the first socket remains bound");
+                Check.isTrue(transport.requestsRestart(before, after), "both credential changes mark a restart");
+                Check.isFalse(transport.requestsRestart(before, remoteOffer(transport.getSdpWriter().createOffer(3))),
+                        "a new version with unchanged credentials keeps its generation");
+                try {
+                    transport.requestsRestart(before, remoteOffer(renewed.replace(next.getPassword(), previous.getPassword())));
+                    throw new AssertionError("a single changed credential was accepted as ICE restart");
+                } catch (IllegalArgumentException expected) {
+                    Check.isTrue(expected.getMessage().contains("both"), "credential pair diagnostic");
+                }
+            } finally {
+                replacement.close();
+            }
+            assertReleased(replacement);
+            Check.equal(State.NEW, transport.getIceState(), "discarding the proposal leaves the old port owned");
+        } finally {
+            transport.close();
+        }
+        assertReleased(transport);
+    }
+
+    /** Captures a remote offer description for comparison. / 비교할 원격 제안을 확보한다.
+     * @param text SDP offer text / SDP 제안 문자열
+     * @return parsed remote offer / 해석한 원격 제안 */
+    private static Description remoteOffer(String text) {
+        RtcSignalingSession session = new RtcSignalingSession(true);
+        session.setRemote(Type.OFFER, text);
+        return session.getPendingRemote();
     }
 
     /** Waits for a nominated pair from each network thread. / 각 네트워크 스레드에서 쌍을 지명할 때까지 기다린다.
