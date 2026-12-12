@@ -2017,7 +2017,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 
 선행 작업: P18의 이미지 요청·표시와 P50의 페이지 마이크로태스크. [HTML Standard §4.8.4.3](https://html.spec.whatwg.org/multipage/images.html#processing-model)의 그림 소스 변경 처리를 맞춘다.
 
-- [ ] P51-01. `js.host.ImageLoads`에서 `picture`의 `source` 삽입·제거·재배치로 영향받은 `img`의 후보를 다시 고른다. 같은 작업의 중간 후보를 반복 요청하지 않는지, 다음 형제·후보 실패와 이전 응답 처리, 분리한 `picture`의 소스 변경을 확인한다.
+- [x] P51-01. `js.host.ImageLoads`에서 `picture`의 `source` 삽입·제거·재배치로 영향받은 `img`의 후보를 다시 고른다. 같은 작업의 중간 후보 요청 방지, 형제 순서, 이전 요청의 늦은 성공·실패 및 분리한 `picture`의 소스 변경을 확인했다.
 - [ ] P51-02. `ImageLoads` 및 페이지 뷰포트 경로에서 `srcset`·`picture`의 환경 변경을 반영한다. 다른 후보의 성공·실패·취소, 같은 파일의 밀도에 따른 자연 크기 및 Swing 실제 뷰포트 변경을 확인한다.
 - [ ] P51-03. 이미지·DOM·전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 

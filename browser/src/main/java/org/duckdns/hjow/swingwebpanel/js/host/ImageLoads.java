@@ -1,7 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
@@ -9,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
+import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs;
 import org.duckdns.hjow.swingwebpanel.render.ImageLookup;
 import org.duckdns.hjow.swingwebpanel.render.ImageSelection;
 
@@ -115,6 +120,9 @@ final class ImageLoads {
      */
     private final Map<Element, State> states = new WeakHashMap<Element, State>();
 
+    /** Images needing selection after the current picture edits. / 현재 picture 변경이 끝나면 후보를 고를 이미지. */
+    private final Set<Element> pictureUpdates = new LinkedHashSet<Element>();
+
     /**
      * The number of images that delay the load event.
      * <p>
@@ -148,12 +156,10 @@ final class ImageLoads {
 
     /**
      * Reacts to a change of the document: inserted <code>img</code> elements and <code>source</code> elements of a <code>picture</code> start
-     * their load, and a change of <code>src</code>, <code>srcset</code>, <code>sizes</code>, <code>media</code> or <code>type</code> loads the
-     * new source. Elements that are not connected load too, as an image made with <code>new Image()</code> does.
+     * their load. Relevant attribute changes and changes to the source siblings in a <code>picture</code> select a new source.
      * <p>
      * 문서의 변경에 반응한다: 삽입된 <code>img</code> 요소와 <code>picture</code> 의 <code>source</code> 요소는 로드를 시작하고,
-     * <code>src</code>, <code>srcset</code>, <code>sizes</code>, <code>media</code>, <code>type</code> 의 변경은 새 소스를 로드한다.
-     * <code>new Image()</code> 로 만든 이미지처럼 연결되지 않은 요소도 로드한다.
+     * 관련 속성과 <code>picture</code> 안의 소스 형제가 바뀌면 새 소스를 고른다.
      *
      * @param record    the change / 변경
      * @param connected whether the target is in the document / 대상이 문서에 있는지 여부
@@ -171,11 +177,27 @@ final class ImageLoads {
             if ("src".equals(lower) || "srcset".equals(lower) || "sizes".equals(lower) || "media".equals(lower) || "type".equals(lower) || "crossorigin".equals(lower)) {
                 changed(element);
             }
-        } else if (record.getType() == MutationRecord.CHILD_LIST && connected) {
-            java.util.List<Node> added = record.getAddedNodes();
+        } else if (record.getType() == MutationRecord.CHILD_LIST) {
+            boolean picture = isHtmlTag(record.getTarget(), "picture");
+            if (picture) {
+                // 제거한 source 뒤의 이미지와 picture에서 분리한 img만 다시 선택한다.
+                for (Node removed : record.getRemovedNodes()) {
+                    if (isHtmlTag(removed, "source")) {
+                        updateFollowingImages(record.getNextSibling());
+                    } else if (isHtmlTag(removed, "img")) {
+                        queuePictureUpdate((Element) removed);
+                    }
+                }
+            }
+            if (!connected && !picture) {
+                return;
+            }
             // 삽입된 하위 트리마다 img 와 picture 의 source 를 찾아 소스를 고른다.
-            for (int i = 0; i < added.size(); i++) {
-                Node root = added.get(i);
+            for (Node root : record.getAddedNodes()) {
+                if (picture && isHtmlTag(root, "source")) {
+                    updateFollowingImages(root.getNextSibling());
+                    continue;
+                }
                 // 삽입된 하위 트리의 노드를 문서 순서로 훑으며 요소마다 소스를 고른다.
                 for (Node n = root; n != null; n = Node.nextInTree(n, root)) {
                     if (n instanceof Element) {
@@ -208,14 +230,48 @@ final class ImageLoads {
             if (state != null) {
                 noSource(e, state);
             }
-        } else if ("source".equals(tag) && e.getParentNode() instanceof Element
-                && "picture".equals(((Element) e.getParentNode()).getLocalName())) {
-            // picture 의 source 가 바뀌면 같은 picture 안의 img 의 소스를 다시 고른다.
-            for (Node n = e.getParentNode().getFirstChild(); n != null; n = n.getNextSibling()) {
-                if (n instanceof Element && "img".equals(((Element) n).getLocalName())) {
-                    track((Element) n);
-                }
+        } else if ("source".equals(tag) && isHtmlTag(e.getParentNode(), "picture")) {
+            updateFollowingImages(e.getNextSibling());
+        }
+    }
+
+    /** Schedules images after the changed source. / 변경한 source 뒤의 이미지 선택을 예약한다.
+     * @param first first sibling that can be affected / 영향받을 수 있는 첫 형제 */
+    private void updateFollowingImages(Node first) {
+        // source를 후보로 선택할 수 있는 뒤쪽 img 형제의 상태만 변경한다.
+        for (Node node = first; node != null; node = node.getNextSibling()) {
+            if (isHtmlTag(node, "img")) {
+                queuePictureUpdate((Element) node);
             }
+        }
+    }
+
+    /** Checks an element's HTML local name. / 요소의 HTML 로컬 이름을 확인한다.
+     * @param node the node to check / 확인할 노드
+     * @param name the HTML local name / HTML 로컬 이름
+     * @return true for the given HTML element / 지정한 HTML 요소이면 true */
+    private static boolean isHtmlTag(Node node, String name) {
+        return node instanceof Element && Namespaces.HTML.equals(((Element) node).getNamespaceURI())
+                && name.equals(((Element) node).getLocalName());
+    }
+
+    /** Schedules one selection for each affected image after the current script. / 현재 스크립트가 끝나면 영향받은 이미지마다 한 번씩 후보를 고른다.
+     * @param image the affected image / 영향받은 이미지 */
+    private void queuePictureUpdate(Element image) {
+        boolean needsJob = pictureUpdates.isEmpty();
+        pictureUpdates.add(image);
+        if (needsJob) {
+            PromiseJobs.enqueue(page.getRealm(), new Runnable() {
+                /** Applies the final source selection. / 최종 소스 선택을 적용한다. */
+                public void run() {
+                    List<Element> pending = new ArrayList<Element>(pictureUpdates);
+                    pictureUpdates.clear();
+                    // 한 작업에서 같은 picture를 여러 번 바꿔도 최종 소스만 요청한다.
+                    for (Element affected : pending) {
+                        track(affected);
+                    }
+                }
+            });
         }
     }
 
@@ -453,6 +509,7 @@ final class ImageLoads {
      */
     void dispose() {
         states.clear();
+        pictureUpdates.clear();
         delaying = 0;
     }
 }

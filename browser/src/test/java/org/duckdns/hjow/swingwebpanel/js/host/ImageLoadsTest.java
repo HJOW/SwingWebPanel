@@ -227,6 +227,40 @@ public class ImageLoadsTest {
         Check.equal("http://example.test/dir/wide.png", f.scripts.evaluate("document.getElementById('c').currentSrc", "t"), "currentSrc follows");
     }
 
+    /** Verifies that picture source edits select the final candidate and ignore stale responses. / picture 편집 뒤 최종 후보를 선택하고 이전 응답을 무시하는지 확인한다. */
+    public void testPictureSourceInsertRemoveAndMove() {
+        FakeImages images = new FakeImages();
+        PageFixture f = fixture(images);
+        f.start("http://example.test/dir/page.html", "<script>var log=[];</script><picture id=p><source id=a srcset='a.png'>"
+                + "<source id=b srcset='b.png'><img id=i src='fallback.png' onload=\"log.push('load:'+this.naturalWidth)\""
+                + " onerror=\"log.push('error')\"></picture>");
+        f.scripts.evaluate("var picture=document.getElementById('p'), a=document.getElementById('a'), b=document.getElementById('b'),"
+                + "image=document.getElementById('i'); a.remove(); picture.insertBefore(a,b);", "t");
+        Check.equal(1, images.urls.size(), "a source removed and restored in the same task does not request an intermediate URL");
+        f.scripts.evaluate("a.remove();", "t");
+        Check.equal(2, images.urls.size(), "removing the selected source requests the next source");
+        Check.equal("http://example.test/dir/b.png", f.scripts.evaluate("image.currentSrc", "t"), "second source is current");
+        f.scripts.evaluate("picture.appendChild(a); b.remove();", "t");
+        Check.equal(3, images.urls.size(), "a source after the image does not participate in selection");
+        Check.equal("http://example.test/dir/fallback.png", f.scripts.evaluate("image.currentSrc", "t"), "fallback is current");
+        images.ok(0, 10, 10);
+        images.fail(1);
+        images.ok(2, 30, 20);
+        drain(f);
+        Check.equal("load:30", f.scripts.evaluate("log.join(',')", "t"), "only the final request fires an event");
+    }
+
+    /** Verifies selection while a picture or its image is detached. / picture나 이미지가 분리된 상태의 후보 선택을 확인한다. */
+    public void testDetachedPictureReselectsSource() {
+        FakeImages images = new FakeImages();
+        PageFixture f = fixture(images).load("<body></body>");
+        f.scripts.evaluate("var picture=document.createElement('picture'), source=document.createElement('source'), image=new Image();"
+                + "image.src='fallback.png'; picture.appendChild(image); source.srcset='selected.png'; picture.insertBefore(source,image);", "t");
+        Check.equal("http://example.test/dir/selected.png", f.scripts.evaluate("image.currentSrc", "t"), "source applies in a detached picture");
+        f.scripts.evaluate("image.remove();", "t");
+        Check.equal("http://example.test/dir/fallback.png", f.scripts.evaluate("image.currentSrc", "t"), "a removed image uses its own source set");
+    }
+
     /**
      * Without an image service the page cannot load images: nothing fires, <code>complete</code> stays false and the load event is not
      * delayed. Disposal drops results that arrive later.
