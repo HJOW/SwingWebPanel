@@ -7,6 +7,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
 
 /** Installs the WebRTC session description interface in a document. / 문서에 WebRTC 세션 설명 인터페이스를 설치한다. */
@@ -62,6 +63,13 @@ final class RtcSessionDescriptionApi {
         Natives.getter(realm, prototype, "type", this, "getType");
         Natives.getter(realm, prototype, "sdp", this, "getSdp");
         Natives.method(realm, prototype, "toJSON", 0, this, "toJson");
+    }
+
+    /** Wraps a stored description without calling an overridable script constructor. / 스크립트에서 바꿀 수 있는 생성자를 호출하지 않고 저장한 설명을 감싼다.
+     * @param description currently applicable description or null / 현재 적용되는 설명 또는 null
+     * @return branded immutable descriptor or JavaScript null / 브랜드가 있는 불변 설명 또는 JavaScript null */
+    JsValue wrap(Description description) {
+        return description == null ? Js.NULL : new DescriptionObject(prototype, description.getType(), description.getSdp().getText());
     }
 
     /** Converts an SDP type from JavaScript using the case-sensitive Web IDL enumeration. / JavaScript의 SDP 유형을 대소문자를 구분하는 Web IDL 열거형으로 변환한다.

@@ -1,0 +1,525 @@
+package org.duckdns.hjow.swingwebpanel.js.host.web;
+
+import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.security.SecureRandom;
+import java.util.Enumeration;
+import java.util.Locale;
+import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.EventListener;
+import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
+import org.duckdns.hjow.swingwebpanel.js.IteratorRecord;
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+import org.duckdns.hjow.swingwebpanel.js.dom.DomExceptionObjects;
+import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
+import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
+import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
+import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.State;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
+
+/** Installs the document peer connection interface and the negotiated video receiver. / 문서 피어 연결 인터페이스와 협상 영상 수신기를 설치한다. */
+final class RtcPeerConnectionApi {
+    /** Owning document's task and cleanup services. / 소유 문서의 작업·정리 서비스. */
+    private final PageScripts page;
+    /** Realm, stream and event wrapper services. / 렐름·스트림·이벤트 래퍼 서비스. */
+    private final WebApis api;
+
+    /** Captures the document on which the peers are created. / 피어를 만드는 문서를 확보한다.
+     * @param page active page scripts / 활성 페이지 스크립트
+     * @param api installed Window bindings / 설치한 Window 바인딩 */
+    RtcPeerConnectionApi(PageScripts page, WebApis api) {
+        this.page = page;
+        this.api = api;
+    }
+
+    /** Installs the peer and the video receive event interfaces. / 피어 및 비디오 수신 이벤트 인터페이스를 설치한다. */
+    void install() {
+        final DomBridge bridge = api.bridge();
+        bridge.addPriorityClassifier(new DomBridge.Classifier() {
+            /** Chooses the interface of a document RTC target. / 문서 RTC 대상의 인터페이스를 고른다.
+             * @param target Java DOM object / Java DOM 객체
+             * @return interface name or null / 인터페이스 이름 또는 null */
+            public String classify(Object target) {
+                if (target instanceof Peer) {
+                    return "RTCPeerConnection";
+                }
+                if (target instanceof Receiver) {
+                    return "RTCRtpReceiver";
+                }
+                if (target instanceof Transceiver) {
+                    return "RTCRtpTransceiver";
+                }
+                return target instanceof TrackEvent ? "RTCTrackEvent" : null;
+            }
+        });
+        bridge.defineInterface("RTCRtpReceiver", null, Receiver.class, new String[] { "a:track" });
+        bridge.defineInterface("RTCRtpTransceiver", null, Transceiver.class, new String[] {
+                "a:mid", "a:receiver", "a:direction", "a:currentDirection" });
+        bridge.defineInterface("RTCTrackEvent", "Event", TrackEvent.class, new String[] {
+                "a:receiver", "a:track", "a:streams", "a:transceiver" });
+        final JsObject peer = bridge.defineInterface("RTCPeerConnection", "EventTarget", Peer.class, new String[] {
+                "a:signalingState", "a:connectionState", "a:iceConnectionState", "a:iceGatheringState",
+                "a:localDescription", "a:remoteDescription", "a:currentLocalDescription", "a:currentRemoteDescription",
+                "a:pendingLocalDescription", "a:pendingRemoteDescription", "m:close()", "m:getReceivers()", "m:getTransceivers()" }).getPrototype();
+        bridge.getEventHandlers().define(peer, Peer.class, new String[] {
+                "signalingstatechange", "connectionstatechange", "iceconnectionstatechange", "icegatheringstatechange", "track" });
+        JsRealm realm = api.realm();
+        Natives.method(realm, peer, "createOffer", 0, this, "createOffer");
+        Natives.method(realm, peer, "createAnswer", 0, this, "createAnswer");
+        Natives.method(realm, peer, "setLocalDescription", 0, this, "setLocalDescription");
+        Natives.method(realm, peer, "setRemoteDescription", 1, this, "setRemoteDescription");
+        NativeFunction constructor = new NativeFunction(realm, realm.getFunctionPrototype(), "RTCPeerConnection", 0, new NativeFunction.Call() {
+            /** Requires a constructor call. / 생성자 호출을 요구한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                throw JsException.typeError("RTCPeerConnection must be constructed with new");
+            }
+        }, new NativeFunction.Construct() {
+            /** Opens the locally owned connection and returns its branded wrapper. / 로컬 소유 연결을 열고 브랜드가 있는 래퍼를 반환한다. */
+            public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                configuration(Js.arg(args, 0));
+                JsObject prototype = Ops.getPrototypeFromConstructor(r, newTarget, peer);
+                HostObject wrapper = bridge.wrap(new Peer(page, api, openTransport()));
+                wrapper.setPrototypeOf(prototype);
+                return wrapper;
+            }
+        });
+        bridge.setConstructor("RTCPeerConnection", constructor);
+    }
+
+    /** Captures configuration before allocating the transport. / 전송을 할당하기 전에 구성을 확보한다.
+     * @param value optional RTCConfiguration dictionary / 선택 RTCConfiguration 사전 */
+    private void configuration(JsValue value) {
+        JsObject config = dictionary(value);
+        if (config == null) {
+            return;
+        }
+        JsValue servers = config.get("iceServers");
+        if (servers != Js.UNDEFINED) {
+            IteratorRecord iterator = IteratorRecord.from(api.realm(), servers);
+            if (iterator.step() != null) {
+                iterator.close();
+                throw error("NotSupportedError", "This peer currently supports host ICE candidates");
+            }
+        }
+        JsValue policy = config.get("iceTransportPolicy");
+        if (policy != Js.UNDEFINED && !"all".equals(Ops.toString(policy))) {
+            throw error("NotSupportedError", "Relay-only ICE is unavailable");
+        }
+    }
+
+    /** Allocates local UDP and DTLS state. / 로컬 UDP 및 DTLS 상태를 할당한다.
+     * @return new peer transport / 새 피어 전송 */
+    private RtcHostTransport openTransport() {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            throw error("NotSupportedError", "The optional TLS module is required by WebRTC");
+        }
+        try {
+            return new RtcHostTransport(localAddress(), new SecureRandom());
+        } catch (IOException failure) {
+            throw error("OperationError", failure.getMessage());
+        }
+    }
+
+    /** Finds a usable local IPv4 host candidate without making a network request. / 외부 네트워크 요청 없이 사용할 수 있는 로컬 IPv4 호스트 후보를 찾는다.
+     * @return local address for the host candidate / 호스트 후보의 로컬 주소
+     * @throws IOException when local interfaces cannot be read / 로컬 인터페이스를 읽을 수 없을 때 */
+    private static InetAddress localAddress() throws IOException {
+        Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+        while (interfaces != null && interfaces.hasMoreElements()) { // 하나의 활성 호스트 인터페이스를 고른다.
+            NetworkInterface network = interfaces.nextElement();
+            if (!network.isUp() || network.isLoopback() || network.isVirtual()) {
+                continue;
+            }
+            Enumeration<InetAddress> addresses = network.getInetAddresses();
+            while (addresses.hasMoreElements()) { // 현재 ICE 경로에 맞는 숫자 IPv4 주소만 사용한다.
+                InetAddress address = addresses.nextElement();
+                if (address instanceof Inet4Address && !address.isAnyLocalAddress() && !address.isLinkLocalAddress()
+                        && !address.isLoopbackAddress() && !address.isMulticastAddress()) {
+                    return address;
+                }
+            }
+        }
+        return InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+    }
+
+    /** Queues an SDP offer and optionally requests the receive-only video section. / SDP 제안을 예약하고 선택적으로 영상 수신 전용 섹션을 요청한다.
+     * @param self peer receiver / 피어 수신 객체
+     * @param args optional offer options / 선택 제안 옵션
+     * @return offer Promise / 제안 프라미스 */
+    JsValue createOffer(JsValue self, JsValue[] args) {
+        Peer peer = peer(self);
+        JsObject options = dictionary(Js.arg(args, 0));
+        if (options != null && peer.tasks.getState() != State.CLOSED) {
+            try {
+                if (Ops.toBoolean(options.get("iceRestart"))) {
+                    throw error("NotSupportedError", "ICE restart is unavailable");
+                }
+                if (Ops.toBoolean(options.get("offerToReceiveVideo"))) {
+                    peer.tasks.requestVideo();
+                }
+            } catch (JsException error) {
+                return Promises.rejected(api.realm(), error.getValue(api.realm()));
+            }
+        }
+        return peer.tasks.createDescription(Type.OFFER);
+    }
+
+    /** Queues an SDP answer to the pending remote offer. / 대기 중인 원격 제안에 대한 SDP 응답을 예약한다.
+     * @param self peer receiver / 피어 수신 객체
+     * @param args optional answer options / 선택 응답 옵션
+     * @return answer Promise / 응답 프라미스 */
+    JsValue createAnswer(JsValue self, JsValue[] args) {
+        Peer peer = peer(self);
+        dictionary(Js.arg(args, 0));
+        return peer.tasks.createDescription(Type.ANSWER);
+    }
+
+    /** Applies a generated local description on the document's operations chain. / 문서 작업 체인에서 생성한 로컬 설명을 적용한다.
+     * @param self peer receiver / 피어 수신 객체
+     * @param args optional local description / 선택 로컬 설명
+     * @return result Promise / 결과 프라미스 */
+    JsValue setLocalDescription(JsValue self, JsValue[] args) {
+        return setDescription(peer(self), false, Js.arg(args, 0));
+    }
+
+    /** Queues a parsed remote description on the document's operations chain. / 문서 작업 체인에 원격 설명을 예약한다.
+     * @param self peer receiver / 피어 수신 객체
+     * @param args required remote description / 필수 원격 설명
+     * @return result Promise / 결과 프라미스 */
+    JsValue setRemoteDescription(JsValue self, JsValue[] args) {
+        return setDescription(peer(self), true, Js.arg(args, 0));
+    }
+
+    /** Captures Web IDL input once before queuing the signaling operation. / 시그널링 작업을 예약하기 전에 Web IDL 입력을 한 번만 확보한다.
+     * @param peer target connection / 대상 연결
+     * @param remote whether the description is remote / 원격 설명 여부
+     * @param value supplied description dictionary / 입력한 설명 사전
+     * @return operation Promise / 작업 프라미스 */
+    private JsValue setDescription(Peer peer, boolean remote, JsValue value) {
+        JsObject init = dictionary(value);
+        JsValue sdp = init == null ? Js.UNDEFINED : init.get("sdp");
+        String text = sdp == Js.UNDEFINED ? "" : Ops.toString(sdp);
+        JsValue type = init == null ? Js.UNDEFINED : init.get("type");
+        Type descriptionType = (type == Js.UNDEFINED && !remote) ? null : RtcSessionDescriptionApi.descriptionType(type);
+        return peer.tasks.setDescription(remote, descriptionType, text);
+    }
+
+    /** Converts optional dictionary input without accepting primitive alternatives. / 원시값을 받지 않고 선택 사전 입력을 변환한다.
+     * @param value possible dictionary / 사전으로 사용할 값
+     * @return dictionary object or null / 사전 객체 또는 null */
+    private static JsObject dictionary(JsValue value) {
+        if (value.isNullOrUndefined()) {
+            return null;
+        }
+        if (!(value instanceof JsObject)) {
+            throw JsException.typeError("A WebRTC dictionary is required");
+        }
+        return (JsObject) value;
+    }
+
+    /** Checks the brand of a peer method receiver. / 피어 메서드 수신 객체의 브랜드를 검사한다.
+     * @param value JavaScript method receiver / JavaScript 메서드 수신 객체
+     * @return native connection / 네이티브 연결 */
+    private static Peer peer(JsValue value) {
+        Object target = value instanceof HostObject ? ((HostObject) value).getTarget() : null;
+        if (!(target instanceof Peer)) {
+            throw JsException.typeError("Illegal invocation");
+        }
+        return (Peer) target;
+    }
+
+    /** Creates an exception in the Window's realm. / Window 렐름의 예외를 만든다.
+     * @param name DOMException name / DOMException 이름
+     * @param detail reason / 사유
+     * @return thrown script exception / 스크립트에서 던지는 예외 */
+    private JsException error(String name, String detail) {
+        return new JsException(DomExceptionObjects.create(api.realm(), name, detail));
+    }
+
+    /** Video receiver and its stable track. / 비디오 수신기와 고정 트랙. */
+    public static final class Receiver {
+        /** Received MediaStreamTrack. / 수신 MediaStreamTrack. */
+        private final MediaStreamApi.Track track;
+
+        /** Captures the stream's track. / 스트림의 트랙을 확보한다.
+         * @param track received native track / 수신한 네이티브 트랙 */
+        Receiver(MediaStreamApi.Track track) {
+            this.track = track;
+        }
+
+        /** Returns the native track of this receiver. / 이 수신기의 네이티브 트랙을 반환한다.
+         * @return received track / 수신 트랙 */
+        public MediaStreamApi.Track getTrack() {
+            return track;
+        }
+    }
+
+    /** Negotiated receive-only video transceiver. / 협상 수신 전용 비디오 트랜시버. */
+    public static final class Transceiver {
+        /** Negotiated media identifier. / 협상 미디어 식별자. */
+        private final String mid;
+        /** Video receiver belonging to this transceiver. / 이 트랜시버의 영상 수신기. */
+        private final Receiver receiver;
+
+        /** Captures a received video section. / 수신 비디오 섹션을 확보한다.
+         * @param mid negotiated video MID / 협상 비디오 MID
+         * @param receiver track receiver / 트랙 수신기 */
+        Transceiver(String mid, Receiver receiver) {
+            this.mid = mid;
+            this.receiver = receiver;
+        }
+
+        /** Returns the media identifier. / 미디어 식별자를 반환한다.
+         * @return video MID / 영상 MID */
+        public String getMid() {
+            return mid;
+        }
+
+        /** Returns the track receiver. / 트랙 수신기를 반환한다.
+         * @return receiver / 수신기 */
+        public Receiver getReceiver() {
+            return receiver;
+        }
+
+        /** Returns the configured direction. / 구성한 방향을 반환한다.
+         * @return receive-only direction / 수신 전용 방향 */
+        public String getDirection() {
+            return "recvonly";
+        }
+
+        /** Returns the direction that SDP negotiated. / SDP가 협상한 방향을 반환한다.
+         * @return receive-only direction / 수신 전용 방향 */
+        public String getCurrentDirection() {
+            return getDirection();
+        }
+    }
+
+    /** Trusted event carrying the newly negotiated remote video track. / 새로 협상한 원격 영상 트랙을 담은 신뢰 이벤트. */
+    public static final class TrackEvent extends Event {
+        /** Transceiver that received the track. / 트랙을 받은 트랜시버. */
+        private final Transceiver transceiver;
+        /** Script stream array delivered to all listeners. / 모든 리스너에 전달하는 스크립트 스트림 배열. */
+        private final JsObject streams;
+
+        /** Captures the received track information. / 수신 트랙 정보를 확보한다.
+         * @param transceiver incoming video transceiver / 수신 비디오 트랜시버
+         * @param streams array of streams for this track / 이 트랙의 스트림 배열 */
+        TrackEvent(Transceiver transceiver, JsObject streams) {
+            super("track", false, false);
+            this.transceiver = transceiver;
+            this.streams = streams;
+        }
+
+        /** Returns the receiver of the event's track. / 이벤트 트랙의 수신기를 반환한다.
+         * @return receiver / 수신기 */
+        public Receiver getReceiver() {
+            return transceiver.receiver;
+        }
+
+        /** Returns the newly available video track. / 새로 사용할 수 있는 영상 트랙을 반환한다.
+         * @return track / 트랙 */
+        public MediaStreamApi.Track getTrack() {
+            return getReceiver().track;
+        }
+
+        /** Returns the streams associated with the track. / 트랙과 연결된 스트림을 반환한다.
+         * @return stream array / 스트림 배열 */
+        public JsObject getStreams() {
+            return streams;
+        }
+
+        /** Returns the negotiated video transceiver. / 협상 영상 트랜시버를 반환한다.
+         * @return transceiver / 트랜시버 */
+        public Transceiver getTransceiver() {
+            return transceiver;
+        }
+    }
+
+    /** One Window peer and its document-owned signaling operations. / Window의 피어 하나와 문서 소유 시그널링 작업. */
+    public static final class Peer extends EventTarget implements RtcSignalingTasks.VideoReceiver {
+        /** Owning web realm services. / 소유 웹 렐름 서비스. */
+        private final WebApis api;
+        /** Asynchronous description operations. / 비동기 설명 작업. */
+        private final RtcSignalingTasks tasks;
+        /** ICE and DTLS state of the selected local candidate. / 선택한 로컬 후보의 ICE와 DTLS 상태. */
+        private final RtcHostTransport transport;
+        /** The video receiver after negotiation, if available. / 가능한 경우 협상 이후의 영상 수신기. */
+        private Transceiver video;
+        /** Last ICE state reported to script. / 스크립트로 마지막 전달한 ICE 상태. */
+        private String lastIce = "new";
+        /** Last connection state reported to script. / 스크립트로 마지막 전달한 연결 상태. */
+        private String lastConnection = "new";
+        /** Last gathering state reported to script. / 스크립트로 마지막 전달한 후보 수집 상태. */
+        private String lastGathering = "new";
+        /** Scheduled status delivery, absent when the peer is not checking. / 검사 중이 아닐 때 없는 상태 전달 예약. */
+        private Scheduler.Handle timer;
+        /** Reads transport states only in a document task. / 문서 작업에서만 전송 상태를 읽는다. */
+        private final Runnable monitor = new Runnable() {
+            /** Updates event state and schedules the next check. / 이벤트 상태를 갱신하고 다음 검사를 예약한다. */
+            public void run() {
+                timer = null;
+                updateStates();
+            }
+        };
+
+        /** Owns a new transport and subscribes to the signaling chain. / 새 전송을 소유하고 시그널링 체인을 구독한다.
+         * @param page document script owner / 문서 스크립트 소유자
+         * @param api Window API services / Window API 서비스
+         * @param transport local peer transport / 로컬 피어 전송 */
+        Peer(PageScripts page, WebApis api, RtcHostTransport transport) {
+            this.api = api;
+            this.transport = transport;
+            tasks = new RtcSignalingTasks(page, this, transport);
+            tasks.setVideoReceiver(this);
+            addEventListener("signalingstatechange", new EventListener() {
+                /** Starts observing status changes after signaling advances. / 시그널링이 진행한 뒤 상태 변경 관찰을 시작한다. */
+                public void handleEvent(Event event) {
+                    if (timer == null) {
+                        timer = Peer.this.api.postLater(monitor, 0);
+                    }
+                }
+            });
+        }
+
+        /** Returns the peer's current signaling state. / 피어의 현재 시그널링 상태를 반환한다.
+         * @return signaling state string / 시그널링 상태 문자열 */
+        public String getSignalingState() {
+            return tasks.getState().getValue();
+        }
+
+        /** Returns the state of the ICE route. / ICE 경로 상태를 반환한다.
+         * @return lower-case ICE state / 소문자 ICE 상태 */
+        public String getIceConnectionState() {
+            return transport.getIceState().name().toLowerCase(Locale.US);
+        }
+
+        /** Reports the completion of initial host candidate gathering. / 초기 호스트 후보 수집 완료 여부를 알려 준다.
+         * @return ice gathering state / ICE 수집 상태 */
+        public String getIceGatheringState() {
+            return tasks.description(false) == null ? "new" : "complete";
+        }
+
+        /** Combines ICE and DTLS into the overall peer state. / ICE와 DTLS를 종합한 피어 상태를 반환한다.
+         * @return connection state string / 연결 상태 문자열 */
+        public String getConnectionState() {
+            IceHostConnection.State ice = transport.getIceState();
+            if (ice == IceHostConnection.State.CLOSED) {
+                return "closed";
+            }
+            if (ice == IceHostConnection.State.FAILED) {
+                return "failed";
+            }
+            if (ice == IceHostConnection.State.NEW) {
+                return "new";
+            }
+            String dtls = transport.getDtlsState();
+            return "connected".equals(dtls) || "failed".equals(dtls) ? dtls : "connecting";
+        }
+
+        /** Returns the latest local description as a branded value. / 최근 로컬 설명을 브랜드가 있는 값으로 반환한다.
+         * @return local description or JavaScript null / 로컬 설명 또는 JavaScript null */
+        public JsValue getLocalDescription() {
+            return api.rtcDescriptions.wrap(tasks.description(false));
+        }
+
+        /** Returns the latest remote description as a branded value. / 최근 원격 설명을 브랜드가 있는 값으로 반환한다.
+         * @return remote description or JavaScript null / 원격 설명 또는 JavaScript null */
+        public JsValue getRemoteDescription() {
+            return api.rtcDescriptions.wrap(tasks.description(true));
+        }
+
+        /** Returns the last finalized local description. / 마지막 확정 로컬 설명을 반환한다.
+         * @return finalized local description or null / 확정 로컬 설명 또는 null */
+        public JsValue getCurrentLocalDescription() {
+            return api.rtcDescriptions.wrap(tasks.currentDescription(false));
+        }
+
+        /** Returns the last finalized remote description. / 마지막 확정 원격 설명을 반환한다.
+         * @return finalized remote description or null / 확정 원격 설명 또는 null */
+        public JsValue getCurrentRemoteDescription() {
+            return api.rtcDescriptions.wrap(tasks.currentDescription(true));
+        }
+
+        /** Returns the uncommitted local description. / 아직 확정하지 않은 로컬 설명을 반환한다.
+         * @return pending local description or null / 대기 로컬 설명 또는 null */
+        public JsValue getPendingLocalDescription() {
+            return api.rtcDescriptions.wrap(tasks.pendingDescription(false));
+        }
+
+        /** Returns the uncommitted remote description. / 아직 확정하지 않은 원격 설명을 반환한다.
+         * @return pending remote description or null / 대기 원격 설명 또는 null */
+        public JsValue getPendingRemoteDescription() {
+            return api.rtcDescriptions.wrap(tasks.pendingDescription(true));
+        }
+
+        /** Returns the negotiated receiver set. / 협상한 수신기 집합을 반환한다.
+         * @return independent set snapshot / 독립 집합 스냅샷 */
+        public JsObject getReceivers() {
+            return video == null ? api.realm().newArray() : api.realm().newArray(new JsValue[] { api.bridge().wrap(video.receiver) });
+        }
+
+        /** Returns the negotiated transceiver set. / 협상한 트랜시버 집합을 반환한다.
+         * @return independent set snapshot / 독립 집합 스냅샷 */
+        public JsObject getTransceivers() {
+            return video == null ? api.realm().newArray() : api.realm().newArray(new JsValue[] { api.bridge().wrap(video) });
+        }
+
+        /** Closes the peer and cancels any scheduled state notifications. / 피어를 닫고 예약한 상태 통지를 취소한다. */
+        public void close() {
+            tasks.close();
+            if (timer != null) {
+                timer.cancel();
+                timer = null;
+            }
+        }
+
+        /** Publishes an authenticated path's negotiated track to the receiving document. / 인증 경로의 협상 트랙을 수신 문서에 게시한다.
+         * @param stream incoming MediaStream / 수신 MediaStream */
+        public void received(MediaStreamApi.Stream stream) {
+            Receiver receiver = new Receiver(stream.firstTrack());
+            video = new Transceiver(transport.getVideoMid(), receiver);
+            JsValue wrapped = api.bridge().wrap(stream);
+            JsObject streams = api.realm().newArray(new JsValue[] { wrapped });
+            streams.defineData("0", wrapped, false, true, false);
+            streams.defineData("length", Js.num(1), false, false, false);
+            streams.preventExtensions();
+            dispatchTrustedEvent(new TrackEvent(video, streams));
+        }
+
+        /** Delivers changed state names in a script task and checks again while the route is live. / 바뀐 상태를 스크립트 작업에 전달하고 경로가 살아 있는 동안 다시 확인한다. */
+        private void updateStates() {
+            if (tasks.getState() == State.CLOSED) {
+                return;
+            }
+            String gathering = getIceGatheringState();
+            if (!lastGathering.equals(gathering)) {
+                lastGathering = gathering;
+                dispatchTrustedEvent(new Event("icegatheringstatechange", false, false));
+            }
+            String ice = getIceConnectionState();
+            if (tasks.getState() != State.CLOSED && !lastIce.equals(ice)) {
+                lastIce = ice;
+                dispatchTrustedEvent(new Event("iceconnectionstatechange", false, false));
+            }
+            String connection = getConnectionState();
+            if (tasks.getState() != State.CLOSED && !lastConnection.equals(connection)) {
+                lastConnection = connection;
+                dispatchTrustedEvent(new Event("connectionstatechange", false, false));
+            }
+            if (tasks.getState() != State.CLOSED && ("connecting".equals(connection) || "connected".equals(connection))) {
+                timer = api.postLater(monitor, 100);
+            }
+        }
+    }
+}

@@ -321,6 +321,9 @@ public final class WebApis {
     /** Window's received media track and stream bindings. / Window의 수신 미디어 트랙과 스트림 바인딩. */
     MediaStreamApi mediaStreams;
 
+    /** Stores the document realm's branded RTC descriptions. / 문서 렐름의 브랜드가 있는 RTC 설명을 보관한다. */
+    RtcSessionDescriptionApi rtcDescriptions;
+
     /** Scope of object URLs owned by this realm. / 이 렐름이 보유한 객체 URL 범위. */
     final BlobUrlStore.Scope blobUrls;
 
@@ -384,10 +387,14 @@ public final class WebApis {
         new WebSocketApi(w).install(g);
         new EventSourceApi(w).install(g);
         if (w.hasDocuments()) { // WebRTC와 영상 스트림의 이 인터페이스는 Window에만 노출한다.
-            new RtcSessionDescriptionApi(w.realm).install(g);
+            w.rtcDescriptions = new RtcSessionDescriptionApi(w.realm);
+            w.rtcDescriptions.install(g);
             new RtcErrorApi().install(w.realm, g);
             w.mediaStreams = new MediaStreamApi(w);
             w.mediaStreams.install();
+            if (host instanceof PageHost) {
+                new RtcPeerConnectionApi(((PageHost) host).page, w).install();
+            }
         }
         return w;
     }

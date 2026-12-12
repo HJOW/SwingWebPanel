@@ -163,6 +163,20 @@ final class RtcSignalingTasks {
         return remote ? session.getRemote() : session.getLocal();
     }
 
+    /** Returns the last finalized description for the selected side. / 선택한 쪽에서 마지막으로 확정한 설명을 반환한다.
+     * @param remote whether to read the remote side / 원격 쪽을 읽을지 여부
+     * @return finalized description or null / 확정 설명 또는 null */
+    Description currentDescription(boolean remote) {
+        return remote ? session.getCurrentRemote() : session.getCurrentLocal();
+    }
+
+    /** Returns the uncommitted description for the selected side. / 선택한 쪽의 아직 확정하지 않은 설명을 반환한다.
+     * @param remote whether to read the remote side / 원격 쪽을 읽을지 여부
+     * @return pending description or null / 대기 설명 또는 null */
+    Description pendingDescription(boolean remote) {
+        return remote ? session.getPendingRemote() : session.getPendingLocal();
+    }
+
     /** Returns whether this peer can negotiate an incoming VP8 track. / 이 피어가 VP8 수신 트랙을 협상할 수 있는지 반환한다.
      * @return true with a video callback, live provider and secure route / 영상 콜백, 실시간 공급자 및 보안 경로가 있으면 true */
     private boolean canReceiveVideo() {

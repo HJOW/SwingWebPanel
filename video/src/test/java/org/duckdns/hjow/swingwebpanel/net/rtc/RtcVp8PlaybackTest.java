@@ -15,8 +15,8 @@ import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.BrowserSession;
 import org.duckdns.hjow.swingwebpanel.core.HtmlPageDocument;
+import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
-import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoDecoder;
@@ -114,30 +114,37 @@ public final class RtcVp8PlaybackTest {
                 Thread.sleep(10);
             }
             Check.equal(html, panel.getContent(), "video document installed on Swing");
-            InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
-            SecureRandom random = new SecureRandom();
-            RtcHostTransport sender = new RtcHostTransport(loopback, random);
+            String offer = createPublicOffer(panel);
+            SdpDescription sdp = SdpDescription.parse(offer);
+            String candidate = sdp.getMedia().get(0).getAttributes("candidate").get(0);
+            InetAddress address = IceCandidate.parse(candidate).getEndpoint().getAddress();
+            RtcHostTransport sender = new RtcHostTransport(address, new SecureRandom());
             try {
-                RtcHostTransport receiver = new RtcHostTransport(loopback, random);
-                try {
-                    long source = negotiate(sender, receiver);
-                    bindStream(panel, receiver);
-                    waitConnected(sender);
-                    waitConnected(receiver);
-                    send(sender, source, 190, 0, first);
-                    BufferedImage rendered = null;
-                    deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-                    while (System.nanoTime() - deadline < 0) { // 실제 EDT가 디코딩 화면을 그릴 때까지 표본 픽셀을 읽는다.
-                        rendered = paint(panel);
-                        if (matches(expected, rendered)) {
-                            break;
-                        }
-                        Thread.sleep(15);
+                String answer = sender.createVideoAnswer(1, sdp, false, true, false);
+                evaluate(panel, "pc.setLocalDescription({type:'offer',sdp:receiveOffer})"
+                        + ".then(()=>pc.setRemoteDescription({type:'answer',sdp:remoteSdp})).then(()=>applied=true)", answer);
+                RtcSignalingSession remote = new RtcSignalingSession(true);
+                remote.setRemote(Type.OFFER, offer);
+                remote.setLocal(Type.ANSWER, answer);
+                Check.isTrue(sender.connect(remote.getCurrentLocal(), remote.getCurrentRemote()), "sender starts selected ICE path");
+                waitConnected(sender);
+                awaitScript(panel, "pc.connectionState", "connected");
+                Check.equal("true,true,true,stable,true", evaluate(panel, "[applied,trackEvent,pc.getReceivers().length===1,"
+                        + "pc.signalingState,/a=sendonly/.test(pc.currentRemoteDescription.sdp)].join(',')", null),
+                        "public peer and trusted incoming track");
+                long source = RtcVp8Sdp.read(SdpDescription.parse(answer), -1).source;
+                send(sender, source, 190, 0, first);
+                BufferedImage rendered = null;
+                deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+                while (System.nanoTime() - deadline < 0) { // 실제 EDT가 디코딩 화면을 그릴 때까지 표본 픽셀을 읽는다.
+                    rendered = paint(panel);
+                    if (matches(expected, rendered)) {
+                        break;
                     }
-                    Check.isTrue(rendered != null && matches(expected, rendered), "Swing rendered the decoded VP8 sample pixels");
-                } finally {
-                    receiver.close();
+                    Thread.sleep(15);
                 }
+                Check.isTrue(rendered != null && matches(expected, rendered), "Swing rendered the decoded VP8 sample pixels");
+                Check.equal("closed", evaluate(panel, "pc.close();pc.connectionState", null), "script peer closes the selected route");
             } finally {
                 sender.close();
             }
@@ -163,16 +170,49 @@ public final class RtcVp8PlaybackTest {
         return result[0];
     }
 
-    /** Uses the component's document queue to assign the negotiated stream to the video. / 컴포넌트 문서 큐에서 협상 스트림을 영상 요소에 할당한다.
+    /** Creates a public script peer and waits for a receive-only offer. / 공개 스크립트 피어를 만들고 수신 전용 제안을 기다린다.
      * @param panel actual Swing component / 실제 Swing 컴포넌트
-     * @param receiver negotiated receiving peer / 협상 수신 피어
+     * @return generated video offer / 생성한 영상 제안
+     * @throws Exception if the document does not create a peer offer / 문서가 피어 제안을 만들지 못할 때 */
+    private static String createPublicOffer(SwingWebPanel panel) throws Exception {
+        evaluate(panel, "var pc=new RTCPeerConnection(),receiveOffer='',applied=false,trackEvent=false;"
+                + "pc.ontrack=e=>{trackEvent=e.isTrusted&&e instanceof RTCTrackEvent&&e.track===e.receiver.track"
+                + "&&Object.isFrozen(e.streams)&&e.transceiver.currentDirection==='recvonly';"
+                + "var v=document.getElementById('v');v.srcObject=e.streams[0];v.play();};"
+                + "pc.createOffer({offerToReceiveVideo:true}).then(o=>receiveOffer=o.sdp);", null);
+        awaitScript(panel, "Boolean(receiveOffer)", "true");
+        return evaluate(panel, "receiveOffer", null);
+    }
+
+    /** Waits for a property in the live document. / 실시간 문서의 속성을 기다린다.
+     * @param panel Swing component / Swing 컴포넌트
+     * @param script JavaScript state query / JavaScript 상태 조회식
+     * @param expected expected string result / 기대 문자열
+     * @throws Exception if waiting or evaluation fails / 대기 또는 평가에 실패할 때 */
+    private static void awaitScript(SwingWebPanel panel, String script, String expected) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        while (System.nanoTime() - deadline < 0) { // 비동기 문서 작업이 프라미스와 연결 상태를 완성할 때까지 확인한다.
+            if (expected.equals(evaluate(panel, script, null))) {
+                return;
+            }
+            Thread.sleep(20);
+        }
+        Check.equal(expected, evaluate(panel, script, null), "waited for document state");
+    }
+
+    /** Evaluates JavaScript on the real component's document queue. / 실제 컴포넌트의 문서 큐에서 JavaScript를 평가한다.
+     * @param panel actual Swing component / 실제 Swing 컴포넌트
+     * @param expression JavaScript to evaluate / 평가할 JavaScript
+     * @param remoteSdp optional separately captured remote description / 별도로 확보한 선택 원격 설명
+     * @return returned script value as text / 스크립트 반환값의 문자열
      * @throws Exception if the document task fails / 문서 작업에 실패할 때 */
-    private static void bindStream(SwingWebPanel panel, final RtcHostTransport receiver) throws Exception {
+    private static String evaluate(SwingWebPanel panel, final String expression, final String remoteSdp) throws Exception {
         Field field = SwingWebPanel.class.getDeclaredField("session");
         field.setAccessible(true);
         final BrowserSession session = (BrowserSession) field.get(panel);
         final CountDownLatch done = new CountDownLatch(1);
         final Throwable[] failure = new Throwable[1];
+        final String[] result = new String[1];
         Check.isTrue(session.submitDocumentTask(new Runnable() {
             /** Attaches the real document source without public test hooks. / 공개 시험 훅 없이 실제 문서의 출처를 연결한다. */
             public void run() {
@@ -183,11 +223,10 @@ public final class RtcVp8PlaybackTest {
                     Field scripts = current.getClass().getDeclaredField("scripts");
                     scripts.setAccessible(true);
                     PageScripts page = (PageScripts) scripts.get(current);
-                    MediaStreamApi.Stream stream = page.receiveRtcVideo(receiver);
-                    Check.isTrue(stream != null, "document received the optional video track");
-                    page.getRealm().getGlobalObject().createDataProperty("incoming", page.getBridge().wrap(stream));
-                    Check.equal("true", page.evaluate("var v=document.getElementById('v');v.srcObject=incoming;v.play();"
-                            + "v.srcObject===incoming", "live-video-test"), "video element has the received provider");
+                    if (remoteSdp != null) {
+                        page.getRealm().getGlobalObject().createDataProperty("remoteSdp", Js.str(remoteSdp));
+                    }
+                    result[0] = page.evaluate(expression, "live-video-test");
                 } catch (Throwable error) {
                     failure[0] = error;
                 } finally {
@@ -197,6 +236,7 @@ public final class RtcVp8PlaybackTest {
         }), "media attachment entered the current document queue");
         Check.isTrue(done.await(5, TimeUnit.SECONDS), "media attachment completed");
         Check.equal(null, failure[0], "media attachment on Swing");
+        return result[0];
     }
 
     /** Captures one standard Swing paint. / 일반 Swing 그리기 한 회를 캡처한다.

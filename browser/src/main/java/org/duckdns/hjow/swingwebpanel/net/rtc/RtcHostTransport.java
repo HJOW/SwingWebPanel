@@ -32,6 +32,8 @@ public final class RtcHostTransport {
     private final String videoCname;
     /** VP8 stream published after successful negotiation, if any. / 협상 성공 뒤 게시한 선택 VP8 스트림. */
     private volatile RtcVp8Transport video;
+    /** Selected media description's MID. / 선택 미디어 설명의 MID. */
+    private volatile String videoMid;
     /** Single decoder worker feeding the receive track. / 수신 트랙에 공급하는 복호 작업 스레드 하나. */
     private RtcLiveVideo videoPlayback;
 
@@ -204,6 +206,7 @@ public final class RtcHostTransport {
         }
         if (media != null) {
             ice.attachVideo(media);
+            videoMid = local.mid;
             video = media;
         }
         ice.start(peer, best.getEndpoint(), controlling);
@@ -276,6 +279,12 @@ public final class RtcHostTransport {
     public boolean canReceiveVideo() {
         RtcVp8Transport current = video;
         return current != null && current.canReceive();
+    }
+
+    /** Identifies the negotiated video section. / 협상한 영상 섹션을 식별한다.
+     * @return video MID or null before selection / 영상 MID. 선택 전에는 null */
+    public String getVideoMid() {
+        return videoMid;
     }
 
     /** Attaches the optional live decoder to this peer's negotiated incoming stream. / 이 피어가 협상한 수신 스트림에 선택 실시간 복호기를 연결한다.

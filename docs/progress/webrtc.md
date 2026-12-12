@@ -240,3 +240,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-04-c3-c2-a 문서 작업의 영상 제안·응답
 
 선택 실시간 비디오 공급자가 있으면 문서의 시그널링 작업이 수신 전용 영상 제안·응답을 생성한다. 영상 SDP의 피어 방향·전송 역할 오류는 이전 대기 설명을 유지한 채 거절한다. 확정 응답이 선택 ICE 경로를 시작하면 문서에 수신 MediaStream을 전달한다. Java 6u45에서 선택 TLS·비디오 모듈을 포함한 18건이 통과했다.
+
+## P55-04-c3-c2-b 공개 피어 연결의 영상 수신
+
+공개 `RTCPeerConnection`의 `createOffer({offerToReceiveVideo:true})`와 `createAnswer()`는 비디오 공급자가 활성인 경우 독립 VP8 수신 섹션을 협상한다. 로컬 SDP의 호스트 후보를 사용하고 DTLS 인증 이후의 VP8을 재생한다. `track` 이벤트에서 수신기·트랜시버·MediaStream을 읽을 수 있다. 실제 Java 6 Swing 문서가 공개 API로 제안을 생성하고 두 피어의 SDP를 교환한 뒤 `event.streams[0]`을 `video.srcObject`에 할당하는 시험에서 표본 RGB가 일치했다. 모듈 비활성·부재 경로도 따로 확인했다. 독립 브라우저, STUN/TURN 서버, Trickle ICE와 SCTP 데이터 채널은 이어지는 작업에서 검증한다. [WebRTC 1.0 §4 및 §5](https://www.w3.org/TR/2025/REC-webrtc-20250313/#peerconnection) (2026-12-12 조회)

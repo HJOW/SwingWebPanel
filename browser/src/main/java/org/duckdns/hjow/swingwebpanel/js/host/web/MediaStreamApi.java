@@ -424,6 +424,12 @@ public final class MediaStreamApi {
             return realm.newArray();
         }
 
+        /** Returns the negotiated receiver's track. / 협상 수신기의 트랙을 반환한다.
+         * @return native video track or null / 네이티브 비디오 트랙 또는 null */
+        Track firstTrack() {
+            return tracks.isEmpty() ? null : tracks.iterator().next();
+        }
+
         /** Creates a new stream with independently stoppable copies of the tracks. / 독립적으로 멈출 수 있는 트랙 복사본을 담은 새 스트림을 만든다.
          * @return cloned stream / 복제한 스트림 */
         public Stream cloneStream() {

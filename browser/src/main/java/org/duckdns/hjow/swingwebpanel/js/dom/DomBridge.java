@@ -301,6 +301,12 @@ public final class DomBridge {
         classifiers.add(c);
     }
 
+    /** Installs a specific extension classifier before the generic DOM classifiers. / 일반 DOM 분류기보다 먼저 구체적인 확장 분류기를 설치한다.
+     * @param classifier extension classifier returning null for foreign types / 다른 유형에는 null을 반환하는 확장 분류기 */
+    public void addPriorityClassifier(Classifier classifier) {
+        classifiers.add(0, classifier);
+    }
+
     /**
      * Java objects that stand for an existing script object (the window stands for the global object).
      * <p>
