@@ -7,6 +7,7 @@ import java.util.List;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy.InlineType;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy.Violation;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /** Verifies CSP fetch source matching independently of network timing.
  * 네트워크 시점과 별개로 CSP 가져오기 소스를 검증한다. */
@@ -67,6 +68,70 @@ public class ContentSecurityPolicyTest {
         Check.isFalse(report.hasFrameAncestors(), "report-only cannot override X-Frame-Options");
         Check.isTrue(report.permitsFrameAncestor(Origin.of("https://other.example")), "ancestor is not blocked");
         Check.isFalse(report.dependsOnScriptMetadata(), "enforcement does not need report-only nonce metadata");
+    }
+
+    /** Exercises violation delivery through the resource and HTTP fetchers and the cache.
+     * 리소스·HTTP 가져오기 계층 및 캐시를 통과하는 위반 전달을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testResourceViolationsPerFetchAcrossNetworkRedirectAndCache() throws Exception {
+        final List<Violation> seen = new ArrayList<Violation>();
+        ContentSecurityPolicy.ViolationListener listener = new ContentSecurityPolicy.ViolationListener() {
+            /** Collects policy violations in address visit order. / 주소 방문 순서로 위반을 수집한다.
+             * @param violation observed violation / 관찰한 위반 */
+            public void violated(Violation violation) {
+                seen.add(violation);
+            }
+        };
+        TestHttpServer server = new TestHttpServer();
+        try {
+            server.routeFixed("/cache", TestHttpServer.Response.ok("image/gif", "asset").header("Cache-Control", "max-age=600"));
+            server.routeFixed("/jump", TestHttpServer.Response.redirect(302, "/target?flag=1#fragment"));
+            server.routeFixed("/target", TestHttpServer.Response.ok("image/gif", "asset"));
+            server.start();
+            ResourceFetcher fetcher = new ResourceFetcher(null, null, null);
+            fetcher.setCache(new HttpCache());
+            ContentSecurityPolicy policies = ContentSecurityPolicy.parse(Arrays.asList("img-src 'self'"), Arrays.asList("img-src 'none'"), server.url("/doc"));
+            ResourceRequest cacheable = new ResourceRequest(server.url("/cache")).setPurpose(RequestPurpose.IMAGE)
+                    .setContentSecurityPolicy(policies).setCspViolationListener(listener);
+            Check.equal(FailureKind.NONE, fetcher.fetch(cacheable).getFailureKind(), "network report-only is allowed");
+            Check.equal(1, seen.size(), "HTTP does not repeat the initial check's event");
+            Check.isTrue(seen.get(0).isReportOnly(), "report disposition survived the fetcher");
+            Check.equal("img-src", seen.get(0).getEffectiveDirective(), "request destination");
+            Check.equal(FailureKind.NONE, fetcher.fetch(cacheable).getFailureKind(), "cache report-only is allowed");
+            Check.equal(1, server.count("/cache"), "second operation takes its body from the cache");
+            Check.equal(2, seen.size(), "cache hit adds exactly one violation for the new operation");
+
+            seen.clear();
+            ResourceRequest redirected = new ResourceRequest(server.url("/jump#start")).setPurpose(RequestPurpose.IMAGE)
+                    .setContentSecurityPolicy(policies).setCspViolationListener(listener);
+            Check.equal(FailureKind.NONE, fetcher.fetch(redirected).getFailureKind(), "report-only does not block a redirect");
+            Check.equal(2, seen.size(), "one violation for the initial request and one for its redirect");
+            Check.equal(server.url("/jump"), seen.get(0).getResource(), "normalized initial address");
+            Check.equal(server.url("/target?flag=1"), seen.get(1).getResource(), "redirect fragment removed");
+
+            seen.clear();
+            cacheable.setContentSecurityPolicy(ContentSecurityPolicy.parse(Arrays.asList("img-src 'none'"),
+                    Arrays.asList("img-src 'none'"), server.url("/doc")));
+            Check.equal(FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, fetcher.fetch(cacheable).getFailureKind(), "enforcement wins over a cache hit");
+            Check.equal(2, seen.size(), "both policies produce a violation before the request stops");
+            Check.isFalse(seen.get(0).isReportOnly(), "enforced request violation");
+            Check.equal(1, server.count("/cache"), "enforced decision does not start another network request");
+        } finally {
+            server.stop();
+        }
+    }
+
+    /** Rejects a stored resource with a now-disallowed intermediate redirect location.
+     * 현재 정책에서 금지하는 중간 리디렉션을 포함한 저장 리소스를 거부한다. */
+    public void testStoredIntermediateRedirectIsChecked() {
+        String address = "https://owner.example/first";
+        ResourceRequest request = new ResourceRequest(address).setPurpose(RequestPurpose.IMAGE);
+        ResourceResponse response = new ResourceResponse(address);
+        response.addRedirect(address);
+        response.addRedirect("https://outside.example/intermediate");
+        response.setFinalUrl("https://owner.example/last");
+        Check.equal(FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, policy("img-src 'self'").checkResponse(request, response).getFailureKind(),
+                "the permitted requested and final origins do not hide the disallowed intermediate hop");
     }
 
     /** Verifies directive precedence, first occurrence and independent policies.

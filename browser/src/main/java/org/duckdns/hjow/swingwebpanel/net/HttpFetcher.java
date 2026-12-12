@@ -359,6 +359,7 @@ public class HttpFetcher {
      * @return the response / 응답
      */
     public ResourceResponse fetch(ResourceRequest req, ResponseHandler handler) {
+        req = req.withCspFetchScope(false);
         String requestUrl = req.getUrl();
         ResourceResponse result = new ResourceResponse(requestUrl);
         SchemePolicy.Kind kind = SchemePolicy.classify(requestUrl);
@@ -448,8 +449,7 @@ public class HttpFetcher {
             return fail(st, FailureKind.CANCELLED, "request cancelled");
         }
         // 교차 오리진 사전 요청이나 다음 리디렉션 구간을 보내기 전에 목적별 CSP 주소를 검사한다.
-        ContentSecurityPolicy policy = st.req.getContentSecurityPolicy();
-        if (policy != null && !policy.permits(st.req, st.current, st.redirects != 0)) {
+        if (!st.req.checkCspAddress(st.current, st.redirects != 0)) {
             return fail(st, FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, "Blocked by Content Security Policy");
         }
         // worker 진입 모듈은 다른 오리진으로 이동한 구간에 연결하지 않는다.

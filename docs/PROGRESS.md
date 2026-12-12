@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-c3-a HTTP 요청과 재사용 응답의 위반 판정 (2026-12-12) ===
+현재 작업 번호: P35-25-c3-a 완료.
+완료한 내용: 리소스 요청별 CSP 위반을 초기 주소·리디렉션·캐시 검사에서 전달하며 동일 시도의 중복을 방지한다. 재사용 응답의 중간 이동 주소도 검사한다.
+변경 파일: ContentSecurityPolicy, ResourceRequest, ResourceFetcher, HttpFetcher, ContentSecurityPolicyTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 CSP 12건과 HTTP·캐시·리소스 50건 통과. Java 파일 5개 규칙 위반 0건.
+미해결 사항: 페이지와 프레임의 요청이 위반 이벤트를 받도록 연결하고 교차 오리진 주소를 정제한다.
+다음 작업 번호: P35-25-c3-b.
+
 === P35-25-c2-c 스타일 정책 위반 이벤트 (2026-12-12) ===
 현재 작업 번호: P35-25-c2 완료.
 완료한 내용: 스타일 요소와 속성, CSSOM 문자열 정책 위반을 문서 큐에 전달한다. CSS와 SVG의 반복 그리기가 같은 판정을 재사용하고 속성 변경은 다시 검사한다.
@@ -4059,6 +4067,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-c3-a 리소스 요청별 CSP 위반
+
+- Java 6의 `mvn -B -o -pl browser -am test -Dtest.filter=ContentSecurityPolicyTest` 12건과 브라우저 TestRunner의 `HttpCacheTest`, `HttpFetcherTest`, `PageResourcesTest` 50건이 통과했다. 실제 로컬 HTTP 리디렉션 및 캐시 재사용과 보관 응답의 중간 이동 거부를 확인했다.
 
 ### 2026-12-12 · P35-25-c2-c 스타일 CSS 정책 위반 이벤트
 

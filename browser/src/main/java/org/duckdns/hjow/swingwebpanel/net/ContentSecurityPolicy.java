@@ -211,30 +211,46 @@ public final class ContentSecurityPolicy {
      * @param redirected true after at least one redirect / 한 번 이상 리디렉션했으면 true
      * @return true when all enforced policies allow the address / 모든 적용 정책이 주소를 허용하면 true */
     public boolean permits(ResourceRequest request, String address, boolean redirected) {
+        return checkRequest(request, address, redirected, null);
+    }
+
+    /** Checks a fetch address and offers the violations from all applicable policies to the listener.
+     * 가져오기 주소를 확인하고 적용 가능한 각 정책의 위반을 리스너에 전달한다.
+     * @param request resource request metadata / 리소스 요청 메타데이터
+     * @param address address being checked / 검사하는 주소
+     * @param redirected true if the request was redirected / 요청이 리디렉션됐으면 true
+     * @param listener request listener, or null for an enforcement-only check / 요청 리스너. 강제 판정만 하면 null
+     * @return true when all enforced policies allow the address / 모든 강제 정책이 주소를 허용하면 true */
+    boolean checkRequest(ResourceRequest request, String address, boolean redirected, ViolationListener listener) {
         String directive = directive(request.getPurpose());
-        if (directive == null || !hasEnforcedPolicy) {
+        if (directive == null || (!hasEnforcedPolicy && listener == null)) {
             return true;
         }
         UrlUtil.Parts target;
         try {
-            target = UrlUtil.parse(UrlUtil.normalize(address));
+            address = UrlUtil.stripFragment(UrlUtil.normalize(address));
+            target = UrlUtil.parse(address);
         } catch (IllegalArgumentException invalid) {
-            return false;
+            return !hasEnforcedPolicy;
         }
         if (target.scheme == null) {
-            return false;
+            return !hasEnforcedPolicy;
         }
-        // 복수 정책 중 하나라도 리소스를 거부하면 전체 요청을 거부한다.
+        boolean allowed = true;
+        // 차단 판정과 별개로 적용할 각 정책의 보고 정보를 전달한다.
         for (Policy policy : policies) {
-            if (policy.reportOnly) {
+            if (policy.reportOnly && listener == null) {
                 continue;
             }
             List<String> sources = sources(policy.directives, directive);
             if (sources != null && !allows(sources, directive, request, address, target, redirected)) {
-                return false;
+                allowed &= policy.reportOnly;
+                if (listener != null) {
+                    listener.violated(new Violation(policy, directive, address, sources, null));
+                }
             }
         }
-        return true;
+        return allowed;
     }
 
     /** Checks script-src or default-src for permission to compile JavaScript strings.
@@ -443,10 +459,23 @@ public final class ContentSecurityPolicy {
         if (response.getFailureKind() != FailureKind.NONE) {
             return response;
         }
-        if (permitsResponseAddress(request, response.getFinalUrl())) {
-            return response;
+        String first = request.getUrl();
+        boolean allowed = checkRequest(request, first, false, request.cspListenerFor(first, false));
+        boolean redirected = false;
+        // 캐시에 있는 성공 응답도 최초 구간부터 모든 리디렉션을 현재 정책으로 다시 확인한다.
+        for (String hop : response.getRedirects()) {
+            if (allowed && (redirected || !first.equals(hop))) {
+                allowed = checkRequest(request, hop, redirected, request.cspListenerFor(hop, redirected));
+            }
+            redirected = true;
         }
-        return ResourceResponse.failure(request.getUrl(), FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, "Blocked by Content Security Policy");
+        String last = response.getFinalUrl();
+        if (allowed && (redirected || !first.equals(last))) {
+            // HTTPS에서 HTTP로 다시 연결한 경우 일반 리디렉션의 경로 예외를 적용하지 않는다.
+            allowed = checkRequest(request, last, redirected, request.cspListenerFor(last, redirected));
+        }
+        return allowed ? response : ResourceResponse.failure(request.getUrl(), FailureKind.BLOCKED_CONTENT_SECURITY_POLICY,
+                "Blocked by Content Security Policy");
     }
 
     /** Checks the request and final response addresses without accessing a response body.

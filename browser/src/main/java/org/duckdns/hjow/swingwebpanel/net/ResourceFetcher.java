@@ -183,10 +183,10 @@ public final class ResourceFetcher {
      * @return the response / 응답
      */
     public ResourceResponse fetch(ResourceRequest req, ResponseHandler handler) {
+        req = req.withCspFetchScope(true);
         String url = req.getUrl();
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
-        ContentSecurityPolicy policy = req.getContentSecurityPolicy();
-        if (policy != null && kind != SchemePolicy.Kind.INVALID && !policy.permits(req, url, false)) {
+        if (kind != SchemePolicy.Kind.INVALID && !req.checkCspAddress(url, false)) {
             return ResourceResponse.failure(url, FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, "Blocked by Content Security Policy");
         }
         switch (kind) {

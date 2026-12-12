@@ -1,7 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.net;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.core.Version;
 
 /**
@@ -105,6 +107,8 @@ public final class ResourceRequest {
     private String integrity = "";
     /** Optional CSP of the requesting environment. / 요청 환경의 선택 CSP. */
     private ContentSecurityPolicy contentSecurityPolicy;
+    /** Optional listener and per-attempt URI reporting state. / 선택 리스너 및 시도별 URL 보고 상태. */
+    private CspReports cspReports;
     /** CSP nonce on the request's markup, if present. / 요청 마크업에 있는 CSP nonce. */
     private String nonce;
     /** Whether the HTML parser inserted this request's script. / 이 요청의 스크립트를 HTML 파서가 삽입했는지 여부. */
@@ -184,6 +188,33 @@ public final class ResourceRequest {
     /** Entry resolved before a route that may unload its creator. / 생성자 언로드가 가능한 경로 이전에 조회한 항목. */
     private BlobUrlStore.Entry blobUrlEntry;
 
+    /** Shares report de-duplication across conditional copies and stages of one fetch.
+     * 단일 가져오기의 조건부 복사본과 여러 단계에서 보고 중복 방지 상태를 공유한다. */
+    private static final class CspReports {
+        /** Listener of the requesting environment. / 요청 환경의 리스너. */
+        private final ContentSecurityPolicy.ViolationListener listener;
+        /** True after the outer network fetch opened an independent scope. / 외부 가져오기가 독립 범위를 시작했으면 true. */
+        private final boolean scoped;
+        /** Address checks already presented for reporting. / 이미 보고에 사용한 주소 검사. */
+        private final Set<String> checked = new HashSet<String>();
+
+        /** Starts an empty reporting scope. / 빈 보고 범위를 시작한다.
+         * @param listener the requesting environment listener / 요청 환경 리스너
+         * @param scoped whether a fetch owns the scope / 가져오기가 범위를 소유하는지 여부 */
+        CspReports(ContentSecurityPolicy.ViolationListener listener, boolean scoped) {
+            this.listener = listener;
+            this.scoped = scoped;
+        }
+
+        /** Returns the listener for an address check when first observed. / 주소를 처음 검사할 때 리스너를 반환한다.
+         * @param address normalized address / 정규화 주소
+         * @param redirected whether this is a redirect target / 리디렉션 대상인지 여부
+         * @return listener for this address check, or null after the first time / 이 주소 검사의 리스너. 이미 확인했으면 null */
+        synchronized ContentSecurityPolicy.ViolationListener register(String address, boolean redirected) {
+            return checked.add((redirected ? "1" : "0") + address) ? listener : null;
+        }
+    }
+
     /**
      * Creates a GET request.
      * <p>
@@ -215,6 +246,7 @@ public final class ResourceRequest {
         c.cacheMode = cacheMode;
         c.integrity = integrity;
         c.contentSecurityPolicy = contentSecurityPolicy;
+        c.cspReports = cspReports;
         c.nonce = nonce;
         c.parserInserted = parserInserted;
         c.purpose = purpose;
@@ -472,6 +504,52 @@ public final class ResourceRequest {
     public ResourceRequest setContentSecurityPolicy(ContentSecurityPolicy policy) {
         contentSecurityPolicy = policy;
         return this;
+    }
+
+    /** Receives individual CSP fetch violations while the request is active.
+     * 요청 중에 가져오기 관련 CSP 정책 위반을 전달한다.
+     * @param listener optional violation callback / 선택 위반 콜백
+     * @return this request / 이 요청 */
+    public ResourceRequest setCspViolationListener(ContentSecurityPolicy.ViolationListener listener) {
+        cspReports = listener == null ? null : new CspReports(listener, false);
+        return this;
+    }
+
+    /** Opens an independent reporting scope for a top-level fetch or reuses the active outer scope.
+     * 외부 가져오기의 독립 보고 범위를 시작하거나 기존 외부 범위를 재사용한다.
+     * @param outer true when this is the outer request entry point / 외부 요청 진입점이면 true
+     * @return request used for this fetch / 이 가져오기가 사용할 요청 */
+    ResourceRequest withCspFetchScope(boolean outer) {
+        if (cspReports == null || (!outer && cspReports.scoped)) {
+            return this;
+        }
+        ResourceRequest attempt = copy();
+        attempt.cspReports = new CspReports(cspReports.listener, true);
+        return attempt;
+    }
+
+    /** Checks a visited address against the request policy. / 방문한 주소를 요청 정책과 대조한다.
+     * @param address fetched address / 가져올 주소
+     * @param redirected whether this is a redirect target / 리디렉션 대상인지 여부
+     * @return true if the enforced policies allow the address / 강제 정책들이 허용하면 true */
+    boolean checkCspAddress(String address, boolean redirected) {
+        return contentSecurityPolicy == null || contentSecurityPolicy.checkRequest(this, address, redirected, cspListenerFor(address, redirected));
+    }
+
+    /** Returns the reporting listener for a logical visit while the attempt is active.
+     * 활성 시도 중 논리적 주소 방문의 보고 리스너를 반환한다.
+     * @param address fetched address / 가져올 주소
+     * @param redirected whether this is a redirect target / 리디렉션 대상인지 여부
+     * @return the listener or null when reporting is unnecessary / 리스너. 보고가 필요 없으면 null */
+    ContentSecurityPolicy.ViolationListener cspListenerFor(String address, boolean redirected) {
+        if (cspReports == null || cancelToken.isCancelled()) {
+            return null;
+        }
+        try {
+            return cspReports.register(UrlUtil.stripFragment(UrlUtil.normalize(address)), redirected);
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
     }
 
     /** Returns the markup's CSP nonce. / 마크업 CSP nonce를 반환한다.
