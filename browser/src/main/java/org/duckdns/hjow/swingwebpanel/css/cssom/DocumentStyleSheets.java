@@ -11,6 +11,8 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.ProcessingInstruction;
+import org.duckdns.hjow.swingwebpanel.html.ParserNodeData;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /**
@@ -87,8 +89,11 @@ public final class DocumentStyleSheets {
             String name = e.getLocalName();
             StyleSheet prev = previous == null ? null : previous.get(e);
             if (name.equals("style") && typeOk(e)) {
-                StyleSheetLoader scoped = scope(loader, e);
                 String text = e.getTextContent();
+                if (!permitsStyleElement(e, text)) {
+                    continue;
+                }
+                StyleSheetLoader scoped = scope(loader, e);
                 StyleSheet s;
                 if (prev != null && text.equals(prev.getSourceKey())) {
                     // 텍스트가 같으면 시트를 그대로 쓰되 대기 중이던 가져오기를 읽는다.
@@ -136,6 +141,17 @@ public final class DocumentStyleSheets {
             enableSet(out, preferred);
         }
         return out;
+    }
+
+    /** Checks whether the document may apply a style element's original source.
+     * 문서가 style 요소의 원래 원문을 적용할 수 있는지 확인한다.
+     * @param style owning style element / 소유 style 요소
+     * @param source style sheet source / 스타일시트 원문
+     * @return true if no enforced policy blocks the source / 해당 원문을 차단하는 강제 정책이 없으면 true */
+    public static boolean permitsStyleElement(Element style, String source) {
+        Document document = style.getOwnerDocument();
+        ContentSecurityPolicy policy = document == null ? null : document.getContentSecurityPolicy();
+        return policy == null || policy.permitsInline(ContentSecurityPolicy.InlineType.STYLE_ELEMENT, source, ParserNodeData.cspNonce(style), false);
     }
 
     /**

@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /** Exercises inline Content Security Policy with real response headers. / 실제 응답 헤더로 인라인 콘텐츠 보안 정책을 검증한다. */
@@ -93,6 +94,58 @@ public final class InlineCspIntegrationTest {
             server.start();
             panel.setPage(server.url("/page"));
             FrameTestSupport.awaitStored(panel, "handlers", "true|" + denied + "|false|2|1|1");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Verifies the style element policy during parsing and during nonce and text changes.
+     * 파싱 중 및 nonce·텍스트 변경 후의 style 요소 정책을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStyleElementsCheckNonceAndHashBeforeAssociation() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(410, 170);
+        try {
+            String hashed = "\n#probe{color:#008800}\n";
+            server.routeFixed("/ignored.css", new TestHttpServer.Response(200).text("text/css", "body{background:#f00}"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><style>@import '/ignored.css';</style>"
+                    + "<style id='hashed'>" + hashed + "</style>"
+                    + "<style id='dynamic'>#probe{color:#0000aa}</style><div id='probe'>text</div>"
+                    + "<script>window.onload=function(){var probe=document.getElementById('probe'),"
+                    + "s=document.getElementById('dynamic'),h=document.getElementById('hashed');"
+                    + "var before=getComputedStyle(probe).color, beforeSheet=s.sheet===null;"
+                    + "s.setAttribute('nonce','Allowed');var granted=getComputedStyle(probe).color,grantedSheet=s.sheet!==null;"
+                    + "s.removeAttribute('nonce');var revoked=getComputedStyle(probe).color,revokedSheet=s.sheet===null;"
+                    + "h.textContent='#probe{color:#ff0000}';var mutated=getComputedStyle(probe).color;"
+                    + "sessionStorage.styleSheetPolicy=[before,beforeSheet,granted,grantedSheet,revoked,revokedSheet,mutated].join('|');};</script>")
+                    .header("Content-Security-Policy", "style-src 'self' 'nonce-Allowed' 'sha256-"
+                            + SubresourceIntegrity.inlineDigest("sha256", hashed) + "'"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitStored(panel, "styleSheetPolicy", "rgb(0, 136, 0)|true|rgb(0, 0, 170)|true|rgb(0, 136, 0)|true|rgb(0, 0, 0)");
+            Check.equal(0, server.count("/ignored.css"), "blocked style never processes an import");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Checks style element CSP in actual rendering with JavaScript disabled.
+     * JavaScript를 끈 실제 렌더링에서 style 요소 CSP를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStyleElementPolicyWorksWithoutScripts() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 160);
+        try {
+            panel.setJavascriptEnabled(false);
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><style nonce='Allowed'>body{margin:0}"
+                    + "#probe{width:45px;height:30px;background:#093}</style>"
+                    + "<style>#probe{background:#d00}</style><div id='probe'></div>")
+                    .header("Content-Security-Policy", "style-src 'nonce-Allowed'"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitPixel(panel, 10, 10, 0x009933, "only the permitted style sheet is visible");
         } finally {
             panel.dispose();
             server.stop();

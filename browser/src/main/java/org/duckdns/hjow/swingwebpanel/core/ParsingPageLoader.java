@@ -395,6 +395,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
     private static HtmlPageDocument parseMarkup(Document doc, MarkupSource markup, String url, String encoding, boolean scripting, final String[] title,
             final ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot, PageEarlyHints early) {
         doc.setMarkupSupport(new HtmlMarkupSupport());
+        doc.setContentSecurityPolicy(snapshot.getContentSecurityPolicy());
         CssSelectorEngine.install(doc);
         doc.setScriptingEnabled(scripting);
         final boolean hasHttpRefresh = snapshot.getHttpRefresh() != null;

@@ -7,6 +7,7 @@ import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.html.AccessKeys;
 import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlMarqueeElement;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 
 /**
  * A document: the root of a DOM tree and the factory of its nodes (DOM Standard <code>Document</code>). It also holds the state shared
@@ -20,6 +21,23 @@ import org.duckdns.hjow.swingwebpanel.dom.html.HtmlMarqueeElement;
  * 핸들러, 이벤트 경로에서 문서 뒤에 오는 window). 문서의 모든 노드는 같은 스레드, 즉 소유 브라우저 컴포넌트의 문서 스레드에서 써야 한다.
  */
 public class Document extends Node {
+
+    /** Enforced response policy established before loading markup. / 마크업을 읽기 전에 정한 강제 응답 정책. */
+    private ContentSecurityPolicy contentSecurityPolicy;
+
+    /** Sets the document policy during creation, before parsing.
+     * 문서 생성 중 파싱 전에 문서 정책을 정한다.
+     * @param policy enforced policy or null / 강제 정책 또는 null */
+    public void setContentSecurityPolicy(ContentSecurityPolicy policy) {
+        contentSecurityPolicy = policy;
+    }
+
+    /** Returns the enforced policy used to apply the document's markup.
+     * 문서의 마크업을 적용할 때 사용하는 강제 정책을 반환한다.
+     * @return document policy or null / 문서 정책 또는 null */
+    public ContentSecurityPolicy getContentSecurityPolicy() {
+        return contentSecurityPolicy;
+    }
 
     /**
      * Compatibility mode value: standards mode (<code>CSS1Compat</code>).
