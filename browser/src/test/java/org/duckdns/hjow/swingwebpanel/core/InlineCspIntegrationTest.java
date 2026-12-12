@@ -12,6 +12,73 @@ public final class InlineCspIntegrationTest {
     public InlineCspIntegrationTest() {
     }
 
+    /** Verifies trusted violation events for inline code, event attributes and string execution.
+     * 인라인 코드, 이벤트 속성 및 문자열 실행의 신뢰 가능한 위반 이벤트를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testScriptPolicyViolationsAreDeliveredAsDocumentTasks() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(380, 150);
+        try {
+            String body = "<!doctype html><body><script nonce='Allowed'>var outcomes=[],inTask=false,rows=[];"
+                    + "document.addEventListener('securitypolicyviolation',function(e){"
+                    + "var target=e.target===document?'document':e.target.id;"
+                    + "rows.push([target,e.effectiveDirective,e.disposition,e.blockedURI,!!e.sample].join(':'));"
+                    + "if(e.disposition==='report' && e.effectiveDirective==='script-src' && e.sample==='2+3')"
+                    + "sessionStorage.evalSource=[e.sourceFile,e.lineNumber>0,e.columnNumber>0].join('|');"
+                    + "sessionStorage.violationFlags=[e instanceof SecurityPolicyViolationEvent,e.isTrusted,e.bubbles,e.composed,"
+                    + "e.cancelable,e.statusCode,e.documentURI].join('|');"
+                    + "if(inTask)sessionStorage.violationSynchronous='yes';"
+                    + "sessionStorage.violations=rows.slice().sort().join('|');});</script>"
+                    + "<script id='reported' nonce='Extra'>outcomes.push('ran')</script>"
+                    + "<script id='blocked'>outcomes.push('failed')</script>"
+                    + "<button id='click' onclick=\"outcomes.push('handler')\">click</button>"
+                    + "<script nonce='Allowed'>inTask=true;var s=document.createElement('script');s.id='removed';"
+                    + "s.textContent=\"outcomes.push('removed')\";document.body.appendChild(s);s.remove();"
+                    + "document.getElementById('click').click();try{eval('2+3');}catch(e){outcomes.push(e.name);};"
+                    + "outcomes.push(setTimeout('2+4',0));Promise.resolve().then(function(){inTask=false;});"
+                    + "sessionStorage.violationOutcome=outcomes.join('|');</script>";
+            server.routeFixed("/violations", TestHttpServer.Response.html(body)
+                    .header("Content-Security-Policy", "script-src 'nonce-Allowed' 'nonce-Extra'")
+                    .header("Content-Security-Policy-Report-Only", "script-src 'nonce-Allowed' 'report-sample'"));
+            server.start();
+            panel.setPage(server.url("/violations#fragment"));
+            FrameTestSupport.awaitStored(panel, "violationOutcome", "ran|EvalError|0");
+            FrameTestSupport.awaitStored(panel, "violations", "blocked:script-src-elem:enforce:inline:false|blocked:script-src-elem:report:inline:true|"
+                    + "click:script-src-attr:enforce:inline:false|click:script-src-attr:report:inline:true|"
+                    + "document:script-src-elem:enforce:inline:false|document:script-src-elem:report:inline:true|"
+                    + "document:script-src:enforce:eval:false|document:script-src:enforce:eval:false|"
+                    + "document:script-src:report:eval:true|document:script-src:report:eval:true|reported:script-src-elem:report:inline:true");
+            FrameTestSupport.awaitStored(panel, "violationFlags", "true|true|true|true|false|200|" + server.url("/violations"));
+            FrameTestSupport.awaitStored(panel, "evalSource", server.url("/violations") + "|true|true");
+            Check.equal(null, FrameTestSupport.stored(panel, "violationSynchronous"), "events ran after the originating task's microtasks");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Tests report-only inheritance and non-blocking behavior in a local srcdoc document.
+     * 로컬 srcdoc 문서에서 보고 전용 정책의 상속 및 실행 허용을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testLocalFrameReportsInheritedPolicyWithoutBlocking() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(380, 150);
+        try {
+            String srcdoc = "&lt;body&gt;&lt;script nonce='Allow'&gt;document.addEventListener('securitypolicyviolation',function(e){"
+                    + "sessionStorage.inheritedReport=[e.disposition,e.blockedURI,e.target.id,e.documentURI,e.sample].join('|');});&lt;/script&gt;"
+                    + "&lt;script id='run'&gt;sessionStorage.inheritedScript='ran';&lt;/script&gt;";
+            server.routeFixed("/local-report", TestHttpServer.Response.html("<!doctype html><iframe srcdoc=\"" + srcdoc + "\"></iframe>")
+                    .header("Content-Security-Policy-Report-Only", "script-src 'nonce-Allow' 'report-sample'"));
+            server.start();
+            panel.setPage(server.url("/local-report"));
+            FrameTestSupport.awaitStored(panel, "inheritedScript", "ran");
+            FrameTestSupport.awaitStored(panel, "inheritedReport", "report|inline|run|about|sessionStorage.inheritedScript='ran';");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Exercises all script-supplied string compilation entry points and normal callbacks.
      * 스크립트 제공 문자열을 컴파일하는 모든 진입점과 일반 콜백을 확인한다.
      * @throws Exception on failure / 실패 시 */

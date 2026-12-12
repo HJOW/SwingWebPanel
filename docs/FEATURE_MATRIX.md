@@ -285,7 +285,7 @@ WEB-12의 문서 문자열 컴파일 정책은 [CSP Level 3 §4.4 및 §6.1.10 (
 
 [CSP Level 3 §6.1.13 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#directive-style-src)의 CSSOM 문자열 정책을 `DomBridge`, `CssomInterfaces`, `CssomBindings`와 `StyleObject`에 연결했다(P35-25-b2). `InlineCspIntegrationTest.testCssomStringEvaluationUsesTheGlobalStyleDirective`에서 선언 블록·규칙·선택자와 개별 프로퍼티 편집을 검증했다. 초안에서 차단 오류를 확정하기 전까지 이 구현은 `SecurityError`를 쓰며, `CSSStyleSheet.replace()`는 해당 오류로 프라미스를 거부한다.
 
-[CSP Level 3 §5.1 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#securitypolicyviolationevent)의 `SecurityPolicyViolationEvent` 인터페이스를 `DomInterfaces`와 `EventHandlers`에 등록하고 생성자 및 합성 이벤트를 검증했다(P35-25-c1, `UiEventBindingTest.testSecurityPolicyViolationEventConstructor`). 실제 위반의 신뢰 이벤트 생성과 네트워크 보고는 진행 중이다.
+[CSP Level 3 §5.1·§5.4~5 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#securitypolicyviolationevent)의 `SecurityPolicyViolationEvent` 생성자 및 합성 이벤트를 검증했다(P35-25-c1, `UiEventBindingTest`). `PageSecurityViolations`에서 인라인 스크립트·이벤트 속성·JavaScript 문자열 실행의 강제·보고 전용 위반을 같은 문서의 신뢰 이벤트로 보낸다(P35-25-c2-b, `InlineCspIntegrationTest`). 스타일·리소스·탐색 및 네트워크 보고는 진행 중이다.
 
 ## 6. CSS 모듈 (CSS) — 기준 CSS Snapshot 2026 (W3C Group Note, 2026-06-22) (P00-05)
 

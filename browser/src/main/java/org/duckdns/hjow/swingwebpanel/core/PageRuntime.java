@@ -110,6 +110,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     private final org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext browsingContext;
     /** The permission to use the isolated agent capabilities. / 격리된 에이전트 권한의 사용 허용 상태. */
     private final boolean crossOriginIsolated;
+    /** The loaded document response status. / 로드한 문서의 응답 상태. */
+    private final int documentStatus;
     /** The name assigned by this top-level document. / 이 최상위 문서에서 설정한 이름. */
     private volatile String topWindowName = "";
     /** True when the title of the top-level document may differ from the one that the component reports. / 최상위 문서의 제목이 컴포넌트가 알려 주는 제목과 다를 수 있으면 true. */
@@ -126,15 +128,17 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @param context resource settings / 리소스 설정
      * @param view component presentation / 컴포넌트 표현
      * @param presentation page-owned state / 페이지 소유 상태
+     * @param documentStatus loaded response status / 로드한 응답의 상태
      */
     PageRuntime(BrowserSession session, ResourceFetcher fetcher, CookieStore cookies, Document document,
-            NavigationRequest request, PageRequestContext context, PageView view, PagePresentation presentation) {
+            NavigationRequest request, PageRequestContext context, PageView view, PagePresentation presentation, int documentStatus) {
         this.session = session;
         this.view = view;
         this.presentation = presentation;
         this.fetcher = fetcher;
         this.cookies = cookies;
         this.context = context;
+        this.documentStatus = documentStatus;
         frame = request.getFrame();
         browsingContext = frame != null ? frame : session.topContext();
         pageUrl = document.getOriginUrl();
@@ -1272,6 +1276,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return scheduler / 스케줄러 */
     public Scheduler getScheduler() {
         return scheduler;
+    }
+
+    /** Returns the page response status. / 페이지 응답 상태를 반환한다.
+     * @return response status code / 응답 상태 코드 */
+    public int getDocumentStatus() {
+        return documentStatus;
     }
 
     /** Returns the component cookie store. / 컴포넌트 쿠키 저장소를 반환한다.

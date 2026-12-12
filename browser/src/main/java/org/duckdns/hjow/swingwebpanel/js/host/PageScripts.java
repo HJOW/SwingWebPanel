@@ -187,8 +187,11 @@ public final class PageScripts {
      */
     private final HostEnvironment env;
 
-    /** Enforced policy of the active document, or null. / 활성 문서의 강제 정책 또는 null. */
+    /** Enforced and reporting policies of the active document, or null. / 활성 문서의 강제·보고 전용 정책 또는 null. */
     private final ContentSecurityPolicy contentSecurityPolicy;
+
+    /** Violation event delivery for this document. / 문서의 정책 위반 이벤트 전달. */
+    private final PageSecurityViolations securityViolations;
 
     /**
      * The realm.
@@ -512,6 +515,7 @@ public final class PageScripts {
         this.env = env;
         this.contentSecurityPolicy = contentSecurityPolicy;
         this.realm = JsRealm.create(WindowProxy.forContext(env.getBrowsingContext()));
+        this.securityViolations = new PageSecurityViolations(this);
         // 문서에 정책이 있으면 해당 realm에서 스크립트가 공급한 문자열 컴파일을 검사한다.
         if (contentSecurityPolicy != null) {
             this.realm.setStringCompilationPolicy(new JsRealm.StringCompilationPolicy() {
@@ -519,7 +523,7 @@ public final class PageScripts {
                  * @param source source to compile / 컴파일할 원문
                  * @return true if the policy permits compilation / 정책이 컴파일을 허용하면 true */
                 public boolean permits(String source) {
-                    return PageScripts.this.contentSecurityPolicy.permitsScriptEvaluation();
+                    return PageScripts.this.contentSecurityPolicy.checkScriptEvaluation(source, securityViolations);
                 }
             });
         }
@@ -2325,8 +2329,8 @@ public final class PageScripts {
      * @param parserInserted true for parser execution / 파서 실행이면 true
      * @return true when the document allows the script / 문서가 스크립트를 허용하면 true */
     private boolean inlineScriptAllowed(Element script, String text, boolean parserInserted) {
-        return contentSecurityPolicy == null || contentSecurityPolicy.permitsInline(ContentSecurityPolicy.InlineType.SCRIPT_ELEMENT,
-                text, ParserNodeData.cspNonce(script), parserInserted);
+        return contentSecurityPolicy == null || contentSecurityPolicy.checkInline(ContentSecurityPolicy.InlineType.SCRIPT_ELEMENT,
+                text, ParserNodeData.cspNonce(script), parserInserted, securityViolations.at(script));
     }
 
     /**
@@ -2901,7 +2905,7 @@ public final class PageScripts {
      */
     private JsObject compileHandler(Element element, String body) {
         if (!scripting() || contentSecurityPolicy != null
-                && !contentSecurityPolicy.permitsInline(ContentSecurityPolicy.InlineType.SCRIPT_ATTRIBUTE, body, null, false)) {
+                && !contentSecurityPolicy.checkInline(ContentSecurityPolicy.InlineType.SCRIPT_ATTRIBUTE, body, null, false, securityViolations.at(element))) {
             return null;
         }
         lock.lock();

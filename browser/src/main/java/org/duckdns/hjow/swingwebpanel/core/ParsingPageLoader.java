@@ -438,7 +438,8 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
             doc.setSelectionListener(services.view.createSelectionListener());
         }
         final PageRuntime runtime = !scripting || services == null ? null
-                : new PageRuntime(services.session, services.fetcher, services.cookies, doc, request, requests, services.view, presentation);
+                : new PageRuntime(services.session, services.fetcher, services.cookies, doc, request, requests, services.view, presentation,
+                        snapshot.getStatusCode());
         if (runtime != null) {
             presentation.setEventScripts(runtime);
         }

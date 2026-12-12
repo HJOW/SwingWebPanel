@@ -1209,6 +1209,7 @@ final class Expressions {
             if (args.length == 0 || !(args[0] instanceof JsString)) {
                 return args.length == 0 ? Js.UNDEFINED : args[0];
             }
+            realm.setCallSite(ctx.sourceName, n.line, n.column);
             return in.performEval(((JsString) args[0]).getValue(), true, env, ctx);
         }
         if (tail && func instanceof ScriptFunction && !((ScriptFunction) func).classConstructor
@@ -1269,6 +1270,10 @@ final class Expressions {
         JsValue[] args = evalArgs(n.list, env, ctx, st);
         if (!(ctor instanceof JsObject) || !((JsObject) ctor).isConstructor()) {
             throw JsException.typeError(describeNode(n.a) + " is not a constructor");
+        }
+        // 기본 생성자의 동적 문자열 정책에 현재 호출 위치를 전달한다.
+        if (ctor instanceof NativeFunction) {
+            realm.setCallSite(ctx.sourceName, n.line, n.column);
         }
         return ((JsObject) ctor).construct(args, (JsObject) ctor);
     }

@@ -303,6 +303,7 @@ HTML·XHTML을 선택하면 같은 리소스 항목에 최종 주소, 디코딩�
 `PageScripts`는 `JsRealm`의 동적 문자열 컴파일 훅에 문서 정책을 연결한다. 인터프리터의 eval과 네 가지 Function 생성자 및 페이지 문자열 타이머가 해당 훅을 사용한다. `script-src` 또는 `default-src`가 문자열 컴파일을 제한하며 직접 eval의 문자열 이외 값은 그대로 반환한다. 차단된 문자열 타이머는 예약 없이 0을 반환한다.
 CSSOM의 선언 블록, 규칙과 선택자 문자열을 받는 자바스크립트 바인딩은 `DomBridge`로 `style-src` 또는 `default-src`의 `unsafe-eval`을 검사한다. 이 검사는 문서에서 파싱한 스타일 원문과 개별 CSS 프로퍼티 변경 경로에는 적용하지 않는다.
 `NetworkPageLoader`는 최종 응답의 강제 및 보고 전용 CSP 헤더를 함께 읽는다. `ContentSecurityPolicy`는 독립 정책마다 원문과 처분을 보관하며, 보고 전용 위반으로 허용 결과를 변경하지 않는다. 인라인·문자열 위반의 원문 발췌는 해당 정책의 `report-sample`이 있을 때 최대 40자다.
+`PageSecurityViolations`는 인라인 스크립트와 이벤트 속성, JavaScript 문자열 실행에서 생긴 위반을 문서 작업 큐로 전달한다. 요소가 전달 시점에 원래 문서에 연결되어 있으면 요소에서, 분리되었거나 요소가 없으면 문서에서 신뢰 이벤트를 발송한다. 보고용 URL은 사용자 정보와 프래그먼트를 빼며 소스 위치는 문서와 같은 오리진일 때 제공한다.
 CSS 완료는 시트 수집을 반복하여 새로 발견된 @import도 가져온다. 이미지 완료는 자연 크기와 DisplayList를 재계산한다.
 페이지당 서로 다른 주소 256개/디코딩 결과 64 MiB를 한도로 보관한다. 이미지 디코더 한도는 입력 8 MiB, 프레임 8 Mi 픽셀/전체 16 Mi 픽셀/256프레임이다.
 `PageRequestContext`는 이동 시 UA/추가 헤더/force만 복사하고 요청·세션·이전 페이지를 저장하지 않는다. 표준 PageLoader와 뷰는 하나의 ResourceFetcher/쿠키/캐시/SSL 훅을 공유한다.

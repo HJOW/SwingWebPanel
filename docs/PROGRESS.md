@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-c2-b 스크립트 CSP 위반 이벤트 (2026-12-12) ===
+현재 작업 번호: P35-25-c2-b 완료.
+완료한 내용: 인라인 스크립트, 이벤트 속성과 JavaScript 문자열 위반의 신뢰 이벤트를 문서 작업 큐로 보낸다. 보고 전용, 연결 대상, 마이크로태스크 순서 및 srcdoc 상속을 확인했다.
+변경 파일: PageSecurityViolations, PageScripts, HostEnvironment, PageRuntime, ParsingPageLoader, Expressions, InlineCspIntegrationTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 인라인 CSP 최종 14건 및 독립 엔진 892건 통과. Java 파일 7개 규칙 위반 0건.
+미해결 사항: 스타일 문자열과 리소스·탐색 위반 이벤트 및 네트워크 보고. 고정 3e47a247 전체 Maven 검증 진행 중.
+다음 작업 번호: P35-25-c2-c.
+
 === P35-25-c2-a 강제·보고 전용 정책 표현 (2026-12-12) ===
 현재 작업 번호: P35-25-c2-a 완료.
 완료한 내용: 최종 응답의 강제·보고 전용 헤더에서 원문과 처분을 보관한다. 인라인·문자열 검사는 위반을 정책별로 제공하고 report-sample을 적용한다.
@@ -4043,6 +4051,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-c2-b 스크립트 위반 신뢰 이벤트
+
+- [CSP3 WD 2026-05-05 §5.4~5](https://www.w3.org/TR/2026/WD-CSP3-20260505/#report-violation)를 기준으로 이벤트 대상과 보고 주소를 선택한다. Java 6에서 `mvn -B -o -pl browser -am test -Dtest.filter=InlineCspIntegrationTest`를 실행하고, 로컬 프레임 사례를 추가한 최종 스위트는 브라우저 JDK 6으로 다시 컴파일해 14건이 통과했다. 엔진 `TestRunner --scan target/test-classes`는 892건이 통과했다.
 
 ### 2026-12-12 · P35-25-c2-a 응답의 보고 전용 정책
 

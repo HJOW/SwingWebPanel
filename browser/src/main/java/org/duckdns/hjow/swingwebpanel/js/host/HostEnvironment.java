@@ -481,6 +481,13 @@ public abstract class HostEnvironment {
         return "";
     }
 
+    /** Returns the protected document's response status for policy violation events.
+     * 정책 위반 이벤트에서 사용할 보호 문서의 응답 상태를 반환한다.
+     * @return the response status, or zero if unavailable / 응답 상태. 알 수 없으면 0 */
+    public int getDocumentStatus() {
+        return 0;
+    }
+
     /**
      * Asks the component to navigate (<code>location.href = ...</code>, <code>location.assign</code>, <code>replace</code>); the target is
      * checked by the component's navigation policy, never by the page.
