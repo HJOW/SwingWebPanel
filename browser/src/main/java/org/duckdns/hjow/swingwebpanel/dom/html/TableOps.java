@@ -395,10 +395,13 @@ public final class TableOps {
         if (rows.isEmpty()) {
             Element body = lastChild(table, "tbody");
             if (body == null) {
+                // 본문이 없으면 행을 넣은 뒤 표에 붙인다. 관찰자는 새 본문의 삽입만 받는다.
                 body = create(table, "tbody");
+                body.appendChild(row);
                 table.appendChild(body);
+            } else {
+                body.appendChild(row);
             }
-            body.appendChild(row);
         } else if (index == -1 || index == rows.size()) {
             Node parent = rows.get(rows.size() - 1).getParentNode();
             parent.appendChild(row);

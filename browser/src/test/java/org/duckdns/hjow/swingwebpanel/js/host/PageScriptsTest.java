@@ -289,6 +289,19 @@ public class PageScriptsTest {
                 + "+'|'+records.every(function(r){return r.oldValue===null;})", "t"), "false old-value options imply observation without old values");
     }
 
+    /** Verifies the tree a table inserts when creating a row and its body. / 표가 첫 행과 본문을 만들 때 삽입하는 트리를 확인한다. */
+    public void testTableInsertRowWithObserver() {
+        PageFixture f = new PageFixture().load("<table id=t></table>");
+        Check.equal("1,TBODY,true,true", f.scripts.evaluate("var table=document.getElementById('t');"
+                + "var observer=new MutationObserver(function(){}); observer.observe(table,{childList:true,subtree:true});"
+                + "var row=table.insertRow(), records=observer.takeRecords(), body=records[0].addedNodes[0];"
+                + "[records.length,body.tagName,body.firstChild===row,records[0].target===table].join(',')", "t"),
+                "a new body already contains the row when it is inserted into the table");
+        Check.equal("1,true,true", f.scripts.evaluate("table.deleteRow(0); observer.takeRecords(); var row=table.insertRow();"
+                + "var records=observer.takeRecords(); [records.length,records[0].target===row.parentNode,records[0].addedNodes[0]===row].join(',')",
+                "t"), "an existing empty body gets the row directly");
+    }
+
     /** Verifies static readonly NodeList records in both delivery paths. / 두 전달 경로에서 읽기 전용 정적 NodeList 기록을 확인한다. */
     public void testMutationRecordStaticNodeLists() {
         PageFixture f = new PageFixture().load("<body><div id=d><i id=a></i><i id=b></i></div></body>");
