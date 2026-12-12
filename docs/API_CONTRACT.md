@@ -657,7 +657,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 - `SwingWebPanel.isVideoModuleAvailable()`은 컴포넌트의 클래스패스에 비디오 공급자가 있는지 반환한다.
 - `setVideoModuleEnabled(boolean)`은 새 미디어 리소스 선택에 적용된다. 기본값은 꺼짐이다. 켤 때 공급자를 찾을 수 없거나 컴포넌트가 폐기되었으면 `IllegalStateException`이다. 이미 진행 중인 선택은 해당 선택에 사용한 공급자로 실행된다. 활성화 뒤 기존 문서의 리소스를 새로 선택하려면 `refresh()`를 쓰거나 요소의 `load()`를 호출한다.
 - `isVideoModuleEnabled()`은 현재 설정을 반환한다. `clean()` 뒤 유지된다. `dispose()` 뒤에는 false다.
-- 선택 JAR는 같은 실행 클래스패스에서 브라우저 합본 또는 브라우저와 스크립트 엔진 JAR에 추가한다. 지원 범위의 AV1 Main 8비트와 VP9 Profile 0 SDR WebM에서 키·인터 프레임 재생 및 탐색을 지원한다. 유효한 영상의 오디오가 있으면 첫 Opus·Vorbis 트랙을 기존 Java Sound 출력 경로에 연결한다.
+- 선택 JAR를 브라우저 합본 또는 브라우저와 스크립트 엔진 JAR가 있는 실행 클래스패스에 추가한다. 지원 범위의 VP8, AV1 Main 및 VP9 Profile 0·2 SDR WebM에서 키·인터 프레임 재생 및 탐색을 지원한다. 유효한 영상의 오디오가 있으면 첫 Opus·Vorbis 트랙을 기존 Java Sound 출력 경로에 연결한다. [형식과 한도](../video/README.md)
 
 ### 5.33 확장. 작성자 컨텍스트 메뉴 (P35-12)
 

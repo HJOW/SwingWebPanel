@@ -48,6 +48,9 @@ public final class WebmVideoProvider implements VideoProvider {
      * @return empty if unsupported, otherwise maybe or probably / 미지원이면 빈 문자열, 아니면 maybe 또는 probably
      */
     private static String videoCapability(String codec) {
+        if ("vp8".equals(codec) || "vp8.0".equals(codec)) {
+            return "probably";
+        }
         if ("av01".equals(codec)
                 || codec.matches("av01\\.0\\.[0-9]{2}[mh]\\.(08|10)(\\.[01]\\.11[0-3]\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}\\.[01])?")) {
             String[] fields = codec.split("\\.");
@@ -78,7 +81,15 @@ public final class WebmVideoProvider implements VideoProvider {
         boolean success = false;
         try {
             WebmVideoIndex index = new WebmVideoIndex(input, null);
-            WebmPictures video = "V_AV1".equals(index.track.getCodecId()) ? new WebmAv1Video(index) : new WebmVp9Video(index);
+            String codec = index.track.getCodecId();
+            WebmPictures video;
+            if ("V_VP8".equals(codec)) {
+                video = new WebmVp8Video(index);
+            } else if ("V_AV1".equals(codec)) {
+                video = new WebmAv1Video(index);
+            } else {
+                video = new WebmVp9Video(index);
+            }
             if (video.audioStartNanos() != Long.MIN_VALUE) {
                 audio = AudioDecoders.openMedia(encoded, "audio/webm", DecodeLimits.DEFAULT);
             }

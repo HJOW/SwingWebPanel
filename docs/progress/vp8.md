@@ -42,3 +42,9 @@ RFC 6386 §9·§12·§17.2와 libvpx v1.15.2의 [헤더](https://raw.githubuserc
 `vp8-resize.webm`은 `testsrc2=s=64x48:r=10:d=0.3`을 `-c:v libvpx -threads:v 1 -g 10 -lag-in-frames 0 -auto-alt-ref 0 -deadline good -cpu-used 1 -b:v 100k`로 부호화했다. 앞선 80×64 스트림에 이은 64×48 키 구간에서 3장, 13,824표본이 일치했다. 두 자료의 독립적인 libvpx·FFmpeg VP8 참조 평면을 압축해 시험 자료에 둔다.
 
 Java 6에서는 숨은 키 프레임을 표시 없이 복원하고 그 참조를 같은 디코더에서 사용했다. 손상된 인터 프레임을 거부한 뒤 원래 패킷을 다시 넣어 새 디코더와 같은 결과가 나오는지 확인했다.
+
+## P54-04-a·b WebM 공급자와 Swing 재생
+
+`WebmVp8Video`는 `V_VP8` 트랙의 키 위치·압축 헤더를 검사하고, 탐색할 때 그 위치부터 참조를 복원한다. 숨은 패킷은 화면을 교체하지 않는다. [Matroska Colour](https://www.matroska.org/technical/elements.html)(2026-12-12 조회)의 행렬·범위·전달 특성을 읽어 BT.601·BT.709 SDR을 변환하고 VP8 키 헤더 배율을 적용한다.
+
+Java 6u45의 Swing 컴포넌트에서 모듈 비활성, `vp8`·`vp8.0,opus` MIME, 미지원 소스의 건너뜀, 양방향 탐색, BT.709 화소 `0x1d3c00` 및 Opus PCM 출력·종료를 확인했다. AV1·VP9의 기존 Swing 사례와 합쳐 26건이 통과했다.

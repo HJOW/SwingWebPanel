@@ -262,26 +262,68 @@ public final class WebmSwingTest {
         }
     }
 
+    /** Plays typed VP8 with module opt-in and checks the color after a backward seek. / 모듈을 켜 VP8을 선택하고 역방향 탐색 뒤 색을 확인한다.
+     * @throws Exception on media or Swing failure / 미디어 또는 Swing 실패 시 발생 */
+    public void testVp8SwingCapabilityAndBackwardSeek() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String clip = "classpath://media/vp8-motion-opus.webm";
+            panel.setContent("<video id=v src='" + clip + "'></video>"
+                    + "<script>var v=document.getElementById('v');v.play().catch(function(e){"
+                    + "document.title=v.canPlayType('video/webm;codecs=vp8')+':'+e.name;});</script>", "text/html");
+            title(panel, ":NotSupportedError");
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<style>body{margin:0}video{width:96px;height:70px;display:block}</style>"
+                    + "<video id=v><source src='classpath://media/vp8-resize.webm' type='video/webm;codecs=vp8.9'>"
+                    + "<source src='" + clip + "' type='video/webm;codecs=vp8.0,opus'></video>"
+                    + "<script>var v=document.getElementById('v'),seeks=0;v.onloadeddata=function(){v.currentTime=0.85;};"
+                    + "v.onseeked=function(){if(++seeks===1){v.currentTime=0.35;return;}"
+                    + "document.title=v.currentSrc+':'+v.videoWidth+'x'+v.videoHeight+':'+v.currentTime+':'+v.paused"
+                    + "+':'+v.canPlayType('video/webm;codecs=vp8')+':'+v.canPlayType('video/webm;codecs=vp8.0,opus');};"
+                    + "v.onerror=function(){document.title='error';};</script>", "text/html");
+            title(panel, clip + ":96x70:0.35:true:probably:probably");
+            long until = System.nanoTime() + 8000000000L;
+            int pixel;
+            do { // 독립 복호 표본 Y=58, Cb=102, Cr=117의 BT.709 RGB가 게시될 때까지 확인한다.
+                pixel = paint(panel).getRGB(22, 25) & 0xffffff;
+                if (pixel == 0x1d3c00) {
+                    break;
+                }
+                Thread.sleep(20);
+            } while (System.nanoTime() < until);
+            Check.equal(0x1d3c00, pixel, "VP8 interframe and its track's BT.709 color reach Swing");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /** Plays a combined AV1 and Opus file through the browser's audio-output hook.
      * 브라우저의 오디오 출력 훅을 통해 AV1과 Opus가 들어 있는 영상을 재생한다.
      * @throws Exception on failure / 실패 시
      */
     public void testAudioClockAndDisposal() throws Exception {
-        checkAudioClockAndDisposal("av1-seek");
+        checkAudioClockAndDisposal("av1-seek", 64);
     }
 
     /** Plays VP9 with Opus and checks that the shared clock completes and releases the output. / VP9과 Opus를 재생해 공유 시계 완료와 출력 해제를 확인한다.
      * @throws Exception on failure / 실패 시
      */
     public void testVp9AudioClockAndDisposal() throws Exception {
-        checkAudioClockAndDisposal("vp9-seek-opus");
+        checkAudioClockAndDisposal("vp9-seek-opus", 64);
+    }
+
+    /** Plays VP8 and Opus through the shared media clock and closes its output. / 공유 시계로 VP8·Opus를 재생하고 출력을 닫는다.
+     * @throws Exception on media or Swing failure / 미디어 또는 Swing 실패 시 발생 */
+    public void testVp8AudioClockAndDisposal() throws Exception {
+        checkAudioClockAndDisposal("vp8-motion-opus", 96);
     }
 
     /** Verifies playback with audio for a complete fixture. / 시험용 클립의 오디오 동반 재생을 검증한다.
      * @param name fixture basename / 시험 자료의 기본 파일명
+     * @param width intrinsic video width / 영상의 고유 너비
      * @throws Exception on failure / 실패 시
      */
-    private static void checkAudioClockAndDisposal(String name) throws Exception {
+    private static void checkAudioClockAndDisposal(String name, int width) throws Exception {
         final RecordingOutput recording = new RecordingOutput();
         SwingWebPanel panel = new SwingWebPanel() {
             protected AudioOutputFactory createAudioOutputFactory() {
@@ -299,7 +341,7 @@ public final class WebmSwingTest {
                     + "v.onloadeddata=function(){v.play();};"
                     + "v.onended=function(){document.title='ended:'+v.videoWidth;};"
                     + "v.onerror=function(){document.title='error';};</script>", "text/html");
-            title(panel, "ended:64");
+            title(panel, "ended:" + width);
             Check.isTrue(recording.nonzero.get() > 1000, "Opus PCM reached the audio output");
             panel.setPage("about:blank");
         } finally {

@@ -25,6 +25,8 @@ public final class Vp8FrameHeaderTest {
         byte[] bytes = fixture();
         WebmFile.Track track = track(bytes);
         Check.equal(12, track.getFrameCount(), "one packet for each displayed frame");
+        Check.equal(1, track.getColorMatrix(), "WebM colour element declares BT.709");
+        Check.equal(1, track.getColorRange(), "WebM colour element declares broadcast range");
         // 컨테이너와 FFprobe가 확인한 키 위치, 키 크기와 파티션 경계를 대조한다.
         for (int i = 0; i < track.getFrameCount(); i++) {
             int start = track.getOffset(i);
@@ -261,6 +263,32 @@ public final class Vp8FrameHeaderTest {
         Vp8VideoFrames decoder = new Vp8VideoFrames(DecodeLimits.DEFAULT);
         Check.equal(2, compareClip(decoder, "vp8-hidden", 80, 64, 42), "the reference clip contains two hidden packets");
         Check.equal(0, compareClip(decoder, "vp8-resize", 64, 48, 3), "the next key replaces the old reference size");
+    }
+
+    /** Keeps display scaling separate from reconstructed reference dimensions. / 표시 배율을 복원 참조의 크기와 따로 적용한다.
+     * @throws Exception on decoding failure / 복호 실패 시 발생 */
+    public void testVideoScaleAndSeekMarkerValidation() throws Exception {
+        byte[] bytes = fixture();
+        WebmFile.Track track = track(bytes);
+        byte[] key = packet(bytes, track, 0);
+        key[7] |= (byte) 0x40;
+        key[9] |= (byte) 0x80;
+        Vp8VideoFrames.Inspector inspector = new Vp8VideoFrames.Inspector(DecodeLimits.DEFAULT);
+        try {
+            inspector.inspect(key, false);
+            throw new AssertionError("incorrect WebM seek marker accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "key marker differs from the bitstream");
+        }
+        inspector.inspect(key, true);
+        Vp8VideoFrames decoder = new Vp8VideoFrames(DecodeLimits.DEFAULT);
+        Vp8Frame frame = decoder.decode(key);
+        Check.equal(96, frame.getWidth(), "unscaled reference width");
+        Check.equal(70, frame.getHeight(), "unscaled reference height");
+        Check.equal(120, decoder.getDisplayWidth(), "five-fourths display width");
+        Check.equal(117, decoder.getDisplayHeight(), "five-thirds display height rounded up to a pixel");
+        decoder.decode(packet(bytes, track, 1));
+        Check.equal(120, decoder.getDisplayWidth(), "display scale persists across interframes");
     }
 
     /** A failed frame leaves the reference state available for retransmission. / 프레임 복호가 실패해도 재전송에 필요한 참조 상태를 보존한다.

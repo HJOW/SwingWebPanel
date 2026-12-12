@@ -8,6 +8,36 @@ import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8Frame;
 
 /** Decodes VP8 packets in order and owns the reference pictures of one stream. / VP8 패킷을 순서대로 복호하고 스트림 하나의 참조 화면을 소유한다. */
 public final class Vp8VideoFrames {
+    /** Verifies packet header bounds, seek markers and decoder context before playback. / 재생 전에 패킷 헤더 경계, 탐색 표시와 해석 문맥을 검증한다. */
+    public static final class Inspector {
+        /** Budget for packet and display sizes. / 패킷·표시 크기 한도. */
+        private final DecodeLimits limits;
+        /** Header context inherited from the previous packet. / 이전 패킷에서 이어받은 압축 헤더 문맥. */
+        private Vp8CompressedHeader.Context context;
+
+        /** Prepares an inspector for a new VP8 track. / 새 VP8 트랙의 검사기를 준비한다.
+         * @param limits size limits / 크기 한도 */
+        public Inspector(DecodeLimits limits) {
+            this.limits = limits;
+        }
+
+        /** Inspects one packet and verifies the container's random access marker. / 패킷 하나와 컨테이너의 임의 접근 표시를 검사한다.
+         * @param packet one complete compressed frame / 완전한 압축 프레임 하나
+         * @param keyMarker key indication from the container / 컨테이너의 키 표시
+         * @throws MediaException on invalid or unsupported headers / 잘못되었거나 미지원인 헤더이면 발생 */
+        public void inspect(byte[] packet, boolean keyMarker) throws MediaException {
+            int end = packet == null ? 0 : packet.length;
+            Vp8FrameHeader frame = Vp8FrameHeader.parse(packet, 0, end, limits);
+            if (frame.key != keyMarker) {
+                throw new MediaException(MediaException.Kind.CORRUPT, "WebM key marker does not match the VP8 packet");
+            }
+            if (frame.key) {
+                limits.checkImageSize(scaled(frame.width, frame.horizontalScale), scaled(frame.height, frame.verticalScale));
+            }
+            context = new Vp8CompressedHeader(packet, end, frame, context).nextContext();
+        }
+    }
+
     /** A stored reference with complete coded macroblock planes. / 완전한 코딩 매크로블록 평면을 가진 저장 참조. */
     private static final class ReferencePicture {
         /** Luma reference. / 휘도 참조. */
@@ -46,6 +76,10 @@ public final class Vp8VideoFrames {
     private ReferencePicture golden;
     /** Alternate reference slot. / 대체 참조 슬롯. */
     private ReferencePicture alternate;
+    /** Width after applying the current key frame's horizontal display scale. / 현재 키 프레임의 가로 표시 배율을 적용한 너비. */
+    private int displayWidth;
+    /** Height after applying the current key frame's vertical display scale. / 현재 키 프레임의 세로 표시 배율을 적용한 높이. */
+    private int displayHeight;
 
     /** Creates a decoder that starts at an independent key frame. / 독립 키 프레임부터 복호할 복호기를 만든다.
      * @param limits limits for encoded and decoded data / 부호화·복호 데이터의 한도 */
@@ -60,6 +94,11 @@ public final class Vp8VideoFrames {
     public Vp8Frame decode(byte[] packet) throws MediaException {
         int end = packet == null ? 0 : packet.length;
         Vp8FrameHeader frame = Vp8FrameHeader.parse(packet, 0, end, limits);
+        int width = frame.key ? scaled(frame.width, frame.horizontalScale) : displayWidth;
+        int height = frame.key ? scaled(frame.height, frame.verticalScale) : displayHeight;
+        if (frame.key) {
+            limits.checkImageSize(width, height);
+        }
         Vp8CompressedHeader header = new Vp8CompressedHeader(packet, end, frame, context);
         Vp8Frame result = frame.key ? Vp8Decoder.decodeVideoKey(packet, limits) : decodeInter(header, frame.version);
         Vp8CompressedHeader.Context next = header.nextContext();
@@ -67,7 +106,38 @@ public final class Vp8VideoFrames {
         updateReferences(header, result);
         context = next;
         previous = result;
+        displayWidth = width;
+        displayHeight = height;
         return frame.show ? result : null;
+    }
+
+    /** Returns the displayed width of the most recent decoded picture. / 마지막 복호 화면의 표시 너비를 반환한다.
+     * @return display width, or zero before a key frame / 표시 너비. 키 프레임 전에는 0 */
+    public int getDisplayWidth() {
+        return displayWidth;
+    }
+
+    /** Returns the displayed height of the most recent decoded picture. / 마지막 복호 화면의 표시 높이를 반환한다.
+     * @return display height, or zero before a key frame / 표시 높이. 키 프레임 전에는 0 */
+    public int getDisplayHeight() {
+        return displayHeight;
+    }
+
+    /** Applies the key frame's scale code to a coded dimension. / 코딩 크기에 키 프레임의 배율 코드를 적용한다.
+     * @param size coded dimension / 코딩 크기
+     * @param scale scale code / 배율 코드
+     * @return display dimension in whole pixels / 정수 픽셀 단위 표시 크기 */
+    private static int scaled(int size, int scale) {
+        switch (scale) {
+            case 1:
+                return (size * 5 + 3) / 4;
+            case 2:
+                return (size * 5 + 2) / 3;
+            case 3:
+                return size * 2;
+            default:
+                return size;
+        }
     }
 
     /** Reconstructs every interframe macroblock in raster order. / 인터 프레임의 모든 매크로블록을 래스터 순서로 복원한다.

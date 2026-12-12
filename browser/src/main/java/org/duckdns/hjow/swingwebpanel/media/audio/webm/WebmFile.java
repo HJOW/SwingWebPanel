@@ -56,6 +56,12 @@ public final class WebmFile {
         long seekPreRoll;
         /** Nominal duration per frame in nanoseconds. / 프레임 하나의 기본 길이(나노초). */
         long defaultDuration;
+        /** Matroska color matrix identifier, defaulted to unspecified. / Matroska 색 행렬 식별자. 기본값은 미지정. */
+        int colorMatrix = 2;
+        /** Matroska color range identifier, defaulted to unspecified. / Matroska 색 범위 식별자. 기본값은 미지정. */
+        int colorRange;
+        /** Matroska transfer characteristic, defaulted to unspecified. / Matroska 전달 특성. 기본값은 미지정. */
+        int colorTransfer = 2;
         /** Whether packets require content decoding before codec input. / 코덱에 전달하기 전에 콘텐츠 복원이 필요한지 여부. */
         boolean encodedContent;
         /** Presentation time of the first audio block in a video index. / 영상 색인에서 첫 오디오 블록의 표시 시각. */
@@ -113,6 +119,24 @@ public final class WebmFile {
          */
         public String getCodecId() {
             return codecId;
+        }
+
+        /** Returns the matrix for a VP8 video track per the Matroska colour element. / Matroska 색 요소에 따른 VP8 영상의 행렬을 반환한다.
+         * @return matrix identifier / 색 행렬 식별자 */
+        public int getColorMatrix() {
+            return colorMatrix;
+        }
+
+        /** Returns the sample range identifier for a VP8 track. / VP8 트랙의 표본 범위 식별자를 반환한다.
+         * @return range identifier / 표본 범위 식별자 */
+        public int getColorRange() {
+            return colorRange;
+        }
+
+        /** Returns the transfer characteristic for a VP8 track. / VP8 트랙의 전달 특성을 반환한다.
+         * @return transfer identifier / 전달 특성 식별자 */
+        public int getColorTransfer() {
+            return colorTransfer;
         }
 
         /**
@@ -694,6 +718,8 @@ public final class WebmFile {
     private Track readTrack(int start, int end) throws MediaException {
         Track t = new Track();
         int[] pos = { start };
+        int videoStart = -1;
+        int videoEnd = 0;
         while (pos[0] < end) { // 하위 요소를 읽어 트랙 속성을 채운다
             int id = readId(pos, end);
             long size = readSize(pos, end);
@@ -727,10 +753,75 @@ public final class WebmFile {
                 t.encodedContent = true;
             } else if (id == 0xE1) {
                 readAudio(p, p + s, t);
+            } else if (id == 0xE0 && videoPacketLimit > 0) {
+                videoStart = p;
+                videoEnd = p + s;
             }
             pos[0] += s;
         }
+        // 코덱 ID는 Video 요소보다 나중에 나올 수도 있다.
+        if (videoStart >= 0 && "V_VP8".equals(t.codecId)) {
+            readVp8Video(videoStart, videoEnd, t);
+        }
         return t;
+    }
+
+    /** Finds colour metadata in the VP8 video track's settings. / VP8 영상 트랙 설정에서 색 정보를 찾는다.
+     * @param start first byte of the video element / 영상 요소의 첫 바이트
+     * @param end exclusive video endpoint / 영상 요소의 끝 다음 위치
+     * @param track target track / 대상 트랙
+     * @throws MediaException if an element exceeds the video settings boundary / 요소가 영상 설정의 경계를 넘으면 발생 */
+    private void readVp8Video(int start, int end, Track track) throws MediaException {
+        int[] pos = { start };
+        while (pos[0] < end) { // 현재 Video 요소의 범위 안에서 Colour 하위 요소를 찾는다.
+            int id = readId(pos, end);
+            long size = readSize(pos, end);
+            if (id < 0 || size < 0 || size > end - pos[0]) {
+                malformedElement();
+                return;
+            }
+            int next = pos[0] + (int) size;
+            if (id == 0x55B0) {
+                readVp8Colour(pos[0], next, track);
+            }
+            pos[0] = next;
+        }
+    }
+
+    /** Reads the VP8 color matrix, range and transfer characteristic. / VP8 색 행렬·범위·전달 특성을 읽는다.
+     * @param start first byte of the colour element / 색 요소의 첫 바이트
+     * @param end exclusive endpoint of the element / 색 요소의 끝 다음 위치
+     * @param track target track / 대상 트랙
+     * @throws MediaException if a colour element is malformed / 색 요소가 손상됐으면 발생 */
+    private void readVp8Colour(int start, int end, Track track) throws MediaException {
+        int[] pos = { start };
+        while (pos[0] < end) { // 인식하는 색 특성의 값을 읽되 다른 색 요소는 건너뛴다.
+            int id = readId(pos, end);
+            long size = readSize(pos, end);
+            if (id < 0 || size < 0 || size > end - pos[0]) {
+                malformedElement();
+                return;
+            }
+            if (id == 0x55B1 || id == 0x55B9 || id == 0x55BA) {
+                if (size > 8) {
+                    malformedElement();
+                    return;
+                }
+                long value = uint(pos[0], (int) size);
+                if (value < 0 || value > Integer.MAX_VALUE) {
+                    malformedElement();
+                    return;
+                }
+                if (id == 0x55B1) {
+                    track.colorMatrix = (int) value;
+                } else if (id == 0x55B9) {
+                    track.colorRange = (int) value;
+                } else {
+                    track.colorTransfer = (int) value;
+                }
+            }
+            pos[0] += (int) size;
+        }
     }
 
     /**

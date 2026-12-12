@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.video.YuvColor;
 
 /**
  * Decodes VP9 pictures in packet order for one seek interval on a single worker.
@@ -171,16 +172,7 @@ public final class Vp9VideoFrames {
         int width = frame.size.width;
         int height = frame.size.height;
         int[] pixels = new int[width * height];
-        double kr = frame.colorSpace == 2 ? 0.2126 : 0.299;
-        double kb = frame.colorSpace == 2 ? 0.0722 : 0.114;
-        double kg = 1 - kr - kb;
-        int depth = frame.size.color.depth;
-        int shift = depth - 8;
-        int fullScale = (1 << depth) - 1;
-        double chromaScale = 255.0 / (frame.fullRange ? fullScale : 224 << shift);
-        double lumaScale = 255.0 / (frame.fullRange ? fullScale : 219 << shift);
-        int lumaOffset = frame.fullRange ? 0 : 16 << shift;
-        int chromaOffset = 128 << shift;
+        YuvColor color = new YuvColor(frame.size.color.depth, frame.colorSpace == 2, frame.fullRange);
         for (int y = 0; y < height; y++) { // 휘도 위치마다 대응하는 4:2:0 색차 표본을 사용한다.
             if (Thread.currentThread().isInterrupted()) {
                 throw new MediaException(MediaException.Kind.CANCELLED, "VP9 color conversion was cancelled");
@@ -189,13 +181,7 @@ public final class Vp9VideoFrames {
             int luma = y * frame.strides[0];
             int chroma = (y / 2) * frame.strides[1];
             for (int x = 0; x < width; x++) { // 지정한 색상 행렬로 화소 하나를 변환한다.
-                double yy = (frame.samples[0][luma + x] - lumaOffset) * lumaScale;
-                double cb = (frame.samples[1][chroma + x / 2] - chromaOffset) * chromaScale;
-                double cr = (frame.samples[2][chroma + x / 2] - chromaOffset) * chromaScale;
-                double red = yy + 2 * (1 - kr) * cr;
-                double blue = yy + 2 * (1 - kb) * cb;
-                double green = (yy - kr * red - kb * blue) / kg;
-                pixels[at + x] = (channel(red) << 16) | (channel(green) << 8) | channel(blue);
+                pixels[at + x] = color.rgb(frame.samples[0][luma + x], frame.samples[1][chroma + x / 2], frame.samples[2][chroma + x / 2]);
             }
         }
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
@@ -203,11 +189,4 @@ public final class Vp9VideoFrames {
         return image;
     }
 
-    /** Rounds and clips one display channel. / 표시 채널 하나를 반올림하고 범위를 제한한다.
-     * @param sample converted channel sample / 변환한 채널 표본
-     * @return an unsigned 8-bit display value / 부호 없는 8비트 표시 값
-     */
-    private static int channel(double sample) {
-        return Math.max(0, Math.min(255, (int) Math.round(sample)));
-    }
 }

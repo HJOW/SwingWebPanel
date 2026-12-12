@@ -83,7 +83,7 @@ final class WebmVideoIndex {
     private static WebmFile.Track selectTrack(WebmFile file, String codec) throws MediaException {
         for (WebmFile.Track candidate : file.getTracks()) { // 압축·암호화되지 않은 영상 트랙을 찾는다.
             String id = candidate.getCodecId();
-            boolean wanted = codec == null ? "V_AV1".equals(id) || "V_VP9".equals(id) : codec.equals(id);
+            boolean wanted = codec == null ? "V_AV1".equals(id) || "V_VP9".equals(id) || "V_VP8".equals(id) : codec.equals(id);
             if (wanted && candidate.getType() == 1 && candidate.getFrameCount() > 0 && !candidate.hasContentEncodings()) {
                 return candidate;
             }

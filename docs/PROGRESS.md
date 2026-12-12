@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P54-04-a·b VP8 WebM 공급자와 Swing 재생 연결 (2026-12-12) ===
+현재 작업 번호: P54-04-a·b 완료.
+완료한 내용: 선택 모듈의 VP8 WebM 트랙·MIME과 BT.601·BT.709 SDR 표시를 연결했다. Swing에서 VP8·Opus 재생과 앞뒤 탐색, 모듈 비활성을 검증했다.
+변경 파일: WebmFile, WebmVideoIndex, WebmVideoProvider, WebmVp8Video, YuvColor, Vp8VideoFrames, Vp9VideoFrames, VP8·WebmSwing 시험, AGENTS.md와 지원 문서.
+검증 결과: Java 6u45의 VP8·VP9·AV1 Swing 및 VP8 프레임 집중 시험 26건 통과(build/p54-vp8/playback.log), 변경 Java 9개 sourcecheck 통과. README 두 개의 기존 Maven XML 블록은 그대로 보존했다.
+미해결 사항: P54-04-c의 깨끗한 전체 Maven 검증이 남아 있다. P55의 실시간 전송 연계와는 별개다.
+다음 작업 번호: P54-04-c와 P55-03-a2.
+
 === P54-03-d4 VP8 숨은 참조, 해상도 변경과 패킷 오류 복구 (2026-12-12) ===
 현재 작업 번호: P54-03 완료.
 완료한 내용: 숨은 키와 인터 참조를 표시 없이 복호한다. 참조 크기 변경을 새 키부터 반영하고 실패한 패킷 뒤에도 기존 참조가 유효함을 확인했다.

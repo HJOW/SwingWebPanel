@@ -184,7 +184,7 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 
 ## 8. 명시적 예외 (상단 요구사항 기반)
 
-P34의 선택 `video` Maven 모듈은 브라우저의 WebM 인덱스와 AV1 복호기를 재사용한다. AV1과 VP9가 WebM 시각 색인을 공유하며 탐색 시 직전 키 패킷부터 참조를 복원한다. `VideoProvider`가 전체 WebM을 열며 `MediaPlayer`가 기존 오디오 스레드와 출력 시각으로 화면을 동기화한다. `MediaControlSource.Video`는 문서 스레드에서 화면을 받아 Swing에 전달한다. 모듈이 꺼져 있거나 지원 밖 형식이면 `<video>` 영역에 미지원 문구를 표시한다. 3D 가속, WebGL, WebGPU, 외부 플러그인 실행은 미지원이다. 자세한 동작은 `FEATURE_MATRIX.md`의 EXC 항목과 `API_CONTRACT.md`를 따른다.
+선택 `video` Maven 모듈은 브라우저의 WebM 인덱스와 AV1 복호기를 재사용한다. AV1·VP9(P34)와 VP8(P54)이 WebM 시각 색인을 공유하며 탐색 시 직전 키 패킷부터 참조를 복원한다. VP8의 프레임 간 참조와 보간은 선택 모듈에 있고 키 화면·잔차 복원은 WebP와 `media.codec.vp8`에서 공유한다. `VideoProvider`가 전체 WebM을 열며 `MediaPlayer`가 기존 오디오 스레드와 출력 시각으로 화면을 동기화한다. `MediaControlSource.Video`는 문서 스레드에서 화면을 받아 Swing에 전달한다. 모듈이 꺼져 있거나 지원 밖 형식이면 `<video>` 영역에 미지원 문구를 표시한다. 3D 가속, WebGL, WebGPU, 외부 플러그인 실행은 미지원이다. 자세한 동작은 `FEATURE_MATRIX.md`의 EXC 항목과 `API_CONTRACT.md`를 따른다.
 
 ## 9. core 패키지 구성 (P03, 2026-11-16)
 
