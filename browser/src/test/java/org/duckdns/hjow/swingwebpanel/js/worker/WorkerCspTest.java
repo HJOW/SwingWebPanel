@@ -79,7 +79,7 @@ public class WorkerCspTest {
             server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><script>" + launch + "</script>")
                     .header("Content-Security-Policy", "connect-src 'none'; worker-src 'self' blob:"));
             panel.setPage(server.url("/page"));
-            String denied = "TypeError|0|event-error";
+            String denied = "TypeError|0|event-error:2";
             Check.equal(denied, WorkerTestSupport.await(panel, "strict"), "worker response blocks all three connections");
             Check.equal(denied, WorkerTestSupport.await(panel, "blob"), "blob connections are checked against the inherited policy");
             Check.equal("fetch|xhr|event", WorkerTestSupport.await(panel, "report"), "report-only worker allows all three connections");
@@ -105,7 +105,7 @@ public class WorkerCspTest {
                 + "req.onload=function(){done(req.responseText);};req.onerror=function(){done(req.status);};req.send();});"
                 + "var s=new Promise(function(done){var stream=new EventSource('" + base + "-event');"
                 + "stream.onmessage=function(e){stream.close();done(e.data);};"
-                + "stream.onerror=function(){stream.close();done('event-error');};});"
+                + "stream.onerror=function(){var state=stream.readyState;stream.close();done('event-error:'+state);};});"
                 + "Promise.all([f,x,s]).then(function(values){postMessage(values.join('|'));});";
     }
 }

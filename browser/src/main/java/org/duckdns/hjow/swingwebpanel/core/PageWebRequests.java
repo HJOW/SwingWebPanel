@@ -416,6 +416,10 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             if (stream != null && refusal != null) {
                 return refusal;
             }
+            // 정책에 의해 거부된 EventSource 연결은 재시도해도 허용되지 않는다.
+            if (r.getFailureKind() == FailureKind.BLOCKED_CONTENT_SECURITY_POLICY) {
+                return WebResponse.futileError(r.getFailureKind() + ": " + r.getFailureMessage());
+            }
             if (r.getFailureKind() != FailureKind.NONE) {
                 return WebResponse.error(r.getFailureKind() + ": " + r.getFailureMessage(), r.getFailureKind() == FailureKind.CANCELLED);
             }

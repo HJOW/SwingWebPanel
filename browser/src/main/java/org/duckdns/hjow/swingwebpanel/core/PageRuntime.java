@@ -1640,7 +1640,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         }
         String text = decode(response.getBody(), response.getCharset(), scripts.getDocument().getCharacterSet());
         return new ScriptText(text, finalUrl, CrossOriginPolicy.from(response), ReferrerPolicy.fromHeaders(response.getHeaders("Referrer-Policy")),
-                documentRequest ? null : workerResponsePolicy(response, finalUrl));
+                documentRequest ? null : workerResponsePolicy(response, finalUrl), scriptHttpStatus(response, finalUrl));
     }
 
     /** Builds the common request for scripts, modules and workers. / 스크립트·모듈·워커의 공통 요청을 구성한다.
@@ -1796,7 +1796,16 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         String responsePolicy = ReferrerPolicy.fromHeaders(response.getHeaders("Referrer-Policy"));
         String effectivePolicy = responsePolicy.length() == 0 ? ReferrerPolicy.keyword(referrerPolicy) : responsePolicy;
         return new ScriptText(text, finalUrl, CrossOriginPolicy.from(response), effectivePolicy,
-                workerEntry ? workerResponsePolicy(response, finalUrl) : null);
+                workerEntry ? workerResponsePolicy(response, finalUrl) : null, scriptHttpStatus(response, finalUrl));
+    }
+
+    /** Gets the status code only for an HTTP response. / HTTP 응답의 상태 코드만 가져온다.
+     * @param response the fetched response / 가져온 응답
+     * @param url the final address / 최종 주소
+     * @return HTTP status or zero / HTTP 상태 또는 0 */
+    private static int scriptHttpStatus(ResourceResponse response, String url) {
+        String scheme = UrlUtil.getScheme(url);
+        return "http".equals(scheme) || "https".equals(scheme) ? response.getStatus() : 0;
     }
 
     /** Reads the response CSP for a separately executing worker realm. / 독립적으로 실행하는 워커 렐름의 응답 CSP를 읽는다.

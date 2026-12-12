@@ -33,6 +33,8 @@ public final class ScriptText {
     private final String referrerPolicy;
     /** Policy established by a worker entry response, or null. / 워커 진입 응답이 정한 정책 또는 null. */
     private final ContentSecurityPolicy workerPolicy;
+    /** Status of the HTTP response, or zero for other sources. / HTTP 응답 상태. 다른 원문에는 0이다. */
+    private final int httpStatus;
 
     /**
      * Creates the value.
@@ -75,6 +77,18 @@ public final class ScriptText {
      * @param referrerPolicy effective referrer policy / 유효 참조 정책
      * @param workerPolicy policy for the worker or null / 워커의 정책 또는 null */
     public ScriptText(String text, String url, CrossOriginPolicy policy, String referrerPolicy, ContentSecurityPolicy workerPolicy) {
+        this(text, url, policy, referrerPolicy, workerPolicy, 0);
+    }
+
+    /** Stores the worker CSP and status with the fetched response. / 가져온 응답의 워커 CSP와 상태를 보관한다.
+     * @param text source text / 원문
+     * @param url final URL / 최종 URL
+     * @param policy response origin policies / 응답의 오리진 정책
+     * @param referrerPolicy effective referrer policy / 유효 참조 정책
+     * @param workerPolicy policy for the worker or null / 워커의 정책 또는 null
+     * @param httpStatus HTTP status or zero / HTTP 상태 또는 0 */
+    public ScriptText(String text, String url, CrossOriginPolicy policy, String referrerPolicy, ContentSecurityPolicy workerPolicy,
+            int httpStatus) {
         if (text == null || url == null) {
             throw new IllegalArgumentException("text and url must not be null");
         }
@@ -83,6 +97,7 @@ public final class ScriptText {
         this.crossOriginPolicy = policy;
         this.referrerPolicy = referrerPolicy;
         this.workerPolicy = workerPolicy;
+        this.httpStatus = httpStatus;
     }
 
     /**
@@ -128,5 +143,11 @@ public final class ScriptText {
      * @return policy or null / 정책 또는 null */
     public ContentSecurityPolicy getWorkerPolicy() {
         return workerPolicy;
+    }
+
+    /** Returns the script response's HTTP status. / 스크립트의 HTTP 응답 상태를 반환한다.
+     * @return HTTP status or zero if unavailable / HTTP 상태. 확인할 수 없으면 0 */
+    public int getHttpStatus() {
+        return httpStatus;
     }
 }

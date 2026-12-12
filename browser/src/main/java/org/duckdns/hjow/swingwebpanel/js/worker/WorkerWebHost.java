@@ -86,7 +86,7 @@ final class WorkerWebHost implements WebApis.ObjectUrlHost {
      */
     private void applyClientSettings(WebRequest request) {
         request.setEmbedderPolicy(scope.getEmbedderPolicy());
-        request.setClientPolicy(scope.getContentSecurityPolicy(), null);
+        request.setClientPolicy(scope.getContentSecurityPolicy(), scope.capturePolicyViolations());
         if (WebRequest.REFERRER_CLIENT.equals(request.getReferrer())) {
             request.setReferrer(scope.getScriptUrl());
         }

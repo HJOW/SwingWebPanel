@@ -252,6 +252,9 @@ final class WorkerScope implements ScriptContext {
      */
     private WorkerTimers timers;
 
+    /** Reporting context of the final worker response. / 최종 워커 응답의 보고 문맥. */
+    private WorkerSecurityViolations securityViolations;
+
     /**
      * The request APIs of the worker (<code>fetch</code>, <code>XMLHttpRequest</code> ...); volatile because {@link #terminate()} cancels them.
      * <p>
@@ -431,6 +434,7 @@ final class WorkerScope implements ScriptContext {
             if (env.getEmbedderPolicy() != CrossOriginPolicy.Embedder.UNSAFE_NONE && embedderPolicy == CrossOriginPolicy.Embedder.UNSAFE_NONE) {
                 throw new IOException("worker blocked by cross-origin embedder policy");
             }
+            securityViolations = new WorkerSecurityViolations(this, scriptUrl, entry.getUrl(), entry.getHttpStatus());
             scriptUrl = entry.getUrl();
             moduleOptions = new ModuleFetchOptions(mode, null, false, localBlob ? ownerPolicy : entry.getWorkerPolicy(), entry.getReferrerPolicy());
             moduleResponses.put(scriptUrl, entry);
@@ -583,7 +587,7 @@ final class WorkerScope implements ScriptContext {
         r.setStringCompilationPolicy(new JsRealm.StringCompilationPolicy() {
             public boolean permits(String source) {
                 ContentSecurityPolicy policy = getContentSecurityPolicy();
-                return policy == null || policy.checkScriptEvaluation(source, null);
+                return policy == null || policy.checkScriptEvaluation(source, capturePolicyViolations());
             }
         });
         installModuleLoader(r);
@@ -746,6 +750,12 @@ final class WorkerScope implements ScriptContext {
      * @return the worker's policy, or null if unrestricted / 워커 정책. 제한이 없으면 null */
     ContentSecurityPolicy getContentSecurityPolicy() {
         return moduleOptions.getPolicy();
+    }
+
+    /** Captures the worker listener with the current call's source position. / 현재 호출의 원문 위치와 함께 워커 리스너를 확보한다.
+     * @return worker listener or null for an unrestricted worker / 워커 리스너. 정책이 없으면 null */
+    ContentSecurityPolicy.ViolationListener capturePolicyViolations() {
+        return getContentSecurityPolicy() == null ? null : securityViolations.capture();
     }
 
     /** Checks the entry script type. / 진입 스크립트가 모듈인지 반환한다. */
