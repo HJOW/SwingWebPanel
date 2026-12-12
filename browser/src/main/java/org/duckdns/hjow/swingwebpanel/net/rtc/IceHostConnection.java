@@ -164,13 +164,29 @@ public final class IceHostConnection {
      * @param peer remote numeric host endpoint / 원격 숫자 호스트 끝점
      * @param controlling whether this side performs regular nomination / 이쪽에서 정규 지명을 수행할지 여부 */
     public synchronized void start(IceCredentials remote, InetSocketAddress peer, boolean controlling) {
+        if (!usable(peer)) {
+            throw new IllegalArgumentException("An ICE host check needs a usable remote host address");
+        }
+        launch(remote, peer, controlling);
+    }
+
+    /** Waits for the first authenticated Binding request when the remote candidate was signaled by name. / 원격 후보가 이름으로 시그널링됐을 때 첫 인증 Binding 요청을 기다린다.
+     * @param remote remote credentials / 원격 인증 정보
+     * @param controlling whether this peer nominates the learned route / 이 피어가 학습 경로를 지명할지 여부 */
+    synchronized void startPeerReflexive(IceCredentials remote, boolean controlling) {
+        launch(remote, null, controlling);
+    }
+
+    /** Starts the sole worker for the known or yet-to-be-learned peer. / 알려졌거나 아직 학습해야 할 피어의 단일 작업을 시작한다.
+     * @param remote remote short-term credentials / 원격 단기 인증 정보
+     * @param peer known address or null to await an authenticated check / 알려진 주소 또는 인증 검사를 기다리려면 null
+     * @param controlling whether the local peer nominates / 로컬 피어가 지명할지 여부 */
+    private void launch(IceCredentials remote, InetSocketAddress peer, boolean controlling) {
         if (state != State.NEW) {
             throw new IllegalStateException("The ICE host connection has already been started or closed");
         }
-        if (remote == null || peer == null || peer.isUnresolved() || peer.getPort() == 0
-                || peer.getAddress().isAnyLocalAddress() || peer.getAddress().isMulticastAddress()
-                || peer.getAddress().getAddress().length != localAddress.getAddress().getAddress().length) {
-            throw new IllegalArgumentException("An ICE host check needs a usable remote host address");
+        if (remote == null) {
+            throw new IllegalArgumentException("Missing remote ICE credentials");
         }
         Thread thread = new Thread(new CheckExchange(remote, peer, controlling), "swingwebpanel-ice-" + localAddress.getPort());
         thread.setDaemon(true);
@@ -181,6 +197,15 @@ public final class IceHostConnection {
             finish(State.FAILED);
             throw e;
         }
+    }
+
+    /** Checks the address and family used for an ICE host pair. / ICE 호스트 쌍의 주소와 패밀리를 검사한다.
+     * @param peer candidate source endpoint / 후보 출발지 끝점
+     * @return true for a usable unicast UDP tuple / 사용할 수 있는 유니캐스트 UDP 끝점이면 true */
+    private boolean usable(InetSocketAddress peer) {
+        return peer != null && !peer.isUnresolved() && peer.getPort() != 0
+                && !peer.getAddress().isAnyLocalAddress() && !peer.getAddress().isMulticastAddress()
+                && peer.getAddress().getAddress().length == localAddress.getAddress().getAddress().length;
     }
 
     /** Closes the socket and wakes checking or connected receive work. / 소켓을 닫고 검사 또는 연결 수신 작업을 깨운다. */
@@ -227,8 +252,8 @@ public final class IceHostConnection {
     private final class CheckExchange implements Runnable {
         /** The signaled remote credentials. / 시그널링한 원격 인증 정보. */
         private final IceCredentials remote;
-        /** Exact remote UDP tuple expected for this host check. / 이 호스트 검사에서 기대하는 정확한 원격 UDP 주소와 포트. */
-        private final InetSocketAddress peer;
+        /** Known remote tuple or null before the first authenticated request. / 알려진 원격 끝점. 첫 인증 요청 전에는 null일 수 있다. */
+        private InetSocketAddress peer;
         /** The signaled role for regular nomination. / 정규 지명을 위해 시그널링한 역할. */
         private final boolean controlling;
         /** ID of the outstanding request, or null after success. / 진행 중인 요청 ID. 성공 뒤에는 null. */
@@ -262,7 +287,9 @@ public final class IceHostConnection {
             long started = System.nanoTime();
             try {
                 socket.setSoTimeout(RECEIVE_TICK_MS);
-                beginTransaction(false, started);
+                if (peer != null) {
+                    beginTransaction(false, started);
+                }
                 while (state == State.CHECKING || state == State.CONNECTED) { // 연결 후에도 상대 검사의 재전송에 응답한다.
                     long now = System.nanoTime();
                     if (state == State.CHECKING && now - started >= TimeUnit.MILLISECONDS.toNanos(timeoutMs)) {
@@ -283,7 +310,7 @@ public final class IceHostConnection {
                     } catch (SocketTimeoutException e) {
                         continue;
                     }
-                    if (peer.equals(datagram.getSocketAddress())) { // 교환에서 지정한 접속 상대의 정확한 주소와 포트만 허용한다.
+                    if (peer == null || peer.equals(datagram.getSocketAddress())) { // 상대를 인증한 뒤부터 정확한 주소와 포트만 허용한다.
                         handle(datagram);
                     }
                 }
@@ -298,7 +325,7 @@ public final class IceHostConnection {
          * @param packet source-checked datagram / 출발지를 확인한 데이터그램
          * @throws IOException if the owned socket fails / 소유한 소켓 오류 시 */
         private void handle(DatagramPacket packet) throws IOException {
-            if (packet.getLength() > 0 && security != null) {
+            if (peer != null && packet.getLength() > 0 && security != null) {
                 int first = packet.getData()[packet.getOffset()] & 0xff;
                 if (first >= 20 && first <= 63) { // RFC 7983의 DTLS 범위는 STUN Binding 검사와 분리한다.
                     synchronized (IceHostConnection.this) { // 원격 종료 상태와 미디어·소켓 해제를 함께 게시한다.
@@ -332,6 +359,14 @@ public final class IceHostConnection {
             if (message.getMessageClass() == StunMessage.MessageClass.REQUEST) {
                 IceBinding.Request incoming = IceBinding.readRequest(message, local, remote);
                 if (incoming != null && incoming.isControlling() != controlling) {
+                    if (peer == null) { // 인증을 끝낸 Binding 요청의 실제 출발지로 피어 반사 후보를 만든다.
+                        InetSocketAddress source = (InetSocketAddress) packet.getSocketAddress();
+                        if (!usable(source)) {
+                            return;
+                        }
+                        peer = source;
+                        beginTransaction(false, System.nanoTime());
+                    }
                     send(IceBinding.success(incoming, local, peer));
                     if (!controlling && incoming.isNominated()) {
                         nominated = true;

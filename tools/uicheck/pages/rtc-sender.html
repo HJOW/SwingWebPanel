@@ -28,6 +28,8 @@ function send(path, value) {
 }
 peer.onconnectionstatechange = () => send('native', peer.iceConnectionState + '/' + peer.connectionState);
 async function connect() {
+    const version = navigator.userAgent.match(/Chrom(?:e|ium)\/([\d.]+)/);
+    if (version) await send('native', 'Chromium ' + version[1]);
     await peer.setLocalDescription(await peer.createOffer());
     if (peer.iceGatheringState !== 'complete') {
         await new Promise(resolve => {

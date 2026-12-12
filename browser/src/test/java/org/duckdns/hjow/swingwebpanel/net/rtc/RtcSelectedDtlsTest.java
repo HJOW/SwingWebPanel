@@ -82,7 +82,7 @@ public final class RtcSelectedDtlsTest {
             RtcHostTransport answerer = new RtcHostTransport(address, random);
             try {
                 Check.equal(null, offerer.mediaKeys(), "SRTP keys unavailable before DTLS");
-                negotiateVideo(offerer, answerer, true);
+                negotiateVideo(offerer, answerer, true, true);
                 await(offerer, "connected");
                 await(answerer, "connected");
                 RtcDtlsTransport.SrtpKeys left = offerer.mediaKeys();
@@ -184,9 +184,23 @@ public final class RtcSelectedDtlsTest {
      * @param reducedSize whether the offer enables reduced-size RTCP / 제안의 축소 크기 RTCP 허용 여부
      * @return offered unsigned synchronization source / 제안한 부호 없는 동기 출처 */
     static long negotiateVideo(RtcHostTransport offerer, RtcHostTransport answerer, boolean reducedSize) {
+        return negotiateVideo(offerer, answerer, reducedSize, false);
+    }
+
+    /** Exchanges descriptions with an optionally private remote address in the receiver's copy of the offer. / 수신 제안 복사본에서 선택적으로 비공개 원격 주소를 사용해 설명을 교환한다.
+     * @param offerer RTP sender / RTP 송신자
+     * @param answerer RTP receiver / RTP 수신자
+     * @param reducedSize whether the offer enables reduced-size RTCP / 제안의 축소 크기 RTCP 허용 여부
+     * @param privateHost whether the candidate address is obfuscated as an mDNS name / 후보 주소를 mDNS 이름으로 가릴지 여부
+     * @return offered unsigned synchronization source / 제안한 부호 없는 동기 출처 */
+    private static long negotiateVideo(RtcHostTransport offerer, RtcHostTransport answerer, boolean reducedSize, boolean privateHost) {
         RtcSignalingSession left = new RtcSignalingSession(true);
         RtcSignalingSession right = new RtcSignalingSession(true);
         String offer = offerer.createVideoOffer(1, true, false, reducedSize);
+        if (privateHost) {
+            String host = offerer.getLocalAddress().getAddress().getHostAddress();
+            offer = offer.replace(" " + host + " ", " host-for-interop.local ");
+        }
         SdpDescription parsed = SdpDescription.parse(offer);
         String answer = answerer.createVideoAnswer(1, parsed, false, false, true);
         left.setLocal(Type.OFFER, offer);

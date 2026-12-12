@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-b1 인증 Binding의 피어 반사 주소 학습 (2026-12-12) ===
+현재 작업 번호: P55-03-b4-b1 완료.
+완료한 내용: 숫자 후보가 없는 독립 피어의 .local SDP 후보에서 인증된 STUN Binding 요청의 실제 출발지를 학습한다. 검증되지 않은 주소를 잠그거나 응답하지 않는다.
+변경 파일: IceHostConnection, RtcHostTransport, IceHostConnectionTest, RtcSelectedDtlsTest, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45의 실제 선택 소켓·DTLS 시험 11건 통과(build/p55-jre6/ice-peer-reflexive.log), 변경 Java 4개 sourcecheck 통과. 별도 Chromium 페이지와 Swing 수신 피어가 양쪽 connected 상태를 보고했고 VP8 96×70 첫 화면을 디코딩했다(build/p55-jre6/chrome-interop/swing-03.log).
+미해결 사항: 독립 Chromium과 연결 중 실제 창 화면을 저장해 확인한다. ICE 복수 후보·동의·재시작·STUN 서버·TURN은 이어지는 단계에 남아 있다.
+다음 작업 번호: P55-04-c3-c2-c와 P55-03-d.
+
 === P55-04-c3-c2-c Chromium 상호 운용 첫 시험 (2026-12-12) ===
 현재 작업 번호: P55-04-c3-c2-c 및 P55-03-b4-b1 진행 중.
 완료한 내용: 기존 uicheck 루프백 도구에 합성 VP8 송신·Swing 수신 페이지와 진단을 추가했다. Chromium의 실제 제안과 Java 6 Swing의 응답을 교환했다.

@@ -4,6 +4,7 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection.State;
@@ -33,6 +34,42 @@ public final class IceHostConnectionTest {
         byte[] address = new byte[16];
         address[15] = 1;
         connected(InetAddress.getByAddress(address));
+    }
+
+    /** Learns a private host candidate only after validating its first Binding request. / 첫 Binding 요청을 검증한 뒤에만 비공개 호스트 후보를 학습한다.
+     * @throws Exception on unexpected socket or wait failure / 예상치 못한 소켓 또는 대기에 실패했을 때 */
+    public void testAuthenticatedPeerReflexiveDiscovery() throws Exception {
+        InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        IceHostConnection left = new IceHostConnection(loopback, LEFT);
+        try {
+            IceHostConnection right = new IceHostConnection(loopback, RIGHT);
+            try {
+                right.startPeerReflexive(LEFT, false);
+                DatagramSocket invalid = new DatagramSocket(new InetSocketAddress(loopback, 0));
+                try {
+                    invalid.setSoTimeout(150);
+                    IceCredentials wrong = new IceCredentials(RIGHT.getUsernameFragment(), "passwordthatdoesnotmatch");
+                    byte[] wire = IceBinding.request(new byte[StunMessage.TRANSACTION_ID_SIZE], LEFT, wrong, 99, true, 5, true);
+                    invalid.send(new DatagramPacket(wire, wire.length, right.getLocalAddress()));
+                    try {
+                        receive(invalid);
+                        throw new AssertionError("the unverified source received an ICE response");
+                    } catch (SocketTimeoutException expected) {
+                        Check.equal(null, right.getSelectedAddress(), "invalid checks do not nominate");
+                    }
+                } finally {
+                    invalid.close();
+                }
+                left.start(RIGHT, right.getLocalAddress(), true);
+                await(left, State.CONNECTED, 5000);
+                await(right, State.CONNECTED, 5000);
+                Check.equal(left.getLocalAddress(), right.getSelectedAddress(), "only genuine Binding identifies the peer");
+            } finally {
+                right.close();
+            }
+        } finally {
+            left.close();
+        }
     }
 
     /** Discards one local check and verifies a retry preserves the transaction. / 로컬 검사 하나를 버리고 재시도에서 트랜잭션이 유지되는지 검증한다.

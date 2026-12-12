@@ -244,3 +244,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-04-c3-c2-b 공개 피어 연결의 영상 수신
 
 공개 `RTCPeerConnection`의 `createOffer({offerToReceiveVideo:true})`와 `createAnswer()`는 비디오 공급자가 활성인 경우 독립 VP8 수신 섹션을 협상한다. 로컬 SDP의 호스트 후보를 사용하고 DTLS 인증 이후의 VP8을 재생한다. `track` 이벤트에서 수신기·트랜시버·MediaStream을 읽을 수 있다. 실제 Java 6 Swing 문서가 공개 API로 제안을 생성하고 두 피어의 SDP를 교환한 뒤 `event.streams[0]`을 `video.srcObject`에 할당하는 시험에서 표본 RGB가 일치했다. 모듈 비활성·부재 경로도 따로 확인했다. 독립 브라우저, STUN/TURN 서버, Trickle ICE와 SCTP 데이터 채널은 이어지는 작업에서 검증한다. [WebRTC 1.0 §4 및 §5](https://www.w3.org/TR/2025/REC-webrtc-20250313/#peerconnection) (2026-12-12 조회)
+
+## P55-03-b4-b1 이름으로 가린 후보의 피어 반사 주소 학습
+
+상대 후보가 .local 이름으로만 제공되면 수신 소켓에서 협상한 자격 증명으로 검사한 첫 STUN Binding 요청의 실제 출발지를 학습한다. 그 주소에 일반 ICE 검사와 지명을 적용한다. Java 6u45에서 잘못된 키의 요청에 응답하거나 주소를 확정하지 않았으며, 이어진 정상 요청에서 실제 주소를 지명하는 등 11건이 통과했다. 독립 Chromium의 영상 전용 SDP도 이 경로에서 ICE·DTLS를 연결하고 보호 VP8을 전달했다. [ICE RFC 8445 §7.3.1.3](https://www.rfc-editor.org/rfc/rfc8445#section-7.3.1.3) (2026-12-12 조회)

@@ -5,6 +5,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.security.SecureRandom;
 import java.util.Collections;
+import java.util.Locale;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
@@ -187,16 +188,22 @@ public final class RtcHostTransport {
             throw new IllegalArgumentException("Negotiated SDP does not belong to this ICE transport");
         }
         IceCandidate best = null;
+        boolean privateHost = false;
         int addressSize = ice.getLocalAddress().getAddress().getAddress().length;
         for (IceCandidate candidate : remote.candidates) { // 현 단계의 단일 호스트 검사와 맞는 후보를 SDP 우선순위로 고른다.
+            if (!"udp".equals(candidate.getTransport()) || !"host".equals(candidate.getType()) || candidate.getComponent() != 1) {
+                continue;
+            }
             InetSocketAddress endpoint = candidate.getEndpoint();
-            if ("udp".equals(candidate.getTransport()) && "host".equals(candidate.getType()) && candidate.getComponent() == 1 && endpoint != null
-                    && !endpoint.getAddress().isAnyLocalAddress() && !endpoint.getAddress().isMulticastAddress()
+            if (endpoint == null) { // 호스트 주소를 가린 이름은 DNS에 보내지 않고 상대의 인증 검사를 기다릴 수 있다.
+                String address = candidate.getAddress().toLowerCase(Locale.US);
+                privateHost |= address.endsWith(".local") || address.endsWith(".local.");
+            } else if (!endpoint.getAddress().isAnyLocalAddress() && !endpoint.getAddress().isMulticastAddress()
                     && endpoint.getAddress().getAddress().length == addressSize && (best == null || candidate.getPriority() > best.getPriority())) {
                 best = candidate;
             }
         }
-        if (best == null) {
+        if (best == null && !privateHost) {
             return false;
         }
         IceCredentials peer = new IceCredentials(remote.usernameFragment, remote.password);
@@ -209,7 +216,11 @@ public final class RtcHostTransport {
             videoMid = local.mid;
             video = media;
         }
-        ice.start(peer, best.getEndpoint(), controlling);
+        if (best == null) {
+            ice.startPeerReflexive(peer, controlling);
+        } else {
+            ice.start(peer, best.getEndpoint(), controlling);
+        }
         return true;
     }
 
