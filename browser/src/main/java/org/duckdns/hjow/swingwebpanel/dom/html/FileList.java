@@ -5,12 +5,10 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The list of the files selected in a file upload control (<code>input.files</code>): an immutable snapshot. A page can only read the name,
- * size, type and modification time of the files, and a page can never add a file by path: only the host creates {@link FileEntry} objects
- * (from what the user chose).
+ * A read-only list of files chosen in a file input or received in a drop. The host owns the file entries and gives the document
+ * file data and metadata without local paths.
  * <p>
- * 파일 업로드 컨트롤에서 선택한 파일의 목록(<code>input.files</code>): 불변 스냅샷. 페이지는 파일의 이름, 크기, 타입, 수정 시각만 읽을 수 있으며 경로로 파일을 추가할
- * 수는 없다. {@link FileEntry} 는 호스트(사용자가 고른 것)만 만든다.
+ * 파일 입력란에서 선택했거나 드롭으로 받은 파일의 읽기 전용 목록. 호스트가 파일 항목을 소유하고 로컬 경로 없이 파일 내용과 메타데이터를 제공한다.
  */
 public final class FileList {
 
@@ -25,7 +23,21 @@ public final class FileList {
      * @param files the files / 파일들
      */
     FileList(List<FileEntry> files) {
-        this.files = Collections.unmodifiableList(new ArrayList<FileEntry>(files));
+        this(files, true);
+    }
+
+    /** Wraps either a snapshot or a live host list. / 스냅샷 또는 호스트의 실시간 목록을 감싼다.
+     * @param files file entries / 파일 항목
+     * @param copy whether to snapshot the entries / 항목을 스냅샷으로 복사할지 여부 */
+    private FileList(List<FileEntry> files, boolean copy) {
+        this.files = Collections.unmodifiableList(copy ? new ArrayList<FileEntry>(files) : files);
+    }
+
+    /** Provides a live read-only view for an event's data transfer. / 이벤트 데이터 전달을 위해 읽기 전용 실시간 목록을 제공한다.
+     * @param files entries owned by the event data transfer / 이벤트 데이터 전달 객체가 소유한 항목
+     * @return the live list / 실시간 목록 */
+    public static FileList viewOf(List<FileEntry> files) {
+        return new FileList(files, false);
     }
 
     /**

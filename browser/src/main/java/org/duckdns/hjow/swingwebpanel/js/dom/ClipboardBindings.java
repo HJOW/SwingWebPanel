@@ -173,7 +173,23 @@ public final class ClipboardBindings {
             }
         });
         DomBridge.InterfaceInfo item = bridge.defineInterface("DataTransferItem", null, org.duckdns.hjow.swingwebpanel.dom.DataTransferItem.class,
-                new String[] { "a:kind", "a:type", "m:getAsFile()" });
+                new String[] { "a:kind", "a:type" });
+        item.getPrototype().defineBuiltin("getAsFile", bridge.getRealm().newFunction("getAsFile", 0, new NativeFunction.Call() {
+            /** Returns the page's File object for a readable item. / 읽을 수 있는 항목의 페이지 File 객체를 반환한다.
+             * @param r the realm / realm
+             * @param self item receiver / 항목 수신 객체
+             * @param args arguments / 인수
+             * @return the file object or null / 파일 객체 또는 null */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                org.duckdns.hjow.swingwebpanel.dom.DataTransferItem target =
+                        (org.duckdns.hjow.swingwebpanel.dom.DataTransferItem) DomBridge.targetOf(self, org.duckdns.hjow.swingwebpanel.dom.DataTransferItem.class);
+                if (target == null) {
+                    throw JsException.typeError("Illegal invocation");
+                }
+                org.duckdns.hjow.swingwebpanel.dom.html.FileEntry file = target.getAsFile();
+                return file == null ? Js.NULL : FormBindings.fileObject(bridge, file);
+            }
+        }));
         item.getPrototype().defineBuiltin("getAsString", bridge.getRealm().newFunction("getAsString", 1, new NativeFunction.Call() {
             /**
              * Passes the string of the item to the callback after the current script (nothing happens for a null callback or when the item

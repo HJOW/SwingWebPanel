@@ -2,14 +2,16 @@ package org.duckdns.hjow.swingwebpanel.dom;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.html.FileEntry;
+import org.duckdns.hjow.swingwebpanel.dom.html.FileList;
 
 /**
  * The data of a clipboard operation or of a drag and drop (HTML <code>DataTransfer</code>): the clipboard part of it
  * (<code>ClipboardEvent.clipboardData</code>, <code>InputEvent.dataTransfer</code>) and the drag-and-drop part (<code>DragEvent.dataTransfer</code>,
- * <code>effectAllowed</code>, <code>dropEffect</code>, <code>items</code>). It holds the drag data store: a list of text items, one per type string
+ * <code>effectAllowed</code>, <code>dropEffect</code>, <code>items</code>). It holds file items and text items, one text item per type string
  * (lower case, <code>text</code> means <code>text/plain</code> and <code>url</code> means <code>text/uri-list</code>, the legacy names of the
  * specification). For a <code>copy</code> event it starts with what the user selected (<code>text/plain</code> and <code>text/html</code>); a script that
- * calls <code>setData</code> and cancels the event puts its own data on the clipboard instead. This component has text items only, no files.
+ * calls <code>setData</code> and cancels the event puts its own data on the clipboard instead.
  * <p>
  * The <em>mode</em> says what a script may do (HTML Standard, drag data store mode): read/write (the clipboard data of <code>copy</code> and
  * <code>cut</code>, and <code>dragstart</code>: data can be read and added), read-only (<code>paste</code> and <code>drop</code>: data can be read, nothing can be
@@ -18,10 +20,10 @@ import java.util.List;
  * {@link #peek}, which ignore the mode.
  * <p>
  * 클립보드 작업이나 끌어다 놓기의 데이터(HTML <code>DataTransfer</code>): 클립보드 부분(<code>ClipboardEvent.clipboardData</code>, <code>InputEvent.dataTransfer</code>)과 끌어다 놓기
- * 부분(<code>DragEvent.dataTransfer</code>, <code>effectAllowed</code>, <code>dropEffect</code>, <code>items</code>). 드래그 데이터 저장소를 가진다: 타입 문자열(소문자.
+ * 부분(<code>DragEvent.dataTransfer</code>, <code>effectAllowed</code>, <code>dropEffect</code>, <code>items</code>). 파일 항목과 타입 문자열(소문자.
  * <code>text</code> 는 <code>text/plain</code>, <code>url</code> 은 <code>text/uri-list</code> 를 뜻하며 규격의 옛 이름이다)마다 하나인 텍스트 항목의 목록. <code>copy</code>
  * 이벤트에서는 사용자가 선택한 것(<code>text/plain</code> 과 <code>text/html</code>)으로 시작하며, <code>setData</code> 를 부르고 이벤트를 취소한 스크립트는 대신 자기
- * 데이터를 클립보드에 넣는다. 이 컴포넌트는 텍스트 항목만 가지며 파일은 없다.
+ * 데이터를 클립보드에 넣는다.
  * <p>
  * <em>모드</em>는 스크립트가 할 수 있는 일을 정한다(HTML 표준의 드래그 데이터 저장소 모드): 읽기/쓰기(<code>copy</code>, <code>cut</code> 의 클립보드 데이터와
  * <code>dragstart</code>: 데이터를 읽고 더할 수 있다), 읽기 전용(<code>paste</code>, <code>drop</code>: 읽을 수 있고 더할 수 없다), 보호(나머지 끌기 이벤트: 종류는 나열할 수
@@ -87,11 +89,13 @@ public final class ClipboardData {
     private DataTransferItemList itemList;
 
     /**
-     * The empty list of files (made on demand, always the same object).
+     * The live list of readable files (made on demand, always the same object).
      * <p>
-     * 파일의 빈 목록(필요할 때 만들며 항상 같은 객체).
+     * 읽을 수 있는 파일의 실시간 목록(필요할 때 만들며 항상 같은 객체).
      */
-    private org.duckdns.hjow.swingwebpanel.dom.html.FileList fileList;
+    private FileList fileList;
+    /** Backing entries visible only in a readable mode. / 읽을 수 있는 모드에서만 보이는 항목 목록. */
+    private List<FileEntry> visibleFiles;
 
     /**
      * True if a script changed the data (<code>setData</code> or <code>clearData</code>) after the component filled it.
@@ -189,7 +193,8 @@ public final class ClipboardData {
     private int indexOf(String type) {
         // 항목을 차례로 훑어 종류가 같은 것을 찾는다.
         for (int i = 0; i < items.size(); i++) {
-            if (items.get(i).rawType().equals(type)) {
+            DataTransferItem item = items.get(i);
+            if (!item.isFileItem() && item.rawType().equals(type)) {
                 return i;
             }
         }
@@ -215,6 +220,13 @@ public final class ClipboardData {
         } else {
             items.add(new DataTransferItem(this, t, d));
         }
+    }
+
+    /** Adds a file supplied by the host. / 호스트가 제공한 파일을 추가한다.
+     * @param file file snapshot, or null for a protected file-format indication / 파일 스냅샷. 보호 모드에서 파일 형식만 표시하면 null */
+    public void putFile(FileEntry file) {
+        items.add(new DataTransferItem(this, file));
+        refreshFiles();
     }
 
     /**
@@ -302,7 +314,12 @@ public final class ClipboardData {
         }
         changed = true;
         if (format == null) {
-            clearAllItems();
+            // clearData는 문자열 항목만 지우며 파일 항목은 유지한다.
+            for (int i = items.size() - 1; i >= 0; i--) {
+                if (!items.get(i).isFileItem()) {
+                    items.remove(i).detach();
+                }
+            }
         } else {
             int i = indexOf(canonicalType(format));
             if (i >= 0) {
@@ -320,9 +337,18 @@ public final class ClipboardData {
      */
     public List<String> getTypes() {
         List<String> types = new ArrayList<String>();
-        // 무효화 모드가 아니면 종류를 더한 순서대로 목록에 옮긴다.
+        boolean hasFiles = false;
+        // 문자열 종류는 더한 순서대로 넣고 파일 표지는 마지막에 한 번만 넣는다.
         for (int i = 0; mode != DISABLED && i < items.size(); i++) {
-            types.add(items.get(i).rawType());
+            DataTransferItem item = items.get(i);
+            if (item.isFileItem()) {
+                hasFiles = true;
+            } else {
+                types.add(item.rawType());
+            }
+        }
+        if (hasFiles) {
+            types.add("Files");
         }
         return types;
     }
@@ -358,6 +384,7 @@ public final class ClipboardData {
      */
     public void setMode(int newMode) {
         this.mode = newMode;
+        refreshFiles();
     }
 
     /**
@@ -443,18 +470,36 @@ public final class ClipboardData {
     }
 
     /**
-     * Returns the files of the data transfer (<code>files</code>): this component has text items only, so the list is always empty; it is
-     * always the same object.
+     * Returns the live file list of the data transfer (<code>files</code>), which is empty outside readable modes.
      * <p>
-     * 데이터 전달 객체의 파일을 반환한다(<code>files</code>): 이 컴포넌트는 텍스트 항목만 가지므로 목록은 항상 비어 있다. 항상 같은 객체이다.
+     * 데이터 전달 객체의 실시간 파일 목록을 반환한다(<code>files</code>). 읽을 수 있는 모드가 아니면 비어 있다.
      *
-     * @return the empty list / 빈 목록
+     * @return the file list / 파일 목록
      */
-    public org.duckdns.hjow.swingwebpanel.dom.html.FileList getFiles() {
+    public FileList getFiles() {
         if (fileList == null) {
-            fileList = org.duckdns.hjow.swingwebpanel.dom.html.FileList.empty();
+            visibleFiles = new ArrayList<FileEntry>();
+            fileList = FileList.viewOf(visibleFiles);
+            refreshFiles();
         }
         return fileList;
+    }
+
+    /** Updates an already exposed file list after a mode or item change. / 모드나 항목이 바뀐 뒤 이미 노출한 파일 목록을 갱신한다. */
+    private void refreshFiles() {
+        if (visibleFiles == null) {
+            return;
+        }
+        visibleFiles.clear();
+        if (mode == READ_WRITE || mode == READ_ONLY) {
+            // 현재 읽을 수 있는 파일만 노출한다.
+            for (DataTransferItem item : items) {
+                FileEntry file = item.getAsFile();
+                if (file != null) {
+                    visibleFiles.add(file);
+                }
+            }
+        }
     }
 
     /**
@@ -470,7 +515,7 @@ public final class ClipboardData {
         ClipboardData copy = new ClipboardData();
         // 항목을 순서대로 복사한다.
         for (int i = 0; i < items.size(); i++) {
-            copy.put(items.get(i).rawType(), items.get(i).rawData());
+            copy.items.add(items.get(i).copyFor(copy));
         }
         copy.effectAllowed = effectAllowed;
         copy.dropEffect = dropEffect;
@@ -540,6 +585,7 @@ public final class ClipboardData {
     void removeItemAt(int index) {
         if (index >= 0 && index < items.size()) {
             items.remove(index).detach();
+            refreshFiles();
         }
     }
 
@@ -554,6 +600,7 @@ public final class ClipboardData {
             items.get(i).detach();
         }
         items.clear();
+        refreshFiles();
     }
 
     /**
@@ -613,5 +660,6 @@ public final class ClipboardData {
      */
     public void disable() {
         mode = DISABLED;
+        clearAllItems();
     }
 }

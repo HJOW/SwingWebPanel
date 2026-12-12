@@ -15,6 +15,7 @@ import java.util.List;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.core.EditingFixture.Panel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
+import org.duckdns.hjow.swingwebpanel.dom.html.FileEntry;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -164,5 +165,93 @@ public class NativeFileDropTest {
             receiver.stop();
             EditingFixture.close(panel);
         }
+    }
+
+    /** Tests file types and bytes in a web drop, then verifies the protected views and canceled form default. / 웹 드롭의 파일 종류와 바이트, 보호된 뷰와 취소된 폼 기본 동작을 검증한다.
+     * @throws Exception if a test step fails / 시험 절차 실패 시 */
+    public void testWebDropAndProtection() throws Exception {
+        Panel panel = EditingFixture.create(480, 340);
+        try {
+            if (GraphicsEnvironment.isHeadless()) {
+                Check.skip("AWT drop targets need a display");
+            }
+            File a = file("swingwebpanel-web-drop");
+            List<File> files = Arrays.asList(a);
+            String body = "<div id=ed>fixture</div><div id=zone>Drop here</div><div id=other>No drops</div>"
+                    + "<input type=file id=cancel><input type=file id=detached>";
+            String script = "var zone=document.getElementById('zone'), cancel=document.getElementById('cancel');"
+                    + "document.addEventListener('dragstart',function(){put('source','dragstart');});"
+                    + "document.addEventListener('dragend',function(){put('source','dragend');});"
+                    + "function protectedView(e){var d=e.dataTransfer,i=d.items[0];"
+                    + "put(e.type,[e.isTrusted,d.types.join(),d.files.length,i.kind,i.getAsFile()===null,d.getData('text/plain')].join('|'));}"
+                    + "zone.addEventListener('dragenter',protectedView);"
+                    + "zone.addEventListener('dragover',function(e){protectedView(e);e.preventDefault();});"
+                    + "document.getElementById('other').addEventListener('dragleave',function(){put('rejected','leave');});"
+                    + "zone.addEventListener('drop',function(e){e.preventDefault();"
+                    + "var d=e.dataTransfer,l=d.files,i=d.items[0],f=i.getAsFile();"
+                    + "d.setData('text/plain','new value');"
+                    + "put('drop',[e.isTrusted,d.types.join(),f instanceof File,l[0]===f,i.type,f.name,f.size,d.getData('text/plain')].join('|'));"
+                    + "Promise.resolve().then(function(){put('expired',[d.types.length,l.length,i.kind,i.getAsFile()===null].join('|'));"
+                    + "return f.text();}).then(function(value){put('content',value);});});"
+                    + "document.getElementById('detached').addEventListener('dragover',function(e){e.target.remove();});"
+                    + "cancel.addEventListener('drop',function(e){e.preventDefault();put('canceled','yes');});"
+                    + "document.addEventListener('change',function(e){put('changed',e.target.id);});";
+            EditingFixture.open(panel, EditingFixture.pageWith(body, script));
+            drop(panel, "other", files);
+            EditingFixture.await(panel, "rejected", "leave");
+            drop(panel, "cancel", files);
+            EditingFixture.await(panel, "canceled", "yes");
+            drop(panel, "detached", files);
+            drop(panel, "zone", files);
+            EditingFixture.await(panel, "content", "x");
+            Check.equal("true|Files|0|file|true|", EditingFixture.stored(panel, "dragenter"), "protected dragenter");
+            Check.equal("true|Files|0|file|true|", EditingFixture.stored(panel, "dragover"), "protected dragover");
+            Check.equal("true|Files|true|true|text/plain|" + a.getName() + "|1|", EditingFixture.stored(panel, "drop"), "drop file metadata");
+            Check.equal("0|0||true", EditingFixture.stored(panel, "expired"), "transfer detached before microtasks");
+            Check.equal("", EditingFixture.stored(panel, "source"), "no in-page source events");
+            Check.equal("", EditingFixture.stored(panel, "changed"), "prevented and detached file controls did not change");
+        } finally {
+            EditingFixture.close(panel);
+        }
+    }
+
+    /** Exercises an iframe and a navigation started during dragover. / iframe과 dragover 중 시작한 탐색을 검증한다.
+     * @throws Exception if a test step fails / 시험 절차 실패 시 */
+    public void testFrameDropDoesNotFollowNavigation() throws Exception {
+        Panel panel = EditingFixture.create(480, 340);
+        try {
+            if (GraphicsEnvironment.isHeadless()) {
+                Check.skip("AWT drop targets need a display");
+            }
+            File dropped = file("swingwebpanel-frame-drop");
+            String body = "<div id=ed>fixture</div><iframe id=frame style='width:200px;height:100px' srcdoc=\""
+                    + "<div style='height:90px' ondragover='event.preventDefault()' "
+                    + "ondrop='sessionStorage.setItem(&amp;quot;frameDrop&amp;quot;, event.dataTransfer.files[0].name)'>Frame</div>\"></iframe>"
+                    + "<div id=nav>Changing page</div>";
+            String script = "var nav=document.getElementById('nav');"
+                    + "nav.addEventListener('dragover',function(e){e.preventDefault();put('leaving','yes');location.assign('about:blank');});"
+                    + "nav.addEventListener('drop',function(){put('stale','dropped');});";
+            EditingFixture.open(panel, EditingFixture.pageWith(body, script));
+            drop(panel, "frame", Arrays.asList(dropped));
+            EditingFixture.await(panel, "frameDrop", dropped.getName());
+            drop(panel, "nav", Arrays.asList(dropped));
+            EditingFixture.await(panel, "leaving", "yes");
+            FrameTestSupport.awaitProgress(panel, 100);
+            Check.equal("about:blank", panel.getPage(), "dragover navigated away");
+            Check.equal("", EditingFixture.stored(panel, "stale"), "departing document received no drop");
+        } finally {
+            EditingFixture.close(panel);
+        }
+    }
+
+    /** Checks the reading budget and ordinary-file restriction without allocating large fixtures. / 큰 시험 파일 없이 읽기 한도와 일반 파일 제한을 검증한다.
+     * @throws Exception if fixture generation fails / 시험 파일 생성 실패 시 */
+    public void testFileReadingBudget() throws Exception {
+        File a = file("swingwebpanel-reader-a");
+        File b = file("swingwebpanel-reader-b");
+        List<FileEntry> selected = PageFormHost.readFiles(Arrays.asList(a.getParentFile(), a, b), true, 1);
+        Check.equal(1, selected.size(), "skip the directory and stop adding bytes at the budget");
+        Check.equal(a.getName(), selected.get(0).getName(), "first readable file");
+        Check.equal(0, PageFormHost.readFiles(Arrays.asList(b), true, 0).size(), "skip files larger than the budget");
     }
 }
