@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-a3-b 로컬 데이터 채널 SDP 제안·응답 생성 (2026-12-12) ===
+현재 작업 번호: P55-03-a3 완료.
+완료한 내용: 로컬 ICE·DTLS·SCTP 매개변수로 SDP를 생성한다. 원격 제안의 미디어 순서·종류·프로토콜·식별자를 유지하면서 선택하지 않은 섹션을 거부한다.
+변경 파일: RtcDataSdp, RtcDataSdpWriter, RtcDataSdpWriterTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 SDP 매개변수와 로컬 생성 집중 시험 7건 통과(build/p55-jre6/data-sdp-writer.log), 변경 Java 3개 sourcecheck 통과.
+미해결 사항: 공개 피어 객체와 오류 타입, 선택 경로의 연결은 아직 구현 중이다.
+다음 작업 번호: P55-03-a4.
+
 === P54-04-c VP8 전체 Java 6 및 배포 회귀 (2026-12-12) ===
 현재 작업 번호: P54 완료.
 완료한 내용: 선택형 VP8 WebM, AV1·VP9와 WebP를 포함한 전체 빌드를 확인하고 기능 표를 갱신했다.

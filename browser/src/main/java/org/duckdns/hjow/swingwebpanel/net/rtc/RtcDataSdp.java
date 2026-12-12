@@ -53,7 +53,7 @@ public final class RtcDataSdp {
             throw new IllegalArgumentException("Invalid DTLS setup role for the description");
         }
         tlsId = one(media, session, "tls-id");
-        if (tlsId != null && !tlsId.matches("[A-Za-z0-9+/_-]{20,255}")) {
+        if (tlsId != null && !validTlsId(tlsId)) {
             throw new IllegalArgumentException("Invalid DTLS connection identifier");
         }
         List<String> values = media.getAttributes("fingerprint");
@@ -143,6 +143,13 @@ public final class RtcDataSdp {
      * @return maximum message size or zero / 최대 메시지 크기 또는 0 */
     public BigInteger getMaxMessageSize() {
         return maxMessageSize;
+    }
+
+    /** Checks the text of a DTLS session identifier. / DTLS 세션 식별자의 텍스트를 검사한다.
+     * @param value identifier text / 식별자 텍스트
+     * @return true for RFC 8842 syntax / RFC 8842 구문이면 true */
+    static boolean validTlsId(String value) {
+        return value != null && value.matches("[A-Za-z0-9+/_-]{20,255}");
     }
 
     /** Reads a single valued attribute, preferring the media scope over the session. / 미디어 범위를 세션보다 우선해 단일 값 속성을 읽는다.

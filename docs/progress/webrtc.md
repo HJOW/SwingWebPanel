@@ -72,3 +72,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-a3-a 데이터 채널 전송 매개변수
 
 `RtcDataSdp`는 독립적으로 협상할 수 있는 UDP/DTLS/SCTP 데이터 채널 섹션의 위치, MID, ICE 인증 정보, DTLS 역할·SHA-256 지문, SCTP 포트와 수신 한도를 읽는다. 전송 속성은 세션 위치에서 상속하며 미디어의 값이 우선한다. 값이 있는 `tls-id`를 검증하고 상호 운용을 위해 생략도 허용한다. SCTP의 수신 한도는 생략 시 65,536바이트이며 0은 SDP에 따른 제한이 없음을 뜻한다. Java 6 집중 시험 4건에서 상속·양쪽 역할·범위 오류·거부 섹션·지문 복사를 확인했다. BUNDLE 전용이거나 TCP인 데이터 섹션은 현재 UDP 단독 전송의 후보에 포함되지 않는다. [JSEP RFC 9429 §5.8](https://www.rfc-editor.org/rfc/rfc9429#section-5.8), [ICE SDP RFC 8839 §5.4](https://www.rfc-editor.org/rfc/rfc8839#section-5.4), [SCTP SDP RFC 8841 §5–6](https://www.rfc-editor.org/rfc/rfc8841#section-5), [DTLS SDP RFC 8842 §5](https://www.rfc-editor.org/rfc/rfc8842#section-5) (2026-12-12 조회)
+
+## P55-03-a3-b 로컬 데이터 채널 설명 생성
+
+`RtcDataSdpWriter`는 별도 로컬 ICE·DTLS·SCTP 매개변수를 가진 제안·응답 설명을 만든다. 하나의 활성 데이터 섹션을 채택하고, 거부한 섹션은 상대 제안의 원래 위치에 포트 0으로 유지한다. 선택 섹션이 상대 BUNDLE 제안에 있으면 응답에도 그 식별자를 포함한다. Java 6u45에서 양쪽 SDP를 다시 파싱하고 시그널링 협상을 끝내는 왕복을 확인했다. ICE 후보를 실제로 수집하고 전달하는 작업은 P55-03-b에 있다. [JSEP RFC 9429 §5.2–5.3](https://www.rfc-editor.org/rfc/rfc9429#section-5.2), [BUNDLE RFC 9143 §7.3](https://www.rfc-editor.org/rfc/rfc9143#section-7.3) (2026-12-12 조회)
