@@ -2263,7 +2263,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - 묶는 방법: 기존 `maven-assembly-plugin` 서술자에 zip·tar.gz 형식을 추가한다. sh는 파일 모드 0755와 LF로, bat는 CRLF로 넣는다. 이 방식으로 파일 모드나 인코딩을 보장할 수 없으면 `tools/`에 Java 6 묶음 도구를 만든다.
   - 내용: 최상위 디렉터리 `swingwebpanel-desktopapp-<버전>/` 아래에 실행 JAR, 실행 스크립트 `swingwebpanel.bat`·`swingwebpanel.sh`, 한국어 사용 안내, `LICENSE`, 실행 JAR에 포함된 제3자 고지(CCADB CDLA-Permissive-2.0, Unicode, HRTF 자료 등)를 둔다. 선택 비디오 모듈을 실행 JAR에 넣을지(현재 `desktop-video` 프로필)와 P62 이후 PDF 모듈을 넣는 방법도 정한다.
   - 버전 문자열은 `pom.xml`에서 읽는다.
-- [ ] P56-02. 배포판에 넣을 실행 스크립트를 작성한다.
+- [x] P56-02. 배포판에 넣을 실행 스크립트를 작성하고 셸 구문, 인코딩, Java 미설치 분기를 확인했다. 압축을 푼 배포판의 검증은 P56-03에서 수행한다.
   - `swingwebpanel.bat`(MSWIN949, CRLF): 스크립트 위치(`%~dp0`)를 기준으로 JAR를 찾는다. PATH의 `java`, `%JAVA_HOME%\bin\java.exe` 순서로 시도하고, 모두 없으면 한국어·영어 안내(설치 방법, `JAVA_HOME` 설정)를 출력하고 종료 코드 1로 끝낸다. 인수(`%*`)를 전달하고 Java의 종료 코드를 돌려준다. `java`와 `javaw` 중 무엇으로 실행할지(콘솔 창 유지 여부)를 정해 기록한다.
   - `swingwebpanel.sh`(UTF-8, LF, POSIX sh): `command -v java`, 실행 가능한 `$JAVA_HOME/bin/java` 순서로 찾고, 없으면 안내를 표준 오류에 출력하고 `exit 1`한다. `$0` 기준 경로, 공백이 있는 경로, `exec`, `"$@"` 전달을 처리한다.
   - 콘솔의 코드 페이지가 다르면 한국어 안내가 깨질 수 있으므로 영어를 함께 쓴다.
