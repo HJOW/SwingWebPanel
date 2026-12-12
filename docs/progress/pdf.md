@@ -74,3 +74,5 @@ ISO 32000-1 §8.4–§8.6의 그래픽 상태, 경로, 기본 색을 적용한�
 `PdfGraphicsTest.geometryFixture()`의 두 쪽을 JRE 6u45와 Poppler 26.11.0의 `pdftoppm -r 72 -png`로 비교했다. 크기는 100×90, 90×100이었으며 색 평탄부, 채우기 구멍, 획·점선과 자르기 경계의 선택 화소 32개 중 31개가 일치했다. 회전하지 않은 쪽의 자른 사각형 바로 바깥 (40, 79)에서 Java2D는 흰색, Poppler는 1/8 안티앨리어싱에 해당하는 RGB (223, 255, 223)을 기록했다. 이 한 경계의 허용치는 채널별 32, 나머지 선택 위치는 채널별 1을 적용했다.
 
 Form XObject는 ISO 32000-1 §7.8.3과 §8.10의 콘텐츠와 리소스 규칙을 적용한다. 선언한 Matrix를 호출한 CTM에 결합하고, 초기 쪽 공간에서 폼 BBox와 이전 클립을 교차한다. 폼에 Resources가 빠진 구형 파일은 쪽 사전을 상속한다. 폼마다 자체 해석기와 저장 상태를 만들고 중첩 32단계 및 같은 쪽 디코딩·연산 한도를 공유한다. [ISO 32000-1 §8.10](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=226) · [PDF 2.0 공개 정오표 §8](https://pdf-issues.pdfa.org/32000-2-2020/clause08.html)
+
+선택적 콘텐츠는 ISO 32000-1 §8.11의 기본 설정과 Intent를 적용한다. 적용할 그룹이 없는 멤버십은 기본 가시성을 유지한다. VE를 OCGs·P보다 먼저 평가하고, 깊이와 총 연산 수를 제한하며 간접 배열의 순환을 거부한다. 숨긴 표시 구역 안의 연산자도 CTM·색과 자르기를 갱신한다. 숨긴 폼은 읽지 않고 건너뛴다. [ISO 32000-1 §8.11](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=231) · [PDF 2.0 공개 정오표 §8.11](https://pdf-issues.pdfa.org/32000-2-2020/clause08.html#d8_11)

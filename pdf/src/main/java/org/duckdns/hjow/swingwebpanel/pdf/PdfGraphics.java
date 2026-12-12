@@ -42,6 +42,12 @@ final class PdfGraphics implements PdfContent.Operator {
         STATE("gs"),
         /** Paint a named external object. / 이름으로 지정한 외부 객체 그리기. */
         XOBJECT("Do"),
+        /** Begin marked content without a property list. / 속성 목록 없이 표시 콘텐츠를 시작한다. */
+        MARK("BMC"),
+        /** Begin marked content with a property list. / 속성 목록을 지정한 표시 콘텐츠를 시작한다. */
+        MARK_PROPERTIES("BDC"),
+        /** End one marked content section. / 표시 콘텐츠 구역 하나를 끝낸다. */
+        MARK_END("EMC"),
         /** Start a path subpath. / 하위 경로 시작. */
         MOVE("m"),
         /** Append a straight line. / 직선 추가. */
@@ -128,6 +134,8 @@ final class PdfGraphics implements PdfContent.Operator {
 
     /** Deepest supported saved graphics state stack. / 지원하는 그래픽 상태 저장의 최대 깊이. */
     private static final int MAX_SAVED = 128;
+    /** Deepest supported stack of marked content regions. / 지원하는 표시 콘텐츠 구역의 최대 중첩 깊이. */
+    private static final int MAX_MARKS = 128;
     /** Maximum points and segments accumulated before painting a single path. / 단일 경로를 그리기 전 쌓을 점과 선분의 최대 수. */
     private static final int MAX_PATH_SEGMENTS = 65536;
     /** Maximum path segments allowed when intersecting a clipping shape. / 자르기 도형 교집합을 만들 때 허용하는 최대 경로 선분 수. */
@@ -145,12 +153,16 @@ final class PdfGraphics implements PdfContent.Operator {
     private final Graphics2D canvas;
     /** Content dispatcher sharing the work budget across the page and forms. / 쪽과 폼이 작업 한도를 공유하는 콘텐츠 해석기. */
     private final PdfContent content;
+    /** Viewing configuration and evaluation budget shared across the page. / 쪽 전체가 공유하는 보기 설정과 평가 예산. */
+    private final PdfOptionalContent optional;
     /** Page resource dictionary used by legacy forms without their own resources. / 자체 리소스가 없는 구형 폼에서 쓰는 쪽 리소스 사전. */
     private final PdfObject pageResources;
     /** Resource dictionary for the current content stream. / 현재 콘텐츠 스트림의 리소스 사전. */
     private final PdfObject resources;
     /** Graphics state saved by q. / q에서 저장한 그래픽 상태. */
     private final Deque<PdfGraphicsState> saved = new ArrayDeque<PdfGraphicsState>();
+    /** Cumulative visibility of each active marked content region. / 열린 표시 콘텐츠 구역마다 누적한 가시성. */
+    private final Deque<Boolean> marked = new ArrayDeque<Boolean>();
     /** Mutable graphics state for the current scope. / 현재 범위에서 변경할 수 있는 그래픽 상태. */
     private PdfGraphicsState state;
     /** Path in initial page space so that changing the CTM leaves built segments in place. / CTM 변경 뒤에도 기존 선분의 위치를 보존하는 초기 쪽 공간 경로. */
@@ -165,11 +177,13 @@ final class PdfGraphics implements PdfContent.Operator {
      * @param canvas page-space drawing target / 쪽 공간 그리기 대상
      * @param content page content dispatcher / 쪽 콘텐츠 해석기
      * @param resources resolved page resources, if any / 해석한 쪽 리소스
+     * @param optional optional content configuration for the page / 쪽의 선택적 콘텐츠 설정
      */
-    PdfGraphics(PdfFile file, Graphics2D canvas, PdfContent content, PdfObject resources) {
+    PdfGraphics(PdfFile file, Graphics2D canvas, PdfContent content, PdfObject resources, PdfOptionalContent optional) {
         this.file = file;
         this.canvas = canvas;
         this.content = content;
+        this.optional = optional;
         this.pageResources = resources;
         this.resources = resources;
         state = new PdfGraphicsState();
@@ -183,6 +197,7 @@ final class PdfGraphics implements PdfContent.Operator {
         file = parent.file;
         canvas = parent.canvas;
         content = parent.content;
+        optional = parent.optional;
         pageResources = parent.pageResources;
         this.resources = PdfCatalog.missing(resources) ? pageResources : resources;
         state = new PdfGraphicsState(parent.state);
@@ -241,6 +256,17 @@ final class PdfGraphics implements PdfContent.Operator {
             case XOBJECT:
                 drawXObject(onlyName(operands, offset), offset);
                 break;
+            case MARK:
+            case MARK_PROPERTIES:
+                beginMark(operands, command == Command.MARK_PROPERTIES, offset);
+                break;
+            case MARK_END:
+                require(operands, 0, offset);
+                if (marked.isEmpty()) {
+                    throw PdfLexer.error("PDF marked content ends without a beginning", offset);
+                }
+                marked.pop();
+                break;
             case MOVE: case LINE: case CURVE: case CURVE_FROM_POINT: case CURVE_TO_POINT: case CLOSE: case RECTANGLE:
                 pathCommand(command, operands, offset);
                 break;
@@ -276,6 +302,50 @@ final class PdfGraphics implements PdfContent.Operator {
         }
     }
 
+    /** Ensures each opened marked-content span is closed before leaving this stream context. / 스트림 문맥을 끝내기 전에 연 표시 콘텐츠 구역을 모두 닫았는지 확인한다.
+     * @throws PdfException on an unfinished marked-content span / 닫히지 않은 표시 콘텐츠 구역 시
+     */
+    void finish() throws PdfException {
+        if (!marked.isEmpty()) {
+            throw PdfLexer.error("Unclosed PDF marked content", 0);
+        }
+    }
+
+    /** Opens an ordinary or optional marked-content span without changing graphics state. / 그래픽 상태를 바꾸지 않고 일반 또는 선택적 표시 구역을 연다.
+     * @param operands tag and possible property list / 태그와 선택 속성 목록
+     * @param hasProperty operand form with a property list / 속성 목록이 있는 피연산자 형식
+     * @param offset source offset / 원본 오프셋
+     * @throws IOException if the operands or visibility property are invalid / 피연산자 또는 가시성 속성 오류 시
+     */
+    private void beginMark(List<PdfObject> operands, boolean hasProperty, long offset) throws IOException {
+        require(operands, hasProperty ? 2 : 1, offset);
+        PdfObject tag = operands.get(0);
+        if (tag.type != PdfObject.Type.NAME) {
+            throw PdfLexer.error("Expected a PDF marked content tag", offset);
+        }
+        if (marked.size() == MAX_MARKS) {
+            throw PdfLexer.limit("PDF marked content stack limit exceeded", offset);
+        }
+        boolean visible = paintingVisible();
+        if (hasProperty) {
+            PdfObject property = operands.get(1);
+            if (property.type != PdfObject.Type.NAME && property.type != PdfObject.Type.DICTIONARY) {
+                throw PdfLexer.error("Expected a PDF marked content property list", offset);
+            }
+            if (visible && "OC".equals(tag.name())) {
+                visible = optional.visible(property.type == PdfObject.Type.NAME ? resource("Properties", property.name()) : property);
+            }
+        }
+        marked.push(Boolean.valueOf(visible));
+    }
+
+    /** Tests whether paint may reach the page within the current marked-content span. / 현재 표시 구역에서 쪽에 칠할 수 있는지 확인한다.
+     * @return true when no enclosing optional span is hidden / 상위의 모든 선택 구역에서 숨기지 않으면 true
+     */
+    private boolean paintingVisible() {
+        return marked.isEmpty() || marked.peek().booleanValue();
+    }
+
     /** Concatenates a bounded transformation onto the current user space. / 현재 사용자 공간에 한도를 확인한 좌표 변환을 이어 붙인다.
      * @param matrix six PDF transformation components / PDF 변환의 성분 여섯 개
      * @param offset source offset / 원본 오프셋
@@ -298,6 +368,10 @@ final class PdfGraphics implements PdfContent.Operator {
      * @throws IOException on invalid resources, content or nested form references / 리소스·콘텐츠·중첩 폼 참조 오류 시
      */
     private void drawXObject(String name, long offset) throws IOException {
+        // 숨긴 외부 객체는 호출자 상태를 바꿀 수 없으므로 스트림을 읽지 않는다.
+        if (!paintingVisible()) {
+            return;
+        }
         PdfObject value = resource("XObject", name);
         if (value == null || value.type != PdfObject.Type.REFERENCE) {
             throw PdfLexer.error("Missing or invalid PDF XObject /" + name, offset);
@@ -307,6 +381,9 @@ final class PdfGraphics implements PdfContent.Operator {
             throw PdfLexer.error("Expected PDF XObject stream /" + name, offset);
         }
         Map<String, PdfObject> entries = PdfCatalog.dictionary(object.value, "XObject");
+        if (!optional.visible(entries.get("OC"))) {
+            return;
+        }
         PdfObject subtype = file.resolve(entries.get("Subtype"));
         if (subtype == null || subtype.type != PdfObject.Type.NAME) {
             throw PdfLexer.error("Missing PDF XObject subtype", offset);
@@ -347,6 +424,7 @@ final class PdfGraphics implements PdfContent.Operator {
         child.pendingClip = Path2D.WIND_NON_ZERO;
         child.endPath(Command.END_PATH, offset);
         content.form(form, child);
+        child.finish();
     }
 
     /** Reads a numeric array from the form dictionary, resolving indirect elements. / 폼 사전의 숫자 배열에서 간접 원소를 해석한다.
@@ -524,7 +602,7 @@ final class PdfGraphics implements PdfContent.Operator {
                 path.closePath();
             }
             path.setWindingRule(even ? Path2D.WIND_EVEN_ODD : Path2D.WIND_NON_ZERO);
-            if (fill && state.fillAlpha != 0) {
+            if (fill && paintingVisible() && state.fillAlpha != 0) {
                 Graphics2D drawing = drawing(state.fill, state.fillAlpha);
                 try {
                     drawing.fill(path);
@@ -532,7 +610,7 @@ final class PdfGraphics implements PdfContent.Operator {
                     drawing.dispose();
                 }
             }
-            if (stroke && state.strokeAlpha != 0) {
+            if (stroke && paintingVisible() && state.strokeAlpha != 0) {
                 stroke(offset);
             }
         }

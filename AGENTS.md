@@ -2399,6 +2399,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P61-05-a2. `PdfGraphics`에서 CTM·저장/복원·경로·채우기·획·클립과 DeviceGray/RGB/CMYK·그래픽 상태 리소스의 기본값을 구현한다. 회전과 경로 규칙이 다른 쪽의 내부·경계 화소를 대조한다.
     - [x] P61-05-a3. `PdfGraphics`에서 Form XObject의 Matrix·BBox·Resources·그리기 상태와 참조 순환을 처리한다. 중첩 폼의 좌표·클립과 폼 종료 뒤의 상태를 검증한다.
     - [ ] P61-05-a4. `PdfOptionalContent`에서 문서 설정과 OCG·OCMD·가시성 식을 해석하고 표시 콘텐츠 및 Form XObject 그리기에 적용한다. 숨긴 경로, 중첩 표시와 잘못된 순환을 검증한다.
+      - [x] P61-05-a4a. `PdfOptionalContent`의 기본 설정, Intent, OCG, OCMD 정책 및 VE를 `PdfGraphics`의 표시 구역과 폼에 연결한다. 하위 구역의 숨김, 보이지 않는 경로의 상태 효과, 오류·순환 및 폼 생략을 JRE 6에서 검증한다.
+      - [ ] P61-05-a4b. `PdfOptionalContent`에서 AS 용도 조건을 화면 배율과 로케일에 적용하고 출력 이벤트별 상태를 계산한다. 배율 양 끝, 언어 일치 우선순위, 복합 조건과 출력 상태를 검증한다.
   - [ ] P61-05-b. 색 공간 확장(Cal 계열, Lab, ICCBased의 대체, Indexed, Separation·DeviceN과 함수 유형 0·2·3·4), 패턴과 음영 1~7.
   - [ ] P61-05-c. 이미지와 인라인 이미지, 이미지 마스크·SMask, DCT(CMYK·YCCK·Decode 배열 포함), CCITTFax.
   - [ ] P61-05-d. JPX(JPEG 2000) 자체 디코더.
