@@ -1,10 +1,15 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.devtools.NetworkLog;
 import org.duckdns.hjow.swingwebpanel.devtools.NetworkLog.Record;
+import org.duckdns.hjow.swingwebpanel.download.DownloadControl;
+import org.duckdns.hjow.swingwebpanel.download.DownloadHandle;
+import org.duckdns.hjow.swingwebpanel.download.DownloadRequest;
+import org.duckdns.hjow.swingwebpanel.download.SwingDownloadHandler;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
@@ -16,6 +21,110 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 public final class NetworkDocumentIntegrationTest {
     /** Creates the suite. / 시험 모음을 만든다. */
     public NetworkDocumentIntegrationTest() {
+    }
+
+    /** Observes each web API, a worker and a real file transfer. / 각 웹 API와 워커, 실제 파일 전송을 관찰한다.
+     * @throws Exception if a request or download fails / 요청이나 다운로드가 실패하면 */
+    public void testWebRequestSourcesAndDownload() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        ResourceFetcher fetcher = new ResourceFetcher(null, FetchLimits.DEFAULT, null);
+        CookieStore cookies = new CookieStore();
+        ParsingPageLoader loader = new ParsingPageLoader(new NetworkPageLoader(fetcher, cookies));
+        BrowserSession session = new BrowserSession(loader, null, cookies);
+        PageView view = new PageView(session, new ViewMetrics(), new PageView.Host() {
+            /** Accepts asynchronous view updates. / 비동기 뷰 갱신을 받는다. */
+            public void viewChanged() {
+            }
+        }, fetcher, cookies);
+        final File folder = File.createTempFile("swp-network-log-", ".dir");
+        Check.isTrue(folder.delete() && folder.mkdir(), "create a download-only test directory");
+        SwingDownloadHandler downloads = new SwingDownloadHandler(null, fetcher, cookies, null) {
+            /** Lets the test run a real transfer without a dialog. / 시험에서 대화상자 없이 실제 전송을 실행하게 한다.
+             * @return false / false */
+            protected boolean isHeadless() {
+                return false;
+            }
+
+            /** Uses the test directory as the destination. / 시험 디렉터리를 저장 위치로 사용한다.
+             * @return temporary directory / 임시 디렉터리 */
+            protected File getDefaultDirectory() {
+                return folder;
+            }
+
+            /** Leaves the download task without a popup. / 팝업 없이 다운로드 작업을 실행한다.
+             * @param request download request / 다운로드 요청
+             * @param control transfer control / 전송 제어기
+             * @return null / null */
+            protected DownloadHandle createDownloadPopup(DownloadRequest request, DownloadControl control) {
+                return null;
+            }
+        };
+        NetworkLog log = new NetworkLog();
+        try {
+            String script = "<script>"
+                    + "fetch('/fetch');var xhr=new XMLHttpRequest();xhr.open('GET','/xhr');xhr.send();"
+                    + "var events=new EventSource('/events');events.onmessage=function(){events.close();};"
+                    + "var worker=new Worker('/worker.js');worker.onmessage=function(){worker.terminate();};"
+                    + "</script>";
+            server.routeFixed("/web", TestHttpServer.Response.html(script));
+            server.routeFixed("/fetch", TestHttpServer.Response.ok("text/plain", "fetch"));
+            server.routeFixed("/xhr", TestHttpServer.Response.ok("text/plain", "xhr"));
+            server.routeFixed("/events", TestHttpServer.Response.ok("text/event-stream", "data: hi\n\n"));
+            server.routeFixed("/worker.js", TestHttpServer.Response.ok("text/javascript", "importScripts('/import.js');postMessage('done');"));
+            server.routeFixed("/import.js", TestHttpServer.Response.ok("text/javascript", "var imported=true"));
+            server.routeFixed("/payload.zip", new TestHttpServer.Response(200).bytes("application/zip", new byte[] {1, 2, 3})
+                    .header("Content-Disposition", "attachment; filename=payload.zip"));
+            server.start();
+            fetcher.setRequestObserver(log);
+            loader.bindScripts(session, fetcher, cookies, view);
+            session.setDownloadHandler(downloads);
+            session.setPage(server.url("/web"));
+            TestSupport.waitForPage(session, server.url("/web"));
+            String[][] requests = {{"/fetch", "FETCH"}, {"/xhr", "XHR"}, {"/events", "EVENT_SOURCE"},
+                    {"/worker.js", "WORKER_SCRIPT"}, {"/import.js", "WORKER_IMPORT"}};
+            // 문서가 시작한 모든 호출 유형을 별개의 HTTP 응답으로 확인한다.
+            for (String[] expected : requests) {
+                Record record = awaitRecord(log, server.url(expected[0]), expected[1]);
+                Check.equal(server.url("/web"), record.document.url, "request belongs to the creating document");
+                Check.equal(200, record.result.status, "the loopback server handled the request");
+            }
+            session.setPage(server.url("/payload.zip"));
+            Record download = awaitRecord(log, server.url("/payload.zip"), "DOWNLOAD");
+            Check.equal(3L, download.result.decodedLength, "the downloader read the complete body");
+            Check.isTrue(downloads.awaitIdle(5000), "download worker finalized the target");
+            Check.equal(3L, new File(folder, "payload.zip").length(), "the received file was saved");
+        } finally {
+            fetcher.setRequestObserver(null);
+            log.close();
+            downloads.dispose();
+            downloads.awaitIdle(5000);
+            view.dispose();
+            session.dispose();
+            server.stop();
+            new File(folder, "payload.zip").delete();
+            folder.delete();
+        }
+    }
+
+    /** Waits for one completed request of the specified type. / 지정한 유형의 요청 하나가 완료되기를 기다린다.
+     * @param log diagnostic model / 진단 모델
+     * @param address request URL / 요청 URL
+     * @param type initiating API or request purpose / 요청을 시작한 API 또는 요청 목적
+     * @return completed record / 완료 기록
+     * @throws InterruptedException if interrupted / 인터럽트되면 */
+    private static Record awaitRecord(NetworkLog log, String address, String type) throws InterruptedException {
+        long end = System.currentTimeMillis() + 10000;
+        // 전송 스레드가 결과를 보낼 때까지 최근 기록을 다시 읽는다.
+        do {
+            // 같은 주소라도 탐색 시도와 다운로드처럼 종류가 다른 행이 함께 있을 수 있다.
+            for (Record candidate : atAddress(log.snapshot(), address)) {
+                if (type.equals(candidate.type)) {
+                    return candidate;
+                }
+            }
+            Thread.sleep(10);
+        } while (System.currentTimeMillis() < end);
+        throw new AssertionError("No completed " + type + " request for " + address);
     }
 
     /** Differentiates identical script URLs in two same-origin frame contexts. / 같은 오리진의 두 프레임에서 동일한 스크립트 URL을 구분한다.

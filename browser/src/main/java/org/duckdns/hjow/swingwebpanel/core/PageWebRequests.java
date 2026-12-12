@@ -524,6 +524,8 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                     : (noCors ? RequestPurpose.OTHER : RequestPurpose.XHR);
             ResourceRequest rr = new ResourceRequest(url).setMethod(request.getMethod()).setUserAgent(context.userAgent).setExtraHeaders(extra)
                     .setCookies(cookies).setCancelToken(token).setInitiator(initiator)
+                    .setRequestDocument(context.requestDocument)
+                    .setRequestSource(request.getApi() == null ? null : request.getApi().name())
                     .setBlobUrlEntry(blob)
                     .setContentSecurityPolicy(policy)
                     .setCspViolationListener(violations)

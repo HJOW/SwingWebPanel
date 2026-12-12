@@ -4,6 +4,7 @@ import org.duckdns.hjow.swingwebpanel.core.DownloadRequiredException;
 import org.duckdns.hjow.swingwebpanel.core.NavigationRequest;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
+import org.duckdns.hjow.swingwebpanel.net.RequestDocument;
 
 /**
  * Everything a download needs to know: where to fetch it, how to ask for it (the user agent and extra headers of the component that found
@@ -14,6 +15,8 @@ import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
  * Content-Disposition), 그리고 그로부터 정한 안전한 파일 이름. 불변이며 팝업 구현과 전송 스레드에 넘길 수 있다.
  */
 public final class DownloadRequest {
+    /** Document information when the request came from browser content. / 브라우저 콘텐츠에서 시작한 경우의 문서 정보. */
+    private RequestDocument document;
 
     /** Final address to fetch. 가져올 최종 주소. */
     private final String url;
@@ -94,6 +97,7 @@ public final class DownloadRequest {
         DownloadRequest r = new DownloadRequest(finalUrl, download.getUrl(), download.getMimeType(), download.getContentDisposition(), download.getLength(),
                 navigation == null ? null : navigation.getUserAgent(), navigation == null ? null : navigation.getHeaders());
         r.blobUrlEntry = navigation == null ? null : navigation.getBlobUrlEntry();
+        r.document = navigation == null ? null : navigation.requestDocument(navigation.getUrl());
         // 폼 제출(POST)의 응답이면 저장할 때 같은 데이터로 다시 요청해야 한다.
         if (navigation != null && navigation.getPost() != null && navigation.getPost().isResendable()) {
             r.postBody = navigation.getPost().getBody();
@@ -106,6 +110,12 @@ public final class DownloadRequest {
     /** Returns the captured object for a local download, if any. / 로컬 다운로드를 위해 확보한 객체를 반환한다. 없으면 null. */
     BlobUrlStore.Entry getBlobUrlEntry() {
         return blobUrlEntry;
+    }
+
+    /** Returns the document associated with a browser download. / 브라우저의 다운로드에 연결된 문서를 반환한다.
+     * @return document metadata or null / 문서 메타데이터 또는 null */
+    RequestDocument getDocument() {
+        return document;
     }
 
     /**

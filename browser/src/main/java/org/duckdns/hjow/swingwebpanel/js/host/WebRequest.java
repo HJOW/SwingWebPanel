@@ -20,6 +20,18 @@ import org.duckdns.hjow.swingwebpanel.net.RequestBody;
  * 채우는 단순 값 보관 객체이며 그 뒤에는 바꾸지 않는다.
  */
 public final class WebRequest {
+    /** Public web API that issued a request, when applicable. / 요청을 보낸 공개 웹 API. 해당하는 경우에만 있다. */
+    public enum Api {
+        /** The Fetch API. / Fetch API 호출. */
+        FETCH,
+        /** XMLHttpRequest. / XMLHttpRequest 호출. */
+        XHR,
+        /** An EventSource stream. / EventSource 스트림. */
+        EVENT_SOURCE
+    }
+
+    /** Web API responsible for this request or null. / 이 요청을 시작한 웹 API 또는 null. */
+    private Api api;
 
     /** Preload consumers distinguished by the Fetch destination. / Fetch 목적에 따라 구분하는 선행 응답 소비자. */
     public enum PreloadDestination {
@@ -117,6 +129,20 @@ public final class WebRequest {
             throw new IllegalArgumentException("url must not be null");
         }
         this.url = url;
+    }
+
+    /** Sets the initiating web API for diagnostics. / 진단에 사용할 웹 API를 지정한다.
+     * @param value initiating API, or null / 요청을 시작한 API 또는 null
+     * @return this request / 이 요청 */
+    public WebRequest setApi(Api value) {
+        api = value;
+        return this;
+    }
+
+    /** Returns the initiating web API, if applicable. / 해당하는 경우 요청을 시작한 웹 API를 반환한다.
+     * @return API or null / API 또는 null */
+    public Api getApi() {
+        return api;
     }
 
     /**

@@ -479,7 +479,8 @@ final class EventSourceApi {
             return;
         }
         WebRequest req = new WebRequest(s.url).setMode(WebRequest.MODE_CORS)
-                .setCredentials(s.withCredentials ? WebRequest.CREDENTIALS_INCLUDE : WebRequest.CREDENTIALS_SAME_ORIGIN).setCache("no-store");
+                .setCredentials(s.withCredentials ? WebRequest.CREDENTIALS_INCLUDE : WebRequest.CREDENTIALS_SAME_ORIGIN).setCache("no-store")
+                .setApi(WebRequest.Api.EVENT_SOURCE);
         req.addHeader("Accept", "text/event-stream");
         // 이벤트 ID 를 본 적이 있으면 UTF-8 바이트를 담은 Last-Event-ID 헤더로 알린다.
         if (s.lastEventId.length() > 0) {

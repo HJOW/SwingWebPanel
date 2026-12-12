@@ -329,7 +329,7 @@ final class Xhr extends XhrEventTarget {
             return;
         }
         WebRequest req = new WebRequest(url).setMethod(method).setMode(WebRequest.MODE_CORS)
-                .setCredentials(withCredentials ? WebRequest.CREDENTIALS_INCLUDE : WebRequest.CREDENTIALS_SAME_ORIGIN);
+                .setCredentials(withCredentials ? WebRequest.CREDENTIALS_INCLUDE : WebRequest.CREDENTIALS_SAME_ORIGIN).setApi(WebRequest.Api.XHR);
         // 작성자 헤더를 요청에 옮긴다(Content-Type 은 본문과 함께 넘긴다).
         String contentType = null;
         for (String[] h : author.values()) {

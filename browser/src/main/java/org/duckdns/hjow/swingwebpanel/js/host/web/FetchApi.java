@@ -1296,7 +1296,7 @@ final class FetchApi {
      */
     private WebRequest toWebRequest(RequestObject r) {
         WebRequest w = new WebRequest(r.url).setMethod(r.method).setCredentials(r.credentials).setMode(r.mode).setCache(r.cache)
-                .setRedirect(r.redirect).setReferrerPolicy(r.referrerPolicy);
+                .setRedirect(r.redirect).setReferrerPolicy(r.referrerPolicy).setApi(WebRequest.Api.FETCH);
         w.setPreloadDestination(WebRequest.PreloadDestination.FETCH).setIntegrity(r.integrity);
         w.setReferrer("no-referrer".equals(r.referrer) ? WebRequest.REFERRER_NONE : "client".equals(r.referrer) ? WebRequest.REFERRER_CLIENT : r.referrer);
         Map<String, String[]> combined = new LinkedHashMap<String, String[]>();

@@ -44,6 +44,8 @@ public final class NetworkLog implements RequestObserver {
         public final String url;
         /** Request class and policy purpose. / 요청 유형과 정책 목적. */
         public final RequestPurpose purpose;
+        /** Initiating API, falling back to the request purpose. / 시작한 API. 없으면 요청 목적. */
+        public final String type;
         /** Initiating origin, if known. / 시작 오리진. 알 수 없으면 빈 문자열. */
         public final String origin;
         /** Referring document or resource, if supplied. / 제공된 참조 문서나 리소스의 주소. */
@@ -65,6 +67,8 @@ public final class NetworkLog implements RequestObserver {
             method = clip(request.getMethod(), MAX_TEXT);
             url = displayAddress(request.getUrl());
             purpose = request.getPurpose();
+            String source = request.getRequestSource();
+            type = source == null ? purpose.name() : clip(source, MAX_HEADER_VALUE);
             Origin initiator = request.getInitiator();
             origin = initiator == null ? "" : clip(initiator.serialize(), MAX_TEXT);
             referrer = displayAddress(request.getReferrer());
@@ -85,6 +89,7 @@ public final class NetworkLog implements RequestObserver {
             method = request.method;
             url = request.url;
             purpose = request.purpose;
+            type = request.type;
             origin = request.origin;
             referrer = request.referrer;
             document = request.document;

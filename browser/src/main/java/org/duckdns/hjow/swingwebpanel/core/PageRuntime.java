@@ -1616,6 +1616,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
             throws IOException {
         ResourceRequest request = scriptRequest(url, referrer, options.getReferrerPolicy(), options.getPolicy(), entry, options.getWorkerViolations())
                 .setPurpose(entry ? RequestPurpose.WORKER_SCRIPT : RequestPurpose.SCRIPT).setEmbedderPolicy(embedder)
+                .setRequestSource(entry ? null : "WORKER_IMPORT")
                 .setSameOriginCredentialsOnly(true);
         return readClassicScript(request, false);
     }
@@ -1790,6 +1791,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         ResourceRequest request = scriptRequest(url, referrer, options.getReferrerPolicy(), options.getPolicy(), reportToDocument,
                 options.getWorkerViolations())
                 .setPurpose(workerEntry ? RequestPurpose.WORKER_MODULE : RequestPurpose.MODULE)
+                .setRequestSource(workerEntry || reportToDocument ? null : "WORKER_IMPORT")
                 .setSendCredentials(credentials != Credentials.OMIT).setSameOriginCredentialsOnly(credentials == Credentials.SAME_ORIGIN)
                 .setIntegrity(integrity).setCspMetadata(options.getNonce(), options.isParserInserted());
         ResourceResponse response = workerEntry || !reportToDocument ? null : presentation.consumePreload(request);

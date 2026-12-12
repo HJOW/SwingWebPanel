@@ -262,7 +262,7 @@ public final class NavigationRequest {
     /** Describes the resource's document without preserving the frame object. / 프레임 객체를 보관하지 않고 리소스의 문서를 나타낸다.
      * @param address requested or committed address for the document / 문서의 요청 또는 확정 주소
      * @return document metadata / 문서 메타데이터 */
-    RequestDocument requestDocument(String address) {
+    public RequestDocument requestDocument(String address) {
         return new RequestDocument(id, frame == null ? 0 : frame.frameNumber, frameNavigation, address);
     }
 

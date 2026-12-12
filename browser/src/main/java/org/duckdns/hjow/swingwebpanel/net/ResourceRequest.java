@@ -141,6 +141,9 @@ public final class ResourceRequest {
 
     /** Document identity for optional diagnostics. / 선택적 진단을 위한 문서 식별자. */
     private RequestDocument requestDocument;
+
+    /** Optional source label distinguishing uses of shared transport. / 공용 전송의 용도를 구분하는 선택적 출처 이름. */
+    private String requestSource;
     /** Redirect-aware referrer policy, null for the legacy behavior. / 리디렉션 참조 정책. 기존 동작이면 null. */
     private String referrerPolicy;
     /**
@@ -264,6 +267,7 @@ public final class ResourceRequest {
         c.cancelToken = cancelToken;
         c.referrer = referrer;
         c.requestDocument = requestDocument;
+        c.requestSource = requestSource;
         c.referrerPolicy = referrerPolicy;
         c.initiator = initiator;
         c.progressListener = progressListener;
@@ -721,6 +725,20 @@ public final class ResourceRequest {
      * @return this request / 이 요청 */
     public ResourceRequest setRequestDocument(RequestDocument document) {
         requestDocument = document;
+        return this;
+    }
+
+    /** Returns the source label when a request has more than one potential initiator type. / 여러 시작자 종류의 요청이면 출처 이름을 돌려준다.
+     * @return source label or null / 출처 이름 또는 null */
+    public String getRequestSource() {
+        return requestSource;
+    }
+
+    /** Sets the source label used by diagnostics without changing request policy. / 요청 정책을 바꾸지 않고 진단에 사용할 출처 이름을 설정한다.
+     * @param value optional source label / 선택적 출처 이름
+     * @return this request / 이 요청 */
+    public ResourceRequest setRequestSource(String value) {
+        requestSource = value;
         return this;
     }
 

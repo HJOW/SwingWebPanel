@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P60-02-b1 웹 요청과 다운로드의 종류 (2026-12-13) ===
+현재 작업 번호: P60-02-b1 완료.
+완료한 내용: Fetch·XHR·EventSource, 워커 진입과 하위 스크립트, 다운로드의 호출 유형과 문서 정보를 기록한다.
+변경 파일: WebRequest와 세 호스트 호출 진입점, ResourceRequest·NetworkLog, PageWebRequests·PageRuntime·NavigationRequest, DownloadRequest·DownloadTask, NetworkDocumentIntegrationTest, AGENTS.md·진행 문서.
+검증 결과: Java 6u45에서 실제 루프백 문서가 시작한 호출 다섯 종류와 첨부 다운로드의 전송·파일 저장을 확인했다. 네트워크 기록·스케줄러·웹 API·다운로드 집중 회귀 55건 통과.
+미해결 사항: 103과 사전 요청, 응답 미리보기 및 개발자 도구 화면.
+다음 작업 번호: P60-02-b2.
+
 === P60-02-a2b 문서와 프레임의 요청 기록 (2026-12-13) ===
 현재 작업 번호: P60-02-a2b, P60-02-a2 및 P60-02-a 완료.
 완료한 내용: 탐색 시점의 문서 주소와 최상위 탐색·프레임·프레임 내부 탐색 번호를 문서 및 해당 하위 요청에 전달한다.
@@ -6107,6 +6115,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P60-02-b1 웹 API와 다운로드 요청
+
+- 한 문서가 Fetch·XHR·EventSource, 워커와 워커의 `importScripts`를 실행하는 경우 각각 별개의 기록을 만들었다. 공통 다운로드 관리자가 HTTP 첨부 응답을 저장하는 경우에는 다운로드 행이 추가된다. Java 6u45에서 55건이 통과했다(`build/p60-devtools/b1-regression.log`).
 
 ### 2026-12-13 · P60-02-a2b 요청과 문서·프레임의 연결
 
