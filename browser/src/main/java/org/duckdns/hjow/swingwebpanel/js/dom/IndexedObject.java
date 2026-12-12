@@ -11,14 +11,14 @@ import org.duckdns.hjow.swingwebpanel.js.PropertyKeys;
 /**
  * A wrapper for list-like host objects (<code>NodeList</code>, <code>HTMLCollection</code>, <code>NamedNodeMap</code>,
  * <code>DOMTokenList</code>): integer keys read the live list, an optional named lookup serves keys such as element ids, and everything else
- * is an ordinary property (including the prototype's <code>length</code> and <code>item</code>). Indexed properties are read-only, enumerable
- * and configurable as WebIDL requires; writes and deletes of them are ignored.
+ * is an ordinary property (including the prototype's <code>length</code> and <code>item</code>). Indexed properties are enumerable, configurable
+ * and read-only by default. Collections with an indexed setter can provide their own writes.
  * <p>
  * 목록 형태의 호스트 객체(<code>NodeList</code>, <code>HTMLCollection</code>, <code>NamedNodeMap</code>, <code>DOMTokenList</code>)의 래퍼:
  * 정수 키는 살아 있는 목록을 읽고, 선택적인 이름 조회가 요소 id 같은 키를 처리하며, 나머지는 일반 프로퍼티(프로토타입의 <code>length</code> 와
- * <code>item</code> 포함)이다. 인덱스 프로퍼티는 WebIDL 요구대로 읽기 전용, 열거 가능, 설정 가능이며 쓰기와 삭제는 무시한다.
+ * <code>item</code> 포함)이다. 인덱스 프로퍼티는 열거·설정 가능하고 기본으로 읽기 전용이다. 인덱스 setter가 있는 컬렉션은 쓰기 동작을 제공할 수 있다.
  */
-public final class IndexedObject extends HostObject {
+public class IndexedObject extends HostObject {
 
     /**
      * How to read the items of one kind of list.
@@ -108,16 +108,36 @@ public final class IndexedObject extends HostObject {
     public Property getOwnPropertySlot(Object key) {
         int i = indexOf(key);
         if (i >= 0) {
-            return Property.data(getBridge().toJs(source.item(getTarget(), i)), false, true, true);
+            return Property.data(getBridge().toJs(source.item(getTarget(), i)), indexedWritable(), true, true);
         }
         Property own = super.getOwnPropertySlot(key);
-        if (own == null && key instanceof String && PropertyKeys.arrayIndex((String) key) < 0) {
-            Object named = source.named(getTarget(), (String) key);
+        if (own == null && key instanceof String && PropertyKeys.arrayIndex((String) key) < 0 && exposesName((String) key)) {
+            Object named = namedItem((String) key);
             if (named != null) {
                 return Property.data(getBridge().toJs(named), false, false, true);
             }
         }
         return own;
+    }
+
+    /** Tells whether indexed properties are writable. / 인덱스 프로퍼티가 쓰기 가능한지 알려 준다.
+     * @return whether this collection has an indexed setter / 인덱스 setter가 있으면 true */
+    protected boolean indexedWritable() {
+        return false;
+    }
+
+    /** Returns the collection's named item, regardless of property visibility. / 프로퍼티 가시성에 관계없이 컬렉션의 이름으로 항목을 찾는다.
+     * @param name the collection name / 컬렉션 조회 이름
+     * @return the named item or null / 항목 또는 null */
+    protected final Object namedItem(String name) {
+        return source.named(getTarget(), name);
+    }
+
+    /** Tells whether a name can be exposed as a property. / 이름을 프로퍼티로 노출할 수 있는지 알려 준다.
+     * @param name the property name / 프로퍼티 이름
+     * @return whether the name can be exposed / 노출할 수 있으면 true */
+    protected boolean exposesName(String name) {
+        return true;
     }
 
     /**
@@ -144,7 +164,7 @@ public final class IndexedObject extends HostObject {
      * @return false if refused / 거부되면 false
      */
     public boolean set(Object key, JsValue value, JsValue receiver) {
-        if (indexOf(key) >= 0) {
+        if (indexOf(key) >= 0 && !indexedWritable()) {
             return false;
         }
         return super.set(key, value, receiver);

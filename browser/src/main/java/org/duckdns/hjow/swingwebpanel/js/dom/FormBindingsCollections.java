@@ -103,10 +103,10 @@ final class FormBindingsCollections {
     static void install(final DomBridge bridge) {
         bridge.defineInterface("HTMLFormControlsCollection", "HTMLCollection", FormElementList.class, new String[] { "a:length", "m:item(int)",
             "m:namedItem(String)" });
-        bridge.setIndexed("HTMLFormControlsCollection", new ListSource());
+        wrapCollection(bridge, "HTMLFormControlsCollection", new ListSource());
         DomBridge.InterfaceInfo options = bridge.defineInterface("HTMLOptionsCollection", "HTMLCollection", HtmlOptionsCollection.class,
             new String[] { "a:length=", "a:selectedIndex=", "m:remove(int)" });
-        bridge.setIndexed("HTMLOptionsCollection", bridge.getInterface("HTMLCollection").indexed);
+        wrapCollection(bridge, "HTMLOptionsCollection", bridge.getInterface("HTMLCollection").indexed);
         FormBindingsMembers.installOptionsAdd(bridge, options);
         bridge.defineInterface("RadioNodeList", "NodeList", RadioNodeList.class, new String[] { "a:length", "m:item(int)", "a:value=" });
         bridge.setIndexed("RadioNodeList", new ListSource());
@@ -174,6 +174,23 @@ final class FormBindingsCollections {
                 return e == null ? Js.NULL : FormBindings.fileObject(bridge, e);
             }
         }), true, true, true);
+    }
+
+    /** Installs the callable wrapper for a collection. / 컬렉션에 호출 가능한 래퍼를 연결한다.
+     * @param bridge the bridge / 브리지
+     * @param name the collection interface / 컬렉션 인터페이스
+     * @param reader the source of index and name lookups / 인덱스와 이름 조회 공급자 */
+    private static void wrapCollection(DomBridge bridge, String name, final IndexedObject.Source reader) {
+        bridge.setFactory(name, new DomBridge.Factory() {
+            /** Wraps a particular collection. / 해당 컬렉션을 래핑한다.
+             * @param owner the owning bridge / 소유하는 브리지
+             * @param proto the prototype / 프로토타입
+             * @param target the collection / 컬렉션
+             * @return the callable wrapper / 호출 가능한 래퍼 */
+            public HostObject create(DomBridge owner, JsObject proto, Object target) {
+                return new FormCollectionObject(owner, proto, target, reader);
+            }
+        });
     }
 
     /**

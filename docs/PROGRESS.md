@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P43-02 옵션 인덱스와 레거시 호출 (2026-12-12) ===
+현재 작업 번호: P43-02 완료.
+완료한 내용: select.options의 쓰기 가능한 인덱스와 폼·옵션 컬렉션의 이름 직접 호출을 연결했다. 큰 인덱스가 기존 한도보다 많은 옵션 생성을 요구하면 DOM을 변경하기 전에 IndexSizeError를 반환한다.
+변경 파일: HtmlOptionsCollection, FormBindingsCollections, IndexedObject, FormCollectionObject, FormBindingTest, AGENTS.md 및 이 문서.
+검증 결과: JRE 6u45 폼 바인딩·select·선택 UI와 레거시 메뉴 시험 53건 통과. 이름 충돌, 교체·누락 위치 채우기·null 삭제, 수신자와 기술자, 잘못된 값과 매우 큰 인덱스를 검증했다.
+미해결 사항: P43-03 전체 회귀. P42 전체 회귀가 실행 중이며 실제 OS 입력기 재검증이 남아 있다.
+다음 작업 번호: P43-03.
+
 === P43-01 옵션 컬렉션 프로토타입 (2026-12-12) ===
 현재 작업 번호: P43-01 완료.
 완료한 내용: HTMLOptionsCollection을 실제 HTMLCollection에 연결했다. HTMLCollection의 item과 namedItem을 상속하고 id 또는 name이 일치하는 첫 option을 트리 순서로 반환한다.

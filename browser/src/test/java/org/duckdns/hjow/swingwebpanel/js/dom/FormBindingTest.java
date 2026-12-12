@@ -214,6 +214,27 @@ public class FormBindingTest {
                 "the first named option wins in every entry point and length remains writable");
     }
 
+    /** Verifies legacy calls through names and indexed options writes and their descriptors.
+     * 레거시 이름 호출과 인덱스 option 대입 및 프로퍼티 기술자를 확인한다. */
+    public void testCallableFormCollectionsAndIndexedOptions() {
+        DomTestEnv e = env();
+        Check.equal("true,o1,2,3,true", e.eval("var select = document.getElementById('s'); var options = select.options;"
+                + "var controls = select.form.elements; options[0].id = 'length'; options[0].setAttribute('name', 'o1');"
+                + "[options('length') === options[0], options('o1').getAttribute('name'), controls('g').length, options.length,"
+                + "options('absent') === null].join(',')"), "legacy calls resolve names without shadowing a prototype member");
+        Check.equal("true,new,5,true,final", e.eval("var replacement = new Option('Replacement','new',false,true); options[1] = replacement;"
+                + "var added = new Option('Final','final'); options[5] = added; var padded = options[3].value === '' && options[4].value === '';"
+                + "options[2] = null; [options[1] === replacement,select.value,options.length,padded,options[4].value].join(',')"),
+                "index writes replace, append with padding or remove an option");
+        Check.equal("true,false,ordinary,true", e.eval("var descendant = Object.create(options); descendant[0] = 'ordinary';"
+                + "[Object.getOwnPropertyDescriptor(options,'0').writable,Object.getOwnPropertyDescriptor(controls,'0').writable,"
+                + "descendant[0],options[0] === options('length')].join(',')"), "only an assignment to the options object edits its select");
+        Check.equal("TypeError,IndexSizeError,TypeError,5", e.eval("var errors = []; try { options[0] = document.createElement('div'); }"
+                + "catch (e) { errors.push(e.name); } try { options[4294967294] = new Option('far'); } catch (e) { errors.push(e.name); }"
+                + "try { controls(); } catch (e) { errors.push(e.name); } options[4294967294] = null; errors.push(options.length); errors.join(',')"),
+                "invalid assignments and calls preserve the existing options");
+    }
+
     /**
      * The value and checkedness IDL attributes follow the state of the control; the content attributes only provide defaults.
      * <p>

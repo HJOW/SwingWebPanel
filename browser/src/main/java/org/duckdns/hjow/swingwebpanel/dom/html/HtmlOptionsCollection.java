@@ -94,8 +94,11 @@ public final class HtmlOptionsCollection extends ElementCollection {
         }
         int n = select.getLength();
         if (index >= n) {
-            // 모자란 위치는 빈 option 으로 채우고 새 option 을 끝에 붙인다.
-            for (int i = n; i < index && i < n + 100000; i++) {
+            if (index - n > 100000) {
+                throw DomException.indexSize("Option index requires too many empty options");
+            }
+            // 모자란 위치는 빈 option으로 채우고 새 option을 끝에 붙인다.
+            for (int i = n; i < index; i++) {
                 select.appendChild(select.document().createElement("option"));
             }
             select.appendChild(option);
