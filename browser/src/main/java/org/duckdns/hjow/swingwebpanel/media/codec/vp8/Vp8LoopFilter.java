@@ -50,12 +50,13 @@ final class Vp8LoopFilter {
      * 프레임 전체를 필터링한다.
      *
      * @param f         the reconstructed frame, changed in place / 복원된 프레임(그 자리에서 바뀜)
+     * @param key       true for a key frame, which selects lower high-variance thresholds / 키 프레임이면 true. 높은 경계 분산의 임계값을 낮춘다.
      * @param simple    true for the simple filter / 단순 필터이면 true
      * @param sharpness sharpness level 0..7 of the frame header / 프레임 헤더의 선명도 0..7
      * @param levels    filter level 0..63 of every macroblock (raster order); 0 skips the macroblock / 매크로블록별 필터 수준 0..63(래스터 순서). 0 이면 건너뜀
      * @param inner     for every macroblock whether the edges between its subblocks are filtered / 매크로블록별로 서브블록 사이 경계를 필터링하는지 여부
      */
-    static void filterFrame(Vp8Frame f, boolean simple, int sharpness, int[] levels, boolean[] inner) {
+    static void filterFrame(Vp8Frame f, boolean key, boolean simple, int sharpness, int[] levels, boolean[] inner) {
         // 매크로블록을 래스터 순서로 처리한다.
         for (int mby = 0; mby < f.mbRows; mby++) {
             if (Thread.currentThread().isInterrupted()) {
@@ -79,6 +80,9 @@ final class Vp8LoopFilter {
                     interior = 1;
                 }
                 int hev = level >= 40 ? 2 : (level >= 15 ? 1 : 0);
+                if (!key && level >= 20) {
+                    hev++;
+                }
                 if (simple) {
                     filterMbSimple(f, mbx, mby, level, interior, inner[mb]);
                 } else {

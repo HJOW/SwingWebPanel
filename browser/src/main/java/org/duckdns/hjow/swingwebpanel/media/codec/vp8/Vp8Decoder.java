@@ -255,6 +255,168 @@ public final class Vp8Decoder {
         return new Vp8Decoder().run(data, off, len, limits);
     }
 
+    /** Reconstructs an interframe from supplied macroblock modes and reference samples. / 전달받은 매크로블록 모드와 참조 표본으로 인터 프레임을 복원한다. */
+    public static final class Picture {
+        /** Shared coefficient and intra reconstruction logic. / 공용 계수 및 인트라 복원 로직. */
+        private final Vp8Decoder decoder = new Vp8Decoder();
+        /** Frame being reconstructed. / 복원 중인 프레임. */
+        private final Vp8Frame frame;
+        /** Coefficient contexts from the previous macroblock row. / 이전 매크로블록 행의 계수 문맥. */
+        private final int[] top;
+        /** Coefficient contexts from the left macroblock. / 왼쪽 매크로블록의 계수 문맥. */
+        private final int[] left = new int[9];
+        /** Dequantized coefficients for one macroblock. / 매크로블록 하나의 역양자화 계수. */
+        private final int[] coefficients = new int[25 * 16];
+        /** Output of the inverse Y2 transform. / Y2 역변환 출력. */
+        private final int[] y2 = new int[16];
+        /** Scratch samples from above for intra prediction. / 인트라 예측의 위쪽 작업 표본. */
+        private final int[] above = new int[8];
+        /** Scratch samples from the left for intra prediction. / 인트라 예측의 왼쪽 작업 표본. */
+        private final int[] leftSamples = new int[4];
+        /** Scratch intra prediction block. / 인트라 예측 작업 블록. */
+        private final int[] predicted = new int[16];
+        /** Per-block filter strengths in raster order. / 래스터 순서의 블록별 필터 강도. */
+        private final int[] levels;
+        /** Whether to filter inner edges of each macroblock. / 매크로블록별 내부 경계를 필터링할지 여부. */
+        private final boolean[] inner;
+        /** Next macroblock index in raster order. / 래스터 순서의 다음 매크로블록 색인. */
+        private int index;
+        /** True after the picture has been filtered and returned. / 화면을 필터링해 반환한 뒤에는 true. */
+        private boolean finished;
+
+        /** Creates bounded reconstruction state from a parsed interframe header. / 해석한 인터 프레임 헤더로 범위를 제한한 복원 상태를 만든다.
+         * @param width picture width / 화면 너비
+         * @param height picture height / 화면 높이
+         * @param limits decode allocation limits / 복호 할당 한도
+         * @param quantizers base quantizer and five offsets / 기본 양자화 색인과 변화량 다섯 개
+         * @param segmentQuantizers four segment quantization values, or null when disabled / 세그먼트별 양자화 값 네 개. 미사용 시 null
+         * @param absolute true if segment values are absolute / 세그먼트 값이 절대값이면 true
+         * @param tokenProbabilities frame coefficient probabilities / 프레임 계수 확률
+         * @throws MediaException when dimensions exceed decode limits / 크기가 복호 한도를 넘으면 발생 */
+        public Picture(int width, int height, DecodeLimits limits, int[] quantizers, int[] segmentQuantizers, boolean absolute,
+                int[] tokenProbabilities) throws MediaException {
+            limits.checkImageSize(width, height);
+            frame = new Vp8Frame(width, height);
+            top = new int[frame.mbCols * 9];
+            levels = new int[frame.mbRows * frame.mbCols];
+            inner = new boolean[levels.length];
+            if (segmentQuantizers != null) {
+                decoder.segmentsEnabled = true;
+                decoder.segmentAbsolute = absolute;
+                System.arraycopy(segmentQuantizers, 0, decoder.segmentQuant, 0, decoder.segmentQuant.length);
+            }
+            System.arraycopy(tokenProbabilities, 0, decoder.probs, 0, decoder.probs.length);
+            decoder.initDequant(quantizers);
+        }
+
+        /** Reconstructs the next intra-predicted macroblock. / 다음 인트라 예측 매크로블록을 복원한다.
+         * @param reader selected token partition / 선택한 토큰 파티션
+         * @param segment segment index / 세그먼트 색인
+         * @param skip whether the bitstream supplies no coefficients / 비트스트림에 계수가 없으면 true
+         * @param filter loop filter strength / 루프 필터 강도
+         * @param luma luma prediction mode / 휘도 예측 모드
+         * @param chroma chroma prediction mode / 색차 예측 모드
+         * @param subblocks per-block prediction modes for B_PRED / B_PRED의 블록별 예측 모드
+         * @throws MediaException if the data is truncated or cancelled / 데이터가 잘렸거나 취소되면 발생 */
+        public void putIntra(Vp8BoolDecoder reader, int segment, boolean skip, int filter, int luma, int chroma, int[] subblocks)
+                throws MediaException {
+            int column = index % frame.mbCols;
+            int row = index / frame.mbCols;
+            boolean any = readCoefficients(reader, segment, skip, luma, column);
+            decoder.reconstruct(frame, column, row, luma, chroma, subblocks, !skip, coefficients, y2, above, leftSamples, predicted);
+            advance(filter, any || luma == Vp8ModeTables.B_PRED, column, row);
+        }
+
+        /** Reconstructs the next block from a packed Y, U, V reference prediction. / Y, U, V로 모은 참조 예측으로 다음 블록을 복원한다.
+         * @param reader selected token partition / 선택한 토큰 파티션
+         * @param segment segment index / 세그먼트 색인
+         * @param skip whether the bitstream supplies no coefficients / 비트스트림에 계수가 없으면 true
+         * @param filter loop filter strength / 루프 필터 강도
+         * @param split true if the mode uses independent luma block motion / 독립 휘도 블록 움직임을 쓰는 모드라면 true
+         * @param prediction 256 luma, 64 U and 64 V samples / 휘도 256개, U 64개, V 64개 표본
+         * @throws MediaException if the data is truncated or cancelled / 데이터가 잘렸거나 취소되면 발생 */
+        public void putInter(Vp8BoolDecoder reader, int segment, boolean skip, int filter, boolean split, byte[] prediction)
+                throws MediaException {
+            int column = index % frame.mbCols;
+            int row = index / frame.mbCols;
+            boolean any = readCoefficients(reader, segment, skip, split ? Vp8ModeTables.B_PRED : Vp8ModeTables.DC_PRED, column);
+            int yBase = frame.yIndex(column * 16, row * 16);
+            int uvBase = frame.uvIndex(column * 8, row * 8);
+            for (int r = 0; r < 16; r++) { // 휘도 예측을 화면의 행 간격에 맞춰 복사한다.
+                System.arraycopy(prediction, r * 16, frame.y, yBase + r * frame.yStride, 16);
+            }
+            for (int r = 0; r < 8; r++) { // 두 색차 평면을 서로 다른 예측 위치에서 복사한다.
+                System.arraycopy(prediction, 256 + r * 8, frame.u, uvBase + r * frame.uvStride, 8);
+                System.arraycopy(prediction, 320 + r * 8, frame.v, uvBase + r * frame.uvStride, 8);
+            }
+            if (!skip) {
+                addLumaResidual(frame, yBase, coefficients, y2, !split);
+                addChromaResidual(frame, uvBase, coefficients);
+            }
+            advance(filter, any || split, column, row);
+        }
+
+        /** Reads and validates coefficients for the next raster block. / 다음 래스터 블록의 계수를 읽고 검증한다.
+         * @param reader active token partition / 활성 토큰 파티션
+         * @param segment segment index / 세그먼트 색인
+         * @param skip residual skip flag / 잔차 생략 플래그
+         * @param mode luma transform mode / 휘도 변환 모드
+         * @param column macroblock column / 매크로블록 열
+         * @return true if any coefficients are coded / 부호화한 계수가 있으면 true
+         * @throws MediaException on damaged data or cancellation / 손상 데이터나 취소 시 발생 */
+        private boolean readCoefficients(Vp8BoolDecoder reader, int segment, boolean skip, int mode, int column) throws MediaException {
+            if (index == levels.length) {
+                throw new IllegalStateException("all VP8 macroblocks are already reconstructed");
+            }
+            if (column == 0) {
+                checkInterrupt();
+                java.util.Arrays.fill(left, 0);
+            }
+            // 생략한 내부 블록은 문맥만 초기화하며 토큰 파티션의 위치를 바꾸지 않는다.
+            if (skip) {
+                resetContext(mode, column, top, left);
+                return false;
+            }
+            java.util.Arrays.fill(coefficients, 0);
+            boolean any = decoder.decodeResiduals(reader, mode, segment, column, top, left, coefficients);
+            if (reader.isOverrun()) {
+                throw new MediaException(MediaException.Kind.CORRUPT, "truncated token partition of the VP8 frame");
+            }
+            return any;
+        }
+
+        /** Records filter metadata and prepares the optional next row. / 필터 자료를 기록하고 다음 행을 준비한다.
+         * @param filter filter strength / 필터 강도
+         * @param filterInner whether the block's inner edges are filtered / 블록의 내부 경계 필터링 여부
+         * @param column macroblock column / 매크로블록 열
+         * @param row macroblock row / 매크로블록 행 */
+        private void advance(int filter, boolean filterInner, int column, int row) {
+            levels[index] = filter;
+            inner[index++] = filterInner;
+            if (column == frame.mbCols - 1) {
+                extendRightOfRow(frame, row);
+            }
+        }
+
+        /** Applies the interframe loop filter and returns the completed picture. / 인터 프레임 루프 필터를 적용한 완성 화면을 반환한다.
+         * @param filter whether this header enables filtering / 헤더에서 필터링을 켜면 true
+         * @param simple whether the filter uses only luma / 휘도만 필터링하면 true
+         * @param sharpness filter sharpness / 필터 선명도
+         * @return completed planar reference picture / 완성한 평면 참조 화면
+         * @throws MediaException if filtering is interrupted / 필터링 중 중단되면 발생 */
+        public Vp8Frame finish(boolean filter, boolean simple, int sharpness) throws MediaException {
+            if (finished || index != levels.length) {
+                throw new IllegalStateException("VP8 picture is incomplete or already delivered");
+            }
+            if (filter) {
+                Vp8LoopFilter.filterFrame(frame, false, simple, sharpness, levels, inner);
+            }
+            checkInterrupt();
+            finished = true;
+            return frame;
+        }
+    }
+
     /**
      * Does the work of {@link #decode}.
      * <p>
@@ -311,7 +473,7 @@ public final class Vp8Decoder {
             throw new MediaException(MediaException.Kind.CORRUPT, "truncated first partition of the VP8 frame");
         }
         if (filterLevel != 0) {
-            Vp8LoopFilter.filterFrame(frame, simpleFilter, sharpness, levels, inner);
+            Vp8LoopFilter.filterFrame(frame, true, simpleFilter, sharpness, levels, inner);
             checkInterrupt();
         }
         return frame;
@@ -539,13 +701,18 @@ public final class Vp8Decoder {
                 inner[progress] = anyNz || yMode == Vp8ModeTables.B_PRED;
                 reconstruct(f, mbx, mby, yMode, uvMode, bm, !skip, coeffs, y2out, a, l, pred);
             }
-            // 다음 행의 위-오른쪽 예측에 쓰도록 맨 오른쪽 매크로블록 아래 행 오른쪽 4픽셀을 마지막 픽셀로 채운다.
-            int last = f.yIndex(mbCols * 16 - 1, mby * 16 + 15);
-            byte lastPixel = f.y[last];
-            // 오른쪽 4픽셀을 마지막 픽셀 값으로 채운다.
-            for (int i = 1; i <= 4; i++) {
-                f.y[last + i] = lastPixel;
-            }
+            extendRightOfRow(f, mby);
+        }
+    }
+
+    /** Replicates the last four samples needed above-right by the next macroblock row. / 다음 매크로블록 행의 위·오른쪽 예측에 필요한 표본을 네 개 복제한다.
+     * @param frame reconstructed frame / 복원한 프레임
+     * @param row completed macroblock row / 완료한 매크로블록 행 */
+    private static void extendRightOfRow(Vp8Frame frame, int row) {
+        int last = frame.yIndex(frame.mbCols * 16 - 1, row * 16 + 15);
+        byte pixel = frame.y[last];
+        for (int i = 1; i <= 4; i++) { // 오른쪽 여백 네 칸을 행의 마지막 값으로 채운다.
+            frame.y[last + i] = pixel;
         }
     }
 
@@ -821,15 +988,7 @@ public final class Vp8Decoder {
         } else {
             Vp8Predict.predictBlock(f.y, yBase, ys, 16, yMode, mby > 0, mbx > 0);
             if (hasResidual) {
-                Vp8Predict.inverseWalsh(coeffs, 24 * 16, y2out);
-                // Y2 변환 결과를 각 휘도 블록의 DC 계수로 넣는다.
-                for (int i = 0; i < 16; i++) {
-                    coeffs[i * 16] = y2out[i];
-                }
-                // 휘도 블록 16개의 잔차를 더한다.
-                for (int i = 0; i < 16; i++) {
-                    addResidual(coeffs, i * 16, f.y, yBase + (i >> 2) * 4 * ys + (i & 3) * 4, ys);
-                }
+                addLumaResidual(f, yBase, coeffs, y2out, true);
             }
         }
         int cs = f.uvStride;
@@ -837,12 +996,39 @@ public final class Vp8Decoder {
         Vp8Predict.predictBlock(f.u, uBase, cs, 8, uvMode, mby > 0, mbx > 0);
         Vp8Predict.predictBlock(f.v, uBase, cs, 8, uvMode, mby > 0, mbx > 0);
         if (hasResidual) {
-            // U 와 V 블록 4개씩의 잔차를 더한다.
-            for (int i = 0; i < 4; i++) {
-                int base = uBase + (i >> 1) * 4 * cs + (i & 1) * 4;
-                addResidual(coeffs, (16 + i) * 16, f.u, base, cs);
-                addResidual(coeffs, (20 + i) * 16, f.v, base, cs);
+            addChromaResidual(f, uBase, coeffs);
+        }
+    }
+
+    /** Adds the inverse transforms of a luma macroblock to its prediction. / 휘도 매크로블록의 역변환을 예측 표본에 더한다.
+     * @param frame frame storing samples / 표본을 담은 프레임
+     * @param base first sample of the macroblock / 매크로블록의 첫 표본 위치
+     * @param coeffs all macroblock coefficients / 매크로블록 전체 계수
+     * @param y2out scratch array receiving the Y2 transform / Y2 변환을 받는 작업 배열
+     * @param hasY2 whether one Y2 block supplies the DC coefficients / Y2 블록이 DC 계수를 제공하면 true */
+    private static void addLumaResidual(Vp8Frame frame, int base, int[] coeffs, int[] y2out, boolean hasY2) {
+        if (hasY2) {
+            Vp8Predict.inverseWalsh(coeffs, 24 * 16, y2out);
+            for (int i = 0; i < 16; i++) { // Y2 변환 결과를 각 블록의 DC 계수로 넣는다.
+                coeffs[i * 16] = y2out[i];
             }
+        }
+        int stride = frame.yStride;
+        for (int i = 0; i < 16; i++) { // 휘도 블록 16개의 잔차를 더한다.
+            addResidual(coeffs, i * 16, frame.y, base + (i >> 2) * 4 * stride + (i & 3) * 4, stride);
+        }
+    }
+
+    /** Adds the chroma inverse transforms to their predictions. / 색차 평면의 역변환 결과를 예측 표본에 더한다.
+     * @param frame frame storing samples / 표본을 담은 프레임
+     * @param base common starting point in the two chroma planes / 두 색차 평면의 공통 시작 위치
+     * @param coeffs all macroblock coefficients / 매크로블록 전체 계수 */
+    private static void addChromaResidual(Vp8Frame frame, int base, int[] coeffs) {
+        int stride = frame.uvStride;
+        for (int i = 0; i < 4; i++) { // U·V 평면의 같은 위치에서 잔차를 각각 더한다.
+            int block = base + (i >> 1) * 4 * stride + (i & 1) * 4;
+            addResidual(coeffs, (16 + i) * 16, frame.u, block, stride);
+            addResidual(coeffs, (20 + i) * 16, frame.v, block, stride);
         }
     }
 
