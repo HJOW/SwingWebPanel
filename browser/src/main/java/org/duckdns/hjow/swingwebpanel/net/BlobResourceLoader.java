@@ -46,9 +46,10 @@ final class BlobResourceLoader {
             return ResourceResponse.failure(url, FailureKind.BLOCKED_SCHEME, "blob URLs require GET");
         }
         BlobUrlStore.Entry entry = request.getBlobUrlEntry();
-        // 시작할 때 고정한 항목은 같은 저장소와 같은 주소에서만 사용할 수 있다.
-        if (!store.owns(entry, url)) {
-            entry = store.resolve(url, request.getBlobUrlScope(), request.getInitiator(), request.getPurpose() == RequestPurpose.DOCUMENT);
+        boolean navigation = request.getPurpose() == RequestPurpose.DOCUMENT;
+        // 최상위 탐색은 여는 창에서 이미 받아들인 항목도 사용할 수 있다. 하위 리소스는 기존 저장소를 계속 대조한다.
+        if (!(navigation ? BlobUrlStore.matches(entry, url) : store.owns(entry, url))) {
+            entry = store.resolve(url, request.getBlobUrlScope(), request.getInitiator(), navigation);
         }
         if (entry == null) {
             return ResourceResponse.failure(url, FailureKind.NOT_FOUND, "object URL is unavailable");

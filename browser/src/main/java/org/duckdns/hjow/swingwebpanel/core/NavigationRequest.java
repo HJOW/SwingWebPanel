@@ -133,6 +133,8 @@ public final class NavigationRequest {
 
     /** Active container origins captured before a frame navigation is queued. / 프레임 탐색을 예약하기 전에 복사한 활성 컨테이너 오리진. */
     private List<Origin> frameAncestors = Collections.emptyList();
+    /** Container policy captured when this frame navigation was submitted. / 프레임 탐색 제출 시 확보한 컨테이너 정책. */
+    private ContentSecurityPolicy frameSourcePolicy;
 
     /** Object URL entry accepted before the previous document could be unloaded. / 이전 문서가 언로드되기 전에 받아들인 객체 URL 항목. */
     private BlobUrlStore.Entry blobUrlEntry;
@@ -205,7 +207,14 @@ public final class NavigationRequest {
     NavigationRequest withFrame(FrameContext value) {
         this.frame = value;
         this.frameAncestors = Collections.unmodifiableList(value.owner.ancestorOrigins());
+        this.frameSourcePolicy = value.owner.presentation.contentSecurityPolicy();
         return this;
+    }
+
+    /** Returns the container's CSP for the frame fetch. / 프레임을 가져올 때 사용하는 컨테이너 CSP를 반환한다.
+     * @return captured container policy or null / 확보한 컨테이너 정책 또는 null */
+    ContentSecurityPolicy getFrameSourcePolicy() {
+        return frameSourcePolicy;
     }
 
     /** Returns the captured origins, empty for a top-level navigation.

@@ -298,7 +298,7 @@ final class FrameContext implements BrowsingContext {
         String url = source.getUrl();
         CancelToken cancel = beginNavigation(url, null, null, true);
         if (kind == KIND_BLANK) {
-            source = inheritLocalPolicies(source, owner.presentation.contentSecurityPolicy());
+            source = inheritLocalPolicies(source, source.getContentSecurityPolicy());
         }
         NavigationRequest request = owner.tree.session.frameRequest(owner.tree.requestId, url, owner.tree.force, cancel, this, null,
                 flags.allowsScripts()).withBlobUrlEntry(document.blob);
@@ -410,7 +410,7 @@ final class FrameContext implements BrowsingContext {
             commitLater(gen, errorSnapshot(url, problem), request);
         } else if (kind == KIND_SRCDOC) {
             commitLater(gen, inheritLocalPolicies(PageSnapshot.loaded(FrameUrls.ABOUT_SRCDOC, srcdoc, "text/html", base, 200),
-                    owner.presentation.contentSecurityPolicy()), request);
+                    request.getFrameSourcePolicy()), request);
         } else if (kind == KIND_BLANK) {
             commit(gen, inheritLocalPolicies(PageSnapshot.loaded(FrameUrls.ABOUT_BLANK, "", "text/html", base, 200), initiatorPolicy), request, null);
         } else if (!tree.session.submitRead(new Runnable() {

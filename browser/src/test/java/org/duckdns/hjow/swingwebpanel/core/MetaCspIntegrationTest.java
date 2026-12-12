@@ -17,6 +17,85 @@ public final class MetaCspIntegrationTest {
     public MetaCspIntegrationTest() {
     }
 
+    /** Inherits the current policy into local nested documents while giving HTTP responses their own policies.
+     * 로컬 중첩 문서에는 현재 정책을 물려주고 HTTP 응답에는 자체 정책을 사용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testLocalFramesAndBlobObjectsInheritActiveMeta() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(380, 165);
+        try {
+            String body = "<!doctype html><body><iframe id='before'></iframe><script>window.onload=function(){"
+                    + "function marker(id){var denied=JSON.stringify('untrusted-'+id),status=JSON.stringify('child-'+id);"
+                    + "return '<script>sessionStorage['+denied+']=true;<\\/script><script nonce=After>sessionStorage['+status"
+                    + "+']=String(!!sessionStorage['+denied+']);<\\/script>';}"
+                    + "function write(e,id){e.contentDocument.open();e.contentDocument.write(marker(id));e.contentDocument.close();}"
+                    + "write(document.getElementById('before'),'old');"
+                    + "function blob(id){return URL.createObjectURL(new Blob([marker(id)],{type:'text/html'}));}"
+                    + "var frameBlob=blob('blob-frame'),objectBlob=blob('blob-object');"
+                    + "var m=document.createElement('meta');m.setAttribute('http-equiv','content-security-policy');"
+                    + "m.setAttribute('content',\"script-src 'nonce-After'\");document.head.appendChild(m);"
+                    + "function child(tag,attr,value){var e=document.createElement(tag);e.setAttribute(attr,value);document.body.appendChild(e);}"
+                    + "var blank=document.createElement('iframe');document.body.appendChild(blank);write(blank,'blank');"
+                    + "child('iframe','srcdoc',marker('srcdoc'));child('iframe','src',frameBlob);"
+                    + "child('object','data',objectBlob);child('iframe','src','/independent');};</script>";
+            server.routeFixed("/frames-meta", TestHttpServer.Response.html(body));
+            server.routeFixed("/independent", TestHttpServer.Response.html("<script>sessionStorage['child-http']='ran';</script>"));
+            server.start();
+            panel.setPage(server.url("/frames-meta"));
+            FrameTestSupport.awaitStored(panel, "child-old", "true");
+            FrameTestSupport.awaitStored(panel, "child-blank", "false");
+            FrameTestSupport.awaitStored(panel, "child-srcdoc", "false");
+            FrameTestSupport.awaitStored(panel, "child-blob-frame", "false");
+            FrameTestSupport.awaitStored(panel, "child-blob-object", "false");
+            FrameTestSupport.awaitStored(panel, "child-http", "ran");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Restores response policy and reprocesses parser meta when the page source is replayed.
+     * 페이지 원문을 다시 읽을 때 응답 정책을 복원하고 파서의 meta를 다시 처리한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testHistoryAndForcedRefreshReapplyMetaFromOriginalMarkup() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(380, 165);
+        try {
+            String body = "<!doctype html><head><script nonce='Allow'>"
+                    + "var visit=Number(sessionStorage.visit||0)+1;sessionStorage.visit=visit;"
+                    + "sessionStorage['before-'+visit]=eval('6*7');</script>"
+                    + "<meta http-equiv='content-security-policy' content=\"script-src 'nonce-Allow'\">"
+                    + "<script nonce='Allow'>try{eval('1');}catch(e){sessionStorage['after-'+visit]=e.name;}"
+                    + "if(visit===1){var m=document.createElement('meta');m.setAttribute('http-equiv','content-security-policy');"
+                    + "m.setAttribute('content',\"connect-src 'none'\");document.head.appendChild(m);}"
+                    + "fetch('/connect').then(function(r){return r.text();}).then(function(text){sessionStorage['fetch-'+visit]=text;},"
+                    + "function(){sessionStorage['fetch-'+visit]='blocked';});</script>";
+            server.routeFixed("/history-meta", TestHttpServer.Response.html(body)
+                    .header("Content-Security-Policy", "script-src 'nonce-Allow' 'unsafe-eval'").header("Cache-Control", "max-age=3600"));
+            server.routeFixed("/elsewhere", TestHttpServer.Response.html("<script>sessionStorage.elsewhere='ran';</script>"));
+            server.routeFixed("/connect", TestHttpServer.Response.ok("text/plain", "allowed"));
+            server.start();
+            panel.setPage(server.url("/history-meta"));
+            FrameTestSupport.awaitStored(panel, "after-1", "EvalError");
+            FrameTestSupport.awaitStored(panel, "fetch-1", "blocked");
+            panel.setPage(server.url("/elsewhere"));
+            FrameTestSupport.awaitStored(panel, "elsewhere", "ran");
+            panel.back();
+            FrameTestSupport.awaitStored(panel, "before-2", "42");
+            FrameTestSupport.awaitStored(panel, "after-2", "EvalError");
+            FrameTestSupport.awaitStored(panel, "fetch-2", "allowed");
+            Check.equal(1, server.count("/history-meta"), "history reapplies the meta from cached response bytes");
+            panel.refresh(true);
+            FrameTestSupport.awaitStored(panel, "before-3", "42");
+            FrameTestSupport.awaitStored(panel, "after-3", "EvalError");
+            FrameTestSupport.awaitStored(panel, "fetch-3", "allowed");
+            Check.equal(2, server.count("/history-meta"), "forced refresh reads the response again");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Retains a pending font or audio request while limiting new uses of the same URL.
      * 대기 중인 글꼴 또는 오디오 요청을 유지하면서 같은 URL의 새 사용을 제한한다.
      * @throws Exception on failure / 실패 시 */

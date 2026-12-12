@@ -65,7 +65,13 @@ public final class BlobUrlStoreTest {
         Check.equal(7, fetcher.fetch(new ResourceRequest(url).setBlobUrlEntry(accepted)).getBody()[0], "a started request keeps its bytes");
         ResourceFetcher otherPanel = new ResourceFetcher(null, FetchLimits.DEFAULT, null);
         Check.equal(FailureKind.NOT_FOUND, otherPanel.fetch(new ResourceRequest(url).setBlobUrlEntry(accepted)).getFailureKind(),
-                "an accepted entry stays within its component");
+                "a subresource cannot use another component's entry");
+        Check.equal(FailureKind.NOT_FOUND, otherPanel.fetch(new ResourceRequest(url).setPurpose(RequestPurpose.DOCUMENT)).getFailureKind(),
+                "a separate component cannot resolve the address itself");
+        Check.equal(7, otherPanel.fetch(new ResourceRequest(url + "#part").setPurpose(RequestPurpose.DOCUMENT)
+                .setBlobUrlEntry(accepted)).getBody()[0], "the authorized navigation keeps the exact object bytes across windows");
+        Check.equal(FailureKind.NOT_FOUND, otherPanel.fetch(new ResourceRequest(url + "?different").setPurpose(RequestPurpose.DOCUMENT)
+                .setBlobUrlEntry(accepted)).getFailureKind(), "a transferred entry cannot authorize a different object address");
     }
 
     /**

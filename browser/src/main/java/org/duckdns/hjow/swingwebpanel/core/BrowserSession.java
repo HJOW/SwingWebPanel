@@ -804,8 +804,11 @@ public final class BrowserSession implements FormSubmitSink {
         }
         synchronized (lock) {
             // 처음 빈 문서는 이력에 남지 않는다: 첫 이동이 그 항목을 대신한다.
+            BlobUrlStore sourceStore = from.blobUrls;
+            BlobUrlStore.Entry openedBlob = sourceStore == null || kind != SchemePolicy.Kind.BLOB
+                    ? null : sourceStore.resolve(url, null, null, true);
             startLocked(NavigationType.REPLACE, canonical(url.trim()), null, null, false, null, -1, request.getPost(), null,
-                    request.getInheritedPolicy());
+                    request.getInheritedPolicy(), openedBlob);
         }
     }
 
@@ -1523,7 +1526,10 @@ public final class BrowserSession implements FormSubmitSink {
      * @param replace true to replace the current history entry / 현재 이력 항목을 바꾸려면 true
      */
     void navigateFromPage(String url, boolean replace) {
-        navigateFromPage(url, replace, current.getContentSecurityPolicy());
+        PageSnapshot source = current;
+        PageDocument html = source.getDocument();
+        org.duckdns.hjow.swingwebpanel.dom.Document document = html instanceof HtmlPageDocument ? ((HtmlPageDocument) html).getDocument() : null;
+        navigateFromPage(url, replace, document == null ? source.getContentSecurityPolicy() : document.getContentSecurityPolicy());
     }
 
     /** Starts a web navigation with the initiating document's policy for local responses.
@@ -1546,7 +1552,7 @@ public final class BrowserSession implements FormSubmitSink {
             }
             if (!startFragmentLocked(target, replace)) {
                 startLocked(replace ? NavigationType.REPLACE : NavigationType.NAVIGATE, target, null, null, false, null, -1, null, null,
-                        initiatorPolicy);
+                        initiatorPolicy, null);
             }
         }
     }
@@ -2265,7 +2271,7 @@ public final class BrowserSession implements FormSubmitSink {
      */
     private void startLocked(NavigationType type, String url, String content, String mime, boolean force, PageSnapshot restore,
             int targetIndex, PostData post, String downloadName) {
-        startLocked(type, url, content, mime, force, restore, targetIndex, post, downloadName, null);
+        startLocked(type, url, content, mime, force, restore, targetIndex, post, downloadName, null, null);
     }
 
     /** Queues a navigation with an optional policy for a captured local response.
@@ -2279,9 +2285,10 @@ public final class BrowserSession implements FormSubmitSink {
      * @param targetIndex history position or -1 / 이력 위치 또는 -1
      * @param post form body or null / 폼 본문 또는 null
      * @param downloadName suggested filename or null / 제안한 파일 이름 또는 null
-     * @param initiatorPolicy web initiator's policy or null / 웹 시작 문서의 정책 또는 null */
+     * @param initiatorPolicy web initiator's policy or null / 웹 시작 문서의 정책 또는 null
+     * @param openedBlob object URL accepted from the window that opened this one / 현재 창을 연 창에서 받아들인 객체 URL */
     private void startLocked(NavigationType type, String url, String content, String mime, boolean force, PageSnapshot restore,
-            int targetIndex, PostData post, String downloadName, ContentSecurityPolicy initiatorPolicy) {
+            int targetIndex, PostData post, String downloadName, ContentSecurityPolicy initiatorPolicy, BlobUrlStore.Entry openedBlob) {
         String target = url;
 
         String text = content;
@@ -2296,7 +2303,10 @@ public final class BrowserSession implements FormSubmitSink {
         }
         // URL을 검증한 뒤에 nav.begin이 기존 생성 문서의 수명을 끝내도 읽을 바이트를 유지한다.
         BlobUrlStore store = blobUrls;
-        BlobUrlStore.Entry blob = store != null && "blob".equals(UrlUtil.getScheme(target)) ? store.resolve(target, null, null, true) : null;
+        BlobUrlStore.Entry blob = openedBlob;
+        if (blob == null && store != null && "blob".equals(UrlUtil.getScheme(target))) {
+            blob = store.resolve(target, null, null, true);
+        }
         // 이미 확인된 바이너리 객체를 저장할 때는 현재 문서의 이동 번호와 실행 범위를 그대로 유지한다.
         if (blob != null && post == null && ContentClassifier.kindOfMime(blobMime(blob)) == ContentKind.DOWNLOAD) {
             enqueueBlobDownloadLocked(target, downloadName, blob, DownloadRequiredException.Reason.NOT_DISPLAYABLE);

@@ -165,6 +165,27 @@ public class PopupWindowsTest {
         awaitTitle(host.opened.get(0).getPanel(), "fresh inline", "an ordinary HTTP response has its own policy");
     }
 
+    /** Inherits a meta policy in initial popup markup and in a popup opened directly to an object URL.
+     * 팝업의 초기 마크업과 객체 URL을 직접 연 팝업에 meta 정책을 물려준다.
+     * @throws Exception on failure / 실패 시 */
+    public void testMetaPolicyReachesInitialAndBlobPopupDocuments() throws Exception {
+        server.routeFixed("/meta-opener", TestHttpServer.Response.html("<!doctype html><title>opener ready</title>"
+                + "<meta http-equiv='content-security-policy' content=\"script-src 'nonce-Allow'\">"
+                + rows("<button id='open' type='button'>open</button>")
+                + "<script nonce='Allow'>document.getElementById('open').onclick=function(){"
+                + "var text=\"<script>window.denied='wrong';<\\/script><script nonce='Allow'>document.title=!!window.denied?'wrong':'policy active';<\\/script>\";"
+                + "var w=window.open('','initial');w.document.open();w.document.write(text);w.document.close();"
+                + "var url=URL.createObjectURL(new Blob([text],{type:'text/html'}));window.open(url,'blobPopup');};</script>"));
+        host.setPopupBlockingEnabled(false);
+        server.start();
+        host.setPage(server.url("/meta-opener"));
+        awaitTitle(host, "opener ready", "document with the meta has committed");
+        click(host, 0, MouseEvent.BUTTON1, 0);
+        awaitSize(host.opened, 2, "blank and blob popups were created");
+        awaitTitle(host.opened.get(0).getPanel(), "policy active", "the initial blank has the current policy");
+        awaitTitle(host.opened.get(1).getPanel(), "policy active", "the object URL is resolved in the opener and has the current policy");
+    }
+
     /**
      * Creates the suite (required by the runner).
      * <p>

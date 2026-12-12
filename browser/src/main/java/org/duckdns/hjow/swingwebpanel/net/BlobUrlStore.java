@@ -264,7 +264,16 @@ public final class BlobUrlStore {
      * @return whether the entry may be reused / 항목을 재사용해도 되는지 여부
      */
     boolean owns(Entry entry, String url) {
-        return entry != null && entry.owner.store == this && entry.url.equals(key(url, true));
+        return entry != null && entry.owner.store == this && matches(entry, url);
+    }
+
+    /** Checks the exact address carried by an already authorized navigation entry.
+     * 이미 허용한 탐색 항목에 기록된 정확한 주소를 확인한다.
+     * @param entry accepted entry or null / 받아들인 항목 또는 null
+     * @param url requested address / 요청 주소
+     * @return true for the same object URL / 같은 객체 URL이면 true */
+    static boolean matches(Entry entry, String url) {
+        return entry != null && entry.url.equals(key(url, true));
     }
 
     /** Generates and registers a URL within the owning scope. / 소유 범위에 URL을 생성하여 등록한다. */

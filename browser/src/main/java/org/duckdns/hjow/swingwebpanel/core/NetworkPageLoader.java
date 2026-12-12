@@ -183,7 +183,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         FrameContext frame = request.getFrame();
         if (frame != null) {
             PageRuntime ownerRuntime = frame.owner.runtime;
-            ContentSecurityPolicy parentPolicy = frame.owner.presentation.contentSecurityPolicy();
+            ContentSecurityPolicy parentPolicy = request.getFrameSourcePolicy();
             req.setPurpose(RequestPurpose.FRAME).setEmbedderOrigin(Origin.of(frame.owner.document.getOriginUrl()))
                     .setEmbedderPolicy(frame.owner.presentation.embedderPolicy())
                     .setContentSecurityPolicy(parentPolicy);

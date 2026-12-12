@@ -12,6 +12,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
+import org.duckdns.hjow.swingwebpanel.core.frames.FrameUrls;
 import org.duckdns.hjow.swingwebpanel.css.cssom.FontFaceRule;
 import org.duckdns.hjow.swingwebpanel.css.cssom.LoadedStyleSheet;
 import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetDecoder;
@@ -794,8 +795,8 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
                         throw new IOException("Object response cannot be rendered as a document");
                     }
                     PageSnapshot source = NetworkPageLoader.objectDocument(url, response, mime);
-                    if (response.getBlobUrlEntry() != null) {
-                        source = source.withContentSecurityPolicy(context.contentSecurityPolicy);
+                    if (response.getBlobUrlEntry() != null || FrameUrls.ABOUT_BLANK.equals(source.getUrl())) {
+                        source = source.withContentSecurityPolicy(target.policy);
                     }
                     if (!"about:blank".equals(source.getUrl()) && context.crossOriginPolicy.getEmbedder() != CrossOriginPolicy.Embedder.UNSAFE_NONE
                             && source.getCrossOriginPolicy().getEmbedder() == CrossOriginPolicy.Embedder.UNSAFE_NONE) {
