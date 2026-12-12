@@ -190,3 +190,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-04-b2 SRTCP 제어 보호와 VP8 화면 손실 알림
 
 `SrtpRtcp`는 제어 전용 키·솔트와 암호화 여부 및 31비트 인덱스로 RTCP를 인증한다. 첫 헤더와 송신 SSRC 뒤부터 암호화할 수 있다. `RtcpPictureLoss`는 축소 크기 또는 복합 RTCP의 화면 손실 알림을 기록하고 읽는다. Java 6u45에서 참조 VP8 화면이 유실된 상황 뒤 인증한 PLI가 송신 피어에 전달하는 미디어 SSRC를 확인했다. OpenSSL AES-CTR·Python HMAC으로 독립 계산한 암호화된 복합·축소 크기 패킷과 인증된 평문 패킷을 비교했다. 보호·재조립 시험 11건이 통과했다. [SRTCP RFC 3711 §3.4](https://www.rfc-editor.org/rfc/rfc3711#section-3.4), [PLI RFC 4585 §6.3.1](https://www.rfc-editor.org/rfc/rfc4585#section-6.3.1), [축소 크기 RTCP RFC 5506](https://www.rfc-editor.org/rfc/rfc5506) (2026-12-12 조회)
+
+## P55-04-b3-a 브라우저의 선택 ICE 경로에서 DTLS-SRTP 키 가져오기
+
+`RtcDtlsTransport`의 미디어 모드는 선택 TLS 모듈에서 SRTP 프로파일을 요구한다. 인증 완료 뒤 RFC 5764 키 블록을 가져오고 DTLS 역할에 맞춰 송수신 키와 솔트를 선택한다. 실제 ICE 소켓 두 개에서 로컬 송신 값이 원격 수신 값과 같았고, 같은 피어의 두 방향에는 별도 키가 사용됐다. 인증 전·종료 뒤 및 데이터 전용 연결은 키를 제공하지 않았다. Java 6u45의 선택 모듈 연동 시험 3건이 통과했다. 미디어 모드를 SDP에서 선택하고 보호 RTP·RTCP를 사용하는 일은 후속 단위에서 검증한다.

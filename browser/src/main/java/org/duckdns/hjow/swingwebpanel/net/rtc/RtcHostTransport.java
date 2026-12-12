@@ -23,6 +23,8 @@ public final class RtcHostTransport {
     private final RtcDataSdpWriter sdp;
     /** Optional DTLS protection for the candidate socket. / 후보 소켓의 선택 DTLS 보호. */
     private final RtcDtlsTransport security;
+    /** Whether the selected security path requires media protection. / 선택 보안 경로에 미디어 보호가 필요한지 여부. */
+    private final boolean media;
 
     /** Binds a local address and associates it with the fingerprint of the peer's DTLS identity. / 로컬 주소에 바인딩하고 피어 DTLS 식별자의 지문을 연결한다.
      * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
@@ -30,7 +32,7 @@ public final class RtcHostTransport {
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
      * @throws IOException if the candidate socket cannot be bound / 후보 소켓에 바인딩할 수 없으면 */
     public RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random) throws IOException {
-        this(address, fingerprint, random, null);
+        this(address, fingerprint, random, null, false);
     }
 
     /** Opens a peer transport with a real signing identity from the optional TLS module. / 선택 TLS 모듈의 실제 서명 식별자로 피어 전송을 연다.
@@ -38,7 +40,16 @@ public final class RtcHostTransport {
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
      * @throws IOException when the optional module or candidate socket cannot be opened / 선택 모듈 또는 후보 소켓을 열 수 없을 때 */
     public RtcHostTransport(InetAddress address, SecureRandom random) throws IOException {
-        this(address, null, random, new RtcDtlsTransport());
+        this(address, random, false);
+    }
+
+    /** Opens a peer transport with protection for the selected media configuration. / 선택한 미디어 구성의 보호를 갖춘 피어 전송을 연다.
+     * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
+     * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
+     * @param media whether DTLS must export media keys / DTLS가 미디어 키를 내보내야 하는지 여부
+     * @throws IOException when the selected module or socket cannot be opened / 선택 모듈 또는 소켓을 열 수 없을 때 */
+    RtcHostTransport(InetAddress address, SecureRandom random, boolean media) throws IOException {
+        this(address, null, random, new RtcDtlsTransport(), media);
     }
 
     /** Creates the local candidate and its matching local SDP writer. / 로컬 후보와 대응하는 로컬 SDP 작성기를 만든다.
@@ -46,9 +57,12 @@ public final class RtcHostTransport {
      * @param fingerprint explicit fingerprint, used when no security context is attached / 보안 문맥을 연결하지 않을 때 쓸 명시 지문
      * @param random secure random source / 안전한 난수원
      * @param security optional DTLS context / 선택 DTLS 문맥
+     * @param media whether to require SRTP key negotiation / SRTP 키 협상을 요구할지 여부
      * @throws IOException for socket or optional module initialization failure / 소켓 또는 선택 모듈 초기화 실패 시 */
-    private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security) throws IOException {
+    private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security,
+            boolean media) throws IOException {
         this.security = security;
+        this.media = media;
         IceHostConnection created = null;
         boolean initialized = false;
         try {
@@ -126,7 +140,7 @@ public final class RtcHostTransport {
         IceCredentials peer = new IceCredentials(remoteData.getUsernameFragment(), remoteData.getPassword());
         if (security != null) {
             boolean active = localOffer ? "passive".equals(remoteData.getSetup()) : "active".equals(localData.getSetup());
-            security.prepare(active, remoteData.getFingerprints());
+            security.prepare(active, remoteData.getFingerprints(), media);
         }
         ice.start(peer, best.getEndpoint(), localOffer || !remote.getSdp().getSession().getAttributes("ice-lite").isEmpty());
         return true;
@@ -174,6 +188,13 @@ public final class RtcHostTransport {
      * @throws IOException on provider communication failure / 공급자 연결에 실패했을 때 */
     public byte[][] drainApplication() throws IOException {
         return security == null ? new byte[0][] : security.drain();
+    }
+
+    /** Returns locally directed media keys after DTLS authenticates the selected path. / DTLS가 선택 경로를 인증한 뒤 로컬 방향별 미디어 키를 반환한다.
+     * @return independent keys, or null before authentication or on data-only routes / 독립 키. 인증 전이나 데이터 전용 경로에서는 null
+     * @throws IOException if key export fails / 키 내보내기에 실패할 때 */
+    RtcDtlsTransport.SrtpKeys mediaKeys() throws IOException {
+        return security == null ? null : security.mediaKeys();
     }
 
     /** Releases the peer generation's socket. / 피어 세대의 소켓을 해제한다. */

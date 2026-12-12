@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-b3-a 선택 ICE 경로의 방향별 DTLS-SRTP 키 (2026-12-12) ===
+현재 작업 번호: P55-04-b3-a 완료.
+완료한 내용: 선택 TLS 모듈의 미디어 모드와 DTLS-SRTP exporter를 브라우저 경로에 연결했다. Finished 이후에만 60바이트의 원격·로컬 키를 구분한다.
+변경 파일: RtcDtlsTransport, RtcHostTransport, RtcSelectedDtlsTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: 선택 TLS 모듈을 포함한 Java 6u45에서 실제 ICE 소켓의 DTLS 시험 3건 통과(build/p55-jre6/dtls-selected-media-keys.log), 변경 Java 3개 sourcecheck 통과. 송신 키·솔트와 상대 수신 값의 일치, 인증 전·종료 후 및 데이터 전용 연결의 키 미제공을 확인했다.
+미해결 사항: SDP 미디어 협상, 같은 소켓의 보호 RTP·RTCP와 실제 복호·표시.
+다음 작업 번호: P55-04-b3-b 및 P55-03-d.
+
 === P55-04-b2 SRTCP 보호와 RTCP 화면 손실 피드백 (2026-12-12) ===
 현재 작업 번호: P55-04-b2 완료.
 완료한 내용: 제어 전용 AES-CM·HMAC 키와 명시적 인덱스로 SRTCP를 보호한다. 복합·축소 크기 RTCP와 VP8 손실 이후 미디어 SSRC를 포함한 PLI를 검증했다.

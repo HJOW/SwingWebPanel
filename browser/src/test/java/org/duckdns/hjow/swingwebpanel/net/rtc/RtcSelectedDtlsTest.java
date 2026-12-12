@@ -27,6 +27,7 @@ public final class RtcSelectedDtlsTest {
                 negotiate(offerer, answerer, false);
                 await(offerer, "connected");
                 await(answerer, "connected");
+                Check.equal(null, offerer.mediaKeys(), "no SRTP keys on data-only connection");
                 Check.equal(answerer.getLocalAddress(), offerer.getSelectedAddress(), "authenticated offerer uses nominated address");
                 Check.equal(offerer.getLocalAddress(), answerer.getSelectedAddress(), "authenticated answerer uses nominated address");
                 byte[] left = { 7, 1, 8, 0 };
@@ -60,6 +61,44 @@ public final class RtcSelectedDtlsTest {
                 negotiate(offerer, answerer, true);
                 await(offerer, "failed");
                 Check.equal(0, offerer.drainApplication().length, "unauthenticated peer produced no application payload");
+            } finally {
+                answerer.close();
+            }
+        } finally {
+            offerer.close();
+        }
+    }
+
+    /** Confirms direction, authentication gating and closure of the selected path's media exporter. / 선택 경로 미디어 키의 방향, 인증 조건과 종료를 확인한다.
+     * @throws Exception on unexpected socket or handshake failure / 예상치 못한 소켓 또는 핸드셰이크 실패 시 */
+    public void testSelectedMediaKeysHaveOppositePeerDirections() throws Exception {
+        requireModule();
+        InetAddress address = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport offerer = new RtcHostTransport(address, random, true);
+        try {
+            RtcHostTransport answerer = new RtcHostTransport(address, random, true);
+            try {
+                Check.equal(null, offerer.mediaKeys(), "SRTP keys unavailable before DTLS");
+                negotiate(offerer, answerer, false);
+                await(offerer, "connected");
+                await(answerer, "connected");
+                RtcDtlsTransport.SrtpKeys left = offerer.mediaKeys();
+                RtcDtlsTransport.SrtpKeys right = answerer.mediaKeys();
+                try {
+                    Check.isTrue(Arrays.equals(left.sendKey, right.receiveKey), "server media key matches client receive");
+                    Check.isTrue(Arrays.equals(left.receiveKey, right.sendKey), "client media key matches server receive");
+                    Check.isTrue(Arrays.equals(left.sendSalt, right.receiveSalt), "server media salt matches client receive");
+                    Check.isTrue(Arrays.equals(left.receiveSalt, right.sendSalt), "client media salt matches server receive");
+                    Check.isFalse(Arrays.equals(left.sendKey, left.receiveKey), "independent directional master keys");
+                } finally {
+                    left.clear();
+                    right.clear();
+                }
+                offerer.close();
+                await(answerer, "closed");
+                Check.equal(null, offerer.mediaKeys(), "closed media path no longer exports keys");
+                Check.equal(null, answerer.mediaKeys(), "remote closure ends media key export");
             } finally {
                 answerer.close();
             }
