@@ -173,6 +173,8 @@ Drop operating-system files onto a file input to select them for submission. Inp
 
 An input with a `datalist` offers its suggestions through the arrow in the field. Use Down in a text field or Alt+Down in any supported field. Enter or a click accepts a suggestion, and Esc dismisses the list.
 
+Use the arrows in a number field or the Up and Down keys to adjust its value. Date, time, month, week, and local date-time fields have a chooser button and can also be opened with F4.
+
 To open a local file from Java, use `panel.setPage(new File(path).toURI().toASCIIString())`. Local documents can use relative links and read files through Fetch and XHR. Network documents, opaque origins, HTTP redirects and UNC addresses cannot access local files.
 
 Pages and workers register objects with `URL.createObjectURL`. Their `blob:` URLs work within the component. Frames, resources, Fetch/XHR and explicit download links follow the creator's origin. Calling `URL.revokeObjectURL` or closing the creator's context removes the registration. Downloads that already captured the bytes can finish. Unsupported schemes include `mailto:`, `javascript:`, `data:` and `jar:`. [Scheme policy](docs/API_CONTRACT.md)

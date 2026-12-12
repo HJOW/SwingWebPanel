@@ -41,6 +41,8 @@
 
 `--serve --url '{base}datalist.html'`에서 텍스트·수치·색의 입력 제안을 시험할 수 있습니다. 목록에서 값을 고르면 `--expect-storage change-city Jeju`, `--expect-storage change-quantity 16`, `--expect-storage change-color '#2060a0'`으로 확인합니다. 폼을 제출하면 `/echo/datalist`의 쿼리에 선택값이 기록됩니다.
 
+`--serve --url '{base}form-adjustments.html'`에는 단계 조절과 날짜·시간 선택을 시험하는 폼이 있습니다. 숫자에 `--key UP`, 날짜·시간·월·주·지역 날짜와 시간에는 `--key F4`를 사용합니다. `--dialogshot`으로 대화상자에서 조절할 위치를 확인하고 `--dialogclick`으로 선택한 뒤 `/echo/adjustments` 또는 `/echo/calendar`에서 제출값을 확인합니다.
+
 ## 데스크톱 앱과 PDF 인쇄 확인 (P31-11)
 
 - 데스크톱 브라우저 앱의 실제 창을 확인하려면 예제 이름 자리에 완전한 클래스 이름을 줍니다.

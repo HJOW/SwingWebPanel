@@ -15,6 +15,12 @@ input { width: 220px; height: 24px; display: block; margin: 0 0 10px; }
   <input id="time" name="time" type="time" step="any" value="09:35:02.015" aria-label="시간">
   <button>제출</button>
 </form>
+<form action="/echo/calendar">
+  <input id="month" name="month" type="month" value="2027-09" aria-label="월">
+  <input id="week" name="week" type="week" value="2020-W53" aria-label="주">
+  <input id="local" name="local" type="datetime-local" step="any" value="2024-03-10T02:30:01.005" aria-label="지역 날짜 및 시간">
+  <button>달력 값 제출</button>
+</form>
 <script>
 document.addEventListener('change', function (event) {
   sessionStorage.setItem(event.target.id, event.target.value);
