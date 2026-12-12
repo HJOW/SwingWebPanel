@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-c4-a CSP 보고 목적지 파싱 (2026-12-12) ===
+현재 작업 번호: P35-25-c4-a 완료.
+완료한 내용: report-uri 상대 주소 및 중복을 해석하고 report-to와 최종 응답의 Reporting-Endpoints 구조화 사전을 연결했다. 보고 그룹 우선순위와 신뢰할 수 있는 목적지를 검사한다.
+변경 파일: CspReportingEndpoints, ContentSecurityPolicy, FrameEmbeddingPolicy, NetworkPageLoader, ContentSecurityPolicyTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 CSP 집중 13건, 최종 CSP·프레임 단위 집중 18건 통과. Java 파일 5개 규칙 위반 0건.
+미해결 사항: 보고 페이로드와 비동기 전송 및 페이지·프레임·object 위반 연결.
+다음 작업 번호: P35-25-c4-b.
+
 === P35-25-c3-c 응답 frame-ancestors의 위반 판정 (2026-12-12) ===
 현재 작업 번호: P35-25-c3 완료.
 완료한 내용: 최종 응답의 frame-ancestors 위반을 정책별 한 건으로 판정하고 응답 보고 리스너에 전달할 수 있게 했다. 보고 전용 위반과 상위·이전 문서의 문맥을 분리한다.
@@ -4083,6 +4091,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-c4-a CSP 보고 목적지
+
+- [Reporting API §3.2~3.3](https://www.w3.org/TR/reporting-1/#header)를 `tools/webfetch`와 JRE 25에서 2026-12-12에 조회했다. 응답 Last-Modified는 2025-06-11 06:14:10 GMT다. [CSP3 WD 2026-05-05 §5.5](https://www.w3.org/TR/2026/WD-CSP3-20260505/#report-violation)의 보고 지시어 우선순위를 적용했다. Java 6의 CSP 시험 13건 및 최종 CSP·프레임 정책 시험 18건이 통과했다.
 
 ### 2026-12-12 · P35-25-c3-c 최종 응답의 삽입 정책 위반
 

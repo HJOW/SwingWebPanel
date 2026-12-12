@@ -70,6 +70,44 @@ public class ContentSecurityPolicyTest {
         Check.isFalse(report.dependsOnScriptMetadata(), "enforcement does not need report-only nonce metadata");
     }
 
+    /** Checks legacy and Reporting API endpoint selection, security and policy precedence.
+     * 이전 및 Reporting API 목적지 선택, 보안 조건과 정책 우선순위를 확인한다. */
+    public void testCspReportingEndpointsAreScopedToTheResponse() {
+        final List<Violation> seen = new ArrayList<Violation>();
+        ContentSecurityPolicy.ViolationListener listener = new ContentSecurityPolicy.ViolationListener() {
+            /** Records the policy violation for endpoint assertions. / 목적지 검증에 쓸 정책 위반을 기록한다.
+             * @param violation recorded policy violation / 기록한 정책 위반 */
+            public void violated(Violation violation) {
+                seen.add(violation);
+            }
+        };
+        String responseUrl = "https://owner.example/docs/page";
+        ContentSecurityPolicy csp = ContentSecurityPolicy.parse(
+                Arrays.asList("script-src 'none'; report-uri ../legacy?x=1#hide https://owner.example/legacy?x=1 http://outside.example/report"
+                        + " ftp://owner.example/report https://user:secret@owner.example/report"),
+                Arrays.asList("script-src 'none'; report-to telemetry; report-uri /fallback",
+                        "script-src 'none'; report-to missing; report-uri /fallback"),
+                Arrays.asList("telemetry=\"https://old.example/report\", number=17, list=(1 \"ignored\";a=?1)",
+                        "telemetry=\"../modern,ingest?x=2#hide\";format=json, loop=\"http://127.0.0.1:8080/report\""), responseUrl);
+        Check.isFalse(csp.checkScriptEvaluation("value", listener), "reporting configuration cannot grant permission");
+        Check.equal(3, seen.size(), "all dispositions are evaluated");
+        Check.isFalse(seen.get(0).usesReportingApi(), "report-uri chooses legacy format");
+        Check.equal(Arrays.asList("https://owner.example/legacy?x=1"), seen.get(0).getReportEndpoints(), "normalize, de-duplicate and reject invalid recipients");
+        Check.equal(responseUrl, seen.get(0).getProtectedAddress(), "report endpoint base is the protected response");
+        Check.isTrue(seen.get(1).usesReportingApi(), "report-to supersedes report-uri");
+        Check.equal(Arrays.asList("https://owner.example/modern,ingest?x=2"), seen.get(1).getReportEndpoints(), "quoted comma and last group value");
+        Check.equal(Collections.emptyList(), seen.get(2).getReportEndpoints(), "an unknown report-to group does not fall back");
+
+        Check.equal(Collections.emptyMap(), CspReportingEndpoints.parse(Arrays.asList("good=\"/report\", bad=??"), responseUrl),
+                "malformed dictionary invalidates the combined fields");
+        Check.equal(Collections.emptyMap(), CspReportingEndpoints.parse(Arrays.asList("good=\"/report\""), "http://outside.example/page"),
+                "untrustworthy document cannot set Reporting-Endpoints");
+        Check.equal("http://127.0.0.1:8080/report", CspReportingEndpoints.parse(Arrays.asList("g=\"http://127.0.0.1:8080/report\""), responseUrl).get("g"),
+                "loopback address is potentially trustworthy");
+        Check.equal(Collections.emptyMap(), CspReportingEndpoints.parse(Arrays.asList("g=\"http://outside.example/report\""), responseUrl),
+                "untrustworthy Reporting API recipient is ignored");
+    }
+
     /** Exercises violation delivery through the resource and HTTP fetchers and the cache.
      * 리소스·HTTP 가져오기 계층 및 캐시를 통과하는 위반 전달을 확인한다.
      * @throws Exception on failure / 실패 시 */

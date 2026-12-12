@@ -3,10 +3,12 @@ package org.duckdns.hjow.swingwebpanel.net;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
@@ -38,16 +40,59 @@ public final class ContentSecurityPolicy {
         private final Map<String, List<String>> directives;
         /** True when a violation is reported only. / 보고 전용 정책이면 true. */
         private final boolean reportOnly;
+        /** Response address against which the reporting destinations were resolved. / 보고 목적지를 해석한 기준 응답 주소. */
+        private final String protectedAddress;
+        /** Whether this policy uses Reporting API delivery. / Reporting API 전송을 사용하는지 여부. */
+        private final boolean reportTo;
+        /** Resolved report destination addresses. / 해석한 보고 목적지 주소. */
+        private final List<String> reportEndpoints;
 
         /** Keeps the policy's original text and interpreted values. / 정책 원문과 해석 결과를 보관한다.
          * @param serialized serialized policy / 정책 원문
          * @param directives the privately owned directives / 전용 지시어 목록
-         * @param reportOnly true for a report-only policy / 보고 전용 정책이면 true */
-        Policy(String serialized, Map<String, List<String>> directives, boolean reportOnly) {
+         * @param reportOnly true for a report-only policy / 보고 전용 정책이면 true
+         * @param protectedAddress response address used to resolve reporting endpoints / 보고 목적지를 해석할 응답 주소
+         * @param reportingEndpoints Reporting-Endpoints groups from the response / 응답의 Reporting-Endpoints 그룹 */
+        Policy(String serialized, Map<String, List<String>> directives, boolean reportOnly, String protectedAddress,
+                Map<String, String> reportingEndpoints) {
             this.serialized = serialized;
             this.directives = directives;
             this.reportOnly = reportOnly;
+            this.protectedAddress = protectedAddress;
+            List<String> group = directives.get("report-to");
+            reportTo = group != null;
+            reportEndpoints = reportTo ? namedEndpoint(group, reportingEndpoints) : legacyEndpoints(directives.get("report-uri"), protectedAddress);
         }
+    }
+
+    /** Resolves the Reporting API group selected by the report-to directive.
+     * report-to 지시어가 선택한 Reporting API 그룹을 해석한다.
+     * @param directive directive tokens / 지시어 토큰들
+     * @param reportingEndpoints response endpoint dictionary / 응답 목적지 사전
+     * @return the selected address, if the group exists / 그룹이 있다면 선택한 주소를 담은 목록 */
+    private static List<String> namedEndpoint(List<String> directive, Map<String, String> reportingEndpoints) {
+        String endpoint = reportingEndpoints.get(directive.get(0));
+        return endpoint == null ? Collections.<String>emptyList() : Collections.singletonList(endpoint);
+    }
+
+    /** Resolves and de-duplicates policy URLs from the legacy report-uri directive.
+     * 이전 report-uri 지시어의 정책 URL을 해석하고 중복을 제거한다.
+     * @param directive directive tokens or null / 지시어 토큰들 또는 null
+     * @param protectedAddress relative address base / 상대 주소 기준
+     * @return eligible endpoints in policy order / 정책 순서의 허용 목적지 */
+    private static List<String> legacyEndpoints(List<String> directive, String protectedAddress) {
+        if (directive == null) {
+            return Collections.emptyList();
+        }
+        Set<String> endpoints = new LinkedHashSet<String>();
+        // 같은 목적지 주소를 중복 전송하지 않는다.
+        for (String token : directive) {
+            String endpoint = CspReportingEndpoints.resolve(protectedAddress, token, false);
+            if (endpoint != null) {
+                endpoints.add(endpoint);
+            }
+        }
+        return Collections.unmodifiableList(new ArrayList<String>(endpoints));
     }
 
     /** Details of a single policy's violation, suitable for delivery by a document. / 문서에서 전달할 정책 하나의 위반 내용이다. */
@@ -104,6 +149,24 @@ public final class ContentSecurityPolicy {
          * @return true for a report-only policy / 보고 전용 정책이면 true */
         public boolean isReportOnly() {
             return policy.reportOnly;
+        }
+
+        /** Returns the response address used to resolve and scope reporting. / 보고 목적지 해석과 범위 선택에 사용할 응답 주소를 반환한다.
+         * @return the protected response address / 보호받는 응답 주소 */
+        public String getProtectedAddress() {
+            return policy.protectedAddress;
+        }
+
+        /** Tells whether the policy uses Reporting API delivery instead of the legacy format. / 정책이 Reporting API 전송을 사용하는지 확인한다.
+         * @return true for Reporting API delivery / Reporting API 전송이면 true */
+        public boolean usesReportingApi() {
+            return policy.reportTo;
+        }
+
+        /** Returns the immutable list of eligible report destinations. / 보고할 수 있는 목적지의 불변 목록을 반환한다.
+         * @return eligible report endpoints / 허용 보고 목적지 */
+        public List<String> getReportEndpoints() {
+            return policy.reportEndpoints;
         }
     }
 
@@ -172,10 +235,25 @@ public final class ContentSecurityPolicy {
      * @param originUrl protected response address / 보호하는 응답 주소
      * @return parsed policies or null for absent policies / 파싱한 정책. 없으면 null */
     public static ContentSecurityPolicy parse(List<String> enforced, List<String> reported, String originUrl) {
+        return parse(enforced, reported, Collections.<String>emptyList(), originUrl);
+    }
+
+    /** Parses response policies with their Reporting-Endpoints header fields.
+     * Reporting-Endpoints 헤더 필드와 함께 응답 정책을 파싱한다.
+     * @param enforced Content-Security-Policy fields / 강제 정책 헤더 필드
+     * @param reported Content-Security-Policy-Report-Only fields / 보고 전용 정책 헤더 필드
+     * @param endpoints Reporting-Endpoints fields / Reporting-Endpoints 헤더 필드
+     * @param originUrl protected response address / 보호하는 응답 주소
+     * @return parsed policies or null for absent policies / 파싱한 정책. 없으면 null */
+    public static ContentSecurityPolicy parse(List<String> enforced, List<String> reported, List<String> endpoints, String originUrl) {
+        if (enforced.isEmpty() && reported.isEmpty()) {
+            return null;
+        }
+        Map<String, String> destinations = CspReportingEndpoints.parse(endpoints, originUrl);
         List<Policy> result = new ArrayList<Policy>();
-        parseFields(enforced, false, result);
+        parseFields(enforced, false, result, originUrl, destinations);
         boolean hasEnforcedPolicy = !result.isEmpty();
-        parseFields(reported, true, result);
+        parseFields(reported, true, result, originUrl, destinations);
         return result.isEmpty() ? null : new ContentSecurityPolicy(Origin.of(originUrl), result, hasEnforcedPolicy);
     }
 
@@ -183,8 +261,10 @@ public final class ContentSecurityPolicy {
      * 한 처분에 속한 응답 헤더를 독립 정책들로 나누어 파싱한다.
      * @param headers response header values / 응답 헤더 값
      * @param reportOnly true for a reporting disposition / 보고 전용 처분이면 true
-     * @param result destination list / 결과 목록 */
-    private static void parseFields(List<String> headers, boolean reportOnly, List<Policy> result) {
+     * @param result destination list / 결과 목록
+     * @param originUrl protected response address / 보호하는 응답 주소
+     * @param endpoints response endpoint dictionary / 응답 목적지 사전 */
+    private static void parseFields(List<String> headers, boolean reportOnly, List<Policy> result, String originUrl, Map<String, String> endpoints) {
         // 각 헤더의 쉼표 구분 정책은 독립적으로 판정한다. 지시어 값의 공백은 ASCII 공백으로만 나눈다.
         for (String field : headers) {
             for (String serialized : field.split(",")) {
@@ -199,7 +279,7 @@ public final class ContentSecurityPolicy {
                     }
                 }
                 if (!directives.isEmpty()) {
-                    result.add(new Policy(serialized.trim(), directives, reportOnly));
+                    result.add(new Policy(serialized.trim(), directives, reportOnly, originUrl, endpoints));
                 }
             }
         }

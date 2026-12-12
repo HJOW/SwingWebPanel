@@ -53,7 +53,7 @@ public final class FrameEmbeddingPolicy {
             return ALLOW;
         }
         ContentSecurityPolicy csp = ContentSecurityPolicy.parse(response.getHeaders("Content-Security-Policy"),
-                response.getHeaders("Content-Security-Policy-Report-Only"), url);
+                response.getHeaders("Content-Security-Policy-Report-Only"), response.getHeaders("Reporting-Endpoints"), url);
         // 강제 frame-ancestors는 X-Frame-Options보다 우선한다. Report-Only는 강제 정책에 포함하지 않는다.
         if (csp != null && csp.hasFrameAncestors()) {
             return new FrameEmbeddingPolicy(null, csp, url, Options.ALLOW);

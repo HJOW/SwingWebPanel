@@ -268,7 +268,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             String defaultStyle = defaults.isEmpty() ? null : defaults.get(defaults.size() - 1);
             List<HttpLinkPreload> preloads = HttpLinkPreload.parse(response.getHeaders("Link"), loaded.getUrl());
             ContentSecurityPolicy csp = ContentSecurityPolicy.parse(response.getHeaders("Content-Security-Policy"),
-                    response.getHeaders("Content-Security-Policy-Report-Only"), loaded.getUrl());
+                    response.getHeaders("Content-Security-Policy-Report-Only"), response.getHeaders("Reporting-Endpoints"), loaded.getUrl());
             loaded = loaded.withHttpPragmas(MetaRefresh.parse(response.getHeader("Refresh"), loaded.getUrl()), defaultStyle, preloads, csp);
         }
         return loaded;
