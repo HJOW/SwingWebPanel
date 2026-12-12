@@ -38,6 +38,8 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomInterfaces;
 import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
 import org.duckdns.hjow.swingwebpanel.js.host.MessagingApi;
 import org.duckdns.hjow.swingwebpanel.js.host.ModuleScriptSource.Credentials;
+import org.duckdns.hjow.swingwebpanel.js.host.ModuleScriptSource;
+import org.duckdns.hjow.swingwebpanel.js.host.ModuleFetchOptions;
 import org.duckdns.hjow.swingwebpanel.js.host.ModuleSources;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 import org.duckdns.hjow.swingwebpanel.js.host.ScriptSource;
@@ -46,6 +48,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.SharedMemoryScope;
 import org.duckdns.hjow.swingwebpanel.js.host.web.WebApis;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
@@ -124,6 +127,8 @@ final class WorkerScope implements ScriptContext {
 
     /** Effective origin of the creating document. / 생성한 문서의 유효 오리진. */
     private final Origin ownerOrigin;
+    /** Creator CSP captured before the worker starts. / 워커 시작 전에 확보한 생성자 CSP. */
+    private final ContentSecurityPolicy ownerPolicy;
 
     /**
      * The absolute URL of the worker script (the <code>location</code> of the worker).
@@ -138,8 +143,10 @@ final class WorkerScope implements ScriptContext {
     /** Credentials for module requests. / 모듈을 요청할 때의 자격 증명 모드. */
     private final Credentials credentials;
 
-    /** Final URLs for module referrers, on the worker thread. / worker 스레드에서 관리하는 참조 모듈의 최종 주소. */
-    private final Map<String, String> moduleBases = new HashMap<String, String>();
+    /** Final addresses and referrer policies of local module records. / 워커 내부 모듈 레코드의 최종 주소와 참조 정책. */
+    private final Map<String, ScriptText> moduleResponses = new HashMap<String, ScriptText>();
+    /** Module settings established by the worker's entry response. / 워커의 진입 응답이 정한 모듈 설정. */
+    private ModuleFetchOptions moduleOptions;
 
     /**
      * The name of the worker (<code>self.name</code>).
@@ -352,13 +359,15 @@ final class WorkerScope implements ScriptContext {
      * @param module true to use a module entry / 모듈을 진입점으로 사용하면 true
      * @param credentials the requested credentials mode / 요청한 자격 증명 모드
      * @param ownerOrigin the effective origin of the owner / 소유 문서의 유효 오리진
+     * @param ownerPolicy the creating document's policy / 생성 문서의 정책
      */
     WorkerScope(HostEnvironment env, WorkerParent parent, BroadcastHub hub, String scriptUrl, String name, boolean shared, boolean module,
-            Credentials credentials, Origin ownerOrigin) {
+            Credentials credentials, Origin ownerOrigin, ContentSecurityPolicy ownerPolicy) {
         this.env = env;
         this.parent = parent;
         this.hub = hub;
         this.ownerOrigin = ownerOrigin;
+        this.ownerPolicy = ownerPolicy;
         this.scriptUrl = scriptUrl;
         this.name = name;
         this.shared = shared;
@@ -407,7 +416,7 @@ final class WorkerScope implements ScriptContext {
     private void boot() {
         ScriptText entry;
         try {
-            entry = module ? ModuleSources.fetch(env.getScriptSource(), new ModuleRequest(scriptUrl), credentials, true)
+            entry = module ? fetchModule(new ModuleRequest(scriptUrl), new ModuleFetchOptions(credentials, null, false, ownerPolicy, ""), true, null)
                     : fetchScript(scriptUrl, env.getEmbedderPolicy());
             Origin scriptOrigin = Origin.of(entry.getUrl());
             boolean localBlob = "blob".equals(UrlUtil.getScheme(scriptUrl)) && scriptUrl.equals(entry.getUrl());
@@ -421,6 +430,9 @@ final class WorkerScope implements ScriptContext {
                 throw new IOException("worker blocked by cross-origin embedder policy");
             }
             scriptUrl = entry.getUrl();
+            Credentials mode = module ? credentials : Credentials.SAME_ORIGIN;
+            moduleOptions = new ModuleFetchOptions(mode, null, false, localBlob ? ownerPolicy : entry.getWorkerPolicy(), entry.getReferrerPolicy());
+            moduleResponses.put(scriptUrl, entry);
             crossOriginIsolated = scriptOrigin.isPotentiallyTrustworthy() && policy.allowsIsolation(scriptOrigin)
                     && embedderPolicy != CrossOriginPolicy.Embedder.UNSAFE_NONE && (shared || env.isCrossOriginIsolated());
         } catch (IOException e) {
@@ -508,6 +520,20 @@ final class WorkerScope implements ScriptContext {
         }
         return source instanceof ScriptSource.WithResponse ? ((ScriptSource.WithResponse) source).fetchScript(url, policy)
                 : new ScriptText(source.fetch(url), url);
+    }
+
+    /** Fetches using the worker's selected settings when the host supports them. / 호스트가 지원하면 워커가 선택한 설정으로 가져온다.
+     * @param request resolved module request / 해석한 모듈 요청
+     * @param options worker or creator settings / 워커 또는 생성자 설정
+     * @param entry true for the worker entry / 워커 진입점이면 true
+     * @param referrer worker script address or null for the creator / 워커 스크립트 주소. 생성자이면 null
+     * @return source and response policies / 소스와 응답 정책
+     * @throws IOException if fetching or validation fails / 가져오기나 검증 실패 시 */
+    private ScriptText fetchModule(ModuleRequest request, ModuleFetchOptions options, boolean entry, String referrer) throws IOException {
+        ScriptSource source = env.getScriptSource();
+        return source instanceof ModuleScriptSource.WithWorkerPolicy
+                ? ((ModuleScriptSource.WithWorkerPolicy) source).fetchWorkerModule(request, options, entry, referrer)
+                : ModuleSources.fetch(source, request, options.getCredentials(), entry);
     }
 
     /**
@@ -605,10 +631,10 @@ final class WorkerScope implements ScriptContext {
      * @param r the worker realm / worker realm
      */
     private void installModuleLoader(JsRealm r) {
-        r.setModuleLoader(new ModuleLoader.WithAttributes() {
+        r.setModuleLoader(new ModuleLoader.WithReferrer() {
             public String resolve(String specifier, String referrer) {
-                String known = moduleBases.get(referrer);
-                return ModuleSources.resolve(known != null ? known : referrer == null ? scriptUrl : referrer, specifier);
+                ScriptText known = moduleResponses.get(referrer);
+                return ModuleSources.resolve(known != null ? known.getUrl() : referrer == null ? scriptUrl : referrer, specifier);
             }
 
             public String fetch(String key) {
@@ -616,11 +642,21 @@ final class WorkerScope implements ScriptContext {
             }
 
             public String fetch(ModuleRequest request) {
-                Credentials mode = module ? credentials : Credentials.SAME_ORIGIN;
+                return fetch(request, null);
+            }
+
+            /** Fetches a dependency with the worker's own policy and importing script context.
+             * 워커 자체 정책과 모듈을 가져오는 스크립트의 문맥으로 의존성을 가져온다.
+             * @param request resolved dependency / 해석한 의존 모듈
+             * @param referrer referring script key or null / 참조 스크립트 키 또는 null
+             * @return dependency source / 의존 모듈 원문 */
+            public String fetch(ModuleRequest request, String referrer) {
                 try {
-                    ScriptText text = ModuleSources.fetch(env.getScriptSource(), request, mode, false);
+                    ScriptText parent = moduleResponses.get(referrer);
+                    ModuleFetchOptions options = parent == null ? moduleOptions : moduleOptions.withReferrerPolicy(parent.getReferrerPolicy());
+                    ScriptText text = fetchModule(request, options, false, parent == null ? scriptUrl : parent.getUrl());
                     if (!request.isJson()) {
-                        moduleBases.put(request.getSpecifier(), text.getUrl());
+                        moduleResponses.put(request.getSpecifier(), text);
                     }
                     return text.getText();
                 } catch (IOException e) {

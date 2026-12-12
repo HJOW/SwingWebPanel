@@ -71,7 +71,7 @@ public final class ModuleFetchOptions {
     /** Applies a module response's effective referrer policy to its descendant fetch. / 모듈 응답의 유효 참조 정책을 의존 가져오기에 적용한다.
      * @param value effective referrer policy / 유효 참조 정책
      * @return options with the selected policy / 선택한 정책을 보관한 설정 */
-    ModuleFetchOptions withReferrerPolicy(String value) {
+    public ModuleFetchOptions withReferrerPolicy(String value) {
         return referrerPolicy.equals(value) ? this : new ModuleFetchOptions(credentials, nonce, parserInserted, policy, value);
     }
 }

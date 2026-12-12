@@ -75,6 +75,18 @@ public interface ModuleScriptSource extends ScriptSource {
         ScriptText fetchModule(ModuleRequest request, ModuleFetchOptions options, String integrity, String referrer) throws IOException;
     }
 
+    /** Uses the creator policy only for a worker entry and the worker policy for its imports. / 워커 진입에는 생성자의 정책, 의존 요청에는 워커 정책을 사용한다. */
+    interface WithWorkerPolicy extends WithAttributes {
+        /** Fetches one worker module with the caller's captured policy. / 호출자에게서 확보한 정책으로 워커 모듈 하나를 가져온다.
+         * @param request resolved module request / 해석한 모듈 요청
+         * @param options captured worker or creator settings / 확보한 워커 또는 생성자 설정
+         * @param entry true for the worker's entry module / 워커 진입 모듈이면 true
+         * @param referrer worker's referring script or null for the creator / 워커의 참조 스크립트. 생성자이면 null
+         * @return verified source and response settings / 검증한 소스와 응답 설정
+         * @throws IOException if fetching or validation fails / 가져오기나 검증 실패 시 */
+        ScriptText fetchWorkerModule(ModuleRequest request, ModuleFetchOptions options, boolean entry, String referrer) throws IOException;
+    }
+
     /**
      * Fetches a module script or a module that a module imports.
      * <p>

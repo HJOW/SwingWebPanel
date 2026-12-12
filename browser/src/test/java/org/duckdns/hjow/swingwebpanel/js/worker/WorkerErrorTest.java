@@ -26,6 +26,51 @@ public class WorkerErrorTest {
     public WorkerErrorTest() {
     }
 
+    /** Uses the creator's submission policy for entry and the worker response's policy for its imports.
+     * 진입에는 생성자의 제출 정책을, 의존 요청에는 워커 응답 정책을 사용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testModuleWorkersUseIndependentResponsePolicies() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/allowed-worker.js", WorkerTestSupport.js(
+                    "import data from './worker-data.json' with {type:'json'};"
+                    + "import('./worker-dynamic.js').then(function(m){postMessage(data.value+m.value);});")
+                    .header("Referrer-Policy", "origin"));
+            server.routeFixed("/worker-data.json", TestHttpServer.Response.ok("application/json", "{\"value\":4}"));
+            server.routeFixed("/worker-dynamic.js", WorkerTestSupport.js("export let value=5;"));
+            server.routeFixed("/limited-worker.js", WorkerTestSupport.js("import './denied-worker-child.js';postMessage('wrong');")
+                    .header("Content-Security-Policy", "script-src 'none'"));
+            server.routeFixed("/denied-worker-child.js", WorkerTestSupport.js("export let value=6;"));
+            server.routeFixed("/late-worker.js", WorkerTestSupport.js("postMessage('wrong');"));
+            String html = "<!doctype html><head><script nonce='Allow'>"
+                    + "var allowed=new Worker('/allowed-worker.js',{type:'module'});"
+                    + "allowed.onmessage=function(e){sessionStorage.moduleWorker=e.data;};"
+                    + "var limited=new Worker('/limited-worker.js',{type:'module'});"
+                    + "limited.onerror=function(){sessionStorage.limitedWorker='blocked';};"
+                    + "document.addEventListener('securitypolicyviolation',function(e){sessionStorage.creatorPolicy=e.effectiveDirective+'='+e.blockedURI;});"
+                    + "var m=document.createElement('meta');m.setAttribute('http-equiv','content-security-policy');"
+                    + "m.setAttribute('content',\"worker-src 'none'\");document.head.appendChild(m);"
+                    + "var late=new Worker('/late-worker.js',{type:'module'});late.onerror=function(){sessionStorage.lateWorker='blocked';};</script>";
+            server.routeFixed("/page", TestHttpServer.Response.html(html)
+                    .header("Content-Security-Policy", "script-src 'nonce-Allow'; worker-src 'self'"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            Check.equal("9", WorkerTestSupport.await(panel, "moduleWorker"), "the allowed entry uses its worker response settings for both imports");
+            Check.equal("blocked", WorkerTestSupport.await(panel, "limitedWorker"), "the worker response denies its own dependency");
+            Check.equal("blocked", WorkerTestSupport.await(panel, "lateWorker"), "the new worker is bound by the added creator policy");
+            Check.equal("worker-src=" + server.url("/late-worker.js"), WorkerTestSupport.await(panel, "creatorPolicy"),
+                    "only the creator's own policy violation reaches the document");
+            Check.equal(0, server.count("/denied-worker-child.js"), "the denied worker dependency is not sent");
+            Check.equal(0, server.count("/late-worker.js"), "the denied worker entry is not sent");
+            Check.equal(server.url("/"), server.last("/worker-data.json").header("Referer"), "worker response referrer policy applies to its static import");
+            Check.equal(server.url("/"), server.last("/worker-dynamic.js").header("Referer"), "worker response referrer policy applies to its dynamic import");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /**
      * An exception that the worker script throws reaches the page as a cancelable <code>ErrorEvent</code> at the <code>Worker</code> object
      * (message, script URL, position, no error value); the worker is not ended by it and still answers a message.

@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 
 /**
  * The text of a fetched script together with the URL that finally served it. The final URL differs from the requested one after a
@@ -30,6 +31,8 @@ public final class ScriptText {
     private final CrossOriginPolicy crossOriginPolicy;
     /** Effective referrer policy for descendant module fetches. / 다음 모듈 의존 요청에 적용하는 참조 정책. */
     private final String referrerPolicy;
+    /** Policy established by a worker entry response, or null. / 워커 진입 응답이 정한 정책 또는 null. */
+    private final ContentSecurityPolicy workerPolicy;
 
     /**
      * Creates the value.
@@ -62,6 +65,16 @@ public final class ScriptText {
      * @param policy origin policies of the response / 응답의 오리진 정책
      * @param referrerPolicy effective referrer policy / 유효 참조 정책 */
     public ScriptText(String text, String url, CrossOriginPolicy policy, String referrerPolicy) {
+        this(text, url, policy, referrerPolicy, null);
+    }
+
+    /** Creates a worker response with its independent policy. / 워커의 독립 정책을 포함한 응답을 만든다.
+     * @param text source text / 원문
+     * @param url final URL / 최종 URL
+     * @param policy response origin policies / 응답의 오리진 정책
+     * @param referrerPolicy effective referrer policy / 유효 참조 정책
+     * @param workerPolicy policy for the worker or null / 워커의 정책 또는 null */
+    public ScriptText(String text, String url, CrossOriginPolicy policy, String referrerPolicy, ContentSecurityPolicy workerPolicy) {
         if (text == null || url == null) {
             throw new IllegalArgumentException("text and url must not be null");
         }
@@ -69,6 +82,7 @@ public final class ScriptText {
         this.url = url;
         this.crossOriginPolicy = policy;
         this.referrerPolicy = referrerPolicy;
+        this.workerPolicy = workerPolicy;
     }
 
     /**
@@ -108,5 +122,11 @@ public final class ScriptText {
      * @return effective policy keyword or empty default / 유효 정책 키워드 또는 빈 기본값 */
     public String getReferrerPolicy() {
         return referrerPolicy;
+    }
+
+    /** Returns policy carried by a worker's own script response. / 워커 스크립트 응답이 전달한 정책을 반환한다.
+     * @return policy or null / 정책 또는 null */
+    public ContentSecurityPolicy getWorkerPolicy() {
+        return workerPolicy;
     }
 }
