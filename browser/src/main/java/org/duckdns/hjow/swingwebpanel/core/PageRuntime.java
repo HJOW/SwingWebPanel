@@ -45,6 +45,7 @@ import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
+import org.duckdns.hjow.swingwebpanel.net.ReferrerPolicy;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
@@ -1667,10 +1668,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @param module resolved module request / 해석한 모듈 요청
      * @param options module fetch settings / 모듈 가져오기 설정
      * @param integrity entry integrity metadata or null / 진입 무결성 메타데이터 또는 null
+     * @param referrer importing script address or null to use the document / 참조 스크립트 주소. 문서를 쓰면 null
      * @return verified source and final URL / 검증한 원문과 최종 URL
      * @throws IOException if fetching or validation fails / 가져오기나 검증에 실패하면 */
-    public ScriptText fetchModule(ModuleRequest module, ModuleFetchOptions options, String integrity) throws IOException {
-        return fetchModule(module, options.getCredentials(), false, integrity, options.getNonce(), options.isParserInserted(), options.getPolicy());
+    public ScriptText fetchModule(ModuleRequest module, ModuleFetchOptions options, String integrity, String referrer) throws IOException {
+        return fetchModule(module, options.getCredentials(), false, integrity, options.getNonce(), options.isParserInserted(), options.getPolicy(),
+                referrer, options.getReferrerPolicy());
     }
 
     /** Fetches a module and checks the document entry's integrity when present. / 모듈을 가져오고 문서 진입 무결성이 지정되면 확인한다.
@@ -1685,12 +1688,31 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on failed fetch, type, origin or integrity verification / 가져오기·타입·오리진·무결성 확인 실패 시 */
     private ScriptText fetchModule(ModuleRequest module, Credentials credentials, boolean workerEntry, String integrity, String nonce,
             boolean parserInserted, ContentSecurityPolicy sourcePolicy) throws IOException {
+        return fetchModule(module, credentials, workerEntry, integrity, nonce, parserInserted, sourcePolicy, null, null);
+    }
+
+    /** Loads the module and records the response policy inherited by later imports.
+     * 모듈을 가져오고 후속 import가 물려받는 응답 정책을 기록한다.
+     * @param module resolved module request / 해석한 모듈 요청
+     * @param credentials request credentials mode / 요청 자격 증명 모드
+     * @param workerEntry true for a same-origin worker entry / 같은 오리진 워커 진입이면 true
+     * @param integrity entry integrity metadata / 진입 무결성 메타데이터
+     * @param nonce CSP nonce or null / CSP nonce 또는 null
+     * @param parserInserted true for parser preparation / 파서 준비이면 true
+     * @param sourcePolicy CSP of the script initiating the request / 요청을 시작한 스크립트의 CSP
+     * @param referrer referring script URL or null for the document / 참조 스크립트 URL. 문서이면 null
+     * @param referrerPolicy selected referrer policy / 선택한 참조 정책
+     * @return verified source and response settings / 검증한 소스와 응답 설정
+     * @throws IOException if fetching or validation fails / 가져오기나 검증에 실패하면 */
+    private ScriptText fetchModule(ModuleRequest module, Credentials credentials, boolean workerEntry, String integrity, String nonce,
+            boolean parserInserted, ContentSecurityPolicy sourcePolicy, String referrer, String referrerPolicy) throws IOException {
         resources.throwIfCancelled();
         String url = module.getSpecifier();
         Origin initiator = Origin.of(pageUrl);
         // 자격 증명 모드를 리디렉션마다 적용하도록 요청에 넘긴다.
         ResourceRequest request = new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
-                .setCookies(cookies).setCancelToken(resources).setReferrer(pageUrl).setInitiator(initiator)
+                .setCookies(cookies).setCancelToken(resources).setReferrer(referrer == null ? pageUrl : referrer).setInitiator(initiator)
+                .setReferrerPolicy(referrerPolicy)
                 .setBlobUrlScope(blobUrls)
                 .setPurpose(workerEntry ? RequestPurpose.WORKER_MODULE : RequestPurpose.MODULE)
                 .setSendCredentials(credentials != Credentials.OMIT).setSameOriginCredentialsOnly(credentials == Credentials.SAME_ORIGIN)
@@ -1730,7 +1752,9 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         if (text.length() > 0 && text.charAt(0) == (char) 0xfeff) {
             text = text.substring(1);
         }
-        return new ScriptText(text, finalUrl, CrossOriginPolicy.from(response));
+        String responsePolicy = ReferrerPolicy.fromHeaders(response.getHeaders("Referrer-Policy"));
+        String effectivePolicy = responsePolicy.length() == 0 ? ReferrerPolicy.keyword(referrerPolicy) : responsePolicy;
+        return new ScriptText(text, finalUrl, CrossOriginPolicy.from(response), effectivePolicy);
     }
 
     /**

@@ -169,10 +169,11 @@ final class ScriptLoads {
      * @param cors explicit script CORS settings or null / 스크립트의 명시적 CORS 설정 또는 null
      * @param integrity integrity attribute or null / 무결성 속성 또는 null
      * @param nonce CSP nonce attribute or null / CSP nonce 속성 또는 null
+     * @param referrerPolicy declared referrer policy or null / 선언한 참조 정책 또는 null
      * @param parserInserted whether this element came from the parser / 파서에서 삽입한 요소인지 여부
      * @return the load / 로드 */
     Load start(final ScriptSource source, String url, Object tag, boolean queued, final boolean background, boolean module, final String cors,
-            final String integrity, final String nonce, final boolean parserInserted) {
+            final String integrity, final String nonce, String referrerPolicy, final boolean parserInserted) {
         final Load load = new Load(url, tag, queued);
         load.module = module;
         final boolean credentials = "use-credentials".equals(cors);
@@ -181,7 +182,7 @@ final class ScriptLoads {
                 ? (ScriptSource.WithElementMetadata) source : null;
         final ContentSecurityPolicy policy = elementSource == null ? null : elementSource.currentScriptPolicy();
         final ModuleFetchOptions options = module ? new ModuleFetchOptions(credentials ? ModuleScriptSource.Credentials.INCLUDE
-                : ModuleScriptSource.Credentials.SAME_ORIGIN, nonce, parserInserted, policy) : null;
+                : ModuleScriptSource.Credentials.SAME_ORIGIN, nonce, parserInserted, policy, referrerPolicy) : null;
         load.moduleOptions = options;
         if (source == null) {
             complete(load, null, new IOException("scripts cannot be loaded"));
@@ -197,7 +198,7 @@ final class ScriptLoads {
             }
             // 같은 모듈을 이미 가져오고 있거나 가져왔으면 새로 요청하지 않고 그 결과를 공유한다.
             if (module) {
-                String mapKey = url + (credentials ? "|credentials|" : "|same-origin|") + required.identifier();
+                String mapKey = url + (credentials ? "|credentials|" : "|same-origin|") + required.identifier() + "|" + options.getReferrerPolicy();
                 // 같은 정책 안에서도 nonce 및 파서 삽입 조건이 허용 결과에 영향을 주면 결과를 구분한다.
                 if (policy != null && policy.dependsOnScriptMetadata()) {
                     mapKey += "|" + parserInserted + "|" + (nonce == null ? "" : nonce);
@@ -251,7 +252,8 @@ final class ScriptLoads {
                     }
                     // 마크업 공급자가 있으면 무결성과 CSP 조건을 함께 전달한다.
                     if (options != null && source instanceof ModuleScriptSource.WithFetchOptions) {
-                        complete(load, ((ModuleScriptSource.WithFetchOptions) source).fetchModule(new ModuleRequest(load.url), options, integrity), null);
+                        complete(load, ((ModuleScriptSource.WithFetchOptions) source).fetchModule(new ModuleRequest(load.url), options, integrity, null),
+                                null);
                     } else if (elementSource != null) {
                         complete(load, elementSource.fetchElementScript(load.url, load.module, cors, integrity, nonce, parserInserted, policy), null);
                     } else if (required.hasMetadata()) {

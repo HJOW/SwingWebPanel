@@ -69,9 +69,10 @@ public interface ModuleScriptSource extends ScriptSource {
          * @param request resolved module request / 해석한 모듈 요청
          * @param options captured module settings / 확보한 모듈 설정
          * @param integrity entry integrity metadata or null / 진입 무결성 메타데이터 또는 null
+         * @param referrer importing script's base address or null for the document / 가져오는 스크립트의 기준 주소. 문서이면 null
          * @return verified source and final URL / 검증한 원문과 최종 URL
          * @throws IOException if fetching or validation fails / 가져오기나 검증에 실패하면 */
-        ScriptText fetchModule(ModuleRequest request, ModuleFetchOptions options, String integrity) throws IOException;
+        ScriptText fetchModule(ModuleRequest request, ModuleFetchOptions options, String integrity, String referrer) throws IOException;
     }
 
     /**

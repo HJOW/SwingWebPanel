@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
+import org.duckdns.hjow.swingwebpanel.net.ReferrerPolicy;
 
 /** The document's fetch settings captured when a module script is prepared. / 모듈 스크립트를 준비할 때 확보한 문서의 가져오기 설정. */
 public final class ModuleFetchOptions {
@@ -12,17 +13,22 @@ public final class ModuleFetchOptions {
     private final boolean parserInserted;
     /** Document policy at preparation time. / 준비 시점의 문서 정책. */
     private final ContentSecurityPolicy policy;
+    /** Referrer policy established by the script or response. / 스크립트 또는 응답이 정한 참조 정책. */
+    private final String referrerPolicy;
 
     /** Stores the original module preparation settings. / 원래 모듈 준비 설정을 보관한다.
      * @param credentials selected credentials mode / 선택한 자격 증명 모드
      * @param nonce nonce metadata or null / nonce 메타데이터 또는 null
      * @param parserInserted whether the parser prepared the script / 파서가 스크립트를 준비했는지 여부
-     * @param policy captured document policy or null / 확보한 문서 정책 또는 null */
-    public ModuleFetchOptions(ModuleScriptSource.Credentials credentials, String nonce, boolean parserInserted, ContentSecurityPolicy policy) {
+     * @param policy captured document policy or null / 확보한 문서 정책 또는 null
+     * @param referrerPolicy declared or inherited referrer policy / 선언했거나 물려받은 참조 정책 */
+    public ModuleFetchOptions(ModuleScriptSource.Credentials credentials, String nonce, boolean parserInserted, ContentSecurityPolicy policy,
+            String referrerPolicy) {
         this.credentials = credentials;
         this.nonce = nonce;
         this.parserInserted = parserInserted;
         this.policy = policy;
+        this.referrerPolicy = ReferrerPolicy.keyword(referrerPolicy);
     }
 
     /** Returns the selected request credentials mode. / 선택한 요청의 자격 증명 모드를 반환한다.
@@ -47,5 +53,18 @@ public final class ModuleFetchOptions {
      * @return document policy or null / 문서 정책 또는 null */
     public ContentSecurityPolicy getPolicy() {
         return policy;
+    }
+
+    /** Returns the selected referrer policy. / 선택한 참조 정책을 반환한다.
+     * @return policy keyword or empty default / 정책 키워드 또는 빈 기본값 */
+    public String getReferrerPolicy() {
+        return referrerPolicy;
+    }
+
+    /** Applies a module response's effective referrer policy to its descendant fetch. / 모듈 응답의 유효 참조 정책을 의존 가져오기에 적용한다.
+     * @param value effective referrer policy / 유효 참조 정책
+     * @return options with the selected policy / 선택한 정책을 보관한 설정 */
+    ModuleFetchOptions withReferrerPolicy(String value) {
+        return referrerPolicy.equals(value) ? this : new ModuleFetchOptions(credentials, nonce, parserInserted, policy, value);
     }
 }

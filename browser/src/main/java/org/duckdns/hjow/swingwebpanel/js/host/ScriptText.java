@@ -28,6 +28,8 @@ public final class ScriptText {
 
     /** The final response policy used for worker entry scripts. / 워커 진입 스크립트에 쓰는 최종 응답 정책. */
     private final CrossOriginPolicy crossOriginPolicy;
+    /** Effective referrer policy for descendant module fetches. / 다음 모듈 의존 요청에 적용하는 참조 정책. */
+    private final String referrerPolicy;
 
     /**
      * Creates the value.
@@ -51,12 +53,22 @@ public final class ScriptText {
      * @param policy the response policy / 응답 정책
      */
     public ScriptText(String text, String url, CrossOriginPolicy policy) {
+        this(text, url, policy, "");
+    }
+
+    /** Creates a script response with origin and referrer policies. / 오리진과 참조 정책을 보관한 스크립트 응답을 만든다.
+     * @param text source text / 원문
+     * @param url final URL / 최종 URL
+     * @param policy origin policies of the response / 응답의 오리진 정책
+     * @param referrerPolicy effective referrer policy / 유효 참조 정책 */
+    public ScriptText(String text, String url, CrossOriginPolicy policy, String referrerPolicy) {
         if (text == null || url == null) {
             throw new IllegalArgumentException("text and url must not be null");
         }
         this.text = text;
         this.url = url;
         this.crossOriginPolicy = policy;
+        this.referrerPolicy = referrerPolicy;
     }
 
     /**
@@ -90,5 +102,11 @@ public final class ScriptText {
      */
     public CrossOriginPolicy getCrossOriginPolicy() {
         return crossOriginPolicy;
+    }
+
+    /** Returns the policy for requests made by this script. / 이 스크립트가 시작하는 요청의 참조 정책을 반환한다.
+     * @return effective policy keyword or empty default / 유효 정책 키워드 또는 빈 기본값 */
+    public String getReferrerPolicy() {
+        return referrerPolicy;
     }
 }

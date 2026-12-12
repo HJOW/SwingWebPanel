@@ -25,6 +25,44 @@ public class ModuleScriptHttpTest {
     public ModuleScriptHttpTest() {
     }
 
+    /** Uses the immediate referrer's final address and response policy for static dependencies.
+     * 정적 의존 요청에 직접 참조한 스크립트의 최종 주소와 응답 정책을 사용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStaticModuleReferrerUsesTheImportingResponse() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            server.routeFixed("/entry", TestHttpServer.Response.redirect(302, "/version/main.js"));
+            server.routeFixed("/version/main.js", TestHttpServer.Response.ok("text/javascript",
+                    "import {value} from './child.js';sessionStorage.policyGraph=value;").header("Referrer-Policy", "unsafe-url"));
+            server.routeFixed("/version/child.js", TestHttpServer.Response.ok("text/javascript",
+                    "import settings from './value.json' with {type:'json'};export let value=settings.value;")
+                    .header("Referrer-Policy", "unsafe-url, no-referrer"));
+            server.routeFixed("/version/value.json", TestHttpServer.Response.ok("application/json", "{\"value\":7}"));
+            server.routeFixed("/other.js", TestHttpServer.Response.ok("text/javascript",
+                    "import './other-child';sessionStorage.attributeGraph='loaded';"));
+            server.routeFixed("/other-child", TestHttpServer.Response.ok("text/javascript", "export let value=8;"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><head>"
+                    + "<script type='module' src='/entry' referrerpolicy='no-referrer'></script>"
+                    + "<script id='origin' type='module' src='/other.js' referrerpolicy='origin'></script>"
+                    + "<script>document.getElementById('origin').setAttribute('referrerpolicy','unsafe-url');</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitValue(panel, "policyGraph", "7");
+            awaitValue(panel, "attributeGraph", "loaded");
+            Check.isNull(server.last("/entry").header("Referer"), "entry uses the script attribute");
+            Check.isNull(server.last("/version/main.js").header("Referer"), "the entry redirect preserves its request's policy");
+            Check.equal(server.url("/version/main.js"), server.last("/version/child.js").header("Referer"),
+                    "the child uses the redirected importer's final URL and response policy");
+            Check.isNull(server.last("/version/value.json").header("Referer"), "the child's response changes its own import policy");
+            Check.equal(server.url("/"), server.last("/other.js").header("Referer"), "the other entry uses its original attribute");
+            Check.equal(server.url("/"), server.last("/other-child").header("Referer"), "with no header, the script's option is inherited");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Inherits the captured CSP and script metadata through successive module imports.
      * 모듈 가져오기가 이어져도 확보한 CSP와 스크립트 메타데이터를 상속한다.
      * @throws Exception on failure / 실패 시 */

@@ -289,7 +289,7 @@ final class ModuleRecord {
      */
     static ModuleRecord load(Interpreter in, ModuleRequest request, String source) {
         Map<ModuleRequest, ModuleRecord> pending = new HashMap<ModuleRequest, ModuleRecord>();
-        ModuleRecord module = load(in, request, source, pending);
+        ModuleRecord module = load(in, request, source, null, pending);
         in.modules.putAll(pending);
         return module;
     }
@@ -302,10 +302,11 @@ final class ModuleRecord {
      * @param in the interpreter / 인터프리터
      * @param request resolved module key and attributes / 해석된 모듈 키와 속성
      * @param source optional source provided by the host / 호스트가 제공한 선택적 소스
+     * @param referrer referring module key or null / 참조 모듈 키 또는 null
      * @param pending records created while loading this graph / 이 그래프를 불러오며 만든 레코드
      * @return the module record / 모듈 레코드
      */
-    private static ModuleRecord load(Interpreter in, ModuleRequest request, String source, Map<ModuleRequest, ModuleRecord> pending) {
+    private static ModuleRecord load(Interpreter in, ModuleRequest request, String source, String referrer, Map<ModuleRequest, ModuleRecord> pending) {
         ModuleRecord existing = in.modules.get(request);
         if (existing == null) {
             existing = pending.get(request);
@@ -325,7 +326,9 @@ final class ModuleRecord {
                 throw JsException.typeError("Cannot load module '" + key + "': no module loader is configured");
             }
             // 속성을 받는 호스트에서 MIME 등 모듈 타입별 가져오기 규칙을 적용한다.
-            if (loader instanceof ModuleLoader.WithAttributes) {
+            if (loader instanceof ModuleLoader.WithReferrer) {
+                text = ((ModuleLoader.WithReferrer) loader).fetch(request, referrer);
+            } else if (loader instanceof ModuleLoader.WithAttributes) {
                 text = ((ModuleLoader.WithAttributes) loader).fetch(request);
             } else if (request.isJson()) {
                 throw JsException.typeError("The module loader cannot fetch JSON module '" + key + "'");
@@ -349,7 +352,7 @@ final class ModuleRecord {
         for (ModuleRequest dependency : m.info.moduleRequests) {
             dependency.validateAttributes();
             ModuleRequest resolved = resolve(loader, dependency, key);
-            m.requested.add(load(in, resolved, null, pending));
+            m.requested.add(load(in, resolved, null, key, pending));
         }
         return m;
     }

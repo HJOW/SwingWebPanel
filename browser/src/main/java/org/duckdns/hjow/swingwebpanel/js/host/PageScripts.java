@@ -383,7 +383,7 @@ public final class PageScripts {
      * <p>
      * 이미 가져온 모듈의 URL과 속성별 원문. script 요소와 import가 함께 요청한 모듈을 한 번만 요청하게 한다. 페이지 잠금으로 보호한다.
      */
-    private final Map<ModuleRequest, String> moduleTexts = new HashMap<ModuleRequest, String>();
+    private final Map<ModuleRequest, ScriptText> moduleTexts = new HashMap<ModuleRequest, ScriptText>();
 
     /**
      * Whether the module graph that is being loaded sends cookies to every origin (the top-level script has
@@ -587,7 +587,7 @@ public final class PageScripts {
         });
         DomInterfaces.install(bridge, env);
         document.setEventWindow(window);
-        realm.setModuleLoader(new ModuleLoader.WithAttributes() {
+        realm.setModuleLoader(new ModuleLoader.WithReferrer() {
             /**
              * Resolves a module specifier against the importing module or the document URL.
              * <p>
@@ -630,22 +630,36 @@ public final class PageScripts {
              * @return module source / 모듈 소스
              */
             public String fetch(ModuleRequest request) {
+                return fetch(request, null);
+            }
+
+            /** Fetches a typed dependency using the immediate importing script's address and policy.
+             * 가져오기를 요청한 스크립트의 주소와 정책으로 목적별 의존 모듈을 가져온다.
+             * @param request resolved module request / 해석한 모듈 요청
+             * @param referrer directly importing script or null / 직접 가져오는 스크립트 또는 null
+             * @return module source / 모듈 원문 */
+            public String fetch(ModuleRequest request, String referrer) {
                 String key = request.getSpecifier();
-                String cached = moduleTexts.get(request);
+                ScriptText cached = moduleTexts.get(request);
                 if (cached != null) {
-                    return cached;
+                    return cached.getText();
                 }
                 try {
                     ScriptSource source = PageScripts.this.env.getScriptSource();
-                    // 정적 의존 가져오기는 같은 그래프의 준비 설정을 쓰고 무결성은 진입점에서만 적용한다.
-                    ScriptText result = staticModuleOptions != null && source instanceof ModuleScriptSource.WithFetchOptions
-                            ? ((ModuleScriptSource.WithFetchOptions) source).fetchModule(request, staticModuleOptions, "")
-                            : ModuleSources.fetch(source, request, moduleCredentials);
+                    ScriptText result;
+                    if (staticModuleOptions != null && source instanceof ModuleScriptSource.WithFetchOptions) {
+                        // 그래프의 준비 설정에 직접 가져오는 모듈의 최종 응답 참조 정책을 적용한다.
+                        ScriptText parent = referrer == null ? null : moduleTexts.get(new ModuleRequest(referrer));
+                        ModuleFetchOptions options = parent == null ? staticModuleOptions : staticModuleOptions.withReferrerPolicy(parent.getReferrerPolicy());
+                        result = ((ModuleScriptSource.WithFetchOptions) source).fetchModule(request, options, "", moduleBases.get(referrer));
+                    } else {
+                        result = ModuleSources.fetch(source, request, moduleCredentials);
+                    }
                     // 상대 가져오기가 가능한 JavaScript 모듈만 기준 URL을 기록한다.
                     if (!request.isJson()) {
                         moduleBases.put(key, result.getUrl());
                     }
-                    moduleTexts.put(request, result.getText());
+                    moduleTexts.put(request, result);
                     return result.getText();
                 } catch (IOException e) {
                     throw JsException.typeError("Failed to fetch module " + key + ": " + e.getMessage());
@@ -2000,17 +2014,18 @@ public final class PageScripts {
             String cors = OriginPolicy.corsSettings(script.getAttribute("crossorigin"));
             String integrity = script.getAttribute("integrity");
             String nonce = script.getAttribute("nonce");
+            String referrerPolicy = script.getAttribute("referrerpolicy");
             if (script.hasAttribute("async")) {
                 // async 스크립트는 발굴 즉시 가져오기를 시작하고, 가져오기가 끝나면 파서의 다음 경계나 대기 중에 실행된다.
-                p.load = loads.start(env.getScriptSource(), url, p, true, true, module, cors, integrity, nonce, true);
+                p.load = loads.start(env.getScriptSource(), url, p, true, true, module, cors, integrity, nonce, referrerPolicy, true);
                 asyncScripts.add(p);
             } else if (module || script.hasAttribute("defer")) {
                 // defer 와 module 스크립트도 발굴 즉시 가져오기를 시작하지만 파싱이 끝난 뒤 문서 순서로 실행한다.
-                p.load = loads.start(env.getScriptSource(), url, p, false, true, module, cors, integrity, nonce, true);
+                p.load = loads.start(env.getScriptSource(), url, p, false, true, module, cors, integrity, nonce, referrerPolicy, true);
                 deferred.add(p);
             } else {
                 // 파서를 막는 일반 스크립트는 가져오는 동안 파서를 세운 채 기다리고, 그 사이 끝난 async 스크립트는 실행한다.
-                p.load = loads.start(env.getScriptSource(), url, p, false, false, false, cors, integrity, nonce, true);
+                p.load = loads.start(env.getScriptSource(), url, p, false, false, false, cors, integrity, nonce, referrerPolicy, true);
                 if (awaitLoad(p.load)) {
                     runPending(p, control);
                 }
@@ -2157,7 +2172,7 @@ public final class PageScripts {
             // 모듈의 상대 import 는 요청한 URL이 아니라 리디렉션 뒤의 최종 URL을 기준으로 해석한다.
             if (p.module) {
                 moduleBases.put(p.url, fetched.getUrl());
-                moduleTexts.put(new ModuleRequest(p.url), fetched.getText());
+                moduleTexts.put(new ModuleRequest(p.url), fetched);
             }
             boolean ok = execute(p.element, fetched.getText(), p.url, p.load.moduleOptions, control);
             if (scripting()) {
@@ -2320,7 +2335,7 @@ public final class PageScripts {
             Pending p = new Pending(script, url, null, module);
             String cors = OriginPolicy.corsSettings(script.getAttribute("crossorigin"));
             p.load = loads.start(env.getScriptSource(), url, p, true, true, module, cors, script.getAttribute("integrity"),
-                    script.getAttribute("nonce"), false);
+                    script.getAttribute("nonce"), script.getAttribute("referrerpolicy"), false);
             if (script.hasAttribute("async") || flags.isForceAsync()) {
                 // async 이거나 스크립트가 만든 스크립트는 가져오는 대로 실행한다.
                 asyncScripts.add(p);
@@ -2349,7 +2364,8 @@ public final class PageScripts {
     private ModuleFetchOptions inlineModuleOptions(Element script, boolean parserInserted) {
         ModuleScriptSource.Credentials credentials = "use-credentials".equals(OriginPolicy.corsSettings(script.getAttribute("crossorigin")))
                 ? ModuleScriptSource.Credentials.INCLUDE : ModuleScriptSource.Credentials.SAME_ORIGIN;
-        return new ModuleFetchOptions(credentials, ParserNodeData.cspNonce(script), parserInserted, document.getContentSecurityPolicy());
+        return new ModuleFetchOptions(credentials, ParserNodeData.cspNonce(script), parserInserted, document.getContentSecurityPolicy(),
+                script.getAttribute("referrerpolicy"));
     }
 
     /** Checks inline script source before execution or module scheduling.

@@ -30,6 +30,16 @@ public interface ModuleLoader {
         String fetch(ModuleRequest request) throws JsException;
     }
 
+    /** A loader that uses the immediate importing script's metadata. / 직접 가져오는 스크립트의 메타데이터를 사용하는 로더. */
+    interface WithReferrer extends WithAttributes {
+        /** Fetches a module with its validated attributes and importer key. / 검사한 속성과 가져오는 쪽의 키를 사용해 모듈을 가져온다.
+         * @param request resolved module request / 해석한 모듈 요청
+         * @param referrer referring script key, or null for an entry / 참조 스크립트 키. 진입점이면 null
+         * @return source text / 원문
+         * @throws JsException when the host cannot load the module / 호스트가 모듈을 불러올 수 없으면 */
+        String fetch(ModuleRequest request, String referrer) throws JsException;
+    }
+
     /**
      * Resolves a module specifier relative to the importing module.
      * <p>
