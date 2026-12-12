@@ -1,7 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc.turn;
 
 import java.nio.ByteBuffer;
-import java.nio.charset.Charset;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
@@ -38,8 +37,6 @@ final class TurnAuthentication {
     private static final int ALGORITHMS_FLAG = 0x20;
     /** Mask for the anonymity flag in the first base64 symbol. / 첫 base64 문자에서 익명 플래그의 마스크. */
     private static final int ANONYMITY_FLAG = 0x10;
-    /** UTF-8 used for STUN string attributes and the derived key. / STUN 문자열 속성과 키 파생에 쓰는 UTF-8. */
-    private static final Charset UTF8 = Charset.forName("UTF-8");
     /** Modern nonce cookie prefix before the four base64 symbols. / 네 base64 문자 앞의 현대 nonce 쿠키 접두사. */
     private static final String NONCE_COOKIE = "obMatJos2";
     /** Strict alphabet for the encoded nonce security feature bits. / nonce 보안 기능 비트 인코딩용 엄격한 문자 집합. */
@@ -51,6 +48,8 @@ final class TurnAuthentication {
     private final String password;
     /** Server challenge realm. / 서버 도전의 인증 영역. */
     private String realm;
+    /** Exact received realm bytes echoed in the request. / 요청에서 그대로 반환하는 수신 인증 영역 바이트. */
+    private byte[] realmWire;
     /** Most recent usable nonce from the server. / 서버에서 받은 가장 최근의 사용 가능한 nonce. */
     private byte[] nonce;
     /** Exact copy of offered algorithms or null for a legacy server. / 제시된 알고리즘 원문 복사본. 기존 서버이면 null. */
@@ -63,11 +62,11 @@ final class TurnAuthentication {
     private byte[] key;
 
     /** Initializes credentials for an initial unauthenticated exchange. / 첫 미인증 교환을 위한 자격 증명을 초기화한다.
-     * @param username configured printable user name / 설정한 출력 가능한 사용자 이름
-     * @param password configured printable password / 설정한 출력 가능한 비밀번호 */
+     * @param username configured user name / 설정한 사용자 이름
+     * @param password configured password / 설정한 비밀번호 */
     TurnAuthentication(String username, String password) {
-        this.username = printable(username, 508);
-        this.password = printable(password, 1024);
+        this.username = TurnProfile.prepare(username, 508);
+        this.password = TurnProfile.prepare(password, 1024);
     }
 
     /** Encodes the first anonymous request or adds the current authentication fields. / 첫 미인증 요청을 인코딩하거나 현재 인증 속성을 추가한다.
@@ -80,9 +79,9 @@ final class TurnAuthentication {
         if (anonymous) {
             request.add(USERHASH, digest("SHA-256", username + ":" + realm));
         } else {
-            request.add(USERNAME, username.getBytes(UTF8));
+            request.add(USERNAME, username.getBytes(TurnProfile.UTF8));
         }
-        request.add(REALM, realm.getBytes(UTF8)).add(NONCE, nonce);
+        request.add(REALM, realmWire).add(NONCE, nonce);
         if (algorithms != null) {
             request.add(PASSWORD_ALGORITHMS, algorithms).add(PASSWORD_ALGORITHM,
                     ByteBuffer.allocate(4).putShort((short) selected).putShort((short) 0).array());
@@ -132,9 +131,10 @@ final class TurnAuthentication {
                 return false;
             }
             byte[] nextNonce = nonceField.getValue();
+            byte[] nextRealmWire = realmField.getValue();
             byte[] offered = algorithmField == null ? null : algorithmField.getValue();
-            String nextRealm = printable(new String(realmField.getValue(), UTF8), 127);
-            int features = nonceFeatures(printable(new String(nextNonce, UTF8), 127));
+            String nextRealm = TurnProfile.prepare(TurnProfile.decode(nextRealmWire), 508);
+            int features = nonceFeatures(TurnProfile.decode(nextNonce));
             if ((features & ALGORITHMS_FLAG) != 0 && offered == null) {
                 return false;
             }
@@ -149,6 +149,7 @@ final class TurnAuthentication {
                 key = digest(nextSelected == SHA256 ? "SHA-256" : "MD5", username + ":" + nextRealm + ":" + password);
             }
             realm = nextRealm;
+            realmWire = nextRealmWire;
             nonce = nextNonce;
             algorithms = offered;
             selected = nextSelected;
@@ -241,29 +242,13 @@ final class TurnAuthentication {
         return response.getAttribute(StunIntegrity.FINGERPRINT) == null || StunIntegrity.verifyFingerprint(response);
     }
 
-    /** Reads the printable ASCII subset of the credential profile. / 자격 증명 프로파일의 출력 가능한 ASCII 부분을 검사한다.
-     * @param text credential or challenge text / 자격 증명 또는 도전 텍스트
-     * @param maximum maximum number of ASCII characters / 최대 ASCII 문자 수
-     * @return original text when valid / 유효하면 원래 텍스트 */
-    private static String printable(String text, int maximum) {
-        if (text == null || text.length() == 0 || text.length() > maximum) {
-            throw new IllegalArgumentException("Invalid TURN text length");
-        }
-        for (int i = 0; i < text.length(); i++) { // 제어 문자와 이 단계에서 지원하지 않는 문자 범위를 거부한다.
-            if (text.charAt(i) < 0x20 || text.charAt(i) > 0x7e) {
-                throw new IllegalArgumentException("Invalid TURN credential or challenge text");
-            }
-        }
-        return text;
-    }
-
     /** Derives a STUN key or user hash in the selected digest algorithm. / 선택한 다이제스트 알고리즘으로 STUN 키 또는 사용자 해시를 파생한다.
      * @param algorithm digest service name / 다이제스트 서비스 이름
      * @param value normalized fields separated by colons / 콜론으로 구분한 정규화 필드
      * @return independent digest bytes / 독립 다이제스트 바이트 */
     private static byte[] digest(String algorithm, String value) {
         try {
-            return MessageDigest.getInstance(algorithm).digest(value.getBytes(UTF8));
+            return MessageDigest.getInstance(algorithm).digest(value.getBytes(TurnProfile.UTF8));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("Required TURN digest algorithm unavailable", e);
         }

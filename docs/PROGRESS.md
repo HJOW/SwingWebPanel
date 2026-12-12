@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c2-b2-b TURN 장기 인증의 유니코드 자격 증명 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c2-b2 완료.
+완료한 내용: RFC 8265 OpaqueString으로 유니코드 자격 증명과 인증 영역 키를 준비한다. RFC 5892 결합·문맥을 확인하고 수신 nonce와 realm의 UTF-8 바이트를 요청에 같은 값으로 보낸다.
+변경 파일: TurnProfile, TurnUnicodeData, TurnAuthentication, TurnAuthenticationTest, UnicodeNormalization, TextTransform, unicodegen 및 도구·진행 문서.
+검증 결과: Java 6u45 STUN·TURN 집중 시험 9건 통과(build/p55-jre6/turn-opaque-string.log), sourcecheck 위반 0건. 한글, NFC, 전각과 대소문자 보존, Arabic과 Indic의 문맥 결합, 무시 문자·잘못된 UTF-8을 시험했다. RFC 8264·8265·5892와 Unicode 18.0.0의 DerivedJoiningType.txt·HangulSyllableType.txt를 같은 날 tools/webfetch로 조회했다.
+미해결 사항: TURN 서버와 인증 Allocate 교환, 갱신·권한과 릴레이 선택.
+다음 작업 번호: P55-03-b4-c2-b3.
+
 === P55-03-b4-c2-b2-a TURN 장기 인증의 도전과 응답 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c2-b2-a 완료.
 완료한 내용: 첫 401 도전, 기존 MD5/HMAC-SHA1과 SHA-256 비밀번호·무결성, USERHASH, 오래된 nonce 교체를 처리한다. 최초 제시 목록을 에코하고 협상한 알고리즘이 빠진 nonce 갱신을 거부한다.

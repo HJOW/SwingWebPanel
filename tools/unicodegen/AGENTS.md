@@ -26,6 +26,10 @@ ECMA-262 제17판 표에서 허용하는 속성과 정확한 별칭만 생성한
 
 제품과 시험은 이 도구 클래스를 사용하지 않는다. 생성 소스만 제품 JAR에 들어간다.
 
+## TURN 자격 증명용 유니코드 자료
+
+`tools/unicodegen/run.bat --turn <ucd-directory> <output-java>`는 같은 Unicode 18.0.0 판본의 `DerivedJoiningType.txt`와 `HangulSyllableType.txt`를 읽는다. 첫 파일은 공식 UCD의 `extracted/` 아래에 있다. 두 파일을 2026-12-13에 `tools/webfetch`로 내려받았고, Java 6u45에서 `browser/src/main/java/org/duckdns/hjow/swingwebpanel/net/rtc/turn/TurnUnicodeData.java`를 생성했다. 종료 코드는 기본 모드와 같다.
+
 ## 정규화 적합성 시험
 
 정본 데이터와 같은 판본의 [NormalizationTest.txt](https://www.unicode.org/Public/18.0.0/ucd/NormalizationTest.txt)를 `tools/webfetch`로 내려받는다. JDK 6으로 엔진의 `mvn -pl engine test` 빌드가 완료되면 다음 명령으로 원본 행과 Part 1에 없는 단일 문자를 대조한다.

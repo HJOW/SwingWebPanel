@@ -54,6 +54,13 @@ public final class TextTransform {
         throw new TextRangeException("The normalization form should be one of NFC, NFD, NFKC, NFKD.");
     }
 
+    /** Returns the Unicode canonical combining class used during normalization. / 정규화에 사용하는 유니코드 정준 결합 클래스를 반환한다.
+     * @param codePoint Unicode scalar value / 유니코드 스칼라 값
+     * @return canonical combining class, including zero for an unlisted value / 정준 결합 클래스. 목록에 없으면 0 */
+    public static int canonicalCombiningClass(int codePoint) {
+        return UnicodeNormalization.combiningClass(codePoint);
+    }
+
     /**
      * String.prototype.toUpperCase().
      * <p>

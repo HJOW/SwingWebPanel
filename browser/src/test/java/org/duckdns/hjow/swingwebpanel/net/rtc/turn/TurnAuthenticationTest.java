@@ -76,6 +76,61 @@ public final class TurnAuthenticationTest {
                 "nonce refresh cannot replace the agreed password algorithm list");
     }
 
+    /** Tests multibyte fields, exact wire nonce preservation and OpaqueString mappings. / 여러 바이트 필드, nonce 원문 보존과 OpaqueString 매핑을 시험한다.
+     * @throws Exception if fixture encoding or key derivation fails / 시험 자료 인코딩이나 키 파생에 실패할 때 */
+    public void testInternationalCredentialAndRealm() throws Exception {
+        String realm = "서버" + (char) 0x00a0 + "realm";
+        String password = "Ｐass" + (char) 0x00a0 + "비밀번호";
+        TurnAuthentication auth = new TurnAuthentication("사용자e" + (char) 0x0301, password);
+        byte[] originalNonce = "nonce-가".getBytes("UTF-8");
+        StunMessage challenge = parse(new StunMessage.Builder(3, MessageClass.ERROR_RESPONSE, ID)
+                .add(0x0009, new byte[] { 0, 0, 4, 1 }).add(0x0014, realm.getBytes("UTF-8")).add(0x0015, originalNonce).encode());
+        Check.isTrue(auth.challenge(challenge), "UTF-8 realm and nonce accepted");
+        StunMessage request = parse(auth.encode(TurnWire.allocate(ID, false)));
+        Check.equal("사용자é", new String(request.getAttribute(0x0006).getValue(), "UTF-8"), "username uses NFC");
+        Check.isTrue(Arrays.equals(realm.getBytes("UTF-8"), request.getAttribute(0x0014).getValue()), "realm echoed exactly as received");
+        Check.isTrue(Arrays.equals(originalNonce, request.getAttribute(0x0015).getValue()), "nonce echoed exactly as received");
+        byte[] prepared = "사용자é:서버 realm:Ｐass 비밀번호".getBytes("UTF-8");
+        Check.isTrue(StunIntegrity.verifyIntegrity(request, MessageDigest.getInstance("MD5").digest(prepared)),
+                "digest uses Unicode spaces mapped to ASCII while keeping case and fullwidth text");
+    }
+
+    /** Checks invalid UTF-8, ignorable characters and scripts with contextual rules. / 잘못된 UTF-8, 무시 문자와 문맥 규칙이 있는 문자를 검사한다. */
+    public void testOpaqueStringContexts() {
+        Check.equal("l·l", TurnProfile.prepare("l·l", 100), "Catalan middle dot between two lowercase l characters");
+        Check.equal("日本・語", TurnProfile.prepare("日本・語", 100), "Katakana middle dot with Han");
+        String indic = "क्" + (char) 0x200d + "ष";
+        Check.equal(indic, TurnProfile.prepare(indic, 100), "joiner following Virama");
+        String arabic = "ب" + (char) 0x200c + "ب";
+        Check.equal(arabic, TurnProfile.prepare(arabic, 100), "non-joiner between dual-joining Arabic letters");
+        rejectCredential("a·b");
+        rejectCredential("a・b");
+        rejectCredential("a" + (char) 0x200d + "b");
+        rejectCredential("ب" + (char) 0x200d + "ب");
+        rejectCredential("١۱");
+        rejectCredential("test" + (char) 0x00ad);
+        rejectCredential("test" + (char) 0xffff);
+        rejectCredential("test" + (char) 0xd800);
+        rejectCredential("test\t");
+        rejectCredential(String.valueOf((char) 0x1100));
+        TurnAuthentication auth = new TurnAuthentication("user", "pass");
+        StunMessage invalid = parse(new StunMessage.Builder(3, MessageClass.ERROR_RESPONSE, ID)
+                .add(0x0009, new byte[] { 0, 0, 4, 1 }).add(0x0014, new byte[] { (byte) 0xc0, (byte) 0xaf })
+                .add(0x0015, new byte[] { 97 }).encode());
+        Check.isFalse(auth.challenge(invalid), "malformed realm UTF-8 is rejected");
+    }
+
+    /** Asserts that a disallowed character prevents credential preparation. / 허용하지 않는 문자가 자격 증명 처리를 차단하는지 확인한다.
+     * @param text invalid credential / 잘못된 자격 증명 */
+    private static void rejectCredential(String text) {
+        try {
+            TurnProfile.prepare(text, 127);
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
+        throw new AssertionError("Disallowed OpaqueString input accepted");
+    }
+
     /** Constructs the server response fields used by these tests. / 시험에서 사용하는 서버 응답 속성을 만든다.
      * @param status expected error status / 예상 오류 상태
      * @param nonce server-provided nonce / 서버가 제공한 nonce

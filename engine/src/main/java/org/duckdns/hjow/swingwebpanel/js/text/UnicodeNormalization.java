@@ -114,7 +114,7 @@ final class UnicodeNormalization {
      * @param cp the code point / 코드 포인트
      * @return the class / 결합 클래스
      */
-    private static int combiningClass(int cp) {
+    static int combiningClass(int cp) {
         int[] entry = Tables.COMBINING.get(Integer.valueOf(cp));
         return entry == null ? 0 : entry[0];
     }
