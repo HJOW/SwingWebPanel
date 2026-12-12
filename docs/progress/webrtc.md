@@ -152,3 +152,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-c2-c2-b 양방향 DTLS 인증과 Finished
 
 `DtlsHandshakeSession`의 클라이언트와 서버가 서로 고정한 인증서와 키 소유 증명, 보호된 Finished를 확인한다. Java 6u45에서 서버의 첫 레코드 순서를 뒤집어 주고 양쪽 보호 응용 레코드, close-notify를 교환했다. 지문이 다른 클라이언트는 연결을 완료하지 못했다. 현재 단위는 선택 TLS 모듈 내부의 DTLS 레코드 교환이며 쿠키·재전송·실제 UDP와 데이터 채널 연계는 후속 항목에서 검증한다.
+
+## P55-03-c2-c3-a DTLS 쿠키 교환
+
+서버는 ClientHello와 선택 경로의 피어 주소·포트 표현을 입력으로 하는 HMAC 쿠키가 맞을 때 인증서 비행을 보낸다. 클라이언트는 같은 Hello 매개변수로 쿠키를 돌려주며 예비 Hello와 HelloVerifyRequest는 Finished 해시에서 제외한다. 쿠키를 변경한 경우 다시 검증 요청을 받고 협상을 완료했다. Java 6u45의 집중 시험 6건이 통과했다. [DTLS RFC 6347 §4.2.1](https://www.rfc-editor.org/rfc/rfc6347#section-4.2.1)

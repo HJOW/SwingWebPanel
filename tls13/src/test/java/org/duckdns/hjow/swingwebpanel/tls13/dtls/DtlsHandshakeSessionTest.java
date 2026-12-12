@@ -61,8 +61,7 @@ public final class DtlsHandshakeSessionTest {
         Peers peers = new Peers(false);
         try {
             rejectsApplication(peers.client);
-            Check.equal(0, peers.server.start().size(), "server initially waits for a client");
-            List<DtlsRecord> firstServer = deliver(peers.server, peers.client.start());
+            List<DtlsRecord> firstServer = firstServerFlight(peers, false);
             Check.equal(5, firstServer.size(), "server sends Hello, certificate, key, request and Done");
             Collections.reverse(firstServer);
             List<DtlsRecord> firstClient = deliver(peers.client, firstServer);
@@ -93,8 +92,7 @@ public final class DtlsHandshakeSessionTest {
     public void testWrongClientFingerprintHaltsBeforeFinished() throws Exception {
         Peers peers = new Peers(true);
         try {
-            peers.server.start();
-            List<DtlsRecord> firstServer = deliver(peers.server, peers.client.start());
+            List<DtlsRecord> firstServer = firstServerFlight(peers, false);
             List<DtlsRecord> firstClient = deliver(peers.client, firstServer);
             try {
                 deliver(peers.server, firstClient);
@@ -108,6 +106,49 @@ public final class DtlsHandshakeSessionTest {
         } finally {
             peers.close();
         }
+    }
+
+    /** Recovers from a changed cookie and authenticates the retried handshake transcript. / 바뀐 쿠키에서 복구하고 재시도한 핸드셰이크 트랜스크립트를 인증한다.
+     * @throws Exception on unexpected handshake or cookie failure / 예상치 못한 핸드셰이크나 쿠키 실패 시 */
+    public void testChangedCookieIsChallengedAgain() throws Exception {
+        Peers peers = new Peers(false);
+        try {
+            List<DtlsRecord> firstServer = firstServerFlight(peers, true);
+            List<DtlsRecord> firstClient = deliver(peers.client, firstServer);
+            deliver(peers.client, deliver(peers.server, firstClient));
+            Check.equal(State.CONNECTED, peers.client.getState(), "cookie retry omitted earlier Hellos from transcript");
+            Check.equal(State.CONNECTED, peers.server.getState(), "server completed after repeated challenge");
+        } finally {
+            peers.close();
+        }
+    }
+
+    /** Runs the initial cookie exchange and returns the authenticated server flight. / 초기 쿠키를 교환하고 인증한 서버 메시지 묶음을 반환한다.
+     * @param peers local DTLS test endpoints / 로컬 DTLS 시험 끝점
+     * @param changeCookie whether to substitute an invalid test cookie / 잘못된 시험 쿠키로 바꿀지 여부
+     * @return server handshake flight / 서버 핸드셰이크 메시지 묶음
+     * @throws Tls13Exception for an unexpected handshake failure / 예상치 못한 핸드셰이크 실패 시 */
+    private static List<DtlsRecord> firstServerFlight(Peers peers, boolean changeCookie) throws Tls13Exception {
+        Check.equal(0, peers.server.start().size(), "server initially waits for a client");
+        List<DtlsRecord> challenge = deliver(peers.server, peers.client.start());
+        Check.equal(1, challenge.size(), "only a small cookie challenge before server key flight");
+        Check.equal(0, (int) challenge.get(0).getSequence(), "challenge mirrors the incoming record sequence");
+        DtlsHandshakeFragment verify = DtlsHandshakeFragment.parse(challenge.get(0).getFragment()).get(0);
+        Check.equal(DtlsHello.HELLO_VERIFY_REQUEST, verify.getType(), "DTLS cookie challenge handshake type");
+        Check.equal(32, DtlsHello.readVerifyRequest(verify.getData()).length, "server issues an HMAC cookie");
+        List<DtlsRecord> repeated = deliver(peers.client, challenge);
+        if (changeCookie) { // 손상된 쿠키에는 서명 비행 대신 검증 요청을 다시 받아야 한다.
+            DtlsRecord original = repeated.get(0);
+            byte[] changed = original.getFragment();
+            changed[DtlsHandshakeFragment.HEADER_SIZE + 36] ^= 1;
+            DtlsRecord invalid = new DtlsRecord(original.getType(), original.getVersion(), original.getEpoch(), original.getSequence(), changed);
+            challenge = peers.server.receive(invalid.encode(), NOW);
+            Check.equal(1, challenge.size(), "invalid cookie produces another challenge");
+            repeated = deliver(peers.client, challenge);
+        }
+        List<DtlsRecord> flight = deliver(peers.server, repeated);
+        Check.equal(Long.valueOf(repeated.get(0).getSequence()), Long.valueOf(flight.get(0).getSequence()), "first ServerHello uses the accepted sequence");
+        return flight;
     }
 
     /** Sends a flight's records separately, as application-owned UDP datagrams. / 메시지 묶음의 레코드를 응용이 소유한 별도 UDP 데이터그램으로 보낸다.

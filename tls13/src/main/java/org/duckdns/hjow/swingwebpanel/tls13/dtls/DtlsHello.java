@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.tls13.dtls;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.tls13.Tls13Exception;
@@ -14,6 +15,8 @@ final class DtlsHello {
     static final int P256 = 23;
     /** TLS 1.2 ECDSA with SHA-256 signature scheme. / TLS 1.2 SHA-256 ECDSA 서명 방식. */
     static final int ECDSA_SHA256 = 0x0403;
+    /** DTLS-specific HelloVerifyRequest handshake type. / DTLS 전용 HelloVerifyRequest 핸드셰이크 유형. */
+    static final int HELLO_VERIFY_REQUEST = 3;
     /** Initial handshake secure renegotiation signaling value. / 초기 핸드셰이크의 안전한 재협상 시그널링 값. */
     private static final int RENEGOTIATION_SCSV = 0x00ff;
     /** supported_groups extension number. / supported_groups 확장 번호. */
@@ -168,6 +171,42 @@ final class DtlsHello {
             throw unsupported();
         }
         return new DtlsHello(random, cookie, offeredRenegotiation, seen.contains(Integer.valueOf(POINT_FORMATS)));
+    }
+
+    /** Encodes a DTLS cookie challenge. / DTLS 쿠키 요청을 인코딩한다.
+     * @param cookie generated nonempty cookie / 생성한 비어 있지 않은 쿠키
+     * @return HelloVerifyRequest body / HelloVerifyRequest 본문 */
+    static byte[] verifyRequest(byte[] cookie) {
+        return new ByteWriter().u16(DtlsRecord.VERSION_10).vector8(cookie).toByteArray();
+    }
+
+    /** Reads a challenge cookie without selecting the protocol from its formatting version. / 형식 버전에서 프로토콜을 선택하지 않고 요청 쿠키를 읽는다.
+     * @param body HelloVerifyRequest body / HelloVerifyRequest 본문
+     * @return nonempty cookie to echo in the next ClientHello / 다음 ClientHello에서 돌려줄 비어 있지 않은 쿠키
+     * @throws Tls13Exception on an invalid challenge / 요청 형식이 잘못됐을 때 */
+    static byte[] readVerifyRequest(byte[] body) throws Tls13Exception {
+        ByteReader input = new ByteReader(body);
+        int version = input.u16();
+        byte[] cookie = input.vector8();
+        input.expectEnd();
+        if ((version != DtlsRecord.VERSION_10 && version != DtlsRecord.VERSION_12) || cookie.length == 0) {
+            throw Tls13Exception.protocol(Tls13Exception.DECODE_ERROR, "Invalid DTLS HelloVerifyRequest");
+        }
+        return cookie;
+    }
+
+    /** Returns the original ClientHello parameters normalized to an empty cookie for the challenge HMAC. / 요청 HMAC을 위해 빈 쿠키로 정규화한 원래 ClientHello 매개변수를 반환한다.
+     * @param body complete, validated ClientHello body / 완전히 검증한 ClientHello 본문
+     * @return ClientHello fields with a zero-length cookie / 길이 0 쿠키를 둔 ClientHello 필드
+     * @throws Tls13Exception if the ClientHello structure is truncated / ClientHello 구조가 잘렸을 때 */
+    static byte[] cookieInput(byte[] body) throws Tls13Exception {
+        ByteReader input = new ByteReader(body);
+        input.u16();
+        input.bytes(32);
+        input.vector8();
+        int prefix = body.length - input.remaining();
+        input.vector8();
+        return new ByteWriter().bytes(Arrays.copyOf(body, prefix)).u8(0).bytes(input.bytes(input.remaining())).toByteArray();
     }
 
     /** Checks a two-byte vector for a requested identifier. / 2바이트 벡터에 요구한 식별자가 있는지 검사한다.

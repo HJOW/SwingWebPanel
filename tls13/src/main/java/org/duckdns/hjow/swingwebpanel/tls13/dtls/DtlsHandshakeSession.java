@@ -10,6 +10,7 @@ import org.duckdns.hjow.swingwebpanel.tls13.Tls13Exception;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.Bytes;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.EcCurve;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.Ecdh;
+import org.duckdns.hjow.swingwebpanel.tls13.crypto.HashAlg;
 import org.duckdns.hjow.swingwebpanel.tls13.proto.HandshakeIo;
 import org.duckdns.hjow.swingwebpanel.tls13.proto.RecordLayer;
 import org.duckdns.hjow.swingwebpanel.tls13.x509.X509Cert;
@@ -79,6 +80,10 @@ public final class DtlsHandshakeSession {
     private final Ecdh exchange;
     /** Local random to place in the chosen Hello. / 선택한 Hello에 넣을 로컬 난수. */
     private final byte[] localRandom = new byte[32];
+    /** Server cookie secret for this candidate path. / 이 후보 경로의 서버 쿠키 비밀. */
+    private final byte[] cookieSecret;
+    /** Stable peer endpoint context supplied by the transport owner. / 전송 소유자가 제공하는 고정 피어 끝점 문맥. */
+    private final byte[] peerBinding;
     /** Peer Hello random retained for signatures and key expansion. / 서명과 키 확장에 보관하는 피어 Hello 난수. */
     private byte[] peerRandom;
     /** Peer certificate accepted by the SDP fingerprint. / SDP 지문으로 수락한 피어 인증서. */
@@ -108,7 +113,17 @@ public final class DtlsHandshakeSession {
      * @param fingerprints remote SHA-256 certificate fingerprints / 원격 SHA-256 인증서 지문
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원 */
     public DtlsHandshakeSession(boolean client, DtlsIdentity identity, byte[][] fingerprints, SecureRandom random) {
-        if (identity == null || random == null || fingerprints == null || fingerprints.length == 0) {
+        this(client, identity, fingerprints, random, new byte[0]);
+    }
+
+    /** Prepares DTLS on an already selected peer path. / 이미 선택한 피어 경로에서 DTLS를 준비한다.
+     * @param client true for DTLS client, false for server / DTLS 클라이언트면 true, 서버면 false
+     * @param identity caller-owned local identity / 호출자가 소유한 로컬 식별자
+     * @param fingerprints remote SHA-256 fingerprints / 원격 SHA-256 지문
+     * @param random cryptographically secure randomness / 암호학적으로 안전한 난수원
+     * @param peerBinding fixed representation of the peer address and port / 피어 주소·포트의 고정 표현 */
+    public DtlsHandshakeSession(boolean client, DtlsIdentity identity, byte[][] fingerprints, SecureRandom random, byte[] peerBinding) {
+        if (identity == null || random == null || fingerprints == null || fingerprints.length == 0 || peerBinding == null) {
             throw new IllegalArgumentException("A DTLS peer needs its identity and remote fingerprints");
         }
         remoteFingerprints = new byte[fingerprints.length][];
@@ -120,6 +135,9 @@ public final class DtlsHandshakeSession {
         }
         this.client = client;
         this.identity = identity;
+        this.peerBinding = peerBinding.clone();
+        cookieSecret = client ? new byte[0] : new byte[32];
+        random.nextBytes(cookieSecret);
         random.nextBytes(localRandom);
         exchange = new Ecdh(EcCurve.P256, random);
     }
@@ -256,24 +274,42 @@ public final class DtlsHandshakeSession {
             }
             DtlsHandshakeFragment complete;
             while (state == State.HANDSHAKING && (complete = incoming.poll()) != null) { // 다음 메시지가 완성될 때만 상태를 전진시킨다.
-                apply(complete, nowMillis, output);
+                apply(complete, record.getSequence(), nowMillis, output);
             }
         }
     }
 
     /** Applies the next expected authenticated handshake message. / 기대하는 다음 인증 핸드셰이크 메시지를 적용한다.
      * @param incomingMessage complete canonical handshake message / 완전한 정규 핸드셰이크 메시지
+     * @param inputRecordSequence sequence of the last contributing record / 마지막으로 기여한 레코드의 순번
      * @param nowMillis certificate validation time / 인증서 검증 시각
      * @param output new outbound records / 새 송신 레코드
      * @throws Tls13Exception if expected message or proof does not match / 기대 메시지나 증명이 맞지 않으면 */
-    private void apply(DtlsHandshakeFragment incomingMessage, long nowMillis, List<DtlsRecord> output) throws Tls13Exception {
+    private void apply(DtlsHandshakeFragment incomingMessage, long inputRecordSequence, long nowMillis, List<DtlsRecord> output) throws Tls13Exception {
+        byte[] body = incomingMessage.getData();
+        if (client && step == Step.SERVER_HELLO && incomingMessage.getType() == DtlsHello.HELLO_VERIFY_REQUEST) {
+            byte[] cookie = DtlsHello.readVerifyRequest(body);
+            transcript.reset(); // ClientHello와 HelloVerifyRequest의 예비 교환을 Finished 해시에서 뺀다.
+            emit(HandshakeIo.CLIENT_HELLO, DtlsHello.client(localRandom, cookie), false, output);
+            return;
+        }
         if (incomingMessage.getType() != step.type) {
             throw Tls13Exception.protocol(Tls13Exception.UNEXPECTED_MESSAGE, "Unexpected DTLS handshake message");
         }
-        byte[] body = incomingMessage.getData();
         switch (step) {
             case CLIENT_HELLO:
                 DtlsHello hello = DtlsHello.read(body, true);
+                byte[] expectedCookie = HashAlg.SHA256.hmac(cookieSecret, peerBinding, DtlsHello.cookieInput(body));
+                if (!MessageDigest.isEqual(expectedCookie, hello.cookie)) { // 안 맞는 쿠키도 새 검증 요청으로 되돌린다.
+                    byte[] challenge = DtlsHello.verifyRequest(expectedCookie);
+                    DtlsHandshakeFragment verify = new DtlsHandshakeFragment(DtlsHello.HELLO_VERIFY_REQUEST, challenge.length,
+                            handshakeSequence++, 0, challenge);
+                    output.add(new DtlsRecord(RecordLayer.HANDSHAKE, DtlsRecord.VERSION_10, 0, inputRecordSequence, verify.encode()));
+                    recordSequence = Math.max(recordSequence, inputRecordSequence + 1);
+                    return;
+                }
+                Bytes.wipe(cookieSecret);
+                recordSequence = Math.max(recordSequence, inputRecordSequence);
                 peerRandom = hello.random;
                 transcript.add(incomingMessage);
                 sendServerFlight(hello, output);
@@ -426,6 +462,7 @@ public final class DtlsHandshakeSession {
             keys.close();
         }
         exchange.destroy();
+        Bytes.wipe(cookieSecret);
         transcript.reset();
         state = finalState;
     }

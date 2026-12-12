@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-c2-c3-a DTLS HelloVerifyRequest와 쿠키 재검증 (2026-12-12) ===
+현재 작업 번호: P55-03-c2-c3-a 완료.
+완료한 내용: DTLS 서버가 Hello 매개변수와 선택 경로의 피어 끝점으로 쿠키를 확인한다. 잘못된 쿠키를 다시 요청하고 예비 교환을 해시에서 제외한 뒤 인증을 마친다.
+변경 파일: DtlsHello, DtlsHandshakeSession, DtlsHandshakeSessionTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 쿠키·핸드셰이크 집중 시험 6건 통과(build/p55-jre6/dtls-cookie.log), 변경 Java 3개 sourcecheck 통과. e3f6862f 기준 전체 mvn -B -o verify의 Java 6 시험 5,555건 통과(892+124+4,390+78+71, build/p55-jre6/verify-dtls-identity.log).
+미해결 사항: 쿠키·Finished 비행 유실과 재전송, 실제 선택 연결에서 독립 피어 호환 검증.
+다음 작업 번호: P55-03-c2-c3-b.
+
 === P55-03-c2-c2-b DTLS 상호 지문·키 인증과 Finished (2026-12-12) ===
 현재 작업 번호: P55-03-c2-c2 완료.
 완료한 내용: Java 6 DTLS 피어 두 개가 인증서·ECDHE·서명과 보호 Finished를 확인하고 응용 레코드 및 종료 경보를 교환한다. 잘못된 SDP 지문은 인증을 거부한다.
