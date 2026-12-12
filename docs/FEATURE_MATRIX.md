@@ -285,7 +285,7 @@ WEB-12의 문서 문자열 컴파일 정책은 [CSP Level 3 §4.4 및 §6.1.10 (
 
 [CSP Level 3 §6.1.13 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#directive-style-src)의 CSSOM 문자열 정책을 `DomBridge`, `CssomInterfaces`, `CssomBindings`와 `StyleObject`에 연결했다(P35-25-b2). `InlineCspIntegrationTest.testCssomStringEvaluationUsesTheGlobalStyleDirective`에서 선언 블록·규칙·선택자와 개별 프로퍼티 편집을 검증했다. 초안에서 차단 오류를 확정하기 전까지 이 구현은 `SecurityError`를 쓰며, `CSSStyleSheet.replace()`는 해당 오류로 프라미스를 거부한다.
 
-[CSP Level 3 §5.1·§5.4~5 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#securitypolicyviolationevent)의 `SecurityPolicyViolationEvent` 생성자 및 합성 이벤트를 검증했다(P35-25-c1, `UiEventBindingTest`). 인라인 원문, JavaScript/CSSOM 문자열 및 HTTP 하위 리소스·`frame-src` 위반은 `PageSecurityViolations`가 신뢰 이벤트로 보낸다(P35-25-c2~c3-b, `InlineCspIntegrationTest`). 교차 오리진 차단 주소는 오리진까지만 공개한다. `frame-ancestors` 위반과 네트워크 보고는 진행 중이다.
+[CSP Level 3 §5.1·§5.4~5 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#securitypolicyviolationevent)의 `SecurityPolicyViolationEvent`와 문서의 신뢰 이벤트를 검증했다(`UiEventBindingTest`, `InlineCspIntegrationTest`). `CspReportSender`는 문서 및 최종 프레임·object 응답의 위반을 `report-uri` 또는 `Reporting-Endpoints`에 연결한 `report-to`로 전송한다(P35-25, `CspReportingIntegrationTest`). 교차 오리진 차단 주소는 오리진까지만 공개한다. meta CSP, 워커 응답 정책, 일반 Reporting API 관찰 인터페이스는 남아 있다.
 
 ## 6. CSS 모듈 (CSS) — 기준 CSS Snapshot 2026 (W3C Group Note, 2026-06-22) (P00-05)
 

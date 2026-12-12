@@ -219,7 +219,8 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         }
         // 최종 응답의 정책은 캐시 응답에도 적용한다. 거부하면 원문과 선행 응답을 파서에 전달하지 않는다.
         if (frame != null && response.getFailureKind() == FailureKind.NONE
-                && !FrameEmbeddingPolicy.from(response).permits(request.getFrameAncestors())) {
+                && !FrameEmbeddingPolicy.from(response).check(request.getFrameAncestors(),
+                        frame.owner.tree.view.embeddingCspReports(response.getStatus(), request.getUserAgent()))) {
             if (earlyHints != null) {
                 earlyHints.onCancel();
             }

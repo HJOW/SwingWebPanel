@@ -413,6 +413,26 @@ public final class PageView {
         cspReports.queue(violation, fields, origin, userAgent);
     }
 
+    /** Prepares to report a frame or object response violation without exposing it to an existing document.
+     * 프레임 또는 object 응답의 위반을 기존 문서에 노출하지 않고 보고하도록 준비한다.
+     * @param status protected response status / 보호받는 응답의 상태
+     * @param userAgent agent used for the response request / 응답 요청에 쓴 User-Agent
+     * @return response-owned violation listener / 응답 소유 위반 리스너 */
+    ContentSecurityPolicy.ViolationListener embeddingCspReports(final int status, final String userAgent) {
+        return new ContentSecurityPolicy.ViolationListener() {
+            /** Delivers a response-side violation with the protected response's origin. / 보호받는 응답 오리진으로 응답 쪽 위반을 전송한다.
+             * @param violation response policy violation / 응답 정책 위반 */
+            public void violated(ContentSecurityPolicy.Violation violation) {
+                if (!violation.getReportEndpoints().isEmpty()) {
+                    String address = violation.getProtectedAddress();
+                    Origin origin = Origin.of(address);
+                    SecurityPolicyViolationEvent fields = SecurityPolicyViolationEvent.forViolation(violation, address, "", origin, null, status, 0, 0);
+                    queueCspReport(violation, fields, origin, userAgent);
+                }
+            }
+        };
+    }
+
     /** Creates an origin-checked track request service for the scriptless media host. / 스크립트 없는 미디어 호스트에 오리진을 검사하는 트랙 요청 서비스를 만든다.
      * @param context current page request settings / 현재 페이지의 요청 설정
      * @param originUrl address that supplies the document's origin / 문서 오리진의 기준 주소

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameLimits;
@@ -181,6 +182,10 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
 
     /** The contexts by element; guarded by this object. / 요소별 문맥. 이 객체로 보호한다. */
     private final Map<Element, FrameContext> byElement = new IdentityHashMap<Element, FrameContext>();
+
+    /** The last object response evaluated for reporting on each element, guarded by this set.
+     * 삽입 위반을 보고할 수 있게 평가한 요소별 마지막 object 응답. 프레임 집합으로 잠근다. */
+    private final Map<Element, PageResources.ObjectDocument> reportedObjects = new WeakHashMap<Element, PageResources.ObjectDocument>();
 
     /** Bitmap and failed object events which are not sent by frame contexts. / 프레임 문맥이 보내지 않는 비트맵과 실패 object 이벤트. */
     private final ObjectLoadEvents objectEvents = new ObjectLoadEvents(this);
@@ -528,7 +533,7 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
                 }
                 // 같은 응답이 비트맵 대신 문서로 선택될 때에만 최종 응답의 삽입 정책을 적용한다.
                 if (source != null && depth() < FrameLimits.MAX_DEPTH && !FrameUrls.isLoop(source.source.getUrl(), ancestors)
-                        && source.embeddingPolicy.permits(origins)) {
+                        && objectResponsePermitted(element, source, origins)) {
                     objects.put(element, source);
                     out.add(element);
                     skipChildren = true;
@@ -545,6 +550,24 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
             }
         }
         return out;
+    }
+
+    /** Checks the object response against all active ancestors and reports once per element and response.
+     * object 응답을 활성 조상 전체와 대조하고 요소와 응답의 조합마다 한 번 보고한다.
+     * @param element embedding object element / 삽입하는 object 요소
+     * @param response document response stored by the resource loader / 리소스 로더가 보관한 문서 응답
+     * @param ancestors active ancestors / 활성 조상
+     * @return true if the response may be displayed / 응답을 표시할 수 있으면 true */
+    private boolean objectResponsePermitted(Element element, PageResources.ObjectDocument response, List<Origin> ancestors) {
+        boolean first;
+        synchronized (this) {
+            // 레이아웃에 따라 스캔이 반복되어도 동일 응답의 위반은 중복 전송하지 않는다.
+            first = !closed && reportedObjects.put(element, response) != response;
+        }
+        if (first) {
+            return response.embeddingPolicy.check(ancestors, tree.view.embeddingCspReports(response.source.getStatusCode(), tree.session.getUserAgent()));
+        }
+        return response.embeddingPolicy.permits(ancestors);
     }
 
     /** Checks whether an object can display external content in its surrounding tree.
@@ -878,6 +901,7 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
             copy = new ArrayList<FrameContext>(contexts);
             contexts.clear();
             byElement.clear();
+            reportedObjects.clear();
         }
         // 문맥을 하나씩 버린다.
         for (int i = 0; i < copy.size(); i++) {

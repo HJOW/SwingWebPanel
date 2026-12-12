@@ -77,6 +77,58 @@ public final class CspReportingIntegrationTest {
         }
     }
 
+    /** Reports embedding violations to the protected response's endpoints without exposing them to the parent.
+     * 상위 문서에 공개하지 않은 삽입 위반을 보호 응답의 보고 목적지에 전송한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testFinalFrameAndObjectResponseReportsDoNotLeakToTheParent() throws Exception {
+        TestHttpServer parent = new TestHttpServer();
+        TestHttpServer child = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(420, 175);
+        try {
+            child.routeFixed("/frame-report", new TestHttpServer.Response(204));
+            child.routeFixed("/object-report", new TestHttpServer.Response(204));
+            child.routeFixed("/modern-report", new TestHttpServer.Response(204));
+            child.routeFixed("/frame", TestHttpServer.Response.html("<!doctype html><script>top.postMessage('denied-frame','*')</script>")
+                    .header("Content-Security-Policy", "frame-ancestors 'none'; report-uri /frame-report"));
+            child.routeFixed("/object", TestHttpServer.Response.html("<!doctype html><script>top.postMessage('denied-object','*')</script>")
+                    .header("Content-Security-Policy", "frame-ancestors 'none'; report-uri /object-report"));
+            child.routeFixed("/allowed", TestHttpServer.Response.html("<!doctype html><script>top.postMessage('report-only-ran','*')</script>")
+                    .header("Content-Security-Policy-Report-Only", "frame-ancestors 'none'; report-to receiver")
+                    .header("Reporting-Endpoints", "receiver=\"/modern-report\""));
+            child.start();
+            parent.routeFixed("/redirect", TestHttpServer.Response.redirect(302, child.url("/frame?final=1#hidden")));
+            parent.routeFixed("/sensitive-parent", TestHttpServer.Response.html("<!doctype html><body><script>"
+                    + "addEventListener('message',function(e){sessionStorage.embeddingMessage=e.data;});"
+                    + "addEventListener('securitypolicyviolation',function(e){sessionStorage.embeddingLeak=e.originalPolicy;});"
+                    + "</script><iframe id='blocked' width='100' height='40' src='/redirect'></iframe>"
+                    + "<object id='object' width='100' height='35' type='text/html' data='" + child.url("/object") + "'>"
+                    + "<span id='fallback' style='display:inline-block'>fallback</span></object>"
+                    + "<iframe width='100' height='35' src='" + child.url("/allowed") + "'></iframe>"
+                    + "<script>window.onload=function(){var o=document.getElementById('object');"
+                    + "sessionStorage.embeddingStatus=[document.getElementById('blocked').contentDocument===null,"
+                    + "o.contentWindow===null,document.getElementById('fallback').getBoundingClientRect().width>0].join('|');"
+                    + "var i=0;var timer=setInterval(function(){o.style.marginLeft=(i++)+'px';getComputedStyle(o).marginLeft;"
+                    + "if(i===4){clearInterval(timer);sessionStorage.embeddingLayouts='complete';}},16);};</script>"));
+            parent.start();
+            panel.setPage(parent.url("/sensitive-parent?hidden=1"));
+            FrameTestSupport.awaitStored(panel, "embeddingStatus", "true|true|true");
+            FrameTestSupport.awaitStored(panel, "embeddingMessage", "report-only-ran");
+            FrameTestSupport.awaitStored(panel, "embeddingLayouts", "complete");
+            List<String> frameReport = awaitPayloads(child, "/frame-report", 1);
+            List<String> objectReport = awaitPayloads(child, "/object-report", 1);
+            List<String> modernReport = awaitPayloads(child, "/modern-report", 1);
+            Check.isTrue(contains(frameReport, "\"blocked-uri\":\"" + child.url("/frame?final=1") + "\"", "\"status-code\":200"), "response report uses the final protected frame URL and status");
+            Check.isTrue(contains(objectReport, "\"document-uri\":\"" + child.url("/object") + "\"", "\"effective-directive\":\"frame-ancestors\""), "the rejected object reported its own policy");
+            Check.isTrue(contains(modernReport, "\"documentURL\":\"" + child.url("/allowed") + "\"", "\"disposition\":\"report\""), "the allowed frame reported using its own group");
+            Check.isFalse(contains(frameReport, "sensitive-parent", ""), "protected response payload does not expose parent address");
+            Check.equal(null, FrameTestSupport.stored(panel, "embeddingLeak"), "parent did not receive violations owned by a child response");
+        } finally {
+            panel.dispose();
+            parent.stop();
+            child.stop();
+        }
+    }
+
     /** Waits for exactly the specified number of POST payloads at the path.
      * 경로에 지정한 수의 POST 페이로드가 도착할 때까지 기다린다.
      * @param server receiving HTTP server / 수신 HTTP 서버
