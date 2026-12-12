@@ -18,6 +18,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.structured.HostMessageValues;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.CancelledException;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -790,7 +791,7 @@ public final class BrowserSession implements FormSubmitSink {
                 creatorOriginUrl = request.getOriginUrl();
             }
             sessionStorage.copyFrom(from.sessionStorage);
-            installInitialDocument(request.getOriginUrl(), request.getBaseUri());
+            installInitialDocument(request.getOriginUrl(), request.getBaseUri(), request.getInheritedPolicy());
         }
         String url = request.getUrl();
         if (url.length() == 0 || "about:blank".equals(url)) {
@@ -818,8 +819,9 @@ public final class BrowserSession implements FormSubmitSink {
      *
      * @param originUrl the origin address to inherit / 물려받을 오리진 주소
      * @param baseUri   the base address to inherit / 물려받을 기준 주소
+     * @param csp       the policy to inherit / 물려받을 정책
      */
-    private void installInitialDocument(String originUrl, String baseUri) {
+    private void installInitialDocument(String originUrl, String baseUri, ContentSecurityPolicy csp) {
         if (!(loader instanceof ParsingPageLoader)) {
             return;
         }
@@ -834,7 +836,8 @@ public final class BrowserSession implements FormSubmitSink {
         }
         PageSnapshot snapshot;
         try {
-            snapshot = ((ParsingPageLoader) loader).attachInitial(PageSnapshot.loaded("about:blank", "", "text/html", baseUri, 200), request);
+            PageSnapshot source = PageSnapshot.loaded("about:blank", "", "text/html", baseUri, 200).withContentSecurityPolicy(csp);
+            snapshot = ((ParsingPageLoader) loader).attachInitial(source, request);
         } catch (RuntimeException e) {
             return;
         }

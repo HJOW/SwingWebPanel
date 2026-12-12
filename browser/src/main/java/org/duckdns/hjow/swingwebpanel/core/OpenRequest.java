@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 
 /**
  * What a page asked for when it needs a new window (plan item P31-08): a call of <code>window.open</code>, a link or form whose target
@@ -52,6 +54,9 @@ public final class OpenRequest {
     /** The base address that the first empty document of the window inherits. / 창의 처음 빈 문서가 물려받는 기준 주소. */
     private final String baseUri;
 
+    /** Enforced policy captured from the document asking for a new window. / 새 창을 요청한 문서에서 가져온 강제 정책. */
+    private final ContentSecurityPolicy inheritedPolicy;
+
     /** The body of a form submission that goes to the new window, or null. / 새 창으로 가는 폼 제출의 본문. 없으면 null. */
     private final PostData post;
 
@@ -91,10 +96,19 @@ public final class OpenRequest {
         this.opener = opener;
         this.originUrl = originUrl;
         this.baseUri = baseUri;
+        Document initiator = opener == null ? null : opener.getDocument();
+        inheritedPolicy = initiator == null ? null : initiator.getContentSecurityPolicy();
         this.post = post;
         this.place = place == null ? "" : place;
         this.box = new int[] { number("width", "innerwidth"), number("height", "innerheight"), number("left", "screenx"), number("top", "screeny") };
         this.noOpener = kind != SCRIPT || flag("noopener") || flag("noreferrer");
+    }
+
+    /** Returns the asking document's policy for a created local page.
+     * 로컬 페이지를 만들 때 쓸 요청 문서의 정책을 반환한다.
+     * @return enforced policy or null / 강제 정책 또는 null */
+    ContentSecurityPolicy getInheritedPolicy() {
+        return inheritedPolicy;
     }
 
     /** False if a script asked without an action of the user, so that the popup blocker applies. / 스크립트가 사용자의 조작 없이 요청했으면 false. 그러면 팝업 차단이 적용된다. */

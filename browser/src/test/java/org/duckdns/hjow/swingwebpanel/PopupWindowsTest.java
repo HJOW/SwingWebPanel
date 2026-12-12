@@ -143,6 +143,28 @@ public class PopupWindowsTest {
     /** The component whose pages open windows. / 페이지가 창을 여는 컴포넌트. */
     private Host host;
 
+    /** An initial popup uses its opener's policy and a later HTTP response uses its own policy.
+     * 초기 팝업은 여는 문서 정책을 사용하고 뒤따르는 HTTP 응답은 자신의 정책을 사용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testInitialPopupInheritsInlinePolicyUntilNetworkNavigation() throws Exception {
+        server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><title>initial opener</title>"
+                + rows("<button id='open' type='button'>open</button>")
+                + "<script nonce='Allowed'>document.getElementById('open').onclick=function(){var w=window.open('','child');"
+                + "var d=w.document;d.open();d.write(\"<title>local popup</title>"
+                + "<script>window.denied='ran';<\\/script><script nonce='Allowed'>window.allowed='ran';<\\/script>\");d.close();"
+                + "document.title=[w.allowed,!!w.denied,!!w.opener].join('|');w.location.href='/fresh';};</script>")
+                .header("Content-Security-Policy", "script-src 'nonce-Allowed'"));
+        server.routeFixed("/fresh", TestHttpServer.Response.html("<!doctype html><title>fresh</title><script>document.title='fresh inline';</script>"));
+        host.setPopupBlockingEnabled(false);
+        server.start();
+        host.setPage(server.url("/page"));
+        awaitTitle(host, "initial opener", "the opener has committed");
+        click(host, 0, MouseEvent.BUTTON1, 0);
+        awaitTitle(host, "ran|false|true", "the initial page inherits the opening document's inline policy");
+        awaitSize(host.opened, 1, "one popup was created");
+        awaitTitle(host.opened.get(0).getPanel(), "fresh inline", "an ordinary HTTP response has its own policy");
+    }
+
     /**
      * Creates the suite (required by the runner).
      * <p>
