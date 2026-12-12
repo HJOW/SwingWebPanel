@@ -378,6 +378,9 @@ public final class WebApis {
         new XhrApi(w).install(g);
         new WebSocketApi(w).install(g);
         new EventSourceApi(w).install(g);
+        if (w.hasDocuments()) { // RTCSessionDescription의 노출 범위는 Window다.
+            new RtcSessionDescriptionApi(w.realm).install(g);
+        }
         return w;
     }
 

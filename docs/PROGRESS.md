@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-a4-a RTCSessionDescription 문서 인터페이스 (2026-12-12) ===
+현재 작업 번호: P55-03-a4-a 완료.
+완료한 내용: Window의 RTCSessionDescription 생성자와 열거형·DOMString 사전 변환, 읽기 전용 속성·toJSON을 연결했다.
+변경 파일: WebApis, RtcSessionDescriptionApi, RtcSignalingSession, RtcSessionDescriptionApiTest, AGENTS.md와 지원 문서.
+검증 결과: Java 6u45의 새 문서 API 및 EventSource 회귀 17건 통과(build/p55-jre6/rtc-description-api.log), 변경 Java 4개 sourcecheck 통과.
+미해결 사항: RTCError 브랜드와 피어의 협상 API, ICE·DTLS·SCTP를 계속 구현한다.
+다음 작업 번호: P55-03-a4-b.
+
 === P55-03-a3-b 로컬 데이터 채널 SDP 제안·응답 생성 (2026-12-12) ===
 현재 작업 번호: P55-03-a3 완료.
 완료한 내용: 로컬 ICE·DTLS·SCTP 매개변수로 SDP를 생성한다. 원격 제안의 미디어 순서·종류·프로토콜·식별자를 유지하면서 선택하지 않은 섹션을 거부한다.

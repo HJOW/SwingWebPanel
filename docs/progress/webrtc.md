@@ -76,3 +76,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-a3-b 로컬 데이터 채널 설명 생성
 
 `RtcDataSdpWriter`는 별도 로컬 ICE·DTLS·SCTP 매개변수를 가진 제안·응답 설명을 만든다. 하나의 활성 데이터 섹션을 채택하고, 거부한 섹션은 상대 제안의 원래 위치에 포트 0으로 유지한다. 선택 섹션이 상대 BUNDLE 제안에 있으면 응답에도 그 식별자를 포함한다. Java 6u45에서 양쪽 SDP를 다시 파싱하고 시그널링 협상을 끝내는 왕복을 확인했다. ICE 후보를 실제로 수집하고 전달하는 작업은 P55-03-b에 있다. [JSEP RFC 9429 §5.2–5.3](https://www.rfc-editor.org/rfc/rfc9429#section-5.2), [BUNDLE RFC 9143 §7.3](https://www.rfc-editor.org/rfc/rfc9143#section-7.3) (2026-12-12 조회)
+
+## P55-03-a4-a 설명 객체의 문서 인터페이스
+
+문서에서 `RTCSessionDescription`으로 설명 사전의 타입과 SDP 원문을 확보할 수 있다. Web IDL의 변환 순서, 읽기 전용 속성과 독립 `toJSON()` 결과를 검증했다. 설명을 협상에 적용하는 피어 인터페이스는 P55-03-a4-c에 있다. Java 6의 문서 API 시험 3건과 같은 설치 경로를 쓰는 EventSource 회귀 14건이 통과했다. [WebRTC 1.0 §4.6.2](https://www.w3.org/TR/2025/REC-webrtc-20250313/#rtcsessiondescription-class)

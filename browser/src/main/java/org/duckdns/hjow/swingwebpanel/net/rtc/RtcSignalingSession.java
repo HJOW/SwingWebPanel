@@ -38,13 +38,28 @@ public final class RtcSignalingSession {
     /** The operation carried by a session description. / 세션 설명이 지정하는 작업. */
     public enum Type {
         /** Opens or replaces an offer. / 제안을 시작하거나 교체한다. */
-        OFFER,
+        OFFER("offer"),
         /** Applies a provisional answer. / 잠정 응답을 적용한다. */
-        PRANSWER,
+        PRANSWER("pranswer"),
         /** Finalizes the negotiation. / 협상을 확정한다. */
-        ANSWER,
+        ANSWER("answer"),
         /** Abandons a pending offer. / 대기 중인 제안을 취소한다. */
-        ROLLBACK
+        ROLLBACK("rollback");
+
+        /** Spelling of the description type in the Web API. / 웹 API의 설명 유형 문자열. */
+        private final String value;
+
+        /** Stores the Web API value. / 웹 API 값을 저장한다.
+         * @param value Web API type string / 웹 API 유형 문자열 */
+        Type(String value) {
+            this.value = value;
+        }
+
+        /** Returns the Web API description type string. / 웹 API에서는 설명 유형 문자열을 반환한다.
+         * @return Web API type / 웹 API 유형 */
+        public String getValue() {
+            return value;
+        }
     }
 
     /** An immutable SDP description that has been applied. / 적용한 불변 SDP 설명. */
