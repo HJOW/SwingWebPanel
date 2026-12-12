@@ -182,6 +182,12 @@ final class SctpSender {
         cumulativeAck = sack.cumulativeTsn;
     }
 
+    /** Applies the cumulative TSN carried by SHUTDOWN without changing the peer's window. / 상대 윈도를 바꾸지 않고 SHUTDOWN의 누적 TSN을 적용한다.
+     * @param cumulative cumulative acknowledgement / 누적 확인 순번 */
+    void acknowledgeShutdown(long cumulative) {
+        acknowledge(new SctpSack(cumulative, peerCredit, new Gap[0], new long[0]));
+    }
+
     /** Returns whether a probe is due with no data outstanding. / 미확인 DATA가 없고 수신 용량 진단을 보낼 시점인지 확인한다.
      * @param now monotonic transport time / 단조 전송 시각
      * @return whether one probe can be sent now / 지금 진단 전송을 한 번 할 수 있는지 여부 */

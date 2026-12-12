@@ -2,11 +2,14 @@ package org.duckdns.hjow.swingwebpanel.net.rtc.sctp;
 
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpInit.Parameter;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpPacket.Chunk;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpReceiver.Message;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpStateCookie.Binding;
 
 /**
@@ -24,6 +27,10 @@ public final class SctpAssociation {
         COOKIE_ECHOED,
         /** Association setup has completed. / 연관 설정을 완료한 상태. */
         ESTABLISHED,
+        /** An upper-layer close is waiting for outstanding DATA. / 상위의 종료 요청에서 미확인 DATA를 기다리는 상태. */
+        SHUTDOWN_PENDING,
+        /** A peer's shutdown request is waiting for outstanding DATA. / 상대의 종료 요청에서 미확인 DATA를 기다리는 상태. */
+        SHUTDOWN_RECEIVED,
         /** A graceful shutdown request was sent. / 정상 종료 요청을 보낸 상태. */
         SHUTDOWN_SENT,
         /** Waiting for the final shutdown confirmation. / 마지막 종료 확인을 기다리는 상태. */
@@ -36,6 +43,8 @@ public final class SctpAssociation {
 
     /** Advertised receive capacity in bytes. / 알리는 수신 용량의 바이트 수. */
     private static final long RECEIVE_CAPACITY = 1024 * 1024;
+    /** Default user message limit before the SDP limit is applied. / SDP 한도를 적용하기 전의 기본 사용자 메시지 제한. */
+    private static final int MAXIMUM_MESSAGE = 65536;
     /** Requested number of streams per direction. / 방향별 요청 스트림 수. */
     private static final int STREAM_COUNT = 65535;
     /** Setup retransmission limit. / 초기화 재전송 한도. */
@@ -88,6 +97,10 @@ public final class SctpAssociation {
     private long rto;
     /** Retransmissions of the current flight. / 현재 데이터그램의 재전송 횟수. */
     private int retries;
+    /** Established association send window. / 연결된 연관의 송신 윈도. */
+    private SctpSender sender;
+    /** Established association receive window. / 연결된 연관의 수신 윈도. */
+    private SctpReceiver receiver;
 
     /** Allocates local state without sending any datagrams. / 데이터그램을 보내지 않고 로컬 상태를 만든다.
      * @param localPort negotiated local port / 협상한 로컬 포트
@@ -127,7 +140,10 @@ public final class SctpAssociation {
      * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
      * @return outgoing datagram, or null if none is due / 보낼 데이터그램, 없으면 null */
     public byte[] poll(long now) {
-        if (flight == null || now - sentAt < rto) {
+        if (flight == null) {
+            return pollData(now);
+        }
+        if (now - sentAt < rto) {
             return null;
         }
         // 전송 응답을 끝까지 받지 못하면 저장한 패킷을 지우고 설정을 종료한다.
@@ -142,11 +158,34 @@ public final class SctpAssociation {
         return flight.clone();
     }
 
+    /** Queues one user message on an open stream. / 열린 스트림에 사용자 메시지 하나를 예약한다.
+     * @param stream outgoing stream / 송신 스트림
+     * @param sequence message sequence on the stream / 스트림 내 메시지 순번
+     * @param protocol payload protocol identifier / 페이로드 프로토콜 식별자
+     * @param unordered whether the stream's ordering is disabled / 스트림 순서를 적용하지 않는지 여부
+     * @param payload nonempty message bytes / 비어 있지 않은 메시지 바이트
+     * @return whether the association accepted the complete message / 연관이 메시지 전체를 수락했는지 여부 */
+    boolean send(int stream, int sequence, long protocol, boolean unordered, byte[] payload) {
+        if (state != State.ESTABLISHED || stream < 0 || stream >= outboundStreams) {
+            return false;
+        }
+        return sender.offer(stream, sequence, protocol, unordered, payload);
+    }
+
     /** Handles one authenticated DTLS application datagram. / 인증한 DTLS 응용 데이터그램 하나를 처리한다.
      * @param wire SCTP datagram / SCTP 데이터그램
      * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
      * @return SCTP control reply if any / 보낼 SCTP 제어 응답, 없으면 null */
     public byte[] receive(byte[] wire, long now) {
+        return receive(wire, now, new ArrayList<Message>());
+    }
+
+    /** Handles a datagram and yields completed user messages. / 데이터그램을 처리하고 완료된 사용자 메시지를 제공한다.
+     * @param wire SCTP datagram / SCTP 데이터그램
+     * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
+     * @param completed recipient for completed messages / 완료 메시지의 대상
+     * @return SCTP control reply if any / 보낼 SCTP 제어 응답, 없으면 null */
+    byte[] receive(byte[] wire, long now, List<Message> completed) {
         if (wire == null || state == State.FAILED) {
             return null;
         }
@@ -169,24 +208,35 @@ public final class SctpAssociation {
             if (type == SHUTDOWN || type == SHUTDOWN_ACK || type == SHUTDOWN_COMPLETE || type == ABORT) {
                 return receiveShutdown(input, first, now);
             }
-            if (state == State.CLOSED || state == State.SHUTDOWN_ACK_SENT || state == State.SHUTDOWN_SENT) {
+            if (state == State.CLOSED || state == State.SHUTDOWN_ACK_SENT) {
                 return null;
             }
             if (first.getType() == SctpInit.INIT_ACK && state == State.COOKIE_WAIT) {
                 return receiveInitAck(first, now);
             }
+            int from = 0;
+            byte[] reply = null;
             if (first.getType() == SctpInit.COOKIE_ECHO) {
-                return receiveEcho(input, first, now);
+                reply = receiveEcho(input, first, now);
+                if (reply == null || !canReceiveData()) {
+                    return reply;
+                }
+                from = 1;
             }
             if (first.getType() == SctpInit.COOKIE_ACK && state == State.COOKIE_ECHOED) {
                 SctpInit.checkCookieAck(first);
                 establish();
+                from = 1;
             }
+            // COOKIE ACK 직후 또는 COOKIE ECHO에 묶인 DATA도 동일한 수신 윈도로 처리한다.
+            if (canReceiveData() && from < input.getChunks().size()) {
+                return receiveData(input, from, reply, completed, now);
+            }
+            return reply;
         } catch (IllegalArgumentException malformed) {
             // 인증된 DTLS 내부라도 손상된 SCTP 제어 패킷은 상태를 변경하지 않는다.
             return null;
         }
-        return null;
     }
 
     /** Begins graceful shutdown after outgoing data has drained. / 송신 데이터의 전달이 끝나면 정상 종료를 시작한다.
@@ -194,10 +244,8 @@ public final class SctpAssociation {
      * @return outgoing shutdown packet or null / 송신할 종료 패킷 또는 null */
     public byte[] close(long now) {
         if (state == State.ESTABLISHED) {
-            long cumulativeTsn = (peerInitialTsn - 1) & 0xffffffffL;
-            byte[] value = ByteBuffer.allocate(4).putInt((int) cumulativeTsn).array();
-            state = State.SHUTDOWN_SENT;
-            return remember(packet(peerTag, Chunk.of(SHUTDOWN, 0, value)), now);
+            state = State.SHUTDOWN_PENDING;
+            return sender.getBufferedBytes() == 0 ? pollData(now) : null;
         }
         if (state == State.IDLE || state == State.COOKIE_WAIT || state == State.COOKIE_ECHOED) {
             finish(State.CLOSED);
@@ -247,7 +295,7 @@ public final class SctpAssociation {
      * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
      * @return INIT ACK, or null if already connected / INIT ACK, 이미 연결됐으면 null */
     private byte[] receiveInit(Chunk chunk, long now) {
-        if (state == State.ESTABLISHED || state == State.SHUTDOWN_SENT) {
+        if (receiver != null) {
             return null;
         }
         SctpInit init = readInit(chunk);
@@ -282,7 +330,7 @@ public final class SctpAssociation {
         if (binding == null) {
             return null;
         }
-        if (state == State.ESTABLISHED) { // ACK 유실 때문에 동등한 쿠키가 다시 오면 새 연결을 만들지 않고 ACK만 다시 보낸다.
+        if (receiver != null) { // ACK 유실 때문에 동등한 쿠키가 다시 오면 새 연결을 만들지 않고 ACK만 다시 보낸다.
             return binding.peerTag == peerTag ? packet(peerTag, SctpInit.acknowledgeCookie()) : null;
         }
         long stale = binding.stalenessMicros();
@@ -293,6 +341,87 @@ public final class SctpAssociation {
         applyPeer(binding.peerTag, binding.peerTsn, binding.peerCredit, binding.outbound, binding.inbound);
         establish();
         return packet(peerTag, SctpInit.acknowledgeCookie());
+    }
+
+    /** Returns whether this state permits receiving DATA and SACK. / 현재 상태에 DATA와 SACK을 받을 수 있는지 반환한다.
+     * @return true while receive buffers are open / 수신 버퍼가 열려 있으면 true */
+    private boolean canReceiveData() {
+        return receiver != null && state != State.SHUTDOWN_ACK_SENT;
+    }
+
+    /** Emits one DATA or starts the shutdown flight after acknowledgements drain the queue. / DATA 하나를 보내거나 확인이 모두 끝나면 종료를 시작한다.
+     * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
+     * @return outgoing DATA or control datagram / 송신 DATA 또는 제어 데이터그램 */
+    private byte[] pollData(long now) {
+        if (sender == null) {
+            return null;
+        }
+        if (sender.getBufferedBytes() == 0) {
+            if (state == State.SHUTDOWN_PENDING) {
+                state = State.SHUTDOWN_SENT;
+                return remember(packet(peerTag, shutdownChunk()), now);
+            }
+            if (state == State.SHUTDOWN_RECEIVED) {
+                return startShutdownAck(now);
+            }
+        }
+        SctpData data = sender.poll(now);
+        if (sender.isFailed()) {
+            byte[] abort = packet(peerTag, emptyControl(ABORT, 0));
+            finish(State.FAILED);
+            return abort;
+        }
+        return data == null ? null : packet(peerTag, data.encode());
+    }
+
+    /** Reads bundled DATA and SACK chunks and prepares one acknowledgement. / 묶여 온 DATA와 SACK을 읽고 확인 응답 하나를 구성한다.
+     * @param input parsed datagram / 해석한 데이터그램
+     * @param from first unprocessed chunk index / 처리할 첫 청크 색인
+     * @param reply existing control response or null / 기존 제어 응답 또는 null
+     * @param completed destination for received messages / 수신 메시지 대상
+     * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
+     * @return current response or a bundled SACK / 기존 응답 또는 SACK을 묶은 응답 */
+    private byte[] receiveData(SctpPacket input, int from, byte[] reply, List<Message> completed, long now) {
+        boolean acknowledge = false;
+        List<Chunk> chunks = input.getChunks();
+        // 번들의 청크는 응답이나 데이터 종류에 따라 순서대로 적용한다.
+        for (int i = from; i < chunks.size(); i++) {
+            Chunk chunk = chunks.get(i);
+            int type = chunk.getType();
+            if (type == SctpData.TYPE) {
+                SctpData data = SctpData.parse(chunk);
+                try {
+                    receiver.receive(data, completed);
+                } catch (IllegalArgumentException invalidMessage) {
+                    byte[] abort = packet(peerTag, emptyControl(ABORT, 0));
+                    finish(State.FAILED);
+                    return abort;
+                }
+                acknowledge = true;
+            } else if (type == SctpSack.TYPE) {
+                sender.acknowledge(SctpSack.parse(chunk));
+            } else if (type == ABORT) { // ABORT 이후의 청크는 처리하지 않는다.
+                finish(State.FAILED);
+                return null;
+            } else if (type == SHUTDOWN) {
+                return receiveShutdown(input, chunk, now);
+            } else if ((type & 0x80) == 0) {
+                break;
+            }
+        }
+        if (!acknowledge) {
+            return reply;
+        }
+        Chunk sack = receiver.acknowledge().encode();
+        if (state == State.SHUTDOWN_SENT) {
+            return remember(SctpPacket.encode(localPort, peerPort, peerTag, Arrays.asList(shutdownChunk(), sack)), now);
+        }
+        if (reply == null) {
+            return packet(peerTag, sack);
+        }
+        List<Chunk> response = new ArrayList<Chunk>(SctpPacket.parse(reply, 0, reply.length).getChunks());
+        response.add(sack);
+        return SctpPacket.encode(localPort, peerPort, peerTag, response);
     }
 
     /** Checks local tags and the reflected-tag exceptions for terminal chunks. / 로컬 태그와 종료 청크의 반사 태그 예외를 확인한다.
@@ -318,12 +447,17 @@ public final class SctpAssociation {
             }
             return null;
         case SHUTDOWN:
-            if (chunk.getValue().length != 4) {
+            byte[] value = chunk.getValue();
+            if (value.length != 4) {
                 return null;
             }
-            if (state == State.ESTABLISHED || state == State.SHUTDOWN_SENT) {
-                state = State.SHUTDOWN_ACK_SENT;
-                return remember(packet(peerTag, emptyControl(SHUTDOWN_ACK, 0)), now);
+            if (state == State.ESTABLISHED || state == State.SHUTDOWN_PENDING || state == State.SHUTDOWN_SENT
+                    || state == State.SHUTDOWN_RECEIVED) {
+                sender.acknowledgeShutdown(ByteBuffer.wrap(value).getInt() & 0xffffffffL);
+                if (sender.getBufferedBytes() == 0) {
+                    return startShutdownAck(now);
+                }
+                state = State.SHUTDOWN_RECEIVED;
             }
             return state == State.SHUTDOWN_ACK_SENT ? flight.clone() : null;
         case SHUTDOWN_ACK:
@@ -348,6 +482,21 @@ public final class SctpAssociation {
         default:
             return null;
         }
+    }
+
+    /** Prepares a new cumulative SHUTDOWN request. / 갱신한 누적 SHUTDOWN 요청을 구성한다.
+     * @return shutdown chunk / 종료 청크 */
+    private Chunk shutdownChunk() {
+        byte[] value = ByteBuffer.allocate(4).putInt((int) receiver.getCumulativeTsn()).array();
+        return Chunk.of(SHUTDOWN, 0, value);
+    }
+
+    /** Starts the shutdown-acknowledgement flight. / 종료 승인 데이터그램 전송을 시작한다.
+     * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
+     * @return outgoing SHUTDOWN ACK / 송신할 SHUTDOWN ACK */
+    private byte[] startShutdownAck(long now) {
+        state = State.SHUTDOWN_ACK_SENT;
+        return remember(packet(peerTag, emptyControl(SHUTDOWN_ACK, 0)), now);
     }
 
     /** Makes a control chunk with no value bytes. / 값이 없는 제어 청크를 만든다.
@@ -391,6 +540,8 @@ public final class SctpAssociation {
     private void establish() {
         state = State.ESTABLISHED;
         flight = null;
+        receiver = new SctpReceiver(peerInitialTsn, (int) RECEIVE_CAPACITY, MAXIMUM_MESSAGE);
+        sender = new SctpSender(localInit.initialTsn, peerCredit, MAXIMUM_MESSAGE, (int) RECEIVE_CAPACITY);
     }
 
     /** Clears the pending flight and records the terminal state. / 대기한 데이터그램을 비우고 종료 상태를 기록한다.
@@ -398,6 +549,8 @@ public final class SctpAssociation {
     private void finish(State terminal) {
         state = terminal;
         flight = null;
+        receiver = null;
+        sender = null;
     }
 
     /** Remembers a setup datagram for retransmission. / 초기화 데이터그램을 재전송용으로 보관한다.

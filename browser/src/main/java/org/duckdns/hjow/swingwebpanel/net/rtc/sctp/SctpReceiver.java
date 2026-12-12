@@ -119,6 +119,12 @@ final class SctpReceiver {
         return new SctpSack(cumulative, credit(), gaps.toArray(new Gap[gaps.size()]), reportedDuplicates);
     }
 
+    /** Returns the latest cumulatively received TSN. / 연속 수신한 마지막 TSN을 반환한다.
+     * @return cumulative TSN / 누적 TSN */
+    long getCumulativeTsn() {
+        return cumulative;
+    }
+
     /** Returns the next payload credit after accounting for partial messages. / 일부 조립된 메시지를 반영한 남은 페이로드 용량을 반환한다.
      * @return size of the remaining advertised window in bytes / 바이트 단위 남은 광고 윈도 크기 */
     private int credit() {

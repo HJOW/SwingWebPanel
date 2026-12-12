@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d2-b3 SCTP 연관의 데이터 전달 (2026-12-12) ===
+현재 작업 번호: P55-03-d2-b3 및 P55-03-d2-b 완료.
+완료한 내용: 연관에서 DATA와 SACK을 교환하고 인증된 COOKIE ECHO에 묶인 DATA도 처리한다. 정상 종료는 미확인 송신분이 전달될 때까지 기다린다.
+변경 파일: SctpAssociation, SctpSender, SctpReceiver, SctpAssociationTest, AGENTS.md 및 진행 문서.
+검증 결과: mvn -B -o -pl browser -am -Dtest.filter=net.rtc.sctp test 빌드 성공, Java 6u45 집중 시험 29건 통과. sourcecheck 위반 0건.
+미해결 사항: 스트림 순서, 부분 신뢰·동적 혼잡 제어, DCEP 및 문서 API. DCEP 전송 형식은 이 작업에 의존하지 않으므로 구현을 시작할 수 있다.
+다음 작업 번호: P55-03-d2-c 및 P55-03-d3-a.
+
 === P55-03-d2-b2 SCTP 송신 창과 조각 재전송 (2026-12-12) ===
 현재 작업 번호: P55-03-d2-b2 완료.
 완료한 내용: 유한 송신 버퍼에서 DATA 조각 TSN을 할당하고 누적·간격 확인, 확인 철회와 타임아웃, 상대 수신 윈도와 진단 전송을 적용했다.

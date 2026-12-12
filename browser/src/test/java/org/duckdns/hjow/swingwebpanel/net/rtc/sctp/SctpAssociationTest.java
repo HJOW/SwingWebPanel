@@ -1,11 +1,14 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc.sctp;
 
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpAssociation.State;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpPacket.Chunk;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpReceiver.Message;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies SCTP association opening using a monotonic test clock. / 단조 시험 시계로 SCTP 연관 설정을 검증한다. */
@@ -192,6 +195,85 @@ public final class SctpAssociationTest {
         Check.isTrue(a.receive(reflected, 102) == null, "accepted ABORT has no acknowledgement");
         Check.equal(State.FAILED, a.getState(), "reflected peer tag accepted");
         Check.isTrue(a.poll(10000) == null, "ABORT releases pending shutdown flight");
+    }
+
+    /** Repairs a fragmented message before allowing the local shutdown to start. / 조각 메시지를 복구한 뒤에만 로컬 정상 종료를 시작한다. */
+    public void testDataRecoveryBeforeShutdown() {
+        SctpAssociation a = new SctpAssociation(5000, 5001, random);
+        SctpAssociation b = new SctpAssociation(5001, 5000, random);
+        open(a, b);
+        byte[] payload = new byte[SctpSender.FRAGMENT_SIZE * 2 + 1];
+        payload[0] = 5;
+        payload[payload.length - 1] = 6;
+        Check.isTrue(a.send(2, 10, 53, false, payload), "DATA queued on an established stream");
+        byte[] lost = a.poll(100);
+        byte[] middle = a.poll(101);
+        byte[] last = a.poll(102);
+        List<Message> messages = new ArrayList<Message>();
+        a.receive(b.receive(last, 103, messages), 104);
+        a.receive(b.receive(middle, 105, messages), 106);
+        Check.equal(0, messages.size(), "missing first fragment prevents delivery");
+        Check.isTrue(a.close(107) == null, "shutdown waits for outstanding DATA");
+        Check.equal(State.SHUTDOWN_PENDING, a.getState(), "A is draining skipped DATA");
+        Check.isTrue(!a.send(2, 11, 51, false, new byte[] { 1 }), "closing association refuses new DATA");
+        byte[] retry = a.poll(1100);
+        Check.isTrue(Arrays.equals(lost, retry), "only the lost fragment is retransmitted");
+        a.receive(b.receive(retry, 1101, messages), 1102);
+        Check.equal(1, messages.size(), "one complete message");
+        Check.isTrue(Arrays.equals(payload, messages.get(0).bytes), "all received message bytes");
+        b.receive(retry, 1103, messages);
+        Check.equal(1, messages.size(), "replayed SCTP DATA is not delivered");
+        byte[] shutdown = a.poll(1104);
+        Check.equal(7, first(shutdown).getType(), "drain releases SHUTDOWN");
+        byte[] complete = a.receive(b.receive(shutdown, 1105), 1106);
+        b.receive(complete, 1107);
+        Check.equal(State.CLOSED, a.getState(), "sender closed");
+        Check.equal(State.CLOSED, b.getState(), "recipient closed");
+    }
+
+    /** Receives an early DATA chunk bundled with authenticated COOKIE ECHO. / 인증한 COOKIE ECHO와 묶은 초기 DATA 청크를 수신한다. */
+    public void testBundledCookieEchoAndEarlyData() {
+        SctpAssociation a = new SctpAssociation(5000, 5001, random);
+        SctpAssociation b = new SctpAssociation(5001, 5000, random);
+        byte[] opening = a.start(1);
+        byte[] echo = a.receive(b.receive(opening, 2), 3);
+        SctpPacket input = SctpPacket.parse(echo, 0, echo.length);
+        SctpData early = new SctpData(SctpInit.parse(first(opening)).initialTsn, 2, 0, 51,
+                SctpData.BEGIN | SctpData.END, new byte[] { 'A' });
+        byte[] bundle = SctpPacket.encode(input.getSourcePort(), input.getDestinationPort(), input.getVerificationTag(),
+                Arrays.asList(input.getChunks().get(0), early.encode()));
+        List<Message> messages = new ArrayList<Message>();
+        byte[] reply = b.receive(bundle, 4, messages);
+        List<Chunk> response = SctpPacket.parse(reply, 0, reply.length).getChunks();
+        Check.equal(SctpInit.COOKIE_ACK, response.get(0).getType(), "COOKIE ACK precedes SACK");
+        Check.equal(Long.valueOf(early.tsn), Long.valueOf(SctpSack.parse(response.get(1)).cumulativeTsn), "DATA immediately acknowledged");
+        Check.equal(1, messages.size(), "one early DATA message");
+        Check.equal('A', messages.get(0).bytes[0], "bundled user byte");
+        b.receive(bundle, 5, messages);
+        Check.equal(1, messages.size(), "echo retry cannot duplicate delivery");
+    }
+
+    /** A peer's SHUTDOWN does not discard its outstanding reply. / 상대 SHUTDOWN 뒤에도 미확인 응답을 버리지 않는다. */
+    public void testShutdownReceivedDrainsPeerReply() {
+        SctpAssociation a = new SctpAssociation(5000, 5001, random);
+        SctpAssociation b = new SctpAssociation(5001, 5000, random);
+        open(a, b);
+        Check.isTrue(b.send(0, 0, 51, false, new byte[] { 42 }), "B has a queued reply");
+        byte[] reply = b.poll(100);
+        byte[] shutdown = a.close(101);
+        Check.isTrue(b.receive(shutdown, 102) == null, "B cannot acknowledge close before its DATA");
+        Check.equal(State.SHUTDOWN_RECEIVED, b.getState(), "B awaits cumulative final acknowledgement");
+        byte[] resent = b.poll(1100);
+        Check.isTrue(Arrays.equals(reply, resent), "outstanding reply still retransmits");
+        List<Message> messages = new ArrayList<Message>();
+        byte[] finalShutdown = a.receive(resent, 1101, messages);
+        Check.equal(7, first(finalShutdown).getType(), "updated shutdown acknowledges last DATA");
+        byte[] ack = b.receive(finalShutdown, 1102);
+        Check.equal(8, first(ack).getType(), "B now acknowledges shutdown");
+        b.receive(a.receive(ack, 1103), 1104);
+        Check.equal(1, messages.size(), "in-flight message delivered before closing");
+        Check.equal(42, messages.get(0).bytes[0], "in-flight message payload");
+        Check.equal(State.CLOSED, b.getState(), "responder closed");
     }
 
     /** Completes a simple opening before exercising shutdown. / 종료를 시험하기 전에 간단한 연결 설정을 마친다.
