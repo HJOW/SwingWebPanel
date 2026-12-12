@@ -17,6 +17,7 @@ import javax.swing.event.HyperlinkListener;
 import org.duckdns.hjow.swingwebpanel.ConsoleEvent;
 import org.duckdns.hjow.swingwebpanel.ConsoleListener;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
 import org.duckdns.hjow.swingwebpanel.WindowRequest;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
 import org.duckdns.hjow.swingwebpanel.desktopapp.Texts;
@@ -426,6 +427,15 @@ public final class BrowserTab {
             return;
         }
         Settings s = app.getSettings();
+        String csp = s.getContentSecurityPolicy();
+        if (!csp.equals(panel.getContentSecurityPolicy())) {
+            panel.setContentSecurityPolicy(csp);
+        }
+        ScriptExecutionPolicy policy = s.getScriptExecutionPolicy();
+        ScriptExecutionPolicy applied = panel.getScriptExecutionPolicy();
+        if (policy.getMode() != applied.getMode() || !policy.getAllowedHosts().equals(applied.getAllowedHosts())) {
+            panel.setScriptExecutionPolicy(policy);
+        }
         boolean scripts = s.getBoolean(Settings.JAVASCRIPT);
         if (panel.isJavascriptEnabled() != scripts) {
             panel.setJavascriptEnabled(scripts);

@@ -3,6 +3,14 @@
 SwingWebPanel 로 만드는 Swing 웹 브라우저 서브 프로젝트 `desktopapp` 의 범위, 구조, SwingWebPanel 보완 목록을 기록한다.
 계획은 `AGENTS.md` 의 P31, 공개 API 계약은 `docs/API_CONTRACT.md`, 기능 판정은 `docs/FEATURE_MATRIX.md` 를 따른다.
 
+## P36 보안 설정 탭 (2026-12-12)
+
+`SettingsDialog`의 보안 탭은 추가 CSP, 실행 모드, 복수 허용 호스트를 편집한다. 확인에서 세 필드를 검증한 뒤 다른 설정과 함께 한 번에 저장한다. 보안 기본값 버튼은 해당 탭의 편집 값만 바꾼다. `BrowserTab`은 설정 통지를 통해 기존 탭과 팝업을 갱신하고 새로 생성하는 탭에도 적용한다.
+
+`SettingsStore`는 기존 설정 형식에 `security.csp`, `security.scriptMode`, `security.allowedHosts`를 추가한다. 잘못된 CSP는 기본값, 알 수 없는 모드는 전면 차단, 잘못된 호스트 목록은 빈 목록으로 읽는다. 구버전 파일의 빠진 값은 기본값을 사용한다.
+
+Java 6 데스크톱 시험 69건과 실행 JAR smoke가 통과했다. `tools/uicheck`로 실제 창에서 CSP·허용 목록 편집, 저장 후 재시작, 기본값 적용 및 취소를 확인했다. 시험 프로필과 캡처는 `build/p36-ui-home`과 `build/p36-ui`에 있다.
+
 ## 1. 범위 (P31-01, 2026-11-26 확정)
 
 ### 1.1 필수 기능 (사용자 지정)

@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
 
 /**
  * The file of the settings (plan item P31-07): <code>settings.properties</code> in the directory of the user data, UTF-8 text in the
@@ -135,6 +136,17 @@ public final class SettingsStore {
             if (v != null) {
                 out.put(keys.get(i), v);
             }
+        }
+        // 시작할 때 저장한 보안 설정을 정규화하고 잘못된 항목을 모델의 대체값으로 바꾼다.
+        Settings loaded = new Settings();
+        loaded.setAll(out);
+        if (out.containsKey(Settings.CONTENT_SECURITY_POLICY)) {
+            out.put(Settings.CONTENT_SECURITY_POLICY, loaded.getContentSecurityPolicy());
+        }
+        if (out.containsKey(Settings.SCRIPT_EXECUTION_MODE) || out.containsKey(Settings.SCRIPT_ALLOWED_HOSTS)) {
+            ScriptExecutionPolicy policy = loaded.getScriptExecutionPolicy();
+            out.put(Settings.SCRIPT_EXECUTION_MODE, policy.getMode().name());
+            out.put(Settings.SCRIPT_ALLOWED_HOSTS, Settings.formatScriptHosts(policy));
         }
         return out;
     }

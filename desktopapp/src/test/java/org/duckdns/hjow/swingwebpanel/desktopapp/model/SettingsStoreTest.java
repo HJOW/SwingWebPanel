@@ -3,6 +3,8 @@ package org.duckdns.hjow.swingwebpanel.desktopapp.model;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Arrays;
+import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy.Mode;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -118,6 +120,31 @@ public class SettingsStoreTest {
         Check.isFalse(partial.toMap().containsKey("future.key"), "unknown keys are ignored");
         Check.equal(16, partial.getInt(Settings.FONT_SIZE, 6, 72), "a value that cannot be understood gives the default when it is used");
         Check.equal("true", partial.get(Settings.JAVASCRIPT), "keys that the file lacks keep their default");
+    }
+
+    /** Restores saved security settings and handles invalid values at startup.
+     * 저장한 보안 설정을 복원하고 시작할 때 잘못된 값을 처리한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testSecuritySettingsFileValidation() throws Exception {
+        SettingsStore store = new SettingsStore(dir);
+        Settings input = new Settings();
+        input.set(Settings.CONTENT_SECURITY_POLICY, "script-src 'self';\nstyle-src 'none'");
+        input.set(Settings.SCRIPT_EXECUTION_MODE, "ALLOW_LIST");
+        input.set(Settings.SCRIPT_ALLOWED_HOSTS, "Example.org\n127.0.0.1\n::1");
+        store.save(input);
+        Settings loaded = new Settings();
+        Check.isTrue(store.load(loaded), "valid security settings load");
+        Check.equal(input.getContentSecurityPolicy(), loaded.getContentSecurityPolicy(), "multiline CSP survived restart");
+        Check.equal(input.getScriptExecutionPolicy().getAllowedHosts(), loaded.getScriptExecutionPolicy().getAllowedHosts(),
+                "multiple normalized hosts survived restart");
+        Check.equal(Mode.ALLOW_LIST, loaded.getScriptExecutionPolicy().getMode(), "mode survived restart");
+        TextFiles.write(store.getFile(), "settings.version=1\nsecurity.csp=unknown-src *\nsecurity.scriptMode=broken"
+                + "\nsecurity.allowedHosts=localhost,https://bad.example\n");
+        loaded = new Settings();
+        Check.isTrue(store.load(loaded), "unrelated settings remain loadable");
+        Check.equal("", loaded.getContentSecurityPolicy(), "invalid CSP uses the host default");
+        Check.equal(Mode.BLOCK_ALL, loaded.getScriptExecutionPolicy().getMode(), "an invalid stored security mode blocks scripts");
+        Check.equal(Arrays.<String>asList(), loaded.getScriptExecutionPolicy().getAllowedHosts(), "an invalid host is never allowed");
     }
 
     /**

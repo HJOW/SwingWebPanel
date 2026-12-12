@@ -22,14 +22,18 @@ import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.UIManager;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
+import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy.Mode;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.desktopapp.Texts;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.Settings;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.ZoomSteps;
@@ -91,6 +95,11 @@ final class SettingsDialog extends JDialog {
     /** The controls by the key of their setting. / 설정 키별 컨트롤. */
     private final transient Map<String, Field> fields = new LinkedHashMap<String, Field>();
 
+    /** Settings sections, including the security editor. / 보안 편집기를 포함한 설정 탭. */
+    private final JTabbedPane sections = new JTabbedPane();
+    /** Security section selected when its inputs are invalid. / 입력이 잘못되었을 때 선택하는 보안 탭. */
+    private final JPanel securitySection;
+
     /** The sample text that is shown in the chosen standard font. / 고른 표준 글꼴로 보이는 표본 글. */
     private final JLabel preview = new JLabel("AaBbCc 123 가나다라 한글 漢字");
 
@@ -109,12 +118,13 @@ final class SettingsDialog extends JDialog {
         super(window, Texts.of("Settings", "설정"), true);
         this.window = window;
         this.app = app;
-        JTabbedPane sections = new JTabbedPane();
         sections.addTab(Texts.of("General", "일반"), general());
         sections.addTab(Texts.of("Tabs and Windows", "탭과 창"), tabsAndWindows());
         sections.addTab(Texts.of("Fonts", "글꼴"), fonts());
         sections.addTab(Texts.of("Content", "콘텐츠"), content());
         sections.addTab(Texts.of("Printing", "인쇄"), printing());
+        securitySection = security();
+        sections.addTab(Texts.of("Security", "보안"), securitySection);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
         buttons.add(button("defaults", Texts.of("Restore Defaults", "기본값으로"), new Runnable() {
@@ -280,6 +290,56 @@ final class SettingsDialog extends JDialog {
         rows.add("", check(Settings.PRINT_HEADERS, Texts.of("Print headers and footers (title, address, page number, date)",
                 "머리글과 바닥글 인쇄(제목, 주소, 쪽 번호, 날짜)")));
         return rows.panel();
+    }
+
+    /** Builds the CSP editor and script controls. / CSP 편집기와 스크립트 실행 컨트롤을 만든다.
+     * @return the security section / 보안 탭 */
+    private JPanel security() {
+        Rows rows = new Rows();
+        String policyLabel = Texts.of("Additional CSP", "추가 CSP");
+        rows.add(policyLabel, securityText(Settings.CONTENT_SECURITY_POLICY, policyLabel, 3));
+        rows.add("", new JLabel(Texts.of("Applies on the next navigation or reload.", "다음 이동 또는 새로고침에 적용됩니다.")));
+        String[] modes = { Mode.DEFAULT.name(), Mode.BLOCK_ALL.name(), Mode.ALLOW_LIST.name() };
+        String[] labels = { Texts.of("Use JavaScript setting", "JavaScript 설정 따름"), Texts.of("Block all scripts", "모든 스크립트 차단"),
+                Texts.of("Allow listed hosts only", "목록에 있는 호스트만 허용") };
+        rows.add(Texts.of("Script execution", "스크립트 실행"), choice(Settings.SCRIPT_EXECUTION_MODE, modes, labels));
+        String hostLabel = Texts.of("Allowed hosts", "허용 호스트");
+        rows.add(hostLabel, securityText(Settings.SCRIPT_ALLOWED_HOSTS, hostLabel, 4));
+        rows.add("", new JLabel(Texts.of("Enter one domain or IP address per line.", "도메인 또는 IP 주소를 한 줄에 하나씩 입력합니다.")));
+        rows.add("", button("securityDefaults", Texts.of("Restore Security Defaults", "보안 기본값으로"), new Runnable() {
+            public void run() {
+                fields.get(Settings.CONTENT_SECURITY_POLICY).set(Settings.defaultOf(Settings.CONTENT_SECURITY_POLICY));
+                fields.get(Settings.SCRIPT_EXECUTION_MODE).set(Settings.defaultOf(Settings.SCRIPT_EXECUTION_MODE));
+                fields.get(Settings.SCRIPT_ALLOWED_HOSTS).set(Settings.defaultOf(Settings.SCRIPT_ALLOWED_HOSTS));
+            }
+        }));
+        return rows.panel();
+    }
+
+    /** Creates a scrollable editor for a multiline security setting.
+     * 여러 줄 보안 설정을 위한 스크롤 편집기를 만든다.
+     * @param key settings key / 설정 키
+     * @param label accessible editor name / 편집기의 접근성 이름
+     * @param rows visible lines / 보이는 줄 수
+     * @return editor pane / 편집기 스크롤 창 */
+    private JScrollPane securityText(String key, String label, int rows) {
+        final JTextArea area = new JTextArea(rows, 34);
+        area.setName(key);
+        area.getAccessibleContext().setAccessibleName(label);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        BrowserTab.releaseCommandKeys(area);
+        fields.put(key, new Field() {
+            public String get() {
+                return area.getText().trim();
+            }
+
+            public void set(String value) {
+                area.setText(value);
+                area.setCaretPosition(0);
+            }
+        });
+        return new JScrollPane(area);
     }
 
     /**
@@ -728,6 +788,24 @@ final class SettingsDialog extends JDialog {
         values.put(Settings.DEFAULT_ZOOM, ZoomSteps.toPercent(ZoomSteps.parsePercent(values.get(Settings.DEFAULT_ZOOM), 1.0)));
         if (values.get(Settings.HOME_PAGE).length() == 0) {
             values.put(Settings.HOME_PAGE, BrowserApp.BLANK);
+        }
+        // 보안 설정을 모두 검사한 뒤에만 다른 탭의 설정까지 한 번에 저장한다.
+        try {
+            values.put(Settings.CONTENT_SECURITY_POLICY, SwingWebPanel.validateContentSecurityPolicy(values.get(Settings.CONTENT_SECURITY_POLICY)));
+        } catch (IllegalArgumentException invalid) {
+            sections.setSelectedComponent(securitySection);
+            app.getPrompts().inform(this, Texts.of("Check the additional CSP.", "추가 CSP의 지시어와 값을 확인해 주세요.") + " "
+                    + invalid.getMessage());
+            return;
+        }
+        try {
+            values.put(Settings.SCRIPT_ALLOWED_HOSTS, Settings.formatScriptHosts(Settings.parseScriptExecutionPolicy(
+                    values.get(Settings.SCRIPT_EXECUTION_MODE), values.get(Settings.SCRIPT_ALLOWED_HOSTS))));
+        } catch (IllegalArgumentException invalid) {
+            sections.setSelectedComponent(securitySection);
+            app.getPrompts().inform(this, Texts.of("Check the allowed hosts.", "허용 호스트의 도메인과 IP 주소를 확인해 주세요.") + " "
+                    + invalid.getMessage());
+            return;
         }
         app.getSettings().setAll(values);
         dispose();

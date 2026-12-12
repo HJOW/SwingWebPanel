@@ -3,9 +3,11 @@ package org.duckdns.hjow.swingwebpanel.desktopapp.ui;
 import java.awt.Component;
 import java.awt.Container;
 import java.io.File;
+import java.util.Arrays;
 import java.util.List;
 import javax.swing.AbstractButton;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy.Mode;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.Settings;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.SettingsStore;
@@ -189,6 +191,65 @@ public class SettingsTest extends WindowCase {
                 BrowserApp next = restart();
                 Check.equal(app.getSettings().toMap(), next.getSettings().toMap(), "the next start reads the saved settings");
                 Check.isNull(next.takeStorageProblem(), "without a problem");
+            }
+        });
+    }
+
+    /** Edits, validates, restores and saves the separate security controls.
+     * 별도 보안 탭에서 편집·검증·복원하고 설정을 저장한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testSecurityTabValidationCancelAndRestore() throws Exception {
+        if (skipped()) {
+            return;
+        }
+        onEdt(new Runnable() {
+            public void run() {
+                SwingWebPanel present = window.getPanel();
+                SettingsDialog dialog = window.showSettings();
+                dialog.setValue(Settings.FONT_SIZE, "31");
+                dialog.setValue(Settings.CONTENT_SECURITY_POLICY, "invalid-directive *");
+                dialog.accept();
+                Check.equal(1, prompts.messages.size(), "invalid CSP produces a validation message");
+                Check.equal("16", app.getSettings().get(Settings.FONT_SIZE), "invalid security input keeps other settings unsaved");
+                Check.equal("", present.getContentSecurityPolicy(), "invalid CSP was not applied");
+                String csp = "script-src 'self'; object-src 'none'";
+                dialog.setValue(Settings.CONTENT_SECURITY_POLICY, csp);
+                dialog.setValue(Settings.SCRIPT_EXECUTION_MODE, Mode.ALLOW_LIST.name());
+                dialog.setValue(Settings.SCRIPT_ALLOWED_HOSTS, "https://bad.example");
+                dialog.accept();
+                Check.equal(2, prompts.messages.size(), "invalid host produces a validation message");
+                Check.equal("", present.getContentSecurityPolicy(), "valid CSP was not saved with an invalid host");
+                dialog.cancel();
+                Check.equal(Mode.DEFAULT, present.getScriptExecutionPolicy().getMode(), "Cancel discards the security controls");
+
+                dialog = window.showSettings();
+                dialog.setValue(Settings.CONTENT_SECURITY_POLICY, csp);
+                dialog.setValue(Settings.SCRIPT_EXECUTION_MODE, Mode.ALLOW_LIST.name());
+                dialog.setValue(Settings.SCRIPT_ALLOWED_HOSTS, "Example.org\n127.0.0.1");
+                dialog.accept();
+                SwingWebPanel added = window.newTab(null, false).getPanel();
+                // 새 탭과 기존 탭은 같은 앱 보안 설정을 사용한다.
+                for (SwingWebPanel panel : Arrays.asList(present, added)) {
+                    Check.equal(csp, panel.getContentSecurityPolicy(), "saved CSP reaches tabs");
+                    Check.equal(Mode.ALLOW_LIST, panel.getScriptExecutionPolicy().getMode(), "saved mode reaches tabs");
+                    Check.equal(Arrays.asList("example.org", "127.0.0.1"), panel.getScriptExecutionPolicy().getAllowedHosts(),
+                            "normalized hosts reach tabs");
+                }
+                BrowserApp next = restart();
+                Check.equal(csp, next.getSettings().getContentSecurityPolicy(), "restart reads saved CSP");
+                Check.equal(present.getScriptExecutionPolicy().getAllowedHosts(),
+                        next.getSettings().getScriptExecutionPolicy().getAllowedHosts(), "restart reads every host");
+
+                dialog = window.showSettings();
+                dialog.setValue(Settings.FONT_SIZE, "28");
+                button(dialog, "securityDefaults").doClick(0);
+                Check.equal("28", dialog.getValue(Settings.FONT_SIZE), "security defaults are local to their tab");
+                Check.equal("", dialog.getValue(Settings.CONTENT_SECURITY_POLICY), "the CSP editor was cleared");
+                Check.equal("", dialog.getValue(Settings.SCRIPT_ALLOWED_HOSTS), "the host editor was cleared");
+                Check.equal(csp, present.getContentSecurityPolicy(), "restore is pending until OK");
+                dialog.accept();
+                Check.equal("", present.getContentSecurityPolicy(), "restored CSP reaches open tabs");
+                Check.equal(Mode.DEFAULT, present.getScriptExecutionPolicy().getMode(), "restored mode reaches open tabs");
             }
         });
     }

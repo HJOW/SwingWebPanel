@@ -106,6 +106,49 @@ public class PopupsTest extends WindowCase {
         });
     }
 
+    /** Applies changed security settings to an open popup and to new popups.
+     * 수정한 보안 설정을 기존 팝업과 새 팝업에 적용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testPopupReceivesSecuritySettings() throws Exception {
+        if (skipped()) {
+            return;
+        }
+        startPages();
+        set(Settings.BLOCK_POPUPS, "false");
+        onEdt(new Runnable() {
+            public void run() {
+                window.navigate(base + "/opener");
+            }
+        });
+        awaitTab(0, "opener");
+        run(window.getPanel(), "window.open('/child','first')");
+        await(new TestPages.Condition() {
+            public boolean holds() {
+                return window.getPopups().size() == 1;
+            }
+        }, "the first popup opened");
+        set(Settings.CONTENT_SECURITY_POLICY, "connect-src 'none'");
+        set(Settings.SCRIPT_ALLOWED_HOSTS, "localhost\n127.0.0.1");
+        set(Settings.SCRIPT_EXECUTION_MODE, "ALLOW_LIST");
+        run(window.getPanel(), "window.open('/child','second')");
+        await(new TestPages.Condition() {
+            public boolean holds() {
+                return window.getPopups().size() == 2;
+            }
+        }, "the second popup opened under the new settings");
+        onEdt(new Runnable() {
+            public void run() {
+                // 떠 있는 팝업과 새 팝업의 컴포넌트를 비교한다.
+                for (PopupWindow popup : window.getPopups()) {
+                    SwingWebPanel panel = popup.getTab().getPanel();
+                    Check.equal("connect-src 'none'", panel.getContentSecurityPolicy(), "CSP reaches the popup");
+                    Check.equal("ALLOW_LIST", panel.getScriptExecutionPolicy().getMode().name(), "allow list mode reaches the popup");
+                    Check.equal(2, panel.getScriptExecutionPolicy().getAllowedHosts().size(), "both allowed hosts reach the popup");
+                }
+            }
+        });
+    }
+
     /**
      * A window that a script opened is shown where the settings say: in a popup window (the default), in a tab, or in a browser
      * window. The script that opened it reads and changes its document and closes it wherever it is shown, and the page of the

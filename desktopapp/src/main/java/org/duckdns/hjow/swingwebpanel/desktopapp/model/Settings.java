@@ -1,9 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.desktopapp.model;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
+import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy.Mode;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 
 /**
  * The settings of the browser application: named text values with defaults, shared by all windows of the process. A change is announced
@@ -97,6 +101,13 @@ public final class Settings {
     /** Key of whether pages may run scripts (<code>true</code> or <code>false</code>). / 페이지가 스크립트를 실행해도 되는지의 키(<code>true</code> 또는 <code>false</code>). */
     public static final String JAVASCRIPT = "javascript.enabled";
 
+    /** Key of the additional CSP. / 추가 CSP의 키. */
+    public static final String CONTENT_SECURITY_POLICY = "security.csp";
+    /** Key of the script execution mode. / 스크립트 실행 모드의 키. */
+    public static final String SCRIPT_EXECUTION_MODE = "security.scriptMode";
+    /** Key of the line-separated exact hosts. / 줄 단위 정확한 허용 호스트 목록의 키. */
+    public static final String SCRIPT_ALLOWED_HOSTS = "security.allowedHosts";
+
     /** Key of whether a script may close a tab that the user opened (<code>true</code> or <code>false</code>). / 사용자가 연 탭을 스크립트가 닫아도 되는지의 키(<code>true</code> 또는 <code>false</code>). */
     public static final String SCRIPTS_CLOSE_WINDOWS = "scripts.closeWindows";
 
@@ -180,6 +191,9 @@ public final class Settings {
         DEFAULTS.put(FONT_SIZE, "16");
         DEFAULTS.put(FONT_MONOSPACE_SIZE, "13");
         DEFAULTS.put(JAVASCRIPT, "true");
+        DEFAULTS.put(CONTENT_SECURITY_POLICY, "");
+        DEFAULTS.put(SCRIPT_EXECUTION_MODE, Mode.DEFAULT.name());
+        DEFAULTS.put(SCRIPT_ALLOWED_HOSTS, "");
         DEFAULTS.put(SCRIPTS_CLOSE_WINDOWS, "false");
         DEFAULTS.put(USER_AGENT, "");
         DEFAULTS.put(DOWNLOAD_DIRECTORY, "");
@@ -205,6 +219,66 @@ public final class Settings {
      * 기본값으로 설정을 만든다.
      */
     public Settings() {
+    }
+
+    /** Gets usable host CSP text, falling back to the default for an invalid stored value.
+     * 사용할 수 있는 호스트 CSP를 얻고 잘못된 저장 값이면 기본값을 반환한다.
+     * @return validated CSP text / 검증한 CSP 문자열 */
+    public String getContentSecurityPolicy() {
+        try {
+            return SwingWebPanel.validateContentSecurityPolicy(get(CONTENT_SECURITY_POLICY));
+        } catch (IllegalArgumentException invalid) {
+            return defaultOf(CONTENT_SECURITY_POLICY);
+        }
+    }
+
+    /** Gets usable script settings. An invalid mode blocks scripts and an invalid host list is empty.
+     * 사용할 수 있는 스크립트 설정을 반환한다. 잘못된 모드는 차단하며 잘못된 목록은 빈 목록으로 처리한다.
+     * @return browser script policy / 브라우저 스크립트 정책 */
+    public ScriptExecutionPolicy getScriptExecutionPolicy() {
+        String mode = get(SCRIPT_EXECUTION_MODE).trim();
+        Mode parsed;
+        try {
+            parsed = Mode.valueOf(mode);
+        } catch (IllegalArgumentException invalid) {
+            parsed = Mode.BLOCK_ALL;
+        }
+        try {
+            return parseScriptExecutionPolicy(parsed.name(), get(SCRIPT_ALLOWED_HOSTS));
+        } catch (IllegalArgumentException invalid) {
+            return new ScriptExecutionPolicy(parsed, Collections.<String>emptyList());
+        }
+    }
+
+    /** Parses security controls without changing settings. / 설정을 변경하지 않고 보안 입력을 파싱한다.
+     * @param mode enum value as text / 열거형 모드 문자열
+     * @param hosts newline- or comma-separated host text / 줄 또는 쉼표로 구분한 호스트
+     * @return validated immutable script policy / 검증한 불변 스크립트 정책
+     * @throws IllegalArgumentException if a mode or host is invalid / 모드나 호스트가 잘못되었을 때 */
+    public static ScriptExecutionPolicy parseScriptExecutionPolicy(String mode, String hosts) {
+        List<String> values = new ArrayList<String>();
+        // 줄바꿈이나 쉼표로 나눈 값을 모으고 빈 줄은 건너뛴다.
+        for (String host : hosts.split("[\\r\\n,]+")) {
+            if (host.trim().length() != 0) {
+                values.add(host.trim());
+            }
+        }
+        return new ScriptExecutionPolicy(Mode.valueOf(mode.trim()), values);
+    }
+
+    /** Formats validated hosts for the editor and settings file. / 검증한 호스트를 편집기와 설정 파일용으로 직렬화한다.
+     * @param policy the validated policy / 검증한 정책
+     * @return newline-separated hosts / 줄바꿈으로 구분한 호스트 */
+    public static String formatScriptHosts(ScriptExecutionPolicy policy) {
+        StringBuilder out = new StringBuilder();
+        // 호스트 하나를 한 줄에 적는다.
+        for (String host : policy.getAllowedHosts()) {
+            if (out.length() != 0) {
+                out.append('\n');
+            }
+            out.append(host);
+        }
+        return out.toString();
     }
 
     /**
