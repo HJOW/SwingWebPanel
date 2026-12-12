@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b3-b IPv4·IPv6 ICE 호스트 검사와 선택 (2026-12-12) ===
+현재 작업 번호: P55-03-b3-b 완료.
+완료한 내용: 방금 시그널링한 UDP 주소에서 일반 검사와 제어 피어의 별도 지명을 교환한다. Java 6 IPv6 소켓 조회의 와일드카드 보고를 주소 기록에서 보정했다.
+변경 파일: IceHostConnection, IceHostConnectionTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Windows Java 6u45에서 두 실제 UDP 소켓 간 IPv4·IPv6 정규 지명·선택 시험 2건 통과(build/p55-jre6/ice-loopback.log), 변경 Java 2개 sourcecheck 통과.
+미해결 사항: 재전송·실패·닫힘의 수명 검증과 다중 후보 소유권.
+다음 작업 번호: P55-03-b3-c.
+
 === P55-03-b3-a ICE Binding 검사와 단기 자격 증명 (2026-12-12) ===
 현재 작업 번호: P55-03-b3-a 완료.
 완료한 내용: ICE 인증 정보 생성, 양쪽 조각과 단기 키를 사용하는 Binding 검사·응답, 검사 우선순위와 지명을 연결했다.

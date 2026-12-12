@@ -1,0 +1,280 @@
+package org.duckdns.hjow.swingwebpanel.net.rtc;
+
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
+import java.security.SecureRandom;
+import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage;
+
+/** Checks and nominates a single UDP host pair for an ICE component. / ICE 컴포넌트의 UDP 호스트 쌍 하나를 검사하고 지명한다. */
+public final class IceHostConnection {
+    /** State of the locally owned candidate connection. / 로컬에서 소유하는 후보 연결의 상태. */
+    public enum State {
+        /** Bound with no remote signaling yet. / 원격 시그널링이 도착하기 전 연결할 주소를 확보함. */
+        NEW,
+        /** Exchanging checks or waiting for nomination. / 검사를 교환하거나 지명을 대기함. */
+        CHECKING,
+        /** The authenticated host pair has been nominated. / 인증한 호스트 쌍이 지명됨. */
+        CONNECTED,
+        /** The check failed or the socket stopped unexpectedly. / 검사에 실패했거나 소켓이 예기치 않게 중지됨. */
+        FAILED,
+        /** The owner released the connection. / 소유자가 연결을 해제함. */
+        CLOSED
+    }
+
+    /** A local preference of 65535 and component ID one for peer-reflexive checks. / 피어 반사 검사에 쓰는 로컬 선호도 65535와 컴포넌트 ID 1. */
+    private static final int CHECK_PRIORITY = (110 << 24) | (65535 << 8) | 255;
+    /** First retransmission interval for one STUN transaction. / STUN 트랜잭션 하나의 첫 재전송 간격. */
+    private static final long INITIAL_RTO_MS = 500;
+    /** Maximum retransmission interval during the single host check. / 단일 호스트 검사 중 최대 재전송 간격. */
+    private static final long MAX_RTO_MS = 4000;
+    /** Deadline for the initial checks and nomination on a single pair. / 단일 쌍의 초기 검사와 지명에 대한 마감 시간. */
+    private static final long DEFAULT_TIMEOUT_MS = 10000;
+    /** Read interval while there is an outstanding check. / 진행 중인 검사가 있을 때의 읽기 간격. */
+    private static final int RECEIVE_TICK_MS = 50;
+    /** Maximum size of a UDP receive buffer. / UDP 수신 버퍼의 최대 크기. */
+    private static final int DATAGRAM_CAPACITY = 65535;
+
+    /** The socket bound to the local host candidate. / 로컬 호스트 후보에 바인딩한 소켓. */
+    private final DatagramSocket socket;
+    /** Address advertised as this component's candidate. / 이 컴포넌트의 후보로 알리는 주소. */
+    private final InetSocketAddress localAddress;
+    /** Local short-term credentials for this ICE generation. / 이 ICE 세대의 로컬 단기 인증 정보. */
+    private final IceCredentials local;
+    /** Stable source of transaction randomness. / 트랜잭션용 난수원. */
+    private final SecureRandom random = new SecureRandom();
+    /** One unsigned ICE tiebreaker for this connection. / 이 연결의 부호 없는 ICE 타이 브레이커. */
+    private final long tieBreaker = random.nextLong();
+    /** Total time available for checks and nomination. / 검사와 지명에 제공하는 전체 시간. */
+    private final long timeoutMs;
+    /** Connection state published to the owner. / 소유자에게 게시한 연결 상태. */
+    private volatile State state = State.NEW;
+    /** Remote address of the selected host pair, guarded by this object. / 이 객체가 보호하는 선택된 호스트 쌍의 원격 주소. */
+    private InetSocketAddress selected;
+
+    /** Binds a socket to the selected local numeric interface and a system-assigned port. / 선택한 로컬 숫자 인터페이스와 시스템 배정 포트에 소켓을 바인딩한다.
+     * @param address local unicast IP address / 로컬 유니캐스트 IP 주소
+     * @param credentials this generation's local credentials / 이 세대의 로컬 인증 정보
+     * @throws IOException if the local address cannot be bound / 로컬 주소에 바인딩하지 못했을 때 */
+    public IceHostConnection(InetAddress address, IceCredentials credentials) throws IOException {
+        this(address, credentials, DEFAULT_TIMEOUT_MS);
+    }
+
+    /** Binds a testable host candidate that shares the same timeout mechanism. / 같은 타임아웃 메커니즘을 쓰는 시험 가능한 호스트 후보를 바인딩한다.
+     * @param address local unicast IP address / 로컬 유니캐스트 IP 주소
+     * @param credentials local credentials / 로컬 인증 정보
+     * @param timeoutMs maximum duration of checking / 검사 최대 기간
+     * @throws IOException if a socket cannot be bound / 소켓에 바인딩하지 못했을 때 */
+    IceHostConnection(InetAddress address, IceCredentials credentials, long timeoutMs) throws IOException {
+        if (address == null || address.isAnyLocalAddress() || address.isMulticastAddress() || credentials == null || timeoutMs <= 0) {
+            throw new IllegalArgumentException("An ICE host candidate needs a local unicast address and credentials");
+        }
+        socket = new DatagramSocket(new InetSocketAddress(address, 0));
+        // Windows Java 6의 IPv6 소켓 조회가 와일드카드 주소를 보고하므로 요청한 인터페이스와 실제 배정 포트를 보관한다.
+        localAddress = new InetSocketAddress(address, socket.getLocalPort());
+        local = credentials;
+        this.timeoutMs = timeoutMs;
+    }
+
+    /** Returns the bound host candidate, including the selected UDP port. / 배정된 UDP 포트를 포함한 바인딩 호스트 후보를 반환한다.
+     * @return stable local socket address / 고정 로컬 소켓 주소 */
+    public InetSocketAddress getLocalAddress() {
+        return localAddress;
+    }
+
+    /** Returns the connection check state. / 연결 검사 상태를 반환한다.
+     * @return latest state / 가장 최근 상태 */
+    public State getState() {
+        return state;
+    }
+
+    /** Returns the remote socket address after successful regular nomination. / 정규 지명이 성공한 뒤 원격 소켓 주소를 반환한다.
+     * @return selected remote endpoint, or null if no pair has been selected / 선택한 원격 끝점. 쌍이 정해지지 않았으면 null */
+    public synchronized InetSocketAddress getSelectedAddress() {
+        return selected;
+    }
+
+    /** Starts checks against a signaled host candidate on a background thread. / 백그라운드 스레드에서 시그널링한 호스트 후보의 검사를 시작한다.
+     * @param remote remote credentials / 원격 인증 정보
+     * @param peer remote numeric host endpoint / 원격 숫자 호스트 끝점
+     * @param controlling whether this side performs regular nomination / 이쪽에서 정규 지명을 수행할지 여부 */
+    public synchronized void start(IceCredentials remote, InetSocketAddress peer, boolean controlling) {
+        if (state != State.NEW) {
+            throw new IllegalStateException("The ICE host connection has already been started or closed");
+        }
+        if (remote == null || peer == null || peer.isUnresolved() || peer.getPort() == 0
+                || peer.getAddress().isAnyLocalAddress() || peer.getAddress().isMulticastAddress()
+                || peer.getAddress().getAddress().length != localAddress.getAddress().getAddress().length) {
+            throw new IllegalArgumentException("An ICE host check needs a usable remote host address");
+        }
+        Thread thread = new Thread(new CheckExchange(remote, peer, controlling), "swingwebpanel-ice-" + localAddress.getPort());
+        thread.setDaemon(true);
+        state = State.CHECKING;
+        try {
+            thread.start();
+        } catch (RuntimeException e) {
+            finish(State.FAILED);
+            throw e;
+        }
+    }
+
+    /** Closes the socket and wakes checking or connected receive work. / 소켓을 닫고 검사 또는 연결 수신 작업을 깨운다. */
+    public void close() {
+        finish(State.CLOSED);
+    }
+
+    /** Publishes a successful selection only while checks are still active. / 검사 중인 상태에서만 성공한 선택을 게시한다.
+     * @param peer authenticated peer address / 인증한 피어 주소 */
+    private synchronized void select(InetSocketAddress peer) {
+        if (state == State.CHECKING) {
+            selected = peer;
+            state = State.CONNECTED;
+        }
+    }
+
+    /** Releases the socket and clears selection unless the owner already closed it. / 소유자가 이미 닫지 않았다면 소켓을 해제하고 선택을 비운다.
+     * @param next failure or closure state / 실패 또는 종료 상태 */
+    private synchronized void finish(State next) {
+        if (state != State.CLOSED) {
+            selected = null;
+            socket.close();
+            state = next;
+        }
+    }
+
+    /** The sole receive loop for one candidate pair and its retransmissions. / 후보 쌍 하나와 재전송을 위한 단일 수신 루프. */
+    private final class CheckExchange implements Runnable {
+        /** The signaled remote credentials. / 시그널링한 원격 인증 정보. */
+        private final IceCredentials remote;
+        /** Exact remote UDP tuple expected for this host check. / 이 호스트 검사에서 기대하는 정확한 원격 UDP 주소와 포트. */
+        private final InetSocketAddress peer;
+        /** The signaled role for regular nomination. / 정규 지명을 위해 시그널링한 역할. */
+        private final boolean controlling;
+        /** ID of the outstanding request, or null after success. / 진행 중인 요청 ID. 성공 뒤에는 null. */
+        private byte[] transaction;
+        /** Wire bytes reused across transmissions of the same request. / 같은 요청의 재전송에 재사용하는 전송 바이트. */
+        private byte[] request;
+        /** Whether the outstanding request carries USE-CANDIDATE. / 대기 중인 요청이 USE-CANDIDATE를 담는지 여부. */
+        private boolean nominating;
+        /** Whether this peer's ordinary outgoing check was successful. / 이 피어의 일반 송신 검사가 성공했는지 여부. */
+        private boolean validated;
+        /** Whether an authenticated incoming nomination was observed. / 인증한 수신 지명을 관측했는지 여부. */
+        private boolean nominated;
+        /** Scheduled monotonic time of the next send. / 다음 송신의 예약 단조 시각. */
+        private long retryAt;
+        /** Retransmission interval, doubled after each send. / 송신마다 두 배로 증가하는 재전송 간격. */
+        private long rtoMs;
+
+        /** Captures the remote peer and role for this check. / 이번 검사의 원격 피어와 역할을 확보한다.
+         * @param remote remote ICE credentials / 원격 ICE 인증 정보
+         * @param peer candidate UDP address / 후보 UDP 주소
+         * @param controlling local nomination role / 로컬 지명 역할 */
+        CheckExchange(IceCredentials remote, InetSocketAddress peer, boolean controlling) {
+            this.remote = remote;
+            this.peer = peer;
+            this.controlling = controlling;
+        }
+
+        /** Receives authenticated checks until failure or closure. / 실패하거나 닫힐 때까지 인증 검사를 수신한다. */
+        public void run() {
+            DatagramPacket datagram = new DatagramPacket(new byte[DATAGRAM_CAPACITY], DATAGRAM_CAPACITY);
+            long started = System.nanoTime();
+            try {
+                socket.setSoTimeout(RECEIVE_TICK_MS);
+                beginTransaction(false, started);
+                while (state == State.CHECKING || state == State.CONNECTED) { // 연결 후에도 상대 검사의 재전송에 응답한다.
+                    long now = System.nanoTime();
+                    if (state == State.CHECKING && now - started >= TimeUnit.MILLISECONDS.toNanos(timeoutMs)) {
+                        finish(State.FAILED);
+                        return;
+                    }
+                    if (transaction != null && now - retryAt >= 0) { // 같은 트랜잭션은 원래 식별자와 전송 내용을 유지한다.
+                        send(request);
+                        retryAt = now + TimeUnit.MILLISECONDS.toNanos(rtoMs);
+                        rtoMs = Math.min(MAX_RTO_MS, rtoMs * 2);
+                    }
+                    datagram.setLength(DATAGRAM_CAPACITY);
+                    try {
+                        socket.receive(datagram);
+                    } catch (SocketTimeoutException e) {
+                        continue;
+                    }
+                    if (peer.equals(datagram.getSocketAddress())) { // 교환에서 지정한 접속 상대의 정확한 주소와 포트만 허용한다.
+                        handle(datagram);
+                    }
+                }
+            } catch (IOException e) {
+                // 닫힌 소켓 또는 네트워크 오류는 아래에서 상태와 자원을 정리한다.
+            } finally {
+                finish(State.FAILED);
+            }
+        }
+
+        /** Handles STUN for a packet from the signaled peer. / 시그널링한 피어에서 온 패킷의 STUN을 처리한다.
+         * @param packet source-checked datagram / 출발지를 확인한 데이터그램
+         * @throws IOException if the owned socket fails / 소유한 소켓 오류 시 */
+        private void handle(DatagramPacket packet) throws IOException {
+            StunMessage message;
+            try {
+                message = StunMessage.parse(packet.getData(), packet.getOffset(), packet.getLength());
+            } catch (IllegalArgumentException e) {
+                return;
+            }
+            if (message.getMessageClass() == StunMessage.MessageClass.REQUEST) {
+                IceBinding.Request incoming = IceBinding.readRequest(message, local, remote);
+                if (incoming != null && incoming.isControlling() != controlling) {
+                    send(IceBinding.success(incoming, local, peer));
+                    if (!controlling && incoming.isNominated()) {
+                        nominated = true;
+                        selectIfReady();
+                    }
+                }
+            } else if (transaction != null) {
+                InetSocketAddress mapped = IceBinding.readSuccess(message, transaction, remote);
+                if (localAddress.equals(mapped)) { // 이 단일 호스트 쌍의 매핑이 일치해야 검사를 성공으로 확정한다.
+                    transaction = null;
+                    request = null;
+                    validated = true;
+                    if (nominating) {
+                        nominated = true;
+                    } else if (controlling) {
+                        beginTransaction(true, System.nanoTime());
+                    }
+                    selectIfReady();
+                }
+            }
+        }
+
+        /** Creates a fresh transaction for an ordinary or a separate nomination check. / 일반 검사 또는 별도의 지명 검사용 새 트랜잭션을 만든다.
+         * @param nominate whether it carries USE-CANDIDATE / USE-CANDIDATE를 포함할지 여부
+         * @param now current monotonic time / 현재 단조 시각 */
+        private void beginTransaction(boolean nominate, long now) {
+            transaction = new byte[StunMessage.TRANSACTION_ID_SIZE];
+            random.nextBytes(transaction);
+            request = IceBinding.request(transaction, local, remote, CHECK_PRIORITY, controlling, tieBreaker, nominate);
+            nominating = nominate;
+            retryAt = now;
+            rtoMs = INITIAL_RTO_MS;
+        }
+
+        /** Publishes the selected pair after both local success and regular nomination. / 로컬 검사 성공과 정규 지명 뒤 선택한 쌍을 게시한다.
+         * @throws IOException if the receive mode cannot be switched / 수신 모드를 전환하지 못했을 때 */
+        private void selectIfReady() throws IOException {
+            if (validated && nominated && state == State.CHECKING) {
+                socket.setSoTimeout(0);
+                select(peer);
+            }
+        }
+
+        /** Sends bytes to the exact signaled endpoint. / 정확하게 시그널링한 끝점으로 바이트를 송신한다.
+         * @param wire STUN bytes / STUN 바이트
+         * @throws IOException if the endpoint cannot be reached via the socket / 소켓에서 끝점에 도달하지 못했을 때 */
+        private void send(byte[] wire) throws IOException {
+            socket.send(new DatagramPacket(wire, wire.length, peer));
+        }
+    }
+}
