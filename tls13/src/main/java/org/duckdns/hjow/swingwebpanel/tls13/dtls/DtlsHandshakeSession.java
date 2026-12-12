@@ -63,6 +63,26 @@ public final class DtlsHandshakeSession {
         }
     }
 
+    /** One cached send item before record sequence allocation and protection. / 레코드 순번 배정·보호 이전에 보관한 송신 항목 하나. */
+    private static final class FlightItem {
+        /** DTLS record content type. / DTLS 레코드 내용 유형. */
+        private final int type;
+        /** Complete handshake or ChangeCipherSpec wire content. / 완전한 핸드셰이크 또는 ChangeCipherSpec 전송 내용. */
+        private final byte[] plaintext;
+        /** Whether to protect the item in epoch one. / 항목을 에포크 1에서 보호할지 여부. */
+        private final boolean protectedRecord;
+
+        /** Captures one owned flight payload before transmitting. / 송신 전에 소유한 메시지 묶음 페이로드 하나를 확보한다.
+         * @param type record content type / 레코드 내용 유형
+         * @param plaintext owned payload / 소유 페이로드
+         * @param protectedRecord whether to use protected epoch one / 보호 에포크 1을 사용할지 여부 */
+        FlightItem(int type, byte[] plaintext, boolean protectedRecord) {
+            this.type = type;
+            this.plaintext = plaintext;
+            this.protectedRecord = protectedRecord;
+        }
+    }
+
     /** Maximum reassembled body allocation for one handshake message. / 핸드셰이크 메시지 하나의 최대 재조립 본문 할당. */
     private static final int MAX_MESSAGE_BYTES = 1024 * 1024;
     /** Aggregate limit for retained handshake bodies and transcript independently. / 핸드셰이크 본문·트랜스크립트가 각각 보관하는 최대 크기. */
@@ -106,6 +126,14 @@ public final class DtlsHandshakeSession {
     private long recordSequence;
     /** Whether the remote endpoint activated the protected epoch. / 원격 끝점이 보호 에포크를 활성화했는지 여부. */
     private boolean readProtected;
+    /** Most recent flight's payloads without their record headers. / 레코드 헤더가 없는 최근 메시지 묶음 페이로드. */
+    private final List<FlightItem> lastFlight = new ArrayList<FlightItem>();
+    /** Saved repeated ClientHello message while waiting for its valid cookie. / 유효한 쿠키를 기다릴 때 반복 여부를 확인할 ClientHello 메시지. */
+    private byte[] challengedHello;
+    /** Previously issued cookie challenge handshake bytes. / 앞서 발행한 쿠키 요청 핸드셰이크 바이트. */
+    private byte[] cookieChallenge;
+    /** Authenticated client Finished used to respond to its protected retransmission. / 보호된 재전송에 응답하는 데 쓰는 인증된 클라이언트 Finished. */
+    private byte[] acceptedClientFinished;
 
     /** Prepares an initial DTLS exchange using the remote fingerprints from signaling. / 시그널링의 원격 지문을 사용해 초기 DTLS 교환을 준비한다.
      * @param client true for DTLS client, false for DTLS server / DTLS 클라이언트면 true, 서버면 false
@@ -196,6 +224,20 @@ public final class DtlsHandshakeSession {
         }
     }
 
+    /** Re-encodes the latest flight with fresh record sequences and unchanged handshake message sequences. / 새 레코드 순번과 원래 핸드셰이크 메시지 순번으로 최근 메시지 묶음을 다시 인코딩한다.
+     * @return retransmitted flight, or empty while waiting silently / 재전송 묶음. 조용히 대기 중이면 빈 목록
+     * @throws Tls13Exception on sequence exhaustion or unsupported protection / 순번 공간 소진 또는 지원하지 않는 보호 시 */
+    public synchronized List<DtlsRecord> retransmit() throws Tls13Exception {
+        if (state != State.HANDSHAKING && (state != State.CONNECTED || client)) {
+            return Collections.emptyList();
+        }
+        List<DtlsRecord> output = new ArrayList<DtlsRecord>(lastFlight.size());
+        for (FlightItem item : lastFlight) { // 보호 레코드도 매 송신에 새 순번과 nonce를 사용한다.
+            output.add(encode(item));
+        }
+        return output;
+    }
+
     /** Protects an application record after mutual authentication and Finished. / 상호 인증과 Finished 뒤 응용 레코드를 보호한다.
      * @param plaintext application bytes / 응용 바이트
      * @return authenticated application record / 인증한 응용 레코드
@@ -211,7 +253,12 @@ public final class DtlsHandshakeSession {
      * @throws Tls13Exception for a failed record authentication / 레코드 인증 실패 시 */
     public synchronized byte[] receiveApplication(DtlsRecord record) throws Tls13Exception {
         requireConnected();
-        return record.getType() == RecordLayer.APPLICATION_DATA ? keys.getRead().open(record) : null;
+        byte[] plaintext = record.getType() == RecordLayer.APPLICATION_DATA ? keys.getRead().open(record) : null;
+        if (plaintext != null && !client) { // 인증된 응용 데이터는 피어가 마지막 비행을 받았음을 확인한다.
+            acceptedClientFinished = null;
+            lastFlight.clear();
+        }
+        return plaintext;
     }
 
     /** Closes the session, returning a protected close-notify if one can be sent. / 세션을 닫고 보낼 수 있으면 보호한 close-notify를 반환한다.
@@ -268,13 +315,22 @@ public final class DtlsHandshakeSession {
             receiveAlert(data, output);
         } else if (state == State.HANDSHAKING) {
             for (DtlsHandshakeFragment fragment : DtlsHandshakeFragment.parse(data)) { // 레코드 내 조각 순서와 메시지 순번을 별도로 적용한다.
-                if ((fragment.getType() == HandshakeIo.FINISHED) == (record.getEpoch() != 0)) {
+                if (step == Step.CLIENT_HELLO && challengedHello != null && MessageDigest.isEqual(challengedHello, fragment.encode())) {
+                    writeCookieChallenge(record.getSequence(), output);
+                } else if ((fragment.getType() == HandshakeIo.FINISHED) == (record.getEpoch() != 0)) {
                     incoming.offer(fragment);
                 }
             }
             DtlsHandshakeFragment complete;
             while (state == State.HANDSHAKING && (complete = incoming.poll()) != null) { // 다음 메시지가 완성될 때만 상태를 전진시킨다.
                 apply(complete, record.getSequence(), nowMillis, output);
+            }
+        } else if (acceptedClientFinished != null) { // 서버의 마지막 비행을 잃은 클라이언트가 인증된 Finished를 새 레코드로 다시 보냈다.
+            for (DtlsHandshakeFragment fragment : DtlsHandshakeFragment.parse(data)) {
+                if (MessageDigest.isEqual(acceptedClientFinished, fragment.encode())) {
+                    output.addAll(retransmit());
+                    break;
+                }
             }
         }
     }
@@ -290,6 +346,7 @@ public final class DtlsHandshakeSession {
         if (client && step == Step.SERVER_HELLO && incomingMessage.getType() == DtlsHello.HELLO_VERIFY_REQUEST) {
             byte[] cookie = DtlsHello.readVerifyRequest(body);
             transcript.reset(); // ClientHello와 HelloVerifyRequest의 예비 교환을 Finished 해시에서 뺀다.
+            lastFlight.clear();
             emit(HandshakeIo.CLIENT_HELLO, DtlsHello.client(localRandom, cookie), false, output);
             return;
         }
@@ -304,11 +361,14 @@ public final class DtlsHandshakeSession {
                     byte[] challenge = DtlsHello.verifyRequest(expectedCookie);
                     DtlsHandshakeFragment verify = new DtlsHandshakeFragment(DtlsHello.HELLO_VERIFY_REQUEST, challenge.length,
                             handshakeSequence++, 0, challenge);
-                    output.add(new DtlsRecord(RecordLayer.HANDSHAKE, DtlsRecord.VERSION_10, 0, inputRecordSequence, verify.encode()));
-                    recordSequence = Math.max(recordSequence, inputRecordSequence + 1);
+                    cookieChallenge = verify.encode();
+                    challengedHello = incomingMessage.encode();
+                    writeCookieChallenge(inputRecordSequence, output);
                     return;
                 }
                 Bytes.wipe(cookieSecret);
+                challengedHello = null;
+                cookieChallenge = null;
                 recordSequence = Math.max(recordSequence, inputRecordSequence);
                 peerRandom = hello.random;
                 transcript.add(incomingMessage);
@@ -359,7 +419,9 @@ public final class DtlsHandshakeSession {
                     throw Tls13Exception.protocol(Tls13Exception.DECRYPT_ERROR, "DTLS Finished verification failed");
                 }
                 transcript.add(incomingMessage);
+                lastFlight.clear();
                 if (!client) {
+                    acceptedClientFinished = incomingMessage.encode();
                     sendFinished(output);
                 }
                 state = State.CONNECTED;
@@ -386,6 +448,7 @@ public final class DtlsHandshakeSession {
      * @param output new outbound records / 새 송신 레코드
      * @throws Tls13Exception on a key or encoding failure / 키 또는 인코딩 실패 시 */
     private void sendClientFlight(List<DtlsRecord> output) throws Tls13Exception {
+        lastFlight.clear();
         emit(HandshakeIo.CERTIFICATE, DtlsHandshakePayloads.certificate(identity.getCertificate()), false, output);
         emit(HandshakeIo.CLIENT_KEY_EXCHANGE, DtlsHandshakePayloads.clientKey(exchange.publicKey()), false, output);
         derive(serverPoint);
@@ -397,7 +460,7 @@ public final class DtlsHandshakeSession {
      * @param output new outbound records / 새 송신 레코드
      * @throws Tls13Exception when protection fails / 보호가 실패하면 */
     private void sendFinished(List<DtlsRecord> output) throws Tls13Exception {
-        output.add(new DtlsRecord(RecordLayer.CHANGE_CIPHER_SPEC, DtlsRecord.VERSION_12, 0, recordSequence++, new byte[] { 1 }));
+        send(new FlightItem(RecordLayer.CHANGE_CIPHER_SPEC, new byte[] { 1 }, false), output);
         emit(HandshakeIo.FINISHED, keys.finished(client, transcript.hash()), true, output);
     }
 
@@ -410,9 +473,38 @@ public final class DtlsHandshakeSession {
     private void emit(int type, byte[] body, boolean secure, List<DtlsRecord> output) throws Tls13Exception {
         DtlsHandshakeFragment message = new DtlsHandshakeFragment(type, body.length, handshakeSequence++, 0, body);
         transcript.add(message);
-        byte[] encoded = message.encode();
-        output.add(secure ? keys.getWrite().seal(RecordLayer.HANDSHAKE, encoded)
-                : new DtlsRecord(RecordLayer.HANDSHAKE, DtlsRecord.VERSION_12, 0, recordSequence++, encoded));
+        send(new FlightItem(RecordLayer.HANDSHAKE, message.encode(), secure), output);
+    }
+
+    /** Replies to a new or repeated ClientHello with the matching cookie challenge. / 같거나 반복된 ClientHello에 대응하는 쿠키 요청을 보낸다.
+     * @param clientSequence received ClientHello record sequence / 수신 ClientHello 레코드 순번
+     * @param output new outbound records / 새 송신 레코드 */
+    private void writeCookieChallenge(long clientSequence, List<DtlsRecord> output) {
+        output.add(new DtlsRecord(RecordLayer.HANDSHAKE, DtlsRecord.VERSION_10, 0, clientSequence, cookieChallenge));
+        recordSequence = Math.max(recordSequence, clientSequence + 1);
+    }
+
+    /** Caches a flight item and sends it with a fresh record sequence. / 메시지 묶음 항목을 보관하고 새 레코드 순번으로 보낸다.
+     * @param item outgoing payload / 송신 페이로드
+     * @param output new outbound records / 새 송신 레코드
+     * @throws Tls13Exception on record protection or sequence failure / 레코드 보호 또는 순번 실패 시 */
+    private void send(FlightItem item, List<DtlsRecord> output) throws Tls13Exception {
+        output.add(encode(item));
+        lastFlight.add(item);
+    }
+
+    /** Encodes a flight item with the next sequence of its own epoch. / 해당 에포크의 다음 순번으로 메시지 묶음 항목을 인코딩한다.
+     * @param item outbound flight payload / 송신 메시지 묶음 페이로드
+     * @return fresh DTLS record / 새 DTLS 레코드
+     * @throws Tls13Exception on sequence exhaustion or protection failure / 순번 공간 소진 또는 보호 실패 시 */
+    private DtlsRecord encode(FlightItem item) throws Tls13Exception {
+        if (item.protectedRecord) {
+            return keys.getWrite().seal(item.type, item.plaintext);
+        }
+        if (recordSequence > DtlsRecord.MAX_SEQUENCE) {
+            throw Tls13Exception.protocol(Tls13Exception.INTERNAL_ERROR, "DTLS plaintext record sequence exhausted");
+        }
+        return new DtlsRecord(item.type, DtlsRecord.VERSION_12, 0, recordSequence++, item.plaintext);
     }
 
     /** Finishes ECDHE and derives keys through ClientKeyExchange. / ECDHE를 완료하고 ClientKeyExchange까지의 기록으로 키를 파생한다.
@@ -464,6 +556,10 @@ public final class DtlsHandshakeSession {
         exchange.destroy();
         Bytes.wipe(cookieSecret);
         transcript.reset();
+        lastFlight.clear();
+        challengedHello = null;
+        cookieChallenge = null;
+        acceptedClientFinished = null;
         state = finalState;
     }
 }

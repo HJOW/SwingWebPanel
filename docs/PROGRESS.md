@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-c2-c3-b DTLS 핸드셰이크 재전송과 유실 복구 (2026-12-12) ===
+현재 작업 번호: P55-03-c2-c3-b 완료.
+완료한 내용: 핸드셰이크 메시지 순번은 유지하고 새 레코드 순번·nonce로 비행을 재전송한다. 쿠키 요청과 최종 보호 Finished 유실 뒤 교환이 복구된다.
+변경 파일: DtlsHandshakeSession, DtlsHandshakeSessionTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 쿠키·재전송·양방향 핸드셰이크 집중 시험 4건 통과(build/p55-jre6/dtls-retransmit.log), 변경 Java 2개 sourcecheck 통과.
+미해결 사항: 실제 UDP 경로의 타이머·독립 피어, 데이터 채널과 RTP 연계.
+다음 작업 번호: P55-03-c2-c3-c.
+
 === P55-03-c2-c3-a DTLS HelloVerifyRequest와 쿠키 재검증 (2026-12-12) ===
 현재 작업 번호: P55-03-c2-c3-a 완료.
 완료한 내용: DTLS 서버가 Hello 매개변수와 선택 경로의 피어 끝점으로 쿠키를 확인한다. 잘못된 쿠키를 다시 요청하고 예비 교환을 해시에서 제외한 뒤 인증을 마친다.

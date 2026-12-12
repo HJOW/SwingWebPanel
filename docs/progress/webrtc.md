@@ -156,3 +156,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-c2-c3-a DTLS 쿠키 교환
 
 서버는 ClientHello와 선택 경로의 피어 주소·포트 표현을 입력으로 하는 HMAC 쿠키가 맞을 때 인증서 비행을 보낸다. 클라이언트는 같은 Hello 매개변수로 쿠키를 돌려주며 예비 Hello와 HelloVerifyRequest는 Finished 해시에서 제외한다. 쿠키를 변경한 경우 다시 검증 요청을 받고 협상을 완료했다. Java 6u45의 집중 시험 6건이 통과했다. [DTLS RFC 6347 §4.2.1](https://www.rfc-editor.org/rfc/rfc6347#section-4.2.1)
+
+## P55-03-c2-c3-b DTLS 비행 재전송
+
+핸드셰이크 비행을 다시 보낼 때 메시지 순번과 본문을 유지한다. 평문과 보호 에포크는 각각 새 레코드 순번을 사용한다. 보호 Finished의 순번이 바뀌므로 새 nonce로 다시 암호화한다. 로컬 시험에서 쿠키 요청과 마지막 서버 비행을 유실시킨 뒤 양쪽이 Finished를 마쳤다. 서버는 보호된 응용 데이터를 받으면 마지막 비행 보관을 끝낸다. Java 6u45 피어 집중 시험 4건이 통과했다. [DTLS RFC 6347 §4.2.4](https://www.rfc-editor.org/rfc/rfc6347#section-4.2.4)

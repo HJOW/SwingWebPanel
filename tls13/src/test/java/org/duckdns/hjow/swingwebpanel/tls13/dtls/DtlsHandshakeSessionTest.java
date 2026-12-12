@@ -123,6 +123,45 @@ public final class DtlsHandshakeSessionTest {
         }
     }
 
+    /** Recovers from a lost verification challenge and final server flight using fresh record sequences. / 새 레코드 순번으로 유실된 검증 요청과 마지막 서버 묶음을 복구한다.
+     * @throws Exception on unexpected handshake or record failure / 예상치 못한 핸드셰이크 또는 레코드 실패 시 */
+    public void testFlightsRetransmitWithFreshRecordSequences() throws Exception {
+        Peers peers = new Peers(false);
+        try {
+            peers.server.start();
+            List<DtlsRecord> initial = peers.client.start();
+            deliver(peers.server, initial); // 처음 받은 쿠키 요청은 전송 중 유실시킨다.
+            List<DtlsRecord> repeatedHello = peers.client.retransmit();
+            Check.isTrue(repeatedHello.get(0).getSequence() > initial.get(0).getSequence(), "new record sequence for retried Hello");
+            Check.isTrue(Arrays.equals(initial.get(0).getFragment(), repeatedHello.get(0).getFragment()), "same Hello message sequence on retry");
+            List<DtlsRecord> challenge = deliver(peers.server, repeatedHello);
+            Check.equal(1, challenge.size(), "same cookie requested again");
+            List<DtlsRecord> firstServer = deliver(peers.server, deliver(peers.client, challenge));
+            List<DtlsRecord> repeatedServer = peers.server.retransmit();
+            Check.equal(firstServer.size(), repeatedServer.size(), "entire initial server flight retained");
+            for (int i = 0; i < firstServer.size(); i++) { // 원래 핸드셰이크 페이로드를 보존하고 새 레코드 순번을 붙인다.
+                Check.isTrue(Arrays.equals(firstServer.get(i).getFragment(), repeatedServer.get(i).getFragment()), "same handshake content");
+                Check.isTrue(firstServer.get(i).getSequence() < repeatedServer.get(i).getSequence(), "fresh sequence in epoch zero");
+            }
+            List<DtlsRecord> firstClient = deliver(peers.client, repeatedServer);
+            List<DtlsRecord> lastServer = deliver(peers.server, firstClient); // 서버 Finished 묶음도 한 번 유실시킨다.
+            Check.equal(State.HANDSHAKING, peers.client.getState(), "client waits for the lost server Finished");
+            List<DtlsRecord> retriedClient = peers.client.retransmit();
+            int last = retriedClient.size() - 1;
+            Check.isTrue(retriedClient.get(last).getSequence() > firstClient.get(last).getSequence(), "fresh protected sequence");
+            Check.isFalse(Arrays.equals(retriedClient.get(last).getFragment(), firstClient.get(last).getFragment()), "new nonce and authentication tag");
+            List<DtlsRecord> retransmittedFinish = deliver(peers.server, retriedClient);
+            Check.equal(lastServer.size(), retransmittedFinish.size(), "completed server resends confirmation");
+            Check.isTrue(retransmittedFinish.get(1).getSequence() > lastServer.get(1).getSequence(), "fresh protected server sequence");
+            deliver(peers.client, retransmittedFinish);
+            Check.equal(State.CONNECTED, peers.client.getState(), "both Finished recover despite dropped flights");
+            peers.server.receiveApplication(peers.client.sendApplication(new byte[] { 6 }));
+            Check.equal(0, peers.server.retransmit().size(), "authenticated application data finishes retransmission retention");
+        } finally {
+            peers.close();
+        }
+    }
+
     /** Runs the initial cookie exchange and returns the authenticated server flight. / 초기 쿠키를 교환하고 인증한 서버 메시지 묶음을 반환한다.
      * @param peers local DTLS test endpoints / 로컬 DTLS 시험 끝점
      * @param changeCookie whether to substitute an invalid test cookie / 잘못된 시험 쿠키로 바꿀지 여부
