@@ -2258,7 +2258,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 
 선행 작업: P31, P32-08, P34. 2026-12-13 사용자가 "목표 - 지원 기능"에 추가한 요구사항이다. 데스크톱 앱 서브프로젝트의 Windows용 zip과 Linux용 tar.gz 배포판을 만드는 bat·sh 스크립트를 개발한다. 배포판에는 실행용 bat·sh가 들어 있다. 이 실행 스크립트는 PATH에서 `java`를 찾지 못하면 `JAVA_HOME`의 Java로 실행을 시도하고, 모두 실패하면 콘솔에 Java 설치를 안내한 뒤 끝낸다.
 
-- [ ] P56-01. 배포판의 구성과 생성 방식을 확정해 `docs/progress/dist.md`에 기록한다. 기본안은 다음과 같다.
+- [x] P56-01. 배포판의 구성과 생성 방식을 `docs/progress/dist.md`에 확정했다.
   - 생성 스크립트: `desktopapp/dist.sh`(UTF-8, LF)와 `desktopapp/dist.bat`(MSWIN949, CRLF)를 둔다. 둘 다 기존 Maven 빌드 규칙(JDK 6 컴파일·시험, JDK 6을 찾지 못하면 오류)으로 실행 JAR를 만든 뒤 두 배포판을 모두 만든다. 산출물은 `desktopapp/target/dist/swingwebpanel-desktopapp-<버전>-windows.zip`과 `...-linux.tar.gz`이다.
   - 묶는 방법: 기존 `maven-assembly-plugin` 서술자에 zip·tar.gz 형식을 추가한다. sh는 파일 모드 0755와 LF로, bat는 CRLF로 넣는다. 이 방식으로 파일 모드나 인코딩을 보장할 수 없으면 `tools/`에 Java 6 묶음 도구를 만든다.
   - 내용: 최상위 디렉터리 `swingwebpanel-desktopapp-<버전>/` 아래에 실행 JAR, 실행 스크립트 `swingwebpanel.bat`·`swingwebpanel.sh`, 한국어 사용 안내, `LICENSE`, 실행 JAR에 포함된 제3자 고지(CCADB CDLA-Permissive-2.0, Unicode, HRTF 자료 등)를 둔다. 선택 비디오 모듈을 실행 JAR에 넣을지(현재 `desktop-video` 프로필)와 P62 이후 PDF 모듈을 넣는 방법도 정한다.
