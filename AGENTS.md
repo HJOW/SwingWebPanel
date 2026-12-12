@@ -2431,9 +2431,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P61-05-c3a. XObject와 인라인 이미지의 1비트 스텐실을 현재 색 또는 패턴으로 그린다. 양쪽 Decode 극성, 패턴 변환, 알파와 잘못된 스텐실 정의를 검증한다.
       - [x] P61-05-c3b. 이미지의 명시 스텐실 마스크와 색 범위 키를 처리한다. 샘플 크기 차이, Decode 이전 값의 비교, 중첩·순환 참조를 검증한다.
       - [x] P61-05-c3c. 이미지 SMask와 Matte 사전의 색 복원을 구현한다. 알파 크기 조정, SMask 우선, 원본 색 복원과 잘못된 자식 형식을 검증한다.
-    - [ ] P61-05-c4. DCT를 기존 JPEG 성분 해석과 연결한다. ColorTransform, 연속 필터, RGB·CMYK·YCCK와 Decode 배열을 검증한다.
+    - [x] P61-05-c4. DCT를 기존 JPEG 성분 해석과 연결한다. ColorTransform, 연속 필터, RGB·CMYK·YCCK와 Decode 배열을 검증한다.
       - [x] P61-05-c4a. `JpegDecoder`의 성분 읽기를 PDF DCT 필터에 연결하고 프레임 치수와 인라인 JPEG의 종료 위치를 검증한다. 8비트 회색·RGB, 진행형 JPEG, 연속 필터와 잘린 데이터를 시험한다.
-      - [ ] P61-05-c4b. Adobe APP14와 ColorTransform 및 Decode를 함께 적용한다. CMYK·YCCK, 마커 우선, 두 성분 및 참조 출력과의 차이를 검증한다.
+      - [x] P61-05-c4b. Adobe APP14와 ColorTransform 및 Decode를 함께 적용한다. CMYK·YCCK, 마커 우선, 두 성분 및 참조 출력과의 차이를 검증한다.
     - [ ] P61-05-c5. `PdfFax`에서 CCITTFax의 1차원·2차원 부호를 해석한다. 행·EOL·EOB·정렬·극성 매개변수와 잘린 입력을 검증한다.
   - [ ] P61-05-d. JPX(JPEG 2000) 자체 디코더.
   - [ ] P61-05-e. JBIG2 자체 디코더.

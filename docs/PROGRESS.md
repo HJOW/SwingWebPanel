@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-05-c4b PDF DCT 색 변환과 CMYK·YCCK (2026-12-13) ===
+현재 작업 번호: P61-05-c4b 및 P61-05-c4 완료.
+완료한 내용: APP14가 우선하고 표식이 없으면 ColorTransform 또는 성분 수에 따른 기본값을 사용한다. YCCK의 처음 세 성분을 복원하고 K를 보존하며 PDF Decode에서 극성을 적용한다. 2성분 DCT는 DeviceN 농도 함수에 연결한다.
+변경 파일: PdfJpeg, PdfDctColorTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 148건 통과, sourcecheck 91개 파일 위반 0건. Poppler 26.11.0과 RGB 표본 9곳이 일치했다. YCCK와 동일한 비압축 CMYK를 별도로 비교해 색 변환 차이를 확인했다.
+미해결 사항: CCITTFax를 연결하고 JPEG 2000·JBIG2 등 후속 디코더를 구현한다.
+다음 작업 번호: P61-05-c5.
+
 === P61-05-c4a PDF DCT 이미지와 JPEG 경계 (2026-12-13) ===
 현재 작업 번호: P61-05-c4a 완료.
 완료한 내용: 기존 JPEG 성분 해석에서 PDF 이미지의 치수·성분 수와 일치하는 샘플을 얻고 DCT를 마지막 필터로 연결한다. 스캔 및 세그먼트가 끝난 실제 EOI에서 인라인 해석을 재개한다.
@@ -6531,6 +6539,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P61-05-c4b PDF DCT 색 변환과 CMYK·YCCK
+
+CMYK·YCCK 및 2성분 색 경로와 APP14·Decode 우선을 검증했다. Java 6u45 PDF 회귀 148건 통과. 독립 비교에서 JPEG RGB 화소가 일치했고 동일한 비압축 CMYK에서도 출력 색 변환 차이를 재현했다. 다음은 P61-05-c5 CCITTFax다.
 
 ### 2026-12-13 · P61-05-c4a PDF DCT 이미지와 JPEG 경계
 

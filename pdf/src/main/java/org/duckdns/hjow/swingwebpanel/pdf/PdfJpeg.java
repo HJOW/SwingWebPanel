@@ -22,11 +22,16 @@ final class PdfJpeg {
         if (image.precision() != 8) {
             throw PdfLexer.error("PDF DCT requires eight bits per component", source.start);
         }
-        long transform = PdfPredictor.parameter(parameters, "ColorTransform", -1);
+        PdfObject declared = PdfCatalog.missing(parameters) ? null : parameters.entries().get("ColorTransform");
+        int flag = -1;
+        if (!PdfCatalog.missing(declared)) {
+            long transform = PdfPredictor.parameter(parameters, "ColorTransform", -1);
+            // APP14가 없을 때만 기존 디코더가 명시한 변환 값의 범위를 검증한다.
+            flag = transform == 0 || transform == 1 ? (int) transform : 2;
+        }
         int end = endOfImage(source);
         byte[] encoded = source.start == 0 && end == source.data.length ? source.data : Arrays.copyOfRange(source.data, source.start, end);
         try {
-            int flag = transform >= -1 && transform <= 1 ? (int) transform : 2;
             byte[] data = JpegDecoder.decodeComponents(encoded, image.width, image.height, image.components(), flag);
             source.consumed = end;
             return data;
