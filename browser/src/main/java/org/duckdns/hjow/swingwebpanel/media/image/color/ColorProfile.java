@@ -43,6 +43,53 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
  */
 public final class ColorProfile {
 
+    /** Converts XYZ values relative to a source white to clipped sRGB pixels. / 원본 백색점 기준 XYZ 값을 범위 내의 sRGB 화소로 바꾼다. */
+    public static final class XyzTransform {
+        /** Matrix from source XYZ to linear sRGB. / 원본 XYZ에서 선형 sRGB로의 행렬. */
+        private final double[][] matrix;
+
+        /** Stores the precomputed conversion matrix. / 미리 구한 변환 행렬을 저장한다.
+         * @param matrix conversion into linear sRGB / 선형 sRGB 변환
+         */
+        private XyzTransform(double[][] matrix) {
+            this.matrix = matrix;
+        }
+
+        /** Converts a source-relative XYZ triplet to an opaque sRGB pixel. / 원본 백색점 기준 XYZ 세 값을 불투명 sRGB 화소로 바꾼다.
+         * @param x X tristimulus value / X 삼자극값
+         * @param y Y tristimulus value / Y 삼자극값
+         * @param z Z tristimulus value / Z 삼자극값
+         * @return opaque ARGB pixel / 불투명 ARGB 화소
+         */
+        public int convert(double x, double y, double z) {
+            int red = encode((float) (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2] * z));
+            int green = encode((float) (matrix[1][0] * x + matrix[1][1] * y + matrix[1][2] * z));
+            int blue = encode((float) (matrix[2][0] * x + matrix[2][1] * y + matrix[2][2] * z));
+            return 0xFF000000 | red << 16 | green << 8 | blue;
+        }
+    }
+
+    /** Builds a Bradford-adapted XYZ-to-sRGB conversion for a given source white. / 원본 백색점을 Bradford 적응한 XYZ에서 sRGB로의 변환을 만든다.
+     * @param white source XYZ white point with a luminance of one / 휘도가 1인 원본 XYZ 백색점
+     * @return conversion or null if the white point is unusable / 변환 또는 백색점을 적용할 수 없으면 null
+     */
+    public static XyzTransform fromXyz(double[] white) {
+        if (white == null || white.length != 3 || !(white[0] > 0) || white[1] != 1 || !(white[2] > 0)) {
+            return null;
+        }
+        double[][] matrix = ColorMath.multiply(ColorMath.XYZ_TO_SRGB, ColorMath.bradford(white, ColorMath.D65_XYZ));
+        // 유한한 적응 행렬을 만들 수 있는 백색점만 허용한다.
+        for (double[] row : matrix) {
+            // 원추 반응의 0이나 넘침으로 생기는 값을 거부한다.
+            for (double value : row) {
+                if (Double.isNaN(value) || Double.isInfinite(value)) {
+                    return null;
+                }
+            }
+        }
+        return new XyzTransform(matrix);
+    }
+
     /**
      * The sRGB colour space: no conversion.
      * <p>

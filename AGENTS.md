@@ -2406,6 +2406,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P61-05-b2. `PdfSampledFunction`에서 유형 0 비트 표와 선형·3차 보간을 구현한다. 다차원 축 순서·범위 변환, 잘림과 해제 한도를 검증한다.
     - [x] P61-05-b3. `PdfCalculatorFunction`에서 유형 4의 산술·논리·스택과 조건식을 제한된 자체 실행기로 처리한다. 공식 연산자, 수치 형식·오류, 스택·실행 한도를 검증한다.
     - [ ] P61-05-b4. `PdfColorSpace`에서 CalGray·CalRGB·Lab과 ICCBased 대체 및 Default 계열을 처리한다. 기준 백색·검정, 범위 및 대체 색 공간 선택을 검증한다.
+      - [x] P61-05-b4a. CalGray·CalRGB·Lab을 색 리소스와 연결하고 브라우저의 Bradford·sRGB 변환을 재사용한다. 백색점·검정점, Lab·감마·행렬 및 자원 참조를 화소와 수치로 대조한다.
+      - [ ] P61-05-b4b. ICCBased 프로파일과 대체 색 공간, DefaultGray·DefaultRGB·DefaultCMYK 치환을 구현한다. 알려진 ICC와 대체 경로, 범위, 치환 순환 및 리소스 범위를 검증한다.
     - [ ] P61-05-b5. `PdfColorSpace`에서 Indexed, Separation과 DeviceN의 표와 농도 함수를 적용한다. 선택 색인과 다성분 농도, None·All 색소를 검증한다.
     - [ ] P61-05-b6. `PdfPattern`에서 반복 패턴과 색·무색 셀을 연결한다. 셀 행렬, 반복 간격, 클립과 반복 한도를 검증한다.
     - [ ] P61-05-b7. `PdfShading`에서 음영 유형 1~3과 음영 패턴을 연결한다. 함수 좌표, 축·원 보간, 끝 확장과 BBox를 검증한다.

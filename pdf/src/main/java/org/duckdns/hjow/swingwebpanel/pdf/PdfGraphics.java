@@ -159,6 +159,8 @@ final class PdfGraphics implements PdfContent.Operator {
     private final PdfObject pageResources;
     /** Resource dictionary for the current content stream. / 현재 콘텐츠 스트림의 리소스 사전. */
     private final PdfObject resources;
+    /** Colour definitions resolved in the current resource scope. / 현재 리소스 범위에서 해석하는 색 정의. */
+    private final PdfColorSpace.Resolver colors;
     /** Graphics state saved by q. / q에서 저장한 그래픽 상태. */
     private final Deque<PdfGraphicsState> saved = new ArrayDeque<PdfGraphicsState>();
     /** Cumulative visibility of each active marked content region. / 열린 표시 콘텐츠 구역마다 누적한 가시성. */
@@ -178,28 +180,32 @@ final class PdfGraphics implements PdfContent.Operator {
      * @param content page content dispatcher / 쪽 콘텐츠 해석기
      * @param resources resolved page resources, if any / 해석한 쪽 리소스
      * @param optional optional content configuration for the page / 쪽의 선택적 콘텐츠 설정
+     * @throws IOException if colour resources are invalid / 색 리소스가 잘못되었을 때
      */
-    PdfGraphics(PdfFile file, Graphics2D canvas, PdfContent content, PdfObject resources, PdfOptionalContent optional) {
+    PdfGraphics(PdfFile file, Graphics2D canvas, PdfContent content, PdfObject resources, PdfOptionalContent optional) throws IOException {
         this.file = file;
         this.canvas = canvas;
         this.content = content;
         this.optional = optional;
         this.pageResources = resources;
         this.resources = resources;
+        colors = new PdfColorSpace.Resolver(file, resources);
         state = new PdfGraphicsState();
     }
 
     /** Creates an isolated form interpreter inheriting its caller's graphics state. / 호출자의 그래픽 상태를 상속하고 독립된 폼 해석기를 만든다.
      * @param parent calling graphics interpreter / 호출한 그래픽 해석기
      * @param resources resolved form resource dictionary / 해석한 폼 리소스 사전
+     * @throws IOException if colour resources are invalid / 색 리소스가 잘못되었을 때
      */
-    private PdfGraphics(PdfGraphics parent, PdfObject resources) {
+    private PdfGraphics(PdfGraphics parent, PdfObject resources) throws IOException {
         file = parent.file;
         canvas = parent.canvas;
         content = parent.content;
         optional = parent.optional;
         pageResources = parent.pageResources;
         this.resources = PdfCatalog.missing(resources) ? pageResources : resources;
+        colors = parent.resources == this.resources ? parent.colors : new PdfColorSpace.Resolver(file, this.resources);
         state = new PdfGraphicsState(parent.state);
     }
 
@@ -827,7 +833,7 @@ final class PdfGraphics implements PdfContent.Operator {
         return PdfCatalog.missing(entries) ? null : PdfCatalog.dictionary(entries, group).get(name);
     }
 
-    /** Selects a device colour space and its PDF initial colour. / 장치 색 공간과 PDF 초기 색을 선택한다.
+    /** Selects a named colour space and its PDF initial colour. / 이름으로 색 공간과 PDF 초기 색을 선택한다.
      * @param stroke whether to change stroking colour space / 획 색 공간을 바꿀지 여부
      * @param operands name operand / 이름 피연산자
      * @param offset source offset / 원본 오프셋
@@ -835,35 +841,27 @@ final class PdfGraphics implements PdfContent.Operator {
      */
     private void applyColorSpace(boolean stroke, List<PdfObject> operands, long offset) throws IOException {
         String name = onlyName(operands, offset);
-        PdfDeviceColor space = PdfDeviceColor.named(name);
-        if (space == null) {
-            PdfObject value = file.resolve(resource("ColorSpace", name));
-            if (value != null && value.type == PdfObject.Type.NAME) {
-                space = PdfDeviceColor.named(value.name());
-            }
-        }
-        if (space == null) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF colour space /" + name);
-        }
-        // 기본 성분이 모두 0인 RGB·Gray와 K가 1인 CMYK는 초기 색이 검정이다.
-        if (stroke) {
-            state.strokeSpace = space;
-            state.stroke = Color.BLACK;
-        } else {
-            state.fillSpace = space;
-            state.fill = Color.BLACK;
-        }
+        PdfColorSpace space = colors.named(name);
+        setColor(stroke, space, space.initial());
     }
 
-    /** Sets the requested device space and colour from the command operands. / 연산자 피연산자로 장치 공간과 색을 설정한다.
+    /** Sets the requested space and colour from the command operands. / 연산자 피연산자로 색 공간과 색을 설정한다.
      * @param stroke whether the change is for stroking / 획에 적용하는 변경인지 여부
-     * @param space target device space / 대상 장치 공간
+     * @param space target space / 대상 색 공간
      * @param operands component values / 색 성분 값
      * @param offset source offset / 원본 오프셋
      * @throws PdfException on an invalid component value or count / 색 성분 값 또는 수 오류 시
      */
-    private void color(boolean stroke, PdfDeviceColor space, List<PdfObject> operands, long offset) throws PdfException {
-        Color value = space.rgb(numbers(operands, space.components, offset));
+    private void color(boolean stroke, PdfColorSpace space, List<PdfObject> operands, long offset) throws PdfException {
+        setColor(stroke, space, space.rgb(numbers(operands, space.components, offset)));
+    }
+
+    /** Updates the stroking or nonstroking colour state. / 획 또는 채우기 색 상태를 갱신한다.
+     * @param stroke whether the change is for stroking / 획에 적용할지 여부
+     * @param space selected colour space / 선택한 색 공간
+     * @param value converted colour / 변환한 색
+     */
+    private void setColor(boolean stroke, PdfColorSpace space, Color value) {
         if (stroke) {
             state.strokeSpace = space;
             state.stroke = value;

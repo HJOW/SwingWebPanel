@@ -3,22 +3,26 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 import java.awt.Color;
 
 /** PDF device colour spaces for a Java2D RGB output target. / Java2D RGB 출력 대상에 사용하는 PDF 장치 색 공간. */
-enum PdfDeviceColor {
+final class PdfDeviceColor extends PdfColorSpace {
     /** DeviceGray with one component. / 성분 하나의 DeviceGray. */
-    GRAY(1),
+    static final PdfDeviceColor GRAY = new PdfDeviceColor(1);
     /** DeviceRGB with three components. / 성분 세 개의 DeviceRGB. */
-    RGB(3),
+    static final PdfDeviceColor RGB = new PdfDeviceColor(3);
     /** DeviceCMYK with four components. / 성분 네 개의 DeviceCMYK. */
-    CMYK(4);
-
-    /** Number of components required by this device colour space. / 이 장치 색 공간에서 요구하는 성분 수. */
-    final int components;
+    static final PdfDeviceColor CMYK = new PdfDeviceColor(4);
 
     /** Creates a device colour space with its component count. / 성분 수를 지정해 장치 색 공간을 만든다.
      * @param components required component count / 필요한 성분 수
      */
-    PdfDeviceColor(int components) {
-        this.components = components;
+    private PdfDeviceColor(int components) {
+        super(components);
+    }
+
+    /** Returns the initial black in any device colour space. / 장치 색 공간마다 사용하는 초기 검정을 돌려준다.
+     * @return opaque black / 불투명 검정
+     */
+    Color initial() {
+        return Color.BLACK;
     }
 
     /** Recognizes the standard device name and its inline-image alias. / 표준 장치 이름과 인라인 이미지 약어를 알아낸다.

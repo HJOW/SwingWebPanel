@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-05-b4a PDF 보정 CIE 색 공간 (2026-12-13) ===
+현재 작업 번호: P61-05-b4a 완료.
+완료한 내용: CalGray·CalRGB·Lab의 백색점·검정점, 감마·행렬·성분 범위를 적용하고 브라우저 색 프로파일의 Bradford·sRGB 변환을 공유한다. CalCMYK는 DeviceCMYK로 표시한다.
+변경 파일: ColorProfile, PdfColorSpace, PdfCalibratedColor, PdfDeviceColor, PdfGraphics, PdfGraphicsState, PdfColorSpaceTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 84건, 브라우저 ColorProfile 회귀 12건 통과, 전체 sourcecheck 5,309개 파일 위반 0건. 선택한 PDF 시험으로 Maven BUILD SUCCESS. 백색·검정, 선형 Lab 분기, 성분 클립, CalRGB의 각 열과 획, 리소스 순환을 확인했다.
+미해결 사항: ICCBased 프로파일과 대체 공간, Default 계열 치환을 잇는다.
+다음 작업 번호: P61-05-b4b.
+
 === P61-05-b3 PDF 유형 4 계산 함수 (2026-12-13) ===
 현재 작업 번호: P61-05-b3 완료.
 완료한 내용: 유형 4의 문법과 조건 블록을 검증하고 정수·실수·불리언 스택에서 산술·비교·논리·비트·스택 연산자를 실행한다. 스트림·중첩·명령·스택·실행 작업량을 제한한다.
@@ -6379,6 +6387,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P61-05-b4a PDF 보정 CIE 색 공간
+
+CalGray·CalRGB·Lab을 쪽 리소스와 연결하고 브라우저의 색 적응을 재사용했다. Java 6u45에서 PDF 84건과 브라우저 색 프로파일 12건을 통과했다. 다음은 P61-05-b4b ICCBased와 기본 치환이다.
 
 ### 2026-12-13 · P61-05-b3 PDF 유형 4 계산 함수
 

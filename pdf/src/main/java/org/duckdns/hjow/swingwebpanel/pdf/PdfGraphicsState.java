@@ -13,9 +13,9 @@ final class PdfGraphicsState {
     /** Immutable accumulated clipping shape, or null for the initial page clip. / 누적한 불변 자르기 도형 또는 초기 쪽 자르기이면 null. */
     Shape clip;
     /** Current nonstroking colour space. / 현재 채우기 색 공간. */
-    PdfDeviceColor fillSpace = PdfDeviceColor.GRAY;
+    PdfColorSpace fillSpace = PdfDeviceColor.GRAY;
     /** Current stroking colour space. / 현재 획 색 공간. */
-    PdfDeviceColor strokeSpace = PdfDeviceColor.GRAY;
+    PdfColorSpace strokeSpace = PdfDeviceColor.GRAY;
     /** Current nonstroking colour. / 현재 채우기 색. */
     Color fill = Color.BLACK;
     /** Current stroking colour. / 현재 획 색. */
