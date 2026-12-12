@@ -448,8 +448,7 @@ public final class HtmlSelectElement extends HtmlListedElement {
      * @return the option or null / option 또는 null
      */
     public Element namedItem(String name) {
-        Object o = getOptions().namedItem(name);
-        return o instanceof Element ? (Element) o : null;
+        return getOptions().namedItem(name);
     }
 
     /**

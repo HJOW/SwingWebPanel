@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P43-01 옵션 컬렉션 프로토타입 (2026-12-12) ===
+현재 작업 번호: P43-01 완료.
+완료한 내용: HTMLOptionsCollection을 실제 HTMLCollection에 연결했다. HTMLCollection의 item과 namedItem을 상속하고 id 또는 name이 일치하는 첫 option을 트리 순서로 반환한다.
+변경 파일: ElementCollection 및 파생 컬렉션, HtmlOptionsCollection, HtmlSelectElement, FormElementList, DomInterfaces, FormBindingsCollections, FormBindingTest, AGENTS.md 및 이 문서.
+검증 결과: JRE 6u45 폼 바인딩·select DOM·선택 UI와 레거시 메뉴 시험 52건 통과. 프로토타입·암시적 이름과 숫자 접근·길이 변경·옵션 제거를 확인했다.
+미해결 사항: P43-02~03 및 P42 전체 회귀와 실제 입력기 검증.
+다음 작업 번호: P43-02.
+
 === P41-04 폼 컬렉션 전체 검증 (2026-12-12) ===
 현재 작업 번호: P41 완료.
 완료한 내용: P41 제품 코드 전체를 JRE 6u45로 검증했다.

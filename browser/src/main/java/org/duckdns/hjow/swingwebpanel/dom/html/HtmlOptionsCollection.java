@@ -1,9 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.dom.html;
 
-import java.util.ArrayList;
-import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.ElementCollection;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 
 /**
@@ -14,7 +13,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Node;
  * <code>select</code> 의 <code>HTMLOptionsCollection</code>(<code>select.options</code>): option 의 라이브 목록이며 일반 컬렉션과 달리 바꿀 수 있다:
  * <code>length</code>, <code>add</code>, <code>remove</code>, <code>selectedIndex</code>, 위치에 대한 대입.
  */
-public final class HtmlOptionsCollection extends FormElementList {
+public final class HtmlOptionsCollection extends ElementCollection {
 
     /** The select element whose options this collection lists. / 이 컬렉션이 option 을 나열하는 select 요소. */
     private final HtmlSelectElement select;
@@ -27,19 +26,31 @@ public final class HtmlOptionsCollection extends FormElementList {
      * @param select the select / select
      */
     HtmlOptionsCollection(HtmlSelectElement select) {
-        super(select.document());
+        super(select);
         this.select = select;
     }
 
-    /**
-     * Collects the options of the select.
-     * <p>
-     * select 의 option 을 모은다.
-     *
-     * @return the options / option 들
-     */
-    protected List<Element> compute() {
-        return new ArrayList<Element>(select.optionList());
+    /** Finds the options owned by this select. / 이 select가 소유한 option을 찾는다.
+     * @param element the candidate element / 후보 요소
+     * @return whether the option belongs to the select / option이 select에 속하면 true */
+    protected boolean matches(Element element) {
+        return element instanceof HtmlOptionElement && ((HtmlOptionElement) element).getSelect() == select;
+    }
+
+    /** Returns the first option in tree order with the requested id or name. / 트리 순서에서 id 또는 name이 일치하는 첫 option을 반환한다.
+     * @param name the requested id or name / 찾는 id 또는 name
+     * @return the option, or null / option 또는 null */
+    public Element namedItem(String name) {
+        if (name == null || name.length() == 0) {
+            return null;
+        }
+        // id와 name 중 일치하는 첫 option을 트리 순서로 찾는다.
+        for (Element option : current()) {
+            if (name.equals(option.getId()) || name.equals(option.getAttribute("name"))) {
+                return option;
+            }
+        }
+        return null;
     }
 
     /**

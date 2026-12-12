@@ -348,6 +348,8 @@ public final class DomInterfaces {
             return "HTMLPropertiesCollection";
         } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.AllElements) {
             return "HTMLAllCollection";
+        } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.html.HtmlOptionsCollection) {
+            return "HTMLOptionsCollection";
         } else if (o instanceof ElementCollection) {
             return "HTMLCollection";
         } else if (o instanceof NamedAttributeMap) {

@@ -1955,7 +1955,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 
 선행 작업: P41. [HTML5 2014 §2.7.2.2~3](https://www.w3.org/TR/2014/REC-html5-20141028/infrastructure.html#htmlformcontrolscollection-0)의 폼 컬렉션에서 남은 동작을 보완한다.
 
-- [ ] P43-01. `HTMLOptionsCollection`의 상속을 `HTMLCollection`에 맞춘다. 숫자·이름·프로토타입 접근, 동일 옵션 이름과 ID의 트리 순서, 길이 및 옵션 삽입·삭제의 기존 동작을 확인한다.
+- [x] P43-01. `HTMLOptionsCollection`의 상속을 `HTMLCollection`에 맞췄다. 숫자·이름·프로토타입 접근, 옵션 이름과 ID가 겹칠 때의 트리 순서, 길이 및 옵션 삽입·삭제의 기존 동작을 확인했다.
 - [ ] P43-02. `select.options[index]` 대입과 폼·옵션 컬렉션을 직접 호출하는 레거시 이름 조회를 구현한다. 옵션 교체·추가·null 삭제, 잘못된 값과 인덱스, 참조와 라이브 상태를 확인한다.
 - [ ] P43-03. 폼 바인딩과 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 

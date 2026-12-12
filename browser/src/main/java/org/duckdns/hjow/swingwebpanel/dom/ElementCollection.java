@@ -52,7 +52,7 @@ public abstract class ElementCollection {
      *
      * @param root root of the search / 검색의 루트
      */
-    ElementCollection(Node root) {
+    protected ElementCollection(Node root) {
         this(root, false);
     }
 
@@ -72,7 +72,7 @@ public abstract class ElementCollection {
      * @param element candidate descendant of the root / 루트의 후손 후보
      * @return true if it matches / 일치하면 true
      */
-    abstract boolean matches(Element element);
+    protected abstract boolean matches(Element element);
 
     /**
      * Tells whether only the children of the root are candidates (otherwise all descendants).
@@ -92,7 +92,7 @@ public abstract class ElementCollection {
      *
      * @return elements in tree order (do not modify) / 트리 순서의 요소(수정 금지)
      */
-    private List<Element> current() {
+    protected final List<Element> current() {
         Document document = root.doc;
         long version = document.getMutationVersion();
         long formVersion = observesFormState ? document.getFormSupport().getStateVersion() : -1;

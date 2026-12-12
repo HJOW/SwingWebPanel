@@ -51,7 +51,7 @@ public final class PropertiesCollection extends ElementCollection {
      * @param element a candidate / 후보
      * @return false / false
      */
-    boolean matches(Element element) {
+    protected boolean matches(Element element) {
         return false;
     }
 

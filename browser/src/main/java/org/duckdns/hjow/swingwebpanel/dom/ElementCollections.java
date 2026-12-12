@@ -33,7 +33,7 @@ public final class ElementCollections {
             /** Tests whether the element is a selected option owned by the select. / select가 소유하는 선택된 option인지 검사한다.
              * @param element the candidate / 후보 요소
              * @return whether it belongs in the result / 목록에 들어가면 true */
-            boolean matches(Element element) {
+            protected boolean matches(Element element) {
                 if (!(element instanceof HtmlOptionElement)) {
                     return false;
                 }
@@ -65,7 +65,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 if (all) {
                     return true;
                 }
@@ -103,7 +103,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 boolean nsOk = anyNs || (ns == null ? e.getNamespaceURI() == null : ns.equals(e.getNamespaceURI()));
                 return nsOk && (anyLocal || localName.equals(e.getLocalName()));
             }
@@ -129,7 +129,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 return Namespaces.HTML.equals(e.getNamespaceURI()) && name.equals(e.getAttribute("name"));
             }
         };
@@ -154,7 +154,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 String n = e.getLocalName();
                 return Namespaces.HTML.equals(e.getNamespaceURI()) && ("a".equals(n) || "area".equals(n)) && e.hasAttribute("href");
             }
@@ -180,7 +180,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 return Namespaces.HTML.equals(e.getNamespaceURI()) && "a".equals(e.getLocalName()) && e.hasAttribute("name");
             }
         };
@@ -207,7 +207,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 if (e.getParentNode() != parent || !Namespaces.HTML.equals(e.getNamespaceURI())) {
                     return false;
                 }
@@ -242,7 +242,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 if (!Namespaces.HTML.equals(e.getNamespaceURI()) || !"tr".equals(e.getLocalName())) {
                     return false;
                 }
@@ -281,7 +281,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it has all class names / 모든 클래스 이름이 있으면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 if (wanted.isEmpty()) {
                     return false;
                 }
@@ -337,7 +337,7 @@ public final class ElementCollections {
              * @param e child element / 자식 요소
              * @return always true / 항상 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 return true;
             }
 
@@ -406,7 +406,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 return Namespaces.HTML.equals(e.getNamespaceURI()) && "area".equals(e.getLocalName());
             }
         };
@@ -432,7 +432,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 String name = e.getLocalName();
                 return Namespaces.HTML.equals(e.getNamespaceURI()) && ("img".equals(name) || "object".equals(name)) && e.hasAttribute("usemap")
                         && findMap(e.document(), e.getAttribute("usemap")) == map;
@@ -539,7 +539,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 return windowNames(e).contains(name);
             }
         };
@@ -565,7 +565,7 @@ public final class ElementCollections {
              * @param e candidate element / 후보 요소
              * @return true if it matches / 일치하면 true
              */
-            boolean matches(Element e) {
+            protected boolean matches(Element e) {
                 return documentNames(e).contains(name);
             }
         };
@@ -579,7 +579,7 @@ public final class ElementCollections {
             /** Matches named command definitions, including access-key declarations. / 접근 키 선언을 포함해 이름 있는 명령 정의를 검사한다.
              * @param element candidate element / 후보 요소
              * @return whether the element has an ID and defines a command / ID가 있는 명령의 요소인지 여부 */
-            boolean matches(Element element) {
+            protected boolean matches(Element element) {
                 String id = element.getAttributeNS(null, "id");
                 return id != null && id.length() != 0 && LegacyContextMenu.definesCommand(element);
             }

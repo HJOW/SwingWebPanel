@@ -85,7 +85,7 @@ public final class AllElements {
              * @param element the candidate / 후보 요소
              * @return whether it matches / 일치하면 true
              */
-            boolean matches(Element element) {
+            protected boolean matches(Element element) {
                 return name.equals(element.getId()) || name.equals(eligibleName(element));
             }
         };

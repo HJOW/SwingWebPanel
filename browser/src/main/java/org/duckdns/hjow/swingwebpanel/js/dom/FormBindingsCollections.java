@@ -61,8 +61,6 @@ final class FormBindingsCollections {
     static String classify(Object o) {
         if (o instanceof RadioNodeList) {
             return "RadioNodeList";
-        } else if (o instanceof HtmlOptionsCollection) {
-            return "HTMLOptionsCollection";
         } else if (o instanceof FormElementList) {
             return "HTMLFormControlsCollection";
         } else if (o instanceof ValidityState) {
@@ -106,9 +104,9 @@ final class FormBindingsCollections {
         bridge.defineInterface("HTMLFormControlsCollection", "HTMLCollection", FormElementList.class, new String[] { "a:length", "m:item(int)",
             "m:namedItem(String)" });
         bridge.setIndexed("HTMLFormControlsCollection", new ListSource());
-        DomBridge.InterfaceInfo options = bridge.defineInterface("HTMLOptionsCollection", "HTMLFormControlsCollection", HtmlOptionsCollection.class,
-            new String[] { "a:length=", "a:selectedIndex=", "m:item(int)", "m:namedItem(String)", "m:remove(int)" });
-        bridge.setIndexed("HTMLOptionsCollection", new ListSource());
+        DomBridge.InterfaceInfo options = bridge.defineInterface("HTMLOptionsCollection", "HTMLCollection", HtmlOptionsCollection.class,
+            new String[] { "a:length=", "a:selectedIndex=", "m:remove(int)" });
+        bridge.setIndexed("HTMLOptionsCollection", bridge.getInterface("HTMLCollection").indexed);
         FormBindingsMembers.installOptionsAdd(bridge, options);
         bridge.defineInterface("RadioNodeList", "NodeList", RadioNodeList.class, new String[] { "a:length", "m:item(int)", "a:value=" });
         bridge.setIndexed("RadioNodeList", new ListSource());

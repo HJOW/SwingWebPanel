@@ -200,6 +200,20 @@ public class FormBindingTest {
                 + "changes.join(',')"), "the previous RadioNodeList follows changes and the new lookup returns the sole element");
     }
 
+    /** Verifies the options prototype and the first option that matches either id or name.
+     * options 프로토타입과 id 또는 name이 일치하는 첫 option을 확인한다. */
+    public void testOptionsCollectionInheritsHtmlCollection() {
+        DomTestEnv e = env();
+        Check.equal("true,true,false,o1,o1", e.eval("var select = document.getElementById('s'); var options = select.options;"
+                + "[Object.getPrototypeOf(HTMLOptionsCollection.prototype) === HTMLCollection.prototype, options === select.options,"
+                + "options instanceof HTMLFormControlsCollection, HTMLCollection.prototype.item.call(options, 0).id, options[0].id].join(',')"),
+                "options inherits the real HTMLCollection members");
+        Check.equal("o1,o1,o1,3", e.eval("options[0].setAttribute('name', 'overlap'); options[1].id = 'overlap';"
+                + "options.length = 4; options.remove(3);"
+                + "[options.namedItem('overlap').id,options.overlap.id,select.namedItem('overlap').id,options.length].join(',')"),
+                "the first named option wins in every entry point and length remains writable");
+    }
+
     /**
      * The value and checkedness IDL attributes follow the state of the control; the content attributes only provide defaults.
      * <p>
