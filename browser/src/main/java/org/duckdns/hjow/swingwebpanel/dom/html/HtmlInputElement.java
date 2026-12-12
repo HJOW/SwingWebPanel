@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.dom.html;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
@@ -989,6 +990,29 @@ public final class HtmlInputElement extends HtmlListedElement {
         stateChanged();
     }
 
+    /** Checks whether this control can accept a native file drop. / 이 컨트롤이 네이티브 파일 드롭을 받을 수 있는지 확인한다.
+     * @return true for a connected, mutable file input / 문서에 연결된 변경 가능한 파일 입력이면 true */
+    public boolean acceptsFileDrop() {
+        return kind == InputKinds.FILE && isConnected() && isMutable();
+    }
+
+    /** Applies files supplied by the host for a native drop. / 호스트가 네이티브 드롭으로 건넨 파일을 적용한다.
+     * @param dropped readable files selected by the user / 사용자가 놓은 읽을 수 있는 파일 */
+    public void selectDroppedFiles(List<FileEntry> dropped) {
+        // 파일 읽기가 진행되는 동안 컨트롤이 변경되었을 수 있다.
+        if (acceptsFileDrop() && !dropped.isEmpty()) {
+            updateUserFiles(dropped);
+        }
+    }
+
+    /** Updates a user selection and sends its form events. / 사용자가 선택한 파일을 반영하고 폼 이벤트를 보낸다.
+     * @param chosen selected files / 선택한 파일 */
+    private void updateUserFiles(List<FileEntry> chosen) {
+        setSelectedFiles(chosen);
+        fireEvent("input", true, false);
+        fireChangeEvent();
+    }
+
     // ---------------------------------------------------------------------------------------------------------------------------
     // 선택 API
     // ---------------------------------------------------------------------------------------------------------------------------
@@ -1530,14 +1554,7 @@ public final class HtmlInputElement extends HtmlListedElement {
                     fireEvent("cancel", true, false);
                 }
             } else {
-                List<FileEntry> l = new ArrayList<FileEntry>();
-                // 호스트가 준 배열을 목록으로 옮긴다.
-                for (int i = 0; i < chosen.length; i++) {
-                    l.add(chosen[i]);
-                }
-                setSelectedFiles(l);
-                fireEvent("input", true, false);
-                fireChangeEvent();
+                updateUserFiles(Arrays.asList(chosen));
             }
         }
     }

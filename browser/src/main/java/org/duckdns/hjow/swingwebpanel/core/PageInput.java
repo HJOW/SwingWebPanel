@@ -121,6 +121,8 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     private final PageEditing editing;
     /** The drag and drop of elements and of the selected text. / 요소와 선택한 텍스트의 끌어다 놓기. */
     private final PageDragDrop dragDrop;
+    /** Receives files dropped from other applications. / 다른 앱에서 놓은 파일을 받는다. */
+    private final PageFileDrop fileDrop;
     /** The resizing of boxes with <code>resize</code> by their handle. / <code>resize</code> 가 있는 상자를 핸들로 크기 조절하는 상태. */
     private final PageResize resize = new PageResize();
     /** Changes the zoom for Ctrl+wheel, or null for none. / Ctrl+휠의 확대를 바꾸는 쪽. 없으면 null. */
@@ -157,6 +159,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         view.setSelection(selection);
         editing = new PageEditing(session, view, selection);
         dragDrop = new PageDragDrop(component, session, view, this, selection, editing);
+        fileDrop = new PageFileDrop(component, session, view, this);
         // 페이지가 닫히면 진행 중인 끌기도 이벤트 없이 끝난다(이 참조는 약하지 않아도 제어기와 같은 수명이다).
         selection.setClosedHook(new Runnable() {
             /** Forgets the drag of the page that was closed. / 닫힌 페이지의 끌기를 잊는다. */
@@ -1104,6 +1107,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         selection.dispose();
         editing.dispose();
         dragDrop.dispose();
+        fileDrop.dispose();
         resize.release();
         reset();
     }

@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLConnection;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.dom.CompositionEvent;
@@ -217,15 +218,29 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         if (files == null) {
             return null;
         }
+        List<FileEntry> out = readFiles(Arrays.asList(files), multiple, Long.MAX_VALUE);
+        return out.isEmpty() ? null : out.toArray(new FileEntry[out.size()]);
+    }
+
+    /** Reads only the native files selected by the user. / 사용자가 선택한 네이티브 파일만 읽는다.
+     * @param files selected paths in selection order / 선택 순서의 파일 경로
+     * @param multiple whether to read more than one file / 여러 파일을 읽을지 여부
+     * @param remaining total byte budget / 전체 바이트 한도
+     * @return readable file snapshots / 읽은 파일 스냅샷 */
+    static List<FileEntry> readFiles(List<File> files, boolean multiple, long remaining) {
         List<FileEntry> out = new ArrayList<FileEntry>();
         // 고른 파일을 하나씩 읽는다. 크기 한도를 넘거나 읽을 수 없는 파일은 건너뛴다.
-        for (int i = 0; i < files.length; i++) {
-            FileEntry entry = read(files[i]);
+        for (File file : files) {
+            FileEntry entry = read(file, Math.min(MAX_FILE_BYTES, remaining));
             if (entry != null) {
                 out.add(entry);
+                remaining -= entry.getSize();
+                if (!multiple) {
+                    break;
+                }
             }
         }
-        return out.isEmpty() ? null : out.toArray(new FileEntry[out.size()]);
+        return out;
     }
 
     /**
@@ -234,16 +249,22 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
      * 고른 파일을 읽는다.
      *
      * @param f the file / 파일
+     * @param limit the maximum byte size / 최대 바이트 크기
      * @return the entry, or null if the file is not a readable regular file within the size limit / 항목. 읽을 수 있는 일반 파일이 아니거나 크기 한도를 넘으면 null
      */
-    private static FileEntry read(File f) {
-        if (f == null || !f.isFile() || f.length() > MAX_FILE_BYTES) {
-            return null;
-        }
+    private static FileEntry read(File f, long limit) {
         InputStream in = null;
         try {
+            // 파일 크기를 한 번 확보해 검사와 메모리 할당에 같은 값을 쓴다.
+            if (f == null || !f.isFile()) {
+                return null;
+            }
+            long size = f.length();
+            if (size > limit) {
+                return null;
+            }
             in = new FileInputStream(f);
-            byte[] data = new byte[(int) f.length()];
+            byte[] data = new byte[(int) size];
             int at = 0;
             // 파일의 끝까지 읽는다.
             while (at < data.length) {
@@ -253,10 +274,16 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
                 }
                 at += n;
             }
-            byte[] exact = at == data.length ? data : java.util.Arrays.copyOf(data, at);
+            // 읽는 도중 자라서 한도를 넘은 파일의 잘린 사본은 사용하지 않는다.
+            if (at == data.length && in.read() != -1) {
+                return null;
+            }
+            byte[] exact = at == data.length ? data : Arrays.copyOf(data, at);
             String type = URLConnection.guessContentTypeFromName(f.getName());
             return new FileEntry(f.getName(), type == null ? "" : type, f.lastModified(), exact);
         } catch (IOException e) {
+            return null;
+        } catch (SecurityException e) {
             return null;
         } finally {
             if (in != null) {

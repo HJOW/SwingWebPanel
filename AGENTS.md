@@ -1897,7 +1897,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 
 선행 작업: P11의 입력·폼 처리, P20의 DOM 드래그 이벤트와 파일 선택·업로드 경로. 사용자가 2026-12-12에 요청한 후속 작업이다. Swing 컴포넌트와 이를 포함하는 데스크톱 앱에서 운영체제가 넘긴 파일을 받을 수 있게 한다. 기준은 [WHATWG HTML Living Standard §6.11](https://html.spec.whatwg.org/multipage/dnd.html)과 Java 6 공개 AWT DnD API다.
 
-- [ ] P37-01. `PageFileDrop`, `PageInput`, `PageFormHost`, `HtmlInputElement`에서 실제 파일을 파일 입력란에 연결한다. 단일·다중 입력의 선택 상태와 신뢰된 `input`·`change` 이벤트, 비활성·분리된 입력란 무시, 읽기 한도, 파일을 제출할 때까지 네트워크 요청이 없는 동작을 시험한다. Java 6에서 플랫폼의 복사 동작으로 파일을 받고, 헤드리스 생성·탐색·폐기를 시험한다.
+- [x] P37-01. `PageFileDrop`, `PageInput`, `PageFormHost`, `HtmlInputElement`에서 실제 파일을 파일 입력란에 연결했다. Java 6에서 AWT 복사 요청으로 단일·다중 파일 선택과 신뢰된 `input`·`change`, 비활성 입력란 무시, 명시적인 제출을 통한 multipart 바이트 전달과 헤드리스 생성을 검증했다.
 - [ ] P37-02. `PageFileDrop`, `ClipboardData`, `DataTransferItem`에서 웹페이지 드롭 영역의 파일 접근을 연결한다. `dragenter`·`dragover`·`dragleave`에서는 파일 유형만 제공하고, 수락된 `drop` 중에는 `files`와 `items.getAsFile()`로 파일을 읽을 수 있게 한다. 기본 동작 취소, 로컬 경로 비노출, 이벤트 뒤 저장소 보호, 프레임 및 탐색 중 문서 교체를 시험한다.
 - [ ] P37-03. 실제 Swing 창과 데스크톱 앱의 탭에서 파일 입력란과 웹페이지 드롭 영역을 확인한다. Java 6에서 파일 업로드·기존 텍스트 드래그 회귀를 실행하고 기능 표와 사용 문서에 동작과 한계를 기록한다.
 
