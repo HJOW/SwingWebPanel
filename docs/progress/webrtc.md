@@ -260,3 +260,5 @@ Chromium 159.0.0.0의 캔버스에서 VP8 전용 영상 제안을 보내고 Java
 `SctpPacket`은 공통 헤더와 청크를 분리하고 수신 바이트를 바꾸지 않고 CRC를 검사한다. JDK 25의 `java.util.zip.CRC32C`로 만든 INIT과 COOKIE ECHO·DATA 번들의 체크섬과 생성 바이트를 대조했다. 같은 청크의 0이 아닌 패딩, 유효 CRC를 가진 잘못된 청크 길이, 수신 버퍼의 시작 위치 및 손상을 검사한 Java 6 시험 4건이 통과했다. [RFC 9260 §3, §6.8 및 부록 A](https://www.rfc-editor.org/rfc/rfc9260#section-3)
 
 `SctpInit`은 INIT/INIT ACK의 고정 필드와 순서가 있는 TLV를 다룬다. 두 방식으로 표시된 끝 매개변수 패딩을 읽고 쿠키 TLV의 내용만 COOKIE ECHO로 보낸다. 유일한 상태 쿠키와 빈 COOKIE ACK, 잘린 TLV 및 범위 오류를 포함한 Java 6 시험 7건이 통과했다. 쿠키 발급·만료와 확인 응답 재전송은 SCTP 연결 상태에서 처리한다. [RFC 9260 §3.2.1, §3.3.2–3 및 §3.3.11–12](https://www.rfc-editor.org/rfc/rfc9260#section-3.2.1)
+
+`SctpData`와 `SctpSack`은 음수로 표현될 수 있는 전송 비트를 부호 없는 TSN·스트림·식별자로 읽는다. DATA 조각의 시작·끝과 순서 옵션, SACK의 0 수신 윈도, 순번 랩을 넘는 간격과 중복 TSN의 전송 바이트를 확인했다. 빈 DATA, 길이·개수 불일치와 역전된 구간을 포함한 Java 6 집중 시험 10건이 통과했다. [RFC 9260 §3.3.1 및 §3.3.4](https://www.rfc-editor.org/rfc/rfc9260#section-3.3.1)

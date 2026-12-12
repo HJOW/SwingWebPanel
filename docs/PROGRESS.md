@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d1-b2 SCTP 데이터와 선택 확인 응답 (2026-12-12) ===
+현재 작업 번호: P55-03-d1-b2 및 P55-03-d1 완료.
+완료한 내용: DATA의 조각 플래그, TSN·스트림 순번·PPID, SACK의 누적 TSN·수신 윈도·수신 구간·중복 순번을 읽고 쓴다.
+변경 파일: SctpData, SctpSack, SctpDataTest, AGENTS.md 및 진행 문서.
+검증 결과: mvn -B -o -pl browser -am -Dtest.filter=net.rtc.sctp test 빌드 성공, Java 6u45 집중 시험 10건 통과(sourcecheck 위반 0건).
+미해결 사항: SCTP 상태·전송 재시도와 DTLS·DCEP 통합.
+다음 작업 번호: P55-03-d2-a1.
+
 === P55-03-d1-b1 SCTP 초기화 필드와 쿠키 (2026-12-12) ===
 현재 작업 번호: P55-03-d1-b1 완료.
 완료한 내용: INIT/INIT ACK의 태그, 수신 윈도, 스트림 수, 첫 순번과 TLV 매개변수를 처리한다. 수신 쿠키를 COOKIE ECHO에 옮기고 COOKIE ACK의 빈 값을 검증한다.
