@@ -1997,6 +1997,14 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P48-01-a. `TableOps.insertRow`는 행과 tbody를 모두 만들어야 하면 먼저 둘을 결합한다. 빈 표의 관찰 기록에는 tbody 추가만, 기존 빈 tbody가 있으면 그 그룹의 행 추가가 나타남을 확인했다.
 - [ ] P48-02. 표 DOM 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 
+### P49. HTMLCollection의 이름 조회와 이름 프로퍼티
+
+선행 작업: P15와 P43의 DOM 컬렉션. [DOM Standard §4.2.10.2](https://dom.spec.whatwg.org/#interface-htmlcollection)와 [Web IDL 레거시 플랫폼 객체](https://webidl.spec.whatwg.org/#legacy-platform-object)의 일반 HTMLCollection 규칙을 적용한다.
+
+- [ ] P49-01. `dom.ElementCollection`의 `namedItem()`은 컬렉션 순서에서 ID 또는 HTML name이 일치하는 첫 요소를 반환한다. ID·이름 충돌, 빈 이름, 이종 네임스페이스와 라이브 변경을 확인한다.
+- [ ] P49-02. 일반 HTMLCollection의 지원 이름을 프로퍼티로 반영한다. 중복, 수치 키, 프로토타입과 이름 충돌, `Reflect.ownKeys`·`Object.keys`의 결과 및 DOM 변경을 확인한다.
+- [ ] P49-03. DOM 컬렉션 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
+
 ## 중간 실행 목표와 다음 작업 선택
 
 | 실행 목표 | 필요한 단계 | 확인해야 하는 동작 | 완료 판정의 범위 |
