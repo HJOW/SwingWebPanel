@@ -37,7 +37,7 @@ For the Swing component, add the Maven dependency below. For a local build of th
 <dependency>
     <groupId>org.duckdns.hjow</groupId>
     <artifactId>swingwebpanel</artifactId>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
 </dependency>
 ```
 
@@ -47,7 +47,7 @@ For the standalone JavaScript engine, use the following dependency.
 <dependency>
     <groupId>org.duckdns.hjow</groupId>
     <artifactId>swingwebpanel-js</artifactId>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
 </dependency>
 ```
 
