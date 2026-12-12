@@ -42,7 +42,7 @@ abstract class PdfColorSpace {
 
     /** Converts components in source order to an sRGB colour. / 원본 순서의 성분을 sRGB 색으로 변환한다.
      * @param values supplied components / 제공한 성분
-     * @return colour for display / 표시할 색
+     * @return colour for display, or null if the operation paints no colour / 표시할 색 또는 색을 칠하지 않으면 null
      * @throws PdfException if the components cannot be converted / 성분을 변환할 수 없을 때
      */
     abstract Color rgb(double[] values) throws PdfException;
@@ -244,7 +244,95 @@ abstract class PdfColorSpace {
                 PdfColorSpace base = read(items.get(1), remap, depth + 1);
                 return PdfIndexedColor.read(file, base, items.get(2), items.get(3));
             }
+            if ("Separation".equals(family) || "DeviceN".equals(family)) {
+                return tint(items, "DeviceN".equals(family), remap, depth);
+            }
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF colour space /" + family);
+        }
+
+        /** Loads a Separation or DeviceN tint and colourant definition. / Separation 또는 DeviceN의 농도와 색소 정의를 읽는다.
+         * @param items defining array / 정의 배열
+         * @param deviceN whether the space uses an array of named colourants / 색소 이름 배열을 쓰는지 여부
+         * @param remap whether the alternate can use device defaults / 대체 공간에 기본 장치를 적용할지 여부
+         * @param depth current colour-space nesting / 현재 색 공간 중첩
+         * @return tint conversion / 농도 변환
+         * @throws IOException on invalid colourants, alternate space or function / 색소·대체 공간·함수 오류 시
+         */
+        private PdfColorSpace tint(List<PdfObject> items, boolean deviceN, boolean remap, int depth) throws IOException {
+            if (items.size() != 4 && (!deviceN || items.size() != 5)) {
+                throw PdfLexer.error("Invalid PDF tint colour space array", 0);
+            }
+            int colourants = 1;
+            if (deviceN) {
+                colourants = deviceNCount(file.resolve(items.get(1)), items.size() == 5 ? items.get(4) : null);
+                if (colourants < 0) {
+                    return PdfTintColor.none(-colourants);
+                }
+            } else {
+                String name = colorant(file.resolve(items.get(1)));
+                // 특별 색소에 지정한 대체 공간과 농도 함수는 읽지 않는다.
+                if ("None".equals(name)) {
+                    return PdfTintColor.none(1);
+                }
+                if ("All".equals(name)) {
+                    return PdfTintColor.all();
+                }
+            }
+            PdfColorSpace alternate = read(items.get(2), remap, depth + 1);
+            if (alternate instanceof PdfIndexedColor || alternate instanceof PdfTintColor) {
+                throw PdfLexer.error("PDF tint alternate must be a device or CIE-based colour space", 0);
+            }
+            return PdfTintColor.converted(colourants, alternate, PdfFunction.read(file, items.get(3)));
+        }
+
+        /** Validates unique DeviceN names and detects an all-None space. / DeviceN 이름의 중복을 확인하고 모두 None인지 판단한다.
+         * @param names resolved array of colourant names / 해석한 색소 이름 배열
+         * @param attributes optional DeviceN attributes dictionary / 선택 DeviceN 속성 사전
+         * @return number of components, negative if every colourant is None / 성분 수 또는 색소가 모두 None이면 음수
+         * @throws IOException if names or attributes are invalid / 이름 또는 속성이 잘못되었을 때
+         */
+        private int deviceNCount(PdfObject names, PdfObject attributes) throws IOException {
+            if (names == null || names.type != PdfObject.Type.ARRAY || names.items().isEmpty()) {
+                throw PdfLexer.error("Missing PDF DeviceN colourant array", 0);
+            }
+            int count = names.items().size();
+            if (count > PdfFunction.MAX_DIMENSIONS) {
+                throw PdfLexer.limit("PDF DeviceN colourant count exceeds its budget", 0);
+            }
+            Set<String> activeColorants = new HashSet<String>();
+            boolean hasNone = false;
+            // None은 일반 DeviceN에서 반복할 수 있고 나머지 색소 이름은 서로 달라야 한다.
+            for (PdfObject item : names.items()) {
+                String name = colorant(file.resolve(item));
+                if ("None".equals(name)) {
+                    hasNone = true;
+                } else if ("All".equals(name) || !activeColorants.add(name)) {
+                    throw PdfLexer.error("Invalid or duplicated PDF DeviceN colourant", 0);
+                }
+            }
+            PdfObject properties = file.resolve(attributes);
+            if (!PdfCatalog.missing(properties)) {
+                PdfObject subtype = file.resolve(PdfCatalog.dictionary(properties, "DeviceN attributes").get("Subtype"));
+                if (!PdfCatalog.missing(subtype)) {
+                    String name = colorant(subtype);
+                    if ((!"DeviceN".equals(name) && !"NChannel".equals(name)) || (hasNone && "NChannel".equals(name))) {
+                        throw PdfLexer.error("Invalid PDF DeviceN subtype or colourants", 0);
+                    }
+                }
+            }
+            return activeColorants.isEmpty() ? -count : count;
+        }
+
+        /** Returns the case-sensitive name of a PDF colourant. / 대소문자를 구분하는 PDF 색소의 이름을 읽는다.
+         * @param value resolved name / 해석한 이름
+         * @return colourant name / 색소 이름
+         * @throws PdfException when the supplied object is not a name / 제공한 객체가 이름이 아닐 때
+         */
+        private static String colorant(PdfObject value) throws PdfException {
+            if (value == null || value.type != PdfObject.Type.NAME) {
+                throw PdfLexer.error("Expected PDF colourant name", 0);
+            }
+            return value.name();
         }
 
         /** Resolves an ICC stream, passing components directly to its alternate when required. / ICC 스트림을 읽고 필요하면 대체 공간에 성분을 그대로 넘긴다.

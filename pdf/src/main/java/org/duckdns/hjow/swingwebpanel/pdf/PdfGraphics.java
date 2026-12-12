@@ -612,7 +612,7 @@ final class PdfGraphics implements PdfContent.Operator {
                 path.closePath();
             }
             path.setWindingRule(even ? Path2D.WIND_EVEN_ODD : Path2D.WIND_NON_ZERO);
-            if (fill && paintingVisible() && state.fillAlpha != 0) {
+            if (fill && paintingVisible() && state.fill != null && state.fillAlpha != 0) {
                 Graphics2D drawing = drawing(state.fill, state.fillAlpha);
                 try {
                     drawing.fill(path);
@@ -620,7 +620,7 @@ final class PdfGraphics implements PdfContent.Operator {
                     drawing.dispose();
                 }
             }
-            if (stroke && paintingVisible() && state.strokeAlpha != 0) {
+            if (stroke && paintingVisible() && state.stroke != null && state.strokeAlpha != 0) {
                 stroke(offset);
             }
         }
