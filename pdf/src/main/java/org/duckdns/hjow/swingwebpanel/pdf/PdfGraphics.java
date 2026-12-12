@@ -492,17 +492,19 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on malformed data, unsupported masks or size limits / 데이터 오류·마스크 미지원·크기 한도 초과 시
      */
     private void drawImage(PdfFile.Indirect stream, Map<String, PdfObject> entries, long offset) throws IOException {
-        boolean imageMask = PdfImage.readFlag(file, entries.get("ImageMask"), "ImageMask", offset);
-        if (stencil && !imageMask) {
+        PdfImage image = new PdfImage(file, colors, entries, offset);
+        if (stencil && !image.stencil) {
             throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
         }
         PdfObject mask = file.resolve(entries.get("Mask"));
         PdfObject softMask = file.resolve(entries.get("SMask"));
         boolean hasSoftMask = !PdfCatalog.missing(softMask) && !(softMask.type == PdfObject.Type.NAME && "None".equals(softMask.name()));
-        if (imageMask || !PdfCatalog.missing(mask) || hasSoftMask) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF image mask at byte " + offset);
+        if (!PdfCatalog.missing(mask) || hasSoftMask) {
+            if (image.stencil) {
+                throw PdfLexer.error("PDF stencil cannot have an image mask", offset);
+            }
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF subsidiary image mask at byte " + offset);
         }
-        PdfImage image = new PdfImage(file, colors, entries, offset);
         image.charge(content, stream.streamLength, offset);
         drawRaster(image, file.decodedStream(stream, image.dataLength), offset);
     }
@@ -513,15 +515,11 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException if the inline data cannot be decoded / 인라인 데이터를 해석할 수 없을 때
      */
     public void inlineImage(PdfInlineImage inline, long offset) throws IOException {
-        boolean imageMask = PdfImage.readFlag(file, inline.entries.get("ImageMask"), "ImageMask", offset);
-        if (imageMask) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF inline image mask at byte " + offset);
-        }
         PdfImage image = new PdfImage(file, colors, inline.entries, offset);
         byte[] bytes = inline.samples(image, content, offset);
         // 숨긴 콘텐츠의 바이트 경계는 읽되 실제 그리기에는 포함하지 않는다.
         if (paintingVisible()) {
-            if (stencil) {
+            if (stencil && !image.stencil) {
                 throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
             }
             drawRaster(image, bytes, offset);
@@ -535,12 +533,18 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on an invalid source raster or cancellation / 원본 이미지 오류 또는 중단 시
      */
     private void drawRaster(PdfImage layout, byte[] bytes, long offset) throws IOException {
-        BufferedImage raster = layout.raster(bytes, offset);
+        AffineTransform placement = new AffineTransform(state.transform);
+        placement.translate(0, 1);
+        placement.scale(1.0 / layout.width, -1.0 / layout.height);
+        // 패턴 스텐실은 마크 영역으로 자르고 원래 패턴 좌표에서 그린다.
+        if (layout.stencil && state.fillPattern != null) {
+            Shape clip = placement.createTransformedShape(layout.stencilClip(bytes, offset));
+            paintPattern(state.fillPattern, clip, state.fillAlpha, offset);
+            return;
+        }
+        BufferedImage raster = layout.raster(bytes, state.fill, offset);
         Graphics2D target = drawing(Color.BLACK, state.fillAlpha);
         try {
-            AffineTransform placement = new AffineTransform(state.transform);
-            placement.translate(0, 1);
-            placement.scale(1.0 / layout.width, -1.0 / layout.height);
             target.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                     layout.interpolate ? RenderingHints.VALUE_INTERPOLATION_BILINEAR : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
             target.drawImage(raster, placement, null);
