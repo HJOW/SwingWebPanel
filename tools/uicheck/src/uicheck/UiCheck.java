@@ -192,6 +192,8 @@ public final class UiCheck {
                 menu(steps.get(++i), steps.get(++i));
             } else if ("--serve".equals(s)) {
                 serve();
+            } else if ("--video-module".equals(s)) {
+                panel.setVideoModuleEnabled(true);
             } else if ("--key".equals(s)) {
                 key(steps.get(++i));
             } else if ("--type".equals(s)) {

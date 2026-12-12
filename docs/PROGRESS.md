@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-c3-c2-c Chromium 상호 운용 첫 시험 (2026-12-12) ===
+현재 작업 번호: P55-04-c3-c2-c 및 P55-03-b4-b1 진행 중.
+완료한 내용: 기존 uicheck 루프백 도구에 합성 VP8 송신·Swing 수신 페이지와 진단을 추가했다. Chromium의 실제 제안과 Java 6 Swing의 응답을 교환했다.
+변경 파일: tools/uicheck의 EchoServer, UiCheck, 시험 페이지와 안내, AGENTS.md 및 이 문서.
+검증 결과: 도구 Java 6 컴파일·sourcecheck 통과. 독립 Chromium의 호스트 후보가 mDNS 이름이어서 SDP 교환 뒤 ICE가 실패했다(build/p55-jre6/chrome-interop/swing-02.log). 별도 고정 소스 708e14f5의 mvn -B -o -Pdesktop-video verify는 5,591건 통과·실패 0·건너뜀 10건이다(build/p55-jre6/verify-708e14f5.log). 선택 TLS 연동 8건과 Java Sound 믹서 2건을 건너뛰었고 TLS·비디오 집중 연동은 별도 클래스패스로 검증했다.
+미해결 사항: 인증한 수신 STUN에서 피어 반사 주소 학습, 독립 브라우저의 ICE·DTLS·영상 표시.
+다음 작업 번호: P55-03-b4-b1 및 P55-04-c3-c2-c.
+
 === P55-04-c3-c2-b 공개 RTCPeerConnection의 VP8 수신 (2026-12-12) ===
 현재 작업 번호: P55-04-c3-c2-b 완료.
 완료한 내용: Window에서 공개 피어 생성·SDP 프라미스·설명 조회·상태·종료와 VP8 수신 트랙 이벤트를 제공한다. 공개 피어에서 받아 브라우저 배치의 video.srcObject를 통해 실제 Swing 화면을 그렸다.

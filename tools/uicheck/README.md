@@ -47,6 +47,17 @@
 
 같은 창에서 `--click 52 35 --editor-type axyzb --expect-storage value ab`를 실행하면 시험 패널의 폼 편집기에서만 Swing 키 이벤트를 처리합니다. `--editor-type`의 인수는 ASCII 영문자, 숫자와 공백입니다.
 
+## 독립 Chromium과 VP8 확인
+
+선택 비디오 프로필의 실행 JAR을 `SWP_CLASSES`에 지정하고 도구를 빌드합니다. 다음 예제에서 `[serve]`가 알린 루프백 주소의 `rtc-sender.html`을 별도 Chromium 브라우저로 엽니다. 화면은 캔버스 패턴으로 생성합니다. 카메라와 마이크를 사용하지 않습니다.
+
+```sh
+tools/uicheck/run.sh --out build/rtc --size 300x220 --serve --video-module \
+  --url '{base}rtc-receiver.html' --wait 55000 --expect-storage rtc.receiver 96x70 --shot vp8 --dispose
+```
+
+성공한 연결은 `[rtc] swing decoded 96x70`과 저장한 화면으로 확인합니다. 제안·응답은 도구를 끝내면 사라지는 루프백 메모리에만 둡니다.
+
 ## 데스크톱 앱과 PDF 인쇄 확인 (P31-11)
 
 - 데스크톱 브라우저 앱의 실제 창을 확인하려면 예제 이름 자리에 완전한 클래스 이름을 줍니다.

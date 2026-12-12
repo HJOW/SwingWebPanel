@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>VP8 receiver</title>
+<style>html,body{margin:0}video{width:192px;height:140px;display:block}</style>
+<video id="video"></video>
+<script>
+var video = document.getElementById('video');
+var peer = new RTCPeerConnection();
+var remaining = 200;
+function send(path, value) {
+    var request = new XMLHttpRequest();
+    request.open('POST', '/rtc-bus/' + path);
+    request.send(value);
+}
+peer.onconnectionstatechange = function() {
+    send('swing', peer.iceConnectionState + '/' + peer.connectionState);
+};
+peer.ontrack = function(event) {
+    video.srcObject = event.streams[0];
+    video.play().catch(function(error) { send('swing', String(error)); });
+};
+video.onloadeddata = function() {
+    var size = video.videoWidth + 'x' + video.videoHeight;
+    sessionStorage.setItem('rtc.receiver', size);
+    send('swing', 'decoded ' + size);
+};
+function waitForOffer() {
+    var request = new XMLHttpRequest();
+    request.open('GET', '/rtc-bus/offer');
+    request.onload = function() {
+        if (!request.responseText && remaining-- > 0) {
+            setTimeout(waitForOffer, 250);
+            return;
+        }
+        if (!request.responseText) {
+            send('swing', 'offer timeout');
+            return;
+        }
+        peer.setRemoteDescription({type: 'offer', sdp: request.responseText})
+            .then(function() { return peer.createAnswer(); })
+            .then(function(answer) { return peer.setLocalDescription(answer); })
+            .then(function() { send('answer', peer.localDescription.sdp); })
+            .catch(function(error) { send('swing', String(error)); });
+    };
+    request.send();
+}
+waitForOffer();
+</script>

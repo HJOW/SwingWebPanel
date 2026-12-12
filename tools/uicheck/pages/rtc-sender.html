@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>VP8 sender</title>
+<canvas width="96" height="70"></canvas>
+<script>
+const canvas = document.querySelector('canvas');
+const context = canvas.getContext('2d');
+let phase = 0;
+function draw() {
+    context.fillStyle = '#c52e32';
+    context.fillRect(0, 0, 48, 70);
+    context.fillStyle = '#2868cb';
+    context.fillRect(48, 0, 48, 70);
+    context.fillStyle = '#f4dc35';
+    context.fillRect(26 + phase++ % 46, 28, 8, 12);
+}
+draw();
+setInterval(draw, 66);
+const stream = canvas.captureStream(15);
+const peer = new RTCPeerConnection({iceServers: []});
+const track = stream.getVideoTracks()[0];
+peer.addTrack(track, stream);
+peer.getTransceivers()[0].setCodecPreferences(
+    RTCRtpSender.getCapabilities('video').codecs.filter(codec => codec.mimeType === 'video/VP8')
+);
+function send(path, value) {
+    return fetch('/rtc-bus/' + path, {method: 'POST', body: value, cache: 'no-store'});
+}
+peer.onconnectionstatechange = () => send('native', peer.iceConnectionState + '/' + peer.connectionState);
+async function connect() {
+    await peer.setLocalDescription(await peer.createOffer());
+    if (peer.iceGatheringState !== 'complete') {
+        await new Promise(resolve => {
+            peer.onicegatheringstatechange = () => {
+                if (peer.iceGatheringState === 'complete') resolve();
+            };
+        });
+    }
+    await send('offer', peer.localDescription.sdp);
+    let answer = '';
+    // 수신 컴포넌트가 완성한 SDP 응답을 기다린다.
+    for (let attempt = 0; !answer && attempt < 80; attempt++) {
+        answer = await (await fetch('/rtc-bus/answer', {cache: 'no-store'})).text();
+        if (!answer) await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    if (answer) await peer.setRemoteDescription({type: 'answer', sdp: answer});
+    else await send('native', 'answer timeout');
+}
+connect().catch(error => send('native', String(error)));
+</script>

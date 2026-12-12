@@ -36,6 +36,8 @@ final class EchoServer implements Runnable {
 
     /** The directory of the pages / 페이지 디렉터리. */
     private final File root;
+    /** Offer and answer bytes for one isolated video interoperability check. / 격리 영상 상호 운용 시험 한 회의 제안과 응답 바이트. */
+    private final Map<String, byte[]> rtc = new HashMap<String, byte[]>();
 
     /** The listening socket / 듣는 소켓. */
     private ServerSocket server;
@@ -172,6 +174,8 @@ final class EchoServer implements Runnable {
         // 경로에 따라 에코, 다운로드, 파일 응답으로 나눈다.
         if (path.startsWith("/echo")) {
             echo(out, method, target, headers, body);
+        } else if (path.startsWith("/rtc-bus/")) {
+            rtcMessage(out, path, method, body);
         } else if (path.equals("/download")) {
             download(out, parseQuery(query));
         } else if (path.equals("/tone.wav")) {
@@ -180,6 +184,32 @@ final class EchoServer implements Runnable {
             file(out, path);
         }
         out.flush();
+    }
+
+    /** Relays only the fixed WebRTC fixture messages on this loopback listener. / 이 루프백 리스너에서 정해진 WebRTC 시험 메시지만 중계한다.
+     * @param out response output / 응답 출력
+     * @param path fixture message resource / 시험 메시지 리소스
+     * @param method GET or POST / GET 또는 POST
+     * @param body submitted bytes / 제출 바이트
+     * @throws IOException if the response cannot be sent / 응답을 보낼 수 없을 때 */
+    private synchronized void rtcMessage(OutputStream out, String path, String method, byte[] body) throws IOException {
+        if (!path.equals("/rtc-bus/offer") && !path.equals("/rtc-bus/answer") && !path.equals("/rtc-bus/native")
+                && !path.equals("/rtc-bus/swing")) {
+            send(out, "404 Not Found", "text/plain", null, new byte[0]);
+            return;
+        }
+        if ("POST".equals(method) && body.length <= MAX_HEAD) {
+            rtc.put(path, body);
+            if (path.endsWith("/native") || path.endsWith("/swing")) {
+                System.out.println("[rtc] " + path.substring("/rtc-bus/".length()) + " " + new String(body, "UTF-8"));
+            }
+        } else if (!"GET".equals(method)) {
+            send(out, "400 Bad Request", "text/plain", null, new byte[0]);
+            return;
+        }
+        byte[] message = rtc.get(path);
+        send(out, "200 OK", "text/plain; charset=utf-8", null,
+                message == null ? new byte[0] : message);
     }
 
     /** Receives a complete large multipart body without buffering or printing its bytes. / 큰 multipart 본문 전체를 보관하거나 출력하지 않고 받는다.
