@@ -1,6 +1,8 @@
 # WebRTC와 VP8 영상 지원 조사
 
-2026-12-12에 Maven 0.4.0 빌드와 Java 6u45에서 확인했다. 후속 구현은 [VP8 재생](../../AGENTS.md#p54-선택형-비디오-모듈의-vp8-webm-재생-확장)과 [WebRTC 연계](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
+2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재는 선택 비디오 모듈의 VP8 WebM 재생과 두 Java 피어의 보호 VP8 수신에서 Swing의 `video.srcObject` 표시까지 검증했다. 데스크톱의 `desktop-video` 빌드에 선택 모듈을 포함할 수 있다. 공개 피어와 독립 브라우저 연동은 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
+
+## 초기 조사
 
 | 확인 항목 | 현재 상태와 근거 |
 | --- | --- |
@@ -230,3 +232,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-04-c3-b MediaStream을 Swing의 video.srcObject로 표시
 
 `video.srcObject`는 MediaStream을 우선 선택하며 URL 리소스를 가져오지 않는다. 실시간 재생에서는 탐색·속도 변경을 무시하고, 일시정지 중 화면과 위치를 보존한다. null을 할당하면 URL 소스 선택과 기존 preload 속성으로 돌아간다. 선택 TLS·비디오 모듈을 사용하는 Java 6u45의 실제 Swing 컴포넌트에 인증된 VP8 스트림을 할당했고 EDT에서 그린 표본 RGB가 직접 복호와 일치했다. 파일 미디어 회귀를 포함해 28건이 통과했다. [MediaStream과 미디어 요소 §6](https://www.w3.org/TR/2026/CRD-mediacapture-streams-20261210/#mediastreams-in-media-elements) (2026-12-12 조회)
+
+## P55-04-c3-c1 데스크톱 선택 비디오 빌드
+
+`desktop-video` 프로필은 선택 비디오 모듈을 포함하는 별도 실행 JAR을 만든다. 콘텐츠 탭의 비디오 재생 설정은 기본 해제 상태이며 모듈이 있을 때 새 미디어 선택부터 기존·신규 탭과 팝업에 적용한다. Java 6u45에서 각 실행 JAR의 점검과 데스크톱 회귀 72건씩 통과했다. [선택 비디오 빌드와 설정](../../desktopapp/README.md#선택-비디오-빌드)

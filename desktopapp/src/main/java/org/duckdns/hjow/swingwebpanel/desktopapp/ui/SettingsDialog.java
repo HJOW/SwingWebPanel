@@ -271,6 +271,13 @@ final class SettingsDialog extends JDialog {
     private JPanel content() {
         Rows rows = new Rows();
         rows.add("", check(Settings.JAVASCRIPT, Texts.of("Run JavaScript", "JavaScript 사용")));
+        JCheckBox video = check(Settings.VIDEO_PLAYBACK, Texts.of("Enable video playback", "비디오 재생 사용"));
+        video.setEnabled(SwingWebPanel.isVideoModuleAvailable());
+        rows.add("", video);
+        if (!video.isEnabled()) {
+            rows.add("", new JLabel(Texts.of("Requires the desktop build with the optional video module.",
+                    "선택 비디오 모듈이 포함된 데스크톱 빌드가 필요합니다.")));
+        }
         rows.add("", check(Settings.SCRIPTS_CLOSE_WINDOWS, Texts.of("Let scripts close tabs that I opened", "내가 연 탭을 스크립트가 닫도록 허용")));
         rows.add("", new JLabel(Texts.of("Warning: with this on, any page can close its tab, and the program when it is the last tab.",
                 "경고: 켜 두면 어떤 페이지든 자기 탭을 닫을 수 있고, 마지막 탭이면 프로그램이 끝납니다.")));

@@ -28,6 +28,15 @@ java -jar desktopapp/target/swingwebpanel-desktopapp.jar [시작 주소]
 
 `swingwebpanel-desktopapp.jar` 는 앱과 SwingWebPanel 을 합친 단일 실행 JAR 입니다. 다른 JAR 없이 이 파일 하나로 실행됩니다.
 
+### 선택 비디오 빌드
+
+```sh
+mvn -B -Pdesktop-video -pl desktopapp -am -Dmaven.test.skip=true package
+java -jar desktopapp/target/swingwebpanel-desktopapp-video.jar [시작 주소]
+```
+
+이 실행 JAR에는 VP8, VP9, AV1 WebM 재생을 제공하는 선택 비디오 모듈이 포함됩니다. **도구 → 설정 → 콘텐츠 → 비디오 재생 사용**을 켜면 이후 선택하는 미디어에 적용됩니다. 기본 앱에서는 체크 상자가 비활성화됩니다.
+
 ### HTTPS
 
 실행 JAR에 선택 TLS 모듈이 들어 있습니다. Java 6·7에서는 앱이 모든 탭과 창에서 모듈을 켜 TLS 1.3·1.2를 사용합니다.
@@ -104,7 +113,7 @@ Java 8 이상에서는 JRE의 TLS를 사용합니다. TLS 1.3이 없는 8u261 �
 - 일반: 홈 페이지, 시작할 때 열 페이지(홈/빈 페이지/지난번의 창과 탭), 검색 주소, 다운로드 폴더, 기본 확대 비율.
 - 탭과 창: 새 탭 페이지, 새 탭으로 바로 전환할지, 창을 닫을 때 확인할지, 팝업 차단, 팝업을 열 위치(팝업 창/새 창/새 탭), 새 창을 요청하는 링크를 열 위치(새 탭/새 창).
 - 글꼴: 표준·serif·sans-serif·고정폭 글꼴과 크기(미리보기 포함). 페이지가 글꼴을 정하지 않은 글에 쓰입니다.
-- 콘텐츠: JavaScript 사용, 스크립트가 탭을 닫는 것을 허용할지, User-Agent, 룩앤필.
+- 콘텐츠: JavaScript, 비디오 재생, 스크립트가 탭을 닫는 것을 허용할지, User-Agent, 룩앤필.
 - 인쇄: 배경 인쇄, 머리글·바닥글.
 - 보안: 다음 이동이나 새로고침 때 적용할 추가 CSP와 JavaScript 실행 모드. 허용 목록 모드에서는 도메인이나 IP 주소를 한 줄에 하나씩 등록합니다. 하위 도메인도 허용하려면 각각 등록합니다.
 
@@ -134,7 +143,7 @@ JVM 옵션 `-Dswingwebpanel.desktopapp.home=폴더` 로 위치를 바꿀 수 있
 ## 하지 않는 것
 
 - 확장 프로그램, 동기화, 프로필, 시크릿 창, 암호 저장, 개발자 도구(콘솔 보기는 있습니다), 주소 자동 완성은 없습니다.
-- 비디오 재생, WebGL/WebGPU 는 SwingWebPanel 이 지원하지 않습니다(그 자리에 미지원 표시가 나옵니다).
+- WebGL과 WebGPU는 지원 범위에 포함되지 않습니다. 비디오 재생은 선택 비디오 빌드의 WebM 코덱을 지원합니다.
 - 인쇄에서 `@page` 의 여백 상자(`@top-center` 등)와 쪽 번호 카운터는 그리지 않습니다. 머리글·바닥글은 브라우저가 직접 그립니다.
 
 ## 점검용 옵션

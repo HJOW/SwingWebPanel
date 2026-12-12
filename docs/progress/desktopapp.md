@@ -3,6 +3,12 @@
 SwingWebPanel 로 만드는 Swing 웹 브라우저 서브 프로젝트 `desktopapp` 의 범위, 구조, SwingWebPanel 보완 목록을 기록한다.
 계획은 `AGENTS.md` 의 P31, 공개 API 계약은 `docs/API_CONTRACT.md`, 기능 판정은 `docs/FEATURE_MATRIX.md` 를 따른다.
 
+## P55-04-c3-c1 선택 비디오 빌드 (2026-12-12)
+
+Maven의 `desktop-video` 프로필은 선택 비디오 모듈을 포함한 `swingwebpanel-desktopapp-video.jar`를 만든다. 콘텐츠 탭의 **비디오 재생 사용**(`media.videoPlayback`)은 기본 해제 상태다. 이전 파일에서 이 설정이 빠져도 기본 해제 상태를 유지한다. 모듈이 있을 때만 활성화하며 기존 탭, 다음 탭, 팝업에서 새로 선택하는 미디어에 적용한다.
+
+Java 6u45에서 기본 앱과 비디오 포함 앱의 데스크톱 회귀 시험이 각각 72건 통과했고 두 실행 JAR을 smoke로 확인했다. 비디오 공급자는 선택 빌드에 포함된다. 독립 WebRTC 브라우저의 영상 연결은 P55-04-c3-c2로 추적한다.
+
 ## P38 파일 업로드 설정 (2026-12-12)
 
 설정의 업로드 탭에서 파일당 한도와 한 번의 드롭 합계 한도를 정수 MiB로 편집한다. `SettingsStore`는 판 번호를 유지하며 `upload.fileLimitMiB`와 `upload.dropLimitMiB`를 저장하고, 없거나 잘못된 값은 각각 64 MiB를 사용한다. 기존·신규 탭과 팝업은 `BrowserTab.applySettings`를 통해 적용한다.

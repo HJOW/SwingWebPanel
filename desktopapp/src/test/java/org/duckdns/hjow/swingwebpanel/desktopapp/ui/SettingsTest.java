@@ -302,6 +302,39 @@ public class SettingsTest extends WindowCase {
         });
     }
 
+    /** Applies the video setting only when the optional provider can be loaded. / 선택 공급자를 불러올 수 있을 때만 비디오 설정을 적용한다.
+     * @throws Exception on Swing failure / Swing에 실패할 때 */
+    public void testOptionalVideoSettings() throws Exception {
+        if (skipped()) {
+            return;
+        }
+        onEdt(new Runnable() {
+            /** Exercises the actual checkbox, saving, opening tabs, and changing the setting back. / 실제 체크 상자와 저장, 탭 열기, 설정 되돌리기를 시험한다. */
+            public void run() {
+                boolean available = SwingWebPanel.isVideoModuleAvailable();
+                SwingWebPanel first = window.getPanel();
+                Check.isFalse(first.isVideoModuleEnabled(), "video is opt-in");
+                SettingsDialog dialog = window.showSettings();
+                AbstractButton check = button(dialog, Settings.VIDEO_PLAYBACK);
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(check.isEnabled()), "checkbox follows provider availability");
+                dialog.setValue(Settings.VIDEO_PLAYBACK, "true");
+                dialog.cancel();
+                Check.isFalse(first.isVideoModuleEnabled(), "Cancel leaves video disabled");
+                dialog = window.showSettings();
+                dialog.setValue(Settings.VIDEO_PLAYBACK, "true");
+                dialog.accept();
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(first.isVideoModuleEnabled()), "setting applied to current tab");
+                Check.isTrue(restart().getSettings().getBoolean(Settings.VIDEO_PLAYBACK), "preference survives restart");
+                SwingWebPanel added = window.newTab(null, false).getPanel();
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(added.isVideoModuleEnabled()), "setting applied to new tab");
+                dialog = window.showSettings();
+                dialog.setValue(Settings.VIDEO_PLAYBACK, "false");
+                dialog.accept();
+                Check.isFalse(first.isVideoModuleEnabled() || added.isVideoModuleEnabled(), "both tabs disable new video loads");
+            }
+        });
+    }
+
     /**
      * The program starts with the home page, the empty page, the address of the command line or the windows and tabs of the last run,
      * and a window comes back with the size and place that it had.

@@ -106,10 +106,10 @@ public class PopupsTest extends WindowCase {
         });
     }
 
-    /** Applies changed security settings to an open popup and to new popups.
-     * 수정한 보안 설정을 기존 팝업과 새 팝업에 적용한다.
+    /** Applies changed security and media settings to open and new popups.
+     * 수정한 보안과 미디어 설정을 기존 및 새 팝업에 적용한다.
      * @throws Exception on failure / 실패 시 */
-    public void testPopupReceivesSecuritySettings() throws Exception {
+    public void testPopupReceivesSecurityAndMediaSettings() throws Exception {
         if (skipped()) {
             return;
         }
@@ -132,6 +132,7 @@ public class PopupsTest extends WindowCase {
         set(Settings.SCRIPT_EXECUTION_MODE, "ALLOW_LIST");
         set(Settings.UPLOAD_FILE_LIMIT, "80");
         set(Settings.UPLOAD_DROP_LIMIT, "96");
+        set(Settings.VIDEO_PLAYBACK, "true");
         run(window.getPanel(), "window.open('/child','second')");
         await(new TestPages.Condition() {
             public boolean holds() {
@@ -148,6 +149,8 @@ public class PopupsTest extends WindowCase {
                     Check.equal(2, panel.getScriptExecutionPolicy().getAllowedHosts().size(), "both allowed hosts reach the popup");
                     Check.equal(80L * 1024 * 1024, panel.getFileReadLimits().getMaxFileBytes(), "file limit reaches the popup");
                     Check.equal(96L * 1024 * 1024, panel.getFileReadLimits().getMaxDropBytes(), "drop limit reaches the popup");
+                    Check.equal(Boolean.valueOf(SwingWebPanel.isVideoModuleAvailable()), Boolean.valueOf(panel.isVideoModuleEnabled()),
+                            "the installed video provider setting reaches the popup");
                 }
             }
         });

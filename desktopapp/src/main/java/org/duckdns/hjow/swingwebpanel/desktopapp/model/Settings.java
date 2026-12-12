@@ -110,6 +110,9 @@ public final class Settings {
     /** Key of whether pages may run scripts (<code>true</code> or <code>false</code>). / 페이지가 스크립트를 실행해도 되는지의 키(<code>true</code> 또는 <code>false</code>). */
     public static final String JAVASCRIPT = "javascript.enabled";
 
+    /** Key of whether tabs may use the installed optional video provider. / 탭이 설치된 선택 비디오 공급자를 사용할지 여부의 키. */
+    public static final String VIDEO_PLAYBACK = "media.videoPlayback";
+
     /** Key of the additional CSP. / 추가 CSP의 키. */
     public static final String CONTENT_SECURITY_POLICY = "security.csp";
     /** Key of the script execution mode. / 스크립트 실행 모드의 키. */
@@ -200,6 +203,7 @@ public final class Settings {
         DEFAULTS.put(FONT_SIZE, "16");
         DEFAULTS.put(FONT_MONOSPACE_SIZE, "13");
         DEFAULTS.put(JAVASCRIPT, "true");
+        DEFAULTS.put(VIDEO_PLAYBACK, "false");
         DEFAULTS.put(CONTENT_SECURITY_POLICY, "");
         DEFAULTS.put(SCRIPT_EXECUTION_MODE, Mode.DEFAULT.name());
         DEFAULTS.put(SCRIPT_ALLOWED_HOSTS, "");

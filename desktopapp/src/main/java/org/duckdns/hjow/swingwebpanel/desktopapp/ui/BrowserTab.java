@@ -445,6 +445,10 @@ public final class BrowserTab {
         if (panel.isJavascriptEnabled() != scripts) {
             panel.setJavascriptEnabled(scripts);
         }
+        boolean video = s.getBoolean(Settings.VIDEO_PLAYBACK) && SwingWebPanel.isVideoModuleAvailable();
+        if (panel.isVideoModuleEnabled() != video) {
+            panel.setVideoModuleEnabled(video);
+        }
         boolean closing = s.getBoolean(Settings.SCRIPTS_CLOSE_WINDOWS);
         if (panel.isRootWindowClosingEnabled() != closing) {
             panel.setRootWindowClosingEnabled(closing);

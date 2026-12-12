@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-c3-c1 데스크톱 비디오 선택 배포와 콘텐츠 설정 (2026-12-12) ===
+현재 작업 번호: P55-04-c3-c1 완료.
+완료한 내용: desktop-video 프로필이 별도 실행 JAR에 선택 모듈을 포함한다. 콘텐츠 설정의 비디오 사용을 기본 해제하고 사용 가능 시 기존·신규 탭과 팝업에 저장·적용한다.
+변경 파일: desktopapp POM·어셈블리, Settings, SettingsDialog, BrowserTab, 관련 시험 및 문서.
+검증 결과: Java 6u45의 기본·비디오 포함 데스크톱 빌드 각각 72건 통과와 java -jar smoke 성공(build/p55-jre6/desktop-default.log, desktop-optional-video.log), 변경 Java 6개 sourcecheck 통과. JDK 6 jar tf에서 비디오 포함 JAR의 VP8 공급자를 확인했다.
+미해결 사항: 공개 피어 진입점의 영상 제안·응답, 독립 브라우저 연동, SCTP/DCEP·캡처. 41e039ff 이후 시작한 전체 reactor는 브라우저 4,409건 통과 후 실행 중 바뀐 비디오 통합 시험이 앞서 컴파일한 브라우저 API를 참조해 멈췄다(build/p55-jre6/verify-media-stream.log). 이후 모든 연결 모듈을 다시 빌드한 선택 배포 검증은 성공했다.
+다음 작업 번호: P55-04-c3-c2-a 및 P55-03-d.
+
 === P55-04-c3-b video.srcObject에서 보호 VP8 화면을 Swing에 표시 (2026-12-12) ===
 현재 작업 번호: P55-04-c3-b 완료.
 완료한 내용: video.srcObject가 MediaStream을 선택해 화면, 재생·일시정지, 비탐색 시간축과 URL 소스 복귀를 처리한다. 기존 Swing 컴포넌트의 문서 큐에서 실제 선택 VP8 스트림을 할당해 화면을 그렸다.

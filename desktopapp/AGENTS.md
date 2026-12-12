@@ -24,7 +24,7 @@ SwingWebPanel 로 만든 Swing 웹 브라우저 응용 프로그램이다(저장
 | 경로 | 내용 |
 | --- | --- |
 | `pom.xml` | 모듈 POM. 부모의 JDK 6 컴파일 설정을 쓴다. `package` 에서 실행 JAR 을 만들고 `verify` 에서 JDK 6 으로 `--smoke` 실행 |
-| `src/assembly/app.xml` | 앱 + `swingwebpanel` + `swingwebpanel-js` + `swingwebpanel-tls13` 및 라이선스 자료를 합친 실행 JAR |
+| `src/assembly/app.xml` | 앱, 브라우저·JavaScript·TLS 모듈을 합친 실행 JAR. `desktop-video` 프로필에서는 선택 비디오 모듈도 포함한다 |
 | `src/main/java/.../desktopapp/Main.java` | 진입점. `[주소]` 또는 `--smoke` |
 | `src/main/java/.../desktopapp/BrowserApp.java` | 프로세스 전체 상태(설정, 열린 창, 마지막 창이 닫힐 때의 종료) |
 | `src/main/java/.../desktopapp/DesktopTls.java` | Java 6·7에서 선택 TLS 모듈을 활성화한다. 탭과 팝업 생성 경로가 사용한다. |
@@ -54,9 +54,11 @@ SwingWebPanel 로 만든 Swing 웹 브라우저 응용 프로그램이다(저장
 | 앱 시험만 | `mvn -B -o -pl desktopapp -am "-Dtest.filter=desktopapp" test` |
 | 실행 JAR 과 smoke 실행 | `mvn -B -o -pl desktopapp -am verify` (앞 모듈의 시험도 실행된다. 건너뛰려면 `-DskipTests` 는 smoke 도 건너뛴다) |
 | 시험 없이 실행 JAR 만 | `mvn -B -o -pl desktopapp -am -Dmaven.test.skip=true package` |
+| 선택 비디오 JAR과 Java 6 점검 | `mvn -B -o -Pdesktop-video -pl desktopapp -am "-Dtest.filter=desktopapp" verify` |
 | 실행 | `desktopapp/run.sh [주소]`, 또는 `java -jar desktopapp/target/swingwebpanel-desktopapp.jar [주소]` |
 
 - 산출물: `desktopapp/target/swingwebpanel-desktopapp.jar`(실행 JAR), `desktopapp/target/swingwebpanel-desktopapp-<판>.jar`(앱 클래스만).
+- 선택 비디오 프로필의 실행 JAR은 `desktopapp/target/swingwebpanel-desktopapp-video.jar`다. `media.videoPlayback`은 기본 false이며 `BrowserTab.applySettings`가 이 프로필의 사용 가능 여부와 함께 판단한다.
 - 종료 코드(`--smoke`): 0 성공, 1 실패.
 - `--smoke` 출력의 TLS 경로를 확인한다. Java 규격 버전 1.6·1.7이면 `TLS=module`, 나머지는 `TLS=JRE`다.
 - `OptionalTlsBrowserTest`는 `SWP_TLS_SERVER_JAVA_HOME`을 지정하면 독립 JSSE 서버를 이용해 선택 TLS와 브라우저를 함께 검증한다.
