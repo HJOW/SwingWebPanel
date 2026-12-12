@@ -255,6 +255,88 @@ public final class Vp8FrameHeaderTest {
         }
     }
 
+    /** Checks invisible reference frames and a new key frame of a different size. / 숨은 참조 프레임과 크기가 다른 새 키 프레임을 확인한다.
+     * @throws Exception on decoding or comparison failure / 복호 또는 비교 실패 시 발생 */
+    public void testHiddenReferencesAndSizeChange() throws Exception {
+        Vp8VideoFrames decoder = new Vp8VideoFrames(DecodeLimits.DEFAULT);
+        Check.equal(2, compareClip(decoder, "vp8-hidden", 80, 64, 42), "the reference clip contains two hidden packets");
+        Check.equal(0, compareClip(decoder, "vp8-resize", 64, 48, 3), "the next key replaces the old reference size");
+    }
+
+    /** A failed frame leaves the reference state available for retransmission. / 프레임 복호가 실패해도 재전송에 필요한 참조 상태를 보존한다.
+     * @throws Exception on decoding or comparison failure / 복호 또는 비교 실패 시 발생 */
+    public void testKeepsReferencesAcrossARejectedPacket() throws Exception {
+        byte[] bytes = fixture();
+        WebmFile.Track track = track(bytes);
+        byte[] key = packet(bytes, track, 0);
+        byte[] inter = packet(bytes, track, 1);
+        Vp8VideoFrames decoder = new Vp8VideoFrames(DecodeLimits.DEFAULT);
+        try {
+            decoder.decode(inter);
+            throw new AssertionError("interframe without a reference was accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "interframe without prior key");
+        }
+        key[0] &= ~16;
+        Check.isTrue(decoder.decode(key) == null, "the hidden key is reconstructed without publishing a picture");
+        byte[] shortened = Arrays.copyOf(inter, 5);
+        try {
+            decoder.decode(shortened);
+            throw new AssertionError("damaged frame was accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "truncated interframe is rejected");
+        }
+        Vp8VideoFrames fresh = new Vp8VideoFrames(DecodeLimits.DEFAULT);
+        fresh.decode(packet(bytes, track, 0));
+        Check.isTrue(Arrays.equals(fresh.decode(inter).copyYuv420(), decoder.decode(inter).copyYuv420()),
+                "references from the hidden key survive the failed packet");
+    }
+
+    /** Matches an encoded clip against its independently decoded visible pictures. / 압축 영상과 독립 복호한 표시 화면을 비교한다.
+     * @param decoder decoder, possibly containing references of another size / 다른 크기의 참조를 가질 수 있는 복호기
+     * @param name fixture filename stem / 시험 자료 파일명 앞부분
+     * @param width expected width / 기대 너비
+     * @param height expected height / 기대 높이
+     * @param shown number of expected visible pictures / 기대 표시 화면 수
+     * @return count of invisible packets / 숨은 패킷 수
+     * @throws Exception on decoding or mismatch / 복호 또는 비교 실패 시 발생 */
+    private static int compareClip(Vp8VideoFrames decoder, String name, int width, int height, int shown) throws Exception {
+        byte[] bytes = fixture(name);
+        WebmFile.Track track = track(bytes);
+        InputStream raw = Vp8FrameHeaderTest.class.getResourceAsStream("/media/" + name + ".yuv.gz");
+        Check.isTrue(raw != null, "comparison resource exists");
+        DataInputStream reference = new DataInputStream(new GZIPInputStream(raw));
+        try {
+            byte[] expected = new byte[width * height + 2 * ((width + 1) >> 1) * ((height + 1) >> 1)];
+            int displayed = 0;
+            for (int i = 0; i < track.getFrameCount(); i++) { // 숨은 참조는 화면을 반환하지 않지만 이후 복호 상태에는 반영한다.
+                Vp8Frame frame = decoder.decode(packet(bytes, track, i));
+                if (frame != null) {
+                    Check.equal(width, frame.getWidth(), "decoded width");
+                    Check.equal(height, frame.getHeight(), "decoded height");
+                    reference.readFully(expected);
+                    Check.isTrue(Arrays.equals(expected, frame.copyYuv420()), "independent YUV for " + name + " packet " + i);
+                    displayed++;
+                }
+            }
+            Check.equal(shown, displayed, "visible frame count");
+            Check.equal(-1, reference.read(), "reference data is exhausted");
+            return track.getFrameCount() - displayed;
+        } finally {
+            reference.close();
+        }
+    }
+
+    /** Extracts an encoded video packet for the stateful decoder. / 상태를 가진 복호기용 영상 패킷을 추출한다.
+     * @param bytes containing WebM file / 데이터를 담은 WebM 파일
+     * @param track selected video track / 선택 영상 트랙
+     * @param index frame index / 프레임 색인
+     * @return encoded frame / 부호화한 프레임 */
+    private static byte[] packet(byte[] bytes, WebmFile.Track track, int index) {
+        int offset = track.getOffset(index);
+        return Arrays.copyOfRange(bytes, offset, offset + track.getSize(index));
+    }
+
     /** Requires the specified malformed-packet outcome. / 지정한 패킷 오류를 확인한다.
      * @param bytes containing array / 데이터를 담은 배열
      * @param start first packet byte / 패킷의 첫 바이트
@@ -284,7 +366,15 @@ public final class Vp8FrameHeaderTest {
      * @return encoded fixture / 압축된 시험 자료
      * @throws Exception if the resource cannot be read / 리소스를 읽을 수 없으면 발생 */
     private static byte[] fixture() throws Exception {
-        InputStream input = Vp8FrameHeaderTest.class.getResourceAsStream("/media/vp8-motion-opus.webm");
+        return fixture("vp8-motion-opus");
+    }
+
+    /** Loads a specified independently verified WebM test fixture. / 지정한 독립 참조 WebM 시험 자료를 읽는다.
+     * @param name fixture filename stem / 시험 자료 파일명 앞부분
+     * @return encoded fixture / 압축된 시험 자료
+     * @throws Exception if the resource cannot be read / 리소스를 읽을 수 없으면 발생 */
+    private static byte[] fixture(String name) throws Exception {
+        InputStream input = Vp8FrameHeaderTest.class.getResourceAsStream("/media/" + name + ".webm");
         Check.isTrue(input != null, "VP8 reference clip is packaged with the tests");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {

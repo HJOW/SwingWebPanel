@@ -61,7 +61,7 @@ public final class Vp8VideoFrames {
         int end = packet == null ? 0 : packet.length;
         Vp8FrameHeader frame = Vp8FrameHeader.parse(packet, 0, end, limits);
         Vp8CompressedHeader header = new Vp8CompressedHeader(packet, end, frame, context);
-        Vp8Frame result = frame.key ? Vp8Decoder.decode(packet, 0, end, limits) : decodeInter(header, frame.version);
+        Vp8Frame result = frame.key ? Vp8Decoder.decodeVideoKey(packet, limits) : decodeInter(header, frame.version);
         Vp8CompressedHeader.Context next = header.nextContext();
         // 모든 복원이 끝난 뒤 참조와 문맥을 확정한다. 중간 실패는 이전 화면을 바꾸지 않는다.
         updateReferences(header, result);

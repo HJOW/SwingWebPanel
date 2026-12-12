@@ -252,7 +252,16 @@ public final class Vp8Decoder {
      * @throws MediaException CORRUPT for damaged or truncated data, TOO_LARGE over a limit, CANCELLED if the thread is interrupted / 손상되거나 잘린 데이터는 CORRUPT, 제한 초과는 TOO_LARGE, 스레드가 인터럽트되면 CANCELLED
      */
     public static Vp8Frame decode(byte[] data, int off, int len, DecodeLimits limits) throws MediaException {
-        return new Vp8Decoder().run(data, off, len, limits);
+        return new Vp8Decoder().run(data, off, len, limits, true);
+    }
+
+    /** Reconstructs a video key frame even when it is only a reference. / 참조용으로만 쓰이는 영상 키 프레임도 복원한다.
+     * @param data encoded VP8 frame / 부호화한 VP8 프레임
+     * @param limits decoding limits / 복호 한도
+     * @return filtered key picture / 필터를 적용한 키 화면
+     * @throws MediaException on invalid encoded data, excessive size or cancellation / 잘못된 데이터·크기 초과·취소 시 발생 */
+    public static Vp8Frame decodeVideoKey(byte[] data, DecodeLimits limits) throws MediaException {
+        return new Vp8Decoder().run(data, 0, data == null ? 0 : data.length, limits, false);
     }
 
     /** Reconstructs an interframe from supplied macroblock modes and reference samples. / 전달받은 매크로블록 모드와 참조 표본으로 인터 프레임을 복원한다. */
@@ -428,10 +437,11 @@ public final class Vp8Decoder {
      * @param off    offset / 위치
      * @param len    length / 길이
      * @param limits limits / 제한
+     * @param requireDisplay true when a still image must be shown / 정지 이미지가 표시되어야 하면 true
      * @return the frame / 프레임
      * @throws MediaException on failure / 실패 시
      */
-    private Vp8Frame run(byte[] data, int off, int len, DecodeLimits limits) throws MediaException {
+    private Vp8Frame run(byte[] data, int off, int len, DecodeLimits limits, boolean requireDisplay) throws MediaException {
         int[] size = readSize(data, off, len);
         if (len > limits.getMaxBytes()) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "VP8 packet exceeds the byte limit");
@@ -443,7 +453,7 @@ public final class Vp8Decoder {
         if (profile > 3) {
             throw new MediaException(MediaException.Kind.CORRUPT, "unknown VP8 profile " + profile);
         }
-        if (!show) {
+        if (requireDisplay && !show) {
             throw new MediaException(MediaException.Kind.CORRUPT, "the VP8 frame is not displayable");
         }
         limits.checkImageSize(size[0], size[1]);

@@ -34,3 +34,11 @@ RFC 6386 §9·§12·§17.2와 libvpx v1.15.2의 [헤더](https://raw.githubuserc
 `Vp8VideoFrames`는 참조 슬롯과 코딩 영역을 확보하고 인터 모드·보간·계수·루프 필터를 사용한 뒤 상태를 확정한다. 표시 화면의 아래쪽 색차에서 차이가 발생해 참조 복사에 매크로블록 격자의 화면 밖 코딩 표본을 포함했다. 표시용 평면은 원래 크기를 유지한다. 이 수정 후 96×70의 12개 화면, 120,960표본이 libvpx와 독립 FFmpeg 디코더 기준에 일치했다.
 
 참조 슬롯의 대체·골든 복사 순서와 VP8 디코더의 참조 평면 경계는 2026-12-12에 조회한 libvpx v1.15.2의 [참조 갱신](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp8/decoder/onyxd_if.c) 및 [프레임 복호](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp8/decoder/decodeframe.c)에서 대조했다.
+
+## P54-03-d4 숨은 참조와 키 구간 변경
+
+`vp8-hidden.webm`은 `testsrc2=s=80x64:r=12:d=3.5`를 libvpx 두 패스로 부호화했다. 옵션은 `-threads:v 1 -g 30 -lag-in-frames 25 -auto-alt-ref 1 -arnr-maxframes 7 -deadline good -cpu-used 1 -b:v 150k -pix_fmt yuv420p`다. FFprobe의 패킷 바이트에서 표시 플래그가 꺼진 두 패킷을 확인했다. 두 디코더의 표시 화면 42장, 322,560표본이 일치했다.
+
+`vp8-resize.webm`은 `testsrc2=s=64x48:r=10:d=0.3`을 `-c:v libvpx -threads:v 1 -g 10 -lag-in-frames 0 -auto-alt-ref 0 -deadline good -cpu-used 1 -b:v 100k`로 부호화했다. 앞선 80×64 스트림에 이은 64×48 키 구간에서 3장, 13,824표본이 일치했다. 두 자료의 독립적인 libvpx·FFmpeg VP8 참조 평면을 압축해 시험 자료에 둔다.
+
+Java 6에서는 숨은 키 프레임을 표시 없이 복원하고 그 참조를 같은 디코더에서 사용했다. 손상된 인터 프레임을 거부한 뒤 원래 패킷을 다시 넣어 새 디코더와 같은 결과가 나오는지 확인했다.
