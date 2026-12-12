@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P47 MutationObserver 옵션 보완 등록 (2026-12-12) ===
+현재 작업 번호: P47-01 착수.
+완료한 내용: 목록 인덱스만 읽던 attributeFilter를 Web IDL 시퀀스로 처리하고 사전 읽기 순서를 맞추는 작업을 등록했다.
+변경 파일: AGENTS.md 및 이 문서.
+검증 결과: 2026-12-12에 tools/webfetch로 조회한 DOM Standard §4.3.1 및 Web IDL §3.2.20–21을 기존 observe와 대조했다.
+미해결 사항: 구현 및 검증. P44·P45 전체 실행이 진행 중이다.
+다음 작업 번호: P47-01.
+
 === P46-01 DOM 값 이터러블 메서드 연결 (2026-12-12) ===
 현재 작업 번호: P46-01 완료.
 완료한 내용: NodeList와 DOMTokenList에 entries·keys·values·forEach를 Web IDL이 정한 프로퍼티 속성으로 연결했다. 배열 프로토타입이 변경된 뒤 DOM을 설치해도 원본 렐름 내장 함수를 참조한다.

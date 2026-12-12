@@ -1982,6 +1982,13 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 - [x] P46-01. `js.dom.DomInterfaces`에서 `entries()`, `keys()`, `values()`, `forEach()` 및 기본 이터레이터를 값 이터러블 규칙대로 연결했다. 라이브 `childNodes`·`classList`와 정적 `querySelectorAll`에서 순서, 인덱스, 변경 처리, 프로퍼티 속성 및 배열 내장 함수의 동일성을 확인했다.
 - [ ] P46-02. DOM 컬렉션과 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 
+### P47. MutationObserver 옵션 변환
+
+선행 작업: P45의 변경 관찰. [DOM Standard §4.3.1](https://dom.spec.whatwg.org/#interface-mutationobserver)과 [Web IDL의 사전 및 시퀀스 변환](https://webidl.spec.whatwg.org/#es-dictionary)에 맞춰 `MutationObserverInit`를 처리한다.
+
+- [ ] P47-01. `js.host.MutationObservers`에서 사전 멤버 읽기 순서와 `attributeFilter`의 이터러블 변환을 구현한다. `Set`, 사용자 이터레이터, 허용하지 않는 값, 멤버의 `undefined`와 생략, 실패 시 기존 등록 유지 및 네임스페이스 속성의 필터 적용을 확인한다.
+- [ ] P47-02. DOM 관찰과 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
+
 ## 중간 실행 목표와 다음 작업 선택
 
 | 실행 목표 | 필요한 단계 | 확인해야 하는 동작 | 완료 판정의 범위 |
