@@ -281,6 +281,8 @@
 
 P28-08에서는 JRE 6u45·7u80에서 NetStorm 번들·ES 모듈이 클래스패스 Fetch, Canvas 2D 및 Web Audio를 이용해 콘솔 오류 없이 메인 메뉴까지 진행했다. 실제 Swing 창에서 한국어 메뉴와 버튼 입력을, 게임 상태에서 음악과 효과음 재생 시작을 확인했다. 조합별 측정과 장치 제약은 [NetStorm 실행 기록 14절](progress/netstorm.md#14-p28-07-성능-목표와-p28-08-메인-메뉴-확인-2026-11-26)에 둔다.
 
+WEB-12의 문서 문자열 컴파일 정책은 [CSP Level 3 §4.4 및 §6.1.10 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#can-compile-strings)을 따른다. `InlineCspIntegrationTest.testScriptStringCompilationUsesTheGlobalDirective`에서 페이지의 직접·간접 eval, Function 계열 네 가지 및 문자열 타이머의 차단과 허용을 검증했다(P35-25-b1). 워커 응답 정책 및 CSP 위반 보고는 추적한다.
+
 ## 6. CSS 모듈 (CSS) — 기준 CSS Snapshot 2026 (W3C Group Note, 2026-06-22) (P00-05)
 
 모듈마다 판본(날짜, 성숙도)을 고정한다(스냅샷의 참조 목록에서 인용). 성숙도: REC / CR(Candidate Rec) / CRD(CR Draft) / WD.

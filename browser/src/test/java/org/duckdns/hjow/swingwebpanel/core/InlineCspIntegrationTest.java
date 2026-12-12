@@ -12,6 +12,48 @@ public final class InlineCspIntegrationTest {
     public InlineCspIntegrationTest() {
     }
 
+    /** Exercises all script-supplied string compilation entry points and normal callbacks.
+     * 스크립트 제공 문자열을 컴파일하는 모든 진입점과 일반 콜백을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testScriptStringCompilationUsesTheGlobalDirective() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(380, 150);
+        try {
+            String body = "<!doctype html><script nonce='Allowed'>"
+                    + "function result(f){try{return f();}catch(e){return e instanceof EvalError ? e.name : 'wrong-'+e.name;}}"
+                    + "var o={}; var callbacks=[function(){return eval('2+3');},function(){return (0,eval)('3+4');},"
+                    + "function(){return Function('return 9')();},"
+                    + "function(){return typeof new ((function*(){}).constructor)('yield 11');},"
+                    + "function(){return typeof (async function(){}).constructor('return 12');},"
+                    + "function(){return typeof new ((async function*(){}).constructor)('yield 13');}];"
+                    + "sessionStorage.evalResult=callbacks.map(result).concat([eval(o)===o,(0,eval)(o)===o,location.pathname]).join('|');"
+                    + "var conversions=0;var id=setTimeout({toString:function(){conversions++;return \"sessionStorage.timeout='yes'\";}},0);"
+                    + "var repeat=setInterval(\"sessionStorage.interval='yes'\",0);"
+                    + "setTimeout(function(){clearInterval(repeat);sessionStorage.timerResult="
+                    + "[id>0,repeat>0,conversions,!!sessionStorage.timeout,!!sessionStorage.interval,location.pathname].join('|');},25);</script>";
+            server.routeFixed("/deny", TestHttpServer.Response.html(body).header("Content-Security-Policy",
+                    "default-src 'none'; script-src-elem 'nonce-Allowed' 'unsafe-eval'"));
+            server.routeFixed("/allow", TestHttpServer.Response.html(body).header("Content-Security-Policy",
+                    "default-src 'none'; script-src 'nonce-Allowed' 'UNSAFE-EVAL'; script-src-attr 'none'"));
+            server.routeFixed("/multiple", TestHttpServer.Response.html(body).header("Content-Security-Policy",
+                    "script-src 'nonce-Allowed' 'unsafe-eval', script-src 'nonce-Allowed' 'wasm-unsafe-eval'"));
+            server.start();
+            panel.setPage(server.url("/deny"));
+            String denied = "EvalError|EvalError|EvalError|EvalError|EvalError|EvalError|true|true";
+            FrameTestSupport.awaitStored(panel, "evalResult", denied + "|/deny");
+            FrameTestSupport.awaitStored(panel, "timerResult", "false|false|1|false|false|/deny");
+            panel.setPage(server.url("/multiple"));
+            FrameTestSupport.awaitStored(panel, "evalResult", denied + "|/multiple");
+            FrameTestSupport.awaitStored(panel, "timerResult", "false|false|1|false|false|/multiple");
+            panel.setPage(server.url("/allow"));
+            FrameTestSupport.awaitStored(panel, "evalResult", "5|7|9|function|function|function|true|true|/allow");
+            FrameTestSupport.awaitStored(panel, "timerResult", "true|true|1|true|true|/allow");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Checks parser and dynamic scripts, modules, eligible nonce, hashes and external scripts.
      * 파서·동적 스크립트, 모듈, 적용 가능한 nonce, 해시와 외부 스크립트를 확인한다.
      * @throws Exception on failure / 실패 시 */

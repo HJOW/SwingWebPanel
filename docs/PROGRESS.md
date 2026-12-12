@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-b1 페이지 JavaScript 문자열 컴파일 정책 (2026-12-12) ===
+현재 작업 번호: P35-25-b1 완료.
+완료한 내용: 직접·간접 eval과 Function 계열 생성자에 realm의 문서 정책을 적용하고, 차단된 문자열 타이머는 예약 없이 0을 반환한다.
+변경 파일: JsRealm, Interpreter, ContentSecurityPolicy, PageScripts, Timers, InlineCspIntegrationTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 집중 Maven 시험 11건과 독립 엔진 시험 892건 통과. Java 소스 6개 규칙 위반 0건. 선행 고정 커밋 d18e1740에서 전체 Maven verify 5,323건이 통과하고 건너뜀 0건이었다(원본 Opus 벡터 포함).
+미해결 사항: CSSOM 문자열 정책과 CSP 보고. 워커 응답 정책은 별도 범위다.
+다음 작업 번호: P35-25-b2.
+
 === P35-25-a3 blob 문서 탐색의 CSP 상속 (2026-12-12) ===
 현재 작업 번호: P35-25-a 완료.
 완료한 내용: blob 문서 원문을 설치할 때 탐색을 시작한 문서의 정책을 사용한다. 생성자와 시작자가 같은 오리진의 다른 문서인 최상위 탐색 및 프레임·object를 연결했다.
@@ -4011,6 +4019,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-b1 페이지 문자열 컴파일
+
+- [CSP3 WD 2026-05-05 §4.4 및 §6.1.10](https://www.w3.org/TR/2026/WD-CSP3-20260505/#can-compile-strings)과 [HTML 타이머 초기화](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timer-initialisation-steps)를 확인했다. `tools/webfetch`와 JRE 25로 2026-12-12에 조회한 HTML 응답의 Last-Modified는 2026-12-11 23:18:11 GMT다. Java 6에서 `mvn -B -o -pl browser -am test -Dtest.filter=InlineCspIntegrationTest`와 엔진 `TestRunner --scan target/test-classes`가 각각 11건, 892건 통과했다.
+- `d18e1740` 고정 스냅샷의 `mvn -B -o verify`는 Java 6u45에서 엔진 892건, TLS 109건, 브라우저 4,203건, 비디오 53건, 데스크톱 66건이 통과했다. TLS 시험 서버는 Zulu 25로 실행했다. 이미 확보한 두 Opus 벡터 디렉터리를 지정해 건너뜀 없이 수행했다. 실행 기록은 `build/p35-24-full-verify.log`다.
 
 ### 2026-12-12 · P35-25-a3 blob 탐색 시작 문서의 정책
 

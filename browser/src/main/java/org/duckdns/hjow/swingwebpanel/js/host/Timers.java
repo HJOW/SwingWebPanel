@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsString;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
@@ -356,7 +357,19 @@ final class Timers {
      */
     private int add(JsValue[] args, boolean repeat) {
         JsValue cb = Js.arg(args, 0);
+        // 함수 콜백은 그대로 두고 문자열 처리기는 등록 전에 한 번 변환한다.
+        if (!cb.isCallable()) {
+            cb = Js.str(Ops.toString(cb));
+        }
         double d = Ops.toNumber(Js.arg(args, 1));
+        if (cb instanceof JsString) {
+            try {
+                page.getRealm().checkStringCompilation(((JsString) cb).getValue());
+            } catch (JsException blocked) {
+                // HTML은 문자열 컴파일이 차단되면 타이머를 만들지 않고 0을 반환한다.
+                return 0;
+            }
+        }
         long delay = Double.isNaN(d) || d < 0 ? 0 : (long) Math.min(d, 2147483647.0);
         if (timers.size() >= MAX_TIMERS) {
             throw JsException.rangeError("Too many timers");
@@ -436,7 +449,7 @@ final class Timers {
             if (t.callback.isCallable()) {
                 Ops.call(t.callback, page.getRealm().getGlobalObject(), t.args);
             } else {
-                page.getRealm().evaluateScript(Ops.toString(t.callback), "timer");
+                page.getRealm().evaluateScript(((JsString) t.callback).getValue(), "timer");
             }
         } catch (JsException e) {
             page.reportError(e);

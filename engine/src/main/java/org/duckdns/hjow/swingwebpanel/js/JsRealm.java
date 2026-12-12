@@ -207,6 +207,17 @@ public class JsRealm {
      */
     private org.duckdns.hjow.swingwebpanel.js.interp.Interpreter interpreter;
 
+    /** Decides whether this realm can compile strings supplied by scripts. / 이 realm에서 스크립트가 제공한 문자열의 컴파일을 허용할지 결정한다. */
+    private StringCompilationPolicy stringCompilationPolicy;
+
+    /** The host decision for a dynamic JavaScript compilation. / 동적 JavaScript 컴파일에 대한 호스트 판정이다. */
+    public interface StringCompilationPolicy {
+        /** Checks source before it is parsed. / 파싱 전 원문을 검사한다.
+         * @param source source supplied by the script / 스크립트가 제공한 원문
+         * @return true when permitted / 허용하면 true */
+        boolean permits(String source);
+    }
+
     /**
      * Creates a realm with the fundamental prototype objects but without any built-in library.
      * Built-ins are added by {@link BuiltinInstaller}s (see the subclass or factory that creates fully initialised realms).
@@ -683,6 +694,24 @@ public class JsRealm {
             interpreter = new org.duckdns.hjow.swingwebpanel.js.interp.Interpreter(this);
         }
         return interpreter;
+    }
+
+    /** Installs a host policy for eval, dynamic functions and other script-supplied source.
+     * eval, 동적 함수 및 스크립트가 제공한 다른 소스용 호스트 정책을 설치한다.
+     * @param policy host policy, or null to permit all dynamic compilation / 호스트 정책. 모든 동적 컴파일을 허용하려면 null */
+    public void setStringCompilationPolicy(StringCompilationPolicy policy) {
+        stringCompilationPolicy = policy;
+    }
+
+    /** Applies the host policy before script-supplied source is parsed.
+     * 스크립트가 제공한 소스를 파싱하기 전에 호스트 정책을 적용한다.
+     * @param source the source to be compiled / 컴파일할 원문
+     * @throws JsException if the host denies compilation / 호스트가 컴파일을 거부한 경우 */
+    public void checkStringCompilation(String source) {
+        // 호스트가 문자열 컴파일을 제한하는 realm에서만 EvalError를 던진다.
+        if (stringCompilationPolicy != null && !stringCompilationPolicy.permits(source)) {
+            throw new JsException(ErrorKind.EVAL_ERROR, "Refused to compile a string under the host policy");
+        }
     }
 
     /**

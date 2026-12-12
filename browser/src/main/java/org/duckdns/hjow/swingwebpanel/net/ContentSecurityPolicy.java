@@ -124,6 +124,28 @@ public final class ContentSecurityPolicy {
         return true;
     }
 
+    /** Checks script-src or default-src for permission to compile JavaScript strings.
+     * JavaScript 문자열을 컴파일할 수 있는지 script-src 또는 default-src로 검사한다.
+     * @return true when every applicable policy permits compilation / 적용할 모든 정책에서 컴파일을 허용하면 true */
+    public boolean permitsScriptEvaluation() {
+        // script-src-elem 및 script-src-attr와 별개로 각 정책의 대체 소스 목록을 검사한다.
+        for (Map<String, List<String>> policy : policies) {
+            List<String> expressions = sources(policy, "script-src");
+            if (expressions == null) {
+                continue;
+            }
+            boolean allowed = false;
+            // 대소문자를 구분하지 않고 따옴표를 포함한 CSP 키워드를 확인한다.
+            for (String expression : expressions) {
+                allowed |= "'unsafe-eval'".equalsIgnoreCase(expression);
+            }
+            if (!allowed) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Checks inline text against every applicable enforced policy.
      * 인라인 텍스트를 적용 가능한 모든 강제 정책과 대조한다.
      * @param type element or attribute behavior / 요소 또는 속성 동작

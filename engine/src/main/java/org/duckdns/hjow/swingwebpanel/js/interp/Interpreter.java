@@ -988,6 +988,7 @@ public final class Interpreter {
      * @return the completion value / 완료 값
      */
     JsValue performEval(String source, boolean direct, Environment env, Ctx ctx) {
+        realm.checkStringCompilation(source);
         Parser.EvalOptions o = new Parser.EvalOptions();
         Environment callerEnv = direct ? env : globalEnv;
         if (direct) {
@@ -1161,7 +1162,10 @@ public final class Interpreter {
             params.append(Ops.toString(args[i]));
         }
         String body = args.length == 0 ? "" : Ops.toString(args[args.length - 1]);
-        Node fn = Parser.parseFunctionConstructor(params.toString(), body, generator, async, "anonymous");
+        String parameters = params.toString();
+        String prefix = (async ? "async function" : "function") + (generator ? "*" : "");
+        realm.checkStringCompilation(prefix + " anonymous(" + parameters + "\n) {\n" + body + "\n}");
+        Node fn = Parser.parseFunctionConstructor(parameters, body, generator, async, "anonymous");
         if (newTarget == null) {
             return createClosure(fn, globalEnv, "anonymous");
         }

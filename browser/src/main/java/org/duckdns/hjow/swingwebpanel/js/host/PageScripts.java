@@ -512,6 +512,17 @@ public final class PageScripts {
         this.env = env;
         this.contentSecurityPolicy = contentSecurityPolicy;
         this.realm = JsRealm.create(WindowProxy.forContext(env.getBrowsingContext()));
+        // 문서에 정책이 있으면 해당 realm에서 스크립트가 공급한 문자열 컴파일을 검사한다.
+        if (contentSecurityPolicy != null) {
+            this.realm.setStringCompilationPolicy(new JsRealm.StringCompilationPolicy() {
+                /** Checks the document policy before JavaScript string compilation. / JavaScript 문자열 컴파일 전 문서 정책을 검사한다.
+                 * @param source source to compile / 컴파일할 원문
+                 * @return true if the policy permits compilation / 정책이 컴파일을 허용하면 true */
+                public boolean permits(String source) {
+                    return PageScripts.this.contentSecurityPolicy.permitsScriptEvaluation();
+                }
+            });
+        }
         this.realm.enableHtmlJobCallbacks();
         SharedMemoryScope.bind(realm, env.getSharedMemoryCluster(), Origin.of(document.getOriginUrl()), env.isCrossOriginIsolated());
         realm.setAtomicsWaitAllowed(false);
