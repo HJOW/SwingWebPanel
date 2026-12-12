@@ -29,6 +29,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.NodeList;
 import org.duckdns.hjow.swingwebpanel.dom.PopStateEvent;
 import org.duckdns.hjow.swingwebpanel.dom.ProcessingInstruction;
+import org.duckdns.hjow.swingwebpanel.dom.SecurityPolicyViolationEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
 import org.duckdns.hjow.swingwebpanel.dom.ToggleEvent;
 import org.duckdns.hjow.swingwebpanel.dom.UiEvent;
@@ -42,6 +43,7 @@ import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 import org.duckdns.hjow.swingwebpanel.js.host.web.AbortSignal;
+import org.duckdns.hjow.swingwebpanel.js.text.CodePoints;
 
 /**
  * The table of the DOM interfaces that scripts see (DOM Standard and the common HTML element interfaces) and the code that installs them
@@ -334,6 +336,8 @@ public final class DomInterfaces {
             return "AnimationPlaybackEvent";
         } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.ErrorEvent) {
             return "ErrorEvent";
+        } else if (o instanceof SecurityPolicyViolationEvent) {
+            return "SecurityPolicyViolationEvent";
         } else if (o instanceof Event) {
             return "Event";
         } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.PropertyNodeList) {
@@ -637,12 +641,76 @@ public final class DomInterfaces {
         });
         bridge.setConstructor("CustomEvent", ceCtor);
         installErrorEvent(bridge, evCtor);
+        installSecurityPolicyViolationEvent(bridge, evCtor);
         // 문서가 없는 문맥(worker)에는 마우스·키보드 같은 UI 이벤트 인터페이스를 만들지 않는다.
         if (ui) {
             installUiEvents(bridge, evCtor);
             installToggleEvent(bridge, evCtor);
             installRelatedEvent(bridge, evCtor);
         }
+    }
+
+    /** Installs the public CSP event interface and constructor. / CSP 공개 이벤트 인터페이스와 생성자를 설치한다.
+     * @param bridge the DOM bridge / DOM 브리지
+     * @param parent the Event constructor / Event 생성자 */
+    private static void installSecurityPolicyViolationEvent(final DomBridge bridge, NativeFunction parent) {
+        final String name = "SecurityPolicyViolationEvent";
+        final DomBridge.InterfaceInfo info = bridge.defineInterface(name, "Event", SecurityPolicyViolationEvent.class, new String[] {
+            "a:documentURI@DocumentUri", "a:referrer", "a:blockedURI@BlockedUri", "a:effectiveDirective",
+            "a:violatedDirective@EffectiveDirective", "a:originalPolicy", "a:sourceFile", "a:sample", "a:disposition",
+            "a:statusCode", "a:lineNumber", "a:columnNumber" });
+        bridge.setConstructor(name, new NativeFunction(bridge.getRealm(), parent, name, 1, new NativeFunction.Call() {
+            /** Rejects calling without new. / new 없는 호출을 거부한다.
+             * @param realm caller realm / 호출한 realm
+             * @param self receiver / 수신자
+             * @param args arguments / 인수
+             * @return never / 반환하지 않음 */
+            public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
+                throw JsException.typeError("Failed to construct '" + name + "': Please use the 'new' operator.");
+            }
+        }, new NativeFunction.Construct() {
+            /** Converts the event type and initialization dictionary. / 이벤트 종류와 초기화 사전을 변환한다.
+             * @param realm caller realm / 호출한 realm
+             * @param args arguments / 인수
+             * @param newTarget derived constructor / 파생 생성자
+             * @return the event wrapper / 이벤트 래퍼 */
+            public JsObject construct(JsRealm realm, JsValue[] args, JsObject newTarget) {
+                if (args.length < 1) {
+                    throw JsException.typeError("Failed to construct '" + name + "': 1 argument required, but only 0 present.");
+                }
+                String type = Ops.toString(args[0]);
+                JsValue opts = Js.arg(args, 1);
+                // 사전 인수의 null과 undefined는 빈 사전으로 처리한다.
+                if (!opts.isObject() && !opts.isUndefined() && opts != Js.NULL) {
+                    throw JsException.typeError("Failed to construct '" + name + "': event init must be a dictionary.");
+                }
+                // 사전의 기본 EventInit 멤버와 위반 멤버를 각각 사전 순서로 읽는다.
+                boolean bubbles = flag(opts, "bubbles");
+                boolean cancelable = flag(opts, "cancelable");
+                boolean composed = flag(opts, "composed");
+                String blockedUri = CodePoints.toWellFormed(text(opts, "blockedURI", ""));
+                long column = Ops.toUint32(number(opts, "columnNumber"));
+                String disposition = text(opts, "disposition", "enforce");
+                if (!"enforce".equals(disposition) && !"report".equals(disposition)) {
+                    throw JsException.typeError("Unknown SecurityPolicyViolationEvent disposition: " + disposition);
+                }
+                String documentUri = CodePoints.toWellFormed(text(opts, "documentURI", ""));
+                String directive = text(opts, "effectiveDirective", "");
+                long line = Ops.toUint32(number(opts, "lineNumber"));
+                String policy = text(opts, "originalPolicy", "");
+                String referrer = CodePoints.toWellFormed(text(opts, "referrer", ""));
+                String sample = text(opts, "sample", "");
+                String source = CodePoints.toWellFormed(text(opts, "sourceFile", ""));
+                int status = (int) (Ops.toUint32(number(opts, "statusCode")) & 0xffffL);
+                // 이전 사전 멤버의 타입은 변환하며 공개 속성은 실효 지시어를 반환한다.
+                text(opts, "violatedDirective", "");
+                SecurityPolicyViolationEvent event = new SecurityPolicyViolationEvent(type, bubbles, cancelable, composed,
+                        documentUri, referrer, blockedUri, directive, policy, source, sample, disposition, status, line, column);
+                HostObject wrapper = bridge.wrap(event);
+                wrapper.setPrototypeOf(Ops.getPrototypeFromConstructor(realm, newTarget, info.getPrototype()));
+                return wrapper;
+            }
+        }));
     }
 
     /** Installs the window's HTML 5.1 RelatedEvent interface. / 창의 HTML 5.1 RelatedEvent 인터페이스를 설치한다.

@@ -34,6 +34,34 @@ public class UiEventBindingTest {
     public UiEventBindingTest() {
     }
 
+    /** Verifies the CSP event dictionary, interface, and synthetic event delivery.
+     * CSP 이벤트의 초기화 사전, 인터페이스와 합성 이벤트 전달을 확인한다. */
+    public void testSecurityPolicyViolationEventConstructor() {
+        DomTestEnv env = new DomTestEnv(PAGE);
+        Check.equal("true|true|false|false|false|false|enforce|0|0|0|||||||", env.eval(
+                "var e=new SecurityPolicyViolationEvent('x',null);"
+                + "[e instanceof Event,Object.getPrototypeOf(SecurityPolicyViolationEvent)===Event,e.isTrusted,e.bubbles,e.cancelable,e.composed,"
+                + "e.disposition,e.statusCode,e.lineNumber,e.columnNumber,e.documentURI,e.referrer,e.blockedURI,e.sourceFile,e.sample,"
+                + "e.originalPolicy,e.effectiveDirective].join('|')"), "defaults and interface ancestry");
+        Check.equal("policy-check|true|true|true|doc|ref|inline|style-src-elem|style-src-elem|policy|file|text|report|403|4294967295|7|true",
+                env.eval("var e=new SecurityPolicyViolationEvent('policy-check',{bubbles:true,cancelable:true,composed:true,"
+                + "documentURI:'doc',referrer:'ref',blockedURI:'inline',effectiveDirective:'style-src-elem',violatedDirective:'legacy',"
+                + "originalPolicy:'policy',sourceFile:'file',sample:'text',disposition:'report',statusCode:65939,lineNumber:-1,columnNumber:7});"
+                + "[e.type,e.bubbles,e.cancelable,e.composed,e.documentURI,e.referrer,e.blockedURI,e.effectiveDirective,e.violatedDirective,"
+                + "e.originalPolicy,e.sourceFile,e.sample,e.disposition,e.statusCode,e.lineNumber,e.columnNumber,"
+                + "Object.getOwnPropertyDescriptor(SecurityPolicyViolationEvent.prototype,'blockedURI').set===undefined].join('|')"),
+                "dictionary conversions and read-only properties");
+        Check.equal("TypeError|TypeError|TypeError|65533", env.eval("function fail(f){try{f();}catch(e){return e.name;}}"
+                + "[fail(function(){SecurityPolicyViolationEvent('x');}),fail(function(){new SecurityPolicyViolationEvent();}),"
+                + "fail(function(){new SecurityPolicyViolationEvent('x',{disposition:'bad'});}),"
+                + "new SecurityPolicyViolationEvent('x',{documentURI:'\\ud800'}).documentURI.charCodeAt(0)].join('|')"),
+                "required type, disposition enum and scalar conversion");
+        Check.equal("b|false|inline", env.eval("var seen=''; document.onsecuritypolicyviolation=function(e){"
+                + "seen=[e.target.id,e.isTrusted,e.blockedURI].join('|');};document.getElementById('b').dispatchEvent("
+                + "new SecurityPolicyViolationEvent('securitypolicyviolation',{bubbles:true,blockedURI:'inline'}));seen"),
+                "synthetic event bubbles to the document property handler");
+    }
+
     /**
      * P11-01: the interfaces exist, extend each other as specified and are not callable without new.
      * <p>

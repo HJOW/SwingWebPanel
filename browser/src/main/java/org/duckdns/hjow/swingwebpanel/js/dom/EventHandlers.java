@@ -33,7 +33,7 @@ public final class EventHandlers {
         "playing", "reset", "resize", "scroll", "seeked", "seeking", "select", "submit", "timeupdate", "transitioncancel", "transitionend", "transitionrun", "transitionstart", "volumechange",
         "wheel", "auxclick", "beforeinput", "beforetoggle", "canplaythrough", "cancel", "close", "copy", "cuechange", "cut", "emptied", "formdata", "gotpointercapture",
         "loadstart", "lostpointercapture", "paste", "pointercancel", "pointerdown", "pointerenter", "pointerleave", "pointermove", "pointerout",
-        "pointerover", "pointerup", "progress", "ratechange", "readystatechange", "selectionchange", "selectstart", "slotchange", "stalled",
+        "pointerover", "pointerup", "progress", "ratechange", "readystatechange", "securitypolicyviolation", "selectionchange", "selectstart", "slotchange", "stalled",
         "show", "suspend", "toggle", "touchcancel", "touchend", "touchmove", "touchstart", "visibilitychange", "waiting", "contextlost", "contextrestored" };
 
     /**
