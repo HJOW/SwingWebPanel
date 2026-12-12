@@ -1,0 +1,128 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/** Exercises PDF CCITT fax data through the PDF image renderer. / PDF 이미지 렌더러로 CCITT 팩스 데이터를 시험한다. */
+public final class PdfFaxTest {
+    /** T.4 line delimiter shared by Group 3 data and its RTC trailer. / Group 3 데이터와 RTC 끝에서 쓰는 T.4 행 구분자. */
+    private static final String EOL = "000000000001";
+    /** White three pixels, black five pixels and white four pixels. / 흰색 3화소·검정 5화소·흰색 4화소. */
+    private static final String ROW_A = "1000" + "0011" + "1011";
+    /** Zero white pixels followed by twelve black pixels. / 흰색 0화소 다음 검정 12화소. */
+    private static final String ROW_B = "00110101" + "0000111";
+    /** Twelve white pixels. / 흰색 12화소. */
+    private static final String ROW_C = "001000";
+
+    /** Creates fax filter tests. / 팩스 필터 시험을 만든다. */
+    public PdfFaxTest() {
+    }
+
+    /** Checks Group 3 line framing, zero-length initial white runs and the RTC trailer. / Group 3 행 프레이밍, 처음 흰색 길이 0과 RTC 끝을 확인한다.
+     * @throws IOException on fax or PDF rendering failure / 팩스 또는 PDF 그리기 실패 시
+     */
+    public void testGroupThreeRowsAndRtc() throws IOException {
+        BufferedImage image = PdfMeshTest.render(fixture(), 1);
+        PdfMeshTest.pixel(image, 5, 26, Color.WHITE, "first row starts with white");
+        PdfMeshTest.pixel(image, 13, 26, Color.BLACK, "first row black run");
+        PdfMeshTest.pixel(image, 23, 26, Color.WHITE, "first row white tail");
+        PdfMeshTest.pixel(image, 5, 17, Color.BLACK, "second row can start directly with black");
+        PdfMeshTest.pixel(image, 25, 17, Color.BLACK, "second row reaches its final column");
+        PdfMeshTest.pixel(image, 13, 7, Color.WHITE, "third row is entirely white");
+    }
+
+    /** Checks byte-aligned unframed rows and the one-bit sample polarity. / 바이트에 맞춘 구분자 없는 행과 1비트 샘플 극성을 확인한다.
+     * @throws IOException on fax or PDF rendering failure / 팩스 또는 PDF 그리기 실패 시
+     */
+    public void testByteAlignedRowsAndBlackIsOne() throws IOException {
+        String params = "/Columns 12 /Rows 2 /EncodedByteAlign true /EndOfBlock false /BlackIs1 true";
+        byte[] members = packed(ROW_A + "0000" + ROW_B);
+        BufferedImage reversed = PdfMeshTest.render(document(12, 2, params, "", members), 1);
+        PdfMeshTest.pixel(reversed, 5, 27, Color.BLACK, "BlackIs1 exposes zero white samples to ordinary gray Decode");
+        PdfMeshTest.pixel(reversed, 13, 27, Color.WHITE, "BlackIs1 exposes one black sample to ordinary gray Decode");
+        BufferedImage normal = PdfMeshTest.render(document(12, 2, params, " /Decode [1 0]", members), 1);
+        PdfMeshTest.pixel(normal, 5, 27, Color.WHITE, "reversed Decode restores visual white");
+        PdfMeshTest.pixel(normal, 5, 9, Color.BLACK, "next line uses byte alignment before its first run");
+    }
+
+    /** Checks black and white make-up sequences including the repeated 2560 code. / 2,560 부호가 연속되는 흑백 보충 수열을 확인한다.
+     * @throws IOException on fax or PDF rendering failure / 팩스 또는 PDF 그리기 실패 시
+     */
+    public void testMakeupSequencesForWideRows() throws IOException {
+        String common2560 = "000000011111";
+        String white5184 = common2560 + common2560 + "11011" + "00110101";
+        String black2624 = common2560 + "0000001111" + "0000110111";
+        int columns = 5184 + 2624;
+        byte[] pdf = document(columns, 1, "/Columns " + columns + " /Rows 1 /EndOfBlock false", "", packed(white5184 + black2624));
+        BufferedImage image = PdfMeshTest.render(pdf, 1);
+        PdfMeshTest.pixel(image, 8, 10, Color.WHITE, "repeated common make-up plus white-specific 64");
+        PdfMeshTest.pixel(image, 23, 10, Color.BLACK, "common make-up plus black-specific 64");
+    }
+
+    /** Rejects missing line boundaries, overlong runs and short encoded streams. / 행 경계 누락, 지나치게 긴 런과 잘린 스트림을 거부한다.
+     * @throws IOException on unexpected I/O errors / 예상 밖 입출력 오류 시
+     */
+    public void testMalformedFaxData() throws IOException {
+        reject("/Columns 12 /EndOfLine true /EndOfBlock false", ROW_A, "Missing PDF CCITT EOL");
+        reject("/Columns 12", EOL + ROW_A + EOL, "return-to-control");
+        reject("/Columns 12 /EndOfBlock false", "11011" + "00110101", "run exceeds its row");
+        reject("/Columns 12 /EndOfBlock false", "00000000", "CCITT run code");
+        reject("/Columns 13 /EndOfBlock false", ROW_A, "do not match image dimensions");
+    }
+
+    /** Encodes a deterministic 12-by-3 Group 3 sample for independent reference. / 독립 대조에 쓸 결정적인 12×3 Group 3 표본을 인코딩한다.
+     * @return complete PDF fixture / 완성한 PDF 시험 문서
+     * @throws IOException if fixture creation fails / 시험 문서를 만들지 못했을 때
+     */
+    static byte[] fixture() throws IOException {
+        byte[] image = packed(EOL + ROW_A + EOL + ROW_B + EOL + ROW_C + EOL + EOL + EOL + EOL + EOL + EOL);
+        return document(12, 3, "/Columns 12 /EndOfLine true", "", image);
+    }
+
+    /** Expects a specific format error on one invalid one-dimensional row. / 잘못된 1차원 행 하나의 지정한 형식 오류를 기대한다.
+     * @param params filter parameters / 필터 매개변수
+     * @param member binary code string / 이진 부호 문자열
+     * @param diagnostic expected message fragment / 기대 메시지 일부
+     * @throws IOException on unexpected I/O errors / 예상 밖 입출력 오류 시
+     */
+    private static void reject(String params, String member, String diagnostic) throws IOException {
+        try {
+            PdfMeshTest.render(document(12, 1, params, "", packed(member)), 1);
+            Check.fail("Accepted invalid PDF fax data");
+        } catch (PdfException error) {
+            Check.equal(PdfException.Kind.INVALID_FORMAT, error.getKind(), "fax error category");
+            Check.contains(error.getMessage(), diagnostic, "fax diagnostic");
+        }
+    }
+
+    /** Packs a string of explicit CCITT code words with zero trailing padding. / 명시적인 CCITT 부호 문자열을 바이트로 묶고 끝을 0으로 채운다.
+     * @param codes concatenated binary digits / 이어 붙인 이진 숫자
+     * @return packed high-bit-first data / 상위 비트 우선 압축 데이터
+     */
+    static byte[] packed(String codes) {
+        PdfMeshTest.Packed bits = new PdfMeshTest.Packed();
+        // 먼저 각 부호의 비트를 순서대로 쓴 뒤 마지막 바이트만 0으로 채운다.
+        for (int i = 0; i < codes.length(); i++) {
+            bits.write(codes.charAt(i) - '0', 1);
+        }
+        bits.write(0, (8 - (codes.length() & 7)) & 7);
+        return bits.bytes();
+    }
+
+    /** Builds a page with one fax image and non-square image placement. / 팩스 이미지 하나를 직사각형으로 배치한 쪽을 만든다.
+     * @param columns image pixel width / 이미지 화소 너비
+     * @param rows image pixel height / 이미지 화소 높이
+     * @param params fax filter parameters / 팩스 필터 매개변수
+     * @param extra additional image dictionary fields / 추가 이미지 사전 항목
+     * @param data encoded fax bytes / 인코딩 팩스 바이트
+     * @return complete PDF fixture / 완성한 PDF 시험 문서
+     * @throws IOException if fixture construction fails / 시험 문서를 만들지 못했을 때
+     */
+    static byte[] document(int columns, int rows, String params, String extra, byte[] data) throws IOException {
+        String fields = "/Width " + columns + " /Height " + rows + " /BitsPerComponent 1 /ColorSpace /DeviceGray"
+                + " /Filter /CCITTFaxDecode /DecodeParms << " + params + " >>" + extra;
+        return PdfImageMaskTest.document(fields, data, "/Width 1 /Height 1 /ImageMask true", new byte[] { 0 }, "q 24 0 0 30 2 2 cm /A Do Q");
+    }
+}

@@ -272,6 +272,10 @@ final class PdfFilters {
             checkSize(image.dataLength, limit);
             return PdfJpeg.decode(source, parameters, image);
         }
+        if (image != null && ("CCITTFaxDecode".equals(name) || "CCF".equals(name))) {
+            checkSize(image.dataLength, limit);
+            return PdfFax.decode(source, parameters, image);
+        }
         throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF filter: " + name);
     }
 

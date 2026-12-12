@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-05-c5a PDF CCITT 1차원 팩스 행 (2026-12-13) ===
+현재 작업 번호: P61-05-c5a 완료.
+완료한 내용: CCITTFax에서 T.4 흑백 종단·보충 부호를 적용한다. 행의 EOL·바이트 정렬, RTC, 출력 비트 극성과 행 폭·입력 길이를 검증한다.
+변경 파일: PdfFax, PdfFaxBits, PdfFaxCodes, PdfFilters, PdfFaxTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 152건 통과, sourcecheck 95개 파일 위반 0건. 코드표 195개 항목을 ITU-T 원본 표와 대조했다. Poppler 26.11.0의 144 DPI에서 Group 3 시험 문서의 9개 표본이 일치했다.
+미해결 사항: 2차원 행, 혼합 G3, G4 종료, 비압축 확장과 손상 행 복구를 구현한다.
+다음 작업 번호: P61-05-c5b.
+
 === P61-05-c4b PDF DCT 색 변환과 CMYK·YCCK (2026-12-13) ===
 현재 작업 번호: P61-05-c4b 및 P61-05-c4 완료.
 완료한 내용: APP14가 우선하고 표식이 없으면 ColorTransform 또는 성분 수에 따른 기본값을 사용한다. YCCK의 처음 세 성분을 복원하고 K를 보존하며 PDF Decode에서 극성을 적용한다. 2성분 DCT는 DeviceN 농도 함수에 연결한다.
@@ -6539,6 +6547,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P61-05-c5a PDF CCITT 1차원 팩스 행
+
+T.4 흑백 런, EOL·RTC와 행 정렬·극성을 구현했다. Java 6u45 PDF 회귀 152건 통과. Poppler와 표본 9곳이 일치했다. 다음은 P61-05-c5b CCITT 2차원 행이다.
 
 ### 2026-12-13 · P61-05-c4b PDF DCT 색 변환과 CMYK·YCCK
 
