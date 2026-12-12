@@ -81,13 +81,13 @@ final class PdfInlineImage {
         }
         int start = (int) lexer.position();
         try {
-            return decode(filter, filtered, ascii, start, image.dataLength, content, offset);
+            return decode(filter, filtered, ascii, start, image, content, offset);
         } catch (PdfException failure) {
             // 단일 공백 해석이 실패할 때만 CRLF를 줄끝 구분 하나로 보고 다시 확인한다.
             if (failure.getKind() != PdfException.Kind.INVALID_FORMAT || separator != '\r' || start == bytes.length || bytes[start] != '\n') {
                 throw failure;
             }
-            return decode(filter, filtered, ascii, start + 1, image.dataLength, content, offset);
+            return decode(filter, filtered, ascii, start + 1, image, content, offset);
         }
     }
 
@@ -96,24 +96,24 @@ final class PdfInlineImage {
      * @param filtered true if there is a filter / 필터가 있으면 true
      * @param ascii true when the first filter has an ASCII end marker / 첫 필터에 ASCII 종료 표식이 있으면 true
      * @param start first data offset / 첫 데이터 위치
-     * @param length exact decoded sample byte length / 디코딩한 샘플 바이트의 정확한 길이
+     * @param image validated decoded sample layout / 검증한 디코딩 샘플 배치
      * @param content shared page budget / 공용 쪽 예산
      * @param offset BI source location / BI 원본 위치
      * @return decoded samples / 디코딩한 샘플
      * @throws IOException on invalid data, filter or EI / 데이터·필터·EI 오류 시
      */
-    private byte[] decode(PdfObject filter, boolean filtered, boolean ascii, int start, int length, PdfContent content, long offset)
+    private byte[] decode(PdfObject filter, boolean filtered, boolean ascii, int start, PdfImage image, PdfContent content, long offset)
             throws IOException {
         if (filtered) {
             PdfFilters.Source source = new PdfFilters.Source(bytes, start, bytes.length);
-            byte[] samples = PdfFilters.decodeInline(source, filter, entries.get("DecodeParms"), length, content, offset);
-            if (samples.length != length) {
+            byte[] samples = PdfFilters.decodeInline(source, filter, entries.get("DecodeParms"), image, content, offset);
+            if (samples.length != image.dataLength) {
                 throw PdfLexer.error("Incorrect PDF inline image sample length", start);
             }
             finish(source.consumed, ascii);
             return samples;
         }
-        int end = start + length;
+        int end = start + image.dataLength;
         finish(end, false);
         return Arrays.copyOfRange(bytes, start, end);
     }

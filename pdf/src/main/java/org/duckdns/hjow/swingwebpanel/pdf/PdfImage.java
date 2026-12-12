@@ -148,6 +148,20 @@ final class PdfImage {
         content.chargeImage((long) encodedSize + dataLength + (long) width * height * colors.work(), offset);
     }
 
+    /** Reports the number of stored colour or stencil components. / 저장된 색 또는 스텐실 성분 수를 반환한다.
+     * @return decoded component count / 디코딩 성분 수
+     */
+    int components() {
+        return colors.components;
+    }
+
+    /** Reports the number of bits stored in one component. / 성분 하나에 저장한 비트 수를 반환한다.
+     * @return decoded component bit depth / 디코딩 성분 비트 수
+     */
+    int precision() {
+        return bits;
+    }
+
     /** Converts a complete top-to-bottom packed raster using the declared Decode ranges. / 전체 상하 순서 압축 샘플을 선언된 Decode 범위로 변환한다.
      * @param data decoded stream bytes / 디코딩한 스트림 바이트
      * @param stencilColor current nonstroking colour for a stencil / 스텐실에 사용할 현재 채우기 색

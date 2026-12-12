@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-05-c4a PDF DCT 이미지와 JPEG 경계 (2026-12-13) ===
+현재 작업 번호: P61-05-c4a 완료.
+완료한 내용: 기존 JPEG 성분 해석에서 PDF 이미지의 치수·성분 수와 일치하는 샘플을 얻고 DCT를 마지막 필터로 연결한다. 스캔 및 세그먼트가 끝난 실제 EOI에서 인라인 해석을 재개한다.
+변경 파일: JpegDecoder, PdfFile, PdfFilters, PdfGraphics, PdfImage, PdfInlineImage, PdfJpeg, PdfDctTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 145건 및 브라우저 JPEG 회귀 10건 통과, sourcecheck 위반 0건. 진행형 RGB, ASCIIHex·DCT 회색에 역극성 Decode, 메타데이터 내부 가짜 종료 및 잘린 EOI를 검증했다.
+미해결 사항: ColorTransform과 APP14에 따른 CMYK·YCCK 및 2성분 출력을 검증하고 독립 렌더러와 대조한다.
+다음 작업 번호: P61-05-c4b.
+
 === P61-05-c3c PDF 소프트 이미지 마스크와 Matte (2026-12-13) ===
 현재 작업 번호: P61-05-c3c 및 P61-05-c3 완료.
 완료한 내용: SMask의 DeviceGray를 색 변환 없이 알파로 읽고 Mask보다 우선한다. Matte가 있으면 알파의 원본 정밀도로 Decode 뒤 주 이미지 색을 복원한다. 마스크 격자, 자르기 및 현재 불투명도를 합성에 적용한다.
@@ -6523,6 +6531,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P61-05-c4a PDF DCT 이미지와 JPEG 경계
+
+기존 JPEG 성분 디코더를 DCT 및 인라인 이미지와 연결했다. Java 6u45 PDF 회귀 145건과 브라우저 JPEG 10건이 통과했다. 다음은 P61-05-c4b CMYK·YCCK다.
 
 ### 2026-12-13 · P61-05-c3c PDF 소프트 이미지 마스크와 Matte
 

@@ -75,6 +75,23 @@ final class PdfFilters {
      */
     static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes, PdfSecurity security,
             PdfObject.Reference reference, String type) throws IOException {
+        return decode(encoded, filters, parameters, maximumBytes, security, reference, type, null);
+    }
+
+    /** Filters a stream and supplies the image layout to its terminal codec when needed. / 스트림을 해제하고 필요한 경우 마지막 코덱에 이미지 배치를 제공한다.
+     * @param encoded encoded stream bytes / 인코딩 스트림 바이트
+     * @param filters resolved Filter value or null / 해석한 Filter 값 또는 null
+     * @param parameters resolved DecodeParms value or null / 해석한 DecodeParms 값 또는 null
+     * @param maximumBytes caller's maximum final output size / 호출자가 정한 최종 출력 크기 상한
+     * @param security authenticated document handler or null / 암호를 확인한 문서 처리기 또는 null
+     * @param reference stream object identity or null for plaintext input / 스트림 객체 식별자 또는 평문 입력이면 null
+     * @param type stream Type name or null / 스트림 Type 이름 또는 null
+     * @param image optional image layout / 선택 이미지 배치
+     * @return decoded stream bytes / 디코딩한 스트림 바이트
+     * @throws IOException on malformed, unavailable or excessive filter data / 필터 형식·미지원·한도 오류 시
+     */
+    static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes, PdfSecurity security,
+            PdfObject.Reference reference, String type, PdfImage image) throws IOException {
         PdfInput.checkInterrupted();
         int budget = outputLimit();
         int limit = Math.min(maximumBytes, budget);
@@ -106,7 +123,8 @@ final class PdfFilters {
             if (option != null && option.type != PdfObject.Type.NULL && option.type != PdfObject.Type.DICTIONARY) {
                 throw invalid("PDF DecodeParms entries must be dictionaries or null");
             }
-            int stageLimit = i == names.size() - 1 ? limit : budget;
+            boolean last = i == names.size() - 1;
+            int stageLimit = last ? limit : budget;
             if (isCrypt(filter)) {
                 if (i != 0) {
                     throw invalid("PDF Crypt must be the first stream filter");
@@ -118,7 +136,7 @@ final class PdfFilters {
                 }
                 checkSize(current.length, stageLimit);
             } else {
-                current = decodeOne(new Source(current, 0, current.length), filter.name(), option, stageLimit);
+                current = decodeOne(new Source(current, 0, current.length), filter.name(), option, stageLimit, last ? image : null);
             }
         }
         return current;
@@ -128,13 +146,13 @@ final class PdfFilters {
      * @param initial byte range starting at encoded image data / 인코딩 이미지 데이터에서 시작하는 바이트 구간
      * @param filters nonempty filter declaration / 비어 있지 않은 필터 선언
      * @param parameters optional filter arguments / 선택 필터 인수
-     * @param maximumBytes maximum result length for the image layout / 이미지 배치가 허용하는 최대 결과 길이
+     * @param image layout and size limit of the image / 이미지 배치와 크기 상한
      * @param content common budget for the page / 공용 쪽 예산
      * @param offset source position of BI / BI의 원본 위치
      * @return decoded data / 디코딩한 데이터
      * @throws IOException on unreadable filters or exhausted limits / 필터 해석 실패 또는 처리 한도 초과 시
      */
-    static byte[] decodeInline(Source initial, PdfObject filters, PdfObject parameters, int maximumBytes, PdfContent content, long offset)
+    static byte[] decodeInline(Source initial, PdfObject filters, PdfObject parameters, PdfImage image, PdfContent content, long offset)
             throws IOException {
         List<PdfObject> names = filterNames(filters);
         if (names.isEmpty() || names.size() > MAX_FILTERS) {
@@ -147,7 +165,7 @@ final class PdfFilters {
         // 첫 필터만 콘텐츠를 직접 읽는다. 이후 필터는 이전 결과 배열의 범위 안에서 실행한다.
         for (int i = 0; i < names.size(); i++) {
             boolean last = i == names.size() - 1;
-            current = decodeOne(source, names.get(i), options.get(i), last ? maximumBytes : budget);
+            current = decodeOne(source, names.get(i), options.get(i), last ? image.dataLength : budget, last ? image : null);
             content.chargeImage((source.consumed - source.start) + (last ? 0L : current.length), offset);
             source = new Source(current, 0, current.length);
         }
@@ -201,17 +219,18 @@ final class PdfFilters {
      * @param name full or abbreviated filter name / 필터 이름 또는 약어
      * @param parameters optional filter dictionary / 선택 필터 사전
      * @param limit output byte limit / 출력 바이트 한도
+     * @param image optional image layout / 선택 이미지 배치
      * @return decoded bytes / 디코딩한 바이트
      * @throws IOException on an unsupported filter or invalid input / 미지원 필터 또는 잘못된 입력 시
      */
-    private static byte[] decodeOne(Source source, PdfObject name, PdfObject parameters, int limit) throws IOException {
+    private static byte[] decodeOne(Source source, PdfObject name, PdfObject parameters, int limit, PdfImage image) throws IOException {
         if (name.type != PdfObject.Type.NAME) {
             throw invalid("PDF Filter array must contain names");
         }
         if (parameters != null && parameters.type != PdfObject.Type.NULL && parameters.type != PdfObject.Type.DICTIONARY) {
             throw invalid("PDF DecodeParms entries must be dictionaries or null");
         }
-        return decodeOne(source, name.name(), parameters, limit);
+        return decodeOne(source, name.name(), parameters, limit, image);
     }
 
     /** Applies a recognized filter to a range and records the data end. / 구간에 해당 필터를 적용하고 데이터 끝을 기록한다.
@@ -219,10 +238,11 @@ final class PdfFilters {
      * @param name full or abbreviated filter name / 필터 이름 또는 약어
      * @param parameters validated optional parameters / 검증한 선택 매개변수
      * @param limit output byte limit / 출력 바이트 한도
+     * @param image optional image layout / 선택 이미지 배치
      * @return decoded bytes / 디코딩한 바이트
      * @throws IOException on an unsupported filter or invalid input / 미지원 필터 또는 잘못된 입력 시
      */
-    private static byte[] decodeOne(Source source, String name, PdfObject parameters, int limit) throws IOException {
+    private static byte[] decodeOne(Source source, String name, PdfObject parameters, int limit, PdfImage image) throws IOException {
         boolean lzw = "LZWDecode".equals(name) || "LZW".equals(name);
         if (lzw || "FlateDecode".equals(name) || "Fl".equals(name)) {
             PdfPredictor predictor = PdfPredictor.read(parameters);
@@ -247,6 +267,10 @@ final class PdfFilters {
         }
         if ("RunLengthDecode".equals(name) || "RL".equals(name)) {
             return runLength(source, limit);
+        }
+        if (image != null && ("DCTDecode".equals(name) || "DCT".equals(name))) {
+            checkSize(image.dataLength, limit);
+            return PdfJpeg.decode(source, parameters, image);
         }
         throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF filter: " + name);
     }

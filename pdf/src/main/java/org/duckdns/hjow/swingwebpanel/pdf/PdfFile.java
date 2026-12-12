@@ -265,6 +265,16 @@ final class PdfFile implements Closeable {
         return decodedStream(object, maximumBytes, Collections.<Integer>emptySet());
     }
 
+    /** Reads an image through its filters using its validated sample layout. / 검증한 샘플 배치를 사용해 이미지 필터를 적용한다.
+     * @param object parsed indirect image stream / 해석한 간접 이미지 스트림
+     * @param image validated layout and output size / 검증한 배치와 출력 크기
+     * @return decoded stream bytes / 디코딩한 스트림 바이트
+     * @throws IOException on invalid image data or input failure / 이미지 데이터 또는 입력 오류 시
+     */
+    byte[] decodedImage(Indirect object, PdfImage image) throws IOException {
+        return decodeStream(object, image.dataLength, Collections.<Integer>emptySet(), image);
+    }
+
     /** Reads a filtered stream while protecting indirect filter metadata from reference cycles. / 간접 필터 메타데이터의 순환을 검사하며 스트림을 읽는다.
      * @param object parsed indirect stream / 해석한 간접 스트림 객체
      * @param maximumBytes maximum decoded bytes / 디코딩 바이트 수의 상한
@@ -273,13 +283,25 @@ final class PdfFile implements Closeable {
      * @throws IOException on malformed metadata, filter data or input / 잘못된 메타데이터·필터 데이터·입력 오류 시
      */
     private byte[] decodedStream(Indirect object, int maximumBytes, Set<Integer> visited) throws IOException {
+        return decodeStream(object, maximumBytes, visited, null);
+    }
+
+    /** Resolves stream filter metadata, including the optional image codec context. / 선택 이미지 코덱 정보를 포함해 스트림 필터 메타데이터를 해석한다.
+     * @param object parsed indirect stream / 해석한 간접 스트림
+     * @param maximumBytes maximum decoded bytes / 디코딩 바이트 수 상한
+     * @param visited current reference chain / 현재 참조 연쇄
+     * @param image optional image layout / 선택 이미지 배치
+     * @return decoded stream bytes / 디코딩한 스트림 바이트
+     * @throws IOException on malformed metadata, filter data or input / 메타데이터·필터 데이터·입력 오류 시
+     */
+    private byte[] decodeStream(Indirect object, int maximumBytes, Set<Integer> visited, PdfImage image) throws IOException {
         if (object.streamOffset < 0) {
             throw new PdfException(PdfException.Kind.INVALID_FORMAT, "PDF object has no stream");
         }
         PdfObject filter = resolve(object.value.entries().get("Filter"), new HashSet<Integer>(visited));
         PdfObject parameters = resolve(object.value.entries().get("DecodeParms"), new HashSet<Integer>(visited));
         PdfSecurity handler = requiresDecryption(object) ? security : null;
-        return PdfFilters.decode(encodedStream(object), filter, parameters, maximumBytes, handler, object.reference, object.typeName());
+        return PdfFilters.decode(encodedStream(object), filter, parameters, maximumBytes, handler, object.reference, object.typeName(), image);
     }
 
     /** Reads an indirect object with the current reference chain. / 현재 참조 연쇄를 이어 간접 객체를 읽는다.

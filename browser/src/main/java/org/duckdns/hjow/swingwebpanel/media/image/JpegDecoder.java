@@ -226,7 +226,15 @@ public final class JpegDecoder implements ImageDecoder {
      * @return true for a JPEG signature / JPEG 시그니처이면 true
      */
     public boolean accepts(byte[] head) {
-        return head != null && head.length >= 3 && (head[0] & 0xFF) == 0xFF && (head[1] & 0xFF) == 0xD8 && (head[2] & 0xFF) == 0xFF;
+        return hasSignature(head);
+    }
+
+    /** Tests the JPEG signature before reading frame parameters. / 프레임 매개변수를 읽기 전에 JPEG 시그니처를 검사한다.
+     * @param bytes source bytes / 원본 바이트
+     * @return true when a JPEG start marker is present / JPEG 시작 표식이 있으면 true
+     */
+    private static boolean hasSignature(byte[] bytes) {
+        return bytes != null && bytes.length >= 3 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF;
     }
 
     /**
@@ -266,14 +274,11 @@ public final class JpegDecoder implements ImageDecoder {
         if (d.length > limits.getMaxBytes()) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG data is too large");
         }
-        Info info = readInfo(d);
+        Info info = readInfo(d, false);
         // 크기를 확인한 뒤에야 ImageIO 에게 디코딩을 시킬 수 있다.
         limits.checkImageSize(info.width, info.height);
         PixelOps.checkCancelled();
-        Raster raster = readRaster(info.withoutIcc(d));
-        if (raster.getWidth() != info.width || raster.getHeight() != info.height || raster.getNumBands() != info.components) {
-            throw new MediaException(MediaException.Kind.CORRUPT, "the decoded JPEG does not match its header");
-        }
+        Raster raster = readSamples(d, info);
         int w = info.width;
         int h = info.height;
         int[] argb = new int[w * h];
@@ -289,6 +294,109 @@ public final class JpegDecoder implements ImageDecoder {
         int[] size = new int[2];
         int[] oriented = PixelOps.orient(argb, w, h, info.orientation, size);
         return new DecodedImage(size[0], size[1], oriented, info.orientation);
+    }
+
+    /** Decodes JPEG samples for an embedding format that declares its own colour space and orientation. / 색 공간과 방향을 직접 선언하는 내장 형식에 JPEG 샘플을 제공한다.
+     * @param data complete JPEG member / 완성한 JPEG 멤버
+     * @param width expected frame width / 기대 프레임 너비
+     * @param height expected frame height / 기대 프레임 높이
+     * @param components expected number of interleaved components / 기대 교차 성분 수
+     * @param transform YCC conversion flag, or -1 for the embedding default / YCC 변환 플래그 또는 내장 형식 기본값이면 -1
+     * @return frame samples in component order before the caller's Decode mapping / 호출자의 Decode 매핑 전 성분 순서의 프레임 샘플
+     * @throws MediaException on size mismatch, invalid JPEG data or interrupted decoding / 치수 불일치·JPEG 데이터 오류 또는 해석 중단 시
+     */
+    public static byte[] decodeComponents(byte[] data, int width, int height, int components, int transform) throws MediaException {
+        try {
+            if (!hasSignature(data)) {
+                throw new MediaException(MediaException.Kind.CORRUPT, "not a JPEG file");
+            }
+            Info info = readInfo(data, true);
+            if (info.width != width || info.height != height || info.components != components) {
+                throw new MediaException(MediaException.Kind.CORRUPT, "embedded JPEG frame does not match image dimensions or components");
+            }
+            long size = (long) width * height * components;
+            if (size > Math.min(Integer.MAX_VALUE, Runtime.getRuntime().maxMemory() / 8)) {
+                throw new MediaException(MediaException.Kind.TOO_LARGE, "embedded JPEG samples exceed their byte budget");
+            }
+            int conversion = embeddedConversion(info, transform);
+            PixelOps.checkCancelled();
+            Raster raster = readSamples(data, info);
+            return interleaved(raster, info, conversion, (int) size);
+        } catch (RuntimeException e) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "damaged embedded JPEG data", e);
+        } catch (OutOfMemoryError e) {
+            throw new MediaException(MediaException.Kind.TOO_LARGE, "not enough memory to decode the embedded JPEG image");
+        }
+    }
+
+    /** Chooses component conversion using APP14 before the embedding format's parameters. / APP14를 내장 형식 매개변수보다 우선해 성분 변환을 고른다.
+     * @param info parsed JPEG frame metadata / 해석한 JPEG 프레임 메타데이터
+     * @param transform requested transformation or -1 for the embedding default / 요청한 변환 또는 내장 형식 기본값이면 -1
+     * @return zero for raw channels, one for YCC, two for YCCK / 원본 채널은 0, YCC는 1, YCCK는 2
+     * @throws MediaException if marker and component count disagree / 표식과 성분 수가 맞지 않을 때
+     */
+    private static int embeddedConversion(Info info, int transform) throws MediaException {
+        if (info.components <= 2) {
+            return 0;
+        }
+        int expected = info.components == 3 ? 1 : 2;
+        if (info.adobeTransform >= 0) {
+            if (info.adobeTransform != 0 && info.adobeTransform != expected) {
+                throw new MediaException(MediaException.Kind.CORRUPT, "embedded JPEG Adobe transform does not match its components");
+            }
+            return info.adobeTransform;
+        }
+        if (transform < -1 || transform > 1) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "invalid embedded JPEG ColorTransform");
+        }
+        return (transform == 1 || (transform == -1 && info.components == 3)) ? expected : 0;
+    }
+
+    /** Checks the decoded raster against the JPEG frame header shared by both output paths. / 두 출력 경로에서 공유하는 JPEG 프레임 머리부와 디코딩 이미지를 대조한다.
+     * @param data complete JPEG member / 완성한 JPEG 멤버
+     * @param info parsed JPEG frame metadata / 해석한 JPEG 프레임 메타데이터
+     * @return raw component raster / 원본 성분 이미지
+     * @throws MediaException when decoding fails or returns inconsistent dimensions / 디코딩에 실패하거나 치수가 일치하지 않을 때
+     */
+    private static Raster readSamples(byte[] data, Info info) throws MediaException {
+        Raster raster = readRaster(info.withoutIcc(data));
+        if (raster.getWidth() != info.width || raster.getHeight() != info.height || raster.getNumBands() != info.components) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "the decoded JPEG does not match its header");
+        }
+        return raster;
+    }
+
+    /** Extracts frame channels for the caller to apply its colour and orientation. / 호출자가 색과 방향을 적용할 수 있도록 프레임 채널을 추출한다.
+     * @param raster raw component samples / 원본 성분 샘플
+     * @param info frame size and layout / 프레임 크기와 배치
+     * @param conversion component conversion selected for the embedding format / 내장 형식에 맞춰 고른 성분 변환
+     * @param size validated complete sample length / 검증한 전체 샘플 길이
+     * @return byte-valued interleaved samples / 교차 배치한 바이트 샘플
+     * @throws MediaException if cancelled / 중단 시
+     */
+    private static byte[] interleaved(Raster raster, Info info, int conversion, int size) throws MediaException {
+        byte[] samples = new byte[size];
+        int[] row = new int[info.width * info.components];
+        // 원본 샘플 행을 읽고 내장 형식이 선언한 색 공간에서 사용할 값으로 바꾼다.
+        for (int y = 0; y < info.height; y++) {
+            PixelOps.checkCancelled();
+            raster.getPixels(0, y, info.width, 1, row);
+            if (conversion != 0) {
+                // YCC 또는 YCCK의 처음 세 채널만 변환하고 K는 원본 그대로 보관한다.
+                for (int i = 0; i < row.length; i += info.components) {
+                    int color = yccToRgb(row[i], row[i + 1], row[i + 2]);
+                    int polarity = conversion == 2 ? 255 : 0;
+                    row[i] = (color >>> 16 & 255) ^ polarity;
+                    row[i + 1] = (color >>> 8 & 255) ^ polarity;
+                    row[i + 2] = (color & 255) ^ polarity;
+                }
+            }
+            // 색 모델에 맡기지 않고 행의 바이트 값을 성분 순서대로 그대로 복사한다.
+            for (int i = 0; i < row.length; i++) {
+                samples[y * row.length + i] = (byte) row[i];
+            }
+        }
+        return samples;
     }
 
     /**
@@ -332,10 +440,11 @@ public final class JpegDecoder implements ImageDecoder {
      * 첫 스캔까지의 마커 세그먼트를 읽는다.
      *
      * @param d file data / 파일 데이터
+     * @param embedded whether the caller can use two component frames / 호출자가 성분 두 개의 프레임을 쓸 수 있는지 여부
      * @return the collected information / 모은 정보
      * @throws MediaException CORRUPT for a broken structure, UNSUPPORTED_FORMAT for processes that are not supported / 구조가 깨졌으면 CORRUPT, 지원하지 않는 방식이면 UNSUPPORTED_FORMAT
      */
-    private static Info readInfo(byte[] d) throws MediaException {
+    private static Info readInfo(byte[] d, boolean embedded) throws MediaException {
         Info info = new Info();
         boolean sawFrame = false;
         int pos = 2;
@@ -368,7 +477,7 @@ public final class JpegDecoder implements ImageDecoder {
                     throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "unsupported JPEG process (marker " + Integer.toHexString(m) + ")");
                 }
                 if (!sawFrame) {
-                    readFrame(d, seg, segLen, info);
+                    readFrame(d, seg, segLen, info, embedded);
                     sawFrame = true;
                 }
             } else if (m == 0xE0 && segLen >= 5 && d[seg] == 'J' && d[seg + 1] == 'F' && d[seg + 2] == 'I' && d[seg + 3] == 'F') {
@@ -426,9 +535,10 @@ public final class JpegDecoder implements ImageDecoder {
      * @param seg  start of the segment data / 세그먼트 데이터의 시작
      * @param len  length of the segment data / 세그먼트 데이터의 길이
      * @param info receives the values / 값을 받는다
+     * @param embedded whether the caller can use two component frames / 호출자가 성분 두 개의 프레임을 쓸 수 있는지 여부
      * @throws MediaException CORRUPT or UNSUPPORTED_FORMAT / CORRUPT 또는 UNSUPPORTED_FORMAT
      */
-    private static void readFrame(byte[] d, int seg, int len, Info info) throws MediaException {
+    private static void readFrame(byte[] d, int seg, int len, Info info, boolean embedded) throws MediaException {
         if (len < 6) {
             throw new MediaException(MediaException.Kind.CORRUPT, "JPEG frame header is too short");
         }
@@ -442,7 +552,7 @@ public final class JpegDecoder implements ImageDecoder {
         if (info.width == 0 || info.height == 0) {
             throw new MediaException(MediaException.Kind.CORRUPT, "invalid JPEG size");
         }
-        if (info.components != 1 && info.components != 3 && info.components != 4) {
+        if (info.components != 1 && info.components != 3 && info.components != 4 && !(embedded && info.components == 2)) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "unsupported JPEG component count " + info.components);
         }
         if (len < 6 + 3 * info.components) {
