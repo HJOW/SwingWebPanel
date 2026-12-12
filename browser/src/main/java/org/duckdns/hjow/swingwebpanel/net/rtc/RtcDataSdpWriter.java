@@ -60,12 +60,12 @@ public final class RtcDataSdpWriter {
         if (sessionId < 0 || sctpPort < 1 || sctpPort > 65535 || maxMessageSize < 0) {
             throw new IllegalArgumentException("Invalid local data channel parameters");
         }
-        if (!RtcDataSdp.validTlsId(tlsId)) {
+        if (!RtcSdpTransport.validTlsId(tlsId)) {
             throw new IllegalArgumentException("Invalid DTLS connection identifier");
         }
         this.sessionId = sessionId;
-        this.usernameFragment = RtcDataSdp.iceText(usernameFragment, 4, "ice-ufrag");
-        this.password = RtcDataSdp.iceText(password, 22, "ice-pwd");
+        this.usernameFragment = RtcSdpTransport.iceText(usernameFragment, 4, "ice-ufrag");
+        this.password = RtcSdpTransport.iceText(password, 22, "ice-pwd");
         this.fingerprint = formatFingerprint(fingerprint);
         this.tlsId = tlsId;
         this.sctpPort = sctpPort;
@@ -128,6 +128,17 @@ public final class RtcDataSdpWriter {
      * @param setup SDP DTLS role / SDP DTLS 역할 */
     private void appendAccepted(StringBuilder builder, String mid, String setup) {
         line(builder, "m=application 9 " + RtcDataSdp.UDP_PROFILE + " " + RtcDataSdp.DATA_FORMAT);
+        appendTransport(builder, mid, setup);
+        line(builder, "a=sctp-port:" + sctpPort);
+        line(builder, "a=max-message-size:" + maxMessageSize);
+        appendCandidates(builder);
+    }
+
+    /** Writes the local transport attributes common to application and media sections. / 앱과 미디어 섹션의 공통 로컬 전송 속성을 쓴다.
+     * @param builder SDP being generated / 생성 중인 SDP
+     * @param mid media section identifier / 미디어 섹션 식별자
+     * @param setup SDP DTLS role / SDP DTLS 역할 */
+    private void appendTransport(StringBuilder builder, String mid, String setup) {
         line(builder, "c=" + DEFAULT_ADDRESS);
         line(builder, "a=mid:" + mid);
         line(builder, "a=ice-ufrag:" + usernameFragment);
@@ -135,8 +146,11 @@ public final class RtcDataSdpWriter {
         line(builder, "a=fingerprint:sha-256 " + fingerprint);
         line(builder, "a=setup:" + setup);
         line(builder, "a=tls-id:" + tlsId);
-        line(builder, "a=sctp-port:" + sctpPort);
-        line(builder, "a=max-message-size:" + maxMessageSize);
+    }
+
+    /** Appends the ICE candidate snapshot at the end of its section. / 섹션의 끝에 ICE 후보 스냅샷을 넣는다.
+     * @param builder SDP being generated / 생성 중인 SDP */
+    private void appendCandidates(StringBuilder builder) {
         for (IceCandidate candidate : candidates) { // 이미 수집한 후보를 SDP에 넣고 이후 Trickle 후보와 구분한다.
             line(builder, "a=" + candidate.getText());
         }
@@ -186,7 +200,7 @@ public final class RtcDataSdpWriter {
      * @param bytes SHA-256 digest / SHA-256 다이제스트
      * @return colon-delimited octets / 콜론으로 구분한 바이트 */
     private static String formatFingerprint(byte[] bytes) {
-        if (bytes == null || bytes.length != RtcDataSdp.FINGERPRINT_LENGTH) {
+        if (bytes == null || bytes.length != RtcSdpTransport.FINGERPRINT_LENGTH) {
             throw new IllegalArgumentException("Invalid SHA-256 fingerprint");
         }
         StringBuilder builder = new StringBuilder(bytes.length * 3 - 1);

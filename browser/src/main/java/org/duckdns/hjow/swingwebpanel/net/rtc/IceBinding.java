@@ -146,7 +146,7 @@ final class IceBinding {
             return null;
         }
         try {
-            RtcDataSdp.iceText(fragment, 4, "request username fragment");
+            RtcSdpTransport.iceText(fragment, 4, "request username fragment");
         } catch (IllegalArgumentException e) {
             return null;
         }

@@ -23,8 +23,8 @@ public final class IceCredentials {
      * @param usernameFragment ICE ufrag / ICE 사용자 이름 조각
      * @param password ICE password / ICE 비밀번호 */
     public IceCredentials(String usernameFragment, String password) {
-        this.usernameFragment = RtcDataSdp.iceText(usernameFragment, 4, "ice-ufrag");
-        this.password = RtcDataSdp.iceText(password, 22, "ice-pwd");
+        this.usernameFragment = RtcSdpTransport.iceText(usernameFragment, 4, "ice-ufrag");
+        this.password = RtcSdpTransport.iceText(password, 22, "ice-pwd");
     }
 
     /** Generates unpredictable credentials for new negotiation. / 새 협상을 위해 예측하기 어려운 인증 정보를 생성한다.

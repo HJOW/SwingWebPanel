@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-b3-c2-a 공통 ICE·DTLS SDP 전송 설정 (2026-12-12) ===
+현재 작업 번호: P55-04-b3-c2-a 완료.
+완료한 내용: 섹션별 ICE 인증 정보·후보와 DTLS 역할·지문 읽기, 로컬 전송·후보 속성 쓰기를 미디어 형식과 분리했다.
+변경 파일: RtcSdpTransport, RtcDataSdp, RtcDataSdpWriter, IceBinding, IceCandidate, IceCredentials, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45에서 SDP와 ICE·DTLS 선택 경로 회귀 17건 통과(build/p55-jre6/sdp-common-transport.log), 변경 Java 6개 sourcecheck 통과. d89df9bb의 mvn -B -o verify는 5,579건 통과·실패 0·건너뜀 4건이다(build/p55-jre6/verify-srtp-rtp.log). 건너뛴 항목은 Java Sound 믹서 2건과 선택 TLS 모듈 연동 2건이다. 선택 TLS 연동은 모듈 클래스패스로 별도 통과했다.
+미해결 사항: 로컬 영상 제안과 응답 및 실제 UDP 경로 선택, 공개 WebRTC와 표시.
+다음 작업 번호: P55-04-b3-c2-b 및 P55-03-d.
+
 === P55-04-b3-c1 VP8 SDP 영상·피드백 속성 (2026-12-12) ===
 현재 작업 번호: P55-04-b3-c1 완료.
 완료한 내용: VP8 90kHz 매핑과 활성 영상 섹션, 방향, RTCP 다중화·PLI·축소 크기와 선택 SSRC를 읽는다. 제공한 매핑과 응답 방향을 교차 검사한다.

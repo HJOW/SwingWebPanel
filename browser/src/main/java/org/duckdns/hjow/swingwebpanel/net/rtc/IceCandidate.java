@@ -43,7 +43,7 @@ public final class IceCandidate {
         if (parts.length < 8 || (parts.length & 1) != 0 || !"typ".equals(parts[6])) {
             throw new IllegalArgumentException("Invalid ICE candidate fields");
         }
-        foundation = RtcDataSdp.iceText(parts[0], 1, "candidate foundation");
+        foundation = RtcSdpTransport.iceText(parts[0], 1, "candidate foundation");
         if (foundation.length() > 32) {
             throw new IllegalArgumentException("The ICE candidate foundation exceeds 32 characters");
         }

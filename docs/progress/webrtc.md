@@ -202,3 +202,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-04-b3-c1 VP8 SDP 페이로드·방향·피드백
 
 `RtcVp8Sdp`는 RTCP를 다중화하는 독립 활성 영상 섹션에서 VP8 90kHz 매핑, 송수신 방향, PLI 및 축소 크기 RTCP를 읽는다. FID의 첫 SSRC를 기본 출처로 해석하며 SSRC를 알리지 않은 설명도 읽는다. 제안한 페이로드와 미디어 위치·MID·방향·피드백을 응답과 비교한다. Java 6u45에서 미지원·거절·비활성 섹션과 잘못된 매핑을 포함한 SDP 시험 8건이 통과했다. [JSEP RFC 9429 §5.2–5.3](https://www.rfc-editor.org/rfc/rfc9429#section-5.2), [RTCP 다중화 RFC 5761 §5.1](https://www.rfc-editor.org/rfc/rfc5761#section-5.1) (2026-12-12 조회)
+
+## P55-04-b3-c2-a 공통 ICE·DTLS SDP 전송 매개변수
+
+`RtcSdpTransport`는 ICE 인증 정보와 후보, DTLS 역할·지문을 미디어 형식과 독립적으로 읽는다. 로컬 작성기도 전송 속성과 후보를 공통으로 쓴다. 데이터 SDP의 SCTP 속성과 공개 조회, 거절 섹션 처리와 실제 인증 경로를 포함해 Java 6u45 회귀 시험 17건이 통과했다.
