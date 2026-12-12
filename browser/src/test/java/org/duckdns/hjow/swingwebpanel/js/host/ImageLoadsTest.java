@@ -227,6 +227,25 @@ public class ImageLoadsTest {
         Check.equal("http://example.test/dir/wide.png", f.scripts.evaluate("document.getElementById('c').currentSrc", "t"), "currentSrc follows");
     }
 
+    /** Verifies natural dimensions when a selected URL is reused at a new density. / 선택한 URL을 새 밀도로 재사용할 때 자연 치수를 확인한다. */
+    public void testSameSourceDensityChangesNaturalDimensions() {
+        FakeImages images = new FakeImages();
+        PageFixture f = fixture(images);
+        f.start("http://example.test/dir/page.html", "<img id=i srcset='same.png 400w' sizes='400px'>");
+        f.scripts.evaluate("var image=document.getElementById('i'); image.sizes='200px';", "t");
+        Check.equal(1, images.urls.size(), "a density change does not restart the pending request for the same URL");
+        images.ok(0, 400, 240);
+        drain(f);
+        Check.equal("200,120", f.scripts.evaluate("[image.naturalWidth,image.naturalHeight].join(',')", "t"), "latest density applies at completion");
+        Check.equal("100,60", f.scripts.evaluate("image.sizes='100px'; [image.naturalWidth,image.naturalHeight].join(',')", "t"),
+                "a loaded image uses the new density immediately");
+        Check.equal(1, images.urls.size(), "the same decoded pixels are reused");
+        f.scripts.evaluate("image.srcset='failed.png 400w';", "t");
+        images.fail(1);
+        drain(f);
+        Check.equal("0,0", f.scripts.evaluate("[image.naturalWidth,image.naturalHeight].join(',')", "t"), "failed images have no natural size");
+    }
+
     /** Verifies that picture source edits select the final candidate and ignore stale responses. / picture 편집 뒤 최종 후보를 선택하고 이전 응답을 무시하는지 확인한다. */
     public void testPictureSourceInsertRemoveAndMove() {
         FakeImages images = new FakeImages();

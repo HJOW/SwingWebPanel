@@ -91,10 +91,10 @@ final class ImageLoads {
         boolean complete = true;
         /** True if the last request failed. / 마지막 요청이 실패했으면 true. */
         boolean broken;
-        /** The natural width in CSS px (pixels divided by the density). / 자연 너비(CSS px, 픽셀을 밀도로 나눈 값). */
-        int width;
-        /** The natural height in CSS px. / 자연 높이(CSS px). */
-        int height;
+        /** The last decoded width in image pixels. / 마지막으로 디코딩한 이미지 픽셀 너비. */
+        int pixelWidth;
+        /** The last decoded height in image pixels. / 마지막으로 디코딩한 이미지 픽셀 높이. */
+        int pixelHeight;
         /** True while this image delays the window load event. / 이 이미지가 window load 이벤트를 늦추고 있으면 true. */
         boolean delaying;
     }
@@ -313,8 +313,8 @@ final class ImageLoads {
         s.pending = source != null;
         s.complete = false;
         s.broken = false;
-        s.width = 0;
-        s.height = 0;
+        s.pixelWidth = 0;
+        s.pixelHeight = 0;
         if (source == null) {
             // 이미지 서비스가 없는 호스트는 로드하지 않는다(완료되지 않은 채로 남는다).
             return;
@@ -381,8 +381,8 @@ final class ImageLoads {
         s.pending = false;
         s.complete = true;
         s.broken = false;
-        s.width = 0;
-        s.height = 0;
+        s.pixelWidth = 0;
+        s.pixelHeight = 0;
         if (s.delaying) {
             s.delaying = false;
             delaying--;
@@ -417,14 +417,8 @@ final class ImageLoads {
         s.complete = true;
         boolean ok = task.error == null;
         s.broken = !ok;
-        if (ok) {
-            double density = s.density <= 0 ? 1 : s.density;
-            s.width = (int) Math.round(task.width / density);
-            s.height = (int) Math.round(task.height / density);
-        } else {
-            s.width = 0;
-            s.height = 0;
-        }
+        s.pixelWidth = ok ? task.width : 0;
+        s.pixelHeight = ok ? task.height : 0;
         page.fireImageEvent(task.image, ok ? "load" : "error");
         if (s.version == task.version && s.delaying) { // 이벤트 처리기가 새 이미지를 요청하면 그 결과가 load를 풀어 준다.
             s.delaying = false;
@@ -460,7 +454,7 @@ final class ImageLoads {
      */
     int naturalWidth(Element img) {
         State s = states.get(img);
-        return s == null || !s.complete || s.broken ? 0 : s.width;
+        return s == null || !s.complete || s.broken ? 0 : cssPixels(s.pixelWidth, s.density);
     }
 
     /**
@@ -473,7 +467,15 @@ final class ImageLoads {
      */
     int naturalHeight(Element img) {
         State s = states.get(img);
-        return s == null || !s.complete || s.broken ? 0 : s.height;
+        return s == null || !s.complete || s.broken ? 0 : cssPixels(s.pixelHeight, s.density);
+    }
+
+    /** Converts decoded pixels using the currently selected density. / 현재 선택한 밀도로 디코딩한 픽셀을 환산한다.
+     * @param pixels the decoded size / 디코딩한 치수
+     * @param density image pixels per CSS pixel / CSS 픽셀당 이미지 픽셀
+     * @return size in CSS pixels / CSS 픽셀 치수 */
+    private static int cssPixels(int pixels, double density) {
+        return (int) Math.round(pixels / (density <= 0 ? 1 : density));
     }
 
     /**
