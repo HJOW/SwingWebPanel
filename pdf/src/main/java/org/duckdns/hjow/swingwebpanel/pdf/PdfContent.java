@@ -1,0 +1,194 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Collections;
+import java.util.List;
+
+/** Dispatches operators from decoded page and form content with shared work limits. / 해제한 쪽·폼 콘텐츠의 연산자를 공용 작업 한도 안에서 전달한다. */
+final class PdfContent {
+
+    /** Receives the next content operator and its direct operands. / 다음 콘텐츠 연산자와 직접 피연산자를 받는다. */
+    interface Operator {
+        /** Processes one operator synchronously. The operand list is valid until this call returns. / 연산자 하나를 동기 처리한다. 피연산자 목록은 반환 시점까지만 사용한다.
+         * @param name operator token text / 연산자 토큰 텍스트
+         * @param operands values in source order / 소스 순서의 피연산자
+         * @param offset decoded stream offset of the operator / 해제한 스트림 안에서 연산자의 위치
+         * @throws IOException on unsupported or malformed content / 미지원 또는 잘못된 콘텐츠 시
+         */
+        void apply(String name, List<PdfObject> operands, long offset) throws IOException;
+    }
+
+    /** Maximum number of operators dispatched for a page and its forms. / 쪽과 폼에서 처리할 수 있는 최대 연산자 수. */
+    private static final int MAX_OPERATORS = 250000;
+    /** Maximum number of operands preceding a single operator. / 연산자 앞에 놓을 수 있는 최대 피연산자 수. */
+    private static final int MAX_OPERANDS = 256;
+    /** Maximum number of streams and array nodes per page operation. / 쪽 작업에서 읽을 스트림과 배열 노드의 최대 수. */
+    private static final int MAX_STREAMS = 4096;
+    /** Maximum recursion for resolving content arrays and reference chains. / 콘텐츠 배열과 참조 연쇄 해석의 최대 재귀 깊이. */
+    private static final int MAX_DEPTH = 32;
+
+    /** File owning the indirect streams and their filter settings. / 간접 스트림과 필터 설정을 가진 파일. */
+    private final PdfFile file;
+    /** Remaining decoded byte work budget across all sections. / 전체 구역의 남은 디코딩 작업 바이트 수. */
+    private int bytesLeft = PdfFilters.outputLimit() * 4;
+    /** Remaining page and form operator calls. / 남은 쪽·폼 연산자 호출 횟수. */
+    private int operatorsLeft = MAX_OPERATORS;
+    /** Remaining stream and array nodes. / 남은 스트림·배열 노드 수. */
+    private int streamsLeft = MAX_STREAMS;
+
+    /** Starts a new per-page content work budget. / 쪽 콘텐츠 하나의 작업 한도를 만든다.
+     * @param file source document / 원본 문서
+     */
+    PdfContent(PdfFile file) {
+        this.file = file;
+    }
+
+    /** Reads the page Contents value in stream order. / 쪽 Contents 값을 스트림 순서대로 읽는다.
+     * @param contents stream reference or array of streams / 스트림 참조 또는 스트림 배열
+     * @param target operator consumer / 연산자 수신자
+     * @throws IOException on malformed content, cancellation or budget exhaustion / 콘텐츠 형식·중단·작업 한도 오류 시
+     */
+    void page(PdfObject contents, Operator target) throws IOException {
+        Reader reader = new Reader(target);
+        reader.visit(contents, 0);
+        reader.finish();
+    }
+
+    /** Reads one series of content streams as concatenated tokens. / 콘텐츠 스트림 여러 개의 토큰을 연결하여 읽는다. */
+    private final class Reader {
+        /** Callback receiving complete operators. / 완성된 연산자를 받을 콜백. */
+        private final Operator target;
+        /** Unconsumed operands, preserved across stream entries of a page. / 한 쪽의 스트림 항목 사이에서 보관하는 미사용 피연산자. */
+        private final List<PdfObject> pending = new ArrayList<PdfObject>();
+        /** Estimated bytes retained by operands for the current operation. / 현재 연산자의 피연산자가 보관한 것으로 추정한 바이트 수. */
+        private long operandBytes;
+        /** Transient read-only operand view passed to the callback. / 콜백에 잠시 넘기는 읽기 전용 피연산자 뷰. */
+        private final List<PdfObject> operands = Collections.unmodifiableList(pending);
+        /** Indirect references on the current content array path. / 현재 콘텐츠 배열 경로의 간접 참조. */
+        private final BitSet active = new BitSet();
+
+        /** Creates a reader for one sequence of streams. / 스트림 연속 구간 하나의 해석기를 만든다.
+         * @param target operator consumer / 연산자 수신자
+         */
+        Reader(Operator target) {
+            this.target = target;
+        }
+
+        /** Follows stream references and array entries in document order. / 문서 순서대로 스트림 참조와 배열 항목을 따른다.
+         * @param value stream reference or array / 스트림 참조 또는 배열
+         * @param depth current path length / 현재 경로 길이
+         * @throws IOException on invalid references, cancellation or budget exhaustion / 잘못된 참조·중단·작업 한도 오류 시
+         */
+        void visit(PdfObject value, int depth) throws IOException {
+            PdfInput.checkInterrupted();
+            if (depth == MAX_DEPTH || --streamsLeft < 0) {
+                throw PdfLexer.limit("PDF content stream traversal exceeds its budget", 0);
+            }
+            if (PdfCatalog.missing(value)) {
+                return;
+            }
+            if (value.type == PdfObject.Type.REFERENCE) {
+                PdfObject.Reference reference = value.reference();
+                if (active.get(reference.number)) {
+                    throw PdfLexer.error("Cyclic PDF page content reference", 0);
+                }
+                active.set(reference.number);
+                try {
+                    PdfFile.Indirect object = file.object(reference);
+                    if (object == null) {
+                        throw PdfLexer.error("Missing PDF page content stream", 0);
+                    }
+                    if (object.streamOffset >= 0) {
+                        consume(object);
+                    } else {
+                        visit(object.value, depth + 1);
+                    }
+                } finally {
+                    active.clear(reference.number);
+                }
+            } else if (value.type == PdfObject.Type.ARRAY) {
+                // 배열 순서대로 이어받으므로 앞 스트림의 피연산자를 다음 스트림 연산자가 사용할 수 있다.
+                for (PdfObject item : value.items()) {
+                    visit(item, depth + 1);
+                }
+            } else {
+                throw PdfLexer.error("Expected a stream or array for PDF page Contents", 0);
+            }
+        }
+
+        /** Decodes a stream and delivers its operators in source order. / 스트림을 해제하고 원래 순서대로 연산자를 전달한다.
+         * @param object indirect stream object / 간접 스트림 객체
+         * @throws IOException on malformed or oversized content / 콘텐츠 형식 오류 또는 한도 초과 시
+         */
+        private void consume(PdfFile.Indirect object) throws IOException {
+            byte[] bytes = file.decodedStream(object, bytesLeft);
+            bytesLeft -= bytes.length;
+            PdfInput input = new PdfInput(bytes);
+            try {
+                PdfLexer lexer = new PdfLexer(input, 0, bytes.length);
+                PdfObjectReader values = new PdfObjectReader(lexer, false);
+                // 키워드가 직접 값인지 콘텐츠 연산자인지 구분한다.
+                while (true) {
+                    PdfLexer.Token token = lexer.next();
+                    if (token.type == PdfLexer.Type.END) {
+                        return;
+                    }
+                    if (token.type == PdfLexer.Type.WORD && !isLiteral(token.text)) {
+                        operator(token);
+                    } else {
+                        if (pending.size() == MAX_OPERANDS) {
+                            throw PdfLexer.limit("Too many operands for PDF content operator", token.offset);
+                        }
+                        PdfObject value = values.read(token);
+                        operandBytes += value.retainedBytes() + 8;
+                        if (operandBytes > PdfFilters.outputLimit()) {
+                            throw PdfLexer.limit("PDF content operands exceed their memory budget", token.offset);
+                        }
+                        pending.add(value);
+                    }
+                }
+            } finally {
+                input.close();
+            }
+        }
+
+        /** Delivers an operator and empties its operands. / 연산자를 전달하고 해당 피연산자를 비운다.
+         * @param token operator token / 연산자 토큰
+         * @throws IOException on invalid syntax or unavailable feature / 문법 오류 또는 미지원 기능 시
+         */
+        private void operator(PdfLexer.Token token) throws IOException {
+            if (--operatorsLeft < 0) {
+                throw PdfLexer.limit("PDF content operator limit exceeded", token.offset);
+            }
+            if ("BI".equals(token.text)) {
+                // 인라인 이미지의 바이너리 본문은 별도의 BI·ID·EI 처리에서 읽는다.
+                throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF inline image at byte " + token.offset);
+            }
+            if (token.text.length() == 1 && ")>{}".indexOf(token.text.charAt(0)) >= 0) {
+                throw PdfLexer.error("Unexpected delimiter in PDF content", token.offset);
+            }
+            target.apply(token.text, operands, token.offset);
+            pending.clear();
+            operandBytes = 0;
+        }
+
+        /** Confirms the final stream ended with a complete content operation. / 마지막 스트림이 완결된 콘텐츠 연산에서 끝났는지 확인한다.
+         * @throws PdfException when operands have no final operator / 피연산자의 마지막 연산자가 없을 때
+         */
+        void finish() throws PdfException {
+            if (!pending.isEmpty()) {
+                throw PdfLexer.error("Missing PDF content operator after operands", 0);
+            }
+        }
+    }
+
+    /** Distinguishes the three direct word values from content operator names. / 직접 단어 값 세 개와 콘텐츠 연산자 이름을 구분한다.
+     * @param word regular token / 일반 토큰
+     * @return true for a boolean or null direct value / 불리언 또는 널의 직접 값이면 true
+     */
+    private static boolean isLiteral(String word) {
+        return "true".equals(word) || "false".equals(word) || "null".equals(word);
+    }
+}

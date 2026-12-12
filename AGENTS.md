@@ -2395,7 +2395,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P61-04-e. Java 6에서 R2~R6 실제 문서와 64 MiB 힙의 제한·취소·오류 처리를 검증한다. 기준 규격 조항, 문서 검증 조건과 아직 실패하는 항목을 기록한다.
 - [ ] P61-05. 콘텐츠 스트림을 그린다.
   - [ ] P61-05-a. 해석기, 그래픽 상태, 경로·클립, 기본 색 공간, 폼 XObject, 선택적 콘텐츠.
-    - [ ] P61-05-a1. `PdfPageRenderer`와 `PdfContent`에서 여러 콘텐츠 스트림의 연산자·피연산자를 순서대로 읽고, CropBox·Rotate·UserUnit에 맞춰 제한된 Java2D 출력 영역을 구성한다. 잘린 콘텐츠, 회전 크기와 출력 예산을 JRE 6에서 검증한다.
+    - [x] P61-05-a1. `PdfPageRenderer`와 `PdfContent`에서 여러 콘텐츠 스트림의 연산자·피연산자를 순서대로 읽고, CropBox·Rotate·UserUnit에 맞춰 제한된 Java2D 출력 영역을 구성한다. 잘린 콘텐츠, 회전 크기와 출력 예산을 JRE 6에서 검증한다.
     - [ ] P61-05-a2. `PdfGraphics`에서 CTM·저장/복원·경로·채우기·획·클립과 DeviceGray/RGB/CMYK·그래픽 상태 리소스의 기본값을 구현한다. 회전과 경로 규칙이 다른 쪽의 내부·경계 화소를 대조한다.
     - [ ] P61-05-a3. `PdfGraphics`에서 Form XObject의 Matrix·BBox·Resources·그리기 상태와 참조 순환을 처리한다. 중첩 폼의 좌표·클립과 폼 종료 뒤의 상태를 검증한다.
     - [ ] P61-05-a4. `PdfOptionalContent`에서 문서 설정과 OCG·OCMD·가시성 식을 해석하고 표시 콘텐츠 및 Form XObject 그리기에 적용한다. 숨긴 경로, 중첩 표시와 잘못된 순환을 검증한다.

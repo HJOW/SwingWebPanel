@@ -1,0 +1,110 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+
+/** Sets up a bounded Java2D page raster in PDF user space. / PDF 사용자 공간을 사용하는 제한된 Java2D 쪽 이미지를 구성한다. */
+final class PdfPageRenderer {
+
+    /** Draws a single PDF page on a configured graphics target. / 설정된 그래픽 그리기 대상에 PDF 한 쪽을 그린다. */
+    interface Painter {
+        /** Paints the page and may read its operator stream synchronously. / 쪽을 그리고 필요하면 연산자 스트림을 동기로 읽는다.
+         * @param canvas graphics in PDF user space, owned by the renderer / 렌더러가 소유하는 PDF 사용자 공간 그래픽
+         * @param content content reader for this page / 쪽의 콘텐츠 해석기
+         * @param page page geometry and dictionary / 쪽 영역과 사전
+         * @throws IOException on decoding or render failure / 해석 또는 그리기 실패 시
+         */
+        void paint(Graphics2D canvas, PdfContent content, PdfCatalog.Page page) throws IOException;
+    }
+
+    /** Longest supported dimension of a single page raster. / 하나의 쪽 이미지에 지원하는 최대 변 길이. */
+    private static final int MAX_SIDE = 16384;
+    /** Absolute pixel budget of a single target raster. / 단일 출력 이미지의 절대 화소 예산. */
+    private static final long MAX_PIXELS = 4L * 1024 * 1024;
+
+    /** Open document supporting page data and stream reads. / 쪽 정보와 스트림을 읽을 열린 문서. */
+    private final PdfFile file;
+    /** Metadata already resolved from the page tree. / 쪽 트리에서 이미 해석한 메타데이터. */
+    private final PdfCatalog catalog;
+
+    /** Creates a renderer after loading the PDF page tree. / PDF 쪽 트리를 읽고 렌더러를 만든다.
+     * @param file open PDF document / 열린 PDF 문서
+     * @throws IOException if catalog or page tree loading fails / 카탈로그나 쪽 트리 읽기 실패 시
+     */
+    PdfPageRenderer(PdfFile file) throws IOException {
+        this.file = file;
+        this.catalog = new PdfCatalog(file);
+    }
+
+    /** Paints a page at the requested scale after accounting for crop, rotation and user units. / 표시 영역과 회전, 사용자 단위를 적용해 지정 배율로 쪽을 그린다.
+     * @param pageIndex zero-based page index / 0부터 시작하는 쪽 번호
+     * @param zoom positive finite output pixels per point / 양의 유한한 포인트당 출력 화소 수
+     * @param painter page drawing callback / 쪽 그리기 콜백
+     * @return opaque RGB page image / 불투명 RGB 쪽 이미지
+     * @throws IOException on cancellation, decoding failure or excessive raster size / 중단·해석 실패·이미지 크기 한도 초과 시
+     */
+    BufferedImage render(int pageIndex, double zoom, Painter painter) throws IOException {
+        PdfInput.checkInterrupted();
+        if (!(zoom > 0) || Double.isInfinite(zoom)) {
+            throw new IllegalArgumentException("PDF zoom must be positive and finite");
+        }
+        PdfCatalog.Page page = catalog.pages().get(pageIndex);
+        PdfCatalog.Box crop = page.cropBox;
+        double scale = zoom * page.userUnit;
+        double width = (crop.right - crop.left) * scale;
+        double height = (crop.top - crop.bottom) * scale;
+        boolean swapped = page.rotation == 90 || page.rotation == 270;
+        int rasterWidth = dimension(swapped ? height : width);
+        int rasterHeight = dimension(swapped ? width : height);
+        if ((long) rasterWidth * rasterHeight > Math.min(MAX_PIXELS, Runtime.getRuntime().maxMemory() / 16)) {
+            throw PdfLexer.limit("PDF page raster exceeds its pixel budget", 0);
+        }
+        BufferedImage image = new BufferedImage(rasterWidth, rasterHeight, BufferedImage.TYPE_INT_RGB);
+        Graphics2D canvas = image.createGraphics();
+        try {
+            canvas.setColor(Color.WHITE);
+            canvas.fillRect(0, 0, rasterWidth, rasterHeight);
+            canvas.setClip(0, 0, rasterWidth, rasterHeight);
+            canvas.transform(transform(crop, page.rotation, scale));
+            canvas.clip(new Rectangle2D.Double(crop.left, crop.bottom, crop.right - crop.left, crop.top - crop.bottom));
+            canvas.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            canvas.setColor(Color.BLACK);
+            painter.paint(canvas, new PdfContent(file), page);
+            return image;
+        } finally {
+            canvas.dispose();
+        }
+    }
+
+    /** Converts a positive page extent to an integer raster dimension before allocation. / 메모리를 할당하기 전에 양의 쪽 크기를 정수 이미지 크기로 바꾼다.
+     * @param size extent in pixels / 화소 단위의 크기
+     * @return bounded dimension rounded up / 올림한 제한 크기
+     * @throws PdfException if the dimension is empty or excessive / 비어 있거나 크기 한도 초과 시
+     */
+    private static int dimension(double size) throws PdfException {
+        if (!(size > 0) || size > MAX_SIDE) {
+            throw PdfLexer.limit("PDF page raster dimension exceeds its limit", 0);
+        }
+        return (int) Math.ceil(size);
+    }
+
+    /** Maps PDF's lower-left coordinates into the rotated raster's upper-left coordinates. / PDF 왼쪽 아래 원점의 좌표를 회전한 이미지의 왼쪽 위 원점에 대응시킨다.
+     * @param crop normalized visible PDF rectangle / 정규화한 PDF 표시 사각형
+     * @param rotation clockwise page rotation / 시계 방향 쪽 회전
+     * @param s device pixels per PDF user-space unit / PDF 사용자 공간 단위당 장치 화소 수
+     * @return initial device transform / 초기 장치 좌표 변환
+     */
+    private static AffineTransform transform(PdfCatalog.Box crop, int rotation, double s) {
+        switch (rotation) {
+            case 90: return new AffineTransform(0, s, s, 0, -s * crop.bottom, -s * crop.left);
+            case 180: return new AffineTransform(-s, 0, 0, s, s * crop.right, -s * crop.bottom);
+            case 270: return new AffineTransform(0, -s, -s, 0, s * crop.top, s * crop.right);
+            default: return new AffineTransform(s, 0, 0, -s, -s * crop.left, s * crop.top);
+        }
+    }
+}

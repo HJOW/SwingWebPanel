@@ -24,6 +24,8 @@ final class PdfObjectReader {
 
     /** Token cursor owned by the file or content reader. / 파일 또는 콘텐츠 해석기가 소유하는 토큰 커서. */
     private final PdfLexer lexer;
+    /** Whether this grammar accepts file-level indirect references. / 이 문법에서 파일 수준 간접 참조를 허용하는지 여부. */
+    private final boolean indirectReferences;
     /** First byte of the current value. / 현재 값의 첫 바이트. */
     private long begin;
     /** Number of values left in the current object's budget. / 현재 객체가 더 포함할 수 있는 값 개수. */
@@ -33,7 +35,16 @@ final class PdfObjectReader {
      * @param lexer character-level lexer / 바이트 단위 렉서
      */
     PdfObjectReader(PdfLexer lexer) {
+        this(lexer, true);
+    }
+
+    /** Creates a reader for file objects or the direct operands of a content stream. / 파일 객체 또는 콘텐츠 스트림의 직접 피연산자를 읽는 해석기를 만든다.
+     * @param lexer character-level lexer / 바이트 단위 렉서
+     * @param indirectReferences true when an integer may begin an indirect reference / 정수가 간접 참조의 시작이 될 수 있으면 true
+     */
+    PdfObjectReader(PdfLexer lexer, boolean indirectReferences) {
         this.lexer = lexer;
+        this.indirectReferences = indirectReferences;
     }
 
     /** Reads a direct object at the current lexer position. / 렉서의 현재 위치에서 직접 객체를 읽는다.
@@ -67,7 +78,11 @@ final class PdfObjectReader {
             throw PdfLexer.limit("PDF object has too many values", token.offset);
         }
         switch (token.type) {
-            case INTEGER: return integerOrReference(token);
+            case INTEGER:
+                if (indirectReferences) {
+                    return integerOrReference(token);
+                }
+                return new PdfObject(PdfObject.Type.INTEGER, Long.valueOf(integer(token)));
             case REAL: return new PdfObject(PdfObject.Type.REAL, Double.valueOf(real(token)));
             case NAME: return new PdfObject(PdfObject.Type.NAME, token.text);
             case STRING: return new PdfObject(PdfObject.Type.STRING, token.data);
