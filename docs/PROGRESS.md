@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P46 DOM 값 이터러블 계획 등록 (2026-12-12) ===
+현재 작업 번호: P46-01 착수.
+완료한 내용: NodeList와 DOMTokenList에 없는 entries·keys·values와 기존 forEach의 속성 차이를 작업으로 등록했다.
+변경 파일: AGENTS.md 및 이 문서.
+검증 결과: tools/webfetch로 2026-12-12 Web IDL Living Standard를 JRE 25에서 HTTP 200으로 조회했다(응답 수정일 2026-12-07). DOM Standard의 두 iterable 선언과 Web IDL §3.7.9를 DomInterfaces에 대조했다.
+미해결 사항: 구현 및 검증. P44·P45 전체 Maven 회귀는 진행 중이다.
+다음 작업 번호: P46-01.
+
 === P42-03 및 P43-03 실제 편집과 전체 검증 (2026-12-12) ===
 현재 작업 번호: P42·P43 완료.
 완료한 내용: Swing·데스크톱 실제 창의 편집 취소, 한글 IME 조합 직후 공백, 폼 및 옵션 컬렉션의 이름·인덱스 조회와 옵션 대입을 검증했다.

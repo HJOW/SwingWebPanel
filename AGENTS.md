@@ -1975,6 +1975,13 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 - [x] P45-02. `subtree` 관찰자가 분리된 노드의 변경도 다음 알림 시점까지 받게 했다. 분리·이동·연속 분리, 옵션 필터와 oldValue, takeRecords, 재등록·disconnect 및 콜백 시점의 임시 등록 해제를 확인했다.
 - [ ] P45-03. DOM·페이지 실행 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 
+### P46. DOM 값 이터러블의 메서드
+
+선행 작업: P15의 DOM 컬렉션. [DOM Standard](https://dom.spec.whatwg.org/#old-style-collections)와 [Web IDL §3.7.9](https://webidl.spec.whatwg.org/#es-iterable)에 정의된 `NodeList`와 `DOMTokenList`의 값 이터러블을 검증한다.
+
+- [ ] P46-01. `js.dom.DomInterfaces`에서 `entries()`, `keys()`, `values()`, `forEach()` 및 기본 이터레이터를 값 이터러블 규칙대로 연결한다. 라이브 `childNodes`·`classList`와 정적 `querySelectorAll`에서 순서, 인덱스, 변경 처리, 프로퍼티 속성 및 배열 내장 함수의 동일성을 확인한다.
+- [ ] P46-02. DOM 컬렉션과 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
+
 ## 중간 실행 목표와 다음 작업 선택
 
 | 실행 목표 | 필요한 단계 | 확인해야 하는 동작 | 완료 판정의 범위 |
