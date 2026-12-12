@@ -15,8 +15,11 @@ import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlDecoder;
 import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlText;
 import org.duckdns.hjow.swingwebpanel.html.DecodedText;
 import org.duckdns.hjow.swingwebpanel.html.EncodingSniffer;
+import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
@@ -64,6 +67,10 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * 콘텐츠 판정이 보는 본문 앞부분의 바이트 수(긴 DOCTYPE 뒤의 XHTML 루트 요소를 볼 수 있는 크기).
      */
     private static final int HEAD_LENGTH = 4096;
+
+    /** Audio validation uses the playback size limit. / 오디오 판정에 재생 크기 한도를 적용한다. */
+    private static final DecodeLimits AUDIO_LIMITS = new DecodeLimits(DecodeLimits.DEFAULT_MAX_PIXELS, MediaSpool.MAX_BYTES,
+            DecodeLimits.DEFAULT_MAX_FRAMES, DecodeLimits.DEFAULT_MAX_TOTAL_PIXELS);
 
     /**
      * Fetcher for all schemes.
@@ -198,6 +205,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             }
         }
         applyPost(req, request.getPost());
+        final MediaResponseBody audio = new MediaResponseBody(null, request.getCancelToken());
         ResponseHandler bodyHandler = new ResponseHandler() {
             /**
              * Stops the request when the response must be downloaded instead of shown.
@@ -205,7 +213,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
              * 응답을 보여 주는 대신 내려받아야 하면 요청을 중단한다.
              *
              * @param head response head / 응답 머리
-             * @return always null (read into memory) / 항상 null(메모리로 읽음)
+             * @return spool for large audio or null / 큰 오디오의 스풀 또는 null
              * @throws IOException to abort when a download is required / 내려받아야 할 때 중단하려고 던진다
              */
             public OutputStream onResponse(ResourceResponse head) throws IOException {
@@ -217,14 +225,36 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                             dispositionFor(head, request), head.getDeclaredLength(), reason);
                     throw new IOException("download required");
                 }
+                if (!head.isHttpError() && ContentClassifier.kindOfMime(head.getMimeType()) == ContentKind.AUDIO) {
+                    return audio.onResponse(head);
+                }
                 return null;
             }
         };
-        ResourceResponse response = fetcher.fetch(req, earlyHints == null ? bodyHandler : earlyHints.observe(bodyHandler));
-        request.getCancelToken().throwIfCancelled();
-        if (download[0] != null) {
-            throw download[0];
+        try {
+            ResourceResponse response = fetcher.fetch(req, earlyHints == null ? bodyHandler : earlyHints.observe(bodyHandler));
+            request.getCancelToken().throwIfCancelled();
+            if (download[0] != null) {
+                throw download[0];
+            }
+            return finishResponse(request, response, audio, earlyHints);
+        } finally {
+            audio.discard();
         }
+    }
+
+    /** Checks final policies before making a document from the received response.
+     * 수신 응답을 문서로 바꾸기 전에 최종 정책을 검사한다.
+     * @param request navigation request / 이동 요청
+     * @param response received response / 수신 응답
+     * @param audio body receiver for audio responses / 오디오 응답 본문 수신기
+     * @param earlyHints provisional responses, if any / 준비 중인 선행 응답. 없을 수 있음
+     * @return page source with applied response settings / 응답 설정이 적용된 페이지 원문
+     * @throws IOException when an encoded response cannot be opened / 인코딩된 응답을 열지 못하면
+     * @throws DownloadRequiredException if the response asks for download / 응답이 다운로드 대상이면 */
+    private static PageSnapshot finishResponse(NavigationRequest request, ResourceResponse response, MediaResponseBody audio,
+            PageEarlyHints earlyHints) throws IOException, DownloadRequiredException {
+        FrameContext frame = request.getFrame();
         // 최종 응답의 정책은 캐시 응답에도 적용한다. 거부하면 원문과 선행 응답을 파서에 전달하지 않는다.
         if (frame != null && response.getFailureKind() == FailureKind.NONE
                 && !FrameEmbeddingPolicy.from(response).check(request.getFrameAncestors(),
@@ -239,7 +269,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         if (earlyHints != null) {
             earlyHints.finish(response);
         }
-        PageSnapshot loaded = withResponsePolicies(toSnapshot(url, response), response);
+        PageSnapshot loaded = withResponsePolicies(toSnapshot(request.getUrl(), response, audio), response);
         if (response.getBlobUrlEntry() != null) {
             loaded = loaded.withContentSecurityPolicy(request.getLocalPolicy());
         }
@@ -405,10 +435,13 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      *
      * @param url requested address / 요청한 주소
      * @param r   the response / 응답
+     * @param audio audio receiver / 오디오 본문 수신기
      * @return the page / 페이지
+     * @throws IOException if the encoded body could not be prepared / 인코딩된 본문을 준비하지 못하면
      * @throws DownloadRequiredException if the body can only be downloaded / 본문을 내려받을 수밖에 없을 때
      */
-    private static PageSnapshot toSnapshot(String url, ResourceResponse r) throws DownloadRequiredException {
+    private static PageSnapshot toSnapshot(String url, ResourceResponse r, MediaResponseBody audio)
+            throws IOException, DownloadRequiredException {
         FailureKind failure = r.getFailureKind();
         if (failure != FailureKind.NONE) {
             ErrorPage page = ErrorPageBuilder.forFailure(failure, url, r.getFailureMessage());
@@ -443,12 +476,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                     decision.getReason() == ContentDecision.Reason.ATTACHMENT ? DownloadRequiredException.Reason.ATTACHMENT
                             : DownloadRequiredException.Reason.NOT_DISPLAYABLE);
         case AUDIO:
-            // 잘못된 오디오 헤더는 확정 페이지로 바꾸기 전에 기존 다운로드 경로로 보낸다.
-            if (!isPlayableAudio(body, decision.getMime(), header)) {
-                throw new DownloadRequiredException(url, finalUrl, decision.getMime(), r.getHeader("Content-Disposition"),
-                        r.getDeclaredLength(), DownloadRequiredException.Reason.NOT_DISPLAYABLE);
-            }
-            return mediaPage(finalUrl, ContentKind.AUDIO, status);
+            return audioDocument(url, finalUrl, r, decision.getMime(), header, audio);
         case IMAGE:
         case VIDEO:
             return mediaPage(finalUrl, decision.getKind(), status);
@@ -460,20 +488,50 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         }
     }
 
+    /** Builds the standalone audio document and transfers its validated response.
+     * 독립 오디오 문서를 만들고 검증한 수신 응답을 문서에 넘긴다.
+     * @param requested navigation URL / 이동 요청 주소
+     * @param address effective media address / 실제 미디어 주소
+     * @param response received response / 수신 응답
+     * @param mime declared or detected MIME type / 선언 또는 판별한 MIME 타입
+     * @param header full response type / 매개변수가 있는 응답 타입
+     * @param receiver encoded body receiver / 인코딩된 본문 수신기
+     * @return source snapshot owning the media data / 미디어 데이터를 소유한 원문 스냅샷
+     * @throws IOException if the spool is unreadable / 스풀을 읽을 수 없으면
+     * @throws DownloadRequiredException for invalid audio or unsupported codecs / 오디오 또는 코덱이 지원되지 않으면 */
+    private static PageSnapshot audioDocument(String requested, String address, ResourceResponse response, String mime, String header,
+            MediaResponseBody receiver) throws IOException, DownloadRequiredException {
+        MediaData encoded = receiver.finish(response);
+        String audioMime = "application/ogg".equals(mime) ? "audio/ogg" : mime;
+        try {
+            // 손상되었거나 지원하지 않는 응답은 재생 문서로 확정하기 전에 다운로드로 보낸다.
+            if (!isPlayableAudio(encoded, audioMime, ContentType.parse(header).getParameter("codecs"))) {
+                throw new DownloadRequiredException(requested, address, mime, response.getHeader("Content-Disposition"),
+                        response.getDeclaredLength(), DownloadRequiredException.Reason.NOT_DISPLAYABLE);
+            }
+            PageSnapshot page = mediaPage(address, ContentKind.AUDIO, response.getStatus())
+                    .withStandaloneMedia(new StandaloneMedia(address, audioMime, encoded));
+            encoded = null;
+            return page;
+        } finally {
+            if (encoded != null) {
+                encoded.release();
+            }
+        }
+    }
+
     /** Validates the declared codecs and opens audio metadata without starting playback.
      * 선언된 코덱을 확인하고 재생을 시작하지 않고 오디오 메타데이터를 연다.
      * @param body received audio data / 수신 오디오 바이트
      * @param mime selected media type / 판정한 미디어 타입
-     * @param declaration response type with any codec parameters / 코덱 매개변수가 있는 응답 타입
+     * @param codecs declared codecs or null / 선언된 코덱 또는 null
      * @return true if the audio decoder can open the data / 오디오 디코더가 열 수 있으면 true */
-    private static boolean isPlayableAudio(byte[] body, String mime, String declaration) {
-        String codecs = ContentType.parse(declaration).getParameter("codecs");
-        String audioMime = "application/ogg".equals(mime) ? "audio/ogg" : mime;
-        if (codecs != null && AudioDecoders.canPlayType(audioMime + "; codecs=" + codecs).length() == 0) {
+    private static boolean isPlayableAudio(MediaData body, String mime, String codecs) {
+        if (codecs != null && AudioDecoders.canPlayType(mime + "; codecs=" + codecs).length() == 0) {
             return false;
         }
         try {
-            PcmSource opened = AudioDecoders.open(body, audioMime, null);
+            PcmSource opened = AudioDecoders.openMedia(body, mime, AUDIO_LIMITS);
             opened.close();
             return true;
         } catch (MediaException e) {

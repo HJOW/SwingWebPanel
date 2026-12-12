@@ -144,20 +144,25 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
     public PageSnapshot load(NavigationRequest request) throws Exception {
         ScriptServices bound = services;
         PageEarlyHints early = createEarlyHints(request);
+        PageSnapshot source = null;
         try {
-            PageSnapshot snapshot = loadSource(request, early);
+            source = loadSource(request, early);
             // 문서를 만들기 전에 응답의 opener 정책을 적용한다: 새 문서의 window.opener 가 그 결과를 본다.
-            if (bound != null && snapshot != null) {
-                bound.session.applyOpenerPolicy(request, snapshot);
+            if (bound != null && source != null) {
+                bound.session.applyOpenerPolicy(request, source);
             }
-            PageSnapshot result = attach(snapshot, request.isJavascriptEnabled(), new PageRequestContext(request, snapshot),
+            PageSnapshot result = attach(source, request.isJavascriptEnabled(), new PageRequestContext(request, source),
                     bound, request, early);
+            source = null;
             if (request.getCancelToken().isCancelled()) {
                 result.dispose();
                 request.getCancelToken().throwIfCancelled();
             }
             return result;
         } finally {
+            if (source != null) {
+                source.dispose();
+            }
             if (early != null) {
                 early.close();
             }

@@ -141,6 +141,9 @@ public final class PageSnapshot {
      */
     private volatile ClonedValue state;
 
+    /** Received media held until the document consumes it. / 문서가 사용하기 전의 수신 미디어. */
+    private StandaloneMedia standaloneMedia;
+
     /**
      * Creates a snapshot.
      * <p>
@@ -252,6 +255,20 @@ public final class PageSnapshot {
      * @return snapshot for the media presentation / 미디어 표시용 스냅샷 */
     static PageSnapshot media(String url, String content, String title, int statusCode) {
         return new PageSnapshot(url, content, "text/html", url, PageKind.MEDIA, title, statusCode, null);
+    }
+
+    /** Associates the received resource before the media document is published. / 미디어 문서를 공개하기 전에 수신 리소스를 연결한다.
+     * @param source owned resource / 소유한 리소스
+     * @return this unpublished snapshot / 아직 공개하지 않은 이 스냅샷 */
+    PageSnapshot withStandaloneMedia(StandaloneMedia source) {
+        standaloneMedia = source;
+        return this;
+    }
+
+    /** Returns the receiver of this document's audio bytes. / 이 문서의 원 응답 데이터를 보관한 객체를 반환한다.
+     * @return received media or null / 수신 미디어 또는 null */
+    StandaloneMedia standaloneMedia() {
+        return standaloneMedia;
     }
 
     /**
@@ -410,8 +427,13 @@ public final class PageSnapshot {
      * @return the new snapshot / 새 스냅샷
      */
     public PageSnapshot withoutDocument() {
-        return document == null ? this : carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode, null, documentId, encoding,
+        if (document == null && standaloneMedia == null) {
+            return this;
+        }
+        PageSnapshot history = carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode, null, documentId, encoding,
                 post, crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads, contentSecurityPolicy));
+        history.standaloneMedia = null;
+        return history;
     }
 
     /**
@@ -448,6 +470,7 @@ public final class PageSnapshot {
      */
     private PageSnapshot carry(PageSnapshot copy) {
         copy.state = state;
+        copy.standaloneMedia = standaloneMedia;
         return copy;
     }
 
@@ -508,8 +531,14 @@ public final class PageSnapshot {
      * 이 스냅샷의 살아 있는 객체가 있으면 해제한다.
      */
     public void dispose() {
-        if (document != null) {
-            document.dispose();
+        try {
+            if (document != null) {
+                document.dispose();
+            }
+        } finally {
+            if (standaloneMedia != null) {
+                standaloneMedia.close();
+            }
         }
     }
 

@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.duckdns.hjow.swingwebpanel.core.BrowserSession;
 import org.duckdns.hjow.swingwebpanel.core.DownloadHandler;
 import org.duckdns.hjow.swingwebpanel.core.DownloadRequiredException;
@@ -460,6 +461,40 @@ public class ContentIntegrationTest {
         } finally {
             session.dispose();
         }
+    }
+
+    /** Plays the original no-store audio response from a frame without repeating the request.
+     * 캐시하지 않는 프레임 오디오의 원 응답을 추가 요청 없이 재생 경로에 연결한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testLargeFrameAudioReusesNavigationBody() throws Exception {
+        TestHttpServer server = http();
+        final int pcmBytes = 17 * 1024 * 1024;
+        final byte[] wav = AudioKit.wav(1, 1, 8000, 16, new byte[pcmBytes], -1);
+        final AtomicInteger requested = new AtomicInteger();
+        server.route("/once.wav", new TestHttpServer.Handler() {
+            /** Returns the WAV only for the original navigation. / 최초 탐색에만 WAV를 반환한다.
+             * @param request inbound request / 들어온 요청
+             * @return original audio or an error for a second request / 원래 오디오. 재요청에는 오류 */
+            public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                if (requested.incrementAndGet() != 1) {
+                    return new TestHttpServer.Response(404).text("text/plain", "audio already transferred");
+                }
+                return new TestHttpServer.Response(200).bytes("audio/wav", wav).header("Cache-Control", "no-store");
+            }
+        });
+        server.routeFixed("/audio-frame", TestHttpServer.Response.html("<iframe id='f' src='/once.wav'></iframe>"
+                + "<script>var f=document.getElementById('f'),t=setInterval(function(){var d=f.contentDocument;"
+                + "var a=d&&d.querySelector('audio');if(a&&a.readyState){clearInterval(t);"
+                + "sessionStorage.setItem('mediaDuration',String(Math.round(a.duration)));}},30)</script>"));
+        SwingWebPanel p = panel();
+        p.setPage(server.url("/audio-frame"));
+        long end = System.currentTimeMillis() + 10000;
+        // 16 MiB를 넘는 응답에서 파일 스풀의 메타데이터가 재생 요소에 도착할 때까지 기다린다.
+        while (stored(p, "mediaDuration") == null && System.currentTimeMillis() < end) {
+            Thread.sleep(20);
+        }
+        Check.equal(String.valueOf(Math.round(pcmBytes / 16000.0)), stored(p, "mediaDuration"), "the element opens the original spooled WAV");
+        Check.equal(1, requested.get(), "playing the loaded media does not repeat the navigation GET");
     }
 
     /** Loads an existing small media fixture. / 기존의 작은 미디어 시험 자원을 읽는다.

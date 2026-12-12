@@ -1,7 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import java.io.IOException;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -24,7 +23,6 @@ import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
-import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
@@ -41,7 +39,6 @@ import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
-import org.duckdns.hjow.swingwebpanel.net.ResponseHandler;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.CanvasSource;
 import org.duckdns.hjow.swingwebpanel.render.ImageResource;
@@ -1326,7 +1323,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
         Thread thread = new Thread(new Runnable() {
             /** Fetches the resource and reports the result. / 리소스를 가져와 결과를 알린다. */
             public void run() {
-                AudioBody audio = callback instanceof MediaRequestSource.AudioCallback ? new AudioBody(callback, token) : null;
+                MediaResponseBody audio = callback instanceof MediaRequestSource.AudioCallback ? new MediaResponseBody(callback, token) : null;
                 byte[] data = null;
                 MediaData encoded = null;
                 String mime = null;
@@ -1344,16 +1341,29 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                             }
                         });
                     }
-                    ResourceResponse response = fetcher.fetch(request, audio);
-                    if (response.isError()) {
-                        error = response.getStatus() + " " + response.getFailureMessage();
-                    } else {
-                        if (audio == null) {
-                            data = response.getBody();
+                    StandaloneMedia received = context.standaloneMedia;
+                    if (audio != null && received != null && received.isFor(absoluteUrl)) {
+                        if (request.checkCspAddress(absoluteUrl, false)) {
+                            encoded = received.take(absoluteUrl);
                         } else {
-                            encoded = audio.finish(response);
+                            error = "The document's content security policy blocked the media.";
                         }
-                        mime = response.getMimeType();
+                    }
+                    // 독립 오디오 문서는 첫 재생 요청에 원래 응답을 사용한다.
+                    if (encoded != null) {
+                        mime = received.mime;
+                    } else if (error == null) {
+                        ResourceResponse response = fetcher.fetch(request, audio);
+                        if (response.isError()) {
+                            error = response.getStatus() + " " + response.getFailureMessage();
+                        } else {
+                            if (audio == null) {
+                                data = response.getBody();
+                            } else {
+                                encoded = audio.finish(response);
+                            }
+                            mime = response.getMimeType();
+                        }
                     }
                 } catch (Exception e) {
                     error = String.valueOf(e);
@@ -1391,97 +1401,6 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                 cancel.removeHook(link);
             }
         };
-    }
-
-    /**
-     * Chooses the audio body destination after headers arrive. / 헤더가 도착한 뒤 오디오 본문의 저장소를 정한다.
-     */
-    private static final class AudioBody implements ResponseHandler, CancelToken.Hook {
-
-        /** Body spool for the actual response, if selected. / 선택된 경우 실제 응답의 본문 스풀. */
-        private volatile MediaSpool spool;
-
-        /** Request cancellation, linked to the page. / 페이지에도 연결된 요청 취소 토큰. */
-        private final CancelToken token;
-
-        /** Callback requesting an early reader, or null. / 수신 중 판독기를 요청하는 콜백 또는 null. */
-        private final MediaRequestSource.StreamingAudioCallback streaming;
-
-        /** Creates the per-request handler. / 요청별 처리기를 만든다.
-         * @param callback request receiver / 요청 결과를 받는 쪽
-         * @param token request cancellation / 요청 취소 토큰
-         */
-        AudioBody(MediaRequestSource.Callback callback, CancelToken token) {
-            this.token = token;
-            streaming = callback instanceof MediaRequestSource.StreamingAudioCallback
-                    ? (MediaRequestSource.StreamingAudioCallback) callback : null;
-            // 전송 계층의 취소 훅보다 먼저 등록해 연결을 닫기 전에 판독기를 깨운다.
-            if (streaming != null) {
-                token.addHook(this);
-            }
-        }
-
-        /**
-         * Streams large, unknown-length, or transport-compressed bodies. / 크거나 길이 미상이거나 전송 중 압축된 본문을 스트림으로 받는다.
-         * @param head response head / 응답 헤더
-         * @return spool or null for the regular memory cache / 스풀 또는 일반 메모리 캐시를 쓰려면 null
-         * @throws IOException if the declared uncompressed body is too large / 선언한 비압축 본문이 너무 크면
-         */
-        public OutputStream onResponse(ResourceResponse head) throws IOException {
-            discard();
-            // 재검증 응답에는 본문이 없으며 캐시가 실제 사용할 응답을 다시 알려 준다.
-            if (head.getStatus() == 304) {
-                return null;
-            }
-            long size = head.getDeclaredLength();
-            String encoding = head.getHeader("Content-Encoding");
-            boolean uncompressed = encoding == null || encoding.trim().length() == 0 || "identity".equalsIgnoreCase(encoding.trim());
-            if (uncompressed && size > MediaSpool.MAX_BYTES) {
-                throw new IOException("audio body exceeds the encoded file limit");
-            }
-            if (uncompressed && size >= 0 && size <= MediaSpool.MEMORY_LIMIT) {
-                return null;
-            }
-            spool = new MediaSpool();
-            // 수신 중 읽을 때는 네트워크 읽기가 끝나기 전에도 취소가 대기 중인 판독기를 깨워야 한다.
-            if (streaming != null) {
-                token.throwIfCancelled();
-                streaming.startedAudio(spool.openStream(), uncompressed && size >= 0 ? size : -1, head.getMimeType());
-            }
-            return spool;
-        }
-
-        /** Drops the pending input from the cancelling thread. / 취소 스레드에서 미완성 입력을 없앤다. */
-        public void onCancel() {
-            MediaSpool pending = spool;
-            if (pending != null) {
-                pending.discard();
-            }
-        }
-
-        /**
-         * Transfers the completed body to the caller. / 완료한 본문 소유권을 호출자에게 넘긴다.
-         * @param response final response / 최종 응답
-         * @return owned media data / 소유할 미디어 데이터
-         * @throws IOException if the spool cannot finish / 스풀을 마무리하지 못하면
-         */
-        MediaData finish(ResourceResponse response) throws IOException {
-            if (response.isStreamed()) {
-                if (spool == null) {
-                    throw new IOException("no storage for the streamed audio body");
-                }
-                return spool.finish();
-            }
-            return MediaData.of(response.getBody());
-        }
-
-        /** Removes the unfinished body, if any. / 미완성 본문이 있으면 없앤다. */
-        void discard() {
-            if (spool != null) {
-                spool.discard();
-                spool = null;
-            }
-        }
     }
 
     /**
