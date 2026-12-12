@@ -55,6 +55,8 @@ public class StaticStateAuditTest {
         // 프로세스 전체가 공유하는 스레드와 시계: 컴포넌트나 페이지를 강하게 붙잡지 않는다.
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.core.DocumentScheduler#CLOCK", "shared daemon clock, tasks hold their page weakly (DocumentSchedulerTest), idle threads end");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.core.PageCleanup#WORKER", "shared daemon release worker, a task only holds the page that is being released, idle threads end");
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.net.rtc.RtcStunCandidates#WORKERS",
+                "bounded daemon pool, tasks hold a generation socket and STUN addresses only, closing the generation cancels the task and removes it from the queue");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.builtins.typed.SharedWaiters$Timeouts#TIMER", "daemon timer for pending finite Atomics waits; expiry, notification and realm cancellation remove the waiter and timer entry");
         // 약한 키를 쓰는 맵: 값이 키를 되짚어 붙잡지 않는다.
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.html.ParserNodeData#FORM_OWNERS", "WeakHashMap with weak values (element to its form owner)");

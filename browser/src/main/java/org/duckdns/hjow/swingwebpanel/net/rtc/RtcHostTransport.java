@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
@@ -39,7 +39,7 @@ public final class RtcHostTransport {
     /** Stable DTLS identifier of this generation while SDP candidates change. / SDP 후보가 바뀌는 동안 유지하는 이 세대의 DTLS 식별자. */
     private final String tlsId;
     /** Pending STUN lookups owned by this generation. / 이 세대가 소유한 대기 STUN 조회. */
-    private Future<List<IceCandidate>> gathering;
+    private FutureTask<List<IceCandidate>> gathering;
     /** Whether all configured STUN lookups have completed or failed. / 설정한 모든 STUN 조회가 끝났거나 실패했는지 여부. */
     private boolean gathered;
     /** Optional DTLS protection for the candidate socket. / 후보 소켓의 선택 DTLS 보호. */
@@ -491,7 +491,7 @@ public final class RtcHostTransport {
         RtcDataTransport dataTransport;
         synchronized (this) {
             if (gathering != null) {
-                gathering.cancel(true);
+                RtcStunCandidates.cancel(gathering);
                 gathering = null;
             }
             ice.close();

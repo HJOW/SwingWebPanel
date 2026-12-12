@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
-import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -53,8 +53,17 @@ final class RtcStunCandidates implements Callable<List<IceCandidate>> {
      * @param ice generation socket owner / 세대 소켓 소유자
      * @param servers parsed server configuration / 해석한 서버 구성
      * @return pending candidate list including the host address / 호스트 주소를 포함할 대기 후보 목록 */
-    static Future<List<IceCandidate>> submit(IceHostConnection ice, List<StunServer> servers) {
-        return WORKERS.submit(new RtcStunCandidates(ice, servers));
+    static FutureTask<List<IceCandidate>> submit(IceHostConnection ice, List<StunServer> servers) {
+        FutureTask<List<IceCandidate>> task = new FutureTask<List<IceCandidate>>(new RtcStunCandidates(ice, servers));
+        WORKERS.execute(task);
+        return task;
+    }
+
+    /** Removes a canceled gathering task from the bounded worker queue. / 취소한 수집 작업을 제한된 작업 큐에서 제거한다.
+     * @param task generation's pending lookup to cancel and remove / 취소하고 제거할 세대의 대기 조회 */
+    static void cancel(FutureTask<List<IceCandidate>> task) {
+        task.cancel(true);
+        WORKERS.remove(task);
     }
 
     /** Gathers candidates using the exact base socket and excludes duplicate mapped endpoints. / 정확한 기반 소켓으로 후보를 수집하고 중복 매핑 끝점을 제외한다.
