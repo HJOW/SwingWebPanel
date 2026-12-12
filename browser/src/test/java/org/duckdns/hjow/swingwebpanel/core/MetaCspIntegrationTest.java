@@ -2,9 +2,12 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
+import org.duckdns.hjow.swingwebpanel.media.audio.testkit.AudioKit;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -12,6 +15,112 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 public final class MetaCspIntegrationTest {
     /** Creates this suite. / 시험 모음을 만든다. */
     public MetaCspIntegrationTest() {
+    }
+
+    /** Retains a pending font or audio request while limiting new uses of the same URL.
+     * 대기 중인 글꼴 또는 오디오 요청을 유지하면서 같은 URL의 새 사용을 제한한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testPendingFontAndAudioRequestsKeepTheirStartPolicy() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        final CountDownLatch fontStarted = new CountDownLatch(1);
+        final CountDownLatch releaseFont = new CountDownLatch(1);
+        final byte[] font = WebFontIntegrationTest.jreFont();
+        Check.isTrue(font != null, "the JRE 6 font fixture is available");
+        SwingWebPanel panel = FrameTestSupport.newPanel(370, 145);
+        try {
+            server.route("/font.ttf", new TestHttpServer.Handler() {
+                /** Holds the first face's response until the document applies its meta. / 문서가 meta를 적용할 때까지 첫 글꼴 면의 응답을 보류한다.
+                 * @param request HTTP request / HTTP 요청
+                 * @return delayed font response / 지연한 글꼴 응답
+                 * @throws Exception on interruption / 인터럽트 시 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    fontStarted.countDown();
+                    Check.isTrue(releaseFont.await(20, TimeUnit.SECONDS), "the document should install its policy");
+                    return new TestHttpServer.Response(200).bytes("font/ttf", font).header("Cache-Control", "max-age=3600");
+                }
+            });
+            server.route("/wait-font", new TestHttpServer.Handler() {
+                /** Waits for the first face request on a separate connection. / 별도 연결에서 첫 글꼴 면의 요청을 기다린다.
+                 * @param request HTTP request / HTTP 요청
+                 * @return completion indication / 완료 표시
+                 * @throws Exception on interruption / 인터럽트 시 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    Check.isTrue(fontStarted.await(20, TimeUnit.SECONDS), "the first font should start");
+                    return TestHttpServer.Response.ok("text/plain", "ready");
+                }
+            });
+            server.routeFixed("/tone.wav", new TestHttpServer.Response(200)
+                    .bytes("audio/wav", AudioKit.wav(1, 1, 8000, 16, new byte[1600], -1)).header("Cache-Control", "max-age=3600"));
+            String body = "<!doctype html><head><style>@font-face {font-family:Early;src:url('/font.ttf');font-display:swap;}"
+                    + "#earlyText,#lateText {display:inline-block;font-size:24px;}</style></head>"
+                    + "<p><span id='earlyText' style='font-family:Early,monospace'>iiiiiiii</span></p>"
+                    + "<audio src='/tone.wav' preload='metadata' onloadedmetadata=\"sessionStorage.earlyAudio='ready'\"></audio>"
+                    + "<script>document.addEventListener('securitypolicyviolation',function(e){"
+                    + "if(e.effectiveDirective==='font-src')sessionStorage.lateFont=e.blockedURI;});"
+                    + "fetch('/wait-font').then(function(){var m=document.createElement('meta');m.setAttribute('http-equiv','content-security-policy');"
+                    + "m.setAttribute('content',\"font-src 'none'; media-src 'none'\");document.head.appendChild(m);"
+                    + "var late=document.createElement('style');late.textContent=\"@font-face {font-family:Late;src:url('/font.ttf');font-display:swap;}\";"
+                    + "document.head.appendChild(late);var sample=document.createElement('span');sample.id='lateText';"
+                    + "sample.style.fontFamily='Late,monospace';sample.textContent='iiiiiiii';document.body.appendChild(sample);"
+                    + "var a=document.createElement('audio');a.onerror=function(){sessionStorage.lateAudio='blocked';};a.src='/tone.wav';document.body.appendChild(a);"
+                    + "var early=document.getElementById('earlyText'),original=early.getBoundingClientRect().width;"
+                    + "function poll(){var width=early.getBoundingClientRect().width;if(width===original){setTimeout(poll,10);return;}"
+                    + "sessionStorage.fontWidth=[width>0,sample.getBoundingClientRect().width===original].join('|');}setTimeout(poll,10);"
+                    + "sessionStorage.mediaMeta='set';});</script>";
+            server.routeFixed("/fonts-media", TestHttpServer.Response.html(body));
+            server.start();
+            panel.setPage(server.url("/fonts-media"));
+            FrameTestSupport.awaitStored(panel, "mediaMeta", "set");
+            releaseFont.countDown();
+            FrameTestSupport.awaitStored(panel, "lateFont", server.url("/font.ttf"));
+            FrameTestSupport.awaitStored(panel, "fontWidth", "true|true");
+            FrameTestSupport.awaitStored(panel, "earlyAudio", "ready");
+            FrameTestSupport.awaitStored(panel, "lateAudio", "blocked");
+            Check.equal(1, server.count("/font.ttf"), "only the earlier font face reaches the server");
+            Check.equal(1, server.count("/tone.wav"), "only the earlier audio element reaches the server");
+        } finally {
+            releaseFont.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Distinguishes fresh prefetch and dynamically submitted link declarations after meta.
+     * meta 이후 새 prefetch와 동적으로 제출한 링크 선언을 구분한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDynamicPreloadAndNewPrefetchUseTheirOwnPolicy() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(370, 145);
+        try {
+            String body = "<!doctype html><body><p id='probe'>probe</p><script>"
+                    + "function link(rel,href,type,ok,bad){var n=document.createElement('link');n.rel=rel;n.href=href;"
+                    + "if(type)n.setAttribute('as',type);n.onload=ok;n.onerror=bad;document.head.appendChild(n);return n;}"
+                    + "link('prefetch','/prefetched',null,function(){"
+                    + "var s=link('stylesheet','/dynamic.css'),pre=link('preload','/dynamic.png','image',function(){sessionStorage.earlyDynamicHint='loaded';});"
+                    + "var m=document.createElement('meta');m.setAttribute('http-equiv','content-security-policy');"
+                    + "m.setAttribute('content',\"default-src 'none'\");document.head.appendChild(m);"
+                    + "var fresh=link('stylesheet','/dynamic.css');"
+                    + "link('preload','/dynamic.png','image',null,function(){sessionStorage.lateDynamicHint='blocked';});"
+                    + "link('prefetch','/prefetched',null,null,function(){sessionStorage.latePrefetch='blocked';});"
+                    + "function poll(){if(!s.sheet){setTimeout(poll,10);return;}sessionStorage.dynamicSheet=[!!s.sheet,!fresh.sheet,"
+                    + "getComputedStyle(document.getElementById('probe')).color].join('|');}setTimeout(poll,10);});</script>";
+            server.routeFixed("/dynamic-links", TestHttpServer.Response.html(body));
+            server.routeFixed("/prefetched", TestHttpServer.Response.ok("text/plain", "hint").header("Cache-Control", "max-age=3600"));
+            server.routeFixed("/dynamic.css", TestHttpServer.Response.ok("text/css", "#probe {color:green;}"));
+            server.routeFixed("/dynamic.png", TestHttpServer.Response.ok("image/png", "hint"));
+            server.start();
+            panel.setPage(server.url("/dynamic-links"));
+            FrameTestSupport.awaitStored(panel, "dynamicSheet", "true|true|rgb(0, 128, 0)");
+            FrameTestSupport.awaitStored(panel, "earlyDynamicHint", "loaded");
+            FrameTestSupport.awaitStored(panel, "lateDynamicHint", "blocked");
+            FrameTestSupport.awaitStored(panel, "latePrefetch", "blocked");
+            Check.equal(1, server.count("/prefetched"), "fresh prefetch is checked before reusing a completion");
+            Check.equal(1, server.count("/dynamic.css"), "only the earlier stylesheet is fetched");
+            Check.equal(1, server.count("/dynamic.png"), "only the earlier image preload is fetched");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
     }
 
     /** Preserves accepted HTML and SVG CSS until the owning source is edited.

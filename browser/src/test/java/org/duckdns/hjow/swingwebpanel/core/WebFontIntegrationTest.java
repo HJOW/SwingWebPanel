@@ -51,7 +51,7 @@ public class WebFontIntegrationTest {
      * @return the bytes or null / 바이트 또는 null
      * @throws IOException if reading fails / 읽기가 실패하면
      */
-    private static byte[] jreFont() throws IOException {
+    static byte[] jreFont() throws IOException {
         File f = new File(new File(System.getProperty("java.home"), "lib/fonts"), "LucidaSansRegular.ttf");
         if (!f.isFile()) {
             return null;

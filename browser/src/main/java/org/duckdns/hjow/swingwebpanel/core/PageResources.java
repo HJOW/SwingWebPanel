@@ -12,6 +12,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
+import org.duckdns.hjow.swingwebpanel.css.cssom.FontFaceRule;
 import org.duckdns.hjow.swingwebpanel.css.cssom.LoadedStyleSheet;
 import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetDecoder;
 import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetLoader;
@@ -115,8 +116,8 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
     private PagePreloadCache preloads;
     /** Entries keyed by purpose and URL; guarded by this object. / 목적과 URL별 항목이며 이 객체로 잠근다. */
     private final Map<ResourceKey, Entry> entries = new HashMap<ResourceKey, Entry>();
-    /** Current requests by selecting element, guarded by this object. / 선택 요소의 현재 요청. 이 객체로 잠근다. */
-    private final Map<Element, ResourceKey> selected = new WeakHashMap<Element, ResourceKey>();
+    /** Current requests by selecting element or font face, guarded by this object. / 선택 요소나 글꼴 면의 현재 요청. 이 객체로 잠근다. */
+    private final Map<Object, ResourceKey> selected = new WeakHashMap<Object, ResourceKey>();
     /** Active policy document, or null for response hints without a DOM. / 활성 정책 문서. DOM 없는 응답 힌트면 null. */
     private volatile Document policyDocument;
     /** The state of the media resources by URL, from the media elements; guarded by this object. / 미디어 요소가 알려 준 미디어 리소스의 URL 별 상태. 이 객체로 잠근다. */
@@ -370,18 +371,18 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
 
     /** Preserves an unchanged selection and captures policy for a newly selected resource.
      * 변경되지 않은 선정을 보존하고 새로 선택한 리소스의 정책을 확보한다.
-     * @param element resource owner or null / 리소스 소유자 또는 null
+     * @param owner element, font face, or null / 요소, 글꼴 면 또는 null
      * @param resource request key / 요청 키
      * @return source policy for that selection / 해당 선정의 소스 정책 */
-    private synchronized ContentSecurityPolicy select(Element element, String resource) {
-        if (element == null || cancel.isCancelled()) {
+    private synchronized ContentSecurityPolicy select(Object owner, String resource) {
+        if (owner == null || cancel.isCancelled()) {
             return activePolicy();
         }
-        ResourceKey key = selected.get(element);
+        ResourceKey key = selected.get(owner);
         // URL 또는 요청 속성이 바뀌면 기존 리소스와 구분해 현재 정책을 확보한다.
         if (key == null || !resource.equals(key.resource)) {
             key = new ResourceKey(resource, activePolicy());
-            selected.put(element, key);
+            selected.put(owner, key);
         }
         return key.policy;
     }
@@ -422,7 +423,7 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
      * @return immutable state / 불변 상태
      */
     public ImageResource getImage(String absoluteUrl, String cors) {
-        return entry(absoluteUrl, false, false, cors).image;
+        return imageEntry(null, absoluteUrl, cors).image;
     }
 
     /** Returns a renderable image from the element's selected request. / 요소가 선택한 요청에서 그릴 이미지를 반환한다.
@@ -441,7 +442,7 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
      * @return immutable state / 불변 상태
      */
     public ImageResource getImage(String absoluteUrl) {
-        return entry(absoluteUrl, false).image;
+        return getImage(absoluteUrl, null);
     }
 
     /** Looks up an image requested by an HTML object using that element's resource type rules.
@@ -640,42 +641,6 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
         throw new IOException(state.error);
     }
 
-    /**
-     * Finds or reserves a state and submits at most one worker for each purpose/URL.
-     * <p>목적·URL마다 상태를 조회하거나 예약하고 작업자를 최대 하나 제출한다.
-     * @param url resource address / 리소스 주소
-     * @param stylesheet whether it is a stylesheet / 스타일시트 여부
-     * @return state / 상태
-     */
-    private synchronized Entry entry(final String url, final boolean stylesheet) {
-        return entry(url, stylesheet, false);
-    }
-
-    /**
-     * Finds or reserves the state of a stylesheet, an image or a web font (P10-05).
-     * <p>스타일시트, 이미지, 웹 글꼴의 상태를 조회하거나 예약한다(P10-05).
-     * @param url resource address / 리소스 주소
-     * @param stylesheet whether it is a stylesheet / 스타일시트 여부
-     * @param font whether it is a web font (then stylesheet is false) / 웹 글꼴 여부(그러면 stylesheet 는 false)
-     * @return state / 상태
-     */
-    private synchronized Entry entry(final String url, final boolean stylesheet, final boolean font) {
-        return entry(url, stylesheet, font, null);
-    }
-
-    /**
-     * Finds or reserves the state of a stylesheet, an image (also in a CORS mode) or a web font.
-     * <p>스타일시트, 이미지(CORS 모드 포함), 웹 글꼴의 상태를 조회하거나 예약한다.
-     * @param url resource address / 리소스 주소
-     * @param stylesheet whether it is a stylesheet / 스타일시트 여부
-     * @param font whether it is a web font (then stylesheet is false) / 웹 글꼴 여부(그러면 stylesheet 는 false)
-     * @param cors image or stylesheet CORS mode or null / 이미지 또는 스타일시트의 CORS 모드 또는 null
-     * @return state / 상태
-     */
-    private Entry entry(String url, boolean stylesheet, boolean font, String cors) {
-        return entry(url, stylesheet, font, cors, null, null, null, false, activePolicy());
-    }
-
     /** Reserves one resource worker for a matching load, including an object's type mode.
      * object의 타입 모드를 포함해 일치하는 로드에 리소스 작업자 하나를 예약한다.
      * @param url resource address / 리소스 주소
@@ -695,7 +660,7 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
             // 같은 주소를 img로 가져왔더라도 object의 정책과 타입 판정은 별도로 적용한다.
             key = objectKey(url, objectType, typeMustMatch);
         } else {
-            key = font ? "font:" + url : stylesheet ? sheetKey(url, cors, integrity, nonce, policy) : imageKey(url, cors);
+            key = font ? fontKey(url) : stylesheet ? sheetKey(url, cors, integrity, nonce, policy) : imageKey(url, cors);
         }
         ResourceKey requestKey = new ResourceKey(key, policy);
         Entry state = entries.get(requestKey);
@@ -1095,12 +1060,13 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
      * 웹 글꼴의 바이트를 반환한다(P10-05): 글꼴을 처음 물을 때 요청이 시작되고, 결과는 페이지가 보관하며(다른 리소스와 같은 캐시, 한도, 헤더) 도착하면 페이지를 다시
      * 배치한다.
      *
+     * @param face selecting font rule or null / 글꼴을 선택한 규칙 또는 null
      * @param absoluteUrl the font address / 글꼴 주소
      * @return the bytes, or null while the request runs / 바이트. 요청이 진행 중이면 null
      * @throws IOException if the request failed or is not allowed / 요청이 실패했거나 허용되지 않으면
      */
-    byte[] fontBytes(String absoluteUrl) throws IOException {
-        Entry state = entry(absoluteUrl, false, true);
+    byte[] fontBytes(FontFaceRule face, String absoluteUrl) throws IOException {
+        Entry state = fontEntry(face, absoluteUrl);
         if (state.error != null) {
             throw new IOException(state.error);
         }
@@ -1112,12 +1078,28 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
      * <p>
      * 웹 글꼴 요청이 언제 시작되었고 바이트가 언제 도착했는지 반환한다(<code>font-display</code> 가 block 기간, swap 기간과 비교한다).
      *
+     * @param face selecting font rule or null / 글꼴을 선택한 규칙 또는 null
      * @param absoluteUrl the font address / 글꼴 주소
      * @return {start, arrival} in ms of the system clock (arrival is 0 until the bytes are there) / 시스템 시계 ms 의 {시작, 도착}(도착은 바이트가 올 때까지 0)
      */
-    long[] fontTimes(String absoluteUrl) {
-        Entry state = entry(absoluteUrl, false, true);
+    long[] fontTimes(FontFaceRule face, String absoluteUrl) {
+        Entry state = fontEntry(face, absoluteUrl);
         return new long[] { state.fetchStart, state.fetchDone };
+    }
+
+    /** Gets the pending or completed request for a particular face source. / 특정 글꼴 면 소스의 대기 중이거나 완료된 요청을 얻는다.
+     * @param face selecting rule or null / 선택한 규칙 또는 null
+     * @param url font URL / 글꼴 URL
+     * @return shared resource entry / 공유 리소스 항목 */
+    private Entry fontEntry(FontFaceRule face, String url) {
+        return entry(url, false, true, null, null, null, null, false, select(face, fontKey(url)));
+    }
+
+    /** Identifies the URL of a font independently of other resource purposes. / 다른 리소스 목적과 구별해 글꼴 URL을 식별한다.
+     * @param url font URL / 글꼴 URL
+     * @return resource key without policy / 정책을 붙이기 전의 리소스 키 */
+    private static String fontKey(String url) {
+        return "font:" + url;
     }
 
     /**
@@ -1200,11 +1182,15 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
      * 문서 로드 진행률에 선행 작업을 포함하지 않으면서 HTTP 캐시를 준비한다.
      * @param url HTTP(S) address / HTTP(S) 주소
      * @param cors CORS attribute state or null / CORS 속성 상태 또는 null
+     * @param policy policy captured for the selected hint / 선택한 힌트의 확보된 정책
      * @param waiter result receiver / 결과를 받는 쪽 */
-    void prefetch(final String url, final String cors, final PrefetchWaiter waiter) {
+    void prefetch(String url, final String cors, ContentSecurityPolicy policy, final PrefetchWaiter waiter) {
         if (cancel.isCancelled()) {
             return;
         }
+        final boolean credentialed = "use-credentials".equals(cors);
+        final ResourceRequest request = pageRequest(url, cors == null ? RequestPurpose.PREFETCH : RequestPurpose.PREFETCH_CORS, policy)
+                .setSameOriginCredentialsOnly(!credentialed);
         try {
             workers.execute(new Runnable() {
                 /** Fetches a response under the same component settings and document cancellation. / 같은 컴포넌트 설정과 문서 취소를 적용해 응답을 가져온다. */
@@ -1214,9 +1200,6 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
                     }
                     boolean success = false;
                     try {
-                        boolean credentialed = "use-credentials".equals(cors);
-                        ResourceRequest request = pageRequest(url, cors == null ? RequestPurpose.PREFETCH : RequestPurpose.PREFETCH_CORS)
-                                .setSameOriginCredentialsOnly(!credentialed);
                         ResourceResponse response = fetcher.fetch(request);
                         success = response.getFailureKind() == FailureKind.NONE && (cors == null || corsGranted(response, credentialed));
                     } finally {
@@ -1248,6 +1231,7 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
     MediaRequestSource.Request requestMedia(final String absoluteUrl, final MediaRequestSource.Callback callback) {
         final CancelToken token = new CancelToken();
         final AtomicBoolean reported = new AtomicBoolean();
+        final ResourceRequest request = pageRequest(absoluteUrl, RequestPurpose.AUDIO).setCancelToken(token).setBlobUrlEntry(context.documentMedia);
         // 페이지가 닫히면 이 요청도 취소되도록 연결한다.
         final CancelToken.Hook link = new CancelToken.Hook() {
             /** Cancels the request together with the page. / 페이지와 함께 요청을 취소한다. */
@@ -1269,7 +1253,6 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
                 String mime = null;
                 String error = null;
                 try {
-                    ResourceRequest request = pageRequest(absoluteUrl, RequestPurpose.AUDIO).setCancelToken(token).setBlobUrlEntry(context.documentMedia);
                     // 받는 쪽이 진행 상황도 원하면 전송 중에 도착한 바이트 수를 알려 준다(취소되었거나 페이지가 닫혔으면 알리지 않는다).
                     if (callback instanceof MediaRequestSource.ProgressCallback) {
                         final MediaRequestSource.ProgressCallback watcher = (MediaRequestSource.ProgressCallback) callback;
@@ -1511,7 +1494,7 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
     }
 
     /** Distinguishes resource lookups under different immutable policy containers. / 서로 다른 불변 정책 컨테이너의 리소스 조회를 구분한다. */
-    private static final class ResourceKey {
+    static final class ResourceKey {
         /** Resource address and request settings key. / 리소스 주소와 요청 설정 키. */
         private final String resource;
         /** Policy captured for the request. / 요청을 위해 확보한 정책. */

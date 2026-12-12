@@ -103,6 +103,22 @@ public final class WebFontSet implements WebFontSource, MathFontScale {
         long[] times(String absoluteUrl);
     }
 
+    /** Associates a web font request with the face that selected its source. / 웹 글꼴 요청을 소스를 선택한 글꼴 면과 연결한다. */
+    public interface FaceLoader extends TimedLoader {
+        /** Reads bytes for the face's selected source. / 글꼴 면에서 선택한 소스의 바이트를 읽는다.
+         * @param face selecting rule / 선택한 규칙
+         * @param absoluteUrl font address / 글꼴 주소
+         * @return font bytes, or null while pending / 글꼴 바이트. 대기 중이면 null
+         * @throws IOException on failure / 실패 시 */
+        byte[] load(FontFaceRule face, String absoluteUrl) throws IOException;
+
+        /** Returns timing for the same face request. / 같은 글꼴 면 요청의 시각을 반환한다.
+         * @param face selecting rule / 선택한 규칙
+         * @param absoluteUrl font address / 글꼴 주소
+         * @return request times or null if unknown / 요청 시각. 알 수 없으면 null */
+        long[] times(FontFaceRule face, String absoluteUrl);
+    }
+
     /** The state of a face. 면의 상태. */
     private static final int PENDING = 0;
     /** The face is loaded. 면을 읽었다. */
@@ -705,7 +721,7 @@ public final class WebFontSet implements WebFontSource, MathFontScale {
         }
         List<FontFaceRule.Source> sources = best.rule.getSources();
         String url = best.current < sources.size() ? sources.get(best.current).getResolvedUrl() : null;
-        long[] times = url == null ? null : ((TimedLoader) loader).times(url);
+        long[] times = url == null ? null : requestTimes(best.rule, url);
         // 요청 시작 시각을 모르면 block 기간을 정할 수 없으므로 막지 않는다.
         if (times == null || times.length < 1 || times[0] <= 0) {
             return 0;
@@ -850,12 +866,12 @@ public final class WebFontSet implements WebFontSource, MathFontScale {
                 continue;
             }
             try {
-                byte[] bytes = loader.load(url);
+                byte[] bytes = loader instanceof FaceLoader ? ((FaceLoader) loader).load(f.rule, url) : loader.load(url);
                 if (bytes == null) {
                     return;
                 }
                 // font-display: 늦게 도착한 글꼴은 swap 기간이 유한한 값(fallback, optional)에서는 쓰지 않는다. 이 페이지에서는 대체 글꼴이 그대로 쓰인다.
-                if (loader instanceof TimedLoader && late(displayOf(f), ((TimedLoader) loader).times(url))) {
+                if (loader instanceof TimedLoader && late(displayOf(f), requestTimes(f.rule, url))) {
                     f.state = FAILED;
                     f.failure = "font-display: " + displayOf(f) + ": the font arrived after its block and swap periods";
                     return;
@@ -879,6 +895,14 @@ public final class WebFontSet implements WebFontSource, MathFontScale {
         if (f.failure == null) {
             f.failure = "no usable source";
         }
+    }
+
+    /** Reads the timing information for a selected source. / 선택한 소스의 시각 정보를 읽는다.
+     * @param face selecting face / 선택한 글꼴 면
+     * @param url font address / 글꼴 주소
+     * @return request times or null / 요청 시각 또는 null */
+    private long[] requestTimes(FontFaceRule face, String url) {
+        return loader instanceof FaceLoader ? ((FaceLoader) loader).times(face, url) : ((TimedLoader) loader).times(url);
     }
 
     /**

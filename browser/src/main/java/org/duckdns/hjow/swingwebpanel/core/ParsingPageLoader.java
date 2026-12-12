@@ -465,17 +465,12 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         // 첫 번째로 해석되는 meta http-equiv=refresh 만 쓴다(HTML5 2014 §4.2.5.3: 이미 처리한 refresh 가 있으면 뒤의 것은 무시한다).
         final MetaRefresh[] refresh = new MetaRefresh[1];
         ParserListener listener = new ParserListenerAdapter() {
-            /** Registers typed link hints before a subsequent element can use their responses. / 뒤에 오는 요소가 응답을 쓰기 전에 목적별 링크 힌트를 등록한다.
+            /** Prepares rendered images for pages with no image script service. / 이미지 스크립트 서비스가 없는 페이지에서 그릴 이미지를 준비한다.
              * @param element just-inserted element / 새로 삽입한 요소 */
             public void elementInserted(Element element) {
-                if (presentation == null) {
-                    return;
-                }
-                int width = frame == null ? services.view.viewportWidth() : frame.viewportWidth();
-                int height = frame == null ? services.view.viewportHeight() : frame.viewportHeight();
-                if ("link".equals(element.getLocalName())) {
-                    presentation.parserLinkHint(element, width, height);
-                } else if (scripts == null) {
+                if (presentation != null && scripts == null) {
+                    int width = frame == null ? services.view.viewportWidth() : frame.viewportWidth();
+                    int height = frame == null ? services.view.viewportHeight() : frame.viewportHeight();
                     presentation.parserImage(element, width, height);
                 }
             }

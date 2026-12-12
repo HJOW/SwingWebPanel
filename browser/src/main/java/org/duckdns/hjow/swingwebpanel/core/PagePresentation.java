@@ -176,7 +176,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
                 requestRendering();
             }
         });
-        fonts = new WebFontSet(new WebFontSet.TimedLoader() {
+        fonts = new WebFontSet(new WebFontSet.FaceLoader() {
             /**
              * Tells when the request of a web font started and when its bytes arrived (for <code>font-display</code>).
              * <p>
@@ -186,7 +186,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
              * @return {start, arrival} in ms / {시작, 도착}(ms)
              */
             public long[] times(String absoluteUrl) {
-                return resources.fontTimes(absoluteUrl);
+                return times(null, absoluteUrl);
             }
 
             /**
@@ -199,7 +199,24 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
              * @throws IOException if the request failed / 요청이 실패하면
              */
             public byte[] load(String absoluteUrl) throws IOException {
-                return resources.fontBytes(absoluteUrl);
+                return load(null, absoluteUrl);
+            }
+
+            /** Reads the timing of the request selected for the given face. / 지정한 글꼴 면이 선택한 요청의 시각을 읽는다.
+             * @param face selecting rule or null / 선택한 규칙 또는 null
+             * @param absoluteUrl font address / 글꼴 주소
+             * @return request times / 요청 시각 */
+            public long[] times(FontFaceRule face, String absoluteUrl) {
+                return resources.fontTimes(face, absoluteUrl);
+            }
+
+            /** Loads a font face using the policy it selected when the request began. / 요청을 시작할 때 선택한 정책으로 글꼴 면을 로드한다.
+             * @param face selecting rule or null / 선택한 규칙 또는 null
+             * @param absoluteUrl font address / 글꼴 주소
+             * @return font bytes or null while pending / 글꼴 바이트. 대기 중이면 null
+             * @throws IOException if the request failed / 요청이 실패하면 */
+            public byte[] load(FontFaceRule face, String absoluteUrl) throws IOException {
+                return resources.fontBytes(face, absoluteUrl);
             }
         });
         document.addMutationListener(this);
@@ -273,16 +290,6 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
                 listener.violated(violation);
             }
         });
-    }
-
-    /** Starts eligible preloads as soon as the parser inserts their links. / 파서가 링크를 삽입하자마자 적용 가능한 선행 요청을 시작한다.
-     * @param element new parser element / 새 파서 요소
-     * @param width viewport width / 뷰포트 폭
-     * @param height viewport height / 뷰포트 높이 */
-    void parserLinkHint(Element element, int width, int height) {
-        if (preloads != null) {
-            preloads.parserElement(element, width, height);
-        }
     }
 
     /** Captures a parser image for rendering in a document without script services. / 스크립트 서비스가 없는 문서에서 그릴 파서 이미지를 확보한다.
@@ -1025,27 +1032,44 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         return page.getHitTester().hit(x + position.x, y + position.y, position.x, position.y).getElement();
     }
 
-    /** Records connected object declarations and invalidates layout. / 연결된 object 선언을 기록하고 배치를 무효화한다.
+    /** Records connected resource declarations and invalidates layout. / 연결된 리소스 선언을 기록하고 배치를 무효화한다.
      * @param record mutation record / 변경 기록
      * @param connected whether connected / 연결 여부 */
     public void mutated(MutationRecord record, boolean connected) {
         if (connected) {
             if (record.getType() == MutationRecord.ATTRIBUTES && record.getAttributeNamespace() == null
-                    && HtmlObjectData.isObject(record.getTarget())) {
-                Element object = (Element) record.getTarget();
-                resources.prepareObject(object, HtmlObjectData.address(object));
+                    && record.getTarget() instanceof Element) {
+                prepareResourceOwner((Element) record.getTarget());
             } else if (record.getType() == MutationRecord.CHILD_LIST) {
-                // 새 하위 트리의 object는 배치가 표현을 정하기 전에 연결 당시 정책을 확보한다.
+                // 새 하위 트리의 리소스는 나중에 배치나 작업자가 실행되기 전에 연결 당시 정책을 확보한다.
                 for (Node root : record.getAddedNodes()) {
                     for (Node node = root; node != null; node = Node.nextInTree(node, root)) {
-                        if (HtmlObjectData.isObject(node)) {
-                            Element object = (Element) node;
-                            resources.prepareObject(object, HtmlObjectData.address(object));
+                        if (node instanceof Element) {
+                            prepareResourceOwner((Element) node);
                         }
                     }
                 }
             }
             invalidate();
+        }
+    }
+
+    /** Prepares a connected object, stylesheet or preload declaration. / 연결된 object, 스타일시트 또는 선행 링크 선언을 준비한다.
+     * @param element resource owner / 리소스 소유 요소 */
+    private void prepareResourceOwner(Element element) {
+        if (HtmlObjectData.isObject(element)) {
+            resources.prepareObject(element, HtmlObjectData.address(element));
+        } else if ("link".equals(element.getLocalName()) && Namespaces.HTML.equals(element.getNamespaceURI())) {
+            // 파일을 가져오는 스타일시트는 연결 시점의 정책으로 나중의 CSS 수집을 준비한다.
+            if (ExternalLink.hasRelation(element, "stylesheet")) {
+                sheetPolicy(element, true, ExternalLink.cors(element), element.getAttribute("integrity"), element.getAttribute("nonce"));
+            } else {
+                sheetPolicies.remove(element);
+            }
+            PageLinkPreloads hints = preloads;
+            if (hints != null) {
+                hints.declarationChanged(element);
+            }
         }
     }
 
@@ -1420,6 +1444,26 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
     }
 
+    /** Captures a stylesheet declaration and the policy used to load it. / 스타일시트 선언과 불러올 때의 정책을 확보한다.
+     * @param owner stylesheet element / 스타일시트 요소
+     * @param link true for a link, false for a style element / link면 true, style 요소면 false
+     * @param cors ownership CORS mode or null / 소유자의 CORS 모드 또는 null
+     * @param integrity integrity metadata or null / 무결성 메타데이터 또는 null
+     * @param nonce owner nonce or null / 소유자의 nonce 또는 null
+     * @return the declaration's chosen policy or null / 선언에 선택한 정책 또는 null */
+    private ContentSecurityPolicy sheetPolicy(Element owner, boolean link, String cors, String integrity, String nonce) {
+        List<String> signature = Arrays.asList(owner.getOwnerDocument().getBaseUri(), link ? owner.getAttribute("href") : owner.getTextContent(),
+                cors, integrity, nonce);
+        SheetPolicy known = sheetPolicies.get(owner);
+        // 새 원문이나 요청 설정으로 바뀌면 해당 시점의 정책으로 다시 준비한다.
+        ContentSecurityPolicy inlinePolicy = link ? null : owner.getOwnerDocument().getStyleElementPolicy(owner);
+        if (known == null || !known.signature.equals(signature) || !link && inlinePolicy != known.policy) {
+            known = new SheetPolicy(signature, link ? contentSecurityPolicy() : inlinePolicy);
+            sheetPolicies.put(owner, known);
+        }
+        return known.policy;
+    }
+
     /** Contextual loader preserving owner/import conditions through recursion. / 소유자·import 조건을 재귀적으로 보존하는 상황별 로더. */
     private final class SheetLoader implements ContextualStyleSheetLoader {
         /** Whether the owning chain permits blocking. / 소유 연결이 차단을 허용하는지 여부. */
@@ -1453,18 +1497,9 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             String ownerCors = link ? ExternalLink.cors(owner) : null;
             String ownerIntegrity = link ? owner.getAttribute("integrity") : null;
             String ownerNonce = owner.getAttribute("nonce");
-            List<String> signature = Arrays.asList(owner.getOwnerDocument().getBaseUri(), link ? owner.getAttribute("href") : owner.getTextContent(),
-                    ownerCors, ownerIntegrity, ownerNonce);
-            SheetPolicy known = sheetPolicies.get(owner);
-            // 새 원문이나 요청 설정으로 바뀌면 해당 시점의 정책으로 다시 준비한다.
-            ContentSecurityPolicy inlinePolicy = link ? null : owner.getOwnerDocument().getStyleElementPolicy(owner);
-            if (known == null || !known.signature.equals(signature) || !link && inlinePolicy != known.policy) {
-                known = new SheetPolicy(signature, link ? contentSecurityPolicy() : inlinePolicy);
-                sheetPolicies.put(owner, known);
-            }
             return new SheetLoader(eligible && Boolean.TRUE.equals(parserSheets.get(owner)) && !owner.hasAttribute("disabled")
                     && MediaQueryList.parse(owner.getAttribute("media")).matches(environment), ownerCors, ownerIntegrity, link ? ownerNonce : null,
-                    known.policy);
+                    sheetPolicy(owner, link, ownerCors, ownerIntegrity, ownerNonce));
         }
         /** Inherits the parent and import media conditions. / 부모와 import 미디어 조건을 상속한다.
          * @param media import media / import 미디어

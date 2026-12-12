@@ -7,6 +7,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /** Schedules one speculative HTTP request at a time for a document. / 문서의 선행 HTTP 요청을 한 번에 하나씩 예약한다. */
@@ -19,8 +20,8 @@ final class PageLinkPrefetches implements Runnable {
     private final Document document;
     /** Network access with the page's request settings and cancellation. / 페이지 요청 설정과 취소를 따르는 네트워크 접근. */
     private final PageResources resources;
-    /** One result per distinct normalized URL and CORS mode. / 정규화 URL과 CORS 모드 조합별 결과 하나. */
-    private final Map<String, Request> requests = new LinkedHashMap<String, Request>();
+    /** One result per distinct URL, CORS mode and policy. / URL·CORS 모드·정책 조합별 결과 하나. */
+    private final Map<PageResources.ResourceKey, Request> requests = new LinkedHashMap<PageResources.ResourceKey, Request>();
     /** Connected elements in document order with a matching hint. / 힌트가 일치하는 연결 요소. 문서 순서로 보관한다. */
     private Map<Element, Link> links = new LinkedHashMap<Element, Link>();
     /** Script event dispatcher assigned once before document ownership is transferred. / 문서 소유권 이전 전 한 번 정하는 스크립트 이벤트 디스패처. */
@@ -111,15 +112,21 @@ final class PageLinkPrefetches implements Runnable {
                 continue;
             }
             String cors = ExternalLink.cors(element);
-            String key = cors + " " + url;
+            Link prior = previous.get(element);
+            // 살아 있는 기존 힌트는 처음 선정한 정책과 응답 상태를 유지한다.
+            if (prior != null && url.equals(prior.request.address) && (cors == null ? prior.request.cors == null : cors.equals(prior.request.cors))) {
+                links.put(element, prior);
+                continue;
+            }
+            ContentSecurityPolicy policy = document.getContentSecurityPolicy();
+            PageResources.ResourceKey key = new PageResources.ResourceKey(cors + " " + url, policy);
             Request request = requests.get(key);
             if (request == null && requests.size() < MAX_REQUESTS) {
-                request = new Request(url, cors);
+                request = new Request(url, cors, policy);
                 requests.put(key, request);
             }
             if (request != null) {
-                Link prior = previous.get(element);
-                links.put(element, prior != null && prior.request == request ? prior : new Link(request));
+                links.put(element, new Link(request));
             }
         }
     }
@@ -148,7 +155,7 @@ final class PageLinkPrefetches implements Runnable {
      * @param request selected request / 선택 요청 */
     private void start(final Request request) {
         fetching = true;
-        resources.prefetch(request.address, request.cors, new PageResources.PrefetchWaiter() {
+        resources.prefetch(request.address, request.cors, request.policy, new PageResources.PrefetchWaiter() {
             /** Queues the result without touching the DOM on the worker. / 작업자에서 DOM에 접근하지 않고 결과를 큐에 올린다.
              * @param success whether the response arrived without a network error / 네트워크 오류 없이 응답이 도착했는지 여부 */
             public void prefetchDone(final boolean success) {
@@ -195,15 +202,19 @@ final class PageLinkPrefetches implements Runnable {
         final String address;
         /** CORS attribute state, or null. / CORS 속성 상태 또는 null. */
         final String cors;
+        /** Document policy selected for the request. / 요청에 선택한 문서 정책. */
+        final ContentSecurityPolicy policy;
         /** Null until the request completes. / 요청 완료 전에는 null. */
         Boolean result;
 
         /** Stores a request key. / 요청 키를 보관한다.
          * @param address normalized HTTP address / 정규화 HTTP 주소
-         * @param cors CORS attribute state / CORS 속성 상태 */
-        Request(String address, String cors) {
+         * @param cors CORS attribute state / CORS 속성 상태
+         * @param policy policy captured from the document / 문서에서 확보한 정책 */
+        Request(String address, String cors, ContentSecurityPolicy policy) {
             this.address = address;
             this.cors = cors;
+            this.policy = policy;
         }
     }
 

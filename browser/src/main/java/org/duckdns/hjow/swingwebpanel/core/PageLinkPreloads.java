@@ -107,14 +107,10 @@ final class PageLinkPreloads {
         this.scripts = scripts;
     }
 
-    /** Registers a just-inserted markup link before later parser resource requests. / 이후 파서 리소스 요청 전에 방금 삽입한 마크업 링크를 등록한다.
-     * @param element parser element / 파서 요소
-     * @param width screen viewport width / 화면 뷰포트 폭
-     * @param height screen viewport height / 화면 뷰포트 높이 */
-    void parserElement(Element element, int width, int height) {
-        if (!closed && Namespaces.HTML.equals(element.getNamespaceURI()) && "link".equals(element.getLocalName())
-                && ExternalLink.hasRelation(element, "preload")) {
-            updateMedia(width, height);
+    /** Registers a connected declaration before later code can change the policy. / 후속 코드가 정책을 바꾸기 전에 연결된 선언을 등록한다.
+     * @param element connected link / 연결된 링크 */
+    void declarationChanged(Element element) {
+        if (!closed && media != null) {
             consider(element, links);
         }
     }
@@ -126,7 +122,7 @@ final class PageLinkPreloads {
      * @param width initial viewport width / 초기 뷰포트 폭
      * @param height initial viewport height / 초기 뷰포트 높이 */
     void parserHeaders(List<HttpLinkPreload> hints, String responseUrl, int width, int height) {
-        if (closed || hints.isEmpty()) {
+        if (closed) {
             return;
         }
         updateMedia(width, height);
@@ -203,6 +199,7 @@ final class PageLinkPreloads {
     private void consider(Element element, Map<Element, Link> previous) {
         ResourceRequest request = requestFor(element);
         if (request == null) {
+            links.remove(element);
             return;
         }
         String preloadKey = PagePreloadCache.declarationKey(request);
