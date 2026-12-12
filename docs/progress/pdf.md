@@ -78,3 +78,7 @@ Form XObject는 ISO 32000-1 §7.8.3과 §8.10의 콘텐츠와 리소스 규칙�
 선택적 콘텐츠는 ISO 32000-1 §8.11의 기본 설정과 Intent를 적용한다. 적용할 그룹이 없는 멤버십은 기본 가시성을 유지한다. VE를 OCGs·P보다 먼저 평가하고, 깊이와 총 연산 수를 제한하며 간접 배열의 순환을 거부한다. 숨긴 표시 구역 안의 연산자도 CTM·색과 자르기를 갱신한다. 숨긴 폼은 읽지 않고 건너뛴다. [ISO 32000-1 §8.11](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=231) · [PDF 2.0 공개 정오표 §8.11](https://pdf-issues.pdfa.org/32000-2-2020/clause08.html#d8_11)
 
 용도 사전은 View 이벤트의 배율과 JVM 로케일을 사용한다. 정확한 언어 일치가 없을 때만 Preferred가 켜진 부분 일치를 적용한다. 동일 이벤트의 여러 용도 사전에서 한 조건이라도 OFF면 그룹을 숨긴다. Print·Export는 뷰 상태 위에 한 번의 그리기에 해당하는 권장 상태를 적용한다. 기본 뷰어는 사용자 이름·직함·소속을 받지 않아 User 조건에서 확인할 식별자가 없다. 문자열은 PDFDocEncoding과 UTF-16BE·UTF-8 BOM을 구분한다. [ISO 32000-1 §8.11.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=241) · [PDF 2.0 텍스트 문자열](https://pdfa.org/understanding-utf-8-in-pdf-2-0/)
+
+## 색과 음영의 함수
+
+유형 2·3 함수는 ISO 32000-1 §7.10의 공통 Domain·Range를 적용한다. 지수의 정의역 조건은 PDF 2.0 공개 정오표와도 대조했다. 연결 함수는 경계에서 오른쪽 구간을 선택하고 마지막 경계가 정의역 끝과 같을 때 그 한 점에 마지막 함수를 적용한다. 공유 하위 함수는 한 번 읽고 현재 경로의 순환과 그래프 크기·깊이를 제한한다. [ISO 32000-1 §7.10](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=102) · [PDF 2.0 공개 정오표 §7.10](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#d7_10)

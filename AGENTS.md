@@ -2402,6 +2402,14 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P61-05-a4a. `PdfOptionalContent`의 기본 설정, Intent, OCG, OCMD 정책 및 VE를 `PdfGraphics`의 표시 구역과 폼에 연결한다. 하위 구역의 숨김, 보이지 않는 경로의 상태 효과, 오류·순환 및 폼 생략을 JRE 6에서 검증한다.
       - [x] P61-05-a4b. `PdfOptionalContent`에서 AS 용도 조건을 화면 배율과 로케일에 적용하고 출력 이벤트별 상태를 계산한다. 배율 양 끝, 언어 일치 우선순위, 복합 조건과 출력 상태를 검증한다.
   - [ ] P61-05-b. 색 공간 확장(Cal 계열, Lab, ICCBased의 대체, Indexed, Separation·DeviceN과 함수 유형 0·2·3·4), 패턴과 음영 1~7.
+    - [x] P61-05-b1. `PdfFunction`에서 공통 Domain·Range, 유형 2 지수 보간과 유형 3 연결 함수를 구현한다. 구간 경계와 역방향 Encode, 다성분 출력, 참조 순환과 조건 오류를 검증한다.
+    - [ ] P61-05-b2. `PdfSampledFunction`에서 유형 0 비트 표와 선형·3차 보간을 구현한다. 다차원 축 순서·범위 변환, 잘림과 해제 한도를 검증한다.
+    - [ ] P61-05-b3. `PdfCalculatorFunction`에서 유형 4의 산술·논리·스택과 조건식을 제한된 자체 실행기로 처리한다. 공식 연산자, 수치 형식·오류, 스택·실행 한도를 검증한다.
+    - [ ] P61-05-b4. `PdfColorSpace`에서 CalGray·CalRGB·Lab과 ICCBased 대체 및 Default 계열을 처리한다. 기준 백색·검정, 범위 및 대체 색 공간 선택을 검증한다.
+    - [ ] P61-05-b5. `PdfColorSpace`에서 Indexed, Separation과 DeviceN의 표와 농도 함수를 적용한다. 선택 색인과 다성분 농도, None·All 색소를 검증한다.
+    - [ ] P61-05-b6. `PdfPattern`에서 반복 패턴과 색·무색 셀을 연결한다. 셀 행렬, 반복 간격, 클립과 반복 한도를 검증한다.
+    - [ ] P61-05-b7. `PdfShading`에서 음영 유형 1~3과 음영 패턴을 연결한다. 함수 좌표, 축·원 보간, 끝 확장과 BBox를 검증한다.
+    - [ ] P61-05-b8. `PdfShading`에서 음영 유형 4~7의 비트 스트림, 삼각형과 패치를 처리한다. 정점 재사용, 색 보간, 잘린 데이터와 렌더링 예산을 검증한다.
   - [ ] P61-05-c. 이미지와 인라인 이미지, 이미지 마스크·SMask, DCT(CMYK·YCCK·Decode 배열 포함), CCITTFax.
   - [ ] P61-05-d. JPX(JPEG 2000) 자체 디코더.
   - [ ] P61-05-e. JBIG2 자체 디코더.
