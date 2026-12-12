@@ -797,7 +797,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
                 .setCookies(cookies).setCancelToken(cancel).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
                 .setBlobUrlScope(blobUrls).setEmbedderPolicy(context.crossOriginPolicy.getEmbedder()).setPurpose(purpose)
                 .setContentSecurityPolicy(context.contentSecurityPolicy)
-                .setCspViolationListener(cspViolations)
+                .setCspViolationListener(context.contentSecurityPolicy == null ? null : cspViolations)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
     }
 

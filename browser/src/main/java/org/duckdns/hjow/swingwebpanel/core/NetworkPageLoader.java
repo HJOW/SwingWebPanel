@@ -183,11 +183,14 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         FrameContext frame = request.getFrame();
         if (frame != null) {
             PageRuntime ownerRuntime = frame.owner.runtime;
+            ContentSecurityPolicy parentPolicy = frame.owner.presentation.contentSecurityPolicy();
             req.setPurpose(RequestPurpose.FRAME).setEmbedderOrigin(Origin.of(frame.owner.document.getOriginUrl()))
                     .setEmbedderPolicy(frame.owner.presentation.embedderPolicy())
-                    .setContentSecurityPolicy(frame.owner.presentation.contentSecurityPolicy())
-                    .setCspViolationListener(ownerRuntime == null ? frame.owner.presentation.cspViolationListener()
-                            : ownerRuntime.scripts().resourceViolationListener(frame.element));
+                    .setContentSecurityPolicy(parentPolicy);
+            if (parentPolicy != null) {
+                req.setCspViolationListener(ownerRuntime == null ? frame.owner.presentation.cspViolationListener()
+                        : ownerRuntime.scripts().resourceViolationListener(frame.element));
+            }
         }
         applyPost(req, request.getPost());
         ResponseHandler bodyHandler = new ResponseHandler() {

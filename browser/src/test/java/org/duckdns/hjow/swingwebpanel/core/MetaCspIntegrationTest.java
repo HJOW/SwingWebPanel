@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /** Exercises meta-delivered policy through the normal browser entry point. / 일반 브라우저 진입점에서 meta 전달 정책을 검증한다. */
@@ -59,6 +60,43 @@ public final class MetaCspIntegrationTest {
             server.start();
             panel.setPage(server.url("/dynamic"));
             FrameTestSupport.awaitStored(panel, "dynamicMeta", "15|EvalError|SecurityError|21px|0");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Captures the page policy when Fetch and XHR are started, even if a worker begins later.
+     * 작업자가 나중에 시작하더라도 Fetch와 XHR의 호출 시점에 문서 정책을 확보하는지 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testFetchAndXhrKeepTheirStartPolicyAcrossMetaInsertion() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(330, 120);
+        try {
+            String body = "<!doctype html><body><script>var rows=[];document.addEventListener('securitypolicyviolation',function(e){"
+                    + "rows.push(e.effectiveDirective+':'+e.blockedURI);sessionStorage.connectViolations=rows.slice().sort().join('|');});"
+                    + "function request(path){return new Promise(function(resolve){var x=new XMLHttpRequest();x.open('GET',path);"
+                    + "x.onload=function(){resolve(x.responseText);};x.onerror=function(){resolve('xhr-blocked');};x.send();});}"
+                    + "function collect(path){return fetch(path).then(function(r){return r.text();},function(){return 'fetch-blocked';});}"
+                    + "var pending=[collect('/shared'),request('/before-xhr')];"
+                    + "var m=document.createElement('meta');m.setAttribute('http-equiv','content-security-policy');"
+                    + "m.setAttribute('content',\"connect-src 'none'\");document.head.appendChild(m);"
+                    + "pending.push(collect('/after-fetch'),request('/after-xhr'));"
+                    + "Promise.all(pending).then(function(values){collect('/shared').then(function(value){"
+                    + "sessionStorage.connectResult=values.concat([value]).join('|');});});</script>";
+            server.routeFixed("/requests", TestHttpServer.Response.html(body));
+            server.routeFixed("/shared", TestHttpServer.Response.ok("text/plain", "cache-ready").header("Cache-Control", "max-age=600"));
+            server.routeFixed("/before-xhr", TestHttpServer.Response.ok("text/plain", "xhr-ready"));
+            server.routeFixed("/after-fetch", TestHttpServer.Response.ok("text/plain", "unexpected"));
+            server.routeFixed("/after-xhr", TestHttpServer.Response.ok("text/plain", "unexpected"));
+            server.start();
+            panel.setPage(server.url("/requests"));
+            FrameTestSupport.awaitStored(panel, "connectResult", "cache-ready|xhr-ready|fetch-blocked|xhr-blocked|fetch-blocked");
+            FrameTestSupport.awaitStored(panel, "connectViolations", "connect-src:" + server.url("/after-fetch")
+                    + "|connect-src:" + server.url("/after-xhr") + "|connect-src:" + server.url("/shared"));
+            Check.equal(1, server.count("/shared"), "cache reuse did not grant permission to a later request");
+            Check.equal(0, server.count("/after-fetch"), "blocked Fetch was never sent");
+            Check.equal(0, server.count("/after-xhr"), "blocked XHR was never sent");
         } finally {
             panel.dispose();
             server.stop();

@@ -315,6 +315,7 @@ CSSOM의 선언 블록, 규칙과 선택자 문자열을 받는 자바스크립�
 meta 정책 추가는 `ContentSecurityPolicy` 컨테이너를 복사해 강제 정책 하나를 더한다. `report-uri`, `frame-ancestors`, `sandbox`를 제외하고 기존 응답의 self 오리진과 `Reporting-Endpoints`를 사용할 수 있다.
 파서와 DOM이 노드를 삽입할 때 `Document`는 관찰자 호출 전에 연결된 HTML head의 CSP meta를 설치한다. 분리된 조각과 template의 원문에는 이 단계가 적용되지 않는다. 적용한 meta를 제거하거나 속성을 편집해도 이미 추가한 정책은 유지된다.
 `PageScripts`의 인라인 스크립트와 이벤트 속성, `JsRealm`의 문자열 컴파일 및 `DomBridge`의 CSSOM 문자열 처리는 호출 때마다 문서의 현재 정책을 사용한다.
+`PageWebRequests.Job`은 Fetch·XHR·스트림·트랙 요청을 시작하는 스레드에서 현재 문서 정책을 확보한다. 작업자가 실행되기 전에 meta 정책이 바뀌어도 이미 시작한 요청에 소급 적용하지 않는다.
 CSS 완료는 시트 수집을 반복하여 새로 발견된 @import도 가져온다. 이미지 완료는 자연 크기와 DisplayList를 재계산한다.
 페이지당 서로 다른 주소 256개/디코딩 결과 64 MiB를 한도로 보관한다. 이미지 디코더 한도는 입력 8 MiB, 프레임 8 Mi 픽셀/전체 16 Mi 픽셀/256프레임이다.
 `PageRequestContext`는 이동 시 UA/추가 헤더/force만 복사하고 요청·세션·이전 페이지를 저장하지 않는다. 표준 PageLoader와 뷰는 하나의 ResourceFetcher/쿠키/캐시/SSL 훅을 공유한다.

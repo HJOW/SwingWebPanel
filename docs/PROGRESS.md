@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-26-c2-a Fetch/XHR의 시작 시점 CSP (2026-12-12) ===
+현재 작업 번호: P35-26-c2-a 완료.
+완료한 내용: Fetch/XHR·스트림·트랙 요청을 시작한 스레드에서 정책을 캡처한다. meta 이전 요청은 진행되고 이후 요청은 저장 응답이 있어도 정책으로 차단된다.
+변경 파일: PageWebRequests, PagePresentation, PageResources, PageRuntime, PageScripts, NetworkPageLoader, MetaCspIntegrationTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 meta 집중 3건과 Fetch·XHR·CORS·트랙·보고 43건 통과. Java 파일 7개 규칙 위반 0건.
+미해결 사항: 외부 스크립트, 파서가 수집한 스타일·이미지 리소스 및 로컬 탐색 상속.
+다음 작업 번호: P35-26-c2-b.
+
 === P35-26-c1 현재 정책을 쓰는 스크립트·CSSOM (2026-12-12) ===
 현재 작업 번호: P35-26-c1 완료.
 완료한 내용: 인라인 스크립트·이벤트·JavaScript 및 CSSOM 문자열 호출에 활성 meta CSP를 적용한다. 파서와 동적 삽입, 제거 및 위반 이벤트를 검증했다.
@@ -4139,6 +4147,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-26-c2-a meta CSP 전후 Fetch/XHR 요청
+
+- Java 6의 `mvn -B -o -pl browser -am test -Dtest.filter=MetaCspIntegrationTest` 3건과 브라우저 TestRunner의 Fetch·XHR·CORS·트랙·보고 시험 43건을 통과했다. 같은 스크립트 작업에서 meta 이전 시작 요청의 완료와, 이후 시작 요청의 캐시 우회 차단 및 위반 이벤트를 확인했다.
 
 ### 2026-12-12 · P35-26-c1 실시간 meta CSP 판정
 

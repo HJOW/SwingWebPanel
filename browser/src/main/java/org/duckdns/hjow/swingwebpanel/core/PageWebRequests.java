@@ -15,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.WebResponse;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -268,6 +269,12 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
         /** The object URL entry accepted when the caller started the request. / 호출자가 요청을 시작할 때 받아들인 객체 URL 항목. */
         private final BlobUrlStore.Entry blob;
 
+        /** The document's policy captured before dispatching to a worker. / 작업자에 전달하기 전에 확보한 문서 정책. */
+        private final ContentSecurityPolicy policy;
+
+        /** The reporting listener captured with the document's policy. / 문서 정책과 함께 확보한 보고 리스너. */
+        private final ContentSecurityPolicy.ViolationListener violations;
+
         /** The answer that the stream listener refused or that failed the page rules (set on the request thread). / 스트림의 받는 쪽이 거부했거나 페이지 규칙에 어긋난 응답(요청 스레드에서 정한다). */
         private WebResponse refusal;
 
@@ -288,6 +295,8 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             this.callback = callback;
             this.stream = stream;
             blob = "blob".equals(UrlUtil.getScheme(request.getUrl())) ? blobUrls.resolve(request.getUrl()) : null;
+            policy = presentation == null ? context.contentSecurityPolicy : presentation.contentSecurityPolicy();
+            violations = policy == null || presentation == null ? null : presentation.cspViolationListener();
         }
 
         /**
@@ -542,8 +551,8 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             ResourceRequest rr = new ResourceRequest(url).setMethod(request.getMethod()).setUserAgent(context.userAgent).setExtraHeaders(extra)
                     .setCookies(cookies).setCancelToken(token).setInitiator(initiator)
                     .setBlobUrlEntry(blob)
-                    .setContentSecurityPolicy(context.contentSecurityPolicy)
-                    .setCspViolationListener(presentation == null ? null : presentation.cspViolationListener())
+                    .setContentSecurityPolicy(policy)
+                    .setCspViolationListener(violations)
                     .setEmbedderPolicy(request.getEmbedderPolicy() == null ? context.crossOriginPolicy.getEmbedder() : request.getEmbedderPolicy())
                     .setPurpose(purpose).setSendCredentials(!omit).setIntegrity(request.getIntegrity())
                     .setSameOriginCredentialsOnly(!omit && !include).setCorsAuthorHeaders(corsDeciding(author));
