@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-26-a meta CSP 정책 해석 (2026-12-12) ===
+현재 작업 번호: P35-26-a 완료.
+완료한 내용: meta 원문을 강제 정책 하나로 해석해 기존 정책 컨테이너를 변경하지 않고 추가한다. 금지 지시어를 제외하고 문서 오리진과 응답의 이름 있는 보고 목적지를 사용할 수 있다.
+변경 파일: ContentSecurityPolicy, ContentSecurityPolicyTest 및 문서.
+검증 결과: JDK/JRE 6u45의 CSP 단위 15건 통과. Java 파일 2개 규칙 위반 0건. P35-25 최종 고정 f52154bf 전체 Maven 검증 진행 중.
+미해결 사항: head에 삽입한 meta를 문서 정책에 설치하고 실행·스타일·탐색에서 최신 정책을 읽도록 연결한다.
+다음 작업 번호: P35-26-b.
+
 === P35-25-c4-c2 프레임·object 응답 CSP 보고 (2026-12-12) ===
 현재 작업 번호: P35-25 완료.
 완료한 내용: 프레임과 object의 frame-ancestors 위반을 최종 응답의 보고 목적지에 보낸다. 보고 전용 응답, 선택 취소된 문서, object 대체 표시 및 반복 레이아웃의 중복 방지를 검증했다.
@@ -4115,6 +4123,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-26-a 인라인 meta CSP 정책 해석
+
+- [WHATWG HTML의 Content security policy state](https://html.spec.whatwg.org/multipage/semantics.html#attr-meta-http-equiv-content-security-policy) 문서를 2026-12-12에 `tools/webfetch`와 JRE 25로 조회했다. 응답 Last-Modified는 2026-12-11 23:18:10 GMT다. [CSP3 WD 2026-05-05 §3.3](https://www.w3.org/TR/2026/WD-CSP3-20260505/#meta-element)의 단일 강제 정책에 맞췄다. Java 6의 `mvn -B -o -pl browser -am test -Dtest.filter=ContentSecurityPolicyTest` 15건이 통과했다.
 
 ### 2026-12-12 · P35-25-c4-c2 중첩 응답의 삽입 위반 보고
 

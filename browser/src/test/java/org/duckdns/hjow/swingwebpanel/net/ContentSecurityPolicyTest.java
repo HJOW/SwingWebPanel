@@ -108,6 +108,47 @@ public class ContentSecurityPolicyTest {
                 "untrustworthy Reporting API recipient is ignored");
     }
 
+    /** Adds an independent meta policy and removes directives restricted to response headers.
+     * 독립 meta 정책을 추가하고 응답 헤더에 한정된 지시어를 제거한다. */
+    public void testMetaPoliciesAppendWithoutChangingEarlierPolicyContainers() {
+        ContentSecurityPolicy header = policy("script-src 'self'; connect-src 'self'");
+        ContentSecurityPolicy meta = ContentSecurityPolicy.appendMetaPolicy(header,
+                "img-src 'self'; img-src https:; script-src 'unsafe-eval'; report-uri /never; FRAME-ANCESTORS 'none'; sandbox", PAGE, Origin.of(PAGE));
+        Check.isTrue(allows(header, RequestPurpose.IMAGE, "https://cdn.example/asset", false), "original policy remains unchanged");
+        Check.isFalse(allows(meta, RequestPurpose.IMAGE, "https://cdn.example/asset", false), "added policy restricts requests");
+        Check.isTrue(allows(meta, RequestPurpose.IMAGE, "https://owner.example/asset", false), "meta uses the document policy origin");
+        Check.isFalse(meta.permitsScriptEvaluation(), "meta cannot relax the stricter response policy");
+        Check.isFalse(meta.hasFrameAncestors(), "meta frame-ancestors is removed");
+        Check.isTrue(ContentSecurityPolicy.appendMetaPolicy(meta, "report-uri /nothing; sandbox", PAGE, Origin.of(PAGE)) == meta,
+                "a meta containing only ignored directives has no effect");
+        ContentSecurityPolicy comma = ContentSecurityPolicy.appendMetaPolicy(null, "img-src https://owner.example/asset,one", PAGE, Origin.of(PAGE));
+        Check.isTrue(allows(comma, RequestPurpose.IMAGE, "https://owner.example/asset,one", false), "meta source can contain a literal comma within its single policy");
+        Check.isFalse(allows(comma, RequestPurpose.IMAGE, "https://owner.example/asset", false), "meta is not split like a CSP header list");
+        ContentSecurityPolicy inherited = ContentSecurityPolicy.appendMetaPolicy(header, "img-src 'self'", "about:srcdoc", Origin.of(PAGE));
+        Check.isTrue(allows(inherited, RequestPurpose.IMAGE, "https://owner.example/asset", false), "local document retains the policy container's self origin");
+    }
+
+    /** Keeps named response reporting endpoints available to a later meta policy.
+     * 응답의 이름 있는 보고 목적지를 후속 meta 정책에서도 사용할 수 있게 한다. */
+    public void testMetaPolicyUsesReportingEndpointsWithoutAHeaderPolicy() {
+        ContentSecurityPolicy configuration = ContentSecurityPolicy.parse(Collections.<String>emptyList(), Collections.<String>emptyList(),
+                Arrays.asList("policy=\"/reports\""), PAGE);
+        Check.isTrue(configuration.permitsScriptEvaluation(), "an endpoint configuration alone imposes no restrictions");
+        final List<Violation> violations = new ArrayList<Violation>();
+        ContentSecurityPolicy meta = ContentSecurityPolicy.appendMetaPolicy(configuration,
+                "script-src 'none'; report-to policy; report-uri /never; frame-ancestors 'none'; sandbox", PAGE, Origin.of(PAGE));
+        Check.isFalse(meta.checkScriptEvaluation("value", new ContentSecurityPolicy.ViolationListener() {
+            /** Keeps the meta violation. / meta 위반을 보관한다.
+             * @param violation reported violation / 보고한 위반 */
+            public void violated(Violation violation) {
+                violations.add(violation);
+            }
+        }), "meta policy is enforced");
+        Check.equal(1, violations.size(), "endpoint metadata is not a separate policy");
+        Check.equal("script-src 'none'; report-to policy", violations.get(0).getOriginalPolicy(), "meta report omits removed directives");
+        Check.equal(Arrays.asList("https://owner.example/reports"), violations.get(0).getReportEndpoints(), "named reporting endpoint survives until meta is installed");
+    }
+
     /** Exercises violation delivery through the resource and HTTP fetchers and the cache.
      * 리소스·HTTP 가져오기 계층 및 캐시를 통과하는 위반 전달을 확인한다.
      * @throws Exception on failure / 실패 시 */

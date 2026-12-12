@@ -31,6 +31,8 @@ public final class ContentSecurityPolicy {
     private final List<Policy> policies;
     /** Whether the response included a parsed enforced policy. / 응답에 파싱된 강제 정책이 있었는지 여부. */
     private final boolean hasEnforcedPolicy;
+    /** Response endpoint dictionary available to later meta policies. / 나중에 추가하는 meta 정책이 쓸 응답의 목적지 사전. */
+    private final Map<String, String> reportingEndpoints;
 
     /** A serialized response policy with its parsed directives and disposition. / 응답 정책 문자열, 파싱된 지시어 및 처분이다. */
     private static final class Policy {
@@ -219,11 +221,13 @@ public final class ContentSecurityPolicy {
     /** Stores the protected origin and parsed policies. / 보호하는 오리진과 파싱한 정책을 보관한다.
      * @param origin protected origin / 보호 오리진
      * @param policies privately owned policies / 독립적으로 보관한 정책들
-     * @param hasEnforcedPolicy whether an enforced policy was parsed / 강제 정책이 파싱됐는지 여부 */
-    private ContentSecurityPolicy(Origin origin, List<Policy> policies, boolean hasEnforcedPolicy) {
+     * @param hasEnforcedPolicy whether an enforced policy was parsed / 강제 정책이 파싱됐는지 여부
+     * @param reportingEndpoints response endpoint dictionary / 응답 목적지 사전 */
+    private ContentSecurityPolicy(Origin origin, List<Policy> policies, boolean hasEnforcedPolicy, Map<String, String> reportingEndpoints) {
         this.origin = origin;
         this.policies = policies;
         this.hasEnforcedPolicy = hasEnforcedPolicy;
+        this.reportingEndpoints = reportingEndpoints;
     }
 
     /** Parses all Content-Security-Policy fields and their comma-separated policies.
@@ -251,9 +255,9 @@ public final class ContentSecurityPolicy {
      * @param reported Content-Security-Policy-Report-Only fields / 보고 전용 정책 헤더 필드
      * @param endpoints Reporting-Endpoints fields / Reporting-Endpoints 헤더 필드
      * @param originUrl protected response address / 보호하는 응답 주소
-     * @return parsed policies or null for absent policies / 파싱한 정책. 없으면 null */
+     * @return parsed settings or null when no policy or endpoint was supplied / 파싱한 설정. 정책과 목적지가 없으면 null */
     public static ContentSecurityPolicy parse(List<String> enforced, List<String> reported, List<String> endpoints, String originUrl) {
-        if (enforced.isEmpty() && reported.isEmpty()) {
+        if (enforced.isEmpty() && reported.isEmpty() && endpoints.isEmpty()) {
             return null;
         }
         Map<String, String> destinations = CspReportingEndpoints.parse(endpoints, originUrl);
@@ -261,7 +265,33 @@ public final class ContentSecurityPolicy {
         parseFields(enforced, false, result, originUrl, destinations);
         boolean hasEnforcedPolicy = !result.isEmpty();
         parseFields(reported, true, result, originUrl, destinations);
-        return result.isEmpty() ? null : new ContentSecurityPolicy(Origin.of(originUrl), result, hasEnforcedPolicy);
+        return result.isEmpty() && destinations.isEmpty() ? null : new ContentSecurityPolicy(Origin.of(originUrl), result, hasEnforcedPolicy, destinations);
+    }
+
+    /** Enforces a single meta-delivered policy alongside the existing document policies.
+     * meta에서 전달한 정책 하나를 문서의 기존 정책과 함께 강제한다.
+     * @param current current settings or null / 현재 설정 또는 null
+     * @param content content attribute of a meta pragma / meta pragma의 content 속성
+     * @param documentUrl URL of the document installing the policy / 정책을 설치하는 문서의 URL
+     * @param documentOrigin origin to use if there is no existing policy container / 기존 정책 컨테이너가 없을 때 사용할 문서 오리진
+     * @return new immutable policy container or the existing container for empty content / 새 불변 정책 컨테이너. 원문이 비면 현재 컨테이너 */
+    public static ContentSecurityPolicy appendMetaPolicy(ContentSecurityPolicy current, String content, String documentUrl, Origin documentOrigin) {
+        if (content == null || content.length() == 0) {
+            return current;
+        }
+        Map<String, List<String>> directives = parseDirectives(content);
+        // 응답 헤더에만 허용하는 지시어는 meta 정책 목록에서 제거한다.
+        directives.remove("report-uri");
+        directives.remove("frame-ancestors");
+        directives.remove("sandbox");
+        if (directives.isEmpty()) {
+            return current;
+        }
+        List<Policy> policies = current == null ? new ArrayList<Policy>() : new ArrayList<Policy>(current.policies);
+        Map<String, String> endpoints = current == null ? Collections.<String, String>emptyMap() : current.reportingEndpoints;
+        policies.add(new Policy(serializeDirectives(directives), directives, false, documentUrl, endpoints));
+        Origin origin = current == null ? documentOrigin : current.origin;
+        return new ContentSecurityPolicy(origin, policies, true, endpoints);
     }
 
     /** Parses one disposition of response headers into independent policies.
@@ -272,24 +302,54 @@ public final class ContentSecurityPolicy {
      * @param originUrl protected response address / 보호하는 응답 주소
      * @param endpoints response endpoint dictionary / 응답 목적지 사전 */
     private static void parseFields(List<String> headers, boolean reportOnly, List<Policy> result, String originUrl, Map<String, String> endpoints) {
-        // 각 헤더의 쉼표 구분 정책은 독립적으로 판정한다. 지시어 값의 공백은 ASCII 공백으로만 나눈다.
+        // 각 헤더의 쉼표 구분 정책은 독립적으로 판정한다.
         for (String field : headers) {
             for (String serialized : field.split(",")) {
-                Map<String, List<String>> directives = new LinkedHashMap<String, List<String>>();
-                // 정책 안에 이름이 반복되면 처음 등장한 지시어만 보관한다.
-                for (String entry : serialized.split(";")) {
-                    String[] tokens = entry.trim().split("[ \t\f\r\n]+", 2);
-                    String name = tokens[0].toLowerCase(Locale.ENGLISH);
-                    if (name.matches("[a-z0-9-]+") && !directives.containsKey(name)) {
-                        String value = tokens.length == 2 ? tokens[1] : "";
-                        directives.put(name, Arrays.asList(value.split("[ \t\f\r\n]+")));
-                    }
-                }
+                Map<String, List<String>> directives = parseDirectives(serialized);
                 if (!directives.isEmpty()) {
                     result.add(new Policy(serialized.trim(), directives, reportOnly, originUrl, endpoints));
                 }
             }
         }
+    }
+
+    /** Reads the directive set of one serialized policy. / 직렬화한 정책 하나에서 지시어 집합을 읽는다.
+     * @param serialized a single CSP policy / CSP 정책 하나
+     * @return its names and values in policy order / 정책 순서의 지시어 이름과 값 */
+    private static Map<String, List<String>> parseDirectives(String serialized) {
+        Map<String, List<String>> directives = new LinkedHashMap<String, List<String>>();
+        // 정책 안에서 처음 등장한 지시어만 보관하며 값은 ASCII 공백으로 나눈다.
+        for (String entry : serialized.split(";")) {
+            String[] tokens = entry.trim().split("[ \t\f\r\n]+", 2);
+            String name = tokens[0].toLowerCase(Locale.ENGLISH);
+            if (name.matches("[a-z0-9-]+") && !directives.containsKey(name)) {
+                String value = tokens.length == 2 ? tokens[1] : "";
+                directives.put(name, Arrays.asList(value.split("[ \t\f\r\n]+")));
+            }
+        }
+        return directives;
+    }
+
+    /** Serializes a directive set after removing directives that do not apply to the source.
+     * 정책 출처에 적용할 수 없는 지시어를 제거한 뒤 지시어 집합을 직렬화한다.
+     * @param directives the directive set / 지시어 집합
+     * @return serialized policy / 직렬화한 정책 */
+    private static String serializeDirectives(Map<String, List<String>> directives) {
+        StringBuilder source = new StringBuilder();
+        // 지시어 사이는 세미콜론, 지시어 값 사이는 공백으로 구분한다.
+        for (Map.Entry<String, List<String>> directive : directives.entrySet()) {
+            if (source.length() > 0) {
+                source.append("; ");
+            }
+            source.append(directive.getKey());
+            // 빈 값은 속하지 않은 공백을 만들지 않는다.
+            for (String token : directive.getValue()) {
+                if (token.length() != 0) {
+                    source.append(' ').append(token);
+                }
+            }
+        }
+        return source.toString();
     }
 
     /** Checks an address for the request's destination, including after origin or path changes.
