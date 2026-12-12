@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc.sctp;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
@@ -86,5 +87,17 @@ final class SctpData {
      * @return copy of the fragment / 조각의 복사본 */
     byte[] getPayload() {
         return payload.clone();
+    }
+
+    /** Returns the payload size without copying the bytes. / 바이트를 복사하지 않고 페이로드 크기를 반환한다.
+     * @return user payload bytes / 사용자 페이로드 바이트 수 */
+    int payloadSize() {
+        return payload.length;
+    }
+
+    /** Appends the fragment to an in-progress message. / 조립 중인 메시지에 조각을 붙인다.
+     * @param message destination buffer / 대상 버퍼 */
+    void appendTo(ByteArrayOutputStream message) {
+        message.write(payload, 0, payload.length);
     }
 }
