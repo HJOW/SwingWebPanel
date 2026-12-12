@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.video.vp8;
 
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.InputStream;
@@ -12,9 +13,11 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
 import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8Decoder;
 import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8Frame;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoDecoder;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.RtpPacket;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.video.WebmVideoProvider;
 
 /** Checks actual VP8 WebM packets and RFC 6386 header boundaries. / 실제 VP8 WebM 패킷과 RFC 6386 헤더 경계를 검증한다. */
 public final class Vp8FrameHeaderTest {
@@ -31,6 +34,7 @@ public final class Vp8FrameHeaderTest {
         Vp8RtpAssembler reassembler = new Vp8RtpAssembler(96, ssrc);
         Vp8VideoFrames direct = new Vp8VideoFrames(DecodeLimits.DEFAULT);
         Vp8VideoFrames overRtp = new Vp8VideoFrames(DecodeLimits.DEFAULT);
+        LiveVideoDecoder live = new WebmVideoProvider().openVp8Stream();
         int sequence = 65532;
         int fragments = 0;
         for (int frame = 0; frame < track.getFrameCount(); frame++) { // 원래 압축 패킷마다 RTP 조각을 역순으로 전달한다.
@@ -55,8 +59,48 @@ public final class Vp8FrameHeaderTest {
             Vp8Frame expected = direct.decode(encoded);
             Vp8Frame actual = overRtp.decode(complete.getData());
             Check.isTrue(Arrays.equals(expected.copyYuv420(), actual.copyYuv420()), "optional decoder reconstructs identical planes");
+            BufferedImage picture = live.decode(complete.getData(), complete.isDiscontinuous());
+            Check.equal(expected.getWidth(), picture.getWidth(), "live display width");
+            Check.equal(expected.getHeight(), picture.getHeight(), "live display height");
         }
+        live.close();
         Check.isTrue(fragments > track.getFrameCount(), "real stream exercised packet splitting and sequence rollover");
+    }
+
+    /** Tests hidden frames, reference loss and recovery on the real optional decoder. / 실제 선택 복호기의 숨은 화면, 참조 손실과 회복을 시험한다.
+     * @throws Exception if the fixture cannot be read or valid frames fail to decode / 자료 읽기 또는 유효한 프레임 복호에 실패할 때 */
+    public void testLiveProviderWaitsForAKeyFrameAfterLoss() throws Exception {
+        byte[] bytes = fixture();
+        WebmFile.Track track = track(bytes);
+        byte[] key = packet(bytes, track, 0);
+        byte[] inter = packet(bytes, track, 1);
+        byte[] hidden = key.clone();
+        hidden[0] &= ~16;
+        LiveVideoDecoder live = new WebmVideoProvider().openVp8Stream();
+        try {
+            Check.equal(null, live.decode(inter, true), "missing references before first key");
+            Check.equal(null, live.decode(hidden, false), "a hidden key establishes references without painting");
+            Check.equal(96, live.decode(inter, false).getWidth(), "inter picture after hidden key");
+            Check.equal(null, live.decode(inter, true), "inter pictures withheld after a loss");
+            Check.equal(null, live.decode(inter, false), "the decoder continues waiting for a key");
+            Check.equal(70, live.decode(key, false).getHeight(), "fresh key restored the picture");
+            try {
+                live.decode(new byte[3], false);
+                throw new AssertionError("corrupt live key frame accepted");
+            } catch (MediaException expected) {
+                Check.equal(MediaException.Kind.CORRUPT, expected.getKind(), "malformed key frame");
+            }
+            Check.equal(null, live.decode(inter, false), "decoder discarded references after the decode failure");
+            Check.equal(96, live.decode(key, false).getWidth(), "fresh key after a decode failure");
+        } finally {
+            live.close();
+        }
+        try {
+            live.decode(key, false);
+            throw new AssertionError("closed live decoder accepted data");
+        } catch (MediaException expected) {
+            Check.equal(MediaException.Kind.CANCELLED, expected.getKind(), "closed live decoder");
+        }
     }
 
     /** Checks key and inter packets at their original WebM offsets. / 원래 WebM 위치에서 키·인터 패킷을 확인한다.

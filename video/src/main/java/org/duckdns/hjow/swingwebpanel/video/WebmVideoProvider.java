@@ -8,14 +8,21 @@ import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
-import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoDecoder;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoSource;
 
 /** Entry point loaded by the browser when video playback is enabled. / 영상 재생 활성화 시 브라우저가 로드하는 진입점. */
-public final class WebmVideoProvider implements VideoProvider {
+public final class WebmVideoProvider implements LiveVideoProvider {
 
     /** Creates the provider using the shared pure Java decoders. / 공용 순수 Java 복호기를 사용하는 공급자를 만든다. */
     public WebmVideoProvider() {
+    }
+
+    /** Opens a VP8 decoder for one live track. / 실시간 트랙 하나의 VP8 복호기를 연다.
+     * @return decoder with independent references / 참조가 독립된 복호기 */
+    public LiveVideoDecoder openVp8Stream() {
+        return new LiveVp8Video();
     }
 
     /** Checks WebM and supported codec strings. / WebM과 지원 코덱 문자열을 확인한다. */

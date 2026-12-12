@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-c1 선택 비디오 모듈의 실시간 VP8 복호 인터페이스 (2026-12-12) ===
+현재 작업 번호: P55-04-c1 완료.
+완료한 내용: 선택 비디오 모듈에 완전한 VP8 프레임을 복호하는 독립 세션을 제공한다. 유실·복호 실패 뒤 새 키 프레임에서 참조를 확보하고 기존 WebM 재생과 화면 변환을 공유한다.
+변경 파일: LiveVideoProvider, LiveVideoDecoder, LiveVp8Video, Vp8Display, WebmVideoProvider, WebmVp8Video, Vp8FrameHeaderTest, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45의 실제 VP8 RTP 그림 복호, 참조 복구, WebM·Swing 회귀 28건 통과(build/p55-jre6/live-vp8-provider.log), 변경 Java 7개 sourcecheck 통과.
+미해결 사항: 인증한 선택 RTP에서 복호 작업을 구동하고 MediaStream 트랙과 Swing 표시, 데스크톱 배포를 연결한다.
+다음 작업 번호: P55-04-c2 및 P55-03-d.
+
 === P55-04-b3-c2-b VP8 SDP 제안·응답과 보호 영상 (2026-12-12) ===
 현재 작업 번호: P55-04-b 완료.
 완료한 내용: 독립 VP8 영상 SDP와 실제 로컬 후보를 생성하고 송수신 방향, PLI와 RTCP 크기를 협상한다. 수신 SSRC를 알리지 않은 경우 인증한 패킷으로 확인한다.
