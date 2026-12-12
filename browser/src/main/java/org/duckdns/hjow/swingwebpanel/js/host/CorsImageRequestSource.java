@@ -12,6 +12,20 @@ package org.duckdns.hjow.swingwebpanel.js.host;
  */
 public interface CorsImageRequestSource extends ImageRequestSource {
 
+    /** Shares the selected image request with the renderer by element. / 렌더러와 선택된 이미지 요청을 요소별로 공유한다. */
+    interface ElementAware extends CorsImageRequestSource {
+        /** Starts or joins the request the element selected. / 요소가 선택한 요청을 시작하거나 그 요청에 연결한다.
+         * @param element image owner / 이미지 소유 요소
+         * @param absoluteUrl image address / 이미지 주소
+         * @param crossOrigin CORS mode or null / CORS 모드 또는 null
+         * @param callback result receiver / 결과를 받는 쪽 */
+        void request(org.duckdns.hjow.swingwebpanel.dom.Element element, String absoluteUrl, String crossOrigin, Callback callback);
+
+        /** Stays in step when the image element has no selected source. / 이미지 요소에 선정된 소스가 없으면 상태를 맞춘다.
+         * @param element image owner / 이미지 소유자 */
+        void clear(org.duckdns.hjow.swingwebpanel.dom.Element element);
+    }
+
     /**
      * Starts loading an image in CORS mode, or joins a load of the same URL and mode that is running or has finished. The callback is called
      * exactly once unless the page is closed first.

@@ -9,7 +9,6 @@ import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
-import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.ImageLookup;
 import org.duckdns.hjow.swingwebpanel.render.ImageSelection;
 
@@ -242,7 +241,7 @@ final class ImageLoads {
             noSource(img, s);
             return;
         }
-        String url = absolute(img, choice.getUrl().trim());
+        String url = ImageLookup.resolve(img, choice.getUrl());
         // 같은 URL 이 이미 요청되었으면(로딩 중이거나 끝남) 다시 요청하지 않는다. 밀도만 갱신한다.
         String cors = ImageLookup.corsMode(img);
         if (url.equals(s.requested) && !s.broken && (cors == null ? s.cors == null : cors.equals(s.cors))) {
@@ -290,7 +289,9 @@ final class ImageLoads {
         };
         try {
             // crossorigin 속성이 있고 서비스가 CORS 모드를 알면 그 모드로, 아니면 일반 이미지로 요청한다.
-            if (cors != null && source instanceof CorsImageRequestSource) {
+            if (source instanceof CorsImageRequestSource.ElementAware) {
+                ((CorsImageRequestSource.ElementAware) source).request(img, url, cors, callback);
+            } else if (cors != null && source instanceof CorsImageRequestSource) {
                 ((CorsImageRequestSource) source).request(url, cors, callback);
             } else {
                 source.request(url, callback);
@@ -312,6 +313,12 @@ final class ImageLoads {
      * @param s   its state / 상태
      */
     private void noSource(Element img, State s) {
+        if (s.requested != null) {
+            ImageRequestSource source = page.getEnvironment().getImageRequestSource();
+            if (source instanceof CorsImageRequestSource.ElementAware) {
+                ((CorsImageRequestSource.ElementAware) source).clear(img);
+            }
+        }
         s.version++;
         s.requested = null;
         s.currentSrc = "";
@@ -333,27 +340,6 @@ final class ImageLoads {
             s.complete = false;
             ScriptLoads.Load load = loads.beginExternal(task);
             loads.finishExternal(load, null);
-        }
-    }
-
-    /**
-     * Resolves a source URL against the base URL of the document.
-     * <p>
-     * 소스 URL 을 문서의 기준 URL 로 해석한다.
-     *
-     * @param img the element / 요소
-     * @param raw the URL as written / 적힌 URL
-     * @return the absolute URL, or the text itself when it cannot be resolved / 절대 URL. 해석할 수 없으면 텍스트 그대로
-     */
-    private static String absolute(Element img, String raw) {
-        String base = img.getOwnerDocument() == null ? null : img.getOwnerDocument().getBaseUri();
-        if (base == null || base.length() == 0 || "about:blank".equals(base) || "about:text".equals(base)) {
-            return raw;
-        }
-        try {
-            return UrlUtil.resolve(base, raw);
-        } catch (IllegalArgumentException e) {
-            return raw;
         }
     }
 

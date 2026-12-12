@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.render;
 
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /**
  * Finds the image of an <code>img</code> element in an {@link ImageSource}: the element with a <code>crossorigin</code> attribute gets the image
@@ -38,6 +39,23 @@ public final class ImageLookup {
         return "use-credentials".equalsIgnoreCase(value.trim()) ? "use-credentials" : "anonymous";
     }
 
+    /** Resolves an image source against the owner's base URL. / 이미지 소스를 소유자의 기준 URL로 해석한다.
+     * @param element image owner / 이미지 소유자
+     * @param source declared source address / 선언한 소스 주소
+     * @return resolved address or the trimmed source on failure / 해석한 주소. 실패하면 다듬은 원문 */
+    public static String resolve(Element element, String source) {
+        String raw = source.trim();
+        String base = element.getOwnerDocument() == null ? null : element.getOwnerDocument().getBaseUri();
+        if (base == null || base.length() == 0 || "about:blank".equals(base) || "about:text".equals(base)) {
+            return raw;
+        }
+        try {
+            return UrlUtil.resolve(base, raw);
+        } catch (IllegalArgumentException e) {
+            return raw;
+        }
+    }
+
     /**
      * Returns the state of the image of an element.
      * <p>
@@ -53,6 +71,9 @@ public final class ImageLookup {
             return null;
         }
         String mode = corsMode(img);
+        if (images instanceof CorsImageSource.ElementAware) {
+            return ((CorsImageSource.ElementAware) images).getImage(img, url, mode);
+        }
         if (mode != null && images instanceof CorsImageSource) {
             return ((CorsImageSource) images).getImage(url, mode);
         }

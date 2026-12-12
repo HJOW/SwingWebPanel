@@ -1098,7 +1098,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return the service / 서비스
      */
     public ImageRequestSource getImageRequestSource() {
-        return new CorsImageRequestSource() {
+        return new CorsImageRequestSource.ElementAware() {
             /**
              * Loads the image and reports its natural size or its failure.
              * <p>
@@ -1121,11 +1121,20 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
              * @param callback    the receiver / 받는 쪽
              */
             public void request(String absoluteUrl, String crossOrigin, final Callback callback) {
+                request(null, absoluteUrl, crossOrigin, callback);
+            }
+
+            /** Loads the element's selected image for both script and presentation. / 스크립트와 표현을 위해 요소가 선택한 이미지를 로드한다.
+             * @param element image owner or null / 이미지 소유자 또는 null
+             * @param absoluteUrl selected address / 선택한 주소
+             * @param crossOrigin CORS mode or null / CORS 모드 또는 null
+             * @param callback result receiver / 결과를 받는 쪽 */
+            public void request(Element element, String absoluteUrl, String crossOrigin, final Callback callback) {
                 // 닫힌 페이지는 결과를 받을 곳이 없으므로 요청하지 않는다.
                 if (closed.get()) {
                     return;
                 }
-                presentation.requestImage(absoluteUrl, crossOrigin, new PageResources.ImageWaiter() {
+                presentation.requestImage(element, absoluteUrl, crossOrigin, new PageResources.ImageWaiter() {
                     /**
                      * Converts the final state of the cached image to the callback.
                      * <p>
@@ -1141,6 +1150,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                         }
                     }
                 });
+            }
+
+            /** Drops the absent image selection in the renderer's resource table. / 렌더러의 리소스 표에서 사라진 이미지 선정을 지운다.
+             * @param element image owner / 이미지 소유자 */
+            public void clear(Element element) {
+                presentation.clearImageSelection(element);
             }
         };
     }
@@ -1216,6 +1231,16 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      */
     public org.duckdns.hjow.swingwebpanel.render.ImageResource getLoadedImage(String absoluteUrl, String cors) {
         return closed.get() ? null : presentation.peekImage(absoluteUrl, cors);
+    }
+
+    /** Fetches the current decoded state of the specific image element for canvas.
+     * 캔버스를 위해 특정 이미지 요소의 현재 디코딩 상태를 얻는다.
+     * @param element image owner / 이미지 소유자
+     * @param absoluteUrl selected address / 선택한 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @return decoded state or null / 디코딩 상태 또는 null */
+    public ImageResource getLoadedImage(Element element, String absoluteUrl, String cors) {
+        return closed.get() ? null : presentation.peekImage(element, absoluteUrl, cors);
     }
 
     /**

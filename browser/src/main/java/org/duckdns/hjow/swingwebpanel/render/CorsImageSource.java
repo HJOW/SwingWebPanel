@@ -12,6 +12,16 @@ package org.duckdns.hjow.swingwebpanel.render;
  */
 public interface CorsImageSource extends ImageSource {
 
+    /** Identifies images by the element that chose the request. / 요청을 선택한 요소로 이미지를 식별한다. */
+    interface ElementAware extends CorsImageSource {
+        /** Resolves the chosen request for a specific element. / 특정 요소가 선택한 요청을 찾는다.
+         * @param element owning image element / 이미지 소유 요소
+         * @param absoluteUrl selected image address / 선택한 이미지 주소
+         * @param cors selected CORS mode or null / 선택한 CORS 모드 또는 null
+         * @return image state / 이미지 상태 */
+        ImageResource getImage(org.duckdns.hjow.swingwebpanel.dom.Element element, String absoluteUrl, String cors);
+    }
+
     /**
      * Returns the state of an image in a CORS mode, starting the fetch on the first lookup.
      * <p>

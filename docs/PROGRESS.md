@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-26-c2-c2 이미지·object 선택과 CSP (2026-12-12) ===
+현재 작업 번호: P35-26-c2-c2 완료.
+완료한 내용: 요소가 선택한 이미지와 object 응답의 정책을 보존한다. 표시·상태 이벤트·캔버스에서 같은 요청을 사용하고 주소 또는 유형을 변경할 때에는 현재 정책을 적용한다.
+변경 파일: PageResources, PagePresentation, PageRuntime, ParsingPageLoader, FrameSet, ImageLoads, ImageLookup, ImageReplacedResolver, CanvasHostImpl 및 호스트 인터페이스, MetaCspIntegrationTest와 문서.
+검증 결과: JDK/JRE 6u45에서 meta 집중 6건, 이미지·object·프레임 삽입·Canvas 2D·그리기 회귀 153건 통과. Java 파일 14개 규칙 위반 0건.
+미해결 사항: 인라인 CSS 원문·미디어 및 기타 표시 리소스의 정책 적용 시점과 로컬 탐색 상속. 고정 cf471ac7의 전체 Maven 검증 진행 중.
+다음 작업 번호: P35-26-c2-c3-a.
+
 === P35-26-c2-c1 스타일시트와 목적별 선행 링크 CSP (2026-12-12) ===
 현재 작업 번호: P35-26-c2-c1 완료.
 완료한 내용: 외부 시트와 import가 소유자 선언의 정책을 유지한다. 이미지·글꼴 선행 링크의 요청과 결과는 각 선언에 적용한 정책을 따르며 새 정책에 막힌 링크는 서버에 연결하지 않는다.
@@ -4163,6 +4171,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-26-c2-c2 이미지와 object의 리소스 선택 유지
+
+- 페이지 리소스가 요소별로 요청을 보존해 meta 이전의 선택을 이미 그린 이미지와 Canvas 2D, object 문서에 계속 제공한다. 새 요소의 같은 주소와 기존 요소의 새 주소에는 현재 정책을 적용한다.
+- `MetaCspIntegrationTest`의 이미지·object 시험에서 서버 요청 수, DOM 자연 크기, 캔버스 알파, object 문서 접근, 변경 후 실패 상태 및 세 위반 이벤트를 대조했다.
+- JDK/JRE 6u45에서 Maven meta 집중 6건, JRE 6의 이미지·object·프레임 삽입·Canvas 2D·그리기 회귀 153건 통과. 소스 규칙 위반 0건, `git diff --check` 통과. 다음은 P35-26-c2-c3-a다.
 
 ### 2026-12-12 · P35-26-c2-c1 스타일시트와 선행 링크의 제출 정책
 

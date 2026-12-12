@@ -1,7 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.render;
 
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
-import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.HtmlObjectData;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.layout.OrientedContent;
@@ -12,7 +11,6 @@ import org.duckdns.hjow.swingwebpanel.layout.ShapeImage;
 import org.duckdns.hjow.swingwebpanel.layout.ShapeImageSource;
 import org.duckdns.hjow.swingwebpanel.css.values.CssFunctionValue;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
-import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /**
  * Gives the layout the natural size of loaded <code>img</code> and <code>object</code> images, read from an {@link ImageSource}; images that are not loaded give
@@ -131,8 +129,11 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
             if (address == null) {
                 return null;
             }
-            ImageResource resource = ((ObjectImageSource) images).getObjectImage(address,
-                    element.getAttribute("type"), element.hasAttribute("typemustmatch"));
+            String type = element.getAttribute("type");
+            boolean match = element.hasAttribute("typemustmatch");
+            ImageResource resource = images instanceof ObjectImageSource.ElementAware
+                    ? ((ObjectImageSource.ElementAware) images).getObjectImage(element, address, type, match)
+                    : ((ObjectImageSource) images).getObjectImage(address, type, match);
             return imageContent(resource, 1);
         }
         if (images == null || (!"img".equals(element.getLocalName()) && !ImageSelection.isSubmitImage(element))) {
@@ -142,7 +143,7 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
         if (choice == null) {
             return null;
         }
-        String url = absoluteUrl(element, choice.getUrl());
+        String url = ImageLookup.resolve(element, choice.getUrl());
         return imageContent(ImageLookup.of(images, element, url), choice.getDensity());
     }
 
@@ -233,7 +234,7 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
             // 소스가 없는 이미지는 alt 텍스트만 대신한다.
             return alt.length() == 0 ? null : alt;
         }
-        String url = absoluteUrl(element, choice.getUrl());
+        String url = ImageLookup.resolve(element, choice.getUrl());
         ImageResource r = ImageLookup.of(images, element, url);
         // 읽지 못한 이미지만 깨진 이미지이다(읽는 중이거나 아직 요청하지 않았으면 곧 나타날 수 있다).
         if (r == null || r.getState() != ImageResource.State.FAILED) {
@@ -313,26 +314,4 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
         return new ShapeImage(w, h, alpha);
     }
 
-    /**
-     * Resolves the source of an image against the base URL of its document.
-     * <p>
-     * 이미지의 소스를 문서의 기준 URL 로 해석한다.
-     *
-     * @param element the element / 요소
-     * @param src     the source attribute value / 소스 속성 값
-     * @return the absolute URL, or the trimmed value if it cannot be resolved / 절대 URL. 해석할 수 없으면 다듬은 값
-     */
-    private static String absoluteUrl(Element element, String src) {
-        String url = src.trim();
-        Document doc = element.getOwnerDocument();
-        String base = doc == null ? null : doc.getBaseUri();
-        if (base != null && base.length() > 0 && !"about:blank".equals(base) && !"about:text".equals(base)) {
-            try {
-                url = UrlUtil.resolve(base, url);
-            } catch (IllegalArgumentException e) {
-                url = src.trim();
-            }
-        }
-        return url;
-    }
 }

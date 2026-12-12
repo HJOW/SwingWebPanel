@@ -1,5 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import javax.imageio.ImageIO;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -9,6 +12,50 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 public final class MetaCspIntegrationTest {
     /** Creates this suite. / 시험 모음을 만든다. */
     public MetaCspIntegrationTest() {
+    }
+
+    /** Keeps accepted image and object responses tied to the elements that selected them.
+     * 허용한 이미지와 object 응답을 각 응답을 선택한 요소와 계속 연결한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testImagesObjectsAndCanvasKeepTheSelectedResource() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(390, 165);
+        try {
+            ByteArrayOutputStream png = new ByteArrayOutputStream();
+            ImageIO.write(new BufferedImage(7, 5, BufferedImage.TYPE_INT_RGB), "png", png);
+            server.routeFixed("/pixel.png", TestHttpServer.Response.ok("image/png", "").bytes("image/png", png.toByteArray()));
+            server.routeFixed("/old-object", TestHttpServer.Response.html("<p id='child'>child</p>"));
+            server.routeFixed("/new.png", TestHttpServer.Response.ok("image/png", "").bytes("image/png", png.toByteArray()));
+            String body = "<!doctype html><body><img id='old' src='/pixel.png'><object id='oldObject' data='/old-object'></object>"
+                    + "<canvas id='canvas' width='10' height='10'></canvas><script>"
+                    + "var ids=[];document.addEventListener('securitypolicyviolation',function(e){ids.push(e.effectiveDirective+'='+e.blockedURI);"
+                    + "sessionStorage.imageViolations=ids.slice().sort().join('|');});"
+                    + "var m=document.createElement('meta');m.setAttribute('http-equiv','content-security-policy');"
+                    + "m.setAttribute('content',\"img-src 'none'; object-src 'none'\");document.head.appendChild(m);</script>"
+                    + "<img id='same' src='/pixel.png' onerror=\"sessionStorage.newImage='blocked'\">"
+                    + "<object id='sameObject' data='/old-object' onerror=\"sessionStorage.newObject='blocked'\"><b>fallback</b></object>"
+                    + "<script>window.onload=function(){var old=document.getElementById('old'),same=document.getElementById('same'),"
+                    + "o=document.getElementById('oldObject'),n=document.getElementById('sameObject'),"
+                    + "ctx=document.getElementById('canvas').getContext('2d');ctx.drawImage(old,0,0);"
+                    + "sessionStorage.imageDecisions=[old.naturalWidth,same.naturalWidth,ctx.getImageData(0,0,1,1).data[3],"
+                    + "!!o.contentDocument.getElementById('child'),n.contentDocument===null].join('|');"
+                    + "old.onerror=function(){sessionStorage.updatedImage=[old.naturalWidth,old.complete].join('|');};old.src='/new.png';};</script>";
+            server.routeFixed("/images", TestHttpServer.Response.html(body));
+            server.start();
+            panel.setPage(server.url("/images"));
+            FrameTestSupport.awaitStored(panel, "newImage", "blocked");
+            FrameTestSupport.awaitStored(panel, "newObject", "blocked");
+            FrameTestSupport.awaitStored(panel, "imageDecisions", "7|0|255|true|true");
+            FrameTestSupport.awaitStored(panel, "updatedImage", "0|true");
+            FrameTestSupport.awaitStored(panel, "imageViolations", "img-src=" + server.url("/new.png")
+                    + "|img-src=" + server.url("/pixel.png") + "|object-src=" + server.url("/old-object"));
+            Check.equal(1, server.count("/pixel.png"), "only the early image reached the server");
+            Check.equal(1, server.count("/old-object"), "only the early object reached the server");
+            Check.equal(0, server.count("/new.png"), "source changes use the active policy");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
     }
 
     /** Relates stylesheet imports and preload events to the policy of each declaration.

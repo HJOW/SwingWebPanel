@@ -526,8 +526,8 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
                 }
                 String type = element.getAttribute("type");
                 boolean match = element.hasAttribute("typemustmatch");
-                ImageResource image = resources.getObjectImage(url, type, match);
-                PageResources.ObjectDocument source = resources.getObjectDocument(url, type, match);
+                ImageResource image = resources.getObjectImage(element, url, type, match);
+                PageResources.ObjectDocument source = resources.getObjectDocument(element, url, type, match);
                 if (source != null && origins == null) {
                     origins = ancestorOrigins();
                 }

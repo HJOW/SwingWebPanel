@@ -31,7 +31,10 @@ import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomMutationListener;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
+import org.duckdns.hjow.swingwebpanel.dom.HtmlObjectData;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
+import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.SecurityPolicyViolationEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormHost;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
@@ -50,6 +53,9 @@ import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
 import org.duckdns.hjow.swingwebpanel.render.PageRenderer;
 import org.duckdns.hjow.swingwebpanel.render.ImageReplacedResolver;
+import org.duckdns.hjow.swingwebpanel.render.ImageLookup;
+import org.duckdns.hjow.swingwebpanel.render.ImageResource;
+import org.duckdns.hjow.swingwebpanel.render.ImageSelection;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 
 /**
@@ -276,6 +282,21 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     void parserLinkHint(Element element, int width, int height) {
         if (preloads != null) {
             preloads.parserElement(element, width, height);
+        }
+    }
+
+    /** Captures a parser image for rendering in a document without script services. / 스크립트 서비스가 없는 문서에서 그릴 파서 이미지를 확보한다.
+     * @param element inserted element / 삽입한 요소
+     * @param width viewport width / 뷰포트 폭
+     * @param height viewport height / 뷰포트 높이 */
+    void parserImage(Element element, int width, int height) {
+        if (!Namespaces.HTML.equals(element.getNamespaceURI())
+                || (!"img".equals(element.getLocalName()) && !ImageSelection.isSubmitImage(element))) {
+            return;
+        }
+        ImageSelection.Choice choice = ImageSelection.select(element, new MediaEnvironment(width, height));
+        if (choice != null) {
+            resources.prepareImage(element, ImageLookup.resolve(element, choice.getUrl()), ImageLookup.corsMode(element));
         }
     }
 
@@ -676,6 +697,21 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         return resources.peekImage(absoluteUrl, cors);
     }
 
+    /** Finds an element's selected image without starting another request. / 새 요청을 시작하지 않고 요소가 선택한 이미지를 찾는다.
+     * @param element image owner / 이미지 소유자
+     * @param absoluteUrl selected image address / 선택한 이미지 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @return selected state or null / 선택한 상태 또는 null */
+    ImageResource peekImage(Element element, String absoluteUrl, String cors) {
+        return resources.peekImage(element, absoluteUrl, cors);
+    }
+
+    /** Forgets a selection whose script-visible image source was removed. / 스크립트에서 쓸 이미지 소스를 제거했으면 선정을 지운다.
+     * @param element image owner / 이미지 소유자 */
+    void clearImageSelection(Element element) {
+        resources.clearImageSelection(element);
+    }
+
     /**
      * Schedules a new rendering at the end of the block period of a web font (CSS Fonts 4 section 4.8): the text that waited invisibly for the font is then laid
      * out again and painted in the fallback font (unless the font arrived before, which also renders again). Only the earliest end is waiting at a time; a later
@@ -989,11 +1025,26 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         return page.getHitTester().hit(x + position.x, y + position.y, position.x, position.y).getElement();
     }
 
-    /** Invalidates only connected mutations without reading the DOM from a callback. / 콜백에서 DOM을 읽지 않고 연결된 변경만 무효화한다.
+    /** Records connected object declarations and invalidates layout. / 연결된 object 선언을 기록하고 배치를 무효화한다.
      * @param record mutation record / 변경 기록
      * @param connected whether connected / 연결 여부 */
     public void mutated(MutationRecord record, boolean connected) {
         if (connected) {
+            if (record.getType() == MutationRecord.ATTRIBUTES && record.getAttributeNamespace() == null
+                    && HtmlObjectData.isObject(record.getTarget())) {
+                Element object = (Element) record.getTarget();
+                resources.prepareObject(object, HtmlObjectData.address(object));
+            } else if (record.getType() == MutationRecord.CHILD_LIST) {
+                // 새 하위 트리의 object는 배치가 표현을 정하기 전에 연결 당시 정책을 확보한다.
+                for (Node root : record.getAddedNodes()) {
+                    for (Node node = root; node != null; node = Node.nextInTree(node, root)) {
+                        if (HtmlObjectData.isObject(node)) {
+                            Element object = (Element) node;
+                            resources.prepareObject(object, HtmlObjectData.address(object));
+                        }
+                    }
+                }
+            }
             invalidate();
         }
     }
@@ -1231,18 +1282,15 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     }
 
     /**
-     * Loads an image for an element with a <code>crossorigin</code> attribute in CORS mode (see {@link PageResources#requestImage(String, String,
-     * PageResources.ImageWaiter)}). Callable from any thread.
-     * <p>
-     * <code>crossorigin</code> 속성이 있는 요소의 이미지를 CORS 모드로 로드한다({@link PageResources#requestImage(String, String, PageResources.ImageWaiter)}
-     * 참고). 어느 스레드에서나 부를 수 있다.
+     * Loads the image selected by an element with its CORS mode. / 요소가 선택한 이미지를 해당 CORS 모드로 로드한다.
      *
+     * @param element image owner or null / 이미지 소유자 또는 null
      * @param absoluteUrl the absolute URL / 절대 URL
      * @param cors        <code>anonymous</code> or <code>use-credentials</code> / <code>anonymous</code> 또는 <code>use-credentials</code>
      * @param waiter      the receiver of the final state / 최종 상태를 받는 쪽
      */
-    void requestImage(String absoluteUrl, String cors, PageResources.ImageWaiter waiter) {
-        resources.requestImage(absoluteUrl, cors, waiter);
+    void requestImage(Element element, String absoluteUrl, String cors, PageResources.ImageWaiter waiter) {
+        resources.requestImage(element, absoluteUrl, cors, waiter);
     }
 
     /**

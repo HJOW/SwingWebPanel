@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -14,6 +15,8 @@ import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
 import org.duckdns.hjow.swingwebpanel.css.cssom.LoadedStyleSheet;
 import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetDecoder;
 import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetLoader;
+import org.duckdns.hjow.swingwebpanel.dom.Document;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
@@ -24,7 +27,6 @@ import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
-import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.net.ContentType;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
@@ -51,7 +53,8 @@ import org.duckdns.hjow.swingwebpanel.render.ObjectImageSource;
  * <p>공통 요청 계층 위의 페이지별 비동기 리소스 상태. 조회는 제한된 백그라운드 작업을 예약하고 대기 상태를 돌려준다. 완료 시 문서 큐에 재배치를 요청한다.
  * 작업자는 DOM을 읽거나 바꾸지 않는다. 인코딩 응답은 컴포넌트 HTTP 캐시를 쓰며 디코딩 상태는 이 페이지 수명에만 보관한다.
  */
-final class PageResources implements CorsImageSource, CanvasSource, ObjectImageSource, org.duckdns.hjow.swingwebpanel.render.FrameSource.EmbeddedDocuments, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText,
+final class PageResources implements CorsImageSource.ElementAware, CanvasSource, ObjectImageSource.ElementAware,
+        org.duckdns.hjow.swingwebpanel.render.FrameSource.EmbeddedDocuments, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText,
         StyleSheetLoader {
     /**
      * Receives the final state of one image request (the script image loader of <code>img</code> elements). It is called on a worker thread, or
@@ -112,6 +115,8 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
     private PagePreloadCache preloads;
     /** Entries keyed by purpose and URL; guarded by this object. / 목적과 URL별 항목이며 이 객체로 잠근다. */
     private final Map<ResourceKey, Entry> entries = new HashMap<ResourceKey, Entry>();
+    /** Current requests by selecting element, guarded by this object. / 선택 요소의 현재 요청. 이 객체로 잠근다. */
+    private final Map<Element, ResourceKey> selected = new WeakHashMap<Element, ResourceKey>();
     /** Active policy document, or null for response hints without a DOM. / 활성 정책 문서. DOM 없는 응답 힌트면 null. */
     private volatile Document policyDocument;
     /** The state of the media resources by URL, from the media elements; guarded by this object. / 미디어 요소가 알려 준 미디어 리소스의 URL 별 상태. 이 객체로 잠근다. */
@@ -348,8 +353,46 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @return the state or null / 상태 또는 null
      */
     synchronized ImageResource peekImage(String absoluteUrl, String cors) {
-        Entry known = entries.get(new ResourceKey(imageKey(absoluteUrl, cors), activePolicy()));
+        return peekImage(null, absoluteUrl, cors);
+    }
+
+    /** Looks up an element's already selected image for canvas use. / 캔버스에서 요소가 이미 선택한 이미지를 조회한다.
+     * @param element image owner or null / 이미지 소유자 또는 null
+     * @param absoluteUrl image address / 이미지 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @return selected image state or null / 선택한 이미지 상태 또는 null */
+    synchronized ImageResource peekImage(Element element, String absoluteUrl, String cors) {
+        String image = imageKey(absoluteUrl, cors);
+        ResourceKey key = element == null ? new ResourceKey(image, activePolicy()) : selected.get(element);
+        Entry known = key == null || !image.equals(key.resource) ? null : entries.get(key);
         return known == null ? null : known.image;
+    }
+
+    /** Preserves an unchanged selection and captures policy for a newly selected resource.
+     * 변경되지 않은 선정을 보존하고 새로 선택한 리소스의 정책을 확보한다.
+     * @param element resource owner or null / 리소스 소유자 또는 null
+     * @param resource request key / 요청 키
+     * @return source policy for that selection / 해당 선정의 소스 정책 */
+    private synchronized ContentSecurityPolicy select(Element element, String resource) {
+        if (element == null || cancel.isCancelled()) {
+            return activePolicy();
+        }
+        ResourceKey key = selected.get(element);
+        // URL 또는 요청 속성이 바뀌면 기존 리소스와 구분해 현재 정책을 확보한다.
+        if (key == null || !resource.equals(key.resource)) {
+            key = new ResourceKey(resource, activePolicy());
+            selected.put(element, key);
+        }
+        return key.policy;
+    }
+
+    /** Starts or finds the image of a resource-owning element. / 리소스를 소유한 요소의 이미지를 시작하거나 찾는다.
+     * @param element image owner or null / 이미지 소유자 또는 null
+     * @param url image address / 이미지 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @return shared resource entry / 공유 리소스 항목 */
+    private Entry imageEntry(Element element, String url, String cors) {
+        return entry(url, false, false, cors, null, null, null, false, select(element, imageKey(url, cors)));
     }
 
     /**
@@ -382,6 +425,15 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         return entry(absoluteUrl, false, false, cors).image;
     }
 
+    /** Returns a renderable image from the element's selected request. / 요소가 선택한 요청에서 그릴 이미지를 반환한다.
+     * @param element image owner / 이미지 소유자
+     * @param absoluteUrl selected image address / 선택한 이미지 주소
+     * @param cors selected CORS mode or null / 선택한 CORS 모드 또는 null
+     * @return immutable image state / 불변 이미지 상태 */
+    public ImageResource getImage(Element element, String absoluteUrl, String cors) {
+        return imageEntry(element, absoluteUrl, cors).image;
+    }
+
     /**
      * Returns a cheap image state, starting a fetch only on its first lookup.
      * <p>값싸게 이미지 상태를 반환하며 첫 조회에만 가져오기를 시작한다.
@@ -399,32 +451,97 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param typeMustMatch whether the response must have the declared type / 선언한 타입과 응답이 일치해야 하는지 여부
      * @return pending or terminal image state / 대기 또는 최종 이미지 상태 */
     public ImageResource getObjectImage(String absoluteUrl, String declaredType, boolean typeMustMatch) {
-        return objectEntry(absoluteUrl, declaredType, typeMustMatch).image;
+        return getObjectImage(null, absoluteUrl, declaredType, typeMustMatch);
+    }
+
+    /** Reads the bitmap from the object element's current selection. / object 요소가 현재 선택한 비트맵을 읽는다.
+     * @param element object owner / object 소유자
+     * @param absoluteUrl absolute object address / 절대 object 주소
+     * @param declaredType raw type attribute or null / 원래 type 속성 또는 null
+     * @param typeMustMatch whether response metadata must match / 응답 메타데이터 일치 여부
+     * @return pending or terminal image state / 대기 또는 최종 이미지 상태 */
+    public ImageResource getObjectImage(Element element, String absoluteUrl, String declaredType, boolean typeMustMatch) {
+        return objectEntry(element, absoluteUrl, declaredType, typeMustMatch).image;
     }
 
     /** Gets the document source from the same request used for a possible object image.
      * object 이미지 후보와 같은 요청에서 문서 원문을 얻는다.
+     * @param element object owner / object 소유자
+     * @param url absolute address / 절대 주소
+     * @param declaredType raw type attribute or null / 원래 type 속성 또는 null
+     * @param mustMatch whether metadata must match / 메타데이터 일치 필요 여부
+     * @return markup source or null / 마크업 원문 또는 null */
+    ObjectDocument getObjectDocument(Element element, String url, String declaredType, boolean mustMatch) {
+        return objectEntry(element, url, declaredType, mustMatch).objectDocument;
+    }
+
+    /** Gets a document resource for callers without a selecting element. / 선택 요소가 없는 호출자를 위해 문서 리소스를 얻는다.
      * @param url absolute address / 절대 주소
      * @param declaredType raw type attribute or null / 원래 type 속성 또는 null
      * @param mustMatch whether metadata must match / 메타데이터 일치 필요 여부
      * @return markup source or null / 마크업 원문 또는 null */
     ObjectDocument getObjectDocument(String url, String declaredType, boolean mustMatch) {
-        return objectEntry(url, declaredType, mustMatch).objectDocument;
+        return getObjectDocument(null, url, declaredType, mustMatch);
     }
 
     /** Finds or starts an object request with normalized type attributes.
      * 정규화한 타입 속성으로 object 요청을 찾거나 시작한다.
+     * @param element object owner or null / object 소유자 또는 null
      * @param url absolute address / 절대 주소
      * @param declaredType raw type attribute or null / 원래 type 속성 또는 null
      * @param mustMatch whether metadata must match / 메타데이터 일치 필요 여부
      * @return the shared page resource entry / 페이지의 공유 리소스 항목 */
-    private Entry objectEntry(String url, String declaredType, boolean mustMatch) {
+    private Entry objectEntry(Element element, String url, String declaredType, boolean mustMatch) {
+        String mime = objectMime(declaredType);
+        ContentSecurityPolicy policy = select(element, objectKey(url, mime, mustMatch));
+        return entry(url, false, false, null, null, null, mime, mustMatch, policy);
+    }
+
+    /** Captures an object declaration before deferred layout selects its representation.
+     * 지연 배치가 표현을 선택하기 전에 object 선언을 확보한다.
+     * @param element object owner / object 소유자
+     * @param url resolved data address or null / 해석한 data 주소 또는 null */
+    synchronized void prepareObject(Element element, String url) {
+        if (url == null) {
+            selected.remove(element);
+        } else {
+            select(element, objectKey(url, objectMime(element.getAttribute("type")), element.hasAttribute("typemustmatch")));
+        }
+    }
+
+    /** Prepares a parser image selection without blocking or starting layout. / 배치를 시작하거나 막지 않고 파서의 이미지 선정을 준비한다.
+     * @param element image owner / 이미지 소유자
+     * @param url resolved image address / 해석한 이미지 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null */
+    void prepareImage(Element element, String url, String cors) {
+        select(element, imageKey(url, cors));
+    }
+
+    /** Drops a selection whose element has no image source. / 이미지 소스가 없는 요소의 선정을 지운다.
+     * @param element image owner / 이미지 소유자 */
+    synchronized void clearImageSelection(Element element) {
+        selected.remove(element);
+    }
+
+    /** Normalizes the declared MIME type of an object. / object의 선언 MIME 타입을 정규화한다.
+     * @param declaredType raw type attribute or null / 원래 type 속성 또는 null
+     * @return normalized MIME type / 정규화한 MIME 타입 */
+    private static String objectMime(String declaredType) {
         String mime = ContentType.parse(declaredType).getMime();
         // 잘못 선언한 타입은 선언이 없는 경우와 달리 누락된 응답 타입을 추정하지 않는다.
         if (declaredType != null && mime.length() == 0) {
             mime = ContentClassifier.OCTET_STREAM;
         }
-        return entry(url, false, false, null, null, null, mime, mustMatch, activePolicy());
+        return mime;
+    }
+
+    /** Creates the key for an object's declared resource. / object에서 선언한 리소스의 키를 만든다.
+     * @param url absolute address / 절대 주소
+     * @param mime normalized MIME type / 정규화한 MIME 타입
+     * @param mustMatch whether MIME metadata must match / MIME 메타데이터 일치 여부
+     * @return request settings key / 요청 설정 키 */
+    private static String objectKey(String url, String mime, boolean mustMatch) {
+        return "object:" + mustMatch + "\n" + mime + "\n" + url;
     }
 
     /**
@@ -576,7 +693,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         String key;
         if (objectType != null) {
             // 같은 주소를 img로 가져왔더라도 object의 정책과 타입 판정은 별도로 적용한다.
-            key = "object:" + typeMustMatch + "\n" + objectType + "\n" + url;
+            key = objectKey(url, objectType, typeMustMatch);
         } else {
             key = font ? "font:" + url : stylesheet ? sheetKey(url, cors, integrity, nonce, policy) : imageKey(url, cors);
         }
@@ -1054,7 +1171,17 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param waiter      the receiver / 받는 쪽
      */
     void requestImage(String absoluteUrl, String cors, ImageWaiter waiter) {
-        Entry state = entry(absoluteUrl, false, false, cors);
+        requestImage(null, absoluteUrl, cors, waiter);
+    }
+
+    /** Starts or joins the image chosen by a specific element and registers its observer.
+     * 특정 요소가 선택한 이미지를 시작하거나 합류하고 관찰자를 등록한다.
+     * @param element image owner or null / 이미지 소유자 또는 null
+     * @param absoluteUrl image address / 이미지 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @param waiter result receiver / 결과를 받는 쪽 */
+    void requestImage(Element element, String absoluteUrl, String cors, ImageWaiter waiter) {
+        Entry state = imageEntry(element, absoluteUrl, cors);
         ImageResource done = null;
         synchronized (this) {
             // 이미 끝난 항목이면 바로 알리고, 아니면 완료 때 알릴 목록에 올린다.
@@ -1355,6 +1482,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         frames = null;
         synchronized (this) {
             entries.clear();
+            selected.clear();
             retainedBytes = 0;
             // 폐기된 페이지는 더 기다릴 것이 없다.
             finished = started;

@@ -136,7 +136,7 @@ final class CanvasHostImpl implements CanvasHost {
             throw DomException.invalidState("The HTMLImageElement provided is in the 'broken' state.");
         }
         // crossorigin 속성이 있는 요소의 이미지는 CORS 모드로 가져온 항목에서 읽는다.
-        ImageResource r = page.getEnvironment().getLoadedImage(src, org.duckdns.hjow.swingwebpanel.render.ImageLookup.corsMode(img));
+        ImageResource r = page.getEnvironment().getLoadedImage(img, src, org.duckdns.hjow.swingwebpanel.render.ImageLookup.corsMode(img));
         if (r == null || r.getState() == ImageResource.State.PENDING) {
             return null;
         }

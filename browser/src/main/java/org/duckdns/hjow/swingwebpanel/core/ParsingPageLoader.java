@@ -468,10 +468,15 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
             /** Registers typed link hints before a subsequent element can use their responses. / 뒤에 오는 요소가 응답을 쓰기 전에 목적별 링크 힌트를 등록한다.
              * @param element just-inserted element / 새로 삽입한 요소 */
             public void elementInserted(Element element) {
-                if (presentation != null && "link".equals(element.getLocalName())) {
-                    int width = frame == null ? services.view.viewportWidth() : frame.viewportWidth();
-                    int height = frame == null ? services.view.viewportHeight() : frame.viewportHeight();
+                if (presentation == null) {
+                    return;
+                }
+                int width = frame == null ? services.view.viewportWidth() : frame.viewportWidth();
+                int height = frame == null ? services.view.viewportHeight() : frame.viewportHeight();
+                if ("link".equals(element.getLocalName())) {
                     presentation.parserLinkHint(element, width, height);
+                } else if (scripts == null) {
+                    presentation.parserImage(element, width, height);
                 }
             }
 

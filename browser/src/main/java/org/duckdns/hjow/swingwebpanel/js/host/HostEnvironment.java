@@ -321,6 +321,16 @@ public abstract class HostEnvironment {
         return getLoadedImage(absoluteUrl);
     }
 
+    /** Looks up a loaded image by element for canvas drawing. / 캔버스 그리기를 위해 로드한 이미지를 요소로 조회한다.
+     * @param element image owner / 이미지 소유자
+     * @param absoluteUrl selected image address / 선택한 이미지 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @return loaded image state or null / 로드한 이미지 상태 또는 null */
+    public org.duckdns.hjow.swingwebpanel.render.ImageResource getLoadedImage(org.duckdns.hjow.swingwebpanel.dom.Element element,
+            String absoluteUrl, String cors) {
+        return getLoadedImage(absoluteUrl, cors);
+    }
+
     /**
      * Tells the component that the picture of a canvas changed, so that the renderer paints it again (without laying the page out again).
      * It only posts work and may be called while the canvas is locked; the default does nothing.
