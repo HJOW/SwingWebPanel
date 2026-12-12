@@ -148,3 +148,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-c2-c2-a DTLS Hello와 키 교환 페이로드
 
 `DtlsHello`는 DTLS 1.2의 ECDHE·ECDSA P-256·AES-128-GCM, NULL 압축과 확장 마스터 비밀을 확인한다. `DtlsHandshakePayloads`는 양쪽 인증서 목록, 서버 ECDHE 서명, 클라이언트 P-256 키와 CertificateVerify를 처리한다. Java 6u45의 양쪽 Hello·쿠키, 동일 ECDHE 비밀, 난수를 변경한 서명 거부 및 잘못된 공개 점 시험과 인증서 회귀 6건이 통과했다. 양쪽 핸드셰이크 상태에서 Finished를 교환하는 작업은 다음 단위에 있다.
+
+## P55-03-c2-c2-b 양방향 DTLS 인증과 Finished
+
+`DtlsHandshakeSession`의 클라이언트와 서버가 서로 고정한 인증서와 키 소유 증명, 보호된 Finished를 확인한다. Java 6u45에서 서버의 첫 레코드 순서를 뒤집어 주고 양쪽 보호 응용 레코드, close-notify를 교환했다. 지문이 다른 클라이언트는 연결을 완료하지 못했다. 현재 단위는 선택 TLS 모듈 내부의 DTLS 레코드 교환이며 쿠키·재전송·실제 UDP와 데이터 채널 연계는 후속 항목에서 검증한다.

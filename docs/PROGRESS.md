@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-c2-c2-b DTLS 상호 지문·키 인증과 Finished (2026-12-12) ===
+현재 작업 번호: P55-03-c2-c2 완료.
+완료한 내용: Java 6 DTLS 피어 두 개가 인증서·ECDHE·서명과 보호 Finished를 확인하고 응용 레코드 및 종료 경보를 교환한다. 잘못된 SDP 지문은 인증을 거부한다.
+변경 파일: DtlsHandshakeSession, DtlsHandshakeSessionTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 양방향 핸드셰이크·암호화 레코드와 지문 불일치 시험 2건 통과(build/p55-jre6/dtls-peer-handshake.log), 변경 Java 2개 sourcecheck 통과.
+미해결 사항: 쿠키, 재전송, 선택 UDP 연결 및 독립 피어 호환을 검증한다.
+다음 작업 번호: P55-03-c2-c3-a.
+
 === P55-03-c2-c2-a DTLS Hello와 인증된 ECDHE 페이로드 (2026-12-12) ===
 현재 작업 번호: P55-03-c2-c2-a 완료.
 완료한 내용: DTLS 1.2의 Hello와 필수 암호 스위트·확장을 확인하고, 인증서·P-256 키 교환과 서명 페이로드를 생성·검증한다.
