@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-26-b head 삽입에 따른 meta CSP 설치 (2026-12-12) ===
+현재 작업 번호: P35-26-b 완료.
+완료한 내용: DOM의 연결된 HTML head에서 meta를 삽입하면 관찰자에 통지하기 전에 정책을 추가한다. XHTML·비활성 문서·조각 삽입 및 설치한 정책의 수명을 검증했다.
+변경 파일: Document, MetaContentSecurityPolicyTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 meta 집중 3건과 HTML·XHTML 파서 회귀 32건 통과. Java 파일 2개 규칙 위반 0건.
+미해결 사항: 인라인·문자열 및 리소스 소비와 하위 탐색이 새 문서 정책을 사용하도록 연결한다.
+다음 작업 번호: P35-26-c1.
+
 === P35-26-a meta CSP 정책 해석 (2026-12-12) ===
 현재 작업 번호: P35-26-a 완료.
 완료한 내용: meta 원문을 강제 정책 하나로 해석해 기존 정책 컨테이너를 변경하지 않고 추가한다. 금지 지시어를 제외하고 문서 오리진과 응답의 이름 있는 보고 목적지를 사용할 수 있다.
@@ -4123,6 +4131,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-26-b 연결된 head의 meta CSP
+
+- Java 6의 `mvn -B -o -pl browser -am test -Dtest.filter=MetaContentSecurityPolicyTest` 3건과 브라우저 TestRunner의 HTML·XHTML 파서 32건으로 관찰자 통지 시점, XHTML 이름 공간, 비활성 조각, 재삽입 및 이전 정책 보관을 검증했다.
 
 ### 2026-12-12 · P35-26-a 인라인 meta CSP 정책 해석
 

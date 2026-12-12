@@ -9,6 +9,7 @@ import org.duckdns.hjow.swingwebpanel.dom.html.AccessKeys;
 import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlMarqueeElement;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 
 /**
  * A document: the root of a DOM tree and the factory of its nodes (DOM Standard <code>Document</code>). It also holds the state shared
@@ -24,7 +25,7 @@ import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 public class Document extends Node {
 
     /** Response policies established before loading markup. / 마크업을 읽기 전에 정한 응답 정책들. */
-    private ContentSecurityPolicy contentSecurityPolicy;
+    private volatile ContentSecurityPolicy contentSecurityPolicy;
 
     /** Document-owned delivery hook for inline CSS policy violations. / 인라인 CSS 정책 위반을 전달하는 문서 소유 훅. */
     private StyleViolationListener styleViolationListener;
@@ -69,8 +70,7 @@ public class Document extends Node {
      * @param policy document policies or null / 문서 정책 또는 null */
     public void setContentSecurityPolicy(ContentSecurityPolicy policy) {
         contentSecurityPolicy = policy;
-        styleElements.clear();
-        styleAttributes.clear();
+        clearInlineCssDecisions();
     }
 
     /** Returns the response policies used to evaluate document content. / 문서 콘텐츠를 검사할 응답 정책을 반환한다.
@@ -83,6 +83,11 @@ public class Document extends Node {
      * @param listener document violation listener or null / 문서 위반 리스너 또는 null */
     public void setStyleViolationListener(StyleViolationListener listener) {
         styleViolationListener = listener;
+        clearInlineCssDecisions();
+    }
+
+    /** Drops style decisions after a change of policy or reporting listener. / 정책 또는 보고 리스너가 바뀌면 스타일 판정을 삭제한다. */
+    private void clearInlineCssDecisions() {
         synchronized (styleElements) {
             styleElements.clear();
         }
@@ -1628,6 +1633,7 @@ public class Document extends Node {
      * @param next    next sibling or null / 다음 형제 또는 null
      */
     final void recordChildList(Node target, List<Node> added, List<Node> removed, Node prev, Node next) {
+        applyInsertedMetaPolicies(added);
         // 살아 있는 범위와 노드 반복자는 변경 리스너와 상관없이 항상 따라간다.
         if (liveRanges != null) {
             liveRanges.childListChanged(target, added, removed, prev, next);
@@ -1636,6 +1642,39 @@ public class Document extends Node {
             return;
         }
         deliver(new MutationRecord(MutationRecord.CHILD_LIST, target, added, removed, prev, next, null, null, null), target.isConnected());
+    }
+
+    /** Installs CSP pragmas in new document subtrees before notifying script and resource consumers.
+     * 스크립트·리소스 소비자에게 알리기 전에 새 문서 하위 트리의 CSP pragma를 설치한다.
+     * @param added newly inserted roots / 삽입한 하위 트리 루트 */
+    private void applyInsertedMetaPolicies(List<Node> added) {
+        // 조각이나 새 head를 삽입한 경우도 포함해 삽입된 노드를 트리 순서로 확인한다.
+        for (Node root : added) {
+            for (Node node = root; node != null; node = Node.nextInTree(node, root)) {
+                if (!(node instanceof Element)) {
+                    continue;
+                }
+                Element meta = (Element) node;
+                if (!"meta".equals(meta.getLocalName()) || !Namespaces.HTML.equals(meta.getNamespaceURI())) {
+                    continue;
+                }
+                Element parent = meta.getParentElement();
+                if (parent == null || !"head".equals(parent.getLocalName()) || !Namespaces.HTML.equals(parent.getNamespaceURI())
+                        || parent.getRootNode() != this) {
+                    continue;
+                }
+                String directive = meta.getAttributeNS(null, "http-equiv");
+                if (directive == null || !"content-security-policy".equals(Namespaces.asciiLower(directive))) {
+                    continue;
+                }
+                ContentSecurityPolicy previous = contentSecurityPolicy;
+                ContentSecurityPolicy next = ContentSecurityPolicy.appendMetaPolicy(previous, meta.getAttributeNS(null, "content"),
+                        getUrl(), Origin.of(getOriginUrl()));
+                if (previous != next) {
+                    setContentSecurityPolicy(next);
+                }
+            }
+        }
     }
 
     /**
