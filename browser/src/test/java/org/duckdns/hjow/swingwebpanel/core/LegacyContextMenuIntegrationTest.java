@@ -1,7 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
 import java.awt.Point;
+import java.awt.Window;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
@@ -11,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.Icon;
 import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JDialog;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
@@ -46,6 +49,12 @@ public final class LegacyContextMenuIntegrationTest {
         int y;
         /** Provides an invoker that is showing through Swing's headless popup factory. / 헤드리스 팝업 팩터리에 표시 중인 호출자를 제공한다. */
         boolean showing;
+        /** Enables the built-in entries for tests that need them. / 기본 항목을 확인하는 시험에서 활성화한다. */
+        boolean defaultEntries;
+        /** Original selected by the most recent source action. / 마지막 원문 보기 명령이 선택한 원문. */
+        String source;
+        /** Number of source factory calls. / 원문 창 생성 메서드 호출 횟수. */
+        int sourceRequests;
 
         /** Creates the panel using its normal parser and scripts. / 일반 파서와 스크립트를 이용하는 패널을 만든다. */
         Panel() {
@@ -61,9 +70,28 @@ public final class LegacyContextMenuIntegrationTest {
             Check.isTrue(SwingUtilities.isEventDispatchThread(), "popup is created on the EDT");
             this.x = x;
             this.y = y;
-            popup = authorMenu;
+            popup = defaultEntries && authorMenu == null ? new JPopupMenu() : authorMenu;
             requests++;
-            return authorMenu;
+            return popup;
+        }
+
+        /** Keeps the specific assertions in this suite scoped to author actions.
+         * 이 시험 모음에서 작성자 명령을 독립적으로 확인한다.
+         * @return true for tests of built-in actions / 기본 명령 시험이면 true */
+        protected boolean isDefaultContextMenuEnabled() {
+            return defaultEntries;
+        }
+
+        /** Captures the original selected by a menu action. / 메뉴 명령이 선택한 원문을 기록한다.
+         * @param owner Swing owner / Swing 소유 창
+         * @param url committed address / 확정 주소
+         * @param mime media type / MIME 타입
+         * @param original received original / 수신 원문
+         * @return null to keep this input test windowless / 이 입력 시험에서 창을 생략하므로 null */
+        protected JDialog createSourceWindow(Window owner, String url, String mime, String original) {
+            source = original;
+            sourceRequests++;
+            return null;
         }
 
         /** Reports whether Swing can show a popup on the test invoker. / Swing이 시험 호출자에 팝업을 띄울 수 있는지 반환한다.
@@ -150,6 +178,111 @@ public final class LegacyContextMenuIntegrationTest {
         } finally {
             panel.dispose();
         }
+    }
+
+    /** Preserves author entries and suppresses the browser popup only for a cancelled contextmenu.
+     * 작성자 항목을 유지하고 contextmenu가 취소되면 브라우저 팝업을 표시하지 않는다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDefaultSourceWithAuthorAndCancellation() throws Exception {
+        final Panel panel = new Panel();
+        panel.defaultEntries = true;
+        try {
+            panel.setContent(SUBJECT + "<menu type=context id=menu><menuitem label=Author></menu>"
+                    + "<script>var n=0,target=document.getElementById('target'),menu=document.getElementById('menu');"
+                    + "target.setAttribute('contextmenu','menu');target.oncontextmenu=function(e){if(++n===1)e.preventDefault()};"
+                    + "menu.onshow=function(e){if(n===2)e.preventDefault()};</script>", "text/html");
+            awaitPaint(panel);
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 1);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Checks that a prevented event never adds the source item. / 취소한 이벤트에 원문 보기 항목을 넣지 않는지 확인한다. */
+                public void run() {
+                    Check.equal(0, panel.popup.getComponentCount(), "cancelled contextmenu has no browser actions");
+                }
+            });
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 2);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Keeps the browser item when only author show was prevented. / 작성자 show만 취소되면 원문 보기를 제공한다. */
+                public void run() {
+                    Check.equal(1, panel.popup.getComponentCount(), "author show cancellation leaves the default item");
+                    Check.notNull(sourceItem(panel.popup), "view source is the default item");
+                }
+            });
+            pointer(panel, 24, 20, false);
+            awaitRequests(panel, 3);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Verifies author and browser entries share a popup. / 작성자와 브라우저 항목이 팝업을 공유하는지 확인한다. */
+                public void run() {
+                    Check.equal("Author", ((JMenuItem) panel.popup.getComponent(0)).getText(), "author entry stays in its popup");
+                    Check.notNull(sourceItem(panel.popup), "the default source entry appears in the same popup");
+                }
+            });
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Selects frame source with the pointer and keyboard and rejects an obsolete menu.
+     * 포인터와 키보드로 프레임 원문을 선택하고 오래된 메뉴 명령을 거부한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testFrameSourceAndStaleMenu() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            Check.skip("source factory needs a display");
+        }
+        final Panel panel = new Panel();
+        panel.defaultEntries = true;
+        final String child = "<!doctype html><style>body{margin:0}#child{position:absolute;left:7px;top:8px;"
+                + "width:70px;height:30px;background:red}</style><div tabindex=0 id=child>Frame original</div>";
+        try {
+            panel.setContent("<!doctype html><style>body{margin:0}iframe{position:absolute;left:40px;top:25px;"
+                    + "border:4px solid;width:154px;height:98px}</style><iframe srcdoc=\"" + child + "\"></iframe>", "text/html");
+            awaitPaint(panel, 55, 44);
+            pointer(panel, 55, 44, false);
+            awaitRequests(panel, 1);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Selects the source command under the mouse. / 마우스 아래 문서의 원문 보기를 선택한다. */
+                public void run() {
+                    sourceItem(panel.popup).doClick(0);
+                    Check.equal(child, panel.source, "the frame original is sent to the source window");
+                    long now = System.currentTimeMillis();
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, now, MouseEvent.BUTTON1_DOWN_MASK,
+                            55, 44, 1, false, MouseEvent.BUTTON1));
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, now, 0, 55, 44, 1, false, MouseEvent.BUTTON1));
+                }
+            });
+            key(panel, KeyEvent.VK_F10, KeyEvent.SHIFT_DOWN_MASK, false);
+            awaitRequests(panel, 2);
+            final JMenuItem[] previous = new JMenuItem[1];
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Selects frame source again from Shift+F10. / Shift+F10 메뉴에서 프레임 원문을 다시 선택한다. */
+                public void run() {
+                    previous[0] = sourceItem(panel.popup);
+                    previous[0].doClick(0);
+                    Check.equal(child, panel.source, "keyboard request uses the focused frame");
+                    Check.equal(2, panel.sourceRequests, "two source requests were handled");
+                }
+            });
+            panel.setContent("<title>New page</title>", "text/html");
+            awaitTitle(panel, "New page");
+            choose(previous[0]);
+            Check.equal(2, panel.sourceRequests, "old actions cannot open a previous document");
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Finds the Swing action for received source. / 수신 원문을 여는 Swing 명령을 찾는다.
+     * @param popup menu to inspect / 검사할 메뉴
+     * @return browser source item or null / 브라우저 원문 항목 또는 null */
+    private static JMenuItem sourceItem(JPopupMenu popup) {
+        // 팝업의 작성자 항목과 구분선 사이에서 이름으로 기본 명령을 찾는다.
+        for (java.awt.Component item : popup.getComponents()) {
+            if ("view-source".equals(item.getName())) {
+                return (JMenuItem) item;
+            }
+        }
+        return null;
     }
 
     /** Rejects an earlier Swing selection in the same page and after document replacement.

@@ -104,9 +104,6 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
     /** The history window of this window while it exists, or null. / 이 창의 방문 기록 창. 없으면 null. */
     private transient HistoryDialog historyDialog;
 
-    /** The source window that was opened last, kept for the tests. / 마지막으로 연 원본 창. 시험을 위해 보관한다. */
-    private transient SourceWindow lastSourceWindow;
-
     /** Observes the last built menu without retaining its commands and document. / 명령과 문서를 붙잡지 않고 마지막 메뉴를 관찰한다. */
     private transient WeakReference<JPopupMenu> lastContextMenu;
 
@@ -889,7 +886,7 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
             return true;
         }
         if (Commands.VIEW_SOURCE.equals(command)) {
-            showSource();
+            getPanel().showSource();
             return true;
         }
         if (Commands.CONSOLE.equals(command)) {
@@ -1086,35 +1083,6 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
      */
     FindBar getFindBar() {
         return findBar;
-    }
-
-    /**
-     * Opens a window with the source of the page of the active tab (plan item P31-09): the text that was received, shown as plain
-     * text. It is shown if this window is shown.
-     * <p>
-     * 활성 탭 페이지의 원본을 보이는 창을 연다(계획 P31-09): 수신한 글을 평문으로 보인다. 이 창이 보이면 그 창도 보인다.
-     *
-     * @return the source window / 원본 창
-     */
-    SourceWindow showSource() {
-        SwingWebPanel p = getPanel();
-        SourceWindow w = new SourceWindow(this, p.getPage(), p.getMimeType(), p.getContent());
-        lastSourceWindow = w;
-        if (isVisible()) {
-            w.setVisible(true);
-        }
-        return w;
-    }
-
-    /**
-     * Returns the source window that was opened last; for tests.
-     * <p>
-     * 마지막으로 연 원본 창을 반환한다. 시험용이다.
-     *
-     * @return the window, or null if none was opened / 창. 연 적이 없으면 null
-     */
-    SourceWindow getLastSourceWindow() {
-        return lastSourceWindow;
     }
 
     /**

@@ -2,10 +2,13 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Font;
 import java.awt.Point;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.Icon;
 import javax.swing.JCheckBoxMenuItem;
@@ -17,6 +20,8 @@ import javax.swing.JRadioButtonMenuItem;
 import javax.swing.SwingUtilities;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
+import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
+import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.PointerEvent;
@@ -71,8 +76,11 @@ final class PageContextMenu implements PopupMenuListener {
         event.setPointer(-1, "", false, 1, 1, 0, 0, 0, 0, 0, Math.PI / 2, 0);
         event.setModifiers(false, shift, false, false);
         event.setComposed(true);
-        Point anchor = elementAnchor((HtmlPageDocument) snapshot.getDocument(), target);
-        request(snapshot, target, event, keyboardLink(target), anchor.x, anchor.y);
+        HtmlPageDocument top = (HtmlPageDocument) snapshot.getDocument();
+        Point anchor = elementAnchor(top, target);
+        FrameSet frames = top.frames();
+        FrameContext frame = frames == null ? null : frames.frameOf(target.getOwnerDocument());
+        request(snapshot, frame, target, event, keyboardLink(target), anchor.x, anchor.y);
     }
 
     /** Opens an author toolbar submenu beside its trigger. / 작성자 도구 모음의 하위 메뉴를 여는 요소 옆에 표시한다.
@@ -81,7 +89,7 @@ final class PageContextMenu implements PopupMenuListener {
     void requestFromToolbar(PageSnapshot snapshot, Element menu) {
         if (snapshot.getDocument() instanceof HtmlPageDocument) {
             Point anchor = elementAnchor((HtmlPageDocument) snapshot.getDocument(), menu);
-            request(snapshot, menu, null, null, anchor.x, anchor.y, true);
+            request(snapshot, null, menu, null, null, anchor.x, anchor.y, true);
         }
     }
 
@@ -177,24 +185,26 @@ final class PageContextMenu implements PopupMenuListener {
     /** Dispatches the DOM events, then forwards a fixed set of entries and a Swing component position to the EDT.
      * DOM 이벤트를 전달한 뒤 고정된 항목과 Swing 컴포넌트 위치를 EDT로 보낸다.
      * @param snapshot the current top-level page / 현재 최상위 페이지
+     * @param frame frame under the pointer or focus, if any / 포인터나 포커스 대상의 프레임. 없을 수 있음
      * @param subject the requested element, if any / 요청 대상 요소. 없을 수 있음
      * @param event user context menu event, or null when there is no subject / 사용자의 컨텍스트 메뉴 이벤트. 대상이 없으면 null
      * @param link requested link address, if any / 요청 대상 링크 주소. 없을 수 있음
      * @param x component x / 컴포넌트 x
      * @param y component y / 컴포넌트 y */
-    void request(final PageSnapshot snapshot, final Element subject, UiEvent event, final String link, final int x, final int y) {
-        request(snapshot, subject, event, link, x, y, false);
+    void request(PageSnapshot snapshot, FrameContext frame, Element subject, UiEvent event, String link, int x, int y) {
+        request(snapshot, frame, subject, event, link, x, y, false);
     }
 
     /** Retrieves the author menu and marshals its popup to the EDT. / 작성자 메뉴를 구하고 팝업을 EDT로 넘긴다.
      * @param snapshot the current top-level page / 현재 최상위 페이지
+     * @param frame frame under the pointer or focus, if any / 포인터나 포커스 대상의 프레임. 없을 수 있음
      * @param subject menu request target, or null / 메뉴 요청 대상 또는 null
      * @param event cancellable contextmenu event, when present / 취소 가능한 contextmenu 이벤트. 없을 수 있음
      * @param link requested link address, when present / 요청한 링크 주소. 없을 수 있음
      * @param x component x / 컴포넌트 x
      * @param y component y / 컴포넌트 y
      * @param toolbar true for a labelled toolbar menu / 이름 있는 도구 모음 메뉴이면 true */
-    private void request(final PageSnapshot snapshot, final Element subject, UiEvent event, final String link,
+    private void request(final PageSnapshot snapshot, final FrameContext frame, final Element subject, UiEvent event, final String link,
             final int x, final int y, final boolean toolbar) {
         final int version = generation.incrementAndGet();
         final long navigation = session.getNavigationCount();
@@ -204,8 +214,10 @@ final class PageContextMenu implements PopupMenuListener {
                 ? (HtmlPageDocument) snapshot.getDocument() : null;
         final HtmlPageDocument owner = subject == null || top == null ? null : top.ownerOf(subject);
         final Document document = owner == null ? null : owner.getDocument();
+        final PageSnapshot sourcePage = frame == null ? snapshot : frame.sourceSnapshot();
         // contextmenu 리스너가 연결을 바꿀 수 있으므로 취소 여부를 먼저 확인한 뒤 작성자 메뉴를 찾는다.
-        if (subject != null && (toolbar || PageInput.fire(snapshot, subject, event)) && subject.isConnected()
+        final boolean allowed = toolbar || subject == null || PageInput.fire(snapshot, subject, event);
+        if (subject != null && allowed && subject.isConnected()
                 && current(snapshot, navigation, version, owner, document)) {
             menu = toolbar ? subject : LegacyContextMenu.assignedMenu(subject);
             // show 리스너의 DOM 변경까지 항목에 반영하며, 기본 동작을 막으면 작성자 항목을 제공하지 않는다.
@@ -221,7 +233,7 @@ final class PageContextMenu implements PopupMenuListener {
         SwingUtilities.invokeLater(new Runnable() {
             /** Creates and displays the popup on the EDT. / EDT에서 팝업을 만들고 표시한다. */
             public void run() {
-                if (!current(snapshot, navigation, version, owner, document)) {
+                if (!current(snapshot, navigation, version, owner, document) || frame != null && frame.sourceSnapshot() != sourcePage) {
                     return;
                 }
                 JPopupMenu authorMenu = null;
@@ -266,14 +278,58 @@ final class PageContextMenu implements PopupMenuListener {
                 dismiss();
                 // 도구 모음에서 연 드롭다운에는 작성자 명령만 둔다.
                 JPopupMenu popup = toolbar || host == null ? authorMenu : host.createContextMenu(authorMenu, link, x, y);
+                if (!toolbar && allowed && sourceMenuAvailable(sourcePage)) {
+                    popup = appendSource(popup, snapshot, navigation, version, frame, sourcePage);
+                }
                 // 오프스크린 호스트에서도 항목을 만들 수 있으나 화면에 떠 있을 때만 팝업을 연다.
-                if (popup != null && component.isShowing() && current(snapshot, navigation, version, owner, document)) {
+                if (allowed && popup != null && component.isShowing() && current(snapshot, navigation, version, owner, document)) {
                     displayed = popup;
                     popup.addPopupMenuListener(PageContextMenu.this);
                     popup.show(component, x, y);
                 }
             }
         });
+    }
+
+    /** Checks whether this document's received text can be viewed from its context menu.
+     * 현재 문서의 수신 원문을 컨텍스트 메뉴에서 열 수 있는지 확인한다.
+     * @param source candidate document snapshot / 대상 문서 스냅샷
+     * @return true if this context gets a source entry / 원문 보기 항목을 넣으면 true */
+    private boolean sourceMenuAvailable(PageSnapshot source) {
+        if (source == null || source.getKind() == PageKind.MEDIA || host == null || !host.isDefaultContextMenuEnabled()) {
+            return false;
+        }
+        ContentKind kind = ContentClassifier.kindOfMime(source.getMimeType());
+        return kind == ContentKind.HTML || kind == ContentKind.XHTML || kind == ContentKind.PLAIN_TEXT || kind == ContentKind.MARKDOWN;
+    }
+
+    /** Adds a guarded command for the received source. / 현재 대상에만 실행되는 수신 원문 보기 명령을 추가한다.
+     * @param popup existing popup, if any / 기존 팝업. 없을 수 있음
+     * @param top current top-level snapshot / 현재 최상위 스냅샷
+     * @param navigation expected top-level navigation number / 기대 최상위 이동 번호
+     * @param version expected menu request number / 기대 메뉴 요청 번호
+     * @param frame frame owning the request, if any / 요청 소유 프레임. 없을 수 있음
+     * @param source requested document source / 요청한 문서의 원문
+     * @return popup containing a source command / 원문 보기 명령을 담은 팝업 */
+    private JPopupMenu appendSource(JPopupMenu popup, final PageSnapshot top, final long navigation, final int version,
+            final FrameContext frame, final PageSnapshot source) {
+        JPopupMenu menu = popup == null ? new JPopupMenu() : popup;
+        if (menu.getComponentCount() != 0) {
+            menu.addSeparator();
+        }
+        JMenuItem item = new JMenuItem("ko".equals(Locale.getDefault().getLanguage()) ? "소스 보기" : "View Source");
+        item.setName("view-source");
+        item.addActionListener(new ActionListener() {
+            /** Opens only the source still associated with the visible menu. / 메뉴의 대상이 그대로일 때만 원문을 연다.
+             * @param event Swing selection / Swing 선택 */
+            public void actionPerformed(ActionEvent event) {
+                if (current(top, navigation, version, null, null) && (frame == null || frame.sourceSnapshot() == source)) {
+                    host.showSource(source.getUrl(), source.getMimeType(), source.getContent());
+                }
+            }
+        });
+        menu.add(item);
+        return menu;
     }
 
     /** Tests the current page and its frame without inspecting the tree on the EDT.

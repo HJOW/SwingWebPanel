@@ -56,6 +56,16 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
          * @param y component y in Swing pixels / Swing 픽셀의 컴포넌트 y
          * @return popup to display, or null / 표시할 팝업 또는 null */
         JPopupMenu createContextMenu(JPopupMenu authorMenu, String link, int x, int y);
+
+        /** Tells whether to add normal browser entries to this popup. / 이 팝업에 브라우저 기본 항목을 넣을지 확인한다.
+         * @return true to include default entries / 기본 항목을 넣으면 true */
+        boolean isDefaultContextMenuEnabled();
+
+        /** Opens an original content snapshot on the EDT. / EDT에서 수신 원문 스냅샷을 연다.
+         * @param url committed document address / 확정 문서 주소
+         * @param mimeType committed MIME type / 확정 MIME 타입
+         * @param source received content / 수신 원문 */
+        void showSource(String url, String mimeType, String source);
     }
 
     /** Swing event source and cursor owner. / Swing 이벤트 출처와 커서 소유자. */
@@ -1594,7 +1604,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      * @param loc hit location / 맞은 위치
      * @param pointer device event / 장치 이벤트 */
     private void requestContextMenu(PageSnapshot snapshot, Element subject, Located loc, Pointer pointer) {
-        contextMenu.request(snapshot, subject, pointerClick("contextmenu", pointer, loc, pointer.domButton(), 0),
+        contextMenu.request(snapshot, loc.frame, subject, pointerClick("contextmenu", pointer, loc, pointer.domButton(), 0),
                 loc.hit.getHref(), pointer.componentX, pointer.componentY);
     }
 
@@ -1614,7 +1624,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      * @param y component y / 컴포넌트 y */
     void requestEmptyContextMenu(PageSnapshot snapshot, int x, int y) {
         if (current(snapshot)) {
-            contextMenu.request(snapshot, null, null, null, x, y);
+            contextMenu.request(snapshot, null, null, null, null, x, y);
         }
     }
 

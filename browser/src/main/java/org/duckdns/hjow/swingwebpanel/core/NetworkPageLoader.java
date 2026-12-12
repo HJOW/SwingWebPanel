@@ -516,6 +516,6 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         String name = slash >= 0 && slash < finalUrl.length() - 1 ? finalUrl.substring(slash + 1) : finalUrl;
         String html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + HtmlText.escape(name)
                 + "</title></head><body style=\"margin:0\">" + tag + "</body></html>";
-        return PageSnapshot.loaded(finalUrl, html, "text/html", finalUrl, status).withTitle(name);
+        return PageSnapshot.media(finalUrl, html, name, status);
     }
 }

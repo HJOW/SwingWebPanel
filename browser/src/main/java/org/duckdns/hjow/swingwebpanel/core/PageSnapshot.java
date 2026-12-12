@@ -244,6 +244,16 @@ public final class PageSnapshot {
         return new PageSnapshot(url, content, mimeType, baseUrl, PageKind.URL, "", statusCode, null);
     }
 
+    /** Creates the generated HTML wrapper of a standalone resource. / 독립 리소스를 보이는 HTML 문서를 만든다.
+     * @param url final resource address / 리소스의 최종 주소
+     * @param content generated HTML / 생성한 HTML
+     * @param title resource title / 리소스 제목
+     * @param statusCode response status / 응답 상태
+     * @return snapshot for the media presentation / 미디어 표시용 스냅샷 */
+    static PageSnapshot media(String url, String content, String title, int statusCode) {
+        return new PageSnapshot(url, content, "text/html", url, PageKind.MEDIA, title, statusCode, null);
+    }
+
     /**
      * Creates a snapshot for a generated or server supplied error page.
      * <p>

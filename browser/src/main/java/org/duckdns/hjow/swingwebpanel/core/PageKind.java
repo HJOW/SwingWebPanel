@@ -33,5 +33,8 @@ public enum PageKind {
      * <p>
      * 생성한 오류 페이지(네트워크 실패, HTTP 오류, 차단된 주소).
      */
-    ERROR
+    ERROR,
+
+    /** A generated wrapper for a standalone image or media response. / 독립 이미지·미디어 응답의 표시용 문서. */
+    MEDIA
 }

@@ -1,6 +1,12 @@
 package org.duckdns.hjow.swingwebpanel.desktopapp.ui;
 
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Window;
 import java.util.List;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JTextArea;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.ConsoleLog;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -165,19 +171,62 @@ public class PageToolsTest extends WindowCase {
             /** Opens the source window. / 원본 창을 연다. */
             public void run() {
                 Check.isTrue(window.perform(Commands.VIEW_SOURCE), "the source command is known");
-                SourceWindow w = window.getLastSourceWindow();
-                Check.notNull(w, "a source window was created");
-                Check.equal(window.getPanel().getContent(), w.getSourceText(), "the window shows exactly the received text");
-                Check.contains(w.getSourceText(), "<b>bold</b> &amp; after", "markup and character references are shown as text");
-                Check.isFalse(w.getSourceText().indexOf("changed by script'") < 0, "the script is part of the source");
-                Check.isFalse(w.getArea().isEditable(), "the text cannot be edited");
-                Check.isTrue(w.getArea().getFont().getFamily().toLowerCase().indexOf("mono") >= 0 || "Monospaced".equals(w.getArea().getFont().getName()),
-                        "the font is the fixed-width one: " + w.getArea().getFont());
-                Check.contains(w.getInfoText(), "text/html", "the type is shown");
-                Check.contains(w.getTitle(), "source.html", "the title names the page");
-                w.dispose();
             }
         });
+        Check.isTrue(TestPages.await(new TestPages.Condition() {
+            /** Waits for the shared viewer to display its original. / 공용 원문 보기에 원문이 표시될 때까지 기다린다. */
+            public boolean holds() {
+                JDialog dialog = sourceDialog();
+                JTextArea area = dialog == null ? null : (JTextArea) namedComponent(dialog, "source-text");
+                return area != null && window.getPanel().getContent().equals(area.getText());
+            }
+        }), "the shared source window displays the received text");
+        onEdt(new Runnable() {
+            /** Checks the source window contents and presentation. / 소스 창의 원문과 표시 방식을 확인한다. */
+            public void run() {
+                JDialog dialog = sourceDialog();
+                JTextArea area = (JTextArea) namedComponent(dialog, "source-text");
+                Check.contains(area.getText(), "<b>bold</b> &amp; after", "markup and character references stay as text");
+                Check.contains(area.getText(), "changed by script'", "the script is part of the source");
+                Check.isFalse(area.isEditable(), "the text cannot be edited");
+                Check.equal("Monospaced", area.getFont().getName(), "source uses a fixed-width font");
+                Check.contains(((JLabel) namedComponent(dialog, "source-info")).getText(), "text/html", "the type is shown");
+                Check.contains(dialog.getTitle(), "source.html", "the title names the page");
+                dialog.dispose();
+            }
+        });
+    }
+
+    /** Finds the browser module's source dialog owned by the test window. / 시험 창이 소유한 브라우저 모듈의 원문 보기 창을 찾는다.
+     * @return visible source dialog or null / 표시 중인 원문 창 또는 null */
+    private JDialog sourceDialog() {
+        // 데스크톱 앱 모듈에서 브라우저 내부 클래스를 참조하지 않고 창 이름으로 찾는다.
+        for (Window owned : window.getOwnedWindows()) {
+            if ("source-window".equals(owned.getName()) && owned.isShowing()) {
+                return (JDialog) owned;
+            }
+        }
+        return null;
+    }
+
+    /** Looks up a Swing control by its component name. / 컴포넌트 이름으로 Swing 부품을 찾는다.
+     * @param component root to search / 탐색 시작점
+     * @param name expected name / 찾을 이름
+     * @return matching component or null / 이름이 같은 부품 또는 null */
+    private static Component namedComponent(Component component, String name) {
+        if (name.equals(component.getName())) {
+            return component;
+        }
+        if (component instanceof Container) {
+            // 중첩된 스크롤 창과 패널까지 순회한다.
+            for (Component child : ((Container) component).getComponents()) {
+                Component found = namedComponent(child, name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     /**

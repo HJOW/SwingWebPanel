@@ -795,6 +795,20 @@ public class SwingWebPanel extends JPanel implements Scrollable {
             public JPopupMenu createContextMenu(JPopupMenu authorMenu, String link, int x, int y) {
                 return SwingWebPanel.this.createContextMenu(authorMenu, link, x, y);
             }
+
+            /** Reports whether browser entries are enabled. / 브라우저 기본 메뉴 항목의 사용 여부를 확인한다.
+             * @return true to use default entries / 기본 항목을 쓰면 true */
+            public boolean isDefaultContextMenuEnabled() {
+                return SwingWebPanel.this.isDefaultContextMenuEnabled();
+            }
+
+            /** Opens the source read from the requesting document. / 요청한 문서에서 읽은 원문을 연다.
+             * @param url committed address / 확정 주소
+             * @param mimeType committed MIME type / 확정 MIME 타입
+             * @param source received source / 수신 원문 */
+            public void showSource(String url, String mimeType, String source) {
+                SwingWebPanel.this.showSource(url, mimeType, source);
+            }
         });
         internalListeners.add(input);
         addMouseListener(input);
@@ -1034,6 +1048,16 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      * @return the popup to show, or null / 표시할 팝업 또는 null */
     protected JPopupMenu createContextMenu(JPopupMenu authorMenu, String link, int x, int y) {
         return createContextMenu(authorMenu, x, y);
+    }
+
+    /**
+     * Controls the browser's default context menu entries independently of custom and author entries.
+     * Called on the EDT for a menu that the document allowed.
+     * 작성자·호스트 항목과 별도로 브라우저 기본 컨텍스트 메뉴 항목의 사용 여부를 EDT에서 확인한다.
+     * @return true to include the browser entries / 브라우저 기본 항목을 넣으면 true
+     */
+    protected boolean isDefaultContextMenuEnabled() {
+        return true;
     }
 
     /**

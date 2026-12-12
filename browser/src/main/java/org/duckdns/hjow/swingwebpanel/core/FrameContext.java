@@ -313,6 +313,12 @@ final class FrameContext implements BrowsingContext {
         }
     }
 
+    /** Returns the currently committed frame source. / 프레임의 현재 확정 원문을 반환한다.
+     * @return frame snapshot or null before commit / 확정 프레임 스냅샷. 확정 전에는 null */
+    PageSnapshot sourceSnapshot() {
+        return content;
+    }
+
     /** The last value of the <code>name</code> attribute that was applied. / 마지막으로 적용한 <code>name</code> 속성의 값. */
     private String nameAttribute = "";
 
