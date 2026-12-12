@@ -82,6 +82,51 @@ final class SourceText {
         return low;
     }
 
+    /** Finds the UTF-16 offset of a line, clamping past the end. / 줄의 UTF-16 오프셋을 찾으며 끝을 지나면 원문 끝을 반환한다.
+     * @param line one-based line number / 1부터 시작하는 줄 번호
+     * @return line start or end of source / 줄 시작 또는 원문 끝 */
+    int offsetForLine(int line) {
+        if (line <= 1) {
+            return 0;
+        }
+        int low = 0;
+        int high = chunks.size();
+        // 해당 줄이 시작되기 직전의 표시 구간을 이분 탐색한다.
+        while (low < high) {
+            int middle = (low + high) / 2;
+            if (chunks.get(middle).firstLine < line) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        Chunk chunk = chunks.get(Math.max(0, low - 1));
+        int row = chunk.firstLine;
+        int offset = chunk.start;
+        // 한 구간 안에서만 줄 끝을 세어 원하는 줄의 시작을 찾는다.
+        while (offset < chunk.end && row < line) {
+            if (source.charAt(offset++) == '\n') {
+                row++;
+            }
+        }
+        return row == line ? offset : source.length();
+    }
+
+    /** Finds the one-based source line at an offset. / 오프셋에 해당하는 원문의 1부터 시작하는 줄 번호를 반환한다.
+     * @param offset UTF-16 source offset / 원문의 UTF-16 오프셋
+     * @return one-based line number / 1부터 시작하는 줄 번호 */
+    int lineAt(int offset) {
+        Chunk chunk = chunks.get(chunkAt(offset));
+        int line = chunk.firstLine;
+        // 검색 위치까지 해당 구간에서 지나간 줄 끝을 더한다.
+        for (int at = chunk.start; at < offset; at++) {
+            if (source.charAt(at) == '\n') {
+                line++;
+            }
+        }
+        return line;
+    }
+
     /** Retrieves a span. / 표시 구간을 반환한다.
      * @param index zero-based span index / 0부터 시작하는 구간 번호
      * @return display span / 표시 구간 */
@@ -104,18 +149,28 @@ final class SourceText {
      * @throws InterruptedException if the search is cancelled / 검색이 취소된 경우
      */
     Matches find(String query, boolean matchCase) throws InterruptedException {
-        if (query.length() == 0) {
+        return find(query, matchCase, Integer.MAX_VALUE);
+    }
+
+    /** Searches up to a given number of literal matches. / 정해진 개수까지 리터럴 일치를 찾는다.
+     * @param query literal text / 검색어
+     * @param matchCase whether case is significant / 대소문자 구분 여부
+     * @param limit maximum matches / 최대 일치 수
+     * @return first matching offsets / 앞에서부터의 일치 오프셋
+     * @throws InterruptedException if cancelled / 취소하면 */
+    Matches find(String query, boolean matchCase, int limit) throws InterruptedException {
+        if (query.length() == 0 || limit <= 0) {
             return new Matches(new int[0], 0);
         }
         int flags = matchCase ? Pattern.LITERAL : Pattern.LITERAL | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
         Matcher matcher = Pattern.compile(query, flags).matcher(source);
-        int[] starts = new int[16];
+        int[] starts = new int[Math.min(16, limit)];
         int size = 0;
         // 표시 구간과 상관없이 원문 전체를 검색하며 결과의 시작 위치만 저장한다.
-        while (matcher.find()) {
+        while (size < limit && matcher.find()) {
             checkInterrupted();
             if (size == starts.length) {
-                starts = Arrays.copyOf(starts, starts.length * 2);
+                starts = Arrays.copyOf(starts, Math.min(limit, starts.length * 2));
             }
             starts[size++] = matcher.start();
         }

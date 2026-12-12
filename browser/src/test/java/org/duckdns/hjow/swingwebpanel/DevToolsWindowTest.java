@@ -10,13 +10,17 @@ import java.util.List;
 import javax.swing.JComboBox;
 import javax.swing.JCheckBox;
 import javax.swing.JDialog;
+import javax.swing.JButton;
 import javax.swing.JList;
+import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.tree.TreeModel;
 import org.duckdns.hjow.swingwebpanel.ConsoleEvent.Level;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /** Exercises the developer tools window and console on the actual Swing event queue. / 실제 Swing 이벤트 큐에서 개발자 도구 창과 콘솔을 검증한다. */
 public final class DevToolsWindowTest {
@@ -156,6 +160,101 @@ public final class DevToolsWindowTest {
             browser.dispose();
             flushEdt();
         }
+    }
+
+    /** Links console locations and all-file search results to received source lines. / 콘솔 위치와 전체 파일 검색 결과를 수신 원문의 줄로 연결한다.
+     * @throws Exception if the fixture or GUI operation fails / 시험 또는 GUI 작업이 실패하면 */
+    public void testSourcesSearchAndConsoleLink() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            Check.skip("Sources navigation in a Swing dialog requires a display.");
+        }
+        final Host browser = new Host();
+        TestHttpServer server = new TestHttpServer();
+        final String script = "// script header\n// original needle\nconsole.warn('source jump');\ndocument.title='changed';";
+        String css = "/* original needle */\np { color: red; }";
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html("<title>Received title</title><link rel='stylesheet' href='/styles/a.css'>"
+                    + "<script src='/code/nested/app.js'></script><p>page</p>"));
+            server.routeFixed("/styles/a.css", TestHttpServer.Response.ok("text/css; charset=UTF-8", css));
+            server.routeFixed("/code/nested/app.js", TestHttpServer.Response.ok("text/javascript; charset=UTF-8", script));
+            server.start();
+            browser.openDevTools();
+            flushEdt();
+            browser.setPage(server.url("/page"));
+            awaitRows(browser, 1);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Opens Sources from its actual console location button. / 실제 콘솔 위치 버튼으로 Sources를 연다. */
+                public void run() {
+                    ((JList) named(browser.dialog, "devtools-console-output")).setSelectedIndex(0);
+                    ((JButton) named(browser.dialog, "devtools-console-source")).doClick();
+                }
+            });
+            awaitSource(browser, script);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Checks the emitting line, then runs the all-file query. / 메시지를 낸 줄을 확인하고 전체 파일을 검색한다. */
+                public void run() {
+                    JTabbedPane tabs = (JTabbedPane) browser.dialog.getContentPane().getComponent(0);
+                    Check.equal("Sources", tabs.getTitleAt(tabs.getSelectedIndex()), "console shows the matching Sources tab");
+                    JTextArea area = (JTextArea) named(browser.dialog, "source-text");
+                    Check.equal(script.indexOf("console.warn"), area.getCaretPosition(), "console message selects the received script line");
+                    JTextField search = (JTextField) named(browser.dialog, "devtools-sources-query");
+                    search.setText("original needle");
+                    search.postActionEvent();
+                }
+            });
+            final int[] count = new int[1];
+            long end = System.currentTimeMillis() + 8000;
+            // 전체 검색이 스크립트와 CSS의 원문을 찾을 때까지 기다린다.
+            do {
+                SwingUtilities.invokeAndWait(new Runnable() {
+                    /** Reads result count on the UI thread. / UI 스레드에서 결과 수를 읽는다. */
+                    public void run() {
+                        count[0] = ((JList) named(browser.dialog, "devtools-sources-matches")).getModel().getSize();
+                    }
+                });
+                if (count[0] < 2) {
+                    Thread.sleep(10);
+                }
+            } while (count[0] < 2 && System.currentTimeMillis() < end);
+            Check.equal(2, count[0], "all-file search finds the script and stylesheet");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Selects the stylesheet search result from the Swing list model. / Swing 목록에서 스타일시트 검색 결과를 고른다. */
+                public void run() {
+                    JList results = (JList) named(browser.dialog, "devtools-sources-matches");
+                    int stylesheet = results.getModel().getElementAt(0).toString().startsWith("a.css") ? 0 : 1;
+                    results.setSelectedIndex(stylesheet);
+                }
+            });
+            awaitSource(browser, css);
+        } finally {
+            browser.dispose();
+            server.stop();
+            flushEdt();
+        }
+    }
+
+    /** Waits for the displayed source text to finish indexing. / 표시할 원문의 색인 작업이 끝나기를 기다린다.
+     * @param browser test component / 시험 컴포넌트
+     * @param expected received text / 기대 수신 문구
+     * @throws Exception if Swing or waiting fails / Swing 작업이나 대기에 실패하면 */
+    private static void awaitSource(final Host browser, String expected) throws Exception {
+        final String[] display = new String[1];
+        long end = System.currentTimeMillis() + 8000;
+        // 백그라운드 색인과 선택한 파일 변경이 화면에 올 때까지 기다린다.
+        do {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Reads the current source editor's text. / 현재 원문 편집기의 문구를 읽는다. */
+                public void run() {
+                    JTextArea area = (JTextArea) named(browser.dialog, "source-text");
+                    display[0] = area == null ? "" : area.getText();
+                }
+            });
+            if (expected.equals(display[0])) {
+                return;
+            }
+            Thread.sleep(10);
+        } while (System.currentTimeMillis() < end);
+        Check.equal(expected, display[0], "received source");
     }
 
     /** Enters an expression in a selected console context. / 선택한 콘솔 문맥에 식을 입력한다.

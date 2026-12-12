@@ -2838,6 +2838,12 @@ public final class BrowserSession implements FormSubmitSink {
         return current;
     }
 
+    /** Returns the request number associated with the confirmed main document. / 확정된 최상위 문서의 요청 번호를 반환한다.
+     * @return diagnostic navigation number or -1 before navigation / 진단용 탐색 번호. 이동 전에는 -1 */
+    public int getConfirmedRequestId() {
+        return confirmedRequestId;
+    }
+
     /**
      * Returns a copy of all history URLs.
      * <p>

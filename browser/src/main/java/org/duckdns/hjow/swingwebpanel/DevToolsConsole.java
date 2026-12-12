@@ -23,6 +23,8 @@ import javax.swing.ListSelectionModel;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.event.ListSelectionEvent;
+import javax.swing.event.ListSelectionListener;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import org.duckdns.hjow.swingwebpanel.ConsoleEvent.Level;
@@ -32,6 +34,13 @@ import org.duckdns.hjow.swingwebpanel.devtools.ConsoleValue;
 
 /** Shows the browser's console messages in an open developer window. / 열린 개발자 창에 브라우저 콘솔 메시지를 표시한다. */
 final class DevToolsConsole extends JPanel implements ConsoleListener {
+    /** Displays the source location of one log entry. / 콘솔 항목 하나의 원문 위치를 표시한다. */
+    interface SourceLink {
+        /** Selects the file and indicated line. / 파일과 가리키는 줄을 선택한다.
+         * @param event originating console event / 원래 콘솔 이벤트 */
+        void open(ConsoleEvent event);
+    }
+
     /** Serialization version. / 직렬화 버전. */
     private static final long serialVersionUID = 1L;
     /** Maximum number of console messages held. / 보관할 콘솔 메시지 수의 한도. */
@@ -62,8 +71,9 @@ final class DevToolsConsole extends JPanel implements ConsoleListener {
     private int resultVersion;
 
     /** Builds the console list, expression input and filtering controls. / 콘솔 목록, 식 입력과 필터 조작부를 만든다.
-     * @param evaluation evaluates expressions in the inspected browser / 조사하는 브라우저에서 식을 평가하는 객체 */
-    DevToolsConsole(DevToolsEvaluation evaluation) {
+     * @param evaluation evaluates expressions in the inspected browser / 조사하는 브라우저에서 식을 평가하는 객체
+     * @param source opens locations from console messages / 콘솔 메시지의 원문 위치를 여는 동작 */
+    DevToolsConsole(DevToolsEvaluation evaluation, final SourceLink source) {
         super(new BorderLayout());
         this.evaluation = evaluation;
         updates = new Timer(300, new ActionListener() {
@@ -116,6 +126,28 @@ final class DevToolsConsole extends JPanel implements ConsoleListener {
         bar.add(search);
         bar.add(clear);
         bar.add(preserve);
+        final JButton showSource = new JButton("Show source");
+        showSource.setName("devtools-console-source");
+        showSource.setEnabled(false);
+        bar.add(showSource);
+        list.addListSelectionListener(new ListSelectionListener() {
+            /** Enables the jump if the selected entry has an address. / 선택한 로그에 주소가 있으면 이동을 켠다.
+             * @param event list selection event / 목록 선택 이벤트 */
+            public void valueChanged(ListSelectionEvent event) {
+                ConsoleEvent selected = (ConsoleEvent) list.getSelectedValue();
+                showSource.setEnabled(selected != null && (selected.getScriptUrl().length() != 0 || selected.getDocumentUrl().length() != 0));
+            }
+        });
+        showSource.addActionListener(new ActionListener() {
+            /** Opens the selected source location. / 선택한 원문 위치를 연다.
+             * @param action button action / 버튼 동작 */
+            public void actionPerformed(ActionEvent action) {
+                ConsoleEvent event = (ConsoleEvent) list.getSelectedValue();
+                if (event != null) {
+                    source.open(event);
+                }
+            }
+        });
         add(bar, BorderLayout.NORTH);
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(list), new JScrollPane(resultTree));
         split.setResizeWeight(0.72);

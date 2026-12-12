@@ -10,6 +10,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.core.BrowserSession;
 import org.duckdns.hjow.swingwebpanel.core.DevToolsEvaluation;
+import org.duckdns.hjow.swingwebpanel.core.PageSnapshot;
 import org.duckdns.hjow.swingwebpanel.devtools.NetworkLog;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 
@@ -21,6 +22,8 @@ final class DevToolsController {
     private final ResourceFetcher fetcher;
     /** Expression evaluator for the browser's document queue. / 브라우저 문서 대기열의 식 평가기. */
     private final DevToolsEvaluation evaluation;
+    /** Inspected page state used by Sources. / Sources에서 사용하는 조사 페이지 상태. */
+    private final BrowserSession session;
     /** Currently open window, set on the EDT. / EDT에서 지정한 현재 열린 창. */
     private volatile Inspection opened;
 
@@ -31,6 +34,7 @@ final class DevToolsController {
     DevToolsController(SwingWebPanel owner, ResourceFetcher fetcher, BrowserSession session) {
         this.owner = owner;
         this.fetcher = fetcher;
+        this.session = session;
         evaluation = new DevToolsEvaluation(session);
     }
 
@@ -112,6 +116,15 @@ final class DevToolsController {
         }
     }
 
+    /** Synchronizes the archive with a newly confirmed document including local content. / 로컬 원문을 포함해 새 확정 문서와 보관함을 맞춘다.
+     * @param snapshot just-confirmed document / 방금 확정한 문서 */
+    void documentConfirmed(PageSnapshot snapshot) {
+        Inspection inspection = opened;
+        if (inspection != null && session.getSnapshot() == snapshot) {
+            inspection.network.setSourceNavigation(session.getConfirmedRequestId());
+        }
+    }
+
     /** Creates the dialog while keeping the inspection independent of its Swing owner. / Swing 소유 창과 조사 세션을 분리하며 대화상자를 만든다. */
     private void openWindow() {
         if (owner.isDisposed()) {
@@ -122,14 +135,26 @@ final class DevToolsController {
             existing.window.toFront();
             return;
         }
-        DevToolsConsole console = new DevToolsConsole(evaluation);
-        JTabbedPane tabs = new JTabbedPane();
+        NetworkLog network = new NetworkLog();
+        final JTabbedPane tabs = new JTabbedPane();
+        final DevToolsSources sources = new DevToolsSources(session, network);
+        DevToolsConsole console = new DevToolsConsole(evaluation, new DevToolsConsole.SourceLink() {
+            /** Opens the emitting file and line in Sources. / Sources에서 로그의 파일과 줄을 연다.
+             * @param event selected console event / 선택한 콘솔 이벤트 */
+            public void open(ConsoleEvent event) {
+                String script = event.getScriptUrl();
+                String document = event.getDocumentUrl();
+                sources.showLocation(script.length() == 0 ? document : script, document, event.getLineNumber());
+                tabs.setSelectedComponent(sources);
+            }
+        });
         tabs.addTab("Console", console);
+        tabs.addTab("Sources", sources);
         JDialog window = owner.createDevToolsWindow(tabs);
         if (window == null) {
             return;
         }
-        final Inspection inspection = new Inspection(window, console);
+        final Inspection inspection = new Inspection(window, console, sources, network);
         synchronized (this) {
             // 호스트의 창 생성 훅이 컴포넌트를 폐기할 수 있으므로 연결하기 직전에 다시 검증한다.
             if (owner.isDisposed()) {
@@ -165,6 +190,7 @@ final class DevToolsController {
             window.setVisible(true);
             if (opened == inspection) {
                 console.start();
+                sources.start();
                 owner.devToolsVisibilityChanged(true);
             }
         } catch (RuntimeException exception) {
@@ -186,6 +212,7 @@ final class DevToolsController {
         }
         owner.removeConsoleListener(inspection.console);
         inspection.console.stop();
+        inspection.sources.stop();
         inspection.console.clearMessages();
         inspection.window.removeWindowListener(inspection.closedListener);
         inspection.window.removeComponentListener(inspection.hiddenListener);
@@ -199,8 +226,10 @@ final class DevToolsController {
         private final JDialog window;
         /** Console event sink. / 콘솔 이벤트 수신기. */
         private final DevToolsConsole console;
+        /** Source navigator owned by this inspection. / 이 조사 세션이 소유하는 원문 탐색기. */
+        private final DevToolsSources sources;
         /** Optional request observer for this session. / 이 세션의 선택적 요청 관찰자. */
-        private final NetworkLog network = new NetworkLog();
+        private final NetworkLog network;
         /** Releases the connection on a native close. / 네이티브 창을 닫을 때 연결을 해제한다. */
         private WindowAdapter closedListener;
         /** Releases the connection if a host hides the window. / 호스트가 창을 숨길 때 연결을 해제한다. */
@@ -208,10 +237,14 @@ final class DevToolsController {
 
         /** Captures the open developer window and event view. / 열린 개발자 창과 이벤트 화면을 보관한다.
          * @param window modeless dialog / 비모달 대화상자
-         * @param console console view / 콘솔 화면 */
-        Inspection(JDialog window, DevToolsConsole console) {
+         * @param console console view / 콘솔 화면
+         * @param sources source navigator / 원문 탐색기
+         * @param network shared request recording and source archive / 공용 요청 기록 및 원문 보관함 */
+        Inspection(JDialog window, DevToolsConsole console, DevToolsSources sources, NetworkLog network) {
             this.window = window;
             this.console = console;
+            this.sources = sources;
+            this.network = network;
         }
     }
 }

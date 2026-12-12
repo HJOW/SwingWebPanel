@@ -59,7 +59,7 @@ public final class SourceArchive {
     /** Moves to a new page and clears sources from the previous page. / 새 페이지로 이동하고 이전 페이지의 원문을 지운다.
      * @param id active top-level navigation / 현재 최상위 탐색 번호 */
     void page(int id) {
-        if (navigation != id) {
+        if (id > navigation) {
             clear();
             navigation = id;
         }
@@ -81,8 +81,11 @@ public final class SourceArchive {
             return;
         }
         RequestDocument doc = request.document;
-        if (doc != null && navigation != -1 && doc.navigation != navigation) {
-            return;
+        if (doc != null) {
+            if (doc.navigation < navigation) {
+                return;
+            }
+            page(doc.navigation);
         }
         byte[] body = response.getBody();
         byte[] bytes = Arrays.copyOf(body, Math.min(body.length, MAX_SOURCE_BYTES));

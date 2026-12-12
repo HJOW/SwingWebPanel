@@ -1228,6 +1228,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
                 input.reset();
                 updateViewport();
                 view.pageConfirmed(snapshot);
+                devTools.documentConfirmed(snapshot);
                 publishPageIcon();
             }
         }

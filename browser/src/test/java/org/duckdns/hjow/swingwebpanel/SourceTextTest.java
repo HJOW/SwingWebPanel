@@ -5,6 +5,24 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies source indexing and literal search. / 소스 원문의 색인과 리터럴 검색을 검증한다. */
 public final class SourceTextTest {
+    /** Checks line offsets across display chunks and the bounded file-search path. / 표시 구간을 넘는 줄 오프셋과 제한 검색 경로를 검증한다.
+     * @throws Exception if indexing is interrupted / 색인 중 인터럽트되면 */
+    public void testLineOffsetsAcrossChunks() throws Exception {
+        StringBuilder source = new StringBuilder();
+        // 두 구간에 걸친 첫 줄과 그 뒤 줄의 위치를 구분한다.
+        for (int i = 0; i < SourceText.CHUNK_SIZE + 6; i++) {
+            source.append('a');
+        }
+        source.append("\r\nneedle\nneedle\n");
+        SourceText text = new SourceText(source.toString());
+        int first = source.indexOf("needle");
+        Check.equal(first, text.offsetForLine(2), "second line after a long continued row");
+        Check.equal(2, text.lineAt(first), "offset points to the second original line");
+        Check.equal(first + 7, text.offsetForLine(3), "third line starts after the second LF");
+        Check.equal(source.length(), text.offsetForLine(50), "going beyond the document clamps to the end");
+        Check.equal(1, text.find("NEEDLE", false, 1).size(), "all-file matching honors its per-query result limit");
+    }
+
     /** Creates this suite. / 이 시험 모음을 만든다. */
     public SourceTextTest() {
     }

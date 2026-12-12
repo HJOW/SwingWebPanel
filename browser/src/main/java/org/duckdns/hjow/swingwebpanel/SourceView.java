@@ -81,6 +81,8 @@ final class SourceView extends JPanel {
     private int span = -1;
     /** Whole source selection, even when some spans are off screen. / 화면 밖 구간까지 포함하는 전체 원문 선택. */
     private boolean fullSelection;
+    /** Requested source line while the background index is being built. / 백그라운드 색인 중 요청한 원문 줄 번호. */
+    private int pendingLine;
     /** Whether the owner released this view. / 소유자가 이 보기를 해제했는지 여부. */
     private boolean closed;
     /** Current search highlight handle. / 현재 검색 강조 표시 식별자. */
@@ -285,6 +287,9 @@ final class SourceView extends JPanel {
                 try {
                     model = get();
                     showSpan(0);
+                    if (pendingLine > 0) {
+                        goToLine(pendingLine);
+                    }
                     startSearch();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -294,6 +299,31 @@ final class SourceView extends JPanel {
             }
         };
         indexing.execute();
+    }
+
+    /** Shows a given original-source line, deferring until indexing completes. / 색인이 완료되면 지정한 원문 줄을 표시한다.
+     * @param line one-based source line / 1부터 시작하는 원문 줄 번호 */
+    void goToLine(int line) {
+        if (line <= 0 || closed) {
+            return;
+        }
+        if (model == null) {
+            pendingLine = line;
+            return;
+        }
+        pendingLine = 0;
+        int offset = model.offsetForLine(line);
+        showSpan(model.chunkAt(offset));
+        int local = offset - model.chunk(span).start;
+        area.setCaretPosition(local);
+        try {
+            Rectangle bounds = area.modelToView(local);
+            if (bounds != null) {
+                area.scrollRectToVisible(bounds);
+            }
+        } catch (BadLocationException ignored) {
+            // 뷰포트가 아직 배치되지 않았다면 캐럿 위치만 유지한다.
+        }
     }
 
     /** Displays one valid span. / 유효한 표시 구간 하나를 연다.
