@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-c3-a1 Window의 MediaStream과 MediaStreamTrack (2026-12-12) ===
+현재 작업 번호: P55-04-c3-a1 완료.
+완료한 내용: Window에서 MediaStream을 구성·복제하고 수신 영상 트랙의 식별자, 활성/정지 상태, 반복 가능한 트랙 목록과 이벤트 속성을 읽을 수 있다.
+변경 파일: MediaStreamApi, WebApis, MediaStreamApiTest, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45의 웹 스트림과 RTC 설명 회귀 5건 통과(build/p55-jre6/media-stream-api.log), 변경 Java 3개 sourcecheck 통과.
+미해결 사항: 실제 수신 화면을 문서의 트랙으로 전달하는 통합 시험, video.srcObject와 Swing 표시. 앞선 d8631c12 전체 검증이 ScriptLoadingTest 및 WebAudioOutputScriptTest의 순서 검사 2건에서 중단됐다(build/p55-jre6/verify-vp8-media.log). 두 실패 사례는 같은 빌드로 개별 재실행해 모두 통과했다(build/p55-jre6/retry-script-loading.log, retry-web-audio.log).
+다음 작업 번호: P55-04-c3-a2 및 P55-03-d.
+
 === P55-04-c2 SRTP 수신의 실제 VP8 프레임 복호 (2026-12-12) ===
 현재 작업 번호: P55-04-c2 완료.
 완료한 내용: 인증된 완성 프레임을 전용 미디어 스레드에서 복호하고 RGB 화면과 RTP 시각을 게시한다. 원격 종료에서 대기 복호를 깨우고 화면과 참조를 해제한다.

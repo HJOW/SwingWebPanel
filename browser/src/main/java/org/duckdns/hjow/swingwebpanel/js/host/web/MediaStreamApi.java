@@ -1,0 +1,478 @@
+package org.duckdns.hjow.swingwebpanel.js.host.web;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
+import org.duckdns.hjow.swingwebpanel.js.IteratorRecord;
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
+
+/** Provides Window's received video tracks and MediaStream track sets. / Window에 수신 영상 트랙과 MediaStream 트랙 집합을 제공한다. */
+public final class MediaStreamApi {
+    /** Supplies the document realm, bridge and owner-thread queue. / 문서 렐름, 연결과 소유 스레드 큐를 제공한다. */
+    private final WebApis api;
+
+    /** Captures the document API services. / 문서 API 서비스를 확보한다.
+     * @param api installed Window APIs / 설치한 Window API */
+    MediaStreamApi(WebApis api) {
+        this.api = api;
+    }
+
+    /** Installs the stream and track interfaces only on Window. / Window에만 스트림·트랙 인터페이스를 설치한다. */
+    void install() {
+        final DomBridge bridge = api.bridge();
+        JsRealm realm = api.realm();
+        bridge.addClassifier(new DomBridge.Classifier() {
+            /** Chooses the script interface of each media stream target. / 각 미디어 스트림 대상의 스크립트 인터페이스를 고른다.
+             * @param target Java DOM target / Java DOM 대상
+             * @return interface name or null / 인터페이스 이름 또는 null */
+            public String classify(Object target) {
+                if (target instanceof Stream) {
+                    return "MediaStream";
+                }
+                return target instanceof Track ? "MediaStreamTrack" : null;
+            }
+        });
+        JsObject track = bridge.defineInterface("MediaStreamTrack", "EventTarget", Track.class, new String[] {
+                "a:id", "a:kind", "a:label", "a:enabled=", "a:muted", "a:readyState", "m:stop()", "m:clone()@cloneTrack",
+                "m:getSettings()" }).getPrototype();
+        bridge.getEventHandlers().define(track, Track.class, new String[] { "mute", "unmute", "ended" });
+        final JsObject stream = bridge.defineInterface("MediaStream", "EventTarget", Stream.class, new String[] {
+                "a:id", "a:active", "m:getTrackById(String)", "m:getTracks()", "m:getVideoTracks()", "m:getAudioTracks()",
+                "m:clone()@cloneStream" }).getPrototype();
+        bridge.getEventHandlers().define(stream, Stream.class, new String[] { "addtrack", "removetrack" });
+        Natives.method(realm, stream, "addTrack", 1, this, "addTrack");
+        Natives.method(realm, stream, "removeTrack", 1, this, "removeTrack");
+        NativeFunction constructor = new NativeFunction(realm, realm.getFunctionPrototype(), "MediaStream", 0,
+                new NativeFunction.Call() {
+                    /** Requires a constructor call. / 생성자 호출을 요구한다. */
+                    public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                        throw JsException.typeError("MediaStream must be constructed with new");
+                    }
+                }, new NativeFunction.Construct() {
+                    /** Builds a stream from an existing stream or a sequence of tracks. / 기존 스트림이나 트랙 열에서 스트림을 만든다. */
+                    public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                        HostObject result = bridge.wrap(create(Js.arg(args, 0)));
+                        result.setPrototypeOf(Ops.getPrototypeFromConstructor(r, newTarget, stream));
+                        return result;
+                    }
+                });
+        bridge.setConstructor("MediaStream", constructor);
+    }
+
+    /** Creates a stream from its optional Web IDL constructor input. / 선택 Web IDL 생성자 입력에서 스트림을 만든다.
+     * @param input undefined, stream or sequence of tracks / undefined, 스트림 또는 트랙 열
+     * @return a stream with independent membership / 독립 구성원 집합이 있는 스트림 */
+    private Stream create(JsValue input) {
+        Stream stream = new Stream(api.bridge(), api.realm());
+        if (input == Js.UNDEFINED) {
+            return stream;
+        }
+        Stream existing = unwrap(input);
+        if (existing != null) {
+            for (Track track : existing.tracks) { // 기존 스트림의 트랙 객체를 이 스트림에도 등록한다.
+                stream.add(track);
+            }
+            return stream;
+        }
+        IteratorRecord iterator = IteratorRecord.from(api.realm(), input);
+        try {
+            JsValue next;
+            while ((next = iterator.stepValue()) != null) { // 반복 가능한 트랙 값에 Web IDL의 객체 타입을 적용한다.
+                stream.add(track(next));
+            }
+        } catch (JsException error) {
+            iterator.closeOnError();
+            throw error;
+        }
+        return stream;
+    }
+
+    /** Returns the native MediaStream behind a JavaScript wrapper. / JavaScript 래퍼 뒤의 MediaStream을 반환한다.
+     * @param value JavaScript value / JavaScript 값
+     * @return stream or null / 스트림 또는 null */
+    public static Stream unwrap(JsValue value) {
+        Object target = value instanceof HostObject ? ((HostObject) value).getTarget() : null;
+        return target instanceof Stream ? (Stream) target : null;
+    }
+
+    /** Returns a valid track argument or throws a Web IDL type error. / 유효한 트랙 인수를 반환하거나 Web IDL 유형 오류를 던진다.
+     * @param value JavaScript track wrapper / JavaScript 트랙 래퍼
+     * @return native track / 네이티브 트랙 */
+    private static Track track(JsValue value) {
+        Object target = value instanceof HostObject ? ((HostObject) value).getTarget() : null;
+        if (!(target instanceof Track)) {
+            throw JsException.typeError("A MediaStreamTrack is required");
+        }
+        return (Track) target;
+    }
+
+    /** Adds an existing track, leaving duplicate membership unchanged. / 기존 트랙을 추가하고 중복 등록을 막는다.
+     * @param self receiver / 수신 객체
+     * @param args track argument / 트랙 인수
+     * @return undefined / undefined */
+    JsValue addTrack(JsValue self, JsValue[] args) {
+        requireStream(self).add(track(Js.arg(args, 0)));
+        return Js.UNDEFINED;
+    }
+
+    /** Removes an existing track without stopping its source. / 출처를 정지하지 않고 기존 트랙을 제거한다.
+     * @param self receiver / 수신 객체
+     * @param args track argument / 트랙 인수
+     * @return undefined / undefined */
+    JsValue removeTrack(JsValue self, JsValue[] args) {
+        requireStream(self).remove(track(Js.arg(args, 0)));
+        return Js.UNDEFINED;
+    }
+
+    /** Requires a branded stream receiver. / 브랜드가 맞는 스트림 수신 객체를 요구한다.
+     * @param value method receiver / 메서드 수신 객체
+     * @return unwrapped stream / 래퍼에서 꺼낸 스트림 */
+    private static Stream requireStream(JsValue value) {
+        Stream stream = unwrap(value);
+        if (stream == null) {
+            throw JsException.typeError("Illegal invocation");
+        }
+        return stream;
+    }
+
+    /** Creates a MediaStream containing the negotiated peer's incoming video track. / 협상 피어의 수신 영상 트랙을 담은 MediaStream을 만든다.
+     * @param transport peer transport with a receive section / 수신 섹션이 있는 피어 전송
+     * @param provider enabled live video module / 활성 실시간 비디오 모듈
+     * @return received track's stream / 수신 트랙의 스트림 */
+    Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider) {
+        Source source = new Source(api);
+        Stream stream = new Stream(api.bridge(), api.realm());
+        stream.add(new Track(source));
+        source.video = transport.openVideoPlayback(provider, source);
+        return stream;
+    }
+
+    /** Shared decoder source updating track views on the owning document thread. / 소유 문서 스레드에서 트랙 뷰를 갱신하는 공용 복호 출처. */
+    static final class Source implements Runnable {
+        /** Page services used for thread-safe scheduling and event dispatch. / 스레드 안전 예약 및 이벤트 전달에 쓰는 페이지 서비스. */
+        private final WebApis api;
+        /** Track views of this source. / 이 출처의 트랙 뷰. */
+        private final WeakHashMap<Track, Boolean> tracks = new WeakHashMap<Track, Boolean>();
+        /** Whether a snapshot delivery is already queued. / 스냅샷 전달이 이미 예약됐는지 여부. */
+        private final AtomicBoolean pending = new AtomicBoolean();
+        /** Live playback, assigned once on the document thread. / 문서 스레드에서 한 번 지정하는 실시간 재생. */
+        private RtcLiveVideo video;
+        /** Whether the source has delivered media. / 출처가 미디어를 전달했는지 여부. */
+        private boolean seen;
+
+        /** Creates a source before the decoder starts sending results. / 복호기가 결과를 보내기 전에 출처를 만든다.
+         * @param api document APIs / 문서 API */
+        Source(WebApis api) {
+            this.api = api;
+        }
+
+        /** Coalesces cross-thread frame updates for the document queue. / 다른 스레드의 화면 갱신을 문서 큐에서 한 번에 처리한다. */
+        public void run() {
+            if (pending.compareAndSet(false, true)) {
+                api.post(new Runnable() {
+                    /** Delivers the latest snapshot on the document thread. / 문서 스레드에서 최신 스냅샷을 전달한다. */
+                    public void run() {
+                        pending.set(false);
+                        deliver();
+                    }
+                });
+            }
+        }
+
+        /** Propagates ended/unmuted transitions and invalidates interested stream displays. / 종료·음소거 해제 전이를 전달하고 관심 스트림의 표시를 갱신한다. */
+        private void deliver() {
+            RtcLiveVideo current = video;
+            boolean ended = current != null && current.isEnded();
+            boolean unmuted = !seen && current != null && current.getPicture() != null;
+            seen |= unmuted;
+            // 이벤트에서 다른 트랙을 복제하거나 멈출 수 있으므로 안정된 스냅샷을 순회한다.
+            for (Track track : new ArrayList<Track>(tracks.keySet())) {
+                if (!track.ended) {
+                    if (ended) {
+                        track.finish(true);
+                    } else {
+                        if (unmuted) {
+                            track.dispatchTrustedEvent(new Event("unmute", false, false));
+                        }
+                        track.changed();
+                    }
+                }
+            }
+        }
+
+        /** Detaches one track without closing the source while other tracks still need it. / 다른 트랙이 쓰는 동안 출처를 닫지 않고 트랙 하나를 분리한다.
+         * @param track track being stopped / 정지 중인 트랙 */
+        private void release(Track track) {
+            tracks.remove(track);
+            if (tracks.isEmpty() && video != null) {
+                video.close();
+            }
+        }
+    }
+
+    /** One copyable view over the negotiated VP8 source. / 협상 VP8 출처를 보여 주는 복제 가능한 뷰 하나. */
+    public static final class Track extends EventTarget {
+        /** Track identifier generated for this view. / 이 뷰에 생성한 트랙 식별자. */
+        private final String id = UUID.randomUUID().toString();
+        /** Shared live video source. / 공유 실시간 비디오 출처. */
+        private final Source source;
+        /** Streams using this object, without extending their lifetimes. / 이 객체를 쓰며 수명을 연장하지 않는 스트림들. */
+        private final WeakHashMap<Stream, Boolean> streams = new WeakHashMap<Stream, Boolean>();
+        /** Whether data from this view is enabled. / 이 뷰의 데이터를 사용할 수 있는지 여부. */
+        private boolean enabled = true;
+        /** Whether this track is permanently stopped. / 이 트랙이 영구 정지됐는지 여부. */
+        private boolean ended;
+
+        /** Creates and registers a live track view. / 실시간 트랙 뷰를 만들고 등록한다.
+         * @param source shared source / 공유 출처 */
+        Track(Source source) {
+            this.source = source;
+            source.tracks.put(this, Boolean.TRUE);
+        }
+
+        /** Returns the track identifier. / 트랙 식별자를 반환한다.
+         * @return stable identifier / 고정 식별자 */
+        public String getId() {
+            return id;
+        }
+
+        /** Returns the media kind. / 미디어 종류를 반환한다.
+         * @return video / video */
+        public String getKind() {
+            return "video";
+        }
+
+        /** Returns the remote track source label. / 원격 트랙 출처의 이름을 반환한다.
+         * @return label for an unlabeled remote track / 이름이 없는 원격 트랙의 이름 */
+        public String getLabel() {
+            return "";
+        }
+
+        /** Returns the current enabled state. / 현재 활성 상태를 반환한다.
+         * @return true unless disabled by script / 스크립트가 끄지 않았으면 true */
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        /** Changes the presentation of this track view. / 이 트랙 뷰의 표시를 바꾼다.
+         * @param value new enabled flag / 새 활성 플래그 */
+        public void setEnabled(boolean value) {
+            if (enabled != value) {
+                enabled = value;
+                changed();
+            }
+        }
+
+        /** Reports a source still waiting for the initial picture. / 아직 첫 화면을 기다리는 출처인지 알려 준다.
+         * @return true while the source has not produced media / 출처가 아직 미디어를 만들지 않았으면 true */
+        public boolean isMuted() {
+            return !source.seen;
+        }
+
+        /** Returns the track's lifetime state. / 트랙 수명 상태를 반환한다.
+         * @return live or ended / live 또는 ended */
+        public String getReadyState() {
+            return ended ? "ended" : "live";
+        }
+
+        /** Stops this view of the source without firing the ended event. / ended 이벤트를 보내지 않고 출처의 이 뷰를 정지한다. */
+        public void stop() {
+            finish(false);
+        }
+
+        /** Clones the view and preserves its enabled and ready state. / 뷰를 복제하며 활성·준비 상태를 유지한다.
+         * @return independently stoppable new view / 독립적으로 정지할 수 있는 새 뷰 */
+        public Track cloneTrack() {
+            Track result = new Track(source);
+            result.enabled = enabled;
+            if (ended) {
+                result.stop();
+            }
+            return result;
+        }
+
+        /** Returns dimensions of the current video source when known. / 알 수 있는 경우 현재 영상 출처의 크기를 반환한다.
+         * @return new settings dictionary / 새로운 설정 사전 */
+        public JsObject getSettings() {
+            JsObject result = source.api.realm().newObject();
+            RtcLiveVideo.Picture current = source.video == null ? null : source.video.getPicture();
+            if (current != null) {
+                int width = current.getImage().getWidth();
+                int height = current.getImage().getHeight();
+                result.createDataProperty("width", Js.num(width));
+                result.createDataProperty("height", Js.num(height));
+                result.createDataProperty("aspectRatio", Js.num((double) width / height));
+            }
+            return result;
+        }
+
+        /** Ends this view and reports an externally caused end when requested. / 이 뷰를 끝내고 외부 사유로 끝난 경우에는 종료를 알린다.
+         * @param external whether the source caused this end / 출처가 이 종료를 일으켰는지 여부 */
+        private void finish(boolean external) {
+            if (ended) {
+                return;
+            }
+            ended = true;
+            source.release(this);
+            if (external) {
+                dispatchTrustedEvent(new Event("ended", false, false));
+            }
+            changed();
+        }
+
+        /** Notifies live views using this track. / 이 트랙을 쓰는 표시 뷰에 통지한다. */
+        private void changed() {
+            for (Stream stream : new ArrayList<Stream>(streams.keySet())) { // 핸들러가 구성원을 바꿀 수 있으므로 복사본을 순회한다.
+                stream.changed();
+            }
+        }
+    }
+
+    /** MediaStream's independent set of track views and display observers. / MediaStream의 독립 트랙 뷰 집합과 표시 관찰자. */
+    public static final class Stream extends EventTarget {
+        /** Random stable identifier of this stream. / 이 스트림의 임의 고정 식별자. */
+        private final String id = UUID.randomUUID().toString();
+        /** Ordered unique track objects. / 순서가 있는 고유 트랙 객체 집합. */
+        private final Set<Track> tracks = new LinkedHashSet<Track>();
+        /** Display observers registered on the owning document thread. / 소유 문서 스레드에서 등록한 표시 관찰자. */
+        private final Set<Runnable> observers = new LinkedHashSet<Runnable>();
+        /** Bridge for returning the independent JavaScript track arrays. / 독립 JavaScript 트랙 배열을 반환할 연결. */
+        private final DomBridge bridge;
+        /** Document owning the arrays returned by this stream. / 이 스트림이 반환한 배열을 소유하는 문서. */
+        private final JsRealm realm;
+
+        /** Creates an empty stream in a document. / 문서에 빈 스트림을 만든다.
+         * @param bridge DOM bridge / DOM 연결
+         * @param realm document realm / 문서 렐름 */
+        Stream(DomBridge bridge, JsRealm realm) {
+            this.bridge = bridge;
+            this.realm = realm;
+        }
+
+        /** Returns this stream's stable identity. / 이 스트림의 고정 식별자를 반환한다.
+         * @return stream identifier / 스트림 식별자 */
+        public String getId() {
+            return id;
+        }
+
+        /** Reports whether the stream contains any non-ended track. / 스트림에 종료되지 않은 트랙이 있는지 확인한다.
+         * @return true if any track is live / 실시간 트랙이 하나 이상이면 true */
+        public boolean isActive() {
+            for (Track track : tracks) { // 종료되지 않은 트랙 하나라도 있으면 스트림이 활성이다.
+                if (!track.ended) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Looks up a track by its stable identifier. / 고정 식별자에 해당하는 트랙을 찾는다.
+         * @param key track identifier / 트랙 식별자
+         * @return matching track or null / 해당 트랙 또는 null */
+        public Track getTrackById(String key) {
+            for (Track track : tracks) { // 이 스트림의 구성원 중 식별자가 정확히 같은 트랙을 고른다.
+                if (track.id.equals(key)) {
+                    return track;
+                }
+            }
+            return null;
+        }
+
+        /** Returns a fresh JavaScript array of the track set. / 트랙 집합의 새 JavaScript 배열을 반환한다.
+         * @return current track array / 현재 트랙 배열 */
+        public JsObject getTracks() {
+            List<JsValue> result = new ArrayList<JsValue>();
+            for (Track track : tracks) { // 이 스트림의 현재 구성원을 새 배열에 복사한다.
+                result.add(bridge.wrap(track));
+            }
+            return realm.newArray(result);
+        }
+
+        /** Returns this stream's video tracks. / 이 스트림의 영상 트랙을 반환한다.
+         * @return independent video track array / 독립 영상 트랙 배열 */
+        public JsObject getVideoTracks() {
+            return getTracks();
+        }
+
+        /** Returns this stream's audio tracks. / 이 스트림의 음성 트랙을 반환한다.
+         * @return empty audio track array for received VP8 video / 수신 VP8 영상의 빈 음성 트랙 배열 */
+        public JsObject getAudioTracks() {
+            return realm.newArray();
+        }
+
+        /** Creates a new stream with independently stoppable copies of the tracks. / 독립적으로 멈출 수 있는 트랙 복사본을 담은 새 스트림을 만든다.
+         * @return cloned stream / 복제한 스트림 */
+        public Stream cloneStream() {
+            Stream result = new Stream(bridge, realm);
+            for (Track track : tracks) { // 복제 스트림은 새 식별자의 트랙을 소유한다.
+                result.add(track.cloneTrack());
+            }
+            return result;
+        }
+
+        /** Returns a picture from the first live enabled video track. / 첫 활성 사용 가능 비디오 트랙에서 화면을 반환한다.
+         * @return immutable picture snapshot or null / 불변 화면 스냅샷 또는 null */
+        public RtcLiveVideo.Picture getVideoPicture() {
+            for (Track track : tracks) { // 구성원 순서대로 표시할 수 있는 영상 트랙을 찾는다.
+                if (track.enabled && !track.ended && track.source.video != null) {
+                    return track.source.video.getPicture();
+                }
+            }
+            return null;
+        }
+
+        /** Registers a consumer of subsequent media and membership changes. / 다음 미디어·구성원 변경을 받을 소비자를 등록한다.
+         * @param observer document-thread callback / 문서 스레드 콜백 */
+        public void addObserver(Runnable observer) {
+            observers.add(observer);
+        }
+
+        /** Removes a previously registered display observer. / 등록한 표시 관찰자를 제거한다.
+         * @param observer document-thread callback / 문서 스레드 콜백 */
+        public void removeObserver(Runnable observer) {
+            observers.remove(observer);
+        }
+
+        /** Adds one track to this independently mutable stream. / 독립 변경 가능한 이 스트림에 트랙 하나를 추가한다.
+         * @param track existing track / 기존 트랙 */
+        void add(Track track) {
+            if (tracks.add(track)) {
+                track.streams.put(this, Boolean.TRUE);
+                changed();
+            }
+        }
+
+        /** Removes one track from this stream. / 이 스트림에서 트랙 하나를 제거한다.
+         * @param track existing track / 기존 트랙 */
+        private void remove(Track track) {
+            if (tracks.remove(track)) {
+                track.streams.remove(this);
+                changed();
+            }
+        }
+
+        /** Notifies presentation observers on the document thread. / 문서 스레드에서 표시 관찰자에 알린다. */
+        private void changed() {
+            for (Runnable observer : new ArrayList<Runnable>(observers)) { // 콜백에서 관찰을 해제할 수 있으므로 복사본으로 전달한다.
+                observer.run();
+            }
+        }
+    }
+}

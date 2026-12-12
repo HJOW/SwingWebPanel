@@ -316,6 +316,9 @@ public final class WebApis {
     /** The readable streams for this realm. / 이 렐름의 읽기 스트림. */
     ReadableStreams streams;
 
+    /** Window's received media track and stream bindings. / Window의 수신 미디어 트랙과 스트림 바인딩. */
+    MediaStreamApi mediaStreams;
+
     /** Scope of object URLs owned by this realm. / 이 렐름이 보유한 객체 URL 범위. */
     final BlobUrlStore.Scope blobUrls;
 
@@ -378,9 +381,11 @@ public final class WebApis {
         new XhrApi(w).install(g);
         new WebSocketApi(w).install(g);
         new EventSourceApi(w).install(g);
-        if (w.hasDocuments()) { // RTCSessionDescription과 RTCError의 노출 범위는 Window다.
+        if (w.hasDocuments()) { // WebRTC와 영상 스트림의 이 인터페이스는 Window에만 노출한다.
             new RtcSessionDescriptionApi(w.realm).install(g);
             new RtcErrorApi().install(w.realm, g);
+            w.mediaStreams = new MediaStreamApi(w);
+            w.mediaStreams.install();
         }
         return w;
     }
