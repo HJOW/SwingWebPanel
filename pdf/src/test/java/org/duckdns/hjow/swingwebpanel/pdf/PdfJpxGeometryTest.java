@@ -20,7 +20,7 @@ public final class PdfJpxGeometryTest {
      * @throws IOException when reading fixture data fails / 시험 데이터를 읽지 못했을 때
      */
     public void testTileAndSubsampledComponentCoordinates() throws IOException {
-        PdfJpxContainer container = PdfJpxContainer.read(stream(GRID, COMPONENTS));
+        PdfJpxContainer container = PdfJpxContainer.read(sizStream(GRID, COMPONENTS));
         PdfJpxCursor input = container.codestream();
         PdfJpxGeometry geometry = PdfJpxGeometry.read(input, container);
         bounds(geometry.image, 3, 5, 25, 25, "reference image boundaries");
@@ -40,7 +40,7 @@ public final class PdfJpxGeometryTest {
      * @throws IOException when fixture construction or reading fails / 시험 문서 생성 또는 읽기 실패 시
      */
     public void testContainerAgreement() throws IOException {
-        byte[] data = stream(GRID, COMPONENTS);
+        byte[] data = sizStream(GRID, COMPONENTS);
         byte[] depths = { 7, (byte) 0x8B, 9 };
         PdfJpxGeometry valid = read(enclosed(22, 20, depths, data));
         Check.equal(22, valid.image.width(), "both declarations describe the same image");
@@ -55,11 +55,11 @@ public final class PdfJpxGeometryTest {
     public void testInvalidAndOversizedGrids() throws IOException {
         int[] badOrigin = GRID.clone();
         badOrigin[6] = 4;
-        reject(stream(badOrigin, COMPONENTS), PdfException.Kind.INVALID_FORMAT, "SIZ geometry");
-        reject(stream(GRID, new int[][] { { 7, 1, 0 } }), PdfException.Kind.INVALID_FORMAT, "SIZ component");
-        reject(stream(new int[] { 16000, 16000, 0, 0, 16000, 16000, 0, 0 }, COMPONENTS),
+        reject(sizStream(badOrigin, COMPONENTS), PdfException.Kind.INVALID_FORMAT, "SIZ geometry");
+        reject(sizStream(GRID, new int[][] { { 7, 1, 0 } }), PdfException.Kind.INVALID_FORMAT, "SIZ component");
+        reject(sizStream(new int[] { 16000, 16000, 0, 0, 16000, 16000, 0, 0 }, COMPONENTS),
                 PdfException.Kind.LIMIT_EXCEEDED, "SIZ image exceeds");
-        reject(stream(new int[] { 256, 256, 0, 0, 1, 1, 0, 0 }, COMPONENTS),
+        reject(sizStream(new int[] { 256, 256, 0, 0, 1, 1, 0, 0 }, COMPONENTS),
                 PdfException.Kind.LIMIT_EXCEEDED, "tile grid exceeds");
         byte[] truncated = { (byte) 255, 0x4F, (byte) 255, 0x51, 0, 40, 0, 0 };
         reject(truncated, PdfException.Kind.INVALID_FORMAT, "Truncated PDF JPEG 2000 data");
@@ -71,7 +71,7 @@ public final class PdfJpxGeometryTest {
      * @return metadata-only codestream / 메타데이터만 포함한 코드스트림
      * @throws IOException if creating the test data fails / 시험 데이터를 만들지 못했을 때
      */
-    static byte[] stream(int[] grid, int[][] components) throws IOException {
+    static byte[] sizStream(int[] grid, int[][] components) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(buffer);
         out.writeShort(0xFF4F);
