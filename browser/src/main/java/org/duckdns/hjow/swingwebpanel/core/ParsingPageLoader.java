@@ -316,7 +316,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
              */
             public boolean parse(ParserListener listener) {
                 HtmlParser parser = new HtmlParser(doc, source);
-                parser.setScripting(scripting);
+                parser.setScripting(doc.isScriptingEnabled());
                 parser.setListener(listener);
                 parser.run();
                 return true;
@@ -396,7 +396,6 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
             final ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot, PageEarlyHints early) {
         doc.setMarkupSupport(new HtmlMarkupSupport());
         CssSelectorEngine.install(doc);
-        doc.setScriptingEnabled(scripting);
         final boolean hasHttpRefresh = snapshot.getHttpRefresh() != null;
         // HTTP의 선호 스타일은 문서 삽입과 스타일시트 연결에 앞서 적용한다.
         String defaultStyle = snapshot.getHttpDefaultStyle();
@@ -428,6 +427,13 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 doc.setBaseUri(request.getInheritedBase());
             }
         }
+        // 네트워크 문서는 리디렉션 이후의 주소로 검사한다. 로컬 문서는 실제 상속한 오리진을 사용한다.
+        String finalAddress = snapshot.getUrl();
+        String scheme = UrlUtil.getScheme(finalAddress);
+        String scriptAddress = "http".equals(scheme) || "https".equals(scheme) || "ftp".equals(scheme) ? finalAddress : doc.getOriginUrl();
+        boolean permitted = scripting && requests.scriptExecutionPolicy.permits(scriptAddress)
+                && (services == null || services.session.permitsScriptExecution(scriptAddress));
+        doc.setScriptingEnabled(permitted);
         doc.setContentSecurityPolicy(requests.documentPolicy(doc.getUrl(), doc.getOriginUrl()));
         final PagePresentation presentation = services == null ? null
                 : services.view.createPresentation(doc, requests, early == null ? null : early.take(doc.getOriginUrl()));
@@ -437,9 +443,9 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
             // 선택의 변경 통지도 파싱 전에 연결한다: 스크립트와 사용자가 같은 Selection 을 쓰고 selectionchange 와 강조가 한곳에서 일어난다.
             doc.setSelectionListener(services.view.createSelectionListener());
         }
-        final PageRuntime runtime = !scripting || services == null ? null
+        final PageRuntime runtime = !permitted || services == null ? null
                 : new PageRuntime(services.session, services.fetcher, services.cookies, doc, request, requests, services.view, presentation,
-                        snapshot.getStatusCode());
+                        snapshot.getStatusCode(), scriptAddress);
         if (runtime != null) {
             presentation.setEventScripts(runtime);
         } else if (presentation != null) {

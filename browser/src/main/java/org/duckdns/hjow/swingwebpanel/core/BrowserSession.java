@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.Vector;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
+import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
 import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
@@ -269,6 +270,8 @@ public final class BrowserSession implements FormSubmitSink {
     private volatile boolean javascriptEnabled = true;
     /** Host CSP captured when a top-level navigation starts. / 최상위 탐색이 시작할 때 확보하는 호스트 CSP. */
     private volatile String hostContentSecurityPolicy = "";
+    /** Current host restriction on script execution. / 현재 호스트의 스크립트 실행 제한. */
+    private volatile ScriptExecutionPolicy scriptExecutionPolicy = ScriptExecutionPolicy.DEFAULT;
 
     /**
      * The request number of the navigation that produced the confirmed page. While it is still the current request number nothing else is
@@ -780,6 +783,7 @@ public final class BrowserSession implements FormSubmitSink {
             popupBlocking = from.popupBlocking;
             javascriptEnabled = from.javascriptEnabled;
             hostContentSecurityPolicy = from.hostContentSecurityPolicy;
+            scriptExecutionPolicy = from.scriptExecutionPolicy;
             userAgent = from.userAgent;
             headers.addAll(from.headers.toMap());
         }
@@ -840,7 +844,7 @@ public final class BrowserSession implements FormSubmitSink {
             NavigationController.Ticket ticket = nav.begin();
             request = new NavigationRequest(ticket.id, NavigationType.REPLACE, "about:blank", null, null, false, null, -1, userAgent, headers.copy(),
                     javascriptEnabled, ticket.token, sink, null, null).withInheritedOrigin(originUrl, baseUri)
-                    .withHostContentSecurityPolicy(hostContentSecurityPolicy);
+                    .withHostContentSecurityPolicy(hostContentSecurityPolicy).withScriptExecutionPolicy(scriptExecutionPolicy);
         }
         PageSnapshot snapshot;
         try {
@@ -1094,6 +1098,44 @@ public final class BrowserSession implements FormSubmitSink {
         return hostContentSecurityPolicy;
     }
 
+    /** Installs a policy and cancels active runtimes that it no longer permits.
+     * 실행 정책을 설치하고 더 이상 허용하지 않는 활성 런타임을 취소한다.
+     * @param policy the new settings / 새 설정 */
+    public void setScriptExecutionPolicy(ScriptExecutionPolicy policy) {
+        List<PageRuntime> stop = new ArrayList<PageRuntime>();
+        synchronized (lock) {
+            checkAlive();
+            if (policy == null) {
+                throw new IllegalArgumentException("Script execution policy must not be null");
+            }
+            scriptExecutionPolicy = policy;
+            // 취소할 현재 런타임을 먼저 확보하고 새 런타임 등록에는 새 정책을 사용한다.
+            for (PageRuntime runtime : runtimes) {
+                if (!policy.permits(runtime.scriptAddress())) {
+                    stop.add(runtime);
+                }
+            }
+        }
+        // 문서 작업 스레드의 잠금을 기다리지 않고 워커와 예약한 작업도 함께 취소한다.
+        for (PageRuntime runtime : stop) {
+            runtime.disableScripts();
+        }
+    }
+
+    /** Reads the current host policy. / 현재 호스트 실행 정책을 반환한다.
+     * @return immutable script execution options / 불변 스크립트 실행 설정 */
+    public ScriptExecutionPolicy getScriptExecutionPolicy() {
+        return scriptExecutionPolicy;
+    }
+
+    /** Checks the current controls before allowing a new script environment.
+     * 새 스크립트 환경을 허용하기 전에 현재 설정을 검사한다.
+     * @param address actual address used for the execution decision / 실행 판정에 사용하는 실제 주소
+     * @return true when both settings allow scripts / 두 설정 모두 실행을 허용하면 true */
+    boolean permitsScriptExecution(String address) {
+        return javascriptEnabled && scriptExecutionPolicy.permits(address);
+    }
+
     /**
      * Sets the JavaScript flag. Disabling cancels current and parsing hosts; enabling applies only to new pages.
      * <p>
@@ -1127,7 +1169,7 @@ public final class BrowserSession implements FormSubmitSink {
      * @return whether registration succeeded / 등록 성공 여부 */
     boolean registerRuntime(PageRuntime runtime, int requestId) {
         synchronized (lock) {
-            if (disposed || !javascriptEnabled || runtime.isClosed() || !nav.isCurrent(requestId)) {
+            if (disposed || !permitsScriptExecution(runtime.scriptAddress()) || runtime.isClosed() || !nav.isCurrent(requestId)) {
                 return false;
             }
             runtimes.add(runtime);
@@ -1693,7 +1735,8 @@ public final class BrowserSession implements FormSubmitSink {
         synchronized (lock) {
             return new NavigationRequest(requestId, NavigationType.NAVIGATE, url, null, null, force, null, -1, userAgent, headers.copy(),
                     scripting && javascriptEnabled, cancel, FRAME_SINK, post, null).withFrame(frame)
-                    .withHostContentSecurityPolicy(frame.owner.presentation.hostContentSecurityPolicy);
+                    .withHostContentSecurityPolicy(frame.owner.presentation.hostContentSecurityPolicy)
+                    .withScriptExecutionPolicy(frame.owner.presentation.scriptExecutionPolicy);
         }
     }
 
@@ -2337,7 +2380,7 @@ public final class BrowserSession implements FormSubmitSink {
         ContentSecurityPolicy localPolicy = blob == null ? null : restore == null ? initiatorPolicy : restore.getContentSecurityPolicy();
         final NavigationRequest request = new NavigationRequest(ticket.id, type, target, text, textMime, force, restore, targetIndex,
                 userAgent, headers.copy(), javascriptEnabled, ticket.token, sink, post, downloadName).withBlobUrlEntry(blob).withLocalPolicy(localPolicy)
-                .withHostContentSecurityPolicy(hostContentSecurityPolicy);
+                .withHostContentSecurityPolicy(hostContentSecurityPolicy).withScriptExecutionPolicy(scriptExecutionPolicy);
         updateStatus("Loading " + target, 0);
         boolean queued = nav.submit(new Runnable() {
             /**

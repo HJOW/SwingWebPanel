@@ -68,6 +68,8 @@ import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 final class PagePresentation implements DomMutationListener, PageResources.Listener, CancelToken.Hook {
     /** Host CSP snapshot shared by documents in the navigation tree. / 탐색 트리의 문서들이 공유하는 호스트 CSP 설정. */
     final String hostContentSecurityPolicy;
+    /** Script restrictions shared by the navigation tree. / 탐색 트리에서 공유하는 스크립트 제한. */
+    final org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy scriptExecutionPolicy;
     /** DOM retained until observer cleanup. / 관찰자 해제까지 보관하는 DOM. */
     private volatile Document document;
     /** Single resource state shared across ownership handoff. / 소유권 인계 전후 공유하는 단일 리소스 상태. */
@@ -154,6 +156,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             BrowserSession session) {
         this.document = document;
         hostContentSecurityPolicy = context.hostContentSecurityPolicy;
+        scriptExecutionPolicy = context.scriptExecutionPolicy;
         embedderPolicy = context.crossOriginPolicy.getEmbedder();
         // 독립 표현에서도 복사한 응답 정책을 문서에서 읽을 수 있게 한다.
         if (document.getContentSecurityPolicy() == null) {

@@ -238,6 +238,12 @@ panel.setPage("https://example.com/");
 
 스크립트 작업의 기본 실행 시간 한도는 10초입니다. 호스트가 제공하는 특정 앱에 더 긴 초기화 시간이 필요하면 `protected long getScriptTaskTimeLimitMillis(String url)`을 재정의할 수 있습니다. 로더가 최상위 문서의 최종 URL로 한 번 호출하며, 하위 프레임에는 기본값이 적용됩니다. [스크립트 계약](docs/API_CONTRACT.md#54-setjavascriptenabledboolean-c-js--p15-10)
 
+### CSP와 JavaScript 실행 제어
+
+`setContentSecurityPolicy("script-src 'self'; object-src 'none'")`로 다음 탐색부터 적용할 정책을 추가할 수 있습니다. 서버와 문서가 선언한 CSP도 함께 적용됩니다. 현재 설정은 `getContentSecurityPolicy()`로 조회하고 `resetContentSecurityPolicy()`로 기본값을 복원합니다.
+
+`setScriptExecutionPolicy(new ScriptExecutionPolicy(ScriptExecutionPolicy.Mode.ALLOW_LIST, Arrays.asList("example.org", "192.0.2.10")))`은 목록에 있는 호스트에서만 JavaScript를 허용합니다. `BLOCK_ALL`은 모든 실행을 차단하며 `ScriptExecutionPolicy.DEFAULT`로 기존 동작을 복원합니다. 제한을 추가하면 해당 페이지의 작업과 워커도 중단됩니다.
+
 ### 파일 다운로드
 
 링크가 `Content-Disposition: attachment` 응답이나 보여 줄 수 없는 형식(zip 등)을 가리키거나 같은 오리진의 `<a download>` 이면 페이지를 바꾸지 않고 **Swing 다운로드 팝업**(`JDialog` 와 `JFileChooser`)이

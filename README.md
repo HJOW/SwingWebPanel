@@ -210,6 +210,12 @@ An `AbortSignal` can remove registered DOM event listeners. Fetch responses expo
 
 The default browser script task time limit is 10 seconds. A host can override `protected long getScriptTaskTimeLimitMillis(String url)` for an app it supplies. The loader calls it with the top-level document's final URL before scripts run. An override returning zero or a negative number uses the default. Frames use the default. The step limit and cancellation still apply. [Script contract](docs/API_CONTRACT.md)
 
+### CSP and script execution
+
+Use `setContentSecurityPolicy("script-src 'self'; object-src 'none'")` to add a policy from the next navigation onward. The browser also applies policies supplied by the server and document. Read the setting with `getContentSecurityPolicy()` and restore the default with `resetContentSecurityPolicy()`.
+
+Use `setScriptExecutionPolicy(new ScriptExecutionPolicy(ScriptExecutionPolicy.Mode.ALLOW_LIST, Arrays.asList("example.org", "192.0.2.10")))` to allow JavaScript only on the listed hosts. `BLOCK_ALL` disables all script execution. `ScriptExecutionPolicy.DEFAULT` restores the normal behavior. A restriction also stops ongoing scripts and workers in newly blocked documents.
+
 ### Downloads
 
 An attachment, an undisplayable MIME type or a same-origin `<a download>` opens a Swing download dialog and leaves the page and history in place. A same-origin object URL can also be saved from a detached anchor's `click()`. The dialog shows the filename, source, destination, progress and result, and allows cancellation. Headless mode cancels the download and reports it in the status text.

@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
+import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
 import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
@@ -26,6 +27,8 @@ final class PageRequestContext {
     final ContentSecurityPolicy contentSecurityPolicy;
     /** Host CSP captured with the navigation. / 탐색과 함께 확보한 호스트 CSP. */
     final String hostContentSecurityPolicy;
+    /** Script execution restrictions captured with the navigation. / 탐색에 확보한 스크립트 실행 제한. */
+    final ScriptExecutionPolicy scriptExecutionPolicy;
     /** Captured bytes for the generated document of a media object. / 미디어 객체의 생성 문서에 확보한 바이트. */
     final BlobUrlStore.Entry documentMedia;
 
@@ -68,6 +71,7 @@ final class PageRequestContext {
         crossOriginPolicy = policy;
         contentSecurityPolicy = csp;
         hostContentSecurityPolicy = request == null ? "" : request.getHostContentSecurityPolicy();
+        scriptExecutionPolicy = request == null ? ScriptExecutionPolicy.DEFAULT : request.getScriptExecutionPolicy();
         BlobUrlStore.Entry entry = request == null ? null : request.getBlobUrlEntry();
         ContentKind kind = entry == null ? null : ContentClassifier.kindOfMime(entry.getMimeType());
         documentMedia = kind == ContentKind.IMAGE || kind == ContentKind.AUDIO || kind == ContentKind.VIDEO ? entry : null;

@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 import java.util.Collections;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
+import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
@@ -96,6 +97,22 @@ public final class NavigationRequest {
     private final boolean javascriptEnabled;
     /** Additional CSP selected before the request is submitted. / 요청을 제출하기 전에 선택한 추가 CSP. */
     private String hostContentSecurityPolicy = "";
+    /** Script restrictions selected before this navigation was submitted. / 탐색을 제출하기 전에 선택한 스크립트 제한. */
+    private ScriptExecutionPolicy scriptExecutionPolicy = ScriptExecutionPolicy.DEFAULT;
+
+    /** Captures the immutable script restrictions in effect when navigating. / 탐색할 때의 불변 스크립트 제한을 확보한다.
+     * @param policy component script policy / 컴포넌트 스크립트 정책
+     * @return this navigation request / 이 탐색 요청 */
+    NavigationRequest withScriptExecutionPolicy(ScriptExecutionPolicy policy) {
+        scriptExecutionPolicy = policy;
+        return this;
+    }
+
+    /** Gets the script restrictions selected for this request. / 이 요청에 선택한 스크립트 제한을 반환한다.
+     * @return selected script policy / 선택한 스크립트 정책 */
+    ScriptExecutionPolicy getScriptExecutionPolicy() {
+        return scriptExecutionPolicy;
+    }
 
     /** Captures the embedding application's CSP. / 임베딩 앱의 CSP를 확보한다.
      * @param policy validated CSP or empty / 검증한 CSP 또는 빈 문자열

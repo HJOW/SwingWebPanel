@@ -347,6 +347,8 @@ meta 정책 추가는 `ContentSecurityPolicy` 컨테이너를 복사해 강제 �
 
 `WorkerSecurityViolations`는 요청 또는 컴파일을 시작할 때 원문 위치를 확보하고 워커 전역에 신뢰 이벤트를 예약한다. `SecurityPolicyViolationEvent`와 공용 보고 전송기는 워커 최종 응답의 주소·HTTP 상태 및 정제한 대상 주소를 사용한다. 워커 종료는 대기 이벤트를 취소하며, 이전에 생성한 전송 보고는 컴포넌트가 처리한다.
 
+`BrowserSession`은 탐색 제출 시 추가 CSP와 불변 `ScriptExecutionPolicy`를 복사한다. `ParsingPageLoader`는 최종 주소와 상속 오리진을 계산한 뒤 호스트 CSP를 작성자 정책에 추가하고 JavaScript 실행 여부를 정한다. 상속한 원문을 다시 사용할 때 호스트 CSP는 탐색에 확보한 값으로 갱신한다. 세션은 설정 변경으로 차단된 기존 런타임과 그 워커도 취소한다.
+
 일반 워커의 최초 요청에도 제출 시점의 생성자 `worker-src`를 적용한다. `importScripts()`는 HTTP 응답이 정한 워커의 `script-src`를 사용하며, blob 워커는 요청 시점에 상속한 생성자의 정책을 사용한다.
 CSS 완료는 시트 수집을 반복하여 새로 발견된 @import도 가져온다. 이미지 완료는 자연 크기와 DisplayList를 재계산한다.
 페이지당 서로 다른 주소 256개/디코딩 결과 64 MiB를 한도로 보관한다. 이미지 디코더 한도는 입력 8 MiB, 프레임 8 Mi 픽셀/전체 16 Mi 픽셀/256프레임이다.

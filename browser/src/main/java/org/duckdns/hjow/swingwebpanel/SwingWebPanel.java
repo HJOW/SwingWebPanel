@@ -1426,6 +1426,21 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         return org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy.validateHostPolicy(policy);
     }
 
+    /** Configures script execution modes and exact allowed hosts for this component.
+     * 이 컴포넌트의 스크립트 실행 모드와 정확하게 일치할 허용 호스트를 지정한다.
+     * @param policy immutable script execution policy / 불변 스크립트 실행 정책
+     * @throws IllegalArgumentException if policy is null / 정책이 null일 때
+     * @throws IllegalStateException if the component was disposed / 컴포넌트가 폐기되었을 때 */
+    public void setScriptExecutionPolicy(ScriptExecutionPolicy policy) {
+        session.setScriptExecutionPolicy(policy);
+    }
+
+    /** Gets the component's immutable execution policy. / 컴포넌트의 불변 실행 정책을 반환한다.
+     * @return the selected policy / 선택한 정책 */
+    public ScriptExecutionPolicy getScriptExecutionPolicy() {
+        return session.getScriptExecutionPolicy();
+    }
+
     /**
      * Tells whether JavaScript is enabled (extension method).
      * <p>

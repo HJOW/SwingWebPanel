@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P36-02 스크립트 실행 모드와 다중 허용 호스트 (2026-12-12) ===
+현재 작업 번호: P36-02 완료.
+완료한 내용: 기본·전면 차단·허용 목록 모드 및 불변 공개 설정을 추가했다. 최종 주소 또는 상속 오리진을 기준으로 검사하며 허용되지 않는 기존 런타임과 워커를 중단한다.
+변경 파일: ScriptExecutionPolicy, SwingWebPanel, BrowserSession, NavigationRequest, PageRequestContext, PagePresentation, ParsingPageLoader, PageRuntime, ScriptExecutionPolicyTest, PopupWindowsTest 및 공개 문서.
+검증 결과: JDK/JRE 6u45에서 mvn -B -o -pl browser -am test -Dtest.filter=ScriptExecutionPolicy로 4건 통과. JRE 6의 IDN 처리에서 ASCII 호스트 문법을 변환 뒤 검사하도록 한 뒤 Unicode·Punycode의 일치를 확인했다.
+미해결 사항: 데스크톱 보안 탭과 실제 창·전체 Maven 검증.
+다음 작업 번호: P36-03.
+
 === P36-01 공개 호스트 CSP (2026-12-12) ===
 현재 작업 번호: P36-01 완료.
 완료한 내용: CSP 설정·조회·복원·입력 검증과 탐색 단위 설정 확보를 구현했다. 서버·meta 정책에 교집합으로 적용하며 중첩 문서·팝업·103·워커에도 전달한다.
@@ -4331,6 +4339,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P36-02 스크립트 실행 모드와 다중 허용 호스트
+
+- JDK/JRE 6u45에서 IDN·IPv4·IPv6 정규화, 변경 시 워커 취소, 수동 JavaScript 스위치, 최종 리디렉션 주소 및 팝업·중첩 문서의 정책을 확인했다. 브라우저 모듈 구현을 마쳤으며 이후 데스크톱 앱을 작업한다.
 
 ### 2026-12-12 · P36-01 공개 호스트 CSP
 

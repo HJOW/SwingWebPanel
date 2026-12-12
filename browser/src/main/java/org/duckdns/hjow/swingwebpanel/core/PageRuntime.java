@@ -75,6 +75,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     private final CookieStore cookies;
     /** Copied request configuration. / 복사한 요청 설정. */
     private final PageRequestContext context;
+    /** The final document address used for script execution checks. / 스크립트 실행을 판정할 최종 문서 주소. */
+    private final String scriptAddress;
     /** Actual final document URL, independent of base elements. / base 요소와 독립적인 최종 문서 URL. */
     private final String pageUrl;
     /** Time allowed for each script task of this document. / 이 문서의 스크립트 작업별 시간 한도. */
@@ -134,15 +136,18 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @param view component presentation / 컴포넌트 표현
      * @param presentation page-owned state / 페이지 소유 상태
      * @param documentStatus loaded response status / 로드한 응답의 상태
+     * @param scriptAddress final address used for host script permissions / 호스트 스크립트 허가 판정에 사용할 최종 주소
      */
     PageRuntime(BrowserSession session, ResourceFetcher fetcher, CookieStore cookies, Document document,
-            NavigationRequest request, PageRequestContext context, PageView view, PagePresentation presentation, int documentStatus) {
+            NavigationRequest request, PageRequestContext context, PageView view, PagePresentation presentation, int documentStatus,
+            String scriptAddress) {
         this.session = session;
         this.view = view;
         this.presentation = presentation;
         this.fetcher = fetcher;
         this.cookies = cookies;
         this.context = context;
+        this.scriptAddress = scriptAddress;
         this.documentStatus = documentStatus;
         frame = request.getFrame();
         browsingContext = frame != null ? frame : session.topContext();
@@ -1806,6 +1811,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     private static int scriptHttpStatus(ResourceResponse response, String url) {
         String scheme = UrlUtil.getScheme(url);
         return "http".equals(scheme) || "https".equals(scheme) ? response.getStatus() : 0;
+    }
+
+    /** Gets the address checked by the host script settings. / 호스트 스크립트 설정이 검사할 주소를 반환한다.
+     * @return final document or inherited origin address / 최종 문서 또는 상속 오리진 주소 */
+    String scriptAddress() {
+        return scriptAddress;
     }
 
     /** Reads the response CSP for a separately executing worker realm. / 독립적으로 실행하는 워커 렐름의 응답 CSP를 읽는다.

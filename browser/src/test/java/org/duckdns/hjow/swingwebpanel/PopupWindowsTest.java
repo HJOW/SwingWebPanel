@@ -168,6 +168,32 @@ public class PopupWindowsTest {
         Check.equal(host.getContentSecurityPolicy(), popup.getContentSecurityPolicy(), "popup copied the public CSP setting");
     }
 
+    /** Popup blank inherits an allowed origin, then a fetched popup is checked against its own host.
+     * 빈 팝업은 허용 오리진을 상속하고 이후 가져온 팝업은 최종 호스트로 다시 판정한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testScriptExecutionPolicyInPopup() throws Exception {
+        server.start();
+        String denied = server.url("/other").replace("localhost", "127.0.0.1");
+        server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><title>opener</title>"
+                + rows("<button id='open' type='button'>open</button>")
+                + "<script>document.getElementById('open').onclick=function(){var w=window.open('','child');"
+                + "var d=w.document;d.open();d.write(\"<script>window.ran='yes';<\\/script>\");d.close();"
+                + "document.title=w.ran;w.location.href='" + denied + "';};</script>"));
+        server.routeFixed("/other", TestHttpServer.Response.html(
+                "<!doctype html><title>denied child</title><script>document.title='unexpected';</script>"));
+        ScriptExecutionPolicy policy = new ScriptExecutionPolicy(ScriptExecutionPolicy.Mode.ALLOW_LIST, Collections.singletonList("localhost"));
+        host.setScriptExecutionPolicy(policy);
+        host.setPopupBlockingEnabled(false);
+        host.setPage(server.url("/page"));
+        awaitTitle(host, "opener", "opener has committed");
+        click(host, 0, MouseEvent.BUTTON1, 0);
+        awaitTitle(host, "yes", "initial popup used the inherited host");
+        awaitSize(host.opened, 1, "one popup was created");
+        SwingWebPanel popup = host.opened.get(0).getPanel();
+        awaitTitle(popup, "denied child", "the final unlisted popup host cannot run scripts");
+        Check.same(policy, popup.getScriptExecutionPolicy(), "the child received the immutable setting");
+    }
+
     /** An initial popup uses its opener's policy and a later HTTP response uses its own policy.
      * 초기 팝업은 여는 문서 정책을 사용하고 뒤따르는 HTTP 응답은 자신의 정책을 사용한다.
      * @throws Exception on failure / 실패 시 */
