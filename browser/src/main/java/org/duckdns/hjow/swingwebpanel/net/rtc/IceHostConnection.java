@@ -7,7 +7,11 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage;
 
@@ -39,6 +43,10 @@ public final class IceHostConnection {
     private static final int RECEIVE_TICK_MS = 50;
     /** Maximum size of a UDP receive buffer. / UDP 수신 버퍼의 최대 크기. */
     private static final int DATAGRAM_CAPACITY = 65535;
+    /** Time between new candidate checks when several pairs are available. / 후보 쌍이 여럿일 때 새 검사 사이의 시간. */
+    private static final long CHECK_PACING = TimeUnit.MILLISECONDS.toNanos(50);
+    /** Candidate-pair limit, including any newly authenticated address. / 새로 인증한 주소를 포함한 후보 쌍 수 한도. */
+    private static final int MAX_PAIRS = 100;
 
     /** The socket bound to the local host candidate. / 로컬 호스트 후보에 바인딩한 소켓. */
     private final DatagramSocket socket;
@@ -167,28 +175,42 @@ public final class IceHostConnection {
         if (!usable(peer)) {
             throw new IllegalArgumentException("An ICE host check needs a usable remote host address");
         }
-        launch(remote, peer, controlling);
+        launch(remote, Collections.singletonList(new CandidatePair(peer, getLocalCandidate().getPriority())), false, controlling);
     }
 
     /** Waits for the first authenticated Binding request when the remote candidate was signaled by name. / 원격 후보가 이름으로 시그널링됐을 때 첫 인증 Binding 요청을 기다린다.
      * @param remote remote credentials / 원격 인증 정보
      * @param controlling whether this peer nominates the learned route / 이 피어가 학습 경로를 지명할지 여부 */
     synchronized void startPeerReflexive(IceCredentials remote, boolean controlling) {
-        launch(remote, null, controlling);
+        launch(remote, Collections.<CandidatePair>emptyList(), true, controlling);
+    }
+
+    /** Starts the ordered host checklist from a negotiated description. / 협상한 설명의 정렬 호스트 체크리스트를 시작한다.
+     * @param remote remote credentials / 원격 인증 정보
+     * @param checklist ordered remote host candidates / 정렬한 원격 호스트 후보
+     * @param controlling whether this peer nominates the selected pair / 이 피어가 선택 쌍을 지명하는지 여부 */
+    synchronized void start(IceCredentials remote, IceHostChecklist checklist, boolean controlling) {
+        List<CandidatePair> pairs = new ArrayList<CandidatePair>();
+        // 이미 필터링한 후보를 소켓별 검사 상태로 옮긴다.
+        for (IceCandidate candidate : checklist.getCandidates()) {
+            pairs.add(new CandidatePair(candidate.getEndpoint(), candidate.getPriority()));
+        }
+        launch(remote, pairs, checklist.hasPrivateHost(), controlling);
     }
 
     /** Starts the sole worker for the known or yet-to-be-learned peer. / 알려졌거나 아직 학습해야 할 피어의 단일 작업을 시작한다.
      * @param remote remote short-term credentials / 원격 단기 인증 정보
-     * @param peer known address or null to await an authenticated check / 알려진 주소 또는 인증 검사를 기다리려면 null
+     * @param pairs eligible remote host pairs / 가능한 원격 호스트 후보 쌍
+     * @param learn whether new authenticated tuples can be learned / 새 인증 주소 쌍을 학습할 수 있는지 여부
      * @param controlling whether the local peer nominates / 로컬 피어가 지명할지 여부 */
-    private void launch(IceCredentials remote, InetSocketAddress peer, boolean controlling) {
+    private void launch(IceCredentials remote, List<CandidatePair> pairs, boolean learn, boolean controlling) {
         if (state != State.NEW) {
             throw new IllegalStateException("The ICE host connection has already been started or closed");
         }
         if (remote == null) {
             throw new IllegalArgumentException("Missing remote ICE credentials");
         }
-        Thread thread = new Thread(new CheckExchange(remote, peer, controlling), "swingwebpanel-ice-" + localAddress.getPort());
+        Thread thread = new Thread(new CheckExchange(remote, pairs, learn, controlling), "swingwebpanel-ice-" + localAddress.getPort());
         thread.setDaemon(true);
         state = State.CHECKING;
         try {
@@ -258,74 +280,102 @@ public final class IceHostConnection {
         }
     }
 
-    /** The sole receive loop for one candidate pair and its retransmissions. / 후보 쌍 하나와 재전송을 위한 단일 수신 루프. */
-    private final class CheckExchange implements Runnable {
-        /** The signaled remote credentials. / 시그널링한 원격 인증 정보. */
-        private final IceCredentials remote;
-        /** Known remote tuple or null before the first authenticated request. / 알려진 원격 끝점. 첫 인증 요청 전에는 null일 수 있다. */
-        private InetSocketAddress peer;
-        /** Current role for regular nomination. / 정규 지명의 현재 역할. */
-        private boolean controlling;
-        /** Unsigned role tiebreaker for the active checks. / 활성 검사의 부호 없는 역할 타이 브레이커. */
-        private long tieBreaker = random.nextLong();
-        /** ID of the outstanding request, or null after success. / 진행 중인 요청 ID. 성공 뒤에는 null. */
-        private byte[] transaction;
-        /** Wire bytes reused across transmissions of the same request. / 같은 요청의 재전송에 재사용하는 전송 바이트. */
-        private byte[] request;
-        /** Whether the outstanding request carries USE-CANDIDATE. / 대기 중인 요청이 USE-CANDIDATE를 담는지 여부. */
-        private boolean nominating;
-        /** Whether this peer's ordinary outgoing check was successful. / 이 피어의 일반 송신 검사가 성공했는지 여부. */
-        private boolean validated;
-        /** Whether an authenticated incoming nomination was observed. / 인증한 수신 지명을 관측했는지 여부. */
-        private boolean nominated;
-        /** Scheduled monotonic time of the next send. / 다음 송신의 예약 단조 시각. */
-        private long retryAt;
-        /** Retransmission interval, doubled after each send. / 송신마다 두 배로 증가하는 재전송 간격. */
-        private long rtoMs;
+    /** Connectivity state of one remote tuple. / 원격 주소 쌍 하나의 연결 검사 상태. */
+    private static final class CandidatePair {
+        /** Remote UDP endpoint. / 원격 UDP 끝점. */
+        final InetSocketAddress endpoint;
+        /** Priority advertised or authenticated by the peer. / 상대가 알리거나 인증한 우선순위. */
+        final int priority;
+        /** Current Binding transaction identifier. / 현재 Binding 트랜잭션 식별자. */
+        byte[] transaction;
+        /** Retransmittable Binding bytes. / 재전송할 Binding 바이트. */
+        byte[] request;
+        /** Whether an ordinary check has started. / 일반 검사를 시작했는지 여부. */
+        boolean started;
+        /** Whether the outgoing ordinary check succeeded. / 송신한 일반 검사에 성공했는지 여부. */
+        boolean validated;
+        /** Whether this outgoing check nominates the pair. / 현재 송신 검사가 쌍을 지명하는지 여부. */
+        boolean nominating;
+        /** Whether nomination has been authenticated. / 지명이 인증됐는지 여부. */
+        boolean nominated;
+        /** Whether the pair exceeded its current check budget. / 후보 쌍이 검사 시간 한도를 넘었는지 여부. */
+        boolean failed;
+        /** First send time for the current transaction. / 현재 트랜잭션의 최초 송신 시각. */
+        long beganAt;
+        /** Next retransmission time. / 다음 재전송 시각. */
+        long retryAt;
+        /** Current retransmission interval in milliseconds. / 현재 재전송 간격(밀리초). */
+        long rtoMs;
 
-        /** Captures the remote peer and role for this check. / 이번 검사의 원격 피어와 역할을 확보한다.
+        /** Captures the remote endpoint and priority to check. / 검사할 원격 끝점과 우선순위를 확보한다.
+         * @param endpoint remote UDP endpoint / 원격 UDP 끝점
+         * @param priority remote priority / 원격 우선순위 */
+        CandidatePair(InetSocketAddress endpoint, int priority) {
+            this.endpoint = endpoint;
+            this.priority = priority;
+        }
+
+        /** Removes an old role's transaction and pair state. / 이전 역할의 트랜잭션과 후보 쌍 상태를 지운다. */
+        void reset() {
+            transaction = null;
+            request = null;
+            started = false;
+            validated = false;
+            nominating = false;
+            nominated = false;
+            failed = false;
+        }
+    }
+
+    /** One paced receive loop for a checklist and its nominated route. / 체크리스트 및 지명 경로를 처리하는 주기적 수신 루프. */
+    private final class CheckExchange implements Runnable {
+        /** Expected remote short-term credentials. / 예상 원격 단기 인증 정보. */
+        private final IceCredentials remote;
+        /** Candidate pairs currently known on the local interface. / 로컬 인터페이스의 현재 후보 쌍. */
+        private final List<CandidatePair> pairs;
+        /** Whether to learn an authenticated candidate from a hidden address. / 비공개 주소의 인증 후보를 학습할지 여부. */
+        private final boolean learn;
+        /** Local candidate priority for pair comparisons. / 후보 쌍 비교에 사용하는 로컬 우선순위. */
+        private final int localPriority = getLocalCandidate().getPriority();
+        /** Current ICE role. / 현재 ICE 역할. */
+        private boolean controlling;
+        /** Unsigned tiebreaker for the current role. / 현재 역할의 부호 없는 타이 브레이커. */
+        private long tieBreaker = random.nextLong();
+        /** Pair currently being nominated by the controlling peer. / 제어 피어가 현재 지명하는 후보 쌍. */
+        private CandidatePair nomination;
+        /** Pair that owns the authenticated DTLS route. / 인증 DTLS 경로를 소유하는 후보 쌍. */
+        private CandidatePair connected;
+        /** Earliest time for a new ordinary check. / 새 일반 검사를 시작할 수 있는 최초 시각. */
+        private long nextCheckAt;
+
+        /** Takes the eligible pair list into one check loop. / 가능한 후보 쌍 목록을 하나의 검사 루프로 옮긴다.
          * @param remote remote ICE credentials / 원격 ICE 인증 정보
-         * @param peer candidate UDP address / 후보 UDP 주소
-         * @param controlling local nomination role / 로컬 지명 역할 */
-        CheckExchange(IceCredentials remote, InetSocketAddress peer, boolean controlling) {
+         * @param pairs pairs in descending priority / 내림차순 우선순위의 후보 쌍
+         * @param learn whether authenticated unknown peers can be learned / 인증한 미지 후보를 학습하는지 여부
+         * @param controlling initial nomination role / 초기 지명 역할 */
+        CheckExchange(IceCredentials remote, List<CandidatePair> pairs, boolean learn, boolean controlling) {
             this.remote = remote;
-            this.peer = peer;
+            this.pairs = new ArrayList<CandidatePair>(pairs);
+            this.learn = learn;
             this.controlling = controlling;
         }
 
-        /** Receives authenticated checks until failure or closure. / 실패하거나 닫힐 때까지 인증 검사를 수신한다. */
+        /** Checks candidates or services the selected route until closed. / 종료 전까지 후보를 검사하거나 선택 경로를 처리한다. */
         public void run() {
             DatagramPacket datagram = new DatagramPacket(new byte[DATAGRAM_CAPACITY], DATAGRAM_CAPACITY);
             long started = System.nanoTime();
+            nextCheckAt = started;
             try {
                 socket.setSoTimeout(RECEIVE_TICK_MS);
-                if (peer != null) {
-                    beginTransaction(false, started);
-                }
-                while (state == State.CHECKING || state == State.CONNECTED) { // 연결 후에도 상대 검사의 재전송에 응답한다.
+                while (state == State.CHECKING || state == State.CONNECTED) { // 검사가 끝난 뒤에는 선택한 후보 쌍만 읽는다.
                     long now = System.nanoTime();
-                    if (state == State.CHECKING && now - started >= TimeUnit.MILLISECONDS.toNanos(timeoutMs)) {
-                        finish(State.FAILED);
-                        return;
-                    }
-                    if (transaction != null && now - retryAt >= 0) { // 같은 트랜잭션은 원래 식별자와 전송 내용을 유지한다.
-                        send(request);
-                        retryAt = now + TimeUnit.MILLISECONDS.toNanos(rtoMs);
-                        rtoMs = Math.min(MAX_RTO_MS, rtoMs * 2);
-                    }
-                    if (state == State.CONNECTED) {
-                        IceConsent current = consent;
-                        if (current == null || !current.permits(now)) {
-                            finish(State.FAILED);
+                    if (state == State.CHECKING) {
+                        if (now - started >= TimeUnit.MILLISECONDS.toNanos(timeoutMs)) {
                             return;
                         }
-                        byte[] renewal = current.poll(now);
-                        if (renewal != null) {
-                            send(renewal);
-                        }
-                        if (security != null) {
-                            sendAll(security.tick());
-                        }
+                        tickChecks(now);
+                    } else if (!tickConnected(now)) {
+                        return;
                     }
                     datagram.setLength(DATAGRAM_CAPACITY);
                     try {
@@ -333,45 +383,82 @@ public final class IceHostConnection {
                     } catch (SocketTimeoutException e) {
                         continue;
                     }
-                    if (peer == null || peer.equals(datagram.getSocketAddress())) { // 상대를 인증한 뒤부터 정확한 주소와 포트만 허용한다.
-                        handle(datagram);
+                    InetSocketAddress source = (InetSocketAddress) datagram.getSocketAddress();
+                    if (connected == null ? learn || pairAt(source) != null : connected.endpoint.equals(source)) {
+                        handle(datagram, source);
                     }
                 }
             } catch (IOException e) {
-                // 닫힌 소켓 또는 네트워크 오류는 아래에서 상태와 자원을 정리한다.
+                // 닫힌 소켓 또는 네트워크 오류는 아래에서 정리한다.
             } finally {
                 finish(State.FAILED);
             }
         }
 
-        /** Handles STUN for a packet from the signaled peer. / 시그널링한 피어에서 온 패킷의 STUN을 처리한다.
-         * @param packet source-checked datagram / 출발지를 확인한 데이터그램
-         * @throws IOException if the owned socket fails / 소유한 소켓 오류 시 */
-        private void handle(DatagramPacket packet) throws IOException {
-            if (peer != null && packet.getLength() > 0 && security != null) {
-                int first = packet.getData()[packet.getOffset()] & 0xff;
-                if (first >= 20 && first <= 63) { // RFC 7983의 DTLS 범위는 STUN Binding 검사와 분리한다.
-                    synchronized (IceHostConnection.this) { // 원격 종료 상태와 미디어·소켓 해제를 함께 게시한다.
-                        if (state == State.CONNECTED) {
-                            byte[] wire = Arrays.copyOfRange(packet.getData(), packet.getOffset(), packet.getOffset() + packet.getLength());
-                            sendAll(security.receive(wire));
-                            if ("closed".equals(security.state())) {
-                                finish(State.CLOSED);
-                            }
-                        }
+        /** Paces new pairs, retransmits active checks and chooses a nomination. / 새 후보 쌍을 순차 개시하고 검사 재전송과 지명을 처리한다.
+         * @param now current monotonic time / 현재 단조 시각
+         * @throws IOException if the socket cannot send the check / 소켓에서 검사를 보낼 수 없을 때 */
+        private void tickChecks(long now) throws IOException {
+            long pairBudget = TimeUnit.MILLISECONDS.toNanos(pairs.size() <= 1 ? timeoutMs : Math.min(2000, timeoutMs / 2));
+            // 응답하지 않은 높은 후보 때문에 낮은 후보의 지명이 전체 제한까지 막히지 않도록 한다.
+            for (CandidatePair pair : pairs) {
+                if (pair.request != null && now - pair.beganAt >= pairBudget) {
+                    pair.request = null;
+                    pair.transaction = null;
+                    pair.failed = true;
+                    if (nomination == pair) {
+                        nomination = null;
                     }
-                    return;
                 }
-                if (first >= 128 && first <= 191) { // 선택한 DTLS 경로의 SRTP·SRTCP를 STUN과 분리한다.
-                    if (state == State.CONNECTED && video != null && video.activate(security)) {
-                        byte[] wire = Arrays.copyOfRange(packet.getData(), packet.getOffset(), packet.getOffset() + packet.getLength());
-                        byte[] feedback = video.receive(wire, System.nanoTime());
-                        if (feedback != null) {
-                            sendProtected(feedback);
-                        }
+            }
+            if (controlling && nomination == null) {
+                nominateHighest(now);
+            }
+            if (now - nextCheckAt >= 0) {
+                // 한 번의 검사 처리에서 새 후보 한 개만 시작한다.
+                for (CandidatePair pair : pairs) {
+                    if (!pair.started && !pair.failed) {
+                        beginTransaction(pair, false, now);
+                        break;
                     }
-                    return;
                 }
+            }
+            // 이전에 보낸 트랜잭션은 원래 ID와 데이터로 재전송한다.
+            for (CandidatePair pair : pairs) {
+                if (pair.request != null && now - pair.retryAt >= 0) {
+                    send(pair.request, pair.endpoint);
+                    pair.retryAt = now + TimeUnit.MILLISECONDS.toNanos(pair.rtoMs);
+                    pair.rtoMs = Math.min(MAX_RTO_MS, pair.rtoMs * 2);
+                }
+            }
+        }
+
+        /** Maintains consent and DTLS timers on the selected tuple. / 선택한 주소 쌍의 전송 동의와 DTLS 타이머를 적용한다.
+         * @param now current monotonic time / 현재 단조 시각
+         * @return true while the connection is allowed to continue / 연결을 유지할 수 있으면 true
+         * @throws IOException if the socket or DTLS fails / 소켓 또는 DTLS 실패 시 */
+        private boolean tickConnected(long now) throws IOException {
+            IceConsent current = consent;
+            if (current == null || !current.permits(now)) {
+                return false;
+            }
+            byte[] renewal = current.poll(now);
+            if (renewal != null) {
+                send(renewal, connected.endpoint);
+            }
+            if (security != null) {
+                sendAll(security.tick());
+            }
+            return true;
+        }
+
+        /** Handles protocol data from an eligible or selected address. / 검사 가능하거나 선택한 주소의 프로토콜 데이터를 처리한다.
+         * @param packet received datagram / 수신 데이터그램
+         * @param source observed source UDP address / 관측한 UDP 출발지
+         * @throws IOException if the owned socket fails / 소유 소켓 오류 시 */
+        private void handle(DatagramPacket packet, InetSocketAddress source) throws IOException {
+            if (handleProtected(packet)) {
+                return;
             }
             StunMessage message;
             try {
@@ -382,31 +469,15 @@ public final class IceHostConnection {
             if (message.getMessageClass() == StunMessage.MessageClass.REQUEST) {
                 IceBinding.Request incoming = IceBinding.readRequest(message, local, remote);
                 if (incoming != null) {
-                    receiveCheck(incoming, (InetSocketAddress) packet.getSocketAddress());
+                    receiveCheck(incoming, source);
                 } else if (state == State.CONNECTED) {
-                    byte[] response = IceBinding.answerConsent(message, local, remote, peer);
+                    byte[] response = IceBinding.answerConsent(message, local, remote, source);
                     if (response != null) {
-                        send(response);
+                        send(response, source);
                     }
                 }
-            } else if (transaction != null) {
-                if (state == State.CHECKING && IceBinding.isRoleConflict(message, transaction, remote)) {
-                    // 내 검사에 대한 인증된 487이면 역할과 타이 브레이커를 바꿔 새 요청을 보낸다.
-                    changeRole(true, System.nanoTime());
-                    return;
-                }
-                InetSocketAddress mapped = IceBinding.readSuccess(message, transaction, remote);
-                if (localAddress.equals(mapped)) { // 이 단일 호스트 쌍의 매핑이 일치해야 검사를 성공으로 확정한다.
-                    transaction = null;
-                    request = null;
-                    validated = true;
-                    if (nominating) {
-                        nominated = true;
-                    } else if (controlling) {
-                        beginTransaction(true, System.nanoTime());
-                    }
-                    selectIfReady();
-                }
+            } else if (state == State.CHECKING) {
+                receiveCheckResponse(message, pairAt(source));
             } else if (state == State.CONNECTED) {
                 IceConsent current = consent;
                 if (current != null && current.receive(message, System.nanoTime())) {
@@ -415,34 +486,145 @@ public final class IceHostConnection {
             }
         }
 
-        /** Authenticates the tuple, resolves role and answers a connectivity check. / 주소 쌍과 역할을 확정하고 연결 검사에 응답한다.
+        /** Handles the DTLS or SRTP range on the already selected route. / 선택한 경로에서 DTLS 또는 SRTP 범위의 패킷을 처리한다.
+         * @param packet received UDP datagram / 수신한 UDP 데이터그램
+         * @return true if the datagram was recognized as a protected type / 보호 전송 유형으로 식별됐으면 true
+         * @throws IOException when protection or the socket fails / 보호 처리 또는 소켓 실패 시 */
+        private boolean handleProtected(DatagramPacket packet) throws IOException {
+            if (connected == null || packet.getLength() == 0 || security == null) {
+                return false;
+            }
+            int first = packet.getData()[packet.getOffset()] & 0xff;
+            if (first >= 20 && first <= 63) { // RFC 7983의 DTLS 범위는 STUN Binding 검사와 분리한다.
+                synchronized (IceHostConnection.this) {
+                    if (state == State.CONNECTED) {
+                        byte[] wire = Arrays.copyOfRange(packet.getData(), packet.getOffset(), packet.getOffset() + packet.getLength());
+                        sendAll(security.receive(wire));
+                        String securityState = security.state();
+                        if ("closed".equals(securityState)) {
+                            finish(State.CLOSED);
+                        }
+                    }
+                }
+                return true;
+            }
+            if (first >= 128 && first <= 191) { // 같은 쌍의 SRTP 및 SRTCP를 STUN과 분리한다.
+                if (state == State.CONNECTED && video != null && video.activate(security)) {
+                    byte[] wire = Arrays.copyOfRange(packet.getData(), packet.getOffset(), packet.getOffset() + packet.getLength());
+                    byte[] feedback = video.receive(wire, System.nanoTime());
+                    if (feedback != null) {
+                        sendProtected(feedback);
+                    }
+                }
+                return true;
+            }
+            return false;
+        }
+
+        /** Authenticates the tuple and answers a connectivity check. / 주소 쌍을 인증하고 연결 검사에 응답한다.
          * @param incoming authenticated request / 인증한 수신 요청
          * @param source actual UDP source / 실제 UDP 출발지
          * @throws IOException if the socket cannot send a response / 소켓이 응답을 보내지 못할 때 */
         private void receiveCheck(IceBinding.Request incoming, InetSocketAddress source) throws IOException {
+            CandidatePair pair = pairAt(source);
             long now = System.nanoTime();
-            if (peer == null) { // 인증된 출발지를 학습한 뒤 역할 충돌 응답도 이 끝점에 보낸다.
-                if (!usable(source)) {
+            if (pair == null) {
+                // 가려진 주소를 알린 후보는 인증된 Binding으로만 새 주소를 학습한다.
+                if (!learn || state != State.CHECKING || !usable(source) || pairs.size() >= MAX_PAIRS) {
                     return;
                 }
-                peer = source;
-                beginTransaction(false, now);
+                pair = new CandidatePair(source, incoming.getPriority());
+                pairs.add(pair);
+                reorder();
             }
             if (incoming.isControlling() == controlling) {
                 long ours = tieBreaker ^ Long.MIN_VALUE;
                 long theirs = incoming.getTieBreaker() ^ Long.MIN_VALUE;
                 boolean switchRole = controlling ? ours < theirs : ours >= theirs;
                 if (state != State.CHECKING || !switchRole) {
-                    send(IceBinding.roleConflict(incoming, local));
+                    send(IceBinding.roleConflict(incoming, local), source);
                     return;
                 }
                 changeRole(false, now);
             }
-            send(IceBinding.success(incoming, local, peer));
-            if (!controlling && incoming.isNominated()) {
-                nominated = true;
-                selectIfReady();
+            send(IceBinding.success(incoming, local, source), source);
+            if (state == State.CHECKING) {
+                if (!controlling && incoming.isNominated()) {
+                    pair.nominated = true;
+                }
+                if (!pair.started || pair.failed) { // 응답한 후보는 대기 중인 일반 검사보다 먼저 검사한다.
+                    pair.failed = false;
+                    beginTransaction(pair, false, now);
+                }
+                selectIfReady(pair);
             }
+        }
+
+        /** Validates a response for the exact source pair and active transaction. / 실제 출발지 쌍의 진행 중인 트랜잭션에 맞는 응답을 확인한다.
+         * @param message parsed STUN response / 해석한 STUN 응답
+         * @param pair pair matching the sender / 송신자에 대응하는 후보 쌍
+         * @throws IOException if DTLS cannot start / DTLS를 시작하지 못할 때 */
+        private void receiveCheckResponse(StunMessage message, CandidatePair pair) throws IOException {
+            if (pair == null || pair.transaction == null) {
+                return;
+            }
+            if (IceBinding.isRoleConflict(message, pair.transaction, remote)) {
+                changeRole(true, System.nanoTime());
+                return;
+            }
+            InetSocketAddress mapped = IceBinding.readSuccess(message, pair.transaction, remote);
+            if (localAddress.equals(mapped)) {
+                pair.transaction = null;
+                pair.request = null;
+                pair.validated = true;
+                if (pair.nominating) {
+                    pair.nominated = true;
+                }
+                selectIfReady(pair);
+            }
+        }
+
+        /** Finds the checklist pair belonging to a source. / 출발지에 대응하는 체크리스트 후보 쌍을 찾는다.
+         * @param address observed remote endpoint / 관측한 원격 끝점
+         * @return matching pair or null / 대응 후보 쌍 또는 null */
+        private CandidatePair pairAt(InetSocketAddress address) {
+            // 쌍의 원격 IP 및 포트가 모두 일치해야 한다.
+            for (CandidatePair pair : pairs) {
+                if (pair.endpoint.equals(address)) {
+                    return pair;
+                }
+            }
+            return null;
+        }
+
+        /** Nominates the highest available validated pair. / 검증을 마친 후보 중 가장 우선하는 쌍을 지명한다.
+         * @param now current monotonic time / 현재 단조 시각 */
+        private void nominateHighest(long now) {
+            // 높은 후보의 응답을 아직 기다리면 아래 후보를 성급히 지명하지 않는다.
+            for (CandidatePair pair : pairs) {
+                if (!pair.failed) {
+                    if (pair.validated) {
+                        nomination = pair;
+                        beginTransaction(pair, true, now);
+                    }
+                    return;
+                }
+            }
+        }
+
+        /** Orders candidate pairs after role changes or new candidates. / 역할 변경 또는 새 후보 뒤에 후보 쌍을 다시 정렬한다. */
+        private void reorder() {
+            Collections.sort(pairs, new Comparator<CandidatePair>() {
+                /** Compares descending pair priority. / 후보 쌍 우선순위를 내림차순으로 비교한다.
+                 * @param a first pair / 첫 후보 쌍
+                 * @param b second pair / 둘째 후보 쌍
+                 * @return negative if a wins / a의 우선순위가 높으면 음수 */
+                public int compare(CandidatePair a, CandidatePair b) {
+                    long first = IceHostChecklist.pairPriority(localPriority, a.priority, controlling);
+                    long second = IceHostChecklist.pairPriority(localPriority, b.priority, controlling);
+                    return first < second ? 1 : first == second ? 0 : -1;
+                }
+            });
         }
 
         /** Changes role and invalidates transactions carrying the old role. / 역할을 바꾸고 이전 역할을 담은 트랜잭션을 무효화한다.
@@ -453,51 +635,63 @@ public final class IceHostConnection {
             if (newTie) {
                 tieBreaker = random.nextLong();
             }
-            validated = false;
-            nominated = false;
-            beginTransaction(false, now);
+            nomination = null;
+            // 이전 역할로 발급한 모든 검사 요청을 폐기한다.
+            for (CandidatePair pair : pairs) {
+                pair.reset();
+            }
+            reorder();
+            nextCheckAt = now;
         }
 
-        /** Creates a fresh transaction for an ordinary or a separate nomination check. / 일반 검사 또는 별도의 지명 검사용 새 트랜잭션을 만든다.
-         * @param nominate whether it carries USE-CANDIDATE / USE-CANDIDATE를 포함할지 여부
+        /** Creates an ordinary or nomination transaction for one pair. / 후보 쌍 하나의 일반 검사 또는 지명 트랜잭션을 만든다.
+         * @param pair selected pair for this check / 이번 검사의 대상 쌍
+         * @param nominate whether to include USE-CANDIDATE / USE-CANDIDATE 포함 여부
          * @param now current monotonic time / 현재 단조 시각 */
-        private void beginTransaction(boolean nominate, long now) {
-            transaction = new byte[StunMessage.TRANSACTION_ID_SIZE];
-            random.nextBytes(transaction);
-            request = IceBinding.request(transaction, local, remote, CHECK_PRIORITY, controlling, tieBreaker, nominate);
-            nominating = nominate;
-            retryAt = now;
-            rtoMs = INITIAL_RTO_MS;
+        private void beginTransaction(CandidatePair pair, boolean nominate, long now) {
+            pair.transaction = new byte[StunMessage.TRANSACTION_ID_SIZE];
+            random.nextBytes(pair.transaction);
+            pair.request = IceBinding.request(pair.transaction, local, remote, CHECK_PRIORITY, controlling, tieBreaker, nominate);
+            pair.started = true;
+            pair.nominating = nominate;
+            long scheduled = now - nextCheckAt >= 0 ? now : nextCheckAt;
+            pair.beganAt = scheduled;
+            pair.retryAt = scheduled;
+            nextCheckAt = scheduled + CHECK_PACING;
+            pair.rtoMs = INITIAL_RTO_MS;
         }
 
-        /** Publishes the selected pair after both local success and regular nomination. / 로컬 검사 성공과 정규 지명 뒤 선택한 쌍을 게시한다.
-         * @throws IOException if DTLS cannot start / DTLS를 시작하지 못했을 때 */
-        private void selectIfReady() throws IOException {
-            if (validated && nominated && state == State.CHECKING) {
-                select(peer, new IceConsent(local, remote, random, System.nanoTime()));
+        /** Publishes the selected pair after its successful regular nomination. / 정규 지명에 성공한 후보 쌍을 게시한다.
+         * @param pair candidate being considered / 확인하는 후보 쌍
+         * @throws IOException if DTLS cannot start / DTLS를 시작하지 못할 때 */
+        private void selectIfReady(CandidatePair pair) throws IOException {
+            if (pair.validated && pair.nominated && state == State.CHECKING) {
+                connected = pair;
+                select(pair.endpoint, new IceConsent(local, remote, random, System.nanoTime()));
                 if (state == State.CONNECTED && security != null) {
-                    sendAll(security.start(peer));
+                    sendAll(security.start(pair.endpoint));
                 }
             }
         }
 
-        /** Sends a DTLS flight on the chosen candidate's existing socket. / 선택 후보의 기존 소켓에서 DTLS 묶음을 보낸다.
-         * @param packets DTLS record datagrams / DTLS 레코드 데이터그램
-         * @throws IOException if the socket cannot send the flight / 소켓이 묶음을 송신할 수 없으면 */
+        /** Sends a protected flight on the nominated tuple. / 지명한 주소 쌍에 보호 데이터그램 묶음을 보낸다.
+         * @param packets protected datagrams / 보호 데이터그램
+         * @throws IOException if the socket cannot send the flight / 소켓이 데이터그램을 송신할 수 없을 때 */
         private void sendAll(byte[][] packets) throws IOException {
-            for (byte[] wire : packets) { // 각 레코드의 데이터그램 경계를 유지한다.
+            for (byte[] wire : packets) { // 데이터그램 경계를 유지하고 동의가 만료되면 송신을 중단한다.
                 if (!canTransmit()) {
                     return;
                 }
-                send(wire);
+                send(wire, connected.endpoint);
             }
         }
 
-        /** Sends bytes to the exact signaled endpoint. / 정확하게 시그널링한 끝점으로 바이트를 송신한다.
-         * @param wire STUN bytes / STUN 바이트
-         * @throws IOException if the endpoint cannot be reached via the socket / 소켓에서 끝점에 도달하지 못했을 때 */
-        private void send(byte[] wire) throws IOException {
-            socket.send(new DatagramPacket(wire, wire.length, peer));
+        /** Sends bytes to the exact selected or checking tuple. / 선택하거나 검사하는 정확한 주소 쌍에 바이트를 보낸다.
+         * @param wire encoded protocol datagram / 인코딩한 프로토콜 데이터그램
+         * @param endpoint actual destination / 실제 송신 대상
+         * @throws IOException if the endpoint cannot be reached / 끝점에 도달하지 못했을 때 */
+        private void send(byte[] wire, InetSocketAddress endpoint) throws IOException {
+            socket.send(new DatagramPacket(wire, wire.length, endpoint));
         }
     }
 }

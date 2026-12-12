@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.net.rtc;
 
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
 import java.util.Arrays;
@@ -48,6 +49,44 @@ public final class RtcSelectedDtlsTest {
         }
         DatagramSocket rebound = new DatagramSocket(offerer.getLocalAddress());
         rebound.close();
+    }
+
+    /** Uses a working fallback when the highest SDP host candidate is silent. / SDP의 가장 높은 호스트 후보가 응답하지 않을 때 연결 가능한 다음 후보를 사용한다.
+     * @throws Exception if the host or DTLS handshake fails / 호스트 또는 DTLS 핸드셰이크 실패 시 */
+    public void testDtlsFallsBackToNextAuthenticatedHostCandidate() throws Exception {
+        requireModule();
+        InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport left = new RtcHostTransport(loopback, random);
+        try {
+            RtcHostTransport right = new RtcHostTransport(loopback, random);
+            DatagramSocket silent = new DatagramSocket(new InetSocketAddress(loopback, 0));
+            try {
+                RtcSignalingSession offerer = new RtcSignalingSession(true);
+                RtcSignalingSession answerer = new RtcSignalingSession(true);
+                String offer = left.getSdpWriter().createOffer(1);
+                String answer = right.getSdpWriter().createAnswer(1, SdpDescription.parse(offer), false);
+                String extra = "a=candidate:slow 1 udp 2147483647 127.0.0.1 " + silent.getLocalPort() + " typ host\r\n";
+                answer += extra;
+                offerer.setLocal(Type.OFFER, offer);
+                answerer.setRemote(Type.OFFER, offer);
+                answerer.setLocal(Type.ANSWER, answer);
+                offerer.setRemote(Type.ANSWER, answer);
+                Check.isTrue(left.connect(offerer.getCurrentLocal(), offerer.getCurrentRemote()), "offerer schedules both host checks");
+                Check.isTrue(right.connect(answerer.getCurrentLocal(), answerer.getCurrentRemote()), "answerer starts host check");
+                await(left, "connected");
+                await(right, "connected");
+                Check.equal(right.getLocalAddress(), left.getSelectedAddress(), "responsive lower-priority candidate selected");
+                byte[] payload = { 1, 2, 3 };
+                left.sendApplication(payload);
+                Check.isTrue(Arrays.equals(payload, awaitApplication(right)), "fallback candidate carries authenticated DTLS");
+            } finally {
+                silent.close();
+                right.close();
+            }
+        } finally {
+            left.close();
+        }
     }
 
     /** Rejects a certificate that does not match the SDP even after ICE selected a path. / ICE가 경로를 선택한 뒤에도 SDP와 맞지 않는 인증서를 거부한다.

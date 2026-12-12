@@ -48,6 +48,33 @@ public final class IceHostConnectionTest {
         connected(InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), false, false);
     }
 
+    /** A lower candidate that answers first does not preempt the higher candidate. / 먼저 응답한 낮은 후보가 높은 후보의 선택을 앞지르지 않는다.
+     * @throws Exception on socket or wait failure / 소켓 또는 대기에 실패했을 때 */
+    public void testPreferredCandidateWinsDespiteEarlierLowReply() throws Exception {
+        InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        IceHostConnection left = new IceHostConnection(loopback, LEFT);
+        IceHostConnection high = new IceHostConnection(loopback, RIGHT);
+        IceHostConnection low = new IceHostConnection(loopback, RIGHT);
+        try {
+            IceCandidate preferred = IceCandidate.parse("pref 1 udp 300 127.0.0.1 " + high.getLocalAddress().getPort() + " typ host");
+            IceCandidate alternate = IceCandidate.parse("next 1 udp 200 127.0.0.1 " + low.getLocalAddress().getPort() + " typ host");
+            IceHostChecklist checklist = new IceHostChecklist(left.getLocalCandidate(), Arrays.asList(alternate, preferred), true);
+            left.start(RIGHT, checklist, true);
+            low.start(LEFT, left.getLocalAddress(), false);
+            Thread.sleep(200);
+            Check.equal(null, left.getSelectedAddress(), "does not nominate low candidate ahead of live higher-priority check");
+            high.start(LEFT, left.getLocalAddress(), false);
+            await(left, State.CONNECTED, 5000);
+            await(high, State.CONNECTED, 5000);
+            Check.equal(high.getLocalAddress(), left.getSelectedAddress(), "highest validated candidate won");
+            Check.equal(null, low.getSelectedAddress(), "alternate never nominated");
+        } finally {
+            low.close();
+            high.close();
+            left.close();
+        }
+    }
+
     /** Learns a private host candidate only after validating its first Binding request. / 첫 Binding 요청을 검증한 뒤에만 비공개 호스트 후보를 학습한다.
      * @throws Exception on unexpected socket or wait failure / 예상치 못한 소켓 또는 대기에 실패했을 때 */
     public void testAuthenticatedPeerReflexiveDiscovery() throws Exception {

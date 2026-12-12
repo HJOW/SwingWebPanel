@@ -219,11 +219,7 @@ public final class RtcHostTransport {
             videoMid = local.mid;
             video = media;
         }
-        if (candidates.isEmpty()) {
-            ice.startPeerReflexive(peer, controlling);
-        } else {
-            ice.start(peer, candidates.get(0).getEndpoint(), controlling);
-        }
+        ice.start(peer, checklist, controlling);
         return true;
     }
 
