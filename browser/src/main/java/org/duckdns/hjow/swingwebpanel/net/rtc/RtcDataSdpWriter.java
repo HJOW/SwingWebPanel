@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** Builds local JSEP descriptions for a UDP data channel transport. / UDP 데이터 채널 전송의 로컬 JSEP 설명을 만든다. */
@@ -25,6 +27,10 @@ public final class RtcDataSdpWriter {
     private final int sctpPort;
     /** Maximum message size the local peer is willing to receive. / 로컬 피어가 수신할 최대 메시지 크기. */
     private final int maxMessageSize;
+    /** Candidate snapshot captured at creation. / 생성 시 확보한 후보 스냅샷. */
+    private final List<IceCandidate> candidates;
+    /** Whether the candidate snapshot completes this generation. / 후보 스냅샷이 현재 세대를 완료하는지 여부. */
+    private final boolean complete;
 
     /** Captures the local transport parameters for offer and answer generation. / 제안과 응답 생성에 쓸 로컬 전송 매개변수를 확보한다.
      * @param sessionId nonnegative origin session identifier / 음수가 아닌 원점 세션 식별자
@@ -36,6 +42,21 @@ public final class RtcDataSdpWriter {
      * @param maxMessageSize local receive limit or zero / 로컬 수신 한도 또는 0 */
     public RtcDataSdpWriter(long sessionId, String usernameFragment, String password, byte[] fingerprint, String tlsId,
             int sctpPort, int maxMessageSize) {
+        this(sessionId, usernameFragment, password, fingerprint, tlsId, sctpPort, maxMessageSize, Collections.<IceCandidate>emptyList(), false);
+    }
+
+    /** Captures local transport parameters and any already gathered candidates. / 로컬 전송 매개변수와 이미 수집한 후보를 확보한다.
+     * @param sessionId nonnegative origin session identifier / 음수가 아닌 원점 세션 식별자
+     * @param usernameFragment local ICE username fragment / 로컬 ICE 사용자 이름 조각
+     * @param password local ICE password / 로컬 ICE 비밀번호
+     * @param fingerprint SHA-256 hash of the local certificate / 로컬 인증서의 SHA-256 해시
+     * @param tlsId local DTLS connection identifier / 로컬 DTLS 연결 식별자
+     * @param sctpPort local nonzero SCTP port / 0이 아닌 로컬 SCTP 포트
+     * @param maxMessageSize local receive limit or zero / 로컬 수신 한도 또는 0
+     * @param candidates gathered local ICE candidates / 수집한 로컬 ICE 후보
+     * @param complete whether candidate gathering ended / 후보 수집을 끝냈는지 여부 */
+    public RtcDataSdpWriter(long sessionId, String usernameFragment, String password, byte[] fingerprint, String tlsId,
+            int sctpPort, int maxMessageSize, List<IceCandidate> candidates, boolean complete) {
         if (sessionId < 0 || sctpPort < 1 || sctpPort > 65535 || maxMessageSize < 0) {
             throw new IllegalArgumentException("Invalid local data channel parameters");
         }
@@ -49,9 +70,11 @@ public final class RtcDataSdpWriter {
         this.tlsId = tlsId;
         this.sctpPort = sctpPort;
         this.maxMessageSize = maxMessageSize;
+        this.candidates = new ArrayList<IceCandidate>(candidates);
+        this.complete = complete;
     }
 
-    /** Generates a single data association offer before gathering candidates. / 후보를 수집하기 전에 단일 데이터 연결 제안을 생성한다.
+    /** Generates a single data association offer with the captured candidate snapshot. / 확보한 후보 스냅샷으로 단일 데이터 연결 제안을 생성한다.
      * @param version nonnegative session description version / 음수가 아닌 세션 설명 판번호
      * @return CRLF-separated offer SDP / CRLF로 구분한 제안 SDP */
     public String createOffer(long version) {
@@ -114,6 +137,12 @@ public final class RtcDataSdpWriter {
         line(builder, "a=tls-id:" + tlsId);
         line(builder, "a=sctp-port:" + sctpPort);
         line(builder, "a=max-message-size:" + maxMessageSize);
+        for (IceCandidate candidate : candidates) { // 이미 수집한 후보를 SDP에 넣고 이후 Trickle 후보와 구분한다.
+            line(builder, "a=" + candidate.getText());
+        }
+        if (complete) {
+            line(builder, "a=end-of-candidates");
+        }
     }
 
     /** Keeps the offered media type, protocol, one format and its identifier on rejection. / 거부 시 제안의 미디어 유형·프로토콜·형식 하나·식별자를 유지한다.

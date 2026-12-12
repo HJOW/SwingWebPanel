@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-a ICE 후보 SDP와 로컬 소켓 왕복 (2026-12-12) ===
+현재 작업 번호: P55-03-b4-a 완료.
+완료한 내용: 로컬 UDP 호스트 후보와 상대 후보 속성, 초기 후보·후보 완료 표시를 SDP에 연결했다. IP와 호스트 이름을 구분하고 관련 주소·포트와 확장 값을 보존한다.
+변경 파일: IceCandidate, IceHostConnection, RtcDataSdp, RtcDataSdpWriter, IceCandidateTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 실제 소켓 후보 SDP 왕복과 ICE·SDP 회귀 15건 통과(build/p55-jre6/ice-candidate-sdp.log), 변경 Java 5개 sourcecheck 통과.
+미해결 사항: 문서 API의 Trickle, 후보 전반의 역할·재시작·동의, 매핑과 릴레이를 이어 구현한다.
+다음 작업 번호: P55-03-a4-c2와 P55-03-b4-b.
+
 === P55-03-b3-c ICE 검사 재전송과 타임아웃·종료 (2026-12-12) ===
 현재 작업 번호: P55-03-b3 완료.
 완료한 내용: 첫 로컬 요청 유실, 동일 트랜잭션 재전송, 별도의 지명 트랜잭션, 무응답 타임아웃과 명시 종료를 확인했다. 양쪽 종료 경로에서 UDP 포트를 재사용할 수 있다.

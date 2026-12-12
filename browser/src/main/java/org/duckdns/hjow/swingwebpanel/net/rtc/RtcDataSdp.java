@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.net.rtc;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** Parameters for the data channel association in a JSEP description. / JSEP 설명의 데이터 채널 연결 매개변수. */
@@ -33,6 +34,10 @@ public final class RtcDataSdp {
     private final int sctpPort;
     /** Local or remote willingness to receive messages, with zero meaning unbounded by SDP. / 로컬 또는 원격 메시지 수신 한도. 0이면 SDP가 한도를 두지 않는다. */
     private final BigInteger maxMessageSize;
+    /** Initially announced ICE candidates in SDP order. / SDP 순서대로 처음 알린 ICE 후보. */
+    private final List<IceCandidate> candidates;
+    /** Whether the SDP carries the end of the ICE candidate list. / SDP에 ICE 후보 목록의 끝이 담겼는지 여부. */
+    private final boolean endOfCandidates;
 
     /** Reads an active, independently negotiable data channel section. / 독립 협상이 가능하고 활성 상태인 데이터 채널 섹션을 읽는다.
      * @param index media section position / 미디어 섹션 위치
@@ -61,6 +66,16 @@ public final class RtcDataSdp {
         sctpPort = port;
         String size = one(media, "max-message-size");
         maxMessageSize = size == null ? DEFAULT_MESSAGE_SIZE : number(size, "max-message-size");
+        List<IceCandidate> initialCandidates = new ArrayList<IceCandidate>();
+        for (String candidate : media.getAttributes("candidate")) { // SDP에 포함된 초기 후보 순서를 유지한다.
+            initialCandidates.add(IceCandidate.parse(candidate));
+        }
+        candidates = Collections.unmodifiableList(initialCandidates);
+        List<String> completion = media.getAttributes("end-of-candidates");
+        if (completion.size() > 1 || (!completion.isEmpty() && completion.get(0) != null)) {
+            throw new IllegalArgumentException("Invalid end-of-candidates attribute");
+        }
+        endOfCandidates = !completion.isEmpty();
     }
 
     /** Selects a supported, non-rejected UDP data channel section. / 지원 대상으로 거부되지 않은 UDP 데이터 채널 섹션을 고른다.
@@ -143,6 +158,18 @@ public final class RtcDataSdp {
      * @return maximum message size or zero / 최대 메시지 크기 또는 0 */
     public BigInteger getMaxMessageSize() {
         return maxMessageSize;
+    }
+
+    /** Returns candidates carried in the selected media description. / 선택한 미디어 설명의 후보를 반환한다.
+     * @return immutable list in declaration order / 선언 순서로 된 불변 목록 */
+    public List<IceCandidate> getCandidates() {
+        return candidates;
+    }
+
+    /** Reports whether this description marked the candidate list complete. / 설명이 후보 목록 완료를 표시했는지 알려 준다.
+     * @return true for the media-level end-of-candidates flag / 미디어 범위의 end-of-candidates 플래그가 있으면 true */
+    public boolean hasEndOfCandidates() {
+        return endOfCandidates;
     }
 
     /** Checks the text of a DTLS session identifier. / DTLS 세션 식별자의 텍스트를 검사한다.

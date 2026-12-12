@@ -86,6 +86,12 @@ public final class IceHostConnection {
         return localAddress;
     }
 
+    /** Returns the SDP candidate for the socket owned by this session. / 이 세션이 소유한 소켓의 SDP 후보를 반환한다.
+     * @return UDP host candidate with the actual bound port / 실제 바인딩 포트를 포함한 UDP 호스트 후보 */
+    public IceCandidate getLocalCandidate() {
+        return IceCandidate.host(localAddress);
+    }
+
     /** Returns the connection check state. / 연결 검사 상태를 반환한다.
      * @return latest state / 가장 최근 상태 */
     public State getState() {
