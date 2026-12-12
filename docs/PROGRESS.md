@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P47-01 MutationObserverInit 사전과 attributeFilter 변환 (2026-12-12) ===
+현재 작업 번호: P47-01 완료.
+완료한 내용: MutationObserverInit 사전의 getter를 이름순으로 읽고 attributeFilter는 이터레이터에서 받은 값을 DOMString으로 즉시 변환한다. 변환이 실패하면 이전 등록이 유효하다.
+변경 파일: MutationObservers, PageScriptsTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45로 변경 파일을 컴파일했고 JRE 6u45 TestRunner에서 PageScriptsTest, DomBindingTest, FormBindingTest, InterfaceNamesTest 63건이 통과했다(build/p47-targeted.log). Set·사용자 이터레이터, 프록시 읽기 순서, 잘못된 필터와 네임스페이스 속성, 명시적인 false 옵션을 확인했다.
+미해결 사항: P47-02 및 P46-02 전체 회귀. 앞선 P44·P45 전체 Maven 회귀는 진행 중이다.
+다음 작업 번호: P44-03·P45-03 결과 확인 및 P46-02·P47-02.
+
 === P47 MutationObserver 옵션 보완 등록 (2026-12-12) ===
 현재 작업 번호: P47-01 착수.
 완료한 내용: 목록 인덱스만 읽던 attributeFilter를 Web IDL 시퀀스로 처리하고 사전 읽기 순서를 맞추는 작업을 등록했다.

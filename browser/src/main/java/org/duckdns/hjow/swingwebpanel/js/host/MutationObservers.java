@@ -8,6 +8,7 @@ import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.StaticNodeList;
+import org.duckdns.hjow.swingwebpanel.js.IteratorRecord;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -263,7 +264,7 @@ final class MutationObservers {
              * @return undefined / undefined
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                observe(observerOf(self), Js.arg(args, 0), Js.arg(args, 1));
+                observe(r, observerOf(self), Js.arg(args, 0), Js.arg(args, 1));
                 return Js.UNDEFINED;
             }
         });
@@ -376,28 +377,16 @@ final class MutationObservers {
     }
 
     /**
-     * Reads a boolean option.
-     * <p>
-     * 불리언 옵션을 읽는다.
-     *
-     * @param o the options object / 옵션 객체
-     * @param n the member / 멤버
-     * @return the flag / 플래그
-     */
-    private static boolean opt(JsObject o, String n) {
-        return Ops.toBoolean(o.get(n));
-    }
-
-    /**
      * Implements <code>observe(target, options)</code>.
      * <p>
      * <code>observe(target, options)</code> 를 구현한다.
      *
+     * @param realm   the realm used to convert the filter / 필터 변환에 쓰는 렐름
      * @param o       the observer / 관찰자
      * @param target  the target value / 대상 값
      * @param options the options value / 옵션 값
      */
-    private void observe(Observer o, JsValue target, JsValue options) {
+    private void observe(JsRealm realm, Observer o, JsValue target, JsValue options) {
         Node node = (Node) DomBridge.targetOf(target, Node.class);
         if (node == null) {
             throw JsException.typeError("Failed to execute 'observe' on 'MutationObserver': parameter 1 is not of type 'Node'.");
@@ -409,26 +398,22 @@ final class MutationObservers {
         JsObject op = (JsObject) options;
         Registration r = new Registration();
         r.target = node;
-        r.childList = opt(op, "childList");
-        r.subtree = opt(op, "subtree");
-        JsValue a = op.get("attributes");
-        JsValue cd = op.get("characterData");
-        JsValue attrOld = op.get("attributeOldValue");
-        JsValue dataOld = op.get("characterDataOldValue");
-        r.attributeOldValue = Ops.toBoolean(attrOld);
-        r.characterDataOldValue = Ops.toBoolean(dataOld);
+        // Web IDL 사전의 이름순으로 getter를 부르고 반환값을 즉시 변환한다.
         JsValue filter = op.get("attributeFilter");
-        r.attributes = !a.isUndefined() ? Ops.toBoolean(a) : (!attrOld.isUndefined() || filter.isObject());
-        r.characterData = !cd.isUndefined() ? Ops.toBoolean(cd) : !dataOld.isUndefined();
-        if (filter.isObject()) {
-            r.attributeFilter = new HashSet<String>();
-            JsObject fo = (JsObject) filter;
-            int n = (int) Ops.lengthOf(fo);
-            // 속성 이름 필터를 배열에서 읽는다.
-            for (int i = 0; i < n; i++) {
-                r.attributeFilter.add(Ops.toString(fo.get(String.valueOf(i))));
-            }
+        if (!filter.isUndefined()) {
+            r.attributeFilter = attributeFilter(realm, filter);
         }
+        JsValue attrOld = op.get("attributeOldValue");
+        r.attributeOldValue = Ops.toBoolean(attrOld);
+        JsValue attributes = op.get("attributes");
+        JsValue characterData = op.get("characterData");
+        JsValue dataOld = op.get("characterDataOldValue");
+        r.characterDataOldValue = Ops.toBoolean(dataOld);
+        r.childList = Ops.toBoolean(op.get("childList"));
+        r.subtree = Ops.toBoolean(op.get("subtree"));
+        // 선택 멤버가 명시됐는지에 따라 생략한 관찰 종류를 활성화한다.
+        r.attributes = attributes.isUndefined() ? (!attrOld.isUndefined() || r.attributeFilter != null) : Ops.toBoolean(attributes);
+        r.characterData = characterData.isUndefined() ? !dataOld.isUndefined() : Ops.toBoolean(characterData);
         if (!r.childList && !r.attributes && !r.characterData) {
             throw JsException.typeError("Failed to execute 'observe' on 'MutationObserver': The options object must set at least one of "
                     + "'attributes', 'characterData', or 'childList' to true.");
@@ -453,6 +438,24 @@ final class MutationObservers {
         if (!observers.contains(o)) {
             observers.add(o);
         }
+    }
+
+    /** Converts a JavaScript iterable into a set of DOMString filter names. / 자바스크립트 이터러블을 DOMString 필터 이름 집합으로 변환한다.
+     * @param realm realm used to resolve the iterator / 이터레이터를 찾는 렐름
+     * @param value the sequence input / 시퀀스 입력
+     * @return the converted names / 변환한 이름 집합 */
+    private static Set<String> attributeFilter(JsRealm realm, JsValue value) {
+        if (!value.isObject()) {
+            throw JsException.typeError("MutationObserver attributeFilter must be an iterable object.");
+        }
+        IteratorRecord iterator = IteratorRecord.from(realm, value);
+        Set<String> names = new HashSet<String>();
+        // 이터레이터가 준 각 값을 읽은 순서대로 문자열로 변환한다.
+        for (JsValue name = iterator.stepValue(); name != null; name = iterator.stepValue()) {
+            realm.getLimits().tick();
+            names.add(Ops.toString(name));
+        }
+        return names;
     }
 
     /**

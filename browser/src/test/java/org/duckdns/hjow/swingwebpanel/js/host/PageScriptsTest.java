@@ -258,6 +258,37 @@ public class PageScriptsTest {
                 "options without a kind are rejected");
     }
 
+    /** Verifies Web IDL dictionary access and iterable filtering. / Web IDL 사전 읽기와 이터러블 필터를 확인한다. */
+    public void testMutationObserverIterableAttributeFilter() {
+        PageFixture f = new PageFixture().load("<body><div id=d></div></body>");
+        Check.equal("attributeFilter,iterator,convert,attributeOldValue,attributes,characterData,characterDataOldValue,childList,subtree|data-x",
+                f.scripts.evaluate("var node=document.getElementById('d'), order=[], observer=new MutationObserver(function(){});"
+                + "var opts=new Proxy({}, { get:function(_,key){order.push(key); if(key==='attributeFilter') return {"
+                + "[Symbol.iterator]:function*(){order.push('iterator'); yield {toString:function(){order.push('convert');return 'data-x';}};}};}});"
+                + "observer.observe(node,opts); node.setAttribute('ignored','1'); node.setAttribute('data-x','2');"
+                + "node.setAttributeNS('urn:test','p:data-x','3');"
+                + "order.join(',')+'|'+observer.takeRecords().map(function(record){return record.attributeName;}).join(',')", "t"),
+                "dictionary conversion follows lexicographic order and namespaced attributes do not match a filter");
+        Check.equal("data-y", f.scripts.evaluate("observer.observe(node,{attributeFilter:new Set(['data-y'])});"
+                + "node.setAttribute('data-x','3'); node.setAttribute('data-y','4'); observer.takeRecords()[0].attributeName", "t"), "Set filter");
+    }
+
+    /** Verifies conversion failures and omitted option handling. / 변환 실패와 생략한 옵션 처리를 확인한다. */
+    public void testMutationObserverOptionConversionFailures() {
+        PageFixture f = new PageFixture().load("<body><div id=d x='before'>text</div></body>");
+        Check.equal("TypeError,TypeError,TypeError,Error|x|true", f.scripts.evaluate("var node=document.getElementById('d');"
+                + "var observer=new MutationObserver(function(){}); observer.observe(node,{attributeFilter:['x']});"
+                + "var invalid=[{0:'y',length:1},'y',null,{[Symbol.iterator]:function*(){throw new Error('iterator');}}];"
+                + "var errors=invalid.map(function(filter){try{observer.observe(node,{attributes:true,attributeFilter:filter});}"
+                + "catch(e){return e.name;}}); node.setAttribute('x','after'); node.setAttribute('y','ignored');"
+                + "var records=observer.takeRecords(); errors.join(',')+'|'+records.map(function(r){return r.attributeName;}).join(',')"
+                + "+'|'+(records[0].oldValue===null)", "t"), "failed conversion leaves the previous registration active");
+        Check.equal("attributes,characterData|true", f.scripts.evaluate("observer.observe(node,{attributeOldValue:false,attributeFilter:undefined});"
+                + "observer.observe(node.firstChild,{characterDataOldValue:false}); node.setAttribute('x','third'); node.firstChild.data='changed';"
+                + "var records=observer.takeRecords(); records.map(function(r){return r.type;}).join(',')"
+                + "+'|'+records.every(function(r){return r.oldValue===null;})", "t"), "false old-value options imply observation without old values");
+    }
+
     /** Verifies static readonly NodeList records in both delivery paths. / 두 전달 경로에서 읽기 전용 정적 NodeList 기록을 확인한다. */
     public void testMutationRecordStaticNodeLists() {
         PageFixture f = new PageFixture().load("<body><div id=d><i id=a></i><i id=b></i></div></body>");
