@@ -699,6 +699,8 @@ AGENTS.md 상단 "목표 - 지원 기능"의 각 행이 이 표의 어느 기능
 
 **환경**: Windows 10, `C:\Program Files\Java\jdk1.6.0_45`(JRE 6u45), `scripts/pkgtest.sh`(JDK 6 `javac -source 1.6 -target 1.6`). 시험 실행기는 `org.duckdns.hjow.swingwebpanel.testing.TestRunner` 이며 시험은 컴포넌트와 시험 서버를 프로세스 안에서 쓴다(HTTPS 시험 서버는 시험용 인증서). 도구 `tools/webfetch` 는 JRE 25 로 실행해 규격을 조회했다(JRE 6u45 는 TLS 1.0 만 지원해 현대 HTTPS 사이트가 열리지 않는다: P22-07).
 
+**2026-12-12 P36 보안 설정 포함 검증**. 고정 코드 `236060d7`의 `mvn -B -o verify`에서 JRE 6u45 엔진 892건, TLS 109건, 브라우저 4,267건, 비디오 53건, 데스크톱 69건이 통과했다. 공식 Opus 벡터 두 세트와 데스크톱 실행 JAR 검증을 포함했고 실패·건너뜀은 0건이었다. [검증 기록](PROGRESS.md#2026-12-12--p36-04-전체-maven-검증)
+
 **2026-12-12 워커 CSP 포함 검증**. 고정 코드 `a24bcbab`의 `mvn -B -o verify`에서 JRE 6u45 엔진 892건, TLS 109건, 브라우저 4,259건, 비디오 53건, 데스크톱 66건이 통과했다. 공식 Opus 벡터 두 세트와 데스크톱 실행 JAR 검증을 포함했고 실패·건너뜀은 0건이었다. [검증 기록](PROGRESS.md#2026-12-12--p35-28-d-전체-java-6-검증)
 
 **2026-12-12 선택 AV1·VP9 모듈 포함 배포 검증**. JRE 6u45의 전체 Maven에서 엔진 892건, TLS 109건, 브라우저 4,012건, 비디오 37건, 데스크톱 64건이 통과했다. 실패와 건너뜀은 0건이며 별도 JDK 6 집중 시험에서 두 VP9 타일 행도 비교했다. [검증과 대상 범위](progress/video.md)
