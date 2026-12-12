@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.net;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -67,6 +68,39 @@ public final class FrameEmbeddingPolicyTest {
         response.addHeader("X-Frame-Options", "SAMEORIGIN");
         Check.isTrue(FrameEmbeddingPolicy.from(response).permits(Arrays.asList(SELF)), "report-only does not override SAMEORIGIN");
         Check.isTrue(!FrameEmbeddingPolicy.from(response).permits(Arrays.asList(OTHER)), "XFO still blocks nonmatching origin");
+    }
+
+    /** Reports a single violation per response policy using the protected URL rather than a container URL.
+     * 컨테이너 주소 대신 보호 응답 주소로 정책마다 위반을 한 번 보고한다. */
+    public void testEmbeddingViolationsUseTheFinalResponseAndItsDisposition() {
+        ResourceResponse redirected = new ResourceResponse("https://start.example.net/redirect");
+        redirected.setFinalUrl(TARGET);
+        redirected.addHeader("Content-Security-Policy", "frame-ancestors 'self'");
+        redirected.addHeader("Content-Security-Policy-Report-Only", "frame-ancestors 'none' 'report-sample'");
+        redirected.addHeader("X-Frame-Options", "DENY");
+        final List<ContentSecurityPolicy.Violation> violations = new ArrayList<ContentSecurityPolicy.Violation>();
+        ContentSecurityPolicy.ViolationListener listener = new ContentSecurityPolicy.ViolationListener() {
+            /** Keeps each policy violation for assertions. / 각 정책 위반을 검증용으로 보관한다.
+             * @param violation one policy violation / 정책 위반 하나 */
+            public void violated(ContentSecurityPolicy.Violation violation) {
+                violations.add(violation);
+            }
+        };
+        FrameEmbeddingPolicy policy = FrameEmbeddingPolicy.from(redirected);
+        Check.isTrue(policy.check(Arrays.asList(SELF, SELF), listener), "the report-only policy does not affect CSP precedence over XFO");
+        Check.equal(1, violations.size(), "report-only disposition produces a report for one independent policy");
+        Check.isTrue(violations.get(0).isReportOnly(), "response policy disposition");
+        Check.equal(TARGET, violations.get(0).getResource(), "protected final response URL");
+        Check.equal("frame-ancestors", violations.get(0).getEffectiveDirective(), "response directive");
+        Check.equal("", violations.get(0).getSample(), "ancestors never expose a source sample");
+
+        violations.clear();
+        Check.isFalse(policy.check(Arrays.asList(SELF, OTHER, Origin.opaque()), listener), "one failing ancestor is sufficient to block");
+        Check.equal(2, violations.size(), "one result from each policy regardless of the number of failing ancestors");
+        Check.isFalse(violations.get(0).isReportOnly(), "enforced response policy");
+        violations.clear();
+        Check.isTrue(policy.check(Collections.<Origin>emptyList(), listener), "top-level responses do not have any embedding violation");
+        Check.equal(0, violations.size(), "top-level response does not report");
     }
 
     /** Creates an embedding policy from one or more legacy header fields. / 이전 헤더 필드들로 삽입 정책을 만든다.

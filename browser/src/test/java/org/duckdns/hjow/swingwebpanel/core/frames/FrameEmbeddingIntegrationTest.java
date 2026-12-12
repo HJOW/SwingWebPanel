@@ -31,6 +31,7 @@ public final class FrameEmbeddingIntegrationTest {
             server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><iframe id='cached' src='/cached'></iframe>"
                     + "<iframe id='denied' src='/deny'></iframe>"
                     + "<iframe id='good' src='/allow'></iframe><iframe id='report' src='/hop'></iframe><script>"
+                    + "document.addEventListener('securitypolicyviolation',function(e){sessionStorage.childReport=e.originalPolicy;});"
                     + "window.addEventListener('load',function(){var d=document.getElementById('denied'),c=document.getElementById('cached');"
                     + "var a=document.getElementById('good'),b=document.getElementById('report');"
                     + "sessionStorage.result=[d.contentDocument===null,c.contentDocument===null,d.contentWindow!==null,a.contentDocument.title,"
@@ -42,6 +43,7 @@ public final class FrameEmbeddingIntegrationTest {
             FrameTestSupport.awaitStored(panel, "result", "true|true|true|csp allowed|same origin allowed|top");
             Check.equal(1, server.count("/cached"), "the previously stored response was checked without another fetch");
             Check.equal(1, server.count("/hop"), "redirect response header did not block the final document");
+            Check.equal(null, FrameTestSupport.stored(panel, "childReport"), "the parent does not see response-owned embedding violations");
         } finally {
             panel.dispose();
             server.stop();

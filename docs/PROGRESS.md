@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-c3-c 응답 frame-ancestors의 위반 판정 (2026-12-12) ===
+현재 작업 번호: P35-25-c3 완료.
+완료한 내용: 최종 응답의 frame-ancestors 위반을 정책별 한 건으로 판정하고 응답 보고 리스너에 전달할 수 있게 했다. 보고 전용 위반과 상위·이전 문서의 문맥을 분리한다.
+변경 파일: ContentSecurityPolicy, FrameEmbeddingPolicy, FrameEmbeddingPolicyTest, FrameEmbeddingIntegrationTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 프레임 삽입 정책 집중 8건 통과. Java 파일 4개 규칙 위반 0건.
+미해결 사항: 응답 보고 리스너 및 DOM 위반의 실제 네트워크 보고. 보고 주소 파싱과 HTTP 전송부터 진행한다.
+다음 작업 번호: P35-25-c4-a.
+
 === P35-25-c3-b 페이지 요청 위반의 신뢰 이벤트 (2026-12-12) ===
 현재 작업 번호: P35-25-c3-b 완료.
 완료한 내용: 문서의 하위 리소스·Fetch·스크립트 및 frame-src 요청의 위반을 문서 작업 큐와 연결했다. 교차 오리진 차단 주소는 오리진까지만 제공한다.
@@ -4075,6 +4083,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-c3-c 최종 응답의 삽입 정책 위반
+
+- [CSP3 WD 2026-05-05 §4.2.5, §6.4.2.1](https://www.w3.org/TR/2026/WD-CSP3-20260505/#should-block-navigation-response)의 응답 소유 위반을 적용했다. Java 6의 `mvn -B -o -pl browser -am test -Dtest.filter=FrameEmbedding` 8건에서 처분, 리디렉션의 최종 URL, XFO 우선순위, 최상위 예외 및 상위 문서에 이벤트가 도달하지 않는 것을 확인했다.
 
 ### 2026-12-12 · P35-25-c3-b 페이지 하위 리소스 CSP 이벤트
 

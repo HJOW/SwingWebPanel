@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.net;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -161,7 +162,7 @@ public final class ContentSecurityPolicy {
      * @param originUrl protected document or information response address / 보호하는 문서 또는 정보 응답 주소
      * @return parsed policies or null for absent policies / 파싱한 정책. 없으면 null */
     public static ContentSecurityPolicy parse(List<String> headers, String originUrl) {
-        return parse(headers, java.util.Collections.<String>emptyList(), originUrl);
+        return parse(headers, Collections.<String>emptyList(), originUrl);
     }
 
     /** Parses the enforced and report-only fields of one response.
@@ -435,19 +436,36 @@ public final class ContentSecurityPolicy {
      * @param ancestor origin of one active container document / 활성 컨테이너 문서 하나의 오리진
      * @return true when all enforced lists permit this origin / 모든 적용 목록이 오리진을 허용하면 true */
     boolean permitsFrameAncestor(Origin ancestor) {
-        String address = ancestor.isOpaque() ? null : ancestor.serialize() + "/";
-        UrlUtil.Parts target = address == null ? null : UrlUtil.parse(address);
-        // 불투명 오리진은 소스 식과 일치하지 않으며 여러 정책은 모두 충족해야 한다.
+        return checkFrameAncestors(Collections.singletonList(ancestor), null, null);
+    }
+
+    /** Checks nested response policies and reports at most one violation per policy.
+     * 중첩 응답 정책을 확인하며 각 정책의 위반을 최대 하나 보고한다.
+     * @param ancestors parent through top-level container origins / 부모부터 최상위까지의 컨테이너 오리진
+     * @param responseUrl protected response address used as the blocked resource / 차단 리소스로 사용할 보호 응답 주소
+     * @param listener reporting listener, or null for an enforcement-only check / 보고 리스너. 강제 판정만 하면 null
+     * @return true when all enforced policies allow the nesting / 강제 정책이 모두 중첩을 허용하면 true */
+    boolean checkFrameAncestors(List<Origin> ancestors, String responseUrl, ViolationListener listener) {
+        boolean allowed = true;
+        // 여러 정책은 독립적으로 검사하고 각 정책에서 처음 만나는 불일치만 보고한다.
         for (Policy policy : policies) {
-            if (policy.reportOnly) {
+            List<String> expressions = policy.directives.get("frame-ancestors");
+            if (expressions == null || (policy.reportOnly && listener == null)) {
                 continue;
             }
-            List<String> expressions = policy.directives.get("frame-ancestors");
-            if (expressions != null && (target == null || !matchesAny(expressions, address, target, false))) {
-                return false;
+            // 불투명 오리진은 소스 식과 일치하지 않는다.
+            for (Origin ancestor : ancestors) {
+                String address = ancestor.isOpaque() ? null : ancestor.serialize() + "/";
+                if (address == null || !matchesAny(expressions, address, UrlUtil.parse(address), false)) {
+                    allowed &= policy.reportOnly;
+                    if (listener != null) {
+                        listener.violated(new Violation(policy, "frame-ancestors", responseUrl, expressions, null));
+                    }
+                    break;
+                }
             }
         }
-        return true;
+        return allowed;
     }
 
     /** Checks a response previously fetched or stored under different request policies.

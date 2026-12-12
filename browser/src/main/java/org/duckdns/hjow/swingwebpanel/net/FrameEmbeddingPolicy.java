@@ -19,22 +19,26 @@ public final class FrameEmbeddingPolicy {
     }
 
     /** No response restrictions. / 응답 제한 없음. */
-    private static final FrameEmbeddingPolicy ALLOW = new FrameEmbeddingPolicy(null, null, Options.ALLOW);
+    private static final FrameEmbeddingPolicy ALLOW = new FrameEmbeddingPolicy(null, null, null, Options.ALLOW);
     /** Policy origin used for the legacy same-origin comparison. / 이전 동일 오리진 비교에 사용할 정책 오리진. */
     private final Origin destination;
-    /** The enforced CSP, only when it has frame-ancestors. / frame-ancestors가 있을 때 적용할 CSP. */
-    private final ContentSecurityPolicy enforced;
+    /** CSP from the final response, with independent dispositions. / 강제·보고 전용을 구분한 최종 응답 CSP. */
+    private final ContentSecurityPolicy contentSecurityPolicy;
+    /** The protected response address used in embedding violation reports. / 삽입 정책 위반을 보고할 때 사용할 보호 응답 주소. */
+    private final String responseUrl;
     /** Legacy option to use if there is no explicit CSP directive. / 명시적 CSP 지시어가 없을 때 사용할 이전 옵션. */
     private final Options options;
 
     /** Captures a response decision for later use by a browsing context.
      * 브라우징 문맥이 나중에 쓸 응답 판정을 보관한다.
      * @param destination response origin / 응답 오리진
-     * @param enforced CSP controlling embedding or null / 삽입을 제어하는 CSP 또는 null
+     * @param contentSecurityPolicy final response CSP or null / 최종 응답 CSP 또는 null
+     * @param responseUrl the protected response address / 보호 응답 주소
      * @param options effective legacy value / 실효 이전 옵션 */
-    private FrameEmbeddingPolicy(Origin destination, ContentSecurityPolicy enforced, Options options) {
+    private FrameEmbeddingPolicy(Origin destination, ContentSecurityPolicy contentSecurityPolicy, String responseUrl, Options options) {
         this.destination = destination;
-        this.enforced = enforced;
+        this.contentSecurityPolicy = contentSecurityPolicy;
+        this.responseUrl = responseUrl;
         this.options = options;
     }
 
@@ -48,13 +52,14 @@ public final class FrameEmbeddingPolicy {
         if (!"http".equals(scheme) && !"https".equals(scheme)) {
             return ALLOW;
         }
-        ContentSecurityPolicy csp = ContentSecurityPolicy.parse(response.getHeaders("Content-Security-Policy"), url);
+        ContentSecurityPolicy csp = ContentSecurityPolicy.parse(response.getHeaders("Content-Security-Policy"),
+                response.getHeaders("Content-Security-Policy-Report-Only"), url);
         // 강제 frame-ancestors는 X-Frame-Options보다 우선한다. Report-Only는 강제 정책에 포함하지 않는다.
         if (csp != null && csp.hasFrameAncestors()) {
-            return new FrameEmbeddingPolicy(null, csp, Options.ALLOW);
+            return new FrameEmbeddingPolicy(null, csp, url, Options.ALLOW);
         }
         Options xfo = legacyOptions(response.getHeaders("X-Frame-Options"));
-        return xfo == Options.ALLOW ? ALLOW : new FrameEmbeddingPolicy(Origin.of(url), null, xfo);
+        return csp == null && xfo == Options.ALLOW ? ALLOW : new FrameEmbeddingPolicy(Origin.of(url), csp, url, xfo);
     }
 
     /** Checks every active ancestor of a proposed nested document. An empty list describes a top-level navigation.
@@ -62,17 +67,29 @@ public final class FrameEmbeddingPolicy {
      * @param ancestors parent through top-level container origins / 부모부터 최상위까지의 컨테이너 오리진
      * @return true when the response may be installed / 응답을 설치할 수 있으면 true */
     public boolean permits(List<Origin> ancestors) {
+        return check(ancestors, null);
+    }
+
+    /** Checks whether embedding is permitted and offers violations to a response reporting listener.
+     * 삽입 허용 여부를 확인하고 응답의 보고 리스너에 위반을 전달한다.
+     * @param ancestors parent through top-level container origins / 부모부터 최상위까지의 컨테이너 오리진
+     * @param listener the response reporting listener, or null / 응답 보고 리스너 또는 null
+     * @return true when the response may be installed / 응답을 설치할 수 있으면 true */
+    public boolean check(List<Origin> ancestors, ContentSecurityPolicy.ViolationListener listener) {
         if (ancestors.isEmpty()) {
             return true;
         }
-        if (options == Options.DENY) {
+        // 보고 전용 CSP도 확인한 뒤 강제 CSP와 이전 헤더의 실제 허용 결과를 적용한다.
+        boolean cspAllows = contentSecurityPolicy == null || contentSecurityPolicy.checkFrameAncestors(ancestors, responseUrl, listener);
+        if (!cspAllows || options == Options.DENY) {
             return false;
         }
-        // 직접 부모에서 최상위까지 어느 조상이라도 검사에 실패하면 삽입을 거부한다.
-        for (Origin ancestor : ancestors) {
-            if (enforced != null && !enforced.permitsFrameAncestor(ancestor)
-                    || options == Options.SAME_ORIGIN && !destination.isSameOrigin(ancestor)) {
-                return false;
+        if (options == Options.SAME_ORIGIN) {
+            // 직접 부모에서 최상위까지 모두 응답 오리진과 같아야 한다.
+            for (Origin ancestor : ancestors) {
+                if (!destination.isSameOrigin(ancestor)) {
+                    return false;
+                }
             }
         }
         return true;
