@@ -21,6 +21,8 @@ public final class RtcHostTransport {
     private final IceCredentials credentials;
     /** Local SDP generator tied to the same candidate socket. / 같은 후보 소켓에 연결된 로컬 SDP 생성기. */
     private final RtcDataSdpWriter sdp;
+    /** Optional DTLS protection for the candidate socket. / 후보 소켓의 선택 DTLS 보호. */
+    private final RtcDtlsTransport security;
 
     /** Binds a local address and associates it with the fingerprint of the peer's DTLS identity. / 로컬 주소에 바인딩하고 피어 DTLS 식별자의 지문을 연결한다.
      * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
@@ -28,20 +30,56 @@ public final class RtcHostTransport {
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
      * @throws IOException if the candidate socket cannot be bound / 후보 소켓에 바인딩할 수 없으면 */
     public RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random) throws IOException {
-        credentials = IceCredentials.generate(random);
-        long sessionId = random.nextLong() & Long.MAX_VALUE;
-        String tlsId = IceCredentials.randomText(random, 24);
-        ice = new IceHostConnection(address, credentials);
+        this(address, fingerprint, random, null);
+    }
+
+    /** Opens a peer transport with a real signing identity from the optional TLS module. / 선택 TLS 모듈의 실제 서명 식별자로 피어 전송을 연다.
+     * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
+     * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
+     * @throws IOException when the optional module or candidate socket cannot be opened / 선택 모듈 또는 후보 소켓을 열 수 없을 때 */
+    public RtcHostTransport(InetAddress address, SecureRandom random) throws IOException {
+        this(address, null, random, new RtcDtlsTransport());
+    }
+
+    /** Creates the local candidate and its matching local SDP writer. / 로컬 후보와 대응하는 로컬 SDP 작성기를 만든다.
+     * @param address requested bound address / 요청한 바인딩 주소
+     * @param fingerprint explicit fingerprint, used when no security context is attached / 보안 문맥을 연결하지 않을 때 쓸 명시 지문
+     * @param random secure random source / 안전한 난수원
+     * @param security optional DTLS context / 선택 DTLS 문맥
+     * @throws IOException for socket or optional module initialization failure / 소켓 또는 선택 모듈 초기화 실패 시 */
+    private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security) throws IOException {
+        this.security = security;
+        IceHostConnection created = null;
         boolean initialized = false;
         try {
+            credentials = IceCredentials.generate(random);
+            long sessionId = random.nextLong() & Long.MAX_VALUE;
+            String tlsId = IceCredentials.randomText(random, 24);
+            created = new IceHostConnection(address, credentials);
+            ice = created;
+            byte[] actual = security == null ? fingerprint : security.fingerprint();
             sdp = new RtcDataSdpWriter(sessionId, credentials.getUsernameFragment(), credentials.getPassword(),
-                    fingerprint, tlsId, SCTP_PORT, RECEIVE_LIMIT, Collections.singletonList(ice.getLocalCandidate()), true);
+                    actual, tlsId, SCTP_PORT, RECEIVE_LIMIT, Collections.singletonList(ice.getLocalCandidate()), true);
+            if (security != null) {
+                ice.attach(security);
+            }
             initialized = true;
         } finally {
             if (!initialized) { // 설명 구성에 실패했을 때 앞에서 연 소켓을 남겨 두지 않는다.
-                ice.close();
+                if (created != null) {
+                    created.close();
+                }
+                if (security != null) {
+                    security.close();
+                }
             }
         }
+    }
+
+    /** Reports if the optional TLS dependency provides a DTLS endpoint. / 선택 TLS 의존성이 DTLS 끝점을 제공하는지 확인한다.
+     * @return true when an endpoint class can be loaded / 끝점 클래스를 불러올 수 있으면 true */
+    public static boolean isDtlsAvailable() {
+        return RtcDtlsTransport.isAvailable();
     }
 
     /** Returns the writer that advertises this transport's own UDP candidate. / 이 전송의 UDP 후보를 알리는 작성기를 반환한다.
@@ -86,6 +124,10 @@ public final class RtcHostTransport {
             return false;
         }
         IceCredentials peer = new IceCredentials(remoteData.getUsernameFragment(), remoteData.getPassword());
+        if (security != null) {
+            boolean active = localOffer ? "passive".equals(remoteData.getSetup()) : "active".equals(localData.getSetup());
+            security.prepare(active, remoteData.getFingerprints());
+        }
         ice.start(peer, best.getEndpoint(), localOffer || !remote.getSdp().getSession().getAttributes("ice-lite").isEmpty());
         return true;
     }
@@ -106,6 +148,32 @@ public final class RtcHostTransport {
      * @return selected remote address or null / 선택한 원격 주소 또는 null */
     public InetSocketAddress getSelectedAddress() {
         return ice.getSelectedAddress();
+    }
+
+    /** Returns the security association state independently of ICE checks. / ICE 검사와는 별도로 보안 연결 상태를 반환한다.
+     * @return DTLS state or null when no security module is attached / DTLS 상태. 보안 모듈을 연결하지 않았으면 null */
+    public String getDtlsState() {
+        if (security == null) {
+            return null;
+        }
+        return ice.getState() == IceHostConnection.State.CLOSED ? "closed" : security.state();
+    }
+
+    /** Sends one application packet through the authenticated selected path. / 인증된 선택 경로로 응용 패킷 하나를 보낸다.
+     * @param plaintext upper-layer packet / 상위 계층 패킷
+     * @throws IOException on encryption or socket failure / 암호화 또는 소켓 실패 시 */
+    public void sendApplication(byte[] plaintext) throws IOException {
+        if (security == null) {
+            throw new IllegalStateException("This ICE transport has no DTLS context");
+        }
+        ice.sendProtected(security.send(plaintext));
+    }
+
+    /** Returns newly authenticated application payloads from the peer. / 피어에서 새로 인증한 응용 페이로드를 반환한다.
+     * @return batches of complete plaintext payloads / 완전한 평문 페이로드 묶음
+     * @throws IOException on provider communication failure / 공급자 연결에 실패했을 때 */
+    public byte[][] drainApplication() throws IOException {
+        return security == null ? new byte[0][] : security.drain();
     }
 
     /** Releases the peer generation's socket. / 피어 세대의 소켓을 해제한다. */

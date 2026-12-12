@@ -7,6 +7,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage;
 
@@ -55,6 +56,8 @@ public final class IceHostConnection {
     private volatile State state = State.NEW;
     /** Remote address of the selected host pair, guarded by this object. / 이 객체가 보호하는 선택된 호스트 쌍의 원격 주소. */
     private InetSocketAddress selected;
+    /** Optional security context, assigned before the receive thread starts. / 수신 스레드 시작 전에 지정하는 선택 보안 문맥. */
+    private RtcDtlsTransport security;
 
     /** Binds a socket to the selected local numeric interface and a system-assigned port. / 선택한 로컬 숫자 인터페이스와 시스템 배정 포트에 소켓을 바인딩한다.
      * @param address local unicast IP address / 로컬 유니캐스트 IP 주소
@@ -104,6 +107,25 @@ public final class IceHostConnection {
         return selected;
     }
 
+    /** Attaches the peer's optional DTLS context before ICE starts. / ICE 시작 전에 피어의 선택 DTLS 문맥을 연결한다.
+     * @param security initialized peer security context / 초기화한 피어 보안 문맥 */
+    synchronized void attach(RtcDtlsTransport security) {
+        if (state != State.NEW || this.security != null) {
+            throw new IllegalStateException("DTLS must be attached once before using ICE");
+        }
+        this.security = security;
+    }
+
+    /** Sends a protected packet over the nominated tuple. / 지명한 주소 쌍으로 보호 패킷을 보낸다.
+     * @param wire encoded protected bytes / 인코딩한 보호 바이트
+     * @throws IOException if the selected path is unavailable / 선택 경로를 사용할 수 없으면 */
+    synchronized void sendProtected(byte[] wire) throws IOException {
+        if (state != State.CONNECTED || selected == null || security == null) {
+            throw new IOException("No secure ICE route is selected");
+        }
+        socket.send(new DatagramPacket(wire, wire.length, selected));
+    }
+
     /** Starts checks against a signaled host candidate on a background thread. / 백그라운드 스레드에서 시그널링한 호스트 후보의 검사를 시작한다.
      * @param remote remote credentials / 원격 인증 정보
      * @param peer remote numeric host endpoint / 원격 숫자 호스트 끝점
@@ -146,9 +168,22 @@ public final class IceHostConnection {
      * @param next failure or closure state / 실패 또는 종료 상태 */
     private synchronized void finish(State next) {
         if (state != State.CLOSED) {
-            selected = null;
-            socket.close();
-            state = next;
+            try {
+                if (security != null) {
+                    byte[][] last = security.close();
+                    if (selected != null) {
+                        for (byte[] wire : last) { // 선택 경로가 열려 있으면 보호 종료 통지를 보낸다.
+                            socket.send(new DatagramPacket(wire, wire.length, selected));
+                        }
+                    }
+                }
+            } catch (IOException e) {
+                // 종료 알림을 보내지 못해도 로컬 소켓은 반드시 닫는다.
+            } finally {
+                selected = null;
+                socket.close();
+                state = next;
+            }
         }
     }
 
@@ -203,6 +238,9 @@ public final class IceHostConnection {
                         retryAt = now + TimeUnit.MILLISECONDS.toNanos(rtoMs);
                         rtoMs = Math.min(MAX_RTO_MS, rtoMs * 2);
                     }
+                    if (state == State.CONNECTED && security != null) {
+                        sendAll(security.tick());
+                    }
                     datagram.setLength(DATAGRAM_CAPACITY);
                     try {
                         socket.receive(datagram);
@@ -224,6 +262,16 @@ public final class IceHostConnection {
          * @param packet source-checked datagram / 출발지를 확인한 데이터그램
          * @throws IOException if the owned socket fails / 소유한 소켓 오류 시 */
         private void handle(DatagramPacket packet) throws IOException {
+            if (packet.getLength() > 0 && security != null) {
+                int first = packet.getData()[packet.getOffset()] & 0xff;
+                if (first >= 20 && first <= 63) { // RFC 7983의 DTLS 범위는 STUN Binding 검사와 분리한다.
+                    if (state == State.CONNECTED) {
+                        byte[] wire = Arrays.copyOfRange(packet.getData(), packet.getOffset(), packet.getOffset() + packet.getLength());
+                        sendAll(security.receive(wire));
+                    }
+                    return;
+                }
+            }
             StunMessage message;
             try {
                 message = StunMessage.parse(packet.getData(), packet.getOffset(), packet.getLength());
@@ -271,8 +319,21 @@ public final class IceHostConnection {
          * @throws IOException if the receive mode cannot be switched / 수신 모드를 전환하지 못했을 때 */
         private void selectIfReady() throws IOException {
             if (validated && nominated && state == State.CHECKING) {
-                socket.setSoTimeout(0);
                 select(peer);
+                if (security == null) {
+                    socket.setSoTimeout(0);
+                } else if (state == State.CONNECTED) {
+                    sendAll(security.start(peer));
+                }
+            }
+        }
+
+        /** Sends a DTLS flight on the chosen candidate's existing socket. / 선택 후보의 기존 소켓에서 DTLS 묶음을 보낸다.
+         * @param packets DTLS record datagrams / DTLS 레코드 데이터그램
+         * @throws IOException if the socket cannot send the flight / 소켓이 묶음을 송신할 수 없으면 */
+        private void sendAll(byte[][] packets) throws IOException {
+            for (byte[] wire : packets) { // 각 레코드의 데이터그램 경계를 유지한다.
+                send(wire);
             }
         }
 

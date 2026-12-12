@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-c2-c3-c2 선택 ICE 소켓에 DTLS 인증·전송 연결 (2026-12-12) ===
+현재 작업 번호: P55-03-c2-c3-c2 및 P55-03-c3-a 완료.
+완료한 내용: SDP의 DTLS 역할·인증서 지문으로 ICE에서 선택한 기존 UDP 소켓을 보호한다. 상호 인증 뒤 데이터를 교환하고 지문 오류, 보호 종료와 소켓 해제를 확인했다.
+변경 파일: RtcDtlsTransport, RtcHostTransport, IceHostConnection, RtcSelectedDtlsTest, AGENTS.md, tls13/AGENTS.md와 이 문서.
+검증 결과: 선택 TLS 클래스를 포함한 Java 6u45의 DTLS-ICE 및 문서 시그널링 시험 9건 통과(build/p55-jre6/dtls-selected-ice.log), 변경 Java 4개 sourcecheck 통과. 선택 모듈 없이 시행하는 단독 브라우저 Maven 시험에서 선택 연동 2건의 건너뜀을 허용한다.
+미해결 사항: 독립 WebRTC 피어, SRTP 키·영상과 SCTP 데이터 채널을 연결한다.
+다음 작업 번호: P55-03-c3-b 및 P55-03-d.
+
 === P55-03-c2-c3-c1 DTLS UDP 어댑터와 독립 OpenSSL 연결 (2026-12-12) ===
 현재 작업 번호: P55-03-c2-c3-c1 완료.
 완료한 내용: DTLS 데이터그램 어댑터에 재전송 타이머와 만료, 인증한 응용 바이트 전달과 종료를 연결했다. 실제 루프백에서 독립 OpenSSL 클라이언트와 상호 인증 및 데이터를 교환했다.

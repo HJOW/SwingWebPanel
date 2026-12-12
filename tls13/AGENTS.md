@@ -5,6 +5,7 @@
 Java 6·7 에서 쓰는 TLS 1.3·1.2 클라이언트를 순수 Java 로 구현한 선택 모듈이다(저장소 루트 `AGENTS.md` 의 P32).
 제품 JAR(`swingwebpanel.jar` 등)에 들어가지 않으며, 엔진·브라우저 모듈과 서로 컴파일 의존성이 없다.
 기본 설계는 `docs/progress/tls13.md`, 하이브리드 키 교환과 TLS 1.3 서버 인증은 `docs/progress/tls-pq.md`에 있다. 작업 전에 관련 문서와 루트 `AGENTS.md`의 P32·P33을 읽는다.
+P55의 WebRTC용 DTLS 1.2 데이터그램 끝점도 이 모듈에 있다. 관련 설계와 지원 범위는 `docs/progress/webrtc.md`에서 추적한다.
 
 ## 규칙
 
@@ -25,6 +26,7 @@ Java 6·7 에서 쓰는 TLS 1.3·1.2 클라이언트를 순수 Java 로 구현�
 | `pom.xml` | 모듈 POM. 부모의 JDK 6 컴파일 설정을 쓴다. 산출물 `target/swingwebpanel-tls13.jar` |
 | `src/main/java/.../tls13/` | 공개 진입점: `Tls13SocketFactory`(`SSLSocketFactory`), `Tls13Config`(설정. 검증을 끄는 항목은 없다), `Tls13Exception`(실패의 종류 `Kind` 와 경보), `Tls13Failures`(리플렉션으로 부를 수 있는 실패 판정). `TlsSocket`·`TlsSession` 은 패키지 전용 JSSE 구현 |
 | `src/main/java/.../tls13/proto/` | 프로토콜(모듈 내부용. 공개 계약이 아니다): `RecordLayer`(두 버전의 레코드 보호), `HandshakeIo`(메시지 재조립과 전사), `ClientHello`, `ServerHello`, `ClientHandshake`(TLS 1.3·1.2 상태 기계), `Connection`(핸드셰이크 뒤의 읽기·쓰기·경보·KeyUpdate), `CipherSuite`, `Parameters`, `ByteReader`·`ByteWriter` |
+| `src/main/java/.../tls13/dtls/` | P55의 DTLS 1.2 레코드·재조립과 `DtlsDatagramEndpoint`. 선택 ICE 경로를 소유한 브라우저의 내부 어댑터가 후보 소켓·타이머를 연결한다. 상대 인증서를 SDP SHA-256 지문에 대조하고 ECDSA 키 소유 증명을 확인한다. |
 | `src/main/java/.../tls13/x509/` | 인증서: `Der`(엄격한 DER), `X509Cert`, `SubjectKey`, `SignatureAlgorithm`, `NameConstraints`, `HostNames`, `TrustRoot`, `TrustStore`, `PathValidator`, `X509Exception`(거부 이유) |
 | `src/main/resources/.../x509/mozilla-roots.txt` | 내장 루트 목록. `tools/cabundle` 이 CCADB 보고서로 만든다. **손으로 고치지 않는다. 자동 갱신도 없다** |
 | `src/main/resources/META-INF/LICENSE-ccadb.txt` | 루트 목록의 출처 고지와 CDLA-Permissive-2.0 문구. JAR 에 함께 들어가야 한다 |

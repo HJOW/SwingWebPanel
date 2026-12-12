@@ -166,3 +166,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-c2-c3-c1 DTLS 데이터그램 어댑터와 재전송 시계
 
 `DtlsDatagramEndpoint`는 네트워크 소유자가 전달한 단조 시각에서 1초부터 늘어나는 재전송 간격과 핸드셰이크 만료를 적용한다. 레코드 출력과 인증한 응용 페이로드를 별도로 전달하고 종료 경보를 생성한다. 실제 루프백 소켓 두 개로 상호 인증·응용 데이터·닫힘을 검증했다. Java 6u45의 DTLS 집중 시험 6건과 OpenSSL 3.2.3 상호 운용이 통과했다.
+
+## P55-03-c2-c3-c2 선택 ICE 소켓의 DTLS
+
+브라우저의 `RtcDtlsTransport`는 선택 TLS 모듈을 실행 중에 불러온다. 브라우저 POM에서 선택 TLS 모듈에 대한 의존성을 추가하지 않았다. `RtcHostTransport`는 SDP의 역할과 SHA-256 지문으로 ICE가 검증한 같은 UDP 소켓에서 DTLS를 시작한다. Java 6u45에서 두 선택 경로의 인증된 양방향 데이터그램과 종료, SDP 지문 불일치의 실패를 확인했다. 선택 모듈을 클래스패스에 지정하여 `RtcSelectedDtlsTest`를 실행한다. 브라우저 모듈 단독 Maven 시험의 이 두 사례는 모듈을 제공하지 않으면 건너뛴다. [UDP 다중화 RFC 7983](https://www.rfc-editor.org/rfc/rfc7983)
