@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P44-03 및 P45-03 폼과 DOM 전체 검증 (2026-12-12) ===
+현재 작업 번호: P44·P45 완료.
+완료한 내용: RadioNodeList의 상속·입양·명시적 값, MutationRecord의 정적 NodeList, 같은 문서에서 분리된 하위 트리의 임시 관찰을 전체 회귀에 포함했다.
+변경 파일: AGENTS.md, FEATURE_MATRIX.md 및 이 문서.
+검증 결과: d0222096 제품 코드의 Java 6u45 Maven 전체 회귀 5,435건 통과, 실패·건너뜀 0건(build/p45-full.log). 최초 개별 실행에서 지연된 PageRuntimeIntegrationTest도 전체 회귀에서 통과했다.
+미해결 사항: 관찰 통지와 Promise의 상대적 마이크로태스크 순서, 문서 간 임시 관찰은 기능 표 DOM-10에 기록했다. P46~P48·P49-01 제품의 전체 회귀는 별도로 진행 중이다.
+다음 작업 번호: P46-02·P47-02·P48-02 결과 확인 및 독립 작업 P49-02.
+
 === P49-01 HTMLCollection의 첫 ID 또는 이름 일치 (2026-12-12) ===
 현재 작업 번호: P49-01 완료.
 완료한 내용: HTMLCollection은 컬렉션 순서에서 ID 또는 HTML name이 맞는 첫 요소를 반환한다. HTMLOptionsCollection도 같은 구현을 사용한다.
@@ -4803,6 +4811,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P44-03 및 P45-03 전체 Java 6 검증
+
+`d0222096`의 제품 코드에 대해 `SWP_TLS_SERVER_JAVA_HOME`, `SWP_OPUS_VECTORS`, `SWP_OPUS_VECTORS_8251`을 지정한 `mvn -B -o verify`가 성공했다. JRE 6u45에서 5,435건을 통과했고 실패·건너뜀은 0건이었다. 전체 실행은 `build/p45-full.log`에 있다.
 
 ### 2026-12-12 · P42-03 및 P43-03 전체 Java 6 검증
 
