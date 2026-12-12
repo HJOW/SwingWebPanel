@@ -134,7 +134,7 @@ final class PdfRecovery {
             }
             long data = lexer.position();
             try {
-                exact = PdfFile.readStream(value, value.entries().get("Length"), lexer, input.length());
+                exact = PdfFile.readStream(value, value.entries().get("Length"), lexer, input.length(), reference);
             } catch (PdfException e) {
                 if (!e.allowsIndexRecovery()) {
                     throw e;

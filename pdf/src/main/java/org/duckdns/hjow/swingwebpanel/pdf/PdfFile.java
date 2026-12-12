@@ -21,16 +21,20 @@ final class PdfFile implements Closeable {
         final long streamOffset;
         /** Stream size declared by Length. / Length가 지정한 스트림 크기. */
         final int streamLength;
+        /** Indirect object identity, used for the object's decryption key. / 객체의 복호화 키에 사용하는 간접 객체 식별자. */
+        final PdfObject.Reference reference;
 
         /** Associates a direct value with its optional stream. / 직접 값과 선택적인 스트림을 연결한다.
          * @param value parsed value / 해석한 값
          * @param streamOffset first stream byte or -1 / 첫 스트림 바이트 또는 -1
          * @param streamLength number of stream bytes / 스트림 바이트 개수
+         * @param reference object identity or null during recovery / 객체 식별자 또는 복구 중이면 null
          */
-        Indirect(PdfObject value, long streamOffset, int streamLength) {
+        Indirect(PdfObject value, long streamOffset, int streamLength, PdfObject.Reference reference) {
             this.value = value;
             this.streamOffset = streamOffset;
             this.streamLength = streamLength;
+            this.reference = reference;
         }
     }
 
@@ -55,17 +59,26 @@ final class PdfFile implements Closeable {
     private final String version;
     /** Most recent entries and merged trailer. / 최신 교차 참조 항목과 병합한 트레일러. */
     private final PdfXref xref;
+    /** Reference of the plaintext encryption dictionary itself. / 암호화 사전 자체의 평문 참조. */
+    private final PdfObject.Reference encryptionReference;
+    /** Authenticated decryption state, or null for unencrypted input. / 암호 확인을 마친 복호화 상태 또는 암호화하지 않은 입력이면 null. */
+    private final PdfSecurity security;
     /** Most recently decoded object stream, bounded to one entry per document. / 문서마다 하나만 보존하는 마지막 객체 스트림. */
     private PdfObjectStream recentObjectStream;
 
     /** Reads the header and cross-reference table. The caller has transferred ownership of the input. / 헤더와 교차 참조 표를 읽는다. 호출자는 입력의 소유권을 넘긴다.
      * @param input file or memory input / 파일 또는 메모리 입력
+     * @param password optional document password / 선택 문서 암호
      * @throws IOException on a malformed file, a processing limit or an input error / 파일 형식·처리 한도·입력 오류 시
      */
-    private PdfFile(PdfInput input) throws IOException {
+    private PdfFile(PdfInput input, char[] password) throws IOException {
         this.input = input;
         this.version = readVersion(input);
         this.xref = readCrossReferences(input);
+        PdfObject encrypt = xref.trailer("Encrypt");
+        this.encryptionReference = encrypt != null && encrypt.type == PdfObject.Type.REFERENCE ? encrypt.reference() : null;
+        // 암호화 사전은 평문으로 읽어 처리기를 만들며, 그 뒤에 일반 객체를 복호화한다.
+        this.security = PdfCatalog.missing(encrypt) ? null : PdfSecurity.open(resolve(encrypt), xref.trailer("ID"), password);
     }
 
     /** Opens a random-access PDF file. / PDF 파일을 임의 접근으로 연다.
@@ -74,7 +87,17 @@ final class PdfFile implements Closeable {
      * @throws IOException if opening or parsing fails / 파일을 열거나 해석하지 못했을 때
      */
     static PdfFile open(File source) throws IOException {
-        return open(PdfInput.open(source));
+        return open(source, null);
+    }
+
+    /** Opens a file and authenticates it with an optional password. / 파일을 열고 선택 암호로 확인한다.
+     * @param source PDF file / PDF 파일
+     * @param password optional user or owner password / 선택 사용자 또는 소유자 암호
+     * @return loaded file / 불러온 파일
+     * @throws IOException on parsing, authentication or disk failure / 해석·암호 확인·디스크 오류 시
+     */
+    static PdfFile open(File source, char[] password) throws IOException {
+        return open(PdfInput.open(source), password);
     }
 
     /** Opens a PDF from caller-owned bytes that stay unchanged while the file is open. / 파일을 사용하는 동안 변경하지 않는 호출자의 PDF 바이트를 연다.
@@ -83,18 +106,29 @@ final class PdfFile implements Closeable {
      * @throws IOException if parsing fails / 해석에 실패했을 때
      */
     static PdfFile open(byte[] source) throws IOException {
-        return open(new PdfInput(source));
+        return open(source, null);
+    }
+
+    /** Opens caller-owned, unchanged PDF bytes with an optional password. / 호출자가 변경하지 않는 PDF 바이트를 선택 암호와 함께 연다.
+     * @param source complete PDF bytes / 전체 PDF 바이트
+     * @param password optional user or owner password / 선택 사용자 또는 소유자 암호
+     * @return loaded file structure / 불러온 파일 구조
+     * @throws IOException if parsing or authentication fails / 해석 또는 암호 확인 실패 시
+     */
+    static PdfFile open(byte[] source, char[] password) throws IOException {
+        return open(new PdfInput(source), password);
     }
 
     /** Opens the owned input, closing it if reading the file structure fails. / 소유권을 넘겨받은 입력을 열고 파일 구조를 읽지 못하면 닫는다.
      * @param input owned input / 소유한 입력
+     * @param password optional document password / 선택 문서 암호
      * @return loaded file structure / 불러온 파일 구조
      * @throws IOException if parsing or cleanup fails / 해석 또는 정리에 실패했을 때
      */
-    private static PdfFile open(PdfInput input) throws IOException {
+    private static PdfFile open(PdfInput input, char[] password) throws IOException {
         boolean opened = false;
         try {
-            PdfFile result = new PdfFile(input);
+            PdfFile result = new PdfFile(input, password);
             opened = true;
             return result;
         } finally {
@@ -236,7 +270,11 @@ final class PdfFile implements Closeable {
         }
         PdfObject filter = resolve(object.value.entries().get("Filter"), new HashSet<Integer>(visited));
         PdfObject parameters = resolve(object.value.entries().get("DecodeParms"), new HashSet<Integer>(visited));
-        return PdfFilters.decode(encodedStream(object), filter, parameters, maximumBytes);
+        byte[] encoded = encodedStream(object);
+        if (requiresDecryption(object)) {
+            security.decryptStream(encoded, object.reference);
+        }
+        return PdfFilters.decode(encoded, filter, parameters, maximumBytes);
     }
 
     /** Reads an indirect object with the current reference chain. / 현재 참조 연쇄를 이어 간접 객체를 읽는다.
@@ -258,9 +296,30 @@ final class PdfFile implements Closeable {
         }
         if (entry.streamIndex >= 0) {
             PdfObjectStream stream = objectStream((int) entry.offset, visited);
-            return new Indirect(stream.object(entry.streamIndex, reference.number), -1, 0);
+            // ObjStm의 바이트를 이미 복호화했으므로 그 안의 문자열은 다시 복호화하지 않는다.
+            return new Indirect(stream.object(entry.streamIndex, reference.number), -1, 0, reference);
         }
-        return readIndirect(input, entry.offset, reference, this, visited);
+        Indirect original = readIndirect(input, entry.offset, reference, this, visited);
+        if (!requiresDecryption(original)) {
+            return original;
+        }
+        return new Indirect(security.decryptStrings(original.value, reference), original.streamOffset, original.streamLength, reference);
+    }
+
+    /** Applies standard-security exclusions to a parsed indirect object. / 해석한 간접 객체에 표준 보안 처리의 평문 예외를 적용한다.
+     * @param object parsed indirect object / 해석한 간접 객체
+     * @return true when its strings or stream are encrypted / 문자열 또는 스트림이 암호화되었으면 true
+     */
+    private boolean requiresDecryption(Indirect object) {
+        if (security == null || object.reference == null) {
+            return false;
+        }
+        if (encryptionReference != null && object.reference.number == encryptionReference.number
+                && object.reference.generation == encryptionReference.generation) {
+            return false;
+        }
+        PdfObject type = object.value.type == PdfObject.Type.DICTIONARY ? object.value.entries().get("Type") : null;
+        return type == null || type.type != PdfObject.Type.NAME || !"XRef".equals(type.name());
     }
 
     /** Decodes the current containing object stream or reuses its immutable bytes. / 객체를 담은 현재 스트림을 풀거나 보관된 불변 바이트를 재사용한다.
@@ -319,7 +378,7 @@ final class PdfFile implements Closeable {
         PdfObject value = new PdfObjectReader(lexer).read();
         PdfLexer.Token delimiter = lexer.next();
         if (PdfXref.isWord(delimiter, "endobj")) {
-            return new Indirect(value, -1, 0);
+            return new Indirect(value, -1, 0, reference);
         }
         if (value.type != PdfObject.Type.DICTIONARY || !PdfXref.isWord(delimiter, "stream")) {
             throw PdfLexer.error("Expected PDF endobj or a dictionary stream", delimiter.offset);
@@ -328,7 +387,7 @@ final class PdfFile implements Closeable {
         if (file != null) {
             length = file.resolve(length, visited);
         }
-        return readStream(value, length, lexer, input.length());
+        return readStream(value, length, lexer, input.length(), reference);
     }
 
     /** Reads and validates the three tokens of an indirect object header. / 간접 객체 헤더의 토큰 세 개를 읽고 검증한다.
@@ -351,10 +410,12 @@ final class PdfFile implements Closeable {
      * @param length resolved length value / 해석한 길이 값
      * @param lexer positioned after the stream keyword / stream 키워드 뒤의 렉서
      * @param fileLength full source size / 전체 입력 크기
+     * @param reference object identity or null during repair / 객체 식별자 또는 복구 중이면 null
      * @return indirect stream descriptor / 간접 스트림 정보
      * @throws IOException on missing length, invalid delimiters or input failure / 길이 누락·구분자·입력 오류 시
      */
-    static Indirect readStream(PdfObject value, PdfObject length, PdfLexer lexer, long fileLength) throws IOException {
+    static Indirect readStream(PdfObject value, PdfObject length, PdfLexer lexer, long fileLength, PdfObject.Reference reference)
+            throws IOException {
         int eol = lexer.read();
         if (eol == '\r' && lexer.peek() == '\n') {
             lexer.read();
@@ -385,7 +446,7 @@ final class PdfFile implements Closeable {
         if (end.offset != marker || !PdfXref.isWord(end, "endstream") || !PdfXref.isWord(lexer.next(), "endobj")) {
             throw PdfLexer.error("Expected PDF endstream and endobj after stream data", marker);
         }
-        return new Indirect(value, start, (int) size);
+        return new Indirect(value, start, (int) size, reference);
     }
 
     /** Resolves one chain, keeping all earlier targets for cycle detection. / 참조 연쇄를 따라가며 앞선 대상을 순환 검사에 사용한다.
@@ -408,6 +469,9 @@ final class PdfFile implements Closeable {
      */
     public synchronized void close() throws IOException {
         recentObjectStream = null;
+        if (security != null) {
+            security.close();
+        }
         input.close();
     }
 }
