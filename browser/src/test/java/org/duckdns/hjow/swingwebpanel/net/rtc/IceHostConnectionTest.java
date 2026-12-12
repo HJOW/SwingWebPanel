@@ -1,8 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc;
 
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection.State;
+import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Exercises actual loopback ICE transactions on two distinct sockets. / 별도 소켓 두 개에서 실제 ICE 루프백 트랜잭션을 시험한다. */
@@ -28,6 +33,103 @@ public final class IceHostConnectionTest {
         byte[] address = new byte[16];
         address[15] = 1;
         connected(InetAddress.getByAddress(address));
+    }
+
+    /** Discards one local check and verifies a retry preserves the transaction. / 로컬 검사 하나를 버리고 재시도에서 트랜잭션이 유지되는지 검증한다.
+     * @throws Exception on socket or wait failure / 소켓 또는 대기에 실패했을 때 */
+    public void testRetransmitsSameTransactionAfterDroppedRequest() throws Exception {
+        InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        IceHostConnection connection = new IceHostConnection(loopback, LEFT);
+        try {
+            DatagramSocket peer = new DatagramSocket(new InetSocketAddress(loopback, 0));
+            try {
+                peer.setSoTimeout(3000);
+                connection.start(RIGHT, (InetSocketAddress) peer.getLocalSocketAddress(), true);
+                StunMessage first = receive(peer);
+                StunMessage repeat = receive(peer);
+                Check.isTrue(Arrays.equals(first.getEncoded(), repeat.getEncoded()), "retransmitted bytes and transaction ID unchanged");
+                IceBinding.Request regular = IceBinding.readRequest(repeat, RIGHT, LEFT);
+                Check.isFalse(regular.isNominated(), "ordinary check before nomination");
+                reply(peer, regular, connection.getLocalAddress());
+                StunMessage nominated = receive(peer);
+                Check.isFalse(Arrays.equals(first.getTransactionId(), nominated.getTransactionId()), "nomination gets a separate transaction");
+                Check.equal(State.CHECKING, connection.getState(), "waits for the nomination response");
+                IceBinding.Request useCandidate = IceBinding.readRequest(nominated, RIGHT, LEFT);
+                Check.isTrue(useCandidate.isNominated(), "controlling agent nominates after ordinary success");
+                reply(peer, useCandidate, connection.getLocalAddress());
+                await(connection, State.CONNECTED, 3000);
+                Check.equal(peer.getLocalSocketAddress(), connection.getSelectedAddress(), "successful after a lost check");
+            } finally {
+                peer.close();
+            }
+        } finally {
+            connection.close();
+        }
+    }
+
+    /** Confirms a nonresponding candidate fails and the locally chosen port is released. / 응답하지 않는 후보가 실패하고 로컬 배정 포트가 해제되는지 확인한다.
+     * @throws Exception on socket or wait failure / 소켓 또는 대기에 실패했을 때 */
+    public void testTimeoutAndRelease() throws Exception {
+        silentCandidate(false);
+    }
+
+    /** Confirms explicit close wins over in-flight work and releases its port. / 명시적 닫힘이 진행 중인 작업보다 우선하며 포트를 해제하는지 확인한다.
+     * @throws Exception on socket or wait failure / 소켓 또는 대기에 실패했을 때 */
+    public void testCloseDuringCheckReleasesSocket() throws Exception {
+        silentCandidate(true);
+    }
+
+    /** Receives one check from a socket on the loopback test link. / 루프백 시험 링크의 소켓에서 연결 검사 하나를 수신한다.
+     * @param peer test responder / 시험 응답자
+     * @return parsed STUN message / 해석한 STUN 메시지
+     * @throws Exception on a read failure / 읽기에 실패했을 때 */
+    private static StunMessage receive(DatagramSocket peer) throws Exception {
+        byte[] buffer = new byte[256];
+        DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
+        peer.receive(packet);
+        return StunMessage.parse(buffer, packet.getOffset(), packet.getLength());
+    }
+
+    /** Replies to one authenticated local test check. / 인증한 로컬 시험 검사 하나에 응답한다.
+     * @param peer loopback responder / 루프백 응답자
+     * @param request authenticated request / 인증한 요청
+     * @param endpoint local requester / 로컬 요청자
+     * @throws Exception on a send failure / 송신에 실패했을 때 */
+    private static void reply(DatagramSocket peer, IceBinding.Request request, InetSocketAddress endpoint) throws Exception {
+        byte[] bytes = IceBinding.success(request, RIGHT, endpoint);
+        peer.send(new DatagramPacket(bytes, bytes.length, endpoint));
+    }
+
+    /** Keeps a real local peer silent to distinguish timeout from explicit closure. / 실제 로컬 피어의 응답을 보류해 시간 초과와 명시적 종료를 구분한다.
+     * @param close whether to close before the deadline / 마감 전에 닫을지 여부
+     * @throws Exception on socket or wait failure / 소켓 또는 대기에 실패했을 때 */
+    private static void silentCandidate(boolean close) throws Exception {
+        InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        IceHostConnection connection = new IceHostConnection(loopback, LEFT, 900);
+        try {
+            DatagramSocket peer = new DatagramSocket(new InetSocketAddress(loopback, 0));
+            try {
+                peer.setSoTimeout(3000);
+                InetSocketAddress local = connection.getLocalAddress();
+                connection.start(RIGHT, (InetSocketAddress) peer.getLocalSocketAddress(), false);
+                receive(peer);
+                if (close) { // 응답하지 않은 연결 검사 진행 중에 명시적으로 닫는다.
+                    connection.close();
+                }
+                await(connection, close ? State.CLOSED : State.FAILED, 3000);
+                Check.equal(null, connection.getSelectedAddress(), "candidate was never nominated");
+                DatagramSocket rebound = new DatagramSocket(local);
+                try {
+                    Check.equal(local.getPort(), rebound.getLocalPort(), "owned socket was released");
+                } finally {
+                    rebound.close();
+                }
+            } finally {
+                peer.close();
+            }
+        } finally {
+            connection.close();
+        }
     }
 
     /** Exchanges ordinary and nomination checks over a given loopback address. / 주어진 루프백 주소에서 일반 검사와 지명 검사를 교환한다.
