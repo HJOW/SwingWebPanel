@@ -139,8 +139,17 @@ public final class RtcHostTransport {
      * @param next next remote offer / 다음 원격 제안
      * @return whether both ICE credentials identify a new generation / ICE 인증 정보 두 개가 새 세대를 나타내는지 여부 */
     public boolean requestsRestart(Description old, Description next) {
+        return requestsRestart(old, next == null ? null : next.getSdp(), next != null && next.getType() == Type.OFFER);
+    }
+
+    /** Validates an incoming offer before committing it to the signaling state. / 수신 제안을 시그널링 상태로 확정하기 전에 검증한다.
+     * @param old prior finalized description / 이전 확정 설명
+     * @param next parsed remote SDP / 해석한 원격 SDP
+     * @param offer whether the new SDP is an offer / 새 SDP가 제안인지 여부
+     * @return whether the changed credentials identify a restart / 바뀐 인증 정보가 재시작을 나타내는지 여부 */
+    public boolean requestsRestart(Description old, SdpDescription next, boolean offer) {
         RtcSdpTransport before = routeParameters(old);
-        RtcSdpTransport after = routeParameters(next);
+        RtcSdpTransport after = routeParameters(next, offer);
         if (before == null || after == null || !before.mid.equals(after.mid)) {
             return false;
         }
@@ -156,11 +165,17 @@ public final class RtcHostTransport {
      * @param description input SDP description or null / 입력 SDP 설명 또는 null
      * @return corresponding route or null / 대응하는 전송 속성 또는 null */
     private RtcSdpTransport routeParameters(Description description) {
-        if (description == null) {
+        return description == null ? null : routeParameters(description.getSdp(), description.getType() == Type.OFFER);
+    }
+
+    /** Reads the applicable media transport from an SDP that is being validated. / 검증하는 SDP에서 해당 미디어의 전송 설명을 읽는다.
+     * @param session parsed SDP or null / 해석한 SDP 또는 null
+     * @param offer whether the given SDP is an offer / SDP가 제안인지 여부
+     * @return corresponding route or null / 대응하는 전송 속성 또는 null */
+    private RtcSdpTransport routeParameters(SdpDescription session, boolean offer) {
+        if (session == null) {
             return null;
         }
-        SdpDescription session = description.getSdp();
-        boolean offer = description.getType() == Type.OFFER;
         String selectedMid = videoMid;
         if (selectedMid == null) {
             RtcDataSdp dataSection = RtcDataSdp.read(session, offer);

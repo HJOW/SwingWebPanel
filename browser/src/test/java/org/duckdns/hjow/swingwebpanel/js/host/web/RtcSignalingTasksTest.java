@@ -11,6 +11,7 @@ import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcDataSdpWriter;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcDataSdp;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.State;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
@@ -272,6 +273,65 @@ public final class RtcSignalingTasksTest {
         } finally {
             left.close();
         }
+    }
+
+    /** Rolls back a pending restart and later retires the previous selected ports. / 대기 재시작을 롤백하고 이후 이전 선택 포트를 해제한다.
+     * @throws Exception if negotiation or port release fails / 협상 또는 포트 해제 실패 시 */
+    public void testRestartOwnershipAndRollback() throws Exception {
+        InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport left = new RtcHostTransport(loopback, new byte[32], random);
+        RtcHostTransport right = new RtcHostTransport(loopback, new byte[32], random);
+        PeerFixture a = new PeerFixture(left);
+        PeerFixture b = new PeerFixture(right);
+        try {
+            exchange(a, b);
+            awaitConnected(left);
+            awaitConnected(right);
+            a.tasks.requestIceRestart();
+            a.submit("draft", false, Type.OFFER, "");
+            a.web.run();
+            RtcDataSdp pending = RtcDataSdp.read(a.tasks.pendingDescription(false).getSdp(), true);
+            Check.isFalse(left.getLocalAddress().equals(pending.getCandidates().get(0).getEndpoint()),
+                    "an unconfirmed restart has a fresh port");
+            a.submit("rollback", false, Type.ROLLBACK, "");
+            a.web.run();
+            Check.isTrue(a.tasks.wantsIceRestart(), "persistent restart request survives rollback");
+            DatagramSocket freed = new DatagramSocket(pending.getCandidates().get(0).getEndpoint());
+            freed.close();
+            Check.equal(left, a.tasks.applicationTransport(), "previous route survives rollback");
+            exchange(a, b);
+            RtcHostTransport newLeft = a.tasks.getTransport();
+            RtcHostTransport newRight = b.tasks.getTransport();
+            Check.isTrue(newLeft != left && newRight != right, "both offerer and answerer use fresh generations");
+            Check.equal(left, a.tasks.applicationTransport(), "old route stays available before activation");
+            Check.equal(right, b.tasks.applicationTransport(), "answerer's old route also remains active");
+            awaitConnected(newLeft);
+            awaitConnected(newRight);
+            a.tasks.refreshTransport();
+            b.tasks.refreshTransport();
+            Check.equal(newRight.getLocalAddress(), newLeft.getSelectedAddress(), "new candidate pair selected");
+            Check.equal(newLeft, a.tasks.applicationTransport(), "activated route replaces prior route");
+            Check.isFalse(a.tasks.wantsIceRestart(), "committed replacement clears restart request");
+            assertPortReleased(left);
+            assertPortReleased(right);
+        } finally {
+            a.web.scripts.dispose();
+            b.web.scripts.dispose();
+        }
+    }
+
+    /** Applies one generated offer-answer exchange on two independent document queues. / 독립 문서 큐 두 개에서 생성한 제안과 응답을 한 번 적용한다.
+     * @param a offerer's document / 제안자의 문서
+     * @param b answerer's document / 응답자의 문서 */
+    private static void exchange(PeerFixture a, PeerFixture b) {
+        a.submit("localDraft", false, Type.OFFER, "");
+        a.web.run();
+        b.submit("remoteDraft", true, Type.OFFER, a.tasks.pendingDescription(false).getSdp().getText());
+        b.submit("answerDraft", false, Type.ANSWER, "");
+        b.web.run();
+        a.submit("remoteFinal", true, Type.ANSWER, b.tasks.currentDescription(false).getSdp().getText());
+        a.web.run();
     }
 
     /** Captures the promise's generated SDP from the actual document. / 실제 문서 프라미스가 생성한 SDP를 확보한다.

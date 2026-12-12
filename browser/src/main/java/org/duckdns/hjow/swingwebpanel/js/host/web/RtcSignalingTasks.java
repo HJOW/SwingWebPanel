@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.concurrent.RejectedExecutionException;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
@@ -12,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomExceptionObjects;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
+import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcDataSdpWriter;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession;
@@ -47,6 +49,8 @@ final class RtcSignalingTasks {
         final Type type;
         /** Original SDP text. / 원본 SDP 텍스트. */
         final String sdp;
+        /** Whether this offer requests an ICE restart. / 이 제안이 ICE 재시작을 요청하는지 여부. */
+        final boolean restartIce;
         /** Promise for the result of the operation. / 작업 결과의 프라미스. */
         final Promises.Deferred deferred;
 
@@ -54,11 +58,13 @@ final class RtcSignalingTasks {
          * @param action what the operation does / 작업 내용
          * @param type description type / 설명 유형
          * @param sdp captured content / 확보한 내용
+         * @param restartIce whether the offer requests an ICE restart / 제안이 ICE 재시작을 요청하는지 여부
          * @param deferred pending completion / 대기 중인 완료 정보 */
-        Operation(Action action, Type type, String sdp, Promises.Deferred deferred) {
+        Operation(Action action, Type type, String sdp, boolean restartIce, Promises.Deferred deferred) {
             this.action = action;
             this.type = type;
             this.sdp = sdp;
+            this.restartIce = restartIce;
             this.deferred = deferred;
         }
     }
@@ -70,7 +76,21 @@ final class RtcSignalingTasks {
     /** Writer for this peer's local transport description. / 피어의 로컬 전송 설명 작성기. */
     private final RtcDataSdpWriter writer;
     /** The actual host transport, if the peer owns one. / 피어가 소유한 실제 호스트 전송. */
-    private final RtcHostTransport transport;
+    private RtcHostTransport transport;
+    /** Tentative fresh generation created for an unconfirmed restart. / 확정 전 재시작에 사용하는 임시 새 세대. */
+    private RtcHostTransport proposal;
+    /** Prior authenticated route retained until the fresh generation connects. / 새 세대가 연결될 때까지 유지하는 이전 인증 경로. */
+    private RtcHostTransport retiring;
+    /** Transport that generated the last local offer. / 최근 로컬 제안을 생성한 전송. */
+    private RtcHostTransport offerGeneration;
+    /** Transport used by the applied pending local offer. / 적용한 대기 로컬 제안이 사용하는 전송. */
+    private RtcHostTransport pendingOfferGeneration;
+    /** Transport that generated the latest answer. / 최근 응답을 생성한 전송. */
+    private RtcHostTransport answerGeneration;
+    /** Restart request surviving rollback until a fresh local description is accepted. / 새 로컬 설명이 수락되기까지 롤백을 넘어 유지하는 재시작 요청. */
+    private boolean restartRequested;
+    /** Whether the newly committed generation still needs to deliver its media track. / 새로 확정한 세대가 아직 미디어 트랙을 전달해야 하는지 여부. */
+    private boolean waitingForReplacement;
     /** Applied session state, confined to the document's tasks. / 문서 작업에서만 변경하는 세션 상태. */
     private final RtcSignalingSession session;
     /** Optional owner interested in the negotiated video stream. / 협상 영상 스트림을 받는 선택 소유자. */
@@ -139,6 +159,46 @@ final class RtcSignalingTasks {
         return session.getState();
     }
 
+    /** Returns the transport associated with the latest finalized descriptions. / 최근 확정 설명과 연결된 전송을 반환한다.
+     * @return current or connecting transport / 현재 연결되었거나 연결 중인 전송 */
+    RtcHostTransport getTransport() {
+        return transport;
+    }
+
+    /** Returns the usable document route while a replacement connects. / 대체 세대가 연결되는 동안 문서가 이용할 수 있는 경로를 반환한다.
+     * @return existing or newly authenticated route / 기존 경로 또는 새로 인증한 경로 */
+    RtcHostTransport applicationTransport() {
+        return retiring == null ? transport : retiring;
+    }
+
+    /** Remembers a WebRTC restart request until a fresh generation is committed. / 새 세대가 확정될 때까지 WebRTC 재시작 요청을 보관한다. */
+    void requestIceRestart() {
+        restartRequested = true;
+        lastOffer = null;
+    }
+
+    /** Reports whether a persistent new offer is needed. / 계속 유지할 새 제안이 필요한지 알려 준다.
+     * @return true while restartIce is pending / restartIce가 대기 중이면 true */
+    boolean wantsIceRestart() {
+        return restartRequested;
+    }
+
+    /** Publishes a fresh negotiated route after authentication and retires the old route. / 인증 후 새 협상 경로를 게시하고 이전 경로를 해제한다. */
+    void refreshTransport() {
+        if (!waitingForReplacement || transport == null) {
+            return;
+        }
+        if (connected(transport)) {
+            waitingForReplacement = false;
+            releaseRetiring();
+            publishVideo();
+        } else if (transport.getIceState() == IceHostConnection.State.FAILED || transport.getIceState() == IceHostConnection.State.CLOSED
+                || "failed".equals(transport.getDtlsState()) || "closed".equals(transport.getDtlsState())) {
+            waitingForReplacement = false;
+            releaseRetiring();
+        }
+    }
+
     /** Configures the document-side video track callback. / 문서 쪽 영상 트랙 콜백을 지정한다.
      * @param receiver callback consuming negotiated video / 협상 영상을 소비하는 콜백 */
     void setVideoReceiver(VideoReceiver receiver) {
@@ -187,7 +247,15 @@ final class RtcSignalingTasks {
      * @param type offer or answer / 제안 또는 응답
      * @return promise for the new description dictionary / 새 설명 사전의 프라미스 */
     JsObject createDescription(Type type) {
-        return enqueue(Action.CREATE, type, "");
+        return createDescription(type, false);
+    }
+
+    /** Queues generation with an optional per-offer ICE restart. / 제안별 ICE 재시작 옵션과 함께 설명 생성을 예약한다.
+     * @param type offer or answer / 제안 또는 응답
+     * @param restartIce whether this offer requests fresh credentials / 제안에서 새 인증 정보를 요청하는지 여부
+     * @return promise for the new description / 새 설명의 프라미스 */
+    JsObject createDescription(Type type, boolean restartIce) {
+        return enqueue(Action.CREATE, type, "", restartIce);
     }
 
     /** Enqueues a previously captured description from a page task. / 페이지 작업에서 미리 확보한 설명을 대기열에 추가한다.
@@ -196,20 +264,21 @@ final class RtcSignalingTasks {
      * @param sdp captured SDP text or empty string for local generation / 확보한 SDP 텍스트. 로컬 생성은 빈 문자열
      * @return promise for the description operation / 설명 작업의 프라미스 */
     JsObject setDescription(boolean remote, Type type, String sdp) {
-        return enqueue(remote ? Action.SET_REMOTE : Action.SET_LOCAL, type, sdp);
+        return enqueue(remote ? Action.SET_REMOTE : Action.SET_LOCAL, type, sdp, false);
     }
 
     /** Appends a single operation and wakes the document queue when necessary. / 작업 하나를 추가하고 필요하면 문서 큐를 깨운다.
      * @param action operation kind / 작업 종류
      * @param type description type / 설명 유형
      * @param sdp captured text / 확보한 텍스트
+     * @param restartIce optional per-offer restart / 선택 제안별 재시작
      * @return promise for the operation / 작업 프라미스 */
-    private JsObject enqueue(Action action, Type type, String sdp) {
+    private JsObject enqueue(Action action, Type type, String sdp, boolean restartIce) {
         if (getState() == State.CLOSED) { // 닫힌 피어로 새 작업을 받지 않는다.
             return Promises.rejected(page.getRealm(), error("InvalidStateError", "The peer is closed"));
         }
         Promises.Deferred deferred = Promises.create(page.getRealm());
-        operations.add(new Operation(action, type, sdp, deferred));
+        operations.add(new Operation(action, type, sdp, restartIce, deferred));
         if (operations.size() == 1) {
             schedule();
         }
@@ -220,6 +289,8 @@ final class RtcSignalingTasks {
     void close() {
         session.close();
         clearGenerated();
+        discardProposal();
+        releaseRetiring();
         operations.clear();
         if (transport != null) {
             page.releaseRtcTransport(transport);
@@ -267,15 +338,23 @@ final class RtcSignalingTasks {
         try {
             if (rollback) { // 원격 제안의 암시적 롤백은 별도 문서 단계로 관측되어야 한다.
                 session.setLocal(Type.ROLLBACK, "");
+                clearGenerated();
+                discardProposal();
             } else if (operation.action == Action.SET_REMOTE) {
+                if (operation.type == Type.OFFER && transport != null && session.getCurrentRemote() != null) {
+                    transport.requestsRestart(session.getCurrentRemote(), SdpDescription.parse(operation.sdp), true);
+                }
                 session.setRemote(operation.type, operation.sdp);
                 if (operation.type == Type.ANSWER) {
-                    finishNegotiation();
+                    finishNegotiation(pendingOfferGeneration);
+                } else if (operation.type == Type.OFFER || operation.type == Type.ROLLBACK) {
+                    clearGenerated();
+                    discardProposal();
                 }
             } else if (operation.action == Action.CREATE) {
                 JsObject description = page.getRealm().newObject();
                 description.createDataProperty("type", Js.str(operation.type.getValue()));
-                description.createDataProperty("sdp", Js.str(generate(operation.type)));
+                description.createDataProperty("sdp", Js.str(generate(operation.type, operation.restartIce)));
                 result = description;
             } else {
                 applyLocal(operation.type, operation.sdp);
@@ -313,20 +392,27 @@ final class RtcSignalingTasks {
 
     /** Generates a local offer or answer using the state at the head of the chain. / 체인 선두 시점의 상태로 로컬 제안 또는 응답을 생성한다.
      * @param type offer or answer, including the SDP for provisional answers / 제안 또는 응답. 잠정 응답의 SDP도 포함
+     * @param restartIce whether this offer requested fresh credentials / 제안이 새 인증 정보를 요청하는지 여부
      * @return local SDP text / 로컬 SDP 텍스트 */
-    private String generate(Type type) {
+    private String generate(Type type, boolean restartIce) {
         if (type == Type.OFFER) {
-            lastOffer = offerVideo && canReceiveVideo() ? transport.createVideoOffer(++version, false, true, true)
-                    : writer.createOffer(++version);
+            boolean restart = restartIce || restartRequested || (proposal != null && pendingOfferGeneration == proposal);
+            offerGeneration = transport != null && restart ? freshGeneration() : transport;
+            lastOffer = offerVideo && canReceiveVideo() ? offerGeneration.createVideoOffer(++version, false, true, true)
+                    : writerFor(offerGeneration).createOffer(++version);
             return lastOffer;
         }
         Description remoteOffer = session.getPendingRemote();
         if (remoteOffer == null || remoteOffer.getType() != Type.OFFER) { // 응답을 생성하려면 상대 제안이 대기 중이어야 한다.
             throw new IllegalStateException("There is no pending remote offer");
         }
+        answerGeneration = transport != null && transport.requestsRestart(session.getCurrentRemote(), remoteOffer)
+                ? freshGeneration() : transport;
+        // 재시작에서 유지하던 DTLS 역할은 새 답변에서도 가능한 경우 재사용한다.
+        boolean passive = answerGeneration != null && answerGeneration != transport && usePassiveDtls();
         lastAnswer = canReceiveVideo() && RtcHostTransport.offersVideo(remoteOffer.getSdp())
-                ? transport.createVideoAnswer(++version, remoteOffer.getSdp(), false, false, true)
-                : writer.createAnswer(++version, remoteOffer.getSdp(), false);
+                ? answerGeneration.createVideoAnswer(++version, remoteOffer.getSdp(), passive, false, true)
+                : writerFor(answerGeneration).createAnswer(++version, remoteOffer.getSdp(), passive);
         answeredOffer = remoteOffer;
         return lastAnswer;
     }
@@ -342,6 +428,8 @@ final class RtcSignalingTasks {
         }
         if (type == Type.ROLLBACK) {
             session.setLocal(type, "");
+            clearGenerated();
+            discardProposal();
             return;
         }
         String generated = type == Type.OFFER ? lastOffer : lastAnswer;
@@ -349,18 +437,45 @@ final class RtcSignalingTasks {
             throw new JsException(error("InvalidModificationError", "The local SDP differs from the last generated description"));
         }
         if (text.length() == 0 && (generated == null || (type != Type.OFFER && answeredOffer != session.getPendingRemote()))) {
-            generated = generate(type);
+            generated = generate(type, false);
         }
         session.setLocal(type, generated);
         if (type == Type.ANSWER) {
-            finishNegotiation();
+            finishNegotiation(answerGeneration);
+        } else if (type == Type.OFFER) {
+            pendingOfferGeneration = offerGeneration;
         }
     }
 
-    /** Starts a peer's owned transport only after the negotiated descriptions are final. / 협상 설명이 확정된 뒤에만 피어의 전송을 시작한다. */
-    private void finishNegotiation() {
+    /** Starts the selected transport only after the negotiated descriptions are final. / 협상 설명이 확정된 뒤에만 선택 전송을 시작한다.
+     * @param chosen transport negotiated by the completed offer or answer / 완료한 제안 또는 응답이 협상한 전송 */
+    private void finishNegotiation(RtcHostTransport chosen) {
         clearGenerated();
-        if (transport != null && transport.connect(session.getCurrentLocal(), session.getCurrentRemote()) && videoReceiver != null) {
+        if (chosen == null || !chosen.connect(session.getCurrentLocal(), session.getCurrentRemote())) {
+            discardProposal();
+            return;
+        }
+        if (chosen == proposal) {
+            RtcHostTransport previous = transport;
+            transport = chosen;
+            proposal = null;
+            restartRequested = false;
+            waitingForReplacement = true;
+            if (connected(previous)) {
+                releaseRetiring();
+                retiring = previous;
+            } else {
+                page.releaseRtcTransport(previous);
+            }
+            return;
+        }
+        discardProposal();
+        publishVideo();
+    }
+
+    /** Publishes the incoming track for the active transport. / 활성 전송의 수신 트랙을 게시한다. */
+    private void publishVideo() {
+        if (videoReceiver != null && transport != null) {
             MediaStreamApi.Stream stream = page.receiveRtcVideo(transport);
             if (stream != null) {
                 videoReceiver.received(stream);
@@ -368,11 +483,81 @@ final class RtcSignalingTasks {
         }
     }
 
+    /** Allocates a provisional fresh generation and registers it for disposal. / 임시 새 세대를 할당하고 문서 폐기에 등록한다.
+     * @return tentative generation / 임시 새 세대 */
+    private RtcHostTransport freshGeneration() {
+        if (proposal == null) {
+            try {
+                proposal = transport.newGeneration();
+                page.trackRtcTransport(proposal);
+            } catch (IOException unavailable) {
+                throw new JsException(error("OperationError", unavailable.getMessage()));
+            }
+        }
+        return proposal;
+    }
+
+    /** Closes an unaccepted generation. / 수락되지 않은 세대를 닫는다. */
+    private void discardProposal() {
+        if (proposal != null) {
+            page.releaseRtcTransport(proposal);
+            proposal = null;
+        }
+    }
+
+    /** Releases the replaced transport after switching routes or closing the peer. / 경로 전환 또는 피어 종료 후 대체된 전송을 해제한다. */
+    private void releaseRetiring() {
+        if (retiring != null) {
+            page.releaseRtcTransport(retiring);
+            retiring = null;
+        }
+    }
+
+    /** Returns whether a transport completed ICE and, when present, DTLS. / 전송이 ICE와 가능한 경우 DTLS를 완료했는지 반환한다.
+     * @param value transport to check / 확인할 전송
+     * @return true for an authenticated or plain nominated route / 인증했거나 평문으로 지명한 경로이면 true */
+    private static boolean connected(RtcHostTransport value) {
+        if (value == null || value.getIceState() != IceHostConnection.State.CONNECTED) {
+            return false;
+        }
+        String dtls = value.getDtlsState();
+        return dtls == null || "connected".equals(dtls);
+    }
+
+    /** Determines the previous local DTLS role from the finalized descriptions. / 확정 설명에서 이전 로컬 DTLS 역할을 알아낸다.
+     * @return true when the prior local side was passive / 이전 로컬 쪽이 수동이었으면 true */
+    private boolean usePassiveDtls() {
+        Description local = session.getCurrentLocal();
+        Description remote = session.getCurrentRemote();
+        if (local == null || remote == null) {
+            return false;
+        }
+        Description priorAnswer = local.getType() == Type.ANSWER ? local : remote;
+        boolean localAnswered = priorAnswer == local;
+        // 현재 구현에서 활성 경로는 한 미디어 섹션에 있고 setup 속성을 그 위치에 둘 수 있다.
+        for (SdpDescription.Media media : priorAnswer.getSdp().getMedia()) {
+            if (media.getPort() > 0 && !media.getAttributes("setup").isEmpty()) {
+                return media.getAttributes("setup").contains(localAnswered ? "passive" : "active");
+            }
+        }
+        return priorAnswer.getSdp().getSession().getAttributes("setup").contains(localAnswered ? "passive" : "active");
+    }
+
+    /** Gets a proposal's writer or the signaling-only test writer. / 제안의 작성기 또는 시그널링 전용 작성기를 반환한다.
+     * @param owner transport for the generated SDP / 생성 SDP의 전송
+     * @return corresponding writer / 대응 작성기 */
+    private RtcDataSdpWriter writerFor(RtcHostTransport owner) {
+        return owner == null ? writer : owner.getSdpWriter();
+    }
+
     /** Forgets generated descriptions after negotiation completes or the peer closes. / 협상 완료 또는 피어 닫힘 뒤 생성한 설명을 비운다. */
     private void clearGenerated() {
         lastOffer = null;
         lastAnswer = null;
         answeredOffer = null;
+        offerGeneration = null;
+        answerGeneration = null;
+        pendingOfferGeneration = null;
     }
 
     /** Creates an error belonging to the peer's document realm. / 피어가 속한 문서 렐름의 오류를 만든다.
