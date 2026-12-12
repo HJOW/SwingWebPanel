@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel;
 
+import java.awt.Component;
+import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -144,6 +146,9 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      * 확정된 페이지의 URL 변경을 알리는 속성 이름.
      */
     public static final String PROPERTY_PAGE = "page";
+
+    /** EDT property indicating whether the developer window is open. / 개발자 창이 열린 상태를 EDT에서 알리는 속성. */
+    public static final String PROPERTY_DEV_TOOLS_OPEN = "devToolsOpen";
 
     /** Origin of messages from the Java host. / Java 호스트에서 온 메시지의 오리진. */
     public static final String HOST_ORIGIN = "swingwebpanel://host";
@@ -412,6 +417,9 @@ public class SwingWebPanel extends JPanel implements Scrollable {
     /** Currently owned source dialog, accessed only on the EDT. / 현재 소유한 원문 보기 창. EDT에서만 접근한다. */
     private transient JDialog sourceWindow;
 
+    /** Owns the inspection window of this component. / 이 컴포넌트의 조사 창을 소유한다. */
+    private final transient DevToolsController devTools;
+
     /**
      * Last viewport width for which {@link #viewportWidthChanged(int)} was called.
      * <p>
@@ -544,6 +552,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         setBackground(java.awt.Color.WHITE);
         setFocusable(true);
         fetcher = createFetcher();
+        devTools = new DevToolsController(this, fetcher);
         PageLoader effective = loader == null ? createNetworkLoader() : loader;
         session = new BrowserSession(effective, new Observer(), cookies, org.duckdns.hjow.swingwebpanel.storage.LocalStorageManager.getInstance(),
                 seed == null ? null : seed.loop);
@@ -1306,6 +1315,9 @@ public class SwingWebPanel extends JPanel implements Scrollable {
          */
         public void progressChanged(int oldValue, int newValue) {
             if (!disposed) {
+                if (oldValue == 100 && newValue < 100) {
+                    devTools.navigationStarted();
+                }
                 firePropertyChange(PROPERTY_PROGRESS, Integer.valueOf(oldValue), Integer.valueOf(newValue));
             }
         }
@@ -2165,6 +2177,43 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         return new SourceWindow(owner, url, mimeType, source);
     }
 
+    /** Opens this component's modeless developer window on the EDT. / EDT에서 이 컴포넌트의 비모달 개발자 창을 연다.
+     * @throws IllegalStateException if this browser has been disposed / 이 브라우저가 폐기됐으면 */
+    public void openDevTools() {
+        checkAlive();
+        devTools.open();
+    }
+
+    /** Closes the developer window and discards its recording state. / 개발자 창을 닫고 기록 상태를 버린다. */
+    public void closeDevTools() {
+        devTools.close();
+    }
+
+    /** Checks whether the developer window is open. / 개발자 창이 열려 있는지 확인한다.
+     * @return last committed visibility, false after disposal / 마지막으로 확정한 표시 상태. 폐기 뒤에는 false */
+    public boolean isDevToolsOpen() {
+        return !disposed && devTools.isOpen();
+    }
+
+    /** Creates the developer window on the EDT. / EDT에서 개발자 창을 만든다.
+     * @param content Swing inspector content / Swing 조사 화면
+     * @return modeless dialog, or null to skip opening / 비모달 대화상자. 열지 않으려면 null */
+    protected JDialog createDevToolsWindow(Component content) {
+        Window owner = SwingUtilities.getWindowAncestor(this);
+        JDialog dialog = new JDialog(owner, "Developer Tools", Dialog.ModalityType.MODELESS);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.add(content);
+        dialog.setSize(800, 530);
+        dialog.setLocationRelativeTo(owner);
+        return dialog;
+    }
+
+    /** Publishes the developer window state on the EDT. / EDT에서 개발자 창 상태를 알린다.
+     * @param open whether the developer window opened / 개발자 창이 열렸는지 여부 */
+    void devToolsVisibilityChanged(boolean open) {
+        firePropertyChange(PROPERTY_DEV_TOOLS_OPEN, !open, open);
+    }
+
     /**
      * Shows content you already have. The page URL becomes "about:text" and the history gets a new entry.
      * Supported types: text/html, text/plain, text/markdown, application/xhtml+xml (parameters such as charset and letter case
@@ -2369,6 +2418,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      */
     public void clean() {
         checkAlive();
+        devTools.reset();
         webMessages.beginReset();
         try {
             input.reset();
@@ -2424,6 +2474,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
             disposed = true;
         }
         webMessages.close();
+        devTools.dispose();
         input.dispose();
         keyboard.dispose();
         finder.dispose();
