@@ -134,7 +134,7 @@ public final class PdfFiltersTest {
      * @return decoded object, or null for absent input / 해석한 객체 또는 입력이 없으면 null
      * @throws IOException if the input cannot be parsed / 입력을 해석할 수 없을 때
      */
-    private static PdfObject object(String text) throws IOException {
+    static PdfObject object(String text) throws IOException {
         if (text == null) {
             return null;
         }

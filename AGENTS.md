@@ -2379,10 +2379,12 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P61-03-a2. `PdfFile`, `PdfXref`에서 `startxref`, xref 표, 트레일러와 `Prev`를 읽고 간접 객체와 `Length`로 지정된 스트림 구간을 찾는다. 생성 PDF의 오프셋, 간접 길이, 두 개정의 교체·삭제·순환을 검증한다.
     - [x] P61-03-a3. `PdfXref`, `PdfObjectStream`에서 xref 스트림과 혼합 xref, 압축 객체와 `N`·`First`를 처리한다. Flate 경로(P61-03-b1)를 포함해 생성한 세 형식의 객체와 잘못된 인덱스·길이를 대조한다.
     - [x] P61-03-a4. `PdfCatalog`, `PdfTree`에서 카탈로그·페이지·이름·숫자 트리, 상속 리소스·쪽 영역·회전을 해석한다. 여러 단계의 정상·순환 트리에서 페이지 순서와 목적지를 JRE 6에서 검증한다.
-  - [ ] P61-03-b. 스트림 필터: Flate·LZW(예측기 포함), ASCIIHex, ASCII85, RunLength.
+  - [x] P61-03-b. 스트림 필터: Flate·LZW(예측기 포함), ASCIIHex, ASCII85, RunLength.
     - [x] P61-03-b1. `PdfFilters`에서 Flate·ASCIIHex·ASCII85·RunLength와 필터 배열을 처리한다. 정상 복합 필터, 잘린 입력, 해제 한도 초과를 각각 확인한다.
-    - [ ] P61-03-b2. `PdfFilters`, `PdfPredictor`에서 LZW의 `EarlyChange`와 TIFF·PNG 예측기를 구현한다. 여러 비트 깊이와 행 필터, 잘못된 행 길이를 확인한다.
+    - [x] P61-03-b2. `PdfFilters`, `PdfPredictor`에서 LZW의 `EarlyChange`와 TIFF·PNG 예측기를 구현한다. 여러 비트 깊이와 행 필터, 잘못된 행 길이를 확인한다.
   - [ ] P61-03-c. 손상 파일 복구(xref 재구성), 한도와 손상 입력의 실패 처리.
+    - [ ] P61-03-c1. `PdfRecovery`와 `PdfXref`에서 startxref 오프셋이 어긋나거나 표가 손상된 PDF의 객체 위치와 트레일러를 제한적으로 재구성한다. 잘못된 표, 스트림 안의 객체 모양 바이트와 정상 파일 우선 경로를 검증한다.
+    - [ ] P61-03-c2. 파일·해제·순환·복구 검색 한도와 중단 경로를 확인한다. `PdfInput`, `PdfLexer`, `PdfFilters`의 오류를 Java 6의 제한 힙에서 검증하고, 같은 입력의 실패 종류가 안정적인지 확인한다.
 - [ ] P61-04. 표준 보안 처리기의 암호화를 지원한다. RC4 40·128비트, AES-128, AES-256(R5·R6), 빈 사용자 암호와 암호 입력을 처리한다. JRE 6의 JCE 정책은 AES 키를 128비트로 제한하므로 자체 AES를 사용한다(재사용 범위는 P61-01에서 정한다). 공개 키 보안 처리기는 범위 밖이다.
 - [ ] P61-05. 콘텐츠 스트림을 그린다.
   - [ ] P61-05-a. 해석기, 그래픽 상태, 경로·클립, 기본 색 공간, 폼 XObject, 선택적 콘텐츠.

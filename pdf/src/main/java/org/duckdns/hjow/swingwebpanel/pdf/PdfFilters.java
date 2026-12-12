@@ -112,19 +112,21 @@ final class PdfFilters {
      * @throws IOException on an unsupported filter or invalid input / 미지원 필터 또는 잘못된 입력 시
      */
     private static byte[] decodeOne(byte[] data, String name, PdfObject parameters, int limit) throws IOException {
-        if ("FlateDecode".equals(name) || "Fl".equals(name)) {
-            if (parameters != null && parameters.type == PdfObject.Type.DICTIONARY) {
-                PdfObject predictor = parameters.entries().get("Predictor");
-                if (predictor != null && predictor.type != PdfObject.Type.NULL) {
-                    if (predictor.type != PdfObject.Type.INTEGER) {
-                        throw invalid("PDF Flate predictor must be an integer");
-                    }
-                    if (predictor.integerValue() != 1) {
-                        throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF Flate predictor " + predictor.integerValue());
-                    }
+        boolean lzw = "LZWDecode".equals(name) || "LZW".equals(name);
+        if (lzw || "FlateDecode".equals(name) || "Fl".equals(name)) {
+            PdfPredictor predictor = PdfPredictor.read(parameters);
+            int decodedLimit = predictor == null ? limit : predictor.inputLimit(limit);
+            byte[] decoded;
+            if (lzw) {
+                long early = PdfPredictor.parameter(parameters, "EarlyChange", 1);
+                if (early != 0 && early != 1) {
+                    throw invalid("PDF LZW EarlyChange must be 0 or 1");
                 }
+                decoded = PdfLzw.decode(data, (int) early, decodedLimit);
+            } else {
+                decoded = flate(data, decodedLimit);
             }
-            return flate(data, limit);
+            return predictor == null ? decoded : predictor.undo(decoded, limit);
         }
         if ("ASCIIHexDecode".equals(name) || "AHx".equals(name)) {
             return asciiHex(data, limit);
@@ -317,7 +319,7 @@ final class PdfFilters {
      * @param remaining remaining output budget / 남은 출력 한도
      * @throws PdfException if the output would exceed its limit / 출력 한도를 넘을 때
      */
-    private static void checkSize(int count, int remaining) throws PdfException {
+    static void checkSize(int count, int remaining) throws PdfException {
         if (count > remaining) {
             throw new PdfException(PdfException.Kind.LIMIT_EXCEEDED, "PDF decoded stream exceeds its output budget");
         }

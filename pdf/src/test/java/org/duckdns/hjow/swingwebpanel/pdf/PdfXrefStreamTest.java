@@ -95,6 +95,39 @@ public final class PdfXrefStreamTest {
         }
     }
 
+    /** Applies PNG Up prediction to cross-reference rows before indexing the document. / 교차 참조 표를 해석하기 전에 행에 적용된 PNG Up 예측을 되돌린다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testPredictedCrossReferenceRows() throws Exception {
+        PdfFixture fixture = new PdfFixture();
+        int root = fixture.object(1, 0, "<< /Type /Catalog >>");
+        int xref = fixture.position();
+        ByteArrayOutputStream table = new ByteArrayOutputStream();
+        row(table, 0, 0, 65535);
+        row(table, 1, root, 0);
+        row(table, 1, xref, 0);
+        byte[] raw = table.toByteArray();
+        byte[] predicted = new byte[24];
+        // 길이가 7바이트인 표의 각 행을 Up 태그와 이전 행에 대한 차이로 저장한다.
+        for (int i = 0; i < 3; i++) {
+            predicted[i * 8] = 2;
+            // 첫 행의 앞 행에는 0을 사용한다.
+            for (int j = 0; j < 7; j++) {
+                int at = i * 7 + j;
+                predicted[i * 8 + j + 1] = (byte) (raw[at] - (i == 0 ? 0 : raw[at - 7]));
+            }
+        }
+        fixture.streamObject(2, "/Type /XRef /Size 3 /Root 1 0 R /W [1 4 2] /Filter /FlateDecode"
+                + " /DecodeParms << /Predictor 12 /Columns 7 >>", PdfFiltersTest.deflate(predicted));
+        fixture.footer(xref);
+        PdfFile file = PdfFile.open(fixture.data());
+        try {
+            Check.equal("Catalog", file.resolve(file.trailer("Root")).entries().get("Type").name(), "predicted xref locates Root");
+        } finally {
+            file.close();
+        }
+    }
+
     /** Rejects bad compressed indexes and short cross-reference stream data. / 잘못된 압축 인덱스와 짧은 교차 참조 스트림 데이터를 거부한다.
      * @throws Exception on failure / 실패 시
      */
