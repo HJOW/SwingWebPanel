@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d3-a DCEP 메시지와 SCTP 페이로드 유형 (2026-12-12) ===
+현재 작업 번호: P55-03-d3-a 완료.
+완료한 내용: DCEP OPEN/ACK와 채널 정책, 텍스트·바이너리 PPID를 처리한다. Java 6 UTF-8 디코더가 받아들인 비정규 서로게이트 시퀀스를 UTF-8 재인코딩 검사로 거부한다.
+변경 파일: DcepMessage, DcepMessageTest, AGENTS.md 및 진행 문서.
+검증 결과: JDK 6u45로 변경 파일을 컴파일하고 기존 TestRunner에서 net.rtc.sctp를 실행해 32건 통과(build/p55-jre6/dcep-checked.log). 초기 Maven 실행의 비정규 UTF-8 실패는 수정했다. sourcecheck 위반 0건.
+미해결 사항: 선택 DTLS 전송에서 SCTP·DCEP 개설과 문서 채널 API, 부분 신뢰 및 스트림 리셋.
+다음 작업 번호: P55-03-d3-b1 및 P55-03-d2-c.
+
 === P55-03-d2-b3 SCTP 연관의 데이터 전달 (2026-12-12) ===
 현재 작업 번호: P55-03-d2-b3 및 P55-03-d2-b 완료.
 완료한 내용: 연관에서 DATA와 SACK을 교환하고 인증된 COOKIE ECHO에 묶인 DATA도 처리한다. 정상 종료는 미확인 송신분이 전달될 때까지 기다린다.

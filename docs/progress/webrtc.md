@@ -274,3 +274,5 @@ Chromium 159.0.0.0의 캔버스에서 VP8 전용 영상 제안을 보내고 Java
 `SctpSender`는 1,100바이트 단위로 메시지를 분할하고 수신 윈도와 고정 초기 전송량을 적용한다. 선택 확인만 받은 조각을 보관하고 누적 확인이 도착하면 송신 버퍼를 해제한다. 순번 랩에서의 재전송·선택 확인 철회, 닫힌 윈도 진단과 타임아웃을 포함한 Java 6 시험 26건이 통과했다. 동적 혼잡 제어와 경로 MTU 탐색은 후속 단계의 범위다. [RFC 9260 §6.1–6.3](https://www.rfc-editor.org/rfc/rfc9260#section-6.1)
 
 연관에 DATA와 SACK 송수신을 연결했다. 인증된 COOKIE ECHO의 첫 DATA를 조립하고 SACK을 COOKIE ACK 뒤에 묶는다. 두 연관의 손실 복구에서 중복 조각이 재전달되지 않았고 정상 종료 전에 양쪽의 미확인 DATA가 전달됐다. Java 6 집중 시험 29건이 통과했다. [RFC 9260 §5.1.5, §9.2](https://www.rfc-editor.org/rfc/rfc9260#section-5.1.5)
+
+`DcepMessage`는 OPEN/ACK와 스트림 정책을 읽고 쓴다. 텍스트·바이너리 및 각 빈 메시지에 해당하는 PPID를 적용한다. Java 6의 UTF-8 디코더가 서로게이트 바이트열을 수락하는 사례는 재인코딩한 바이트를 대조해 차단했다. 멀티바이트 길이, 알 수 없는 유형, 유효 시간·재전송 횟수와 빈 메시지를 포함한 Java 6 집중 시험 32건이 통과했다. [RFC 8831 §6.6](https://www.rfc-editor.org/rfc/rfc8831#section-6.6), [RFC 8832 §5–6](https://www.rfc-editor.org/rfc/rfc8832#section-5)
