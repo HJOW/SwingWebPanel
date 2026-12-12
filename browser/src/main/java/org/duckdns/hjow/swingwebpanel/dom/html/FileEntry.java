@@ -158,26 +158,14 @@ public final class FileEntry {
      * @return copy of the requested bytes / 요청한 바이트의 사본
      * @throws IOException if the snapshot cannot supply the bytes / 스냅샷에서 읽을 수 없으면 발생 */
     public byte[] readBytes(long offset, int count) throws IOException {
-        if (offset < 0 || count < 0 || offset > size - count) {
-            throw new IndexOutOfBoundsException("File range out of bounds");
-        }
+        checkRange(offset, count);
         if (snapshot == null) {
             return Arrays.copyOfRange(content, (int) offset, (int) offset + count);
         }
         byte[] bytes = new byte[count];
         DataInputStream in = new DataInputStream(snapshot.open());
         try {
-            // 운영체제가 skip을 일부만 처리하면 남은 위치까지 계속 이동한다.
-            while (offset > 0) {
-                long skipped = in.skip(offset);
-                if (skipped == 0) {
-                    if (in.read() == -1) {
-                        throw new EOFException("The file snapshot ended before the requested range");
-                    }
-                    skipped = 1;
-                }
-                offset -= skipped;
-            }
+            skipToRange(in, offset);
             in.readFully(bytes);
             return bytes;
         } finally {
@@ -189,15 +177,30 @@ public final class FileEntry {
      * @param out destination stream / 출력 스트림
      * @throws IOException if reading or writing fails / 입출력에 실패하면 발생 */
     public void writeTo(OutputStream out) throws IOException {
+        writeTo(out, 0, size);
+    }
+
+    /** Writes a file range without allocating an array for the range. / 범위 전체를 배열로 만들지 않고 파일의 지정 범위를 쓴다.
+     * @param out caller-owned output stream / 호출자가 소유한 출력 스트림
+     * @param offset first byte to write / 처음 쓸 바이트 위치
+     * @param length byte count / 바이트 수
+     * @throws IndexOutOfBoundsException if the range is outside the file / 범위가 파일을 벗어나면 발생
+     * @throws IOException if reading or writing fails / 입출력에 실패하면 발생 */
+    public void writeTo(OutputStream out, long offset, long length) throws IOException {
+        checkRange(offset, length);
+        if (length == 0) {
+            return;
+        }
         if (snapshot == null) {
-            out.write(content);
+            out.write(content, (int) offset, (int) length);
             return;
         }
         InputStream in = snapshot.open();
         try {
-            byte[] buffer = new byte[(int) Math.min(FileSnapshot.BUFFER_BYTES, size)];
-            long left = size;
-            // 스냅샷 크기만큼 작은 버퍼 단위로 전송한다.
+            skipToRange(in, offset);
+            byte[] buffer = new byte[(int) Math.min(FileSnapshot.BUFFER_BYTES, length)];
+            long left = length;
+            // 요청한 부분만 고정 크기 버퍼 단위로 전송한다.
             while (left > 0) {
                 int count = in.read(buffer, 0, (int) Math.min(buffer.length, left));
                 if (count < 0) {
@@ -208,6 +211,33 @@ public final class FileEntry {
             }
         } finally {
             in.close();
+        }
+    }
+
+    /** Validates a range without overflowing a long. / long 오버플로 없이 범위를 검사한다.
+     * @param offset first byte / 첫 바이트 위치
+     * @param length byte count / 바이트 수 */
+    private void checkRange(long offset, long length) {
+        if (offset < 0 || length < 0 || offset > size - length) {
+            throw new IndexOutOfBoundsException("File range out of bounds");
+        }
+    }
+
+    /** Skips to a range in a newly opened snapshot. / 새로 연 스냅샷에서 범위 시작점까지 이동한다.
+     * @param in open snapshot stream / 열린 스냅샷 스트림
+     * @param offset starting byte / 시작 바이트 위치
+     * @throws IOException if the snapshot cannot supply the bytes / 스냅샷에서 필요한 위치까지 이동할 수 없으면 발생 */
+    private static void skipToRange(InputStream in, long offset) throws IOException {
+        // 운영체제가 skip을 일부만 처리하면 남은 위치까지 계속 이동한다.
+        while (offset > 0) {
+            long skipped = in.skip(offset);
+            if (skipped == 0) {
+                if (in.read() == -1) {
+                    throw new EOFException("The file snapshot ended before the requested range");
+                }
+                skipped = 1;
+            }
+            offset -= skipped;
         }
     }
 }

@@ -8,8 +8,11 @@ import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.dnd.DnDConstants;
 import java.awt.dnd.DropTarget;
 import java.awt.dnd.DropTargetDropEvent;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.io.InterruptedIOException;
 import java.util.Arrays;
@@ -287,6 +290,35 @@ public class NativeFileDropTest {
         Check.isTrue(source.delete(), "the original file can be removed independently");
         Check.equal(length, selected.getSize(), "captured size");
         Check.isTrue(Arrays.equals(new byte[] {'a', 'b'}, selected.readBytes(mark, 2)), "captured bytes survive source modification and deletion");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        selected.writeTo(bytes, mark - 1, 2);
+        selected.writeTo(bytes, length, 0);
+        Check.isTrue(Arrays.equals(new byte[] {0, 'a'}, bytes.toByteArray()), "streaming reads the selected range only");
+        try {
+            selected.writeTo(bytes, mark, Long.MAX_VALUE);
+            Check.fail("the full range must fit in the file");
+        } catch (IndexOutOfBoundsException expected) {
+            Check.equal(2, bytes.size(), "the rejected range writes nothing");
+        }
+        try {
+            selected.writeTo(new OutputStream() {
+                /** Simulates a connection failure on the first byte. / 첫 바이트 전송에서 연결 실패를 재현한다.
+                 * @param value byte to send / 전송할 바이트
+                 * @throws IOException always / 항상 발생 */
+                public void write(int value) throws IOException {
+                    throw new IOException("test destination failed");
+                }
+            }, mark, 2);
+            Check.fail("the output failure must propagate");
+        } catch (IOException expected) {
+            Check.equal("test destination failed", expected.getMessage(), "destination failure is preserved");
+        }
+        bytes.reset();
+        selected.writeTo(bytes, mark, 2);
+        Check.isTrue(Arrays.equals(new byte[] {'a', 'b'}, bytes.toByteArray()), "the snapshot can be reopened after an output failure");
+        bytes.reset();
+        new FileEntry("memory.txt", "text/plain", 0, new byte[] {'z', 'a', 'b', 'z'}).writeTo(bytes, 1, 2);
+        Check.isTrue(Arrays.equals(new byte[] {'a', 'b'}, bytes.toByteArray()), "the same range contract applies to in-memory files");
     }
 
     /** Keeps independent selections and aborts an interrupted copy. / 독립적인 선택을 보관하며 인터럽트된 복사를 중단한다.

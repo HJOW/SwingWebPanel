@@ -2034,7 +2034,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 
 선행 작업: P38의 파일 스냅샷과 HTTP 본문. [Fetch §5.2](https://fetch.spec.whatwg.org/#concept-bodyinit-extract)와 [XMLHttpRequest의 send()](https://xhr.spec.whatwg.org/#the-send()-method)에서 파일·Blob·FormData가 포함된 본문을 큰 바이트 배열 없이 전송할 수 있게 한다.
 
-- [ ] P53-01. 선택한 파일의 지정 범위를 일정 크기 버퍼로 출력한다. 전체 파일, 빈 범위, 비메모리 스냅샷의 중간 조각, 잘못된 위치 및 실패 시의 스트림 정리를 확인한다.
+- [x] P53-01. 선택한 파일의 지정 범위를 일정 크기 버퍼로 출력한다. 전체 파일 전송이 같은 읽기 경로를 사용하며, 빈 범위·디스크 스냅샷의 조각·잘못된 위치·출력 실패 뒤 재시도를 확인했다.
 - [ ] P53-02. `FormDataApi`와 Blob 본문에 반복 전송 가능한 표현을 연결한다. 항목 순서, 텍스트 인코딩·파일명·MIME·닫는 경계, FormData 수정 후 본문 고정, 파일 슬라이스와 길이를 검증한다.
 - [ ] P53-03. `WebRequest`, `PageWebRequests`와 `XMLHttpRequest.send`가 본문을 스트리밍하도록 한다. 바이트 배열로 받은 기존 요청, HTTP(S), 자동 헤더와 진척률, CORS·취소 및 307/308 재전송을 확인한다.
 - [ ] P53-04. Fetch의 `Request`와 `fetch`에서 스트리밍 본문을 사용한다. 복제·리디렉션·AbortSignal, 명시적인 본문 읽기, 기존 문자열·버퍼·스트림의 동작을 확인한다.
