@@ -87,6 +87,59 @@ public final class TurnAllocationTest {
         Check.isTrue(wrongFamily.close(ms(3)) != null, "address family mismatch is released on server");
     }
 
+    /** Gates both relay directions on an authenticated grant for the specific peer IP. / 주어진 피어 IP의 인증 권한으로 두 릴레이 방향을 제어한다.
+     * @throws Exception if the fixture exchange fails / 시험 교환에 실패할 때 */
+    public void testPeerPermissionGateAndRenewal() throws Exception {
+        TurnAllocation allocation = open();
+        byte[] key = key();
+        reply(allocation, granted(authenticate(allocation), RELAY, 600), key, 2);
+        InetSocketAddress peer = new InetSocketAddress("192.0.2.20", 46001);
+        InetSocketAddress otherPort = new InetSocketAddress(peer.getAddress(), 46002);
+        InetSocketAddress otherPeer = new InetSocketAddress("192.0.2.21", 46001);
+        byte[] payload = { 7, 0, 3 };
+        StunMessage incoming = incoming(otherPort, payload);
+        Check.equal(null, allocation.send(peer, payload, ms(3)), "no outbound indication before a grant");
+        Check.equal(null, allocation.receive(SERVER, incoming, ms(3)), "no incoming payload before a grant");
+        StunMessage permission = parse(allocation.poll(ms(3)));
+        Check.equal(8, permission.getMethod(), "CreatePermission transaction");
+        Check.isTrue(StunIntegrity.verifyIntegrity(permission, key), "permission request is authenticated");
+        Check.equal(new InetSocketAddress(peer.getAddress(), 0),
+                StunAddress.decodeXor(permission.getAttribute(0x0012).getValue(), permission.getTransactionId()), "permission uses an IP rather than a port");
+        StunMessage.Builder permissionReply = new StunMessage.Builder(8, MessageClass.SUCCESS_RESPONSE, permission.getTransactionId());
+        allocation.receive(SERVER, parse(permissionReply.encode()), ms(4));
+        Check.equal(null, allocation.send(peer, payload, ms(4)), "unsigned CreatePermission success is ignored");
+        reply(allocation, permissionReply, key, 5);
+        StunMessage outbound = parse(allocation.send(otherPort, payload, ms(5)));
+        Check.equal(6, outbound.getMethod(), "permitted destination has a Send indication");
+        Check.equal(otherPort, StunAddress.decodeXor(outbound.getAttribute(0x0012).getValue(), outbound.getTransactionId()), "data indication retains intended port");
+        Check.equal(null, allocation.receive(new InetSocketAddress(SERVER.getAddress(), 3479), incoming, ms(5)), "indication must originate from the TURN server");
+        Check.equal(null, allocation.receive(SERVER, incoming(otherPeer, payload), ms(5)), "unrequested peer cannot use the relay");
+        TurnWire.PeerDatagram received = allocation.receive(SERVER, incoming, ms(6));
+        Check.equal(otherPort, received.source, "permitted sender may use a different UDP port");
+        Check.isTrue(Arrays.equals(payload, received.data), "received bytes exclude TURN framing");
+        Check.equal(null, allocation.poll(ms(225004)), "no permission request before the renewal interval");
+        StunMessage renewal = parse(allocation.poll(ms(225005)));
+        Check.equal(8, renewal.getMethod(), "permission is proactively renewed");
+        for (long time : new long[] { 225505, 226505, 228505, 229505 }) { // 서버가 응답하지 않고 요청 기한이 지날 때까지 진행한다.
+            allocation.poll(ms(time));
+        }
+        Check.equal(RELAY, allocation.relayed(ms(300005)), "permission expiry does not terminate the allocation");
+        Check.equal(null, allocation.receive(SERVER, incoming, ms(300005)), "expired peer permission blocks received data");
+        Check.equal(null, allocation.send(peer, payload, ms(300005)), "expired peer permission blocks outgoing data");
+        Check.isTrue(allocation.close(ms(300006)) != null, "closing still releases the active allocation");
+        Check.equal(null, allocation.receive(SERVER, incoming, ms(300007)), "close removes permission and receive state");
+    }
+
+    /** Builds a server data indication independently of the usable permission. / 활성 권한에 관계없이 서버 데이터 통지를 만든다.
+     * @param source peer endpoint for the test / 시험 피어 끝점
+     * @param payload peer payload / 피어 페이로드
+     * @return complete indication / 완전한 통지 */
+    private static StunMessage incoming(InetSocketAddress source, byte[] payload) {
+        byte[] id = new byte[StunMessage.TRANSACTION_ID_SIZE];
+        return parse(new StunMessage.Builder(7, MessageClass.INDICATION, id)
+                .add(0x0012, StunAddress.encodeXor(source, id)).add(0x0013, payload).encode());
+    }
+
     /** Asserts that an unusable server result fails without exposing a relay address. / 사용할 수 없는 서버 결과가 릴레이 주소를 게시하지 않고 실패하는지 확인한다.
      * @param allocation active allocation request / 진행 중인 할당 요청
      * @param response authenticated but unusable response / 인증됐으나 사용할 수 없는 응답 */

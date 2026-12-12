@@ -4,7 +4,10 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.security.SecureRandom;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.net.rtc.turn.TurnWire.PeerDatagram;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunAddress;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage.Attribute;
@@ -17,6 +20,12 @@ final class TurnAllocation {
     private static final long PREFERRED_LIFETIME_SECONDS = 600;
     /** Minimum gap before retrying a failed Refresh. / 실패한 Refresh를 재시도하기까지의 최소 간격. */
     private static final long REFRESH_RETRY = TimeUnit.SECONDS.toNanos(1);
+    /** Permission lifetime defined by RFC 8656 §9. / RFC 8656 §9에서 정의한 피어 권한 수명. */
+    private static final long PERMISSION_LIFETIME = TimeUnit.SECONDS.toNanos(300);
+    /** Refresh interval for a granted permission. / 허용된 피어 권한을 갱신할 간격. */
+    private static final long PERMISSION_REFRESH = TimeUnit.SECONDS.toNanos(225);
+    /** Maximum number of peer IPs kept in one allocation. / 할당 하나에서 유지할 최대 피어 IP 수. */
+    private static final int MAX_PERMISSIONS = 100;
 
     /** The endpoint owning this allocation. / 이 할당을 소유한 서버 끝점. */
     private final InetSocketAddress server;
@@ -28,6 +37,10 @@ final class TurnAllocation {
     private final boolean ipv6;
     /** Active allocation or refresh transaction. / 진행 중인 할당 또는 갱신 트랜잭션. */
     private TurnTransaction pending;
+    /** The permission currently being created or renewed, or null for allocation controls. / 현재 생성 또는 갱신하는 권한. 할당 제어에는 null. */
+    private Permission pendingPermission;
+    /** Requested peer addresses in insertion order. / 피어 요청 주소를 추가 순서로 유지한 목록. */
+    private final Map<InetAddress, Permission> permissions = new LinkedHashMap<InetAddress, Permission>();
     /** Peer-facing address assigned by this allocation. / 이 할당이 배정한 피어용 주소. */
     private InetSocketAddress relayed;
     /** Client-facing address as observed by the server. / 서버가 본 클라이언트 주소. */
@@ -81,6 +94,38 @@ final class TurnAllocation {
         return active(now) ? mapped : null;
     }
 
+    /** Registers a peer IP for a permission request and reports any current grant. / 권한 요청 대상에 피어 IP를 등록하고 현재 허용 여부를 반환한다.
+     * @param peer concrete peer UDP address / 구체적인 피어 UDP 주소
+     * @param now current monotonic time / 현재 단조 시각
+     * @return true only when the peer's address has an unexpired permission / 피어 주소에 만료되지 않은 권한이 있을 때만 true */
+    boolean permit(InetSocketAddress peer, long now) {
+        if (!active(now) || peer == null || peer.isUnresolved() || !unicast(peer)
+                || (peer.getAddress().getAddress().length == 16) != ipv6) {
+            return false;
+        }
+        InetAddress address = peer.getAddress();
+        Permission permission = permissions.get(address);
+        if (permission == null && permissions.size() < MAX_PERMISSIONS) {
+            permissions.put(address, new Permission(address, now));
+            return false;
+        }
+        return permission != null && permission.active(now);
+    }
+
+    /** Wraps a datagram only when the relay and peer permission are currently usable. / 릴레이와 피어 권한을 사용할 수 있을 때만 데이터그램을 감싼다.
+     * @param peer destination UDP endpoint / 목적지 UDP 끝점
+     * @param data application packet bytes / 응용 패킷 바이트
+     * @param now current monotonic time / 현재 단조 시각
+     * @return Send indication or null while permissions are unavailable / Send 통지. 권한을 사용할 수 없으면 null */
+    byte[] send(InetSocketAddress peer, byte[] data, long now) {
+        if (!permit(peer, now)) {
+            return null;
+        }
+        byte[] id = new byte[StunMessage.TRANSACTION_ID_SIZE];
+        random.nextBytes(id);
+        return TurnWire.send(id, peer, data);
+    }
+
     /** Drives allocation transactions and expiry without owning a network thread. / 별도의 네트워크 스레드 없이 할당 트랜잭션과 만료를 처리한다.
      * @param now current monotonic time / 현재 단조 시각
      * @return next control datagram for the server or null / 서버에 보낼 다음 제어 데이터그램. 없으면 null
@@ -97,6 +142,8 @@ final class TurnAllocation {
                     return TurnWire.refresh(id, PREFERRED_LIFETIME_SECONDS);
                 }
             }, random, now, REQUEST_TIMEOUT_MS);
+        } else if (pending == null) {
+            beginPermission(now);
         }
         if (pending == null) {
             return null;
@@ -109,29 +156,78 @@ final class TurnAllocation {
         }
     }
 
-    /** Accepts a control response if it belongs to this server and outstanding transaction. / 이 서버와 대기 트랜잭션에 속하는 제어 응답을 받아들인다.
+    /** Handles a server control response or datagram from a permitted peer. / 서버 제어 응답 또는 권한을 부여한 피어의 데이터그램을 처리한다.
      * @param source datagram source / 데이터그램 출처
      * @param response parsed STUN message / 해석한 STUN 메시지
      * @param now current monotonic time / 현재 단조 시각
+     * @return relayed datagram from a permitted peer, or null / 권한을 부여한 피어의 중계 데이터그램. 없으면 null
      * @throws IOException if the initial allocation response fails / 첫 할당 응답에 실패했을 때 */
-    void receive(InetSocketAddress source, StunMessage response, long now) throws IOException {
-        if (ended || pending == null || (relayed != null && !active(now))) {
-            return;
+    PeerDatagram receive(InetSocketAddress source, StunMessage response, long now) throws IOException {
+        if (ended || !server.equals(source) || (relayed != null && !active(now))) {
+            return null;
+        }
+        if (response.getMethod() == TurnWire.DATA_INDICATION) {
+            return receivePeer(response, now);
+        }
+        if (pending == null) {
+            return null;
         }
         try {
             pending.receive(source, response, now);
             StunMessage accepted = pending.response();
             if (accepted != null) {
-                long lifetime = TurnWire.lifetime(authentication.covered(accepted, TurnWire.LIFETIME));
-                deleteUnusableGrant = relayed == null && lifetime > 0;
-                applyLifetime(accepted, lifetime, now);
-                deleteUnusableGrant = false;
+                if (pendingPermission == null) {
+                    long lifetime = TurnWire.lifetime(authentication.covered(accepted, TurnWire.LIFETIME));
+                    deleteUnusableGrant = relayed == null && lifetime > 0;
+                    applyLifetime(accepted, lifetime, now);
+                    deleteUnusableGrant = false;
+                } else {
+                    pendingPermission.expires = now + PERMISSION_LIFETIME;
+                    pendingPermission.refreshAt = now + PERMISSION_REFRESH;
+                    pendingPermission.granted = true;
+                    pendingPermission = null;
+                    pending = null;
+                }
             }
         } catch (IllegalArgumentException e) {
             failed(now, new IOException("Invalid authenticated TURN allocation response", e));
         } catch (IOException e) {
             failed(now, e);
         }
+        return null;
+    }
+
+    /** Starts one pending peer request after higher-priority allocation work. / 우선순위가 높은 할당 작업 뒤 피어 권한 요청 하나를 시작한다.
+     * @param now current monotonic time / 현재 단조 시각 */
+    private void beginPermission(long now) {
+        for (final Permission permission : permissions.values()) { // 각 피어 IP의 기한을 확인하고 받을 수 있는 요청 하나를 고른다.
+            if (now - permission.refreshAt >= 0) {
+                pending = new TurnTransaction(server, authentication, TurnWire.CREATE_PERMISSION, new TurnTransaction.Request() {
+                    /** Sets the exact IP to permit on the server. / 서버에서 허용할 정확한 IP를 지정한다. */
+                    public StunMessage.Builder build(byte[] id) {
+                        return TurnWire.createPermission(id, permission.address);
+                    }
+                }, random, now, REQUEST_TIMEOUT_MS);
+                pendingPermission = permission;
+                return;
+            }
+        }
+    }
+
+    /** Reads a Data indication without installing a permission for an unknown sender. / 모르는 송신자의 권한을 추가하지 않고 Data 통지를 읽는다.
+     * @param response decoded STUN indication from the server / 서버가 보낸 해석 STUN 통지
+     * @param now current monotonic time / 현재 단조 시각
+     * @return permitted peer payload or null / 권한을 부여한 피어 페이로드. 없으면 null */
+    private PeerDatagram receivePeer(StunMessage response, long now) {
+        if (!active(now)) {
+            return null;
+        }
+        PeerDatagram incoming = TurnWire.receive(response);
+        if (incoming == null) {
+            return null;
+        }
+        Permission permission = permissions.get(incoming.source.getAddress());
+        return permission != null && permission.active(now) ? incoming : null;
     }
 
     /** Closes the local allocation and generates a best-effort authenticated delete request. / 로컬 할당을 닫고 인증한 삭제 요청을 만들어 보낼 수 있게 한다.
@@ -186,11 +282,18 @@ final class TurnAllocation {
             throw new IllegalArgumentException("TURN response omitted a signed address");
         }
         InetSocketAddress endpoint = StunAddress.decodeXor(attribute.getValue(), response.getTransactionId());
-        InetAddress ip = endpoint.getAddress();
-        if (endpoint.getPort() == 0 || ip.isAnyLocalAddress() || ip.isMulticastAddress() || "255.255.255.255".equals(ip.getHostAddress())) {
+        if (!unicast(endpoint)) {
             throw new IllegalArgumentException("TURN response contains a non-unicast address");
         }
         return endpoint;
+    }
+
+    /** Tests an endpoint for concrete unicast UDP use. / 구체적 유니캐스트 UDP에 쓸 수 있는 끝점인지 검사한다.
+     * @param endpoint resolved address to inspect / 검사할 숫자 주소
+     * @return true for unicast with a nonzero port / 0이 아닌 포트가 있는 유니캐스트이면 true */
+    private static boolean unicast(InetSocketAddress endpoint) {
+        InetAddress ip = endpoint.getAddress();
+        return endpoint.getPort() > 0 && !ip.isAnyLocalAddress() && !ip.isMulticastAddress() && !"255.255.255.255".equals(ip.getHostAddress());
     }
 
     /** Tests the hard lifetime of an authenticated allocation. / 인증 할당의 확정 만료 기한을 검사한다.
@@ -210,6 +313,11 @@ final class TurnAllocation {
             end();
             throw failure;
         }
+        if (pendingPermission != null) {
+            pendingPermission.refreshAt = now + REFRESH_RETRY;
+            pendingPermission = null;
+            return;
+        }
         // 갱신이 실패해도 기존 할당의 만료보다 오래 쓸 수는 없다.
         refreshAt = now + REFRESH_RETRY;
     }
@@ -218,7 +326,36 @@ final class TurnAllocation {
     private void end() {
         ended = true;
         pending = null;
+        pendingPermission = null;
+        permissions.clear();
         relayed = null;
         mapped = null;
+    }
+
+    /** Tracks a server permission by IP independently of the peer port. / 피어 포트와 독립적으로 서버 권한을 IP별로 추적한다. */
+    private static final class Permission {
+        /** Peer IP address named in a CreatePermission request. / CreatePermission 요청에 명시할 피어 IP 주소. */
+        final InetAddress address;
+        /** First available time to request or refresh this address. / 이 주소의 권한을 요청하거나 갱신할 수 있는 최초 시각. */
+        long refreshAt;
+        /** Hard deadline for the latest successful permission. / 마지막 성공 권한의 확정 만료 기한. */
+        long expires;
+        /** Whether the server authenticated at least one permission grant. / 서버에서 인증한 권한 허용이 있었는지 여부. */
+        boolean granted;
+
+        /** Records the peer as eligible for a permission request. / 피어를 권한 요청 대상에 등록한다.
+         * @param address peer IP address / 피어 IP 주소
+         * @param now monotonic request time / 단조 요청 시각 */
+        Permission(InetAddress address, long now) {
+            this.address = address;
+            refreshAt = now;
+        }
+
+        /** Tests the active authenticated grant. / 현재의 인증 권한을 검사한다.
+         * @param now current monotonic time / 현재 단조 시각
+         * @return true until the permission expires / 권한 만료 전이면 true */
+        boolean active(long now) {
+            return granted && now - expires < 0;
+        }
     }
 }
