@@ -131,13 +131,15 @@ final class PdfPattern implements PdfPatternSource {
 
     /** Parses a named tiling or shading pattern resource. / 이름으로 고른 타일 또는 음영 패턴 리소스를 읽는다.
      * @param file open PDF document / 열린 PDF 문서
+     * @param content common page work budget / 공용 쪽 작업 예산
      * @param colors current colour resource resolver / 현재 색 리소스 해석기
      * @param reference value from the Pattern resource dictionary / Pattern 리소스 사전의 값
      * @param offset caller source offset / 호출자 원본 오프셋
      * @return validated tiling or shading pattern / 검증한 타일 또는 음영 패턴
      * @throws IOException if data is malformed or the pattern kind is unsupported / 데이터 오류 또는 패턴 종류 미지원 시
      */
-    static PdfPatternSource read(PdfFile file, PdfColorSpace.Resolver colors, PdfObject reference, long offset) throws IOException {
+    static PdfPatternSource read(PdfFile file, PdfContent content, PdfColorSpace.Resolver colors, PdfObject reference, long offset)
+            throws IOException {
         if (PdfCatalog.missing(reference)) {
             throw PdfLexer.error("Missing PDF pattern resource", offset);
         }
@@ -148,7 +150,7 @@ final class PdfPattern implements PdfPatternSource {
             if (stream != null && stream.streamOffset >= 0) {
                 throw PdfLexer.error("Expected a PDF shading pattern dictionary", offset);
             }
-            return PdfShadingPattern.read(file, colors, entries, offset);
+            return PdfShadingPattern.read(file, content, colors, entries, offset);
         }
         if (type != 1) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF pattern type " + type);

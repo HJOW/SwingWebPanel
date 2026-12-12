@@ -13,7 +13,7 @@ import java.awt.image.DataBufferInt;
 import java.io.IOException;
 import java.util.Map;
 
-/** Rasterizes function-based, axial and radial PDF shading in device space. / 장치 공간에서 함수 기반·축 방향·원 PDF 음영을 그린다. */
+/** Rasterizes PDF shading in device space. / 장치 공간에서 PDF 음영을 그린다. */
 final class PdfShading {
 
     /** Side length of the reusable shading raster buffer. / 재사용할 음영 래스터 버퍼의 한 변 길이. */
@@ -27,9 +27,9 @@ final class PdfShading {
     /** Default transform from function coordinates into shading space. / 함수 좌표에서 음영 공간으로의 기본 변환. */
     private static final double[] IDENTITY = { 1, 0, 0, 1, 0, 0 };
 
-    /** Sampling geometry whose coordinates feed one or two function inputs. / 좌표가 함수 입력 하나 또는 두 개로 이어지는 샘플 영역. */
-    private interface Geometry {
-        /** Maps a shading point to its function inputs. / 음영 점을 함수 입력에 대응시킨다.
+    /** Maps coordinates to colour components or function inputs. / 좌표를 색 성분 또는 함수 입력에 대응시킨다. */
+    interface Geometry {
+        /** Maps a shading point to sample inputs. / 음영 점을 샘플 입력에 대응시킨다.
          * @param x horizontal sample coordinate / 가로 샘플 좌표
          * @param y vertical sample coordinate / 세로 샘플 좌표
          * @param inputs storage for function inputs / 함수 입력을 저장할 공간
@@ -56,20 +56,23 @@ final class PdfShading {
     private final int inputCount;
     /** Whether to sample four points per output pixel. / 출력 화소마다 네 점을 평가할지 여부. */
     private final boolean antialias;
+    /** Estimated per-sample lookup work beyond ordinary coordinate mapping. / 일반 좌표 변환 외에 들어가는 샘플당 추정 조회 작업량. */
+    private final int lookupWork;
 
     /** Installs validated shading fields and geometry. / 검증한 음영 항목과 영역을 설치한다.
      * @param geometry mapping from position to function coordinates / 위치에서 함수 좌표로의 매핑
      * @param geometryMatrix map from geometry to shading target coordinates / 영역에서 음영 대상 좌표로의 변환
      * @param box shading bounding box or null / 음영 경계 상자 또는 null
      * @param extent finite geometry extent or null / 유한한 영역 범위 또는 null
-     * @param functions colour functions / 색 함수
+     * @param functions optional colour functions / 선택 색 함수
      * @param colors output colour space / 출력 색 공간
      * @param background optional pattern background colour / 선택 패턴 배경 색
      * @param inputCount number of geometry coordinates / 영역 좌표의 수
      * @param antialias use four samples for each pixel if requested / 요청했으면 화소마다 샘플 네 개 사용
+     * @param lookupWork additional cost of locating each sample / 각 샘플을 찾는 데 추가로 들어가는 비용
      */
     private PdfShading(Geometry geometry, AffineTransform geometryMatrix, Rectangle2D box, Rectangle2D extent,
-            PdfShadingFunctions functions, PdfColorSpace colors, Color background, int inputCount, boolean antialias) {
+            PdfShadingFunctions functions, PdfColorSpace colors, Color background, int inputCount, boolean antialias, int lookupWork) {
         this.geometry = geometry;
         this.geometryMatrix = geometryMatrix;
         this.box = box;
@@ -79,35 +82,51 @@ final class PdfShading {
         this.background = background;
         this.inputCount = inputCount;
         this.antialias = antialias;
+        this.lookupWork = lookupWork;
     }
 
     /** Reads a shading resource in the current content stream's colour namespace. / 현재 콘텐츠 스트림의 색 이름 범위에서 음영 리소스를 읽는다.
      * @param file open PDF / 열린 PDF
+     * @param content common page work budget / 공용 쪽 작업 예산
      * @param colorResolver effective colour resource resolver / 적용할 색 리소스 해석기
      * @param value shading dictionary or reference / 음영 사전 또는 참조
      * @param offset source operator offset / 원본 연산자 오프셋
      * @return prepared shading / 준비한 음영
      * @throws IOException on malformed or unsupported shading / 잘못되거나 미지원 음영 시
      */
-    static PdfShading read(PdfFile file, PdfColorSpace.Resolver colorResolver, PdfObject value, long offset) throws IOException {
+    static PdfShading read(PdfFile file, PdfContent content, PdfColorSpace.Resolver colorResolver, PdfObject value, long offset)
+            throws IOException {
         Map<String, PdfObject> entries = PdfCatalog.dictionary(file.resolve(value), "Shading");
         PdfObject type = file.resolve(entries.get("ShadingType"));
         if (type == null || type.type != PdfObject.Type.INTEGER) {
             throw PdfLexer.error("Expected integer PDF ShadingType", offset);
         }
         long kind = type.integerValue();
-        if (kind != 1 && kind != 2 && kind != 3) {
+        if (kind < 1 || kind > 5) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF shading type " + kind);
         }
         PdfColorSpace colors = colorResolver.read(entries.get("ColorSpace"));
-        if (colors instanceof PdfPattern.Space || colors instanceof PdfIndexedColor) {
-            throw PdfLexer.error("Invalid PDF shading colour space for a function", offset);
+        PdfObject function = entries.get("Function");
+        boolean parametric = kind <= 3 || !PdfCatalog.missing(file.resolve(function));
+        if (colors instanceof PdfPattern.Space || (parametric && colors instanceof PdfIndexedColor)) {
+            throw PdfLexer.error("Invalid PDF shading colour space", offset);
         }
         boolean antialias = flag(file.resolve(entries.get("AntiAlias")), "AntiAlias", offset);
         Rectangle2D box = bounds(file, entries.get("BBox"));
         PdfObject backdrop = file.resolve(entries.get("Background"));
         Color background = PdfCatalog.missing(backdrop) ? null
                 : colors.rgb(PdfColorSpace.numbers(file, backdrop, "shading Background", colors.components, null));
+        if (kind >= 4) {
+            PdfIndexedColor indexed = colors instanceof PdfIndexedColor ? (PdfIndexedColor) colors : null;
+            PdfMeshStream stream = new PdfMeshStream(file, content, value, entries, kind != 5, parametric ? 1 : colors.components,
+                    indexed, offset);
+            PdfShadingFunctions functions = parametric ? PdfShadingFunctions.read(file, function, stream.domain(), colors.components) : null;
+            int columns = kind == 5 ? PdfMeshStream.positiveInteger(file, entries, "VerticesPerRow", offset) : 0;
+            PdfTriangleMesh mesh = PdfTriangleMesh.read(stream, columns, content, offset);
+            PdfColorSpace output = indexed == null ? colors : indexed.base();
+            int inputs = parametric ? 1 : output.components;
+            return new PdfShading(mesh, new AffineTransform(), box, mesh.extent, functions, output, background, inputs, antialias, mesh.work);
+        }
         if (kind == 1) {
             double[] domain = PdfColorSpace.numbers(file, entries.get("Domain"), "shading Domain", 4, UNIT_BOX);
             if (domain[0] > domain[1] || domain[2] > domain[3]) {
@@ -115,8 +134,8 @@ final class PdfShading {
             }
             Rectangle2D extent = rectangle(domain[0], domain[2], domain[1], domain[3], offset);
             AffineTransform matrix = new AffineTransform(geometryNumbers(file, entries.get("Matrix"), "shading Matrix", 6, IDENTITY, offset));
-            PdfShadingFunctions functions = PdfShadingFunctions.read(file, entries.get("Function"), domain, colors.components);
-            return new PdfShading(new FunctionGeometry(domain), matrix, box, extent, functions, colors, background, 2, antialias);
+            PdfShadingFunctions functions = PdfShadingFunctions.read(file, function, domain, colors.components);
+            return new PdfShading(new FunctionGeometry(domain), matrix, box, extent, functions, colors, background, 2, antialias, 0);
         }
         double[] domain = PdfColorSpace.numbers(file, entries.get("Domain"), "shading Domain", 2, UNIT_INTERVAL);
         double[] sorted = { Math.min(domain[0], domain[1]), Math.max(domain[0], domain[1]) };
@@ -124,8 +143,8 @@ final class PdfShading {
         boolean[] extend = extend(file, entries.get("Extend"), offset);
         Geometry geometry = kind == 2 ? new AxisGeometry(coordinates, domain, extend, offset)
                 : new RadialGeometry(coordinates, domain, extend, offset);
-        PdfShadingFunctions functions = PdfShadingFunctions.read(file, entries.get("Function"), sorted, colors.components);
-        return new PdfShading(geometry, new AffineTransform(), box, null, functions, colors, background, 1, antialias);
+        PdfShadingFunctions functions = PdfShadingFunctions.read(file, function, sorted, colors.components);
+        return new PdfShading(geometry, new AffineTransform(), box, null, functions, colors, background, 1, antialias, 0);
     }
 
     /** Renders within the caller's clipping region and opacity. / 호출자의 자르기 범위와 불투명도 안에서 렌더링한다.
@@ -162,13 +181,12 @@ final class PdfShading {
             }
             Rectangle geometryBounds = null;
             if (extent != null && backdrop == null) {
-                Shape shape = geometryToPage.createTransformedShape(extent);
-                if (antialias) {
-                    // 부분 화소의 포함 여부는 샘플러에 맡기고 래스터 영역만 장치 경계로 줄인다.
-                    geometryBounds = target.getTransform().createTransformedShape(shape).getBounds();
-                } else {
-                    target.clip(shape);
+                if (extent.isEmpty()) {
+                    return;
                 }
+                Shape shape = geometryToPage.createTransformedShape(extent);
+                // 경계 샘플은 영역 해석기가 판단하고 래스터 영역만 바깥쪽 장치 경계로 줄인다.
+                geometryBounds = target.getTransform().createTransformedShape(shape).getBounds();
             }
             target.setTransform(new AffineTransform());
             Rectangle bounds = target.getClipBounds();
@@ -181,7 +199,8 @@ final class PdfShading {
             if (bounds.isEmpty()) {
                 return;
             }
-            int cost = (functions.work + colors.work()) * (antialias ? 4 : 1);
+            int functionWork = functions == null ? 0 : functions.work;
+            int cost = (lookupWork + functionWork + colors.work()) * (antialias ? 4 : 1);
             content.chargeShading((long) bounds.width * bounds.height, cost, offset);
             target.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity));
             raster(target, bounds, pixelsToGeometry, pixelsToShading, backdrop, shadeOpacity);
@@ -310,8 +329,13 @@ final class PdfShading {
             if (!geometry.map(a, b, input)) {
                 return backdrop;
             }
-            functions.evaluate(input, components, single);
-            Color color = colors.rgb(components);
+            // 성분을 바로 보간한 메시와 함수 입력을 보간한 음영을 같은 색 변환에 연결한다.
+            double[] output = input;
+            if (functions != null) {
+                functions.evaluate(input, components, single);
+                output = components;
+            }
+            Color color = colors.rgb(output);
             if (color == null) {
                 return backdrop;
             }

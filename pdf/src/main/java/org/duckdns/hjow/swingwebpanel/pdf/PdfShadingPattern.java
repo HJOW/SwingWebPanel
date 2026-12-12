@@ -28,15 +28,16 @@ final class PdfShadingPattern implements PdfPatternSource {
 
     /** Resolves a shading pattern from its dictionary and scoped resources. / 사전과 범위의 리소스로 음영 패턴을 해석한다.
      * @param file open PDF / 열린 PDF
+     * @param content common page work budget / 공용 쪽 작업 예산
      * @param colors current colour resolver / 현재 색 해석기
      * @param entries pattern dictionary / 패턴 사전
      * @param offset source offset / 원본 오프셋
      * @return usable shading pattern / 사용할 수 있는 음영 패턴
      * @throws IOException on invalid shading, transformation or ExtGState / 음영·변환·ExtGState 오류 시
      */
-    static PdfShadingPattern read(PdfFile file, PdfColorSpace.Resolver colors, Map<String, PdfObject> entries, long offset)
+    static PdfShadingPattern read(PdfFile file, PdfContent content, PdfColorSpace.Resolver colors, Map<String, PdfObject> entries, long offset)
             throws IOException {
-        PdfShading shading = PdfShading.read(file, colors, entries.get("Shading"), offset);
+        PdfShading shading = PdfShading.read(file, content, colors, entries.get("Shading"), offset);
         AffineTransform matrix = PdfPattern.matrix(file, entries);
         PdfObject externalState = file.resolve(entries.get("ExtGState"));
         float alpha = 1;

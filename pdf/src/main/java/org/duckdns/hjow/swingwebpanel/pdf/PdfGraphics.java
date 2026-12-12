@@ -366,7 +366,7 @@ final class PdfGraphics implements PdfContent.Operator {
         if (!paintingVisible() || state.fillAlpha == 0) {
             return;
         }
-        PdfShading shading = PdfShading.read(file, colors, resource("Shading", name), offset);
+        PdfShading shading = PdfShading.read(file, content, colors, resource("Shading", name), offset);
         Graphics2D drawing = (Graphics2D) canvas.create();
         try {
             if (state.clip != null) {
@@ -1101,7 +1101,7 @@ final class PdfGraphics implements PdfContent.Operator {
             throw PdfLexer.error("Expected a PDF Pattern resource name", offset);
         }
         String name = patternName.name();
-        PdfPatternSource pattern = PdfPattern.read(file, colors, resource("Pattern", name), offset);
+        PdfPatternSource pattern = PdfPattern.read(file, content, colors, resource("Pattern", name), offset);
         PdfColorSpace base = ((PdfPattern.Space) space).base;
         if (pattern.uncoloured() != (base != null)) {
             throw PdfLexer.error("PDF tiling PaintType does not match the Pattern colour space", offset);

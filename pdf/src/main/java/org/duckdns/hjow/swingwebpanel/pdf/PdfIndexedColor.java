@@ -77,6 +77,28 @@ final class PdfIndexedColor extends PdfColorSpace {
         return false;
     }
 
+    /** Exposes the continuous colour space for interpolating palette entries. / 팔레트 항목 보간에 쓰는 연속 색 공간을 반환한다.
+     * @return base colour space / 기본 색 공간
+     */
+    PdfColorSpace base() {
+        return base;
+    }
+
+    /** Resolves one index to components in the base space. / 색인 하나를 기본 색 공간의 성분으로 해석한다.
+     * @param value interpolator's source index / 보간에 입력할 원본 색인
+     * @return independently owned base components / 독립적으로 소유하는 기본 성분
+     */
+    double[] unpack(double value) {
+        int index = (int) Math.round(PdfFunction.clamp(value, ranges[0], ranges[1]));
+        double[] components = new double[base.components];
+        int offset = index * base.components;
+        // 한 바이트씩 기본 색 공간의 실제 성분 범위에 대응시킨다.
+        for (int i = 0; i < components.length; i++) {
+            components[i] = PdfFunction.interpolate(lookup[offset + i] & 255, 0, 255, base.ranges[i * 2], base.ranges[i * 2 + 1]);
+        }
+        return components;
+    }
+
     /** Rounds and bounds the index, then converts a palette entry on its first use. / 색인을 반올림해 범위를 적용하고 처음 사용할 팔레트 항목을 변환한다.
      * @param values one palette index / 팔레트 색인 하나
      * @return display colour, possibly no mark if the base draws none / 표시 색 또는 기본 공간이 그리지 않을 때 표시 없음
@@ -85,13 +107,7 @@ final class PdfIndexedColor extends PdfColorSpace {
     synchronized Color rgb(double[] values) throws PdfException {
         int index = (int) Math.round(component(values, 0));
         if (!converted[index]) {
-            double[] components = new double[base.components];
-            int offset = index * base.components;
-            // 한 바이트씩 기본 색 공간의 실제 성분 범위에 대응시킨다.
-            for (int i = 0; i < components.length; i++) {
-                components[i] = PdfFunction.interpolate(lookup[offset + i] & 255, 0, 255, base.ranges[i * 2], base.ranges[i * 2 + 1]);
-            }
-            palette[index] = base.rgb(components);
+            palette[index] = base.rgb(unpack(index));
             converted[index] = true;
         }
         return palette[index];
