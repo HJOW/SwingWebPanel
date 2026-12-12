@@ -68,6 +68,9 @@ public final class MediaControlState {
      */
     private final boolean muted;
 
+    /** Whether the standalone viewer includes a download button. / 독립 문서에 다운로드 단추를 표시하는지 여부. */
+    private final boolean downloadable;
+
     /**
      * Creates a snapshot.
      * <p>
@@ -82,6 +85,20 @@ public final class MediaControlState {
      * @param muted       true if muted / 음소거이면 true
      */
     public MediaControlState(boolean loaded, boolean paused, boolean ended, double currentTime, double duration, double volume, boolean muted) {
+        this(loaded, paused, ended, currentTime, duration, volume, muted, false);
+    }
+
+    /** Creates the complete control snapshot. / 모든 컨트롤 상태를 담은 스냅샷을 만든다.
+     * @param loaded whether metadata is known / 메타데이터를 아는지 여부
+     * @param paused whether playback is paused / 일시정지 여부
+     * @param ended whether playback has ended / 재생 종료 여부
+     * @param currentTime play position in seconds / 초 단위 재생 위치
+     * @param duration duration in seconds / 초 단위 재생 길이
+     * @param volume volume fraction / 음량 비율
+     * @param muted whether output is muted / 음소거 여부
+     * @param downloadable whether the bar contains download / 막대에 다운로드 단추를 넣는지 여부 */
+    private MediaControlState(boolean loaded, boolean paused, boolean ended, double currentTime, double duration, double volume,
+            boolean muted, boolean downloadable) {
         this.loaded = loaded;
         this.paused = paused;
         this.ended = ended;
@@ -89,6 +106,19 @@ public final class MediaControlState {
         this.duration = duration;
         this.volume = volume;
         this.muted = muted;
+        this.downloadable = downloadable;
+    }
+
+    /** Adds the standalone download action to this state. / 상태에 독립 미디어 다운로드 단추를 추가한다.
+     * @return equivalent state with the button enabled / 다운로드 단추가 있는 동일 상태 */
+    public MediaControlState withDownload() {
+        return downloadable ? this : new MediaControlState(loaded, paused, ended, currentTime, duration, volume, muted, true);
+    }
+
+    /** Reports whether to draw the standalone download button. / 독립 미디어 다운로드 단추를 그리는지 확인한다.
+     * @return true if downloadable / 다운로드 단추를 그리면 true */
+    public boolean isDownloadable() {
+        return downloadable;
     }
 
     /**

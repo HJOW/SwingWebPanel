@@ -798,10 +798,10 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
             typedSuppressed = true;
             return;
         }
-        // 포커스한 오디오 컨트롤에는 편집 호스트보다 먼저 취소되지 않은 전용 키를 전달한다.
-        if ("keydown".equals(type) && "audio".equals(target.getLocalName()) && plain && !key.has(KeyEvent.SHIFT_DOWN_MASK)
+        // 포커스한 미디어 컨트롤에는 편집 호스트보다 먼저 취소되지 않은 전용 키를 전달한다.
+        if ("keydown".equals(type) && (target.hasAudioControls() || target.hasVideoControls()) && plain && !key.has(KeyEvent.SHIFT_DOWN_MASK)
                 && !key.composing && FocusManager.getFocused(doc) == target
-                && page instanceof HtmlPageDocument && ((HtmlPageDocument) page).ownerOf(target).controlAudioKey(target, key.key, key.repeat)) {
+                && input.controlMediaKey(snapshot, target, key.key, key.repeat)) {
             typedSuppressed = true;
             return;
         }

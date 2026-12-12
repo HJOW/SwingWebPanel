@@ -432,7 +432,7 @@ public final class PageSnapshot {
         }
         PageSnapshot history = carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode, null, documentId, encoding,
                 post, crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads, contentSecurityPolicy));
-        history.standaloneMedia = null;
+        history.standaloneMedia = standaloneMedia == null ? null : standaloneMedia.withoutData();
         return history;
     }
 

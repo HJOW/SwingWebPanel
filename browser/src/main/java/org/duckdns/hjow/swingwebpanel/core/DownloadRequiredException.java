@@ -40,7 +40,9 @@ public final class DownloadRequiredException extends Exception {
          * <p>
          * 응답으로 이끈 링크에 <code>download</code> 속성이 있다(같은 오리진).
          */
-        LINK_DOWNLOAD
+        LINK_DOWNLOAD,
+        /** The user chose to save a displayed media document. / 사용자가 표시된 미디어 문서의 저장을 선택했다. */
+        MEDIA_DOWNLOAD
     }
 
     /**

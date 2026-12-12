@@ -1797,6 +1797,33 @@ public final class BrowserSession implements FormSubmitSink {
         handleDownload(request, download);
     }
 
+    /** Opens the common download flow without making a page navigation.
+     * 페이지를 이동하지 않고 공통 다운로드 흐름을 연다.
+     * @param expected top-level page containing the media / 미디어를 포함한 최상위 페이지
+     * @param media original document response metadata / 미디어 문서의 원 응답 정보
+     * @param blob captured local object data, if any / 확보한 로컬 객체 데이터. 없을 수 있음 */
+    void downloadMedia(final PageSnapshot expected, StandaloneMedia media, BlobUrlStore.Entry blob) {
+        final NavigationRequest request;
+        synchronized (lock) {
+            if (disposed || current != expected) {
+                return;
+            }
+            request = new NavigationRequest(nav.currentId(), NavigationType.NAVIGATE, media.address, null, null,
+                    false, null, -1, userAgent, headers.copy(), javascriptEnabled, new CancelToken(), FRAME_SINK, null, null)
+                    .withBlobUrlEntry(blob);
+        }
+        final DownloadRequiredException download = new DownloadRequiredException(media.address, media.address, media.mime,
+                media.disposition, media.length, DownloadRequiredException.Reason.MEDIA_DOWNLOAD);
+        SwingUtilities.invokeLater(new Runnable() {
+            /** Shows the download popup when the action still belongs to the page. / 여전히 해당 페이지의 동작이면 다운로드 창을 연다. */
+            public void run() {
+                if (getSnapshot() == expected) {
+                    handleDownload(request, download);
+                }
+            }
+        });
+    }
+
     /**
      * Reloads the current page for a script (<code>location.reload()</code>). Does nothing after disposal.
      * <p>

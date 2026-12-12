@@ -59,6 +59,9 @@ public final class MediaControls {
      */
     public static final int PART_VOLUME = 5;
 
+    /** Part for the standalone document download action. / 독립 미디어 문서의 다운로드 영역. */
+    public static final int PART_DOWNLOAD = 6;
+
     /**
      * The space between the border of the bar and its parts and between the parts, in pixels.
      * <p>
@@ -163,6 +166,9 @@ public final class MediaControls {
          */
         public final double[] volume;
 
+        /** Download button, or null for an embedded player. / 다운로드 단추. 일반 삽입 재생기에는 null. */
+        public final double[] download;
+
         /**
          * Creates the layout.
          * <p>
@@ -173,13 +179,15 @@ public final class MediaControls {
          * @param seek   the seek track or null / 탐색 트랙 또는 null
          * @param mute   the mute button or null / 음소거 버튼 또는 null
          * @param volume the volume track or null / 음량 트랙 또는 null
+         * @param download the download button or null / 다운로드 단추 또는 null
          */
-        Layout(double[] play, double[] time, double[] seek, double[] mute, double[] volume) {
+        Layout(double[] play, double[] time, double[] seek, double[] mute, double[] volume, double[] download) {
             this.play = play;
             this.time = time;
             this.seek = seek;
             this.mute = mute;
             this.volume = volume;
+            this.download = download;
         }
     }
 
@@ -201,25 +209,43 @@ public final class MediaControls {
      * @return the rectangles of the parts / 부분들의 사각형
      */
     public static Layout layout(double w, double h) {
+        return layout(w, h, false);
+    }
+
+    /** Computes the bar with room for the standalone download action. / 독립 문서 다운로드 공간을 확보해 막대를 배치한다.
+     * @param w bar width in pixels / 막대 너비
+     * @param h bar height in pixels / 막대 높이
+     * @param canDownload whether the standalone button is included / 독립 문서 단추 표시 여부
+     * @return rectangles of the visible controls / 표시할 컨트롤의 사각형 */
+    public static Layout layout(double w, double h, boolean canDownload) {
         double size = Math.max(8, Math.min(BUTTON, h - 8));
-        double[] play = new double[] { GAP, (h - size) / 2, size, size };
-        double left = GAP + size;
+        double gap = GAP;
+        double[] download = null;
+        if (canDownload) {
+            // 폭이 좁으면 재생과 다운로드 버튼 크기를 함께 줄여 서로 겹치지 않게 한다.
+            gap = Math.min(GAP, Math.max(0, w / 8));
+            size = Math.min(size, Math.max(0, (w - 3 * gap) / 2));
+            download = new double[] {w - gap - size, (h - size) / 2, size, size};
+        }
+        double usable = canDownload ? w - gap - size : w;
+        double[] play = new double[] { gap, (h - size) / 2, size, size };
+        double left = gap + size;
         double[] time = null;
         // 너비가 충분하면 시간 표시를 재생 버튼 옆에 둔다.
-        if (w >= TIME_FROM) {
+        if (usable >= TIME_FROM) {
             time = new double[] { left + 6, (h - 16) / 2, TIME_WIDTH, 16 };
             left = left + 6 + TIME_WIDTH;
         }
-        double right = w - GAP;
+        double right = usable - gap;
         double[] volume = null;
         // 너비가 충분하면 음량 슬라이더를 오른쪽 끝에 둔다.
-        if (w >= VOLUME_FROM) {
+        if (usable >= VOLUME_FROM) {
             volume = new double[] { right - VOLUME_WIDTH, (h - 4) / 2, VOLUME_WIDTH, 4 };
             right = right - VOLUME_WIDTH - 6;
         }
         double[] mute = null;
         // 너비가 충분하면 음소거 버튼을 음량 슬라이더 왼쪽에 둔다.
-        if (w >= MUTE_FROM) {
+        if (usable >= MUTE_FROM) {
             double s = Math.min(MUTE_SIZE, Math.max(8, h - 8));
             mute = new double[] { right - s, (h - s) / 2, s, s };
             right = right - s;
@@ -231,7 +257,7 @@ public final class MediaControls {
         if (to - from >= MIN_SEEK_WIDTH) {
             seek = new double[] { from, (h - 4) / 2, to - from, 4 };
         }
-        return new Layout(play, time, seek, mute, volume);
+        return new Layout(play, time, seek, mute, volume, download);
     }
 
     /**
@@ -247,10 +273,24 @@ public final class MediaControls {
      * @return one of the <code>PART_</code> constants / <code>PART_</code> 상수 중 하나
      */
     public static int partAt(double w, double h, double x, double y) {
+        return partAt(w, h, x, y, false);
+    }
+
+    /** Hit-tests a bar including its optional download button. / 선택적 다운로드 단추가 있는 막대를 좌표로 조회한다.
+     * @param w bar width / 막대 너비
+     * @param h bar height / 막대 높이
+     * @param x x relative to the bar / 막대 기준 x
+     * @param y y relative to the bar / 막대 기준 y
+     * @param canDownload whether the standalone button is included / 독립 문서 단추 표시 여부
+     * @return hit part / 좌표에 해당하는 영역 */
+    public static int partAt(double w, double h, double x, double y, boolean canDownload) {
         if (x < 0 || y < 0 || x >= w || y >= h) {
             return PART_NONE;
         }
-        Layout l = layout(w, h);
+        Layout l = layout(w, h, canDownload);
+        if (inside(l.download, x, y, 0)) {
+            return PART_DOWNLOAD;
+        }
         // 위치가 슬라이더의 좌우 여유 안이면 슬라이더로 친다(높이는 막대 전체).
         if (l.seek != null && x >= l.seek[0] - 6 && x <= l.seek[0] + l.seek[2] + 6) {
             return PART_SEEK;
@@ -297,7 +337,19 @@ public final class MediaControls {
      * @return the fraction, 0 if the part is not shown / 비율. 부분이 보이지 않으면 0
      */
     public static double fractionAt(double w, double h, int part, double x) {
-        Layout l = layout(w, h);
+        return fractionAt(w, h, part, x, false);
+    }
+
+    /** Returns a slider fraction with the same optional button geometry as painting.
+     * 그리기에 쓰는 선택적 단추 배치와 같은 위치에서 슬라이더 비율을 구한다.
+     * @param w bar width / 막대 너비
+     * @param h bar height / 막대 높이
+     * @param part seek or volume slider / 탐색 또는 음량 슬라이더
+     * @param x x relative to the bar / 막대 기준 x
+     * @param canDownload whether the standalone button is included / 독립 문서 단추 표시 여부
+     * @return fraction between 0 and 1 / 0부터 1까지의 비율 */
+    public static double fractionAt(double w, double h, int part, double x, boolean canDownload) {
+        Layout l = layout(w, h, canDownload);
         double[] track = part == PART_SEEK ? l.seek : part == PART_VOLUME ? l.volume : null;
         if (track == null || track[2] <= 0) {
             return 0;

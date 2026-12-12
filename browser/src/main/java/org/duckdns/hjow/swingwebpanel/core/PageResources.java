@@ -261,7 +261,11 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
      */
     public org.duckdns.hjow.swingwebpanel.render.MediaControlState getMediaControls(org.duckdns.hjow.swingwebpanel.dom.Element media) {
         org.duckdns.hjow.swingwebpanel.render.MediaControlSource source = mediaControls;
-        return source == null ? null : source.getMediaControls(media);
+        org.duckdns.hjow.swingwebpanel.render.MediaControlState state = source == null ? null : source.getMediaControls(media);
+        if (context.standaloneMedia != null) {
+            return (state == null ? org.duckdns.hjow.swingwebpanel.render.MediaControlState.IDLE : state).withDownload();
+        }
+        return state;
     }
 
     /** Checks whether the document's media host can show this video. / 문서 미디어 호스트가 영상을 표시할 수 있는지 확인한다. */

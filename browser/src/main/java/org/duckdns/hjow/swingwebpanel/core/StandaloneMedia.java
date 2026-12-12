@@ -6,20 +6,34 @@ import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
  * 독립 미디어 응답을 문서 탐색에서 재생 경로에 한 번 인계한다. */
 final class StandaloneMedia {
     /** Effective resource address. / 실제 리소스 주소. */
-    private final String address;
+    final String address;
     /** Effective type used by the decoder. / 복호기에 쓰는 실제 미디어 타입. */
     final String mime;
+    /** Suggested name carried by the response headers. / 응답 헤더에서 제안한 이름. */
+    final String disposition;
+    /** Response length or -1 if unknown. / 응답 길이. 알 수 없으면 -1. */
+    final long length;
     /** Response data until playback takes it. / 재생기가 인수하기 전의 응답 데이터. */
     private MediaData pending;
 
     /** Packages a received response. / 수신 응답을 보관한다.
      * @param address effective resource address / 실제 리소스 주소
      * @param mime media type / 미디어 타입
+     * @param disposition response content disposition or null / 응답의 content disposition 또는 null
+     * @param length advertised length or -1 / 알린 길이 또는 -1
      * @param data owned data / 소유한 수신 데이터 */
-    StandaloneMedia(String address, String mime, MediaData data) {
+    StandaloneMedia(String address, String mime, String disposition, long length, MediaData data) {
         this.address = address;
         this.mime = mime;
+        this.disposition = disposition;
+        this.length = length;
         pending = data;
+    }
+
+    /** Copies only the response metadata for session history. / 세션 이력에는 응답 메타데이터만 복사한다.
+     * @return media descriptor without retained response data / 원 응답을 보관하지 않는 미디어 설명 */
+    StandaloneMedia withoutData() {
+        return new StandaloneMedia(address, mime, disposition, length, null);
     }
 
     /** Tests the exact original playback address. / 원래 재생 주소와 일치하는지 확인한다.

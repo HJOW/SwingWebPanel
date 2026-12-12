@@ -323,9 +323,15 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * @return a new page with the same source / 같은 원문의 새 페이지
      */
     private static PageSnapshot restoreStored(PageSnapshot stored) {
-        PageSnapshot page = stored.getKind() == PageKind.ERROR
-                ? PageSnapshot.error(stored.getUrl(), stored.getContent(), stored.getMimeType(), stored.getStatusCode())
-                : PageSnapshot.loaded(stored.getUrl(), stored.getContent(), stored.getMimeType(), stored.getBaseUrl(), stored.getStatusCode());
+        PageSnapshot page;
+        if (stored.getKind() == PageKind.MEDIA) {
+            page = PageSnapshot.media(stored.getUrl(), stored.getContent(), stored.getTitle(), stored.getStatusCode())
+                    .withStandaloneMedia(stored.standaloneMedia());
+        } else if (stored.getKind() == PageKind.ERROR) {
+            page = PageSnapshot.error(stored.getUrl(), stored.getContent(), stored.getMimeType(), stored.getStatusCode());
+        } else {
+            page = PageSnapshot.loaded(stored.getUrl(), stored.getContent(), stored.getMimeType(), stored.getBaseUrl(), stored.getStatusCode());
+        }
         return page.withEncoding(stored.getEncoding()).withTitle(stored.getTitle()).withPost(stored.getPost())
                 .withCrossOriginPolicy(stored.getCrossOriginPolicy())
                 .withHttpPragmas(stored.getHttpRefresh(), stored.getHttpDefaultStyle(), stored.getHttpPreloads(), stored.getContentSecurityPolicy());
@@ -478,8 +484,10 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         case AUDIO:
             return audioDocument(url, finalUrl, r, decision.getMime(), header, audio);
         case IMAGE:
-        case VIDEO:
             return mediaPage(finalUrl, decision.getKind(), status);
+        case VIDEO:
+            return mediaPage(finalUrl, ContentKind.VIDEO, status).withStandaloneMedia(new StandaloneMedia(
+                    finalUrl, decision.getMime(), r.getHeader("Content-Disposition"), r.getDeclaredLength(), null));
         default:
             String shown = decision.getDisplayMime();
             String[] decoded = decodeBody(body, decision.getCharset(),
@@ -510,7 +518,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                         response.getDeclaredLength(), DownloadRequiredException.Reason.NOT_DISPLAYABLE);
             }
             PageSnapshot page = mediaPage(address, ContentKind.AUDIO, response.getStatus())
-                    .withStandaloneMedia(new StandaloneMedia(address, audioMime, encoded));
+                    .withStandaloneMedia(new StandaloneMedia(address, audioMime, response.getHeader("Content-Disposition"), encoded.length(), encoded));
             encoded = null;
             return page;
         } finally {
@@ -622,7 +630,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         if (mediaKind == ContentKind.IMAGE) {
             tag = "<img src=\"" + src + "\">";
         } else if (mediaKind == ContentKind.AUDIO) {
-            tag = "<audio controls src=\"" + src + "\"></audio>";
+            tag = "<audio controls style=\"display:block;width:100%;max-width:640px\" src=\"" + src + "\"></audio>";
         } else {
             tag = "<video controls src=\"" + src + "\"></video>";
         }

@@ -2,6 +2,11 @@ package org.duckdns.hjow.swingwebpanel;
 
 import java.io.File;
 import java.io.IOException;
+import java.awt.Graphics2D;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -10,10 +15,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
+import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.download.DownloadControl;
 import org.duckdns.hjow.swingwebpanel.download.DownloadHandle;
 import org.duckdns.hjow.swingwebpanel.download.DownloadRequest;
 import org.duckdns.hjow.swingwebpanel.download.DownloadState;
+import org.duckdns.hjow.swingwebpanel.media.audio.testkit.AudioKit;
+import org.duckdns.hjow.swingwebpanel.render.MediaControls;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -239,6 +247,92 @@ public class DownloadIntegrationTest {
      * 스위트를 만든다(실행기가 필요로 함).
      */
     public DownloadIntegrationTest() {
+    }
+
+    /** Saves a standalone audio response from its controls and focused keyboard action.
+     * 독립 오디오 문서를 컨트롤과 포커스된 키보드 명령으로 저장한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStandaloneAudioDownloadControls() throws Exception {
+        File dir = tempDirectory();
+        final TestPanel panel = new TestPanel(dir);
+        panels.add(panel);
+        TestHttpServer server = new TestHttpServer();
+        servers.add(server);
+        try {
+            byte[] audio = AudioKit.wav(1, 1, 8000, 16, new byte[16000], -1);
+            server.routeFixed("/tone.wav", new TestHttpServer.Response(200).bytes("audio/wav", audio)
+                    .header("Content-Disposition", "inline; filename=stored.wav"));
+            server.start();
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Configures the standalone document viewport. / 독립 문서 뷰포트를 설정한다. */
+                public void run() {
+                    panel.setSize(320, 120);
+                }
+            });
+            String address = server.url("/tone.wav");
+            panel.setPage(address);
+            settle(panel);
+            String history = panel.getHistories().toString();
+            String source = panel.getContent();
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Paints the view and delivers regular AWT input at the download button. / 보기를 그리고 다운로드 단추에 AWT 입력을 보낸다. */
+                public void run() {
+                    BufferedImage image = new BufferedImage(320, 120, BufferedImage.TYPE_INT_RGB);
+                    Graphics2D graphics = image.createGraphics();
+                    try {
+                        panel.paint(graphics);
+                    } finally {
+                        graphics.dispose();
+                    }
+                    double[] button = MediaControls.layout(320, 54, true).download;
+                    int x = (int) (button[0] + button[2] / 2);
+                    int y = 27;
+                    long now = System.currentTimeMillis();
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, now, InputEvent.BUTTON1_DOWN_MASK,
+                            x, y, 1, false, MouseEvent.BUTTON1));
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, now, 0, x, y, 1, false, MouseEvent.BUTTON1));
+                }
+            });
+            awaitAudioDownload(panel, 1);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Sends D to the focused standalone audio. / 포커스된 독립 오디오에 D를 보낸다. */
+                public void run() {
+                    long now = System.currentTimeMillis();
+                    KeyEvent press = new KeyEvent(panel, KeyEvent.KEY_PRESSED, now, 0, KeyEvent.VK_D, 'd');
+                    KeyEvent release = new KeyEvent(panel, KeyEvent.KEY_RELEASED, now, 0, KeyEvent.VK_D, 'd');
+                    // 컴포넌트에 등록된 키보드 경로로 두 이벤트를 전달한다.
+                    for (KeyListener listener : panel.getKeyListeners()) {
+                        listener.keyPressed(press);
+                        listener.keyReleased(release);
+                    }
+                }
+            });
+            awaitAudioDownload(panel, 2);
+            Check.equal(address, panel.getPage(), "download does not navigate");
+            Check.equal(history, panel.getHistories().toString(), "download keeps session history");
+            Check.equal(source, panel.getContent(), "download keeps the display source");
+            Check.equal(100, panel.getProgress(), "download keeps the page progress");
+            Check.isTrue(java.util.Arrays.equals(audio, read(new File(dir, "stored.wav"))), "the popup preserved the response name and bytes");
+        } finally {
+            panel.dispose();
+            delete(dir);
+        }
+    }
+
+    /** Waits for one more media download to complete. / 미디어 다운로드 하나가 더 완료될 때까지 기다린다.
+     * @param panel the test panel / 시험 패널
+     * @param count expected popup count / 기대 팝업 수
+     * @throws Exception on failure / 실패 시 */
+    private static void awaitAudioDownload(TestPanel panel, int count) throws Exception {
+        long end = System.currentTimeMillis() + 5000;
+        // Swing에서 공통 다운로드 팝업을 만들고 핸들을 등록할 때까지 기다린다.
+        while (panel.popups.size() < count && System.currentTimeMillis() < end) {
+            Thread.sleep(20);
+        }
+        Check.equal(count, panel.popups.size(), "the media control triggered a download popup");
+        RecordingPopup popup = panel.popups.get(count - 1);
+        Check.isTrue(popup.finished.await(10, TimeUnit.SECONDS), "the media transfer ended");
+        Check.equal(DownloadState.COMPLETED, popup.state, "the media transfer succeeded");
     }
 
     /**

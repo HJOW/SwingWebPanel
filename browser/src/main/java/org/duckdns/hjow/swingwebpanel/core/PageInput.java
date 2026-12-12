@@ -1689,6 +1689,8 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         final double pressX;
         /** The document x of the pointer at the press. / 누를 때 포인터의 문서 x. */
         final double pointerX;
+        /** Whether the pressed bar has a download button. / 누른 막대에 다운로드 단추가 있는지 여부. */
+        final boolean downloadable;
 
         /**
          * Creates the record.
@@ -1702,8 +1704,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
          * @param height   the height of the bar / 막대의 높이
          * @param pressX   the x of the press inside the bar / 막대 안에서 누른 곳의 x
          * @param pointerX the document x of the pointer / 포인터의 문서 x
+         * @param downloadable whether the download button is present / 다운로드 단추 표시 여부
          */
-        MediaDrag(PageSnapshot snapshot, Element target, int part, double width, double height, double pressX, double pointerX) {
+        MediaDrag(PageSnapshot snapshot, Element target, int part, double width, double height, double pressX, double pointerX,
+                boolean downloadable) {
             this.snapshot = snapshot;
             this.target = target;
             this.part = part;
@@ -1711,6 +1715,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             this.height = height;
             this.pressX = pressX;
             this.pointerX = pointerX;
+            this.downloadable = downloadable;
         }
     }
 
@@ -1755,18 +1760,54 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         if (lx < 0 || ly < 0 || lx >= w || ly >= h) {
             return false;
         }
-        int part = org.duckdns.hjow.swingwebpanel.render.MediaControls.partAt(w, h, lx, ly);
+        boolean downloadable = loc.doc.requests.standaloneMedia != null;
+        int part = org.duckdns.hjow.swingwebpanel.render.MediaControls.partAt(w, h, lx, ly, downloadable);
+        if (part == org.duckdns.hjow.swingwebpanel.render.MediaControls.PART_DOWNLOAD) {
+            downloadMedia(snapshot, loc.doc);
+            return true;
+        }
         double fraction = 0;
         boolean slider = part == org.duckdns.hjow.swingwebpanel.render.MediaControls.PART_SEEK || part == org.duckdns.hjow.swingwebpanel.render.MediaControls.PART_VOLUME;
         // 슬라이더에서는 누른 위치가 값이고, 이후의 끌기가 이어 간다.
         if (slider) {
-            fraction = org.duckdns.hjow.swingwebpanel.render.MediaControls.fractionAt(w, h, part, lx);
-            mediaDrag = new MediaDrag(snapshot, target, part, w, h, lx, pointer.docX);
+            fraction = org.duckdns.hjow.swingwebpanel.render.MediaControls.fractionAt(w, h, part, lx, downloadable);
+            mediaDrag = new MediaDrag(snapshot, target, part, w, h, lx, pointer.docX, downloadable);
         }
         if (part != org.duckdns.hjow.swingwebpanel.render.MediaControls.PART_NONE && part != org.duckdns.hjow.swingwebpanel.render.MediaControls.PART_TIME) {
             loc.doc.controlMedia(target, part, fraction);
         }
         return true;
+    }
+
+    /** Accepts media shortcuts for the focused player. / 포커스한 재생기의 단축키를 적용한다.
+     * @param snapshot current top-level page / 현재 최상위 페이지
+     * @param target focused media element / 포커스된 미디어 요소
+     * @param key DOM keyboard key / DOM 키
+     * @param repeat whether the key was held / 키 반복 여부
+     * @return true when the control used the key / 컨트롤에서 키를 사용하면 true */
+    boolean controlMediaKey(PageSnapshot snapshot, Element target, String key, boolean repeat) {
+        if (!(snapshot.getDocument() instanceof HtmlPageDocument)) {
+            return false;
+        }
+        HtmlPageDocument owner = ((HtmlPageDocument) snapshot.getDocument()).ownerOf(target);
+        if ("d".equalsIgnoreCase(key) && owner.requests.standaloneMedia != null
+                && (target.hasAudioControls() || owner.hasVideoControls(target))) {
+            if (!repeat) {
+                downloadMedia(snapshot, owner);
+            }
+            return true;
+        }
+        return owner.controlAudioKey(target, key, repeat);
+    }
+
+    /** Starts the media document's download action. / 미디어 문서의 다운로드 명령을 시작한다.
+     * @param snapshot current top-level page / 현재 최상위 페이지
+     * @param owner document that owns the response / 응답을 소유한 문서 */
+    private void downloadMedia(PageSnapshot snapshot, HtmlPageDocument owner) {
+        StandaloneMedia media = owner.requests.standaloneMedia;
+        if (media != null && current(snapshot)) {
+            session.downloadMedia(snapshot, media, owner.requests.documentMedia);
+        }
     }
 
     /**
@@ -1790,7 +1831,8 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 if (mediaDrag != drag || !current(drag.snapshot) || !(drag.snapshot.getDocument() instanceof HtmlPageDocument)) {
                     return;
                 }
-                double fraction = org.duckdns.hjow.swingwebpanel.render.MediaControls.fractionAt(drag.width, drag.height, drag.part, x);
+                double fraction = org.duckdns.hjow.swingwebpanel.render.MediaControls.fractionAt(
+                        drag.width, drag.height, drag.part, x, drag.downloadable);
                 ((HtmlPageDocument) drag.snapshot.getDocument()).ownerOf(drag.target).controlMedia(drag.target, drag.part, fraction);
             }
         });

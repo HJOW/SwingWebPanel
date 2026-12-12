@@ -100,6 +100,24 @@ public class MediaControlsTest {
         Check.equal(MediaControls.PART_NONE, MediaControls.partAt(50, 54, 45, 27), "nothing else in a tiny bar");
     }
 
+    /** Keeps download and play distinct at narrow widths and shares geometry with seeking.
+     * 좁은 폭에서 다운로드·재생을 분리하고 탐색에도 같은 배치를 사용한다. */
+    public void testStandaloneBarDownload() {
+        MediaControls.Layout compact = MediaControls.layout(50, 54, true);
+        Check.isTrue(compact.play[0] + compact.play[2] < compact.download[0], "small controls do not overlap");
+        Check.equal(MediaControls.PART_PLAY,
+                MediaControls.partAt(50, 54, compact.play[0] + compact.play[2] / 2, 27, true), "compact play button");
+        Check.equal(MediaControls.PART_DOWNLOAD,
+                MediaControls.partAt(50, 54, compact.download[0] + compact.download[2] / 2, 27, true), "compact download button");
+        int width = 280;
+        MediaControls.Layout full = MediaControls.layout(width, 54, true);
+        double middle = full.seek[0] + full.seek[2] / 2;
+        Check.equal(MediaControls.PART_SEEK, MediaControls.partAt(width, 54, middle, 27, true), "standalone seek area");
+        Check.equal(0.5, MediaControls.fractionAt(width, 54, MediaControls.PART_SEEK, middle, true), "standalone seek fraction");
+        Check.isTrue(paint(width, 54, MediaControlState.IDLE) != paint(width, 54, MediaControlState.IDLE.withDownload()),
+                "the standalone action changes rendered pixels");
+    }
+
     /**
      * The part under a point: the buttons, the time label, the sliders with their whole height, and nothing outside of the bar.
      * <p>

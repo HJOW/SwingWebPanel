@@ -93,7 +93,7 @@ final class MediaControlsPainter {
         g.setColor(BORDER);
         g.setStroke(new BasicStroke(1f));
         g.draw(frame);
-        MediaControls.Layout l = MediaControls.layout(w, h);
+        MediaControls.Layout l = MediaControls.layout(w, h, state.isDownloadable());
         paintPlay(g, l.play, state);
         // 부분마다 있는 것만 그린다.
         if (l.time != null) {
@@ -112,12 +112,36 @@ final class MediaControlsPainter {
         if (l.volume != null) {
             paintSlider(g, l.volume, state.isMuted() ? 0 : state.getVolume(), true);
         }
+        if (l.download != null) {
+            paintDownload(g, l.download);
+        }
         g.translate(-x, -y);
         g.setStroke(oldStroke);
         g.setClip(oldClip);
         if (aa != null) {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, aa);
         }
+    }
+
+    /** Draws a downward arrow and a tray in the download button. / 다운로드 단추 안에 아래 화살표와 받침을 그린다.
+     * @param g paint context / 그리기 문맥
+     * @param r download button rectangle / 다운로드 단추 영역 */
+    private static void paintDownload(Graphics2D g, double[] r) {
+        double x = r[0] + r[2] / 2;
+        double y = r[1] + r[3] / 2;
+        double s = r[2] * 0.28;
+        Path2D.Double path = new Path2D.Double();
+        path.moveTo(x, y - s);
+        path.lineTo(x, y + s * 0.45);
+        path.moveTo(x - s * 0.62, y - s * 0.1);
+        path.lineTo(x, y + s * 0.55);
+        path.lineTo(x + s * 0.62, y - s * 0.1);
+        path.moveTo(x - s, y + s * 0.55);
+        path.lineTo(x - s, y + s);
+        path.lineTo(x + s, y + s);
+        path.lineTo(x + s, y + s * 0.55);
+        g.setColor(INK);
+        g.draw(path);
     }
 
     /**
