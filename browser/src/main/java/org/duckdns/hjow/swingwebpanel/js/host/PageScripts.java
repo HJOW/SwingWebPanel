@@ -91,6 +91,21 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
  */
 public final class PageScripts {
 
+    /** Maximum mutation notification batches in one checkpoint. / 검사점 하나에서 전달할 변경 통지의 최대 횟수. */
+    private static final int MAX_MUTATION_NOTIFICATIONS = 1000;
+
+    /** Notification work shared by nested calls on the current document thread. / 현재 문서 스레드의 중첩 호출이 공유하는 통지 상태. */
+    private static final ThreadLocal<MutationCheckpoint> MUTATION_CHECKPOINT = new ThreadLocal<MutationCheckpoint>();
+
+    /** Tracks the limit and deferred deliveries while draining a microtask queue. / 마이크로태스크 처리 중 통지 한도와 미룬 통지를 추적한다. */
+    private static final class MutationCheckpoint {
+        /** The number of batches delivered so far. / 지금까지 전달한 변경 통지 횟수. */
+        int deliveries;
+
+        /** Affected pages whose next delivery must wait. / 다음 통지를 기다려야 하는 페이지의 관찰 상태. */
+        final List<MutationObservers> deferred = new ArrayList<MutationObservers>();
+    }
+
     /**
      * MIME types of classic scripts (lower case).
      * <p>
@@ -1533,26 +1548,58 @@ public final class PageScripts {
     }
 
     /**
-     * The microtask checkpoint: runs the promise jobs, then delivers mutation records, then flushes document.write text; repeats while
-     * there is more work.
+     * The microtask checkpoint after a page task, including text written after parsing.
      * <p>
-     * 마이크로태스크 검사점: 프라미스 작업을 실행하고 변경 기록을 전달하며 document.write 텍스트를 처리한다. 일이 남아 있으면 되풀이한다.
+     * 페이지 작업 뒤의 마이크로태스크 검사점. 문서 해석 뒤에 쓴 텍스트도 처리한다.
      */
     private void checkpoint() {
-        // 마이크로태스크와 변경 관찰자 전달이 서로 일을 만들 수 있으므로 더 이상 일이 없을 때까지 되풀이한다.
-        for (int i = 0; i < 1000; i++) {
-            realm.runJobs();
-            boolean more = observers.deliver();
-            if (writeBuffer != null && parsing == false && readyState.equals("loading") == false) {
-                // 로딩이 끝난 뒤 쓴 텍스트는 작업이 끝날 때 문서로 만든다.
-                more = flushWrite() || more;
-            }
-            if (!more) {
-                break;
-            }
-        }
+        drainMicrotasks(true);
         reportUnhandledRejections();
         notifyTaskEnd();
+    }
+
+    /** Runs queued microtasks in FIFO order. / 큐의 마이크로태스크를 들어온 순서대로 실행한다.
+     * @param flushWrites whether to parse text written after loading / 로딩 뒤에 쓴 텍스트를 해석할지 여부 */
+    private void drainMicrotasks(boolean flushWrites) {
+        MutationCheckpoint current = MUTATION_CHECKPOINT.get();
+        boolean outermost = current == null;
+        if (outermost) {
+            current = new MutationCheckpoint();
+            MUTATION_CHECKPOINT.set(current);
+        }
+        try {
+            // document.write의 후속 파싱이 추가 작업을 만들면 같은 검사점에서 처리한다.
+            for (int i = 0; i < 1000; i++) {
+                realm.runJobs();
+                if (!flushWrites || writeBuffer == null || parsing || readyState.equals("loading") || !flushWrite()) {
+                    break;
+                }
+            }
+        } finally {
+            if (outermost) {
+                MUTATION_CHECKPOINT.remove();
+                // 한도를 넘긴 통지를 실행 중인 큐에 되넣지 않고 다음 검사점까지 보관한다.
+                for (MutationObservers deferred : current.deferred) {
+                    deferred.requeueNotification();
+                }
+            }
+        }
+    }
+
+    /** Reserves one mutation delivery during the current drain. / 현재 큐 처리에서 변경 통지 한 회를 예약한다.
+     * @param observers the page's observers / 페이지 관찰자 상태
+     * @return true if the batch may run immediately / 이번 통지를 실행해도 되면 true */
+    static boolean permitMutationDelivery(MutationObservers observers) {
+        MutationCheckpoint current = MUTATION_CHECKPOINT.get();
+        if (current == null) {
+            return true;
+        }
+        if (current.deliveries >= MAX_MUTATION_NOTIFICATIONS) {
+            current.deferred.add(observers);
+            return false;
+        }
+        current.deliveries++;
+        return true;
     }
 
     /**
@@ -2501,8 +2548,7 @@ public final class PageScripts {
             if (depth == 1) {
                 try {
                     realm.getLimits().beginTask();
-                    realm.runJobs();
-                    observers.deliver();
+                    drainMicrotasks(false);
                 } catch (JsException e) {
                     reportError(e);
                 } catch (ScriptAbortedException e) {
@@ -2849,8 +2895,7 @@ public final class PageScripts {
             try {
                 target.dispatchEvent(event);
                 if (depth == 1) {
-                    realm.runJobs();
-                    observers.deliver();
+                    drainMicrotasks(false);
                 }
             } catch (JsException e) {
                 reportError(e);

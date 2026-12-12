@@ -418,7 +418,7 @@ public class PageRuntimeIntegrationTest {
             TestSupport.settle(state);
             Check.equal("true", read(state, "counter", "data-trusted"), "host click trusted");
             Check.equal("active", read(state, "counter", "class"), "counter class changed");
-            Check.equal("click,promise,observer,timer", read(state, "counter", "data-order"), "task checkpoint before timer");
+            Check.equal("click,observer,promise,timer", read(state, "counter", "data-order"), "microtasks follow submission order before the timer");
             Check.equal("about:text", panel.getPage(), "preventDefault suppressed link navigation");
             Check.equal(2, panel.getHistories().size(), "cancelled link did not add history");
             Check.equal(source, panel.getContent(), "counter changes do not rewrite received HTML");

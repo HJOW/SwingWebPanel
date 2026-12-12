@@ -17,6 +17,8 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.ScriptAbortedException;
+import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 
 /**
@@ -207,12 +209,20 @@ final class MutationObservers {
      */
     private JsObject recordProto;
 
-    /**
-     * True while records are delivered (a delivery does not nest).
-     * <p>
-     * 기록을 전달하는 동안 true(전달은 중첩되지 않는다).
-     */
-    private boolean delivering;
+    /** Whether there is already a queued or deferred notification. / 대기 중이거나 미뤄 둔 통지가 있는지 여부. */
+    private boolean notificationQueued;
+
+    /** The microtask that publishes pending records. / 대기 기록을 전달하는 마이크로태스크. */
+    private final Runnable notification = new Runnable() {
+        /** Delivers the notification once the active checkpoint allows it. / 현재 검사점이 허용하면 통지를 전달한다. */
+        public void run() {
+            if (!pending.isEmpty() && !PageScripts.permitMutationDelivery(MutationObservers.this)) {
+                return;
+            }
+            notificationQueued = false;
+            deliver();
+        }
+    };
 
     /**
      * Creates the helper.
@@ -520,6 +530,11 @@ final class MutationObservers {
                 pending.add(o);
             }
         }
+        // 첫 알림만 다른 마이크로태스크와 같은 큐에 예약한다.
+        if (!pending.isEmpty() && !notificationQueued) {
+            notificationQueued = true;
+            PromiseJobs.enqueue(page.getRealm(), notification);
+        }
     }
 
     /** Keeps each removed root under observation for matching subtree registrations.
@@ -619,42 +634,42 @@ final class MutationObservers {
     }
 
     /**
-     * Delivers the queued records to the observers' callbacks (a microtask checkpoint step).
+     * Requeues a notification held because the previous checkpoint reached its limit.
      * <p>
-     * 대기 중인 기록을 관찰자의 콜백에 전달한다(마이크로태스크 검사점의 한 단계).
-     *
-     * @return true if at least one callback ran / 콜백이 하나라도 실행되었으면 true
+     * 앞선 검사점의 한도 때문에 미룬 통지를 다시 큐에 넣는다.
      */
-    boolean deliver() {
-        if (delivering || pending.isEmpty()) {
-            return false;
+    void requeueNotification() {
+        notificationQueued = !pending.isEmpty();
+        if (notificationQueued) {
+            page.getRealm().enqueueJob(notification);
         }
-        delivering = true;
-        boolean any = false;
-        try {
-            List<Observer> delivery = new ArrayList<Observer>(pending);
-            pending.clear();
-            Collections.sort(delivery, CREATION_ORDER);
-            // 이번 회차에 예약한 관찰자만 처리한다. 콜백에서 새로 예약하면 다음 회차가 처리한다.
-            for (Observer o : delivery) {
-                // 기록을 takeRecords로 먼저 꺼냈어도 알림 시점에는 분리된 등록을 해제한다.
-                o.transients.clear();
-                if (o.queue.isEmpty()) {
-                    continue;
-                }
-                JsValue records = page.getRealm().newArray(new ArrayList<JsValue>(o.queue));
-                o.queue.clear();
-                any = true;
-                try {
-                    Ops.call(o.callback, o.self, new JsValue[] { records, o.self });
-                } catch (JsException e) {
-                    page.reportError(e);
-                }
+    }
+
+    /** Delivers a snapshot of the pending observers. / 대기 중인 관찰자의 스냅샷을 순서대로 통지한다. */
+    private void deliver() {
+        if (pending.isEmpty()) {
+            return;
+        }
+        List<Observer> delivery = new ArrayList<Observer>(pending);
+        pending.clear();
+        Collections.sort(delivery, CREATION_ORDER);
+        // 이번 회차에 예약한 관찰자만 처리한다. 콜백에서 새로 예약하면 다음 회차가 처리한다.
+        for (Observer o : delivery) {
+            // 기록을 takeRecords로 먼저 꺼냈어도 알림 시점에는 분리된 등록을 해제한다.
+            o.transients.clear();
+            if (o.queue.isEmpty()) {
+                continue;
             }
-        } finally {
-            delivering = false;
+            JsValue records = page.getRealm().newArray(new ArrayList<JsValue>(o.queue));
+            o.queue.clear();
+            try {
+                Ops.call(o.callback, o.self, new JsValue[] { records, o.self });
+            } catch (JsException e) {
+                page.reportError(e);
+            } catch (ScriptAbortedException e) {
+                page.reportError(e);
+            }
         }
-        return any;
     }
 
     /**
@@ -665,5 +680,6 @@ final class MutationObservers {
     void dispose() {
         observers.clear();
         pending.clear();
+        notificationQueued = false;
     }
 }

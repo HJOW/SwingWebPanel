@@ -258,6 +258,38 @@ public class PageScriptsTest {
                 "options without a kind are rejected");
     }
 
+    /** Verifies that observer notifications join the same FIFO as other microtasks. / 변경 통지가 다른 마이크로태스크와 같은 순서로 처리되는지 확인한다. */
+    public void testMutationObserverMicrotaskOrder() {
+        PageFixture f = new PageFixture().load("<body><i id=a></i></body>");
+        f.scripts.evaluate("var n=document.getElementById('a'), order=[]; var o=new MutationObserver(function(records){"
+                + "var name=records[0].attributeName; order.push('mutation:'+name); if(name==='first'){"
+                + "queueMicrotask(function(){order.push('callback-job');}); n.setAttribute('next','1');}}); o.observe(n,{attributes:true});"
+                + "Promise.resolve().then(function(){order.push('before');}); n.setAttribute('first','1');"
+                + "queueMicrotask(function(){order.push('after');}); order.push('sync');", "t");
+        Check.equal("sync,before,mutation:first,after,callback-job,mutation:next", f.scripts.evaluate("order.join(',')", "t"),
+                "each notification runs after earlier jobs and before later jobs");
+    }
+
+    /** Verifies parser and document events use the same checkpoint rules. / 파서와 문서 이벤트에 같은 검사점 규칙을 적용하는지 확인한다. */
+    public void testMutationObserverParserAndEventMicrotasks() {
+        PageFixture f = new PageFixture().load("<body><i id=a></i><script>var n=document.getElementById('a'), order=[];"
+                + "new MutationObserver(function(records){order.push(records[0].attributeName);}).observe(n,{attributes:true});"
+                + "n.setAttribute('parser-mutation','1'); queueMicrotask(function(){order.push('parser-job');});"
+                + "document.addEventListener('DOMContentLoaded',function(){n.setAttribute('event-mutation','1');"
+                + "Promise.resolve().then(function(){order.push('event-job');});});</script><script>order.push('next-script');</script></body>");
+        Check.equal("parser-mutation,parser-job,next-script,event-mutation,event-job", f.scripts.evaluate("order.join(',')", "t"),
+                "parser and event work runs in FIFO order before the next task");
+    }
+
+    /** Verifies that self-triggered notifications yield at the checkpoint limit. / 통지가 자신을 계속 예약할 때 검사점 한도를 확인한다. */
+    public void testMutationObserverCheckpointLimit() {
+        PageFixture f = new PageFixture().load("<body><i id=a></i></body>");
+        f.scripts.evaluate("var n=document.getElementById('a'), delivered=0; new MutationObserver(function(){"
+                + "if(++delivered<1002)n.setAttribute('count',delivered);}).observe(n,{attributes:true});n.setAttribute('count','start');", "t");
+        Check.equal("1000", f.scripts.evaluate("String(delivered)", "t"), "the initial checkpoint has a bounded number of deliveries");
+        Check.equal("1002", f.scripts.evaluate("String(delivered)", "t"), "remaining callbacks run at the next checkpoint");
+    }
+
     /** Verifies callback order when observers are registered and notified in a different order. / 등록·변경 순서가 다른 관찰자의 콜백 순서를 확인한다. */
     public void testMutationObserverCreationOrder() {
         PageFixture f = new PageFixture().load("<body><i id=a></i><i id=b></i></body>");

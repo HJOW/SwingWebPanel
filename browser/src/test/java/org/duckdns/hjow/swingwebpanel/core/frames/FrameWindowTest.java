@@ -195,6 +195,26 @@ public class FrameWindowTest {
         }
     }
 
+    /** Verifies notification ordering for a child document mutated by the parent. / 부모가 변경한 자식 문서의 통지 순서를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testChildMutationNotificationUsesCurrentMicrotaskQueue() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        try {
+            server.routeFixed("/child", TestHttpServer.Response.html("<body><i id=target></i><script>var order=[];"
+                    + "new MutationObserver(function(){order.push('mutation');}).observe(document.getElementById('target'),{attributes:true});</script>"));
+            serve(panel, server, "<!doctype html><iframe id=f src='/child'></iframe><script>window.onload=function(){"
+                    + "var child=document.getElementById('f').contentWindow; child.queueMicrotask(function(){child.order.push('child');});"
+                    + "child.document.getElementById('target').setAttribute('data-change','1');"
+                    + "Promise.resolve().then(function(){child.order.push('parent'); sessionStorage.setItem('mutation-order',child.order.join(','));});"
+                    + "};</script>");
+            FrameTestSupport.awaitStored(panel, "mutation-order", "child,mutation,parent");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /**
      * Reflects indexed frames and allowlisted cross-origin members through live WindowProxy objects.
      * <p>
