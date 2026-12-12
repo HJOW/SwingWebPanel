@@ -5,8 +5,13 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Enumeration;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventListener;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
@@ -27,9 +32,12 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.State;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
+import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunServer;
 
 /** Installs the document peer connection interface and the negotiated video receiver. / 문서 피어 연결 인터페이스와 협상 영상 수신기를 설치한다. */
 final class RtcPeerConnectionApi {
+    /** Maximum number of STUN inputs from a single peer configuration. / 피어 구성 하나가 입력할 수 있는 최대 STUN 항목 수. */
+    private static final int MAX_STUN_SERVERS = 8;
     /** Owning document's task and cleanup services. / 소유 문서의 작업·정리 서비스. */
     private final PageScripts page;
     /** Realm, stream and event wrapper services. / 렐름·스트림·이벤트 래퍼 서비스. */
@@ -91,9 +99,9 @@ final class RtcPeerConnectionApi {
         }, new NativeFunction.Construct() {
             /** Opens the locally owned connection and returns its branded wrapper. / 로컬 소유 연결을 열고 브랜드가 있는 래퍼를 반환한다. */
             public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
-                configuration(Js.arg(args, 0));
+                List<StunServer> servers = configuration(Js.arg(args, 0));
                 JsObject prototype = Ops.getPrototypeFromConstructor(r, newTarget, peer);
-                HostObject wrapper = bridge.wrap(new Peer(page, api, openTransport()));
+                HostObject wrapper = bridge.wrap(new Peer(page, api, openTransport(servers)));
                 wrapper.setPrototypeOf(prototype);
                 return wrapper;
             }
@@ -102,34 +110,100 @@ final class RtcPeerConnectionApi {
     }
 
     /** Captures configuration before allocating the transport. / 전송을 할당하기 전에 구성을 확보한다.
-     * @param value optional RTCConfiguration dictionary / 선택 RTCConfiguration 사전 */
-    private void configuration(JsValue value) {
+     * @param value optional RTCConfiguration dictionary / 선택 RTCConfiguration 사전
+     * @return parsed unique UDP STUN servers in configuration order / 구성 순서를 유지한 중복 없는 UDP STUN 서버 */
+    private List<StunServer> configuration(JsValue value) {
         JsObject config = dictionary(value);
         if (config == null) {
-            return;
+            return Collections.emptyList();
         }
+        Set<StunServer> parsed = new LinkedHashSet<StunServer>();
         JsValue servers = config.get("iceServers");
-        if (servers != Js.UNDEFINED) {
+        if (!servers.isUndefined()) {
             IteratorRecord iterator = IteratorRecord.from(api.realm(), servers);
-            if (iterator.step() != null) {
-                iterator.close();
-                throw error("NotSupportedError", "This peer currently supports host ICE candidates");
+            try {
+                int remaining = MAX_STUN_SERVERS;
+                int entries = 0;
+                JsValue entry;
+                while ((entry = iterator.stepValue()) != null) { // 서버 사전마다 하나 이상의 URI를 읽는다.
+                    if (++entries > MAX_STUN_SERVERS) {
+                        throw error("OperationError", "Too many ICE server entries");
+                    }
+                    JsObject server = dictionary(entry);
+                    JsValue urls = server == null ? Js.UNDEFINED : server.get("urls");
+                    remaining = addServers(parsed, urls, remaining);
+                }
+            } catch (JsException e) {
+                iterator.closeOnError();
+                throw e;
             }
         }
         JsValue policy = config.get("iceTransportPolicy");
         if (policy != Js.UNDEFINED && !"all".equals(Ops.toString(policy))) {
             throw error("NotSupportedError", "Relay-only ICE is unavailable");
         }
+        return new ArrayList<StunServer>(parsed);
+    }
+
+    /** Reads the URL union of one ICE server dictionary. / ICE 서버 사전 하나의 URL 합집합을 읽는다.
+     * @param parsed ordered endpoint set / 순서 있는 끝점 집합
+     * @param urls URI string or sequence / URI 문자열 또는 시퀀스
+     * @param remaining maximum accepted URI inputs / 받아들일 수 있는 URI 입력 수
+     * @return remaining input budget / 남은 입력 수 */
+    private int addServers(Set<StunServer> parsed, JsValue urls, int remaining) {
+        if (urls.isUndefined()) {
+            throw JsException.typeError("RTCIceServer.urls is required");
+        }
+        if (!(urls instanceof JsObject)) {
+            addServer(parsed, urls, remaining);
+            return remaining - 1;
+        }
+        IteratorRecord iterator = IteratorRecord.from(api.realm(), urls);
+        int initial = remaining;
+        try {
+            JsValue url;
+            while ((url = iterator.stepValue()) != null) { // URI 순서를 유지하고 중복 서버는 집합에서 정리한다.
+                addServer(parsed, url, remaining--);
+            }
+        } catch (JsException e) {
+            iterator.closeOnError();
+            throw e;
+        }
+        if (remaining == initial) {
+            throw error("SyntaxError", "An ICE server requires a URL");
+        }
+        return remaining;
+    }
+
+    /** Parses one supported STUN URL into an endpoint without network access. / 지원 STUN URL 하나를 네트워크 접근 없이 끝점으로 해석한다.
+     * @param parsed ordered endpoint set / 순서 있는 끝점 집합
+     * @param value URI input / URI 입력
+     * @param remaining current input budget / 현재 남은 입력 수 */
+    private void addServer(Set<StunServer> parsed, JsValue value, int remaining) {
+        if (remaining <= 0) {
+            throw error("OperationError", "Too many ICE server URLs");
+        }
+        String uri = Natives.usv(value);
+        if (uri.regionMatches(true, 0, "turn:", 0, 5) || uri.regionMatches(true, 0, "turns:", 0, 6)
+                || uri.regionMatches(true, 0, "stuns:", 0, 6)) {
+            throw error("NotSupportedError", "This peer supports UDP STUN servers");
+        }
+        try {
+            parsed.add(StunServer.parse(uri));
+        } catch (IllegalArgumentException e) {
+            throw error("SyntaxError", e.getMessage());
+        }
     }
 
     /** Allocates local UDP and DTLS state. / 로컬 UDP 및 DTLS 상태를 할당한다.
+     * @param servers configured UDP STUN servers / 설정한 UDP STUN 서버
      * @return new peer transport / 새 피어 전송 */
-    private RtcHostTransport openTransport() {
+    private RtcHostTransport openTransport(List<StunServer> servers) {
         if (!RtcHostTransport.isDtlsAvailable()) {
             throw error("NotSupportedError", "The optional TLS module is required by WebRTC");
         }
         try {
-            return new RtcHostTransport(localAddress(), new SecureRandom());
+            return new RtcHostTransport(localAddress(), new SecureRandom(), servers);
         } catch (IOException failure) {
             throw error("OperationError", failure.getMessage());
         }
@@ -462,7 +536,8 @@ final class RtcPeerConnectionApi {
         /** Reports the completion of initial host candidate gathering. / 초기 호스트 후보 수집 완료 여부를 알려 준다.
          * @return ice gathering state / ICE 수집 상태 */
         public String getIceGatheringState() {
-            return tasks.description(false) == null ? "new" : "complete";
+            String state = tasks.candidateGatheringState();
+            return state != null ? state : tasks.description(false) == null ? "new" : "complete";
         }
 
         /** Combines ICE and DTLS into the overall peer state. / ICE와 DTLS를 종합한 피어 상태를 반환한다.

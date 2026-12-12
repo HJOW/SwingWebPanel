@@ -24,6 +24,8 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.SdpDescription;
 
 /** Runs peer description changes on a document's operations chain. / 문서의 작업 체인에서 피어 설명을 변경한다. */
 final class RtcSignalingTasks {
+    /** Delay before checking a background candidate collection again. / 백그라운드 후보 수집을 다시 확인하기까지의 지연. */
+    private static final int GATHERING_POLL_MS = 25;
     /** Receives the remote track after a secure video negotiation. / 보안 영상 협상 뒤 원격 트랙을 받는다. */
     interface VideoReceiver {
         /** Delivers one new incoming video stream on the document thread. / 문서 스레드에서 새 수신 영상 스트림 하나를 전달한다.
@@ -165,6 +167,13 @@ final class RtcSignalingTasks {
         return transport;
     }
 
+    /** Returns the state of the most recent local candidate generation. / 가장 최근 로컬 후보 세대의 수집 상태를 반환한다.
+     * @return ICE gathering state or null when host gathering is handled by applying SDP / ICE 수집 상태. SDP를 적용할 때 호스트 수집을 처리하면 null */
+    String candidateGatheringState() {
+        RtcHostTransport gathering = proposal == null ? transport : proposal;
+        return gathering == null ? null : gathering.getCandidateGatheringState();
+    }
+
     /** Returns the usable document route while a replacement connects. / 대체 세대가 연결되는 동안 문서가 이용할 수 있는 경로를 반환한다.
      * @return existing or newly authenticated route / 기존 경로 또는 새로 인증한 경로 */
     RtcHostTransport applicationTransport() {
@@ -303,6 +312,12 @@ final class RtcSignalingTasks {
 
     /** Posts the next stage once, discarding obsolete tasks and rejecting an unavailable queue. / 다음 단계를 한 번 올리고 낡은 작업을 비운다. 큐를 사용할 수 없으면 거부한다. */
     private void schedule() {
+        schedule(0);
+    }
+
+    /** Posts a document operation at the given delay. / 주어진 지연 뒤 문서 작업을 예약한다.
+     * @param delayMs milliseconds before the next attempt / 다음 시도 전 대기 시간(밀리초) */
+    private void schedule(int delayMs) {
         if (page.isDisposed()) {
             operations.clear();
             return;
@@ -310,7 +325,7 @@ final class RtcSignalingTasks {
         Scheduler scheduler = page.getEnvironment().getScheduler();
         if (scheduler != null) {
             try {
-                pending = scheduler.post(advance, 0);
+                pending = scheduler.post(advance, delayMs);
                 return;
             } catch (RejectedExecutionException e) {
                 // 문서 큐가 닫혔거나 작업 한도에 도달했다.
@@ -352,12 +367,18 @@ final class RtcSignalingTasks {
                     discardProposal();
                 }
             } else if (operation.action == Action.CREATE) {
+                String local = generate(operation.type, operation.restartIce);
+                if (local == null) {
+                    schedule(GATHERING_POLL_MS);
+                    return;
+                }
                 JsObject description = page.getRealm().newObject();
                 description.createDataProperty("type", Js.str(operation.type.getValue()));
-                description.createDataProperty("sdp", Js.str(generate(operation.type, operation.restartIce)));
+                description.createDataProperty("sdp", Js.str(local));
                 result = description;
-            } else {
-                applyLocal(operation.type, operation.sdp);
+            } else if (!applyLocal(operation.type, operation.sdp)) {
+                schedule(GATHERING_POLL_MS);
+                return;
             }
         } catch (JsException e) {
             failure = e.getValue(page.getRealm());
@@ -393,11 +414,14 @@ final class RtcSignalingTasks {
     /** Generates a local offer or answer using the state at the head of the chain. / 체인 선두 시점의 상태로 로컬 제안 또는 응답을 생성한다.
      * @param type offer or answer, including the SDP for provisional answers / 제안 또는 응답. 잠정 응답의 SDP도 포함
      * @param restartIce whether this offer requested fresh credentials / 제안이 새 인증 정보를 요청하는지 여부
-     * @return local SDP text / 로컬 SDP 텍스트 */
+     * @return local SDP text or null while candidate gathering is pending / 로컬 SDP 텍스트. 후보 수집 대기 중에는 null */
     private String generate(Type type, boolean restartIce) {
         if (type == Type.OFFER) {
             boolean restart = restartIce || restartRequested || (proposal != null && pendingOfferGeneration == proposal);
             offerGeneration = transport != null && restart ? freshGeneration() : transport;
+            if (offerGeneration != null && !offerGeneration.gatherCandidates()) {
+                return null;
+            }
             lastOffer = offerVideo && canReceiveVideo() ? offerGeneration.createVideoOffer(++version, false, true, true)
                     : writerFor(offerGeneration).createOffer(++version);
             return lastOffer;
@@ -408,6 +432,9 @@ final class RtcSignalingTasks {
         }
         answerGeneration = transport != null && transport.requestsRestart(session.getCurrentRemote(), remoteOffer)
                 ? freshGeneration() : transport;
+        if (answerGeneration != null && !answerGeneration.gatherCandidates()) {
+            return null;
+        }
         // 재시작에서 유지하던 DTLS 역할은 새 답변에서도 가능한 경우 재사용한다.
         boolean passive = answerGeneration != null && answerGeneration != transport && usePassiveDtls();
         lastAnswer = canReceiveVideo() && RtcHostTransport.offersVideo(remoteOffer.getSdp())
@@ -419,8 +446,9 @@ final class RtcSignalingTasks {
 
     /** Applies SDP generated by this peer or generates an omitted local description. / 이 피어가 생성한 SDP를 적용하거나 생략된 로컬 설명을 생성한다.
      * @param requested explicit type or null to infer it / 명시 유형. 추론할 때는 null
-     * @param text supplied or absent SDP text / 입력하거나 생략한 SDP 텍스트 */
-    private void applyLocal(Type requested, String text) {
+     * @param text supplied or absent SDP text / 입력하거나 생략한 SDP 텍스트
+     * @return true after applying the description, or false while gathering / 설명 적용 후 true. 후보 수집 중에는 false */
+    private boolean applyLocal(Type requested, String text) {
         State state = getState();
         Type type = requested;
         if (type == null) { // 유형 생략의 기본값은 호출 시점이 아닌 작업을 적용할 때 정한다.
@@ -430,7 +458,7 @@ final class RtcSignalingTasks {
             session.setLocal(type, "");
             clearGenerated();
             discardProposal();
-            return;
+            return true;
         }
         String generated = type == Type.OFFER ? lastOffer : lastAnswer;
         if (text.length() != 0 && !text.equals(generated)) { // 외부 편집본과 다른 피어가 생성한 SDP를 적용하지 않는다.
@@ -438,6 +466,9 @@ final class RtcSignalingTasks {
         }
         if (text.length() == 0 && (generated == null || (type != Type.OFFER && answeredOffer != session.getPendingRemote()))) {
             generated = generate(type, false);
+            if (generated == null) {
+                return false;
+            }
         }
         session.setLocal(type, generated);
         if (type == Type.ANSWER) {
@@ -445,6 +476,7 @@ final class RtcSignalingTasks {
         } else if (type == Type.OFFER) {
             pendingOfferGeneration = offerGeneration;
         }
+        return true;
     }
 
     /** Starts the selected transport only after the negotiated descriptions are final. / 협상 설명이 확정된 뒤에만 선택 전송을 시작한다.

@@ -25,6 +25,12 @@ JRE 6u45에서 브라우저 합본과 비디오 모듈을 함께 두고 `setVide
 
 위 표는 후속 작업 착수 전의 조사 결과다. P54-04에서 선택 모듈에 VP8 WebM 파일 재생을 추가했다. WebRTC 실시간 전송과 비디오 연계는 P55에서 진행한다. [현재 VP8 검증](vp8.md)
 
+## P55-03-b4-c1 UDP STUN 수집과 포트 변환
+
+공개 피어는 `iceServers.urls`의 `stun:` 주소를 사용한다. 수집 작업은 후보가 바인딩한 UDP 소켓에서 매핑을 얻고 SDP에 `typ srflx`를 기록한다. Java 6u45의 로컬 시험에서 중복 서버 응답은 후보 하나로 정리되었고, 응답이 없는 서버에서도 호스트 후보를 발표했다. 새 ICE 세대는 새 포트에서 다시 수집했다. 포트를 변환하는 루프백 시험에서는 양방향 DTLS 응용 데이터를 대조했다. 공개 피어의 기본 주소는 IPv4 한 개이며, UDP 수집의 전체 기한은 5초다. 이름 조회는 별도 작업 스레드에서 운영 체제의 DNS를 사용한다.
+
+기준은 [RFC 7064](https://www.rfc-editor.org/rfc/rfc7064)(2013-11), [RFC 8489](https://www.rfc-editor.org/rfc/rfc8489)(2020-02), [RFC 8445](https://www.rfc-editor.org/rfc/rfc8445)(2018-07)다. URI와 STUN 기준은 2026-12-13에 `tools/webfetch`로 조회했다. 집중 검증 로그는 `build/p55-jre6/stun-public-final.log`와 `build/p55-jre6/stun-translated-path.log`에 있다.
+
 ## 후속 설계 기준
 
 - VP8 WebM은 [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386)(2011-11)에 따라 키·인터 프레임을 함께 검증한다. WebM의 트랙 선택과 RTP의 패킷 조립은 다른 입력 경로로 두고 완전한 VP8 프레임의 복호를 공유할 수 있는지 확인한다.

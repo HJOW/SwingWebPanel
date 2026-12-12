@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c1-c2-b 공개 ICE 서버 구성과 STUN 수집 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c1-c2-b 및 P55-03-b4-c1 완료.
+완료한 내용: iceServers.urls의 UDP STUN 서버를 실제 후보 소켓에서 조회하고 다른 문서 작업을 진행하는 동안 새 주소를 수집한다. 세대별 SDP, 중복 응답 정리, 시간 초과 시 호스트 후보 및 대기 중 닫힘을 구현했다.
+변경 파일: RtcStunCandidates, RtcHostTransport, RtcSignalingTasks, RtcPeerConnectionApi, RtcPeerConnectionApiTest, AGENTS.md 및 계약·진행 문서.
+검증 결과: Java 6u45 공개 피어·데이터 채널·시그널링 집중 시험 15건 통과(build/p55-jre6/stun-public-final.log). 로컬 두 STUN 끝점, 유지한 UDP 출처, 별도 문서 타이머, 새 인증 정보와 포트, 시간 초과·닫힘을 확인했다. sourcecheck 위반 0건.
+미해결 사항: TURN 할당·인증·전송과 공개 Trickle 이벤트, SCTP 부분 신뢰, 캡처와 송신.
+다음 작업 번호: P55-03-b4-c2.
+
 === P55-03-b4-c1-c2-a UDP STUN 서버 URI (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c1-c2-a 완료.
 완료한 내용: stun URI의 DNS 이름·숫자 주소와 포트를 조회 없이 해석한다. 기본 포트, 대소문자 및 명시 포트에서 동등한 끝점을 정리할 수 있다.

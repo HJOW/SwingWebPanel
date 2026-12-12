@@ -1,6 +1,15 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetSocketAddress;
+import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.net.rtc.IceCandidate;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
+import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunAddress;
+import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage;
+import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage.MessageClass;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Checks the public peer interface and disabled video behavior. / 공개 피어 인터페이스와 비디오 비활성 동작을 확인한다. */
@@ -38,5 +47,135 @@ public final class RtcPeerConnectionApiTest {
         } finally {
             fixture.scripts.dispose();
         }
+    }
+
+    /** Tests configured STUN servers, duplicate mappings and a new generation on a live document. / 실제 문서의 설정 STUN 서버, 중복 매핑과 새 세대를 검증한다.
+     * @throws Exception on fixture or network failure / 시험 장치 또는 네트워크 실패 시 */
+    public void testConfiguredStunGatheringAndRestart() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("The optional TLS module is needed for a public peer");
+        }
+        WebFixture fixture = new WebFixture();
+        DatagramSocket primary = new DatagramSocket(0);
+        DatagramSocket duplicate = new DatagramSocket(0);
+        try {
+            String host = hostAddress(fixture);
+            fixture.js("var p=new RTCPeerConnection({iceServers:[{urls:['stun:" + host + ":" + primary.getLocalPort()
+                    + "','stun:" + host + ":" + duplicate.getLocalPort() + "']}]});"
+                    + "var first='',next='',tick=false; p.setLocalDescription().then(()=>first=p.localDescription.sdp);"
+                    + "setTimeout(()=>tick=true,0);");
+            fixture.run();
+            DatagramPacket initial = receive(primary);
+            Check.equal("true,gathering,0", fixture.js("[tick,p.iceGatheringState,first.length].join(',')"),
+                    "an ordinary document timer runs during STUN collection");
+            reply(primary, initial, 41000);
+            DatagramPacket second = receive(duplicate);
+            Check.equal(initial.getSocketAddress(), second.getSocketAddress(), "both servers observe the same base endpoint");
+            reply(duplicate, second, 41000);
+            waitFor(fixture, "first.length>0");
+            Check.equal("1,complete", fixture.js("[(first.match(/typ srflx/g)||[]).length,p.iceGatheringState].join(',')"),
+                    "duplicate mapped endpoint appears once in complete SDP");
+            Check.isTrue(fixture.js("first").contains("192.0.2.37 41000 typ srflx raddr " + host
+                    + " rport " + initial.getPort()), "SDP has the mapped address and actual base port");
+            fixture.js("p.setLocalDescription({type:'rollback'}).then(()=>p.createOffer({iceRestart:true})).then(o=>next=o.sdp);");
+            fixture.run();
+            DatagramPacket restart = receive(primary);
+            Check.isTrue(restart.getPort() != initial.getPort(), "restart gathers using a fresh socket port");
+            reply(primary, restart, 41001);
+            reply(duplicate, receive(duplicate), 41001);
+            waitFor(fixture, "next.length>0");
+            Check.isTrue(fixture.js("next").contains("192.0.2.37 41001 typ srflx"), "the new generation includes its newly gathered mapping");
+            Check.equal("true", fixture.js("first.match(/a=ice-ufrag:[^\\r]+/)[0]!==next.match(/a=ice-ufrag:[^\\r]+/)[0]"),
+                    "new mapping is associated with new ICE credentials");
+        } finally {
+            fixture.scripts.dispose();
+            primary.close();
+            duplicate.close();
+        }
+    }
+
+    /** Uses the base candidate after timeout and releases a pending socket on close. / 시간 초과 뒤 기반 후보를 사용하고 닫을 때 대기 소켓을 해제한다.
+     * @throws Exception on fixture or network failure / 시험 장치 또는 네트워크 실패 시 */
+    public void testSilentStunServerAndClose() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("The optional TLS module is needed for a public peer");
+        }
+        WebFixture fixture = new WebFixture();
+        DatagramSocket silent = new DatagramSocket(0);
+        try {
+            String url = "'stun:" + hostAddress(fixture) + ":" + silent.getLocalPort() + "'";
+            fixture.js("var p=new RTCPeerConnection({iceServers:[{urls:" + url + "}]});"
+                    + "var answer='';p.createOffer().then(o=>answer=o.sdp);");
+            fixture.run();
+            receive(silent);
+            waitFor(fixture, "answer.length>0");
+            Check.equal("true", fixture.js("answer.includes('typ host')&&!answer.includes('typ srflx')"),
+                    "a silent server leaves the base candidate usable");
+            fixture.js("var q=new RTCPeerConnection({iceServers:[{urls:" + url + "}]});"
+                    + "var delivered=false; q.createOffer().then(()=>delivered=true);");
+            fixture.run();
+            DatagramPacket packet;
+            do { // 먼저 끝난 세대의 수신 큐에 남은 재전송을 버린다.
+                packet = receive(silent);
+            } while (fixture.js("answer").contains(" " + packet.getPort() + " typ host"));
+            fixture.js("q.close()");
+            DatagramSocket rebound = new DatagramSocket(packet.getSocketAddress());
+            rebound.close();
+            fixture.advance(100);
+            Check.equal("false", fixture.js("delivered"), "a closed peer abandons the pending description");
+        } finally {
+            fixture.scripts.dispose();
+            silent.close();
+        }
+    }
+
+    /** Determines which local host address the document will use. / 문서가 사용할 로컬 호스트 주소를 알아낸다.
+     * @param fixture test document / 시험 문서
+     * @return numeric local address suitable for the local STUN server / 로컬 STUN 서버에 쓸 숫자 주소 */
+    private static String hostAddress(WebFixture fixture) {
+        fixture.js("var probePeer=new RTCPeerConnection();var probe='';probePeer.createOffer().then("
+                + "o=>{probe=o.sdp.split('\\r\\n').find(line=>line.startsWith('a=candidate:'));probePeer.close();});");
+        fixture.run();
+        return IceCandidate.parse(fixture.js("probe")).getAddress();
+    }
+
+    /** Waits for a document condition while UDP work proceeds independently. / UDP 작업이 별도로 실행되는 동안 문서 조건을 기다린다.
+     * @param fixture test document / 시험 문서
+     * @param condition JavaScript success expression / 성공을 나타내는 JavaScript 식
+     * @throws InterruptedException if the runner was interrupted / 실행 스레드가 중단되면 */
+    private static void waitFor(WebFixture fixture, String condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(7);
+        while (!"true".equals(fixture.js(condition)) && deadline - System.nanoTime() > 0) { // 수동 문서 시계와 실제 UDP 스레드를 함께 진행한다.
+            fixture.advance(25);
+            Thread.sleep(10);
+        }
+        Check.equal("true", fixture.js(condition), "asynchronous STUN condition: " + condition);
+    }
+
+    /** Waits for one bare STUN Binding request from a candidate socket. / 후보 소켓의 STUN Binding 요청 하나를 기다린다.
+     * @param socket fixture server socket / 시험용 서버 소켓
+     * @return received datagram with the observed endpoint / 관측 끝점이 포함된 수신 데이터그램
+     * @throws IOException on an unavailable request / 요청을 읽을 수 없을 때 */
+    private static DatagramPacket receive(DatagramSocket socket) throws IOException {
+        socket.setSoTimeout(3000);
+        byte[] wire = new byte[1024];
+        DatagramPacket packet = new DatagramPacket(wire, wire.length);
+        socket.receive(packet);
+        return packet;
+    }
+
+    /** Answers a Binding probe with a fixed documentation address and a chosen port. / 고정 문서용 주소와 선택 포트로 Binding 조회에 응답한다.
+     * @param socket fixture server socket / 시험용 서버 소켓
+     * @param received request with its actual source / 실제 출처를 담은 요청
+     * @param port mapped port / 매핑 포트
+     * @throws IOException on test response failure / 시험 응답 실패 시 */
+    private static void reply(DatagramSocket socket, DatagramPacket received, int port) throws IOException {
+        StunMessage request = StunMessage.parse(received.getData(), received.getOffset(), received.getLength());
+        Check.equal(MessageClass.REQUEST, request.getMessageClass(), "Binding request");
+        Check.equal(0, request.getAttributes().size(), "bare Binding request");
+        byte[] id = request.getTransactionId();
+        byte[] response = new StunMessage.Builder(StunMessage.BINDING, MessageClass.SUCCESS_RESPONSE, id)
+                .add(StunAddress.XOR_MAPPED_ADDRESS, StunAddress.encodeXor(new InetSocketAddress("192.0.2.37", port), id)).encode();
+        socket.send(new DatagramPacket(response, response.length, received.getSocketAddress()));
     }
 }
