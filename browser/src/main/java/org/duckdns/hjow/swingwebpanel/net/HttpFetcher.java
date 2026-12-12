@@ -266,6 +266,10 @@ public class HttpFetcher {
          * 만들고 있는 응답.
          */
         final ResourceResponse result;
+        /** Optional observer of transport attempts. / 선택적 전송 시도 관찰자. */
+        final RequestObserver.TransportExchange observer;
+        /** Diagnostic state for the current attempt. / 현재 시도의 진단 상태. */
+        HttpObservation attempt;
         /**
          * URL of the next/current request without fragment.
          * <p>
@@ -347,11 +351,13 @@ public class HttpFetcher {
          * @param req     request / 요청
          * @param handler body handler / 본문 처리기
          * @param result  response / 응답
+         * @param track optional diagnostic recording / 선택적 진단 기록
          */
-        State(ResourceRequest req, ResponseHandler handler, ResourceResponse result) {
+        State(ResourceRequest req, ResponseHandler handler, ResourceResponse result, RequestObserver.Exchange track) {
             this.req = req;
             this.handler = handler;
             this.result = result;
+            observer = track instanceof RequestObserver.TransportExchange ? (RequestObserver.TransportExchange) track : null;
             this.referrer = req.getReferrer();
             this.referrerPolicy = req.getReferrerPolicy();
         }
@@ -367,6 +373,15 @@ public class HttpFetcher {
      * @return the response / 응답
      */
     public ResourceResponse fetch(ResourceRequest req, ResponseHandler handler) {
+        return fetch(req, handler, null);
+    }
+
+    /** Fetches with optional observation of the HTTP hops. / 선택적으로 HTTP 구간을 관찰하며 가져온다.
+     * @param req requested resource / 요청한 리소스
+     * @param handler body handler or null / 본문 처리기 또는 null
+     * @param track diagnostic token or null / 진단 토큰 또는 null
+     * @return terminal response / 최종 응답 */
+    ResourceResponse fetch(ResourceRequest req, ResponseHandler handler, RequestObserver.Exchange track) {
         req = req.withCspFetchScope(false);
         String requestUrl = req.getUrl();
         ResourceResponse result = new ResourceResponse(requestUrl);
@@ -386,7 +401,7 @@ public class HttpFetcher {
             result.setFailure(FailureKind.INVALID_URL, e.getMessage());
             return result;
         }
-        State st = new State(req, handler, result);
+        State st = new State(req, handler, result, track);
         st.fragment = UrlUtil.getFragment(normalized);
         st.current = UrlUtil.stripFragment(normalized);
         st.method = req.getMethod();
@@ -481,6 +496,7 @@ public class HttpFetcher {
             if (denied != null) {
                 return fail(st, FailureKind.CORS, denied);
             }
+            st.attempt = st.observer == null ? null : new HttpObservation(st.observer, st.current, st.method);
             boolean streamed = st.req.isStreaming() || st.handler instanceof ResponseHandler.BodyObserver;
             ResponseHandler.EarlyHintsObserver hints = st.handler instanceof ResponseHandler.EarlyHintsObserver
                     ? (ResponseHandler.EarlyHintsObserver) st.handler : null;
@@ -532,6 +548,9 @@ public class HttpFetcher {
                 throw new IOException("invalid HTTP response");
             }
             Map<String, List<String>> headers = collectHeaders(conn);
+            if (st.attempt != null) {
+                st.attempt.received(status, headers);
+            }
             storeCookies(st, headers);
             List<String> location = headers.get("location");
             if (isRedirect(status) && location != null && !location.isEmpty()) {
@@ -576,6 +595,10 @@ public class HttpFetcher {
         } catch (RuntimeException e) {
             return fail(st, FailureKind.IO, "internal error: " + e);
         } finally {
+            if (st.attempt != null) {
+                st.attempt.complete();
+                st.attempt = null;
+            }
             if (hook != null) {
                 token.removeHook(hook);
             }
@@ -893,9 +916,10 @@ public class HttpFetcher {
         conn.setAllowUserInteraction(false);
         conn.setDoInput(true);
         configureSsl(st, conn);
-        conn.setRequestProperty("User-Agent", req.getUserAgent());
-        conn.setRequestProperty("Accept", acceptFor(req.getPurpose()));
-        conn.setRequestProperty("Accept-Encoding", "gzip, deflate");
+        HttpObservation observation = st.attempt;
+        HttpObservation.setHeader(observation, conn, "User-Agent", req.getUserAgent());
+        HttpObservation.setHeader(observation, conn, "Accept", acceptFor(req.getPurpose()));
+        HttpObservation.setHeader(observation, conn, "Accept-Encoding", "gzip, deflate");
         boolean sameOrigin = Origin.of(st.current).isSameOrigin(st.firstOrigin);
         boolean forwardSensitive = sameOrigin && !st.downgraded && !CrossOriginPolicy.omitsCredentials(req, st.current);
         RequestHeaders extra = req.getExtraHeaders();
@@ -906,34 +930,34 @@ public class HttpFetcher {
                 if (MANAGED.contains(lower) || (SENSITIVE.contains(lower) && !forwardSensitive)) {
                     continue;
                 }
-                conn.setRequestProperty(e.getKey(), e.getValue());
+                HttpObservation.setHeader(observation, conn, e.getKey(), e.getValue());
             }
         }
         if (credentialsFor(st) && req.getCookies() != null) {
             String cookie = req.getCookies().getCookieHeader(st.current);
             if (cookie != null) {
-                conn.setRequestProperty("Cookie", cookie);
+                HttpObservation.setHeader(observation, conn, "Cookie", cookie);
             }
         }
         // 미리 읽는 링크는 탐색과 구분할 수 있도록 요청 목적을 알린다.
         String purpose = secPurpose(req.getPurpose());
         if (purpose != null) {
-            conn.setRequestProperty("Sec-Purpose", purpose);
+            HttpObservation.setHeader(observation, conn, "Sec-Purpose", purpose);
         }
         String referer = ReferrerPolicy.forRequest(st.referrer, st.current, st.referrerPolicy);
         if (referer != null) {
-            conn.setRequestProperty("Referer", referer);
+            HttpObservation.setHeader(observation, conn, "Referer", referer);
         }
         if (sendsOrigin(st)) {
-            conn.setRequestProperty("Origin", originHeader(req.getInitiator()));
+            HttpObservation.setHeader(observation, conn, "Origin", originHeader(req.getInitiator()));
         }
         if (req.getCacheMode() == ResourceRequest.CacheMode.FORCE_RELOAD) {
-            conn.setRequestProperty("Cache-Control", "no-cache");
-            conn.setRequestProperty("Pragma", "no-cache");
+            HttpObservation.setHeader(observation, conn, "Cache-Control", "no-cache");
+            HttpObservation.setHeader(observation, conn, "Pragma", "no-cache");
         }
         if (st.body != null || st.streamingBody != null) {
             conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type",
+            HttpObservation.setHeader(observation, conn, "Content-Type",
                     st.bodyType != null ? st.bodyType : "application/x-www-form-urlencoded");
         }
     }
@@ -1246,6 +1270,7 @@ public class HttpFetcher {
         CancelToken token = st.req.getCancelToken();
         st.inBody = true;
         InputStream dec = null;
+        HttpObservation.Meter measured = null;
         try {
             // 스트림을 열지 못한 경우에도 본문 목적지를 닫고 이미 받은 헤더 뒤에 본문 오류로 보고한다.
             if (!noBody) {
@@ -1255,6 +1280,10 @@ public class HttpFetcher {
                 progress.onProgress(0, total);
             }
             if (in != null) {
+                if (st.attempt != null) {
+                    measured = new HttpObservation.Meter(in);
+                    in = measured;
+                }
                 dec = decode(in, enc);
                 byte[] buf = new byte[8192];
                 int n;
@@ -1295,6 +1324,10 @@ public class HttpFetcher {
             }
             return true;
         } finally {
+            if (st.attempt != null) {
+                long raw = measured == null ? (noBody ? 0 : -1) : measured.count();
+                st.attempt.counted(raw, raw < 0 ? -1 : received);
+            }
             closeQuietly(dec);
             if (dec != in) {
                 closeQuietly(in);

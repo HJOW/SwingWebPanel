@@ -131,17 +131,18 @@ public final class ResourceFetcher {
      *
      * @param req     the request / 요청
      * @param handler body handler or null / 본문 처리기 또는 null
+     * @param track optional observation token / 선택적 관찰 토큰
      * @return the response / 응답
      */
-    private ResourceResponse fetchHttp(final ResourceRequest req, ResponseHandler handler) {
+    private ResourceResponse fetchHttp(final ResourceRequest req, ResponseHandler handler, final RequestObserver.Exchange track) {
         HttpCache c = cache;
         if (c == null) {
-            return http.fetch(req, handler);
+            return http.fetch(req, handler, track);
         }
         String method = req.getMethod();
         // GET 이 아닌 요청은 캐시에서 답하지 않으며, 안전하지 않은 메서드는 성공하면 저장본을 무효화한다.
         if (!"GET".equals(method)) {
-            ResourceResponse r = http.fetch(req, handler);
+            ResourceResponse r = http.fetch(req, handler, track);
             if (!"HEAD".equals(method) && !"OPTIONS".equals(method)) {
                 c.invalidateAfterUnsafe(req, r);
             }
@@ -159,7 +160,7 @@ public final class ResourceFetcher {
              * @return the response / 응답
              */
             public ResourceResponse fetch(ResourceRequest request, ResponseHandler h) {
-                return http.fetch(request, h);
+                return http.fetch(request, h, track);
             }
         });
     }
@@ -188,12 +189,12 @@ public final class ResourceFetcher {
     public ResourceResponse fetch(ResourceRequest req, ResponseHandler handler) {
         RequestObserver current = observer;
         if (current == null) {
-            return fetchResource(req, handler);
+            return fetchResource(req, handler, null);
         }
         RequestObserver.Exchange track = beginObservation(current, req);
         ResourceResponse result = null;
         try {
-            result = fetchResource(req, handler);
+            result = fetchResource(req, handler, track);
             return result;
         } finally {
             // 관찰의 실패가 본 요청의 결과나 예외를 가리지 않게 한다.
@@ -235,8 +236,9 @@ public final class ResourceFetcher {
     /** Dispatches one fetch through the ordinary policy and protocol path. / 일반 정책과 프로토콜 경로에서 요청을 처리한다.
      * @param req resource request / 리소스 요청
      * @param handler optional streaming handler / 선택적 스트리밍 처리기
+     * @param track optional observation token / 선택적 관찰 토큰
      * @return terminal response / 최종 응답 */
-    private ResourceResponse fetchResource(ResourceRequest req, ResponseHandler handler) {
+    private ResourceResponse fetchResource(ResourceRequest req, ResponseHandler handler, RequestObserver.Exchange track) {
         req = req.withCspFetchScope(true);
         String url = req.getUrl();
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
@@ -246,7 +248,7 @@ public final class ResourceFetcher {
         switch (kind) {
         case HTTP:
         case HTTPS:
-            return fetchHttp(req, handler);
+            return fetchHttp(req, handler, track);
         case FTP:
             // FTP 응답은 HTTP 삽입 정책 헤더를 제공할 수 없다.
             ResourceResponse ftpResponse = new ResourceResponse(url);

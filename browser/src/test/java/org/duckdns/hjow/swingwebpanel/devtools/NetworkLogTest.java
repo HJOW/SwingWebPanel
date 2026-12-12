@@ -3,7 +3,10 @@ package org.duckdns.hjow.swingwebpanel.devtools;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.devtools.NetworkLog.Attempt;
 import org.duckdns.hjow.swingwebpanel.devtools.NetworkLog.Record;
+import org.duckdns.hjow.swingwebpanel.net.CancelToken;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.HttpCache;
@@ -70,6 +73,11 @@ public final class NetworkLogTest {
             Check.equal(server.url("/redirect"), main.url, "request address");
             Check.equal(server.url("/document"), main.result.url, "final address");
             Check.equal(Collections.singletonList(server.url("/redirect")), main.result.redirects, "redirect chain");
+            Check.equal(2, main.result.attempts.size(), "redirect generates two transport attempts");
+            Check.equal(302, main.result.attempts.get(0).status, "recorded redirect status");
+            Check.equal("gzip, deflate", header(main.result.attempts.get(0).requestHeaders, "Accept-Encoding"), "the configured transport headers are recorded");
+            Check.equal("[redacted]", header(main.result.attempts.get(0).requestHeaders, "Authorization"), "authorization is masked in the per-hop request");
+            Check.equal("[redacted]", header(main.result.attempts.get(1).responseHeaders, "Set-Cookie"), "cookies are masked in the per-hop result");
             Check.equal("text/html", main.result.mime, "response MIME");
             Check.isTrue(main.result.durationNanos > 0 && main.startedMillis > 0, "start time and duration are measured");
             Check.equal((long) "<p>page</p>".length(), main.result.decodedLength, "decoded length");
@@ -80,13 +88,53 @@ public final class NetworkLogTest {
             Check.equal("visible", header(main.result.headers, "X-Response"), "ordinary response header retained");
             Check.equal(RequestPurpose.STYLESHEET, records.get(2).purpose, "subresource purpose");
             Check.isTrue(records.get(2).result.cached, "fresh cache hit");
+            Check.equal(0, records.get(2).result.attempts.size(), "a cache hit does not send a request");
             Check.isTrue(records.get(4).result.revalidated, "cached response revalidated with 304");
+            Attempt revalidate = records.get(4).result.attempts.get(0);
+            Check.equal(304, revalidate.status, "conditional transport status");
+            Check.equal("\"origin-v1\"", header(revalidate.requestHeaders, "If-None-Match"), "the actual validator is observed");
             Check.equal(404, records.get(5).result.status, "HTTP failure status");
             Check.equal(FailureKind.BLOCKED_SCHEME, records.get(6).result.failure, "pre-transport policy failure");
             fetcher.setRequestObserver(null);
             ResourceResponse detached = fetcher.fetch(new ResourceRequest(server.url("/document")));
             Check.equal(result.getBodyLength(), detached.getBodyLength(), "detaching the observer leaves the response unchanged");
             Check.equal(7, log.snapshot().size(), "a detached observer stops recording");
+        } finally {
+            log.close();
+            server.stop();
+        }
+    }
+
+    /** Separates compressed payload counts, cancellation and blocked requests. / 압축 전송 바이트와 취소 및 차단 요청을 구분한다.
+     * @throws Exception if the fixture cannot start / 시험 서버를 시작할 수 없으면 */
+    public void testCompressedPayloadAndBlockedRequests() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        NetworkLog log = new NetworkLog();
+        try {
+            byte[] text = new byte[4096];
+            java.util.Arrays.fill(text, (byte) 'a');
+            server.routeFixed("/encoded.txt", new TestHttpServer.Response(200).bytes("text/plain", text).gzip());
+            server.start();
+            ResourceFetcher fetcher = new ResourceFetcher(null, FetchLimits.DEFAULT, null);
+            fetcher.setRequestObserver(log);
+            String address = server.url("/encoded.txt");
+            ResourceResponse delivered = fetcher.fetch(new ResourceRequest(address));
+            CancelToken cancelled = new CancelToken();
+            cancelled.cancel();
+            fetcher.fetch(new ResourceRequest(address).setCancelToken(cancelled));
+            ContentSecurityPolicy block = ContentSecurityPolicy.parse(Collections.singletonList("default-src 'none'"), server.url("/"));
+            fetcher.fetch(new ResourceRequest(address).setPurpose(RequestPurpose.IMAGE).setContentSecurityPolicy(block));
+            List<Record> records = log.snapshot();
+            Attempt transfer = records.get(0).result.attempts.get(0);
+            Check.equal((long) text.length, delivered.getBodyLength(), "the observed response still contains the decoded body");
+            Check.equal((long) text.length, transfer.decoded, "decoded count");
+            Check.equal(delivered.getDeclaredLength(), transfer.transferred, "payload count matches the compressed bytes sent");
+            Check.isTrue(transfer.transferred > 0 && transfer.transferred < transfer.decoded, "gzip changed the payload size");
+            Check.equal(FailureKind.CANCELLED, records.get(1).result.failure, "cancelled before sending");
+            Check.equal(FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, records.get(2).result.failure, "CSP failure is distinct from cancellation");
+            Check.equal(0, records.get(1).result.attempts.size(), "no network attempt on early cancellation");
+            Check.equal(0, records.get(2).result.attempts.size(), "no network attempt on CSP failure");
+            Check.equal(1, server.count("/encoded.txt"), "only the legitimate fetch reached the server");
         } finally {
             log.close();
             server.stop();

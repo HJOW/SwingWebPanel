@@ -24,6 +24,10 @@ public final class NetworkLog implements RequestObserver {
     private static final int MAX_HEADER_VALUE = 2048;
     /** Maximum copied URL or diagnostic text length. / 복사할 주소 또는 진단 문구의 최대 길이. */
     private static final int MAX_TEXT = 8192;
+    /** Maximum number of network attempts preserved for one request. / 요청 하나에 보존할 네트워크 시도 최대 개수. */
+    private static final int MAX_ATTEMPTS = 16;
+    /** Character budget per header list of an individual attempt. / 개별 시도의 헤더 목록마다 적용할 문자 한도. */
+    private static final int MAX_ATTEMPT_HEADERS = 4096;
 
     /** A request and the optional result known at snapshot time. / 요청과 스냅샷 시점에 확인된 선택적 결과. */
     public static final class Record {
@@ -82,6 +86,54 @@ public final class NetworkLog implements RequestObserver {
         }
     }
 
+    /** Application-visible information for one HTTP exchange. / 앱에서 확인할 수 있는 HTTP 교환 하나의 정보. */
+    public static final class Attempt {
+        /** Address for this transport attempt. / 이 전송 시도의 주소. */
+        public final String url;
+        /** HTTP method for this attempt. / 이 시도의 HTTP 메서드. */
+        public final String method;
+        /** HTTP status, or zero when unavailable. / HTTP 상태. 알 수 없으면 0. */
+        public final int status;
+        /** Time for this attempt in nanoseconds. / 이 시도에 걸린 나노초. */
+        public final long durationNanos;
+        /** Encoded payload length, or -1 if unavailable. / 인코딩 본문 길이. 알 수 없으면 -1. */
+        public final long transferred;
+        /** Decoded payload length, or -1 if unavailable. / 디코딩 본문 길이. 알 수 없으면 -1. */
+        public final long decoded;
+        /** Captured request fields after header masking. / 민감한 값을 마스킹한 요청 필드. */
+        public final Map<String, String> requestHeaders;
+        /** Captured response fields after header masking. / 민감한 값을 마스킹한 응답 필드. */
+        public final Map<String, String> responseHeaders;
+
+        /** Saves the bounded information for a single transport attempt. / 전송 시도 하나의 정보를 한도 내에서 저장한다.
+         * @param url address for this attempt / 이 시도의 주소
+         * @param method effective HTTP method / 실제 HTTP 메서드
+         * @param status received status or zero / 수신 상태 또는 0
+         * @param duration attempt length in nanoseconds / 시도 소요 시간(나노초)
+         * @param raw received encoded bytes / 수신한 인코딩 바이트
+         * @param decoded received decoded bytes / 수신한 디코딩 바이트
+         * @param outgoing configured headers / 설정된 헤더
+         * @param incoming response headers / 응답 헤더 */
+        private Attempt(String url, String method, int status, long duration, long raw, long decoded,
+                Map<String, String> outgoing, Map<String, List<String>> incoming) {
+            this.url = displayAddress(url);
+            this.method = clip(method, MAX_TEXT);
+            this.status = status;
+            durationNanos = duration;
+            transferred = raw;
+            this.decoded = decoded;
+            requestHeaders = singleHeaders(outgoing, new Headers(MAX_ATTEMPT_HEADERS));
+            Headers copy = new Headers(MAX_ATTEMPT_HEADERS);
+            // 하나의 구간에서도 헤더 이름과 값의 총 길이를 제한한다.
+            for (Map.Entry<String, List<String>> field : incoming.entrySet()) {
+                if (!copy.appendAll(field.getKey(), field.getValue())) {
+                    break;
+                }
+            }
+            responseHeaders = Collections.unmodifiableMap(copy.values);
+        }
+    }
+
     /** Terminal request facts with headers and redirect addresses safe to display. / 표시 가능한 헤더와 리디렉션 주소를 포함한 요청 결과. */
     public static final class Result {
         /** HTTP status, or zero when unavailable. / HTTP 상태. 알 수 없으면 0. */
@@ -100,6 +152,8 @@ public final class NetworkLog implements RequestObserver {
         public final boolean cached;
         /** Whether the server revalidated the entry with status 304. / 서버가 304로 저장 항목을 재검증했는지 여부. */
         public final boolean revalidated;
+        /** HTTP attempts in transport order, including redirects. / 리디렉션을 포함해 전송 순서로 기록한 HTTP 시도. */
+        public final List<Attempt> attempts;
         /** Redirect addresses preceding the final response. / 최종 응답 이전의 리디렉션 주소. */
         public final List<String> redirects;
         /** Sanitized response headers. / 값을 정리한 응답 헤더. */
@@ -111,9 +165,11 @@ public final class NetworkLog implements RequestObserver {
 
         /** Copies diagnostic facts without retaining any response body. / 응답 본문을 보존하지 않고 진단 정보를 복사한다.
          * @param record request being completed / 완료 중인 요청
-         * @param response final result, or null on an exception / 최종 결과. 예외 발생 시 null */
-        private Result(Record record, ResourceResponse response) {
+         * @param response final result, or null on an exception / 최종 결과. 예외 발생 시 null
+         * @param attempts observed transport attempts / 관찰한 전송 시도 */
+        private Result(Record record, ResourceResponse response, List<Attempt> attempts) {
             durationNanos = System.nanoTime() - record.startedNanos;
+            this.attempts = Collections.unmodifiableList(new ArrayList<Attempt>(attempts));
             // 전송 계층이 예외를 던진 경우에도 대기 중 요청을 종료 상태로 바꾼다.
             if (response == null) {
                 status = 0;
@@ -170,11 +226,30 @@ public final class NetworkLog implements RequestObserver {
             oldest.remove();
         }
         records.put(key, record);
-        return new Exchange() {
+        return new TransportExchange() {
+            /** Attempts for this request, supplied only by its transport thread. / 이 요청의 전송 스레드에서만 전달된 시도. */
+            private final List<Attempt> attempts = new ArrayList<Attempt>();
+
+            /** Appends one HTTP attempt within the bound. / 한도 안에서 HTTP 시도 하나를 추가한다.
+             * @param url address of this attempt / 이 시도의 주소
+             * @param method HTTP method / HTTP 메서드
+             * @param status received status / 수신 상태
+             * @param duration attempt duration / 시도에 걸린 시간
+             * @param transferred encoded payload length / 인코딩 본문 길이
+             * @param decoded decoded payload length / 디코딩 본문 길이
+             * @param outgoing request headers / 요청 헤더
+             * @param incoming response headers / 응답 헤더 */
+            public void transferred(String url, String method, int status, long duration, long transferred, long decoded,
+                    Map<String, String> outgoing, Map<String, List<String>> incoming) {
+                if (attempts.size() < MAX_ATTEMPTS) {
+                    attempts.add(new Attempt(url, method, status, duration, transferred, decoded, outgoing, incoming));
+                }
+            }
+
             /** Completes a retained record. / 보관 중인 기록을 완료한다.
              * @param response terminal response / 최종 응답 */
             public void finished(ResourceResponse response) {
-                complete(key, record, response);
+                complete(key, record, response, attempts);
             }
         };
     }
@@ -199,10 +274,11 @@ public final class NetworkLog implements RequestObserver {
     /** Commits completion if the start record still belongs to this log. / 시작 기록이 이 로그에 남아 있을 때 완료를 확정한다.
      * @param key request key / 요청 키
      * @param original original record / 원래 기록
-     * @param response final response / 최종 응답 */
-    private synchronized void complete(Long key, Record original, ResourceResponse response) {
+     * @param response final response / 최종 응답
+     * @param attempts recorded attempts / 기록한 시도 */
+    private synchronized void complete(Long key, Record original, ResourceResponse response, List<Attempt> attempts) {
         if (records.get(key) == original) {
-            records.put(key, new Record(original, new Result(original, response)));
+            records.put(key, new Record(original, new Result(original, response, attempts)));
         }
     }
 
@@ -210,15 +286,21 @@ public final class NetworkLog implements RequestObserver {
      * @param request source request / 원본 요청
      * @return immutable recorded headers / 불변 기록 헤더 */
     private static Map<String, String> requestHeaders(ResourceRequest request) {
-        Headers copy = new Headers();
+        Headers copy = new Headers(MAX_HEADERS);
         copy.append("User-Agent", request.getUserAgent(), false);
         RequestHeaders extra = request.getExtraHeaders();
-        if (extra != null) {
-            // 요청이 실제로 사용하는 헤더 철자는 유지한다.
-            for (Map.Entry<String, String> entry : extra.toMap().entrySet()) {
-                if (!copy.append(entry.getKey(), entry.getValue(), false)) {
-                    break;
-                }
+        return extra == null ? Collections.unmodifiableMap(copy.values) : singleHeaders(extra.toMap(), copy);
+    }
+
+    /** Copies single-value headers, preserving the original field spelling. / 단일 값 헤더를 원본 이름 철자 그대로 복사한다.
+     * @param fields source headers / 원본 헤더
+     * @param copy bounded header collector / 한도를 적용하는 헤더 수집기
+     * @return immutable sanitized headers / 민감한 값을 가린 불변 헤더 */
+    private static Map<String, String> singleHeaders(Map<String, String> fields, Headers copy) {
+        // 남은 문자 허용량에 헤더 전체가 들어가는지 확인하며 복사한다.
+        for (Map.Entry<String, String> entry : fields.entrySet()) {
+            if (!copy.append(entry.getKey(), entry.getValue(), false)) {
+                break;
             }
         }
         return Collections.unmodifiableMap(copy.values);
@@ -228,15 +310,11 @@ public final class NetworkLog implements RequestObserver {
      * @param response source response / 원본 응답
      * @return immutable recorded headers / 불변 기록 헤더 */
     private static Map<String, String> responseHeaders(ResourceResponse response) {
-        Headers copy = new Headers();
+        Headers copy = new Headers(MAX_HEADERS);
         // 한도를 넘는 헤더의 나머지 값과 항목은 참조하지 않는다.
-        outer:
         for (String name : response.getHeaderNames()) {
-            // 같은 이름의 반복 값을 순서대로 기록한다.
-            for (String value : response.getHeaders(name)) {
-                if (!copy.append(name, value, true)) {
-                    break outer;
-                }
+            if (!copy.appendAll(name, response.getHeaders(name))) {
+                break;
             }
         }
         return Collections.unmodifiableMap(copy.values);
@@ -297,7 +375,27 @@ public final class NetworkLog implements RequestObserver {
         /** Headers retained in transport order. / 전송 순서로 보존한 헤더. */
         private final Map<String, String> values = new LinkedHashMap<String, String>();
         /** Remaining character allowance. / 남은 문자 할당량. */
-        private int remaining = MAX_HEADERS;
+        private int remaining;
+
+        /** Sets the character limit for the header list. / 헤더 목록의 문자 한도를 설정한다.
+         * @param limit maximum characters / 최대 문자 수 */
+        Headers(int limit) {
+            remaining = limit;
+        }
+
+        /** Copies the values of one repeated header field. / 반복 헤더 필드 하나의 값을 복사한다.
+         * @param name header name / 헤더 이름
+         * @param fields all field values / 전체 필드 값
+         * @return true if all field values fit / 모든 필드 값이 들어갔으면 true */
+        private boolean appendAll(String name, List<String> fields) {
+            // 같은 헤더의 값은 전송 순서대로 보관하며 한도까지 복사한다.
+            for (String value : fields) {
+                if (!append(name, value, true)) {
+                    return false;
+                }
+            }
+            return true;
+        }
 
         /** Adds a header or its next field value. / 헤더 또는 다음 필드 값을 넣는다.
          * @param name header name / 헤더 이름
