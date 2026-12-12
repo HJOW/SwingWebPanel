@@ -126,6 +126,84 @@ public final class SctpAssociationTest {
         Check.equal(State.FAILED, peer.getState(), "setup failed");
     }
 
+    /** Closes both endpoints after recovering a lost SHUTDOWN COMPLETE. / 유실된 SHUTDOWN COMPLETE를 복구한 뒤 양쪽 연관을 닫는다. */
+    public void testShutdownRetransmitsLostCompletion() {
+        SctpAssociation a = new SctpAssociation(5000, 5001, random);
+        SctpAssociation b = new SctpAssociation(5001, 5000, random);
+        open(a, b);
+        byte[] shutdown = a.close(100);
+        Check.equal(State.SHUTDOWN_SENT, a.getState(), "A sent SHUTDOWN");
+        Chunk request = first(shutdown);
+        Check.equal(7, request.getType(), "SHUTDOWN");
+        long cumulative = java.nio.ByteBuffer.wrap(request.getValue()).getInt() & 0xffffffffL;
+        Check.equal(Long.valueOf((a.getPeerInitialTsn() - 1) & 0xffffffffL), Long.valueOf(cumulative), "last consecutive TSN");
+        byte[] ack = b.receive(shutdown, 101);
+        Check.equal(State.SHUTDOWN_ACK_SENT, b.getState(), "B awaits confirmation");
+        Check.equal(8, first(ack).getType(), "SHUTDOWN ACK");
+        byte[] lostComplete = a.receive(ack, 102);
+        Check.equal(State.CLOSED, a.getState(), "A closed");
+        Check.equal(14, first(lostComplete).getType(), "SHUTDOWN COMPLETE");
+        Check.equal(0, first(lostComplete).getFlags(), "original acknowledgement uses peer tag");
+        Check.isTrue(b.poll(1100) == null, "cannot retry before T2");
+        Check.isTrue(Arrays.equals(ack, b.poll(1101)), "retry acknowledgement after losing completion");
+        byte[] complete = a.receive(ack, 1102);
+        Check.equal(1, first(complete).getFlags(), "out-of-association confirmation reflects tag");
+        b.receive(complete, 1103);
+        Check.equal(State.CLOSED, b.getState(), "B accepted reflected completion");
+        Check.isTrue(a.poll(100000) == null && b.poll(100000) == null, "T2 timers stopped");
+    }
+
+    /** Resolves simultaneous SHUTDOWN packets and ignores invalid terminal tags. / 동시 SHUTDOWN을 해소하고 잘못된 종료 태그를 무시한다. */
+    public void testSimultaneousShutdownAndTransportClose() {
+        SctpAssociation a = new SctpAssociation(5000, 5001, random);
+        SctpAssociation b = new SctpAssociation(5001, 5000, random);
+        open(a, b);
+        byte[] aShutdown = a.close(100);
+        byte[] bShutdown = b.close(101);
+        byte[] aAck = a.receive(bShutdown, 102);
+        byte[] bAck = b.receive(aShutdown, 103);
+        Check.equal(State.SHUTDOWN_ACK_SENT, a.getState(), "A reconciles simultaneous close");
+        Check.equal(State.SHUTDOWN_ACK_SENT, b.getState(), "B reconciles simultaneous close");
+        byte[] aDone = a.receive(bAck, 104);
+        byte[] bDone = b.receive(aAck, 105);
+        Check.equal(State.CLOSED, a.getState(), "A finished simultaneous close");
+        Check.equal(State.CLOSED, b.getState(), "B finished simultaneous close");
+        Check.equal(14, first(aDone).getType(), "A sent completion");
+        Check.equal(14, first(bDone).getType(), "B sent completion");
+        SctpAssociation starting = new SctpAssociation(5000, 5001, random);
+        starting.start(1);
+        starting.transportClosed();
+        Check.isTrue(starting.poll(3000) == null, "path closure releases a pending flight");
+        Check.equal(State.CLOSED, starting.getState(), "closing transport during setup");
+    }
+
+    /** Accepts only an ABORT bound to the connection or the reflected tag. / 연결에 속한 태그 또는 반사 태그의 ABORT만 수용한다. */
+    public void testAbortRequiresExpectedTag() {
+        SctpAssociation a = new SctpAssociation(5000, 5001, random);
+        SctpAssociation b = new SctpAssociation(5001, 5000, random);
+        open(a, b);
+        byte[] outgoing = a.close(100);
+        long bTag = SctpPacket.parse(outgoing, 0, outgoing.length).getVerificationTag();
+        Chunk abort = Chunk.of(6, 1, new byte[0]);
+        byte[] wrong = SctpPacket.encode(5001, 5000, (bTag + 1) & 0xffffffffL, Collections.singletonList(abort));
+        Check.isTrue(a.receive(wrong, 101) == null, "no response to a wrong-tag ABORT");
+        Check.equal(State.SHUTDOWN_SENT, a.getState(), "wrong-tag ABORT ignored");
+        byte[] reflected = SctpPacket.encode(5001, 5000, bTag, Collections.singletonList(abort));
+        Check.isTrue(a.receive(reflected, 102) == null, "accepted ABORT has no acknowledgement");
+        Check.equal(State.FAILED, a.getState(), "reflected peer tag accepted");
+        Check.isTrue(a.poll(10000) == null, "ABORT releases pending shutdown flight");
+    }
+
+    /** Completes a simple opening before exercising shutdown. / 종료를 시험하기 전에 간단한 연결 설정을 마친다.
+     * @param a initiating association / 시작자의 연관
+     * @param b responding association / 응답자의 연관 */
+    private static void open(SctpAssociation a, SctpAssociation b) {
+        byte[] init = a.start(0);
+        byte[] ack = b.receive(init, 1);
+        byte[] echo = a.receive(ack, 2);
+        a.receive(b.receive(echo, 3), 4);
+    }
+
     /** Returns the first control chunk of a test datagram. / 시험 데이터그램의 첫 제어 청크를 반환한다.
      * @param wire test datagram / 시험 데이터그램
      * @return first chunk / 첫 청크 */

@@ -14,7 +14,7 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpStateCookie.Binding;
  * / 연결된 단일 DTLS 경로의 SCTP 연관. 경로를 소유한 스레드에서 호출한다.
  */
 public final class SctpAssociation {
-    /** Connection setup states. / 연결 설정 상태. */
+    /** Connection setup and shutdown states. / 연결 설정과 종료 상태. */
     public static enum State {
         /** Ready to respond to a peer's INIT. / 상대 INIT에 응답할 준비가 된 상태. */
         IDLE,
@@ -24,8 +24,14 @@ public final class SctpAssociation {
         COOKIE_ECHOED,
         /** Association setup has completed. / 연관 설정을 완료한 상태. */
         ESTABLISHED,
-        /** Initialization failed after the retry limit. / 재시도 한도 뒤 초기화에 실패한 상태. */
-        FAILED
+        /** A graceful shutdown request was sent. / 정상 종료 요청을 보낸 상태. */
+        SHUTDOWN_SENT,
+        /** Waiting for the final shutdown confirmation. / 마지막 종료 확인을 기다리는 상태. */
+        SHUTDOWN_ACK_SENT,
+        /** The association ended after abort or retry exhaustion. / 중단 또는 재시도 한도 소진으로 연관이 종료된 상태. */
+        FAILED,
+        /** The association was closed. / 연관이 닫힌 상태. */
+        CLOSED
     }
 
     /** Advertised receive capacity in bytes. / 알리는 수신 용량의 바이트 수. */
@@ -34,6 +40,8 @@ public final class SctpAssociation {
     private static final int STREAM_COUNT = 65535;
     /** Setup retransmission limit. / 초기화 재전송 한도. */
     private static final int RETRY_LIMIT = 8;
+    /** Outbound shutdown retransmission limit. / 종료 재전송 한도. */
+    private static final int SHUTDOWN_RETRY_LIMIT = 10;
     /** Initial RTO in milliseconds. / 최초 타임아웃(밀리초). */
     private static final long INITIAL_RTO = 1000;
     /** Upper bound on retry interval in milliseconds. / 재시도 간격 한도(밀리초). */
@@ -42,6 +50,16 @@ public final class SctpAssociation {
     private static final int ERROR = 9;
     /** Error cause for an expired state cookie. / 만료된 상태 쿠키의 오류 원인. */
     private static final int STALE_COOKIE = 3;
+    /** Association abort chunk type. / 연관 중단 청크 유형. */
+    private static final int ABORT = 6;
+    /** Graceful shutdown request chunk type. / 정상 종료 요청 청크 유형. */
+    private static final int SHUTDOWN = 7;
+    /** Shutdown acknowledgement chunk type. / 종료 승인 청크 유형. */
+    private static final int SHUTDOWN_ACK = 8;
+    /** Final shutdown confirmation chunk type. / 마지막 종료 확인 청크 유형. */
+    private static final int SHUTDOWN_COMPLETE = 14;
+    /** Indicates a reflected tag in ABORT or SHUTDOWN COMPLETE. / ABORT 또는 SHUTDOWN COMPLETE에서 반사 태그를 표시한다. */
+    private static final int REFLECT_TAG = 1;
     /** Locally negotiated SCTP port. / 협상한 로컬 SCTP 포트. */
     private final int localPort;
     /** Peer's negotiated SCTP port. / 협상한 상대 SCTP 포트. */
@@ -62,7 +80,7 @@ public final class SctpAssociation {
     private int outboundStreams;
     /** Negotiated incoming streams. / 협상한 수신 스트림 수. */
     private int inboundStreams;
-    /** Most recent setup datagram retained for T1 retransmission. / T1 재전송을 위해 보관한 최근 연결 설정 데이터그램. */
+    /** Most recent control datagram retained for retransmission. / 재전송을 위해 보관한 최근 제어 데이터그램. */
     private byte[] flight;
     /** Last flight emission time on the path's monotonic clock. / 경로의 단조 시계에서 마지막 전송 시각. */
     private long sentAt;
@@ -105,7 +123,7 @@ public final class SctpAssociation {
         return remember(packet(0, localInit.encode()), now);
     }
 
-    /** Retransmits an outstanding setup request when due. / 타임아웃된 연결 설정 요청을 재전송한다.
+    /** Retransmits an outstanding control datagram when due. / 타임아웃된 제어 데이터그램을 재전송한다.
      * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
      * @return outgoing datagram, or null if none is due / 보낼 데이터그램, 없으면 null */
     public byte[] poll(long now) {
@@ -113,9 +131,9 @@ public final class SctpAssociation {
             return null;
         }
         // 전송 응답을 끝까지 받지 못하면 저장한 패킷을 지우고 설정을 종료한다.
-        if (retries == RETRY_LIMIT) {
-            state = State.FAILED;
-            flight = null;
+        int limit = state == State.SHUTDOWN_SENT || state == State.SHUTDOWN_ACK_SENT ? SHUTDOWN_RETRY_LIMIT : RETRY_LIMIT;
+        if (retries == limit) {
+            finish(State.FAILED);
             return null;
         }
         retries++;
@@ -139,9 +157,19 @@ public final class SctpAssociation {
             }
             Chunk first = input.getChunks().get(0);
             if (first.getType() == SctpInit.INIT) { // INIT 헤더의 검증 태그는 공통 프레이밍에서 이미 0을 확인했다.
-                return receiveInit(first, now);
+                if (state == State.SHUTDOWN_ACK_SENT) {
+                    return flight.clone();
+                }
+                return state == State.CLOSED ? null : receiveInit(first, now);
             }
-            if (input.getVerificationTag() != localInit.tag) { // INIT 이외에는 로컬 태그로 도착해야 한다.
+            if (!hasExpectedTag(input, first)) {
+                return null;
+            }
+            int type = first.getType();
+            if (type == SHUTDOWN || type == SHUTDOWN_ACK || type == SHUTDOWN_COMPLETE || type == ABORT) {
+                return receiveShutdown(input, first, now);
+            }
+            if (state == State.CLOSED || state == State.SHUTDOWN_ACK_SENT || state == State.SHUTDOWN_SENT) {
                 return null;
             }
             if (first.getType() == SctpInit.INIT_ACK && state == State.COOKIE_WAIT) {
@@ -161,7 +189,30 @@ public final class SctpAssociation {
         return null;
     }
 
-    /** Returns the association's current setup state. / 연관의 현재 연결 설정 상태를 반환한다.
+    /** Begins graceful shutdown after outgoing data has drained. / 송신 데이터의 전달이 끝나면 정상 종료를 시작한다.
+     * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
+     * @return outgoing shutdown packet or null / 송신할 종료 패킷 또는 null */
+    public byte[] close(long now) {
+        if (state == State.ESTABLISHED) {
+            long cumulativeTsn = (peerInitialTsn - 1) & 0xffffffffL;
+            byte[] value = ByteBuffer.allocate(4).putInt((int) cumulativeTsn).array();
+            state = State.SHUTDOWN_SENT;
+            return remember(packet(peerTag, Chunk.of(SHUTDOWN, 0, value)), now);
+        }
+        if (state == State.IDLE || state == State.COOKIE_WAIT || state == State.COOKIE_ECHOED) {
+            finish(State.CLOSED);
+        }
+        return null;
+    }
+
+    /** Releases control retries when the authenticated transport closes. / 인증한 전송 경로가 닫히면 제어 재시도를 해제한다. */
+    public void transportClosed() {
+        if (state != State.FAILED) {
+            finish(State.CLOSED);
+        }
+    }
+
+    /** Returns the association's current state. / 연관의 현재 상태를 반환한다.
      * @return current state / 현재 상태 */
     public State getState() {
         return state;
@@ -196,7 +247,7 @@ public final class SctpAssociation {
      * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
      * @return INIT ACK, or null if already connected / INIT ACK, 이미 연결됐으면 null */
     private byte[] receiveInit(Chunk chunk, long now) {
-        if (state == State.ESTABLISHED) {
+        if (state == State.ESTABLISHED || state == State.SHUTDOWN_SENT) {
             return null;
         }
         SctpInit init = readInit(chunk);
@@ -244,6 +295,69 @@ public final class SctpAssociation {
         return packet(peerTag, SctpInit.acknowledgeCookie());
     }
 
+    /** Checks local tags and the reflected-tag exceptions for terminal chunks. / 로컬 태그와 종료 청크의 반사 태그 예외를 확인한다.
+     * @param input parsed SCTP packet / 해석한 SCTP 패킷
+     * @param chunk first chunk / 첫 청크
+     * @return whether the header has an expected tag / 예상한 헤더 태그인지 여부 */
+    private boolean hasExpectedTag(SctpPacket input, Chunk chunk) {
+        int type = chunk.getType();
+        boolean reflected = (type == ABORT || type == SHUTDOWN_COMPLETE) && (chunk.getFlags() & REFLECT_TAG) != 0;
+        return reflected ? peerTag != 0 && input.getVerificationTag() == peerTag : input.getVerificationTag() == localInit.tag;
+    }
+
+    /** Applies a terminal control chunk and sends the next shutdown flight. / 종료 제어 청크를 적용하고 다음 종료 데이터그램을 보낸다.
+     * @param input parsed SCTP packet / 해석한 SCTP 패킷
+     * @param chunk control chunk / 제어 청크
+     * @param now monotonic time in milliseconds / 밀리초 단위 단조 시각
+     * @return next outgoing packet or null / 다음 송신 패킷 또는 null */
+    private byte[] receiveShutdown(SctpPacket input, Chunk chunk, long now) {
+        switch (chunk.getType()) {
+        case ABORT:
+            if (state != State.IDLE && state != State.CLOSED) {
+                finish(State.FAILED);
+            }
+            return null;
+        case SHUTDOWN:
+            if (chunk.getValue().length != 4) {
+                return null;
+            }
+            if (state == State.ESTABLISHED || state == State.SHUTDOWN_SENT) {
+                state = State.SHUTDOWN_ACK_SENT;
+                return remember(packet(peerTag, emptyControl(SHUTDOWN_ACK, 0)), now);
+            }
+            return state == State.SHUTDOWN_ACK_SENT ? flight.clone() : null;
+        case SHUTDOWN_ACK:
+            if (chunk.getValue().length != 0) {
+                return null;
+            }
+            if (state == State.SHUTDOWN_SENT || state == State.SHUTDOWN_ACK_SENT) {
+                byte[] complete = packet(peerTag, emptyControl(SHUTDOWN_COMPLETE, 0));
+                finish(State.CLOSED);
+                return complete;
+            }
+            // 상대가 마지막 확인을 받지 못해 보낸 ACK에는 반사 태그로 답한다.
+            if (state == State.CLOSED || state == State.COOKIE_WAIT || state == State.COOKIE_ECHOED) {
+                return packet(input.getVerificationTag(), emptyControl(SHUTDOWN_COMPLETE, REFLECT_TAG));
+            }
+            return null;
+        case SHUTDOWN_COMPLETE:
+            if (state == State.SHUTDOWN_ACK_SENT && chunk.getValue().length == 0) {
+                finish(State.CLOSED);
+            }
+            return null;
+        default:
+            return null;
+        }
+    }
+
+    /** Makes a control chunk with no value bytes. / 값이 없는 제어 청크를 만든다.
+     * @param type control chunk type / 제어 청크 유형
+     * @param flags control flags / 제어 플래그
+     * @return empty control chunk / 값이 빈 제어 청크 */
+    private static Chunk emptyControl(int type, int flags) {
+        return Chunk.of(type, flags, new byte[0]);
+    }
+
     /** Parses initiation values allowed for SCTP over DTLS. / DTLS 위 SCTP가 허용하는 초기화 값을 읽는다.
      * @param chunk INIT or INIT ACK chunk / INIT 또는 INIT ACK 청크
      * @return supported initiation fields / 지원하는 초기화 필드 */
@@ -276,6 +390,13 @@ public final class SctpAssociation {
     /** Stops the opening timer and establishes the association. / 설정 타이머를 끄고 연관을 연결 상태로 바꾼다. */
     private void establish() {
         state = State.ESTABLISHED;
+        flight = null;
+    }
+
+    /** Clears the pending flight and records the terminal state. / 대기한 데이터그램을 비우고 종료 상태를 기록한다.
+     * @param terminal closed or failed state / 닫힘 또는 실패 상태 */
+    private void finish(State terminal) {
+        state = terminal;
         flight = null;
     }
 

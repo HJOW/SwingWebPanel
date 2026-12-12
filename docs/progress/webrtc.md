@@ -266,3 +266,5 @@ Chromium 159.0.0.0의 캔버스에서 VP8 전용 영상 제안을 보내고 Java
 `SctpStateCookie`는 경로별 HMAC-SHA256 키로 양쪽 포트와 태그·초기 순번·협상값을 인증한다. 검증한 상태만 복원하고 새 연결의 만료 응답에 필요한 초과 시간을 반환한다. Java 6u45에서 쿠키 각 바이트의 변조, 다른 경로 키·포트·태그와 60초 만료 경계를 포함한 SCTP 12건이 통과했다. [RFC 9260 §5.1.3–5.1.5](https://www.rfc-editor.org/rfc/rfc9260#section-5.1.3), [SCTP over DTLS RFC 8261](https://www.rfc-editor.org/rfc/rfc8261)(2017-11, 2026-12-12 `tools/webfetch` 조회)
 
 `SctpAssociation`은 프로토콜 소유자가 제공하는 단조 시각에서 INIT부터 COOKIE ACK까지 처리한다. 선택한 포트를 확인하고 수동 피어는 쿠키가 돌아올 때까지 연관을 확정하지 않는다. 두 피어의 동시 시작·패킷 유실·잘못된 태그·만료 쿠키 오류와 설정 재시도 한도를 포함한 Java 6 집중 시험 17건이 통과했다. DTLS 소유자 연결, 설정 이후 SCTP 데이터 전송과 기존 연관 재시작은 후속 항목에 남아 있다. [RFC 9260 §5.1–5.3](https://www.rfc-editor.org/rfc/rfc9260#section-5.1)
+
+제어 데이터그램의 정상 종료는 SHUTDOWN, SHUTDOWN ACK, SHUTDOWN COMPLETE를 교환하며 마지막 확인 유실은 반사 태그로 복구한다. Java 6 시험 20건에서 동시 종료, 상대 ABORT 태그와 하위 전송 종료에서 재전송 해제를 확인했다. 미확인 DATA 처리 및 누적 확인의 갱신은 수신·송신 상태를 연결할 때 적용한다. [RFC 9260 §8.4–8.5, §9.2](https://www.rfc-editor.org/rfc/rfc9260#section-8.4)
