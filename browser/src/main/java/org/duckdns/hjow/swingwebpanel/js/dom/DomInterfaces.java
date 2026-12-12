@@ -342,6 +342,8 @@ public final class DomInterfaces {
             return "Event";
         } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.PropertyNodeList) {
             return "PropertyNodeList";
+        } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.html.RadioNodeList) {
+            return "RadioNodeList";
         } else if (o instanceof NodeList) {
             return "NodeList";
         } else if (o instanceof org.duckdns.hjow.swingwebpanel.dom.PropertiesCollection) {

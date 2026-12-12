@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P44-01 RadioNodeList의 NodeList 상속 (2026-12-12) ===
+현재 작업 번호: P44-01 완료.
+완료한 내용: RadioNodeList를 실제 NodeList에 연결해 length와 item을 상속하도록 했다. form·fieldset의 소유 문서가 바뀌어도 이미 받은 목록의 캐시가 새 문서의 변경을 반영한다.
+변경 파일: FormControlsCollection, FormElementList, RadioNodeList, DomInterfaces, FormBindingsCollections, FormBindingTest, FormControlStateTest, AGENTS.md 및 이 문서.
+검증 결과: JRE 6u45 폼 바인딩·DOM·선택 UI·레거시 메뉴 회귀 73건 통과. 상속 메서드 수신자, DOM 문서 입양 뒤 이름 변경과 라이브 조회를 확인했다.
+미해결 사항: P44-02~03 및 별도 P42·P43 통합 전체 회귀.
+다음 작업 번호: P44-02.
+
 === P43-03 옵션 컬렉션 및 IME 통합 회귀 준비 (2026-12-12) ===
 현재 작업 번호: P43-03 및 P42-03 통합 전체 회귀 준비 완료.
 완료한 내용: 옵션 컬렉션의 프로토타입과 읽기·쓰기·호출, 키 이벤트 취소와 실제 입력기 확인을 기능 표에 기록했다.

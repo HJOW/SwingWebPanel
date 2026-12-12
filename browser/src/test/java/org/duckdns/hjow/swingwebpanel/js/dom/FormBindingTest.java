@@ -235,6 +235,17 @@ public class FormBindingTest {
                 "invalid assignments and calls preserve the existing options");
     }
 
+    /** Verifies an inherited NodeList method on a RadioNodeList receiver. / RadioNodeList 수신자의 상속된 NodeList 메서드를 확인한다. */
+    public void testRadioNodeListUsesInheritedMembers() {
+        DomTestEnv e = env();
+        Check.equal("true,true,2,r2,true,2", e.eval("var group = document.getElementById('f').elements('g');"
+                + "[Object.getPrototypeOf(RadioNodeList.prototype) === NodeList.prototype,"
+                + "Object.getOwnPropertyDescriptor(RadioNodeList.prototype,'item') === undefined,"
+                + "Object.getOwnPropertyDescriptor(NodeList.prototype,'length').get.call(group),"
+                + "NodeList.prototype.item.call(group,1).id,NodeList.prototype.item.call(group,2) === null,group.value].join(',')"),
+                "a RadioNodeList is a valid receiver for the original NodeList interface");
+    }
+
     /**
      * The value and checkedness IDL attributes follow the state of the control; the content attributes only provide defaults.
      * <p>

@@ -59,9 +59,7 @@ final class FormBindingsCollections {
      * @return the interface name or null / 인터페이스 이름 또는 null
      */
     static String classify(Object o) {
-        if (o instanceof RadioNodeList) {
-            return "RadioNodeList";
-        } else if (o instanceof FormElementList) {
+        if (o instanceof FormElementList) {
             return "HTMLFormControlsCollection";
         } else if (o instanceof ValidityState) {
             return "ValidityState";
@@ -108,8 +106,8 @@ final class FormBindingsCollections {
             new String[] { "a:length=", "a:selectedIndex=", "m:remove(int)" });
         wrapCollection(bridge, "HTMLOptionsCollection", bridge.getInterface("HTMLCollection").indexed);
         FormBindingsMembers.installOptionsAdd(bridge, options);
-        bridge.defineInterface("RadioNodeList", "NodeList", RadioNodeList.class, new String[] { "a:length", "m:item(int)", "a:value=" });
-        bridge.setIndexed("RadioNodeList", new ListSource());
+        bridge.defineInterface("RadioNodeList", "NodeList", RadioNodeList.class, new String[] { "a:value=" });
+        bridge.setIndexed("RadioNodeList", bridge.getInterface("NodeList").indexed);
         DomBridge.InterfaceInfo files = bridge.defineInterface("FileList", null, FileList.class, new String[] { "a:length" });
         bridge.setIndexed("FileList", new IndexedObject.Source() {
             /**

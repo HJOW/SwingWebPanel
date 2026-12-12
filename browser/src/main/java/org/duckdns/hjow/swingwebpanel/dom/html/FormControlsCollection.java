@@ -26,7 +26,7 @@ public final class FormControlsCollection extends FormElementList {
      * @param owner the form or fieldset / form 또는 fieldset
      */
     FormControlsCollection(HtmlControl owner) {
-        super(owner.document());
+        super(owner);
         this.owner = owner;
     }
 
@@ -75,7 +75,7 @@ public final class FormControlsCollection extends FormElementList {
         if (match.isEmpty()) {
             return null;
         }
-        return match.size() == 1 ? (Object) match.get(0) : new RadioNodeList(owner.document(), this, name);
+        return match.size() == 1 ? (Object) match.get(0) : new RadioNodeList(owner, this, name);
     }
 
     /**

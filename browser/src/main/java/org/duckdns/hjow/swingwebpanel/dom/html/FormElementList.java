@@ -1,10 +1,12 @@
 package org.duckdns.hjow.swingwebpanel.dom.html;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
+import org.duckdns.hjow.swingwebpanel.dom.Node;
 
 /**
  * A live list of elements that the form layer exposes (<code>form.elements</code>, <code>fieldset.elements</code>,
@@ -18,8 +20,11 @@ import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
  */
 public abstract class FormElementList {
 
-    /** The document whose versions invalidate the cache. / 버전이 캐시를 무효화하는 문서. */
-    private final Document document;
+    /** The root whose document versions invalidate the cache. / 문서 버전에 따라 캐시를 무효화하는 루트. */
+    private final Node root;
+
+    /** The document identity for the cached versions. / 캐시한 버전이 기록된 문서. */
+    private WeakReference<Document> cachedDocument;
 
     /** The cached elements. / 캐시한 요소. */
     private List<Element> cache;
@@ -38,7 +43,13 @@ public abstract class FormElementList {
      * @param document the document / 문서
      */
     protected FormElementList(Document document) {
-        this.document = document;
+        this((Node) document);
+    }
+
+    /** Creates a list that follows a root even if its owner document changes. / 소유 문서가 바뀌어도 루트를 따라가는 목록을 만든다.
+     * @param root the list's root / 목록의 루트 */
+    protected FormElementList(Node root) {
+        this.root = root;
     }
 
     /**
@@ -58,12 +69,16 @@ public abstract class FormElementList {
      * @return the elements (do not modify) / 요소(수정 금지)
      */
     final List<Element> current() {
+        Document document = root instanceof Document ? (Document) root : root.getOwnerDocument();
         long m = document.getMutationVersion();
         long s = document.getFormSupport().getStateVersion();
-        if (cache == null || m != cachedMutation || s != cachedState) {
+        if (cache == null || cachedDocument.get() != document || m != cachedMutation || s != cachedState) {
             cache = compute();
             cachedMutation = m;
             cachedState = s;
+            if (cachedDocument == null || cachedDocument.get() != document) {
+                cachedDocument = new WeakReference<Document>(document);
+            }
         }
         return cache;
     }

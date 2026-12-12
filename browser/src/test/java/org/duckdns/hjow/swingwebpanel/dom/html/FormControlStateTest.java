@@ -433,6 +433,24 @@ public class FormControlStateTest {
         Check.same(wrapping, forB.item(0), "a detached wrapping label still labels its own descendant");
     }
 
+    /** Verifies that held fieldset and radio lists follow the root after document adoption.
+     * 문서 입양 뒤 기존 fieldset과 라디오 목록이 루트를 따라가는지 확인한다. */
+    public void testNamedGroupAfterAdoption() {
+        Document original = FormTestSupport.page("<fieldset id=fs><input id=one name=g><input id=two name=g></fieldset>");
+        HtmlFieldSetElement fieldset = (HtmlFieldSetElement) original.getElementById("fs");
+        FormElementList elements = fieldset.getElements();
+        NodeList group = (NodeList) elements.namedItem("g");
+        Check.equal(2, group.getLength(), "pre-existing group");
+        Document destination = FormTestSupport.page("<div id=destination></div>");
+        destination.adoptNode(fieldset);
+        destination.getElementById("destination").appendChild(fieldset);
+        Check.equal(2, group.getLength(), "the group remains live in the new document");
+        destination.getElementById("two").setAttribute("name", "other");
+        Check.equal(1, group.getLength(), "a mutation in the new document invalidates the cached matches");
+        Check.same(destination.getElementById("one"), group.item(0), "the retained group gives the current match");
+        Check.same(destination.getElementById("one"), elements.namedItem("g"), "a fresh lookup returns the single matching element");
+    }
+
     /**
      * A disabled fieldset disables its descendants except those inside its first legend child; disabled affects the form control state.
      * <p>
