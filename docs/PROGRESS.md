@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-c4-c1 문서 CSP 위반의 네트워크 보고 (2026-12-12) ===
+현재 작업 번호: P35-25-c4-c1 완료.
+완료한 내용: DOM과 네트워크 보고가 정제한 위반 자료를 공유한다. 스크립트 비활성 문서의 스타일과 하위 리소스도 보고하고 일반 탐색과 clean·dispose에서 수명을 분리했다.
+변경 파일: SecurityPolicyViolationEvent, PageSecurityViolations, HostEnvironment, PageRuntime, PageView, PagePresentation, ParsingPageLoader, NetworkPageLoader, CspReportingIntegrationTest 및 문서.
+검증 결과: JDK/JRE 6u45의 보고 통합 2건, 인라인·수명·보고 전송 회귀 25건 통과. Java 파일 9개 규칙 위반 0건.
+미해결 사항: 중첩 프레임 및 object의 응답 자체에서 생긴 frame-ancestors 위반의 전송. 고정 b9f4729f 전체 Maven 검증 진행 중.
+다음 작업 번호: P35-25-c4-c2.
+
 === P35-25-c4-b CSP 보고 JSON과 전송 (2026-12-12) ===
 현재 작업 번호: P35-25-c4-b 완료.
 완료한 내용: 이전 보고와 Reporting API용 JSON의 비동기 POST 전송, 같은 오리진 자격 증명, CORS 사전 요청 및 410 제거, 이전 보고의 리디렉션 차단과 수명 취소를 구현했다.
@@ -4099,6 +4107,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-c4-c1 문서의 CSP 네트워크 위반 보고
+
+- Java 6의 `mvn -B -o -pl browser -am test -Dtest.filter=CspReportingIntegrationTest` 2건과 브라우저 TestRunner의 인라인·수명·전송 25건이 통과했다. 두 보고 형식, 일반 탐색의 전송 수명, 스크립트 비활성 상태의 CSS·이미지 보고 및 clean 후 새 보고를 실제 루프백 HTTP 서버에서 검증했다.
 
 ### 2026-12-12 · P35-25-c4-b CSP 보고 HTTP 전송
 

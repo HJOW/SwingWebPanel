@@ -6,12 +6,15 @@ import org.duckdns.hjow.swingwebpanel.css.cascade.StyleResolver;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.SecurityPolicyViolationEvent;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.storage.LocalStorageManager;
 import org.duckdns.hjow.swingwebpanel.storage.SessionStorage;
 
@@ -486,6 +489,15 @@ public abstract class HostEnvironment {
      * @return the response status, or zero if unavailable / 응답 상태. 알 수 없으면 0 */
     public int getDocumentStatus() {
         return 0;
+    }
+
+    /** Queues transport of a document CSP violation when the host supports reporting.
+     * 보고를 지원하는 호스트에서 문서 CSP 위반의 전송을 예약한다.
+     * @param violation violated policy / 위반한 정책
+     * @param fields sanitized report fields / 정제한 보고 필드
+     * @param origin document origin / 문서 오리진 */
+    public void reportSecurityPolicyViolation(ContentSecurityPolicy.Violation violation, SecurityPolicyViolationEvent fields, Origin origin) {
+        // 기본 호스트에는 네트워크 보고 전송기가 없다.
     }
 
     /**

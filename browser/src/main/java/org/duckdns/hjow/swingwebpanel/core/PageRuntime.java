@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.dom.DomMutationListener;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.SecurityPolicyViolationEvent;
 import org.duckdns.hjow.swingwebpanel.css.CssEngine;
 import org.duckdns.hjow.swingwebpanel.css.cascade.StyleResolver;
 import org.duckdns.hjow.swingwebpanel.js.ModuleRequest;
@@ -40,6 +41,7 @@ import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
@@ -1282,6 +1284,17 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return response status code / 응답 상태 코드 */
     public int getDocumentStatus() {
         return documentStatus;
+    }
+
+    /** Transfers the report to the component without extending this document's task lifetime.
+     * 문서 작업 수명을 늘리지 않고 보고를 컴포넌트로 전달한다.
+     * @param violation violated policy / 위반한 정책
+     * @param fields sanitized report fields / 정제한 보고 필드
+     * @param origin document origin / 문서 오리진 */
+    public void reportSecurityPolicyViolation(ContentSecurityPolicy.Violation violation, SecurityPolicyViolationEvent fields, Origin origin) {
+        if (!closed.get()) {
+            view.queueCspReport(violation, fields, origin, context.userAgent);
+        }
     }
 
     /** Returns the component cookie store. / 컴포넌트 쿠키 저장소를 반환한다.

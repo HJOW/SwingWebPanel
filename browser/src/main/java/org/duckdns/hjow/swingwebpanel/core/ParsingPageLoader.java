@@ -442,6 +442,8 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                         snapshot.getStatusCode());
         if (runtime != null) {
             presentation.setEventScripts(runtime);
+        } else if (presentation != null) {
+            presentation.enableScriptlessReports(services.view, snapshot.getStatusCode(), requests.userAgent);
         }
         // HTTP 헤더가 먼저 예약했으면 스크립트가 삽입한 meta에서도 뒤따르는 예약을 만들지 않는다.
         if (runtime != null && hasHttpRefresh) {

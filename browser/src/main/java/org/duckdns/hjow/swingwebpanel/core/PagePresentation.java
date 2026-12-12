@@ -30,6 +30,7 @@ import org.duckdns.hjow.swingwebpanel.dom.DomMutationListener;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
+import org.duckdns.hjow.swingwebpanel.dom.SecurityPolicyViolationEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormHost;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
@@ -41,6 +42,7 @@ import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
@@ -226,6 +228,39 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
      * @return the current listener or null / 현재 리스너 또는 null */
     ContentSecurityPolicy.ViolationListener cspViolationListener() {
         return resources.cspViolationListener();
+    }
+
+    /** Reports CSS and resource violations when this document has no script runtime.
+     * 스크립트 실행 환경이 없는 문서의 CSS 및 리소스 위반을 보고한다.
+     * @param view component report host / 컴포넌트 보고 호스트
+     * @param status protected document response code / 보호 문서 응답 상태 코드
+     * @param userAgent captured component user agent / 확보한 컴포넌트 User-Agent */
+    void enableScriptlessReports(final PageView view, final int status, final String userAgent) {
+        final Document source = document;
+        if (source.getContentSecurityPolicy() == null) {
+            return;
+        }
+        final String url = source.getUrl();
+        final Origin origin = Origin.of(source.getOriginUrl());
+        final ContentSecurityPolicy.ViolationListener listener = new ContentSecurityPolicy.ViolationListener() {
+            /** Sends a report without dispatching a DOM event. / DOM 이벤트 전달 없이 보고를 전송한다.
+             * @param violation reported policy violation / 보고할 정책 위반 */
+            public void violated(ContentSecurityPolicy.Violation violation) {
+                if (!closed.get() && !violation.getReportEndpoints().isEmpty()) {
+                    SecurityPolicyViolationEvent fields = SecurityPolicyViolationEvent.forViolation(violation, url, "", origin, null, status, 0, 0);
+                    view.queueCspReport(violation, fields, origin, userAgent);
+                }
+            }
+        };
+        resources.setCspViolationListener(listener);
+        source.setStyleViolationListener(new Document.StyleViolationListener() {
+            /** Uses the same network reporter for inline CSS violations. / 인라인 CSS 위반에도 같은 네트워크 전송기를 사용한다.
+             * @param element owner of the style text / 스타일 원문 소유 요소
+             * @param violation policy violation / 정책 위반 */
+            public void violated(Element element, ContentSecurityPolicy.Violation violation) {
+                listener.violated(violation);
+            }
+        });
     }
 
     /** Starts eligible preloads as soon as the parser inserts their links. / 파서가 링크를 삽입하자마자 적용 가능한 선행 요청을 시작한다.
@@ -1297,6 +1332,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         document.setFocusListener(null);
         document.setMarqueePlaybackListener(null);
         document.setMarqueeCreationListener(null);
+        document.setStyleViolationListener(null);
         if (css != null) {
             css.dispose();
         }

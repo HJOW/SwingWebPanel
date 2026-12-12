@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.Icon;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
+import org.duckdns.hjow.swingwebpanel.dom.SecurityPolicyViolationEvent;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
@@ -18,7 +19,10 @@ import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
+import org.duckdns.hjow.swingwebpanel.net.CspReportSender;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 
@@ -64,6 +68,8 @@ public final class PageView {
     private final CookieStore cookies;
     /** Bounded background fetching/decoding, with idle daemon expiration. / 유휴 데몬이 종료되는 제한 가져오기·디코딩 실행기. */
     private final ThreadPoolExecutor workers;
+    /** Component-owned CSP reporter, surviving ordinary document navigation. / 일반 문서 탐색 뒤에도 전송을 이어가는 컴포넌트 소유 CSP 전송기. */
+    private final CspReportSender cspReports;
     /** Current page state, null for blank or disposal. / 현재 페이지 상태. 빈 페이지 또는 폐기 시 null. */
     private volatile State active;
     /** Last viewport width in document pixels. / 문서 픽셀 단위 마지막 뷰포트 폭. */
@@ -149,6 +155,7 @@ public final class PageView {
         session.attachView();
         workers = new ThreadPoolExecutor(4, 4, 5, TimeUnit.SECONDS, new ArrayBlockingQueue<Runnable>(256), new ResourceThreadFactory());
         workers.allowCoreThreadTimeOut(true);
+        cspReports = new CspReportSender(fetcher, cookies, workers);
     }
 
     /**
@@ -394,6 +401,16 @@ public final class PageView {
      * @return stage for HTTP 103 hints / HTTP 103 힌트 준비 상태 */
     PageEarlyHints createEarlyHints(NavigationRequest request) {
         return new PageEarlyHints(request, fetcher, cookies, workers);
+    }
+
+    /** Queues a CSP report on the component worker, independently of the document task queue.
+     * 문서 작업 큐와 별개로 컴포넌트 작업자에 CSP 보고를 예약한다.
+     * @param violation violated policy / 위반한 정책
+     * @param fields sanitized report fields / 정제한 보고 필드
+     * @param origin origin of the protected context / 보호 문맥 오리진
+     * @param userAgent captured component user agent / 확보한 컴포넌트 User-Agent */
+    void queueCspReport(ContentSecurityPolicy.Violation violation, SecurityPolicyViolationEvent fields, Origin origin, String userAgent) {
+        cspReports.queue(violation, fields, origin, userAgent);
     }
 
     /** Creates an origin-checked track request service for the scriptless media host. / 스크립트 없는 미디어 호스트에 오리진을 검사하는 트랙 요청 서비스를 만든다.
@@ -722,6 +739,7 @@ public final class PageView {
      */
     public synchronized void clear() {
         closeActive();
+        cspReports.clear();
         SwingUtilities.invokeLater(new Runnable() {
             /** Resets scroll dimensions on the EDT. / EDT에서 스크롤 크기를 초기화한다. */
             public void run() {
@@ -736,6 +754,7 @@ public final class PageView {
     /** Stops this view permanently; repeated calls are safe. / 이 뷰를 영구 중지하며 반복 호출은 안전하다. */
     public synchronized void dispose() {
         disposed = true;
+        cspReports.close();
         clear();
         workers.shutdownNow();
     }

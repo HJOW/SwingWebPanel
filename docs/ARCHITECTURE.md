@@ -310,6 +310,7 @@ CSSOM의 선언 블록, 규칙과 선택자 문자열을 받는 자바스크립�
 `FrameEmbeddingPolicy`는 `frame-ancestors` 위반 자료를 정책별 하나씩 응답 보고 리스너에 전달할 수 있다. 자료의 주소는 보호받는 최종 응답이며 조상의 주소나 이전·상위 문서의 이벤트를 사용하지 않는다.
 `CspReportingEndpoints`는 최종 응답의 구조화 `Reporting-Endpoints` 사전과 CSP의 보고 주소를 해석한다. 각 위반에는 정책이 선택한 보고 형식과 해석한 목적지가 붙는다. `report-to`가 있을 때는 이름이 일치하는 `Reporting-Endpoints`의 목적지만 적용한다.
 `CspReportSender`는 보고를 네트워크 실행기에 넣고 `application/csp-report` 및 `application/reports+json` POST를 보낸다. 쿠키는 동일 오리진에만 전송한다. 이전 형식은 리디렉션을 거부하고 Reporting API는 교차 오리진 CORS와 HTTP 410 목적지 제거를 적용한다. 보고 연결에서는 HTTPS 실패 시 HTTP 재시도를 하지 않는다.
+활성 문서의 위반 자료는 DOM 이벤트와 네트워크 보고에 함께 쓴다. 스크립트를 끈 문서는 스타일과 하위 리소스 위반을 네트워크 전송기에만 전달한다. `PageView`의 전송기는 일반 문서 이동을 넘어 예약한 보고를 처리하며 `clear`·`dispose`에서 전송 수명을 취소한다.
 CSS 완료는 시트 수집을 반복하여 새로 발견된 @import도 가져온다. 이미지 완료는 자연 크기와 DisplayList를 재계산한다.
 페이지당 서로 다른 주소 256개/디코딩 결과 64 MiB를 한도로 보관한다. 이미지 디코더 한도는 입력 8 MiB, 프레임 8 Mi 픽셀/전체 16 Mi 픽셀/256프레임이다.
 `PageRequestContext`는 이동 시 UA/추가 헤더/force만 복사하고 요청·세션·이전 페이지를 저장하지 않는다. 표준 PageLoader와 뷰는 하나의 ResourceFetcher/쿠키/캐시/SSL 훅을 공유한다.
