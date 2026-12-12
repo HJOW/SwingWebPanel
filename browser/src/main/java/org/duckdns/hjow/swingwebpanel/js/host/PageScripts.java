@@ -57,6 +57,9 @@ import org.duckdns.hjow.swingwebpanel.js.dom.HandlerListener;
 import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.SharedMemoryScope;
+import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
+import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
@@ -3196,11 +3199,32 @@ public final class PageScripts {
     public void trackRtcTransport(RtcHostTransport transport) {
         synchronized (rtcTransports) {
             if (!disposed) {
-                rtcTransports.add(transport);
+                if (!rtcTransports.contains(transport)) {
+                    rtcTransports.add(transport);
+                }
                 return;
             }
         }
         transport.close();
+    }
+
+    /** Connects a peer's negotiated receiver to this document's enabled video module and tracks its lifetime. / 피어의 협상 수신기를 문서의 활성 비디오 모듈에 연결하고 수명을 추적한다.
+     * @param transport selected peer transport / 선택한 피어 전송
+     * @return received MediaStream or null when the route or the module is unavailable / 수신 MediaStream. 경로나 모듈을 사용할 수 없으면 null */
+    public MediaStreamApi.Stream receiveRtcVideo(RtcHostTransport transport) {
+        VideoProvider provider = getEnvironment().getVideoProvider();
+        if (disposed || !(provider instanceof LiveVideoProvider) || !transport.canReceiveVideo()) {
+            return null;
+        }
+        trackRtcTransport(transport);
+        try {
+            return globals.receiveVideo(transport, (LiveVideoProvider) provider);
+        } catch (IllegalStateException e) {
+            if (disposed || !transport.canReceiveVideo()) { // 문서 또는 원격 피어가 같은 시점에 닫혔다.
+                return null;
+            }
+            throw e;
+        }
     }
 
     /** Releases a peer transport immediately and removes it from document cleanup. / 피어 전송을 즉시 해제하고 문서 정리 대상에서 제거한다.

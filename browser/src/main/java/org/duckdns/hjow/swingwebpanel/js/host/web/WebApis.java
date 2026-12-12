@@ -15,8 +15,10 @@ import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 
 /**
  * The asynchronous web request APIs of one page (plan item P20-08): <code>XMLHttpRequest</code>, <code>fetch()</code> with
@@ -388,6 +390,14 @@ public final class WebApis {
             w.mediaStreams.install();
         }
         return w;
+    }
+
+    /** Creates the Window's MediaStream from negotiated peer video. / 협상한 피어 영상으로 Window의 MediaStream을 만든다.
+     * @param transport selected peer route / 선택 피어 경로
+     * @param provider enabled optional live video module / 활성 선택 실시간 비디오 모듈
+     * @return stream for the received track / 수신 트랙의 스트림 */
+    public MediaStreamApi.Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider) {
+        return mediaStreams.receiveVideo(transport, provider);
     }
 
     /**

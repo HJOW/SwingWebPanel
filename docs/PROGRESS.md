@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-c3-a2 협상 피어의 수신 영상 트랙 이벤트 (2026-12-12) ===
+현재 작업 번호: P55-04-c3-a 완료.
+완료한 내용: 문서가 협상한 수신 경로를 선택 실시간 비디오 모듈에 붙이고 안정된 MediaStream을 제공한다. 수신 스레드의 화면과 종료를 문서 작업으로 전달한다.
+변경 파일: MediaStreamApi, WebApis, WindowGlobals, PageScripts, RtcHostTransport, RtcMediaStreamTest, RtcSelectedDtlsTest, AGENTS.md 및 진행 문서.
+검증 결과: 선택 TLS 모듈로 Java 6u45의 실제 피어·문서 트랙 회귀 8건 통과(build/p55-jre6/rtc-media-stream-events.log), 변경 Java 7개 sourcecheck 통과. 실제 선택 ICE 경로의 RTP에서 문서 unmute·ended의 신뢰 표지와 종료 시 복호기 해제를 확인했다.
+미해결 사항: video.srcObject 전환과 Swing 표시, 공개 피어·독립 브라우저·데스크톱.
+다음 작업 번호: P55-04-c3-b와 P55-03-d.
+
 === P55-04-c3-a1 Window의 MediaStream과 MediaStreamTrack (2026-12-12) ===
 현재 작업 번호: P55-04-c3-a1 완료.
 완료한 내용: Window에서 MediaStream을 구성·복제하고 수신 영상 트랙의 식별자, 활성/정지 상태, 반복 가능한 트랙 목록과 이벤트 속성을 읽을 수 있다.

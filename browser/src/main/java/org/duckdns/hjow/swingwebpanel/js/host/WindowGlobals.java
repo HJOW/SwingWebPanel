@@ -20,6 +20,9 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomExceptionObjects;
 import org.duckdns.hjow.swingwebpanel.js.dom.EventHandlers;
 import org.duckdns.hjow.swingwebpanel.js.host.web.ClipboardApi;
 import org.duckdns.hjow.swingwebpanel.js.host.web.WebApis;
+import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
@@ -352,6 +355,14 @@ final class WindowGlobals {
         workers.install();
         // Web Audio(AudioContext 등)는 DOM 인터페이스(EventTarget, Event)가 생긴 뒤에 설치한다(P25).
         webAudio = org.duckdns.hjow.swingwebpanel.js.host.webaudio.WebAudioApi.install(page);
+    }
+
+    /** Attaches an incoming stream to the initialized Web API realm. / 초기화한 웹 API 렐름에 수신 스트림을 연결한다.
+     * @param transport selected peer route / 선택 피어 경로
+     * @param provider live video module / 실시간 비디오 모듈
+     * @return incoming stream / 수신 스트림 */
+    MediaStreamApi.Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider) {
+        return web.receiveVideo(transport, provider);
     }
 
     /**

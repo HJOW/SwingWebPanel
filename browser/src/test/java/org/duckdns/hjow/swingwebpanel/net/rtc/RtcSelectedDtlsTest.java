@@ -183,7 +183,7 @@ public final class RtcSelectedDtlsTest {
      * @param answerer RTP receiver / RTP 수신자
      * @param reducedSize whether the offer enables reduced-size RTCP / 제안의 축소 크기 RTCP 허용 여부
      * @return offered unsigned synchronization source / 제안한 부호 없는 동기 출처 */
-    private static long negotiateVideo(RtcHostTransport offerer, RtcHostTransport answerer, boolean reducedSize) {
+    static long negotiateVideo(RtcHostTransport offerer, RtcHostTransport answerer, boolean reducedSize) {
         RtcSignalingSession left = new RtcSignalingSession(true);
         RtcSignalingSession right = new RtcSignalingSession(true);
         String offer = offerer.createVideoOffer(1, true, false, reducedSize);
@@ -204,7 +204,7 @@ public final class RtcSelectedDtlsTest {
      * @param sequence outgoing RTP sequence / 송신 RTP 순번
      * @param key whether the synthetic VP8 tag describes a key picture / 합성 VP8 태그가 키 화면을 나타내는지 여부
      * @return complete synthetic RTP packet / 완전한 합성 RTP 패킷 */
-    private static byte[] vp8(long source, int sequence, boolean key) {
+    static byte[] vp8(long source, int sequence, boolean key) {
         return ByteBuffer.allocate(16).put((byte) 0x80).put((byte) 0xe0).putShort((short) sequence)
                 .putInt(sequence * 3000).putInt((int) source).put((byte) 0x10)
                 .put((byte) (key ? 0 : 1)).put((byte) 42).put((byte) 84).array();
@@ -275,7 +275,7 @@ public final class RtcSelectedDtlsTest {
      * @param transport peer transport / 피어 전송
      * @param wanted expected lowercase DTLS state / 기대하는 소문자 DTLS 상태
      * @throws InterruptedException when interrupted / 중단되면 */
-    private static void await(RtcHostTransport transport, String wanted) throws InterruptedException {
+    static void await(RtcHostTransport transport, String wanted) throws InterruptedException {
         long start = System.nanoTime();
         while (!wanted.equals(transport.getDtlsState()) && System.nanoTime() - start < TimeUnit.SECONDS.toNanos(8)) {
             Thread.sleep(10); // 두 네트워크 스레드가 핸드셰이크를 교환하도록 기다린다.

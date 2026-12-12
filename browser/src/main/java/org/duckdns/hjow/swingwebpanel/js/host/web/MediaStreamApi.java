@@ -27,6 +27,8 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
 public final class MediaStreamApi {
     /** Supplies the document realm, bridge and owner-thread queue. / 문서 렐름, 연결과 소유 스레드 큐를 제공한다. */
     private final WebApis api;
+    /** Stable track and stream for each live incoming peer in this realm. / 이 렐름의 수신 피어별 고정 트랙과 스트림. */
+    private final WeakHashMap<RtcHostTransport, Stream> incoming = new WeakHashMap<RtcHostTransport, Stream>();
 
     /** Captures the document API services. / 문서 API 서비스를 확보한다.
      * @param api installed Window APIs / 설치한 Window API */
@@ -157,10 +159,15 @@ public final class MediaStreamApi {
      * @param provider enabled live video module / 활성 실시간 비디오 모듈
      * @return received track's stream / 수신 트랙의 스트림 */
     Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider) {
+        Stream existing = incoming.get(transport);
+        if (existing != null) {
+            return existing;
+        }
         Source source = new Source(api);
         Stream stream = new Stream(api.bridge(), api.realm());
         stream.add(new Track(source));
         source.video = transport.openVideoPlayback(provider, source);
+        incoming.put(transport, stream);
         return stream;
     }
 

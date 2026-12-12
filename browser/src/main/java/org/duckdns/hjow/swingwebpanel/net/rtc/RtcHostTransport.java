@@ -266,6 +266,13 @@ public final class RtcHostTransport {
         return video == null ? new Vp8RtpAssembler.Frame[0] : video.drainFrames();
     }
 
+    /** Reports whether an incoming stream is available for attaching a track. / 트랙을 연결할 수 있는 수신 스트림이 있는지 알려 준다.
+     * @return true if an open receive stream was negotiated / 열린 수신 스트림을 협상했으면 true */
+    public boolean canReceiveVideo() {
+        RtcVp8Transport current = video;
+        return current != null && current.canReceive();
+    }
+
     /** Attaches the optional live decoder to this peer's negotiated incoming stream. / 이 피어가 협상한 수신 스트림에 선택 실시간 복호기를 연결한다.
      * @param provider browser's enabled video module / 브라우저에서 켠 비디오 모듈
      * @param changed optional notification that the picture or lifetime changed / 선택 화면 또는 수명 변경 통지
