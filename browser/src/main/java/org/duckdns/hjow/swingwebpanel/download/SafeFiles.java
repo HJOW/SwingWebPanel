@@ -6,6 +6,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 import java.util.Random;
 
 /**
@@ -17,13 +19,41 @@ import java.util.Random;
  * JRE 6 은 Windows 에서 기존 파일 위로 이름을 바꿀 수 없고 이름 바꾸기는 볼륨 사이에서 실패할 수 있으므로, 교체는 옛 파일을 먼저 옆으로
  * 옮기고, 복사로 대신하며, 무엇이든 실패하면 옛 파일을 되돌린다.
  */
-final class SafeFiles {
+public final class SafeFiles {
 
     /** Source of the random part of file names. 파일 이름의 난수 부분의 원천. */
     private static final Random RANDOM = new Random();
 
     /** Private constructor: static helper class. 비공개 생성자: 정적 도우미 클래스이다. */
     private SafeFiles() {
+    }
+
+    /**
+     * Writes an original text snapshot to a sibling temporary file and replaces the destination.
+     * 원문 스냅샷을 같은 디렉터리의 임시 파일에 쓴 다음 대상 파일을 교체한다.
+     * @param target the selected file / 선택한 파일
+     * @param text the text to save as UTF-8 / UTF-8로 저장할 원문
+     * @throws IOException if saving fails / 쓰기가 실패한 경우
+     */
+    public static synchronized void writeUtf8(File target, String text) throws IOException {
+        File destination = target.getAbsoluteFile();
+        File partial = newPartFile(destination.getParentFile(), destination.getName());
+        try {
+            Writer out = new OutputStreamWriter(new FileOutputStream(partial), "UTF-8");
+            try {
+                // 변환 버퍼를 작게 유지하면서 원문 문자와 줄 끝을 그대로 보낸다.
+                for (int start = 0; start < text.length();) {
+                    int count = Math.min(8192, text.length() - start);
+                    out.write(text, start, count);
+                    start += count;
+                }
+            } finally {
+                out.close();
+            }
+            moveReplacing(partial, destination);
+        } finally {
+            partial.delete();
+        }
     }
 
     /**
