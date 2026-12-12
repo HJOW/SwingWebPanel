@@ -82,3 +82,5 @@ Form XObject는 ISO 32000-1 §7.8.3과 §8.10의 콘텐츠와 리소스 규칙�
 ## 색과 음영의 함수
 
 유형 2·3 함수는 ISO 32000-1 §7.10의 공통 Domain·Range를 적용한다. 지수의 정의역 조건은 PDF 2.0 공개 정오표와도 대조했다. 연결 함수는 경계에서 오른쪽 구간을 선택하고 마지막 경계가 정의역 끝과 같을 때 그 한 점에 마지막 함수를 적용한다. 공유 하위 함수는 한 번 읽고 현재 경로의 순환과 그래프 크기·깊이를 제한한다. [ISO 32000-1 §7.10](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=102) · [PDF 2.0 공개 정오표 §7.10](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html#d7_10)
+
+유형 0은 첫 입력 차원이 가장 빠르게 변하는 연속 상위 비트 스트림을 사용한다. Order 3은 Keys의 매개변수 −0.5 커널을 적용하고 표 바깥에서 가장 가까운 끝 샘플을 반복한다. 크기가 4 미만인 축은 §7.10.2에 따라 선형으로 보간한다. 기준 수식은 2026-12-13 Java 25 `tools/webfetch`로 조회한 Keys 1981 논문(IEEE 29권 6호)과 대조했다. 저장 바이트는 함수 그래프 전체에 한도를 적용하며 한 번의 평가에서 65,536개 성분까지 읽는다. [ISO 32000-1 §7.10.2](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=103) · [Keys 1981](https://ncorr.com/download/publications/keysbicubic.pdf)

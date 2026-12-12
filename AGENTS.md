@@ -2403,7 +2403,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P61-05-a4b. `PdfOptionalContent`에서 AS 용도 조건을 화면 배율과 로케일에 적용하고 출력 이벤트별 상태를 계산한다. 배율 양 끝, 언어 일치 우선순위, 복합 조건과 출력 상태를 검증한다.
   - [ ] P61-05-b. 색 공간 확장(Cal 계열, Lab, ICCBased의 대체, Indexed, Separation·DeviceN과 함수 유형 0·2·3·4), 패턴과 음영 1~7.
     - [x] P61-05-b1. `PdfFunction`에서 공통 Domain·Range, 유형 2 지수 보간과 유형 3 연결 함수를 구현한다. 구간 경계와 역방향 Encode, 다성분 출력, 참조 순환과 조건 오류를 검증한다.
-    - [ ] P61-05-b2. `PdfSampledFunction`에서 유형 0 비트 표와 선형·3차 보간을 구현한다. 다차원 축 순서·범위 변환, 잘림과 해제 한도를 검증한다.
+    - [x] P61-05-b2. `PdfSampledFunction`에서 유형 0 비트 표와 선형·3차 보간을 구현한다. 다차원 축 순서·범위 변환, 잘림과 해제 한도를 검증한다.
     - [ ] P61-05-b3. `PdfCalculatorFunction`에서 유형 4의 산술·논리·스택과 조건식을 제한된 자체 실행기로 처리한다. 공식 연산자, 수치 형식·오류, 스택·실행 한도를 검증한다.
     - [ ] P61-05-b4. `PdfColorSpace`에서 CalGray·CalRGB·Lab과 ICCBased 대체 및 Default 계열을 처리한다. 기준 백색·검정, 범위 및 대체 색 공간 선택을 검증한다.
     - [ ] P61-05-b5. `PdfColorSpace`에서 Indexed, Separation과 DeviceN의 표와 농도 함수를 적용한다. 선택 색인과 다성분 농도, None·All 색소를 검증한다.

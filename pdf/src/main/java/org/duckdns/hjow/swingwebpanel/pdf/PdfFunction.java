@@ -196,6 +196,8 @@ abstract class PdfFunction {
         private final Set<Long> active = new HashSet<Long>();
         /** Remaining definition nodes and links. / 남은 정의 노드와 연결 수. */
         private int remaining = MAX_FUNCTIONS;
+        /** Remaining decoded bytes for stream functions in this graph. / 이 그래프의 스트림 함수에 남은 해제 바이트 수. */
+        private int streamBytes = PdfFilters.outputLimit();
 
         /** Starts a function-graph load. / 함수 그래프 읽기를 시작한다.
          * @param file open document / 열린 문서
@@ -258,6 +260,14 @@ abstract class PdfFunction {
             PdfObject rangeValue = file.resolve(entries.get("Range"));
             double[] range = PdfCatalog.missing(rangeValue) ? null : intervals(rangeValue, "Range");
             long kind = type.integerValue();
+            if (kind == 0) {
+                if (indirect == null || indirect.streamOffset < 0 || range == null) {
+                    throw PdfLexer.error("Sampled PDF function requires a stream and Range", 0);
+                }
+                PdfSampledFunction sampled = PdfSampledFunction.read(file, indirect, domain, range, streamBytes);
+                streamBytes -= sampled.byteCount();
+                return sampled;
+            }
             if (kind == 2 || kind == 3) {
                 if (domain.length != 2 || (indirect != null && indirect.streamOffset >= 0)) {
                     throw PdfLexer.error("Expected a one-input PDF function dictionary", 0);
