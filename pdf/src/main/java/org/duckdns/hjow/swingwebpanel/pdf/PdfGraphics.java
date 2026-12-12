@@ -496,17 +496,85 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         if (stencil && !image.stencil) {
             throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
         }
-        PdfObject mask = file.resolve(entries.get("Mask"));
+        PdfObject maskValue = entries.get("Mask");
+        PdfObject mask = file.resolve(maskValue);
         PdfObject softMask = file.resolve(entries.get("SMask"));
         boolean hasSoftMask = !PdfCatalog.missing(softMask) && !(softMask.type == PdfObject.Type.NAME && "None".equals(softMask.name()));
-        if (!PdfCatalog.missing(mask) || hasSoftMask) {
-            if (image.stencil) {
-                throw PdfLexer.error("PDF stencil cannot have an image mask", offset);
-            }
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF subsidiary image mask at byte " + offset);
+        if (image.stencil && (!PdfCatalog.missing(mask) || hasSoftMask)) {
+            throw PdfLexer.error("PDF stencil cannot have an image mask", offset);
+        }
+        if (hasSoftMask) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF soft-mask image at byte " + offset);
         }
         image.charge(content, stream.streamLength, offset);
-        drawRaster(image, file.decodedStream(stream, image.dataLength), offset);
+        byte[] data = file.decodedStream(stream, image.dataLength);
+        // Mask의 배열은 원본 샘플을 검사하고, 마스크 스트림은 별도의 격자로 본다.
+        if (PdfCatalog.missing(mask) || mask.type == PdfObject.Type.ARRAY) {
+            int[] colorKey = PdfCatalog.missing(mask) ? null : image.colorKey(file, mask, offset);
+            drawRaster(image, data, colorKey, offset);
+        } else {
+            drawExplicitMask(stream, image, data, maskValue, offset);
+        }
+    }
+
+    /** Loads a subsidiary image stream without allowing a cycle back to the primary image. / 주 이미지로 순환할 수 없도록 부속 이미지 스트림을 읽는다.
+     * @param parent primary image stream / 주 이미지 스트림
+     * @param value mask stream reference / 마스크 스트림 참조
+     * @param offset caller source position / 호출자 원본 위치
+     * @return validated subsidiary image stream / 검증한 부속 이미지 스트림
+     * @throws IOException if the reference or stream type is invalid / 참조 또는 스트림 유형이 잘못되었을 때
+     */
+    private PdfFile.Indirect maskStream(PdfFile.Indirect parent, PdfObject value, long offset) throws IOException {
+        if (value.type != PdfObject.Type.REFERENCE) {
+            throw PdfLexer.error("Expected PDF image mask stream reference", offset);
+        }
+        if (value.reference().number == parent.reference.number) {
+            throw PdfLexer.error("Cyclic PDF image mask reference", offset);
+        }
+        PdfFile.Indirect mask = file.object(value.reference());
+        if (mask == null || mask.streamOffset < 0) {
+            throw PdfLexer.error("Expected PDF image mask stream", offset);
+        }
+        Map<String, PdfObject> entries = PdfCatalog.dictionary(mask.value, "image mask");
+        PdfObject subtype = file.resolve(entries.get("Subtype"));
+        if (subtype == null || subtype.type != PdfObject.Type.NAME || !"Image".equals(subtype.name())) {
+            throw PdfLexer.error("PDF image mask subtype must be Image", offset);
+        }
+        if (!PdfCatalog.missing(entries.get("Mask")) || !PdfCatalog.missing(entries.get("SMask"))) {
+            throw PdfLexer.error("Nested PDF image masks are invalid", offset);
+        }
+        return mask;
+    }
+
+    /** Composites a distinct one-bit mask over the base image at their respective resolutions. / 개별 1비트 마스크와 원본 이미지를 각자의 해상도로 합성한다.
+     * @param primary base image stream / 원본 이미지 스트림
+     * @param layout base sample layout / 원본 샘플 배치
+     * @param data decoded base samples / 디코딩한 원본 샘플
+     * @param value explicit mask stream reference / 명시 마스크 스트림 참조
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException if the mask or either raster is invalid / 마스크 또는 이미지가 잘못되었을 때
+     */
+    private void drawExplicitMask(PdfFile.Indirect primary, PdfImage layout, byte[] data, PdfObject value, long offset) throws IOException {
+        PdfFile.Indirect child = maskStream(primary, value, offset);
+        PdfImage mask = new PdfImage(file, colors, child.value.entries(), offset);
+        if (!mask.stencil) {
+            throw PdfLexer.error("Explicit PDF image mask must be a stencil", offset);
+        }
+        mask.charge(content, child.streamLength, offset);
+        byte[] maskData = file.decodedStream(child, mask.dataLength);
+        BufferedImage alpha = mask.raster(maskData, Color.BLACK, null, offset);
+        try {
+            BufferedImage raster = layout.raster(data, null, null, offset);
+            Graphics2D target = drawing(Color.BLACK, state.fillAlpha);
+            try {
+                PdfMaskedImage.paint(target, state.transform, raster, layout.interpolate, alpha, mask.interpolate, content, offset);
+            } finally {
+                target.dispose();
+                raster.flush();
+            }
+        } finally {
+            alpha.flush();
+        }
     }
 
     /** Consumes one inline image using the active colour resources and drawing state. / 현재 색 리소스와 그리기 상태로 인라인 이미지 하나를 처리한다.
@@ -522,17 +590,18 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             if (stencil && !image.stencil) {
                 throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
             }
-            drawRaster(image, bytes, offset);
+            drawRaster(image, bytes, null, offset);
         }
     }
 
     /** Places an image's top-to-bottom rows inside the PDF unit square and then applies the CTM. / 이미지의 위에서 아래로 가는 행을 PDF 단위 사각형에 놓고 CTM을 적용한다.
      * @param layout source dimensions and sample layout / 원본 치수와 샘플 배치
      * @param bytes decoded raster bytes / 디코딩한 이미지 바이트
+     * @param colorKey optional ranges of samples to make transparent / 투명하게 처리할 선택 샘플 범위
      * @param offset caller source position / 호출자 원본 위치
      * @throws IOException on an invalid source raster or cancellation / 원본 이미지 오류 또는 중단 시
      */
-    private void drawRaster(PdfImage layout, byte[] bytes, long offset) throws IOException {
+    private void drawRaster(PdfImage layout, byte[] bytes, int[] colorKey, long offset) throws IOException {
         AffineTransform placement = new AffineTransform(state.transform);
         placement.translate(0, 1);
         placement.scale(1.0 / layout.width, -1.0 / layout.height);
@@ -542,7 +611,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             paintPattern(state.fillPattern, clip, state.fillAlpha, offset);
             return;
         }
-        BufferedImage raster = layout.raster(bytes, state.fill, offset);
+        BufferedImage raster = layout.raster(bytes, state.fill, colorKey, offset);
         Graphics2D target = drawing(Color.BLACK, state.fillAlpha);
         try {
             target.setRenderingHint(RenderingHints.KEY_INTERPOLATION,

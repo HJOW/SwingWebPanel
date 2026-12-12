@@ -5,8 +5,15 @@ import java.awt.Shape;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBuffer;
+import java.awt.image.DataBufferByte;
 import java.awt.image.DataBufferInt;
+import java.awt.image.IndexColorModel;
+import java.awt.image.MultiPixelPackedSampleModel;
+import java.awt.image.Raster;
+import java.awt.image.WritableRaster;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 /** Decodes packed PDF image samples into a bounded sRGB raster. / 비트 압축 PDF 이미지의 샘플을 크기를 제한한 sRGB 이미지로 해석한다. */
@@ -107,31 +114,18 @@ final class PdfImage {
     /** Converts a complete top-to-bottom packed raster using the declared Decode ranges. / 전체 상하 순서 압축 샘플을 선언된 Decode 범위로 변환한다.
      * @param data decoded stream bytes / 디코딩한 스트림 바이트
      * @param stencilColor current nonstroking colour for a stencil / 스텐실에 사용할 현재 채우기 색
+     * @param colorKey optional raw sample ranges to make transparent / 투명하게 처리할 선택 원본 샘플 범위
      * @param offset caller source location / 호출자 원본 위치
      * @return standalone sRGB raster / 독립 sRGB 이미지
      * @throws IOException on truncated rows, invalid colour conversion or cancellation / 행 잘림·색 변환 오류 또는 중단 시
      */
-    BufferedImage raster(byte[] data, Color stencilColor, long offset) throws IOException {
+    BufferedImage raster(byte[] data, Color stencilColor, int[] colorKey, long offset) throws IOException {
         checkLength(data, offset);
+        if (stencil) {
+            return stencilRaster(data, stencilColor);
+        }
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
-        if (stencil) {
-            int argb = stencilColor == null ? 0 : stencilColor.getRGB();
-            // 색이 없는 스텐실은 투명한 상태로 두고, 나머지는 마크가 있는 화소만 채운다.
-            if (argb != 0) {
-                for (int y = 0; y < height; y++) {
-                    PdfInput.checkInterrupted();
-                    int row = y * rowBytes;
-                    // Decode가 지정한 샘플만 현재 색으로 바꾼다.
-                    for (int x = 0; x < width; x++) {
-                        if (marks(data, row, x)) {
-                            pixels[y * width + x] = argb;
-                        }
-                    }
-                }
-            }
-            return image;
-        }
         double[] components = new double[colors.components];
         // 매 행의 처음 비트 위치를 독립적으로 계산해 행 끝의 패딩을 건너뛴다.
         for (int y = 0; y < height; y++) {
@@ -140,17 +134,66 @@ final class PdfImage {
             int out = y * width;
             // 이미지 색 공간에 맞는 성분을 원본 순서대로 읽어 한 화소씩 변환한다.
             for (int x = 0; x < width; x++) {
+                boolean masked = colorKey != null;
                 // 각 성분을 별도의 Decode 구간에 선형 대응시킨다.
                 for (int i = 0; i < components.length; i++) {
-                    double fraction = PdfBits.unsigned(data, position, bits) / (double) maximum;
+                    int sample = (int) PdfBits.unsigned(data, position, bits);
+                    if (masked && (sample < colorKey[2 * i] || sample > colorKey[2 * i + 1])) {
+                        masked = false;
+                    }
+                    double fraction = sample / (double) maximum;
                     components[i] = (1 - fraction) * decode[2 * i] + fraction * decode[2 * i + 1];
                     position += bits;
                 }
-                Color color = colors.rgb(components);
-                pixels[out + x] = color == null ? 0 : color.getRGB();
+                if (!masked) {
+                    Color color = colors.rgb(components);
+                    pixels[out + x] = color == null ? 0 : color.getRGB();
+                }
             }
         }
         return image;
+    }
+
+    /** Validates integer colour-key ranges in the encoded sample domain. / 인코딩 샘플 정의역에서 정수 색 키 범위를 검증한다.
+     * @param file open PDF / 열린 PDF
+     * @param mask resolved mask array / 해석한 마스크 배열
+     * @param offset caller source location / 호출자 원본 위치
+     * @return ordered inclusive ranges for all colour components / 모든 색 성분의 순서대로 된 포함 범위
+     * @throws IOException if range entries or their references are invalid / 범위 항목 또는 참조가 잘못되었을 때
+     */
+    int[] colorKey(PdfFile file, PdfObject mask, long offset) throws IOException {
+        List<PdfObject> values = mask.items();
+        if (values.size() != colors.components * 2) {
+            throw PdfLexer.error("Incorrect PDF image colour key component count", offset);
+        }
+        int[] result = new int[values.size()];
+        // Decode가 적용되기 전 정의역의 정수이고 각 성분의 하한과 상한이 정렬되었는지 확인한다.
+        for (int i = 0; i < result.length; i++) {
+            PdfObject value = file.resolve(values.get(i));
+            if (value == null || value.type != PdfObject.Type.INTEGER || value.integerValue() < 0 || value.integerValue() > maximum) {
+                throw PdfLexer.error("Invalid PDF image colour key sample", offset);
+            }
+            result[i] = (int) value.integerValue();
+            if ((i & 1) == 1 && result[i] < result[i - 1]) {
+                throw PdfLexer.error("Reversed PDF image colour key range", offset);
+            }
+        }
+        return result;
+    }
+
+    /** Wraps packed stencil bytes directly as a two-entry transparent palette. / 압축 스텐실 바이트를 투명도가 있는 두 항목 팔레트로 직접 감싼다.
+     * @param data validated decoded stencil bytes / 검증한 디코딩 스텐실 바이트
+     * @param color current painting colour or null for no mark / 현재 그리기 색 또는 표시 없음이면 null
+     * @return image sharing the caller's unchanged sample bytes / 호출자의 변경하지 않는 샘플 바이트를 공유하는 이미지
+     */
+    private BufferedImage stencilRaster(byte[] data, Color color) {
+        int painted = (int) decode[0];
+        int[] palette = new int[2];
+        palette[painted] = color == null ? 0 : color.getRGB();
+        IndexColorModel model = new IndexColorModel(1, 2, palette, 0, true, 1 - painted, DataBuffer.TYPE_BYTE);
+        MultiPixelPackedSampleModel layout = new MultiPixelPackedSampleModel(DataBuffer.TYPE_BYTE, width, height, 1, rowBytes, 0);
+        WritableRaster raster = Raster.createWritableRaster(layout, new DataBufferByte(data, dataLength), null);
+        return new BufferedImage(model, raster, false, null);
     }
 
     /** Produces a bounded stencil clip in image pixel coordinates for painting a pattern. / 패턴을 그릴 수 있도록 이미지 화소 좌표에 제한된 스텐실 자르기를 만든다.
