@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc;
 
 import java.io.IOException;
+import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.security.SecureRandom;
@@ -11,6 +12,7 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcVp8Sdp.Direction;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.RtcDataTransport;
 
 /** Owns one peer's local candidate socket and initiates ICE from its negotiated descriptions. / 피어의 로컬 후보 소켓을 소유하고 협상한 설명으로 ICE를 시작한다. */
 public final class RtcHostTransport {
@@ -18,6 +20,8 @@ public final class RtcHostTransport {
     private static final int SCTP_PORT = 5000;
     /** Advertised receive limit for the initial data-channel transport. / 초기 데이터 채널 전송에 알리는 수신 한도. */
     private static final int RECEIVE_LIMIT = 65536;
+    /** Maximum queued send message size supported by the SCTP transport. / SCTP 전송이 지원하는 단일 송신 메시지의 최대 대기 크기. */
+    private static final int SEND_LIMIT = 1024 * 1024;
 
     /** Local ICE candidate connection and its socket. / 로컬 ICE 후보 연결과 소켓. */
     private final IceHostConnection ice;
@@ -27,6 +31,8 @@ public final class RtcHostTransport {
     private final RtcDataSdpWriter sdp;
     /** Optional DTLS protection for the candidate socket. / 후보 소켓의 선택 DTLS 보호. */
     private final RtcDtlsTransport security;
+    /** Per-peer random source for negotiated SCTP identity and state cookies. / 협상한 SCTP 식별자와 쿠키를 위한 피어별 난수원. */
+    private final SecureRandom random;
     /** Locally chosen RTP synchronization source. / 로컬에서 고른 RTP 동기 출처. */
     private final long videoSource;
     /** Random session-specific RTCP canonical name. / 세션별 임의 RTCP 정규 이름. */
@@ -37,6 +43,8 @@ public final class RtcHostTransport {
     private volatile String videoMid;
     /** Single decoder worker feeding the receive track. / 수신 트랙에 공급하는 복호 작업 스레드 하나. */
     private RtcLiveVideo videoPlayback;
+    /** Negotiated SCTP transport, present for an authenticated data route. / 인증 데이터 경로에서 협상한 SCTP 전송. */
+    private volatile RtcDataTransport data;
 
     /** Binds a local address and associates it with the fingerprint of the peer's DTLS identity. / 로컬 주소에 바인딩하고 피어 DTLS 식별자의 지문을 연결한다.
      * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
@@ -63,6 +71,7 @@ public final class RtcHostTransport {
      * @throws IOException for socket or optional module initialization failure / 소켓 또는 선택 모듈 초기화 실패 시 */
     private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security) throws IOException {
         this.security = security;
+        this.random = random;
         IceHostConnection created = null;
         boolean initialized = false;
         try {
@@ -172,7 +181,15 @@ public final class RtcHostTransport {
         }
         RtcDataSdp localData = RtcDataSdp.read(local.getSdp(), localOffer);
         RtcDataSdp remoteData = RtcDataSdp.read(remote.getSdp(), remoteOffer);
-        return localData != null && remoteData != null && begin(localData.transport, remoteData.transport, localOffer, controlling, null);
+        if (localData == null || remoteData == null || !begin(localData.transport, remoteData.transport, localOffer, controlling, null)) {
+            return false;
+        }
+        if (security != null) { // 인증 경로가 있는 데이터 섹션에만 SCTP 연관을 준비한다.
+            boolean client = usesActiveDtls(localData.transport, remoteData.transport, localOffer);
+            data = new RtcDataTransport(this, client, localData.getSctpPort(), remoteData.getSctpPort(),
+                    messageLimit(localData.getMaxMessageSize(), RECEIVE_LIMIT), messageLimit(remoteData.getMaxMessageSize(), SEND_LIMIT), random);
+        }
+        return true;
     }
 
     /** Applies the transport shared by the selected media or data section. / 선택한 미디어 또는 데이터 섹션의 전송을 적용한다.
@@ -208,7 +225,7 @@ public final class RtcHostTransport {
         }
         IceCredentials peer = new IceCredentials(remote.usernameFragment, remote.password);
         if (security != null) {
-            boolean active = localOffer ? "passive".equals(remote.setup) : "active".equals(local.setup);
+            boolean active = usesActiveDtls(local, remote, localOffer);
             security.prepare(active, remote.getFingerprints(), media != null);
         }
         if (media != null) {
@@ -222,6 +239,29 @@ public final class RtcHostTransport {
             ice.start(peer, best.getEndpoint(), controlling);
         }
         return true;
+    }
+
+    /** Identifies the active DTLS endpoint from finalized SDP. / 확정 SDP에서 능동 DTLS 끝점을 식별한다.
+     * @param local local transport description / 로컬 전송 설명
+     * @param remote remote transport description / 원격 전송 설명
+     * @param localOffer whether local description is the offer / 로컬 설명이 제안인지 여부
+     * @return true if the local peer is the DTLS client / 로컬 피어가 DTLS 클라이언트이면 true */
+    private static boolean usesActiveDtls(RtcSdpTransport local, RtcSdpTransport remote, boolean localOffer) {
+        return localOffer ? "passive".equals(remote.setup) : "active".equals(local.setup);
+    }
+
+    /** Applies the implementation bound to the negotiated maximum. / 협상한 최댓값에 구현 한도를 적용한다.
+     * @param advertised SDP maximum or zero for unlimited / SDP 한도 또는 무제한을 나타내는 0
+     * @param capacity implementation capacity in bytes / 바이트 단위 구현 한도
+     * @return bounded positive message size / 구현 한도 이내의 양의 메시지 크기 */
+    private static int messageLimit(BigInteger advertised, int capacity) {
+        return advertised.signum() == 0 ? capacity : advertised.min(BigInteger.valueOf(capacity)).intValue();
+    }
+
+    /** Returns the SCTP transport for the negotiated data section. / 협상한 데이터 섹션의 SCTP 전송을 반환한다.
+     * @return SCTP transport, or null before data selection / SCTP 전송, 데이터 선택 전이면 null */
+    public RtcDataTransport getDataTransport() {
+        return data;
     }
 
     /** Gets the underlying ICE state. / 내부 ICE의 상태를 반환한다.
@@ -321,9 +361,14 @@ public final class RtcHostTransport {
     /** Releases the peer generation's socket. / 피어 세대의 소켓을 해제한다. */
     public void close() {
         RtcLiveVideo playback;
+        RtcDataTransport dataTransport;
         synchronized (this) {
             ice.close();
             playback = videoPlayback;
+            dataTransport = data;
+        }
+        if (dataTransport != null) {
+            dataTransport.transportClosed();
         }
         if (playback != null) {
             playback.close();

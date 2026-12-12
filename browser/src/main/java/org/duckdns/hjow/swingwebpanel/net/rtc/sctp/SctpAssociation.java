@@ -77,6 +77,10 @@ public final class SctpAssociation {
     private final SctpInit localInit;
     /** State cookie signer for this DTLS path. / 이 DTLS 경로의 상태 쿠키 서명기. */
     private final SctpStateCookie cookies;
+    /** Local negotiated maximum received message size. / 협상한 로컬 최대 수신 메시지 크기. */
+    private final int receiveLimit;
+    /** Effective maximum message size accepted by the peer and send buffer. / 상대와 송신 버퍼가 허용하는 최대 메시지 크기. */
+    private final int sendLimit;
     /** Current setup state. / 현재 연결 설정 상태. */
     private State state = State.IDLE;
     /** Peer tag carried in outbound SCTP packet headers. / 송신 SCTP 패킷 헤더에 넣는 상대 태그. */
@@ -107,11 +111,24 @@ public final class SctpAssociation {
      * @param peerPort negotiated peer port / 협상한 상대 포트
      * @param random random source for per-association tags and keys / 연관별 태그와 키의 난수 공급원 */
     public SctpAssociation(int localPort, int peerPort, SecureRandom random) {
-        if (localPort < 1 || localPort > 65535 || peerPort < 1 || peerPort > 65535 || random == null) {
+        this(localPort, peerPort, MAXIMUM_MESSAGE, MAXIMUM_MESSAGE, random);
+    }
+
+    /** Creates state with the negotiated SDP message limits. / 협상한 SDP 메시지 한도로 상태를 만든다.
+     * @param localPort negotiated local port / 협상한 로컬 포트
+     * @param peerPort negotiated peer port / 협상한 상대 포트
+     * @param receiveLimit effective receive message limit / 실제 수신 메시지 한도
+     * @param sendLimit effective send message limit / 실제 송신 메시지 한도
+     * @param random random source / 난수 공급원 */
+    SctpAssociation(int localPort, int peerPort, int receiveLimit, int sendLimit, SecureRandom random) {
+        if (localPort < 1 || localPort > 65535 || peerPort < 1 || peerPort > 65535 || random == null
+                || receiveLimit < 1 || receiveLimit > RECEIVE_CAPACITY || sendLimit < 1 || sendLimit > RECEIVE_CAPACITY) {
             throw new IllegalArgumentException("Invalid SCTP association parameters");
         }
         this.localPort = localPort;
         this.peerPort = peerPort;
+        this.receiveLimit = receiveLimit;
+        this.sendLimit = sendLimit;
         int tag;
         // 0은 INIT 헤더에 예약되어 있으므로 초기화 태그에 쓰지 않는다.
         do {
@@ -540,8 +557,8 @@ public final class SctpAssociation {
     private void establish() {
         state = State.ESTABLISHED;
         flight = null;
-        receiver = new SctpReceiver(peerInitialTsn, (int) RECEIVE_CAPACITY, MAXIMUM_MESSAGE);
-        sender = new SctpSender(localInit.initialTsn, peerCredit, MAXIMUM_MESSAGE, (int) RECEIVE_CAPACITY);
+        receiver = new SctpReceiver(peerInitialTsn, (int) RECEIVE_CAPACITY, receiveLimit);
+        sender = new SctpSender(localInit.initialTsn, peerCredit, sendLimit, (int) RECEIVE_CAPACITY);
     }
 
     /** Clears the pending flight and records the terminal state. / 대기한 데이터그램을 비우고 종료 상태를 기록한다.

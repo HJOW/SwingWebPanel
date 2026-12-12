@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d3-b1 SCTP와 선택 DTLS 경로 연동 (2026-12-12) ===
+현재 작업 번호: P55-03-d3-b1 완료.
+완료한 내용: 협상한 데이터 섹션의 양쪽 SCTP 포트와 메시지 크기, DTLS 역할을 바인딩했다. 인증한 ICE·DTLS 경로에서만 SCTP를 시작하고 하위 경로 닫힘을 연결했다.
+변경 파일: RtcHostTransport, SctpAssociation, RtcDataTransport, RtcDataTransportTest, AGENTS.md 및 진행 문서.
+검증 결과: JDK 6u45로 컴파일하고 비디오 JAR 없이 TLS JAR를 포함한 실제 두 루프백 피어에서 SCTP 33건이 통과했다(build/p55-jre6/sctp-dtls-all.log). 보호 전송 경로 회귀를 포함한 별도 6건도 통과했다(build/p55-jre6/sctp-dtls.log). sourcecheck 위반 0건.
+미해결 사항: DCEP 개설과 공개 채널 상태·이벤트, 부분 신뢰·스트림 재설정, 독립 브라우저의 데이터 채널 검증.
+다음 작업 번호: P55-03-d3-b2-a 및 P55-03-d2-c.
+
 === P55-03-d3-a DCEP 메시지와 SCTP 페이로드 유형 (2026-12-12) ===
 현재 작업 번호: P55-03-d3-a 완료.
 완료한 내용: DCEP OPEN/ACK와 채널 정책, 텍스트·바이너리 PPID를 처리한다. Java 6 UTF-8 디코더가 받아들인 비정규 서로게이트 시퀀스를 UTF-8 재인코딩 검사로 거부한다.

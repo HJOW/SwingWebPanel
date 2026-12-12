@@ -1,0 +1,131 @@
+package org.duckdns.hjow.swingwebpanel.net.rtc.sctp;
+
+import java.net.InetAddress;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
+import org.duckdns.hjow.swingwebpanel.net.rtc.SdpDescription;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpAssociation.State;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpReceiver.Message;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/** Tests SCTP user messages on an authenticated ICE route. / 인증한 ICE 경로에서 SCTP 사용자 메시지를 시험한다. */
+public final class RtcDataTransportTest {
+    /** Creates the suite. / 시험 모음을 만든다. */
+    public RtcDataTransportTest() {
+    }
+
+    /** Negotiates different SCTP ports, protects fragmented messages and closes with DTLS. / 다른 SCTP 포트를 협상하고 조각 메시지를 보호하며 DTLS와 함께 종료한다.
+     * @throws Exception if negotiation or datagram exchange fails / 협상 또는 데이터그램 교환 실패 시 */
+    public void testSelectedDataRouteAndMessageLimit() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("The optional TLS module is required for SCTP on the selected ICE route");
+        }
+        InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport left = new RtcHostTransport(loopback, random);
+        try {
+            RtcHostTransport right = new RtcHostTransport(loopback, random);
+            try {
+                connect(left, right);
+                RtcDataTransport a = left.getDataTransport();
+                RtcDataTransport b = right.getDataTransport();
+                Check.isTrue(!a.isClient() && b.isClient(), "SDP identifies opposite DTLS roles");
+                Check.equal(4096, a.getSendLimit(), "peer's advertised max-message-size");
+                Check.equal(65536, b.getSendLimit(), "default local receive limit");
+                awaitEstablished(a, b);
+                exchange(a, b);
+                left.close();
+                Check.equal(State.CLOSED, a.getState(), "owning transport closed its SCTP association");
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+                // 인증된 DTLS 종료 경보를 네트워크 작업이 받아들이고 SCTP에서도 닫도록 기다린다.
+                while (b.getState() != State.CLOSED && System.nanoTime() < deadline) {
+                    b.pump(now());
+                    Thread.sleep(10);
+                }
+                Check.equal(State.CLOSED, b.getState(), "peer DTLS closure stops SCTP");
+            } finally {
+                right.close();
+            }
+        } finally {
+            left.close();
+        }
+    }
+
+    /** Applies final offer and answer to both authenticating route owners. / 양쪽 인증 경로 소유자에 최종 제안과 응답을 적용한다.
+     * @param left offering transport / 제안한 전송
+     * @param right answering transport / 응답한 전송 */
+    private static void connect(RtcHostTransport left, RtcHostTransport right) {
+        RtcSignalingSession offerer = new RtcSignalingSession(true);
+        RtcSignalingSession answerer = new RtcSignalingSession(true);
+        String offer = left.getSdpWriter().createOffer(1);
+        String answer = right.getSdpWriter().createAnswer(1, SdpDescription.parse(offer), false)
+                .replace("a=sctp-port:5000", "a=sctp-port:5002").replace("a=max-message-size:65536", "a=max-message-size:4096");
+        offerer.setLocal(Type.OFFER, offer);
+        answerer.setRemote(Type.OFFER, offer);
+        answerer.setLocal(Type.ANSWER, answer);
+        offerer.setRemote(Type.ANSWER, answer);
+        Check.isTrue(left.connect(offerer.getCurrentLocal(), offerer.getCurrentRemote()), "offerer started ICE");
+        Check.isTrue(right.connect(answerer.getCurrentLocal(), answerer.getCurrentRemote()), "answerer started ICE");
+    }
+
+    /** Advances both data transports until SCTP authenticates and opens. / SCTP가 인증되고 열릴 때까지 두 데이터 전송을 진행한다.
+     * @param a SCTP transport of the offerer / 제안자의 SCTP 전송
+     * @param b SCTP transport of the answerer / 응답자의 SCTP 전송
+     * @throws Exception if networking fails / 네트워크 실패 시 */
+    private static void awaitEstablished(RtcDataTransport a, RtcDataTransport b) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+        // 두 네트워크 소유자가 ICE, DTLS와 SCTP 초기화를 완료할 때까지 교대로 처리한다.
+        while ((a.getState() != State.ESTABLISHED || b.getState() != State.ESTABLISHED) && System.nanoTime() < deadline) {
+            a.pump(now());
+            b.pump(now());
+            Thread.sleep(10);
+        }
+        Check.equal(State.ESTABLISHED, a.getState(), "SCTP opened on offerer");
+        Check.equal(State.ESTABLISHED, b.getState(), "SCTP opened on answerer");
+    }
+
+    /** Exchanges text and a fragmented binary message over actual DTLS packets. / 실제 DTLS 패킷으로 문자열과 조각 바이너리 메시지를 교환한다.
+     * @param a offering SCTP transport / 제안자의 SCTP 전송
+     * @param b answering SCTP transport / 응답자의 SCTP 전송
+     * @throws Exception if networking fails / 네트워크 실패 시 */
+    private static void exchange(RtcDataTransport a, RtcDataTransport b) throws Exception {
+        try {
+            a.send(1, 0, DcepMessage.PPID_BINARY, false, new byte[4097]);
+            throw new AssertionError("peer's message limit was not enforced");
+        } catch (IllegalArgumentException expected) {
+            Check.isTrue(expected.getMessage().contains("SCTP"), "message size rejection");
+        }
+        byte[] bytes = new byte[4096];
+        bytes[0] = 8;
+        bytes[bytes.length - 1] = 9;
+        Check.isTrue(a.send(1, 0, DcepMessage.PPID_BINARY, false, bytes), "queued largest negotiated binary message");
+        DcepMessage.Payload text = DcepMessage.text("루프백");
+        Check.isTrue(b.send(1, 0, text.ppid, false, text.bytes), "queued UTF-8 reply");
+        List<Message> aMessages = new ArrayList<Message>();
+        List<Message> bMessages = new ArrayList<Message>();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        // 양쪽 사용자가 각각 하나의 완성 메시지를 받을 때까지 처리한다.
+        while ((aMessages.isEmpty() || bMessages.isEmpty()) && System.nanoTime() < deadline) {
+            aMessages.addAll(a.pump(now()));
+            bMessages.addAll(b.pump(now()));
+            Thread.sleep(10);
+        }
+        Check.equal(1, aMessages.size(), "one text message");
+        Check.equal(1, bMessages.size(), "one complete binary message");
+        Check.equal("루프백", DcepMessage.decodeUser(aMessages.get(0).protocol, aMessages.get(0).bytes), "authenticated reply");
+        Check.isTrue(Arrays.equals(bytes, bMessages.get(0).bytes), "authenticated fragments preserved binary message");
+    }
+
+    /** Returns monotonic time in milliseconds. / 밀리초 단위 단조 시각을 반환한다.
+     * @return current SCTP time / 현재 SCTP 시각 */
+    private static long now() {
+        return System.nanoTime() / 1000000L;
+    }
+}
