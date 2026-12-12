@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P51·P52 반응형 이미지 및 프레임 뷰포트 전체 검증 (2026-12-12) ===
+현재 작업 번호: P51-03·P52-02 완료.
+완료한 내용: 뷰포트 변경에서 응답이 올 때까지 기존 그림을 유지하고, DOM 수정 없이도 성공한 후보를 그린다. 자식의 resize와 matchMedia는 실제 프레임 크기를 사용하고 인쇄 뷰포트는 화면에 영향을 주지 않는다.
+변경 파일: AGENTS.md, docs/FEATURE_MATRIX.md 및 이 문서.
+검증 결과: 제품 코드 377465cb에서 Java 6u45로 mvn -B -o verify, 전체 5,458건 통과·실패 0·건너뜀 0(build/p53-body-full.log). PageRuntimeIntegrationTest.testResponsiveImageReplacesPaintAfterCandidateLoads와 FrameRenderingTest.testFrameViewportChangesImageAndMedia, ImageLoadsTest의 후보 취소·실패·교체 시험 포함.
+미해결 사항: P53-03 이후 Fetch·XHR 제품의 전체 회귀는 별도 실행한다.
+다음 작업 번호: P53-04·P53-05.
+
 === P53-03 XMLHttpRequest의 반복 본문 전송과 307·308 재전송 (2026-12-12) ===
 현재 작업 번호: P53-03 완료.
 완료한 내용: XHR의 Blob·FormData를 WebRequest와 기존 HTTP 전송 계층으로 스트리밍한다. 자동 콘텐츠 타입, 업로드 바이트 합계와 GET·HEAD의 본문 생략을 처리한다.
