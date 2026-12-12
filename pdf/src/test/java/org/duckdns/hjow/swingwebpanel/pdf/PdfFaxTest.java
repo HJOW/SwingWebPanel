@@ -114,6 +114,29 @@ public final class PdfFaxTest {
         reject("/Columns 13 /EndOfBlock false", ROW_A, "do not match image dimensions");
     }
 
+    /** Checks recovery at the next EOL, copying a good row once and clearing subsequent damaged rows. / 다음 EOL 복구, 직전 정상 행 복사와 잇따른 손상 행 초기화를 확인한다.
+     * @throws IOException on fax or PDF rendering failure / 팩스 또는 PDF 그리기 실패 시
+     */
+    public void testDamagedLinesCanResynchronizeWithinBudget() throws IOException {
+        String overlong = "11011" + "00110101";
+        byte[] source = packed(EOL + ROW_B + EOL + overlong + EOL + overlong + EOL + ROW_A);
+        String options = "/Columns 12 /Rows 4 /EndOfLine true /EndOfBlock false /DamagedRowsBeforeError ";
+        BufferedImage image = PdfMeshTest.render(document(12, 4, options + "2", "", source), 1);
+        PdfMeshTest.pixel(image, 6, 28, Color.BLACK, "first row is clean and black");
+        PdfMeshTest.pixel(image, 6, 21, Color.BLACK, "first damaged row copies the previous decoded line");
+        PdfMeshTest.pixel(image, 6, 13, Color.WHITE, "consecutive damaged row is replaced by white");
+        PdfMeshTest.pixel(image, 13, 5, Color.BLACK, "normal decoding resumes at the next EOL");
+        try {
+            PdfMeshTest.render(document(12, 4, options + "1", "", source), 1);
+            Check.fail("Accepted PDF CCITT damage exceeding the declared tolerance");
+        } catch (PdfException error) {
+            Check.equal(PdfException.Kind.INVALID_FORMAT, error.getKind(), "excess damaged row category");
+            Check.contains(error.getMessage(), "run exceeds its row", "excess damaged row preserves its diagnostic");
+        }
+        reject("/Columns 12 /EndOfBlock false /DamagedRowsBeforeError 5", overlong, "run exceeds its row");
+        reject("/Columns 12 /EndOfBlock false /DamagedRowsBeforeError -1", ROW_A, "Negative PDF CCITT damaged row tolerance");
+    }
+
     /** Encodes a deterministic 12-by-3 Group 3 sample for independent reference. / 독립 대조에 쓸 결정적인 12×3 Group 3 표본을 인코딩한다.
      * @return complete PDF fixture / 완성한 PDF 시험 문서
      * @throws IOException if fixture creation fails / 시험 문서를 만들지 못했을 때

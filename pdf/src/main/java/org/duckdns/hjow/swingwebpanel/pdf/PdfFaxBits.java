@@ -27,6 +27,13 @@ final class PdfFaxBits {
         return position;
     }
 
+    /** Restores a bit cursor recorded before a damaged row. / 손상 행 전에 기록한 비트 커서를 복원한다.
+     * @param start saved position belonging to this input / 같은 입력에서 보관한 위치
+     */
+    void restore(int start) {
+        position = start;
+    }
+
     /** Returns the byte after the last used bit, rounding up to the byte boundary. / 마지막 사용 비트 뒤의 바이트 위치를 올림해서 구한다.
      * @return first unused byte offset / 사용하지 않은 첫 바이트 위치
      */
@@ -100,6 +107,31 @@ final class PdfFaxBits {
             }
         }
         position = start;
+        return false;
+    }
+
+    /** Searches forward for the next EOL and leaves the cursor at that code. / 다음 EOL을 앞으로 탐색하고 커서를 그 부호에 둔다.
+     * @return true if a synchronization point was found / 동기화 위치를 찾았으면 true
+     * @throws IOException on cancellation / 중단 시
+     */
+    boolean seekEndOfLine() throws IOException {
+        int zeros = 0;
+        // 손상한 행의 나머지에서 연속 0 열한 개 이상에 뒤따르는 첫 1을 찾는다.
+        while (position < end) {
+            if ((position & 4095) == 0) {
+                PdfInput.checkInterrupted();
+            }
+            int bit = peek(1);
+            position++;
+            if (bit == 0) {
+                zeros++;
+            } else if (zeros >= 11) {
+                position -= 12;
+                return true;
+            } else {
+                zeros = 0;
+            }
+        }
         return false;
     }
 }

@@ -27,6 +27,8 @@ final class PdfFax {
     private final boolean requireEob;
     /** Sign of the PDF K value defining the line coding family. / 행의 부호 계열을 정하는 PDF K 값의 부호. */
     private final int coding;
+    /** Maximum damaged lines allowed when the stream supports EOL recovery. / EOL 복구가 가능한 스트림에 허용하는 최대 손상 행 수. */
+    private final int damagedBudget;
 
     /** Records validated row dimensions and PDF fax framing options. / 검증한 행 치수와 PDF 팩스 프레이밍 옵션을 보관한다.
      * @param source byte range containing the coded stream / 부호화 스트림의 바이트 구간
@@ -44,9 +46,6 @@ final class PdfFax {
         if (width != image.width || height < 0 || (!requireEob && height != 0 && height != image.height)) {
             throw PdfLexer.error("PDF CCITT rows or columns do not match image dimensions", source.start);
         }
-        if (PdfPredictor.parameter(parameters, "DamagedRowsBeforeError", 0) != 0) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF CCITT row recovery");
-        }
         long k = PdfPredictor.parameter(parameters, "K", 0);
         coding = k < 0 ? -1 : k > 0 ? 1 : 0;
         bits = new PdfFaxBits(source);
@@ -56,6 +55,11 @@ final class PdfFax {
         white = blackIsOne ? 0 : (byte) 255;
         requireEol = flag(parameters, "EndOfLine", false);
         byteAlign = flag(parameters, "EncodedByteAlign", false);
+        long damaged = PdfPredictor.parameter(parameters, "DamagedRowsBeforeError", 0);
+        if (damaged < 0) {
+            throw PdfLexer.error("Negative PDF CCITT damaged row tolerance", source.start);
+        }
+        damagedBudget = requireEol && coding >= 0 ? (int) Math.min(damaged, image.height) : 0;
     }
 
     /** Decodes rows and reports the first byte after the fax member. / 행을 해석하고 팩스 멤버 뒤 첫 바이트를 기록한다.
@@ -83,31 +87,43 @@ final class PdfFax {
         boolean framed = requireEol;
         int[] changes = coding == 0 ? null : new int[columns];
         int count = 0;
+        int damaged = 0;
+        boolean previousDamaged = false;
         // 첫 줄부터 차례로 행 경계를 해석하고 흰색과 검정 런을 쓴다.
         for (int row = 0; row < height; row++) {
             PdfInput.checkInterrupted();
-            if (byteAlign && !framed) {
-                bits.align();
-            }
-            boolean marker = bits.endOfLine();
-            if (!marker && byteAlign && framed) {
-                bits.align();
-                marker = bits.endOfLine();
-            }
-            if (requireEol && !marker) {
-                throw PdfLexer.error("Missing PDF CCITT EOL", bits.position() >>> 3);
-            }
-            framed |= marker;
             int start = row * stride;
-            // 양의 K에서는 태그가 1차원 행을 알리고 첫 행은 기준이 될 수 있도록 1차원이어야 한다.
-            boolean oneDimensional = coding == 0 || (coding > 0 && bits.bit() == 1);
-            if (oneDimensional) {
-                oneDimensional(output, start);
-            } else {
-                if (row == 0 && coding > 0) {
-                    throw PdfLexer.error("PDF mixed CCITT must start with a one-dimensional row", bits.position() >>> 3);
+            int recoverFrom = bits.position();
+            try {
+                framed |= lineMarker(framed);
+                recoverFrom = bits.position();
+                // 양의 K에서는 태그가 1차원 행을 알리고 첫 행은 기준이 될 수 있도록 1차원이어야 한다.
+                boolean oneDimensional = coding == 0 || (coding > 0 && bits.bit() == 1);
+                if (oneDimensional) {
+                    oneDimensional(output, start);
+                } else {
+                    if (row == 0 && coding > 0) {
+                        throw PdfLexer.error("PDF mixed CCITT must start with a one-dimensional row", bits.position() >>> 3);
+                    }
+                    twoDimensional(output, start, changes, count);
                 }
-                twoDimensional(output, start, changes, count);
+                previousDamaged = false;
+            } catch (PdfException failure) {
+                if (failure.getKind() != PdfException.Kind.INVALID_FORMAT || damaged >= damagedBudget) {
+                    throw failure;
+                }
+                bits.restore(recoverFrom);
+                if (!bits.seekEndOfLine()) {
+                    throw failure;
+                }
+                // 직전 정상 행을 복사한다. 첫 행 또는 연속 손상에서는 빈 흰 행을 기록한다.
+                if (row > 0 && !previousDamaged) {
+                    System.arraycopy(output, start - stride, output, start, stride);
+                } else {
+                    Arrays.fill(output, start, start + stride, white);
+                }
+                previousDamaged = true;
+                damaged++;
             }
             if (changes != null && row + 1 < height) {
                 count = reference(output, start, changes);
@@ -117,6 +133,26 @@ final class PdfFax {
             endBlock();
         }
         return output;
+    }
+
+    /** Reads the current row's optional or mandatory line delimiter. / 현재 행의 선택 또는 필수 행 구분자를 읽는다.
+     * @param framed whether the stream has used EOL framing so far / 지금까지 스트림에서 EOL 프레이밍을 사용했는지 여부
+     * @return true when an EOL was consumed / EOL을 소비했으면 true
+     * @throws IOException when required framing is missing or the operation was cancelled / 필수 프레이밍 누락 또는 작업 중단 시
+     */
+    private boolean lineMarker(boolean framed) throws IOException {
+        if (byteAlign && !framed) {
+            bits.align();
+        }
+        boolean marker = bits.endOfLine();
+        if (!marker && byteAlign && framed) {
+            bits.align();
+            marker = bits.endOfLine();
+        }
+        if (requireEol && !marker) {
+            throw PdfLexer.error("Missing PDF CCITT EOL", bits.position() >>> 3);
+        }
+        return marker;
     }
 
     /** Reads the Group 3 RTC or Group 4 EOFB according to K. / K에 따라 Group 3의 RTC 또는 Group 4의 EOFB를 읽는다.
