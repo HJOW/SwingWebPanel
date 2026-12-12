@@ -16,11 +16,19 @@ import javax.swing.JComboBox;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTextField;
+import javax.swing.JTree;
 import javax.swing.ListSelectionModel;
+import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.DefaultTreeModel;
 import org.duckdns.hjow.swingwebpanel.ConsoleEvent.Level;
+import org.duckdns.hjow.swingwebpanel.core.DevToolsEvaluation;
+import org.duckdns.hjow.swingwebpanel.core.DevToolsEvaluation.Target;
+import org.duckdns.hjow.swingwebpanel.devtools.ConsoleValue;
 
 /** Shows the browser's console messages in an open developer window. / 열린 개발자 창에 브라우저 콘솔 메시지를 표시한다. */
 final class DevToolsConsole extends JPanel implements ConsoleListener {
@@ -40,16 +48,43 @@ final class DevToolsConsole extends JPanel implements ConsoleListener {
     private final JTextField search = new JTextField(16);
     /** Keeps logs across top-level navigations when selected. / 선택하면 최상위 탐색을 바꿔도 기록을 보존한다. */
     private final JCheckBox preserve = new JCheckBox("Preserve log");
+    /** Current selectable documents. / 현재 선택할 수 있는 문서. */
+    private final JComboBox documents = new JComboBox();
+    /** Single-line expression entered by the user. / 사용자가 입력한 한 줄 식. */
+    private final JTextField expression = new JTextField();
+    /** Latest evaluation result tree. / 최근 실행 결과 트리. */
+    private final JTree resultTree = new JTree(new DefaultMutableTreeNode(""));
+    /** Browser evaluator for the document queue. / 문서 대기열의 브라우저 평가기. */
+    private final DevToolsEvaluation evaluation;
+    /** Refresh timer while the developer dialog is visible. / 개발자 창을 표시하는 동안의 갱신 타이머. */
+    private final Timer updates;
+    /** Version used to discard results after a new action or close. / 다른 작업이나 폐기 뒤 결과를 버리는 데 사용하는 버전. */
+    private int resultVersion;
 
-    /** Builds the console list and filtering controls. / 콘솔 목록과 필터 조작부를 만든다. */
-    DevToolsConsole() {
+    /** Builds the console list, expression input and filtering controls. / 콘솔 목록, 식 입력과 필터 조작부를 만든다.
+     * @param evaluation evaluates expressions in the inspected browser / 조사하는 브라우저에서 식을 평가하는 객체 */
+    DevToolsConsole(DevToolsEvaluation evaluation) {
         super(new BorderLayout());
+        this.evaluation = evaluation;
+        updates = new Timer(300, new ActionListener() {
+            /** Refreshes available frame documents. / 사용할 수 있는 프레임 문서를 갱신한다.
+             * @param event timer event / 타이머 이벤트 */
+            public void actionPerformed(ActionEvent event) {
+                refreshTargets();
+            }
+        });
         levels.setName("devtools-console-level");
         search.setName("devtools-console-search");
         preserve.setName("devtools-console-preserve");
         list.setName("devtools-console-output");
+        documents.setName("devtools-console-documents");
+        expression.setName("devtools-console-expression");
+        resultTree.setName("devtools-console-result");
         levels.getAccessibleContext().setAccessibleName("Console level");
         search.getAccessibleContext().setAccessibleName("Filter console messages");
+        documents.getAccessibleContext().setAccessibleName("Evaluation document");
+        expression.getAccessibleContext().setAccessibleName("JavaScript expression");
+        resultTree.getAccessibleContext().setAccessibleName("Evaluation result");
         levels.addItem("All levels");
         // 콘솔 이벤트의 모든 표시 수준을 선택 항목으로 제공한다.
         for (Level level : Level.values()) {
@@ -82,7 +117,26 @@ final class DevToolsConsole extends JPanel implements ConsoleListener {
         bar.add(clear);
         bar.add(preserve);
         add(bar, BorderLayout.NORTH);
-        add(new JScrollPane(list), BorderLayout.CENTER);
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(list), new JScrollPane(resultTree));
+        split.setResizeWeight(0.72);
+        add(split, BorderLayout.CENTER);
+        JPanel command = new JPanel(new BorderLayout(6, 0));
+        JButton evaluate = new JButton("Evaluate");
+        evaluate.setName("devtools-console-evaluate");
+        command.add(documents, BorderLayout.WEST);
+        command.add(expression, BorderLayout.CENTER);
+        command.add(evaluate, BorderLayout.EAST);
+        add(command, BorderLayout.SOUTH);
+        documents.setPrototypeDisplayValue("Frame 000  https://example.invalid");
+        ActionListener runExpression = new ActionListener() {
+            /** Submits the entered JavaScript expression. / 입력한 JavaScript 식을 제출한다.
+             * @param event input or button action / 입력 또는 버튼 동작 */
+            public void actionPerformed(ActionEvent event) {
+                evaluateExpression();
+            }
+        };
+        evaluate.addActionListener(runExpression);
+        expression.addActionListener(runExpression);
         levels.addActionListener(new ActionListener() {
             /** Applies the selected level filter. / 선택한 수준 필터를 적용한다.
              * @param event selection event / 선택 이벤트 */
@@ -118,6 +172,79 @@ final class DevToolsConsole extends JPanel implements ConsoleListener {
         });
     }
 
+    /** Refreshes targets while the window remains open. / 창이 열려 있는 동안 평가 대상을 갱신한다. */
+    void start() {
+        refreshTargets();
+        updates.start();
+    }
+
+    /** Stops updates and drops queued evaluation results. / 갱신을 멈추고 대기 중인 결과를 버린다. */
+    void stop() {
+        updates.stop();
+        resultVersion++;
+    }
+
+    /** Refreshes the selected document without replacing unmodified choices. / 바뀌지 않은 선택지는 교체하지 않고 문서 목록을 갱신한다. */
+    private void refreshTargets() {
+        List<Target> current = evaluation.targets();
+        boolean same = documents.getItemCount() == current.size();
+        // 목록 길이가 같더라도 프레임 안의 문서 탐색으로 선택지가 바뀔 수 있다.
+        for (int i = 0; same && i < current.size(); i++) {
+            Target prior = (Target) documents.getItemAt(i);
+            same = current.get(i).sameDocument(prior) && current.get(i).toString().equals(prior.toString());
+        }
+        if (same) {
+            return;
+        }
+        Target selected = (Target) documents.getSelectedItem();
+        documents.removeAllItems();
+        // 선택한 문서가 새 목록에도 살아 있으면 선택을 되살린다.
+        for (Target item : current) {
+            documents.addItem(item);
+            if (item.sameDocument(selected)) {
+                documents.setSelectedItem(item);
+            }
+        }
+    }
+
+    /** Evaluates the expression and updates the bounded tree on Swing. / 식을 평가하고 Swing에서 한도가 있는 트리를 갱신한다. */
+    private void evaluateExpression() {
+        String entered = expression.getText();
+        if (entered.trim().length() == 0) {
+            return;
+        }
+        final int ticket = ++resultVersion;
+        showValue(ConsoleValue.message("Evaluating\u2026"));
+        evaluation.evaluate((Target) documents.getSelectedItem(), entered, new DevToolsEvaluation.Result() {
+            /** Accepts only the most recent result. / 가장 최근 결과만 받는다.
+             * @param value immutable evaluation result / 불변 평가 결과 */
+            public void completed(ConsoleValue value) {
+                if (ticket == resultVersion) {
+                    showValue(value);
+                }
+            }
+        });
+    }
+
+    /** Installs the preview tree and shows the immediate properties. / 미리보기 트리를 설치하고 직접 프로퍼티를 표시한다.
+     * @param value current result / 현재 결과 */
+    private void showValue(ConsoleValue value) {
+        resultTree.setModel(new DefaultTreeModel(treeNode(value)));
+        resultTree.expandRow(0);
+    }
+
+    /** Converts the immutable data into an expandable Swing tree. / 불변 데이터를 펼칠 수 있는 Swing 트리로 변환한다.
+     * @param value immutable tree node / 불변 트리 노드
+     * @return Swing tree node / Swing 트리 노드 */
+    private static DefaultMutableTreeNode treeNode(ConsoleValue value) {
+        DefaultMutableTreeNode node = new DefaultMutableTreeNode(value.label);
+        // 검사 모델에서 이미 제한한 깊이와 개수만큼 Swing 노드를 만든다.
+        for (ConsoleValue child : value.children) {
+            node.add(treeNode(child));
+        }
+        return node;
+    }
+
     /** Adds an event on the browser's notification thread. / 브라우저 통지 스레드에서 이벤트를 추가한다.
      * @param event console event dispatched on the EDT / EDT에서 전달된 콘솔 이벤트 */
     public void consoleMessage(ConsoleEvent event) {
@@ -132,6 +259,7 @@ final class DevToolsConsole extends JPanel implements ConsoleListener {
 
     /** Moves to a new top-level navigation. / 새 최상위 탐색으로 이동한다. */
     void navigationStarted() {
+        resultVersion++;
         if (!preserve.isSelected()) {
             clearMessages();
         }
@@ -141,6 +269,8 @@ final class DevToolsConsole extends JPanel implements ConsoleListener {
     void clearMessages() {
         events.clear();
         visible.clear();
+        resultVersion++;
+        showValue(ConsoleValue.message(""));
     }
 
     /** Filters the list from the retained events. / 보관한 이벤트로 목록을 필터링한다. */

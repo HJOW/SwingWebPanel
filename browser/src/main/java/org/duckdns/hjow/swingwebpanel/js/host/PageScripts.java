@@ -11,6 +11,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.locks.ReentrantLock;
+import org.duckdns.hjow.swingwebpanel.devtools.ConsoleValue;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.DomMutationListener;
@@ -1848,6 +1849,41 @@ public final class PageScripts {
             lock.unlock();
         }
         return out[0];
+    }
+
+    /** Evaluates an inspection expression with the current page's task limits. / 현재 페이지의 작업 한도로 조사할 식을 평가한다.
+     * @param source JavaScript expression / JavaScript 식
+     * @return value preview or failure message / 값 미리보기 또는 실패 설명 */
+    public ConsoleValue evaluateForConsole(String source) {
+        lock.lock();
+        boolean outermost = markEntry();
+        try {
+            depth++;
+            if (disposed || !env.isScriptingEnabled()) {
+                return ConsoleValue.message("JavaScript is unavailable in this document.");
+            }
+            realm.getLimits().beginTask();
+            try {
+                // 괄호는 객체 리터럴을 문장 블록 대신 입력식으로 판정하게 한다.
+                JsValue value = realm.evaluateScript("(" + source + "\n)", "Developer Tools");
+                ConsoleValue result = ConsoleValue.of(value);
+                if (depth == 1) {
+                    checkpoint();
+                }
+                return result;
+            } catch (JsException error) {
+                return error.getKind() == null ? ConsoleValue.message("Uncaught " + ConsoleValue.of(error.getValue(realm)).label)
+                        : ConsoleValue.message(error.getKind().getErrorName() + ": " + error.getErrorMessage());
+            } catch (ScriptAbortedException stopped) {
+                return ConsoleValue.message(stopped.getMessage());
+            } finally {
+                realm.getLimits().endTask();
+            }
+        } finally {
+            depth--;
+            clearEntry(outermost);
+            lock.unlock();
+        }
     }
 
     /**

@@ -8,6 +8,8 @@ import java.awt.event.WindowEvent;
 import javax.swing.JDialog;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.core.BrowserSession;
+import org.duckdns.hjow.swingwebpanel.core.DevToolsEvaluation;
 import org.duckdns.hjow.swingwebpanel.devtools.NetworkLog;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 
@@ -17,15 +19,19 @@ final class DevToolsController {
     private final SwingWebPanel owner;
     /** Shared transport used by the inspected browser. / 조사하는 브라우저의 공통 전송 계층. */
     private final ResourceFetcher fetcher;
+    /** Expression evaluator for the browser's document queue. / 브라우저 문서 대기열의 식 평가기. */
+    private final DevToolsEvaluation evaluation;
     /** Currently open window, set on the EDT. / EDT에서 지정한 현재 열린 창. */
     private volatile Inspection opened;
 
     /** Binds a controller to the browser and its request transport. / 제어기를 브라우저 및 전송 계층에 연결한다.
      * @param owner component being inspected / 조사할 컴포넌트
-     * @param fetcher browser transport / 브라우저 전송 계층 */
-    DevToolsController(SwingWebPanel owner, ResourceFetcher fetcher) {
+     * @param fetcher browser transport / 브라우저 전송 계층
+     * @param session inspected document queue / 조사하는 문서 대기열 */
+    DevToolsController(SwingWebPanel owner, ResourceFetcher fetcher, BrowserSession session) {
         this.owner = owner;
         this.fetcher = fetcher;
+        evaluation = new DevToolsEvaluation(session);
     }
 
     /** Opens the existing window or creates one on the EDT. / EDT에서 기존 창을 표시하거나 새로 만든다. */
@@ -116,7 +122,7 @@ final class DevToolsController {
             existing.window.toFront();
             return;
         }
-        DevToolsConsole console = new DevToolsConsole();
+        DevToolsConsole console = new DevToolsConsole(evaluation);
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Console", console);
         JDialog window = owner.createDevToolsWindow(tabs);
@@ -158,6 +164,7 @@ final class DevToolsController {
         try {
             window.setVisible(true);
             if (opened == inspection) {
+                console.start();
                 owner.devToolsVisibilityChanged(true);
             }
         } catch (RuntimeException exception) {
@@ -178,6 +185,7 @@ final class DevToolsController {
             inspection.network.close();
         }
         owner.removeConsoleListener(inspection.console);
+        inspection.console.stop();
         inspection.console.clearMessages();
         inspection.window.removeWindowListener(inspection.closedListener);
         inspection.window.removeComponentListener(inspection.hiddenListener);

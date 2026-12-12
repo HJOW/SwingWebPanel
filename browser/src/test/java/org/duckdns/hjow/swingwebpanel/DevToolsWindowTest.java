@@ -12,7 +12,9 @@ import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JList;
 import javax.swing.JTextField;
+import javax.swing.JTree;
 import javax.swing.SwingUtilities;
+import javax.swing.tree.TreeModel;
 import org.duckdns.hjow.swingwebpanel.ConsoleEvent.Level;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -119,6 +121,128 @@ public final class DevToolsWindowTest {
         }
     }
 
+    /** Evaluates on the selected frame and copies object values without invoking accessors or proxy traps.
+     * 선택한 프레임에서 평가하고 접근자나 프록시 트랩을 실행하지 않으면서 객체 값을 복사한다.
+     * @throws Exception if UI or evaluation fails / UI나 평가가 실패하면 */
+    public void testConsoleEvaluationAndFrameSelection() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            Check.skip("Evaluating from the console window requires a display.");
+        }
+        Host browser = new Host();
+        try {
+            browser.openDevTools();
+            browser.setContent("<title>Top page</title><script>window.getterReads=0</script>"
+                    + "<iframe srcdoc='<title>Child page</title><p>frame body</p>'></iframe>", "text/html");
+            awaitDocuments(browser, 2);
+            evaluate(browser, 0, "({inner:{number:8},get secret(){getterReads++;return 4;}})");
+            awaitResult(browser, "secret: [Accessor]");
+            awaitResult(browser, "number: 8");
+            evaluate(browser, 0, "new Proxy({}, {ownKeys: function(){ getterReads++; return []; }})");
+            awaitResult(browser, "Proxy");
+            evaluate(browser, 0, "getterReads");
+            awaitResult(browser, "0");
+            evaluate(browser, 1, "document.title");
+            awaitResult(browser, "\"Child page\"");
+            evaluate(browser, 0, "(function(){while(true){} })()");
+            awaitResult(browser, "limit exceeded");
+            browser.setContent("<title>Replacement</title><p>new tree</p>", "text/html");
+            awaitDocuments(browser, 1);
+            evaluate(browser, 0, "document.title");
+            awaitResult(browser, "\"Replacement\"");
+            browser.setJavascriptEnabled(false);
+            evaluate(browser, 0, "7");
+            awaitResult(browser, "JavaScript is unavailable");
+        } finally {
+            browser.dispose();
+            flushEdt();
+        }
+    }
+
+    /** Enters an expression in a selected console context. / 선택한 콘솔 문맥에 식을 입력한다.
+     * @param browser developer window host / 개발자 창 호스트
+     * @param selection document index / 문서 번호
+     * @param source script input / 스크립트 입력
+     * @throws Exception if EDT operations fail / EDT 작업이 실패하면 */
+    private static void evaluate(final Host browser, final int selection, final String source) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Enters the expression and dispatches Enter. / 식을 입력하고 Enter를 전달한다. */
+            public void run() {
+                ((JComboBox) named(browser.dialog, "devtools-console-documents")).setSelectedIndex(selection);
+                JTextField input = (JTextField) named(browser.dialog, "devtools-console-expression");
+                input.setText(source);
+                input.postActionEvent();
+            }
+        });
+    }
+
+    /** Waits for the expected live document list. / 기대한 활성 문서 목록을 기다린다.
+     * @param browser developer window host / 개발자 창 호스트
+     * @param expected expected count / 기대 개수
+     * @throws Exception if EDT operations fail / EDT 작업이 실패하면 */
+    private static void awaitDocuments(final Host browser, int expected) throws Exception {
+        final int[] count = new int[1];
+        long end = System.currentTimeMillis() + 10000;
+        // 수신과 프레임 확정이 끝나면 조작부의 문서 목록을 갱신한다.
+        do {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Reads the current document selection on the EDT. / EDT에서 현재 문서 목록을 읽는다. */
+                public void run() {
+                    count[0] = browser.dialog == null ? 0 : ((JComboBox) named(browser.dialog, "devtools-console-documents")).getItemCount();
+                }
+            });
+            if (count[0] == expected) {
+                return;
+            }
+            Thread.sleep(10);
+        } while (System.currentTimeMillis() < end);
+        Check.equal(expected, count[0], "live console targets");
+    }
+
+    /** Waits for a matching label anywhere in the result tree. / 결과 트리 전체에서 일치하는 레이블을 기다린다.
+     * @param browser developer window host / 개발자 창 호스트
+     * @param text expected label fragment / 기대 문자열
+     * @throws Exception if EDT operations fail / EDT 작업이 실패하면 */
+    private static void awaitResult(final Host browser, final String text) throws Exception {
+        final boolean[] matched = new boolean[1];
+        final String[] root = new String[1];
+        long end = System.currentTimeMillis() + 8000;
+        // 스크립트 평가와 Swing 통지가 끝날 때까지 직전 결과 대신 새 노드를 기다린다.
+        do {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Reads the Swing result model. / Swing 결과 모델을 읽는다. */
+                public void run() {
+                    TreeModel model = ((JTree) named(browser.dialog, "devtools-console-result")).getModel();
+                    root[0] = String.valueOf(model.getRoot());
+                    matched[0] = treeContains(model, model.getRoot(), text);
+                }
+            });
+            if (matched[0]) {
+                return;
+            }
+            Thread.sleep(10);
+        } while (System.currentTimeMillis() < end);
+        throw new AssertionError("Expected result " + text + " but the tree root was " + root[0]);
+    }
+
+    /** Checks for a value in a result tree. / 결과 트리에 값이 있는지 확인한다.
+     * @param model result model / 결과 모델
+     * @param node current node / 현재 노드
+     * @param text expected text / 기대 문구
+     * @return true if the value is in the subtree / 하위 트리에 값이 있으면 true */
+    private static boolean treeContains(TreeModel model, Object node, String text) {
+        if (node.toString().contains(text)) {
+            return true;
+        }
+        // 펼친 화면에 아직 보이지 않는 하위 프로퍼티까지 검사한다.
+        for (int i = 0; i < model.getChildCount(node); i++) {
+            if (treeContains(model, model.getChild(node, i), text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
     /** Finds a component by its diagnostic name. / 진단 이름으로 컴포넌트를 찾는다.
      * @param root root component / 루트 컴포넌트
      * @param name expected name / 기대 이름
@@ -187,6 +311,13 @@ public final class DevToolsWindowTest {
         private int windows;
         /** Most recently created dialog. / 가장 최근에 만든 대화상자. */
         private JDialog dialog;
+
+        /** Limits infinite test expressions to one second. / 무한 시험 식을 1초로 제한한다.
+         * @param url current document address / 현재 문서 주소
+         * @return time limit in milliseconds / 밀리초 기준 시간 한도 */
+        protected long getScriptTaskTimeLimitMillis(String url) {
+            return 1000;
+        }
 
         /** Captures the native dialog generated by the standard factory. / 표준 팩터리에서 생성한 네이티브 창을 보관한다.
          * @param content developer panel / 개발자 도구 패널
