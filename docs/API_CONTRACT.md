@@ -744,6 +744,16 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 - `protected JDialog createSourceWindow(Window owner, String url, String mimeType, String source)`는 EDT에서 호출된다. 창을 생성해 반환하거나 null로 표시를 생략할 수 있다. 패널이 새 소스 창을 열 때 기존 창을 닫으며, `dispose()` 시에도 열린 창을 닫는다. 열린 창의 내용은 해당 시점의 스냅샷을 유지한다.
 - 원문은 평문, 고정폭 글꼴과 줄 번호로 표시한다. 줄바꿈 전환, 대소문자 지정 찾기·다음·이전·일치 수와 선택한 결과 강조, 복사·모두 선택, UTF-8 저장을 지원한다. 긴 원문은 표시 구간을 나눠 Swing 배치 비용을 제한한다. 전체 원문을 검색하고 저장할 수 있으며, 구문 강조는 적용하지 않는다.
 
+### 5.40 독립 오디오와 비디오 플레이어 (P59)
+
+- `org.duckdns.hjow.swingwebpanel.player.AudioPlayer`와 `VideoPlayer`는 공통 `MediaPlayerPanel`을 상속하는 Swing 컴포넌트다. 기본 생성자는 개별 쿠키 저장소를 만들고 `(CookieJar)` 생성자는 SwingWebPanel과 쿠키를 공유한다. 공유 저장소의 수명은 플레이어와 독립적이다.
+- `setSource(String)` 또는 `setSource(File)`로 원본을 지정한다. `getSource()`는 설정한 주소를 반환한다. HTTP·HTTPS·FTP·file·classpath를 지원한다. 문서 오리진에 속하는 객체 URL은 독립 컴포넌트에서 열 수 없다. null, 잘못된 주소와 미지원 스킴은 호출 시 `IllegalArgumentException`이다.
+- `play()`, `pause()`, `stop()`, `seek(double seconds)`를 제공한다. 새 원본은 정지 상태로 준비한다. 읽는 동안의 재생과 탐색은 원본이 준비되면 적용하며 정지는 처음 위치를 선택한다. 음수나 유한하지 않은 탐색 값은 거부한다. 길이를 모르면 `getDuration()`은 NaN을 반환하고 위치는 `getPosition()`에서 초 단위로 조회한다.
+- `setVolume`/`getVolume`의 범위는 0~1이고 음소거는 `setMuted`/`isMuted`, 반복은 `setLoop`/`isLoop`다. `setControlsVisible`/`isControlsVisible`, `setDownloadButtonVisible`/`isDownloadButtonVisible`을 제공한다. 기본 컨트롤은 Swing 단추·진행 슬라이더·음량·시간 표시이며 키보드 탐색을 지원한다. `download()`는 현재 주소에 대해 공통 Swing 다운로드를 시작한다.
+- `getState()`는 `IDLE`, `LOADING`, `READY`, `PLAYING`, `PAUSED`, `ENDED`, `ERROR`, `DISPOSED` 중 하나를 반환한다. `getErrorMessage()`는 현재 오류 설명 또는 빈 문자열이다. `addPlayerListener`와 `removePlayerListener`는 `PlayerEvent` 상태 전환을 EDT에서 통지한다.
+- `setUserAgent`/`getUserAgent`, `addHeaders`/`getHeaders`, 보호 메서드 `configureSsl(HttpsURLConnection)`와 선택 TLS 설정은 브라우저와 같은 계약을 따른다. `VideoPlayer`는 `isVideoModuleAvailable()`, `setVideoModuleEnabled(boolean)`, `isVideoModuleEnabled()`을 제공한다. 기본값은 꺼짐이다. 모듈 또는 형식이 미지원이면 재생 영역에 대체 상태를 표시한다.
+- 공개 메서드를 EDT와 일반 스레드에서 호출할 수 있고 네트워크·복호는 별도 스레드에서 실행한다. Swing의 크기·그리기 같은 부모 클래스 동작은 Swing 스레드 규칙을 따른다. `dispose()`는 반복 가능하며 원본·재생기·다운로드와 리스너를 해제한다. 폐기 뒤 변경 메서드는 `IllegalStateException`이고 조회는 폐기 상태를 반환한다.
+
 ## 6. 허용 스킴 정책 (P01-12)
 
 | 스킴 | 정책 |
