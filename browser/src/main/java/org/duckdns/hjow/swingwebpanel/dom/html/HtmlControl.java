@@ -5,6 +5,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.InputEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.NodeList;
 
 /**
  * The base class of the HTML elements that take part in forms (<code>form</code>, <code>input</code>, <code>button</code>, <code>select</code>,
@@ -19,7 +20,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Node;
 public abstract class HtmlControl extends Element {
 
     /** The cached labels list. / 캐시한 labels 목록. */
-    private FormElementList labels;
+    private NodeList labels;
 
     /**
      * Creates an element of the HTML form layer and connects it to the form support of its document.
@@ -182,7 +183,7 @@ public abstract class HtmlControl extends Element {
      *
      * @return the same list every time, or null if the element is not labelable / 매번 같은 목록. 라벨을 붙일 수 없는 요소이면 null
      */
-    public final FormElementList getLabels() {
+    public final NodeList getLabels() {
         if (!isLabelable()) {
             return null;
         }

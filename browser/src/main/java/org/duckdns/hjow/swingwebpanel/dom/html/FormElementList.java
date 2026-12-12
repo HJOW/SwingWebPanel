@@ -8,12 +8,12 @@ import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 
 /**
  * A live list of elements that the form layer exposes (<code>form.elements</code>, <code>select.options</code>,
- * <code>select.selectedOptions</code>, <code>control.labels</code>, <code>datalist.options</code>, radio node lists). Like the DOM's live collections it
+ * <code>select.selectedOptions</code>, and radio node lists). Like the DOM's live collections it
  * is computed again when the document changed since the last access, and also when the state version of the form support changed (the
  * selectedness of an option is state, not an attribute), and otherwise answers from a cache. Subclasses only say how to compute the elements.
  * <p>
- * 폼 계층이 노출하는 요소의 라이브 목록(<code>form.elements</code>, <code>select.options</code>, <code>select.selectedOptions</code>, <code>control.labels</code>,
- * <code>datalist.options</code>, 라디오 노드 목록). DOM 의 라이브 컬렉션처럼 마지막 접근 뒤 문서가 바뀌었거나 폼 지원의 상태 버전이 바뀌었으면(option 의
+ * 폼 계층이 노출하는 요소의 라이브 목록(<code>form.elements</code>, <code>select.options</code>, <code>select.selectedOptions</code>,
+ * 라디오 노드 목록). DOM 의 라이브 컬렉션처럼 마지막 접근 뒤 문서가 바뀌었거나 폼 지원의 상태 버전이 바뀌었으면(option 의
  * selectedness 는 속성이 아니라 상태이다) 다시 계산하고 아니면 캐시로 답한다. 하위 클래스는 요소를 계산하는 방법만 말한다.
  */
 public abstract class FormElementList {

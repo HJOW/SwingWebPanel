@@ -429,7 +429,7 @@ public final class LegacyContextMenu {
             String value = input.getAttributeNS(null, "value");
             String type = input.getType();
             if ("checkbox".equals(type) || "radio".equals(type)) {
-                Element label = input.getLabels().item(0);
+                Node label = input.getLabels().item(0);
                 return label != null ? label.getTextContent() : value;
             }
             return value != null ? value : ControlDisplay.buttonLabel(input);
@@ -643,7 +643,7 @@ public final class LegacyContextMenu {
             return null;
         }
         if (element instanceof HtmlControl) {
-            Element label = ((HtmlControl) element).getLabels().item(0);
+            Node label = ((HtmlControl) element).getLabels().item(0);
             if (label != null) {
                 return label.getTextContent();
             }

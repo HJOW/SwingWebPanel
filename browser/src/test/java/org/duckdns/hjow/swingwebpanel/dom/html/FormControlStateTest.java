@@ -4,6 +4,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.NodeList;
 import org.duckdns.hjow.swingwebpanel.testing.Block;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -416,7 +417,7 @@ public class FormControlStateTest {
         Check.isNull(((HtmlLabelElement) d.getElementById("l5")).getControl(), "a div is not labelable");
         Check.same(d.getElementById("bt"), ((HtmlLabelElement) d.getElementById("l7")).getControl(), "a button is labelable");
         HtmlInputElement a = FormTestSupport.input(d, "a");
-        FormElementList labels = a.getLabels();
+        NodeList labels = a.getLabels();
         Check.equal(2, labels.getLength(), "labels of a");
         Check.same(d.getElementById("l1"), labels.item(0), "first label in tree order");
         Check.same(d.getElementById("l6"), labels.item(1), "second label");
@@ -425,6 +426,11 @@ public class FormControlStateTest {
         Check.isNull(FormTestSupport.input(d, "h").getLabels(), "hidden inputs have no labels list");
         d.getElementById("l6").remove();
         Check.equal(1, labels.getLength(), "labels is live");
+        HtmlInputElement b = FormTestSupport.input(d, "b");
+        Element wrapping = d.getElementById("l2");
+        NodeList forB = b.getLabels();
+        wrapping.remove();
+        Check.same(wrapping, forB.item(0), "a detached wrapping label still labels its own descendant");
     }
 
     /**

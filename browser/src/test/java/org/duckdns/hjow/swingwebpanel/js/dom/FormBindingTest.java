@@ -150,6 +150,20 @@ public class FormBindingTest {
         Check.equal("[object ValidityState]", e.eval("Object.prototype.toString.call(document.getElementById('t').validity)"), "validity");
     }
 
+    /** Verifies labels as a live NodeList with the proper prototype and index behavior.
+     * labels가 올바른 프로토타입과 인덱스 동작을 가진 라이브 NodeList인지 확인한다. */
+    public void testLiveLabelNodeList() {
+        DomTestEnv e = env();
+        Check.equal("true,true,undefined,lb,true", e.eval("var control = document.getElementById('t'); var labels = control.labels;"
+                + "[Object.getPrototypeOf(labels) === NodeList.prototype, labels === control.labels, typeof labels.namedItem, labels[0].id,"
+                + "NodeList.prototype.item.call(labels, 1) === null].join(',')"), "labels uses the NodeList interface");
+        Check.equal("2,newLabel,1", e.eval("var another = document.createElement('label'); another.id = 'newLabel'; another.htmlFor = 't';"
+                + "document.body.appendChild(another); var snapshot = [labels.length,labels.item(1).id]; another.htmlFor = 'cb';"
+                + "snapshot.push(labels.length); snapshot.join(',')"), "adding and retargeting a label updates the live list");
+        Check.equal("true,0,true,1", e.eval("control.type = 'hidden'; var hidden = [control.labels === null,labels.length]; control.type = 'text';"
+                + "hidden.concat([control.labels === labels,labels.length]).join(',')"), "hidden inputs have no labels and the list stays live");
+    }
+
     /**
      * The value and checkedness IDL attributes follow the state of the control; the content attributes only provide defaults.
      * <p>

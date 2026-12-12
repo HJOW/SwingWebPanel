@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P41-01 라이브 labels NodeList (2026-12-12) ===
+현재 작업 번호: P41-01 완료.
+완료한 내용: labels를 NodeList에 연결했다. 분리된 트리의 루트인 라벨을 포함하고 제어 관계·입력 타입이 바뀌면 이전에 얻은 목록도 갱신한다.
+변경 파일: HtmlControl, LabelList, LegacyContextMenu, FormElementList, FormBindingsCollections, FormControlStateTest, FormBindingTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45의 FormBindingTest·FormControlStateTest·LegacyContextMenuIntegrationTest 43건 통과. NodeList 프로토타입·숫자 인덱스·item·숨김 입력·동일성과 라이브 변경·분리된 암묵 라벨 확인.
+미해결 사항: P41-02~04. P40 전체 Maven 검증 진행 중.
+다음 작업 번호: P41-02.
+
 === P41 라이브 폼 컬렉션 등록 (2026-12-12) ===
 현재 작업 번호: P41-01 착수. P40 전체 Maven 검증과 병행한다.
 완료한 내용: HTML5 2014가 labels에 NodeList, selectedOptions에 HTMLCollection, fieldset.elements에 HTMLFormControlsCollection을 정한 것을 규격과 실제 코드로 대조했다. fieldset의 반환 타입은 맞으며 동명이 여러 개인 경우의 이름 접근이 남아 있다.
