@@ -147,6 +147,29 @@ public class HttpCacheTest {
         server.stop();
     }
 
+    /** Matches Vary against the actual first-hop referrer header. / 실제 첫 구간 참조 헤더로 Vary를 비교한다.
+     * @throws IOException if the response cannot be decoded / 응답을 디코딩할 수 없으면 */
+    public void testVaryUsesTheSelectedReferrer() throws IOException {
+        server.route("/variant", new TestHttpServer.Handler() {
+            /** Returns the observed header as a cacheable body. / 관찰한 헤더를 캐시 가능한 본문으로 반환한다.
+             * @param request actual request / 실제 요청
+             * @return unique variant for this header / 이 헤더에 해당하는 변형 */
+            public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                return TestHttpServer.Response.ok("text/plain", String.valueOf(request.header("Referer"))).header("Vary", "Referer")
+                        .header("Date", date()).header("Cache-Control", "max-age=3600");
+            }
+        });
+        String url = server.url("/variant");
+        String referrer = server.url("/referrer");
+        Check.equal("null", text(fetcher.fetch(new ResourceRequest(url).setReferrer(referrer).setReferrerPolicy("no-referrer"))),
+                "no-referrer has its own cache variant");
+        Check.equal(referrer, text(fetcher.fetch(new ResourceRequest(url).setReferrer(referrer + "#a").setReferrerPolicy(""))),
+                "a request with the default policy sends the complete same-origin URL");
+        Check.equal(referrer, text(fetcher.fetch(new ResourceRequest(url).setReferrer(referrer + "#b").setReferrerPolicy(""))),
+                "different fragments identify the same sent header");
+        Check.equal(2, server.count("/variant"), "one response for each actually sent variant");
+    }
+
     /**
      * Returns a Date header value for the fake time.
      * <p>

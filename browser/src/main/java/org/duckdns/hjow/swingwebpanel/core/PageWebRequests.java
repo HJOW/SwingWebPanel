@@ -23,6 +23,7 @@ import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.ProgressListener;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
+import org.duckdns.hjow.swingwebpanel.net.ReferrerPolicy;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
@@ -153,43 +154,6 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
         this.pageUrl = pageUrl;
         this.resources = resources;
         this.blobUrls = blobUrls;
-    }
-
-    /** Returns an HTTP origin URL for use as the cross-origin referrer. / 교차 오리진 참조에 쓸 HTTP 오리진 URL을 반환한다.
-     * @param origin request origin / 요청 오리진
-     * @return origin URL with trailing slash, or null / 끝에 슬래시가 있는 오리진 URL 또는 null */
-    static String originReferrer(Origin origin) {
-        if (origin.isOpaque() || UrlUtil.SCHEME_CLASSPATH.equals(origin.getScheme()) || UrlUtil.SCHEME_FILE.equals(origin.getScheme())) {
-            return null;
-        }
-        return origin.serialize() + "/";
-    }
-
-    /** Computes a request referrer, using strict-origin-when-cross-origin by default.
-     * 요청 참조를 계산한다. 기본 정책은 strict-origin-when-cross-origin이다.
-     * @param policy normalized declared policy / 정규화한 선언 정책
-     * @param full full referrer address / 전체 참조 주소
-     * @param originOnly the origin referrer / 오리진만 있는 참조
-     * @param same whether the target is same-origin / 대상이 동일 오리진인지
-     * @param downgrade whether HTTPS is going to HTTP / HTTPS에서 HTTP로 내려가는지
-     * @return selected referrer or null / 선택 참조 또는 null */
-    static String selectReferrer(String policy, String full, String originOnly, boolean same, boolean downgrade) {
-        if ("no-referrer".equals(policy)) {
-            return null;
-        } else if ("origin".equals(policy)) {
-            return originOnly;
-        } else if ("same-origin".equals(policy)) {
-            return same ? full : null;
-        } else if ("origin-when-cross-origin".equals(policy)) {
-            return same ? full : originOnly;
-        } else if ("strict-origin".equals(policy)) {
-            return downgrade ? null : originOnly;
-        } else if ("no-referrer-when-downgrade".equals(policy)) {
-            return downgrade ? null : full;
-        } else if ("unsafe-url".equals(policy)) {
-            return full;
-        }
-        return same ? full : (downgrade ? null : originOnly);
     }
 
     /**
@@ -626,9 +590,9 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             }
             String full = WebRequest.REFERRER_CLIENT.equals(ref) ? pageUrl : ref;
             String policy = request.getReferrerPolicy();
-            String originOnly = originReferrer(initiator);
+            String originOnly = ReferrerPolicy.originReferrer(initiator);
             boolean downgrade = pageUrl.startsWith("https:") && url.startsWith("http:");
-            return selectReferrer(policy, full, originOnly, same, downgrade);
+            return ReferrerPolicy.select(policy, full, originOnly, same, downgrade);
         }
 
         /**

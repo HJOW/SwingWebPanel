@@ -14,6 +14,37 @@ public class HttpLinkPreloadTest {
     public HttpLinkPreloadTest() {
     }
 
+    /** Applies the source and redirect response policies to separate preload hops.
+     * 출발 정책과 리디렉션 응답 정책을 선행 요청의 각 구간에 적용한다.
+     * @throws Exception on fixture failure / 시험 환경 실패 시 */
+    public void testPreloadReferrerPolicyIsRecomputedAfterRedirect() throws Exception {
+        TestHttpServer page = new TestHttpServer();
+        TestHttpServer other = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(300, 140);
+        try {
+            page.start();
+            other.start();
+            page.routeFixed("/private/page", TestHttpServer.Response.html("<!doctype html><head>"
+                    + "<link rel='preload' as='image' href='/default-hop' onload=\"sessionStorage.firstHop='loaded'\">"
+                    + "<link rel='preload' as='image' href='/restricted-hop' onload=\"sessionStorage.secondHop='loaded'\">"));
+            page.routeFixed("/default-hop", TestHttpServer.Response.redirect(302, other.url("/default.png")));
+            page.routeFixed("/restricted-hop", TestHttpServer.Response.redirect(302, other.url("/restricted.png"))
+                    .header("Referrer-Policy", "unsafe-url, no-referrer, unrecognized"));
+            other.routeFixed("/default.png", TestHttpServer.Response.ok("image/png", "default"));
+            other.routeFixed("/restricted.png", TestHttpServer.Response.ok("image/png", "restricted"));
+            panel.setPage(page.url("/private/page#fragment"));
+            FrameTestSupport.awaitStored(panel, "firstHop", "loaded");
+            FrameTestSupport.awaitStored(panel, "secondHop", "loaded");
+            Check.equal(page.url("/private/page"), page.last("/default-hop").header("Referer"), "same-origin receives the full sanitized URL");
+            Check.equal(page.url("/"), other.last("/default.png").header("Referer"), "default policy sends only the origin after a cross-origin redirect");
+            Check.isNull(other.last("/restricted.png").header("Referer"), "redirect response replaces the policy for the next request");
+        } finally {
+            panel.dispose();
+            page.stop();
+            other.stop();
+        }
+    }
+
     /** Parses repeated header fields, preserving quoted separators and the first relation. / 반복 헤더를 읽고 인용된 구분자와 첫 관계를 보존한다. */
     public void testHeaderFieldSyntax() {
         List<HttpLinkPreload> hints = HttpLinkPreload.parse(Arrays.asList(

@@ -816,7 +816,7 @@ public final class HttpCache {
             return "gzip, deflate";
         }
         if ("referer".equals(name)) {
-            return req.getReferrer();
+            return req.getReferrerPolicy() == null ? req.getReferrer() : ReferrerPolicy.forRequest(req.getReferrer(), req.getUrl(), req.getReferrerPolicy());
         }
         RequestHeaders h = req.getExtraHeaders();
         String supplied = h == null ? null : h.get(name);

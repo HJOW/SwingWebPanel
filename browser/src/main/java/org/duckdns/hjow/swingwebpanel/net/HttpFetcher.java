@@ -278,6 +278,10 @@ public class HttpFetcher {
          * 최종 URL 에 보고할 프래그먼트 또는 null.
          */
         String fragment;
+        /** Referrer retained for the current hop. / 현재 구간에 보관하는 참조 주소. */
+        String referrer;
+        /** Policy selected for the current hop. / 현재 구간에 선택한 정책. */
+        String referrerPolicy;
         /**
          * Current method.
          * <p>
@@ -346,6 +350,8 @@ public class HttpFetcher {
             this.req = req;
             this.handler = handler;
             this.result = result;
+            this.referrer = req.getReferrer();
+            this.referrerPolicy = req.getReferrerPolicy();
         }
     }
 
@@ -528,6 +534,14 @@ public class HttpFetcher {
                 }
                 if (st.req.getPurpose() == RequestPurpose.CSP_REPORT_CORS && !reportRedirectAllowed(st, headers)) {
                     return fail(st, FailureKind.CORS, "Reporting API redirect was not shared with its origin");
+                }
+                // 리디렉션에는 현재 구간에서 정제한 참조만 넘기고 응답이 지정한 정책을 다음 구간에 적용한다.
+                if (st.referrerPolicy != null) {
+                    st.referrer = ReferrerPolicy.forRequest(st.referrer, st.current, st.referrerPolicy);
+                    String policy = ReferrerPolicy.fromHeaders(headers.get("referrer-policy"));
+                    if (policy.length() != 0) {
+                        st.referrerPolicy = policy;
+                    }
                 }
                 return follow(st, status, location.get(0));
             }
@@ -730,7 +744,7 @@ public class HttpFetcher {
                 }
                 conn.setRequestProperty("Access-Control-Request-Headers", names.toString());
             }
-            String referer = referrerFor(req.getReferrer(), st.current);
+            String referer = ReferrerPolicy.forRequest(st.referrer, st.current, st.referrerPolicy);
             if (referer != null) {
                 conn.setRequestProperty("Referer", referer);
             }
@@ -871,7 +885,7 @@ public class HttpFetcher {
         if (purpose != null) {
             conn.setRequestProperty("Sec-Purpose", purpose);
         }
-        String referer = referrerFor(req.getReferrer(), st.current);
+        String referer = ReferrerPolicy.forRequest(st.referrer, st.current, st.referrerPolicy);
         if (referer != null) {
             conn.setRequestProperty("Referer", referer);
         }
@@ -950,33 +964,6 @@ public class HttpFetcher {
      * @return header value or null / 헤더 값 또는 null */
     static String secPurpose(RequestPurpose purpose) {
         return purpose == RequestPurpose.PREFETCH || purpose == RequestPurpose.PREFETCH_CORS ? "prefetch" : null;
-    }
-
-    /**
-     * Computes the Referer to send: only http(s) referrers, no fragment, nothing when going from https to http.
-     * <p>
-     * 보낼 Referer 를 계산한다. http(s) 참조만, 프래그먼트 제외, https 에서 http 로 갈 때는 보내지 않는다.
-     *
-     * @param referrer referrer URL or null / 참조 URL 또는 null
-     * @param target   target URL / 대상 URL
-     * @return Referer value or null / Referer 값 또는 null
-     */
-    private static String referrerFor(String referrer, String target) {
-        if (referrer == null) {
-            return null;
-        }
-        SchemePolicy.Kind k = SchemePolicy.classify(referrer);
-        if (k != SchemePolicy.Kind.HTTP && k != SchemePolicy.Kind.HTTPS) {
-            return null;
-        }
-        if (k == SchemePolicy.Kind.HTTPS && target.startsWith("http:")) {
-            return null;
-        }
-        try {
-            return UrlUtil.stripFragment(UrlUtil.normalize(referrer));
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
     }
 
     /**

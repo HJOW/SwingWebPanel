@@ -1,15 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.html;
 
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
+import org.duckdns.hjow.swingwebpanel.net.ReferrerPolicy;
 
 /** Enumerated link attribute states and the implemented link relation tokens. / 링크 열거 속성의 상태와 구현된 링크 관계 토큰. */
 public final class LinkAttributeValues {
     /** Recognized preload and module preload destinations. / 인식하는 preload 및 modulepreload 목적. */
     private static final String[] DESTINATIONS = { "audioworklet", "fetch", "font", "image", "json", "paintworklet", "script",
         "serviceworker", "sharedworker", "style", "text", "track", "worker" };
-    /** Referrer policies from the HTML reflection rules. / HTML 반영 규칙에 따른 참조 정책. */
-    private static final String[] REFERRER_POLICIES = { "no-referrer", "no-referrer-when-downgrade", "origin",
-        "origin-when-cross-origin", "same-origin", "strict-origin", "strict-origin-when-cross-origin", "unsafe-url" };
     /** Relations with a processing model implemented for link elements. / link 요소의 처리 모델이 구현된 관계. */
     private static final String[] LINK_RELATIONS = { "alternate", "icon", "prefetch", "preload", "stylesheet" };
     /** Relations supported by links that can perform navigation. / 이동할 수 있는 링크에서 지원하는 관계. */
@@ -30,7 +28,7 @@ public final class LinkAttributeValues {
      * @param raw author spelling or null / 작성자의 표기 또는 null
      * @return canonical policy or the empty string / 표준 정책 또는 빈 문자열 */
     public static String referrerPolicy(String raw) {
-        return keyword(raw, REFERRER_POLICIES, "");
+        return ReferrerPolicy.keyword(raw);
     }
 
     /** Normalizes a Fetch priority attribute. / Fetch 우선순위 속성을 정규화한다.

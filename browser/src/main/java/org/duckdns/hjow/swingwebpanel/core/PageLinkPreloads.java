@@ -314,12 +314,7 @@ final class PageLinkPreloads {
         }
         ResourceRequest request = forDestination(destination, mime, unspecified, url, cors);
         if (request != null) {
-            Origin origin = Origin.of(page);
-            boolean same = origin.isSameOrigin(Origin.of(url));
-            boolean downgrade = page != null && page.startsWith("https:") && url.startsWith("http:");
-            String policy = LinkAttributeValues.referrerPolicy(referrerPolicy);
-            request.setReferrer(PageWebRequests.selectReferrer(policy, page, PageWebRequests.originReferrer(origin), same, downgrade))
-                    .setIntegrity(integrity);
+            request.setReferrer(page).setReferrerPolicy(LinkAttributeValues.referrerPolicy(referrerPolicy)).setIntegrity(integrity);
         }
         return request;
     }

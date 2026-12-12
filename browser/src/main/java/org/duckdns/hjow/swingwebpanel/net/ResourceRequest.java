@@ -135,6 +135,8 @@ public final class ResourceRequest {
      * 참조 페이지 URL 또는 null.
      */
     private String referrer;
+    /** Redirect-aware referrer policy, null for the legacy behavior. / 리디렉션 참조 정책. 기존 동작이면 null. */
+    private String referrerPolicy;
     /**
      * Origin of the initiating document or null.
      * <p>
@@ -254,6 +256,7 @@ public final class ResourceRequest {
         c.embedderOrigin = embedderOrigin;
         c.cancelToken = cancelToken;
         c.referrer = referrer;
+        c.referrerPolicy = referrerPolicy;
         c.initiator = initiator;
         c.progressListener = progressListener;
         c.sendCredentials = sendCredentials;
@@ -692,6 +695,20 @@ public final class ResourceRequest {
     public ResourceRequest setReferrer(String r) {
         this.referrer = r;
         return this;
+    }
+
+    /** Sets a policy that is applied separately to each hop. / 각 구간에 따로 적용할 정책을 설정한다.
+     * @param policy keyword, empty for the default or null for the legacy behavior / 키워드. 기본값이면 빈 문자열, 기존 동작이면 null
+     * @return this request / 이 요청 */
+    public ResourceRequest setReferrerPolicy(String policy) {
+        referrerPolicy = policy == null ? null : ReferrerPolicy.keyword(policy);
+        return this;
+    }
+
+    /** Returns the request's redirect-aware referrer policy. / 요청의 리디렉션 참조 정책을 반환한다.
+     * @return policy keyword, empty default, or null / 정책 키워드, 빈 기본값 또는 null */
+    String getReferrerPolicy() {
+        return referrerPolicy;
     }
 
     /**
