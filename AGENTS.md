@@ -1980,14 +1980,14 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 선행 작업: P15의 DOM 컬렉션. [DOM Standard](https://dom.spec.whatwg.org/#old-style-collections)와 [Web IDL §3.7.9](https://webidl.spec.whatwg.org/#es-iterable)에 정의된 `NodeList`와 `DOMTokenList`의 값 이터러블을 검증한다.
 
 - [x] P46-01. `js.dom.DomInterfaces`에서 `entries()`, `keys()`, `values()`, `forEach()` 및 기본 이터레이터를 값 이터러블 규칙대로 연결했다. 라이브 `childNodes`·`classList`와 정적 `querySelectorAll`에서 순서, 인덱스, 변경 처리, 프로퍼티 속성 및 배열 내장 함수의 동일성을 확인했다.
-- [ ] P46-02. DOM 컬렉션과 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
+- [x] P46-02. DOM 컬렉션과 Java 6 전체 회귀 5,443건이 통과했으며 기능 표를 갱신했다.
 
 ### P47. MutationObserver 옵션 변환
 
 선행 작업: P45의 변경 관찰. [DOM Standard §4.3.1](https://dom.spec.whatwg.org/#interface-mutationobserver)과 [Web IDL의 사전 및 시퀀스 변환](https://webidl.spec.whatwg.org/#es-dictionary)에 맞춰 `MutationObserverInit`를 처리한다.
 
 - [x] P47-01. `js.host.MutationObservers`에서 사전 멤버 읽기 순서와 `attributeFilter`의 이터러블 변환을 구현했다. `Set`, 사용자 이터레이터, 허용하지 않는 값, 멤버의 `undefined`와 생략, 실패 시 기존 등록 유지 및 네임스페이스 속성의 필터 적용을 확인했다.
-- [ ] P47-02. DOM 관찰과 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
+- [x] P47-02. DOM 관찰과 Java 6 전체 회귀 5,443건이 통과했으며 기능 표를 갱신했다.
 
 ### P48. HTML 표의 행 목록과 인덱스
 
@@ -1995,7 +1995,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 
 - [x] P48-01. `dom.ElementCollection`, `dom.ElementCollections`, `dom.html.TableOps`에서 thead 행, tbody·직접 자식 행, tfoot 행을 규격 순서로 조회한다. 각 그룹 내부 트리 순서, 캡처한 라이브 컬렉션의 갱신, 중첩 표 제외, 행 추가·삭제와 분리된 구역의 `sectionRowIndex`를 확인했다.
   - [x] P48-01-a. `TableOps.insertRow`는 행과 tbody를 모두 만들어야 하면 먼저 둘을 결합한다. 빈 표의 관찰 기록에는 tbody 추가만, 기존 빈 tbody가 있으면 그 그룹의 행 추가가 나타남을 확인했다.
-- [ ] P48-02. 표 DOM 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
+- [x] P48-02. 표 DOM 및 Java 6 전체 회귀 5,443건이 통과했으며 기능 표를 갱신했다.
 
 ### P49. HTMLCollection의 이름 조회와 이름 프로퍼티
 
