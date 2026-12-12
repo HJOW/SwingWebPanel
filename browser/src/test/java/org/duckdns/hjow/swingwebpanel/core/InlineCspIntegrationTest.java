@@ -1,8 +1,12 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -10,6 +14,93 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 public final class InlineCspIntegrationTest {
     /** Creates the test suite. / 시험 모음을 만든다. */
     public InlineCspIntegrationTest() {
+    }
+
+    /** Exercises resource and frame CSP reporting, URL sanitization and report-only fetch behavior.
+     * 리소스·프레임의 CSP 보고, URL 정제 및 보고 전용 정책의 가져오기 동작을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testFetchAndFramePolicyViolationsUseReportSafeAddresses() throws Exception {
+        TestHttpServer own = new TestHttpServer();
+        TestHttpServer other = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(380, 150);
+        try {
+            other.routeFixed("/private", TestHttpServer.Response.html("<!doctype html><script>sessionStorage.foreign='ran'</script>"));
+            other.start();
+            own.routeFixed("/jump", TestHttpServer.Response.redirect(302, other.url("/private?private=do-not-show#fragment")));
+            own.routeFixed("/img", TestHttpServer.Response.ok("image/gif", "unusable image"));
+            own.routeFixed("/text", TestHttpServer.Response.ok("text/plain", "visible"));
+            String page = "<!doctype html><body><script>var events=[];document.addEventListener('securitypolicyviolation',function(e){"
+                    + "var target=e.target===document?'document':e.target.id;"
+                    + "events.push([target,e.effectiveDirective,e.disposition,e.blockedURI,e.sample].join('|'));"
+                    + "sessionStorage.fetchViolations='['+events.slice().sort().join(', ')+']';});"
+                    + "fetch('/text?show=1#fragment').then(function(response){return response.text();})"
+                    + ".then(function(text){sessionStorage.reportOnlyFetch=text;});</script>"
+                    + "<img src='/img?show=2#fragment'><iframe id='frame' src='/jump#fragment'></iframe>";
+            own.routeFixed("/page", TestHttpServer.Response.html(page)
+                    .header("Content-Security-Policy", "frame-src 'self'; img-src 'self'; connect-src 'self'")
+                    .header("Content-Security-Policy-Report-Only", "frame-src 'none'; img-src 'none'; connect-src 'none'"));
+            own.start();
+            panel.setPage(own.url("/page"));
+            String foreign = Origin.of(other.url("/private")).serialize();
+            FrameTestSupport.awaitStored(panel, "reportOnlyFetch", "visible");
+            String[] expected = { "document|connect-src|report|" + own.url("/text?show=1") + "|",
+                "document|img-src|report|" + own.url("/img?show=2") + "|", "frame|frame-src|enforce|" + foreign + "|",
+                "frame|frame-src|report|" + foreign + "|", "frame|frame-src|report|" + own.url("/jump") + "|" };
+            Arrays.sort(expected);
+            FrameTestSupport.awaitStored(panel, "fetchViolations", Arrays.toString(expected));
+            Check.equal(0, other.count("/private"), "enforced frame directive stops cross-origin redirect before contacting it");
+            Check.equal(1, own.count("/img"), "report-only image request was sent");
+        } finally {
+            panel.dispose();
+            own.stop();
+            other.stop();
+        }
+    }
+
+    /** Confirms a cancelled document cannot deliver violation callbacks from old requests.
+     * 취소한 문서의 이전 요청에서 정책 위반 콜백이 전달되지 않는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testReplacedDocumentCancelsPendingRequestViolation() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(360, 130);
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final CountDownLatch replied = new CountDownLatch(1);
+        try {
+            server.route("/hold", new TestHttpServer.Handler() {
+                /** Sends a redirect only after navigation replaced the request owner. / 요청 소유 문서를 교체한 뒤 리디렉션 응답을 보낸다.
+                 * @param request the incoming request / 들어온 요청
+                 * @return redirect response / 리디렉션 응답
+                 * @throws Exception on interruption / 인터럽트 시 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    entered.countDown();
+                    release.await(10, TimeUnit.SECONDS);
+                    replied.countDown();
+                    return TestHttpServer.Response.redirect(302, server.url("/denied").replace("localhost", "127.0.0.1"));
+                }
+            });
+            server.routeFixed("/denied", TestHttpServer.Response.ok("text/plain", "never requested"));
+            server.routeFixed("/old", TestHttpServer.Response.html("<!doctype html><script>"
+                    + "addEventListener('securitypolicyviolation',function(){sessionStorage.cancelledViolation='old';});fetch('/hold');</script>")
+                    .header("Content-Security-Policy", "connect-src 'self'"));
+            server.routeFixed("/new", TestHttpServer.Response.html("<!doctype html><style>body{margin:0;background:#045}</style><script>"
+                    + "addEventListener('securitypolicyviolation',function(){sessionStorage.cancelledViolation='new';});"
+                    + "sessionStorage.replacement='active';</script>"));
+            server.start();
+            panel.setPage(server.url("/old"));
+            Check.isTrue(entered.await(8, TimeUnit.SECONDS), "old fetch entered the server");
+            panel.setPage(server.url("/new"));
+            FrameTestSupport.awaitStored(panel, "replacement", "active");
+            FrameTestSupport.awaitPixel(panel, 10, 10, 0x004455, "the replacement is active before releasing the old request");
+            release.countDown();
+            Check.isTrue(replied.await(8, TimeUnit.SECONDS), "old server handler was released");
+            Check.equal(null, FrameTestSupport.stored(panel, "cancelledViolation"), "the old request does not deliver an event in either document");
+            Check.equal(0, server.count("/denied"), "the cancelled request does not follow its redirect");
+        } finally {
+            release.countDown();
+            panel.dispose();
+            server.stop();
+        }
     }
 
     /** Verifies trusted violation events for inline code, event attributes and string execution.

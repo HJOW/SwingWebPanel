@@ -532,7 +532,7 @@ public final class ResourceRequest {
      * @param address fetched address / 가져올 주소
      * @param redirected whether this is a redirect target / 리디렉션 대상인지 여부
      * @return true if the enforced policies allow the address / 강제 정책들이 허용하면 true */
-    boolean checkCspAddress(String address, boolean redirected) {
+    public boolean checkCspAddress(String address, boolean redirected) {
         return contentSecurityPolicy == null || contentSecurityPolicy.checkRequest(this, address, redirected, cspListenerFor(address, redirected));
     }
 

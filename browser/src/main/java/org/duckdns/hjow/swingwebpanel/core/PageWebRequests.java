@@ -543,6 +543,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                     .setCookies(cookies).setCancelToken(token).setInitiator(initiator)
                     .setBlobUrlEntry(blob)
                     .setContentSecurityPolicy(context.contentSecurityPolicy)
+                    .setCspViolationListener(presentation == null ? null : presentation.cspViolationListener())
                     .setEmbedderPolicy(request.getEmbedderPolicy() == null ? context.crossOriginPolicy.getEmbedder() : request.getEmbedderPolicy())
                     .setPurpose(purpose).setSendCredentials(!omit).setIntegrity(request.getIntegrity())
                     .setSameOriginCredentialsOnly(!omit && !include).setCorsAuthorHeaders(corsDeciding(author));

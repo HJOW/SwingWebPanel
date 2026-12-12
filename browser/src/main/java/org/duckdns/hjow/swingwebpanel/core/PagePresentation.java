@@ -214,11 +214,18 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
      * @param runtime owning script runtime / 소유 스크립트 실행 환경 */
     void setEventScripts(PageRuntime runtime) {
         PageScripts scripts = runtime.scripts();
+        resources.setCspViolationListener(scripts.resourceViolationListener(null));
         marqueeEvents.setScripts(scripts, runtime.getScheduler());
         if (prefetches != null) {
             prefetches.setScripts(scripts);
             preloads.setScripts(scripts);
         }
+    }
+
+    /** Returns document-scoped violation reporting for network requests. / 네트워크 요청의 문서 범위 위반 보고를 반환한다.
+     * @return the current listener or null / 현재 리스너 또는 null */
+    ContentSecurityPolicy.ViolationListener cspViolationListener() {
+        return resources.cspViolationListener();
     }
 
     /** Starts eligible preloads as soon as the parser inserts their links. / 파서가 링크를 삽입하자마자 적용 가능한 선행 요청을 시작한다.

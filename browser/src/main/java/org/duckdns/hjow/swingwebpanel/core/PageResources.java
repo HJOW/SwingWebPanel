@@ -103,6 +103,8 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
     private final Executor workers;
     /** Rebuild callback without DOM access. / DOM 접근 없는 재배치 콜백. */
     private final Listener listener;
+    /** The active document's request violation listener, when present. / 활성 문서의 요청 위반 리스너. 없으면 null. */
+    private volatile ContentSecurityPolicy.ViolationListener cspViolations;
     /** Page cancellation closes network streams and interrupts decoding. / 페이지 취소 시 네트워크 스트림을 닫고 디코딩을 인터럽트한다. */
     private final CancelToken cancel = new CancelToken();
     /** Unconsumed preload responses for this document only. / 이 문서에서 아직 소비하지 않은 선행 응답. */
@@ -149,6 +151,19 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         this.workers = workers;
         this.listener = listener;
         preloads = new PagePreloadCache(workers);
+    }
+
+    /** Connects future requests to the document's policy violation queue.
+     * 이후 요청을 문서의 정책 위반 큐와 연결한다.
+     * @param listener the active document listener or null / 활성 문서 리스너 또는 null */
+    void setCspViolationListener(ContentSecurityPolicy.ViolationListener listener) {
+        cspViolations = listener;
+    }
+
+    /** Returns the current document's request violation listener. / 현재 문서의 요청 위반 리스너를 반환한다.
+     * @return listener or null / 리스너 또는 null */
+    ContentSecurityPolicy.ViolationListener cspViolationListener() {
+        return cspViolations;
     }
 
     /** Shares the already active navigation preload cache before this document starts any requests.
@@ -782,6 +797,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
                 .setCookies(cookies).setCancelToken(cancel).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
                 .setBlobUrlScope(blobUrls).setEmbedderPolicy(context.crossOriginPolicy.getEmbedder()).setPurpose(purpose)
                 .setContentSecurityPolicy(context.contentSecurityPolicy)
+                .setCspViolationListener(cspViolations)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
     }
 
@@ -843,6 +859,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         ContentSecurityPolicy policy = request.getContentSecurityPolicy();
         // 대상이 명시적으로 거부되면 선행 응답을 기다리거나 소비하지 않는다.
         if (policy != null && !policy.permits(request, request.getUrl(), false)) {
+            request.checkCspAddress(request.getUrl(), false);
             return ResourceResponse.failure(request.getUrl(), FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, "Blocked by Content Security Policy");
         }
         ResourceResponse response = preloads.consume(request, startPending);
@@ -1284,6 +1301,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
     /** Cancels all page resources and drops retained states; safe from any thread. / 페이지 리소스를 모두 취소하고 보관 상태를 놓으며 어느 스레드에서나 안전하다. */
     void close() {
         cancel.cancel();
+        cspViolations = null;
         preloads.close();
         // 폐기된 페이지의 스크립트 호스트(캔버스 그림 공급원)를 붙잡지 않는다.
         canvases = null;

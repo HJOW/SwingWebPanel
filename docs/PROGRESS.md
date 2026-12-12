@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-c3-b 페이지 요청 위반의 신뢰 이벤트 (2026-12-12) ===
+현재 작업 번호: P35-25-c3-b 완료.
+완료한 내용: 문서의 하위 리소스·Fetch·스크립트 및 frame-src 요청의 위반을 문서 작업 큐와 연결했다. 교차 오리진 차단 주소는 오리진까지만 제공한다.
+변경 파일: PageSecurityViolations, PageScripts, ResourceRequest, PageResources, PagePresentation, PageWebRequests, PageRuntime, NetworkPageLoader, InlineCspIntegrationTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 CSP 집중 17건과 프레임·리소스·선행 요청 38건 통과. Java 파일 9개 규칙 위반 0건.
+미해결 사항: frame-ancestors 응답의 위반 자료와 네트워크 보고. 스크립트 런타임을 생성하지 않은 문서의 네트워크 보고는 보고 전송 단계에서 다룬다.
+다음 작업 번호: P35-25-c3-c.
+
 === P35-25-c3-a HTTP 요청과 재사용 응답의 위반 판정 (2026-12-12) ===
 현재 작업 번호: P35-25-c3-a 완료.
 완료한 내용: 리소스 요청별 CSP 위반을 초기 주소·리디렉션·캐시 검사에서 전달하며 동일 시도의 중복을 방지한다. 재사용 응답의 중간 이동 주소도 검사한다.
@@ -4067,6 +4075,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-c3-b 페이지 하위 리소스 CSP 이벤트
+
+- Java 6의 `mvn -B -o -pl browser -am test -Dtest.filter=InlineCspIntegrationTest` 17건과 브라우저 TestRunner의 프레임·리소스·스크립트 선행 요청·HTTP 103 38건이 통과했다. 루프백 서버 두 곳에서 같은 오리진 주소의 질의 보존, 교차 오리진 리디렉션의 경로·질의 숨김, 프레임 요소 대상 및 교체한 문서의 요청 취소를 확인했다.
 
 ### 2026-12-12 · P35-25-c3-a 리소스 요청별 CSP 위반
 

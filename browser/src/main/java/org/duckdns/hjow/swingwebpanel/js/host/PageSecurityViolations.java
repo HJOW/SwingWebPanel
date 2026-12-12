@@ -69,7 +69,7 @@ final class PageSecurityViolations implements ContentSecurityPolicy.ViolationLis
         }
         final Document document = page.getDocument();
         final SecurityPolicyViolationEvent event = new SecurityPolicyViolationEvent("securitypolicyviolation", true, false, true,
-                stripUrl(document.getUrl()), stripUrl(environment.getReferrer()), violation.getResource(),
+                stripUrl(document.getUrl()), stripUrl(environment.getReferrer()), blockedResource(document, violation.getResource()),
                 violation.getEffectiveDirective(), violation.getOriginalPolicy(), source, violation.getSample(),
                 violation.isReportOnly() ? "report" : "enforce", environment.getDocumentStatus(), line, column);
         try {
@@ -85,6 +85,26 @@ final class PageSecurityViolations implements ContentSecurityPolicy.ViolationLis
         } catch (RejectedExecutionException full) {
             // 문서 큐 한도에 도달해도 본래 리소스의 허용·차단 결과는 바꾸지 않는다.
         }
+    }
+
+    /** Keeps a same-origin request URL and limits cross-origin requests to their origin.
+     * 같은 오리진의 요청 URL을 유지하며 교차 오리진 요청은 오리진만 공개한다.
+     * @param document the protected document / 보호받는 문서
+     * @param resource a URL or an inline operation marker / URL 또는 인라인 연산 표시
+     * @return the report-safe blocked resource / 보고용 차단 리소스 */
+    private static String blockedResource(Document document, String resource) {
+        String scheme = UrlUtil.getScheme(resource);
+        if (scheme == null) {
+            return resource;
+        }
+        // 교차 오리진 리디렉션 주소의 경로와 질의를 문서 스크립트에 공개하지 않는다.
+        if ("http".equals(scheme) || "https".equals(scheme)) {
+            Origin target = Origin.of(resource);
+            if (!Origin.of(document.getOriginUrl()).isSameOrigin(target)) {
+                return target.isOpaque() ? "" : target.serialize();
+            }
+        }
+        return stripUrl(resource);
     }
 
     /** Strips credentials and fragments from HTTP(S) addresses and returns only the scheme of other URLs.

@@ -1170,6 +1170,14 @@ public final class PageScripts {
         return disposed;
     }
 
+    /** Gets a reporting listener for resource requests of this document.
+     * 이 문서의 리소스 요청 위반을 보고할 리스너를 반환한다.
+     * @param element associated element, or null for delivery at the document / 연관 요소. 문서에 전달하려면 null
+     * @return listener or null when no reporting policy or active page remains / 리스너. 정책이 없거나 문서가 폐기됐으면 null */
+    public ContentSecurityPolicy.ViolationListener resourceViolationListener(Element element) {
+        return contentSecurityPolicy == null || disposed ? null : securityViolations.at(element);
+    }
+
     /**
      * Tells whether the page fired <code>pageshow</code>, which is when it counts as shown to the user.
      * <p>
