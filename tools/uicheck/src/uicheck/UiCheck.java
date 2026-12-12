@@ -197,6 +197,12 @@ public final class UiCheck {
                 int x2 = Integer.parseInt(steps.get(++i));
                 int y2 = Integer.parseInt(steps.get(++i));
                 drag(x1, y1, x2, y2);
+            } else if ("--drop-file".equals(s)) {
+                File file = new File(steps.get(++i));
+                int x = Integer.parseInt(steps.get(++i));
+                int y = Integer.parseInt(steps.get(++i));
+                rememberPointer();
+                FileDrag.drop(frame, robot, file, toScreen(x, y));
             } else if ("--mousedown".equals(s)) {
                 int x = Integer.parseInt(steps.get(++i));
                 int y = Integer.parseInt(steps.get(++i));
@@ -262,6 +268,9 @@ public final class UiCheck {
     private static int valuesOf(String step) {
         if ("--drag".equals(step)) {
             return 4;
+        }
+        if ("--drop-file".equals(step)) {
+            return 3;
         }
         if ("--click".equals(step) || "--realclick".equals(step) || "--mousedown".equals(step) || "--hover".equals(step) || "--expect-storage".equals(step)) {
             return 2;

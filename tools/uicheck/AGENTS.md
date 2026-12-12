@@ -46,6 +46,7 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | `--mousedown X Y`, `--mouseup` | 실제 왼쪽 단추를 누른 채 두었다가 뗀다(`:active` 확인) |
 | `--hover X Y` | 실제 포인터를 보이는 영역의 점에 올려 둔다(호버 스타일, 링크 진입) |
 | `--drag X1 Y1 X2 Y2` | 실제 왼쪽 단추로 12 단계에 걸쳐 끈다(텍스트 선택) |
+| `--drop-file FILE X Y` | 보조 창의 AWT 파일 목록을 실제 마우스로 보이는 영역의 좌표에 놓는다. 네이티브 복사 성공을 확인하고 `[drop-file]`을 출력한다. 페이지가 파일을 받았는지는 `--expect-storage` 등으로 확인한다 |
 | `--clickbutton PREFIX` | 보이는 모든 창에서 글이 `PREFIX` 로 시작하는 단추를 찾아(최대 10초) 실제 마우스로 누른다(예: `Save as`, `예`, `Close`) |
 | `--log` | 패널의 sessionStorage/localStorage 항목을 `[storage]` 로 출력한다(확인용 페이지가 이벤트 기록을 남긴다) |
 | `--expect-storage KEY VALUE` | 저장소 항목 값을 확인한다(다르면 실패 계수 증가) |

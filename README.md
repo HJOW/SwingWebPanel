@@ -169,6 +169,8 @@ Hovering over a link shows its address. During navigation, callers see the last 
 
 Redirects produce one history entry for the final address. Refresh and history traversal reuse existing entries. Navigating to a new page after going back clears the forward history. A form `GET` uses the query string. History restores a `POST` response from its stored source. Refreshing or downloading that response may require submitting the form again. Override `protected boolean confirmResubmit(String url)` to replace the default confirmation dialog. [Navigation contract](docs/API_CONTRACT.md)
 
+Drop operating-system files onto a file input to select them for submission. Inputs with `multiple` accept several files. Page-defined drop zones can accept files in `dragover` and read them from `event.dataTransfer.files` during `drop`. The component reads up to 64 MiB of files per drop. [File drop contract](docs/API_CONTRACT.md#537-운영체제-파일-드래그-앤-드롭-p37)
+
 To open a local file from Java, use `panel.setPage(new File(path).toURI().toASCIIString())`. Local documents can use relative links and read files through Fetch and XHR. Network documents, opaque origins, HTTP redirects and UNC addresses cannot access local files.
 
 Pages and workers register objects with `URL.createObjectURL`. Their `blob:` URLs work within the component. Frames, resources, Fetch/XHR and explicit download links follow the creator's origin. Calling `URL.revokeObjectURL` or closing the creator's context removes the registration. Downloads that already captured the bytes can finish. Unsupported schemes include `mailto:`, `javascript:`, `data:` and `jar:`. [Scheme policy](docs/API_CONTRACT.md)

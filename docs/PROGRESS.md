@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P37-03 실제 Swing 및 데스크톱 파일 드롭 검증 (2026-12-12) ===
+현재 작업 번호: P37-03 완료. P37 구현과 집중 검증 완료.
+완료한 내용: 실제 AWT 드래그를 Swing 창과 데스크톱 탭의 파일 입력란 및 드롭 영역에서 시험했다. 기존 파일 선택·제출과 웹 드롭 사용법, 제약과 검증 절차를 문서화했다.
+변경 파일: uicheck FileDrag·UiCheck·file-drop.html 및 도구 문서, 양쪽 README, 데스크톱 README, API 계약, 기능 표, 구조·편집·데스크톱 문서 및 계획.
+검증 결과: Java 6의 Drop 필터 38건과 데스크톱 실행 JAR smoke 통과. 실제 Windows 창에서 AWT 보조 창의 파일을 두 대상으로 놓았다. 폼 제출 후 루프백 요청의 파일명과 바이트, 웹 드롭의 보호 모드 및 파일 내용을 확인했다. 캡처는 build/p37-ui에 있다.
+미해결 사항: 전체 Maven 회귀 검증 실행 중. 운영체제 간 호환성은 Windows 10의 Java 6으로 확인했다.
+다음 작업 번호: P37 전체 회귀 결과 기록.
+
 === P37-02 웹페이지 드롭 영역 (2026-12-12) ===
 현재 작업 번호: P37-02 완료.
 완료한 내용: 드래그가 지나가는 동안 플랫폼의 파일 형식만 제공한다. 웹페이지가 dragover에서 복사를 수락하면 drop에서 files와 items.getAsFile()로 파일을 받는다. 이벤트 뒤, 마이크로태스크 전에 DataTransfer와 실시간 파일 목록 연결을 끊는다. 이벤트에서 얻은 File은 계속 사용할 수 있다.
@@ -4379,6 +4387,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P37-03 Swing과 데스크톱 실제 파일 드롭
+
+- `mvn -B -o -pl desktopapp -am verify -Dtest.filter=Drop`에서 38건 및 JRE 6 데스크톱 실행 JAR smoke가 통과했다. `tools/uicheck --drop-file`은 실제 마우스로 보조 창에서 빌드 산출물 폴더의 임시 파일을 끌었으며 Windows 10 Swing 및 데스크톱 앱에서 두 드롭 경로를 확인했다.
+- 데스크톱 폼에서 제출한 `POST /echo`는 `multipart/form-data`로 `p37.txt`와 원래 본문 `native-p37`를 보냈다. `build/p37-ui/component.png`, `desktop.png`, `desktop-upload.png`에 캡처를 보관했다.
 
 ### 2026-12-12 · P37-02 드롭 영역과 파일 데이터 보호
 

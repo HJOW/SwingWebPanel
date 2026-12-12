@@ -30,6 +30,7 @@
 - `--hangul on|off` 포커스를 가진 컴포넌트의 입력기를 한글/영문 모드로 바꿉니다(한/영 키 대신; JDK 6 의 Robot 은 그 키를 누를 수 없습니다).
 - `--realclick X Y` 실제 마우스 클릭, `--hover X Y` 실제 포인터를 올려 둠, `--drag X1 Y1 X2 Y2` 실제 끌기, `--clickbutton 글` 어느 창이든(파일 선택기, 확인 창 포함) 글이 그렇게 시작하는 단추를 실제 마우스로 누름.
   실제 마우스를 쓴 단계가 있으면 도구가 끝날 때 포인터를 처음 자리로 되돌립니다.
+- `--drop-file 파일 X Y`는 보조 창에서 파일을 끌어 브라우저의 보이는 영역 좌표에 놓습니다. `--expect-storage`로 페이지가 받은 내용을 확인할 수 있습니다.
 - `--log` 페이지의 sessionStorage/localStorage 를 찍습니다(확인용 페이지가 이벤트 기록을 거기에 남깁니다). `--expect-storage 키 값` 값을 확인합니다.
 - `--hyperlinks` 하이퍼링크 리스너를 달아 사건을 찍습니다. `--clipboard` 시스템 클립보드의 형식과 글을 찍습니다. `--focusinfo` 포커스를 가진 컴포넌트를 찍습니다. `--expect-file 경로` 파일이 있는지 확인합니다.
 - 다운로드 기본 폴더가 사용자의 실제 Downloads 가 되지 않도록 `UICHECK_JVM_OPTS="-Duser.home=<빌드 아래 빈 폴더>"` 로 실행하는 것을 권합니다.
@@ -53,3 +54,13 @@
 - **실제 키는 그때의 활성 창으로 갑니다.** 그래서 `--key` 와 `--type` 은 이 도구가 띄운 프로그램의 창이 활성 창일 때만 키를 보냅니다.
   활성 창이 아니면 창을 앞으로 가져오고 제목 줄을 한 번 눌러 본 뒤, 그래도 아니면 키를 보내지 않고 그 단계를 실패로 셉니다(`[SKIPPED] ... the keys were NOT sent`).
   실행하는 동안 다른 창을 누르지 않는 것이 좋습니다. 키를 받은 창은 출력의 `(active window: 제목)` 에서 확인합니다.
+
+## 파일 드롭 확인 (P37)
+
+`build/sample.txt`에 `sample`을 넣은 뒤 다음처럼 실행합니다. 입력란에는 파일 이름이 표시되고 드롭 영역에서는 파일 내용을 읽습니다. 파일 읽기가 끝날 시간을 두고 저장소를 확인합니다.
+
+```sh
+tools/uicheck/run.sh --out build/p37-ui --size 640x380 --serve --url '{base}file-drop.html' --drop-file build/sample.txt 105 74 --wait 750 --expect-storage picked sample.txt --drop-file build/sample.txt 110 136 --wait 750 --expect-storage hover Files:0 --expect-storage dropped sample.txt --shot file-drop --dispose
+```
+
+데스크톱 앱에서는 앞 절의 `SWP_CLASSES`와 `UICHECK_JVM_OPTS`를 설정하고 `--example org.duckdns.hjow.swingwebpanel.desktopapp.Main`을 `--serve` 앞에 추가합니다.

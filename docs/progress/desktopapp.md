@@ -3,6 +3,10 @@
 SwingWebPanel 로 만드는 Swing 웹 브라우저 서브 프로젝트 `desktopapp` 의 범위, 구조, SwingWebPanel 보완 목록을 기록한다.
 계획은 `AGENTS.md` 의 P31, 공개 API 계약은 `docs/API_CONTRACT.md`, 기능 판정은 `docs/FEATURE_MATRIX.md` 를 따른다.
 
+## P37 운영체제 파일 드롭 (2026-12-12)
+
+`BrowserTab`이 `JScrollPane` 안에 넣는 `TabPanel`은 `SwingWebPanel`에서 파일 받기를 상속한다. JRE 6u45의 실제 데스크톱 창에서 보조 AWT 창의 파일을 탭의 입력란과 스크립트 드롭 영역에 각각 놓았다. 탭은 파일 이름을 표시했고, 드롭 영역은 호버 중에 파일 형식만 관찰하고 드롭 뒤에 내용을 읽었다. 이어서 명시적으로 제출해 루프백 서버가 받은 multipart 파일 이름과 바이트를 확인했다. 캡처는 `build/p37-ui/desktop.png`, `desktop-upload.png`에 있다.
+
 ## P36 보안 설정 탭 (2026-12-12)
 
 `SettingsDialog`의 보안 탭은 추가 CSP, 실행 모드, 복수 허용 호스트를 편집한다. 확인에서 세 필드를 검증한 뒤 다른 설정과 함께 한 번에 저장한다. 보안 기본값 버튼은 해당 탭의 편집 값만 바꾼다. `BrowserTab`은 설정 통지를 통해 기존 탭과 팝업을 갱신하고 새로 생성하는 탭에도 적용한다.
