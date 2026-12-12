@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P59-02-a 독립 오디오 컴포넌트와 Swing 조작부 (2026-12-13) ===
+현재 작업 번호: P59-02-a 완료.
+완료한 내용: 전송과 디코더, Swing 조작부, 공통 다운로드를 브라우저 없이 사용하는 오디오 컴포넌트에 연결했다. 원본 교체·폐기 시 이전 전송·출력을 종료하고 늦은 callback을 폐기한다.
+변경 파일: MediaPlayerPanel, PlayerControls, player.AudioPlayer·PlayerEvent·PlayerListener, MediaResponseBody, MediaPlayer, AudioPlayerIntegrationTest, AGENTS.md 및 진행 문서.
+검증 결과: JDK 6u45 직접 컴파일, AudioPlayerIntegrationTest 2건과 브라우저 집중 시험 총 42건 통과. 로컬 WAV의 오디오 시계, 보류한 탐색, 정지·폐기, EDT 상태 통지, HTTP의 User-Agent·추가 헤더·쿠키, Swing 저장 파일의 바이트를 확인했다.
+미해결 사항: 수신 중 복호, 장치 오류 회복, 비디오·실제 창 검증.
+다음 작업 번호: P59-02-b.
+
 === P59-01 독립 미디어 플레이어 공개 계약 (2026-12-13) ===
 현재 작업 번호: P59-01 완료.
 완료한 내용: 원본 지정, 재생·탐색·상태, Swing 기본 컨트롤, 쿠키 공유와 선택 TLS·비디오, EDT와 폐기 계약을 확정했다.
@@ -6043,6 +6051,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P59-02-a 브라우저와 독립된 오디오 컴포넌트
+
+- `AudioPlayer`에서 `MediaPlayer`의 상태를 EDT에 전달한다. 로컬 파일, 공유 쿠키가 있는 루프백 HTTP, Java Sound 대체 시험 출력과 Swing 다운로드를 연결했다. 긴 전송과 폐기의 네트워크 취소는 별도 스레드에서 실행한다.
+- JDK 6u45의 집중 시험 42건에서 새 오디오 컴포넌트 2건을 포함해 페이지 표시·팝업·다운로드 회귀를 확인했다(`build/p59-player/initial-tests.log`). 선택 비디오 컴포넌트와 플레이어 예제는 후속 작업에 둔다.
 
 ### 2026-12-13 · P58-06 텍스트·미디어 표시 완료
 

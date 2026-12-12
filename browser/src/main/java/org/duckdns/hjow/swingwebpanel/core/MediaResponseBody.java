@@ -10,7 +10,7 @@ import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
 import org.duckdns.hjow.swingwebpanel.net.ResponseHandler;
 
 /** Receives media responses through the existing memory cache or a temporary spool. / 미디어 응답을 기존 메모리 캐시 또는 임시 스풀로 받는다. */
-final class MediaResponseBody implements ResponseHandler, CancelToken.Hook {
+public final class MediaResponseBody implements ResponseHandler, CancelToken.Hook {
     /** Spool for the current response, when selected. / 선택된 경우 현재 응답의 스풀. */
     private volatile MediaSpool spool;
     /** Request cancellation. / 요청 취소 토큰. */
@@ -21,7 +21,7 @@ final class MediaResponseBody implements ResponseHandler, CancelToken.Hook {
     /** Creates a body handler for a single media request. / 미디어 요청 하나의 본문 처리기를 만든다.
      * @param callback optional audio callback / 선택적 오디오 콜백
      * @param token the request cancellation token / 요청 취소 토큰 */
-    MediaResponseBody(MediaRequestSource.Callback callback, CancelToken token) {
+    public MediaResponseBody(MediaRequestSource.Callback callback, CancelToken token) {
         this.token = token;
         streaming = callback instanceof MediaRequestSource.StreamingAudioCallback
                 ? (MediaRequestSource.StreamingAudioCallback) callback : null;
@@ -71,7 +71,7 @@ final class MediaResponseBody implements ResponseHandler, CancelToken.Hook {
      * @param response final response / 최종 응답
      * @return owned data / 소유권을 넘긴 데이터
      * @throws IOException if reception could not finish / 수신을 마무리할 수 없는 경우 */
-    MediaData finish(ResourceResponse response) throws IOException {
+    public MediaData finish(ResourceResponse response) throws IOException {
         if (response.isStreamed()) {
             MediaSpool pending = spool;
             if (pending == null) {
@@ -84,7 +84,7 @@ final class MediaResponseBody implements ResponseHandler, CancelToken.Hook {
     }
 
     /** Removes unfinished storage, leaving a transferred data object intact. / 인계한 데이터는 보존하고 미완료 저장소를 없앤다. */
-    void discard() {
+    public void discard() {
         MediaSpool pending = spool;
         if (pending != null) {
             spool = null;

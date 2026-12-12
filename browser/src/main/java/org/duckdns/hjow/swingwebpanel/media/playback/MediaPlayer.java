@@ -892,6 +892,25 @@ public final class MediaPlayer {
      * 제한) 더 이상 아무것도 알리지 않으며 출력은 닫혀 있다.
      */
     public void close() {
+        Thread t = requestClose();
+        if (t == null || t == Thread.currentThread()) {
+            return;
+        }
+        try {
+            t.join(CLOSE_WAIT_MILLIS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Requests closure without blocking the caller's event thread. / 호출자의 이벤트 스레드를 막지 않고 폐기를 요청한다. */
+    public void closeAsync() {
+        requestClose();
+    }
+
+    /** Stops playback and interrupts the worker before returning it. / 재생을 멈추고 작업자를 인터럽트한 뒤 반환한다.
+     * @return playback thread or null / 재생 스레드 또는 null */
+    private Thread requestClose() {
         Thread t;
         synchronized (lock) {
             closed = true;
@@ -899,16 +918,11 @@ public final class MediaPlayer {
             t = thread;
             lock.notifyAll();
         }
-        if (t == null || t == Thread.currentThread()) {
-            return;
+        // 재생 스레드가 디코딩 중이어도 빨리 멈추도록 인터럽트한다.
+        if (t != null && t != Thread.currentThread()) {
+            t.interrupt();
         }
-        // 재생 스레드가 디코딩 중이어도 빨리 멈추도록 인터럽트하고 끝나기를 잠깐 기다린다.
-        t.interrupt();
-        try {
-            t.join(CLOSE_WAIT_MILLIS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        return t;
     }
 
     /**
