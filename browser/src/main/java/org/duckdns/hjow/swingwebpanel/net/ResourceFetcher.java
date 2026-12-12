@@ -63,6 +63,9 @@ public final class ResourceFetcher {
      */
     private volatile HttpCache cache;
 
+    /** Optional diagnostic observer, detached in normal operation. / 일반 동작에서는 연결하지 않는 선택적 진단 관찰자. */
+    private volatile RequestObserver observer;
+
     /**
      * Creates a fetcher.
      * <p>
@@ -183,6 +186,57 @@ public final class ResourceFetcher {
      * @return the response / 응답
      */
     public ResourceResponse fetch(ResourceRequest req, ResponseHandler handler) {
+        RequestObserver current = observer;
+        if (current == null) {
+            return fetchResource(req, handler);
+        }
+        RequestObserver.Exchange track = beginObservation(current, req);
+        ResourceResponse result = null;
+        try {
+            result = fetchResource(req, handler);
+            return result;
+        } finally {
+            // 관찰의 실패가 본 요청의 결과나 예외를 가리지 않게 한다.
+            if (track != null) {
+                finishObservation(track, result);
+            }
+        }
+    }
+
+    /** Installs or removes the optional request observer. / 선택적 요청 관찰자를 설치하거나 해제한다.
+     * @param value observer, or null to detach it / 관찰자. 연결을 해제하려면 null */
+    public void setRequestObserver(RequestObserver value) {
+        observer = value;
+    }
+
+    /** Starts a record while isolating diagnostic failures. / 진단 실패가 다른 작업에 영향을 주지 않게 하며 기록을 시작한다.
+     * @param current currently attached observer / 현재 연결된 관찰자
+     * @param request request being fetched / 가져오는 요청
+     * @return optional observation token / 선택적 관찰 토큰 */
+    private RequestObserver.Exchange beginObservation(RequestObserver current, ResourceRequest request) {
+        try {
+            return current.begin(request);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    /** Notifies one observer, preserving the result of the request. / 요청 결과를 유지하면서 관찰자 한 개에 알린다.
+     * @param track observation token / 관찰 토큰
+     * @param response terminal response or null / 최종 응답 또는 null */
+    private void finishObservation(RequestObserver.Exchange track, ResourceResponse response) {
+        try {
+            track.finished(response);
+        } catch (RuntimeException ignored) {
+            // 관찰자가 없어도 같은 응답을 반환한다.
+        }
+    }
+
+    /** Dispatches one fetch through the ordinary policy and protocol path. / 일반 정책과 프로토콜 경로에서 요청을 처리한다.
+     * @param req resource request / 리소스 요청
+     * @param handler optional streaming handler / 선택적 스트리밍 처리기
+     * @return terminal response / 최종 응답 */
+    private ResourceResponse fetchResource(ResourceRequest req, ResponseHandler handler) {
         req = req.withCspFetchScope(true);
         String url = req.getUrl();
         SchemePolicy.Kind kind = SchemePolicy.classify(url);

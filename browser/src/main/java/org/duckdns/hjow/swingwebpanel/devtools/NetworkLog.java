@@ -1,0 +1,323 @@
+package org.duckdns.hjow.swingwebpanel.devtools;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.net.FailureKind;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
+import org.duckdns.hjow.swingwebpanel.net.RequestObserver;
+import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
+import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
+import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
+
+/** Records a bounded set of resource requests for one open developer window. / 열린 개발자 창 하나의 리소스 요청을 한도 안에서 기록한다. */
+public final class NetworkLog implements RequestObserver {
+    /** Maximum number of pending or completed requests. / 대기 또는 완료 요청의 최대 수. */
+    private static final int MAX_RECORDS = 500;
+    /** Character budget per request or response header list. / 요청·응답 헤더 목록 단위의 문자 한도. */
+    private static final int MAX_HEADERS = 16384;
+    /** Maximum copied header value length. / 복사할 헤더 값의 최대 길이. */
+    private static final int MAX_HEADER_VALUE = 2048;
+    /** Maximum copied URL or diagnostic text length. / 복사할 주소 또는 진단 문구의 최대 길이. */
+    private static final int MAX_TEXT = 8192;
+
+    /** A request and the optional result known at snapshot time. / 요청과 스냅샷 시점에 확인된 선택적 결과. */
+    public static final class Record {
+        /** Increasing identifier within this log. / 이 기록 안에서 증가하는 식별자. */
+        public final long id;
+        /** Wall-clock start timestamp in milliseconds since the epoch. / 에포크 이후 밀리초 기준의 시작 시각. */
+        public final long startedMillis;
+        /** Monotonic start used to measure duration. / 소요 시간을 재기 위한 단조 시작 시각. */
+        private final long startedNanos;
+        /** HTTP method or equivalent for a local resource. / HTTP 메서드 또는 로컬 리소스에 대응하는 메서드. */
+        public final String method;
+        /** Original resource address. / 리소스의 최초 주소. */
+        public final String url;
+        /** Request class and policy purpose. / 요청 유형과 정책 목적. */
+        public final RequestPurpose purpose;
+        /** Initiating origin, if known. / 시작 오리진. 알 수 없으면 빈 문자열. */
+        public final String origin;
+        /** Referring document or resource, if supplied. / 제공된 참조 문서나 리소스의 주소. */
+        public final String referrer;
+        /** Recorded author headers plus the User-Agent. / 기록한 작성자 헤더와 User-Agent. */
+        public final Map<String, String> headers;
+        /** Completed result or null while pending. / 완료 결과. 대기 중에는 null. */
+        public final Result result;
+
+        /** Records request metadata without retaining the resource request. / 리소스 요청 객체를 보존하지 않고 메타데이터를 기록한다.
+         * @param id increasing request identifier / 증가하는 요청 식별자
+         * @param request request supplying metadata / 메타데이터를 제공할 요청 */
+        private Record(long id, ResourceRequest request) {
+            this.id = id;
+            startedMillis = System.currentTimeMillis();
+            startedNanos = System.nanoTime();
+            method = clip(request.getMethod(), MAX_TEXT);
+            url = displayAddress(request.getUrl());
+            purpose = request.getPurpose();
+            Origin initiator = request.getInitiator();
+            origin = initiator == null ? "" : clip(initiator.serialize(), MAX_TEXT);
+            referrer = displayAddress(request.getReferrer());
+            headers = requestHeaders(request);
+            result = null;
+        }
+
+        /** Produces a completed version of the immutable row. / 불변 행의 완료 버전을 만든다.
+         * @param request original record / 원래 기록
+         * @param outcome completed result / 완료 결과 */
+        private Record(Record request, Result outcome) {
+            id = request.id;
+            startedMillis = request.startedMillis;
+            startedNanos = request.startedNanos;
+            method = request.method;
+            url = request.url;
+            purpose = request.purpose;
+            origin = request.origin;
+            referrer = request.referrer;
+            headers = request.headers;
+            result = outcome;
+        }
+    }
+
+    /** Terminal request facts with headers and redirect addresses safe to display. / 표시 가능한 헤더와 리디렉션 주소를 포함한 요청 결과. */
+    public static final class Result {
+        /** HTTP status, or zero when unavailable. / HTTP 상태. 알 수 없으면 0. */
+        public final int status;
+        /** Final address after redirects, or the requested address. / 리디렉션 뒤 최종 주소. 없으면 요청 주소. */
+        public final String url;
+        /** MIME type without parameters. / 매개변수가 없는 MIME 유형. */
+        public final String mime;
+        /** Time spent fetching in nanoseconds. / 가져오기에 걸린 나노초. */
+        public final long durationNanos;
+        /** Declared transfer length if present, or minus one. / 선언된 전송 길이. 없으면 -1. */
+        public final long declaredLength;
+        /** Decoded response bytes received, or minus one if unavailable. / 받은 디코딩 응답 바이트 수. 알 수 없으면 -1. */
+        public final long decodedLength;
+        /** Whether the response body came from cache. / 캐시에서 본문을 받았는지 여부. */
+        public final boolean cached;
+        /** Whether the server revalidated the entry with status 304. / 서버가 304로 저장 항목을 재검증했는지 여부. */
+        public final boolean revalidated;
+        /** Redirect addresses preceding the final response. / 최종 응답 이전의 리디렉션 주소. */
+        public final List<String> redirects;
+        /** Sanitized response headers. / 값을 정리한 응답 헤더. */
+        public final Map<String, String> headers;
+        /** Transport or policy failure kind. / 전송 또는 정책의 실패 종류. */
+        public final FailureKind failure;
+        /** Failure detail when supplied by transport. / 전송 계층이 제공한 실패 설명. */
+        public final String failureMessage;
+
+        /** Copies diagnostic facts without retaining any response body. / 응답 본문을 보존하지 않고 진단 정보를 복사한다.
+         * @param record request being completed / 완료 중인 요청
+         * @param response final result, or null on an exception / 최종 결과. 예외 발생 시 null */
+        private Result(Record record, ResourceResponse response) {
+            durationNanos = System.nanoTime() - record.startedNanos;
+            // 전송 계층이 예외를 던진 경우에도 대기 중 요청을 종료 상태로 바꾼다.
+            if (response == null) {
+                status = 0;
+                url = record.url;
+                mime = "";
+                declaredLength = -1;
+                decodedLength = -1;
+                cached = false;
+                revalidated = false;
+                redirects = Collections.emptyList();
+                headers = Collections.emptyMap();
+                failure = FailureKind.IO;
+                failureMessage = "The request did not return a response.";
+            } else {
+                status = response.getStatus();
+                url = displayAddress(response.getFinalUrl());
+                mime = clip(response.getMimeType(), MAX_HEADER_VALUE);
+                declaredLength = response.getDeclaredLength();
+                decodedLength = response.getFailureKind() == FailureKind.NONE ? response.getBodyLength() : -1;
+                revalidated = response.isRevalidated();
+                cached = response.isFromCache() || revalidated;
+                redirects = redirectAddresses(response.getRedirects());
+                headers = responseHeaders(response);
+                failure = response.getFailureKind();
+                failureMessage = clip(response.getFailureMessage(), MAX_TEXT);
+            }
+        }
+    }
+
+    /** Retained rows in request start order, including pending rows. / 대기 기록을 포함해 요청 시작 순서로 보관한 행. */
+    private final Map<Long, Record> records = new LinkedHashMap<Long, Record>();
+    /** Next unique request identifier. / 다음에 사용할 요청 고유 식별자. */
+    private long nextId = 1;
+    /** Whether this window has stopped observing. / 이 창의 관찰을 중지했는지 여부. */
+    private boolean closed;
+
+    /** Creates an empty log for a new developer window. / 새 개발자 창에 비어 있는 기록을 만든다. */
+    public NetworkLog() {
+    }
+
+    /** Starts recording a selected resource request. / 선택한 리소스 요청의 기록을 시작한다.
+     * @param request resource being fetched / 가져오는 리소스
+     * @return token for completion, or null after close / 완료할 때 사용할 토큰. 닫은 다음에는 null */
+    public synchronized Exchange begin(ResourceRequest request) {
+        if (closed) {
+            return null;
+        }
+        final Record record = new Record(nextId++, request);
+        final Long key = Long.valueOf(record.id);
+        // 오래된 행을 제거하며 대기 중이던 작업이 나중에 이 행을 되살릴 수 없게 한다.
+        if (records.size() >= MAX_RECORDS) {
+            Iterator<Long> oldest = records.keySet().iterator();
+            oldest.next();
+            oldest.remove();
+        }
+        records.put(key, record);
+        return new Exchange() {
+            /** Completes a retained record. / 보관 중인 기록을 완료한다.
+             * @param response terminal response / 최종 응답 */
+            public void finished(ResourceResponse response) {
+                complete(key, record, response);
+            }
+        };
+    }
+
+    /** Returns a consistent immutable snapshot in request start order. / 요청 시작 순서로 일관된 불변 스냅샷을 반환한다.
+     * @return retained records / 보관 중인 기록 */
+    public synchronized List<Record> snapshot() {
+        return Collections.unmodifiableList(new ArrayList<Record>(records.values()));
+    }
+
+    /** Drops all rows and invalidates any callbacks still in progress. / 모든 행을 지우고 진행 중인 콜백을 무효화한다. */
+    public synchronized void clear() {
+        records.clear();
+    }
+
+    /** Detaches this log permanently and discards its rows. / 이 기록을 영구적으로 닫고 행을 버린다. */
+    public synchronized void close() {
+        closed = true;
+        records.clear();
+    }
+
+    /** Commits completion if the start record still belongs to this log. / 시작 기록이 이 로그에 남아 있을 때 완료를 확정한다.
+     * @param key request key / 요청 키
+     * @param original original record / 원래 기록
+     * @param response final response / 최종 응답 */
+    private synchronized void complete(Long key, Record original, ResourceResponse response) {
+        if (records.get(key) == original) {
+            records.put(key, new Record(original, new Result(original, response)));
+        }
+    }
+
+    /** Copies and masks the outgoing author headers and User-Agent. / 출력 작성자 헤더와 User-Agent를 복사하고 값을 가린다.
+     * @param request source request / 원본 요청
+     * @return immutable recorded headers / 불변 기록 헤더 */
+    private static Map<String, String> requestHeaders(ResourceRequest request) {
+        Headers copy = new Headers();
+        copy.append("User-Agent", request.getUserAgent(), false);
+        RequestHeaders extra = request.getExtraHeaders();
+        if (extra != null) {
+            // 요청이 실제로 사용하는 헤더 철자는 유지한다.
+            for (Map.Entry<String, String> entry : extra.toMap().entrySet()) {
+                if (!copy.append(entry.getKey(), entry.getValue(), false)) {
+                    break;
+                }
+            }
+        }
+        return Collections.unmodifiableMap(copy.values);
+    }
+
+    /** Copies and masks available response headers. / 사용 가능한 응답 헤더를 복사하고 값을 가린다.
+     * @param response source response / 원본 응답
+     * @return immutable recorded headers / 불변 기록 헤더 */
+    private static Map<String, String> responseHeaders(ResourceResponse response) {
+        Headers copy = new Headers();
+        // 한도를 넘는 헤더의 나머지 값과 항목은 참조하지 않는다.
+        outer:
+        for (String name : response.getHeaderNames()) {
+            // 같은 이름의 반복 값을 순서대로 기록한다.
+            for (String value : response.getHeaders(name)) {
+                if (!copy.append(name, value, true)) {
+                    break outer;
+                }
+            }
+        }
+        return Collections.unmodifiableMap(copy.values);
+    }
+
+    /** Copies redirect addresses for display. / 표시할 리디렉션 주소를 복사한다.
+     * @param source redirect chain received from transport / 전송 계층의 리디렉션 연쇄
+     * @return immutable masked addresses / 비공개 정보를 가린 불변 주소 목록 */
+    private static List<String> redirectAddresses(List<String> source) {
+        List<String> redirects = new ArrayList<String>(source.size());
+        // 리디렉션마다 주소에 포함된 사용자 정보를 지운다.
+        for (String address : source) {
+            redirects.add(displayAddress(address));
+        }
+        return Collections.unmodifiableList(redirects);
+    }
+
+    /** Removes embedded user information before the address reaches the log. / 기록에 넣기 전에 주소에 포함된 사용자 정보를 지운다.
+     * @param address optional address / 선택적 주소
+     * @return bounded address with user information removed / 사용자 정보를 지운 제한 길이 주소 */
+    private static String displayAddress(String address) {
+        if (address == null) {
+            return "";
+        }
+        int scheme = address.indexOf("://");
+        if (scheme >= 0) {
+            int start = scheme + 3;
+            int authorityEnd = start;
+            // authority 안의 마지막 @ 앞까지가 사용자 정보다.
+            while (authorityEnd < address.length()) {
+                char c = address.charAt(authorityEnd);
+                if (c == '/' || c == '?' || c == '#') {
+                    break;
+                }
+                authorityEnd++;
+            }
+            int user = address.lastIndexOf('@', authorityEnd - 1);
+            if (user >= start) {
+                address = address.substring(0, start) + address.substring(user + 1);
+            }
+        }
+        return clip(address, MAX_TEXT);
+    }
+
+    /** Bounds the text retained by a record. / 기록에 보관할 글자 수를 제한한다.
+     * @param value original text or null / 원래 문자열 또는 null
+     * @param limit maximum character count / 최대 문자 수
+     * @return bounded text, using an empty string for null / 제한한 문자열. null이면 빈 문자열 */
+    private static String clip(String value, int limit) {
+        if (value == null) {
+            return "";
+        }
+        return value.length() <= limit ? value : value.substring(0, limit - 1) + "\u2026";
+    }
+
+    /** Collects bounded headers without storing sensitive values. / 민감한 값을 저장하지 않으며 한도 내에서 헤더를 모은다. */
+    private static final class Headers {
+        /** Headers retained in transport order. / 전송 순서로 보존한 헤더. */
+        private final Map<String, String> values = new LinkedHashMap<String, String>();
+        /** Remaining character allowance. / 남은 문자 할당량. */
+        private int remaining = MAX_HEADERS;
+
+        /** Adds a header or its next field value. / 헤더 또는 다음 필드 값을 넣는다.
+         * @param name header name / 헤더 이름
+         * @param value header line value / 헤더 행 값
+         * @param multiline whether the header can repeat / 같은 헤더가 반복될 수 있는지 여부
+         * @return true if another header may still be recorded / 다음 헤더도 기록할 수 있으면 true */
+        private boolean append(String name, String value, boolean multiline) {
+            String boundedName = clip(name, MAX_HEADER_VALUE);
+            boolean sensitive = "Authorization".equalsIgnoreCase(name) || "Proxy-Authorization".equalsIgnoreCase(name)
+                    || "Cookie".equalsIgnoreCase(name) || "Set-Cookie".equalsIgnoreCase(name) || "Set-Cookie2".equalsIgnoreCase(name);
+            boolean address = "Location".equalsIgnoreCase(name) || "Referer".equalsIgnoreCase(name);
+            String boundedValue = sensitive ? "[redacted]" : clip(address ? displayAddress(value) : value, MAX_HEADER_VALUE);
+            int cost = boundedName.length() + boundedValue.length() + 2;
+            if (remaining < cost) {
+                return false;
+            }
+            String previous = multiline ? values.get(boundedName) : null;
+            values.put(boundedName, previous == null ? boundedValue : previous + "\n" + boundedValue);
+            remaining -= cost;
+            return true;
+        }
+    }
+}
