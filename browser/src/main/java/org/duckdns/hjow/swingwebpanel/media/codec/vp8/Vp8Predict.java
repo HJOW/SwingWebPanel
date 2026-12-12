@@ -1,4 +1,4 @@
-package org.duckdns.hjow.swingwebpanel.media.image.webp;
+package org.duckdns.hjow.swingwebpanel.media.codec.vp8;
 
 /**
  * The intra predictors and the inverse transforms of VP8 (RFC 6386 sections 12 and 14). All methods work on a plane with a border (see

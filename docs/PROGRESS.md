@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P54-03-c VP8 키 화면 복원과 WebP 경로 공유 (2026-12-12) ===
+현재 작업 번호: P54-03-c 완료.
+완료한 내용: WebP의 VP8 키 화면 디코더와 루프 필터를 공용 VP8 패키지로 옮겼다. 영상의 표시 평면을 패딩 없이 추출할 수 있다.
+변경 파일: WebpDecoder, Vp8Decoder·Vp8Frame·Vp8LoopFilter·Vp8ModeTables·Vp8Predict 이동, Vp8FrameHeaderTest, AGENTS.md, docs/progress/vp8.md 및 이 문서.
+검증 결과: Java 6u45에서 실제 WebM 키 두 개의 20,160개 YUV 표본 일치. VP8 및 WebP 집중 회귀 33건과 변경 Java 7개 sourcecheck가 통과했다(build/p54-vp8/key.log).
+미해결 사항: 인터 예측·잔차·화면 간 참조와 WebM 제공자 연결은 P54-03-d~04에서 진행한다.
+다음 작업 번호: P54-03-d1 및 P55-02-b.
+
 === P54-03-b2-b VP8 압축 헤더와 프레임 문맥 전승 (2026-12-12) ===
 현재 작업 번호: P54-03-b 완료.
 완료한 내용: 세그먼트·루프 필터·양자화·참조·확률 정보를 읽고 계수 파티션을 연다. 이전 프레임 문맥을 파싱 도중 바꾸지 않는다.

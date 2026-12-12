@@ -1,4 +1,4 @@
-package org.duckdns.hjow.swingwebpanel.media.image.webp;
+package org.duckdns.hjow.swingwebpanel.media.codec.vp8;
 
 /**
  * Constant tables for the macroblock and subblock prediction modes of a VP8 key frame: the trees and fixed probabilities of RFC 6386

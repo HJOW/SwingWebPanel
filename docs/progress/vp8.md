@@ -24,3 +24,7 @@ ffmpeg -c:v vp8 -i vp8-motion-opus.webm -an -pix_fmt yuv420p -f rawvideo ffvp8.y
 `Vp8CompressedHeader`는 첫 파티션을 매크로블록 모드가 시작되는 위치까지 읽고 계수 파티션을 프레임 경계로 제한한다. 각 프레임의 변경은 독립 문맥에서 읽으며, 재구성이 성공한 뒤 `nextContext()`로 넘긴다. 엔트로피 갱신 플래그가 꺼지면 이전 확률을 전달하고 세그먼트·필터 상태는 해당 프레임의 갱신을 반영한다.
 
 RFC 6386 §9·§12·§17.2와 libvpx v1.15.2의 [헤더](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp8/decoder/decodeframe.c), [모드와 움직임 확률](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp8/decoder/decodemv.c)을 2026-12-12에 대조했다. Java 6에서 실제 키 두 개의 참조 초기화, 인터의 참조 확률과 파티션, 합성 입력의 문맥 보존과 잘린 헤더를 확인했다. 화면 복원은 P54-03-c부터 이어진다.
+
+## P54-03-c 키 화면 복원
+
+기존 WebP VP8 디코더, 인트라 예측과 루프 필터를 `media.codec.vp8`로 옮겼다. WebP는 기존 ARGB 변환을 쓰고 비디오 시험은 테두리와 패딩을 제거한 Y, U, V 평면을 대조한다. Java 6u45에서 두 키 프레임의 20,160개 표본이 libvpx·FFmpeg 참조와 일치했다. 키·인터 헤더와 WebP 회귀를 합쳐 33건이 통과했다. 화면 사이의 참조와 예측은 P54-03-d에서 이어진다.

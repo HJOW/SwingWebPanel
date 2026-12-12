@@ -1,12 +1,16 @@
 package org.duckdns.hjow.swingwebpanel.video.vp8;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.zip.GZIPInputStream;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
+import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8Decoder;
+import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8Frame;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Checks actual VP8 WebM packets and RFC 6386 header boundaries. / 실제 VP8 WebM 패킷과 RFC 6386 헤더 경계를 검증한다. */
@@ -153,6 +157,41 @@ public final class Vp8FrameHeaderTest {
         Vp8CompressedHeader reset = new Vp8CompressedHeader(key, end, Vp8FrameHeader.parse(key, start, end, DecodeLimits.DEFAULT), previous);
         Check.isTrue(reset.refreshGolden && reset.refreshAlternate && reset.refreshLast, "a later key resets the references");
         Check.equal(128, reset.context.probabilities.coefficients[0], "key resets the prior context's first probability");
+    }
+
+    /** Compares both filtered VP8 key frames with independent decoded YUV samples. / 루프 필터를 적용한 VP8 키 화면 두 개를 독립 YUV 참조와 대조한다.
+     * @throws Exception if reads, decoding or comparison fails / 읽기·복호·비교가 실패하면 발생 */
+    public void testKeyFramePlanesMatchLibvpx() throws Exception {
+        byte[] bytes = fixture();
+        WebmFile.Track track = track(bytes);
+        InputStream reference = Vp8FrameHeaderTest.class.getResourceAsStream("/media/vp8-motion-opus.yuv.gz");
+        Check.isTrue(reference != null, "independent reference is packaged with the tests");
+        DataInputStream decoded = new DataInputStream(new GZIPInputStream(reference));
+        try {
+            byte[] expected = new byte[10080];
+            int checked = 0;
+            // 표본은 표시 순서대로 있으므로 모든 화면을 읽고 키 화면을 비교한다.
+            for (int i = 0; i < track.getFrameCount(); i++) {
+                decoded.readFully(expected);
+                if (track.isKeyFrame(i)) {
+                    Vp8Frame frame = Vp8Decoder.decode(bytes, track.getOffset(i), track.getSize(i), DecodeLimits.DEFAULT);
+                    Check.equal(96, frame.getWidth(), "visible plane width");
+                    Check.equal(70, frame.getHeight(), "visible plane height");
+                    byte[] actual = frame.copyYuv420();
+                    Check.equal(expected.length, actual.length, "YUV data excludes padding");
+                    for (int j = 0; j < actual.length; j++) { // 왼쪽·아래 부분 블록과 색차를 포함한 모든 표본을 맞춘다.
+                        if (expected[j] != actual[j]) {
+                            Check.equal(expected[j] & 255, actual[j] & 255, "key frame " + i + " sample " + j);
+                        }
+                    }
+                    checked++;
+                }
+            }
+            Check.equal(2, checked, "both independent key frames were compared");
+            Check.equal(-1, decoded.read(), "reference contains exactly the expected pictures");
+        } finally {
+            decoded.close();
+        }
     }
 
     /** Requires the specified malformed-packet outcome. / 지정한 패킷 오류를 확인한다.

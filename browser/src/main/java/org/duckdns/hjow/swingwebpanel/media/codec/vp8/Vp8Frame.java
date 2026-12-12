@@ -1,4 +1,4 @@
-package org.duckdns.hjow.swingwebpanel.media.image.webp;
+package org.duckdns.hjow.swingwebpanel.media.codec.vp8;
 
 /**
  * A decoded VP8 frame in planar YUV 4:2:0 form together with the conversion to ARGB pixels (plan item P18-03). The planes carry a border
@@ -12,7 +12,7 @@ package org.duckdns.hjow.swingwebpanel.media.image.webp;
  * 변환은 BT.601 "스튜디오 범위" 행렬을 6비트 고정소수점으로 쓰고 색차 평면은 "fancy" 이중선형 업샘플링(가중치 9/16, 3/16, 3/16, 1/16)을 쓴다.
  * 브라우저가 WebP 에 하는 것과 같다.
  */
-final class Vp8Frame {
+public final class Vp8Frame {
 
     /**
      * Width of the picture in pixels.
@@ -99,6 +99,38 @@ final class Vp8Frame {
         initBorder(y, yStride, mbRows * 16);
         initBorder(u, uvStride, mbRows * 8);
         initBorder(v, uvStride, mbRows * 8);
+    }
+
+    /** Returns the coded luma width without the reconstruction border. / 복원 테두리를 제외한 휘도 너비를 반환한다.
+     * @return width in pixels / 픽셀 너비 */
+    public int getWidth() {
+        return width;
+    }
+
+    /** Returns the coded luma height without the reconstruction border. / 복원 테두리를 제외한 휘도 높이를 반환한다.
+     * @return height in pixels / 픽셀 높이 */
+    public int getHeight() {
+        return height;
+    }
+
+    /** Copies the coded 4:2:0 planes in Y, U, V order without padding. / 코딩 평면을 여백 없이 Y, U, V 순서의 4:2:0으로 복사한다.
+     * @return independent byte array of visible samples / 표시 표본을 담은 독립 바이트 배열 */
+    public byte[] copyYuv420() {
+        int chromaWidth = (width + 1) >> 1;
+        int chromaHeight = (height + 1) >> 1;
+        int lumaLength = width * height;
+        int chromaLength = chromaWidth * chromaHeight;
+        byte[] samples = new byte[lumaLength + 2 * chromaLength];
+        for (int row = 0; row < height; row++) { // 각 휘도 행에서 경계와 패딩을 건너뛴다.
+            System.arraycopy(y, yIndex(0, row), samples, row * width, width);
+        }
+        for (int row = 0; row < chromaHeight; row++) { // 각 색차 평면의 표시 너비만 복사한다.
+            int start = uvIndex(0, row);
+            int output = lumaLength + row * chromaWidth;
+            System.arraycopy(u, start, samples, output, chromaWidth);
+            System.arraycopy(v, start, samples, output + chromaLength, chromaWidth);
+        }
+        return samples;
     }
 
     /**
@@ -188,7 +220,7 @@ final class Vp8Frame {
      * @param alpha alpha plane of <code>width * height</code> bytes, or null for an opaque picture / <code>가로 * 세로</code> 바이트의 알파 평면. 불투명이면 null
      * @return pixels, non-premultiplied / 픽셀(알파를 미리 곱하지 않음)
      */
-    int[] toArgb(byte[] alpha) {
+    public int[] toArgb(byte[] alpha) {
         int[] out = new int[width * height];
         int cw = (width + 1) >> 1;
         int[] topU = new int[cw];

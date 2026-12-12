@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8Decoder;
+import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8Frame;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedFrame;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
@@ -356,9 +358,9 @@ public final class WebpDecoder implements ImageDecoder {
         Vp8Frame frame = Vp8Decoder.decode(data, off, len, limits);
         byte[] alpha = null;
         if (alphaOff >= 0) {
-            alpha = WebpAlpha.decode(data, alphaOff, alphaLen, frame.width, frame.height);
+            alpha = WebpAlpha.decode(data, alphaOff, alphaLen, frame.getWidth(), frame.getHeight());
         }
-        return new WebpRaster(frame.width, frame.height, frame.toArgb(alpha), alphaOff >= 0);
+        return new WebpRaster(frame.getWidth(), frame.getHeight(), frame.toArgb(alpha), alphaOff >= 0);
     }
 
     /**

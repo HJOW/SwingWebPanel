@@ -1,9 +1,7 @@
-package org.duckdns.hjow.swingwebpanel.media.image.webp;
+package org.duckdns.hjow.swingwebpanel.media.codec.vp8;
 
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
-import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8BoolDecoder;
-import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8CoeffTables;
 
 /**
  * The decoder of a VP8 key frame, the lossy bitstream of WebP (plan item P18-03; RFC 6386). It reads the frame header, the per-macroblock
@@ -18,7 +16,7 @@ import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8CoeffTables;
  * WebP 이미지에는 키 프레임만 있으므로 VP8 의 인터 예측은 이 클래스에 없다. 디코더는 규격의 참조 디코더를 따라 작성했으며 바이트 단위로 정확해야 하는
  * 부분(엔트로피 디코딩, 변환, 예측, 필터)은 규격 코드를 옮긴 시험으로 확인한다.
  */
-final class Vp8Decoder {
+public final class Vp8Decoder {
 
     /**
      * Maps a position in the zigzag scan order to the raster position in the 4x4 block (RFC 6386 section 13).
@@ -216,14 +214,14 @@ final class Vp8Decoder {
      * <p>
      * 키 프레임의 헤더에서 디코딩 없이 그림 크기를 읽는다.
      *
-     * @param data frame data (the "VP8 " chunk payload) / 프레임 데이터("VP8 " 청크 내용)
+     * @param data array containing an encoded VP8 key frame / 부호화한 VP8 키 프레임을 담은 배열
      * @param off  offset of the frame / 프레임의 위치
      * @param len  length of the frame / 프레임의 길이
      * @return {width, height} / {가로, 세로}
      * @throws MediaException if the header is not valid / 헤더가 올바르지 않을 때
      */
-    static int[] readSize(byte[] data, int off, int len) throws MediaException {
-        if (len < 10) {
+    public static int[] readSize(byte[] data, int off, int len) throws MediaException {
+        if (data == null || off < 0 || len < 10 || off > data.length - len) {
             throw new MediaException(MediaException.Kind.CORRUPT, "VP8 frame is too short");
         }
         int tag = (data[off] & 0xff) | ((data[off + 1] & 0xff) << 8) | ((data[off + 2] & 0xff) << 16);
@@ -246,14 +244,14 @@ final class Vp8Decoder {
      * <p>
      * 키 프레임을 디코딩한다.
      *
-     * @param data   frame data (the payload of the "VP8 " chunk) / 프레임 데이터("VP8 " 청크의 내용)
+     * @param data   array containing an encoded VP8 key frame / 부호화한 VP8 키 프레임을 담은 배열
      * @param off    offset of the frame / 프레임의 위치
      * @param len    length of the frame / 프레임의 길이
      * @param limits decoding limits / 디코딩 제한
      * @return the reconstructed and loop-filtered frame / 복원되고 루프 필터링된 프레임
      * @throws MediaException CORRUPT for damaged or truncated data, TOO_LARGE over a limit, CANCELLED if the thread is interrupted / 손상되거나 잘린 데이터는 CORRUPT, 제한 초과는 TOO_LARGE, 스레드가 인터럽트되면 CANCELLED
      */
-    static Vp8Frame decode(byte[] data, int off, int len, DecodeLimits limits) throws MediaException {
+    public static Vp8Frame decode(byte[] data, int off, int len, DecodeLimits limits) throws MediaException {
         return new Vp8Decoder().run(data, off, len, limits);
     }
 
@@ -271,6 +269,9 @@ final class Vp8Decoder {
      */
     private Vp8Frame run(byte[] data, int off, int len, DecodeLimits limits) throws MediaException {
         int[] size = readSize(data, off, len);
+        if (len > limits.getMaxBytes()) {
+            throw new MediaException(MediaException.Kind.TOO_LARGE, "VP8 packet exceeds the byte limit");
+        }
         int tag = (data[off] & 0xff) | ((data[off + 1] & 0xff) << 8) | ((data[off + 2] & 0xff) << 16);
         int profile = (tag >> 1) & 7;
         boolean show = ((tag >> 4) & 1) != 0;

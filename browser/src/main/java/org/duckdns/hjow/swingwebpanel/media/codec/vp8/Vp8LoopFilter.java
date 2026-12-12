@@ -1,4 +1,4 @@
-package org.duckdns.hjow.swingwebpanel.media.image.webp;
+package org.duckdns.hjow.swingwebpanel.media.codec.vp8;
 
 /**
  * The loop filter of VP8 (RFC 6386 section 15): after the whole frame is reconstructed, the edges between macroblocks and between the
