@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage;
+import org.duckdns.hjow.swingwebpanel.net.rtc.turn.TurnRoute;
 
 /** Checks and nominates a single UDP host pair for an ICE component. / ICE 컴포넌트의 UDP 호스트 쌍 하나를 검사하고 지명한다. */
 public final class IceHostConnection {
@@ -62,8 +63,12 @@ public final class IceHostConnection {
     private volatile State state = State.NEW;
     /** Whether address gathering currently owns the socket reader. / 주소 수집이 현재 소켓 수신을 소유하는지 여부. */
     private boolean gathering;
-    /** Remote address of the selected host pair, guarded by this object. / 이 객체가 보호하는 선택된 호스트 쌍의 원격 주소. */
-    private InetSocketAddress selected;
+    /** Selected direct or relayed pair, guarded by this object. / 이 객체가 보호하는 선택된 직접 또는 릴레이 후보 쌍. */
+    private CandidatePair selected;
+    /** Optional relay controlled by this generation's candidate socket. / 이 세대의 후보 소켓이 제어하는 선택 릴레이. */
+    private TurnRoute relay;
+    /** Advertised local candidate for the optional relay. / 선택 릴레이가 알리는 로컬 후보. */
+    private IceCandidate relayCandidate;
     /** Consent associated with the nominated pair. / 지명한 후보 쌍의 송신 동의. */
     private volatile IceConsent consent;
     /** ICE role retained from the authenticated nomination for a restart. / 재시작을 위해 인증한 지명에서 보존하는 ICE 역할. */
@@ -118,19 +123,63 @@ public final class IceHostConnection {
         if (!usable(server)) {
             throw new IllegalArgumentException("The STUN server and ICE candidate need the same address family");
         }
-        synchronized (this) {
-            if (state != State.NEW || gathering) {
-                throw new IllegalStateException("The ICE socket is unavailable for gathering");
-            }
-            gathering = true;
-        }
+        beginGathering();
         try {
             return IceStunGathering.gather(socket, server, random, timeoutMs);
         } finally {
-            synchronized (this) {
-                gathering = false;
-            }
+            finishGathering();
         }
+    }
+
+    /** Allocates and publishes one TURN candidate on the same local socket. / 같은 로컬 소켓에서 TURN 후보 하나를 할당하고 게시한다.
+     * @param server configured TURN server / 설정한 TURN 서버
+     * @param username TURN username / TURN 사용자 이름
+     * @param password TURN password / TURN 비밀번호
+     * @return local relay candidate / 로컬 릴레이 후보
+     * @throws IOException if the server does not grant a usable allocation / 서버가 사용할 수 있는 할당을 주지 않을 때 */
+    IceCandidate gatherRelay(InetSocketAddress server, String username, String password) throws IOException {
+        if (!usable(server)) {
+            throw new IllegalArgumentException("The TURN server and ICE candidate need the same address family");
+        }
+        beginGathering();
+        TurnRoute route = null;
+        try {
+            synchronized (this) {
+                if (relay != null) {
+                    throw new IllegalStateException("The ICE generation already owns a relay");
+                }
+            }
+            route = TurnRoute.gather(socket, server, username, password, localAddress.getAddress().getAddress().length == 16, random);
+            synchronized (this) {
+                InetSocketAddress relayed = route.relayed();
+                InetSocketAddress mapped = route.mapped();
+                if (state != State.NEW || relayed == null || mapped == null) {
+                    throw new IOException("The local TURN candidate is unavailable");
+                }
+                relayCandidate = IceCandidate.relayed(localAddress, mapped, relayed, server.getAddress());
+                relay = route;
+                route = null;
+                return relayCandidate;
+            }
+        } finally {
+            if (route != null) {
+                route.close();
+            }
+            finishGathering();
+        }
+    }
+
+    /** Claims exclusive receive access before ICE starts. / ICE 시작 전 독점 수신 접근을 확보한다. */
+    private synchronized void beginGathering() {
+        if (state != State.NEW || gathering) {
+            throw new IllegalStateException("The ICE socket is unavailable for gathering");
+        }
+        gathering = true;
+    }
+
+    /** Releases exclusive receive access after candidate gathering. / 후보 수집 후 독점 수신 접근을 해제한다. */
+    private synchronized void finishGathering() {
+        gathering = false;
     }
 
     /** Returns the connection check state. / 연결 검사 상태를 반환한다.
@@ -148,7 +197,13 @@ public final class IceHostConnection {
     /** Returns the remote socket address after successful regular nomination. / 정규 지명이 성공한 뒤 원격 소켓 주소를 반환한다.
      * @return selected remote endpoint, or null if no pair has been selected / 선택한 원격 끝점. 쌍이 정해지지 않았으면 null */
     public synchronized InetSocketAddress getSelectedAddress() {
-        return selected;
+        return selected == null ? null : selected.endpoint;
+    }
+
+    /** Reports whether the nominated local candidate uses TURN. / 지명된 로컬 후보가 TURN을 사용하는지 반환한다.
+     * @return true when the selected pair uses the local relay / 선택 쌍이 로컬 릴레이를 사용하면 true */
+    synchronized boolean isUsingRelay() {
+        return selected != null && selected.relayed;
     }
 
     /** Reports the authenticated transport state after any socket cleanup finishes. / 소켓 정리가 끝난 뒤 인증 전송 상태를 반환한다.
@@ -198,7 +253,9 @@ public final class IceHostConnection {
         if (state != State.CONNECTED || selected == null || security == null || !canTransmit()) {
             throw new IOException("No secure ICE route is selected");
         }
-        socket.send(new DatagramPacket(wire, wire.length, selected));
+        if (!send(wire, selected)) {
+            throw new IOException("The nominated relay permission is unavailable");
+        }
     }
 
     /** Starts checks against a signaled host candidate on a background thread. / 백그라운드 스레드에서 시그널링한 호스트 후보의 검사를 시작한다.
@@ -209,7 +266,8 @@ public final class IceHostConnection {
         if (!usable(peer)) {
             throw new IllegalArgumentException("An ICE host check needs a usable remote host address");
         }
-        launch(remote, Collections.singletonList(new CandidatePair(peer, getLocalCandidate().getPriority())), false, controlling);
+        int priority = getLocalCandidate().getPriority();
+        launch(remote, Collections.singletonList(new CandidatePair(peer, priority, priority, false)), false, controlling);
     }
 
     /** Waits for the first authenticated Binding request when the remote candidate was signaled by name. / 원격 후보가 이름으로 시그널링됐을 때 첫 인증 Binding 요청을 기다린다.
@@ -225,9 +283,14 @@ public final class IceHostConnection {
      * @param controlling whether this peer nominates the selected pair / 이 피어가 선택 쌍을 지명하는지 여부 */
     synchronized void start(IceCredentials remote, IceHostChecklist checklist, boolean controlling) {
         List<CandidatePair> pairs = new ArrayList<CandidatePair>();
-        // 이미 필터링한 후보를 소켓별 검사 상태로 옮긴다.
+        int priority = getLocalCandidate().getPriority();
+        boolean canRelay = relay != null && relay.relayed() != null;
+        // 같은 원격 끝점도 로컬 직접·릴레이 후보의 검사를 각각 분리한다.
         for (IceCandidate candidate : checklist.getCandidates()) {
-            pairs.add(new CandidatePair(candidate.getEndpoint(), candidate.getPriority()));
+            pairs.add(new CandidatePair(candidate.getEndpoint(), candidate.getPriority(), priority, false));
+            if (canRelay) {
+                pairs.add(new CandidatePair(candidate.getEndpoint(), candidate.getPriority(), relayCandidate.getPriority(), true));
+            }
         }
         launch(remote, pairs, checklist.hasPrivateHost(), controlling);
     }
@@ -271,12 +334,12 @@ public final class IceHostConnection {
     }
 
     /** Publishes a successful selection only while checks are still active. / 검사 중인 상태에서만 성공한 선택을 게시한다.
-     * @param peer authenticated peer address / 인증한 피어 주소
+     * @param pair authenticated local and peer pair / 인증한 로컬 및 피어 후보 쌍
      * @param fresh current consent for the same pair / 같은 후보 쌍의 현재 동의
      * @param controlling negotiated controlling role / 협상한 제어 역할 */
-    private synchronized void select(InetSocketAddress peer, IceConsent fresh, boolean controlling) {
+    private synchronized void select(CandidatePair pair, IceConsent fresh, boolean controlling) {
         if (state == State.CHECKING) {
-            selected = peer;
+            selected = pair;
             consent = fresh;
             nominatedRole = Boolean.valueOf(controlling);
             state = State.CONNECTED;
@@ -299,7 +362,7 @@ public final class IceHostConnection {
                     byte[][] last = security.close();
                     if (selected != null && canTransmit()) {
                         for (byte[] wire : last) { // 선택 경로가 열려 있으면 보호 종료 통지를 보낸다.
-                            socket.send(new DatagramPacket(wire, wire.length, selected));
+                            send(wire, selected);
                         }
                     }
                 }
@@ -311,10 +374,26 @@ public final class IceHostConnection {
                 }
                 selected = null;
                 consent = null;
+                if (relay != null) {
+                    relay.close();
+                }
                 socket.close();
                 state = next;
             }
         }
+    }
+
+    /** Sends on the exact local path of one candidate pair. / 후보 쌍 하나의 정확한 로컬 경로에서 송신한다.
+     * @param wire encoded datagram / 인코딩한 데이터그램
+     * @param pair destination and local route / 목적지 및 로컬 경로
+     * @return true if the packet could be sent / 패킷을 보낼 수 있었으면 true
+     * @throws IOException if the socket fails / 소켓 실패 시 */
+    private boolean send(byte[] wire, CandidatePair pair) throws IOException {
+        if (pair.relayed) {
+            return relay.send(wire, pair.endpoint);
+        }
+        socket.send(new DatagramPacket(wire, wire.length, pair.endpoint));
+        return true;
     }
 
     /** Connectivity state of one remote tuple. / 원격 주소 쌍 하나의 연결 검사 상태. */
@@ -323,6 +402,10 @@ public final class IceHostConnection {
         final InetSocketAddress endpoint;
         /** Priority advertised or authenticated by the peer. / 상대가 알리거나 인증한 우선순위. */
         final int priority;
+        /** Local candidate priority used in the ICE pair calculation. / ICE 쌍 계산에 쓰는 로컬 후보 우선순위. */
+        final int localPriority;
+        /** Whether this pair sends and receives through the local TURN allocation. / 이 후보 쌍이 로컬 TURN 할당으로 송수신하는지 여부. */
+        final boolean relayed;
         /** Current Binding transaction identifier. / 현재 Binding 트랜잭션 식별자. */
         byte[] transaction;
         /** Retransmittable Binding bytes. / 재전송할 Binding 바이트. */
@@ -346,10 +429,14 @@ public final class IceHostConnection {
 
         /** Captures the remote endpoint and priority to check. / 검사할 원격 끝점과 우선순위를 확보한다.
          * @param endpoint remote UDP endpoint / 원격 UDP 끝점
-         * @param priority remote priority / 원격 우선순위 */
-        CandidatePair(InetSocketAddress endpoint, int priority) {
+         * @param priority remote priority / 원격 우선순위
+         * @param localPriority local ICE priority / 로컬 ICE 우선순위
+         * @param relayed whether this candidate uses the local TURN allocation / 로컬 TURN 할당 사용 여부 */
+        CandidatePair(InetSocketAddress endpoint, int priority, int localPriority, boolean relayed) {
             this.endpoint = endpoint;
             this.priority = priority;
+            this.localPriority = localPriority;
+            this.relayed = relayed;
         }
 
         /** Removes an old role's transaction and pair state. / 이전 역할의 트랜잭션과 후보 쌍 상태를 지운다. */
@@ -372,8 +459,8 @@ public final class IceHostConnection {
         private final List<CandidatePair> pairs;
         /** Whether to learn an authenticated candidate from a hidden address. / 비공개 주소의 인증 후보를 학습할지 여부. */
         private final boolean learn;
-        /** Local candidate priority for pair comparisons. / 후보 쌍 비교에 사용하는 로컬 우선순위. */
-        private final int localPriority = getLocalCandidate().getPriority();
+        /** Host candidate priority for newly authenticated direct pairs. / 새로 인증한 직접 후보 쌍의 호스트 우선순위. */
+        private final int hostPriority = getLocalCandidate().getPriority();
         /** Current ICE role. / 현재 ICE 역할. */
         private boolean controlling;
         /** Unsigned tiebreaker for the current role. / 현재 역할의 부호 없는 타이 브레이커. */
@@ -395,6 +482,10 @@ public final class IceHostConnection {
             this.pairs = new ArrayList<CandidatePair>(pairs);
             this.learn = learn;
             this.controlling = controlling;
+            reorder();
+            if (this.pairs.size() > MAX_PAIRS) {
+                this.pairs.subList(MAX_PAIRS, this.pairs.size()).clear();
+            }
         }
 
         /** Checks candidates or services the selected route until closed. / 종료 전까지 후보를 검사하거나 선택 경로를 처리한다. */
@@ -406,6 +497,9 @@ public final class IceHostConnection {
                 socket.setSoTimeout(RECEIVE_TICK_MS);
                 while (state == State.CHECKING || state == State.CONNECTED) { // 검사가 끝난 뒤에는 선택한 후보 쌍만 읽는다.
                     long now = System.nanoTime();
+                    if (relay != null) {
+                        relay.tick();
+                    }
                     if (state == State.CHECKING) {
                         if (now - started >= TimeUnit.MILLISECONDS.toNanos(timeoutMs)) {
                             return;
@@ -420,9 +514,15 @@ public final class IceHostConnection {
                     } catch (SocketTimeoutException e) {
                         continue;
                     }
-                    InetSocketAddress source = (InetSocketAddress) datagram.getSocketAddress();
-                    if (connected == null ? learn || pairAt(source) != null : connected.endpoint.equals(source)) {
-                        handle(datagram, source);
+                    boolean relayed = relay != null && relay.server().equals(datagram.getSocketAddress());
+                    DatagramPacket incoming = relayed ? relay.receive(datagram) : datagram;
+                    if (incoming == null) {
+                        continue;
+                    }
+                    InetSocketAddress source = (InetSocketAddress) incoming.getSocketAddress();
+                    if (connected == null ? learn || pairAt(source, relayed) != null
+                            : connected.relayed == relayed && connected.endpoint.equals(source)) {
+                        handle(incoming, source, relayed);
                     }
                 }
             } catch (IOException e) {
@@ -439,7 +539,8 @@ public final class IceHostConnection {
             long pairBudget = TimeUnit.MILLISECONDS.toNanos(pairs.size() <= 1 ? timeoutMs : Math.min(2000, timeoutMs / 2));
             // 응답하지 않은 높은 후보 때문에 낮은 후보의 지명이 전체 제한까지 막히지 않도록 한다.
             for (CandidatePair pair : pairs) {
-                if (pair.request != null && now - pair.beganAt >= pairBudget) {
+                long budget = pair.relayed ? Math.max(pairBudget, TimeUnit.MILLISECONDS.toNanos(Math.min(timeoutMs, 4500))) : pairBudget;
+                if ((pair.relayed && relay.relayed() == null) || (pair.request != null && now - pair.beganAt >= budget)) {
                     pair.request = null;
                     pair.transaction = null;
                     pair.failed = true;
@@ -463,7 +564,7 @@ public final class IceHostConnection {
             // 이전에 보낸 트랜잭션은 원래 ID와 데이터로 재전송한다.
             for (CandidatePair pair : pairs) {
                 if (pair.request != null && now - pair.retryAt >= 0) {
-                    send(pair.request, pair.endpoint);
+                    send(pair.request, pair);
                     pair.retryAt = now + TimeUnit.MILLISECONDS.toNanos(pair.rtoMs);
                     pair.rtoMs = Math.min(MAX_RTO_MS, pair.rtoMs * 2);
                 }
@@ -476,12 +577,12 @@ public final class IceHostConnection {
          * @throws IOException if the socket or DTLS fails / 소켓 또는 DTLS 실패 시 */
         private boolean tickConnected(long now) throws IOException {
             IceConsent current = consent;
-            if (current == null || !current.permits(now)) {
+            if (current == null || !current.permits(now) || (connected.relayed && relay.relayed() == null)) {
                 return false;
             }
             byte[] renewal = current.poll(now);
             if (renewal != null) {
-                send(renewal, connected.endpoint);
+                send(renewal, connected);
             }
             if (security != null) {
                 sendAll(security.tick());
@@ -492,8 +593,9 @@ public final class IceHostConnection {
         /** Handles protocol data from an eligible or selected address. / 검사 가능하거나 선택한 주소의 프로토콜 데이터를 처리한다.
          * @param packet received datagram / 수신 데이터그램
          * @param source observed source UDP address / 관측한 UDP 출발지
+         * @param relayed whether the packet arrived through the local relay / 로컬 릴레이를 통해 수신했는지 여부
          * @throws IOException if the owned socket fails / 소유 소켓 오류 시 */
-        private void handle(DatagramPacket packet, InetSocketAddress source) throws IOException {
+        private void handle(DatagramPacket packet, InetSocketAddress source, boolean relayed) throws IOException {
             if (handleProtected(packet)) {
                 return;
             }
@@ -506,15 +608,15 @@ public final class IceHostConnection {
             if (message.getMessageClass() == StunMessage.MessageClass.REQUEST) {
                 IceBinding.Request incoming = IceBinding.readRequest(message, local, remote);
                 if (incoming != null) {
-                    receiveCheck(incoming, source);
+                    receiveCheck(incoming, source, relayed);
                 } else if (state == State.CONNECTED) {
                     byte[] response = IceBinding.answerConsent(message, local, remote, source);
                     if (response != null) {
-                        send(response, source);
+                        send(response, connected);
                     }
                 }
             } else if (state == State.CHECKING) {
-                receiveCheckResponse(message, pairAt(source));
+                receiveCheckResponse(message, pairAt(source, relayed));
             } else if (state == State.CONNECTED) {
                 IceConsent current = consent;
                 if (current != null && current.receive(message, System.nanoTime())) {
@@ -561,16 +663,18 @@ public final class IceHostConnection {
         /** Authenticates the tuple and answers a connectivity check. / 주소 쌍을 인증하고 연결 검사에 응답한다.
          * @param incoming authenticated request / 인증한 수신 요청
          * @param source actual UDP source / 실제 UDP 출발지
+         * @param relayed whether the packet used the local relay / 패킷이 로컬 릴레이를 사용했는지 여부
          * @throws IOException if the socket cannot send a response / 소켓이 응답을 보내지 못할 때 */
-        private void receiveCheck(IceBinding.Request incoming, InetSocketAddress source) throws IOException {
-            CandidatePair pair = pairAt(source);
+        private void receiveCheck(IceBinding.Request incoming, InetSocketAddress source, boolean relayed) throws IOException {
+            CandidatePair pair = pairAt(source, relayed);
             long now = System.nanoTime();
             if (pair == null) {
                 // 가려진 주소를 알린 후보는 인증된 Binding으로만 새 주소를 학습한다.
                 if (!learn || state != State.CHECKING || !usable(source) || pairs.size() >= MAX_PAIRS) {
                     return;
                 }
-                pair = new CandidatePair(source, incoming.getPriority());
+                int priority = relayed ? relayCandidate.getPriority() : hostPriority;
+                pair = new CandidatePair(source, incoming.getPriority(), priority, relayed);
                 pairs.add(pair);
                 reorder();
             }
@@ -579,12 +683,12 @@ public final class IceHostConnection {
                 long theirs = incoming.getTieBreaker() ^ Long.MIN_VALUE;
                 boolean switchRole = controlling ? ours < theirs : ours >= theirs;
                 if (state != State.CHECKING || !switchRole) {
-                    send(IceBinding.roleConflict(incoming, local), source);
+                    send(IceBinding.roleConflict(incoming, local), pair);
                     return;
                 }
                 changeRole(false, now);
             }
-            send(IceBinding.success(incoming, local, source), source);
+            send(IceBinding.success(incoming, local, source), pair);
             if (state == State.CHECKING) {
                 if (!controlling && incoming.isNominated()) {
                     pair.nominated = true;
@@ -624,11 +728,12 @@ public final class IceHostConnection {
 
         /** Finds the checklist pair belonging to a source. / 출발지에 대응하는 체크리스트 후보 쌍을 찾는다.
          * @param address observed remote endpoint / 관측한 원격 끝점
+         * @param relayed whether the packet used the local relay / 패킷이 로컬 릴레이를 사용했는지 여부
          * @return matching pair or null / 대응 후보 쌍 또는 null */
-        private CandidatePair pairAt(InetSocketAddress address) {
-            // 쌍의 원격 IP 및 포트가 모두 일치해야 한다.
+        private CandidatePair pairAt(InetSocketAddress address, boolean relayed) {
+            // 로컬 전송과 원격 IP·포트가 모두 일치해야 한다.
             for (CandidatePair pair : pairs) {
-                if (pair.endpoint.equals(address)) {
+                if (pair.relayed == relayed && pair.endpoint.equals(address)) {
                     return pair;
                 }
             }
@@ -658,8 +763,8 @@ public final class IceHostConnection {
                  * @param b second pair / 둘째 후보 쌍
                  * @return negative if a wins / a의 우선순위가 높으면 음수 */
                 public int compare(CandidatePair a, CandidatePair b) {
-                    long first = IceHostChecklist.pairPriority(localPriority, a.priority, controlling);
-                    long second = IceHostChecklist.pairPriority(localPriority, b.priority, controlling);
+                    long first = IceHostChecklist.pairPriority(a.localPriority, a.priority, controlling);
+                    long second = IceHostChecklist.pairPriority(b.localPriority, b.priority, controlling);
                     return first < second ? 1 : first == second ? 0 : -1;
                 }
             });
@@ -705,7 +810,7 @@ public final class IceHostConnection {
         private void selectIfReady(CandidatePair pair) throws IOException {
             if (pair.validated && pair.nominated && state == State.CHECKING) {
                 connected = pair;
-                select(pair.endpoint, new IceConsent(local, remote, random, System.nanoTime()), controlling);
+                select(pair, new IceConsent(local, remote, random, System.nanoTime()), controlling);
                 if (state == State.CONNECTED && security != null) {
                     sendAll(security.start(pair.endpoint));
                 }
@@ -720,16 +825,8 @@ public final class IceHostConnection {
                 if (!canTransmit()) {
                     return;
                 }
-                send(wire, connected.endpoint);
+                send(wire, connected);
             }
-        }
-
-        /** Sends bytes to the exact selected or checking tuple. / 선택하거나 검사하는 정확한 주소 쌍에 바이트를 보낸다.
-         * @param wire encoded protocol datagram / 인코딩한 프로토콜 데이터그램
-         * @param endpoint actual destination / 실제 송신 대상
-         * @throws IOException if the endpoint cannot be reached / 끝점에 도달하지 못했을 때 */
-        private void send(byte[] wire, InetSocketAddress endpoint) throws IOException {
-            socket.send(new DatagramPacket(wire, wire.length, endpoint));
         }
     }
 }

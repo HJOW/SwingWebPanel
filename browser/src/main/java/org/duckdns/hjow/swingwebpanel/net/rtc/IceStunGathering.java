@@ -91,7 +91,8 @@ final class IceStunGathering {
             try {
                 socket.receive(input);
             } catch (SocketTimeoutException e) {
-                return null;
+                // OS 수신 타이머가 조금 일찍 끝나도 실제 재전송 기한을 지킨다.
+                continue;
             }
             if (server.equals(input.getSocketAddress())) {
                 StunMessage response;

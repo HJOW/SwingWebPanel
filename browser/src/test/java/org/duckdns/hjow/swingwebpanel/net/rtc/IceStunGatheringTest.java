@@ -70,8 +70,10 @@ public final class IceStunGatheringTest {
         InetAddress ip = InetAddress.getByName("127.0.0.1");
         IceHostConnection candidate = new IceHostConnection(ip, LEFT);
         DatagramSocket server = new DatagramSocket(new InetSocketAddress(ip, 0));
+        DatagramSocket pending = new DatagramSocket(new InetSocketAddress(ip, 0));
         try {
             server.setSoTimeout(2000);
+            pending.setSoTimeout(2000);
             InetSocketAddress bound = candidate.getLocalAddress();
             FutureTask<InetSocketAddress> timed = gather(candidate, server, 160);
             receive(server);
@@ -82,8 +84,9 @@ public final class IceStunGatheringTest {
                 Check.isTrue(e.getCause() instanceof SocketTimeoutException, "gathering deadline");
             }
             Check.equal(State.NEW, candidate.getState(), "host remains available after a gathering timeout");
-            FutureTask<InetSocketAddress> ongoing = gather(candidate, server, 3500);
-            Check.equal(bound, receive(server).getSocketAddress(), "new transaction reuses the bound port");
+            // 첫 조회의 큐와 구분해 두 번째 조회가 실제 수신을 소유한 뒤에 검사를 시도한다.
+            FutureTask<InetSocketAddress> ongoing = gather(candidate, pending, 3500);
+            Check.equal(bound, receive(pending).getSocketAddress(), "new transaction reuses the bound port");
             try {
                 candidate.start(RIGHT, (InetSocketAddress) server.getLocalSocketAddress(), true);
                 throw new AssertionError("ICE check started while gathering owns receive");
@@ -102,6 +105,7 @@ public final class IceStunGatheringTest {
         } finally {
             candidate.close();
             server.close();
+            pending.close();
         }
     }
 

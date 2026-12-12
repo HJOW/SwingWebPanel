@@ -77,6 +77,12 @@ public final class RtcDataSdpWriter {
         this.complete = complete;
     }
 
+    /** Returns a copy of the candidates included by this SDP writer. / 이 SDP 작성기에 포함된 후보의 복사본을 반환한다.
+     * @return current candidate snapshot / 현재 후보 스냅샷 */
+    List<IceCandidate> candidates() {
+        return new ArrayList<IceCandidate>(candidates);
+    }
+
     /** Generates a single data association offer with the captured candidate snapshot. / 확보한 후보 스냅샷으로 단일 데이터 연결 제안을 생성한다.
      * @param version nonnegative session description version / 음수가 아닌 세션 설명 판번호
      * @return CRLF-separated offer SDP / CRLF로 구분한 제안 SDP */

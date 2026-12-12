@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c2-d TURN 릴레이 후보의 ICE 지명과 DTLS (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c2-d 및 P55-03-b4-c2 완료.
+완료한 내용: 한 ICE 소켓에서 직접 후보와 로컬 TURN 후보 쌍을 각각 검사한다. 실제 패킷의 직접·릴레이 경로를 확인하고 지명한 쌍에 DTLS·미디어·전송 동의를 연결한다. 선택 경로를 닫으면 TURN 할당을 삭제한다.
+변경 파일: IceCandidate, IceHostChecklist, IceHostConnection, RtcDataSdpWriter, RtcHostTransport, IceStunGathering, 관련 시험 및 기능·계약·진행 문서.
+검증 결과: Java 6u45 ICE·TURN·DTLS 및 공개 피어·Swing VP8 회귀 시험 44건 통과(build/p55-jre6/turn-pause-focused.log). 직접 후보가 응답하면 직접 경로를 사용했다. 직접 패킷을 버린 경우에는 릴레이를 지명해 양방향 DTLS 바이트를 대조하고 서버의 할당 삭제를 확인했다. Windows 수신 타이머가 일찍 끝날 때 STUN 재전송 기한을 다시 확인하도록 고쳤고 해당 시험 2건을 JVM 8회에서 재실행했다(build/p55-jre6/stun-gather-repeat.log). sourcecheck 97파일 위반 0건. 기준점 04609efa의 Maven -B -o -Pdesktop-video verify에서 5,651건 통과·실패 0건·건너뜀 29건(build/p55-jre6/verify-04609efa.log).
+미해결 사항: TURN 공개 설정·릴레이 전용 정책과 Trickle, SCTP 부분 신뢰·혼잡 제어, 캡처·송신.
+다음 작업 번호: P55-03-b4-c3.
+
 === P55-03-b4-c2-c2-b TURN 릴레이 데이터그램과 실제 UDP (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c2-c2 및 P55-03-b4-c2-c 완료.
 완료한 내용: TURN 경로가 ICE 소켓에서 할당·인증·권한을 얻고, 송신을 Send로 감싸며 수신 Data를 실제 피어 주소로 복원한다. 릴레이만 종료한 뒤 기반 소켓을 유지한다.

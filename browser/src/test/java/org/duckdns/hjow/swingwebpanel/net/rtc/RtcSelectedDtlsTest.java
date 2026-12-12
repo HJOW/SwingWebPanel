@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
+import org.duckdns.hjow.swingwebpanel.net.rtc.turn.TurnTestServer;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Exercises optional DTLS on the same UDP socket used for real ICE checks. / 실제 ICE 검사에 쓴 소켓에서 선택 DTLS를 시험한다. */
@@ -98,6 +99,108 @@ public final class RtcSelectedDtlsTest {
             outsideLeft.close();
             outsideRight.close();
         }
+    }
+
+    /** Nominates the TURN route if a real UDP gate drops the competing direct path. / 실제 UDP 게이트가 경쟁 직접 경로를 버리면 TURN 경로를 지명한다.
+     * @throws Exception if the relay allocation or ICE and DTLS exchange fails / 릴레이 할당 또는 ICE·DTLS 교환 실패 시 */
+    public void testDtlsFallsBackFromDirectToTurn() throws Exception {
+        requireModule();
+        TurnTestServer server = new TurnTestServer();
+        InetAddress loopback = server.address().getAddress();
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport left = new RtcHostTransport(loopback, random);
+        RtcHostTransport right = new RtcHostTransport(loopback, random);
+        DatagramSocket gate = new DatagramSocket(new InetSocketAddress(loopback, 0));
+        try {
+            InetSocketAddress ingress = (InetSocketAddress) gate.getLocalSocketAddress();
+            IceCandidate relay = left.gatherRelay(server.address(), TurnTestServer.USERNAME, TurnTestServer.PASSWORD);
+            Check.equal("relay", relay.getType(), "allocation becomes a relay candidate");
+            Check.equal(server.relayed(), relay.getEndpoint(), "SDP candidate uses the peer-facing UDP port");
+            Check.equal(left.getLocalAddress().getPort(), relay.getRelatedPort(), "TURN related transport is the observed client port");
+            byte[] leftData = { 3, 1, 4, 8 };
+            byte[] rightData = { 0, 5, 9 };
+            gateTurnTraffic(gate, server.relayed(), right.getLocalAddress());
+            String offer = left.getSdpWriter().createOffer(1);
+            Check.isTrue(offer.contains(relay.getText()), "relay candidate is included in the local offer");
+            IceCandidate advertised = IceCandidate.parse("gate 1 udp 300 127.0.0.1 " + ingress.getPort() + " typ relay");
+            String receivedOffer = offer.replace("a=" + IceCandidate.host(left.getLocalAddress()).getText() + "\r\n", "")
+                    .replace(relay.getText(), advertised.getText());
+            String answer = right.getSdpWriter().createAnswer(1, SdpDescription.parse(receivedOffer), false)
+                    .replace(IceCandidate.host(right.getLocalAddress()).getText(), IceCandidate.host(ingress).getText());
+            RtcSignalingSession offerer = new RtcSignalingSession(true);
+            RtcSignalingSession answerer = new RtcSignalingSession(true);
+            offerer.setLocal(Type.OFFER, offer);
+            answerer.setRemote(Type.OFFER, receivedOffer);
+            answerer.setLocal(Type.ANSWER, answer);
+            offerer.setRemote(Type.ANSWER, answer);
+            Check.isTrue(left.connect(offerer.getCurrentLocal(), offerer.getCurrentRemote()), "offerer checks direct and TURN paths");
+            Check.isTrue(right.connect(answerer.getCurrentLocal(), answerer.getCurrentRemote()), "answerer checks advertised remote relay");
+            await(left, "connected");
+            await(right, "connected");
+            Check.isTrue(left.isUsingRelay(), "direct timeout selects the validated local relay");
+            Check.isFalse(right.isUsingRelay(), "remote relay interoperates with an ordinary local host socket");
+            left.sendApplication(leftData);
+            right.sendApplication(rightData);
+            Check.isTrue(Arrays.equals(leftData, awaitApplication(right)), "relay carries authenticated outgoing DTLS application bytes");
+            Check.isTrue(Arrays.equals(rightData, awaitApplication(left)), "relay carries authenticated incoming DTLS application bytes");
+            left.close();
+            await(right, "closed");
+            Check.isTrue(server.awaitDeletion(), "closing the selected route deletes its TURN allocation");
+        } finally {
+            left.close();
+            right.close();
+            gate.close();
+            server.close();
+        }
+    }
+
+    /** Prefers direct candidates when they validate even if the peer also has a local relay. / 로컬 릴레이가 있어도 직접 후보가 검증되면 직접 쌍을 우선한다.
+     * @throws Exception if local negotiation fails / 로컬 협상 실패 시 */
+    public void testDirectPathPreferredOverAvailableTurn() throws Exception {
+        requireModule();
+        TurnTestServer server = new TurnTestServer();
+        RtcHostTransport left = new RtcHostTransport(server.address().getAddress(), new SecureRandom());
+        RtcHostTransport right = new RtcHostTransport(server.address().getAddress(), new SecureRandom());
+        try {
+            left.gatherRelay(server.address(), TurnTestServer.USERNAME, TurnTestServer.PASSWORD);
+            negotiate(left, right, false);
+            await(left, "connected");
+            await(right, "connected");
+            Check.isFalse(left.isUsingRelay(), "higher-priority direct candidate wins");
+            Check.equal(left.getLocalAddress(), right.getSelectedAddress(), "right authenticates direct peer source");
+        } finally {
+            left.close();
+            right.close();
+            server.close();
+        }
+    }
+
+    /** Creates a local UDP topology where only the relay reaches the answerer. / 릴레이만 응답 피어에 도착하는 로컬 UDP 연결을 만든다.
+     * @param gate socket advertised to both test peers / 두 시험 피어에게 알리는 소켓
+     * @param relay actual TURN relay endpoint / 실제 TURN 릴레이 끝점
+     * @param host actual answerer socket / 실제 응답 피어 소켓 */
+    private static void gateTurnTraffic(final DatagramSocket gate, final InetSocketAddress relay, final InetSocketAddress host) {
+        Thread worker = new Thread(new Runnable() {
+            public void run() {
+                byte[] wire = new byte[65535];
+                DatagramPacket packet = new DatagramPacket(wire, wire.length);
+                try {
+                    while (!gate.isClosed()) { // 직접 제안자의 패킷은 버리고 릴레이와 응답자의 데이터그램만 전달한다.
+                        packet.setLength(wire.length);
+                        gate.receive(packet);
+                        if (relay.equals(packet.getSocketAddress())) {
+                            gate.send(new DatagramPacket(wire, packet.getLength(), host));
+                        } else if (host.equals(packet.getSocketAddress())) {
+                            gate.send(new DatagramPacket(wire, packet.getLength(), relay));
+                        }
+                    }
+                } catch (IOException e) {
+                    gate.close();
+                }
+            }
+        }, "test-turn-only-topology");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /** Moves peer datagrams across one direction of the translation fixture. / 변환 시험 장치의 한 방향으로 피어 데이터그램을 전달한다.

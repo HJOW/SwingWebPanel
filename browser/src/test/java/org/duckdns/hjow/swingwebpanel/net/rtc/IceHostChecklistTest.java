@@ -21,14 +21,15 @@ public final class IceHostChecklistTest {
         IceCandidate preferred = IceCandidate.parse("pref 1 udp 250 127.0.0.1 5002 typ host");
         IceCandidate second = IceCandidate.parse("next 1 udp 150 127.0.0.1 5001 typ host");
         IceCandidate reflexive = IceCandidate.parse("pass 1 udp 90 127.0.0.1 5006 typ srflx raddr 127.0.0.1 rport 5007");
+        IceCandidate relay = IceCandidate.parse("relay 1 udp 80 127.0.0.1 5004 typ relay");
         IceHostChecklist checklist = new IceHostChecklist(local, Arrays.asList(
                 IceCandidate.parse("low 1 udp 100 127.0.0.1 5002 typ host"),
                 IceCandidate.parse("other 1 udp 300 ::1 5000 typ host"),
                 IceCandidate.parse("rtcp 2 udp 310 127.0.0.1 5003 typ host"),
                 IceCandidate.parse("hidden 1 udp 312 Example.LOCAL. 5003 typ host"),
                 IceCandidate.parse("multicast 1 udp 350 224.0.0.1 5005 typ host"),
-                IceCandidate.parse("relay 1 udp 380 127.0.0.1 5004 typ relay"), second, reflexive, preferred), true);
-        Check.equal(Arrays.asList(preferred, second, reflexive), checklist.getCandidates(), "IPv4 host and server-reflexive pairs in order");
+                relay, second, reflexive, preferred), true);
+        Check.equal(Arrays.asList(preferred, second, reflexive, relay), checklist.getCandidates(), "IPv4 host, server-reflexive and relay pairs in order");
         Check.isTrue(checklist.hasPrivateHost(), "private name needs authenticated peer-reflexive learning");
         Check.equal(Long.valueOf(200L * 4294967296L + 2001), Long.valueOf(IceHostChecklist.pairPriority(1000, 200, true)),
                 "controlling priority formula");

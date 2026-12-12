@@ -1,6 +1,6 @@
 # WebRTC와 VP8 영상 지원 조사
 
-2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재 선택 비디오 모듈은 VP8 WebM을 재생한다. Java 피어 및 독립 Chromium이 보낸 보호 VP8을 공개 `RTCPeerConnection`으로 수신하고 Swing의 `video.srcObject`에 표시했다. 데스크톱의 `desktop-video` 빌드에 선택 모듈을 포함할 수 있다. 신뢰 `RTCDataChannel`은 Java 및 Chromium에서 양방향 문자열·바이너리와 개별 닫힘을 확인했다. Java 호스트 피어는 ICE 재시작 뒤 새 트랙이나 데이터 채널을 열 수 있다. 릴레이, 데이터 채널 부분 신뢰, 캡처 및 송신은 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
+2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재 선택 비디오 모듈은 VP8 WebM을 재생한다. Java 피어 및 독립 Chromium이 보낸 보호 VP8을 공개 `RTCPeerConnection`으로 수신하고 Swing의 `video.srcObject`에 표시했다. 데스크톱의 `desktop-video` 빌드에 선택 모듈을 포함할 수 있다. 신뢰 `RTCDataChannel`은 Java 및 Chromium에서 양방향 문자열·바이너리와 개별 닫힘을 확인했다. Java 호스트 피어는 ICE 재시작 뒤 새 트랙이나 데이터 채널을 열 수 있다. UDP TURN 릴레이를 지명하고 양방향 DTLS를 전송하는 내부 경로를 로컬에서 검증했다. 공개 TURN 설정, Trickle, 데이터 채널 부분 신뢰, 캡처 및 송신은 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
 
 ## 초기 조사
 
@@ -30,6 +30,12 @@ JRE 6u45에서 브라우저 합본과 비디오 모듈을 함께 두고 `setVide
 공개 피어는 `iceServers.urls`의 `stun:` 주소를 사용한다. 수집 작업은 후보가 바인딩한 UDP 소켓에서 매핑을 얻고 SDP에 `typ srflx`를 기록한다. Java 6u45의 로컬 시험에서 중복 서버 응답은 후보 하나로 정리되었고, 응답이 없는 서버에서도 호스트 후보를 발표했다. 새 ICE 세대는 새 포트에서 다시 수집했다. 포트를 변환하는 루프백 시험에서는 양방향 DTLS 응용 데이터를 대조했다. 공개 피어의 기본 주소는 IPv4 한 개이며, UDP 수집의 전체 기한은 5초다. 이름 조회는 별도 작업 스레드에서 운영 체제의 DNS를 사용한다.
 
 기준은 [RFC 7064](https://www.rfc-editor.org/rfc/rfc7064)(2013-11), [RFC 8489](https://www.rfc-editor.org/rfc/rfc8489)(2020-02), [RFC 8445](https://www.rfc-editor.org/rfc/rfc8445)(2018-07)다. URI와 STUN 기준은 2026-12-13에 `tools/webfetch`로 조회했다. 집중 검증 로그는 `build/p55-jre6/stun-public-final.log`와 `build/p55-jre6/stun-translated-path.log`에 있다.
+
+## P55-03-b4-c2 UDP TURN 할당과 릴레이 지명
+
+Java 6u45에서 로컬 TURN 서버의 UDP 제어 소켓과 릴레이 소켓을 따로 열어 장기 인증, 할당, 피어 권한과 삭제를 검증했다. 두 Java 피어는 직접 후보가 응답하면 그 후보를 지명했다. 직접 패킷을 버리는 시험에서는 TURN 후보를 지명하고 동일한 ICE 소켓을 통해 양방향 DTLS 응용 데이터를 주고받았다. 선택한 연결을 닫으니 서버가 수명 0초 갱신을 인증하고 할당을 삭제했다. 시험 로그는 `build/p55-jre6/turn-selected-ice.log`에 있다.
+
+현재 내부 전송은 ICE 세대당 UDP 릴레이 하나를 사용한다. 공개 `RTCPeerConnection`의 TURN 서버 목록과 릴레이 전용 정책, 후보 이벤트 및 독립 브라우저·TURN 서버 검증은 P55-03-b4-c3에서 이어서 추적한다. 2026-12-13에 `tools/webfetch`로 확인한 기준은 [TURN RFC 8656](https://www.rfc-editor.org/rfc/rfc8656)(2020-02), [STUN RFC 8489](https://www.rfc-editor.org/rfc/rfc8489)(2020-02), [RFC 8489 SHA-256 정오표](https://www.rfc-editor.org/errata/eid6268), [PRECIS OpaqueString RFC 8265](https://www.rfc-editor.org/rfc/rfc8265)(2017-10)다.
 
 ## 후속 설계 기준
 

@@ -145,6 +145,22 @@ public final class RtcHostTransport {
         return sdp;
     }
 
+    /** Gathers a TURN candidate on the current generation before generating SDP. / SDP 생성 전에 현재 세대에서 TURN 후보를 수집한다.
+     * @param server resolved TURN server / 해석한 TURN 서버
+     * @param username TURN username / TURN 사용자 이름
+     * @param password TURN password / TURN 비밀번호
+     * @return local relay candidate / 로컬 릴레이 후보
+     * @throws IOException if the TURN candidate cannot be gathered / TURN 후보를 수집할 수 없을 때 */
+    IceCandidate gatherRelay(InetSocketAddress server, String username, String password) throws IOException {
+        IceCandidate candidate = ice.gatherRelay(server, username, password);
+        synchronized (this) {
+            List<IceCandidate> candidates = sdp.candidates();
+            candidates.add(candidate);
+            sdp = writer(candidates);
+        }
+        return candidate;
+    }
+
     /** Triggers background STUN gathering or publishes a completed snapshot without blocking. / 백그라운드 STUN 수집을 요청하거나 기다리지 않고 완료 스냅샷을 게시한다.
      * @return true when local SDP can include all available candidates / 로컬 SDP에 사용 가능한 후보가 모두 있으면 true */
     public synchronized boolean gatherCandidates() {
@@ -165,7 +181,13 @@ public final class RtcHostTransport {
             return false;
         }
         try {
-            sdp = writer(gathering.get());
+            List<IceCandidate> candidates = gathering.get();
+            for (IceCandidate candidate : sdp.candidates()) { // 주소 탐색 전에 받은 릴레이를 STUN 결과와 함께 유지한다.
+                if ("relay".equals(candidate.getType())) {
+                    candidates.add(candidate);
+                }
+            }
+            sdp = writer(candidates);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException e) {
@@ -407,6 +429,12 @@ public final class RtcHostTransport {
      * @return selected remote address or null / 선택한 원격 주소 또는 null */
     public InetSocketAddress getSelectedAddress() {
         return ice.getSelectedAddress();
+    }
+
+    /** Tests whether the selected local route is the TURN allocation. / 선택된 로컬 경로가 TURN 할당인지 확인한다.
+     * @return true when packets leave through the local relay / 패킷이 로컬 릴레이에서 나가면 true */
+    boolean isUsingRelay() {
+        return ice.isUsingRelay();
     }
 
     /** Returns the security association state independently of ICE checks. / ICE 검사와는 별도로 보안 연결 상태를 반환한다.

@@ -14,6 +14,8 @@ public final class IceCandidate {
     private static final int HOST_PRIORITY = (126 << 24) | (65535 << 8) | 255;
     /** Default server-reflexive priority on the first component. / 첫 컴포넌트에서 서버 반사 후보의 기본 우선순위. */
     private static final int REFLEXIVE_PRIORITY = (100 << 24) | (65535 << 8) | 255;
+    /** Default relay priority on the first component. / 첫 컴포넌트에서 릴레이 후보의 기본 우선순위. */
+    private static final int RELAY_PRIORITY = (65535 << 8) | 255;
     /** Hexadecimal digits for address-based host foundations. / 주소 기반 호스트 기반값에 쓰는 16진 숫자. */
     private static final String HEX = "0123456789abcdef";
 
@@ -130,14 +132,38 @@ public final class IceCandidate {
      * @param server address of the STUN server that supplied the mapping / 매핑을 알려 준 STUN 서버의 주소
      * @return mapped candidate with the related host address / 관련 호스트 주소를 담은 매핑 후보 */
     static IceCandidate serverReflexive(InetSocketAddress base, InetSocketAddress mapped, InetAddress server) {
-        byte[] baseBytes = base.getAddress().getAddress();
+        return external("s", "srflx", REFLEXIVE_PRIORITY, base.getAddress(), server, mapped, base);
+    }
+
+    /** Builds a UDP TURN relay candidate with its server-observed related endpoint. / 서버가 관측한 관련 끝점을 가진 UDP TURN 릴레이 후보를 만든다.
+     * @param base bound candidate socket address / 바인딩한 후보 소켓 주소
+     * @param mapped server-observed client endpoint / 서버가 관측한 클라이언트 끝점
+     * @param relayed relay endpoint advertised to the peer / 피어에게 알릴 릴레이 끝점
+     * @param server TURN server address / TURN 서버 주소
+     * @return relay candidate with its related address / 관련 주소를 포함하는 릴레이 후보 */
+    static IceCandidate relayed(InetSocketAddress base, InetSocketAddress mapped, InetSocketAddress relayed, InetAddress server) {
+        return external("r", "relay", RELAY_PRIORITY, base.getAddress(), server, relayed, mapped);
+    }
+
+    /** Formats a server-derived candidate and derives its foundation. / 서버에서 얻은 후보를 형식화하고 기반값을 파생한다.
+     * @param prefix foundation prefix for the type / 유형 기반값 접두사
+     * @param type SDP candidate type / SDP 후보 유형
+     * @param priority candidate priority / 후보 우선순위
+     * @param base bound local IP / 바인딩한 로컬 IP
+     * @param server discovery server IP / 탐색 서버 IP
+     * @param advertised advertised candidate endpoint / 알릴 후보 끝점
+     * @param related related endpoint / 관련 끝점
+     * @return generated candidate / 생성한 후보 */
+    private static IceCandidate external(String prefix, String type, int priority, InetAddress base, InetAddress server,
+            InetSocketAddress advertised, InetSocketAddress related) {
+        byte[] baseBytes = base.getAddress();
         byte[] serverBytes = server.getAddress();
         byte[] origin = new byte[baseBytes.length + serverBytes.length];
         System.arraycopy(baseBytes, 0, origin, 0, baseBytes.length);
         System.arraycopy(serverBytes, 0, origin, baseBytes.length, serverBytes.length);
-        String foundation = "s" + UUID.nameUUIDFromBytes(origin).toString().replace("-", "").substring(0, 31);
-        return parse(foundation + " 1 udp " + REFLEXIVE_PRIORITY + " " + addressText(mapped.getAddress()) + " "
-                + mapped.getPort() + " typ srflx raddr " + addressText(base.getAddress()) + " rport " + base.getPort());
+        String foundation = prefix + UUID.nameUUIDFromBytes(origin).toString().replace("-", "").substring(0, 31);
+        return parse(foundation + " 1 udp " + priority + " " + addressText(advertised.getAddress()) + " "
+                + advertised.getPort() + " typ " + type + " raddr " + addressText(related.getAddress()) + " rport " + related.getPort());
     }
 
     /** Formats a numeric address for SDP without a local IPv6 scope identifier. / 로컬 IPv6 범위 식별자 없는 숫자 SDP 주소를 만든다.

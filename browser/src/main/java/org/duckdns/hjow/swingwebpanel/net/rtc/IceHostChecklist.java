@@ -26,10 +26,11 @@ final class IceHostChecklist {
         int addressWidth = local.getEndpoint().getAddress().getAddress().length;
         boolean hidden = false;
         List<IceCandidate> eligible = new ArrayList<IceCandidate>();
-        // 첫 컴포넌트에서 같은 주소군의 호스트 및 서버 반사 UDP 후보를 수집한다.
+        // 첫 컴포넌트에서 같은 주소군의 호스트, 서버 반사 및 릴레이 UDP 후보를 수집한다.
         for (IceCandidate candidate : remote) {
             boolean host = "host".equals(candidate.getType());
-            if (!"udp".equals(candidate.getTransport()) || (!host && !"srflx".equals(candidate.getType())) || candidate.getComponent() != 1) {
+            if (!"udp".equals(candidate.getTransport()) || (!host && !"srflx".equals(candidate.getType()) && !"relay".equals(candidate.getType()))
+                    || candidate.getComponent() != 1) {
                 continue;
             }
             InetSocketAddress endpoint = candidate.getEndpoint();
