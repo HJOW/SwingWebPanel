@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.util.Locale;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Checks PDF layer configuration, marked content and expression limits. / PDF 레이어 설정, 표시 콘텐츠와 식 한도를 확인한다. */
@@ -71,6 +72,88 @@ public final class PdfOptionalContentTest {
         reject("/OC /WithExpression BDC EMC", "[/Not 6 0 R 5 0 R]", "visibility expression operator");
         reject("/Artifact BMC", "[/Not 5 0 R]", "Unclosed PDF marked content");
         reject("EMC", "[/Not 5 0 R]", "marked content ends without a beginning");
+    }
+
+    /** Checks exclusive zoom upper bounds, matching language and repeated event rules. / 배율 상한의 제외, 언어 일치와 같은 이벤트의 여러 규칙을 확인한다.
+     * @throws Exception if rendering fails / 그리기에 실패했을 때
+     */
+    public void testViewUsageZoomAndLocale() throws Exception {
+        PdfFile file = PdfFile.open(usageFixture());
+        try {
+            PdfPageRenderer renderer = new PdfPageRenderer(file);
+            BufferedImage standard = renderer.render(0, 1, Locale.US, PdfOptionalContent.Event.VIEW);
+            pixel(standard, 5, 5, Color.RED, "inclusive Zoom minimum enables a default-off group");
+            pixel(standard, 15, 5, Color.RED, "explicit view use");
+            pixel(standard, 25, 5, Color.RED, "exact language match");
+            pixel(standard, 35, 5, Color.WHITE, "exact match excludes preferred partial match");
+            pixel(standard, 45, 5, Color.WHITE, "different language excluded");
+            pixel(standard, 55, 5, Color.WHITE, "second view rule contributes OFF");
+            BufferedImage enlarged = renderer.render(0, 2, Locale.CANADA, PdfOptionalContent.Event.VIEW);
+            pixel(enlarged, 10, 10, Color.WHITE, "exclusive Zoom maximum");
+            pixel(enlarged, 50, 10, Color.WHITE, "partial match without preference stays off");
+            pixel(enlarged, 70, 10, Color.RED, "preferred partial match applies if no exact match exists");
+            BufferedImage smaller = renderer.render(0, 0.5, Locale.KOREA, PdfOptionalContent.Event.VIEW);
+            pixel(smaller, 2, 2, Color.WHITE, "below Zoom minimum");
+            pixel(smaller, 22, 2, Color.RED, "PDF 2.0 UTF-8 language tag");
+        } finally {
+            file.close();
+        }
+    }
+
+    /** Checks temporary print and export usage changes and PDF text string encodings. / 임시 인쇄·내보내기 용도와 PDF 텍스트 문자열 인코딩을 확인한다.
+     * @throws Exception if rendering fails / 그리기에 실패했을 때
+     */
+    public void testOutputUsageAndStringEncoding() throws Exception {
+        PdfFile file = PdfFile.open(usageFixture());
+        try {
+            PdfPageRenderer renderer = new PdfPageRenderer(file);
+            BufferedImage printing = renderer.render(0, 1, Locale.US, PdfOptionalContent.Event.PRINT);
+            pixel(printing, 15, 5, Color.WHITE, "print overrides View ON");
+            pixel(printing, 25, 5, Color.RED, "view language persists without a print override");
+            BufferedImage export = renderer.render(0, 1, Locale.US, PdfOptionalContent.Event.EXPORT);
+            pixel(export, 15, 5, Color.WHITE, "export overrides View ON");
+            pixel(export, 55, 5, Color.RED, "export can turn a viewed-off group back on");
+            BufferedImage view = renderer.render(0, 1, Locale.US, PdfOptionalContent.Event.VIEW);
+            pixel(view, 15, 5, Color.RED, "output usage did not change the next view");
+            Check.equal("€•", PdfDocEncoding.text(new byte[] { (byte) 0xA0, (byte) 0x80 }), "PDFDocEncoding text");
+            Check.equal("한", PdfDocEncoding.text(new byte[] { (byte) 0xFE, (byte) 0xFF, (byte) 0xD5, 0x5C }), "UTF-16BE text");
+            Check.equal("한", PdfDocEncoding.text(new byte[] { (byte) 0xEF, (byte) 0xBB, (byte) 0xBF,
+                (byte) 0xED, (byte) 0x95, (byte) 0x9C }), "UTF-8 text");
+        } finally {
+            file.close();
+        }
+    }
+
+    /** Builds a PDF with viewing, printing and export usage recommendations. / 보기·인쇄·내보내기 용도 권장 설정이 있는 PDF를 만든다.
+     * @return completed usage PDF / 완성한 용도 시험 PDF
+     * @throws IOException if fixture encoding fails / 시험 문서 인코딩에 실패했을 때
+     */
+    private static byte[] usageFixture() throws IOException {
+        PdfFixture fixture = new PdfFixture();
+        int root = fixture.object(1, 0, "<< /Type /Catalog /Pages 2 0 R /OCProperties <<"
+                + " /OCGs [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R 10 0 R] /D << /OFF [5 0 R 6 0 R]"
+                + " /AS [<< /Event /View /Category [/Zoom] /OCGs [5 0 R 6 0 R 10 0 R] >>"
+                + " << /Event /View /Category [/View] /OCGs [6 0 R 10 0 R] >>"
+                + " << /Event /View /Category [/Language] /OCGs [7 0 R 8 0 R 9 0 R] >>"
+                + " << /Event /Print /Category [/Print] /OCGs [6 0 R 7 0 R] >>"
+                + " << /Event /Export /Category [/Export] /OCGs [6 0 R 10 0 R] >>] >> >> >>");
+        int pages = fixture.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 60 20] >>");
+        int page = fixture.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Properties <<"
+                + " /Z 5 0 R /V 6 0 R /En 7 0 R /Alt 8 0 R /Ko 9 0 R /Both 10 0 R >> >> >>");
+        int commands = fixture.streamObject(4, "", PdfPageContentTest.ascii("1 0 0 rg "
+                + "/OC /Z BDC 0 0 10 10 re f EMC /OC /V BDC 10 0 10 10 re f EMC "
+                + "/OC /En BDC 20 0 10 10 re f EMC /OC /Alt BDC 30 0 10 10 re f EMC "
+                + "/OC /Ko BDC 40 0 10 10 re f EMC /OC /Both BDC 50 0 10 10 re f EMC"));
+        int zoom = fixture.object(5, 0, "<< /Type /OCG /Name (Zoom) /Usage << /Zoom << /min 1 /max 2 >> >> >>");
+        int view = fixture.object(6, 0, "<< /Type /OCG /Name (View) /Usage << /View << /ViewState /ON >> "
+                + "/Print << /PrintState /OFF >> /Export << /ExportState /OFF >> >> >>");
+        int en = fixture.object(7, 0, "<< /Type /OCG /Name (English) /Usage << /Language << /Lang (en-US) >> >> >>");
+        int preferred = fixture.object(8, 0, "<< /Type /OCG /Name (Fallback) /Usage"
+                + " << /Language << /Lang <FEFF0065006E002D00470042> /Preferred /ON >> >> >>");
+        int ko = fixture.object(9, 0, "<< /Type /OCG /Name (Korean) /Usage << /Language << /Lang <EFBBBF6B6F2D4B52> >> >> >>");
+        int both = fixture.object(10, 0, "<< /Type /OCG /Name (Both) /Usage << /Zoom << /min .5 >> "
+                + "/View << /ViewState /OFF >> /Export << /ExportState /ON >> >> >>");
+        return PdfPageContentTest.complete(fixture, root, pages, page, commands, zoom, view, en, preferred, ko, both);
     }
 
     /** Builds a PDF with named layers, OCMDs and optional forms. / 이름 있는 레이어, OCMD와 선택 폼을 담은 PDF를 만든다.

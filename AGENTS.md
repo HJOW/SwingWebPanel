@@ -2394,13 +2394,13 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P61-04-d2. `PdfAesSecurity`에서 R5·R6의 검증 및 파일 키, Perms, AESV3를 구현한다. Adobe 확장과 PDF 2.0의 독립 문서로 사용자·소유자 암호와 권한 블록 변조를 확인한다.
   - [x] P61-04-e. Java 6에서 R2~R6 실제 문서와 64 MiB 힙의 제한·취소·오류 처리를 검증한다. 기준 규격 조항, 문서 검증 조건과 아직 실패하는 항목을 기록한다.
 - [ ] P61-05. 콘텐츠 스트림을 그린다.
-  - [ ] P61-05-a. 해석기, 그래픽 상태, 경로·클립, 기본 색 공간, 폼 XObject, 선택적 콘텐츠.
+  - [x] P61-05-a. 해석기, 그래픽 상태, 경로·클립, 기본 색 공간, 폼 XObject, 선택적 콘텐츠.
     - [x] P61-05-a1. `PdfPageRenderer`와 `PdfContent`에서 여러 콘텐츠 스트림의 연산자·피연산자를 순서대로 읽고, CropBox·Rotate·UserUnit에 맞춰 제한된 Java2D 출력 영역을 구성한다. 잘린 콘텐츠, 회전 크기와 출력 예산을 JRE 6에서 검증한다.
     - [x] P61-05-a2. `PdfGraphics`에서 CTM·저장/복원·경로·채우기·획·클립과 DeviceGray/RGB/CMYK·그래픽 상태 리소스의 기본값을 구현한다. 회전과 경로 규칙이 다른 쪽의 내부·경계 화소를 대조한다.
     - [x] P61-05-a3. `PdfGraphics`에서 Form XObject의 Matrix·BBox·Resources·그리기 상태와 참조 순환을 처리한다. 중첩 폼의 좌표·클립과 폼 종료 뒤의 상태를 검증한다.
-    - [ ] P61-05-a4. `PdfOptionalContent`에서 문서 설정과 OCG·OCMD·가시성 식을 해석하고 표시 콘텐츠 및 Form XObject 그리기에 적용한다. 숨긴 경로, 중첩 표시와 잘못된 순환을 검증한다.
+    - [x] P61-05-a4. `PdfOptionalContent`에서 문서 설정과 OCG·OCMD·가시성 식을 해석하고 표시 콘텐츠 및 Form XObject 그리기에 적용한다. 숨긴 경로, 중첩 표시와 잘못된 순환을 검증한다.
       - [x] P61-05-a4a. `PdfOptionalContent`의 기본 설정, Intent, OCG, OCMD 정책 및 VE를 `PdfGraphics`의 표시 구역과 폼에 연결한다. 하위 구역의 숨김, 보이지 않는 경로의 상태 효과, 오류·순환 및 폼 생략을 JRE 6에서 검증한다.
-      - [ ] P61-05-a4b. `PdfOptionalContent`에서 AS 용도 조건을 화면 배율과 로케일에 적용하고 출력 이벤트별 상태를 계산한다. 배율 양 끝, 언어 일치 우선순위, 복합 조건과 출력 상태를 검증한다.
+      - [x] P61-05-a4b. `PdfOptionalContent`에서 AS 용도 조건을 화면 배율과 로케일에 적용하고 출력 이벤트별 상태를 계산한다. 배율 양 끝, 언어 일치 우선순위, 복합 조건과 출력 상태를 검증한다.
   - [ ] P61-05-b. 색 공간 확장(Cal 계열, Lab, ICCBased의 대체, Indexed, Separation·DeviceN과 함수 유형 0·2·3·4), 패턴과 음영 1~7.
   - [ ] P61-05-c. 이미지와 인라인 이미지, 이미지 마스크·SMask, DCT(CMYK·YCCK·Decode 배열 포함), CCITTFax.
   - [ ] P61-05-d. JPX(JPEG 2000) 자체 디코더.

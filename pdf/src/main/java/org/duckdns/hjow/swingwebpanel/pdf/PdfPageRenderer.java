@@ -7,6 +7,7 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.util.Locale;
 
 /** Sets up a bounded Java2D page raster in PDF user space. / PDF 사용자 공간을 사용하는 제한된 Java2D 쪽 이미지를 구성한다. */
 final class PdfPageRenderer {
@@ -48,6 +49,18 @@ final class PdfPageRenderer {
      * @throws IOException if rendering fails or was cancelled / 그리기 실패 또는 중단 시
      */
     BufferedImage render(int pageIndex, double zoom) throws IOException {
+        return render(pageIndex, zoom, Locale.getDefault(), PdfOptionalContent.Event.VIEW);
+    }
+
+    /** Renders page content with usage rules for the specified display or output event. / 지정한 보기 또는 출력 이벤트의 용도 규칙으로 쪽 콘텐츠를 그린다.
+     * @param pageIndex zero-based page index / 0부터 시작하는 쪽 번호
+     * @param zoom output pixels per point / 포인트당 출력 화소 수
+     * @param locale viewer locale / 뷰어 로케일
+     * @param event view, print or export usage event / 보기·인쇄·내보내기 용도 이벤트
+     * @return opaque page image / 불투명 쪽 이미지
+     * @throws IOException if rendering fails or was cancelled / 그리기 실패 또는 중단 시
+     */
+    BufferedImage render(int pageIndex, final double zoom, final Locale locale, final PdfOptionalContent.Event event) throws IOException {
         return render(pageIndex, zoom, new Painter() {
             /** Reads the page drawing operators. / 쪽 그리기 연산자를 읽는다.
              * @param canvas page-space drawing target / 쪽 공간 그리기 대상
@@ -56,7 +69,7 @@ final class PdfPageRenderer {
              * @throws IOException if painting fails / 그리기 실패 시
              */
             public void paint(Graphics2D canvas, PdfContent content, PdfCatalog.Page page) throws IOException {
-                PdfOptionalContent optional = new PdfOptionalContent(file, catalog.entries().get("OCProperties"));
+                PdfOptionalContent optional = new PdfOptionalContent(file, catalog.entries().get("OCProperties"), zoom, locale, event);
                 PdfGraphics graphics = new PdfGraphics(file, canvas, content, page.resources, optional);
                 content.page(page.dictionary.get("Contents"), graphics);
                 graphics.finish();
