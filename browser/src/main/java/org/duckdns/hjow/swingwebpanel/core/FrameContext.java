@@ -395,9 +395,11 @@ final class FrameContext implements BrowsingContext {
             problem = "A page cannot be shown inside itself or inside one of its own frames.";
         }
         final FrameSet.Tree tree = owner.tree;
+        ContentSecurityPolicy initiatorPolicy = requester == null ? owner.presentation.contentSecurityPolicy()
+                : requester.getDocument().getContentSecurityPolicy();
         // 페이지를 강제로 새로 고쳤으면(refresh(true)) 그 페이지의 프레임 문서도 캐시를 우회한다.
         final NavigationRequest request = tree.session.frameRequest(tree.requestId, url, force || tree.force, cancel, this, post, flags.allowsScripts())
-                .withBlobUrlEntry(blob);
+                .withBlobUrlEntry(blob).withLocalPolicy(initiatorPolicy);
         if (UrlUtil.SCHEME_FILE.equals(UrlUtil.getScheme(url))) {
             // DOM의 실제 오리진으로 인가한다. 부모나 요청 문서에 설정한 base URL은 권한을 부여하지 않는다.
             Document initiator = requester == null ? owner.document : requester.getDocument();
@@ -410,9 +412,7 @@ final class FrameContext implements BrowsingContext {
             commitLater(gen, inheritLocalPolicies(PageSnapshot.loaded(FrameUrls.ABOUT_SRCDOC, srcdoc, "text/html", base, 200),
                     owner.presentation.contentSecurityPolicy()), request);
         } else if (kind == KIND_BLANK) {
-            ContentSecurityPolicy csp = requester == null ? owner.presentation.contentSecurityPolicy()
-                    : requester.getDocument().getContentSecurityPolicy();
-            commit(gen, inheritLocalPolicies(PageSnapshot.loaded(FrameUrls.ABOUT_BLANK, "", "text/html", base, 200), csp), request, null);
+            commit(gen, inheritLocalPolicies(PageSnapshot.loaded(FrameUrls.ABOUT_BLANK, "", "text/html", base, 200), initiatorPolicy), request, null);
         } else if (!tree.session.submitRead(new Runnable() {
             /** Reads the document on a loader thread. / 읽기 스레드에서 문서를 읽는다. */
             public void run() {

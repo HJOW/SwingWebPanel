@@ -302,7 +302,12 @@ final class FrameNavigator {
         if (choice.blocked != null) {
             session.setStatusMessage("Navigation blocked: " + choice.blocked);
         } else if (choice.top) {
-            session.navigateFromPage(href, false);
+            if (source == null) {
+                session.navigateFromPage(href, false);
+            } else {
+                org.duckdns.hjow.swingwebpanel.dom.Document initiator = source.getDocument();
+                session.navigateFromPage(href, false, initiator == null ? null : initiator.getContentSecurityPolicy());
+            }
         } else if (choice.frame != null) {
             PageScripts requester = source != null ? source.getScripts() : top == null ? null : top.scripts();
             choice.frame.scriptNavigate(href, false, requester);

@@ -228,6 +228,9 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             earlyHints.finish(response);
         }
         PageSnapshot loaded = withResponsePolicies(toSnapshot(url, response), response);
+        if (response.getBlobUrlEntry() != null) {
+            loaded = loaded.withContentSecurityPolicy(request.getLocalPolicy());
+        }
         // 리디렉션을 거치지 않은 응답만 폼 제출이 만든 페이지로 기억한다. 리디렉션 뒤의 페이지는 일반 GET 페이지이다.
         if (request.getPost() != null && response.getRedirects().isEmpty() && response.getFailureKind() == FailureKind.NONE) {
             loaded = loaded.withPost(request.getPost());

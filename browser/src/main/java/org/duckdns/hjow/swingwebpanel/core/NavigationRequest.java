@@ -5,6 +5,7 @@ import java.util.List;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 
 /**
@@ -135,6 +136,24 @@ public final class NavigationRequest {
 
     /** Object URL entry accepted before the previous document could be unloaded. / 이전 문서가 언로드되기 전에 받아들인 객체 URL 항목. */
     private BlobUrlStore.Entry blobUrlEntry;
+
+    /** Policy of the document that initiated a local URL navigation. / 로컬 URL 탐색을 시작한 문서의 정책. */
+    private ContentSecurityPolicy localPolicy;
+
+    /** Captures the initiating policy before the previous document can be unloaded.
+     * 이전 문서가 언로드되기 전에 시작 문서 정책을 복사한다.
+     * @param policy initiating policy or null / 시작 문서의 정책 또는 null
+     * @return this navigation request / 이 탐색 요청 */
+    NavigationRequest withLocalPolicy(ContentSecurityPolicy policy) {
+        localPolicy = policy;
+        return this;
+    }
+
+    /** Returns the policy to apply to a local response. / 로컬 응답에 적용할 정책을 반환한다.
+     * @return captured policy or null / 가져온 정책 또는 null */
+    ContentSecurityPolicy getLocalPolicy() {
+        return localPolicy;
+    }
 
     /**
      * Associates an entry before giving the request to a loader thread.

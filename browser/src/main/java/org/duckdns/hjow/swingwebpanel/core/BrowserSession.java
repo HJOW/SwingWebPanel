@@ -804,7 +804,8 @@ public final class BrowserSession implements FormSubmitSink {
         }
         synchronized (lock) {
             // 처음 빈 문서는 이력에 남지 않는다: 첫 이동이 그 항목을 대신한다.
-            startLocked(NavigationType.REPLACE, canonical(url.trim()), null, null, false, null, -1, request.getPost(), null);
+            startLocked(NavigationType.REPLACE, canonical(url.trim()), null, null, false, null, -1, request.getPost(), null,
+                    request.getInheritedPolicy());
         }
     }
 
@@ -1522,6 +1523,15 @@ public final class BrowserSession implements FormSubmitSink {
      * @param replace true to replace the current history entry / 현재 이력 항목을 바꾸려면 true
      */
     void navigateFromPage(String url, boolean replace) {
+        navigateFromPage(url, replace, current.getContentSecurityPolicy());
+    }
+
+    /** Starts a web navigation with the initiating document's policy for local responses.
+     * 로컬 응답에 적용할 시작 문서의 정책으로 웹 탐색을 시작한다.
+     * @param url absolute target address / 절대 대상 주소
+     * @param replace whether to replace the history entry / 이력 항목을 교체하는지 여부
+     * @param initiatorPolicy initiating document policy or null / 시작 문서의 정책 또는 null */
+    void navigateFromPage(String url, boolean replace, ContentSecurityPolicy initiatorPolicy) {
         if (disposed || url == null) {
             return;
         }
@@ -1535,7 +1545,8 @@ public final class BrowserSession implements FormSubmitSink {
                 return;
             }
             if (!startFragmentLocked(target, replace)) {
-                startLocked(replace ? NavigationType.REPLACE : NavigationType.NAVIGATE, target, null, null, false, null, -1);
+                startLocked(replace ? NavigationType.REPLACE : NavigationType.NAVIGATE, target, null, null, false, null, -1, null, null,
+                        initiatorPolicy);
             }
         }
     }
@@ -2254,6 +2265,23 @@ public final class BrowserSession implements FormSubmitSink {
      */
     private void startLocked(NavigationType type, String url, String content, String mime, boolean force, PageSnapshot restore,
             int targetIndex, PostData post, String downloadName) {
+        startLocked(type, url, content, mime, force, restore, targetIndex, post, downloadName, null);
+    }
+
+    /** Queues a navigation with an optional policy for a captured local response.
+     * 캡처한 로컬 응답에 적용할 선택 정책을 포함해 탐색을 예약한다.
+     * @param type kind of navigation / 탐색의 종류
+     * @param url target URL / 대상 URL
+     * @param content inline content or null / 인라인 원문 또는 null
+     * @param mime inline MIME or null / 인라인 MIME 또는 null
+     * @param force true to bypass the cache / 캐시를 우회하면 true
+     * @param restore stored snapshot or null / 저장 원문 또는 null
+     * @param targetIndex history position or -1 / 이력 위치 또는 -1
+     * @param post form body or null / 폼 본문 또는 null
+     * @param downloadName suggested filename or null / 제안한 파일 이름 또는 null
+     * @param initiatorPolicy web initiator's policy or null / 웹 시작 문서의 정책 또는 null */
+    private void startLocked(NavigationType type, String url, String content, String mime, boolean force, PageSnapshot restore,
+            int targetIndex, PostData post, String downloadName, ContentSecurityPolicy initiatorPolicy) {
         String target = url;
 
         String text = content;
@@ -2276,8 +2304,9 @@ public final class BrowserSession implements FormSubmitSink {
         }
         NavigationController.Ticket ticket = nav.begin();
         navigationCount++;
+        ContentSecurityPolicy localPolicy = blob == null ? null : restore == null ? initiatorPolicy : restore.getContentSecurityPolicy();
         final NavigationRequest request = new NavigationRequest(ticket.id, type, target, text, textMime, force, restore, targetIndex,
-                userAgent, headers.copy(), javascriptEnabled, ticket.token, sink, post, downloadName).withBlobUrlEntry(blob);
+                userAgent, headers.copy(), javascriptEnabled, ticket.token, sink, post, downloadName).withBlobUrlEntry(blob).withLocalPolicy(localPolicy);
         updateStatus("Loading " + target, 0);
         boolean queued = nav.submit(new Runnable() {
             /**

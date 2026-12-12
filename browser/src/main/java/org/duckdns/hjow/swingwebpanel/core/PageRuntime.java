@@ -20,6 +20,7 @@ import org.duckdns.hjow.swingwebpanel.css.CssEngine;
 import org.duckdns.hjow.swingwebpanel.css.cascade.StyleResolver;
 import org.duckdns.hjow.swingwebpanel.js.ModuleRequest;
 import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
+import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
 import org.duckdns.hjow.swingwebpanel.js.host.CorsImageRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.ImageRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
@@ -559,7 +560,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         }
         // 다른 창의 Location을 쓰는 경우에도 파일 권한은 호출한 문서에서 얻는다.
         if (UrlUtil.SCHEME_FILE.equals(UrlUtil.getScheme(url))) {
-            org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext entry = PageScripts.entryContext();
+            BrowsingContext entry = PageScripts.entryContext();
             source = entry == null ? pageUrl : entry.getOriginUrl();
         }
         if (!NavigationPolicy.allowed(source, url)) {
@@ -602,7 +603,9 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
             }
             scripts.getDocument().setUrl(canonical);
         }
-        session.navigateFromPage(url, replace);
+        BrowsingContext entry = PageScripts.entryContext();
+        Document initiator = entry == null ? scripts.getDocument() : entry.getDocument();
+        session.navigateFromPage(url, replace, initiator == null ? null : initiator.getContentSecurityPolicy());
     }
 
     /**

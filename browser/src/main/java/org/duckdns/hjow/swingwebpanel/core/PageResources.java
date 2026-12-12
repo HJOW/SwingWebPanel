@@ -687,6 +687,9 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
                         throw new IOException("Object response cannot be rendered as a document");
                     }
                     PageSnapshot source = NetworkPageLoader.objectDocument(url, response, mime);
+                    if (response.getBlobUrlEntry() != null) {
+                        source = source.withContentSecurityPolicy(context.contentSecurityPolicy);
+                    }
                     if (!"about:blank".equals(source.getUrl()) && context.crossOriginPolicy.getEmbedder() != CrossOriginPolicy.Embedder.UNSAFE_NONE
                             && source.getCrossOriginPolicy().getEmbedder() == CrossOriginPolicy.Embedder.UNSAFE_NONE) {
                         throw new IOException("Object document does not meet the parent's embedder policy");

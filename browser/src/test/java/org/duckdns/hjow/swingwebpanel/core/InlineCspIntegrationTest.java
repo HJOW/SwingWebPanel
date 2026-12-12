@@ -242,4 +242,52 @@ public final class InlineCspIntegrationTest {
             server.stop();
         }
     }
+
+    /** Verifies policy inheritance when the page loads blob documents in frame and object contexts.
+     * 페이지가 프레임과 object 문맥에 blob 문서를 읽을 때 정책 상속을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBlobFrameAndObjectInheritInitiatingPolicy() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(360, 180);
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><iframe id='frame'></iframe><object id='object'></object>"
+                    + "<script nonce='Allowed'>function uri(key){var html=\"<script>sessionStorage.localDenied='ran';<\\/script>"
+                    + "<script nonce='Allowed'>sessionStorage[\"+JSON.stringify(key)+\"]=String(!sessionStorage.localDenied);<\\/script>\";"
+                    + "return URL.createObjectURL(new Blob([html],{type:'text/html'}));}"
+                    + "window.onload=function(){document.getElementById('frame').src=uri('blobFrame');"
+                    + "document.getElementById('object').data=uri('blobObject');};</script>")
+                    .header("Content-Security-Policy", "script-src 'nonce-Allowed'"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitStored(panel, "blobFrame", "true");
+            FrameTestSupport.awaitStored(panel, "blobObject", "true");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Uses the navigating document's CSP even when a different same-origin document created the blob URL.
+     * 같은 오리진의 다른 문서가 blob URL을 만들었을 때도 탐색 시작 문서의 CSP를 사용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testTopLevelBlobUsesInitiatorRatherThanCreatorPolicy() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(360, 180);
+        try {
+            server.routeFixed("/creator", TestHttpServer.Response.html("<script nonce='Creator'>var html="
+                    + "\"<script nonce='Creator'>sessionStorage.blobCreator='ran';<\\/script>"
+                    + "<script nonce='Initiator'>sessionStorage.blobInitiator=String(!sessionStorage.blobCreator);<\\/script>\";"
+                    + "window.createdUrl=URL.createObjectURL(new Blob([html],{type:'text/html'}));</script>")
+                    .header("Content-Security-Policy", "script-src 'nonce-Creator'"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><iframe id='creator' src='/creator'></iframe>"
+                    + "<script nonce='Initiator'>window.onload=function(){location.href=document.getElementById('creator').contentWindow.createdUrl;};</script>")
+                    .header("Content-Security-Policy", "script-src 'nonce-Initiator'"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitStored(panel, "blobInitiator", "true");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
 }
