@@ -386,7 +386,7 @@ public final class PageScripts {
     private final Map<ModuleRequest, ScriptText> moduleTexts = new HashMap<ModuleRequest, ScriptText>();
 
     /** Fetch options of the scripts that can later initiate module imports. / 나중에 모듈 가져오기를 시작할 스크립트의 가져오기 설정. */
-    private final Map<String, ModuleFetchOptions> modulePreparations = new HashMap<String, ModuleFetchOptions>();
+    private final Map<String, ModuleFetchOptions> scriptPreparations = new HashMap<String, ModuleFetchOptions>();
 
     /** Options for static fetches while the current module graph is linked. / 현재 모듈 그래프를 연결할 때 정적 가져오기에 쓰는 설정. */
     private ModuleFetchOptions staticModuleOptions;
@@ -397,6 +397,8 @@ public final class PageScripts {
      * 지금까지의 인라인 모듈 스크립트 수. 각각이 자기 키를 가진 별개의 모듈이다.
      */
     private int inlineModules;
+    /** Counter for distinct classic scripts with possibly identical diagnostic names. / 같은 진단 이름을 가진 일반 스크립트를 구분하는 번호. */
+    private long classicSources;
 
     /**
      * The nesting depth of script executions and tasks of the page (guarded by the page lock): the microtask checkpoint belongs to the
@@ -2014,10 +2016,10 @@ public final class PageScripts {
         }
         if (module) {
             Pending pending = new Pending(script, null, text, true);
-            pending.inlineModuleOptions = inlineModuleOptions(script, true);
+            pending.inlineModuleOptions = inlineFetchOptions(script, true);
             deferred.add(pending);
         } else {
-            execute(script, text, scriptName(script), null, control);
+            executeClassic(script, text, scriptName(script), document.getBaseUri(), inlineFetchOptions(script, true), control);
         }
     }
 
@@ -2146,7 +2148,8 @@ public final class PageScripts {
                 moduleBases.put(p.url, fetched.getUrl());
                 moduleTexts.put(new ModuleRequest(p.url), fetched);
             }
-            boolean ok = execute(p.element, fetched.getText(), p.url, p.load.moduleOptions, control);
+            boolean ok = p.module ? execute(p.element, fetched.getText(), p.url, p.load.fetchOptions, control, p.url)
+                    : executeClassic(p.element, fetched.getText(), p.url, fetched.getUrl(), p.load.fetchOptions, control);
             if (scripting()) {
                 // 모듈 그래프를 가져오거나 파싱하지 못했으면 load 가 아니라 error 이다. 평가 중의 오류는 보고만 하고 load 를 보낸다.
                 fireScriptEvent(p.element, ok ? "load" : "error");
@@ -2324,16 +2327,21 @@ public final class PageScripts {
         }
         flags.setAlreadyStarted(true);
         if (inlineScriptAllowed(script, text, false)) {
-            executeInline(script, text, module ? inlineModuleOptions(script, false) : null, null);
+            ModuleFetchOptions options = inlineFetchOptions(script, false);
+            if (module) {
+                executeInlineModule(script, text, options, null);
+            } else {
+                executeClassic(script, text, scriptName(script), document.getBaseUri(), options, null);
+            }
         }
     }
 
-    /** Captures the inline module request settings before another script can modify the element or policy.
-     * 다른 스크립트가 요소나 정책을 바꾸기 전에 인라인 모듈의 요청 설정을 확보한다.
-     * @param script module script element / 모듈 script 요소
+    /** Captures an inline script's fetch settings before another script can modify the element or policy.
+     * 다른 스크립트가 요소나 정책을 바꾸기 전에 인라인 스크립트의 가져오기 설정을 확보한다.
+     * @param script script element / script 요소
      * @param parserInserted whether prepared by the parser / 파서가 준비했는지 여부
      * @return captured module settings / 확보한 모듈 설정 */
-    private ModuleFetchOptions inlineModuleOptions(Element script, boolean parserInserted) {
+    private ModuleFetchOptions inlineFetchOptions(Element script, boolean parserInserted) {
         ModuleScriptSource.Credentials credentials = "use-credentials".equals(OriginPolicy.corsSettings(script.getAttribute("crossorigin")))
                 ? ModuleScriptSource.Credentials.INCLUDE : ModuleScriptSource.Credentials.SAME_ORIGIN;
         return new ModuleFetchOptions(credentials, ParserNodeData.cspNonce(script), parserInserted, document.getContentSecurityPolicy(),
@@ -2353,28 +2361,41 @@ public final class PageScripts {
     }
 
     /**
-     * Executes the text of an inline script. An inline module is a module of its own, with a key of its own and the document base URL
+     * Executes an inline module with its own key and the document base URL
      * as the base of its imports.
      * <p>
      * 인라인 스크립트의 텍스트를 실행한다. 인라인 모듈은 자기 키를 가진 별개의 모듈이며 import 의 기준은 문서 기준 URL이다.
      *
      * @param script  the element / 요소
      * @param text    the script text / 스크립트 텍스트
-     * @param options module settings or null for a classic script / 모듈 설정. 일반 스크립트이면 null
+     * @param options module settings / 모듈 설정
      * @param control the parser control or null / 파서 제어 또는 null
      * @return false if the module graph could not be loaded / 모듈 그래프를 불러올 수 없었으면 false
      */
-    private boolean executeInline(Element script, String text, ModuleFetchOptions options, ParserControl control) {
-        if (options == null) {
-            return execute(script, text, scriptName(script), null, control);
-        }
+    private boolean executeInlineModule(Element script, String text, ModuleFetchOptions options, ParserControl control) {
         String key = document.getUrl() + "#inline-module-" + (++inlineModules);
         moduleBases.put(key, document.getBaseUri());
-        boolean ok = execute(script, text, key, options, control);
+        boolean ok = execute(script, text, key, options, control, key);
         if (!ok && scripting()) {
             fireScriptEvent(script, "error");
         }
         return ok;
+    }
+
+    /** Runs a classic script with a distinct source record for the callbacks it creates.
+     * 일반 스크립트가 만든 콜백에서 서로 다른 원문 레코드를 사용할 수 있게 실행한다.
+     * @param script script element / script 요소
+     * @param code script text / 스크립트 원문
+     * @param name diagnostic source name / 진단용 소스 이름
+     * @param base base address of relative imports / 상대 가져오기에 사용하는 기준 주소
+     * @param options prepared fetch settings / 준비한 가져오기 설정
+     * @param control parser control or null / 파서 제어 또는 null
+     * @return script execution result / 스크립트 실행 결과 */
+    private boolean executeClassic(Element script, String code, String name, String base, ModuleFetchOptions options, ParserControl control) {
+        String key = name + "#classic-" + (++classicSources);
+        moduleBases.put(key, base);
+        scriptPreparations.put(key, options);
+        return execute(script, code, name, null, control, key);
     }
 
     /**
@@ -2403,10 +2424,11 @@ public final class PageScripts {
      * @param name    the name for messages (the URL for modules) / 메시지용 이름(모듈이면 URL)
      * @param options module settings or null for a classic script / 모듈 설정. 일반 스크립트이면 null
      * @param control the parser control or null / 파서 제어 또는 null
+     * @param sourceKey script reference key used by later imports / 후속 가져오기에서 쓰는 스크립트 참조 키
      * @return false if a module graph could not be fetched or parsed (nothing ran), true otherwise (also when the script threw) / 모듈 그래프를
      *         가져오거나 파싱하지 못해 아무것도 실행되지 않았으면 false, 그 밖에는(스크립트가 예외를 던져도) true
      */
-    private boolean execute(Element script, String code, String name, ModuleFetchOptions options, ParserControl control) {
+    private boolean execute(Element script, String code, String name, ModuleFetchOptions options, ParserControl control, String sourceKey) {
         boolean ok = true;
         boolean module = options != null;
         String src = script.getAttribute("src");
@@ -2458,7 +2480,7 @@ public final class PageScripts {
                         });
                     }
                 } else {
-                    realm.evaluateScript(code, name);
+                    realm.getInterpreter().evaluateScript(code, name, sourceKey);
                 }
             } catch (JsException e) {
                 reportError(e);
@@ -2509,15 +2531,15 @@ public final class PageScripts {
     private ModuleGraph loadStaticModuleGraph(String name, String code, ModuleFetchOptions options) {
         ModuleFetchOptions previous = staticModuleOptions;
         staticModuleOptions = options;
-        ModuleFetchOptions existing = modulePreparations.get(name);
+        ModuleFetchOptions existing = scriptPreparations.get(name);
         if (existing == null) {
-            modulePreparations.put(name, options);
+            scriptPreparations.put(name, options);
         }
         try {
             return realm.loadModule(name, code);
         } catch (JsException failure) {
             if (existing == null) {
-                modulePreparations.remove(name);
+                scriptPreparations.remove(name);
             }
             throw failure;
         } finally {
@@ -2565,7 +2587,7 @@ public final class PageScripts {
             if (!request.isJson()) {
                 moduleBases.put(key, result.getUrl());
                 if (options != null) {
-                    modulePreparations.put(key, options.withReferrerPolicy(result.getReferrerPolicy()));
+                    scriptPreparations.put(key, options.withReferrerPolicy(result.getReferrerPolicy()));
                 }
             }
             moduleTexts.put(request, result);
@@ -2589,7 +2611,7 @@ public final class PageScripts {
         DynamicModuleLoader(String caller) {
             this.caller = caller;
             base = moduleBase(caller);
-            ModuleFetchOptions prepared = modulePreparations.get(caller);
+            ModuleFetchOptions prepared = scriptPreparations.get(caller);
             ContentSecurityPolicy policy = document.getContentSecurityPolicy();
             options = prepared == null ? new ModuleFetchOptions(ModuleScriptSource.Credentials.SAME_ORIGIN, null, false, policy, "")
                     : prepared.withPolicy(policy);
@@ -2785,7 +2807,7 @@ public final class PageScripts {
         if (p.url != null) {
             runFetched(p, control);
         } else {
-            executeInline(p.element, p.text, p.inlineModuleOptions, control);
+            executeInlineModule(p.element, p.text, p.inlineModuleOptions, control);
         }
     }
 

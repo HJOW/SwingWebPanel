@@ -68,8 +68,8 @@ final class ScriptLoads {
          */
         boolean module;
 
-        /** Settings of a prepared module or null for other loads. / 준비한 모듈의 설정. 다른 로드는 null. */
-        ModuleFetchOptions moduleOptions;
+        /** Fetch settings retained by the prepared document script. / 준비한 문서 스크립트가 보관한 가져오기 설정. */
+        ModuleFetchOptions fetchOptions;
 
         /**
          * The loads of other script elements that asked for the same module while this one was in flight; they get this load's result.
@@ -181,9 +181,9 @@ final class ScriptLoads {
         final ScriptSource.WithElementMetadata elementSource = source instanceof ScriptSource.WithElementMetadata
                 ? (ScriptSource.WithElementMetadata) source : null;
         final ContentSecurityPolicy policy = elementSource == null ? null : elementSource.currentScriptPolicy();
-        final ModuleFetchOptions options = module ? new ModuleFetchOptions(credentials ? ModuleScriptSource.Credentials.INCLUDE
-                : ModuleScriptSource.Credentials.SAME_ORIGIN, nonce, parserInserted, policy, referrerPolicy) : null;
-        load.moduleOptions = options;
+        final ModuleFetchOptions options = new ModuleFetchOptions(credentials ? ModuleScriptSource.Credentials.INCLUDE
+                : ModuleScriptSource.Credentials.SAME_ORIGIN, nonce, parserInserted, policy, referrerPolicy);
+        load.fetchOptions = options;
         if (source == null) {
             complete(load, null, new IOException("scripts cannot be loaded"));
             return load;
@@ -251,11 +251,11 @@ final class ScriptLoads {
                         return;
                     }
                     // 마크업 공급자가 있으면 무결성과 CSP 조건을 함께 전달한다.
-                    if (options != null && source instanceof ModuleScriptSource.WithFetchOptions) {
+                    if (load.module && source instanceof ModuleScriptSource.WithFetchOptions) {
                         complete(load, ((ModuleScriptSource.WithFetchOptions) source).fetchModule(new ModuleRequest(load.url), options, integrity, null),
                                 null);
                     } else if (elementSource != null) {
-                        complete(load, elementSource.fetchElementScript(load.url, load.module, cors, integrity, nonce, parserInserted, policy), null);
+                        complete(load, elementSource.fetchElementScript(load.url, load.module, cors, integrity, options), null);
                     } else if (required.hasMetadata()) {
                         if (load.module && source instanceof ModuleScriptSource.WithEntryIntegrity) {
                             complete(load, ((ModuleScriptSource.WithEntryIntegrity) source)

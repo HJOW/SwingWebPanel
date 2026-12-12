@@ -3,7 +3,7 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.ReferrerPolicy;
 
-/** The document's fetch settings captured when a module script is prepared. / 모듈 스크립트를 준비할 때 확보한 문서의 가져오기 설정. */
+/** Module fetch settings captured when the document prepares a script. / 문서가 스크립트를 준비할 때 확보한 모듈 가져오기 설정. */
 public final class ModuleFetchOptions {
     /** Credentials mode for the module request. / 모듈 요청의 자격 증명 모드. */
     private final ModuleScriptSource.Credentials credentials;

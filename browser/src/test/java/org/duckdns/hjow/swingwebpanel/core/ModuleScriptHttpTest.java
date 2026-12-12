@@ -25,6 +25,48 @@ public class ModuleScriptHttpTest {
     public ModuleScriptHttpTest() {
     }
 
+    /** Distinguishes classic scripts with the same diagnostic label and uses a redirected classic script's base.
+     * 진단용 이름이 같은 일반 스크립트를 구분하고 리디렉션한 일반 스크립트의 기준 주소를 사용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testClassicScriptCallbacksKeepDistinctImportSettings() throws Exception {
+        TestHttpServer page = new TestHttpServer();
+        TestHttpServer other = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            page.start();
+            other.start();
+            other.routeFixed("/timer.js", TestHttpServer.Response.ok("text/javascript", "export let value=11;")
+                    .header("Access-Control-Allow-Origin", page.url("")).header("Access-Control-Allow-Credentials", "true"));
+            other.routeFixed("/event.js", TestHttpServer.Response.ok("text/javascript", "export let value=12;")
+                    .header("Access-Control-Allow-Origin", "*"));
+            page.routeFixed("/classic", TestHttpServer.Response.redirect(302, "/moved/classic.js"));
+            page.routeFixed("/moved/classic.js", TestHttpServer.Response.ok("text/javascript",
+                    "window.addEventListener('load',function(){import('./relative.js').then(function(m){sessionStorage.relativeImport=m.value;});});"));
+            page.routeFixed("/moved/relative.js", TestHttpServer.Response.ok("text/javascript", "export let value=13;"));
+            page.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><head>"
+                    + "<script nonce='Allow' crossorigin='use-credentials' referrerpolicy='origin'>setTimeout(function(){import('"
+                    + other.url("/timer.js") + "').then(function(m){sessionStorage.classicTimer=m.value;});},0);</script>"
+                    + "<script nonce='Allow' referrerpolicy='no-referrer'>document.addEventListener('runimport',function(){import('"
+                    + other.url("/event.js") + "').then(function(m){sessionStorage.classicEvent=m.value;});});</script>"
+                    + "<script nonce='Allow' src='/classic'></script>"
+                    + "<script nonce='Allow'>window.addEventListener('load',function(){document.dispatchEvent(new Event('runimport'));});</script>")
+                    .header("Content-Security-Policy", "script-src 'nonce-Allow'").header("Set-Cookie", "sid=classic; Path=/"));
+            panel.setPage(page.url("/page"));
+            awaitValue(panel, "classicTimer", "11");
+            awaitValue(panel, "classicEvent", "12");
+            awaitValue(panel, "relativeImport", "13");
+            Check.equal("sid=classic", other.last("/timer.js").header("Cookie"), "first inline script's timer retains include");
+            Check.equal(page.url("/"), other.last("/timer.js").header("Referer"), "first inline script retains origin policy");
+            Check.isNull(other.last("/event.js").header("Cookie"), "second inline script does not include cross-origin credentials");
+            Check.isNull(other.last("/event.js").header("Referer"), "second inline script retains no-referrer");
+            Check.equal(page.url("/moved/classic.js"), page.last("/moved/relative.js").header("Referer"), "relative import uses the external final address");
+        } finally {
+            panel.dispose();
+            page.stop();
+            other.stop();
+        }
+    }
+
     /** Snapshots a timer's dynamic import before a later meta is installed while retaining the module's fetch options.
      * 타이머의 동적 가져오기를 이후 meta 설치 전에 확보하면서 모듈의 가져오기 설정을 유지한다.
      * @throws Exception on failure / 실패 시 */

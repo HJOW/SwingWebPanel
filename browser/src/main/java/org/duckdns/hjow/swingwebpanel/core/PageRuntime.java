@@ -1514,7 +1514,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on request failure / 요청 실패 시
      */
     public ScriptText fetchScript(String url) throws IOException {
-        return fetchClassicScript(url, getEmbedderPolicy(), null, "", true, null, true, currentScriptPolicy());
+        return fetchClassicScript(url, getEmbedderPolicy(), null, "", true, null, true, currentScriptPolicy(), null);
     }
 
     /** Fetches a document's classic script with explicit CORS. / 명시적인 CORS로 문서의 일반 스크립트를 가져온다.
@@ -1523,7 +1523,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return classic script source and response policy / 일반 스크립트 원문과 응답 정책
      * @throws IOException if refused or fetching fails / 거부하거나 가져오지 못하면 */
     public ScriptText fetchScriptWithCors(String url, String cors) throws IOException {
-        return fetchClassicScript(url, getEmbedderPolicy(), cors, "", true, null, true, currentScriptPolicy());
+        return fetchClassicScript(url, getEmbedderPolicy(), cors, "", true, null, true, currentScriptPolicy(), null);
     }
 
     /** Fetches a document's classic script with the declared integrity. / 선언 무결성과 함께 문서의 일반 스크립트를 가져온다.
@@ -1533,7 +1533,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return verified script and response metadata / 검증한 스크립트와 응답 메타데이터
      * @throws IOException if the request or verification fails / 요청이나 검증에 실패하면 */
     public ScriptText fetchClassicWithIntegrity(String url, String cors, String integrity) throws IOException {
-        return fetchClassicScript(url, getEmbedderPolicy(), cors, integrity, true, null, true, currentScriptPolicy());
+        return fetchClassicScript(url, getEmbedderPolicy(), cors, integrity, true, null, true, currentScriptPolicy(), null);
     }
 
     /** Applies the author element's CSP and SRI metadata to the external script fetch.
@@ -1542,18 +1542,15 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @param module whether the script is a module / 모듈 스크립트 여부
      * @param cors CORS setting or null / CORS 설정 또는 null
      * @param integrity declared integrity / 선언 무결성
-     * @param nonce CSP nonce or null / CSP nonce 또는 null
-     * @param parserInserted true for parser insertion / 파서 삽입이면 true
-     * @param sourcePolicy the captured document source policy / 확보한 문서 소스 정책
+     * @param options the captured script settings / 확보한 스크립트 설정
      * @return verified script and its response metadata / 검증한 스크립트와 응답 메타데이터
      * @throws IOException if the fetch or a policy check fails / 가져오기나 정책 검사에 실패하면 */
-    public ScriptText fetchElementScript(String url, boolean module, String cors, String integrity, String nonce, boolean parserInserted,
-            ContentSecurityPolicy sourcePolicy) throws IOException {
+    public ScriptText fetchElementScript(String url, boolean module, String cors, String integrity, ModuleFetchOptions options) throws IOException {
         if (module) {
-            Credentials credentials = "use-credentials".equals(cors) ? Credentials.INCLUDE : Credentials.SAME_ORIGIN;
-            return fetchModule(new ModuleRequest(url), credentials, false, integrity, nonce, parserInserted, sourcePolicy);
+            return fetchModule(new ModuleRequest(url), options, integrity, null);
         }
-        return fetchClassicScript(url, getEmbedderPolicy(), cors, integrity, true, nonce, parserInserted, sourcePolicy);
+        return fetchClassicScript(url, getEmbedderPolicy(), cors, integrity, true, options.getNonce(), options.isParserInserted(), options.getPolicy(),
+                options.getReferrerPolicy());
     }
 
     /** Captures the document's active source policy for a script submission. / 스크립트를 제출할 때 활성 문서 소스 정책을 확보한다.
@@ -1573,7 +1570,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on request failure / 요청 실패 시
      */
     public ScriptText fetchScript(String url, CrossOriginPolicy.Embedder policy) throws IOException {
-        return fetchClassicScript(url, policy, null, "", false, null, false, null);
+        return fetchClassicScript(url, policy, null, "", false, null, false, null, null);
     }
 
     /** Fetches a classic script and consumes matching document preloads when allowed. / 일반 스크립트를 가져오고 허용되면 일치하는 문서 선행 응답을 소비한다.
@@ -1585,10 +1582,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @param nonce CSP nonce or null / CSP nonce 또는 null
      * @param parserInserted true for parser insertion / 파서 삽입이면 true
      * @param sourcePolicy content policy captured at submission / 제출할 때 확보한 콘텐츠 정책
+     * @param referrerPolicy selected referrer policy or null / 선택한 참조 정책 또는 null
      * @return classic script and response metadata / 일반 스크립트와 응답 정보
      * @throws IOException on cancellation, network or policy failure / 취소·네트워크·정책 실패 시 */
     private ScriptText fetchClassicScript(String url, CrossOriginPolicy.Embedder policy, String cors, String integrity,
-            boolean documentRequest, String nonce, boolean parserInserted, ContentSecurityPolicy sourcePolicy) throws IOException {
+            boolean documentRequest, String nonce, boolean parserInserted, ContentSecurityPolicy sourcePolicy, String referrerPolicy) throws IOException {
         resources.throwIfCancelled();
         Origin initiator = Origin.of(pageUrl);
         boolean credentials = "use-credentials".equals(cors);
@@ -1596,6 +1594,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 .setCookies(cookies).setCancelToken(resources).setReferrer(pageUrl).setInitiator(initiator)
                 .setBlobUrlScope(blobUrls)
                 .setEmbedderPolicy(policy)
+                .setReferrerPolicy(referrerPolicy)
                 .setPurpose(cors == null ? RequestPurpose.SCRIPT : RequestPurpose.SCRIPT_CORS)
                 .setSameOriginCredentialsOnly(cors != null && !credentials)
                 .setIntegrity(integrity)
