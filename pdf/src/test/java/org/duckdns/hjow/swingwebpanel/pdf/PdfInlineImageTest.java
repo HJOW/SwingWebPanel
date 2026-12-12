@@ -1,0 +1,109 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/** Checks inline PDF image parsing and its binary boundaries in content streams. / 인라인 PDF 이미지 해석과 콘텐츠 스트림에서의 바이너리 경계를 확인한다. */
+public final class PdfInlineImageTest {
+
+    /** Creates the inline image tests. / 인라인 이미지 시험을 만든다. */
+    public PdfInlineImageTest() {
+    }
+
+    /** Checks that bytes resembling an EI token remain image data and subsequent operators execute. / EI 토큰처럼 보이는 바이트가 이미지에 들어가고 뒤 연산자가 이어서 실행되는지 확인한다.
+     * @throws IOException on image rendering errors / 이미지 그리기 오류 시
+     */
+    public void testBinarySamplesWithEmbeddedEndToken() throws IOException {
+        BufferedImage image = PdfMeshTest.render(document(fixture()), 1);
+        PdfMeshTest.pixel(image, 3, 5, new Color(32, 32, 32), "first space is data after the single ID separator");
+        PdfMeshTest.pixel(image, 7, 5, new Color(69, 69, 69), "embedded E is a gray sample");
+        PdfMeshTest.pixel(image, 11, 5, new Color(73, 73, 73), "embedded I is a gray sample");
+        PdfMeshTest.pixel(image, 15, 5, new Color(32, 32, 32), "final sample space is part of the raster");
+        PdfMeshTest.pixel(image, 22, 5, Color.BLUE, "operator following the actual terminator was processed");
+    }
+
+    /** Checks recognized colour-space abbreviations and current resources for inline images. / 인라인 이미지 색 공간 약어와 현재 리소스 해석을 확인한다.
+     * @throws IOException on image rendering errors / 이미지 그리기 오류 시
+     */
+    public void testInlineIndexedDictionaryAndResourceName() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(PdfPageContentTest.ascii("q 8 0 0 8 2 2 cm BI /W 2 /H 1 /BPC 2 /CS [/I /RGB 2 <ff000000ff000000ff>] ID "));
+        out.write(0x6F);
+        out.write(PdfPageContentTest.ascii(" EI Q q 8 0 0 8 14 2 cm BI /W 2 /H 1 /BPC 2 /CS /Named /D [2 0] ID "));
+        out.write(0x3F);
+        out.write(PdfPageContentTest.ascii(" EI Q"));
+        BufferedImage image = PdfMeshTest.render(document(out.toByteArray()), 1);
+        PdfMeshTest.pixel(image, 4, 5, Color.GREEN, "abbreviated Indexed with RGB base");
+        PdfMeshTest.pixel(image, 8, 5, Color.BLUE, "default Decode preserves index two");
+        PdfMeshTest.pixel(image, 16, 5, Color.BLUE, "named current scope palette with Decode inverted");
+        PdfMeshTest.pixel(image, 20, 5, Color.RED, "named current scope palette at reversed endpoint");
+    }
+
+    /** Checks single CR versus CRLF separators without consuming a legitimate LF sample. / 실제 LF 샘플을 버리지 않도록 단일 CR과 CRLF 구분을 확인한다.
+     * @throws IOException on image rendering errors / 이미지 그리기 오류 시
+     */
+    public void testLineSeparatorBeforeSamples() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(PdfPageContentTest.ascii("q 8 0 0 8 2 2 cm BI /W 1 /H 1 /BPC 8 /CS /G ID\r\n"));
+        out.write(200);
+        out.write(PdfPageContentTest.ascii("\nEI Q q 8 0 0 8 14 2 cm BI /W 1 /H 1 /BPC 8 /CS /G ID\r\n EI Q"));
+        BufferedImage image = PdfMeshTest.render(document(out.toByteArray()), 1);
+        PdfMeshTest.pixel(image, 5, 5, new Color(200, 200, 200), "CRLF compatibility separator");
+        PdfMeshTest.pixel(image, 17, 5, new Color(10, 10, 10), "LF remains sample when CR was sufficient");
+    }
+
+    /** Rejects incomplete dictionary data or an EI token outside an inline image. / 불완전 사전 데이터나 인라인 이미지 밖의 EI 토큰을 거부한다.
+     * @throws IOException on unexpected I/O errors / 예상 밖 입출력 오류 시
+     */
+    public void testRejectsMalformedInlineSyntax() throws IOException {
+        String image = "BI /W 2 /H 1 /BPC 8 /CS /G ID";
+        reject(image + "<> EI", "white space after PDF inline image ID");
+        reject(image + " X EI", "EI after PDF inline image data");
+        reject(image + " XY EIx", "EI after PDF inline image data");
+        reject("BI /W 1 BI", "name or ID");
+        reject("1 " + image + " XY EI", "operands before PDF inline image BI");
+        reject("EI", "Unexpected PDF inline image delimiter");
+    }
+
+    /** Creates content with an exact embedded EI-like byte sequence. / EI와 같은 정확한 바이트 시퀀스를 포함한 콘텐츠를 만든다.
+     * @return decoded PDF page contents / 디코딩한 PDF 쪽 콘텐츠
+     * @throws IOException on fixture creation failure / 시험 자료를 만들지 못했을 때
+     */
+    static byte[] fixture() throws IOException {
+        return PdfPageContentTest.ascii("q 16 0 0 8 2 2 cm BI /W 4 /H 1 /BPC 8 /CS /G /Ignored (ID EI) /Length 1 ID  EI  EI Q"
+                + " 0 0 1 rg 20 2 6 8 re f");
+    }
+
+    /** Builds a one-page PDF with the supplied inline commands. / 지정한 인라인 명령을 가진 단일 쪽 PDF를 만든다.
+     * @param commands contents including image data / 이미지 데이터를 포함한 콘텐츠
+     * @return fixture PDF / 시험 PDF
+     * @throws IOException if writing fails / 기록에 실패했을 때
+     */
+    static byte[] document(byte[] commands) throws IOException {
+        PdfFixture fixture = new PdfFixture();
+        int root = fixture.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = fixture.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 32 20] >>");
+        int page = fixture.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources"
+                + " << /ColorSpace << /Named [/Indexed /DeviceRGB 2 <ff000000ff000000ff>] >> >> >>");
+        int content = fixture.streamObject(4, "", commands);
+        return PdfPageContentTest.complete(fixture, root, pages, page, content);
+    }
+
+    /** Expects the parser to diagnose invalid inline framing. / 잘못된 인라인 프레이밍의 오류를 확인한다.
+     * @param commands invalid page content / 잘못된 쪽 콘텐츠
+     * @param diagnostic expected message fragment / 기대 메시지 일부
+     * @throws IOException on unexpected I/O errors / 예상 밖 입출력 오류 시
+     */
+    private static void reject(String commands, String diagnostic) throws IOException {
+        try {
+            PdfMeshTest.render(document(PdfPageContentTest.ascii(commands)), 1);
+            Check.fail("Accepted invalid inline image syntax");
+        } catch (PdfException error) {
+            Check.equal(PdfException.Kind.INVALID_FORMAT, error.getKind(), "inline image framing error category");
+            Check.contains(error.getMessage(), diagnostic, "inline image framing diagnostic");
+        }
+    }
+}

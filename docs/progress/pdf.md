@@ -116,3 +116,5 @@ Coons 패치는 양쪽 경계의 보간 합에서 모서리 보간의 중복분�
 ## 이미지
 
 Image XObject는 행마다 비트 정렬을 초기화해 1·2·4·8·16비트 샘플을 읽고 Decode를 적용한다. Indexed의 Decode 기본값은 샘플 번호를 그대로 전달한다. 색 변환 결과를 단위 사각형에 위에서 아래 순서로 배치하고 현재 CTM과 클립·채우기 불투명도를 적용한다. 기본값은 최근접 샘플링이며 Interpolate 설정은 Java2D 쌍선형 보간을 사용한다. 원본 화소는 8 Mi개와 최대 힙의 1/16 중 작은 값, 디코딩 전후의 바이트는 공용 스트림 한도, 쪽의 가중 처리량은 96 Mi 단위 이내로 제한한다. Poppler 26.11.0의 144 DPI에서 이미지 위치·반전·클립·반투명 영역의 13개 화소가 모두 일치했다. [ISO 32000-1 §8.9.3–5](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=212)
+
+비압축 인라인 이미지는 BI 사전의 표준 키와 약어를 해석하고 ID 뒤에서 계산한 샘플 길이만큼 소비한다. 이 범위의 공백과 EI는 샘플 그대로 읽는다. 단일 CR 구분 뒤의 길이로 EI 확인에 실패하면 CRLF 구분을 시도한다. 인라인 사전의 알 수 없는 항목은 읽고 버리며 `Length`로 샘플 경계를 바꾸지 않는다. [ISO 32000-1 §8.9.7](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=222)

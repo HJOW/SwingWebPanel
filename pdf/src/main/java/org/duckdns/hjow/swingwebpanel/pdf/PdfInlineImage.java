@@ -1,0 +1,125 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Isolates PDF inline image dictionary entries and binary sample bytes. / PDF 인라인 이미지의 사전 항목과 바이너리 샘플 바이트를 분리해 읽는다. */
+final class PdfInlineImage {
+    /** Maximum dictionary entries including unknown keys. / 알 수 없는 키를 포함한 사전 항목 상한. */
+    private static final int MAX_FIELDS = 64;
+    /** Maximum retained dictionary value bytes. / 보관하는 사전 값 바이트 상한. */
+    private static final int MAX_DICTIONARY = 1024 * 1024;
+    /** Supported specification keys and their optional abbreviations. / 지원하는 사양의 키와 선택 약어. */
+    private static final String[][] KEYS = { { "BitsPerComponent", "BPC" }, { "ColorSpace", "CS" }, { "Decode", "D" },
+            { "DecodeParms", "DP" }, { "Filter", "F" }, { "Height", "H" }, { "ImageMask", "IM" }, { "Intent", "Intent" },
+            { "Interpolate", "I" }, { "Width", "W" } };
+
+    /** Dictionary shared with the XObject sample decoder. / XObject 샘플 디코더와 공유하는 사전. */
+    final Map<String, PdfObject> entries;
+    /** Complete decoded page or form stream. / 디코딩한 쪽 또는 폼 전체 스트림. */
+    private final byte[] bytes;
+    /** Content lexer left just after ID until the image data is consumed. / 이미지 데이터를 소비할 때까지 ID 바로 뒤에 있는 콘텐츠 어휘 해석기. */
+    private final PdfLexer lexer;
+
+    /** Reads the key-value pairs after BI and stops just after ID. / BI 뒤의 키·값 쌍을 읽고 ID 바로 뒤에서 멈춘다.
+     * @param bytes decoded content bytes owned by the caller during processing / 처리하는 동안 호출자가 보유하는 디코딩 콘텐츠 바이트
+     * @param lexer content lexer after BI / BI 바로 뒤의 콘텐츠 어휘 해석기
+     * @param values direct PDF value reader over the same lexer / 같은 어휘 해석기를 쓰는 직접 PDF 값 해석기
+     * @throws IOException on a malformed or oversized inline dictionary / 인라인 사전 형식 오류 또는 한도 초과 시
+     */
+    PdfInlineImage(byte[] bytes, PdfLexer lexer, PdfObjectReader values) throws IOException {
+        this.bytes = bytes;
+        this.lexer = lexer;
+        Map<String, PdfObject> dictionary = new LinkedHashMap<String, PdfObject>();
+        long retained = 0;
+        int count = 0;
+        // 사양에 정의한 키만 보관하지만 알 수 없는 항목의 값도 문법에 따라 읽는다.
+        while (true) {
+            PdfLexer.Token key = lexer.next();
+            if (key.type == PdfLexer.Type.WORD && "ID".equals(key.text)) {
+                entries = Collections.unmodifiableMap(dictionary);
+                return;
+            }
+            if (count++ == MAX_FIELDS) {
+                throw PdfLexer.limit("Too many PDF inline image dictionary fields", key.offset);
+            }
+            if (key.type != PdfLexer.Type.NAME) {
+                throw PdfLexer.error("Expected PDF inline image name or ID", key.offset);
+            }
+            PdfObject value = values.read(lexer.next());
+            String name = canonical(key.text);
+            retained += key.text.length() + value.retainedBytes() + 8;
+            if (retained > MAX_DICTIONARY) {
+                throw PdfLexer.limit("PDF inline image dictionary exceeds its byte limit", key.offset);
+            }
+            if (name != null) {
+                dictionary.put(name, value);
+            }
+        }
+    }
+
+    /** Consumes exactly the expected sample bytes and moves interpretation past EI. / 기대한 샘플 바이트를 정확히 읽고 해석 위치를 EI 뒤로 옮긴다.
+     * @param image validated image layout / 검증한 이미지 배치
+     * @param content shared page budget / 공용 쪽 예산
+     * @param offset start of BI for reporting errors / 오류 보고에 사용할 BI 시작 위치
+     * @return complete binary sample bytes / 전체 바이너리 샘플 바이트
+     * @throws IOException on invalid framing, unsupported filters or limits / 프레이밍 오류·미지원 필터 또는 한도 초과 시
+     */
+    byte[] samples(PdfImage image, PdfContent content, long offset) throws IOException {
+        PdfObject filter = entries.get("Filter");
+        if (!PdfCatalog.missing(filter) && !(filter.type == PdfObject.Type.ARRAY && filter.items().isEmpty())) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Filtered PDF inline image at byte " + offset);
+        }
+        image.charge(content, image.dataLength, offset);
+        int separator = lexer.read();
+        if (!PdfLexer.isSpace(separator)) {
+            throw PdfLexer.error("Missing white space after PDF inline image ID", lexer.position());
+        }
+        int start = (int) lexer.position();
+        int end = start + image.dataLength;
+        try {
+            finish(end);
+        } catch (PdfException failure) {
+            // 단일 공백 해석이 실패할 때만 CRLF를 줄끝 구분 하나로 보고 다시 확인한다.
+            if (failure.getKind() != PdfException.Kind.INVALID_FORMAT || separator != '\r' || start == bytes.length || bytes[start] != '\n') {
+                throw failure;
+            }
+            start++;
+            end++;
+            finish(end);
+        }
+        return Arrays.copyOfRange(bytes, start, end);
+    }
+
+    /** Requires the next token outside the exact data range to be EI. / 정확히 계산한 데이터 범위 밖의 다음 토큰이 EI인지 확인한다.
+     * @param end first byte after encoded image data / 인코딩 이미지 데이터 다음 첫 바이트
+     * @throws IOException when the data or terminator is incomplete / 데이터 또는 종료 표식이 불완전할 때
+     */
+    private void finish(int end) throws IOException {
+        if (end >= bytes.length || !PdfLexer.isSpace(bytes[end] & 255)) {
+            throw PdfLexer.error("Missing EI after PDF inline image data", Math.min(end, bytes.length));
+        }
+        lexer.seek(end);
+        PdfLexer.Token token = lexer.next();
+        if (token.type != PdfLexer.Type.WORD || !"EI".equals(token.text)) {
+            throw PdfLexer.error("Expected EI after PDF inline image data", token.offset);
+        }
+    }
+
+    /** Normalizes an inline dictionary key to its full specification name. / 인라인 사전 키를 사양의 전체 이름으로 바꾼다.
+     * @param key original key name / 원본 키 이름
+     * @return canonical name or null if ignored / 정규 이름 또는 무시할 키이면 null
+     */
+    private static String canonical(String key) {
+        // 전체 이름과 약어 둘 다 같은 사전 항목에 저장한다.
+        for (String[] names : KEYS) {
+            if (key.equals(names[0]) || key.equals(names[1])) {
+                return names[0];
+            }
+        }
+        return null;
+    }
+}

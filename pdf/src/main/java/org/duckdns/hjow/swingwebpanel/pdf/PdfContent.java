@@ -22,6 +22,16 @@ final class PdfContent {
         void apply(String name, List<PdfObject> operands, long offset) throws IOException;
     }
 
+    /** Processes inline image data with the current content stream's resources. / 현재 콘텐츠 스트림의 리소스로 인라인 이미지 데이터를 처리한다. */
+    interface ImageOperator extends Operator {
+        /** Reads and optionally paints an inline image before interpretation resumes. / 해석을 계속하기 전에 인라인 이미지를 읽고 필요하면 그린다.
+         * @param inline image dictionary and source data / 이미지 사전과 원본 데이터
+         * @param offset decoded stream offset of BI / 해제한 스트림에서 BI의 위치
+         * @throws IOException on invalid or unsupported image data / 이미지 데이터 오류 또는 미지원 시
+         */
+        void inlineImage(PdfInlineImage inline, long offset) throws IOException;
+    }
+
     /** Maximum number of operators dispatched for a page and its forms. / 쪽과 폼에서 처리할 수 있는 최대 연산자 수. */
     private static final int MAX_OPERATORS = 250000;
     /** Maximum number of operands preceding a single operator. / 연산자 앞에 놓을 수 있는 최대 피연산자 수. */
@@ -218,7 +228,7 @@ final class PdfContent {
                         return;
                     }
                     if (token.type == PdfLexer.Type.WORD && !isLiteral(token.text)) {
-                        operator(token);
+                        operator(token, values, lexer, bytes);
                     } else {
                         if (pending.size() == MAX_OPERANDS) {
                             throw PdfLexer.limit("Too many operands for PDF content operator", token.offset);
@@ -238,15 +248,29 @@ final class PdfContent {
 
         /** Delivers an operator and empties its operands. / 연산자를 전달하고 해당 피연산자를 비운다.
          * @param token operator token / 연산자 토큰
+         * @param values direct-value reader / 직접 값 해석기
+         * @param lexer current decoded content lexer / 현재 디코딩 콘텐츠의 어휘 해석기
+         * @param bytes complete decoded stream / 전체 디코딩 스트림
          * @throws IOException on invalid syntax or unavailable feature / 문법 오류 또는 미지원 기능 시
          */
-        private void operator(PdfLexer.Token token) throws IOException {
+        private void operator(PdfLexer.Token token, PdfObjectReader values, PdfLexer lexer, byte[] bytes) throws IOException {
             if (--operatorsLeft < 0) {
                 throw PdfLexer.limit("PDF content operator limit exceeded", token.offset);
             }
             if ("BI".equals(token.text)) {
-                // 인라인 이미지의 바이너리 본문은 별도의 BI·ID·EI 처리에서 읽는다.
-                throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF inline image at byte " + token.offset);
+                if (!pending.isEmpty()) {
+                    throw PdfLexer.error("Unexpected operands before PDF inline image BI", token.offset);
+                }
+                if (!(target instanceof ImageOperator)) {
+                    throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF inline image at byte " + token.offset);
+                }
+                // 이미지를 처리하는 동안 해석기가 ID 바로 뒤부터 EI까지 진행한다.
+                PdfInlineImage inline = new PdfInlineImage(bytes, lexer, values);
+                ((ImageOperator) target).inlineImage(inline, token.offset);
+                return;
+            }
+            if ("ID".equals(token.text) || "EI".equals(token.text)) {
+                throw PdfLexer.error("Unexpected PDF inline image delimiter", token.offset);
             }
             if (token.text.length() == 1 && ")>{}".indexOf(token.text.charAt(0)) >= 0) {
                 throw PdfLexer.error("Unexpected delimiter in PDF content", token.offset);

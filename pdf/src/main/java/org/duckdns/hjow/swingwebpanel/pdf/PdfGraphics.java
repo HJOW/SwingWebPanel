@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Interprets PDF path-painting, clipping and basic graphics state operators. / PDF 경로 그리기·자르기·기본 그래픽 상태 연산자를 해석한다. */
-final class PdfGraphics implements PdfContent.Operator {
+final class PdfGraphics implements PdfContent.ImageOperator {
 
     /** Operators supported by the page graphics interpreter. / 쪽 그래픽 해석기가 지원하는 연산자. */
     private enum Command {
@@ -505,6 +505,27 @@ final class PdfGraphics implements PdfContent.Operator {
         PdfImage image = new PdfImage(file, colors, entries, offset);
         image.charge(content, stream.streamLength, offset);
         drawRaster(image, file.decodedStream(stream, image.dataLength), offset);
+    }
+
+    /** Consumes one inline image using the active colour resources and drawing state. / 현재 색 리소스와 그리기 상태로 인라인 이미지 하나를 처리한다.
+     * @param inline inline image parser and dictionary / 인라인 이미지 해석기와 사전
+     * @param offset source position of BI / BI의 원본 위치
+     * @throws IOException if the inline data cannot be decoded / 인라인 데이터를 해석할 수 없을 때
+     */
+    public void inlineImage(PdfInlineImage inline, long offset) throws IOException {
+        boolean imageMask = PdfImage.readFlag(file, inline.entries.get("ImageMask"), "ImageMask", offset);
+        if (imageMask) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF inline image mask at byte " + offset);
+        }
+        PdfImage image = new PdfImage(file, colors, inline.entries, offset);
+        byte[] bytes = inline.samples(image, content, offset);
+        // 숨긴 콘텐츠의 바이트 경계는 읽되 실제 그리기에는 포함하지 않는다.
+        if (paintingVisible()) {
+            if (stencil) {
+                throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
+            }
+            drawRaster(image, bytes, offset);
+        }
     }
 
     /** Places an image's top-to-bottom rows inside the PDF unit square and then applies the CTM. / 이미지의 위에서 아래로 가는 행을 PDF 단위 사각형에 놓고 CTM을 적용한다.
