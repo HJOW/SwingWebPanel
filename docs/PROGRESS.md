@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P37 운영체제 파일 드래그 앤 드롭 계획 (2026-12-12) ===
+현재 작업 번호: P37-01 착수.
+완료한 내용: 운영체제 파일을 파일 입력란과 웹페이지 드롭 영역에서 받는 작업을 P37에 등록했다. 기존 파일 선택·전송 경로와 AWT 네이티브 수신 및 DOM 파일 항목이 연결될 위치를 확인했다.
+변경 파일: AGENTS.md, docs/progress/edit.md 및 이 문서.
+검증 결과: 기존 Swing 경로의 파일 선택과 multipart 전송을 Java 6 시험 및 실제 데스크톱 창에서 확인했다. 기존 코드에는 운영체제 파일을 받는 DropTarget이 없다.
+미해결 사항: P37의 구현·검증.
+다음 작업 번호: P37-01.
+
 === P36-04 보안 설정 전체 검증 (2026-12-12) ===
 현재 작업 번호: P36 완료.
 완료한 내용: 공개 CSP 및 스크립트 실행 설정을 먼저 완료한 뒤 데스크톱 보안 탭을 구현했다. 공개 API의 Javadoc 생성과 실제 보안 탭에서 설정 저장·재시작·취소·기본값 복원을 확인했다.
@@ -4355,6 +4363,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P37 운영체제 파일 드래그 앤 드롭 등록
+
+- Java 6의 AWT `DropTarget`과 `javaFileListFlavor`로 사용자가 놓은 파일을 받는다. 파일 입력란은 기존 파일 선택·제출 경로를 공유하고 스크립트 드롭 영역은 전용 파일 데이터 저장소를 사용한다.
+- 2026-12-12 Zulu JRE 25의 `tools/webfetch`로 [HTML §6.11](https://html.spec.whatwg.org/multipage/dnd.html)(응답 수정일 2026-12-11 UTC)과 [AWT DropTargetListener API](https://docs.oracle.com/javase/8/docs/api/java/awt/dnd/DropTargetListener.html)를 조회했다. 실제 API 호환성은 JDK 6으로 검증한다.
 
 ### 2026-12-12 · P36-04 전체 Maven 검증
 

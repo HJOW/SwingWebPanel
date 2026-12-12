@@ -130,7 +130,7 @@
 ### 7.3 다음 작업 후보
 
 1. 7.1 의 실제 UI 확인을 사람이 한 뒤 P20-06(및 P11-02/P11-10)의 체크를 판단(`examples/StaticPageExample` 에 `contenteditable` 와 `draggable` 데모를 더하면 확인이 쉽다).
-2. 실제 운영체제 끌기(`DragSource`/`DropTarget`)와 외부 파일 드롭: `files` 에 `FileEntry` 를 만들 방법이 필요하다(사용자가 고른 것만 만든다는 `FileEntry` 의 규칙과 충돌하므로 설계 필요).
+2. 운영체제에서 파일 받기는 [P37](../../AGENTS.md#p37-운영체제-파일-드래그-앤-드롭)에서 추적한다. 사용자가 실제로 놓은 파일을 AWT `DropTarget`으로 받고 기존 파일 선택·전송 경로와 DOM `DataTransfer`에 연결한다.
 3. `setDragImage`/기본 끌기 그림을 레이아웃에서 만들어 그리기.
 4. IME 조합 속성(밑줄), `deleteCompositionText` 등 Input Events 2 의 조합 입력 종류.
 5. 편집 호스트의 맞춤법/자동 완성, 컨텍스트 메뉴(잘라내기/복사/붙여넣기/실행 취소).
