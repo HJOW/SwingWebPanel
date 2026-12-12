@@ -107,6 +107,9 @@ final class FrameContext implements BrowsingContext {
     /** The nesting level: 1 for a frame of the top-level document. / 중첩 단계: 최상위 문서의 프레임이면 1. */
     final int depth;
 
+    /** Stable diagnostic frame identity within the top-level navigation. / 최상위 탐색 동안 유지하는 진단용 프레임 번호. */
+    final int frameNumber;
+
     /** True for a <code>frame</code> element (of a frameset), false for an <code>iframe</code>. / <code>frame</code> 요소(frameset 의 것)이면 true, <code>iframe</code> 이면 false. */
     private final boolean legacy;
 
@@ -237,10 +240,17 @@ final class FrameContext implements BrowsingContext {
         this.owner = owner;
         this.element = element;
         this.depth = owner.depth() + 1;
+        this.frameNumber = owner.tree.newFrameNumber();
         this.legacy = "frame".equals(element.getLocalName());
         String n = element.getAttribute("name");
         this.name = n == null ? "" : n;
         this.nameAttribute = this.name;
+    }
+
+    /** Captures the selected document navigation on its document queue. / 문서 큐에서 선택한 문서 탐색 번호를 복사한다.
+     * @return current frame navigation number / 현재 프레임 탐색 번호 */
+    int navigationNumber() {
+        return generation;
     }
 
     /**

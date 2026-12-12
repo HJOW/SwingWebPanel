@@ -7,6 +7,7 @@ import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.net.RequestDocument;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 
 /**
@@ -33,6 +34,8 @@ final class PageRequestContext {
     final BlobUrlStore.Entry documentMedia;
     /** Original response of a standalone media document, if available. / 있으면 독립 미디어 문서의 원 응답. */
     final StandaloneMedia standaloneMedia;
+    /** Document information carried by subresource requests. / 하위 리소스가 전달할 문서 정보. */
+    final RequestDocument requestDocument;
 
     /**
      * Captures settings, using defaults for documents attached by standalone tests or custom loaders.
@@ -52,28 +55,31 @@ final class PageRequestContext {
      * @param policy the parsed response policy / 응답에서 읽은 정책
      */
     PageRequestContext(NavigationRequest request, CrossOriginPolicy policy) {
-        this(request, policy, null, null);
+        this(request, policy, null, null, request == null ? null : request.getUrl());
     }
 
     /** Captures the finalized document's resource settings. / 확정한 문서의 리소스 설정을 복사한다.
      * @param request navigation settings or null / 이동 설정 또는 null
      * @param snapshot page with final response headers / 최종 응답 헤더가 있는 페이지 */
     PageRequestContext(NavigationRequest request, PageSnapshot snapshot) {
-        this(request, snapshot.getCrossOriginPolicy(), snapshot.getContentSecurityPolicy(), snapshot.standaloneMedia());
+        this(request, snapshot.getCrossOriginPolicy(), snapshot.getContentSecurityPolicy(), snapshot.standaloneMedia(), snapshot.getUrl());
     }
 
     /** Copies navigation data and both response policy types. / 이동 자료와 두 종류의 응답 정책을 복사한다.
      * @param request navigation settings or null / 이동 설정 또는 null
      * @param policy the parsed cross-origin policy / 파싱한 교차 오리진 정책
      * @param csp enforced content policy or null / 콘텐츠 적용 정책 또는 null
-     * @param standaloneMedia original media response or null / 미디어 원 응답 또는 null */
-    private PageRequestContext(NavigationRequest request, CrossOriginPolicy policy, ContentSecurityPolicy csp, StandaloneMedia standaloneMedia) {
+     * @param standaloneMedia original media response or null / 미디어 원 응답 또는 null
+     * @param documentUrl address supplying diagnostics / 진단에 사용할 문서 주소 */
+    private PageRequestContext(NavigationRequest request, CrossOriginPolicy policy, ContentSecurityPolicy csp,
+            StandaloneMedia standaloneMedia, String documentUrl) {
         userAgent = request == null ? BrowserSession.DEFAULT_USER_AGENT : request.getUserAgent();
         headers = request == null ? new RequestHeaders() : request.getHeaders().copy();
         force = request != null && request.isForce();
         crossOriginPolicy = policy;
         contentSecurityPolicy = csp;
         this.standaloneMedia = standaloneMedia;
+        requestDocument = request == null ? null : request.requestDocument(documentUrl);
         hostContentSecurityPolicy = request == null ? "" : request.getHostContentSecurityPolicy();
         scriptExecutionPolicy = request == null ? ScriptExecutionPolicy.DEFAULT : request.getScriptExecutionPolicy();
         BlobUrlStore.Entry entry = request == null ? null : request.getBlobUrlEntry();

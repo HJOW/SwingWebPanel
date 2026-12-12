@@ -66,6 +66,8 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
         private volatile boolean closed;
         /** The number of frames of the page. / 페이지의 프레임 수. */
         private final AtomicInteger count = new AtomicInteger();
+        /** Increases for every new frame in this top-level navigation. / 이 최상위 탐색에서 새 프레임을 만들 때마다 증가한다. */
+        private final AtomicInteger frameNumbers = new AtomicInteger();
         /** The frame set of the top-level document. / 최상위 문서의 프레임 집합. */
         private volatile FrameSet top;
         /** The browsing context of the top-level document as the scripts see it, or null if it has no script host. / 스크립트가 보는 최상위 문서의 브라우징 문맥. 스크립트 호스트가 없으면 null. */
@@ -116,6 +118,12 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
                 return false;
             }
             return true;
+        }
+
+        /** Assigns a frame number that is not recycled during this navigation. / 이 탐색 동안 재사용하지 않을 프레임 번호를 배정한다.
+         * @return nonzero frame number / 0이 아닌 프레임 번호 */
+        int newFrameNumber() {
+            return frameNumbers.incrementAndGet();
         }
 
         /**

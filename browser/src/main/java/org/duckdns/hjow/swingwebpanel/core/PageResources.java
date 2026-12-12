@@ -939,6 +939,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
     private ResourceRequest pageRequest(String url, RequestPurpose purpose, ContentSecurityPolicy policy) {
         return new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
                 .setCookies(cookies).setCancelToken(cancel).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
+                .setRequestDocument(context.requestDocument)
                 .setBlobUrlScope(blobUrls).setEmbedderPolicy(context.crossOriginPolicy.getEmbedder()).setPurpose(purpose)
                 .setContentSecurityPolicy(policy)
                 .setCspViolationListener(policy == null ? null : cspViolations)

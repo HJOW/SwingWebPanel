@@ -138,6 +138,9 @@ public final class ResourceRequest {
      * 참조 페이지 URL 또는 null.
      */
     private String referrer;
+
+    /** Document identity for optional diagnostics. / 선택적 진단을 위한 문서 식별자. */
+    private RequestDocument requestDocument;
     /** Redirect-aware referrer policy, null for the legacy behavior. / 리디렉션 참조 정책. 기존 동작이면 null. */
     private String referrerPolicy;
     /**
@@ -260,6 +263,7 @@ public final class ResourceRequest {
         c.embedderOrigin = embedderOrigin;
         c.cancelToken = cancelToken;
         c.referrer = referrer;
+        c.requestDocument = requestDocument;
         c.referrerPolicy = referrerPolicy;
         c.initiator = initiator;
         c.progressListener = progressListener;
@@ -704,6 +708,20 @@ public final class ResourceRequest {
      */
     public String getReferrer() {
         return referrer;
+    }
+
+    /** Returns the associated document identity, when assigned. / 지정된 경우 연결된 문서 식별자를 반환한다.
+     * @return document metadata or null / 문서 메타데이터 또는 null */
+    public RequestDocument getRequestDocument() {
+        return requestDocument;
+    }
+
+    /** Associates a document with this request for diagnostics. / 진단을 위해 요청을 문서에 연결한다.
+     * @param document document metadata or null / 문서 메타데이터 또는 null
+     * @return this request / 이 요청 */
+    public ResourceRequest setRequestDocument(RequestDocument document) {
+        requestDocument = document;
+        return this;
     }
 
     /**

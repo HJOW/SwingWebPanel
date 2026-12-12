@@ -1686,6 +1686,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 ? presentation.cspViolationListener() : workerViolations;
         return new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers()).setCookies(cookies).setCancelToken(resources)
                 .setReferrer(referrer == null ? pageUrl : referrer).setReferrerPolicy(referrerPolicy).setInitiator(Origin.of(pageUrl))
+                .setRequestDocument(context.requestDocument)
                 .setBlobUrlScope(blobUrls).setContentSecurityPolicy(sourcePolicy)
                 .setCspViolationListener(listener)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);

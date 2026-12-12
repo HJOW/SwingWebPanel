@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.net.RequestDocument;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 import org.duckdns.hjow.swingwebpanel.net.RequestObserver;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
@@ -47,6 +48,8 @@ public final class NetworkLog implements RequestObserver {
         public final String origin;
         /** Referring document or resource, if supplied. / 제공된 참조 문서나 리소스의 주소. */
         public final String referrer;
+        /** Associated browsing context, with a safe document address. / 표시 가능한 문서 주소가 함께 있는 브라우징 문맥. */
+        public final RequestDocument document;
         /** Recorded author headers plus the User-Agent. / 기록한 작성자 헤더와 User-Agent. */
         public final Map<String, String> headers;
         /** Completed result or null while pending. / 완료 결과. 대기 중에는 null. */
@@ -65,6 +68,9 @@ public final class NetworkLog implements RequestObserver {
             Origin initiator = request.getInitiator();
             origin = initiator == null ? "" : clip(initiator.serialize(), MAX_TEXT);
             referrer = displayAddress(request.getReferrer());
+            RequestDocument context = request.getRequestDocument();
+            document = context == null ? null
+                    : new RequestDocument(context.navigation, context.frame, context.frameNavigation, displayAddress(context.url));
             headers = requestHeaders(request);
             result = null;
         }
@@ -81,6 +87,7 @@ public final class NetworkLog implements RequestObserver {
             purpose = request.purpose;
             origin = request.origin;
             referrer = request.referrer;
+            document = request.document;
             headers = request.headers;
             result = outcome;
         }

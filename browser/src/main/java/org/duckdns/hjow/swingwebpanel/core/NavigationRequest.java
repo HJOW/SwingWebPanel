@@ -8,6 +8,7 @@ import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
+import org.duckdns.hjow.swingwebpanel.net.RequestDocument;
 
 /**
  * Everything a {@link PageLoader} needs to load one page: what to load, the settings that were in effect when the
@@ -174,6 +175,9 @@ public final class NavigationRequest {
      */
     private FrameContext frame;
 
+    /** Captured navigation number within the frame. / 프레임 내부의 확보한 탐색 번호. */
+    private int frameNavigation;
+
     /** Active container origins captured before a frame navigation is queued. / 프레임 탐색을 예약하기 전에 복사한 활성 컨테이너 오리진. */
     private List<Origin> frameAncestors = Collections.emptyList();
     /** Container policy captured when this frame navigation was submitted. / 프레임 탐색 제출 시 확보한 컨테이너 정책. */
@@ -249,9 +253,17 @@ public final class NavigationRequest {
      */
     NavigationRequest withFrame(FrameContext value) {
         this.frame = value;
+        this.frameNavigation = value.navigationNumber();
         this.frameAncestors = Collections.unmodifiableList(value.owner.ancestorOrigins());
         this.frameSourcePolicy = value.owner.presentation.contentSecurityPolicy();
         return this;
+    }
+
+    /** Describes the resource's document without preserving the frame object. / 프레임 객체를 보관하지 않고 리소스의 문서를 나타낸다.
+     * @param address requested or committed address for the document / 문서의 요청 또는 확정 주소
+     * @return document metadata / 문서 메타데이터 */
+    RequestDocument requestDocument(String address) {
+        return new RequestDocument(id, frame == null ? 0 : frame.frameNumber, frameNavigation, address);
     }
 
     /** Returns the container's CSP for the frame fetch. / 프레임을 가져올 때 사용하는 컨테이너 CSP를 반환한다.

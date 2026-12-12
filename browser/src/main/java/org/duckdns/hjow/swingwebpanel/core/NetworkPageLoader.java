@@ -177,6 +177,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         RequestPurpose purpose = request.getFrame() == null ? RequestPurpose.DOCUMENT : RequestPurpose.FRAME;
         ResourceRequest req = new ResourceRequest(url).setUserAgent(request.getUserAgent()).setExtraHeaders(request.getHeaders())
                 .setCookies(cookies).setPurpose(purpose)
+                .setRequestDocument(request.requestDocument(url))
                 .setBlobUrlEntry(request.getBlobUrlEntry())
                 .setInitiator(request.getFileFrameInitiator())
                 .setCacheMode(cacheModeFor(request))
