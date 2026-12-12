@@ -18,3 +18,9 @@ ffmpeg -c:v vp8 -i vp8-motion-opus.webm -an -pix_fmt yuv420p -f rawvideo ffvp8.y
 ```
 
 추가 독립 자료는 [WebM VP8 테스트 벡터 r1](https://chromium.googlesource.com/webm/vp8-test-vectors/+/refs/tags/r1/)이다. 2026-12-12에 `tools/webfetch`로 `vp80-00-comprehensive-001.ivf`를 받아 [libvpx의 SHA-1 목록](https://chromium.googlesource.com/webm/libvpx/+/1072267dc1d03df3415894dd2db86db605eaf05c/test/test-data.sha1)의 `5184c46ddca8b1fadd16742e8500115bc8f749da`와 일치함을 확인했다. 참조 벡터는 작업 디렉터리의 `build`에 있다. 숨은 참조와 해상도 변경, 손상 자료는 해당 하위 단계에서 추가한다.
+
+## P54-03-b 압축 헤더와 문맥
+
+`Vp8CompressedHeader`는 첫 파티션을 매크로블록 모드가 시작되는 위치까지 읽고 계수 파티션을 프레임 경계로 제한한다. 각 프레임의 변경은 독립 문맥에서 읽으며, 재구성이 성공한 뒤 `nextContext()`로 넘긴다. 엔트로피 갱신 플래그가 꺼지면 이전 확률을 전달하고 세그먼트·필터 상태는 해당 프레임의 갱신을 반영한다.
+
+RFC 6386 §9·§12·§17.2와 libvpx v1.15.2의 [헤더](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp8/decoder/decodeframe.c), [모드와 움직임 확률](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp8/decoder/decodemv.c)을 2026-12-12에 대조했다. Java 6에서 실제 키 두 개의 참조 초기화, 인터의 참조 확률과 파티션, 합성 입력의 문맥 보존과 잘린 헤더를 확인했다. 화면 복원은 P54-03-c부터 이어진다.

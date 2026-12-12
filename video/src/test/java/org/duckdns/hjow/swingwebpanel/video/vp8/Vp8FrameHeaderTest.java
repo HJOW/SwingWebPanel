@@ -85,6 +85,76 @@ public final class Vp8FrameHeaderTest {
         Check.equal(3, header.verticalScale, "vertical scale code");
     }
 
+    /** Reads the compressed header in decode order from the VP8 WebM fixture. / VP8 WebM 자료의 압축 헤더를 복호 순서로 읽는다.
+     * @throws Exception on failure / 실패 시 발생 */
+    public void testReadsRealCompressedHeadersAcrossTwoKeyFrames() throws Exception {
+        byte[] bytes = fixture();
+        WebmFile.Track track = track(bytes);
+        Vp8CompressedHeader.Context previous = null;
+        // 참조 화면 표시기는 압축 헤더에서 읽고 다음 프레임에는 확정 문맥만 넘긴다.
+        for (int i = 0; i < track.getFrameCount(); i++) {
+            int start = track.getOffset(i);
+            int end = start + track.getSize(i);
+            Vp8FrameHeader frame = Vp8FrameHeader.parse(bytes, start, end, DecodeLimits.DEFAULT);
+            Vp8CompressedHeader header = new Vp8CompressedHeader(bytes, end, frame, previous);
+            Check.equal(1, header.tokens.length, "the reference encoder uses one coefficient partition");
+            Check.isTrue(!header.modes.isOverrun(), "macroblock input remains bounded by the first partition");
+            if (track.isKeyFrame(i)) {
+                Check.isTrue(header.refreshLast && header.refreshGolden && header.refreshAlternate, "keys replace all references");
+                Check.equal(0, header.intraProbability, "keys have no interframe prediction probabilities");
+            } else {
+                Check.isTrue(header.skipEnabled, "reference interframes include residual skip flags");
+                Check.isTrue(header.intraProbability > 0 && header.lastProbability > 0, "interframes read reference probabilities");
+            }
+            previous = header.nextContext();
+        }
+    }
+
+    /** Verifies key-state reset, inter-state inheritance and isolation on failure. / 키 문맥 초기화, 인터 문맥 전승과 실패 시 격리를 확인한다.
+     * @throws Exception on failure / 실패 시 발생 */
+    public void testCompressedContextsResetAndCarryForward() throws Exception {
+        Vp8CompressedHeader.Context previous = new Vp8CompressedHeader.Context();
+        previous.absoluteSegments = true;
+        previous.segmentFilters[2] = 15;
+        previous.referenceDeltas[1] = -4;
+        previous.probabilities.coefficients[0] = 91;
+        byte[] inter = new byte[72];
+        inter[0] = 17;
+        inter[1] = 8; // 첫 파티션에는 64개의 0 바이트가 있다.
+        Vp8FrameHeader raw = Vp8FrameHeader.parse(inter, 0, inter.length, DecodeLimits.DEFAULT);
+        Vp8CompressedHeader header = new Vp8CompressedHeader(inter, inter.length, raw, previous);
+        Check.isTrue(!header.refreshEntropy && !header.refreshLast, "zero flags retain entropy and the previous reference");
+        Check.equal(0, header.copyToGolden + header.copyToAlternate, "zero flags request no reference copies");
+        Check.isTrue(header.context.absoluteSegments, "segment mode is kept without an update");
+        Check.equal(15, header.context.segmentFilters[2], "segment feature data is kept");
+        Check.equal(-4, header.context.referenceDeltas[1], "reference filter delta is kept");
+        Check.isTrue(header.context.probabilities != previous.probabilities, "current entropy updates use private storage");
+        Check.isTrue(header.nextContext().probabilities == previous.probabilities, "next frame gets the original entropy");
+        try {
+            new Vp8CompressedHeader(inter, inter.length, raw, null);
+            throw new AssertionError("inter packet without prior key accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "missing context error");
+        }
+        inter[0] = 81;
+        inter[1] = 0; // 첫 파티션을 2바이트로 잘라 다음 파티션을 헤더로 읽을 수 없는지 확인한다.
+        raw = Vp8FrameHeader.parse(inter, 0, inter.length, DecodeLimits.DEFAULT);
+        try {
+            new Vp8CompressedHeader(inter, inter.length, raw, previous);
+            throw new AssertionError("truncated compressed header accepted");
+        } catch (MediaException error) {
+            Check.equal(MediaException.Kind.CORRUPT, error.getKind(), "truncated compressed header error");
+        }
+        Check.equal(91, previous.probabilities.coefficients[0], "failed frame cannot publish entropy state");
+        byte[] key = fixture();
+        WebmFile.Track track = track(key);
+        int start = track.getOffset(6);
+        int end = start + track.getSize(6);
+        Vp8CompressedHeader reset = new Vp8CompressedHeader(key, end, Vp8FrameHeader.parse(key, start, end, DecodeLimits.DEFAULT), previous);
+        Check.isTrue(reset.refreshGolden && reset.refreshAlternate && reset.refreshLast, "a later key resets the references");
+        Check.equal(128, reset.context.probabilities.coefficients[0], "key resets the prior context's first probability");
+    }
+
     /** Requires the specified malformed-packet outcome. / 지정한 패킷 오류를 확인한다.
      * @param bytes containing array / 데이터를 담은 배열
      * @param start first packet byte / 패킷의 첫 바이트
