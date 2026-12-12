@@ -956,11 +956,12 @@ final class ArrayMethods {
      * @param proto Array.prototype / Array.prototype
      */
     private static void installIteration(JsRealm realm, JsObject proto) {
-        Support.def(realm, proto, "forEach", 1, new NativeFunction.Call() {
+        NativeFunction forEach = Support.def(realm, proto, "forEach", 1, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 return iterate(r, thisValue, args, 0);
             }
         });
+        realm.setIntrinsic("%ArrayProto_forEach%", forEach);
         Support.def(realm, proto, "every", 1, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 return iterate(r, thisValue, args, 1);
@@ -1121,12 +1122,12 @@ final class ArrayMethods {
      */
     private static void installIterators(JsRealm realm, JsObject proto) {
         ArrayIteratorObject.install(realm);
-        Support.def(realm, proto, "entries", 0, new NativeFunction.Call() {
+        NativeFunction entries = Support.def(realm, proto, "entries", 0, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 return ArrayIteratorObject.create(r, toObject(r, thisValue), ArrayIteratorObject.ENTRIES);
             }
         });
-        Support.def(realm, proto, "keys", 0, new NativeFunction.Call() {
+        NativeFunction keys = Support.def(realm, proto, "keys", 0, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 return ArrayIteratorObject.create(r, toObject(r, thisValue), ArrayIteratorObject.KEYS);
             }
@@ -1137,6 +1138,8 @@ final class ArrayMethods {
             }
         });
         proto.defineBuiltin(WellKnownSymbols.ITERATOR, values);
+        realm.setIntrinsic("%ArrayProto_entries%", entries);
+        realm.setIntrinsic("%ArrayProto_keys%", keys);
         realm.setIntrinsic("%ArrayProto_values%", values);
         JsObject unscopables = new JsObject(null);
         String[] names = { "at", "copyWithin", "entries", "fill", "find", "findIndex", "findLast", "findLastIndex", "flat", "flatMap",

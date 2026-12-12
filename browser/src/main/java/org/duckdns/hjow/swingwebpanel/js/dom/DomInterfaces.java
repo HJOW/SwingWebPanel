@@ -1563,16 +1563,22 @@ public final class DomInterfaces {
             }
         }));
         JsValue values = realm.getIntrinsic("%ArrayProto_values%");
-        JsValue forEach = realm.getArrayPrototype().get("forEach");
+        JsValue entries = realm.getIntrinsic("%ArrayProto_entries%");
+        JsValue keys = realm.getIntrinsic("%ArrayProto_keys%");
+        JsValue forEach = realm.getIntrinsic("%ArrayProto_forEach%");
         DomBridge.InterfaceInfo[] iterable = { nl, hc, tl, nm };
-        // 목록 형태 인터페이스에 배열의 values/forEach 를 연결해 for-of 와 forEach 가 동작하게 한다.
+        // 인덱스가 있는 목록의 기본 이터레이터에는 원본 배열 함수를 연결한다.
         for (int i = 0; i < iterable.length; i++) {
             JsObject p = iterable[i].getPrototype();
             if (values != null && !values.isUndefined()) {
                 p.defineBuiltin(WellKnownSymbols.ITERATOR, values);
             }
-            if (iterable[i] != hc && iterable[i] != nm) {
-                p.defineBuiltin("forEach", forEach);
+            // 값 이터러블을 선언한 두 목록에 Web IDL의 열거 가능한 이름 메서드를 둔다.
+            if ((iterable[i] == nl || iterable[i] == tl) && entries != null) {
+                p.createDataPropertyOrThrow("entries", entries);
+                p.createDataPropertyOrThrow("keys", keys);
+                p.createDataPropertyOrThrow("values", values);
+                p.createDataPropertyOrThrow("forEach", forEach);
             }
         }
     }

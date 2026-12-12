@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -249,6 +251,39 @@ public class DomBindingTest {
                 "documentElement and doctype");
         Check.equal("true", e.eval("document.URL === 'http://example.test/dir/page.html' && document.contentType === 'text/html'"),
                 "document properties");
+    }
+
+    /** Verifies Web IDL value iterator methods and their property attributes. / Web IDL 값 이터레이터와 프로퍼티 속성을 확인한다. */
+    public void testValueIterableInterfaces() {
+        DomTestEnv e = new DomTestEnv(PAGE);
+        Check.equal("true", e.eval("[NodeList,DOMTokenList].every(function(c){var p=c.prototype;"
+                + "var symbol=Object.getOwnPropertyDescriptor(p,Symbol.iterator);"
+                + "return symbol.value===p.values && symbol.writable && symbol.configurable && !symbol.enumerable &&"
+                + "['entries','keys','values','forEach'].every(function(n){var d=Object.getOwnPropertyDescriptor(p,n);"
+                + "return d.value===Array.prototype[n] && d.writable && d.enumerable && d.configurable;});})"), "Web IDL descriptors");
+        Check.equal("true", e.eval("[HTMLCollection,NamedNodeMap].every(function(c){return typeof c.prototype.entries==='undefined'"
+                + " && typeof c.prototype[Symbol.iterator]==='function';})"), "indexed collections keep their default iterator");
+        JsRealm realm = JsRealm.create();
+        realm.evaluateScript("var old=Array.prototype.entries; Array.prototype.entries=null;", "before-dom");
+        DomInterfaces.install(new DomBridge(realm));
+        Check.equal("true", Ops.toString(realm.evaluateScript("NodeList.prototype.entries===old && DOMTokenList.prototype.entries===old", "dom")),
+                "use of the original intrinsic across delayed installation");
+    }
+
+    /** Verifies iteration over current nodes and tokens or a static selector result. / 현재 노드·토큰과 정적 선택 결과의 순회를 확인한다. */
+    public void testValueIteratorsOnLiveAndStaticLists() {
+        DomTestEnv e = new DomTestEnv(PAGE);
+        Check.equal("0:1,1:2,2:3|0:1,1:2,2:3,3:4|1,2,3", e.eval("var ul=document.querySelector('ul'), live=ul.childNodes,"
+                + " fixed=ul.querySelectorAll('li'), entries=live.entries(), li=document.createElement('li');"
+                + "li.textContent='4'; ul.appendChild(li);"
+                + "function pairs(it){return Array.from(it,function(x){return x[0]+':'+x[1].textContent;}).join(',');}"
+                + "[pairs(fixed.entries()),pairs(entries),Array.from(fixed.values(),function(n){return n.textContent;})].join('|')"),
+                "live list observes insertion while the selector snapshot keeps its nodes");
+        Check.equal("x|y,z|0,1,2|0:x,1:y,2:z|x0,y1,z2", e.eval("var tokens=document.getElementById('a').classList, it=tokens.values();"
+                + "var first=it.next().value; tokens.add('z'); var seen=[];"
+                + "tokens.forEach(function(value,index,list){if(list===tokens)seen.push(value+index);});"
+                + "[first,Array.from(it),Array.from(tokens.keys()),Array.from(tokens.entries(),function(x){return x.join(':');}),seen].join('|')"),
+                "live tokens supply values, keys, pairs and the callback receiver");
     }
 
     /**

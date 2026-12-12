@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P46-01 DOM 값 이터러블 메서드 연결 (2026-12-12) ===
+현재 작업 번호: P46-01 완료.
+완료한 내용: NodeList와 DOMTokenList에 entries·keys·values·forEach를 Web IDL이 정한 프로퍼티 속성으로 연결했다. 배열 프로토타입이 변경된 뒤 DOM을 설치해도 원본 렐름 내장 함수를 참조한다.
+변경 파일: DomInterfaces, ArrayMethods, DomBindingTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45로 변경 소스와 회귀를 컴파일했다. JRE 6u45 TestRunner의 DomBindingTest, FormBindingTest, PageScriptsTest, InterfaceNamesTest 61건 통과(build/p46-targeted.log). 라이브 목록과 정적 목록, forEach의 목록 인수, 기본 이터레이터와 프로퍼티 속성을 확인했다.
+미해결 사항: P46-02 전체 회귀. P44·P45 전체 Maven 회귀가 진행 중이다.
+다음 작업 번호: P44-03·P45-03 결과 확인 및 P46-02.
+
 === P46 DOM 값 이터러블 계획 등록 (2026-12-12) ===
 현재 작업 번호: P46-01 착수.
 완료한 내용: NodeList와 DOMTokenList에 없는 entries·keys·values와 기존 forEach의 속성 차이를 작업으로 등록했다.
