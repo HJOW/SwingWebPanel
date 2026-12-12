@@ -19,14 +19,18 @@ final class PdfSecurity {
 
     /** File key obtained from either the user or owner password. / 사용자 또는 소유자 암호로 얻은 파일 키. */
     private final byte[] fileKey;
+    /** Selected stream, string and metadata filters. / 선택한 스트림·문자열·메타데이터 필터. */
+    private final PdfCryptFilters filters;
     /** Whether the document has released the key. / 문서가 키를 해제했는지 여부. */
     private boolean closed;
 
     /** Takes ownership of an authenticated file key. / 암호 확인을 마친 파일 키의 소유권을 넘겨받는다.
      * @param fileKey derived file key / 파생한 파일 키
+     * @param filters selected crypt filters / 선택한 암호 필터
      */
-    private PdfSecurity(byte[] fileKey) {
+    private PdfSecurity(byte[] fileKey, PdfCryptFilters filters) {
         this.fileKey = fileKey;
+        this.filters = filters;
     }
 
     /** Opens the standard security handler with a user or owner password. / 사용자 또는 소유자 암호로 표준 보안 처리기를 연다.
@@ -44,10 +48,12 @@ final class PdfSecurity {
         }
         long revision = integer(fields, "R");
         long version = integer(fields, "V");
-        if (!(version == 1 && (revision == 2 || revision == 3)) && !(version == 2 && revision == 3)) {
+        boolean legacy = (version == 1 && (revision == 2 || revision == 3)) || (version == 2 && revision == 3);
+        boolean r4 = version == 4 && revision == 4;
+        if (!legacy && !r4) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF security revision " + revision + " /V " + version);
         }
-        long keyBits = version == 1 || !fields.containsKey("Length") ? 40 : integer(fields, "Length");
+        long keyBits = r4 ? 128 : legacyKeyBits(fields, version);
         if (keyBits < 40 || keyBits > 128 || (keyBits & 7) != 0) {
             throw invalid("Invalid PDF RC4 key length");
         }
@@ -58,18 +64,28 @@ final class PdfSecurity {
         byte[] owner = exactString(fields, "O", 32);
         byte[] user = exactString(fields, "U", 32);
         byte[] id = firstIdentifier(identifiers);
+        int keyLength = (int) (keyBits / 8);
+        PdfCryptFilters filters = r4 ? PdfCryptFilters.read(fields, keyLength) : PdfCryptFilters.legacy(keyLength);
         byte[] encoded = PdfDocEncoding.encodePrefix(password, 32);
         if (encoded == null) {
             throw passwordRequired();
         }
         try {
-            int keyLength = (int) (keyBits / 8);
-            boolean extended = revision >= 3;
-            byte[] key = authenticate(encoded, owner, user, id, (int) flags, keyLength, extended);
-            return new PdfSecurity(key);
+            byte[] key = authenticate(encoded, owner, user, id, (int) flags, keyLength, revision >= 3, filters.metadataEncrypted);
+            return new PdfSecurity(key, filters);
         } finally {
             Arrays.fill(encoded, (byte) 0);
         }
+    }
+
+    /** Gets the permitted variable or fixed key length in pre-crypt-filter versions. / 암호 필터 이전 버전의 가변 또는 고정 키 길이를 얻는다.
+     * @param fields encryption dictionary / 암호화 사전
+     * @param version encryption algorithm version / 암호 알고리즘 버전
+     * @return bit length / 비트 길이
+     * @throws PdfException when an explicit key length is not an integer / 명시한 키 길이가 정수가 아닐 때
+     */
+    private static long legacyKeyBits(Map<String, PdfObject> fields, long version) throws PdfException {
+        return version == 1 || !fields.containsKey("Length") ? 40 : integer(fields, "Length");
     }
 
     /** Tries the supplied legacy password as user and as owner. / 입력한 구형 암호를 사용자 암호와 소유자 암호로 검사한다.
@@ -80,19 +96,20 @@ final class PdfSecurity {
      * @param flags permission word / 권한 비트 값
      * @param keyLength file key length / 파일 키 길이
      * @param extended whether revision 3 operations apply / 개정 3 연산 적용 여부
+     * @param metadataEncrypted whether metadata is protected / 메타데이터 암호화 여부
      * @return file key / 파일 키
      * @throws IOException on cancellation or an incorrect password / 중단 또는 잘못된 암호 시
      */
     private static byte[] authenticate(byte[] password, byte[] owner, byte[] user, byte[] id, int flags, int keyLength,
-            boolean extended) throws IOException {
-        byte[] key = userKey(password, owner, id, flags, keyLength, extended);
+            boolean extended, boolean metadataEncrypted) throws IOException {
+        byte[] key = userKey(password, owner, id, flags, keyLength, extended, metadataEncrypted);
         if (matchesUser(key, user, id, extended)) {
             return key;
         }
         Arrays.fill(key, (byte) 0);
         byte[] actualPassword = recoverUserPassword(password, owner, keyLength, extended);
         try {
-            key = userKey(actualPassword, owner, id, flags, keyLength, extended);
+            key = userKey(actualPassword, owner, id, flags, keyLength, extended, metadataEncrypted);
             if (matchesUser(key, user, id, extended)) {
                 return key;
             }
@@ -110,9 +127,11 @@ final class PdfSecurity {
      * @param flags permission word / 권한 비트 값
      * @param length requested key bytes / 필요한 키 바이트 수
      * @param extended whether to repeat the hash / 해시 반복 여부
+     * @param metadataEncrypted whether metadata is protected / 메타데이터 암호화 여부
      * @return file key / 파일 키
      */
-    private static byte[] userKey(byte[] password, byte[] owner, byte[] id, int flags, int length, boolean extended) {
+    private static byte[] userKey(byte[] password, byte[] owner, byte[] id, int flags, int length, boolean extended,
+            boolean metadataEncrypted) {
         MessageDigest md5 = digest("MD5");
         byte[] padded = pad(password);
         md5.update(padded);
@@ -123,6 +142,12 @@ final class PdfSecurity {
             md5.update((byte) (flags >>> (i * 8)));
         }
         md5.update(id);
+        if (!metadataEncrypted) {
+            // 개정 4에서 평문 메타데이터를 지정하면 FF를 네 바이트 추가한다.
+            for (int i = 0; i < 4; i++) {
+                md5.update((byte) 0xFF);
+            }
+        }
         byte[] current = md5.digest();
         if (extended) {
             current = repeatDigest(md5, current, length);
@@ -235,10 +260,17 @@ final class PdfSecurity {
      * @throws IOException if decryption is interrupted or its key was released / 복호화가 중단되었거나 키를 해제했을 때
      */
     synchronized PdfObject decryptStrings(PdfObject value, PdfObject.Reference reference) throws IOException {
-        byte[] key = objectKey(reference);
+        if (filters.strings.method == PdfCryptFilters.Method.IDENTITY) {
+            return value;
+        }
+        byte[] key = objectKey(reference, filters.strings, false);
+        PdfAes aes = filters.strings.method == PdfCryptFilters.Method.AES128 ? new PdfAes(key) : null;
         try {
-            return decryptStrings(value, key);
+            return decryptStrings(value, key, aes);
         } finally {
+            if (aes != null) {
+                aes.destroy();
+            }
             Arrays.fill(key, (byte) 0);
         }
     }
@@ -246,27 +278,34 @@ final class PdfSecurity {
     /** Applies the same object key to each string while preserving names and references. / 이름과 참조를 보존하면서 각 문자열에 같은 객체 키를 적용한다.
      * @param value current object value / 현재 객체 값
      * @param key object key / 객체 키
+     * @param aes expanded AES key, or null for RC4 / 확장한 AES 키 또는 RC4이면 null
      * @return decrypted value / 복호화한 값
      * @throws IOException on cancellation / 중단되었을 때
      */
-    private static PdfObject decryptStrings(PdfObject value, byte[] key) throws IOException {
+    private static PdfObject decryptStrings(PdfObject value, byte[] key, PdfAes aes) throws IOException {
         switch (value.type) {
             case STRING:
                 byte[] bytes = value.stringBytes();
-                rc4(bytes, key);
-                return new PdfObject(PdfObject.Type.STRING, bytes);
+                if (bytes.length == 0) {
+                    return value;
+                }
+                return new PdfObject(PdfObject.Type.STRING, decrypt(bytes, key, aes));
             case ARRAY:
                 List<PdfObject> items = new ArrayList<PdfObject>(value.items().size());
                 // 배열 내부의 문자열을 같은 간접 객체의 키로 복호화한다.
                 for (PdfObject item : value.items()) {
-                    items.add(decryptStrings(item, key));
+                    items.add(decryptStrings(item, key, aes));
                 }
                 return PdfObject.array(items);
             case DICTIONARY:
                 Map<String, PdfObject> entries = new LinkedHashMap<String, PdfObject>();
+                PdfObject type = value.entries().get("Type");
+                boolean signature = type != null && type.type == PdfObject.Type.NAME
+                        && ("Sig".equals(type.name()) || "DocTimeStamp".equals(type.name()));
                 // 사전의 이름은 보존하고 값에 포함된 문자열을 복호화한다.
                 for (Map.Entry<String, PdfObject> entry : value.entries().entrySet()) {
-                    entries.put(entry.getKey(), decryptStrings(entry.getValue(), key));
+                    PdfObject item = entry.getValue();
+                    entries.put(entry.getKey(), signature && "Contents".equals(entry.getKey()) ? item : decryptStrings(item, key, aes));
                 }
                 return PdfObject.dictionary(entries);
             default:
@@ -274,38 +313,85 @@ final class PdfSecurity {
         }
     }
 
-    /** Decrypts owned encoded stream bytes before other PDF filters. / 다른 PDF 필터를 적용하기 전에 소유한 인코딩 스트림 바이트를 복호화한다.
-     * @param bytes owned bytes, modified in place / 복호화 결과를 덮어쓸 소유 바이트
+    /** Decrypts stream data using the selected filter or its stream-specific default. / 스트림에서 선택한 필터 또는 해당 기본값으로 데이터를 복호화한다.
+     * @param bytes owned encoded bytes / 소유한 인코딩 바이트
      * @param reference stream object number and generation / 스트림 객체 번호와 세대 번호
+     * @param type stream Type name or null / 스트림의 Type 이름 또는 null
+     * @param explicit whether the Crypt filter was specified explicitly / Crypt 필터를 명시했는지 여부
+     * @param parameters explicit Crypt parameters or null / Crypt의 명시 매개변수 또는 null
+     * @return decrypted bytes / 복호화한 바이트
      * @throws IOException when processing is cancelled or the key is gone / 처리가 중단되었거나 키가 해제되었을 때
      */
-    synchronized void decryptStream(byte[] bytes, PdfObject.Reference reference) throws IOException {
-        byte[] key = objectKey(reference);
+    synchronized byte[] decryptStream(byte[] bytes, PdfObject.Reference reference, String type, boolean explicit, PdfObject parameters)
+            throws IOException {
+        PdfCryptFilters.Cipher selected;
+        if (explicit) {
+            selected = filters.explicit(parameters);
+        } else if (!filters.metadataEncrypted && "Metadata".equals(type)) {
+            return bytes;
+        } else {
+            selected = "EmbeddedFile".equals(type) ? filters.attachments : filters.streams;
+        }
+        if (selected.method == PdfCryptFilters.Method.IDENTITY) {
+            return bytes;
+        }
+        byte[] key = objectKey(reference, selected, explicit);
+        PdfAes aes = selected.method == PdfCryptFilters.Method.AES128 ? new PdfAes(key) : null;
         try {
-            rc4(bytes, key);
+            return decrypt(bytes, key, aes);
         } finally {
+            if (aes != null) {
+                aes.destroy();
+            }
             Arrays.fill(key, (byte) 0);
         }
     }
 
-    /** Derives the RC4 key of one indirect object (ISO 32000-1 Algorithm 1). / 간접 객체 하나의 RC4 키를 파생한다(ISO 32000-1 알고리즘 1).
+    /** Runs the selected RC4 or AES payload conversion. / 선택한 RC4 또는 AES 페이로드 복호화를 실행한다.
+     * @param bytes owned encoded data / 소유한 인코딩 데이터
+     * @param key object key for RC4 / RC4 객체 키
+     * @param aes expanded AES instance, or null for RC4 / 키를 확장한 AES 객체 또는 RC4이면 null
+     * @return decrypted bytes / 복호화한 바이트
+     * @throws IOException on invalid data or cancellation / 데이터 오류 또는 중단 시
+     */
+    private static byte[] decrypt(byte[] bytes, byte[] key, PdfAes aes) throws IOException {
+        if (aes != null) {
+            return aes.decryptPdf(bytes);
+        }
+        rc4(bytes, key);
+        return bytes;
+    }
+
+    /** Derives the legacy object key or returns the bytes used directly by a Crypt filter. / 구형 객체 키를 파생하거나 명시 Crypt 필터가 그대로 사용하는 바이트를 반환한다.
      * @param reference object number and generation / 객체 번호와 세대 번호
+     * @param cipher selected encryption method / 선택한 암호 방식
+     * @param explicit whether this stream has an explicit Crypt filter / 이 스트림에 명시 Crypt 필터가 있는지 여부
      * @return object key / 객체 키
      * @throws IOException if the key was released or the operation was cancelled / 키를 해제했거나 작업이 중단되었을 때
      */
-    private byte[] objectKey(PdfObject.Reference reference) throws IOException {
+    private byte[] objectKey(PdfObject.Reference reference, PdfCryptFilters.Cipher cipher, boolean explicit) throws IOException {
         PdfInput.checkInterrupted();
         if (closed) {
             throw new IOException("PDF security handler is closed");
         }
+        if (explicit) {
+            // ISO 32000-1 §7.4.10의 명시 Crypt에는 객체 번호를 섞지 않는다.
+            return Arrays.copyOf(fileKey, cipher.length);
+        }
         MessageDigest md5 = digest("MD5");
-        md5.update(fileKey);
+        md5.update(fileKey, 0, cipher.length);
         md5.update((byte) reference.number);
         md5.update((byte) (reference.number >>> 8));
         md5.update((byte) (reference.number >>> 16));
         md5.update((byte) reference.generation);
         md5.update((byte) (reference.generation >>> 8));
-        return keyPrefix(md5.digest(), Math.min(fileKey.length + 5, 16));
+        if (cipher.method == PdfCryptFilters.Method.AES128) {
+            md5.update((byte) 's');
+            md5.update((byte) 'A');
+            md5.update((byte) 'l');
+            md5.update((byte) 'T');
+        }
+        return keyPrefix(md5.digest(), Math.min(cipher.length + 5, 16));
     }
 
     /** Drops the key when its owning PDF is closed. / 소유하는 PDF를 닫을 때 키를 지운다. */

@@ -35,26 +35,42 @@ final class PdfFilters {
      * @throws IOException if the filter sequence, data or output size is invalid / 필터 배열·데이터·출력 크기 오류 시
      */
     static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes) throws IOException {
+        return decode(encoded, filters, parameters, maximumBytes, null, null, null);
+    }
+
+    /** Decodes a stream with default or explicitly selected document decryption. / 문서의 기본 또는 명시 암호 필터를 적용해 스트림을 해석한다.
+     * @param encoded raw stream bytes / 원시 스트림 바이트
+     * @param filters stream Filter value or null / 스트림 Filter 값 또는 null
+     * @param parameters stream DecodeParms or null / 스트림 DecodeParms 또는 null
+     * @param maximumBytes final output budget / 최종 출력 예산
+     * @param security authenticated document handler or null / 암호 확인을 마친 문서 처리기 또는 null
+     * @param reference stream object identity or null for plaintext data / 스트림 객체 식별자 또는 평문이면 null
+     * @param type stream Type name or null / 스트림 Type 이름 또는 null
+     * @return decoded bytes / 디코딩한 바이트
+     * @throws IOException on malformed, unavailable or excessive filter data / 필터의 형식·미지원·한도 오류 시
+     */
+    static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes, PdfSecurity security,
+            PdfObject.Reference reference, String type) throws IOException {
         PdfInput.checkInterrupted();
         int budget = outputLimit();
         int limit = Math.min(maximumBytes, budget);
         if (limit < 0) {
             throw new IllegalArgumentException("Negative PDF filter output limit");
         }
-        if (filters == null || filters.type == PdfObject.Type.NULL) {
-            checkSize(encoded.length, limit);
-            return encoded;
-        }
-        List<PdfObject> names = filterNames(filters);
+        List<PdfObject> names = PdfCatalog.missing(filters) ? Collections.<PdfObject>emptyList() : filterNames(filters);
         if (names.size() > MAX_FILTERS) {
             throw new PdfException(PdfException.Kind.LIMIT_EXCEEDED, "Too many PDF stream filters");
         }
+        byte[] current = encoded;
+        boolean explicit = !names.isEmpty() && isCrypt(names.get(0));
+        if (security != null && !explicit) {
+            current = security.decryptStream(current, reference, type, false, null);
+        }
         if (names.isEmpty()) {
-            checkSize(encoded.length, limit);
-            return encoded;
+            checkSize(current.length, limit);
+            return current;
         }
         List<PdfObject> options = filterOptions(parameters, names.size());
-        byte[] current = encoded;
         // 각 필터의 결과를 이어지는 필터의 입력으로 사용한다.
         for (int i = 0; i < names.size(); i++) {
             PdfInput.checkInterrupted();
@@ -66,9 +82,30 @@ final class PdfFilters {
             if (option != null && option.type != PdfObject.Type.NULL && option.type != PdfObject.Type.DICTIONARY) {
                 throw invalid("PDF DecodeParms entries must be dictionaries or null");
             }
-            current = decodeOne(current, filter.name(), option, i == names.size() - 1 ? limit : budget);
+            int stageLimit = i == names.size() - 1 ? limit : budget;
+            if (isCrypt(filter)) {
+                if (i != 0) {
+                    throw invalid("PDF Crypt must be the first stream filter");
+                }
+                if (security != null) {
+                    current = security.decryptStream(current, reference, type, true, option);
+                } else if (!"Identity".equals(PdfCryptFilters.explicitName(option))) {
+                    throw invalid("PDF Crypt filter has no document security handler");
+                }
+                checkSize(current.length, stageLimit);
+            } else {
+                current = decodeOne(current, filter.name(), option, stageLimit);
+            }
         }
         return current;
+    }
+
+    /** Tests whether a filter entry selects Crypt. / 필터 항목이 Crypt를 선택하는지 확인한다.
+     * @param value filter value / 필터 값
+     * @return true for the Crypt name / Crypt 이름이면 true
+     */
+    private static boolean isCrypt(PdfObject value) {
+        return value.type == PdfObject.Type.NAME && "Crypt".equals(value.name());
     }
 
     /** Normalizes a single name or array of names. / 단일 이름 또는 이름 배열을 목록으로 바꾼다.

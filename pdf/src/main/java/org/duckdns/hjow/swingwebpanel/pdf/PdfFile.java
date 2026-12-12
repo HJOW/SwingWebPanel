@@ -36,6 +36,14 @@ final class PdfFile implements Closeable {
             this.streamLength = streamLength;
             this.reference = reference;
         }
+
+        /** Gets the stream's direct Type name when specified. / 지정되어 있으면 스트림의 직접 Type 이름을 얻는다.
+         * @return type name or null / Type 이름 또는 null
+         */
+        String typeName() {
+            PdfObject type = value.type == PdfObject.Type.DICTIONARY ? value.entries().get("Type") : null;
+            return type != null && type.type == PdfObject.Type.NAME ? type.name() : null;
+        }
     }
 
     /** Maximum acceptable PDF header search window on a prefixed file. / 접두부가 있는 파일에서 PDF 헤더를 찾을 최대 구간. */
@@ -270,11 +278,8 @@ final class PdfFile implements Closeable {
         }
         PdfObject filter = resolve(object.value.entries().get("Filter"), new HashSet<Integer>(visited));
         PdfObject parameters = resolve(object.value.entries().get("DecodeParms"), new HashSet<Integer>(visited));
-        byte[] encoded = encodedStream(object);
-        if (requiresDecryption(object)) {
-            security.decryptStream(encoded, object.reference);
-        }
-        return PdfFilters.decode(encoded, filter, parameters, maximumBytes);
+        PdfSecurity handler = requiresDecryption(object) ? security : null;
+        return PdfFilters.decode(encodedStream(object), filter, parameters, maximumBytes, handler, object.reference, object.typeName());
     }
 
     /** Reads an indirect object with the current reference chain. / 현재 참조 연쇄를 이어 간접 객체를 읽는다.
@@ -318,8 +323,7 @@ final class PdfFile implements Closeable {
                 && object.reference.generation == encryptionReference.generation) {
             return false;
         }
-        PdfObject type = object.value.type == PdfObject.Type.DICTIONARY ? object.value.entries().get("Type") : null;
-        return type == null || type.type != PdfObject.Type.NAME || !"XRef".equals(type.name());
+        return !"XRef".equals(object.typeName());
     }
 
     /** Decodes the current containing object stream or reuses its immutable bytes. / 객체를 담은 현재 스트림을 풀거나 보관된 불변 바이트를 재사용한다.

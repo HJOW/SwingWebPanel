@@ -58,3 +58,5 @@ R2·R3 복호화는 ISO 32000-1 §7.6의 알고리즘 1–7과 부록 D.3을 사
 Adobe 공개본은 RC4의 `/V 1 /R 3`과 빈 사용자 암호를 사용한다. JRE 6u45의 64 MiB 힙에서 756쪽, 1,689개 목적지 이름과 첫 쪽의 Flate 콘텐츠 스트림 1,293바이트를 복호화해 해석했다.
 
 AES-128·256 블록 연산은 FIPS 197의 키 확장과 정·역 라운드를 적용한다. CBC는 SP 800-38A F.2의 네 블록 예제로 암·복호를 대조한다. 2026-12-13 `tools/webfetch`로 AES 2023-05 개정판과 SP 800-38A 원문을 확인했다. Java 6 JCE의 AES-128을 시험에서만 사용해 PDF의 IV가 앞에 붙은 패딩·잘림·손상 사례를 독립 비교했다. [FIPS 197](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf) · [SP 800-38A](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf)
+
+R4에서는 ISO 32000-1 §7.4.10·§7.6.5에 따라 명시 Crypt를 첫 필터로 적용하고 기본 필터의 객체 번호 파생과 구분한다. `/EncryptMetadata false`인 문서 메타데이터 스트림과 서명 사전의 `Contents`는 평문을 유지한다. `/Type /EmbeddedFile`이나 명시 Crypt가 첨부 스트림의 필터를 결정한다. 문서 열기에서 암호 확인을 먼저 수행한다. JCE로 만든 혼합 필터 시험 PDF를 Poppler 26.11.0에서도 AES 문서로 열었다.

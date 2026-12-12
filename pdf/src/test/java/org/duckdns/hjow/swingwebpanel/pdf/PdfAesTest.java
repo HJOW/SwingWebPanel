@@ -104,7 +104,7 @@ public final class PdfAesTest {
      * @return IV followed by ciphertext / IV 뒤에 이어진 암호문
      * @throws Exception if the provider cannot encrypt the value / 제공자가 값을 암호화하지 못했을 때
      */
-    private static byte[] payload(byte[] key, byte[] iv, byte[] plain, boolean padded) throws Exception {
+    static byte[] payload(byte[] key, byte[] iv, byte[] plain, boolean padded) throws Exception {
         Cipher cipher = Cipher.getInstance(padded ? "AES/CBC/PKCS5Padding" : "AES/CBC/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(iv));
         byte[] encrypted = cipher.doFinal(plain);
