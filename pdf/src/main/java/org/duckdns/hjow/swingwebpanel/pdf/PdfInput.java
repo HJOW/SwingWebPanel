@@ -4,6 +4,7 @@ import java.io.Closeable;
 import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.RandomAccessFile;
 
 /** Bounded random access to the bytes of a PDF. / PDF 바이트를 한도 안에서 임의 접근으로 읽는다. */
@@ -47,6 +48,7 @@ final class PdfInput implements Closeable {
      * @throws IOException when opening or measuring the file fails / 파일을 열거나 크기를 확인할 수 없을 때
      */
     static PdfInput open(File path) throws IOException {
+        checkInterrupted();
         RandomAccessFile file = new RandomAccessFile(path, "r");
         try {
             return new PdfInput(null, file, file.length());
@@ -92,6 +94,10 @@ final class PdfInput implements Closeable {
      */
     synchronized int at(long offset) throws IOException {
         checkRange(offset, 0);
+        // 연속 스캔은 주기적으로 취소를 확인한다.
+        if ((offset & 4095) == 0) {
+            checkInterrupted();
+        }
         if (offset == length) {
             return -1;
         }
@@ -122,6 +128,7 @@ final class PdfInput implements Closeable {
      * @throws IOException if the range is invalid or cannot be read / 잘못된 구간 또는 읽기 실패 시
      */
     synchronized byte[] bytes(long offset, int count) throws IOException {
+        checkInterrupted();
         checkRange(offset, count);
         if (count > MAX_RANGE) {
             throw new PdfException(PdfException.Kind.LIMIT_EXCEEDED, "PDF byte range exceeds 32 MiB");
@@ -137,7 +144,17 @@ final class PdfInput implements Closeable {
                 throw new PdfException(PdfException.Kind.INVALID_FORMAT, "PDF file was truncated at byte " + offset);
             }
         }
+        checkInterrupted();
         return result;
+    }
+
+    /** Stops a cancellable PDF read without clearing the interrupt status. / 인터럽트 상태를 유지하며 취소 가능한 PDF 읽기를 멈춘다.
+     * @throws InterruptedIOException if the current job was interrupted / 현재 작업이 중단되었을 때
+     */
+    static void checkInterrupted() throws InterruptedIOException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedIOException("PDF processing interrupted");
+        }
     }
 
     /**

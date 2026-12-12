@@ -64,6 +64,8 @@ final class PdfLexer {
     private static final int MAX_TOKEN_BYTES = 1024 * 1024;
     /** Maximum unmatched parentheses in a literal string. / 리터럴 문자열에서 짝을 기다리는 괄호의 최대 개수. */
     private static final int MAX_STRING_DEPTH = 100;
+    /** Maximum contiguous comment and whitespace span skipped in normal token parsing. / 일반 토큰 해석에서 연속해서 건너뛸 주석과 공백의 최대 범위. */
+    private static final long MAX_SPACE_BYTES = 8L * 1024 * 1024;
 
     /** Random-access PDF input. / 임의 접근을 제공하는 PDF 입력. */
     private final PdfInput input;
@@ -134,6 +136,7 @@ final class PdfLexer {
      * @throws IOException on input failure / 입력 실패 시
      */
     void skipSpace() throws IOException {
+        long begin = offset;
         // 공백과 주석이 연속으로 이어져도 다음 유효 바이트까지 건너뛴다.
         while (true) {
             int c = peek();
@@ -143,10 +146,22 @@ final class PdfLexer {
                 // 주석은 LF와 CR 중 먼저 나온 줄 끝으로 종료된다.
                 do {
                     c = read();
+                    checkSpaceLength(begin);
                 } while (c >= 0 && c != '\r' && c != '\n');
             } else {
                 return;
             }
+            checkSpaceLength(begin);
+        }
+    }
+
+    /** Bounds a whitespace or comment run without allocating it. / 공백이나 주석 데이터를 할당하지 않고 길이를 제한한다.
+     * @param begin first byte skipped / 건너뛴 첫 바이트
+     * @throws PdfException if the lexical gap is too long / 어휘 사이 공백 구간이 너무 길 때
+     */
+    private void checkSpaceLength(long begin) throws PdfException {
+        if (offset - begin > MAX_SPACE_BYTES) {
+            throw limit("PDF token spacing exceeds 8 MiB", begin);
         }
     }
 
@@ -155,6 +170,7 @@ final class PdfLexer {
      * @throws IOException on malformed tokens or input failure / 잘못된 토큰 또는 입력 실패 시
      */
     Token next() throws IOException {
+        PdfInput.checkInterrupted();
         skipSpace();
         long begin = offset;
         int first = read();

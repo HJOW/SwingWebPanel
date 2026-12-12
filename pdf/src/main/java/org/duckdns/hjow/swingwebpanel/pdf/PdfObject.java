@@ -142,4 +142,30 @@ final class PdfObject {
     Reference reference() {
         return (Reference) value;
     }
+
+    /** Estimates the retained memory of this direct value for document cache limits. / 문서 보관 한도를 적용하기 위해 이 직접 값이 차지할 메모리를 추정한다.
+     * @return conservative memory estimate in bytes / 보수적으로 추정한 메모리 바이트 수
+     */
+    long retainedBytes() {
+        long size = 48;
+        switch (type) {
+            case STRING: return size + ((byte[]) value).length;
+            case NAME: return size + 2L * name().length();
+            case ARRAY:
+                // 배열의 원소마다 참조와 직접 객체가 차지하는 공간을 추정한다.
+                for (PdfObject item : items()) {
+                    size += 8 + item.retainedBytes();
+                }
+                break;
+            case DICTIONARY:
+                // 사전 슬롯의 키 문자열과 값 객체를 함께 계산한다.
+                for (Map.Entry<String, PdfObject> entry : entries().entrySet()) {
+                    size += 64 + 2L * entry.getKey().length() + entry.getValue().retainedBytes();
+                }
+                break;
+            default:
+                break;
+        }
+        return size;
+    }
 }

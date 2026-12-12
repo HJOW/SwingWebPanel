@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
+import java.io.IOException;
+
 /** Reverses TIFF and PNG prediction after Flate or LZW decoding. / Flate 또는 LZW 해제 후 TIFF·PNG 예측을 되돌린다. */
 final class PdfPredictor {
 
@@ -76,9 +78,9 @@ final class PdfPredictor {
      * @param data decompressed predictor data / 압축을 푼 예측 데이터
      * @param limit output byte budget / 출력 바이트 예산
      * @return reconstructed rows / 복원한 행
-     * @throws PdfException on malformed rows or excessive output / 행 오류 또는 출력 크기 한도 초과 시
+     * @throws IOException on cancellation, malformed rows or excessive output / 중단·행 오류·출력 크기 한도 초과 시
      */
-    byte[] undo(byte[] data, int limit) throws PdfException {
+    byte[] undo(byte[] data, int limit) throws IOException {
         int encodedRow = png ? rowBytes + 1 : rowBytes;
         if (data.length % encodedRow != 0) {
             throw invalid("Truncated PDF predictor row");
@@ -98,9 +100,9 @@ final class PdfPredictor {
      * @param rows row count / 행 수
      * @param size exact output byte length / 정확한 출력 바이트 길이
      * @return reconstructed rows without tags / 선택자 바이트를 뺀 복원 행
-     * @throws PdfException if a row's tag is invalid / 행의 선택자 바이트가 잘못되었을 때
+     * @throws IOException on cancellation or an invalid row tag / 중단되거나 행의 선택자가 잘못되었을 때
      */
-    private byte[] undoPng(byte[] encoded, int rows, int size) throws PdfException {
+    private byte[] undoPng(byte[] encoded, int rows, int size) throws IOException {
         byte[] decoded = new byte[size];
         int source = 0;
         // 각 행의 첫 바이트가 해당 행의 예측기 종류를 정한다.
@@ -112,6 +114,9 @@ final class PdfPredictor {
             int base = row * rowBytes;
             // 이미 복원한 왼쪽·위쪽·대각선 바이트를 사용해 현재 바이트를 되돌린다.
             for (int x = 0; x < rowBytes; x++) {
+                if ((x & 4095) == 0) {
+                    PdfInput.checkInterrupted();
+                }
                 int p = base + x;
                 int left = x >= bytesPerPixel ? decoded[p - bytesPerPixel] & 255 : 0;
                 int above = row > 0 ? decoded[p - rowBytes] & 255 : 0;
@@ -133,14 +138,19 @@ final class PdfPredictor {
     /** Reconstructs horizontal TIFF differences independently for each color component. / 색 성분마다 TIFF의 수평 차분을 복원한다.
      * @param data owned packed row bytes / 소유한 행 바이트
      * @param rows row count / 행 수
+     * @throws IOException on cancellation / 중단되었을 때
      */
-    private void undoTiff(byte[] data, int rows) {
+    private void undoTiff(byte[] data, int rows) throws IOException {
         int mask = (1 << bits) - 1;
         // 행의 시작이 바이트 경계에 맞춰지므로 다음 행으로 넘어갈 때 예측을 시작한다.
         for (int row = 0; row < rows; row++) {
+            PdfInput.checkInterrupted();
             int start = row * rowBytes;
             // 첫 픽셀은 유지하고 왼쪽 픽셀의 같은 색 성분을 더한다.
             for (int sample = colors; sample < samples; sample++) {
+                if ((sample & 4095) == 0) {
+                    PdfInput.checkInterrupted();
+                }
                 int here = sample * bits;
                 int prior = (sample - colors) * bits;
                 int restored = (component(data, start, here, mask) + component(data, start, prior, mask)) & mask;

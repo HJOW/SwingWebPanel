@@ -35,6 +35,7 @@ final class PdfFilters {
      * @throws IOException if the filter sequence, data or output size is invalid / 필터 배열·데이터·출력 크기 오류 시
      */
     static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes) throws IOException {
+        PdfInput.checkInterrupted();
         int budget = outputLimit();
         int limit = Math.min(maximumBytes, budget);
         if (limit < 0) {
@@ -56,6 +57,7 @@ final class PdfFilters {
         byte[] current = encoded;
         // 각 필터의 결과를 이어지는 필터의 입력으로 사용한다.
         for (int i = 0; i < names.size(); i++) {
+            PdfInput.checkInterrupted();
             PdfObject filter = names.get(i);
             if (filter.type != PdfObject.Type.NAME) {
                 throw invalid("PDF Filter array must contain names");
@@ -144,9 +146,9 @@ final class PdfFilters {
      * @param data encoded bytes / 인코딩 바이트
      * @param limit decoded byte limit / 디코딩 바이트 한도
      * @return inflated data / 압축을 푼 데이터
-     * @throws PdfException on invalid or excessive output / 잘못되었거나 한도를 넘는 출력 시
+     * @throws IOException on cancellation, invalid or excessive output / 중단되거나 출력이 잘못되었거나 한도를 넘을 때
      */
-    private static byte[] flate(byte[] data, int limit) throws PdfException {
+    private static byte[] flate(byte[] data, int limit) throws IOException {
         Inflater inflater = new Inflater();
         try {
             inflater.setInput(data);
@@ -154,6 +156,7 @@ final class PdfFilters {
             byte[] block = new byte[8192];
             // 작은 블록 단위로 풀고 버퍼를 늘리기 전에 출력 상한을 확인한다.
             while (!inflater.finished()) {
+                PdfInput.checkInterrupted();
                 int count = inflater.inflate(block);
                 if (count == 0 && !inflater.finished()) {
                     throw invalid(inflater.needsDictionary() ? "Unexpected dictionary in PDF Flate stream" : "Truncated PDF Flate stream");
@@ -175,14 +178,17 @@ final class PdfFilters {
      * @param data encoded bytes / 인코딩 바이트
      * @param limit decoded byte limit / 디코딩 바이트 한도
      * @return decoded bytes / 디코딩한 바이트
-     * @throws PdfException on invalid or excessive output / 잘못되었거나 한도를 넘는 출력 시
+     * @throws IOException on cancellation, invalid or excessive output / 중단되거나 출력이 잘못되었거나 한도를 넘을 때
      */
-    private static byte[] asciiHex(byte[] data, int limit) throws PdfException {
+    private static byte[] asciiHex(byte[] data, int limit) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         int high = -1;
         // 공백을 제외한 두 16진 숫자를 모아 바이트 하나로 바꾼다.
-        for (byte value : data) {
-            int c = value & 0xFF;
+        for (int i = 0; i < data.length; i++) {
+            if ((i & 4095) == 0) {
+                PdfInput.checkInterrupted();
+            }
+            int c = data[i] & 0xFF;
             if (PdfLexer.isSpace(c)) {
                 continue;
             }
@@ -212,14 +218,17 @@ final class PdfFilters {
      * @param data encoded bytes / 인코딩 바이트
      * @param limit decoded byte limit / 디코딩 바이트 한도
      * @return decoded bytes / 디코딩한 바이트
-     * @throws PdfException on invalid or excessive output / 잘못되었거나 한도를 넘는 출력 시
+     * @throws IOException on cancellation, invalid or excessive output / 중단되거나 출력이 잘못되었거나 한도를 넘을 때
      */
-    private static byte[] ascii85(byte[] data, int limit) throws PdfException {
+    private static byte[] ascii85(byte[] data, int limit) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         long group = 0;
         int digits = 0;
         // 공백을 건너뛰고 다섯 자릿수 그룹을 읽어 네 바이트를 만든다.
         for (int i = 0; i < data.length; i++) {
+            if ((i & 4095) == 0) {
+                PdfInput.checkInterrupted();
+            }
             int c = data[i] & 0xFF;
             if (PdfLexer.isSpace(c)) {
                 continue;
@@ -262,7 +271,7 @@ final class PdfFilters {
      * @param value unsigned four-byte value / 부호 없는 4바이트 값
      * @param count output byte count / 출력 바이트 수
      * @param limit output byte limit / 출력 바이트 한도
-     * @throws PdfException on invalid or excessive output / 잘못되었거나 한도를 넘는 출력 시
+     * @throws IOException on cancellation, invalid or excessive output / 중단되거나 출력이 잘못되었거나 한도를 넘을 때
      */
     private static void writeAscii85Group(ByteArrayOutputStream output, long value, int count, int limit) throws PdfException {
         if (value > 0xFFFFFFFFL) {
@@ -281,11 +290,16 @@ final class PdfFilters {
      * @return decoded bytes / 디코딩한 바이트
      * @throws PdfException on invalid or excessive output / 잘못되었거나 한도를 넘는 출력 시
      */
-    private static byte[] runLength(byte[] data, int limit) throws PdfException {
+    private static byte[] runLength(byte[] data, int limit) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         int offset = 0;
+        int nextInterruptCheck = 0;
         // 제어 바이트에 따라 리터럴 구간, 반복 바이트, 종료를 구분한다.
         while (offset < data.length) {
+            if (offset >= nextInterruptCheck) {
+                PdfInput.checkInterrupted();
+                nextInterruptCheck = offset + 4096;
+            }
             int control = data[offset++] & 0xFF;
             if (control == 128) {
                 return output.toByteArray();

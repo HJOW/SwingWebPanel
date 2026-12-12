@@ -49,7 +49,7 @@ final class PdfXref {
     private static final int MAX_ROWS = 500000;
 
     /** Latest known location or deletion per object number. / 객체 번호마다 마지막으로 기록된 위치 또는 삭제 표시. */
-    private final Map<Integer, Entry> entries = new HashMap<Integer, Entry>();
+    private final Map<Integer, Entry> entries;
     /** Trailer entries inherited from the latest section defining each key. / 키마다 마지막으로 값을 넣은 트레일러의 항목. */
     private final Map<String, PdfObject> trailer = new LinkedHashMap<String, PdfObject>();
     /** Number of physical rows already processed. / 이미 처리한 물리 표 행 수. */
@@ -59,6 +59,14 @@ final class PdfXref {
 
     /** Creates a private index used while traversing revisions. / 개정 연쇄를 읽을 때 사용하는 전용 인덱스를 만든다. */
     private PdfXref() {
+        this(new HashMap<Integer, Entry>());
+    }
+
+    /** Adopts the object locations from a completed recovery scan. / 완료한 복구 검색의 객체 위치를 인계받는다.
+     * @param entries complete map of scanned object locations / 검색한 객체 위치를 담은 완성된 맵
+     */
+    private PdfXref(Map<Integer, Entry> entries) {
+        this.entries = entries;
     }
 
     /** Reads the index starting at the final startxref offset. / 마지막 startxref 오프셋부터 인덱스를 읽는다.
@@ -117,13 +125,12 @@ final class PdfXref {
     }
 
     /** Builds a replacement index using validated physically located objects and trailer entries. / 파일에서 검증한 객체 위치와 트레일러 항목으로 대체 인덱스를 만든다.
-     * @param positions recovered object locations / 복구한 객체 위치
+     * @param positions recovered object locations, transferred to the index / 인덱스에 소유권을 넘기는 복구한 객체 위치
      * @param metadata most recent recovered trailer entries / 가장 최근에 복구한 트레일러 항목
      * @return recovered index / 복구한 인덱스
      */
     static PdfXref rebuilt(Map<Integer, Entry> positions, Map<String, PdfObject> metadata) {
-        PdfXref result = new PdfXref();
-        result.entries.putAll(positions);
+        PdfXref result = new PdfXref(positions);
         result.mergeTrailer(metadata);
         return result;
     }

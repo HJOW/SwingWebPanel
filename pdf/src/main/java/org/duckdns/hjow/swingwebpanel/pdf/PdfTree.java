@@ -114,6 +114,8 @@ final class PdfTree {
         private int nodes;
         /** Sum of retained name key lengths. / 보관한 이름 키 길이의 합계. */
         private int nameBytes;
+        /** Estimated retained memory across keys and direct values. / 키와 직접 값들이 보관될 것으로 추정한 메모리 크기. */
+        private long retained;
 
         /** Starts one tree traversal. / 트리 순회를 시작한다.
          * @param file document context / 문서 문맥
@@ -128,6 +130,7 @@ final class PdfTree {
          * @throws IOException on an invalid or oversized tree / 트리 형식·크기 오류 시
          */
         void visit(PdfObject node, int depth) throws IOException {
+            PdfInput.checkInterrupted();
             if (depth >= MAX_DEPTH || ++nodes > MAX_NODES) {
                 throw PdfLexer.limit("PDF name or number tree limit exceeded", 0);
             }
@@ -170,6 +173,9 @@ final class PdfTree {
             }
             // 짝수 번째 항목은 키, 바로 뒤 항목은 나중에 해석할 값이다.
             for (int i = 0; i < items.size(); i += 2) {
+                if ((i & 1023) == 0) {
+                    PdfInput.checkInterrupted();
+                }
                 Key key = readKey(items.get(i));
                 if (!values.isEmpty() && values.lastKey().compareTo(key) >= 0) {
                     throw PdfLexer.error("Unordered or duplicate PDF tree key", 0);
@@ -180,7 +186,12 @@ final class PdfTree {
                         throw PdfLexer.limit("PDF name tree keys exceed the byte budget", 0);
                     }
                 }
-                values.put(key, items.get(i + 1));
+                PdfObject value = items.get(i + 1);
+                retained += 80 + value.retainedBytes() + (key.text == null ? 0 : 2L * key.text.length());
+                if (retained > PdfFilters.outputLimit() * 2L) {
+                    throw PdfLexer.limit("PDF tree metadata exceeds its memory budget", 0);
+                }
+                values.put(key, value);
             }
         }
 

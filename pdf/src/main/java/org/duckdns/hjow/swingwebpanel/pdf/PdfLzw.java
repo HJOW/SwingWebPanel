@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 
 /** Decodes the high-bit-first LZW format used by PDF streams. / PDF 스트림의 상위 비트 우선 LZW 형식을 디코딩한다. */
 final class PdfLzw {
@@ -23,9 +24,9 @@ final class PdfLzw {
      * @param earlyChange 0 for the full-width transition or 1 for an earlier transition / 전체 범위 전환은 0, 빠른 전환은 1
      * @param limit decoded byte budget / 디코딩한 바이트 예산
      * @return decoded bytes / 디코딩한 바이트
-     * @throws PdfException on invalid codes, missing EOD or excessive output / 코드 형식·종료 누락·출력 한도 오류 시
+     * @throws IOException on cancellation, invalid codes, missing EOD or excessive output / 중단·코드 형식·종료 누락·출력 한도 오류 시
      */
-    static byte[] decode(byte[] data, int earlyChange, int limit) throws PdfException {
+    static byte[] decode(byte[] data, int earlyChange, int limit) throws IOException {
         Bits bits = new Bits(data);
         int[] prefix = new int[CAPACITY];
         byte[] suffix = new byte[CAPACITY];
@@ -34,8 +35,12 @@ final class PdfLzw {
         int width = 9;
         int next = FIRST;
         int previous = -1;
+        int codes = 0;
         // 코드마다 사전의 문자열을 꺼내고 이전 문자열과 현재 첫 바이트를 이어 사전에 추가한다.
         while (true) {
+            if ((codes++ & 4095) == 0) {
+                PdfInput.checkInterrupted();
+            }
             int code = bits.read(width);
             if (code == END) {
                 return result.toByteArray();

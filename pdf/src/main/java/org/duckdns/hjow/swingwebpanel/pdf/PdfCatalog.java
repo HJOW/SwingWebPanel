@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -139,6 +140,10 @@ final class PdfCatalog {
         private final BitSet visited = new BitSet();
         /** Number of direct or indirect nodes visited. / 방문한 직접·간접 노드 수. */
         private int nodes;
+        /** Effective shared resource dictionaries already charged to the budget. / 메모리 예산에 이미 계산한 공용 리소스 사전. */
+        private final Map<PdfObject, Boolean> chargedResources = new IdentityHashMap<PdfObject, Boolean>();
+        /** Estimated retained bytes across page dictionaries and inherited resources. / 쪽 사전과 상속 리소스가 보관할 것으로 추정한 바이트 수. */
+        private long retained;
 
         /** Creates one traversal for this document. / 이 문서를 읽을 순회 상태를 만든다. */
         PageTree() {
@@ -151,6 +156,7 @@ final class PdfCatalog {
          * @throws IOException on an invalid or oversized tree / 트리 형식 오류나 크기 한도 초과 시
          */
         void visit(PdfObject node, Inherited inherited, int depth) throws IOException {
+            PdfInput.checkInterrupted();
             if (depth >= MAX_DEPTH || ++nodes > MAX_NODES) {
                 throw PdfLexer.limit("PDF page tree limit exceeded", 0);
             }
@@ -162,13 +168,15 @@ final class PdfCatalog {
                 }
                 visited.set(reference.number);
             }
-            Map<String, PdfObject> entries = dictionary(file.resolve(node), "page tree node");
+            PdfObject resolved = file.resolve(node);
+            Map<String, PdfObject> entries = dictionary(resolved, "page tree node");
             PdfObject type = entries.get("Type");
             Inherited current = inherited.with(file, entries);
             if (type != null && type.type == PdfObject.Type.NAME && "Page".equals(type.name())) {
                 if (depth == 0) {
                     throw PdfLexer.error("Expected PDF Pages root node", 0);
                 }
+                charge(resolved, current.resources);
                 pages.add(makePage(reference, entries, current));
                 return;
             }
@@ -180,6 +188,21 @@ final class PdfCatalog {
             // Kids 배열의 순서가 페이지 표시 순서다. Count는 이 순서를 결정하는 데 쓰지 않는다.
             for (PdfObject child : kids.items()) {
                 visit(child, current, depth + 1);
+            }
+        }
+
+        /** Bounds the values kept after this traversal, accounting for shared inherited resources once. / 공유 상속 리소스를 한 번 계산해서 순회 후 보관할 값을 제한한다.
+         * @param page direct page dictionary / 직접 쪽 사전
+         * @param resources effective shared resources / 실제로 적용할 공용 리소스
+         * @throws PdfException if retained values exceed their budget / 보관할 값이 메모리 예산을 넘을 때
+         */
+        private void charge(PdfObject page, PdfObject resources) throws PdfException {
+            retained += 128 + page.retainedBytes();
+            if (!missing(resources) && chargedResources.put(resources, Boolean.TRUE) == null) {
+                retained += 32 + resources.retainedBytes();
+            }
+            if (retained > PdfFilters.outputLimit() * 2L) {
+                throw PdfLexer.limit("PDF page metadata exceeds its memory budget", 0);
             }
         }
     }
