@@ -107,6 +107,16 @@ public final class PdfPageContentTest {
      * @throws IOException if the fixture cannot be opened / 시험 문서를 열지 못했을 때
      */
     static PdfFile document(PdfFixture fixture, int... offsets) throws IOException {
+        return PdfFile.open(complete(fixture, offsets));
+    }
+
+    /** Finalizes the PDF bytes of a page fixture. / 쪽 시험 문서의 PDF 바이트를 완성한다.
+     * @param fixture existing PDF bytes / 앞서 만든 PDF 바이트
+     * @param offsets consecutive object offsets from object 1 / 1번 객체부터 연속한 위치
+     * @return complete PDF bytes / 완성한 PDF 바이트
+     * @throws IOException if fixture encoding fails / 시험 문서 인코딩에 실패했을 때
+     */
+    static byte[] complete(PdfFixture fixture, int... offsets) throws IOException {
         int xref = fixture.position();
         int size = offsets.length + 1;
         fixture.append("xref\n0 " + size + "\n");
@@ -117,7 +127,7 @@ public final class PdfPageContentTest {
         }
         fixture.append("trailer\n<< /Size " + size + " /Root 1 0 R >>\n");
         fixture.footer(xref);
-        return PdfFile.open(fixture.data());
+        return fixture.data();
     }
 
     /** Checks the error raised for a malformed Contents reference. / 잘못된 Contents 참조에서 발생한 오류를 확인한다.

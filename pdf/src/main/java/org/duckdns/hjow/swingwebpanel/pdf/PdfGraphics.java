@@ -1,0 +1,785 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.awt.AlphaComposite;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.Shape;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
+import java.awt.geom.NoninvertibleTransformException;
+import java.awt.geom.Path2D;
+import java.awt.geom.PathIterator;
+import java.awt.geom.Point2D;
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Interprets PDF path-painting, clipping and basic graphics state operators. / PDF 경로 그리기·자르기·기본 그래픽 상태 연산자를 해석한다. */
+final class PdfGraphics implements PdfContent.Operator {
+
+    /** Operators supported by the page graphics interpreter. / 쪽 그래픽 해석기가 지원하는 연산자. */
+    private enum Command {
+        /** Save the current graphics state. / 그래픽 상태 저장. */
+        SAVE("q"),
+        /** Restore a saved graphics state. / 그래픽 상태 복원. */
+        RESTORE("Q"),
+        /** Concatenate a transformation matrix. / 좌표 변환 결합. */
+        MATRIX("cm"),
+        /** Set the line width. / 선 굵기 설정. */
+        WIDTH("w"),
+        /** Set the line cap. / 선 끝 모양 설정. */
+        CAP("J"),
+        /** Set the line join. / 선 연결 모양 설정. */
+        JOIN("j"),
+        /** Set the miter limit. / 각진 연결 한도 설정. */
+        MITER("M"),
+        /** Set the dash pattern and phase. / 점선 패턴과 위상 설정. */
+        DASH("d"),
+        /** Apply an external graphics state. / 외부 그래픽 상태 적용. */
+        STATE("gs"),
+        /** Start a path subpath. / 하위 경로 시작. */
+        MOVE("m"),
+        /** Append a straight line. / 직선 추가. */
+        LINE("l"),
+        /** Append a cubic curve. / 3차 곡선 추가. */
+        CURVE("c"),
+        /** Use the current point as first control point. / 현재점을 첫 제어점으로 사용. */
+        CURVE_FROM_POINT("v"),
+        /** Use the endpoint as second control point. / 끝점을 둘째 제어점으로 사용. */
+        CURVE_TO_POINT("y"),
+        /** Close the current subpath. / 현재 하위 경로 닫기. */
+        CLOSE("h"),
+        /** Append a closed rectangle. / 닫힌 사각형 추가. */
+        RECTANGLE("re"),
+        /** Stroke the current path. / 현재 경로의 획 그리기. */
+        STROKE("S"),
+        /** Close and stroke the path. / 경로를 닫고 획 그리기. */
+        CLOSE_STROKE("s"),
+        /** Fill with the nonzero winding rule. / 비영 감기 규칙으로 채우기. */
+        FILL("f"),
+        /** Accept the older equivalent fill operator. / 구형 채우기 연산자 처리. */
+        OLD_FILL("F"),
+        /** Fill with the even-odd rule. / 짝홀 규칙으로 채우기. */
+        EVEN_FILL("f*"),
+        /** Fill and stroke with nonzero fill. / 비영 규칙으로 채우고 획 그리기. */
+        FILL_STROKE("B"),
+        /** Fill and stroke with even-odd fill. / 짝홀 규칙으로 채우고 획 그리기. */
+        EVEN_FILL_STROKE("B*"),
+        /** Close, fill and stroke with nonzero fill. / 닫은 뒤 비영 규칙으로 채우고 획 그리기. */
+        CLOSE_FILL_STROKE("b"),
+        /** Close, fill and stroke with even-odd fill. / 닫은 뒤 짝홀 규칙으로 채우고 획 그리기. */
+        CLOSE_EVEN_FILL_STROKE("b*"),
+        /** End without painting the path. / 그리지 않고 경로 끝내기. */
+        END_PATH("n"),
+        /** Mark a nonzero clipping path. / 비영 규칙의 자르기 경로 표시. */
+        CLIP("W"),
+        /** Mark an even-odd clipping path. / 짝홀 규칙의 자르기 경로 표시. */
+        EVEN_CLIP("W*"),
+        /** Set the nonstroking colour space. / 채우기 색 공간 설정. */
+        FILL_SPACE("cs"),
+        /** Set the stroking colour space. / 획 색 공간 설정. */
+        STROKE_SPACE("CS"),
+        /** Set nonstroking components. / 채우기 색 성분 설정. */
+        FILL_COLOR("sc"),
+        /** Set extended nonstroking components. / 확장 채우기 색 성분 설정. */
+        FILL_COLOR_EXTENDED("scn"),
+        /** Set stroking components. / 획 색 성분 설정. */
+        STROKE_COLOR("SC"),
+        /** Set extended stroking components. / 확장 획 색 성분 설정. */
+        STROKE_COLOR_EXTENDED("SCN"),
+        /** Set nonstroking DeviceGray. / 채우기 DeviceGray 설정. */
+        FILL_GRAY("g"),
+        /** Set stroking DeviceGray. / 획 DeviceGray 설정. */
+        STROKE_GRAY("G"),
+        /** Set nonstroking DeviceRGB. / 채우기 DeviceRGB 설정. */
+        FILL_RGB("rg"),
+        /** Set stroking DeviceRGB. / 획 DeviceRGB 설정. */
+        STROKE_RGB("RG"),
+        /** Set nonstroking DeviceCMYK. / 채우기 DeviceCMYK 설정. */
+        FILL_CMYK("k"),
+        /** Set stroking DeviceCMYK. / 획 DeviceCMYK 설정. */
+        STROKE_CMYK("K");
+
+        /** PDF operator spelling. / PDF 연산자 표기. */
+        final String operator;
+
+        /** Associates one case-sensitive operator with its spelling. / 대소문자를 구분하는 PDF 연산자 표기를 연결한다.
+         * @param operator PDF spelling / PDF 표기
+         */
+        Command(String operator) {
+            this.operator = operator;
+        }
+    }
+
+    /** Dispatch table keyed by the exact PDF operator. / 정확한 PDF 연산자를 키로 쓰는 실행 표. */
+    private static final Map<String, Command> COMMANDS = new HashMap<String, Command>();
+
+    static {
+        // 원문 연산자 이름을 실행할 명령 종류에 대응시킨다.
+        for (Command command : Command.values()) {
+            COMMANDS.put(command.operator, command);
+        }
+    }
+
+    /** Deepest supported saved graphics state stack. / 지원하는 그래픽 상태 저장의 최대 깊이. */
+    private static final int MAX_SAVED = 128;
+    /** Maximum points and segments accumulated before painting a single path. / 단일 경로를 그리기 전 쌓을 점과 선분의 최대 수. */
+    private static final int MAX_PATH_SEGMENTS = 65536;
+    /** Maximum path segments allowed when intersecting a clipping shape. / 자르기 도형 교집합을 만들 때 허용하는 최대 경로 선분 수. */
+    private static final int MAX_CLIP_SEGMENTS = 4096;
+    /** Maximum potential dash sections generated for one stroke. / 단일 획에서 생길 수 있는 최대 점선 조각 수. */
+    private static final int MAX_DASH_SECTIONS = 131072;
+    /** Bound on the working page coordinates passed to Java2D. / Java2D에 전달하는 중간 쪽 좌표의 한도. */
+    private static final double MAX_COORDINATE = 1.0E9;
+    /** Upper bound for stroke and dash dimensions in user space. / 사용자 공간 획과 점선 크기의 상한. */
+    private static final double MAX_LINE_VALUE = 1.0E6;
+
+    /** Open file for indirect graphics resources. / 간접 그래픽 리소스를 읽을 열린 파일. */
+    private final PdfFile file;
+    /** Canvas transformed into the initial PDF page space. / 초기 PDF 쪽 공간으로 변환한 그리기 대상. */
+    private final Graphics2D canvas;
+    /** Current page resource dictionary. / 현재 쪽 리소스 사전. */
+    private final PdfObject resources;
+    /** Graphics state saved by q. / q에서 저장한 그래픽 상태. */
+    private final Deque<PdfGraphicsState> saved = new ArrayDeque<PdfGraphicsState>();
+    /** Mutable graphics state for the current scope. / 현재 범위에서 변경할 수 있는 그래픽 상태. */
+    private PdfGraphicsState state = new PdfGraphicsState();
+    /** Path in initial page space so that changing the CTM leaves built segments in place. / CTM 변경 뒤에도 기존 선분의 위치를 보존하는 초기 쪽 공간 경로. */
+    private final Path2D.Double path = new Path2D.Double();
+    /** Number of segments in the current path. / 현재 경로의 선분 수. */
+    private int segments;
+    /** Pending clip rule, or -1 if no clip was requested. / 적용을 기다리는 자르기 규칙 또는 자르기 요청이 없으면 -1. */
+    private int pendingClip = -1;
+
+    /** Creates a graphics interpreter at the initial page state. / 초기 쪽 상태의 그래픽 해석기를 만든다.
+     * @param file source document / 원본 문서
+     * @param canvas page-space drawing target / 쪽 공간 그리기 대상
+     * @param resources resolved page resources, if any / 해석한 쪽 리소스
+     */
+    PdfGraphics(PdfFile file, Graphics2D canvas, PdfObject resources) {
+        this.file = file;
+        this.canvas = canvas;
+        this.resources = resources;
+    }
+
+    /** Applies one drawing command after validating its operands. / 피연산자를 검증하고 그리기 명령 하나를 실행한다.
+     * @param name exact PDF operator / 정확한 PDF 연산자 이름
+     * @param operands operator arguments / 연산자 인수
+     * @param offset current content stream offset / 현재 콘텐츠 스트림 오프셋
+     * @throws IOException on invalid or oversized geometry or resources / 영역·리소스 오류 또는 한도 초과 시
+     */
+    public void apply(String name, List<PdfObject> operands, long offset) throws IOException {
+        Command command = COMMANDS.get(name);
+        if (command == null) {
+            return;
+        }
+        // 그래픽 상태와 경로, 칠하기 명령을 종류별로 적용한다.
+        switch (command) {
+            case SAVE:
+                require(operands, 0, offset);
+                if (saved.size() == MAX_SAVED) {
+                    throw PdfLexer.limit("PDF graphics state stack limit exceeded", offset);
+                }
+                saved.push(state);
+                state = new PdfGraphicsState(state);
+                break;
+            case RESTORE:
+                require(operands, 0, offset);
+                if (saved.isEmpty()) {
+                    throw PdfLexer.error("PDF graphics state restore has no saved state", offset);
+                }
+                state = saved.pop();
+                break;
+            case MATRIX:
+                double[] binding = numbers(operands, 6, offset);
+                AffineTransform next = new AffineTransform(state.transform);
+                next.concatenate(new AffineTransform(binding));
+                next.getMatrix(binding);
+                // 연속 변환으로 비유한 좌표가 만들어지기 전에 행렬 성분을 확인한다.
+                for (double value : binding) {
+                    coordinate(value, offset);
+                }
+                state.transform.setTransform(next);
+                break;
+            case WIDTH:
+                state.width = lineValue(single(operands, offset), 0, offset);
+                break;
+            case CAP:
+                state.cap = lineStyle(single(operands, offset), offset);
+                break;
+            case JOIN:
+                state.join = lineStyle(single(operands, offset), offset);
+                break;
+            case MITER:
+                state.miter = lineValue(single(operands, offset), 1, offset);
+                break;
+            case DASH:
+                require(operands, 2, offset);
+                dash(operands.get(0), number(operands.get(1), offset), offset);
+                break;
+            case STATE:
+                applyExternalState(operands, offset);
+                break;
+            case MOVE: case LINE: case CURVE: case CURVE_FROM_POINT: case CURVE_TO_POINT: case CLOSE: case RECTANGLE:
+                pathCommand(command, operands, offset);
+                break;
+            case STROKE: case CLOSE_STROKE: case FILL: case OLD_FILL: case EVEN_FILL: case FILL_STROKE:
+            case EVEN_FILL_STROKE: case CLOSE_FILL_STROKE: case CLOSE_EVEN_FILL_STROKE: case END_PATH:
+                require(operands, 0, offset);
+                endPath(command, offset);
+                break;
+            case CLIP: case EVEN_CLIP:
+                require(operands, 0, offset);
+                pendingClip = command == Command.CLIP ? Path2D.WIND_NON_ZERO : Path2D.WIND_EVEN_ODD;
+                break;
+            case FILL_SPACE: case STROKE_SPACE:
+                applyColorSpace(command == Command.STROKE_SPACE, operands, offset);
+                break;
+            case FILL_COLOR: case FILL_COLOR_EXTENDED:
+                color(false, state.fillSpace, operands, offset);
+                break;
+            case STROKE_COLOR: case STROKE_COLOR_EXTENDED:
+                color(true, state.strokeSpace, operands, offset);
+                break;
+            case FILL_GRAY: case STROKE_GRAY:
+                color(command == Command.STROKE_GRAY, PdfDeviceColor.GRAY, operands, offset);
+                break;
+            case FILL_RGB: case STROKE_RGB:
+                color(command == Command.STROKE_RGB, PdfDeviceColor.RGB, operands, offset);
+                break;
+            case FILL_CMYK: case STROKE_CMYK:
+                color(command == Command.STROKE_CMYK, PdfDeviceColor.CMYK, operands, offset);
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Adds a path segment with its coordinates transformed immediately. / 즉시 변환한 좌표로 경로에 선분을 추가한다.
+     * @param command path construction command / 경로 구성 명령
+     * @param operands supplied arguments / 제공한 인수
+     * @param offset stream offset / 스트림 오프셋
+     * @throws PdfException on invalid geometry or excessive segments / 잘못된 영역 또는 선분 한도 초과 시
+     */
+    private void pathCommand(Command command, List<PdfObject> operands, long offset) throws PdfException {
+        chargeSegments(command == Command.RECTANGLE ? 5 : 1, offset);
+        Point2D a;
+        Point2D b;
+        Point2D c;
+        double[] values;
+        switch (command) {
+            case MOVE:
+                values = numbers(operands, 2, offset);
+                a = point(values[0], values[1], offset);
+                path.moveTo(a.getX(), a.getY());
+                break;
+            case LINE:
+                values = numbers(operands, 2, offset);
+                requireCurrentPoint(offset);
+                a = point(values[0], values[1], offset);
+                path.lineTo(a.getX(), a.getY());
+                break;
+            case CURVE:
+                values = numbers(operands, 6, offset);
+                requireCurrentPoint(offset);
+                a = point(values[0], values[1], offset);
+                b = point(values[2], values[3], offset);
+                c = point(values[4], values[5], offset);
+                curve(a, b, c);
+                break;
+            case CURVE_FROM_POINT:
+                values = numbers(operands, 4, offset);
+                a = requireCurrentPoint(offset);
+                b = point(values[0], values[1], offset);
+                c = point(values[2], values[3], offset);
+                curve(a, b, c);
+                break;
+            case CURVE_TO_POINT:
+                values = numbers(operands, 4, offset);
+                requireCurrentPoint(offset);
+                a = point(values[0], values[1], offset);
+                c = point(values[2], values[3], offset);
+                curve(a, c, c);
+                break;
+            case CLOSE:
+                require(operands, 0, offset);
+                requireCurrentPoint(offset);
+                path.closePath();
+                break;
+            case RECTANGLE:
+                values = numbers(operands, 4, offset);
+                rectangle(values[0], values[1], values[2], values[3], offset);
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Adds a cubic curve from page-space control and end points. / 쪽 공간의 제어점과 끝점으로 3차 곡선을 추가한다.
+     * @param first first control point / 첫 제어점
+     * @param second second control point / 둘째 제어점
+     * @param end curve endpoint / 곡선 끝점
+     */
+    private void curve(Point2D first, Point2D second, Point2D end) {
+        path.curveTo(first.getX(), first.getY(), second.getX(), second.getY(), end.getX(), end.getY());
+    }
+
+    /** Appends a rectangle, preserving the winding direction of signed extents. / 부호 있는 크기의 감기 방향을 보존하며 사각형을 추가한다.
+     * @param x first corner x coordinate / 첫 모서리의 x 좌표
+     * @param y first corner y coordinate / 첫 모서리의 y 좌표
+     * @param width signed width / 부호 있는 폭
+     * @param height signed height / 부호 있는 높이
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException if a transformed corner is too far away / 변환한 모서리가 좌표 한도를 넘을 때
+     */
+    private void rectangle(double x, double y, double width, double height, long offset) throws PdfException {
+        Point2D a = point(x, y, offset);
+        Point2D b = point(x + width, y, offset);
+        Point2D c = point(x + width, y + height, offset);
+        Point2D d = point(x, y + height, offset);
+        path.moveTo(a.getX(), a.getY());
+        path.lineTo(b.getX(), b.getY());
+        path.lineTo(c.getX(), c.getY());
+        path.lineTo(d.getX(), d.getY());
+        path.closePath();
+    }
+
+    /** Transforms one user-space point into bounded initial page coordinates. / 사용자 공간의 점을 제한한 초기 쪽 좌표로 변환한다.
+     * @param x user-space x coordinate / 사용자 공간 x 좌표
+     * @param y user-space y coordinate / 사용자 공간 y 좌표
+     * @param offset source offset / 원본 오프셋
+     * @return transformed point / 변환한 점
+     * @throws PdfException on excessive or nonfinite coordinates / 좌표가 한도를 넘거나 유한하지 않을 때
+     */
+    private Point2D point(double x, double y, long offset) throws PdfException {
+        Point2D point = new Point2D.Double(x, y);
+        state.transform.transform(point, point);
+        coordinate(point.getX(), offset);
+        coordinate(point.getY(), offset);
+        return point;
+    }
+
+    /** Checks a coordinate or transform factor before it is used for drawing. / 좌표 또는 변환 계수를 그리기에 사용하기 전에 확인한다.
+     * @param value candidate coordinate / 후보 좌표
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException on excessive or nonfinite coordinates / 좌표가 한도를 넘거나 유한하지 않을 때
+     */
+    private static void coordinate(double value, long offset) throws PdfException {
+        if (!(value >= -MAX_COORDINATE && value <= MAX_COORDINATE)) {
+            throw PdfLexer.limit("PDF graphics coordinate exceeds its limit", offset);
+        }
+    }
+
+    /** Gets the last path point for a line or curve. / 직선이나 곡선에 사용할 경로의 마지막 점을 얻는다.
+     * @param offset source offset / 원본 오프셋
+     * @return path point / 경로의 현재 점
+     * @throws PdfException if the path is not initialized / 경로가 시작되지 않았을 때
+     */
+    private Point2D requireCurrentPoint(long offset) throws PdfException {
+        Point2D point = path.getCurrentPoint();
+        if (point == null) {
+            throw PdfLexer.error("PDF path has no current point", offset);
+        }
+        return point;
+    }
+
+    /** Accounts for the next path segments prior to allocation. / 할당하기 전에 다음 경로 선분 수를 계산한다.
+     * @param count segments to add / 추가할 선분 수
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException if the path becomes too complex / 경로가 한도를 넘을 때
+     */
+    private void chargeSegments(int count, long offset) throws PdfException {
+        if (count > MAX_PATH_SEGMENTS - segments) {
+            throw PdfLexer.limit("PDF path has too many segments", offset);
+        }
+        segments += count;
+    }
+
+    /** Paints and consumes the current path, including any subsequent clip update. / 현재 경로를 그려 소비하고 이어서 자르기 상태를 갱신한다.
+     * @param command painting operator / 그리기 연산자
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException if a clipping operation exceeds its budget / 자르기 연산이 한도를 넘을 때
+     */
+    private void endPath(Command command, long offset) throws PdfException {
+        boolean even = command == Command.EVEN_FILL || command == Command.EVEN_FILL_STROKE || command == Command.CLOSE_EVEN_FILL_STROKE;
+        boolean stroke = command == Command.STROKE || command == Command.CLOSE_STROKE || command == Command.FILL_STROKE
+                || command == Command.EVEN_FILL_STROKE || command == Command.CLOSE_FILL_STROKE || command == Command.CLOSE_EVEN_FILL_STROKE;
+        boolean fill = command != Command.END_PATH && command != Command.STROKE && command != Command.CLOSE_STROKE;
+        if (segments > 0) {
+            if (command == Command.CLOSE_STROKE || command == Command.CLOSE_FILL_STROKE || command == Command.CLOSE_EVEN_FILL_STROKE) {
+                path.closePath();
+            }
+            path.setWindingRule(even ? Path2D.WIND_EVEN_ODD : Path2D.WIND_NON_ZERO);
+            if (fill && state.fillAlpha != 0) {
+                Graphics2D drawing = drawing(state.fill, state.fillAlpha);
+                try {
+                    drawing.fill(path);
+                } finally {
+                    drawing.dispose();
+                }
+            }
+            if (stroke && state.strokeAlpha != 0) {
+                stroke(offset);
+            }
+        }
+        if (pendingClip >= 0) {
+            // W 또는 W*는 현재 경로 그리기가 끝난 다음의 객체부터 적용한다.
+            path.setWindingRule(pendingClip);
+            if (segments > MAX_CLIP_SEGMENTS) {
+                throw PdfLexer.limit("PDF clipping path has too many segments", offset);
+            }
+            Area clip = new Area(path);
+            if (state.clip != null) {
+                clip.intersect(new Area(state.clip));
+            }
+            checkClip(clip, offset);
+            state.clip = clip;
+        }
+        path.reset();
+        segments = 0;
+        pendingClip = -1;
+    }
+
+    /** Confirms that the clipping intersection stays within the geometry budget. / 자르기 교집합의 결과가 영역 한도 안에 있는지 확인한다.
+     * @param clip resulting clip / 자르기 결과
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException if the result has too many segments / 결과의 선분이 한도를 넘을 때
+     */
+    private static void checkClip(Shape clip, long offset) throws PdfException {
+        PathIterator iterator = clip.getPathIterator(null);
+        int count = 0;
+        // 교차로 생성된 경로도 이후의 누적 교차를 위해 같은 한도를 적용한다.
+        while (!iterator.isDone()) {
+            if (++count > MAX_CLIP_SEGMENTS) {
+                throw PdfLexer.limit("PDF clipping intersection has too many segments", offset);
+            }
+            iterator.next();
+        }
+    }
+
+    /** Paints a stroke with PDF line widths measured in the user space active at painting. / 그리기 시점의 사용자 공간 단위로 PDF 선 굵기를 적용한다.
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException if a dash would produce too many sections / 점선 조각의 수가 한도를 넘을 때
+     */
+    private void stroke(long offset) throws PdfException {
+        Graphics2D drawing = drawing(state.stroke, state.strokeAlpha);
+        try {
+            drawing.setStroke(state.line());
+            try {
+                // 저장된 경로를 현재 사용자 공간으로 되돌려 획 굵기와 점선을 같은 CTM으로 그린다.
+                Shape userPath = state.transform.isIdentity() ? path : state.transform.createInverse().createTransformedShape(path);
+                checkDashes(userPath, offset);
+                drawing.transform(state.transform);
+                drawing.draw(userPath);
+            } catch (NoninvertibleTransformException e) {
+                if (state.width == 0) {
+                    checkDashes(path, offset);
+                    drawing.draw(path);
+                }
+            }
+        } finally {
+            drawing.dispose();
+        }
+    }
+
+    /** Bounds Java2D dash expansion using an upper bound on the path length. / 경로 길이의 상한으로 Java2D 점선 확장량을 제한한다.
+     * @param shape shape measured in stroke space / 획 공간에서 측정할 도형
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException if the expanded path may exceed the budget / 확장한 경로가 한도를 넘을 수 있을 때
+     */
+    private void checkDashes(Shape shape, long offset) throws PdfException {
+        if (state.dash == null) {
+            return;
+        }
+        double total = 0;
+        // 주기 길이를 조각 수로 나누어 각 조각의 평균 길이를 얻는다.
+        for (float part : state.dash) {
+            total += part;
+        }
+        double sectionsPerUnit = state.dash.length / total;
+        double sections = 0;
+        double[] points = new double[6];
+        double x = 0;
+        double y = 0;
+        double startX = 0;
+        double startY = 0;
+        PathIterator iterator = shape.getPathIterator(null);
+        // 직선·닫기 구간과 곡선의 제어 다각형으로 점선 작업량의 상한을 계산한다.
+        while (!iterator.isDone()) {
+            int type = iterator.currentSegment(points);
+            if (type == PathIterator.SEG_MOVETO) {
+                startX = x = points[0];
+                startY = y = points[1];
+                sections += state.dash.length;
+            } else {
+                int count = type == PathIterator.SEG_CUBICTO ? 6 : type == PathIterator.SEG_QUADTO ? 4 : 2;
+                if (type == PathIterator.SEG_CLOSE) {
+                    points[0] = startX;
+                    points[1] = startY;
+                }
+                // 곡선 길이는 제어 다각형의 선분 합 이하이다.
+                for (int i = 0; i < count; i += 2) {
+                    sections += Math.hypot(points[i] - x, points[i + 1] - y) * sectionsPerUnit;
+                    x = points[i];
+                    y = points[i + 1];
+                }
+            }
+            if (!(sections <= MAX_DASH_SECTIONS)) {
+                throw PdfLexer.limit("PDF dashed stroke exceeds its expansion budget", offset);
+            }
+            iterator.next();
+        }
+    }
+
+    /** Creates a paint context with the current clip, colour and opacity. / 현재 자르기·색·불투명도 설정으로 그리기 문맥을 만든다.
+     * @param color colour for the operation / 연산에 사용할 색
+     * @param alpha paint opacity / 그리기 불투명도
+     * @return context that the caller disposes / 호출자가 폐기할 문맥
+     */
+    private Graphics2D drawing(Color color, float alpha) {
+        Graphics2D drawing = (Graphics2D) canvas.create();
+        if (state.clip != null) {
+            drawing.clip(state.clip);
+        }
+        drawing.setColor(color);
+        drawing.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+        return drawing;
+    }
+
+    /** Applies a basic ExtGState resource. / 기본 ExtGState 리소스를 적용한다.
+     * @param operands resource name operand / 리소스 이름 피연산자
+     * @param offset source offset / 원본 오프셋
+     * @throws IOException on a missing or invalid resource / 리소스 누락 또는 오류 시
+     */
+    private void applyExternalState(List<PdfObject> operands, long offset) throws IOException {
+        String name = onlyName(operands, offset);
+        PdfObject object = file.resolve(resource("ExtGState", name));
+        Map<String, PdfObject> entries = PdfCatalog.dictionary(object, "ExtGState /" + name);
+        PdfObject width = file.resolve(entries.get("LW"));
+        PdfObject cap = file.resolve(entries.get("LC"));
+        PdfObject join = file.resolve(entries.get("LJ"));
+        PdfObject miter = file.resolve(entries.get("ML"));
+        PdfObject dash = file.resolve(entries.get("D"));
+        PdfObject fillAlpha = file.resolve(entries.get("ca"));
+        PdfObject strokeAlpha = file.resolve(entries.get("CA"));
+        if (!PdfCatalog.missing(width)) {
+            state.width = lineValue(number(width, offset), 0, offset);
+        }
+        if (!PdfCatalog.missing(cap)) {
+            state.cap = lineStyle(number(cap, offset), offset);
+        }
+        if (!PdfCatalog.missing(join)) {
+            state.join = lineStyle(number(join, offset), offset);
+        }
+        if (!PdfCatalog.missing(miter)) {
+            state.miter = lineValue(number(miter, offset), 1, offset);
+        }
+        if (!PdfCatalog.missing(dash)) {
+            if (dash.type != PdfObject.Type.ARRAY || dash.items().size() != 2) {
+                throw PdfLexer.error("Invalid PDF ExtGState dash", offset);
+            }
+            dash(file.resolve(dash.items().get(0)), number(file.resolve(dash.items().get(1)), offset), offset);
+        }
+        if (!PdfCatalog.missing(fillAlpha)) {
+            state.fillAlpha = PdfDeviceColor.unit(number(fillAlpha, offset));
+        }
+        if (!PdfCatalog.missing(strokeAlpha)) {
+            state.strokeAlpha = PdfDeviceColor.unit(number(strokeAlpha, offset));
+        }
+    }
+
+    /** Sets the dash pattern, normalizing the phase into the complete repeating cycle. / 점선 패턴을 설정하고 위상을 반복 주기 범위에 맞춘다.
+     * @param array dash lengths array / 점선 길이 배열
+     * @param phase requested phase / 요청한 위상
+     * @param offset source offset / 원본 오프셋
+     * @throws IOException on an invalid dash entry or reference / 점선 항목 또는 참조 오류 시
+     */
+    private void dash(PdfObject array, double phase, long offset) throws IOException {
+        if (array == null || array.type != PdfObject.Type.ARRAY || array.items().size() > 4096 || phase < 0) {
+            throw PdfLexer.error("Invalid PDF dash pattern", offset);
+        }
+        List<PdfObject> values = array.items();
+        if (values.isEmpty()) {
+            state.dash = null;
+            state.dashPhase = 0;
+            return;
+        }
+        float[] lengths = new float[values.size()];
+        double total = 0;
+        // 각 길이를 검증하고 반복 주기를 구한다.
+        for (int i = 0; i < lengths.length; i++) {
+            lengths[i] = lineValue(number(file.resolve(values.get(i)), offset), 0, offset);
+            total += lengths[i];
+        }
+        if (total == 0) {
+            throw PdfLexer.error("Empty PDF dash cycle", offset);
+        }
+        if ((lengths.length & 1) != 0) {
+            total *= 2;
+        }
+        state.dash = lengths;
+        state.dashPhase = (float) (phase % total);
+    }
+
+    /** Resolves a page resource in one dictionary group. / 지정한 사전 그룹에서 쪽 리소스를 찾는다.
+     * @param group resource class / 리소스 그룹
+     * @param name resource key / 리소스 키
+     * @return resource value or null when absent / 리소스 값 또는 없으면 null
+     * @throws IOException on a malformed root or group / 루트 또는 그룹 오류 시
+     */
+    private PdfObject resource(String group, String name) throws IOException {
+        if (PdfCatalog.missing(resources)) {
+            return null;
+        }
+        PdfObject entries = file.resolve(PdfCatalog.dictionary(resources, "Resources").get(group));
+        return PdfCatalog.missing(entries) ? null : PdfCatalog.dictionary(entries, group).get(name);
+    }
+
+    /** Selects a device colour space and its PDF initial colour. / 장치 색 공간과 PDF 초기 색을 선택한다.
+     * @param stroke whether to change stroking colour space / 획 색 공간을 바꿀지 여부
+     * @param operands name operand / 이름 피연산자
+     * @param offset source offset / 원본 오프셋
+     * @throws IOException on an unknown or unavailable colour space / 알 수 없거나 미지원 색 공간 시
+     */
+    private void applyColorSpace(boolean stroke, List<PdfObject> operands, long offset) throws IOException {
+        String name = onlyName(operands, offset);
+        PdfDeviceColor space = PdfDeviceColor.named(name);
+        if (space == null) {
+            PdfObject value = file.resolve(resource("ColorSpace", name));
+            if (value != null && value.type == PdfObject.Type.NAME) {
+                space = PdfDeviceColor.named(value.name());
+            }
+        }
+        if (space == null) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF colour space /" + name);
+        }
+        // 기본 성분이 모두 0인 RGB·Gray와 K가 1인 CMYK는 초기 색이 검정이다.
+        if (stroke) {
+            state.strokeSpace = space;
+            state.stroke = Color.BLACK;
+        } else {
+            state.fillSpace = space;
+            state.fill = Color.BLACK;
+        }
+    }
+
+    /** Sets the requested device space and colour from the command operands. / 연산자 피연산자로 장치 공간과 색을 설정한다.
+     * @param stroke whether the change is for stroking / 획에 적용하는 변경인지 여부
+     * @param space target device space / 대상 장치 공간
+     * @param operands component values / 색 성분 값
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException on an invalid component value or count / 색 성분 값 또는 수 오류 시
+     */
+    private void color(boolean stroke, PdfDeviceColor space, List<PdfObject> operands, long offset) throws PdfException {
+        Color value = space.rgb(numbers(operands, space.components, offset));
+        if (stroke) {
+            state.strokeSpace = space;
+            state.stroke = value;
+        } else {
+            state.fillSpace = space;
+            state.fill = value;
+        }
+    }
+
+    /** Validates and retrieves a single PDF name operand. / PDF 이름 피연산자 하나를 검증하고 읽는다.
+     * @param operands command arguments / 명령 인수
+     * @param offset source offset / 원본 오프셋
+     * @return decoded name / 해석한 이름
+     * @throws PdfException on a malformed operand / 피연산자 형식 오류 시
+     */
+    private static String onlyName(List<PdfObject> operands, long offset) throws PdfException {
+        require(operands, 1, offset);
+        PdfObject value = operands.get(0);
+        if (value.type != PdfObject.Type.NAME) {
+            throw PdfLexer.error("Expected a PDF graphics name operand", offset);
+        }
+        return value.name();
+    }
+
+    /** Validates and retrieves one numeric operand. / 숫자 피연산자 하나를 검증하고 읽는다.
+     * @param operands command arguments / 명령 인수
+     * @param offset source offset / 원본 오프셋
+     * @return numeric operand / 숫자 피연산자
+     * @throws PdfException on malformed arguments / 잘못된 인수 시
+     */
+    private static double single(List<PdfObject> operands, long offset) throws PdfException {
+        require(operands, 1, offset);
+        return number(operands.get(0), offset);
+    }
+
+    /** Reads an exact number of numeric arguments. / 정해진 수의 숫자 인수를 읽는다.
+     * @param operands command arguments / 명령 인수
+     * @param count expected number / 필요한 인수 개수
+     * @param offset source offset / 원본 오프셋
+     * @return validated numeric arguments / 확인한 숫자 인수
+     * @throws PdfException on malformed arguments / 잘못된 인수 시
+     */
+    private static double[] numbers(List<PdfObject> operands, int count, long offset) throws PdfException {
+        require(operands, count, offset);
+        double[] values = new double[count];
+        // 인수가 모두 숫자인지 확인한 뒤 값 배열에 담는다.
+        for (int i = 0; i < count; i++) {
+            values[i] = number(operands.get(i), offset);
+        }
+        return values;
+    }
+
+    /** Retrieves one integer or real value. / 정수 또는 실수 값 하나를 반환한다.
+     * @param value PDF object / PDF 객체
+     * @param offset source offset / 원본 오프셋
+     * @return finite number / 유한 수치
+     * @throws PdfException if the argument is not numeric / 인수가 숫자가 아닐 때
+     */
+    private static double number(PdfObject value, long offset) throws PdfException {
+        if (value == null || (value.type != PdfObject.Type.INTEGER && value.type != PdfObject.Type.REAL)) {
+            throw PdfLexer.error("Expected a PDF graphics number", offset);
+        }
+        return value.numberValue();
+    }
+
+    /** Validates an integer line cap or join option. / 선 끝 또는 연결의 정수 설정을 검사한다.
+     * @param value requested style / 요청한 모양 번호
+     * @param offset source offset / 원본 오프셋
+     * @return supported style index / 지원하는 모양 번호
+     * @throws PdfException if the style is invalid / 모양 번호가 잘못되었을 때
+     */
+    private static int lineStyle(double value, long offset) throws PdfException {
+        int style = (int) value;
+        if (style != value || style < 0 || style > 2) {
+            throw PdfLexer.error("Invalid PDF stroke style", offset);
+        }
+        return style;
+    }
+
+    /** Validates a nonnegative stroke size or miter value before conversion to Java2D. / Java2D로 바꾸기 전에 음수 아닌 획 크기 또는 각진 연결 값을 확인한다.
+     * @param value requested dimension / 요청한 크기
+     * @param minimum smallest valid value / 허용하는 최솟값
+     * @param offset source offset / 원본 오프셋
+     * @return dimension suitable for a BasicStroke / BasicStroke에 사용할 크기
+     * @throws PdfException if the size is invalid or exceeds the limit / 크기가 잘못되었거나 한도를 넘을 때
+     */
+    private static float lineValue(double value, double minimum, long offset) throws PdfException {
+        if (value < minimum) {
+            throw PdfLexer.error("Invalid PDF stroke dimension", offset);
+        }
+        if (value > MAX_LINE_VALUE) {
+            throw PdfLexer.limit("PDF stroke dimension exceeds its limit", offset);
+        }
+        return (float) value;
+    }
+
+    /** Checks the operand count of a fixed-arity operator. / 인수 개수가 고정된 연산자의 피연산자 수를 검사한다.
+     * @param operands actual operands / 전달된 피연산자
+     * @param count required operands / 필요한 피연산자 수
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException when the operand count differs / 피연산자 수가 다를 때
+     */
+    private static void require(List<PdfObject> operands, int count, long offset) throws PdfException {
+        if (operands.size() != count) {
+            throw PdfLexer.error("Incorrect PDF graphics operand count", offset);
+        }
+    }
+}

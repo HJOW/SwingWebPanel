@@ -66,3 +66,9 @@ R5·R6 암호는 RFC 4013과 RFC 3454의 Unicode 3.2 표를 적용한다. 조회
 AESV3에는 Adobe ExtensionLevel 3 §3.5.2의 R5 해시와 ISO 32000-2 §7.6.4.3.3–4의 R6 알고리즘을 적용한다. R6의 2.B와 Perms ECB 정정은 2020판 공개 정오표를 대조했다. OpenJDK 25의 JCE로 독립 생성한 R5·R6 암호문과 QPDF 12.2.0의 실제 시험 문서를 읽었다. Acrobat XI가 O와 U에 추가한 바이트는 확인 해시와 두 솔트가 있는 앞 48바이트만 사용한다. [Adobe 확장 보관소](https://pdfa.org/resource/pdf-specification-archive/) · [PDF 2.0 공개 정오표 §7](https://pdf-issues.pdfa.org/32000-2-2020/clause07.html) · [QPDF 12.2.0 암호 검증 자료](https://github.com/qpdf/qpdf/blob/v12.2.0/qpdf/qtest/encryption.test)
 
 Java 6u45 `-Xmx64m`에서 파일 및 암호 회귀 51건을 통과했다. R2·R3 독립 생성 문서, QPDF 12.2.0 `V4-aes.pdf`·`V4-aes-clearmeta.pdf`, `c-r5-in.pdf`·`c-r6-in.pdf`, Acrobat XI R6 문서에서 페이지 및 콘텐츠 스트림을 확인했다. 잘못된 암호·중단 후 다시 열 수 있고 파일을 삭제할 수 있음을 시험했다. P62에서 암호 입력 창과 표시 동작을 연결한다. [QPDF 12.2.0 시험 문서](https://github.com/qpdf/qpdf/tree/v12.2.0/qpdf/qtest/qpdf)
+
+## 벡터 경로와 색
+
+ISO 32000-1 §8.4–§8.6의 그래픽 상태, 경로, 기본 색을 적용한다. W·W*의 자르기는 현재 경로의 칠하기가 끝난 뒤부터 적용한다. DeviceCMYK의 RGB 변환은 §10.3.5의 성분 합과 제한을 적용한 장치 독립 대체식이다. 참조 색 프로필이 개입하는 출력과의 색 일치에는 이 단계를 사용하지 않았다. 점선은 경로의 제어 다각형 길이로 확장 작업량을 제한하고, 누적 자르기는 교차 전후의 세그먼트를 제한한다.
+
+`PdfGraphicsTest.geometryFixture()`의 두 쪽을 JRE 6u45와 Poppler 26.11.0의 `pdftoppm -r 72 -png`로 비교했다. 크기는 100×90, 90×100이었으며 색 평탄부, 채우기 구멍, 획·점선과 자르기 경개의 선택 화소 32개 중 31개가 일치했다. 회전하지 않은 쪽의 자른 사각형 바로 바깥 (40, 79)에서 Java2D는 흰색, Poppler는 1/8 안티앨리어싱에 해당하는 RGB (223, 255, 223)을 기록했다. 이 한 경계의 허용치는 채널별 32, 나머지 선택 위치는 채널별 1을 적용했다.

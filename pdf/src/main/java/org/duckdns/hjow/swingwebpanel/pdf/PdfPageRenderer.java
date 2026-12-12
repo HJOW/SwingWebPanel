@@ -41,6 +41,27 @@ final class PdfPageRenderer {
         this.catalog = new PdfCatalog(file);
     }
 
+    /** Renders a page's supported PDF drawing commands onto an RGB image. / 페이지에서 지원하는 PDF 그리기 명령을 RGB 이미지로 렌더링한다.
+     * @param pageIndex zero-based page index / 0부터 시작하는 쪽 번호
+     * @param zoom output pixels per point / 포인트당 출력 화소 수
+     * @return page image / 쪽 이미지
+     * @throws IOException if rendering fails or was cancelled / 그리기 실패 또는 중단 시
+     */
+    BufferedImage render(int pageIndex, double zoom) throws IOException {
+        return render(pageIndex, zoom, new Painter() {
+            /** Reads the page drawing operators. / 쪽 그리기 연산자를 읽는다.
+             * @param canvas page-space drawing target / 쪽 공간 그리기 대상
+             * @param content content reader for this page / 쪽의 콘텐츠 해석기
+             * @param page source page / 원본 쪽
+             * @throws IOException if painting fails / 그리기 실패 시
+             */
+            public void paint(Graphics2D canvas, PdfContent content, PdfCatalog.Page page) throws IOException {
+                PdfGraphics graphics = new PdfGraphics(file, canvas, page.resources);
+                content.page(page.dictionary.get("Contents"), graphics);
+            }
+        });
+    }
+
     /** Paints a page at the requested scale after accounting for crop, rotation and user units. / 표시 영역과 회전, 사용자 단위를 적용해 지정 배율로 쪽을 그린다.
      * @param pageIndex zero-based page index / 0부터 시작하는 쪽 번호
      * @param zoom positive finite output pixels per point / 양의 유한한 포인트당 출력 화소 수
@@ -73,6 +94,7 @@ final class PdfPageRenderer {
             canvas.transform(transform(crop, page.rotation, scale));
             canvas.clip(new Rectangle2D.Double(crop.left, crop.bottom, crop.right - crop.left, crop.top - crop.bottom));
             canvas.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            canvas.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             canvas.setColor(Color.BLACK);
             painter.paint(canvas, new PdfContent(file), page);
             return image;
