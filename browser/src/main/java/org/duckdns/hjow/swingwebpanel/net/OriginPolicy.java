@@ -51,7 +51,7 @@ public final class OriginPolicy {
     public static boolean requiresCors(RequestPurpose purpose) {
         return purpose == RequestPurpose.XHR || purpose == RequestPurpose.FONT || purpose == RequestPurpose.MODULE || purpose == RequestPurpose.SCRIPT_CORS
                 || purpose == RequestPurpose.IMAGE_CORS || purpose == RequestPurpose.STYLESHEET_CORS
-                || purpose == RequestPurpose.TRACK_CORS || purpose == RequestPurpose.PREFETCH_CORS;
+                || purpose == RequestPurpose.TRACK_CORS || purpose == RequestPurpose.PREFETCH_CORS || purpose == RequestPurpose.CSP_REPORT_CORS;
     }
 
     /** Resolves an HTML CORS settings attribute to its keywords, keeping the missing state distinct.

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-c4-b CSP 보고 JSON과 전송 (2026-12-12) ===
+현재 작업 번호: P35-25-c4-b 완료.
+완료한 내용: 이전 보고와 Reporting API용 JSON의 비동기 POST 전송, 같은 오리진 자격 증명, CORS 사전 요청 및 410 제거, 이전 보고의 리디렉션 차단과 수명 취소를 구현했다.
+변경 파일: CspReportSender, RequestPurpose, HttpFetcher, OriginPolicy, ContentSecurityPolicy, CspReportSenderTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 최종 보고 전송·HTTP·CORS 시험 36건 통과. Java 파일 6개 규칙 위반 0건. 고정 b9f4729f 전체 Maven 검증 진행 중.
+미해결 사항: 페이지와 프레임·object 응답의 실제 위반을 전송기에 연결한다.
+다음 작업 번호: P35-25-c4-c.
+
 === P35-25-c4-a CSP 보고 목적지 파싱 (2026-12-12) ===
 현재 작업 번호: P35-25-c4-a 완료.
 완료한 내용: report-uri 상대 주소 및 중복을 해석하고 report-to와 최종 응답의 Reporting-Endpoints 구조화 사전을 연결했다. 보고 그룹 우선순위와 신뢰할 수 있는 목적지를 검사한다.
@@ -4091,6 +4099,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-c4-b CSP 보고 HTTP 전송
+
+- [CSP3 WD 2026-05-05 §5.3·§5.5](https://www.w3.org/TR/2026/WD-CSP3-20260505/#report-violation)와 [Reporting API §3.5](https://www.w3.org/TR/reporting-1/#send-reports)에 따라 두 가지 JSON을 구성한다. Java 6에서 `mvn -B -o -pl browser -am test -Dtest.filter=CspReportSenderTest`와 브라우저 TestRunner를 실행했다. 최종 전송·HTTP·CORS 36건에서 루프백 POST, JSON과 UTF-8, 자격 증명, 사전 요청 거부, 리디렉션, 410 및 큐 취소를 확인했다.
 
 ### 2026-12-12 · P35-25-c4-a CSP 보고 목적지
 

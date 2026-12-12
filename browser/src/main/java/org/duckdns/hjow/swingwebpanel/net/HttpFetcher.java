@@ -522,6 +522,13 @@ public class HttpFetcher {
             storeCookies(st, headers);
             List<String> location = headers.get("location");
             if (isRedirect(status) && location != null && !location.isEmpty()) {
+                // 이전 CSP 보고는 Fetch의 redirect=error를 사용한다.
+                if (st.req.getPurpose() == RequestPurpose.CSP_REPORT) {
+                    return fail(st, FailureKind.BLOCKED_SCHEME, "CSP reporting does not follow legacy report redirects");
+                }
+                if (st.req.getPurpose() == RequestPurpose.CSP_REPORT_CORS && !reportRedirectAllowed(st, headers)) {
+                    return fail(st, FailureKind.CORS, "Reporting API redirect was not shared with its origin");
+                }
                 return follow(st, status, location.get(0));
             }
             keep = finish(st, conn, status, headers);
@@ -534,7 +541,7 @@ public class HttpFetcher {
                 st.retryWithJsse = true;
                 return CONTINUE;
             }
-            if (st.current.startsWith("https:") && httpFallbackEnabled && !st.inBody
+            if (st.current.startsWith("https:") && httpFallbackEnabled && !isCspReport(st.req.getPurpose()) && !st.inBody
                     && (kind == FailureKind.TLS || kind == FailureKind.CONNECT)) {
                 String fallback = toHttp(st.current);
                 discardOriginHints(st, fallback);
@@ -882,6 +889,30 @@ public class HttpFetcher {
         }
     }
 
+    /** Identifies CSP report requests that ignore response bodies and HTTPS fallback.
+     * 응답 본문을 무시하고 HTTPS 접속의 HTTP 대체를 쓰지 않는 CSP 보고 요청을 식별한다.
+     * @param purpose request purpose / 요청 목적
+     * @return true for either report transport / 두 보고 전송 방식 중 하나면 true */
+    private static boolean isCspReport(RequestPurpose purpose) {
+        return purpose == RequestPurpose.CSP_REPORT || purpose == RequestPurpose.CSP_REPORT_CORS;
+    }
+
+    /** Checks CORS headers before following a Reporting API redirect. / Reporting API 리디렉션을 따르기 전에 CORS 헤더를 확인한다.
+     * @param state HTTP request state / HTTP 요청 상태
+     * @param fields headers of the redirect response / 리디렉션 응답 헤더
+     * @return true if the response permits the request origin / 응답에서 요청 오리진을 허용하면 true */
+    private static boolean reportRedirectAllowed(State state, Map<String, List<String>> fields) {
+        Origin initiator = state.req.getInitiator();
+        if (initiator == null) {
+            return false;
+        }
+        if (initiator.isSameOrigin(Origin.of(state.current))) {
+            return true;
+        }
+        List<String> origin = fields.get("access-control-allow-origin");
+        return origin != null && origin.size() == 1 && OriginPolicy.corsAllowsDocument(initiator, origin.get(0), null, false);
+    }
+
     /**
      * Returns the default Accept header of a purpose.
      * <p>
@@ -1066,6 +1097,11 @@ public class HttpFetcher {
         if (kind != SchemePolicy.Kind.HTTP && kind != SchemePolicy.Kind.HTTPS) {
             return fail(st, FailureKind.BLOCKED_SCHEME, "an http response may not redirect to " + next);
         }
+        // Reporting API 리디렉션에서도 신뢰하지 않는 목적지에 보고 내용을 보내지 않는다.
+        if (st.req.getPurpose() == RequestPurpose.CSP_REPORT_CORS
+                && (!Origin.of(next).isPotentiallyTrustworthy() || UrlUtil.parse(next).userInfo != null)) {
+            return fail(st, FailureKind.BLOCKED_SCHEME, "Reporting API redirect destination is not eligible");
+        }
         st.redirects++;
         st.result.addRedirect(st.current);
         String nextFragment = UrlUtil.getFragment(next);
@@ -1136,6 +1172,14 @@ public class HttpFetcher {
         // 304는 캐시 헤더와 병합한 뒤 검사한다. 다른 응답은 본문이나 처리기 호출 전에 판정한다.
         if (status != 304 && !CrossOriginPolicy.permits(st.req, res)) {
             fail(st, FailureKind.BLOCKED_EMBEDDER_POLICY, "Blocked by cross-origin embedder or resource policy");
+            return false;
+        }
+        // CSP 보고에는 응답 본문이 필요 없다. Reporting API는 응답 상태를 쓰기 전에 CORS를 확인한다.
+        if (isCspReport(st.req.getPurpose())) {
+            if (st.req.getPurpose() == RequestPurpose.CSP_REPORT_CORS
+                    && !OriginPolicy.mayUse(st.req.getInitiator(), Origin.of(st.current), st.req.getPurpose(), res, credentialsFor(st))) {
+                fail(st, FailureKind.CORS, "Reporting API endpoint did not share its response");
+            }
             return false;
         }
         ContentType ct = ContentType.parse(res.getHeader("Content-Type"));

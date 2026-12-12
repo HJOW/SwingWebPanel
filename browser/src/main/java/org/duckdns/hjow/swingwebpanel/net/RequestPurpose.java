@@ -87,6 +87,10 @@ public enum RequestPurpose {
      * XMLHttpRequest 또는 fetch(CORS 모드).
      */
     XHR,
+    /** Legacy CSP report with credentials limited to the reporting origin. / 보고 오리진으로 자격 증명을 제한한 이전 CSP 보고. */
+    CSP_REPORT,
+    /** Reporting API delivery, which uses CORS across origins. / 교차 오리진에서 CORS를 사용하는 Reporting API 전송. */
+    CSP_REPORT_CORS,
     /**
      * A file download.
      * <p>

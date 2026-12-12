@@ -168,6 +168,13 @@ public final class ContentSecurityPolicy {
         public List<String> getReportEndpoints() {
             return policy.reportEndpoints;
         }
+
+        /** Returns a stable key for transport state local to this origin policy.
+         * 이 정책에 한정된 전송 상태에 쓸 동일 키를 반환한다.
+         * @return the policy identity / 정책의 동일성 키 */
+        Object reportingScope() {
+            return policy;
+        }
     }
 
     /** Receives a violation for each applicable policy, including report-only policies.
