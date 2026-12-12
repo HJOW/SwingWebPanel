@@ -92,6 +92,8 @@ public final class DtlsHandshakeSession {
 
     /** Whether this endpoint is the DTLS client. / 이 끝점이 DTLS 클라이언트인지 여부. */
     private final boolean client;
+    /** Whether the negotiated transport will carry protected media. / 협상 전송이 보호한 미디어를 전달하는지 여부. */
+    private final boolean requireSrtp;
     /** Local identity owned by the caller. / 호출자가 소유한 로컬 식별자. */
     private final DtlsIdentity identity;
     /** Deep copy of the remote SDP SHA-256 fingerprints. / 원격 SDP SHA-256 지문의 깊은 복사본. */
@@ -151,6 +153,18 @@ public final class DtlsHandshakeSession {
      * @param random cryptographically secure randomness / 암호학적으로 안전한 난수원
      * @param peerBinding fixed representation of the peer address and port / 피어 주소·포트의 고정 표현 */
     public DtlsHandshakeSession(boolean client, DtlsIdentity identity, byte[][] fingerprints, SecureRandom random, byte[] peerBinding) {
+        this(client, identity, fingerprints, random, peerBinding, false);
+    }
+
+    /** Prepares DTLS on an already selected data or media route. / 이미 선택한 데이터 또는 미디어 경로로 DTLS를 준비한다.
+     * @param client true for DTLS client, false for server / DTLS 클라이언트면 true, 서버면 false
+     * @param identity caller-owned local identity / 호출자가 소유한 로컬 식별자
+     * @param fingerprints remote SHA-256 fingerprints / 원격 SHA-256 지문
+     * @param random cryptographically secure randomness / 암호학적으로 안전한 난수원
+     * @param peerBinding fixed representation of the peer address and port / 피어 주소·포트의 고정 표현
+     * @param requireSrtp whether to negotiate protected media on this route / 이 경로에서 보호 미디어를 협상할지 여부 */
+    public DtlsHandshakeSession(boolean client, DtlsIdentity identity, byte[][] fingerprints, SecureRandom random, byte[] peerBinding,
+            boolean requireSrtp) {
         if (identity == null || random == null || fingerprints == null || fingerprints.length == 0 || peerBinding == null) {
             throw new IllegalArgumentException("A DTLS peer needs its identity and remote fingerprints");
         }
@@ -163,6 +177,7 @@ public final class DtlsHandshakeSession {
         }
         this.client = client;
         this.identity = identity;
+        this.requireSrtp = requireSrtp;
         this.peerBinding = peerBinding.clone();
         cookieSecret = client ? new byte[0] : new byte[32];
         random.nextBytes(cookieSecret);
@@ -190,7 +205,7 @@ public final class DtlsHandshakeSession {
         }
         step = Step.SERVER_HELLO;
         List<DtlsRecord> output = new ArrayList<DtlsRecord>();
-        emit(HandshakeIo.CLIENT_HELLO, DtlsHello.client(localRandom, new byte[0]), false, output);
+        emit(HandshakeIo.CLIENT_HELLO, DtlsHello.client(localRandom, new byte[0], requireSrtp), false, output);
         return output;
     }
 
@@ -259,6 +274,13 @@ public final class DtlsHandshakeSession {
             lastFlight.clear();
         }
         return plaintext;
+    }
+
+    /** Exports DTLS-SRTP keys only after both Finished messages are authenticated. / 양쪽 Finished를 인증한 뒤에만 DTLS-SRTP 키를 내보낸다.
+     * @return client key, server key, client salt, server salt, or null for data-only sessions / 클라이언트 키, 서버 키, 클라이언트 salt, 서버 salt. 데이터 전용 세션은 null */
+    public synchronized byte[] exportSrtp() {
+        requireConnected();
+        return requireSrtp ? keys.exportSrtp() : null;
     }
 
     /** Closes the session, returning a protected close-notify if one can be sent. / 세션을 닫고 보낼 수 있으면 보호한 close-notify를 반환한다.
@@ -354,7 +376,7 @@ public final class DtlsHandshakeSession {
             byte[] cookie = DtlsHello.readVerifyRequest(body);
             transcript.reset(); // ClientHello와 HelloVerifyRequest의 예비 교환을 Finished 해시에서 뺀다.
             lastFlight.clear();
-            emit(HandshakeIo.CLIENT_HELLO, DtlsHello.client(localRandom, cookie), false, output);
+            emit(HandshakeIo.CLIENT_HELLO, DtlsHello.client(localRandom, cookie, requireSrtp), false, output);
             return;
         }
         if (incomingMessage.getType() != step.type) {
@@ -376,6 +398,9 @@ public final class DtlsHandshakeSession {
                 Bytes.wipe(cookieSecret);
                 challengedHello = null;
                 cookieChallenge = null;
+                if (requireSrtp && !hello.srtp) {
+                    throw Tls13Exception.protocol(Tls13Exception.HANDSHAKE_FAILURE, "The DTLS client did not offer the required SRTP profile");
+                }
                 recordSequence = Math.max(recordSequence, inputRecordSequence);
                 peerRandom = hello.random;
                 transcript.add(incomingMessage);
@@ -383,7 +408,11 @@ public final class DtlsHandshakeSession {
                 step = Step.CERTIFICATE;
                 return;
             case SERVER_HELLO:
-                peerRandom = DtlsHello.read(body, false).random;
+                DtlsHello server = DtlsHello.read(body, false);
+                if (server.srtp != requireSrtp) {
+                    throw Tls13Exception.protocol(Tls13Exception.HANDSHAKE_FAILURE, "The DTLS server did not select the offered transport profile");
+                }
+                peerRandom = server.random;
                 transcript.add(incomingMessage);
                 step = Step.CERTIFICATE;
                 return;
@@ -444,7 +473,7 @@ public final class DtlsHandshakeSession {
      * @param output new outbound records / 새 송신 레코드
      * @throws Tls13Exception when record creation fails / 레코드 생성이 실패할 때 */
     private void sendServerFlight(DtlsHello hello, List<DtlsRecord> output) throws Tls13Exception {
-        emit(HandshakeIo.SERVER_HELLO, DtlsHello.server(localRandom, hello), false, output);
+        emit(HandshakeIo.SERVER_HELLO, DtlsHello.server(localRandom, hello, requireSrtp), false, output);
         emit(HandshakeIo.CERTIFICATE, DtlsHandshakePayloads.certificate(identity.getCertificate()), false, output);
         emit(HandshakeIo.SERVER_KEY_EXCHANGE, DtlsHandshakePayloads.serverKey(exchange.publicKey(), peerRandom, localRandom, identity), false, output);
         emit(HandshakeIo.CERTIFICATE_REQUEST, DtlsHandshakePayloads.certificateRequest(), false, output);

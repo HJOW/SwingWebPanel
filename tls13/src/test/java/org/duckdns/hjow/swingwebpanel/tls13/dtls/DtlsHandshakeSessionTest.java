@@ -30,9 +30,18 @@ public final class DtlsHandshakeSessionTest {
         /** Binds either the true or an intentionally different client pin. / 실제 또는 일부러 다른 클라이언트 지문을 설정한다.
          * @param wrongClientPin whether the server has an incorrect client fingerprint / 서버의 클라이언트 지문이 틀렸는지 여부 */
         Peers(boolean wrongClientPin) {
-            client = new DtlsHandshakeSession(true, clientIdentity, new byte[][] { serverIdentity.getFingerprint() }, random);
+            this(wrongClientPin, false, false);
+        }
+
+        /** Binds identities and selects whether each peer requires protected media. / 식별자를 연결하고 각 피어의 보호 미디어 요구 여부를 선택한다.
+         * @param wrongClientPin whether the server has an incorrect client fingerprint / 서버의 클라이언트 지문이 틀렸는지 여부
+         * @param clientSrtp whether the client requires SRTP / 클라이언트가 SRTP를 요구하는지 여부
+         * @param serverSrtp whether the server requires SRTP / 서버가 SRTP를 요구하는지 여부 */
+        Peers(boolean wrongClientPin, boolean clientSrtp, boolean serverSrtp) {
+            client = new DtlsHandshakeSession(true, clientIdentity, new byte[][] { serverIdentity.getFingerprint() }, random,
+                    new byte[0], clientSrtp);
             server = new DtlsHandshakeSession(false, serverIdentity,
-                    new byte[][] { wrongClientPin ? new byte[32] : clientIdentity.getFingerprint() }, random);
+                    new byte[][] { wrongClientPin ? new byte[32] : clientIdentity.getFingerprint() }, random, new byte[0], serverSrtp);
         }
 
         /** Releases both signing and session keys. / 양쪽 서명 키와 세션 키를 해제한다.
@@ -72,6 +81,7 @@ public final class DtlsHandshakeSessionTest {
             Check.equal(2, finalServer.size(), "server sends CCS and protected Finished");
             Check.equal(0, deliver(peers.client, finalServer).size(), "client verifies Finished without another flight");
             Check.equal(State.CONNECTED, peers.client.getState(), "client verified protected server Finished");
+            Check.equal(null, peers.client.exportSrtp(), "data-only connection has no SRTP keying material");
             byte[] clientMessage = { 1, 4, 7, 0 };
             byte[] serverMessage = { 2, 9, 6 };
             Check.isTrue(Arrays.equals(clientMessage, peers.server.receiveApplication(peers.client.sendApplication(clientMessage))),
@@ -157,6 +167,47 @@ public final class DtlsHandshakeSessionTest {
             Check.equal(State.CONNECTED, peers.client.getState(), "both Finished recover despite dropped flights");
             peers.server.receiveApplication(peers.client.sendApplication(new byte[] { 6 }));
             Check.equal(0, peers.server.retransmit().size(), "authenticated application data finishes retransmission retention");
+        } finally {
+            peers.close();
+        }
+    }
+
+    /** Exports matching SRTP material only when both peers negotiated the media profile. / 양쪽 피어가 미디어 프로파일을 협상한 경우에만 같은 SRTP 키 자료를 내보낸다.
+     * @throws Exception on handshake failures or unexpected export / 핸드셰이크에 실패하거나 예상치 못한 키 내보내기 시 */
+    public void testSecureMediaProfileAndExporter() throws Exception {
+        Peers peers = new Peers(false, true, true);
+        try {
+            List<DtlsRecord> firstServer = firstServerFlight(peers, false);
+            try {
+                peers.client.exportSrtp();
+                throw new AssertionError("SRTP keys available before verifying Finished");
+            } catch (IllegalStateException expected) {
+                Check.equal(State.HANDSHAKING, peers.client.getState(), "SRTP export is unavailable during handshake");
+            }
+            List<DtlsRecord> firstClient = deliver(peers.client, firstServer);
+            deliver(peers.client, deliver(peers.server, firstClient));
+            byte[] clientKeying = peers.client.exportSrtp();
+            byte[] serverKeying = peers.server.exportSrtp();
+            Check.equal(60, clientKeying.length, "two 16-byte keys and two 14-byte salts");
+            Check.isTrue(Arrays.equals(clientKeying, serverKeying), "both peers export the same label and random ordering");
+        } finally {
+            peers.close();
+        }
+    }
+
+    /** Fails when the caller requires media and the peer leaves SRTP unselected. / 호출자가 미디어를 요구하는데 상대가 SRTP를 선택하지 않으면 실패한다.
+     * @throws Exception for an unexpected negotiation result / 예상치 못한 협상 결과 시 */
+    public void testRequiredMediaProfileCannotDisappear() throws Exception {
+        Peers peers = new Peers(false, true, false);
+        try {
+            List<DtlsRecord> firstServer = firstServerFlight(peers, false);
+            try {
+                deliver(peers.client, firstServer);
+                throw new AssertionError("a required SRTP media profile was silently omitted");
+            } catch (Tls13Exception expected) {
+                Check.equal(Tls13Exception.HANDSHAKE_FAILURE, expected.alert(), "missing media profile rejected");
+                Check.equal(State.FAILED, peers.client.getState(), "no association is exposed without required SRTP");
+            }
         } finally {
             peers.close();
         }

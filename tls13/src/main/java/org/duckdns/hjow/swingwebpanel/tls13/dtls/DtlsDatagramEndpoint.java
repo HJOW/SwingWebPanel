@@ -59,10 +59,23 @@ public final class DtlsDatagramEndpoint {
      * @return outbound DTLS datagrams / 송신 DTLS 데이터그램
      * @throws Tls13Exception on initial protocol failure / 초기 프로토콜 실패 시 */
     public synchronized byte[][] start(boolean client, byte[][] fingerprints, byte[] peerBinding, long nowNanos) throws Tls13Exception {
+        return start(client, fingerprints, peerBinding, nowNanos, false);
+    }
+
+    /** Starts the selected datagram path with optional media protection. / 선택 데이터그램 경로에서 선택 미디어 보호를 시작한다.
+     * @param client use the DTLS client role / DTLS 클라이언트 역할 사용 여부
+     * @param fingerprints remote certificate fingerprints / 원격 인증서 지문
+     * @param peerBinding selected peer address and port / 선택한 피어 주소와 포트
+     * @param nowNanos monotonic transport time / 단조 전송 시각
+     * @param requireSrtp whether to negotiate SRTP for this peer / 이 피어에 SRTP를 협상할지 여부
+     * @return outbound DTLS datagrams / 송신 DTLS 데이터그램
+     * @throws Tls13Exception on an initial protocol failure / 초기 프로토콜 실패 시 */
+    public synchronized byte[][] start(boolean client, byte[][] fingerprints, byte[] peerBinding, long nowNanos, boolean requireSrtp)
+            throws Tls13Exception {
         if (closed || session != null) {
             throw new IllegalStateException("The DTLS datagram endpoint has already started or closed");
         }
-        session = new DtlsHandshakeSession(client, identity, fingerprints, random, peerBinding);
+        session = new DtlsHandshakeSession(client, identity, fingerprints, random, peerBinding, requireSrtp);
         started = nowNanos;
         resetRetry(nowNanos);
         return encode(session.start());
@@ -144,6 +157,15 @@ public final class DtlsDatagramEndpoint {
             throw new IllegalStateException("DTLS application data needs a connected transport");
         }
         return session.sendApplication(plaintext).encode();
+    }
+
+    /** Exports the authenticated SRTP traffic keys to the endpoint owner. / 인증된 SRTP 전송 키를 끝점 소유자에게 내보낸다.
+     * @return RFC 5764 master keys and salts, or null for a data-only connection / RFC 5764 마스터 키와 salt. 데이터 전용 연결은 null */
+    public synchronized byte[] exportSrtp() {
+        if (getState() != DtlsHandshakeSession.State.CONNECTED) {
+            throw new IllegalStateException("SRTP keys need a completed DTLS handshake");
+        }
+        return session.exportSrtp();
     }
 
     /** Releases owned keys and returns a close-notify for a connected peer. / 소유 키를 해제하고 연결된 피어에 보낼 close-notify를 반환한다.

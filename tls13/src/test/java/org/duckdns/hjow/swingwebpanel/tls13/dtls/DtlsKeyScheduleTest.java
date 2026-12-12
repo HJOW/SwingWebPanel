@@ -24,6 +24,9 @@ public final class DtlsKeyScheduleTest {
         try {
             Check.equal("ae61bb96cf2330200e252a16", Hex.encode(client.finished(true, SESSION_HASH)), "independent client Finished");
             Check.equal("1fb96d649dc3ece531640911", Hex.encode(server.finished(false, SESSION_HASH)), "independent server Finished");
+            Check.equal("7969abcc6006bb036eae6a4b8c1be09da1e9598423a4dafed11c40c9daf1d81d65dd07d30160e269c4858cb7717d65ed5bc496cc1a77399487be6882",
+                    Hex.encode(client.exportSrtp()), "independent DTLS-SRTP exporter output");
+            Check.isTrue(Arrays.equals(client.exportSrtp(), server.exportSrtp()), "both roles derive the same ordered SRTP key block");
             byte[] application = Hex.decode("1299");
             DtlsRecord fromClient = client.getWrite().seal(RecordLayer.APPLICATION_DATA, application);
             Check.equal("00010000000000009a20793464070a45e5bf0ab4ee3d3fc7066f", Hex.encode(fromClient.getFragment()),

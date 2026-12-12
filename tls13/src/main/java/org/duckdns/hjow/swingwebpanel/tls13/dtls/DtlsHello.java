@@ -25,6 +25,10 @@ final class DtlsHello {
     private static final int POINT_FORMATS = 11;
     /** signature_algorithms extension number. / signature_algorithms 확장 번호. */
     private static final int SIGNATURES = 13;
+    /** use_srtp extension number. / use_srtp 확장 번호. */
+    private static final int USE_SRTP = 14;
+    /** The AES-CM and full 80-bit HMAC-SHA1 media protection profile. / AES-CM과 80비트 전체 HMAC-SHA1 미디어 보호 프로파일. */
+    private static final int SRTP_AES128_CM_HMAC_SHA1_80 = 1;
     /** extended_master_secret extension number. / extended_master_secret 확장 번호. */
     private static final int EXTENDED_MASTER = 23;
     /** renegotiation_info extension number. / renegotiation_info 확장 번호. */
@@ -38,17 +42,21 @@ final class DtlsHello {
     final boolean secureRenegotiation;
     /** Whether the point formats extension was sent. / 점 형식 확장이 보내졌는지 여부. */
     final boolean pointFormats;
+    /** Whether the interoperable SRTP profile was offered or accepted. / 상호 운용 SRTP 프로파일이 제안되거나 수락됐는지 여부. */
+    final boolean srtp;
 
     /** Captures Hello data after validating the negotiated profile. / 협상 프로파일을 검증한 뒤 Hello 데이터를 확보한다.
      * @param random Hello random / Hello 난수
      * @param cookie ClientHello cookie / ClientHello 쿠키
      * @param secureRenegotiation support for secure renegotiation signaling / 안전한 재협상 시그널링 지원 여부
-     * @param pointFormats whether point formats were advertised / 점 형식을 알렸는지 여부 */
-    private DtlsHello(byte[] random, byte[] cookie, boolean secureRenegotiation, boolean pointFormats) {
+     * @param pointFormats whether point formats were advertised / 점 형식을 알렸는지 여부
+     * @param srtp whether the selected SRTP profile is available / 선택 SRTP 프로파일을 쓸 수 있는지 여부 */
+    private DtlsHello(byte[] random, byte[] cookie, boolean secureRenegotiation, boolean pointFormats, boolean srtp) {
         this.random = random;
         this.cookie = cookie;
         this.secureRenegotiation = secureRenegotiation;
         this.pointFormats = pointFormats;
+        this.srtp = srtp;
     }
 
     /** Makes a full DTLS ClientHello body, including its current cookie. / 현재 쿠키를 포함해 완전한 DTLS ClientHello 본문을 만든다.
@@ -56,6 +64,15 @@ final class DtlsHello {
      * @param cookie empty before a cookie challenge, or challenged value / 쿠키 요청 전이면 빈 값. 이후에는 받은 값
      * @return encoded ClientHello body / 인코딩한 ClientHello 본문 */
     static byte[] client(byte[] random, byte[] cookie) {
+        return client(random, cookie, false);
+    }
+
+    /** Makes a ClientHello with optional DTLS-SRTP negotiation. / 선택 DTLS-SRTP 협상이 포함된 ClientHello를 만든다.
+     * @param random 32-byte client random / 클라이언트 난수 32바이트
+     * @param cookie current cookie for the server / 서버의 현재 쿠키
+     * @param srtp whether the media protection profile is offered / 미디어 보호 프로파일을 제안할지 여부
+     * @return encoded ClientHello body / 인코딩한 ClientHello 본문 */
+    static byte[] client(byte[] random, byte[] cookie, boolean srtp) {
         if (random == null || random.length != 32 || cookie == null || cookie.length > 255) {
             throw new IllegalArgumentException("Invalid DTLS ClientHello fields");
         }
@@ -65,6 +82,9 @@ final class DtlsHello {
         extensions.u16(SIGNATURES).u16(4).u16(2).u16(ECDSA_SHA256);
         extensions.u16(EXTENDED_MASTER).u16(0);
         extensions.u16(RENEGOTIATION).u16(1).u8(0);
+        if (srtp) {
+            writeSrtp(extensions);
+        }
         return new ByteWriter().u16(DtlsRecord.VERSION_12).bytes(random).u8(0).vector8(cookie)
                 .u16(2).u16(CIPHER_SUITE).u8(1).u8(0).vector16(extensions.toByteArray()).toByteArray();
     }
@@ -74,6 +94,15 @@ final class DtlsHello {
      * @param client received ClientHello parameters / 수신한 ClientHello 매개변수
      * @return encoded ServerHello body / 인코딩한 ServerHello 본문 */
     static byte[] server(byte[] random, DtlsHello client) {
+        return server(random, client, false);
+    }
+
+    /** Makes a ServerHello that accepts SRTP when both peers offered it. / 양쪽 피어가 제안했을 때 SRTP를 수락하는 ServerHello를 만든다.
+     * @param random 32-byte server random / 서버 난수 32바이트
+     * @param client received ClientHello parameters / 받은 ClientHello 매개변수
+     * @param srtp whether the local endpoint uses SRTP / 로컬 끝점이 SRTP를 사용하는지 여부
+     * @return encoded ServerHello body / 인코딩한 ServerHello 본문 */
+    static byte[] server(byte[] random, DtlsHello client, boolean srtp) {
         if (random == null || random.length != 32) {
             throw new IllegalArgumentException("Invalid DTLS ServerHello random");
         }
@@ -84,6 +113,9 @@ final class DtlsHello {
         extensions.u16(EXTENDED_MASTER).u16(0);
         if (client.secureRenegotiation) {
             extensions.u16(RENEGOTIATION).u16(1).u8(0);
+        }
+        if (srtp && client.srtp) {
+            writeSrtp(extensions);
         }
         return new ByteWriter().u16(DtlsRecord.VERSION_12).bytes(random).u8(0).u16(CIPHER_SUITE).u8(0)
                 .vector16(extensions.toByteArray()).toByteArray();
@@ -129,6 +161,7 @@ final class DtlsHello {
         boolean signature = !client;
         boolean group = true;
         boolean uncompressed = true;
+        boolean srtp = false;
         Set<Integer> seen = new HashSet<Integer>();
         while (extensions.remaining() != 0) { // 알려진 확장은 개별 길이와 프로파일을 확인하고 나머지는 범위만 소비한다.
             int extension = extensions.u16();
@@ -156,6 +189,18 @@ final class DtlsHello {
                     }
                     value.expectEnd();
                     break;
+                case USE_SRTP:
+                    ByteReader profiles = value.sub16();
+                    if (profiles.remaining() == 0 || (!client && profiles.remaining() != 2)) {
+                        throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "Invalid DTLS-SRTP profile list");
+                    }
+                    srtp = contains(profiles, SRTP_AES128_CM_HMAC_SHA1_80);
+                    byte[] mki = value.vector8();
+                    value.expectEnd();
+                    if (!client && (!srtp || mki.length != 0)) {
+                        throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "The server selected an unsupported SRTP profile or MKI");
+                    }
+                    break;
                 case RENEGOTIATION:
                     if (value.vector8().length != 0) {
                         throw Tls13Exception.protocol(Tls13Exception.HANDSHAKE_FAILURE, "Unexpected DTLS renegotiation binding");
@@ -170,7 +215,13 @@ final class DtlsHello {
         if (!extendedMaster || !signature || !group || !uncompressed) {
             throw unsupported();
         }
-        return new DtlsHello(random, cookie, offeredRenegotiation, seen.contains(Integer.valueOf(POINT_FORMATS)));
+        return new DtlsHello(random, cookie, offeredRenegotiation, seen.contains(Integer.valueOf(POINT_FORMATS)), srtp);
+    }
+
+    /** Appends one SRTP protection profile with an empty master key identifier. / 빈 마스터 키 식별자와 SRTP 보호 프로파일 하나를 붙인다.
+     * @param extensions extension list being written / 작성 중인 확장 목록 */
+    private static void writeSrtp(ByteWriter extensions) {
+        extensions.u16(USE_SRTP).u16(5).u16(2).u16(SRTP_AES128_CM_HMAC_SHA1_80).u8(0);
     }
 
     /** Encodes a DTLS cookie challenge. / DTLS 쿠키 요청을 인코딩한다.

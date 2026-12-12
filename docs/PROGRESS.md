@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-c3-b DTLS-SRTP 프로파일 및 인증 뒤 방향별 키 (2026-12-12) ===
+현재 작업 번호: P55-03-c3 완료.
+완료한 내용: DTLS의 use_srtp 확장과 AES-128-CM/HMAC-SHA1-80 선택, Finished 이후의 SRTP 마스터 키·salt 추출을 연결했다.
+변경 파일: DtlsHello, DtlsHandshakeSession, DtlsDatagramEndpoint, DtlsKeySchedule, 관련 시험, AGENTS.md와 진행 문서.
+검증 결과: Java 6u45의 DTLS·SRTP 협상 집중 시험 11건 통과(build/p55-jre6/dtls-srtp.log), 독립 Python HMAC 출력 비교 및 변경 Java 6개 sourcecheck 통과. 6ab88617의 mvn -B -o -Dtest.filter=dtls verify에서 TLS 시험 27건 통과(build/p55-jre6/maven-dtls-focused.log).
+미해결 사항: SRTP 패킷 보호·VP8 재조립, SCTP 데이터 채널, 독립 WebRTC 브라우저.
+다음 작업 번호: P55-04-a 및 P55-03-d.
+
 === P55-03-c2-c3-c2 선택 ICE 소켓에 DTLS 인증·전송 연결 (2026-12-12) ===
 현재 작업 번호: P55-03-c2-c3-c2 및 P55-03-c3-a 완료.
 완료한 내용: SDP의 DTLS 역할·인증서 지문으로 ICE에서 선택한 기존 UDP 소켓을 보호한다. 상호 인증 뒤 데이터를 교환하고 지문 오류, 보호 종료와 소켓 해제를 확인했다.

@@ -170,3 +170,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-c2-c3-c2 선택 ICE 소켓의 DTLS
 
 브라우저의 `RtcDtlsTransport`는 선택 TLS 모듈을 실행 중에 불러온다. 브라우저 POM에서 선택 TLS 모듈에 대한 의존성을 추가하지 않았다. `RtcHostTransport`는 SDP의 역할과 SHA-256 지문으로 ICE가 검증한 같은 UDP 소켓에서 DTLS를 시작한다. Java 6u45에서 두 선택 경로의 인증된 양방향 데이터그램과 종료, SDP 지문 불일치의 실패를 확인했다. 선택 모듈을 클래스패스에 지정하여 `RtcSelectedDtlsTest`를 실행한다. 브라우저 모듈 단독 Maven 시험의 이 두 사례는 모듈을 제공하지 않으면 건너뛴다. [UDP 다중화 RFC 7983](https://www.rfc-editor.org/rfc/rfc7983)
+
+## P55-03-c3-b DTLS-SRTP 협상과 키 추출
+
+미디어 전송으로 시작한 DTLS 피어는 `use_srtp`에서 AES-128-CM/HMAC-SHA1-80을 협상한다. 양쪽의 Finished 인증 뒤에만 RFC 5764 순서의 마스터 키·salt 60바이트를 내보낸다. 데이터 전용 DTLS 연결은 이 키 자료를 제공하지 않는다. Java 6u45에서 양쪽에서 내보낸 키와 독립 Python HMAC 참조를 대조했고, 필요한 SRTP 프로파일을 상대가 반환하지 않을 때 거부하는 사례를 포함해 11건이 통과했다. [DTLS-SRTP RFC 5764 §4](https://www.rfc-editor.org/rfc/rfc5764#section-4), [Exporter RFC 5705 §4](https://www.rfc-editor.org/rfc/rfc5705#section-4) (2026-12-12 조회)

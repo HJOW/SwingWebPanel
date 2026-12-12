@@ -17,9 +17,13 @@ public final class DtlsKeySchedule {
     private static final int SALT_LENGTH = 4;
     /** Verify_data length for DTLS Finished in this cipher suite. / 이 암호 스위트 DTLS Finished의 verify_data 길이. */
     private static final int FINISHED_LENGTH = 12;
+    /** Two 16-byte SRTP master keys and two 14-byte master salts. / SRTP 마스터 키 16바이트 두 개와 마스터 salt 14바이트 두 개. */
+    private static final int SRTP_EXPORT_LENGTH = 60;
 
     /** Derived master secret retained while Finished calculation is in progress. / Finished 계산 중 유지하는 파생 마스터 비밀. */
     private final byte[] master;
+    /** RFC 5705 exporter seed in client-then-server order. / 클라이언트·서버 순서의 RFC 5705 exporter 시드. */
+    private final byte[] exporterSeed;
     /** Single receive context for the first protected epoch. / 첫 보호 에포크의 유일한 수신 문맥. */
     private final DtlsAesGcm read;
     /** Single send context for the first protected epoch. / 첫 보호 에포크의 유일한 송신 문맥. */
@@ -39,6 +43,7 @@ public final class DtlsKeySchedule {
             throw new IllegalArgumentException("Invalid DTLS key schedule input length");
         }
         master = Prf12.prf(HashAlg.SHA256, premaster, "extended master secret", sessionHash, MASTER_LENGTH);
+        exporterSeed = Bytes.concat(clientRandom, serverRandom);
         byte[] keyBlock = Prf12.prf(HashAlg.SHA256, master, "key expansion", Bytes.concat(serverRandom, clientRandom),
                 2 * (KEY_LENGTH + SALT_LENGTH));
         try {
@@ -75,11 +80,21 @@ public final class DtlsKeySchedule {
         return Prf12.prf(HashAlg.SHA256, master, clientFinished ? "client finished" : "server finished", transcriptHash, FINISHED_LENGTH);
     }
 
+    /** Derives the key block for SRTP_AES128_CM_HMAC_SHA1_80 without an exporter context. / exporter 문맥 없이 SRTP_AES128_CM_HMAC_SHA1_80용 키 블록을 파생한다.
+     * @return client key, server key, client salt and server salt in that order / 클라이언트 키, 서버 키, 클라이언트 salt, 서버 salt 순의 바이트 */
+    synchronized byte[] exportSrtp() {
+        if (closed) {
+            throw new IllegalStateException("The DTLS key schedule is closed");
+        }
+        return Prf12.prf(HashAlg.SHA256, master, "EXTRACTOR-dtls_srtp", exporterSeed, SRTP_EXPORT_LENGTH);
+    }
+
     /** Erases the master secret and both directional protection contexts. / 마스터 비밀과 양쪽 방향별 보호 문맥을 지운다. */
     public synchronized void close() {
         if (!closed) {
             closed = true;
             Bytes.wipe(master);
+            Bytes.wipe(exporterSeed);
             write.close();
             read.close();
         }
