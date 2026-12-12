@@ -10,8 +10,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 
-/** Enforced Content Security Policies of one response, evaluated separately.
- * 응답 하나의 적용 콘텐츠 보안 정책들을 각각 평가한다. */
+/** Content Security Policies of one response, evaluated independently of one another.
+ * 응답 하나의 콘텐츠 보안 정책들을 서로 독립적으로 평가한다. */
 public final class ContentSecurityPolicy {
     /** CSP scheme and optional host, port and path syntax. / CSP 스킴과 선택 호스트·포트·경로 문법. */
     private static final Pattern HOST = Pattern.compile("(?:([a-z][a-z0-9+.-]*)://)?(\\*|(?:\\*\\.)?[a-z0-9.-]+)"
@@ -24,8 +24,95 @@ public final class ContentSecurityPolicy {
     private static final Pattern HASH_SOURCE = Pattern.compile("'(sha256|sha384|sha512)-([a-z0-9+/_-]+={0,2})'", Pattern.CASE_INSENSITIVE);
     /** Origin against which this policy interprets source expressions. / 이 정책의 소스 식을 해석하는 기준 오리진. */
     private final Origin origin;
-    /** Parsed directives in each enforced policy, privately owned. / 독립적으로 보관한 적용 정책별 파싱 지시어. */
-    private final List<Map<String, List<String>>> policies;
+    /** Policies in response order within each disposition. / 처분별 응답 순서의 정책 목록. */
+    private final List<Policy> policies;
+    /** Whether the response included a parsed enforced policy. / 응답에 파싱된 강제 정책이 있었는지 여부. */
+    private final boolean hasEnforcedPolicy;
+
+    /** A serialized response policy with its parsed directives and disposition. / 응답 정책 문자열, 파싱된 지시어 및 처분이다. */
+    private static final class Policy {
+        /** Serialized header policy. / 정책 헤더의 문자열. */
+        private final String serialized;
+        /** Parsed source lists and other directive values. / 파싱된 소스 목록과 그 밖의 지시어 값. */
+        private final Map<String, List<String>> directives;
+        /** True when a violation is reported only. / 보고 전용 정책이면 true. */
+        private final boolean reportOnly;
+
+        /** Keeps the policy's original text and interpreted values. / 정책 원문과 해석 결과를 보관한다.
+         * @param serialized serialized policy / 정책 원문
+         * @param directives the privately owned directives / 전용 지시어 목록
+         * @param reportOnly true for a report-only policy / 보고 전용 정책이면 true */
+        Policy(String serialized, Map<String, List<String>> directives, boolean reportOnly) {
+            this.serialized = serialized;
+            this.directives = directives;
+            this.reportOnly = reportOnly;
+        }
+    }
+
+    /** Details of a single policy's violation, suitable for delivery by a document. / 문서에서 전달할 정책 하나의 위반 내용이다. */
+    public static final class Violation {
+        /** The policy responsible for this violation. / 위반 결과를 만든 정책. */
+        private final Policy policy;
+        /** The effective directive name. / 실효 지시어 이름. */
+        private final String directive;
+        /** The URL or fixed name of the blocked operation. / 차단 동작의 URL 또는 정해진 이름. */
+        private final String resource;
+        /** The explicitly permitted source sample. / 명시적으로 허용한 원문 발췌. */
+        private final String sample;
+
+        /** Captures policy metadata and the source sample allowed by its effective source list.
+         * 정책 정보와 실효 소스 목록에서 허용한 원문 발췌를 보관한다.
+         * @param policy policy responsible for the violation / 위반 결과를 만든 정책
+         * @param directive effective directive / 실효 지시어
+         * @param resource URL or name of the blocked operation / 차단 동작의 URL 또는 이름
+         * @param sources effective source list / 실효 소스 목록
+         * @param source source eligible for sampling, or null / 원문 발췌 대상 또는 null */
+        Violation(Policy policy, String directive, String resource, List<String> sources, String source) {
+            this.policy = policy;
+            this.directive = directive;
+            this.resource = resource;
+            this.sample = source != null && includes(sources, "'report-sample'")
+                    ? source.substring(0, source.offsetByCodePoints(0, Math.min(40, source.codePointCount(0, source.length())))) : "";
+        }
+
+        /** Returns the violated policy as received, excluding surrounding header whitespace. / 앞뒤 헤더 공백을 빼고 받은 정책 문자열을 반환한다.
+         * @return serialized policy / 직렬화한 정책 */
+        public String getOriginalPolicy() {
+            return policy.serialized;
+        }
+
+        /** Returns the effective directive that would block the operation. / 동작을 막는 실효 지시어를 반환한다.
+         * @return directive name / 지시어 이름 */
+        public String getEffectiveDirective() {
+            return directive;
+        }
+
+        /** Returns the URL or fixed name identifying the blocked operation. / 차단한 동작을 나타내는 URL 또는 정해진 이름을 반환한다.
+         * @return resource identifier / 리소스 식별자 */
+        public String getResource() {
+            return resource;
+        }
+
+        /** Returns the allowed sample of the source. / 허용된 원문 발췌를 반환한다.
+         * @return sample or an empty string / 발췌 또는 빈 문자열 */
+        public String getSample() {
+            return sample;
+        }
+
+        /** Returns whether the policy only reports this violation. / 위반한 정책이 보고 전용인지 확인한다.
+         * @return true for a report-only policy / 보고 전용 정책이면 true */
+        public boolean isReportOnly() {
+            return policy.reportOnly;
+        }
+    }
+
+    /** Receives a violation for each applicable policy, including report-only policies.
+     * 보고 전용 정책을 포함해 적용 가능한 정책 각각의 위반을 받는다. */
+    public interface ViolationListener {
+        /** Receives the violation of one policy. / 정책 하나의 위반을 받는다.
+         * @param violation the policy's violation / 정책 위반 */
+        void violated(Violation violation);
+    }
 
     /** Connects each inline behavior to its effective Content Security Policy directive.
      * 인라인 동작마다 실효 콘텐츠 보안 정책 지시어를 연결한다. */
@@ -60,10 +147,12 @@ public final class ContentSecurityPolicy {
 
     /** Stores the protected origin and parsed policies. / 보호하는 오리진과 파싱한 정책을 보관한다.
      * @param origin protected origin / 보호 오리진
-     * @param policies privately owned policies / 독립적으로 보관한 정책들 */
-    private ContentSecurityPolicy(Origin origin, List<Map<String, List<String>>> policies) {
+     * @param policies privately owned policies / 독립적으로 보관한 정책들
+     * @param hasEnforcedPolicy whether an enforced policy was parsed / 강제 정책이 파싱됐는지 여부 */
+    private ContentSecurityPolicy(Origin origin, List<Policy> policies, boolean hasEnforcedPolicy) {
         this.origin = origin;
         this.policies = policies;
+        this.hasEnforcedPolicy = hasEnforcedPolicy;
     }
 
     /** Parses all Content-Security-Policy fields and their comma-separated policies.
@@ -72,8 +161,30 @@ public final class ContentSecurityPolicy {
      * @param originUrl protected document or information response address / 보호하는 문서 또는 정보 응답 주소
      * @return parsed policies or null for absent policies / 파싱한 정책. 없으면 null */
     public static ContentSecurityPolicy parse(List<String> headers, String originUrl) {
-        List<Map<String, List<String>>> result = new ArrayList<Map<String, List<String>>>();
-        // 각 헤더의 쉼표 구분 정책은 독립적으로 강제한다. 지시어 값의 공백은 ASCII 공백으로만 나눈다.
+        return parse(headers, java.util.Collections.<String>emptyList(), originUrl);
+    }
+
+    /** Parses the enforced and report-only fields of one response.
+     * 응답 하나의 강제 정책 및 보고 전용 정책 필드를 파싱한다.
+     * @param enforced Content-Security-Policy fields / 강제 정책 헤더 필드
+     * @param reported Content-Security-Policy-Report-Only fields / 보고 전용 정책 헤더 필드
+     * @param originUrl protected response address / 보호하는 응답 주소
+     * @return parsed policies or null for absent policies / 파싱한 정책. 없으면 null */
+    public static ContentSecurityPolicy parse(List<String> enforced, List<String> reported, String originUrl) {
+        List<Policy> result = new ArrayList<Policy>();
+        parseFields(enforced, false, result);
+        boolean hasEnforcedPolicy = !result.isEmpty();
+        parseFields(reported, true, result);
+        return result.isEmpty() ? null : new ContentSecurityPolicy(Origin.of(originUrl), result, hasEnforcedPolicy);
+    }
+
+    /** Parses one disposition of response headers into independent policies.
+     * 한 처분에 속한 응답 헤더를 독립 정책들로 나누어 파싱한다.
+     * @param headers response header values / 응답 헤더 값
+     * @param reportOnly true for a reporting disposition / 보고 전용 처분이면 true
+     * @param result destination list / 결과 목록 */
+    private static void parseFields(List<String> headers, boolean reportOnly, List<Policy> result) {
+        // 각 헤더의 쉼표 구분 정책은 독립적으로 판정한다. 지시어 값의 공백은 ASCII 공백으로만 나눈다.
         for (String field : headers) {
             for (String serialized : field.split(",")) {
                 Map<String, List<String>> directives = new LinkedHashMap<String, List<String>>();
@@ -87,11 +198,10 @@ public final class ContentSecurityPolicy {
                     }
                 }
                 if (!directives.isEmpty()) {
-                    result.add(directives);
+                    result.add(new Policy(serialized.trim(), directives, reportOnly));
                 }
             }
         }
-        return result.isEmpty() ? null : new ContentSecurityPolicy(Origin.of(originUrl), result);
     }
 
     /** Checks an address for the request's destination, including after origin or path changes.
@@ -102,7 +212,7 @@ public final class ContentSecurityPolicy {
      * @return true when all enforced policies allow the address / 모든 적용 정책이 주소를 허용하면 true */
     public boolean permits(ResourceRequest request, String address, boolean redirected) {
         String directive = directive(request.getPurpose());
-        if (directive == null) {
+        if (directive == null || !hasEnforcedPolicy) {
             return true;
         }
         UrlUtil.Parts target;
@@ -115,8 +225,11 @@ public final class ContentSecurityPolicy {
             return false;
         }
         // 복수 정책 중 하나라도 리소스를 거부하면 전체 요청을 거부한다.
-        for (Map<String, List<String>> policy : policies) {
-            List<String> sources = sources(policy, directive);
+        for (Policy policy : policies) {
+            if (policy.reportOnly) {
+                continue;
+            }
+            List<String> sources = sources(policy.directives, directive);
             if (sources != null && !allows(sources, directive, request, address, target, redirected)) {
                 return false;
             }
@@ -128,37 +241,67 @@ public final class ContentSecurityPolicy {
      * JavaScript 문자열을 컴파일할 수 있는지 script-src 또는 default-src로 검사한다.
      * @return true when every applicable policy permits compilation / 적용할 모든 정책에서 컴파일을 허용하면 true */
     public boolean permitsScriptEvaluation() {
-        return permitsStringEvaluation("script-src");
+        return checkScriptEvaluation(null, null);
     }
 
     /** Checks style-src or default-src for permission to parse CSSOM rule and declaration strings.
      * CSSOM 규칙과 선언의 문자열 파싱 허용 여부를 style-src 또는 default-src로 검사한다.
      * @return true when every applicable policy permits parsing / 적용할 모든 정책에서 파싱을 허용하면 true */
     public boolean permitsStyleEvaluation() {
-        return permitsStringEvaluation("style-src");
+        return checkStyleEvaluation(null, null);
     }
 
-    /** Requires the string evaluation keyword in each applicable policy.
-     * 적용하는 정책마다 문자열 평가 키워드를 요구한다.
-     * @param directive the generic script or style directive / 일반 스크립트 또는 스타일 지시어
-     * @return true if the string operation is allowed / 문자열 연산이 허용되면 true */
-    private boolean permitsStringEvaluation(String directive) {
-        // 요소·속성별 지시어와 별개로 각 정책의 대체 소스 목록을 검사한다.
-        for (Map<String, List<String>> policy : policies) {
-            List<String> expressions = sources(policy, directive);
-            if (expressions == null) {
-                continue;
-            }
-            boolean allowed = false;
-            // 대소문자를 구분하지 않고 따옴표를 포함한 CSP 키워드를 확인한다.
-            for (String expression : expressions) {
-                allowed |= "'unsafe-eval'".equalsIgnoreCase(expression);
-            }
-            if (!allowed) {
-                return false;
+    /** Checks JavaScript string compilation and offers each violation to a listener.
+     * JavaScript 문자열 컴파일을 확인하고 각 정책 위반을 리스너에 전달한다.
+     * @param source source eligible for sampling / 발췌 대상 원문
+     * @param listener violation listener, or null / 위반 리스너 또는 null
+     * @return true when every applicable enforced policy permits it / 적용할 강제 정책에서 모두 허용하면 true */
+    public boolean checkScriptEvaluation(String source, ViolationListener listener) {
+        return checkStringEvaluation("script-src", source, listener);
+    }
+
+    /** Checks CSSOM string parsing and offers each violation to a listener.
+     * CSSOM 문자열 파싱을 확인하고 각 정책 위반을 리스너에 전달한다.
+     * @param source source eligible for sampling / 발췌 대상 원문
+     * @param listener violation listener, or null / 위반 리스너 또는 null
+     * @return true when every applicable enforced policy permits it / 적용할 강제 정책에서 모두 허용하면 true */
+    public boolean checkStyleEvaluation(String source, ViolationListener listener) {
+        return checkStringEvaluation("style-src", source, listener);
+    }
+
+    /** Requires the string evaluation keyword in each applicable policy, independently of element directives.
+     * 요소 지시어와 별개로 적용하는 정책마다 문자열 평가 키워드를 요구한다.
+     * @param directive generic script or style directive / 일반 스크립트 또는 스타일 지시어
+     * @param source source eligible for sampling / 발췌 대상 원문
+     * @param listener violation listener, or null / 위반 리스너 또는 null
+     * @return true when every applicable enforced policy permits the operation / 적용할 강제 정책에서 모두 허용하면 true */
+    private boolean checkStringEvaluation(String directive, String source, ViolationListener listener) {
+        boolean allowed = true;
+        // 각 정책의 대체 소스 목록을 검사하며 보고 전용 위반은 허용 결과에 포함하지 않는다.
+        for (Policy policy : policies) {
+            List<String> expressions = sources(policy.directives, directive);
+            if (expressions != null && !includes(expressions, "'unsafe-eval'")) {
+                allowed &= policy.reportOnly;
+                if (listener != null) {
+                    listener.violated(new Violation(policy, directive, "eval", expressions, source));
+                }
             }
         }
-        return true;
+        return allowed;
+    }
+
+    /** Finds a quoted CSP keyword by its case-insensitive spelling. / 따옴표를 포함한 CSP 키워드를 대소문자 구분 없이 찾는다.
+     * @param expressions the directive values / 지시어 값
+     * @param keyword the complete keyword / 키워드 전체
+     * @return true when it appears in the list / 목록에 있으면 true */
+    private static boolean includes(List<String> expressions, String keyword) {
+        // 각 항목 전체를 키워드와 비교한다.
+        for (String expression : expressions) {
+            if (keyword.equalsIgnoreCase(expression)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Checks inline text against every applicable enforced policy.
@@ -169,15 +312,34 @@ public final class ContentSecurityPolicy {
      * @param parserInserted whether an inline script was parser-inserted / 인라인 스크립트를 파서가 삽입했는지 여부
      * @return true when all applicable lists allow it / 모든 적용 목록에서 허용하면 true */
     public boolean permitsInline(InlineType type, String source, String nonce, boolean parserInserted) {
+        return checkInline(type, source, nonce, parserInserted, null);
+    }
+
+    /** Checks inline text and offers each violation to a listener.
+     * 인라인 원문을 검사하고 각 정책 위반을 리스너에 전달한다.
+     * @param type element or attribute behavior / 요소 또는 속성 동작
+     * @param source original inline source after markup decoding / 마크업 디코딩 후 원래 인라인 원문
+     * @param nonce nonce of an eligible element, or null / 적용할 수 있는 요소의 nonce 또는 null
+     * @param parserInserted whether an inline script was parser-inserted / 인라인 스크립트를 파서가 삽입했는지 여부
+     * @param listener violation listener, or null / 위반 리스너 또는 null
+     * @return true when all applicable enforced policies permit it / 적용할 강제 정책에서 모두 허용하면 true */
+    public boolean checkInline(InlineType type, String source, String nonce, boolean parserInserted, ViolationListener listener) {
         Map<String, String> digests = new LinkedHashMap<String, String>();
+        boolean allowed = true;
         // 인라인 동작을 제한하는 모든 정책을 만족해야 하며 한 번 계산한 해시는 다음 정책에서 공유한다.
-        for (Map<String, List<String>> policy : policies) {
-            List<String> sources = sources(policy, type.directive);
-            if (sources != null && !allowsInline(sources, type, source, nonce, parserInserted, digests)) {
-                return false;
+        for (Policy policy : policies) {
+            if (policy.reportOnly && listener == null) {
+                continue;
+            }
+            List<String> expressions = sources(policy.directives, type.directive);
+            if (expressions != null && !allowsInline(expressions, type, source, nonce, parserInserted, digests)) {
+                allowed &= policy.reportOnly;
+                if (listener != null) {
+                    listener.violated(new Violation(policy, type.directive, "inline", expressions, source));
+                }
             }
         }
-        return true;
+        return allowed;
     }
 
     /** Applies the inline matching rules of one directive's source list.
@@ -244,8 +406,8 @@ public final class ContentSecurityPolicy {
      * @return true when frame-ancestors is present / frame-ancestors가 있으면 true */
     boolean hasFrameAncestors() {
         // default-src를 대체 목록으로 적용하지 않고 명시된 지시어만 찾는다.
-        for (Map<String, List<String>> policy : policies) {
-            if (policy.containsKey("frame-ancestors")) {
+        for (Policy policy : policies) {
+            if (!policy.reportOnly && policy.directives.containsKey("frame-ancestors")) {
                 return true;
             }
         }
@@ -260,8 +422,11 @@ public final class ContentSecurityPolicy {
         String address = ancestor.isOpaque() ? null : ancestor.serialize() + "/";
         UrlUtil.Parts target = address == null ? null : UrlUtil.parse(address);
         // 불투명 오리진은 소스 식과 일치하지 않으며 여러 정책은 모두 충족해야 한다.
-        for (Map<String, List<String>> policy : policies) {
-            List<String> expressions = policy.get("frame-ancestors");
+        for (Policy policy : policies) {
+            if (policy.reportOnly) {
+                continue;
+            }
+            List<String> expressions = policy.directives.get("frame-ancestors");
             if (expressions != null && (target == null || !matchesAny(expressions, address, target, false))) {
                 return false;
             }
@@ -290,6 +455,9 @@ public final class ContentSecurityPolicy {
      * @param address effective response address / 유효 응답 주소
      * @return true if both addresses satisfy CSP / 두 주소가 CSP를 충족하면 true */
     public boolean permitsResponseAddress(ResourceRequest request, String address) {
+        if (!hasEnforcedPolicy) {
+            return true;
+        }
         try {
             String first = UrlUtil.stripFragment(UrlUtil.normalize(request.getUrl()));
             String last = UrlUtil.stripFragment(UrlUtil.normalize(address));
@@ -304,8 +472,11 @@ public final class ContentSecurityPolicy {
      * @return true for a nonce or strict-dynamic rule / nonce 또는 strict-dynamic 규칙이면 true */
     public boolean dependsOnScriptMetadata() {
         // 각 정책의 스크립트 소스 목록에서 요소 메타데이터와 관련한 규칙을 찾는다.
-        for (Map<String, List<String>> policy : policies) {
-            List<String> selected = sources(policy, "script-src-elem");
+        for (Policy policy : policies) {
+            if (policy.reportOnly) {
+                continue;
+            }
+            List<String> selected = sources(policy.directives, "script-src-elem");
             if (selected != null) {
                 // nonce 및 파서 삽입 정보가 없이는 같은 모듈 요청을 안전하게 공유할 수 없다.
                 for (String expression : selected) {

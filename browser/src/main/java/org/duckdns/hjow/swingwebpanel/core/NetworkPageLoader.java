@@ -265,7 +265,8 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             // CSSOM 6.2.1: 같은 이름의 헤더를 순서대로 적용한 결과는 아직 시트가 없으므로 마지막 값이다.
             String defaultStyle = defaults.isEmpty() ? null : defaults.get(defaults.size() - 1);
             List<HttpLinkPreload> preloads = HttpLinkPreload.parse(response.getHeaders("Link"), loaded.getUrl());
-            ContentSecurityPolicy csp = ContentSecurityPolicy.parse(response.getHeaders("Content-Security-Policy"), loaded.getUrl());
+            ContentSecurityPolicy csp = ContentSecurityPolicy.parse(response.getHeaders("Content-Security-Policy"),
+                    response.getHeaders("Content-Security-Policy-Report-Only"), loaded.getUrl());
             loaded = loaded.withHttpPragmas(MetaRefresh.parse(response.getHeader("Refresh"), loaded.getUrl()), defaultStyle, preloads, csp);
         }
         return loaded;

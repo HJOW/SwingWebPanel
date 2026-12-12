@@ -1,7 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.net;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy.InlineType;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy.Violation;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies CSP fetch source matching independently of network timing.
@@ -12,6 +16,57 @@ public class ContentSecurityPolicyTest {
 
     /** Creates this suite. / 이 시험 모음을 만든다. */
     public ContentSecurityPolicyTest() {
+    }
+
+    /** Tests all applicable dispositions, source fallback, and policy-specific sampling.
+     * 적용할 모든 처분, 소스 대체 및 정책별 원문 발췌를 검증한다. */
+    public void testPoliciesProduceIndependentViolationsAndSamples() {
+        final List<Violation> seen = new ArrayList<Violation>();
+        ContentSecurityPolicy.ViolationListener listener = new ContentSecurityPolicy.ViolationListener() {
+            /** Records each policy violation. / 각각의 정책 위반을 기록한다.
+             * @param violation reported policy violation / 보고된 정책 위반 */
+            public void violated(Violation violation) {
+                seen.add(violation);
+            }
+        };
+        String sample = "123456789012345678901234567890123456789" + new String(Character.toChars(0x1f642));
+        ContentSecurityPolicy both = ContentSecurityPolicy.parse(Arrays.asList("script-src 'nonce-Admit'; style-src 'unsafe-eval'"),
+                Arrays.asList(" default-src 'none' 'REPORT-SAMPLE', script-src-elem 'unsafe-inline'; style-src 'none' "), PAGE);
+        Check.isFalse(both.checkInline(InlineType.SCRIPT_ELEMENT, sample + "remainder", null, true, listener), "enforced policy blocks inline script");
+        Check.equal(2, seen.size(), "one violation per failing policy");
+        Check.isFalse(seen.get(0).isReportOnly(), "first policy is enforced");
+        Check.equal("", seen.get(0).getSample(), "policy did not include the sampling keyword");
+        Check.isTrue(seen.get(1).isReportOnly(), "second violation comes from the report-only fallback");
+        Check.equal("script-src-elem", seen.get(1).getEffectiveDirective(), "effective directive identifies the element");
+        Check.equal("default-src 'none' 'REPORT-SAMPLE'", seen.get(1).getOriginalPolicy(), "raw policy excludes surrounding whitespace");
+        Check.equal("inline", seen.get(1).getResource(), "inline resource marker");
+        Check.equal(sample, seen.get(1).getSample(), "forty code points are retained");
+
+        seen.clear();
+        Check.isTrue(both.checkInline(InlineType.SCRIPT_ELEMENT, "allowed by nonce", "Admit", true, listener), "report-only cannot block inline code");
+        Check.equal(1, seen.size(), "only the reported policy disagreed");
+        seen.clear();
+        Check.isTrue(both.checkStyleEvaluation("font-size:18px", listener), "report-only cannot block CSSOM strings");
+        Check.equal(2, seen.size(), "all CSSOM violations are collected");
+        Check.equal("style-src", seen.get(0).getEffectiveDirective(), "CSSOM uses the general style directive");
+        Check.equal("eval", seen.get(0).getResource(), "string evaluation marker");
+        seen.clear();
+        Check.isFalse(both.checkScriptEvaluation("2+3", listener), "enforced script policy requires unsafe-eval");
+        Check.equal(2, seen.size(), "element-specific script directive does not generate eval violations");
+    }
+
+    /** Verifies that a report-only response cannot change any existing blocking decision.
+     * 보고 전용 응답이 기존 차단 판정에 영향을 주지 않음을 확인한다. */
+    public void testReportOnlyPolicyDoesNotChangeEnforcement() {
+        ContentSecurityPolicy report = ContentSecurityPolicy.parse(Collections.<String>emptyList(),
+                Arrays.asList("default-src 'none'; script-src 'strict-dynamic'; frame-ancestors 'none'"), PAGE);
+        Check.isTrue(allows(report, RequestPurpose.SCRIPT, "https://cdn.example/script", false), "resource request is not blocked");
+        Check.isTrue(report.permitsInline(InlineType.SCRIPT_ELEMENT, "script", null, true), "inline script is not blocked");
+        Check.isTrue(report.permitsScriptEvaluation(), "string scripts are not blocked");
+        Check.isTrue(report.permitsStyleEvaluation(), "CSSOM strings are not blocked");
+        Check.isFalse(report.hasFrameAncestors(), "report-only cannot override X-Frame-Options");
+        Check.isTrue(report.permitsFrameAncestor(Origin.of("https://other.example")), "ancestor is not blocked");
+        Check.isFalse(report.dependsOnScriptMetadata(), "enforcement does not need report-only nonce metadata");
     }
 
     /** Verifies directive precedence, first occurrence and independent policies.

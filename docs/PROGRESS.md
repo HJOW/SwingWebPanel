@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-c2-a 강제·보고 전용 정책 표현 (2026-12-12) ===
+현재 작업 번호: P35-25-c2-a 완료.
+완료한 내용: 최종 응답의 강제·보고 전용 헤더에서 원문과 처분을 보관한다. 인라인·문자열 검사는 위반을 정책별로 제공하고 report-sample을 적용한다.
+변경 파일: ContentSecurityPolicy, NetworkPageLoader, ContentSecurityPolicyTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 CSP 단위 10건과 프레임·인라인 CSP 회귀 19건 통과. Java 파일 3개 규칙 위반 0건.
+미해결 사항: 실제 정책 위반 결과의 문서 큐 전달과 네트워크 보고. 고정 3e47a247 전체 Maven 검증 진행 중.
+다음 작업 번호: P35-25-c2-b.
+
 === P35-25-c1 정책 위반 DOM 이벤트 인터페이스 (2026-12-12) ===
 현재 작업 번호: P35-25-c1 완료.
 완료한 내용: SecurityPolicyViolationEvent 생성자, 초기화 사전, 읽기 전용 필드와 securitypolicyviolation 이벤트 핸들러를 등록했다.
@@ -4035,6 +4043,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-c2-a 응답의 보고 전용 정책
+
+- [CSP3 WD 2026-05-05 §2.2, §4.2.3, §4.4](https://www.w3.org/TR/2026/WD-CSP3-20260505/)의 정책 원문, 독립 처분 및 선택적 원문 발췌를 Java 6에서 검증했다. `mvn -B -o -pl browser -am test -Dtest.filter=ContentSecurityPolicyTest` 10건과 브라우저 TestRunner의 프레임 정책 및 인라인 통합 19건이 통과했다.
 
 ### 2026-12-12 · P35-25-c1 정책 위반 이벤트 인터페이스
 
