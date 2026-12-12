@@ -88,3 +88,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-a4-c1 로컬 설명 생성과 적용 순서
 
 `RtcSignalingTasks`가 문서 작업 체인에서 로컬 설명을 생성한다. 로컬에 적용할 SDP 원문이 생성한 마지막 설명과 다르면 `InvalidModificationError`가 반환된다. 로컬 유형·SDP를 생략하면 작업 실행 시점의 상태에 맞춰 제안 또는 응답을 적용한다. Java 6u45에서 원문 편집 후 거부와 동일 원문 재시도, 제안을 기다린 응답, 시그널링·SDP 생성 회귀를 포함한 9건이 통과했다. [WebRTC 1.0 setLocalDescription](https://www.w3.org/TR/2025/REC-webrtc-20250313/#dom-peerconnection-setlocaldescription), [JSEP RFC 9429 §5.4](https://www.rfc-editor.org/rfc/rfc9429#section-5.4)
+
+## P55-03-b1 STUN 데이터그램 프레이밍
+
+`net.rtc.stun.StunMessage`는 고정 헤더, 메서드·클래스, 96비트 트랜잭션 ID와 속성 경계를 보존한다. 속성 값 조회에서 정렬 패딩을 제외하며 무결성 검사에 사용할 원본 데이터그램은 패딩을 포함해 확보한다. Java 6u45에서 RFC 5769 §2.1의 요청, 모든 클래스의 인코딩·파싱 왕복, 잘린 입력·정렬·헤더 오류를 포함해 3건이 통과했다. [STUN RFC 8489 §5·14](https://www.rfc-editor.org/rfc/rfc8489#section-5), [참조 패킷 RFC 5769 §2.1](https://www.rfc-editor.org/rfc/rfc5769#section-2.1) (2026-12-12 조회)
