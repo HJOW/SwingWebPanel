@@ -154,10 +154,9 @@ public abstract class ElementCollection {
     }
 
     /**
-     * Returns the first element whose id equals the name, or, for HTML elements, whose name attribute equals it
-     * (<code>namedItem</code>).
+     * Returns the first element in the collection with a matching id or, for HTML elements, a matching name attribute.
      * <p>
-     * id 가 이름과 같은 첫 요소, 또는 HTML 요소이면 name 속성이 같은 첫 요소를 반환한다(<code>namedItem</code>).
+     * 컬렉션 순서에서 id나 HTML name 속성이 일치하는 첫 요소를 반환한다.
      *
      * @param name id or name / id 또는 name
      * @return element or null / 요소 또는 null
@@ -166,17 +165,9 @@ public abstract class ElementCollection {
         if (name == null || name.length() == 0) {
             return null;
         }
-        List<Element> list = current();
-        // 먼저 id 가 일치하는 요소를 찾는다.
-        for (int i = 0; i < list.size(); i++) {
-            if (name.equals(list.get(i).getId())) {
-                return list.get(i);
-            }
-        }
-        // 없으면 HTML 요소의 name 속성이 일치하는 요소를 찾는다.
-        for (int i = 0; i < list.size(); i++) {
-            Element e = list.get(i);
-            if (Namespaces.HTML.equals(e.getNamespaceURI()) && name.equals(e.getAttribute("name"))) {
+        // 각 요소의 id와 HTML name을 함께 비교해 컬렉션 순서의 첫 일치를 찾는다.
+        for (Element e : current()) {
+            if (name.equals(e.getId()) || (Namespaces.HTML.equals(e.getNamespaceURI()) && name.equals(e.getAttribute("name")))) {
                 return e;
             }
         }

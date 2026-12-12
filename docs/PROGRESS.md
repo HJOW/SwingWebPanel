@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P49-01 HTMLCollection의 첫 ID 또는 이름 일치 (2026-12-12) ===
+현재 작업 번호: P49-01 완료.
+완료한 내용: HTMLCollection은 컬렉션 순서에서 ID 또는 HTML name이 맞는 첫 요소를 반환한다. HTMLOptionsCollection도 같은 구현을 사용한다.
+변경 파일: ElementCollection, HtmlOptionsCollection, DomBindingTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45 컴파일과 JRE 6u45의 DOM·폼·표·Microdata 집중 회귀 58건이 통과했다(build/p49-targeted.log). 이종 네임스페이스의 name 무시, ID 또는 이름 우선순위, 이름의 라이브 갱신을 확인했다.
+미해결 사항: P49-02 지원 이름 프로퍼티와 P49-03 전체 회귀.
+다음 작업 번호: P49-02.
+
 === P49 HTMLCollection 이름 조회 및 프로퍼티 등록 (2026-12-12) ===
 현재 작업 번호: P49-01 착수.
 완료한 내용: 일반 HTMLCollection에서 이름과 ID가 충돌하는 경우의 순서와 반영되지 않은 이름 키를 작업으로 등록했다.

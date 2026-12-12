@@ -37,22 +37,6 @@ public final class HtmlOptionsCollection extends ElementCollection {
         return element instanceof HtmlOptionElement && ((HtmlOptionElement) element).getSelect() == select;
     }
 
-    /** Returns the first option in tree order with the requested id or name. / 트리 순서에서 id 또는 name이 일치하는 첫 option을 반환한다.
-     * @param name the requested id or name / 찾는 id 또는 name
-     * @return the option, or null / option 또는 null */
-    public Element namedItem(String name) {
-        if (name == null || name.length() == 0) {
-            return null;
-        }
-        // id와 name 중 일치하는 첫 option을 트리 순서로 찾는다.
-        for (Element option : current()) {
-            if (name.equals(option.getId()) || name.equals(option.getAttribute("name"))) {
-                return option;
-            }
-        }
-        return null;
-    }
-
     /**
      * Returns the select.
      * <p>

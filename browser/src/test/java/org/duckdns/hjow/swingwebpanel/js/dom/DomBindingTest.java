@@ -253,6 +253,18 @@ public class DomBindingTest {
                 "document properties");
     }
 
+    /** Verifies HTMLCollection's first ID or HTML name match. / HTMLCollection의 첫 ID 또는 HTML 이름 일치를 확인한다. */
+    public void testCollectionNameUsesCollectionOrder() {
+        DomTestEnv e = new DomTestEnv("<div id='host'><svg id='vector' name='shared'></svg><input name='shared'><i id='shared'></i>"
+                + "<input name=''></div>");
+        Check.equal("INPUT,INPUT,svg,true", e.eval("var host=document.getElementById('host'), children=host.children;"
+                + "[children.namedItem('shared').tagName,children.shared.tagName,children.namedItem('vector').tagName,"
+                + "children.namedItem('')===null].join(',')"), "earlier HTML name wins and an SVG name is ignored");
+        Check.equal("I,I,INPUT", e.eval("var item=children[1]; item.name='changed';"
+                + "[children.namedItem('shared').tagName,children.shared.tagName,children.namedItem('changed').tagName].join(',')"),
+                "the held collection follows a name change");
+    }
+
     /** Verifies Web IDL value iterator methods and their property attributes. / Web IDL 값 이터레이터와 프로퍼티 속성을 확인한다. */
     public void testValueIterableInterfaces() {
         DomTestEnv e = new DomTestEnv(PAGE);
