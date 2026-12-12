@@ -168,6 +168,30 @@ public class PopupWindowsTest {
         Check.equal(host.getContentSecurityPolicy(), popup.getContentSecurityPolicy(), "popup copied the public CSP setting");
     }
 
+    /** Displays a CSV response as the popup's own page. / CSV 응답을 팝업의 페이지에 텍스트로 표시한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testCsvPopupShowsReceivedSource() throws Exception {
+        String csv = "제목,값\r\n<title>literal</title>,1";
+        server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><title>opener</title>"
+                + rows("<button id='open' onclick=\"window.open('/table.csv','csv')\">open</button>")));
+        server.routeFixed("/table.csv", TestHttpServer.Response.ok("text/csv; charset=UTF-8", csv));
+        host.setPopupBlockingEnabled(false);
+        server.start();
+        host.setPage(server.url("/page"));
+        awaitTitle(host, "opener", "opener committed before clicking");
+        click(host, 0, MouseEvent.BUTTON1, 0);
+        awaitSize(host.opened, 1, "popup was accepted");
+        SwingWebPanel child = host.opened.get(0).getPanel();
+        long stop = System.currentTimeMillis() + 10000;
+        // 팝업의 주 페이지가 CSV를 확정할 때까지 기다린다.
+        while (!server.url("/table.csv").equals(child.getPage()) && System.currentTimeMillis() < stop) {
+            Thread.sleep(20);
+        }
+        Check.equal("text/plain", child.getMimeType(), "the popup chooses the same text processor");
+        Check.equal(csv, child.getContent(), "the popup keeps the original CSV");
+        Check.equal(server.url("/page"), host.getPage(), "the opener stays on its own page");
+    }
+
     /** Popup blank inherits an allowed origin, then a fetched popup is checked against its own host.
      * 빈 팝업은 허용 오리진을 상속하고 이후 가져온 팝업은 최종 호스트로 다시 판정한다.
      * @throws Exception on failure / 실패 시 */

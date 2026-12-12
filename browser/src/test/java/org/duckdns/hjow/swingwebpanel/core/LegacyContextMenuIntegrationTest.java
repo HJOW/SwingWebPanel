@@ -223,6 +223,38 @@ public final class LegacyContextMenuIntegrationTest {
         }
     }
 
+    /** Provides a source action on displayed plain text. / 평문 콘텐츠에도 소스 보기 항목을 제공한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testPlainTextSourceMenu() throws Exception {
+        final Panel panel = new Panel();
+        panel.defaultEntries = true;
+        final String original = "<b>literal</b>\r\nCSV,row";
+        try {
+            panel.setContent(original, "text/plain");
+            long until = System.nanoTime() + READY_NANOS;
+            // 평문 페이지의 확정 후 실제 AWT 팝업 트리거를 전달한다.
+            while (!original.equals(panel.getContent()) && System.nanoTime() < until) {
+                Thread.sleep(10);
+            }
+            Check.equal(original, panel.getContent(), "the plain text page is committed");
+            pointer(panel, 20, 20, false);
+            awaitRequests(panel, 1);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Selects the plain text original. / 평문 원문을 선택한다. */
+                public void run() {
+                    JMenuItem item = sourceItem(panel.popup);
+                    Check.notNull(item, "plain text exposes view source");
+                    if (!GraphicsEnvironment.isHeadless()) {
+                        item.doClick(0);
+                        Check.equal(original, panel.source, "the action sends the plain original");
+                    }
+                }
+            });
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /** Selects frame source with the pointer and keyboard and rejects an obsolete menu.
      * 포인터와 키보드로 프레임 원문을 선택하고 오래된 메뉴 명령을 거부한다.
      * @throws Exception on failure / 실패 시 */

@@ -445,7 +445,8 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             return mediaPage(finalUrl, decision.getMime(), status);
         default:
             String shown = decision.getDisplayMime();
-            String[] decoded = decodeBody(body, r.getCharset(), shown);
+            String[] decoded = decodeBody(body, decision.getCharset(),
+                    "application/xhtml+xml".equals(shown) ? shown : decision.getMime());
             return PageSnapshot.loaded(finalUrl, decoded[0], shown, finalUrl, status).withEncoding(decoded[1]);
         }
     }
@@ -493,29 +494,28 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
 
     /**
      * Decodes a response body into the received source text. HTML goes through the HTML encoding sniffing (BOM, HTTP charset,
-     * <code>meta</code> prescan, UTF-8 guess; plan item P07-01), XHTML through the XML rules (BOM, HTTP charset, XML declaration; plan
-     * item P17-05; a body with invalid bytes falls back to replacement characters here and the XML parser reports what it can), and
-     * other types use the BOM and the HTTP charset only, so a <code>meta</code> tag inside a plain text file does not change its decoding.
+     * <code>meta</code> prescan, UTF-8 guess; plan item P07-01), XML through BOM, HTTP charset and XML declaration, and plain text through
+     * BOM, HTTP charset and fallback rules. HTML declarations in a plain text response do not change its encoding.
      * <p>
      * 응답 본문을 수신 원문으로 디코딩한다. HTML 은 HTML 인코딩 판정(BOM, HTTP charset, <code>meta</code> 사전 검사, UTF-8 추측; 계획 P07-01)을,
-     * XHTML 은 XML 규칙(BOM, HTTP charset, XML 선언; 계획 P17-05. 잘못된 바이트가 있으면 여기서는 대체 문자로 바꾸고 XML 파서가 알 수 있는 것을
-     * 보고한다)을 거치며, 그 밖의 형식은 BOM 과 HTTP charset 만 쓰므로 일반 텍스트 안의 <code>meta</code> 태그가 디코딩을 바꾸지 않는다.
+     * XML은 BOM, HTTP charset과 XML 선언을 사용한다. 일반 텍스트는 BOM, HTTP charset과 대체 인코딩 규칙을 사용하며
+     * 일반 텍스트 안의 <code>meta</code> 태그가 인코딩을 바꾸지 않는다.
      *
      * @param body    body bytes / 본문 바이트
      * @param charset charset of the Content-Type header or null / Content-Type 헤더의 문자셋 또는 null
-     * @param mime    the canonical media type of the processor / 처리기의 정규 미디어 타입
+     * @param mime    the media type of the body / 본문의 미디어 타입
      * @return the decoded text and the name of the character encoding that was used / 디코딩한 텍스트와 사용한 문자 인코딩의 이름
      */
     private static String[] decodeBody(byte[] body, String charset, String mime) {
-        if ("application/xhtml+xml".equals(mime) || "image/svg+xml".equals(mime)) {
+        if (ContentType.parse(mime).isXml()) {
             XmlText text = XmlDecoder.decode(body, charset);
-            return text.hasError() ? new String[] { TextDecoder.decode(body, charset), "UTF-8" } : new String[] { text.getText(), text.getEncoding() };
+            if (!text.hasError()) {
+                return new String[] { text.getText(), text.getEncoding() };
+            }
         }
-        if (mime.length() == 0 || "text/html".equals(mime)) {
-            DecodedText decoded = EncodingSniffer.decode(body, charset);
-            return new String[] { decoded.getText(), decoded.getEncoding() };
-        }
-        return new String[] { TextDecoder.decode(body, charset), "UTF-8" };
+        DecodedText decoded = mime.length() == 0 || "text/html".equals(mime)
+                ? EncodingSniffer.decode(body, charset) : EncodingSniffer.decodePlain(body, charset);
+        return new String[] { decoded.getText(), decoded.getEncoding() };
     }
 
     /**

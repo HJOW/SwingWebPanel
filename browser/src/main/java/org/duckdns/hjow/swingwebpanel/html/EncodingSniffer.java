@@ -73,6 +73,24 @@ public final class EncodingSniffer {
      * @return the decoded text with the decision / 판정이 담긴 디코딩 결과
      */
     public static DecodedText decode(byte[] bytes, String httpCharset, String fallback) {
+        return decode(bytes, httpCharset, fallback, true);
+    }
+
+    /** Decodes plain text without interpreting markup declarations. / 마크업 선언을 해석하지 않고 일반 텍스트를 디코딩한다.
+     * @param bytes document bytes / 문서 바이트
+     * @param httpCharset declared transport charset or null / 전송 계층 문자셋 선언 또는 null
+     * @return text and encoding decision / 텍스트와 인코딩 판정 */
+    public static DecodedText decodePlain(byte[] bytes, String httpCharset) {
+        return decode(bytes, httpCharset, null, false);
+    }
+
+    /** Applies the shared byte order, transport and fallback rules. / 공통 BOM, 전송 문자셋, 대체 인코딩 규칙을 적용한다.
+     * @param bytes document bytes / 문서 바이트
+     * @param httpCharset transport charset or null / 전송 계층 문자셋 또는 null
+     * @param fallback fallback label or null / 대체 인코딩 라벨 또는 null
+     * @param inspectMarkup whether to inspect HTML meta declarations / HTML meta 선언을 확인할지 여부
+     * @return text with its encoding decision / 인코딩 판정을 담은 디코딩 결과 */
+    private static DecodedText decode(byte[] bytes, String httpCharset, String fallback, boolean inspectMarkup) {
         // 1단계: 바이트 순서 표시가 있으면 그것이 확실한 판정이다.
         String bom = bomEncoding(bytes);
         if (bom != null) {
@@ -84,7 +102,7 @@ public final class EncodingSniffer {
             return new DecodedText(EncodingLabels.decode(bytes, 0, http), bytes, http, true, DecodedText.SOURCE_HTTP);
         }
         // 3단계: 처음 1024 바이트에서 meta 선언을 찾는다(잠정적).
-        String meta = prescan(bytes);
+        String meta = inspectMarkup ? prescan(bytes) : null;
         if (meta != null && EncodingLabels.isDecodable(meta)) {
             return new DecodedText(EncodingLabels.decode(bytes, 0, meta), bytes, meta, false, DecodedText.SOURCE_META);
         }

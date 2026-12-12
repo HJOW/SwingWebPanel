@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,6 +10,7 @@ import org.duckdns.hjow.swingwebpanel.core.DownloadHandler;
 import org.duckdns.hjow.swingwebpanel.core.DownloadRequiredException;
 import org.duckdns.hjow.swingwebpanel.core.NavigationRequest;
 import org.duckdns.hjow.swingwebpanel.core.NetworkPageLoader;
+import org.duckdns.hjow.swingwebpanel.core.PageKind;
 import org.duckdns.hjow.swingwebpanel.core.ParsingPageLoader;
 import org.duckdns.hjow.swingwebpanel.core.TestSupport;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
@@ -17,6 +20,7 @@ import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
+import org.duckdns.hjow.swingwebpanel.testing.TestFtpServer;
 
 /**
  * The content processors through the real component (plan items P17-01, P17-02, P17-05, P17-06 at the component level): the processor
@@ -303,6 +307,110 @@ public class ContentIntegrationTest {
             TestSupport.settle(session);
             Check.equal(shown, session.getPage(), "downloads do not replace the page");
             Check.equal(4, downloads.size(), "explicit attachment, octet-stream and untyped binary go to the download handler");
+        } finally {
+            session.dispose();
+        }
+    }
+
+    /** Preserves the original under BOM, transport and XML charset rules. / BOM·전송·XML 문자셋으로 읽은 원문을 보존한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testPlainAndXmlOriginalEncodings() throws Exception {
+        TestHttpServer server = http();
+        String csv = "이름,값\r\n하나,1\r\n";
+        byte[] bom = ((char) 0xfeff + csv).getBytes("UTF-16LE");
+        server.routeFixed("/rows.csv", new TestHttpServer.Response(200).bytes("text/csv; charset=windows-1252", bom));
+        String literal = "<meta charset=windows-1252>\r\n한글";
+        server.routeFixed("/process.log", new TestHttpServer.Response(200).bytes("text/plain", literal.getBytes("UTF-8")));
+        String xml = "<?xml version=\"1.0\" encoding=\"windows-1251\"?><row>Москва</row>";
+        server.routeFixed("/rows.xml", new TestHttpServer.Response(200).bytes("application/xml", xml.getBytes("windows-1251")));
+        SwingWebPanel p = panel();
+        p.setPage(server.url("/rows.csv"));
+        settle(p);
+        Check.equal(csv, p.getContent(), "BOM wins over a conflicting HTTP charset and CRLF is preserved");
+        p.setPage(server.url("/process.log"));
+        settle(p);
+        Check.equal(literal, p.getContent(), "plain text does not have an HTML meta charset");
+        p.setPage(server.url("/rows.xml"));
+        settle(p);
+        Check.equal("text/plain", p.getMimeType(), "non-XHTML XML displays as plain text");
+        Check.equal(xml, p.getContent(), "XML declarations select the source charset");
+        p.back(2);
+        settle(p);
+        Check.equal(csv, p.getContent(), "history keeps decoded CSV source");
+        p.refresh(true);
+        settle(p);
+        Check.equal(csv, p.getContent(), "force refresh decodes the replacement source consistently");
+    }
+
+    /** Uses a text extension for local, classpath and anonymous FTP files.
+     * 로컬·클래스패스·익명 FTP 파일에서 텍스트 확장자를 사용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testLocalAndFtpTextFiles() throws Exception {
+        File file = File.createTempFile("source-text-", ".LOG");
+        TestFtpServer ftp = new TestFtpServer();
+        try {
+            final String original = "<title>literal</title>\r\n한글";
+            FileOutputStream out = new FileOutputStream(file);
+            try {
+                out.write(original.getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+            ftp.addFile("/readme.log", original.getBytes("UTF-8"));
+            ftp.start();
+            SwingWebPanel p = panel();
+            p.setPage(file.toURI().toASCIIString());
+            settle(p);
+            Check.equal("text/plain", p.getMimeType(), "case-insensitive file extension selects plain text");
+            Check.equal(original, p.getContent(), "file source stays literal");
+            p.setPage("classpath://org/duckdns/hjow/swingwebpanel/content/p58-source.csv");
+            settle(p);
+            Check.equal("text/plain", p.getMimeType(), "classpath CSV is a text document");
+            Check.contains(p.getContent(), "<p>classpath original</p>", "classpath markup stays literal");
+            p.setPage(ftp.url("/readme.log"));
+            settle(p);
+            Check.equal("text/plain", p.getMimeType(), "FTP log is a text document");
+            Check.equal(original, p.getContent(), "FTP source stays literal");
+        } finally {
+            ftp.stop();
+            file.delete();
+        }
+    }
+
+    /** Shows CSV inside a frame without interpreting its text as markup. / 프레임 안에 CSV를 표시하고 마크업으로 해석하지 않는다.
+     * @throws Exception on failure / 실패 시 */
+    public void testCsvFrameIsPlainText() throws Exception {
+        TestHttpServer server = http();
+        String csv = "<title>literal</title>,값\n1,2";
+        server.routeFixed("/frame.csv", TestHttpServer.Response.ok("text/csv; charset=UTF-8", csv));
+        server.routeFixed("/top", TestHttpServer.Response.html("<iframe src='/frame.csv' onload=\"var d=this.contentDocument;"
+                + "if(d&&d.body)sessionStorage.setItem('child',d.contentType+'|'+d.body.textContent)\"></iframe>"));
+        SwingWebPanel p = panel();
+        p.setPage(server.url("/top"));
+        long end = System.currentTimeMillis() + 10000;
+        // 하위 응답의 원문이 텍스트 DOM에 표시되고 load 통지가 올 때까지 기다린다.
+        while (stored(p, "child") == null && System.currentTimeMillis() < end) {
+            Thread.sleep(20);
+        }
+        Check.equal("text/plain|" + csv, stored(p, "child"), "the same-origin frame exposes the literal CSV text");
+        Check.equal(server.url("/top"), p.getPage(), "the parent remains the active top-level page");
+    }
+
+    /** Checks the existing memory limit before a large text response is decoded. / 큰 텍스트 응답을 디코딩하기 전에 메모리 한도를 적용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testTextResponseMemoryLimit() throws Exception {
+        TestHttpServer server = http();
+        byte[] large = new byte[2048];
+        java.util.Arrays.fill(large, (byte) 'a');
+        server.routeFixed("/large.log", new TestHttpServer.Response(200).bytes("text/plain", large));
+        CookieStore cookies = new CookieStore();
+        BrowserSession session = new BrowserSession(new ParsingPageLoader(new NetworkPageLoader(new ResourceFetcher(
+                DefaultSslConfigurer.INSTANCE, FetchLimits.DEFAULT.withMaxMemoryBytes(1024), getClass().getClassLoader()), cookies)), null, cookies);
+        try {
+            session.setPage(server.url("/large.log"));
+            TestSupport.settle(session);
+            Check.equal(PageKind.ERROR, session.getSnapshot().getKind(), "oversized text takes the existing error path");
+            Check.isFalse(session.getSnapshot().getContent().equals(new String(large, "US-ASCII")), "no oversized source is retained");
         } finally {
             session.dispose();
         }
