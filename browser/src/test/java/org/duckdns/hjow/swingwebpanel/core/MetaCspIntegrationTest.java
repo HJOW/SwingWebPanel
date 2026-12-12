@@ -11,6 +11,49 @@ public final class MetaCspIntegrationTest {
     public MetaCspIntegrationTest() {
     }
 
+    /** Relates stylesheet imports and preload events to the policy of each declaration.
+     * 시트의 가져오기와 선행 링크 이벤트에 각 선언 시점의 정책을 적용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStylesAndTypedPreloadsKeepTheirDeclarationPolicy() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(380, 135);
+        try {
+            String body = "<!doctype html><head><script>var violations=[];document.addEventListener('securitypolicyviolation',function(e){"
+                    + "violations.push(e.effectiveDirective+'='+e.blockedURI);sessionStorage.linkViolations=violations.slice().sort().join('|');});</script>"
+                    + "<link id='first' rel='stylesheet' href='/before.css'>"
+                    + "<link rel='preload' as='image' href='/pre-before.png' onload=\"sessionStorage.beforeHint='loaded'\">"
+                    + "<meta http-equiv='content-security-policy' content=\"style-src 'none'; img-src 'none'; font-src 'none'\">"
+                    + "<link id='again' rel='stylesheet' href='/before.css'><link rel='stylesheet' href='/blocked.css'>"
+                    + "<link rel='preload' as='image' href='/pre-after.png' onerror=\"sessionStorage.afterImageHint='blocked'\">"
+                    + "<link rel='preload' as='font' href='/pre-after.woff' crossorigin onerror=\"sessionStorage.afterFontHint='blocked'\">"
+                    + "</head><body><p id='probe'>text</p><script>window.onload=function(){sessionStorage.styleResult=["
+                    + "!!document.getElementById('first').sheet,!document.getElementById('again').sheet,"
+                    + "getComputedStyle(document.getElementById('probe')).color].join('|');};</script>";
+            server.routeFixed("/style-and-preload", TestHttpServer.Response.html(body));
+            server.routeFixed("/before.css", TestHttpServer.Response.ok("text/css", "@import '/before-import.css';"));
+            server.routeFixed("/before-import.css", TestHttpServer.Response.ok("text/css", "#probe { color: red; }"));
+            server.routeFixed("/blocked.css", TestHttpServer.Response.ok("text/css", "#probe { color: blue; }"));
+            server.routeFixed("/pre-before.png", TestHttpServer.Response.ok("image/png", "placeholder"));
+            server.start();
+            panel.setPage(server.url("/style-and-preload"));
+            FrameTestSupport.awaitStored(panel, "beforeHint", "loaded");
+            FrameTestSupport.awaitStored(panel, "afterImageHint", "blocked");
+            FrameTestSupport.awaitStored(panel, "afterFontHint", "blocked");
+            FrameTestSupport.awaitStored(panel, "styleResult", "true|true|rgb(255, 0, 0)");
+            FrameTestSupport.awaitStored(panel, "linkViolations", "font-src=" + server.url("/pre-after.woff")
+                    + "|img-src=" + server.url("/pre-after.png") + "|style-src-elem=" + server.url("/before.css")
+                    + "|style-src-elem=" + server.url("/blocked.css"));
+            Check.equal(1, server.count("/before.css"), "the later stylesheet did not fetch the same address again");
+            Check.equal(1, server.count("/before-import.css"), "the early sheet's import was retained");
+            Check.equal(0, server.count("/blocked.css"), "late stylesheet was denied before networking");
+            Check.equal(0, server.count("/pre-after.png"), "late image preload was denied before networking");
+            Check.equal(0, server.count("/pre-after.woff"), "late font preload was denied before networking");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Checks that the parser's meta affects subsequent scripts, handlers and CSS string evaluation.
      * 파서가 삽입한 meta가 이후 스크립트, 핸들러와 CSS 문자열 평가를 제한하는지 확인한다.
      * @throws Exception on failure / 실패 시 */

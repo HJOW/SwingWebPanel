@@ -317,6 +317,8 @@ meta 정책 추가는 `ContentSecurityPolicy` 컨테이너를 복사해 강제 �
 `PageScripts`의 인라인 스크립트와 이벤트 속성, `JsRealm`의 문자열 컴파일 및 `DomBridge`의 CSSOM 문자열 처리는 호출 때마다 문서의 현재 정책을 사용한다.
 `PageWebRequests.Job`은 Fetch·XHR·스트림·트랙 요청을 시작하는 스레드에서 현재 문서 정책을 확보한다. 작업자가 실행되기 전에 meta 정책이 바뀌어도 이미 시작한 요청에 소급 적용하지 않는다.
 `ScriptLoads`는 외부 스크립트 제출 시 CSP를 보관한다. 모듈 진입점 가져오기 공유는 제출 정책별로 구분하며 새 요청이 선행 응답을 소비할 때에는 해당 요청의 정책을 확인한다.
+
+`PagePresentation`은 외부 스타일시트와 `@import`에 시트 소유자 선언을 준비했을 때의 CSP를 적용한다. `PageResources`는 작업 예약 때 확보한 정책을 리소스 키와 요청에 사용한다. `PageLinkPreloads`는 각 선행 링크의 요청을 따로 보관해 같은 응답을 참조하는 링크라도 각 선언의 정책으로 완료 이벤트를 판단한다.
 CSS 완료는 시트 수집을 반복하여 새로 발견된 @import도 가져온다. 이미지 완료는 자연 크기와 DisplayList를 재계산한다.
 페이지당 서로 다른 주소 256개/디코딩 결과 64 MiB를 한도로 보관한다. 이미지 디코더 한도는 입력 8 MiB, 프레임 8 Mi 픽셀/전체 16 Mi 픽셀/256프레임이다.
 `PageRequestContext`는 이동 시 UA/추가 헤더/force만 복사하고 요청·세션·이전 페이지를 저장하지 않는다. 표준 PageLoader와 뷰는 하나의 ResourceFetcher/쿠키/캐시/SSL 훅을 공유한다.

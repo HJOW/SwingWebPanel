@@ -24,6 +24,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
+import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.net.ContentType;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
@@ -110,7 +111,9 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
     /** Unconsumed preload responses for this document only. / 이 문서에서 아직 소비하지 않은 선행 응답. */
     private PagePreloadCache preloads;
     /** Entries keyed by purpose and URL; guarded by this object. / 목적과 URL별 항목이며 이 객체로 잠근다. */
-    private final Map<String, Entry> entries = new HashMap<String, Entry>();
+    private final Map<ResourceKey, Entry> entries = new HashMap<ResourceKey, Entry>();
+    /** Active policy document, or null for response hints without a DOM. / 활성 정책 문서. DOM 없는 응답 힌트면 null. */
+    private volatile Document policyDocument;
     /** The state of the media resources by URL, from the media elements; guarded by this object. / 미디어 요소가 알려 준 미디어 리소스의 URL 별 상태. 이 객체로 잠근다. */
     private final Map<String, ImageResource> mediaStates = new HashMap<String, ImageResource>();
     /** Retained decoded byte estimate, guarded by this object. / 이 객체로 보호하는 디코딩 보관 바이트 추정치. */
@@ -151,6 +154,20 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         this.workers = workers;
         this.listener = listener;
         preloads = new PagePreloadCache(workers);
+    }
+
+    /** Supplies the document that provides policy for future resource requests.
+     * 후속 리소스 요청에 정책을 제공하는 문서를 설정한다.
+     * @param source owning document / 소유 문서 */
+    void setPolicyDocument(Document source) {
+        policyDocument = source;
+    }
+
+    /** Captures policy without mutating response settings. / 응답 설정을 바꾸지 않고 정책을 확보한다.
+     * @return current resource policy or null / 현재 리소스 정책 또는 null */
+    private ContentSecurityPolicy activePolicy() {
+        Document document = policyDocument;
+        return document == null ? context.contentSecurityPolicy : document.getContentSecurityPolicy();
     }
 
     /** Connects future requests to the document's policy violation queue.
@@ -331,7 +348,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @return the state or null / 상태 또는 null
      */
     synchronized ImageResource peekImage(String absoluteUrl, String cors) {
-        Entry known = entries.get(imageKey(absoluteUrl, cors));
+        Entry known = entries.get(new ResourceKey(imageKey(absoluteUrl, cors), activePolicy()));
         return known == null ? null : known.image;
     }
 
@@ -407,7 +424,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         if (declaredType != null && mime.length() == 0) {
             mime = ContentClassifier.OCTET_STREAM;
         }
-        return entry(url, false, false, null, null, null, mime, mustMatch);
+        return entry(url, false, false, null, null, null, mime, mustMatch, activePolicy());
     }
 
     /**
@@ -452,7 +469,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @throws IOException while pending or on failure / 대기 또는 실패 시
      */
     public LoadedStyleSheet load(String absoluteUrl) throws IOException {
-        return loadStyleSheet(absoluteUrl, null, null, null);
+        return loadStyleSheet(absoluteUrl, null, null, null, activePolicy());
     }
 
     /** Returns a stylesheet using the owner link's CORS settings. / 소유 링크의 CORS 설정으로 스타일시트를 반환한다.
@@ -460,10 +477,11 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param cors CORS mode or null / CORS 모드 또는 null
      * @param integrity stylesheet integrity metadata / 스타일시트 무결성 메타데이터
      * @param nonce the owning link's CSP nonce / 소유 링크의 CSP nonce
+     * @param policy the captured source policy / 확보한 소스 정책
      * @return loaded stylesheet / 읽은 스타일시트
      * @throws IOException while pending or on failure / 대기 또는 실패 시 */
-    LoadedStyleSheet loadStyleSheet(String absoluteUrl, String cors, String integrity, String nonce) throws IOException {
-        Entry state = entry(absoluteUrl, true, false, cors, integrity, nonce);
+    LoadedStyleSheet loadStyleSheet(String absoluteUrl, String cors, String integrity, String nonce, ContentSecurityPolicy policy) throws IOException {
+        Entry state = entry(absoluteUrl, true, false, cors, integrity, nonce, null, false, policy);
         LoadedStyleSheet sheet = state.sheet;
         if (sheet != null) {
             return sheet;
@@ -481,11 +499,13 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param integrity integrity metadata from the stylesheet link / 스타일시트 링크의 무결성 메타데이터
      * @param nonce the stylesheet link's CSP nonce / 스타일시트 링크의 CSP nonce
      * @param waiter script cancellation token / 스크립트 취소 토큰
+     * @param policy the captured source policy / 확보한 소스 정책
      * @return completed stylesheet / 완료된 스타일시트
      * @throws IOException on failure, cancellation or interruption / 실패·취소·인터럽트 시
      */
-    synchronized LoadedStyleSheet awaitStyleSheet(String absoluteUrl, String cors, String integrity, String nonce, CancelToken waiter) throws IOException {
-        Entry state = entry(absoluteUrl, true, false, cors, integrity, nonce);
+    synchronized LoadedStyleSheet awaitStyleSheet(String absoluteUrl, String cors, String integrity, String nonce, CancelToken waiter,
+            ContentSecurityPolicy policy) throws IOException {
+        Entry state = entry(absoluteUrl, true, false, cors, integrity, nonce, null, false, policy);
         // CSS 완료 또는 페이지/스크립트 취소까지 기다리되 취소 토큰은 짧은 간격으로 다시 확인한다.
         while (state.sheet == null && state.error == null && !cancel.isCancelled() && !waiter.isCancelled()) {
             try {
@@ -536,20 +556,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @return state / 상태
      */
     private Entry entry(String url, boolean stylesheet, boolean font, String cors) {
-        return entry(url, stylesheet, font, cors, null, null);
-    }
-
-    /** Coalesces a resource with matching origin mode and any stylesheet integrity requirements.
-     * 오리진 모드와 스타일시트 무결성 요구가 일치하는 리소스를 합친다.
-     * @param url resource address / 리소스 주소
-     * @param stylesheet true for style sheets / 스타일시트이면 true
-     * @param font true for web fonts / 웹 글꼴이면 true
-     * @param cors image or stylesheet CORS settings / 이미지 또는 스타일시트의 CORS 설정
-     * @param integrity stylesheet integrity metadata / 스타일시트 무결성 메타데이터
-     * @param nonce stylesheet nonce / 스타일시트 nonce
-     * @return a resource entry / 리소스 항목 */
-    private Entry entry(String url, boolean stylesheet, boolean font, String cors, String integrity, String nonce) {
-        return entry(url, stylesheet, font, cors, integrity, nonce, null, false);
+        return entry(url, stylesheet, font, cors, null, null, null, false, activePolicy());
     }
 
     /** Reserves one resource worker for a matching load, including an object's type mode.
@@ -562,21 +569,23 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param nonce stylesheet nonce / 스타일시트 nonce
      * @param objectType object type, empty for missing type, null for other destinations / object 타입. 속성이 없으면 빈 문자열이고 다른 목적이면 null
      * @param typeMustMatch whether the object type must match / object 타입이 일치해야 하는지 여부
+     * @param policy the captured source policy / 확보한 소스 정책
      * @return a resource entry / 리소스 항목 */
     private synchronized Entry entry(final String url, final boolean stylesheet, final boolean font, String cors, String integrity, String nonce,
-            String objectType, boolean typeMustMatch) {
+            String objectType, boolean typeMustMatch, ContentSecurityPolicy policy) {
         String key;
         if (objectType != null) {
             // 같은 주소를 img로 가져왔더라도 object의 정책과 타입 판정은 별도로 적용한다.
             key = "object:" + typeMustMatch + "\n" + objectType + "\n" + url;
         } else {
-            key = font ? "font:" + url : stylesheet ? sheetKey(url, cors, integrity, nonce) : imageKey(url, cors);
+            key = font ? "font:" + url : stylesheet ? sheetKey(url, cors, integrity, nonce, policy) : imageKey(url, cors);
         }
-        Entry state = entries.get(key);
+        ResourceKey requestKey = new ResourceKey(key, policy);
+        Entry state = entries.get(requestKey);
         if (state != null) {
             return state;
         }
-        state = new Entry();
+        state = new Entry(policy);
         // crossorigin 속성이 있는 이미지와 스타일시트는 모드를 보관한다.
         if (!font) {
             state.cors = cors;
@@ -589,7 +598,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
             state.fail("Resource cancelled or page resource limit exceeded");
             return state;
         }
-        entries.put(key, state);
+        entries.put(requestKey, state);
         final Entry pending = state;
         state.fetchStart = System.currentTimeMillis();
         try {
@@ -612,10 +621,11 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param cors stylesheet mode / 스타일시트 모드
      * @param integrity stylesheet integrity / 스타일시트 무결성
      * @param nonce stylesheet CSP nonce / 스타일시트 CSP nonce
+     * @param policy captured source policy / 확보한 소스 정책
      * @return stable key / 안정된 키 */
-    private String sheetKey(String url, String cors, String integrity, String nonce) {
+    private String sheetKey(String url, String cors, String integrity, String nonce, ContentSecurityPolicy policy) {
         return "css:" + cors + ":" + url + "\n" + SubresourceIntegrity.parse(integrity).identifier()
-                + (context.contentSecurityPolicy == null || nonce == null || nonce.length() == 0 ? "" : "\n" + nonce);
+                + (policy == null || nonce == null || nonce.length() == 0 ? "" : "\n" + nonce);
     }
 
     /**
@@ -648,13 +658,13 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
             ResourceRequest request;
             if (target.objectType != null) {
                 // object는 이미지로 끝나더라도 요청 시에는 object-src 검사를 따른다.
-                request = pageRequest(url, RequestPurpose.OBJECT).setBlobUrlEntry(context.documentMedia);
+                request = pageRequest(url, RequestPurpose.OBJECT, target.policy).setBlobUrlEntry(context.documentMedia);
             } else if (font) {
-                request = fontRequest(url, "anonymous");
+                request = fontRequest(url, "anonymous", target.policy);
             } else if (stylesheet) {
-                request = stylesheetRequest(url, cors).setIntegrity(target.integrity).setCspMetadata(target.nonce, false);
+                request = stylesheetRequest(url, cors, target.policy).setIntegrity(target.integrity).setCspMetadata(target.nonce, false);
             } else {
-                request = imageRequest(url, cors);
+                request = imageRequest(url, cors, target.policy);
             }
             ResourceResponse response = consumePreload(request, true);
             if (response == null) {
@@ -793,11 +803,20 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param purpose fetch destination and mode / 요청 목적 및 모드
      * @return configured request / 설정한 요청 */
     private ResourceRequest pageRequest(String url, RequestPurpose purpose) {
+        return pageRequest(url, purpose, activePolicy());
+    }
+
+    /** Builds a resource request with the CSP captured when it was selected. / 리소스 선정 시 확보한 CSP로 요청을 구성한다.
+     * @param url absolute resource address / 절대 리소스 주소
+     * @param purpose fetch destination and mode / 요청 목적 및 모드
+     * @param policy captured policy or null / 확보한 정책 또는 null
+     * @return configured request / 설정한 요청 */
+    private ResourceRequest pageRequest(String url, RequestPurpose purpose, ContentSecurityPolicy policy) {
         return new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
                 .setCookies(cookies).setCancelToken(cancel).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
                 .setBlobUrlScope(blobUrls).setEmbedderPolicy(context.crossOriginPolicy.getEmbedder()).setPurpose(purpose)
-                .setContentSecurityPolicy(context.contentSecurityPolicy)
-                .setCspViolationListener(context.contentSecurityPolicy == null ? null : cspViolations)
+                .setContentSecurityPolicy(policy)
+                .setCspViolationListener(policy == null ? null : cspViolations)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
     }
 
@@ -806,7 +825,16 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param cors CORS settings attribute state or null / CORS 설정 속성 상태 또는 null
      * @return configured request / 설정한 요청 */
     ResourceRequest imageRequest(String url, String cors) {
-        ResourceRequest request = pageRequest(url, cors == null ? RequestPurpose.IMAGE : RequestPurpose.IMAGE_CORS)
+        return imageRequest(url, cors, activePolicy());
+    }
+
+    /** Builds an image request with the selected policy and credentials. / 선정한 정책과 자격 증명으로 이미지 요청을 만든다.
+     * @param url absolute image address / 절대 이미지 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @param policy selected source policy / 선정한 소스 정책
+     * @return configured request / 설정한 요청 */
+    private ResourceRequest imageRequest(String url, String cors, ContentSecurityPolicy policy) {
+        ResourceRequest request = pageRequest(url, cors == null ? RequestPurpose.IMAGE : RequestPurpose.IMAGE_CORS, policy)
                 .setBlobUrlEntry(context.documentMedia);
         return request.setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
     }
@@ -816,7 +844,16 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param cors CORS attribute state or null / CORS 속성 상태 또는 null
      * @return configured request / 설정한 요청 */
     ResourceRequest stylesheetRequest(String url, String cors) {
-        return pageRequest(url, cors == null ? RequestPurpose.STYLESHEET : RequestPurpose.STYLESHEET_CORS)
+        return stylesheetRequest(url, cors, activePolicy());
+    }
+
+    /** Builds a stylesheet request with the captured source policy. / 확보한 소스 정책과 함께 스타일시트 요청을 만든다.
+     * @param url absolute stylesheet address / 절대 스타일시트 주소
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @param policy captured source policy / 확보한 소스 정책
+     * @return configured request / 설정한 요청 */
+    private ResourceRequest stylesheetRequest(String url, String cors, ContentSecurityPolicy policy) {
+        return pageRequest(url, cors == null ? RequestPurpose.STYLESHEET : RequestPurpose.STYLESHEET_CORS, policy)
                 .setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
     }
 
@@ -825,7 +862,16 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
      * @param cors CORS settings attribute state or null / CORS 설정 속성 상태 또는 null
      * @return configured request / 설정한 요청 */
     ResourceRequest fontRequest(String url, String cors) {
-        return pageRequest(url, cors == null ? RequestPurpose.FONT_NO_CORS : RequestPurpose.FONT)
+        return fontRequest(url, cors, activePolicy());
+    }
+
+    /** Builds a font request with the captured source policy. / 확보한 소스 정책으로 글꼴 요청을 만든다.
+     * @param url absolute font address / 절대 글꼴 주소
+     * @param cors CORS state or null / CORS 상태 또는 null
+     * @param policy captured source policy / 확보한 소스 정책
+     * @return configured request / 설정한 요청 */
+    private ResourceRequest fontRequest(String url, String cors, ContentSecurityPolicy policy) {
+        return pageRequest(url, cors == null ? RequestPurpose.FONT_NO_CORS : RequestPurpose.FONT, policy)
                 .setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors));
     }
 
@@ -1302,6 +1348,7 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
     void close() {
         cancel.cancel();
         cspViolations = null;
+        policyDocument = null;
         preloads.close();
         // 폐기된 페이지의 스크립트 호스트(캔버스 그림 공급원)를 붙잡지 않는다.
         canvases = null;
@@ -1335,8 +1382,43 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         }
     }
 
+    /** Distinguishes resource lookups under different immutable policy containers. / 서로 다른 불변 정책 컨테이너의 리소스 조회를 구분한다. */
+    private static final class ResourceKey {
+        /** Resource address and request settings key. / 리소스 주소와 요청 설정 키. */
+        private final String resource;
+        /** Policy captured for the request. / 요청을 위해 확보한 정책. */
+        private final ContentSecurityPolicy policy;
+
+        /** Creates a key for a resource policy check. / 리소스 정책 검사용 키를 만든다.
+         * @param resource resource and settings key / 리소스와 설정 키
+         * @param policy policy captured at selection / 리소스 선정 시 확보한 정책 */
+        ResourceKey(String resource, ContentSecurityPolicy policy) {
+            this.resource = resource;
+            this.policy = policy;
+        }
+
+        /** Uses the address key and policy identity. / 주소 키와 정책 동일성을 사용한다.
+         * @return resource hash / 리소스 해시 */
+        public int hashCode() {
+            return resource.hashCode() * 31 + System.identityHashCode(policy);
+        }
+
+        /** Compares resources under the same policy. / 같은 정책의 리소스인지 비교한다.
+         * @param other compared key / 비교 키
+         * @return true for matching resource and policy / 리소스와 정책이 일치하면 true */
+        public boolean equals(Object other) {
+            if (!(other instanceof ResourceKey)) {
+                return false;
+            }
+            ResourceKey key = (ResourceKey) other;
+            return policy == key.policy && resource.equals(key.resource);
+        }
+    }
+
     /** Volatile terminal values published by a worker. / 작업자가 게시하는 volatile 최종 값. */
     private static final class Entry {
+        /** Source policy captured at entry creation. / 항목 생성 시 확보한 소스 정책. */
+        final ContentSecurityPolicy policy;
         /** Current immutable image state. / 현재 불변 이미지 상태. */
         volatile ImageResource image = ImageResource.PENDING;
         /** Document source when the object selected markup. / object가 마크업을 선택했을 때의 문서 원문. */
@@ -1363,8 +1445,10 @@ final class PageResources implements CorsImageSource, CanvasSource, ObjectImageS
         volatile String error;
         /** Receivers of the final image state; guarded by the monitor of the resources. / 최종 이미지 상태를 받을 쪽. 리소스의 모니터로 보호한다. */
         final List<ImageWaiter> waiters = new ArrayList<ImageWaiter>(2);
-        /** Creates a pending entry. / 대기 항목을 만든다. */
-        Entry() {
+        /** Creates a pending entry. / 대기 항목을 만든다.
+         * @param policy request policy / 요청 정책 */
+        Entry(ContentSecurityPolicy policy) {
+            this.policy = policy;
         }
         /** Publishes failure for either resource type. / 어느 리소스 종류든 실패를 게시한다.
          * @param message failure description / 실패 설명 */
