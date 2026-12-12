@@ -221,6 +221,8 @@ public final class NetworkLog implements RequestObserver {
     private final Map<Long, Record> records = new LinkedHashMap<Long, Record>();
     /** Previews in body completion order. / 본문을 완료한 순서의 미리보기. */
     private final Map<Long, TextBody> previews = new LinkedHashMap<Long, TextBody>();
+    /** Received source files for the active document. / 활성 문서의 수신 원문 파일. */
+    private final SourceArchive sources = new SourceArchive();
     /** Total bytes held by the completed previews. / 완료한 미리보기가 보관하는 총 바이트. */
     private int previewBytes;
     /** Next unique request identifier. / 다음에 사용할 요청 고유 식별자. */
@@ -240,6 +242,9 @@ public final class NetworkLog implements RequestObserver {
             return null;
         }
         final Record record = new Record(nextId++, request);
+        if (record.purpose == RequestPurpose.DOCUMENT && record.document != null) {
+            sources.page(record.document.navigation);
+        }
         final Long key = Long.valueOf(record.id);
         // 오래된 행을 제거하며 대기 중이던 작업이 나중에 이 행을 되살릴 수 없게 한다.
         if (records.size() >= MAX_RECORDS) {
@@ -309,8 +314,28 @@ public final class NetworkLog implements RequestObserver {
         return previews.get(Long.valueOf(requestId));
     }
 
+    /** Returns retained source files for the current document tree. / 현재 문서 트리에서 보관 중인 원문 파일을 반환한다.
+     * @return immutable source list / 불변 원문 목록 */
+    public synchronized List<SourceArchive.Entry> sources() {
+        return sources.snapshot();
+    }
+
+    /** Updates the source scope for local and network page changes. / 로컬·네트워크 페이지 변경 시 원문 범위를 갱신한다.
+     * @param navigation new top-level navigation / 새 최상위 탐색 번호 */
+    public synchronized void setSourceNavigation(int navigation) {
+        if (!closed) {
+            sources.page(navigation);
+        }
+    }
+
     /** Drops all rows and invalidates any callbacks still in progress. / 모든 행을 지우고 진행 중인 콜백을 무효화한다. */
     public synchronized void clear() {
+        clearRequests();
+        sources.clear();
+    }
+
+    /** Clears Network rows and previews while leaving collected source files in the current tree. / 현재 트리의 원문을 보존하며 네트워크 행과 미리보기를 비운다. */
+    public synchronized void clearRequests() {
         records.clear();
         previews.clear();
         previewBytes = 0;
@@ -338,8 +363,10 @@ public final class NetworkLog implements RequestObserver {
      * @param streamedPrefix captured stream prefix or null / 복사한 스트림 앞부분 또는 null */
     private synchronized void complete(Long key, Record original, ResourceResponse response, List<Attempt> attempts, byte[] streamedPrefix) {
         if (contains(key, original)) {
-            records.put(key, new Record(original, new Result(original, response, attempts)));
+            Record completed = new Record(original, new Result(original, response, attempts));
+            records.put(key, completed);
             keepPreview(key, response, streamedPrefix);
+            sources.add(completed, response);
         }
     }
 

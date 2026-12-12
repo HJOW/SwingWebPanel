@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.devtools;
 
 import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlDecoder;
+import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetDecoder;
 import org.duckdns.hjow.swingwebpanel.html.EncodingSniffer;
 
 /** A bounded immutable prefix of a received text body. / 수신한 텍스트 본문의 제한된 불변 앞부분. */
@@ -49,9 +50,13 @@ public final class TextBody {
         if ("text/html".equals(mime)) {
             return EncodingSniffer.decode(bytes, charset).getText();
         }
+        if ("text/css".equals(mime)) {
+            return StyleSheetDecoder.decode(bytes, charset, "UTF-8");
+        }
         String selected = charset;
-        // JSON은 문자셋이 생략되면 UTF-8을 사용한다.
-        if (selected == null && ("application/json".equals(mime) || mime.endsWith("+json"))) {
+        // JSON과 별도 스크립트 미리보기는 응답 문자셋이 생략되면 UTF-8을 사용한다.
+        if (selected == null && ("application/json".equals(mime) || mime.endsWith("+json")
+                || mime.endsWith("/javascript") || mime.endsWith("/ecmascript"))) {
             selected = "UTF-8";
         }
         return EncodingSniffer.decodePlain(bytes, selected).getText();

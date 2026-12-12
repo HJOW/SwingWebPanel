@@ -14,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.HttpCache;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.net.RequestDocument;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 import org.duckdns.hjow.swingwebpanel.net.RequestObserver;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
@@ -274,6 +275,55 @@ public final class NetworkLogTest {
             Check.equal(1, server.count("/cache.txt"), "diagnostics did not bypass the cache");
             log.clear();
             Check.equal(null, log.preview(records.get(records.size() - 1).id), "clear frees the retained body");
+        } finally {
+            log.close();
+            server.stop();
+        }
+    }
+
+    /** Retains original source by navigation with independent file and body limits. / 탐색별 원문을 독립된 파일 및 본문 한도로 보관한다.
+     * @throws Exception if decoding or the fixture fails / 디코딩이나 시험이 실패하면 */
+    public void testSourceArchiveScopeAndLimits() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        NetworkLog log = new NetworkLog();
+        try {
+            byte[] css = new byte[1024 * 1024 + 1];
+            Arrays.fill(css, (byte) ' ');
+            byte[] code = "@charset \"UTF-8\"; /*한글*/".getBytes("UTF-8");
+            System.arraycopy(code, 0, css, 0, code.length);
+            server.routeFixed("/page", TestHttpServer.Response.html("<p id='before'>original</p>"));
+            server.routeFixed("/style.css", new TestHttpServer.Response(200).bytes("text/css", css));
+            server.routeFixed("/script/*", TestHttpServer.Response.ok("text/javascript", "/* original script */"));
+            server.routeFixed("/text", TestHttpServer.Response.ok("text/plain", "XHR preview only"));
+            server.start();
+            ResourceFetcher fetcher = new ResourceFetcher(null, FetchLimits.DEFAULT, null);
+            fetcher.setRequestObserver(log);
+            RequestDocument page = new RequestDocument(1, 0, 0, server.url("/page"));
+            fetcher.fetch(new ResourceRequest(page.url).setPurpose(RequestPurpose.DOCUMENT).setRequestDocument(page));
+            fetcher.fetch(new ResourceRequest(server.url("/style.css")).setPurpose(RequestPurpose.STYLESHEET).setRequestDocument(page));
+            fetcher.fetch(new ResourceRequest(server.url("/text")).setPurpose(RequestPurpose.XHR).setRequestDocument(page));
+            Check.equal(2, log.sources().size(), "only document and stylesheet go to Sources");
+            Check.equal("<p id='before'>original</p>", log.sources().get(0).source.getText(), "received document is retained verbatim");
+            TextBody style = log.sources().get(1).source;
+            Check.equal(1024 * 1024, style.size(), "a source may be larger than the Network preview");
+            Check.isTrue(style.truncated, "oversized source is marked as incomplete");
+            Check.isTrue(style.getText().startsWith("@charset \"UTF-8\"; /*한글*/"), "CSS charset declaration is applied");
+            log.clearRequests();
+            Check.equal(2, log.sources().size(), "clearing Network retains the Sources files");
+            log.setSourceNavigation(2);
+            Check.equal(0, log.sources().size(), "new navigation clears old source files");
+            fetcher.fetch(new ResourceRequest(server.url("/style.css")).setPurpose(RequestPurpose.STYLESHEET).setRequestDocument(page));
+            Check.equal(0, log.sources().size(), "old frame and document results are not archived in the new scope");
+            RequestDocument current = new RequestDocument(2, 0, 0, server.url("/page"));
+            // 같은 요청 정책으로 고유 주소를 129개 읽어 원문 보관 개수 한도를 검증한다.
+            for (int i = 0; i < 129; i++) {
+                fetcher.fetch(new ResourceRequest(server.url("/script/" + i)).setPurpose(RequestPurpose.SCRIPT).setRequestDocument(current));
+            }
+            List<SourceArchive.Entry> latest = log.sources();
+            Check.equal(128, latest.size(), "the archive retains at most 128 files");
+            Check.equal(server.url("/script/1"), latest.get(0).url, "the oldest source is evicted");
+            log.close();
+            Check.equal(0, log.sources().size(), "closing the tools clears source bytes");
         } finally {
             log.close();
             server.stop();
