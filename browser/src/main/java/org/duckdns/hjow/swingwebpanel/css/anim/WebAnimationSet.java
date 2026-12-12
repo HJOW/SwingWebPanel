@@ -832,7 +832,7 @@ public final class WebAnimationSet {
         ComputedStyle result = applyUpTo(t, null, under, a);
         String wm = result.keyword(Prop.WRITING_MODE) == null ? "horizontal-tb" : result.keyword(Prop.WRITING_MODE);
         String dr = result.keyword(Prop.DIRECTION) == null ? "ltr" : result.keyword(Prop.DIRECTION);
-        String text = t.getAttribute("style");
+        String text = t.getAppliedInlineStyle();
         CssStyleDeclaration inline = CssStyleDeclaration.parse(text == null ? "" : text, t.getOwnerDocument().getBaseUri(), new CssDiagnostics());
         PropertyRegistry reg = PropertyRegistry.getInstance();
         // 효과의 대상 속성마다(물리 개별 속성으로) 결과 값을 인라인 스타일에 쓴다.
@@ -844,7 +844,7 @@ public final class WebAnimationSet {
                 inline.setProperty(p.getName(), v.toCssText(), "");
             }
         }
-        t.setAttribute("style", inline.getCssText());
+        t.setInlineStyleDeclaration(inline.getCssText());
     }
 
     /**

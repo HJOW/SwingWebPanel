@@ -122,7 +122,7 @@ public final class StyleObject extends HostObject {
         if (block != null) {
             return block;
         }
-        String text = element.getAttribute("style");
+        String text = element.getAppliedInlineStyle();
         // 호환 모드 문서의 style 은 호환 모드로 파싱한다(단위 없는 길이와 # 없는 16진수 색을 읽고 쓴다, CSS Values 4 부록 C).
         boolean quirks = element.document().getCompatibilityMode() == org.duckdns.hjow.swingwebpanel.dom.Document.QUIRKS_MODE;
         return CssStyleDeclaration.parse(text == null ? "" : text, element.document().getBaseUri(), new CssDiagnostics(), quirks);
@@ -137,7 +137,7 @@ public final class StyleObject extends HostObject {
      */
     private void commit(CssStyleDeclaration d) {
         if (block == null) {
-            element.setAttribute("style", d.getCssText());
+            element.setInlineStyleDeclaration(d.getCssText());
         }
     }
 
@@ -241,7 +241,7 @@ public final class StyleObject extends HostObject {
         if (block != null) {
             block.setCssText(text);
         } else if (computed == null) {
-            element.setAttribute("style", text);
+            element.setInlineStyleDeclaration(text);
         }
     }
 

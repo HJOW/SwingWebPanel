@@ -151,4 +151,35 @@ public final class InlineCspIntegrationTest {
             server.stop();
         }
     }
+
+    /** Distinguishes text supplied through the style attribute from applied CSSOM declarations.
+     * style 속성으로 넣은 텍스트와 적용하는 CSSOM 선언을 구분한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStyleAttributePolicyAndCssomEdits() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(410, 170);
+        try {
+            String allowed = "color:#080";
+            String blocked = "color:#f00;width:133px";
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><div id='blocked' style=\"" + blocked + "\">b</div>"
+                    + "<div id='allowed' style=\"" + allowed + "\">a</div>"
+                    + "<script>window.onload=function(){var b=document.getElementById('blocked'),a=document.getElementById('allowed');"
+                    + "var out=[getComputedStyle(b).color,b.getAttribute('style'),b.style.length,getComputedStyle(a).color];"
+                    + "b.style.color='#00f';out.push(getComputedStyle(b).color,b.style.width);"
+                    + "b.setAttribute('style',b.getAttribute('style'));out.push(getComputedStyle(b).color);"
+                    + "a.getAttributeNode('style').value='color:#f00';out.push(getComputedStyle(a).color);"
+                    + "a.style.cssText='color:#650';out.push(getComputedStyle(a).color);"
+                    + "a.removeAttribute('style');out.push(getComputedStyle(a).color);"
+                    + "sessionStorage.styleAttrPolicy=out.join('|');};</script>")
+                    .header("Content-Security-Policy", "style-src-attr 'unsafe-hashes' 'sha256-"
+                            + SubresourceIntegrity.inlineDigest("sha256", allowed) + "'"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitStored(panel, "styleAttrPolicy", "rgb(0, 0, 0)|" + blocked + "|0|rgb(0, 136, 0)|rgb(0, 0, 255)||"
+                    + "rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(102, 85, 0)|rgb(0, 0, 0)");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
 }

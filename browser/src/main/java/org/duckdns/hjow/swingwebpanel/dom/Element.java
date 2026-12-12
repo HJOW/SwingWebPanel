@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.dom;
 import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 
 /**
  * An element: a node with a namespace, a name, attributes and children. The names follow the DOM Standard: the tag name of an element
@@ -379,6 +380,35 @@ public class Element extends Node {
         return a == null ? null : a.getValue();
     }
 
+    /** Reads the inline CSS that participates in the cascade, leaving reflected attribute text untouched.
+     * 캐스케이드에 참여하는 인라인 CSS를 읽는다. 반영 속성의 원문은 그대로 보관한다.
+     * @return applied declaration text, or null when absent or blocked / 적용할 선언 텍스트. 없거나 차단됐으면 null */
+    public String getAppliedInlineStyle() {
+        Attr style = getAttributeNodeNS(null, "style");
+        if (style == null) {
+            return null;
+        }
+        String source = style.getValue();
+        ContentSecurityPolicy policy = doc == null ? null : doc.getContentSecurityPolicy();
+        return style.cssomStyle || policy == null
+                || policy.permitsInline(ContentSecurityPolicy.InlineType.STYLE_ATTRIBUTE, source, null, false) ? source : null;
+    }
+
+    /** Writes the element's CSSOM declaration and reflects it in the style attribute.
+     * 요소의 CSSOM 선언을 쓰고 style 속성에 반영한다.
+     * @param value CSSOM declaration text / CSSOM 선언 텍스트 */
+    public void setInlineStyleDeclaration(String value) {
+        String text = value == null ? "" : value;
+        Attr style = getAttributeNodeNS(null, "style");
+        if (style == null) {
+            style = new Attr(doc, null, null, "style", text);
+            style.cssomStyle = true;
+            appendAttribute(style);
+        } else {
+            changeAttributeValue(style, text, true);
+        }
+    }
+
     /**
      * Tells whether an attribute exists.
      * <p>
@@ -550,7 +580,17 @@ public class Element extends Node {
      * @param value new value / 새 값
      */
     final void changeAttributeValue(Attr a, String value) {
+        changeAttributeValue(a, value, false);
+    }
+
+    /** Writes an attribute value and its style provenance before notifying listeners.
+     * 리스너에 알리기 전에 속성 값과 스타일 출처를 함께 바꾼다.
+     * @param a attribute of this element / 이 요소의 속성
+     * @param value new value / 새 값
+     * @param cssomStyle true for a CSSOM style declaration / CSSOM 스타일 선언이면 true */
+    private void changeAttributeValue(Attr a, String value, boolean cssomStyle) {
         String old = a.getValue();
+        a.cssomStyle = cssomStyle;
         a.storeValue(value);
         doc.bumpVersion();
         doc.recordAttribute(this, a.getLocalName(), a.getNamespaceURI(), old);
@@ -637,6 +677,7 @@ public class Element extends Node {
         if (old != null) {
             int i = attributes.indexOf(old);
             old.ownerElement = null;
+            old.cssomStyle = false;
             attr.ownerElement = this;
             attributes.set(i, attr);
             doc.bumpVersion();
@@ -665,6 +706,7 @@ public class Element extends Node {
         String old = attr.getValue();
         attributes.remove(i);
         attr.ownerElement = null;
+        attr.cssomStyle = false;
         doc.bumpVersion();
         doc.recordAttribute(this, attr.getLocalName(), attr.getNamespaceURI(), old);
         attributeChanged(attr.getLocalName(), attr.getNamespaceURI(), old, null);

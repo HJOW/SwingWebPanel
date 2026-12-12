@@ -1587,7 +1587,7 @@ public final class StyleResolver implements DomMutationListener {
                 apps.add(new App(TIER_HINTS, 0, -1, CssStyleDeclaration.parse(h, base, diag), false));
             }
         }
-        String inline = el.getAttributeNS(null, "style");
+        String inline = el.getAppliedInlineStyle();
         if (inline != null && inline.length() > 0) {
             // 호환 모드 문서의 style 속성도 호환 모드로 파싱한다.
             CssStyleDeclaration d = CssStyleDeclaration.parse(inline, base, diag, doc.getCompatibilityMode() == Document.QUIRKS_MODE);

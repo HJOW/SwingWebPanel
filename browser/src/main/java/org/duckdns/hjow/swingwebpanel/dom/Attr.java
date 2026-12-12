@@ -38,6 +38,9 @@ public final class Attr {
      */
     private String value;
 
+    /** True while this style value comes from its element's CSSOM declaration. / 요소의 CSSOM 선언에서 쓴 style 값이면 true. */
+    boolean cssomStyle;
+
     /**
      * Element that owns the attribute, or null.
      * <p>
@@ -152,6 +155,7 @@ public final class Attr {
      */
     void setOwnerDocument(Document newDocument) {
         this.doc = newDocument;
+        this.cssomStyle = false;
     }
     /**
      * Stores a value without reporting (used by the element after it reported the change).
