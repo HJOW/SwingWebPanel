@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P48 HTML 표 행 순서 및 인덱스 등록 (2026-12-12) ===
+현재 작업 번호: P48-01 착수.
+완료한 내용: 소스 순서와 다른 HTMLTableElement.rows의 그룹 순서 및 분리된 구역의 sectionRowIndex를 계획에 추가했다.
+변경 파일: AGENTS.md 및 이 문서.
+검증 결과: tools/webfetch로 JRE 25에서 HTML5 2014 §4.9를 2026-12-12에 HTTP 200으로 조회했다(2014-10-28 권고안). HTML Living Standard도 행 그룹 순서는 같다.
+미해결 사항: 구현 및 검증. P44·P45의 이전 전체 Maven 회귀는 진행 중이다.
+다음 작업 번호: P48-01.
+
 === P47-01 MutationObserverInit 사전과 attributeFilter 변환 (2026-12-12) ===
 현재 작업 번호: P47-01 완료.
 완료한 내용: MutationObserverInit 사전의 getter를 이름순으로 읽고 attributeFilter는 이터레이터에서 받은 값을 DOMString으로 즉시 변환한다. 변환이 실패하면 이전 등록이 유효하다.

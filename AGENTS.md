@@ -1989,6 +1989,13 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 - [x] P47-01. `js.host.MutationObservers`에서 사전 멤버 읽기 순서와 `attributeFilter`의 이터러블 변환을 구현했다. `Set`, 사용자 이터레이터, 허용하지 않는 값, 멤버의 `undefined`와 생략, 실패 시 기존 등록 유지 및 네임스페이스 속성의 필터 적용을 확인했다.
 - [ ] P47-02. DOM 관찰과 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 
+### P48. HTML 표의 행 목록과 인덱스
+
+선행 작업: P20의 HTML 표 인터페이스. [HTML5 2014 §4.9.1·4.9.8](https://www.w3.org/TR/2014/REC-html5-20141028/tabular-data.html#dom-table-rows)의 순서와 인덱스를 적용한다.
+
+- [ ] P48-01. `dom.ElementCollection`, `dom.ElementCollections`, `dom.html.TableOps`에서 thead 행, tbody·직접 자식 행, tfoot 행을 규격 순서로 조회한다. 각 그룹 내부 트리 순서, 캡처한 라이브 컬렉션의 갱신, 중첩 표 제외, 행 추가·삭제, 분리된 구역의 `sectionRowIndex`를 확인한다.
+- [ ] P48-02. 표 DOM 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
+
 ## 중간 실행 목표와 다음 작업 선택
 
 | 실행 목표 | 필요한 단계 | 확인해야 하는 동작 | 완료 판정의 범위 |
