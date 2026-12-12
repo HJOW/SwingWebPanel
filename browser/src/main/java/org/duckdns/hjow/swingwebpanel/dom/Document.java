@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.dom.html.AccessKeys;
 import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlMarqueeElement;
@@ -22,21 +23,108 @@ import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
  */
 public class Document extends Node {
 
-    /** Enforced response policy established before loading markup. / 마크업을 읽기 전에 정한 강제 응답 정책. */
+    /** Response policies established before loading markup. / 마크업을 읽기 전에 정한 응답 정책들. */
     private ContentSecurityPolicy contentSecurityPolicy;
+
+    /** Document-owned delivery hook for inline CSS policy violations. / 인라인 CSS 정책 위반을 전달하는 문서 소유 훅. */
+    private StyleViolationListener styleViolationListener;
+
+    /** CSS element source decisions, so repeated collection or drawing does not duplicate reports.
+     * 반복 시트 수집이나 그리기에서 중복 보고되지 않도록 보관한 CSS 요소 원문 판정. */
+    private final Map<Element, InlineCssDecision> styleElements = new WeakHashMap<Element, InlineCssDecision>();
+
+    /** CSS attribute source decisions, cleared by an attribute mutation. / 속성 변경 시 무효화하는 CSS 속성 원문 판정. */
+    private final Map<Element, InlineCssDecision> styleAttributes = new WeakHashMap<Element, InlineCssDecision>();
+
+    /** Receives the policy violation of an inline style element or attribute. / 인라인 스타일 요소 또는 속성의 정책 위반을 받는다. */
+    public interface StyleViolationListener {
+        /** Receives a single policy violation for one element. / 요소 하나의 정책 위반 하나를 받는다.
+         * @param element the element checked / 검사한 요소
+         * @param violation violated policy / 위반한 정책 */
+        void violated(Element element, ContentSecurityPolicy.Violation violation);
+    }
+
+    /** One inline CSS decision for the current source text and nonce. / 현재 CSS 원문과 nonce에 대한 인라인 CSS 판정 하나. */
+    private static final class InlineCssDecision {
+        /** The text of the element or attribute. / 요소 또는 속성의 원문. */
+        private final String text;
+        /** The applicable nonce, if any. / 적용할 nonce. 없으면 null. */
+        private final String nonce;
+        /** Whether the text can participate in styling. / 원문이 스타일에 참여할 수 있는지 여부. */
+        private final boolean allowed;
+
+        /** Records the result of the source check. / 원문 확인 결과를 기록한다.
+         * @param text source text / 원문
+         * @param nonce applicable nonce or null / 적용할 nonce 또는 null
+         * @param allowed whether styling can use the text / 스타일에서 원문을 쓸 수 있는지 여부 */
+        InlineCssDecision(String text, String nonce, boolean allowed) {
+            this.text = text;
+            this.nonce = nonce;
+            this.allowed = allowed;
+        }
+    }
 
     /** Sets the document policy during creation, before parsing.
      * 문서 생성 중 파싱 전에 문서 정책을 정한다.
-     * @param policy enforced policy or null / 강제 정책 또는 null */
+     * @param policy document policies or null / 문서 정책 또는 null */
     public void setContentSecurityPolicy(ContentSecurityPolicy policy) {
         contentSecurityPolicy = policy;
+        styleElements.clear();
+        styleAttributes.clear();
     }
 
-    /** Returns the enforced policy used to apply the document's markup.
-     * 문서의 마크업을 적용할 때 사용하는 강제 정책을 반환한다.
-     * @return document policy or null / 문서 정책 또는 null */
+    /** Returns the response policies used to evaluate document content. / 문서 콘텐츠를 검사할 응답 정책을 반환한다.
+     * @return document policies or null / 문서 정책 또는 null */
     public ContentSecurityPolicy getContentSecurityPolicy() {
         return contentSecurityPolicy;
+    }
+
+    /** Installs a listener for policy violations from CSS source checks. / CSS 원문 정책 위반을 받는 리스너를 설치한다.
+     * @param listener document violation listener or null / 문서 위반 리스너 또는 null */
+    public void setStyleViolationListener(StyleViolationListener listener) {
+        styleViolationListener = listener;
+        synchronized (styleElements) {
+            styleElements.clear();
+        }
+        synchronized (styleAttributes) {
+            styleAttributes.clear();
+        }
+    }
+
+    /** Checks an inline style element or attribute, reporting only on the first check for this source.
+     * 인라인 스타일 요소나 속성을 검사하며 같은 원문에서는 처음 검사할 때만 보고한다.
+     * @param element owner of the style text / 원문을 소유한 요소
+     * @param attribute true for an attribute, false for a style element / 속성이면 true, 요소이면 false
+     * @param text source text to use in styling / 스타일링에 사용할 원문
+     * @param nonce the eligible style element nonce or null / 적용할 수 있는 스타일 요소의 nonce 또는 null
+     * @return true if the style applies under every enforced policy / 모든 강제 정책에서 적용할 수 있으면 true */
+    public boolean permitsInlineCss(final Element element, boolean attribute, String text, String nonce) {
+        ContentSecurityPolicy policy = contentSecurityPolicy;
+        final StyleViolationListener listener = styleViolationListener;
+        if (policy == null) {
+            return true;
+        }
+        ContentSecurityPolicy.InlineType type = attribute ? ContentSecurityPolicy.InlineType.STYLE_ATTRIBUTE : ContentSecurityPolicy.InlineType.STYLE_ELEMENT;
+        if (listener == null) {
+            return policy.permitsInline(type, text, nonce, false);
+        }
+        Map<Element, InlineCssDecision> decisions = attribute ? styleAttributes : styleElements;
+        synchronized (decisions) {
+            InlineCssDecision previous = decisions.get(element);
+            // 같은 요소를 다시 수집하거나 그릴 때 동일한 정책 위반을 재발송하지 않는다.
+            if (previous != null && text.equals(previous.text) && (nonce == null ? previous.nonce == null : nonce.equals(previous.nonce))) {
+                return previous.allowed;
+            }
+            boolean allowed = policy.checkInline(type, text, nonce, false, new ContentSecurityPolicy.ViolationListener() {
+                /** Offers a CSS violation to the document listener. / CSS 위반을 문서 리스너에 전달한다.
+                 * @param violation violated policy / 위반한 정책 */
+                public void violated(ContentSecurityPolicy.Violation violation) {
+                    listener.violated(element, violation);
+                }
+            });
+            decisions.put(element, new InlineCssDecision(text, nonce, allowed));
+            return allowed;
+        }
     }
 
     /**
@@ -1561,6 +1649,13 @@ public class Document extends Node {
      * @param oldValue  previous value or null / 이전 값 또는 null
      */
     final void recordAttribute(Element target, String local, String namespace, String oldValue) {
+        // 원문 스타일 속성을 새로 쓰면 이전 출처와 판정을 버리고 현재 문자열을 검사한다.
+        if (styleViolationListener != null && namespace == null && "style".equals(local)) {
+            synchronized (styleAttributes) {
+                styleAttributes.remove(target);
+            }
+            target.getAppliedInlineStyle();
+        }
         if (mutationListeners.isEmpty()) {
             return;
         }

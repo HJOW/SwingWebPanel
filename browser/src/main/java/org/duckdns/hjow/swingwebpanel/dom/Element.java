@@ -3,7 +3,6 @@ package org.duckdns.hjow.swingwebpanel.dom;
 import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
-import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 
 /**
  * An element: a node with a namespace, a name, attributes and children. The names follow the DOM Standard: the tag name of an element
@@ -389,9 +388,7 @@ public class Element extends Node {
             return null;
         }
         String source = style.getValue();
-        ContentSecurityPolicy policy = doc == null ? null : doc.getContentSecurityPolicy();
-        return style.cssomStyle || policy == null
-                || policy.permitsInline(ContentSecurityPolicy.InlineType.STYLE_ATTRIBUTE, source, null, false) ? source : null;
+        return style.cssomStyle || doc == null || doc.permitsInlineCss(this, true, source, null) ? source : null;
     }
 
     /** Writes the element's CSSOM declaration and reflects it in the style attribute.

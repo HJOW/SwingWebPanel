@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-c2-c 스타일 정책 위반 이벤트 (2026-12-12) ===
+현재 작업 번호: P35-25-c2 완료.
+완료한 내용: 스타일 요소와 속성, CSSOM 문자열 정책 위반을 문서 큐에 전달한다. CSS와 SVG의 반복 그리기가 같은 판정을 재사용하고 속성 변경은 다시 검사한다.
+변경 파일: Document, Element, DocumentStyleSheets, DomBridge, PageScripts, PageSecurityViolations, InlineCspIntegrationTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 CSP 집중 15건 및 순차 Style 회귀 169건 통과. Java 파일 7개 규칙 위반 0건. 선행 고정 3e47a247 전체 Maven 검증 5,329건 통과, 건너뜀 0건.
+미해결 사항: 하위 리소스·중첩 탐색의 위반 및 네트워크 보고. Style 회귀 중 느린 스타일시트 시작 대기가 두 차례 시간 초과했고, 해당 단독 재실행 및 순차 Style 회귀에서 통과했다.
+다음 작업 번호: P35-25-c3-a.
+
 === P35-25-c2-b 스크립트 CSP 위반 이벤트 (2026-12-12) ===
 현재 작업 번호: P35-25-c2-b 완료.
 완료한 내용: 인라인 스크립트, 이벤트 속성과 JavaScript 문자열 위반의 신뢰 이벤트를 문서 작업 큐로 보낸다. 보고 전용, 연결 대상, 마이크로태스크 순서 및 srcdoc 상속을 확인했다.
@@ -4051,6 +4059,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-c2-c 스타일 CSS 정책 위반 이벤트
+
+- Java 6에서 `mvn -B -o -pl browser -am test -Dtest.filter=InlineCspIntegrationTest` 15건이 통과했다. 브라우저 `TestRunner --filter Style --scan target/test-classes`는 두 실행에서 리소스 시작 대기 시간 초과가 있었으며 단독 및 순차 재검증에서는 각각 1건·169건이 통과했다. 적용·차단의 Swing 화소와 SVG 및 CSSOM의 보고 중복 방지를 확인했다.
+- `3e47a247` 고정 스냅샷에서 `mvn -B -o verify`를 JRE 6u45로 수행했다. 엔진 892건, TLS 109건, 브라우저 4,209건, 비디오 53건, 데스크톱 66건이 모두 통과했다. TLS 시험 서버는 Zulu 25를 사용했다. 원본 Opus 벡터를 모두 사용했고 건너뜀은 0건이었다. 기록은 `build/p35-25-b-full-verify.log`다.
 
 ### 2026-12-12 · P35-25-c2-b 스크립트 위반 신뢰 이벤트
 

@@ -11,7 +11,7 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /** Queues document-owned CSP violation events with report-safe URLs.
  * 보고용으로 정제한 주소와 함께 문서 소유의 CSP 위반 이벤트를 예약한다. */
-final class PageSecurityViolations implements ContentSecurityPolicy.ViolationListener {
+final class PageSecurityViolations implements ContentSecurityPolicy.ViolationListener, Document.StyleViolationListener {
     /** The protected document's script host. / 보호받는 문서의 스크립트 호스트. */
     private final PageScripts page;
 
@@ -33,6 +33,13 @@ final class PageSecurityViolations implements ContentSecurityPolicy.ViolationLis
                 sameOrigin ? realm.getCallColumn() : 0);
     }
 
+    /** Queues an element's style violation. / 요소의 스타일 위반 이벤트를 예약한다.
+     * @param element element owning the inline element or attribute source / 인라인 요소나 속성 원문의 소유 요소
+     * @param violation policy violation / 정책 위반 */
+    public void violated(Element element, ContentSecurityPolicy.Violation violation) {
+        enqueue(violation, element, "", 0, 0);
+    }
+
     /** Gets a listener that attempts delivery on the affected element. / 영향을 받은 요소에 전달하도록 리스너를 만든다.
      * @param element the affected element / 영향을 받은 요소
      * @return the policy listener for this element / 요소에 연결된 정책 리스너 */
@@ -41,7 +48,7 @@ final class PageSecurityViolations implements ContentSecurityPolicy.ViolationLis
             /** Queues violation delivery to the affected element. / 영향을 받은 요소에 위반 전달을 예약한다.
              * @param violation policy violation / 정책 위반 */
             public void violated(ContentSecurityPolicy.Violation violation) {
-                enqueue(violation, element, "", 0, 0);
+                PageSecurityViolations.this.violated(element, violation);
             }
         };
     }

@@ -79,6 +79,44 @@ public final class InlineCspIntegrationTest {
         }
     }
 
+    /** Verifies style events and makes sure style collection and SVG drawing do not repeat them.
+     * 스타일 이벤트를 검증하고 시트 수집과 SVG 그리기가 같은 이벤트를 반복하지 않는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStylePolicyViolationsAreNotRepeatedByLayout() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(320, 150);
+        try {
+            String body = "<!doctype html><body><script>var counts={}; document.addEventListener('securitypolicyviolation',function(e){"
+                    + "var key=[e.target===document?'document':e.target.id,e.disposition,e.effectiveDirective].join(':');"
+                    + "counts[key]=(counts[key]||0)+1;sessionStorage.styleViolations=Object.keys(counts).sort().map(function(k){return k+'='+counts[k];}).join('|');"
+                    + "if(e.target===document&&e.disposition==='report')sessionStorage.cssSample=e.sample;});</script>"
+                    + "<style id='blocked'>#probe{background:#d00}</style>"
+                    + "<style id='allowed' nonce='Allow'>body{margin:0}#probe{height:25px;width:65px}</style>"
+                    + "<div id='probe' style='background:#d00'></div><svg width='60' height='35'><style id='vector'>rect{fill:#d00}</style>"
+                    + "<rect id='shape' width='60' height='35' style='fill:#d00'/></svg>"
+                    + "<script>window.onload=function(){var e=document.getElementById('probe');"
+                    + "for(var i=0;i<4;i++){getComputedStyle(e).width;document.getElementById('allowed').sheet;}"
+                    + "e.setAttribute('style','background:#d00');try{e.style.cssText='width: 12px';}catch(err){sessionStorage.cssError=err.name;}"
+                    + "e.style.background='#060';};</script>";
+            server.routeFixed("/style-violations", TestHttpServer.Response.html(body)
+                    .header("Content-Security-Policy", "style-src 'nonce-Allow'; style-src-attr 'none'")
+                    .header("Content-Security-Policy-Report-Only", "style-src 'report-sample'"));
+            server.start();
+            panel.setPage(server.url("/style-violations"));
+            FrameTestSupport.awaitStored(panel, "cssError", "SecurityError");
+            FrameTestSupport.awaitPixel(panel, 15, 10, 0x006600, "allowed stylesheet and CSS property edit affect rendering");
+            FrameTestSupport.awaitPixel(panel, 20, 45, 0x000000, "blocked SVG styling does not affect drawing");
+            FrameTestSupport.awaitStored(panel, "cssSample", "width: 12px");
+            FrameTestSupport.awaitStored(panel, "styleViolations", "allowed:report:style-src-elem=1|blocked:enforce:style-src-elem=1|"
+                    + "blocked:report:style-src-elem=1|document:enforce:style-src=1|document:report:style-src=1|"
+                    + "probe:enforce:style-src-attr=2|probe:report:style-src-attr=2|shape:enforce:style-src-attr=1|"
+                    + "shape:report:style-src-attr=1|vector:enforce:style-src-elem=1|vector:report:style-src-elem=1");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Exercises all script-supplied string compilation entry points and normal callbacks.
      * 스크립트 제공 문자열을 컴파일하는 모든 진입점과 일반 콜백을 확인한다.
      * @throws Exception on failure / 실패 시 */

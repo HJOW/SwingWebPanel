@@ -220,6 +220,9 @@ public final class DomBridge {
     /** The enforced policy of the realm's document. / realm 문서의 강제 콘텐츠 보안 정책. */
     private final ContentSecurityPolicy contentSecurityPolicy;
 
+    /** Receives CSSOM string violations for this bridge's protected document. / 브리지의 보호 문서에 속한 CSSOM 문자열 위반을 받는다. */
+    private final ContentSecurityPolicy.ViolationListener cssViolations;
+
     /**
      * Creates the bridge of a realm without a document policy.
      * <p>
@@ -228,18 +231,20 @@ public final class DomBridge {
      * @param realm the page realm, not null / 페이지 realm(null 불가)
      */
     public DomBridge(JsRealm realm) {
-        this(realm, null);
+        this(realm, null, null);
     }
 
     /** Creates a realm bridge with the document's enforced policy. / 문서의 강제 정책과 함께 realm 브리지를 만든다.
      * @param realm the page realm / 페이지 realm
-     * @param contentSecurityPolicy the document policy, or null / 문서 정책 또는 null */
-    public DomBridge(JsRealm realm, ContentSecurityPolicy contentSecurityPolicy) {
+     * @param contentSecurityPolicy the document policy, or null / 문서 정책 또는 null
+     * @param cssViolations the CSSOM violation listener, or null / CSSOM 위반 리스너 또는 null */
+    public DomBridge(JsRealm realm, ContentSecurityPolicy contentSecurityPolicy, ContentSecurityPolicy.ViolationListener cssViolations) {
         if (realm == null) {
             throw new IllegalArgumentException("realm must not be null");
         }
         this.realm = realm;
         this.contentSecurityPolicy = contentSecurityPolicy;
+        this.cssViolations = cssViolations;
     }
 
     /** Checks before CSSOM parses a rule, selector list or declaration block. / CSSOM이 규칙, 선택자 목록, 선언 블록을 파싱하기 전에 검사한다.
@@ -248,7 +253,7 @@ public final class DomBridge {
      * @throws JsException if the policy blocks the operation / 정책이 연산을 차단하는 경우 */
     public String requireCssString(String source) {
         // 개별 속성 값이 아닌 CSSOM 문자열 파싱에 문서 정책을 적용한다.
-        if (contentSecurityPolicy != null && !contentSecurityPolicy.permitsStyleEvaluation()) {
+        if (contentSecurityPolicy != null && !contentSecurityPolicy.checkStyleEvaluation(source, cssViolations)) {
             throw domError(new DomException("SecurityError", (short) 18, "Refused to parse a CSS string under Content Security Policy"));
         }
         return source;

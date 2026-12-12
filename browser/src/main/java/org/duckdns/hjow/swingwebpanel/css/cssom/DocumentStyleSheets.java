@@ -12,7 +12,6 @@ import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.ProcessingInstruction;
 import org.duckdns.hjow.swingwebpanel.html.ParserNodeData;
-import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /**
@@ -150,8 +149,7 @@ public final class DocumentStyleSheets {
      * @return true if no enforced policy blocks the source / 해당 원문을 차단하는 강제 정책이 없으면 true */
     public static boolean permitsStyleElement(Element style, String source) {
         Document document = style.getOwnerDocument();
-        ContentSecurityPolicy policy = document == null ? null : document.getContentSecurityPolicy();
-        return policy == null || policy.permitsInline(ContentSecurityPolicy.InlineType.STYLE_ELEMENT, source, ParserNodeData.cspNonce(style), false);
+        return document == null || document.permitsInlineCss(style, false, source, ParserNodeData.cspNonce(style));
     }
 
     /**

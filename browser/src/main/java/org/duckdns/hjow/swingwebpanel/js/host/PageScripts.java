@@ -518,6 +518,7 @@ public final class PageScripts {
         this.securityViolations = new PageSecurityViolations(this);
         // 문서에 정책이 있으면 해당 realm에서 스크립트가 공급한 문자열 컴파일을 검사한다.
         if (contentSecurityPolicy != null) {
+            document.setStyleViolationListener(securityViolations);
             this.realm.setStringCompilationPolicy(new JsRealm.StringCompilationPolicy() {
                 /** Checks the document policy before JavaScript string compilation. / JavaScript 문자열 컴파일 전 문서 정책을 검사한다.
                  * @param source source to compile / 컴파일할 원문
@@ -535,7 +536,7 @@ public final class PageScripts {
         synchronized (BY_REALM) {
             BY_REALM.put(realm, new WeakReference<PageScripts>(this));
         }
-        this.bridge = new DomBridge(realm, contentSecurityPolicy);
+        this.bridge = new DomBridge(realm, contentSecurityPolicy, securityViolations.at(null));
         this.window = new Window();
         String hostOrigin = env.getHostMessageOrigin();
         hostMessageWindow = hostOrigin == null ? null : new HostMessageWindow(this, hostOrigin);
@@ -2976,6 +2977,7 @@ public final class PageScripts {
             media.dispose();
             canvases.dispose();
             document.removeMutationListener(mutationListener);
+            document.setStyleViolationListener(null);
             bridge.dispose();
         } finally {
             lock.unlock();
