@@ -60,8 +60,8 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         final boolean composing;
         /** The clipboard contents read on the EDT for a paste key, else null. / 붙여넣기 키에 대해 EDT 에서 읽은 클립보드 내용. 아니면 null. */
         org.duckdns.hjow.swingwebpanel.dom.ClipboardData clipboard;
-        /** Whether printable text from a Swing form editor waits for DOM permission. Swing 폼 편집기의 인쇄 가능 문자가 DOM 허용을 기다리면 true. */
-        boolean editorTyping;
+        /** Input event type for an editor action to perform after DOM permission. DOM이 허용한 뒤 적용할 편집의 입력 이벤트 타입. */
+        String editorEdit;
 
         /**
          * Copies the values of an AWT event.
@@ -246,6 +246,16 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         }
         boolean again = !down.add(Integer.valueOf(event.getKeyCode()));
         Key key = new Key(event, again, composing);
+        if (event.getSource() instanceof javax.swing.text.JTextComponent && !key.composing
+                && !key.has(KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.META_DOWN_MASK)) {
+            // 삭제는 keydown 뒤, 텍스트 영역 줄바꿈은 keypress 뒤에 처리한다.
+            if (event.getKeyCode() == KeyEvent.VK_BACK_SPACE || event.getKeyCode() == KeyEvent.VK_DELETE && !event.isShiftDown()) {
+                key.editorEdit = event.getKeyCode() == KeyEvent.VK_BACK_SPACE ? "deleteContentBackward" : "deleteContentForward";
+                event.consume();
+            } else if (event.getKeyCode() == KeyEvent.VK_ENTER && event.getSource() instanceof javax.swing.JTextArea) {
+                event.consume();
+            }
+        }
         // 컴포넌트가 스스로 명령으로 처리하는 키는 소비해, 호스트의 메뉴 단축키 같은 창 범위의 키 바인딩이 같은 일을 한 번 더 하지 않게 한다.
         if (key.contextMenu() || key.accessKey() != 0 || zoomKey(event)
                 || (!(event.getSource() instanceof javax.swing.text.JTextComponent) && isCommandKey(event, input.getSelection().isEditableFocus()))) {
@@ -372,9 +382,14 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         }
         Key key = new Key(event, false, composing);
         // 일반 문자는 Swing의 즉시 삽입 대신 문서 큐에서 keydown과 keypress의 허용 여부를 먼저 확인한다.
-        if (event.getSource() instanceof javax.swing.text.JTextComponent && !key.composing && !event.isMetaDown() && !Character.isISOControl(ch)) {
-            key.editorTyping = true;
-            event.consume();
+        if (event.getSource() instanceof javax.swing.text.JTextComponent && !key.composing && !event.isMetaDown()) {
+            if (!Character.isISOControl(ch)) {
+                key.editorEdit = "insertText";
+                event.consume();
+            } else if ((ch == '\r' || ch == '\n') && event.getSource() instanceof javax.swing.JTextArea && !event.isControlDown() && !event.isAltDown()) {
+                key.editorEdit = "insertLineBreak";
+                event.consume();
+            }
         }
         send("keypress", key, true);
     }
@@ -726,8 +741,8 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
      * @param key      the key / 키
      */
     private void defaultAction(PageSnapshot snapshot, Document doc, Element target, String type, Key key) {
-        if (key.editorTyping) {
-            PageFormHost.insertTypedText(target, key.key);
+        if (key.editorEdit != null) {
+            PageFormHost.editWithKey(target, key.editorEdit, key.key);
             return;
         }
         boolean plain = !key.has(KeyEvent.CTRL_DOWN_MASK) && !key.has(KeyEvent.ALT_DOWN_MASK) && !key.has(KeyEvent.META_DOWN_MASK);

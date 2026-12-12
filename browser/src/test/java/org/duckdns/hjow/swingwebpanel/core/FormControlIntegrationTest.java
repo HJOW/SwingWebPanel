@@ -1,7 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
-import java.awt.Rectangle;
 import java.awt.KeyboardFocusManager;
+import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.io.File;
@@ -85,6 +85,82 @@ public class FormControlIntegrationTest {
         Check.equal("1.", f.overlays.getEditor(f.el("number")).getText(), "an incomplete number remains editable");
         type(f, f.el("number"), "5");
         Check.equal("1.5", ((HtmlInputElement) f.el("number")).getValue(), "the next key completes the incomplete number");
+    }
+
+    /** Verifies cancellable deletion and line breaks with a Swing textarea. / Swing textarea에서 삭제와 줄바꿈을 취소할 수 있는지 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testCancelledDeletionAndLineBreakKeys() throws Exception {
+        final Fixture f = new Fixture();
+        f.open("<!doctype html><textarea id=note>AB&#128512;CD</textarea>");
+        f.focus("note");
+        final HtmlTextAreaElement area = (HtmlTextAreaElement) f.el("note");
+        final boolean[] cancel = { true };
+        final List<String> edits = new ArrayList<String>();
+        f.onDocument(new Runnable() {
+            /** Positions the caret after the surrogate pair and adds cancellation handlers. / 서로게이트 쌍 뒤에 캐럿을 놓고 취소 리스너를 등록한다. */
+            public void run() {
+                area.setSelectionRange(4, 4, "none");
+                EventListener keys = new EventListener() {
+                    /** Blocks Delete and the typed Enter on the first pass. / 첫 실행에서 Delete와 Enter 문자를 막는다. */
+                    public void handleEvent(Event event) {
+                        String key = ((KeyboardEvent) event).getKey();
+                        if (cancel[0] && ("Delete".equals(key) && "keydown".equals(event.getType())
+                                || "Enter".equals(key) && "keypress".equals(event.getType()))) {
+                            event.preventDefault();
+                        }
+                    }
+                };
+                area.addEventListener("keydown", keys, false);
+                area.addEventListener("keypress", keys, false);
+                area.addEventListener("input", new EventListener() {
+                    /** Records the accepted edit type. / 허용된 편집의 타입을 기록한다. */
+                    public void handleEvent(Event event) {
+                        edits.add(((InputEvent) event).getInputType());
+                    }
+                }, false);
+            }
+        });
+        editorKey(f, area, KeyEvent.VK_DELETE, KeyEvent.CHAR_UNDEFINED);
+        editorKey(f, area, KeyEvent.VK_ENTER, '\n');
+        Check.equal("AB\ud83d\ude00CD", area.getValue(), "cancelled deletion and line break leave the value alone");
+        Check.equal(0, edits.size(), "the cancelled actions fire no input events");
+        f.onDocument(new Runnable() {
+            /** Allows subsequent keyboard defaults. / 이후의 키 기본 동작을 허용한다. */
+            public void run() {
+                cancel[0] = false;
+            }
+        });
+        editorKey(f, area, KeyEvent.VK_BACK_SPACE, KeyEvent.CHAR_UNDEFINED);
+        editorKey(f, area, KeyEvent.VK_ENTER, '\n');
+        editorKey(f, area, KeyEvent.VK_DELETE, KeyEvent.CHAR_UNDEFINED);
+        Check.equal("AB\nD", area.getValue(), "backspace removes the whole code point and the other defaults follow the caret");
+        Check.equal("AB\nD", f.overlays.getEditor(area).getText(), "the editor displays the committed edits");
+        Check.equal(java.util.Arrays.asList("deleteContentBackward", "insertLineBreak", "deleteContentForward"), edits,
+                "one input event with the correct type per accepted edit");
+    }
+
+    /** Sends a key with an optional typed character through the actual editor. / 실제 편집기에 키와 선택적인 입력 문자를 전달한다.
+     * @param f the fixture / 고정 설정
+     * @param control the control of the editor / 편집기의 컨트롤
+     * @param code the key code / 키 코드
+     * @param character the character, or undefined if no character is typed / 입력 문자. 문자가 없으면 undefined
+     * @throws Exception on failure / 실패하면 */
+    private static void editorKey(final Fixture f, final Element control, final int code, final char character) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Dispatches the key events in their native order. / 키 이벤트를 네이티브 순서대로 전달한다. */
+            public void run() {
+                JTextComponent editor = f.overlays.getEditor(control);
+                KeyboardFocusManager focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+                long when = System.currentTimeMillis();
+                focus.redispatchEvent(editor, new KeyEvent(editor, KeyEvent.KEY_PRESSED, when, 0, code, character));
+                if (character != KeyEvent.CHAR_UNDEFINED) {
+                    focus.redispatchEvent(editor, new KeyEvent(editor, KeyEvent.KEY_TYPED, when, 0, KeyEvent.VK_UNDEFINED, character));
+                }
+                focus.redispatchEvent(editor, new KeyEvent(editor, KeyEvent.KEY_RELEASED, when, 0, code, character));
+            }
+        });
+        TestSupport.settle(f.session);
+        TestSupport.flushEdt();
     }
 
     /** Sends a burst of Swing keyboard events before the document queue can synchronize the editor.

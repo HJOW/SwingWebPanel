@@ -623,11 +623,12 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         ((HtmlControl) t).fireInputEvent(inputType, data);
     }
 
-    /** Inserts a character after its keyboard and beforeinput events have permitted the edit.
-     * 키 이벤트와 beforeinput이 편집을 허용하면 문자를 삽입한다.
-     * @param target the target of the keypress / keypress 대상
-     * @param inserted printable text from the key / 키에서 입력한 인쇄 가능 문자 */
-    static void insertTypedText(Element target, String inserted) {
+    /** Edits after the key events and beforeinput have permitted the action.
+     * 키 이벤트와 beforeinput이 허용한 편집을 적용한다.
+     * @param target the target of the key / 키의 대상
+     * @param inputType the edit operation / 편집 동작
+     * @param key the DOM key value / DOM key 값 */
+    static void editWithKey(Element target, String inputType, String key) {
         FormHost owner = target.getOwnerDocument().getFormHost();
         if (!(owner instanceof PageFormHost)) {
             return;
@@ -640,12 +641,25 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         String original = host.editorText;
         int start = host.knownStart < 0 ? original.length() : Math.min(original.length(), host.knownStart);
         int end = Math.max(start, Math.min(original.length(), host.knownEnd));
+        boolean insertsText = "insertText".equals(inputType);
+        String inserted = insertsText ? key : "insertLineBreak".equals(inputType) ? "\n" : "";
+        if (inserted.length() == 0 && start == end) {
+            // 선택이 없으면 삭제 방향에 있는 유니코드 코드 포인트 하나를 지운다.
+            if ("deleteContentBackward".equals(inputType) && start > 0) {
+                start -= Character.charCount(original.codePointBefore(start));
+            } else if ("deleteContentForward".equals(inputType) && end < original.length()) {
+                end += Character.charCount(original.codePointAt(end));
+            } else {
+                return;
+            }
+        }
         int limit = ControlDisplay.maxLength(target);
-        if (limit >= 0 && original.length() - (end - start) + inserted.length() > limit) {
+        if (inserted.length() > 0 && limit >= 0 && original.length() - (end - start) + inserted.length() > limit) {
             return;
         }
-        if (((HtmlControl) target).fireBeforeInputEvent("insertText", inserted) && host.editing == target) {
-            host.applyText(target, original.substring(0, start) + inserted + original.substring(end), "insertText", inserted, start + inserted.length());
+        String data = insertsText ? inserted : null;
+        if (((HtmlControl) target).fireBeforeInputEvent(inputType, data) && host.editing == target) {
+            host.applyText(target, original.substring(0, start) + inserted + original.substring(end), inputType, data, start + inserted.length());
         }
     }
 
