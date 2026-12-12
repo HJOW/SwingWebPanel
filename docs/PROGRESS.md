@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P53-05 Fetch·XHR 대용량 전송과 전체 회귀 (2026-12-12) ===
+현재 작업 번호: P53 완료.
+완료한 내용: HTML 폼, Fetch 및 XHR의 대용량 업로드 검증을 마치고 업로드 계약·기능 표·설계를 갱신했다.
+변경 파일: AGENTS.md, docs/API_CONTRACT.md, docs/ARCHITECTURE.md, docs/FEATURE_MATRIX.md 및 이 문서.
+검증 결과: 0.3.0의 최종 제품 코드 5b7b3e7c에서 Java 6u45로 mvn -B -o verify, 5,464건 통과·실패 0·건너뜀 0(build/p53-complete-full.log). 별도의 Java 6 -Xmx32m HTTP 307 및 HTTPS 308 수신 검증은 Fetch와 XHR 모두 통과했다(build/p53-fetch-xhr-network.log, 4건).
+미해결 사항: 요청 본문으로 외부 ReadableStream 사용, Blob.stream() 및 BYOB 리더는 현재 기능 표의 제약으로 남아 있다.
+다음 작업 번호: 사용자 요청의 Maven 0.4.0 변경과 절차 문서화.
+
 === P53-04 Fetch의 요청 본문 스트리밍과 복제 (2026-12-12) ===
 현재 작업 번호: P53-04 완료.
 완료한 내용: Fetch는 Blob·FormData의 고정된 본문을 네트워크에 넘긴다. Request 복제본은 독립적인 읽기 위치를 갖는다. request.body는 요청 시 최대 64 KiB씩 읽고 bytes·text·formData 등 본문 전체 변환은 16 MiB를 넘으면 RangeError로 거부한다.

@@ -731,6 +731,8 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 - `new FileReadLimits(maxFileBytes, maxDropBytes)`의 두 값은 각각 1부터 `Long.MAX_VALUE`까지의 바이트 수다. 값 하나라도 1 미만이면 `IllegalArgumentException`이다. `FileReadLimits.DEFAULT`는 각 값 64 MiB다. `getMaxFileBytes()`와 `getMaxDropBytes()`로 값을 읽는다.
 - `SwingWebPanel.setFileReadLimits(FileReadLimits)`는 컴포넌트별 설정을 변경한다. `getFileReadLimits()`는 현재의 불변 설정을 반환하고 `resetFileReadLimits()`는 기본값을 적용한다. null 입력은 `IllegalArgumentException`, 폐기 뒤 변경은 `IllegalStateException`이다. 호출은 EDT와 일반 스레드에서 가능하다. `clean()`은 설정을 유지하고 새 팝업은 생성자의 설정으로 시작한다.
 - 파일당 한도는 선택기와 드롭에 모두 적용하고 합계 한도는 드롭 한 번에 적용한다. 선택기를 열기 전 또는 네이티브 드롭의 파일 목록을 받았을 때 값을 확보한다. 이미 시작한 읽기는 그 값을 사용한다. 선택하거나 놓은 순서에서 한도를 넘거나 읽을 수 없는 파일을 건너뛴다. 읽을 수 있는 파일이 없으면 기존 선택을 보존한다.
+- HTML multipart 폼과 Fetch·XHR의 Blob 및 FormData 전송은 선택·드롭에서 확보한 비공개 임시 파일을 연결로 순차 복사한다. 각 파일은 일정한 크기의 버퍼로 읽고, 307·308로 이동하면 확보한 바이트를 다시 보낸다. 한도를 늘리면 임시 디스크 사용량과 파일 선택·전송 시간이 늘 수 있다. 서버와 프록시의 업로드 한도도 적용된다.
+- Fetch에서 Blob·FormData로 만든 `Request`와 복제본은 같은 변경 불가 본문에 독립적으로 접근한다. `request.body.getReader()`는 최대 64 KiB씩 읽는다. `bytes()`, `text()`, `formData()` 등 본문 전체를 변환하는 메서드는 이 요청 본문이 16 MiB를 넘으면 `RangeError`로 거부한다. 이 한도는 업로드 전송 크기에 적용되지 않는다.
 
 ## 6. 허용 스킴 정책 (P01-12)
 
