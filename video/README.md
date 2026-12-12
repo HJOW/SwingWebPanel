@@ -2,6 +2,8 @@
 
 SwingWebPanel에서 AV1 Main 8·10비트, VP9 Profile 0 8비트 및 Profile 2 10·12비트 SDR WebM의 키·인터 프레임을 재생합니다. Java 6에서 CPU로 복호하며, 같은 파일의 첫 Opus 또는 Vorbis 트랙을 브라우저 오디오 출력에 연결합니다.
 
+VP8 WebM과 WebRTC는 현재 미지원입니다. 데스크톱 단독 JAR에는 이 모듈이 들어 있지 않습니다. [지원 확인 및 후속 계획](../docs/progress/webrtc.md)
+
 저장소 루트에서 `mvn -pl video -am package`를 실행합니다. 클래스를 직접 배치하려면 `browser/target/swingwebpanel.jar`와 함께 `video/target/swingwebpanel-video.jar`를 클래스패스에 추가합니다. Maven에서는 `org.duckdns.hjow:swingwebpanel-video`가 브라우저 모듈을 가져옵니다.
 
 ```java

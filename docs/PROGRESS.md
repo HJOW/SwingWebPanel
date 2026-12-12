@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P54·P55 VP8과 WebRTC 지원 조사 및 등록 (2026-12-12) ===
+현재 작업 번호: P54-01·P55-01 완료. VP8 WebM 재생과 WebRTC 비디오 연계를 후속 계획으로 등록했다.
+완료한 내용: WebRTC와 VP8 WebM은 미지원이다. WebP VP8 키 프레임 복호 범위와 AV1·VP9 영상 공급자, 데스크톱 실행 JAR의 모듈 부재를 확인했다.
+변경 파일: AGENTS.md, docs/FEATURE_MATRIX.md, docs/progress/webrtc.md, video/README.md 및 이 문서.
+검증 결과: 0.4.0 패키지에서 Java 6u45로 Swing+비디오 모듈과 데스크톱 단독 JAR의 WebRTC·캡처 전역과 canPlayType을 확인했다(build/p54-rtc-video-probe.log). 두 구성 모두 WebRTC API 미노출 및 VP8 빈 문자열을 확인했고, 활성 Swing 모듈의 VP9 maybe·AV1 probably를 함께 확인했다. 패키징 설정·영상 색인·코덱 판정 코드와 대조했다.
+미해결 사항: 상단 제품 목표에 추가된 VP8의 모듈 구현은 P54-02 이후에 진행한다. WebRTC는 명시된 지원 예외의 확대 범위가 필요하다.
+다음 작업 번호: P54-02. WebRTC 범위가 확정되면 P55-02를 진행한다.
+
 === Maven 0.4.0과 버전 변경 절차 (2026-12-12) ===
 현재 작업 번호: 사용자 요청의 0.4.0 버전 변경 완료.
 완료한 내용: 루트와 여섯 모듈의 POM을 0.4.0으로 맞추고 API 계약과 README의 현재 버전 예시를 갱신했다. 양쪽 README의 Maven XML 예제 4개는 그대로 유지했다. Maven이 기본 User-Agent swingwebpanel/0.4, 엔진·앱의 전체 버전과 JAR 메타데이터를 생성한다.
