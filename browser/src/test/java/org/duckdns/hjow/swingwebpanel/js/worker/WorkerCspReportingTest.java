@@ -100,6 +100,72 @@ public class WorkerCspReportingTest {
         }
     }
 
+    /** Reports classic imports, static graph failures and dynamic worker imports independently of the document.
+     * 일반 스크립트 가져오기, 정적 그래프의 실패, 동적 가져오기를 문서와 독립적으로 보고한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testWorkerDependencyReportsUseTheWorkerPolicy() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        TestHttpServer cross = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.start();
+            cross.start();
+            String observe = "addEventListener('securitypolicyviolation',function(e){"
+                    + "postMessage({key:e.disposition+'|'+e.blockedURI,value:[e.documentURI,e.sourceFile,"
+                    + "e.effectiveDirective,e.lineNumber,e.target===self].join('|')});});\n";
+            server.routeFixed("/classic.js", WorkerTestSupport.js(observe
+                    + "try{importScripts('/classic-child.js');}catch(e){postMessage({key:'classic',value:e.name});}")
+                    .header("Content-Security-Policy", "script-src 'none'; report-uri /classic-report"));
+            server.routeFixed("/module.js", WorkerTestSupport.js("import './static-child.js';\n" + observe
+                    + "setTimeout(function(){\n"
+                    + "  import('" + cross.url("/private-module.js?secret=1") + "').catch(function(e){"
+                    + "postMessage({key:'dynamic',value:e.name});});\n"
+                    + "},0);")
+                    .header("Content-Security-Policy", "script-src 'self'; report-uri /dynamic-report")
+                    .header("Content-Security-Policy-Report-Only", "script-src 'none'; report-uri /report-only"));
+            server.routeFixed("/static-child.js", WorkerTestSupport.js("export var value=1;"));
+            server.routeFixed("/blocked.js", WorkerTestSupport.js("import './static-denied.js';")
+                    .header("Content-Security-Policy", "script-src 'none'; report-uri /static-report"));
+            // 각 정책의 보고를 같은 서버에서 받되 목적지별로 구분한다.
+            for (String path : new String[] { "/classic-report", "/dynamic-report", "/report-only", "/static-report", "/document-report" }) {
+                server.routeFixed(path, new TestHttpServer.Response(204));
+            }
+            String launch = "function watch(w){w.onmessage=function(e){sessionStorage[e.data.key]=e.data.value;};"
+                    + "w.onerror=function(){sessionStorage.graphFailed='yes';};}"
+                    + "watch(new Worker('/classic.js'));watch(new Worker('/module.js',{type:'module'}));"
+                    + "watch(new Worker('/blocked.js',{type:'module'}));"
+                    + "document.addEventListener('securitypolicyviolation',function(e){sessionStorage.documentBlocked=e.blockedURI;});"
+                    + "fetch('/document-only').catch(function(){});";
+            server.routeFixed("/page", TestHttpServer.Response.html(WorkerTestSupport.page(launch))
+                    .header("Content-Security-Policy", "worker-src 'self'; connect-src 'none'; report-uri /document-report"));
+            panel.setPage(server.url("/page"));
+            Check.equal("NetworkError", WorkerTestSupport.await(panel, "classic"), "classic import reports its network error");
+            Check.equal(server.url("/classic.js") + "|" + server.url("/classic.js") + "|script-src-elem|2|true",
+                    WorkerTestSupport.await(panel, "enforce|" + server.url("/classic-child.js")), "classic import violation event");
+            Check.equal("TypeError", WorkerTestSupport.await(panel, "dynamic"), "dynamic import rejects its promise");
+            String crossOrigin = WorkerTestSupport.origin(cross);
+            Check.equal(server.url("/module.js") + "|" + server.url("/module.js") + "|script-src-elem|4|true",
+                    WorkerTestSupport.await(panel, "enforce|" + crossOrigin), "dynamic import retains its calling line");
+            Check.equal("yes", WorkerTestSupport.await(panel, "graphFailed"), "blocked static import fails startup");
+            Check.equal(server.url("/document-only"), WorkerTestSupport.await(panel, "documentBlocked"), "document owns its own violation");
+            Check.isTrue(hasReport(awaitReports(server, "/classic-report", 1), server.url("/classic-child.js"), server.url("/classic.js")),
+                    "classic report is sent to the worker endpoint");
+            Check.isTrue(hasReport(awaitReports(server, "/static-report", 1), server.url("/static-denied.js"), server.url("/blocked.js")),
+                    "static startup failure is reported even without a running global listener");
+            Check.isTrue(hasReport(awaitReports(server, "/report-only", 2), server.url("/static-child.js"), "\"disposition\":\"report\""),
+                    "report-only static dependency can load and report");
+            Check.isTrue(hasReport(awaitReports(server, "/dynamic-report", 1), "\"blocked-uri\":\"" + crossOrigin + "\"", "\"line-number\":4"),
+                    "dynamic report redacts target URL and includes the calling line");
+            Check.isTrue(hasReport(awaitReports(server, "/document-report", 1), server.url("/document-only"), server.url("/page")),
+                    "document endpoint received its own report only");
+            Check.equal(0, cross.count("/private-module.js"), "blocked dependency made no cross-origin request");
+        } finally {
+            panel.dispose();
+            cross.stop();
+            server.stop();
+        }
+    }
+
     /** Reads report bodies recorded by the loopback server. / 루프백 서버가 기록한 보고 본문을 읽는다.
      * @param server receiving server / 수신 서버
      * @param path report endpoint / 보고 끝점

@@ -272,6 +272,8 @@ final class Expressions {
             // 두 인수의 평가 예외는 Promise를 만들기 전 호출한 코드에 전달된다.
             JsValue specifier = memo(st, n.a, env, ctx);
             JsValue options = n.b == null ? Js.UNDEFINED : memo(st, n.b, env, ctx);
+            // 호스트가 예약하기 전에 import()를 호출한 원문의 위치를 읽을 수 있게 한다.
+            realm.setCallSite(ctx.sourceName, n.line, n.column);
             return in.dynamicImport(specifier, options, RealmExecution.currentScriptReference());
         }
         default:

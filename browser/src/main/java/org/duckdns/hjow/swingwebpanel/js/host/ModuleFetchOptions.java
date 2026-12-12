@@ -15,6 +15,8 @@ public final class ModuleFetchOptions {
     private final ContentSecurityPolicy policy;
     /** Referrer policy established by the script or response. / 스크립트 또는 응답이 정한 참조 정책. */
     private final String referrerPolicy;
+    /** Listener for violations that belong to a worker. / 워커에 속하는 위반의 리스너. */
+    private final ContentSecurityPolicy.ViolationListener workerViolations;
 
     /** Stores the original module preparation settings. / 원래 모듈 준비 설정을 보관한다.
      * @param credentials selected credentials mode / 선택한 자격 증명 모드
@@ -24,11 +26,25 @@ public final class ModuleFetchOptions {
      * @param referrerPolicy declared or inherited referrer policy / 선언했거나 물려받은 참조 정책 */
     public ModuleFetchOptions(ModuleScriptSource.Credentials credentials, String nonce, boolean parserInserted, ContentSecurityPolicy policy,
             String referrerPolicy) {
+        this(credentials, nonce, parserInserted, policy, referrerPolicy, null);
+    }
+
+    /** Preserves settings and the worker reporting context when preparing a request.
+     * 요청을 준비할 때 설정과 워커 보고 문맥을 보존한다.
+     * @param credentials selected credentials mode / 선택한 자격 증명 모드
+     * @param nonce CSP nonce or null / CSP nonce 또는 null
+     * @param parserInserted whether the parser prepared the script / 파서가 스크립트를 준비했는지 여부
+     * @param policy selected CSP or null / 선택한 CSP 또는 null
+     * @param referrerPolicy effective referrer policy / 유효 참조 정책
+     * @param workerViolations worker listener or null / 워커 리스너 또는 null */
+    private ModuleFetchOptions(ModuleScriptSource.Credentials credentials, String nonce, boolean parserInserted, ContentSecurityPolicy policy,
+            String referrerPolicy, ContentSecurityPolicy.ViolationListener workerViolations) {
         this.credentials = credentials;
         this.nonce = nonce;
         this.parserInserted = parserInserted;
         this.policy = policy;
         this.referrerPolicy = ReferrerPolicy.keyword(referrerPolicy);
+        this.workerViolations = workerViolations;
     }
 
     /** Returns the selected request credentials mode. / 선택한 요청의 자격 증명 모드를 반환한다.
@@ -59,7 +75,7 @@ public final class ModuleFetchOptions {
      * @param current active policy or null / 활성 정책 또는 null
      * @return module settings for the new request / 새 요청의 모듈 설정 */
     ModuleFetchOptions withPolicy(ContentSecurityPolicy current) {
-        return policy == current ? this : new ModuleFetchOptions(credentials, nonce, parserInserted, current, referrerPolicy);
+        return policy == current ? this : new ModuleFetchOptions(credentials, nonce, parserInserted, current, referrerPolicy, workerViolations);
     }
 
     /** Returns the selected referrer policy. / 선택한 참조 정책을 반환한다.
@@ -72,6 +88,19 @@ public final class ModuleFetchOptions {
      * @param value effective referrer policy / 유효 참조 정책
      * @return options with the selected policy / 선택한 정책을 보관한 설정 */
     public ModuleFetchOptions withReferrerPolicy(String value) {
-        return referrerPolicy.equals(value) ? this : new ModuleFetchOptions(credentials, nonce, parserInserted, policy, value);
+        return referrerPolicy.equals(value) ? this : new ModuleFetchOptions(credentials, nonce, parserInserted, policy, value, workerViolations);
+    }
+
+    /** Captures the worker's listener for a script request. / 스크립트 요청에 워커 리스너를 확보한다.
+     * @param listener worker listener or null / 워커 리스너 또는 null
+     * @return settings for the request / 요청에 사용할 설정 */
+    public ModuleFetchOptions withWorkerViolations(ContentSecurityPolicy.ViolationListener listener) {
+        return workerViolations == listener ? this : new ModuleFetchOptions(credentials, nonce, parserInserted, policy, referrerPolicy, listener);
+    }
+
+    /** Returns the worker reporting listener, if supplied. / 지정한 워커 보고 리스너를 반환한다.
+     * @return worker listener or null / 워커 리스너 또는 null */
+    public ContentSecurityPolicy.ViolationListener getWorkerViolations() {
+        return workerViolations;
     }
 }

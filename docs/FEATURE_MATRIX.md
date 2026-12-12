@@ -281,15 +281,15 @@
 
 P28-08에서는 JRE 6u45·7u80에서 NetStorm 번들·ES 모듈이 클래스패스 Fetch, Canvas 2D 및 Web Audio를 이용해 콘솔 오류 없이 메인 메뉴까지 진행했다. 실제 Swing 창에서 한국어 메뉴와 버튼 입력을, 게임 상태에서 음악과 효과음 재생 시작을 확인했다. 조합별 측정과 장치 제약은 [NetStorm 실행 기록 14절](progress/netstorm.md#14-p28-07-성능-목표와-p28-08-메인-메뉴-확인-2026-11-26)에 둔다.
 
-WEB-12의 문서 문자열 컴파일 정책은 [CSP Level 3 §4.4 및 §6.1.10 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#can-compile-strings)을 따른다. `InlineCspIntegrationTest.testScriptStringCompilationUsesTheGlobalDirective`에서 페이지의 직접·간접 eval, Function 계열 네 가지 및 문자열 타이머의 차단과 허용을 검증했다(P35-25-b1). 워커 응답 정책 및 CSP 위반 보고는 추적한다.
+WEB-12의 문서 문자열 컴파일 정책은 [CSP Level 3 §4.4 및 §6.1.10 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#can-compile-strings)을 따른다. `InlineCspIntegrationTest.testScriptStringCompilationUsesTheGlobalDirective`에서 페이지의 직접·간접 eval, Function 계열 네 가지 및 문자열 타이머의 차단과 허용을 검증했다(P35-25-b1).
 
 [CSP Level 3 §6.1.13 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#directive-style-src)의 CSSOM 문자열 정책을 `DomBridge`, `CssomInterfaces`, `CssomBindings`와 `StyleObject`에 연결했다(P35-25-b2). `InlineCspIntegrationTest.testCssomStringEvaluationUsesTheGlobalStyleDirective`에서 선언 블록·규칙·선택자와 개별 프로퍼티 편집을 검증했다. 초안에서 차단 오류를 확정하기 전까지 이 구현은 `SecurityError`를 쓰며, `CSSStyleSheet.replace()`는 해당 오류로 프라미스를 거부한다.
 
-[CSP Level 3 §5.1·§5.4~5 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#securitypolicyviolationevent)의 `SecurityPolicyViolationEvent`와 문서의 신뢰 이벤트를 검증했다(`UiEventBindingTest`, `InlineCspIntegrationTest`). `CspReportSender`는 문서 및 최종 프레임·object 응답의 위반을 `report-uri` 또는 `Reporting-Endpoints`에 연결한 `report-to`로 전송한다(P35-25, `CspReportingIntegrationTest`). 교차 오리진 차단 주소는 오리진까지만 공개한다. 워커 응답 정책과 일반 Reporting API 관찰 인터페이스는 남아 있다.
+[CSP Level 3 §5.1·§5.4~5 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#securitypolicyviolationevent)의 `SecurityPolicyViolationEvent`와 문서의 신뢰 이벤트를 검증했다(`UiEventBindingTest`, `InlineCspIntegrationTest`). `CspReportSender`는 문서 및 최종 프레임·object 응답의 위반을 `report-uri` 또는 `Reporting-Endpoints`에 연결한 `report-to`로 전송한다(P35-25, `CspReportingIntegrationTest`). 교차 오리진 차단 주소는 오리진까지만 공개한다. 일반 Reporting API 관찰 인터페이스는 남아 있다.
 
 HTML-03의 meta CSP는 [HTML pragma](https://html.spec.whatwg.org/multipage/semantics.html#attr-meta-http-equiv-content-security-policy)(2026-12-12 조회)와 [CSP Level 3 §3.3](https://www.w3.org/TR/2026/WD-CSP3-20260505/#meta-element)을 기준으로 처리한다. HTML head 삽입과 누적, 이전 설정의 보존, 하위 리소스의 시작 시점 정책, 로컬 프레임·팝업·blob 탐색 및 HTTP 원문을 다시 읽는 이력을 Java 6에서 확인했다(`MetaCspIntegrationTest`, `PopupWindowsTest`, P35-26).
 
-WEB-12의 일반 및 모듈 워커 진입은 생성자가 요청을 제출할 때의 `worker-src`를 사용한다. 모듈 의존성과 일반 워커의 `importScripts()`는 HTTP 워커의 응답 정책 또는 blob 워커가 상속한 생성자의 정책을 사용한다(`WorkerErrorTest`, P35-27-c3, P35-28-a). 워커의 eval·Function·문자열 타이머와 Fetch·XHR·EventSource도 같은 워커 정책을 적용한다(`WorkerCspTest`, P35-28-b). 워커 문맥의 위반 전달은 P35-28-c에서 추적한다.
+WEB-12의 일반 및 모듈 워커 진입은 생성자가 요청을 제출할 때의 `worker-src`를 사용한다. 모듈 의존성과 일반 워커의 `importScripts()`는 HTTP 워커의 응답 정책 또는 blob 워커가 상속한 생성자의 정책을 사용한다(`WorkerErrorTest`, P35-27-c3, P35-28-a). 워커의 eval·Function·문자열 타이머와 Fetch·XHR·EventSource도 같은 워커 정책을 적용한다(`WorkerCspTest`, P35-28-b). 워커 내부 동작의 위반은 워커 전역에서 전달하며 두 형식의 전송 보고는 워커 응답과 호출 위치를 사용한다. 동일·교차 오리진 주소 공개 범위, 보고 전용 정책, 시작 실패 및 종료를 확인했다(`WorkerCspReportingTest`, P35-28-c).
 
 ## 6. CSS 모듈 (CSS) — 기준 CSS Snapshot 2026 (W3C Group Note, 2026-06-22) (P00-05)
 

@@ -649,39 +649,73 @@ final class WorkerScope implements ScriptContext {
      * @param r the worker realm / worker realm
      */
     private void installModuleLoader(JsRealm r) {
-        r.setModuleLoader(new ModuleLoader.WithReferrer() {
-            public String resolve(String specifier, String referrer) {
-                ScriptText known = moduleResponses.get(referrer);
-                return ModuleSources.resolve(known != null ? known.getUrl() : referrer == null ? scriptUrl : referrer, specifier);
-            }
+        r.setModuleLoader(new WorkerModuleLoader(null));
+    }
 
-            public String fetch(String key) {
-                return fetch(new ModuleRequest(key));
-            }
+    /** Loads worker modules and preserves the reporting context of dynamic imports.
+     * 워커 모듈을 가져오며 동적 import의 보고 문맥을 보관한다. */
+    private final class WorkerModuleLoader implements ModuleLoader.WithDynamicImport {
+        /** Listener captured before a dynamic job, or null for static loading. / 동적 작업 전에 확보한 리스너. 정적 로드이면 null이다. */
+        private final ContentSecurityPolicy.ViolationListener violations;
 
-            public String fetch(ModuleRequest request) {
-                return fetch(request, null);
-            }
+        /** Creates a loader for static or dynamic requests. / 정적 또는 동적 요청의 로더를 만든다.
+         * @param violations captured call site or null / 확보한 호출 위치 또는 null */
+        WorkerModuleLoader(ContentSecurityPolicy.ViolationListener violations) {
+            this.violations = violations;
+        }
 
-            /** Fetches a dependency with the worker's own policy and importing script context.
-             * 워커 자체 정책과 모듈을 가져오는 스크립트의 문맥으로 의존성을 가져온다.
-             * @param request resolved dependency / 해석한 의존 모듈
-             * @param referrer referring script key or null / 참조 스크립트 키 또는 null
-             * @return dependency source / 의존 모듈 원문 */
-            public String fetch(ModuleRequest request, String referrer) {
-                try {
-                    ScriptText parent = moduleResponses.get(referrer);
-                    ModuleFetchOptions options = parent == null ? moduleOptions : moduleOptions.withReferrerPolicy(parent.getReferrerPolicy());
-                    ScriptText text = fetchModule(request, options, false, parent == null ? scriptUrl : parent.getUrl());
-                    if (!request.isJson()) {
-                        moduleResponses.put(request.getSpecifier(), text);
-                    }
-                    return text.getText();
-                } catch (IOException e) {
-                    throw JsException.typeError("Failed to fetch module " + request + ": " + e.getMessage());
+        /** Resolves relative to the importing response. / 가져오는 쪽의 응답 주소를 기준으로 해석한다.
+         * @param specifier module specifier / 모듈 지정자
+         * @param referrer referring script key / 참조 스크립트 키
+         * @return resolved module key / 해석한 모듈 키 */
+        public String resolve(String specifier, String referrer) {
+            ScriptText known = moduleResponses.get(referrer);
+            return ModuleSources.resolve(known != null ? known.getUrl() : referrer == null ? scriptUrl : referrer, specifier);
+        }
+
+        /** Fetches a JavaScript module by key. / 키로 JavaScript 모듈을 가져온다.
+         * @param key resolved module key / 해석한 모듈 키
+         * @return module source / 모듈 원문 */
+        public String fetch(String key) {
+            return fetch(new ModuleRequest(key));
+        }
+
+        /** Fetches a typed module using the worker's default referral settings.
+         * 워커의 기본 참조 설정으로 타입이 지정된 모듈을 가져온다.
+         * @param request resolved dependency / 해석한 의존 모듈
+         * @return dependency source / 의존 모듈 원문 */
+        public String fetch(ModuleRequest request) {
+            return fetch(request, null);
+        }
+
+        /** Fetches a dependency with the worker's policy and the importing script's URL and referrer policy.
+         * 워커 정책과 가져오는 스크립트의 주소 및 참조 정책으로 의존성을 가져온다.
+         * @param request resolved dependency / 해석한 의존 모듈
+         * @param referrer referring script key or null / 참조 스크립트 키 또는 null
+         * @return dependency source / 의존 모듈 원문 */
+        public String fetch(ModuleRequest request, String referrer) {
+            try {
+                ScriptText parent = moduleResponses.get(referrer);
+                ModuleFetchOptions options = parent == null ? moduleOptions : moduleOptions.withReferrerPolicy(parent.getReferrerPolicy());
+                options = options.withWorkerViolations(violations == null ? capturePolicyViolations() : violations);
+                ScriptText text = fetchModule(request, options, false, parent == null ? scriptUrl : parent.getUrl());
+                // JavaScript 의존 모듈은 이후 상대 import의 주소와 참조 설정을 제공한다.
+                if (!request.isJson()) {
+                    moduleResponses.put(request.getSpecifier(), text);
                 }
+                return text.getText();
+            } catch (IOException e) {
+                throw JsException.typeError("Failed to fetch module " + request + ": " + e.getMessage());
             }
-        });
+        }
+
+        /** Records the caller before the dynamic import is queued. / 동적 import를 예약하기 전에 호출 위치를 기록한다.
+         * @param referrer referring script key / 참조 스크립트 키
+         * @return loader with the caller's reporting context / 호출 보고 문맥을 보관한 로더 */
+        public ModuleLoader prepareDynamicImport(String referrer) {
+            ContentSecurityPolicy.ViolationListener listener = capturePolicyViolations();
+            return listener == null ? this : new WorkerModuleLoader(listener);
+        }
     }
 
     // ------------------------------------------------------------------ messages
@@ -1098,7 +1132,8 @@ final class WorkerScope implements ScriptContext {
         }
         String text;
         try {
-            text = fetchScript(absoluteUrl, embedderPolicy, moduleOptions, false, scriptUrl).getText();
+            ModuleFetchOptions options = moduleOptions.withWorkerViolations(capturePolicyViolations());
+            text = fetchScript(absoluteUrl, embedderPolicy, options, false, scriptUrl).getText();
         } catch (IOException e) {
             throw bridge.domError(new DomException("NetworkError", DomException.NETWORK_ERR,
                     "Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at '" + absoluteUrl + "' failed to load (" + e.getMessage() + ")."));
