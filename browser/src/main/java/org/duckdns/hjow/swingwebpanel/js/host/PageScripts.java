@@ -94,9 +94,6 @@ public final class PageScripts {
     /** Maximum mutation notification batches in one checkpoint. / 검사점 하나에서 전달할 변경 통지의 최대 횟수. */
     private static final int MAX_MUTATION_NOTIFICATIONS = 1000;
 
-    /** Notification work shared by nested calls on the current document thread. / 현재 문서 스레드의 중첩 호출이 공유하는 통지 상태. */
-    private static final ThreadLocal<MutationCheckpoint> MUTATION_CHECKPOINT = new ThreadLocal<MutationCheckpoint>();
-
     /** Tracks the limit and deferred deliveries while draining a microtask queue. / 마이크로태스크 처리 중 통지 한도와 미룬 통지를 추적한다. */
     private static final class MutationCheckpoint {
         /** The number of batches delivered so far. / 지금까지 전달한 변경 통지 횟수. */
@@ -423,6 +420,9 @@ public final class PageScripts {
      * 않으므로 마이크로태스크 검사점은 가장 바깥 것만 갖는다.
      */
     private int depth;
+
+    /** Notification state held by the page running the outermost checkpoint. / 가장 바깥 검사점을 실행 중인 페이지의 통지 상태. */
+    private MutationCheckpoint mutationCheckpoint;
 
     /** Clipboard write permission through this trusted input task and its microtasks. / 이 신뢰 입력과 마이크로태스크에서의 클립보드 쓰기 권한. */
     private boolean clipboardWriteActivation;
@@ -1561,11 +1561,13 @@ public final class PageScripts {
     /** Runs queued microtasks in FIFO order. / 큐의 마이크로태스크를 들어온 순서대로 실행한다.
      * @param flushWrites whether to parse text written after loading / 로딩 뒤에 쓴 텍스트를 해석할지 여부 */
     private void drainMicrotasks(boolean flushWrites) {
-        MutationCheckpoint current = MUTATION_CHECKPOINT.get();
+        PageScripts entry = ENTRY.get();
+        PageScripts owner = entry == null ? this : entry;
+        MutationCheckpoint current = owner.mutationCheckpoint;
         boolean outermost = current == null;
         if (outermost) {
             current = new MutationCheckpoint();
-            MUTATION_CHECKPOINT.set(current);
+            owner.mutationCheckpoint = current;
         }
         try {
             // document.write의 후속 파싱이 추가 작업을 만들면 같은 검사점에서 처리한다.
@@ -1577,7 +1579,7 @@ public final class PageScripts {
             }
         } finally {
             if (outermost) {
-                MUTATION_CHECKPOINT.remove();
+                owner.mutationCheckpoint = null;
                 // 한도를 넘긴 통지를 실행 중인 큐에 되넣지 않고 다음 검사점까지 보관한다.
                 for (MutationObservers deferred : current.deferred) {
                     deferred.requeueNotification();
@@ -1590,7 +1592,8 @@ public final class PageScripts {
      * @param observers the page's observers / 페이지 관찰자 상태
      * @return true if the batch may run immediately / 이번 통지를 실행해도 되면 true */
     static boolean permitMutationDelivery(MutationObservers observers) {
-        MutationCheckpoint current = MUTATION_CHECKPOINT.get();
+        PageScripts entry = ENTRY.get();
+        MutationCheckpoint current = entry == null ? null : entry.mutationCheckpoint;
         if (current == null) {
             return true;
         }
