@@ -65,7 +65,7 @@ final class PdfFile implements Closeable {
     private PdfFile(PdfInput input) throws IOException {
         this.input = input;
         this.version = readVersion(input);
-        this.xref = PdfXref.load(input, startXref(input));
+        this.xref = readCrossReferences(input);
     }
 
     /** Opens a random-access PDF file. / PDF 파일을 임의 접근으로 연다.
@@ -123,7 +123,7 @@ final class PdfFile implements Closeable {
      * @return newest xref offset / 최신 교차 참조 구역 오프셋
      * @throws IOException if the footer cannot be read / 파일 끝 표식을 읽지 못했을 때
      */
-    private static long startXref(PdfInput input) throws IOException {
+    static long startXref(PdfInput input) throws IOException {
         long start = Math.max(0, input.length() - TAIL_BYTES);
         byte[] bytes = input.bytes(start, (int) (input.length() - start));
         Matcher footer = FOOTER.matcher(new String(bytes, BYTE_CHARSET));
@@ -146,6 +146,26 @@ final class PdfFile implements Closeable {
             throw PdfLexer.error("Invalid PDF startxref offset", lastPosition);
         }
         throw PdfLexer.error("Invalid PDF startxref offset", lastPosition);
+    }
+
+    /** Loads the normal cross-references first and scans only on repairable damage. / 정상 교차 참조를 먼저 읽고 복구할 수 있는 손상에서만 검색한다.
+     * @param input PDF input / PDF 입력
+     * @return normal or recovered index / 정상 또는 복구한 인덱스
+     * @throws IOException if indexing fails or exceeds its budget / 인덱스 실패 또는 한도 초과 시
+     */
+    private static PdfXref readCrossReferences(PdfInput input) throws IOException {
+        try {
+            return PdfXref.load(input, startXref(input));
+        } catch (PdfException failure) {
+            if (!failure.allowsIndexRecovery()) {
+                throw failure;
+            }
+            PdfXref recovered = PdfRecovery.scan(input);
+            if (recovered == null) {
+                throw failure;
+            }
+            return recovered;
+        }
     }
 
     /** Gets the explicit header version of this file. / 파일 헤더에 지정한 판본을 얻는다.
@@ -292,10 +312,8 @@ final class PdfFile implements Closeable {
     private static Indirect readIndirect(PdfInput input, long offset, PdfObject.Reference expected,
             PdfFile file, Set<Integer> visited) throws IOException {
         PdfLexer lexer = new PdfLexer(input, offset, input.length());
-        int number = PdfObjectReader.unsigned(lexer.next(), PdfObjectReader.MAX_OBJECT_NUMBER, "object number");
-        int generation = PdfObjectReader.unsigned(lexer.next(), PdfObjectReader.MAX_GENERATION, "generation number");
-        if (number == 0 || (expected != null && (number != expected.number || generation != expected.generation))
-                || !PdfXref.isWord(lexer.next(), "obj")) {
+        PdfObject.Reference reference = readHeader(lexer);
+        if (expected != null && (reference.number != expected.number || reference.generation != expected.generation)) {
             throw PdfLexer.error("Cross-reference does not match PDF object header", offset);
         }
         PdfObject value = new PdfObjectReader(lexer).read();
@@ -313,6 +331,21 @@ final class PdfFile implements Closeable {
         return readStream(value, length, lexer, input.length());
     }
 
+    /** Reads and validates the three tokens of an indirect object header. / 간접 객체 헤더의 토큰 세 개를 읽고 검증한다.
+     * @param lexer positioned at the object header / 간접 객체 헤더에 맞춘 렉서
+     * @return object number and generation / 객체 번호와 세대 번호
+     * @throws IOException on malformed or missing header / 헤더 형식 오류 또는 누락 시
+     */
+    static PdfObject.Reference readHeader(PdfLexer lexer) throws IOException {
+        PdfLexer.Token header = lexer.next();
+        int number = PdfObjectReader.unsigned(header, PdfObjectReader.MAX_OBJECT_NUMBER, "object number");
+        int generation = PdfObjectReader.unsigned(lexer.next(), PdfObjectReader.MAX_GENERATION, "generation number");
+        if (number == 0 || !PdfXref.isWord(lexer.next(), "obj")) {
+            throw PdfLexer.error("Invalid PDF indirect object header", header.offset);
+        }
+        return new PdfObject.Reference(number, generation);
+    }
+
     /** Bounds an encoded stream by its declared length and checks its closing markers. / 스트림의 선언 길이로 바이트 구간을 제한하고 종료 표식을 확인한다.
      * @param value stream dictionary / 스트림 사전
      * @param length resolved length value / 해석한 길이 값
@@ -321,7 +354,7 @@ final class PdfFile implements Closeable {
      * @return indirect stream descriptor / 간접 스트림 정보
      * @throws IOException on missing length, invalid delimiters or input failure / 길이 누락·구분자·입력 오류 시
      */
-    private static Indirect readStream(PdfObject value, PdfObject length, PdfLexer lexer, long fileLength) throws IOException {
+    static Indirect readStream(PdfObject value, PdfObject length, PdfLexer lexer, long fileLength) throws IOException {
         int eol = lexer.read();
         if (eol == '\r' && lexer.peek() == '\n') {
             lexer.read();

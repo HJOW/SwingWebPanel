@@ -44,7 +44,7 @@ final class PdfXref {
     /** Maximum number of cross-reference sections in the revision chain. / 교차 참조 개정 연쇄의 최대 구역 수. */
     private static final int MAX_REVISIONS = 128;
     /** Maximum number of distinct slots retained in memory. / 메모리에 보존할 서로 다른 객체 슬롯의 최대 수. */
-    private static final int MAX_ENTRIES = 131072;
+    static final int MAX_ENTRIES = 131072;
     /** Maximum total rows visited across revisions. / 개정 연쇄에서 읽을 전체 행의 최대 수. */
     private static final int MAX_ROWS = 500000;
 
@@ -108,9 +108,24 @@ final class PdfXref {
      * @throws PdfException on an invalid or repeated offset / 범위를 벗어나거나 중복된 오프셋 시
      */
     private static void checkOffset(PdfInput input, long offset, Set<Long> visited) throws PdfException {
-        if (offset <= 0 || offset >= input.length() || !visited.add(Long.valueOf(offset))) {
-            throw PdfLexer.error("Invalid or cyclic PDF cross-reference offset", offset);
+        if (offset <= 0 || offset >= input.length()) {
+            throw PdfLexer.error("Invalid PDF cross-reference offset", offset);
         }
+        if (!visited.add(Long.valueOf(offset))) {
+            throw new PdfException(PdfException.Kind.INVALID_FORMAT, "Invalid or cyclic PDF cross-reference offset at byte " + offset, false);
+        }
+    }
+
+    /** Builds a replacement index using validated physically located objects and trailer entries. / 파일에서 검증한 객체 위치와 트레일러 항목으로 대체 인덱스를 만든다.
+     * @param positions recovered object locations / 복구한 객체 위치
+     * @param metadata most recent recovered trailer entries / 가장 최근에 복구한 트레일러 항목
+     * @return recovered index / 복구한 인덱스
+     */
+    static PdfXref rebuilt(Map<Integer, Entry> positions, Map<String, PdfObject> metadata) {
+        PdfXref result = new PdfXref();
+        result.entries.putAll(positions);
+        result.mergeTrailer(metadata);
+        return result;
     }
 
     /** Gets the newest location matching an indirect reference. / 간접 참조와 일치하는 최신 객체 위치를 반환한다.
@@ -132,6 +147,33 @@ final class PdfXref {
             return null;
         }
         return new PdfObject.Reference(number, entry.generation);
+    }
+
+    /** Checks the catalog header before recovery trusts a physically found original table. / 검색으로 찾은 원래 표를 채택하기 전에 카탈로그 헤더를 확인한다.
+     * @param input source bytes / 원본 바이트
+     * @return true if the catalog or its containing stream is reachable / 카탈로그 또는 해당 컨테이너 스트림을 찾으면 true
+     * @throws IOException if probing the source fails / 원본의 후보 위치를 읽지 못했을 때
+     */
+    boolean hasReadableRoot(PdfInput input) throws IOException {
+        PdfObject root = trailer.get("Root");
+        if (root == null || root.type != PdfObject.Type.REFERENCE) {
+            return false;
+        }
+        PdfObject.Reference reference = root.reference();
+        Entry entry = get(reference);
+        if (entry == null) {
+            return false;
+        }
+        if (entry.streamIndex >= 0) {
+            reference = container((int) entry.offset);
+            if (reference == null) {
+                return false;
+            }
+            entry = get(reference);
+        }
+        PdfLexer lexer = new PdfLexer(input, entry.offset, input.length());
+        PdfObject.Reference actual = PdfFile.readHeader(lexer);
+        return actual.number == reference.number && actual.generation == reference.generation;
     }
 
     /** Gets the trailer value for a document-level key. / 문서 수준 키의 트레일러 값을 반환한다.
@@ -389,7 +431,7 @@ final class PdfXref {
     private void record(BitSet seen, int number, long location, int generation, boolean free, int streamIndex,
             boolean hybrid, long diagnostic) throws PdfException {
         if (seen.get(number)) {
-            throw PdfLexer.error("Duplicate PDF cross-reference entry", diagnostic);
+            throw new PdfException(PdfException.Kind.INVALID_FORMAT, "Duplicate PDF cross-reference entry at byte " + diagnostic, false);
         }
         seen.set(number);
         Integer key = Integer.valueOf(number);
@@ -419,7 +461,7 @@ final class PdfXref {
      * @param key decoded key name / 해석한 키 이름
      * @return true for a document-level key / 문서 수준 키이면 true
      */
-    private static boolean isDocumentKey(String key) {
+    static boolean isDocumentKey(String key) {
         return "Root".equals(key) || "Size".equals(key) || "ID".equals(key) || "Encrypt".equals(key) || "Info".equals(key);
     }
 

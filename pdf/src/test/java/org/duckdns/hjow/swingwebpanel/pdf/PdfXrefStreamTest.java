@@ -141,13 +141,23 @@ public final class PdfXrefStreamTest {
         } finally {
             file.close();
         }
+        byte[] damaged = compressed(0, true);
+        PdfInput input = new PdfInput(damaged);
         try {
-            PdfFile invalid = PdfFile.open(compressed(0, true));
-            invalid.close();
-            Check.fail("accepted short xref stream data");
+            PdfXref.load(input, PdfFile.startXref(input));
+            Check.fail("accepted short xref stream without recovery");
         } catch (PdfException e) {
             Check.equal(PdfException.Kind.INVALID_FORMAT, e.getKind(), "invalid xref stream category");
             Check.contains(e.getMessage(), "Truncated", "short stream diagnostic");
+        } finally {
+            input.close();
+        }
+        PdfFile recovered = PdfFile.open(damaged);
+        try {
+            PdfObject root = recovered.resolve(recovered.trailer("Root"));
+            Check.equal("Catalog", root.entries().get("Type").name(), "recovers catalog from readable object stream");
+        } finally {
+            recovered.close();
         }
     }
 

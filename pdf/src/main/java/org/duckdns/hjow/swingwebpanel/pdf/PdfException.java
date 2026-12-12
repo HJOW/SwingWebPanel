@@ -25,6 +25,8 @@ public final class PdfException extends IOException {
 
     /** Reason the read or render operation stopped. / 읽기 또는 렌더링을 중단한 사유. */
     private final Kind kind;
+    /** Whether a damaged index may be scanned for a replacement. / 손상된 인덱스를 대체하기 위한 검색을 할 수 있는지 여부. */
+    private final boolean indexRecoveryAllowed;
 
     /**
      * Creates a failure with a stable category and a diagnostic message.
@@ -33,8 +35,18 @@ public final class PdfException extends IOException {
      * @param message diagnostic details / 진단 메시지
      */
     PdfException(Kind kind, String message) {
+        this(kind, message, kind == Kind.INVALID_FORMAT);
+    }
+
+    /** Creates a failure with explicit recovery policy. / 복구 가능 여부를 지정한 오류를 만든다.
+     * @param kind failure category / 오류 종류
+     * @param message diagnostic details / 진단 메시지
+     * @param indexRecoveryAllowed whether the index reader may fall back to scanning / 인덱스 해석기가 파일 검색을 시도할 수 있는지 여부
+     */
+    PdfException(Kind kind, String message, boolean indexRecoveryAllowed) {
         super(message);
         this.kind = kind;
+        this.indexRecoveryAllowed = indexRecoveryAllowed;
     }
 
     /**
@@ -44,5 +56,12 @@ public final class PdfException extends IOException {
      */
     public Kind getKind() {
         return kind;
+    }
+
+    /** Tells whether the file may be scanned after the failure arose in its cross-reference section. / 교차 참조 구역에서 이 오류가 난 경우 파일을 검색해도 되는지 알려 준다.
+     * @return true when recovery is allowed / 복구를 시도할 수 있으면 true
+     */
+    boolean allowsIndexRecovery() {
+        return indexRecoveryAllowed;
     }
 }

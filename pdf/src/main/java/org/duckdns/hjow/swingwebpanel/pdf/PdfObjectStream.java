@@ -91,6 +91,21 @@ final class PdfObjectStream {
         return result;
     }
 
+    /** Gets the count of validated stream entries. / 검증한 스트림 항목 수를 얻는다.
+     * @return compressed object count / 압축 객체 수
+     */
+    int size() {
+        return identifiers.length;
+    }
+
+    /** Gets the object number at one validated container index. / 검증한 컨테이너 인덱스로 객체 번호를 얻는다.
+     * @param index position inside the stream / 스트림 안의 위치
+     * @return PDF object number / PDF 객체 번호
+     */
+    int identifier(int index) {
+        return identifiers[index];
+    }
+
     /** Checks a required direct integer in the object stream dictionary. / 객체 스트림 사전에서 필요한 직접 정수를 확인한다.
      * @param value dictionary field value / 사전 필드 값
      * @param maximum largest supported value / 지원하는 최댓값
