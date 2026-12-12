@@ -12,6 +12,7 @@ import org.duckdns.hjow.swingwebpanel.core.PageKeyboard;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.Settings;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /**
  * New tabs, new windows and popups of the browser (plan items P31-04-b and P31-08): where a window that a script opened is shown
@@ -154,6 +155,74 @@ public class PopupsTest extends WindowCase {
                 }
             }
         });
+    }
+
+    /** Loads a non-HTML response in all three desktop placement modes.
+     * 데스크톱의 세 가지 창 열기 방식에서 비HTML 응답을 표시한다.
+     * @throws Exception on server or Swing failure / 서버 또는 Swing 실패 시 */
+    public void testCsvInDesktopPopupTabAndWindow() throws Exception {
+        if (skipped()) {
+            return;
+        }
+        final TestHttpServer server = new TestHttpServer();
+        final String csv = "name,value\r\n<mark>,한글";
+        try {
+            server.routeFixed("/opener", TestHttpServer.Response.html("<title>opener</title>" + RUNNER));
+            server.routeFixed("/values.csv", TestHttpServer.Response.ok("text/csv; charset=UTF-8", csv));
+            server.start();
+            set(Settings.BLOCK_POPUPS, "false");
+            onEdt(new Runnable() {
+                /** Opens the page that will request the three windows. / 세 창을 요청할 페이지를 연다. */
+                public void run() {
+                    window.navigate(server.url("/opener"));
+                }
+            });
+            awaitTab(0, "opener");
+            SwingWebPanel opener = window.getPanel();
+            set(Settings.POPUP_PLACE, Settings.PLACE_POPUP);
+            run(opener, "window.open('/values.csv','csv-popup')");
+            await(new TestPages.Condition() {
+                /** Waits for the separate popup. / 별도의 팝업이 열리기를 기다린다. */
+                public boolean holds() {
+                    return window.getPopups().size() == 1;
+                }
+            }, "CSV popup opened");
+            awaitCsv(window.getPopups().get(0).getTab().getPanel(), csv);
+            set(Settings.POPUP_PLACE, Settings.PLACE_TAB);
+            run(opener, "window.open('/values.csv','csv-tab')");
+            await(new TestPages.Condition() {
+                /** Waits for the new tab. / 새 탭이 열리기를 기다린다. */
+                public boolean holds() {
+                    return window.getTabs().size() == 2;
+                }
+            }, "CSV tab opened");
+            awaitCsv(window.getTabs().get(1).getPanel(), csv);
+            set(Settings.POPUP_PLACE, Settings.PLACE_WINDOW);
+            run(opener, "window.open('/values.csv','csv-window')");
+            await(new TestPages.Condition() {
+                /** Waits for the new browser window. / 새 브라우저 창이 열리기를 기다린다. */
+                public boolean holds() {
+                    return app.getWindows().size() == 2;
+                }
+            }, "CSV window opened");
+            awaitCsv(app.getWindows().get(1).getPanel(), csv);
+            Check.equal(server.url("/opener"), opener.getPage(), "opening CSV does not replace the opener");
+        } finally {
+            server.stop();
+        }
+    }
+
+    /** Checks that the placed browser actually committed the expected plain text. / 열린 브라우저에서 기대하는 평문이 확정됐는지 확인한다.
+     * @param panel the placed panel / 열린 컴포넌트
+     * @param csv exact original text / 정확한 원문
+     * @throws Exception if waiting for the page fails / 페이지를 기다릴 수 없는 경우 */
+    private void awaitCsv(final SwingWebPanel panel, final String csv) throws Exception {
+        await(new TestPages.Condition() {
+            /** Checks committed source and type together. / 확정 원문과 타입을 함께 확인한다. */
+            public boolean holds() {
+                return "text/plain".equals(panel.getMimeType()) && csv.equals(panel.getContent());
+            }
+        }, "the desktop destination shows its CSV original");
     }
 
     /**

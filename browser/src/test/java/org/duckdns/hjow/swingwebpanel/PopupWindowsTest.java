@@ -7,6 +7,7 @@ import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,6 +15,8 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.download.SwingDownloadDialog;
+import org.duckdns.hjow.swingwebpanel.media.audio.testkit.AudioKit;
 import org.duckdns.hjow.swingwebpanel.testing.Block;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -30,6 +33,41 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
  * Ctrl·Shift·가운데 단추로 하는 사용자의 선택, 창의 수명. 시험의 호스트는 요청된 창을 보이는 대신 목록에 보관하는 컴포넌트이다.
  */
 public class PopupWindowsTest {
+
+    /** Uses real dialogs with a private download folder for the test. / 실제 대화 상자와 시험 전용 다운로드 폴더를 쓴다. */
+    private static final class MediaPopupPanel extends SwingWebPanel {
+        /** Serialization version. / 직렬화 버전. */
+        private static final long serialVersionUID = 1L;
+        /** Destination used by download dialogs. / 다운로드 팝업이 쓸 대상 위치. */
+        private final File directory;
+
+        /** Creates the opener. / 여는 쪽의 컴포넌트를 만든다.
+         * @param directory test download folder / 시험 다운로드 폴더 */
+        MediaPopupPanel(File directory) {
+            this.directory = directory;
+        }
+
+        /** Creates the window's panel from the default seed. / 기본 씨앗에서 팝업 컴포넌트를 만든다.
+         * @param seed popup creation context / 팝업 생성 문맥
+         * @param directory test download folder / 시험 다운로드 폴더 */
+        MediaPopupPanel(PopupSeed seed, File directory) {
+            super(seed);
+            this.directory = directory;
+        }
+
+        /** Configures the actual Swing download destination. / 실제 Swing 다운로드 대상 위치를 정한다.
+         * @return temporary folder / 임시 폴더 */
+        protected File getDownloadDirectory() {
+            return directory;
+        }
+
+        /** Carries the test folder to children opened by the page. / 페이지가 열어 준 하위 창에 시험 폴더를 이어 준다.
+         * @param seed popup creation context / 팝업 생성 문맥
+         * @return the panel for the new window / 새 창의 컴포넌트 */
+        protected SwingWebPanel createPopupPanel(PopupSeed seed) {
+            return new MediaPopupPanel(seed, directory);
+        }
+    }
 
     /**
      * A component that records what its pages ask for instead of showing windows.
@@ -1017,6 +1055,79 @@ public class PopupWindowsTest {
                     plain.dispose();
                 }
             });
+        }
+    }
+
+    /** Verifies that a media popup owns the download dialog it opens.
+     * 미디어 팝업에서 연 다운로드 대화 상자의 소유자가 그 팝업인지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStandaloneAudioDownloadOwnsNativePopup() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            Check.skip("the nested download dialog needs a display");
+        }
+        final File folder = File.createTempFile("media-popup-test-", "");
+        Check.isTrue(folder.delete() && folder.mkdir(), "create a private download folder");
+        byte[] wav = AudioKit.wav(1, 1, 8000, 16, new byte[16000], -1);
+        server.routeFixed("/media-opener", TestHttpServer.Response.html("<!doctype html><title>media opener</title><script>" + RUNNER + "</script>"));
+        server.routeFixed("/tone.wav", new TestHttpServer.Response(200).bytes("audio/wav", wav));
+        server.start();
+        final JFrame[] frame = new JFrame[1];
+        final SwingWebPanel[] opener = new SwingWebPanel[1];
+        try {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Shows the opener with the supported native popup path. / 기본 팝업 경로를 사용하는 여는 창을 표시한다. */
+                public void run() {
+                    frame[0] = new JFrame("Media popup test");
+                    frame[0].setFocusableWindowState(false);
+                    opener[0] = new MediaPopupPanel(folder);
+                    opener[0].setPopupBlockingEnabled(false);
+                    frame[0].add(new JScrollPane(opener[0]));
+                    frame[0].setSize(360, 240);
+                    frame[0].setVisible(true);
+                }
+            });
+            opener[0].setPage(server.url("/media-opener"));
+            awaitTitle(opener[0], "media opener", "the opener is ready");
+            runScript(opener[0], "window.open('/tone.wav','audio','width=320,height=170')");
+            final JDialog playback = awaitDialog(frame[0], 1);
+            final SwingWebPanel child = panelOf(playback);
+            awaitTitle(child, "tone.wav", "the popup loads its audio document");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Clicks download at the right side of the popup's media bar. / 팝업 미디어 막대 오른쪽의 다운로드를 누른다. */
+                public void run() {
+                    int x = child.getVisibleRect().width - 22;
+                    long now = System.currentTimeMillis();
+                    child.dispatchEvent(new MouseEvent(child, MouseEvent.MOUSE_PRESSED, now, InputEvent.BUTTON1_DOWN_MASK,
+                            x, 26, 1, false, MouseEvent.BUTTON1));
+                    child.dispatchEvent(new MouseEvent(child, MouseEvent.MOUSE_RELEASED, now, 0, x, 26, 1, false, MouseEvent.BUTTON1));
+                }
+            });
+            JDialog download = awaitDialog(playback, 1);
+            Check.isTrue(download instanceof SwingDownloadDialog, "the regular download dialog opens");
+            Check.same(playback, download.getOwner(), "the audio popup is the download dialog's owner");
+            long end = System.currentTimeMillis() + 5000;
+            File file = new File(folder, "tone.wav");
+            // 팝업의 다운로드 작업이 원래 파일을 끝까지 저장할 때까지 기다린다.
+            while (file.length() != wav.length && System.currentTimeMillis() < end) {
+                Thread.sleep(20);
+            }
+            Check.equal((long) wav.length, file.length(), "the popup saves the media file in the test folder");
+        } finally {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Closes the popup hierarchy and disposes its browser. / 팝업 계층과 브라우저를 폐기한다. */
+                public void run() {
+                    if (frame[0] != null) {
+                        frame[0].dispose();
+                        opener[0].dispose();
+                    }
+                }
+            });
+            File[] files = folder.listFiles();
+            // 고유하게 만든 시험 폴더만 정리한다.
+            for (int i = 0; files != null && i < files.length; i++) {
+                files[i].delete();
+            }
+            folder.delete();
         }
     }
 

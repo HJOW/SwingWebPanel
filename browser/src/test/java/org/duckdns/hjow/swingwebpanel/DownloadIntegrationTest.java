@@ -341,6 +341,19 @@ public class DownloadIntegrationTest {
      * 대체 표시만 가능한 비디오의 원래 파일을 다운로드한다.
      * @throws Exception on failure / 실패 시 */
     public void testUnsupportedVideoContextDownload() throws Exception {
+        unsupportedVideoContextDownload(false);
+    }
+
+    /** Downloads the video of the frame under the popup trigger. / 팝업을 요청한 위치의 프레임의 비디오를 다운로드한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testFrameVideoContextDownload() throws Exception {
+        unsupportedVideoContextDownload(true);
+    }
+
+    /** Checks that a media context menu saves its own address. / 미디어 문서의 컨텍스트 메뉴가 자기 주소를 저장하는지 확인한다.
+     * @param framed whether to open the video in a frame / 프레임에 영상을 열지 여부
+     * @throws Exception on failure / 실패 시 */
+    private void unsupportedVideoContextDownload(boolean framed) throws Exception {
         File dir = tempDirectory();
         final AtomicReference<JPopupMenu> menu = new AtomicReference<JPopupMenu>();
         final TestPanel panel = new TestPanel(dir) {
@@ -363,10 +376,20 @@ public class DownloadIntegrationTest {
             String address;
             byte[] bytes = new byte[] {0, 1, 2, 3, (byte) 255};
             server.routeFixed("/unsupported.mp4", new TestHttpServer.Response(200).bytes("video/mp4", bytes));
+            server.routeFixed("/parent", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}iframe{border:0}</style>"
+                    + "<iframe src='/unsupported.mp4' style='width:180px;height:120px' onload=\"document.title='video ready'\"></iframe>"));
             server.start();
-            address = server.url("/unsupported.mp4");
+            address = server.url(framed ? "/parent" : "/unsupported.mp4");
             panel.setPage(address);
             settle(panel);
+            if (framed) {
+                long stop = System.currentTimeMillis() + 8000;
+                // 프레임의 응답이 확정된 뒤 프레임 영역에 입력을 보낸다.
+                while (!"video ready".equals(panel.getTitle()) && System.currentTimeMillis() < stop) {
+                    Thread.sleep(20);
+                }
+                Check.equal("video ready", panel.getTitle(), "the framed video is committed");
+            }
             SwingUtilities.invokeAndWait(new Runnable() {
                 /** Sends the popup trigger to the visible media area. / 보이는 미디어 영역에 팝업 트리거를 보낸다. */
                 public void run() {
@@ -399,6 +422,7 @@ public class DownloadIntegrationTest {
             });
             awaitAudioDownload(panel, 1);
             Check.equal(address, panel.getPage(), "the video content keeps its page");
+            Check.equal(server.url("/unsupported.mp4"), panel.popups.get(0).request.getUrl(), "the target address is the video");
             Check.isTrue(java.util.Arrays.equals(bytes, read(new File(dir, "unsupported.mp4"))), "unsupported video remains downloadable");
         } finally {
             panel.dispose();
