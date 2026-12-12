@@ -74,12 +74,15 @@ public class EarlyHintsNavigationTest {
             other.start();
             routeRedirectWithHint(origin, "/same", 2, "/end");
             panel.setPage(origin.url("/same"));
+            WorkerTestSupport.awaitPage(panel, origin.url("/end"));
             FrameTestSupport.awaitStored(panel, "early", "executed");
             Check.equal(1, origin.count("/switch.js"), "same-origin redirect preserves the staged response");
 
             panel.clean();
+            WorkerTestSupport.awaitPage(panel, "about:blank");
             routeRedirectWithHint(origin, "/cross", origin.requests().size() + 2, other.url("/return"));
             panel.setPage(origin.url("/cross"));
+            WorkerTestSupport.awaitPage(panel, origin.url("/end"));
             FrameTestSupport.awaitStored(panel, "early", "executed");
             Check.equal(3, origin.count("/switch.js"), "the returned origin cannot consume the discarded 103 response");
             Check.equal(origin.url("/end"), panel.getPage(), "round trip ends back at the original origin");
