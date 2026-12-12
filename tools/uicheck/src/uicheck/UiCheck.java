@@ -4,9 +4,11 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.EventQueue;
 import java.awt.GraphicsEnvironment;
+import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Robot;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -17,6 +19,7 @@ import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
+import javax.swing.text.JTextComponent;
 import org.duckdns.hjow.swingwebpanel.FileReadLimits;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 
@@ -194,6 +197,8 @@ public final class UiCheck {
             } else if ("--type".equals(s)) {
                 // 글 안의 {base} 는 내장 서버의 주소로 바뀐다(주소 표시줄에 서버 주소를 입력할 때 쓴다).
                 type(withBase(steps.get(++i)));
+            } else if ("--editor-type".equals(s)) {
+                editorType(steps.get(++i));
             } else if ("--hangul".equals(s)) {
                 hangul("on".equals(steps.get(++i)));
             } else if ("--hover".equals(s)) {
@@ -292,7 +297,7 @@ public final class UiCheck {
         }
         if ("--url".equals(step) || "--shot".equals(step) || "--scroll".equals(step) || "--wait".equals(step) || "--expect-title".equals(step)
                 || "--example".equals(step) || "--press".equals(step) || "--window".equals(step) || "--dialogshot".equals(step) || "--wheel".equals(step)
-                || "--key".equals(step) || "--type".equals(step) || "--hangul".equals(step) || "--clickbutton".equals(step)
+                || "--key".equals(step) || "--type".equals(step) || "--editor-type".equals(step) || "--hangul".equals(step) || "--clickbutton".equals(step)
                 || "--expect-file".equals(step) || "--printpdf".equals(step) || "--choose-file".equals(step)) {
             return 1;
         }
@@ -1157,6 +1162,45 @@ public final class UiCheck {
         keys().type(text);
         System.out.println("[type] " + text);
         afterInput();
+    }
+
+    /** Sends ASCII letters, digits and spaces to the focused form editor via AWT.
+     * AWT를 통해 포커스를 가진 폼 편집기에 ASCII 영문자, 숫자와 공백을 보낸다.
+     * @param text the characters to send / 보낼 문자
+     * @throws Exception if dispatch cannot run / 이벤트를 전달할 수 없으면 */
+    private void editorType(final String text) throws Exception {
+        if (!text.matches("[a-zA-Z0-9 ]*")) {
+            throw new IllegalArgumentException("--editor-type accepts ASCII letters, digits and spaces");
+        }
+        final boolean[] sent = { false };
+        runOnEdt(new Runnable() {
+            /** Dispatches only to a focused editor inside the test panel. / 시험 패널 안에서 포커스를 가진 편집기에만 보낸다. */
+            public void run() {
+                KeyboardFocusManager focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+                Component editor = focus.getFocusOwner();
+                if (!(editor instanceof JTextComponent) || panel == null || !SwingUtilities.isDescendingFrom(editor, panel)) {
+                    return;
+                }
+                // 자리마다 한 키의 누름, 문자 입력, 뗌을 EDT의 같은 작업에서 보낸다.
+                for (int i = 0; i < text.length(); i++) {
+                    char ch = text.charAt(i);
+                    int keyCode = Character.toUpperCase(ch);
+                    int modifiers = Character.isUpperCase(ch) ? KeyEvent.SHIFT_DOWN_MASK : 0;
+                    long when = System.currentTimeMillis();
+                    focus.redispatchEvent(editor, new KeyEvent(editor, KeyEvent.KEY_PRESSED, when, modifiers, keyCode, ch));
+                    focus.redispatchEvent(editor, new KeyEvent(editor, KeyEvent.KEY_TYPED, when, modifiers, KeyEvent.VK_UNDEFINED, ch));
+                    focus.redispatchEvent(editor, new KeyEvent(editor, KeyEvent.KEY_RELEASED, when, modifiers, keyCode, ch));
+                }
+                sent[0] = true;
+            }
+        });
+        if (sent[0]) {
+            System.out.println("[editor-type] " + text);
+            waitSettled();
+        } else {
+            System.out.println("[editor-type] FAIL no focused editor in the test panel");
+            failures++;
+        }
     }
 
     /**

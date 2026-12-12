@@ -45,6 +45,8 @@
 
 `--serve --url '{base}edit-cancel.html'`은 폼 입력에서 `keydown`·`keypress`·`beforeinput`을 차례로 취소하는 재현 페이지입니다. 입력란을 누른 뒤 `--type axy --wait 800 --key Z --wait 500 --key B --wait 500 --log`로 값과 이벤트 순서를 확인합니다.
 
+같은 창에서 `--click 52 35 --editor-type axyzb --expect-storage value ab`를 실행하면 시험 패널의 폼 편집기에서만 Swing 키 이벤트를 처리합니다. `--editor-type`의 인수는 ASCII 영문자, 숫자와 공백입니다.
+
 ## 데스크톱 앱과 PDF 인쇄 확인 (P31-11)
 
 - 데스크톱 브라우저 앱의 실제 창을 확인하려면 예제 이름 자리에 완전한 클래스 이름을 줍니다.

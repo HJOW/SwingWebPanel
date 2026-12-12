@@ -63,6 +63,7 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | (서버 페이지) `/datalist.html` | 텍스트·수치·색의 제안 UI를 검증한다. `input-*`과 `change-*`에 이벤트별 값을, `submitted`에 도시와 수량을 저장한다. `/echo/datalist`에 선택한 값 전체를 전달한다 |
 | (서버 페이지) `/form-adjustments.html` | number 증감과 날짜·시간·월·주·지역 날짜와 시간 선택기를 검증한다. `change` 값은 입력 id로 저장하며 `/echo/adjustments`와 `/echo/calendar`에 표준 입력값을 보낸다 |
 | (서버 페이지) `/edit-cancel.html` | x의 `keydown`, y의 `keypress`, z의 `beforeinput`을 취소한다. 실제 키 처리 뒤 `events`와 `value`에 DOM 이벤트 및 입력값을 저장한다 |
+| `--editor-type TEXT` | 현재 시험 패널에서 포커스를 가진 폼 편집기에 `KeyboardFocusManager.redispatchEvent`로 ASCII 영문자·숫자·공백의 키를 보낸다. 로봇 키 입력이 없으며 포커스가 패널 밖이면 실패한다 |
 
 실제 마우스 단계(`--realclick`/`--hover`/`--drag`/`--clickbutton`/`--wheel`)는 처음 포인터 위치를 기억해 끝날 때 되돌린다. 표준 출력은 플랫폼 기본 인코딩(이 PC 는 MS949)이므로 `iconv -f CP949 -t UTF-8` 로 읽는다.
 다운로드 기본 폴더와 `JFileChooser` 가 사용자의 실제 폴더를 쓰지 않도록 `UICHECK_JVM_OPTS="-Duser.home=<build 아래 빈 폴더>"` 로 실행한다(단, Windows 의 `JFileChooser` 는 `user.home` 과 무관하게 실제 문서 폴더에서 열린다: 그 스크린샷은 저장소에 넣지 않는다).

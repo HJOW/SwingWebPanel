@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P42-03 Swing·데스크톱 편집기 이벤트 확인 (2026-12-12) ===
+현재 작업 번호: P42-03 실제 창과 전체 회귀를 확인 중.
+완료한 내용: uicheck에 시험 창의 편집기에만 AWT 키를 보내는 단계를 추가했다. Swing과 데스크톱에서 axyzb 입력의 x·y·z가 각각 예상 이벤트에서 취소되고 값과 화면이 ab로 남는 것을 확인했다.
+변경 파일: uicheck의 UiCheck.java 및 두 도구 문서, 이 문서.
+검증 결과: JRE 6u45에서 두 창 모두 `--editor-type axyzb --expect-storage value ab` 통과. build/p42-editor-swing.log, build/p42-editor-desktop.log 및 build/p42-ui 스크린샷.
+미해결 사항: 물리 키 및 OS 한글 입력기 재검증, P42 전체 Maven 결과. 물리 키 재확인에서는 별도 입력이 같은 창의 로그에 들어왔다.
+다음 작업 번호: P42-03. P41-04 전체 회귀도 확인한다.
+
 === P42-02-b 삭제와 줄바꿈 (2026-12-12) ===
 현재 작업 번호: P42-02 완료.
 완료한 내용: Backspace·Delete와 textarea Enter를 문서 큐에서 처리한다. 키 이벤트가 취소된 경우 및 수정할 범위가 없는 경우 입력 이벤트가 발생하지 않는다. Shift+Delete 등의 플랫폼 단축키는 기존 경로를 이용한다.
