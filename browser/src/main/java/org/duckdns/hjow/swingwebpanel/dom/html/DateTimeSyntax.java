@@ -178,7 +178,7 @@ public final class DateTimeSyntax {
      * @param year the year / 연도
      * @return 52 or 53 / 52 또는 53
      */
-    static int weeksInYear(long year) {
+    public static int weeksInYear(long year) {
         int dow = weekday(daysFromCivil(year, 1, 1));
         return (dow == 3 || (isLeap(year) && dow == 2)) ? 53 : 52;
     }
@@ -389,7 +389,7 @@ public final class DateTimeSyntax {
      * @param ms milliseconds since the epoch / 에포크 이후 밀리초
      * @return the text / 문자열
      */
-    static String formatWeek(long ms) {
+    public static String formatWeek(long ms) {
         long days = floorDiv(ms, MS_PER_DAY);
         long monday = days - weekday(days);
         long weekYear = civilFromDays(monday + 3)[0];

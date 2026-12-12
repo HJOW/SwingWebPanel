@@ -445,6 +445,38 @@ public class FormPickerIntegrationTest {
                 "the form carries the canonical date and time");
     }
 
+    /** Verifies selection and submission for the remaining temporal types. / 나머지 날짜·시간 타입의 선택과 제출을 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testMonthWeekAndLocalDateTimeChooser() throws Exception {
+        final Fixture f = new Fixture();
+        f.open("<!doctype html><form action='http://example.test/receive'>"
+                + "<input id=month name=month type=month><input id=week name=week type=week>"
+                + "<input id=local name=local type=datetime-local step=any><button id=send>Send</button></form>");
+        f.overlays.setTemporalChooser(new ControlOverlays.TemporalChooser() {
+            /** Provides a canonical value for the kind being edited. / 편집 중인 타입의 표준값을 제공한다. */
+            public String choose(String type, String current) {
+                if ("month".equals(type)) {
+                    return "2027-09";
+                }
+                return "week".equals(type) ? "2026-W53" : "2024-03-10T02:32:01.005";
+            }
+        });
+        String[] ids = { "month", "week", "local" };
+        String[] values = { "2027-09", "2026-W53", "2024-03-10T02:32:01.005" };
+        // 각 필드의 데이터 형식에 맞는 선택을 받아 DOM 값과 change에 반영한다.
+        for (int i = 0; i < ids.length; i++) {
+            f.focus(ids[i]);
+            key(f, "F4");
+            Check.equal(values[i], ((HtmlInputElement) f.el(ids[i])).getValue(), "chooser applies " + ids[i]);
+            Check.equal(1, f.count("change:" + ids[i]), "one change for " + ids[i]);
+        }
+        f.focus("send");
+        key(f, "Enter");
+        Check.equal(1, f.submissions.size(), "the form submits");
+        Check.equal("http://example.test/receive?month=2027-09&week=2026-W53&local=2024-03-10T02%3A32%3A01.005",
+                f.submissions.get(0).getUrl(), "the form submits each canonical temporal value");
+    }
+
     /** Clicks a coordinate through the same page input path the Swing component uses.
      * Swing 컴포넌트가 쓰는 페이지 입력 경로로 좌표를 누른다.
      * @param f the fixture / 고정 설정

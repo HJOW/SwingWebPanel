@@ -87,7 +87,7 @@ public final class ControlDisplay {
      * @param kind the input type / 입력 타입
      * @return true for a supported temporal input / 선택기를 지원하는 날짜·시간 입력이면 true */
     public static boolean hasTemporalChooser(String kind) {
-        return "date".equals(kind) || "time".equals(kind);
+        return "date".equals(kind) || "time".equals(kind) || "month".equals(kind) || "week".equals(kind) || "datetime-local".equals(kind);
     }
 
     /**
