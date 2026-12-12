@@ -289,7 +289,7 @@ WEB-12의 문서 문자열 컴파일 정책은 [CSP Level 3 §4.4 및 §6.1.10 (
 
 HTML-03의 meta CSP는 [HTML pragma](https://html.spec.whatwg.org/multipage/semantics.html#attr-meta-http-equiv-content-security-policy)(2026-12-12 조회)와 [CSP Level 3 §3.3](https://www.w3.org/TR/2026/WD-CSP3-20260505/#meta-element)을 기준으로 처리한다. HTML head 삽입과 누적, 이전 설정의 보존, 하위 리소스의 시작 시점 정책, 로컬 프레임·팝업·blob 탐색 및 HTTP 원문을 다시 읽는 이력을 Java 6에서 확인했다(`MetaCspIntegrationTest`, `PopupWindowsTest`, P35-26).
 
-WEB-12의 일반 및 모듈 워커 진입은 생성자가 요청을 제출할 때의 `worker-src`를 사용한다. 모듈 의존성과 일반 워커의 `importScripts()`는 HTTP 워커의 응답 정책 또는 blob 워커가 상속한 생성자의 정책을 사용한다(`WorkerErrorTest`, P35-27-c3, P35-28-a). 워커의 문자열 실행, 연결 요청과 위반 전달은 P35-28에서 추적한다.
+WEB-12의 일반 및 모듈 워커 진입은 생성자가 요청을 제출할 때의 `worker-src`를 사용한다. 모듈 의존성과 일반 워커의 `importScripts()`는 HTTP 워커의 응답 정책 또는 blob 워커가 상속한 생성자의 정책을 사용한다(`WorkerErrorTest`, P35-27-c3, P35-28-a). 워커의 eval·Function·문자열 타이머와 Fetch·XHR·EventSource도 같은 워커 정책을 적용한다(`WorkerCspTest`, P35-28-b). 워커 문맥의 위반 전달은 P35-28-c에서 추적한다.
 
 ## 6. CSS 모듈 (CSS) — 기준 CSS Snapshot 2026 (W3C Group Note, 2026-06-22) (P00-05)
 

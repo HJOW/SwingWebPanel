@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-28-b2 워커 연결의 CSP (2026-12-12) ===
+현재 작업 번호: P35-28-b 완료.
+완료한 내용: Fetch·XHR·EventSource의 제출에 워커 CSP를 전달한다. HTTP 응답에 CSP가 없어도 생성 문서에서 상속하지 않으며 blob 워커는 생성자의 확보한 정책을 사용한다.
+변경 파일: WebRequest, PageWebRequests, WorkerWebHost, WorkerCspTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 mvn -B -o -pl browser -am test -Dtest.filter=Worker로 워커 회귀 64건 통과, 건너뜀 0건. Java 파일 4개 소스 규칙 위반 0건.
+미해결 사항: 워커 전역의 위반 이벤트 및 보고 연결.
+다음 작업 번호: P35-28-c1.
+
 === P35-28-b1 워커 문자열 컴파일 정책 (2026-12-12) ===
 현재 작업 번호: P35-28-b1 완료.
 완료한 내용: 워커 렐름의 eval과 Function 계열은 진입 응답 또는 blob 상속 CSP로 문자열을 검사한다. 문자열 타이머는 등록 전에 변환하고 거부 시 0을 반환한다.
@@ -4291,6 +4299,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-28-b2 워커 연결의 CSP
+
+- [CSP Level 3의 connect-src](https://www.w3.org/TR/2026/WD-CSP3-20260505/#directive-connect-src)에 따라 Fetch·XHR·EventSource에서 워커 정책을 검사한다. 강제 정책의 미전송 및 보고 전용·빈 HTTP 정책의 허용을 검증했다. 첫 실행의 쉼표 필터는 사례를 선택하지 않아 단일 `Worker` 필터로 재실행했다.
 
 ### 2026-12-12 · P35-28-b1 워커 문자열 컴파일 정책
 

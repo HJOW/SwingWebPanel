@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 
 /**
@@ -61,6 +62,13 @@ public final class WebRequest {
 
     /** Optional requesting worker's policy. / 선택적인 요청 워커의 정책. */
     private CrossOriginPolicy.Embedder embedderPolicy;
+
+    /** Whether a non-document client selected its own policy, including an empty policy. / 문서 외 클라이언트가 빈 정책을 포함한 자기 정책을 선택했는지 여부. */
+    private boolean usesClientPolicy;
+    /** The selected client policy, or null for an unrestricted client. / 선택한 클라이언트 정책. 제한이 없으면 null. */
+    private ContentSecurityPolicy clientPolicy;
+    /** The optional listener for the selected policy. / 선택한 정책의 위반 리스너. */
+    private ContentSecurityPolicy.ViolationListener clientPolicyListener;
 
     /** The normalized method. / 정규화한 메서드. */
     private String method = "GET";
@@ -165,6 +173,33 @@ public final class WebRequest {
      */
     public void setEmbedderPolicy(CrossOriginPolicy.Embedder policy) {
         embedderPolicy = policy;
+    }
+
+    /** Supplies independent CSP before submitting the request. / 요청 제출 전에 독립 CSP를 지정한다.
+     * @param policy selected client policy, or null to use no policy / 선택한 클라이언트 정책. 정책이 없으면 null
+     * @param listener client violation listener, or null / 클라이언트의 위반 리스너 또는 null */
+    public void setClientPolicy(ContentSecurityPolicy policy, ContentSecurityPolicy.ViolationListener listener) {
+        usesClientPolicy = true;
+        clientPolicy = policy;
+        clientPolicyListener = listener;
+    }
+
+    /** Checks whether the client supplied independent CSP. / 클라이언트가 독립 CSP를 지정했는지 확인한다.
+     * @return true to use the client policy / 클라이언트 정책을 쓰면 true */
+    public boolean usesClientPolicy() {
+        return usesClientPolicy;
+    }
+
+    /** Returns the client CSP. / 클라이언트 CSP를 반환한다.
+     * @return selected policy or null / 선택한 정책 또는 null */
+    public ContentSecurityPolicy getClientPolicy() {
+        return clientPolicy;
+    }
+
+    /** Returns the client CSP violation listener. / 클라이언트 CSP 위반 리스너를 반환한다.
+     * @return selected listener or null / 선택한 리스너 또는 null */
+    public ContentSecurityPolicy.ViolationListener getClientPolicyListener() {
+        return clientPolicyListener;
     }
 
     /**

@@ -233,10 +233,10 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
         /** The object URL entry accepted when the caller started the request. / 호출자가 요청을 시작할 때 받아들인 객체 URL 항목. */
         private final BlobUrlStore.Entry blob;
 
-        /** The document's policy captured before dispatching to a worker. / 작업자에 전달하기 전에 확보한 문서 정책. */
+        /** The request client's policy captured before network dispatch. / 네트워크에 전달하기 전에 확보한 요청 클라이언트의 정책. */
         private final ContentSecurityPolicy policy;
 
-        /** The reporting listener captured with the document's policy. / 문서 정책과 함께 확보한 보고 리스너. */
+        /** The reporting listener captured with the client's policy. / 클라이언트 정책과 함께 확보한 보고 리스너. */
         private final ContentSecurityPolicy.ViolationListener violations;
 
         /** The answer that the stream listener refused or that failed the page rules (set on the request thread). / 스트림의 받는 쪽이 거부했거나 페이지 규칙에 어긋난 응답(요청 스레드에서 정한다). */
@@ -259,8 +259,14 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             this.callback = callback;
             this.stream = stream;
             blob = "blob".equals(UrlUtil.getScheme(request.getUrl())) ? blobUrls.resolve(request.getUrl()) : null;
-            policy = presentation == null ? context.contentSecurityPolicy : presentation.contentSecurityPolicy();
-            violations = policy == null || presentation == null ? null : presentation.cspViolationListener();
+            // 응답에 CSP가 없는 워커 역시 생성 문서와 독립된 정책을 사용한다.
+            if (request.usesClientPolicy()) {
+                policy = request.getClientPolicy();
+                violations = request.getClientPolicyListener();
+            } else {
+                policy = presentation == null ? context.contentSecurityPolicy : presentation.contentSecurityPolicy();
+                violations = policy == null || presentation == null ? null : presentation.cspViolationListener();
+            }
         }
 
         /**
