@@ -140,6 +140,7 @@ setPage(url) ─▶ NavigationController(요청 번호 N) ─▶ net.ResourceFet
 | `mvn -pl engine test` | 엔진 제품과 엔진 시험만 클래스패스에 두고 실행한다. |
 | `mvn -pl tls13 -am "-Dtest.filter=tls13" verify` | TLS 모듈(`tls13`, P32)의 시험을 JDK 6 으로 실행하고 `tls13/target/swingwebpanel-tls13.jar` 를 만든다. 모듈은 JRE 만 참조한다(`ModuleBoundaryTest`). 설계는 `docs/progress/tls13.md`. |
 | `mvn -pl desktopapp -am verify` / `desktopapp/run.sh` / `desktopapp/run.bat` | 브라우저 앱의 시험을 JDK 6 으로 실행하고, 실행 JAR 을 JDK 6 의 `java -jar ... --smoke` 로 실제 실행해 본다. 스크립트는 빌드한 뒤 앱을 시작한다. 앱은 제품 JAR 에 들어가지 않고 SwingWebPanel 의 공개 API 만 쓴다(`AppBoundaryTest`). 설계는 `docs/progress/desktopapp.md`. |
+| `desktopapp/dist.sh` / `desktopapp/dist.bat` | JDK 6 검증과 함께 실행 JAR를 조립하고 `desktopapp/target/dist/`에 Windows ZIP 및 Linux tar.gz를 만든다. 두 배포판에 TLS·선택 비디오 모듈과 PATH·JAVA_HOME 런처를 넣는다. [배포판 구성](progress/dist.md) |
 | `javadoc.sh` / `javadoc.bat` | JDK 6의 `javadoc`으로 `engine`, `tls13`, `browser`, `examples`, `desktopapp`의 `src/main/java`를 각각 `docs/javadoc/<모듈>/`에 문서화한다. 의존 모듈의 소스 경로를 전달해 Maven 빌드 없이 타입을 해석한다. |
 | `tools/<도구>/build.*`, `run.*` | 각 도구의 빌드/실행 |
 

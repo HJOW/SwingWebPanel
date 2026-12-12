@@ -109,6 +109,8 @@ Maven 없이 실행하는 애플리케이션은 **`browser/target/swingwebpanel.
 
 예제는 `examples/target/`에 별도로 빌드됩니다. SwingWebPanel 로 만든 웹 브라우저 앱(탭, 북마크, 설정, 찾기, 인쇄 등)은 `desktopapp/target/swingwebpanel-desktopapp.jar`로 빌드되며 `java -jar`로 실행합니다([desktopapp/README.md](desktopapp/README.md)). Maven 플러그인은 빌드에만 쓰이며 제품에 외부 런타임 라이브러리가 추가되지 않습니다.
 
+`desktopapp/dist.sh` 또는 `desktopapp\dist.bat`로 Windows ZIP과 Linux tar.gz를 `desktopapp/target/dist/`에 생성합니다. 압축을 풀고 내장 런처를 실행하면 PATH, `JAVA_HOME` 순서로 Java를 찾습니다. [데스크톱 배포판](desktopapp/README.md#zip-및-targz-배포판)
+
 ### Maven Central 배포
 
 저장소 루트에서 다음 명령을 실행하면 `release` 프로필로 소스·Javadoc JAR를 만들고 GPG 서명 후 Central에 게시합니다.

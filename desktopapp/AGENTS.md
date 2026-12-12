@@ -25,6 +25,7 @@ SwingWebPanel 로 만든 Swing 웹 브라우저 응용 프로그램이다(저장
 | --- | --- |
 | `pom.xml` | 모듈 POM. 부모의 JDK 6 컴파일 설정을 쓴다. `package` 에서 실행 JAR 을 만들고 `verify` 에서 JDK 6 으로 `--smoke` 실행 |
 | `src/assembly/app.xml` | 앱, 브라우저·JavaScript·TLS 모듈을 합친 실행 JAR. `desktop-video` 프로필에서는 선택 비디오 모듈도 포함한다 |
+| `src/assembly/dist.xml`, `src/dist/` | 두 배포 압축 파일의 공통 구성, 런처와 사용 안내. `dist.bat`·`dist.sh`는 `desktop-dist,desktop-video` 프로필로 두 배포판을 생성한다. [검증 기록](../docs/progress/dist.md) |
 | `src/main/java/.../desktopapp/Main.java` | 진입점. `[주소]` 또는 `--smoke` |
 | `src/main/java/.../desktopapp/BrowserApp.java` | 프로세스 전체 상태(설정, 열린 창, 마지막 창이 닫힐 때의 종료) |
 | `src/main/java/.../desktopapp/DesktopTls.java` | Java 6·7에서 선택 TLS 모듈을 활성화한다. 탭과 팝업 생성 경로가 사용한다. |
@@ -55,6 +56,7 @@ SwingWebPanel 로 만든 Swing 웹 브라우저 응용 프로그램이다(저장
 | 실행 JAR 과 smoke 실행 | `mvn -B -o -pl desktopapp -am verify` (앞 모듈의 시험도 실행된다. 건너뛰려면 `-DskipTests` 는 smoke 도 건너뛴다) |
 | 시험 없이 실행 JAR 만 | `mvn -B -o -pl desktopapp -am -Dmaven.test.skip=true package` |
 | 선택 비디오 JAR과 Java 6 점검 | `mvn -B -o -Pdesktop-video -pl desktopapp -am "-Dtest.filter=desktopapp" verify` |
+| 데스크톱 배포판 | `desktopapp/dist.sh` 또는 `desktopapp\dist.bat`. 버전이 붙은 Windows zip과 Linux tar.gz를 `desktopapp/target/dist/`에 만든다 |
 | 실행 | `desktopapp/run.sh [주소]`, 또는 `java -jar desktopapp/target/swingwebpanel-desktopapp.jar [주소]` |
 
 - 산출물: `desktopapp/target/swingwebpanel-desktopapp.jar`(실행 JAR), `desktopapp/target/swingwebpanel-desktopapp-<판>.jar`(앱 클래스만).

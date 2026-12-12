@@ -95,6 +95,8 @@ Open `index.html` in `docs/javadoc/engine/`, `docs/javadoc/tls13/`, `docs/javado
 
 When you use Maven, the browser artifact brings in the engine. For manual setup, `browser/target/swingwebpanel.jar` contains both. Examples are built separately under `examples/target/`. A web browser application built on SwingWebPanel (tabs, bookmarks, settings, find, printing and more) is built as `desktopapp/target/swingwebpanel-desktopapp.jar` and started with `java -jar`; see [desktopapp/README.md](desktopapp/README.md).
 
+Run `desktopapp/dist.sh` or `desktopapp\dist.bat` to build the Windows ZIP and Linux tar.gz in `desktopapp/target/dist/`. Extract the archive and start it with the included launcher. The launcher searches PATH first and then `JAVA_HOME`. [Desktop app distribution](desktopapp/README.md#zip-및-targz-배포판)
+
 ### Publishing to Maven Central
 
 The `release` profile builds source and Javadoc JARs, signs the artifacts with GPG and deploys them to Central.

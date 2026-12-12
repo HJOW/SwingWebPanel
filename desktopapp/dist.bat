@@ -1,0 +1,6 @@
+@echo off
+setlocal DisableDelayedExpansion
+rem Verify the desktop application and build both distribution archives.
+cd /d "%~dp0.." || exit /b 1
+call mvn -B -Pdesktop-dist,desktop-video -pl desktopapp -am verify %*
+exit /b %ERRORLEVEL%

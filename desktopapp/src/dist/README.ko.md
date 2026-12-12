@@ -1,0 +1,13 @@
+# SwingWebPanel Browser
+
+압축을 푼 폴더에서 Java 6 이상으로 실행합니다.
+
+- Windows 명령 프롬프트에서 `swingwebpanel.bat`
+- Linux 터미널에서 `./swingwebpanel.sh`
+
+명령 뒤에 시작 주소를 붙일 수 있습니다. 런처는 PATH의 Java를 먼저 사용합니다.
+PATH에서 Java를 찾지 못하면 Java 설치 디렉터리를 `JAVA_HOME`으로 설정하세요.
+
+Java 6과 7에서는 내장 TLS 모듈을 사용합니다. **도구 → 설정 → 콘텐츠 → 비디오 재생 사용**을 켜면 VP8, VP9, AV1 WebM 영상을 재생할 수 있습니다.
+
+프로젝트 라이선스는 `LICENSE`에 있고 포함된 자료의 고지는 `licenses/`에 있습니다.

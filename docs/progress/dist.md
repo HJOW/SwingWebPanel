@@ -11,3 +11,12 @@
 ## 검증 기준
 
 두 형식의 경로, 고지, 실행 JAR의 바이트, 런처의 인코딩과 줄 끝, tar의 실행 모드를 확인한다. Windows cmd와 POSIX 셸에서 PATH·JAVA_HOME·Java 미설치, 공백과 한글이 섞인 경로, 인수 및 종료 코드 전달을 검증하고 압축을 푼 JAR의 `--smoke`를 Java 6과 이후 JRE에서 실행한다.
+
+WebP 애니메이션 합성 고지에 포함한 라이선스 원문은 2026-12-13에 `tools/webfetch`를 JRE 25에서 실행해 받았다. [libwebp v1.6.0 COPYING](https://raw.githubusercontent.com/webmproject/libwebp/v1.6.0/COPYING)
+
+## 2026-12-13 검증 결과
+
+- Windows 명령 프롬프트에서 `desktopapp\dist.bat -o "-Dtest.filter=desktopapp"`로 ZIP과 tar.gz를 생성했다. POSIX 쪽은 Git for Windows에서 `desktopapp/dist.sh -o`로 전체 빌드했다. JRE 6u45 회귀 5,648건 통과, 실패 0건, 건너뜀 40건이다. 건너뛴 사례는 독립 서버·선택 모듈·외부 시험 벡터의 설정 조건에 해당한다. 로그는 `build/p56-dist-windows.log`, `build/p56-dist-posix.log`에 있다.
+- 두 압축 파일의 항목 10개와 압축을 푼 파일의 SHA-256 일치, 실제 비디오 JAR와의 일치, tar의 0755와 사용자·그룹 ID 0을 확인했다. `tools/sourcecheck`는 압축 해제한 양쪽의 bat·sh·한국어 안내 3파일씩에서 인코딩 위반 0건을 보고했다.
+- 공백·한글이 든 위치에서 두 런처의 PATH(Zulu 25)과 `JAVA_HOME`(JRE 6u45)으로 `--smoke`가 통과했다. Java가 없을 때 두 런처의 안내와 종료 1, 공백·앰퍼샌드를 포함한 두 인수와 Java 종료 코드 37 전달을 각각 확인했다.
+- 호스트 WSL은 `HCS/ERROR_NO_SYSTEM_RESOURCES`로 시작하지 못했다. sh 검증은 Git for Windows의 bash와 dash에서 수행했다. Linux 커널과 Linux JRE 실행은 확인하지 못했다.

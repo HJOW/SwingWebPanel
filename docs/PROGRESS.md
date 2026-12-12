@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P56-03 데스크톱 배포판 생성과 검증 (2026-12-13) ===
+현재 작업 번호: P56-03 및 P56 완료.
+완료한 내용: Maven 프로필과 생성 스크립트가 Windows ZIP·Linux tar.gz를 만들고 실행 JAR·두 런처·고지를 넣는다.
+변경 파일: desktopapp/dist.bat·dist.sh·pom.xml·src/assembly/dist.xml·src/dist, 배포 안내와 AGENTS.md·기능 표.
+검증 결과: cmd와 Git for Windows POSIX 셸에서 두 압축 형식 생성, tar 0755·UID/GID 0, 패키지의 동일 바이트, Java 6u45·25의 런처 smoke, 인수·종료 코드·미설치 안내 확인. 전체 JRE 6u45 회귀 5,648건 통과·실패 0건·건너뜀 40건(build/p56-dist-posix.log).
+미해결 사항: WSL이 HCS/ERROR_NO_SYSTEM_RESOURCES로 시작하지 않아 대체 POSIX 셸에서 검증했다. Linux JRE 실행은 확인하지 못했다.
+다음 작업 번호: P57-03.
+
 === P57-02-c 소스 보기 공개 명령과 창 수명 (2026-12-13) ===
 현재 작업 번호: P57-02 및 P57-02-c 완료.
 완료한 내용: SwingWebPanel.showSource()가 호출 시점 원문을 EDT에 전달한다. 보호 팩터리를 호출해 소유 창을 열고 재호출과 패널 폐기에서 닫는다.
@@ -5931,6 +5939,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P56-03 데스크톱 배포판
+
+두 압축 파일, JRE 6u45·25에서의 런처 실행, tar의 0755와 인코딩을 검증했다. 전체 Maven 결과와 WSL 제약은 [배포판 검증 기록](progress/dist.md)에 있다.
 
 ### 2026-12-13 · P57-02-c 원문 보기 공개 메서드
 

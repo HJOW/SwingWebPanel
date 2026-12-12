@@ -48,6 +48,7 @@
             <goals><goal>single</goal></goals>
             <configuration>
               <descriptors><descriptor>src/assembly/app.xml</descriptor></descriptors>
+              <outputDirectory>${project.build.directory}</outputDirectory>
               <finalName>${swp.desktopapp.name}</finalName>
               <appendAssemblyId>false</appendAssemblyId>
               <attach>false</attach>
@@ -101,6 +102,68 @@
     </plugins>
   </build>
   <profiles>
+    <profile>
+      <id>desktop-dist</id>
+      <build>
+        <plugins>
+          <plugin>
+            <artifactId>maven-antrun-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>prepare-dist-launcher</id>
+                <phase>prepare-package</phase>
+                <goals><goal>run</goal></goals>
+                <configuration>
+                  <target>
+                    <!-- 운영 체제와 Git 체크아웃 설정에 관계없이 CP949 바이트와 CRLF를 보존한다. -->
+                    <mkdir dir="${project.build.directory}/dist-launchers"/>
+                    <fixcrlf srcdir="${project.basedir}/src/dist" includes="swingwebpanel.bat"
+                             destdir="${project.build.directory}/dist-launchers"
+                             encoding="MS949" outputencoding="MS949" eol="crlf" eof="remove"/>
+                  </target>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <artifactId>maven-assembly-plugin</artifactId>
+            <configuration>
+              <outputDirectory>${project.build.directory}/dist</outputDirectory>
+            </configuration>
+            <executions>
+              <execution>
+                <id>dist-windows</id>
+                <phase>verify</phase>
+                <goals><goal>single</goal></goals>
+                <configuration>
+                  <descriptors><descriptor>src/assembly/dist.xml</descriptor></descriptors>
+                  <formats><format>zip</format></formats>
+                  <finalName>${project.artifactId}-${project.version}-windows</finalName>
+                  <appendAssemblyId>false</appendAssemblyId>
+                  <attach>false</attach>
+                </configuration>
+              </execution>
+              <execution>
+                <id>dist-linux</id>
+                <phase>verify</phase>
+                <goals><goal>single</goal></goals>
+                <configuration>
+                  <descriptors><descriptor>src/assembly/dist.xml</descriptor></descriptors>
+                  <formats><format>tar.gz</format></formats>
+                  <finalName>${project.artifactId}-${project.version}-linux</finalName>
+                  <overrideUid>0</overrideUid>
+                  <overrideGid>0</overrideGid>
+                  <overrideUserName>root</overrideUserName>
+                  <overrideGroupName>root</overrideGroupName>
+                  <appendAssemblyId>false</appendAssemblyId>
+                  <attach>false</attach>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
     <profile>
       <id>desktop-video</id>
       <properties>

@@ -2267,7 +2267,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - `swingwebpanel.bat`(MSWIN949, CRLF): 스크립트 위치(`%~dp0`)를 기준으로 JAR를 찾는다. PATH의 `java`, `%JAVA_HOME%\bin\java.exe` 순서로 시도하고, 모두 없으면 한국어·영어 안내(설치 방법, `JAVA_HOME` 설정)를 출력하고 종료 코드 1로 끝낸다. 인수(`%*`)를 전달하고 Java의 종료 코드를 돌려준다. `java`와 `javaw` 중 무엇으로 실행할지(콘솔 창 유지 여부)를 정해 기록한다.
   - `swingwebpanel.sh`(UTF-8, LF, POSIX sh): `command -v java`, 실행 가능한 `$JAVA_HOME/bin/java` 순서로 찾고, 없으면 안내를 표준 오류에 출력하고 `exit 1`한다. `$0` 기준 경로, 공백이 있는 경로, `exec`, `"$@"` 전달을 처리한다.
   - 콘솔의 코드 페이지가 다르면 한국어 안내가 깨질 수 있으므로 영어를 함께 쓴다.
-- [ ] P56-03. 검증하고 문서화한 뒤 P56을 완료 처리한다.
+- [x] P56-03. 두 압축 파일과 런처를 검증하고 사용 문서를 갱신했다. WSL을 시작할 수 없어 Git for Windows의 POSIX 셸에서 sh를 검증했으며 환경 차이를 기록했다.
   - 배포판: 항목 목록, tar 헤더의 파일 모드, 줄 끝, bat의 MSWIN949·sh의 UTF-8 인코딩(`tools/sourcecheck`), 압축을 푼 실행 JAR의 `--smoke`를 확인한다.
   - 실행 시나리오: PATH에 Java가 있는 경우, PATH에 없고 `JAVA_HOME`만 있는 경우, 둘 다 없는 경우(안내와 종료 코드), 공백·한글이 들어간 설치 경로, 인수 전달을 확인한다. bat는 Windows `cmd`에서, sh는 실제 Linux(또는 WSL)에서 확인한다. Linux 환경이 없으면 대체 환경과 그 한계를 기록한다. 외부 프로세스 실행은 시험 코드에만 둔다.
   - JRE 6u45와 더 새 JRE로 실행한다.
