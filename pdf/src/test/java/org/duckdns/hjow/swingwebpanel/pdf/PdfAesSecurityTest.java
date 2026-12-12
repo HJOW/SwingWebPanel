@@ -1,6 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies AES-256 R5 and R6 against independently calculated encryption fixtures. / 독립 계산한 암호화 시험 문서로 AES-256 R5와 R6를 검증한다. */
@@ -44,6 +47,46 @@ public final class PdfAesSecurityTest {
     public void testRejectsModifiedPermissions() throws Exception {
         reject(document(5, -8), null, PdfException.Kind.INVALID_FORMAT, "Perms");
         reject(document(6, -8), "gold-owner".toCharArray(), PdfException.Kind.INVALID_FORMAT, "Perms");
+    }
+
+    /** Checks retry and file release after an incorrect password or cancelled open. / 암호가 틀렸거나 열기가 중단된 뒤 재시도와 파일 해제를 확인한다.
+     * @throws Exception on failure / 실패 시
+     */
+    public void testPasswordFailureAndCancellationReleaseFile() throws Exception {
+        File source = File.createTempFile("swingwebpanel-locked-pdf-", ".pdf");
+        try {
+            FileOutputStream output = new FileOutputStream(source);
+            try {
+                output.write(document(6, -4));
+            } finally {
+                output.close();
+            }
+            try {
+                PdfFile opened = PdfFile.open(source, "incorrect".toCharArray());
+                opened.close();
+                Check.fail("incorrect on-disk password accepted");
+            } catch (PdfException e) {
+                Check.equal(PdfException.Kind.PASSWORD_REQUIRED, e.getKind(), "wrong password checks before opening a document");
+            }
+            Thread.currentThread().interrupt();
+            try {
+                PdfFile cancelled = PdfFile.open(source, "gold-owner".toCharArray());
+                cancelled.close();
+                Check.fail("cancelled encrypted document open succeeded");
+            } catch (InterruptedIOException e) {
+                Check.isTrue(Thread.currentThread().isInterrupted(), "interrupt is retained");
+            } finally {
+                Thread.interrupted();
+            }
+            PdfFile retry = PdfFile.open(source, "gold-owner".toCharArray());
+            try {
+                Check.equal(1, new PdfCatalog(retry).pages().size(), "retry succeeds after both failures");
+            } finally {
+                retry.close();
+            }
+        } finally {
+            Check.isTrue(source.delete(), "failed and successful opens released the file");
+        }
     }
 
     /** Opens an encrypted document with the reference stream and title. / 기준 스트림과 제목을 담은 암호화 문서를 연다.
