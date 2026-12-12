@@ -68,3 +68,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 `RtcSignalingTasks`는 문서 스케줄러와 렐름의 프라미스 구현을 사용한다. 상태를 바꾼 문서 작업에서 `signalingstatechange`를 전달한다. 원격 제안 때문에 암시적 롤백이 필요하면 안정 상태 이벤트와 새 원격 제안을 서로 다른 문서 작업에서 확정한다. 설명 오류를 거부한 뒤 뒤따르는 작업을 계속 처리한다. 이벤트 도중 닫히거나 문서가 폐기되면 남은 설명을 전달하지 않는다. 공개 피어 인터페이스와 `RTCError` 프로토타입 연결은 P55-03-a4에서 처리한다. [WebRTC 1.0 §4.4.1.2–4.4.1.4](https://www.w3.org/TR/2025/REC-webrtc-20250313/#chain)
 
 실제 페이지 스크립트 렐름과 수동 문서 시계의 집중 시험 4건이 Java 6u45에서 통과했다. 이벤트와 프라미스 반응 순서, 충돌하는 제안, 이벤트 내부 닫힘, 문서 폐기 후 작업 억제를 검사했다.
+
+## P55-03-a3-a 데이터 채널 전송 매개변수
+
+`RtcDataSdp`는 독립적으로 협상할 수 있는 UDP/DTLS/SCTP 데이터 채널 섹션의 위치, MID, ICE 인증 정보, DTLS 역할·SHA-256 지문, SCTP 포트와 수신 한도를 읽는다. 전송 속성은 세션 위치에서 상속하며 미디어의 값이 우선한다. 값이 있는 `tls-id`를 검증하고 상호 운용을 위해 생략도 허용한다. SCTP의 수신 한도는 생략 시 65,536바이트이며 0은 SDP에 따른 제한이 없음을 뜻한다. Java 6 집중 시험 4건에서 상속·양쪽 역할·범위 오류·거부 섹션·지문 복사를 확인했다. BUNDLE 전용이거나 TCP인 데이터 섹션은 현재 UDP 단독 전송의 후보에 포함되지 않는다. [JSEP RFC 9429 §5.8](https://www.rfc-editor.org/rfc/rfc9429#section-5.8), [ICE SDP RFC 8839 §5.4](https://www.rfc-editor.org/rfc/rfc8839#section-5.4), [SCTP SDP RFC 8841 §5–6](https://www.rfc-editor.org/rfc/rfc8841#section-5), [DTLS SDP RFC 8842 §5](https://www.rfc-editor.org/rfc/rfc8842#section-5) (2026-12-12 조회)
