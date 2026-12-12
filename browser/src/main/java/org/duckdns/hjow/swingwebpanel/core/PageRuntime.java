@@ -26,6 +26,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.CorsImageRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.ImageRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.ModuleScriptSource;
+import org.duckdns.hjow.swingwebpanel.js.host.ModuleFetchOptions;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 import org.duckdns.hjow.swingwebpanel.js.host.ScriptSource;
@@ -59,7 +60,7 @@ import org.duckdns.hjow.swingwebpanel.storage.SessionStorage;
  * <p>페이지별 스크립트 호스트. 파싱 중에는 로더가 소유하고 확정 뒤에는 문서 큐에서 작업한다. 취소는 기다리지 않고 영구 적용되며
  * JavaScript를 다시 켜도 새 페이지가 필요하다. 이동 요청·이력 스냅샷을 보관하지 않고 해제 작업자만 실행 중인 스크립트 잠금을 기다린다.
  */
-final class PageRuntime extends HostEnvironment implements ModuleScriptSource.WithEntryIntegrity, ScriptSource.WithElementMetadata, CancelToken.Hook {
+final class PageRuntime extends HostEnvironment implements ModuleScriptSource.WithFetchOptions, ScriptSource.WithElementMetadata, CancelToken.Hook {
     /** Owning component state. / 소유 컴포넌트 상태. */
     private final BrowserSession session;
     /** Component view with document-queue query hooks. / 문서 큐 조회 훅이 있는 컴포넌트 뷰. */
@@ -1660,6 +1661,16 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      */
     public ScriptText fetchModule(ModuleRequest module, Credentials credentials, boolean workerEntry) throws IOException {
         return fetchModule(module, credentials, workerEntry, "", null, false, currentScriptPolicy());
+    }
+
+    /** Uses preparation settings supplied by the owner of a document module. / 문서 모듈의 소유자가 확보한 준비 설정을 사용한다.
+     * @param module resolved module request / 해석한 모듈 요청
+     * @param options module fetch settings / 모듈 가져오기 설정
+     * @param integrity entry integrity metadata or null / 진입 무결성 메타데이터 또는 null
+     * @return verified source and final URL / 검증한 원문과 최종 URL
+     * @throws IOException if fetching or validation fails / 가져오기나 검증에 실패하면 */
+    public ScriptText fetchModule(ModuleRequest module, ModuleFetchOptions options, String integrity) throws IOException {
+        return fetchModule(module, options.getCredentials(), false, integrity, options.getNonce(), options.isParserInserted(), options.getPolicy());
     }
 
     /** Fetches a module and checks the document entry's integrity when present. / 모듈을 가져오고 문서 진입 무결성이 지정되면 확인한다.

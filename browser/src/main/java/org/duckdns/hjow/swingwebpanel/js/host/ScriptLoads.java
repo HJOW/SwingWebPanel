@@ -7,6 +7,7 @@ import java.util.LinkedList;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
+import org.duckdns.hjow.swingwebpanel.js.ModuleRequest;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 
 /**
@@ -67,12 +68,8 @@ final class ScriptLoads {
          */
         boolean module;
 
-        /**
-         * True if a module is fetched with cookies for every origin (<code>crossorigin="use-credentials"</code>).
-         * <p>
-         * 모듈을 모든 오리진에 쿠키를 보내며 가져오면(<code>crossorigin="use-credentials"</code>) true.
-         */
-        boolean credentials;
+        /** Settings of a prepared module or null for other loads. / 준비한 모듈의 설정. 다른 로드는 null. */
+        ModuleFetchOptions moduleOptions;
 
         /**
          * The loads of other script elements that asked for the same module while this one was in flight; they get this load's result.
@@ -178,12 +175,14 @@ final class ScriptLoads {
             final String integrity, final String nonce, final boolean parserInserted) {
         final Load load = new Load(url, tag, queued);
         load.module = module;
-        boolean credentials = "use-credentials".equals(cors);
-        load.credentials = credentials;
+        final boolean credentials = "use-credentials".equals(cors);
         final SubresourceIntegrity required = SubresourceIntegrity.parse(integrity);
         final ScriptSource.WithElementMetadata elementSource = source instanceof ScriptSource.WithElementMetadata
                 ? (ScriptSource.WithElementMetadata) source : null;
         final ContentSecurityPolicy policy = elementSource == null ? null : elementSource.currentScriptPolicy();
+        final ModuleFetchOptions options = module ? new ModuleFetchOptions(credentials ? ModuleScriptSource.Credentials.INCLUDE
+                : ModuleScriptSource.Credentials.SAME_ORIGIN, nonce, parserInserted, policy) : null;
+        load.moduleOptions = options;
         if (source == null) {
             complete(load, null, new IOException("scripts cannot be loaded"));
             return load;
@@ -251,19 +250,21 @@ final class ScriptLoads {
                         return;
                     }
                     // 마크업 공급자가 있으면 무결성과 CSP 조건을 함께 전달한다.
-                    if (elementSource != null) {
+                    if (options != null && source instanceof ModuleScriptSource.WithFetchOptions) {
+                        complete(load, ((ModuleScriptSource.WithFetchOptions) source).fetchModule(new ModuleRequest(load.url), options, integrity), null);
+                    } else if (elementSource != null) {
                         complete(load, elementSource.fetchElementScript(load.url, load.module, cors, integrity, nonce, parserInserted, policy), null);
                     } else if (required.hasMetadata()) {
                         if (load.module && source instanceof ModuleScriptSource.WithEntryIntegrity) {
                             complete(load, ((ModuleScriptSource.WithEntryIntegrity) source)
-                                    .fetchEntryWithIntegrity(load.url, load.credentials, integrity), null);
+                                    .fetchEntryWithIntegrity(load.url, credentials, integrity), null);
                         } else if (!load.module && source instanceof ScriptSource.WithIntegrity) {
                             complete(load, ((ScriptSource.WithIntegrity) source).fetchClassicWithIntegrity(load.url, cors, integrity), null);
                         } else {
                             complete(load, null, new IOException("script source does not verify integrity"));
                         }
                     } else if (load.module && source instanceof ModuleScriptSource) {
-                        complete(load, ((ModuleScriptSource) source).fetchModule(load.url, load.credentials), null);
+                        complete(load, ((ModuleScriptSource) source).fetchModule(load.url, credentials), null);
                     } else if (!load.module && cors != null && source instanceof ScriptSource.WithCors) {
                         complete(load, ((ScriptSource.WithCors) source).fetchScriptWithCors(load.url, cors), null);
                     } else {

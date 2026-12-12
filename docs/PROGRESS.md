@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-27-a 문서 모듈의 처음 가져오기 설정 (2026-12-12) ===
+현재 작업 번호: P35-27-a 완료. P35-26-d 전체 검증 실행 중.
+완료한 내용: 외부·인라인 모듈을 준비할 때 자격 증명, nonce, 파서 삽입 및 정책을 보관한다. 외부 진입은 명시적 설정으로 가져오고 지연 실행은 수정 전 자격 증명을 사용한다.
+변경 파일: ModuleFetchOptions, ModuleScriptSource, ScriptLoads, PageScripts, PageRuntime, ModuleScriptHttpTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 Maven 모듈 집중 17건, 스크립트·CSP·무결성·선행 요청·103 회귀 81건 통과. Java 파일 6개 규칙 위반 0건. 첫 시험은 루프백 서버를 시작한 뒤 포트를 읽도록 수정했다.
+미해결 사항: 정적 의존 요청에 참조 모듈의 설정과 응답 정책을 전달하고 동적 import에도 연결해야 한다.
+다음 작업 번호: P35-27-b1.
+
 === P35-26-c3 로컬 프레임·창·blob 탐색의 meta CSP (2026-12-12) ===
 현재 작업 번호: P35-26-c3 완료. P35-26 전체 검증 대기.
 완료한 내용: 프레임 탐색과 object에 확보한 출발 정책을 넘긴다. popup blank 및 blob 문서와 이력 원문 재파싱의 정책을 검증했다. HTTP로 탐색한 새 문서는 자체 응답 정책을 사용한다.
@@ -4195,6 +4203,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-27-a 모듈 진입 준비 설정
+
+- [HTML Living Standard의 script fetch options](https://html.spec.whatwg.org/multipage/webappapis.html#script-fetch-options)를 `tools/webfetch`로 조회했다. 조회일 2026-12-12, Last-Modified 2026-12-11 23:18:11 GMT, 실행 JRE Zulu 25. nonce·파서 삽입과 자격 증명이 진입과 의존에 적용되며 진입 무결성은 별도로 확인한다.
+- Java 6의 모듈 집중 17건 및 스크립트·CSP·무결성·선행·103 회귀 81건 통과. 루프백 교차 오리진으로 외부·인라인 모듈 요소를 지연 실행 전에 편집해도 하위 요청의 쿠키 모드가 유지되는 것을 확인했다. 다음은 P35-27-b1이다.
 
 ### 2026-12-12 · P35-26-c3 프레임·팝업·blob과 HTTP 이력
 

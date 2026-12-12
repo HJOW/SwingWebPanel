@@ -134,6 +134,9 @@ public final class PageScripts {
          */
         final boolean module;
 
+        /** Preparation settings of a deferred inline module. / 지연한 인라인 모듈의 준비 설정. */
+        ModuleFetchOptions inlineModuleOptions;
+
         /**
          * The fetch of an external script (started when the parser found it), or null for an inline script.
          * <p>
@@ -2016,9 +2019,11 @@ public final class PageScripts {
             return;
         }
         if (module) {
-            deferred.add(new Pending(script, null, text, true));
+            Pending pending = new Pending(script, null, text, true);
+            pending.inlineModuleOptions = inlineModuleOptions(script, true);
+            deferred.add(pending);
         } else {
-            execute(script, text, scriptName(script), false, control);
+            execute(script, text, scriptName(script), null, control);
         }
     }
 
@@ -2147,7 +2152,7 @@ public final class PageScripts {
                 moduleBases.put(p.url, fetched.getUrl());
                 moduleTexts.put(new ModuleRequest(p.url), fetched.getText());
             }
-            boolean ok = execute(p.element, fetched.getText(), p.url, p.module, control);
+            boolean ok = execute(p.element, fetched.getText(), p.url, p.load.moduleOptions, control);
             if (scripting()) {
                 // 모듈 그래프를 가져오거나 파싱하지 못했으면 load 가 아니라 error 이다. 평가 중의 오류는 보고만 하고 load 를 보낸다.
                 fireScriptEvent(p.element, ok ? "load" : "error");
@@ -2325,8 +2330,19 @@ public final class PageScripts {
         }
         flags.setAlreadyStarted(true);
         if (inlineScriptAllowed(script, text, false)) {
-            executeInline(script, text, module, null);
+            executeInline(script, text, module ? inlineModuleOptions(script, false) : null, null);
         }
+    }
+
+    /** Captures the inline module request settings before another script can modify the element or policy.
+     * 다른 스크립트가 요소나 정책을 바꾸기 전에 인라인 모듈의 요청 설정을 확보한다.
+     * @param script module script element / 모듈 script 요소
+     * @param parserInserted whether prepared by the parser / 파서가 준비했는지 여부
+     * @return captured module settings / 확보한 모듈 설정 */
+    private ModuleFetchOptions inlineModuleOptions(Element script, boolean parserInserted) {
+        ModuleScriptSource.Credentials credentials = "use-credentials".equals(OriginPolicy.corsSettings(script.getAttribute("crossorigin")))
+                ? ModuleScriptSource.Credentials.INCLUDE : ModuleScriptSource.Credentials.SAME_ORIGIN;
+        return new ModuleFetchOptions(credentials, ParserNodeData.cspNonce(script), parserInserted, document.getContentSecurityPolicy());
     }
 
     /** Checks inline script source before execution or module scheduling.
@@ -2349,17 +2365,17 @@ public final class PageScripts {
      *
      * @param script  the element / 요소
      * @param text    the script text / 스크립트 텍스트
-     * @param module  true for a module / 모듈이면 true
+     * @param options module settings or null for a classic script / 모듈 설정. 일반 스크립트이면 null
      * @param control the parser control or null / 파서 제어 또는 null
      * @return false if the module graph could not be loaded / 모듈 그래프를 불러올 수 없었으면 false
      */
-    private boolean executeInline(Element script, String text, boolean module, ParserControl control) {
-        if (!module) {
-            return execute(script, text, scriptName(script), false, control);
+    private boolean executeInline(Element script, String text, ModuleFetchOptions options, ParserControl control) {
+        if (options == null) {
+            return execute(script, text, scriptName(script), null, control);
         }
         String key = document.getUrl() + "#inline-module-" + (++inlineModules);
         moduleBases.put(key, document.getBaseUri());
-        boolean ok = execute(script, text, key, true, control);
+        boolean ok = execute(script, text, key, options, control);
         if (!ok && scripting()) {
             fireScriptEvent(script, "error");
         }
@@ -2390,13 +2406,14 @@ public final class PageScripts {
      * @param script  the element / 요소
      * @param code    the text / 텍스트
      * @param name    the name for messages (the URL for modules) / 메시지용 이름(모듈이면 URL)
-     * @param module  module flag / 모듈 여부
+     * @param options module settings or null for a classic script / 모듈 설정. 일반 스크립트이면 null
      * @param control the parser control or null / 파서 제어 또는 null
      * @return false if a module graph could not be fetched or parsed (nothing ran), true otherwise (also when the script threw) / 모듈 그래프를
      *         가져오거나 파싱하지 못해 아무것도 실행되지 않았으면 false, 그 밖에는(스크립트가 예외를 던져도) true
      */
-    private boolean execute(Element script, String code, String name, boolean module, ParserControl control) {
+    private boolean execute(Element script, String code, String name, ModuleFetchOptions options, ParserControl control) {
         boolean ok = true;
+        boolean module = options != null;
         String src = script.getAttribute("src");
         boolean external = src != null && src.trim().length() > 0;
         // 파서 생성 일반·defer 스크립트만 선행 CSS를 기다리며 네트워크 대기는 실행 시간 한도에 포함하지 않는다.
@@ -2422,7 +2439,7 @@ public final class PageScripts {
             try {
                 if (module) {
                     // 그래프를 먼저 가져와 파싱한 뒤 평가한다. 가져오기나 구문 오류는 error 이벤트이고 평가 중의 오류는 보고만 한다.
-                    moduleCredentials = "use-credentials".equals(OriginPolicy.corsSettings(script.getAttribute("crossorigin")));
+                    moduleCredentials = options.getCredentials() == ModuleScriptSource.Credentials.INCLUDE;
                     ModuleGraph graph = null;
                     try {
                         graph = realm.loadModule(name, code);
@@ -2647,7 +2664,7 @@ public final class PageScripts {
         if (p.url != null) {
             runFetched(p, control);
         } else {
-            executeInline(p.element, p.text, p.module, control);
+            executeInline(p.element, p.text, p.inlineModuleOptions, control);
         }
     }
 

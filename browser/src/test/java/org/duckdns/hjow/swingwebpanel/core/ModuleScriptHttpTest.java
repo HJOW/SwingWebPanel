@@ -25,6 +25,42 @@ public class ModuleScriptHttpTest {
     public ModuleScriptHttpTest() {
     }
 
+    /** Uses module credentials captured before parser-deferred elements are edited.
+     * 파서가 지연하는 모듈 요소를 편집하기 전에 확보한 자격 증명을 사용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testModuleCredentialsAreCapturedBeforeDeferredExecution() throws Exception {
+        TestHttpServer page = new TestHttpServer();
+        TestHttpServer other = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            page.start();
+            other.start();
+            String origin = page.url("");
+            other.routeFixed("/external-child", TestHttpServer.Response.ok("text/javascript", "export let value=2;")
+                    .header("Access-Control-Allow-Origin", origin).header("Access-Control-Allow-Credentials", "true"));
+            other.routeFixed("/inline-child", TestHttpServer.Response.ok("text/javascript", "export let value=3;")
+                    .header("Access-Control-Allow-Origin", origin).header("Access-Control-Allow-Credentials", "true"));
+            page.routeFixed("/entry", TestHttpServer.Response.ok("text/javascript",
+                    "import {value} from '" + other.url("/external-child") + "';sessionStorage.externalValue=value;"));
+            page.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><head>"
+                    + "<script id='ext' type='module' src='/entry' crossorigin='use-credentials'></script>"
+                    + "<script id='inl' type='module' crossorigin='use-credentials'>import {value} from '" + other.url("/inline-child")
+                    + "';sessionStorage.inlineValue=value;</script>"
+                    + "<script>document.getElementById('ext').setAttribute('crossorigin','anonymous');"
+                    + "document.getElementById('inl').setAttribute('crossorigin','anonymous');</script>")
+                    .header("Set-Cookie", "sid=prepared; Path=/"));
+            panel.setPage(page.url("/page"));
+            awaitValue(panel, "externalValue", "2");
+            awaitValue(panel, "inlineValue", "3");
+            Check.equal("sid=prepared", other.last("/external-child").header("Cookie"), "external module keeps its submitted credentials mode");
+            Check.equal("sid=prepared", other.last("/inline-child").header("Cookie"), "inline module keeps its preparation credentials mode");
+        } finally {
+            panel.dispose();
+            page.stop();
+            other.stop();
+        }
+    }
+
     /**
      * Creates the component on the EDT.
      * <p>
