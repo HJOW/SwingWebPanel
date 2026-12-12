@@ -83,6 +83,13 @@ public final class ControlDisplay {
                 || "time".equals(kind) || "datetime-local".equals(kind);
     }
 
+    /** Checks for an input that has a date or time picker. / 날짜 또는 시간 선택기를 가진 입력인지 확인한다.
+     * @param kind the input type / 입력 타입
+     * @return true for a supported temporal input / 선택기를 지원하는 날짜·시간 입력이면 true */
+    public static boolean hasTemporalChooser(String kind) {
+        return "date".equals(kind) || "time".equals(kind);
+    }
+
     /**
      * Tells whether an input type is shown as a push button (<code>button</code>, <code>submit</code>, <code>reset</code>).
      * <p>

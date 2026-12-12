@@ -395,6 +395,56 @@ public class FormPickerIntegrationTest {
         Check.equal("2.75", input.getValue(), "Alt+Down still offers the datalist");
     }
 
+    /** Verifies pointer and keyboard date/time selection, cancellation and form submission.
+     * 포인터와 키보드의 날짜·시간 선택, 취소 및 폼 제출을 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testDateAndTimeChooser() throws Exception {
+        final Fixture f = new Fixture();
+        f.open("<!doctype html><form action='http://example.test/receive'>"
+                + "<input id=day name=day type=date value=2024-02-01><input id=time name=time type=time step=any value=08:30>"
+                + "<input id=locked type=time readonly><input id=disabled type=date disabled><button id=send>Send</button></form>");
+        final String[] choice = { "2024-02-29" };
+        final String[] received = new String[2];
+        f.overlays.setTemporalChooser(new ControlOverlays.TemporalChooser() {
+            /** Records the request and returns the planned choice. / 요청을 기록하고 준비한 선택값을 돌려준다. */
+            public String choose(String type, String current) {
+                Check.isTrue(SwingUtilities.isEventDispatchThread(), "date chooser runs on the EDT");
+                received[0] = type;
+                received[1] = current;
+                return choice[0];
+            }
+        });
+        ControlSnapshot day = f.view.getRenderedPage().getControl(f.el("day"));
+        pageClick(f, (int) (day.getX() + day.getMainWidth() + 4), (int) (day.getY() + day.getHeight() / 2));
+        Check.equal("date", received[0], "date button requests a date");
+        Check.equal("2024-02-01", received[1], "the chooser receives the current date");
+        Check.equal("2024-02-29", ((HtmlInputElement) f.el("day")).getValue(), "the leap day is committed");
+        f.focus("day");
+        choice[0] = null;
+        key(f, "F4");
+        Check.equal(1, f.count("change:day"), "cancellation leaves the date and change count alone");
+        choice[0] = "2025-02-29";
+        key(f, "F4");
+        Check.equal("2024-02-29", ((HtmlInputElement) f.el("day")).getValue(), "a malformed choice is ignored");
+        f.focus("time");
+        choice[0] = "09:35:02.015";
+        key(f, "ArrowDown", InputEvent.ALT_DOWN_MASK);
+        Check.equal("time", received[0], "Alt+Down opens the time chooser");
+        Check.equal("08:30", received[1], "the chooser receives the current time");
+        Check.equal("09:35:02.015", ((HtmlInputElement) f.el("time")).getValue(), "seconds and milliseconds stay precise");
+        Check.equal(1, f.count("input:time"), "the choice fires input");
+        f.focus("locked");
+        key(f, "F4");
+        Check.equal("08:30", received[1], "read-only field does not open the chooser");
+        ControlSnapshot disabled = f.view.getRenderedPage().getControl(f.el("disabled"));
+        Check.near(disabled.getWidth(), disabled.getMainWidth(), 0.01, "no chooser button for a disabled field");
+        f.focus("send");
+        key(f, "Enter");
+        Check.equal(1, f.submissions.size(), "the form submits");
+        Check.equal("http://example.test/receive?day=2024-02-29&time=09%3A35%3A02.015", f.submissions.get(0).getUrl(),
+                "the form carries the canonical date and time");
+    }
+
     /** Clicks a coordinate through the same page input path the Swing component uses.
      * Swing 컴포넌트가 쓰는 페이지 입력 경로로 좌표를 누른다.
      * @param f the fixture / 고정 설정
@@ -472,6 +522,8 @@ public class FormPickerIntegrationTest {
             vk = KeyEvent.VK_HOME;
         } else if ("End".equals(key)) {
             vk = KeyEvent.VK_END;
+        } else if ("F4".equals(key)) {
+            vk = KeyEvent.VK_F4;
         } else if ("Enter".equals(key)) {
             vk = KeyEvent.VK_ENTER;
             ch = '\n';

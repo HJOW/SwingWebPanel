@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P40-02 날짜·시간 선택기 (2026-12-12) ===
+현재 작업 번호: P40-02 완료.
+완료한 내용: date·time에 Swing 선택기 단추와 F4 및 Alt+ArrowDown을 연결했다. 날짜는 월과 윤년에 맞춰 일수를 제한하고 시간은 초와 밀리초를 유지한다. 선택 또는 취소 뒤 값·이벤트·폼 전송을 확인했다.
+변경 파일: TemporalInputDialog, ControlOverlays, PageFormHost, PageInput, ControlDisplay, DateTimeSyntax, ControlPainter, ControlSnapshot, FormPickerIntegrationTest, TemporalInputDialogTest, uicheck 폼 페이지, AGENTS.md 및 이 문서.
+검증 결과: JRE 6u45의 분리 클래스패스에서 수치·날짜·시간, 폼, 편집, 레이아웃과 페인트 시험 76건 통과. 360×230 Swing 실제 창에서 수치 2, 2024-02-29, 09:36:02.015를 조절해 루프백 GET으로 전송했다. 262×133 날짜 및 262×159 시간 선택기의 스크린샷을 확인했고 Esc 취소를 시험했다. 로그 build/p40-swing-dialogs.log.
+미해결 사항: month·week·datetime-local 연결, 데스크톱 실제 창 및 전체 회귀.
+다음 작업 번호: P40-03.
+
 === P40-01 number 단계 조절 (2026-12-12) ===
 현재 작업 번호: P40-01 완료.
 완료한 내용: number의 오른쪽 위·아래 화살표와 단독 ArrowUp/ArrowDown에 수치 조절을 연결했다. min/max/step 계산을 공유하고 step=any의 사용자 조작은 1만큼 이동해 범위로 제한한다. 목록 화살표와 Alt+ArrowDown은 수치 제안을 연다. 취소된 DOM 클릭 또는 키와 변경하지 않은 조절은 값을 바꾸지 않는다.

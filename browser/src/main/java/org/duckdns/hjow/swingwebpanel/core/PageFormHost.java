@@ -921,13 +921,18 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         input.fireChangeEvent();
     }
 
-    /** Performs the default action of a pointer click on the number arrows. / 수치 화살표의 포인터 클릭 기본 동작을 수행한다.
+    /** Performs the default action of a click on the number arrows or date/time button. / 수치 화살표나 날짜·시간 버튼을 누른 기본 동작을 수행한다.
      * @param target the clicked element / 누른 요소
      * @param x document x / 문서 x 좌표
      * @param y document y / 문서 y 좌표
-     * @return whether the click hit an active number arrow / 활성 수치 화살표를 눌렀으면 true */
-    static boolean clickNumberStep(Element target, double x, double y) {
-        if (!(target instanceof HtmlInputElement) || !"number".equals(((HtmlInputElement) target).getType())) {
+     * @return whether the click hit an adjustment button / 조절 버튼을 눌렀으면 true */
+    static boolean clickInputAdjustment(Element target, double x, double y) {
+        if (!(target instanceof HtmlInputElement)) {
+            return false;
+        }
+        HtmlInputElement input = (HtmlInputElement) target;
+        String type = input.getType();
+        if (!"number".equals(type) && !ControlDisplay.hasTemporalChooser(type)) {
             return false;
         }
         FormHost owner = target.getOwnerDocument().getFormHost();
@@ -937,11 +942,18 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         PageFormHost host = (PageFormHost) owner;
         RenderedPage page = host.view.getRenderedPage();
         ControlSnapshot control = page == null ? null : page.getControl(target);
-        int direction = control == null ? 0 : control.numberStepAt(x, y);
-        if (direction == 0) {
+        if (control == null) {
             return false;
         }
-        host.stepNumber((HtmlInputElement) target, direction < 0);
+        if (ControlDisplay.hasTemporalChooser(type) && control.temporalChooserAt(x, y)) {
+            host.chooseTemporal(input);
+            return true;
+        }
+        int direction = control.numberStepAt(x, y);
+        if (!"number".equals(type) || direction == 0) {
+            return false;
+        }
+        host.stepNumber(input, direction < 0);
         return true;
     }
 
@@ -954,6 +966,25 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         }
         String next = input.numberStepValue(down);
         if (next != null && !input.getValue().equals(next)) {
+            commitInputValue(input, next, null, null);
+        }
+    }
+
+    /** Opens the date or time selector and commits a choice if the field still accepts it.
+     * 날짜·시간 선택기를 열고 필드가 여전히 값을 받을 수 있으면 선택값을 확정한다.
+     * @param input the date or time input / 날짜·시간 입력 */
+    private void chooseTemporal(HtmlInputElement input) {
+        if (closed || overlays == null || !input.isConnected() || ControlDisplay.isReadOnly(input) || ControlDisplay.isDisabled(input)) {
+            return;
+        }
+        String type = input.getType();
+        String chosen = overlays.chooseTemporal(type, input.getValue());
+        if (chosen == null || closed || !view.isCurrent(presentation) || !input.isConnected() || !type.equals(input.getType())
+                || ControlDisplay.isReadOnly(input) || ControlDisplay.isDisabled(input)) {
+            return;
+        }
+        String next = input.suggestionValue(chosen);
+        if (next.length() != 0 && !input.getValue().equals(next)) {
             commitInputValue(input, next, null, null);
         }
     }
@@ -1034,7 +1065,10 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
                     || "tel".equals(type) || "url".equals(type) || "email".equals(type)) && host.openSuggestions(in)) {
                 return;
             }
-            if (host != null && "number".equals(type) && !alt && !ctrl && !shift && ("ArrowUp".equals(key) || "ArrowDown".equals(key))) {
+            if (host != null && !ctrl && !shift && ControlDisplay.hasTemporalChooser(type)
+                    && (alt && "ArrowDown".equals(key) || !alt && "F4".equals(key))) {
+                host.chooseTemporal(in);
+            } else if (host != null && "number".equals(type) && !alt && !ctrl && !shift && ("ArrowUp".equals(key) || "ArrowDown".equals(key))) {
                 host.stepNumber(in, "ArrowDown".equals(key));
             } else if ("range".equals(type)) {
                 ControlActions.slide(in, key);

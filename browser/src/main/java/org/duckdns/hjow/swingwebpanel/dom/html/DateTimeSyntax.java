@@ -10,7 +10,7 @@ package org.duckdns.hjow.swingwebpanel.dom.html;
  * 시간(<code>HH:MM[:SS[.sss]]</code>), 지역 날짜와 시간 문자열의 엄격한 해석과 가장 짧은 형식의 직렬화. 모든 값은 정확한 수이며 1970-01-01T00:00 UTC 이후의
  * 밀리초이다(월은 1970-01 이후의 개월 수). 연도는 JavaScript <code>Date</code> 의 범위처럼 1 ~ 275760 이고 그레고리력을 외삽해 쓴다.
  */
-final class DateTimeSyntax {
+public final class DateTimeSyntax {
 
     /**
      * Milliseconds in one day.
@@ -31,7 +31,7 @@ final class DateTimeSyntax {
      * <p>
      * 허용하는 가장 큰 연도.
      */
-    static final long MAX_YEAR = 275760L;
+    public static final long MAX_YEAR = 275760L;
 
     /**
      * Private constructor: static helper class.
@@ -90,7 +90,7 @@ final class DateTimeSyntax {
      * @param m the month 1-12 / 월(1-12)
      * @return the days / 일수
      */
-    static int daysInMonth(long y, int m) {
+    public static int daysInMonth(long y, int m) {
         switch (m) {
         case 2:
             return isLeap(y) ? 29 : 28;
@@ -405,7 +405,7 @@ final class DateTimeSyntax {
      * @param s the text / 문자열
      * @return milliseconds since midnight, or null / 자정 이후 밀리초. 올바르지 않으면 null
      */
-    static Long parseTime(String s) {
+    public static Long parseTime(String s) {
         long[] t = timeComponent(s, 0);
         return t == null || t[1] != s.length() ? null : Long.valueOf(t[0]);
     }
@@ -418,7 +418,7 @@ final class DateTimeSyntax {
      * @param ms milliseconds since midnight / 자정 이후 밀리초
      * @return the text / 문자열
      */
-    static String formatTime(long ms) {
+    public static String formatTime(long ms) {
         long t = floorMod(ms, MS_PER_DAY);
         long h = t / 3600000L;
         long mi = (t / 60000L) % 60;

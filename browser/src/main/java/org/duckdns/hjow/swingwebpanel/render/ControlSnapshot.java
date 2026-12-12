@@ -165,8 +165,11 @@ public final class ControlSnapshot {
     /** Width of the suggestion arrow at the right edge, or zero. 오른쪽 제안 화살표 너비. 없으면 0. */
     final double suggestionWidth;
 
-    /** Width of the paired number arrows, or zero. 수치 조절 화살표 두 개가 차지하는 너비. 없으면 0. */
-    final double numberStepWidth;
+    /** Width of the number arrows or date/time button, or zero. 수치 화살표나 날짜·시간 버튼 너비. 없으면 0. */
+    final double adjustmentWidth;
+
+    /** Whether the adjustment button opens a date or time picker. 날짜·시간 선택기를 여는 버튼이면 true. */
+    final boolean temporalChooser;
 
     /** Border box left. border box 왼쪽. */
     final double borderX;
@@ -296,7 +299,8 @@ public final class ControlSnapshot {
      */
     ControlSnapshot(Builder b) {
         suggestionWidth = b.suggestionWidth;
-        numberStepWidth = b.numberStepWidth;
+        adjustmentWidth = b.adjustmentWidth;
+        temporalChooser = b.temporalChooser;
         element = b.element;
         kind = b.kind;
         x = b.x;
@@ -348,8 +352,11 @@ public final class ControlSnapshot {
         /** Width reserved for the suggestion arrow. 제안 화살표에 할당한 너비. */
         double suggestionWidth;
 
-        /** Width for the paired number arrows. 수치 조절 화살표 두 개에 할당하는 너비. */
-        double numberStepWidth;
+        /** Width for the number arrows or date/time button. 수치 화살표나 날짜·시간 버튼에 할당하는 너비. */
+        double adjustmentWidth;
+
+        /** True for a date/time button. 날짜·시간 버튼에 true. */
+        boolean temporalChooser;
         /** Border box: left, top, width and height. border box 의 왼쪽, 위쪽, 너비, 높이. */
         double borderX, borderY, borderW, borderH;
         /** The font. 글꼴. */
@@ -450,7 +457,7 @@ public final class ControlSnapshot {
     /** Returns the content width to the left of the control arrows. / 컨트롤 화살표 왼쪽에 남은 내용 너비를 반환한다.
      * @return the editable or adjustable width / 편집하거나 조절할 수 있는 너비 */
     public double getMainWidth() {
-        return w - suggestionWidth - numberStepWidth;
+        return w - suggestionWidth - adjustmentWidth;
     }
 
     /** Tests the painted suggestion arrow's hit region. / 그려진 제안 화살표를 누르는 영역인지 확인한다.
@@ -466,10 +473,26 @@ public final class ControlSnapshot {
      * @param pageY document y / 문서 y 좌표
      * @return 1 for up, -1 for down, and zero outside the strip / 위 1, 아래 -1, 영역 밖 0 */
     public int numberStepAt(double pageX, double pageY) {
-        if (numberStepWidth == 0 || pageX < x + getMainWidth() || pageX >= x + w - suggestionWidth || pageY < y || pageY >= y + h) {
+        if (temporalChooser || !adjustmentAt(pageX, pageY)) {
             return 0;
         }
         return pageY < y + h / 2 ? 1 : -1;
+    }
+
+    /** Tests the date or time button hit region. / 날짜·시간 선택 버튼의 클릭 영역을 검사한다.
+     * @param pageX document x / 문서 x 좌표
+     * @param pageY document y / 문서 y 좌표
+     * @return whether the point opens the chooser / 지점에서 선택기를 열면 true */
+    public boolean temporalChooserAt(double pageX, double pageY) {
+        return temporalChooser && adjustmentAt(pageX, pageY);
+    }
+
+    /** Tests the number arrows or temporal button hit region. / 수치 화살표 또는 날짜·시간 버튼의 클릭 영역을 검사한다.
+     * @param pageX document x / 문서 x 좌표
+     * @param pageY document y / 문서 y 좌표
+     * @return whether the point hits the region / 영역에 속하면 true */
+    private boolean adjustmentAt(double pageX, double pageY) {
+        return adjustmentWidth > 0 && pageX >= x + getMainWidth() && pageX < x + w - suggestionWidth && pageY >= y && pageY < y + h;
     }
 
     /**

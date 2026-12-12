@@ -70,6 +70,57 @@ public final class ControlOverlays {
     /** Lets the user choose a color. 사용자가 색을 고르게 한다. */
     private ColorChooser colors = new SwingColors();
 
+    /** Lets the user choose a date or time. 사용자가 날짜나 시간을 고르게 한다. */
+    private TemporalChooser temporal = new TemporalChooser() {
+        /** Opens the default Swing chooser. / 기본 Swing 선택기를 연다.
+         * @param type field type / 필드 타입
+         * @param current current value / 현재 값
+         * @return the selection or null / 선택값 또는 null */
+        public String choose(String type, String current) {
+            return TemporalInputDialog.choose(panel, type, current);
+        }
+    };
+
+    /** Supplies a date or time choice on the EDT. / EDT에서 날짜 또는 시간 선택을 받는다. */
+    interface TemporalChooser {
+        /** Requests a choice. / 선택을 요청한다.
+         * @param type field type / 필드 타입
+         * @param current current value / 현재 값
+         * @return the selection or null when cancelled / 선택값. 취소 시 null */
+        String choose(String type, String current);
+    }
+
+    /** Replaces the chooser, for tests. / 시험용 선택기로 바꾼다.
+     * @param chooser replacement chooser / 사용할 선택기 */
+    void setTemporalChooser(TemporalChooser chooser) {
+        temporal = chooser;
+    }
+
+    /** Requests a date or time on the EDT and returns after the chooser closes. / EDT에서 날짜나 시간을 묻고 선택기를 닫으면 반환한다.
+     * @param type field type / 필드 타입
+     * @param current current value / 현재 값
+     * @return the choice, or null after cancellation / 선택값. 취소 시 null */
+    String chooseTemporal(final String type, final String current) {
+        final TemporalChooser chooser = temporal;
+        if (SwingUtilities.isEventDispatchThread()) {
+            return chooser.choose(type, current);
+        }
+        final String[] choice = new String[1];
+        try {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Obtains the choice on the EDT. / EDT에서 선택을 받는다. */
+                public void run() {
+                    choice[0] = chooser.choose(type, current);
+                }
+            });
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (InvocationTargetException e) {
+            return null;
+        }
+        return choice[0];
+    }
+
     /** The drop-down list that is open, or null. 열려 있는 드롭다운 목록. 없으면 null. */
     private ControlPicker picker;
 

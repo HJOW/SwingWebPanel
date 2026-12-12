@@ -9,6 +9,7 @@ import java.awt.Shape;
 import java.awt.font.LineMetrics;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.GeneralPath;
+import java.awt.geom.Line2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
@@ -219,8 +220,10 @@ final class ControlPainter {
             if (!b.disabled && !b.readOnly && b.w >= 12 && b.h >= 7 && input.hasSuggestions()) {
                 b.suggestionWidth = Math.min(ARROW, b.w / 2);
             }
-            if ("number".equals(kind) && !b.disabled && !b.readOnly && b.w - b.suggestionWidth >= 16 && b.h >= 12) {
-                b.numberStepWidth = Math.min(ARROW, (b.w - b.suggestionWidth) / 2);
+            boolean temporal = ControlDisplay.hasTemporalChooser(kind);
+            if ((temporal || "number".equals(kind)) && !b.disabled && !b.readOnly && b.w - b.suggestionWidth >= 16 && b.h >= 12) {
+                b.adjustmentWidth = Math.min(ARROW, (b.w - b.suggestionWidth) / 2);
+                b.temporalChooser = temporal;
             }
         }
         fill(b, e, kind, k);
@@ -669,14 +672,18 @@ final class ControlPainter {
                 g.clip(new Rectangle2D.Double(s.x + s.w - s.suggestionWidth, s.y, s.suggestionWidth, s.h));
                 downArrow(g, s, s.x + s.w - s.suggestionWidth / 2);
             }
-            if (s.numberStepWidth > 0) {
+            if (s.adjustmentWidth > 0) {
                 g.setClip(clip);
                 double start = s.x + s.getMainWidth();
-                g.clip(new Rectangle2D.Double(start, s.y, s.numberStepWidth, s.h));
+                g.clip(new Rectangle2D.Double(start, s.y, s.adjustmentWidth, s.h));
                 g.setColor(palette(s).arrow);
-                double center = start + s.numberStepWidth / 2;
-                arrow(g, center, s.y + s.h / 4, false);
-                arrow(g, center, s.y + s.h * 0.75, true);
+                double center = start + s.adjustmentWidth / 2;
+                if (s.temporalChooser) {
+                    temporalIcon(g, center, s.y + s.h / 2);
+                } else {
+                    arrow(g, center, s.y + s.h / 4, false);
+                    arrow(g, center, s.y + s.h * 0.75, true);
+                }
             }
         } finally {
             g.setClip(clip);
@@ -909,6 +916,18 @@ final class ControlPainter {
         arrow.lineTo((float) cx, (float) (cy + (down ? 2.5 : -2.5)));
         arrow.closePath();
         g.fill(arrow);
+    }
+
+    /** Draws the calendar icon on the date or time chooser button. / 날짜·시간 선택 버튼에 달력 아이콘을 그린다.
+     * @param g the graphics / 그래픽스
+     * @param x horizontal center / 가로 중심
+     * @param y vertical center / 세로 중심 */
+    private static void temporalIcon(Graphics2D g, double x, double y) {
+        g.setStroke(new BasicStroke(1f));
+        g.draw(new Rectangle2D.Double(x - 4, y - 4, 8, 8));
+        g.draw(new Line2D.Double(x - 4, y - 1, x + 4, y - 1));
+        g.draw(new Line2D.Double(x - 2, y - 5, x - 2, y - 3));
+        g.draw(new Line2D.Double(x + 2, y - 5, x + 2, y - 3));
     }
 
     /**
