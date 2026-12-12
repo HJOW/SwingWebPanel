@@ -49,6 +49,29 @@ abstract class PdfFunction {
         return new Loader(file).load(object, 0);
     }
 
+    /** Loads multiple functions within the same graph and stream budget. / 같은 그래프와 스트림 예산 안에서 함수 여러 개를 읽는다.
+     * @param file open document / 열린 문서
+     * @param objects function definitions in output order / 출력 순서의 함수 정의
+     * @return loaded functions / 읽은 함수
+     * @throws IOException on malformed functions or resource exhaustion / 함수 오류 또는 작업 예산 초과 시
+     */
+    static PdfFunction[] readAll(PdfFile file, List<PdfObject> objects) throws IOException {
+        Loader loader = new Loader(file);
+        PdfFunction[] functions = new PdfFunction[objects.size()];
+        // 음영 성분별 함수가 같은 참조를 사용하면 그래프에서 재사용한다.
+        for (int i = 0; i < functions.length; i++) {
+            functions[i] = loader.load(objects.get(i), 0);
+        }
+        return functions;
+    }
+
+    /** Estimates the work of evaluating one sample for the shading budget. / 음영 예산 계산을 위해 샘플 평가 한 번의 작업량을 추정한다.
+     * @return estimated positive work units per sample / 샘플당 추정한 양의 작업 단위
+     */
+    int work() {
+        return outputCount + 1;
+    }
+
     /** Evaluates the function into caller-owned output storage. / 호출자가 제공한 출력 배열에 함수 결과를 쓴다.
      * @param input source coordinates / 원래 입력 좌표
      * @param output separate output buffer of outputCount elements / outputCount개 원소를 담는 별도 출력 버퍼
@@ -437,6 +460,8 @@ abstract class PdfFunction {
         private final double[] bounds;
         /** Input remapping pair for each interval. / 구간마다 입력을 다시 대응시키는 값 쌍. */
         private final double[] encode;
+        /** Maximum estimated work of a single selected subfunction. / 선택할 수 있는 하위 함수 한 개의 최대 추정 작업량. */
+        private final int work;
 
         /** Constructs a stitching function for validated segments and output dimensions. / 검증한 세그먼트와 출력 차원으로 연결 함수를 만든다.
          * @param domain complete stitched interval / 연결한 전체 구간
@@ -452,6 +477,19 @@ abstract class PdfFunction {
             this.functions = functions;
             this.bounds = bounds;
             this.encode = encode;
+            int maximum = 0;
+            // 입력마다 하위 함수 하나만 호출하므로 그중 최대 작업량을 보관한다.
+            for (PdfFunction function : functions) {
+                maximum = Math.max(maximum, function.work());
+            }
+            work = maximum + 1;
+        }
+
+        /** Estimates the cost of finding and running the selected subfunction. / 하위 함수 선택과 실행 작업량을 추정한다.
+         * @return estimated work units / 추정한 작업 단위
+         */
+        int work() {
+            return work;
         }
 
         /** Evaluates the segment containing the first coordinate. / 첫 좌표를 담은 세그먼트를 평가한다.

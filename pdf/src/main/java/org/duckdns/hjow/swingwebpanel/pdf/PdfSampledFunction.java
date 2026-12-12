@@ -115,6 +115,24 @@ final class PdfSampledFunction extends PdfFunction {
         return samples.length;
     }
 
+    /** Estimates the number of sampled components to interpolate at one pixel. / 화소 하나에서 보간할 샘플 성분 수를 추정한다.
+     * @return upper estimate within the individual evaluation cap / 단일 평가 한도 내의 상한 추정
+     */
+    int work() {
+        int cost = outputCount;
+        // 성분 수에 각 차원의 최대 이웃 수를 곱한다.
+        for (int size : sizes) {
+            if (size > 1) {
+                int neighbors = cubic && size >= 4 ? 4 : 2;
+                if (cost > MAX_SAMPLE_READS / neighbors) {
+                    return MAX_SAMPLE_READS;
+                }
+                cost *= neighbors;
+            }
+        }
+        return cost + sizes.length;
+    }
+
     /** Maps input coordinates into the table and interpolates adjacent sample values. / 입력 좌표를 표에 대응시키고 인접 샘플을 보간한다.
      * @param input input coordinates / 입력 좌표
      * @param output result coordinates / 결과 좌표

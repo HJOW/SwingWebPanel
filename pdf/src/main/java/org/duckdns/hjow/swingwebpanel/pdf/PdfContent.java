@@ -30,6 +30,8 @@ final class PdfContent {
     private static final int MAX_STREAMS = 4096;
     /** Maximum recursion for resolving content arrays and reference chains. / 콘텐츠 배열과 참조 연쇄 해석의 최대 재귀 깊이. */
     private static final int MAX_DEPTH = 32;
+    /** Maximum weighted shading work in one page render. / 쪽 그리기 한 번의 가중 음영 작업량 상한. */
+    private static final long MAX_SHADING_WORK = 64L * 1024 * 1024;
 
     /** File owning the indirect streams and their filter settings. / 간접 스트림과 필터 설정을 가진 파일. */
     private final PdfFile file;
@@ -41,12 +43,28 @@ final class PdfContent {
     private int streamsLeft = MAX_STREAMS;
     /** Indirect objects currently being painted as forms or pattern cells. / 현재 폼 또는 패턴 셀로 그리고 있는 간접 객체. */
     private final Set<Integer> activeStreams = new HashSet<Integer>();
+    /** Remaining pixel and function work shared by all shade paints. / 모든 음영 그리기가 공유하는 남은 화소·함수 작업량. */
+    private long shadingWork = MAX_SHADING_WORK;
 
     /** Starts a new per-page content work budget. / 쪽 콘텐츠 하나의 작업 한도를 만든다.
      * @param file source document / 원본 문서
      */
     PdfContent(PdfFile file) {
         this.file = file;
+    }
+
+    /** Accounts for a batch of shaded pixels before rendering them. / 여러 화소를 음영으로 그리기 전에 작업량을 차감한다.
+     * @param pixels candidate pixels in the batch / 처리 후보 화소 수
+     * @param cost worst-case function work per pixel / 화소당 최대 함수 작업량
+     * @param offset caller source offset / 호출자 원본 오프셋
+     * @throws IOException when cancelled or over budget / 중단 또는 예산 초과 시
+     */
+    void chargeShading(long pixels, int cost, long offset) throws IOException {
+        PdfInput.checkInterrupted();
+        if (pixels > shadingWork / cost) {
+            throw PdfLexer.limit("PDF shading raster exceeds its work budget", offset);
+        }
+        shadingWork -= pixels * cost;
     }
 
     /** Reads the page Contents value in stream order. / 쪽 Contents 값을 스트림 순서대로 읽는다.

@@ -13,7 +13,7 @@ final class PdfCalculatorStack {
     /** Type tag of true or false. / 참 또는 거짓의 타입. */
     private static final byte BOOLEAN = 3;
     /** Number of supported value slots, exceeding the required 100. / 규격의 최소 100보다 큰 값 공간의 개수. */
-    private static final int MAX_STACK = 128;
+    static final int MAX_STACK = 128;
     /** Maximum executed instructions and bulk stack work per evaluation. / 평가 한 번의 실행 명령과 일괄 스택 작업 한도. */
     private static final int MAX_WORK = 65536;
 

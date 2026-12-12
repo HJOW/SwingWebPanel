@@ -88,4 +88,11 @@ final class PdfTintColor extends PdfColorSpace {
         }
         return alternate.rgb(output);
     }
+
+    /** Accounts for tint evaluation and its alternate conversion when used in a raster. / 이미지에서 농도 평가와 대체 변환의 작업량을 계산한다.
+     * @return estimated work units / 추정한 작업 단위
+     */
+    int work() {
+        return function == null ? super.work() : function.work() + alternate.work();
+    }
 }

@@ -107,6 +107,13 @@ final class PdfIccColor extends PdfColorSpace {
         return alternate.rgb(bounded(values));
     }
 
+    /** Accounts for the selected ICC or alternate conversion. / 선택한 ICC 또는 대체 변환의 작업량을 계산한다.
+     * @return estimated work units / 추정한 작업 단위
+     */
+    int work() {
+        return alternate == null ? super.work() : 1 + alternate.work();
+    }
+
     /** Quantizes an ICC Gray or RGB input component for the browser converter. / 브라우저 변환을 위해 ICC 회색 또는 RGB 입력 성분을 양자화한다.
      * @param value input component / 입력 성분
      * @return unsigned byte sample / 부호 없는 바이트 샘플

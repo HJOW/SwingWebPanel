@@ -44,6 +44,8 @@ final class PdfGraphics implements PdfContent.Operator {
         STATE("gs"),
         /** Paint a named external object. / 이름으로 지정한 외부 객체 그리기. */
         XOBJECT("Do"),
+        /** Paint a named shading resource. / 이름으로 지정한 음영 리소스 그리기. */
+        SHADING("sh"),
         /** Begin marked content without a property list. / 속성 목록 없이 표시 콘텐츠를 시작한다. */
         MARK("BMC"),
         /** Begin marked content with a property list. / 속성 목록을 지정한 표시 콘텐츠를 시작한다. */
@@ -287,6 +289,9 @@ final class PdfGraphics implements PdfContent.Operator {
             case XOBJECT:
                 drawXObject(onlyName(operands, offset), offset);
                 break;
+            case SHADING:
+                drawShading(onlyName(operands, offset), offset);
+                break;
             case MARK:
             case MARK_PROPERTIES:
                 beginMark(operands, command == Command.MARK_PROPERTIES, offset);
@@ -345,9 +350,31 @@ final class PdfGraphics implements PdfContent.Operator {
             case FILL_SPACE: case STROKE_SPACE: case FILL_COLOR: case STROKE_COLOR:
             case FILL_COLOR_EXTENDED: case STROKE_COLOR_EXTENDED: case FILL_GRAY: case STROKE_GRAY:
             case FILL_RGB: case STROKE_RGB: case FILL_CMYK: case STROKE_CMYK:
+            case SHADING:
                 return true;
             default:
                 return false;
+        }
+    }
+
+    /** Paints a shading in the current user space without changing path or colour state. / 경로와 색을 바꾸지 않고 현재 사용자 공간에 음영을 그린다.
+     * @param name shading resource name / 음영 리소스 이름
+     * @param offset source operator offset / 원본 연산자 오프셋
+     * @throws IOException on invalid resources or failed rendering / 리소스 오류 또는 그리기 실패 시
+     */
+    private void drawShading(String name, long offset) throws IOException {
+        if (!paintingVisible() || state.fillAlpha == 0) {
+            return;
+        }
+        PdfShading shading = PdfShading.read(file, colors, resource("Shading", name), offset);
+        Graphics2D drawing = (Graphics2D) canvas.create();
+        try {
+            if (state.clip != null) {
+                drawing.clip(state.clip);
+            }
+            shading.paint(drawing, content, state.transform, opacity * state.fillAlpha, false, offset);
+        } finally {
+            drawing.dispose();
         }
     }
 

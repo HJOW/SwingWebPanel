@@ -166,18 +166,22 @@ final class PdfCalculatorFunction extends PdfFunction {
     private final Instruction[] instructions;
     /** Estimated memory retained by the program. / 프로그램이 보관할 것으로 추정한 메모리. */
     private final int retainedBytes;
+    /** Estimated code and bulk stack work per sample. / 샘플당 명령·일괄 스택 작업 추정량. */
+    private final int work;
 
     /** Binds a parsed program to its validated input and output ranges. / 해석한 프로그램을 검증한 입력과 출력 구간에 연결한다.
      * @param domain input intervals / 입력 구간
      * @param range output intervals / 출력 구간
      * @param instructions compiled program / 컴파일한 프로그램
      * @param retainedBytes memory charge / 메모리 사용량
+     * @param work estimated sample work / 샘플 작업량 추정
      * @throws PdfException if the output interval does not match / 출력 구간이 맞지 않을 때
      */
-    private PdfCalculatorFunction(double[] domain, double[] range, Instruction[] instructions, int retainedBytes) throws PdfException {
+    private PdfCalculatorFunction(double[] domain, double[] range, Instruction[] instructions, int retainedBytes, int work) throws PdfException {
         super(domain, range, range.length / 2);
         this.instructions = instructions;
         this.retainedBytes = retainedBytes;
+        this.work = work;
     }
 
     /** Decodes and validates an entire calculator stream. / 계산기 스트림 전체를 해제하고 검증한다.
@@ -206,7 +210,8 @@ final class PdfCalculatorFunction extends PdfFunction {
             if (end.type != PdfLexer.Type.END) {
                 throw PdfLexer.error("Trailing tokens after PDF calculator block", end.offset);
             }
-            return new PdfCalculatorFunction(domain, range, instructions, BYTES_PER_INSTRUCTION * parser.instructionsRead);
+            return new PdfCalculatorFunction(domain, range, instructions, BYTES_PER_INSTRUCTION * parser.instructionsRead,
+                    parser.instructionsRead + parser.bulkOperations * PdfCalculatorStack.MAX_STACK);
         } finally {
             input.close();
         }
@@ -217,6 +222,13 @@ final class PdfCalculatorFunction extends PdfFunction {
      */
     int retainedBytes() {
         return retainedBytes;
+    }
+
+    /** Estimates the parsed instruction and bulk stack cost per sampled point. / 점 하나의 해석한 명령과 일괄 스택 작업량을 추정한다.
+     * @return estimated work units / 추정한 작업 단위
+     */
+    int work() {
+        return work;
     }
 
     /** Evaluates the program after pushing inputs in order. / 입력을 순서대로 넣은 뒤 프로그램을 평가한다.
@@ -265,6 +277,8 @@ final class PdfCalculatorFunction extends PdfFunction {
         private final int maximumInstructions;
         /** Running count of all nodes and blocks. / 읽은 전체 노드와 블록의 개수. */
         private int instructionsRead;
+        /** Count of instructions that can move a complete stack section. / 스택 구역 전체를 움직일 수 있는 명령 수. */
+        private int bulkOperations;
 
         /** Creates a parser bounded by the caller's remaining program storage. / 호출자가 남긴 프로그램 저장 예산으로 해석기를 만든다.
          * @param lexer calculator stream tokens / 계산기 스트림 토큰
@@ -301,6 +315,9 @@ final class PdfCalculatorFunction extends PdfFunction {
                     Op op = token.type == PdfLexer.Type.WORD ? OPERATORS.get(token.text) : null;
                     if (op == null || op == Op.IF || op == Op.IFELSE) {
                         throw PdfLexer.error("Unsupported or misplaced PDF calculator token", token.offset);
+                    }
+                    if (op == Op.COPY || op == Op.ROLL) {
+                        bulkOperations++;
                     }
                     instructions.add(new Instruction(op, token.offset, 0, null, null));
                 }

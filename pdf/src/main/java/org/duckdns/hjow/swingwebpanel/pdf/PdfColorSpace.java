@@ -54,6 +54,13 @@ abstract class PdfColorSpace {
         return true;
     }
 
+    /** Estimates the work of converting one colour for a raster sampler. / 래스터 샘플러에서 색 하나를 변환할 작업량을 추정한다.
+     * @return estimated positive work units / 추정한 양의 작업 단위
+     */
+    int work() {
+        return components + 1;
+    }
+
     /** Creates default zero-to-one component ranges. / 기본 0~1 성분 범위를 만든다.
      * @param count number of components / 성분 개수
      * @return ordered minimum and maximum pairs / 순서대로 둔 최소·최대 값 쌍
@@ -132,6 +139,15 @@ abstract class PdfColorSpace {
          */
         PdfColorSpace named(String name) throws IOException {
             return named(name, true, 0);
+        }
+
+        /** Resolves a colour space array, name or reference used directly by a PDF object. / PDF 객체가 직접 지정한 색 공간 배열·이름·참조를 해석한다.
+         * @param definition colour space value / 색 공간 값
+         * @return colour conversion for the resource scope / 리소스 범위에 맞는 색 변환
+         * @throws IOException if the colour definition cannot be read / 색 정의를 읽을 수 없을 때
+         */
+        PdfColorSpace read(PdfObject definition) throws IOException {
+            return read(definition, true, 0);
         }
 
         /** Selects the default replacement defined for a device colour space. / 장치 색 공간에 정의한 기본 대체 공간을 선택한다.
@@ -415,6 +431,13 @@ abstract class PdfColorSpace {
          */
         Color rgb(double[] values) throws PdfException {
             return alternate.rgb(bounded(values));
+        }
+
+        /** Includes the cost of converting through the default colour space. / 기본 대체 공간을 거치는 변환 작업량을 더한다.
+         * @return estimated work units / 추정한 작업 단위
+         */
+        int work() {
+            return 1 + alternate.work();
         }
     }
 
