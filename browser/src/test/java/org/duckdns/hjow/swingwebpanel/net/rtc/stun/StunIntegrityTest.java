@@ -8,7 +8,7 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
 /** Verifies STUN authentication with public RFC fixtures and local datagrams. / 공개 RFC 자료와 로컬 데이터그램으로 STUN 인증을 검증한다. */
 public final class StunIntegrityTest {
     /** RFC 5769 sample request credentials in ASCII. / RFC 5769 예시 요청의 ASCII 인증 정보. */
-    private static final byte[] KEY = StunMessageTest.bytes("564f6b4a7862526c31526d5478556b2f57764a784274");
+    static final byte[] KEY = StunMessageTest.bytes("564f6b4a7862526c31526d5478556b2f57764a784274");
     /** Transaction matching RFC 5769 response vectors. / RFC 5769 응답에 일치하는 트랜잭션. */
     private static final byte[] TRANSACTION = StunMessageTest.bytes("b7e7a701bc34d686fa87dfae");
 

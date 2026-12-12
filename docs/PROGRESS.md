@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b2-b STUN IPv4·IPv6 XOR 포트와 주소 (2026-12-12) ===
+현재 작업 번호: P55-03-b2 완료.
+완료한 내용: 숫자 주소와 포트의 평문·XOR STUN 값을 읽고 생성한다. IPv4 매핑 IPv6도 주소군을 보존한다.
+변경 파일: StunAddress, StunAddressTest, StunIntegrityTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: RFC 5769의 IPv4·IPv6 응답과 전체 STUN 집중 시험 9건 통과(build/p55-jre6/stun-address.log), 변경 Java 3개 sourcecheck 통과.
+미해결 사항: ICE 네트워크 후보 검사·지명과 피어 수명 연계를 구현한다.
+다음 작업 번호: P55-03-b3.
+
 === P55-03-b2-a ICE용 STUN 무결성과 지문 (2026-12-12) ===
 현재 작업 번호: P55-03-b2-a 완료.
 완료한 내용: HMAC-SHA1과 CRC32 지문을 생성·검증한다. 보호된 속성 조회는 HMAC 뒤의 필드를 제외하고 중복 무결성 필드를 거부한다.

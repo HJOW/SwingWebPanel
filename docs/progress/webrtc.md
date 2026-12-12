@@ -96,3 +96,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-b2-a STUN 무결성과 지문
 
 `StunIntegrity`는 ICE의 HMAC-SHA1과 마지막 CRC32 지문을 표준의 각 길이 규칙에 따라 생성·검사한다. 인증된 속성 조회는 HMAC 앞에 있는 값만 제공한다. Java 6u45에서 표준 요청의 HMAC·CRC, 잘못된 키, 원문 손상, 무결성 범위를 포함해 프레이밍과 함께 6건이 통과했다. TURN의 장기 인증은 별도 작업으로 남아 있다. [STUN RFC 8489 §14.5·14.7](https://www.rfc-editor.org/rfc/rfc8489#section-14.5), [RFC 5769 §2.1](https://www.rfc-editor.org/rfc/rfc5769#section-2.1)
+
+## P55-03-b2-b STUN IPv4·IPv6 주소
+
+`StunAddress`는 IPv4·IPv6의 평문·XOR 주소와 16비트 포트를 숫자 주소로 처리한다. Java 6u45에서 RFC 5769 IPv4·IPv6 응답을 인증하고 포트 32853과 두 주소를 비교했다. 다시 인코딩한 XOR 주소, IPv4 매핑 IPv6의 주소군, 잘린 입력·미지원 주소군을 포함해 STUN 시험 9건이 통과했다. [STUN RFC 8489 §14.1–14.2](https://www.rfc-editor.org/rfc/rfc8489#section-14.1), [RFC 5769 §2.2–2.3](https://www.rfc-editor.org/rfc/rfc5769#section-2.2)
