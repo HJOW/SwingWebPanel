@@ -252,3 +252,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-04-c3-c2-c 독립 Chromium 송신 검증
 
 Chromium 159.0.0.0의 캔버스에서 VP8 전용 영상 제안을 보내고 Java 6u45 Swing이 수신 전용 응답을 보냈다. 별도 루프백 포트를 사용한 두 실행에서 양쪽의 ICE·전체 연결이 `connected`가 됐고 JavaScript의 `videoWidth`·`videoHeight`가 96×70으로 보고됐다. 두 번째 실행은 EDT에서 브라우저를 PNG에 그려 빨강·파랑 영역과 노란 패턴이 192×140으로 표시된 것도 확인했다. 도구의 화면 캡처는 이 세션에서 빈 이미지를 생성해 EDT에서 직접 그리는 `--panel-shot`을 추가했다. 로그는 `build/p55-jre6/chrome-interop/swing-live.log`와 `swing-panel.log`, 표시 결과는 같은 디렉터리의 `vp8-chrome-panel.png`에 있다. 이 두 실행은 새 피어를 사용했다. 같은 피어의 ICE 재시작 후 수신 복구는 P55-03-b4-b2 및 P55-04에서 추적한다.
+
+## P55-03-d SCTP와 DCEP
+
+선택 UDP 경로의 DTLS 평문 데이터그램에 SCTP 패킷을 싣는다. 패킷 프레이밍과 CRC32C, 기본 청크의 의미, 연결 상태와 수신 창, DCEP 채널과 DOM 인터페이스 순서로 개발한다. 비디오 모듈 없이 양방향 데이터 채널을 확인하는 Java 6 및 Chromium 시험까지 추적한다. [SCTP RFC 9260](https://www.rfc-editor.org/rfc/rfc9260)(2022-06), [WebRTC Data Channels RFC 8831](https://www.rfc-editor.org/rfc/rfc8831), [DCEP RFC 8832](https://www.rfc-editor.org/rfc/rfc8832)(2021-01, 모두 2026-12-12 `tools/webfetch` 조회)
