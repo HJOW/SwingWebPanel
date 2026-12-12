@@ -144,12 +144,61 @@ public final class RtcVp8PlaybackTest {
                     Thread.sleep(15);
                 }
                 Check.isTrue(rendered != null && matches(expected, rendered), "Swing rendered the decoded VP8 sample pixels");
+                restartPublicVideo(panel, sender, packet(fixture, track, 6));
                 Check.equal("closed", evaluate(panel, "pc.close();pc.connectionState", null), "script peer closes the selected route");
             } finally {
                 sender.close();
             }
         } finally {
             panel.dispose();
+        }
+    }
+
+    /** Negotiates fresh ICE credentials and verifies restored Swing pixels on the same public peer. / 같은 공개 피어의 새 ICE 인증 정보를 협상하고 돌아온 Swing 픽셀을 검증한다.
+     * @param panel current video document / 현재 영상 문서
+     * @param sender prior video sender / 이전 영상 송신자
+     * @param key next independent VP8 keyframe / 새 독립 VP8 키 화면
+     * @throws Exception if the new path cannot paint / 새 경로에서 그리지 못하는 경우 */
+    private static void restartPublicVideo(SwingWebPanel panel, RtcHostTransport sender, byte[] key) throws Exception {
+        evaluate(panel, "var lastVideoTrack=pc.getReceivers()[0].track; var renewedOffer='', renewedApplied=false;"
+                + "pc.createOffer({iceRestart:true}).then(o=>renewedOffer=o.sdp)", null);
+        awaitScript(panel, "Boolean(renewedOffer)", "true");
+        String offer = evaluate(panel, "renewedOffer", null);
+        SdpDescription sdp = SdpDescription.parse(offer);
+        RtcHostTransport replacement = sender.newGeneration();
+        try {
+            String answer = replacement.createVideoAnswer(2, sdp, false, true, false);
+            evaluate(panel, "pc.setLocalDescription({type:'offer',sdp:renewedOffer})"
+                    + ".then(()=>pc.setRemoteDescription({type:'answer',sdp:remoteSdp})).then(()=>renewedApplied=true)", answer);
+            RtcSignalingSession remote = new RtcSignalingSession(true);
+            remote.setRemote(Type.OFFER, offer);
+            remote.setLocal(Type.ANSWER, answer);
+            Check.isTrue(replacement.connect(remote.getCurrentLocal(), remote.getCurrentRemote()), "replacement ICE handshake starts");
+            waitConnected(replacement);
+            awaitScript(panel, "renewedApplied && pc.connectionState==='connected' && pc.getReceivers()[0].track!==lastVideoTrack"
+                    + " && lastVideoTrack.readyState==='ended'", "true");
+            long source = RtcVp8Sdp.read(SdpDescription.parse(answer), -1).source;
+            send(replacement, source, 200, 0, key);
+            LiveVideoDecoder decoder = new WebmVideoProvider().openVp8Stream();
+            BufferedImage expected;
+            try {
+                expected = decoder.decode(key, true);
+            } finally {
+                decoder.close();
+            }
+            BufferedImage actual = null;
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+            // 재시작 뒤의 새 키 화면이 같은 Swing 비디오 요소에 그려질 때까지 기다린다.
+            while (System.nanoTime() - deadline < 0) {
+                actual = paint(panel);
+                if (matches(expected, actual)) {
+                    break;
+                }
+                Thread.sleep(15);
+            }
+            Check.isTrue(actual != null && matches(expected, actual), "new protected keyframe rendered on the existing Swing video element");
+        } finally {
+            replacement.close();
         }
     }
 

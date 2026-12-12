@@ -1,6 +1,6 @@
 # WebRTC와 VP8 영상 지원 조사
 
-2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재 선택 비디오 모듈은 VP8 WebM을 재생한다. Java 피어 및 독립 Chromium이 보낸 보호 VP8을 공개 `RTCPeerConnection`으로 수신하고 Swing의 `video.srcObject`에 표시했다. 데스크톱의 `desktop-video` 빌드에 선택 모듈을 포함할 수 있다. 신뢰 `RTCDataChannel`은 Java 및 Chromium에서 양방향 문자열·바이너리와 개별 닫힘을 확인했다. ICE 재시작·릴레이, 데이터 채널 부분 신뢰, 캡처 및 송신은 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
+2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재 선택 비디오 모듈은 VP8 WebM을 재생한다. Java 피어 및 독립 Chromium이 보낸 보호 VP8을 공개 `RTCPeerConnection`으로 수신하고 Swing의 `video.srcObject`에 표시했다. 데스크톱의 `desktop-video` 빌드에 선택 모듈을 포함할 수 있다. 신뢰 `RTCDataChannel`은 Java 및 Chromium에서 양방향 문자열·바이너리와 개별 닫힘을 확인했다. Java 호스트 피어는 ICE 재시작 뒤 새 트랙이나 데이터 채널을 열 수 있다. 릴레이, 데이터 채널 부분 신뢰, 캡처 및 송신은 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
 
 ## 초기 조사
 
@@ -304,3 +304,5 @@ Chromium 159.0.0.0의 제안과 Java 6u45 Swing의 응답으로 스트림 1의 D
 호스트 전송 객체가 새 ICE 세대를 준비하면 기존 후보 소켓과 독립된 포트, 사용자 이름 조각과 비밀번호를 배정한다. SDP 원점 ID와 선택 경로의 ICE 역할을 보존하며 현재 지원하는 경로에서는 새 DTLS 문맥을 만든다. 원격 SDP에서 비밀번호와 사용자 이름 조각 모두 교체되어야 재시작으로 인식한다. Java 6 집중 시험 18건이 통과했다. [RFC 8445 §9](https://www.rfc-editor.org/rfc/rfc8445#section-9)
 
 문서 작업의 재시작 제안 또는 원격 재시작 응답은 임시 전송에 연결된다. 롤백에서 임시 포트만 반환하고 새 쌍이 연결될 때까지 이전 쌍으로 응용 데이터를 처리할 수 있다. 두 문서의 실제 UDP 소켓에서 롤백·재시도·전환을 검증했고 시그널링 및 공개 채널 시험 11건이 통과했다. [RFC 8445 §9](https://www.rfc-editor.org/rfc/rfc8445#section-9), [RFC 8842 §3.1](https://www.rfc-editor.org/rfc/rfc8842#section-3.1)(2021-01, 2026-12-13 조회)
+
+공개 `restartIce()`와 `createOffer({iceRestart:true})`를 Java 6 피어에서 검증했다. 새 ICE/DTLS 경로가 인증되면 이전 DTLS 연관과 채널을 종료하고 새 채널이 데이터를 전송할 수 있다. 같은 Swing 영상 요소는 새 `track`을 받아 재설정 후의 VP8 키 화면을 그렸다. 새 키 화면의 참조 픽셀과 EDT 결과가 일치했으며 공개·시그널링 시험 13건 및 실제 VP8 집중 시험 2건이 통과했다. [WebRTC 권고안의 restartIce](https://www.w3.org/TR/2025/REC-webrtc-20250313/#dom-rtcpeerconnection-restartice)

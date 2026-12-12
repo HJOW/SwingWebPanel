@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-b2-b2-c3 공개 ICE 재시작과 VP8 복구 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-b2-b2-c3 및 P55-04 완료.
+완료한 내용: restartIce와 createOffer의 iceRestart 옵션으로 호스트 후보의 새 인증 쌍에 연결한다. 기존 DTLS 연관의 채널과 수신 트랙을 종료한 뒤 새 연관에서 채널·트랙을 제공한다.
+변경 파일: RtcPeerConnectionApi, RtcDataChannelApi, RtcDataChannelApiTest, RtcVp8PlaybackTest, AGENTS.md 및 기능·진행 문서.
+검증 결과: Java 6u45 문서·공개 피어 시험 13건 통과(build/p55-jre6/public-ice-restart.log). 선택 TLS·비디오 클래스패스의 실제 Swing VP8 시험 2건 통과(build/p55-jre6/rtc-video-restart.log), 같은 공개 피어·video 요소에서 재시작한 경로의 보호 VP8 키 화면을 참조 픽셀과 대조했다.
+미해결 사항: STUN 외부 매핑·TURN·Trickle, SCTP 부분 신뢰·혼잡 제어, 영상·오디오 캡처와 송신.
+다음 작업 번호: P55-03-b4-c 및 P55-03-d2-c3.
+
 === P55-03-b4-b2-b2-c2 문서 시그널링의 ICE 재시작 소유권 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-b2-b2-c2 완료.
 완료한 내용: 새 세대로 생성한 제안·응답의 소유권을 문서 작업 체인에 연결했다. 롤백은 임시 포트를 해제하며 확정된 새 경로가 연결될 때까지 기존 경로를 유지한다.

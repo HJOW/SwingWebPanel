@@ -781,7 +781,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 
 - 선택 TLS 모듈이 있을 때 문서에서 `RTCPeerConnection`을 열고 상대의 SDP를 교환할 수 있다. 호스트 UDP 후보로 검증한 ICE·DTLS 경로에 신뢰 `RTCDataChannel`을 연다. 두 Java 피어와 독립 Chromium에서 문자열·바이너리 왕복을 검증했다.
 - `createDataChannel(label, options)`는 `connecting` 상태를 반환한다. `open`이나 피어의 `datachannel` 이벤트에서 열린 채널을 확인한 뒤 `send()`에 문자열·Blob·BufferSource를 전달한다. 이진 수신 형식의 기본값은 `blob`이며 `arraybuffer`로 설정할 수 있다. `bufferedAmount`는 최초 송신을 기다리는 응용 바이트다. 채널을 닫으면 해당 스트림만 재설정한다.
-- 비디오를 활성화한 Swing 컴포넌트는 VP8 수신 트랙을 `video.srcObject`에 표시할 수 있다. Chromium 및 Java 송신자로 시험했다. 현재는 하나의 영상 또는 데이터 경로를 선택하며, 복수 섹션의 BUNDLE, ICE 재시작·릴레이, 부분 신뢰, 캡처·송신은 후속 작업이다. [WebRTC 검증 범위](progress/webrtc.md)
+- 비디오를 활성화한 Swing 컴포넌트는 VP8 수신 트랙을 `video.srcObject`에 표시할 수 있다. Chromium 및 Java 송신자로 시험했다. `restartIce()`와 `createOffer({iceRestart:true})`는 새 ICE 인증과 DTLS 경로를 협상한다. 전환 후에는 새 `track` 이벤트의 스트림 또는 새 데이터 채널을 사용한다. 현재 하나의 영상 또는 데이터 경로를 선택한다. 복수 섹션의 BUNDLE, 릴레이, 부분 신뢰, 캡처·송신은 후속 작업이다. [WebRTC 검증 범위](progress/webrtc.md)
 
 ## 9. 타임아웃/제한 기본값 (P04-03 에서 상수로 확정)
 

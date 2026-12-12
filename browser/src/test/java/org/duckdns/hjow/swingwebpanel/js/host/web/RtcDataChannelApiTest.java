@@ -81,6 +81,42 @@ public final class RtcDataChannelApiTest {
         }
     }
 
+    /** Replaces ICE credentials via either public restart entry point. / 두 공개 재시작 진입점에서 ICE 인증 정보를 교체한다.
+     * @throws Exception if waiting for the UDP path is interrupted / UDP 경로 대기가 중단되면 */
+    public void testPublicRestartAndNewChannelOnReplacementPath() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("Optional TLS module is needed for ICE restart");
+        }
+        WebFixture f = new WebFixture();
+        try {
+            f.js("var a=new RTCPeerConnection(),b=new RTCPeerConnection(),c=a.createDataChannel('first'),r,err=[],replies=[];"
+                    + "function handshake(offer){return a.setLocalDescription(offer).then(()=>b.setRemoteDescription(a.localDescription))"
+                    + ".then(()=>b.createAnswer()).then(answer=>b.setLocalDescription(answer)).then(()=>a.setRemoteDescription(b.localDescription));}"
+                    + "function ufrag(d){return d.sdp.match(/a=ice-ufrag:([^\\r\\n]+)/)[1]}"
+                    + "a.onnegotiationneeded=()=>a.createOffer().then(handshake).catch(e=>err.push(e.name));"
+                    + "b.ondatachannel=e=>{r=e.channel;r.onmessage=m=>r.send('reply '+m.data);};");
+            await(f, "c.readyState==='open' && !!r", "initial data channel connected");
+            Check.equal("true", f.js("var first=a.currentLocalDescription, oldRemote=r;typeof a.restartIce==='function'"),
+                    "restartIce is exposed");
+            f.js("var newCred=false; a.createOffer({iceRestart:true}).then(o=>{newCred=ufrag(o)!==ufrag(first);"
+                    + "return a.setLocalDescription(o)}).then(()=>a.setLocalDescription({type:'rollback'})).catch(e=>err.push(e.name));");
+            await(f, "newCred && a.signalingState==='stable'", "per-offer restart generated fresh credentials and rolled back");
+            Check.equal("true", f.js("c.readyState==='open' && ufrag(first)===ufrag(a.currentLocalDescription)"),
+                    "rollback preserved the selected data channel and credentials");
+            f.js("var second=null; a.restartIce();");
+            await(f, "ufrag(first)!==ufrag(a.currentLocalDescription) && a.connectionState==='connected'"
+                    + " && b.connectionState==='connected' && c.readyState==='closed' && oldRemote.readyState==='closed'",
+                    "restartIce selected a newly authenticated SCTP path");
+            f.js("second=a.createDataChannel('second');second.onopen=()=>second.send('restart');"
+                    + "second.onmessage=e=>replies.push(e.data);");
+            await(f, "replies.length===1", "new channel carried data after restart");
+            Check.equal("reply restart", f.js("replies[0]"), "application data on the fresh context");
+            Check.equal("", f.js("err.join(',')"), "restart has no description error");
+        } finally {
+            f.scripts.dispose();
+        }
+    }
+
     /** Runs document tasks until a condition is true or the real UDP deadline expires. / 조건이 참이거나 실제 UDP 기한에 도달할 때까지 문서 작업을 실행한다.
      * @param fixture page fixture / 페이지 시험 환경
      * @param condition script expression / 스크립트 식

@@ -72,7 +72,8 @@ final class RtcPeerConnectionApi {
         final JsObject peer = bridge.defineInterface("RTCPeerConnection", "EventTarget", Peer.class, new String[] {
                 "a:signalingState", "a:connectionState", "a:iceConnectionState", "a:iceGatheringState",
                 "a:localDescription", "a:remoteDescription", "a:currentLocalDescription", "a:currentRemoteDescription",
-                "a:pendingLocalDescription", "a:pendingRemoteDescription", "m:close()", "m:getReceivers()", "m:getTransceivers()" }).getPrototype();
+                "a:pendingLocalDescription", "a:pendingRemoteDescription", "m:close()", "m:restartIce()",
+                "m:getReceivers()", "m:getTransceivers()" }).getPrototype();
         bridge.getEventHandlers().define(peer, Peer.class, new String[] {
                 "signalingstatechange", "connectionstatechange", "iceconnectionstatechange", "icegatheringstatechange", "track",
                 "datachannel", "negotiationneeded" });
@@ -163,11 +164,10 @@ final class RtcPeerConnectionApi {
     JsValue createOffer(JsValue self, JsValue[] args) {
         Peer peer = peer(self);
         JsObject options = dictionary(Js.arg(args, 0));
+        boolean restart = false;
         if (options != null && peer.tasks.getState() != State.CLOSED) {
             try {
-                if (Ops.toBoolean(options.get("iceRestart"))) {
-                    throw error("NotSupportedError", "ICE restart is unavailable");
-                }
+                restart = Ops.toBoolean(options.get("iceRestart"));
                 if (Ops.toBoolean(options.get("offerToReceiveVideo"))) {
                     peer.tasks.requestVideo();
                 }
@@ -175,7 +175,7 @@ final class RtcPeerConnectionApi {
                 return Promises.rejected(api.realm(), error.getValue(api.realm()));
             }
         }
-        return peer.tasks.createDescription(Type.OFFER);
+        return peer.tasks.createDescription(Type.OFFER, restart);
     }
 
     /** Queues an SDP answer to the pending remote offer. / 대기 중인 원격 제안에 대한 SDP 응답을 예약한다.
@@ -227,11 +227,11 @@ final class RtcPeerConnectionApi {
         if (peer.tasks.getState() == State.CLOSED) {
             throw error("InvalidStateError", "The peer is closed");
         }
-        if (peer.tasks.currentDescription(false) != null && peer.transport.getDataTransport() == null) {
+        if (peer.tasks.currentDescription(false) != null && peer.tasks.getTransport().getDataTransport() == null) {
             throw error("NotSupportedError", "The selected description has no data transport");
         }
         JsValue channel = peer.data.create(label, protocol, ordered, negotiated, id);
-        peer.requestDataNegotiation();
+        peer.queueNegotiation();
         return channel;
     }
 
@@ -402,12 +402,10 @@ final class RtcPeerConnectionApi {
         private final WebApis api;
         /** Asynchronous description operations. / 비동기 설명 작업. */
         private final RtcSignalingTasks tasks;
-        /** ICE and DTLS state of the selected local candidate. / 선택한 로컬 후보의 ICE와 DTLS 상태. */
-        private final RtcHostTransport transport;
         /** Document channel controller and event targets. / 문서 채널 제어기와 이벤트 대상. */
         private final RtcDataChannelApi.Controller data;
-        /** Coalesces negotiationneeded for initial data channel requests. / 초기 데이터 채널 요청의 negotiationneeded를 모은다. */
-        private boolean dataNegotiationQueued;
+        /** Coalesces negotiationneeded for initial channels and ICE restarts. / 초기 채널·ICE 재시작의 negotiationneeded를 모은다. */
+        private boolean negotiationQueued;
         /** The video receiver after negotiation, if available. / 가능한 경우 협상 이후의 영상 수신기. */
         private Transceiver video;
         /** Last ICE state reported to script. / 스크립트로 마지막 전달한 ICE 상태. */
@@ -433,7 +431,6 @@ final class RtcPeerConnectionApi {
          * @param transport local peer transport / 로컬 피어 전송 */
         Peer(PageScripts page, WebApis api, RtcHostTransport transport) {
             this.api = api;
-            this.transport = transport;
             this.data = new RtcDataChannelApi.Controller(api, this);
             tasks = new RtcSignalingTasks(page, this, transport);
             tasks.setVideoReceiver(this);
@@ -442,6 +439,9 @@ final class RtcPeerConnectionApi {
                 public void handleEvent(Event event) {
                     if (timer == null) {
                         timer = Peer.this.api.postLater(monitor, 0);
+                    }
+                    if (tasks.wantsIceRestart()) {
+                        queueNegotiation();
                     }
                 }
             });
@@ -456,7 +456,7 @@ final class RtcPeerConnectionApi {
         /** Returns the state of the ICE route. / ICE 경로 상태를 반환한다.
          * @return lower-case ICE state / 소문자 ICE 상태 */
         public String getIceConnectionState() {
-            return transport.getIceState().name().toLowerCase(Locale.US);
+            return tasks.getTransport().getIceState().name().toLowerCase(Locale.US);
         }
 
         /** Reports the completion of initial host candidate gathering. / 초기 호스트 후보 수집 완료 여부를 알려 준다.
@@ -468,6 +468,7 @@ final class RtcPeerConnectionApi {
         /** Combines ICE and DTLS into the overall peer state. / ICE와 DTLS를 종합한 피어 상태를 반환한다.
          * @return connection state string / 연결 상태 문자열 */
         public String getConnectionState() {
+            RtcHostTransport transport = tasks.getTransport();
             IceHostConnection.State ice = transport.getIceState();
             if (ice == IceHostConnection.State.CLOSED) {
                 return "closed";
@@ -540,17 +541,27 @@ final class RtcPeerConnectionApi {
             }
         }
 
-        /** Queues negotiationneeded when the first data offer is still needed. / 초기 데이터 제안이 필요하면 negotiationneeded를 예약한다. */
-        private void requestDataNegotiation() {
-            if (dataNegotiationQueued || tasks.getState() != State.STABLE || tasks.currentDescription(false) != null) {
+        /** Requests fresh ICE credentials in the next local offer. / 다음 로컬 제안에서 새 ICE 인증 정보를 요청한다. */
+        public void restartIce() {
+            if (tasks.getState() == State.CLOSED) {
+                throw api.domError("InvalidStateError", "The peer is closed");
+            }
+            tasks.requestIceRestart();
+            queueNegotiation();
+        }
+
+        /** Queues negotiationneeded when a new offer is still needed. / 새 제안이 필요하면 negotiationneeded를 예약한다. */
+        private void queueNegotiation() {
+            if (negotiationQueued || tasks.getState() != State.STABLE
+                    || (!tasks.wantsIceRestart() && tasks.currentDescription(false) != null)) {
                 return;
             }
-            dataNegotiationQueued = true;
+            negotiationQueued = true;
             api.postLater(new Runnable() {
                 /** Issues the event if the peer still needs an offer. / 피어에 제안이 아직 필요하면 이벤트를 발행한다. */
                 public void run() {
-                    dataNegotiationQueued = false;
-                    if (tasks.getState() == State.STABLE && tasks.description(false) == null) {
+                    negotiationQueued = false;
+                    if (tasks.getState() == State.STABLE && (tasks.wantsIceRestart() || tasks.description(false) == null)) {
                         dispatchTrustedEvent(new Event("negotiationneeded", false, false));
                     }
                 }
@@ -561,7 +572,7 @@ final class RtcPeerConnectionApi {
          * @param stream incoming MediaStream / 수신 MediaStream */
         public void received(MediaStreamApi.Stream stream) {
             Receiver receiver = new Receiver(stream.firstTrack());
-            video = new Transceiver(transport.getVideoMid(), receiver);
+            video = new Transceiver(tasks.getTransport().getVideoMid(), receiver);
             JsValue wrapped = api.bridge().wrap(stream);
             JsObject streams = api.realm().newArray(new JsValue[] { wrapped });
             streams.defineData("0", wrapped, false, true, false);
@@ -572,6 +583,10 @@ final class RtcPeerConnectionApi {
 
         /** Delivers changed state names in a script task and checks again while the route is live. / 바뀐 상태를 스크립트 작업에 전달하고 경로가 살아 있는 동안 다시 확인한다. */
         private void updateStates() {
+            if (tasks.getState() == State.CLOSED) {
+                return;
+            }
+            tasks.refreshTransport();
             if (tasks.getState() == State.CLOSED) {
                 return;
             }
@@ -591,10 +606,10 @@ final class RtcPeerConnectionApi {
                 dispatchTrustedEvent(new Event("connectionstatechange", false, false));
             }
             if (tasks.getState() != State.CLOSED) {
-                data.update(transport.getDataTransport());
+                data.update(tasks.applicationTransport().getDataTransport());
             }
             if (tasks.getState() != State.CLOSED && ("connecting".equals(connection) || "connected".equals(connection))) {
-                timer = api.postLater(monitor, transport.getDataTransport() == null ? 100 : 25);
+                timer = api.postLater(monitor, tasks.applicationTransport().getDataTransport() == null ? 100 : 25);
             }
         }
     }

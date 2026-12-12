@@ -221,7 +221,13 @@ final class RtcDataChannelApi {
         /** Updates DCEP state and queues each notification on the document. / DCEP 상태를 갱신하고 각 통지를 문서에 예약한다.
          * @param selected negotiated SCTP transport, or null / 협상한 SCTP 전송 또는 null */
         void update(RtcDataTransport selected) {
-            if (closed || selected == null) {
+            if (closed) {
+                return;
+            }
+            if (transport != null && transport != selected) {
+                retire();
+            }
+            if (selected == null) {
                 return;
             }
             if (channels == null) {
@@ -266,6 +272,20 @@ final class RtcDataChannelApi {
                 transport.transportClosed();
                 end();
             }
+        }
+
+        /** Closes channels whose SCTP association left the selected generation. / 선택 세대에서 교체된 SCTP 연관의 채널을 닫는다. */
+        private void retire() {
+            // 교체 시 열린 채널마다 종료를 예약하고 이전 전송의 래퍼 연결을 해제한다.
+            for (Channel channel : wrappers.values()) {
+                if (!"closed".equals(channel.ready)) {
+                    channel.ready = "closing";
+                    queue(channel, "close", null);
+                }
+            }
+            wrappers.clear();
+            channels = null;
+            transport = null;
         }
 
         /** Marks all channels closed when the peer is closed. / 피어가 닫힐 때 모든 채널을 닫힘으로 바꾼다. */
