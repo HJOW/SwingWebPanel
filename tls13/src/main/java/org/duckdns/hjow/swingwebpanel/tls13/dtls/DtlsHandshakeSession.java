@@ -275,6 +275,13 @@ public final class DtlsHandshakeSession {
         }
     }
 
+    /** Releases an incomplete association whose transport handshake deadline expired. / 전송 핸드셰이크 기한을 넘긴 미완성 연결을 해제한다. */
+    synchronized void expire() {
+        if (state == State.HANDSHAKING) {
+            release(State.FAILED);
+        }
+    }
+
     /** Dispatches a plaintext or authenticated protected record to the handshake parser. / 평문 또는 인증된 보호 레코드를 핸드셰이크 파서에 전달한다.
      * @param record validated wire framing / 검증한 전송 프레이밍
      * @param nowMillis certificate validation time / 인증서 검증 시각

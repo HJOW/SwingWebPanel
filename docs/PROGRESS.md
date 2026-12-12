@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-c2-c3-c1 DTLS UDP 어댑터와 독립 OpenSSL 연결 (2026-12-12) ===
+현재 작업 번호: P55-03-c2-c3-c1 완료.
+완료한 내용: DTLS 데이터그램 어댑터에 재전송 타이머와 만료, 인증한 응용 바이트 전달과 종료를 연결했다. 실제 루프백에서 독립 OpenSSL 클라이언트와 상호 인증 및 데이터를 교환했다.
+변경 파일: DtlsHandshakeSession, DtlsDatagramEndpoint, DtlsDatagramEndpointTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 DTLS 집중 시험 6건 통과(build/p55-jre6/dtls-udp-endpoint.log), OpenSSL 3.2.3의 DTLS 1.2 왕복(build/p55-jre6/openssl), 변경 Java 3개 sourcecheck 통과.
+미해결 사항: 브라우저의 선택 ICE 경로에 연결하고 WebRTC 데이터 채널·미디어 연계를 구현한다.
+다음 작업 번호: P55-03-c2-c3-c2.
+
 === P55-03-c2-c3-b DTLS 핸드셰이크 재전송과 유실 복구 (2026-12-12) ===
 현재 작업 번호: P55-03-c2-c3-b 완료.
 완료한 내용: 핸드셰이크 메시지 순번은 유지하고 새 레코드 순번·nonce로 비행을 재전송한다. 쿠키 요청과 최종 보호 Finished 유실 뒤 교환이 복구된다.
