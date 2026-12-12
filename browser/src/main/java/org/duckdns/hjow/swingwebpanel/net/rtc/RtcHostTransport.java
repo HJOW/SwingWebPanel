@@ -7,6 +7,7 @@ import java.security.SecureRandom;
 import java.util.Collections;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
 
 /** Owns one peer's local candidate socket and initiates ICE from its negotiated descriptions. / 피어의 로컬 후보 소켓을 소유하고 협상한 설명으로 ICE를 시작한다. */
 public final class RtcHostTransport {
@@ -23,8 +24,8 @@ public final class RtcHostTransport {
     private final RtcDataSdpWriter sdp;
     /** Optional DTLS protection for the candidate socket. / 후보 소켓의 선택 DTLS 보호. */
     private final RtcDtlsTransport security;
-    /** Whether the selected security path requires media protection. / 선택 보안 경로에 미디어 보호가 필요한지 여부. */
-    private final boolean media;
+    /** Optional selected VP8 stream on this candidate pair. / 이 후보 쌍에서 선택한 VP8 스트림. */
+    private final RtcVp8Transport video;
 
     /** Binds a local address and associates it with the fingerprint of the peer's DTLS identity. / 로컬 주소에 바인딩하고 피어 DTLS 식별자의 지문을 연결한다.
      * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
@@ -32,7 +33,7 @@ public final class RtcHostTransport {
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
      * @throws IOException if the candidate socket cannot be bound / 후보 소켓에 바인딩할 수 없으면 */
     public RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random) throws IOException {
-        this(address, fingerprint, random, null, false);
+        this(address, fingerprint, random, null, null);
     }
 
     /** Opens a peer transport with a real signing identity from the optional TLS module. / 선택 TLS 모듈의 실제 서명 식별자로 피어 전송을 연다.
@@ -40,16 +41,16 @@ public final class RtcHostTransport {
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
      * @throws IOException when the optional module or candidate socket cannot be opened / 선택 모듈 또는 후보 소켓을 열 수 없을 때 */
     public RtcHostTransport(InetAddress address, SecureRandom random) throws IOException {
-        this(address, random, false);
+        this(address, random, null);
     }
 
     /** Opens a peer transport with protection for the selected media configuration. / 선택한 미디어 구성의 보호를 갖춘 피어 전송을 연다.
      * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
-     * @param media whether DTLS must export media keys / DTLS가 미디어 키를 내보내야 하는지 여부
+     * @param video optionally selected VP8 stream / 미디어를 사용할 때 선택한 VP8 스트림
      * @throws IOException when the selected module or socket cannot be opened / 선택 모듈 또는 소켓을 열 수 없을 때 */
-    RtcHostTransport(InetAddress address, SecureRandom random, boolean media) throws IOException {
-        this(address, null, random, new RtcDtlsTransport(), media);
+    RtcHostTransport(InetAddress address, SecureRandom random, RtcVp8Transport video) throws IOException {
+        this(address, null, random, new RtcDtlsTransport(), video);
     }
 
     /** Creates the local candidate and its matching local SDP writer. / 로컬 후보와 대응하는 로컬 SDP 작성기를 만든다.
@@ -57,12 +58,12 @@ public final class RtcHostTransport {
      * @param fingerprint explicit fingerprint, used when no security context is attached / 보안 문맥을 연결하지 않을 때 쓸 명시 지문
      * @param random secure random source / 안전한 난수원
      * @param security optional DTLS context / 선택 DTLS 문맥
-     * @param media whether to require SRTP key negotiation / SRTP 키 협상을 요구할지 여부
+     * @param video optional selected video transport / 선택한 경우의 비디오 전송
      * @throws IOException for socket or optional module initialization failure / 소켓 또는 선택 모듈 초기화 실패 시 */
     private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security,
-            boolean media) throws IOException {
+            RtcVp8Transport video) throws IOException {
         this.security = security;
-        this.media = media;
+        this.video = video;
         IceHostConnection created = null;
         boolean initialized = false;
         try {
@@ -75,7 +76,7 @@ public final class RtcHostTransport {
             sdp = new RtcDataSdpWriter(sessionId, credentials.getUsernameFragment(), credentials.getPassword(),
                     actual, tlsId, SCTP_PORT, RECEIVE_LIMIT, Collections.singletonList(ice.getLocalCandidate()), true);
             if (security != null) {
-                ice.attach(security);
+                ice.attach(security, video);
             }
             initialized = true;
         } finally {
@@ -140,7 +141,7 @@ public final class RtcHostTransport {
         IceCredentials peer = new IceCredentials(remoteData.getUsernameFragment(), remoteData.getPassword());
         if (security != null) {
             boolean active = localOffer ? "passive".equals(remoteData.getSetup()) : "active".equals(localData.getSetup());
-            security.prepare(active, remoteData.getFingerprints(), media);
+            security.prepare(active, remoteData.getFingerprints(), video != null);
         }
         ice.start(peer, best.getEndpoint(), localOffer || !remote.getSdp().getSession().getAttributes("ice-lite").isEmpty());
         return true;
@@ -167,10 +168,7 @@ public final class RtcHostTransport {
     /** Returns the security association state independently of ICE checks. / ICE 검사와는 별도로 보안 연결 상태를 반환한다.
      * @return DTLS state or null when no security module is attached / DTLS 상태. 보안 모듈을 연결하지 않았으면 null */
     public String getDtlsState() {
-        if (security == null) {
-            return null;
-        }
-        return ice.getState() == IceHostConnection.State.CLOSED ? "closed" : security.state();
+        return ice.dtlsState();
     }
 
     /** Sends one application packet through the authenticated selected path. / 인증된 선택 경로로 응용 패킷 하나를 보낸다.
@@ -195,6 +193,25 @@ public final class RtcHostTransport {
      * @throws IOException if key export fails / 키 내보내기에 실패할 때 */
     RtcDtlsTransport.SrtpKeys mediaKeys() throws IOException {
         return security == null ? null : security.mediaKeys();
+    }
+
+    /** Protects and sends one VP8 RTP packet. / VP8 RTP 패킷 하나를 보호해 송신한다.
+     * @param packet full encoded RTP packet / 완전히 인코딩한 RTP 패킷
+     * @throws IOException if the selected media connection is unavailable or cannot send / 선택 미디어 연결을 사용할 수 없거나 보낼 수 없을 때 */
+    void sendVideo(byte[] packet) throws IOException {
+        ice.sendVideo(packet);
+    }
+
+    /** Drains encoded pictures for the optional video provider. / 선택 비디오 공급자에 전달할 압축 화면을 가져온다.
+     * @return completed pictures in media order / 미디어 순서의 완성 화면 */
+    Vp8RtpAssembler.Frame[] drainVideo() {
+        return video == null ? new Vp8RtpAssembler.Frame[0] : video.drainFrames();
+    }
+
+    /** Consumes an authenticated request that the local encoder should send a key picture. / 로컬 인코더가 키 화면을 보내 달라는 인증 요청을 소비한다.
+     * @return true if a request was waiting / 대기하던 요청이 있으면 true */
+    boolean consumePictureLoss() {
+        return video != null && video.consumePictureLoss();
     }
 
     /** Releases the peer generation's socket. / 피어 세대의 소켓을 해제한다. */

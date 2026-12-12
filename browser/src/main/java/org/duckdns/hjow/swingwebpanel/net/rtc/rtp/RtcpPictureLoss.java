@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc.rtp;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -45,6 +46,27 @@ public final class RtcpPictureLoss {
     public byte[] encode() {
         return ByteBuffer.allocate(BYTES).put((byte) (0x80 | PLI)).put((byte) PSFB).putShort((short) 2)
                 .putInt((int) sender).putInt((int) source).array();
+    }
+
+    /** Includes the PLI after a minimal receiver report and SDES CNAME. / 최소 수신 보고서와 SDES CNAME 뒤에 PLI를 넣는다.
+     * @param canonicalName session-specific RTCP name / 세션별 RTCP 이름
+     * @return compound RTCP for peers without reduced-size feedback / 축소 크기 피드백을 협상하지 않은 피어용 복합 RTCP */
+    public byte[] encodeCompound(String canonicalName) {
+        if (canonicalName == null || canonicalName.indexOf(0) >= 0) {
+            throw new IllegalArgumentException("Invalid RTCP canonical name");
+        }
+        byte[] name = canonicalName.getBytes(Charset.forName("UTF-8"));
+        if (name.length == 0 || name.length > 255) {
+            throw new IllegalArgumentException("Invalid RTCP canonical name length");
+        }
+        int sdes = (11 + name.length + 3) & ~3;
+        ByteBuffer packet = ByteBuffer.allocate(8 + sdes + BYTES);
+        packet.put((byte) 0x80).put((byte) 201).putShort((short) 1).putInt((int) sender);
+        packet.put((byte) 0x81).put((byte) 202).putShort((short) (sdes / 4 - 1)).putInt((int) sender)
+                .put((byte) 1).put((byte) name.length).put(name);
+        // SDES의 끝 표시와 정렬용 바이트는 버퍼 초기값 0으로 둔다.
+        packet.position(8 + sdes);
+        return packet.put(encode()).array();
     }
 
     /** Reads picture loss messages from a complete authenticated RTCP datagram. / 완전하고 인증한 RTCP 데이터그램에서 화면 손실 메시지를 읽는다.

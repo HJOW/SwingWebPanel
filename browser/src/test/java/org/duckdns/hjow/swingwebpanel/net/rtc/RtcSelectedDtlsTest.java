@@ -2,14 +2,21 @@ package org.duckdns.hjow.swingwebpanel.net.rtc;
 
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.nio.ByteBuffer;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Exercises optional DTLS on the same UDP socket used for real ICE checks. / 실제 ICE 검사에 쓴 소켓에서 선택 DTLS를 시험한다. */
 public final class RtcSelectedDtlsTest {
+    /** Left endpoint's fixed media source for loopback tests. / 루프백 시험에서 왼쪽 끝점의 고정 미디어 출처. */
+    private static final long LEFT_SOURCE = 0x87654321L;
+    /** Right endpoint's fixed media source for loopback tests. / 루프백 시험에서 오른쪽 끝점의 고정 미디어 출처. */
+    private static final long RIGHT_SOURCE = 0xabcdef01L;
+
     /** Creates the suite. / 시험 모음을 만든다. */
     public RtcSelectedDtlsTest() {
     }
@@ -75,9 +82,9 @@ public final class RtcSelectedDtlsTest {
         requireModule();
         InetAddress address = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
         SecureRandom random = new SecureRandom();
-        RtcHostTransport offerer = new RtcHostTransport(address, random, true);
+        RtcHostTransport offerer = new RtcHostTransport(address, random, new RtcVp8Transport(LEFT_SOURCE, RIGHT_SOURCE, 96, true, "left"));
         try {
-            RtcHostTransport answerer = new RtcHostTransport(address, random, true);
+            RtcHostTransport answerer = new RtcHostTransport(address, random, new RtcVp8Transport(RIGHT_SOURCE, LEFT_SOURCE, 96, true, "right"));
             try {
                 Check.equal(null, offerer.mediaKeys(), "SRTP keys unavailable before DTLS");
                 negotiate(offerer, answerer, false);
@@ -105,6 +112,91 @@ public final class RtcSelectedDtlsTest {
         } finally {
             offerer.close();
         }
+    }
+
+    /** Gets protected VP8 and feedback through the same selected route, including loss and remote close. / 같은 선택 경로에서 보호 VP8과 피드백을 받고 유실과 원격 종료도 확인한다.
+     * @throws Exception if selected media cannot be exchanged / 선택 미디어를 교환할 수 없을 때 */
+    public void testVp8AndCompoundPliOnSelectedIcePath() throws Exception {
+        requireModule();
+        InetAddress address = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport offerer = new RtcHostTransport(address, random, new RtcVp8Transport(LEFT_SOURCE, RIGHT_SOURCE, 96, false, "left"));
+        try {
+            RtcHostTransport answerer = new RtcHostTransport(address, random, new RtcVp8Transport(RIGHT_SOURCE, LEFT_SOURCE, 96, false, "right"));
+            try {
+                negotiate(offerer, answerer, false);
+                await(offerer, "connected");
+                await(answerer, "connected");
+                offerer.sendVideo(vp8(1, true));
+                Check.isTrue(waitForVideo(answerer).isKeyFrame(), "initial authenticated key picture");
+                offerer.sendVideo(vp8(3, false));
+                awaitPictureLoss(offerer);
+                Check.equal(0, answerer.drainVideo().length, "inter frame after missing references was withheld");
+                offerer.sendVideo(vp8(4, true));
+                Check.isTrue(Arrays.equals(new byte[] { 0, 42, 84 }, waitForVideo(answerer).getData()), "replacement key picture bytes");
+                // 소비를 멈추고 인터 화면 다섯 개를 보내 수신 버퍼가 넘치면 복구를 요청하는지 확인한다.
+                for (int i = 5; i <= 9; i++) {
+                    offerer.sendVideo(vp8(i, false));
+                }
+                awaitPictureLoss(offerer);
+                Check.equal(0, answerer.drainVideo().length, "slow decoder drops a whole dependency chain");
+                offerer.sendVideo(vp8(10, true));
+                Check.isTrue(waitForVideo(answerer).isKeyFrame(), "video resumes from a fresh key frame after queue overflow");
+                offerer.sendVideo(vp8(11, false));
+                offerer.close();
+                await(answerer, "closed");
+                Check.equal(0, answerer.drainVideo().length, "remote close cleared the media queue");
+                Check.isFalse(answerer.consumePictureLoss(), "remote close cleared control feedback");
+                DatagramSocket socket = new DatagramSocket(answerer.getLocalAddress());
+                socket.close();
+            } finally {
+                answerer.close();
+            }
+        } finally {
+            offerer.close();
+        }
+    }
+
+    /** Creates a complete sample VP8 RTP picture. / 완전한 시험용 VP8 RTP 화면을 만든다.
+     * @param sequence outgoing RTP sequence / 송신 RTP 순번
+     * @param key whether the synthetic VP8 tag describes a key picture / 합성 VP8 태그가 키 화면을 나타내는지 여부
+     * @return complete synthetic RTP packet / 완전한 합성 RTP 패킷 */
+    private static byte[] vp8(int sequence, boolean key) {
+        return ByteBuffer.allocate(16).put((byte) 0x80).put((byte) 0xe0).putShort((short) sequence)
+                .putInt(sequence * 3000).putInt((int) LEFT_SOURCE).put((byte) 0x10)
+                .put((byte) (key ? 0 : 1)).put((byte) 42).put((byte) 84).array();
+    }
+
+    /** Waits for a picture received through the selected UDP socket. / 선택 UDP 소켓으로 수신한 화면을 기다린다.
+     * @param peer receiver of the video picture / 비디오 화면의 수신자
+     * @return first available encoded VP8 picture / 처음 사용할 수 있는 인코딩 VP8 화면
+     * @throws InterruptedException when interrupted / 중단되면 */
+    private static Vp8RtpAssembler.Frame waitForVideo(RtcHostTransport peer) throws InterruptedException {
+        long start = System.nanoTime();
+        // UDP 수신 스레드가 VP8 화면을 재조립할 때까지 짧게 대기한다.
+        while (System.nanoTime() - start < TimeUnit.SECONDS.toNanos(3)) {
+            Vp8RtpAssembler.Frame[] frames = peer.drainVideo();
+            if (frames.length != 0) {
+                return frames[0];
+            }
+            Thread.sleep(10);
+        }
+        throw new AssertionError("No authenticated VP8 frame");
+    }
+
+    /** Waits until the sender accepts a protected picture loss report. / 송신자가 보호한 화면 손실 보고를 받을 때까지 기다린다.
+     * @param peer media sender and feedback receiver / 미디어 송신자 겸 피드백 수신자
+     * @throws InterruptedException when interrupted / 중단되면 */
+    private static void awaitPictureLoss(RtcHostTransport peer) throws InterruptedException {
+        long start = System.nanoTime();
+        // 역방향 SRTCP 피드백이 도착하는 동안 대기한다.
+        while (System.nanoTime() - start < TimeUnit.SECONDS.toNanos(3)) {
+            if (peer.consumePictureLoss()) {
+                return;
+            }
+            Thread.sleep(10);
+        }
+        throw new AssertionError("No authenticated picture loss report");
     }
 
     /** Reports the expected optional-module skip in browser-only Maven test runs. / 브라우저 전용 Maven 시험에서 선택 모듈이 없으면 건너뛴 사유를 알린다. */

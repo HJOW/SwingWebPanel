@@ -58,6 +58,8 @@ public final class IceHostConnection {
     private InetSocketAddress selected;
     /** Optional security context, assigned before the receive thread starts. / 수신 스레드 시작 전에 지정하는 선택 보안 문맥. */
     private RtcDtlsTransport security;
+    /** Optional video state owned by this nominated route. / 이 지명 경로가 소유한 선택 비디오 상태. */
+    private RtcVp8Transport video;
 
     /** Binds a socket to the selected local numeric interface and a system-assigned port. / 선택한 로컬 숫자 인터페이스와 시스템 배정 포트에 소켓을 바인딩한다.
      * @param address local unicast IP address / 로컬 유니캐스트 IP 주소
@@ -107,13 +109,37 @@ public final class IceHostConnection {
         return selected;
     }
 
+    /** Reports the authenticated transport state after any socket cleanup finishes. / 소켓 정리가 끝난 뒤 인증 전송 상태를 반환한다.
+     * @return DTLS state name or null when DTLS is absent / DTLS 상태 이름. DTLS가 없으면 null */
+    synchronized String dtlsState() {
+        if (security == null) {
+            return null;
+        }
+        if (state == State.CLOSED) {
+            return "closed";
+        }
+        return state == State.FAILED ? "failed" : security.state();
+    }
+
     /** Attaches the peer's optional DTLS context before ICE starts. / ICE 시작 전에 피어의 선택 DTLS 문맥을 연결한다.
-     * @param security initialized peer security context / 초기화한 피어 보안 문맥 */
-    synchronized void attach(RtcDtlsTransport security) {
+     * @param security initialized peer security context / 초기화한 피어 보안 문맥
+     * @param video optional selected VP8 stream / 선택한 경우의 VP8 스트림 */
+    synchronized void attach(RtcDtlsTransport security, RtcVp8Transport video) {
         if (state != State.NEW || this.security != null) {
             throw new IllegalStateException("DTLS must be attached once before using ICE");
         }
         this.security = security;
+        this.video = video;
+    }
+
+    /** Sends one VP8 packet after the selected route negotiates SRTP. / 선택 경로에서 SRTP를 협상한 뒤 VP8 패킷 하나를 보낸다.
+     * @param plaintext complete VP8 RTP packet / 완전한 VP8 RTP 패킷
+     * @throws IOException if selection, authentication or packet protection fails / 경로 선택, 인증 또는 패킷 보호에 실패할 때 */
+    synchronized void sendVideo(byte[] plaintext) throws IOException {
+        if (state != State.CONNECTED || video == null || !video.activate(security)) {
+            throw new IOException("No authenticated VP8 path is selected");
+        }
+        sendProtected(video.protect(plaintext));
     }
 
     /** Sends a protected packet over the nominated tuple. / 지명한 주소 쌍으로 보호 패킷을 보낸다.
@@ -180,6 +206,9 @@ public final class IceHostConnection {
             } catch (IOException e) {
                 // 종료 알림을 보내지 못해도 로컬 소켓은 반드시 닫는다.
             } finally {
+                if (video != null) {
+                    video.close();
+                }
                 selected = null;
                 socket.close();
                 state = next;
@@ -265,9 +294,24 @@ public final class IceHostConnection {
             if (packet.getLength() > 0 && security != null) {
                 int first = packet.getData()[packet.getOffset()] & 0xff;
                 if (first >= 20 && first <= 63) { // RFC 7983의 DTLS 범위는 STUN Binding 검사와 분리한다.
-                    if (state == State.CONNECTED) {
+                    synchronized (IceHostConnection.this) { // 원격 종료 상태와 미디어·소켓 해제를 함께 게시한다.
+                        if (state == State.CONNECTED) {
+                            byte[] wire = Arrays.copyOfRange(packet.getData(), packet.getOffset(), packet.getOffset() + packet.getLength());
+                            sendAll(security.receive(wire));
+                            if ("closed".equals(security.state())) {
+                                finish(State.CLOSED);
+                            }
+                        }
+                    }
+                    return;
+                }
+                if (first >= 128 && first <= 191) { // 선택한 DTLS 경로의 SRTP·SRTCP를 STUN과 분리한다.
+                    if (state == State.CONNECTED && video != null && video.activate(security)) {
                         byte[] wire = Arrays.copyOfRange(packet.getData(), packet.getOffset(), packet.getOffset() + packet.getLength());
-                        sendAll(security.receive(wire));
+                        byte[] feedback = video.receive(wire, System.nanoTime());
+                        if (feedback != null) {
+                            sendProtected(feedback);
+                        }
                     }
                     return;
                 }

@@ -1,0 +1,200 @@
+package org.duckdns.hjow.swingwebpanel.net.rtc;
+
+import java.io.IOException;
+import java.util.LinkedList;
+import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcDtlsTransport.SrtpKeys;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.RtcpPictureLoss;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.SrtpRtcp;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.SrtpRtp;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
+
+/** Carries one negotiated VP8 stream and its feedback over an authenticated UDP route. / 인증한 UDP 경로에서 협상한 VP8 스트림 하나와 피드백을 전송한다. */
+final class RtcVp8Transport {
+    /** Maximum number of complete encoded frames waiting on the decoder. / 복호기를 기다리는 완성 압축 프레임의 최대 수. */
+    private static final int MAX_QUEUED = 4;
+    /** Minimum spacing of PLI messages while waiting for a key frame. / 키 프레임을 대기할 때 PLI 메시지 사이의 최소 시간. */
+    private static final long FEEDBACK_INTERVAL = TimeUnit.SECONDS.toNanos(1);
+    /** Local RTP and RTCP source identifier. / 로컬 RTP·RTCP 출처 식별자. */
+    private final long localSource;
+    /** Negotiated remote RTP and RTCP source identifier. / 협상한 원격 RTP·RTCP 출처 식별자. */
+    private final long remoteSource;
+    /** Negotiated VP8 payload type. / 협상한 VP8 페이로드 유형. */
+    private final int payloadType;
+    /** Whether the peers negotiated reduced-size feedback. / 피어들이 축소 크기 피드백을 협상했는지 여부. */
+    private final boolean reducedSize;
+    /** Local RTCP name for compound feedback. / 복합 피드백에 사용하는 로컬 RTCP 이름. */
+    private final String canonicalName;
+    /** Receiver for authenticated and sequenced compressed fragments. / 인증한 순번별 압축 조각을 수신하는 조립기. */
+    private Vp8RtpAssembler assembler;
+    /** Completed pictures that can be consumed sequentially. / 순서대로 소비할 수 있는 완성 화면. */
+    private final LinkedList<Vp8RtpAssembler.Frame> frames = new LinkedList<Vp8RtpAssembler.Frame>();
+    /** Local SRTP context after the DTLS handshake. / DTLS 핸드셰이크 뒤의 로컬 SRTP 문맥. */
+    private SrtpRtp outgoingMedia;
+    /** Remote SRTP context after the DTLS handshake. / DTLS 핸드셰이크 뒤의 원격 SRTP 문맥. */
+    private SrtpRtp incomingMedia;
+    /** Local SRTCP context after the DTLS handshake. / DTLS 핸드셰이크 뒤의 로컬 SRTCP 문맥. */
+    private SrtpRtcp outgoingControl;
+    /** Remote SRTCP context after the DTLS handshake. / DTLS 핸드셰이크 뒤의 원격 SRTCP 문맥. */
+    private SrtpRtcp incomingControl;
+    /** Whether decoded references need a new key picture. / 참조 복호 상태에 새 키 화면이 필요한지 여부. */
+    private boolean needsKey = true;
+    /** Whether feedback timing has started for the current loss episode. / 이번 손실 구간의 피드백 시계를 시작했는지 여부. */
+    private boolean sentFeedback;
+    /** Time of the most recent PLI for this loss episode. / 이번 손실 구간의 가장 최근 PLI 시각. */
+    private long feedbackAt;
+    /** Whether the remote peer has requested a new local key picture. / 원격 피어가 새 로컬 키 화면을 요청했는지 여부. */
+    private boolean requested;
+    /** Whether the transport and associated state have been released. / 전송 및 관련 상태가 해제됐는지 여부. */
+    private boolean closed;
+
+    /** Captures the selected payload format and the source identifiers. / 선택한 페이로드 형식과 출처 식별자를 확보한다.
+     * @param localSource local RTP and RTCP SSRC / 로컬 RTP·RTCP SSRC
+     * @param remoteSource remote RTP and RTCP SSRC / 원격 RTP·RTCP SSRC
+     * @param payloadType negotiated dynamic VP8 type / 협상한 동적 VP8 유형
+     * @param reducedSize whether RTCP can send feedback by itself / RTCP 피드백을 단독 전송할 수 있는지 여부
+     * @param canonicalName random session-specific local RTCP name / 세션별 임의 로컬 RTCP 이름 */
+    RtcVp8Transport(long localSource, long remoteSource, int payloadType, boolean reducedSize, String canonicalName) {
+        if (localSource < 0 || localSource > 0xffffffffL || payloadType < 96 || payloadType > 127) {
+            throw new IllegalArgumentException("Invalid VP8 RTP media parameters");
+        }
+        this.localSource = localSource;
+        this.remoteSource = remoteSource;
+        this.payloadType = payloadType;
+        this.reducedSize = reducedSize;
+        this.canonicalName = canonicalName;
+        assembler = new Vp8RtpAssembler(payloadType, remoteSource);
+    }
+
+    /** Initializes the four directional protection contexts after DTLS authentication. / DTLS 인증 뒤 방향별 보호 문맥 네 개를 초기화한다.
+     * @param dtls selected DTLS endpoint / 선택한 DTLS 끝점
+     * @return true when media can be received and sent / 미디어를 수신하거나 보낼 수 있으면 true
+     * @throws IOException if key derivation from the authenticated context fails / 인증 문맥의 키 파생에 실패할 때 */
+    synchronized boolean activate(RtcDtlsTransport dtls) throws IOException {
+        if (closed || outgoingMedia != null) {
+            return !closed;
+        }
+        SrtpKeys keys = dtls.mediaKeys();
+        if (keys == null) {
+            return false;
+        }
+        try {
+            outgoingMedia = new SrtpRtp(localSource, keys.sendKey, keys.sendSalt, true);
+            incomingMedia = new SrtpRtp(remoteSource, keys.receiveKey, keys.receiveSalt, false);
+            outgoingControl = new SrtpRtcp(localSource, keys.sendKey, keys.sendSalt, true);
+            incomingControl = new SrtpRtcp(remoteSource, keys.receiveKey, keys.receiveSalt, false);
+            return true;
+        } catch (IOException e) {
+            close();
+            throw e;
+        } finally {
+            keys.clear();
+        }
+    }
+
+    /** Protects an encoded outgoing VP8 packet. / 인코딩한 송신 VP8 패킷을 보호한다.
+     * @param rtp complete RTP packet / 완전한 RTP 패킷
+     * @return protected media UDP payload / 보호한 미디어 UDP 페이로드
+     * @throws IOException when protection fails or media is unavailable / 보호에 실패하거나 미디어를 사용할 수 없을 때 */
+    synchronized byte[] protect(byte[] rtp) throws IOException {
+        if (closed || outgoingMedia == null) {
+            throw new IOException("No authenticated VP8 media association");
+        }
+        if (rtp == null || rtp.length < 2 || (rtp[1] & 0x7f) != payloadType) {
+            throw new IllegalArgumentException("Unexpected VP8 RTP payload type");
+        }
+        return outgoingMedia.protect(rtp);
+    }
+
+    /** Separates authenticated media from control and optionally produces a PLI datagram. / 인증한 미디어와 제어를 분리하고 필요한 경우 PLI 데이터그램을 만든다.
+     * @param wire potential SRTP or SRTCP payload / SRTP 또는 SRTCP를 담을 수 있는 페이로드
+     * @param now monotonic time for feedback pacing / 피드백 간격에 사용하는 단조 시각
+     * @return protected feedback or null / 보호 피드백 또는 null
+     * @throws IOException if sending authenticated loss feedback cannot be prepared / 인증한 손실 피드백을 준비할 수 없을 때 */
+    synchronized byte[] receive(byte[] wire, long now) throws IOException {
+        if (closed || incomingMedia == null || wire.length < 2) {
+            return null;
+        }
+        int type = wire[1] & 0xff;
+        Vp8RtpAssembler.Frame frame;
+        try {
+            // 다중화 RTCP 유형은 RFC 5761의 두 번째 바이트 범위로 분리한다.
+            if (type >= 192 && type <= 223) {
+                for (RtcpPictureLoss pli : RtcpPictureLoss.parse(incomingControl.unprotect(wire))) {
+                    // 이 송신자가 제공하는 영상에 대한 인증 피드백만 기억한다.
+                    requested |= pli.getSource() == localSource;
+                }
+                return null;
+            }
+            if ((type & 0x7f) != payloadType) {
+                return null;
+            }
+            frame = assembler.offer(incomingMedia.unprotect(wire));
+        } catch (IOException e) {
+            return null; // 인증 실패와 재생 데이터는 경로 수명에 영향을 주지 않는다.
+        } catch (IllegalArgumentException e) {
+            return null; // 손상된 미디어·제어 데이터그램으로 다음 프레임 수신을 중단하지 않는다.
+        }
+        if (frame == null) {
+            return null;
+        }
+        if (frames.size() >= MAX_QUEUED) { // 소비자가 뒤처지면 오래된 참조 체인을 지우고 키 프레임에서 다시 시작한다.
+            frames.clear();
+            needsKey = true;
+        }
+        if (frame.isKeyFrame()) {
+            needsKey = false;
+            sentFeedback = false;
+        } else if (frame.isDiscontinuous()) {
+            needsKey = true;
+        }
+        if (!needsKey) {
+            frames.add(frame);
+            return null;
+        }
+        if (sentFeedback && now - feedbackAt < FEEDBACK_INTERVAL) {
+            return null;
+        }
+        RtcpPictureLoss pli = new RtcpPictureLoss(localSource, remoteSource);
+        byte[] feedback = outgoingControl.protect(reducedSize ? pli.encode() : pli.encodeCompound(canonicalName));
+        feedbackAt = now;
+        sentFeedback = true;
+        return feedback;
+    }
+
+    /** Delivers buffered encoded pictures to the video module owner. / 보관한 압축 화면을 비디오 모듈 소유자에 전달한다.
+     * @return completed pictures in media order / 미디어 순서의 완성 화면 */
+    synchronized Vp8RtpAssembler.Frame[] drainFrames() {
+        Vp8RtpAssembler.Frame[] result = frames.toArray(new Vp8RtpAssembler.Frame[frames.size()]);
+        frames.clear();
+        return result;
+    }
+
+    /** Consumes a verified request for a new local key picture. / 검증한 새 로컬 키 화면 요청을 소비한다.
+     * @return true once for a pending request / 대기 요청마다 한 번 true */
+    synchronized boolean consumePictureLoss() {
+        boolean result = requested;
+        requested = false;
+        return result;
+    }
+
+    /** Clears keys and buffers when the nominated media association ends. / 지명 미디어 연결이 끝날 때 키와 버퍼를 지운다. */
+    synchronized void close() {
+        closed = true;
+        requested = false;
+        frames.clear();
+        assembler = null;
+        if (outgoingMedia != null) {
+            outgoingMedia.close();
+        }
+        if (incomingMedia != null) {
+            incomingMedia.close();
+        }
+        if (outgoingControl != null) {
+            outgoingControl.close();
+        }
+        if (incomingControl != null) {
+            incomingControl.close();
+        }
+    }
+}

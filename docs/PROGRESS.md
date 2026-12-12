@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-b3-b 같은 UDP 소켓의 보호 VP8과 손실 피드백 (2026-12-12) ===
+현재 작업 번호: P55-04-b3-b 완료.
+완료한 내용: 선택 ICE 소켓에서 STUN, DTLS, 보호 RTP와 RTCP를 분리한다. VP8 압축 화면을 재조립하고 참조 유실 또는 큐 포화 때 인증한 PLI를 보낸다. 원격 종료에서 키와 큐를 지우고 소켓을 해제한다.
+변경 파일: RtcVp8Transport, IceHostConnection, RtcHostTransport, RtcpPictureLoss, RtcSelectedDtlsTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 실제 선택 UDP 경로와 ICE·SRTCP 시험 13건 통과(build/p55-jre6/selected-ice-vp8.log), 변경 Java 5개 sourcecheck 통과. 합성 RTP 화면의 키 프레임 요청·복구, 수신 큐 한도와 원격 종료 후 포트 재사용을 확인했다.
+미해결 사항: 웹 API의 SDP 영상 협상, 실제 디코더 연동과 Swing 표시, 데이터 채널·독립 피어.
+다음 작업 번호: P55-04-b3-c 및 P55-03-d.
+
 === P55-04-b3-a 선택 ICE 경로의 방향별 DTLS-SRTP 키 (2026-12-12) ===
 현재 작업 번호: P55-04-b3-a 완료.
 완료한 내용: 선택 TLS 모듈의 미디어 모드와 DTLS-SRTP exporter를 브라우저 경로에 연결했다. Finished 이후에만 60바이트의 원격·로컬 키를 구분한다.
