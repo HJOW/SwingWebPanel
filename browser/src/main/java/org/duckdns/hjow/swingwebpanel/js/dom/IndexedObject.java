@@ -59,6 +59,14 @@ public class IndexedObject extends HostObject {
         Object named(Object target, String name);
     }
 
+    /** Reads named properties in their Web IDL enumeration order. / Web IDL 열거 순서로 이름 프로퍼티를 읽는다. */
+    public interface NamedSource extends Source {
+        /** Returns the supported names of this object. / 이 객체의 지원 이름을 반환한다.
+         * @param target the Java list / Java 목록
+         * @return supported names in order / 순서대로 지원되는 이름 */
+        List<String> names(Object target);
+    }
+
     /**
      * The reader of this list.
      * <p>
@@ -137,6 +145,14 @@ public class IndexedObject extends HostObject {
      * @param name the property name / 프로퍼티 이름
      * @return whether the name can be exposed / 노출할 수 있으면 true */
     protected boolean exposesName(String name) {
+        if (source instanceof NamedSource) {
+            // 일반 HTMLCollection의 이름은 프로토타입 멤버를 가리지 않는다.
+            for (JsObject proto = getPrototypeOf(); proto != null; proto = proto.getPrototypeOf()) {
+                if (proto.getOwnPropertySlot(name) != null) {
+                    return false;
+                }
+            }
+        }
         return true;
     }
 
@@ -170,6 +186,18 @@ public class IndexedObject extends HostObject {
         return super.set(key, value, receiver);
     }
 
+    /** Refuses to define a read-only collection index or supported name. / 읽기 전용 컬렉션의 인덱스와 지원 이름 재정의를 거부한다.
+     * @param key the property key / 프로퍼티 키
+     * @param descriptor the requested descriptor / 요청한 프로퍼티 기술자
+     * @return whether the property was defined / 정의에 성공하면 true */
+    public boolean defineOwnProperty(Object key, PropertyDescriptor descriptor) {
+        if (source instanceof NamedSource && key instanceof String && (PropertyKeys.arrayIndex((String) key) >= 0
+                || (super.getOwnPropertySlot(key) == null && namedItem((String) key) != null))) {
+            return false;
+        }
+        return super.defineOwnProperty(key, descriptor);
+    }
+
     /**
      * Refuses to delete an index key.
      * <p>
@@ -182,13 +210,17 @@ public class IndexedObject extends HostObject {
         if (indexOf(key) >= 0) {
             return false;
         }
+        if (source instanceof NamedSource && key instanceof String && PropertyKeys.arrayIndex((String) key) < 0
+                && super.getOwnPropertySlot(key) == null && namedItem((String) key) != null && exposesName((String) key)) {
+            return false;
+        }
         return super.delete(key);
     }
 
     /**
-     * Returns the index keys first, then the ordinary own keys.
+     * Returns index keys, visible named keys, then ordinary own keys.
      * <p>
-     * 위치 키를 먼저, 그 다음 일반 자체 키를 반환한다.
+     * 위치 키, 보이는 이름 키, 일반 자체 키 순서로 반환한다.
      *
      * @return the keys / 키 목록
      */
@@ -198,6 +230,14 @@ public class IndexedObject extends HostObject {
         // 목록의 위치를 문자열 키로 나열한다.
         for (int i = 0; i < n; i++) {
             keys.add(PropertyKeys.fromIndex(i));
+        }
+        if (source instanceof NamedSource) {
+            // 이름 중 숫자 인덱스와 일반 자체 키, 프로토타입 멤버와 충돌하는 키는 건너뛴다.
+            for (String name : ((NamedSource) source).names(getTarget())) {
+                if (PropertyKeys.arrayIndex(name) < 0 && super.getOwnPropertySlot(name) == null && exposesName(name)) {
+                    keys.add(name);
+                }
+            }
         }
         keys.addAll(super.ownKeys());
         return keys;

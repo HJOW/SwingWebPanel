@@ -265,6 +265,26 @@ public class DomBindingTest {
                 "the held collection follows a name change");
     }
 
+    /** Verifies the names exposed as own collection properties. / 컬렉션 자체 프로퍼티로 노출되는 이름을 확인한다. */
+    public void testCollectionNamedPropertiesAndKeys() {
+        DomTestEnv e = new DomTestEnv("<div id='host'><input id='first' name='shared'><input id='shared' name='item'>"
+                + "<i id='length'></i><i id='0'></i><i id='9'></i><svg id='shape' name='foreign'></svg></div>");
+        Check.equal("0,1,2,3,4,5,first,shared,shape,added,true|0,1,2,3,4,5,added", e.eval("var host=document.getElementById('host');"
+                + "var kids=host.children, sym=Symbol('s'); kids.added=42; kids[sym]=2;"
+                + "var keys=Reflect.ownKeys(kids); keys.pop()===sym && keys.push(true); keys.join(',')+'|'+Object.keys(kids).join(',')"),
+                "indices, distinct visible names, ordinary string keys and symbols are returned in order");
+        Check.equal("true,true,true,true,true,true", e.eval("[kids.length===6, typeof kids.item==='function', kids.namedItem('item')===kids[1],"
+                + "kids[0].id==='first', kids[9]===undefined, kids.namedItem('9')===kids[4]].join(',')"),
+                "explicit names remain available even when the property collides or is an array index");
+        Check.equal("true,false,false,true,false,false", e.eval("var p=Object.getOwnPropertyDescriptor(kids,'shared');"
+                + "[p.value===kids[0],p.enumerable,p.writable,p.configurable,Reflect.deleteProperty(kids,'shared'),"
+                + "Reflect.defineProperty(kids,'shared',{value:99})].join(',')"), "visible names have the Web IDL descriptor and cannot be changed");
+        Check.equal("0,1,2,3,4,5,renamed,shared,shape,added|42,true,true", e.eval("kids[0].name=''; kids[0].id='renamed';"
+                + "kids[5].setAttribute('name','added'); var added=kids.added; kids[3].id='added';"
+                + "Object.getOwnPropertyNames(kids).join(',')+'|'+[added,kids.added===42,kids.namedItem('added')===kids[3]]"),
+                "held properties follow DOM changes and an existing own property keeps its value");
+    }
+
     /** Verifies Web IDL value iterator methods and their property attributes. / Web IDL 값 이터레이터와 프로퍼티 속성을 확인한다. */
     public void testValueIterableInterfaces() {
         DomTestEnv e = new DomTestEnv(PAGE);

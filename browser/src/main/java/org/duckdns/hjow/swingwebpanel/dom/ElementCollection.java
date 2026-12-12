@@ -2,7 +2,9 @@ package org.duckdns.hjow.swingwebpanel.dom;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A live collection of elements (<code>HTMLCollection</code>): the result of <code>getElementsByTagName</code>,
@@ -172,6 +174,26 @@ public abstract class ElementCollection {
             }
         }
         return null;
+    }
+
+    /** Returns supported property names in collection order. / 컬렉션 순서대로 지원 이름 프로퍼티를 반환한다.
+     * @return distinct nonempty IDs and HTML names / 중복되지 않는 비어 있지 않은 ID와 HTML 이름 */
+    public List<String> supportedNames() {
+        Set<String> names = new LinkedHashSet<String>();
+        // 먼저 요소의 ID를, HTML 요소이면 이어서 name을 추가한다.
+        for (Element e : current()) {
+            String id = e.getId();
+            if (id != null && id.length() != 0) {
+                names.add(id);
+            }
+            if (Namespaces.HTML.equals(e.getNamespaceURI())) {
+                String name = e.getAttribute("name");
+                if (name != null && name.length() != 0) {
+                    names.add(name);
+                }
+            }
+        }
+        return new ArrayList<String>(names);
     }
 
     /**

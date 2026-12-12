@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.Attr;
 import org.duckdns.hjow.swingwebpanel.dom.CDATASection;
@@ -1401,7 +1402,7 @@ public final class DomInterfaces {
         });
         DomBridge.InterfaceInfo hc = bridge.defineInterface("HTMLCollection", null, ElementCollection.class, new String[] { "a:length",
             "m:item(int)", "m:namedItem(String)" });
-        bridge.setIndexed("HTMLCollection", new IndexedObject.Source() {
+        bridge.setIndexed("HTMLCollection", new IndexedObject.NamedSource() {
             /**
              * Returns the length of the collection.
              * <p>
@@ -1438,6 +1439,13 @@ public final class DomInterfaces {
              */
             public Object named(Object t, String n) {
                 return ((ElementCollection) t).namedItem(n);
+            }
+
+            /** Returns supported names in collection order. / 컬렉션 순서의 지원 이름을 반환한다.
+             * @param t the collection / 컬렉션
+             * @return the supported names / 지원 이름 */
+            public List<String> names(Object t) {
+                return ((ElementCollection) t).supportedNames();
             }
         });
         HtmlAllCollectionObject.install(bridge);

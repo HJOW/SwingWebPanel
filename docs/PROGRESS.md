@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P49-02 HTMLCollection의 이름 프로퍼티 (2026-12-12) ===
+현재 작업 번호: P49-02 완료.
+완료한 내용: 일반 HTMLCollection의 지원 이름을 중복 없이 Reflect.ownKeys에 반영했다. 이름은 프로토타입이나 기존 자체 프로퍼티를 가리지 않으며, 정수 인덱스에 해당하는 문자열 이름은 namedItem으로 조회한다.
+변경 파일: ElementCollection, IndexedObject, DomInterfaces, DomBindingTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45 컴파일 및 JRE 6u45의 DOM·폼·표·Microdata 집중 회귀 61건 통과(build/p49-names.log). 인덱스·문자열·심벌 순서, 읽기 전용과 열거 속성, 삭제·재정의, 라이브 갱신을 확인했다.
+미해결 사항: P49-02가 포함된 제품의 전체 회귀. P46~P48·P49-01 제품의 전체 Maven 회귀는 진행 중이다.
+다음 작업 번호: P46-02·P47-02·P48-02 결과 확인 및 P49-03.
+
 === P44-03 및 P45-03 폼과 DOM 전체 검증 (2026-12-12) ===
 현재 작업 번호: P44·P45 완료.
 완료한 내용: RadioNodeList의 상속·입양·명시적 값, MutationRecord의 정적 NodeList, 같은 문서에서 분리된 하위 트리의 임시 관찰을 전체 회귀에 포함했다.
