@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P41-03 fieldset 동명 컨트롤 (2026-12-12) ===
+현재 작업 번호: P41-03 완료.
+완료한 내용: form과 fieldset의 HTMLFormControlsCollection이 이름 매칭을 공유했다. fieldset은 실제 후손을 기준으로 하며 동명 컨트롤이 여럿이면 라이브 RadioNodeList를 반환한다.
+변경 파일: FormControlsCollection, HtmlFieldSetElement, RadioNodeList, FormBindingTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45의 폼 바인딩·DOM·선택 UI·레거시 메뉴 69건 통과. 다른 폼 소유자의 후손 포함, 외부 같은 이름 제외, 체크값과 제거·이름 변경에 따른 목록 갱신을 확인했다. tools/webfetch를 JRE 25로 실행해 W3C HTML5 2014 infrastructure §2.7.2.2를 조회했다(2026-12-12, HTTP 200, 응답 수정일 2014-10-24).
+미해결 사항: P41 전체 Maven 회귀. P40 별도 전체 회귀 진행 중.
+다음 작업 번호: P41-04.
+
 === P41-02 라이브 selectedOptions HTMLCollection (2026-12-12) ===
 현재 작업 번호: P41-02 완료.
 완료한 내용: select의 selectedOptions를 HTMLCollection에 연결했다. DOM 이동과 별도로 option 선택 상태가 바뀌어도 컬렉션을 다시 계산하고 해당 select가 소유한 선택된 옵션만 모은다.

@@ -1,7 +1,5 @@
 package org.duckdns.hjow.swingwebpanel.dom.html;
 
-import java.util.ArrayList;
-import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
@@ -81,26 +79,7 @@ public final class HtmlFieldSetElement extends HtmlListedElement {
      */
     public FormElementList getElements() {
         if (elements == null) {
-            elements = new FormElementList(document()) {
-                /**
-                 * Collects the listed descendants.
-                 * <p>
-                 * 목록에 오르는 후손을 모은다.
-                 *
-                 * @return the elements / 요소
-                 */
-                protected List<Element> compute() {
-                    List<Element> out = new ArrayList<Element>();
-                    // 후손을 트리 순서로 훑으며 목록 요소를 모은다.
-                    for (Node n = Node.nextInTree(HtmlFieldSetElement.this, HtmlFieldSetElement.this); n != null;
-                            n = Node.nextInTree(n, HtmlFieldSetElement.this)) {
-                        if (n instanceof HtmlListedElement) {
-                            out.add((Element) n);
-                        }
-                    }
-                    return out;
-                }
-            };
+            elements = new FormControlsCollection(this);
         }
         return elements;
     }

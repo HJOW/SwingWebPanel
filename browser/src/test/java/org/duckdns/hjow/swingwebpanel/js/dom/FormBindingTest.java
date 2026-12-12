@@ -181,6 +181,25 @@ public class FormBindingTest {
                 "only options owned by the select appear in the collection");
     }
 
+    /** Verifies live named lookup of listed fieldset descendants across different form owners.
+     * 서로 다른 폼 소유자에 속한 fieldset의 목록 후손에 대한 라이브 이름 접근을 확인한다. */
+    public void testFieldsetNamedControlsStayLive() {
+        DomTestEnv e = env();
+        Check.equal("true,true,3,one,other", e.eval("var fieldset = document.getElementById('fs'); var controls = fieldset.elements;"
+                + "var secondForm = document.createElement('form'); secondForm.id = 'secondForm'; document.body.appendChild(secondForm);"
+                + "function control(id, type, value, parent) { var input = document.createElement('input'); input.id = id;"
+                + "input.type = type; input.name = 'field-choice'; input.value = value; parent.appendChild(input); return input; }"
+                + "var one = control('one','radio','first',fieldset), two = control('two','radio','second',fieldset); two.checked = true;"
+                + "var other = control('other','text','',fieldset); other.setAttribute('form','secondForm');"
+                + "control('outside','radio','outside',fieldset.form); var group = controls.namedItem('field-choice');"
+                + "[controls instanceof HTMLFormControlsCollection, group instanceof RadioNodeList, group.length, group.item(0).id, group[2].id].join(',')"),
+                "fieldset names are filtered by descendants, independently of form ownership");
+        Check.equal("second,first,true,2,1,true,true", e.eval("var before = group.value; group.value = 'first';"
+                + "var changes = [before,group.value,one.checked]; other.remove(); changes.push(group.length);"
+                + "two.name = 'different'; changes.push(group.length, controls.namedItem('field-choice') === one, controls === fieldset.elements);"
+                + "changes.join(',')"), "the previous RadioNodeList follows changes and the new lookup returns the sole element");
+    }
+
     /**
      * The value and checkedness IDL attributes follow the state of the control; the content attributes only provide defaults.
      * <p>

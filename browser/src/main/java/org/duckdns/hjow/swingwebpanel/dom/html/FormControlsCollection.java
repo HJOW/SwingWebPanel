@@ -3,41 +3,52 @@ package org.duckdns.hjow.swingwebpanel.dom.html;
 import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Node;
 
 /**
- * The <code>HTMLFormControlsCollection</code> of a form (<code>form.elements</code>): the live list of its listed elements, in tree order
- * (image buttons excluded for historical reasons). <code>namedItem</code> returns the element itself if only one control has the name or id,
+ * The <code>HTMLFormControlsCollection</code> of a form or fieldset: its listed elements, in tree order. A form excludes image buttons
+ * for historical reasons. <code>namedItem</code> returns the element itself if only one control has the name or id,
  * and a {@link RadioNodeList} of all of them otherwise.
  * <p>
- * 폼의 <code>HTMLFormControlsCollection</code>(<code>form.elements</code>): 목록 요소의 라이브 목록(트리 순서. 이미지 버튼은 역사적인 이유로 제외).
+ * form 또는 fieldset의 <code>HTMLFormControlsCollection</code>: 목록 요소의 라이브 목록(트리 순서). form은 역사적인 이유로 이미지 버튼을 제외한다.
  * <code>namedItem</code> 은 이름이나 id 가 같은 컨트롤이 하나이면 그 요소를, 여럿이면 모두를 담은 {@link RadioNodeList} 를 반환한다.
  */
 public final class FormControlsCollection extends FormElementList {
 
-    /** The form whose controls this collection lists. / 이 컬렉션이 컨트롤을 나열하는 폼. */
-    private final HtmlFormElement form;
+    /** Form or fieldset whose controls the collection lists. / 이 컬렉션이 컨트롤을 나열하는 form 또는 fieldset. */
+    private final HtmlControl owner;
 
     /**
-     * Creates the collection of a form.
+     * Creates the collection of a form or fieldset.
      * <p>
-     * 폼의 컬렉션을 만든다.
+     * form 또는 fieldset의 컬렉션을 만든다.
      *
-     * @param form the form / 폼
+     * @param owner the form or fieldset / form 또는 fieldset
      */
-    FormControlsCollection(HtmlFormElement form) {
-        super(form.document());
-        this.form = form;
+    FormControlsCollection(HtmlControl owner) {
+        super(owner.document());
+        this.owner = owner;
     }
 
     /**
-     * Collects the listed elements of the form.
+     * Collects the listed elements of the form or fieldset.
      * <p>
-     * 폼의 목록 요소를 모은다.
+     * form 또는 fieldset의 목록 요소를 모은다.
      *
      * @return the elements / 요소
      */
     protected List<Element> compute() {
-        List<HtmlListedElement> all = form.listedElements();
+        if (!(owner instanceof HtmlFormElement)) {
+            List<Element> listed = new ArrayList<Element>();
+            // fieldset은 폼 소유자에 관계없이 후손인 목록 요소를 모은다.
+            for (Node node = Node.nextInTree(owner, owner); node != null; node = Node.nextInTree(node, owner)) {
+                if (node instanceof HtmlListedElement) {
+                    listed.add((Element) node);
+                }
+            }
+            return listed;
+        }
+        List<HtmlListedElement> all = ((HtmlFormElement) owner).listedElements();
         List<Element> out = new ArrayList<Element>(all.size());
         // 목록 요소 중 elements 에 오르는 것만 모은다.
         for (int i = 0; i < all.size(); i++) {
@@ -64,7 +75,7 @@ public final class FormControlsCollection extends FormElementList {
         if (match.isEmpty()) {
             return null;
         }
-        return match.size() == 1 ? (Object) match.get(0) : new RadioNodeList(form, name);
+        return match.size() == 1 ? (Object) match.get(0) : new RadioNodeList(owner.document(), this, name);
     }
 
     /**
