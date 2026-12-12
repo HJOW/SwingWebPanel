@@ -164,13 +164,7 @@ final class IceBinding {
                 return 0;
             }
         }
-        if (message.getMessageClass() == MessageClass.ERROR_RESPONSE) {
-            byte[] code = attribute(message, ERROR_CODE);
-            if (code != null && code.length >= 4 && code[0] == 0 && code[1] == 0 && code[2] == 4 && code[3] == 3) {
-                return 403;
-            }
-        }
-        return 0;
+        return errorCode(message) == 403 ? 403 : 0;
     }
 
     /** Checks Binding integrity and any present fingerprint. / Binding 무결성과 지문이 있으면 지문도 검사한다.
@@ -180,6 +174,42 @@ final class IceBinding {
     private static boolean authenticateConsent(StunMessage message, IceCredentials credentials) {
         return message.getMethod() == StunMessage.BINDING && StunIntegrity.verifyIntegrity(message, credentials.key())
                 && (message.getAttribute(StunIntegrity.FINGERPRINT) == null || StunIntegrity.verifyFingerprint(message));
+    }
+
+    /** Sends an authenticated ICE role-conflict indication. / 인증한 ICE 역할 충돌 오류를 보낸다.
+     * @param request authenticated Binding request / 인증한 Binding 요청
+     * @param local responder credentials / 응답 측 인증 정보
+     * @return 487 Binding response with message integrity / 메시지 무결성이 있는 487 Binding 응답 */
+    static byte[] roleConflict(Request request, IceCredentials local) {
+        StunMessage.Builder builder = new StunMessage.Builder(StunMessage.BINDING, MessageClass.ERROR_RESPONSE, request.transactionId);
+        byte[] phrase = "Role Conflict".getBytes(IceCredentials.ASCII);
+        byte[] value = ByteBuffer.allocate(4 + phrase.length).putInt((4 << 8) | 87).put(phrase).array();
+        builder.add(ERROR_CODE, value);
+        return StunIntegrity.encode(builder, local.key(), true);
+    }
+
+    /** Validates the 487 response to an outstanding ICE check. / 진행 중인 ICE 검사에 대한 487 응답을 검증한다.
+     * @param message incoming Binding response / 수신한 Binding 응답
+     * @param id outstanding transaction identifier / 대기 트랜잭션 식별자
+     * @param remote responder's ICE credentials / 응답자의 ICE 인증 정보
+     * @return true for a matching authenticated role conflict / 일치하는 인증 역할 충돌이면 true */
+    static boolean isRoleConflict(StunMessage message, byte[] id, IceCredentials remote) {
+        return Arrays.equals(id, message.getTransactionId()) && authenticate(message, remote) && errorCode(message) == 487;
+    }
+
+    /** Reads an authenticated STUN error code. / 인증된 STUN 오류 코드를 읽는다.
+     * @param message authenticated STUN message / 인증한 STUN 메시지
+     * @return error code or zero for a non-error or malformed attribute / 오류 코드, 오류 응답이 아니거나 형식이 잘못됐으면 0 */
+    private static int errorCode(StunMessage message) {
+        if (message.getMessageClass() != MessageClass.ERROR_RESPONSE) {
+            return 0;
+        }
+        byte[] code = attribute(message, ERROR_CODE);
+        if (code == null || code.length < 4 || code[0] != 0 || code[1] != 0 || code[2] < 3 || code[2] > 6
+                || (code[3] & 0xff) > 99) {
+            return 0;
+        }
+        return code[2] * 100 + (code[3] & 0xff);
     }
 
     /** Validates a Binding request before reading its ICE selection attributes. / ICE 선택 속성을 읽기 전에 Binding 요청을 검증한다.

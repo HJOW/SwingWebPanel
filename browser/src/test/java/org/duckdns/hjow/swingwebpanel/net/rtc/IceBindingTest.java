@@ -71,4 +71,18 @@ public final class IceBindingTest {
             Check.isTrue(expected.getMessage().length() > 0, "invalid nomination rejected");
         }
     }
+
+    /** Verifies that a role conflict needs the transaction ID and peer authentication. / 역할 충돌에 트랜잭션 ID와 상대 인증이 필요한지 검증한다. */
+    public void testRoleConflictUsesCurrentTransaction() {
+        byte[] wire = IceBinding.request(TRANSACTION, OFFERER, ANSWERER, PRIORITY, true, Long.MIN_VALUE, false);
+        IceBinding.Request request = IceBinding.readRequest(StunMessage.parse(wire, 0, wire.length), ANSWERER, OFFERER);
+        byte[] error = IceBinding.roleConflict(request, ANSWERER);
+        StunMessage response = StunMessage.parse(error, 0, error.length);
+        Check.isTrue(IceBinding.isRoleConflict(response, TRANSACTION, ANSWERER), "authenticated 487 for the current transaction");
+        Check.isFalse(IceBinding.isRoleConflict(response, new byte[12], ANSWERER), "wrong transaction is ignored");
+        Check.isFalse(IceBinding.isRoleConflict(response, TRANSACTION, OFFERER), "wrong HMAC is ignored");
+        error[error.length - 1] ^= 1;
+        Check.isFalse(IceBinding.isRoleConflict(StunMessage.parse(error, 0, error.length), TRANSACTION, ANSWERER),
+                "invalid fingerprint is ignored");
+    }
 }

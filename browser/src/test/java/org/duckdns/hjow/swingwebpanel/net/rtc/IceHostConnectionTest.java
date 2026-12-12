@@ -36,6 +36,18 @@ public final class IceHostConnectionTest {
         connected(InetAddress.getByAddress(address));
     }
 
+    /** Resolves a collision between two controlling agents. / 두 제어 에이전트의 역할 충돌을 해소한다.
+     * @throws Exception on socket or wait failure / 소켓 또는 대기에 실패했을 때 */
+    public void testBothCandidatesStartControlling() throws Exception {
+        connected(InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), true, true);
+    }
+
+    /** Resolves a collision between two controlled agents. / 두 피제어 에이전트의 역할 충돌을 해소한다.
+     * @throws Exception on socket or wait failure / 소켓 또는 대기에 실패했을 때 */
+    public void testBothCandidatesStartControlled() throws Exception {
+        connected(InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), false, false);
+    }
+
     /** Learns a private host candidate only after validating its first Binding request. / 첫 Binding 요청을 검증한 뒤에만 비공개 호스트 후보를 학습한다.
      * @throws Exception on unexpected socket or wait failure / 예상치 못한 소켓 또는 대기에 실패했을 때 */
     public void testAuthenticatedPeerReflexiveDiscovery() throws Exception {
@@ -173,14 +185,23 @@ public final class IceHostConnectionTest {
      * @param loopback local numeric loopback address / 로컬 숫자 루프백 주소
      * @throws Exception on socket or wait failure / 소켓 또는 대기에 실패했을 때 */
     private static void connected(InetAddress loopback) throws Exception {
+        connected(loopback, true, false);
+    }
+
+    /** Runs two sockets from the specified starting roles. / 지정한 시작 역할로 소켓 두 개를 실행한다.
+     * @param loopback local loopback address / 로컬 루프백 주소
+     * @param leftControlling initial role of the left endpoint / 왼쪽 끝점의 초기 역할
+     * @param rightControlling initial role of the right endpoint / 오른쪽 끝점의 초기 역할
+     * @throws Exception on socket or wait failure / 소켓 또는 대기에 실패했을 때 */
+    private static void connected(InetAddress loopback, boolean leftControlling, boolean rightControlling) throws Exception {
         IceHostConnection left = new IceHostConnection(loopback, LEFT);
         try {
             IceHostConnection right = new IceHostConnection(loopback, RIGHT);
             try {
                 Check.isFalse(left.getLocalAddress().equals(right.getLocalAddress()), "two actual UDP endpoints");
                 Check.equal(null, left.getSelectedAddress(), "no pair before signaling");
-                left.start(RIGHT, right.getLocalAddress(), true);
-                right.start(LEFT, left.getLocalAddress(), false);
+                left.start(RIGHT, right.getLocalAddress(), leftControlling);
+                right.start(LEFT, left.getLocalAddress(), rightControlling);
                 await(left, State.CONNECTED, 5000);
                 await(right, State.CONNECTED, 5000);
                 Check.equal(right.getLocalAddress(), left.getSelectedAddress(), "controlling side's nominated peer");

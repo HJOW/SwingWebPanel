@@ -48,8 +48,6 @@ public final class IceHostConnection {
     private final IceCredentials local;
     /** Stable source of transaction randomness. / 트랜잭션용 난수원. */
     private final SecureRandom random = new SecureRandom();
-    /** One unsigned ICE tiebreaker for this connection. / 이 연결의 부호 없는 ICE 타이 브레이커. */
-    private final long tieBreaker = random.nextLong();
     /** Total time available for checks and nomination. / 검사와 지명에 제공하는 전체 시간. */
     private final long timeoutMs;
     /** Connection state published to the owner. / 소유자에게 게시한 연결 상태. */
@@ -266,8 +264,10 @@ public final class IceHostConnection {
         private final IceCredentials remote;
         /** Known remote tuple or null before the first authenticated request. / 알려진 원격 끝점. 첫 인증 요청 전에는 null일 수 있다. */
         private InetSocketAddress peer;
-        /** The signaled role for regular nomination. / 정규 지명을 위해 시그널링한 역할. */
-        private final boolean controlling;
+        /** Current role for regular nomination. / 정규 지명의 현재 역할. */
+        private boolean controlling;
+        /** Unsigned role tiebreaker for the active checks. / 활성 검사의 부호 없는 역할 타이 브레이커. */
+        private long tieBreaker = random.nextLong();
         /** ID of the outstanding request, or null after success. / 진행 중인 요청 ID. 성공 뒤에는 null. */
         private byte[] transaction;
         /** Wire bytes reused across transmissions of the same request. / 같은 요청의 재전송에 재사용하는 전송 바이트. */
@@ -381,20 +381,8 @@ public final class IceHostConnection {
             }
             if (message.getMessageClass() == StunMessage.MessageClass.REQUEST) {
                 IceBinding.Request incoming = IceBinding.readRequest(message, local, remote);
-                if (incoming != null && incoming.isControlling() != controlling) {
-                    if (peer == null) { // 인증을 끝낸 Binding 요청의 실제 출발지로 피어 반사 후보를 만든다.
-                        InetSocketAddress source = (InetSocketAddress) packet.getSocketAddress();
-                        if (!usable(source)) {
-                            return;
-                        }
-                        peer = source;
-                        beginTransaction(false, System.nanoTime());
-                    }
-                    send(IceBinding.success(incoming, local, peer));
-                    if (!controlling && incoming.isNominated()) {
-                        nominated = true;
-                        selectIfReady();
-                    }
+                if (incoming != null) {
+                    receiveCheck(incoming, (InetSocketAddress) packet.getSocketAddress());
                 } else if (state == State.CONNECTED) {
                     byte[] response = IceBinding.answerConsent(message, local, remote, peer);
                     if (response != null) {
@@ -402,6 +390,11 @@ public final class IceHostConnection {
                     }
                 }
             } else if (transaction != null) {
+                if (state == State.CHECKING && IceBinding.isRoleConflict(message, transaction, remote)) {
+                    // 내 검사에 대한 인증된 487이면 역할과 타이 브레이커를 바꿔 새 요청을 보낸다.
+                    changeRole(true, System.nanoTime());
+                    return;
+                }
                 InetSocketAddress mapped = IceBinding.readSuccess(message, transaction, remote);
                 if (localAddress.equals(mapped)) { // 이 단일 호스트 쌍의 매핑이 일치해야 검사를 성공으로 확정한다.
                     transaction = null;
@@ -420,6 +413,49 @@ public final class IceHostConnection {
                     finish(State.FAILED);
                 }
             }
+        }
+
+        /** Authenticates the tuple, resolves role and answers a connectivity check. / 주소 쌍과 역할을 확정하고 연결 검사에 응답한다.
+         * @param incoming authenticated request / 인증한 수신 요청
+         * @param source actual UDP source / 실제 UDP 출발지
+         * @throws IOException if the socket cannot send a response / 소켓이 응답을 보내지 못할 때 */
+        private void receiveCheck(IceBinding.Request incoming, InetSocketAddress source) throws IOException {
+            long now = System.nanoTime();
+            if (peer == null) { // 인증된 출발지를 학습한 뒤 역할 충돌 응답도 이 끝점에 보낸다.
+                if (!usable(source)) {
+                    return;
+                }
+                peer = source;
+                beginTransaction(false, now);
+            }
+            if (incoming.isControlling() == controlling) {
+                long ours = tieBreaker ^ Long.MIN_VALUE;
+                long theirs = incoming.getTieBreaker() ^ Long.MIN_VALUE;
+                boolean switchRole = controlling ? ours < theirs : ours >= theirs;
+                if (state != State.CHECKING || !switchRole) {
+                    send(IceBinding.roleConflict(incoming, local));
+                    return;
+                }
+                changeRole(false, now);
+            }
+            send(IceBinding.success(incoming, local, peer));
+            if (!controlling && incoming.isNominated()) {
+                nominated = true;
+                selectIfReady();
+            }
+        }
+
+        /** Changes role and invalidates transactions carrying the old role. / 역할을 바꾸고 이전 역할을 담은 트랜잭션을 무효화한다.
+         * @param newTie whether the response requires a fresh tiebreaker / 응답이 새 타이 브레이커를 요구하는지 여부
+         * @param now monotonic time in nanoseconds / 단조 시각(나노초) */
+        private void changeRole(boolean newTie, long now) {
+            controlling = !controlling;
+            if (newTie) {
+                tieBreaker = random.nextLong();
+            }
+            validated = false;
+            nominated = false;
+            beginTransaction(false, now);
         }
 
         /** Creates a fresh transaction for an ordinary or a separate nomination check. / 일반 검사 또는 별도의 지명 검사용 새 트랜잭션을 만든다.
