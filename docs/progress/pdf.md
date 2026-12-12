@@ -56,3 +56,5 @@ DCT는 브라우저의 Java 6 ImageIO JPEG 샘플 추출 경로를 기반으로 
 R2·R3 복호화는 ISO 32000-1 §7.6의 알고리즘 1–7과 부록 D.3을 사용한다. `tools/webfetch`로 2026-12-13 조회한 RFC 6229(2011-05) 2절의 40·128비트 키 스트림을 대조했다. 문서 시험의 O·U 및 객체 암호문은 Java 6 공개 JCE `ARCFOUR`로 독립 생성했다. [RFC 6229 §2](https://www.rfc-editor.org/rfc/rfc6229.html#section-2)
 
 Adobe 공개본은 RC4의 `/V 1 /R 3`과 빈 사용자 암호를 사용한다. JRE 6u45의 64 MiB 힙에서 756쪽, 1,689개 목적지 이름과 첫 쪽의 Flate 콘텐츠 스트림 1,293바이트를 복호화해 해석했다.
+
+AES-128·256 블록 연산은 FIPS 197의 키 확장과 정·역 라운드를 적용한다. CBC는 SP 800-38A F.2의 네 블록 예제로 암·복호를 대조한다. 2026-12-13 `tools/webfetch`로 AES 2023-05 개정판과 SP 800-38A 원문을 확인했다. Java 6 JCE의 AES-128을 시험에서만 사용해 PDF의 IV가 앞에 붙은 패딩·잘림·손상 사례를 독립 비교했다. [FIPS 197](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf) · [SP 800-38A](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf)
