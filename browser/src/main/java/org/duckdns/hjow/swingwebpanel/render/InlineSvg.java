@@ -1,6 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.render;
 
 import java.io.UnsupportedEncodingException;
+import org.duckdns.hjow.swingwebpanel.css.cssom.DocumentStyleSheets;
+import org.duckdns.hjow.swingwebpanel.dom.Attr;
+import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.XmlSerializer;
@@ -25,6 +28,26 @@ import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgImage;
  * 테스트하지 않으며(클릭 대상은 <code>svg</code> 요소), 애니메이션은 실행하지 않는다(첫 상태를 그린다).
  */
 final class InlineSvg {
+
+    /** Omits unapplied style text from the rasterizer input while keeping the DOM intact.
+     * DOM은 유지하고 래스터화 입력에서 적용하지 않는 스타일 원문을 제외한다. */
+    private static final XmlSerializer.Filter STYLE_POLICY = new XmlSerializer.Filter() {
+        /** Checks SVG style element text against the document policy. / SVG style 요소 원문을 문서 정책과 비교한다.
+         * @param element candidate element / 후보 요소
+         * @return true for included content / 포함할 콘텐츠이면 true */
+        public boolean includeElement(Element element) {
+            return !"style".equals(element.getLocalName()) || DocumentStyleSheets.permitsStyleElement(element, element.getTextContent());
+        }
+
+        /** Checks style content attributes before passing them to the SVG image decoder.
+         * SVG 이미지 디코더에 넘기기 전에 style 콘텐츠 속성을 검사한다.
+         * @param element attribute owner / 속성 소유 요소
+         * @param attribute candidate attribute / 후보 속성
+         * @return true for included attributes / 포함할 속성이면 true */
+        public boolean includeAttribute(Element element, Attr attribute) {
+            return attribute.getNamespaceURI() != null || !"style".equals(attribute.getLocalName()) || element.getAppliedInlineStyle() != null;
+        }
+    };
 
     /**
      * Not instantiable.
@@ -58,7 +81,9 @@ final class InlineSvg {
      */
     static DecodedImage rasterize(Element svg, int width, int height) {
         try {
-            String xml = XmlSerializer.serialize(svg);
+            Document document = svg.getOwnerDocument();
+            XmlSerializer.Filter filter = document != null && document.getContentSecurityPolicy() != null ? STYLE_POLICY : null;
+            String xml = XmlSerializer.serialize(svg, filter);
             SvgImage image = SvgImage.parse(xml.getBytes("UTF-8"), DecodeLimits.DEFAULT);
             return new DecodedImage(width, height, image.renderArgb(width, height));
         } catch (MediaException e) {

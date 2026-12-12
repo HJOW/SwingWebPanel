@@ -182,4 +182,34 @@ public final class InlineCspIntegrationTest {
             server.stop();
         }
     }
+
+    /** Applies style CSP when SVG markup is serialized for drawing.
+     * 그리기 위해 SVG 마크업을 직렬화할 때 스타일 CSP를 적용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testSvgRenderingKeepsOnlyPermittedStyles() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(300, 100);
+        try {
+            String style = "<style nonce='Allowed'>rect{fill:#093}</style><style>rect{fill:#00f}</style>"
+                    + "<rect id='shape' width='60' height='40' style='fill:#d00'/>";
+            server.routeFixed("/vector", new TestHttpServer.Response(200).text("image/svg+xml",
+                    "<svg xmlns='http://www.w3.org/2000/svg' width='60' height='40'>" + style + "</svg>")
+                    .header("Content-Security-Policy", "style-src 'nonce-Allowed'"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><style nonce='Allowed'>body{margin:0}"
+                    + "svg,object{position:absolute;display:block;top:0}object{left:80px}</style><body>"
+                    + "<svg width='60' height='40'>" + style + "</svg>"
+                    + "<object id='external' width='60' height='40' data='/vector'></object>"
+                    + "<script>window.onload=function(){var doc=document.getElementById('external').contentDocument;"
+                    + "sessionStorage.svgStyleSource=doc.getElementById('shape').getAttribute('style');};</script>")
+                    .header("Content-Security-Policy", "style-src 'nonce-Allowed'"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitPixel(panel, 20, 20, 0x009933, "inline SVG uses its only permitted stylesheet");
+            FrameTestSupport.awaitPixel(panel, 100, 20, 0x009933, "SVG document uses its own policy");
+            FrameTestSupport.awaitStored(panel, "svgStyleSource", "fill:#d00");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
 }

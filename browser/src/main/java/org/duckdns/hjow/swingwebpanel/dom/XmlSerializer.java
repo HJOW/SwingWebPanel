@@ -25,6 +25,22 @@ import java.util.Map;
  */
 public final class XmlSerializer {
 
+    /** Selects elements and ordinary attributes in a rendering-only serialization.
+     * 렌더링 전용 직렬화에 포함할 요소와 일반 속성을 선택한다. */
+    public interface Filter {
+        /** Tests whether an element and its subtree are included. / 요소와 하위 트리를 포함할지 확인한다.
+         * @param element candidate element / 후보 요소
+         * @return true to include the element / 요소를 포함하면 true */
+        boolean includeElement(Element element);
+
+        /** Tests whether an ordinary attribute is included. Namespace declarations are always processed separately.
+         * 일반 속성을 포함할지 확인한다. 네임스페이스 선언은 언제나 별도로 처리한다.
+         * @param element attribute owner / 속성 소유 요소
+         * @param attribute candidate attribute / 후보 속성
+         * @return true to include the attribute / 속성을 포함하면 true */
+        boolean includeAttribute(Element element, Attr attribute);
+    }
+
     /**
      * The names of the HTML elements that are written as <code>&lt;name /&gt;</code> when they have no children.
      * <p>
@@ -51,13 +67,22 @@ public final class XmlSerializer {
      * @throws IllegalArgumentException for a null node / 노드가 null 이면
      */
     public static String serialize(Node node) {
+        return serialize(node, null);
+    }
+
+    /** Serializes a node while optionally filtering content for a renderer.
+     * 필요하면 렌더러에서 사용할 콘텐츠를 걸러서 노드를 직렬화한다.
+     * @param node node to serialize / 직렬화할 노드
+     * @param filter rendering filter or null for full XML / 렌더링 필터 또는 전체 XML이면 null
+     * @return serialized XML / 직렬화한 XML */
+    public static String serialize(Node node, Filter filter) {
         if (node == null) {
             throw new IllegalArgumentException("node must not be null");
         }
         Map<String, List<String>> map = new HashMap<String, List<String>>();
         add(map, "xml", Namespaces.XML);
         StringBuilder out = new StringBuilder();
-        serializeNode(node, null, map, new int[] { 1 }, out);
+        serializeNode(node, null, map, new int[] { 1 }, out, filter);
         return out.toString();
     }
 
@@ -71,17 +96,21 @@ public final class XmlSerializer {
      * @param map       the namespace prefix map / 네임스페이스 접두사 맵
      * @param index     the prefix index (a one element array that is shared) / 접두사 인덱스(공유하는 원소 하나짜리 배열)
      * @param out       the output / 출력
+     * @param filter optional rendering filter / 선택 렌더링 필터
      */
-    private static void serializeNode(Node node, String namespace, Map<String, List<String>> map, int[] index, StringBuilder out) {
+    private static void serializeNode(Node node, String namespace, Map<String, List<String>> map, int[] index, StringBuilder out, Filter filter) {
         switch (node.getNodeType()) {
         case Node.ELEMENT_NODE:
-            serializeElement((Element) node, namespace, map, index, out);
+            Element e = (Element) node;
+            if (filter == null || filter.includeElement(e)) {
+                serializeElement(e, namespace, map, index, out, filter);
+            }
             break;
         case Node.DOCUMENT_NODE:
         case Node.DOCUMENT_FRAGMENT_NODE:
             // 자식을 차례로 직렬화한다.
             for (Node c = node.firstChild; c != null; c = c.nextSibling) {
-                serializeNode(c, namespace, map, index, out);
+                serializeNode(c, namespace, map, index, out, filter);
             }
             break;
         case Node.COMMENT_NODE:
@@ -154,8 +183,10 @@ public final class XmlSerializer {
      * @param prefixMap the namespace prefix map of the parent / 부모의 네임스페이스 접두사 맵
      * @param index     the prefix index / 접두사 인덱스
      * @param out       the output / 출력
+     * @param filter optional rendering filter / 선택 렌더링 필터
      */
-    private static void serializeElement(Element element, String namespace, Map<String, List<String>> prefixMap, int[] index, StringBuilder out) {
+    private static void serializeElement(Element element, String namespace, Map<String, List<String>> prefixMap, int[] index, StringBuilder out,
+            Filter filter) {
         boolean ignoreNamespaceDefinition = false;
         Map<String, List<String>> map = copy(prefixMap);
         Map<String, String> localPrefixes = new LinkedHashMap<String, String>();
@@ -208,7 +239,7 @@ public final class XmlSerializer {
                 out.append(qualified);
             }
         }
-        serializeAttributes(element, map, index, localPrefixes, ignoreNamespaceDefinition, out);
+        serializeAttributes(element, map, index, localPrefixes, ignoreNamespaceDefinition, out, filter);
         boolean html = Namespaces.HTML.equals(ns);
         boolean empty = element.firstChild == null;
         if (html && empty && VOID_ELEMENTS.indexOf(" " + local + " ") >= 0) {
@@ -221,11 +252,11 @@ public final class XmlSerializer {
         }
         out.append('>');
         if (html && "template".equals(local) && element.getTemplateContents() != null) {
-            serializeNode(element.getTemplateContents(), inherited, map, index, out);
+            serializeNode(element.getTemplateContents(), inherited, map, index, out, filter);
         } else {
             // 자식을 차례로 직렬화한다.
             for (Node c = element.firstChild; c != null; c = c.nextSibling) {
-                serializeNode(c, inherited, map, index, out);
+                serializeNode(c, inherited, map, index, out, filter);
             }
         }
         out.append("</").append(qualified).append('>');
@@ -284,14 +315,18 @@ public final class XmlSerializer {
      * @param localPrefixes the prefixes that the element declares / 요소가 선언하는 접두사
      * @param ignoreDefault true to skip the default namespace declaration / 기본 네임스페이스 선언을 건너뛰려면 true
      * @param out           the output / 출력
+     * @param filter optional rendering filter / 선택 렌더링 필터
      */
     private static void serializeAttributes(Element element, Map<String, List<String>> map, int[] index, Map<String, String> localPrefixes,
-            boolean ignoreDefault, StringBuilder out) {
+            boolean ignoreDefault, StringBuilder out, Filter filter) {
         NamedAttributeMap attrs = element.getAttributes();
         // 속성을 순서대로 쓴다. 필요하면 접두사 선언을 앞에 덧붙인다.
         for (int i = 0; i < attrs.getLength(); i++) {
             Attr attr = attrs.item(i);
             String attrNamespace = attr.getNamespaceURI();
+            if (filter != null && !Namespaces.XMLNS.equals(attrNamespace) && !filter.includeAttribute(element, attr)) {
+                continue;
+            }
             String candidate = null;
             if (attrNamespace != null) {
                 String prefix = attr.getPrefix();
