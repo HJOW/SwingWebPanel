@@ -15,6 +15,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.download.DownloadControl;
 import org.duckdns.hjow.swingwebpanel.download.DownloadHandle;
@@ -333,6 +335,75 @@ public class DownloadIntegrationTest {
         RecordingPopup popup = panel.popups.get(count - 1);
         Check.isTrue(popup.finished.await(10, TimeUnit.SECONDS), "the media transfer ended");
         Check.equal(DownloadState.COMPLETED, popup.state, "the media transfer succeeded");
+    }
+
+    /** Downloads the original of a video that can only show a placeholder.
+     * 대체 표시만 가능한 비디오의 원래 파일을 다운로드한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testUnsupportedVideoContextDownload() throws Exception {
+        File dir = tempDirectory();
+        final AtomicReference<JPopupMenu> menu = new AtomicReference<JPopupMenu>();
+        final TestPanel panel = new TestPanel(dir) {
+            /** Records the menu that will receive the browser defaults. / 브라우저 기본 항목을 받을 팝업을 기록한다.
+             * @param author author's menu if any / 작성자 팝업. 없을 수 있음
+             * @param link link address if any / 링크 주소. 없을 수 있음
+             * @param x popup x / 팝업 x
+             * @param y popup y / 팝업 y
+             * @return shared popup / 같이 쓸 팝업 */
+            protected JPopupMenu createContextMenu(JPopupMenu author, String link, int x, int y) {
+                JPopupMenu result = author == null ? new JPopupMenu() : author;
+                menu.set(result);
+                return result;
+            }
+        };
+        panels.add(panel);
+        TestHttpServer server = new TestHttpServer();
+        servers.add(server);
+        try {
+            String address;
+            byte[] bytes = new byte[] {0, 1, 2, 3, (byte) 255};
+            server.routeFixed("/unsupported.mp4", new TestHttpServer.Response(200).bytes("video/mp4", bytes));
+            server.start();
+            address = server.url("/unsupported.mp4");
+            panel.setPage(address);
+            settle(panel);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Sends the popup trigger to the visible media area. / 보이는 미디어 영역에 팝업 트리거를 보낸다. */
+                public void run() {
+                    panel.setSize(320, 180);
+                    Graphics2D graphics = new BufferedImage(320, 180, BufferedImage.TYPE_INT_RGB).createGraphics();
+                    try {
+                        panel.paint(graphics);
+                    } finally {
+                        graphics.dispose();
+                    }
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), 0,
+                            20, 25, 1, true, MouseEvent.BUTTON3));
+                }
+            });
+            long end = System.currentTimeMillis() + 5000;
+            // 브라우저가 미디어 문서의 팝업을 만드는 순간까지 기다린다.
+            while (menu.get() == null && System.currentTimeMillis() < end) {
+                Thread.sleep(20);
+            }
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Selects Download from the default media menu. / 기본 미디어 메뉴에서 다운로드를 선택한다. */
+                public void run() {
+                    JPopupMenu captured = menu.get();
+                    Check.notNull(captured, "the unsupported video still offers a context menu");
+                    Check.equal(1, captured.getComponentCount(), "only one default action applies");
+                    JMenuItem item = (JMenuItem) captured.getComponent(0);
+                    Check.equal("download-media", item.getName(), "unsupported media offers Download");
+                    item.doClick(0);
+                }
+            });
+            awaitAudioDownload(panel, 1);
+            Check.equal(address, panel.getPage(), "the video content keeps its page");
+            Check.isTrue(java.util.Arrays.equals(bytes, read(new File(dir, "unsupported.mp4"))), "unsupported video remains downloadable");
+        } finally {
+            panel.dispose();
+            delete(dir);
+        }
     }
 
     /**

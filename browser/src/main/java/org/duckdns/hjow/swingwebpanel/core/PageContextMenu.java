@@ -30,6 +30,7 @@ import org.duckdns.hjow.swingwebpanel.dom.UiEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
+import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 
 /** Constructs author context menus on the EDT and executes their commands on the document queue.
@@ -278,8 +279,12 @@ final class PageContextMenu implements PopupMenuListener {
                 dismiss();
                 // 도구 모음에서 연 드롭다운에는 작성자 명령만 둔다.
                 JPopupMenu popup = toolbar || host == null ? authorMenu : host.createContextMenu(authorMenu, link, x, y);
-                if (!toolbar && allowed && sourceMenuAvailable(sourcePage)) {
-                    popup = appendSource(popup, snapshot, navigation, version, frame, sourcePage);
+                if (!toolbar && allowed && host != null && host.isDefaultContextMenuEnabled() && sourcePage != null) {
+                    if (sourcePage.standaloneMedia() != null) {
+                        popup = appendDownload(popup, snapshot, navigation, version, frame, sourcePage);
+                    } else if (sourceMenuAvailable(sourcePage)) {
+                        popup = appendSource(popup, snapshot, navigation, version, frame, sourcePage);
+                    }
                 }
                 // 오프스크린 호스트에서도 항목을 만들 수 있으나 화면에 떠 있을 때만 팝업을 연다.
                 if (allowed && popup != null && component.isShowing() && current(snapshot, navigation, version, owner, document)) {
@@ -296,7 +301,7 @@ final class PageContextMenu implements PopupMenuListener {
      * @param source candidate document snapshot / 대상 문서 스냅샷
      * @return true if this context gets a source entry / 원문 보기 항목을 넣으면 true */
     private boolean sourceMenuAvailable(PageSnapshot source) {
-        if (source == null || source.getKind() == PageKind.MEDIA || host == null || !host.isDefaultContextMenuEnabled()) {
+        if (source.getKind() == PageKind.MEDIA) {
             return false;
         }
         ContentKind kind = ContentClassifier.kindOfMime(source.getMimeType());
@@ -313,10 +318,7 @@ final class PageContextMenu implements PopupMenuListener {
      * @return popup containing a source command / 원문 보기 명령을 담은 팝업 */
     private JPopupMenu appendSource(JPopupMenu popup, final PageSnapshot top, final long navigation, final int version,
             final FrameContext frame, final PageSnapshot source) {
-        JPopupMenu menu = popup == null ? new JPopupMenu() : popup;
-        if (menu.getComponentCount() != 0) {
-            menu.addSeparator();
-        }
+        JPopupMenu menu = beforeDefaultItem(popup);
         JMenuItem item = new JMenuItem("ko".equals(Locale.getDefault().getLanguage()) ? "소스 보기" : "View Source");
         item.setName("view-source");
         item.addActionListener(new ActionListener() {
@@ -329,6 +331,47 @@ final class PageContextMenu implements PopupMenuListener {
             }
         });
         menu.add(item);
+        return menu;
+    }
+
+    /** Adds the standalone media download action to the popup.
+     * 독립 미디어 문서의 다운로드 명령을 팝업에 추가한다.
+     * @param popup existing menu, if any / 기존 팝업. 없을 수 있음
+     * @param top active top-level document / 활성 최상위 문서
+     * @param navigation expected navigation count / 기대 이동 번호
+     * @param version expected menu request number / 기대 메뉴 요청 번호
+     * @param frame frame that owns the media, if any / 미디어를 소유한 프레임. 없을 수 있음
+     * @param source standalone media snapshot / 독립 미디어 스냅샷
+     * @return menu with the download action / 다운로드 명령을 포함한 팝업 */
+    private JPopupMenu appendDownload(JPopupMenu popup, final PageSnapshot top, final long navigation, final int version,
+            final FrameContext frame, final PageSnapshot source) {
+        JPopupMenu menu = beforeDefaultItem(popup);
+        final StandaloneMedia media = source.standaloneMedia();
+        PageDocument page = source.getDocument();
+        final BlobUrlStore.Entry blob = page instanceof HtmlPageDocument ? ((HtmlPageDocument) page).requests.documentMedia : null;
+        JMenuItem item = new JMenuItem("ko".equals(Locale.getDefault().getLanguage()) ? "다운로드" : "Download");
+        item.setName("download-media");
+        item.addActionListener(new ActionListener() {
+            /** Saves the media if the owning browsing context still shows it. / 소유 문맥이 여전히 미디어를 표시하면 저장한다.
+             * @param event Swing selection / Swing 선택 */
+            public void actionPerformed(ActionEvent event) {
+                if (current(top, navigation, version, null, null) && (frame == null || frame.sourceSnapshot() == source)) {
+                    session.downloadMedia(top, media, blob);
+                }
+            }
+        });
+        menu.add(item);
+        return menu;
+    }
+
+    /** Prepares a menu to append a new group of default actions. / 기본 명령 그룹을 추가할 팝업을 준비한다.
+     * @param popup existing menu or null / 기존 팝업 또는 null
+     * @return menu with a separator if it already had entries / 기존 항목이 있으면 구분선을 넣은 팝업 */
+    private static JPopupMenu beforeDefaultItem(JPopupMenu popup) {
+        JPopupMenu menu = popup == null ? new JPopupMenu() : popup;
+        if (menu.getComponentCount() != 0) {
+            menu.addSeparator();
+        }
         return menu;
     }
 
