@@ -4,8 +4,10 @@ import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
+import org.duckdns.hjow.swingwebpanel.dom.Attr;
 import org.duckdns.hjow.swingwebpanel.dom.DocumentFragment;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 
 /**
  * Parser metadata: template contents owned by each element, weak form owners and script flags ("parser document", "already
@@ -139,6 +141,45 @@ public final class ParserNodeData {
      * script 요소에서 플래그로의 표.
      */
     private static final Map<Element, ScriptFlags> SCRIPT_FLAGS = Collections.synchronizedMap(new WeakHashMap<Element, ScriptFlags>());
+
+    /** Elements whose HTML start tag contained a duplicate attribute. / HTML 시작 태그에 중복 속성이 있었던 요소. */
+    private static final Map<Element, Boolean> DUPLICATE_ATTRIBUTES = Collections.synchronizedMap(new WeakHashMap<Element, Boolean>());
+
+    /** Preserves a tokenizer diagnostic after the duplicate attribute is discarded.
+     * 중복 속성을 버린 뒤에도 토크나이저의 진단을 보관한다.
+     * @param element element created from that tag / 해당 태그에서 생성한 요소 */
+    static void rememberDuplicateAttribute(Element element) {
+        DUPLICATE_ATTRIBUTES.put(element, Boolean.TRUE);
+    }
+
+    /** Returns the nonce of an element eligible for CSP nonce matching.
+     * CSP nonce 비교를 적용할 수 있는 요소의 nonce를 얻는다.
+     * @param element script or style element / script 또는 style 요소
+     * @return the eligible nonce or null / 적용할 nonce 또는 null */
+    public static String cspNonce(Element element) {
+        String nonce = element.getAttribute("nonce");
+        if (nonce == null || nonce.length() == 0 || DUPLICATE_ATTRIBUTES.containsKey(element)) {
+            return null;
+        }
+        if ("script".equals(element.getLocalName())) {
+            // 스크립트의 속성 이름과 값에 마크업 시작 구문이 섞였으면 nonce를 사용하지 않는다.
+            for (Attr attribute : element.getAttributes().toList()) {
+                if (containsTagStart(attribute.getName()) || containsTagStart(attribute.getValue())) {
+                    return null;
+                }
+            }
+        }
+        return nonce;
+    }
+
+    /** Tests the tag-start fragments excluded by CSP nonce matching.
+     * CSP nonce 비교에서 제외하는 시작 태그 조각을 검사한다.
+     * @param text attribute name or value / 속성 이름 또는 값
+     * @return true when either excluded fragment occurs / 제외할 조각이 있으면 true */
+    private static boolean containsTagStart(String text) {
+        String lower = Namespaces.asciiLower(text);
+        return lower.contains("<script") || lower.contains("<style");
+    }
 
     /**
      * Private constructor: static helper class.

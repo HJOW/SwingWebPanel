@@ -153,7 +153,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         parent = request.getCancelToken();
         scheduler = new DocumentScheduler(session);
         hostMessages = session.webMessageDispatcher();
-        scripts = new PageScripts(document, this);
+        scripts = new PageScripts(document, this, context.contentSecurityPolicy);
         if (hostMessages != null) {
             scripts.onTaskEnd(new Runnable() {
                 /** Releases the task's messages after its microtasks. / 마이크로태스크 뒤에 작업 메시지를 전달 가능하게 한다. */

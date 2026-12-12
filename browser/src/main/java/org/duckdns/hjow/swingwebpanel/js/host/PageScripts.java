@@ -30,6 +30,7 @@ import org.duckdns.hjow.swingwebpanel.html.ParserControl;
 import org.duckdns.hjow.swingwebpanel.html.ParserListener;
 import org.duckdns.hjow.swingwebpanel.html.ParserListenerAdapter;
 import org.duckdns.hjow.swingwebpanel.html.ParserNodeData;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleHook;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleRecord;
@@ -185,6 +186,9 @@ public final class PageScripts {
      * 환경.
      */
     private final HostEnvironment env;
+
+    /** Enforced policy of the active document, or null. / 활성 문서의 강제 정책 또는 null. */
+    private final ContentSecurityPolicy contentSecurityPolicy;
 
     /**
      * The realm.
@@ -492,11 +496,21 @@ public final class PageScripts {
      * @param env      the environment, not null / 환경(null 불가)
      */
     public PageScripts(Document document, HostEnvironment env) {
+        this(document, env, null);
+    }
+
+    /** Creates scripts with the enforced response policy of the document.
+     * 문서의 강제 응답 정책을 포함한 스크립트 환경을 만든다.
+     * @param document document of the realm / realm의 문서
+     * @param env host services / 호스트 서비스
+     * @param contentSecurityPolicy enforced CSP or null / 강제 CSP 또는 null */
+    public PageScripts(Document document, HostEnvironment env, ContentSecurityPolicy contentSecurityPolicy) {
         if (document == null || env == null) {
             throw new IllegalArgumentException("document and environment must not be null");
         }
         this.document = document;
         this.env = env;
+        this.contentSecurityPolicy = contentSecurityPolicy;
         this.realm = JsRealm.create(WindowProxy.forContext(env.getBrowsingContext()));
         this.realm.enableHtmlJobCallbacks();
         SharedMemoryScope.bind(realm, env.getSharedMemoryCluster(), Origin.of(document.getOriginUrl()), env.isCrossOriginIsolated());
@@ -1976,6 +1990,9 @@ public final class PageScripts {
             return;
         }
         flags.setAlreadyStarted(true);
+        if (!inlineScriptAllowed(script, text, true)) {
+            return;
+        }
         if (module) {
             deferred.add(new Pending(script, null, text, true));
         } else {
@@ -2285,7 +2302,20 @@ public final class PageScripts {
             return;
         }
         flags.setAlreadyStarted(true);
-        executeInline(script, text, module, null);
+        if (inlineScriptAllowed(script, text, false)) {
+            executeInline(script, text, module, null);
+        }
+    }
+
+    /** Checks inline script source before execution or module scheduling.
+     * 실행하거나 모듈을 예약하기 전에 인라인 스크립트 원문을 검사한다.
+     * @param script owning element / 소유 요소
+     * @param text unmodified inline source / 변경하지 않은 인라인 원문
+     * @param parserInserted true for parser execution / 파서 실행이면 true
+     * @return true when the document allows the script / 문서가 스크립트를 허용하면 true */
+    private boolean inlineScriptAllowed(Element script, String text, boolean parserInserted) {
+        return contentSecurityPolicy == null || contentSecurityPolicy.permitsInline(ContentSecurityPolicy.InlineType.SCRIPT_ELEMENT,
+                text, ParserNodeData.cspNonce(script), parserInserted);
     }
 
     /**

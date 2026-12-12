@@ -100,6 +100,9 @@ public final class HtmlToken {
      */
     boolean selfClosing;
 
+    /** Whether the tokenizer discarded a duplicate attribute. / 토크나이저가 중복 속성을 버렸는지 여부. */
+    boolean duplicateAttribute;
+
     /**
      * DOCTYPE force-quirks flag.
      * <p>
@@ -323,6 +326,7 @@ public final class HtmlToken {
         t.attrNames = attrNames;
         t.attrValues = attrValues;
         t.selfClosing = selfClosing;
+        t.duplicateAttribute = duplicateAttribute;
         t.offset = offset;
         return t;
     }

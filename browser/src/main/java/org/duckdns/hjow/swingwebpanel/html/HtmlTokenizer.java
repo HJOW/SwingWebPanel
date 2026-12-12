@@ -625,6 +625,9 @@ public final class HtmlTokenizer {
      */
     private boolean tagSelfClosing;
 
+    /** Whether the current tag contains a duplicate attribute name. / 현재 태그에 중복된 속성 이름이 있는지 여부. */
+    private boolean tagDuplicateAttribute;
+
     /**
      * Attribute names collected for the tag under construction.
      * <p>
@@ -979,6 +982,7 @@ public final class HtmlTokenizer {
         tagType = type;
         tagName.setLength(0);
         tagSelfClosing = false;
+        tagDuplicateAttribute = false;
         attrNames.clear();
         attrValues.clear();
         curActive = false;
@@ -1008,6 +1012,7 @@ public final class HtmlTokenizer {
         curActive = false;
         String n = curName.toString();
         if (attrNames.contains(n)) {
+            tagDuplicateAttribute = true;
             errors.add("duplicate-attribute", curNameEnd);
             return;
         }
@@ -1035,6 +1040,7 @@ public final class HtmlTokenizer {
             }
         } else {
             t.selfClosing = tagSelfClosing;
+            t.duplicateAttribute = tagDuplicateAttribute;
             lastStartTag = t.name;
             if (!attrNames.isEmpty()) {
                 t.attrNames = new ArrayList<String>(attrNames);

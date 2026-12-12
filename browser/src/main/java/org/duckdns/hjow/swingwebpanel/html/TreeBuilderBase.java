@@ -1311,6 +1311,9 @@ abstract class TreeBuilderBase {
      */
     final Element createElement(String localName, HtmlToken t, int ns, int kind) {
         Element el = doc.createElementInternal(NS_URI[ns], null, localName);
+        if (t != null && t.duplicateAttribute) {
+            ParserNodeData.rememberDuplicateAttribute(el);
+        }
         if (t != null && t.attrNames != null) {
             el.setPartialInitialAttributes(true);
             try {
