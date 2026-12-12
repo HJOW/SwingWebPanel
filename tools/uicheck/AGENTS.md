@@ -24,6 +24,7 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | --- | --- |
 | `--url U` | `setPage(U)` 를 부르고 진행률이 100 으로 400 ms 머물 때까지 기다린다(최대 30 초) |
 | `--shot NAME` | 창의 스크린샷을 `DIR/NAME.png` 로 저장하고 `[shot] 경로 크기 page=... progress=... status=...` 를 출력한다 |
+| `--panel-shot NAME` | EDT에서 브라우저 컴포넌트를 PNG에 직접 그려 `DIR/NAME.png`와 `[panel-shot]` 결과를 남긴다. 화면 캡처가 제한된 데스크톱에서 렌더링을 확인할 때 사용한다 |
 | `--scroll Y` | 세로 스크롤 막대를 `Y` 로 옮긴다 |
 | `--click X Y` | 보이는 영역(viewport) 기준 좌표를 클릭한다(눌림/뗌/클릭) 뒤 이동이 끝나기를 기다린다 |
 | `--back`, `--forward`, `--refresh` | 같은 이름의 `SwingWebPanel` 메서드를 부르고 기다린다 |

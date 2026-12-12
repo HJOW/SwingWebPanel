@@ -252,6 +252,8 @@ public final class UiCheck {
                 navigate(withBase(steps.get(++i)));
             } else if ("--shot".equals(s)) {
                 shot(steps.get(++i));
+            } else if ("--panel-shot".equals(s)) {
+                panelShot(steps.get(++i));
             } else if ("--scroll".equals(s)) {
                 scrollTo(Integer.parseInt(steps.get(++i)));
             } else if ("--click".equals(s)) {
@@ -297,7 +299,8 @@ public final class UiCheck {
                 || "--menu".equals(step)) {
             return 2;
         }
-        if ("--url".equals(step) || "--shot".equals(step) || "--scroll".equals(step) || "--wait".equals(step) || "--expect-title".equals(step)
+        if ("--url".equals(step) || "--shot".equals(step) || "--panel-shot".equals(step) || "--scroll".equals(step)
+                || "--wait".equals(step) || "--expect-title".equals(step)
                 || "--example".equals(step) || "--press".equals(step) || "--window".equals(step) || "--dialogshot".equals(step) || "--wheel".equals(step)
                 || "--key".equals(step) || "--type".equals(step) || "--editor-type".equals(step) || "--hangul".equals(step) || "--clickbutton".equals(step)
                 || "--expect-file".equals(step) || "--printpdf".equals(step) || "--choose-file".equals(step)) {
@@ -1665,6 +1668,36 @@ public final class UiCheck {
         ImageIO.write(image, "png", file);
         String pageInfo = panel == null ? "" : " page=" + panel.getPage() + " progress=" + panel.getProgress() + " status=" + panel.getStatusText();
         System.out.println("[shot] " + file.getPath() + " " + image.getWidth() + "x" + image.getHeight() + pageInfo);
+    }
+
+    /**
+     * Saves the component's paint output to PNG. / 브라우저 컴포넌트가 그린 화면을 PNG로 저장한다.
+     * @param name the file name without extension / 확장자 없는 파일 이름
+     * @throws Exception if painting or writing fails / 그리기 또는 쓰기에 실패한 경우
+     */
+    private void panelShot(String name) throws Exception {
+        final BufferedImage[] rendered = new BufferedImage[1];
+        runOnEdt(new Runnable() {
+            /** Paints into an image on the EDT. / EDT에서 이미지에 그린다. */
+            public void run() {
+                if (panel == null || panel.getWidth() == 0 || panel.getHeight() == 0) {
+                    throw new IllegalStateException("A laid out browser component is required");
+                }
+                BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+                java.awt.Graphics2D graphics = image.createGraphics();
+                try {
+                    panel.paint(graphics);
+                    rendered[0] = image;
+                } finally {
+                    graphics.dispose();
+                }
+            }
+        });
+        File file = new File(outDir, name + ".png");
+        BufferedImage image = rendered[0];
+        ImageIO.write(image, "png", file);
+        System.out.println("[panel-shot] " + file.getPath() + " " + image.getWidth() + "x" + image.getHeight()
+                + " page=" + panel.getPage());
     }
 
     /**

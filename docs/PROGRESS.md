@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-c3-c2-c 독립 Chromium VP8 수신과 표시 (2026-12-12) ===
+현재 작업 번호: P55-04-c3-c2-c 및 DTLS 상호 운용 P55-03-c 완료.
+완료한 내용: 독립 Chromium 159.0.0.0과 Java 6u45 Swing의 영상 전용 ICE·DTLS·SRTP를 연결하고 수신 화면을 컴포넌트에서 확인했다.
+변경 파일: tools/uicheck의 UiCheck 및 사용 문서, video/README.md, AGENTS.md, 진행 문서와 기능 표.
+검증 결과: 별도 두 루프백 실행에서 양쪽 connected, 첫 VP8 프레임 96×70을 확인했다. 두 번째 실행에서 EDT에 그린 PNG의 빨강·파랑·노랑 영역을 확인했다. build/p55-jre6/chrome-interop의 swing-live.log, swing-panel.log 및 vp8-chrome-panel.png.
+미해결 사항: 같은 피어의 ICE 재시작과 전송 복구, 데이터 채널·복수 후보·릴레이, 영상·오디오 캡처와 송신.
+다음 작업 번호: P55-03-d 및 P55-03-b4-b2.
+
 === P55-03-b4-b1 인증 Binding의 피어 반사 주소 학습 (2026-12-12) ===
 현재 작업 번호: P55-03-b4-b1 완료.
 완료한 내용: 숫자 후보가 없는 독립 피어의 .local SDP 후보에서 인증된 STUN Binding 요청의 실제 출발지를 학습한다. 검증되지 않은 주소를 잠그거나 응답하지 않는다.

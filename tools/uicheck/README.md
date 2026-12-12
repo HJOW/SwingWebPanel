@@ -53,7 +53,7 @@
 
 ```sh
 tools/uicheck/run.sh --out build/rtc --size 300x220 --serve --video-module \
-  --url '{base}rtc-receiver.html' --wait 55000 --expect-storage rtc.receiver 96x70 --shot vp8 --dispose
+  --url '{base}rtc-receiver.html' --wait 55000 --expect-storage rtc.receiver 96x70 --panel-shot vp8 --dispose
 ```
 
 성공한 연결은 `[rtc] swing decoded 96x70`과 저장한 화면으로 확인합니다. 제안·응답은 도구를 끝내면 사라지는 루프백 메모리에만 둡니다.

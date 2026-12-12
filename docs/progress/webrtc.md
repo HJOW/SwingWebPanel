@@ -1,6 +1,6 @@
 # WebRTC와 VP8 영상 지원 조사
 
-2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재는 선택 비디오 모듈의 VP8 WebM 재생과 두 Java 피어의 보호 VP8 수신에서 Swing의 `video.srcObject` 표시까지 검증했다. 데스크톱의 `desktop-video` 빌드에 선택 모듈을 포함할 수 있다. 공개 피어와 독립 브라우저 연동은 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
+2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재 선택 비디오 모듈은 VP8 WebM을 재생한다. Java 피어 및 독립 Chromium이 보낸 보호 VP8을 공개 `RTCPeerConnection`으로 수신하고 Swing의 `video.srcObject`에 표시했다. 데스크톱의 `desktop-video` 빌드에 선택 모듈을 포함할 수 있다. ICE의 재시작·릴레이, 데이터 채널, 캡처 및 송신은 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
 
 ## 초기 조사
 
@@ -248,3 +248,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-b4-b1 이름으로 가린 후보의 피어 반사 주소 학습
 
 상대 후보가 .local 이름으로만 제공되면 수신 소켓에서 협상한 자격 증명으로 검사한 첫 STUN Binding 요청의 실제 출발지를 학습한다. 그 주소에 일반 ICE 검사와 지명을 적용한다. Java 6u45에서 잘못된 키의 요청에 응답하거나 주소를 확정하지 않았으며, 이어진 정상 요청에서 실제 주소를 지명하는 등 11건이 통과했다. 독립 Chromium의 영상 전용 SDP도 이 경로에서 ICE·DTLS를 연결하고 보호 VP8을 전달했다. [ICE RFC 8445 §7.3.1.3](https://www.rfc-editor.org/rfc/rfc8445#section-7.3.1.3) (2026-12-12 조회)
+
+## P55-04-c3-c2-c 독립 Chromium 송신 검증
+
+Chromium 159.0.0.0의 캔버스에서 VP8 전용 영상 제안을 보내고 Java 6u45 Swing이 수신 전용 응답을 보냈다. 별도 루프백 포트를 사용한 두 실행에서 양쪽의 ICE·전체 연결이 `connected`가 됐고 JavaScript의 `videoWidth`·`videoHeight`가 96×70으로 보고됐다. 두 번째 실행은 EDT에서 브라우저를 PNG에 그려 빨강·파랑 영역과 노란 패턴이 192×140으로 표시된 것도 확인했다. 도구의 화면 캡처는 이 세션에서 빈 이미지를 생성해 EDT에서 직접 그리는 `--panel-shot`을 추가했다. 로그는 `build/p55-jre6/chrome-interop/swing-live.log`와 `swing-panel.log`, 표시 결과는 같은 디렉터리의 `vp8-chrome-panel.png`에 있다. 이 두 실행은 새 피어를 사용했다. 같은 피어의 ICE 재시작 후 수신 복구는 P55-03-b4-b2 및 P55-04에서 추적한다.
