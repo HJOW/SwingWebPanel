@@ -5,6 +5,7 @@ import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 
 /**
@@ -23,6 +24,8 @@ final class PageRequestContext {
     final CrossOriginPolicy crossOriginPolicy;
     /** Enforced fetch policies of the requesting document. / 하위 리소스를 요청하는 문서의 가져오기 적용 정책. */
     final ContentSecurityPolicy contentSecurityPolicy;
+    /** Host CSP captured with the navigation. / 탐색과 함께 확보한 호스트 CSP. */
+    final String hostContentSecurityPolicy;
     /** Captured bytes for the generated document of a media object. / 미디어 객체의 생성 문서에 확보한 바이트. */
     final BlobUrlStore.Entry documentMedia;
 
@@ -64,9 +67,19 @@ final class PageRequestContext {
         force = request != null && request.isForce();
         crossOriginPolicy = policy;
         contentSecurityPolicy = csp;
+        hostContentSecurityPolicy = request == null ? "" : request.getHostContentSecurityPolicy();
         BlobUrlStore.Entry entry = request == null ? null : request.getBlobUrlEntry();
         ContentKind kind = entry == null ? null : ContentClassifier.kindOfMime(entry.getMimeType());
         documentMedia = kind == ContentKind.IMAGE || kind == ContentKind.AUDIO || kind == ContentKind.VIDEO ? entry : null;
+    }
+
+    /** Combines author policies with the host setting for the actual document origin.
+     * 작성자 정책과 실제 문서 오리진에 적용할 호스트 설정을 결합한다.
+     * @param url document address / 문서 주소
+     * @param originUrl document origin address / 문서 오리진 주소
+     * @return effective CSP or null / 유효한 CSP 또는 null */
+    ContentSecurityPolicy documentPolicy(String url, String originUrl) {
+        return ContentSecurityPolicy.withHostPolicy(contentSecurityPolicy, hostContentSecurityPolicy, url, Origin.of(originUrl));
     }
 
     /** Returns a copy so request construction cannot mutate this context. / 요청 구성이 문맥을 바꾸지 않도록 복사본을 반환한다.

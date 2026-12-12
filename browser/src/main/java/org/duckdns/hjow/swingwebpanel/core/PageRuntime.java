@@ -163,7 +163,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         parent = request.getCancelToken();
         scheduler = new DocumentScheduler(session);
         hostMessages = session.webMessageDispatcher();
-        scripts = new PageScripts(document, this, context.contentSecurityPolicy);
+        scripts = new PageScripts(document, this);
         if (hostMessages != null) {
             scripts.onTaskEnd(new Runnable() {
                 /** Releases the task's messages after its microtasks. / 마이크로태스크 뒤에 작업 메시지를 전달 가능하게 한다. */
@@ -1812,9 +1812,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @param response worker script response / 워커 스크립트 응답
      * @param url final script address / 최종 스크립트 주소
      * @return worker's own response policy / 워커 자신의 응답 정책 */
-    private static ContentSecurityPolicy workerResponsePolicy(ResourceResponse response, String url) {
-        return ContentSecurityPolicy.parse(response.getHeaders("Content-Security-Policy"), response.getHeaders("Content-Security-Policy-Report-Only"),
+    private ContentSecurityPolicy workerResponsePolicy(ResourceResponse response, String url) {
+        ContentSecurityPolicy csp = ContentSecurityPolicy.parse(response.getHeaders("Content-Security-Policy"),
+                response.getHeaders("Content-Security-Policy-Report-Only"),
                 response.getHeaders("Reporting-Endpoints"), url);
+        return ContentSecurityPolicy.withHostPolicy(csp, context.hostContentSecurityPolicy, url, Origin.of(url));
     }
 
     /**

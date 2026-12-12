@@ -25,6 +25,13 @@ public final class ContentSecurityPolicy {
     private static final Pattern NONCE_SOURCE = Pattern.compile("'nonce-[a-z0-9+/_-]+={0,2}'", Pattern.CASE_INSENSITIVE);
     /** Syntax and captures for an inline digest expression. / 인라인 다이제스트 식의 문법과 캡처. */
     private static final Pattern HASH_SOURCE = Pattern.compile("'(sha256|sha384|sha512)-([a-z0-9+/_-]+={0,2})'", Pattern.CASE_INSENSITIVE);
+    /** Source-list directives enforced by the browser. / 브라우저가 강제하는 소스 목록 지시어. */
+    private static final List<String> HOST_DIRECTIVES = Arrays.asList("default-src", "child-src", "connect-src", "font-src",
+            "frame-src", "frame-ancestors", "img-src", "media-src", "object-src", "script-src", "script-src-elem",
+            "script-src-attr", "style-src", "style-src-elem", "style-src-attr", "worker-src");
+    /** Keywords understood by the source-list evaluator. / 소스 목록 판정기가 처리하는 키워드. */
+    private static final List<String> SOURCE_KEYWORDS = Arrays.asList("'none'", "'self'", "'unsafe-inline'", "'unsafe-eval'",
+            "'unsafe-hashes'", "'strict-dynamic'", "'report-sample'");
     /** Origin against which this policy interprets source expressions. / 이 정책의 소스 식을 해석하는 기준 오리진. */
     private final Origin origin;
     /** Policies in response order within each disposition. / 처분별 응답 순서의 정책 목록. */
@@ -44,6 +51,8 @@ public final class ContentSecurityPolicy {
         private final boolean reportOnly;
         /** Response address against which the reporting destinations were resolved. / 보고 목적지를 해석한 기준 응답 주소. */
         private final String protectedAddress;
+        /** Origin for a host-supplied policy, or null for an author policy. / 호스트 정책 오리진. 작성자 정책이면 null이다. */
+        private final Origin hostOrigin;
         /** Whether this policy uses Reporting API delivery. / Reporting API 전송을 사용하는지 여부. */
         private final boolean reportTo;
         /** Resolved report destination addresses. / 해석한 보고 목적지 주소. */
@@ -57,10 +66,23 @@ public final class ContentSecurityPolicy {
          * @param reportingEndpoints Reporting-Endpoints groups from the response / 응답의 Reporting-Endpoints 그룹 */
         Policy(String serialized, Map<String, List<String>> directives, boolean reportOnly, String protectedAddress,
                 Map<String, String> reportingEndpoints) {
+            this(serialized, directives, reportOnly, protectedAddress, reportingEndpoints, null);
+        }
+
+        /** Builds a policy with its optional host origin. / 선택적인 호스트 오리진으로 정책을 구성한다.
+         * @param serialized policy text / 정책 문자열
+         * @param directives parsed directive map / 파싱한 지시어 맵
+         * @param reportOnly report-only disposition / 보고 전용 여부
+         * @param protectedAddress protected resource URL / 보호하는 리소스 주소
+         * @param reportingEndpoints available reporting groups / 사용 가능한 보고 그룹
+         * @param hostOrigin origin for a host policy or null / 호스트 정책의 오리진 또는 null */
+        Policy(String serialized, Map<String, List<String>> directives, boolean reportOnly, String protectedAddress,
+                Map<String, String> reportingEndpoints, Origin hostOrigin) {
             this.serialized = serialized;
             this.directives = directives;
             this.reportOnly = reportOnly;
             this.protectedAddress = protectedAddress;
+            this.hostOrigin = hostOrigin;
             List<String> group = directives.get("report-to");
             reportTo = group != null;
             reportEndpoints = reportTo ? namedEndpoint(group, reportingEndpoints) : legacyEndpoints(directives.get("report-uri"), protectedAddress);
@@ -294,6 +316,86 @@ public final class ContentSecurityPolicy {
         return new ContentSecurityPolicy(origin, policies, true, endpoints);
     }
 
+    /** Validates a host-supplied list of enforced policies before storing it.
+     * 호스트가 입력한 강제 정책 목록을 저장하기 전에 검사한다.
+     * @param text policy text, where blank selects the default / 정책 문자열. 공백은 기본값
+     * @return trimmed policy text / 양 끝 공백을 제거한 정책 문자열
+     * @throws IllegalArgumentException for null or malformed settings / null 또는 잘못된 설정이면 */
+    public static String validateHostPolicy(String text) {
+        if (text == null || !text.matches("[\\x20-\\x7e\\t\\r\\n]*")) {
+            throw new IllegalArgumentException("CSP must contain printable ASCII or whitespace");
+        }
+        String value = text.trim();
+        if (value.length() == 0) {
+            return value;
+        }
+        // 독립 정책마다 지시어 이름과 소스 목록을 검사한다.
+        for (String serialized : value.split(",", -1)) {
+            Set<String> seen = new LinkedHashSet<String>();
+            // 빈 세미콜론 조각은 건너뛰고 같은 정책 안에서 이름 중복을 거부한다.
+            for (String field : serialized.split(";")) {
+                String directive = field.trim();
+                if (directive.length() == 0) {
+                    continue;
+                }
+                String[] tokens = directive.split("\\s+");
+                String name = tokens[0].toLowerCase(Locale.ENGLISH);
+                if (!HOST_DIRECTIVES.contains(name) || !seen.add(name)) {
+                    throw new IllegalArgumentException("Unsupported or repeated CSP directive: " + tokens[0]);
+                }
+                // 목록은 비워 차단하거나 브라우저가 처리하는 소스 식으로 채울 수 있다.
+                for (int i = 1; i < tokens.length; i++) {
+                    String source = tokens[i];
+                    if (!SOURCE_KEYWORDS.contains(source.toLowerCase(Locale.ENGLISH)) && !SCHEME.matcher(source).matches()
+                            && !HOST.matcher(source).matches() && !NONCE_SOURCE.matcher(source).matches() && !HASH_SOURCE.matcher(source).matches()) {
+                        throw new IllegalArgumentException("Invalid CSP source: " + source);
+                    }
+                }
+            }
+            if (seen.isEmpty()) {
+                throw new IllegalArgumentException("Empty CSP policy");
+            }
+        }
+        return value;
+    }
+
+    /** Replaces the host layer while retaining all response and meta policies.
+     * 응답 및 meta 정책을 보존하면서 호스트가 설정한 정책만 교체한다.
+     * @param current inherited or response policies / 상속 또는 응답 정책
+     * @param host validated host setting / 검증한 호스트 설정
+     * @param url protected document or worker address / 보호하는 문서 또는 워커 주소
+     * @param documentOrigin origin used for host source matching / 호스트 소스 비교에 사용할 오리진
+     * @return effective policies, or null if absent / 유효 정책. 없으면 null */
+    public static ContentSecurityPolicy withHostPolicy(ContentSecurityPolicy current, String host, String url, Origin documentOrigin) {
+        if (current == null && host.length() == 0) {
+            return null;
+        }
+        List<Policy> combined = new ArrayList<Policy>();
+        boolean enforced = false;
+        Map<String, String> endpoints = current == null ? Collections.<String, String>emptyMap() : current.reportingEndpoints;
+        if (current != null) {
+            // 상속 원문의 이전 호스트 설정을 제외해 뒤로 가기나 초기화 뒤에도 설정을 다시 평가한다.
+            for (Policy policy : current.policies) {
+                if (policy.hostOrigin == null) {
+                    combined.add(policy);
+                    enforced |= !policy.reportOnly;
+                }
+            }
+            if (host.length() == 0 && combined.size() == current.policies.size()) {
+                return current;
+            }
+        }
+        if (host.length() != 0) {
+            // 호스트가 제출한 각 정책을 응답의 정책들과 독립적으로 적용한다.
+            for (String policy : host.split(",")) {
+                combined.add(new Policy(policy.trim(), parseDirectives(policy), false, url, endpoints, documentOrigin));
+            }
+            enforced = true;
+        }
+        return combined.isEmpty() && endpoints.isEmpty() ? null
+                : new ContentSecurityPolicy(current == null ? documentOrigin : current.origin, combined, enforced, endpoints);
+    }
+
     /** Parses one disposition of response headers into independent policies.
      * 한 처분에 속한 응답 헤더를 독립 정책들로 나누어 파싱한다.
      * @param headers response header values / 응답 헤더 값
@@ -391,7 +493,7 @@ public final class ContentSecurityPolicy {
                 continue;
             }
             List<String> sources = sources(policy.directives, directive);
-            if (sources != null && !allows(sources, directive, request, address, target, redirected)) {
+            if (sources != null && !allows(sources, directive, request, address, target, redirected, sourceOrigin(policy))) {
                 allowed &= policy.reportOnly;
                 if (listener != null) {
                     listener.violated(new Violation(policy, directive, address, sources, null));
@@ -592,7 +694,7 @@ public final class ContentSecurityPolicy {
      * @param responseUrl protected response address used as the blocked resource / 차단 리소스로 사용할 보호 응답 주소
      * @param listener reporting listener, or null for an enforcement-only check / 보고 리스너. 강제 판정만 하면 null
      * @return true when all enforced policies allow the nesting / 강제 정책이 모두 중첩을 허용하면 true */
-    boolean checkFrameAncestors(List<Origin> ancestors, String responseUrl, ViolationListener listener) {
+    public boolean checkFrameAncestors(List<Origin> ancestors, String responseUrl, ViolationListener listener) {
         boolean allowed = true;
         // 여러 정책은 독립적으로 검사하고 각 정책에서 처음 만나는 불일치만 보고한다.
         for (Policy policy : policies) {
@@ -603,7 +705,7 @@ public final class ContentSecurityPolicy {
             // 불투명 오리진은 소스 식과 일치하지 않는다.
             for (Origin ancestor : ancestors) {
                 String address = ancestor.isOpaque() ? null : ancestor.serialize() + "/";
-                if (address == null || !matchesAny(expressions, address, UrlUtil.parse(address), false)) {
+                if (address == null || !matchesAny(expressions, address, UrlUtil.parse(address), false, sourceOrigin(policy))) {
                     allowed &= policy.reportOnly;
                     if (listener != null) {
                         listener.violated(new Violation(policy, "frame-ancestors", responseUrl, expressions, null));
@@ -613,6 +715,13 @@ public final class ContentSecurityPolicy {
             }
         }
         return allowed;
+    }
+
+    /** Returns the effective self origin for the policy. / 정책에서 self를 비교할 오리진을 반환한다.
+     * @param policy one active policy / 활성 정책 하나
+     * @return policy origin / 정책 오리진 */
+    private Origin sourceOrigin(Policy policy) {
+        return policy.hostOrigin == null ? origin : policy.hostOrigin;
     }
 
     /** Checks a response previously fetched or stored under different request policies.
@@ -754,9 +863,10 @@ public final class ContentSecurityPolicy {
      * @param address normalized target address for origin calculation / 오리진 계산용 대상 주소
      * @param target normalized and parsed target / 정규화해 파싱한 대상
      * @param redirected whether a redirect occurred / 리디렉션 발생 여부
+     * @param origin the protected policy origin / 보호 정책의 오리진
      * @return true if the policy matches / 정책이 일치하면 true */
     private boolean allows(List<String> sources, String directive, ResourceRequest request, String address, UrlUtil.Parts target,
-            boolean redirected) {
+            boolean redirected, Origin origin) {
         boolean script = "script-src-elem".equals(directive);
         if ((script || "style-src-elem".equals(directive)) && matchesNonce(sources, request.getNonce())) {
             return true;
@@ -772,7 +882,7 @@ public final class ContentSecurityPolicy {
                 }
             }
         }
-        return matchesAny(sources, address, target, redirected);
+        return matchesAny(sources, address, target, redirected, origin);
     }
 
     /** Matches an address against the URL expressions of one source list.
@@ -781,11 +891,12 @@ public final class ContentSecurityPolicy {
      * @param address normalized URL / 정규화된 URL
      * @param target parsed normalized URL / 파싱한 정규 URL
      * @param redirected true after a redirect / 리디렉션 이후이면 true
+     * @param origin the protected policy origin / 보호 정책의 오리진
      * @return true when an expression matches / 일치한 식이 있으면 true */
-    private boolean matchesAny(List<String> sources, String address, UrlUtil.Parts target, boolean redirected) {
+    private static boolean matchesAny(List<String> sources, String address, UrlUtil.Parts target, boolean redirected, Origin origin) {
         // 'none'은 어떤 URL에도 일치하지 않는다. 다른 식이 있으면 그 식을 각각 검사한다.
         for (String expression : sources) {
-            if (matches(expression, address, target, redirected)) {
+            if (matches(expression, address, target, redirected, origin)) {
                 return true;
             }
         }
@@ -815,14 +926,15 @@ public final class ContentSecurityPolicy {
      * @param address target address for origin calculation / 오리진 계산용 대상 주소
      * @param target normalized, parsed target / 정규화해 파싱한 대상
      * @param redirected whether a redirect occurred / 리디렉션 발생 여부
+     * @param origin the protected policy origin / 보호 정책의 오리진
      * @return true if the expression covers the target / 식이 대상을 허용하면 true */
-    private boolean matches(String expression, String address, UrlUtil.Parts target, boolean redirected) {
+    private static boolean matches(String expression, String address, UrlUtil.Parts target, boolean redirected, Origin origin) {
         String scheme = target.scheme;
         if ("*".equals(expression)) {
             return "http".equals(scheme) || "https".equals(scheme) || scheme.equals(origin.getScheme());
         }
         if ("'self'".equalsIgnoreCase(expression)) {
-            return matchesSelf(address, target);
+            return matchesSelf(address, target, origin);
         }
         if (SCHEME.matcher(expression).matches()) {
             return matchesScheme(expression.substring(0, expression.length() - 1).toLowerCase(Locale.ENGLISH), scheme);
@@ -853,8 +965,9 @@ public final class ContentSecurityPolicy {
      * 보호 오리진 및 허용된 보안 변형을 비교한다.
      * @param address target address / 대상 주소
      * @param target parsed URL / 파싱한 URL
+     * @param origin the protected policy origin / 보호 정책의 오리진
      * @return true for a match / 일치하면 true */
-    private boolean matchesSelf(String address, UrlUtil.Parts target) {
+    private static boolean matchesSelf(String address, UrlUtil.Parts target, Origin origin) {
         if ("blob".equals(target.scheme)) {
             return false;
         }

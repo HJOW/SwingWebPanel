@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P36-01 공개 호스트 CSP (2026-12-12) ===
+현재 작업 번호: P36-01 완료.
+완료한 내용: CSP 설정·조회·복원·입력 검증과 탐색 단위 설정 확보를 구현했다. 서버·meta 정책에 교집합으로 적용하며 중첩 문서·팝업·103·워커에도 전달한다.
+변경 파일: SwingWebPanel, BrowserSession, NavigationRequest, PageRequestContext, PagePresentation, ParsingPageLoader, PageRuntime, PageEarlyHints, FrameContext, FrameSet, ContentSecurityPolicy, HostCspSettingsTest, PopupWindowsTest 및 문서.
+검증 결과: Java 6의 Csp 필터 46건과 HostCsp 필터 4건 통과. 지연 응답 시험에서 확인한 초기 정책 덮어쓰기를 수정한 뒤 재검증했다.
+미해결 사항: P36-02 스크립트 모드와 허용 목록, 데스크톱 앱 보안 탭.
+다음 작업 번호: P36-02-a.
+
 === P35-28-d 전체 검증과 P36 후속 개발 등록 (2026-12-12) ===
 현재 작업 번호: P35-28 완료. 사용자 요청의 후속 P36을 개발 계획에 등록했다.
 완료한 내용: 워커 CSP 구현 전체와 기존 브라우저·데스크톱 경로를 검증했다. 공개 CSP 설정·조회·복원, XSS 대응용 스크립트 차단과 다중 IP·도메인 허용 목록, 데스크톱 앱 보안 탭을 후속 계획에 넣었다.
@@ -4323,6 +4331,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P36-01 공개 호스트 CSP
+
+- [CSP Level 3 §7.8·§8.1](https://www.w3.org/TR/2026/WD-CSP3-20260505/#multiple-policies)(2026-05-05 WD)을 `tools/webfetch`와 JRE 25로 2026-12-12에 확인했다. 최상위 탐색에 설정을 확보하고 기존 작성자 정책에 결합한다. 제품 및 집중 시험은 JDK/JRE 6u45에서 실행했다.
 
 ### 2026-12-12 · P35-28-d 전체 Java 6 검증
 

@@ -702,6 +702,13 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 - 최종 HTTP 문서의 CSP는 하위 리소스 요청과 일치 선행 응답의 최초 및 최종 주소에 적용한다. 정책에 맞는 응답은 그대로 소비한다. 금지된 일반 요청은 네트워크에 보내지 않으며, 보관한 응답은 원문·스타일·스크립트에 넘기지 않는다. 프레임 주소는 요청한 부모 문서의 정책으로 확인한다.
 - 외부 고전 및 모듈 진입 스크립트는 요소의 nonce·무결성·파서 삽입 조건으로 현재 정책을 평가한다. 외부 스타일시트는 링크 nonce가 바뀌면 다시 평가한다. 선행 링크의 `load`와 `error`는 본문을 복사하지 않고도 최종 문서의 주소 정책과 실제 가져오기 결과를 반영한다.
 
+### 5.33 호스트 콘텐츠 보안 정책 (P36-01)
+
+- `setContentSecurityPolicy(String)`는 각 컴포넌트에 추가 강제 정책을 설정한다. `getContentSecurityPolicy()`는 현재 설정 문자열을 반환한다. `resetContentSecurityPolicy()`와 빈 문자열 설정은 기본값인 빈 문자열을 선택한다. `SwingWebPanel.validateContentSecurityPolicy(String)`는 컴포넌트 없이도 같은 형식을 검사하고 양 끝 공백을 제거한다.
+- 입력은 지원하는 소스 목록 지시어의 조합이다. `default-src`, `child-src`, `connect-src`, `font-src`, `frame-src`, `frame-ancestors`, `img-src`, `media-src`, `object-src`, `script-src`·`script-src-elem`·`script-src-attr`, `style-src`·`style-src-elem`·`style-src-attr`, `worker-src`를 받는다. 세미콜론은 지시어, 쉼표는 독립 정책을 구분한다. 잘못된 문법, 지원하지 않는 지시어, 반복 지시어 및 null은 `IllegalArgumentException`이다. 잘못된 입력은 기존 값을 보존한다.
+- 호스트 정책은 서버 및 meta의 강제 정책들과 모두 충족해야 한다. 서버의 보고 전용 정책은 자신의 보고 처분을 유지한다. 각 최상위 탐색이 시작될 때 설정을 복사해 문서·하위 프레임·object·워커 및 103 선행 요청에 적용한다. 새로고침, 이력 이동, 직접 콘텐츠 설정도 설정을 새로 복사한다. 새 팝업은 생성 컴포넌트의 설정을 복사한다.
+- 호출은 EDT와 일반 스레드에서 가능하다. 이미 시작한 탐색은 복사한 값으로 진행한다. `clean()`은 컴포넌트 설정을 유지한다. 폐기 뒤 변경은 `IllegalStateException`이며 조회는 마지막 설정을 반환한다.
+
 ## 6. 허용 스킴 정책 (P01-12)
 
 | 스킴 | 정책 |

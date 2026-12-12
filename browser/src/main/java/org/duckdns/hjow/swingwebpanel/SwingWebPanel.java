@@ -1396,6 +1396,36 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         }
     }
 
+    /** Sets the enforced CSP that the component adds to pages from the next navigation onward.
+     * 다음 탐색부터 컴포넌트가 문서에 추가할 강제 CSP를 지정한다. 작성자가 선언한 정책도 함께 적용한다.
+     * @param policy CSP directives, or empty to restore the default / CSP 지시어 문자열. 기본값은 빈 문자열
+     * @throws IllegalArgumentException for malformed or unsupported policy / 잘못되었거나 지원하지 않는 정책
+     * @throws IllegalStateException if the component was disposed / 컴포넌트가 폐기되었을 때 */
+    public void setContentSecurityPolicy(String policy) {
+        session.setHostContentSecurityPolicy(policy);
+    }
+
+    /** Returns the configured host CSP. / 컴포넌트에 지정한 호스트 CSP를 반환한다.
+     * @return the policy, or empty for the default / 정책 문자열. 기본값이면 빈 문자열 */
+    public String getContentSecurityPolicy() {
+        return session.getHostContentSecurityPolicy();
+    }
+
+    /** Restores the CSP setting for subsequent navigations. / 이후 탐색에 사용할 CSP 설정을 기본값으로 되돌린다.
+     * @throws IllegalStateException if the component was disposed / 컴포넌트가 폐기되었을 때 */
+    public void resetContentSecurityPolicy() {
+        setContentSecurityPolicy("");
+    }
+
+    /** Validates CSP text for a future call to {@link #setContentSecurityPolicy(String)}.
+     * 나중에 {@link #setContentSecurityPolicy(String)}에 사용할 CSP 문자열을 검증한다.
+     * @param policy proposed host policy / 지정할 호스트 정책
+     * @return normalized policy text / 정규화한 정책 문자열
+     * @throws IllegalArgumentException for malformed or unsupported policy / 잘못되었거나 지원하지 않는 정책 */
+    public static String validateContentSecurityPolicy(String policy) {
+        return org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy.validateHostPolicy(policy);
+    }
+
     /**
      * Tells whether JavaScript is enabled (extension method).
      * <p>

@@ -395,7 +395,6 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
     private static HtmlPageDocument parseMarkup(Document doc, MarkupSource markup, String url, String encoding, boolean scripting, final String[] title,
             final ScriptServices services, NavigationRequest request, PageRequestContext requests, PageSnapshot snapshot, PageEarlyHints early) {
         doc.setMarkupSupport(new HtmlMarkupSupport());
-        doc.setContentSecurityPolicy(snapshot.getContentSecurityPolicy());
         CssSelectorEngine.install(doc);
         doc.setScriptingEnabled(scripting);
         final boolean hasHttpRefresh = snapshot.getHttpRefresh() != null;
@@ -429,6 +428,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                 doc.setBaseUri(request.getInheritedBase());
             }
         }
+        doc.setContentSecurityPolicy(requests.documentPolicy(doc.getUrl(), doc.getOriginUrl()));
         final PagePresentation presentation = services == null ? null
                 : services.view.createPresentation(doc, requests, early == null ? null : early.take(doc.getOriginUrl()));
         if (presentation != null) {

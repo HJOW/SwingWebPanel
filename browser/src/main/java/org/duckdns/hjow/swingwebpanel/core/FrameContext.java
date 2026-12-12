@@ -595,6 +595,19 @@ final class FrameContext implements BrowsingContext {
             snapshot.dispose();
             return;
         }
+        // 로컬·네트워크 문서 모두 스크립트를 실행하기 전에 호스트의 조상 제한을 확인한다.
+        String address = snapshot.getUrl();
+        Origin origin = kind == KIND_BLANK || kind == KIND_SRCDOC ? Origin.of(owner.document.getOriginUrl()) : Origin.of(address);
+        if (!flags.allowsSameOrigin()) {
+            origin = Origin.opaque();
+        }
+        if (snapshot.getKind() != PageKind.ERROR && !request.permitsHostEmbedding(address, origin)) {
+            snapshot.dispose();
+            snapshot = errorSnapshot(FrameUrls.ABOUT_BLANK, "Blocked by the host's embedding policy.");
+            if (early != null) {
+                early.onCancel();
+            }
+        }
         PageSnapshot result;
         try {
             result = owner.tree.loader.attachFrame(snapshot, request, early);

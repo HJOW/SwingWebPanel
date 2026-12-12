@@ -66,6 +66,8 @@ import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
  * 소유한다. 백그라운드 완료는 무효화만 표시한다. 폐기는 리소스를 즉시 취소하고 파서 소유권 반환 뒤 EDT 밖에서 관찰자를 해제한다.
  */
 final class PagePresentation implements DomMutationListener, PageResources.Listener, CancelToken.Hook {
+    /** Host CSP snapshot shared by documents in the navigation tree. / 탐색 트리의 문서들이 공유하는 호스트 CSP 설정. */
+    final String hostContentSecurityPolicy;
     /** DOM retained until observer cleanup. / 관찰자 해제까지 보관하는 DOM. */
     private volatile Document document;
     /** Single resource state shared across ownership handoff. / 소유권 인계 전후 공유하는 단일 리소스 상태. */
@@ -151,10 +153,11 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     PagePresentation(Document document, PageRequestContext context, ResourceFetcher fetcher, CookieStore cookies, Executor workers,
             BrowserSession session) {
         this.document = document;
+        hostContentSecurityPolicy = context.hostContentSecurityPolicy;
         embedderPolicy = context.crossOriginPolicy.getEmbedder();
         // 독립 표현에서도 복사한 응답 정책을 문서에서 읽을 수 있게 한다.
-        if (context.contentSecurityPolicy != null && document.getContentSecurityPolicy() == null) {
-            document.setContentSecurityPolicy(context.contentSecurityPolicy);
+        if (document.getContentSecurityPolicy() == null) {
+            document.setContentSecurityPolicy(context.documentPolicy(document.getUrl(), document.getOriginUrl()));
         }
         resources = new PageResources(fetcher, cookies, document.getOriginUrl(), context, workers, this);
         resources.setPolicyDocument(document);

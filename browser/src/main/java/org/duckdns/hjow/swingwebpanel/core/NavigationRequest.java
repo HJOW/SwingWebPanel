@@ -94,6 +94,32 @@ public final class NavigationRequest {
      * 이동 시작 시점의 JavaScript 설정.
      */
     private final boolean javascriptEnabled;
+    /** Additional CSP selected before the request is submitted. / 요청을 제출하기 전에 선택한 추가 CSP. */
+    private String hostContentSecurityPolicy = "";
+
+    /** Captures the embedding application's CSP. / 임베딩 앱의 CSP를 확보한다.
+     * @param policy validated CSP or empty / 검증한 CSP 또는 빈 문자열
+     * @return this navigation request / 이 탐색 요청 */
+    NavigationRequest withHostContentSecurityPolicy(String policy) {
+        hostContentSecurityPolicy = policy;
+        return this;
+    }
+
+    /** Gets the policy selected at navigation start. / 탐색 시작 때 선택한 정책을 반환한다.
+     * @return host policy or empty / 호스트 정책 또는 빈 문자열 */
+    String getHostContentSecurityPolicy() {
+        return hostContentSecurityPolicy;
+    }
+
+    /** Checks only the configured host layer against the frame's captured ancestors.
+     * 확보한 프레임 조상 목록에 호스트가 구성한 정책만 적용한다.
+     * @param address final nested document URL / 중첩 문서의 최종 주소
+     * @param origin nested document origin / 중첩 문서의 오리진
+     * @return true when the host permits the embedding / 호스트가 삽입을 허용하면 true */
+    boolean permitsHostEmbedding(String address, Origin origin) {
+        ContentSecurityPolicy host = ContentSecurityPolicy.withHostPolicy(null, hostContentSecurityPolicy, address, origin);
+        return host == null || host.checkFrameAncestors(frameAncestors, address, null);
+    }
 
     /**
      * Token that is cancelled when a newer navigation starts or the component is cleaned or disposed.

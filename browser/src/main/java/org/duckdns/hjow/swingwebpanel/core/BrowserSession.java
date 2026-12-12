@@ -267,6 +267,8 @@ public final class BrowserSession implements FormSubmitSink {
      * JavaScript 설정.
      */
     private volatile boolean javascriptEnabled = true;
+    /** Host CSP captured when a top-level navigation starts. / 최상위 탐색이 시작할 때 확보하는 호스트 CSP. */
+    private volatile String hostContentSecurityPolicy = "";
 
     /**
      * The request number of the navigation that produced the confirmed page. While it is still the current request number nothing else is
@@ -777,6 +779,7 @@ public final class BrowserSession implements FormSubmitSink {
             windowName = request.getTarget();
             popupBlocking = from.popupBlocking;
             javascriptEnabled = from.javascriptEnabled;
+            hostContentSecurityPolicy = from.hostContentSecurityPolicy;
             userAgent = from.userAgent;
             headers.addAll(from.headers.toMap());
         }
@@ -836,7 +839,8 @@ public final class BrowserSession implements FormSubmitSink {
             }
             NavigationController.Ticket ticket = nav.begin();
             request = new NavigationRequest(ticket.id, NavigationType.REPLACE, "about:blank", null, null, false, null, -1, userAgent, headers.copy(),
-                    javascriptEnabled, ticket.token, sink, null, null).withInheritedOrigin(originUrl, baseUri);
+                    javascriptEnabled, ticket.token, sink, null, null).withInheritedOrigin(originUrl, baseUri)
+                    .withHostContentSecurityPolicy(hostContentSecurityPolicy);
         }
         PageSnapshot snapshot;
         try {
@@ -1073,6 +1077,21 @@ public final class BrowserSession implements FormSubmitSink {
      */
     public Map<String, String> getHeaders() {
         return headers.toMap();
+    }
+
+    /** Changes the host CSP for future navigations. / 이후 탐색에 사용할 호스트 CSP를 변경한다.
+     * @param text host CSP text / 호스트 CSP 문자열 */
+    public void setHostContentSecurityPolicy(String text) {
+        synchronized (lock) {
+            checkAlive();
+            hostContentSecurityPolicy = ContentSecurityPolicy.validateHostPolicy(text);
+        }
+    }
+
+    /** Reads the current host CSP setting. / 현재 호스트 CSP 설정을 읽는다.
+     * @return policy text or empty / 정책 문자열 또는 빈 문자열 */
+    public String getHostContentSecurityPolicy() {
+        return hostContentSecurityPolicy;
     }
 
     /**
@@ -1673,7 +1692,8 @@ public final class BrowserSession implements FormSubmitSink {
             boolean scripting) {
         synchronized (lock) {
             return new NavigationRequest(requestId, NavigationType.NAVIGATE, url, null, null, force, null, -1, userAgent, headers.copy(),
-                    scripting && javascriptEnabled, cancel, FRAME_SINK, post, null).withFrame(frame);
+                    scripting && javascriptEnabled, cancel, FRAME_SINK, post, null).withFrame(frame)
+                    .withHostContentSecurityPolicy(frame.owner.presentation.hostContentSecurityPolicy);
         }
     }
 
@@ -2316,7 +2336,8 @@ public final class BrowserSession implements FormSubmitSink {
         navigationCount++;
         ContentSecurityPolicy localPolicy = blob == null ? null : restore == null ? initiatorPolicy : restore.getContentSecurityPolicy();
         final NavigationRequest request = new NavigationRequest(ticket.id, type, target, text, textMime, force, restore, targetIndex,
-                userAgent, headers.copy(), javascriptEnabled, ticket.token, sink, post, downloadName).withBlobUrlEntry(blob).withLocalPolicy(localPolicy);
+                userAgent, headers.copy(), javascriptEnabled, ticket.token, sink, post, downloadName).withBlobUrlEntry(blob).withLocalPolicy(localPolicy)
+                .withHostContentSecurityPolicy(hostContentSecurityPolicy);
         updateStatus("Loading " + target, 0);
         boolean queued = nav.submit(new Runnable() {
             /**

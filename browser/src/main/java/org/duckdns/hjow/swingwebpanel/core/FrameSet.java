@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameLimits;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameUrls;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.core.frames.SandboxFlags;
 import org.duckdns.hjow.swingwebpanel.css.cascade.StyleResolver;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
@@ -559,6 +560,14 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
      * @param ancestors active ancestors / 활성 조상
      * @return true if the response may be displayed / 응답을 표시할 수 있으면 true */
     private boolean objectResponsePermitted(Element element, PageResources.ObjectDocument response, List<Origin> ancestors) {
+        String address = response.source.getUrl();
+        Origin origin = FrameUrls.ABOUT_BLANK.equals(address) ? Origin.of(document.getOriginUrl()) : Origin.of(address);
+        ContentSecurityPolicy policy = ContentSecurityPolicy.withHostPolicy(null, presentation.hostContentSecurityPolicy, address,
+                effectiveFlags().allowsSameOrigin() ? origin : Origin.opaque());
+        // 거부된 object 문서의 컨텍스트를 만들기 전에 작성자의 대체 콘텐츠가 선택되게 한다.
+        if (policy != null && !policy.checkFrameAncestors(ancestors, address, null)) {
+            return false;
+        }
         boolean first;
         synchronized (this) {
             // 레이아웃에 따라 스캔이 반복되어도 동일 응답의 위반은 중복 전송하지 않는다.
