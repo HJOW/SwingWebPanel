@@ -119,6 +119,22 @@ final class RtcVp8Sdp {
         return answer.direction.send || answer.direction.receive;
     }
 
+    /** Matches the answer's selected payload against the original offer before applying it. / 응답을 적용하기 전에 선택한 페이로드를 원래 제안과 대조한다.
+     * @param offer original SDP offer / 원래 SDP 제안
+     * @param answer SDP response / SDP 응답
+     * @return accepted active VP8 section or null / 수락한 활성 VP8 섹션 또는 null */
+    static RtcVp8Sdp accepted(SdpDescription offer, SdpDescription answer) {
+        RtcVp8Sdp selected = read(answer, -1);
+        if (selected == null) {
+            return null;
+        }
+        RtcVp8Sdp proposed = read(offer, selected.payloadType);
+        if (proposed == null) {
+            throw new IllegalArgumentException("The VP8 answer selected an unoffered format");
+        }
+        return negotiated(proposed, selected) ? selected : null;
+    }
+
     /** Finds a single unambiguous direction in the requested scope. / 지정 범위의 방향이 하나로 정해지는지 확인한다.
      * @param scope SDP session or media level / SDP 세션 또는 미디어 범위
      * @return explicit direction or null / 명시한 방향 또는 null */

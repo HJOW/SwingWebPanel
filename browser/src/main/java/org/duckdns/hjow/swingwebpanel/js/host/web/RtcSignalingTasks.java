@@ -11,6 +11,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomExceptionObjects;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcDataSdpWriter;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession;
@@ -21,6 +22,13 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.SdpDescription;
 
 /** Runs peer description changes on a document's operations chain. / 문서의 작업 체인에서 피어 설명을 변경한다. */
 final class RtcSignalingTasks {
+    /** Receives the remote track after a secure video negotiation. / 보안 영상 협상 뒤 원격 트랙을 받는다. */
+    interface VideoReceiver {
+        /** Delivers one new incoming video stream on the document thread. / 문서 스레드에서 새 수신 영상 스트림 하나를 전달한다.
+         * @param stream stream containing the received video track / 수신 영상 트랙을 담은 스트림 */
+        void received(MediaStreamApi.Stream stream);
+    }
+
     /** The work performed at the head of the operations chain. / 작업 체인 선두에서 수행할 작업. */
     private enum Action {
         /** Generates a description from the local peer. / 로컬 피어의 설명을 생성한다. */
@@ -65,6 +73,10 @@ final class RtcSignalingTasks {
     private final RtcHostTransport transport;
     /** Applied session state, confined to the document's tasks. / 문서 작업에서만 변경하는 세션 상태. */
     private final RtcSignalingSession session;
+    /** Optional owner interested in the negotiated video stream. / 협상 영상 스트림을 받는 선택 소유자. */
+    private VideoReceiver videoReceiver;
+    /** Whether future local offers request video reception. / 다음 로컬 제안에서 영상 수신을 요청할지 여부. */
+    private boolean offerVideo;
     /** Operations waiting for the previous result, in invocation order. / 이전 결과를 기다리는 작업을 호출 순서로 보관하는 큐. */
     private final ArrayDeque<Operation> operations = new ArrayDeque<Operation>();
     /** Monotonically increasing local description version. / 단조 증가하는 로컬 설명 판번호. */
@@ -125,6 +137,36 @@ final class RtcSignalingTasks {
      * @return signaling session state / 시그널링 세션 상태 */
     State getState() {
         return session.getState();
+    }
+
+    /** Configures the document-side video track callback. / 문서 쪽 영상 트랙 콜백을 지정한다.
+     * @param receiver callback consuming negotiated video / 협상 영상을 소비하는 콜백 */
+    void setVideoReceiver(VideoReceiver receiver) {
+        videoReceiver = receiver;
+    }
+
+    /** Requests a receive-only video section in generated local offers. / 생성할 로컬 제안에 영상 수신 전용 섹션을 요청한다. */
+    void requestVideo() {
+        if (!canReceiveVideo()) {
+            throw new JsException(error("NotSupportedError", "Enable the optional video module to receive VP8"));
+        }
+        if (!offerVideo) {
+            offerVideo = true;
+            lastOffer = null;
+        }
+    }
+
+    /** Returns the current or pending description for one side of the negotiation. / 협상 한쪽의 현재 또는 대기 설명을 반환한다.
+     * @param remote whether to return the remote description / 원격 설명을 반환할지 여부
+     * @return selected side's latest description / 선택한 쪽의 최근 설명 */
+    Description description(boolean remote) {
+        return remote ? session.getRemote() : session.getLocal();
+    }
+
+    /** Returns whether this peer can negotiate an incoming VP8 track. / 이 피어가 VP8 수신 트랙을 협상할 수 있는지 반환한다.
+     * @return true with a video callback, live provider and secure route / 영상 콜백, 실시간 공급자 및 보안 경로가 있으면 true */
+    private boolean canReceiveVideo() {
+        return transport != null && videoReceiver != null && page.getEnvironment().getVideoProvider() instanceof LiveVideoProvider;
     }
 
     /** Queues an explicit createOffer or createAnswer operation. / 명시적 createOffer 또는 createAnswer 작업을 대기열에 추가한다.
@@ -260,14 +302,17 @@ final class RtcSignalingTasks {
      * @return local SDP text / 로컬 SDP 텍스트 */
     private String generate(Type type) {
         if (type == Type.OFFER) {
-            lastOffer = writer.createOffer(++version);
+            lastOffer = offerVideo && canReceiveVideo() ? transport.createVideoOffer(++version, false, true, true)
+                    : writer.createOffer(++version);
             return lastOffer;
         }
         Description remoteOffer = session.getPendingRemote();
         if (remoteOffer == null || remoteOffer.getType() != Type.OFFER) { // 응답을 생성하려면 상대 제안이 대기 중이어야 한다.
             throw new IllegalStateException("There is no pending remote offer");
         }
-        lastAnswer = writer.createAnswer(++version, remoteOffer.getSdp(), false);
+        lastAnswer = canReceiveVideo() && RtcHostTransport.offersVideo(remoteOffer.getSdp())
+                ? transport.createVideoAnswer(++version, remoteOffer.getSdp(), false, false, true)
+                : writer.createAnswer(++version, remoteOffer.getSdp(), false);
         answeredOffer = remoteOffer;
         return lastAnswer;
     }
@@ -301,8 +346,11 @@ final class RtcSignalingTasks {
     /** Starts a peer's owned transport only after the negotiated descriptions are final. / 협상 설명이 확정된 뒤에만 피어의 전송을 시작한다. */
     private void finishNegotiation() {
         clearGenerated();
-        if (transport != null) {
-            transport.connect(session.getCurrentLocal(), session.getCurrentRemote());
+        if (transport != null && transport.connect(session.getCurrentLocal(), session.getCurrentRemote()) && videoReceiver != null) {
+            MediaStreamApi.Stream stream = page.receiveRtcVideo(transport);
+            if (stream != null) {
+                videoReceiver.received(stream);
+            }
         }
     }
 

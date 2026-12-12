@@ -8,6 +8,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventListener;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcDataSdpWriter;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
@@ -83,6 +84,60 @@ public final class RtcSignalingTasksTest {
 
     /** Creates the test suite. / 시험 모음을 만든다. */
     public RtcSignalingTasksTest() {
+    }
+
+    /** Generates and applies receive-only VP8 descriptions on the document task queue. / 문서 작업 대기열에서 수신 전용 VP8 설명을 생성하고 적용한다.
+     * @throws Exception if a present optional provider or transport fails / 사용 가능한 선택 공급자나 전송에 실패할 때 */
+    public void testVideoSdpAndTrackOnDocumentTasks() throws Exception {
+        Class<?> video;
+        try {
+            video = Class.forName("org.duckdns.hjow.swingwebpanel.video.WebmVideoProvider");
+        } catch (ClassNotFoundException e) {
+            Check.skip("The optional video module is needed for receiving a VP8 track");
+            return;
+        }
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("The optional TLS module is needed for receiving a VP8 track");
+        }
+        InetAddress address = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport local = new RtcHostTransport(address, random);
+        try {
+            RtcHostTransport remote = new RtcHostTransport(address, random);
+            try {
+                final PeerFixture f = new PeerFixture(local);
+                f.web.env.videoProvider = video.asSubclass(LiveVideoProvider.class).newInstance();
+                f.tasks.setVideoReceiver(new RtcSignalingTasks.VideoReceiver() {
+                    /** Publishes the stream identified by negotiation for the document assertion. / 문서 검증을 위해 협상 스트림을 게시한다. */
+                    public void received(MediaStreamApi.Stream stream) {
+                        f.web.scripts.getRealm().getGlobalObject().createDataProperty("incoming", f.web.scripts.getBridge().wrap(stream));
+                    }
+                });
+                f.tasks.requestVideo();
+                f.create("draft", Type.OFFER);
+                f.web.js("draft.then(o=>window.receiveOffer=o.sdp)");
+                f.web.run();
+                Check.contains(f.web.js("receiveOffer"), "a=recvonly", "active video receive offer");
+                f.submit("remoteVideo", true, Type.OFFER, remote.createVideoOffer(1, true, false, true));
+                f.web.run();
+                f.create("answerVideo", Type.ANSWER);
+                f.web.js("answerVideo.then(o=>window.receiveAnswer=o.sdp)");
+                f.web.run();
+                String answer = f.web.js("receiveAnswer");
+                Check.contains(answer, "m=video 9", "accepted video answer");
+                Check.contains(answer, "a=recvonly", "compatible answer direction");
+                f.submit("localVideo", false, Type.ANSWER, answer);
+                f.web.run();
+                Check.equal(State.STABLE, f.tasks.getState(), "final video answer applied");
+                Check.equal("video,true", f.web.js("[incoming.getVideoTracks()[0].kind,incoming.active].join(',')"),
+                        "receive track presented by the document task");
+                f.web.scripts.dispose();
+            } finally {
+                remote.close();
+            }
+        } finally {
+            local.close();
+        }
     }
 
     /** Runs a failed answer between two valid operations without blocking the queue. / 올바른 두 작업 사이에 실패한 응답을 실행해도 큐가 멈추지 않는지 확인한다. */

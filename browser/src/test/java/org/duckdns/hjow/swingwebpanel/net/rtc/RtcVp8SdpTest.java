@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc;
 
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcVp8Sdp.Direction;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.State;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Tests VP8 media negotiation attributes and offer and answer directions. / VP8 미디어 협상 속성과 제안·응답 방향을 시험한다. */
@@ -58,6 +60,33 @@ public final class RtcVp8SdpTest {
         invalid(VP8 + "a=mid:other\r\n");
         invalid(VP8 + "a=ssrc:4294967296 cname:source\r\n");
         invalid(VP8 + "a=rtcp-rsize:yes\r\n");
+    }
+
+    /** Keeps the pending offer if the VP8 answer changes direction or has invalid transport attributes. / VP8 응답의 방향이 맞지 않거나 전송 속성이 유효하지 않으면 대기 제안을 유지한다. */
+    public void testVideoValidatedBeforeCommittingAnswer() {
+        String tls = "a=ice-ufrag:video\r\na=ice-pwd:passwordforvideotest00\r\na=fingerprint:sha-256 "
+                + "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00\r\n";
+        RtcSignalingSession session = new RtcSignalingSession(true);
+        session.setLocal(Type.OFFER, SESSION + VP8 + tls + "a=setup:actpass\r\na=recvonly\r\n");
+        String answer = SESSION + VP8 + tls + "a=setup:active\r\na=sendonly\r\n";
+        rejectAnswer(session, answer.replace("a=setup:active", "a=setup:actpass"), "setup role checked on video");
+        rejectAnswer(session, answer.replace("a=sendonly", "a=recvonly"), "incompatible answer direction");
+        session.setRemote(Type.ANSWER, answer);
+        Check.equal(State.STABLE, session.getState(), "a corrected answer commits");
+    }
+
+    /** Checks that rejecting an answer leaves the earlier offer intact. / 응답을 거부하면 앞선 제안이 유지되는지 검사한다.
+     * @param session session under test / 시험 세션
+     * @param answer invalid answer text / 잘못된 응답 원문
+     * @param expected test description / 시험 설명 */
+    private static void rejectAnswer(RtcSignalingSession session, String answer, String expected) {
+        try {
+            session.setRemote(Type.ANSWER, answer);
+            throw new AssertionError(expected);
+        } catch (IllegalArgumentException error) {
+            Check.equal(State.HAVE_LOCAL_OFFER, session.getState(), "pending offer remains after " + expected);
+            Check.equal(null, session.getCurrentLocal(), "negotiation did not publish");
+        }
     }
 
     /** Parses the test session with one or more video attributes. / 영상 속성이 있는 시험 세션을 해석한다.

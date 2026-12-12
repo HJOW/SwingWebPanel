@@ -15,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.StreamingWebRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequest;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.WebResponse;
+import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 
 /**
  * A test page for the web request APIs: a real {@link PageScripts} over a small document, a manual clock, and a fake
@@ -128,6 +129,13 @@ final class WebFixture {
 
         /** Whether the test page has the isolated capability. / 시험 페이지에 격리 권한이 있는지 여부. */
         boolean isolated;
+        /** Optional video module for the test page. / 시험 페이지의 선택 비디오 모듈. */
+        VideoProvider videoProvider;
+
+        /** Returns the currently enabled test video module. / 현재 켠 시험 비디오 모듈을 반환한다. */
+        public VideoProvider getVideoProvider() {
+            return videoProvider;
+        }
 
         /** Returns the mocked isolation capability. / 시험용 격리 권한을 반환한다. */
         public boolean isCrossOriginIsolated() {

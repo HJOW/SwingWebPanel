@@ -122,6 +122,14 @@ public final class RtcHostTransport {
         return sdp.createVp8Answer(version, offer, passive, Direction.of(send, receive), videoSource, videoCname);
     }
 
+    /** Reports if a proposed SDP can send a VP8 video stream. / 제안 SDP가 VP8 영상 스트림을 송신할 수 있는지 알려 준다.
+     * @param offer remote offer / 원격 제안
+     * @return true for active VP8 video from a sending peer / 송신 피어의 활성 VP8 비디오면 true */
+    public static boolean offersVideo(SdpDescription offer) {
+        RtcVp8Sdp video = RtcVp8Sdp.read(offer, -1);
+        return video != null && video.direction.send;
+    }
+
     /** Starts an initial host check when complementary final descriptions supply a compatible candidate. / 서로 대응하는 최종 설명의 호환 후보로 초기 호스트 검사를 시작한다.
      * @param local finalized local description / 확정 로컬 설명
      * @param remote finalized remote description / 확정 원격 설명
@@ -137,16 +145,13 @@ public final class RtcHostTransport {
         }
         SdpDescription offer = (localOffer ? local : remote).getSdp();
         SdpDescription answer = (localOffer ? remote : local).getSdp();
-        RtcVp8Sdp accepted = RtcVp8Sdp.read(answer, -1);
-        RtcVp8Sdp offered = accepted == null ? null : RtcVp8Sdp.read(offer, accepted.payloadType);
+        RtcVp8Sdp accepted = RtcVp8Sdp.accepted(offer, answer);
         boolean controlling = localOffer || !remote.getSdp().getSession().getAttributes("ice-lite").isEmpty();
-        if (accepted != null && offered == null) {
-            throw new IllegalArgumentException("The VP8 answer selected an unoffered format");
-        }
-        if (RtcVp8Sdp.negotiated(offered, accepted)) {
+        if (accepted != null) {
             if (security == null) {
                 return false;
             }
+            RtcVp8Sdp offered = RtcVp8Sdp.read(offer, accepted.payloadType);
             RtcVp8Sdp localVideo = localOffer ? offered : accepted;
             RtcVp8Sdp remoteVideo = localOffer ? accepted : offered;
             if (localVideo.source >= 0 && localVideo.source != videoSource) {

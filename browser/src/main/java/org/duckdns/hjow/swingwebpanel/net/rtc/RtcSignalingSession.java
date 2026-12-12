@@ -104,7 +104,7 @@ public final class RtcSignalingSession {
 
     /** Last committed signaling state. / 마지막으로 확정된 시그널링 상태. */
     private State state = State.STABLE;
-    /** Whether this session must validate active data transport parameters. / 이 세션에서 활성 데이터 전송 매개변수를 검증해야 하는지 여부. */
+    /** Whether this session validates active media and data parameters. / 이 세션에서 활성 미디어 및 데이터 매개변수를 검증하는지 여부. */
     private final boolean validateTransport;
     /** Local description of the last completed transaction. / 최근 완료한 협상의 로컬 설명. */
     private Description currentLocal;
@@ -225,6 +225,9 @@ public final class RtcSignalingSession {
         Description offer = remote ? pendingLocal : pendingRemote;
         Description answer = parse(type, sdp);
         validateAnswer(offer.sdp, answer.sdp);
+        if (validateTransport) {
+            RtcVp8Sdp.accepted(offer.sdp, answer.sdp);
+        }
         setPending(remote, answer);
         if (type == Type.PRANSWER) { // 잠정 응답은 이전에 완료된 설명을 교체하지 않는다.
             state = provisional;
@@ -242,7 +245,12 @@ public final class RtcSignalingSession {
     private Description parse(Type type, String sdp) {
         SdpDescription parsed = SdpDescription.parse(sdp);
         if (validateTransport) {
-            RtcDataSdp.read(parsed, type == Type.OFFER);
+            boolean offer = type == Type.OFFER;
+            RtcDataSdp.read(parsed, offer);
+            RtcVp8Sdp video = RtcVp8Sdp.read(parsed, -1);
+            if (video != null) {
+                new RtcSdpTransport(parsed.getMedia().get(video.index), parsed.getSession(), offer);
+            }
         }
         return new Description(type, parsed);
     }
