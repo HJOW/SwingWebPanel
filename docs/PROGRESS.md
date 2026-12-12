@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-a2 RTP VP8 화면 재조립과 선택 복호 출력 (2026-12-12) ===
+현재 작업 번호: P55-04-a 완료.
+완료한 내용: 프레임의 시작·끝 마커와 순번에 따라 VP8 압축 화면을 재조립한다. WebM 실제 프레임 12개에서 RTP 조각을 역순 전달한 뒤 압축 바이트와 선택 복호기의 YUV 평면을 비교했다.
+변경 파일: Vp8RtpAssembler, Vp8RtpAssemblerTest, Vp8FrameHeaderTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45 RTP 재조립·실제 VP8 디코더 회귀 14건 통과(build/p55-jre6/vp8-rtp-reassembly.log), 변경 Java 3개 sourcecheck 통과.
+미해결 사항: SRTP·SRTCP 보호, RTCP 요청과 트랙·Swing 실시간 표시.
+다음 작업 번호: P55-04-b1과 P55-03-d.
+
 === P55-04-a1 RTP UDP 패킷과 VP8 페이로드 서술자 (2026-12-12) ===
 현재 작업 번호: P55-04-a1 완료.
 완료한 내용: RTP의 순번·타임스탬프·SSRC와 CSRC·확장·패딩을 읽는다. VP8 압축 바이트를 파티션·PictureID·시간 계층과 키 인덱스에서 분리한다.

@@ -178,3 +178,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-04-a1 RTP 패킷과 VP8 서술자
 
 `RtpPacket`은 버전 2 RTP의 순번·타임스탬프·SSRC와 CSRC·헤더 확장 경계를 읽고 끝 패딩을 제거한다. `Vp8RtpPayload`는 파티션 시작, PictureID, 시간 계층과 키 인덱스에서 압축 바이트를 분리한다. Java 6u45의 잘린 헤더·패딩, 7·15비트 PictureID 및 예약 비트 시험 4건이 통과했다. [RTP RFC 3550 §5.1](https://www.rfc-editor.org/rfc/rfc3550#section-5.1), [VP8 RTP RFC 7741 §4.2](https://www.rfc-editor.org/rfc/rfc7741#section-4.2) (2026-12-12 조회)
+
+## P55-04-a2 VP8 RTP 조각에서 압축 화면 복원
+
+`Vp8RtpAssembler`는 선택 SSRC와 페이로드 유형의 프레임을 타임스탬프로 모은다. 파티션 0의 시작부터 마커까지 모든 순번을 받은 화면만 꺼낸다. 순서 뒤바뀜·중복·순번과 시각 넘김을 처리하고, 순번 공백은 다음 화면의 참조 복구 여부를 판단할 수 있게 표시한다. WebM 자료의 키·인터 프레임 12개를 RTP로 분할해 역순으로 전달했다. 각각 원본 압축 바이트와 일치했고 선택 비디오 복호기의 YUV 평면도 직접 복호와 일치했다. Java 6u45의 RTP 재조립과 기존 VP8 회귀 14건이 통과했다.

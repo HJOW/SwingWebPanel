@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.video.vp8;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.zip.GZIPInputStream;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
@@ -11,12 +12,51 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
 import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8Decoder;
 import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8Frame;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.RtpPacket;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Checks actual VP8 WebM packets and RFC 6386 header boundaries. / 실제 VP8 WebM 패킷과 RFC 6386 헤더 경계를 검증한다. */
 public final class Vp8FrameHeaderTest {
     /** Creates the test suite. / 시험 모음을 만든다. */
     public Vp8FrameHeaderTest() {
+    }
+
+    /** Reassembles and decodes every real VP8 packet delivered out of RTP sequence. / RTP 순번과 다르게 전달한 실제 VP8 패킷 모두를 재조립하고 복호한다.
+     * @throws Exception on fixture, reassembly or decode failure / 자료·재조립 또는 복호 실패 시 */
+    public void testRealVp8RtpPacketsReachTheOptionalDecoder() throws Exception {
+        byte[] bytes = fixture();
+        WebmFile.Track track = track(bytes);
+        int ssrc = 0x10203040;
+        Vp8RtpAssembler reassembler = new Vp8RtpAssembler(96, ssrc);
+        Vp8VideoFrames direct = new Vp8VideoFrames(DecodeLimits.DEFAULT);
+        Vp8VideoFrames overRtp = new Vp8VideoFrames(DecodeLimits.DEFAULT);
+        int sequence = 65532;
+        int fragments = 0;
+        for (int frame = 0; frame < track.getFrameCount(); frame++) { // 원래 압축 패킷마다 RTP 조각을 역순으로 전달한다.
+            byte[] encoded = packet(bytes, track, frame);
+            int count = (encoded.length + 399) / 400;
+            Vp8RtpAssembler.Frame complete = null;
+            for (int index = count - 1; index >= 0; index--) { // 마커에서 시작해 파티션 0 시작 패킷을 마지막으로 넣는다.
+                int offset = index * 400;
+                int length = Math.min(400, encoded.length - offset);
+                byte[] wire = ByteBuffer.allocate(13 + length).put((byte) 0x80).put((byte) (index == count - 1 ? 0xe0 : 96))
+                        .putShort((short) (sequence + index)).putInt(frame * 7500).putInt(ssrc)
+                        .put((byte) (index == 0 ? 0x10 : 0)).put(encoded, offset, length).array();
+                complete = reassembler.offer(RtpPacket.parse(wire, 0, wire.length));
+                if (index > 0) {
+                    Check.equal(null, complete, "needs the frame start before decoding");
+                }
+            }
+            sequence += count;
+            fragments += count;
+            Check.equal(track.isKeyFrame(frame), complete.isKeyFrame(), "RTP reconstruction preserves the VP8 frame type");
+            Check.isTrue(Arrays.equals(encoded, complete.getData()), "complete frame equals original WebM packet");
+            Vp8Frame expected = direct.decode(encoded);
+            Vp8Frame actual = overRtp.decode(complete.getData());
+            Check.isTrue(Arrays.equals(expected.copyYuv420(), actual.copyYuv420()), "optional decoder reconstructs identical planes");
+        }
+        Check.isTrue(fragments > track.getFrameCount(), "real stream exercised packet splitting and sequence rollover");
     }
 
     /** Checks key and inter packets at their original WebM offsets. / 원래 WebM 위치에서 키·인터 패킷을 확인한다.
