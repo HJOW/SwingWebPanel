@@ -198,3 +198,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-04-b3-b 선택 UDP 소켓의 보호 VP8과 복합 RTCP
 
 선택 ICE 소켓에서 `RtcVp8Transport`가 인증한 VP8 RTP를 재조립하고 RTCP를 분리한다. 참조 손실 또는 복호 대기 화면 4개 초과 뒤 인터 화면을 보류하고 PLI를 전송한다. 두 Java 6u45 피어의 실제 UDP에서 송신 순번을 건너뛰고 합성 압축 화면을 전달해 SRTCP의 키 프레임 요청과 새 키 프레임 뒤 화면 복구를 검증했다. 복합 RTCP에 수신 보고서와 SDES CNAME을 포함했고 원격 DTLS 종료 시 수신 큐·보호 문맥과 소켓이 해제됐다. 선택 TLS 모듈을 포함한 집중 시험 13건이 통과했다. [UDP 다중화 RFC 7983](https://www.rfc-editor.org/rfc/rfc7983), [RTP·RTCP 다중화 RFC 5761](https://www.rfc-editor.org/rfc/rfc5761) (2026-12-12 조회)
+
+## P55-04-b3-c1 VP8 SDP 페이로드·방향·피드백
+
+`RtcVp8Sdp`는 RTCP를 다중화하는 독립 활성 영상 섹션에서 VP8 90kHz 매핑, 송수신 방향, PLI 및 축소 크기 RTCP를 읽는다. FID의 첫 SSRC를 기본 출처로 해석하며 SSRC를 알리지 않은 설명도 읽는다. 제안한 페이로드와 미디어 위치·MID·방향·피드백을 응답과 비교한다. Java 6u45에서 미지원·거절·비활성 섹션과 잘못된 매핑을 포함한 SDP 시험 8건이 통과했다. [JSEP RFC 9429 §5.2–5.3](https://www.rfc-editor.org/rfc/rfc9429#section-5.2), [RTCP 다중화 RFC 5761 §5.1](https://www.rfc-editor.org/rfc/rfc5761#section-5.1) (2026-12-12 조회)
