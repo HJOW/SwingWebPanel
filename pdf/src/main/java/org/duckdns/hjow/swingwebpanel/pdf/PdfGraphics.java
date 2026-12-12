@@ -10,6 +10,7 @@ import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -161,12 +162,16 @@ final class PdfGraphics implements PdfContent.Operator {
     private final PdfObject resources;
     /** Colour definitions resolved in the current resource scope. / 현재 리소스 범위에서 해석하는 색 정의. */
     private final PdfColorSpace.Resolver colors;
+    /** Output opacity applied to marks in this content context. / 이 콘텐츠 문맥의 표시에 적용하는 출력 불투명도. */
+    private final float opacity;
     /** Graphics state saved by q. / q에서 저장한 그래픽 상태. */
     private final Deque<PdfGraphicsState> saved = new ArrayDeque<PdfGraphicsState>();
     /** Cumulative visibility of each active marked content region. / 열린 표시 콘텐츠 구역마다 누적한 가시성. */
     private final Deque<Boolean> marked = new ArrayDeque<Boolean>();
     /** Mutable graphics state for the current scope. / 현재 범위에서 변경할 수 있는 그래픽 상태. */
     private PdfGraphicsState state;
+    /** Graphics state at entry to the current content stream series. / 현재 콘텐츠 스트림 구간에 진입했을 때의 그래픽 상태. */
+    private PdfGraphicsState initialState;
     /** Path in initial page space so that changing the CTM leaves built segments in place. / CTM 변경 뒤에도 기존 선분의 위치를 보존하는 초기 쪽 공간 경로. */
     private final Path2D.Double path = new Path2D.Double();
     /** Number of segments in the current path. / 현재 경로의 선분 수. */
@@ -190,27 +195,33 @@ final class PdfGraphics implements PdfContent.Operator {
         this.pageResources = resources;
         this.resources = resources;
         colors = new PdfColorSpace.Resolver(file, resources);
+        opacity = 1;
         state = new PdfGraphicsState();
         PdfColorSpace initialSpace = colors.device(PdfDeviceColor.GRAY);
         Color initial = initialSpace.initial();
         setColor(false, initialSpace, initial);
         setColor(true, initialSpace, initial);
+        captureInitialState();
     }
 
-    /** Creates an isolated form interpreter inheriting its caller's graphics state. / 호출자의 그래픽 상태를 상속하고 독립된 폼 해석기를 만든다.
+    /** Creates a scoped interpreter for a form or tiling pattern cell. / 폼 또는 타일 패턴 셀의 독립 해석기를 만든다.
      * @param parent calling graphics interpreter / 호출한 그래픽 해석기
-     * @param resources resolved form resource dictionary / 해석한 폼 리소스 사전
+     * @param target drawing target for this scope / 이 범위의 그리기 대상
+     * @param resources resolved resource dictionary / 해석한 리소스 사전
+     * @param inherited graphics state inherited at entry / 진입 시 상속한 그래픽 상태
+     * @param opacity enclosing output opacity / 상위 출력 불투명도
      * @throws IOException if colour resources are invalid / 색 리소스가 잘못되었을 때
      */
-    private PdfGraphics(PdfGraphics parent, PdfObject resources) throws IOException {
+    private PdfGraphics(PdfGraphics parent, Graphics2D target, PdfObject resources, PdfGraphicsState inherited, float opacity) throws IOException {
         file = parent.file;
-        canvas = parent.canvas;
+        canvas = target;
         content = parent.content;
         optional = parent.optional;
         pageResources = parent.pageResources;
         this.resources = PdfCatalog.missing(resources) ? pageResources : resources;
         colors = parent.resources == this.resources ? parent.colors : new PdfColorSpace.Resolver(file, this.resources);
-        state = new PdfGraphicsState(parent.state);
+        state = new PdfGraphicsState(inherited);
+        this.opacity = opacity;
     }
 
     /** Applies one drawing command after validating its operands. / 피연산자를 검증하고 그리기 명령 하나를 실행한다.
@@ -293,10 +304,10 @@ final class PdfGraphics implements PdfContent.Operator {
                 applyColorSpace(command == Command.STROKE_SPACE, operands, offset);
                 break;
             case FILL_COLOR: case FILL_COLOR_EXTENDED:
-                color(false, state.fillSpace, operands, offset);
+                selectColor(false, command == Command.FILL_COLOR_EXTENDED, operands, offset);
                 break;
             case STROKE_COLOR: case STROKE_COLOR_EXTENDED:
-                color(true, state.strokeSpace, operands, offset);
+                selectColor(true, command == Command.STROKE_COLOR_EXTENDED, operands, offset);
                 break;
             case FILL_GRAY: case STROKE_GRAY:
                 color(command == Command.STROKE_GRAY, colors.device(PdfDeviceColor.GRAY), operands, offset);
@@ -310,6 +321,11 @@ final class PdfGraphics implements PdfContent.Operator {
             default:
                 break;
         }
+    }
+
+    /** Captures the stream entry state used to anchor local patterns. / 이 스트림의 패턴 원점에 사용할 진입 상태를 보관한다. */
+    private void captureInitialState() {
+        initialState = new PdfGraphicsState(state);
     }
 
     /** Ensures each opened marked-content span is closed before leaving this stream context. / 스트림 문맥을 끝내기 전에 연 표시 콘텐츠 구역을 모두 닫았는지 확인한다.
@@ -423,7 +439,7 @@ final class PdfGraphics implements PdfContent.Operator {
         if (!PdfCatalog.missing(ownResources)) {
             PdfCatalog.dictionary(ownResources, "form Resources");
         }
-        PdfGraphics child = new PdfGraphics(this, ownResources);
+        PdfGraphics child = new PdfGraphics(this, canvas, ownResources, state, opacity);
         PdfObject matrix = file.resolve(entries.get("Matrix"));
         if (!PdfCatalog.missing(matrix)) {
             child.concatenate(formNumbers(matrix, "Matrix", 6, offset), offset);
@@ -433,6 +449,7 @@ final class PdfGraphics implements PdfContent.Operator {
         child.segments = 5;
         child.pendingClip = Path2D.WIND_NON_ZERO;
         child.endPath(Command.END_PATH, offset);
+        child.captureInitialState();
         content.form(form, child);
         child.finish();
     }
@@ -600,9 +617,9 @@ final class PdfGraphics implements PdfContent.Operator {
     /** Paints and consumes the current path, including any subsequent clip update. / 현재 경로를 그려 소비하고 이어서 자르기 상태를 갱신한다.
      * @param command painting operator / 그리기 연산자
      * @param offset source offset / 원본 오프셋
-     * @throws PdfException if a clipping operation exceeds its budget / 자르기 연산이 한도를 넘을 때
+     * @throws IOException if painting fails or clipping exceeds its budget / 그리기 실패 또는 자르기 예산 초과 시
      */
-    private void endPath(Command command, long offset) throws PdfException {
+    private void endPath(Command command, long offset) throws IOException {
         boolean even = command == Command.EVEN_FILL || command == Command.EVEN_FILL_STROKE || command == Command.CLOSE_EVEN_FILL_STROKE;
         boolean stroke = command == Command.STROKE || command == Command.CLOSE_STROKE || command == Command.FILL_STROKE
                 || command == Command.EVEN_FILL_STROKE || command == Command.CLOSE_FILL_STROKE || command == Command.CLOSE_EVEN_FILL_STROKE;
@@ -612,16 +629,27 @@ final class PdfGraphics implements PdfContent.Operator {
                 path.closePath();
             }
             path.setWindingRule(even ? Path2D.WIND_EVEN_ODD : Path2D.WIND_NON_ZERO);
-            if (fill && paintingVisible() && state.fill != null && state.fillAlpha != 0) {
-                Graphics2D drawing = drawing(state.fill, state.fillAlpha);
-                try {
-                    drawing.fill(path);
-                } finally {
-                    drawing.dispose();
+            if (paintingVisible()) {
+                if (fill && state.fillAlpha != 0) {
+                    if (state.fillPattern != null) {
+                        paintPattern(state.fillPattern, path, state.fillAlpha, offset);
+                    } else if (state.fill != null) {
+                        Graphics2D drawing = drawing(state.fill, state.fillAlpha);
+                        try {
+                            drawing.fill(path);
+                        } finally {
+                            drawing.dispose();
+                        }
+                    }
                 }
-            }
-            if (stroke && paintingVisible() && state.stroke != null && state.strokeAlpha != 0) {
-                stroke(offset);
+                if (stroke && state.strokeAlpha != 0) {
+                    if (state.strokePattern != null) {
+                        throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF tiling pattern stroke");
+                    }
+                    if (state.stroke != null) {
+                        stroke(offset);
+                    }
+                }
             }
         }
         if (pendingClip >= 0) {
@@ -640,6 +668,48 @@ final class PdfGraphics implements PdfContent.Operator {
         path.reset();
         segments = 0;
         pendingClip = -1;
+    }
+
+    /** Applies a tiling pattern to a shape in initial page space. / 초기 쪽 공간의 도형에 타일 패턴을 적용한다.
+     * @param selection pattern bound to the source context / 원본 문맥에 연결한 패턴
+     * @param shape shape to paint / 칠할 도형
+     * @param alpha currently selected opacity / 현재 불투명도
+     * @param offset source offset / 원본 오프셋
+     * @throws IOException if pattern rendering fails / 패턴 그리기에 실패했을 때
+     */
+    private void paintPattern(PdfPattern.Selection selection, Shape shape, float alpha, long offset) throws IOException {
+        Graphics2D target = (Graphics2D) canvas.create();
+        try {
+            if (state.clip != null) {
+                target.clip(state.clip);
+            }
+            target.clip(shape);
+            selection.pattern.paint(this, target, selection, opacity * alpha, offset);
+        } finally {
+            target.dispose();
+        }
+    }
+
+    /** Interprets one pattern cell with independent CTM, graphics state and resources. / 독립 CTM·그래픽 상태·리소스로 패턴 셀 하나를 해석한다.
+     * @param target page-space canvas clipped to the painting geometry / 그리기 영역에 맞춰 자른 쪽 공간 대상
+     * @param selection pattern and its initial state / 패턴과 초기 상태
+     * @param cell transform from cell space into initial page space / 셀 공간에서 초기 쪽 공간으로의 변환
+     * @param alpha enclosing opacity / 상위 불투명도
+     * @param offset caller source offset / 호출자 원본 오프셋
+     * @throws IOException if the pattern content or geometry is invalid / 패턴 콘텐츠 또는 영역이 잘못되었을 때
+     */
+    void paintPatternCell(Graphics2D target, PdfPattern.Selection selection, AffineTransform cell, float alpha, long offset) throws IOException {
+        PdfPattern pattern = selection.pattern;
+        PdfGraphics child = new PdfGraphics(this, target, pattern.resources, selection.initial, alpha);
+        child.state.transform.setTransform(cell);
+        Rectangle2D box = pattern.box;
+        child.rectangle(box.getX(), box.getY(), box.getWidth(), box.getHeight(), offset);
+        child.segments = 5;
+        child.pendingClip = Path2D.WIND_NON_ZERO;
+        child.endPath(Command.END_PATH, offset);
+        child.captureInitialState();
+        content.pattern(pattern.stream, child);
+        child.finish();
     }
 
     /** Confirms that the clipping intersection stays within the geometry budget. / 자르기 교집합의 결과가 영역 한도 안에 있는지 확인한다.
@@ -744,7 +814,7 @@ final class PdfGraphics implements PdfContent.Operator {
             drawing.clip(state.clip);
         }
         drawing.setColor(color);
-        drawing.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+        drawing.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity * alpha));
         return drawing;
     }
 
@@ -849,6 +919,34 @@ final class PdfGraphics implements PdfContent.Operator {
         setColor(stroke, space, space.initial());
     }
 
+    /** Selects numeric colour components or a Pattern resource. / 숫자 색 성분 또는 Pattern 리소스를 선택한다.
+     * @param stroke whether to update stroking colour / 획 색을 바꿀지 여부
+     * @param extended whether the command supports a Pattern name / 패턴 이름을 받는 명령인지 여부
+     * @param operands operator values / 연산자 값
+     * @param offset source offset / 원본 오프셋
+     * @throws IOException on invalid operands or resources / 피연산자 또는 리소스 오류 시
+     */
+    private void selectColor(boolean stroke, boolean extended, List<PdfObject> operands, long offset) throws IOException {
+        PdfColorSpace space = stroke ? state.strokeSpace : state.fillSpace;
+        if (!(space instanceof PdfPattern.Space)) {
+            color(stroke, space, operands, offset);
+            return;
+        }
+        if (!extended) {
+            throw PdfLexer.error("PDF Pattern colour requires SCN or scn", offset);
+        }
+        String name = onlyName(operands, offset);
+        PdfPattern pattern = PdfPattern.read(file, resource("Pattern", name), offset);
+        PdfPattern.Selection selection = new PdfPattern.Selection(pattern, initialState);
+        if (stroke) {
+            state.strokePattern = selection;
+            state.stroke = null;
+        } else {
+            state.fillPattern = selection;
+            state.fill = null;
+        }
+    }
+
     /** Sets the requested space and colour from the command operands. / 연산자 피연산자로 색 공간과 색을 설정한다.
      * @param stroke whether the change is for stroking / 획에 적용하는 변경인지 여부
      * @param space target space / 대상 색 공간
@@ -869,9 +967,11 @@ final class PdfGraphics implements PdfContent.Operator {
         if (stroke) {
             state.strokeSpace = space;
             state.stroke = value;
+            state.strokePattern = null;
         } else {
             state.fillSpace = space;
             state.fill = value;
+            state.fillPattern = null;
         }
     }
 

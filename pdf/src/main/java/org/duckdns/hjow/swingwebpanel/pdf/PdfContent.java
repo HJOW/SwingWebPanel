@@ -39,8 +39,8 @@ final class PdfContent {
     private int operatorsLeft = MAX_OPERATORS;
     /** Remaining stream and array nodes. / 남은 스트림·배열 노드 수. */
     private int streamsLeft = MAX_STREAMS;
-    /** Indirect objects currently being painted as forms. / 현재 폼으로 그리고 있는 간접 객체. */
-    private final Set<Integer> activeForms = new HashSet<Integer>();
+    /** Indirect objects currently being painted as forms or pattern cells. / 현재 폼 또는 패턴 셀로 그리고 있는 간접 객체. */
+    private final Set<Integer> activeStreams = new HashSet<Integer>();
 
     /** Starts a new per-page content work budget. / 쪽 콘텐츠 하나의 작업 한도를 만든다.
      * @param file source document / 원본 문서
@@ -66,21 +66,40 @@ final class PdfContent {
      * @throws IOException on invalid content, a cycle or exceeded limits / 콘텐츠 오류, 순환 또는 한도 초과 시
      */
     void form(PdfFile.Indirect form, Operator target) throws IOException {
+        paintStream(form, target, "Form XObject");
+    }
+
+    /** Runs a tiling cell in a fresh operand context against the page budget. / 쪽 예산을 공유하고 피연산자는 새로 쌓아 타일 셀을 실행한다.
+     * @param pattern indirect tile stream / 간접 타일 스트림
+     * @param target operation consumer for the cell / 셀의 연산자 수신자
+     * @throws IOException on invalid content, a cycle or exceeded limits / 콘텐츠 오류, 순환 또는 한도 초과 시
+     */
+    void pattern(PdfFile.Indirect pattern, Operator target) throws IOException {
+        paintStream(pattern, target, "tiling pattern");
+    }
+
+    /** Runs one scoped stream with shared recursion, decoding and operator budgets. / 재귀·해제·연산 예산을 공유하고 독립 범위 스트림 하나를 실행한다.
+     * @param stream indirect content stream / 간접 콘텐츠 스트림
+     * @param target operation consumer / 연산자 수신자
+     * @param kind description for errors / 오류에 표시할 종류
+     * @throws IOException on invalid content, a cycle or exceeded limits / 콘텐츠 오류, 순환 또는 한도 초과 시
+     */
+    private void paintStream(PdfFile.Indirect stream, Operator target, String kind) throws IOException {
         PdfInput.checkInterrupted();
-        int number = form.reference.number;
-        if (activeForms.contains(Integer.valueOf(number))) {
-            throw PdfLexer.error("Cyclic PDF Form XObject reference", form.streamOffset);
+        Integer number = Integer.valueOf(stream.reference.number);
+        if (activeStreams.contains(number)) {
+            throw PdfLexer.error("Cyclic PDF " + kind + " reference", stream.streamOffset);
         }
-        if (activeForms.size() == MAX_DEPTH || --streamsLeft < 0) {
-            throw PdfLexer.limit("PDF Form XObject traversal exceeds its budget", form.streamOffset);
+        if (activeStreams.size() == MAX_DEPTH || --streamsLeft < 0) {
+            throw PdfLexer.limit("PDF " + kind + " traversal exceeds its budget", stream.streamOffset);
         }
-        activeForms.add(Integer.valueOf(number));
+        activeStreams.add(number);
         try {
             Reader reader = new Reader(target);
-            reader.consume(form);
+            reader.consume(stream);
             reader.finish();
         } finally {
-            activeForms.remove(Integer.valueOf(number));
+            activeStreams.remove(number);
         }
     }
 

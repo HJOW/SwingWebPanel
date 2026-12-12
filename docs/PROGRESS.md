@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-05-b6a PDF 색 있는 타일 (2026-12-13) ===
+현재 작업 번호: P61-05-b6a 완료.
+완료한 내용: 색 있는 타일 패턴을 명명 리소스로 선택해 페이지·폼의 초기 좌표에서 반복한다. Matrix와 BBox, 부호 있는 간격, 선택적 콘텐츠 및 셀 참조 예산을 적용한다.
+변경 파일: PdfPattern, PdfContent, PdfGraphics, PdfGraphicsState, PdfColorSpace, PdfIndexedColor, PdfIccColor, PdfPatternTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 96건 통과, sourcecheck 66개 파일 위반 0건. 쪽의 사용자 CTM, 폼 CTM, 셀 BBox·틈, 숨긴 구역, 색 상태 복원, 재귀 및 과대 반복을 확인했다.
+미해결 사항: 무색 셀과 패턴 획, 촘촘한 반복의 타일 이미지, 음영 패턴이 남았다.
+다음 작업 번호: P61-05-b6b.
+
 === P61-05-b5b PDF 별색과 DeviceN 농도 (2026-12-13) ===
 현재 작업 번호: P61-05-b5b 및 P61-05-b5 완료.
 완료한 내용: Separation·DeviceN의 초기 농도와 합성 화면의 대체 함수를 적용하고 None·All 색소를 처리한다. Indexed의 기본 공간으로도 사용할 수 있게 연결했다.
@@ -6411,6 +6419,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P61-05-b6a PDF 색 있는 타일
+
+Matrix·BBox·간격을 읽어 콘텐츠 초기 상태에 따라 색 있는 타일을 배치했다. JRE 6u45 PDF 회귀 96건 통과. 다음은 P61-05-b6b 무색 타일과 획이다.
 
 ### 2026-12-13 · P61-05-b5b PDF 별색과 DeviceN 농도
 

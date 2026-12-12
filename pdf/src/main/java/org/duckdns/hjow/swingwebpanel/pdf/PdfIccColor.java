@@ -76,7 +76,7 @@ final class PdfIccColor extends PdfColorSpace {
      * @throws PdfException if the alternate dimensions differ / 대체 공간의 차원이 다를 때
      */
     PdfIccColor withAlternate(PdfColorSpace alternate) throws PdfException {
-        if (alternate.components != components) {
+        if (alternate.components != components || alternate instanceof PdfPattern.Space) {
             throw PdfLexer.error("PDF ICC alternate component count does not match", 0);
         }
         return new PdfIccColor(ranges, null, alternate);

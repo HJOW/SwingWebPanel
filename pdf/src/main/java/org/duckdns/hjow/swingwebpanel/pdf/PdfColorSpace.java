@@ -168,6 +168,9 @@ abstract class PdfColorSpace {
          * @throws IOException on cyclic or invalid resources / 순환하거나 잘못된 리소스 시
          */
         private PdfColorSpace named(String name, boolean remap, int depth) throws IOException {
+            if ("Pattern".equals(name)) {
+                return PdfPattern.Space.COLOURED;
+            }
             PdfDeviceColor device = PdfDeviceColor.named(name);
             if ("CalCMYK".equals(name)) {
                 device = PdfDeviceColor.CMYK;
@@ -279,7 +282,7 @@ abstract class PdfColorSpace {
                 }
             }
             PdfColorSpace alternate = read(items.get(2), remap, depth + 1);
-            if (alternate instanceof PdfIndexedColor || alternate instanceof PdfTintColor) {
+            if (alternate instanceof PdfIndexedColor || alternate instanceof PdfTintColor || alternate instanceof PdfPattern.Space) {
                 throw PdfLexer.error("PDF tint alternate must be a device or CIE-based colour space", 0);
             }
             return PdfTintColor.converted(colourants, alternate, PdfFunction.read(file, items.get(3)));

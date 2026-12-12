@@ -40,6 +40,9 @@ final class PdfIndexedColor extends PdfColorSpace {
         if (base instanceof PdfIndexedColor) {
             throw PdfLexer.error("PDF Indexed colour space cannot use an Indexed base", 0);
         }
+        if (base instanceof PdfPattern.Space) {
+            throw PdfLexer.error("PDF Indexed colour space cannot use a Pattern base", 0);
+        }
         PdfObject maximum = file.resolve(high);
         if (maximum == null || maximum.type != PdfObject.Type.INTEGER || maximum.integerValue() < 0 || maximum.integerValue() > 255) {
             throw PdfLexer.error("PDF Indexed colour space hival must be an integer from 0 to 255", 0);
