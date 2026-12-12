@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b2-a ICE용 STUN 무결성과 지문 (2026-12-12) ===
+현재 작업 번호: P55-03-b2-a 완료.
+완료한 내용: HMAC-SHA1과 CRC32 지문을 생성·검증한다. 보호된 속성 조회는 HMAC 뒤의 필드를 제외하고 중복 무결성 필드를 거부한다.
+변경 파일: StunIntegrity, StunIntegrityTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 RFC 5769 참조 요청, 잘못된 인증 키, 손상 및 프레이밍 시험 6건 통과(build/p55-jre6/stun-integrity.log), 변경 Java 2개 sourcecheck 통과.
+미해결 사항: IPv4·IPv6 XOR 주소와 UDP 후보 검사 및 선택을 계속 구현한다.
+다음 작업 번호: P55-03-b2-b.
+
 === P55-03-b1 STUN 데이터그램과 속성 프레이밍 (2026-12-12) ===
 현재 작업 번호: P55-03-b1 완료.
 완료한 내용: STUN 메시지의 메서드·클래스·트랜잭션 ID와 정렬된 속성을 파싱하고 작성한다. 원본 패딩이 있는 RFC 패킷과 범위를 벗어난 길이를 검증했다.

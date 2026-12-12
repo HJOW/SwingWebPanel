@@ -92,3 +92,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-b1 STUN 데이터그램 프레이밍
 
 `net.rtc.stun.StunMessage`는 고정 헤더, 메서드·클래스, 96비트 트랜잭션 ID와 속성 경계를 보존한다. 속성 값 조회에서 정렬 패딩을 제외하며 무결성 검사에 사용할 원본 데이터그램은 패딩을 포함해 확보한다. Java 6u45에서 RFC 5769 §2.1의 요청, 모든 클래스의 인코딩·파싱 왕복, 잘린 입력·정렬·헤더 오류를 포함해 3건이 통과했다. [STUN RFC 8489 §5·14](https://www.rfc-editor.org/rfc/rfc8489#section-5), [참조 패킷 RFC 5769 §2.1](https://www.rfc-editor.org/rfc/rfc5769#section-2.1) (2026-12-12 조회)
+
+## P55-03-b2-a STUN 무결성과 지문
+
+`StunIntegrity`는 ICE의 HMAC-SHA1과 마지막 CRC32 지문을 표준의 각 길이 규칙에 따라 생성·검사한다. 인증된 속성 조회는 HMAC 앞에 있는 값만 제공한다. Java 6u45에서 표준 요청의 HMAC·CRC, 잘못된 키, 원문 손상, 무결성 범위를 포함해 프레이밍과 함께 6건이 통과했다. TURN의 장기 인증은 별도 작업으로 남아 있다. [STUN RFC 8489 §14.5·14.7](https://www.rfc-editor.org/rfc/rfc8489#section-14.5), [RFC 5769 §2.1](https://www.rfc-editor.org/rfc/rfc5769#section-2.1)
