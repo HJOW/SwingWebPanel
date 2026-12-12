@@ -39,6 +39,8 @@ public enum RequestPurpose {
      * 모듈 스크립트 또는 모듈이 import 하는 모듈. 교차 오리진 가져오기는 CORS 모드이며 응답은 요청한 모듈의 MIME 타입이어야 한다.
      */
     MODULE,
+    /** Same-origin classic entry script of a worker. / 동일 오리진에서 가져오는 일반 워커 진입 스크립트. */
+    WORKER_SCRIPT,
     /** Same-origin entry module of a worker. / 동일 오리진에서 가져오는 worker 진입 모듈. */
     WORKER_MODULE,
     /**
@@ -106,5 +108,11 @@ public enum RequestPurpose {
      * <p>
      * 그 밖의 목적.
      */
-    OTHER
+    OTHER;
+
+    /** Distinguishes the two same-origin worker entries. / 두 종류의 동일 오리진 워커 진입 요청을 구분한다.
+     * @return true for a worker entry / 워커 진입 요청이면 true */
+    boolean isWorkerEntry() {
+        return this == WORKER_SCRIPT || this == WORKER_MODULE;
+    }
 }

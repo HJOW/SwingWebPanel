@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-28-a 일반 워커 진입 및 importScripts의 CSP (2026-12-12) ===
+현재 작업 번호: P35-28-a 완료.
+완료한 내용: 일반 워커 진입에 생성자의 제출 시점 worker-src를 적용한다. HTTP 워커의 importScripts는 워커 자체 응답 정책을 따르며 blob 워커는 생성자 정책을 상속한다.
+변경 파일: PageRuntime, ScriptSource, WorkerScope, ContentSecurityPolicy, CrossOriginPolicy, HttpFetcher, RequestPurpose, WorkerErrorTest 및 문서.
+검증 결과: JDK/JRE 6u45의 Maven 워커 집중 62건 및 CSP·스크립트·워커·워크릿·조기 요청 회귀 199건 통과. Java 파일 8개 소스 규칙 위반 0건, git diff --check 통과.
+미해결 사항: 워커의 문자열 실행·연결 요청 및 위반 전달. P35-27 전체 검증은 P35-27-c3 커밋 2006f296에서 별도로 실행 중이다.
+다음 작업 번호: P35-28-b. 사용자 요청에 따라 목표를 재개할 때 이 항목에 착수한다.
+
 === P35-27-c3 워커 모듈과 독립 응답 정책 (2026-12-12) ===
 현재 작업 번호: P35-27-c 전체 완료. P35-27-d 전체 검증 대기.
 완료한 내용: 모듈 워커 진입에 생성자의 확보한 CSP를 사용하고, 정적·동적 의존 요청에는 워커 응답의 CSP와 Referrer-Policy를 사용한다. 생성 문서의 위반 통지에 워커 내부 정책을 섞지 않는다.
@@ -4259,6 +4267,11 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-28-a 일반 워커 진입 및 importScripts의 CSP
+
+- 일반 워커의 최초 요청에 생성자의 `worker-src`를 적용했다. HTTP 워커의 `importScripts()`는 워커 응답의 `script-src`를 사용하고, blob 워커는 생성 당시의 정책을 상속한다. 생성 문서에서 뒤늦게 CSP를 추가해도 진행 중인 요청의 정책이 유지되는 것을 확인했다.
+- `mvn -B -o -pl browser -am test -Dtest.filter=Worker`로 JDK/JRE 6u45 워커 집중 62건을 실행했다. 같은 JRE에서 `TestRunner`로 CSP·스크립트·워커·워크릿·조기 요청 회귀 199건을 추가 확인했다. 두 실행 모두 실패와 건너뜀은 0건이며 Java 파일 8개의 소스 규칙 검사와 `git diff --check`도 통과했다.
 
 ### 2026-12-12 · P35-27-c3 모듈 워커의 진입 및 의존 정책
 

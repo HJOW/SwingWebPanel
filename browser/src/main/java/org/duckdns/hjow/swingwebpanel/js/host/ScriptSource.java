@@ -84,6 +84,20 @@ public interface ScriptSource {
         ContentSecurityPolicy currentScriptPolicy();
     }
 
+    /** Uses the creator's or worker's policy for a classic worker script. / 일반 워커의 스크립트 요청에 생성자 또는 워커 정책을 사용한다. */
+    interface WithWorkerPolicy extends WithResponse {
+        /** Fetches a worker entry or a script compiled by importScripts. / 워커 진입점 또는 importScripts가 컴파일할 스크립트를 가져온다.
+         * @param url script URL / 스크립트 URL
+         * @param embedder effective embedder policy / 유효 삽입 정책
+         * @param options captured creator or worker settings / 확보한 생성자 또는 워커 설정
+         * @param entry whether this is the entry script / 진입 스크립트인지 여부
+         * @param referrer worker source URL or null for creator / 워커 소스 URL. 생성자이면 null
+         * @return fetched script and response settings / 가져온 스크립트와 응답 설정
+         * @throws IOException on fetching or policy failure / 가져오기·정책 실패 시 */
+        ScriptText fetchWorkerScript(String url, CrossOriginPolicy.Embedder embedder, ModuleFetchOptions options, boolean entry, String referrer)
+                throws IOException;
+    }
+
     /**
      * Fetches the text of a script.
      * <p>

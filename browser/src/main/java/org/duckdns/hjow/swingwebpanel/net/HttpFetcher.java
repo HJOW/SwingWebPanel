@@ -458,11 +458,11 @@ public class HttpFetcher {
         if (!st.req.checkCspAddress(st.current, st.redirects != 0)) {
             return fail(st, FailureKind.BLOCKED_CONTENT_SECURITY_POLICY, "Blocked by Content Security Policy");
         }
-        // worker 진입 모듈은 다른 오리진으로 이동한 구간에 연결하지 않는다.
+        // 워커 진입 요청은 다른 오리진으로 이동한 구간에 연결하지 않는다.
         Origin initiator = st.req.getInitiator();
-        if (st.req.getPurpose() == RequestPurpose.WORKER_MODULE
+        if (st.req.getPurpose().isWorkerEntry()
                 && (initiator == null || !initiator.isSameOrigin(Origin.of(st.current)))) {
-            return fail(st, FailureKind.CORS, "worker module entry must be same-origin");
+            return fail(st, FailureKind.CORS, "worker entry must be same-origin");
         }
         if (!st.retryWithJsse && !st.visited.add(st.method + " " + st.current)) {
             return fail(st, FailureKind.REDIRECT_LOOP, "redirect loop at " + st.current);
@@ -951,6 +951,7 @@ public class HttpFetcher {
         case AUDIO:
             return "audio/*,*/*;q=0.5";
         case MODULE:
+        case WORKER_SCRIPT:
         case WORKER_MODULE:
         case SCRIPT:
             return "*/*";

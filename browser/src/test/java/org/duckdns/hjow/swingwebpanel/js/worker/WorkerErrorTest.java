@@ -26,6 +26,48 @@ public class WorkerErrorTest {
     public WorkerErrorTest() {
     }
 
+    /** Applies the creator and worker response policies to classic worker scripts.
+     * 일반 워커의 스크립트를 요청할 때 생성자 정책과 워커 응답 정책을 적용한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testClassicWorkerEntryAndImportScriptsUseTheirOwnPolicies() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/open-worker.js", WorkerTestSupport.js("importScripts('/allowed-classic.js');postMessage(result);"));
+            server.routeFixed("/allowed-classic.js", WorkerTestSupport.js("var result='allowed';"));
+            server.routeFixed("/limited-worker.js", WorkerTestSupport.js(
+                    "try{importScripts('/worker-denied.js');postMessage('wrong');}catch(error){postMessage(error.name);}")
+                    .header("Content-Security-Policy", "script-src 'none'"));
+            server.routeFixed("/worker-denied.js", WorkerTestSupport.js("var wrong=true;"));
+            server.routeFixed("/blob-denied.js", WorkerTestSupport.js("var wrong=true;"));
+            server.routeFixed("/late-worker.js", WorkerTestSupport.js("postMessage('wrong');"));
+            server.start();
+            String body = "<!doctype html><head><script nonce='Allow'>"
+                    + "var open=new Worker('/open-worker.js');open.onmessage=function(e){sessionStorage.classicOpen=e.data;};"
+                    + "var limited=new Worker('/limited-worker.js');limited.onmessage=function(e){sessionStorage.classicLimited=e.data;};"
+                    + "var blobCode=\"try{importScripts('" + server.url("/blob-denied.js")
+                    + "');postMessage('wrong');}catch(error){postMessage(error.name);}\";"
+                    + "var local=new Worker(URL.createObjectURL(new Blob([blobCode],{type:'text/javascript'})));"
+                    + "local.onmessage=function(e){sessionStorage.classicBlob=e.data;};"
+                    + "var m=document.createElement('meta');m.setAttribute('http-equiv','content-security-policy');"
+                    + "m.setAttribute('content',\"worker-src 'none'\");document.head.appendChild(m);"
+                    + "var late=new Worker('/late-worker.js');late.onerror=function(){sessionStorage.classicLate='blocked';};</script>";
+            server.routeFixed("/classic-page", TestHttpServer.Response.html(body)
+                    .header("Content-Security-Policy", "script-src 'nonce-Allow'; worker-src 'self' blob:"));
+            panel.setPage(server.url("/classic-page"));
+            Check.equal("allowed", WorkerTestSupport.await(panel, "classicOpen"), "an HTTP worker can use its independent policy");
+            Check.equal("NetworkError", WorkerTestSupport.await(panel, "classicLimited"), "a worker response can block its importScripts");
+            Check.equal("NetworkError", WorkerTestSupport.await(panel, "classicBlob"), "a blob worker retains the creator's script policy");
+            Check.equal("blocked", WorkerTestSupport.await(panel, "classicLate"), "a later classic worker uses the newly added worker-src");
+            Check.equal(0, server.count("/worker-denied.js"), "the HTTP worker's denied import is not sent");
+            Check.equal(0, server.count("/blob-denied.js"), "the blob worker's denied import is not sent");
+            Check.equal(0, server.count("/late-worker.js"), "the denied worker entry is not sent");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Uses the creator's submission policy for entry and the worker response's policy for its imports.
      * 진입에는 생성자의 제출 정책을, 의존 요청에는 워커 응답 정책을 사용한다.
      * @throws Exception on failure / 실패 시 */

@@ -693,6 +693,7 @@ public final class ContentSecurityPolicy {
         case SCRIPT_CORS:
         case MODULE:
             return "script-src-elem";
+        case WORKER_SCRIPT:
         case WORKER_MODULE:
             return "worker-src";
         case STYLESHEET:

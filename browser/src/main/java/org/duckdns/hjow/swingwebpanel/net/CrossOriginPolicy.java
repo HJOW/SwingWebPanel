@@ -209,7 +209,7 @@ public final class CrossOriginPolicy {
      * @return true for no-CORS subresources / CORS 없는 하위 리소스이면 true
      */
     private static boolean isNoCorsSubresource(RequestPurpose purpose) {
-        return !OriginPolicy.requiresCors(purpose) && purpose != RequestPurpose.WORKER_MODULE
+        return !OriginPolicy.requiresCors(purpose) && !purpose.isWorkerEntry()
                 && purpose != RequestPurpose.DOCUMENT && purpose != RequestPurpose.FRAME && purpose != RequestPurpose.DOWNLOAD;
     }
 

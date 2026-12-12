@@ -62,7 +62,7 @@ import org.duckdns.hjow.swingwebpanel.storage.SessionStorage;
  * JavaScript를 다시 켜도 새 페이지가 필요하다. 이동 요청·이력 스냅샷을 보관하지 않고 해제 작업자만 실행 중인 스크립트 잠금을 기다린다.
  */
 final class PageRuntime extends HostEnvironment implements ModuleScriptSource.WithFetchOptions, ModuleScriptSource.WithWorkerPolicy,
-        ScriptSource.WithElementMetadata, CancelToken.Hook {
+        ScriptSource.WithElementMetadata, ScriptSource.WithWorkerPolicy, CancelToken.Hook {
     /** Owning component state. / 소유 컴포넌트 상태. */
     private final BrowserSession session;
     /** Component view with document-queue query hooks. / 문서 큐 조회 훅이 있는 컴포넌트 뷰. */
@@ -1574,6 +1574,23 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return fetchClassicScript(url, policy, null, "", false, null, false, null, null);
     }
 
+    /** Uses the worker entry or importScripts request purpose and its selected CSP.
+     * 워커 진입 또는 importScripts의 요청 목적과 해당 CSP를 사용한다.
+     * @param url script URL / 스크립트 URL
+     * @param embedder embedder policy / 삽입 정책
+     * @param options creator or worker fetch settings / 생성자 또는 워커의 가져오기 설정
+     * @param entry true for the worker entry / 워커 진입이면 true
+     * @param referrer referring worker script, or null for the document / 참조 워커 스크립트. 문서이면 null
+     * @return fetched classic script / 가져온 일반 스크립트
+     * @throws IOException if loading or a policy check fails / 로드 또는 정책 확인에 실패하면 */
+    public ScriptText fetchWorkerScript(String url, CrossOriginPolicy.Embedder embedder, ModuleFetchOptions options, boolean entry, String referrer)
+            throws IOException {
+        ResourceRequest request = scriptRequest(url, referrer, options.getReferrerPolicy(), options.getPolicy(), entry)
+                .setPurpose(entry ? RequestPurpose.WORKER_SCRIPT : RequestPurpose.SCRIPT).setEmbedderPolicy(embedder)
+                .setSameOriginCredentialsOnly(true);
+        return readClassicScript(request, false);
+    }
+
     /** Fetches a classic script and consumes matching document preloads when allowed. / 일반 스크립트를 가져오고 허용되면 일치하는 문서 선행 응답을 소비한다.
      * @param url absolute script URL / 절대 스크립트 URL
      * @param policy embedding policy / 삽입 정책
@@ -1588,21 +1605,20 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException on cancellation, network or policy failure / 취소·네트워크·정책 실패 시 */
     private ScriptText fetchClassicScript(String url, CrossOriginPolicy.Embedder policy, String cors, String integrity,
             boolean documentRequest, String nonce, boolean parserInserted, ContentSecurityPolicy sourcePolicy, String referrerPolicy) throws IOException {
-        resources.throwIfCancelled();
-        Origin initiator = Origin.of(pageUrl);
-        boolean credentials = "use-credentials".equals(cors);
-        ResourceRequest request = new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
-                .setCookies(cookies).setCancelToken(resources).setReferrer(pageUrl).setInitiator(initiator)
-                .setBlobUrlScope(blobUrls)
-                .setEmbedderPolicy(policy)
-                .setReferrerPolicy(referrerPolicy)
+        ResourceRequest request = scriptRequest(url, null, referrerPolicy, sourcePolicy, documentRequest).setEmbedderPolicy(policy)
                 .setPurpose(cors == null ? RequestPurpose.SCRIPT : RequestPurpose.SCRIPT_CORS)
-                .setSameOriginCredentialsOnly(cors != null && !credentials)
-                .setIntegrity(integrity)
-                .setContentSecurityPolicy(sourcePolicy)
-                .setCspViolationListener(sourcePolicy == null ? null : presentation.cspViolationListener())
-                .setCspMetadata(nonce, parserInserted)
-                .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
+                .setSameOriginCredentialsOnly(cors != null && !"use-credentials".equals(cors))
+                .setIntegrity(integrity).setCspMetadata(nonce, parserInserted);
+        return readClassicScript(request, documentRequest);
+    }
+
+    /** Reads and verifies a classic script response. / 일반 스크립트 응답을 읽고 검증한다.
+     * @param request configured script request / 설정한 스크립트 요청
+     * @param documentRequest true to consume a document preload / 문서 선행 응답을 소비하면 true
+     * @return decoded script and response settings / 디코딩한 스크립트와 응답 설정
+     * @throws IOException when loading or verification fails / 로드나 검증 실패 시 */
+    private ScriptText readClassicScript(ResourceRequest request, boolean documentRequest) throws IOException {
+        resources.throwIfCancelled();
         ResourceResponse response = documentRequest ? presentation.consumePreload(request) : null;
         if (response == null) {
             response = fetcher.fetch(request);
@@ -1611,18 +1627,36 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         if (response.isError()) {
             throw new IOException(response.getStatus() + " " + response.getFailureMessage());
         }
-        String finalUrl = response.getFinalUrl() == null ? url : response.getFinalUrl();
-        if (cors != null && response.getBlobUrlEntry() == null && !initiator.isSameOrigin(Origin.of(finalUrl))
+        String finalUrl = response.getFinalUrl() == null ? request.getUrl() : response.getFinalUrl();
+        Origin initiator = request.getInitiator();
+        boolean cors = request.getPurpose() == RequestPurpose.SCRIPT_CORS;
+        if (cors && response.getBlobUrlEntry() == null && !initiator.isSameOrigin(Origin.of(finalUrl))
                 && !OriginPolicy.corsAllowsDocument(initiator, response.getHeader("Access-Control-Allow-Origin"),
-                        response.getHeader("Access-Control-Allow-Credentials"), credentials)) {
+                        response.getHeader("Access-Control-Allow-Credentials"), !request.isSameOriginCredentialsOnly())) {
             throw new IOException("blocked by CORS policy: " + finalUrl);
         }
-        if (!SubresourceIntegrity.parse(integrity).matchesResponse(response, initiator, cors != null)) {
+        if (!SubresourceIntegrity.parse(request.getIntegrity()).matchesResponse(response, initiator, cors)) {
             throw new IOException("script integrity verification failed: " + finalUrl);
         }
         String text = decode(response.getBody(), response.getCharset(), scripts.getDocument().getCharacterSet());
         return new ScriptText(text, finalUrl, CrossOriginPolicy.from(response), ReferrerPolicy.fromHeaders(response.getHeaders("Referrer-Policy")),
                 documentRequest ? null : workerResponsePolicy(response, finalUrl));
+    }
+
+    /** Builds the common request for scripts, modules and workers. / 스크립트·모듈·워커의 공통 요청을 구성한다.
+     * @param url script URL / 스크립트 URL
+     * @param referrer script that initiated the request, or null for the page / 요청을 시작한 스크립트. 페이지이면 null
+     * @param referrerPolicy selected referrer policy / 선택한 참조 정책
+     * @param sourcePolicy selected CSP or null / 선택한 CSP 또는 null
+     * @param reportToDocument whether violations belong to the page / 위반이 페이지에 속하는지 여부
+     * @return configured request / 설정한 요청 */
+    private ResourceRequest scriptRequest(String url, String referrer, String referrerPolicy, ContentSecurityPolicy sourcePolicy,
+            boolean reportToDocument) {
+        return new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers()).setCookies(cookies).setCancelToken(resources)
+                .setReferrer(referrer == null ? pageUrl : referrer).setReferrerPolicy(referrerPolicy).setInitiator(Origin.of(pageUrl))
+                .setBlobUrlScope(blobUrls).setContentSecurityPolicy(sourcePolicy)
+                .setCspViolationListener(sourcePolicy != null && reportToDocument ? presentation.cspViolationListener() : null)
+                .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
     }
 
     /**
@@ -1724,17 +1758,10 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         String url = module.getSpecifier();
         Origin initiator = Origin.of(pageUrl);
         // 자격 증명 모드를 리디렉션마다 적용하도록 요청에 넘긴다.
-        ResourceRequest request = new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
-                .setCookies(cookies).setCancelToken(resources).setReferrer(referrer == null ? pageUrl : referrer).setInitiator(initiator)
-                .setReferrerPolicy(referrerPolicy)
-                .setBlobUrlScope(blobUrls)
+        ResourceRequest request = scriptRequest(url, referrer, referrerPolicy, sourcePolicy, reportToDocument)
                 .setPurpose(workerEntry ? RequestPurpose.WORKER_MODULE : RequestPurpose.MODULE)
                 .setSendCredentials(credentials != Credentials.OMIT).setSameOriginCredentialsOnly(credentials == Credentials.SAME_ORIGIN)
-                .setIntegrity(integrity)
-                .setContentSecurityPolicy(sourcePolicy)
-                .setCspViolationListener(sourcePolicy != null && reportToDocument ? presentation.cspViolationListener() : null)
-                .setCspMetadata(nonce, parserInserted)
-                .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
+                .setIntegrity(integrity).setCspMetadata(nonce, parserInserted);
         ResourceResponse response = workerEntry || !reportToDocument ? null : presentation.consumePreload(request);
         if (response == null) {
             response = fetcher.fetch(request);

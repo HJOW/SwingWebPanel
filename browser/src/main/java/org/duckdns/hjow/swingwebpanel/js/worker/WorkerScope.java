@@ -416,8 +416,10 @@ final class WorkerScope implements ScriptContext {
     private void boot() {
         ScriptText entry;
         try {
-            entry = module ? fetchModule(new ModuleRequest(scriptUrl), new ModuleFetchOptions(credentials, null, false, ownerPolicy, ""), true, null)
-                    : fetchScript(scriptUrl, env.getEmbedderPolicy());
+            Credentials mode = module ? credentials : Credentials.SAME_ORIGIN;
+            ModuleFetchOptions entryOptions = new ModuleFetchOptions(mode, null, false, ownerPolicy, "");
+            entry = module ? fetchModule(new ModuleRequest(scriptUrl), entryOptions, true, null)
+                    : fetchScript(scriptUrl, env.getEmbedderPolicy(), entryOptions, true, null);
             Origin scriptOrigin = Origin.of(entry.getUrl());
             boolean localBlob = "blob".equals(UrlUtil.getScheme(scriptUrl)) && scriptUrl.equals(entry.getUrl());
             if (!localBlob && !Origin.of(scriptUrl).isSameOrigin(scriptOrigin)) {
@@ -430,7 +432,6 @@ final class WorkerScope implements ScriptContext {
                 throw new IOException("worker blocked by cross-origin embedder policy");
             }
             scriptUrl = entry.getUrl();
-            Credentials mode = module ? credentials : Credentials.SAME_ORIGIN;
             moduleOptions = new ModuleFetchOptions(mode, null, false, localBlob ? ownerPolicy : entry.getWorkerPolicy(), entry.getReferrerPolicy());
             moduleResponses.put(scriptUrl, entry);
             crossOriginIsolated = scriptOrigin.isPotentiallyTrustworthy() && policy.allowsIsolation(scriptOrigin)
@@ -510,13 +511,20 @@ final class WorkerScope implements ScriptContext {
      *
      * @param url the absolute URL / 절대 URL
      * @param policy the effective embedder policy / 적용할 삽입 정책
+     * @param options creator or worker fetch settings / 생성자 또는 워커의 가져오기 설정
+     * @param entry true for the entry script / 진입 스크립트이면 true
+     * @param referrer worker script URL or null for the creator / 워커 스크립트 URL. 생성자이면 null
      * @return the classic script and its response settings / 일반 스크립트와 응답 설정
      * @throws IOException if it cannot be fetched / 가져올 수 없으면
      */
-    private ScriptText fetchScript(String url, CrossOriginPolicy.Embedder policy) throws IOException {
+    private ScriptText fetchScript(String url, CrossOriginPolicy.Embedder policy, ModuleFetchOptions options, boolean entry, String referrer)
+            throws IOException {
         ScriptSource source = env.getScriptSource();
         if (source == null) {
             throw new IOException("scripts cannot be fetched");
+        }
+        if (source instanceof ScriptSource.WithWorkerPolicy) {
+            return ((ScriptSource.WithWorkerPolicy) source).fetchWorkerScript(url, policy, options, entry, referrer);
         }
         return source instanceof ScriptSource.WithResponse ? ((ScriptSource.WithResponse) source).fetchScript(url, policy)
                 : new ScriptText(source.fetch(url), url);
@@ -1068,7 +1076,7 @@ final class WorkerScope implements ScriptContext {
         }
         String text;
         try {
-            text = fetchScript(absoluteUrl, embedderPolicy).getText();
+            text = fetchScript(absoluteUrl, embedderPolicy, moduleOptions, false, scriptUrl).getText();
         } catch (IOException e) {
             throw bridge.domError(new DomException("NetworkError", DomException.NETWORK_ERR,
                     "Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at '" + absoluteUrl + "' failed to load (" + e.getMessage() + ")."));
