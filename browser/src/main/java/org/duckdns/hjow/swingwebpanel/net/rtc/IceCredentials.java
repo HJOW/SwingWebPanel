@@ -56,7 +56,7 @@ public final class IceCredentials {
      * @param random secure random source / 안전한 난수원
      * @param count desired length / 요청 길이
      * @return string in the ICE alphabet / ICE 문자 집합의 문자열 */
-    private static String randomText(SecureRandom random, int count) {
+    static String randomText(SecureRandom random, int count) {
         byte[] seeds = new byte[count];
         random.nextBytes(seeds);
         StringBuilder result = new StringBuilder(count);

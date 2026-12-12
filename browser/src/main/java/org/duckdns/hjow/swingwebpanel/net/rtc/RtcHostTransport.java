@@ -1,0 +1,115 @@
+package org.duckdns.hjow.swingwebpanel.net.rtc;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.security.SecureRandom;
+import java.util.Collections;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
+
+/** Owns one peer's local candidate socket and initiates ICE from its negotiated descriptions. / 피어의 로컬 후보 소켓을 소유하고 협상한 설명으로 ICE를 시작한다. */
+public final class RtcHostTransport {
+    /** Default port for the local SCTP association. / 로컬 SCTP 연결의 기본 포트. */
+    private static final int SCTP_PORT = 5000;
+    /** Advertised receive limit for the initial data-channel transport. / 초기 데이터 채널 전송에 알리는 수신 한도. */
+    private static final int RECEIVE_LIMIT = 65536;
+
+    /** Local ICE candidate connection and its socket. / 로컬 ICE 후보 연결과 소켓. */
+    private final IceHostConnection ice;
+    /** The only local credentials owned by this transport generation. / 이 전송 세대가 소유하는 로컬 인증 정보. */
+    private final IceCredentials credentials;
+    /** Local SDP generator tied to the same candidate socket. / 같은 후보 소켓에 연결된 로컬 SDP 생성기. */
+    private final RtcDataSdpWriter sdp;
+
+    /** Binds a local address and associates it with the fingerprint of the peer's DTLS identity. / 로컬 주소에 바인딩하고 피어 DTLS 식별자의 지문을 연결한다.
+     * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
+     * @param fingerprint SHA-256 fingerprint of the local certificate / 로컬 인증서의 SHA-256 지문
+     * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
+     * @throws IOException if the candidate socket cannot be bound / 후보 소켓에 바인딩할 수 없으면 */
+    public RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random) throws IOException {
+        credentials = IceCredentials.generate(random);
+        long sessionId = random.nextLong() & Long.MAX_VALUE;
+        String tlsId = IceCredentials.randomText(random, 24);
+        ice = new IceHostConnection(address, credentials);
+        boolean initialized = false;
+        try {
+            sdp = new RtcDataSdpWriter(sessionId, credentials.getUsernameFragment(), credentials.getPassword(),
+                    fingerprint, tlsId, SCTP_PORT, RECEIVE_LIMIT, Collections.singletonList(ice.getLocalCandidate()), true);
+            initialized = true;
+        } finally {
+            if (!initialized) { // 설명 구성에 실패했을 때 앞에서 연 소켓을 남겨 두지 않는다.
+                ice.close();
+            }
+        }
+    }
+
+    /** Returns the writer that advertises this transport's own UDP candidate. / 이 전송의 UDP 후보를 알리는 작성기를 반환한다.
+     * @return immutable local SDP writer / 불변 로컬 SDP 작성기 */
+    public RtcDataSdpWriter getSdpWriter() {
+        return sdp;
+    }
+
+    /** Starts an initial host check when complementary final descriptions supply a compatible candidate. / 서로 대응하는 최종 설명의 호환 후보로 초기 호스트 검사를 시작한다.
+     * @param local finalized local description / 확정 로컬 설명
+     * @param remote finalized remote description / 확정 원격 설명
+     * @return true if a connectivity check started / 연결 검사를 시작했으면 true */
+    public synchronized boolean connect(Description local, Description remote) {
+        if (ice.getState() != IceHostConnection.State.NEW || local == null || remote == null) {
+            return false;
+        }
+        boolean localOffer = local.getType() == Type.OFFER && remote.getType() == Type.ANSWER;
+        boolean remoteOffer = remote.getType() == Type.OFFER && local.getType() == Type.ANSWER;
+        if (!localOffer && !remoteOffer) {
+            throw new IllegalArgumentException("ICE needs a final offer and answer");
+        }
+        RtcDataSdp localData = RtcDataSdp.read(local.getSdp(), localOffer);
+        RtcDataSdp remoteData = RtcDataSdp.read(remote.getSdp(), remoteOffer);
+        if (localData == null || remoteData == null) { // 응답으로 거부한 데이터 연결에는 UDP 검사를 보내지 않는다.
+            return false;
+        }
+        if (!credentials.getUsernameFragment().equals(localData.getUsernameFragment())
+                || !credentials.getPassword().equals(localData.getPassword()) || !localData.getMid().equals(remoteData.getMid())) {
+            throw new IllegalArgumentException("Negotiated SDP does not belong to this ICE transport");
+        }
+        IceCandidate best = null;
+        int addressSize = ice.getLocalAddress().getAddress().getAddress().length;
+        for (IceCandidate candidate : remoteData.getCandidates()) { // 현 단계의 단일 호스트 검사와 맞는 후보를 SDP 우선순위로 고른다.
+            InetSocketAddress endpoint = candidate.getEndpoint();
+            if ("udp".equals(candidate.getTransport()) && "host".equals(candidate.getType()) && candidate.getComponent() == 1 && endpoint != null
+                    && !endpoint.getAddress().isAnyLocalAddress() && !endpoint.getAddress().isMulticastAddress()
+                    && endpoint.getAddress().getAddress().length == addressSize && (best == null || candidate.getPriority() > best.getPriority())) {
+                best = candidate;
+            }
+        }
+        if (best == null) {
+            return false;
+        }
+        IceCredentials peer = new IceCredentials(remoteData.getUsernameFragment(), remoteData.getPassword());
+        ice.start(peer, best.getEndpoint(), localOffer || !remote.getSdp().getSession().getAttributes("ice-lite").isEmpty());
+        return true;
+    }
+
+    /** Gets the underlying ICE state. / 내부 ICE의 상태를 반환한다.
+     * @return current ICE host check state / 현재 ICE 호스트 검사 상태 */
+    public IceHostConnection.State getIceState() {
+        return ice.getState();
+    }
+
+    /** Gets the local endpoint of the advertised candidate. / 알린 후보의 로컬 끝점을 반환한다.
+     * @return local socket address / 로컬 소켓 주소 */
+    public InetSocketAddress getLocalAddress() {
+        return ice.getLocalAddress();
+    }
+
+    /** Gets the authenticated remote endpoint after nomination. / 지명 뒤 인증된 원격 끝점을 반환한다.
+     * @return selected remote address or null / 선택한 원격 주소 또는 null */
+    public InetSocketAddress getSelectedAddress() {
+        return ice.getSelectedAddress();
+    }
+
+    /** Releases the peer generation's socket. / 피어 세대의 소켓을 해제한다. */
+    public synchronized void close() {
+        ice.close();
+    }
+}

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-a4-c2-a SDP 협상과 로컬 피어 소켓 소유권 (2026-12-12) ===
+현재 작업 번호: P55-03-a4-c2-a 완료.
+완료한 내용: 확정한 양쪽 SDP의 호스트 후보로 두 피어가 실제 UDP 경로를 선택한다. 거부한 연결엔 검사를 시작하지 않고 피어 종료 시 바인딩 포트를 반환한다.
+변경 파일: IceCredentials, RtcHostTransport, RtcHostTransportTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 호스트 전송 집중 시험 2건 통과(build/p55-jre6/rtc-host-transport.log), 변경 Java 3개 sourcecheck 통과. d8a57593 기준 전체 mvn -B -o verify의 Java 6 시험 5,526건 통과(892+109+4,376+78+71, build/p55-jre6/verify.log).
+미해결 사항: 문서에서 전송 소유권과 닫힘을 연결하고 실제 DTLS·SCTP·미디어 전송을 구현한다.
+다음 작업 번호: P55-03-a4-c2-b.
+
 === P55-03-b4-a ICE 후보 SDP와 로컬 소켓 왕복 (2026-12-12) ===
 현재 작업 번호: P55-03-b4-a 완료.
 완료한 내용: 로컬 UDP 호스트 후보와 상대 후보 속성, 초기 후보·후보 완료 표시를 SDP에 연결했다. IP와 호스트 이름을 구분하고 관련 주소·포트와 확장 값을 보존한다.

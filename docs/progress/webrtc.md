@@ -116,3 +116,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-b4-a ICE 후보의 SDP 연결
 
 `IceCandidate`는 실제 바인딩 주소·포트에서 로컬 UDP 호스트 후보를 생성하고, SDP 후보의 기반값·컴포넌트·우선순위·숫자 IPv4·IPv6 주소와 관련 주소·포트·확장 토큰을 읽는다. 상대 후보의 이름은 텍스트로 보존한다. `RtcDataSdpWriter`는 수집한 후보와 완료 여부의 스냅샷을 생성하고 `RtcDataSdp`는 선택한 데이터 섹션에서 읽는다. Java 6u45의 후보·SDP·호스트 검사 회귀 15건이 통과했다. 이름 해석 확장과 실행 중의 Trickle 후보 API는 피어 연결 단계에 남아 있다. [ICE SDP RFC 8839 §5.1](https://www.rfc-editor.org/rfc/rfc8839#section-5.1), [Trickle ICE RFC 8838](https://www.rfc-editor.org/rfc/rfc8838)
+
+## P55-03-a4-c2-a 확정 설명을 사용하는 피어 소켓
+
+`RtcHostTransport`는 로컬 후보 소켓과 해당 포트를 알리는 SDP 작성기를 함께 소유한다. 두 확정 설명에서 대응하는 데이터 섹션과 호환 호스트 후보를 찾은 뒤 ICE를 시작한다. Java 6u45에서 두 피어가 SDP의 후보를 사용해 UDP 연결을 선택했고 거부한 섹션에는 검사를 보내지 않았다. 종료한 포트를 다시 사용할 수 있음을 확인했다. SDP가 알리는 인증서 지문은 전송 생성자가 받으며 DTLS 핸드셰이크는 P55-03-c에서 연결한다.
