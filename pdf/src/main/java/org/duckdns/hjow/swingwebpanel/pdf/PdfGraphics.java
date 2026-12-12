@@ -489,7 +489,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param stream image XObject stream / 이미지 XObject 스트림
      * @param entries image dictionary / 이미지 사전
      * @param offset caller source position / 호출자 원본 위치
-     * @throws IOException on malformed data, unsupported masks or size limits / 데이터 오류·마스크 미지원·크기 한도 초과 시
+     * @throws IOException on malformed data, invalid masks or size limits / 데이터·마스크 오류 또는 크기 한도 초과 시
      */
     private void drawImage(PdfFile.Indirect stream, Map<String, PdfObject> entries, long offset) throws IOException {
         PdfImage image = new PdfImage(file, colors, entries, offset);
@@ -497,19 +497,19 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
         }
         PdfObject maskValue = entries.get("Mask");
-        PdfObject mask = file.resolve(maskValue);
-        PdfObject softMask = file.resolve(entries.get("SMask"));
+        PdfObject softMaskValue = entries.get("SMask");
+        PdfObject softMask = file.resolve(softMaskValue);
         boolean hasSoftMask = !PdfCatalog.missing(softMask) && !(softMask.type == PdfObject.Type.NAME && "None".equals(softMask.name()));
+        PdfObject mask = hasSoftMask ? null : file.resolve(maskValue);
         if (image.stencil && (!PdfCatalog.missing(mask) || hasSoftMask)) {
             throw PdfLexer.error("PDF stencil cannot have an image mask", offset);
-        }
-        if (hasSoftMask) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF soft-mask image at byte " + offset);
         }
         image.charge(content, stream.streamLength, offset);
         byte[] data = file.decodedStream(stream, image.dataLength);
         // Mask의 배열은 원본 샘플을 검사하고, 마스크 스트림은 별도의 격자로 본다.
-        if (PdfCatalog.missing(mask) || mask.type == PdfObject.Type.ARRAY) {
+        if (hasSoftMask) {
+            drawSoftMask(stream, image, data, softMaskValue, offset);
+        } else if (PdfCatalog.missing(mask) || mask.type == PdfObject.Type.ARRAY) {
             int[] colorKey = PdfCatalog.missing(mask) ? null : image.colorKey(file, mask, offset);
             drawRaster(image, data, colorKey, offset);
         } else {
@@ -563,11 +563,44 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         mask.charge(content, child.streamLength, offset);
         byte[] maskData = file.decodedStream(child, mask.dataLength);
         BufferedImage alpha = mask.raster(maskData, Color.BLACK, null, offset);
+        drawMaskedRaster(layout, data, null, alpha, mask.interpolate, offset);
+    }
+
+    /** Reads an independent opacity image and recovers colours preblended against its matte. / 독립 불투명도 이미지와 배경색으로 사전 합성한 색을 복원한다.
+     * @param primary base image stream / 원본 이미지 스트림
+     * @param layout base sample layout / 원본 샘플 배치
+     * @param data decoded base samples / 디코딩한 원본 샘플
+     * @param value soft-mask image reference / 소프트 마스크 이미지 참조
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException if the opacity or base raster is invalid / 불투명도 이미지 또는 원본 이미지가 잘못되었을 때
+     */
+    private void drawSoftMask(PdfFile.Indirect primary, PdfImage layout, byte[] data, PdfObject value, long offset) throws IOException {
+        PdfFile.Indirect child = maskStream(primary, value, offset);
+        Map<String, PdfObject> entries = child.value.entries();
+        PdfImage mask = new PdfImage(file, colors, entries, true, offset);
+        mask.charge(content, child.streamLength, offset);
+        byte[] maskData = file.decodedStream(child, mask.dataLength);
+        PdfImage.Matte matte = layout.matte(file, entries.get("Matte"), mask, maskData, offset);
+        BufferedImage alpha = mask.softAlpha(maskData, offset);
+        drawMaskedRaster(layout, data, matte, alpha, mask.interpolate, offset);
+    }
+
+    /** Paints one coloured image through a supplied alpha raster and releases that raster. / 제공한 알파 이미지로 색 이미지를 칠하고 알파 이미지를 해제한다.
+     * @param layout source sample layout / 원본 샘플 배치
+     * @param data decoded base samples / 디코딩한 원본 샘플
+     * @param matte optional prior blend information / 선택 사전 합성 정보
+     * @param alpha mask raster owned by this call / 이 호출이 소유하는 마스크 이미지
+     * @param maskInterpolate whether to interpolate the mask samples / 마스크 샘플을 보간할지 여부
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException if either raster cannot be painted / 어느 한 이미지라도 그릴 수 없을 때
+     */
+    private void drawMaskedRaster(PdfImage layout, byte[] data, PdfImage.Matte matte, BufferedImage alpha, boolean maskInterpolate,
+            long offset) throws IOException {
         try {
-            BufferedImage raster = layout.raster(data, null, null, offset);
+            BufferedImage raster = layout.raster(data, null, null, matte, offset);
             Graphics2D target = drawing(Color.BLACK, state.fillAlpha);
             try {
-                PdfMaskedImage.paint(target, state.transform, raster, layout.interpolate, alpha, mask.interpolate, content, offset);
+                PdfMaskedImage.paint(target, state.transform, raster, layout.interpolate, alpha, maskInterpolate, content, offset);
             } finally {
                 target.dispose();
                 raster.flush();

@@ -54,6 +54,18 @@ final class PdfImage {
      * @throws IOException on malformed dimensions, colour, decoding or limits / 치수·색·해석 오류 또는 한도 초과 시
      */
     PdfImage(PdfFile file, PdfColorSpace.Resolver resolver, Map<String, PdfObject> entries, long offset) throws IOException {
+        this(file, resolver, entries, false, offset);
+    }
+
+    /** Reads a colour image or a soft-mask image with linear DeviceGray opacity. / 색 이미지 또는 선형 DeviceGray 불투명도를 가진 소프트 마스크를 읽는다.
+     * @param file open PDF / 열린 PDF
+     * @param resolver effective colour-space resolver / 적용할 색 공간 해석기
+     * @param entries image dictionary / 이미지 사전
+     * @param opacity whether the stored gray samples represent opacity / 저장한 회색 샘플이 불투명도를 나타내는지 여부
+     * @param offset caller source location / 호출자 원본 위치
+     * @throws IOException on malformed dimensions, colour, decoding or limits / 치수·색·해석 오류 또는 한도 초과 시
+     */
+    PdfImage(PdfFile file, PdfColorSpace.Resolver resolver, Map<String, PdfObject> entries, boolean opacity, long offset) throws IOException {
         width = integer(file, entries, "Width", offset);
         height = integer(file, entries, "Height", offset);
         long pixels = (long) width * height;
@@ -61,6 +73,9 @@ final class PdfImage {
             throw PdfLexer.limit("PDF image exceeds its source pixel limit", offset);
         }
         stencil = readFlag(file, entries.get("ImageMask"), "ImageMask", offset);
+        if (opacity && stencil) {
+            throw PdfLexer.error("PDF soft-mask image cannot be a stencil", offset);
+        }
         if (stencil) {
             PdfObject precision = file.resolve(entries.get("BitsPerComponent"));
             if (!PdfCatalog.missing(precision) && (precision.type != PdfObject.Type.INTEGER || precision.integerValue() != 1)) {
@@ -76,10 +91,7 @@ final class PdfImage {
             if (bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16) {
                 throw PdfLexer.error("Invalid PDF image BitsPerComponent", offset);
             }
-            colors = resolver.read(entries.get("ColorSpace"));
-            if (colors instanceof PdfPattern.Space) {
-                throw PdfLexer.error("Invalid PDF image colour space", offset);
-            }
+            colors = readColors(file, resolver, entries.get("ColorSpace"), opacity, offset);
         }
         maximum = (1 << bits) - 1;
         // 각 행은 독립적으로 다음 바이트 경계까지 채운다. Indexed 기본 Decode는 색인을 그대로 유지한다.
@@ -96,6 +108,31 @@ final class PdfImage {
             throw PdfLexer.error("Invalid PDF stencil image Decode", offset);
         }
         interpolate = readFlag(file, entries.get("Interpolate"), "Interpolate", offset);
+    }
+
+    /** Resolves image colours or selects the non-colour managed soft-mask sample domain. / 이미지 색을 해석하거나 색 관리가 적용되지 않는 소프트 마스크 샘플 정의역을 선택한다.
+     * @param file open PDF / 열린 PDF
+     * @param resolver effective colour-space resolver / 적용할 색 공간 해석기
+     * @param definition ColorSpace entry or reference / ColorSpace 항목 또는 참조
+     * @param opacity whether the samples represent opacity / 샘플이 불투명도를 나타내는지 여부
+     * @param offset caller source location / 호출자 원본 위치
+     * @return space in which raw samples are decoded / 원본 샘플을 해석할 공간
+     * @throws IOException if the chosen space is malformed or disallowed / 고른 공간이 잘못되었거나 허용되지 않을 때
+     */
+    private static PdfColorSpace readColors(PdfFile file, PdfColorSpace.Resolver resolver, PdfObject definition, boolean opacity, long offset)
+            throws IOException {
+        if (opacity) {
+            PdfObject value = file.resolve(definition);
+            if (value == null || value.type != PdfObject.Type.NAME || !"DeviceGray".equals(value.name())) {
+                throw PdfLexer.error("PDF soft-mask image requires DeviceGray", offset);
+            }
+            return PdfDeviceColor.GRAY;
+        }
+        PdfColorSpace colors = resolver.read(definition);
+        if (colors instanceof PdfPattern.Space) {
+            throw PdfLexer.error("Invalid PDF image colour space", offset);
+        }
+        return colors;
     }
 
     /** Checks and charges image work before reading or decoding its data. / 데이터를 읽거나 해석하기 전에 이미지 작업량을 확인하고 차감한다.
@@ -120,6 +157,19 @@ final class PdfImage {
      * @throws IOException on truncated rows, invalid colour conversion or cancellation / 행 잘림·색 변환 오류 또는 중단 시
      */
     BufferedImage raster(byte[] data, Color stencilColor, int[] colorKey, long offset) throws IOException {
+        return raster(data, stencilColor, colorKey, null, offset);
+    }
+
+    /** Converts decoded samples, optionally recovering colours preblended against a matte. / 디코딩한 샘플을 변환하고 필요하면 배경색과 사전 합성한 색을 복원한다.
+     * @param data decoded stream bytes / 디코딩한 스트림 바이트
+     * @param stencilColor current nonstroking colour for a stencil / 스텐실에 사용할 현재 채우기 색
+     * @param colorKey optional raw sample ranges to make transparent / 투명하게 처리할 선택 원본 샘플 범위
+     * @param matte optional prior blend colour and its matching alpha samples / 선택 사전 합성 배경색과 이에 대응하는 알파 샘플
+     * @param offset caller source location / 호출자 원본 위치
+     * @return standalone sRGB raster / 독립 sRGB 이미지
+     * @throws IOException on truncated rows, invalid colours or cancellation / 행 잘림·색 오류 또는 중단 시
+     */
+    BufferedImage raster(byte[] data, Color stencilColor, int[] colorKey, Matte matte, long offset) throws IOException {
         checkLength(data, offset);
         if (stencil) {
             return stencilRaster(data, stencilColor);
@@ -146,12 +196,123 @@ final class PdfImage {
                     position += bits;
                 }
                 if (!masked) {
+                    // 사전 합성한 색은 Decode 뒤와 화면 색 공간으로 변환하기 전에 복원한다.
+                    if (matte != null) {
+                        matte.restore(components, x, y);
+                    }
                     Color color = colors.rgb(components);
                     pixels[out + x] = color == null ? 0 : color.getRGB();
                 }
             }
         }
         return image;
+    }
+
+    /** Validates a matte against the base colour space and corresponding soft-mask dimensions. / 원본 색 공간과 소프트 마스크 치수에 맞는 Matte인지 검증한다.
+     * @param file open PDF / 열린 PDF
+     * @param value optional Matte dictionary value / 선택 Matte 사전 값
+     * @param mask soft-mask layout / 소프트 마스크 배치
+     * @param samples decoded soft-mask samples / 디코딩한 소프트 마스크 샘플
+     * @param offset caller source location / 호출자 원본 위치
+     * @return unblending information or null when Matte is missing / 색 복원 정보 또는 Matte가 생략되었으면 null
+     * @throws IOException on invalid colour ranges or geometry / 색 범위 또는 영역 오류 시
+     */
+    Matte matte(PdfFile file, PdfObject value, PdfImage mask, byte[] samples, long offset) throws IOException {
+        PdfObject resolved = file.resolve(value);
+        if (PdfCatalog.missing(resolved)) {
+            return null;
+        }
+        double[] values = PdfColorSpace.numbers(file, resolved, "soft-mask Matte", colors.components, null);
+        if (width != mask.width || height != mask.height) {
+            throw PdfLexer.error("PDF soft-mask image with Matte must match base dimensions", offset);
+        }
+        // 각 성분은 원본 색 공간에서 허용하는 값이어야 한다.
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] != colors.component(values, i)) {
+                throw PdfLexer.error("PDF soft-mask Matte component out of range", offset);
+            }
+        }
+        mask.checkLength(samples, offset);
+        return new Matte(mask, samples, values);
+    }
+
+    /** Builds a compact alpha raster whose entries contain the unconverted gray opacity. / 색 변환을 거치지 않은 회색 불투명도를 담은 압축 알파 이미지를 만든다.
+     * @param data decoded opacity samples / 디코딩한 불투명도 샘플
+     * @param offset caller source location / 호출자 원본 위치
+     * @return alpha image for unit-square compositing / 단위 사각형 합성에 쓸 알파 이미지
+     * @throws IOException on malformed samples or cancellation / 샘플 오류 또는 중단 시
+     */
+    BufferedImage softAlpha(byte[] data, long offset) throws IOException {
+        checkLength(data, offset);
+        byte[] alpha = new byte[width * height];
+        // 원본 정밀도의 불투명도를 Java2D 합성이 쓰는 8비트 알파로 바꾼다.
+        for (int y = 0; y < height; y++) {
+            PdfInput.checkInterrupted();
+            // 한 행에서 각 샘플 값을 읽고 불투명도 색인으로 저장한다.
+            for (int x = 0; x < width; x++) {
+                alpha[y * width + x] = (byte) Math.round(opacity(data, x, y) * 255);
+            }
+        }
+        int[] palette = new int[256];
+        // 각 색인은 해당 불투명도를 가지며 RGB는 합성에서 사용하지 않는다.
+        for (int i = 0; i < palette.length; i++) {
+            palette[i] = i << 24;
+        }
+        IndexColorModel model = new IndexColorModel(8, palette.length, palette, 0, true, 0, DataBuffer.TYPE_BYTE);
+        WritableRaster raster = Raster.createInterleavedRaster(new DataBufferByte(alpha, alpha.length), width, height, width, 1,
+                new int[] { 0 }, null);
+        return new BufferedImage(model, raster, false, null);
+    }
+
+    /** Reads a soft-mask opacity in its original sample precision. / 원본 샘플 정밀도로 소프트 마스크 불투명도를 읽는다.
+     * @param data decoded opacity samples / 디코딩한 불투명도 샘플
+     * @param x horizontal sample coordinate / 가로 샘플 좌표
+     * @param y vertical sample coordinate / 세로 샘플 좌표
+     * @return decoded opacity between zero and one / 0~1의 해석한 불투명도
+     * @throws PdfException if the sample data is incomplete / 샘플 데이터가 잘렸을 때
+     */
+    private double opacity(byte[] data, int x, int y) throws PdfException {
+        long position = (long) y * rowBytes * 8 + (long) x * bits;
+        double fraction = PdfBits.unsigned(data, position, bits) / (double) maximum;
+        return PdfFunction.clamp((1 - fraction) * decode[0] + fraction * decode[1], 0, 1);
+    }
+
+    /** Original samples needed to reverse preblending before colour-space conversion. / 색 공간 변환 전에 사전 합성을 되돌리는 데 필요한 원본 샘플. */
+    static final class Matte {
+        /** Soft-mask layout and decode rules. / 소프트 마스크 배치와 해석 규칙. */
+        private final PdfImage mask;
+        /** Original packed alpha samples with their full precision. / 전체 원본 정밀도의 압축 불투명도 샘플. */
+        private final byte[] samples;
+        /** Components of the original background colour. / 원래 배경색의 성분. */
+        private final double[] values;
+
+        /** Captures a background colour and its matching source opacity. / 배경색과 그에 대응하는 원본 불투명도를 보관한다.
+         * @param mask decoded mask layout / 해석한 마스크 배치
+         * @param samples source opacity bytes / 원본 불투명도 바이트
+         * @param values ordered matte colour components / 순서가 있는 배경색 성분
+         */
+        Matte(PdfImage mask, byte[] samples, double[] values) {
+            this.mask = mask;
+            this.samples = samples;
+            this.values = values;
+        }
+
+        /** Recovers source components from decoded preblended components. / 해석한 사전 합성 성분에서 원본 성분을 복원한다.
+         * @param components preblended components replaced by the original values / 원래 값이 덮어쓸 사전 합성 성분
+         * @param x horizontal sample coordinate / 가로 샘플 좌표
+         * @param y vertical sample coordinate / 세로 샘플 좌표
+         * @throws PdfException if reading the corresponding opacity fails / 대응 불투명도를 읽지 못했을 때
+         */
+        void restore(double[] components, int x, int y) throws PdfException {
+            double opacity = mask.opacity(samples, x, y);
+            if (opacity == 0) {
+                return;
+            }
+            // 각 성분의 c′ = m + α(c − m)를 소프트 마스크의 원본 α로 되돌린다.
+            for (int i = 0; i < components.length; i++) {
+                components[i] = values[i] + (components[i] - values[i]) / opacity;
+            }
+        }
     }
 
     /** Validates integer colour-key ranges in the encoded sample domain. / 인코딩 샘플 정의역에서 정수 색 키 범위를 검증한다.
