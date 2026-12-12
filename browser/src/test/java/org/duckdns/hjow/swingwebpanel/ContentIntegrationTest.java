@@ -242,6 +242,11 @@ public class ContentIntegrationTest {
         s.routeFixed("/untyped-html", new TestHttpServer.Response(200).bytes("", "<!DOCTYPE html><title>t</title><p>x</p>".getBytes("UTF-8")));
         s.routeFixed("/untyped-text", new TestHttpServer.Response(200).bytes("", "just words".getBytes("UTF-8")));
         s.routeFixed("/data.csv", TestHttpServer.Response.ok("text/csv", "a,b\n1,2"));
+        s.routeFixed("/attachment.csv", TestHttpServer.Response.ok("text/csv", "a,b\n1,2")
+                .header("Content-Disposition", "attachment; filename=data.csv"));
+        String logMarkup = "<!doctype html><title>literal log</title><script>sessionStorage.setItem('ran','bad')</script>";
+        s.routeFixed("/untyped.log", new TestHttpServer.Response(200).bytes("", logMarkup.getBytes("UTF-8")));
+        s.routeFixed("/bin.log", new TestHttpServer.Response(200).bytes("", new byte[] { 0, 1, 2, 3, 4 }));
         s.routeFixed("/bin", new TestHttpServer.Response(200).bytes("application/octet-stream", new byte[] { 0, 1, 2, 3 }));
         s.routeFixed("/untyped-bin", new TestHttpServer.Response(200).bytes("", new byte[] { 0, 1, 2, 3, 4 }));
         SwingWebPanel p = panel();
@@ -259,6 +264,11 @@ public class ContentIntegrationTest {
         p.setPage(s.url("/untyped-text"));
         settle(p);
         Check.equal("text/plain", p.getMimeType(), "a response without a type that looks like text");
+        p.setPage(s.url("/untyped.log"));
+        settle(p);
+        Check.equal("text/plain", p.getMimeType(), "a recognized log file stays plain text");
+        Check.equal(logMarkup, p.getContent(), "the literal log source stays intact");
+        Check.isNull(stored(p, "ran"), "markup inside an untyped log does not execute");
         // 다운로드 판정은 컴포넌트의 팝업 연결(P11-09) 전이므로 같은 로더를 쓰는 세션에서 핸들러로 관찰한다.
         final List<DownloadRequiredException> downloads = new ArrayList<DownloadRequiredException>();
         CookieStore cookies = new CookieStore();
@@ -278,17 +288,21 @@ public class ContentIntegrationTest {
             }
         });
         try {
-            session.setPage(s.url("/untyped-text"));
-            TestSupport.settle(session);
-            String shown = session.getPage();
             session.setPage(s.url("/data.csv"));
+            TestSupport.settle(session);
+            Check.equal("text/plain", session.getMimeType(), "CSV is shown as plain text");
+            Check.equal("a,b\n1,2", session.getContent(), "CSV keeps its received source");
+            String shown = session.getPage();
+            session.setPage(s.url("/attachment.csv"));
+            TestSupport.settle(session);
+            session.setPage(s.url("/bin.log"));
             TestSupport.settle(session);
             session.setPage(s.url("/bin"));
             TestSupport.settle(session);
             session.setPage(s.url("/untyped-bin"));
             TestSupport.settle(session);
             Check.equal(shown, session.getPage(), "downloads do not replace the page");
-            Check.equal(3, downloads.size(), "csv, octet-stream and untyped binary go to the download handler");
+            Check.equal(4, downloads.size(), "explicit attachment, octet-stream and untyped binary go to the download handler");
         } finally {
             session.dispose();
         }

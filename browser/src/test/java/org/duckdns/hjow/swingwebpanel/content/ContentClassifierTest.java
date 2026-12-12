@@ -61,15 +61,16 @@ public class ContentClassifierTest {
         kind("text/markdown", ContentKind.MARKDOWN);
         kind("text/x-markdown", ContentKind.MARKDOWN);
         kind("text/plain", ContentKind.PLAIN_TEXT);
-        String[] text = {"text/css", "text/javascript", "text/xml", "text/csv-schema", "text/richtext", "text/anything", "application/javascript", "application/x-javascript",
+        String[] text = {"text/css", "text/javascript", "text/xml", "text/csv-schema", "text/csv", "TEXT/CSV", "text/x-csv",
+            "text/comma-separated-values", "application/csv", "text/richtext", "text/anything", "application/javascript", "application/x-javascript",
             "application/ecmascript", "application/json", "application/xml", "application/atom+xml", "application/rss+xml", "application/vnd.api+json",
             "application/soap+xml", "application/ld+json"};
         // 텍스트로 보이는 타입이다.
         for (int i = 0; i < text.length; i++) {
             kind(text[i], ContentKind.PLAIN_TEXT);
         }
-        String[] unsupportedText = {"text/calendar", "text/vcard", "text/x-vcard", "text/csv", "text/tab-separated-values", "text/rtf", "text/tsv",
-            "text/x-csv", "text/directory", "text/ldif", "text/vnd.sun.j2me.app-descriptor", "TEXT/CSV", "text/x-ms-contact"};
+        String[] unsupportedText = {"text/calendar", "text/vcard", "text/x-vcard", "text/tab-separated-values", "text/rtf", "text/tsv",
+            "text/directory", "text/ldif", "text/vnd.sun.j2me.app-descriptor", "text/x-ms-contact"};
         // 텍스트이지만 Chromium 이 텍스트로 보이지 않는 타입은 다운로드이다.
         for (int i = 0; i < unsupportedText.length; i++) {
             kind(unsupportedText[i], ContentKind.DOWNLOAD);
@@ -143,7 +144,8 @@ public class ContentClassifierTest {
         ContentDecision pdf = decide("application/pdf", false, null, ContentKind.DOWNLOAD, "application/pdf");
         Check.isTrue(pdf.isDownload(), "download");
         Check.equal(ContentDecision.Reason.NOT_DISPLAYABLE, pdf.getReason(), "reason");
-        decide("text/csv", false, null, ContentKind.DOWNLOAD, "text/csv");
+        decide("text/csv", false, null, ContentKind.PLAIN_TEXT, "text/csv");
+        decide("text/csv", true, null, ContentKind.DOWNLOAD, "text/csv");
     }
 
     /**

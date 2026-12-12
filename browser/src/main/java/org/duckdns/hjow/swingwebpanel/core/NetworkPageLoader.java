@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
 import org.duckdns.hjow.swingwebpanel.content.ContentDecision;
 import org.duckdns.hjow.swingwebpanel.content.ContentKind;
+import org.duckdns.hjow.swingwebpanel.content.ContentType;
 import org.duckdns.hjow.swingwebpanel.content.error.ErrorPage;
 import org.duckdns.hjow.swingwebpanel.content.error.ErrorPageBuilder;
 import org.duckdns.hjow.swingwebpanel.content.error.ErrorKind;
@@ -21,6 +22,7 @@ import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.FrameEmbeddingPolicy;
 import org.duckdns.hjow.swingwebpanel.net.HttpCache;
+import org.duckdns.hjow.swingwebpanel.net.MimeTypes;
 import org.duckdns.hjow.swingwebpanel.net.ProgressListener;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
@@ -430,7 +432,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             if (header == null && mime.length() > 0) {
                 header = mime;
             }
-            decision = ContentClassifier.classifyResponse(header, r.isAttachment(), head(body));
+            decision = classifyDocument(finalUrl, header, r.isAttachment(), head(body));
         }
         switch (decision.getKind()) {
         case DOWNLOAD:
@@ -446,6 +448,30 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             String[] decoded = decodeBody(body, r.getCharset(), shown);
             return PageSnapshot.loaded(finalUrl, decoded[0], shown, finalUrl, status).withEncoding(decoded[1]);
         }
+    }
+
+    /** Uses a recognized text extension when the response lacked a usable MIME type and the body looks textual.
+     * 사용 가능한 MIME이 없고 본문이 텍스트로 판정되는 경우에만 알려진 텍스트 확장자를 적용한다.
+     * @param address final document address / 최종 문서 주소
+     * @param header declared or transport-guessed MIME type / 선언 또는 전송 계층이 추정한 MIME 타입
+     * @param attachment whether the response prompts a download / 응답이 첨부 저장을 요구하는지 여부
+     * @param leading leading body bytes / 본문의 앞부분
+     * @return response classification / 응답 판정 */
+    private static ContentDecision classifyDocument(String address, String header, boolean attachment, byte[] leading) {
+        ContentType type = ContentType.parse(header);
+        ContentDecision decision = ContentClassifier.classifyResponse(type, attachment, leading);
+        if (attachment || type.isValid() || "blob".equals(UrlUtil.getScheme(address))) {
+            return decision;
+        }
+        ContentKind kind = decision.getKind();
+        if (kind == ContentKind.PLAIN_TEXT || kind == ContentKind.HTML || kind == ContentKind.XHTML) {
+            String nameType = MimeTypes.fromFileName(address);
+            if ("text/plain".equals(nameType) || "text/csv".equals(nameType)
+                    || "application/xml".equals(nameType) || "application/json".equals(nameType)) {
+                return ContentClassifier.classifyResponse(nameType, false, leading);
+            }
+        }
+        return decision;
     }
 
     /**

@@ -22,9 +22,9 @@ import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlProlog;
  * <code>text/x-markdown</code>) is Markdown, <code>text/plain</code> is plain text.</li>
  * <li>Every other <code>text/*</code> type, JavaScript types, <code>application/json</code> and <code>+json</code> types and
  * <code>application/xml</code>, <code>+xml</code> types (RSS, Atom, ...) are shown as plain text, so their source is readable. Two
- * exceptions: the <code>text/*</code> types that Chromium does not show as text (calendar, vCard, CSV, RTF and similar: the list
+ * exceptions: selected <code>text/*</code> types that Chromium does not show as text (calendar, vCard, RTF and similar: the list
  * <code>kUnsupportedTextTypes</code> of <code>third_party/blink/common/mime_util/mime_util.cc</code>, read on 2026-11-16, current
- * development revision of the Chromium repository) go to the download path; and an <code>application/xml</code> or <code>text/xml</code>
+ * development revision of the Chromium repository) go to the download path. CSV is shown as plain text. An <code>application/xml</code> or <code>text/xml</code>
  * body whose root element is <code>html</code> in the XHTML namespace is XHTML, as in browsers.</li>
  * <li><code>image/*</code> is an image (<code>image/svg+xml</code> included), <code>audio/*</code> and <code>application/ogg</code> are
  * audio, <code>video/*</code> is video (shown as an unsupported-video placeholder).</li>
@@ -50,8 +50,8 @@ import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlProlog;
  * Markdown, <code>text/plain</code> 은 일반 텍스트이다.</li>
  * <li>그 밖의 <code>text/*</code> 타입, JavaScript 타입, <code>application/json</code> 과 <code>+json</code> 타입, <code>application/xml</code> 과
  * <code>+xml</code> 타입(RSS, Atom 등)은 소스를 읽을 수 있도록 일반 텍스트로 보인다. 예외 둘: Chromium 이 텍스트로 보이지 않는 <code>text/*</code>
- * 타입(캘린더, vCard, CSV, RTF 등. <code>third_party/blink/common/mime_util/mime_util.cc</code> 의 <code>kUnsupportedTextTypes</code> 목록, 2026-11-16 에
- * Chromium 저장소의 당시 개발 판에서 확인)은 다운로드 경로로 가고, 루트 요소가 XHTML 네임스페이스의 <code>html</code> 인 <code>application/xml</code>,
+ * 타입(캘린더, vCard, RTF 등. <code>third_party/blink/common/mime_util/mime_util.cc</code> 의 <code>kUnsupportedTextTypes</code> 목록, 2026-11-16 에
+ * Chromium 저장소의 당시 개발 판에서 확인)은 다운로드 경로로 가며 CSV는 일반 텍스트로 보인다. 루트 요소가 XHTML 네임스페이스의 <code>html</code> 인 <code>application/xml</code>,
  * <code>text/xml</code> 본문은 브라우저처럼 XHTML 이다.</li>
  * <li><code>image/*</code> 는 이미지(<code>image/svg+xml</code> 포함), <code>audio/*</code> 와 <code>application/ogg</code> 는 오디오, <code>video/*</code> 는
  * 비디오(미지원 비디오 대체 표시)이다.</li>
@@ -93,7 +93,7 @@ public final class ContentClassifier {
      */
     private static final Set<String> UNSUPPORTED_TEXT = new HashSet<String>(Arrays.asList("text/calendar", "text/x-calendar",
             "text/x-vcalendar", "text/vcalendar", "text/vcard", "text/x-vcard", "text/directory", "text/ldif", "text/qif", "text/x-qif",
-            "text/x-csv", "text/x-vcf", "text/rtf", "text/comma-separated-values", "text/csv", "text/tab-separated-values", "text/tsv",
+            "text/x-vcf", "text/rtf", "text/tab-separated-values", "text/tsv",
             "text/ofx", "text/vnd.sun.j2me.app-descriptor", "text/x-ms-iqy", "text/x-ms-odc", "text/x-ms-rqy", "text/x-ms-contact"));
 
     /**
@@ -102,7 +102,7 @@ public final class ContentClassifier {
      * 텍스트로 보이는 비텍스트 타입(JavaScript, JSON, XML 계열).
      */
     private static final Set<String> SHOWN_AS_TEXT = new HashSet<String>(Arrays.asList("application/javascript", "application/x-javascript",
-            "application/ecmascript", "application/x-ecmascript", "application/json", "application/xml", "application/atom+xml",
+            "application/ecmascript", "application/x-ecmascript", "application/json", "application/xml", "application/atom+xml", "application/csv",
             "application/rss+xml"));
 
     /**

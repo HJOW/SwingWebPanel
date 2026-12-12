@@ -765,7 +765,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 - 다음에 해당하면 **페이지를 교체하지 않고** Swing 다운로드 팝업을 띄운다.
   1) 응답이 `Content-Disposition: attachment` 이다.
   2) 동일 오리진의 `<a download>` 링크이다.
-  3) MIME 이 P17 에서 정한 표시 가능 형식(HTML/XHTML/plain/markdown/이미지/오디오/비디오 대체 표시 등)이 아니다.
+  3) MIME이 표시 가능 형식(HTML, XHTML, 평문, Markdown, 이미지 및 미디어 표시 대상 등)이 아니다. CSV, JSON, XML과 로그는 텍스트로 표시한다. XML의 XHTML 루트는 XHTML 처리기를 사용한다.
 - 판정은 링크 클릭을 기준으로 하되 폼 전송, 스크립트 이동, `setPage` 도 같은 판정을 쓴다.
 - 같은 오리진의 `blob:` 링크는 DOM에 붙이지 않은 앵커의 `click()`으로도 저장할 수 있다. 샌드박스에서는 `allow-downloads`가 필요하다. 요청을 받아들인 뒤 주소를 해제해도 이미 확보한 바이트로 전송하며, 현재 페이지의 스크립트와 타이머는 계속 실행된다.
 - 다운로드는 `getPage()`/`getContent()`/이력/주 문서 진행률을 **바꾸지 않는다**.

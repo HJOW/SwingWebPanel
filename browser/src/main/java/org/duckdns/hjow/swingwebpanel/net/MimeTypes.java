@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.net;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -30,7 +31,7 @@ public final class MimeTypes {
     static {
         String[][] rows = {
             { "html", "text/html" }, { "htm", "text/html" }, { "xhtml", "application/xhtml+xml" }, { "xht", "application/xhtml+xml" },
-            { "txt", "text/plain" }, { "text", "text/plain" }, { "md", "text/markdown" }, { "markdown", "text/markdown" },
+            { "txt", "text/plain" }, { "text", "text/plain" }, { "log", "text/plain" }, { "md", "text/markdown" }, { "markdown", "text/markdown" },
             { "css", "text/css" }, { "js", "text/javascript" }, { "mjs", "text/javascript" }, { "json", "application/json" },
             { "xml", "application/xml" }, { "svg", "image/svg+xml" }, { "csv", "text/csv" },
             { "png", "image/png" }, { "apng", "image/apng" }, { "gif", "image/gif" }, { "jpg", "image/jpeg" }, { "jpeg", "image/jpeg" },
@@ -83,7 +84,7 @@ public final class MimeTypes {
         if (dot < 0 || dot == n.length() - 1) {
             return OCTET_STREAM;
         }
-        String type = TABLE.get(n.substring(dot + 1).toLowerCase());
+        String type = TABLE.get(n.substring(dot + 1).toLowerCase(Locale.ENGLISH));
         return type == null ? OCTET_STREAM : type;
     }
 }
