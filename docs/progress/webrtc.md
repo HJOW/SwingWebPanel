@@ -33,3 +33,20 @@ WebRTC 권고안과 RFC 6386은 2026-12-12에 `tools/webfetch`로 조회했다. 
 ## P55-02-a Java 6 실행 환경
 
 Windows와 Java 6u45에서 공개 Java API만 사용한 시험으로 루프백 UDP 송수신이 동작함을 확인했다. JCA/JCE에서 AES-CTR, AES-CBC, HmacSHA1, HmacSHA256 및 SHA-256을 만들 수 있었다. 이 JRE의 `SSLContext.getInstance("DTLS")`와 `KeyPairGenerator.getInstance("EC")`는 제공자를 찾지 못했다. [현재 TLS 모듈](../../tls13/README.md)은 TCP 소켓의 TLS를 처리한다. P55는 데이터그램 핸드셰이크와 암호 기능의 공급 경로를 따로 설계하고, 구현한 부분부터 두 피어와 검증한다. 실행 결과는 `build/p55-jre6/probe.log`에 있다.
+
+## P55-02-b 연결과 미디어의 설계
+
+| 단계 | 기준 판본과 구현 경계 | 완료 검증 |
+| --- | --- | --- |
+| P55-03-a 제안·응답 | [WebRTC 1.0 권고안](https://www.w3.org/TR/2025/REC-webrtc-20250313/)과 [JSEP RFC 9429](https://www.rfc-editor.org/rfc/rfc9429)(2024-04). SDP 중간 표현과 피어 상태를 분리한다. 웹 스크립트가 교환한 설명을 수신해 파싱과 상태 전이를 적용한다. | 정상·동시 제안, 응답, 롤백, 잘못된 설명, 미디어 섹션과 BUNDLE 식별자, Promise·이벤트 순서. |
+| P55-03-b 연결 선택 | [ICE RFC 8445](https://www.rfc-editor.org/rfc/rfc8445)(2018-07), [Trickle ICE RFC 8838](https://www.rfc-editor.org/rfc/rfc8838)(2021-01), [STUN RFC 8489](https://www.rfc-editor.org/rfc/rfc8489)(2020-02), [TURN RFC 8656](https://www.rfc-editor.org/rfc/rfc8656)(2020-02). Java 6 `DatagramSocket`을 문서별 피어가 소유하고 ICE 후보와 선택 쌍을 연결한다. | 로컬 호스트 후보부터 검사하고 인증된 STUN, 릴레이, 역할 경합, 재시작·동의 유지, 종료 및 타임아웃을 검증한다. |
+| P55-03-c 보안 전송 | [DTLS 1.2 RFC 6347](https://www.rfc-editor.org/rfc/rfc6347)(2012-01)와 [DTLS-SRTP RFC 5764](https://www.rfc-editor.org/rfc/rfc5764)(2010-05). 데이터그램 레코드와 핸드셰이크는 별도로 구현하며 기존 순수 Java TLS 프리미티브의 재사용 범위를 검토한다. | SDP에 전달된 인증서 지문, 데이터그램 경계·재전송과 순서 변경, 키 파생·종료를 확인한다. 지문 오류 시 피어 상태는 실패로 끝난다. |
+| P55-03-d 데이터 채널 | [WebRTC Data Channels RFC 8831](https://www.rfc-editor.org/rfc/rfc8831)과 [DCEP RFC 8832](https://www.rfc-editor.org/rfc/rfc8832)(각 2021-01). SCTP는 인증된 데이터그램 전송 위에 둔다. | 비디오 JAR 없이 신뢰 전송·순서 옵션과 문자열·이진 메시지, 페이로드 경계·전송 버퍼·닫힘을 Java 6의 두 피어와 브라우저 상호 운용으로 검증한다. |
+| P55-04 실시간 수신 | RTP/RTCP 및 SRTP 뒤 RFC 7741에 따라 압축된 VP8 프레임을 재구성하고 P54의 선택형 복호로 넘긴다. `MediaStreamTrack`과 `video.srcObject`는 타임스탬프와 표시 가능 프레임을 전달한다. | 파일 전송 없이 수신 화면을 Swing에 그린다. 패킷 손실·재정렬, 키 프레임 요청, 종료·화면 참조 해제 및 데스크톱의 선택 모듈 연결을 검사한다. |
+| P55-05 입력과 송신 | [Media Capture and Streams](https://www.w3.org/TR/2026/CRD-mediacapture-streams-20261210/)(2026-12-10), RFC 7741·7742. Java Sound 마이크와 호스트가 공급할 수 있는 영상 입력의 계약을 먼저 정하고, 사용할 수 있는 입력만 노출한다. | 권한 허용·거부, 장치 없음, 캡처 중단, 합성 입력의 인코딩·수신, 실제 지원 장치 및 브라우저 상호 운용을 검사한다. 파일 재생 코덱과 송수신 코덱의 지원 범위를 기록한다. |
+
+- 웹 인터페이스는 문서의 스크립트 실행 환경에 연결한다. 설명 설정과 큐 작업은 순서대로 상태를 확정하고 연결·ICE·채널 이벤트를 문서 작업에 전달한다. 인증·데이터그램 작업은 별도 스레드에서 하고, 페이지가 폐기될 때 진행 중 작업·소켓·캡처를 종료한다. 닫힌 세대의 늦은 결과는 전달하지 않는다.
+- 데이터 채널은 브라우저 모듈에서 쓸 수 있으며, 동영상 공급자가 설치된 경우에만 검증한 RTP 동영상 코덱을 협상에 제공한다. 파일용 WebM의 디먹싱과 RTP 프레임 조립은 입력 순서가 다르므로 각각 처리한다. 복호기의 압축 프레임·타임스탬프 인터페이스를 공유한다.
+- 로컬 캡처 접근은 규격이 요구하는 문맥과 문서 권한을 적용한다. 웹 API 호출이 장치 개방을 요청하면 Swing 호스트의 권한 처리 경로를 거친다. 장치와 Java 표준 API로 구현할 수 있는 범위는 검증한 결과를 기준으로 표시한다.
+
+위 RFC와 W3C 판본의 URL과 발행일을 2026-12-12에 확인했다. DTLS·SCTP·RTP의 상세 하위 규격은 각 구현 단위 시작 시 추가로 고정한다.
