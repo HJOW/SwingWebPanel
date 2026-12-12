@@ -138,6 +138,7 @@ final class DevToolsController {
         NetworkLog network = new NetworkLog();
         final JTabbedPane tabs = new JTabbedPane();
         final DevToolsSources sources = new DevToolsSources(session, network);
+        DevToolsNetwork requestView = new DevToolsNetwork(network);
         DevToolsConsole console = new DevToolsConsole(evaluation, new DevToolsConsole.SourceLink() {
             /** Opens the emitting file and line in Sources. / Sources에서 로그의 파일과 줄을 연다.
              * @param event selected console event / 선택한 콘솔 이벤트 */
@@ -150,11 +151,12 @@ final class DevToolsController {
         });
         tabs.addTab("Console", console);
         tabs.addTab("Sources", sources);
+        tabs.addTab("Network", requestView);
         JDialog window = owner.createDevToolsWindow(tabs);
         if (window == null) {
             return;
         }
-        final Inspection inspection = new Inspection(window, console, sources, network);
+        final Inspection inspection = new Inspection(window, console, sources, requestView, network);
         synchronized (this) {
             // 호스트의 창 생성 훅이 컴포넌트를 폐기할 수 있으므로 연결하기 직전에 다시 검증한다.
             if (owner.isDisposed()) {
@@ -191,6 +193,7 @@ final class DevToolsController {
             if (opened == inspection) {
                 console.start();
                 sources.start();
+                requestView.start();
                 owner.devToolsVisibilityChanged(true);
             }
         } catch (RuntimeException exception) {
@@ -213,6 +216,7 @@ final class DevToolsController {
         owner.removeConsoleListener(inspection.console);
         inspection.console.stop();
         inspection.sources.stop();
+        inspection.requestView.stop();
         inspection.console.clearMessages();
         inspection.window.removeWindowListener(inspection.closedListener);
         inspection.window.removeComponentListener(inspection.hiddenListener);
@@ -228,6 +232,8 @@ final class DevToolsController {
         private final DevToolsConsole console;
         /** Source navigator owned by this inspection. / 이 조사 세션이 소유하는 원문 탐색기. */
         private final DevToolsSources sources;
+        /** Request table and detail view. / 요청 표와 상세 화면. */
+        private final DevToolsNetwork requestView;
         /** Optional request observer for this session. / 이 세션의 선택적 요청 관찰자. */
         private final NetworkLog network;
         /** Releases the connection on a native close. / 네이티브 창을 닫을 때 연결을 해제한다. */
@@ -239,11 +245,13 @@ final class DevToolsController {
          * @param window modeless dialog / 비모달 대화상자
          * @param console console view / 콘솔 화면
          * @param sources source navigator / 원문 탐색기
+         * @param requestView request table view / 요청 표 화면
          * @param network shared request recording and source archive / 공용 요청 기록 및 원문 보관함 */
-        Inspection(JDialog window, DevToolsConsole console, DevToolsSources sources, NetworkLog network) {
+        Inspection(JDialog window, DevToolsConsole console, DevToolsSources sources, DevToolsNetwork requestView, NetworkLog network) {
             this.window = window;
             this.console = console;
             this.sources = sources;
+            this.requestView = requestView;
             this.network = network;
         }
     }

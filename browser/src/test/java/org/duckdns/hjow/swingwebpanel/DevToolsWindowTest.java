@@ -13,6 +13,7 @@ import javax.swing.JDialog;
 import javax.swing.JButton;
 import javax.swing.JList;
 import javax.swing.JTabbedPane;
+import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JTree;
@@ -231,6 +232,137 @@ public final class DevToolsWindowTest {
             server.stop();
             flushEdt();
         }
+    }
+
+    /** Shows request filtering, response details, redaction and log retention in the Network tab. / Network 탭의 요청 필터, 응답 상세, 값 가리기와 기록 보존을 검증한다.
+     * @throws Exception if the fixture or native window fails / 시험 또는 네이티브 창이 실패하면 */
+    public void testNetworkPanelDetailsAndPreserve() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            Check.skip("Network diagnostics in a Swing dialog require a display.");
+        }
+        final Host browser = new Host();
+        TestHttpServer server = new TestHttpServer();
+        try {
+            server.routeFixed("/jump", new TestHttpServer.Response(302).header("Location", "/page"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<script>fetch('/data.json');</script>")
+                    .header("Set-Cookie", "private=secret; Path=/"));
+            server.routeFixed("/data.json", TestHttpServer.Response.ok("application/json", "{\"label\":\"한글\"}"));
+            server.routeFixed("/next", TestHttpServer.Response.html("<p>next</p>"));
+            server.routeFixed("/fresh", TestHttpServer.Response.html("<p>fresh</p>"));
+            server.start();
+            browser.openDevTools();
+            flushEdt();
+            browser.setPage(server.url("/jump"));
+            awaitNetworkRows(browser, 2);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Chooses the Network tab and selects the recorded Fetch request. / Network 탭에서 기록한 Fetch 요청을 고른다. */
+                public void run() {
+                    JTabbedPane tabs = (JTabbedPane) browser.dialog.getContentPane().getComponent(0);
+                    tabs.setSelectedIndex(tabs.indexOfTab("Network"));
+                    JComboBox types = (JComboBox) named(browser.dialog, "devtools-network-types");
+                    types.setSelectedItem("FETCH");
+                    JTable table = (JTable) named(browser.dialog, "devtools-network-table");
+                    Check.equal(1, table.getRowCount(), "type filter keeps the Fetch row");
+                    Check.equal("data.json", table.getValueAt(0, 0), "request name");
+                    table.setRowSelectionInterval(0, 0);
+                }
+            });
+            awaitNetworkDetail(browser, "devtools-network-preview", "한글");
+            awaitNetworkDetail(browser, "devtools-network-headers", "[redacted]");
+            awaitNetworkDetail(browser, "devtools-network-timing", "transferred");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Tests URL search and enables persistence for the next navigation. / URL 검색을 확인하고 다음 탐색에 기록 보존을 켠다. */
+                public void run() {
+                    JTable table = (JTable) named(browser.dialog, "devtools-network-table");
+                    JTextField filter = (JTextField) named(browser.dialog, "devtools-network-search");
+                    filter.setText("not-present");
+                    Check.equal(0, table.getRowCount(), "text filter excludes a nonmatching request");
+                    filter.setText("");
+                    ((JComboBox) named(browser.dialog, "devtools-network-types")).setSelectedIndex(0);
+                    ((JCheckBox) named(browser.dialog, "devtools-network-preserve")).doClick();
+                }
+            });
+            browser.setPage(server.url("/next"));
+            awaitNetworkRows(browser, 3);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Restores per-navigation retention. / 탐색별 보존 설정을 복원한다. */
+                public void run() {
+                    ((JCheckBox) named(browser.dialog, "devtools-network-preserve")).doClick();
+                }
+            });
+            browser.setPage(server.url("/fresh"));
+            awaitNetworkRows(browser, 1);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Clears the remaining Network rows. / 남은 네트워크 행을 지운다. */
+                public void run() {
+                    ((JButton) named(browser.dialog, "devtools-network-clear")).doClick();
+                    Check.equal(0, ((JTable) named(browser.dialog, "devtools-network-table")).getRowCount(), "clear empties the network table");
+                }
+            });
+            browser.closeDevTools();
+            flushEdt();
+            browser.setPage(server.url("/page"));
+            long limit = System.currentTimeMillis() + 8000;
+            // 창이 닫힌 동안 페이지 요청이 실제로 끝나기를 기다린다.
+            while (server.count("/data.json") < 2 && System.currentTimeMillis() < limit) {
+                Thread.sleep(10);
+            }
+            Check.equal(2, server.count("/data.json"), "the browser fetched again while the tools were closed");
+            browser.openDevTools();
+            awaitNetworkRows(browser, 0);
+        } finally {
+            browser.dispose();
+            server.stop();
+            flushEdt();
+        }
+    }
+
+    /** Waits for the requested number of Network rows. / 요청한 개수만큼 Network 행이 생기기를 기다린다.
+     * @param browser test host / 시험 호스트
+     * @param expected expected row count / 기대 행 수
+     * @throws Exception if Swing or waiting fails / Swing 작업이나 대기에 실패하면 */
+    private static void awaitNetworkRows(final Host browser, int expected) throws Exception {
+        final int[] count = new int[1];
+        long end = System.currentTimeMillis() + 10000;
+        // 네트워크 모델의 주기적 갱신과 EDT 표 표시를 기다린다.
+        do {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Reads the filtered Network row count. / 필터링한 Network 행 수를 읽는다. */
+                public void run() {
+                    JTable view = browser.dialog == null ? null : (JTable) named(browser.dialog, "devtools-network-table");
+                    count[0] = view == null ? -1 : view.getRowCount();
+                }
+            });
+            if (count[0] == expected) {
+                return;
+            }
+            Thread.sleep(10);
+        } while (System.currentTimeMillis() < end);
+        Check.equal(expected, count[0], "network row count");
+    }
+
+    /** Waits until the selected request has a displayed detail. / 선택 요청의 상세가 화면에 표시되기를 기다린다.
+     * @param browser test host / 시험 호스트
+     * @param component text area name / 텍스트 영역 이름
+     * @param expected expected text fragment / 기대 문구
+     * @throws Exception if Swing or waiting fails / Swing 작업이나 대기에 실패하면 */
+    private static void awaitNetworkDetail(final Host browser, final String component, String expected) throws Exception {
+        final String[] detail = new String[1];
+        long end = System.currentTimeMillis() + 8000;
+        // 선택한 요청이 아직 대기 중이면 완료된 상세가 도착할 때까지 기다린다.
+        do {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Reads the detail text from Swing. / Swing에서 상세 문구를 읽는다. */
+                public void run() {
+                    detail[0] = ((JTextArea) named(browser.dialog, component)).getText();
+                }
+            });
+            if (detail[0].contains(expected)) {
+                return;
+            }
+            Thread.sleep(10);
+        } while (System.currentTimeMillis() < end);
+        Check.contains(detail[0], expected, component);
     }
 
     /** Waits for the displayed source text to finish indexing. / 표시할 원문의 색인 작업이 끝나기를 기다린다.
