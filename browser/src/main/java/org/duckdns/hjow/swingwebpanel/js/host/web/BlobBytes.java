@@ -42,7 +42,7 @@ public final class BlobBytes {
      * @return the bytes, or null if the value is not a blob / 바이트. 블롭이 아니면 null
      */
     public static byte[] bytes(JsValue v) {
-        return v instanceof BlobApi.BlobObject ? ((BlobApi.BlobObject) v).data : null;
+        return v instanceof BlobApi.BlobObject ? ((BlobApi.BlobObject) v).bytes() : null;
     }
 
     /**

@@ -68,7 +68,7 @@ final class FormDataApi {
          * @return the object / 객체
          */
         public JsObject newFile(FileEntry entry) {
-            return api.blobs.newFile(entry.getContent(), entry.getType(), entry.getName(), (double) entry.getLastModified());
+            return api.blobs.newFile(entry, entry.getType());
         }
     }
 
@@ -194,8 +194,7 @@ final class FormDataApi {
                 FormEntry e = entries.get(i);
                 if (e.isFile()) {
                     FileEntry f = e.getFile();
-                    out.add(new Object[] { e.getName(), api.blobs.newFile(f.getContent(), f.getType().length() == 0 ? "application/octet-stream" : f.getType(),
-                            f.getName(), (double) f.getLastModified()) });
+                    out.add(new Object[] { e.getName(), api.blobs.newFile(f, f.getType().length() == 0 ? "application/octet-stream" : f.getType()) });
                 } else {
                     out.add(new Object[] { e.getName(), e.getValue() });
                 }
@@ -317,12 +316,12 @@ final class FormDataApi {
         if (v instanceof BlobApi.BlobObject) {
             BlobApi.BlobObject b = (BlobApi.BlobObject) v;
             if (args.length > 2 && !args[2].isUndefined()) {
-                return api.blobs.newFile(b.data, b.type, Natives.usv(args[2]).replace('/', ':'), System.currentTimeMillis());
+                return api.blobs.newFile(b, Natives.usv(args[2]).replace('/', ':'), System.currentTimeMillis());
             }
             if (b instanceof BlobApi.FileObject) {
                 return b;
             }
-            return api.blobs.newFile(b.data, b.type, "blob", System.currentTimeMillis());
+            return api.blobs.newFile(b, "blob", System.currentTimeMillis());
         }
         if (args.length > 2) {
             throw JsException.typeError("Failed to execute '" + method + "' on 'FormData': parameter 2 is not of type 'Blob'.");
@@ -608,7 +607,7 @@ final class FormDataApi {
                 BlobApi.FileObject file = (BlobApi.FileObject) e[1];
                 head.append("; filename=\"").append(escape(file.name)).append("\"\r\n");
                 head.append("Content-Type: ").append(file.type.length() == 0 ? "application/octet-stream" : file.type).append("\r\n\r\n");
-                value = file.data;
+                value = file.bytes();
             } else {
                 head.append("\r\n\r\n");
                 value = Encodings.utf8(crlf((String) e[1]));

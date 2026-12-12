@@ -2,10 +2,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Rectangle;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -253,47 +250,12 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
      * @return the entry, or null if the file is not a readable regular file within the size limit / 항목. 읽을 수 있는 일반 파일이 아니거나 크기 한도를 넘으면 null
      */
     private static FileEntry read(File f, long limit) {
-        InputStream in = null;
         try {
-            // 파일 크기를 한 번 확보해 검사와 메모리 할당에 같은 값을 쓴다.
-            if (f == null || !f.isFile()) {
-                return null;
-            }
-            long size = f.length();
-            if (size > limit) {
-                return null;
-            }
-            in = new FileInputStream(f);
-            byte[] data = new byte[(int) size];
-            int at = 0;
-            // 파일의 끝까지 읽는다.
-            while (at < data.length) {
-                int n = in.read(data, at, data.length - at);
-                if (n < 0) {
-                    break;
-                }
-                at += n;
-            }
-            // 읽는 도중 자라서 한도를 넘은 파일의 잘린 사본은 사용하지 않는다.
-            if (at == data.length && in.read() != -1) {
-                return null;
-            }
-            byte[] exact = at == data.length ? data : Arrays.copyOf(data, at);
-            String type = URLConnection.guessContentTypeFromName(f.getName());
-            return new FileEntry(f.getName(), type == null ? "" : type, f.lastModified(), exact);
+            return FileEntry.capture(f, limit);
         } catch (IOException e) {
             return null;
         } catch (SecurityException e) {
             return null;
-        } finally {
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (IOException e) {
-                    // 닫기 실패는 읽은 결과에 영향이 없다.
-                    in = null;
-                }
-            }
         }
     }
 

@@ -134,7 +134,7 @@ final class UrlApi {
     JsValue createObjectUrl(JsValue self, JsValue[] args) {
         Natives.requireArgs(args, 1, "createObjectURL", "URL");
         BlobApi.BlobObject blob = Natives.self(args[0], BlobApi.BlobObject.class);
-        return Js.str(api.blobUrls.create(blob.data, blob.type));
+        return Js.str(api.blobUrls.create(blob.bytes(), blob.type));
     }
 
     /**

@@ -180,7 +180,7 @@ final class BodyApi {
         }
         if (v instanceof BlobApi.BlobObject) {
             BlobApi.BlobObject b = (BlobApi.BlobObject) v;
-            return new BodyData(b.data, b.type.length() == 0 ? null : b.type);
+            return new BodyData(b.bytes(), b.type.length() == 0 ? null : b.type);
         }
         if (Natives.bufferSource(v, false)) {
             return new BodyData(TypedArrays.copyBytes(v), null);

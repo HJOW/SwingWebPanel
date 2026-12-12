@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.html.EncodingLabels;
 import org.duckdns.hjow.swingwebpanel.js.Js;
@@ -17,14 +18,14 @@ import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
  * Installs <code>FileReader</code> (File API, section 6): the asynchronous reader of a <code>Blob</code> with <code>readAsArrayBuffer</code>,
  * <code>readAsBinaryString</code>, <code>readAsText</code>, <code>readAsDataURL</code> and <code>abort</code>, the states EMPTY, LOADING and DONE, the
  * <code>result</code>, and the events <code>loadstart</code>, <code>progress</code>, <code>load</code>, <code>abort</code>, <code>error</code>, <code>loadend</code>
- * with the <code>on...</code> handlers. A blob lives in memory, so a read has two page tasks (<code>loadstart</code>; then the result with
+ * with the <code>on...</code> handlers. A read has two page tasks (<code>loadstart</code>; then the result with
  * <code>progress</code>, <code>load</code>, <code>loadend</code>) and a script can still <code>abort()</code> in between. A file can only be read through
  * the blob that a script holds; the page never gets access to the local disk.
  * <p>
  * <code>FileReader</code> 를 설치한다(File API 6절): <code>readAsArrayBuffer</code>, <code>readAsBinaryString</code>, <code>readAsText</code>,
  * <code>readAsDataURL</code>, <code>abort</code> 를 가진 <code>Blob</code> 의 비동기 읽기 객체, EMPTY·LOADING·DONE 상태, <code>result</code>, 그리고
  * <code>on...</code> 핸들러가 있는 <code>loadstart</code>, <code>progress</code>, <code>load</code>, <code>abort</code>, <code>error</code>, <code>loadend</code> 이벤트.
- * 블롭은 메모리에 있으므로 읽기는 페이지 작업 둘(<code>loadstart</code>, 이어서 <code>progress</code>·<code>load</code>·<code>loadend</code> 와 결과)이며 그 사이에도
+ * 읽기는 페이지 작업 둘(<code>loadstart</code>, 이어서 <code>progress</code>·<code>load</code>·<code>loadend</code> 와 결과)이며 그 사이에도
  * 스크립트가 <code>abort()</code> 할 수 있다. 파일은 스크립트가 쥔 블롭으로만 읽을 수 있으며 페이지는 로컬 디스크에 접근하지 못한다.
  */
 final class FileReaderApi {
@@ -52,6 +53,9 @@ final class FileReaderApi {
 
         /** The result or null. / 결과 또는 null. */
         JsValue result;
+
+        /** The last read error, or null after a successful read. / 최근 읽기 오류. 성공했으면 null. */
+        JsValue error = Js.NULL;
 
         /** The number of the current read; older tasks are stale. / 현재 읽기의 번호. 더 작은 번호의 작업은 오래된 것이다. */
         int epoch;
@@ -174,17 +178,16 @@ final class FileReaderApi {
     }
 
     /**
-     * Returns <code>error</code>: always null, because reading a blob in memory cannot fail.
+     * Returns the last read error.
      * <p>
-     * <code>error</code> 를 반환한다: 메모리의 블롭을 읽는 일은 실패할 수 없으므로 항상 null.
+     * 최근 읽기 오류를 반환한다.
      *
      * @param self this value / this 값
      * @param args arguments / 인수
-     * @return null / null
+     * @return the error or null / 오류 또는 null
      */
     JsValue error(JsValue self, JsValue[] args) {
-        reader(self);
-        return Js.NULL;
+        return reader(self).error;
     }
 
     /**
@@ -263,26 +266,38 @@ final class FileReaderApi {
         final String label = kind == 2 && args.length > 1 && !args[1].isUndefined() ? Ops.toString(args[1]) : null;
         t.state = LOADING;
         t.result = null;
+        t.error = Js.NULL;
         final int mine = ++t.epoch;
         api.post(new Runnable() {
             public void run() {
                 if (t.epoch != mine) {
                     return;
                 }
-                fire(t, "loadstart", 0, blob.data.length);
+                fire(t, "loadstart", 0, blob.size());
                 api.post(new Runnable() {
                     public void run() {
                         if (t.epoch != mine) {
                             return;
                         }
-                        t.result = convert(blob, kind, label);
+                        try {
+                            t.result = convert(blob, kind, label);
+                        } catch (IOException e) {
+                            // 디스크 읽기가 실패하면 경로 없이 오류를 알리고 현재 읽기를 끝낸다.
+                            t.state = DONE;
+                            t.error = api.domError("NotReadableError", "Could not read the Blob").getValue(api.realm());
+                            fire(t, "error", 0, blob.size());
+                            if (t.epoch == mine) {
+                                fire(t, "loadend", 0, blob.size());
+                            }
+                            return;
+                        }
                         t.state = DONE;
-                        fire(t, "progress", blob.data.length, blob.data.length);
+                        fire(t, "progress", blob.size(), blob.size());
                         if (t.epoch == mine) {
-                            fire(t, "load", blob.data.length, blob.data.length);
+                            fire(t, "load", blob.size(), blob.size());
                         }
                         if (t.epoch == mine) {
-                            fire(t, "loadend", blob.data.length, blob.data.length);
+                            fire(t, "loadend", blob.size(), blob.size());
                         }
                     }
                 });
@@ -314,9 +329,10 @@ final class FileReaderApi {
      * @param kind  the kind of read / 읽기 종류
      * @param label the encoding label of <code>readAsText</code> or null / <code>readAsText</code> 의 인코딩 레이블 또는 null
      * @return the result / 결과
+     * @throws IOException if the blob could not be read / 블롭을 읽을 수 없으면 발생
      */
-    private JsValue convert(BlobApi.BlobObject blob, int kind, String label) {
-        byte[] d = blob.data;
+    private JsValue convert(BlobApi.BlobObject blob, int kind, String label) throws IOException {
+        byte[] d = blob.readBytes();
         if (kind == 0) {
             return TypedArrays.newArrayBufferCopy(api.realm(), d, 0, d.length);
         }

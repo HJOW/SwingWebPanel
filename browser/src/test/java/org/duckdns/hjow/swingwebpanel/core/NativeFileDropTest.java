@@ -10,6 +10,8 @@ import java.awt.dnd.DropTarget;
 import java.awt.dnd.DropTargetDropEvent;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.RandomAccessFile;
+import java.io.InterruptedIOException;
 import java.util.Arrays;
 import java.util.List;
 import javax.swing.SwingUtilities;
@@ -192,7 +194,7 @@ public class NativeFileDropTest {
                     + "d.setData('text/plain','new value');"
                     + "put('drop',[e.isTrusted,d.types.join(),f instanceof File,l[0]===f,i.type,f.name,f.size,d.getData('text/plain')].join('|'));"
                     + "Promise.resolve().then(function(){put('expired',[d.types.length,l.length,i.kind,i.getAsFile()===null].join('|'));"
-                    + "return f.text();}).then(function(value){put('content',value);});});"
+                    + "return f.slice(-1).text();}).then(function(value){put('content',value);});});"
                     + "document.getElementById('detached').addEventListener('dragover',function(e){e.target.remove();});"
                     + "cancel.addEventListener('drop',function(e){e.preventDefault();put('canceled','yes');});"
                     + "document.addEventListener('change',function(e){put('changed',e.target.id);});";
@@ -225,18 +227,24 @@ public class NativeFileDropTest {
             }
             File dropped = file("swingwebpanel-frame-drop");
             String body = "<div id=ed>fixture</div><iframe id=frame style='width:200px;height:100px' srcdoc=\""
-                    + "<div style='height:90px' ondragover='event.preventDefault()' "
+                    + "<div style='height:90px;background:#18a030' ondragover='event.preventDefault()' "
                     + "ondrop='sessionStorage.setItem(&amp;quot;frameDrop&amp;quot;, event.dataTransfer.files[0].name)'>Frame</div>\"></iframe>"
                     + "<div id=nav>Changing page</div>";
             String script = "var nav=document.getElementById('nav');"
                     + "nav.addEventListener('dragover',function(e){e.preventDefault();put('leaving','yes');location.assign('about:blank');});"
                     + "nav.addEventListener('drop',function(){put('stale','dropped');});";
             EditingFixture.open(panel, EditingFixture.pageWith(body, script));
+            FrameTestSupport.awaitPixel(panel, (int) EditingFixture.midX(panel, "frame"), (int) EditingFixture.midY(panel, "frame"),
+                    0x18a030, "the iframe drop target is rendered");
             drop(panel, "frame", Arrays.asList(dropped));
             EditingFixture.await(panel, "frameDrop", dropped.getName());
             drop(panel, "nav", Arrays.asList(dropped));
             EditingFixture.await(panel, "leaving", "yes");
-            FrameTestSupport.awaitProgress(panel, 100);
+            long deadline = System.currentTimeMillis() + EditingFixture.WAIT_MS;
+            // 이전 페이지의 진행률이 100일 수 있으므로 실제 주소가 바뀔 때까지 기다린다.
+            while (!"about:blank".equals(panel.getPage()) && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+            }
             Check.equal("about:blank", panel.getPage(), "dragover navigated away");
             Check.equal("", EditingFixture.stored(panel, "stale"), "departing document received no drop");
         } finally {
@@ -253,5 +261,53 @@ public class NativeFileDropTest {
         Check.equal(1, selected.size(), "skip the directory and stop adding bytes at the budget");
         Check.equal(a.getName(), selected.get(0).getName(), "first readable file");
         Check.equal(0, PageFormHost.readFiles(Arrays.asList(b), true, 0).size(), "skip files larger than the budget");
+    }
+
+    /** Captures a file larger than a constrained test heap and reads only a range after its source changes. / 제한된 시험 힙보다 큰 파일을 확보하고 원본을 바꾼 뒤 일부만 읽는다.
+     * @throws Exception if fixture generation or capture fails / 시험 자료 작성이나 파일 읽기에 실패하면 발생 */
+    public void testFileSnapshotKeepsSelectedBytes() throws Exception {
+        File source = file("swingwebpanel-reader-large");
+        long length = 48L * 1024 * 1024;
+        long mark = length - 2;
+        FileEntry selected;
+        RandomAccessFile original = new RandomAccessFile(source, "rw");
+        try {
+            original.setLength(length);
+            original.seek(mark);
+            original.writeByte('a');
+            original.writeByte('b');
+            selected = PageFormHost.readFiles(Arrays.asList(source), false, length).get(0);
+            original.setLength(0);
+        } finally {
+            original.close();
+        }
+        Check.isTrue(source.delete(), "the original file can be removed independently");
+        Check.equal(length, selected.getSize(), "captured size");
+        Check.isTrue(Arrays.equals(new byte[] {'a', 'b'}, selected.readBytes(mark, 2)), "captured bytes survive source modification and deletion");
+    }
+
+    /** Keeps independent selections and aborts an interrupted copy. / 독립적인 선택을 보관하며 인터럽트된 복사를 중단한다.
+     * @throws Exception if fixture generation or capture fails / 시험 자료 작성이나 파일 읽기에 실패하면 발생 */
+    public void testFileSnapshotsAreIndependentAndInterruptible() throws Exception {
+        File source = file("swingwebpanel-reader-interrupted");
+        FileEntry first = FileEntry.capture(source, 1);
+        FileOutputStream rewritten = new FileOutputStream(source);
+        try {
+            rewritten.write('y');
+        } finally {
+            rewritten.close();
+        }
+        FileEntry second = FileEntry.capture(source, 1);
+        Check.isTrue(Arrays.equals(new byte[] {'x'}, first.getContent()), "the first selection holds its own bytes");
+        Check.isTrue(Arrays.equals(new byte[] {'y'}, second.getContent()), "a later selection gets the new bytes");
+        try {
+            Thread.currentThread().interrupt();
+            FileEntry.capture(source, 1);
+            Check.fail("an interrupted copy must not publish a snapshot");
+        } catch (InterruptedIOException expected) {
+            Check.isTrue(Thread.currentThread().isInterrupted(), "the interruption is propagated");
+        } finally {
+            Thread.interrupted();
+        }
     }
 }

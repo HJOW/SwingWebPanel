@@ -1,7 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.html.FileEntry;
 import org.duckdns.hjow.swingwebpanel.js.IteratorHelper;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -15,13 +17,13 @@ import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
 /**
  * Installs <code>Blob</code> and <code>File</code> (File API): an immutable block of bytes with a MIME type. A blob is created from a list of
  * parts (strings, other blobs, <code>ArrayBuffer</code>s, typed arrays, <code>DataView</code>s), can be sliced, and is read as text, as an
- * <code>ArrayBuffer</code> or as a <code>Uint8Array</code> through promises. Blobs hold their bytes in memory; there are no streams, no
- * <code>FileReader</code> and no <code>blob:</code> URLs (the component does not load that scheme). A <code>File</code> adds a name and a
+ * <code>ArrayBuffer</code> or as a <code>Uint8Array</code> through promises. Files selected by the user reference a disk snapshot,
+ * including through slices. A <code>File</code> adds a name and a
  * modification time; the Java side never lets a page create a <code>File</code> for a path of the local disk.
  * <p>
  * <code>Blob</code> 과 <code>File</code> 을 설치한다(File API). MIME 타입을 가진 바뀌지 않는 바이트 덩어리이다. 블롭은 부분 목록(문자열, 다른 블롭,
  * <code>ArrayBuffer</code>, 형식화 배열, <code>DataView</code>)으로 만들고 자를 수 있으며 프라미스로 텍스트, <code>ArrayBuffer</code>, <code>Uint8Array</code>
- * 로 읽는다. 블롭은 바이트를 메모리에 둔다. 스트림, <code>FileReader</code>, <code>blob:</code> URL(컴포넌트가 그 스킴을 읽지 않는다)은 없다.
+ * 로 읽는다. 사용자가 선택한 파일과 그 조각은 디스크 스냅샷을 참조한다.
  * <code>File</code> 은 이름과 수정 시간을 더하며 Java 쪽은 페이지가 로컬 디스크 경로의 <code>File</code> 을 만들게 하지 않는다.
  */
 final class BlobApi {
@@ -32,8 +34,14 @@ final class BlobApi {
      * <code>Blob</code> 의 스크립트 객체.
      */
     static class BlobObject extends JsObject {
-        /** The bytes (shared, never changed). / 바이트(공유하며 바꾸지 않음). */
-        final byte[] data;
+        /** In-memory bytes, or null for a selected file range. / 메모리 바이트. 선택한 파일 범위라면 null. */
+        private final byte[] data;
+        /** The selected file snapshot, or null for in-memory bytes. / 선택한 파일 스냅샷. 메모리 바이트라면 null. */
+        private final FileEntry file;
+        /** Starting byte in the file snapshot. / 파일 스냅샷에서의 첫 바이트 위치. */
+        private final long offset;
+        /** Number of accessible bytes. / 읽을 수 있는 바이트 수. */
+        private final long size;
 
         /** The MIME type in lower case, or "". / 소문자 MIME 타입 또는 "". */
         final String type;
@@ -48,9 +56,49 @@ final class BlobApi {
          * @param type  the type / 타입
          */
         BlobObject(JsObject proto, byte[] data, String type) {
+            this(proto, data, null, 0, data.length, type);
+        }
+
+        /** References a byte array or a file snapshot range. / 배열이나 파일 스냅샷의 범위를 참조한다.
+         * @param proto blob prototype / 블롭 프로토타입
+         * @param data array backing or null / 배열 또는 null
+         * @param file file backing or null / 파일 또는 null
+         * @param offset start in the file snapshot / 파일 스냅샷 내 시작 위치
+         * @param size accessible byte count / 읽을 수 있는 바이트 수
+         * @param type MIME type / MIME 타입 */
+        BlobObject(JsObject proto, byte[] data, FileEntry file, long offset, long size, String type) {
             super(proto);
             this.data = data;
+            this.file = file;
+            this.offset = offset;
+            this.size = size;
             this.type = type;
+        }
+
+        /** Returns the size without reading the backing data. / 저장한 데이터를 읽지 않고 크기를 반환한다.
+         * @return the byte length / 바이트 크기 */
+        long size() {
+            return size;
+        }
+
+        /** Reads bytes for an operation that needs an array. The returned bytes must not be modified. / 배열이 필요한 동작의 바이트를 읽는다. 반환한 배열은 바꾸면 안 된다.
+         * @return readable bytes / 읽은 바이트
+         * @throws IOException if an array cannot represent the blob or the snapshot cannot be read / 블롭을 배열에 담거나 스냅샷을 읽을 수 없으면 발생 */
+        byte[] readBytes() throws IOException {
+            if (size > Integer.MAX_VALUE) {
+                throw new IOException("The Blob is too large for a byte array");
+            }
+            return file == null ? data : file.readBytes(offset, (int) size);
+        }
+
+        /** Reads from a synchronous script API and reports a script error if it fails. / 동기 스크립트 API에서 바이트를 읽으며 실패하면 스크립트 오류를 보고한다.
+         * @return readable bytes / 읽은 바이트 */
+        byte[] bytes() {
+            try {
+                return readBytes();
+            } catch (IOException e) {
+                throw JsException.typeError("Could not read the Blob");
+            }
         }
     }
 
@@ -79,6 +127,17 @@ final class BlobApi {
          */
         FileObject(JsObject proto, byte[] data, String type, String name, double lastModified) {
             super(proto, data, type);
+            this.name = name;
+            this.lastModified = lastModified;
+        }
+
+        /** Shares the selected file snapshot or the bytes of an existing Blob. / 선택 파일 스냅샷 또는 기존 Blob 바이트를 공유한다.
+         * @param proto file prototype / 파일 프로토타입
+         * @param content blob holding the bytes / 바이트를 보유하는 블롭
+         * @param name file name / 파일 이름
+         * @param lastModified modification time / 수정 시각 */
+        FileObject(JsObject proto, BlobObject content, String name, double lastModified) {
+            super(proto, content.data, content.file, content.offset, content.size, content.type);
             this.name = name;
             this.lastModified = lastModified;
         }
@@ -183,6 +242,24 @@ final class BlobApi {
         return new FileObject(fileProto, data, normalizeType(type == null ? "" : type), name, lastModified);
     }
 
+    /** Creates the script file for a selection without reading the bytes. / 내용을 읽지 않고 선택한 파일의 스크립트 객체를 만든다.
+     * @param file trusted selection / 신뢰하는 파일 선택
+     * @param type exposed MIME type / 노출할 MIME 타입
+     * @return the script file / 스크립트 파일 */
+    FileObject newFile(FileEntry file, String type) {
+        BlobObject content = new BlobObject(blobProto, null, file, 0, file.getSize(), normalizeType(type));
+        return new FileObject(fileProto, content, file.getName(), file.getLastModified());
+    }
+
+    /** Names an existing Blob without materializing its data. / 기존 Blob의 내용을 모두 읽지 않고 파일의 이름을 정한다.
+     * @param blob the blob / 블롭
+     * @param name chosen file name / 정한 파일 이름
+     * @param lastModified chosen modification time / 정한 수정 시각
+     * @return the script file / 스크립트 파일 */
+    FileObject newFile(BlobObject blob, String name, double lastModified) {
+        return new FileObject(fileProto, blob, name, lastModified);
+    }
+
     /**
      * Converts the <code>blobParts</code> argument to bytes.
      * <p>
@@ -206,7 +283,7 @@ final class BlobApi {
         for (int i = 0; i < items.size(); i++) {
             JsValue p = items.get(i);
             if (p instanceof BlobObject) {
-                byte[] d = ((BlobObject) p).data;
+                byte[] d = ((BlobObject) p).bytes();
                 out.write(d, 0, d.length);
                 continue;
             }
@@ -339,7 +416,7 @@ final class BlobApi {
      * @return the size / 크기
      */
     JsValue blobSize(JsValue self, JsValue[] args) {
-        return Js.num(Natives.self(self, BlobObject.class).data.length);
+        return Js.num(Natives.self(self, BlobObject.class).size());
     }
 
     /**
@@ -366,14 +443,18 @@ final class BlobApi {
      */
     JsValue blobSlice(JsValue self, JsValue[] args) {
         BlobObject b = Natives.self(self, BlobObject.class);
-        int size = b.data.length;
-        int start = relative(Js.arg(args, 0), 0, size);
-        int end = relative(Js.arg(args, 1), size, size);
-        int len = Math.max(end - start, 0);
-        byte[] part = new byte[len];
-        System.arraycopy(b.data, start, part, 0, len);
+        long size = b.size();
+        long start = relative(Js.arg(args, 0), 0, size);
+        long end = relative(Js.arg(args, 1), size, size);
+        long len = Math.max(end - start, 0);
         JsValue t = Js.arg(args, 2);
-        return new BlobObject(blobProto, part, t.isUndefined() ? "" : normalizeType(Natives.usv(t)));
+        String type = t.isUndefined() ? "" : normalizeType(Natives.usv(t));
+        if (b.file != null) {
+            return new BlobObject(blobProto, null, b.file, b.offset + start, len, type);
+        }
+        byte[] part = new byte[(int) len];
+        System.arraycopy(b.data, (int) start, part, 0, part.length);
+        return new BlobObject(blobProto, part, type);
     }
 
     /**
@@ -386,15 +467,15 @@ final class BlobApi {
      * @param size the blob size / 블롭 크기
      * @return a position in 0..size / 0..size 의 위치
      */
-    private static int relative(JsValue v, int dflt, int size) {
+    private static long relative(JsValue v, long dflt, long size) {
         if (v.isUndefined()) {
             return dflt;
         }
         double d = Ops.toInteger(v);
         if (d < 0) {
-            return (int) Math.max(size + d, 0);
+            return (long) Math.max(size + d, 0);
         }
-        return (int) Math.min(d, size);
+        return (long) Math.min(d, size);
     }
 
     /**
@@ -410,7 +491,11 @@ final class BlobApi {
         if (!(self instanceof BlobObject)) {
             return Promises.rejectedTypeError(api.realm(), "Illegal invocation");
         }
-        return Promises.resolved(api.realm(), Js.str(Encodings.utf8Decode(((BlobObject) self).data)));
+        try {
+            return Promises.resolved(api.realm(), Js.str(Encodings.utf8Decode(((BlobObject) self).readBytes())));
+        } catch (IOException e) {
+            return failedRead();
+        }
     }
 
     /**
@@ -426,8 +511,12 @@ final class BlobApi {
         if (!(self instanceof BlobObject)) {
             return Promises.rejectedTypeError(api.realm(), "Illegal invocation");
         }
-        byte[] d = ((BlobObject) self).data;
-        return Promises.resolved(api.realm(), TypedArrays.newArrayBufferCopy(api.realm(), d, 0, d.length));
+        try {
+            byte[] d = ((BlobObject) self).readBytes();
+            return Promises.resolved(api.realm(), TypedArrays.newArrayBufferCopy(api.realm(), d, 0, d.length));
+        } catch (IOException e) {
+            return failedRead();
+        }
     }
 
     /**
@@ -443,8 +532,18 @@ final class BlobApi {
         if (!(self instanceof BlobObject)) {
             return Promises.rejectedTypeError(api.realm(), "Illegal invocation");
         }
-        byte[] d = ((BlobObject) self).data.clone();
-        return Promises.resolved(api.realm(), TypedArrays.newUint8Array(api.realm(), d));
+        try {
+            byte[] d = ((BlobObject) self).readBytes().clone();
+            return Promises.resolved(api.realm(), TypedArrays.newUint8Array(api.realm(), d));
+        } catch (IOException e) {
+            return failedRead();
+        }
+    }
+
+    /** Rejects a Blob read without disclosing a local filename or path. / 로컬 이름이나 경로를 노출하지 않고 Blob 읽기를 거절한다.
+     * @return the rejected promise / 거절된 프라미스 */
+    private JsValue failedRead() {
+        return Promises.rejected(api.realm(), api.domError("NotReadableError", "Could not read the Blob").getValue(api.realm()));
     }
 
     /**

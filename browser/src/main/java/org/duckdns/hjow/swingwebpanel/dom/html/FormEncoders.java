@@ -236,7 +236,11 @@ final class FormEncoders {
                 write(out, crlf);
                 String type = f.getType().length() == 0 ? "application/octet-stream" : f.getType();
                 write(out, ("Content-Type: " + type + "\r\n\r\n").getBytes(asciiCharset()));
-                write(out, f.contentRef());
+                try {
+                    f.writeTo(out);
+                } catch (java.io.IOException ex) {
+                    throw new IllegalStateException("Could not read the selected file", ex);
+                }
             } else {
                 write(out, crlf);
                 write(out, crlf);

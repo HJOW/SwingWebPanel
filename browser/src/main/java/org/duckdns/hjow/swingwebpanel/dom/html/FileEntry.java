@@ -1,5 +1,14 @@
 package org.duckdns.hjow.swingwebpanel.dom.html;
 
+import java.io.DataInputStream;
+import java.io.EOFException;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URLConnection;
+import java.util.Arrays;
+
 /**
  * One file that the user selected for a file upload control (<code>input type=file</code>): the file name without any directory, the MIME
  * type, the modification time and the bytes. The host (the file chooser of the Swing component) reads the file the user picked and
@@ -24,6 +33,12 @@ public final class FileEntry {
     /** The content (never modified). / 내용(바뀌지 않는다). */
     private final byte[] content;
 
+    /** A private copy of a user-selected file, when disk-backed. / 디스크에 저장하는 사용자 선택 파일의 비공개 복사본. */
+    private final FileSnapshot snapshot;
+
+    /** Immutable byte length. / 불변 바이트 크기. */
+    private final long size;
+
     /**
      * Creates a file entry; directory parts of the name are dropped and the bytes are copied.
      * <p>
@@ -35,12 +50,44 @@ public final class FileEntry {
      * @param content      the bytes / 바이트
      */
     public FileEntry(String name, String type, long lastModified, byte[] content) {
+        this(name, type, lastModified, content == null ? new byte[0] : content.clone(), null, content == null ? 0 : content.length);
+    }
+
+    /** Creates an entry from an owned copy of the bytes or a disk snapshot. / 소유한 바이트 배열이나 디스크 스냅샷에서 파일 항목을 만든다.
+     * @param name file name / 파일 이름
+     * @param type MIME type / MIME 타입
+     * @param lastModified modification time / 수정 시각
+     * @param content bytes owned by the entry or null for disk backing / 항목이 소유한 바이트. 디스크를 사용하면 null
+     * @param snapshot private disk copy or null / 비공개 디스크 복사본 또는 null
+     * @param size length in bytes / 바이트 크기 */
+    private FileEntry(String name, String type, long lastModified, byte[] content, FileSnapshot snapshot, long size) {
         String n = name == null ? "" : name;
         int cut = Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\'));
         this.name = cut >= 0 ? n.substring(cut + 1) : n;
         this.type = type == null ? "" : HtmlText.lower(type);
         this.lastModified = lastModified;
-        this.content = content == null ? new byte[0] : content.clone();
+        this.content = content;
+        this.snapshot = snapshot;
+        this.size = size;
+    }
+
+    /** Captures the contents of a regular file passed by the trusted host. / 신뢰된 호스트가 건넨 일반 파일의 내용을 확보한다.
+     * @param source file explicitly chosen by the user / 사용자가 직접 선택한 파일
+     * @param limit maximum size in bytes / 최대 바이트 크기
+     * @return snapshot, or null if absent, irregular or too large / 스냅샷. 파일이 없거나 일반 파일이 아니거나 한도를 넘으면 null
+     * @throws IOException if the source or snapshot cannot be read or written / 원본 또는 스냅샷 입출력에 실패하면 발생 */
+    public static FileEntry capture(File source, long limit) throws IOException {
+        if (source == null || !source.isFile()) {
+            return null;
+        }
+        long size = source.length();
+        if (size > limit) {
+            return null;
+        }
+        long modified = source.lastModified();
+        String name = source.getName();
+        String type = URLConnection.guessContentTypeFromName(name);
+        return new FileEntry(name, type, modified, null, FileSnapshot.copy(source, size, modified), size);
     }
 
     /**
@@ -84,7 +131,7 @@ public final class FileEntry {
      * @return the size / 크기
      */
     public long getSize() {
-        return content.length;
+        return size;
     }
 
     /**
@@ -95,17 +142,72 @@ public final class FileEntry {
      * @return the bytes / 바이트
      */
     public byte[] getContent() {
-        return content.clone();
+        try {
+            if (size > Integer.MAX_VALUE) {
+                throw new IOException("The file is too large for a byte array");
+            }
+            return readBytes(0, (int) size);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not read the file snapshot", e);
+        }
     }
 
-    /**
-     * Returns the bytes without copying (package use only; callers must not modify them).
-     * <p>
-     * 복사 없이 바이트를 반환한다(패키지 내부용. 호출자가 바꾸면 안 된다).
-     *
-     * @return the bytes / 바이트
-     */
-    byte[] contentRef() {
-        return content;
+    /** Reads a range without loading bytes outside it. / 범위 밖의 바이트를 읽지 않고 지정한 범위만 반환한다.
+     * @param offset first byte / 처음 읽을 바이트 위치
+     * @param count number of bytes to return / 읽을 바이트 수
+     * @return copy of the requested bytes / 요청한 바이트의 사본
+     * @throws IOException if the snapshot cannot supply the bytes / 스냅샷에서 읽을 수 없으면 발생 */
+    public byte[] readBytes(long offset, int count) throws IOException {
+        if (offset < 0 || count < 0 || offset > size - count) {
+            throw new IndexOutOfBoundsException("File range out of bounds");
+        }
+        if (snapshot == null) {
+            return Arrays.copyOfRange(content, (int) offset, (int) offset + count);
+        }
+        byte[] bytes = new byte[count];
+        DataInputStream in = new DataInputStream(snapshot.open());
+        try {
+            // 운영체제가 skip을 일부만 처리하면 남은 위치까지 계속 이동한다.
+            while (offset > 0) {
+                long skipped = in.skip(offset);
+                if (skipped == 0) {
+                    if (in.read() == -1) {
+                        throw new EOFException("The file snapshot ended before the requested range");
+                    }
+                    skipped = 1;
+                }
+                offset -= skipped;
+            }
+            in.readFully(bytes);
+            return bytes;
+        } finally {
+            in.close();
+        }
+    }
+
+    /** Writes the file to a caller-owned stream. / 파일을 호출자가 소유한 스트림에 쓴다.
+     * @param out destination stream / 출력 스트림
+     * @throws IOException if reading or writing fails / 입출력에 실패하면 발생 */
+    public void writeTo(OutputStream out) throws IOException {
+        if (snapshot == null) {
+            out.write(content);
+            return;
+        }
+        InputStream in = snapshot.open();
+        try {
+            byte[] buffer = new byte[(int) Math.min(FileSnapshot.BUFFER_BYTES, size)];
+            long left = size;
+            // 스냅샷 크기만큼 작은 버퍼 단위로 전송한다.
+            while (left > 0) {
+                int count = in.read(buffer, 0, (int) Math.min(buffer.length, left));
+                if (count < 0) {
+                    throw new EOFException("The file snapshot ended while reading");
+                }
+                out.write(buffer, 0, count);
+                left -= count;
+            }
+        } finally {
+            in.close();
+        }
     }
 }
