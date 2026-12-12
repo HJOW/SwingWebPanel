@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c1-a STUN 서버 주소 매핑 트랜잭션 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c1-a 완료.
+완료한 내용: 외부 STUN 서버의 인증 없는 Binding 요청을 작성한다. 실제 송신 주소, 메서드, 트랜잭션 식별자와 지문을 확인한 뒤 IPv4·IPv6 XOR 매핑을 해석한다.
+변경 파일: StunBinding, StunBindingTest, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45 STUN 집중 시험 12건 통과(build/p55-jre6/stun-binding.log), sourcecheck 위반 0건. 2026-12-13 RFC 8489·8656·8838 원문을 tools/webfetch로 조회했다.
+미해결 사항: 후보 소켓에서 서버에 질의하는 경로, 외부 후보와 TURN을 사용하는 시그널링.
+다음 작업 번호: P55-03-b4-c1-b.
+
 === P55-03-b4-b2-b2-c3 공개 ICE 재시작과 VP8 복구 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-b2-b2-c3 및 P55-04 완료.
 완료한 내용: restartIce와 createOffer의 iceRestart 옵션으로 호스트 후보의 새 인증 쌍에 연결한다. 기존 DTLS 연관의 채널과 수신 트랙을 종료한 뒤 새 연관에서 채널·트랙을 제공한다.
