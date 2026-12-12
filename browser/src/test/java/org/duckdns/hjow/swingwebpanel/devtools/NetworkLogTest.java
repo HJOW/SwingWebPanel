@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.devtools;
 
+import java.io.OutputStream;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -10,12 +11,14 @@ import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.HttpCache;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 import org.duckdns.hjow.swingwebpanel.net.RequestObserver;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
+import org.duckdns.hjow.swingwebpanel.net.ResponseHandler;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -135,6 +138,84 @@ public final class NetworkLogTest {
             Check.equal(0, records.get(1).result.attempts.size(), "no network attempt on early cancellation");
             Check.equal(0, records.get(2).result.attempts.size(), "no network attempt on CSP failure");
             Check.equal(1, server.count("/encoded.txt"), "only the legitimate fetch reached the server");
+        } finally {
+            log.close();
+            server.stop();
+        }
+    }
+
+    /** Records 103 and preflight heads without consuming the final response. / 최종 응답을 소비하지 않고 103과 사전 요청 헤더를 기록한다.
+     * @throws Exception if the fixture cannot start / 시험 서버를 시작할 수 없으면 */
+    public void testInformationalAndCorsPreflightResponses() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        NetworkLog log = new NetworkLog();
+        try {
+            server.route("/hints", new TestHttpServer.Handler() {
+                /** Sends an interim preload hint before the final body. / 최종 본문 전에 선행 요청 정보를 보낸다.
+                 * @param request incoming HTTP request / 수신 HTTP 요청
+                 * @return final HTML response / 최종 HTML 응답
+                 * @throws Exception if sending the hint fails / 정보 응답을 보내지 못하면 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    request.sendInformational("103 Early Hints", "Link: </style.css>; rel=preload; as=style", "Set-Cookie: private=value");
+                    return TestHttpServer.Response.html("<p>final</p>");
+                }
+            });
+            final String origin = "http://origin.invalid";
+            server.route("/cors", new TestHttpServer.Handler() {
+                /** Accepts a cross-origin PUT after its preflight. / 사전 요청 뒤의 교차 오리진 PUT을 허용한다.
+                 * @param request incoming HTTP request / 수신 HTTP 요청
+                 * @return CORS response / CORS 응답 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                    if ("OPTIONS".equals(request.method)) {
+                        return new TestHttpServer.Response(204).header("Access-Control-Allow-Origin", origin)
+                                .header("Access-Control-Allow-Methods", "PUT");
+                    }
+                    return TestHttpServer.Response.ok("text/plain", "allowed").header("Access-Control-Allow-Origin", origin);
+                }
+            });
+            server.start();
+            ResourceFetcher fetcher = new ResourceFetcher(null, FetchLimits.DEFAULT, null);
+            fetcher.setRequestObserver(log);
+            final List<ResourceResponse> hints = new java.util.ArrayList<ResourceResponse>();
+            ResourceResponse main = fetcher.fetch(new ResourceRequest(server.url("/hints")).setPurpose(RequestPurpose.DOCUMENT),
+                    new ResponseHandler.EarlyHintsObserver() {
+                        /** Receives the original hint along the existing observer path. / 기존 관찰 경로로 원래의 정보 응답을 받는다.
+                         * @param head interim headers / 정보 응답 헤더 */
+                        public void onEarlyHints(ResourceResponse head) {
+                            hints.add(head);
+                        }
+
+                        /** Accepts an origin change notification. / 오리진 변경 알림을 받는다. */
+                        public void onEarlyHintsOriginChanged() {
+                        }
+
+                        /** Uses the ordinary buffered response body. / 일반 메모리 응답 본문을 사용한다.
+                         * @param head final response head / 최종 응답 헤더
+                         * @return null for buffered input / 메모리에 받기 위한 null */
+                        public OutputStream onResponse(ResourceResponse head) {
+                            return null;
+                        }
+                    });
+            Check.equal(200, main.getStatus(), "final navigation status");
+            Check.equal(1, hints.size(), "the existing hint handler still received the 103");
+            Record navigation = log.snapshot().get(0);
+            Check.equal(2, navigation.result.attempts.size(), "interim and final responses are recorded separately");
+            Attempt interim = navigation.result.attempts.get(0);
+            Check.equal(103, interim.status, "informational status");
+            Check.contains(header(interim.responseHeaders, "Link"), "style.css", "interim response preserves its Link");
+            Check.equal("[redacted]", header(interim.responseHeaders, "Set-Cookie"), "interim cookies are masked");
+            Check.equal(200, navigation.result.attempts.get(1).status, "final response remains separate");
+
+            ResourceResponse allowed = fetcher.fetch(new ResourceRequest(server.url("/cors")).setPurpose(RequestPurpose.XHR).setMethod("PUT")
+                    .setInitiator(Origin.of(origin)).setSendCredentials(false));
+            Check.equal(200, allowed.getStatus(), "preflight permits the real request");
+            Record cors = log.snapshot().get(1);
+            Check.equal(2, cors.result.attempts.size(), "both preflight and actual request are captured");
+            Attempt preflight = cors.result.attempts.get(0);
+            Check.equal("OPTIONS", preflight.method, "preflight method recorded");
+            Check.equal(204, preflight.status, "preflight status recorded");
+            Check.equal("PUT", header(preflight.requestHeaders, "Access-Control-Request-Method"), "observed requested method");
+            Check.equal("PUT", cors.result.attempts.get(1).method, "real method follows allowed preflight");
         } finally {
             log.close();
             server.stop();

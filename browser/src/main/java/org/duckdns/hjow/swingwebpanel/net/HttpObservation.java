@@ -60,6 +60,17 @@ final class HttpObservation {
         response = headers;
     }
 
+    /** Reports an interim HTTP response while the same attempt remains open. / 같은 시도를 열어 둔 채 HTTP 정보 응답을 보고한다.
+     * @param head interim response containing the headers / 헤더가 들어 있는 정보 응답 */
+    void informational(ResourceResponse head) {
+        Map<String, List<String>> fields = new LinkedHashMap<String, List<String>>();
+        // 103 헤더를 후속 최종 응답의 헤더와 분리해 전달한다.
+        for (String name : head.getHeaderNames()) {
+            fields.put(name, head.getHeaders(name));
+        }
+        report(head.getStatus(), 0, 0, fields);
+    }
+
     /** Records the body counts while they are known. / 확인한 본문 크기를 기록한다.
      * @param raw encoded body bytes or -1 / 인코딩 본문 바이트. 알 수 없으면 -1
      * @param decoded decoded body bytes or -1 / 디코딩 본문 바이트. 알 수 없으면 -1 */
@@ -70,8 +81,17 @@ final class HttpObservation {
 
     /** Reports the result without affecting the transport. / 전송에 영향을 주지 않고 결과를 보고한다. */
     void complete() {
+        report(status, transferred, decoded, response);
+    }
+
+    /** Reports one response without applying any transport policy. / 전송 정책을 적용하지 않고 응답 하나를 보고한다.
+     * @param code interim or final status / 정보 또는 최종 상태
+     * @param encoded encoded payload count / 인코딩 본문 크기
+     * @param decoded decoded payload count / 디코딩 본문 크기
+     * @param headers available response headers / 제공된 응답 헤더 */
+    private void report(int code, long encoded, long decoded, Map<String, List<String>> headers) {
         try {
-            observer.transferred(url, method, status, System.nanoTime() - start, transferred, decoded, request, response);
+            observer.transferred(url, method, code, System.nanoTime() - start, encoded, decoded, request, headers);
         } catch (RuntimeException ignored) {
             // 관찰 실패 때문에 완료된 HTTP 결과를 폐기하지 않는다.
         }

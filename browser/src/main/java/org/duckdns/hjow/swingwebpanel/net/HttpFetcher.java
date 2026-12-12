@@ -500,6 +500,9 @@ public class HttpFetcher {
             boolean streamed = st.req.isStreaming() || st.handler instanceof ResponseHandler.BodyObserver;
             ResponseHandler.EarlyHintsObserver hints = st.handler instanceof ResponseHandler.EarlyHintsObserver
                     ? (ResponseHandler.EarlyHintsObserver) st.handler : null;
+            if (hints != null && st.attempt != null) {
+                hints = observeHints(hints, st.attempt);
+            }
             // JRE가 제한하는 헤더, 스트리밍 및 103 관찰에는 공개 소켓 전송을 이용한다.
             boolean directSocket = sendsOrigin(st) || secPurpose(st.req.getPurpose()) != null || "PATCH".equals(st.method) || streamed
                     || st.streamingBody != null;
@@ -607,6 +610,36 @@ public class HttpFetcher {
                 conn.disconnect();
             }
         }
+    }
+
+    /** Records interim heads while keeping the original preload observer. / 원래 선행 요청의 관찰자를 유지하며 정보 응답을 기록한다.
+     * @param original page observer / 페이지 관찰자
+     * @param observation HTTP attempt record / HTTP 시도 기록
+     * @return forwarding observer / 전달 관찰자 */
+    private static ResponseHandler.EarlyHintsObserver observeHints(final ResponseHandler.EarlyHintsObserver original,
+            final HttpObservation observation) {
+        return new ResponseHandler.EarlyHintsObserver() {
+            /** Records and forwards an interim head. / 정보 응답을 기록하고 전달한다.
+             * @param head interim response / 정보 응답
+             * @throws IOException if the page observer stops the request / 페이지 관찰자가 요청을 중단하면 */
+            public void onEarlyHints(ResourceResponse head) throws IOException {
+                observation.informational(head);
+                original.onEarlyHints(head);
+            }
+
+            /** Clears obsolete preloads on an origin change. / 오리진이 바뀌면 더 이상 유효하지 않은 선행 요청을 지운다. */
+            public void onEarlyHintsOriginChanged() {
+                original.onEarlyHintsOriginChanged();
+            }
+
+            /** Keeps the original body handler available. / 기존 본문 처리기를 사용한다.
+             * @param head final response head / 최종 응답 헤더
+             * @return existing sink or null / 기존 저장 스트림 또는 null
+             * @throws IOException if the handler stops the request / 처리기가 요청을 중단하면 */
+            public OutputStream onResponse(ResourceResponse head) throws IOException {
+                return original.onResponse(head);
+            }
+        };
     }
 
     /** Identifies connections with no keep-alive pool. / 연결 유지 풀을 쓰지 않는 연결을 확인한다.
@@ -766,6 +799,7 @@ public class HttpFetcher {
         }
         CancelToken token = req.getCancelToken();
         HttpURLConnection conn = open(st.current, true, null);
+        HttpObservation observation = st.observer == null ? null : new HttpObservation(st.observer, st.current, "OPTIONS");
         final HttpURLConnection c = conn;
         CancelToken.Hook hook = new CancelToken.Hook() {
             /**
@@ -787,10 +821,10 @@ public class HttpFetcher {
             conn.setAllowUserInteraction(false);
             conn.setDoInput(true);
             configureSsl(st, conn);
-            conn.setRequestProperty("User-Agent", req.getUserAgent());
-            conn.setRequestProperty("Accept", "*/*");
-            conn.setRequestProperty("Origin", originHeader(initiator));
-            conn.setRequestProperty("Access-Control-Request-Method", st.method);
+            HttpObservation.setHeader(observation, conn, "User-Agent", req.getUserAgent());
+            HttpObservation.setHeader(observation, conn, "Accept", "*/*");
+            HttpObservation.setHeader(observation, conn, "Origin", originHeader(initiator));
+            HttpObservation.setHeader(observation, conn, "Access-Control-Request-Method", st.method);
             if (!unsafe.isEmpty()) {
                 StringBuilder names = new StringBuilder();
                 // 안전하지 않은 헤더 이름을 쉼표로 이어 붙인다.
@@ -800,18 +834,22 @@ public class HttpFetcher {
                     }
                     names.append(n);
                 }
-                conn.setRequestProperty("Access-Control-Request-Headers", names.toString());
+                HttpObservation.setHeader(observation, conn, "Access-Control-Request-Headers", names.toString());
             }
             String referer = ReferrerPolicy.forRequest(st.referrer, st.current, st.referrerPolicy);
             if (referer != null) {
-                conn.setRequestProperty("Referer", referer);
+                HttpObservation.setHeader(observation, conn, "Referer", referer);
             }
             int status = conn.getResponseCode();
             st.handshakeFactory = null;
             ResourceResponse answer = new ResourceResponse(st.current);
             answer.setStatus(status, conn.getResponseMessage());
+            Map<String, List<String>> headers = collectHeaders(conn);
+            if (observation != null) {
+                observation.received(status, headers);
+            }
             // 응답 헤더를 판정에 쓸 응답 객체로 옮긴다.
-            for (Map.Entry<String, List<String>> e : collectHeaders(conn).entrySet()) {
+            for (Map.Entry<String, List<String>> e : headers.entrySet()) {
                 for (String v : e.getValue()) {
                     answer.addHeader(e.getKey(), v);
                 }
@@ -827,6 +865,9 @@ public class HttpFetcher {
             storeGrant(key, grant);
             return null;
         } finally {
+            if (observation != null) {
+                observation.complete();
+            }
             token.removeHook(hook);
             conn.disconnect();
         }
