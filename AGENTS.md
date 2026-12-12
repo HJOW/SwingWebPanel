@@ -1917,7 +1917,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 
 선행 작업: P11·P20의 입력 컨트롤과 폼 DOM. 기능 표 HTML-10과 HEI-04에서 남은 HTML5 2014 입력 제안 동작을 보완한다. [HTML5 2014 §4.10.5.3.9, §4.10.10](https://www.w3.org/TR/2014/REC-html5-20141028/forms.html#the-datalist-element)을 기준으로 한다.
 
-- [ ] P39-01. `HtmlDataListElement.options`를 트리 순서의 HTML `option`을 포함하는 라이브 `HTMLCollection`으로 제공한다. `HtmlInputElement.list`는 해당하는 입력 타입에서 같은 트리의 첫 ID 일치 요소가 datalist이면 그것을 반환한다. DOM 삽입·제거, 중첩 option, 동일 객체, 중복 ID, password에서의 null을 Java 6의 DOM 및 JS 바인딩 시험에서 확인한다.
+- [x] P39-01. `HtmlDataListElement.options`를 트리 순서의 HTML `option`을 포함하는 라이브 `HTMLCollection`으로 제공한다. `HtmlInputElement.list`는 해당하는 입력 타입에서 같은 트리의 첫 ID 일치 요소가 datalist이면 그것을 반환한다. Java 6에서 DOM 삽입·제거, 중첩 option, 동일 객체, 중복 ID, password에서의 null을 확인했다.
 - [ ] P39-02. 텍스트형 입력과 숫자·날짜·시간·색 및 범위 컨트롤에 각 타입에 맞는 제안을 표시하고 선택을 전달한다. 비활성 option, 빈 값, 값과 라벨, 키보드·마우스, 취소·포커스, `multiple` 이메일의 값 추가 또는 교체, 사용자가 값을 바꿀 때의 `input`·`change`를 시험한다. 기존 `select`와 입력 편집의 회귀를 실행하고 사용 가능한 Swing 화면에서 확인한다.
 
 ## 중간 실행 목표와 다음 작업 선택

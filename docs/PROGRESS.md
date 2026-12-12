@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P39-01 datalist DOM 정합 (2026-12-12) ===
+현재 작업 번호: P39-01 완료.
+완료한 내용: datalist.options는 HTML option 후손의 라이브 HTMLCollection을 반환한다. password에는 list 연관을 적용하지 않는다.
+변경 파일: HtmlDataListElement, HtmlInputElement, FormBindingTest, AGENTS.md, 기능 표 및 이 문서.
+검증 결과: JDK 6u45에서 수정 파일을 컴파일하고 배포 JAR과 분리 클래스패스로 FormBindingTest·FormSelectTest 20건을 실행해 모두 통과했다. 컬렉션 종류·동일성·삽입·삭제·이름 공간·중복 ID·타입 변경을 확인했다.
+미해결 사항: P39-02 컨트롤 입력 제안, P38-05 별도 전체 회귀.
+다음 작업 번호: P39-02.
+
 === P39 HTML 폼의 datalist 제안 확인 (2026-12-12) ===
 현재 작업 번호: P39-01 착수. P38-05 전체 빌드 회귀와 병행한다.
 완료한 내용: 기존 계획의 전체 요구사항 기준과 기능 표를 대조했다. HTML5 2014 기본 범위인 datalist의 입력 제안이 미구현 상태이며, 기존 options 컬렉션 타입 및 password의 list 접근이 규격과 다른 것을 확인했다.
@@ -4459,6 +4467,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P39-01 datalist DOM 정합
+
+- Java 6의 `FormBindingTest` 및 `FormSelectTest` 20건에서 HTMLCollection의 라이브 동작과 입력 요소의 list 연관을 검증했다.
 
 ### 2026-12-12 · P39 HTML5 입력 제안 등록
 

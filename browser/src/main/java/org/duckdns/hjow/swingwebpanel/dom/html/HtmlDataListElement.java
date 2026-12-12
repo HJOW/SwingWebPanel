@@ -1,11 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.dom.html;
 
-import java.util.ArrayList;
-import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
-import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.ElementCollection;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
-import org.duckdns.hjow.swingwebpanel.dom.Node;
 
 /**
  * The <code>datalist</code> element (HTML Standard 4.10.10): a set of suggested values for an <code>input</code>. The controls inside it
@@ -17,7 +14,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Node;
 public final class HtmlDataListElement extends HtmlControl {
 
     /** The cached options collection. / 캐시한 options 컬렉션. */
-    private FormElementList options;
+    private ElementCollection options;
 
     /**
      * Creates a datalist.
@@ -39,28 +36,9 @@ public final class HtmlDataListElement extends HtmlControl {
      *
      * @return the same collection every time / 매번 같은 컬렉션
      */
-    public FormElementList getOptions() {
+    public ElementCollection getOptions() {
         if (options == null) {
-            options = new FormElementList(document()) {
-                /**
-                 * Collects the option descendants.
-                 * <p>
-                 * option 후손을 모은다.
-                 *
-                 * @return the options / option 들
-                 */
-                protected List<Element> compute() {
-                    List<Element> out = new ArrayList<Element>();
-                    // 후손을 트리 순서로 훑으며 option 을 모은다.
-                    for (Node n = Node.nextInTree(HtmlDataListElement.this, HtmlDataListElement.this); n != null;
-                            n = Node.nextInTree(n, HtmlDataListElement.this)) {
-                        if (n instanceof HtmlOptionElement) {
-                            out.add((Element) n);
-                        }
-                    }
-                    return out;
-                }
-            };
+            options = getElementsByTagNameNS(Namespaces.HTML, "option");
         }
         return options;
     }

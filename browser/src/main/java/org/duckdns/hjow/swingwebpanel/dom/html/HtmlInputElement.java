@@ -1290,7 +1290,8 @@ public final class HtmlInputElement extends HtmlListedElement {
      */
     public Element getList() {
         String id = getAttribute("list");
-        if (id == null || !(InputKinds.isNumeric(kind) || InputKinds.isTextLike(kind) || kind == InputKinds.COLOR)) {
+        // 비밀번호 입력에는 값 제안 목록을 적용하지 않는다.
+        if (id == null || kind == InputKinds.PASSWORD || !(InputKinds.isNumeric(kind) || InputKinds.isTextLike(kind) || kind == InputKinds.COLOR)) {
             return null;
         }
         Element e = HtmlControl.findById(this, id);

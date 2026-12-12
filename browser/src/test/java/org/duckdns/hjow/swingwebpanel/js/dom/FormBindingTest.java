@@ -354,6 +354,22 @@ public class FormBindingTest {
         Check.equal("0", e.eval("String(p.labels.length)"), "progress.labels");
     }
 
+    /** Checks the datalist collection brand, live contents and the input's applicable list states. / datalist 컬렉션의 타입·라이브 내용과 list를 적용하는 입력 상태를 확인한다. */
+    public void testDataListCollectionAndInputAssociation() {
+        DomTestEnv e = env();
+        Check.equal("true|true|2", e.eval("var dl=document.getElementById('dl'), opts=dl.options, inp=document.getElementById('t');"
+                + "[opts instanceof HTMLCollection, opts===dl.options, opts.length].join('|')"), "datalist uses a stable HTMLCollection");
+        Check.equal("3|true|false", e.eval("var wrap=document.createElement('div'), extra=document.createElement('option');"
+                + "extra.id='third'; extra.disabled=true; wrap.appendChild(extra); dl.appendChild(wrap);"
+                + "dl.appendChild(document.createElementNS('urn:fixture','option'));"
+                + "[opts.length,opts.namedItem('third')===extra,opts[1].disabled].join('|')"), "live HTML option descendants");
+        Check.equal("2", e.eval("wrap.removeChild(extra);String(opts.length)"), "live removal");
+        Check.equal("true|true|true|true", e.eval("inp.setAttribute('list','dl');var first=(inp.list===dl);"
+                + "var duplicate=document.createElement('div');duplicate.id='dl';dl.parentNode.insertBefore(duplicate,dl);"
+                + "var blocked=(inp.list===null);dl.parentNode.removeChild(duplicate);inp.type='password';var secure=(inp.list===null);"
+                + "inp.type='range';[first, blocked, secure, inp.list===dl].join('|')"), "first matching ID and input type control the association");
+    }
+
     /**
      * Files: <code>input.files</code> is a <code>FileList</code> of <code>File</code> objects that the realm's factory creates.
      * <p>
