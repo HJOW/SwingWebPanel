@@ -361,6 +361,7 @@ public class ContentIntegrationTest {
                 out.close();
             }
             ftp.addFile("/readme.log", original.getBytes("UTF-8"));
+            ftp.addFile("/ramp.wav", AudioKit.wav(1, 1, 8000, 16, new byte[1600], -1));
             ftp.start();
             SwingWebPanel p = panel();
             p.setPage(file.toURI().toASCIIString());
@@ -375,6 +376,10 @@ public class ContentIntegrationTest {
             settle(p);
             Check.equal("text/plain", p.getMimeType(), "FTP log is a text document");
             Check.equal(original, p.getContent(), "FTP source stays literal");
+            p.setPage(ftp.url("/ramp.wav"));
+            settle(p);
+            Check.equal(ftp.url("/ramp.wav"), p.getPage(), "supported FTP audio commits");
+            Check.contains(p.getContent(), "<audio controls", "FTP audio uses the standalone controls");
         } finally {
             ftp.stop();
             file.delete();
