@@ -1,8 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
@@ -35,6 +36,17 @@ final class MutationObservers {
     /** The read-only record fields in the order stored in RecordObject. / RecordObject에 저장되는 순서의 읽기 전용 기록 필드. */
     private static final String[] RECORD_FIELDS = { "type", "target", "addedNodes", "removedNodes", "previousSibling", "nextSibling",
         "attributeName", "attributeNamespace", "oldValue" };
+
+    /** Compares observers by their creation order. / 관찰자의 생성 순서를 비교한다. */
+    private static final Comparator<Observer> CREATION_ORDER = new Comparator<Observer>() {
+        /** Compares two creation indexes. / 두 생성 인덱스를 비교한다.
+         * @param first one observer / 첫 관찰자
+         * @param second the other observer / 둘째 관찰자
+         * @return negative, zero, or positive based on order / 순서에 따라 음수, 0 또는 양수 */
+        public int compare(Observer first, Observer second) {
+            return first.creationIndex == second.creationIndex ? 0 : first.creationIndex < second.creationIndex ? -1 : 1;
+        }
+    };
 
     /** A record with properties supplied by the MutationRecord prototype. / MutationRecord 프로토타입이 프로퍼티를 제공하는 기록. */
     private static final class RecordObject extends JsObject {
@@ -131,6 +143,9 @@ final class MutationObservers {
      * 관찰자 하나.
      */
     private static final class Observer {
+        /** Creation position within the page. / 페이지에서 생성한 순번. */
+        final long creationIndex;
+
         /**
          * The callback function.
          * <p>
@@ -157,6 +172,12 @@ final class MutationObservers {
          * 스크립트 객체로 만든 대기 중인 기록.
          */
         final List<JsValue> queue = new ArrayList<JsValue>();
+
+        /** Creates an observer at the given position. / 주어진 순번의 관찰자를 만든다.
+         * @param creationIndex the creation position / 생성 순번 */
+        Observer(long creationIndex) {
+            this.creationIndex = creationIndex;
+        }
     }
 
     /**
@@ -173,8 +194,11 @@ final class MutationObservers {
      */
     private final List<Observer> observers = new ArrayList<Observer>();
 
-    /** Observers that need a notification or transient cleanup, in scheduling order. / 예약 순서대로 알림 또는 임시 등록 해제가 필요한 관찰자. */
-    private final Set<Observer> pending = new LinkedHashSet<Observer>();
+    /** Observers that need a notification or transient cleanup. / 알림 또는 임시 등록 해제가 필요한 관찰자. */
+    private final Set<Observer> pending = new HashSet<Observer>();
+
+    /** Sequence number for the next observer. / 다음 관찰자의 생성 순번. */
+    private long nextCreationIndex;
 
     /**
      * The prototype of the records (the interface <code>MutationRecord</code>).
@@ -244,7 +268,7 @@ final class MutationObservers {
                     throw JsException.typeError("Failed to construct 'MutationObserver': The callback provided as parameter 1 is not a "
                             + "function.");
                 }
-                Observer o = new Observer();
+                Observer o = new Observer(nextCreationIndex++);
                 o.callback = (JsObject) cb;
                 o.self = new ObserverObject(Ops.getPrototypeFromConstructor(r, newTarget, proto), o);
                 return o.self;
@@ -610,6 +634,7 @@ final class MutationObservers {
         try {
             List<Observer> delivery = new ArrayList<Observer>(pending);
             pending.clear();
+            Collections.sort(delivery, CREATION_ORDER);
             // 이번 회차에 예약한 관찰자만 처리한다. 콜백에서 새로 예약하면 다음 회차가 처리한다.
             for (Observer o : delivery) {
                 // 기록을 takeRecords로 먼저 꺼냈어도 알림 시점에는 분리된 등록을 해제한다.

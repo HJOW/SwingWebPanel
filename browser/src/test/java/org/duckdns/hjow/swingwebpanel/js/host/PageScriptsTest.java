@@ -258,6 +258,20 @@ public class PageScriptsTest {
                 "options without a kind are rejected");
     }
 
+    /** Verifies callback order when observers are registered and notified in a different order. / 등록·변경 순서가 다른 관찰자의 콜백 순서를 확인한다. */
+    public void testMutationObserverCreationOrder() {
+        PageFixture f = new PageFixture().load("<body><i id=a></i><i id=b></i></body>");
+        f.scripts.evaluate("var a=document.getElementById('a'), b=document.getElementById('b'), delivery=[];"
+                + "function names(records){return records.map(function(record){return record.attributeName;}).join('+');}"
+                + "var first=new MutationObserver(function(records){delivery.push('first:'+names(records));"
+                + "if(delivery.length===1)b.setAttribute('from-first','x');});"
+                + "var second=new MutationObserver(function(records){delivery.push('second:'+names(records));a.setAttribute('from-second','x');});"
+                + "second.observe(b,{attributes:true}); first.observe(a,{attributes:true}); first.disconnect(); first.observe(a,{attributes:true});"
+                + "b.setAttribute('two','x'); a.setAttribute('one','x');", "t");
+        Check.equal("first:one,second:two+from-first,first:from-second", f.scripts.evaluate("delivery.join(',')", "t"),
+                "creation order is retained across re-registration and callback mutations");
+    }
+
     /** Verifies Web IDL dictionary access and iterable filtering. / Web IDL 사전 읽기와 이터러블 필터를 확인한다. */
     public void testMutationObserverIterableAttributeFilter() {
         PageFixture f = new PageFixture().load("<body><div id=d></div></body>");

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P50-01 DOM 변경 통지의 관찰자 생성 순서 (2026-12-12) ===
+현재 작업 번호: P50-01 완료.
+완료한 내용: 같은 페이지에서 통지 대기 중인 관찰자를 생성 순서대로 호출한다. 재등록해도 생성 순서를 유지한다.
+변경 파일: MutationObservers, PageScriptsTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45 컴파일 및 JRE 6u45의 PageScriptsTest·DomBindingTest·InterfaceNamesTest 48건 통과(build/p50-order.log). 생성·등록·변경 순서가 다른 두 관찰자 및 콜백에서 생긴 후속 변경을 검증했다.
+미해결 사항: Promise 및 queueMicrotask 사이의 마이크로태스크 통지 순서는 P50-02에서 작업한다.
+다음 작업 번호: P50-02.
+
 === P50 변경 관찰 통지 순서 등록 (2026-12-12) ===
 현재 작업 번호: P50-01 착수.
 완료한 내용: 관찰자 생성 순서와 Promise·queueMicrotask 사이의 통지 순서를 후속 작업으로 등록했다.
