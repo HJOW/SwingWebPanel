@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c2-b2-a TURN 장기 인증의 도전과 응답 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c2-b2-a 완료.
+완료한 내용: 첫 401 도전, 기존 MD5/HMAC-SHA1과 SHA-256 비밀번호·무결성, USERHASH, 오래된 nonce 교체를 처리한다. 최초 제시 목록을 에코하고 협상한 알고리즘이 빠진 nonce 갱신을 거부한다.
+변경 파일: TurnAuthentication, TurnAuthenticationTest, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45 TURN·STUN 인증 시험 7건 통과(build/p55-jre6/turn-authentication.log), sourcecheck 위반 0건. RFC 8489 MD5 키와 정오표의 SHA-256 판정, 서명 범위와 잘못된 nonce를 확인했다.
+미해결 사항: 자격 증명의 다국어 처리, 실제 UDP 도전 교환, 할당·피어 권한·릴레이.
+다음 작업 번호: P55-03-b4-c2-b2-b 및 P55-03-b4-c2-b3.
+
 === P55-03-b4-c2-b1 STUN HMAC-SHA256 무결성 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c2-b1 완료.
 완료한 내용: ICE의 SHA-1 메시지와 함께 TURN 장기 인증용 전체 길이 HMAC-SHA256 속성을 작성하고 검증한다. 무결성 뒤에 붙는 속성은 인증한 범위에서 제외한다.
