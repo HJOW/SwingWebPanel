@@ -4,7 +4,6 @@ import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
-import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.Rectangle2D;
@@ -40,6 +39,8 @@ final class PdfShading {
 
     /** Geometry in its own coordinate space. / 자체 좌표 공간의 영역. */
     private final Geometry geometry;
+    /** Optional curved mesh to subdivide at paint time. / 그릴 때 분할할 선택 곡면 메시. */
+    private final PdfPatchMesh patches;
     /** Transform from geometry coordinates into shading coordinates. / 영역 좌표에서 음영 좌표로의 변환. */
     private final AffineTransform geometryMatrix;
     /** Optional BBox in shading target coordinates. / 음영 대상 좌표의 선택 BBox. */
@@ -61,6 +62,7 @@ final class PdfShading {
 
     /** Installs validated shading fields and geometry. / 검증한 음영 항목과 영역을 설치한다.
      * @param geometry mapping from position to function coordinates / 위치에서 함수 좌표로의 매핑
+     * @param patches curved mesh to subdivide or null / 분할할 곡면 메시 또는 null
      * @param geometryMatrix map from geometry to shading target coordinates / 영역에서 음영 대상 좌표로의 변환
      * @param box shading bounding box or null / 음영 경계 상자 또는 null
      * @param extent finite geometry extent or null / 유한한 영역 범위 또는 null
@@ -71,9 +73,10 @@ final class PdfShading {
      * @param antialias use four samples for each pixel if requested / 요청했으면 화소마다 샘플 네 개 사용
      * @param lookupWork additional cost of locating each sample / 각 샘플을 찾는 데 추가로 들어가는 비용
      */
-    private PdfShading(Geometry geometry, AffineTransform geometryMatrix, Rectangle2D box, Rectangle2D extent,
+    private PdfShading(Geometry geometry, PdfPatchMesh patches, AffineTransform geometryMatrix, Rectangle2D box, Rectangle2D extent,
             PdfShadingFunctions functions, PdfColorSpace colors, Color background, int inputCount, boolean antialias, int lookupWork) {
         this.geometry = geometry;
+        this.patches = patches;
         this.geometryMatrix = geometryMatrix;
         this.box = box;
         this.extent = extent;
@@ -102,7 +105,7 @@ final class PdfShading {
             throw PdfLexer.error("Expected integer PDF ShadingType", offset);
         }
         long kind = type.integerValue();
-        if (kind < 1 || kind > 5) {
+        if (kind < 1 || kind > 7) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF shading type " + kind);
         }
         PdfColorSpace colors = colorResolver.read(entries.get("ColorSpace"));
@@ -121,11 +124,18 @@ final class PdfShading {
             PdfMeshStream stream = new PdfMeshStream(file, content, value, entries, kind != 5, parametric ? 1 : colors.components,
                     indexed, offset);
             PdfShadingFunctions functions = parametric ? PdfShadingFunctions.read(file, function, stream.domain(), colors.components) : null;
-            int columns = kind == 5 ? PdfMeshStream.positiveInteger(file, entries, "VerticesPerRow", offset) : 0;
-            PdfTriangleMesh mesh = PdfTriangleMesh.read(stream, columns, content, offset);
             PdfColorSpace output = indexed == null ? colors : indexed.base();
             int inputs = parametric ? 1 : output.components;
-            return new PdfShading(mesh, new AffineTransform(), box, mesh.extent, functions, output, background, inputs, antialias, mesh.work);
+            // 곡면의 분할 간격은 실제 그리기의 장치 배율을 알 때 선택한다.
+            if (kind >= 6) {
+                PdfPatchMesh patches = PdfPatchMesh.read(stream, kind == 7, offset);
+                return new PdfShading(null, patches, new AffineTransform(), box, patches.extent, functions, output, background, inputs,
+                        antialias, 0);
+            }
+            int columns = kind == 5 ? PdfMeshStream.positiveInteger(file, entries, "VerticesPerRow", offset) : 0;
+            PdfTriangleMesh mesh = PdfTriangleMesh.read(stream, columns, content, offset);
+            return new PdfShading(mesh, null, new AffineTransform(), box, mesh.extent, functions, output, background, inputs, antialias,
+                    mesh.work);
         }
         if (kind == 1) {
             double[] domain = PdfColorSpace.numbers(file, entries.get("Domain"), "shading Domain", 4, UNIT_BOX);
@@ -135,7 +145,7 @@ final class PdfShading {
             Rectangle2D extent = rectangle(domain[0], domain[2], domain[1], domain[3], offset);
             AffineTransform matrix = new AffineTransform(geometryNumbers(file, entries.get("Matrix"), "shading Matrix", 6, IDENTITY, offset));
             PdfShadingFunctions functions = PdfShadingFunctions.read(file, function, domain, colors.components);
-            return new PdfShading(new FunctionGeometry(domain), matrix, box, extent, functions, colors, background, 2, antialias, 0);
+            return new PdfShading(new FunctionGeometry(domain), null, matrix, box, extent, functions, colors, background, 2, antialias, 0);
         }
         double[] domain = PdfColorSpace.numbers(file, entries.get("Domain"), "shading Domain", 2, UNIT_INTERVAL);
         double[] sorted = { Math.min(domain[0], domain[1]), Math.max(domain[0], domain[1]) };
@@ -144,7 +154,7 @@ final class PdfShading {
         Geometry geometry = kind == 2 ? new AxisGeometry(coordinates, domain, extend, offset)
                 : new RadialGeometry(coordinates, domain, extend, offset);
         PdfShadingFunctions functions = PdfShadingFunctions.read(file, function, sorted, colors.components);
-        return new PdfShading(geometry, new AffineTransform(), box, null, functions, colors, background, 1, antialias, 0);
+        return new PdfShading(geometry, null, new AffineTransform(), box, null, functions, colors, background, 1, antialias, 0);
     }
 
     /** Renders within the caller's clipping region and opacity. / 호출자의 자르기 범위와 불투명도 안에서 렌더링한다.
@@ -170,6 +180,8 @@ final class PdfShading {
             if (pixelsToGeometry == null) {
                 return;
             }
+            AffineTransform geometryToPixels = target.getTransform();
+            geometryToPixels.concatenate(geometryToPage);
             Color backdrop = inPattern ? background : null;
             AffineTransform pixelsToShading = null;
             if (box != null) {
@@ -184,9 +196,8 @@ final class PdfShading {
                 if (extent.isEmpty()) {
                     return;
                 }
-                Shape shape = geometryToPage.createTransformedShape(extent);
                 // 경계 샘플은 영역 해석기가 판단하고 래스터 영역만 바깥쪽 장치 경계로 줄인다.
-                geometryBounds = target.getTransform().createTransformedShape(shape).getBounds();
+                geometryBounds = geometryToPixels.createTransformedShape(extent).getBounds();
             }
             target.setTransform(new AffineTransform());
             Rectangle bounds = target.getClipBounds();
@@ -199,11 +210,18 @@ final class PdfShading {
             if (bounds.isEmpty()) {
                 return;
             }
+            Geometry prepared = geometry;
+            int sampleWork = lookupWork;
+            if (patches != null) {
+                PdfTriangleMesh mesh = patches.tessellate(geometryToPixels, content, offset);
+                prepared = mesh;
+                sampleWork = mesh.work;
+            }
             int functionWork = functions == null ? 0 : functions.work;
-            int cost = (lookupWork + functionWork + colors.work()) * (antialias ? 4 : 1);
+            int cost = (sampleWork + functionWork + colors.work()) * (antialias ? 4 : 1);
             content.chargeShading((long) bounds.width * bounds.height, cost, offset);
             target.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity));
-            raster(target, bounds, pixelsToGeometry, pixelsToShading, backdrop, shadeOpacity);
+            raster(target, bounds, prepared, pixelsToGeometry, pixelsToShading, backdrop, shadeOpacity);
         } finally {
             target.dispose();
         }
@@ -212,15 +230,16 @@ final class PdfShading {
     /** Renders shaded image tiles without allocating a full page-sized intermediate. / 쪽 크기의 중간 이미지를 만들지 않고 음영 이미지 타일을 그린다.
      * @param target canvas using device coordinates / 장치 좌표를 쓰는 그리기 대상
      * @param bounds output pixel rectangle / 출력 화소 사각형
+     * @param prepared geometry ready to sample / 샘플링할 수 있는 영역
      * @param transform device to shading geometry transform / 장치에서 음영 영역으로의 변환
      * @param clipTransform device to shading clip coordinates when a background is present / 배경이 있을 때 장치에서 음영 자르기 좌표로의 변환
      * @param backdrop optional background used outside the evaluated geometry / 평가 영역 바깥에 쓰는 선택 배경
      * @param shadeOpacity internal shade opacity / 내부 음영 불투명도
      * @throws IOException on cancellation or failed pixel evaluation / 중단 또는 화소 평가 실패 시
      */
-    private void raster(Graphics2D target, Rectangle bounds, AffineTransform transform, AffineTransform clipTransform, Color backdrop,
-            float shadeOpacity) throws IOException {
-        Sample sample = new Sample(transform, clipTransform, backdrop, shadeOpacity);
+    private void raster(Graphics2D target, Rectangle bounds, Geometry prepared, AffineTransform transform, AffineTransform clipTransform,
+            Color backdrop, float shadeOpacity) throws IOException {
+        Sample sample = new Sample(prepared, transform, clipTransform, backdrop, shadeOpacity);
         BufferedImage image = new BufferedImage(TILE, TILE, BufferedImage.TYPE_INT_ARGB);
         int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
         try {
@@ -241,6 +260,8 @@ final class PdfShading {
 
     /** Reuses function input and result buffers across one raster operation. / 한 래스터 작업에서 함수 입력과 결과 버퍼를 재사용한다. */
     private final class Sample {
+        /** Coordinates or components for one device point. / 한 장치 점의 좌표 또는 성분을 담을 영역. */
+        private final Geometry prepared;
         /** Shared geometry inputs for each sample. / 각 샘플에서 공유하는 영역 입력. */
         private final double[] input = new double[inputCount];
         /** Shared colour component output. / 공유 색 성분 출력. */
@@ -257,12 +278,14 @@ final class PdfShading {
         private final int shadeAlpha;
 
         /** Captures the raster transform and background for this paint operation. / 현재 그리기의 래스터 변환과 배경을 보관한다.
+         * @param prepared geometry ready to sample / 샘플링할 수 있는 영역
          * @param fromPixels device to geometry transform / 장치부터 영역까지의 변환
          * @param clipPixels device to BBox transform when needed / 필요할 때 장치부터 BBox까지의 변환
          * @param background optional background colour / 선택 배경 색
          * @param shadeOpacity internal shade opacity / 내부 음영 불투명도
          */
-        Sample(AffineTransform fromPixels, AffineTransform clipPixels, Color background, float shadeOpacity) {
+        Sample(Geometry prepared, AffineTransform fromPixels, AffineTransform clipPixels, Color background, float shadeOpacity) {
+            this.prepared = prepared;
             fromPixels.getMatrix(transform);
             clipTransform = clipPixels == null ? null : new double[6];
             if (clipPixels != null) {
@@ -326,7 +349,7 @@ final class PdfShading {
             }
             double a = mappedX(transform, x, y);
             double b = mappedY(transform, x, y);
-            if (!geometry.map(a, b, input)) {
+            if (!prepared.map(a, b, input)) {
                 return backdrop;
             }
             // 성분을 바로 보간한 메시와 함수 입력을 보간한 음영을 같은 색 변환에 연결한다.

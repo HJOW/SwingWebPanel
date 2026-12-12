@@ -156,6 +156,13 @@ final class PdfMeshStream {
         position = (position + 7) & ~7;
     }
 
+    /** Checks for another complete-byte record. / 바이트로 맞춘 다음 레코드가 있는지 확인한다.
+     * @return true if the cursor reached the stream end / 커서가 스트림 끝에 도달했으면 true
+     */
+    boolean finished() {
+        return position == bytes.length * 8;
+    }
+
     /** Expands an unsigned sample into its Decode interval. / 부호 없는 샘플을 Decode 구간으로 펼친다.
      * @param width number of encoded bits / 인코딩 비트 수
      * @param pair first index in the Decode pair / Decode 쌍의 첫 색인

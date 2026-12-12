@@ -261,12 +261,24 @@ final class PdfTriangleMesh implements PdfShading.Geometry {
          * @throws PdfException if too many triangles were requested / 요청한 삼각형 수가 한도를 넘었을 때
          */
         void add(Vertex a, Vertex b, Vertex c, long offset) throws PdfException {
+            add(a, b, c, null, offset);
+        }
+
+        /** Adds a triangle whose vertices may hold curved patch parameters. / 정점이 곡면 패치 매개변수를 가질 수 있는 삼각형을 추가한다.
+         * @param a first vertex / 첫 정점
+         * @param b second vertex / 둘째 정점
+         * @param c third vertex / 셋째 정점
+         * @param patch patch with bilinear corner colours or null / 모서리 색을 쌍선형 보간할 패치 또는 null
+         * @param offset caller source offset / 호출자 원본 위치
+         * @throws PdfException if too many triangles were requested / 요청한 삼각형 수가 한도를 넘었을 때
+         */
+        void add(Vertex a, Vertex b, Vertex c, PdfPatchMesh.Patch patch, long offset) throws PdfException {
             if (++count > MAX_TRIANGLES) {
                 throw PdfLexer.limit("PDF triangle mesh exceeds its triangle limit", offset);
             }
             double area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
             if (area != 0) {
-                triangles.add(new Triangle(a, b, c, area));
+                triangles.add(new Triangle(a, b, c, area, patch));
             }
         }
 
@@ -296,18 +308,22 @@ final class PdfTriangleMesh implements PdfShading.Geometry {
         private final double area;
         /** Axis-aligned bounds for the spatial index. / 공간 색인에 쓰는 축 방향 경계. */
         private final Rectangle2D bounds;
+        /** Patch colours when this triangle stores parametric vertices. / 정점에 매개변수를 저장하는 경우 사용하는 패치 색. */
+        private final PdfPatchMesh.Patch patch;
 
         /** Stores vertices and prepares the bounding rectangle. / 정점을 저장하고 경계 사각형을 준비한다.
          * @param a first vertex / 첫 정점
          * @param b second vertex / 둘째 정점
          * @param c third vertex / 셋째 정점
          * @param area signed nonzero determinant / 0이 아닌 부호 있는 행렬식
+         * @param patch bilinear corner colours if applicable / 해당할 경우 쌍선형 보간할 모서리 색
          */
-        Triangle(Vertex a, Vertex b, Vertex c, double area) {
+        Triangle(Vertex a, Vertex b, Vertex c, double area, PdfPatchMesh.Patch patch) {
             this.a = a;
             this.b = b;
             this.c = c;
             this.area = area;
+            this.patch = patch;
             double left = Math.min(a.x, Math.min(b.x, c.x));
             double bottom = Math.min(a.y, Math.min(b.y, c.y));
             bounds = new Rectangle2D.Double(left, bottom,
@@ -336,6 +352,12 @@ final class PdfTriangleMesh implements PdfShading.Geometry {
             wa /= sum;
             wb /= sum;
             wc /= sum;
+            if (patch != null) {
+                double u = wa * a.values[0] + wb * b.values[0] + wc * c.values[0];
+                double v = wa * a.values[1] + wb * b.values[1] + wc * c.values[1];
+                patch.blend(u, v, values);
+                return true;
+            }
             // 먼저 반올림 오차를 정리한 비율로 모든 성분에 같은 가중치를 적용한다.
             for (int i = 0; i < values.length; i++) {
                 values[i] = wa * a.values[i] + wb * b.values[i] + wc * c.values[i];
