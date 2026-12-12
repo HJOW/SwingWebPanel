@@ -13,7 +13,7 @@ import java.awt.image.DataBufferInt;
 import java.io.IOException;
 import java.util.Map;
 
-/** Rasterizes function-based and axial PDF shading with device-space sampling. / 장치 공간 샘플로 함수 기반과 축 방향 PDF 음영을 그린다. */
+/** Rasterizes function-based, axial and radial PDF shading in device space. / 장치 공간에서 함수 기반·축 방향·원 PDF 음영을 그린다. */
 final class PdfShading {
 
     /** Side length of the reusable shading raster buffer. / 재사용할 음영 래스터 버퍼의 한 변 길이. */
@@ -96,7 +96,7 @@ final class PdfShading {
             throw PdfLexer.error("Expected integer PDF ShadingType", offset);
         }
         long kind = type.integerValue();
-        if (kind != 1 && kind != 2) {
+        if (kind != 1 && kind != 2 && kind != 3) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF shading type " + kind);
         }
         PdfColorSpace colors = colorResolver.read(entries.get("ColorSpace"));
@@ -120,9 +120,10 @@ final class PdfShading {
         }
         double[] domain = PdfColorSpace.numbers(file, entries.get("Domain"), "shading Domain", 2, UNIT_INTERVAL);
         double[] sorted = { Math.min(domain[0], domain[1]), Math.max(domain[0], domain[1]) };
-        double[] coordinates = geometryNumbers(file, entries.get("Coords"), "shading Coords", 4, null, offset);
+        double[] coordinates = geometryNumbers(file, entries.get("Coords"), "shading Coords", kind == 2 ? 4 : 6, null, offset);
         boolean[] extend = extend(file, entries.get("Extend"), offset);
-        Geometry geometry = new AxisGeometry(coordinates, domain, extend, offset);
+        Geometry geometry = kind == 2 ? new AxisGeometry(coordinates, domain, extend, offset)
+                : new RadialGeometry(coordinates, domain, extend, offset);
         PdfShadingFunctions functions = PdfShadingFunctions.read(file, entries.get("Function"), sorted, colors.components);
         return new PdfShading(geometry, new AffineTransform(), box, null, functions, colors, background, 1, antialias);
     }
@@ -369,6 +370,118 @@ final class PdfShading {
             }
             inputs[0] = PdfFunction.interpolate(PdfFunction.clamp(parameter, 0, 1), 0, 1, domain[0], domain[1]);
             return true;
+        }
+    }
+
+    /** Radial geometry formed by circles with linearly changing centre and radius. / 중심과 반경이 선형으로 변하는 원들의 원 음영 영역. */
+    private static final class RadialGeometry implements Geometry {
+        /** First circle centre x coordinate. / 첫 원 중심의 x 좌표. */
+        private final double x0;
+        /** First circle centre y coordinate. / 첫 원 중심의 y 좌표. */
+        private final double y0;
+        /** First circle radius. / 첫 원의 반경. */
+        private final double r0;
+        /** Horizontal displacement of the centre. / 중심의 가로 이동량. */
+        private final double dx;
+        /** Vertical displacement of the centre. / 중심의 세로 이동량. */
+        private final double dy;
+        /** Change in circle radius. / 원 반경의 변화량. */
+        private final double dr;
+        /** Constant quadratic coefficient for a sample's intersection equation. / 샘플 교차 방정식의 일정한 이차 계수. */
+        private final double quadratic;
+        /** Function parameter endpoints. / 함수 매개변수의 끝 값. */
+        private final double[] domain;
+        /** Whether to extend beyond each end circle. / 각 끝 원을 넘어 연장할지 여부. */
+        private final boolean[] extend;
+        /** True when both circles are points or their geometry is identical. / 두 원이 모두 점이거나 영역이 같으면 true. */
+        private final boolean empty;
+
+        /** Parses the two circles and factors the common quadratic coefficient. / 원 두 개를 읽고 공통 이차 계수를 인수분해한다.
+         * @param coordinates start centre and radius followed by end centre and radius / 시작 중심과 반경 다음에 둔 끝 중심과 반경
+         * @param domain gradient parameter interval / 그라데이션 매개변수 구간
+         * @param extend extension flags / 연장 설정
+         * @param offset source operator offset / 원본 연산자 오프셋
+         * @throws PdfException if a circle has a negative radius / 원의 반경이 음수일 때
+         */
+        RadialGeometry(double[] coordinates, double[] domain, boolean[] extend, long offset) throws PdfException {
+            x0 = coordinates[0];
+            y0 = coordinates[1];
+            r0 = coordinates[2];
+            double r1 = coordinates[5];
+            if (r0 < 0 || r1 < 0) {
+                throw PdfLexer.error("Negative PDF radial shading radius", offset);
+            }
+            dx = coordinates[3] - x0;
+            dy = coordinates[4] - y0;
+            dr = r1 - r0;
+            double distance = Math.hypot(dx, dy);
+            double radiusChange = Math.abs(dr);
+            quadratic = (distance - radiusChange) * (distance + radiusChange);
+            empty = (r0 == 0 && r1 == 0) || (distance == 0 && dr == 0);
+            this.domain = domain;
+            this.extend = extend;
+        }
+
+        /** Chooses the last valid blend circle crossing a point. / 점을 지나는 유효한 보간 원 가운데 마지막 것을 고른다.
+         * @param x horizontal shading coordinate / 가로 음영 좌표
+         * @param y vertical shading coordinate / 세로 음영 좌표
+         * @param inputs allocated function coordinate / 할당한 함수 좌표
+         * @return true if any allowed circle covers the sample / 허용하는 원이 샘플을 포함하면 true
+         */
+        public boolean map(double x, double y, double[] inputs) {
+            if (empty) {
+                return false;
+            }
+            double ux = x - x0;
+            double uy = y - y0;
+            double linear = -2 * (ux * dx + uy * dy + r0 * dr);
+            double constant = ux * ux + uy * uy - r0 * r0;
+            double t = root(linear, constant);
+            if (Double.isNaN(t)) {
+                return false;
+            }
+            inputs[0] = PdfFunction.interpolate(PdfFunction.clamp(t, 0, 1), 0, 1, domain[0], domain[1]);
+            return true;
+        }
+
+        /** Solves the intersection equation, avoiding cancellation between nearly equal roots. / 거의 같은 값의 뺄셈 손실을 피하면서 교차 방정식을 푼다.
+         * @param linear point-specific first-order coefficient / 점에 따라 달라지는 일차 계수
+         * @param constant point-specific constant term / 점에 따라 달라지는 상수항
+         * @return greatest accepted root, or NaN for no paint / 허용한 최대 해 또는 그리지 않으면 NaN
+         */
+        private double root(double linear, double constant) {
+            if (quadratic == 0) {
+                double t;
+                if (linear != 0) {
+                    t = -constant / linear;
+                } else {
+                    // 한 점이 가능한 원 모두에 속하면 마지막 원의 색을 선택한다.
+                    t = constant == 0 ? 1 : Double.NaN;
+                }
+                return allowed(t) ? t : Double.NaN;
+            }
+            double discriminant = linear * linear - 4 * quadratic * constant;
+            if (!(discriminant >= 0) || Double.isInfinite(discriminant)) {
+                return Double.NaN;
+            }
+            double q = -.5 * (linear + Math.copySign(Math.sqrt(discriminant), linear));
+            double first = q / quadratic;
+            double second = q == 0 ? first : constant / q;
+            double greater = Math.max(first, second);
+            if (allowed(greater)) {
+                return greater;
+            }
+            double lesser = Math.min(first, second);
+            return allowed(lesser) ? lesser : Double.NaN;
+        }
+
+        /** Tests whether a candidate circle has a usable radius and permitted parameter. / 후보 원의 반경과 매개변수가 허용 범위인지 확인한다.
+         * @param t normalized interpolation parameter / 정규화한 보간 매개변수
+         * @return true if the circle participates in painting / 그리기에 참가하는 원이면 true
+         */
+        private boolean allowed(double t) {
+            return !Double.isNaN(t) && !Double.isInfinite(t) && r0 + dr * t >= 0
+                    && (t >= 0 || extend[0]) && (t <= 1 || extend[1]);
         }
     }
 
