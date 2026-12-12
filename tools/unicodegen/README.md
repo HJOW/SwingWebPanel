@@ -27,3 +27,9 @@ TURN 자격 증명용 자료를 다시 만들려면 Unicode 18.0.0의 `HangulSyl
 tools\unicodegen\run.bat --turn C:\path\to\ucd18 browser\src\main\java\org\duckdns\hjow\swingwebpanel\net\rtc\turn\TurnUnicodeData.java
 ```
 
+PDF 암호의 SASLprep 자료를 다시 만들려면 [RFC 3454 텍스트](https://www.rfc-editor.org/rfc/rfc3454.txt)를 `tools/webfetch`로 받은 뒤 다음 명령을 저장소 루트에서 실행합니다.
+
+```bat
+tools\unicodegen\run.bat --saslprep build\rfc3454.txt pdf\src\main\java\org\duckdns\hjow\swingwebpanel\pdf\PdfStringprepData.java
+```
+

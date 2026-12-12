@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-04-d1 PDF SASLprep 암호 전처리 (2026-12-13) ===
+현재 작업 번호: P61-04-d1 완료.
+완료한 내용: Unicode 3.2 StringPrep 표를 생성하고 PDF 암호의 공백·삭제 매핑, NFKC·보정, 금지 영역·양방향 검사, UTF-8 127바이트 자르기를 구현했다.
+변경 파일: PdfPassword·PdfStringprepData·PdfPasswordTest, unicodegen과 두 사용 문서, AGENTS.md·아키텍처·PDF 설계·진행 문서.
+검증 결과: Java 6u45 PDF 회귀 47건 통과, sourcecheck 위반 0건. RFC 예제, 한글·호환 문자·미할당 문자·금지 문자·장문과 UTF-16 오류를 확인했다. SASLprep 생성 재실행과 기존 TURN 모드의 생성 결과를 각각 대조했다.
+미해결 사항: 전처리를 R5·R6 인증, 파일 암호 키, Perms 검증과 AESV3에 연결한다.
+다음 작업 번호: P61-04-d2.
+
 === P61-04-c PDF R4 암호 필터 (2026-12-13) ===
 현재 작업 번호: P61-04-c 완료.
 완료한 내용: R4의 V2·AESV2·Identity와 StrF·StmF·EFF·명시 Crypt, 메타데이터·서명 평문 예외, 객체 스트림의 단일 복호화를 연결했다.
@@ -6291,6 +6299,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P61-04-d1 PDF 암호의 Unicode 3.2 SASLprep
+
+RFC 3454 자료 생성과 PDF 암호의 Unicode 3.2 SASLprep을 구현했다. JRE 6u45 PDF 회귀 47건 통과. 다음은 P61-04-d2 AES-256 인증과 권한 확인이다.
 
 ### 2026-12-13 · P61-04-c R4 암호 필터
 

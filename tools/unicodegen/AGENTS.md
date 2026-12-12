@@ -30,6 +30,12 @@ ECMA-262 제17판 표에서 허용하는 속성과 정확한 별칭만 생성한
 
 `tools/unicodegen/run.bat --turn <ucd-directory> <output-java>`는 같은 Unicode 18.0.0 판본의 `DerivedJoiningType.txt`와 `HangulSyllableType.txt`를 읽는다. 첫 파일은 공식 UCD의 `extracted/` 아래에 있다. 두 파일을 2026-12-13에 `tools/webfetch`로 내려받았고, Java 6u45에서 `browser/src/main/java/org/duckdns/hjow/swingwebpanel/net/rtc/turn/TurnUnicodeData.java`를 생성했다. 종료 코드는 기본 모드와 같다.
 
+## PDF 암호의 SASLprep 표
+
+`tools/unicodegen/run.bat --saslprep <rfc3454-text> <output-java>` 또는 같은 인수의 `run.sh`는 [RFC 3454](https://www.rfc-editor.org/rfc/rfc3454.txt) 텍스트 부록에서 Unicode 3.2의 A.1, B.1, C.1.2, C.2.1–C.9, D.1·D.2 범위를 읽는다. `pdf/src/main/java/org/duckdns/hjow/swingwebpanel/pdf/PdfStringprepData.java`의 닫힌 정수 범위 쌍으로 생성한다. Unicode 18 입력은 이 모드에 적용되지 않는다.
+
+원본은 2026-12-13 Java 25의 `tools/webfetch`로 조회했다. SHA-256은 `EB722FA698FB7E8823B835D9FD263E4CDB8F1C7B0D234EDF7F0E3BD2CCBB2C79`이다. 실행 JRE는 6u45이며 종료 코드는 기본 모드와 같다. 선택한 표가 모두 완결되어야 출력한다.
+
 ## 정규화 적합성 시험
 
 정본 데이터와 같은 판본의 [NormalizationTest.txt](https://www.unicode.org/Public/18.0.0/ucd/NormalizationTest.txt)를 `tools/webfetch`로 내려받는다. JDK 6으로 엔진의 `mvn -pl engine test` 빌드가 완료되면 다음 명령으로 원본 행과 Part 1에 없는 단일 문자를 대조한다.
