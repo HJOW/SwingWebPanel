@@ -11,6 +11,8 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
 import org.duckdns.hjow.swingwebpanel.net.rtc.SdpDescription;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.RtcDataChannels.Channel;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.RtcDataChannels.Notification;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpAssociation.State;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpReceiver.Message;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -56,6 +58,89 @@ public final class RtcDataTransportTest {
         } finally {
             left.close();
         }
+    }
+
+    /** Opens channels from both DTLS roles and exchanges DCEP user messages. / 양쪽 DTLS 역할에서 채널을 열고 DCEP 사용자 메시지를 교환한다.
+     * @throws Exception if the selected data route fails / 선택 데이터 경로 실패 시 */
+    public void testDcepChannelsAndNegotiatedIds() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("The optional TLS module is required for DCEP on the selected ICE route");
+        }
+        InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport left = new RtcHostTransport(loopback, random);
+        try {
+            RtcHostTransport right = new RtcHostTransport(loopback, random);
+            try {
+                connect(left, right);
+                RtcDataChannels a = new RtcDataChannels(left.getDataTransport());
+                RtcDataChannels b = new RtcDataChannels(right.getDataTransport());
+                Channel server = a.open("서버", "ordered", true, false, -1);
+                Channel client = b.open("클라이언트", "unordered", false, false, -1);
+                Channel negotiatedLeft = a.open("manual", "", true, true, 8);
+                Channel negotiatedRight = b.open("manual", "", true, true, 8);
+                Channel rejected = a.open("invalid parity", "", true, false, 4);
+                List<Notification> leftEvents = new ArrayList<Notification>();
+                List<Notification> rightEvents = new ArrayList<Notification>();
+                Check.equal(-1, server.getId(), "automatic channel ID waits for negotiation");
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                // 두 SCTP 연관과 양쪽에서 발급한 DCEP 채널을 함께 진행한다.
+                while ((!server.isOpen() || !client.isOpen() || !negotiatedLeft.isOpen() || !negotiatedRight.isOpen())
+                        && System.nanoTime() < deadline) {
+                    leftEvents.addAll(a.update(now()));
+                    rightEvents.addAll(b.update(now()));
+                    Thread.sleep(10);
+                }
+                Check.isTrue(server.isOpen() && client.isOpen(), "DCEP acknowledged the two local opens");
+                Check.equal(1, server.getId(), "server in-band channels use an odd ID");
+                Check.equal(0, client.getId(), "client in-band channels use an even ID");
+                Check.isTrue(negotiatedLeft.isOpen() && negotiatedRight.isOpen(), "explicit channels skip DCEP");
+                Check.isTrue(rejected.isClosed(), "wrong explicit role ID is rejected");
+                Channel remoteServer = notification(rightEvents, "datachannel", "서버").getChannel();
+                Channel remoteClient = notification(leftEvents, "datachannel", "클라이언트").getChannel();
+                Check.equal(1, remoteServer.getId(), "right receives same server ID");
+                Check.equal(0, remoteClient.getId(), "left receives same client ID");
+                Check.isFalse(remoteClient.isOrdered(), "unordered metadata preserved");
+                Check.equal("ordered", remoteServer.getProtocol(), "protocol text preserved");
+                Check.equal(null, notification(leftEvents, "datachannel", "manual"), "external negotiation does not produce datachannel");
+                Check.isTrue(a.send(server, "한글"), "queued text over server channel");
+                Check.isTrue(b.send(client, new byte[] { 5, 2 }), "queued binary over client channel");
+                deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+                // DCEP 이후 들어오는 두 방향의 사용자 메시지를 기다린다.
+                while ((notification(leftEvents, "message", "클라이언트") == null || notification(rightEvents, "message", "서버") == null)
+                        && System.nanoTime() < deadline) {
+                    leftEvents.addAll(a.update(now()));
+                    rightEvents.addAll(b.update(now()));
+                    Thread.sleep(10);
+                }
+                Check.equal("한글", notification(rightEvents, "message", "서버").getPayload(), "peer received text message");
+                Check.isTrue(Arrays.equals(new byte[] { 5, 2 }, (byte[]) notification(leftEvents, "message", "클라이언트").getPayload()),
+                        "peer received binary message");
+                left.close();
+                leftEvents.addAll(a.update(now()));
+                Check.isTrue(server.isClosed() && remoteClient.isClosed(), "closing the route closes every channel");
+                Check.isTrue(notification(leftEvents, "close", "서버") != null, "route shutdown yields channel close event");
+            } finally {
+                right.close();
+            }
+        } finally {
+            left.close();
+        }
+    }
+
+    /** Finds a recorded event by event type and channel label. / 이벤트 유형과 채널 이름으로 기록한 통지를 찾는다.
+     * @param events recorded notifications / 기록한 통지 목록
+     * @param type expected event type / 기대하는 이벤트 유형
+     * @param label expected channel name / 기대하는 채널 이름
+     * @return first match or null / 첫 일치 또는 null */
+    private static Notification notification(List<Notification> events, String type, String label) {
+        // 대상 채널과 이벤트 유형이 모두 일치한 통지를 반환한다.
+        for (Notification event : events) {
+            if (type.equals(event.getType()) && label.equals(event.getChannel().getLabel())) {
+                return event;
+            }
+        }
+        return null;
     }
 
     /** Applies final offer and answer to both authenticating route owners. / 양쪽 인증 경로 소유자에 최종 제안과 응답을 적용한다.

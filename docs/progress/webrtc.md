@@ -278,3 +278,5 @@ Chromium 159.0.0.0의 캔버스에서 VP8 전용 영상 제안을 보내고 Java
 `DcepMessage`는 OPEN/ACK와 스트림 정책을 읽고 쓴다. 텍스트·바이너리 및 각 빈 메시지에 해당하는 PPID를 적용한다. Java 6의 UTF-8 디코더가 서로게이트 바이트열을 수락하는 사례는 재인코딩한 바이트를 대조해 차단했다. 멀티바이트 길이, 알 수 없는 유형, 유효 시간·재전송 횟수와 빈 메시지를 포함한 Java 6 집중 시험 32건이 통과했다. [RFC 8831 §6.6](https://www.rfc-editor.org/rfc/rfc8831#section-6.6), [RFC 8832 §5–6](https://www.rfc-editor.org/rfc/rfc8832#section-5)
 
 `RtcDataTransport`는 DTLS가 연결된 뒤에만 SCTP를 시작한다. SDP의 포트 5000·5002와 4,096바이트 메시지 한도를 적용한 Java 6 피어에서 같은 선택 UDP 소켓의 인증한 DTLS 응용 데이터로 문자열 및 4,096바이트 바이너리 조각을 양방향 교환했다. 4,097바이트를 거부했고 DTLS 종료가 양쪽 SCTP 상태에 반영됐다. 비디오 JAR 없이 SCTP 33건이 통과했다. DCEP 개설과 문서 API는 후속 항목에 있다. [RFC 8261 §4, §6.1](https://www.rfc-editor.org/rfc/rfc8261#section-4), [RFC 8841 §5–6](https://www.rfc-editor.org/rfc/rfc8841#section-5)
+
+`RtcDataChannels`는 선택 소켓의 SCTP 스트림에서 DCEP OPEN과 ACK를 처리한다. Java 6 피어가 양쪽에서 개설한 채널에 DTLS 서버 홀수·클라이언트 짝수 ID를 배정했고 외부 협상의 ID도 확인했다. 두 채널로 문자열·바이너리를 주고받고 경로 종료에서 닫힘 통지를 확인했다. 집중 시험은 34건 통과했다. 개별 닫힘과 부분 신뢰는 별도로 구현한다. [RFC 8832 §6](https://www.rfc-editor.org/rfc/rfc8832#section-6)

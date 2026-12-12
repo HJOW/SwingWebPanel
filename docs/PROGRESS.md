@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d3-b2-a 선택 경로의 DCEP 양방향 채널 (2026-12-12) ===
+현재 작업 번호: P55-03-d3-b2-a 완료.
+완료한 내용: 양쪽이 DCEP OPEN과 ACK를 교환하고 DTLS 역할에 맞는 스트림 ID를 배정한다. 외부 협상 채널은 명시 ID를 쓰며 경로 종료에서 관련 채널을 모두 비운다.
+변경 파일: RtcDataChannels, RtcDataTransport, RtcDataTransportTest, AGENTS.md 및 진행 문서.
+검증 결과: JDK 6u45 컴파일, TLS 모듈을 포함한 Java 6 집중 시험 34건 통과(build/p55-jre6/dcep-transport.log). 서로 다른 역할에서 개설한 채널로 문자열과 바이너리를 실제 UDP 경로에서 보냈다. sourcecheck 위반 0건.
+미해결 사항: 개별 스트림 리셋과 채널 버퍼, 부분 신뢰 및 문서 API.
+다음 작업 번호: P55-03-d3-b2-b 및 P55-03-d2-c.
+
 === P55-03-d3-b1 SCTP와 선택 DTLS 경로 연동 (2026-12-12) ===
 현재 작업 번호: P55-03-d3-b1 완료.
 완료한 내용: 협상한 데이터 섹션의 양쪽 SCTP 포트와 메시지 크기, DTLS 역할을 바인딩했다. 인증한 ICE·DTLS 경로에서만 SCTP를 시작하고 하위 경로 닫힘을 연결했다.

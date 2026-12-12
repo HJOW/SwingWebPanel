@@ -96,6 +96,12 @@ public final class RtcDataTransport {
         return association.send(stream, sequence, ppid, unordered, bytes);
     }
 
+    /** Returns the number of bidirectional stream IDs negotiated by SCTP. / SCTP가 협상한 양방향 스트림 ID 수를 반환한다.
+     * @return common stream count / 공통 스트림 수 */
+    synchronized int streamCount() {
+        return Math.min(association.getOutboundStreams(), association.getInboundStreams());
+    }
+
     /** Returns the SCTP setup and shutdown state. / SCTP 설정·종료 상태를 반환한다.
      * @return present association state / 현재 연관 상태 */
     public synchronized State getState() {
