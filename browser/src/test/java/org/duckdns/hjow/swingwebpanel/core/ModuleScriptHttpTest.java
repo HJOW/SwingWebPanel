@@ -25,6 +25,42 @@ public class ModuleScriptHttpTest {
     public ModuleScriptHttpTest() {
     }
 
+    /** Inherits the captured CSP and script metadata through successive module imports.
+     * 모듈 가져오기가 이어져도 확보한 CSP와 스크립트 메타데이터를 상속한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStaticImportsInheritThePreparedDocumentPolicy() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            server.routeFixed("/early", TestHttpServer.Response.ok("text/javascript",
+                    "import {value} from '/early-child';sessionStorage.earlyGraph=value;"));
+            server.routeFixed("/early-child", TestHttpServer.Response.ok("text/javascript", "export let value=2;"));
+            server.routeFixed("/late", TestHttpServer.Response.ok("text/javascript",
+                    "import {value} from '/middle';sessionStorage.lateGraph=value;"));
+            server.routeFixed("/middle", TestHttpServer.Response.ok("text/javascript",
+                    "import config from '/leaf.json' with {type:'json'};export let value=config.value;"));
+            server.routeFixed("/leaf.json", TestHttpServer.Response.ok("application/json", "{\"value\":3}"));
+            server.routeFixed("/inline-child", TestHttpServer.Response.ok("text/javascript", "export let value=4;"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><head>"
+                    + "<script type='module' src='/early'></script>"
+                    + "<meta http-equiv='content-security-policy' content=\"script-src 'nonce-Allow'\">"
+                    + "<script type='module' nonce='Allow' src='/late'></script>"
+                    + "<script type='module' nonce='Allow'>import {value} from '/inline-child';sessionStorage.inlineGraph=value;</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitValue(panel, "earlyGraph", "2");
+            awaitValue(panel, "lateGraph", "3");
+            awaitValue(panel, "inlineGraph", "4");
+            Check.equal(1, server.count("/early-child"), "the earlier graph uses its original document policy");
+            Check.equal(1, server.count("/middle"), "the external entry nonce applies to its first dependency");
+            Check.equal(1, server.count("/leaf.json"), "the same metadata reaches a transitive JSON dependency");
+            Check.equal(1, server.count("/inline-child"), "the inline element supplies its nonce to the dependency");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Uses module credentials captured before parser-deferred elements are edited.
      * 파서가 지연하는 모듈 요소를 편집하기 전에 확보한 자격 증명을 사용한다.
      * @throws Exception on failure / 실패 시 */

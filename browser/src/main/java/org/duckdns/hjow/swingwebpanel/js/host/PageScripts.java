@@ -394,6 +394,9 @@ public final class PageScripts {
      */
     private boolean moduleCredentials;
 
+    /** Options for static fetches while the current module graph is linked. / 현재 모듈 그래프를 연결할 때 정적 가져오기에 쓰는 설정. */
+    private ModuleFetchOptions staticModuleOptions;
+
     /**
      * The number of inline module scripts so far; each one is a module of its own with a key of its own.
      * <p>
@@ -633,7 +636,11 @@ public final class PageScripts {
                     return cached;
                 }
                 try {
-                    ScriptText result = ModuleSources.fetch(PageScripts.this.env.getScriptSource(), request, moduleCredentials);
+                    ScriptSource source = PageScripts.this.env.getScriptSource();
+                    // 정적 의존 가져오기는 같은 그래프의 준비 설정을 쓰고 무결성은 진입점에서만 적용한다.
+                    ScriptText result = staticModuleOptions != null && source instanceof ModuleScriptSource.WithFetchOptions
+                            ? ((ModuleScriptSource.WithFetchOptions) source).fetchModule(request, staticModuleOptions, "")
+                            : ModuleSources.fetch(source, request, moduleCredentials);
                     // 상대 가져오기가 가능한 JavaScript 모듈만 기준 URL을 기록한다.
                     if (!request.isJson()) {
                         moduleBases.put(key, result.getUrl());
@@ -2442,7 +2449,7 @@ public final class PageScripts {
                     moduleCredentials = options.getCredentials() == ModuleScriptSource.Credentials.INCLUDE;
                     ModuleGraph graph = null;
                     try {
-                        graph = realm.loadModule(name, code);
+                        graph = loadStaticModuleGraph(name, code, options);
                     } catch (JsException e) {
                         ok = false;
                         reportError(e);
@@ -2504,6 +2511,22 @@ public final class PageScripts {
             lock.unlock();
         }
         return ok;
+    }
+
+    /** Links a graph under its preparation settings without changing the settings of a later dynamic import.
+     * 뒤의 동적 import 설정을 바꾸지 않으면서 준비 설정으로 그래프를 연결한다.
+     * @param name entry key / 진입 키
+     * @param code entry source / 진입 원문
+     * @param options settings of the entry script / 진입 스크립트의 설정
+     * @return loaded graph / 불러온 그래프 */
+    private ModuleGraph loadStaticModuleGraph(String name, String code, ModuleFetchOptions options) {
+        ModuleFetchOptions previous = staticModuleOptions;
+        staticModuleOptions = options;
+        try {
+            return realm.loadModule(name, code);
+        } finally {
+            staticModuleOptions = previous;
+        }
     }
 
     /**
