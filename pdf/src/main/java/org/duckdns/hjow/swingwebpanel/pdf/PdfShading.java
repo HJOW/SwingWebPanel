@@ -134,10 +134,11 @@ final class PdfShading {
      * @param toPage map from shading target coordinates into the page / 음영 대상 좌표에서 쪽으로의 변환
      * @param opacity output opacity / 출력 불투명도
      * @param inPattern whether the shading background is available / 음영 배경을 적용할 패턴인지 여부
+     * @param shadeOpacity internal alpha before adding the shading over a pattern background / 패턴 배경에 음영을 올리기 전 내부 알파
      * @param offset source operator offset / 원본 연산자 오프셋
      * @throws IOException when a pixel evaluation fails or exhausts its budget / 화소 평가 실패 또는 예산 초과 시
      */
-    void paint(Graphics2D canvas, PdfContent content, AffineTransform toPage, float opacity, boolean inPattern, long offset)
+    void paint(Graphics2D canvas, PdfContent content, AffineTransform toPage, float opacity, boolean inPattern, float shadeOpacity, long offset)
             throws IOException {
         if (opacity == 0) {
             return;
@@ -151,8 +152,13 @@ final class PdfShading {
                 return;
             }
             Color backdrop = inPattern ? background : null;
+            AffineTransform pixelsToShading = null;
             if (box != null) {
-                target.clip(toPage.createTransformedShape(box));
+                if (backdrop == null) {
+                    target.clip(toPage.createTransformedShape(box));
+                } else {
+                    pixelsToShading = inverse(target.getTransform(), toPage);
+                }
             }
             Rectangle geometryBounds = null;
             if (extent != null && backdrop == null) {
@@ -178,7 +184,7 @@ final class PdfShading {
             int cost = (functions.work + colors.work()) * (antialias ? 4 : 1);
             content.chargeShading((long) bounds.width * bounds.height, cost, offset);
             target.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity));
-            raster(target, bounds, pixelsToGeometry, backdrop);
+            raster(target, bounds, pixelsToGeometry, pixelsToShading, backdrop, shadeOpacity);
         } finally {
             target.dispose();
         }
@@ -188,11 +194,14 @@ final class PdfShading {
      * @param target canvas using device coordinates / 장치 좌표를 쓰는 그리기 대상
      * @param bounds output pixel rectangle / 출력 화소 사각형
      * @param transform device to shading geometry transform / 장치에서 음영 영역으로의 변환
+     * @param clipTransform device to shading clip coordinates when a background is present / 배경이 있을 때 장치에서 음영 자르기 좌표로의 변환
      * @param backdrop optional background used outside the evaluated geometry / 평가 영역 바깥에 쓰는 선택 배경
+     * @param shadeOpacity internal shade opacity / 내부 음영 불투명도
      * @throws IOException on cancellation or failed pixel evaluation / 중단 또는 화소 평가 실패 시
      */
-    private void raster(Graphics2D target, Rectangle bounds, AffineTransform transform, Color backdrop) throws IOException {
-        Sample sample = new Sample(transform, backdrop);
+    private void raster(Graphics2D target, Rectangle bounds, AffineTransform transform, AffineTransform clipTransform, Color backdrop,
+            float shadeOpacity) throws IOException {
+        Sample sample = new Sample(transform, clipTransform, backdrop, shadeOpacity);
         BufferedImage image = new BufferedImage(TILE, TILE, BufferedImage.TYPE_INT_ARGB);
         int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
         try {
@@ -221,16 +230,27 @@ final class PdfShading {
         private final double[] single = new double[1];
         /** Device to geometry affine coefficients. / 장치부터 영역까지의 아핀 계수. */
         private final double[] transform = new double[6];
+        /** Device-to-BBox coefficients when the background remains outside the BBox. / BBox 바깥에도 배경을 칠할 때 장치 좌표에서 BBox로의 계수. */
+        private final double[] clipTransform;
         /** Paint value for uncovered samples. / 영역 밖 샘플에 적용할 값. */
         private final int backdrop;
+        /** Internal alpha of each painted sample. / 칠한 샘플의 내부 알파. */
+        private final int shadeAlpha;
 
         /** Captures the raster transform and background for this paint operation. / 현재 그리기의 래스터 변환과 배경을 보관한다.
          * @param fromPixels device to geometry transform / 장치부터 영역까지의 변환
+         * @param clipPixels device to BBox transform when needed / 필요할 때 장치부터 BBox까지의 변환
          * @param background optional background colour / 선택 배경 색
+         * @param shadeOpacity internal shade opacity / 내부 음영 불투명도
          */
-        Sample(AffineTransform fromPixels, Color background) {
+        Sample(AffineTransform fromPixels, AffineTransform clipPixels, Color background, float shadeOpacity) {
             fromPixels.getMatrix(transform);
+            clipTransform = clipPixels == null ? null : new double[6];
+            if (clipPixels != null) {
+                clipPixels.getMatrix(clipTransform);
+            }
             backdrop = background == null ? 0 : background.getRGB();
+            shadeAlpha = Math.round(shadeOpacity * 255);
         }
 
         /** Evaluates a rectangular subregion of the temporary image buffer. / 임시 이미지 버퍼의 사각형 하위 영역을 계산한다.
@@ -264,14 +284,14 @@ final class PdfShading {
             int b = color(x + .75, y + .25);
             int c = color(x + .25, y + .75);
             int d = color(x + .75, y + .75);
-            int coverage = (a >>> 31) + (b >>> 31) + (c >>> 31) + (d >>> 31);
+            int coverage = (a >>> 24) + (b >>> 24) + (c >>> 24) + (d >>> 24);
             if (coverage == 0) {
                 return 0;
             }
-            int red = ((a >>> 16 & 255) + (b >>> 16 & 255) + (c >>> 16 & 255) + (d >>> 16 & 255) + coverage / 2) / coverage;
-            int green = ((a >>> 8 & 255) + (b >>> 8 & 255) + (c >>> 8 & 255) + (d >>> 8 & 255) + coverage / 2) / coverage;
-            int blue = ((a & 255) + (b & 255) + (c & 255) + (d & 255) + coverage / 2) / coverage;
-            return ((coverage * 255 + 2) / 4) << 24 | red << 16 | green << 8 | blue;
+            int red = average(a, b, c, d, 16, coverage);
+            int green = average(a, b, c, d, 8, coverage);
+            int blue = average(a, b, c, d, 0, coverage);
+            return ((coverage + 2) / 4) << 24 | red << 16 | green << 8 | blue;
         }
 
         /** Converts a single device point into an opaque colour or no mark. / 장치의 한 점을 불투명 색 또는 표시 없음으로 바꾼다.
@@ -281,15 +301,77 @@ final class PdfShading {
          * @throws PdfException if colour evaluation fails / 색 평가에 실패했을 때
          */
         private int color(double x, double y) throws PdfException {
-            double a = transform[0] * x + transform[2] * y + transform[4];
-            double b = transform[1] * x + transform[3] * y + transform[5];
+            if (shadeAlpha == 0 || (clipTransform != null
+                    && !box.contains(mappedX(clipTransform, x, y), mappedY(clipTransform, x, y)))) {
+                return backdrop;
+            }
+            double a = mappedX(transform, x, y);
+            double b = mappedY(transform, x, y);
             if (!geometry.map(a, b, input)) {
                 return backdrop;
             }
             functions.evaluate(input, components, single);
             Color color = colors.rgb(components);
-            return color == null ? 0 : color.getRGB();
+            if (color == null) {
+                return backdrop;
+            }
+            int source = color.getRGB();
+            if (shadeAlpha == 255) {
+                return source;
+            }
+            if (backdrop == 0) {
+                return shadeAlpha << 24 | source & 0xFFFFFF;
+            }
+            int red = composite(source, backdrop, 16, shadeAlpha);
+            int green = composite(source, backdrop, 8, shadeAlpha);
+            int blue = composite(source, backdrop, 0, shadeAlpha);
+            return 0xFF000000 | red << 16 | green << 8 | blue;
         }
+    }
+
+    /** Averages one component from four samples weighted by coverage. / 네 샘플의 성분 하나를 포함 범위로 가중 평균한다.
+     * @param a first ARGB sample / 첫 ARGB 샘플
+     * @param b second ARGB sample / 둘째 ARGB 샘플
+     * @param c third ARGB sample / 셋째 ARGB 샘플
+     * @param d fourth ARGB sample / 넷째 ARGB 샘플
+     * @param shift component bit position / 성분 비트 위치
+     * @param weight total sample alpha / 전체 샘플 알파
+     * @return weighted component / 가중한 성분
+     */
+    private static int average(int a, int b, int c, int d, int shift, int weight) {
+        return ((a >>> shift & 255) * (a >>> 24) + (b >>> shift & 255) * (b >>> 24)
+                + (c >>> shift & 255) * (c >>> 24) + (d >>> shift & 255) * (d >>> 24) + weight / 2) / weight;
+    }
+
+    /** Applies one internal shading component over an opaque pattern background. / 불투명 패턴 배경 위에 내부 음영 성분 하나를 합성한다.
+     * @param source shade RGB sample / 음영 RGB 샘플
+     * @param backdrop background RGB sample / 배경 RGB 샘플
+     * @param shift component bit position / 성분 비트 위치
+     * @param alpha shade alpha from zero to 255 / 0~255의 음영 알파
+     * @return composited component / 합성한 성분
+     */
+    private static int composite(int source, int backdrop, int shift, int alpha) {
+        return ((source >>> shift & 255) * alpha + (backdrop >>> shift & 255) * (255 - alpha) + 127) / 255;
+    }
+
+    /** Maps the horizontal coordinate through affine coefficients. / 아핀 계수로 가로 좌표를 변환한다.
+     * @param matrix affine coefficients / 아핀 계수
+     * @param x horizontal device coordinate / 가로 장치 좌표
+     * @param y vertical device coordinate / 세로 장치 좌표
+     * @return transformed x coordinate / 변환한 x 좌표
+     */
+    private static double mappedX(double[] matrix, double x, double y) {
+        return matrix[0] * x + matrix[2] * y + matrix[4];
+    }
+
+    /** Maps the vertical coordinate through affine coefficients. / 아핀 계수로 세로 좌표를 변환한다.
+     * @param matrix affine coefficients / 아핀 계수
+     * @param x horizontal device coordinate / 가로 장치 좌표
+     * @param y vertical device coordinate / 세로 장치 좌표
+     * @return transformed y coordinate / 변환한 y 좌표
+     */
+    private static double mappedY(double[] matrix, double x, double y) {
+        return matrix[1] * x + matrix[3] * y + matrix[5];
     }
 
     /** Two-input geometry with a rectangular function domain. / 사각 함수 정의역을 가진 두 입력 영역. */

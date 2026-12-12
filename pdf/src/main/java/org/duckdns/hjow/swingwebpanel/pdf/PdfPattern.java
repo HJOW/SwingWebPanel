@@ -15,7 +15,7 @@ import java.io.IOException;
 import java.util.Map;
 
 /** A tiling pattern definition and its bounded placement in page coordinates. / 타일 패턴 정의와 제한한 쪽 좌표 배치. */
-final class PdfPattern {
+final class PdfPattern implements PdfPatternSource {
 
     /** Colour space whose values select a named pattern. / 이름 있는 패턴을 색 값으로 선택하는 색 공간. */
     static final class Space extends PdfColorSpace {
@@ -59,7 +59,7 @@ final class PdfPattern {
     /** Pattern bound to the initial state of its parent content stream. / 패턴을 상위 콘텐츠 스트림의 초기 상태에 연결한 값. */
     static final class Selection {
         /** Selected pattern resource. / 선택한 패턴 리소스. */
-        final PdfPattern pattern;
+        final PdfPatternSource pattern;
         /** Initial graphics state in which the pattern is anchored. / 패턴 원점을 정하는 초기 그래픽 상태. */
         final PdfGraphicsState initial;
         /** Colour applied through an uncoloured cell, possibly null for no mark. / 무색 셀을 통해 칠할 색 또는 표시하지 않으면 null. */
@@ -70,7 +70,7 @@ final class PdfPattern {
          * @param initial initial graphics state snapshot / 초기 그래픽 상태 사본
          * @param ink stencil colour, when present / 스텐실 색
          */
-        Selection(PdfPattern pattern, PdfGraphicsState initial, Color ink) {
+        Selection(PdfPatternSource pattern, PdfGraphicsState initial, Color ink) {
             this.pattern = pattern;
             this.initial = initial;
             this.ink = ink;
@@ -97,7 +97,7 @@ final class PdfPattern {
     /** Clipping rectangle for each cell in pattern space. / 패턴 공간의 셀별 자르기 사각형. */
     final Rectangle2D box;
     /** Whether colour comes from the caller instead of the cell. / 셀 대신 호출자가 색을 지정하는지 여부. */
-    final boolean uncoloured;
+    private final boolean uncoloured;
     /** Pattern transform relative to the parent stream's initial user space. / 상위 스트림의 초기 사용자 공간에 대한 패턴 변환. */
     private final AffineTransform matrix;
     /** Positive horizontal grid step. / 양의 가로 격자 간격. */
@@ -129,27 +129,31 @@ final class PdfPattern {
         this.uncoloured = uncoloured;
     }
 
-    /** Parses a named tiling pattern resource. / 이름으로 고른 타일 패턴 리소스를 읽는다.
+    /** Parses a named tiling or shading pattern resource. / 이름으로 고른 타일 또는 음영 패턴 리소스를 읽는다.
      * @param file open PDF document / 열린 PDF 문서
+     * @param colors current colour resource resolver / 현재 색 리소스 해석기
      * @param reference value from the Pattern resource dictionary / Pattern 리소스 사전의 값
      * @param offset caller source offset / 호출자 원본 오프셋
-     * @return validated tiling pattern / 검증한 타일 패턴
+     * @return validated tiling or shading pattern / 검증한 타일 또는 음영 패턴
      * @throws IOException if data is malformed or the pattern kind is unsupported / 데이터 오류 또는 패턴 종류 미지원 시
      */
-    static PdfPattern read(PdfFile file, PdfObject reference, long offset) throws IOException {
-        if (reference == null || reference.type != PdfObject.Type.REFERENCE) {
-            throw PdfLexer.error("Expected indirect PDF tiling pattern resource", offset);
-        }
-        PdfFile.Indirect stream = file.object(reference.reference());
-        if (stream == null) {
+    static PdfPatternSource read(PdfFile file, PdfColorSpace.Resolver colors, PdfObject reference, long offset) throws IOException {
+        if (PdfCatalog.missing(reference)) {
             throw PdfLexer.error("Missing PDF pattern resource", offset);
         }
-        Map<String, PdfObject> entries = PdfCatalog.dictionary(stream.value, "Pattern");
+        PdfFile.Indirect stream = reference.type == PdfObject.Type.REFERENCE ? file.object(reference.reference()) : null;
+        Map<String, PdfObject> entries = PdfCatalog.dictionary(stream == null ? reference : stream.value, "Pattern");
         long type = integer(file.resolve(entries.get("PatternType")), "PatternType", offset);
+        if (type == 2) {
+            if (stream != null && stream.streamOffset >= 0) {
+                throw PdfLexer.error("Expected a PDF shading pattern dictionary", offset);
+            }
+            return PdfShadingPattern.read(file, colors, entries, offset);
+        }
         if (type != 1) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF pattern type " + type);
         }
-        if (stream.streamOffset < 0) {
+        if (stream == null || stream.streamOffset < 0) {
             throw PdfLexer.error("Expected a PDF tiling pattern stream", offset);
         }
         long paint = integer(file.resolve(entries.get("PaintType")), "PaintType", offset);
@@ -164,7 +168,7 @@ final class PdfPattern {
             throw PdfLexer.error("Invalid PDF tiling pattern BBox", offset);
         }
         Rectangle2D bounds = new Rectangle2D.Double(Math.min(b[0], b[2]), Math.min(b[1], b[3]), width, height);
-        double[] m = PdfColorSpace.numbers(file, entries.get("Matrix"), "pattern Matrix", 6, IDENTITY);
+        AffineTransform matrix = matrix(file, entries);
         double xStep = Math.abs(PdfColorSpace.numeric(file.resolve(entries.get("XStep")), "pattern XStep"));
         double yStep = Math.abs(PdfColorSpace.numeric(file.resolve(entries.get("YStep")), "pattern YStep"));
         if (xStep == 0 || yStep == 0) {
@@ -172,18 +176,37 @@ final class PdfPattern {
         }
         PdfObject resources = file.resolve(entries.get("Resources"));
         PdfCatalog.dictionary(resources, "tiling pattern Resources");
-        return new PdfPattern(stream, resources, bounds, new AffineTransform(m), xStep, yStep, (int) tile, paint == 2);
+        return new PdfPattern(stream, resources, bounds, matrix, xStep, yStep, (int) tile, paint == 2);
+    }
+
+    /** Reads the matrix shared by tiling and shading pattern dictionaries. / 타일과 음영 패턴 사전의 공통 행렬을 읽는다.
+     * @param file open PDF / 열린 PDF
+     * @param entries pattern dictionary / 패턴 사전
+     * @return pattern-to-parent affine transform / 패턴에서 상위 공간으로의 아핀 변환
+     * @throws IOException on invalid matrix data / 행렬 데이터 오류 시
+     */
+    static AffineTransform matrix(PdfFile file, Map<String, PdfObject> entries) throws IOException {
+        return new AffineTransform(PdfColorSpace.numbers(file, entries.get("Matrix"), "pattern Matrix", 6, IDENTITY));
+    }
+
+    /** Reports whether the tile uses an externally supplied stencil colour. / 타일이 외부에서 제공한 스텐실 색을 쓰는지 알려 준다.
+     * @return true for a PaintType 2 tile / PaintType 2 타일이면 true
+     */
+    public boolean uncoloured() {
+        return uncoloured;
     }
 
     /** Maps the selected pattern onto the clipped portion of a page. / 선택한 패턴을 쪽의 자른 부분에 배치한다.
      * @param graphics invoking graphics interpreter / 호출한 그래픽 해석기
+     * @param content shared page work budget / 쪽 공용 작업 예산
      * @param target canvas clipped to the paint shape / 그리기 도형에 맞춰 자른 대상
      * @param selection selected pattern and anchor / 선택한 패턴과 원점
      * @param opacity current paint opacity / 현재 그리기 불투명도
      * @param offset caller source offset / 호출자 원본 오프셋
      * @throws IOException on invalid geometry, excessive repeats or content errors / 영역 오류·반복 초과·콘텐츠 오류 시
      */
-    void paint(PdfGraphics graphics, Graphics2D target, Selection selection, float opacity, long offset) throws IOException {
+    public void paint(PdfGraphics graphics, PdfContent content, Graphics2D target, Selection selection, float opacity, long offset)
+            throws IOException {
         if (uncoloured && selection.ink == null) {
             return;
         }
@@ -228,7 +251,7 @@ final class PdfPattern {
             for (long column = left; column <= right; column++) {
                 AffineTransform cell = new AffineTransform(placement);
                 cell.translate(column * horizontal, row * vertical);
-                graphics.paintPatternCell(target, selection, cell, opacity, false, offset);
+                graphics.paintPatternCell(target, this, selection, cell, opacity, false, offset);
             }
         }
     }
@@ -281,7 +304,7 @@ final class PdfPattern {
                 canvas.translate(-left, -top);
                 canvas.transform(pixels);
                 // 쪽 자르기는 반복한 결과에서 적용하므로 원본 셀 이미지에는 경계 상자만 남긴다.
-                graphics.paintPatternCell(canvas, selection, new AffineTransform(), 1, true, offset);
+                graphics.paintPatternCell(canvas, this, selection, new AffineTransform(), 1, true, offset);
             } finally {
                 canvas.dispose();
             }

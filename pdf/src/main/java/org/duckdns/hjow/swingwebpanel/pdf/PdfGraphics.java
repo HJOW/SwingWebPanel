@@ -372,7 +372,7 @@ final class PdfGraphics implements PdfContent.Operator {
             if (state.clip != null) {
                 drawing.clip(state.clip);
             }
-            shading.paint(drawing, content, state.transform, opacity * state.fillAlpha, false, offset);
+            shading.paint(drawing, content, state.transform, opacity * state.fillAlpha, false, 1, offset);
         } finally {
             drawing.dispose();
         }
@@ -795,7 +795,7 @@ final class PdfGraphics implements PdfContent.Operator {
                 target.clip(state.clip);
             }
             target.clip(shape);
-            selection.pattern.paint(this, target, selection, opacity * alpha, offset);
+            selection.pattern.paint(this, content, target, selection, opacity * alpha, offset);
         } finally {
             target.dispose();
         }
@@ -803,6 +803,7 @@ final class PdfGraphics implements PdfContent.Operator {
 
     /** Interprets one pattern cell with independent CTM, graphics state and resources. / 독립 CTM·그래픽 상태·리소스로 패턴 셀 하나를 해석한다.
      * @param target page-space canvas clipped to the painting geometry / 그리기 영역에 맞춰 자른 쪽 공간 대상
+     * @param pattern tiling pattern resource that owns this cell / 이 셀을 소유한 타일 패턴 리소스
      * @param selection pattern and its initial state / 패턴과 초기 상태
      * @param cell transform from cell space into initial page space / 셀 공간에서 초기 쪽 공간으로의 변환
      * @param alpha enclosing opacity / 상위 불투명도
@@ -810,15 +811,14 @@ final class PdfGraphics implements PdfContent.Operator {
      * @param offset caller source offset / 호출자 원본 오프셋
      * @throws IOException if the pattern content or geometry is invalid / 패턴 콘텐츠 또는 영역이 잘못되었을 때
      */
-    void paintPatternCell(Graphics2D target, PdfPattern.Selection selection, AffineTransform cell,
+    void paintPatternCell(Graphics2D target, PdfPattern pattern, PdfPattern.Selection selection, AffineTransform cell,
             float alpha, boolean texture, long offset) throws IOException {
-        PdfPattern pattern = selection.pattern;
-        PdfGraphics child = new PdfGraphics(this, target, pattern.resources, selection.initial, alpha, pattern.uncoloured);
+        PdfGraphics child = new PdfGraphics(this, target, pattern.resources, selection.initial, alpha, pattern.uncoloured());
         child.state.transform.setTransform(cell);
         if (texture) {
             child.state.clip = null;
         }
-        if (pattern.uncoloured) {
+        if (pattern.uncoloured()) {
             child.setColor(false, PdfDeviceColor.GRAY, selection.ink);
             child.setColor(true, PdfDeviceColor.GRAY, selection.ink);
         }
@@ -1101,9 +1101,9 @@ final class PdfGraphics implements PdfContent.Operator {
             throw PdfLexer.error("Expected a PDF Pattern resource name", offset);
         }
         String name = patternName.name();
-        PdfPattern pattern = PdfPattern.read(file, resource("Pattern", name), offset);
+        PdfPatternSource pattern = PdfPattern.read(file, colors, resource("Pattern", name), offset);
         PdfColorSpace base = ((PdfPattern.Space) space).base;
-        if (pattern.uncoloured != (base != null)) {
+        if (pattern.uncoloured() != (base != null)) {
             throw PdfLexer.error("PDF tiling PaintType does not match the Pattern colour space", offset);
         }
         Color ink = base == null ? null : base.rgb(numbers(operands.subList(0, space.components), space.components, offset));
