@@ -6,6 +6,8 @@ import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8BoolDecoder;
 final class Vp8MotionVector {
     /** Magnitude tree for values zero through seven. / 0부터 7까지의 크기를 나타내는 트리. */
     private static final int[] SHORT_MAGNITUDE = { 2, 8, 4, 6, 0, -1, -2, -3, 10, 12, -4, -5, -6, -7 };
+    /** Zero displacement. / 변위가 없는 벡터. */
+    static final Vp8MotionVector ZERO = new Vp8MotionVector(0, 0);
     /** Vertical displacement. / 세로 변위. */
     final int row;
     /** Horizontal displacement. / 가로 변위. */
@@ -17,6 +19,13 @@ final class Vp8MotionVector {
     Vp8MotionVector(int row, int column) {
         this.row = row;
         this.column = column;
+    }
+
+    /** Compares both displacements. / 두 변위가 각각 같은지 확인한다.
+     * @param other vector to compare / 비교할 벡터
+     * @return true if both components match / 두 성분이 같으면 true */
+    boolean matches(Vp8MotionVector other) {
+        return row == other.row && column == other.column;
     }
 
     /** Reads the row followed by the column with their separate contexts. / 각 문맥으로 세로 성분과 가로 성분을 차례로 읽는다.
