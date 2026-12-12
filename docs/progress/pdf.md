@@ -138,3 +138,7 @@ K가 양수이면 각 G3 혼합 행의 태그를 읽고 K가 음수이면 G4로 
 손상 행 허용은 `EndOfLine`이 참이고 K가 음수가 아닐 때만 적용한다. 손상 행 뒤의 EOL을 찾아 다음 해석 위치를 복원한다. 직전 정상 행을 복사하고 연속 손상이거나 첫 행이면 흰색을 사용한다. 복구 횟수는 `DamagedRowsBeforeError`와 이미지 높이로 제한한다. [ISO 32000-1 §7.4.6 Table 11](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=39)
 
 비압축 확장은 선행 0 개수로 흰색·검정 원본 화소 또는 압축 복귀 태그를 읽는다. T.6에서 비압축 부호 하나가 행 끝을 넘으면 남은 화소를 다음 행에 이어 쓴다. CCITT 인라인 이미지는 필터가 소비한 바이트 위치 뒤의 EI를 확인한다. 종료 위치 누락, 행 범위 초과 및 화소를 내보내지 않는 과다한 전환을 검증했다. [ITU-T T.4 표 5](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.4-200307-I%21%21PDF-E&lang=e&type=items#page=21) · [ITU-T T.6 표 4](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.6-198811-I%21%21PDF-E&lang=e&type=items#page=11)
+
+### JPEG 2000
+
+JPX의 기반 규격은 ITU-T T.800과 T.801의 2002-08 공통 규격이다. 두 문서는 2026-12-13 Java 25 `tools/webfetch`로 조회해 각각 1,979,107바이트와 2,531,360바이트를 확인했다. 상자는 일반·확장·컨테이너 끝까지의 길이를 그 부모 구간 안에서 해석한다. 원시 SOC 스트림과 JP2·JPX 호환 브랜드의 연속 코드스트림 한 개를 추출하고 JP2 머리부의 치수 및 개별 성분 깊이를 검증한다. OpenJPEG 2.5.4의 RGB와 16비트 회색 컨테이너에서 선언을 읽었다. 여러 코드스트림의 합성은 이 단계에서 아직 처리하지 않는다. [ITU-T T.800 Annex I](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=144) · [ITU-T T.801 Annex M](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.801-200208-S%21%21PDF-E&lang=e&type=items#page=156)
