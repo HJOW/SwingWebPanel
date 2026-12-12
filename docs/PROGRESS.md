@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-26-c1 현재 정책을 쓰는 스크립트·CSSOM (2026-12-12) ===
+현재 작업 번호: P35-26-c1 완료.
+완료한 내용: 인라인 스크립트·이벤트·JavaScript 및 CSSOM 문자열 호출에 활성 meta CSP를 적용한다. 파서와 동적 삽입, 제거 및 위반 이벤트를 검증했다.
+변경 파일: PageScripts, DomBridge, MetaCspIntegrationTest 및 문서.
+검증 결과: JDK/JRE 6u45의 최종 meta·인라인·보고·CSSOM·스크립트 회귀 38건 통과. Java 파일 3개 규칙 위반 0건. 첫 통합 실행에서 시험 기대값의 정렬 순서를 교정했다.
+미해결 사항: 하위 리소스의 제출 정책과 로컬 탐색 상속. 고정 f52154bf 전체 Maven 검증 진행 중.
+다음 작업 번호: P35-26-c2-a.
+
 === P35-26-b head 삽입에 따른 meta CSP 설치 (2026-12-12) ===
 현재 작업 번호: P35-26-b 완료.
 완료한 내용: DOM의 연결된 HTML head에서 meta를 삽입하면 관찰자에 통지하기 전에 정책을 추가한다. XHTML·비활성 문서·조각 삽입 및 설치한 정책의 수명을 검증했다.
@@ -4131,6 +4139,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-26-c1 실시간 meta CSP 판정
+
+- JDK 6으로 최종 집중 시험을 컴파일하고 브라우저 TestRunner에서 `MetaCspIntegrationTest`, `InlineCspIntegrationTest`, `CspReportingIntegrationTest`, `CssomDeclarationTest`, `ScriptLoadingTest` 38건을 실행했다. 초기 시험의 예상 이벤트 목록에서 style 속성과 CSSOM 평가의 사전 순서를 수정했다.
 
 ### 2026-12-12 · P35-26-b 연결된 head의 meta CSP
 

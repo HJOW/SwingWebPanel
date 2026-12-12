@@ -187,9 +187,6 @@ public final class PageScripts {
      */
     private final HostEnvironment env;
 
-    /** Enforced and reporting policies of the active document, or null. / 활성 문서의 강제·보고 전용 정책 또는 null. */
-    private final ContentSecurityPolicy contentSecurityPolicy;
-
     /** Violation event delivery for this document. / 문서의 정책 위반 이벤트 전달. */
     private final PageSecurityViolations securityViolations;
 
@@ -513,21 +510,22 @@ public final class PageScripts {
         }
         this.document = document;
         this.env = env;
-        this.contentSecurityPolicy = contentSecurityPolicy;
+        // 호출자가 초기 응답 정책을 제공했다면 문서에 먼저 보관한다.
+        if (contentSecurityPolicy != null && document.getContentSecurityPolicy() != contentSecurityPolicy) {
+            document.setContentSecurityPolicy(contentSecurityPolicy);
+        }
         this.realm = JsRealm.create(WindowProxy.forContext(env.getBrowsingContext()));
         this.securityViolations = new PageSecurityViolations(this);
-        // 문서에 정책이 있으면 해당 realm에서 스크립트가 공급한 문자열 컴파일을 검사한다.
-        if (contentSecurityPolicy != null) {
-            document.setStyleViolationListener(securityViolations);
-            this.realm.setStringCompilationPolicy(new JsRealm.StringCompilationPolicy() {
-                /** Checks the document policy before JavaScript string compilation. / JavaScript 문자열 컴파일 전 문서 정책을 검사한다.
-                 * @param source source to compile / 컴파일할 원문
-                 * @return true if the policy permits compilation / 정책이 컴파일을 허용하면 true */
-                public boolean permits(String source) {
-                    return PageScripts.this.contentSecurityPolicy.checkScriptEvaluation(source, securityViolations);
-                }
-            });
-        }
+        this.document.setStyleViolationListener(securityViolations);
+        this.realm.setStringCompilationPolicy(new JsRealm.StringCompilationPolicy() {
+            /** Checks the current document policy before JavaScript string compilation. / JavaScript 문자열 컴파일 전 현재 문서 정책을 검사한다.
+             * @param source source to compile / 컴파일할 원문
+             * @return true if the policy permits compilation / 정책이 컴파일을 허용하면 true */
+            public boolean permits(String source) {
+                ContentSecurityPolicy policy = PageScripts.this.document.getContentSecurityPolicy();
+                return policy == null || policy.checkScriptEvaluation(source, securityViolations);
+            }
+        });
         this.realm.enableHtmlJobCallbacks();
         SharedMemoryScope.bind(realm, env.getSharedMemoryCluster(), Origin.of(document.getOriginUrl()), env.isCrossOriginIsolated());
         realm.setAtomicsWaitAllowed(false);
@@ -536,7 +534,7 @@ public final class PageScripts {
         synchronized (BY_REALM) {
             BY_REALM.put(realm, new WeakReference<PageScripts>(this));
         }
-        this.bridge = new DomBridge(realm, contentSecurityPolicy, securityViolations.at(null));
+        this.bridge = new DomBridge(realm, document, securityViolations.at(null));
         this.window = new Window();
         String hostOrigin = env.getHostMessageOrigin();
         hostMessageWindow = hostOrigin == null ? null : new HostMessageWindow(this, hostOrigin);
@@ -1175,7 +1173,7 @@ public final class PageScripts {
      * @param element associated element, or null for delivery at the document / 연관 요소. 문서에 전달하려면 null
      * @return listener or null when no reporting policy or active page remains / 리스너. 정책이 없거나 문서가 폐기됐으면 null */
     public ContentSecurityPolicy.ViolationListener resourceViolationListener(Element element) {
-        return contentSecurityPolicy == null || disposed ? null : securityViolations.at(element);
+        return document.getContentSecurityPolicy() == null || disposed ? null : securityViolations.at(element);
     }
 
     /**
@@ -2338,7 +2336,8 @@ public final class PageScripts {
      * @param parserInserted true for parser execution / 파서 실행이면 true
      * @return true when the document allows the script / 문서가 스크립트를 허용하면 true */
     private boolean inlineScriptAllowed(Element script, String text, boolean parserInserted) {
-        return contentSecurityPolicy == null || contentSecurityPolicy.checkInline(ContentSecurityPolicy.InlineType.SCRIPT_ELEMENT,
+        ContentSecurityPolicy policy = document.getContentSecurityPolicy();
+        return policy == null || policy.checkInline(ContentSecurityPolicy.InlineType.SCRIPT_ELEMENT,
                 text, ParserNodeData.cspNonce(script), parserInserted, securityViolations.at(script));
     }
 
@@ -2913,8 +2912,9 @@ public final class PageScripts {
      * @return the function or null if the text does not compile / 함수. 컴파일되지 않으면 null
      */
     private JsObject compileHandler(Element element, String body) {
-        if (!scripting() || contentSecurityPolicy != null
-                && !contentSecurityPolicy.checkInline(ContentSecurityPolicy.InlineType.SCRIPT_ATTRIBUTE, body, null, false, securityViolations.at(element))) {
+        ContentSecurityPolicy policy = document.getContentSecurityPolicy();
+        if (!scripting() || policy != null
+                && !policy.checkInline(ContentSecurityPolicy.InlineType.SCRIPT_ATTRIBUTE, body, null, false, securityViolations.at(element))) {
             return null;
         }
         lock.lock();

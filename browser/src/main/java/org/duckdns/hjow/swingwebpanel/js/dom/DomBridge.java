@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -217,8 +218,8 @@ public final class DomBridge {
      */
     private final Set<HostObject> pinned = new HashSet<HostObject>();
 
-    /** The enforced policy of the realm's document. / realm 문서의 강제 콘텐츠 보안 정책. */
-    private final ContentSecurityPolicy contentSecurityPolicy;
+    /** The realm's document that provides the current policy. / 현재 정책을 제공하는 realm의 문서. */
+    private final Document document;
 
     /** Receives CSSOM string violations for this bridge's protected document. / 브리지의 보호 문서에 속한 CSSOM 문자열 위반을 받는다. */
     private final ContentSecurityPolicy.ViolationListener cssViolations;
@@ -234,16 +235,16 @@ public final class DomBridge {
         this(realm, null, null);
     }
 
-    /** Creates a realm bridge with the document's enforced policy. / 문서의 강제 정책과 함께 realm 브리지를 만든다.
+    /** Creates a realm bridge that uses the document's current policy. / 현재 문서 정책을 사용하는 realm 브리지를 만든다.
      * @param realm the page realm / 페이지 realm
-     * @param contentSecurityPolicy the document policy, or null / 문서 정책 또는 null
+     * @param document the policy's document, or null / 정책을 소유한 문서 또는 null
      * @param cssViolations the CSSOM violation listener, or null / CSSOM 위반 리스너 또는 null */
-    public DomBridge(JsRealm realm, ContentSecurityPolicy contentSecurityPolicy, ContentSecurityPolicy.ViolationListener cssViolations) {
+    public DomBridge(JsRealm realm, Document document, ContentSecurityPolicy.ViolationListener cssViolations) {
         if (realm == null) {
             throw new IllegalArgumentException("realm must not be null");
         }
         this.realm = realm;
-        this.contentSecurityPolicy = contentSecurityPolicy;
+        this.document = document;
         this.cssViolations = cssViolations;
     }
 
@@ -252,8 +253,9 @@ public final class DomBridge {
      * @return the permitted input / 허용된 원문
      * @throws JsException if the policy blocks the operation / 정책이 연산을 차단하는 경우 */
     public String requireCssString(String source) {
+        ContentSecurityPolicy policy = document == null ? null : document.getContentSecurityPolicy();
         // 개별 속성 값이 아닌 CSSOM 문자열 파싱에 문서 정책을 적용한다.
-        if (contentSecurityPolicy != null && !contentSecurityPolicy.checkStyleEvaluation(source, cssViolations)) {
+        if (policy != null && !policy.checkStyleEvaluation(source, cssViolations)) {
             throw domError(new DomException("SecurityError", (short) 18, "Refused to parse a CSS string under Content Security Policy"));
         }
         return source;
