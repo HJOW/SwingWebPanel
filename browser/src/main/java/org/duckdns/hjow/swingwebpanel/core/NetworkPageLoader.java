@@ -305,12 +305,18 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      *
      * @param req  the request / 요청
      * @param post the form data or null / 폼 데이터 또는 null
+     * @throws IOException if the request carries only history metadata / 이력용 메타데이터만 요청에 들어 있으면 발생
      */
-    private static void applyPost(ResourceRequest req, PostData post) {
-        if (post == null || !post.isResendable()) {
+    private static void applyPost(ResourceRequest req, PostData post) throws IOException {
+        if (post == null) {
             return;
         }
-        req.setMethod("POST").setBody(post.getBody(), post.getContentType());
+        byte[] body = post.getBody();
+        // 본문이 없는 이력 항목이 요청으로 전달되어도 GET으로 바꾸지 않는다.
+        if (body == null) {
+            throw new IOException("The form body is unavailable");
+        }
+        req.setMethod("POST").setBody(body, post.getContentType());
         if (post.getReferrer() != null) {
             req.setReferrer(post.getReferrer());
         }

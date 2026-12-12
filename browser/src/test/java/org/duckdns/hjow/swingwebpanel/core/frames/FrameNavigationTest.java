@@ -171,6 +171,28 @@ public class FrameNavigationTest {
         }
     }
 
+    /** Confirms that a frame sends a POST body larger than the history limit. / 프레임이 이력 보관 한도보다 큰 POST 본문을 보내는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testLargePostInAFrame() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        try {
+            server.routeFixed("/form.html", TestHttpServer.Response.html("<form action='/own' method='post'>"
+                    + "<input id=payload type=hidden name=data></form><script>"
+                    + "document.getElementById('payload').value='x'.repeat(4194304);document.forms[0].submit();</script>"));
+            server.routeFixed("/own", TestHttpServer.Response.html("<body style='margin:0;background:#0f0'></body>"));
+            serve(panel, server, "<!doctype html><head>" + RESET + "</head><iframe src='/form.html' width='60' height='30'></iframe>");
+            FrameTestSupport.awaitPixel(panel, 10, 10, 0x00FF00, "the upload response is rendered in the frame");
+            TestHttpServer.Request request = server.last("/own");
+            Check.equal("POST", request.method, "frame request method");
+            Check.equal(4194309, request.body.length, "length of data= followed by the large value");
+            Check.equal(server.url("/page"), panel.getPage(), "the top-level document stays");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /**
      * A form with <code>target="_top"</code> in a frame navigates the top-level document (a GET with the query).
      * <p>

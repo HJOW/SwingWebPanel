@@ -2,6 +2,8 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
@@ -10,6 +12,7 @@ import org.duckdns.hjow.swingwebpanel.dom.html.FileEntry;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormHost;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormSubmission;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlFormElement;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -85,6 +88,7 @@ public class FormNavigationIntegrationTest {
                 + "<form id=g action=\"/search\" method=get><input name=q value=\"한글 a&amp;b\"><input name=n value=\"1+1\"></form>"
                 + "<form id=p action=\"/order\" method=post><input name=item value=pen><input name=note value=\"한글\"></form>"
                 + "<form id=m action=\"/order\" method=post enctype=\"multipart/form-data\"><input name=a value=1></form>"
+                + "<form id=l action=\"/order\" method=post enctype=\"multipart/form-data\"><input id=file type=file name=file></form>"
                 + "<form id=r action=\"/redirect\" method=post><input name=x value=1></form>"
                 + "<form id=d action=\"/export\" method=post><input name=k value=v></form>"
                 + "<form id=f action=\"classpath://org/duckdns/hjow/swingwebpanel/testdata/hello.html\" method=post><input name=k value=v></form>"
@@ -398,6 +402,67 @@ public class FormNavigationIntegrationTest {
         p.refresh();
         await(p, server.url("/done"), "done");
         Check.equal(0, asked.size(), "a page that a redirect led to is refreshed without a question");
+    }
+
+    /** Confirms the initial multipart POST on both sides of the history retention limit. / 이력 보관 한도 양쪽에서 최초 multipart POST를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testMultipartAtAndAboveHistoryLimit() throws Exception {
+        SwingWebPanel p = panel();
+        int overhead = postFile(p, new byte[0], 1).body.length;
+        int limit = PostData.MAX_RETAINED_BYTES;
+        int[] sizes = {limit - overhead - 1, limit - overhead, limit - overhead + 1, 5 * 1024 * 1024};
+        // 4 MiB 직전·정확히 일치·직후의 본문과 재현용 5 MiB 파일을 각각 전송한다.
+        for (int i = 0; i < sizes.length; i++) {
+            byte[] bytes = new byte[sizes[i]];
+            Arrays.fill(bytes, (byte) (i + 1));
+            TestHttpServer.Request sent = postFile(p, bytes, i + 2);
+            Check.equal(overhead + bytes.length, sent.body.length, "full multipart length");
+            String contentType = sent.header("Content-Type");
+            Check.contains(contentType, "multipart/form-data; boundary=", "multipart content type");
+            String boundary = contentType.substring(contentType.indexOf("boundary=") + "boundary=".length());
+            String end = "\r\n--" + boundary + "--\r\n";
+            int start = overhead - end.length();
+            Check.contains(new String(sent.body, 0, start, "ISO-8859-1"), "filename=\"payload.bin\"", "uploaded filename");
+            Check.equal(end, new String(sent.body, start + bytes.length, end.length(), "ISO-8859-1"), "closing boundary");
+            Check.isTrue(Arrays.equals(bytes, Arrays.copyOfRange(sent.body, start, start + bytes.length)), "exact file bytes");
+            PostData stored = sessionOf(p).getSnapshot().getPost();
+            Check.equal(Boolean.valueOf(sent.body.length <= limit), Boolean.valueOf(stored.isResendable()), "history limit");
+            Check.equal(sent.body.length <= limit ? sent.body.length : 0, stored.getBody() == null ? 0 : stored.getBody().length,
+                    "history contains only retained bytes");
+        }
+        p.back();
+        await(p, server.url("/form"), "id=g");
+        p.forward();
+        await(p, server.url("/order"), "order 5 POST");
+        p.refresh(true);
+        Check.contains(p.getStatusText(), "too large to keep", "refresh reports that the large body cannot be resent");
+        Check.equal(5, server.count("/order"), "history and refresh did not send the form again");
+        Check.equal(0, asked.size(), "oversized submission has no resubmit prompt");
+    }
+
+    /** Submits selected bytes as a file through the live form. / 실제 폼으로 선택한 바이트를 파일로 제출한다.
+     * @param p receiving panel / 받는 패널
+     * @param bytes selected file bytes / 선택한 파일 바이트
+     * @param order the response sequence / 응답 순번
+     * @return the HTTP request / HTTP 요청
+     * @throws Exception if the upload fails / 업로드에 실패하면 발생 */
+    private TestHttpServer.Request postFile(SwingWebPanel p, byte[] bytes, int order) throws Exception {
+        openForms(p);
+        final BrowserSession session = sessionOf(p);
+        final FileEntry file = new FileEntry("payload.bin", "application/octet-stream", 0, bytes);
+        Check.isTrue(session.submitDocumentTask(new Runnable() {
+            /** Selects the file and submits the form. / 파일을 선택하고 폼을 제출한다. */
+            public void run() {
+                HtmlPageDocument page = (HtmlPageDocument) session.getSnapshot().getDocument();
+                HtmlInputElement input = (HtmlInputElement) page.getDocument().getElementById("file");
+                input.setSelectedFiles(Collections.singletonList(file));
+                input.getForm().submit();
+            }
+        }), "file submission was queued");
+        await(p, server.url("/order"), "order " + order);
+        TestHttpServer.Request sent = server.last("/order");
+        Check.equal("POST", sent.method, "initial request method");
+        return sent;
     }
 
     /**

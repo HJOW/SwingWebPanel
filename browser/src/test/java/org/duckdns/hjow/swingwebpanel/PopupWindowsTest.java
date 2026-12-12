@@ -658,6 +658,27 @@ public class PopupWindowsTest {
         awaitTitle(host, "echo:POST:k=v", "a host that opens no windows gets the old behavior for the form as well");
     }
 
+    /** Confirms that an accepted new window sends a POST body larger than the history limit. / 수락된 새 창이 이력 한도보다 큰 POST 본문을 보내는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testLargePostInANewWindow() throws Exception {
+        server.routeFixed("/echo", TestHttpServer.Response.html("<!doctype html><title>uploaded</title>"));
+        server.routeFixed("/p", TestHttpServer.Response.html("<!doctype html><title>start</title>" + rows(
+                "<form class=row method=post action='/echo' target='_blank'><input type=hidden name=data id=payload>"
+                + "<input type=submit value=send></form>")
+                + "<script>document.getElementById('payload').value='x'.repeat(4194304);</script>"));
+        server.start();
+        host.takeLinks = true;
+        host.setPage(server.url("/p"));
+        awaitTitle(host, "start", "the page is loaded");
+        click(host, 0, MouseEvent.BUTTON1, 0);
+        awaitSize(host.offered, 1, "the form is offered");
+        awaitTitle(host.offered.get(0).getPanel(), "uploaded", "the upload response opened in the new window");
+        TestHttpServer.Request request = server.last("/echo");
+        Check.equal("POST", request.method, "new window request method");
+        Check.equal(4194309, request.body.length, "length of data= followed by the large value");
+        Check.equal("start", host.getTitle(), "the page of the form stays where it is");
+    }
+
     /**
      * C-POPUP-6: the user chooses where a link opens: Ctrl+click and a click of the middle button ask for a new tab, Shift+click for a
      * new window. A host that takes the request opens the address itself and the page stays; otherwise a click with a modifier is an

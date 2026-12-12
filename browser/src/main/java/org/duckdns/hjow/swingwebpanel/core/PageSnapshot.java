@@ -376,7 +376,8 @@ public final class PageSnapshot {
      * @return the copy / 복사본
      */
     public PageSnapshot withPost(PostData data) {
-        return carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode, document, documentId, encoding, data,
+        PostData retained = data == null ? null : data.forHistory();
+        return carry(new PageSnapshot(url, content, mimeType, baseUrl, kind, title, statusCode, document, documentId, encoding, retained,
                 crossOriginPolicy, httpRefresh, httpDefaultStyle, httpPreloads, contentSecurityPolicy));
     }
 

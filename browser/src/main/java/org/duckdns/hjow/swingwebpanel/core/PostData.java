@@ -1,14 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 /**
- * The request body of a form submission that made a page (<code>POST</code>), kept with the page so that the page can be shown again
- * without sending the form a second time (history moves use the stored source) and sent again only after the user agreed (refresh).
- * A body larger than {@link #MAX_RETAINED_BYTES} is not kept; such a page can be shown again from its stored source but never be sent
- * again. Instances are immutable.
+ * Form submission data for an outgoing POST or an already loaded page. The outgoing request carries the entire body.
+ * The page's history copy drops bodies larger than {@link #MAX_RETAINED_BYTES}. Instances are immutable.
  * <p>
- * 페이지를 만든 폼 제출(<code>POST</code>)의 요청 본문. 페이지와 함께 보관하여, 폼을 다시 보내지 않고 페이지를 다시 보여 주고(이력 이동은 저장한 원문을
- * 쓴다) 사용자가 동의한 뒤에만 다시 보낼 수 있게 한다(새로고침). {@link #MAX_RETAINED_BYTES} 보다 큰 본문은 보관하지 않으며, 그런 페이지는 저장한
- * 원문으로 다시 보여 줄 수는 있어도 다시 보낼 수는 없다. 인스턴스는 불변이다.
+ * 전송할 POST 또는 응답을 받은 페이지의 폼 제출 정보. 전송하는 요청에는 본문 전체를 담는다.
+ * 페이지 이력의 복사본에는 {@link #MAX_RETAINED_BYTES}보다 큰 본문을 저장하지 않는다. 인스턴스는 불변이다.
  */
 public final class PostData {
 
@@ -43,9 +40,9 @@ public final class PostData {
     private final String referrer;
 
     /**
-     * Creates the data of a submission; a body over {@link #MAX_RETAINED_BYTES} is not kept.
+     * Creates the data of an outgoing submission, including its complete body.
      * <p>
-     * 제출의 데이터를 만든다. {@link #MAX_RETAINED_BYTES} 보다 큰 본문은 보관하지 않는다.
+     * 본문 전체를 포함하는 전송용 제출 데이터를 만든다.
      *
      * @param contentType the media type of the body / 본문의 미디어 타입
      * @param body        the body, not null / 본문(null 불가)
@@ -57,8 +54,22 @@ public final class PostData {
             throw new IllegalArgumentException("body must not be null");
         }
         this.contentType = contentType == null ? "application/x-www-form-urlencoded" : contentType;
-        this.body = body.length > MAX_RETAINED_BYTES ? null : body.clone();
+        this.body = body.clone();
         this.referrer = referrer;
+    }
+
+    /** Copies only the metadata of a submission to keep with the page. / 페이지와 함께 보관할 제출 메타데이터만 복사한다.
+     * @param original the outgoing submission / 전송용 제출 데이터 */
+    private PostData(PostData original) {
+        this.contentType = original.contentType;
+        this.body = null;
+        this.referrer = original.referrer;
+    }
+
+    /** Returns the representation a displayed page may keep. / 표시한 페이지가 보관할 제출 정보를 반환한다.
+     * @return submission data without an oversized body / 보관 한도를 적용한 제출 정보 */
+    PostData forHistory() {
+        return body != null && body.length > MAX_RETAINED_BYTES ? new PostData(this) : this;
     }
 
     /**
@@ -84,14 +95,14 @@ public final class PostData {
     }
 
     /**
-     * Tells whether the form can be sent again, that is whether the body was kept.
+     * Tells whether the form can be sent again under the history retention policy.
      * <p>
-     * 폼을 다시 보낼 수 있는지, 곧 본문을 보관했는지 알려 준다.
+     * 이력 보관 정책에 따라 폼을 다시 보낼 수 있는지 알려 준다.
      *
      * @return true if the body was kept / 본문을 보관했으면 true
      */
     public boolean isResendable() {
-        return body != null;
+        return body != null && body.length <= MAX_RETAINED_BYTES;
     }
 
     /**
