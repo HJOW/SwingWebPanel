@@ -13,7 +13,7 @@ final class SctpStateCookie {
     /** Identifies this private cookie format. / 내부 쿠키 형식을 식별하는 값. */
     private static final int FORMAT = 0x53575031;
     /** Bytes of signed responder state. / 서명하는 응답자 상태의 바이트 수. */
-    private static final int BODY_LENGTH = 40;
+    private static final int BODY_LENGTH = 44;
     /** Width of the full HMAC-SHA256 result. / 전체 HMAC-SHA256 결과 크기. */
     private static final int MAC_LENGTH = 32;
     /** Cookie lifetime measured on the issuing path's clock. / 발급 경로에서 사용하는 쿠키 유효 기간. */
@@ -49,6 +49,7 @@ final class SctpStateCookie {
         wire.putShort((short) localPort).putShort((short) peerPort);
         wire.putInt((int) localTag).putInt((int) peerInit.tag).putInt((int) localTsn).putInt((int) peerInit.initialTsn);
         wire.putInt((int) peerInit.receiveCredit).putShort((short) outbound).putShort((short) inbound);
+        wire.putInt(peerInit.supports(SctpReconfig.TYPE) ? 1 : 0);
         byte[] signed = wire.array();
         wire.put(authenticate(signed));
         return signed;
@@ -90,7 +91,7 @@ final class SctpStateCookie {
         long peerCredit = fields.getInt() & 0xffffffffL;
         int outbound = fields.getShort() & 0xffff;
         int inbound = fields.getShort() & 0xffff;
-        return new Binding(localTag, peerTag, localTsn, peerTsn, peerCredit, outbound, inbound, age);
+        return new Binding(localTag, peerTag, localTsn, peerTsn, peerCredit, outbound, inbound, fields.getInt() != 0, age);
     }
 
     /** Calculates the authentication code over the format and fixed state. / 형식과 고정 상태의 인증 코드를 계산한다.
@@ -123,6 +124,8 @@ final class SctpStateCookie {
         final int outbound;
         /** Negotiated incoming stream count. / 협상한 수신 스트림 수. */
         final int inbound;
+        /** Whether the peer advertised stream reconfiguration. / 상대가 스트림 재구성을 알렸는지 여부. */
+        final boolean peerReconfig;
         /** Monotonic age in milliseconds. / 단조 시계의 경과 시간(밀리초). */
         private final long age;
 
@@ -134,8 +137,10 @@ final class SctpStateCookie {
          * @param peerCredit initial peer receive window / 상대의 초기 수신 윈도
          * @param outbound negotiated outbound streams / 협상한 송신 스트림 수
          * @param inbound negotiated inbound streams / 협상한 수신 스트림 수
+         * @param peerReconfig peer support for RE-CONFIG / 상대의 RE-CONFIG 지원 여부
          * @param age monotonic age in milliseconds / 단조 시계의 경과 시간(밀리초) */
-        Binding(long localTag, long peerTag, long localTsn, long peerTsn, long peerCredit, int outbound, int inbound, long age) {
+        Binding(long localTag, long peerTag, long localTsn, long peerTsn, long peerCredit, int outbound, int inbound,
+                boolean peerReconfig, long age) {
             this.localTag = localTag;
             this.peerTag = peerTag;
             this.localTsn = localTsn;
@@ -143,6 +148,7 @@ final class SctpStateCookie {
             this.peerCredit = peerCredit;
             this.outbound = outbound;
             this.inbound = inbound;
+            this.peerReconfig = peerReconfig;
             this.age = age;
         }
 

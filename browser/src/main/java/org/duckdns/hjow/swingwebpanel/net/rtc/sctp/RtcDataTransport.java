@@ -8,6 +8,7 @@ import java.util.List;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpAssociation.State;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpReceiver.Message;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpStreamResets.Result;
 
 /** Runs a negotiated SCTP association over the selected ICE and DTLS path. / 선택 ICE·DTLS 경로에서 협상한 SCTP 연관을 실행한다. */
 public final class RtcDataTransport {
@@ -100,6 +101,26 @@ public final class RtcDataTransport {
      * @return common stream count / 공통 스트림 수 */
     synchronized int streamCount() {
         return Math.min(association.getOutboundStreams(), association.getInboundStreams());
+    }
+
+    /** Requests outgoing stream reset over the selected path. / 선택한 경로에서 송신 스트림 재설정을 요청한다.
+     * @param stream outgoing stream to reset / 재설정할 송신 스트림
+     * @return true if accepted / 수락하면 true */
+    synchronized boolean resetStream(int stream) {
+        return association.resetStream(stream);
+    }
+
+    /** Returns and clears incoming and outgoing reset results. / 수신 및 송신 재설정 결과를 반환하고 소비한다.
+     * @return completed reset results / 완료한 재설정 결과 */
+    synchronized List<Result> drainResets() {
+        return association.drainResets();
+    }
+
+    /** Counts queued application bytes on an outgoing stream. / 송신 스트림에서 대기 중인 응용 바이트를 센다.
+     * @param stream outgoing stream identifier / 송신 스트림 식별자
+     * @return bytes waiting for their first send / 최초 송신을 기다리는 바이트 수 */
+    synchronized int pendingUserBytes(int stream) {
+        return association.pendingUserBytes(stream);
     }
 
     /** Returns the SCTP setup and shutdown state. / SCTP 설정·종료 상태를 반환한다.

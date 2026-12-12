@@ -208,6 +208,26 @@ final class SctpSender {
         return buffered;
     }
 
+    /** Returns the most recent assigned TSN, including queued DATA. / 대기 DATA까지 포함해 가장 최근 할당한 TSN을 반환한다.
+     * @return last assigned TSN / 마지막 할당 TSN */
+    long getLastAssignedTsn() {
+        return (nextTsn - 1) & MASK;
+    }
+
+    /** Counts application bytes that have not yet been sent on a stream. / 스트림에서 아직 보내지 않은 응용 데이터 바이트를 센다.
+     * @param stream outgoing stream number / 송신 스트림 번호
+     * @return queued user bytes / 대기 사용자 바이트 수 */
+    int pendingUserBytes(int stream) {
+        int bytes = 0;
+        // DCEP 제어와 빈 사용자 메시지의 내부 표식은 응용 바이트 집계에서 제외한다.
+        for (SctpData data : pending) {
+            if (data.stream == stream && (data.protocol == DcepMessage.PPID_TEXT || data.protocol == DcepMessage.PPID_BINARY)) {
+                bytes += data.payloadSize();
+            }
+        }
+        return bytes;
+    }
+
     /** Returns whether the peer exhausted its retry budget. / 상대가 재시도 한도를 모두 소진했는지 반환한다.
      * @return true after retry exhaustion / 재시도 소진 시 true */
     boolean isFailed() {

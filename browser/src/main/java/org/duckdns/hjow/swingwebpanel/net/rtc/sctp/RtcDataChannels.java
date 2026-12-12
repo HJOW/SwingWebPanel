@@ -10,11 +10,14 @@ import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.DcepMessage.Payload;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpAssociation.State;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpReceiver.Message;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpStreamResets.Result;
 
 /** Manages DCEP channels over one negotiated SCTP association on its owning task queue. / 소유 작업 큐에서 협상한 SCTP 연관 하나의 DCEP 채널을 관리한다. */
 public final class RtcDataChannels {
     /** DCEP normal scheduling priority. / DCEP 일반 스케줄링 우선순위. */
     private static final int NORMAL_PRIORITY = 256;
+    /** Number of possible stream IDs for data channels. / 데이터 채널이 사용할 수 있는 스트림 ID 수. */
+    private static final int MAX_CHANNELS = 65535;
 
     /** Negotiated SCTP data transport. / 협상한 SCTP 데이터 전송. */
     private final RtcDataTransport transport;
@@ -22,6 +25,8 @@ public final class RtcDataChannels {
     private final Map<Integer, Channel> active = new HashMap<Integer, Channel>();
     /** Local requests waiting to allocate a stream or send OPEN. / 스트림 할당이나 OPEN 송신을 기다리는 로컬 요청. */
     private final List<Channel> pending = new ArrayList<Channel>();
+    /** Notifications queued by a local close before the next processing turn. / 다음 처리 작업 전에 로컬 종료가 예약한 통지. */
+    private final List<Notification> localEvents = new ArrayList<Notification>();
 
     /** Wraps the selected data route. / 선택한 데이터 경로를 감싼다.
      * @param transport negotiated SCTP route / 협상한 SCTP 경로 */
@@ -37,11 +42,14 @@ public final class RtcDataChannels {
      * @param id explicit stream ID, or minus one for automatic assignment / 지정 스트림 ID, 자동 할당이면 -1
      * @return local channel, which opens asynchronously / 비동기로 열리는 로컬 채널 */
     public Channel open(String label, String protocol, boolean ordered, boolean negotiated, int id) {
-        if (id < -1 || id >= 65535 || (negotiated && id < 0) || lookup(id) != null) {
+        if (id < -1 || id >= MAX_CHANNELS || (negotiated && id < 0) || lookup(id) != null) {
             throw new IllegalArgumentException("Invalid or already used SCTP data channel ID");
         }
         if (terminal()) {
             throw new IllegalStateException("SCTP transport is closed");
+        }
+        if (active.size() + pending.size() >= MAX_CHANNELS) {
+            throw new IllegalStateException("SCTP data channel identifiers exhausted");
         }
         DcepMessage metadata = new DcepMessage(label, protocol, NORMAL_PRIORITY, DcepMessage.RELIABLE, 0, ordered);
         byte[] opening = metadata.encodeOpen();
@@ -69,12 +77,36 @@ public final class RtcDataChannels {
         return userSend(channel, DcepMessage.binary(bytes));
     }
 
+    /** Starts resetting a channel's SCTP streams. / 채널이 사용하는 SCTP 스트림을 재설정하기 시작한다.
+     * @param channel channel owned by this transport / 이 전송이 소유한 채널 */
+    public void close(Channel channel) {
+        if (channel.isClosing() || channel.isClosed()) {
+            return;
+        }
+        if (pending.remove(channel)) {
+            beginClosing(channel, localEvents);
+            finish(channel, localEvents);
+        } else if (active.get(Integer.valueOf(channel.id)) == channel) {
+            startReset(channel, localEvents);
+        }
+    }
+
+    /** Returns application bytes waiting for SCTP transmission on a channel. / 채널에서 SCTP 송신을 기다리는 응용 바이트를 반환한다.
+     * @param channel data channel / 데이터 채널
+     * @return count of queued user bytes / 대기 사용자 바이트 수 */
+    public int bufferedAmount(Channel channel) {
+        return active.get(Integer.valueOf(channel.id)) == channel && !channel.isClosed()
+                ? transport.pendingUserBytes(channel.id) : 0;
+    }
+
     /** Processes DCEP operations and returns channel notifications in dispatch order. / DCEP 동작을 처리하고 전달 순서대로 채널 통지를 반환한다.
      * @param now monotonic SCTP time in milliseconds / 밀리초 단위 SCTP 단조 시각
      * @return events for the document's task queue / 문서 작업 큐에 전달할 이벤트
      * @throws IOException if the selected transport fails / 선택 전송 경로가 실패한 경우 */
     public List<Notification> update(long now) throws IOException {
         List<Notification> events = new ArrayList<Notification>();
+        events.addAll(localEvents);
+        localEvents.clear();
         List<Message> messages = transport.pump(now);
         if (terminal()) {
             closeAll(events);
@@ -96,6 +128,23 @@ public final class RtcDataChannels {
                 receiveControl(message, events);
             } else {
                 receiveUser(message, events);
+            }
+        }
+        // 재설정 전에 실제로 수신된 데이터를 모두 게시한 뒤 채널 닫힘을 반영한다.
+        for (Result reset : transport.drainResets()) {
+            if (reset.streams.length == 0) {
+                // 전체 스트림 재설정에서 개별 채널이 맵에서 제거될 수 있어 복사본을 순회한다.
+                for (Channel channel : new ArrayList<Channel>(active.values())) {
+                    applyReset(channel, reset, events);
+                }
+            } else {
+                // 명시적으로 재설정된 스트림의 채널만 처리한다.
+                for (int stream : reset.streams) {
+                    Channel channel = active.get(Integer.valueOf(stream));
+                    if (channel != null) {
+                        applyReset(channel, reset, events);
+                    }
+                }
             }
         }
         return events;
@@ -175,12 +224,12 @@ public final class RtcDataChannels {
         Channel existing = active.get(Integer.valueOf(message.stream));
         if (message.unordered) {
             if (existing != null) {
-                fail(existing, events);
+                startReset(existing, events);
             }
             return;
         }
         if (DcepMessage.isAck(message.bytes)) {
-            if (existing != null && !existing.negotiated && !existing.isClosed() && !existing.isOpen()) {
+            if (existing != null && !existing.negotiated && !existing.isClosed() && !existing.isClosing() && !existing.isOpen()) {
                 markOpen(existing, events);
             }
             return;
@@ -211,7 +260,7 @@ public final class RtcDataChannels {
      * @param events channel notifications / 채널 통지 */
     private void receiveUser(Message message, List<Notification> events) {
         Channel channel = active.get(Integer.valueOf(message.stream));
-        if (channel == null || channel.isClosed()) {
+        if (channel == null || channel.isClosed() || channel.isClosing()) {
             return;
         }
         try {
@@ -221,7 +270,8 @@ public final class RtcDataChannels {
             }
             events.add(new Notification("message", channel, payload));
         } catch (IllegalArgumentException invalid) {
-            fail(channel, events);
+            events.add(new Notification("error", channel, null));
+            startReset(channel, events);
         }
     }
 
@@ -259,6 +309,51 @@ public final class RtcDataChannels {
         events.add(new Notification("open", channel, null));
     }
 
+    /** Applies one directional reset to a WebRTC channel. / 한 방향 재설정 결과를 WebRTC 채널에 반영한다.
+     * @param channel affected channel / 영향받은 채널
+     * @param reset incoming or outgoing reset result / 수신 또는 송신 재설정 결과
+     * @param events output event list / 출력 이벤트 목록 */
+    private void applyReset(Channel channel, Result reset, List<Notification> events) {
+        if (channel.isClosed()) {
+            return;
+        }
+        if (!reset.success) {
+            fail(channel, events);
+            return;
+        }
+        if (reset.incoming) {
+            channel.incomingReset = true;
+            startReset(channel, events);
+        } else {
+            channel.outgoingReset = true;
+        }
+        if (channel.incomingReset && channel.outgoingReset) {
+            active.remove(Integer.valueOf(channel.id));
+            finish(channel, events);
+        }
+    }
+
+    /** Requests an outgoing reset once and publishes the closing transition. / 송신 재설정을 한 번 요청하고 닫히는 상태를 게시한다.
+     * @param channel closing channel / 닫는 채널
+     * @param events output event list / 출력 이벤트 목록 */
+    private void startReset(Channel channel, List<Notification> events) {
+        if (!channel.isClosing() && !channel.isClosed()) {
+            beginClosing(channel, events);
+            if (!transport.resetStream(channel.id)) {
+                fail(channel, events);
+            }
+        }
+    }
+
+    /** Moves a channel out of the state that accepts user sends. / 사용자 송신을 허용하는 상태에서 채널을 벗어나게 한다.
+     * @param channel closing channel / 닫는 채널
+     * @param events output event list / 출력 이벤트 목록 */
+    private static void beginClosing(Channel channel, List<Notification> events) {
+        channel.closing = true;
+        channel.open = false;
+        events.add(new Notification("closing", channel, null));
+    }
+
     /** Publishes a channel error and terminal close. / 채널 오류와 최종 닫힘을 게시한다.
      * @param channel failed channel / 실패한 채널
      * @param events output event list / 출력 이벤트 목록 */
@@ -276,6 +371,7 @@ public final class RtcDataChannels {
         if (!channel.closed) {
             channel.closed = true;
             channel.open = false;
+            channel.closing = false;
             channel.opening = null;
             events.add(new Notification("close", channel, null));
         }
@@ -310,8 +406,14 @@ public final class RtcDataChannels {
         private byte[] opening;
         /** Whether user data can be sent. / 사용자 데이터를 송신할 수 있는지 여부. */
         private boolean open;
+        /** Whether both direction resets are being negotiated. / 양쪽 방향의 재설정을 협상 중인지 여부. */
+        private boolean closing;
         /** Whether the channel ended permanently. / 채널이 영구히 종료됐는지 여부. */
         private boolean closed;
+        /** Whether the peer reset this channel's incoming stream. / 상대가 이 채널의 수신 스트림을 재설정했는지 여부. */
+        private boolean incomingReset;
+        /** Whether the peer confirmed this channel's outgoing reset. / 상대가 이 채널의 송신 재설정을 확인했는지 여부. */
+        private boolean outgoingReset;
 
         /** Creates a channel with private metadata and initial state. / 개별 메타데이터와 초기 상태로 채널을 만든다.
          * @param metadata decoded or assigned DCEP metadata / 해석하거나 지정한 DCEP 메타데이터
@@ -359,6 +461,12 @@ public final class RtcDataChannels {
          * @return true while open / 열려 있으면 true */
         public boolean isOpen() {
             return open;
+        }
+
+        /** Returns whether data channel shutdown is in progress. / 데이터 채널 종료가 진행 중인지 반환한다.
+         * @return true while closing / 닫는 중이면 true */
+        public boolean isClosing() {
+            return closing;
         }
 
         /** Returns whether the channel permanently ended. / 채널이 영구 종료됐는지 반환한다.

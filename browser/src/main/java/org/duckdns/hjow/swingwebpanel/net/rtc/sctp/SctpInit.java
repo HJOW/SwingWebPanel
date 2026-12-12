@@ -20,6 +20,8 @@ final class SctpInit {
     static final int COOKIE_ACK = 11;
     /** Type of the state cookie parameter. / 상태 쿠키 매개변수 유형. */
     static final int STATE_COOKIE = 7;
+    /** Supported Extensions parameter type. / 지원 확장 매개변수 유형. */
+    static final int SUPPORTED_EXTENSIONS = 0x8008;
     /** Width of the fixed initiation fields. / 고정 초기화 필드 크기. */
     private static final int FIXED_SIZE = 16;
     /** Width of a type-length header. / 유형·길이 헤더 크기. */
@@ -182,6 +184,24 @@ final class SctpInit {
         if (chunk.getType() != COOKIE_ACK || chunk.getValue().length != 0) {
             throw new IllegalArgumentException("Invalid SCTP COOKIE ACK");
         }
+    }
+
+    /** Checks whether a peer advertised a chunk-type extension. / 상대가 청크 유형 확장을 알렸는지 확인한다.
+     * @param extension extended chunk type / 확장 청크 유형
+     * @return true if present in Supported Extensions / 지원 확장 목록에 포함됐는지 여부 */
+    boolean supports(int extension) {
+        // 지원 확장 TLV의 각 유형을 읽는다.
+        for (Parameter parameter : parameters) {
+            if (parameter.type == SUPPORTED_EXTENSIONS) {
+                // 확장 유형 목록은 한 항목당 한 바이트다.
+                for (byte type : parameter.value) {
+                    if ((type & 0xff) == extension) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** Counts zero bytes needed to reach the next word. / 다음 4바이트 경계까지의 0 패딩 수를 계산한다.

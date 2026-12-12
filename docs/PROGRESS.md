@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d2-c2-b · P55-03-d3-b2-b SCTP 채널 개별 종료 (2026-12-12) ===
+현재 작업 번호: P55-03-d2-c2-b 및 P55-03-d3-b 완료.
+완료한 내용: INIT·INIT ACK 및 상태 쿠키에 RE-CONFIG 협상을 연결했다. 송신 대기 바이트를 조회하고 양방향 스트림 재설정이 끝나면 해당 채널의 ID를 반환한다.
+변경 파일: SctpInit, SctpStateCookie, SctpAssociation, SctpSender, SctpReconfig, RtcDataTransport, RtcDataChannels 및 집중 시험과 진행 문서.
+검증 결과: JDK 6u45 컴파일·TLS 모듈을 포함한 집중 시험 39건 통과(build/p55-jre6/sctp-channel-close.log). 두 피어가 4,096바이트 메시지를 전달한 뒤 개별 채널을 닫고 같은 ID를 다시 열었다. 다른 채널은 계속 열려 있었다. sourcecheck 위반 0건.
+미해결 사항: 공개 RTCDataChannel 및 피어 문서 이벤트, 부분 신뢰·스트림 순서·동적 혼잡 제어, Chromium 데이터 채널 검증.
+다음 작업 번호: P55-03-d3-c 및 P55-03-d2-c3.
+
 === P55-03-d2-c2-a SCTP 스트림 재설정 상태와 재전송 (2026-12-12) ===
 현재 작업 번호: P55-03-d2-c2-a 완료.
 완료한 내용: 송신 스트림별 재설정 요청을 단일 전송으로 순서 처리한다. 상대가 명시한 마지막 TSN 수신까지 재설정을 보류하고 응답 재전송을 상태 변화 없이 처리한다.

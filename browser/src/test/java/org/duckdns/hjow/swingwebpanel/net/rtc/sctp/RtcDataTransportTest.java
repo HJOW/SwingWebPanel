@@ -116,16 +116,62 @@ public final class RtcDataTransportTest {
                 Check.equal("한글", notification(rightEvents, "message", "서버").getPayload(), "peer received text message");
                 Check.isTrue(Arrays.equals(new byte[] { 5, 2 }, (byte[]) notification(leftEvents, "message", "클라이언트").getPayload()),
                         "peer received binary message");
+                Channel reopened = closeAndReopen(a, b, server, remoteServer, client);
                 left.close();
                 leftEvents.addAll(a.update(now()));
-                Check.isTrue(server.isClosed() && remoteClient.isClosed(), "closing the route closes every channel");
-                Check.isTrue(notification(leftEvents, "close", "서버") != null, "route shutdown yields channel close event");
+                Check.isTrue(reopened.isClosed() && remoteClient.isClosed(), "closing the route closes every channel");
+                Check.isTrue(notification(leftEvents, "close", "다시 열기") != null, "route shutdown yields channel close event");
             } finally {
                 right.close();
             }
         } finally {
             left.close();
         }
+    }
+
+    /** Closes a buffered channel and reuses its ID without interrupting another stream. / 송신 대기 데이터가 있는 채널을 닫고 다른 스트림을 유지하며 해당 ID를 재사용한다.
+     * @param a server channel manager / 서버 채널 관리자
+     * @param b client channel manager / 클라이언트 채널 관리자
+     * @param local locally opened channel / 로컬에서 연 채널
+     * @param remote peer's copy of that channel / 상대 쪽의 같은 채널
+     * @param other unrelated channel / 다른 채널
+     * @return reopened channel using the same stream ID / 같은 스트림 ID로 다시 연 채널
+     * @throws Exception if transport fails / 전송 실패 시 */
+    private static Channel closeAndReopen(RtcDataChannels a, RtcDataChannels b, Channel local, Channel remote, Channel other)
+            throws Exception {
+        byte[] payload = new byte[4096];
+        payload[0] = 23;
+        payload[4095] = 24;
+        Check.isTrue(a.send(local, payload), "pending binary before close");
+        Check.equal(4096, a.bufferedAmount(local), "queued payload amount");
+        a.close(local);
+        Check.isTrue(local.isClosing() && !local.isClosed(), "waits for both stream resets");
+        List<Notification> received = new ArrayList<Notification>();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+        // 대기 데이터 전달과 양방향 RE-CONFIG가 끝날 때까지 처리한다.
+        while ((!local.isClosed() || !remote.isClosed()) && System.nanoTime() < deadline) {
+            a.update(now());
+            received.addAll(b.update(now()));
+            Thread.sleep(10);
+        }
+        Check.isTrue(local.isClosed() && remote.isClosed(), "both directions reset");
+        Check.isTrue(other.isOpen(), "unrelated SCTP stream remains open");
+        Check.equal(0, a.bufferedAmount(local), "closed stream no longer buffers data");
+        Notification message = notification(received, "message", "서버");
+        Notification closed = notification(received, "close", "서버");
+        Check.isTrue(message != null && closed != null && received.indexOf(message) < received.indexOf(closed), "queued message preceded peer close");
+        Check.isTrue(Arrays.equals(payload, (byte[]) message.getPayload()), "close preserved fragmented payload");
+        Channel reopened = a.open("다시 열기", "", true, false, local.getId());
+        deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+        // 닫힌 스트림의 ID로 DCEP 개설 확인을 다시 받는다.
+        while (!reopened.isOpen() && System.nanoTime() < deadline) {
+            a.update(now());
+            b.update(now());
+            Thread.sleep(10);
+        }
+        Check.isTrue(reopened.isOpen(), "reused the reset stream for a new channel");
+        Check.equal(local.getId(), reopened.getId(), "same SCTP stream ID");
+        return reopened;
     }
 
     /** Finds a recorded event by event type and channel label. / 이벤트 유형과 채널 이름으로 기록한 통지를 찾는다.

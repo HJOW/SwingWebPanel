@@ -10,8 +10,6 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpPacket.Chunk;
 final class SctpReconfig {
     /** RE-CONFIG chunk type negotiated in INIT or INIT ACK. / INIT 또는 INIT ACK에서 협상하는 RE-CONFIG 청크 유형. */
     static final int TYPE = 130;
-    /** Supported Extensions parameter type. / 지원 확장 매개변수 유형. */
-    static final int SUPPORTED_EXTENSIONS = 0x8008;
     /** Outgoing SSN Reset Request parameter type. / 송신 SSN 재설정 요청 매개변수 유형. */
     private static final int RESET_OUTGOING = 13;
     /** Re-configuration Response parameter type. / 재구성 응답 매개변수 유형. */
