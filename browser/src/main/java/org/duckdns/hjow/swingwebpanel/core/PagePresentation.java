@@ -606,6 +606,23 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
                 userSheets(appliedFontDefaults), paper, backgrounds);
     }
 
+    /** Lays out a frame preview without replacing the screen geometry. / 화면 배치를 바꾸지 않고 프레임 인쇄 미리보기를 배치한다.
+     * @param width output width / 출력 너비
+     * @param height output height / 출력 높이
+     * @return print preview or null after retirement / 인쇄 미리보기. 폐기 후에는 null */
+    synchronized RenderedPage renderFrameForPrint(int width, int height) {
+        if (closed.get()) {
+            return null;
+        }
+        updateStyles(width, height);
+        try {
+            return PageRenderer.renderForPrint(document, new org.duckdns.hjow.swingwebpanel.layout.CssStyleSource(css), resources, width, height,
+                    fonts, true);
+        } finally {
+            updateStyles(layoutWidth > 0 ? layoutWidth : 800, layoutHeight > 0 ? layoutHeight : 600);
+        }
+    }
+
     /**
      * Makes the user style sheets that the default fonts of the component stand for.
      * <p>

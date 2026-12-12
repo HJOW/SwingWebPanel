@@ -825,22 +825,31 @@ final class FrameContext implements BrowsingContext {
      *
      * @param w the width of the content box / 콘텐츠 상자의 너비
      * @param h the height of the content box / 콘텐츠 상자의 높이
+     * @param screen whether this is the live screen / 사용자 화면용인지 여부
      * @return the picture / 그림
      */
-    FramePicture picture(double w, double h) {
+    FramePicture picture(double w, double h, boolean screen) {
         int vw = Math.max(1, (int) Math.round(w));
         int vh = Math.max(1, (int) Math.round(h));
-        viewW = vw;
-        viewH = vh;
+        if (screen && (viewW != vw || viewH != vh)) {
+            viewW = vw;
+            viewH = vh;
+            HtmlPageDocument current = page;
+            PageRuntime runtime = current == null ? null : current.runtime();
+            // 그리기 도중 스크립트를 실행하지 않고 자식 문서 큐에서 크기 변경을 처리한다.
+            if (runtime != null) {
+                runtime.viewportChanged(true, false);
+            }
+        }
         RenderedPage rendered = null;
         PagePresentation presentation = shown;
         if (presentation != null) {
-            rendered = presentation.render(vw, vh);
+            rendered = screen ? presentation.render(vw, vh) : presentation.renderFrameForPrint(vw, vh);
         }
         // 표현 상태가 이미 닫혔으면 마지막으로 렌더링한 그림을 그대로 쓴다.
         if (rendered == null) {
             rendered = lastRendered;
-        } else {
+        } else if (screen) {
             lastRendered = rendered;
         }
         if (rendered == null) {
@@ -848,16 +857,20 @@ final class FrameContext implements BrowsingContext {
         }
         int cw = rendered.getPreferredWidth();
         int ch = rendered.getPreferredHeight();
-        scrollX = FrameScroll.clamp(scrollX, cw, vw);
-        scrollY = FrameScroll.clamp(scrollY, ch, vh);
+        int x = FrameScroll.clamp(scrollX, cw, vw);
+        int y = FrameScroll.clamp(scrollY, ch, vh);
         String mode = element.getAttribute("scrolling");
         boolean none = mode != null && ("no".equalsIgnoreCase(mode) || "0".equals(mode) || "false".equalsIgnoreCase(mode));
         boolean always = mode != null && ("yes".equalsIgnoreCase(mode) || "1".equals(mode) || "scroll".equalsIgnoreCase(mode));
         boolean horizontal = !none && (always || cw > vw);
         boolean vertical = !none && (always || ch > vh);
-        horizontalBar = horizontal;
-        verticalBar = vertical;
-        return new FramePicture(rendered, scrollX, scrollY, horizontal, vertical);
+        if (screen) {
+            scrollX = x;
+            scrollY = y;
+            horizontalBar = horizontal;
+            verticalBar = vertical;
+        }
+        return new FramePicture(rendered, x, y, horizontal, vertical);
     }
 
     /**

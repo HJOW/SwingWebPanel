@@ -261,6 +261,25 @@ public class ImageLoadsTest {
                 "a current candidate is committed and sends a load event");
     }
 
+    /** Verifies that a loading document remembers changes to its viewport. / 로딩 중인 문서가 뷰포트 변경을 기억하는지 확인한다. */
+    public void testViewportChangesWhileInitialImageIsPending() {
+        FakeImages images = new FakeImages();
+        PageFixture f = fixture(images);
+        f.env.viewportWidth = 300;
+        f.start("http://example.test/dir/page.html", "<script>window.onresize=function(){console.log('resize');};</script>"
+                + "<picture><source srcset='wide.png' media='(min-width:500px)'><img id=i src='narrow.png'></picture>");
+        f.env.viewportWidth = 700;
+        f.scripts.viewportChanged(true, false);
+        Check.equal(1, images.urls.size(), "the initial request remains in flight");
+        images.ok(0, 20, 10);
+        drain(f);
+        Check.equal(2, images.urls.size(), "the latest viewport is re-evaluated when the initial image completes");
+        Check.equal("", f.log(), "no author resize event while the document is loading");
+        images.ok(1, 40, 20);
+        drain(f);
+        Check.equal("wide.png", f.scripts.evaluate("document.getElementById('i').currentSrc.split('/').pop()", "t"), "latest viewport image");
+    }
+
     /** Verifies that later DOM changes and disposal invalidate a viewport request. / 후속 DOM 변경과 폐기가 뷰포트 요청을 무효화하는지 확인한다. */
     public void testViewportCandidateInvalidatedBySourceMutationAndDisposal() {
         FakeImages images = new FakeImages();

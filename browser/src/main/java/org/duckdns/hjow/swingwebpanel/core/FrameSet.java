@@ -640,7 +640,17 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
      */
     public FramePicture getFrame(Element frameElement, double width, double height) {
         FrameContext context = contextOf(frameElement);
-        return context == null ? null : context.picture(width, height);
+        return context == null ? null : context.picture(width, height, true);
+    }
+
+    /** Renders a frame for printing without updating the live viewport. / 화면 뷰포트를 갱신하지 않고 인쇄용 프레임을 그린다.
+     * @param element the frame element / 프레임 요소
+     * @param width content box width / 콘텐츠 상자 너비
+     * @param height content box height / 콘텐츠 상자 높이
+     * @return preview or null / 미리보기 또는 null */
+    FramePicture getFrameForPrint(Element element, double width, double height) {
+        FrameContext context = contextOf(element);
+        return context == null ? null : context.picture(width, height, false);
     }
 
     /**

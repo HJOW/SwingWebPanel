@@ -798,7 +798,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @param query media query list text / 미디어 질의 목록 문자열
      * @return true if it matches / 일치하면 true */
     public boolean matchesMedia(String query) {
-        return presentation.matchesMedia(query, view.viewportWidth(), view.viewportHeight());
+        return presentation.matchesMedia(query, getViewportWidth(), getViewportHeight());
     }
 
     /** Reports a viewport change to the page as <code>resize</code>/<code>scroll</code> events and media query changes, on the document queue after the load event. / 뷰포트 변화를 load 이벤트 뒤 문서 큐에서 <code>resize</code>/<code>scroll</code> 이벤트와 미디어 질의 변화로 페이지에 알린다.
@@ -814,7 +814,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 if (scrolled) {
                     requestedScroll = null;
                 }
-                if (!closed.get() && scripts.isLoadComplete()) {
+                if (!closed.get()) {
                     scripts.viewportChanged(resized, scrolled);
                 }
             }
@@ -1185,6 +1185,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 }
             }
         };
+    }
+
+    /** Invalidates layout after a responsive image selection is published. / 반응형 이미지 선택을 게시한 뒤 배치를 갱신한다. */
+    public void imageChoiceChanged() {
+        presentation.resourceChanged(false);
     }
 
     /**

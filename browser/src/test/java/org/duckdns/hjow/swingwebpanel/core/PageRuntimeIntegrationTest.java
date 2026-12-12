@@ -428,11 +428,9 @@ public class PageRuntimeIntegrationTest {
                 }
             });
             server.routeFixed("/responsive", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}img{display:block;width:120px;height:70px}</style>"
-                    + "<picture><source srcset='wide.png' media='(min-width:500px)'><img id=i src='narrow.png'"
-                    + " onload=\"document.getElementById('result').textContent=this.currentSrc.split('/').pop()\"></picture><p id=result></p>"));
+                    + "<picture><source srcset='wide.png' media='(min-width:500px)'><img id=i src='narrow.png'></picture>"));
             server.start();
             panel.setPage(server.url("/responsive"));
-            awaitText(state, "result", "narrow.png");
             awaitPixel(panel, 0xa02030);
             SwingUtilities.invokeAndWait(new Runnable() {
                 /** Resizes the actual Swing component. / 실제 Swing 컴포넌트 크기를 바꾼다. */
@@ -445,8 +443,8 @@ public class PageRuntimeIntegrationTest {
                     + "[i.currentSrc.split('/').pop(),i.naturalWidth,i.complete].join(',')"), "old image state is readable while the new resource loads");
             awaitPixel(panel, 0xa02030);
             release.countDown();
-            awaitText(state, "result", "wide.png");
             awaitPixel(panel, 0x215eb0);
+            Check.equal("wide.png", evaluate(state, "document.getElementById('i').currentSrc.split('/').pop()"), "paint and DOM use the committed image");
         } finally {
             release.countDown();
             panel.dispose();

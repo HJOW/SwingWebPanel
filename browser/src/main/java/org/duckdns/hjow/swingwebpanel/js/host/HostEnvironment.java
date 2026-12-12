@@ -586,6 +586,12 @@ public abstract class HostEnvironment {
     public void documentChanged() {
     }
 
+    /** Requests layout when a responsive image's active resource or intrinsic size changes.
+     * 반응형 이미지의 현재 리소스나 고유 크기가 바뀌면 배치를 요청한다. */
+    public void imageChoiceChanged() {
+        documentChanged();
+    }
+
     /**
      * Called after a script animation (Web Animations, <code>element.animate()</code>) changed the animated style of the page, so that the component
      * renders again. The default asks for a new rendering through {@link #canvasChanged(Element)}, which renders the page and ticks its animation

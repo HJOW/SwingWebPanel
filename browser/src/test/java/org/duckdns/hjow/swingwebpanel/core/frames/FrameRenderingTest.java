@@ -1,6 +1,12 @@
 package org.duckdns.hjow.swingwebpanel.core.frames;
 
 import java.awt.image.BufferedImage;
+import java.awt.print.PageFormat;
+import java.awt.print.Paper;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.PagePrintout;
+import org.duckdns.hjow.swingwebpanel.PrintoutListener;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -119,6 +125,53 @@ public class FrameRenderingTest {
             Check.equal(server.url("/page"), panel.getPage(), "the page of the component is the top-level page");
             Check.equal(html, panel.getContent(), "getContent() returns the source of the top-level page only");
             Check.equal(2, panel.getHistories().size(), "the history holds the blank page and the page, and the frame adds no entry");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Verifies that frame screen resizing updates the child realm and its image. / 프레임 화면 크기가 자식 렐름과 이미지를 바꾸는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testFrameViewportChangesImageAndMedia() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        try {
+            String svg = "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><rect width='40' height='40' fill='";
+            server.routeFixed("/narrow.svg", TestHttpServer.Response.ok("image/svg+xml", svg + "#a02030'/></svg>"));
+            server.routeFixed("/wide.svg", TestHttpServer.Response.ok("image/svg+xml", svg + "#215eb0'/></svg>"));
+            server.routeFixed("/inner", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}</style><script>"
+                    + "window.addEventListener('resize',function(){if(innerWidth>500)sessionStorage.setItem('resize-result',"
+                    + "innerWidth+'|'+matchMedia('(min-width:500px)').matches);});</script>"
+                    + "<picture><source media='(min-width:500px)' srcset='wide.svg'><img id=picture src='narrow.svg'"
+                    + " onload=\"sessionStorage.setItem('frame-source',this.currentSrc.split('/').pop())\"></picture>"));
+            serve(panel, server, "<!doctype html>" + RESET + "<button style='height:24px;width:90px' onclick=\"var f=document.getElementById('f');"
+                    + "var child=f.contentWindow;sessionStorage.setItem('before-resize',child.innerWidth+'|'"
+                    + "+child.document.getElementById('picture').currentSrc.split('/').pop());f.style.width='620px'\">Resize</button>"
+                    + "<iframe id=f style='width:50%;height:90px' src='/inner'></iframe>");
+            FrameTestSupport.awaitStored(panel, "frame-source", "narrow.svg");
+            FrameTestSupport.awaitPixel(panel, 10, 38, 0xa02030, "the initial frame image");
+            // 용지 너비를 늘려도 자식 페이지의 화면 뷰포트를 바꾸거나 resize를 보내지 않는다.
+            Paper paper = new Paper();
+            paper.setSize(936, 400);
+            paper.setImageableArea(0, 0, 936, 400);
+            PageFormat format = new PageFormat();
+            format.setPaper(paper);
+            final CountDownLatch printed = new CountDownLatch(1);
+            panel.createPrintout(format, true, new PrintoutListener() {
+                /** Signals that the print preview is ready. / 인쇄 미리보기가 준비되었음을 알린다.
+                 * @param printout the prepared printout / 준비된 인쇄물 */
+                public void printoutReady(PagePrintout printout) {
+                    printed.countDown();
+                }
+            });
+            Check.isTrue(printed.await(10, TimeUnit.SECONDS), "the frame print preview finishes");
+            Check.isNull(FrameTestSupport.stored(panel, "resize-result"), "printing does not emit a live frame resize");
+            FrameTestSupport.click(panel, 10, 10);
+            FrameTestSupport.awaitStored(panel, "before-resize", "200|narrow.svg");
+            FrameTestSupport.awaitStored(panel, "resize-result", "620|true");
+            FrameTestSupport.awaitStored(panel, "frame-source", "wide.svg");
+            FrameTestSupport.awaitPixel(panel, 10, 38, 0x215eb0, "new image in resized frame");
         } finally {
             panel.dispose();
             server.stop();

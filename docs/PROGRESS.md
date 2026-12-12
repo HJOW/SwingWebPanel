@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P52-01 자식 프레임의 뷰포트 갱신과 반응형 이미지 다시 그리기 (2026-12-12) ===
+현재 작업 번호: P52-01 완료.
+완료한 내용: 화면에 배치하는 프레임의 새 크기를 자식 문서 큐로 전달한다. matchMedia는 자식의 뷰포트 크기를 사용한다. 인쇄 배치는 화면 크기·스크롤바·이벤트 상태를 건드리지 않는다. 이미지를 교체하면 스크립트가 DOM을 수정하지 않아도 직접 다시 배치·표시한다.
+변경 파일: FrameContext, FrameSet, PagePresentation, PageResources, PageRuntime, PageScripts, HostEnvironment, ImageLoads, FrameSource, DisplayListBuilder, FrameRenderingTest, PageRuntimeIntegrationTest, ImageLoadsTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45 컴파일과 JRE 6u45 프레임·인쇄·페이지 런타임·이미지 회귀 63건 통과(build/p52-viewport-fixed.log). 실제 Swing 프레임의 가로 크기를 200에서 620으로 바꿔 자식의 resize·innerWidth·matchMedia·이미지 화소를 확인했다. 첫 시험에서는 DOM의 currentSrc가 바뀌고 화소가 남는 문제가 있었고, 명시적인 이미지 배치 무효화로 수정했다. 인쇄와 초기 이미지 로딩 중 변화도 확인했다.
+미해결 사항: P51의 이미지 다시 그리기 수정과 P52 제품의 전체 회귀. P49·P50·P51의 앞선 코드 전체 실행이 진행 중이다.
+다음 작업 번호: P49-03·P50-03 및 P51-03·P52-02 전체 검증.
+
 === P52 하위 프레임의 뷰포트 변화 등록 (2026-12-12) ===
 현재 작업 번호: P52-01 착수.
 완료한 내용: 프레임이 배치 크기를 저장하면서도 자식 런타임에 알리지 않는 경로와 자식 matchMedia가 상위 뷰포트를 읽는 차이를 등록했다.

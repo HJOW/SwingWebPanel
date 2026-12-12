@@ -1669,7 +1669,8 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
         } else if ((c.getReplacedContent() == ImageReplacedResolver.EmbeddedDocument.CONTENT
                 || "iframe".equals(tag) || "frame".equals(tag)) && images instanceof FrameSource) {
             // 중첩 문서는 상자 크기로 배치하고 콘텐츠 상자의 경계에서 자른다.
-            FramePicture frame = ((FrameSource) images).getFrame(e, w, h);
+            FramePicture frame = !useCurrentChoice && images instanceof FrameSource.Printing
+                    ? ((FrameSource.Printing) images).getFrameForPrint(e, w, h) : ((FrameSource) images).getFrame(e, w, h);
             if (frame != null) {
                 emit(new FrameCommand(x, y, w, h, frame, e));
             }

@@ -897,6 +897,13 @@ public final class PageScripts {
              * 페이지 잠금 아래에서 이벤트를 발생시킨다.
              */
             public void run() {
+                // 문서 로딩 중에도 이미지 후보는 새 크기를 기억하되 resize와 scroll 이벤트는 로드 뒤에만 보낸다.
+                if (!loadFired) {
+                    if (resized) {
+                        images.viewportChanged();
+                    }
+                    return;
+                }
                 // 렌더링 갱신 순서대로 resize, scroll 을 먼저 보내고 마지막에 미디어 질의 변화를 알린다.
                 if (resized) {
                     fire(window, new Event("resize", false, false));

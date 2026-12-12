@@ -26,6 +26,16 @@ public interface FrameSource {
         boolean hasObjectDocument(Element element);
     }
 
+    /** Supplies frame previews for print without changing live viewports. / 화면 뷰포트를 바꾸지 않고 인쇄 프레임 미리보기를 제공한다. */
+    interface Printing extends FrameSource {
+        /** Renders a frame into an output box without changing the screen. / 화면 상태를 바꾸지 않고 출력 상자에 프레임을 그린다.
+         * @param element owning frame element / 소유 프레임 요소
+         * @param width output box width / 출력 상자 너비
+         * @param height output box height / 출력 상자 높이
+         * @return the preview, or null / 미리보기 또는 null */
+        FramePicture getFrameForPrint(Element element, double width, double height);
+    }
+
     /**
      * Returns the current picture of the frame of an element.
      * <p>

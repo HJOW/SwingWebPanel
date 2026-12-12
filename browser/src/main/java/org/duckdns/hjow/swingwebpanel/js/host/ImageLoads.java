@@ -579,7 +579,7 @@ final class ImageLoads {
         } else {
             publishChoice(task.image, task.candidate, page.getEnvironment().getImageRequestSource());
         }
-        page.getEnvironment().documentChanged();
+        page.getEnvironment().imageChoiceChanged();
         page.fireImageEvent(task.image, "load");
     }
 

@@ -47,6 +47,7 @@ import org.duckdns.hjow.swingwebpanel.render.CanvasSource;
 import org.duckdns.hjow.swingwebpanel.render.ImageResource;
 import org.duckdns.hjow.swingwebpanel.render.ImageSelection;
 import org.duckdns.hjow.swingwebpanel.render.CorsImageSource;
+import org.duckdns.hjow.swingwebpanel.render.FrameSource;
 import org.duckdns.hjow.swingwebpanel.render.ImageSource;
 import org.duckdns.hjow.swingwebpanel.render.ObjectImageSource;
 
@@ -58,7 +59,7 @@ import org.duckdns.hjow.swingwebpanel.render.ObjectImageSource;
  * 작업자는 DOM을 읽거나 바꾸지 않는다. 인코딩 응답은 컴포넌트 HTTP 캐시를 쓰며 디코딩 상태는 이 페이지 수명에만 보관한다.
  */
 final class PageResources implements CorsImageSource.Responsive, CanvasSource, ObjectImageSource.ElementAware,
-        org.duckdns.hjow.swingwebpanel.render.FrameSource.EmbeddedDocuments, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText,
+        FrameSource.EmbeddedDocuments, FrameSource.Printing, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText,
         StyleSheetLoader {
     /**
      * Receives the final state of one image request (the script image loader of <code>img</code> elements). It is called on a worker thread, or
@@ -317,6 +318,16 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
     public org.duckdns.hjow.swingwebpanel.render.FramePicture getFrame(org.duckdns.hjow.swingwebpanel.dom.Element frameElement, double width, double height) {
         org.duckdns.hjow.swingwebpanel.render.FrameSource source = frames;
         return source == null ? null : source.getFrame(frameElement, width, height);
+    }
+
+    /** Returns a frame print preview without changing its viewport. / 프레임의 뷰포트를 바꾸지 않고 인쇄 미리보기를 반환한다.
+     * @param element the frame element / 프레임 요소
+     * @param width content box width / 콘텐츠 상자 너비
+     * @param height content box height / 콘텐츠 상자 높이
+     * @return preview or null / 미리보기 또는 null */
+    public org.duckdns.hjow.swingwebpanel.render.FramePicture getFrameForPrint(Element element, double width, double height) {
+        FrameSet source = frames;
+        return source == null ? null : source.getFrameForPrint(element, width, height);
     }
 
     /** Tests if a document has been installed on an object frame.
