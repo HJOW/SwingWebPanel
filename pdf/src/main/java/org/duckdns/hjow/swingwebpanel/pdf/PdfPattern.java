@@ -15,11 +15,16 @@ final class PdfPattern {
     /** Colour space whose values select a named pattern. / 이름 있는 패턴을 색 값으로 선택하는 색 공간. */
     static final class Space extends PdfColorSpace {
         /** Pattern space with colour supplied by the pattern cell. / 패턴 셀에서 색을 정하는 패턴 공간. */
-        static final Space COLOURED = new Space();
+        static final Space COLOURED = new Space(null);
+        /** Base space supplying an uncoloured pattern's stencil colour, or null. / 무색 패턴의 스텐실 색을 공급하는 기본 공간 또는 null. */
+        final PdfColorSpace base;
 
-        /** Creates a Pattern colour space without numeric components. / 숫자 성분이 없는 Pattern 색 공간을 만든다. */
-        private Space() {
-            super(0);
+        /** Creates a Pattern colour space with an optional underlying space. / 선택 기본 공간을 사용하는 Pattern 색 공간을 만든다.
+         * @param base underlying space for uncoloured patterns or null / 무색 패턴에 쓰는 기본 공간 또는 null
+         */
+        Space(PdfColorSpace base) {
+            super(base == null ? 0 : base.components);
+            this.base = base;
         }
 
         /** A newly selected Pattern space does not specify a mark. / 처음 선택한 Pattern 공간은 표시할 색을 지정하지 않는다.
@@ -52,14 +57,18 @@ final class PdfPattern {
         final PdfPattern pattern;
         /** Initial graphics state in which the pattern is anchored. / 패턴 원점을 정하는 초기 그래픽 상태. */
         final PdfGraphicsState initial;
+        /** Colour applied through an uncoloured cell, possibly null for no mark. / 무색 셀을 통해 칠할 색 또는 표시하지 않으면 null. */
+        final Color ink;
 
         /** Records a pattern in the resource context in which it was selected. / 패턴을 선택한 리소스 문맥과 함께 보관한다.
          * @param pattern selected tiling definition / 선택한 타일 정의
          * @param initial initial graphics state snapshot / 초기 그래픽 상태 사본
+         * @param ink stencil colour, when present / 스텐실 색
          */
-        Selection(PdfPattern pattern, PdfGraphicsState initial) {
+        Selection(PdfPattern pattern, PdfGraphicsState initial, Color ink) {
             this.pattern = pattern;
             this.initial = initial;
+            this.ink = ink;
         }
     }
 
@@ -76,6 +85,8 @@ final class PdfPattern {
     final PdfObject resources;
     /** Clipping rectangle for each cell in pattern space. / 패턴 공간의 셀별 자르기 사각형. */
     final Rectangle2D box;
+    /** Whether colour comes from the caller instead of the cell. / 셀 대신 호출자가 색을 지정하는지 여부. */
+    final boolean uncoloured;
     /** Pattern transform relative to the parent stream's initial user space. / 상위 스트림의 초기 사용자 공간에 대한 패턴 변환. */
     private final AffineTransform matrix;
     /** Positive horizontal grid step. / 양의 가로 격자 간격. */
@@ -93,9 +104,10 @@ final class PdfPattern {
      * @param xStep horizontal repeat distance / 가로 반복 거리
      * @param yStep vertical repeat distance / 세로 반복 거리
      * @param tilingType pixel alignment mode / 화소 정렬 모드
+     * @param uncoloured whether the cell describes a stencil / 셀이 스텐실을 정의하는지 여부
      */
     private PdfPattern(PdfFile.Indirect stream, PdfObject resources, Rectangle2D box, AffineTransform matrix,
-            double xStep, double yStep, int tilingType) {
+            double xStep, double yStep, int tilingType, boolean uncoloured) {
         this.stream = stream;
         this.resources = resources;
         this.box = box;
@@ -103,6 +115,7 @@ final class PdfPattern {
         this.xStep = xStep;
         this.yStep = yStep;
         this.tilingType = tilingType;
+        this.uncoloured = uncoloured;
     }
 
     /** Parses a named tiling pattern resource. / 이름으로 고른 타일 패턴 리소스를 읽는다.
@@ -129,11 +142,8 @@ final class PdfPattern {
             throw PdfLexer.error("Expected a PDF tiling pattern stream", offset);
         }
         long paint = integer(file.resolve(entries.get("PaintType")), "PaintType", offset);
-        if (paint == 2) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Uncoloured PDF tiling pattern");
-        }
         long tile = integer(file.resolve(entries.get("TilingType")), "TilingType", offset);
-        if (paint != 1 || tile < 1 || tile > 3) {
+        if ((paint != 1 && paint != 2) || tile < 1 || tile > 3) {
             throw PdfLexer.error("Invalid PDF tiling pattern painting or tiling type", offset);
         }
         double[] b = PdfColorSpace.numbers(file, entries.get("BBox"), "pattern BBox", 4, null);
@@ -151,7 +161,7 @@ final class PdfPattern {
         }
         PdfObject resources = file.resolve(entries.get("Resources"));
         PdfCatalog.dictionary(resources, "tiling pattern Resources");
-        return new PdfPattern(stream, resources, bounds, new AffineTransform(m), xStep, yStep, (int) tile);
+        return new PdfPattern(stream, resources, bounds, new AffineTransform(m), xStep, yStep, (int) tile, paint == 2);
     }
 
     /** Maps the selected pattern onto the clipped portion of a page. / 선택한 패턴을 쪽의 자른 부분에 배치한다.
@@ -163,6 +173,9 @@ final class PdfPattern {
      * @throws IOException on invalid geometry, excessive repeats or content errors / 영역 오류·반복 초과·콘텐츠 오류 시
      */
     void paint(PdfGraphics graphics, Graphics2D target, Selection selection, float opacity, long offset) throws IOException {
+        if (uncoloured && selection.ink == null) {
+            return;
+        }
         AffineTransform placement = new AffineTransform(selection.initial.transform);
         placement.concatenate(matrix);
         Shape clip = target.getClip();

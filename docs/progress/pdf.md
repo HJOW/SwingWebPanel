@@ -96,3 +96,5 @@ Indexed는 문자열 또는 필터 스트림의 팔레트 길이를 hival과 기
 Separation·DeviceN은 초기 농도 1을 쓰며, 일반 색소와 NChannel을 합성 sRGB 화면에 표시할 때 대체 공간과 농도 함수를 사용한다. DeviceN의 대체 함수에는 None에 해당하는 성분도 전달한다. Separation의 None과 모든 색소가 None인 DeviceN은 표시나 알파를 추가하지 않으며 경로 자르기는 적용한다. All은 합성 화면에서 백색부터 검정까지 같은 농도로 표시한다. [ISO 32000-1 §8.6.6.4–5](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=166) · [PDF 2.0 공개 정오표 §8.6.6.5](https://pdf-issues.pdfa.org/32000-2-2020/clause08.html#d8_6_6_5)
 
 색 있는 타일은 현재 콘텐츠 스트림의 초기 상태와 패턴 행렬을 결합하고 Java2D로 BBox와 그리기 도형을 자른다. TilingType 2는 선언한 간격을 쓰고 TilingType 1·3은 셀 형태를 보존하면서 간격을 기기 화소의 정수 배수에 맞춘다. 반복 전에 그리기 영역과 교차하는 셀 수를 제한하며 폼과 쪽 콘텐츠의 참조·연산량 한도를 공유한다. [ISO 32000-1 §8.7.2–3](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=182)
+
+무색 타일에서 선택한 기본 공간 성분은 한 번 변환한 뒤 셀의 채우기와 획 및 참조 폼에 같은 스텐실 색을 적용한다. 색 연산과 색 관련 ExtGState는 오류로 반환하고 불투명도 설정은 적용한다. 양의 너비에서 현재 사용자 공간의 획을 쪽 공간으로 투영하고 세선은 출력 화소 하나를 사용한다. 비등방 변환에 걸친 패턴 세선의 점선 간격은 변환의 기하 평균 배율을 쓴다. [ISO 32000-1 §8.7.3.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=185)

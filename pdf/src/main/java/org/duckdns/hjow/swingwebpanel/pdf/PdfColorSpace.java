@@ -240,6 +240,19 @@ abstract class PdfColorSpace {
                 }
                 return icc(items.get(1), depth);
             }
+            if ("Pattern".equals(family)) {
+                if (items.size() == 1) {
+                    return PdfPattern.Space.COLOURED;
+                }
+                if (items.size() != 2) {
+                    throw PdfLexer.error("Invalid PDF Pattern colour space array", 0);
+                }
+                PdfColorSpace base = read(items.get(1), remap, depth + 1);
+                if (base instanceof PdfPattern.Space) {
+                    throw PdfLexer.error("PDF Pattern base colour cannot itself be a Pattern", 0);
+                }
+                return new PdfPattern.Space(base);
+            }
             if ("Indexed".equals(family) || "I".equals(family)) {
                 if (items.size() != 4) {
                     throw PdfLexer.error("Invalid PDF Indexed colour space array", 0);

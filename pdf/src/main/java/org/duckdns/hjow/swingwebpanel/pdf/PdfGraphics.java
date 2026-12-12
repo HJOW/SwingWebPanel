@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.AlphaComposite;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Shape;
@@ -164,6 +165,8 @@ final class PdfGraphics implements PdfContent.Operator {
     private final PdfColorSpace.Resolver colors;
     /** Output opacity applied to marks in this content context. / 이 콘텐츠 문맥의 표시에 적용하는 출력 불투명도. */
     private final float opacity;
+    /** Whether the content may paint only with its caller's stencil colour. / 호출자가 지정한 스텐실 색으로만 칠할 수 있는지 여부. */
+    private final boolean stencil;
     /** Graphics state saved by q. / q에서 저장한 그래픽 상태. */
     private final Deque<PdfGraphicsState> saved = new ArrayDeque<PdfGraphicsState>();
     /** Cumulative visibility of each active marked content region. / 열린 표시 콘텐츠 구역마다 누적한 가시성. */
@@ -196,6 +199,7 @@ final class PdfGraphics implements PdfContent.Operator {
         this.resources = resources;
         colors = new PdfColorSpace.Resolver(file, resources);
         opacity = 1;
+        stencil = false;
         state = new PdfGraphicsState();
         PdfColorSpace initialSpace = colors.device(PdfDeviceColor.GRAY);
         Color initial = initialSpace.initial();
@@ -210,9 +214,11 @@ final class PdfGraphics implements PdfContent.Operator {
      * @param resources resolved resource dictionary / 해석한 리소스 사전
      * @param inherited graphics state inherited at entry / 진입 시 상속한 그래픽 상태
      * @param opacity enclosing output opacity / 상위 출력 불투명도
+     * @param stencil whether colour choices are restricted to the inherited stencil / 상속한 스텐실 색만 허용할지 여부
      * @throws IOException if colour resources are invalid / 색 리소스가 잘못되었을 때
      */
-    private PdfGraphics(PdfGraphics parent, Graphics2D target, PdfObject resources, PdfGraphicsState inherited, float opacity) throws IOException {
+    private PdfGraphics(PdfGraphics parent, Graphics2D target, PdfObject resources, PdfGraphicsState inherited,
+            float opacity, boolean stencil) throws IOException {
         file = parent.file;
         canvas = target;
         content = parent.content;
@@ -222,6 +228,7 @@ final class PdfGraphics implements PdfContent.Operator {
         colors = parent.resources == this.resources ? parent.colors : new PdfColorSpace.Resolver(file, this.resources);
         state = new PdfGraphicsState(inherited);
         this.opacity = opacity;
+        this.stencil = stencil;
     }
 
     /** Applies one drawing command after validating its operands. / 피연산자를 검증하고 그리기 명령 하나를 실행한다.
@@ -232,6 +239,9 @@ final class PdfGraphics implements PdfContent.Operator {
      */
     public void apply(String name, List<PdfObject> operands, long offset) throws IOException {
         Command command = COMMANDS.get(name);
+        if (stencil && ("ri".equals(name) || changesColor(command))) {
+            throw PdfLexer.error("Colour operator in an uncoloured PDF pattern", offset);
+        }
         if (command == null) {
             return;
         }
@@ -320,6 +330,24 @@ final class PdfGraphics implements PdfContent.Operator {
                 break;
             default:
                 break;
+        }
+    }
+
+    /** Identifies commands that set explicit colours or colour spaces. / 색 또는 색 공간을 명시적으로 지정하는 명령을 식별한다.
+     * @param command recognized command or null / 해석한 명령 또는 null
+     * @return true if the command sets colour / 명령이 색을 지정하면 true
+     */
+    private static boolean changesColor(Command command) {
+        if (command == null) {
+            return false;
+        }
+        switch (command) {
+            case FILL_SPACE: case STROKE_SPACE: case FILL_COLOR: case STROKE_COLOR:
+            case FILL_COLOR_EXTENDED: case STROKE_COLOR_EXTENDED: case FILL_GRAY: case STROKE_GRAY:
+            case FILL_RGB: case STROKE_RGB: case FILL_CMYK: case STROKE_CMYK:
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -415,7 +443,14 @@ final class PdfGraphics implements PdfContent.Operator {
             throw PdfLexer.error("Missing PDF XObject subtype", offset);
         }
         // 이미지는 P61-05-c에서 연결하며 구형 PostScript 객체는 화면에서 생략한다.
-        if ("Image".equals(subtype.name()) || "PS".equals(subtype.name())) {
+        if ("Image".equals(subtype.name())) {
+            PdfObject mask = stencil ? file.resolve(entries.get("ImageMask")) : null;
+            if (stencil && (mask == null || mask.type != PdfObject.Type.BOOLEAN || !mask.booleanValue())) {
+                throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
+            }
+            return;
+        }
+        if ("PS".equals(subtype.name())) {
             return;
         }
         if (!"Form".equals(subtype.name())) {
@@ -439,16 +474,13 @@ final class PdfGraphics implements PdfContent.Operator {
         if (!PdfCatalog.missing(ownResources)) {
             PdfCatalog.dictionary(ownResources, "form Resources");
         }
-        PdfGraphics child = new PdfGraphics(this, canvas, ownResources, state, opacity);
+        PdfGraphics child = new PdfGraphics(this, canvas, ownResources, state, opacity, stencil);
         PdfObject matrix = file.resolve(entries.get("Matrix"));
         if (!PdfCatalog.missing(matrix)) {
             child.concatenate(formNumbers(matrix, "Matrix", 6, offset), offset);
         }
         double[] box = formNumbers(file.resolve(entries.get("BBox")), "BBox", 4, offset);
-        child.rectangle(box[0], box[1], box[2] - box[0], box[3] - box[1], offset);
-        child.segments = 5;
-        child.pendingClip = Path2D.WIND_NON_ZERO;
-        child.endPath(Command.END_PATH, offset);
+        child.clipToBox(box[0], box[1], box[2] - box[0], box[3] - box[1], offset);
         child.captureInitialState();
         content.form(form, child);
         child.finish();
@@ -644,9 +676,11 @@ final class PdfGraphics implements PdfContent.Operator {
                 }
                 if (stroke && state.strokeAlpha != 0) {
                     if (state.strokePattern != null) {
-                        throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF tiling pattern stroke");
-                    }
-                    if (state.stroke != null) {
+                        Shape outline = patternOutline(offset);
+                        if (outline != null) {
+                            paintPattern(state.strokePattern, outline, state.strokeAlpha, offset);
+                        }
+                    } else if (state.stroke != null) {
                         stroke(offset);
                     }
                 }
@@ -668,6 +702,56 @@ final class PdfGraphics implements PdfContent.Operator {
         path.reset();
         segments = 0;
         pendingClip = -1;
+    }
+
+    /** Builds the shape of a PDF stroke to clip a pattern. / 패턴을 자르는 PDF 획의 도형을 만든다.
+     * @param offset source offset / 원본 오프셋
+     * @return page-space outline or null if its transform is singular / 쪽 공간 외곽선 또는 변환이 특이하면 null
+     * @throws PdfException if the dash expansion exceeds its budget / 점선 확장량이 예산을 넘을 때
+     */
+    private Shape patternOutline(long offset) throws PdfException {
+        try {
+            if (state.width == 0) {
+                AffineTransform pixels = canvas.getTransform();
+                Shape pixelPath = pixels.createTransformedShape(path);
+                AffineTransform userToPixels = new AffineTransform(pixels);
+                userToPixels.concatenate(state.transform);
+                double scale = Math.sqrt(Math.abs(userToPixels.getDeterminant()));
+                BasicStroke hairline = hairline(scale, offset);
+                checkDashes(pixelPath, hairline.getDashArray(), offset);
+                return pixels.createInverse().createTransformedShape(hairline.createStrokedShape(pixelPath));
+            }
+            Shape userPath = state.transform.createInverse().createTransformedShape(path);
+            checkDashes(userPath, offset);
+            return state.transform.createTransformedShape(state.line().createStrokedShape(userPath));
+        } catch (NoninvertibleTransformException e) {
+            return null;
+        }
+    }
+
+    /** Creates a one-pixel stroke, scaling dashes by the user transform's geometric mean. / 사용자 변환의 기하 평균만큼 점선을 조정한 1화소 획을 만든다.
+     * @param scale effective user-unit scale in output pixels / 출력 화소 단위의 실질 사용자 단위 배율
+     * @param offset source offset / 원본 오프셋
+     * @return stroke in device coordinates / 장치 좌표의 획
+     * @throws PdfException if a nonzero dash becomes smaller than the device stroke can represent / 장치 획이 나타낼 수 없을 만큼 점선이 작을 때
+     */
+    private BasicStroke hairline(double scale, long offset) throws PdfException {
+        float[] dash = null;
+        float phase = 0;
+        if (state.dash != null && scale >= 1.0E-9 && scale <= 1.0E9) {
+            dash = state.dash.clone();
+            boolean nonzero = false;
+            // 점선 배열을 복사한 뒤 장치 좌표의 길이와 위상으로 변환한다.
+            for (int i = 0; i < dash.length; i++) {
+                dash[i] = (float) (dash[i] * scale);
+                nonzero |= dash[i] > 0;
+            }
+            if (!nonzero) {
+                throw PdfLexer.limit("PDF hairline dash is too small in device space", offset);
+            }
+            phase = (float) (state.dashPhase * scale);
+        }
+        return new BasicStroke(1, state.cap, state.join, state.miter, dash, phase);
     }
 
     /** Applies a tiling pattern to a shape in initial page space. / 초기 쪽 공간의 도형에 타일 패턴을 적용한다.
@@ -700,16 +784,32 @@ final class PdfGraphics implements PdfContent.Operator {
      */
     void paintPatternCell(Graphics2D target, PdfPattern.Selection selection, AffineTransform cell, float alpha, long offset) throws IOException {
         PdfPattern pattern = selection.pattern;
-        PdfGraphics child = new PdfGraphics(this, target, pattern.resources, selection.initial, alpha);
+        PdfGraphics child = new PdfGraphics(this, target, pattern.resources, selection.initial, alpha, pattern.uncoloured);
         child.state.transform.setTransform(cell);
+        if (pattern.uncoloured) {
+            child.setColor(false, PdfDeviceColor.GRAY, selection.ink);
+            child.setColor(true, PdfDeviceColor.GRAY, selection.ink);
+        }
         Rectangle2D box = pattern.box;
-        child.rectangle(box.getX(), box.getY(), box.getWidth(), box.getHeight(), offset);
-        child.segments = 5;
-        child.pendingClip = Path2D.WIND_NON_ZERO;
-        child.endPath(Command.END_PATH, offset);
+        child.clipToBox(box.getX(), box.getY(), box.getWidth(), box.getHeight(), offset);
         child.captureInitialState();
         content.pattern(pattern.stream, child);
         child.finish();
+    }
+
+    /** Applies an object BBox in the new interpreter's current user space. / 새 해석기의 현재 사용자 공간에 객체 BBox를 적용한다.
+     * @param x first horizontal coordinate / 첫 가로 좌표
+     * @param y first vertical coordinate / 첫 세로 좌표
+     * @param width signed box width / 부호 있는 상자 너비
+     * @param height signed box height / 부호 있는 상자 높이
+     * @param offset caller source offset / 호출자 원본 오프셋
+     * @throws IOException if the box cannot be applied / 상자를 적용할 수 없을 때
+     */
+    private void clipToBox(double x, double y, double width, double height, long offset) throws IOException {
+        rectangle(x, y, width, height, offset);
+        segments = 5;
+        pendingClip = Path2D.WIND_NON_ZERO;
+        endPath(Command.END_PATH, offset);
     }
 
     /** Confirms that the clipping intersection stays within the geometry budget. / 자르기 교집합의 결과가 영역 한도 안에 있는지 확인한다.
@@ -760,15 +860,25 @@ final class PdfGraphics implements PdfContent.Operator {
      * @throws PdfException if the expanded path may exceed the budget / 확장한 경로가 한도를 넘을 수 있을 때
      */
     private void checkDashes(Shape shape, long offset) throws PdfException {
-        if (state.dash == null) {
+        checkDashes(shape, state.dash, offset);
+    }
+
+    /** Bounds the expanded path for a dash pattern in the shape's coordinate space. / 도형 좌표계의 점선 패턴이 확장할 경로 크기를 제한한다.
+     * @param shape shape measured in stroke space / 획 공간에서 측정할 도형
+     * @param dash stroke-length cycle in the same units / 같은 단위의 획 길이 주기
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException if the expanded path may exceed the budget / 확장한 경로가 한도를 넘을 수 있을 때
+     */
+    private static void checkDashes(Shape shape, float[] dash, long offset) throws PdfException {
+        if (dash == null) {
             return;
         }
         double total = 0;
         // 주기 길이를 조각 수로 나누어 각 조각의 평균 길이를 얻는다.
-        for (float part : state.dash) {
+        for (float part : dash) {
             total += part;
         }
-        double sectionsPerUnit = state.dash.length / total;
+        double sectionsPerUnit = dash.length / total;
         double sections = 0;
         double[] points = new double[6];
         double x = 0;
@@ -782,7 +892,7 @@ final class PdfGraphics implements PdfContent.Operator {
             if (type == PathIterator.SEG_MOVETO) {
                 startX = x = points[0];
                 startY = y = points[1];
-                sections += state.dash.length;
+                sections += dash.length;
             } else {
                 int count = type == PathIterator.SEG_CUBICTO ? 6 : type == PathIterator.SEG_QUADTO ? 4 : 2;
                 if (type == PathIterator.SEG_CLOSE) {
@@ -827,6 +937,9 @@ final class PdfGraphics implements PdfContent.Operator {
         String name = onlyName(operands, offset);
         PdfObject object = file.resolve(resource("ExtGState", name));
         Map<String, PdfObject> entries = PdfCatalog.dictionary(object, "ExtGState /" + name);
+        if (stencil) {
+            requireStencilState(entries, offset);
+        }
         PdfObject width = file.resolve(entries.get("LW"));
         PdfObject cap = file.resolve(entries.get("LC"));
         PdfObject join = file.resolve(entries.get("LJ"));
@@ -857,6 +970,21 @@ final class PdfGraphics implements PdfContent.Operator {
         }
         if (!PdfCatalog.missing(strokeAlpha)) {
             state.strokeAlpha = PdfDeviceColor.unit(number(strokeAlpha, offset));
+        }
+    }
+
+    /** Rejects colour-related extended graphics state in stencil content. / 스텐실 콘텐츠가 색 관련 확장 그래픽 상태를 쓰면 거부한다.
+     * @param entries extended graphics state dictionary / 확장 그래픽 상태 사전
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException when the dictionary changes colour-dependent parameters / 사전이 색 의존 매개변수를 바꿀 때
+     */
+    private static void requireStencilState(Map<String, PdfObject> entries, long offset) throws PdfException {
+        String[] forbidden = { "BG", "BG2", "UCR", "UCR2", "TR", "TR2", "HT", "RI", "OP", "op", "OPM" };
+        // 스텐실에서 선과 불투명도는 유지하되 색 변환·오버프린트 계열 속성은 금지한다.
+        for (String key : forbidden) {
+            if (!PdfCatalog.missing(entries.get(key))) {
+                throw PdfLexer.error("Colour graphics state in an uncoloured PDF pattern", offset);
+            }
         }
     }
 
@@ -935,9 +1063,19 @@ final class PdfGraphics implements PdfContent.Operator {
         if (!extended) {
             throw PdfLexer.error("PDF Pattern colour requires SCN or scn", offset);
         }
-        String name = onlyName(operands, offset);
+        require(operands, space.components + 1, offset);
+        PdfObject patternName = operands.get(space.components);
+        if (patternName.type != PdfObject.Type.NAME) {
+            throw PdfLexer.error("Expected a PDF Pattern resource name", offset);
+        }
+        String name = patternName.name();
         PdfPattern pattern = PdfPattern.read(file, resource("Pattern", name), offset);
-        PdfPattern.Selection selection = new PdfPattern.Selection(pattern, initialState);
+        PdfColorSpace base = ((PdfPattern.Space) space).base;
+        if (pattern.uncoloured != (base != null)) {
+            throw PdfLexer.error("PDF tiling PaintType does not match the Pattern colour space", offset);
+        }
+        Color ink = base == null ? null : base.rgb(numbers(operands.subList(0, space.components), space.components, offset));
+        PdfPattern.Selection selection = new PdfPattern.Selection(pattern, initialState, ink);
         if (stroke) {
             state.strokePattern = selection;
             state.stroke = null;
