@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.media.image.webp;
 
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8BoolDecoder;
 
 /**
  * The decoder of a VP8 key frame, the lossy bitstream of WebP (plan item P18-03; RFC 6386). It reads the frame header, the per-macroblock
@@ -297,7 +298,7 @@ final class Vp8Decoder {
         if (br.isOverrun()) {
             throw new MediaException(MediaException.Kind.CORRUPT, "truncated VP8 frame header");
         }
-        Vp8BoolDecoder[] token = openPartitions(data, firstStart + part0Size, len - 10 - part0Size, partitions);
+        Vp8BoolDecoder[] token = Vp8BoolDecoder.openTokenPartitions(data, firstStart + part0Size, off + len, partitions);
         initDequant(quantHeader);
         Vp8Frame frame = new Vp8Frame(size[0], size[1]);
         mbCols = frame.mbCols;
@@ -419,45 +420,6 @@ final class Vp8Decoder {
         }
         skipEnabled = br.getFlag() != 0;
         skipProb = skipEnabled ? br.getLiteral(8) : 0;
-    }
-
-    /**
-     * Sets up the decoders of the token partitions (RFC 6386 section 9.5).
-     * <p>
-     * 토큰 파티션의 디코더를 준비한다(RFC 6386 9.5절).
-     *
-     * @param data       data array / 데이터 배열
-     * @param start      position after the first partition / 첫 파티션 뒤의 위치
-     * @param available  number of bytes after the first partition / 첫 파티션 뒤의 바이트 수
-     * @param partitions number of partitions / 파티션 수
-     * @return one decoder per partition / 파티션마다 디코더 하나
-     * @throws MediaException if the sizes do not fit into the data / 크기가 데이터에 맞지 않을 때
-     */
-    private Vp8BoolDecoder[] openPartitions(byte[] data, int start, int available, int partitions) throws MediaException {
-        int tableSize = 3 * (partitions - 1);
-        if (available < tableSize) {
-            throw new MediaException(MediaException.Kind.CORRUPT, "truncated partition table of the VP8 frame");
-        }
-        Vp8BoolDecoder[] result = new Vp8BoolDecoder[partitions];
-        int pos = start + tableSize;
-        int left = available - tableSize;
-        // 마지막을 뺀 파티션은 표에서 크기를 읽고 마지막은 남은 전부이다.
-        for (int i = 0; i < partitions; i++) {
-            int size;
-            if (i < partitions - 1) {
-                int t = start + 3 * i;
-                size = (data[t] & 0xff) | ((data[t + 1] & 0xff) << 8) | ((data[t + 2] & 0xff) << 16);
-            } else {
-                size = left;
-            }
-            if (size > left) {
-                throw new MediaException(MediaException.Kind.CORRUPT, "truncated partition " + i + " of the VP8 frame");
-            }
-            result[i] = new Vp8BoolDecoder(data, pos, size);
-            pos += size;
-            left -= size;
-        }
-        return result;
     }
 
     /**

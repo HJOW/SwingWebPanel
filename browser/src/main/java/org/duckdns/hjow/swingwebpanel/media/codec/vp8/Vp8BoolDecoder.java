@@ -1,4 +1,6 @@
-package org.duckdns.hjow.swingwebpanel.media.image.webp;
+package org.duckdns.hjow.swingwebpanel.media.codec.vp8;
+
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
 /**
  * The boolean entropy decoder of VP8 (RFC 6386 section 7). It reads one bit at a time with a given probability that the bit is 0 (an
@@ -12,7 +14,7 @@ package org.duckdns.hjow.swingwebpanel.media.image.webp;
  * 데이터 끝을 넘어 간 정도를 세므로 호출자가 {@link #isOverrun()} 으로 잘린 파티션과 온전한 파티션을 구별할 수 있다.
  * 산술은 규격과 정확히 같으며 비트를 버퍼링하는 방식만 예제 코드와 다르다.
  */
-final class Vp8BoolDecoder {
+public final class Vp8BoolDecoder {
 
     /**
      * Number of bytes past the end of the data that a valid stream may still request (the decoder looks ahead a little).
@@ -79,10 +81,44 @@ final class Vp8BoolDecoder {
      * @param offset first byte of the data / 데이터의 첫 바이트
      * @param length number of bytes / 바이트 수
      */
-    Vp8BoolDecoder(byte[] data, int offset, int length) {
+    public Vp8BoolDecoder(byte[] data, int offset, int length) {
+        if (data == null || offset < 0 || length < 0 || offset > data.length - length) {
+            throw new IndexOutOfBoundsException("invalid VP8 arithmetic partition bounds");
+        }
         this.data = data;
         this.pos = offset;
         this.end = offset + length;
+    }
+
+    /** Opens the coefficient partitions bounded by one encoded frame (RFC 6386 §9.5). / 프레임 경계 안의 계수 파티션을 연다(RFC 6386 §9.5).
+     * @param data containing array / 데이터를 담은 배열
+     * @param start byte after the first partition / 첫 파티션 바로 다음 바이트
+     * @param end exclusive frame endpoint / 프레임 끝 다음 위치
+     * @param count number of coefficient partitions / 계수 파티션 수
+     * @return decoder for each coefficient partition / 계수 파티션별 복호기
+     * @throws MediaException if the size table or partitions extend past the frame / 길이 표나 파티션이 프레임 경계를 넘으면 발생 */
+    public static Vp8BoolDecoder[] openTokenPartitions(byte[] data, int start, int end, int count) throws MediaException {
+        if (count != 1 && count != 2 && count != 4 && count != 8) {
+            throw new IllegalArgumentException("VP8 partition count must be 1, 2, 4 or 8");
+        }
+        int tableSize = 3 * (count - 1);
+        if (data == null || start < 0 || end < start || end > data.length || end - start < tableSize) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "truncated partition table of the VP8 frame");
+        }
+        Vp8BoolDecoder[] result = new Vp8BoolDecoder[count];
+        int pos = start + tableSize;
+        // 마지막 파티션을 제외한 길이는 표에 있고, 마지막은 프레임 끝까지다.
+        for (int i = 0; i < count - 1; i++) {
+            int index = start + 3 * i;
+            int size = (data[index] & 255) | ((data[index + 1] & 255) << 8) | ((data[index + 2] & 255) << 16);
+            if (size > end - pos) {
+                throw new MediaException(MediaException.Kind.CORRUPT, "truncated partition " + i + " of the VP8 frame");
+            }
+            result[i] = new Vp8BoolDecoder(data, pos, size);
+            pos += size;
+        }
+        result[count - 1] = new Vp8BoolDecoder(data, pos, end - pos);
+        return result;
     }
 
     /**
@@ -122,7 +158,7 @@ final class Vp8BoolDecoder {
      * @param prob probability of a zero bit, 1..255 / 0 비트의 확률, 1..255
      * @return the bit, 0 or 1 / 비트(0 또는 1)
      */
-    int getBit(int prob) {
+    public int getBit(int prob) {
         int r = range;
         if (bits < 0) {
             load();
@@ -154,7 +190,7 @@ final class Vp8BoolDecoder {
      *
      * @return the bit / 비트
      */
-    int getFlag() {
+    public int getFlag() {
         return getBit(128);
     }
 
@@ -166,7 +202,7 @@ final class Vp8BoolDecoder {
      * @param n number of bits / 비트 수
      * @return the number / 수
      */
-    int getLiteral(int n) {
+    public int getLiteral(int n) {
         int v = 0;
         // 상위 비트부터 한 비트씩 읽어 모은다.
         for (int i = 0; i < n; i++) {
@@ -183,7 +219,7 @@ final class Vp8BoolDecoder {
      * @param n number of magnitude bits / 크기의 비트 수
      * @return the signed number / 부호 있는 수
      */
-    int getSigned(int n) {
+    public int getSigned(int n) {
         int v = getLiteral(n);
         return getBit(128) != 0 ? -v : v;
     }
@@ -196,7 +232,7 @@ final class Vp8BoolDecoder {
      * @param n number of magnitude bits / 크기의 비트 수
      * @return the number or 0 / 수 또는 0
      */
-    int getOptionalSigned(int n) {
+    public int getOptionalSigned(int n) {
         return getBit(128) != 0 ? getSigned(n) : 0;
     }
 
@@ -211,7 +247,7 @@ final class Vp8BoolDecoder {
      * @param probOffset offset of the first probability / 첫 확률의 위치
      * @return the leaf value / 잎의 값
      */
-    int getTree(int[] tree, int[] probs, int probOffset) {
+    public int getTree(int[] tree, int[] probs, int probOffset) {
         int i = 0;
         // 잎(0 이하)에 닿을 때까지 비트를 읽으며 트리를 내려간다.
         do {
@@ -227,7 +263,7 @@ final class Vp8BoolDecoder {
      *
      * @return true if the data was too short / 데이터가 너무 짧았으면 true
      */
-    boolean isOverrun() {
+    public boolean isOverrun() {
         return overrun > ALLOWED_OVERRUN;
     }
 }
