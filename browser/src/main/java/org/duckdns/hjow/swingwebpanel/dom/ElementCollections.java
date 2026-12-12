@@ -2,6 +2,8 @@ package org.duckdns.hjow.swingwebpanel.dom;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlOptionElement;
+import org.duckdns.hjow.swingwebpanel.dom.html.HtmlSelectElement;
 import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
 
 /**
@@ -20,6 +22,25 @@ public final class ElementCollections {
      * 비공개 생성자: 정적 팩터리 클래스이다.
      */
     private ElementCollections() {
+    }
+
+    /** Creates the live HTMLCollection of the selected options owned by a select element.
+     * select가 소유하며 선택된 option의 라이브 HTMLCollection을 만든다.
+     * @param select the select element / select 요소
+     * @return the selected options collection / 선택된 option 컬렉션 */
+    public static ElementCollection selectedOptions(final HtmlSelectElement select) {
+        return new ElementCollection(select, true) {
+            /** Tests whether the element is a selected option owned by the select. / select가 소유하는 선택된 option인지 검사한다.
+             * @param element the candidate / 후보 요소
+             * @return whether it belongs in the result / 목록에 들어가면 true */
+            boolean matches(Element element) {
+                if (!(element instanceof HtmlOptionElement)) {
+                    return false;
+                }
+                HtmlOptionElement option = (HtmlOptionElement) element;
+                return option.getSelect() == select && option.isSelected();
+            }
+        };
     }
 
     /**

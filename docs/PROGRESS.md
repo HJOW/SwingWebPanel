@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P41-02 라이브 selectedOptions HTMLCollection (2026-12-12) ===
+현재 작업 번호: P41-02 완료.
+완료한 내용: select의 selectedOptions를 HTMLCollection에 연결했다. DOM 이동과 별도로 option 선택 상태가 바뀌어도 컬렉션을 다시 계산하고 해당 select가 소유한 선택된 옵션만 모은다.
+변경 파일: ElementCollection, ElementCollections, HtmlSelectElement, FormElementList, FormBindingsCollections, FormBindingTest, AGENTS.md 및 이 문서.
+검증 결과: JRE 6u45에서 FormBindingTest·FormSelectTest·FormPickerIntegrationTest·LegacyContextMenuIntegrationTest 50건 통과. HTMLCollection item·namedItem, 프로토타입·동일성, 폼 초기화, optgroup 및 비소속 옵션 이동을 검증했다.
+미해결 사항: P41-03~04. P40 별도 전체 회귀.
+다음 작업 번호: P41-03.
+
 === P41-01 라이브 labels NodeList (2026-12-12) ===
 현재 작업 번호: P41-01 완료.
 완료한 내용: labels를 NodeList에 연결했다. 분리된 트리의 루트인 라벨을 포함하고 제어 관계·입력 타입이 바뀌면 이전에 얻은 목록도 갱신한다.

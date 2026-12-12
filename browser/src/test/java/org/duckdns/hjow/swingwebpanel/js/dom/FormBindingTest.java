@@ -164,6 +164,23 @@ public class FormBindingTest {
                 + "hidden.concat([control.labels === labels,labels.length]).join(',')"), "hidden inputs have no labels and the list stays live");
     }
 
+    /** Verifies that selectedOptions has HTMLCollection behavior and follows owned options after reset and edits.
+     * selectedOptions가 HTMLCollection 동작을 제공하고 초기화와 편집 뒤 소유한 option을 반영하는지 확인한다. */
+    public void testSelectedOptionsHtmlCollection() {
+        DomTestEnv e = env();
+        Check.equal("true,true,o2,o2", e.eval("var select = document.getElementById('s'); var options = select.selectedOptions;"
+                + "[Object.getPrototypeOf(options) === HTMLCollection.prototype, options === select.selectedOptions,"
+                + "HTMLCollection.prototype.item.call(options, 0).id, options.namedItem('o2').id].join(',')"),
+                "selected options exposes HTMLCollection");
+        Check.equal("o1,true,o2", e.eval("select.selectedIndex = 0; var changed = [options[0].id,options.namedItem('o2') === null];"
+                + "select.form.reset(); changed.push(options[0].id); changed.join(',')"), "selection changes and reset invalidate the list");
+        Check.equal("2,grouped,1", e.eval("select.multiple = true; var group = document.createElement('optgroup');"
+                + "var grouped = new Option('D','d',false,true); grouped.id = 'grouped'; group.appendChild(grouped); select.appendChild(group);"
+                + "var wrapped = document.createElement('span'); select.appendChild(wrapped); wrapped.appendChild(new Option('E','e',false,true));"
+                + "var moved = [options.length,options[1].id]; wrapped.appendChild(grouped); moved.push(options.length); moved.join(',')"),
+                "only options owned by the select appear in the collection");
+    }
+
     /**
      * The value and checkedness IDL attributes follow the state of the control; the content attributes only provide defaults.
      * <p>

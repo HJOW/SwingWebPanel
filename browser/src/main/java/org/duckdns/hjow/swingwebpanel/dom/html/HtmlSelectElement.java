@@ -5,6 +5,8 @@ import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.ElementCollection;
+import org.duckdns.hjow.swingwebpanel.dom.ElementCollections;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 
@@ -30,7 +32,7 @@ public final class HtmlSelectElement extends HtmlListedElement {
     private HtmlOptionsCollection options;
 
     /** The cached selected options collection. / 캐시한 selectedOptions 컬렉션. */
-    private FormElementList selected;
+    private ElementCollection selected;
 
     /**
      * Creates a select.
@@ -362,29 +364,9 @@ public final class HtmlSelectElement extends HtmlListedElement {
      *
      * @return the collection / 컬렉션
      */
-    public FormElementList getSelectedOptions() {
+    public ElementCollection getSelectedOptions() {
         if (selected == null) {
-            selected = new FormElementList(document()) {
-                /**
-                 * Collects the selected options.
-                 * <p>
-                 * 선택된 option 을 모은다.
-                 *
-                 * @return the options / option 들
-                 */
-                protected List<Element> compute() {
-                    ensureConsistent();
-                    List<Element> out = new ArrayList<Element>();
-                    List<HtmlOptionElement> list = optionList();
-                    // option 을 순서대로 보며 선택된 것만 모은다.
-                    for (int i = 0; i < list.size(); i++) {
-                        if (list.get(i).rawSelected()) {
-                            out.add(list.get(i));
-                        }
-                    }
-                    return out;
-                }
-            };
+            selected = ElementCollections.selectedOptions(this);
         }
         return selected;
     }

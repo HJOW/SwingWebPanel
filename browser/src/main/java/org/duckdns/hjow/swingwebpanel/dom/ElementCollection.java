@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.dom;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,6 +22,9 @@ public abstract class ElementCollection {
      */
     private final Node root;
 
+    /** True when list membership depends on a form state. 목록 요소가 폼 상태에 따라 바뀌면 true. */
+    private final boolean observesFormState;
+
     /**
      * Cached result.
      * <p>
@@ -35,6 +39,12 @@ public abstract class ElementCollection {
      */
     private long cacheVersion = -1;
 
+    /** Document of the cached result, including across adoption. 캐시한 결과의 문서. 노드의 문서가 바뀌는 경우도 확인한다. */
+    private WeakReference<Document> cachedDocument;
+
+    /** Form state version of the cache if observed. 해당하는 경우 캐시한 폼 상태 버전. */
+    private long cachedFormVersion = -1;
+
     /**
      * Creates a collection.
      * <p>
@@ -43,7 +53,15 @@ public abstract class ElementCollection {
      * @param root root of the search / 검색의 루트
      */
     ElementCollection(Node root) {
+        this(root, false);
+    }
+
+    /** Creates a collection, with optional form-state invalidation. / 필요하면 폼 상태 변경도 반영하는 컬렉션을 만든다.
+     * @param root root of the search / 검색의 루트
+     * @param observesFormState whether to observe the document's form state / 문서의 폼 상태를 확인할지 여부 */
+    ElementCollection(Node root, boolean observesFormState) {
         this.root = root;
+        this.observesFormState = observesFormState;
     }
 
     /**
@@ -75,8 +93,10 @@ public abstract class ElementCollection {
      * @return elements in tree order (do not modify) / 트리 순서의 요소(수정 금지)
      */
     private List<Element> current() {
-        long version = root.doc.getMutationVersion();
-        if (cache == null || cacheVersion != version) {
+        Document document = root.doc;
+        long version = document.getMutationVersion();
+        long formVersion = observesFormState ? document.getFormSupport().getStateVersion() : -1;
+        if (cache == null || cachedDocument.get() != document || cacheVersion != version || cachedFormVersion != formVersion) {
             List<Element> list = new ArrayList<Element>();
             if (childrenOnly()) {
                 // 자식만 후보이면 자식 중 조건에 맞는 요소를 모은다.
@@ -97,6 +117,10 @@ public abstract class ElementCollection {
             }
             cache = list;
             cacheVersion = version;
+            cachedFormVersion = formVersion;
+            if (cachedDocument == null || cachedDocument.get() != document) {
+                cachedDocument = new WeakReference<Document>(document);
+            }
         }
         return cache;
     }

@@ -21,12 +21,12 @@ import org.duckdns.hjow.swingwebpanel.js.Ops;
 
 /**
  * The collection objects of the form bindings (see {@link FormBindings}): <code>HTMLFormControlsCollection</code> (also used for
- * <code>selectedOptions</code> and <code>fieldset.elements</code>),
+ * <code>fieldset.elements</code>),
  * <code>HTMLOptionsCollection</code>, <code>RadioNodeList</code> and <code>FileList</code>, with their classification and index and name access, and
  * the indexed and named access of <code>HTMLFormElement</code> and <code>HTMLSelectElement</code> themselves.
  * <p>
- * 폼 바인딩의 컬렉션 객체({@link FormBindings} 참조): <code>HTMLFormControlsCollection</code>(<code>selectedOptions</code>,
- * <code>fieldset.elements</code>에도 쓴다), <code>HTMLOptionsCollection</code>, <code>RadioNodeList</code>,
+ * 폼 바인딩의 컬렉션 객체({@link FormBindings} 참조): <code>HTMLFormControlsCollection</code>(<code>fieldset.elements</code>에도 쓴다),
+ * <code>HTMLOptionsCollection</code>, <code>RadioNodeList</code>,
  * <code>FileList</code> 와 그 분류, 위치와 이름 접근. <code>HTMLFormElement</code>, <code>HTMLSelectElement</code> 자신의 위치와 이름 접근도 다룬다.
  */
 final class FormBindingsCollections {

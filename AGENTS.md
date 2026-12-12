@@ -1937,7 +1937,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 선행 작업: P20의 DOM 바인딩과 P39-01의 컬렉션 검증. 기능 표 HEI-04에 남은 폼 컬렉션을 [HTML5 2014의 폼 인터페이스](https://www.w3.org/TR/2014/REC-html5-20141028/forms.html#forms)와 대조한다.
 
 - [x] P41-01. labelable 요소의 `labels`를 라이브 `NodeList`로 노출했다. 명시 및 암묵 라벨, 분리된 라벨, 같은 객체의 라이브 변경, 숨김 입력, 인덱스·프로토타입을 확인했다.
-- [ ] P41-02. `selectedOptions`를 라이브 `HTMLCollection`으로 노출한다. 옵션 소속과 선택 상태가 바뀌는 경우, 폼 초기화, 이름 접근과 프로토타입을 확인한다.
+- [x] P41-02. `selectedOptions`를 라이브 `HTMLCollection`으로 노출했다. 옵션 소속·선택 상태 변경, 폼 초기화, 이름 접근과 프로토타입을 확인했다.
 - [ ] P41-03. `fieldset.elements`의 HTML5 2014 `HTMLFormControlsCollection`에서 동명 컨트롤을 `RadioNodeList`로 반환한다. 내부 후손과 외부 폼 소유자의 차이, 동명 목록의 라이브 상태를 확인한다.
 - [ ] P41-04. 폼 바인딩과 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 
