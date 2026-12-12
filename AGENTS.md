@@ -2423,6 +2423,11 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P61-05-b8a. `PdfMeshStream`과 `PdfTriangleMesh`에서 유형 4·5의 정점과 삼각형을 읽고 색 또는 함수 매개변수를 보간한다. 공유 정점, 행 격자, Indexed 기본 성분, 정렬 패딩, 잘린 입력과 예산을 검증한다.
       - [x] P61-05-b8b. 유형 6·7의 Coons·tensor-product 패치와 이전 패치에 연결되는 변을 읽는다. 곡선 경계, 내부 제어점, 모서리 색 보간, 공유 변 및 잘린 입력을 검증한다.
   - [ ] P61-05-c. 이미지와 인라인 이미지, 이미지 마스크·SMask, DCT(CMYK·YCCK·Decode 배열 포함), CCITTFax.
+    - [x] P61-05-c1. `PdfImage`와 `PdfGraphics`에서 Image XObject의 행 단위 샘플과 색 공간·Decode를 해석한다. 행 패딩, 필터, Indexed와 16비트 성분, CTM·자르기·보간, 크기 한도를 쪽 단위로 검증한다.
+    - [ ] P61-05-c2. `PdfContent`에서 BI·ID·EI와 인라인 사전 약어를 읽고 `PdfImage`로 연결한다. 본문 안 EI 바이트, 필터 데이터와 다음 연산자의 경계, 잘린 입력을 검증한다.
+    - [ ] P61-05-c3. 스텐실, 명시 마스크, 색 범위 키, 이미지 SMask와 Matte를 구현한다. Decode 극성, 현재 채우기, 크기 조정·알파 합성과 순환 참조를 검증한다.
+    - [ ] P61-05-c4. DCT를 기존 JPEG 성분 해석과 연결한다. ColorTransform, 연속 필터, RGB·CMYK·YCCK와 Decode 배열을 검증한다.
+    - [ ] P61-05-c5. `PdfFax`에서 CCITTFax의 1차원·2차원 부호를 해석한다. 행·EOL·EOB·정렬·극성 매개변수와 잘린 입력을 검증한다.
   - [ ] P61-05-d. JPX(JPEG 2000) 자체 디코더.
   - [ ] P61-05-e. JBIG2 자체 디코더.
   - [ ] P61-05-f. 투명도 그룹, 혼합 모드, 소프트 마스크.

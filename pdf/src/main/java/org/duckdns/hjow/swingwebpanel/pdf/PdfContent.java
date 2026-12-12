@@ -32,6 +32,8 @@ final class PdfContent {
     private static final int MAX_DEPTH = 32;
     /** Maximum weighted shading work in one page render. / 쪽 그리기 한 번의 가중 음영 작업량 상한. */
     private static final long MAX_SHADING_WORK = 64L * 1024 * 1024;
+    /** Maximum weighted image work in one page render. / 쪽 그리기 한 번의 가중 이미지 작업량 상한. */
+    private static final long MAX_IMAGE_WORK = 96L * 1024 * 1024;
 
     /** File owning the indirect streams and their filter settings. / 간접 스트림과 필터 설정을 가진 파일. */
     private final PdfFile file;
@@ -45,6 +47,8 @@ final class PdfContent {
     private final Set<Integer> activeStreams = new HashSet<Integer>();
     /** Remaining pixel and function work shared by all shade paints. / 모든 음영 그리기가 공유하는 남은 화소·함수 작업량. */
     private long shadingWork = MAX_SHADING_WORK;
+    /** Remaining sample and conversion work shared by all images. / 모든 이미지가 공유하는 남은 샘플·변환 작업량. */
+    private long imageWork = MAX_IMAGE_WORK;
 
     /** Starts a new per-page content work budget. / 쪽 콘텐츠 하나의 작업 한도를 만든다.
      * @param file source document / 원본 문서
@@ -65,6 +69,19 @@ final class PdfContent {
             throw PdfLexer.limit("PDF shading raster exceeds its work budget", offset);
         }
         shadingWork -= pixels * cost;
+    }
+
+    /** Accounts for input bytes and colour conversions before creating a decoded image. / 디코딩 이미지를 만들기 전에 입력 바이트와 색 변환을 차감한다.
+     * @param work weighted source bytes and pixel conversions / 가중 원본 바이트와 화소 변환량
+     * @param offset caller source offset / 호출자 원본 위치
+     * @throws IOException if cancelled or over the page budget / 중단 또는 쪽 예산 초과 시
+     */
+    void chargeImage(long work, long offset) throws IOException {
+        PdfInput.checkInterrupted();
+        if (work > imageWork) {
+            throw PdfLexer.limit("PDF images exceed the page work budget", offset);
+        }
+        imageWork -= work;
     }
 
     /** Reads the page Contents value in stream order. / 쪽 Contents 값을 스트림 순서대로 읽는다.

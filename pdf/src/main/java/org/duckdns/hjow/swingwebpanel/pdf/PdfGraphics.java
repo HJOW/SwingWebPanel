@@ -4,6 +4,7 @@ import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Area;
@@ -12,6 +13,7 @@ import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -443,7 +445,7 @@ final class PdfGraphics implements PdfContent.Operator {
         state.transform.setTransform(next);
     }
 
-    /** Resolves and paints a named Form XObject. / 이름으로 Form XObject를 읽어 그린다.
+    /** Resolves and paints a named image or form XObject. / 이름으로 이미지 또는 Form XObject를 읽어 그린다.
      * @param name XObject resource name / XObject 리소스 이름
      * @param offset source offset / 원본 오프셋
      * @throws IOException on invalid resources, content or nested form references / 리소스·콘텐츠·중첩 폼 참조 오류 시
@@ -469,14 +471,11 @@ final class PdfGraphics implements PdfContent.Operator {
         if (subtype == null || subtype.type != PdfObject.Type.NAME) {
             throw PdfLexer.error("Missing PDF XObject subtype", offset);
         }
-        // 이미지는 P61-05-c에서 연결하며 구형 PostScript 객체는 화면에서 생략한다.
         if ("Image".equals(subtype.name())) {
-            PdfObject mask = stencil ? file.resolve(entries.get("ImageMask")) : null;
-            if (stencil && (mask == null || mask.type != PdfObject.Type.BOOLEAN || !mask.booleanValue())) {
-                throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
-            }
+            drawImage(object, entries, offset);
             return;
         }
+        // 구형 PostScript 객체는 화면에서 생략한다.
         if ("PS".equals(subtype.name())) {
             return;
         }
@@ -484,6 +483,50 @@ final class PdfGraphics implements PdfContent.Operator {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF XObject /" + subtype.name());
         }
         drawForm(object, entries, offset);
+    }
+
+    /** Reads and paints a source image with its current clipping region and opacity. / 현재 자르기 영역과 불투명도로 원본 이미지를 읽어 그린다.
+     * @param stream image XObject stream / 이미지 XObject 스트림
+     * @param entries image dictionary / 이미지 사전
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException on malformed data, unsupported masks or size limits / 데이터 오류·마스크 미지원·크기 한도 초과 시
+     */
+    private void drawImage(PdfFile.Indirect stream, Map<String, PdfObject> entries, long offset) throws IOException {
+        boolean imageMask = PdfImage.readFlag(file, entries.get("ImageMask"), "ImageMask", offset);
+        if (stencil && !imageMask) {
+            throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
+        }
+        PdfObject mask = file.resolve(entries.get("Mask"));
+        PdfObject softMask = file.resolve(entries.get("SMask"));
+        boolean hasSoftMask = !PdfCatalog.missing(softMask) && !(softMask.type == PdfObject.Type.NAME && "None".equals(softMask.name()));
+        if (imageMask || !PdfCatalog.missing(mask) || hasSoftMask) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF image mask at byte " + offset);
+        }
+        PdfImage image = new PdfImage(file, colors, entries, offset);
+        image.charge(content, stream.streamLength, offset);
+        drawRaster(image, file.decodedStream(stream, image.dataLength), offset);
+    }
+
+    /** Places an image's top-to-bottom rows inside the PDF unit square and then applies the CTM. / 이미지의 위에서 아래로 가는 행을 PDF 단위 사각형에 놓고 CTM을 적용한다.
+     * @param layout source dimensions and sample layout / 원본 치수와 샘플 배치
+     * @param bytes decoded raster bytes / 디코딩한 이미지 바이트
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException on an invalid source raster or cancellation / 원본 이미지 오류 또는 중단 시
+     */
+    private void drawRaster(PdfImage layout, byte[] bytes, long offset) throws IOException {
+        BufferedImage raster = layout.raster(bytes, offset);
+        Graphics2D target = drawing(Color.BLACK, state.fillAlpha);
+        try {
+            AffineTransform placement = new AffineTransform(state.transform);
+            placement.translate(0, 1);
+            placement.scale(1.0 / layout.width, -1.0 / layout.height);
+            target.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    layout.interpolate ? RenderingHints.VALUE_INTERPOLATION_BILINEAR : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            target.drawImage(raster, placement, null);
+        } finally {
+            target.dispose();
+            raster.flush();
+        }
     }
 
     /** Paints a form using its own transform, clipping area and resource namespace. / 폼의 좌표 변환, 자르기 영역, 리소스 이름 범위를 사용해 그린다.
