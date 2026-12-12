@@ -13,7 +13,9 @@ final class PdfCryptFilters {
         /** Applies RC4. / RC4를 적용한다. */
         RC4,
         /** Applies CBC with a 128-bit AES key. / 128비트 AES 키로 CBC를 적용한다. */
-        AES128
+        AES128,
+        /** Applies CBC with a 256-bit AES file key. / 256비트 AES 파일 키로 CBC를 적용한다. */
+        AES256
     }
 
     /** The effective cipher and number of file-key bytes it uses. / 실제 암호 방식과 사용할 파일 키 바이트 수. */
@@ -149,7 +151,7 @@ final class PdfCryptFilters {
         }
         long bytes = PdfCatalog.missing(configuredLength) ? length : configuredLength.integerValue();
         if ("V2".equals(cfm)) {
-            if (bytes < 5 || bytes > Math.min(length, 16)) {
+            if (bytes < 5 || bytes > length || length > 16) {
                 throw invalid("Invalid PDF V2 crypt filter key length");
             }
             return new Cipher(Method.RC4, (int) bytes);
@@ -159,6 +161,12 @@ final class PdfCryptFilters {
                 throw invalid("Invalid PDF AESV2 crypt filter key length");
             }
             return new Cipher(Method.AES128, 16);
+        }
+        if ("AESV3".equals(cfm)) {
+            if (bytes != 32 || length != 32) {
+                throw invalid("Invalid PDF AESV3 crypt filter key length");
+            }
+            return new Cipher(Method.AES256, 32);
         }
         throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF crypt filter /" + cfm);
     }

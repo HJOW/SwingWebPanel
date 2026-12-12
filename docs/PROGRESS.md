@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-04-d2 PDF AES-256 R5와 R6 (2026-12-13) ===
+현재 작업 번호: P61-04-d2 완료.
+완료한 내용: R5와 R6의 사용자·소유자 검증, 파일 키 해제, Perms 권한 검사와 AESV3를 연결했다. Acrobat XI의 O·U에 붙은 추가 바이트를 허용한다.
+변경 파일: PdfAesSecurity·PdfSecurity·PdfCryptFilters, PdfAesSecurityTest·PdfFixture, AGENTS.md·PDF 설계·진행 문서.
+검증 결과: JRE 6u45 PDF 회귀 50건 통과, sourcecheck 위반 0건. 독립 JCE AES-256 자료로 빈 암호·한글 정규화·소유자 암호·Perms 불일치를 시험했다. 64 MiB에서 QPDF의 R5·R6과 Acrobat XI 문서의 각각 30쪽 및 콘텐츠를 복호화했고, 생성 문서는 Poppler에서도 AES-256으로 열었다.
+미해결 사항: R2~R6 제한 힙·취소와 실제 문서의 종합 검증.
+다음 작업 번호: P61-04-e.
+
 === P61-04-d1 PDF SASLprep 암호 전처리 (2026-12-13) ===
 현재 작업 번호: P61-04-d1 완료.
 완료한 내용: Unicode 3.2 StringPrep 표를 생성하고 PDF 암호의 공백·삭제 매핑, NFKC·보정, 금지 영역·양방향 검사, UTF-8 127바이트 자르기를 구현했다.
@@ -6299,6 +6307,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P61-04-d2 AES-256 암호 확인 및 Perms
+
+R5·R6 인증과 AESV3 스트림·문자열을 구현했다. Java 6u45 PDF 회귀 50건 통과, 외부 문서와 Poppler 비교 확인. 다음은 P61-04-e 제한 힙과 실제 문서 종합 검증이다.
 
 ### 2026-12-13 · P61-04-d1 PDF 암호의 Unicode 3.2 SASLprep
 

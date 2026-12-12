@@ -14,7 +14,14 @@ final class PdfFixture {
 
     /** Starts a PDF 1.7 fixture. / PDF 1.7 시험 입력을 시작한다. */
     PdfFixture() {
-        append("%PDF-1.7\r\n%\351\315\241\270\r\n");
+        this("1.7");
+    }
+
+    /** Starts a fixture with the specified header version. / 지정한 머리말 판본으로 시험 입력을 시작한다.
+     * @param version header version / 머리말 판본
+     */
+    PdfFixture(String version) {
+        append("%PDF-" + version + "\r\n%\351\315\241\270\r\n");
     }
 
     /** Appends one byte for each character. / 각 문자를 바이트 하나로 추가한다.

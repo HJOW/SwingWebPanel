@@ -50,6 +50,11 @@ final class PdfSecurity {
         long version = integer(fields, "V");
         boolean legacy = (version == 1 && (revision == 2 || revision == 3)) || (version == 2 && revision == 3);
         boolean r4 = version == 4 && revision == 4;
+        if (version == 5 && (revision == 5 || revision == 6)) {
+            PdfCryptFilters filters = PdfCryptFilters.read(fields, 32);
+            byte[] key = PdfAesSecurity.open(fields, password, revision == 6, permissionWord(fields), filters.metadataEncrypted);
+            return new PdfSecurity(key, filters);
+        }
         if (!legacy && !r4) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF security revision " + revision + " /V " + version);
         }
@@ -57,10 +62,7 @@ final class PdfSecurity {
         if (keyBits < 40 || keyBits > 128 || (keyBits & 7) != 0) {
             throw invalid("Invalid PDF RC4 key length");
         }
-        long flags = integer(fields, "P");
-        if (flags < Integer.MIN_VALUE || flags > 0xFFFFFFFFL) {
-            throw invalid("Invalid PDF encryption permission word");
-        }
+        int flags = permissionWord(fields);
         byte[] owner = exactString(fields, "O", 32);
         byte[] user = exactString(fields, "U", 32);
         byte[] id = firstIdentifier(identifiers);
@@ -71,11 +73,24 @@ final class PdfSecurity {
             throw passwordRequired();
         }
         try {
-            byte[] key = authenticate(encoded, owner, user, id, (int) flags, keyLength, revision >= 3, filters.metadataEncrypted);
+            byte[] key = authenticate(encoded, owner, user, id, flags, keyLength, revision >= 3, filters.metadataEncrypted);
             return new PdfSecurity(key, filters);
         } finally {
             Arrays.fill(encoded, (byte) 0);
         }
+    }
+
+    /** Interprets the signed or unsigned syntax of the 32-bit permission word. / 부호 있는 또는 부호 없는 표기의 32비트 권한 값을 해석한다.
+     * @param fields encryption dictionary / 암호화 사전
+     * @return permission flags without reordering bytes / 바이트 순서를 바꾸지 않은 권한 비트
+     * @throws PdfException when the value is absent or out of range / 값이 누락되었거나 범위를 넘을 때
+     */
+    private static int permissionWord(Map<String, PdfObject> fields) throws PdfException {
+        long flags = integer(fields, "P");
+        if (flags < Integer.MIN_VALUE || flags > 0xFFFFFFFFL) {
+            throw invalid("Invalid PDF encryption permission word");
+        }
+        return (int) flags;
     }
 
     /** Gets the permitted variable or fixed key length in pre-crypt-filter versions. / 암호 필터 이전 버전의 가변 또는 고정 키 길이를 얻는다.
@@ -264,7 +279,7 @@ final class PdfSecurity {
             return value;
         }
         byte[] key = objectKey(reference, filters.strings, false);
-        PdfAes aes = filters.strings.method == PdfCryptFilters.Method.AES128 ? new PdfAes(key) : null;
+        PdfAes aes = filters.strings.method == PdfCryptFilters.Method.RC4 ? null : new PdfAes(key);
         try {
             return decryptStrings(value, key, aes);
         } finally {
@@ -336,7 +351,7 @@ final class PdfSecurity {
             return bytes;
         }
         byte[] key = objectKey(reference, selected, explicit);
-        PdfAes aes = selected.method == PdfCryptFilters.Method.AES128 ? new PdfAes(key) : null;
+        PdfAes aes = selected.method == PdfCryptFilters.Method.RC4 ? null : new PdfAes(key);
         try {
             return decrypt(bytes, key, aes);
         } finally {
@@ -374,8 +389,8 @@ final class PdfSecurity {
         if (closed) {
             throw new IOException("PDF security handler is closed");
         }
-        if (explicit) {
-            // ISO 32000-1 §7.4.10의 명시 Crypt에는 객체 번호를 섞지 않는다.
+        if (explicit || cipher.method == PdfCryptFilters.Method.AES256) {
+            // 명시 Crypt와 AESV3는 파일 키에 객체 번호를 섞지 않는다.
             return Arrays.copyOf(fileKey, cipher.length);
         }
         MessageDigest md5 = digest("MD5");
@@ -469,7 +484,7 @@ final class PdfSecurity {
      * @param name standard digest name / 표준 해시 이름
      * @return new digest instance / 새 해시 객체
      */
-    private static MessageDigest digest(String name) {
+    static MessageDigest digest(String name) {
         try {
             return MessageDigest.getInstance(name);
         } catch (NoSuchAlgorithmException e) {
@@ -511,7 +526,7 @@ final class PdfSecurity {
      * @return binary string bytes / 바이너리 문자열의 바이트
      * @throws PdfException if the string is missing or malformed / 문자열이 없거나 잘못되었을 때
      */
-    private static byte[] exactString(Map<String, PdfObject> entries, String name, int length) throws PdfException {
+    static byte[] exactString(Map<String, PdfObject> entries, String name, int length) throws PdfException {
         PdfObject value = entries.get(name);
         if (value == null || value.type != PdfObject.Type.STRING) {
             throw invalid("Invalid PDF encryption /" + name + " string");
@@ -526,7 +541,7 @@ final class PdfSecurity {
     /** Creates the retryable password failure. / 암호를 다시 입력할 수 있는 실패를 만든다.
      * @return classified password failure / 암호로 분류한 실패
      */
-    private static PdfException passwordRequired() {
+    static PdfException passwordRequired() {
         return new PdfException(PdfException.Kind.PASSWORD_REQUIRED, "PDF password required or incorrect");
     }
 
