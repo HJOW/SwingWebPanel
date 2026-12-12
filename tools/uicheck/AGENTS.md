@@ -60,6 +60,7 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | `--expect-file PATH` | 파일이 있고 비어 있지 않은지 확인하고 크기와 첫 26 바이트를 출력한다 |
 | (서버 경로) `/tone.wav?sec=&hz=&amp=` | `--serve` 의 서버가 22050 Hz 16비트 모노 사인파 WAV 를 만든다(오디오 장치 확인용; `pages/audio.html`, `audio2.html`) |
 | (서버 경로) `/upload-check` | multipart POST의 선언된 본문을 고정 버퍼로 끝까지 읽어 `[upload]`에 수신 길이를 출력한다. `file-drop.html?check`가 이 경로를 사용한다 |
+| (서버 페이지) `/datalist.html` | 텍스트·수치·색의 제안 UI를 검증한다. `input-*`과 `change-*`에 이벤트별 값을, `submitted`에 도시와 수량을 저장한다. `/echo/datalist`에 선택한 값 전체를 전달한다 |
 
 실제 마우스 단계(`--realclick`/`--hover`/`--drag`/`--clickbutton`/`--wheel`)는 처음 포인터 위치를 기억해 끝날 때 되돌린다. 표준 출력은 플랫폼 기본 인코딩(이 PC 는 MS949)이므로 `iconv -f CP949 -t UTF-8` 로 읽는다.
 다운로드 기본 폴더와 `JFileChooser` 가 사용자의 실제 폴더를 쓰지 않도록 `UICHECK_JVM_OPTS="-Duser.home=<build 아래 빈 폴더>"` 로 실행한다(단, Windows 의 `JFileChooser` 는 `user.home` 과 무관하게 실제 문서 폴더에서 열린다: 그 스크린샷은 저장소에 넣지 않는다).

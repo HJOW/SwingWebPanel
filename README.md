@@ -171,6 +171,8 @@ Redirects produce one history entry for the final address. Refresh and history t
 
 Drop operating-system files onto a file input to select them for submission. Inputs with `multiple` accept several files. Page-defined drop zones can accept files in `dragover` and read them from `event.dataTransfer.files` during `drop`. Native file selections and drops default to 64 MiB per file and 64 MiB total per drop. Set byte limits with `panel.setFileReadLimits(new FileReadLimits(maxFileBytes, maxDropBytes))`. HTML multipart forms stream the selected files from temporary snapshots. [File limits contract](docs/API_CONTRACT.md#538-파일-읽기-한도-설정-p38-03)
 
+An input with a `datalist` offers its suggestions through the arrow in the field. Use Down in a text field or Alt+Down in any supported field. Enter or a click accepts a suggestion, and Esc dismisses the list.
+
 To open a local file from Java, use `panel.setPage(new File(path).toURI().toASCIIString())`. Local documents can use relative links and read files through Fetch and XHR. Network documents, opaque origins, HTTP redirects and UNC addresses cannot access local files.
 
 Pages and workers register objects with `URL.createObjectURL`. Their `blob:` URLs work within the component. Frames, resources, Fetch/XHR and explicit download links follow the creator's origin. Calling `URL.revokeObjectURL` or closing the creator's context removes the registration. Downloads that already captured the bytes can finish. Unsupported schemes include `mailto:`, `javascript:`, `data:` and `jar:`. [Scheme policy](docs/API_CONTRACT.md)

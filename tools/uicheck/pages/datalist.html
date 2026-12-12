@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>입력 제안 확인</title>
+<style>
+body { margin: 20px; font: 16px sans-serif; }
+input { width: 240px; height: 24px; display: block; margin: 0 0 14px; }
+button { height: 27px; }
+</style>
+</head>
+<body>
+<form action="/echo/datalist">
+  <input id="city" name="city" aria-label="도시" value="Busan" list="cities">
+  <input id="quantity" name="quantity" aria-label="수량" type="number" value="1" list="quantities">
+  <input id="color" name="color" aria-label="색" type="color" list="colors">
+  <button>제출</button>
+</form>
+<datalist id="cities">
+  <option value="Seoul" label="서울">
+  <option value="Jeju" label="제주">
+</datalist>
+<datalist id="quantities">
+  <option value="invalid">
+  <option value="8">
+  <option value="16">
+</datalist>
+<datalist id="colors">
+  <option value="#2060a0" label="파랑">
+</datalist>
+<script>
+document.addEventListener('input', function (e) {
+  sessionStorage.setItem('input-' + e.target.id, e.target.value);
+}, true);
+document.addEventListener('change', function (e) {
+  sessionStorage.setItem('change-' + e.target.id, e.target.value);
+}, true);
+document.querySelector('form').addEventListener('submit', function () {
+  sessionStorage.setItem('submitted', document.getElementById('city').value + ',' + document.getElementById('quantity').value);
+});
+</script>
+</body>
+</html>

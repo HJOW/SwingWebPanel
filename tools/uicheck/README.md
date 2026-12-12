@@ -39,6 +39,8 @@
 
 이 도구는 실제 마우스와 키보드를 움직이므로 실행하는 동안 컴퓨터를 만지지 마세요(키가 다른 창으로 갈 수 있습니다). 소리를 귀로 듣는 확인은 이 도구로 할 수 없습니다.
 
+`--serve --url '{base}datalist.html'`에서 텍스트·수치·색의 입력 제안을 시험할 수 있습니다. 목록에서 값을 고르면 `--expect-storage change-city Jeju`, `--expect-storage change-quantity 16`, `--expect-storage change-color '#2060a0'`으로 확인합니다. 폼을 제출하면 `/echo/datalist`의 쿼리에 선택값이 기록됩니다.
+
 ## 데스크톱 앱과 PDF 인쇄 확인 (P31-11)
 
 - 데스크톱 브라우저 앱의 실제 창을 확인하려면 예제 이름 자리에 완전한 클래스 이름을 줍니다.
