@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-a2-a 피어 시그널링 상태와 설명 확정 (2026-12-12) ===
+현재 작업 번호: P55-03-a2-a 완료.
+완료한 내용: JSEP의 제안·잠정 응답·최종 응답을 적용해 대기·확정 설명과 상태를 관리한다. 잘못된 응답은 진행 중인 협상을 보존하고, 롤백은 직전 확정 설명을 복원한다.
+변경 파일: RtcSignalingSession, RtcSignalingSessionTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 SDP와 시그널링 집중 시험 7건 통과(build/p55-jre6/signaling.log), 변경 Java 2개 sourcecheck 통과.
+미해결 사항: 문서 스크립트 작업 순서, 로컬 설명 생성, ICE와 보안 전송을 계속 구현한다. P54-04-c 전체 회귀가 진행 중이다.
+다음 작업 번호: P55-03-a2-b, P54-04-c.
+
 === P54-04-a·b VP8 WebM 공급자와 Swing 재생 연결 (2026-12-12) ===
 현재 작업 번호: P54-04-a·b 완료.
 완료한 내용: 선택 모듈의 VP8 WebM 트랙·MIME과 BT.601·BT.709 SDR 표시를 연결했다. Swing에서 VP8·Opus 재생과 앞뒤 탐색, 모듈 비활성을 검증했다.
