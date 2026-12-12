@@ -43,6 +43,8 @@
 
 `--serve --url '{base}form-adjustments.html'`에는 단계 조절과 날짜·시간 선택을 시험하는 폼이 있습니다. 숫자에 `--key UP`, 날짜·시간·월·주·지역 날짜와 시간에는 `--key F4`를 사용합니다. `--dialogshot`으로 대화상자에서 조절할 위치를 확인하고 `--dialogclick`으로 선택한 뒤 `/echo/adjustments` 또는 `/echo/calendar`에서 제출값을 확인합니다.
 
+`--serve --url '{base}edit-cancel.html'`은 폼 입력에서 `keydown`·`keypress`·`beforeinput`을 차례로 취소하는 재현 페이지입니다. 입력란을 누른 뒤 `--type axy --wait 800 --key Z --wait 500 --key B --wait 500 --log`로 값과 이벤트 순서를 확인합니다.
+
 ## 데스크톱 앱과 PDF 인쇄 확인 (P31-11)
 
 - 데스크톱 브라우저 앱의 실제 창을 확인하려면 예제 이름 자리에 완전한 클래스 이름을 줍니다.

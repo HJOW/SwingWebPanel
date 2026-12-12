@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>폼 키 입력 취소 확인</title>
+<style>body { margin: 20px; font: 16px sans-serif; } input { width: 230px; height: 24px; }</style>
+</head>
+<body>
+<input id="text" aria-label="키 입력 취소 시험">
+<script>
+var field = document.getElementById('text');
+var events = [];
+function record(event, value) {
+  events.push(event + ' ' + value);
+  sessionStorage.setItem('events', events.join('|'));
+}
+field.addEventListener('keydown', function (event) {
+  record('keydown', event.key);
+  if (event.key === 'x') event.preventDefault();
+});
+field.addEventListener('keypress', function (event) {
+  record('keypress', event.key);
+  if (event.key === 'y') event.preventDefault();
+});
+field.addEventListener('beforeinput', function (event) {
+  record('beforeinput', event.data);
+  if (event.data === 'z') event.preventDefault();
+});
+field.addEventListener('input', function () {
+  record('input', field.value);
+  sessionStorage.setItem('value', field.value);
+});
+</script>
+</body>
+</html>
