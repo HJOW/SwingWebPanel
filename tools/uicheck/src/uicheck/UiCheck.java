@@ -17,6 +17,7 @@ import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.FileReadLimits;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 
 /**
@@ -168,6 +169,12 @@ public final class UiCheck {
                 openPlainWindow(steps.get(++i));
             } else if ("--dialogshot".equals(s)) {
                 dialogShot(steps.get(++i));
+            } else if ("--dialogclick".equals(s)) {
+                int x = Integer.parseInt(steps.get(++i));
+                int y = Integer.parseInt(steps.get(++i));
+                dialogClick(x, y);
+            } else if ("--choose-file".equals(s)) {
+                chooseFile(new File(steps.get(++i)).getCanonicalFile());
             } else if ("--printpdf".equals(s)) {
                 printPdf(steps.get(++i));
             } else if ("--usepanel".equals(s)) {
@@ -178,6 +185,8 @@ public final class UiCheck {
                 wheel(Integer.parseInt(steps.get(++i)));
             } else if ("--press".equals(s)) {
                 press(steps.get(++i));
+            } else if ("--menu".equals(s)) {
+                menu(steps.get(++i), steps.get(++i));
             } else if ("--serve".equals(s)) {
                 serve();
             } else if ("--key".equals(s)) {
@@ -203,6 +212,10 @@ public final class UiCheck {
                 int y = Integer.parseInt(steps.get(++i));
                 rememberPointer();
                 FileDrag.drop(frame, robot, file, toScreen(x, y));
+            } else if ("--file-read-limits".equals(s)) {
+                long perFile = Long.parseLong(steps.get(++i));
+                long perDrop = Long.parseLong(steps.get(++i));
+                panel.setFileReadLimits(new FileReadLimits(perFile, perDrop));
             } else if ("--mousedown".equals(s)) {
                 int x = Integer.parseInt(steps.get(++i));
                 int y = Integer.parseInt(steps.get(++i));
@@ -272,13 +285,15 @@ public final class UiCheck {
         if ("--drop-file".equals(step)) {
             return 3;
         }
-        if ("--click".equals(step) || "--realclick".equals(step) || "--mousedown".equals(step) || "--hover".equals(step) || "--expect-storage".equals(step)) {
+        if ("--click".equals(step) || "--realclick".equals(step) || "--mousedown".equals(step) || "--hover".equals(step)
+                || "--expect-storage".equals(step) || "--dialogclick".equals(step) || "--file-read-limits".equals(step)
+                || "--menu".equals(step)) {
             return 2;
         }
         if ("--url".equals(step) || "--shot".equals(step) || "--scroll".equals(step) || "--wait".equals(step) || "--expect-title".equals(step)
                 || "--example".equals(step) || "--press".equals(step) || "--window".equals(step) || "--dialogshot".equals(step) || "--wheel".equals(step)
                 || "--key".equals(step) || "--type".equals(step) || "--hangul".equals(step) || "--clickbutton".equals(step)
-                || "--expect-file".equals(step) || "--printpdf".equals(step)) {
+                || "--expect-file".equals(step) || "--printpdf".equals(step) || "--choose-file".equals(step)) {
             return 1;
         }
         return 0;
@@ -644,6 +659,111 @@ public final class UiCheck {
      * @throws Exception if no dialog appears / 대화상자가 나타나지 않은 경우
      */
     private void dialogShot(String name) throws Exception {
+        Rectangle bounds = dialogBounds();
+        Thread.sleep(300);
+        robot.waitForIdle();
+        BufferedImage image = robot.createScreenCapture(bounds);
+        File file = new File(outDir, name + ".png");
+        ImageIO.write(image, "png", file);
+        System.out.println("[dialogshot] " + file.getPath() + " " + image.getWidth() + "x" + image.getHeight());
+    }
+
+    /** Opens a command in the menu bar, leaving any resulting modal dialog available. / 메뉴 막대의 명령을 실행해 열린 모달 대화 상자를 조작할 수 있게 한다.
+     * @param menuText exact top-level menu text / 최상위 메뉴의 정확한 글
+     * @param commandText exact menu item text / 메뉴 항목의 정확한 글
+     * @throws Exception on EDT failure or a missing menu item / EDT 실패나 없는 메뉴 항목이면 발생 */
+    private void menu(final String menuText, final String commandText) throws Exception {
+        runOnEdt(new Runnable() {
+            /** Selects the menu item on the EDT. / EDT에서 메뉴 항목을 선택한다. */
+            public void run() {
+                javax.swing.JMenuBar bar = frame.getJMenuBar();
+                // 현재 브라우저 창의 메뉴와 그 직속 항목만 찾는다.
+                for (int i = 0; bar != null && i < bar.getMenuCount(); i++) {
+                    javax.swing.JMenu menu = bar.getMenu(i);
+                    if (menu == null || !menuText.equals(menu.getText())) {
+                        continue;
+                    }
+                    // 모달 대화 상자가 열려도 다음 도구 단계는 계속 실행한다.
+                    for (int j = 0; j < menu.getItemCount(); j++) {
+                        final javax.swing.JMenuItem item = menu.getItem(j);
+                        if (item != null && commandText.equals(item.getText()) && item.isEnabled()) {
+                            SwingUtilities.invokeLater(new Runnable() {
+                                /** Activates the matching item. / 일치하는 메뉴 항목을 실행한다. */
+                                public void run() {
+                                    item.doClick(0);
+                                }
+                            });
+                            return;
+                        }
+                    }
+                }
+                throw new IllegalArgumentException("Menu command not available: " + menuText + " / " + commandText);
+            }
+        });
+    }
+
+    /** Clicks within a showing dialog using its content coordinates. / 보이는 대화 상자의 내용 좌표에 실제로 클릭한다.
+     * @param x dialog content x / 대화 상자 내용 x
+     * @param y dialog content y / 대화 상자 내용 y
+     * @throws Exception if there is no dialog or the position is outside the dialog / 대화 상자가 없거나 좌표가 밖이면 발생 */
+    private void dialogClick(int x, int y) throws Exception {
+        Rectangle bounds = dialogBounds();
+        if (x < 0 || y < 0 || x >= bounds.width || y >= bounds.height) {
+            throw new IllegalArgumentException("Click is outside the dialog");
+        }
+        rememberPointer();
+        robot.mouseMove(bounds.x + x, bounds.y + y);
+        robot.mousePress(java.awt.event.InputEvent.BUTTON1_MASK);
+        robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_MASK);
+        robot.waitForIdle();
+    }
+
+    /** Approves a file in the showing Swing picker using its standard selection API. / 화면의 Swing 선택기에서 표준 선택 API로 파일 선택을 승인한다.
+     * @param file local file supplied to the test / 시험에서 전달한 로컬 파일
+     * @throws Exception if no picker is showing or the EDT fails / 선택기가 보이지 않거나 EDT에 실패하면 발생 */
+    private void chooseFile(final File file) throws Exception {
+        runOnEdt(new Runnable() {
+            /** Locates and approves the live picker. / 화면에 나타난 선택기를 찾아 승인한다. */
+            public void run() {
+                // 이 JVM에서 표시하는 대화 상자의 JFileChooser만 사용한다.
+                for (java.awt.Window window : java.awt.Window.getWindows()) {
+                    if (window instanceof java.awt.Dialog && window.isShowing()) {
+                        javax.swing.JFileChooser chooser = findChooser(window);
+                        if (chooser != null && chooser.isShowing()) {
+                            chooser.setSelectedFile(file);
+                            chooser.approveSelection();
+                            return;
+                        }
+                    }
+                }
+                throw new IllegalStateException("No file chooser is showing");
+            }
+        });
+    }
+
+    /** Searches the dialog's component tree for its file chooser. / 대화 상자의 컴포넌트 트리에서 파일 선택기를 찾는다.
+     * @param current component to inspect / 검사할 컴포넌트
+     * @return the chooser or null / 선택기 또는 null */
+    private static javax.swing.JFileChooser findChooser(Component current) {
+        if (current instanceof javax.swing.JFileChooser) {
+            return (javax.swing.JFileChooser) current;
+        }
+        if (current instanceof java.awt.Container) {
+            // 컨테이너의 자식에서 파일 선택기를 찾는다.
+            for (Component child : ((java.awt.Container) current).getComponents()) {
+                javax.swing.JFileChooser chooser = findChooser(child);
+                if (chooser != null) {
+                    return chooser;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Finds the content area of a showing dialog owned by the test JVM. / 시험 JVM의 보이는 대화 상자 내용 영역을 찾는다.
+     * @return on-screen bounds / 화면상의 경계
+     * @throws Exception if no dialog appears / 대화 상자가 나타나지 않으면 발생 */
+    private Rectangle dialogBounds() throws Exception {
         final Rectangle[] bounds = new Rectangle[1];
         long end = System.currentTimeMillis() + 10000;
         // 대화상자가 나타날 때까지 제한 시간 안에서 반복해서 찾는다.
@@ -668,12 +788,7 @@ public final class UiCheck {
         if (bounds[0] == null) {
             throw new IllegalStateException("no dialog appeared");
         }
-        Thread.sleep(300);
-        robot.waitForIdle();
-        BufferedImage image = robot.createScreenCapture(bounds[0]);
-        File file = new File(outDir, name + ".png");
-        ImageIO.write(image, "png", file);
-        System.out.println("[dialogshot] " + file.getPath() + " " + image.getWidth() + "x" + image.getHeight());
+        return bounds[0];
     }
 
     /**

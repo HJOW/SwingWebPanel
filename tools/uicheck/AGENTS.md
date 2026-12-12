@@ -36,6 +36,10 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | `--closedialogs` | 이 프로그램의 보이는 모든 대화 상자(`java.awt.Dialog`)를 실제 입력 없이 `dispose()` 하고 `[closedialogs] 수` 를 출력한다. 창을 닫으려고 `alt+F4` 를 보내지 않는다(활성 창이 다른 프로그램이면 그 프로그램을 닫는다) |
 | `--window NAME` | `--example` 와 같지만 브라우저 패널이 없는 예제(예: `DownloadPopupExample`)의 첫 보이는 JFrame 을 창으로 쓴다 |
 | `--dialogshot NAME` | 보이는 첫 JDialog(예: 다운로드 팝업)의 내용 영역을 `DIR/NAME.png` 로 저장한다(최대 10 초 기다림) |
+| `--dialogclick X Y` | 보이는 대화 상자의 내용 영역 좌표를 실제 마우스로 누른다 |
+| `--menu MENU ITEM` | 현재 창의 메뉴 이름과 직속 항목 이름을 찾아 실행한다. 모달 창이 열려도 이어지는 단계를 실행할 수 있다 |
+| `--choose-file PATH` | 현재 보이는 Swing 파일 선택기에서 지정한 파일을 선택하고 승인한다 |
+| `--file-read-limits FILE_BYTES DROP_BYTES` | 현재 패널의 파일당·드롭 합계 한도를 바이트 단위로 바꾼다 |
 | `--wheel N` | Robot 으로 **실제 OS 마우스 휠**을 `N` 칸(양수 = 아래) 돌리고 `[wheel] notches=N scroll 전 -> 후` 를 출력한다(포인터는 되돌린다) |
 | `--dispose` | 패널과 창을 폐기한다 |
 | `--serve` | 내장 HTTP/1.0 서버(`EchoServer`, 127.0.0.1 의 빈 포트)를 켜고 `[serve] 주소` 를 출력한다. `tools/uicheck/pages/*.html` 을 내주고, `/echo...` 는 요청(메서드, 대상, Content-Type, UTF-8 본문)을 `[echo]` 줄로 출력하며 같은 내용을 페이지로 돌려주고, `/download?name=&size=&unknown=1&slow=1&fail=1` 은 첨부 파일(한글 `filename*`, 길이 없음, 약 4초, 절반 뒤 끊김)을 돌려준다. 이후 `--url` 값의 `{base}` 가 서버 주소로 바뀐다 |
@@ -55,6 +59,7 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | `--focusinfo` | 포커스 소유자 컴포넌트 클래스를 출력한다 |
 | `--expect-file PATH` | 파일이 있고 비어 있지 않은지 확인하고 크기와 첫 26 바이트를 출력한다 |
 | (서버 경로) `/tone.wav?sec=&hz=&amp=` | `--serve` 의 서버가 22050 Hz 16비트 모노 사인파 WAV 를 만든다(오디오 장치 확인용; `pages/audio.html`, `audio2.html`) |
+| (서버 경로) `/upload-check` | multipart POST의 선언된 본문을 고정 버퍼로 끝까지 읽어 `[upload]`에 수신 길이를 출력한다. `file-drop.html?check`가 이 경로를 사용한다 |
 
 실제 마우스 단계(`--realclick`/`--hover`/`--drag`/`--clickbutton`/`--wheel`)는 처음 포인터 위치를 기억해 끝날 때 되돌린다. 표준 출력은 플랫폼 기본 인코딩(이 PC 는 MS949)이므로 `iconv -f CP949 -t UTF-8` 로 읽는다.
 다운로드 기본 폴더와 `JFileChooser` 가 사용자의 실제 폴더를 쓰지 않도록 `UICHECK_JVM_OPTS="-Duser.home=<build 아래 빈 폴더>"` 로 실행한다(단, Windows 의 `JFileChooser` 는 `user.home` 과 무관하게 실제 문서 폴더에서 열린다: 그 스크린샷은 저장소에 넣지 않는다).

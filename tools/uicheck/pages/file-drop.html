@@ -9,7 +9,7 @@
   button { margin-top: 12px; }
 </style>
 <h1>File drag and drop</h1>
-<form action="/echo" method="post" enctype="multipart/form-data">
+<form id="upload" action="/echo" method="post" enctype="multipart/form-data">
   <input id="picker" type="file" name="attachment">
   <div id="zone">Drop a file here to read it</div>
   <button type="submit">Upload selected file</button>
@@ -18,8 +18,17 @@
 <script>
   var picker = document.getElementById("picker");
   var zone = document.getElementById("zone");
+  if (location.search === "?check") {
+    document.getElementById("upload").action = "/upload-check";
+    sessionStorage.setItem("picked", "none");
+    sessionStorage.setItem("pickCanceled", "no");
+  }
   picker.addEventListener("change", function () {
     sessionStorage.setItem("picked", picker.files[0].name);
+    sessionStorage.setItem("pickedSize", String(picker.files[0].size));
+  });
+  picker.addEventListener("cancel", function () {
+    sessionStorage.setItem("pickCanceled", "yes");
   });
   zone.addEventListener("dragover", function (event) {
     sessionStorage.setItem("hover", event.dataTransfer.types.join() + ":" + event.dataTransfer.files.length);

@@ -195,7 +195,7 @@ panel.dispose();                          // 창을 닫을 때 반드시 호출�
 - 폼의 `GET` 은 쿼리가 붙은 주소로의 일반 이동입니다. `POST` 에 응답한 페이지는 이력에서 **폼을 다시 보내지 않고 저장한 원문으로** 보여 주며, 새로고침(과 그 응답을 파일로 저장해야 할 때)은
   `protected boolean confirmResubmit(String url)` 로 사용자에게 묻습니다(기본은 확인 대화상자, 헤드리스에서는 아니오). 자세한 정책은 [docs/API_CONTRACT.md](docs/API_CONTRACT.md) 5.8.
 
-- 파일 입력란에 운영체제 파일을 놓아 선택한 뒤 기존 방식으로 제출할 수 있습니다. `multiple`이 있는 입력란은 여러 파일을 받습니다. 웹페이지의 드롭 영역은 `dragover`를 취소해 파일을 수락하고 `drop` 중 `event.dataTransfer.files`에서 읽습니다. 한 번의 드롭에서 합계 64 MiB까지 읽습니다. [파일 드롭 계약](docs/API_CONTRACT.md#537-운영체제-파일-드래그-앤-드롭-p37)
+- 파일 입력란에 운영체제 파일을 놓아 선택한 뒤 제출할 수 있습니다. `multiple`이 있는 입력란은 여러 파일을 받습니다. 웹페이지의 드롭 영역은 `dragover`를 취소해 파일을 수락하고 `drop` 중 `event.dataTransfer.files`에서 읽습니다. 기본 읽기 한도는 파일당 64 MiB, 드롭 한 번에 합계 64 MiB입니다. `panel.setFileReadLimits(new FileReadLimits(maxFileBytes, maxDropBytes))`로 두 한도를 바이트 단위로 정할 수 있습니다. HTML multipart 폼은 임시 스냅샷에서 파일을 스트리밍합니다. [파일 읽기 한도 계약](docs/API_CONTRACT.md#538-파일-읽기-한도-설정-p38-03)
 
 ### 로컬 파일과 객체 URL
 

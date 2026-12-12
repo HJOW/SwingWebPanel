@@ -64,3 +64,10 @@ tools/uicheck/run.sh --out build/p37-ui --size 640x380 --serve --url '{base}file
 ```
 
 데스크톱 앱에서는 앞 절의 `SWP_CLASSES`와 `UICHECK_JVM_OPTS`를 설정하고 `--example org.duckdns.hjow.swingwebpanel.desktopapp.Main`을 `--serve` 앞에 추가합니다.
+
+## 대용량 업로드와 읽기 한도 확인 (P38)
+
+`file-drop.html?check`의 폼은 루프백 서버의 `/upload-check`에 전송합니다. 서버가 선언된 multipart 본문을 끝까지 읽으면 `Upload received` 페이지를 표시하고 실제 길이를 `[upload]` 로그에 남깁니다.
+
+- `--file-read-limits FILE_BYTES DROP_BYTES`로 현재 패널의 한도를 바이트 단위로 지정합니다. 실제 파일 선택기를 연 다음 `--choose-file PATH`로 승인할 수 있습니다. `picked`, `pickedSize`, `pickCanceled` 저장소 값으로 결과를 확인합니다.
+- 데스크톱 설정을 열 때는 `--menu Tools Settings...`처럼 표시된 메뉴와 항목 이름을 사용합니다. `--dialogshot`으로 위치를 확인한 뒤 `--dialogclick X Y`로 대화 상자를 조작합니다.

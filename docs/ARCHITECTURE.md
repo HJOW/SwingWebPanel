@@ -561,6 +561,8 @@ DOM 수준 편집 엔진은 `dom/edit/{Editor,UndoManager,TextUnits,EditingHosts
 
 `core/PageFileDrop`은 AWT `DropTarget`에서 파일 목록 형식과 최종 파일 참조를 받는다. `PageInput`의 프레임 좌표 조회와 문서 큐를 이용해 드롭 대상을 확인하고, `PageFormHost`의 공용 파일 읽기를 로더 큐에서 실행한다. 원래 문서에 읽기 전용 `DataTransfer`로 전달한 뒤 폼 기본 동작이 허용되면 `HtmlInputElement`의 파일 선택을 갱신한다. `js/dom/ClipboardBindings`는 파일 항목을 기존 File API 객체로 변환한다. 계약 5.37.
 
+P38부터 선택·드롭은 `FileReadLimits` 값을 작업 시작 시 확보한다. `FileEntry`와 스크립트의 File·Blob 조각은 비공개 파일 스냅샷을 공유한다. `FormEncoders`가 작성한 multipart `RequestBody`는 파일을 다시 열어 `HttpFetcher`의 소켓 또는 JRE 프록시 연결에 순차 전송한다. `PageSnapshot`에는 4 MiB 이하의 재전송 본문 또는 제출 메타데이터만 남긴다. 계약 5.8, 5.38.
+
 P20-01 에서 더한 것의 소유 영역: `js/host/LegacyWebApi`(`window.event`, `external`, 창 막대, `elementsFromPoint`, 폐기된 document 멤버, 네임스페이스 조회, `crypto`), `js/host/MicrodataApi` 와 `dom/{Microdata,PropertiesCollection,PropertyNodeList}`(마이크로데이터), `js/host/MetaRefresh`(`meta http-equiv=refresh`), `js/builtins/ConsoleBuiltins`(Console Standard), `render/InlineSvg`(인라인 `<svg>` 그리기), `render/ImageMaps`(클라이언트 이미지 맵 히트 테스트), `dom/NamespaceLookup`, `layout/Replaced` 와 `layout/BoxBuilder` 의 `object` 대체 내용 배치·`details` 숨김.
 
 ## CSS-I, 캔버스 확장, 서버 전송 이벤트·포인터·페이지 수명의 구성 (P10-08, P20-05-b, P20-13, 2026-11-17)

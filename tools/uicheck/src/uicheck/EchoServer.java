@@ -154,7 +154,6 @@ final class EchoServer implements Runnable {
                 headers.put(lines[i].substring(0, colon).trim().toLowerCase(), lines[i].substring(colon + 1).trim());
             }
         }
-        byte[] body = readBody(in, headers.get("content-length"));
         String path = target;
         String query = "";
         int q = target.indexOf('?');
@@ -164,6 +163,12 @@ final class EchoServer implements Runnable {
         }
         System.out.println("[serve] " + method + " " + target);
         OutputStream out = s.getOutputStream();
+        if (path.equals("/upload-check")) {
+            uploadCheck(in, out, method, headers);
+            out.flush();
+            return;
+        }
+        byte[] body = readBody(in, headers.get("content-length"));
         // 경로에 따라 에코, 다운로드, 파일 응답으로 나눈다.
         if (path.startsWith("/echo")) {
             echo(out, method, target, headers, body);
@@ -175,6 +180,36 @@ final class EchoServer implements Runnable {
             file(out, path);
         }
         out.flush();
+    }
+
+    /** Receives a complete large multipart body without buffering or printing its bytes. / 큰 multipart 본문 전체를 보관하거나 출력하지 않고 받는다.
+     * @param in request input / 요청 입력
+     * @param out response output / 응답 출력
+     * @param method request method / 요청 메서드
+     * @param headers request headers / 요청 헤더
+     * @throws IOException if the transfer is incomplete / 전송이 불완전하면 발생 */
+    private static void uploadCheck(InputStream in, OutputStream out, String method, Map<String, String> headers) throws IOException {
+        String type = headers.get("content-type");
+        String size = headers.get("content-length");
+        if (!"POST".equals(method) || type == null || !type.startsWith("multipart/form-data;") || size == null) {
+            send(out, "400 Bad Request", "text/html; charset=utf-8", null,
+                    "<!doctype html><title>Upload rejected</title>".getBytes("UTF-8"));
+            return;
+        }
+        long length = Long.parseLong(size);
+        byte[] buffer = new byte[64 * 1024];
+        long remaining = length;
+        // 선언된 본문 길이를 전부 받았을 때만 성공을 알린다.
+        while (remaining > 0) {
+            int count = in.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+            if (count < 0) {
+                throw new IOException("Incomplete upload");
+            }
+            remaining -= count;
+        }
+        System.out.println("[upload] " + method + " received=" + length + " type=" + type);
+        String page = "<!doctype html><title>Upload received</title><h1>Upload received</h1><p>" + length + " bytes</p>";
+        send(out, "200 OK", "text/html; charset=utf-8", null, page.getBytes("UTF-8"));
     }
 
     /**
