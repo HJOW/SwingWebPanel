@@ -580,6 +580,12 @@ final class WorkerScope implements ScriptContext {
             }
         });
         r.getLimits().setMaxTimeMillis(env.getTaskTimeLimitMillis());
+        r.setStringCompilationPolicy(new JsRealm.StringCompilationPolicy() {
+            public boolean permits(String source) {
+                ContentSecurityPolicy policy = getContentSecurityPolicy();
+                return policy == null || policy.checkScriptEvaluation(source, null);
+            }
+        });
         installModuleLoader(r);
         r.setConsole(new ConsoleRecordHook() {
             /**
@@ -734,6 +740,12 @@ final class WorkerScope implements ScriptContext {
      */
     CrossOriginPolicy.Embedder getEmbedderPolicy() {
         return embedderPolicy;
+    }
+
+    /** Returns the response or inherited CSP of this worker. / 이 워커가 응답으로 받거나 상속한 CSP를 반환한다.
+     * @return the worker's policy, or null if unrestricted / 워커 정책. 제한이 없으면 null */
+    ContentSecurityPolicy getContentSecurityPolicy() {
+        return moduleOptions.getPolicy();
     }
 
     /** Checks the entry script type. / 진입 스크립트가 모듈인지 반환한다. */

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-28-b1 워커 문자열 컴파일 정책 (2026-12-12) ===
+현재 작업 번호: P35-28-b1 완료.
+완료한 내용: 워커 렐름의 eval과 Function 계열은 진입 응답 또는 blob 상속 CSP로 문자열을 검사한다. 문자열 타이머는 등록 전에 변환하고 거부 시 0을 반환한다.
+변경 파일: WorkerScope, WorkerTimers, WorkerCspTest 및 계획·진행 문서.
+검증 결과: JDK/JRE 6u45에서 mvn -B -o verify -Dtest.filter=WorkerCspTest로 통합 시험 1건 통과. Java 파일 3개 소스 규칙 위반 0건.
+미해결 사항: 연결 요청 및 위반 이벤트·보고.
+다음 작업 번호: P35-28-b2.
+
 === Maven 0.3.0 버전 변경 (2026-12-12) ===
 현재 작업 번호: Maven 0.3.0 버전 갱신 완료.
 완료한 내용: 루트 및 하위 모듈 6개의 Maven 버전을 0.3.0으로 맞췄다. 기본 User-Agent는 swingwebpanel/0.3이며, JSR 223 엔진 버전은 엔진의 Maven 리소스에서 가져온다. 증분 빌드에서도 JAR를 다시 만들어 갱신된 매니페스트를 기록한다.
@@ -4283,6 +4291,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-28-b1 워커 문자열 컴파일 정책
+
+- [CSP Level 3 §4.4](https://www.w3.org/TR/2026/WD-CSP3-20260505/#can-compile-strings)(2026-05-05 WD)와 [HTML Worker 처리 모델](https://html.spec.whatwg.org/multipage/workers.html#run-a-worker)(2026-12-11 개정)을 2026-12-12에 `tools/webfetch` 및 JRE 25로 조회했다. 일반·모듈·blob 워커의 강제 및 보고 전용 정책, 직접·간접 eval, Function 계열 네 가지와 타이머를 Java 6에서 검증했다.
 
 ### 2026-12-12 · Maven 0.3.0 버전 변경
 

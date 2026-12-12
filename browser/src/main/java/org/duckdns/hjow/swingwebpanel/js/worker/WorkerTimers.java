@@ -6,6 +6,7 @@ import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsString;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
@@ -223,7 +224,19 @@ final class WorkerTimers {
      */
     private int add(JsValue[] args, boolean repeat) {
         JsValue cb = Js.arg(args, 0);
+        // 함수가 아닌 처리기는 등록할 때 한 번만 문자열로 변환한다.
+        if (!cb.isCallable()) {
+            cb = Js.str(Ops.toString(cb));
+        }
         double d = Ops.toNumber(Js.arg(args, 1));
+        if (cb instanceof JsString) {
+            try {
+                scope.getRealm().checkStringCompilation(((JsString) cb).getValue());
+            } catch (JsException blocked) {
+                // CSP가 컴파일을 거부하면 타이머를 만들지 않는다.
+                return 0;
+            }
+        }
         long delay = Double.isNaN(d) || d < 0 ? 0 : (long) Math.min(d, 2147483647.0);
         if (timers.size() >= WorkerLimits.MAX_TIMERS) {
             throw JsException.rangeError("Too many timers");
@@ -290,7 +303,7 @@ final class WorkerTimers {
             if (t.callback.isCallable()) {
                 Ops.call(t.callback, scope.getRealm().getGlobalObject(), t.args);
             } else {
-                scope.getRealm().evaluateScript(Ops.toString(t.callback), "timer");
+                scope.getRealm().evaluateScript(((JsString) t.callback).getValue(), "timer");
             }
         } catch (JsException e) {
             scope.reportError(e);
