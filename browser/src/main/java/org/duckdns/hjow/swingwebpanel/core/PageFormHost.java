@@ -881,20 +881,28 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
      * @param input the input / 입력 요소
      * @param suggestion the selected value / 선택한 값 */
     private void applySuggestion(HtmlInputElement input, String suggestion) {
-        String current = input.getValue();
         boolean text = isTextControl(input);
         String inputType = text ? "insertReplacementText" : null;
         String data = text ? suggestion : null;
         HtmlDataListElement source = (HtmlDataListElement) input.getList();
-        if (current.equals(input.valueWithSuggestion(suggestion)) || (text && !input.fireBeforeInputEvent(inputType, data)) || closed
+        if (input.getValue().equals(input.valueWithSuggestion(suggestion)) || (text && !input.fireBeforeInputEvent(inputType, data)) || closed
                 || !input.isConnected() || ControlDisplay.isReadOnly(input) || ControlDisplay.isDisabled(input) || input.getList() != source
                 || !suggestion.equals(input.suggestionValue(suggestion))) {
             return;
         }
-        current = input.getValue();
+        commitInputValue(input, input.valueWithSuggestion(suggestion), inputType, data);
+    }
+
+    /** Commits a user choice and sends the change events once. / 사용자가 선택한 값을 확정하고 변경 이벤트를 한 번씩 보낸다.
+     * @param input the input / 입력 요소
+     * @param value the new value / 새 값
+     * @param inputType the input type of the event, or null / 이벤트 입력 종류 또는 null
+     * @param data the changed text, or null / 변경한 글 또는 null */
+    private void commitInputValue(HtmlInputElement input, String value, String inputType, String data) {
+        String current = input.getValue();
         userDepth++;
         try {
-            input.setValueFromUser(input.valueWithSuggestion(suggestion));
+            input.setValueFromUser(value);
         } finally {
             userDepth--;
         }
@@ -911,6 +919,43 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         }
         input.fireInputEvent(inputType, data);
         input.fireChangeEvent();
+    }
+
+    /** Performs the default action of a pointer click on the number arrows. / 수치 화살표의 포인터 클릭 기본 동작을 수행한다.
+     * @param target the clicked element / 누른 요소
+     * @param x document x / 문서 x 좌표
+     * @param y document y / 문서 y 좌표
+     * @return whether the click hit an active number arrow / 활성 수치 화살표를 눌렀으면 true */
+    static boolean clickNumberStep(Element target, double x, double y) {
+        if (!(target instanceof HtmlInputElement) || !"number".equals(((HtmlInputElement) target).getType())) {
+            return false;
+        }
+        FormHost owner = target.getOwnerDocument().getFormHost();
+        if (!(owner instanceof PageFormHost)) {
+            return false;
+        }
+        PageFormHost host = (PageFormHost) owner;
+        RenderedPage page = host.view.getRenderedPage();
+        ControlSnapshot control = page == null ? null : page.getControl(target);
+        int direction = control == null ? 0 : control.numberStepAt(x, y);
+        if (direction == 0) {
+            return false;
+        }
+        host.stepNumber((HtmlInputElement) target, direction < 0);
+        return true;
+    }
+
+    /** Commits the next allowed number as a user edit. / 다음으로 허용되는 수치를 사용자 편집으로 확정한다.
+     * @param input the number control / 수치 컨트롤
+     * @param down true to decrement / 값을 줄이면 true */
+    private void stepNumber(HtmlInputElement input, boolean down) {
+        if (closed || !input.isConnected() || ControlDisplay.isDisabled(input) || ControlDisplay.isReadOnly(input)) {
+            return;
+        }
+        String next = input.numberStepValue(down);
+        if (next != null && !input.getValue().equals(next)) {
+            commitInputValue(input, next, null, null);
+        }
     }
 
     /**
@@ -961,17 +1006,18 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
     }
 
     /**
-     * The default action of a key press on a control that has no text to edit: a select element, a slider or a radio button. Called on the
+     * The default action of a form control's navigation key. Called on the
      * document thread when the key event was not cancelled.
      * <p>
-     * 편집할 글이 없는 컨트롤(select, 슬라이더, 라디오 단추)에서 키를 눌렀을 때의 기본 동작. 키 이벤트가 취소되지 않았을 때 문서 스레드에서 호출된다.
+     * 폼 컨트롤에서 이동 키를 눌렀을 때의 기본 동작. 키 이벤트가 취소되지 않았을 때 문서 스레드에서 호출된다.
      *
      * @param target the element that has the focus / 포커스를 가진 요소
      * @param key    the <code>key</code> value / <code>key</code> 값
      * @param alt    true if the Alt key is down / Alt 키가 눌려 있으면 true
      * @param ctrl   true if the Ctrl key is down / Ctrl 키가 눌려 있으면 true
+     * @param shift  true if the Shift key is down / Shift 키가 눌려 있으면 true
      */
-    static void keyDown(Element target, String key, boolean alt, boolean ctrl) {
+    static void keyDown(Element target, String key, boolean alt, boolean ctrl, boolean shift) {
         FormHost h = target.getOwnerDocument().getFormHost();
         PageFormHost host = h instanceof PageFormHost ? (PageFormHost) h : null;
         if (target instanceof HtmlSelectElement && !ControlDisplay.isDisabled(target)) {
@@ -984,11 +1030,13 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
             HtmlInputElement in = (HtmlInputElement) target;
             String type = in.getType();
             // 수치 컨트롤은 단독 화살표를 원래 조작에 쓰고 Alt 조합으로 제안을 연다.
-            if (host != null && !ctrl && "ArrowDown".equals(key) && (alt || "text".equals(type) || "search".equals(type)
+            if (host != null && !ctrl && !shift && "ArrowDown".equals(key) && (alt || "text".equals(type) || "search".equals(type)
                     || "tel".equals(type) || "url".equals(type) || "email".equals(type)) && host.openSuggestions(in)) {
                 return;
             }
-            if ("range".equals(type)) {
+            if (host != null && "number".equals(type) && !alt && !ctrl && !shift && ("ArrowUp".equals(key) || "ArrowDown".equals(key))) {
+                host.stepNumber(in, "ArrowDown".equals(key));
+            } else if ("range".equals(type)) {
                 ControlActions.slide(in, key);
             } else if ("radio".equals(type)) {
                 if ("ArrowDown".equals(key) || "ArrowRight".equals(key)) {

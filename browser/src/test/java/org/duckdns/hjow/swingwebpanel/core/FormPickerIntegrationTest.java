@@ -322,6 +322,97 @@ public class FormPickerIntegrationTest {
         Check.equal("#aa00ff", ((HtmlInputElement) f.el("color")).getValue(), "color suggestions are normalized");
     }
 
+    /** Verifies keyboard stepping, fractional intervals, bounds, step any, empty values and read-only fields.
+     * 키보드 단계 조절, 소수 간격, 경계, step any, 빈 값과 읽기 전용 필드를 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testNumberStepperKeyboardAndBounds() throws Exception {
+        final Fixture f = new Fixture();
+        f.open("<!doctype html><input id=num type=number value=0.45 min=0.1 max=0.9 step=0.2>"
+                + "<input id=any type=number value=1.25 step=any max=2.1>"
+                + "<input id=empty type=number><input id=locked type=number value=3 readonly>");
+        f.focus("num");
+        final HtmlInputElement num = (HtmlInputElement) f.el("num");
+        key(f, "ArrowUp");
+        Check.equal("0.5", num.getValue(), "a mismatched value rounds in the requested direction");
+        key(f, "ArrowDown");
+        Check.equal("0.3", num.getValue(), "the next key uses the fractional step exactly");
+        f.onDocument(new Runnable() {
+            /** Sets a value outside the upper bound. / 최대값을 벗어난 값을 지정한다. */
+            public void run() {
+                num.setValue("1.95");
+            }
+        });
+        key(f, "ArrowDown");
+        key(f, "ArrowUp");
+        Check.equal("0.9", num.getValue(), "the mismatch and the upper bound both apply");
+        Check.equal("0.9", f.overlays.getEditor(num).getText(), "the editor follows the DOM");
+        f.focus("any");
+        Check.equal(3, f.count("change:num"), "the unchanged bound and subsequent blur add no events");
+        Check.equal(3, f.count("input:num"), "each successful step fires input once");
+        key(f, "ArrowUp");
+        Check.equal("2.1", ((HtmlInputElement) f.el("any")).getValue(), "free stepping clamps at the exact bound");
+        key(f, "ArrowDown");
+        Check.equal("1.1", ((HtmlInputElement) f.el("any")).getValue(), "free stepping uses a unit delta without rounding");
+        f.focus("empty");
+        key(f, "ArrowDown");
+        Check.equal("-1", ((HtmlInputElement) f.el("empty")).getValue(), "empty starts from zero");
+        f.focus("locked");
+        key(f, "ArrowUp");
+        Check.equal("3", ((HtmlInputElement) f.el("locked")).getValue(), "read-only prevents user stepping");
+    }
+
+    /** Verifies distinct mouse targets, a cancelled DOM click and keyboard access to the same field's datalist.
+     * 서로 다른 마우스 조절 영역과 DOM 클릭 취소, 같은 필드의 제안 목록을 여는 키보드를 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testNumberStepperClickWithDataList() throws Exception {
+        final Fixture f = new Fixture();
+        f.open(TYPED_SUGGESTIONS);
+        f.focus("num");
+        final HtmlInputElement input = (HtmlInputElement) f.el("num");
+        ControlSnapshot c = f.view.getRenderedPage().getControl(input);
+        int x = (int) (c.getX() + c.getMainWidth() + 4);
+        int up = (int) (c.getY() + c.getHeight() / 4);
+        int down = (int) (c.getY() + c.getHeight() * 0.75);
+        pageClick(f, x, up);
+        Check.equal("1", input.getValue(), "upper arrow increments");
+        pageClick(f, x, down);
+        Check.equal("0", input.getValue(), "lower arrow decrements");
+        f.onDocument(new Runnable() {
+            /** Installs the page's click cancellation. / 페이지의 클릭 취소를 등록한다. */
+            public void run() {
+                input.addEventListener("click", new EventListener() {
+                    /** Prevents the click's default action. / 클릭의 기본 동작을 취소한다. */
+                    public void handleEvent(Event event) {
+                        event.preventDefault();
+                    }
+                }, false);
+            }
+        });
+        pageClick(f, x, up);
+        Check.equal("0", input.getValue(), "click cancellation prevents stepping");
+        key(f, "ArrowDown", InputEvent.ALT_DOWN_MASK);
+        dismiss(f, KeyEvent.VK_ENTER, 0);
+        Check.equal("2.75", input.getValue(), "Alt+Down still offers the datalist");
+    }
+
+    /** Clicks a coordinate through the same page input path the Swing component uses.
+     * Swing 컴포넌트가 쓰는 페이지 입력 경로로 좌표를 누른다.
+     * @param f the fixture / 고정 설정
+     * @param x document x / 문서 x 좌표
+     * @param y document y / 문서 y 좌표
+     * @throws Exception on failure / 실패하면 */
+    private static void pageClick(final Fixture f, final int x, final int y) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Sends a primary click through the page input. / 기본 단추 클릭을 페이지 입력으로 보낸다. */
+            public void run() {
+                f.input.mouseClicked(new MouseEvent(f.component, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                        x, y, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+        TestSupport.settle(f.session);
+        TestSupport.flushEdt();
+    }
+
     /** Sends a key to a picker that cannot gain native focus in headless tests. / 헤드리스 시험에서 포커스를 받을 수 없는 목록에 키를 보낸다.
      * @param f the fixture / 고정 설정
      * @param code the key code / 키 코드

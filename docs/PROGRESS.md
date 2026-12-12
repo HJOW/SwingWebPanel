@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P40-01 number 단계 조절 (2026-12-12) ===
+현재 작업 번호: P40-01 완료.
+완료한 내용: number의 오른쪽 위·아래 화살표와 단독 ArrowUp/ArrowDown에 수치 조절을 연결했다. min/max/step 계산을 공유하고 step=any의 사용자 조작은 1만큼 이동해 범위로 제한한다. 목록 화살표와 Alt+ArrowDown은 수치 제안을 연다. 취소된 DOM 클릭 또는 키와 변경하지 않은 조절은 값을 바꾸지 않는다.
+변경 파일: HtmlInputElement, ControlPainter, ControlSnapshot, PageFormHost, PageInput, PageKeyboard, FormPickerIntegrationTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45의 FormPickerIntegrationTest·FormControlIntegrationTest·FormImeEventsTest·ControlPaintTest·ControlLayoutTest·FormValidationTest 73건 통과. sourcecheck 및 git diff --check 통과.
+미해결 사항: 날짜·시간 선택 연결과 P40 실제 창·전체 검증. P39 별도 전체 회귀 진행 중.
+다음 작업 번호: P40-02.
+
 === P40 수치 조절 및 날짜·시간 선택 등록 (2026-12-12) ===
 현재 작업 번호: P40-01 착수.
 완료한 내용: 기능 표 HTML-10에 남은 number 조절 및 날짜·시간 선택과 관련 회귀를 계획에 기록했다.

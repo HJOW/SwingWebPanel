@@ -532,6 +532,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                     }
                     return;
                 }
+                if (!click.isDefaultPrevented() && current(snapshot) && navigation == session.getNavigationCount()
+                        && PageFormHost.clickNumberStep(target, click.getPageX(), click.getPageY())) {
+                    return;
+                }
                 // 브라우저 기본 요약의 click은 details에 전달하고, 상자 자체를 눌렀을 때만 열림을 전환한다.
                 if (loc.hit.isDefaultSummary()) {
                     toggleDefaultSummary(snapshot, target, click);

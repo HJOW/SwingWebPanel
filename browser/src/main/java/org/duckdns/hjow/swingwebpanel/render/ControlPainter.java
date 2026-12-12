@@ -219,6 +219,9 @@ final class ControlPainter {
             if (!b.disabled && !b.readOnly && b.w >= 12 && b.h >= 7 && input.hasSuggestions()) {
                 b.suggestionWidth = Math.min(ARROW, b.w / 2);
             }
+            if ("number".equals(kind) && !b.disabled && !b.readOnly && b.w - b.suggestionWidth >= 16 && b.h >= 12) {
+                b.numberStepWidth = Math.min(ARROW, (b.w - b.suggestionWidth) / 2);
+            }
         }
         fill(b, e, kind, k);
         if (k == ControlSnapshot.Kind.FILE && c.getFileButtonStyle() != null) {
@@ -663,8 +666,17 @@ final class ControlPainter {
             }
             if (s.suggestionWidth > 0) {
                 g.setClip(clip);
-                g.clip(new Rectangle2D.Double(s.x + s.getMainWidth(), s.y, s.suggestionWidth, s.h));
+                g.clip(new Rectangle2D.Double(s.x + s.w - s.suggestionWidth, s.y, s.suggestionWidth, s.h));
                 downArrow(g, s, s.x + s.w - s.suggestionWidth / 2);
+            }
+            if (s.numberStepWidth > 0) {
+                g.setClip(clip);
+                double start = s.x + s.getMainWidth();
+                g.clip(new Rectangle2D.Double(start, s.y, s.numberStepWidth, s.h));
+                g.setColor(palette(s).arrow);
+                double center = start + s.numberStepWidth / 2;
+                arrow(g, center, s.y + s.h / 4, false);
+                arrow(g, center, s.y + s.h * 0.75, true);
             }
         } finally {
             g.setClip(clip);
@@ -880,12 +892,21 @@ final class ControlPainter {
      * @param s the control / 컨트롤
      * @param cx the horizontal center / 가로 중심 */
     private static void downArrow(Graphics2D g, ControlSnapshot s, double cx) {
-        double cy = s.y + s.h / 2;
         g.setColor(s.disabled ? palette(s).edgeOff : palette(s).arrow);
+        arrow(g, cx, s.y + s.h / 2, true);
+    }
+
+    /** Draws a triangle pointing up or down. / 위 또는 아래를 향하는 삼각형을 그린다.
+     * @param g the graphics / 그래픽스
+     * @param cx horizontal center / 가로 중심
+     * @param cy vertical center / 세로 중심
+     * @param down true for a down arrow / 아래쪽 화살표이면 true */
+    private static void arrow(Graphics2D g, double cx, double cy, boolean down) {
+        float base = (float) (cy + (down ? -2 : 2));
         GeneralPath arrow = new GeneralPath();
-        arrow.moveTo((float) (cx - 4), (float) (cy - 2));
-        arrow.lineTo((float) (cx + 4), (float) (cy - 2));
-        arrow.lineTo((float) cx, (float) (cy + 2.5));
+        arrow.moveTo((float) (cx - 4), base);
+        arrow.lineTo((float) (cx + 4), base);
+        arrow.lineTo((float) cx, (float) (cy + (down ? 2.5 : -2.5)));
         arrow.closePath();
         g.fill(arrow);
     }

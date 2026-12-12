@@ -165,6 +165,9 @@ public final class ControlSnapshot {
     /** Width of the suggestion arrow at the right edge, or zero. 오른쪽 제안 화살표 너비. 없으면 0. */
     final double suggestionWidth;
 
+    /** Width of the paired number arrows, or zero. 수치 조절 화살표 두 개가 차지하는 너비. 없으면 0. */
+    final double numberStepWidth;
+
     /** Border box left. border box 왼쪽. */
     final double borderX;
 
@@ -293,6 +296,7 @@ public final class ControlSnapshot {
      */
     ControlSnapshot(Builder b) {
         suggestionWidth = b.suggestionWidth;
+        numberStepWidth = b.numberStepWidth;
         element = b.element;
         kind = b.kind;
         x = b.x;
@@ -343,6 +347,9 @@ public final class ControlSnapshot {
 
         /** Width reserved for the suggestion arrow. 제안 화살표에 할당한 너비. */
         double suggestionWidth;
+
+        /** Width for the paired number arrows. 수치 조절 화살표 두 개에 할당하는 너비. */
+        double numberStepWidth;
         /** Border box: left, top, width and height. border box 의 왼쪽, 위쪽, 너비, 높이. */
         double borderX, borderY, borderW, borderH;
         /** The font. 글꼴. */
@@ -440,10 +447,10 @@ public final class ControlSnapshot {
         return w;
     }
 
-    /** Returns the content width to the left of the suggestion arrow. / 제안 화살표 왼쪽에 남은 내용 너비를 반환한다.
+    /** Returns the content width to the left of the control arrows. / 컨트롤 화살표 왼쪽에 남은 내용 너비를 반환한다.
      * @return the editable or adjustable width / 편집하거나 조절할 수 있는 너비 */
     public double getMainWidth() {
-        return w - suggestionWidth;
+        return w - suggestionWidth - numberStepWidth;
     }
 
     /** Tests the painted suggestion arrow's hit region. / 그려진 제안 화살표를 누르는 영역인지 확인한다.
@@ -451,7 +458,18 @@ public final class ControlSnapshot {
      * @param pageY document y / 문서 y 좌표
      * @return whether the point can open suggestions / 지점에서 제안을 열 수 있으면 true */
     public boolean isSuggestionArrow(double pageX, double pageY) {
-        return suggestionWidth > 0 && pageX >= x + getMainWidth() && pageX < x + w && pageY >= y && pageY < y + h;
+        return suggestionWidth > 0 && pageX >= x + w - suggestionWidth && pageX < x + w && pageY >= y && pageY < y + h;
+    }
+
+    /** Returns the step represented by a point inside the arrow strip. / 화살표 영역에 있는 지점에 해당하는 조절 방향을 반환한다.
+     * @param pageX document x / 문서 x 좌표
+     * @param pageY document y / 문서 y 좌표
+     * @return 1 for up, -1 for down, and zero outside the strip / 위 1, 아래 -1, 영역 밖 0 */
+    public int numberStepAt(double pageX, double pageY) {
+        if (numberStepWidth == 0 || pageX < x + getMainWidth() || pageX >= x + w - suggestionWidth || pageY < y || pageY >= y + h) {
+            return 0;
+        }
+        return pageY < y + h / 2 ? 1 : -1;
     }
 
     /**

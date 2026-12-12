@@ -748,34 +748,56 @@ public final class HtmlInputElement extends HtmlListedElement {
         if (step == null) {
             throw DomException.invalidState("the step attribute is any");
         }
+        String next = steppedValue(n, down, step);
+        if (next != null) {
+            setValue(next);
+        }
+    }
+
+    /** Computes one user step for a number control, using a unit increment when every number is allowed.
+     * number 컨트롤의 사용자 조절 한 단계 값을 계산한다. 모든 수가 허용되면 1씩 조절한다.
+     * @param down true to decrement / 값을 줄이면 true
+     * @return the proposed value or null when there is no step in that direction / 제안 값. 해당 방향으로 조절할 수 없으면 null */
+    public String numberStepValue(boolean down) {
+        return kind == InputKinds.NUMBER ? steppedValue(1, down, allowedStep()) : null;
+    }
+
+    /** Computes a step without changing the current value. / 현재 값을 바꾸지 않고 한 단계 뒤의 값을 계산한다.
+     * @param n the number of steps / 단계 수
+     * @param down true to decrement / 값을 줄이면 true
+     * @param step required step interval or null for a free unit step / 고정 단계 간격. 1씩 자유롭게 조절하면 null
+     * @return the proposed value, or null if no change is permitted / 제안 값. 변경이 허용되지 않으면 null */
+    private String steppedValue(int n, boolean down, BigDecimal step) {
         BigDecimal min = minimum();
         BigDecimal max = maximum();
         if (min != null && max != null && min.compareTo(max) > 0) {
-            return;
+            return null;
         }
-        BigDecimal base = stepBase();
-        if (min != null && max != null && ceilStep(min, base, step).compareTo(max) > 0) {
-            return;
-        }
+        boolean unrestricted = step == null;
         BigDecimal v = InputKinds.toNumber(kind, getValue());
         BigDecimal value = v == null ? BigDecimal.ZERO : v;
+        BigDecimal base = unrestricted ? value : stepBase();
+        if (!unrestricted && min != null && max != null && ceilStep(min, base, step).compareTo(max) > 0) {
+            return null;
+        }
         BigDecimal before = value;
-        if (value.subtract(base).remainder(step).signum() != 0) {
+        if (!unrestricted && value.subtract(base).remainder(step).signum() != 0) {
             value = down ? floorStep(value, base, step) : ceilStep(value, base, step);
         } else {
-            BigDecimal delta = step.multiply(BigDecimal.valueOf(n));
+            BigDecimal delta = unrestricted ? BigDecimal.valueOf(n) : step.multiply(BigDecimal.valueOf(n));
             value = down ? value.subtract(delta) : value.add(delta);
-            if (min != null && value.compareTo(min) < 0) {
-                value = ceilStep(min, base, step);
-            }
-            if (max != null && value.compareTo(max) > 0) {
-                value = floorStep(max, base, step);
-            }
+        }
+        // 단계에 맞추거나 증감을 한 뒤 두 경계를 확인한다.
+        if (min != null && value.compareTo(min) < 0) {
+            value = unrestricted ? min : ceilStep(min, base, step);
+        }
+        if (max != null && value.compareTo(max) > 0) {
+            value = unrestricted ? max : floorStep(max, base, step);
         }
         if ((down && value.compareTo(before) > 0) || (!down && value.compareTo(before) < 0)) {
-            return;
+            return null;
         }
-        setValue(InputKinds.fromNumber(kind, value));
+        return InputKinds.fromNumber(kind, value);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------

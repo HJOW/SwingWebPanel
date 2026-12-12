@@ -815,8 +815,8 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
             // Shift+화살표, Shift+Home/End 는 선택의 focus 를 옮긴다(Ctrl 이 함께면 낱말 단위). 폼 컨트롤은 자기 키 동작을 쓴다.
             input.getSelection().extendByKey(snapshot, key.key, key.has(KeyEvent.CTRL_DOWN_MASK));
         } else if ("keydown".equals(type) && !key.has(KeyEvent.META_DOWN_MASK)) {
-            // select, 슬라이더, 라디오 단추의 화살표와 글자 키는 컨트롤의 기본 동작이다.
-            PageFormHost.keyDown(target, key.key, key.has(KeyEvent.ALT_DOWN_MASK), key.has(KeyEvent.CTRL_DOWN_MASK));
+            // 화살표와 글자 키는 폼 컨트롤에 따라 조절·선택을 한다.
+            PageFormHost.keyDown(target, key.key, key.has(KeyEvent.ALT_DOWN_MASK), key.has(KeyEvent.CTRL_DOWN_MASK), key.has(KeyEvent.SHIFT_DOWN_MASK));
         }
     }
 
