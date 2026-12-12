@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.Vector;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
+import org.duckdns.hjow.swingwebpanel.FileReadLimits;
 import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
 import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
@@ -272,6 +273,8 @@ public final class BrowserSession implements FormSubmitSink {
     private volatile String hostContentSecurityPolicy = "";
     /** Current host restriction on script execution. / 현재 호스트의 스크립트 실행 제한. */
     private volatile ScriptExecutionPolicy scriptExecutionPolicy = ScriptExecutionPolicy.DEFAULT;
+    /** Limits captured when the user begins a file selection or drop. / 사용자가 파일 선택이나 드롭을 시작할 때 확보하는 한도. */
+    private volatile FileReadLimits fileReadLimits = FileReadLimits.DEFAULT;
 
     /**
      * The request number of the navigation that produced the confirmed page. While it is still the current request number nothing else is
@@ -1096,6 +1099,24 @@ public final class BrowserSession implements FormSubmitSink {
      * @return policy text or empty / 정책 문자열 또는 빈 문자열 */
     public String getHostContentSecurityPolicy() {
         return hostContentSecurityPolicy;
+    }
+
+    /** Sets the limits for future file reads. / 이후 파일 읽기의 한도를 설정한다.
+     * @param limits immutable limit values / 불변 한도 값 */
+    public void setFileReadLimits(FileReadLimits limits) {
+        synchronized (lock) {
+            checkAlive();
+            if (limits == null) {
+                throw new IllegalArgumentException("File read limits must not be null");
+            }
+            fileReadLimits = limits;
+        }
+    }
+
+    /** Returns the current file limits as one setting. / 현재 파일 한도를 한 설정으로 반환한다.
+     * @return the immutable limits / 불변 한도 */
+    public FileReadLimits getFileReadLimits() {
+        return fileReadLimits;
     }
 
     /** Installs a policy and cancels active runtimes that it no longer permits.

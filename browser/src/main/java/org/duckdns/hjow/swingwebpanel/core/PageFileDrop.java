@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.FileReadLimits;
 import org.duckdns.hjow.swingwebpanel.dom.ClipboardData;
 import org.duckdns.hjow.swingwebpanel.dom.DragEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
@@ -256,11 +257,12 @@ final class PageFileDrop implements DropTargetListener {
      * @param paths dropped file handles / 놓은 파일 참조
      * @return whether the document task was queued / 문서 작업이 예약되었는지 여부 */
     private boolean enqueue(final Drag active, final PageInput.Pointer pointer, final List<File> paths) {
+        final FileReadLimits limits = session.getFileReadLimits();
         return session.submitDocumentTask(new Runnable() {
             /** Checks the real drop position before reading file contents. / 파일을 읽기 전에 실제 드롭 위치를 검사한다. */
             public void run() {
                 if (hover(active, pointer)) {
-                    read(active, active.hover, paths);
+                    read(active, active.hover, paths, limits);
                     active.hover = null;
                 } else {
                     leave(active, null);
@@ -360,15 +362,16 @@ final class PageFileDrop implements DropTargetListener {
     /** Reads on a loader thread and rechecks the target on the document queue. / 로더 스레드에서 읽고 문서 큐에서 대상을 다시 확인한다.
      * @param active the gesture / 드래그
      * @param hit original hit including any containing frame / 포함하는 프레임이 있는 원래 히트
-     * @param paths dropped file handles / 놓은 파일 참조 */
-    private void read(final Drag active, final Hover hit, final List<File> paths) {
+     * @param paths dropped file handles / 놓은 파일 참조
+     * @param limits settings captured at the drop / 드롭 시 확보한 설정 */
+    private void read(final Drag active, final Hover hit, final List<File> paths, final FileReadLimits limits) {
         session.submitRead(new Runnable() {
             /** Reads the file snapshots needed for this drop. / 드롭에 필요한 파일 스냅샷을 읽는다. */
             public void run() {
                 if (!current(active)) {
                     return;
                 }
-                final List<FileEntry> files = PageFormHost.readFiles(paths, true, PageFormHost.MAX_FILE_BYTES);
+                final List<FileEntry> files = PageFormHost.readFiles(paths, true, limits.getMaxFileBytes(), limits.getMaxDropBytes());
                 session.submitDocumentTask(new Runnable() {
                     /** Publishes the files only to the document that accepted the drop. / 드롭을 받은 문서에만 파일을 게시한다. */
                     public void run() {

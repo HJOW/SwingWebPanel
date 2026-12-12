@@ -37,6 +37,7 @@ public class FormComponentIntegrationTest {
             + "n.addEventListener('change',function(){localStorage.setItem('changed',n.value);});"
             + "document.getElementById('f').addEventListener('submit',function(){localStorage.setItem('submitted',n.value);});"
             + "document.getElementById('pick').addEventListener('change',function(e){localStorage.setItem('picked',String(e.target.files.length)+':'+e.target.files[0].name);});"
+            + "document.getElementById('pick').addEventListener('cancel',function(){localStorage.setItem('chooserCanceled','yes');});"
             + "window.addEventListener('load',function(){n.focus();});</script></body></html>";
 
     /**
@@ -62,6 +63,9 @@ public class FormComponentIntegrationTest {
 
         /** The files that the chooser returns, or null. 선택기가 돌려주는 파일. 없으면 null. */
         volatile File[] chosen;
+
+        /** Limits to apply when the chooser is already open. / 선택기가 이미 열린 상태에서 적용할 한도. */
+        volatile FileReadLimits updateDuringChooser;
 
         /**
          * Creates the component.
@@ -92,6 +96,11 @@ public class FormComponentIntegrationTest {
          * @return the files or null / 파일 또는 null
          */
         protected File[] chooseUploadFiles(boolean multiple, String accept) {
+            FileReadLimits update = updateDuringChooser;
+            if (update != null) {
+                updateDuringChooser = null;
+                setFileReadLimits(update);
+            }
             return chosen;
         }
     }
@@ -274,20 +283,25 @@ public class FormComponentIntegrationTest {
                 out.close();
             }
             panel.chosen = new File[] { temp };
+            panel.setFileReadLimits(new FileReadLimits(4, 1));
+            panel.updateDuringChooser = new FileReadLimits(2, 1);
             // 파일 컨트롤은 이름 필드 바로 아래에 있다: 이름 필드의 편집기 아래쪽에서 조금 내려간 곳을 누른다.
             final JTextField editor = (JTextField) panel.getComponent(0);
             final int y = editor.getY() + editor.getHeight() + 3 + 8;
-            SwingUtilities.invokeAndWait(new Runnable() {
-                public void run() {
-                    panel.dispatchEvent(new java.awt.event.MouseEvent(panel, java.awt.event.MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 10, y, 1,
-                            false, java.awt.event.MouseEvent.BUTTON1));
-                }
-            });
+            clickFileChooser(panel, y);
             until("the chosen file is read by the page", new java.util.concurrent.Callable<Boolean>() {
                 public Boolean call() {
                     return Boolean.valueOf(("1:" + temp.getName()).equals(stored(panel, "picked")));
                 }
             });
+            Check.equal(2L, panel.getFileReadLimits().getMaxFileBytes(), "the chooser changed limits for the next selection");
+            clickFileChooser(panel, y);
+            until("the next chooser rejected the file", new java.util.concurrent.Callable<Boolean>() {
+                public Boolean call() {
+                    return Boolean.valueOf("yes".equals(stored(panel, "chooserCanceled")));
+                }
+            });
+            Check.equal("1:" + temp.getName(), stored(panel, "picked"), "a failed selection leaves the previously selected file");
             panel.setPage(server.url("/other"));
             until("the other page", new java.util.concurrent.Callable<Boolean>() {
                 public Boolean call() {
@@ -300,5 +314,19 @@ public class FormComponentIntegrationTest {
         } finally {
             server.stop();
         }
+    }
+
+    /** Sends a trusted click to the rendered file chooser. / 렌더링된 파일 선택기에 신뢰된 클릭을 보낸다.
+     * @param panel the component / 컴포넌트
+     * @param y the vertical position / 세로 위치
+     * @throws Exception on an EDT failure / EDT에서 실패하면 발생 */
+    private static void clickFileChooser(final Panel panel, final int y) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Dispatches the AWT click. / AWT 클릭을 보낸다. */
+            public void run() {
+                panel.dispatchEvent(new java.awt.event.MouseEvent(panel, java.awt.event.MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(),
+                        0, 10, y, 1, false, java.awt.event.MouseEvent.BUTTON1));
+            }
+        });
     }
 }

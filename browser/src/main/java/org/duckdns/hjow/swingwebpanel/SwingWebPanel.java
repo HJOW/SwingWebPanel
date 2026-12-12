@@ -539,6 +539,9 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         PageLoader effective = loader == null ? createNetworkLoader() : loader;
         session = new BrowserSession(effective, new Observer(), cookies, org.duckdns.hjow.swingwebpanel.storage.LocalStorageManager.getInstance(),
                 seed == null ? null : seed.loop);
+        if (creator != null) {
+            session.setFileReadLimits(creator.session.getFileReadLimits());
+        }
         // 공유 저장소는 이 컴포넌트를 폐기해도 비우지 않는다. 여는 컴포넌트와 함께 쓰는 저장소도 그렇다.
         session.setCookiesShared(jar != null || creator != null);
         session.setWindowOpener(new WindowOpener() {
@@ -1439,6 +1442,31 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      * @return the selected policy / 선택한 정책 */
     public ScriptExecutionPolicy getScriptExecutionPolicy() {
         return session.getScriptExecutionPolicy();
+    }
+
+    /**
+     * Changes the limits for future native file selections and drops. Each chooser or drop uses the setting captured when it starts.
+     * <p>
+     * 이후 파일 선택과 드롭의 읽기 한도를 변경한다. 파일 선택 또는 드롭은 시작할 때 확보한 설정을 사용한다.
+     *
+     * @param limits new per-file and per-drop limits / 새 파일당 한도와 드롭당 한도
+     * @throws IllegalArgumentException if limits is null / 한도가 null이면 발생
+     * @throws IllegalStateException if the component is disposed / 컴포넌트가 폐기되었으면 발생
+     */
+    public void setFileReadLimits(FileReadLimits limits) {
+        session.setFileReadLimits(limits);
+    }
+
+    /** Returns both current limits for this component. / 이 컴포넌트의 현재 한도 두 값을 반환한다.
+     * @return immutable file read limits / 불변 파일 읽기 한도 */
+    public FileReadLimits getFileReadLimits() {
+        return session.getFileReadLimits();
+    }
+
+    /** Restores the defaults for future file selections and drops. / 이후 파일 선택과 드롭에 사용할 기본값을 복원한다.
+     * @throws IllegalStateException if the component is disposed / 컴포넌트가 폐기되었으면 발생 */
+    public void resetFileReadLimits() {
+        session.setFileReadLimits(FileReadLimits.DEFAULT);
     }
 
     /**

@@ -670,9 +670,12 @@ public class PopupWindowsTest {
         host.takeLinks = true;
         host.setPage(server.url("/p"));
         awaitTitle(host, "start", "the page is loaded");
+        host.setFileReadLimits(new FileReadLimits(2048, 4096));
         click(host, 0, MouseEvent.BUTTON1, 0);
         awaitSize(host.offered, 1, "the form is offered");
-        awaitTitle(host.offered.get(0).getPanel(), "uploaded", "the upload response opened in the new window");
+        SwingWebPanel child = host.offered.get(0).getPanel();
+        awaitTitle(child, "uploaded", "the upload response opened in the new window");
+        Check.equal(host.getFileReadLimits(), child.getFileReadLimits(), "the new window inherited the file read limits");
         TestHttpServer.Request request = server.last("/echo");
         Check.equal("POST", request.method, "new window request method");
         Check.equal(4194309, request.body.length, "length of data= followed by the large value");

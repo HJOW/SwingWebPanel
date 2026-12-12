@@ -54,9 +54,6 @@ import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
  */
 final class PageFormHost implements FormHost.ImageButtons, EventListener {
 
-    /** The largest file that is read for an upload, in bytes. 업로드를 위해 읽는 파일의 최대 크기(바이트). */
-    static final long MAX_FILE_BYTES = 64L * 1024 * 1024;
-
     /** The document of the page. 페이지의 문서. */
     private final Document document;
 
@@ -198,9 +195,9 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
     }
 
     /**
-     * Asks the user for files and reads them: only the files that the user chose, up to {@link #MAX_FILE_BYTES} each.
+     * Asks the user for files and reads them under the current per-file limit.
      * <p>
-     * 사용자에게 파일을 묻고 읽는다. 사용자가 고른 파일만, 파일마다 {@link #MAX_FILE_BYTES} 까지 읽는다.
+     * 사용자에게 파일을 묻고 파일당 한도 이내의 선택을 읽는다.
      *
      * @param input    the file control / 파일 컨트롤
      * @param multiple true if several files are accepted / 여러 파일을 받으면 true
@@ -211,24 +208,26 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         if (overlays == null || closed) {
             return null;
         }
+        long maxFileBytes = session.getFileReadLimits().getMaxFileBytes();
         File[] files = overlays.chooseFiles(multiple, accept);
         if (files == null) {
             return null;
         }
-        List<FileEntry> out = readFiles(Arrays.asList(files), multiple, Long.MAX_VALUE);
+        List<FileEntry> out = readFiles(Arrays.asList(files), multiple, maxFileBytes, Long.MAX_VALUE);
         return out.isEmpty() ? null : out.toArray(new FileEntry[out.size()]);
     }
 
     /** Reads only the native files selected by the user. / 사용자가 선택한 네이티브 파일만 읽는다.
      * @param files selected paths in selection order / 선택 순서의 파일 경로
      * @param multiple whether to read more than one file / 여러 파일을 읽을지 여부
+     * @param maxFileBytes per-file byte limit / 파일당 바이트 한도
      * @param remaining total byte budget / 전체 바이트 한도
      * @return readable file snapshots / 읽은 파일 스냅샷 */
-    static List<FileEntry> readFiles(List<File> files, boolean multiple, long remaining) {
+    static List<FileEntry> readFiles(List<File> files, boolean multiple, long maxFileBytes, long remaining) {
         List<FileEntry> out = new ArrayList<FileEntry>();
         // 고른 파일을 하나씩 읽는다. 크기 한도를 넘거나 읽을 수 없는 파일은 건너뛴다.
         for (File file : files) {
-            FileEntry entry = read(file, Math.min(MAX_FILE_BYTES, remaining));
+            FileEntry entry = read(file, Math.min(maxFileBytes, remaining));
             if (entry != null) {
                 out.add(entry);
                 remaining -= entry.getSize();

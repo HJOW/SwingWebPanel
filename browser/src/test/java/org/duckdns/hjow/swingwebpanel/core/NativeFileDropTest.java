@@ -15,9 +15,12 @@ import java.io.InterruptedIOException;
 import java.util.Arrays;
 import java.util.List;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.FileReadLimits;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.EditingFixture.Panel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
 import org.duckdns.hjow.swingwebpanel.dom.html.FileEntry;
+import org.duckdns.hjow.swingwebpanel.testing.Block;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -257,10 +260,10 @@ public class NativeFileDropTest {
     public void testFileReadingBudget() throws Exception {
         File a = file("swingwebpanel-reader-a");
         File b = file("swingwebpanel-reader-b");
-        List<FileEntry> selected = PageFormHost.readFiles(Arrays.asList(a.getParentFile(), a, b), true, 1);
+        List<FileEntry> selected = PageFormHost.readFiles(Arrays.asList(a.getParentFile(), a, b), true, 1, 1);
         Check.equal(1, selected.size(), "skip the directory and stop adding bytes at the budget");
         Check.equal(a.getName(), selected.get(0).getName(), "first readable file");
-        Check.equal(0, PageFormHost.readFiles(Arrays.asList(b), true, 0).size(), "skip files larger than the budget");
+        Check.equal(0, PageFormHost.readFiles(Arrays.asList(b), true, 1, 0).size(), "skip files larger than the budget");
     }
 
     /** Captures a file larger than a constrained test heap and reads only a range after its source changes. / 제한된 시험 힙보다 큰 파일을 확보하고 원본을 바꾼 뒤 일부만 읽는다.
@@ -276,7 +279,7 @@ public class NativeFileDropTest {
             original.seek(mark);
             original.writeByte('a');
             original.writeByte('b');
-            selected = PageFormHost.readFiles(Arrays.asList(source), false, length).get(0);
+            selected = PageFormHost.readFiles(Arrays.asList(source), false, length, length).get(0);
             original.setLength(0);
         } finally {
             original.close();
@@ -309,5 +312,76 @@ public class NativeFileDropTest {
         } finally {
             Thread.interrupted();
         }
+    }
+
+    /** Applies the file and drop limits independently with exact-byte fixtures. / 정확한 바이트 크기의 자료로 파일 한도와 드롭 한도를 독립 적용한다.
+     * @throws Exception if dispatch or capture fails / 전달이나 파일 읽기에 실패하면 발생 */
+    public void testConfiguredFileAndDropLimits() throws Exception {
+        Panel panel = EditingFixture.create(480, 340);
+        try {
+            if (GraphicsEnvironment.isHeadless()) {
+                Check.skip("AWT drop targets need a display");
+            }
+            File a = file("swingwebpanel-limit-a");
+            File b = file("swingwebpanel-limit-b");
+            File large = file("swingwebpanel-limit-large");
+            FileOutputStream extra = new FileOutputStream(large, true);
+            try {
+                extra.write('2');
+            } finally {
+                extra.close();
+            }
+            String body = "<div id=ed>fixture</div><input type=file id=multi multiple>";
+            String script = "document.getElementById('multi').addEventListener('change',function(e){"
+                    + "put('chosen',Array.prototype.map.call(e.target.files,function(f){return f.name;}).join(','));});";
+            EditingFixture.open(panel, EditingFixture.pageWith(body, script));
+            List<File> files = Arrays.asList(large, a, b);
+            panel.setFileReadLimits(new FileReadLimits(1, 1));
+            drop(panel, "multi", files);
+            EditingFixture.await(panel, "chosen", a.getName());
+            panel.setFileReadLimits(new FileReadLimits(2, 3));
+            drop(panel, "multi", files);
+            EditingFixture.await(panel, "chosen", large.getName() + "," + a.getName());
+        } finally {
+            EditingFixture.close(panel);
+        }
+    }
+
+    /** Checks default, invalid, per-component and disposal semantics of the public setting. / 공개 설정의 기본값, 잘못된 값, 컴포넌트 독립 적용 및 폐기를 검증한다. */
+    public void testPublicFileReadLimits() {
+        final SwingWebPanel first = new SwingWebPanel();
+        SwingWebPanel second = new SwingWebPanel();
+        try {
+            Check.equal(64L * 1024 * 1024, first.getFileReadLimits().getMaxFileBytes(), "default file limit");
+            Check.equal(64L * 1024 * 1024, first.getFileReadLimits().getMaxDropBytes(), "default drop limit");
+            first.setFileReadLimits(new FileReadLimits(Long.MAX_VALUE, 7));
+            Check.equal(new FileReadLimits(Long.MAX_VALUE, 7), first.getFileReadLimits(), "independently set both limits");
+            Check.equal(FileReadLimits.DEFAULT, second.getFileReadLimits(), "second component retains its setting");
+            Check.throwsException(IllegalArgumentException.class, new Block() {
+                /** Sets a null policy. / null 정책을 지정한다. */
+                public void run() {
+                    first.setFileReadLimits(null);
+                }
+            }, "reject missing limits");
+            Check.throwsException(IllegalArgumentException.class, new Block() {
+                /** Creates an invalid pair. / 유효하지 않은 한도 쌍을 만든다. */
+                public void run() {
+                    new FileReadLimits(1, 0);
+                }
+            }, "reject zero aggregate limit");
+            first.clean();
+            Check.equal(7L, first.getFileReadLimits().getMaxDropBytes(), "clean preserves the setting");
+            first.resetFileReadLimits();
+            Check.equal(FileReadLimits.DEFAULT, first.getFileReadLimits(), "restore defaults");
+        } finally {
+            first.dispose();
+            second.dispose();
+        }
+        Check.throwsException(IllegalStateException.class, new Block() {
+            /** Tries to restore settings after disposal. / 폐기 후 설정을 복원하려 시도한다. */
+            public void run() {
+                first.resetFileReadLimits();
+            }
+        }, "reject changes after disposal");
     }
 }
