@@ -246,6 +246,23 @@ public class FormBindingTest {
                 "a RadioNodeList is a valid receiver for the original NodeList interface");
     }
 
+    /** Verifies HTML5 2014 list values without changing the individual radio or its submission default.
+     * 개별 라디오 버튼 및 제출의 기본값에 영향을 주지 않는 HTML5 2014 목록 값을 확인한다. */
+    public void testRadioNodeListUsesExplicitValues() {
+        DomTestEnv e = env();
+        Host host = new Host();
+        e.document.setFormHost(host);
+        Check.equal("|on|on", e.eval("var form = document.getElementById('f'); var group = form.elements('g');"
+                + "var one = group.item(0), two = group.item(1); one.removeAttribute('value'); two.value = 'on'; one.checked = true;"
+                + "[group.value,one.value,two.value].join('|')"), "the checked radio's missing attribute gives the list an empty value");
+        e.eval("form.submit()");
+        Check.equal(1, host.submissions.size(), "the form submits");
+        Check.equal("q=abc&c=yes&g=on&s=b&ta=hello%0D%0Aworld&n=4", ascii(host.submissions.get(0).getBody()),
+                "a radio without a value attribute still submits on");
+        Check.equal("on,false,true", e.eval("group.value = 'on'; [group.value,one.checked,two.checked].join(',')"),
+                "assigning on selects the radio with an explicit on value");
+    }
+
     /**
      * The value and checkedness IDL attributes follow the state of the control; the content attributes only provide defaults.
      * <p>

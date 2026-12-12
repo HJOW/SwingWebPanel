@@ -1964,7 +1964,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 선행 작업: P41의 폼 컬렉션. [HTML5 2014 §2.7.2.2](https://www.w3.org/TR/2014/REC-html5-20141028/infrastructure.html#htmlformcontrolscollection-0)의 `RadioNodeList`가 상속하는 `NodeList`와 `value`를 검증한다.
 
 - [x] P44-01. RadioNodeList를 NodeList에 직접 연결했다. 상속한 `length`·`item`의 수신자 검사, 인덱스, 문서 입양 뒤의 라이브 갱신과 목록 값의 읽기·쓰기를 확인했다.
-- [ ] P44-02. `value` 속성이 없는 라디오 버튼과 명시적인 `value="on"`을 HTML5 2014의 `RadioNodeList.value` 규칙대로 구분한다. 개별 input.value와 폼 전송 규칙의 회귀를 확인한다.
+- [x] P44-02. `value` 속성이 없는 라디오 버튼과 명시적인 `value="on"`을 HTML5 2014의 `RadioNodeList.value` 규칙대로 구분했다. 개별 input.value와 폼 전송에 `on` 기본값을 사용하는 것을 확인했다.
 - [ ] P44-03. 폼 바인딩, DOM 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 
 ## 중간 실행 목표와 다음 작업 선택

@@ -57,9 +57,9 @@ public final class RadioNodeList implements NodeList {
     }
 
     /**
-     * Returns the <code>value</code> IDL attribute: the value of the first checked radio button of the list, or the empty string.
+     * Returns the <code>value</code> IDL attribute: the explicit value of the first checked radio button, or the empty string.
      * <p>
-     * <code>value</code> IDL 속성을 반환한다: 목록에서 처음 체크된 라디오 버튼의 값. 없으면 빈 문자열.
+     * <code>value</code> IDL 속성을 반환한다: 목록에서 처음 체크된 라디오 버튼에 명시된 값. 없으면 빈 문자열.
      *
      * @return the value / 값
      */
@@ -69,16 +69,17 @@ public final class RadioNodeList implements NodeList {
         for (int i = 0; i < l.size(); i++) {
             Element e = l.get(i);
             if (e instanceof HtmlInputElement && ((HtmlInputElement) e).kind() == InputKinds.RADIO && ((HtmlInputElement) e).isChecked()) {
-                return ((HtmlInputElement) e).getValue();
+                String value = e.getAttribute("value");
+                return value == null ? "" : value;
             }
         }
         return "";
     }
 
     /**
-     * Sets <code>value</code>: checks the first radio button whose value is the given value.
+     * Sets <code>value</code>: checks the first radio button whose explicit value equals the given value.
      * <p>
-     * <code>value</code> 를 지정한다: 값이 같은 첫 라디오 버튼을 체크한다.
+     * <code>value</code>를 지정한다: 명시된 값이 같은 첫 라디오 버튼을 체크한다.
      *
      * @param value the value / 값
      */
@@ -87,7 +88,7 @@ public final class RadioNodeList implements NodeList {
         // 값이 같은 첫 라디오 버튼을 체크한다.
         for (int i = 0; i < l.size(); i++) {
             Element e = l.get(i);
-            if (e instanceof HtmlInputElement && ((HtmlInputElement) e).kind() == InputKinds.RADIO && ((HtmlInputElement) e).getValue().equals(value)) {
+            if (e instanceof HtmlInputElement && ((HtmlInputElement) e).kind() == InputKinds.RADIO && value.equals(e.getAttribute("value"))) {
                 ((HtmlInputElement) e).setChecked(true);
                 return;
             }

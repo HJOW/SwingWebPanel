@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P44-02 RadioNodeList의 명시적 값 (2026-12-12) ===
+현재 작업 번호: P44-02 완료.
+완료한 내용: HTML5 2014의 RadioNodeList.value가 선택한 라디오 버튼의 명시적 value를 읽도록 맞췄다. 목록에 값을 쓰면 속성값이 일치하는 첫 버튼을 선택한다. 개별 input.value 및 폼 전송은 속성이 없는 라디오 버튼에 on을 사용한다.
+변경 파일: RadioNodeList, FormBindingTest, AGENTS.md 및 이 문서.
+검증 결과: JRE 6u45 폼 바인딩·DOM·선택 UI·레거시 메뉴 회귀 74건 통과. 기존 필드 값과 URL 인코딩된 폼 본문, 명시값으로 선택하는 경로를 확인했다.
+미해결 사항: P44-03 전체 Maven 회귀. P42·P43 통합 전체 회귀는 별도로 진행 중이다.
+다음 작업 번호: P44-03.
+
 === P44-01 RadioNodeList의 NodeList 상속 (2026-12-12) ===
 현재 작업 번호: P44-01 완료.
 완료한 내용: RadioNodeList를 실제 NodeList에 연결해 length와 item을 상속하도록 했다. form·fieldset의 소유 문서가 바뀌어도 이미 받은 목록의 캐시가 새 문서의 변경을 반영한다.
