@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b3-a ICE Binding 검사와 단기 자격 증명 (2026-12-12) ===
+현재 작업 번호: P55-03-b3-a 완료.
+완료한 내용: ICE 인증 정보 생성, 양쪽 조각과 단기 키를 사용하는 Binding 검사·응답, 검사 우선순위와 지명을 연결했다.
+변경 파일: IceCredentials, IceBinding, IceBindingTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 검사 왕복과 잘못된 트랜잭션·피어·지문을 포함한 3건 통과(build/p55-jre6/ice-binding.log), 변경 Java 3개 sourcecheck 통과.
+미해결 사항: 실제 UDP 왕복, 후보 선택 이후 소켓과 문서 소유권을 연결한다.
+다음 작업 번호: P55-03-b3-b.
+
 === P55-03-b2-b STUN IPv4·IPv6 XOR 포트와 주소 (2026-12-12) ===
 현재 작업 번호: P55-03-b2 완료.
 완료한 내용: 숫자 주소와 포트의 평문·XOR STUN 값을 읽고 생성한다. IPv4 매핑 IPv6도 주소군을 보존한다.

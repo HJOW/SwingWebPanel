@@ -100,3 +100,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-b2-b STUN IPv4·IPv6 주소
 
 `StunAddress`는 IPv4·IPv6의 평문·XOR 주소와 16비트 포트를 숫자 주소로 처리한다. Java 6u45에서 RFC 5769 IPv4·IPv6 응답을 인증하고 포트 32853과 두 주소를 비교했다. 다시 인코딩한 XOR 주소, IPv4 매핑 IPv6의 주소군, 잘린 입력·미지원 주소군을 포함해 STUN 시험 9건이 통과했다. [STUN RFC 8489 §14.1–14.2](https://www.rfc-editor.org/rfc/rfc8489#section-14.1), [RFC 5769 §2.2–2.3](https://www.rfc-editor.org/rfc/rfc5769#section-2.2)
+
+## P55-03-b3-a ICE Binding 검사 인증
+
+`IceCredentials`는 새 세대의 사용자 이름 조각과 비밀번호에 각각 48·144비트 난수를 사용한다. `IceBinding`은 수신자와 송신자의 조각을 규격 순서로 붙이고 수신자의 단기 키로 검사에 서명한다. 응답은 같은 트랜잭션·키를 사용하며 검증한 역할·우선순위·지명과 매핑 주소만 전달한다. Java 6에서 정방향 및 응답 인증, 수신 조각과 트랜잭션 불일치, 이른 요청 및 제어 역할의 지명을 포함해 3건이 통과했다. [ICE RFC 8445 §5.2·7](https://www.rfc-editor.org/rfc/rfc8445#section-7)
