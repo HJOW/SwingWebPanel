@@ -1,0 +1,44 @@
+# 선택형 PDF 엔진과 뷰어
+
+## P61-01 규격과 범위
+
+기본 판본은 **ISO 32000-1:2008**, PDF 1.7 초판(2008-07-01)이다. `tools/webfetch`를 Java 25에서 실행해 2026-12-13 HTTP 200, 22,491,828바이트를 받았다. SHA-256은 `9DE0CA9E8570D6209E8BD48A355BE8EB6EC376ACFC3FC3AE97CD8730351417FF`이며 표지를 확인했다. [Adobe 공개 사본](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf)
+
+PDF 2.0 보충 기준은 **ISO 32000-2:2020 제2판**과 **Errata Collection 3(2026-06)**이다. 같은 도구에서 후원 배포 안내와 공개 정오표는 HTTP 200을 받았다. 정오표 응답의 ETag는 `6afce634-ab2c`이다. 규격 전체는 후원 배포 절차를 거쳐야 하므로, 2.0 전반의 준수 판정은 보류하고 R6와 구현하는 2.0 항목에 공개 정오표의 해당 조항을 적용한다. [후원 배포 안내](https://www.pdfa-inc.org/product/iso-32000-2-pdf-2-0-bundle-sponsored-access/) · [공개 정오표](https://pdf-issues.pdfa.org/32000-2-2020/)
+
+| 영역 | 기준과 목표 |
+| --- | --- |
+| 파일 구조 | PDF 1.7 §7.2–7.5, §7.7, §7.9. 직접·간접 객체, 다중 개정·혼합 xref, 객체 스트림, 문서·쪽 트리, 상속 속성과 이름·번호 트리를 읽는다. xref가 손상되면 한도가 있는 복구를 시도한다. |
+| 스트림 | §7.4. Flate·LZW와 TIFF/PNG 예측기, ASCIIHex, ASCII85, RunLength를 필터 배열 순서대로 푼다. 이미지 스트림의 DCT, JPX, CCITT Fax, JBIG2를 처리한다. 종류를 모르는 필터의 오류에는 해당 필터 이름을 담는다. |
+| 그래픽과 색 | §8, §10–11. 경로·클립·폼 XObject·선택적 콘텐츠, DeviceGray/RGB/CMYK, CalGray/CalRGB/Lab, Indexed, ICCBased와 Alternate, Separation/DeviceN과 함수 유형 0·2·3·4, 타일·음영 패턴과 음영 1–7을 다룬다. 투명 그룹·혼합 모드·이미지 마스크·소프트 마스크를 그린다. |
+| 글꼴과 텍스트 | §7.9.2, §9. 표준 14 글꼴의 폭과 대체 글꼴, Type 1/Type 1C, TrueType, Type 3, CIDFontType0/2, OpenType, Differences와 글리프 이름, Standard/WinAnsi/MacRoman/PDFDoc, CMap과 ToUnicode를 다룬다. 내장 글꼴의 글리프와 텍스트 클립을 처리하고 추출 텍스트를 제공한다. |
+| 주석과 양식 | §12.3, §12.5, §12.7. 페이지 레이블, 개요, 문서 내부 목적지, URI 링크와 주석 외형을 처리한다. AcroForm은 현재 값과 저장된 외형을 표시하고 편집하거나 제출하는 동작은 제외한다. 브라우저의 URI 정책은 P62에서 그대로 적용한다. |
+| 암호화 | §7.6과 PDF 2.0의 해당 조항. Standard 보안 처리기의 RC4 40·128비트, AES-128, AES-256(R5·R6), 빈 사용자 암호, 문서 암호 입력을 지원한다. 파일의 소유자 검증, 스트림·문자열·메타데이터의 암호화 범위와 Crypt Filter를 각 개정의 시험 벡터로 확인한다. |
+
+공개 키 보안 처리기, XFA, PDF 안의 JavaScript, 멀티미디어·3D, 외부 프로그램 실행은 범위에서 제외한다. 주석 외형을 그릴 때도 동작 사전을 실행하지 않는다. 추가 브라우저 표시 계약은 P62에서 확정한다.
+
+## 모듈 경계
+
+`pdf/`는 `swingwebpanel-pdf` JAR와 `org.duckdns.hjow.swingwebpanel.pdf` 패키지를 제공한다. 브라우저는 PDF 모듈에 컴파일 의존하지 않는다. P62에서 브라우저가 가진 인터페이스에 PDF 공급자를 비디오 공급자와 같은 방식으로 선택 로딩한다. PDF 쪽에서 브라우저의 리소스 요청·저장 경로와 DCT 샘플 디코더를 재사용할 수 있도록 `swingwebpanel-pdf`에서 브라우저로 Maven 의존을 둔다. 파일 구조·필터·보안과 그래픽 해석은 브라우저 창, DOM 및 세션과 독립적으로 시험한다.
+
+DCT는 브라우저의 Java 6 ImageIO JPEG 샘플 추출 경로를 기반으로 한다. PDF 이미지에는 PDF의 `ColorTransform`, 색 공간 및 `Decode`를 적용한다. 브라우저 이미지 표시에 쓰는 EXIF 방향은 제외한다. Java2D, ImageIO와 공개 Java 6 표준 API를 사용하고 JPX, JBIG2, CCITT Fax 및 PDF 전용 텍스트·색 합성은 순수 Java로 구현한다. 암호 엔진은 선택 TLS 모듈 없이 동작하게 하고 AES 복호와 256비트 키 확장을 PDF에서 구현한다. TLS의 공개 모듈에 있는 암호화 전용 API를 통해 연결하지 않는다. 암호 개정에 맞는 해시는 Java 6의 `MessageDigest`를 사용한다.
+
+객체 참조와 파일 구간은 지연해서 해석한다. 파일과 임시 파일은 랜덤 액세스를 사용한다. 해석한 쪽과 렌더링용 캐시에는 명시적 소유자와 해제 경로를 둔다. URL 수신, 파일 열기, 암호 처리와 쪽 렌더링은 EDT 밖에서 수행하고 Swing 표시 상태만 EDT에서 바꾼다.
+
+## 글꼴 데이터와 고지
+
+아래 항목은 2026-12-13 Java 25의 `tools/webfetch`로 확인했다. 글꼴 파일 자체를 이 출처에서 배포하지 않고 폭, 글리프 이름, CMap 데이터만 사용한다.
+
+| 자료 | 확인한 판본과 크기 | 포함할 때의 조건 |
+| --- | --- | --- |
+| [Core 14 AFM](https://github.com/apache/pdfbox/tree/3.0.5/pdfbox/src/main/resources/org/apache/pdfbox/resources/afm) | Adobe AFM 공개 데이터를 담은 PDFBox `3.0.5`의 AFM 14개, 합계 642,394바이트. 동봉 안내 937바이트. | 저작권 고지와 [Adobe 동봉 안내](https://raw.githubusercontent.com/apache/pdfbox/3.0.5/pdfbox/src/main/resources/org/apache/pdfbox/resources/afm/MustRead.html)를 보존한다. 변경 파일에 변경 사실을 눈에 띄게 표시하고 안내의 이용 조건 문단을 그대로 유지한다. PDFBox 코드는 사용 범위에 없다. |
+| [Adobe Glyph List](https://github.com/adobe-type-tools/agl-aglfn/blob/master/glyphlist.txt) | `glyphlist.txt` 2002-09-20 판, 78,060바이트. SHA-256 `A3B2F61CED9F3644CC0D4ECDE5C59DF34CA286C689D9484A43A710A81C466789`. | BSD 3-Clause 저작권·조건·면책을 소스와 바이너리 배포에 포함한다. [라이선스](https://github.com/adobe-type-tools/agl-aglfn/blob/master/LICENSE.md) |
+| [Adobe CMap Resources](https://github.com/adobe-type-tools/cmap-resources) | Git 트리 `f5cf3bca7fdfeaceb77aa82847e974f2306c20b4`. 조회한 Adobe-CNS1-7·GB1-6·Japan1-7·Korea1-2의 CMap 디렉터리는 167개, 6,069,793바이트. [판본 표](https://github.com/adobe-type-tools/cmap-resources/blob/master/VERSIONS.txt) | 사전 정의 CMap에 필요한 파일을 사용하고 각 파일의 ResourceVersion 및 출처를 기록한다. BSD 3-Clause 고지를 소스와 JAR 배포에 포함한다. [라이선스](https://github.com/adobe-type-tools/cmap-resources/blob/master/LICENSE.md) |
+
+## 한도와 검증 계획
+
+- 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.
+- 압축·해제 스트림의 개별 상한은 32 MiB로 두고 메모리에 유지하는 바이트는 더 낮은 작업 예산으로 관리한다. 파서 토큰, 배열·사전 크기, 필터 연쇄, 이미지의 가로×세로×성분, 그리기 명령, 타일과 임시 버퍼도 각각 상한을 둔다. 임시 파일 경로는 문서 폐기·취소·오류에서 정리한다.
+- Java 6u45 64 MiB 힙에서 20쪽 혼합 문서의 첫 쪽과 연속 스크롤, 4 MP까지의 단일 화면 렌더링과 취소를 확인한다. 기본 Letter/A4 1배율의 첫 표시 2초 이내와 후속 쪽 표시 1초 이내를 이 Windows 검증 머신의 목표로 둔다. 고배율에서 필요한 타일에 작업을 한정하고 인쇄는 별도 예산으로 시험한다. P61-08에 실측 시간·최대 힙·실패 동작을 기록한다.
+- 바이트 오프셋을 결정적으로 만드는 Java 6 시험 생성기로 xref, 암호, 콘텐츠, 글꼴, 링크, 잘림, 순환·과대 선언을 만든다. 각 필터와 색 합성에는 독립 입력·기대값을 둔다. 외부 시험 자료는 재배포 조건과 판본을 확인한 뒤 사용한다.
+- 독립 기준은 Windows의 Poppler `pdftoppm` **26.11.0**이다. 내려받은 1.7 규격 표지를 PNG로 렌더링해 실행을 확인했다. P61-08에서 `tools/`의 Java 6 비교 도구와 사용 문서를 추가하고, 생성한 시험 PDF를 고정 DPI·회전·CropBox로 비교한다. 경로 내부의 평탄색은 화소값을 대조하고, 경계의 안티앨리어싱·색상 반올림이나 시스템 대체 글꼴은 고정 오차 또는 글리프 위치·폭으로 검사해 근거와 차이를 기록한다. Poppler는 참조 이미지 생성기에만 사용한다.
