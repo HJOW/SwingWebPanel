@@ -86,6 +86,9 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
     /** The value that the editor and the DOM have in common. 편집기와 DOM 이 공통으로 가진 값. */
     private String lastValue = "";
 
+    /** Text in the active editor, including incomplete text that the input's DOM value sanitizes. DOM 값에서 정리되는 미완성 내용을 포함한 활성 편집기의 글. */
+    private String editorText = "";
+
     /** The selection of the DOM that the editor knows. 편집기가 아는 DOM 의 선택. */
     private int knownStart = -1, knownEnd = -1;
 
@@ -345,6 +348,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         editing = t;
         valueAtFocus = value(t);
         lastValue = valueAtFocus;
+        editorText = valueAtFocus;
         editedSinceFocus = false;
         knownStart = -1;
         knownEnd = -1;
@@ -469,6 +473,9 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         final String now = value(t);
         final String text = now.equals(lastValue) ? null : now;
         lastValue = now;
+        if (text != null) {
+            editorText = text;
+        }
         int start = 0;
         int end = 0;
         String direction;
@@ -485,8 +492,13 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
             direction = ta.getSelectionDirection();
         }
         final boolean moved = start >= 0 && (start != knownStart || end != knownEnd);
-        knownStart = start;
-        knownEnd = end;
+        if (start >= 0) {
+            knownStart = start;
+            knownEnd = end;
+        } else if (text != null) {
+            knownStart = text.length();
+            knownEnd = knownStart;
+        }
         final int s = moved || text != null ? start : -1;
         final int e = end;
         final boolean backward = "backward".equals(direction);
@@ -538,7 +550,19 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
      * @param text the text / 텍스트
      */
     private void syncEditor(final Element t, final String text) {
-        final int end = text.length();
+        syncEditor(t, text, text.length());
+    }
+
+    /** Updates the open editor with text and a collapsed selection. / 열린 편집기의 글과 접힌 선택 영역을 갱신한다.
+     * @param t the control / 컨트롤
+     * @param text editor text / 편집기의 글
+     * @param caret the new caret position / 새 캐럿 위치 */
+    private void syncEditor(final Element t, final String text, final int caret) {
+        if (t == editing) {
+            editorText = text;
+            knownStart = caret;
+            knownEnd = caret;
+        }
         final boolean readOnly = ControlDisplay.isReadOnly(t);
         final boolean disabled = ControlDisplay.isDisabled(t);
         final int max = ControlDisplay.maxLength(t);
@@ -546,7 +570,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
             /** Updates the editor on the EDT. / EDT 에서 편집기를 갱신한다. */
             public void run() {
                 if (!closed) {
-                    overlays.sync(t, text, end, end, false, readOnly, disabled, max);
+                    overlays.sync(t, text, caret, caret, false, readOnly, disabled, max);
                 }
             }
         });
@@ -563,6 +587,17 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
      * @param data      the inserted text or null / 삽입한 글 또는 null
      */
     private void applyText(Element t, String text, String inputType, String data) {
+        applyText(t, text, inputType, data, -1);
+    }
+
+    /** Updates a user-edited value and, when given, moves the caret before sending input.
+     * 사용자 편집 값을 갱신하고 캐럿 위치가 주어지면 input을 보내기 전에 옮긴다.
+     * @param t the control / 컨트롤
+     * @param text the new text / 새 글
+     * @param inputType the input type of the event / 이벤트의 입력 종류
+     * @param data the inserted text or null / 삽입한 글 또는 null
+     * @param caret the new caret position or -1 for a native edit / 새 캐럿 위치. 네이티브 편집이면 -1 */
+    private void applyText(Element t, String text, String inputType, String data, int caret) {
         if (closed || !t.isConnected() || !isTextControl(t) || ControlDisplay.isReadOnly(t) || ControlDisplay.isDisabled(t)) {
             return;
         }
@@ -578,9 +613,40 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         }
         if (t == editing) {
             lastValue = value(t);
+            editorText = text;
             editedSinceFocus = true;
+            if (caret >= 0) {
+                applySelection(t, caret, caret, false);
+                syncEditor(t, text, caret);
+            }
         }
         ((HtmlControl) t).fireInputEvent(inputType, data);
+    }
+
+    /** Inserts a character after its keyboard and beforeinput events have permitted the edit.
+     * 키 이벤트와 beforeinput이 편집을 허용하면 문자를 삽입한다.
+     * @param target the target of the keypress / keypress 대상
+     * @param inserted printable text from the key / 키에서 입력한 인쇄 가능 문자 */
+    static void insertTypedText(Element target, String inserted) {
+        FormHost owner = target.getOwnerDocument().getFormHost();
+        if (!(owner instanceof PageFormHost)) {
+            return;
+        }
+        PageFormHost host = (PageFormHost) owner;
+        if (host.closed || host.editing != target || !target.isConnected() || !isTextControl(target)
+                || ControlDisplay.isReadOnly(target) || ControlDisplay.isDisabled(target)) {
+            return;
+        }
+        String original = host.editorText;
+        int start = host.knownStart < 0 ? original.length() : Math.min(original.length(), host.knownStart);
+        int end = Math.max(start, Math.min(original.length(), host.knownEnd));
+        int limit = ControlDisplay.maxLength(target);
+        if (limit >= 0 && original.length() - (end - start) + inserted.length() > limit) {
+            return;
+        }
+        if (((HtmlControl) target).fireBeforeInputEvent("insertText", inserted) && host.editing == target) {
+            host.applyText(target, original.substring(0, start) + inserted + original.substring(end), "insertText", inserted, start + inserted.length());
+        }
     }
 
     /**

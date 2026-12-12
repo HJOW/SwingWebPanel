@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Rectangle;
+import java.awt.KeyboardFocusManager;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.io.File;
@@ -13,8 +14,11 @@ import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventListener;
 import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
+import org.duckdns.hjow.swingwebpanel.dom.InputEvent;
+import org.duckdns.hjow.swingwebpanel.dom.KeyboardEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormSubmission;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlFormElement;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
@@ -38,6 +42,79 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  * 문서를 편집한다. 실제 키보드, 실제 IME, 실제 파일 대화상자는 여기서 시험하지 않는다.
  */
 public class FormControlIntegrationTest {
+
+    /** Verifies keydown, keypress and beforeinput cancellation during a burst of Swing typing.
+     * Swing에서 연속 입력할 때 keydown, keypress와 beforeinput의 취소를 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testCancelledCharacterKeysWithSelectionAndLimit() throws Exception {
+        final Fixture f = new Fixture();
+        f.open("<!doctype html><input id=name value=0123 maxlength=4><input id=locked readonly value=keep><input id=number type=number>");
+        f.focus("name");
+        final HtmlInputElement input = (HtmlInputElement) f.el("name");
+        f.onDocument(new Runnable() {
+            /** Installs the cancellation handlers and selects two characters. / 취소할 리스너를 등록하고 두 문자를 선택한다. */
+            public void run() {
+                input.setSelectionRange(1, 3, "none");
+                EventListener cancel = new EventListener() {
+                    /** Cancels a different character at each event stage. / 이벤트 단계마다 다른 문자를 취소한다. */
+                    public void handleEvent(Event event) {
+                        String type = event.getType();
+                        if (("keydown".equals(type) && "x".equals(((KeyboardEvent) event).getKey()))
+                                || ("keypress".equals(type) && "y".equals(((KeyboardEvent) event).getKey()))
+                                || ("beforeinput".equals(type) && "z".equals(((InputEvent) event).getData()))) {
+                            event.preventDefault();
+                        }
+                    }
+                };
+                input.addEventListener("keydown", cancel, false);
+                input.addEventListener("keypress", cancel, false);
+                input.addEventListener("beforeinput", cancel, false);
+            }
+        });
+        type(f, input, "xyzabq");
+        Check.equal("0ab3", input.getValue(), "only the permitted characters replace the selected range");
+        Check.equal("0ab3", f.overlays.getEditor(input).getText(), "the Swing editor matches the accepted DOM value");
+        Check.equal(3, f.overlays.getEditor(input).getCaretPosition(), "the caret follows the inserted characters");
+        Check.equal(2, f.count("input:name"), "only the two accepted edits produce input events");
+        f.focus("locked");
+        type(f, f.el("locked"), "p");
+        Check.equal("keep", ((HtmlInputElement) f.el("locked")).getValue(), "read-only stays unchanged");
+        Check.equal(1, f.count("change:name"), "blur commits the edit once");
+        f.focus("number");
+        type(f, f.el("number"), "1.");
+        Check.equal("1.", f.overlays.getEditor(f.el("number")).getText(), "an incomplete number remains editable");
+        type(f, f.el("number"), "5");
+        Check.equal("1.5", ((HtmlInputElement) f.el("number")).getValue(), "the next key completes the incomplete number");
+    }
+
+    /** Sends a burst of Swing keyboard events before the document queue can synchronize the editor.
+     * 편집기를 동기화하기 전에 Swing 키보드 이벤트를 연속으로 보낸다.
+     * @param f the fixture / 고정 설정
+     * @param input the editor's control / 편집기의 컨트롤
+     * @param characters the typed characters / 입력 문자
+     * @throws Exception on failure / 실패하면 */
+    private static void type(final Fixture f, final Element input, final String characters) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Sends the pressed, typed and released sequence. / 눌림·문자 입력·뗌 순서로 보낸다. */
+            public void run() {
+                JTextComponent editor = f.overlays.getEditor(input);
+                KeyboardFocusManager focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+                // 키 전체를 같은 EDT 작업에서 보내 빠른 연속 입력을 재현한다.
+                for (int i = 0; i < characters.length(); i++) {
+                    char ch = characters.charAt(i);
+                    int code = ch == '.' ? KeyEvent.VK_PERIOD : Character.toUpperCase(ch);
+                    long when = System.currentTimeMillis();
+                    focus.redispatchEvent(editor, new KeyEvent(editor, KeyEvent.KEY_PRESSED, when, 0, code, ch));
+                    KeyEvent typed = new KeyEvent(editor, KeyEvent.KEY_TYPED, when, 0, KeyEvent.VK_UNDEFINED, ch);
+                    focus.redispatchEvent(editor, typed);
+                    Check.isTrue(typed.isConsumed(), "the typed character awaits DOM permission");
+                    focus.redispatchEvent(editor, new KeyEvent(editor, KeyEvent.KEY_RELEASED, when, 0, code, ch));
+                }
+            }
+        });
+        TestSupport.settle(f.session);
+        TestSupport.flushEdt();
+    }
 
     /** A page with a form of text controls. 텍스트 컨트롤이 있는 폼 페이지. */
     private static final String PAGE = "<!doctype html><base href='http://forms.test/dir/'><style>html,body{margin:0} input,textarea,select{font:12px monospace;margin:0;display:block}"

@@ -60,6 +60,8 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         final boolean composing;
         /** The clipboard contents read on the EDT for a paste key, else null. / 붙여넣기 키에 대해 EDT 에서 읽은 클립보드 내용. 아니면 null. */
         org.duckdns.hjow.swingwebpanel.dom.ClipboardData clipboard;
+        /** Whether printable text from a Swing form editor waits for DOM permission. Swing 폼 편집기의 인쇄 가능 문자가 DOM 허용을 기다리면 true. */
+        boolean editorTyping;
 
         /**
          * Copies the values of an AWT event.
@@ -368,7 +370,13 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         if (ch == KeyEvent.CHAR_UNDEFINED || (ch < 32 && ch != '\r' && ch != '\n') || ch == 127 || ((event.isControlDown() || event.isAltDown()) && !altGr)) {
             return;
         }
-        send("keypress", new Key(event, false, composing), true);
+        Key key = new Key(event, false, composing);
+        // 일반 문자는 Swing의 즉시 삽입 대신 문서 큐에서 keydown과 keypress의 허용 여부를 먼저 확인한다.
+        if (event.getSource() instanceof javax.swing.text.JTextComponent && !key.composing && !event.isMetaDown() && !Character.isISOControl(ch)) {
+            key.editorTyping = true;
+            event.consume();
+        }
+        send("keypress", key, true);
     }
 
     /**
@@ -718,6 +726,10 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
      * @param key      the key / 키
      */
     private void defaultAction(PageSnapshot snapshot, Document doc, Element target, String type, Key key) {
+        if (key.editorTyping) {
+            PageFormHost.insertTypedText(target, key.key);
+            return;
+        }
         boolean plain = !key.has(KeyEvent.CTRL_DOWN_MASK) && !key.has(KeyEvent.ALT_DOWN_MASK) && !key.has(KeyEvent.META_DOWN_MASK);
         Object page = snapshot.getDocument();
         char access = key.accessKey();
