@@ -105,7 +105,7 @@ public final class PdfJpxCodestreamTest {
      * @return encoded tile part / 인코딩한 타일 부분
      * @throws IOException when writing bytes fails / 바이트를 쓰지 못했을 때
      */
-    private static byte[] part(int tile, int index, int declared, int length, byte[] header, boolean sod, byte[] packets)
+    static byte[] part(int tile, int index, int declared, int length, byte[] header, boolean sod, byte[] packets)
             throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);

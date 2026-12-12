@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -72,6 +74,110 @@ public final class PdfJpxProgressionTest {
         } catch (PdfException error) {
             Check.contains(error.getMessage(), "Invalid sampling", "spatial progression sampling diagnostic");
         }
+    }
+
+    /** Checks overlapping progression volumes and the part at which new packets become available. / 겹치는 진행 볼륨과 패킷이 사용 가능해지는 타일 부분을 검사한다.
+     * @throws IOException if creating or reading the test codestream fails / 시험 코드스트림을 만들거나 읽지 못했을 때
+     */
+    public void testProgressionChangesFollowPartBoundaries() throws IOException {
+        byte[] main = poc(0, 0, 0, 2, 2, 2, 4);
+        byte[] first = poc(0, 0, 0, 1, 1, 2, 1);
+        byte[] later = poc(0, 0, 0, 2, 2, 2, 3);
+        PdfJpxProgression progression = progression(main, first, later);
+        verify(progression, new int[] { 0, 10, 1000, 1, 100, 101, 1001, 1100, 1101, 11, 110, 111 });
+        Check.equal(3, progression.available(0), "part one can only use the first volume");
+        Check.equal(12, progression.available(1), "part two completes overlapping volumes");
+        PdfJpxProgression inherited = progression(main, new byte[0]);
+        verify(inherited, ORDERS[4]);
+        Check.equal(12, inherited.available(0), "main header order is available at the first part");
+    }
+
+    /** Rejects malformed or misplaced progression changes without silently using COD. / 잘못된 내용이나 배치의 진행 변경을 COD로 대체하지 않고 거부한다.
+     * @throws IOException on unexpected fixture construction or reading errors / 시험 자료 생성·읽기 중 예상 밖 오류 시
+     */
+    public void testMalformedProgressionMarkers() throws IOException {
+        byte[] empty = new byte[0];
+        byte[] valid = poc(0, 0, 0, 2, 2, 2, 0);
+        ByteArrayOutputStream duplicate = new ByteArrayOutputStream();
+        duplicate.write(valid);
+        duplicate.write(valid);
+        reject("Duplicate PDF JPEG 2000 POC", duplicate.toByteArray(), empty);
+        reject("tile POC must begin in its first part", empty, empty, valid);
+        reject("POC length", poc(0, 0, 0, 1), empty);
+        reject("POC range", poc(1, 0, 0, 1, 1, 2, 0), empty);
+        reject("POC range", poc(0, 0, 0, 1, 1, 3, 0), empty);
+        reject("POC range", empty, poc(0, 1, 0, 1, 1, 1, 0));
+    }
+
+    /** Checks an order against the complete sequence of expected tuples. / 전체 기대 좌표와 진행 순서를 비교한다.
+     * @param progression ordered packet locations / 진행 순서대로 저장한 패킷 위치
+     * @param expected expected packet tuples / 기대 패킷 좌표
+     */
+    private static void verify(PdfJpxProgression progression, int[] expected) {
+        Check.equal(expected.length, progression.size(), "packet count has no duplicates");
+        // 모든 패킷 좌표를 네 자리 숫자로 표현해 순서와 중복 여부를 비교한다.
+        for (int i = 0; i < expected.length; i++) {
+            PdfJpxProgression.Precinct p = progression.precinct(i);
+            int actual = p.component * 1000 + p.level * 100 + p.index * 10 + progression.layer(i);
+            Check.equal(expected[i], actual, "progression change tuple " + i);
+        }
+    }
+
+    /** Checks the diagnostics for an invalid POC layout. / 잘못된 POC 배치의 진단을 검사한다.
+     * @param message expected diagnostic fragment / 기대 진단 일부
+     * @param main supplemental main header bytes / 주 머리부의 추가 바이트
+     * @param parts supplemental bytes for each tile-part header / 타일 부분 머리부별 추가 바이트
+     * @throws IOException on unexpected fixture errors / 시험 자료에서 예상 밖 오류 시
+     */
+    private static void reject(String message, byte[] main, byte[]... parts) throws IOException {
+        try {
+            progression(main, parts);
+            Check.fail("Accepted invalid progression change");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), message, "JPEG 2000 POC diagnostic");
+        }
+    }
+
+    /** Wraps the test progression rows with a POC marker and length. / 시험 진행 행을 POC 마커와 길이로 감싼다.
+     * @param fields progression fields as unsigned bytes / 부호 없는 바이트로 표현한 진행 필드
+     * @return complete POC segment / 완성한 POC 세그먼트
+     * @throws IOException if writing the test bytes fails / 시험 바이트를 쓰지 못했을 때
+     */
+    private static byte[] poc(int... fields) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeShort(0xFF5F);
+        out.writeShort(fields.length + 2);
+        // 지정한 필드를 하나씩 바이트로 기록한다.
+        for (int value : fields) {
+            out.writeByte(value);
+        }
+        return bytes.toByteArray();
+    }
+
+    /** Builds a tile progression with optional POC segments in different headers. / 서로 다른 머리부에 선택 POC를 두고 타일 진행 순서를 만든다.
+     * @param main supplemental main header bytes / 주 머리부의 추가 바이트
+     * @param parts supplemental bytes for each tile-part header / 타일 부분 머리부별 추가 바이트
+     * @return validated progression / 검증한 진행
+     * @throws IOException on test data construction or read failures / 시험 자료 생성 또는 읽기 실패 시
+     */
+    private static PdfJpxProgression progression(byte[] main, byte[]... parts) throws IOException {
+        byte[] siz = PdfJpxGeometryTest.sizStream(new int[] { 3, 1, 0, 0, 3, 1, 0, 0 },
+                new int[][] { { 7, 1, 1 }, { 7, 2, 1 } });
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.write(siz, 0, siz.length - 2);
+        out.write(new byte[] { (byte) 255, 0x52, 0, 14, 1, 0, 0, 2, 0, 1, 0, 0, 0, 1, 0, 0x11 });
+        out.write(new byte[] { (byte) 255, 0x5C, 0, 7, 0x40, 0x30, 0x30, 0x30, 0x30 });
+        out.write(main);
+        // 각 타일 부분의 선택 진행 마커를 해당 머리부에 넣는다.
+        for (int i = 0; i < parts.length; i++) {
+            out.write(PdfJpxCodestreamTest.part(0, i, parts.length, -1, parts[i], true, new byte[0]));
+        }
+        out.writeShort(0xFFD9);
+        PdfJpxCodestream stream = PdfJpxCodestream.read(PdfJpxContainer.read(bytes.toByteArray()));
+        PdfJpxCodestream.Tile tile = stream.tiles[0];
+        return new PdfJpxProgression(new PdfJpxPacketGrid(stream.geometry, 0, tile.options), tile, stream.mainSegments);
     }
 
     /** Builds one tiled packet order from a synthetic SIZ and COD. / 시험 SIZ·COD에서 타일 패킷 순서를 만든다.
