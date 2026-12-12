@@ -111,6 +111,8 @@ Maven 없이 실행하는 애플리케이션은 **`browser/target/swingwebpanel.
 
 `desktopapp/dist.sh` 또는 `desktopapp\dist.bat`로 Windows ZIP과 Linux tar.gz를 `desktopapp/target/dist/`에 생성합니다. 압축을 풀고 내장 런처를 실행하면 PATH, `JAVA_HOME` 순서로 Java를 찾습니다. [데스크톱 배포판](desktopapp/README.md#zip-및-targz-배포판)
 
+`SwingWebPanel.showSource()`는 현재 페이지의 원문을 읽기 전용 창으로 엽니다. HTML·XHTML·텍스트의 기본 컨텍스트 메뉴에서는 포인터 또는 포커스가 있는 프레임의 원문을 열 수 있습니다. 원문 창은 찾기와 UTF-8 저장을 지원합니다. [소스 보기 계약](docs/API_CONTRACT.md#539-기본-컨텍스트-메뉴와-소스-보기-p57)
+
 ### Maven Central 배포
 
 저장소 루트에서 다음 명령을 실행하면 `release` 프로필로 소스·Javadoc JAR를 만들고 GPG 서명 후 Central에 게시합니다.

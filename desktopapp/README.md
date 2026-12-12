@@ -19,6 +19,8 @@ desktopapp/run.sh https://example.com/  # 시작 주소 지정
 
 Windows 에서는 `desktopapp\run.bat` 을 같은 방식으로 씁니다.
 
+HTML·XHTML·텍스트 문서는 우클릭 또는 Shift+F10 메뉴의 **소스 보기**로 원문을 열 수 있습니다. 프레임 안에서 메뉴를 열면 해당 문서의 원문을 표시합니다. Ctrl+U는 활성 탭의 원문 창을 엽니다. 원문 창에서 줄바꿈, 찾기, 전체 복사와 UTF-8 저장을 사용할 수 있습니다.
+
 직접 빌드하고 실행하려면 다음과 같이 합니다.
 
 ```sh

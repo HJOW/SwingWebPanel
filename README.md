@@ -97,6 +97,8 @@ When you use Maven, the browser artifact brings in the engine. For manual setup,
 
 Run `desktopapp/dist.sh` or `desktopapp\dist.bat` to build the Windows ZIP and Linux tar.gz in `desktopapp/target/dist/`. Extract the archive and start it with the included launcher. The launcher searches PATH first and then `JAVA_HOME`. [Desktop app distribution](desktopapp/README.md#zip-및-targz-배포판)
 
+`SwingWebPanel.showSource()` opens a read-only snapshot of the active page with search and UTF-8 export. For HTML, XHTML and text documents, the default context menu opens the source of the document under the pointer or keyboard focus, including frames. [Source view contract](docs/API_CONTRACT.md#539-기본-컨텍스트-메뉴와-소스-보기-p57)
+
 ### Publishing to Maven Central
 
 The `release` profile builds source and Javadoc JARs, signs the artifacts with GPG and deploys them to Central.
