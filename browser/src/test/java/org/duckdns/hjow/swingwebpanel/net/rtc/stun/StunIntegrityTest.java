@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc.stun;
 
 import java.nio.ByteBuffer;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage.MessageClass;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -65,5 +66,38 @@ public final class StunIntegrityTest {
         Check.isTrue(message.getAttribute(0x0025) != null, "raw decoder retains all attributes");
         Check.equal(null, StunIntegrity.authenticatedAttribute(message, 0x0025), "uncovered nomination flag not returned");
         Check.isTrue(StunIntegrity.authenticatedAttribute(message, 0x0024) != null, "signed priority returned");
+    }
+
+    /** Verifies RFC 8489 Appendix B.1 as corrected by verified errata 6268. / 검증된 정오표 6268로 수정한 RFC 8489 부록 B.1을 확인한다.
+     * @throws Exception if the standard SHA-256 service is unavailable / 표준 SHA-256 서비스를 사용할 수 없으면 */
+    public void testCorrectedRfc8489Sha256Vector() throws Exception {
+        byte[] wire = StunMessageTest.bytes("000100902112a44278ad3433c6ad72c029da412e"
+                + "001e00204a3cf38fef6992bda952c6780417da0f24819415569e60b205c46e41407f1704"
+                + "001500296f624d61744a6f733241414143662f2f3439396b39353464364f4c33346f4c39465354767936347341000000"
+                + "0014000b6578616d706c652e6f726700001d000400020000"
+                + "001c0020b5c7bf005b6c52a21c51c5e892f81924136296cb927c43149309278cc6518e65");
+        byte[] secret = StunMessageTest.bytes("e3839ee38388e383aae38383e382afe382b9");
+        byte[] suffix = ":example.org:TheMatrIX".getBytes("UTF-8");
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        digest.update(secret);
+        byte[] key = digest.digest(suffix);
+        StunMessage parsed = StunMessage.parse(wire, 0, wire.length);
+        Check.isTrue(StunIntegrity.verifySha256(parsed, key), "verified errata HMAC-SHA256 vector");
+        StunMessage.Builder builder = new StunMessage.Builder(parsed.getMethod(), parsed.getMessageClass(), parsed.getTransactionId());
+        for (StunMessage.Attribute field : parsed.getAttributes()) { // 참조 자료의 무결성 필드 앞을 작성기에 다시 넣는다.
+            if (field.getType() == StunIntegrity.MESSAGE_INTEGRITY_SHA256) {
+                break;
+            }
+            builder.add(field.getType(), field.getValue());
+        }
+        Check.isTrue(Arrays.equals(wire, StunIntegrity.encodeSha256(builder, key, false)), "independent reference encoding");
+        byte[] fingerprint = StunIntegrity.encodeSha256(builder, key, true);
+        StunMessage withFingerprint = StunMessage.parse(fingerprint, 0, fingerprint.length);
+        Check.isTrue(StunIntegrity.verifySha256(withFingerprint, key), "SHA-256 adjusts length before optional fingerprint");
+        Check.isTrue(StunIntegrity.verifyFingerprint(withFingerprint), "valid final fingerprint");
+        Check.equal(null, StunIntegrity.authenticatedSha256Attribute(withFingerprint, StunIntegrity.FINGERPRINT), "fingerprint lies outside the signed range");
+        Check.isTrue(StunIntegrity.authenticatedSha256Attribute(withFingerprint, 0x0014) != null, "realm is covered");
+        wire[28] ^= 1;
+        Check.isFalse(StunIntegrity.verifySha256(StunMessage.parse(wire, 0, wire.length), key), "damage to a signed attribute is rejected");
     }
 }

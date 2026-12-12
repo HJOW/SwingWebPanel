@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c2-b1 STUN HMAC-SHA256 무결성 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c2-b1 완료.
+완료한 내용: ICE의 SHA-1 메시지와 함께 TURN 장기 인증용 전체 길이 HMAC-SHA256 속성을 작성하고 검증한다. 무결성 뒤에 붙는 속성은 인증한 범위에서 제외한다.
+변경 파일: StunIntegrity, StunIntegrityTest, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45 STUN·TURN·ICE 집중 시험 11건 통과(build/p55-jre6/turn-sha256.log), sourcecheck 위반 0건. 2026-12-13에 조회한 RFC 8489의 공식 정오표 6268과 패킷 및 다이제스트 전체를 대조했다.
+미해결 사항: 장기 인증 알고리즘 협상, 401·438, TURN 서버 실행과 릴레이 경로.
+다음 작업 번호: P55-03-b4-c2-b2.
+
 === P55-03-b4-c2-a TURN UDP 패킷 전송 형식 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c2-a 완료.
 완료한 내용: RFC 8656의 Allocate·Refresh·CreatePermission 요청과 Send·Data 통지를 작성하거나 해석한다. 실제 피어 포트, IPv6 거래 식별자 마스크, 빈 데이터그램과 32비트 수명을 처리한다.
