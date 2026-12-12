@@ -753,6 +753,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 - `getState()`는 `IDLE`, `LOADING`, `READY`, `PLAYING`, `PAUSED`, `ENDED`, `ERROR`, `DISPOSED` 중 하나를 반환한다. `getErrorMessage()`는 현재 오류 설명 또는 빈 문자열이다. `addPlayerListener`와 `removePlayerListener`는 `PlayerEvent` 상태 전환을 EDT에서 통지한다.
 - `setUserAgent`/`getUserAgent`, `addHeaders`/`getHeaders`, 보호 메서드 `configureSsl(HttpsURLConnection)`와 선택 TLS 설정은 브라우저와 같은 계약을 따른다. `VideoPlayer`는 `isVideoModuleAvailable()`, `setVideoModuleEnabled(boolean)`, `isVideoModuleEnabled()`을 제공한다. 기본값은 꺼짐이다. 모듈 또는 형식이 미지원이면 재생 영역에 대체 상태를 표시한다.
 - 공개 메서드를 EDT와 일반 스레드에서 호출할 수 있고 네트워크·복호는 별도 스레드에서 실행한다. Swing의 크기·그리기 같은 부모 클래스 동작은 Swing 스레드 규칙을 따른다. `dispose()`는 반복 가능하며 원본·재생기·다운로드와 리스너를 해제한다. 폐기 뒤 변경 메서드는 `IllegalStateException`이고 조회는 폐기 상태를 반환한다.
+- 길이가 알려져 있고 스풀로 받는 PCM WAV·AIFF·AU는 수신 중에 재생할 수 있다. 다른 입력은 본문 수신이 끝난 뒤 연다. 출력 장치 오류 뒤 장치를 사용할 수 있게 되면 `play()`를 다시 호출할 수 있다. 비디오 활성화 설정은 다음 원본부터 적용하며 모듈을 불러올 수 없는 상태에서 활성화하면 `IllegalStateException`을 반환한다.
 
 ### 5.41 직접 연 텍스트와 미디어 주소 (P58)
 

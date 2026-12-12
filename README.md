@@ -242,6 +242,8 @@ For WebM playback, add `video/target/swingwebpanel-video.jar` to the browser cla
 
 Tab to focus `<audio controls>`. Use Space or Enter to play or pause, Left and Right to seek by five seconds, Up and Down to adjust volume in 10% steps, and M to mute or unmute.
 
+To embed a player without a browser document, add an `org.duckdns.hjow.swingwebpanel.player.AudioPlayer` or `VideoPlayer` to a Swing container. Call `setSource(File)` or `setSource(String)`, use the built-in controls or the playback methods, and call `dispose()` when the owner window closes. With the optional video JAR on the classpath, call `video.setVideoModuleEnabled(true)` before selecting a video. [Independent player example](examples/src/main/java/org/duckdns/hjow/swingwebpanel/examples/MediaPlayerExample.java)
+
 Web Audio includes `AudioContext`, `OfflineAudioContext`, media element sources for same-origin audio, node graphs, decoding and `AudioWorkletNode`. A real-time context advances silently if Java Sound cannot open an output. Override `createAudioOutputFactory()` for media elements or `createWebAudioOutputFactory()` for Web Audio. Automated tests verify PCM and playback state with a test output. Physical-device playback depends on the environment. [Media and Web Audio coverage](docs/FEATURE_MATRIX.md)
 
 2D Canvas includes drawing, image data and exports through `toDataURL()` and `toBlob()`. 3D acceleration, CSS 3D transforms, WebGL, WebGPU, emoji rendering and emoji-specific regular expression properties are unsupported. `getContext()` returns `null` for unsupported graphics contexts. External plugins such as Flash and Java applets display fallback content. [Feature coverage and exceptions](docs/FEATURE_MATRIX.md)

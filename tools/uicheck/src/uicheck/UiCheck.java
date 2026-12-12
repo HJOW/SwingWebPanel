@@ -995,6 +995,9 @@ public final class UiCheck {
      * @throws Exception if the timeout passes / 제한 시간이 지난 경우
      */
     private void waitSettled() throws Exception {
+        if (panel == null) {
+            return;
+        }
         long end = System.currentTimeMillis() + LOAD_TIMEOUT_MS;
         long since = -1;
         // 제한 시간까지 진행률을 반복해서 살핀다.
@@ -1049,7 +1052,7 @@ public final class UiCheck {
                 /** Converts the viewport point to the screen. / 보이는 영역의 점을 화면 좌표로 바꾼다. */
                 public void run() {
                     Point p = new Point(x, y);
-                    SwingUtilities.convertPointToScreen(p, scroll.getViewport());
+                    SwingUtilities.convertPointToScreen(p, scroll == null ? frame.getRootPane() : scroll.getViewport());
                     screen[0] = p;
                 }
             });
@@ -1727,7 +1730,9 @@ public final class UiCheck {
         runOnEdt(new Runnable() {
             /** Disposes the component and the window. / 컴포넌트와 창을 폐기한다. */
             public void run() {
-                panel.dispose();
+                if (panel != null) {
+                    panel.dispose();
+                }
                 frame.dispose();
                 frame = null;
             }
@@ -1753,7 +1758,9 @@ public final class UiCheck {
                 runOnEdt(new Runnable() {
                     /** Disposes the window. / 창을 폐기한다. */
                     public void run() {
-                        panel.dispose();
+                        if (panel != null) {
+                            panel.dispose();
+                        }
                         frame.dispose();
                     }
                 });

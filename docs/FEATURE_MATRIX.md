@@ -587,6 +587,7 @@ AUD-10 수신 중 디코딩(P18-08-d4·d5). 선언된 비압축 길이가 있는
 | CNT-05 | 오류 페이지(4xx/5xx, 연결 실패, 시간 초과, 차단 스킴, 클래스패스 없음, FTP 실패, XML 오류) | 계약 | `content.error.ErrorPageBuilder`, `core.NetworkPageLoader`, `core.DefaultPageLoader` | `ErrorPageBuilderTest`, `NetworkIntegrationTest`, `ContentIntegrationTest` | 검증 완료 | 주소/메시지 이스케이프, 다시 시도 링크가 일반 링크로 동작(클릭·리스너·재요청 검증) |
 | CNT-06 | MIME 분류와 다운로드 판정 | 계약 5.41, 7 | `content.ContentType`, `content.ContentClassifier`, `core.NetworkPageLoader` | `ContentTypeTest`, `ContentClassifierTest`, `ContentIntegrationTest`, `NetworkIntegrationTest`, `WebmSwingTest` | 검증 완료(텍스트·미디어) | 타입 없는 응답은 본문과 알려진 확장자를 본다. CSV는 텍스트로 표시한다. 지원 코덱과 첨부 여부를 적용하고 미지원 오디오를 다운로드한다. PDF는 P61~P62에서 별도 추적한다. |
 | CNT-07 | 직접 연 오디오·비디오, 조작부와 저장(P58) | 계약 5.41 | `StandaloneMedia`, `PageAudio`, `MediaControls`, `PageContextMenu` | `ContentIntegrationTest`, `DownloadIntegrationTest`, `PopupWindowsTest`, `WebmSwingTest`, `tools/uicheck` | 검증 완료 | 최상위·iframe·팝업, 모듈 켬·끔과 미지원 비디오, 재생·탐색 클릭, 다운로드 파일의 바이트를 JRE 6에서 확인했다. |
+| CNT-08 | 독립 Swing 오디오·비디오 플레이어(P59) | 계약 5.40 | `player.AudioPlayer`, `player.VideoPlayer`, `MediaPlayerPanel`, `VideoSurface` | `AudioPlayerIntegrationTest`, `WebmSwingTest`, `MediaPlayerExample`, `tools/uicheck` | 검증 완료 | 재생·탐색, 비율 맞춤, 다운로드, 수신 취소와 장치 회복을 확인했다. 선택 비디오 모듈의 코덱과 Java Sound 제약을 적용한다. |
 
 ## 10. 요구사항 대응표 (P00-10)
 
