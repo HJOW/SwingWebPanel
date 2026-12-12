@@ -132,3 +132,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-c1-b DTLS 핸드셰이크 조각 재조립
 
 `DtlsHandshakeFragment`가 24비트 길이·위치와 16비트 메시지 순번을 읽는다. `DtlsHandshakeReassembler`는 다음 메시지 순번과 본문별·전체 할당 한도를 적용한다. 순서가 바뀐 조각, 같은 값을 가진 겹침·중복, 빈 메시지와 충돌 후 기존 본문 보존을 검증했다. 완료한 메시지를 오프셋 0·전체 길이로 반환하므로 핸드셰이크 해시 입력이 분할 모양에 따라 바뀌지 않는다. Java 6u45의 DTLS 레코드와 조각 시험 8건이 통과했다. [DTLS RFC 6347 §4.2.2–4.2.3 및 §4.2.6](https://www.rfc-editor.org/rfc/rfc6347#section-4.2.2)
+
+## P55-03-c2-a DTLS 레코드 보호와 재생 창
+
+`DtlsAesGcm`은 기존 Java 6 AES-128-GCM으로 명시적인 에포크·순번과 헤더의 내용 유형·버전·평문 길이를 인증한다. 수신한 레코드는 태그 검증을 마쳐야 64개 순번의 재생 창을 변경할 수 있다. .NET `AesGcm`으로 얻은 독립 암호문과 태그를 Java 6 결과와 비교했다. 순번 재정렬, 창의 경계, 중복·변조·다른 에포크와 닫힘을 포함해 DTLS 시험 12건이 통과했다. [DTLS RFC 6347 §4.1.2](https://www.rfc-editor.org/rfc/rfc6347#section-4.1.2), [AES-GCM RFC 5288 §3](https://www.rfc-editor.org/rfc/rfc5288#section-3) (2026-12-12 조회)
