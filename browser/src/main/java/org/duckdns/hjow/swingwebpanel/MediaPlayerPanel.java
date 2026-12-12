@@ -29,6 +29,7 @@ import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.DefaultSslConfigurer;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.OptionalTlsModule;
+import org.duckdns.hjow.swingwebpanel.net.ProgressListener;
 import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
@@ -181,7 +182,7 @@ public abstract class MediaPlayerPanel extends JPanel {
             /** Records the start request and starts an already decoded source. / 재생 요청을 기록하고 복호된 원본을 재생한다. */
             public void run() {
                 Source source = active;
-                if (source != null && (state != State.ERROR || source.ready)) {
+                if (source != null && !source.player.isClosed() && (state != State.ERROR || source.ready)) {
                     source.playRequested = true;
                     if (source.ready) {
                         source.player.play();
@@ -589,7 +590,7 @@ public abstract class MediaPlayerPanel extends JPanel {
     }
 
     /** Owns one source and rejects callbacks after replacement or disposal. / 원본 하나를 소유하고 교체나 폐기 뒤의 콜백을 버린다. */
-    private final class Source implements Runnable, PlaybackListener {
+    private final class Source implements Runnable, PlaybackListener, MediaResponseBody.EarlyReader, ProgressListener {
         /** Normalized source address. / 정규화한 원본 주소. */
         private final String address;
         /** Selected HTTP User-Agent. / 선택한 HTTP User-Agent. */
@@ -602,6 +603,8 @@ public abstract class MediaPlayerPanel extends JPanel {
         private final MediaPlayer player;
         /** Download response information without the response bytes. / 응답 바이트를 제외한 다운로드 응답 정보. */
         private volatile DownloadRequest metadata;
+        /** Whether the fetch thread already started the decoder. / 전송 스레드가 디코더를 이미 열었는지 여부. */
+        private boolean progressive;
         /** Play intent, set only by EDT commands. / EDT 명령으로만 지정하는 재생 의사. */
         private boolean playRequested;
         /** Whether the EDT received the decoded header. / EDT가 복호한 헤더를 전달받았는지 여부. */
@@ -630,36 +633,80 @@ public abstract class MediaPlayerPanel extends JPanel {
             if (!isCurrent()) {
                 return;
             }
-            MediaResponseBody body = new MediaResponseBody(null, token);
+            MediaResponseBody body = new MediaResponseBody(this, token);
             MediaData data = null;
             try {
                 ResourceRequest request = new ResourceRequest(address).setUserAgent(agent).setExtraHeaders(requestHeaders)
-                        .setCookies(cookies.store()).setPurpose(RequestPurpose.AUDIO).setCancelToken(token);
+                        .setCookies(cookies.store()).setPurpose(RequestPurpose.AUDIO).setCancelToken(token).setProgressListener(this);
                 ResourceResponse response = fetcher.fetch(request, body);
                 if (!isCurrent()) {
                     return;
                 }
                 if (response.isError()) {
                     String detail = response.getFailureMessage();
-                    reportError(detail == null ? "HTTP " + response.getStatus() + " " + response.getReason() : detail);
+                    transferFailed(detail == null ? "HTTP " + response.getStatus() + " " + response.getReason() : detail);
                     return;
                 }
                 metadata = new DownloadRequest(response.getFinalUrl(), address, response.getMimeType(),
                         response.getHeader("Content-Disposition"), response.getDeclaredLength(), agent, requestHeaders);
                 data = body.finish(response);
-                player.loadMedia(data, response.getMimeType());
-                data = null;
+                // 수신 중 연 디코더는 같은 파일을 이어서 사용하며, 그 외는 여기서 처음으로 연다.
+                if (progressive) {
+                    if (player.completeProgressive(data)) {
+                        data = null;
+                    }
+                } else {
+                    player.loadMedia(data, response.getMimeType());
+                    data = null;
+                }
             } catch (IOException failure) {
-                reportError(failure.getMessage());
+                transferFailed(failure.getMessage());
             } catch (IllegalStateException failure) {
-                reportError(failure.getMessage());
+                transferFailed(failure.getMessage());
             } finally {
                 // 디코더가 받지 못한 본문도 스풀과 함께 해제한다.
                 if (data != null) {
                     data.release();
                 }
                 body.discard();
+                token.removeHook(body);
             }
+        }
+
+        /** Opens a decoder before the complete audio body arrives. / 오디오 본문을 다 받기 전에 디코더를 연다.
+         * @param input reader for the unfinished body / 미완료 본문 판독기
+         * @param length declared decoded length, or -1 / 선언된 디코딩 후 길이 또는 -1
+         * @param mime response MIME type / 응답 MIME 타입 */
+        public void start(MediaSpool.Reader input, long length, String mime) {
+            boolean accepted = false;
+            try {
+                // 길이를 모르면 헤더 검증에 필요한 최종 입력이 완성될 때까지 기다린다.
+                if (length >= 0 && isCurrent()) {
+                    player.loadProgressive(input, length, mime);
+                    progressive = true;
+                    accepted = true;
+                }
+            } finally {
+                if (!accepted) {
+                    input.close();
+                }
+            }
+        }
+
+        /** Wakes a decoder waiting for the next bytes. / 다음 바이트를 기다리는 디코더를 깨운다.
+         * @param received bytes received / 받은 바이트
+         * @param total declared size or -1 / 선언된 크기 또는 -1 */
+        public void onProgress(long received, long total) {
+            if (progressive) {
+                player.inputProgressed();
+            }
+        }
+
+        /** Stops decoding after a broken transfer. / 전송이 실패한 뒤 복호를 멈춘다.
+         * @param detail error message / 오류 설명 */
+        private void transferFailed(String detail) {
+            player.closeAsync();
+            reportError(detail);
         }
 
         /** Checks the current source and component lifetime. / 현재 원본과 컴포넌트 수명을 확인한다.
@@ -710,12 +757,15 @@ public abstract class MediaPlayerPanel extends JPanel {
             report(new Runnable() {
                 /** Selects the initial position and announces readiness. / 처음 위치를 선택하고 준비 상태를 알린다. */
                 public void run() {
+                    if (player.isClosed()) {
+                        return;
+                    }
                     ready = true;
                     if (!Double.isNaN(pendingSeek)) {
                         player.seek(pendingSeek);
                         pendingSeek = Double.NaN;
                     }
-                    if (playRequested) {
+                    if (playRequested && !player.isClosed()) {
                         player.play();
                     }
                     changeState(State.READY, "");
@@ -756,7 +806,7 @@ public abstract class MediaPlayerPanel extends JPanel {
             report(new Runnable() {
                 /** Commits the end if the decoder still reports it. / 디코더가 여전히 종료 상태라면 확정한다. */
                 public void run() {
-                    if (player.isEnded()) {
+                    if (!player.isClosed() && player.isEnded()) {
                         playRequested = false;
                         changeState(State.ENDED, "");
                     }

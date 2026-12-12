@@ -23,6 +23,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
@@ -1327,7 +1328,8 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
         Thread thread = new Thread(new Runnable() {
             /** Fetches the resource and reports the result. / 리소스를 가져와 결과를 알린다. */
             public void run() {
-                MediaResponseBody audio = callback instanceof MediaRequestSource.AudioCallback ? new MediaResponseBody(callback, token) : null;
+                MediaResponseBody audio = callback instanceof MediaRequestSource.AudioCallback
+                        ? new MediaResponseBody(earlyMediaReader(callback), token) : null;
                 byte[] data = null;
                 MediaData encoded = null;
                 String mime = null;
@@ -1403,6 +1405,25 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
             public void cancel() {
                 token.cancel();
                 cancel.removeHook(link);
+            }
+        };
+    }
+
+    /** Connects browser audio to a spool before the response completes. / 응답 완료 전에 브라우저 오디오를 스풀에 연결한다.
+     * @param callback optional streaming audio callback / 선택적 수신 중 오디오 콜백
+     * @return receiver for the early reader, or null / 조기 판독기를 받을 수신기 또는 null */
+    private static MediaResponseBody.EarlyReader earlyMediaReader(MediaRequestSource.Callback callback) {
+        if (!(callback instanceof MediaRequestSource.StreamingAudioCallback)) {
+            return null;
+        }
+        final MediaRequestSource.StreamingAudioCallback receiver = (MediaRequestSource.StreamingAudioCallback) callback;
+        return new MediaResponseBody.EarlyReader() {
+            /** Passes the early reader to the media element. / 조기 판독기를 미디어 요소에 전달한다.
+             * @param input spooled body / 스풀 본문
+             * @param length declared length or -1 / 선언된 길이 또는 -1
+             * @param mime response MIME type / 응답 MIME 타입 */
+            public void start(MediaSpool.Reader input, long length, String mime) {
+                receiver.startedAudio(input, length, mime);
             }
         };
     }

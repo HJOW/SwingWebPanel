@@ -7,6 +7,10 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.MediaPlayerPanel.State;
@@ -14,6 +18,8 @@ import org.duckdns.hjow.swingwebpanel.download.DownloadControl;
 import org.duckdns.hjow.swingwebpanel.download.DownloadHandle;
 import org.duckdns.hjow.swingwebpanel.download.DownloadRequest;
 import org.duckdns.hjow.swingwebpanel.download.DownloadState;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.testkit.AudioKit;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.FakeOutputs;
@@ -161,6 +167,142 @@ public final class AudioPlayerIntegrationTest {
             server.stop();
             target.delete();
         }
+    }
+
+    /** Starts playing a partially received WAV and cancels it on replacement. / 일부만 수신한 WAV를 재생하고 원본 교체 때 취소한다.
+     * @throws Exception if streaming or playback fails / 스트림 또는 재생이 실패하면 */
+    public void testProgressivePlaybackAndReplacement() throws Exception {
+        final int first = MediaSpool.MEMORY_LIMIT + 65536;
+        final byte[] audio = AudioKit.wav(1, 1, 8000, 16, new byte[first + 65536], -1);
+        final CountDownLatch sentFirst = new CountDownLatch(1);
+        final CountDownLatch sendRest = new CountDownLatch(1);
+        Set<String> initialSpools = spools();
+        TestHttpServer server = new TestHttpServer();
+        TestPlayer player = new TestPlayer(null, null);
+        try {
+            server.routeFixed("/progressive.wav", new TestHttpServer.Response(200).header("Content-Type", "audio/wav")
+                    .streamedBy(new TestHttpServer.Streamer() {
+                        /** Holds the end of the response until after replacement. / 원본을 교체할 때까지 응답의 끝을 보류한다.
+                         * @param sink outgoing body / 보낼 본문
+                         * @throws Exception if the socket is closed or the test is interrupted / 소켓이 닫히거나 시험이 인터럽트되면 */
+                        public void produce(TestHttpServer.Sink sink) throws Exception {
+                            sink.write(audio, 0, first);
+                            sentFirst.countDown();
+                            if (sendRest.await(20, TimeUnit.SECONDS)) {
+                                sink.write(audio, first, audio.length - first);
+                            }
+                        }
+                    }, audio.length));
+            server.routeFixed("/replacement.wav", new TestHttpServer.Response(200).bytes("audio/wav", wave()));
+            server.start();
+            player.setSource(server.url("/progressive.wav"));
+            player.play();
+            Check.isTrue(sentFirst.await(10, TimeUnit.SECONDS), "the server flushed the first fragment");
+            awaitState(player, State.PLAYING);
+            FakeOutputs.Out original = player.outputs.await(0);
+            original.awaitQueued(1);
+            Set<String> sourceSpools = spools();
+            sourceSpools.removeAll(initialSpools);
+            Check.isTrue(!sourceSpools.isEmpty(), "the unread final fragment still has an active spool");
+            Check.equal(1L, sendRest.getCount(), "playback began before the transfer completed");
+            player.setSource(server.url("/replacement.wav"));
+            awaitState(player, State.READY);
+            long end = System.currentTimeMillis() + 5000;
+            // 실제 출력이 닫히고 수신 중 만들었던 임시 파일이 제거될 때까지 기다린다.
+            while ((original.closeCalls() == 0 || !Collections.disjoint(sourceSpools, spools())) && System.currentTimeMillis() < end) {
+                Thread.sleep(10);
+            }
+            Check.equal(1, original.closeCalls(), "replacement closed the old output");
+            Check.isTrue(Collections.disjoint(sourceSpools, spools()), "replacement removed the partial spool");
+            sendRest.countDown();
+            Check.equal(server.url("/replacement.wav"), player.getSource(), "only the replacement is current");
+            Check.equal(3.0, player.getDuration(), "the replacement duration is independent");
+        } finally {
+            sendRest.countDown();
+            player.dispose();
+            server.stop();
+        }
+    }
+
+    /** Releases the output when an active response ends prematurely. / 재생 중인 응답이 일찍 끝나면 출력을 해제한다.
+     * @throws Exception if streaming or playback fails / 스트림 또는 재생이 실패하면 */
+    public void testProgressiveTruncation() throws Exception {
+        final int first = MediaSpool.MEMORY_LIMIT + 65536;
+        final byte[] audio = AudioKit.wav(1, 1, 8000, 16, new byte[first + 65536], -1);
+        final CountDownLatch truncate = new CountDownLatch(1);
+        TestHttpServer server = new TestHttpServer();
+        TestPlayer player = new TestPlayer(null, null);
+        try {
+            server.routeFixed("/truncated.wav", new TestHttpServer.Response(200).header("Content-Type", "audio/wav")
+                    .streamedBy(new TestHttpServer.Streamer() {
+                        /** Finishes without sending the declared number of bytes. / 선언한 바이트 수보다 적게 보내고 끝낸다.
+                         * @param sink outgoing body / 보낼 본문
+                         * @throws Exception if sending or waiting fails / 전송 또는 대기에 실패하면 */
+                        public void produce(TestHttpServer.Sink sink) throws Exception {
+                            sink.write(audio, 0, first);
+                            truncate.await(20, TimeUnit.SECONDS);
+                        }
+                    }, audio.length));
+            server.start();
+            player.setSource(server.url("/truncated.wav"));
+            player.play();
+            awaitState(player, State.PLAYING);
+            FakeOutputs.Out output = player.outputs.await(0);
+            truncate.countDown();
+            awaitState(player, State.ERROR);
+            Check.isTrue(player.getErrorMessage().length() != 0, "early EOF reports a transfer failure");
+            long end = System.currentTimeMillis() + 5000;
+            // 실패 결과와 별개로 출력 스레드가 장치를 닫기를 기다린다.
+            while (output.closeCalls() == 0 && System.currentTimeMillis() < end) {
+                Thread.sleep(10);
+            }
+            Check.equal(1, output.closeCalls(), "truncation releases the output");
+        } finally {
+            truncate.countDown();
+            player.dispose();
+            server.stop();
+        }
+    }
+
+    /** Retries the current source after an output device becomes available. / 출력 장치를 사용할 수 있게 되면 현재 원본 재생을 재시도한다.
+     * @throws Exception if the state or output fails / 상태 또는 출력이 실패하면 */
+    public void testOutputFailureAndRecovery() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        TestPlayer player = new TestPlayer(null, null);
+        try {
+            server.routeFixed("/device.wav", new TestHttpServer.Response(200).bytes("audio/wav", wave()));
+            server.start();
+            player.outputs.failure = new MediaException(MediaException.Kind.ACCESS_FAILED, "No test audio device");
+            player.setSource(server.url("/device.wav"));
+            player.play();
+            awaitState(player, State.ERROR);
+            Check.contains(player.getErrorMessage(), "No test audio device", "device error is visible to the host");
+            Check.equal(3.0, player.getDuration(), "the source remains ready for another device");
+            player.outputs.failure = null;
+            player.play();
+            awaitState(player, State.PLAYING);
+            Check.equal("", player.getErrorMessage(), "success clears the device error");
+            Check.equal(2, player.outputs.openCalls, "the component retried the Java Sound factory");
+        } finally {
+            player.dispose();
+            server.stop();
+        }
+    }
+
+    /** Finds temporary media files used by the streaming transport. / 스트림 전송에 사용하는 미디어 임시 파일을 찾는다.
+     * @return spool filenames / 스풀 파일명 집합 */
+    private static Set<String> spools() {
+        Set<String> files = new HashSet<String>();
+        String[] names = new File(System.getProperty("java.io.tmpdir")).list();
+        if (names != null) {
+            // 시험 전부터 있던 다른 파일은 결과에서 제외할 수 있도록 파일명을 따로 모은다.
+            for (String name : names) {
+                if (name.startsWith("swingwebpanel-media-") && name.endsWith(".part")) {
+                    files.add(name);
+                }
+            }
+        }
+        return files;
     }
 
     /** Returns a three-second PCM WAV fixture. / 3초 분량 PCM WAV 시험 자료를 반환한다.
