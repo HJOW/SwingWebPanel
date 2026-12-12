@@ -170,6 +170,7 @@ final class RtcVp8Transport {
         }
         if (!needsKey) {
             frames.add(frame);
+            notifyAll();
             return null;
         }
         if (!pictureLoss || (sentFeedback && now - feedbackAt < FEEDBACK_INTERVAL)) {
@@ -190,6 +191,22 @@ final class RtcVp8Transport {
         return result;
     }
 
+    /** Waits until at least one complete frame or the end of the stream. / 완성 화면이 하나 이상 도착하거나 스트림이 끝날 때까지 기다린다.
+     * @return pending frames or null on shutdown / 대기 화면. 종료 시 null
+     * @throws InterruptedException if the decoder worker is being cancelled / 복호 작업을 취소할 때 */
+    synchronized Vp8RtpAssembler.Frame[] awaitFrames() throws InterruptedException {
+        while (!closed && frames.isEmpty()) { // 압축 화면이 없으면 UDP 수신이나 종료의 통지를 기다린다.
+            wait();
+        }
+        return closed ? null : drainFrames();
+    }
+
+    /** Reports whether this route negotiated incoming video. / 이 경로가 비디오 수신을 협상했는지 알려 준다.
+     * @return true if a decoder can be attached while the route is open / 경로가 열려 있고 복호기를 연결할 수 있으면 true */
+    synchronized boolean canReceive() {
+        return receive && !closed;
+    }
+
     /** Consumes a verified request for a new local key picture. / 검증한 새 로컬 키 화면 요청을 소비한다.
      * @return true once for a pending request / 대기 요청마다 한 번 true */
     synchronized boolean consumePictureLoss() {
@@ -203,6 +220,7 @@ final class RtcVp8Transport {
         closed = true;
         requested = false;
         frames.clear();
+        notifyAll();
         assembler = null;
         if (outgoingMedia != null) {
             outgoingMedia.close();

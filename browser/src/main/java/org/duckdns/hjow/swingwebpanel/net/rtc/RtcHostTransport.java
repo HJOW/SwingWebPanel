@@ -5,6 +5,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.security.SecureRandom;
 import java.util.Collections;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcVp8Sdp.Direction;
@@ -31,6 +32,8 @@ public final class RtcHostTransport {
     private final String videoCname;
     /** VP8 stream published after successful negotiation, if any. / 협상 성공 뒤 게시한 선택 VP8 스트림. */
     private volatile RtcVp8Transport video;
+    /** Single decoder worker feeding the receive track. / 수신 트랙에 공급하는 복호 작업 스레드 하나. */
+    private RtcLiveVideo videoPlayback;
 
     /** Binds a local address and associates it with the fingerprint of the peer's DTLS identity. / 로컬 주소에 바인딩하고 피어 DTLS 식별자의 지문을 연결한다.
      * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
@@ -263,6 +266,20 @@ public final class RtcHostTransport {
         return video == null ? new Vp8RtpAssembler.Frame[0] : video.drainFrames();
     }
 
+    /** Attaches the optional live decoder to this peer's negotiated incoming stream. / 이 피어가 협상한 수신 스트림에 선택 실시간 복호기를 연결한다.
+     * @param provider browser's enabled video module / 브라우저에서 켠 비디오 모듈
+     * @param changed optional notification that the picture or lifetime changed / 선택 화면 또는 수명 변경 통지
+     * @return attached decoder and its presentation state / 연결한 복호기와 표시 상태 */
+    public synchronized RtcLiveVideo openVideoPlayback(LiveVideoProvider provider, Runnable changed) {
+        if (provider == null || video == null || !video.canReceive()) {
+            throw new IllegalStateException("No negotiated VP8 receive stream and live provider");
+        }
+        if (videoPlayback == null || videoPlayback.isEnded()) {
+            videoPlayback = new RtcLiveVideo(video, provider, changed);
+        }
+        return videoPlayback;
+    }
+
     /** Consumes an authenticated request that the local encoder should send a key picture. / 로컬 인코더가 키 화면을 보내 달라는 인증 요청을 소비한다.
      * @return true if a request was waiting / 대기하던 요청이 있으면 true */
     boolean consumePictureLoss() {
@@ -270,7 +287,14 @@ public final class RtcHostTransport {
     }
 
     /** Releases the peer generation's socket. / 피어 세대의 소켓을 해제한다. */
-    public synchronized void close() {
-        ice.close();
+    public void close() {
+        RtcLiveVideo playback;
+        synchronized (this) {
+            ice.close();
+            playback = videoPlayback;
+        }
+        if (playback != null) {
+            playback.close();
+        }
     }
 }

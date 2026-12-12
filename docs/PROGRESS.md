@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-c2 SRTP 수신의 실제 VP8 프레임 복호 (2026-12-12) ===
+현재 작업 번호: P55-04-c2 완료.
+완료한 내용: 인증된 완성 프레임을 전용 미디어 스레드에서 복호하고 RGB 화면과 RTP 시각을 게시한다. 원격 종료에서 대기 복호를 깨우고 화면과 참조를 해제한다.
+변경 파일: RtcLiveVideo, RtcHostTransport, RtcVp8Transport, RtcVp8PlaybackTest, AGENTS.md 및 진행 문서.
+검증 결과: 선택 TLS와 비디오 모듈을 함께 쓴 Java 6u45 시험 18건 통과(build/p55-jre6/vp8-live-playback.log), 변경 Java 4개 sourcecheck 통과. 실제 UDP로 나눈 VP8 키·인터 프레임의 전체 RGB 픽셀, RTP 시각 넘김, 손실 후 인증 PLI와 다음 키 복구, 원격 종료의 이미지 해제를 검증했다.
+미해결 사항: 웹 MediaStream/트랙과 Swing의 video.srcObject, 데스크톱 선택 배포 및 독립 WebRTC 피어.
+다음 작업 번호: P55-04-c3-a와 P55-03-d.
+
 === P55-04-c1 선택 비디오 모듈의 실시간 VP8 복호 인터페이스 (2026-12-12) ===
 현재 작업 번호: P55-04-c1 완료.
 완료한 내용: 선택 비디오 모듈에 완전한 VP8 프레임을 복호하는 독립 세션을 제공한다. 유실·복호 실패 뒤 새 키 프레임에서 참조를 확보하고 기존 WebM 재생과 화면 변환을 공유한다.
