@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-a4-c1 로컬 설명 생성, 원문 대조 및 적용 (2026-12-12) ===
+현재 작업 번호: P55-03-a4-c1 완료.
+완료한 내용: 로컬 설명 생성과 적용이 같은 문서 작업 체인을 따른다. 마지막 생성본과 다른 원문을 거부하고 생략한 로컬 유형과 내용을 앞선 작업의 확정 상태에 따라 생성한다.
+변경 파일: RtcSignalingTasks, RtcSignalingTasksTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 문서 시그널링과 SDP 생성 집중 시험 9건 통과(build/p55-jre6/rtc-local-description.log), 변경 Java 2개 sourcecheck 통과.
+미해결 사항: 피어 인터페이스와 실제 ICE·DTLS·SCTP 전송을 연결해야 한다.
+다음 작업 번호: P55-03-a4-c2와 P55-03-b.
+
 === P55-03-a4-b RTCError와 SDP 오류 브랜드 (2026-12-12) ===
 현재 작업 번호: P55-03-a4-b 완료.
 완료한 내용: RTCError의 DOMException 상속, 오류 열거형·정수 필드·읽기 전용 속성을 구현했다. SDP 구문 오류의 프라미스가 해당 렐름의 RTCError를 반환한다.

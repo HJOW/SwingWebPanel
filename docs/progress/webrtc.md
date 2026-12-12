@@ -84,3 +84,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-a4-b WebRTC 오류 인터페이스
 
 문서의 `RTCError`는 DOMException의 하위 타입이다. 필수 오류 열거형, 선택적 32비트 수치 변환 및 읽기 전용 속성을 지원한다. 시그널링 작업이 잘못된 SDP 구문을 거부할 때 같은 렐름의 `RTCError`에 `sdp-syntax-error`와 1부터 세는 줄 번호를 담는다. 신규 오류·문서 작업과 EventSource를 합친 Java 6 시험 23건이 통과했다. [WebRTC 1.0 §11](https://www.w3.org/TR/2025/REC-webrtc-20250313/#error-handling)
+
+## P55-03-a4-c1 로컬 설명 생성과 적용 순서
+
+`RtcSignalingTasks`가 문서 작업 체인에서 로컬 설명을 생성한다. 로컬에 적용할 SDP 원문이 생성한 마지막 설명과 다르면 `InvalidModificationError`가 반환된다. 로컬 유형·SDP를 생략하면 작업 실행 시점의 상태에 맞춰 제안 또는 응답을 적용한다. Java 6u45에서 원문 편집 후 거부와 동일 원문 재시도, 제안을 기다린 응답, 시그널링·SDP 생성 회귀를 포함한 9건이 통과했다. [WebRTC 1.0 setLocalDescription](https://www.w3.org/TR/2025/REC-webrtc-20250313/#dom-peerconnection-setlocaldescription), [JSEP RFC 9429 §5.4](https://www.rfc-editor.org/rfc/rfc9429#section-5.4)
