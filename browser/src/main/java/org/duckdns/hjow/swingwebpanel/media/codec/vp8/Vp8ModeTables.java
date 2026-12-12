@@ -11,7 +11,7 @@ package org.duckdns.hjow.swingwebpanel.media.codec.vp8;
  * 번호 0..9 는 확률 표의 색인이므로 RFC 의 열거 순서(DC, TM, VE, HE, LD, RD, VR, VL, HD, HU)를 따른다. 출처:
  * https://www.rfc-editor.org/rfc/rfc6386.txt, 조회일 2026-11-16. 큰 표의 900개 숫자는 RFC 본문에서 스크립트로 추출했고 개수로 확인했다.
  */
-final class Vp8ModeTables {
+public final class Vp8ModeTables {
 
     /**
      * Private constructor: constants only.
@@ -34,7 +34,7 @@ final class Vp8ModeTables {
     static final int TM_PRED = 3;
 
     /** Macroblock luma mode B_PRED (every 4x4 subblock has its own mode). / 매크로블록 휘도 모드 B_PRED(4x4 서브블록마다 모드가 있다). */
-    static final int B_PRED = 4;
+    public static final int B_PRED = 4;
 
     /** Subblock mode B_DC_PRED. / 서브블록 모드 B_DC_PRED. */
     static final int B_DC_PRED = 0;
@@ -73,6 +73,11 @@ final class Vp8ModeTables {
      */
     static final int[] KF_YMODE_TREE = { -B_PRED, 2, 4, 6, -DC_PRED, -V_PRED, -H_PRED, -TM_PRED };
 
+    /** Tree of luma intra modes in an interframe (RFC 6386 §16.1). / 인터 프레임의 휘도 인트라 모드 트리(RFC 6386 §16.1). */
+    private static final int[] Y_MODE_TREE = { -DC_PRED, 2, 4, 6, -V_PRED, -H_PRED, -TM_PRED, -B_PRED };
+    /** Fixed subblock probabilities for intra prediction within an interframe. / 인터 프레임의 인트라 예측에 쓰는 고정 서브블록 확률. */
+    private static final int[] INTER_B_MODE_PROBABILITIES = { 120, 90, 79, 133, 87, 85, 80, 111, 151 };
+
     /**
      * Fixed probabilities of {@link #KF_YMODE_TREE} (RFC 6386 section 11.2).
      * <p>
@@ -110,6 +115,29 @@ final class Vp8ModeTables {
         -B_VL_PRED, 16,
         -B_HD_PRED, -B_HU_PRED
     };
+
+    /** Reads a luma intra-prediction mode in an interframe. / 인터 프레임의 휘도 인트라 예측 모드를 읽는다.
+     * @param reader mode partition reader / 모드 파티션 리더
+     * @param probabilities current luma mode probabilities / 현재 휘도 모드 확률
+     * @return luma prediction mode / 휘도 예측 모드 */
+    public static int readInterLuma(Vp8BoolDecoder reader, int[] probabilities) {
+        return reader.getTree(Y_MODE_TREE, probabilities, 0);
+    }
+
+    /** Reads a four-by-four intra-prediction mode in an interframe. / 인터 프레임의 4×4 인트라 예측 모드를 읽는다.
+     * @param reader mode partition reader / 모드 파티션 리더
+     * @return subblock prediction mode / 서브블록 예측 모드 */
+    public static int readInterSubblock(Vp8BoolDecoder reader) {
+        return reader.getTree(BMODE_TREE, INTER_B_MODE_PROBABILITIES, 0);
+    }
+
+    /** Reads the chroma intra-prediction mode using frame probabilities. / 프레임 확률로 색차 인트라 예측 모드를 읽는다.
+     * @param reader mode partition reader / 모드 파티션 리더
+     * @param probabilities current chroma mode probabilities / 현재 색차 모드 확률
+     * @return chroma prediction mode / 색차 예측 모드 */
+    public static int readInterChroma(Vp8BoolDecoder reader, int[] probabilities) {
+        return reader.getTree(UV_MODE_TREE, probabilities, 0);
+    }
 
     /**
      * Probabilities of the subblock mode tree of a key frame, index (above * 10 + left) * 9 + node, where above and left are the subblock
