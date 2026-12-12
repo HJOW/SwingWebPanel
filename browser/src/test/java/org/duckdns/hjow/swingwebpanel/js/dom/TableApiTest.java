@@ -68,6 +68,35 @@ public class TableApiTest {
         Check.equal("-1", e.eval("document.createElement('td').cellIndex"), "a cell outside a row");
     }
 
+    /** Verifies table row order across sections, mutations, and indexed operations. / 표 행 그룹, 변경 및 인덱스 연산의 행 순서를 확인한다. */
+    public void testRowsUseGroupOrder() {
+        DomTestEnv e = new DomTestEnv("<table id='grouped'><tfoot><tr id='f0'></tr></tfoot>"
+                + "<tbody><tr id='b0'><td><table><tr id='inside'><td></td></tr></table></td></tr></tbody>"
+                + "<thead><tr id='h0'></tr></thead></table>");
+        Check.equal("h0,b0,d0,f0|0,1,2,3|0,0,2,0", e.eval("var table=document.getElementById('grouped'), rows=table.rows;"
+                + "function text(items,prop){return Array.from(items,function(row){return row[prop];}).join(',');}"
+                + "var direct=document.createElement('tr'); direct.id='d0'; table.appendChild(direct);"
+                + "var foreign=document.createElementNS('urn:test','tbody'); foreign.appendChild(document.createElement('tr'));"
+                + "table.appendChild(foreign); [text(rows,'id'),text(rows,'rowIndex'),text(rows,'sectionRowIndex')].join('|')"),
+                "thead, tbody with direct rows, then tfoot, with inner and foreign rows excluded");
+        Check.equal("h1,h0,b0,d0,f1,f0", e.eval("var head=document.createElement('thead'), foot=document.createElement('tfoot');"
+                + "head.insertRow().id='h1'; foot.insertRow().id='f1'; table.insertBefore(foot,table.tFoot);"
+                + "table.insertBefore(head,table.firstChild); text(rows,'id')"), "held collection follows the tree order within groups");
+        Check.equal("first,h1,h0,b0,d0,f1,f0,last|true,true", e.eval("var first=table.insertRow(0), last=table.insertRow(-1);"
+                + "first.id='first'; last.id='last'; text(rows,'id')+'|'+[first.parentNode===head,last.parentNode===document.getElementById('f0').parentNode]"),
+                "table insertion follows the collection order even when the last group is first in the DOM");
+        Check.equal("h1,h0,b0,d0,f1,f0|true,true", e.eval("table.deleteRow(-1); table.deleteRow(0);"
+                + "text(rows,'id')+'|'+[last.parentNode===null,first.parentNode===null]"), "table deletion follows the same order");
+    }
+
+    /** Verifies section indexes after detaching a table section. / 표에서 분리한 행 그룹의 인덱스를 확인한다. */
+    public void testDetachedSectionRowIndexes() {
+        DomTestEnv e = new DomTestEnv(PAGE);
+        Check.equal("-1,0,-1,1", e.eval("var b=document.getElementById('b1'); b.remove(); var first=b.rows[0], second=b.rows[1];"
+                + "[first.rowIndex,first.sectionRowIndex,second.rowIndex,second.sectionRowIndex].join(',')"),
+                "a detached group still has its own row indexes");
+    }
+
     /**
      * <code>insertRow</code> and <code>deleteRow</code> of a table, with their index rules and errors.
      * <p>

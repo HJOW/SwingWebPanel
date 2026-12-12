@@ -223,38 +223,59 @@ public final class ElementCollections {
     }
 
     /**
-     * Creates the live collection of the rows of a table (<code>HTMLTableElement.rows</code>): the <code>tr</code> children of the table
-     * and of its <code>thead</code>, <code>tbody</code> and <code>tfoot</code> children, in tree order.
+     * Creates the live collection of table rows: <code>thead</code> rows first, then direct and <code>tbody</code> rows, and finally
+     * <code>tfoot</code> rows. Each group follows tree order.
      * <p>
-     * 표의 행(<code>HTMLTableElement.rows</code>)의 라이브 컬렉션을 만든다: 표와 그 <code>thead</code>, <code>tbody</code>, <code>tfoot</code> 자식의
-     * <code>tr</code> 자식을 트리 순서로.
+     * 라이브 표 행 컬렉션을 만든다. <code>thead</code> 행, 표의 직접 자식과 <code>tbody</code> 행, <code>tfoot</code> 행 순서다.
+     * 각 그룹의 행은 트리 순서를 따른다.
      *
      * @param table the table / 표
      * @return the collection / 컬렉션
      */
     public static ElementCollection tableRows(final Node table) {
         return new ElementCollection(table) {
-            /**
-             * Matches a row of the table or of one of its sections.
-             * <p>
-             * 표 또는 그 구역의 행과 일치한다.
-             *
+            /** Tests a candidate child for the HTML row name. / 자식 후보의 HTML 행 이름을 검사한다.
              * @param e candidate element / 후보 요소
-             * @return true if it matches / 일치하면 true
-             */
+             * @return whether it is an HTML tr / HTML tr이면 true */
             protected boolean matches(Element e) {
-                if (!Namespaces.HTML.equals(e.getNamespaceURI()) || !"tr".equals(e.getLocalName())) {
-                    return false;
+                return Namespaces.HTML.equals(e.getNamespaceURI()) && "tr".equals(e.getLocalName());
+            }
+
+            /** Collects only direct rows and section children, in the order specified for table.rows.
+             * table.rows의 규격 순서대로 표와 행 그룹의 직접 자식 행을 모은다.
+             * @param list destination of the table rows / 표 행을 모을 목록 */
+            void collect(List<Element> list) {
+                List<Element> bodyRows = new ArrayList<Element>();
+                List<Element> footRows = new ArrayList<Element>();
+                // 표의 직접 자식과 HTML 행 그룹의 직접 자식만 읽어 중첩 표를 제외한다.
+                for (Node child = table.firstChild; child != null; child = child.nextSibling) {
+                    if (child instanceof Element && Namespaces.HTML.equals(((Element) child).getNamespaceURI())) {
+                        String name = ((Element) child).getLocalName();
+                        if ("tr".equals(name)) {
+                            bodyRows.add((Element) child);
+                        } else if ("thead".equals(name)) {
+                            addSectionRows(child, list);
+                        } else if ("tbody".equals(name)) {
+                            addSectionRows(child, bodyRows);
+                        } else if ("tfoot".equals(name)) {
+                            addSectionRows(child, footRows);
+                        }
+                    }
                 }
-                Node p = e.getParentNode();
-                if (p == table) {
-                    return true;
+                list.addAll(bodyRows);
+                list.addAll(footRows);
+            }
+
+            /** Adds the direct HTML row children of one section. / 행 그룹의 직접 HTML 행 자식을 추가한다.
+             * @param section the section to scan / 읽을 행 그룹
+             * @param rows destination for the section rows / 행을 모을 목록 */
+            private void addSectionRows(Node section, List<Element> rows) {
+                // 구역의 행은 자식 순서를 유지한다.
+                for (Node child = section.firstChild; child != null; child = child.nextSibling) {
+                    if (child instanceof Element && matches((Element) child)) {
+                        rows.add((Element) child);
+                    }
                 }
-                if (p instanceof Element && p.getParentNode() == table) {
-                    String n = ((Element) p).getLocalName();
-                    return Namespaces.HTML.equals(((Element) p).getNamespaceURI()) && ("thead".equals(n) || "tbody".equals(n) || "tfoot".equals(n));
-                }
-                return false;
             }
         };
     }

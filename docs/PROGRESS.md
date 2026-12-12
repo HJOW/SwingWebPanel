@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P48-01 HTML 표의 행 그룹 순서와 인덱스 (2026-12-12) ===
+현재 작업 번호: P48-01 완료.
+완료한 내용: 라이브 table.rows가 thead, tbody·직접 자식, tfoot 순서로 반환한다. 각 그룹에서 트리 순서를 유지한다. 표 연산은 같은 행 순서를 쓰고 sectionRowIndex는 분리된 행 그룹에서도 그 그룹의 인덱스를 반환한다.
+변경 파일: ElementCollection, ElementCollections, TableOps, TableApiTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45로 변경 파일을 컴파일했고 JRE 6u45의 표 DOM·레이아웃 및 일반 DOM 회귀 85건이 통과했다(build/p48-targeted.log). 여러 행 그룹, 직접 tr, 중첩 표·다른 네임스페이스, 인덱스 삽입·삭제를 확인했다.
+미해결 사항: P46-02, P47-02, P48-02 전체 회귀. 행 순서와 무관한 표 메서드의 2014·현재 규격 차이와 headers 인터페이스는 이 항목의 검증에 포함하지 않았다.
+다음 작업 번호: P44-03·P45-03 결과 확인 및 P46~P48 전체 회귀.
+
 === P48 HTML 표 행 순서 및 인덱스 등록 (2026-12-12) ===
 현재 작업 번호: P48-01 착수.
 완료한 내용: 소스 순서와 다른 HTMLTableElement.rows의 그룹 순서 및 분리된 구역의 sectionRowIndex를 계획에 추가했다.

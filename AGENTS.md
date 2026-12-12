@@ -1993,7 +1993,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 
 선행 작업: P20의 HTML 표 인터페이스. [HTML5 2014 §4.9.1·4.9.8](https://www.w3.org/TR/2014/REC-html5-20141028/tabular-data.html#dom-table-rows)의 순서와 인덱스를 적용한다.
 
-- [ ] P48-01. `dom.ElementCollection`, `dom.ElementCollections`, `dom.html.TableOps`에서 thead 행, tbody·직접 자식 행, tfoot 행을 규격 순서로 조회한다. 각 그룹 내부 트리 순서, 캡처한 라이브 컬렉션의 갱신, 중첩 표 제외, 행 추가·삭제, 분리된 구역의 `sectionRowIndex`를 확인한다.
+- [x] P48-01. `dom.ElementCollection`, `dom.ElementCollections`, `dom.html.TableOps`에서 thead 행, tbody·직접 자식 행, tfoot 행을 규격 순서로 조회한다. 각 그룹 내부 트리 순서, 캡처한 라이브 컬렉션의 갱신, 중첩 표 제외, 행 추가·삭제와 분리된 구역의 `sectionRowIndex`를 확인했다.
 - [ ] P48-02. 표 DOM 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 
 ## 중간 실행 목표와 다음 작업 선택

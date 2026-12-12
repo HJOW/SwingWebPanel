@@ -376,10 +376,10 @@ public final class TableOps {
     }
 
     /**
-     * Inserts a row into a table: with an index of -1 or the number of rows the row goes to the end (into the last body, a new body if the
-     * table has none), else before the row with that index.
+     * Inserts a row at the given index or after the last row, in that row's parent. If the table has no rows, inserts in the last body or
+     * in a new body if needed.
      * <p>
-     * 표에 행을 넣는다. 인덱스가 -1 이거나 행 수이면 끝(마지막 본문 안, 표에 본문이 없으면 새 본문)에, 아니면 그 인덱스의 행 앞에 넣는다.
+     * 지정한 위치의 행 앞이나 마지막 행 뒤에 같은 부모를 사용해 새 행을 넣는다. 행이 없는 표에서는 마지막 본문을 사용하며 없으면 본문을 만든다.
      *
      * @param table the table / 표
      * @param index the index, -1 for the end / 인덱스. -1 은 끝
@@ -561,12 +561,16 @@ public final class TableOps {
      * @return the index or -1 / 인덱스 또는 -1
      */
     public static int sectionRowIndex(Element row) {
-        Element table = tableOfRow(row);
-        if (table == null) {
-            return -1;
-        }
         Node p = row.getParentNode();
-        return indexIn(is(p, "table") ? rows(table).toList() : sectionRows((Element) p).toList(), row);
+        // 표에 직접 속한 행은 표의 행 순서를 그대로 사용한다.
+        if (is(p, "table")) {
+            return indexIn(rows((Element) p).toList(), row);
+        }
+        // 행 그룹이 표에 연결되어 있는지와 관계없이 직속 행 목록에서 위치를 찾는다.
+        if (is(p, "thead") || is(p, "tbody") || is(p, "tfoot")) {
+            return indexIn(sectionRows((Element) p).toList(), row);
+        }
+        return -1;
     }
 
     /**

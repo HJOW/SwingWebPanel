@@ -85,12 +85,32 @@ public abstract class ElementCollection {
         return false;
     }
 
+    /** Collects the members in their collection order. / 컬렉션 순서대로 요소를 모은다.
+     * @param list destination of the matching elements / 일치하는 요소를 모을 목록 */
+    void collect(List<Element> list) {
+        if (childrenOnly()) {
+            // 자식만 후보이면 자식 중 조건에 맞는 요소를 모은다.
+            for (Node child = root.firstChild; child != null; child = child.nextSibling) {
+                if (child instanceof Element && matches((Element) child)) {
+                    list.add((Element) child);
+                }
+            }
+        } else {
+            // 모든 후손을 트리 순서로 훑으며 조건에 맞는 요소를 모은다.
+            for (Node node = Node.nextInTree(root, root); node != null; node = Node.nextInTree(node, root)) {
+                if (node instanceof Element && matches((Element) node)) {
+                    list.add((Element) node);
+                }
+            }
+        }
+    }
+
     /**
      * Returns the current elements.
      * <p>
      * 현재 요소 목록을 반환한다.
      *
-     * @return elements in tree order (do not modify) / 트리 순서의 요소(수정 금지)
+     * @return elements in collection order (do not modify) / 컬렉션 순서의 요소(수정 금지)
      */
     protected final List<Element> current() {
         Document document = root.doc;
@@ -98,23 +118,7 @@ public abstract class ElementCollection {
         long formVersion = observesFormState ? document.getFormSupport().getStateVersion() : -1;
         if (cache == null || cachedDocument.get() != document || cacheVersion != version || cachedFormVersion != formVersion) {
             List<Element> list = new ArrayList<Element>();
-            if (childrenOnly()) {
-                // 자식만 후보이면 자식 중 조건에 맞는 요소를 모은다.
-                for (Node c = root.firstChild; c != null; c = c.nextSibling) {
-                    if (c instanceof Element && matches((Element) c)) {
-                        list.add((Element) c);
-                    }
-                }
-            } else {
-                Node n = Node.nextInTree(root, root);
-                // 모든 후손을 트리 순서로 훑으며 조건에 맞는 요소를 모은다.
-                while (n != null) {
-                    if (n instanceof Element && matches((Element) n)) {
-                        list.add((Element) n);
-                    }
-                    n = Node.nextInTree(n, root);
-                }
-            }
+            collect(list);
             cache = list;
             cacheVersion = version;
             cachedFormVersion = formVersion;
