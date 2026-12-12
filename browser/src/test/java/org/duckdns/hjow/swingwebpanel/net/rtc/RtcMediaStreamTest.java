@@ -80,6 +80,8 @@ public final class RtcMediaStreamTest {
             }
         });
         try {
+            page.completeParsing();
+            scheduler.advance(0);
             InetAddress address = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
             SecureRandom random = new SecureRandom();
             RtcHostTransport sender = new RtcHostTransport(address, random);
@@ -94,17 +96,33 @@ public final class RtcMediaStreamTest {
                             + "track.onunmute=e=>log.push(e.type+':'+e.isTrusted);"
                             + "track.onended=e=>log.push(e.type+':'+e.isTrusted);"
                             + "[incoming.active,track.muted].join(',')"), "receiving track starts muted");
+                    Check.equal("true,f,false,none", js(page, "var v=document.createElement('video'), playing='f';v.preload='auto';"
+                            + "v.srcObject=incoming;v.preload='metadata';v.play().then(()=>playing='t');"
+                            + "[v.srcObject===incoming,playing,v.paused,v.preload].join(',')"), "current live source and pending playback");
                     RtcSelectedDtlsTest.await(sender, "connected");
                     RtcSelectedDtlsTest.await(receiver, "connected");
                     sender.sendVideo(RtcSelectedDtlsTest.vp8(source, 0, true));
                     waitFor(page, scheduler, "track.muted", "false");
                     Check.equal("16,12,unmute:true", js(page, "var s=track.getSettings();[s.width,s.height,log.join('|')].join(',')"),
                             "trusted unmute and dimensions");
+                    waitFor(page, scheduler, "playing", "t");
+                    Check.equal("16,12,Infinity,0,0,1,1", js(page, "v.currentTime=700;v.playbackRate=3;"
+                            + "[v.videoWidth,v.videoHeight,v.duration,v.seekable.length,v.buffered.length,v.playbackRate,"
+                            + "v.played.length].join(',')"), "live picture and unseekable presentation");
+                    Check.equal("true", js(page, "v.pause();var pausedTime=v.currentTime;v.currentTime=700;v.currentTime===pausedTime"),
+                            "live clock pauses and ignores seeks");
+                    Check.equal("true,,", js(page, "v.src='https://example.test/clip.webm';"
+                            + "[v.srcObject===incoming,v.currentSrc,v.error].join(',')"), "assigned stream stays preferred");
+                    Check.equal("true", js(page, "try { v.srcObject={} ; false } catch(e) {e instanceof TypeError}"), "type checking");
                     sender.close();
                     waitFor(page, scheduler, "track.readyState", "ended");
                     Check.equal("false,unmute:true|ended:true", js(page, "[incoming.active,log.join('|')].join(',')"), "trusted end");
                     Check.isTrue(probe.closed.get(), "the closed peer released the optional decoder");
                     Check.equal(null, stream.getVideoPicture(), "closed stream releases its decoded picture");
+                    Check.equal("true", js(page, "v.ended"), "the assigned element notices the live end");
+                    Check.equal("true,auto", js(page, "v.srcObject=null;[v.srcObject===null,v.preload].join(',')"),
+                            "clearing live source restores reflected URL and preload");
+                    waitFor(page, scheduler, "v.currentSrc", "https://example.test/clip.webm");
                 } finally {
                     receiver.close();
                 }

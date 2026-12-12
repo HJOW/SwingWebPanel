@@ -226,3 +226,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-04-c3-a2 인증 피어에서 문서 MediaStreamTrack으로 이어지는 수명
 
 문서는 선택 비디오 모듈로 생성한 수신 트랙을 피어별로 보유한다. 수신 스레드에서 생기는 프레임·종료 통지는 문서 작업으로 전달한다. 실제 선택 ICE 소켓에서 보호 VP8을 수신한 Java 6 문서에서 처음 표시를 기다리는 muted 상태, 신뢰 unmute, 원격 종료의 신뢰 ended와 복호 자원 해제를 확인했다. 실제 소켓과 문서 수명 시험 8건이 통과했다.
+
+## P55-04-c3-b MediaStream을 Swing의 video.srcObject로 표시
+
+`video.srcObject`는 MediaStream을 우선 선택하며 URL 리소스를 가져오지 않는다. 실시간 재생에서는 탐색·속도 변경을 무시하고, 일시정지 중 화면과 위치를 보존한다. null을 할당하면 URL 소스 선택과 기존 preload 속성으로 돌아간다. 선택 TLS·비디오 모듈을 사용하는 Java 6u45의 실제 Swing 컴포넌트에 인증된 VP8 스트림을 할당했고 EDT에서 그린 표본 RGB가 직접 복호와 일치했다. 파일 미디어 회귀를 포함해 28건이 통과했다. [MediaStream과 미디어 요소 §6](https://www.w3.org/TR/2026/CRD-mediacapture-streams-20261210/#mediastreams-in-media-elements) (2026-12-12 조회)

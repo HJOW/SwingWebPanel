@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.html.MediaPreload;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -10,6 +11,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaPlayer;
 
 /**
@@ -151,6 +153,10 @@ final class MediaBindings {
      * <code>videoWidth</code> getter의 번호.
      */
     private static final int A_VIDEO_WIDTH = 16;
+    /** Media provider object accessor. / 미디어 공급자 객체 접근자. */
+    private static final int A_SRC_OBJECT = 19;
+    /** Media preload hint, interpreted differently for live streams. / 실시간 스트림에서 다르게 해석하는 미디어 사전 로드 힌트. */
+    private static final int A_PRELOAD = 20;
 
     /** The id of the videoHeight getter. / videoHeight getter의 번호. */
     private static final int A_VIDEO_HEIGHT = 18;
@@ -331,9 +337,9 @@ final class MediaBindings {
             case A_ENDED:
                 return Js.bool(media.isEnded(m));
             case A_DEFAULT_RATE:
-                return Js.num(m.defaultRate);
+                return Js.num(m.stream == null ? m.defaultRate : 1);
             case A_RATE:
-                return Js.num(m.playbackRate);
+                return Js.num(m.stream == null ? m.playbackRate : 1);
             case A_PRESERVES_PITCH:
                 return Js.bool(m.preservesPitch);
             case A_VOLUME:
@@ -346,6 +352,10 @@ final class MediaBindings {
                 return bridge.toJs(new TimeRangesValue(media.seekable(m)));
             case A_PLAYED:
                 return bridge.toJs(new TimeRangesValue(media.played(m)));
+            case A_SRC_OBJECT:
+                return bridge.toJs(m.stream);
+            case A_PRELOAD:
+                return Js.str(m.stream == null ? MediaPreload.keyword(m.element().getAttribute("preload")) : "none");
             case A_VIDEO_WIDTH:
             case A_VIDEO_HEIGHT:
                 java.awt.image.BufferedImage frame = media.getVideoFrame(m.element());
@@ -371,6 +381,9 @@ final class MediaBindings {
             case A_DEFAULT_RATE:
             case A_RATE:
                 double rate = finite(args);
+                if (m.stream != null) {
+                    break;
+                }
                 // 지원 범위(보통 속도의 4분의 1배에서 4배) 밖의 속도는 조용히 무시하지 않고 NotSupportedError 로 거절한다.
                 if (!MediaPlayer.isRateSupported(rate)) {
                     throw page.getBridge().domError(DomException.notSupported("The playback rate provided (" + rate
@@ -394,6 +407,20 @@ final class MediaBindings {
                 break;
             case A_MUTED:
                 media.setMuted(m, Ops.toBoolean(Js.arg(args, 0)));
+                break;
+            case A_SRC_OBJECT:
+                JsValue value = Js.arg(args, 0);
+                MediaStreamApi.Stream stream = MediaStreamApi.unwrap(value);
+                if (stream == null && !value.isNullOrUndefined()) {
+                    throw JsException.typeError("srcObject requires a MediaStream or null");
+                }
+                media.setStream(m, stream);
+                break;
+            case A_PRELOAD:
+                String preload = Ops.toString(Js.arg(args, 0));
+                if (m.stream == null) {
+                    m.element().setAttribute("preload", preload);
+                }
                 break;
             default:
                 break;
@@ -513,6 +540,8 @@ final class MediaBindings {
         JsObject proto = bridge.getInterface("HTMLMediaElement").getPrototype();
         accessor(proto, "error", A_ERROR, false);
         accessor(proto, "currentSrc", A_CURRENT_SRC, false);
+        accessor(proto, "srcObject", A_SRC_OBJECT, true);
+        accessor(proto, "preload", A_PRELOAD, true);
         accessor(proto, "networkState", A_NETWORK_STATE, false);
         accessor(proto, "readyState", A_READY_STATE, false);
         accessor(proto, "seeking", A_SEEKING, false);

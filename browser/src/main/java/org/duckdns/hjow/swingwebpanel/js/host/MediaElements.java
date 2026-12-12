@@ -39,7 +39,9 @@ import org.duckdns.hjow.swingwebpanel.media.playback.MediaPlayer;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaRanges;
 import org.duckdns.hjow.swingwebpanel.media.playback.PlaybackListener;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
+import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi.Stream;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.MediaElementTap;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.MediaControlSource;
@@ -575,6 +577,10 @@ final class MediaElements implements MediaControlSource.VideoText {
 
         /** Provider captured for this video source selection. / 이번 영상 소스 선택 때 고정한 공급자. */
         VideoProvider videoProvider;
+        /** Assigned object source, preferred over the URL attributes. / URL 속성보다 우선하는 할당 객체 출처. */
+        Stream stream;
+        /** Live playback selected for the current load. / 현재 로드에서 선택한 실시간 재생. */
+        LiveSource liveSource;
 
         /**
          * The load generation; every media element load algorithm starts a new one.
@@ -1562,7 +1568,10 @@ final class MediaElements implements MediaControlSource.VideoText {
     /** Returns the last decoded picture without blocking the document thread. / 문서 스레드를 막지 않고 최근 복호 화면을 반환한다. */
     public BufferedImage getVideoFrame(Element element) {
         Media m = states.get(element);
-        return m == null || m.error != null || m.player == null ? null : m.player.getVideoFrame();
+        if (m == null || m.error != null) {
+            return null;
+        }
+        return m.liveSource != null ? m.liveSource.image : m.player == null ? null : m.player.getVideoFrame();
     }
 
     /** Returns active video caption snapshots on the owner thread. / 문서 스레드에서 활성 영상 자막 스냅샷을 반환한다.
@@ -1587,7 +1596,7 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @return true when the video can load / 영상을 로드할 수 있으면 true
      */
     private boolean canUseVideo(Media m) {
-        return m.videoProvider != null || (!m.everLoaded && host().getVideoProvider() != null);
+        return m.stream != null || m.videoProvider != null || (!m.everLoaded && host().getVideoProvider() != null);
     }
 
     /**
@@ -1642,6 +1651,173 @@ final class MediaElements implements MediaControlSource.VideoText {
         }
     }
 
+    /** A live resource observer and the element's unseekable presentation clock. / 실시간 리소스 관찰자와 탐색할 수 없는 요소 표시 시계. */
+    private static final class LiveSource implements Runnable {
+        /** Weak owner used so an assigned stream cannot keep an abandoned page alive. / 할당 스트림이 사라진 페이지를 유지하지 않게 하는 약한 소유자. */
+        private final WeakReference<MediaElements> owner;
+        /** Weak media state associated with an element. / 요소에 연결된 약한 미디어 상태. */
+        private final WeakReference<Media> state;
+        /** Stream being observed. / 관찰 중인 스트림. */
+        private final Stream stream;
+        /** Current displayed picture, retained while paused. / 일시정지 중에도 보관할 현재 표시 화면. */
+        private BufferedImage image;
+        /** Whether the stream has reported an active track. / 스트림이 활성 트랙을 보고했는지 여부. */
+        private boolean wasActive;
+        /** Whether the stream became inactive after playback metadata. / 재생 메타데이터를 얻은 뒤 스트림이 비활성화됐는지 여부. */
+        private boolean ended;
+        /** Whether current time is moving. / 현재 시간이 흐르고 있는지 여부. */
+        private boolean running;
+        /** Monotonic start of the active portion of the clock. / 활성 시계 구간의 단조 시작 시각. */
+        private long started;
+        /** Last monotonic time at which the element posted a timeupdate event. / 요소에서 마지막 timeupdate 이벤트를 올린 단조 시각. */
+        private long lastTimeUpdate;
+        /** Elapsed seconds from previous active portions. / 이전 활성 구간들에서 경과한 초. */
+        private double elapsed;
+
+        /** Observes the assigned live resource for the current load. / 현재 로드의 할당 실시간 리소스를 관찰한다.
+         * @param owner media element implementation / 미디어 요소 구현
+         * @param state element state / 요소 상태 */
+        LiveSource(MediaElements owner, Media state) {
+            this.owner = new WeakReference<MediaElements>(owner);
+            this.state = new WeakReference<Media>(state);
+            stream = state.stream;
+            stream.addObserver(this);
+        }
+
+        /** Delivers the newest live frame on the document thread. / 최신 실시간 화면을 문서 스레드에서 전달한다. */
+        public void run() {
+            MediaElements elements = owner.get();
+            Media media = state.get();
+            if (elements == null || media == null || media.element() == null || elements.disposed || media.liveSource != this) {
+                close();
+                return;
+            }
+            elements.liveChanged(media, this);
+        }
+
+        /** Advances the clock while a picture sequence is playing. / 화면 시퀀스가 재생되는 동안 시계를 진행한다. */
+        private void resume() {
+            if (!running) {
+                started = System.nanoTime();
+                lastTimeUpdate = started;
+                running = true;
+            }
+        }
+
+        /** Freezes the clock at the current playback position. / 현재 재생 위치에서 시계를 멈춘다. */
+        private void pause() {
+            elapsed = seconds();
+            running = false;
+        }
+
+        /** Returns elapsed live playback time in seconds. / 실시간 재생의 경과 시간을 초로 반환한다.
+         * @return current live time in seconds / 현재 실시간 시간(초) */
+        private double seconds() {
+            return running ? elapsed + (System.nanoTime() - started) / 1000000000.0 : elapsed;
+        }
+
+        /** Releases the observer and its held picture. / 관찰자와 보관한 화면을 해제한다. */
+        private void close() {
+            stream.removeObserver(this);
+            pause();
+            image = null;
+        }
+    }
+
+    /** Assigns a media provider object and starts resource selection. / 미디어 공급자 객체를 할당하고 리소스 선택을 시작한다.
+     * @param m media state / 미디어 상태
+     * @param stream new live stream or null for URL sources / 새 실시간 스트림 또는 URL 출처를 사용하면 null */
+    void setStream(Media m, Stream stream) {
+        m.stream = stream;
+        load(m);
+    }
+
+    /** Attaches an assigned stream without requesting a URL. / URL을 요청하지 않고 할당한 스트림을 연결한다.
+     * @param m media state / 미디어 상태 */
+    private void selectLive(Media m) {
+        m.networkState = NETWORK_IDLE;
+        m.liveSource = new LiveSource(this, m);
+        queue(m, "loadstart");
+        setDelaying(m, false);
+        m.liveSource.run();
+    }
+
+    /** Updates live playback, rendering and media-element events. / 실시간 재생, 렌더링 및 미디어 요소 이벤트를 갱신한다.
+     * @param m current media state / 현재 미디어 상태
+     * @param live selected live provider / 선택 실시간 공급자 */
+    private void liveChanged(Media m, LiveSource live) {
+        Element element = m.element();
+        boolean active = live.stream.isActive();
+        if (!active) {
+            if (live.wasActive && m.readyState >= HAVE_METADATA && !live.ended) {
+                live.ended = true;
+                live.image = null;
+                m.readyState = HAVE_METADATA;
+                pauseAlgorithm(m);
+                queue(m, "ended");
+                host().mediaControlsChanged(element);
+            }
+            return;
+        }
+        live.wasActive = true;
+        if (!m.video || (live.ended && !wantsAutoplay(element))) {
+            return;
+        }
+        boolean first = m.readyState == HAVE_NOTHING;
+        boolean waiting = m.readyState < HAVE_FUTURE_DATA;
+        RtcLiveVideo.Picture picture = live.stream.getVideoPicture();
+        if (picture == null) {
+            if (!m.paused && live.image != null) {
+                live.image = null;
+                host().mediaControlsChanged(element);
+            }
+            return;
+        }
+        if (first) {
+            m.duration = Double.POSITIVE_INFINITY;
+            queue(m, "durationchange");
+            queue(m, "loadedmetadata");
+            reportLoadedData(m);
+        }
+        if (waiting) {
+            m.readyState = HAVE_FUTURE_DATA;
+            queue(m, "canplay");
+        }
+        if (live.ended) {
+            live.ended = false;
+            m.autoplaying = true;
+        }
+        if (waiting && !m.paused) {
+            notifyPlaying(m);
+        }
+        startAutoplay(m, wantsAutoplay(element));
+        if (!m.paused) {
+            live.resume();
+            long now = System.nanoTime();
+            if (now - live.lastTimeUpdate >= 250000000L) {
+                live.lastTimeUpdate = now;
+                queue(m, "timeupdate");
+            }
+        }
+        if ((first || !m.paused) && picture.getImage() != live.image) {
+            live.image = picture.getImage();
+            host().mediaControlsChanged(element);
+        }
+    }
+
+    /** Releases an element's stream observer without stopping the shared track. / 공유 트랙을 정지하지 않고 요소의 스트림 관찰자를 해제한다.
+     * @param m element state / 요소 상태 */
+    private void releaseLive(Media m) {
+        if (m.liveSource != null) {
+            m.liveSource.close();
+            m.liveSource = null;
+            Element element = m.element();
+            if (element != null && !disposed) {
+                host().mediaControlsChanged(element);
+            }
+        }
+    }
+
     /**
      * Settles the promises of the pending <code>play()</code> calls: fulfils them, or rejects them with a <code>DOMException</code>.
      * <p>
@@ -1686,6 +1862,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         m.timePending.set(false);
         cancelFetch(m);
         releasePlayer(m);
+        releaseLive(m);
         // 없어지는 작업이 이행하려던 프라미스는 작업 순서대로 곧바로 이행한다(HTML 로드 알고리즘).
         List<List<Deferred>> taken = new ArrayList<List<Deferred>>(m.promisesInFlight);
         m.promisesInFlight.clear();
@@ -1711,7 +1888,7 @@ final class MediaElements implements MediaControlSource.VideoText {
             queue(m, "timeupdate");
         }
         // 새 로드는 playbackRate 를 defaultPlaybackRate 로 되돌린다(바뀌었으면 ratechange).
-        if (m.playbackRate != m.defaultRate) {
+        if (m.stream == null && m.playbackRate != m.defaultRate) {
             m.playbackRate = m.defaultRate;
             queue(m, "ratechange");
         }
@@ -1760,6 +1937,10 @@ final class MediaElements implements MediaControlSource.VideoText {
     private void select(Media m) {
         Element e = m.element();
         if (e == null) {
+            return;
+        }
+        if (m.stream != null) { // 객체 소스가 URL과 source 자식보다 우선한다.
+            selectLive(m);
             return;
         }
         String src = e.getAttribute("src");
@@ -2943,7 +3124,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         }
         String name = record.getAttributeName().toLowerCase();
         // src 가 설정되거나 바뀌면 로드 알고리즘을 시작한다(src 를 지우는 것은 시작하지 않는다).
-        if ("src".equals(name) && e.hasAttribute("src")) {
+        if ("src".equals(name) && e.hasAttribute("src") && state(e).stream == null) {
             load(state(e));
         } else if ("loop".equals(name)) {
             Media m = states.get(e);
@@ -3073,6 +3254,12 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @return the position / 위치
      */
     double position(Media m) {
+        if (m.liveSource != null) {
+            return m.liveSource.seconds();
+        }
+        if (m.stream != null) {
+            return 0;
+        }
         if (m.readyState == HAVE_NOTHING) {
             return m.defaultStart;
         }
@@ -3088,6 +3275,9 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @param value the new position / 새 위치
      */
     void setPosition(Media m, double value) {
+        if (m.stream != null) {
+            return;
+        }
         if (m.readyState == HAVE_NOTHING) {
             m.defaultStart = value;
             return;
@@ -3176,6 +3366,9 @@ final class MediaElements implements MediaControlSource.VideoText {
         if (m.networkState == NETWORK_EMPTY) {
             startSelection(m);
         }
+        if (m.liveSource != null && m.liveSource.stream.isActive()) {
+            m.liveSource.ended = false; // 다시 재생하면 새로 활성화된 트랙을 받을 수 있다.
+        }
         // 끝난 미디어는 처음부터 다시 재생한다.
         if (m.readyState >= HAVE_METADATA && m.player != null && m.player.isEnded() && !e.hasAttribute("loop")) {
             seek(m, 0);
@@ -3201,6 +3394,10 @@ final class MediaElements implements MediaControlSource.VideoText {
             post(t);
         }
         m.autoplaying = false;
+        if (m.liveSource != null) {
+            m.liveSource.run();
+            return;
+        }
         // preload=none 으로 미룬 가져오기는 이제 시작한다.
         if (m.deferredUrl != null) {
             String url = m.deferredUrl;
@@ -3267,6 +3464,9 @@ final class MediaElements implements MediaControlSource.VideoText {
         m.autoplaying = false;
         m.buffering = false;
         if (!m.paused) {
+            if (m.liveSource != null) {
+                m.liveSource.pause();
+            }
             m.paused = true;
             m.started = false;
             removePlaying(m);
@@ -3378,6 +3578,9 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @return true if ended / 끝났으면 true
      */
     boolean isEnded(Media m) {
+        if (m.liveSource != null) {
+            return m.liveSource.ended;
+        }
         Element e = m.element();
         return e != null && m.readyState >= HAVE_METADATA && m.player != null && m.player.isEnded() && !e.hasAttribute("loop");
     }
@@ -3422,6 +3625,9 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @return the ranges / 범위
      */
     MediaRanges played(Media m) {
+        if (m.stream != null) {
+            return MediaRanges.liveTimeline(position(m));
+        }
         return m.player == null || m.info == null ? MediaRanges.EMPTY : m.player.getPlayed();
     }
 
@@ -3518,6 +3724,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         // 재생기를 하나씩 닫는다.
         for (Media m : all) {
             releasePlayer(m);
+            releaseLive(m);
             m.playPromises.clear();
             m.promisesInFlight.clear();
         }

@@ -1,13 +1,22 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc;
 
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.core.BrowserSession;
+import org.duckdns.hjow.swingwebpanel.core.HtmlPageDocument;
+import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
+import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi;
 import org.duckdns.hjow.swingwebpanel.media.audio.ArrayByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoDecoder;
@@ -78,6 +87,145 @@ public final class RtcVp8PlaybackTest {
         } finally {
             sender.close();
         }
+    }
+
+    /** Paints an actual protected VP8 frame through video.srcObject and the Swing display list. / 보호 VP8 실제 화면을 video.srcObject와 Swing 디스플레이 리스트로 그린다.
+     * @throws Exception if negotiation or rendering fails / 협상이나 렌더링에 실패할 때 */
+    public void testLiveVideoElementPaintsInSwing() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("Run with the optional swingwebpanel-tls13.jar to render a negotiated stream");
+        }
+        byte[] fixture = fixture();
+        WebmFile.Track track = WebmFile.parseVideoSource(new ArrayByteSource(fixture), 100).getTracks().get(0);
+        byte[] first = packet(fixture, track, 0);
+        LiveVideoDecoder decoder = new WebmVideoProvider().openVp8Stream();
+        BufferedImage expected;
+        try {
+            expected = decoder.decode(first, true);
+        } finally {
+            decoder.close();
+        }
+        final SwingWebPanel panel = createPanel();
+        try {
+            String html = "<!doctype html><style>html,body{margin:0}video{width:96px;height:70px;display:block}</style><video id=v></video>";
+            panel.setContent(html, "text/html");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+            while (!html.equals(panel.getContent()) && System.nanoTime() - deadline < 0) { // 실제 Swing 문서의 설치를 기다린다.
+                Thread.sleep(10);
+            }
+            Check.equal(html, panel.getContent(), "video document installed on Swing");
+            InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+            SecureRandom random = new SecureRandom();
+            RtcHostTransport sender = new RtcHostTransport(loopback, random);
+            try {
+                RtcHostTransport receiver = new RtcHostTransport(loopback, random);
+                try {
+                    long source = negotiate(sender, receiver);
+                    bindStream(panel, receiver);
+                    waitConnected(sender);
+                    waitConnected(receiver);
+                    send(sender, source, 190, 0, first);
+                    BufferedImage rendered = null;
+                    deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+                    while (System.nanoTime() - deadline < 0) { // 실제 EDT가 디코딩 화면을 그릴 때까지 표본 픽셀을 읽는다.
+                        rendered = paint(panel);
+                        if (matches(expected, rendered)) {
+                            break;
+                        }
+                        Thread.sleep(15);
+                    }
+                    Check.isTrue(rendered != null && matches(expected, rendered), "Swing rendered the decoded VP8 sample pixels");
+                } finally {
+                    receiver.close();
+                }
+            } finally {
+                sender.close();
+            }
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Creates the video-enabled component on the EDT. / EDT에서 비디오를 켠 컴포넌트를 만든다.
+     * @return sized Swing component / 크기를 지정한 Swing 컴포넌트
+     * @throws Exception if the Swing setup fails / Swing 설정에 실패할 때 */
+    private static SwingWebPanel createPanel() throws Exception {
+        final SwingWebPanel[] result = new SwingWebPanel[1];
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Enables the actual optional video provider. / 실제 선택 비디오 공급자를 켠다. */
+            public void run() {
+                SwingWebPanel panel = new SwingWebPanel();
+                panel.setSize(160, 120);
+                panel.setVideoModuleEnabled(true);
+                result[0] = panel;
+            }
+        });
+        return result[0];
+    }
+
+    /** Uses the component's document queue to assign the negotiated stream to the video. / 컴포넌트 문서 큐에서 협상 스트림을 영상 요소에 할당한다.
+     * @param panel actual Swing component / 실제 Swing 컴포넌트
+     * @param receiver negotiated receiving peer / 협상 수신 피어
+     * @throws Exception if the document task fails / 문서 작업에 실패할 때 */
+    private static void bindStream(SwingWebPanel panel, final RtcHostTransport receiver) throws Exception {
+        Field field = SwingWebPanel.class.getDeclaredField("session");
+        field.setAccessible(true);
+        final BrowserSession session = (BrowserSession) field.get(panel);
+        final CountDownLatch done = new CountDownLatch(1);
+        final Throwable[] failure = new Throwable[1];
+        Check.isTrue(session.submitDocumentTask(new Runnable() {
+            /** Attaches the real document source without public test hooks. / 공개 시험 훅 없이 실제 문서의 출처를 연결한다. */
+            public void run() {
+                try {
+                    Field runtime = HtmlPageDocument.class.getDeclaredField("runtime");
+                    runtime.setAccessible(true);
+                    Object current = runtime.get(session.getSnapshot().getDocument());
+                    Field scripts = current.getClass().getDeclaredField("scripts");
+                    scripts.setAccessible(true);
+                    PageScripts page = (PageScripts) scripts.get(current);
+                    MediaStreamApi.Stream stream = page.receiveRtcVideo(receiver);
+                    Check.isTrue(stream != null, "document received the optional video track");
+                    page.getRealm().getGlobalObject().createDataProperty("incoming", page.getBridge().wrap(stream));
+                    Check.equal("true", page.evaluate("var v=document.getElementById('v');v.srcObject=incoming;v.play();"
+                            + "v.srcObject===incoming", "live-video-test"), "video element has the received provider");
+                } catch (Throwable error) {
+                    failure[0] = error;
+                } finally {
+                    done.countDown();
+                }
+            }
+        }), "media attachment entered the current document queue");
+        Check.isTrue(done.await(5, TimeUnit.SECONDS), "media attachment completed");
+        Check.equal(null, failure[0], "media attachment on Swing");
+    }
+
+    /** Captures one standard Swing paint. / 일반 Swing 그리기 한 회를 캡처한다.
+     * @param panel sized component / 크기를 지정한 컴포넌트
+     * @return rendered image / 렌더링 이미지
+     * @throws Exception if EDT painting fails / EDT 그리기에 실패할 때 */
+    private static BufferedImage paint(final SwingWebPanel panel) throws Exception {
+        final BufferedImage rendered = new BufferedImage(160, 120, BufferedImage.TYPE_INT_RGB);
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Renders the component using its normal painting entry point. / 일반 그리기 진입점으로 컴포넌트를 렌더링한다. */
+            public void run() {
+                Graphics2D graphics = rendered.createGraphics();
+                try {
+                    panel.paint(graphics);
+                } finally {
+                    graphics.dispose();
+                }
+            }
+        });
+        return rendered;
+    }
+
+    /** Compares interior pixels at the video's natural presentation size. / 영상의 원래 표시 크기에서 내부 픽셀을 비교한다.
+     * @param expected reference frame / 참조 화면
+     * @param actual Swing paint image / Swing 그리기 이미지
+     * @return true when the same picture is painted / 같은 화면이 그려졌으면 true */
+    private static boolean matches(BufferedImage expected, BufferedImage actual) {
+        return expected.getRGB(8, 8) == actual.getRGB(8, 8) && expected.getRGB(40, 32) == actual.getRGB(40, 32)
+                && expected.getRGB(80, 52) == actual.getRGB(80, 52);
     }
 
     /** Exchanges and applies video-only SDP on the two transports. / 두 전송에서 영상 전용 SDP를 교환하고 적용한다.

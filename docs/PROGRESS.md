@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-04-c3-b video.srcObject에서 보호 VP8 화면을 Swing에 표시 (2026-12-12) ===
+현재 작업 번호: P55-04-c3-b 완료.
+완료한 내용: video.srcObject가 MediaStream을 선택해 화면, 재생·일시정지, 비탐색 시간축과 URL 소스 복귀를 처리한다. 기존 Swing 컴포넌트의 문서 큐에서 실제 선택 VP8 스트림을 할당해 화면을 그렸다.
+변경 파일: MediaElements, MediaBindings, MediaRanges, RtcMediaStreamTest, RtcVp8PlaybackTest, AGENTS.md 및 진행 문서.
+검증 결과: 선택 TLS·비디오 모듈을 포함한 Java 6u45의 영상 요소·실제 SRTP·Swing 렌더링 회귀 28건 통과(build/p55-jre6/video-src-object.log), 변경 Java 5개 sourcecheck 통과.
+미해결 사항: 문서가 직접 생성할 수 있는 공개 피어 진입점, 독립 브라우저와 데스크톱 선택 배포, 데이터 채널과 캡처.
+다음 작업 번호: P55-04-c3-c1 및 P55-03-d.
+
 === P55-04-c3-a2 협상 피어의 수신 영상 트랙 이벤트 (2026-12-12) ===
 현재 작업 번호: P55-04-c3-a 완료.
 완료한 내용: 문서가 협상한 수신 경로를 선택 실시간 비디오 모듈에 붙이고 안정된 MediaStream을 제공한다. 수신 스레드의 화면과 종료를 문서 작업으로 전달한다.

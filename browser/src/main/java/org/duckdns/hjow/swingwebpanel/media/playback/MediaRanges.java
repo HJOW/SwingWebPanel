@@ -3,11 +3,11 @@ package org.duckdns.hjow.swingwebpanel.media.playback;
 import java.util.Arrays;
 
 /**
- * A normalized list of time ranges in seconds (the data of a <code>TimeRanges</code> object): the ranges are ordered, not empty and neither
- * overlapping nor touching (plan item P18-08). Immutable; {@link #add(double, double)} returns a new list.
+ * A normalized list of time ranges in seconds (the data of a <code>TimeRanges</code> object). A live timeline can initially contain the point
+ * at zero. Other ranges are ordered, nonempty and neither overlapping nor touching. {@link #add(double, double)} returns a new list.
  * <p>
- * 초 단위 시간 범위의 정규화된 목록(<code>TimeRanges</code> 객체의 데이터): 범위는 순서대로이고 비어 있지 않으며 겹치거나 맞닿지 않는다(계획 P18-08).
- * 불변이며 {@link #add(double, double)} 는 새 목록을 반환한다.
+ * 초 단위 시간 범위의 정규화된 목록(<code>TimeRanges</code> 객체의 데이터). 실시간 시간축은 처음에 위치 0을 포함할 수 있다.
+ * 그 밖의 범위는 순서대로이고 비어 있지 않으며 겹치거나 맞닿지 않는다. {@link #add(double, double)} 는 새 목록을 반환한다.
  */
 public final class MediaRanges {
 
@@ -56,6 +56,13 @@ public final class MediaRanges {
      */
     public static MediaRanges of(double start, double end) {
         return EMPTY.add(start, end);
+    }
+
+    /** Represents the MediaStream playback timeline, including its initial zero-length range. / 최초 길이 0 구간을 포함한 MediaStream 재생 시간축을 나타낸다.
+     * @param position elapsed live playback seconds / 경과한 실시간 재생 초
+     * @return the stream timeline from zero to its current position / 0에서 현재 위치까지의 스트림 시간축 */
+    public static MediaRanges liveTimeline(double position) {
+        return new MediaRanges(new double[] { 0 }, new double[] { position });
     }
 
     /**
