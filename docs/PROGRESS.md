@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-c1-b DTLS 핸드셰이크 조각과 순서 재조립 (2026-12-12) ===
+현재 작업 번호: P55-03-c1 완료.
+완료한 내용: 핸드셰이크 조각의 길이·범위·순번을 읽고 수신 순서와 무관하게 완전한 메시지를 제공한다. 중복·겹침을 처리하고 충돌·누락·할당 한도를 검사한다.
+변경 파일: DtlsHandshakeFragment, DtlsHandshakeReassembler, DtlsHandshakeFragmentTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45의 레코드 프레이밍과 핸드셰이크 조각 집중 시험 8건 통과(build/p55-jre6/dtls-reassembly.log), 변경 Java 3개 sourcecheck 통과.
+미해결 사항: 레코드 암호화, 키 교환·인증 및 DTLS 재전송 연계.
+다음 작업 번호: P55-03-c2-a.
+
 === P55-03-c1-a DTLS 데이터그램 레코드의 경계와 순번 (2026-12-12) ===
 현재 작업 번호: P55-03-c1-a 완료.
 완료한 내용: 선택 TLS 모듈에 DTLS 레코드 파싱과 직렬화를 추가했다. 초기 전송 버전, 에포크·명시 순번, 평문과 보호 레코드 한도 및 다중 레코드 경계를 검사한다.
