@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== Maven 0.4.0과 버전 변경 절차 (2026-12-12) ===
+현재 작업 번호: 사용자 요청의 0.4.0 버전 변경 완료.
+완료한 내용: 루트와 여섯 모듈의 POM을 0.4.0으로 맞추고 API 계약과 README의 현재 버전 예시를 갱신했다. 양쪽 README의 Maven XML 예제 4개는 그대로 유지했다. Maven이 기본 User-Agent swingwebpanel/0.4, 엔진·앱의 전체 버전과 JAR 메타데이터를 생성한다.
+변경 파일: 7개 POM, README.md, README.ko.md, docs/API_CONTRACT.md, docs/VERSIONING.md 및 이 문서.
+검증 결과: Java 6u45의 mvn -B -o -Dtest.filter=Jar clean verify로 JAR 관련 11건과 데스크톱 실행을 확인했다(build/p040-verify-jars.log). 7개 생성물의 Implementation-Version, 독립 엔진·브라우저 합본·데스크톱의 실행 버전을 추가로 확인했다(build/p040-release/runtime.log). HTTP와 navigator의 User-Agent를 포함한 집중 회귀 47건이 통과했다(build/p040-release/ua.log).
+미해결 사항: 공개 저장소 배포는 사용자 작업이다. 배포를 확인할 때 README의 Maven 예제 갱신 절차를 적용한다.
+다음 작업 번호: WebRTC 및 VP8 지원 조사·후속 작업 등록.
+
 === P53-05 Fetch·XHR 대용량 전송과 전체 회귀 (2026-12-12) ===
 현재 작업 번호: P53 완료.
 완료한 내용: HTML 폼, Fetch 및 XHR의 대용량 업로드 검증을 마치고 업로드 계약·기능 표·설계를 갱신했다.

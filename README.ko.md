@@ -96,8 +96,8 @@ Windows 명령 프롬프트에서 `javadoc.bat`, POSIX 셸에서 `sh javadoc.sh`
 
 ### JAR 구성
 
-이 체크아웃의 Maven 버전은 `0.3.0`입니다. `mvn install` 후 브라우저와 엔진을 함께 쓰려면 `org.duckdns.hjow:swingwebpanel:0.3.0`을,
-엔진만 쓰려면 `org.duckdns.hjow:swingwebpanel-js:0.3.0`을 의존성에 추가합니다.
+이 체크아웃의 Maven 버전은 `0.4.0`입니다. `mvn install` 후 브라우저와 엔진을 함께 쓰려면 `org.duckdns.hjow:swingwebpanel:0.4.0`을,
+엔진만 쓰려면 `org.duckdns.hjow:swingwebpanel-js:0.4.0`을 의존성에 추가합니다.
 
 Maven 없이 실행하는 애플리케이션은 **`browser/target/swingwebpanel.jar` 하나를 클래스패스에** 두면 됩니다.
 
@@ -152,7 +152,7 @@ panel.dispose();                          // 창을 닫을 때 반드시 호출�
 | `setContent(String content, String contentType)` / `getContent()` | `text/html`, `text/plain`, `text/markdown`, `application/xhtml+xml` 를 지원한다. `getContent()`는 DOM 변경이나 Markdown 변환과 관계없이 **받은 원문**을 돌려줍니다. |
 | `back()`, `back(int n)`, `forward()`, `forward(int n)`, `getHistories()` | 이력 이동(정확히 n 칸 갈 수 없으면 아무 일도 하지 않음)과 이력 URL 의 `Vector<String>` 복사본. |
 | `refresh()`, `refresh(boolean force)` | 새로고침. `force` 는 이 컴포넌트가 읽는 주 문서와 하위 리소스의 캐시를 우회한다. |
-| `setUserAgent(String)` / `getUserAgent()` | 기본값은 Maven 버전의 메이저·마이너를 사용한다. 버전 `0.3.0`에서는 `swingwebpanel/0.3`이다. |
+| `setUserAgent(String)` / `getUserAgent()` | 기본값은 Maven 버전의 메이저·마이너를 사용한다. 버전 `0.4.0`에서는 `swingwebpanel/0.4`이다. |
 | `addHeaders(Map<String,String>)` / `getHeaders()` | 모든 요청에 붙는 추가 헤더(이름은 대소문자 무시, 기존 값을 덮어씀, `User-Agent` 는 받지 않고 조회에서도 제외). |
 | `getCookies()` | 이 컴포넌트의 만료되지 않은 쿠키 전부(`name=value; name=value`). 쿠키 저장소는 기본적으로 컴포넌트별이다. |
 | `new SwingWebPanel(CookieJar)`, `getCookieJar()`, `clearCookies()` | 여러 컴포넌트가 쿠키를 공유하게 합니다. `CookieJar` 하나를 만들어 각 컴포넌트의 생성자에 넘기면 한 컴포넌트의 로그인이 나머지에서도 유효합니다(브라우저의 탭). 공유 저장소는 컴포넌트를 폐기해도 남습니다. `clearCookies()` 와 `CookieJar.clear()` 는 쿠키를 지웁니다(`clean()` 은 쿠키를 유지합니다). |
@@ -425,6 +425,7 @@ Invocable inv = (Invocable) engine;                  // Compilable 도 구현
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | 요구사항, 주의사항, 단계별 개발 계획과 완료 체크 |
 | [docs/API_CONTRACT.md](docs/API_CONTRACT.md) | 공개 메서드별 입력/반환/예외/상태 변화와 정책 |
+| [버전 변경 절차](docs/VERSIONING.md) | 버전과 함께 갱신할 파일 및 배포 전 검증 |
 | [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md) | 기능별 규격 판본, 구현 클래스, 검증 사례, 지원 상태와 제약 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 패키지 구성, 데이터 흐름, 캐시/수명/진행률 구조 |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | 진행 기록, 검증 결과, 미해결 사항, 다음 작업 |
