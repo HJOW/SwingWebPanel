@@ -42,6 +42,9 @@ public final class Vp8Frame {
      */
     final int mbRows;
 
+    /** Segment IDs of the decoded macroblocks in raster order. / 복호한 매크로블록의 세그먼트 ID를 래스터 순서로 담는다. */
+    final byte[] segments;
+
     /**
      * Luma plane with border.
      * <p>
@@ -91,6 +94,7 @@ public final class Vp8Frame {
         this.height = height;
         this.mbCols = (width + 15) >> 4;
         this.mbRows = (height + 15) >> 4;
+        this.segments = new byte[mbCols * mbRows];
         this.yStride = mbCols * 16 + 32;
         this.uvStride = mbCols * 8 + 32;
         this.y = new byte[(mbRows * 16 + 1) * yStride];
@@ -113,16 +117,38 @@ public final class Vp8Frame {
         return height;
     }
 
+    /** Returns the segment assigned to one macroblock. / 매크로블록 하나에 할당된 세그먼트를 반환한다.
+     * @param column macroblock column / 매크로블록 열
+     * @param row macroblock row / 매크로블록 행
+     * @return segment index / 세그먼트 색인 */
+    public int getSegment(int column, int row) {
+        return segments[row * mbCols + column];
+    }
+
     /** Copies the coded 4:2:0 planes in Y, U, V order without padding. / 코딩 평면을 여백 없이 Y, U, V 순서의 4:2:0으로 복사한다.
      * @return independent byte array of visible samples / 표시 표본을 담은 독립 바이트 배열 */
     public byte[] copyYuv420() {
-        int chromaWidth = (width + 1) >> 1;
-        int chromaHeight = (height + 1) >> 1;
-        int lumaLength = width * height;
+        return copyYuv420(width, height);
+    }
+
+    /** Copies the complete coded macroblock grid for use as a video reference. / 영상 참조에 쓰는 완전한 코딩 매크로블록 격자를 복사한다.
+     * @return independent Y, U, V planes including coded non-display samples / 화면 밖 코딩 표본을 포함한 독립적인 Y, U, V 평면 */
+    public byte[] copyReferenceYuv420() {
+        return copyYuv420(mbCols * 16, mbRows * 16);
+    }
+
+    /** Copies a defined extent of the reconstruction planes, without stride padding. / 행 간격의 여백 없이 복원 평면의 지정 범위를 복사한다.
+     * @param yWidth luma width of the requested copy / 복사할 휘도 너비
+     * @param yHeight luma height of the requested copy / 복사할 휘도 높이
+     * @return packed planes / 모아서 담은 평면 */
+    private byte[] copyYuv420(int yWidth, int yHeight) {
+        int chromaWidth = (yWidth + 1) >> 1;
+        int chromaHeight = (yHeight + 1) >> 1;
+        int lumaLength = yWidth * yHeight;
         int chromaLength = chromaWidth * chromaHeight;
         byte[] samples = new byte[lumaLength + 2 * chromaLength];
-        for (int row = 0; row < height; row++) { // 각 휘도 행에서 경계와 패딩을 건너뛴다.
-            System.arraycopy(y, yIndex(0, row), samples, row * width, width);
+        for (int row = 0; row < yHeight; row++) { // 각 휘도 행에서 요청된 범위만 복사한다.
+            System.arraycopy(y, yIndex(0, row), samples, row * yWidth, yWidth);
         }
         for (int row = 0; row < chromaHeight; row++) { // 각 색차 평면의 표시 너비만 복사한다.
             int start = uvIndex(0, row);

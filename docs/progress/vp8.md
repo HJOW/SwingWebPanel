@@ -28,3 +28,9 @@ RFC 6386 §9·§12·§17.2와 libvpx v1.15.2의 [헤더](https://raw.githubuserc
 ## P54-03-c 키 화면 복원
 
 기존 WebP VP8 디코더, 인트라 예측과 루프 필터를 `media.codec.vp8`로 옮겼다. WebP는 기존 ARGB 변환을 쓰고 비디오 시험은 테두리와 패딩을 제거한 Y, U, V 평면을 대조한다. Java 6u45에서 두 키 프레임의 20,160개 표본이 libvpx·FFmpeg 참조와 일치했다. 키·인터 헤더와 WebP 회귀를 합쳐 33건이 통과했다. 화면 사이의 참조와 예측은 P54-03-d에서 이어진다.
+
+## P54-03-d3 참조와 인터 화면 복원
+
+`Vp8VideoFrames`는 참조 슬롯과 코딩 영역을 확보하고 인터 모드·보간·계수·루프 필터를 사용한 뒤 상태를 확정한다. 표시 화면의 아래쪽 색차에서 차이가 발생해 참조 복사에 매크로블록 격자의 화면 밖 코딩 표본을 포함했다. 표시용 평면은 원래 크기를 유지한다. 이 수정 후 96×70의 12개 화면, 120,960표본이 libvpx와 독립 FFmpeg 디코더 기준에 일치했다.
+
+참조 슬롯의 대체·골든 복사 순서와 VP8 디코더의 참조 평면 경계는 2026-12-12에 조회한 libvpx v1.15.2의 [참조 갱신](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp8/decoder/onyxd_if.c) 및 [프레임 복호](https://raw.githubusercontent.com/webmproject/libvpx/v1.15.2/vp8/decoder/decodeframe.c)에서 대조했다.

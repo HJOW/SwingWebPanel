@@ -324,7 +324,7 @@ public final class Vp8Decoder {
             int row = index / frame.mbCols;
             boolean any = readCoefficients(reader, segment, skip, luma, column);
             decoder.reconstruct(frame, column, row, luma, chroma, subblocks, !skip, coefficients, y2, above, leftSamples, predicted);
-            advance(filter, any || luma == Vp8ModeTables.B_PRED, column, row);
+            advance(segment, filter, any || luma == Vp8ModeTables.B_PRED, column, row);
         }
 
         /** Reconstructs the next block from a packed Y, U, V reference prediction. / Y, U, V로 모은 참조 예측으로 다음 블록을 복원한다.
@@ -353,7 +353,7 @@ public final class Vp8Decoder {
                 addLumaResidual(frame, yBase, coefficients, y2, !split);
                 addChromaResidual(frame, uvBase, coefficients);
             }
-            advance(filter, any || split, column, row);
+            advance(segment, filter, any || split, column, row);
         }
 
         /** Reads and validates coefficients for the next raster block. / 다음 래스터 블록의 계수를 읽고 검증한다.
@@ -386,11 +386,13 @@ public final class Vp8Decoder {
         }
 
         /** Records filter metadata and prepares the optional next row. / 필터 자료를 기록하고 다음 행을 준비한다.
+         * @param segment decoded segment index / 복호한 세그먼트 색인
          * @param filter filter strength / 필터 강도
          * @param filterInner whether the block's inner edges are filtered / 블록의 내부 경계 필터링 여부
          * @param column macroblock column / 매크로블록 열
          * @param row macroblock row / 매크로블록 행 */
-        private void advance(int filter, boolean filterInner, int column, int row) {
+        private void advance(int segment, int filter, boolean filterInner, int column, int row) {
+            frame.segments[index] = (byte) segment;
             levels[index] = filter;
             inner[index++] = filterInner;
             if (column == frame.mbCols - 1) {
@@ -683,6 +685,7 @@ public final class Vp8Decoder {
                 if (updateSegmentMap) {
                     segment = br.getBit(segmentTreeProbs[0]) != 0 ? 2 + br.getBit(segmentTreeProbs[2]) : br.getBit(segmentTreeProbs[1]);
                 }
+                f.segments[progress] = (byte) segment;
                 boolean skip = skipEnabled && br.getBit(skipProb) != 0;
                 int yMode = br.getTree(Vp8ModeTables.KF_YMODE_TREE, Vp8ModeTables.KF_YMODE_PROB, 0);
                 readSubblockModes(br, yMode, mbx, topModes, leftModes, bm);

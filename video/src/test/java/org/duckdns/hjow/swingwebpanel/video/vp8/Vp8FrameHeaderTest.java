@@ -225,6 +225,36 @@ public final class Vp8FrameHeaderTest {
         }
     }
 
+    /** Decodes the full two-GOP fixture through the video reference buffers. / 영상 참조 버퍼를 거쳐 키 구간 두 개의 전체 자료를 복호한다.
+     * @throws Exception if decoding or the reference comparison fails / 복호 또는 참조 비교에 실패하면 발생 */
+    public void testKeyAndInterPlanesMatchLibvpx() throws Exception {
+        byte[] bytes = fixture();
+        WebmFile.Track track = track(bytes);
+        Vp8VideoFrames decoder = new Vp8VideoFrames(DecodeLimits.DEFAULT);
+        InputStream reference = Vp8FrameHeaderTest.class.getResourceAsStream("/media/vp8-motion-opus.yuv.gz");
+        Check.isTrue(reference != null, "independent reference is packaged with the tests");
+        DataInputStream decoded = new DataInputStream(new GZIPInputStream(reference));
+        try {
+            byte[] expected = new byte[10080];
+            for (int i = 0; i < track.getFrameCount(); i++) { // 표시 화면을 순서대로 원래 YUV와 비교한다.
+                int offset = track.getOffset(i);
+                Vp8Frame picture = decoder.decode(Arrays.copyOfRange(bytes, offset, offset + track.getSize(i)));
+                Check.isTrue(picture != null, "all reference fixture frames are shown");
+                decoded.readFully(expected);
+                byte[] actual = picture.copyYuv420();
+                Check.equal(expected.length, actual.length, "YUV frame size");
+                for (int sample = 0; sample < actual.length; sample++) { // 휘도·두 색차 평면을 표본별로 확인한다.
+                    if (expected[sample] != actual[sample]) {
+                        Check.equal(expected[sample] & 255, actual[sample] & 255, "video frame " + i + " sample " + sample);
+                    }
+                }
+            }
+            Check.equal(-1, decoded.read(), "reference contains exactly the expected pictures");
+        } finally {
+            decoded.close();
+        }
+    }
+
     /** Requires the specified malformed-packet outcome. / 지정한 패킷 오류를 확인한다.
      * @param bytes containing array / 데이터를 담은 배열
      * @param start first packet byte / 패킷의 첫 바이트
