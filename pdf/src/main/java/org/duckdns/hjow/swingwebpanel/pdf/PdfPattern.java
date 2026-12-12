@@ -1,11 +1,16 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.TexturePaint;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.NoninvertibleTransformException;
+import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.Map;
 
@@ -74,6 +79,12 @@ final class PdfPattern {
 
     /** Maximum cells in one direct vector repetition. / 직접 벡터 반복 한 번에서 허용하는 셀의 최대 수. */
     private static final int MAX_TILES = 4096;
+    /** Minimum direct repeat count at which a pixel-exact tile is preferred. / 화소 정렬 타일을 먼저 사용할 최소 직접 반복 수. */
+    private static final int TEXTURE_THRESHOLD = 128;
+    /** Largest dimension of an image tile, limiting active allocations in nested cells. / 중첩 셀의 동시 할당을 제한하는 이미지 타일의 최대 변 길이. */
+    private static final int MAX_TEXTURE_SIDE = 128;
+    /** Tolerance for floating-point pixel alignment checks. / 부동 소수점 화소 정렬을 비교할 허용 오차. */
+    private static final double ALIGNMENT_TOLERANCE = 1.0E-7;
     /** Largest exactly incrementable cell index. / 정확하게 하나씩 증가시킬 수 있는 가장 큰 셀 색인. */
     private static final long MAX_INDEX = 1L << 52;
     /** Identity pattern matrix when no explicit matrix is supplied. / 명시 행렬을 생략한 패턴의 단위 행렬. */
@@ -205,6 +216,9 @@ final class PdfPattern {
         if (columns < 1 || rows < 1) {
             return;
         }
+        if (columns > TEXTURE_THRESHOLD / rows && paintTexture(graphics, target, selection, placement, horizontal, vertical, opacity, offset)) {
+            return;
+        }
         if (columns > MAX_TILES / rows) {
             throw PdfLexer.limit("PDF tiling pattern repeat exceeds its budget", offset);
         }
@@ -214,9 +228,81 @@ final class PdfPattern {
             for (long column = left; column <= right; column++) {
                 AffineTransform cell = new AffineTransform(placement);
                 cell.translate(column * horizontal, row * vertical);
-                graphics.paintPatternCell(target, selection, cell, opacity, offset);
+                graphics.paintPatternCell(target, selection, cell, opacity, false, offset);
             }
         }
+    }
+
+    /** Paints an integral nonoverlapping grid by repeating one bounded ARGB image. / 겹치지 않는 정수 화소 격자를 제한한 ARGB 이미지 하나로 반복해 칠한다.
+     * @param graphics invoking graphics interpreter / 호출한 그래픽 해석기
+     * @param target page-space canvas clipped to the paint shape / 그리기 도형에 맞춰 자른 쪽 공간 대상
+     * @param selection pattern's context and optional stencil colour / 패턴 문맥과 선택 스텐실 색
+     * @param placement base pattern-to-page transform / 기본 패턴에서 쪽으로의 변환
+     * @param horizontal horizontal step / 가로 반복 간격
+     * @param vertical vertical step / 세로 반복 간격
+     * @param opacity current paint opacity / 현재 그리기 불투명도
+     * @param offset caller source offset / 호출자 원본 오프셋
+     * @return true if the vector grid has been replaced / 벡터 격자를 대체했으면 true
+     * @throws IOException if rendering the bounded cell fails / 제한한 셀 그리기에 실패했을 때
+     */
+    private boolean paintTexture(PdfGraphics graphics, Graphics2D target, Selection selection, AffineTransform placement,
+            double horizontal, double vertical, float opacity, long offset) throws IOException {
+        if (box.getWidth() > horizontal || box.getHeight() > vertical) {
+            return false;
+        }
+        AffineTransform pixels = target.getTransform();
+        pixels.concatenate(placement);
+        boolean straight = pixels.getShearX() == 0 && pixels.getShearY() == 0;
+        boolean quarterTurn = pixels.getScaleX() == 0 && pixels.getScaleY() == 0;
+        if (!straight && !quarterTurn) {
+            return false;
+        }
+        Point2D corner = pixels.transform(new Point2D.Double(box.getMinX(), box.getMinY()), null);
+        double pitchX = horizontal * Math.hypot(pixels.getScaleX(), pixels.getShearY());
+        double pitchY = vertical * Math.hypot(pixels.getShearX(), pixels.getScaleY());
+        if (!integral(corner.getX()) || !integral(corner.getY()) || !integral(pitchX) || !integral(pitchY)) {
+            return false;
+        }
+        int width = (int) Math.rint(straight ? pitchX : pitchY);
+        int height = (int) Math.rint(straight ? pitchY : pitchX);
+        if (width < 1 || height < 1 || width > MAX_TEXTURE_SIDE || height > MAX_TEXTURE_SIDE) {
+            return false;
+        }
+        Rectangle2D period = new Rectangle2D.Double(box.getMinX(), box.getMinY(), horizontal, vertical);
+        Rectangle2D pixelPeriod = pixels.createTransformedShape(period).getBounds2D();
+        double left = Math.rint(pixelPeriod.getMinX());
+        double top = Math.rint(pixelPeriod.getMinY());
+        BufferedImage tile = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
+        try {
+            Graphics2D canvas = tile.createGraphics();
+            try {
+                canvas.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                canvas.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                canvas.translate(-left, -top);
+                canvas.transform(pixels);
+                // 쪽 자르기는 반복한 결과에서 적용하므로 원본 셀 이미지에는 경계 상자만 남긴다.
+                graphics.paintPatternCell(canvas, selection, new AffineTransform(), 1, true, offset);
+            } finally {
+                canvas.dispose();
+            }
+            // 반전·회전을 타일 자체에 적용했으므로 Java2D는 장치 좌표에서 그대로 반복한다.
+            target.setTransform(new AffineTransform());
+            target.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            target.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity));
+            target.setPaint(new TexturePaint(tile, new Rectangle2D.Double(left, top, width, height)));
+            target.fill(target.getClipBounds());
+        } finally {
+            tile.flush();
+        }
+        return true;
+    }
+
+    /** Tests whether a device coordinate lies on the integral pixel grid. / 장치 좌표가 정수 화소 격자에 놓였는지 확인한다.
+     * @param value device coordinate / 장치 좌표
+     * @return true for integral coordinates within floating-point tolerance / 오차 허용 범위 안에서 정수이면 true
+     */
+    private static boolean integral(double value) {
+        return Math.abs(value - Math.rint(value)) <= ALIGNMENT_TOLERANCE;
     }
 
     /** Aligns the step to a constant integral number of pixels without reshaping the cell. / 셀을 변형하지 않고 반복 간격을 일정한 정수 화소 수에 맞춘다.

@@ -779,13 +779,18 @@ final class PdfGraphics implements PdfContent.Operator {
      * @param selection pattern and its initial state / 패턴과 초기 상태
      * @param cell transform from cell space into initial page space / 셀 공간에서 초기 쪽 공간으로의 변환
      * @param alpha enclosing opacity / 상위 불투명도
+     * @param texture render without an inherited clip for repeating a cell image / 셀 이미지를 반복할 수 있도록 상속한 자르기 없이 그릴지 여부
      * @param offset caller source offset / 호출자 원본 오프셋
      * @throws IOException if the pattern content or geometry is invalid / 패턴 콘텐츠 또는 영역이 잘못되었을 때
      */
-    void paintPatternCell(Graphics2D target, PdfPattern.Selection selection, AffineTransform cell, float alpha, long offset) throws IOException {
+    void paintPatternCell(Graphics2D target, PdfPattern.Selection selection, AffineTransform cell,
+            float alpha, boolean texture, long offset) throws IOException {
         PdfPattern pattern = selection.pattern;
         PdfGraphics child = new PdfGraphics(this, target, pattern.resources, selection.initial, alpha, pattern.uncoloured);
         child.state.transform.setTransform(cell);
+        if (texture) {
+            child.state.clip = null;
+        }
         if (pattern.uncoloured) {
             child.setColor(false, PdfDeviceColor.GRAY, selection.ink);
             child.setColor(true, PdfDeviceColor.GRAY, selection.ink);
