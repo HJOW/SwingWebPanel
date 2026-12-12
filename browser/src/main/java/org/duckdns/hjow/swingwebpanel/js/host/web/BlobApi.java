@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.html.FileEntry;
 import org.duckdns.hjow.swingwebpanel.js.IteratorHelper;
@@ -13,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
+import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 
 /**
  * Installs <code>Blob</code> and <code>File</code> (File API): an immutable block of bytes with a MIME type. A blob is created from a list of
@@ -79,6 +81,33 @@ final class BlobApi {
          * @return the byte length / 바이트 크기 */
         long size() {
             return size;
+        }
+
+        /** Captures immutable backing data for a request thread. / 요청 스레드가 사용할 불변 데이터를 확보한다.
+         * @return a repeatable body for this blob's range / 블롭 범위를 다시 전송할 수 있는 본문 */
+        RequestBody requestBody() {
+            final byte[] bytes = data;
+            final FileEntry snapshot = file;
+            final long start = offset;
+            final long length = size;
+            return new RequestBody() {
+                /** Returns the length without opening the blob's backing. / 블롭의 저장소를 열지 않고 길이를 반환한다.
+                 * @return byte length / 바이트 길이 */
+                public long getLength() {
+                    return length;
+                }
+
+                /** Copies only this blob's bytes. / 이 블롭 범위의 바이트만 복사한다.
+                 * @param output open output stream / 열린 출력 스트림
+                 * @throws IOException if the stream fails / 스트림이 실패하면 발생 */
+                public void writeTo(OutputStream output) throws IOException {
+                    if (snapshot == null) {
+                        output.write(bytes);
+                    } else {
+                        snapshot.writeTo(output, start, length);
+                    }
+                }
+            };
         }
 
         /** Reads bytes for an operation that needs an array. The returned bytes must not be modified. / 배열이 필요한 동작의 바이트를 읽는다. 반환한 배열은 바꾸면 안 된다.

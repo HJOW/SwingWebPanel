@@ -8,6 +8,7 @@ import java.nio.charset.CharsetEncoder;
 import java.util.List;
 import java.util.Random;
 import org.duckdns.hjow.swingwebpanel.html.EncodingLabels;
+import org.duckdns.hjow.swingwebpanel.net.MultipartRequestBody;
 import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 
 /**
@@ -225,7 +226,7 @@ final class FormEncoders {
      * @return the body / 본문
      */
     static RequestBody multipart(List<FormEntry> entries, Charset charset, String boundary) {
-        Part[] parts = new Part[entries.size()];
+        MultipartRequestBody.Part[] parts = new MultipartRequestBody.Part[entries.size()];
         // 항목마다 경계 줄, 헤더, 빈 줄, 값, CRLF 순서로 쓴다.
         for (int i = 0; i < entries.size(); i++) {
             FormEntry e = entries.get(i);
@@ -247,75 +248,28 @@ final class FormEncoders {
                 write(out, CRLF);
                 write(out, encode(HtmlText.toCrlf(e.getValue()), charset));
             }
-            parts[i] = new Part(out.toByteArray(), f);
+            parts[i] = new MultipartRequestBody.Part(out.toByteArray(), f == null ? null : fileBody(f));
         }
-        return new MultipartBody(parts, ("--" + boundary + "--\r\n").getBytes(asciiCharset()));
+        return new MultipartRequestBody(parts, ("--" + boundary + "--\r\n").getBytes(asciiCharset()));
     }
 
-    /** Holds an encoded header or text value with the optional file that follows it. / 인코딩한 헤더 또는 텍스트 값과 뒤따르는 선택적 파일을 담는다. */
-    private static final class Part {
-        /** Encoded part prefix and text content. / 인코딩한 부분의 시작과 텍스트 내용. */
-        final byte[] prefix;
-        /** File payload or null for text. / 파일 데이터. 텍스트이면 null. */
-        final FileEntry file;
-
-        /** Creates a replayable part. / 다시 전송할 수 있는 부분을 만든다.
-         * @param prefix pre-encoded bytes / 인코딩한 바이트
-         * @param file optional file payload / 선택적 파일 데이터 */
-        Part(byte[] prefix, FileEntry file) {
-            this.prefix = prefix;
-            this.file = file;
-        }
-    }
-
-    /** A multipart body whose file payloads are streamed on demand. / 파일 데이터만 필요할 때 스트리밍하는 multipart 본문. */
-    private static final class MultipartBody extends RequestBody {
-        /** The parts in submission order. / 제출 순서의 부분. */
-        private final Part[] parts;
-        /** The closing boundary. / 닫는 경계. */
-        private final byte[] end;
-        /** Total length including boundaries and headers. / 경계와 헤더를 포함한 전체 길이. */
-        private final long length;
-
-        /** Determines the transfer length without reading any file data. / 파일 내용을 읽지 않고 전송 길이를 정한다.
-         * @param parts encoded part headers and payload references / 인코딩한 부분 헤더와 데이터 참조
-         * @param end closing boundary / 닫는 경계 */
-        MultipartBody(Part[] parts, byte[] end) {
-            this.parts = parts;
-            this.end = end;
-            long total = end.length;
-            // 경계와 헤더의 크기도 포함해 Content-Length를 계산한다.
-            for (Part part : parts) {
-                long fileBytes = part.file == null ? 0 : part.file.getSize();
-                long framing = (long) part.prefix.length + CRLF.length;
-                if (fileBytes > Long.MAX_VALUE - total - framing) {
-                    throw new IllegalArgumentException("Multipart request is too large");
-                }
-                total += framing + fileBytes;
+    /** Adapts a selected file to the shared multipart writer. / 선택한 파일을 공통 multipart 작성 형식으로 연결한다.
+     * @param file selected file / 선택한 파일
+     * @return replayable file body / 다시 전송할 수 있는 파일 본문 */
+    private static RequestBody fileBody(final FileEntry file) {
+        return new RequestBody() {
+            /** Returns the file length. / 파일 길이를 반환한다.
+             * @return file bytes / 파일 바이트 수 */
+            public long getLength() {
+                return file.getSize();
             }
-            this.length = total;
-        }
-
-        /** Returns the length of all encoded data. / 인코딩한 데이터 전체 길이를 반환한다.
-         * @return total byte count / 전체 바이트 수 */
-        public long getLength() {
-            return length;
-        }
-
-        /** Writes all parts in order into the connection. / 각 부분을 순서대로 연결에 쓴다.
-         * @param output caller-owned stream / 호출자가 소유한 스트림
-         * @throws IOException if streaming fails / 스트리밍 실패 시 발생 */
-        public void writeTo(OutputStream output) throws IOException {
-            // 파일은 헤더 뒤에 별도 배열 할당 없이 전송한다.
-            for (Part part : parts) {
-                output.write(part.prefix);
-                if (part.file != null) {
-                    part.file.writeTo(output);
-                }
-                output.write(CRLF);
+            /** Copies the snapshot without a byte array for the whole file. / 파일 전체 배열 없이 스냅샷을 복사한다.
+             * @param output open output stream / 열린 출력 스트림
+             * @throws IOException on failure / 실패 시 발생 */
+            public void writeTo(OutputStream output) throws IOException {
+                file.writeTo(output);
             }
-            output.write(end);
-        }
+        };
     }
 
     /**

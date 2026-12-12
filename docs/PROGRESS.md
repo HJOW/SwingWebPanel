@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P53-02 FormData와 Blob의 반복 전송 본문 (2026-12-12) ===
+현재 작업 번호: P53-02 완료.
+완료한 내용: 일반 HTML 폼과 스크립트 FormData가 공통 multipart 전송 형식을 사용한다. Blob 본문은 읽을 범위를 파일 스냅샷으로 고정할 수 있다. 현재 Fetch·XHR 요청 진입점은 이전 배열 경로를 사용한다.
+변경 파일: MultipartRequestBody, FormEncoders, BlobApi, FormDataApi, FormDataFormTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45 컴파일 및 Java 6 폼·FormData·웹 타입 집중 회귀 31건 통과(build/p53-body.log). UTF-8 텍스트, CRLF·파일명 인코딩·MIME, 원본 파일 삭제 및 FormData 수정 뒤의 조각 바이트와 길이, 반복 전송을 확인했다.
+미해결 사항: Fetch·XHR 요청에 반복 본문을 전달하는 작업은 P53-03~05에 있다.
+다음 작업 번호: P53-03 및 P49~P52 전체 회귀 검증.
+
 === P53-01 파일 스냅샷의 범위 스트리밍 (2026-12-12) ===
 현재 작업 번호: P53-01 완료.
 완료한 내용: FileEntry는 메모리 파일이나 디스크 스냅샷의 지정 범위를 호출자가 소유한 스트림에 전송한다. 전체 파일 전송 및 범위 읽기가 시작 위치 검사와 이동을 공유한다.

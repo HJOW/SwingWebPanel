@@ -1,8 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.dom.html.FileEntry;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
+import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -76,5 +79,39 @@ public class FormDataFormTest {
                 "input.files");
         Check.equal("true", f.js("String(inp.files[0] === inp.files[0] && inp.files === inp.files)"), "same objects");
         Check.equal("C:\\fakepath\\a.txt", f.js("inp.value"), "value of a file input");
+    }
+
+    /** Verifies an immutable multipart snapshot containing a disk-backed file slice. / 디스크 파일 조각을 가진 불변 multipart 본문을 확인한다.
+     * @throws Exception on file or output failure / 파일 또는 출력 실패 시 */
+    public void testMultipartBodyKeepsInitialEntriesAndFileRange() throws Exception {
+        File source = File.createTempFile("swingwebpanel-formdata-range", ".txt");
+        try {
+            FileOutputStream out = new FileOutputStream(source);
+            try {
+                out.write(Encodings.utf8("0123456789"));
+            } finally {
+                out.close();
+            }
+            FileEntry selected = FileEntry.capture(source, 10);
+            WebFixture f = new WebFixture("http://example.test/p", PAGE);
+            HtmlInputElement input = (HtmlInputElement) f.scripts.getDocument().getElementById("fi");
+            input.setSelectedFiles(Arrays.asList(selected));
+            f.js("var data=new FormData(), file=document.getElementById('fi').files[0];"
+                    + "data.append('caption','안녕\\n반가워'); data.append('upload',file.slice(2,7,'text/custom'),'f\\\".txt');");
+            FormDataApi.FormDataObject form = (FormDataApi.FormDataObject) f.scripts.getRealm().getGlobalObject().get("data");
+            RequestBody body = FormDataApi.multipartBody(form.entries, "BOUND");
+            f.js("data.set('caption','changed'); data.delete('upload');");
+            Check.isTrue(source.delete(), "the original file can be deleted after the snapshot");
+            byte[] expected = Encodings.utf8("--BOUND\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n안녕\r\n반가워\r\n"
+                    + "--BOUND\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"f%22.txt\"\r\nContent-Type: text/custom\r\n\r\n"
+                    + "23456\r\n--BOUND--\r\n");
+            Check.equal((long) expected.length, body.getLength(), "matches the encoded byte length");
+            Check.isTrue(Arrays.equals(expected, body.toByteArray()), "captures text, metadata and the file slice at extraction");
+            Check.isTrue(Arrays.equals(expected, body.toByteArray()), "a replay has identical boundaries and bytes");
+        } finally {
+            if (source.exists()) {
+                source.delete();
+            }
+        }
     }
 }

@@ -1,6 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
-import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -20,6 +20,8 @@ import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.js.dom.FormBindings;
+import org.duckdns.hjow.swingwebpanel.net.MultipartRequestBody;
+import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 
 /**
  * Installs <code>FormData</code> (XMLHttpRequest Standard, section 4) and the <code>multipart/form-data</code> encoder that
@@ -595,32 +597,38 @@ final class FormDataApi {
      * @return the encoded body / 인코딩한 본문
      */
     static byte[] multipart(List<Object[]> entries, String boundary) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            return multipartBody(entries, boundary).toByteArray();
+        } catch (IOException e) {
+            throw JsException.typeError("Could not read the FormData body");
+        }
+    }
+
+    /** Captures multipart headers and file ranges without reading files. / 파일을 읽지 않고 multipart 헤더와 파일 범위를 보관한다.
+     * @param entries current FormData entries / 현재 FormData 항목
+     * @param boundary multipart boundary / multipart 경계
+     * @return repeatable multipart request body / 다시 전송할 수 있는 multipart 본문 */
+    static RequestBody multipartBody(List<Object[]> entries, String boundary) {
+        MultipartRequestBody.Part[] parts = new MultipartRequestBody.Part[entries.size()];
         // 항목마다 경계 줄, 헤더, 빈 줄, 값, CRLF 순서로 쓴다.
         for (int i = 0; i < entries.size(); i++) {
             Object[] e = entries.get(i);
             StringBuilder head = new StringBuilder();
             head.append("--").append(boundary).append("\r\n");
             head.append("Content-Disposition: form-data; name=\"").append(escape(crlf((String) e[0]))).append('"');
-            byte[] value;
+            RequestBody value = null;
             if (e[1] instanceof BlobApi.FileObject) {
                 BlobApi.FileObject file = (BlobApi.FileObject) e[1];
                 head.append("; filename=\"").append(escape(file.name)).append("\"\r\n");
                 head.append("Content-Type: ").append(file.type.length() == 0 ? "application/octet-stream" : file.type).append("\r\n\r\n");
-                value = file.bytes();
+                value = file.requestBody();
             } else {
                 head.append("\r\n\r\n");
-                value = Encodings.utf8(crlf((String) e[1]));
+                head.append(crlf((String) e[1]));
             }
-            byte[] h = Encodings.utf8(head.toString());
-            out.write(h, 0, h.length);
-            out.write(value, 0, value.length);
-            out.write('\r');
-            out.write('\n');
+            parts[i] = new MultipartRequestBody.Part(Encodings.utf8(head.toString()), value);
         }
-        byte[] end = Encodings.utf8("--" + boundary + "--\r\n");
-        out.write(end, 0, end.length);
-        return out.toByteArray();
+        return new MultipartRequestBody(parts, Encodings.utf8("--" + boundary + "--\r\n"));
     }
 
     /**
