@@ -174,3 +174,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-c3-b DTLS-SRTP 협상과 키 추출
 
 미디어 전송으로 시작한 DTLS 피어는 `use_srtp`에서 AES-128-CM/HMAC-SHA1-80을 협상한다. 양쪽의 Finished 인증 뒤에만 RFC 5764 순서의 마스터 키·salt 60바이트를 내보낸다. 데이터 전용 DTLS 연결은 이 키 자료를 제공하지 않는다. Java 6u45에서 양쪽에서 내보낸 키와 독립 Python HMAC 참조를 대조했고, 필요한 SRTP 프로파일을 상대가 반환하지 않을 때 거부하는 사례를 포함해 11건이 통과했다. [DTLS-SRTP RFC 5764 §4](https://www.rfc-editor.org/rfc/rfc5764#section-4), [Exporter RFC 5705 §4](https://www.rfc-editor.org/rfc/rfc5705#section-4) (2026-12-12 조회)
+
+## P55-04-a1 RTP 패킷과 VP8 서술자
+
+`RtpPacket`은 버전 2 RTP의 순번·타임스탬프·SSRC와 CSRC·헤더 확장 경계를 읽고 끝 패딩을 제거한다. `Vp8RtpPayload`는 파티션 시작, PictureID, 시간 계층과 키 인덱스에서 압축 바이트를 분리한다. Java 6u45의 잘린 헤더·패딩, 7·15비트 PictureID 및 예약 비트 시험 4건이 통과했다. [RTP RFC 3550 §5.1](https://www.rfc-editor.org/rfc/rfc3550#section-5.1), [VP8 RTP RFC 7741 §4.2](https://www.rfc-editor.org/rfc/rfc7741#section-4.2) (2026-12-12 조회)
