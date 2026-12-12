@@ -1,0 +1,62 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Swing WebRTC data channel</title>
+<script>
+var peer = new RTCPeerConnection();
+var remaining = 200;
+var textSeen = false;
+var bytesSeen = false;
+function send(path, value) {
+    var request = new XMLHttpRequest();
+    request.open('POST', '/rtc-bus/' + path);
+    request.send(value);
+}
+peer.onconnectionstatechange = function() {
+    send('swing', peer.iceConnectionState + '/' + peer.connectionState);
+};
+peer.ondatachannel = function(event) {
+    var channel = event.channel;
+    channel.binaryType = 'arraybuffer';
+    send('swing', 'channel ' + channel.id + ' ' + channel.readyState);
+    channel.onmessage = function(received) {
+        if (typeof received.data === 'string' && received.data === '한글 Chromium') {
+            textSeen = true;
+            channel.send('Swing ' + received.data);
+        } else if (received.data instanceof ArrayBuffer) {
+            var bytes = new Uint8Array(received.data);
+            if (bytes.length === 3 && bytes[0] === 9 && bytes[1] === 0 && bytes[2] === 255) {
+                bytesSeen = true;
+                channel.send(new Uint8Array([bytes[2], bytes[1], bytes[0]]));
+            }
+        }
+    };
+    channel.onerror = function() { send('swing', 'channel error'); };
+    channel.onclose = function() {
+        if (textSeen && bytesSeen && peer.connectionState === 'connected') {
+            sessionStorage.setItem('rtc.data', 'exchanged-and-closed');
+            send('swing', 'text and binary verified; channel closed');
+        }
+    };
+};
+function waitForOffer() {
+    var request = new XMLHttpRequest();
+    request.open('GET', '/rtc-bus/offer');
+    request.onload = function() {
+        if (!request.responseText && remaining-- > 0) {
+            setTimeout(waitForOffer, 250);
+            return;
+        }
+        if (!request.responseText) {
+            send('swing', 'offer timeout');
+            return;
+        }
+        peer.setRemoteDescription({type: 'offer', sdp: request.responseText})
+            .then(function() { return peer.createAnswer(); })
+            .then(function(answer) { return peer.setLocalDescription(answer); })
+            .then(function() { send('answer', peer.localDescription.sdp); })
+            .catch(function(error) { send('swing', String(error)); });
+    };
+    request.send();
+}
+waitForOffer();
+</script>

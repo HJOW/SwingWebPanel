@@ -58,6 +58,16 @@ tools/uicheck/run.sh --out build/rtc --size 300x220 --serve --video-module \
 
 성공한 연결은 `[rtc] swing decoded 96x70`과 저장한 화면으로 확인합니다. 제안·응답은 도구를 끝내면 사라지는 루프백 메모리에만 둡니다.
 
+## 독립 Chromium과 WebRTC 데이터 채널 확인
+
+현재 버전으로 빌드한 브라우저 합본과 TLS 모듈을 실행 클래스패스에 둡니다. 다음 명령으로 Swing 피어를 열고 `[serve]`의 루프백 주소에 붙인 `rtc-data-native.html`을 별도 Chromium 브라우저로 엽니다.
+
+```sh
+tools/uicheck/run.sh --out build/rtc --size 300x220 --serve +  --url '{base}rtc-data-swing.html' --wait 55000 --expect-storage rtc.data exchanged-and-closed --dispose
+```
+
+한글과 바이너리를 왕복한 뒤 Chromium에서 채널을 닫습니다. 양쪽 로그에 채널 닫힘이 나타나고 `[expect-storage] ok`가 나오면 성공입니다.
+
 ## 데스크톱 앱과 PDF 인쇄 확인 (P31-11)
 
 - 데스크톱 브라우저 앱의 실제 창을 확인하려면 예제 이름 자리에 완전한 클래스 이름을 줍니다.

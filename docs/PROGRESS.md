@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d4-a Chromium과 WebRTC 데이터 채널 (2026-12-12) ===
+현재 작업 번호: P55-03-d4-a 완료.
+완료한 내용: 비디오 모듈 없이 Java 6u45 Swing과 독립 Chromium 159.0.0.0의 공개 WebRTC 피어에서 데이터 채널을 열고 닫았다.
+변경 파일: tools/uicheck의 데이터 채널 양쪽 페이지와 사용 문서, AGENTS.md 및 기능·진행 문서.
+검증 결과: SCTP 스트림 1을 실제 ICE·DTLS 경로로 협상했다. 한글 문자열과 3바이트 바이너리를 왕복한 뒤 Chromium의 채널 닫힘이 양쪽에 전달됐다. 양쪽 피어는 연결을 유지했고 uicheck 저장소 검사가 통과했다(build/p55-jre6/chrome-interop/swing-data-02.log).
+미해결 사항: 부분 신뢰·혼잡 제어, 독립 브라우저 유실 및 재정렬 검증, ICE 재시작·릴레이와 캡처·송신.
+다음 작업 번호: P55-03-d2-c3 및 P55-03-b4-b2.
+
 === P55-03-d3-c1 공개 RTCDataChannel과 문서 이벤트 (2026-12-12) ===
 현재 작업 번호: P55-03-d3-c1 및 P55-03-a 완료.
 완료한 내용: createDataChannel과 RTCDataChannelEvent를 노출하고 협상, 개설·메시지·버퍼 임계값·개별 닫힘을 문서 작업으로 연결했다.

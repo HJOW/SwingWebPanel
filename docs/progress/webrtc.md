@@ -1,6 +1,6 @@
 # WebRTC와 VP8 영상 지원 조사
 
-2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재 선택 비디오 모듈은 VP8 WebM을 재생한다. Java 피어 및 독립 Chromium이 보낸 보호 VP8을 공개 `RTCPeerConnection`으로 수신하고 Swing의 `video.srcObject`에 표시했다. 데스크톱의 `desktop-video` 빌드에 선택 모듈을 포함할 수 있다. ICE의 재시작·릴레이, 데이터 채널, 캡처 및 송신은 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
+2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재 선택 비디오 모듈은 VP8 WebM을 재생한다. Java 피어 및 독립 Chromium이 보낸 보호 VP8을 공개 `RTCPeerConnection`으로 수신하고 Swing의 `video.srcObject`에 표시했다. 데스크톱의 `desktop-video` 빌드에 선택 모듈을 포함할 수 있다. 신뢰 `RTCDataChannel`은 Java 및 Chromium에서 양방향 문자열·바이너리와 개별 닫힘을 확인했다. ICE 재시작·릴레이, 데이터 채널 부분 신뢰, 캡처 및 송신은 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
 
 ## 초기 조사
 
@@ -288,3 +288,5 @@ Chromium 159.0.0.0의 캔버스에서 VP8 전용 영상 제안을 보내고 Java
 RE-CONFIG 지원을 INIT과 인증 쿠키에 반영하고, 양쪽 스트림의 재설정 완료 후 개별 DCEP 채널을 닫는다. 실제 선택 DTLS 경로에서 4,096바이트 메시지를 먼저 전달한 뒤 채널을 닫고 같은 ID로 다시 열었다. 다른 채널은 열려 있었다. 버퍼 조회는 SCTP 최초 송신을 기다리는 응용 페이로드만 집계한다. Java 6 집중 시험 39건이 통과했다. [RFC 6525 §5](https://www.rfc-editor.org/rfc/rfc6525#section-5), [RFC 8831 §6.7](https://www.rfc-editor.org/rfc/rfc8831#section-6.7)
 
 문서의 `RTCPeerConnection.createDataChannel`은 신뢰 채널을 만든다. 두 Java 6 피어에서 `negotiationneeded` 후 실제 제안·응답을 교환하고 `RTCDataChannelEvent`와 `MessageEvent`의 브랜드 및 신뢰 상태를 검사했다. 한글 문자열, 슬라이스한 `Uint8Array`, `Blob` 및 `bufferedamountlow`를 확인했다. 문서에서 한 채널을 닫은 뒤 양쪽 피어는 계속 연결됐다. 공개 채널·시그널링과 영상 경로 회귀를 합한 시험 11건이 통과했다. 부분 신뢰 옵션과 브라우저 간 데이터 채널은 후속 항목이다. [WebRTC 권고안의 데이터 API](https://www.w3.org/TR/2025/REC-webrtc-20250313/#peer-to-peer-data-api)
+
+Chromium 159.0.0.0의 제안과 Java 6u45 Swing의 응답으로 스트림 1의 DCEP 채널을 열었다. Chromium이 보낸 한글 문자열과 3바이트 이진값을 Swing에서 확인해 변환한 응답을 돌려보냈다. Chromium이 응답을 모두 확인한 뒤 채널을 닫았고 피어 연결을 유지한 상태에서 양쪽 닫힘과 Swing의 저장소 상태를 검사했다. 비디오 모듈을 뺀 브라우저 클래스패스와 TLS 모듈로 실행했다. 로그는 `build/p55-jre6/chrome-interop/swing-data-02.log`에 있다. 독립 피어의 부분 신뢰 및 유실·재정렬은 P55-03-d4-b에서 추적한다.

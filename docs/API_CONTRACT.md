@@ -777,6 +777,12 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 
 `Origin`/`Access-Control-Request-*` 헤더를 실어야 하는 요청(CORS 요청, 사전 요청, 시작한 오리진이 있는 POST/PUT/DELETE)은 JRE 가 그 헤더를 버리므로 소켓 기반 연결(`net.SocketHttpsURLConnection`)로 보낸다. 이 연결도 같은 `configureSsl` 을 부르며 `setSSLSocketFactory`/`setHostnameVerifier` 를 따른다. 인증서 사슬은 JRE 의 기본 신뢰 저장소(또는 재정의가 정한 소켓 팩터리)로, 호스트 이름은 RFC 2818 규칙으로 확인하며 JVM 전역 호스트 이름 검증기는 쓰지 않는다. JVM 프록시가 적용되면 JRE 연결을 쓰고 그 헤더는 사라진다.
 
+## 8.1 문서 WebRTC (P55)
+
+- 선택 TLS 모듈이 있을 때 문서에서 `RTCPeerConnection`을 열고 상대의 SDP를 교환할 수 있다. 호스트 UDP 후보로 검증한 ICE·DTLS 경로에 신뢰 `RTCDataChannel`을 연다. 두 Java 피어와 독립 Chromium에서 문자열·바이너리 왕복을 검증했다.
+- `createDataChannel(label, options)`는 `connecting` 상태를 반환한다. `open`이나 피어의 `datachannel` 이벤트에서 열린 채널을 확인한 뒤 `send()`에 문자열·Blob·BufferSource를 전달한다. 이진 수신 형식의 기본값은 `blob`이며 `arraybuffer`로 설정할 수 있다. `bufferedAmount`는 최초 송신을 기다리는 응용 바이트다. 채널을 닫으면 해당 스트림만 재설정한다.
+- 비디오를 활성화한 Swing 컴포넌트는 VP8 수신 트랙을 `video.srcObject`에 표시할 수 있다. Chromium 및 Java 송신자로 시험했다. 현재는 하나의 영상 또는 데이터 경로를 선택하며, 복수 섹션의 BUNDLE, ICE 재시작·릴레이, 부분 신뢰, 캡처·송신은 후속 작업이다. [WebRTC 검증 범위](progress/webrtc.md)
+
 ## 9. 타임아웃/제한 기본값 (P04-03 에서 상수로 확정)
 
 | 상수 | 기본값 | 초과 시 |

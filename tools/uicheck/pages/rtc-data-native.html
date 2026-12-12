@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Chromium WebRTC data channel</title>
+<script>
+const peer = new RTCPeerConnection({iceServers: []});
+const channel = peer.createDataChannel('loopback', {protocol: 'test'});
+let textSeen = false;
+let bytesSeen = false;
+channel.binaryType = 'arraybuffer';
+function send(path, value) {
+    return fetch('/rtc-bus/' + path, {method: 'POST', body: value, cache: 'no-store'});
+}
+peer.onconnectionstatechange = () => send('native', peer.iceConnectionState + '/' + peer.connectionState);
+channel.onopen = () => {
+    send('native', 'channel ' + channel.id + ' open');
+    channel.send('한글 Chromium');
+    channel.send(new Uint8Array([9, 0, 255]));
+};
+channel.onmessage = event => {
+    if (event.data === 'Swing 한글 Chromium') {
+        textSeen = true;
+    } else if (event.data instanceof ArrayBuffer) {
+        const bytes = new Uint8Array(event.data);
+        bytesSeen = bytes.length === 3 && bytes[0] === 255 && bytes[1] === 0 && bytes[2] === 9;
+    }
+    if (textSeen && bytesSeen && channel.readyState === 'open') {
+        send('native', 'text and binary echoes verified');
+        channel.close();
+    }
+};
+channel.onerror = () => send('native', 'channel error');
+channel.onclose = () => {
+    if (textSeen && bytesSeen && peer.connectionState === 'connected') {
+        send('native', 'channel closed with peer connected');
+    }
+};
+async function connect() {
+    const version = navigator.userAgent.match(/Chrom(?:e|ium)\/([\d.]+)/);
+    if (version) await send('native', 'Chromium ' + version[1]);
+    await peer.setLocalDescription(await peer.createOffer());
+    if (peer.iceGatheringState !== 'complete') {
+        await new Promise(resolve => {
+            peer.onicegatheringstatechange = () => {
+                if (peer.iceGatheringState === 'complete') resolve();
+            };
+        });
+    }
+    await send('offer', peer.localDescription.sdp);
+    let answer = '';
+    // Swing에서 응답 SDP를 게시할 때까지 루프백 중계 경로를 확인한다.
+    for (let attempt = 0; !answer && attempt < 80; attempt++) {
+        answer = await (await fetch('/rtc-bus/answer', {cache: 'no-store'})).text();
+        if (!answer) await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    if (answer) await peer.setRemoteDescription({type: 'answer', sdp: answer});
+    else await send('native', 'answer timeout');
+}
+connect().catch(error => send('native', String(error)));
+</script>
