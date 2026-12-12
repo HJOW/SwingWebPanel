@@ -464,8 +464,7 @@ final class FrameNavigator {
                     org.duckdns.hjow.swingwebpanel.dom.Document doc = caller.getDocument();
                     String from = sourceUrl(session, source, submission.getUrl());
                     boolean post = FormSubmission.POST.equals(submission.getMethod());
-                    byte[] body = submission.getBody();
-                    PostData data = post ? new PostData(submission.getContentType(), body == null ? new byte[0] : body, from) : null;
+                    PostData data = post ? PostData.outgoing(submission, from) : null;
                     OpenRequest request = new OpenRequest(OpenRequest.LINK, submission.getUrl().trim(), submission.getTarget(), "", from, caller,
                             doc == null ? null : doc.getOriginUrl(), doc == null ? null : doc.getBaseUri(), data, "")
                                     .withActivation(session.consumeUserActivation());

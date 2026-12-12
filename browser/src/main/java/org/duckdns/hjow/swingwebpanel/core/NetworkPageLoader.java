@@ -311,12 +311,17 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         if (post == null) {
             return;
         }
-        byte[] body = post.getBody();
-        // 본문이 없는 이력 항목이 요청으로 전달되어도 GET으로 바꾸지 않는다.
-        if (body == null) {
-            throw new IOException("The form body is unavailable");
+        req.setMethod("POST");
+        if (post.getStreamingBody() != null) {
+            req.setStreamingBody(post.getStreamingBody(), post.getContentType());
+        } else {
+            byte[] body = post.getBody();
+            // 본문이 없는 이력 항목이 요청으로 전달되어도 GET으로 바꾸지 않는다.
+            if (body == null) {
+                throw new IOException("The form body is unavailable");
+            }
+            req.setBody(body, post.getContentType());
         }
-        req.setMethod("POST").setBody(body, post.getContentType());
         if (post.getReferrer() != null) {
             req.setReferrer(post.getReferrer());
         }

@@ -1,11 +1,18 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.io.DataInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.html.FileEntry;
@@ -15,6 +22,7 @@ import org.duckdns.hjow.swingwebpanel.dom.html.HtmlFormElement;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
+import org.duckdns.hjow.swingwebpanel.testing.TestSsl;
 
 /**
  * The navigation that a form submission asks for, through the real component and real HTTP (plan items P11-06, P19-07, P19-01, P19-02, the
@@ -463,6 +471,135 @@ public class FormNavigationIntegrationTest {
         TestHttpServer.Request sent = server.last("/order");
         Check.equal("POST", sent.method, "initial request method");
         return sent;
+    }
+
+    /** Streams multiple disk-backed files that do not fit in the test JVM heap. / 시험 JVM 힙에 들어가지 않는 여러 디스크 파일을 스트리밍한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStreamsSelectedFilesBeyondHeap() throws Exception {
+        verifyStreamingUpload(false, 48 * 1024 * 1024);
+    }
+
+    /** Checks that the HTTPS transport can send and replay a streamed multipart body. / HTTPS 전송이 multipart 본문을 스트리밍하고 다시 보낼 수 있는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStreamsSelectedFilesOverHttps() throws Exception {
+        verifyStreamingUpload(true, 5 * 1024 * 1024);
+    }
+
+    /** Verifies the exact multipart data received by a 307 hop and its target. / 307 구간과 대상에서 받은 multipart 바이트를 확인한다.
+     * @param https whether to use HTTPS / HTTPS를 쓸지 여부
+     * @param largest byte size of the largest file / 가장 큰 파일의 바이트 수
+     * @throws Exception if either upload fails / 어느 업로드든 실패하면 발생 */
+    private void verifyStreamingUpload(boolean https, int largest) throws Exception {
+        if (https) {
+            server.stop();
+            server = new TestHttpServer(TestSsl.serverContext());
+            server.start();
+        }
+        final SSLContext context = https ? TestSsl.clientContext() : null;
+        SwingWebPanel p = new SwingWebPanel() {
+            /** Installs the loopback certificate trust. / 루프백 인증서 신뢰를 설치한다.
+             * @param connection TLS connection / TLS 연결 */
+            protected void configureSsl(HttpsURLConnection connection) {
+                connection.setSSLSocketFactory(context.getSocketFactory());
+            }
+        };
+        panels.add(p);
+        server.routeFixed("/stream-form", TestHttpServer.Response.html("<form action='/redirect-upload' method=post enctype='multipart/form-data'>"
+                + "<input id=file type=file name=file multiple></form>"));
+        server.routeFixed("/redirect-upload", TestHttpServer.Response.redirect(307, "/received"));
+        server.routeFixed("/received", TestHttpServer.Response.html("<p>uploaded</p>"));
+        final List<FileEntry> files = Arrays.asList(zeroFile(largest), zeroFile(2 * 1024 * 1024));
+        final AtomicInteger checked = new AtomicInteger();
+        server.setUploadHandler(new TestHttpServer.UploadHandler() {
+            /** Checks the bytes and order without buffering the request. / 요청 전체를 버퍼에 올리지 않고 파일 순서와 바이트를 확인한다.
+             * @param head method and headers / 메서드와 헤더
+             * @param input request body stream / 요청 본문 스트림
+             * @param length declared Content-Length / 선언한 Content-Length
+             * @throws IOException on invalid or incomplete data / 데이터가 틀렸거나 불완전하면 발생 */
+            public void receive(TestHttpServer.Request head, InputStream input, long length) throws IOException {
+                String type = head.header("Content-Type");
+                Check.equal("POST", head.method, "streamed method");
+                Check.contains(type, "multipart/form-data; boundary=", "streamed content type");
+                String boundary = type.substring(type.indexOf("boundary=") + "boundary=".length());
+                DataInputStream data = new DataInputStream(input);
+                byte[] buffer = new byte[8192];
+                long consumed = 0;
+                // 첫 파일부터 차례로 헤더와 바이트를 검사한다.
+                for (FileEntry file : files) {
+                    consumed += expectWireText(data, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
+                            + file.getName() + "\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+                    long left = file.getSize();
+                    // 서버도 고정 크기 버퍼로 읽어 파일 전체를 보관하지 않는다.
+                    while (left > 0) {
+                        int chunk = (int) Math.min(buffer.length, left);
+                        data.readFully(buffer, 0, chunk);
+                        // 원본 파일을 채운 0 바이트가 끝까지 유지되어야 한다.
+                        for (int i = 0; i < chunk; i++) {
+                            if (buffer[i] != 0) {
+                                throw new IOException("Unexpected file byte");
+                            }
+                        }
+                        left -= chunk;
+                    }
+                    consumed += file.getSize() + expectWireText(data, "\r\n");
+                }
+                consumed += expectWireText(data, "--" + boundary + "--\r\n");
+                Check.equal(length, consumed, "complete body length");
+                checked.incrementAndGet();
+            }
+        });
+        p.setPage(server.url("/stream-form"));
+        await(p, server.url("/stream-form"), "type=file");
+        final BrowserSession session = sessionOf(p);
+        Check.isTrue(session.submitDocumentTask(new Runnable() {
+            /** Submits the disk-backed selections through the normal form host. / 보통 폼 호스트 경로로 디스크 선택 목록을 전송한다. */
+            public void run() {
+                HtmlPageDocument doc = (HtmlPageDocument) session.getSnapshot().getDocument();
+                HtmlInputElement file = (HtmlInputElement) doc.getDocument().getElementById("file");
+                file.setSelectedFiles(files);
+                file.getForm().submit();
+            }
+        }), "streamed submission was queued");
+        await(p, server.url("/received"), "uploaded");
+        Check.equal(2, checked.get(), "both redirect hops received identical multipart data");
+    }
+
+    /** Captures a generated file using a fixed-size buffer. / 일정 크기 버퍼로 생성한 파일을 확보한다.
+     * @param size number of zero bytes / 0 바이트의 개수
+     * @return captured file / 확보한 파일
+     * @throws IOException if the fixture cannot be created or captured / 시험 파일을 만들거나 확보할 수 없으면 발생 */
+    private static FileEntry zeroFile(int size) throws IOException {
+        File source = File.createTempFile("swingwebpanel-streamed-", ".bin");
+        try {
+            FileOutputStream out = new FileOutputStream(source);
+            try {
+                byte[] zeros = new byte[8192];
+                // 필요한 길이까지 파일을 작은 블록으로 채운다.
+                for (int left = size; left > 0; left -= zeros.length) {
+                    out.write(zeros, 0, Math.min(left, zeros.length));
+                }
+            } finally {
+                out.close();
+            }
+            FileEntry entry = FileEntry.capture(source, size);
+            Check.notNull(entry, "selection was captured");
+            return entry;
+        } finally {
+            source.delete();
+        }
+    }
+
+    /** Checks only the next header or boundary bytes. / 다음 헤더나 경계 바이트만 확인한다.
+     * @param input upload stream / 업로드 스트림
+     * @param text expected text / 기대하는 문자열
+     * @return consumed byte count / 읽은 바이트 수
+     * @throws IOException if the request ends early / 요청이 중간에 끝나면 발생 */
+    private static int expectWireText(DataInputStream input, String text) throws IOException {
+        byte[] expected = text.getBytes("ISO-8859-1");
+        byte[] actual = new byte[expected.length];
+        input.readFully(actual);
+        Check.isTrue(Arrays.equals(expected, actual), "wire part header and boundary");
+        return actual.length;
     }
 
     /**

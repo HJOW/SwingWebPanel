@@ -35,6 +35,25 @@ import javax.net.ssl.SSLContext;
  * 사용: <code>TestHttpServer s = new TestHttpServer(); s.route("/a", handler); s.start(); ... s.url("/a") ... s.stop();</code>
  */
 public class TestHttpServer {
+    /** Optional consumer for Content-Length request bodies that should not be kept in the test heap. / 시험 힙에 보관하지 않을 Content-Length 요청 본문을 읽는 선택적 소비자. */
+    public interface UploadHandler {
+        /** Consumes exactly the request body. / 요청 본문을 선언한 길이만큼 읽는다.
+         * @param head the request line and headers / 요청 줄과 헤더
+         * @param input the stream positioned at the start of the body / 본문의 시작에 놓인 스트림
+         * @param length declared byte count / 선언한 바이트 수
+         * @throws IOException if reading fails / 읽기에 실패하면 발생 */
+        void receive(Request head, InputStream input, long length) throws IOException;
+    }
+
+    /** A receiver that can read large request bodies in bounded buffers. / 큰 요청 본문을 일정한 버퍼로 읽을 수 있는 수신기. */
+    private volatile UploadHandler uploadHandler;
+
+    /** Sets the streaming receiver used by this fixture. / 이 시험 서버에 스트리밍 수신기를 지정한다.
+     * @param handler receiver or null for buffered requests / 수신기. 요청을 버퍼에 담으려면 null */
+    public void setUploadHandler(UploadHandler handler) {
+        uploadHandler = handler;
+    }
+
 
     /**
      * Produces the response for a request.
@@ -1053,6 +1072,12 @@ public class TestHttpServer {
         if (te != null && te.toLowerCase().indexOf("chunked") >= 0) {
             body = readChunkedBody(in);
         } else if (cl != null) {
+            UploadHandler receiver = uploadHandler;
+            if (receiver != null) {
+                Request head = new Request(parts[0], parts[1], parts[2], headers, body);
+                receiver.receive(head, in, Long.parseLong(cl.trim()));
+                return head;
+            }
             int len = Integer.parseInt(cl.trim());
             body = new byte[len];
             int off = 0;

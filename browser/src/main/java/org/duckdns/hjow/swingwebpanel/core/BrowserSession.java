@@ -2251,8 +2251,7 @@ public final class BrowserSession implements FormSubmitSink {
         String target = canonical(url);
         PostData data = null;
         if (post) {
-            byte[] body = submission.getBody();
-            data = new PostData(submission.getContentType(), body == null ? new byte[0] : body, current.getUrl());
+            data = PostData.outgoing(submission, current.getUrl());
         }
         synchronized (lock) {
             if (disposed) {

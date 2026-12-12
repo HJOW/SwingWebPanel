@@ -101,7 +101,13 @@ final class FileSnapshot {
      * @return an independent reader / 독립적인 읽기 스트림
      * @throws IOException if the copy cannot be opened / 복사본을 열 수 없으면 발생 */
     InputStream open() throws IOException {
-        return new SnapshotReader(this);
+        try {
+            return new SnapshotReader(this);
+        } catch (IOException e) {
+            throw new IOException("The selected file snapshot could not be opened");
+        } catch (SecurityException e) {
+            throw new IOException("The selected file snapshot could not be opened");
+        }
     }
 
     /** Keeps the snapshot reachable while bytes are being read. / 바이트를 읽는 중에 스냅샷 참조를 유지한다. */

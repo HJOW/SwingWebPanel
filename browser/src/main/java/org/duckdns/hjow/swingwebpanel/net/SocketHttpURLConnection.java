@@ -177,6 +177,13 @@ final class SocketHttpURLConnection extends HttpURLConnection {
         return ready().outputStream();
     }
 
+    /** Sends a known-length body directly through the socket. / 길이를 아는 본문을 소켓으로 직접 보낸다.
+     * @param body the source / 본문 원본
+     * @param token cancellation token / 취소 토큰 */
+    void setStreamingBody(RequestBody body, CancelToken token) {
+        ready().setStreamingBody(body, token);
+    }
+
     /**
      * Sends the request if that did not happen and returns the body of a successful response.
      * <p>

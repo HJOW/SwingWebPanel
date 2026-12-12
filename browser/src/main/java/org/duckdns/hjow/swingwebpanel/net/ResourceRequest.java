@@ -73,6 +73,9 @@ public final class ResourceRequest {
      * 요청 본문 또는 null.
      */
     private byte[] body;
+
+    /** A streaming request body when bytes are supplied on demand. / 바이트를 필요할 때 제공하는 스트리밍 요청 본문. */
+    private RequestBody streamingBody;
     /**
      * Content-Type of the body.
      * <p>
@@ -241,6 +244,7 @@ public final class ResourceRequest {
         ResourceRequest c = new ResourceRequest(url);
         c.method = method;
         c.body = body;
+        c.streamingBody = streamingBody;
         c.bodyContentType = bodyContentType;
         c.userAgent = userAgent;
         c.extraHeaders = extraHeaders == null ? null : extraHeaders.copy();
@@ -349,11 +353,11 @@ public final class ResourceRequest {
     }
 
     /**
-     * Returns the body or null.
+     * Returns the buffered body; the streaming source is accessed separately.
      * <p>
-     * 본문을 돌려준다. 없으면 null.
+     * 버퍼에 보관한 본문을 돌려준다. 스트리밍 원본은 별도로 조회한다.
      *
-     * @return body / 본문
+     * @return buffered bytes or null / 버퍼에 보관한 바이트 또는 null
      */
     public byte[] getBody() {
         return body;
@@ -381,8 +385,26 @@ public final class ResourceRequest {
      */
     public ResourceRequest setBody(byte[] data, String contentType) {
         this.body = data;
+        this.streamingBody = null;
         this.bodyContentType = contentType;
         return this;
+    }
+
+    /** Sets a repeatable request body without allocating an array. / 배열을 할당하지 않고 반복 가능한 요청 본문을 설정한다.
+     * @param data request body or null / 요청 본문 또는 null
+     * @param contentType media type / 미디어 타입
+     * @return this request / 이 요청 */
+    public ResourceRequest setStreamingBody(RequestBody data, String contentType) {
+        this.body = null;
+        this.streamingBody = data;
+        this.bodyContentType = contentType;
+        return this;
+    }
+
+    /** Returns a source for a streaming upload. / 스트리밍 업로드 원본을 반환한다.
+     * @return request body source or null / 요청 본문 원본 또는 null */
+    RequestBody getStreamingBody() {
+        return streamingBody;
     }
 
     /**

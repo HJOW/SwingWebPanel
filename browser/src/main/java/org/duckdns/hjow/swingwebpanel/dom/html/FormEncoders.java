@@ -1,11 +1,14 @@
 package org.duckdns.hjow.swingwebpanel.dom.html;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.CharsetEncoder;
 import java.util.List;
 import java.util.Random;
 import org.duckdns.hjow.swingwebpanel.html.EncodingLabels;
+import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 
 /**
  * The three encodings of an entry list (HTML Standard 4.10.22.6 to 4.10.22.9 and the URL Standard's <code>application/x-www-form-urlencoded</code>
@@ -26,6 +29,9 @@ final class FormEncoders {
 
     /** The source of boundary characters. / 경계 문자의 출처. */
     private static final Random RANDOM = new Random();
+
+    /** Line ending between multipart parts. / multipart 부분 사이의 줄 끝. */
+    private static final byte[] CRLF = {'\r', '\n'};
 
     /** Hexadecimal digits (upper case). / 16진수 문자(대문자). */
     private static final char[] HEX = "0123456789ABCDEF".toCharArray();
@@ -218,38 +224,98 @@ final class FormEncoders {
      * @param boundary the boundary / 경계
      * @return the body / 본문
      */
-    static byte[] multipart(List<FormEntry> entries, Charset charset, String boundary) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] crlf = new byte[] {'\r', '\n'};
+    static RequestBody multipart(List<FormEntry> entries, Charset charset, String boundary) {
+        Part[] parts = new Part[entries.size()];
         // 항목마다 경계 줄, 헤더, 빈 줄, 값, CRLF 순서로 쓴다.
         for (int i = 0; i < entries.size(); i++) {
             FormEntry e = entries.get(i);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
             write(out, ("--" + boundary + "\r\n").getBytes(asciiCharset()));
             write(out, "Content-Disposition: form-data; name=\"".getBytes(asciiCharset()));
             write(out, escape(encode(HtmlText.toCrlf(e.getName()), charset)));
             out.write('"');
-            if (e.isFile()) {
-                FileEntry f = e.getFile();
+            FileEntry f = e.getFile();
+            if (f != null) {
                 write(out, "; filename=\"".getBytes(asciiCharset()));
                 write(out, escape(encode(f.getName(), charset)));
                 out.write('"');
-                write(out, crlf);
+                write(out, CRLF);
                 String type = f.getType().length() == 0 ? "application/octet-stream" : f.getType();
                 write(out, ("Content-Type: " + type + "\r\n\r\n").getBytes(asciiCharset()));
-                try {
-                    f.writeTo(out);
-                } catch (java.io.IOException ex) {
-                    throw new IllegalStateException("Could not read the selected file", ex);
-                }
             } else {
-                write(out, crlf);
-                write(out, crlf);
+                write(out, CRLF);
+                write(out, CRLF);
                 write(out, encode(HtmlText.toCrlf(e.getValue()), charset));
             }
-            write(out, crlf);
+            parts[i] = new Part(out.toByteArray(), f);
         }
-        write(out, ("--" + boundary + "--\r\n").getBytes(asciiCharset()));
-        return out.toByteArray();
+        return new MultipartBody(parts, ("--" + boundary + "--\r\n").getBytes(asciiCharset()));
+    }
+
+    /** Holds an encoded header or text value with the optional file that follows it. / 인코딩한 헤더 또는 텍스트 값과 뒤따르는 선택적 파일을 담는다. */
+    private static final class Part {
+        /** Encoded part prefix and text content. / 인코딩한 부분의 시작과 텍스트 내용. */
+        final byte[] prefix;
+        /** File payload or null for text. / 파일 데이터. 텍스트이면 null. */
+        final FileEntry file;
+
+        /** Creates a replayable part. / 다시 전송할 수 있는 부분을 만든다.
+         * @param prefix pre-encoded bytes / 인코딩한 바이트
+         * @param file optional file payload / 선택적 파일 데이터 */
+        Part(byte[] prefix, FileEntry file) {
+            this.prefix = prefix;
+            this.file = file;
+        }
+    }
+
+    /** A multipart body whose file payloads are streamed on demand. / 파일 데이터만 필요할 때 스트리밍하는 multipart 본문. */
+    private static final class MultipartBody extends RequestBody {
+        /** The parts in submission order. / 제출 순서의 부분. */
+        private final Part[] parts;
+        /** The closing boundary. / 닫는 경계. */
+        private final byte[] end;
+        /** Total length including boundaries and headers. / 경계와 헤더를 포함한 전체 길이. */
+        private final long length;
+
+        /** Determines the transfer length without reading any file data. / 파일 내용을 읽지 않고 전송 길이를 정한다.
+         * @param parts encoded part headers and payload references / 인코딩한 부분 헤더와 데이터 참조
+         * @param end closing boundary / 닫는 경계 */
+        MultipartBody(Part[] parts, byte[] end) {
+            this.parts = parts;
+            this.end = end;
+            long total = end.length;
+            // 경계와 헤더의 크기도 포함해 Content-Length를 계산한다.
+            for (Part part : parts) {
+                long fileBytes = part.file == null ? 0 : part.file.getSize();
+                long framing = (long) part.prefix.length + CRLF.length;
+                if (fileBytes > Long.MAX_VALUE - total - framing) {
+                    throw new IllegalArgumentException("Multipart request is too large");
+                }
+                total += framing + fileBytes;
+            }
+            this.length = total;
+        }
+
+        /** Returns the length of all encoded data. / 인코딩한 데이터 전체 길이를 반환한다.
+         * @return total byte count / 전체 바이트 수 */
+        public long getLength() {
+            return length;
+        }
+
+        /** Writes all parts in order into the connection. / 각 부분을 순서대로 연결에 쓴다.
+         * @param output caller-owned stream / 호출자가 소유한 스트림
+         * @throws IOException if streaming fails / 스트리밍 실패 시 발생 */
+        public void writeTo(OutputStream output) throws IOException {
+            // 파일은 헤더 뒤에 별도 배열 할당 없이 전송한다.
+            for (Part part : parts) {
+                output.write(part.prefix);
+                if (part.file != null) {
+                    part.file.writeTo(output);
+                }
+                output.write(CRLF);
+            }
+            output.write(end);
+        }
     }
 
     /**

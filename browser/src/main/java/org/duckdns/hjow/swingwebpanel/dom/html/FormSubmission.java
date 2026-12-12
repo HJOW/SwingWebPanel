@@ -1,8 +1,10 @@
 package org.duckdns.hjow.swingwebpanel.dom.html;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 
 /**
  * The result of a form submission: what the host must request. For <code>GET</code> the entry list is already merged into the query of
@@ -35,6 +37,9 @@ public final class FormSubmission {
     /** The body bytes, null without a body. / 본문 바이트. 본문이 없으면 null. */
     private final byte[] body;
 
+    /** The multipart body to stream, or null. / 스트리밍할 multipart 본문 또는 null. */
+    private final RequestBody streamingBody;
+
     /** The browsing context name (the target), empty if none. / 브라우징 컨텍스트 이름(target). 없으면 빈 문자열. */
     private final String target;
 
@@ -54,17 +59,19 @@ public final class FormSubmission {
      * @param url            the final URL / 최종 URL
      * @param contentType    the content type of the body or null / 본문의 콘텐츠 타입 또는 null
      * @param body           the body or null / 본문 또는 null
+     * @param streamingBody  the body source or null / 본문 스트림의 원본 또는 null
      * @param target         the target / target
      * @param encoding       the encoding name / 인코딩 이름
      * @param entries        the entries / 항목
      */
-    FormSubmission(String method, String originalMethod, String url, String contentType, byte[] body, String target, String encoding,
+    FormSubmission(String method, String originalMethod, String url, String contentType, byte[] body, RequestBody streamingBody, String target, String encoding,
             List<FormEntry> entries) {
         this.method = method;
         this.originalMethod = originalMethod;
         this.url = url;
         this.contentType = contentType;
         this.body = body == null ? null : body.clone();
+        this.streamingBody = streamingBody;
         this.target = target == null ? "" : target;
         this.encoding = encoding;
         this.entries = Collections.unmodifiableList(new ArrayList<FormEntry>(entries));
@@ -122,7 +129,20 @@ public final class FormSubmission {
      * @return the body, null for GET / 본문. GET 이면 null
      */
     public byte[] getBody() {
+        if (streamingBody != null) {
+            try {
+                return streamingBody.toByteArray();
+            } catch (IOException e) {
+                throw new IllegalStateException("Could not read the form body", e);
+            }
+        }
         return body == null ? null : body.clone();
+    }
+
+    /** Returns a multipart body that can be sent without materializing it. / 배열로 만들지 않고 전송할 수 있는 multipart 본문을 반환한다.
+     * @return streaming body or null / 스트리밍 본문 또는 null */
+    public RequestBody getStreamingBody() {
+        return streamingBody;
     }
 
     /**

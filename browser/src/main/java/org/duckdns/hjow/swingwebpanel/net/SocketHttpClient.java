@@ -155,6 +155,11 @@ final class SocketHttpClient {
      */
     private ByteArrayOutputStream body;
 
+    /** Body copied from a replayable source instead of the output buffer. / 출력 버퍼 대신 다시 열 수 있는 원본에서 복사하는 본문. */
+    private RequestBody streamingBody;
+    /** Cancellation token for the streaming body. / 스트리밍 본문의 취소 토큰. */
+    private CancelToken uploadToken;
+
     /**
      * True once the response head was read.
      * <p>
@@ -457,6 +462,14 @@ final class SocketHttpClient {
         throw new SSLPeerUnverifiedException("certificate does not match the host name " + host);
     }
 
+    /** Sets the streaming upload source before a request is sent. / 요청을 보내기 전에 스트리밍 업로드 원본을 정한다.
+     * @param source known-length request body / 길이를 아는 요청 본문
+     * @param token cancellation token / 취소 토큰 */
+    void setStreamingBody(RequestBody source, CancelToken token) {
+        streamingBody = source;
+        uploadToken = token;
+    }
+
     /**
      * Sends the request and reads the final response head; HTTP 103 heads are reported to the optional observer. Does nothing
      * after the first call.
@@ -492,7 +505,9 @@ final class SocketHttpClient {
      */
     private void send() throws IOException {
         byte[] payload = body == null ? new byte[0] : body.toByteArray();
-        boolean needsLength = payload.length > 0 || "POST".equals(method) || "PUT".equals(method) || "PATCH".equals(method);
+        long contentLength = streamingBody == null ? payload.length : streamingBody.getLength();
+        boolean needsLength = streamingBody != null || contentLength > 0 || "POST".equals(method) || "PUT".equals(method)
+                || "PATCH".equals(method);
         String path = url.getFile();
         if (path == null || path.length() == 0) {
             path = "/";
@@ -513,12 +528,14 @@ final class SocketHttpClient {
             head.append(h[0]).append(": ").append(h[1] == null ? "" : h[1]).append("\r\n");
         }
         if (needsLength) {
-            head.append("Content-Length: ").append(payload.length).append("\r\n");
+            head.append("Content-Length: ").append(contentLength).append("\r\n");
         }
         head.append("Connection: close\r\n\r\n");
         OutputStream out = socket.getOutputStream();
         out.write(head.toString().getBytes("ISO-8859-1"));
-        if (payload.length > 0) {
+        if (streamingBody != null) {
+            streamingBody.transfer(out, uploadToken);
+        } else if (payload.length > 0) {
             out.write(payload);
         }
         out.flush();

@@ -1,5 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.io.IOException;
+import org.duckdns.hjow.swingwebpanel.dom.html.FormSubmission;
+import org.duckdns.hjow.swingwebpanel.net.RequestBody;
+
 /**
  * Form submission data for an outgoing POST or an already loaded page. The outgoing request carries the entire body.
  * The page's history copy drops bodies larger than {@link #MAX_RETAINED_BYTES}. Instances are immutable.
@@ -32,6 +36,9 @@ public final class PostData {
      */
     private final byte[] body;
 
+    /** Repeatable source for an outgoing multipart request, or null. / 전송할 multipart 요청을 반복해 쓸 수 있는 원본 또는 null. */
+    private final RequestBody streamingBody;
+
     /**
      * The address of the page that contained the form (sent as the referrer), or null.
      * <p>
@@ -50,26 +57,61 @@ public final class PostData {
      * @throws IllegalArgumentException if the body is null / 본문이 null 이면
      */
     public PostData(String contentType, byte[] body, String referrer) {
-        if (body == null) {
-            throw new IllegalArgumentException("body must not be null");
-        }
+        this(contentType, copyBody(body), null, referrer);
+    }
+
+    /** Creates a submission from already owned bytes or a streaming source. / 이미 소유한 바이트나 스트리밍 원본으로 제출 데이터를 만든다.
+     * @param contentType MIME type / MIME 타입
+     * @param body owned bytes or null / 소유한 바이트 또는 null
+     * @param streamingBody repeatable body source or null / 반복 가능한 본문 원본 또는 null
+     * @param referrer source page URL / 폼이 있던 페이지 주소 */
+    private PostData(String contentType, byte[] body, RequestBody streamingBody, String referrer) {
         this.contentType = contentType == null ? "application/x-www-form-urlencoded" : contentType;
-        this.body = body.clone();
+        this.body = body;
+        this.streamingBody = streamingBody;
         this.referrer = referrer;
     }
 
-    /** Copies only the metadata of a submission to keep with the page. / 페이지와 함께 보관할 제출 메타데이터만 복사한다.
-     * @param original the outgoing submission / 전송용 제출 데이터 */
-    private PostData(PostData original) {
-        this.contentType = original.contentType;
-        this.body = null;
-        this.referrer = original.referrer;
+    /** Copies a constructor caller's request bytes. / 생성자 호출자의 요청 바이트를 복사한다.
+     * @param body bytes supplied by the caller / 호출자가 전달한 바이트
+     * @return a private copy / 비공개 복사본 */
+    private static byte[] copyBody(byte[] body) {
+        if (body == null) {
+            throw new IllegalArgumentException("body must not be null");
+        }
+        return body.clone();
+    }
+
+    /** Captures the form body for the first request without materializing a multipart upload. / multipart 업로드를 배열로 만들지 않고 첫 요청의 본문을 확보한다.
+     * @param submission the form submission / 폼 제출 정보
+     * @param referrer source page URL / 폼이 있던 페이지 주소
+     * @return outgoing submission data / 전송할 제출 정보 */
+    static PostData outgoing(FormSubmission submission, String referrer) {
+        RequestBody stream = submission.getStreamingBody();
+        if (stream != null) {
+            return new PostData(submission.getContentType(), null, stream, referrer);
+        }
+        byte[] bytes = submission.getBody();
+        return new PostData(submission.getContentType(), bytes == null ? new byte[0] : bytes, null, referrer);
     }
 
     /** Returns the representation a displayed page may keep. / 표시한 페이지가 보관할 제출 정보를 반환한다.
      * @return submission data without an oversized body / 보관 한도를 적용한 제출 정보 */
     PostData forHistory() {
-        return body != null && body.length > MAX_RETAINED_BYTES ? new PostData(this) : this;
+        if (streamingBody == null && (body == null || isResendable())) {
+            return this;
+        }
+        byte[] retained = null;
+        // 스트리밍 원본은 이력에 남기지 않으며 작은 본문만 배열로 복사한다.
+        if (isResendable()) {
+            try {
+                retained = streamingBody.toByteArray();
+            } catch (IOException e) {
+                // 이미 받은 응답은 보존하고 재전송만 사용할 수 없게 한다.
+                return new PostData(contentType, null, null, referrer);
+            }
+        }
+        return new PostData(contentType, retained, null, referrer);
     }
 
     /**
@@ -91,7 +133,20 @@ public final class PostData {
      * @return the body, or null if it was too large to keep / 본문. 보관하기에 너무 컸으면 null
      */
     public byte[] getBody() {
+        if (streamingBody != null) {
+            try {
+                return streamingBody.toByteArray();
+            } catch (IOException e) {
+                throw new IllegalStateException("Could not read the form body", e);
+            }
+        }
         return body == null ? null : body.clone();
+    }
+
+    /** Returns the body source while building the outgoing request. / 전송 요청을 구성할 때 본문 원본을 반환한다.
+     * @return streaming body or null / 스트리밍 본문 또는 null */
+    RequestBody getStreamingBody() {
+        return streamingBody;
     }
 
     /**
@@ -102,6 +157,9 @@ public final class PostData {
      * @return true if the body was kept / 본문을 보관했으면 true
      */
     public boolean isResendable() {
+        if (streamingBody != null) {
+            return streamingBody.getLength() <= MAX_RETAINED_BYTES;
+        }
         return body != null && body.length <= MAX_RETAINED_BYTES;
     }
 

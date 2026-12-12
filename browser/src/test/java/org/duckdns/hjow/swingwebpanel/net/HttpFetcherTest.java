@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.net;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -615,6 +616,99 @@ public class HttpFetcherTest {
         ResourceResponse r = f.fetch(new ResourceRequest(server.url("/quick")).setCancelToken(pre));
         Check.equal(FailureKind.CANCELLED, r.getFailureKind(), "pre-cancelled");
         Check.equal(before, server.totalRequests(), "no request was sent");
+    }
+
+    /** Cancels after the peer has received the start of a streamed upload. / 상대가 스트리밍 업로드의 시작을 받은 뒤 전송을 취소한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testCancelDuringStreamingUpload() throws Exception {
+        verifyAbortedUpload(true);
+    }
+
+    /** Checks failure if the peer closes an in-progress upload. / 진행 중인 업로드를 상대가 닫았을 때 실패를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStreamingUploadPeerCloses() throws Exception {
+        verifyAbortedUpload(false);
+    }
+
+    /** Exercises a partial upload followed by cancellation or a connection failure. / 일부 업로드 후 취소 또는 연결 실패를 시험한다.
+     * @param cancel whether to cancel on the client / 클라이언트에서 취소할지 여부
+     * @throws Exception if the operation does not end as expected / 동작이 예상대로 끝나지 않으면 발생 */
+    private void verifyAbortedUpload(final boolean cancel) throws Exception {
+        final CountDownLatch started = new CountDownLatch(1);
+        final CountDownLatch proceed = new CountDownLatch(1);
+        final CancelToken token = new CancelToken();
+        server.setUploadHandler(new TestHttpServer.UploadHandler() {
+            /** Reads the first byte and either drops the connection or waits for cancellation. / 첫 바이트를 읽고 연결을 끊거나 취소를 기다린다.
+             * @param head upload headers / 업로드 헤더
+             * @param input request input / 요청 입력
+             * @param length declared length / 선언한 길이
+             * @throws IOException to end the incomplete upload / 미완료 업로드를 끝내기 위해 발생 */
+            public void receive(TestHttpServer.Request head, InputStream input, long length) throws IOException {
+                Check.equal(7, input.read(), "first upload byte");
+                started.countDown();
+                if (cancel) {
+                    Check.equal(-1, input.read(), "cancellation closed the socket before another byte");
+                }
+                throw new IOException("test upload was interrupted");
+            }
+        });
+        server.start();
+        RequestBody body = new RequestBody() {
+            /** Returns the test upload length. / 시험 업로드 길이를 반환한다.
+             * @return body length / 본문 길이 */
+            public long getLength() {
+                return 16L * 1024 * 1024;
+            }
+
+            /** Pauses after the first byte and then resumes in chunks. / 첫 바이트 뒤 잠시 멈췄다가 작은 블록으로 이어 쓴다.
+             * @param output upload stream / 업로드 스트림
+             * @throws IOException on cancellation or send failure / 취소 또는 전송 실패 시 발생 */
+            public void writeTo(OutputStream output) throws IOException {
+                output.write(7);
+                output.flush();
+                try {
+                    if (!proceed.await(10, TimeUnit.SECONDS)) {
+                        throw new IOException("test did not release the upload");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("test cancelled the sender");
+                }
+                byte[] block = new byte[16384];
+                // 첫 바이트를 제외한 나머지 데이터를 작은 블록으로 보낸다.
+                for (long left = getLength() - 1; left > 0; left -= block.length) {
+                    output.write(block, 0, (int) Math.min(left, block.length));
+                }
+            }
+        };
+        final ResourceRequest request = new ResourceRequest(server.url("/upload")).setMethod("POST")
+                .setStreamingBody(body, "application/octet-stream").setCancelToken(token);
+        final ResourceResponse[] received = new ResourceResponse[1];
+        Thread sender = new Thread(new Runnable() {
+            /** Sends the test body. / 시험 본문을 보낸다. */
+            public void run() {
+                received[0] = fetcher.fetch(request);
+            }
+        }, "test-upload-sender");
+        sender.setDaemon(true);
+        sender.start();
+        try {
+            Check.isTrue(started.await(5000, TimeUnit.MILLISECONDS), "the peer received the first byte");
+            if (cancel) {
+                token.cancel();
+            }
+        } finally {
+            proceed.countDown();
+        }
+        sender.join(5000);
+        Check.isFalse(sender.isAlive(), "the incomplete upload ended");
+        Check.notNull(received[0], "the fetch produced a response object");
+        FailureKind failure = received[0].getFailureKind();
+        if (cancel) {
+            Check.equal(FailureKind.CANCELLED, failure, "cancelled upload");
+        } else {
+            Check.isTrue(failure != FailureKind.NONE && failure != FailureKind.CANCELLED, "reported the broken upload connection");
+        }
     }
 
     /**

@@ -771,8 +771,7 @@ final class FrameContext implements BrowsingContext {
         PostData data = null;
         // 폼 본문은 POST 로 보내며 응답한 문서가 제출을 기억한다.
         if (post) {
-            byte[] body = submission.getBody();
-            data = new PostData(submission.getContentType(), body == null ? new byte[0] : body, sourceUrl());
+            data = PostData.outgoing(submission, sourceUrl());
         }
         if (NavigationPolicy.allowed(sourceUrl(), url)) {
             navigate(url, null, data, false, false);

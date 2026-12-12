@@ -577,20 +577,21 @@ public final class HtmlFormElement extends HtmlControl {
         String scheme = HtmlText.lower(UrlUtil.getScheme(action) == null ? "" : UrlUtil.getScheme(action));
         boolean getUrl = "ftp".equals(scheme) || "javascript".equals(scheme) || ("data".equals(scheme) && "post".equals(method));
         if (getUrl) {
-            return new FormSubmission(FormSubmission.GET, method, action, null, null, target, encoding, entries);
+            return new FormSubmission(FormSubmission.GET, method, action, null, null, null, target, encoding, entries);
         }
         if ("get".equals(method)) {
             String query = asciiString(FormEncoders.urlEncoded(entries, cs));
             UrlUtil.Parts p = UrlUtil.parse(action);
             String url = UrlUtil.toString(new UrlUtil.Parts(p.scheme, p.hasAuthority, p.userInfo, p.host, p.port, p.path, query, p.fragment));
-            return new FormSubmission(FormSubmission.GET, method, url, null, null, target, encoding, entries);
+            return new FormSubmission(FormSubmission.GET, method, url, null, null, null, target, encoding, entries);
         }
         byte[] body;
         String type;
         if (ENCTYPE_MULTIPART.equals(enctype)) {
             String boundary = FormEncoders.newBoundary();
-            body = FormEncoders.multipart(entries, cs, boundary);
             type = ENCTYPE_MULTIPART + "; boundary=" + boundary;
+            return new FormSubmission(FormSubmission.POST, method, action, type, null, FormEncoders.multipart(entries, cs, boundary),
+                    target, encoding, entries);
         } else if (ENCTYPE_TEXT.equals(enctype)) {
             body = FormEncoders.textPlain(entries, cs);
             type = ENCTYPE_TEXT;
@@ -598,7 +599,7 @@ public final class HtmlFormElement extends HtmlControl {
             body = FormEncoders.urlEncoded(entries, cs);
             type = ENCTYPE_URLENCODED;
         }
-        return new FormSubmission(FormSubmission.POST, method, action, type, body, target, encoding, entries);
+        return new FormSubmission(FormSubmission.POST, method, action, type, body, null, target, encoding, entries);
     }
 
     /**

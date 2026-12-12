@@ -294,6 +294,8 @@ public class HttpFetcher {
          * 현재 본문 또는 null.
          */
         byte[] body;
+        /** Repeatable upload source for the current hop. / 현재 구간에서 다시 읽을 수 있는 업로드 원본. */
+        RequestBody streamingBody;
         /**
          * Current body content type.
          * <p>
@@ -390,6 +392,7 @@ public class HttpFetcher {
         st.method = req.getMethod();
         boolean hasBody = "POST".equals(st.method) || "PUT".equals(st.method) || "PATCH".equals(st.method);
         st.body = hasBody ? req.getBody() : null;
+        st.streamingBody = hasBody ? req.getStreamingBody() : null;
         st.bodyType = req.getBodyContentType();
         st.firstOrigin = Origin.of(st.current);
         result.setFinalUrl(finalUrl(st));
@@ -482,10 +485,12 @@ public class HttpFetcher {
             ResponseHandler.EarlyHintsObserver hints = st.handler instanceof ResponseHandler.EarlyHintsObserver
                     ? (ResponseHandler.EarlyHintsObserver) st.handler : null;
             // JRE가 제한하는 헤더, 스트리밍 및 103 관찰에는 공개 소켓 전송을 이용한다.
-            conn = open(st.current, sendsOrigin(st) || secPurpose(st.req.getPurpose()) != null || "PATCH".equals(st.method) || streamed, hints);
+            boolean directSocket = sendsOrigin(st) || secPurpose(st.req.getPurpose()) != null || "PATCH".equals(st.method) || streamed
+                    || st.streamingBody != null;
+            conn = open(st.current, directSocket, hints);
             final HttpURLConnection c = conn;
             // 오래 열려 있는 스트림을 JRE 연결로 읽는 중이면(프록시 때문에) disconnect 가 읽기 잠금을 기다릴 수 있으므로 별도 스레드에서 끊는다.
-            final boolean detached = streamed && !oneShotConnection(conn);
+            final boolean detached = (streamed || st.streamingBody != null) && !oneShotConnection(conn);
             hook = new CancelToken.Hook() {
                 /**
                  * Disconnects so that blocked reads end. The JRE connection cannot be closed while another thread waits in a read of it
@@ -511,7 +516,9 @@ public class HttpFetcher {
             };
             token.addHook(hook);
             prepare(st, conn);
-            if (st.body != null) {
+            if (st.streamingBody != null) {
+                sendStreamingBody(conn, st.streamingBody, token);
+            } else if (st.body != null) {
                 OutputStream out = conn.getOutputStream();
                 try {
                     out.write(st.body);
@@ -584,6 +591,34 @@ public class HttpFetcher {
      * @return true for a one-request connection / 한 요청만 처리하는 연결이면 true */
     private static boolean oneShotConnection(HttpURLConnection connection) {
         return connection instanceof SocketHttpURLConnection || connection instanceof SocketHttpsURLConnection;
+    }
+
+    /** Streams a known-length body through the socket client or JRE proxy connection. / 길이를 아는 본문을 소켓 클라이언트나 JRE 프록시 연결로 스트리밍한다.
+     * @param connection the prepared connection / 준비된 연결
+     * @param body the request body source / 요청 본문 원본
+     * @param token cancellation token / 취소 토큰
+     * @throws IOException if streaming fails / 스트리밍에 실패하면 발생 */
+    private static void sendStreamingBody(HttpURLConnection connection, RequestBody body, CancelToken token) throws IOException {
+        if (connection instanceof SocketHttpURLConnection) {
+            ((SocketHttpURLConnection) connection).setStreamingBody(body, token);
+            return;
+        }
+        if (connection instanceof SocketHttpsURLConnection) {
+            ((SocketHttpsURLConnection) connection).setStreamingBody(body, token);
+            return;
+        }
+        // Java 6의 고정 길이 스트리밍은 int까지 지원하므로 더 큰 프록시 전송만 청크를 쓴다.
+        if (body.getLength() <= Integer.MAX_VALUE) {
+            connection.setFixedLengthStreamingMode((int) body.getLength());
+        } else {
+            connection.setChunkedStreamingMode(64 * 1024);
+        }
+        OutputStream output = connection.getOutputStream();
+        try {
+            body.transfer(output, token);
+        } finally {
+            output.close();
+        }
     }
 
     /**
@@ -662,7 +697,7 @@ public class HttpFetcher {
                 hasType = true;
             }
         }
-        if (st.body != null && !hasType) {
+        if ((st.body != null || st.streamingBody != null) && !hasType) {
             hdr.put("Content-Type", st.bodyType != null ? st.bodyType : "application/x-www-form-urlencoded");
         }
         return hdr;
@@ -896,7 +931,7 @@ public class HttpFetcher {
             conn.setRequestProperty("Cache-Control", "no-cache");
             conn.setRequestProperty("Pragma", "no-cache");
         }
-        if (st.body != null) {
+        if (st.body != null || st.streamingBody != null) {
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type",
                     st.bodyType != null ? st.bodyType : "application/x-www-form-urlencoded");
@@ -1105,6 +1140,7 @@ public class HttpFetcher {
         if (toGet) {
             st.method = "GET";
             st.body = null;
+            st.streamingBody = null;
             st.bodyType = null;
         }
         return CONTINUE;
