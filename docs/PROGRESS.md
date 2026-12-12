@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-05-b4b PDF ICC와 장치 기본 색 공간 (2026-12-13) ===
+현재 작업 번호: P61-05-b4b 및 P61-05-b4 완료.
+완료한 내용: ICCBased에서 브라우저의 행렬·TRC RGB 및 Gray 프로파일 변환을 쓰고 지원 범위 밖에서는 Alternate 또는 성분 수에 따른 대체 공간을 사용한다. DefaultGray·DefaultRGB·DefaultCMYK 치환을 명시·암시 장치 선택 및 폼 리소스에 적용한다.
+변경 파일: PdfColorSpace, PdfCalibratedColor, PdfIccColor, PdfGraphics, PdfIccColorTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB에서 PDF 회귀 87건 통과, sourcecheck 60개 파일 위반 0건. JRE 회색 ICC, 잘린·미지원 프로파일과 대체, 범위 클립, 기본 CMYK 초기값, 폼 리소스 범위와 치환 순환을 확인했다.
+미해결 사항: CMYK·Lab ICC와 LUT 프로파일은 Alternate 경로로 표시한다. Indexed·Separation·DeviceN과 농도 변환을 연결한다.
+다음 작업 번호: P61-05-b5.
+
 === P61-05-b4a PDF 보정 CIE 색 공간 (2026-12-13) ===
 현재 작업 번호: P61-05-b4a 완료.
 완료한 내용: CalGray·CalRGB·Lab의 백색점·검정점, 감마·행렬·성분 범위를 적용하고 브라우저 색 프로파일의 Bradford·sRGB 변환을 공유한다. CalCMYK는 DeviceCMYK로 표시한다.
@@ -6387,6 +6395,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P61-05-b4b PDF ICC와 장치 기본 색 공간
+
+ICC 변환·대체와 장치 기본 색 공간을 쪽과 폼의 리소스에 연결했다. JRE 6u45 PDF 회귀 87건 통과. 다음은 P61-05-b5 팔레트와 별색이다.
 
 ### 2026-12-13 · P61-05-b4a PDF 보정 CIE 색 공간
 

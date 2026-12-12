@@ -191,6 +191,10 @@ final class PdfGraphics implements PdfContent.Operator {
         this.resources = resources;
         colors = new PdfColorSpace.Resolver(file, resources);
         state = new PdfGraphicsState();
+        PdfColorSpace initialSpace = colors.device(PdfDeviceColor.GRAY);
+        Color initial = initialSpace.initial();
+        setColor(false, initialSpace, initial);
+        setColor(true, initialSpace, initial);
     }
 
     /** Creates an isolated form interpreter inheriting its caller's graphics state. / 호출자의 그래픽 상태를 상속하고 독립된 폼 해석기를 만든다.
@@ -295,13 +299,13 @@ final class PdfGraphics implements PdfContent.Operator {
                 color(true, state.strokeSpace, operands, offset);
                 break;
             case FILL_GRAY: case STROKE_GRAY:
-                color(command == Command.STROKE_GRAY, PdfDeviceColor.GRAY, operands, offset);
+                color(command == Command.STROKE_GRAY, colors.device(PdfDeviceColor.GRAY), operands, offset);
                 break;
             case FILL_RGB: case STROKE_RGB:
-                color(command == Command.STROKE_RGB, PdfDeviceColor.RGB, operands, offset);
+                color(command == Command.STROKE_RGB, colors.device(PdfDeviceColor.RGB), operands, offset);
                 break;
             case FILL_CMYK: case STROKE_CMYK:
-                color(command == Command.STROKE_CMYK, PdfDeviceColor.CMYK, operands, offset);
+                color(command == Command.STROKE_CMYK, colors.device(PdfDeviceColor.CMYK), operands, offset);
                 break;
             default:
                 break;

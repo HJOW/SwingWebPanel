@@ -97,6 +97,13 @@ final class PdfCalibratedColor extends PdfColorSpace {
         }
     }
 
+    /** Checks whether a calibrated space can receive unscaled device values. / 보정 색 공간이 조정하지 않은 장치 값을 받을 수 있는지 확인한다.
+     * @return true for CalGray and CalRGB / CalGray 또는 CalRGB이면 true
+     */
+    boolean canReplaceDevice() {
+        return gamma != null;
+    }
+
     /** Computes the calibrated XYZ triplet and maps it to the display profile. / 보정한 XYZ 값 세 개를 구해 표시 프로파일에 대응시킨다.
      * @param values source components / 원본 성분
      * @return opaque sRGB colour for drawing / 그리기에 사용할 불투명 sRGB 색
