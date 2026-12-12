@@ -1967,6 +1967,14 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 - [x] P44-02. `value` 속성이 없는 라디오 버튼과 명시적인 `value="on"`을 HTML5 2014의 `RadioNodeList.value` 규칙대로 구분했다. 개별 input.value와 폼 전송에 `on` 기본값을 사용하는 것을 확인했다.
 - [ ] P44-03. 폼 바인딩, DOM 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 
+### P45. DOM 변경 기록과 분리된 하위 트리 관찰
+
+선행 작업: P15의 MutationObserver와 P20의 MutationRecord 인터페이스. [DOM Standard §4.3](https://dom.spec.whatwg.org/#mutation-observers)와 기능 표 DOM-10에 남은 차이를 맞춘다.
+
+- [ ] P45-01. `MutationRecord.addedNodes`와 `removedNodes`를 각각 동일성이 유지되는 정적 `NodeList`로 제공한다. DOM 변경 뒤의 스냅샷, 노드 순서, `takeRecords`·콜백, 빈 목록의 인터페이스를 확인한다.
+- [ ] P45-02. `subtree` 관찰자가 분리된 노드의 변경도 다음 알림 시점까지 받을 수 있게 한다. 분리·재삽입·연속 분리, 옵션 필터와 oldValue, takeRecords, 재등록·disconnect와 콜백 시점에 임시 등록이 해제되는지 시험한다.
+- [ ] P45-03. DOM·페이지 실행 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
+
 ## 중간 실행 목표와 다음 작업 선택
 
 | 실행 목표 | 필요한 단계 | 확인해야 하는 동작 | 완료 판정의 범위 |
