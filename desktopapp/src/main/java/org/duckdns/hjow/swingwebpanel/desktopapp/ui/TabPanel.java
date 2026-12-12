@@ -1,11 +1,16 @@
 package org.duckdns.hjow.swingwebpanel.desktopapp.ui;
 
+import java.awt.Component;
+import java.awt.Window;
 import java.io.File;
+import java.lang.ref.WeakReference;
+import javax.swing.JDialog;
 import javax.swing.JPopupMenu;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.WindowRequest;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
 import org.duckdns.hjow.swingwebpanel.desktopapp.DesktopTls;
+import org.duckdns.hjow.swingwebpanel.desktopapp.Texts;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.Settings;
 
 /**
@@ -28,6 +33,8 @@ final class TabPanel extends SwingWebPanel {
 
     /** The tab that shows this component, or null while it has none. / 이 컴포넌트를 보이는 탭. 아직 없으면 null. */
     private transient volatile BrowserTab tab;
+    /** Current developer dialog for host shortcut routing, if any. / 호스트 바로가기 분기에 사용하는 현재 개발자 창. */
+    private transient WeakReference<JDialog> inspection;
 
     /**
      * Creates the component of a tab that the user or the application opens; it shares the cookie jar of the application.
@@ -77,6 +84,23 @@ final class TabPanel extends SwingWebPanel {
      */
     boolean belongsTo(BrowserApp other) {
         return app == other;
+    }
+
+    /** Uses the localized app caption for the shared developer window. / 공용 개발자 창에 앱의 현지화한 제목을 사용한다.
+     * @param content developer window content / 개발자 창 콘텐츠
+     * @return standard developer window / 공통 개발자 창 */
+    protected JDialog createDevToolsWindow(Component content) {
+        JDialog dialog = super.createDevToolsWindow(content);
+        dialog.setTitle(Texts.of("Developer Tools", "개발자 도구"));
+        inspection = new WeakReference<JDialog>(dialog);
+        return dialog;
+    }
+
+    /** Checks whether the focused window is this tab's developer dialog. / 포커스된 창이 이 탭의 개발자 창인지 확인한다.
+     * @param window focused window / 포커스된 창
+     * @return true if it belongs to this tab and is open / 이 탭에 속하고 열려 있으면 true */
+    boolean ownsDeveloperWindow(Window window) {
+        return isDevToolsOpen() && inspection != null && inspection.get() == window;
     }
 
     /**

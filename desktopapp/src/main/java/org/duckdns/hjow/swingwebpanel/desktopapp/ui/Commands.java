@@ -90,6 +90,9 @@ public final class Commands {
     /** Shows the console window. / 콘솔 창을 보인다. */
     public static final String CONSOLE = "console";
 
+    /** Toggles the active tab's developer tools. / 활성 탭의 개발자 도구를 열거나 닫는다. */
+    public static final String DEV_TOOLS = "developer-tools";
+
     /** Goes back one history entry. / 이력에서 한 칸 뒤로 간다. */
     public static final String BACK = "back";
 

@@ -3,7 +3,9 @@ package org.duckdns.hjow.swingwebpanel.desktopapp.ui;
 import java.awt.AWTKeyStroke;
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.KeyEventDispatcher;
 import java.awt.KeyboardFocusManager;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.InputEvent;
@@ -88,6 +90,21 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
 
     /** True once the window was closed. / 창이 닫힌 뒤 true. */
     private boolean closed;
+
+    /** Host-level F12 route that runs before page keyboard handlers. / 페이지 키보드 처리기보다 먼저 실행하는 호스트 F12 경로. */
+    private final transient KeyEventDispatcher developerKeys = new KeyEventDispatcher() {
+        /** Handles browser-owned F12 events. / 브라우저가 소유한 F12 이벤트를 처리한다.
+         * @param event incoming AWT event / 수신 AWT 이벤트
+         * @return true when consumed / 소비했으면 true */
+        public boolean dispatchKeyEvent(KeyEvent event) {
+            return developerKey(event);
+        }
+    };
+
+    /** Prevents key repeat from reopening the window until F12 is released. / F12를 뗄 때까지 키 반복으로 창을 다시 열지 않게 한다. */
+    private boolean developerKeyDown;
+    /** Focus manager carrying the installed shortcut, when attached. / 연결돼 있으면 바로가기를 설치한 포커스 관리자. */
+    private transient KeyboardFocusManager developerFocusManager;
 
     /** The bookmark manager of this window while it is open, or null. / 열려 있는 동안 이 창의 북마크 관리 창. 없으면 null. */
     private transient BookmarkDialog bookmarkDialog;
@@ -750,6 +767,91 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
         bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_NUMPAD9, ctrl), Commands.LAST_TAB);
     }
 
+    /** Connects the host shortcut while the browser is displayable. / 브라우저를 표시할 수 있는 동안 호스트 바로가기를 연결한다. */
+    public void addNotify() {
+        super.addNotify();
+        if (developerFocusManager == null) {
+            developerFocusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+            developerFocusManager.addKeyEventDispatcher(developerKeys);
+        }
+    }
+
+    /** Releases the host shortcut when the browser loses its native peer. / 브라우저가 네이티브 창을 잃을 때 호스트 바로가기를 해제한다. */
+    public void removeNotify() {
+        if (developerFocusManager != null) {
+            developerFocusManager.removeKeyEventDispatcher(developerKeys);
+            developerFocusManager = null;
+        }
+        developerKeyDown = false;
+        super.removeNotify();
+    }
+
+    /** Handles one unmodified F12 before Swing offers it to the page. / Swing이 페이지에 넘기기 전에 수정 키 없는 F12를 처리한다.
+     * @param event incoming keyboard event / 수신 키보드 이벤트
+     * @return true if the host handled it / 호스트가 처리했으면 true */
+    boolean developerKey(KeyEvent event) {
+        if (closed || event.getKeyCode() != KeyEvent.VK_F12) {
+            return false;
+        }
+        if (event.getID() == KeyEvent.KEY_RELEASED && developerKeyDown) {
+            developerKeyDown = false;
+            return true;
+        }
+        if (event.getModifiersEx() != 0) {
+            return false;
+        }
+        Component source = event.getComponent();
+        Window focused = source instanceof Window ? (Window) source : SwingUtilities.getWindowAncestor(source);
+        SwingWebPanel panel = developerTarget(focused);
+        if (panel == null || event.getID() != KeyEvent.KEY_PRESSED) {
+            return false;
+        }
+        // 누른 키가 창을 바꿔도 첫 눌림에서만 전환한다.
+        if (!developerKeyDown) {
+            developerKeyDown = true;
+            toggleDeveloperTools(panel);
+        }
+        return true;
+    }
+
+    /** Finds the tab, popup or inspection window that currently owns the command. / 명령을 받을 탭·팝업 또는 개발자 창을 찾는다.
+     * @param window event's owning window / 이벤트의 소유 창
+     * @return browser component to inspect, or null / 조사할 브라우저 컴포넌트 또는 null */
+    private SwingWebPanel developerTarget(Window window) {
+        if (window == this) {
+            BrowserTab active = getActiveTab();
+            return active == null ? null : active.getPanel();
+        }
+        if (window == null) {
+            return null;
+        }
+        // 다른 브라우저 창의 개발자 창이거나 일반 대화상자일 때는 키를 사용하지 않는다.
+        for (BrowserTab tab : tabs) {
+            SwingWebPanel panel = tab.getPanel();
+            if (panel instanceof TabPanel && ((TabPanel) panel).ownsDeveloperWindow(window)) {
+                return panel;
+            }
+        }
+        // 보이는 팝업 자체와 그 팝업이 연 개발자 창을 지원한다.
+        for (PopupWindow popup : popups) {
+            SwingWebPanel panel = popup.getTab().getPanel();
+            if (window == popup || (panel instanceof TabPanel && ((TabPanel) panel).ownsDeveloperWindow(window))) {
+                return panel;
+            }
+        }
+        return null;
+    }
+
+    /** Toggles the inspector for the chosen browser component. / 대상 브라우저 컴포넌트의 조사 창을 열거나 닫는다.
+     * @param panel target browser / 대상 브라우저 */
+    private static void toggleDeveloperTools(SwingWebPanel panel) {
+        if (panel.isDevToolsOpen()) {
+            panel.closeDevTools();
+        } else {
+            panel.openDevTools();
+        }
+    }
+
     /**
      * Binds a key to a command for the whole window.
      * <p>
@@ -891,6 +993,10 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
         }
         if (Commands.CONSOLE.equals(command)) {
             showConsole();
+            return true;
+        }
+        if (Commands.DEV_TOOLS.equals(command)) {
+            toggleDeveloperTools(tab.getPanel());
             return true;
         }
         if (Commands.HISTORY.equals(command)) {

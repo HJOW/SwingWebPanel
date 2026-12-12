@@ -86,6 +86,7 @@ public class WindowLifecycleTest extends WindowCase {
                     w.perform(Commands.FIND);
                     w.getFindBar().getField().setText("page");
                     w.perform(Commands.CONSOLE);
+                    w.perform(Commands.DEV_TOOLS);
                     w.perform(Commands.HISTORY);
                     w.perform(Commands.VIEW_SOURCE);
                     w.perform(Commands.PRINT_PREVIEW);

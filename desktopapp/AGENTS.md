@@ -41,6 +41,7 @@ SwingWebPanel 로 만든 Swing 웹 브라우저 응용 프로그램이다(저장
 | `src/main/java/.../desktopapp/ui/PopupWindow.java` | 스크립트가 연 창을 보이는 팝업 창(브라우저 창이 소유한 비모달 `JDialog`) |
 | `src/main/java/.../desktopapp/ui/FindBar.java` | 찾기 막대(상태 표시줄 위). 입력하는 즉시 `BrowserWindow.find` 를 거쳐 활성 탭의 `SwingWebPanel.find` 를 부른다 |
 | `SwingWebPanel.showSource()`, `src/main/java/.../desktopapp/ui/ConsoleWindow.java`, `HistoryDialog.java` | 공용 원문 창, 활성 탭의 콘솔 메시지(`model.ConsoleLog`), 활성 탭의 세션 이력을 보이는 보조 창. 모두 브라우저 창이 소유한 비모달 `JDialog` |
+| `SwingWebPanel.openDevTools()`, `BrowserWindow`, `TabPanel` | View 메뉴와 F12의 개발자 도구. 각 탭이나 팝업의 창을 관리하며 데스크톱 F12는 페이지 키 이벤트에 우선한다 |
 | `src/main/java/.../desktopapp/model/PaperFormat.java`, `PrintDocument.java` | 페이지 설정의 용지를 설정 글로 읽고 쓰기, 인쇄물의 쪽 여백에 머리글·바닥글을 더하는 `Pageable` |
 | `src/main/java/.../desktopapp/ui/PrintPreview.java` | 인쇄 미리 보기(쪽 넘기기, 크기, 인쇄 단추). 쪽은 인쇄 작업이 받는 것과 같은 `Pageable` 이 그린다 |
 | `src/main/java/.../desktopapp/ui/NavigationBar.java`, `StatusBar.java`, `Icons.java` | 탐색 도구 모음(버튼, 주소 표시줄, 이력 메뉴), 상태 표시줄, Java2D 로 그린 아이콘 |

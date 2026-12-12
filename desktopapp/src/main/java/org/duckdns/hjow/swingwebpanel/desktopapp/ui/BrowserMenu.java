@@ -99,6 +99,7 @@ final class BrowserMenu extends JMenuBar {
         view.addSeparator();
         item(view, Commands.VIEW_SOURCE, Texts.of("Page Source", "페이지 원본"), KeyStroke.getKeyStroke(KeyEvent.VK_U, menuKey));
         item(view, Commands.CONSOLE, Texts.of("Console", "콘솔"), KeyStroke.getKeyStroke(KeyEvent.VK_J, menuKey | shift));
+        item(view, Commands.DEV_TOOLS, Texts.of("Developer Tools", "개발자 도구"), KeyStroke.getKeyStroke(KeyEvent.VK_F12, 0));
 
         JMenu go = menu(Texts.of("Go", "이동(G)"), 'G');
         item(go, Commands.BACK, Texts.of("Back", "뒤로"), KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, InputEvent.ALT_MASK));

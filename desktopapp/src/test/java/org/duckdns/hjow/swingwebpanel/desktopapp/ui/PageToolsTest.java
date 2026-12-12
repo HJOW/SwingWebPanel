@@ -3,11 +3,13 @@ package org.duckdns.hjow.swingwebpanel.desktopapp.ui;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
+import java.awt.event.KeyEvent;
 import java.util.List;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JTextArea;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.ConsoleLog;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -18,6 +20,36 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  * 브라우저 창의 페이지 보조 기능(계획 P31-09): 찾기 막대, 원본 창, 콘솔 창, 방문 기록 창, 개인 정보 삭제.
  */
 public class PageToolsTest extends WindowCase {
+    /** Toggles developer tools with F12 and the menu command and follows tab lifetime.
+     * F12와 메뉴 명령으로 개발자 도구를 전환하고 탭 수명을 따른다.
+     * @throws Exception if the desktop fixture fails / 데스크톱 시험이 실패하면 */
+    public void testDeveloperToolsCommandAndF12() throws Exception {
+        if (skipped()) {
+            return;
+        }
+        onEdt(new Runnable() {
+            /** Performs keyboard and menu commands on the active tab. / 활성 탭에 키보드와 메뉴 명령을 전달한다. */
+            public void run() {
+                BrowserTab initial = window.getActiveTab();
+                SwingWebPanel first = initial.getPanel();
+                KeyEvent press = new KeyEvent(first, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_F12, KeyEvent.CHAR_UNDEFINED);
+                KeyEvent release = new KeyEvent(first, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), 0, KeyEvent.VK_F12, KeyEvent.CHAR_UNDEFINED);
+                Check.isTrue(window.developerKey(press), "the host handles F12");
+                Check.isTrue(first.isDevToolsOpen(), "F12 opens the active tab");
+                Check.isTrue(window.developerKey(press) && first.isDevToolsOpen(), "key repeat does not close the opened dialog");
+                Check.isTrue(window.developerKey(release), "the corresponding release is consumed");
+                BrowserTab second = window.newTab(BrowserApp.BLANK, true);
+                Check.isTrue(window.perform(Commands.DEV_TOOLS), "the active-tab menu command is known");
+                Check.isTrue(first.isDevToolsOpen() && second.getPanel().isDevToolsOpen(), "each tab retains its own developer window");
+                window.closeTab(second);
+                Check.isTrue(!second.getPanel().isDevToolsOpen() && first.isDevToolsOpen(), "closing a tab releases only its associated dialog");
+                Check.isTrue(window.developerKey(press), "F12 can be pressed again");
+                Check.isTrue(!first.isDevToolsOpen(), "F12 toggles the visible tab off");
+                window.developerKey(release);
+            }
+        });
+    }
+
 
     /**
      * Creates the suite (required by the runner).

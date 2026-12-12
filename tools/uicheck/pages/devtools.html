@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>개발자 도구 확인</title>
+</head>
+<body>
+<h1>개발자 도구 확인</h1>
+<button id="request" type="button">요청 보내기</button>
+<script>
+sessionStorage.setItem('pageF12', 'no');
+window.addEventListener('keydown', function (event) {
+  if (event.key === 'F12' || event.keyCode === 123) {
+    sessionStorage.setItem('pageF12', 'yes');
+    event.preventDefault();
+  }
+});
+console.info('개발자 도구 확인 페이지');
+document.getElementById('request').onclick = function () {
+  fetch('desk2.html').then(function (response) {
+    console.log('응답 상태', response.status);
+  });
+};
+</script>
+</body>
+</html>
