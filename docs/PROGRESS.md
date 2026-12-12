@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-a4-c2-b 문서의 SDP 작업과 ICE 소켓 수명 연결 (2026-12-12) ===
+현재 작업 번호: P55-03-a4-c2-b 완료.
+완료한 내용: 문서의 제안·응답으로 실제 UDP 경로를 선택하고, 전송 속성이 잘못된 설명을 확정 전에 거부한다. 문서 폐기 요청과 피어 종료는 소켓을 반환한다.
+변경 파일: PageScripts, RtcSignalingSession, RtcSignalingTasks, RtcSignalingTasksTest, AGENTS.md와 추적 문서.
+검증 결과: Java 6u45의 문서 시그널링 및 호스트 전송 집중 시험 9건 통과(build/p55-jre6/rtc-document-lifecycle.log), 변경 Java 4개 sourcecheck 통과.
+미해결 사항: RTCPeerConnection 공개 진입점에 필요한 DTLS·SCTP 및 ICE 나머지 범위를 구현한다.
+다음 작업 번호: P55-03-c1-a와 P55-03-b4-b.
+
 === P55-03-a4-c2-a SDP 협상과 로컬 피어 소켓 소유권 (2026-12-12) ===
 현재 작업 번호: P55-03-a4-c2-a 완료.
 완료한 내용: 확정한 양쪽 SDP의 호스트 후보로 두 피어가 실제 UDP 경로를 선택한다. 거부한 연결엔 검사를 시작하지 않고 피어 종료 시 바인딩 포트를 반환한다.

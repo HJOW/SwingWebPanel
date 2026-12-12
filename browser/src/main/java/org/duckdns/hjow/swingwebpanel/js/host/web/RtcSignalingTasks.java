@@ -12,6 +12,7 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomExceptionObjects;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcDataSdpWriter;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.State;
@@ -60,8 +61,10 @@ final class RtcSignalingTasks {
     private final EventTarget peer;
     /** Writer for this peer's local transport description. / 피어의 로컬 전송 설명 작성기. */
     private final RtcDataSdpWriter writer;
+    /** The actual host transport, if the peer owns one. / 피어가 소유한 실제 호스트 전송. */
+    private final RtcHostTransport transport;
     /** Applied session state, confined to the document's tasks. / 문서 작업에서만 변경하는 세션 상태. */
-    private final RtcSignalingSession session = new RtcSignalingSession();
+    private final RtcSignalingSession session;
     /** Operations waiting for the previous result, in invocation order. / 이전 결과를 기다리는 작업을 호출 순서로 보관하는 큐. */
     private final ArrayDeque<Operation> operations = new ArrayDeque<Operation>();
     /** Monotonically increasing local description version. / 단조 증가하는 로컬 설명 판번호. */
@@ -93,9 +96,29 @@ final class RtcSignalingTasks {
      * @param peer signaling event target / 시그널링 이벤트 대상
      * @param writer local description writer / 로컬 설명 작성기 */
     RtcSignalingTasks(PageScripts page, EventTarget peer, RtcDataSdpWriter writer) {
+        this(page, peer, writer, null);
+    }
+
+    /** Attaches a peer transport to the document and uses it for negotiation. / 피어 전송을 문서에 연결하고 협상에 사용한다.
+     * @param page owner document scripts / 문서의 스크립트 실행 환경
+     * @param peer signaling event target / 시그널링 이벤트 대상
+     * @param transport the new peer's local transport / 새 피어의 로컬 전송 */
+    RtcSignalingTasks(PageScripts page, EventTarget peer, RtcHostTransport transport) {
+        this(page, peer, transport.getSdpWriter(), transport);
+        page.trackRtcTransport(transport);
+    }
+
+    /** Creates the common operations chain with its owner, writer and optional transport. / 소유자, 작성기, 선택 전송으로 공통 작업 체인을 만든다.
+     * @param page owner document scripts / 문서의 스크립트 실행 환경
+     * @param peer signaling event target / 시그널링 이벤트 대상
+     * @param writer local description writer / 로컬 설명 작성기
+     * @param transport local socket owner or null / 로컬 소켓 소유자 또는 null */
+    private RtcSignalingTasks(PageScripts page, EventTarget peer, RtcDataSdpWriter writer, RtcHostTransport transport) {
         this.page = page;
         this.peer = peer;
         this.writer = writer;
+        this.transport = transport;
+        session = new RtcSignalingSession(transport != null);
     }
 
     /** Returns the current state visible to the peer. / 피어에 표시되는 현재 상태를 반환한다.
@@ -142,6 +165,9 @@ final class RtcSignalingTasks {
         session.close();
         clearGenerated();
         operations.clear();
+        if (transport != null) {
+            page.releaseRtcTransport(transport);
+        }
         if (pending != null) {
             pending.cancel();
             pending = null;
@@ -188,7 +214,7 @@ final class RtcSignalingTasks {
             } else if (operation.action == Action.SET_REMOTE) {
                 session.setRemote(operation.type, operation.sdp);
                 if (operation.type == Type.ANSWER) {
-                    clearGenerated();
+                    finishNegotiation();
                 }
             } else if (operation.action == Action.CREATE) {
                 JsObject description = page.getRealm().newObject();
@@ -268,7 +294,15 @@ final class RtcSignalingTasks {
         }
         session.setLocal(type, generated);
         if (type == Type.ANSWER) {
-            clearGenerated();
+            finishNegotiation();
+        }
+    }
+
+    /** Starts a peer's owned transport only after the negotiated descriptions are final. / 협상 설명이 확정된 뒤에만 피어의 전송을 시작한다. */
+    private void finishNegotiation() {
+        clearGenerated();
+        if (transport != null) {
+            transport.connect(session.getCurrentLocal(), session.getCurrentRemote());
         }
     }
 

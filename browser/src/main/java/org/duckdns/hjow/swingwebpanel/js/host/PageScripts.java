@@ -32,6 +32,7 @@ import org.duckdns.hjow.swingwebpanel.html.ParserListenerAdapter;
 import org.duckdns.hjow.swingwebpanel.html.ParserNodeData;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleHook;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleRecord;
 import org.duckdns.hjow.swingwebpanel.js.JobQueue;
@@ -299,6 +300,9 @@ public final class PageScripts {
      * {@link #dispose()} 뒤에는 true.
      */
     private volatile boolean disposed;
+
+    /** UDP transports owned by this document, guarded by the list. / 목록으로 보호하는 이 문서의 UDP 전송. */
+    private final List<RtcHostTransport> rtcTransports = new ArrayList<RtcHostTransport>();
 
     /** Stable, restricted host window for messages to this document. / 이 문서의 메시지에 쓰는 고정 제한 호스트 창. */
     private final HostMessageWindow hostMessageWindow;
@@ -3175,8 +3179,37 @@ public final class PageScripts {
         bridge.stopEventExecution();
         realm.getLimits().cancel();
         globals.cancelRequests();
+        List<RtcHostTransport> transports;
+        synchronized (rtcTransports) {
+            transports = new ArrayList<RtcHostTransport>(rtcTransports);
+            rtcTransports.clear();
+        }
+        for (RtcHostTransport transport : transports) { // 문서의 모든 피어 소켓을 닫고 네트워크 스레드를 깨운다.
+            transport.close();
+        }
         // 페이지가 교체되거나 닫히면 소리부터 즉시 끈다(재생기의 일시정지는 기다리지 않는다).
         media.stopSoundNow();
+    }
+
+    /** Registers the socket lifetime of a newly created document peer. / 새 문서 피어 소켓의 수명을 등록한다.
+     * @param transport peer transport to close if the document is disposed / 문서 폐기 시 닫을 피어 전송 */
+    public void trackRtcTransport(RtcHostTransport transport) {
+        synchronized (rtcTransports) {
+            if (!disposed) {
+                rtcTransports.add(transport);
+                return;
+            }
+        }
+        transport.close();
+    }
+
+    /** Releases a peer transport immediately and removes it from document cleanup. / 피어 전송을 즉시 해제하고 문서 정리 대상에서 제거한다.
+     * @param transport document peer transport / 문서 피어 전송 */
+    public void releaseRtcTransport(RtcHostTransport transport) {
+        transport.close();
+        synchronized (rtcTransports) {
+            rtcTransports.remove(transport);
+        }
     }
 
     /**

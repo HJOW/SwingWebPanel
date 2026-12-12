@@ -104,6 +104,8 @@ public final class RtcSignalingSession {
 
     /** Last committed signaling state. / 마지막으로 확정된 시그널링 상태. */
     private State state = State.STABLE;
+    /** Whether this session must validate active data transport parameters. / 이 세션에서 활성 데이터 전송 매개변수를 검증해야 하는지 여부. */
+    private final boolean validateTransport;
     /** Local description of the last completed transaction. / 최근 완료한 협상의 로컬 설명. */
     private Description currentLocal;
     /** Remote description of the last completed transaction. / 최근 완료한 협상의 원격 설명. */
@@ -115,6 +117,13 @@ public final class RtcSignalingSession {
 
     /** Creates a stable session without descriptions. / 설명이 없는 안정 상태로 세션을 만든다. */
     public RtcSignalingSession() {
+        this(false);
+    }
+
+    /** Creates a stable session for a peer that may own a data transport. / 데이터 전송을 소유할 수 있는 피어의 안정 상태 세션을 만든다.
+     * @param validateTransport whether to validate active data parameters before state commits / 상태 확정 전 활성 데이터 매개변수 검증 여부 */
+    public RtcSignalingSession(boolean validateTransport) {
+        this.validateTransport = validateTransport;
     }
 
     /** Returns the signaling state. / 시그널링 상태를 반환한다.
@@ -204,7 +213,7 @@ public final class RtcSignalingSession {
             if (state != State.STABLE && state != offerState) {
                 throw invalidState(type);
             }
-            setPending(remote, new Description(type, SdpDescription.parse(sdp)));
+            setPending(remote, parse(type, sdp));
             state = offerState;
             return;
         }
@@ -214,7 +223,7 @@ public final class RtcSignalingSession {
             throw invalidState(type);
         }
         Description offer = remote ? pendingLocal : pendingRemote;
-        Description answer = new Description(type, SdpDescription.parse(sdp));
+        Description answer = parse(type, sdp);
         validateAnswer(offer.sdp, answer.sdp);
         setPending(remote, answer);
         if (type == Type.PRANSWER) { // 잠정 응답은 이전에 완료된 설명을 교체하지 않는다.
@@ -224,6 +233,18 @@ public final class RtcSignalingSession {
             currentRemote = pendingRemote;
             finishNegotiation();
         }
+    }
+
+    /** Parses a description and validates transport parameters before the peer commits state. / 피어 상태 확정에 앞서 설명을 읽고 전송 매개변수를 검증한다.
+     * @param type negotiation purpose / 협상 목적
+     * @param sdp original text / 원본 텍스트
+     * @return validated description / 검증한 설명 */
+    private Description parse(Type type, String sdp) {
+        SdpDescription parsed = SdpDescription.parse(sdp);
+        if (validateTransport) {
+            RtcDataSdp.read(parsed, type == Type.OFFER);
+        }
+        return new Description(type, parsed);
     }
 
     /** Stores an applied pending description on its owning side. / 적용한 대기 설명을 해당 피어 쪽에 저장한다.

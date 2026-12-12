@@ -1,10 +1,16 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.security.SecureRandom;
+import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventListener;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcDataSdpWriter;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.State;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -25,10 +31,17 @@ public final class RtcSignalingTasksTest {
         /** Document-owned signaling events. / 문서 소유의 시그널링 이벤트. */
         final EventTarget peer = new EventTarget() { };
         /** Chain under test. / 시험할 체인. */
-        final RtcSignalingTasks tasks = new RtcSignalingTasks(web.scripts, peer, writer(1, "near1"));
+        final RtcSignalingTasks tasks;
 
         /** Records every trusted signaling state event in the page log. / 모든 신뢰 시그널링 상태 이벤트를 페이지 로그에 기록한다. */
         PeerFixture() {
+            this(null);
+        }
+
+        /** Connects the optional transport and records state events in the page log. / 선택 전송을 연결하고 상태 이벤트를 페이지 로그에 기록한다.
+         * @param transport actual local peer transport or null / 실제 로컬 피어 전송 또는 null */
+        PeerFixture(RtcHostTransport transport) {
+            tasks = transport == null ? new RtcSignalingTasks(web.scripts, peer, writer(1, "near1")) : new RtcSignalingTasks(web.scripts, peer, transport);
             web.js("window.log = []");
             peer.addEventListener("signalingstatechange", new EventListener() {
                 /** Records the updated state. / 변경된 상태를 기록한다. */
@@ -156,6 +169,88 @@ public final class RtcSignalingTasksTest {
         f.web.run();
         Check.equal("InvalidStateError|have-remote-offer|remote|answer|stable|local", f.web.js("log.join('|')"),
                 "implicit answer follows the remote offer and uses the same chain");
+    }
+
+    /** Drives a real transport from each document, then releases both candidate sockets. / 각 문서에서 실제 전송을 구동하고 양쪽 후보 소켓을 해제한다.
+     * @throws Exception on a socket or wait failure / 소켓이나 대기에 실패했을 때 */
+    public void testDocumentsOwnTheirNegotiatedUdpTransports() throws Exception {
+        InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport left = new RtcHostTransport(loopback, new byte[32], random);
+        try {
+            RtcHostTransport right = new RtcHostTransport(loopback, new byte[32], random);
+            try {
+                final PeerFixture offerer = new PeerFixture(left);
+                PeerFixture answerer = new PeerFixture(right);
+                offerer.create("offer", Type.OFFER);
+                String offer = generated(offerer, "offer");
+                offerer.submit("local", false, Type.OFFER, offer);
+                answerer.submit("bad", true, Type.OFFER, offer.replace("a=setup:actpass", "a=setup:passive"));
+                answerer.web.js("bad.catch(e => log.push(e.name))");
+                answerer.web.run();
+                Check.equal(State.STABLE, answerer.tasks.getState(), "invalid transport attributes do not commit");
+                Check.equal("OperationError", answerer.web.js("log.join('|')"), "invalid transport rejects the description task");
+                answerer.submit("remote", true, Type.OFFER, offer);
+                answerer.create("answer", Type.ANSWER);
+                String answer = generated(answerer, "answer");
+                Check.equal(IceHostConnection.State.NEW, right.getIceState(), "preliminary descriptions do not start UDP");
+                answerer.submit("local", false, Type.ANSWER, answer);
+                offerer.submit("remote", true, Type.ANSWER, answer);
+                offerer.web.run();
+                answerer.web.run();
+                awaitConnected(left);
+                awaitConnected(right);
+                Check.equal(right.getLocalAddress(), left.getSelectedAddress(), "document offers drive UDP nomination");
+                Check.equal(left.getLocalAddress(), right.getSelectedAddress(), "document answers drive UDP nomination");
+                offerer.web.scripts.runTask(new Runnable() {
+                    /** Closes the peer from its own document. / 피어를 소유한 문서에서 닫는다. */
+                    public void run() {
+                        offerer.tasks.close();
+                    }
+                });
+                answerer.web.scripts.requestDisposal();
+                assertPortReleased(left);
+                assertPortReleased(right);
+            } finally {
+                right.close();
+            }
+        } finally {
+            left.close();
+        }
+    }
+
+    /** Captures the promise's generated SDP from the actual document. / 실제 문서 프라미스가 생성한 SDP를 확보한다.
+     * @param fixture page containing the operation / 작업이 있는 페이지
+     * @param property name of the promise / 프라미스 이름
+     * @return generated SDP / 생성한 SDP */
+    private static String generated(PeerFixture fixture, String property) {
+        fixture.web.js(property + ".then(d => window.generated = d.sdp)");
+        fixture.web.run();
+        return fixture.web.js("generated");
+    }
+
+    /** Awaits nomination in the peer's own network thread. / 피어의 네트워크 스레드에서 지명될 때까지 기다린다.
+     * @param transport the document's peer transport / 문서의 피어 전송
+     * @throws InterruptedException if interrupted / 대기가 중단되면 */
+    private static void awaitConnected(RtcHostTransport transport) throws InterruptedException {
+        long start = System.nanoTime();
+        while (transport.getIceState() == IceHostConnection.State.CHECKING && System.nanoTime() - start < TimeUnit.SECONDS.toNanos(5)) {
+            Thread.sleep(10); // 실제 UDP 작업에서 지명 상태를 게시할 때까지 기다린다.
+        }
+        Check.equal(IceHostConnection.State.CONNECTED, transport.getIceState(), "transport connected");
+    }
+
+    /** Verifies that disposal or peer closure releases a UDP port. / 문서 폐기나 피어 종료로 UDP 포트가 해제되는지 검증한다.
+     * @param transport closed peer transport / 닫힌 피어 전송
+     * @throws Exception when the port is still bound / 포트가 여전히 바인딩돼 있으면 */
+    private static void assertPortReleased(RtcHostTransport transport) throws Exception {
+        Check.equal(IceHostConnection.State.CLOSED, transport.getIceState(), "peer transport disposed");
+        DatagramSocket socket = new DatagramSocket(transport.getLocalAddress());
+        try {
+            Check.equal(transport.getLocalAddress().getPort(), socket.getLocalPort(), "returned local socket port");
+        } finally {
+            socket.close();
+        }
     }
 
     /** Creates an SDP writer for one test endpoint. / 시험 엔드포인트 하나의 SDP 작성기를 만든다.
