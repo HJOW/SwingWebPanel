@@ -15,6 +15,9 @@ import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlDecoder;
 import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlText;
 import org.duckdns.hjow.swingwebpanel.html.DecodedText;
 import org.duckdns.hjow.swingwebpanel.html.EncodingSniffer;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
+import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
@@ -425,10 +428,10 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         }
         // FTP 디렉터리 목록은 우리가 만든 HTML 이다. 그 밖의 응답은 Content-Type 과(없으면) 본문의 첫 바이트로 처리기를 고른다.
         ContentDecision decision;
+        String header = r.getHeader("Content-Type");
         if (r.isDirectoryListing()) {
             decision = ContentClassifier.classifyResponse("text/html", false, null);
         } else {
-            String header = r.getHeader("Content-Type");
             if (header == null && mime.length() > 0) {
                 header = mime;
             }
@@ -439,15 +442,42 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             throw new DownloadRequiredException(url, finalUrl, decision.getMime(), r.getHeader("Content-Disposition"), r.getDeclaredLength(),
                     decision.getReason() == ContentDecision.Reason.ATTACHMENT ? DownloadRequiredException.Reason.ATTACHMENT
                             : DownloadRequiredException.Reason.NOT_DISPLAYABLE);
-        case IMAGE:
         case AUDIO:
+            // 잘못된 오디오 헤더는 확정 페이지로 바꾸기 전에 기존 다운로드 경로로 보낸다.
+            if (!isPlayableAudio(body, decision.getMime(), header)) {
+                throw new DownloadRequiredException(url, finalUrl, decision.getMime(), r.getHeader("Content-Disposition"),
+                        r.getDeclaredLength(), DownloadRequiredException.Reason.NOT_DISPLAYABLE);
+            }
+            return mediaPage(finalUrl, ContentKind.AUDIO, status);
+        case IMAGE:
         case VIDEO:
-            return mediaPage(finalUrl, decision.getMime(), status);
+            return mediaPage(finalUrl, decision.getKind(), status);
         default:
             String shown = decision.getDisplayMime();
             String[] decoded = decodeBody(body, decision.getCharset(),
                     "application/xhtml+xml".equals(shown) ? shown : decision.getMime());
             return PageSnapshot.loaded(finalUrl, decoded[0], shown, finalUrl, status).withEncoding(decoded[1]);
+        }
+    }
+
+    /** Validates the declared codecs and opens audio metadata without starting playback.
+     * 선언된 코덱을 확인하고 재생을 시작하지 않고 오디오 메타데이터를 연다.
+     * @param body received audio data / 수신 오디오 바이트
+     * @param mime selected media type / 판정한 미디어 타입
+     * @param declaration response type with any codec parameters / 코덱 매개변수가 있는 응답 타입
+     * @return true if the audio decoder can open the data / 오디오 디코더가 열 수 있으면 true */
+    private static boolean isPlayableAudio(byte[] body, String mime, String declaration) {
+        String codecs = ContentType.parse(declaration).getParameter("codecs");
+        String audioMime = "application/ogg".equals(mime) ? "audio/ogg" : mime;
+        if (codecs != null && AudioDecoders.canPlayType(audioMime + "; codecs=" + codecs).length() == 0) {
+            return false;
+        }
+        try {
+            PcmSource opened = AudioDecoders.open(body, audioMime, null);
+            opened.close();
+            return true;
+        } catch (MediaException e) {
+            return false;
         }
     }
 
@@ -524,16 +554,16 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * 이미지, 오디오, 비디오 주소를 작은 생성 문서로 감싼다.
      *
      * @param finalUrl address of the media file / 미디어 파일의 주소
-     * @param mime     MIME type / MIME 타입
+     * @param mediaKind selected image, audio or video kind / 선정한 이미지·오디오·비디오 종류
      * @param status   HTTP status / HTTP 상태
      * @return the generated page / 생성한 페이지
      */
-    private static PageSnapshot mediaPage(String finalUrl, String mime, int status) {
+    private static PageSnapshot mediaPage(String finalUrl, ContentKind mediaKind, int status) {
         String src = HtmlText.escape(finalUrl);
         String tag;
-        if (mime.startsWith("image/")) {
+        if (mediaKind == ContentKind.IMAGE) {
             tag = "<img src=\"" + src + "\">";
-        } else if (mime.startsWith("audio/")) {
+        } else if (mediaKind == ContentKind.AUDIO) {
             tag = "<audio controls src=\"" + src + "\"></audio>";
         } else {
             tag = "<video controls src=\"" + src + "\"></video>";

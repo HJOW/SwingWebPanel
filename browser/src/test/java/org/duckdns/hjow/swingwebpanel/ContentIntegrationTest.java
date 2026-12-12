@@ -1,8 +1,10 @@
 package org.duckdns.hjow.swingwebpanel;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.core.BrowserSession;
@@ -17,6 +19,7 @@ import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.DefaultSslConfigurer;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
+import org.duckdns.hjow.swingwebpanel.media.audio.testkit.AudioKit;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -413,6 +416,72 @@ public class ContentIntegrationTest {
             Check.isFalse(session.getSnapshot().getContent().equals(new String(large, "US-ASCII")), "no oversized source is retained");
         } finally {
             session.dispose();
+        }
+    }
+
+    /** Opens supported standalone audio and keeps download-only audio out of the page.
+     * 지원 오디오를 단독 문서로 열고 다운로드 대상 오디오는 페이지를 바꾸지 않는다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAudioDocumentCodecAndHeader() throws Exception {
+        TestHttpServer server = http();
+        byte[] wav = AudioKit.wav(1, 1, 8000, 16, new byte[800], -1);
+        server.routeFixed("/valid.wav", new TestHttpServer.Response(200).bytes("audio/wav", wav));
+        server.routeFixed("/wrong.wav", new TestHttpServer.Response(200).bytes("audio/wav; codecs=unknown-audio", wav));
+        server.routeFixed("/corrupt.wav", new TestHttpServer.Response(200).bytes("audio/wav", new byte[] {'R', 'I', 'F', 'F'}));
+        server.routeFixed("/valid.ogg", new TestHttpServer.Response(200).bytes("application/ogg; codecs=vorbis",
+                resource("/media/audio/vorbis/vorbis_qm1_8000_mono.ogg")));
+        CookieStore cookies = new CookieStore();
+        BrowserSession session = new BrowserSession(new ParsingPageLoader(new NetworkPageLoader(new ResourceFetcher(
+                DefaultSslConfigurer.INSTANCE, FetchLimits.DEFAULT, getClass().getClassLoader()), cookies)), null, cookies);
+        final List<DownloadRequiredException> downloads = new ArrayList<DownloadRequiredException>();
+        session.setDownloadHandler(new DownloadHandler() {
+            /** Records audio download decisions. / 오디오 다운로드 판정을 기록한다.
+             * @param request navigation request / 이동 요청
+             * @param download reason and response information / 이유와 응답 정보 */
+            public void downloadRequired(NavigationRequest request, DownloadRequiredException download) {
+                downloads.add(download);
+            }
+        });
+        try {
+            session.setPage(server.url("/valid.wav"));
+            TestSupport.settle(session);
+            Check.equal(PageKind.MEDIA, session.getSnapshot().getKind(), "WAV commits a media document");
+            Check.contains(session.getContent(), "<audio controls", "WAV uses the audio controls");
+            session.setPage(server.url("/valid.ogg"));
+            TestSupport.settle(session);
+            Check.contains(session.getContent(), "<audio controls", "application/ogg uses the audio controls");
+            Check.equal(server.url("/valid.ogg"), session.getPage(), "the Ogg address is committed");
+            session.setPage(server.url("/wrong.wav"));
+            TestSupport.settle(session);
+            session.setPage(server.url("/corrupt.wav"));
+            TestSupport.settle(session);
+            Check.equal(server.url("/valid.ogg"), session.getPage(), "downloadable audio does not replace the page");
+            Check.equal(2, downloads.size(), "declared unsupported codec and damaged WAV header go to downloads");
+        } finally {
+            session.dispose();
+        }
+    }
+
+    /** Loads an existing small media fixture. / 기존의 작은 미디어 시험 자원을 읽는다.
+     * @param name absolute classpath resource name / 클래스패스 절대 자원 이름
+     * @return fixture bytes / 시험 자원 바이트
+     * @throws IOException if reading fails / 읽기에 실패한 경우 */
+    private byte[] resource(String name) throws IOException {
+        InputStream in = getClass().getResourceAsStream(name);
+        if (in == null) {
+            throw new IOException("Fixture missing: " + name);
+        }
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int count;
+            // 시험 파일을 끝까지 읽어 응답 본문에 사용한다.
+            while ((count = in.read(buffer)) >= 0) {
+                bytes.write(buffer, 0, count);
+            }
+            return bytes.toByteArray();
+        } finally {
+            in.close();
         }
     }
 
