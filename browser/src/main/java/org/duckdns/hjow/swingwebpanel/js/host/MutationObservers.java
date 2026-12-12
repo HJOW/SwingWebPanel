@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.StaticNodeList;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -20,16 +21,33 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
  * (<code>childList</code>, <code>attributes</code>, <code>characterData</code>, <code>subtree</code>, <code>attributeOldValue</code>,
  * <code>characterDataOldValue</code>, <code>attributeFilter</code>); every DOM change is queued as a record for the observers that match,
  * and the records are delivered to the callbacks at the next microtask checkpoint (after the running script, or after the task). Changes
- * made by a callback are delivered in the same checkpoint. Differences from the standard: <code>addedNodes</code> and
- * <code>removedNodes</code> are arrays, and there are no transient registrations, so a removed subtree stops reporting at once.
+ * made by a callback are delivered in the same checkpoint. The node lists in a record are snapshots.
  * <p>
  * 한 페이지의 <code>MutationObserver</code>(계획 P15-11): 관찰자는 노드와 변경 종류 집합(<code>childList</code>, <code>attributes</code>,
  * <code>characterData</code>, <code>subtree</code>, <code>attributeOldValue</code>, <code>characterDataOldValue</code>,
  * <code>attributeFilter</code>)을 등록하고, 모든 DOM 변경은 맞는 관찰자의 기록으로 대기열에 들어가며 다음 마이크로태스크 검사점(실행 중인 스크립트나
- * 작업이 끝난 뒤)에 콜백으로 전달된다. 콜백이 만든 변경도 같은 검사점에서 전달된다. 표준과의 차이: <code>addedNodes</code>, <code>removedNodes</code> 는
- * 배열이고 임시 등록이 없어 제거된 하위 트리는 즉시 보고를 멈춘다.
+ * 작업이 끝난 뒤)에 콜백으로 전달된다. 콜백이 만든 변경도 같은 검사점에서 전달된다. 기록의 노드 목록은 스냅샷이다.
  */
 final class MutationObservers {
+
+    /** The read-only record fields in the order stored in RecordObject. / RecordObject에 저장되는 순서의 읽기 전용 기록 필드. */
+    private static final String[] RECORD_FIELDS = { "type", "target", "addedNodes", "removedNodes", "previousSibling", "nextSibling",
+        "attributeName", "attributeNamespace", "oldValue" };
+
+    /** A record with properties supplied by the MutationRecord prototype. / MutationRecord 프로토타입이 프로퍼티를 제공하는 기록. */
+    private static final class RecordObject extends JsObject {
+
+        /** The values associated with the changes delivered to this observer. / 이 관찰자에 전달된 변경에 해당하는 값. */
+        private final JsValue[] fields;
+
+        /** Wraps the delivered values. / 전달할 값을 래핑한다.
+         * @param proto the mutation record prototype / 변경 기록 프로토타입
+         * @param fields field values in RECORD_FIELDS order / RECORD_FIELDS 순서대로 정렬된 필드 값 */
+        RecordObject(JsObject proto, JsValue[] fields) {
+            super(proto);
+            this.fields = fields;
+        }
+    }
 
     /**
      * What one observer watches on one node.
@@ -168,6 +186,7 @@ final class MutationObservers {
     void install(JsObject g) {
         final JsRealm realm = page.getRealm();
         recordProto = InterfaceNames.define(page, g, "MutationRecord");
+        installRecordAccessors(realm);
         final JsObject proto = realm.newObject();
         NativeFunction ctor = new NativeFunction(realm, "MutationObserver", 1, new NativeFunction.Call() {
             /**
@@ -262,6 +281,30 @@ final class MutationObservers {
             }
         });
         g.defineBuiltin("MutationObserver", ctor);
+    }
+
+    /** Installs the read-only getters of the record interface. / 기록 인터페이스의 읽기 전용 getter를 설치한다.
+     * @param realm the realm that owns the prototype / 프로토타입을 소유하는 렐름 */
+    private void installRecordAccessors(JsRealm realm) {
+        // 각 필드의 getter를 기록 프로토타입에 연결한다.
+        for (int i = 0; i < RECORD_FIELDS.length; i++) {
+            final int index = i;
+            final String name = RECORD_FIELDS[i];
+            JsObject getter = realm.newFunction("get " + name, 0, new NativeFunction.Call() {
+                /** Reads the field of a branded mutation record. / 변경 기록 수신자에서 필드를 읽는다.
+                 * @param currentRealm the current realm / 현재 렐름
+                 * @param self the record receiver / 기록 수신자
+                 * @param args the supplied arguments / 전달된 인수
+                 * @return the stored value / 저장된 값 */
+                public JsValue call(JsRealm currentRealm, JsValue self, JsValue[] args) {
+                    if (!(self instanceof RecordObject)) {
+                        throw JsException.typeError("MutationRecord." + name + " requires a mutation record");
+                    }
+                    return ((RecordObject) self).fields[index];
+                }
+            });
+            recordProto.defineAccessor(name, getter, null, true, true);
+        }
     }
 
     /**
@@ -441,35 +484,14 @@ final class MutationObservers {
      */
     private JsValue toJs(MutationRecord rec, Registration r) {
         DomBridge b = page.getBridge();
-        JsObject o = new JsObject(recordProto);
-        o.createDataProperty("type", Js.str(rec.getTypeName()));
-        o.createDataProperty("target", b.toJs(rec.getTarget()));
-        o.createDataProperty("addedNodes", list(rec.getAddedNodes()));
-        o.createDataProperty("removedNodes", list(rec.getRemovedNodes()));
-        o.createDataProperty("previousSibling", b.toJs(rec.getPreviousSibling()));
-        o.createDataProperty("nextSibling", b.toJs(rec.getNextSibling()));
-        o.createDataProperty("attributeName", rec.getAttributeName() == null ? Js.NULL : Js.str(rec.getAttributeName()));
-        o.createDataProperty("attributeNamespace", rec.getAttributeNamespace() == null ? Js.NULL : Js.str(rec.getAttributeNamespace()));
         boolean old = rec.getType() == MutationRecord.ATTRIBUTES ? r.attributeOldValue : r.characterDataOldValue;
-        o.createDataProperty("oldValue", old && rec.getOldValue() != null ? Js.str(rec.getOldValue()) : Js.NULL);
-        return o;
-    }
-
-    /**
-     * Converts a node list to a script array.
-     * <p>
-     * 노드 목록을 스크립트 배열로 바꾼다.
-     *
-     * @param nodes the nodes / 노드
-     * @return the array / 배열
-     */
-    private JsValue list(List<Node> nodes) {
-        List<JsValue> items = new ArrayList<JsValue>();
-        // 노드를 하나씩 래퍼로 바꿔 모은다.
-        for (int i = 0; i < nodes.size(); i++) {
-            items.add(page.getBridge().toJs(nodes.get(i)));
-        }
-        return page.getRealm().newArray(items);
+        return new RecordObject(recordProto, new JsValue[] {
+            Js.str(rec.getTypeName()), b.toJs(rec.getTarget()), b.toJs(new StaticNodeList(rec.getAddedNodes())),
+            b.toJs(new StaticNodeList(rec.getRemovedNodes())), b.toJs(rec.getPreviousSibling()), b.toJs(rec.getNextSibling()),
+            rec.getAttributeName() == null ? Js.NULL : Js.str(rec.getAttributeName()),
+            rec.getAttributeNamespace() == null ? Js.NULL : Js.str(rec.getAttributeNamespace()),
+            old && rec.getOldValue() != null ? Js.str(rec.getOldValue()) : Js.NULL
+        });
     }
 
     /**

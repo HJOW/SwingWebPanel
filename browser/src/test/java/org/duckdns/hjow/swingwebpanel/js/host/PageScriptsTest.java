@@ -258,6 +258,27 @@ public class PageScriptsTest {
                 "options without a kind are rejected");
     }
 
+    /** Verifies static readonly NodeList records in both delivery paths. / 두 전달 경로에서 읽기 전용 정적 NodeList 기록을 확인한다. */
+    public void testMutationRecordStaticNodeLists() {
+        PageFixture f = new PageFixture().load("<body><div id=d><i id=a></i><i id=b></i></div></body>");
+        Check.equal("true,true,true,x,y,a,b,true", f.scripts.evaluate("var root = document.getElementById('d'); var callback = [];"
+                + "var observer = new MutationObserver(function (records) { callback = records; });"
+                + "observer.observe(root, {childList:true,attributes:true});"
+                + "var x = document.createElement('span'), y = document.createElement('span'); x.id = 'x'; y.id = 'y';"
+                + "root.replaceChildren(x,y); var record = observer.takeRecords()[0]; var added = record.addedNodes;"
+                + "[record instanceof MutationRecord,added instanceof NodeList,record.removedNodes instanceof NodeList,added.item(0).id,added[1].id,"
+                + "record.removedNodes[0].id,record.removedNodes.item(1).id,added === record.addedNodes].join(',')", "t"),
+                "takeRecords keeps the ordered static node lists");
+        Check.equal("true,true,true", f.scripts.evaluate("try { record.addedNodes = []; } catch (e) {}"
+                + "var descriptor = Object.getOwnPropertyDescriptor(MutationRecord.prototype, 'addedNodes');"
+                + "var rejected = false; try { descriptor.get.call({}); } catch (e) { rejected = e.name === 'TypeError'; }"
+                + "[descriptor.set === undefined,record.addedNodes === added,rejected].join(',')", "t"), "record getter is readonly and branded");
+        f.scripts.evaluate("root.removeChild(x); root.setAttribute('data-change','present');", "t");
+        Check.equal("2,x,true,0,true,2,x", f.scripts.evaluate("[callback.length,callback[0].removedNodes[0].id,"
+                + "callback[1].addedNodes instanceof NodeList,callback[1].addedNodes.length,callback[1].removedNodes instanceof NodeList,"
+                + "added.length,added[0].id].join(',')", "t"), "later changes leave the previous snapshot intact and report empty NodeLists");
+    }
+
     /**
      * P15-09: errors are reported to window.onerror, error listeners and the console, and never stop the page.
      * <p>

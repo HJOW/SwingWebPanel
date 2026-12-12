@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P45-01 MutationRecord 정적 NodeList (2026-12-12) ===
+현재 작업 번호: P45-01 완료.
+완료한 내용: addedNodes·removedNodes를 정적 NodeList로 전달하고 MutationRecord의 필드를 읽기 전용 프로토타입 접근자로 연결했다.
+변경 파일: MutationObservers, PageScriptsTest, AGENTS.md 및 이 문서.
+검증 결과: JRE 6u45 페이지 스크립트·DOM 요소 인터페이스·런타임 회귀 43건 통과. 같은 목록 객체, DOM 변경 전후 스냅샷, 노드 순서, takeRecords와 콜백, 빈 NodeList 및 getter 브랜드를 확인했다. tools/webfetch는 2026-12-12 JRE 25에서 DOM Standard를 HTTP 200으로 조회했다(응답 수정일 2026-12-08).
+미해결 사항: P45-02 임시 관찰 및 전체 P45 검증, P44 전체 회귀, P42·P43 통합 전체 회귀.
+다음 작업 번호: P45-02.
+
 === P45 DOM 변경 기록 및 임시 관찰 등록 (2026-12-12) ===
 현재 작업 번호: P45-01 착수.
 완료한 내용: 기능 표 DOM-10의 MutationRecord 노드 목록 및 분리된 하위 트리 관찰을 계획에 추가했다.
