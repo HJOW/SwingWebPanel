@@ -70,4 +70,32 @@ public final class InlineCspIntegrationTest {
             server.stop();
         }
     }
+
+    /** Checks event attribute hashes without changing explicit JavaScript listeners.
+     * 이벤트 콘텐츠 속성 해시를 확인하고 JavaScript로 등록한 리스너를 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testInlineEventHandlersFollowAttributePolicy() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(410, 170);
+        try {
+            String allowed = "window.allowed=(window.allowed||0)+1";
+            String denied = "window.denied=true";
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><button id='allow' onclick=\"" + allowed + "\">allow</button>"
+                    + "<button id='deny' nonce='Allowed' onclick=\"" + denied + "\">deny</button>"
+                    + "<script nonce='Allowed'>window.onload=function(){var a=document.getElementById('allow'),b=document.getElementById('deny');"
+                    + "var reflected=b.getAttribute('onclick'),blocked=b.onclick===null;b.click();a.click();"
+                    + "b.setAttribute('onclick',a.getAttribute('onclick'));b.click();"
+                    + "b.removeAttribute('onclick');b.addEventListener('click',function(){window.listenerCount=(window.listenerCount||0)+1;});"
+                    + "b.onclick=function(){window.assigned=(window.assigned||0)+1;};b.click();"
+                    + "sessionStorage.handlers=[blocked,reflected,!!window.denied,allowed,listenerCount,assigned].join('|');};</script>")
+                    .header("Content-Security-Policy", "script-src 'nonce-Allowed'; script-src-attr 'unsafe-hashes' 'sha256-"
+                            + SubresourceIntegrity.inlineDigest("sha256", allowed) + "'"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitStored(panel, "handlers", "true|" + denied + "|false|2|1|1");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
 }

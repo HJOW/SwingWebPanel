@@ -2889,7 +2889,8 @@ public final class PageScripts {
      * @return the function or null if the text does not compile / 함수. 컴파일되지 않으면 null
      */
     private JsObject compileHandler(Element element, String body) {
-        if (!scripting()) {
+        if (!scripting() || contentSecurityPolicy != null
+                && !contentSecurityPolicy.permitsInline(ContentSecurityPolicy.InlineType.SCRIPT_ATTRIBUTE, body, null, false)) {
             return null;
         }
         lock.lock();
