@@ -623,12 +623,33 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         ((HtmlControl) t).fireInputEvent(inputType, data);
     }
 
+    /** Text and selection read from Swing immediately after native composition. / 네이티브 조합 직후 Swing에서 읽은 글과 선택. */
+    static final class CaretSnapshot {
+
+        /** The text in the editor. / 편집기의 글. */
+        final String text;
+
+        /** The selection positions. / 선택 위치. */
+        final int start, end;
+
+        /** Records the editor's current state. / 편집기의 현재 상태를 기록한다.
+         * @param text the editor text / 편집기의 글
+         * @param start the selection start / 선택 시작
+         * @param end the selection end / 선택 끝 */
+        CaretSnapshot(String text, int start, int end) {
+            this.text = text;
+            this.start = start;
+            this.end = end;
+        }
+    }
+
     /** Edits after the key events and beforeinput have permitted the action.
      * 키 이벤트와 beforeinput이 허용한 편집을 적용한다.
      * @param target the target of the key / 키의 대상
      * @param inputType the edit operation / 편집 동작
-     * @param key the DOM key value / DOM key 값 */
-    static void editWithKey(Element target, String inputType, String key) {
+     * @param key the DOM key value / DOM key 값
+     * @param committed selection updated by the input method, or null / 입력기가 갱신한 선택 또는 null */
+    static void editWithKey(Element target, String inputType, String key, CaretSnapshot committed) {
         FormHost owner = target.getOwnerDocument().getFormHost();
         if (!(owner instanceof PageFormHost)) {
             return;
@@ -639,8 +660,12 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
             return;
         }
         String original = host.editorText;
-        int start = host.knownStart < 0 ? original.length() : Math.min(original.length(), host.knownStart);
-        int end = Math.max(start, Math.min(original.length(), host.knownEnd));
+        // 조합을 끝낸 키는 확정으로 Swing이 옮긴 선택을 사용한다. 일반 연속 입력은 문서 큐의 위치를 따른다.
+        boolean useCommitted = committed != null && original.equals(committed.text);
+        int selectionStart = useCommitted ? committed.start : host.knownStart;
+        int selectionEnd = useCommitted ? committed.end : host.knownEnd;
+        int start = selectionStart < 0 ? original.length() : Math.min(original.length(), selectionStart);
+        int end = Math.max(start, Math.min(original.length(), selectionEnd));
         boolean insertsText = "insertText".equals(inputType);
         String inserted = insertsText ? key : "insertLineBreak".equals(inputType) ? "\n" : "";
         if (inserted.length() == 0 && start == end) {

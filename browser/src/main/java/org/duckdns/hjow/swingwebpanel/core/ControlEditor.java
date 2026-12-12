@@ -462,7 +462,7 @@ final class ControlEditor {
      */
     private void tellKeyboard(boolean value) {
         if (keys instanceof PageKeyboard) {
-            ((PageKeyboard) keys).setComposing(value);
+            ((PageKeyboard) keys).setComposing(value, text);
         }
     }
 

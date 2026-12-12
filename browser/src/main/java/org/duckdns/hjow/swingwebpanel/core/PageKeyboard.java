@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.Set;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
+import javax.swing.text.JTextComponent;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
@@ -62,6 +63,8 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         org.duckdns.hjow.swingwebpanel.dom.ClipboardData clipboard;
         /** Input event type for an editor action to perform after DOM permission. DOM이 허용한 뒤 적용할 편집의 입력 이벤트 타입. */
         String editorEdit;
+        /** The Swing selection after an input method committed text. 입력기가 글을 확정한 직후의 Swing 선택. */
+        PageFormHost.CaretSnapshot committedSelection;
 
         /**
          * Copies the values of an AWT event.
@@ -198,6 +201,9 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
      */
     private volatile boolean composing;
 
+    /** The editor whose input method just committed, tracked on the EDT. EDT에서 추적하는 입력기가 방금 확정한 편집기. */
+    private WeakReference<JTextComponent> committedEditor;
+
     /**
      * Tells the keyboard whether an input method composes text now, so that the key events that reach the page meanwhile say <code>isComposing</code>.
      * <p>
@@ -206,7 +212,29 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
      * @param value true while composing / 조합 중이면 true
      */
     void setComposing(boolean value) {
+        setComposing(value, null);
+    }
+
+    /** Records composition and identifies a Swing editor that just finished it. / 조합 상태와 조합을 방금 마친 Swing 편집기를 기록한다.
+     * @param value true while composing / 조합 중이면 true
+     * @param editor the Swing editor, or null for a page editing host / Swing 편집기. 페이지 편집 호스트이면 null */
+    void setComposing(boolean value, JTextComponent editor) {
+        committedEditor = composing && !value && editor != null ? new WeakReference<JTextComponent>(editor) : null;
         composing = value;
+    }
+
+    /** Takes the first edited selection that follows a native composition. / 네이티브 조합에 이은 첫 편집의 선택 영역을 읽는다.
+     * @param key the DOM key record / DOM 키 기록
+     * @param event the AWT key event / AWT 키 이벤트 */
+    private void captureCommittedSelection(Key key, KeyEvent event) {
+        if (key.editorEdit == null || committedEditor == null) {
+            return;
+        }
+        JTextComponent editor = committedEditor.get();
+        committedEditor = null;
+        if (editor == event.getSource()) {
+            key.committedSelection = new PageFormHost.CaretSnapshot(editor.getText(), editor.getSelectionStart(), editor.getSelectionEnd());
+        }
     }
 
     /**
@@ -269,6 +297,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         if (input.getSelection().isEditableFocus() && PageEditing.isCaretKey(key.key)) {
             event.consume();
         }
+        captureCommittedSelection(key, event);
         send("keydown", key, true);
     }
 
@@ -391,6 +420,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
                 event.consume();
             }
         }
+        captureCommittedSelection(key, event);
         send("keypress", key, true);
     }
 
@@ -742,7 +772,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
      */
     private void defaultAction(PageSnapshot snapshot, Document doc, Element target, String type, Key key) {
         if (key.editorEdit != null) {
-            PageFormHost.editWithKey(target, key.editorEdit, key.key);
+            PageFormHost.editWithKey(target, key.editorEdit, key.key, key.committedSelection);
             return;
         }
         boolean plain = !key.has(KeyEvent.CTRL_DOWN_MASK) && !key.has(KeyEvent.ALT_DOWN_MASK) && !key.has(KeyEvent.META_DOWN_MASK);

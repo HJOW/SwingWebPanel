@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P42-03 실제 한글 입력기 캐럿 수정 및 확인 (2026-12-12) ===
+현재 작업 번호: P42-03 실제 키와 입력기 확인 완료. 최종 코드 전체 회귀 필요.
+완료한 내용: 실제 Windows 한글 입력기에서 일반 키 처리 변경 뒤 공백이 마지막 음절 앞에 들어가는 문제를 재현했다. 조합 직후 첫 키가 Swing의 확정된 캐럿을 반영하도록 수정했다.
+변경 파일: ControlEditor, PageKeyboard, PageFormHost, FormControlIntegrationTest, 이 문서.
+검증 결과: JRE 6u45의 폼·편집·입력기·클립보드·키보드 시험 79건 통과. 실제 Swing 및 데스크톱 시험 창에서 x·y·z 취소 뒤 ab, 한글 조합 뒤 공백이 있는 한글 값을 확인했다. build/p42-native-swing.log, build/p42-ime-baseline.log, build/p42-ime-after.log, build/p42-native-desktop.log.
+미해결 사항: 현재 P42 전체 빌드는 수정 전 코드다. IME 수정과 P43을 포함한 새 전체 빌드 결과를 확인해야 한다.
+다음 작업 번호: P42-03 및 P43-03.
+
 === P43-02 옵션 인덱스와 레거시 호출 (2026-12-12) ===
 현재 작업 번호: P43-02 완료.
 완료한 내용: select.options의 쓰기 가능한 인덱스와 폼·옵션 컬렉션의 이름 직접 호출을 연결했다. 큰 인덱스가 기존 한도보다 많은 옵션 생성을 요구하면 DOM을 변경하기 전에 IndexSizeError를 반환한다.

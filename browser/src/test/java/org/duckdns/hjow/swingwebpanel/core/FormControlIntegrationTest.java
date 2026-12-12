@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.List;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import javax.swing.event.CaretListener;
 import javax.swing.text.JTextComponent;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
@@ -137,6 +138,44 @@ public class FormControlIntegrationTest {
         Check.equal("AB\nD", f.overlays.getEditor(area).getText(), "the editor displays the committed edits");
         Check.equal(java.util.Arrays.asList("deleteContentBackward", "insertLineBreak", "deleteContentForward"), edits,
                 "one input event with the correct type per accepted edit");
+    }
+
+    /** Verifies the first editing key after a native composition updates the Swing caret.
+     * 네이티브 조합이 Swing 캐럿을 갱신한 뒤 첫 편집 키를 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testTypingAfterCompositionUsesTheUpdatedCaret() throws Exception {
+        final Fixture f = new Fixture();
+        f.open("<!doctype html><input id=name value='한글'>");
+        f.focus("name");
+        final HtmlInputElement input = (HtmlInputElement) f.el("name");
+        f.onDocument(new Runnable() {
+            /** Records a caret before the committed syllable. / 확정 음절 앞쪽의 이전 캐럿을 기록한다. */
+            public void run() {
+                input.setSelectionRange(1, 1, "none");
+            }
+        });
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Reproduces a native caret advance before its usual selection report arrives.
+             * 일반 선택 알림에 앞서 이루어지는 네이티브 캐럿 이동을 재현한다. */
+            public void run() {
+                JTextComponent editor = f.overlays.getEditor(input);
+                CaretListener[] listeners = editor.getCaretListeners();
+                // 입력기가 방금 옮긴 위치와 문서 큐가 알고 있는 이전 위치를 다르게 만든다.
+                for (CaretListener listener : listeners) {
+                    editor.removeCaretListener(listener);
+                }
+                editor.setCaretPosition(2);
+                // 이어지는 일반 입력이 선택 알림을 계속 받도록 리스너를 되돌린다.
+                for (CaretListener listener : listeners) {
+                    editor.addCaretListener(listener);
+                }
+                f.keyboard.setComposing(true, editor);
+                f.keyboard.setComposing(false, editor);
+            }
+        });
+        type(f, input, " b");
+        Check.equal("한글 b", input.getValue(), "the first key follows the committed syllable and subsequent typing follows the document queue");
+        Check.equal("한글 b", f.overlays.getEditor(input).getText(), "Swing displays the same committed text");
     }
 
     /** Sends a key with an optional typed character through the actual editor. / 실제 편집기에 키와 선택적인 입력 문자를 전달한다.
