@@ -40,6 +40,23 @@ public final class Vp8BlockModesTest {
         }
     }
 
+    /** Decodes upper and lower split portions using distinct reference choices. / 다른 참조 선택으로 위·아래 분할 부분을 복호한다.
+     * @throws MediaException if the split data is rejected / 분할 데이터를 거부하면 발생 */
+    public void testSplitUsesAboveAndZeroVectors() throws MediaException {
+        Vp8MotionVector aboveMotion = new Vp8MotionVector(-2, 2);
+        Vp8BlockModes.Block above = new Vp8BlockModes.Block(Vp8BlockModes.Prediction.NEAR, Vp8BlockModes.Reference.LAST,
+                aboveMotion, null, 0, false, 0, 0, null);
+        Vp8BlockModes.Block left = new Vp8BlockModes.Block(Vp8BlockModes.Prediction.NEW, Vp8BlockModes.Reference.LAST,
+                new Vp8MotionVector(8, 12), null, 0, false, 0, 0, null);
+        // 위·아래 레이아웃(110), 위 이웃(10), 영 벡터(110) 분기를 문맥별 확률로 부호화했다.
+        byte[] bytes = { (byte) 209, 76, 0, 0 };
+        Vp8BoolDecoder reader = new Vp8BoolDecoder(bytes, 0, bytes.length);
+        Vp8MotionVector[] split = Vp8SplitMotion.read(reader, new Vp8Probabilities().motion, Vp8MotionVector.ZERO, above, left);
+        for (int index = 0; index < split.length; index++) { // 위 두 행과 아래 두 행에 선택한 벡터를 전부 전파한다.
+            Check.isTrue(split[index].matches(index < 8 ? aboveMotion : Vp8MotionVector.ZERO), "vector for split subblock " + index);
+        }
+    }
+
     /** Verifies one encoded prediction path. / 부호화한 예측 경로 하나를 확인한다.
      * @param candidates motion context / 움직임 문맥
      * @param expected expected prediction / 기대 예측

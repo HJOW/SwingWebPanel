@@ -48,8 +48,10 @@ final class Vp8BlockModes {
         final Prediction prediction;
         /** Selected reference picture. / 선택한 참조 화면. */
         final Reference reference;
-        /** Inter vector or the base vector for split decoding. / 인터 벡터 또는 분할 복호의 기준 벡터. */
+        /** Inter vector, or the lower-right subblock vector for a split mode. / 인터 벡터. 분할 모드이면 오른쪽 아래 서브블록의 벡터. */
         final Vp8MotionVector motion;
+        /** Subblock vectors for split prediction, otherwise null. / 분할 예측의 서브블록 벡터. 그 밖에는 null. */
+        final Vp8MotionVector[] splitMotion;
         /** Segment used for quantization and filtering. / 양자화와 필터에 사용하는 세그먼트. */
         final int segment;
         /** True if no residual coefficients were coded. / 잔차 계수가 부호화되지 않았으면 true. */
@@ -64,22 +66,31 @@ final class Vp8BlockModes {
         /** Stores the fields required to reconstruct the macroblock. / 매크로블록 복원에 필요한 필드를 저장한다.
          * @param prediction prediction mode / 예측 모드
          * @param reference selected picture / 선택 화면
-         * @param motion motion or split motion base / 움직임 또는 분할 움직임의 기준
+         * @param motion representative motion vector / 대표 움직임 벡터
+         * @param splitMotion motion by subblock for split prediction / 분할 예측의 서브블록별 움직임
          * @param segment segment index / 세그먼트 색인
          * @param skip residual skip flag / 잔차 생략 플래그
          * @param luma intra luma mode / 인트라 휘도 모드
          * @param chroma intra chroma mode / 인트라 색차 모드
          * @param intraSubblocks intra subblock modes / 인트라 서브블록 모드 */
-        Block(Prediction prediction, Reference reference, Vp8MotionVector motion, int segment, boolean skip,
+        Block(Prediction prediction, Reference reference, Vp8MotionVector motion, Vp8MotionVector[] splitMotion, int segment, boolean skip,
                 int luma, int chroma, int[] intraSubblocks) {
             this.prediction = prediction;
             this.reference = reference;
             this.motion = motion;
+            this.splitMotion = splitMotion;
             this.segment = segment;
             this.skip = skip;
             this.luma = luma;
             this.chroma = chroma;
             this.intraSubblocks = intraSubblocks;
+        }
+
+        /** Returns the motion at a particular luma subblock. / 지정한 휘도 서브블록의 움직임을 반환한다.
+         * @param index subblock index in raster order / 래스터 순서의 서브블록 색인
+         * @return vector for that subblock / 해당 서브블록의 벡터 */
+        Vp8MotionVector motionAt(int index) {
+            return splitMotion == null ? motion : splitMotion[index];
         }
     }
 
@@ -102,7 +113,7 @@ final class Vp8BlockModes {
         this.rows = rows;
     }
 
-    /** Reads one mode in raster order, leaving split syntax to its dedicated decoder. / 래스터 순서의 모드 하나를 읽고 분할 구문은 전용 복호기에 맡긴다.
+    /** Reads one complete prediction in raster order, including any split vectors. / 분할 벡터를 포함한 예측 하나를 래스터 순서로 읽는다.
      * @param x macroblock column / 매크로블록 열
      * @param y macroblock row / 매크로블록 행
      * @param segment previous segment index / 이전 세그먼트 색인
@@ -133,6 +144,7 @@ final class Vp8BlockModes {
         candidates.rank();
         Prediction prediction = prediction(reader, candidates);
         Vp8MotionVector motion = Vp8MotionVector.ZERO;
+        Vp8MotionVector[] split = null;
         switch (prediction) {
             case NEAREST:
                 motion = clamp(candidates.nearest(), x, y);
@@ -144,12 +156,13 @@ final class Vp8BlockModes {
                 motion = addDisplacement(clamp(candidates.best(), x, y), Vp8MotionVector.read(reader, header.context.probabilities.motion));
                 break;
             case SPLIT:
-                motion = clamp(candidates.best(), x, y);
+                split = Vp8SplitMotion.read(reader, header.context.probabilities.motion, clamp(candidates.best(), x, y), above, left);
+                motion = split[15];
                 break;
             default:
                 break;
         }
-        return new Block(prediction, reference, motion, segment, skip, 0, 0, null);
+        return new Block(prediction, reference, motion, split, segment, skip, 0, 0, null);
     }
 
     /** Resolves the inter prediction tree through the four weighted contexts. / 네 가지 가중 문맥으로 인터 예측 트리를 따라간다.
@@ -184,7 +197,7 @@ final class Vp8BlockModes {
                 subblocks[i] = Vp8ModeTables.readInterSubblock(reader);
             }
         }
-        return new Block(Prediction.INTRA, Reference.INTRA, Vp8MotionVector.ZERO, segment, skip, luma,
+        return new Block(Prediction.INTRA, Reference.INTRA, Vp8MotionVector.ZERO, null, segment, skip, luma,
                 Vp8ModeTables.readInterChroma(reader, probabilities.chroma), subblocks);
     }
 

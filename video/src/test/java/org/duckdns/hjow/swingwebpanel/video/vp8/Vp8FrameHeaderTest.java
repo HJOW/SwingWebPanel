@@ -95,6 +95,7 @@ public final class Vp8FrameHeaderTest {
         byte[] bytes = fixture();
         WebmFile.Track track = track(bytes);
         Vp8CompressedHeader.Context previous = null;
+        int splits = 0;
         // 참조 화면 표시기는 압축 헤더에서 읽고 다음 프레임에는 확정 문맥만 넘긴다.
         for (int i = 0; i < track.getFrameCount(); i++) {
             int start = track.getOffset(i);
@@ -109,9 +110,39 @@ public final class Vp8FrameHeaderTest {
             } else {
                 Check.isTrue(header.skipEnabled, "reference interframes include residual skip flags");
                 Check.isTrue(header.intraProbability > 0 && header.lastProbability > 0, "interframes read reference probabilities");
+                splits += countSplitBlocks(header, 6, 5);
             }
             previous = header.nextContext();
         }
+        Check.isTrue(splits > 0, "the real stream exercises split motion syntax");
+    }
+
+    /** Parses all macroblock predictions and counts the split blocks. / 모든 매크로블록 예측을 읽고 분할 블록 수를 센다.
+     * @param header compressed header for an interframe / 인터 프레임의 압축 헤더
+     * @param columns macroblock columns / 매크로블록 열 수
+     * @param rows macroblock rows / 매크로블록 행 수
+     * @return count of split predictions / 분할 예측 수
+     * @throws MediaException if a legal motion is rejected / 유효한 움직임 값을 거부하면 발생 */
+    private static int countSplitBlocks(Vp8CompressedHeader header, int columns, int rows) throws MediaException {
+        Vp8BlockModes modes = new Vp8BlockModes(header, columns, rows);
+        Vp8BlockModes.Block[][] decoded = new Vp8BlockModes.Block[rows][columns];
+        int splits = 0;
+        for (int y = 0; y < rows; y++) { // 이전 행을 다음 행의 이웃으로 쓴다.
+            for (int x = 0; x < columns; x++) { // 왼쪽 이웃이 확정된 순서로 예측을 읽는다.
+                Vp8BlockModes.Block above = y == 0 ? null : decoded[y - 1][x];
+                Vp8BlockModes.Block left = x == 0 ? null : decoded[y][x - 1];
+                Vp8BlockModes.Block diagonal = y == 0 || x == 0 ? null : decoded[y - 1][x - 1];
+                Vp8BlockModes.Block block = modes.read(x, y, 0, above, left, diagonal);
+                decoded[y][x] = block;
+                if (block.prediction == Vp8BlockModes.Prediction.SPLIT) {
+                    Check.equal(16, block.splitMotion.length, "every luma subblock has a split vector");
+                    Check.isTrue(block.motion.matches(block.motionAt(15)), "the lower-right vector is the next block's candidate");
+                    splits++;
+                }
+            }
+        }
+        Check.isTrue(!header.modes.isOverrun(), "all macroblock modes fit the first partition");
+        return splits;
     }
 
     /** Verifies key-state reset, inter-state inheritance and isolation on failure. / 키 문맥 초기화, 인터 문맥 전승과 실패 시 격리를 확인한다.
