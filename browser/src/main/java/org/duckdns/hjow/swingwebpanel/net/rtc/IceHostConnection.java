@@ -56,6 +56,8 @@ public final class IceHostConnection {
     private volatile State state = State.NEW;
     /** Remote address of the selected host pair, guarded by this object. / 이 객체가 보호하는 선택된 호스트 쌍의 원격 주소. */
     private InetSocketAddress selected;
+    /** Consent associated with the nominated pair. / 지명한 후보 쌍의 송신 동의. */
+    private volatile IceConsent consent;
     /** Optional security context, assigned before the receive thread starts. / 수신 스레드 시작 전에 지정하는 선택 보안 문맥. */
     private RtcDtlsTransport security;
     /** Optional video state owned by this nominated route. / 이 지명 경로가 소유한 선택 비디오 상태. */
@@ -153,7 +155,7 @@ public final class IceHostConnection {
      * @param wire encoded protected bytes / 인코딩한 보호 바이트
      * @throws IOException if the selected path is unavailable / 선택 경로를 사용할 수 없으면 */
     synchronized void sendProtected(byte[] wire) throws IOException {
-        if (state != State.CONNECTED || selected == null || security == null) {
+        if (state != State.CONNECTED || selected == null || security == null || !canTransmit()) {
             throw new IOException("No secure ICE route is selected");
         }
         socket.send(new DatagramPacket(wire, wire.length, selected));
@@ -214,12 +216,21 @@ public final class IceHostConnection {
     }
 
     /** Publishes a successful selection only while checks are still active. / 검사 중인 상태에서만 성공한 선택을 게시한다.
-     * @param peer authenticated peer address / 인증한 피어 주소 */
-    private synchronized void select(InetSocketAddress peer) {
+     * @param peer authenticated peer address / 인증한 피어 주소
+     * @param fresh current consent for the same pair / 같은 후보 쌍의 현재 동의 */
+    private synchronized void select(InetSocketAddress peer, IceConsent fresh) {
         if (state == State.CHECKING) {
             selected = peer;
+            consent = fresh;
             state = State.CONNECTED;
         }
+    }
+
+    /** Tests current consent before writing protected application or DTLS output. / 보호 응용 데이터 또는 DTLS 출력을 쓰기 전에 최신 전송 동의를 확인한다.
+     * @return true while the selected pair permits sending / 선택 쌍에서 송신을 허용하는 동안 true */
+    private boolean canTransmit() {
+        IceConsent current = consent;
+        return current != null && current.permits(System.nanoTime());
     }
 
     /** Releases the socket and clears selection unless the owner already closed it. / 소유자가 이미 닫지 않았다면 소켓을 해제하고 선택을 비운다.
@@ -229,7 +240,7 @@ public final class IceHostConnection {
             try {
                 if (security != null) {
                     byte[][] last = security.close();
-                    if (selected != null) {
+                    if (selected != null && canTransmit()) {
                         for (byte[] wire : last) { // 선택 경로가 열려 있으면 보호 종료 통지를 보낸다.
                             socket.send(new DatagramPacket(wire, wire.length, selected));
                         }
@@ -242,6 +253,7 @@ public final class IceHostConnection {
                     video.close();
                 }
                 selected = null;
+                consent = null;
                 socket.close();
                 state = next;
             }
@@ -301,8 +313,19 @@ public final class IceHostConnection {
                         retryAt = now + TimeUnit.MILLISECONDS.toNanos(rtoMs);
                         rtoMs = Math.min(MAX_RTO_MS, rtoMs * 2);
                     }
-                    if (state == State.CONNECTED && security != null) {
-                        sendAll(security.tick());
+                    if (state == State.CONNECTED) {
+                        IceConsent current = consent;
+                        if (current == null || !current.permits(now)) {
+                            finish(State.FAILED);
+                            return;
+                        }
+                        byte[] renewal = current.poll(now);
+                        if (renewal != null) {
+                            send(renewal);
+                        }
+                        if (security != null) {
+                            sendAll(security.tick());
+                        }
                     }
                     datagram.setLength(DATAGRAM_CAPACITY);
                     try {
@@ -372,6 +395,11 @@ public final class IceHostConnection {
                         nominated = true;
                         selectIfReady();
                     }
+                } else if (state == State.CONNECTED) {
+                    byte[] response = IceBinding.answerConsent(message, local, remote, peer);
+                    if (response != null) {
+                        send(response);
+                    }
                 }
             } else if (transaction != null) {
                 InetSocketAddress mapped = IceBinding.readSuccess(message, transaction, remote);
@@ -385,6 +413,11 @@ public final class IceHostConnection {
                         beginTransaction(true, System.nanoTime());
                     }
                     selectIfReady();
+                }
+            } else if (state == State.CONNECTED) {
+                IceConsent current = consent;
+                if (current != null && current.receive(message, System.nanoTime())) {
+                    finish(State.FAILED);
                 }
             }
         }
@@ -402,13 +435,11 @@ public final class IceHostConnection {
         }
 
         /** Publishes the selected pair after both local success and regular nomination. / 로컬 검사 성공과 정규 지명 뒤 선택한 쌍을 게시한다.
-         * @throws IOException if the receive mode cannot be switched / 수신 모드를 전환하지 못했을 때 */
+         * @throws IOException if DTLS cannot start / DTLS를 시작하지 못했을 때 */
         private void selectIfReady() throws IOException {
             if (validated && nominated && state == State.CHECKING) {
-                select(peer);
-                if (security == null) {
-                    socket.setSoTimeout(0);
-                } else if (state == State.CONNECTED) {
+                select(peer, new IceConsent(local, remote, random, System.nanoTime()));
+                if (state == State.CONNECTED && security != null) {
                     sendAll(security.start(peer));
                 }
             }
@@ -419,6 +450,9 @@ public final class IceHostConnection {
          * @throws IOException if the socket cannot send the flight / 소켓이 묶음을 송신할 수 없으면 */
         private void sendAll(byte[][] packets) throws IOException {
             for (byte[] wire : packets) { // 각 레코드의 데이터그램 경계를 유지한다.
+                if (!canTransmit()) {
+                    return;
+                }
                 send(wire);
             }
         }

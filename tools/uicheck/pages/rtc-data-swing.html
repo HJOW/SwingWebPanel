@@ -35,6 +35,13 @@ peer.ondatachannel = function(event) {
         if (textSeen && bytesSeen && peer.connectionState === 'connected') {
             sessionStorage.setItem('rtc.data', 'exchanged-and-closed');
             send('swing', 'text and binary verified; channel closed');
+            // 최초 전송 동의가 만료되는 30초 이후에도 선택 경로가 갱신되는지 확인한다.
+            setTimeout(function() {
+                if (peer.connectionState === 'connected' && peer.iceConnectionState === 'connected') {
+                    sessionStorage.setItem('rtc.data.consent', 'connected');
+                    send('swing', 'authenticated path still connected after 33 seconds');
+                }
+            }, 33000);
         }
     };
 };

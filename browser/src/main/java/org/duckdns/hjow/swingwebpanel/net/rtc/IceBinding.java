@@ -13,6 +13,8 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage.MessageClass;
 final class IceBinding {
     /** STUN USERNAME type. / STUN USERNAME 유형. */
     private static final int USERNAME = 0x0006;
+    /** STUN error-code attribute type. / STUN 오류 코드 속성 유형. */
+    private static final int ERROR_CODE = 0x0009;
     /** ICE candidate PRIORITY type. / ICE 후보 PRIORITY 유형. */
     private static final int PRIORITY = 0x0024;
     /** ICE USE-CANDIDATE flag type. / ICE USE-CANDIDATE 플래그 유형. */
@@ -113,6 +115,73 @@ final class IceBinding {
         return StunIntegrity.encode(builder, remote.key(), true);
     }
 
+    /** Encodes a fresh consent check without candidate-selection attributes. / 후보 선택 속성이 없는 새 동의 검사를 인코딩한다.
+     * @param transactionId fresh transaction identifier / 새 트랜잭션 식별자
+     * @param local sender credentials / 송신 측 인증 정보
+     * @param remote selected peer credentials / 선택한 상대 인증 정보
+     * @return authenticated request / 인증한 요청 */
+    static byte[] consentRequest(byte[] transactionId, IceCredentials local, IceCredentials remote) {
+        StunMessage.Builder builder = new StunMessage.Builder(StunMessage.BINDING, MessageClass.REQUEST, transactionId);
+        String user = remote.getUsernameFragment() + ":" + local.getUsernameFragment();
+        builder.add(USERNAME, user.getBytes(IceCredentials.ASCII));
+        return StunIntegrity.encode(builder, remote.key(), true);
+    }
+
+    /** Answers a plain consent check from the already nominated address. / 이미 지명한 주소에서 들어온 순수 동의 검사에 응답한다.
+     * @param message incoming request / 수신 요청
+     * @param local receiver credentials / 수신 측 인증 정보
+     * @param remote expected sender credentials / 기대하는 송신 측 인증 정보
+     * @param peer selected UDP source / 선택한 UDP 출발지
+     * @return authenticated response or null / 인증한 응답 또는 null */
+    static byte[] answerConsent(StunMessage message, IceCredentials local, IceCredentials remote, InetSocketAddress peer) {
+        if (message.getMessageClass() != MessageClass.REQUEST || !authenticateConsent(message, local)
+                || attribute(message, PRIORITY) != null || attribute(message, ICE_CONTROLLING) != null
+                || attribute(message, ICE_CONTROLLED) != null || attribute(message, USE_CANDIDATE) != null) {
+            return null;
+        }
+        String expected = local.getUsernameFragment() + ":" + remote.getUsernameFragment();
+        byte[] username = attribute(message, USERNAME);
+        if (!Arrays.equals(expected.getBytes(IceCredentials.ASCII), username)) {
+            return null;
+        }
+        return success(message.getTransactionId(), local, peer);
+    }
+
+    /** Verifies a consent transaction response and reads its status. / 동의 트랜잭션 응답을 검증하고 상태를 읽는다.
+     * @param message incoming Binding response / 수신 Binding 응답
+     * @param transactionId expected transaction ID / 예상 트랜잭션 ID
+     * @param remote expected peer credentials / 예상 상대 인증 정보
+     * @return 200 for success, 403 for verified revocation, or zero for unrelated data / 성공 200, 인증 철회 403, 관련 없으면 0 */
+    static int consentStatus(StunMessage message, byte[] transactionId, IceCredentials remote) {
+        if (!Arrays.equals(transactionId, message.getTransactionId()) || !authenticateConsent(message, remote)) {
+            return 0;
+        }
+        if (message.getMessageClass() == MessageClass.SUCCESS_RESPONSE) {
+            byte[] mapped = attribute(message, StunAddress.XOR_MAPPED_ADDRESS);
+            try {
+                return mapped != null && StunAddress.decodeXor(mapped, transactionId) != null ? 200 : 0;
+            } catch (IllegalArgumentException invalid) {
+                return 0;
+            }
+        }
+        if (message.getMessageClass() == MessageClass.ERROR_RESPONSE) {
+            byte[] code = attribute(message, ERROR_CODE);
+            if (code != null && code.length >= 4 && code[0] == 0 && code[1] == 0 && code[2] == 4 && code[3] == 3) {
+                return 403;
+            }
+        }
+        return 0;
+    }
+
+    /** Checks Binding integrity and any present fingerprint. / Binding 무결성과 지문이 있으면 지문도 검사한다.
+     * @param message incoming Binding message / 수신한 Binding 메시지
+     * @param credentials short-term credentials for this direction / 현재 방향의 단기 인증 정보
+     * @return true for an authenticated message / 인증된 메시지이면 true */
+    private static boolean authenticateConsent(StunMessage message, IceCredentials credentials) {
+        return message.getMethod() == StunMessage.BINDING && StunIntegrity.verifyIntegrity(message, credentials.key())
+                && (message.getAttribute(StunIntegrity.FINGERPRINT) == null || StunIntegrity.verifyFingerprint(message));
+    }
+
     /** Validates a Binding request before reading its ICE selection attributes. / ICE 선택 속성을 읽기 전에 Binding 요청을 검증한다.
      * @param message received STUN message / 수신 STUN 메시지
      * @param local receiver credentials / 수신 측 인증 정보
@@ -160,7 +229,15 @@ final class IceBinding {
      * @param source actual request source / 실제 요청 출발지
      * @return authenticated Binding success response / 인증한 Binding 성공 응답 */
     static byte[] success(Request request, IceCredentials local, InetSocketAddress source) {
-        byte[] id = request.transactionId;
+        return success(request.transactionId, local, source);
+    }
+
+    /** Replies to a verified Binding transaction. / 확인한 Binding 트랜잭션에 응답한다.
+     * @param id verified transaction identifier / 확인한 트랜잭션 식별자
+     * @param local receiver credentials / 수신 측 인증 정보
+     * @param source observed source address / 관측한 요청 출발지
+     * @return authenticated response / 인증한 응답 */
+    private static byte[] success(byte[] id, IceCredentials local, InetSocketAddress source) {
         StunMessage.Builder builder = new StunMessage.Builder(StunMessage.BINDING, MessageClass.SUCCESS_RESPONSE, id);
         builder.add(StunAddress.XOR_MAPPED_ADDRESS, StunAddress.encodeXor(source, id));
         return StunIntegrity.encode(builder, local.key(), true);

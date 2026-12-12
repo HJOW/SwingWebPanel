@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-b2-a ICE 선택 경로의 전송 동의 갱신 (2026-12-12) ===
+현재 작업 번호: P55-03-b4-b2-a 완료.
+완료한 내용: 지명한 주소로 4~6초 간격의 인증 Binding을 새 트랜잭션으로 보내고 30초 내 성공 응답에서 동의를 갱신한다. 기한이 지나거나 인증 403을 받으면 DTLS·응용 송신을 중단한다.
+변경 파일: IceBinding, IceConsent, IceHostConnection, IceConsentTest, uicheck 데이터 피어, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45의 ICE·DTLS 집중 시험 17건 통과(build/p55-jre6/ice-consent.log). 독립 Chromium과 데이터 왕복 뒤 33초 넘게 양쪽 선택 경로를 유지했고 uicheck의 두 저장소 검사가 통과했다(build/p55-jre6/chrome-interop/swing-consent.log). RFC 7675 원문은 tools/webfetch로 조회했다(200).
+미해결 사항: 역할 충돌, 복수 후보, ICE 재협상·릴레이, 데이터 부분 신뢰와 캡처.
+다음 작업 번호: P55-03-b4-b2-b1 및 P55-03-d2-c3.
+
 === P55-03-d4-a Chromium과 WebRTC 데이터 채널 (2026-12-12) ===
 현재 작업 번호: P55-03-d4-a 완료.
 완료한 내용: 비디오 모듈 없이 Java 6u45 Swing과 독립 Chromium 159.0.0.0의 공개 WebRTC 피어에서 데이터 채널을 열고 닫았다.

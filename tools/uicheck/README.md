@@ -67,6 +67,7 @@ tools/uicheck/run.sh --out build/rtc --size 300x220 --serve +  --url '{base}rtc-
 ```
 
 한글과 바이너리를 왕복한 뒤 Chromium에서 채널을 닫습니다. 양쪽 로그에 채널 닫힘이 나타나고 `[expect-storage] ok`가 나오면 성공입니다.
+동의 갱신도 검사하려면 `--wait 61000`으로 늘리고 종료 전에 `--expect-storage rtc.data.consent connected`를 추가합니다. Chromium 피어는 검사가 끝날 때까지 열어 둡니다.
 
 ## 데스크톱 앱과 PDF 인쇄 확인 (P31-11)
 

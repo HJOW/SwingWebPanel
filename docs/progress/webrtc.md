@@ -290,3 +290,7 @@ RE-CONFIG 지원을 INIT과 인증 쿠키에 반영하고, 양쪽 스트림의 �
 문서의 `RTCPeerConnection.createDataChannel`은 신뢰 채널을 만든다. 두 Java 6 피어에서 `negotiationneeded` 후 실제 제안·응답을 교환하고 `RTCDataChannelEvent`와 `MessageEvent`의 브랜드 및 신뢰 상태를 검사했다. 한글 문자열, 슬라이스한 `Uint8Array`, `Blob` 및 `bufferedamountlow`를 확인했다. 문서에서 한 채널을 닫은 뒤 양쪽 피어는 계속 연결됐다. 공개 채널·시그널링과 영상 경로 회귀를 합한 시험 11건이 통과했다. 부분 신뢰 옵션과 브라우저 간 데이터 채널은 후속 항목이다. [WebRTC 권고안의 데이터 API](https://www.w3.org/TR/2025/REC-webrtc-20250313/#peer-to-peer-data-api)
 
 Chromium 159.0.0.0의 제안과 Java 6u45 Swing의 응답으로 스트림 1의 DCEP 채널을 열었다. Chromium이 보낸 한글 문자열과 3바이트 이진값을 Swing에서 확인해 변환한 응답을 돌려보냈다. Chromium이 응답을 모두 확인한 뒤 채널을 닫았고 피어 연결을 유지한 상태에서 양쪽 닫힘과 Swing의 저장소 상태를 검사했다. 비디오 모듈을 뺀 브라우저 클래스패스와 TLS 모듈로 실행했다. 로그는 `build/p55-jre6/chrome-interop/swing-data-02.log`에 있다. 독립 피어의 부분 신뢰 및 유실·재정렬은 P55-03-d4-b에서 추적한다.
+
+## P55-03-b4-b2-a 선택 쌍의 동의 갱신
+
+`IceConsent`가 지명한 주소에 4~6초마다 새 인증 Binding을 보내고 최대 12초 동안 해당 트랜잭션 응답을 기다린다. 인증 성공 응답으로 30초의 전송 동의를 갱신하고 만료·인증 403 이후에는 같은 경로의 응용 및 DTLS 송신을 중단한다. 가짜 키·잘못된 트랜잭션·순서가 뒤바뀐 응답과 만료를 포함한 Java 6 집중 시험 17건이 통과했다. 독립 Chromium과 데이터 채널을 닫은 시점부터 33초 뒤에도 연결이 유지되는 것을 Swing 페이지에서 확인했다. [RFC 7675 §5](https://www.rfc-editor.org/rfc/rfc7675#section-5)(2015-10, 2026-12-12 조회)
