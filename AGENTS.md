@@ -1972,7 +1972,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 선행 작업: P15의 MutationObserver와 P20의 MutationRecord 인터페이스. [DOM Standard §4.3](https://dom.spec.whatwg.org/#mutation-observers)와 기능 표 DOM-10에 남은 차이를 맞춘다.
 
 - [x] P45-01. `MutationRecord.addedNodes`와 `removedNodes`를 동일성이 유지되는 정적 `NodeList`로 제공한다. DOM 변경 뒤의 스냅샷, 노드 순서, `takeRecords`·콜백, 빈 목록과 읽기 전용 인터페이스를 확인했다.
-- [ ] P45-02. `subtree` 관찰자가 분리된 노드의 변경도 다음 알림 시점까지 받을 수 있게 한다. 분리·재삽입·연속 분리, 옵션 필터와 oldValue, takeRecords, 재등록·disconnect와 콜백 시점에 임시 등록이 해제되는지 시험한다.
+- [x] P45-02. `subtree` 관찰자가 분리된 노드의 변경도 다음 알림 시점까지 받게 했다. 분리·이동·연속 분리, 옵션 필터와 oldValue, takeRecords, 재등록·disconnect 및 콜백 시점의 임시 등록 해제를 확인했다.
 - [ ] P45-03. DOM·페이지 실행 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 
 ## 중간 실행 목표와 다음 작업 선택

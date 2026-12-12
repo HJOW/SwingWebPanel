@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
@@ -105,6 +106,24 @@ final class MutationObservers {
         Set<String> attributeFilter;
     }
 
+    /** A removed subtree that still uses the original observation options. / 원래 관찰 옵션을 계속 적용하는 제거된 하위 트리. */
+    private static final class TransientRegistration {
+
+        /** Root of the removed subtree. / 제거된 하위 트리의 루트. */
+        final Node root;
+
+        /** The original registration that supplies the options. / 옵션을 제공하는 원래 등록. */
+        final Registration source;
+
+        /** Keeps a detached root under observation until delivery. / 알림 시점까지 분리된 루트를 관찰한다.
+         * @param root the removed root / 제거된 루트
+         * @param source the original registration / 원래 등록 */
+        TransientRegistration(Node root, Registration source) {
+            this.root = root;
+            this.source = source;
+        }
+    }
+
     /**
      * One observer.
      * <p>
@@ -129,6 +148,8 @@ final class MutationObservers {
          * 등록 목록.
          */
         final List<Registration> registrations = new ArrayList<Registration>();
+        /** Detached subtrees that are watched until the next delivery. / 다음 알림 시점까지 관찰하는 분리된 하위 트리. */
+        final List<TransientRegistration> transients = new ArrayList<TransientRegistration>();
         /**
          * The queued records as script objects.
          * <p>
@@ -150,6 +171,9 @@ final class MutationObservers {
      * 등록이나 대기 기록이 있는 모든 관찰자.
      */
     private final List<Observer> observers = new ArrayList<Observer>();
+
+    /** Observers that need a notification or transient cleanup, in scheduling order. / 예약 순서대로 알림 또는 임시 등록 해제가 필요한 관찰자. */
+    private final Set<Observer> pending = new LinkedHashSet<Observer>();
 
     /**
      * The prototype of the records (the interface <code>MutationRecord</code>).
@@ -257,8 +281,10 @@ final class MutationObservers {
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
                 Observer o = observerOf(self);
                 o.registrations.clear();
+                o.transients.clear();
                 o.queue.clear();
                 observers.remove(o);
+                pending.remove(o);
                 return Js.UNDEFINED;
             }
         });
@@ -387,11 +413,13 @@ final class MutationObservers {
         r.subtree = opt(op, "subtree");
         JsValue a = op.get("attributes");
         JsValue cd = op.get("characterData");
-        r.attributeOldValue = opt(op, "attributeOldValue");
-        r.characterDataOldValue = opt(op, "characterDataOldValue");
+        JsValue attrOld = op.get("attributeOldValue");
+        JsValue dataOld = op.get("characterDataOldValue");
+        r.attributeOldValue = Ops.toBoolean(attrOld);
+        r.characterDataOldValue = Ops.toBoolean(dataOld);
         JsValue filter = op.get("attributeFilter");
-        r.attributes = !a.isUndefined() ? Ops.toBoolean(a) : (r.attributeOldValue || filter.isObject());
-        r.characterData = !cd.isUndefined() ? Ops.toBoolean(cd) : r.characterDataOldValue;
+        r.attributes = !a.isUndefined() ? Ops.toBoolean(a) : (!attrOld.isUndefined() || filter.isObject());
+        r.characterData = !cd.isUndefined() ? Ops.toBoolean(cd) : !dataOld.isUndefined();
         if (filter.isObject()) {
             r.attributeFilter = new HashSet<String>();
             JsObject fo = (JsObject) filter;
@@ -412,7 +440,13 @@ final class MutationObservers {
         // 같은 노드의 이전 등록은 새 등록으로 바꾼다.
         for (int i = o.registrations.size() - 1; i >= 0; i--) {
             if (o.registrations.get(i).target == node) {
-                o.registrations.remove(i);
+                Registration previous = o.registrations.remove(i);
+                // 바꾼 등록에서 파생된 임시 관찰도 없앤다.
+                for (int j = o.transients.size() - 1; j >= 0; j--) {
+                    if (o.transients.get(j).source == previous) {
+                        o.transients.remove(j);
+                    }
+                }
             }
         }
         o.registrations.add(r);
@@ -432,20 +466,74 @@ final class MutationObservers {
         if (observers.isEmpty()) {
             return;
         }
-        // 관찰자마다 등록을 훑어 변경과 맞는 첫 등록으로 기록을 만든다.
+        // 관찰자마다 일반·임시 등록을 모아 변경 하나를 한 번만 기록한다.
         for (int i = 0; i < observers.size(); i++) {
             Observer o = observers.get(i);
-            Registration hit = null;
-            // 등록을 차례로 보며 변경과 맞는 첫 등록을 찾는다.
-            for (int k = 0; k < o.registrations.size() && hit == null; k++) {
-                if (matches(o.registrations.get(k), rec)) {
-                    hit = o.registrations.get(k);
+            boolean match = false;
+            boolean includeOldValue = false;
+            // 일반 등록에서 변경과 일치하는 옵션을 찾는다.
+            for (Registration r : o.registrations) {
+                if (matches(r, r.target, rec)) {
+                    match = true;
+                    includeOldValue |= reportsOldValue(r, rec);
                 }
             }
-            if (hit != null) {
-                o.queue.add(toJs(rec, hit));
+            // 제거된 트리에서 생긴 변경에도 원래 관찰 옵션을 적용한다.
+            for (TransientRegistration r : o.transients) {
+                if (matches(r.source, r.root, rec)) {
+                    match = true;
+                    includeOldValue |= reportsOldValue(r.source, rec);
+                }
+            }
+            if (match) {
+                o.queue.add(toJs(rec, includeOldValue));
+            }
+            boolean retained = !rec.getRemovedNodes().isEmpty() && observeRemovedSubtrees(o, rec);
+            if (match || retained) {
+                pending.add(o);
             }
         }
+    }
+
+    /** Keeps each removed root under observation for matching subtree registrations.
+     * 조건에 맞는 하위 트리 등록으로 제거된 각 루트를 계속 관찰한다.
+     * @param observer the observer / 관찰자
+     * @param record the child list change / 자식 목록 변경
+     * @return whether any transient registration was added / 임시 등록을 추가했으면 true */
+    private static boolean observeRemovedSubtrees(Observer observer, MutationRecord record) {
+        Node parent = record.getTarget();
+        Set<Registration> sources = new HashSet<Registration>();
+        // 원래 부모를 지켜보는 일반 하위 트리 등록을 찾는다.
+        for (Registration r : observer.registrations) {
+            if (r.subtree && r.target.contains(parent)) {
+                sources.add(r);
+            }
+        }
+        // 이미 분리된 트리에서 자식이 다시 분리돼도 같은 출처로 계속 관찰한다.
+        for (TransientRegistration r : observer.transients) {
+            if (r.root.contains(parent)) {
+                sources.add(r.source);
+            }
+        }
+        boolean added = false;
+        // 각 제거 노드에 출처별로 아직 없는 임시 등록을 만든다.
+        for (Node root : record.getRemovedNodes()) {
+            for (Registration source : sources) {
+                boolean found = false;
+                // 같은 루트와 출처가 이미 있으면 한 번만 유지한다.
+                for (TransientRegistration r : observer.transients) {
+                    if (r.root == root && r.source == source) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    observer.transients.add(new TransientRegistration(root, source));
+                    added = true;
+                }
+            }
+        }
+        return added;
     }
 
     /**
@@ -454,12 +542,13 @@ final class MutationObservers {
      * 등록이 변경을 지켜보는지 알려 준다.
      *
      * @param r   the registration / 등록
+     * @param root the observed root / 관찰 루트
      * @param rec the change / 변경
      * @return true if it matches / 맞으면 true
      */
-    private static boolean matches(Registration r, MutationRecord rec) {
+    private static boolean matches(Registration r, Node root, MutationRecord rec) {
         Node t = rec.getTarget();
-        if (t != r.target && !(r.subtree && r.target.contains(t))) {
+        if (t != root && !(r.subtree && root.contains(t))) {
             return false;
         }
         if (rec.getType() == MutationRecord.CHILD_LIST) {
@@ -473,18 +562,26 @@ final class MutationObservers {
         return r.characterData;
     }
 
+    /** Tells whether a matching registration requests the old value. / 일치한 등록이 이전 값을 요청하는지 알려 준다.
+     * @param registration the registration / 등록
+     * @param record the change / 변경
+     * @return whether the old value is requested / 이전 값을 요청하면 true */
+    private static boolean reportsOldValue(Registration registration, MutationRecord record) {
+        return record.getType() == MutationRecord.ATTRIBUTES ? registration.attributeOldValue
+                : record.getType() == MutationRecord.CHARACTER_DATA && registration.characterDataOldValue;
+    }
+
     /**
      * Builds the script object of a record.
      * <p>
      * 기록의 스크립트 객체를 만든다.
      *
      * @param rec the change / 변경
-     * @param r   the matching registration / 맞는 등록
+     * @param old whether a matching registration wants the old value / 맞는 등록에서 이전 값을 원하는지 여부
      * @return the record object / 기록 객체
      */
-    private JsValue toJs(MutationRecord rec, Registration r) {
+    private JsValue toJs(MutationRecord rec, boolean old) {
         DomBridge b = page.getBridge();
-        boolean old = rec.getType() == MutationRecord.ATTRIBUTES ? r.attributeOldValue : r.characterDataOldValue;
         return new RecordObject(recordProto, new JsValue[] {
             Js.str(rec.getTypeName()), b.toJs(rec.getTarget()), b.toJs(new StaticNodeList(rec.getAddedNodes())),
             b.toJs(new StaticNodeList(rec.getRemovedNodes())), b.toJs(rec.getPreviousSibling()), b.toJs(rec.getNextSibling()),
@@ -502,14 +599,18 @@ final class MutationObservers {
      * @return true if at least one callback ran / 콜백이 하나라도 실행되었으면 true
      */
     boolean deliver() {
-        if (delivering || observers.isEmpty()) {
+        if (delivering || pending.isEmpty()) {
             return false;
         }
         delivering = true;
         boolean any = false;
         try {
-            // 기록이 있는 관찰자마다 기록을 꺼내 콜백을 부른다.
-            for (Observer o : new ArrayList<Observer>(observers)) {
+            List<Observer> delivery = new ArrayList<Observer>(pending);
+            pending.clear();
+            // 이번 회차에 예약한 관찰자만 처리한다. 콜백에서 새로 예약하면 다음 회차가 처리한다.
+            for (Observer o : delivery) {
+                // 기록을 takeRecords로 먼저 꺼냈어도 알림 시점에는 분리된 등록을 해제한다.
+                o.transients.clear();
                 if (o.queue.isEmpty()) {
                     continue;
                 }
@@ -535,5 +636,6 @@ final class MutationObservers {
      */
     void dispose() {
         observers.clear();
+        pending.clear();
     }
 }

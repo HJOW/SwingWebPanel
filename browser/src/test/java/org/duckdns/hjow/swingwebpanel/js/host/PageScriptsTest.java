@@ -279,6 +279,50 @@ public class PageScriptsTest {
                 + "added.length,added[0].id].join(',')", "t"), "later changes leave the previous snapshot intact and report empty NodeLists");
     }
 
+    /** Verifies a subtree's removal, a second descendant removal and mutations through the first delivery.
+     * 하위 트리 제거와 후손의 연속 제거 및 첫 알림까지의 변경을 확인한다. */
+    public void testMutationObserverKeepsDetachedSubtreesUntilDelivery() {
+        PageFixture f = new PageFixture().load("<body><section id=root><div id=branch><span id=leaf data-x=initial></span></div></section></body>");
+        f.scripts.evaluate("var root = document.getElementById('root'), branch = document.getElementById('branch'), leaf = document.getElementById('leaf');"
+                + "var batches = []; var observer = new MutationObserver(function (records) { batches.push(records);"
+                + "if (batches.length === 1) leaf.setAttribute('data-x','late'); });"
+                + "observer.observe(root, {childList:true,subtree:true,attributeFilter:['data-x'],attributeOldValue:true});"
+                + "branch.remove(); leaf.remove(); leaf.setAttribute('data-y','ignored'); leaf.setAttribute('data-x','early');", "t");
+        Check.equal("1,3,root,branch,leaf,initial", f.scripts.evaluate("[batches.length,batches[0].length,batches[0][0].target.id,"
+                + "batches[0][1].target.id,batches[0][2].target.id,batches[0][2].oldValue].join(',')", "t"),
+                "both removals and the filtered early change arrive, and the callback's late mutation is outside transient registrations");
+    }
+
+    /** Verifies takeRecords, cleanup without a childList record, observing again and disconnect.
+     * takeRecords, childList 기록 없는 해제, 재등록 및 disconnect를 확인한다. */
+    public void testMutationObserverClearsTransientRegistrations() {
+        PageFixture f = new PageFixture().load("<body><div id=root><span id=leaf data-x=zero></span></div></body>");
+        Check.equal("1,zero,1,one", f.scripts.evaluate("var root = document.getElementById('root'), leaf = document.getElementById('leaf');"
+                + "var runs = 0; var observer = new MutationObserver(function () { runs++; });"
+                + "observer.observe(root,{attributes:true,subtree:true,attributeOldValue:true}); leaf.remove();"
+                + "leaf.setAttribute('data-x','one'); var first=observer.takeRecords();"
+                + "leaf.setAttribute('data-x','two'); var second=observer.takeRecords();"
+                + "[first.length,first[0].oldValue,second.length,second[0].oldValue].join(',')", "t"),
+                "takeRecords leaves the transient observation active until the checkpoint");
+        Check.equal("0,0,0,0", f.scripts.evaluate("leaf.setAttribute('data-x','late'); var late=observer.takeRecords().length;"
+                + "root.appendChild(leaf); leaf.remove(); observer.observe(root,{attributes:true,subtree:true,attributeOldValue:false});"
+                + "leaf.setAttribute('data-x','reconfigured'); var reset=observer.takeRecords().length;"
+                + "root.appendChild(leaf); leaf.remove(); observer.disconnect(); leaf.setAttribute('data-x','disconnected');"
+                + "[late,reset,observer.takeRecords().length,runs].join(',')", "t"), "checkpoint, observe and disconnect clear transient registrations");
+    }
+
+    /** Verifies old-value reporting without duplicate records when an observed node is moved.
+     * 관찰 중인 노드를 옮겨도 중복 기록 없이 이전 값을 보고하는지 확인한다. */
+    public void testMutationObserverCombinesOldValueRequests() {
+        PageFixture f = new PageFixture().load("<body><div id=root><span id=leaf data-x=old></span></div><div id=other></div></body>");
+        Check.equal("1,old,true", f.scripts.evaluate("var root=document.getElementById('root'), leaf=document.getElementById('leaf');"
+                + "var other=document.getElementById('other'), observer=new MutationObserver(function () {});"
+                + "observer.observe(other,{subtree:true,attributeOldValue:false});"
+                + "observer.observe(root,{subtree:true,attributeOldValue:true}); other.appendChild(leaf); leaf.setAttribute('data-x','moved');"
+                + "var list=observer.takeRecords(); [list.length,list[0].oldValue,list[0].target === leaf].join(',')", "t"),
+                "one record carries oldValue when either the current or transient registration requests it");
+    }
+
     /**
      * P15-09: errors are reported to window.onerror, error listeners and the console, and never stop the page.
      * <p>

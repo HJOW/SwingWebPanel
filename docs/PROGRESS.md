@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P45-02 분리된 DOM 하위 트리 관찰 (2026-12-12) ===
+현재 작업 번호: P45-02 완료.
+완료한 내용: 같은 문서의 분리·이동 하위 트리에 원래 subtree 관찰 옵션을 임시로 유지한다. 같은 변경에 여러 등록이 맞아도 기록 하나만 전달하고, 그중 하나가 요청하면 oldValue를 포함한다. 재등록·disconnect·알림에서 임시 등록을 해제한다.
+변경 파일: MutationObservers, PageScriptsTest, AGENTS.md 및 이 문서.
+검증 결과: Swing 초기화 시험을 포함한 Java 6u45 회귀 51건 통과. 연속 분리, 이동, 필터, 중복 방지, takeRecords 뒤 임시 등록, 재등록·disconnect 및 콜백 중 후속 변경을 확인했다. PageRuntimeIntegrationTest의 첫 실행 지연 사례는 수정 전 코드와 수정 후 코드의 단일 시험에서 모두 재현됐고, 초기화 시험을 함께 실행하면 통과했다(build/p45-dom-headless.log, build/p45-dom-warm.log).
+미해결 사항: P45-03과 P44-03 전체 Maven 검증. 최초 실행 지연 원인은 별도로 확인한다.
+다음 작업 번호: P45-03 및 P44-03.
+
 === P45-01 MutationRecord 정적 NodeList (2026-12-12) ===
 현재 작업 번호: P45-01 완료.
 완료한 내용: addedNodes·removedNodes를 정적 NodeList로 전달하고 MutationRecord의 필드를 읽기 전용 프로토타입 접근자로 연결했다.
