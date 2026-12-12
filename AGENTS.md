@@ -2030,6 +2030,16 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 - [x] P52-01. `iframe`·`frame`의 실제 뷰포트 변경을 문서 큐로 보낸다. 자식의 `resize`, `innerWidth`, `matchMedia`와 반응형 이미지가 자식 크기를 쓰는지, 로딩 중 크기 변경과 인쇄가 화면의 `resize`를 예약하지 않는지 확인했다.
 - [ ] P52-02. 프레임·렌더링 및 전체 Java 6 회귀를 확인하고 기능 표를 갱신한다.
 
+### P53. Fetch·XMLHttpRequest의 파일 및 FormData 스트리밍
+
+선행 작업: P38의 파일 스냅샷과 HTTP 본문. [Fetch §5.2](https://fetch.spec.whatwg.org/#concept-bodyinit-extract)와 [XMLHttpRequest의 send()](https://xhr.spec.whatwg.org/#the-send()-method)에서 파일·Blob·FormData가 포함된 본문을 큰 바이트 배열 없이 전송할 수 있게 한다.
+
+- [ ] P53-01. 선택한 파일의 지정 범위를 일정 크기 버퍼로 출력한다. 전체 파일, 빈 범위, 비메모리 스냅샷의 중간 조각, 잘못된 위치 및 실패 시의 스트림 정리를 확인한다.
+- [ ] P53-02. `FormDataApi`와 Blob 본문에 반복 전송 가능한 표현을 연결한다. 항목 순서, 텍스트 인코딩·파일명·MIME·닫는 경계, FormData 수정 후 본문 고정, 파일 슬라이스와 길이를 검증한다.
+- [ ] P53-03. `WebRequest`, `PageWebRequests`와 `XMLHttpRequest.send`가 본문을 스트리밍하도록 한다. 바이트 배열로 받은 기존 요청, HTTP(S), 자동 헤더와 진척률, CORS·취소 및 307/308 재전송을 확인한다.
+- [ ] P53-04. Fetch의 `Request`와 `fetch`에서 스트리밍 본문을 사용한다. 복제·리디렉션·AbortSignal, 명시적인 본문 읽기, 기존 문자열·버퍼·스트림의 동작을 확인한다.
+- [ ] P53-05. Java 6의 32 MiB 힙에서 48 MiB 이상을 Fetch·XHR 각각 전송하고 수신 바이트를 확인한다. Java 6 전체 회귀와 파일 업로드 계약·기능 표를 갱신한다.
+
 ## 중간 실행 목표와 다음 작업 선택
 
 | 실행 목표 | 필요한 단계 | 확인해야 하는 동작 | 완료 판정의 범위 |
