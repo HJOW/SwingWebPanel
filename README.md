@@ -92,6 +92,7 @@ Open `index.html` in `docs/javadoc/engine/`, `docs/javadoc/tls13/`, `docs/javado
 | `browser/target/swingwebpanel.jar` | Browser and engine in one standalone JAR |
 | `browser/target/swingwebpanel-browser.jar` | Browser module. Add the engine JAR to the runtime classpath |
 | `engine/target/swingwebpanel-js.jar` | Standalone JavaScript engine and JSR 223 provider |
+| `pdf/target/swingwebpanel-pdf.jar` | Optional PDF module under development. [PDF status and design](docs/progress/pdf.md) |
 
 When you use Maven, the browser artifact brings in the engine. For manual setup, `browser/target/swingwebpanel.jar` contains both. Examples are built separately under `examples/target/`. A web browser application built on SwingWebPanel (tabs, bookmarks, settings, find, printing and more) is built as `desktopapp/target/swingwebpanel-desktopapp.jar` and started with `java -jar`; see [desktopapp/README.md](desktopapp/README.md).
 

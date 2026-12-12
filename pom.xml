@@ -34,6 +34,7 @@
     <module>tls13</module>
     <module>browser</module>
     <module>video</module>
+    <module>pdf</module>
     <module>examples</module>
     <module>desktopapp</module>
   </modules>

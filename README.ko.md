@@ -86,7 +86,7 @@ JavaScript는 이전 판본과 ES2026 기능을 함께 검증합니다. 프로�
 `build.sh`/`build.bat`, `test.sh`/`test.bat`, `engine/build.*`와 `engine/test.*`도 Maven을 호출합니다. 시험 스크립트는 기존 `--filter 문자열`을 받습니다.
 예제 실행은 `examples/run.sh BlankPageExample` 또는 `examples\run.bat BlankPageExample`을 사용합니다. [예제 목록](examples/README.md)
 
-Eclipse에서는 저장소 루트를 **Existing Maven Projects**로 가져오면 부모 POM과 세 모듈을 선택할 수 있습니다.
+Eclipse에서는 저장소 루트를 **Existing Maven Projects**로 가져오면 부모 POM과 모듈을 선택할 수 있습니다.
 
 ### Javadoc 생성
 
@@ -106,6 +106,7 @@ Maven 없이 실행하는 애플리케이션은 **`browser/target/swingwebpanel.
 | `browser/target/swingwebpanel.jar` | 브라우저와 JavaScript 엔진의 합본 |
 | `browser/target/swingwebpanel-browser.jar` | 브라우저. 실행 시 엔진 JAR 필요 |
 | `engine/target/swingwebpanel-js.jar` | 독립 JavaScript 엔진과 `javax.script` 제공자 |
+| `pdf/target/swingwebpanel-pdf.jar` | 개발 중인 선택형 PDF 모듈. [PDF 진행 상태와 설계](docs/progress/pdf.md) |
 
 예제는 `examples/target/`에 별도로 빌드됩니다. SwingWebPanel 로 만든 웹 브라우저 앱(탭, 북마크, 설정, 찾기, 인쇄 등)은 `desktopapp/target/swingwebpanel-desktopapp.jar`로 빌드되며 `java -jar`로 실행합니다([desktopapp/README.md](desktopapp/README.md)). Maven 플러그인은 빌드에만 쓰이며 제품에 외부 런타임 라이브러리가 추가되지 않습니다.
 

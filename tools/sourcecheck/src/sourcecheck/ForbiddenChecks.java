@@ -187,6 +187,7 @@ final class ForbiddenChecks {
         checkDefaultCharset(sc, path, out);
         checkScriptingApi(sc, path, out);
         checkEngineBoundary(sc, path, out);
+        checkPdfBoundary(sc, path, out);
     }
 
     /**
@@ -200,6 +201,27 @@ final class ForbiddenChecks {
      */
     private static String normalized(String path) {
         return "/" + path.replace('\\', '/');
+    }
+
+    /**
+     * Reports browser source references to PDF classes, allowing runtime loading by name.
+     * 이름을 통한 실행 시 로딩을 허용하면서 브라우저 소스의 PDF 클래스 참조를 보고한다.
+     * @param sc scanned source / 토큰화한 소스
+     * @param path display path / 표시 경로
+     * @param out list receiving violations / 위반을 받을 목록
+     */
+    private static void checkPdfBoundary(JavaScanner sc, String path, List<Violation> out) {
+        if (normalized(path).indexOf("/browser/src/main/java/") < 0) {
+            return;
+        }
+        Matcher matcher = PROJECT_PACKAGE.matcher(sc.code);
+        // 문자열과 주석을 제거한 코드의 프로젝트 패키지 참조만 검사한다.
+        while (matcher.find()) {
+            int line = sc.lineOf(matcher.start());
+            if ("pdf".equals(matcher.group(1)) && !isAllowed(sc, line)) {
+                out.add(new Violation(path, line, "pdf-boundary", "the browser must load the optional PDF module at runtime"));
+            }
+        }
     }
 
     /**

@@ -53,13 +53,19 @@ final class SelfTest {
             write(dir, "bad/engine/src/main/java/org/duckdns/hjow/swingwebpanel/js/Leak.java", BAD_ENGINE_JAVA);
             write(dir, "bad/engine/src/test/java/org/duckdns/hjow/swingwebpanel/js/LeakTest.java", BAD_ENGINE_TEST_JAVA);
             write(dir, "good/engine/src/main/java/org/duckdns/hjow/swingwebpanel/js/script/Provider.java", GOOD_ENGINE_JAVA);
+            write(dir, "bad/browser/src/main/java/Browser.java",
+                    "import org.duckdns.hjow.swingwebpanel.pdf.PdfException;\n");
+            write(dir, "good/browser/src/main/java/Browser.java",
+                    "/** Optional PDF loader. / 선택형 PDF 로더. */\nclass Browser {\n"
+                    + "    /** Provider class name. / 공급자 클래스 이름. */\n"
+                    + "    String provider = \"org.duckdns.hjow.swingwebpanel.pdf.PdfProvider\";\n}\n");
 
             String badReport = capture(dir, "bad");
             String goodReport = capture(dir, "good");
             Set<String> missing = new HashSet<String>();
             String[] expected = { "bad/Bad.java:", "[javadoc]", "[javadoc-lang]", "[loop-comment]", "[forbidden-engine]", "[forbidden-native]",
                 "[forbidden-process]", "[java6-syntax]", "[default-charset]", "bad/crlf.sh:1: [sh-crlf]", "[native-artifact]", "[bat-utf8]",
-                "[bat-crlf]", "[utf8]", "[bom]",
+                "[bat-crlf]", "[utf8]", "[bom]", "bad/browser/src/main/java/Browser.java:1: [pdf-boundary]",
                 "bad/engine/src/main/java/org/duckdns/hjow/swingwebpanel/js/Leak.java:3: [engine-boundary]",
                 "bad/engine/src/main/java/org/duckdns/hjow/swingwebpanel/js/Leak.java:4: [engine-boundary]",
                 "bad/engine/src/main/java/org/duckdns/hjow/swingwebpanel/js/Leak.java:5: [engine-boundary]",
