@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c1-c1 서버 반사 후보와 변환 경로 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c1-c1 완료.
+완료한 내용: SDP에서 서버 반사 후보의 매핑 주소와 기반 후보를 표현한다. 상대 SDP의 UDP 서버 반사 끝점을 검사하고 인증 응답에 들어 있는 관측 주소가 바인딩 주소와 달라도 후보를 선택한다.
+변경 파일: IceCandidate, IceHostChecklist, IceHostConnection, IceHostChecklistTest, RtcSelectedDtlsTest, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45 후보 수집·DTLS 집중 시험 11건 통과(build/p55-jre6/stun-translated-path.log), sourcecheck 위반 0건. 두 UDP 포트 변환기를 통과한 실제 인증 DTLS의 양방향 응용 바이트를 대조했다.
+미해결 사항: 문서의 STUN 설정, 비동기 수집 및 후보의 세대 귀속.
+다음 작업 번호: P55-03-b4-c1-c2.
+
 === P55-03-b4-c1-b 호스트 소켓에서 STUN 주소 수집 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c1-b 완료.
 완료한 내용: ICE 호스트 후보와 같은 UDP 소켓에서 기한을 정해 STUN Binding을 재전송한다. 수집과 연결 검사의 수신 소유권을 구분하고 종료 시 수신을 즉시 해제한다.

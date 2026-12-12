@@ -4,6 +4,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
 import java.util.Locale;
+import java.util.UUID;
 
 /** An ICE candidate from SDP or the local UDP host interface. / SDP 또는 로컬 UDP 호스트 인터페이스에서 얻은 ICE 후보. */
 public final class IceCandidate {
@@ -11,6 +12,8 @@ public final class IceCandidate {
     private static final String PREFIX = "candidate:";
     /** Default priority for a host candidate on component one. / 첫 컴포넌트 호스트 후보의 기본 우선순위. */
     private static final int HOST_PRIORITY = (126 << 24) | (65535 << 8) | 255;
+    /** Default server-reflexive priority on the first component. / 첫 컴포넌트에서 서버 반사 후보의 기본 우선순위. */
+    private static final int REFLEXIVE_PRIORITY = (100 << 24) | (65535 << 8) | 255;
     /** Hexadecimal digits for address-based host foundations. / 주소 기반 호스트 기반값에 쓰는 16진 숫자. */
     private static final String HEX = "0123456789abcdef";
 
@@ -114,16 +117,36 @@ public final class IceCandidate {
             throw new IllegalArgumentException("An ICE host candidate needs a bound unicast endpoint");
         }
         InetAddress ip = endpoint.getAddress();
-        String hostAddress = ip.getHostAddress();
-        int scope = hostAddress.indexOf('%');
-        if (scope >= 0) {
-            hostAddress = hostAddress.substring(0, scope);
-        }
         StringBuilder foundation = new StringBuilder();
         for (byte value : ip.getAddress()) { // 같은 로컬 IP의 호스트 후보에는 같은 기반값을 준다.
             foundation.append(HEX.charAt((value & 0xff) >>> 4)).append(HEX.charAt(value & 0xf));
         }
-        return parse(foundation.toString() + " 1 udp " + HOST_PRIORITY + " " + hostAddress + " " + endpoint.getPort() + " typ host");
+        return parse(foundation.toString() + " 1 udp " + HOST_PRIORITY + " " + addressText(ip) + " " + endpoint.getPort() + " typ host");
+    }
+
+    /** Builds a server-reflexive candidate sharing a bound candidate socket. / 바인딩한 후보 소켓을 공유하는 서버 반사 후보를 만든다.
+     * @param base bound local endpoint / 바인딩한 로컬 끝점
+     * @param mapped address and port observed by the STUN server / STUN 서버가 관찰한 주소와 포트
+     * @param server address of the STUN server that supplied the mapping / 매핑을 알려 준 STUN 서버의 주소
+     * @return mapped candidate with the related host address / 관련 호스트 주소를 담은 매핑 후보 */
+    static IceCandidate serverReflexive(InetSocketAddress base, InetSocketAddress mapped, InetAddress server) {
+        byte[] baseBytes = base.getAddress().getAddress();
+        byte[] serverBytes = server.getAddress();
+        byte[] origin = new byte[baseBytes.length + serverBytes.length];
+        System.arraycopy(baseBytes, 0, origin, 0, baseBytes.length);
+        System.arraycopy(serverBytes, 0, origin, baseBytes.length, serverBytes.length);
+        String foundation = "s" + UUID.nameUUIDFromBytes(origin).toString().replace("-", "").substring(0, 31);
+        return parse(foundation + " 1 udp " + REFLEXIVE_PRIORITY + " " + addressText(mapped.getAddress()) + " "
+                + mapped.getPort() + " typ srflx raddr " + addressText(base.getAddress()) + " rport " + base.getPort());
+    }
+
+    /** Formats a numeric address for SDP without a local IPv6 scope identifier. / 로컬 IPv6 범위 식별자 없는 숫자 SDP 주소를 만든다.
+     * @param address numeric endpoint address / 숫자 끝점 주소
+     * @return address literal for SDP / SDP용 주소 리터럴 */
+    private static String addressText(InetAddress address) {
+        String text = address.getHostAddress();
+        int scope = text.indexOf('%');
+        return scope < 0 ? text : text.substring(0, scope);
     }
 
     /** Returns the candidate attribute without the SDP a= field prefix. / SDP의 a= 필드 접두부를 제외한 후보 속성을 반환한다.

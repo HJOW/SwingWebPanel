@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc;
 
+import java.io.IOException;
+import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -49,6 +51,81 @@ public final class RtcSelectedDtlsTest {
         }
         DatagramSocket rebound = new DatagramSocket(offerer.getLocalAddress());
         rebound.close();
+    }
+
+    /** Completes ICE and DTLS between candidates with a port translation in each direction. / 양쪽에서 포트를 변환하는 후보 사이에서 ICE와 DTLS를 완료한다.
+     * @throws Exception on negotiation or transport failure / 협상 또는 전송 실패 시 */
+    public void testDtlsThroughTranslatedServerReflexiveCandidates() throws Exception {
+        requireModule();
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
+        SecureRandom random = new SecureRandom();
+        RtcHostTransport left = new RtcHostTransport(loopback, random);
+        RtcHostTransport right = new RtcHostTransport(loopback, random);
+        DatagramSocket outsideLeft = new DatagramSocket(new InetSocketAddress(loopback, 0));
+        DatagramSocket outsideRight = new DatagramSocket(new InetSocketAddress(loopback, 0));
+        try {
+            InetSocketAddress leftMapped = (InetSocketAddress) outsideLeft.getLocalSocketAddress();
+            InetSocketAddress rightMapped = (InetSocketAddress) outsideRight.getLocalSocketAddress();
+            forward(outsideLeft, outsideRight, right.getLocalAddress(), left.getLocalAddress());
+            forward(outsideRight, outsideLeft, left.getLocalAddress(), right.getLocalAddress());
+            RtcSignalingSession offerer = new RtcSignalingSession(true);
+            RtcSignalingSession answerer = new RtcSignalingSession(true);
+            IceCandidate leftReflexive = IceCandidate.serverReflexive(left.getLocalAddress(), leftMapped, loopback);
+            IceCandidate rightReflexive = IceCandidate.serverReflexive(right.getLocalAddress(), rightMapped, loopback);
+            String offer = left.getSdpWriter().createOffer(1).replace(IceCandidate.host(left.getLocalAddress()).getText(), leftReflexive.getText());
+            String answer = right.getSdpWriter().createAnswer(1, SdpDescription.parse(offer), false)
+                    .replace(IceCandidate.host(right.getLocalAddress()).getText(), rightReflexive.getText());
+            offerer.setLocal(Type.OFFER, offer);
+            answerer.setRemote(Type.OFFER, offer);
+            answerer.setLocal(Type.ANSWER, answer);
+            offerer.setRemote(Type.ANSWER, answer);
+            Check.equal(left.getLocalAddress().getPort(), leftReflexive.getRelatedPort(), "server-reflexive candidate retains the base port");
+            Check.isTrue(left.connect(offerer.getCurrentLocal(), offerer.getCurrentRemote()), "offerer starts server-reflexive ICE");
+            Check.isTrue(right.connect(answerer.getCurrentLocal(), answerer.getCurrentRemote()), "answerer starts server-reflexive ICE");
+            await(left, "connected");
+            await(right, "connected");
+            Check.equal(rightMapped, left.getSelectedAddress(), "offerer selected the translated remote port");
+            Check.equal(leftMapped, right.getSelectedAddress(), "answerer selected the translated remote port");
+            byte[] leftData = { 7, 0, 9 };
+            byte[] rightData = { 0, 6, 4 };
+            left.sendApplication(leftData);
+            right.sendApplication(rightData);
+            Check.isTrue(Arrays.equals(leftData, awaitApplication(right)), "authenticated data to answerer crossed two different base ports");
+            Check.isTrue(Arrays.equals(rightData, awaitApplication(left)), "authenticated data to offerer crossed two different base ports");
+        } finally {
+            left.close();
+            right.close();
+            outsideLeft.close();
+            outsideRight.close();
+        }
+    }
+
+    /** Moves peer datagrams across one direction of the translation fixture. / 변환 시험 장치의 한 방향으로 피어 데이터그램을 전달한다.
+     * @param receive socket at the destination's advertised mapping / 대상의 공개 매핑에서 수신하는 소켓
+     * @param send socket at the source's advertised mapping / 출처의 공개 매핑에서 송신하는 소켓
+     * @param source allowed base endpoint / 허용한 기반 출처
+     * @param destination actual base destination / 실제 기반 대상 */
+    private static void forward(final DatagramSocket receive, final DatagramSocket send,
+            final InetSocketAddress source, final InetSocketAddress destination) {
+        Thread worker = new Thread(new Runnable() {
+            public void run() {
+                byte[] wire = new byte[65535];
+                DatagramPacket packet = new DatagramPacket(wire, wire.length);
+                try {
+                    while (!receive.isClosed()) { // 송신 피어의 매핑 포트에서만 반대편의 기반 소켓으로 내보낸다.
+                        packet.setLength(wire.length);
+                        receive.receive(packet);
+                        if (source.equals(packet.getSocketAddress())) {
+                            send.send(new DatagramPacket(wire, packet.getLength(), destination));
+                        }
+                    }
+                } catch (IOException e) {
+                    receive.close();
+                }
+            }
+        }, "test-ice-port-translate");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /** Uses a working fallback when the highest SDP host candidate is silent. / SDP의 가장 높은 호스트 후보가 응답하지 않을 때 연결 가능한 다음 후보를 사용한다.

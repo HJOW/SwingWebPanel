@@ -261,6 +261,7 @@ public final class IceHostConnection {
     private boolean usable(InetSocketAddress peer) {
         return peer != null && !peer.isUnresolved() && peer.getPort() != 0
                 && !peer.getAddress().isAnyLocalAddress() && !peer.getAddress().isMulticastAddress()
+                && !"255.255.255.255".equals(peer.getAddress().getHostAddress())
                 && peer.getAddress().getAddress().length == localAddress.getAddress().getAddress().length;
     }
 
@@ -609,7 +610,8 @@ public final class IceHostConnection {
                 return;
             }
             InetSocketAddress mapped = IceBinding.readSuccess(message, pair.transaction, remote);
-            if (localAddress.equals(mapped)) {
+            // 인증 검사의 XOR 주소가 바인딩 주소와 다르면 같은 소켓의 피어 반사 주소다.
+            if (usable(mapped)) {
                 pair.transaction = null;
                 pair.request = null;
                 pair.validated = true;
