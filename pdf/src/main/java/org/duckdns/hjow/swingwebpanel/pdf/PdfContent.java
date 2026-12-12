@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Dispatches operators from decoded page and form content with shared work limits. / 해제한 쪽·폼 콘텐츠의 연산자를 공용 작업 한도 안에서 전달한다. */
 final class PdfContent {
@@ -37,6 +39,8 @@ final class PdfContent {
     private int operatorsLeft = MAX_OPERATORS;
     /** Remaining stream and array nodes. / 남은 스트림·배열 노드 수. */
     private int streamsLeft = MAX_STREAMS;
+    /** Indirect objects currently being painted as forms. / 현재 폼으로 그리고 있는 간접 객체. */
+    private final Set<Integer> activeForms = new HashSet<Integer>();
 
     /** Starts a new per-page content work budget. / 쪽 콘텐츠 하나의 작업 한도를 만든다.
      * @param file source document / 원본 문서
@@ -54,6 +58,30 @@ final class PdfContent {
         Reader reader = new Reader(target);
         reader.visit(contents, 0);
         reader.finish();
+    }
+
+    /** Runs a form in a fresh operand context against the page work budget. / 쪽 작업 한도를 공유하고 피연산자는 새로 쌓아 폼을 실행한다.
+     * @param form indirect form stream / 간접 폼 스트림
+     * @param target operator consumer for the form / 폼의 연산자 수신자
+     * @throws IOException on invalid content, a cycle or exceeded limits / 콘텐츠 오류, 순환 또는 한도 초과 시
+     */
+    void form(PdfFile.Indirect form, Operator target) throws IOException {
+        PdfInput.checkInterrupted();
+        int number = form.reference.number;
+        if (activeForms.contains(Integer.valueOf(number))) {
+            throw PdfLexer.error("Cyclic PDF Form XObject reference", form.streamOffset);
+        }
+        if (activeForms.size() == MAX_DEPTH || --streamsLeft < 0) {
+            throw PdfLexer.limit("PDF Form XObject traversal exceeds its budget", form.streamOffset);
+        }
+        activeForms.add(Integer.valueOf(number));
+        try {
+            Reader reader = new Reader(target);
+            reader.consume(form);
+            reader.finish();
+        } finally {
+            activeForms.remove(Integer.valueOf(number));
+        }
     }
 
     /** Reads one series of content streams as concatenated tokens. / 콘텐츠 스트림 여러 개의 토큰을 연결하여 읽는다. */

@@ -40,6 +40,8 @@ final class PdfGraphics implements PdfContent.Operator {
         DASH("d"),
         /** Apply an external graphics state. / 외부 그래픽 상태 적용. */
         STATE("gs"),
+        /** Paint a named external object. / 이름으로 지정한 외부 객체 그리기. */
+        XOBJECT("Do"),
         /** Start a path subpath. / 하위 경로 시작. */
         MOVE("m"),
         /** Append a straight line. / 직선 추가. */
@@ -141,12 +143,16 @@ final class PdfGraphics implements PdfContent.Operator {
     private final PdfFile file;
     /** Canvas transformed into the initial PDF page space. / 초기 PDF 쪽 공간으로 변환한 그리기 대상. */
     private final Graphics2D canvas;
-    /** Current page resource dictionary. / 현재 쪽 리소스 사전. */
+    /** Content dispatcher sharing the work budget across the page and forms. / 쪽과 폼이 작업 한도를 공유하는 콘텐츠 해석기. */
+    private final PdfContent content;
+    /** Page resource dictionary used by legacy forms without their own resources. / 자체 리소스가 없는 구형 폼에서 쓰는 쪽 리소스 사전. */
+    private final PdfObject pageResources;
+    /** Resource dictionary for the current content stream. / 현재 콘텐츠 스트림의 리소스 사전. */
     private final PdfObject resources;
     /** Graphics state saved by q. / q에서 저장한 그래픽 상태. */
     private final Deque<PdfGraphicsState> saved = new ArrayDeque<PdfGraphicsState>();
     /** Mutable graphics state for the current scope. / 현재 범위에서 변경할 수 있는 그래픽 상태. */
-    private PdfGraphicsState state = new PdfGraphicsState();
+    private PdfGraphicsState state;
     /** Path in initial page space so that changing the CTM leaves built segments in place. / CTM 변경 뒤에도 기존 선분의 위치를 보존하는 초기 쪽 공간 경로. */
     private final Path2D.Double path = new Path2D.Double();
     /** Number of segments in the current path. / 현재 경로의 선분 수. */
@@ -157,12 +163,29 @@ final class PdfGraphics implements PdfContent.Operator {
     /** Creates a graphics interpreter at the initial page state. / 초기 쪽 상태의 그래픽 해석기를 만든다.
      * @param file source document / 원본 문서
      * @param canvas page-space drawing target / 쪽 공간 그리기 대상
+     * @param content page content dispatcher / 쪽 콘텐츠 해석기
      * @param resources resolved page resources, if any / 해석한 쪽 리소스
      */
-    PdfGraphics(PdfFile file, Graphics2D canvas, PdfObject resources) {
+    PdfGraphics(PdfFile file, Graphics2D canvas, PdfContent content, PdfObject resources) {
         this.file = file;
         this.canvas = canvas;
+        this.content = content;
+        this.pageResources = resources;
         this.resources = resources;
+        state = new PdfGraphicsState();
+    }
+
+    /** Creates an isolated form interpreter inheriting its caller's graphics state. / 호출자의 그래픽 상태를 상속하고 독립된 폼 해석기를 만든다.
+     * @param parent calling graphics interpreter / 호출한 그래픽 해석기
+     * @param resources resolved form resource dictionary / 해석한 폼 리소스 사전
+     */
+    private PdfGraphics(PdfGraphics parent, PdfObject resources) {
+        file = parent.file;
+        canvas = parent.canvas;
+        content = parent.content;
+        pageResources = parent.pageResources;
+        this.resources = PdfCatalog.missing(resources) ? pageResources : resources;
+        state = new PdfGraphicsState(parent.state);
     }
 
     /** Applies one drawing command after validating its operands. / 피연산자를 검증하고 그리기 명령 하나를 실행한다.
@@ -194,15 +217,7 @@ final class PdfGraphics implements PdfContent.Operator {
                 state = saved.pop();
                 break;
             case MATRIX:
-                double[] binding = numbers(operands, 6, offset);
-                AffineTransform next = new AffineTransform(state.transform);
-                next.concatenate(new AffineTransform(binding));
-                next.getMatrix(binding);
-                // 연속 변환으로 비유한 좌표가 만들어지기 전에 행렬 성분을 확인한다.
-                for (double value : binding) {
-                    coordinate(value, offset);
-                }
-                state.transform.setTransform(next);
+                concatenate(numbers(operands, 6, offset), offset);
                 break;
             case WIDTH:
                 state.width = lineValue(single(operands, offset), 0, offset);
@@ -222,6 +237,9 @@ final class PdfGraphics implements PdfContent.Operator {
                 break;
             case STATE:
                 applyExternalState(operands, offset);
+                break;
+            case XOBJECT:
+                drawXObject(onlyName(operands, offset), offset);
                 break;
             case MOVE: case LINE: case CURVE: case CURVE_FROM_POINT: case CURVE_TO_POINT: case CLOSE: case RECTANGLE:
                 pathCommand(command, operands, offset);
@@ -256,6 +274,99 @@ final class PdfGraphics implements PdfContent.Operator {
             default:
                 break;
         }
+    }
+
+    /** Concatenates a bounded transformation onto the current user space. / 현재 사용자 공간에 한도를 확인한 좌표 변환을 이어 붙인다.
+     * @param matrix six PDF transformation components / PDF 변환의 성분 여섯 개
+     * @param offset source offset / 원본 오프셋
+     * @throws PdfException if the combined transform exceeds coordinate limits / 연결한 변환이 좌표 한도를 넘을 때
+     */
+    private void concatenate(double[] matrix, long offset) throws PdfException {
+        AffineTransform next = new AffineTransform(state.transform);
+        next.concatenate(new AffineTransform(matrix));
+        next.getMatrix(matrix);
+        // 연속 변환으로 비유한 좌표가 만들어지기 전에 행렬 성분을 확인한다.
+        for (double value : matrix) {
+            coordinate(value, offset);
+        }
+        state.transform.setTransform(next);
+    }
+
+    /** Resolves and paints a named Form XObject. / 이름으로 Form XObject를 읽어 그린다.
+     * @param name XObject resource name / XObject 리소스 이름
+     * @param offset source offset / 원본 오프셋
+     * @throws IOException on invalid resources, content or nested form references / 리소스·콘텐츠·중첩 폼 참조 오류 시
+     */
+    private void drawXObject(String name, long offset) throws IOException {
+        PdfObject value = resource("XObject", name);
+        if (value == null || value.type != PdfObject.Type.REFERENCE) {
+            throw PdfLexer.error("Missing or invalid PDF XObject /" + name, offset);
+        }
+        PdfFile.Indirect object = file.object(value.reference());
+        if (object == null || object.streamOffset < 0) {
+            throw PdfLexer.error("Expected PDF XObject stream /" + name, offset);
+        }
+        Map<String, PdfObject> entries = PdfCatalog.dictionary(object.value, "XObject");
+        PdfObject subtype = file.resolve(entries.get("Subtype"));
+        if (subtype == null || subtype.type != PdfObject.Type.NAME) {
+            throw PdfLexer.error("Missing PDF XObject subtype", offset);
+        }
+        // 이미지는 P61-05-c에서 연결하며 구형 PostScript 객체는 화면에서 생략한다.
+        if ("Image".equals(subtype.name()) || "PS".equals(subtype.name())) {
+            return;
+        }
+        if (!"Form".equals(subtype.name())) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF XObject /" + subtype.name());
+        }
+        drawForm(object, entries, offset);
+    }
+
+    /** Paints a form using its own transform, clipping area and resource namespace. / 폼의 좌표 변환, 자르기 영역, 리소스 이름 범위를 사용해 그린다.
+     * @param form source form stream / 원본 폼 스트림
+     * @param entries form stream dictionary / 폼 스트림 사전
+     * @param offset caller source offset / 호출자 원본 오프셋
+     * @throws IOException on invalid form geometry, resources or content / 폼 영역·리소스·콘텐츠 오류 시
+     */
+    private void drawForm(PdfFile.Indirect form, Map<String, PdfObject> entries, long offset) throws IOException {
+        PdfObject type = file.resolve(entries.get("FormType"));
+        if (!PdfCatalog.missing(type) && (type.type != PdfObject.Type.INTEGER || type.integerValue() != 1)) {
+            throw PdfLexer.error("Invalid PDF XObject FormType", offset);
+        }
+        PdfObject ownResources = file.resolve(entries.get("Resources"));
+        if (!PdfCatalog.missing(ownResources)) {
+            PdfCatalog.dictionary(ownResources, "form Resources");
+        }
+        PdfGraphics child = new PdfGraphics(this, ownResources);
+        PdfObject matrix = file.resolve(entries.get("Matrix"));
+        if (!PdfCatalog.missing(matrix)) {
+            child.concatenate(formNumbers(matrix, "Matrix", 6, offset), offset);
+        }
+        double[] box = formNumbers(file.resolve(entries.get("BBox")), "BBox", 4, offset);
+        child.rectangle(box[0], box[1], box[2] - box[0], box[3] - box[1], offset);
+        child.segments = 5;
+        child.pendingClip = Path2D.WIND_NON_ZERO;
+        child.endPath(Command.END_PATH, offset);
+        content.form(form, child);
+    }
+
+    /** Reads a numeric array from the form dictionary, resolving indirect elements. / 폼 사전의 숫자 배열에서 간접 원소를 해석한다.
+     * @param value resolved array / 해석한 배열
+     * @param key expected form dictionary key / 폼 사전의 대상 키
+     * @param size required element count / 필수 원소 개수
+     * @param offset caller source offset / 호출자 원본 오프셋
+     * @return numeric values / 숫자 값
+     * @throws IOException on malformed or unresolved elements / 잘못되거나 해석하지 못한 원소 시
+     */
+    private double[] formNumbers(PdfObject value, String key, int size, long offset) throws IOException {
+        if (value == null || value.type != PdfObject.Type.ARRAY || value.items().size() != size) {
+            throw PdfLexer.error("Invalid PDF Form XObject " + key, offset);
+        }
+        double[] components = new double[size];
+        // 폼 사전 값은 콘텐츠 연산자와 달리 간접 원소 참조를 따를 수 있다.
+        for (int i = 0; i < size; i++) {
+            components[i] = number(file.resolve(value.items().get(i)), offset);
+        }
+        return components;
     }
 
     /** Adds a path segment with its coordinates transformed immediately. / 즉시 변환한 좌표로 경로에 선분을 추가한다.

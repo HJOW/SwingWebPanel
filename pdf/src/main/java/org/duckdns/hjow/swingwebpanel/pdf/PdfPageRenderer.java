@@ -56,7 +56,7 @@ final class PdfPageRenderer {
              * @throws IOException if painting fails / 그리기 실패 시
              */
             public void paint(Graphics2D canvas, PdfContent content, PdfCatalog.Page page) throws IOException {
-                PdfGraphics graphics = new PdfGraphics(file, canvas, page.resources);
+                PdfGraphics graphics = new PdfGraphics(file, canvas, content, page.resources);
                 content.page(page.dictionary.get("Contents"), graphics);
             }
         });
