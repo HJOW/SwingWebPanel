@@ -5,6 +5,7 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -13,22 +14,30 @@ final class PdfXref {
 
     /** One location or deletion marker in the cross-reference table. / 교차 참조 표의 객체 위치 또는 삭제 표시. */
     static final class Entry {
-        /** Location of an indirect object, or the next free object number. / 간접 객체의 위치 또는 다음 빈 객체 번호. */
+        /** Location, containing object stream number or free-list pointer. / 위치, 객체를 담은 스트림 번호 또는 빈 항목 포인터. */
         final long offset;
         /** Object generation reported by the cross-reference section. / 교차 참조 구역에 기록된 객체 세대 번호. */
         final int generation;
         /** Whether this revision marks the object as free. / 이 개정에서 빈 객체로 표시했는지 여부. */
         final boolean free;
+        /** Index in the containing object stream, or -1 when standalone. / 객체를 담은 스트림의 인덱스 또는 독립 객체이면 -1. */
+        final int streamIndex;
+        /** Revision this record came from. / 항목을 읽은 개정 번호. */
+        final int revision;
 
         /** Creates a cross-reference record. / 교차 참조 항목을 만든다.
          * @param offset byte offset or next free object number / 바이트 오프셋 또는 다음 빈 객체 번호
          * @param generation object generation / 객체 세대 번호
          * @param free whether the record is free / 빈 항목인지 여부
+         * @param streamIndex index within its object stream or -1 / 객체 스트림 인덱스 또는 -1
+         * @param revision originating revision / 항목을 읽은 개정 번호
          */
-        Entry(long offset, int generation, boolean free) {
+        Entry(long offset, int generation, boolean free, int streamIndex, int revision) {
             this.offset = offset;
             this.generation = generation;
             this.free = free;
+            this.streamIndex = streamIndex;
+            this.revision = revision;
         }
     }
 
@@ -45,6 +54,8 @@ final class PdfXref {
     private final Map<String, PdfObject> trailer = new LinkedHashMap<String, PdfObject>();
     /** Number of physical rows already processed. / 이미 처리한 물리 표 행 수. */
     private int rows;
+    /** Current revision, shared by a table and its hybrid companion. / 표와 혼합 형식의 동반 스트림이 공유하는 현재 개정. */
+    private int revision;
 
     /** Creates a private index used while traversing revisions. / 개정 연쇄를 읽을 때 사용하는 전용 인덱스를 만든다. */
     private PdfXref() {
@@ -62,19 +73,43 @@ final class PdfXref {
         long offset = latest;
         // 새 개정이 쓴 항목과 삭제 표시는 이전 개정으로 덮어쓰지 않는다.
         while (true) {
-            if (visited.size() == MAX_REVISIONS) {
+            if (++result.revision > MAX_REVISIONS) {
                 throw PdfLexer.limit("PDF cross-reference revision limit exceeded", offset);
             }
-            if (offset <= 0 || offset >= input.length() || !visited.add(Long.valueOf(offset))) {
-                throw PdfLexer.error("Invalid or cyclic PDF cross-reference offset", offset);
+            checkOffset(input, offset, visited);
+            PdfLexer lexer = new PdfLexer(input, offset, input.length());
+            PdfLexer.Token start = lexer.next();
+            Map<String, PdfObject> section;
+            if (isWord(start, "xref")) {
+                section = result.readTable(input, lexer);
+                result.mergeTrailer(section);
+                PdfObject hybrid = section.get("XRefStm");
+                if (hybrid != null) {
+                    long companion = trailerInteger(hybrid, "XRefStm", offset);
+                    checkOffset(input, companion, visited);
+                    result.mergeTrailer(result.readStream(input, companion, true));
+                }
+            } else {
+                section = result.readStream(input, offset, false);
+                result.mergeTrailer(section);
             }
-            Map<String, PdfObject> section = result.readTable(input, offset);
-            result.mergeTrailer(section);
             PdfObject prev = section.get("Prev");
             if (prev == null) {
                 return result;
             }
             offset = trailerInteger(prev, "Prev", offset);
+        }
+    }
+
+    /** Bounds and records a section offset before following it. / 교차 참조 구역을 따라가기 전에 오프셋 범위를 검사하고 기록한다.
+     * @param input source input / 원본 입력
+     * @param offset table or stream offset / 표 또는 스트림 오프셋
+     * @param visited previously visited offsets / 앞서 방문한 오프셋
+     * @throws PdfException on an invalid or repeated offset / 범위를 벗어나거나 중복된 오프셋 시
+     */
+    private static void checkOffset(PdfInput input, long offset, Set<Long> visited) throws PdfException {
+        if (offset <= 0 || offset >= input.length() || !visited.add(Long.valueOf(offset))) {
+            throw PdfLexer.error("Invalid or cyclic PDF cross-reference offset", offset);
         }
     }
 
@@ -87,6 +122,18 @@ final class PdfXref {
         return entry != null && !entry.free && entry.generation == reference.generation ? entry : null;
     }
 
+    /** Finds a standalone container object for a compressed entry. / 압축 항목을 담은 독립 객체를 찾는다.
+     * @param number object stream number / 객체 스트림 번호
+     * @return current stream reference, or null if missing or itself compressed / 현재 스트림 참조 또는 찾을 수 없거나 압축 항목이면 null
+     */
+    PdfObject.Reference container(int number) {
+        Entry entry = entries.get(Integer.valueOf(number));
+        if (entry == null || entry.free || entry.streamIndex >= 0) {
+            return null;
+        }
+        return new PdfObject.Reference(number, entry.generation);
+    }
+
     /** Gets the trailer value for a document-level key. / 문서 수준 키의 트레일러 값을 반환한다.
      * @param key trailer key / 트레일러 키
      * @return latest explicit value or null / 마지막에 지정한 값 또는 null
@@ -97,19 +144,11 @@ final class PdfXref {
 
     /** Parses one conventional cross-reference table and its trailer. / 일반 교차 참조 표 한 개와 해당 트레일러를 해석한다.
      * @param input PDF byte source / PDF 바이트 입력
-     * @param offset section offset / 구역 오프셋
+     * @param lexer lexer positioned after xref / xref 뒤의 렉서
      * @return trailer for this section / 이 구역의 트레일러
      * @throws IOException on malformed entries, limits or read failure / 항목 형식·한도·읽기 오류 시
      */
-    private Map<String, PdfObject> readTable(PdfInput input, long offset) throws IOException {
-        PdfLexer lexer = new PdfLexer(input, offset, input.length());
-        PdfLexer.Token start = lexer.next();
-        if (!isWord(start, "xref")) {
-            if (start.type == PdfLexer.Type.INTEGER) {
-                throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF cross-reference stream at byte " + offset);
-            }
-            throw PdfLexer.error("Expected PDF cross-reference table", start.offset);
-        }
+    private Map<String, PdfObject> readTable(PdfInput input, PdfLexer lexer) throws IOException {
         BitSet seen = new BitSet();
         // 각 하위 구역의 시작 번호와 행 수를 읽다가 trailer에서 표를 닫는다.
         while (true) {
@@ -120,12 +159,9 @@ final class PdfXref {
                     throw PdfLexer.error("Expected PDF trailer dictionary", first.offset);
                 }
                 Map<String, PdfObject> section = value.entries();
-                long size = trailerInteger(section.get("Size"), "Size", first.offset);
-                if (size <= 0 || size > (long) PdfObjectReader.MAX_OBJECT_NUMBER + 1 || seen.length() > size) {
+                int size = sectionSize(section, first.offset);
+                if (seen.length() > size) {
                     throw PdfLexer.error("Invalid PDF trailer size", first.offset);
-                }
-                if (section.containsKey("XRefStm")) {
-                    throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Hybrid PDF cross-reference at byte " + offset);
                 }
                 return section;
             }
@@ -134,10 +170,10 @@ final class PdfXref {
             if (count == 0) {
                 throw PdfLexer.error("Empty PDF cross-reference subsection", first.offset);
             }
-            if (count > MAX_ROWS - rows || count > PdfObjectReader.MAX_OBJECT_NUMBER - number + 1) {
+            if (count > PdfObjectReader.MAX_OBJECT_NUMBER - number + 1) {
                 throw PdfLexer.limit("PDF cross-reference row limit exceeded", first.offset);
             }
-            rows += count;
+            addRows(count, first.offset);
             readRows(lexer, input.length(), number, count, seen);
         }
     }
@@ -165,17 +201,204 @@ final class PdfXref {
             if (!valid) {
                 throw PdfLexer.error("Invalid PDF cross-reference entry", offsetToken.offset);
             }
-            if (seen.get(number)) {
-                throw PdfLexer.error("Duplicate PDF cross-reference entry", offsetToken.offset);
+            record(seen, number, offset, generation, free, -1, false, offsetToken.offset);
+        }
+    }
+
+    /** Reads xref stream metadata, filters and records. / 교차 참조 스트림의 메타데이터, 필터와 항목을 읽는다.
+     * @param input source PDF bytes / 원본 PDF 바이트
+     * @param offset xref stream object offset / 교차 참조 스트림 객체 오프셋
+     * @param hybrid whether the stream supplements a table in this revision / 현재 개정의 표를 보충하는 스트림인지 여부
+     * @return cross-reference stream dictionary / 교차 참조 스트림 사전
+     * @throws IOException on malformed entries, limits or input failure / 항목 형식·한도·입력 오류 시
+     */
+    private Map<String, PdfObject> readStream(PdfInput input, long offset, boolean hybrid) throws IOException {
+        PdfFile.Indirect stream = PdfFile.readXrefStream(input, offset);
+        Map<String, PdfObject> section = stream.value.entries();
+        PdfObject type = section.get("Type");
+        if (type == null || type.type != PdfObject.Type.NAME || !"XRef".equals(type.name())) {
+            throw PdfLexer.error("Expected PDF XRef stream dictionary", offset);
+        }
+        int size = sectionSize(section, offset);
+        int[] widths = integers(section.get("W"), 3, 8, "W", offset);
+        int rowSize = widths[0] + widths[1] + widths[2];
+        if (rowSize == 0) {
+            throw PdfLexer.error("Empty PDF cross-reference stream row", offset);
+        }
+        PdfObject index = section.get("Index");
+        int[] ranges = index == null ? new int[] { 0, size } : integers(index, -1, size, "Index", offset);
+        if (ranges.length == 0 || (ranges.length & 1) != 0) {
+            throw PdfLexer.error("Invalid PDF cross-reference Index array", offset);
+        }
+        int total = 0;
+        // 압축 데이터에 접근하기 전에 범위와 필요한 해제 바이트 수를 계산한다.
+        for (int i = 0; i < ranges.length; i += 2) {
+            int count = ranges[i + 1];
+            if (count == 0 || count > size - ranges[i] || count > MAX_ROWS - total) {
+                throw PdfLexer.error("Invalid PDF cross-reference Index range", offset);
             }
-            seen.set(number);
-            Integer key = Integer.valueOf(number);
-            if (!entries.containsKey(key)) {
-                if (entries.size() == MAX_ENTRIES) {
-                    throw PdfLexer.limit("Too many PDF cross-reference entries", offsetToken.offset);
+            total += count;
+        }
+        addRows(total, offset);
+        byte[] encoded = input.bytes(stream.streamOffset, stream.streamLength);
+        int expectedLength = total * rowSize;
+        byte[] decoded = PdfFilters.decode(encoded, section.get("Filter"), section.get("DecodeParms"), expectedLength);
+        if (decoded.length != expectedLength) {
+            throw PdfLexer.error("Truncated PDF cross-reference stream data", offset);
+        }
+        readStreamRows(decoded, widths, ranges, input.length(), offset, hybrid);
+        return section;
+    }
+
+    /** Reads big-endian xref records according to the stream's widths and index ranges. / 스트림의 열 너비와 인덱스 범위에 따라 빅 엔디언 항목을 읽는다.
+     * @param data decoded xref bytes / 해제한 교차 참조 바이트
+     * @param widths three column widths / 세 열의 너비
+     * @param ranges pairs of object numbers and row counts / 객체 번호와 행 수의 쌍들
+     * @param length source byte length / 원본 바이트 길이
+     * @param offset stream offset for diagnostics / 진단용 스트림 오프셋
+     * @param hybrid whether these entries override this revision's table / 이번 개정의 표를 덮어쓰는 항목인지 여부
+     * @throws PdfException on malformed entries, limits or duplicates / 항목 형식·한도·중복 오류 시
+     */
+    private void readStreamRows(byte[] data, int[] widths, int[] ranges, long length, long offset, boolean hybrid) throws PdfException {
+        BitSet seen = new BitSet();
+        int position = 0;
+        // 구역에서 정한 순서대로 각 객체 번호에 해당하는 행을 읽는다.
+        for (int i = 0; i < ranges.length; i += 2) {
+            int end = ranges[i] + ranges[i + 1];
+            // 0바이트 열은 종류 1, 나머지 열은 0을 기본값으로 사용한다.
+            for (int number = ranges[i]; number < end; number++) {
+                long kind = widths[0] == 0 ? 1 : field(data, position, widths[0]);
+                position += widths[0];
+                long location = field(data, position, widths[1]);
+                position += widths[1];
+                long detail = field(data, position, widths[2]);
+                position += widths[2];
+                if (kind == 0) {
+                    if (location < 0 || location > PdfObjectReader.MAX_OBJECT_NUMBER || !isGeneration(detail)) {
+                        throw PdfLexer.error("Invalid free PDF cross-reference record", offset);
+                    }
+                    record(seen, number, location, (int) detail, true, -1, hybrid, offset);
+                } else if (kind == 1) {
+                    if (number == 0 || location <= 0 || location >= length || !isGeneration(detail)) {
+                        throw PdfLexer.error("Invalid PDF cross-reference stream object offset", offset);
+                    }
+                    record(seen, number, location, (int) detail, false, -1, hybrid, offset);
+                } else if (kind == 2) {
+                    if (number == 0 || location <= 0 || location > PdfObjectReader.MAX_OBJECT_NUMBER
+                            || detail < 0 || detail >= PdfObjectStream.MAX_OBJECTS) {
+                        throw PdfLexer.error("Invalid compressed PDF cross-reference record", offset);
+                    }
+                    record(seen, number, location, 0, false, (int) detail, hybrid, offset);
+                } else {
+                    // 알려지지 않은 종류는 PDF 널처럼 이전 개정의 객체를 가린다.
+                    record(seen, number, 0, 0, true, -1, hybrid, offset);
                 }
-                entries.put(key, new Entry(offset, generation, free));
             }
+        }
+    }
+
+    /** Reads a big-endian integer field; a negative result represents a value above signed long range. / 빅 엔디언 정수 필드를 읽는다. 음수 결과는 long 범위의 상한을 초과한 값이다.
+     * @param bytes decoded table / 해제한 표
+     * @param offset start index in the table / 표 안의 시작 인덱스
+     * @param width number of bytes / 바이트 수
+     * @return raw field value / 필드 원시 값
+     */
+    private static long field(byte[] bytes, int offset, int width) {
+        long value = 0;
+        // 왼쪽부터 바이트를 붙이며 0바이트 필드에는 0을 반환한다.
+        for (int i = 0; i < width; i++) {
+            value = (value << 8) | (bytes[offset + i] & 0xFF);
+        }
+        return value;
+    }
+
+    /** Checks a generation field against the unsigned 16-bit range. / 세대 번호가 부호 없는 16비트 범위에 들어가는지 검사한다.
+     * @param generation parsed field / 읽은 세대 번호
+     * @return true for a valid generation / 올바른 세대 번호일 때 true
+     */
+    private static boolean isGeneration(long generation) {
+        return generation >= 0 && generation <= PdfObjectReader.MAX_GENERATION;
+    }
+
+    /** Parses direct nonnegative integer array entries used by a cross-reference stream. / 교차 참조 스트림의 음수 아닌 직접 정수 배열을 해석한다.
+     * @param array array object / 배열 객체
+     * @param length required number of entries, or -1 / 배열에 필요한 항목 수 또는 -1
+     * @param maximum largest field value / 필드 최댓값
+     * @param key dictionary key / 사전 키
+     * @param offset section offset / 구역 오프셋
+     * @return validated array / 검증한 배열
+     * @throws PdfException if the array or a field is invalid / 배열 또는 필드 오류 시
+     */
+    private static int[] integers(PdfObject array, int length, int maximum, String key, long offset) throws PdfException {
+        if (array == null || array.type != PdfObject.Type.ARRAY) {
+            throw PdfLexer.error("Expected PDF xref /" + key + " array", offset);
+        }
+        List<PdfObject> values = array.items();
+        if (length >= 0 && values.size() != length) {
+            throw PdfLexer.error("Invalid PDF xref /" + key + " length", offset);
+        }
+        int[] result = new int[values.size()];
+        // 부호 없는 정수만 받아 배열에 저장한다.
+        for (int i = 0; i < result.length; i++) {
+            long value = trailerInteger(values.get(i), key, offset);
+            if (value > maximum) {
+                throw PdfLexer.error("Invalid PDF xref /" + key + " entry", offset);
+            }
+            result[i] = (int) value;
+        }
+        return result;
+    }
+
+    /** Validates the section's declared object number space. / 구역이 선언한 객체 번호 범위를 검사한다.
+     * @param section table trailer or stream dictionary / 표 트레일러 또는 스트림 사전
+     * @param offset section offset / 구역 오프셋
+     * @return upper bound exclusive for object numbers / 객체 번호의 상한 다음 값
+     * @throws PdfException if the declared size is invalid / 선언한 크기 오류 시
+     */
+    private static int sectionSize(Map<String, PdfObject> section, long offset) throws PdfException {
+        long size = trailerInteger(section.get("Size"), "Size", offset);
+        if (size <= 0 || size > (long) PdfObjectReader.MAX_OBJECT_NUMBER + 1) {
+            throw PdfLexer.error("Invalid PDF trailer size", offset);
+        }
+        return (int) size;
+    }
+
+    /** Counts physical rows across tables and streams before reading them. / 표와 스트림을 읽기 전에 전체 물리 행 수를 계산한다.
+     * @param count new rows / 새 행 수
+     * @param offset section offset / 구역 오프셋
+     * @throws PdfException if the total exceeds the row budget / 전체 행 한도를 넘을 때
+     */
+    private void addRows(int count, long offset) throws PdfException {
+        if (count > MAX_ROWS - rows) {
+            throw PdfLexer.limit("PDF cross-reference row limit exceeded", offset);
+        }
+        rows += count;
+    }
+
+    /** Records a new slot or a hybrid override, keeping any newer revision intact. / 새 슬롯이나 혼합 스트림 항목을 기록하고 더 새 개정의 항목을 유지한다.
+     * @param seen object numbers already read in the same section / 같은 구역에서 이미 읽은 객체 번호
+     * @param number object number / 객체 번호
+     * @param location file offset, stream number or free pointer / 파일 오프셋·스트림 번호·빈 객체 포인터
+     * @param generation object generation / 객체 세대 번호
+     * @param free whether undefined in this revision / 현재 개정에서 미정의인지 여부
+     * @param streamIndex index in object stream or -1 / 객체 스트림 인덱스 또는 -1
+     * @param hybrid whether the stream overrides this revision's table / 현재 개정의 표를 덮어쓸지 여부
+     * @param diagnostic source offset for diagnostics / 진단용 원본 오프셋
+     * @throws PdfException if the section repeats an object or exhausts the memory budget / 객체가 중복되거나 메모리 한도를 넘을 때
+     */
+    private void record(BitSet seen, int number, long location, int generation, boolean free, int streamIndex,
+            boolean hybrid, long diagnostic) throws PdfException {
+        if (seen.get(number)) {
+            throw PdfLexer.error("Duplicate PDF cross-reference entry", diagnostic);
+        }
+        seen.set(number);
+        Integer key = Integer.valueOf(number);
+        Entry previous = entries.get(key);
+        if (previous == null && entries.size() == MAX_ENTRIES) {
+            throw PdfLexer.limit("Too many PDF cross-reference entries", diagnostic);
+        }
+        if (previous == null || (hybrid && previous.revision == revision)) {
+            entries.put(key, new Entry(location, generation, free, streamIndex, revision));
         }
     }
 

@@ -50,6 +50,20 @@ final class PdfFixture {
         return at;
     }
 
+    /** Adds an indirect stream with an exact encoded length. / 인코딩한 길이를 정확히 넣어 간접 스트림을 추가한다.
+     * @param number stream object number / 스트림 객체 번호
+     * @param fields additional dictionary entries / 추가 사전 항목
+     * @param data encoded stream bytes / 인코딩된 스트림 바이트
+     * @return object header offset / 객체 헤더 오프셋
+     */
+    int streamObject(int number, String fields, byte[] data) {
+        int at = position();
+        append(number + " 0 obj\n<< /Length " + data.length + " " + fields + " >>\nstream\n");
+        append(data);
+        append("\nendstream\nendobj\n");
+        return at;
+    }
+
     /** Writes one conventional 20-byte xref row. / 기존 형식의 20바이트 교차 참조 행을 쓴다.
      * @param offset offset or next free object / 오프셋 또는 다음 빈 객체
      * @param generation object generation / 객체 세대 번호

@@ -4,6 +4,7 @@ import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -54,6 +55,8 @@ final class PdfFile implements Closeable {
     private final String version;
     /** Most recent entries and merged trailer. / 최신 교차 참조 항목과 병합한 트레일러. */
     private final PdfXref xref;
+    /** Most recently decoded object stream, bounded to one entry per document. / 문서마다 하나만 보존하는 마지막 객체 스트림. */
+    private PdfObjectStream recentObjectStream;
 
     /** Reads the header and cross-reference table. The caller has transferred ownership of the input. / 헤더와 교차 참조 표를 읽는다. 호출자는 입력의 소유권을 넘긴다.
      * @param input file or memory input / 파일 또는 메모리 입력
@@ -197,9 +200,23 @@ final class PdfFile implements Closeable {
      * @throws IOException on malformed stream data, a limit or an input failure / 스트림 형식·한도·입력 오류 시
      */
     byte[] decodedStream(Indirect object, int maximumBytes) throws IOException {
-        byte[] encoded = encodedStream(object);
-        return PdfFilters.decode(encoded, resolve(object.value.entries().get("Filter")),
-                resolve(object.value.entries().get("DecodeParms")), maximumBytes);
+        return decodedStream(object, maximumBytes, Collections.<Integer>emptySet());
+    }
+
+    /** Reads a filtered stream while protecting indirect filter metadata from reference cycles. / 간접 필터 메타데이터의 순환을 검사하며 스트림을 읽는다.
+     * @param object parsed indirect stream / 해석한 간접 스트림 객체
+     * @param maximumBytes maximum decoded bytes / 디코딩 바이트 수의 상한
+     * @param visited current reference chain / 현재 참조 연쇄
+     * @return decoded stream bytes / 디코딩한 스트림 바이트
+     * @throws IOException on malformed metadata, filter data or input / 잘못된 메타데이터·필터 데이터·입력 오류 시
+     */
+    private byte[] decodedStream(Indirect object, int maximumBytes, Set<Integer> visited) throws IOException {
+        if (object.streamOffset < 0) {
+            throw new PdfException(PdfException.Kind.INVALID_FORMAT, "PDF object has no stream");
+        }
+        PdfObject filter = resolve(object.value.entries().get("Filter"), new HashSet<Integer>(visited));
+        PdfObject parameters = resolve(object.value.entries().get("DecodeParms"), new HashSet<Integer>(visited));
+        return PdfFilters.decode(encodedStream(object), filter, parameters, maximumBytes);
     }
 
     /** Reads an indirect object with the current reference chain. / 현재 참조 연쇄를 이어 간접 객체를 읽는다.
@@ -219,11 +236,67 @@ final class PdfFile implements Closeable {
         if (!visited.add(Integer.valueOf(reference.number))) {
             throw PdfLexer.error("Cyclic indirect PDF reference", entry.offset);
         }
-        PdfLexer lexer = new PdfLexer(input, entry.offset, input.length());
+        if (entry.streamIndex >= 0) {
+            PdfObjectStream stream = objectStream((int) entry.offset, visited);
+            return new Indirect(stream.object(entry.streamIndex, reference.number), -1, 0);
+        }
+        return readIndirect(input, entry.offset, reference, this, visited);
+    }
+
+    /** Decodes the current containing object stream or reuses its immutable bytes. / 객체를 담은 현재 스트림을 풀거나 보관된 불변 바이트를 재사용한다.
+     * @param number containing object stream number / 객체를 담은 스트림의 객체 번호
+     * @param visited current reference chain / 현재 참조 연쇄
+     * @return indexed object stream / 위치를 해석한 객체 스트림
+     * @throws IOException on invalid indexing, stream data or input failure / 인덱스·스트림·입력 오류 시
+     */
+    private synchronized PdfObjectStream objectStream(int number, Set<Integer> visited) throws IOException {
+        if (recentObjectStream != null && recentObjectStream.number == number) {
+            return recentObjectStream;
+        }
+        PdfObject.Reference reference = xref.container(number);
+        if (reference == null) {
+            throw new PdfException(PdfException.Kind.INVALID_FORMAT, "Missing PDF object stream " + number);
+        }
+        Indirect stream = object(reference, visited);
+        if (stream.streamOffset < 0) {
+            throw PdfLexer.error("Expected PDF object stream", xref.get(reference).offset);
+        }
+        byte[] bytes = decodedStream(stream, PdfFilters.outputLimit(), visited);
+        recentObjectStream = PdfObjectStream.read(number, stream.value, bytes);
+        return recentObjectStream;
+    }
+
+    /** Reads a cross-reference stream before any indirect objects can be resolved. / 간접 객체를 확인할 수 있기 전에 교차 참조 스트림을 읽는다.
+     * @param input PDF byte input / PDF 바이트 입력
+     * @param offset indirect stream offset / 간접 스트림 오프셋
+     * @return direct cross-reference stream descriptor / 직접 교차 참조 스트림 정보
+     * @throws IOException on an invalid stream or input failure / 스트림 형식 또는 입력 오류 시
+     */
+    static Indirect readXrefStream(PdfInput input, long offset) throws IOException {
+        Indirect stream = readIndirect(input, offset, null, null, null);
+        if (stream.streamOffset < 0) {
+            throw PdfLexer.error("Expected PDF cross-reference stream", offset);
+        }
+        return stream;
+    }
+
+    /** Reads one indirect object at its absolute byte offset. / 절대 바이트 오프셋에서 간접 객체 하나를 읽는다.
+     * @param input byte source / 바이트 입력
+     * @param offset object header offset / 객체 헤더 오프셋
+     * @param expected expected object reference, or null for a bootstrap stream / 기대한 참조 또는 초기화 스트림이면 null
+     * @param file document for indirect lengths, or null for direct-only values / 간접 길이를 해석할 문서 또는 직접 값만 허용하면 null
+     * @param visited current reference chain, if any / 현재 참조 연쇄
+     * @return indirect object and optional encoded stream range / 간접 객체와 선택적인 인코딩 스트림 구간
+     * @throws IOException on malformed syntax, limits or input failure / 형식·한도·입력 오류 시
+     */
+    private static Indirect readIndirect(PdfInput input, long offset, PdfObject.Reference expected,
+            PdfFile file, Set<Integer> visited) throws IOException {
+        PdfLexer lexer = new PdfLexer(input, offset, input.length());
         int number = PdfObjectReader.unsigned(lexer.next(), PdfObjectReader.MAX_OBJECT_NUMBER, "object number");
         int generation = PdfObjectReader.unsigned(lexer.next(), PdfObjectReader.MAX_GENERATION, "generation number");
-        if (number != reference.number || generation != reference.generation || !PdfXref.isWord(lexer.next(), "obj")) {
-            throw PdfLexer.error("Cross-reference does not match PDF object header", entry.offset);
+        if (number == 0 || (expected != null && (number != expected.number || generation != expected.generation))
+                || !PdfXref.isWord(lexer.next(), "obj")) {
+            throw PdfLexer.error("Cross-reference does not match PDF object header", offset);
         }
         PdfObject value = new PdfObjectReader(lexer).read();
         PdfLexer.Token delimiter = lexer.next();
@@ -233,17 +306,22 @@ final class PdfFile implements Closeable {
         if (value.type != PdfObject.Type.DICTIONARY || !PdfXref.isWord(delimiter, "stream")) {
             throw PdfLexer.error("Expected PDF endobj or a dictionary stream", delimiter.offset);
         }
-        return readStream(value, lexer, visited);
+        PdfObject length = value.entries().get("Length");
+        if (file != null) {
+            length = file.resolve(length, visited);
+        }
+        return readStream(value, length, lexer, input.length());
     }
 
     /** Bounds an encoded stream by its declared length and checks its closing markers. / 스트림의 선언 길이로 바이트 구간을 제한하고 종료 표식을 확인한다.
      * @param value stream dictionary / 스트림 사전
+     * @param length resolved length value / 해석한 길이 값
      * @param lexer positioned after the stream keyword / stream 키워드 뒤의 렉서
-     * @param visited current reference chain / 현재 참조 연쇄
+     * @param fileLength full source size / 전체 입력 크기
      * @return indirect stream descriptor / 간접 스트림 정보
      * @throws IOException on missing length, invalid delimiters or input failure / 길이 누락·구분자·입력 오류 시
      */
-    private Indirect readStream(PdfObject value, PdfLexer lexer, Set<Integer> visited) throws IOException {
+    private static Indirect readStream(PdfObject value, PdfObject length, PdfLexer lexer, long fileLength) throws IOException {
         int eol = lexer.read();
         if (eol == '\r' && lexer.peek() == '\n') {
             lexer.read();
@@ -251,7 +329,6 @@ final class PdfFile implements Closeable {
             throw PdfLexer.error("Expected LF or CRLF after PDF stream keyword", lexer.position());
         }
         long start = lexer.position();
-        PdfObject length = resolve(value.entries().get("Length"), visited);
         if (length == null || length.type != PdfObject.Type.INTEGER || length.integerValue() < 0) {
             throw PdfLexer.error("Invalid PDF stream Length", start);
         }
@@ -259,7 +336,7 @@ final class PdfFile implements Closeable {
         if (size > MAX_STREAM_BYTES) {
             throw PdfLexer.limit("PDF encoded stream exceeds 32 MiB", start);
         }
-        if (size > input.length() - start) {
+        if (size > fileLength - start) {
             throw PdfLexer.error("Truncated PDF stream", start);
         }
         lexer.seek(start + size);
@@ -296,7 +373,8 @@ final class PdfFile implements Closeable {
     /** Releases the underlying PDF input. / 내부 PDF 입력을 해제한다.
      * @throws IOException on close failure / 닫기 실패 시
      */
-    public void close() throws IOException {
+    public synchronized void close() throws IOException {
+        recentObjectStream = null;
         input.close();
     }
 }
