@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P53-03 XMLHttpRequest의 반복 본문 전송과 307·308 재전송 (2026-12-12) ===
+현재 작업 번호: P53-03 완료.
+완료한 내용: XHR의 Blob·FormData를 WebRequest와 기존 HTTP 전송 계층으로 스트리밍한다. 자동 콘텐츠 타입, 업로드 바이트 합계와 GET·HEAD의 본문 생략을 처리한다.
+변경 파일: WebRequest, PageWebRequests, BodyApi, Xhr, XhrApi, XhrTest, FormNavigationIntegrationTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45 컴파일 및 JRE 6u45의 XHR·Fetch·CORS·취소·폼 집중 회귀 61건 통과(build/p53-xhr-focused.log). 32 MiB 힙에서 HTTP 307의 48 MiB와 2 MiB 파일, HTTPS 308의 5 MiB와 2 MiB 파일을 각각 보내 두 구간의 정확한 바이트·Content-Length 및 XHR 업로드 이벤트를 확인했다(build/p53-xhr-network.log).
+미해결 사항: Fetch 경로는 P53-04에서 연결하고 양쪽 제품 전체 회귀를 P53-05에서 확인한다. P52와 P53-01~02의 기준 전체 회귀가 진행 중이다.
+다음 작업 번호: P53-04 및 P51-03·P52-02 결과 확인.
+
 === P49·P50 및 P51 뷰포트 기준 코드 전체 검증 (2026-12-12) ===
 현재 작업 번호: P49·P50 완료.
 완료한 내용: HTMLCollection 이름 프로퍼티, DOM 변경 통지의 마이크로태스크 순서 및 페이지 소유 상태, 반응형 이미지 기준 코드를 전체 회귀에 포함했다.

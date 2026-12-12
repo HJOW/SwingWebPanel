@@ -352,7 +352,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             if (!METHODS.contains(method)) {
                 return WebResponse.futileError("the request layer cannot send the method " + method);
             }
-            if (request.getBody() != null && !("POST".equals(method) || "PUT".equals(method) || "PATCH".equals(method))) {
+            if (request.hasBody() && !("POST".equals(method) || "PUT".equals(method) || "PATCH".equals(method))) {
                 return WebResponse.futileError("the request layer sends a body only with POST, PUT and PATCH, not with " + method);
             }
             Origin target = Origin.of(url);
@@ -530,7 +530,10 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                     .setEmbedderPolicy(request.getEmbedderPolicy() == null ? context.crossOriginPolicy.getEmbedder() : request.getEmbedderPolicy())
                     .setPurpose(purpose).setSendCredentials(!omit).setIntegrity(request.getIntegrity())
                     .setSameOriginCredentialsOnly(!omit && !include).setCorsAuthorHeaders(corsDeciding(author));
-            if (request.getBody() != null) {
+            // 반복 본문은 배열로 읽지 않고 기존 HTTP 업로드 계층에 넘긴다.
+            if (request.getStreamingBody() != null) {
+                rr.setStreamingBody(request.getStreamingBody(), request.getBodyType());
+            } else if (request.hasBody()) {
                 rr.setBody(request.getBody(), request.getBodyType());
             }
             rr.setReferrer(referrer(url, same));

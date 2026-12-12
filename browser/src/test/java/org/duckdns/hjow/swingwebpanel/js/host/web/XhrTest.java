@@ -63,6 +63,26 @@ public class XhrTest {
         Check.equal("content-length: 5\r\ncontent-type: text/plain; charset=utf-8\r\n", f.js("x.getAllResponseHeaders()"), "all headers, sorted");
     }
 
+    /** Verifies replayable FormData and Blob uploads through send. / send에 전달한 FormData와 Blob의 반복 전송을 확인한다.
+     * @throws Exception if payload capture fails / 페이로드를 읽을 수 없으면 발생 */
+    public void testFormDataAndBlobUploadsUseRepeatableBodies() throws Exception {
+        WebFixture f = new WebFixture();
+        f.js("var x=new XMLHttpRequest(), fd=new FormData(); fd.append('name','old');"
+                + "x.open('POST','/data'); x.send(fd); fd.set('name','updated');");
+        WebRequest req = f.env.started.get(0).request;
+        Check.isTrue(req.hasBody(), "multipart body is present");
+        Check.contains(req.getBodyType(), "multipart/form-data; boundary=", "multipart content type");
+        Check.isTrue(req.getStreamingBody() != null, "FormData is passed as a repeatable body");
+        String payload = Encodings.utf8Raw(req.getStreamingBody().toByteArray());
+        Check.contains(payload, "\r\n\r\nold\r\n", "original entry value");
+        Check.equal(payload, Encodings.utf8Raw(req.getBody()), "explicit byte access still works for small callers");
+        f.js("x.abort(); var b=new XMLHttpRequest(); b.open('POST','/blob'); b.send(new Blob(['abc'],{type:'text/custom'}));");
+        WebRequest blob = f.env.started.get(1).request;
+        Check.isTrue(blob.getStreamingBody() != null, "Blob is passed as a repeatable body");
+        Check.equal("text/custom", blob.getBodyType(), "Blob content type");
+        Check.equal(3L, blob.getStreamingBody().getLength(), "Blob byte length");
+    }
+
     /**
      * Request headers: forbidden headers are ignored, equal names are combined, the Content-Type of a string body is UTF-8.
      * <p>

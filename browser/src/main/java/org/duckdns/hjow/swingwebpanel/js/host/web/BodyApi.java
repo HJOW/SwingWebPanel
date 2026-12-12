@@ -9,8 +9,10 @@ import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
+import org.duckdns.hjow.swingwebpanel.js.host.WebRequest;
 import org.duckdns.hjow.swingwebpanel.net.ContentType;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
+import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 
 /**
  * The body support that <code>Request</code> and <code>Response</code> share (Fetch Standard, sections 5.2 and 5.3): extracting the bytes and the
@@ -35,6 +37,9 @@ final class BodyApi {
         /** The bytes. / 바이트. */
         final byte[] bytes;
 
+        /** Repeatable bytes for a body that the transport can stream. / 전송 계층에서 스트리밍할 수 있는 반복 본문. */
+        final RequestBody streaming;
+
         /** The content type or null. / 콘텐츠 타입 또는 null. */
         final String type;
 
@@ -48,7 +53,34 @@ final class BodyApi {
          */
         BodyData(byte[] bytes, String type) {
             this.bytes = bytes;
+            this.streaming = null;
             this.type = type;
+        }
+
+        /** Creates a streamed body and its content type. / 스트리밍 본문과 콘텐츠 타입을 만든다.
+         * @param streaming the repeatable body / 반복 본문
+         * @param type content type or null / 콘텐츠 타입 또는 null */
+        BodyData(RequestBody streaming, String type) {
+            this.bytes = null;
+            this.streaming = streaming;
+            this.type = type;
+        }
+
+        /** Returns exact length for upload events. / 업로드 이벤트에 사용할 정확한 길이를 반환한다.
+         * @return length in bytes / 바이트 길이 */
+        long length() {
+            return streaming == null ? bytes.length : streaming.getLength();
+        }
+
+        /** Applies the body without reading a streamed payload. / 스트리밍 데이터를 읽지 않고 요청에 본문을 적용한다.
+         * @param request outgoing request / 보낼 요청
+         * @param contentType resolved request content type / 최종 요청 콘텐츠 타입 */
+        void applyTo(WebRequest request, String contentType) {
+            if (streaming == null) {
+                request.setBody(bytes, contentType);
+            } else {
+                request.setStreamingBody(streaming, contentType);
+            }
         }
     }
 
@@ -175,19 +207,38 @@ final class BodyApi {
      * @return the data / 데이터
      */
     BodyData extract(JsValue v) {
+        return extract(v, false);
+    }
+
+    /** Extracts a body for transport, keeping file-backed values repeatable. / 파일을 사용하는 값을 반복 전송할 수 있게 유지해 본문을 뽑는다.
+     * @param v body value / 본문 값
+     * @return body and content type / 본문과 콘텐츠 타입 */
+    BodyData extractUpload(JsValue v) {
+        return extract(v, true);
+    }
+
+    /** Extracts a body in the representation supported by the caller. / 호출자가 지원하는 표현으로 본문을 뽑는다.
+     * @param v body value / 본문 값
+     * @param streaming whether the caller can stream a replayable body / 호출자가 반복 본문을 스트리밍할 수 있는지 여부
+     * @return body and content type / 본문과 콘텐츠 타입 */
+    private BodyData extract(JsValue v, boolean streaming) {
         if (v instanceof ReadableStreamObject) {
             throw JsException.typeError("A ReadableStream cannot be used as a body here");
         }
         if (v instanceof BlobApi.BlobObject) {
             BlobApi.BlobObject b = (BlobApi.BlobObject) v;
-            return new BodyData(b.bytes(), b.type.length() == 0 ? null : b.type);
+            String type = b.type.length() == 0 ? null : b.type;
+            return streaming ? new BodyData(b.requestBody(), type) : new BodyData(b.bytes(), type);
         }
         if (Natives.bufferSource(v, false)) {
             return new BodyData(TypedArrays.copyBytes(v), null);
         }
         if (v instanceof FormDataApi.FormDataObject) {
             String boundary = api.forms.newBoundary();
-            return new BodyData(FormDataApi.multipart(((FormDataApi.FormDataObject) v).entries, boundary), "multipart/form-data; boundary=" + boundary);
+            FormDataApi.FormDataObject form = (FormDataApi.FormDataObject) v;
+            String type = "multipart/form-data; boundary=" + boundary;
+            return streaming ? new BodyData(FormDataApi.multipartBody(form.entries, boundary), type)
+                    : new BodyData(FormDataApi.multipart(form.entries, boundary), type);
         }
         if (v instanceof SearchParamsApi.ParamsObject) {
             return new BodyData(Encodings.utf8(Encodings.formSerialize(((SearchParamsApi.ParamsObject) v).list)),

@@ -321,7 +321,7 @@ final class XhrApi {
         JsValue body = Js.arg(args, 0);
         BodyApi.BodyData data = null;
         boolean text = false;
-        if (!body.isNullOrUndefined()) {
+        if (x.sendsBody() && !body.isNullOrUndefined()) {
             Object doc = DomBridge.targetOf(body, Document.class);
             if (doc instanceof Document) {
                 Document d = (Document) doc;
@@ -330,7 +330,7 @@ final class XhrApi {
                 data = new BodyApi.BodyData(Encodings.utf8(markup), d.isHtmlDocument() ? "text/html;charset=UTF-8" : "application/xml;charset=UTF-8");
                 text = true;
             } else {
-                data = bodies.extract(body);
+                data = bodies.extractUpload(body);
                 text = !(body instanceof BlobApi.BlobObject) && !(body instanceof FormDataApi.FormDataObject)
                         && !Natives.bufferSource(body, false);
             }

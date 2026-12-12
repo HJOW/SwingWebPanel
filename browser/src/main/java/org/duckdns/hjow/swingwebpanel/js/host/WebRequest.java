@@ -1,9 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
+import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 
 /**
  * One request that a page script asks the component to make through <code>XMLHttpRequest</code> or <code>fetch()</code>. The page layer
@@ -78,6 +80,9 @@ public final class WebRequest {
 
     /** The body bytes or null. / 본문 바이트 또는 null. */
     private byte[] body;
+
+    /** The repeatable body when it is not buffered. / 버퍼에 담지 않은 경우 다시 전송할 수 있는 본문. */
+    private RequestBody streamingBody;
 
     /** The Content-Type that goes with the body, or null. / 본문에 딸린 Content-Type 또는 null. */
     private String bodyType;
@@ -259,7 +264,26 @@ public final class WebRequest {
      * @return the bytes or null / 바이트 또는 null
      */
     public byte[] getBody() {
+        if (streamingBody != null) {
+            try {
+                return streamingBody.toByteArray();
+            } catch (IOException e) {
+                throw new IllegalStateException("Could not read the request body", e);
+            }
+        }
         return body;
+    }
+
+    /** Returns whether a body is present without reading it. / 본문을 읽지 않고 본문이 있는지 알려 준다.
+     * @return true for a buffered or repeatable body / 버퍼 또는 반복 본문이 있으면 true */
+    public boolean hasBody() {
+        return body != null || streamingBody != null;
+    }
+
+    /** Returns the repeatable body for streaming transport. / 스트리밍 전송에 사용할 반복 본문을 반환한다.
+     * @return repeatable body or null / 반복 본문 또는 null */
+    public RequestBody getStreamingBody() {
+        return streamingBody;
     }
 
     /**
@@ -284,6 +308,18 @@ public final class WebRequest {
      */
     public WebRequest setBody(byte[] data, String type) {
         this.body = data;
+        this.streamingBody = null;
+        this.bodyType = type;
+        return this;
+    }
+
+    /** Sets a repeatable body without materializing its bytes. / 바이트 전체를 배열로 만들지 않고 반복 본문을 지정한다.
+     * @param data the repeatable body, or null / 반복 본문 또는 null
+     * @param type Content-Type or null / Content-Type 또는 null
+     * @return this request / 이 요청 */
+    public WebRequest setStreamingBody(RequestBody data, String type) {
+        this.body = null;
+        this.streamingBody = data;
         this.bodyType = type;
         return this;
     }

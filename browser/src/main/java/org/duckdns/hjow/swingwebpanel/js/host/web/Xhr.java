@@ -277,8 +277,17 @@ final class Xhr extends XhrEventTarget {
         }
     }
 
+    /** Validates the send state and checks whether the method accepts a body. / 전송 상태를 검증하고 본문을 보내는 메서드인지 확인한다.
+     * @return true for methods other than GET and HEAD / GET·HEAD 이외의 메서드면 true */
+    boolean sendsBody() {
+        if (state != OPENED || sendFlag) {
+            throw api.domError("InvalidStateError", "Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.");
+        }
+        return !"GET".equals(method) && !"HEAD".equals(method);
+    }
+
     /**
-     * Implements <code>send()</code>.
+     * Implements <code>send()</code> after validation and body extraction.
      * <p>
      * <code>send()</code> 를 구현한다.
      *
@@ -286,10 +295,8 @@ final class Xhr extends XhrEventTarget {
      * @param text true if the body was a string or a URLSearchParams (its charset is forced to UTF-8) / 본문이 문자열이나 URLSearchParams 이면 true(문자셋을 UTF-8 로 강제)
      */
     void send(BodyApi.BodyData data, boolean text) {
-        if (state != OPENED || sendFlag) {
-            throw api.domError("InvalidStateError", "Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.");
-        }
-        if ("GET".equals(method) || "HEAD".equals(method)) {
+        // 본문 변환 중 사용자 코드가 요청을 열거나 닫았을 수 있다.
+        if (!sendsBody()) {
             data = null;
         }
         if (data != null) {
@@ -307,7 +314,7 @@ final class Xhr extends XhrEventTarget {
             throw api.domError("NetworkError", "Failed to execute 'send' on 'XMLHttpRequest': network access is not available");
         }
         uploadListener = upload.getEventListenerCount() > 0;
-        uploadLength = data == null ? 0 : data.bytes.length;
+        uploadLength = data == null ? 0 : data.length();
         uploadComplete = data == null;
         timedOut = false;
         sendFlag = true;
@@ -333,7 +340,7 @@ final class Xhr extends XhrEventTarget {
             }
         }
         if (data != null) {
-            req.setBody(data.bytes, contentType);
+            data.applyTo(req, contentType);
         }
         if (source == null) {
             api.post(new Runnable() {

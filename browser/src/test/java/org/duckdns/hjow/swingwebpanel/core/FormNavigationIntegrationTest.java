@@ -11,9 +11,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.html.FileEntry;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormHost;
@@ -476,20 +478,38 @@ public class FormNavigationIntegrationTest {
     /** Streams multiple disk-backed files that do not fit in the test JVM heap. / 시험 JVM 힙에 들어가지 않는 여러 디스크 파일을 스트리밍한다.
      * @throws Exception on failure / 실패 시 */
     public void testStreamsSelectedFilesBeyondHeap() throws Exception {
-        verifyStreamingUpload(false, 48 * 1024 * 1024);
+        verifyStreamingUpload(false, 48 * 1024 * 1024, null);
     }
 
     /** Checks that the HTTPS transport can send and replay a streamed multipart body. / HTTPS 전송이 multipart 본문을 스트리밍하고 다시 보낼 수 있는지 확인한다.
      * @throws Exception on failure / 실패 시 */
     public void testStreamsSelectedFilesOverHttps() throws Exception {
-        verifyStreamingUpload(true, 5 * 1024 * 1024);
+        verifyStreamingUpload(true, 5 * 1024 * 1024, null);
     }
 
-    /** Verifies the exact multipart data received by a 307 hop and its target. / 307 구간과 대상에서 받은 multipart 바이트를 확인한다.
+    /** The XHR entry point for the streaming upload fixture. / 스트리밍 업로드 시험에서 쓰는 XHR 진입점. */
+    private static final String XHR_UPLOAD = "var xhr=new XMLHttpRequest(); xhr.open('POST','/redirect-upload');"
+            + "xhr.upload.addEventListener('load',function(e){sessionStorage.setItem('upload-length',e.loaded+'/'+e.total);});"
+            + "xhr.onload=function(){sessionStorage.setItem('upload-status',String(xhr.status));}; xhr.send(new FormData(document.forms[0]));";
+
+    /** Streams disk-backed FormData through the XHR transport. / XHR 전송에서 디스크 파일을 담은 FormData를 스트리밍한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStreamsSelectedFilesWithXhrBeyondHeap() throws Exception {
+        verifyStreamingUpload(false, 48 * 1024 * 1024, XHR_UPLOAD);
+    }
+
+    /** Streams XHR over HTTPS and follows an HTTP 308 replay. / HTTPS에서 XHR 본문을 스트리밍하고 HTTP 308에서 재전송한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStreamsSelectedFilesWithXhrOverHttps() throws Exception {
+        verifyStreamingUpload(true, 5 * 1024 * 1024, XHR_UPLOAD);
+    }
+
+    /** Verifies exact multipart data at a redirect hop and its target. / 리디렉션 구간과 대상에서 받은 multipart 바이트를 확인한다.
      * @param https whether to use HTTPS / HTTPS를 쓸지 여부
      * @param largest byte size of the largest file / 가장 큰 파일의 바이트 수
+     * @param script script sending the form, or null for form navigation / 폼을 전송하는 스크립트. null이면 폼 이동
      * @throws Exception if either upload fails / 어느 업로드든 실패하면 발생 */
-    private void verifyStreamingUpload(boolean https, int largest) throws Exception {
+    private void verifyStreamingUpload(boolean https, int largest, final String script) throws Exception {
         if (https) {
             server.stop();
             server = new TestHttpServer(TestSsl.serverContext());
@@ -506,10 +526,11 @@ public class FormNavigationIntegrationTest {
         panels.add(p);
         server.routeFixed("/stream-form", TestHttpServer.Response.html("<form action='/redirect-upload' method=post enctype='multipart/form-data'>"
                 + "<input id=file type=file name=file multiple></form>"));
-        server.routeFixed("/redirect-upload", TestHttpServer.Response.redirect(307, "/received"));
+        server.routeFixed("/redirect-upload", TestHttpServer.Response.redirect(https && script != null ? 308 : 307, "/received"));
         server.routeFixed("/received", TestHttpServer.Response.html("<p>uploaded</p>"));
         final List<FileEntry> files = Arrays.asList(zeroFile(largest), zeroFile(2 * 1024 * 1024));
         final AtomicInteger checked = new AtomicInteger();
+        final AtomicLong receivedLength = new AtomicLong();
         server.setUploadHandler(new TestHttpServer.UploadHandler() {
             /** Checks the bytes and order without buffering the request. / 요청 전체를 버퍼에 올리지 않고 파일 순서와 바이트를 확인한다.
              * @param head method and headers / 메서드와 헤더
@@ -545,6 +566,7 @@ public class FormNavigationIntegrationTest {
                 }
                 consumed += expectWireText(data, "--" + boundary + "--\r\n");
                 Check.equal(length, consumed, "complete body length");
+                receivedLength.set(length);
                 checked.incrementAndGet();
             }
         });
@@ -557,10 +579,20 @@ public class FormNavigationIntegrationTest {
                 HtmlPageDocument doc = (HtmlPageDocument) session.getSnapshot().getDocument();
                 HtmlInputElement file = (HtmlInputElement) doc.getDocument().getElementById("file");
                 file.setSelectedFiles(files);
-                file.getForm().submit();
+                if (script == null) {
+                    file.getForm().submit();
+                } else {
+                    doc.runtime().scripts().evaluate(script, "upload-test");
+                }
             }
         }), "streamed submission was queued");
-        await(p, server.url("/received"), "uploaded");
+        if (script == null) {
+            await(p, server.url("/received"), "uploaded");
+        } else {
+            FrameTestSupport.awaitStored(p, "upload-status", "200");
+            long length = receivedLength.get();
+            Check.equal(length + "/" + length, FrameTestSupport.stored(p, "upload-length"), "upload progress uses the wire length");
+        }
         Check.equal(2, checked.get(), "both redirect hops received identical multipart data");
     }
 
