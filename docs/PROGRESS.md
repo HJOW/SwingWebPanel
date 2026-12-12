@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P54-02 VP8 영상 구현 범위와 독립 참조 자료 (2026-12-12) ===
+현재 작업 번호: P54-02 완료.
+완료한 내용: RFC 6386의 VP8과 WebM V_VP8의 구현 범위, 패킷·탐색 한도, WebP 공통 코드와 RTP의 경계를 정했다. 96×70 VP8·Opus 합성 클립과 참조 평면을 확보했다.
+변경 파일: AGENTS.md, docs/progress/vp8.md, video/src/test/resources/media/vp8-motion-opus.webm·vp8-motion-opus.yuv.gz 및 이 문서.
+검증 결과: 독립 libvpx·FFmpeg VP8 디코더의 12화면, 120,960표본이 일치했다(build/p54-vp8/reference.log). r1의 첫 공개 종합 벡터와 libvpx에 기록된 SHA-1도 대조했다.
+미해결 사항: 제품의 VP8 코덱 및 재생 경로는 구현 전이다.
+다음 작업 번호: P54-03-a.
+
 === P54·P55 VP8과 WebRTC 지원 조사 및 등록 (2026-12-12) ===
 현재 작업 번호: P54-01·P55-01 완료. VP8 WebM 재생과 WebRTC 비디오 연계를 후속 계획으로 등록했다.
 완료한 내용: WebRTC와 VP8 WebM은 미지원이다. WebP VP8 키 프레임 복호 범위와 AV1·VP9 영상 공급자, 데스크톱 실행 JAR의 모듈 부재를 확인했다.

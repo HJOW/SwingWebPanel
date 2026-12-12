@@ -1,0 +1,19 @@
+# 선택형 VP8 영상 설계와 검증 자료
+
+## P54-02 대상과 구현 경계
+
+- [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386)(2011-11) §9.1의 프레임 태그·키 헤더로 버전·표시 여부·첫 파티션·코딩 크기·스케일을 읽는다. §9.2–9.11의 문맥, §11–15의 인트라 복원·잔차·필터, §16–18의 인터 예측을 차례로 검증한다. 키 화면에서 참조와 문맥을 초기화하고 숨은 화면은 표시하지 않으면서 필요한 참조를 갱신한다.
+- [WebM 컨테이너 지침](https://www.webmproject.org/docs/container/)(2026-12-12 조회)의 `V_VP8`과 `video/webm; codecs=vp8` 및 `vp8.0`을 대상으로 한다. 8비트 Y′CbCr 4:2:0 SDR과 기존 BT.601·BT.709 색 변환을 사용한다. 기존 선택 모듈의 2,073,600픽셀, 파일 64 MiB, 패킷 4 MiB와 탐색 구간 한도를 적용한다. 키 헤더의 스케일 값을 보존하고 표시 지원을 WebM 연계에서 확인한다.
+- WebM 색인·시각·음성은 P34 경로를 사용한다. VP8 프레임 복호는 압축 패킷과 참조 상태를 입력으로 받는다. WebP의 VP8 인트라 모드·계수·필터 중 공통 부분을 검토해 기존 WebP의 정지·애니메이션 회귀를 보존한다. RTP 및 영상 인코딩은 P55에서 추적한다.
+
+## 참조 입력과 기대 결과
+
+`video/src/test/resources/media/vp8-motion-opus.webm`은 자체 합성한 96×70, 10 fps, 1.2초 영상과 48 kHz 430 Hz 합성음이다. FFmpeg `N-125875-g5d4d3bdc61-20260731`에서 libvpx와 libopus로 만들었다. FFprobe는 표시 화면 12개 중 0번과 6번을 키 화면으로 판정한다. 나머지 10개는 인터 화면이다. 영상 평면을 FFmpeg의 libvpx와 독립 VP8 디코더로 각각 풀어 전부 비교했다. 두 출력의 120,960개 8비트 YUV420p 표본이 일치했다. `vp8-motion-opus.yuv.gz`에 저장한 참조의 압축 해제 SHA-256은 `d473421d2875125212484ad112b18fcf9bc079b01f9312e16c35ef1df4c304b5`다.
+
+```sh
+ffmpeg -f lavfi -i 'testsrc2=s=96x70:r=10:d=1.2' -f lavfi -i 'sine=f=430:r=48000:d=1.2' -c:v libvpx -threads:v 1 -g 6 -keyint_min 6 -lag-in-frames 0 -auto-alt-ref 0 -deadline good -cpu-used 1 -crf 30 -b:v 120k -pix_fmt yuv420p -color_range tv -colorspace bt709 -c:a libopus -b:a 32k -f webm vp8-motion-opus.webm
+ffmpeg -c:v libvpx -i vp8-motion-opus.webm -an -pix_fmt yuv420p -f rawvideo libvpx.yuv
+ffmpeg -c:v vp8 -i vp8-motion-opus.webm -an -pix_fmt yuv420p -f rawvideo ffvp8.yuv
+```
+
+추가 독립 자료는 [WebM VP8 테스트 벡터 r1](https://chromium.googlesource.com/webm/vp8-test-vectors/+/refs/tags/r1/)이다. 2026-12-12에 `tools/webfetch`로 `vp80-00-comprehensive-001.ivf`를 받아 [libvpx의 SHA-1 목록](https://chromium.googlesource.com/webm/libvpx/+/1072267dc1d03df3415894dd2db86db605eaf05c/test/test-data.sha1)의 `5184c46ddca8b1fadd16742e8500115bc8f749da`와 일치함을 확인했다. 참조 벡터는 작업 디렉터리의 `build`에 있다. 숨은 참조와 해상도 변경, 손상 자료는 해당 하위 단계에서 추가한다.
