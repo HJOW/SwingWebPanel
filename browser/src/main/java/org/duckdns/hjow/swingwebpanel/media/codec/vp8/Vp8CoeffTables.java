@@ -1,16 +1,16 @@
-package org.duckdns.hjow.swingwebpanel.media.image.webp;
+package org.duckdns.hjow.swingwebpanel.media.codec.vp8;
 
 /**
- * Large constant tables of the VP8 key frame decoder that are copied from the specification: the default and the update probabilities of the
+ * Constant tables used by the VP8 image and video decoders: the default and update probabilities of the
  * DCT token tree (RFC 6386 sections 13.4 and 13.5; 4 block types x 8 bands x 3 contexts x 11 tree nodes, stored flat) and the quantizer
  * lookup tables of section 14.1. Source: https://www.rfc-editor.org/rfc/rfc6386.txt, retrieved 2026-11-16, the tables were extracted from
  * the text of the RFC by a script and checked by their element counts.
  * <p>
- * 규격에서 그대로 옮긴 VP8 키 프레임 디코더의 큰 상수 표: DCT 토큰 트리의 기본 확률과 갱신 확률(RFC 6386 13.4, 13.5절. 블록 종류 4 x 대역 8 x
+ * VP8 이미지·영상 디코더의 상수 표: DCT 토큰 트리의 기본 확률과 갱신 확률(RFC 6386 13.4, 13.5절. 블록 종류 4 x 대역 8 x
  * 문맥 3 x 트리 노드 11, 일차원으로 저장)과 14.1절의 양자화 조회 표. 출처: https://www.rfc-editor.org/rfc/rfc6386.txt, 조회일 2026-11-16.
  * 표는 RFC 본문에서 스크립트로 추출했으며 원소 개수로 확인했다.
  */
-final class Vp8CoeffTables {
+public final class Vp8CoeffTables {
 
     /**
      * Private constructor: constants only.
@@ -25,7 +25,7 @@ final class Vp8CoeffTables {
      * <p>
      * 기본 토큰 확률. 색인은 ((type * 8 + band) * 3 + context) * 11 + node (RFC 6386 13.5절).
      */
-    static final int[] DEFAULT_PROBS = {
+    private static final int[] DEFAULT_PROBS = {
         128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
         128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
         128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
@@ -129,7 +129,7 @@ final class Vp8CoeffTables {
      * <p>
      * 프레임 헤더에서 토큰 확률이 갱신될 확률. 색인 배치는 같다(RFC 6386 13.4절).
      */
-    static final int[] UPDATE_PROBS = {
+    private static final int[] UPDATE_PROBS = {
         255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
         255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
         255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
@@ -233,7 +233,7 @@ final class Vp8CoeffTables {
      * <p>
      * 양자화 색인 0..127 에 따른 DC 양자화 간격(RFC 6386 14.1절).
      */
-    static final int[] DC_Q = {
+    private static final int[] DC_Q = {
         4, 5, 6, 7, 8, 9, 10, 10, 11, 12, 13, 14, 15, 16, 17, 17,
         18, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 25, 25, 26, 27, 28,
         29, 30, 31, 32, 33, 34, 35, 36, 37, 37, 38, 39, 40, 41, 42, 43,
@@ -249,7 +249,7 @@ final class Vp8CoeffTables {
      * <p>
      * 양자화 색인 0..127 에 따른 AC 양자화 간격(RFC 6386 14.1절).
      */
-    static final int[] AC_Q = {
+    private static final int[] AC_Q = {
         4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
         20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
         36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
@@ -259,4 +259,39 @@ final class Vp8CoeffTables {
         155, 158, 161, 164, 167, 170, 173, 177, 181, 185, 189, 193, 197, 201, 205, 209,
         213, 217, 221, 225, 229, 234, 239, 245, 249, 254, 259, 264, 269, 274, 279, 284,
     };
+
+    /** Copies the default token probabilities for a new sequence. / 새 구간에 사용할 기본 토큰 확률의 사본을 만든다.
+     * @return independent probability context / 독립 확률 문맥 */
+    public static int[] newProbabilities() {
+        return DEFAULT_PROBS.clone();
+    }
+
+    /** Applies token probability updates to a frame's context. / 프레임 문맥에 토큰 확률 갱신을 적용한다.
+     * @param firstPartition compressed header reader / 압축 헤더의 리더
+     * @param probabilities current token probabilities / 현재 토큰 확률 */
+    public static void readUpdates(Vp8BoolDecoder firstPartition, int[] probabilities) {
+        if (probabilities.length != UPDATE_PROBS.length) {
+            throw new IllegalArgumentException("invalid VP8 token probability count");
+        }
+        // 각 위치의 갱신 확률로 플래그를 읽고 새 값이 있을 때만 바꾼다.
+        for (int i = 0; i < probabilities.length; i++) {
+            if (firstPartition.getBit(UPDATE_PROBS[i]) != 0) {
+                probabilities[i] = firstPartition.getLiteral(8);
+            }
+        }
+    }
+
+    /** Returns the DC dequantization step for an index. / 색인에 해당하는 DC 역양자화 간격을 반환한다.
+     * @param index quantizer index from 0 to 127 / 0~127의 양자화 색인
+     * @return dequantization step / 역양자화 간격 */
+    public static int dcStep(int index) {
+        return DC_Q[index];
+    }
+
+    /** Returns the AC dequantization step for an index. / 색인에 해당하는 AC 역양자화 간격을 반환한다.
+     * @param index quantizer index from 0 to 127 / 0~127의 양자화 색인
+     * @return dequantization step / 역양자화 간격 */
+    public static int acStep(int index) {
+        return AC_Q[index];
+    }
 }

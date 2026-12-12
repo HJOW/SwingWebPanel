@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.media.image.webp;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8BoolDecoder;
+import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8CoeffTables;
 
 /**
  * The decoder of a VP8 key frame, the lossy bitstream of WebP (plan item P18-03; RFC 6386). It reads the frame header, the per-macroblock
@@ -172,7 +173,7 @@ final class Vp8Decoder {
      * <p>
      * 이 프레임의 토큰 확률(프레임 헤더가 갱신하는 기본값의 복사본).
      */
-    private final int[] probs = new int[Vp8CoeffTables.DEFAULT_PROBS.length];
+    private final int[] probs = Vp8CoeffTables.newProbabilities();
 
     /**
      * Whether a per-macroblock flag "no coefficients" is transmitted.
@@ -286,7 +287,6 @@ final class Vp8Decoder {
             throw new MediaException(MediaException.Kind.CORRUPT, "truncated first partition of the VP8 frame");
         }
         Vp8BoolDecoder br = new Vp8BoolDecoder(data, firstStart, part0Size);
-        System.arraycopy(Vp8CoeffTables.DEFAULT_PROBS, 0, probs, 0, probs.length);
         // 색 공간과 클램핑 형식 비트는 읽기만 한다(항상 클램핑하므로 영향이 없다).
         br.getLiteral(2);
         readSegmentHeader(br);
@@ -412,12 +412,7 @@ final class Vp8Decoder {
      * @param br first partition / 첫 파티션
      */
     private void readProbabilityUpdates(Vp8BoolDecoder br) {
-        // 모든 확률 위치마다 갱신 여부 비트를 읽고 켜져 있으면 8비트 새 값을 읽는다.
-        for (int i = 0; i < probs.length; i++) {
-            if (br.getBit(Vp8CoeffTables.UPDATE_PROBS[i]) != 0) {
-                probs[i] = br.getLiteral(8);
-            }
-        }
+        Vp8CoeffTables.readUpdates(br, probs);
         skipEnabled = br.getFlag() != 0;
         skipProb = skipEnabled ? br.getLiteral(8) : 0;
     }
@@ -437,18 +432,18 @@ final class Vp8Decoder {
                 base = segmentAbsolute ? segmentQuant[s] : base + segmentQuant[s];
             }
             int[] d = dequant[s];
-            d[0] = Vp8CoeffTables.DC_Q[clampQ(base + q[1])];
-            d[1] = Vp8CoeffTables.AC_Q[clampQ(base)];
-            d[2] = Vp8CoeffTables.DC_Q[clampQ(base + q[2])] * 2;
-            d[3] = Vp8CoeffTables.AC_Q[clampQ(base + q[3])] * 155 / 100;
+            d[0] = Vp8CoeffTables.dcStep(clampQ(base + q[1]));
+            d[1] = Vp8CoeffTables.acStep(clampQ(base));
+            d[2] = Vp8CoeffTables.dcStep(clampQ(base + q[2])) * 2;
+            d[3] = Vp8CoeffTables.acStep(clampQ(base + q[3])) * 155 / 100;
             if (d[3] < 8) {
                 d[3] = 8;
             }
-            d[4] = Vp8CoeffTables.DC_Q[clampQ(base + q[4])];
+            d[4] = Vp8CoeffTables.dcStep(clampQ(base + q[4]));
             if (d[4] > 132) {
                 d[4] = 132;
             }
-            d[5] = Vp8CoeffTables.AC_Q[clampQ(base + q[5])];
+            d[5] = Vp8CoeffTables.acStep(clampQ(base + q[5]));
         }
     }
 

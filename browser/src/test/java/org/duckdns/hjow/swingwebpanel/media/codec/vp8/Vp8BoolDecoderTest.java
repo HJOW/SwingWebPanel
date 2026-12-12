@@ -49,6 +49,18 @@ public final class Vp8BoolDecoderTest {
         rejected(bytes, 1, 6);
     }
 
+    /** Checks that coefficient contexts use independent defaults. / 계수 확률 문맥의 기본값이 서로 독립적인지 확인한다. */
+    public void testDefaultCoefficientContextsAreIndependent() {
+        int[] first = Vp8CoeffTables.newProbabilities();
+        int[] second = Vp8CoeffTables.newProbabilities();
+        first[0] = 1;
+        Check.equal(1056, second.length, "all coefficient probability entries");
+        Check.equal(128, second[0], "another context retains the original default");
+        Check.equal(128, Vp8CoeffTables.newProbabilities()[0], "constant table is still unchanged");
+        Vp8CoeffTables.readUpdates(new Vp8BoolDecoder(new byte[32], 0, 32), second);
+        Check.equal(128, second[0], "an empty update leaves the prior probability intact");
+    }
+
     /** Confirms that the specified frame range cannot contain two partitions. / 주어진 프레임 범위에서 파티션 두 개를 만들 수 없음을 확인한다.
      * @param bytes containing array / 데이터를 담은 배열
      * @param start byte after first partition / 첫 파티션 뒤 바이트
