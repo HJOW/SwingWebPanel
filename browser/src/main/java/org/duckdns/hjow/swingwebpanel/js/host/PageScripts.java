@@ -906,6 +906,7 @@ public final class PageScripts {
                 }
                 if (resized) {
                     globals.viewportChanged();
+                    images.viewportChanged();
                 }
                 // 뷰포트 크기나 스크롤 위치가 바뀌면 교차·크기 관찰자의 렌더링 단계가 필요하다.
                 rendering.requestUpdate();

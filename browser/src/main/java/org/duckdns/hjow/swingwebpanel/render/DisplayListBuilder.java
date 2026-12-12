@@ -227,6 +227,7 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
         next.add(referrer);
         next.add(target);
         DisplayListBuilder sub = new DisplayListBuilder(result, images, next);
+        sub.useCurrentChoice = useCurrentChoice;
         LayoutBox principal = boxes.get(0);
         java.awt.geom.Rectangle2D bounds = null;
         // 조각마다 border box 를 border-image-outset 만큼 늘려 합친다.
@@ -343,11 +344,14 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
      * @return the display list / 디스플레이 리스트
      */
     static DisplayList build(LayoutResult result, ImageSource images) {
-        return build(result, images, true);
+        return build(result, images, true, true);
     }
 
     /** False while a page is built for printing without backgrounds: background colors, background images and box shadows are left out. / 배경 없이 인쇄할 쪽을 만드는 동안 false: 배경색, 배경 이미지, 상자 그림자를 뺀다. */
     private boolean backgrounds = true;
+
+    /** Whether this output uses the active image choice of the screen. / 이 출력이 화면의 현재 이미지 선택을 사용하는지 여부. */
+    private boolean useCurrentChoice = true;
 
     /**
      * Tells whether the backgrounds and shadows of a box with a style are painted: always for the screen; for a printout without
@@ -371,11 +375,13 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
      * @param result      the layout / 레이아웃
      * @param images      the image source / 이미지 소스
      * @param backgrounds false to leave out backgrounds and box shadows / 배경과 상자 그림자를 빼려면 false
+     * @param useCurrentChoice whether to use the screen selection / 화면 선택을 사용할지 여부
      * @return the display list / 디스플레이 리스트
      */
-    static DisplayList build(LayoutResult result, ImageSource images, boolean backgrounds) {
+    static DisplayList build(LayoutResult result, ImageSource images, boolean backgrounds, boolean useCurrentChoice) {
         DisplayListBuilder b = new DisplayListBuilder(result, images);
         b.backgrounds = backgrounds;
+        b.useCurrentChoice = useCurrentChoice;
         b.run();
         double w = Math.max(result.getContentWidth(), result.getViewportWidth());
         double h = Math.max(result.getContentHeight(), result.getViewportHeight());
@@ -1721,7 +1727,8 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
      */
     private void paintImageElement(Element e, LayoutBox c, double x, double y, double w, double h) {
         // srcset/sizes/picture 를 반영한 실제 소스를 고른다(레이아웃의 ImageReplacedResolver 와 같은 환경).
-        ImageSelection.Choice choice = ImageSelection.select(e, new MediaEnvironment(result.getViewportWidth(), result.getViewportHeight()));
+        ImageSelection.Choice choice = ImageLookup.choice(images, e, new MediaEnvironment(result.getViewportWidth(), result.getViewportHeight()),
+                useCurrentChoice);
         String src = choice == null ? null : choice.getUrl();
         String alt = e.getAttribute("alt") == null ? "" : e.getAttribute("alt");
         if (src == null || src.trim().length() == 0) {

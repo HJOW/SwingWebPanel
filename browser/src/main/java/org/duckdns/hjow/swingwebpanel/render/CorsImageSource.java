@@ -22,6 +22,14 @@ public interface CorsImageSource extends ImageSource {
         ImageResource getImage(org.duckdns.hjow.swingwebpanel.dom.Element element, String absoluteUrl, String cors);
     }
 
+    /** Supplies an active responsive image choice to the renderer. / 사용 중인 반응형 이미지 선택을 렌더러에 제공한다. */
+    interface Responsive extends ElementAware {
+        /** Returns the current choice whose replacement has yet to be accepted. / 대체 후보를 적용하기 전의 현재 선택을 반환한다.
+         * @param element image owner / 이미지 소유자
+         * @return the current choice, or null to select from the DOM / 현재 선택. null이면 DOM에서 선택 */
+        ImageSelection.Choice getImageChoice(org.duckdns.hjow.swingwebpanel.dom.Element element);
+    }
+
     /**
      * Returns the state of an image in a CORS mode, starting the fetch on the first lookup.
      * <p>

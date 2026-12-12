@@ -36,6 +36,9 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
      */
     private final MediaEnvironment environment;
 
+    /** Whether this layout follows the screen's active image choice. / 이 배치가 화면의 현재 이미지 선택을 따르는지 여부. */
+    private final boolean useCurrentChoice;
+
     /**
      * Returns the natural size of the image of a list marker (<code>list-style-image</code>): any <code>&lt;image&gt;</code> that the renderer paints
      * (a URL, <code>image-set()</code>, a gradient, <code>cross-fade()</code>, <code>image()</code>); <code>element()</code> is not known before the layout and
@@ -79,8 +82,18 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
      * @param viewportH the viewport height in px / 뷰포트 높이(px)
      */
     public ImageReplacedResolver(ImageSource images, double viewportW, double viewportH) {
+        this(images, viewportW, viewportH, true);
+    }
+
+    /** Creates the resolver for a screen or print layout. / 화면 또는 인쇄 배치의 리졸버를 만든다.
+     * @param images the image source / 이미지 공급원
+     * @param viewportW viewport width / 뷰포트 너비
+     * @param viewportH viewport height / 뷰포트 높이
+     * @param useCurrentChoice whether to reuse the screen choice / 화면 선택을 재사용할지 여부 */
+    ImageReplacedResolver(ImageSource images, double viewportW, double viewportH, boolean useCurrentChoice) {
         this.images = images;
         this.environment = new MediaEnvironment(viewportW, viewportH);
+        this.useCurrentChoice = useCurrentChoice;
     }
 
     /**
@@ -139,7 +152,7 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
         if (images == null || (!"img".equals(element.getLocalName()) && !ImageSelection.isSubmitImage(element))) {
             return null;
         }
-        ImageSelection.Choice choice = ImageSelection.select(element, environment);
+        ImageSelection.Choice choice = ImageLookup.choice(images, element, environment, useCurrentChoice);
         if (choice == null) {
             return null;
         }
@@ -229,7 +242,7 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
             return null;
         }
         String alt = element.getAttribute("alt") == null ? "" : element.getAttribute("alt");
-        ImageSelection.Choice choice = ImageSelection.select(element, environment);
+        ImageSelection.Choice choice = ImageLookup.choice(images, element, environment, useCurrentChoice);
         if (choice == null || choice.getUrl() == null || choice.getUrl().trim().length() == 0) {
             // 소스가 없는 이미지는 alt 텍스트만 대신한다.
             return alt.length() == 0 ? null : alt;

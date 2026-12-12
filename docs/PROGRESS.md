@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P51-02-b 뷰포트 변경과 반응형 이미지 교체 (2026-12-12) ===
+현재 작업 번호: P51-02 완료.
+완료한 내용: 뷰포트 변경으로 새 후보를 로드하는 동안 이전 이미지와 치수를 유지한다. 후보 로드가 성공하고 아직 화면 조건에 맞으면 캡처한 요청 정책으로 화면 및 DOM에 게시한다. 인쇄는 인쇄 너비를 기준으로 따로 선택한다.
+변경 파일: ImageLoads, PageScripts, CorsImageRequestSource, PageResources, PagePresentation, PageRuntime, ImageSelection, CorsImageSource, ImageLookup, ImageReplacedResolver, DisplayListBuilder, PageRenderer, ImageLoadsTest, PageRuntimeIntegrationTest, AGENTS.md 및 이 문서.
+검증 결과: JDK 6u45 컴파일 및 Java 6 집중 회귀 74건 통과(build/p51-viewport-final.log). 실제 Swing 컴포넌트의 너비를 EDT에서 변경해 HTTP 응답이 대기 중일 때 기존 DOM 값과 화소를, 성공 뒤 새 값과 화소를 확인했다. 별도 사례에서 실패, 연속 크기 변경, 소스 변경 및 폐기 뒤 늦은 응답을 검증했다.
+미해결 사항: P49-03·P50-03·P51-03 최신 제품 전체 회귀. 이전 09571ef0 회귀의 정적 상태 감사 1건은 별도 수정·집중 검증 기록을 참고한다.
+다음 작업 번호: P49-03·P50-03·P51-03 전체 재검증.
+
 === P50-02 후속 마이크로태스크 검사점의 페이지 소유 상태 (2026-12-12) ===
 현재 작업 번호: P50-02 집중 재검증 완료.
 완료한 내용: 통지 한도와 지연 목록은 기존 실행 진입 페이지가 소유한다. 가장 바깥 검사점의 종료 시 그 상태를 해제한다.

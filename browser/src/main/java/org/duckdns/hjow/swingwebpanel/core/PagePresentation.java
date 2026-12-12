@@ -1323,6 +1323,23 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         resources.requestImage(element, absoluteUrl, cors, waiter);
     }
 
+    /** Publishes an image choice for rendering. / 렌더링에 사용할 이미지 선택을 게시한다.
+     * @param element image owner / 이미지 소유자
+     * @param choice current choice or null / 현재 선택 또는 null */
+    void selectImageChoice(Element element, ImageSelection.Choice choice) {
+        resources.selectImageChoice(element, choice);
+    }
+
+    /** Loads a candidate without replacing the active image. / 현재 이미지를 교체하지 않고 후보를 로드한다.
+     * @param element image owner / 이미지 소유자
+     * @param choice candidate address and density / 후보 주소와 밀도
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @param callback candidate result receiver / 후보 결과 수신자 */
+    void requestImageCandidate(Element element, ImageSelection.Choice choice, String cors,
+            org.duckdns.hjow.swingwebpanel.js.host.CorsImageRequestSource.Responsive.CandidateCallback callback) {
+        resources.requestImageCandidate(element, choice, cors, callback);
+    }
+
     /**
      * Fetches the resource of an <code>audio</code> element for the script side of the page. Callable from any thread.
      * <p>

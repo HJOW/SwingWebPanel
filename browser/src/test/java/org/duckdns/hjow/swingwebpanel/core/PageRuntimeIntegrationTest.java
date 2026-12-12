@@ -6,10 +6,12 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.awt.Point;
 import java.awt.Dimension;
+import java.io.ByteArrayOutputStream;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import javax.swing.JScrollPane;
 import javax.swing.JViewport;
@@ -121,7 +123,19 @@ public class PageRuntimeIntegrationTest {
             }
             Thread.sleep(10);
         } while (System.currentTimeMillis() < deadline);
-        Check.equal(expected, actual, "actual component background");
+        Check.equal(expected, actual, "actual component pixel");
+    }
+
+    /** Creates a solid sample image for component painting. / 컴포넌트 그리기용 단색 표본 이미지를 만든다.
+     * @param rgb the pixel color / 픽셀 색
+     * @return PNG data / PNG 데이터
+     * @throws Exception on encoding failure / 인코딩 실패 시 */
+    private static byte[] responsivePng(int rgb) throws Exception {
+        BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0, 0, rgb);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", bytes);
+        return bytes.toByteArray();
     }
 
     /** Dispatches a real primary AWT click on the EDT. / EDT에서 실제 주 버튼 AWT 클릭을 전달한다.
@@ -384,6 +398,55 @@ public class PageRuntimeIntegrationTest {
             TestSupport.settle(state);
             Check.equal("new", read(state, "result", null), "late script suppressed");
             Check.equal(2, panel.getHistories().size(), "abandoned parsing page excluded from history");
+        } finally {
+            release.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Verifies current image painting while a viewport candidate is loading. / 뷰포트 후보를 로딩하는 동안 현재 이미지를 그리는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testResponsiveImageReplacesPaintAfterCandidateLoads() throws Exception {
+        final SwingWebPanel panel = sizedPanel();
+        BrowserSession state = session(panel);
+        final CountDownLatch requested = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final byte[] wide = responsivePng(0x215eb0);
+        TestHttpServer server = new TestHttpServer();
+        try {
+            server.routeFixed("/narrow.png", new TestHttpServer.Response(200).bytes("image/png", responsivePng(0xa02030)));
+            server.route("/wide.png", new TestHttpServer.Handler() {
+                /** Waits for the test to inspect the pending state. / 시험이 대기 상태를 확인할 때까지 응답을 보류한다.
+                 * @param request the candidate request / 후보 요청
+                 * @return the wide image / 넓은 화면 이미지
+                 * @throws Exception on interruption / 인터럽트 시 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) throws Exception {
+                    requested.countDown();
+                    release.await(15, TimeUnit.SECONDS);
+                    return new TestHttpServer.Response(200).bytes("image/png", wide);
+                }
+            });
+            server.routeFixed("/responsive", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}img{display:block;width:120px;height:70px}</style>"
+                    + "<picture><source srcset='wide.png' media='(min-width:500px)'><img id=i src='narrow.png'"
+                    + " onload=\"document.getElementById('result').textContent=this.currentSrc.split('/').pop()\"></picture><p id=result></p>"));
+            server.start();
+            panel.setPage(server.url("/responsive"));
+            awaitText(state, "result", "narrow.png");
+            awaitPixel(panel, 0xa02030);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Resizes the actual Swing component. / 실제 Swing 컴포넌트 크기를 바꾼다. */
+                public void run() {
+                    panel.setSize(640, 180);
+                }
+            });
+            Check.isTrue(requested.await(5, TimeUnit.SECONDS), "the new viewport requests the wide image");
+            Check.equal("narrow.png,1,false", evaluate(state, "var i=document.getElementById('i');"
+                    + "[i.currentSrc.split('/').pop(),i.naturalWidth,i.complete].join(',')"), "old image state is readable while the new resource loads");
+            awaitPixel(panel, 0xa02030);
+            release.countDown();
+            awaitText(state, "result", "wide.png");
+            awaitPixel(panel, 0x215eb0);
         } finally {
             release.countDown();
             panel.dispose();

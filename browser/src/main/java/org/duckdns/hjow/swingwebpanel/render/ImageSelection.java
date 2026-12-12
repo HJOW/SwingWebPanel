@@ -32,12 +32,12 @@ import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 public final class ImageSelection {
 
     /**
-     * The result of a selection: the chosen URL as written in the document and its density.
+     * The result of a selection: the chosen address and its density.
      * <p>
-     * 선택의 결과: 문서에 적힌 그대로의 선택된 URL 과 그 밀도.
+     * 선택 결과: 선택한 주소와 그 밀도.
      */
     public static final class Choice {
-        /** The chosen URL as written (not yet resolved). / 적힌 그대로의 선택된 URL(아직 해석 전). */
+        /** The chosen address, before or after resolution. / 해석 전 또는 해석한 선택 주소. */
         private final String url;
         /** The density of the chosen candidate (1 for a plain src). / 선택된 후보의 밀도(일반 src 는 1). */
         private final double density;
@@ -50,15 +50,15 @@ public final class ImageSelection {
          * @param url     the chosen URL / 선택된 URL
          * @param density its density / 그 밀도
          */
-        Choice(String url, double density) {
+        public Choice(String url, double density) {
             this.url = url;
             this.density = density;
         }
 
         /**
-         * Returns the chosen URL as written in the document.
+         * Returns the chosen address.
          * <p>
-         * 문서에 적힌 그대로의 선택된 URL 을 반환한다.
+         * 선택한 주소를 반환한다.
          *
          * @return the URL / URL
          */

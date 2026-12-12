@@ -133,9 +133,9 @@ public final class PageRenderer {
      */
     public static RenderedPage renderForPrint(Document doc, StyleSource styles, ImageSource images, double pageWidth, double pageHeight,
             WebFontSource webFonts, boolean backgrounds) {
-        LayoutResult layout = LayoutEngine.layout(doc, styles, new ImageReplacedResolver(images, pageWidth, pageHeight), pageWidth, pageHeight,
+        LayoutResult layout = LayoutEngine.layout(doc, styles, new ImageReplacedResolver(images, pageWidth, pageHeight, false), pageWidth, pageHeight,
                 webFonts);
-        return new RenderedPage(layout, DisplayListBuilder.build(layout, images, backgrounds));
+        return new RenderedPage(layout, DisplayListBuilder.build(layout, images, backgrounds, false));
     }
 
     /**

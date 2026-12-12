@@ -54,6 +54,10 @@ final class ImageLoads {
         int height;
         /** The failure or null, set before the result is queued. / 실패 원인 또는 null. 결과를 줄 세우기 전에 정한다. */
         String error;
+        /** The responsive replacement, or null for an ordinary image load. / 반응형 대체 후보. 일반 요청이면 null. */
+        ImageSelection.Choice candidate;
+        /** Publishes the loaded candidate to the renderer. / 로드한 후보를 렌더러에 게시하는 작업. */
+        Runnable publish;
 
         /**
          * Creates a task.
@@ -97,6 +101,10 @@ final class ImageLoads {
         int pixelHeight;
         /** True while this image delays the window load event. / 이 이미지가 window load 이벤트를 늦추고 있으면 true. */
         boolean delaying;
+        /** A viewport candidate can load while the current image stays available. / 현재 이미지를 유지하는 동안 로드하는 뷰포트 후보. */
+        Task replacement;
+        /** True if another viewport change happened during an image request. / 요청 도중 뷰포트가 다시 바뀌었으면 true. */
+        boolean viewportChanged;
     }
 
     /**
@@ -291,20 +299,22 @@ final class ImageLoads {
             s = new State();
             states.put(img, s);
         }
-        MediaEnvironment env = new MediaEnvironment(page.getEnvironment().getViewportWidth(), page.getEnvironment().getViewportHeight());
-        ImageSelection.Choice choice = ImageSelection.select(img, env);
+        s.replacement = null;
+        s.viewportChanged = false;
+        ImageSelection.Choice choice = select(img);
         if (choice == null) {
             noSource(img, s);
             return;
         }
-        String url = ImageLookup.resolve(img, choice.getUrl());
+        String url = choice.getUrl();
+        ImageRequestSource source = page.getEnvironment().getImageRequestSource();
+        publishChoice(img, isResponsive(img) ? choice : null, source);
         // 같은 URL 이 이미 요청되었으면(로딩 중이거나 끝남) 다시 요청하지 않는다. 밀도만 갱신한다.
         String cors = ImageLookup.corsMode(img);
         if (url.equals(s.requested) && !s.broken && (cors == null ? s.cors == null : cors.equals(s.cors))) {
             s.density = choice.getDensity();
             return;
         }
-        ImageRequestSource source = page.getEnvironment().getImageRequestSource();
         s.version++;
         s.requested = url;
         s.cors = cors;
@@ -356,6 +366,106 @@ final class ImageLoads {
             // 서비스가 요청을 받지 못하면 실패로 끝낸다.
             task.error = String.valueOf(e);
             loads.finishExternal(load, new IOException(task.error));
+        }
+    }
+
+    /** Selects and resolves a candidate using the viewport of the image's page. / 이미지 페이지의 뷰포트를 사용해 후보를 골라 주소를 해석한다.
+     * @param image the image element / 이미지 요소
+     * @return the resolved choice, or null / 해석한 선택 또는 null */
+    private ImageSelection.Choice select(Element image) {
+        HostEnvironment host = page.getEnvironment();
+        ImageSelection.Choice choice = ImageSelection.select(image, new MediaEnvironment(host.getViewportWidth(), host.getViewportHeight()));
+        return choice == null ? null : new ImageSelection.Choice(ImageLookup.resolve(image, choice.getUrl()), choice.getDensity());
+    }
+
+    /** Checks whether an image uses viewport-dependent source selection. / 이미지가 뷰포트에 따른 후보 선택을 쓰는지 확인한다.
+     * @param image the image element / 이미지 요소
+     * @return true for img with srcset or in picture / srcset이나 picture를 쓰는 img이면 true */
+    private static boolean isResponsive(Element image) {
+        return isHtmlTag(image, "img") && (image.hasAttribute("srcset") || isHtmlTag(image.getParentNode(), "picture"));
+    }
+
+    /** Shares the active choice with the renderer when supported by the host. / 호스트가 지원하면 현재 선택을 렌더러와 공유한다.
+     * @param image image element / 이미지 요소
+     * @param choice active choice or null / 현재 선택 또는 null
+     * @param source the load service / 로드 서비스 */
+    private static void publishChoice(Element image, ImageSelection.Choice choice, ImageRequestSource source) {
+        if (source instanceof CorsImageRequestSource.Responsive) {
+            ((CorsImageRequestSource.Responsive) source).selectChoice(image, choice);
+        }
+    }
+
+    /** Re-evaluates responsive images after a viewport change. / 뷰포트 변경 뒤 반응형 이미지 후보를 다시 평가한다. */
+    void viewportChanged() {
+        // 문서에 연결된 반응형 이미지만 현재 뷰포트의 영향을 받는다.
+        for (Map.Entry<Element, State> entry : states.entrySet()) {
+            Element image = entry.getKey();
+            if (image != null && image.isConnected() && isResponsive(image)) {
+                updateResponsive(image, entry.getValue());
+            }
+        }
+    }
+
+    /** Starts a replacement while leaving the active request in place. / 현재 요청을 유지하면서 대체 후보 요청을 시작한다.
+     * @param image image element / 이미지 요소
+     * @param state current state / 현재 상태 */
+    private void updateResponsive(final Element image, State state) {
+        if (!state.complete || state.replacement != null) {
+            // 앞선 요청 중에는 뷰포트가 바뀐 사실을 남기고 결과가 오면 최종 후보를 다시 고른다.
+            state.viewportChanged = true;
+            return;
+        }
+        ImageSelection.Choice choice = select(image);
+        ImageRequestSource source = page.getEnvironment().getImageRequestSource();
+        if (choice == null || source == null || (choice.getUrl().equals(state.requested) && choice.getDensity() == state.density)) {
+            return;
+        }
+        final Task task = new Task(image, state.version);
+        task.candidate = choice;
+        state.replacement = task;
+        final ScriptLoads.Load load = loads.beginExternal(task);
+        if (choice.getUrl().equals(state.requested) && !state.broken) {
+            // 선택 주소가 같으면 원본 픽셀을 다시 쓰고 새 밀도만 다음 이미지 작업에서 적용한다.
+            task.width = state.pixelWidth;
+            task.height = state.pixelHeight;
+            loads.finishExternal(load, null);
+            return;
+        }
+        final CorsImageRequestSource.Responsive.CandidateCallback callback = new CorsImageRequestSource.Responsive.CandidateCallback() {
+            /** Records the candidate without attaching it to the element. / 후보를 요소에 연결하지 않고 결과를 기록한다.
+             * @param width decoded width / 디코딩 너비
+             * @param height decoded height / 디코딩 높이
+             * @param error error or null / 오류 또는 null
+             * @param publish completed resource binding or null / 완료한 리소스 연결 또는 null */
+            public void done(int width, int height, String error, Runnable publish) {
+                task.width = width;
+                task.height = height;
+                task.error = error;
+                task.publish = publish;
+                loads.finishExternal(load, null);
+            }
+        };
+        try {
+            if (source instanceof CorsImageRequestSource.Responsive) {
+                ((CorsImageRequestSource.Responsive) source).requestCandidate(image, choice, state.cors, callback);
+            } else {
+                ImageRequestSource.Callback result = new ImageRequestSource.Callback() {
+                    /** Records a result from a host without a separate renderer binding. / 렌더러 연결이 없는 호스트의 결과를 기록한다.
+                     * @param width decoded width / 디코딩 너비
+                     * @param height decoded height / 디코딩 높이
+                     * @param error error or null / 오류 또는 null */
+                    public void done(int width, int height, String error) {
+                        callback.done(width, height, error, null);
+                    }
+                };
+                if (state.cors != null && source instanceof CorsImageRequestSource) {
+                    ((CorsImageRequestSource) source).request(choice.getUrl(), state.cors, result);
+                } else {
+                    source.request(choice.getUrl(), result);
+                }
+            }
+        } catch (RuntimeException e) {
+            callback.done(0, 0, String.valueOf(e), null);
         }
     }
 
@@ -413,6 +523,10 @@ final class ImageLoads {
         if (s == null || s.version != task.version || page.isDisposedPage()) {
             return;
         }
+        if (task.candidate != null) {
+            deliverResponsive(task, s);
+            return;
+        }
         s.pending = false;
         s.complete = true;
         boolean ok = task.error == null;
@@ -424,6 +538,49 @@ final class ImageLoads {
             s.delaying = false;
             delaying--;
         }
+        if (s.viewportChanged && task.image.isConnected() && isResponsive(task.image)) {
+            s.viewportChanged = false;
+            updateResponsive(task.image, s);
+        }
+    }
+
+    /** Applies a completed viewport candidate only when it still matches. / 완료된 뷰포트 후보가 아직 유효할 때만 적용한다.
+     * @param task completed replacement / 완료된 대체 요청
+     * @param state current state / 현재 상태 */
+    private void deliverResponsive(Task task, State state) {
+        if (state.replacement != task) {
+            return;
+        }
+        state.replacement = null;
+        if (!task.image.isConnected() || !isResponsive(task.image)) {
+            state.viewportChanged = false;
+            return;
+        }
+        if (state.viewportChanged) {
+            state.viewportChanged = false;
+            ImageSelection.Choice current = select(task.image);
+            // 로드 도중 조건이 바뀐 이미지는 화면에 내보내기 전에 현재 후보와 비교한다.
+            if (current == null || !current.getUrl().equals(task.candidate.getUrl()) || current.getDensity() != task.candidate.getDensity()) {
+                updateResponsive(task.image, state);
+                return;
+            }
+        }
+        if (task.error != null) {
+            return;
+        }
+        state.currentSrc = task.candidate.getUrl();
+        state.requested = state.currentSrc;
+        state.density = task.candidate.getDensity();
+        state.pixelWidth = task.width;
+        state.pixelHeight = task.height;
+        state.broken = false;
+        if (task.publish != null) {
+            task.publish.run();
+        } else {
+            publishChoice(task.image, task.candidate, page.getEnvironment().getImageRequestSource());
+        }
+        page.getEnvironment().documentChanged();
+        page.fireImageEvent(task.image, "load");
     }
 
     /**
@@ -437,7 +594,7 @@ final class ImageLoads {
     boolean isComplete(Element img) {
         State s = states.get(img);
         if (s != null) {
-            return s.complete;
+            return s.complete && s.replacement == null;
         }
         String src = img.getAttribute("src");
         String srcset = img.getAttribute("srcset");

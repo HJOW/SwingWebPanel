@@ -1,5 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.render.ImageSelection;
+
 /**
  * An {@link ImageRequestSource} that also fetches images in CORS mode, for an <code>img</code> element with a <code>crossorigin</code>
  * attribute: a cross-origin request carries the <code>Origin</code> header, the cookies follow the mode, and a response that does not grant
@@ -24,6 +27,31 @@ public interface CorsImageRequestSource extends ImageRequestSource {
         /** Stays in step when the image element has no selected source. / 이미지 요소에 선정된 소스가 없으면 상태를 맞춘다.
          * @param element image owner / 이미지 소유자 */
         void clear(org.duckdns.hjow.swingwebpanel.dom.Element element);
+    }
+
+    /** Shares current and pending responsive image choices. / 반응형 이미지의 현재 선택과 대기 후보를 공유한다. */
+    interface Responsive extends ElementAware {
+        /** Receives a completed candidate and the action that attaches its resource. / 완료한 후보와 그 리소스를 연결하는 작업을 받는다. */
+        interface CandidateCallback {
+            /** Reports the candidate to the page thread. / 후보를 페이지 스레드에 전달한다.
+             * @param width decoded pixel width / 디코딩한 픽셀 너비
+             * @param height decoded pixel height / 디코딩한 픽셀 높이
+             * @param error failure reason or null / 실패 원인 또는 null
+             * @param publish action to attach the candidate on success, or null / 성공 시 후보 연결 작업. 없으면 null */
+            void done(int width, int height, String error, Runnable publish);
+        }
+
+        /** Publishes the current choice used by layout and painting. / 배치와 그리기가 사용할 현재 선택을 게시한다.
+         * @param element image owner / 이미지 소유자
+         * @param choice current choice or null to use ordinary selection / 현재 선택. null이면 일반 선택 사용 */
+        void selectChoice(Element element, ImageSelection.Choice choice);
+
+        /** Fetches a candidate while keeping the current resource attached. / 현재 리소스를 유지하며 새 후보를 가져온다.
+         * @param element image owner / 이미지 소유자
+         * @param choice resolved candidate address and density / 후보의 해석한 주소와 밀도
+         * @param cors CORS mode or null / CORS 모드 또는 null
+         * @param callback candidate result receiver / 후보 결과 수신자 */
+        void requestCandidate(Element element, ImageSelection.Choice choice, String cors, CandidateCallback callback);
     }
 
     /**

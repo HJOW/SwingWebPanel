@@ -227,6 +227,64 @@ public class ImageLoadsTest {
         Check.equal("http://example.test/dir/wide.png", f.scripts.evaluate("document.getElementById('c').currentSrc", "t"), "currentSrc follows");
     }
 
+    /** Verifies completed viewport candidates, stale responses, and failures. / 뷰포트 후보의 성공·오래된 응답·실패를 확인한다. */
+    public void testViewportKeepsCurrentImageUntilCandidateSucceeds() {
+        FakeImages images = new FakeImages();
+        PageFixture f = fixture(images);
+        f.env.viewportWidth = 300;
+        f.start("http://example.test/dir/page.html", "<script>var log=[];</script><picture><source srcset='wide.png' media='(min-width:500px)'>"
+                + "<img id=i src='narrow.png' onload=\"log.push(this.naturalWidth)\" onerror=\"log.push('error')\"></picture>");
+        images.ok(0, 20, 10);
+        drain(f);
+        f.scripts.evaluate("var image=document.getElementById('i');", "t");
+        f.env.viewportWidth = 700;
+        f.scripts.viewportChanged(true, false);
+        Check.equal("narrow.png,20,false", f.scripts.evaluate("[image.currentSrc.split('/').pop(),image.naturalWidth,image.complete].join(',')", "t"),
+                "the active image still reports its size while the new candidate loads");
+        f.env.viewportWidth = 300;
+        f.scripts.viewportChanged(true, false);
+        images.ok(1, 40, 20);
+        drain(f);
+        Check.equal("narrow.png,true,20", f.scripts.evaluate("[image.currentSrc.split('/').pop(),image.complete,log.join(':')].join(',')", "t"),
+                "a candidate overtaken by another resize does not send a load event");
+        f.env.viewportWidth = 701;
+        f.scripts.viewportChanged(true, false);
+        images.fail(2);
+        drain(f);
+        Check.equal("narrow.png,true,20", f.scripts.evaluate("[image.currentSrc.split('/').pop(),image.complete,log.join(':')].join(',')", "t"),
+                "candidate failure leaves the current picture and sends no error event");
+        f.env.viewportWidth = 702;
+        f.scripts.viewportChanged(true, false);
+        images.ok(3, 40, 20);
+        drain(f);
+        Check.equal("wide.png,true,20:40", f.scripts.evaluate("[image.currentSrc.split('/').pop(),image.complete,log.join(':')].join(',')", "t"),
+                "a current candidate is committed and sends a load event");
+    }
+
+    /** Verifies that later DOM changes and disposal invalidate a viewport request. / 후속 DOM 변경과 폐기가 뷰포트 요청을 무효화하는지 확인한다. */
+    public void testViewportCandidateInvalidatedBySourceMutationAndDisposal() {
+        FakeImages images = new FakeImages();
+        PageFixture f = fixture(images);
+        f.env.viewportWidth = 300;
+        f.start("http://example.test/dir/page.html", "<picture><source id=s srcset='wide.png' media='(min-width:500px)'>"
+                + "<img id=i src='narrow.png' onload=\"console.log(this.currentSrc.split('/').pop())\"></picture>");
+        images.ok(0, 20, 10);
+        drain(f);
+        f.env.viewportWidth = 700;
+        f.scripts.viewportChanged(true, false);
+        f.scripts.evaluate("document.getElementById('s').srcset='replacement.png';", "t");
+        images.ok(1, 40, 20);
+        images.ok(2, 60, 30);
+        drain(f);
+        Check.equal("narrow.png,replacement.png", f.log(), "only the current DOM-selected request reports success");
+        f.env.viewportWidth = 300;
+        f.scripts.viewportChanged(true, false);
+        f.scripts.dispose();
+        images.ok(3, 20, 10);
+        drain(f);
+        Check.equal("narrow.png,replacement.png", f.log(), "a disposed page does not announce a pending candidate");
+    }
+
     /** Verifies natural dimensions when a selected URL is reused at a new density. / 선택한 URL을 새 밀도로 재사용할 때 자연 치수를 확인한다. */
     public void testSameSourceDensityChangesNaturalDimensions() {
         FakeImages images = new FakeImages();

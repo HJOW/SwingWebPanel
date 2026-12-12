@@ -19,6 +19,7 @@ import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetDecoder;
 import org.duckdns.hjow.swingwebpanel.css.cssom.StyleSheetLoader;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.js.host.CorsImageRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
@@ -44,6 +45,7 @@ import org.duckdns.hjow.swingwebpanel.net.ResponseHandler;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.CanvasSource;
 import org.duckdns.hjow.swingwebpanel.render.ImageResource;
+import org.duckdns.hjow.swingwebpanel.render.ImageSelection;
 import org.duckdns.hjow.swingwebpanel.render.CorsImageSource;
 import org.duckdns.hjow.swingwebpanel.render.ImageSource;
 import org.duckdns.hjow.swingwebpanel.render.ObjectImageSource;
@@ -55,7 +57,7 @@ import org.duckdns.hjow.swingwebpanel.render.ObjectImageSource;
  * <p>공통 요청 계층 위의 페이지별 비동기 리소스 상태. 조회는 제한된 백그라운드 작업을 예약하고 대기 상태를 돌려준다. 완료 시 문서 큐에 재배치를 요청한다.
  * 작업자는 DOM을 읽거나 바꾸지 않는다. 인코딩 응답은 컴포넌트 HTTP 캐시를 쓰며 디코딩 상태는 이 페이지 수명에만 보관한다.
  */
-final class PageResources implements CorsImageSource.ElementAware, CanvasSource, ObjectImageSource.ElementAware,
+final class PageResources implements CorsImageSource.Responsive, CanvasSource, ObjectImageSource.ElementAware,
         org.duckdns.hjow.swingwebpanel.render.FrameSource.EmbeddedDocuments, org.duckdns.hjow.swingwebpanel.render.MediaControlSource.VideoText,
         StyleSheetLoader {
     /**
@@ -119,6 +121,9 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
     private final Map<ResourceKey, Entry> entries = new HashMap<ResourceKey, Entry>();
     /** Current requests by selecting element or font face, guarded by this object. / 선택 요소나 글꼴 면의 현재 요청. 이 객체로 잠근다. */
     private final Map<Object, ResourceKey> selected = new WeakHashMap<Object, ResourceKey>();
+
+    /** Current responsive choices, guarded by this object. / 이 객체로 보호하는 현재 반응형 이미지 선택. */
+    private final Map<Element, ImageSelection.Choice> imageChoices = new WeakHashMap<Element, ImageSelection.Choice>();
     /** Active policy document, or null for response hints without a DOM. / 활성 정책 문서. DOM 없는 응답 힌트면 null. */
     private volatile Document policyDocument;
     /** The state of the media resources by URL, from the media elements; guarded by this object. / 미디어 요소가 알려 준 미디어 리소스의 URL 별 상태. 이 객체로 잠근다. */
@@ -433,6 +438,11 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
      * @param cors selected CORS mode or null / 선택한 CORS 모드 또는 null
      * @return immutable image state / 불변 이미지 상태 */
     public ImageResource getImage(Element element, String absoluteUrl, String cors) {
+        ImageSelection.Choice current = getImageChoice(element);
+        // 인쇄 등 별도 환경에서 다른 주소를 조회해도 화면의 현재 리소스 연결은 유지한다.
+        if (current != null && !current.getUrl().equals(absoluteUrl)) {
+            return imageEntry(null, absoluteUrl, cors).image;
+        }
         return imageEntry(element, absoluteUrl, cors).image;
     }
 
@@ -523,6 +533,25 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
      * @param element image owner / 이미지 소유자 */
     synchronized void clearImageSelection(Element element) {
         selected.remove(element);
+        imageChoices.remove(element);
+    }
+
+    /** Publishes the choice used by the renderer. / 렌더러에서 사용할 선택을 게시한다.
+     * @param element image owner / 이미지 소유자
+     * @param choice current choice or null / 현재 선택 또는 null */
+    synchronized void selectImageChoice(Element element, ImageSelection.Choice choice) {
+        if (choice == null) {
+            imageChoices.remove(element);
+        } else if (!cancel.isCancelled()) {
+            imageChoices.put(element, choice);
+        }
+    }
+
+    /** Reads the active responsive choice. / 현재 반응형 이미지 선택을 읽는다.
+     * @param element image owner / 이미지 소유자
+     * @return current choice or null / 현재 선택 또는 null */
+    public synchronized ImageSelection.Choice getImageChoice(Element element) {
+        return imageChoices.get(element);
     }
 
     /** Normalizes the declared MIME type of an object. / object의 선언 MIME 타입을 정규화한다.
@@ -1164,7 +1193,45 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
      * @param cors CORS mode or null / CORS 모드 또는 null
      * @param waiter result receiver / 결과를 받는 쪽 */
     void requestImage(Element element, String absoluteUrl, String cors, ImageWaiter waiter) {
-        Entry state = imageEntry(element, absoluteUrl, cors);
+        awaitImage(imageEntry(element, absoluteUrl, cors), waiter);
+    }
+
+    /** Requests an image candidate without changing the current element binding. / 현재 요소의 선택을 변경하지 않고 새 그림 후보를 요청한다.
+     * @param element image owner / 이미지 소유자
+     * @param choice resolved address and density / 해석한 주소와 밀도
+     * @param cors CORS mode or null / CORS 모드 또는 null
+     * @param callback completed candidate receiver / 후보 완료 수신자 */
+    void requestImageCandidate(final Element element, final ImageSelection.Choice choice, String cors,
+            final CorsImageRequestSource.Responsive.CandidateCallback callback) {
+        String url = choice.getUrl();
+        final ResourceKey key = new ResourceKey(imageKey(url, cors), activePolicy());
+        awaitImage(entry(url, false, false, cors, null, null, null, false, key.policy), new ImageWaiter() {
+            /** Reports the result, keeping the policy captured for the candidate. / 후보가 확보한 정책을 유지해 결과를 전달한다.
+             * @param image completed image state / 완료된 이미지 상태 */
+            public void imageDone(ImageResource image) {
+                if (image.getState() != ImageResource.State.LOADED || image.getImage() == null) {
+                    callback.done(0, 0, "image failed", null);
+                    return;
+                }
+                callback.done(image.getImage().getWidth(), image.getImage().getHeight(), null, new Runnable() {
+                    /** Attaches the completed candidate to the element. / 완료된 후보를 요소에 연결한다. */
+                    public void run() {
+                        synchronized (PageResources.this) {
+                            if (!cancel.isCancelled()) {
+                                selected.put(element, key);
+                                imageChoices.put(element, choice);
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    /** Registers a waiter on an image entry or immediately publishes an existing result. / 이미지 항목에 수신자를 연결하거나 기존 결과를 바로 전달한다.
+     * @param state image entry / 이미지 항목
+     * @param waiter result receiver / 결과 수신자 */
+    private void awaitImage(Entry state, ImageWaiter waiter) {
         ImageResource done = null;
         synchronized (this) {
             // 이미 끝난 항목이면 바로 알리고, 아니면 완료 때 알릴 목록에 올린다.
@@ -1467,6 +1534,7 @@ final class PageResources implements CorsImageSource.ElementAware, CanvasSource,
         synchronized (this) {
             entries.clear();
             selected.clear();
+            imageChoices.clear();
             retainedBytes = 0;
             // 폐기된 페이지는 더 기다릴 것이 없다.
             finished = started;

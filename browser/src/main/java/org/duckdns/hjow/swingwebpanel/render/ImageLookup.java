@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.render;
 
+import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
@@ -54,6 +55,22 @@ public final class ImageLookup {
         } catch (IllegalArgumentException e) {
             return raw;
         }
+    }
+
+    /** Gets the host choice used to paint, falling back to DOM selection. / 그릴 소스를 호스트에서 읽고 없으면 DOM에서 선택한다.
+     * @param images the source, or null / 이미지 공급원 또는 null
+     * @param element the image owner / 이미지 소유자
+     * @param env the media environment / 미디어 환경
+     * @param useCurrentChoice whether this output follows the screen selection / 화면의 현재 선택을 따르는 출력인지 여부
+     * @return the current choice or null / 현재 선택 또는 null */
+    static ImageSelection.Choice choice(ImageSource images, Element element, MediaEnvironment env, boolean useCurrentChoice) {
+        if (useCurrentChoice && images instanceof CorsImageSource.Responsive) {
+            ImageSelection.Choice active = ((CorsImageSource.Responsive) images).getImageChoice(element);
+            if (active != null) {
+                return active;
+            }
+        }
+        return ImageSelection.select(element, env);
     }
 
     /**
