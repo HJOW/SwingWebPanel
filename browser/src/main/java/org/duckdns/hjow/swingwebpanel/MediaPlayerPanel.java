@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel;
 
 import java.awt.BorderLayout;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.Map;
@@ -25,6 +26,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.JavaSoundOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaInfo;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaPlayer;
 import org.duckdns.hjow.swingwebpanel.media.playback.PlaybackListener;
+import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.DefaultSslConfigurer;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
@@ -80,6 +82,8 @@ public abstract class MediaPlayerPanel extends JPanel {
     private final PlayerControls controls;
     /** Error message displayed above the controls. / 조작부 위에 표시할 오류 설명. */
     private final JLabel message = new JLabel();
+    /** Picture surface, present on a video component. / 비디오 컴포넌트에 있는 화면 표시 영역. */
+    private final VideoSurface picture;
     /** Active source and callback identity. / 현재 원본과 콜백 식별자. */
     private volatile Source active;
     /** Current committed state. / 현재 확정 상태. */
@@ -92,6 +96,8 @@ public abstract class MediaPlayerPanel extends JPanel {
     private volatile String userAgent = ResourceRequest.DEFAULT_USER_AGENT;
     /** Optional TLS implementation selected by the host. / 호스트가 선택한 TLS 구현. */
     private volatile SSLSocketFactory tlsFactory;
+    /** Optional video provider for subsequent sources. / 이후 원본에 사용할 선택 비디오 공급자. */
+    private volatile VideoProvider videoProvider;
     /** Sound level from zero to one. / 0에서 1까지의 음량. */
     private volatile double volume = 1.0;
     /** Whether output is muted. / 출력을 음소거했는지 여부. */
@@ -106,6 +112,13 @@ public abstract class MediaPlayerPanel extends JPanel {
     /** Builds the player with a private or shared cookie jar. / 전용 또는 공유 쿠키 저장소로 재생기를 만든다.
      * @param jar cookie jar, null for a new private jar / 쿠키 저장소. 새 전용 저장소를 만들려면 null */
     protected MediaPlayerPanel(CookieJar jar) {
+        this(jar, false);
+    }
+
+    /** Builds an independent audio or video player. / 독립 오디오 또는 비디오 재생기를 만든다.
+     * @param jar optional host cookie jar / 선택적 호스트 쿠키 저장소
+     * @param video whether to show a video surface / 영상 표시 영역을 보일지 여부 */
+    protected MediaPlayerPanel(CookieJar jar, boolean video) {
         super(new BorderLayout());
         cookies = jar == null ? new CookieJar() : jar;
         fetcher = new ResourceFetcher(new SslConfigurer() {
@@ -126,8 +139,13 @@ public abstract class MediaPlayerPanel extends JPanel {
             }
         };
         controls = new PlayerControls(this);
-        message.setVisible(false);
-        add(message, BorderLayout.NORTH);
+        picture = video ? new VideoSurface(this) : null;
+        if (picture == null) {
+            message.setVisible(false);
+            add(message, BorderLayout.NORTH);
+        } else {
+            add(picture, BorderLayout.CENTER);
+        }
         add(controls, BorderLayout.SOUTH);
         controls.update();
     }
@@ -151,10 +169,11 @@ public abstract class MediaPlayerPanel extends JPanel {
         final String normalized = UrlUtil.normalize(address);
         final String agent = userAgent;
         final RequestHeaders requestHeaders = headers.copy();
+        final VideoProvider selectedVideo = videoProvider;
         submit(new Runnable() {
             /** Installs and starts the new source. / 새 원본을 설치하고 읽기 시작한다. */
             public void run() {
-                open(normalized, agent, requestHeaders);
+                open(normalized, agent, requestHeaders, selectedVideo);
             }
         });
     }
@@ -479,6 +498,36 @@ public abstract class MediaPlayerPanel extends JPanel {
         }
     }
 
+    /** Selects the optional video provider for later source changes. / 나중에 바뀌는 원본에 사용할 선택 비디오 공급자를 정한다.
+     * @param enabled whether to load the module / 모듈을 불러올지 여부 */
+    protected final void setVideoEnabled(boolean enabled) {
+        synchronized (listeners) {
+            checkAlive();
+            if (enabled == (videoProvider != null)) {
+                return;
+            }
+            VideoProvider provider = enabled ? SwingWebPanel.loadVideoProvider() : null;
+            // 모듈을 불러올 수 없으면 기존 설정을 유지한다.
+            if (enabled && provider == null) {
+                throw new IllegalStateException("The optional swingwebpanel-video module is unavailable.");
+            }
+            videoProvider = provider;
+        }
+    }
+
+    /** Checks the optional video provider setting. / 선택 비디오 공급자의 설정을 확인한다.
+     * @return true when enabled for new sources / 새 원본에 대해 활성화됐으면 true */
+    protected final boolean isVideoEnabled() {
+        return !disposed && videoProvider != null;
+    }
+
+    /** Reads the current picture to be painted without modification. / 그리기에 사용할 현재 화면을 변경 없이 읽는다.
+     * @return read-only picture, or null until decoded / 읽기 전용 화면. 복호 전에는 null */
+    BufferedImage currentPicture() {
+        Source source = active;
+        return disposed || source == null ? null : source.player.getVideoFrame();
+    }
+
     /** Provides the output used by a newly opened source. / 새로 연 원본에 사용할 출력을 제공한다.
      * @return Java Sound output factory by default / 기본값은 Java Sound 출력 팩터리 */
     protected AudioOutputFactory createAudioOutputFactory() {
@@ -501,6 +550,7 @@ public abstract class MediaPlayerPanel extends JPanel {
             }
             disposed = true;
             tlsFactory = null;
+            videoProvider = null;
             listeners.clear();
         }
         SwingUtilities.invokeLater(new Runnable() {
@@ -537,11 +587,17 @@ public abstract class MediaPlayerPanel extends JPanel {
     /** Installs a fresh source and starts its transport thread. / 새 원본을 설치하고 전송 스레드를 시작한다.
      * @param address normalized address / 정규화한 주소
      * @param agent request User-Agent / 요청 User-Agent
-     * @param requestHeaders request header snapshot / 요청 헤더 스냅샷 */
-    private void open(String address, String agent, RequestHeaders requestHeaders) {
+     * @param requestHeaders request header snapshot / 요청 헤더 스냅샷
+     * @param selectedVideo optional provider selected at the call / 호출 시 선택한 공급자 */
+    private void open(String address, String agent, RequestHeaders requestHeaders, VideoProvider selectedVideo) {
         closeActive();
-        Source source = new Source(address, agent, requestHeaders);
+        Source source = new Source(address, agent, requestHeaders, selectedVideo);
         active = source;
+        // 미지원 비디오도 선택 주소로 남겨 다운로드를 제공한다.
+        if (picture != null && selectedVideo == null) {
+            changeState(State.ERROR, "Video playback is disabled.");
+            return;
+        }
         Thread worker = new Thread(source, "swingwebpanel-player-source");
         worker.setDaemon(true);
         worker.start();
@@ -573,8 +629,13 @@ public abstract class MediaPlayerPanel extends JPanel {
         State previous = state;
         error = detail == null ? "" : detail;
         state = next;
-        message.setText(error);
-        message.setVisible(error.length() != 0);
+        if (picture == null) {
+            message.setText(error);
+            message.setVisible(error.length() != 0);
+        } else {
+            picture.showMessage(error);
+            picture.repaint();
+        }
         controls.update();
         // 같은 상태의 화면 갱신은 상태 전환 이벤트를 보내지 않는다.
         if (previous != next) {
@@ -590,7 +651,7 @@ public abstract class MediaPlayerPanel extends JPanel {
     }
 
     /** Owns one source and rejects callbacks after replacement or disposal. / 원본 하나를 소유하고 교체나 폐기 뒤의 콜백을 버린다. */
-    private final class Source implements Runnable, PlaybackListener, MediaResponseBody.EarlyReader, ProgressListener {
+    private final class Source implements Runnable, PlaybackListener.Video, MediaResponseBody.EarlyReader, ProgressListener {
         /** Normalized source address. / 정규화한 원본 주소. */
         private final String address;
         /** Selected HTTP User-Agent. / 선택한 HTTP User-Agent. */
@@ -601,6 +662,8 @@ public abstract class MediaPlayerPanel extends JPanel {
         private final CancelToken token = new CancelToken();
         /** Decoder and output for this source. / 원본의 디코더 및 출력. */
         private final MediaPlayer player;
+        /** Video provider selected for this source. / 이 원본에서 선택한 비디오 공급자. */
+        private final VideoProvider selectedVideo;
         /** Download response information without the response bytes. / 응답 바이트를 제외한 다운로드 응답 정보. */
         private volatile DownloadRequest metadata;
         /** Whether the fetch thread already started the decoder. / 전송 스레드가 디코더를 이미 열었는지 여부. */
@@ -615,14 +678,16 @@ public abstract class MediaPlayerPanel extends JPanel {
         /** Creates the source with copies of the transport settings. / 전송 설정의 복사본으로 원본을 만든다.
          * @param address normalized address / 정규화한 주소
          * @param agent User-Agent / User-Agent
-         * @param requestHeaders extra headers / 추가 헤더 */
-        Source(String address, String agent, RequestHeaders requestHeaders) {
+         * @param requestHeaders extra headers / 추가 헤더
+         * @param selectedVideo video provider or null / 비디오 공급자 또는 null */
+        Source(String address, String agent, RequestHeaders requestHeaders, VideoProvider selectedVideo) {
             this.address = address;
             this.agent = agent;
             this.requestHeaders = requestHeaders;
+            this.selectedVideo = selectedVideo;
             DecodeLimits limit = DecodeLimits.DEFAULT;
             player = new MediaPlayer(createAudioOutputFactory(), this,
-                    new DecodeLimits(limit.getMaxPixels(), MediaSpool.MAX_BYTES, limit.getMaxFrames(), limit.getMaxTotalPixels()));
+                    new DecodeLimits(limit.getMaxPixels(), MediaSpool.MAX_BYTES, limit.getMaxFrames(), limit.getMaxTotalPixels()), selectedVideo);
             player.setVolume(volume);
             player.setMuted(muted);
             player.setLoop(loop);
@@ -633,7 +698,7 @@ public abstract class MediaPlayerPanel extends JPanel {
             if (!isCurrent()) {
                 return;
             }
-            MediaResponseBody body = new MediaResponseBody(this, token);
+            MediaResponseBody body = new MediaResponseBody(selectedVideo == null ? this : null, token);
             MediaData data = null;
             try {
                 ResourceRequest request = new ResourceRequest(address).setUserAgent(agent).setExtraHeaders(requestHeaders)
@@ -649,6 +714,13 @@ public abstract class MediaPlayerPanel extends JPanel {
                 }
                 metadata = new DownloadRequest(response.getFinalUrl(), address, response.getMimeType(),
                         response.getHeader("Content-Disposition"), response.getDeclaredLength(), agent, requestHeaders);
+                String declared = response.getHeader("Content-Type");
+                // 명시된 비디오 코덱은 적용한다. 형식 미상은 컨테이너의 실제 헤더로 판별한다.
+                if (selectedVideo != null && declared != null && declared.toLowerCase(java.util.Locale.ENGLISH).startsWith("video/")
+                        && selectedVideo.canPlayType(declared).length() == 0) {
+                    transferFailed("Unsupported video format: " + declared);
+                    return;
+                }
                 data = body.finish(response);
                 // 수신 중 연 디코더는 같은 파일을 이어서 사용하며, 그 외는 여기서 처음으로 연다.
                 if (progressive) {
@@ -828,6 +900,14 @@ public abstract class MediaPlayerPanel extends JPanel {
                     controls.update();
                 }
             });
+        }
+
+        /** Repaints the video surface when a new decoded frame is published. / 복호된 영상 화면이 새로 나오면 다시 그리기를 요청한다. */
+        public void videoFrameChanged() {
+            // repaint는 다른 스레드에서 호출할 수 있고 Swing이 여러 요청을 합친다.
+            if (isCurrent() && picture != null) {
+                picture.repaint();
+            }
         }
 
         /** Announces a decoder or output error during playback. / 재생 중 디코더 또는 출력 오류를 알린다.

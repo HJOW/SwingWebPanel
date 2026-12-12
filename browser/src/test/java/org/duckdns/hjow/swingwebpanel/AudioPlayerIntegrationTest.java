@@ -26,6 +26,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.FakeOutputs;
 import org.duckdns.hjow.swingwebpanel.player.AudioPlayer;
 import org.duckdns.hjow.swingwebpanel.player.PlayerEvent;
 import org.duckdns.hjow.swingwebpanel.player.PlayerListener;
+import org.duckdns.hjow.swingwebpanel.player.VideoPlayer;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -33,6 +34,28 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 public final class AudioPlayerIntegrationTest {
     /** Creates the suite. / 시험 모음을 만든다. */
     public AudioPlayerIntegrationTest() {
+    }
+
+    /** Verifies the video component can open without the optional module. / 선택 모듈이 없어도 비디오 컴포넌트를 열 수 있음을 검증한다.
+     * @throws Exception if waiting for Swing fails / Swing 대기에 실패하면 */
+    public void testVideoModuleOmitted() throws Exception {
+        if (VideoPlayer.isVideoModuleAvailable()) {
+            Check.skip("Run on the browser-only classpath for the missing module case.");
+        }
+        VideoPlayer player = new VideoPlayer();
+        try {
+            try {
+                player.setVideoModuleEnabled(true);
+                throw new AssertionError("The missing video provider was enabled");
+            } catch (IllegalStateException expected) {
+                Check.contains(expected.getMessage(), "module is unavailable", "missing-module diagnostic");
+            }
+            player.setSource("classpath://media/not-loaded.webm");
+            awaitState(player, State.ERROR);
+            Check.contains(player.getErrorMessage(), "Video playback is disabled", "the standalone surface shows the fallback");
+        } finally {
+            player.dispose();
+        }
     }
 
     /** Exercises file playback, seeking and disposal. / 파일 재생, 탐색과 폐기를 검증한다.
@@ -335,7 +358,7 @@ public final class AudioPlayerIntegrationTest {
      * @param player test component / 시험 컴포넌트
      * @param expected expected state / 기대하는 상태
      * @throws Exception if waiting is interrupted / 기다리다 인터럽트되면 */
-    private static void awaitState(TestPlayer player, State expected) throws Exception {
+    private static void awaitState(MediaPlayerPanel player, State expected) throws Exception {
         long end = System.currentTimeMillis() + 10000;
         // 다른 스레드의 전송·복호와 EDT 상태 갱신이 끝날 때까지 기다린다.
         while (player.getState() != expected && System.currentTimeMillis() < end) {

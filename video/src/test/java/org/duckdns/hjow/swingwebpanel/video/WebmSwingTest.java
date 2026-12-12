@@ -6,9 +6,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.MediaPlayerPanel.State;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
+import org.duckdns.hjow.swingwebpanel.player.VideoPlayer;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -17,6 +19,135 @@ public final class WebmSwingTest {
 
     /** Creates the suite. / 시험 모음을 만든다. */
     public WebmSwingTest() {
+    }
+
+    /** Plays, seeks and paints an independently embedded video. / 독립 컴포넌트에서 영상을 재생·탐색하고 그린다.
+     * @throws Exception on playback or Swing failure / 재생 또는 Swing 실패 시 */
+    public void testIndependentVideoPictureAndSeek() throws Exception {
+        VideoPlayer player = new VideoPlayer();
+        TestHttpServer server = new TestHttpServer();
+        try {
+            String address = "classpath://media/av1-hidden.webm";
+            player.setControlsVisible(false);
+            player.setSource(address);
+            awaitState(player, State.ERROR);
+            Check.contains(player.getErrorMessage(), "Video playback is disabled", "disabled module reports a visible message");
+            BufferedImage fallback = paintPlayer(player);
+            Check.isTrue(different(fallback, new BufferedImage(192, 96, BufferedImage.TYPE_INT_RGB), 37, 61) > 0,
+                    "the fallback text is painted on the surface");
+            Check.isTrue(VideoPlayer.isVideoModuleAvailable(), "the optional module is present on the classpath");
+            player.setVideoModuleEnabled(true);
+            player.setSource(address);
+            awaitState(player, State.READY);
+            BufferedImage start = paintPlayer(player);
+            Check.equal(0xff000000, start.getRGB(10, 30), "wider surface has a left letterbox bar");
+            Check.equal(0xff000000, start.getRGB(170, 30), "wider surface has a right letterbox bar");
+            player.seek(1.15);
+            long end = System.currentTimeMillis() + 6000;
+            BufferedImage sought;
+            // 정지한 상태에서 탐색하여 실제 영상의 화소가 바뀌는지 확인한다.
+            do {
+                sought = paintPlayer(player);
+                if (different(sought, start, 5, 88) > 200) {
+                    break;
+                }
+                Thread.sleep(15);
+            } while (System.currentTimeMillis() < end);
+            Check.isTrue(different(sought, start, 5, 88) > 200, "seek paints a different AV1 frame");
+            Check.isTrue(player.getPosition() >= 1.1, "seek position follows the video timeline");
+            player.setVideoModuleEnabled(false);
+            player.play();
+            awaitState(player, State.PLAYING);
+            player.pause();
+            awaitState(player, State.PAUSED);
+            Check.isTrue(!player.isVideoModuleEnabled(), "disable is applied to subsequent sources");
+            player.setVideoModuleEnabled(true);
+            server.routeFixed("/unsupported.webm", new TestHttpServer.Response(200)
+                    .bytes("video/webm; codecs=unknown", videoFixture("/media/av1-hidden.webm")));
+            server.start();
+            player.setSource(server.url("/unsupported.webm"));
+            awaitState(player, State.ERROR);
+            Check.contains(player.getErrorMessage(), "Unsupported video format", "an unsupported declared codec shows a placeholder");
+        } finally {
+            player.dispose();
+            server.stop();
+        }
+    }
+
+    /** Verifies the independent video's shared clock and sound-device cleanup. / 독립 영상의 공유 시계와 출력 장치 해제를 검증한다.
+     * @throws Exception on playback failure / 재생 실패 시 */
+    public void testIndependentVideoAudioClock() throws Exception {
+        final RecordingOutput recording = new RecordingOutput();
+        VideoPlayer player = new VideoPlayer() {
+            /** Serialization version. / 직렬화 버전. */
+            private static final long serialVersionUID = 1L;
+
+            /** Provides an immediate test device. / 즉시 소비하는 시험 장치를 제공한다.
+             * @return audio output factory / 오디오 출력 팩터리 */
+            protected AudioOutputFactory createAudioOutputFactory() {
+                return new AudioOutputFactory() {
+                    /** Returns the recording output. / 기록용 출력을 반환한다.
+                     * @param rate sample rate / 표본율
+                     * @param channels channel count / 채널 수
+                     * @return shared recording output / 공유 기록 출력 */
+                    public AudioOutput open(int rate, int channels) {
+                        return recording;
+                    }
+                };
+            }
+        };
+        try {
+            player.setVideoModuleEnabled(true);
+            player.setSource("classpath://media/vp9-seek-opus.webm");
+            player.play();
+            awaitState(player, State.ENDED);
+            Check.isTrue(recording.nonzero.get() > 1000, "decoded Opus is sent to the independent player's audio device");
+            Check.isTrue(player.getDuration() > 0 && player.getPosition() >= player.getDuration() - 0.1,
+                    "the combined clock reached the end of the source");
+        } finally {
+            player.dispose();
+        }
+        long end = System.currentTimeMillis() + 5000;
+        // 출력 장치의 해제는 재생 스레드에서 끝난다.
+        while (recording.closed.get() == 0 && System.currentTimeMillis() < end) {
+            Thread.sleep(10);
+        }
+        Check.equal(1, recording.closed.get(), "disposing the standalone component closed the sound device");
+    }
+
+    /** Waits for the independent player's state. / 독립 재생기의 상태를 기다린다.
+     * @param player independent video component / 독립 비디오 컴포넌트
+     * @param expected state to wait for / 기다릴 상태
+     * @throws InterruptedException if interrupted / 인터럽트되면 */
+    private static void awaitState(VideoPlayer player, State expected) throws InterruptedException {
+        long end = System.currentTimeMillis() + 8000;
+        // 비동기 원본과 재생 결과가 EDT에서 확정되기를 기다린다.
+        while (player.getState() != expected && System.currentTimeMillis() < end) {
+            Thread.sleep(10);
+        }
+        Check.equal(expected, player.getState(), "independent video state and error " + player.getErrorMessage());
+    }
+
+    /** Paints the actual Swing player surface. / Swing 재생기 표면을 그린다.
+     * @param player independent video component / 독립 비디오 컴포넌트
+     * @return painted screen / 그린 화면
+     * @throws Exception if the EDT operation fails / EDT 작업이 실패하면 */
+    private static BufferedImage paintPlayer(final VideoPlayer player) throws Exception {
+        final BufferedImage image = new BufferedImage(192, 96, BufferedImage.TYPE_INT_RGB);
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Paints the component at a deliberately wider aspect. / 영상보다 너비가 큰 비율로 컴포넌트를 그린다. */
+            public void run() {
+                player.setSize(image.getWidth(), image.getHeight());
+                player.doLayout();
+                Graphics2D graphics = image.createGraphics();
+                try {
+                    player.paint(graphics);
+                } finally {
+                    graphics.dispose();
+                }
+            }
+        });
+        return image;
     }
 
     /** Exercises named codecs, the response handoff and the unsupported video fallback.

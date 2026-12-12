@@ -1602,7 +1602,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
     /** Creates the optional provider when it is installed. / 선택 공급자가 설치되어 있으면 생성한다.
      * @return provider or null / 공급자 또는 null
      */
-    private static VideoProvider loadVideoProvider() {
+    static VideoProvider loadVideoProvider() {
         try {
             return Class.forName(VIDEO_PROVIDER_CLASS).asSubclass(VideoProvider.class).newInstance();
         } catch (Exception ex) {
