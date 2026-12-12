@@ -1342,6 +1342,9 @@ public class HttpFetcher {
                     if (sink != null) {
                         sink.write(buf, 0, n);
                     }
+                    if (!keepBody && st.attempt != null) {
+                        st.attempt.body(res, buf, n);
+                    }
                     received += n;
                     if (progress != null) {
                         progress.onProgress(received, total);

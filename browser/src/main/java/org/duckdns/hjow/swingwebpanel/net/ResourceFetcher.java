@@ -162,7 +162,7 @@ public final class ResourceFetcher {
             public ResourceResponse fetch(ResourceRequest request, ResponseHandler h) {
                 return http.fetch(request, h, track);
             }
-        });
+        }, track);
     }
 
     /**

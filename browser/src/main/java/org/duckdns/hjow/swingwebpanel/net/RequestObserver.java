@@ -27,6 +27,15 @@ public interface RequestObserver {
                 Map<String, String> requestHeaders, Map<String, List<String>> responseHeaders);
     }
 
+    /** Observes decoded bytes already being delivered to a streaming consumer. / 스트림 소비자에게 전달하는 디코딩 바이트를 관찰한다. */
+    interface BodyExchange extends TransportExchange {
+        /** Receives a borrowed fragment, valid only during this call. / 호출 중에만 유효한 조각을 받는다.
+         * @param head response metadata / 응답 메타데이터
+         * @param bytes transfer buffer / 전송 버퍼
+         * @param length number of bytes from the start of the buffer / 버퍼 처음부터 읽은 바이트 수 */
+        void receivedBody(ResourceResponse head, byte[] bytes, int length);
+    }
+
     /** Starts a record without changing or retaining the supplied request. / 전달된 요청을 변경하거나 보존하지 않고 기록을 시작한다.
      * @param request current request / 현재 요청
      * @return observation token or null to skip this request / 관찰 토큰. 이 요청을 건너뛰려면 null */

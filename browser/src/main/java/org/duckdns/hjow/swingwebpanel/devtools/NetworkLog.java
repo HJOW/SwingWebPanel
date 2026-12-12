@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.devtools;
 
+import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -29,6 +31,10 @@ public final class NetworkLog implements RequestObserver {
     private static final int MAX_ATTEMPTS = 16;
     /** Character budget per header list of an individual attempt. / 개별 시도의 헤더 목록마다 적용할 문자 한도. */
     private static final int MAX_ATTEMPT_HEADERS = 4096;
+    /** Maximum bytes retained for one Network preview. / Network 미리보기 하나의 최대 보관 바이트. */
+    private static final int MAX_PREVIEW_BYTES = 64 * 1024;
+    /** Overall byte budget for Network previews. / Network 미리보기 전체 바이트 한도. */
+    private static final int MAX_PREVIEWS_BYTES = 8 * 1024 * 1024;
 
     /** A request and the optional result known at snapshot time. / 요청과 스냅샷 시점에 확인된 선택적 결과. */
     public static final class Record {
@@ -213,6 +219,10 @@ public final class NetworkLog implements RequestObserver {
 
     /** Retained rows in request start order, including pending rows. / 대기 기록을 포함해 요청 시작 순서로 보관한 행. */
     private final Map<Long, Record> records = new LinkedHashMap<Long, Record>();
+    /** Previews in body completion order. / 본문을 완료한 순서의 미리보기. */
+    private final Map<Long, TextBody> previews = new LinkedHashMap<Long, TextBody>();
+    /** Total bytes held by the completed previews. / 완료한 미리보기가 보관하는 총 바이트. */
+    private int previewBytes;
     /** Next unique request identifier. / 다음에 사용할 요청 고유 식별자. */
     private long nextId = 1;
     /** Whether this window has stopped observing. / 이 창의 관찰을 중지했는지 여부. */
@@ -234,13 +244,33 @@ public final class NetworkLog implements RequestObserver {
         // 오래된 행을 제거하며 대기 중이던 작업이 나중에 이 행을 되살릴 수 없게 한다.
         if (records.size() >= MAX_RECORDS) {
             Iterator<Long> oldest = records.keySet().iterator();
-            oldest.next();
+            dropPreview(oldest.next());
             oldest.remove();
         }
         records.put(key, record);
-        return new TransportExchange() {
+        return new BodyExchange() {
             /** Attempts for this request, supplied only by its transport thread. / 이 요청의 전송 스레드에서만 전달된 시도. */
             private final List<Attempt> attempts = new ArrayList<Attempt>();
+            /** Temporary prefix of a streamed text body. / 스트림 텍스트 본문의 임시 앞부분. */
+            private ByteArrayOutputStream prefix;
+
+            /** Captures only the initial bytes of a streamed text response. / 스트림 텍스트 응답의 처음 바이트만 복사한다.
+             * @param head response identity and type / 응답 식별 정보와 유형
+             * @param bytes borrowed delivery buffer / 빌린 전달 버퍼
+             * @param length valid bytes from the start of the buffer / 버퍼 처음부터의 유효 바이트 수 */
+            public void receivedBody(ResourceResponse head, byte[] bytes, int length) {
+                if (prefix != null && prefix.size() == MAX_PREVIEW_BYTES) {
+                    return;
+                }
+                if (length <= 0 || !TextBody.isText(head.getMimeType()) || !contains(key, record)) {
+                    return;
+                }
+                if (prefix == null) {
+                    prefix = new ByteArrayOutputStream();
+                }
+                int allowed = Math.min(length, MAX_PREVIEW_BYTES - prefix.size());
+                prefix.write(bytes, 0, allowed);
+            }
 
             /** Appends one HTTP attempt within the bound. / 한도 안에서 HTTP 시도 하나를 추가한다.
              * @param url address of this attempt / 이 시도의 주소
@@ -261,7 +291,7 @@ public final class NetworkLog implements RequestObserver {
             /** Completes a retained record. / 보관 중인 기록을 완료한다.
              * @param response terminal response / 최종 응답 */
             public void finished(ResourceResponse response) {
-                complete(key, record, response, attempts);
+                complete(key, record, response, attempts, prefix == null ? null : prefix.toByteArray());
             }
         };
     }
@@ -272,25 +302,75 @@ public final class NetworkLog implements RequestObserver {
         return Collections.unmodifiableList(new ArrayList<Record>(records.values()));
     }
 
+    /** Returns the retained preview, if any. / 보관 중인 미리보기가 있으면 반환한다.
+     * @param requestId selected request identifier / 선택한 요청 식별자
+     * @return preview or null / 미리보기 또는 null */
+    public synchronized TextBody preview(long requestId) {
+        return previews.get(Long.valueOf(requestId));
+    }
+
     /** Drops all rows and invalidates any callbacks still in progress. / 모든 행을 지우고 진행 중인 콜백을 무효화한다. */
     public synchronized void clear() {
         records.clear();
+        previews.clear();
+        previewBytes = 0;
     }
 
     /** Detaches this log permanently and discards its rows. / 이 기록을 영구적으로 닫고 행을 버린다. */
     public synchronized void close() {
         closed = true;
-        records.clear();
+        clear();
+    }
+
+    /** Checks that the current row has not been cleared or replaced. / 현재 행이 삭제되거나 교체되지 않았는지 확인한다.
+     * @param key tracked identifier / 추적하는 식별자
+     * @param original original entry / 원래 항목
+     * @return true for the still-pending entry / 여전히 대기 중인 항목이면 true */
+    private synchronized boolean contains(Long key, Record original) {
+        return records.get(key) == original;
     }
 
     /** Commits completion if the start record still belongs to this log. / 시작 기록이 이 로그에 남아 있을 때 완료를 확정한다.
      * @param key request key / 요청 키
      * @param original original record / 원래 기록
      * @param response final response / 최종 응답
-     * @param attempts recorded attempts / 기록한 시도 */
-    private synchronized void complete(Long key, Record original, ResourceResponse response, List<Attempt> attempts) {
-        if (records.get(key) == original) {
+     * @param attempts recorded attempts / 기록한 시도
+     * @param streamedPrefix captured stream prefix or null / 복사한 스트림 앞부분 또는 null */
+    private synchronized void complete(Long key, Record original, ResourceResponse response, List<Attempt> attempts, byte[] streamedPrefix) {
+        if (contains(key, original)) {
             records.put(key, new Record(original, new Result(original, response, attempts)));
+            keepPreview(key, response, streamedPrefix);
+        }
+    }
+
+    /** Copies the final content prefix without retaining the transfer response. / 최종 응답을 보관하지 않고 본문 앞부분을 복사한다.
+     * @param key request identifier / 요청 식별자
+     * @param response completed response / 완료 응답
+     * @param streamedPrefix captured bytes or null / 복사한 바이트 또는 null */
+    private void keepPreview(Long key, ResourceResponse response, byte[] streamedPrefix) {
+        if (response == null || response.getFailureKind() != FailureKind.NONE || !TextBody.isText(response.getMimeType())) {
+            return;
+        }
+        // 버퍼 응답은 수신이 완료됐을 때만 미리보기를 복사하므로 기존 HTTP 캐시를 변경하지 않는다.
+        byte[] bytes = response.isStreamed() ? streamedPrefix
+                : Arrays.copyOf(response.getBody(), Math.min(response.getBody().length, MAX_PREVIEW_BYTES));
+        if (bytes == null || bytes.length == 0) {
+            return;
+        }
+        // 가장 오래된 미리보기부터 지워 전체 바이트 한도를 지킨다.
+        while (previewBytes + bytes.length > MAX_PREVIEWS_BYTES) {
+            dropPreview(previews.keySet().iterator().next());
+        }
+        previews.put(key, new TextBody(bytes, response.getMimeType(), response.getCharset(), bytes.length < response.getBodyLength()));
+        previewBytes += bytes.length;
+    }
+
+    /** Drops a retained preview and updates its budget. / 보관한 미리보기를 삭제하고 한도를 갱신한다.
+     * @param key request identifier / 요청 식별자 */
+    private void dropPreview(Long key) {
+        TextBody previous = previews.remove(key);
+        if (previous != null) {
+            previewBytes -= previous.size();
         }
     }
 

@@ -79,6 +79,29 @@ final class HttpObservation {
         this.decoded = decoded;
     }
 
+    /** Observes a fragment from the streaming delivery path. / 스트림 전달 경로의 조각을 관찰한다.
+     * @param head response metadata / 응답 메타데이터
+     * @param buffer reusable transport buffer / 재사용하는 전송 버퍼
+     * @param length valid bytes from the start of the buffer / 버퍼 처음부터의 유효 바이트 수 */
+    void body(ResourceResponse head, byte[] buffer, int length) {
+        delivered(observer, head, buffer, length);
+    }
+
+    /** Reports observed streamed bytes from either a connection or a cache hit. / 연결 또는 캐시 적중에서 관찰한 스트림 바이트를 보고한다.
+     * @param track optional diagnostic observer / 선택적 진단 관찰자
+     * @param head response metadata / 응답 메타데이터
+     * @param buffer borrowed body buffer / 빌린 본문 버퍼
+     * @param length valid bytes from the start of the buffer / 버퍼 처음부터의 유효 바이트 수 */
+    static void delivered(RequestObserver.Exchange track, ResourceResponse head, byte[] buffer, int length) {
+        if (track instanceof RequestObserver.BodyExchange) {
+            try {
+                ((RequestObserver.BodyExchange) track).receivedBody(head, buffer, length);
+            } catch (RuntimeException ignored) {
+                // 관찰 코드에 오류가 있어도 저장이나 재생을 계속한다.
+            }
+        }
+    }
+
     /** Reports the result without affecting the transport. / 전송에 영향을 주지 않고 결과를 보고한다. */
     void complete() {
         report(status, transferred, decoded, response);

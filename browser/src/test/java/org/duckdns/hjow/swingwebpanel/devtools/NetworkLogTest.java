@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.devtools;
 
+import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -220,6 +222,71 @@ public final class NetworkLogTest {
             log.close();
             server.stop();
         }
+    }
+
+    /** Keeps bounded text previews for memory, stream and cache transfers. / 메모리·스트림·캐시 전송의 텍스트 미리보기를 제한해 보관한다.
+     * @throws Exception if the fixture or decoding fails / 시험이나 디코딩이 실패하면 */
+    public void testTextPreviewBoundsAndStreamDelivery() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        NetworkLog log = new NetworkLog();
+        try {
+            byte[] content = new byte[128 * 1024];
+            Arrays.fill(content, (byte) 'x');
+            byte[] prefix = "한글 원문\n".getBytes("UTF-8");
+            System.arraycopy(prefix, 0, content, 0, prefix.length);
+            server.routeFixed("/stream.txt", new TestHttpServer.Response(200).bytes("text/plain; charset=UTF-8", content).gzip());
+            server.routeFixed("/cache.txt", new TestHttpServer.Response(200).bytes("text/plain; charset=UTF-8", content)
+                    .header("Cache-Control", "max-age=300"));
+            server.routeFixed("/binary", new TestHttpServer.Response(200).bytes("application/octet-stream", content));
+            server.start();
+            ResourceFetcher fetcher = new ResourceFetcher(null, FetchLimits.DEFAULT, null);
+            fetcher.setCache(new HttpCache());
+            fetcher.setRequestObserver(log);
+            final ByteArrayOutputStream saved = new ByteArrayOutputStream();
+            ResponseHandler sink = new ResponseHandler() {
+                /** Receives every decoded byte for the user of the response. / 응답 사용자가 사용할 디코딩 바이트를 전부 받는다.
+                 * @param head received headers / 받은 헤더
+                 * @return byte sink / 바이트 수신기 */
+                public OutputStream onResponse(ResourceResponse head) {
+                    return saved;
+                }
+            };
+            fetcher.fetch(new ResourceRequest(server.url("/stream.txt")), sink);
+            Check.isTrue(Arrays.equals(content, saved.toByteArray()), "the streamed preview does not shorten or alter the real transfer");
+            checkPreview(log.preview(log.snapshot().get(0).id));
+            String cached = server.url("/cache.txt");
+            fetcher.fetch(new ResourceRequest(cached));
+            checkPreview(log.preview(log.snapshot().get(1).id));
+            saved.reset();
+            fetcher.fetch(new ResourceRequest(cached), sink);
+            Check.isTrue(Arrays.equals(content, saved.toByteArray()), "cached content arrives whole through the streamed sink");
+            checkPreview(log.preview(log.snapshot().get(2).id));
+            fetcher.fetch(new ResourceRequest(server.url("/binary")));
+            Check.equal(null, log.preview(log.snapshot().get(3).id), "binary content has metadata only");
+            // 캐시 요청으로 큰 미리보기를 더 만들어 전체 바이트 한도를 넘긴다.
+            for (int i = 0; i < 130; i++) {
+                fetcher.fetch(new ResourceRequest(cached));
+            }
+            List<Record> records = log.snapshot();
+            Check.equal(134, records.size(), "body eviction does not delete header records");
+            Check.equal(null, log.preview(records.get(0).id), "old preview is evicted at the global budget");
+            checkPreview(log.preview(records.get(records.size() - 1).id));
+            Check.equal(1, server.count("/cache.txt"), "diagnostics did not bypass the cache");
+            log.clear();
+            Check.equal(null, log.preview(records.get(records.size() - 1).id), "clear frees the retained body");
+        } finally {
+            log.close();
+            server.stop();
+        }
+    }
+
+    /** Checks the Unicode prefix and the per-request byte limit. / 유니코드 앞부분과 요청당 바이트 한도를 확인한다.
+     * @param body retained preview / 보관한 미리보기 */
+    private static void checkPreview(TextBody body) {
+        Check.notNull(body, "the text preview is available");
+        Check.equal(64 * 1024, body.size(), "preview byte limit");
+        Check.isTrue(body.truncated, "preview records that content was omitted");
+        Check.isTrue(body.getText().startsWith("한글 원문\n"), "declared UTF-8 text is decoded for display");
     }
 
     /** Bounds the model and ignores callbacks after clearing or closing. / 모델을 제한하고 지우거나 닫은 뒤의 콜백을 무시한다. */

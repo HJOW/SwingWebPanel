@@ -517,12 +517,22 @@ public final class HttpCache {
      * @return the response; {@link ResourceResponse#isFromCache()} and {@link ResourceResponse#isRevalidated()} tell where it came from / 응답. 출처는 {@link ResourceResponse#isFromCache()}, {@link ResourceResponse#isRevalidated()} 로 알 수 있다
      */
     ResourceResponse fetch(ResourceRequest req, ResponseHandler handler, Network net) {
+        return fetch(req, handler, net, null);
+    }
+
+    /** Fetches through the cache with optional diagnostics for streamed results. / 스트림 응답에 선택적 진단을 적용하며 캐시를 거쳐 가져온다.
+     * @param req requested resource / 요청한 리소스
+     * @param handler body sink selector or null / 본문 저장 스트림 선택기 또는 null
+     * @param net network access / 네트워크 접근
+     * @param track optional request observation / 선택적 요청 관찰
+     * @return cached or loaded response / 캐시되거나 가져온 응답 */
+    ResourceResponse fetch(ResourceRequest req, ResponseHandler handler, Network net, RequestObserver.Exchange track) {
         String key = keyOf(req.getUrl());
         ResourceRequest.CacheMode mode = req.getCacheMode();
         boolean bypass = mode == ResourceRequest.CacheMode.FORCE_RELOAD || requestForbidsCache(req);
         Entry entry = bypass ? null : find(key, req);
         if (entry != null) {
-            ResourceResponse hit = tryServe(entry, req, handler, mode, net, key);
+            ResourceResponse hit = tryServe(entry, req, handler, mode, net, key, track);
             if (hit != null) {
                 return hit;
             }
@@ -545,9 +555,10 @@ public final class HttpCache {
      * @param req the request used for policy checks / 정책을 검사할 요청
      * @param handler body handler or null / 본문 처리기 또는 null
      * @param r       the response / 응답
+     * @param track   optional request observation / 선택적 요청 관찰
      * @return the response to return to the caller / 호출자에게 돌려줄 응답
      */
-    private static ResourceResponse applyHandler(ResourceRequest req, ResponseHandler handler, ResourceResponse r) {
+    private static ResourceResponse applyHandler(ResourceRequest req, ResponseHandler handler, ResourceResponse r, RequestObserver.Exchange track) {
         ContentSecurityPolicy policy = req.getContentSecurityPolicy();
         if (policy != null) {
             r = policy.checkResponse(req, r);
@@ -583,6 +594,7 @@ public final class HttpCache {
         if (observe) {
             return r;
         }
+        HttpObservation.delivered(track, r, r.getBody(), r.getBody().length);
         // 본문을 스트림으로 보냈으므로 메모리 본문이 없는 같은 응답을 새로 만든다.
         ResourceResponse streamed = new ResourceResponse(r.getRequestUrl());
         streamed.setFinalUrl(r.getFinalUrl());
@@ -618,10 +630,11 @@ public final class HttpCache {
      * @param mode    the cache mode / 캐시 모드
      * @param net     the network / 네트워크
      * @param key     the cache key / 캐시 키
+     * @param track   optional request observation / 선택적 요청 관찰
      * @return the response, or null if the request must go to the network without a validator / 응답. 검증자 없이 네트워크로 가야 하면 null
      */
     private ResourceResponse tryServe(Entry entry, ResourceRequest req, ResponseHandler handler, ResourceRequest.CacheMode mode,
-            Network net, String key) {
+            Network net, String key, RequestObserver.Exchange track) {
         long now = clock.now();
         boolean fresh;
         synchronized (this) {
@@ -633,7 +646,7 @@ public final class HttpCache {
                 hits++;
                 hit = toResponse(entry, req.getUrl(), now, false);
             }
-            return applyHandler(req, handler, hit);
+            return applyHandler(req, handler, hit, track);
         }
         String etag;
         String lastModified;
@@ -663,10 +676,10 @@ public final class HttpCache {
                 merge(entry, response, start, end);
                 confirmed = toResponse(entry, req.getUrl(), end, true);
             }
-            return applyHandler(req, handler, confirmed);
+            return applyHandler(req, handler, confirmed, track);
         }
         store(key, req, response, start, end);
-        return audioHandler == null ? applyHandler(req, handler, response) : response;
+        return audioHandler == null ? applyHandler(req, handler, response, track) : response;
     }
 
     /** Preserves live header observation and selects the body only for a replacement audio response.
