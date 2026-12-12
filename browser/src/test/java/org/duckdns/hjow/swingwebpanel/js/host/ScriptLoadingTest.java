@@ -389,8 +389,9 @@ public class ScriptLoadingTest {
         page.start("<script async src=a.js></script><script defer src=d.js></script><script src=b.js></script>"
                 + "<script>console.log('inline')</script>");
         page.awaitStarted("b.js");
-        Check.isTrue(page.source.hasStarted("a.js"), "the async fetch started at discovery, before the parser reached b.js's end");
-        Check.isTrue(page.source.hasStarted("d.js"), "the defer fetch started at discovery");
+        // 실제 가져오기 스레드의 시작 순서는 스케줄러가 정한다. 차단 스크립트를 풀기 전에 둘 다 시작하는지 확인한다.
+        page.awaitStarted("a.js");
+        page.awaitStarted("d.js");
         Check.equal("", page.joined(), "nothing ran while all three are loading");
         page.source.release("a.js");
         page.awaitLog("async", "the ready async script ran while the parser still waited for b.js");
