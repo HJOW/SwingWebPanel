@@ -140,3 +140,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-c2-b DTLS 임시 식별자와 인증서 지문
 
 `DtlsIdentity`가 Java 6에서 임시 P-256 키와 X.509 자체 서명 인증서를 생성한다. 전체 DER의 SHA-256 다이제스트를 SDP에서 사용할 수 있다. 상대 인증서의 지문·기한·P-256 공개 키를 검사한다. 핸드셰이크의 키 소유 증명에는 이 공개 키에 해당하는 ECDSA 서명이 필요하다. Java 6 시험 7건이 통과했고 JDK 25 JCA가 자체 서명과 별도 핸드셰이크 데이터의 서명을 독립 검증했다. 기존 `EcCurve`의 BigInteger 곡선 곱셈은 상수 시간 구현이 아니다. [WebRTC 보안 RFC 8827 §6.5](https://www.rfc-editor.org/rfc/rfc8827#section-6.5) (2026-12-12 조회)
+
+## P55-03-c2-c1 DTLS 트랜스크립트와 확장 마스터 비밀
+
+`DtlsTranscript`는 완료된 메시지를 조각화하지 않은 헤더를 포함해 쌓는다. 쿠키 재시작의 예비 기록을 제거할 수 있다. `DtlsKeySchedule`은 ClientKeyExchange까지의 해시로 확장 마스터 비밀을 파생하고 클라이언트·서버의 AES 키·salt와 Finished를 각각 계산한다. Python 표준 HMAC과 .NET AES-GCM으로 계산한 독립 값과 비교했고 양쪽 역할의 레코드를 서로 복호했다. Java 6u45 집중 시험 7건이 통과했다. [EMS RFC 7627 §3–5](https://www.rfc-editor.org/rfc/rfc7627#section-3), [DTLS RFC 6347 §4.2.6](https://www.rfc-editor.org/rfc/rfc6347#section-4.2.6)

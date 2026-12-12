@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-c2-c1 DTLS 트랜스크립트와 방향별 확장 키 파생 (2026-12-12) ===
+현재 작업 번호: P55-03-c2-c1 완료.
+완료한 내용: 조각화하지 않은 핸드셰이크 기록에서 해시를 만들고 확장 마스터 비밀, AES-GCM 송수신 키·salt 및 양쪽 Finished를 파생한다.
+변경 파일: DtlsTranscript, DtlsKeySchedule, DtlsKeyScheduleTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Python HMAC 및 .NET AES-GCM 독립 출력과 Java 6u45 DTLS 집중 시험 7건 통과(build/p55-jre6/dtls-key-schedule.log), 변경 Java 3개 sourcecheck 통과.
+미해결 사항: Hello·인증서·키 교환을 양쪽 DTLS 상태에 연결한다.
+다음 작업 번호: P55-03-c2-c2-a.
+
 === P55-03-c2-b P-256 DTLS 식별자와 SDP 지문 (2026-12-12) ===
 현재 작업 번호: P55-03-c2-b 완료.
 완료한 내용: Java 6에서 P-256 자체 서명 인증서와 ECDSA 서명을 생성하고, 상대 인증서의 SDP SHA-256 지문·기한·공개 키를 검증한다.
