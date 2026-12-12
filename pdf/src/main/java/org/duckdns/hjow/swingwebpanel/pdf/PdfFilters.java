@@ -1,0 +1,333 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
+import java.util.zip.DataFormatException;
+import java.util.zip.Inflater;
+
+/** Applies PDF stream filters with bounded intermediate data. / 중간 데이터 한도를 적용해 PDF 스트림 필터를 처리한다. */
+final class PdfFilters {
+
+    /** Absolute decoded size limit per filter stage. / 필터 단계별 최대 디코딩 한도. */
+    private static final int MAX_DECODED = 32 * 1024 * 1024;
+    /** Maximum number of filters applied to a stream. / 한 스트림에 적용할 수 있는 최대 필터 수. */
+    private static final int MAX_FILTERS = 16;
+
+    /** Prevents construction of this filter utility. / 필터 도우미 클래스의 인스턴스를 만들 수 없게 한다. */
+    private PdfFilters() {
+    }
+
+    /** Gets a stream output budget appropriate to the available Java heap. / 사용 가능한 Java 힙에 맞는 스트림 출력 한도를 반환한다.
+     * @return maximum bytes in a decoded stream / 디코딩된 스트림의 최대 바이트 수
+     */
+    static int outputLimit() {
+        return (int) Math.min(MAX_DECODED, Runtime.getRuntime().maxMemory() / 8);
+    }
+
+    /** Applies the filters specified in a stream dictionary, in declaration order. / 스트림 사전에 기록된 필터를 나열된 순서대로 적용한다.
+     * @param encoded raw stream bytes / 스트림의 원시 바이트
+     * @param filters resolved Filter value or null / 해석한 Filter 값 또는 null
+     * @param parameters resolved DecodeParms value or null / 해석한 DecodeParms 값 또는 null
+     * @param maximumBytes caller's maximum final output size / 호출자가 정한 최종 출력 크기 상한
+     * @return decoded bytes / 디코딩된 바이트
+     * @throws IOException if the filter sequence, data or output size is invalid / 필터 배열·데이터·출력 크기 오류 시
+     */
+    static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes) throws IOException {
+        int budget = outputLimit();
+        int limit = Math.min(maximumBytes, budget);
+        if (limit < 0) {
+            throw new IllegalArgumentException("Negative PDF filter output limit");
+        }
+        if (filters == null || filters.type == PdfObject.Type.NULL) {
+            checkSize(encoded.length, limit);
+            return encoded;
+        }
+        List<PdfObject> names = filterNames(filters);
+        if (names.size() > MAX_FILTERS) {
+            throw new PdfException(PdfException.Kind.LIMIT_EXCEEDED, "Too many PDF stream filters");
+        }
+        if (names.isEmpty()) {
+            checkSize(encoded.length, limit);
+            return encoded;
+        }
+        List<PdfObject> options = filterOptions(parameters, names.size());
+        byte[] current = encoded;
+        // 각 필터의 결과를 이어지는 필터의 입력으로 사용한다.
+        for (int i = 0; i < names.size(); i++) {
+            PdfObject filter = names.get(i);
+            if (filter.type != PdfObject.Type.NAME) {
+                throw invalid("PDF Filter array must contain names");
+            }
+            PdfObject option = options.get(i);
+            if (option != null && option.type != PdfObject.Type.NULL && option.type != PdfObject.Type.DICTIONARY) {
+                throw invalid("PDF DecodeParms entries must be dictionaries or null");
+            }
+            current = decodeOne(current, filter.name(), option, i == names.size() - 1 ? limit : budget);
+        }
+        return current;
+    }
+
+    /** Normalizes a single name or array of names. / 단일 이름 또는 이름 배열을 목록으로 바꾼다.
+     * @param value Filter object / Filter 객체
+     * @return filter name values / 필터 이름 값의 목록
+     * @throws PdfException if the filter declaration is invalid / 필터 선언이 잘못되었을 때
+     */
+    private static List<PdfObject> filterNames(PdfObject value) throws PdfException {
+        if (value.type == PdfObject.Type.NAME) {
+            return Collections.singletonList(value);
+        }
+        if (value.type == PdfObject.Type.ARRAY) {
+            return value.items();
+        }
+        throw invalid("PDF Filter must be a name or an array");
+    }
+
+    /** Aligns DecodeParms with the filter sequence. / 필터 순서에 맞춰 DecodeParms를 배치한다.
+     * @param value parameter value or null / 매개변수 값 또는 null
+     * @param count number of filters / 필터 수
+     * @return one parameter entry per filter / 필터마다 한 개의 매개변수 항목
+     * @throws PdfException if the parameter structure is invalid / 매개변수 구조가 잘못되었을 때
+     */
+    private static List<PdfObject> filterOptions(PdfObject value, int count) throws PdfException {
+        if (value == null || value.type == PdfObject.Type.NULL) {
+            return Collections.nCopies(count, PdfObject.NULL);
+        }
+        if (count == 1 && value.type == PdfObject.Type.DICTIONARY) {
+            return Collections.singletonList(value);
+        }
+        if (value.type == PdfObject.Type.ARRAY && value.items().size() == count) {
+            return value.items();
+        }
+        throw invalid("PDF DecodeParms must match the Filter sequence");
+    }
+
+    /** Dispatches one filter, accepting inline image abbreviations. / 인라인 이미지 약어를 포함해 필터 하나를 선택한다.
+     * @param data encoded bytes for this stage / 현재 단계의 인코딩된 바이트
+     * @param name full or abbreviated filter name / 필터 이름 또는 약어
+     * @param parameters optional filter dictionary / 선택 필터 사전
+     * @param limit output byte limit / 출력 바이트 한도
+     * @return decoded bytes / 디코딩한 바이트
+     * @throws IOException on an unsupported filter or invalid input / 미지원 필터 또는 잘못된 입력 시
+     */
+    private static byte[] decodeOne(byte[] data, String name, PdfObject parameters, int limit) throws IOException {
+        if ("FlateDecode".equals(name) || "Fl".equals(name)) {
+            if (parameters != null && parameters.type == PdfObject.Type.DICTIONARY) {
+                PdfObject predictor = parameters.entries().get("Predictor");
+                if (predictor != null && predictor.type != PdfObject.Type.NULL) {
+                    if (predictor.type != PdfObject.Type.INTEGER) {
+                        throw invalid("PDF Flate predictor must be an integer");
+                    }
+                    if (predictor.integerValue() != 1) {
+                        throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF Flate predictor " + predictor.integerValue());
+                    }
+                }
+            }
+            return flate(data, limit);
+        }
+        if ("ASCIIHexDecode".equals(name) || "AHx".equals(name)) {
+            return asciiHex(data, limit);
+        }
+        if ("ASCII85Decode".equals(name) || "A85".equals(name)) {
+            return ascii85(data, limit);
+        }
+        if ("RunLengthDecode".equals(name) || "RL".equals(name)) {
+            return runLength(data, limit);
+        }
+        throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF filter: " + name);
+    }
+
+    /** Decompresses a zlib-wrapped Flate stream. / zlib 형식의 Flate 압축 스트림을 푼다.
+     * @param data encoded bytes / 인코딩 바이트
+     * @param limit decoded byte limit / 디코딩 바이트 한도
+     * @return inflated data / 압축을 푼 데이터
+     * @throws PdfException on invalid or excessive output / 잘못되었거나 한도를 넘는 출력 시
+     */
+    private static byte[] flate(byte[] data, int limit) throws PdfException {
+        Inflater inflater = new Inflater();
+        try {
+            inflater.setInput(data);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] block = new byte[8192];
+            // 작은 블록 단위로 풀고 버퍼를 늘리기 전에 출력 상한을 확인한다.
+            while (!inflater.finished()) {
+                int count = inflater.inflate(block);
+                if (count == 0 && !inflater.finished()) {
+                    throw invalid(inflater.needsDictionary() ? "Unexpected dictionary in PDF Flate stream" : "Truncated PDF Flate stream");
+                }
+                checkSize(count, limit - output.size());
+                output.write(block, 0, count);
+            }
+            return output.toByteArray();
+        } catch (DataFormatException e) {
+            PdfException failure = invalid("Invalid PDF Flate stream");
+            failure.initCause(e);
+            throw failure;
+        } finally {
+            inflater.end();
+        }
+    }
+
+    /** Decompresses ASCIIHex through its end marker. / 종료 표식까지 ASCIIHex 바이트를 해석한다.
+     * @param data encoded bytes / 인코딩 바이트
+     * @param limit decoded byte limit / 디코딩 바이트 한도
+     * @return decoded bytes / 디코딩한 바이트
+     * @throws PdfException on invalid or excessive output / 잘못되었거나 한도를 넘는 출력 시
+     */
+    private static byte[] asciiHex(byte[] data, int limit) throws PdfException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int high = -1;
+        // 공백을 제외한 두 16진 숫자를 모아 바이트 하나로 바꾼다.
+        for (byte value : data) {
+            int c = value & 0xFF;
+            if (PdfLexer.isSpace(c)) {
+                continue;
+            }
+            if (c == '>') {
+                if (high >= 0) {
+                    checkSize(1, limit - output.size());
+                    output.write(high << 4);
+                }
+                return output.toByteArray();
+            }
+            int digit = PdfLexer.hex(c);
+            if (digit < 0) {
+                throw invalid("Invalid digit in PDF ASCIIHex stream");
+            }
+            if (high < 0) {
+                high = digit;
+            } else {
+                checkSize(1, limit - output.size());
+                output.write((high << 4) | digit);
+                high = -1;
+            }
+        }
+        throw invalid("Missing PDF ASCIIHex end marker");
+    }
+
+    /** Decodes 85-base groups, the zero shorthand and the final partial group. / 85진 그룹과 0 약어, 마지막 부분 그룹을 해석한다.
+     * @param data encoded bytes / 인코딩 바이트
+     * @param limit decoded byte limit / 디코딩 바이트 한도
+     * @return decoded bytes / 디코딩한 바이트
+     * @throws PdfException on invalid or excessive output / 잘못되었거나 한도를 넘는 출력 시
+     */
+    private static byte[] ascii85(byte[] data, int limit) throws PdfException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        long group = 0;
+        int digits = 0;
+        // 공백을 건너뛰고 다섯 자릿수 그룹을 읽어 네 바이트를 만든다.
+        for (int i = 0; i < data.length; i++) {
+            int c = data[i] & 0xFF;
+            if (PdfLexer.isSpace(c)) {
+                continue;
+            }
+            if (c == '~') {
+                if (i + 1 == data.length || data[i + 1] != '>' || digits == 1) {
+                    throw invalid("Invalid PDF ASCII85 ending");
+                }
+                if (digits > 1) {
+                    // 부분 그룹의 비어 있는 자릿수를 u로 채우고 실제 길이만 출력한다.
+                    for (int padding = digits; padding < 5; padding++) {
+                        group = group * 85 + 84;
+                    }
+                    writeAscii85Group(output, group, digits - 1, limit);
+                }
+                return output.toByteArray();
+            }
+            if (c == 'z') {
+                if (digits != 0) {
+                    throw invalid("PDF ASCII85 z inside a digit group");
+                }
+                writeAscii85Group(output, 0, 4, limit);
+                continue;
+            }
+            if (c < '!' || c > 'u') {
+                throw invalid("Invalid digit in PDF ASCII85 stream");
+            }
+            group = group * 85 + c - '!';
+            if (++digits == 5) {
+                writeAscii85Group(output, group, 4, limit);
+                group = 0;
+                digits = 0;
+            }
+        }
+        throw invalid("Missing PDF ASCII85 end marker");
+    }
+
+    /** Writes the high-order bytes of one ASCII85 group. / ASCII85 그룹의 상위 바이트를 쓴다.
+     * @param output destination bytes / 출력 바이트
+     * @param value unsigned four-byte value / 부호 없는 4바이트 값
+     * @param count output byte count / 출력 바이트 수
+     * @param limit output byte limit / 출력 바이트 한도
+     * @throws PdfException on invalid or excessive output / 잘못되었거나 한도를 넘는 출력 시
+     */
+    private static void writeAscii85Group(ByteArrayOutputStream output, long value, int count, int limit) throws PdfException {
+        if (value > 0xFFFFFFFFL) {
+            throw invalid("PDF ASCII85 group exceeds 32 bits");
+        }
+        checkSize(count, limit - output.size());
+        // 빅 엔디언 순서로 상위 바이트부터 쓴다.
+        for (int i = 0; i < count; i++) {
+            output.write((int) (value >>> (24 - 8 * i)));
+        }
+    }
+
+    /** Expands PDF run-length literals and repeats. / PDF RunLength의 리터럴 구간과 반복을 펼친다.
+     * @param data encoded bytes / 인코딩 바이트
+     * @param limit decoded byte limit / 디코딩 바이트 한도
+     * @return decoded bytes / 디코딩한 바이트
+     * @throws PdfException on invalid or excessive output / 잘못되었거나 한도를 넘는 출력 시
+     */
+    private static byte[] runLength(byte[] data, int limit) throws PdfException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int offset = 0;
+        // 제어 바이트에 따라 리터럴 구간, 반복 바이트, 종료를 구분한다.
+        while (offset < data.length) {
+            int control = data[offset++] & 0xFF;
+            if (control == 128) {
+                return output.toByteArray();
+            }
+            if (control < 128) {
+                int length = control + 1;
+                if (length > data.length - offset) {
+                    throw invalid("Truncated literal in PDF RunLength stream");
+                }
+                checkSize(length, limit - output.size());
+                output.write(data, offset, length);
+                offset += length;
+            } else {
+                if (offset == data.length) {
+                    throw invalid("Truncated repetition in PDF RunLength stream");
+                }
+                int length = 257 - control;
+                checkSize(length, limit - output.size());
+                int value = data[offset++] & 0xFF;
+                // 지정된 횟수만큼 같은 바이트를 추가한다.
+                for (int i = 0; i < length; i++) {
+                    output.write(value);
+                }
+            }
+        }
+        throw invalid("Missing PDF RunLength end marker");
+    }
+
+    /** Checks that another output segment fits before allocating it. / 출력 구간을 할당하기 전에 남은 한도 안에 들어가는지 확인한다.
+     * @param count requested bytes / 추가할 바이트 수
+     * @param remaining remaining output budget / 남은 출력 한도
+     * @throws PdfException if the output would exceed its limit / 출력 한도를 넘을 때
+     */
+    private static void checkSize(int count, int remaining) throws PdfException {
+        if (count > remaining) {
+            throw new PdfException(PdfException.Kind.LIMIT_EXCEEDED, "PDF decoded stream exceeds its output budget");
+        }
+    }
+
+    /** Creates a malformed stream failure. / 형식이 잘못된 스트림 오류를 만든다.
+     * @param message diagnostic detail / 진단 메시지
+     * @return malformed PDF exception / 잘못된 PDF의 예외
+     */
+    private static PdfException invalid(String message) {
+        return new PdfException(PdfException.Kind.INVALID_FORMAT, message);
+    }
+}

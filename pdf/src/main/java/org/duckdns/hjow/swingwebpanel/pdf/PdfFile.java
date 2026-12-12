@@ -190,6 +190,18 @@ final class PdfFile implements Closeable {
         return input.bytes(object.streamOffset, object.streamLength);
     }
 
+    /** Reads a stream through its declared byte filters. / 선언된 바이트 필터를 적용해 스트림을 읽는다.
+     * @param object parsed indirect stream / 해석한 간접 스트림 객체
+     * @param maximumBytes maximum decoded bytes / 디코딩한 바이트 수의 상한
+     * @return decoded stream bytes / 디코딩한 스트림 바이트
+     * @throws IOException on malformed stream data, a limit or an input failure / 스트림 형식·한도·입력 오류 시
+     */
+    byte[] decodedStream(Indirect object, int maximumBytes) throws IOException {
+        byte[] encoded = encodedStream(object);
+        return PdfFilters.decode(encoded, resolve(object.value.entries().get("Filter")),
+                resolve(object.value.entries().get("DecodeParms")), maximumBytes);
+    }
+
     /** Reads an indirect object with the current reference chain. / 현재 참조 연쇄를 이어 간접 객체를 읽는다.
      * @param reference object number and generation / 객체 번호와 세대 번호
      * @param visited all object numbers on the chain / 연쇄에 이미 들어간 객체 번호
