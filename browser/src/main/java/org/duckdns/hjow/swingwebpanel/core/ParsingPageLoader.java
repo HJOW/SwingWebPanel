@@ -86,7 +86,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      *                   (응답을 저장해야 하면 {@link DownloadRequiredException})
      */
     PageSnapshot loadSource(NavigationRequest request, PageEarlyHints early) throws Exception {
-        return early == null ? delegate.load(request) : ((NetworkPageLoader) delegate).load(request, early);
+        if (delegate instanceof NetworkPageLoader) {
+            ScriptServices bound = services;
+            return ((NetworkPageLoader) delegate).load(request, early, bound == null ? null : bound.view.getVideoProvider());
+        }
+        return delegate.load(request);
     }
 
     /**

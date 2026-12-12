@@ -21,6 +21,7 @@ import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
+import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
@@ -151,16 +152,17 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * @throws Exception                 on cancellation / 취소되었을 때
      */
     public PageSnapshot load(final NavigationRequest request) throws Exception {
-        return load(request, null);
+        return load(request, null, null);
     }
 
     /** Loads a navigation with optional observation of 103 response headers.
      * 선택적인 103 응답 헤더 관찰과 함께 탐색을 읽는다.
      * @param request what to load / 읽을 대상
      * @param earlyHints staged hints or null / 준비 중인 힌트 또는 null
+     * @param video current optional video provider or null / 현재 선택 비디오 공급자 또는 null
      * @return the confirmed page / 확정된 페이지
      * @throws Exception when the transfer is cancelled or becomes a download / 전송을 취소했거나 다운로드이면 */
-    PageSnapshot load(final NavigationRequest request, PageEarlyHints earlyHints) throws Exception {
+    PageSnapshot load(final NavigationRequest request, PageEarlyHints earlyHints, VideoProvider video) throws Exception {
         // 폼 제출(POST)이 만든 페이지는 이력 이동에서 폼을 다시 보내지 않고 저장한 원문으로 다시 보여 준다.
         PageSnapshot stored = request.getRestore();
         if (request.getType() == NavigationType.HISTORY && request.getPost() == null && stored != null && stored.getPost() != null) {
@@ -205,7 +207,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             }
         }
         applyPost(req, request.getPost());
-        final MediaResponseBody audio = new MediaResponseBody(null, request.getCancelToken());
+        final MediaResponseBody media = new MediaResponseBody(null, request.getCancelToken());
         ResponseHandler bodyHandler = new ResponseHandler() {
             /**
              * Stops the request when the response must be downloaded instead of shown.
@@ -213,7 +215,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
              * 응답을 보여 주는 대신 내려받아야 하면 요청을 중단한다.
              *
              * @param head response head / 응답 머리
-             * @return spool for large audio or null / 큰 오디오의 스풀 또는 null
+             * @return spool for large media or null / 큰 미디어의 스풀 또는 null
              * @throws IOException to abort when a download is required / 내려받아야 할 때 중단하려고 던진다
              */
             public OutputStream onResponse(ResourceResponse head) throws IOException {
@@ -225,8 +227,9 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                             dispositionFor(head, request), head.getDeclaredLength(), reason);
                     throw new IOException("download required");
                 }
-                if (!head.isHttpError() && ContentClassifier.kindOfMime(head.getMimeType()) == ContentKind.AUDIO) {
-                    return audio.onResponse(head);
+                ContentKind kind = ContentClassifier.kindOfMime(head.getMimeType());
+                if (!head.isHttpError() && (kind == ContentKind.AUDIO || kind == ContentKind.VIDEO)) {
+                    return media.onResponse(head);
                 }
                 return null;
             }
@@ -237,9 +240,9 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             if (download[0] != null) {
                 throw download[0];
             }
-            return finishResponse(request, response, audio, earlyHints);
+            return finishResponse(request, response, media, earlyHints, video);
         } finally {
-            audio.discard();
+            media.discard();
         }
     }
 
@@ -247,13 +250,14 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * 수신 응답을 문서로 바꾸기 전에 최종 정책을 검사한다.
      * @param request navigation request / 이동 요청
      * @param response received response / 수신 응답
-     * @param audio body receiver for audio responses / 오디오 응답 본문 수신기
+     * @param media body receiver for media responses / 미디어 응답 본문 수신기
      * @param earlyHints provisional responses, if any / 준비 중인 선행 응답. 없을 수 있음
+     * @param video current optional video provider or null / 현재 선택 비디오 공급자 또는 null
      * @return page source with applied response settings / 응답 설정이 적용된 페이지 원문
      * @throws IOException when an encoded response cannot be opened / 인코딩된 응답을 열지 못하면
      * @throws DownloadRequiredException if the response asks for download / 응답이 다운로드 대상이면 */
-    private static PageSnapshot finishResponse(NavigationRequest request, ResourceResponse response, MediaResponseBody audio,
-            PageEarlyHints earlyHints) throws IOException, DownloadRequiredException {
+    private static PageSnapshot finishResponse(NavigationRequest request, ResourceResponse response, MediaResponseBody media,
+            PageEarlyHints earlyHints, VideoProvider video) throws IOException, DownloadRequiredException {
         FrameContext frame = request.getFrame();
         // 최종 응답의 정책은 캐시 응답에도 적용한다. 거부하면 원문과 선행 응답을 파서에 전달하지 않는다.
         if (frame != null && response.getFailureKind() == FailureKind.NONE
@@ -269,7 +273,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         if (earlyHints != null) {
             earlyHints.finish(response);
         }
-        PageSnapshot loaded = withResponsePolicies(toSnapshot(request.getUrl(), response, audio), response);
+        PageSnapshot loaded = withResponsePolicies(toSnapshot(request.getUrl(), response, media, video), response);
         if (response.getBlobUrlEntry() != null) {
             loaded = loaded.withContentSecurityPolicy(request.getLocalPolicy());
         }
@@ -441,12 +445,13 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      *
      * @param url requested address / 요청한 주소
      * @param r   the response / 응답
-     * @param audio audio receiver / 오디오 본문 수신기
+     * @param media media receiver / 미디어 본문 수신기
+     * @param video current optional video provider or null / 현재 선택 비디오 공급자 또는 null
      * @return the page / 페이지
      * @throws IOException if the encoded body could not be prepared / 인코딩된 본문을 준비하지 못하면
      * @throws DownloadRequiredException if the body can only be downloaded / 본문을 내려받을 수밖에 없을 때
      */
-    private static PageSnapshot toSnapshot(String url, ResourceResponse r, MediaResponseBody audio)
+    private static PageSnapshot toSnapshot(String url, ResourceResponse r, MediaResponseBody media, VideoProvider video)
             throws IOException, DownloadRequiredException {
         FailureKind failure = r.getFailureKind();
         if (failure != FailureKind.NONE) {
@@ -482,18 +487,38 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                     decision.getReason() == ContentDecision.Reason.ATTACHMENT ? DownloadRequiredException.Reason.ATTACHMENT
                             : DownloadRequiredException.Reason.NOT_DISPLAYABLE);
         case AUDIO:
-            return audioDocument(url, finalUrl, r, decision.getMime(), header, audio);
+            return audioDocument(url, finalUrl, r, decision.getMime(), header, media);
         case IMAGE:
-            return mediaPage(finalUrl, decision.getKind(), status);
+            return mediaPage(finalUrl, decision.getKind(), null, status);
         case VIDEO:
-            return mediaPage(finalUrl, ContentKind.VIDEO, status).withStandaloneMedia(new StandaloneMedia(
-                    finalUrl, decision.getMime(), r.getHeader("Content-Disposition"), r.getDeclaredLength(), null));
+            return videoDocument(finalUrl, r, decision.getMime(), header, media, video);
         default:
             String shown = decision.getDisplayMime();
             String[] decoded = decodeBody(body, decision.getCharset(),
                     "application/xhtml+xml".equals(shown) ? shown : decision.getMime());
             return PageSnapshot.loaded(finalUrl, decoded[0], shown, finalUrl, status).withEncoding(decoded[1]);
         }
+    }
+
+    /** Builds a typed video document and retains the response for a supported candidate.
+     * 타입이 있는 영상 문서를 만들고 지원 후보의 원 응답을 보관한다.
+     * @param address effective video address / 실제 영상 주소
+     * @param response received response / 수신 응답
+     * @param mime selected MIME type / 판정한 MIME 타입
+     * @param header complete response type / 매개변수가 있는 응답 타입
+     * @param receiver encoded body receiver / 인코딩된 본문 수신기
+     * @param provider optional video provider / 선택 비디오 공급자
+     * @return media snapshot / 미디어 스냅샷
+     * @throws IOException when the original body cannot be read / 원 응답을 읽을 수 없으면 */
+    private static PageSnapshot videoDocument(String address, ResourceResponse response, String mime, String header,
+            MediaResponseBody receiver, VideoProvider provider) throws IOException {
+        ContentType declared = ContentType.parse(header);
+        String candidate = declared.isValid() ? declared.toString() : mime;
+        PageSnapshot page = mediaPage(address, ContentKind.VIDEO, candidate, response.getStatus());
+        // 선택 모듈이나 선언 코덱을 지원하지 않으면 표시용 문서와 저장 정보만 남긴다.
+        MediaData encoded = provider != null && provider.canPlayType(candidate).length() != 0 ? receiver.finish(response) : null;
+        return page.withStandaloneMedia(new StandaloneMedia(address, mime, response.getHeader("Content-Disposition"),
+                encoded == null ? response.getDeclaredLength() : encoded.length(), encoded));
     }
 
     /** Builds the standalone audio document and transfers its validated response.
@@ -517,7 +542,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
                 throw new DownloadRequiredException(requested, address, mime, response.getHeader("Content-Disposition"),
                         response.getDeclaredLength(), DownloadRequiredException.Reason.NOT_DISPLAYABLE);
             }
-            PageSnapshot page = mediaPage(address, ContentKind.AUDIO, response.getStatus())
+            PageSnapshot page = mediaPage(address, ContentKind.AUDIO, null, response.getStatus())
                     .withStandaloneMedia(new StandaloneMedia(address, audioMime, response.getHeader("Content-Disposition"), encoded.length(), encoded));
             encoded = null;
             return page;
@@ -621,10 +646,11 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      *
      * @param finalUrl address of the media file / 미디어 파일의 주소
      * @param mediaKind selected image, audio or video kind / 선정한 이미지·오디오·비디오 종류
+     * @param videoType video type and codecs or null / 비디오 타입과 코덱 또는 null
      * @param status   HTTP status / HTTP 상태
      * @return the generated page / 생성한 페이지
      */
-    private static PageSnapshot mediaPage(String finalUrl, ContentKind mediaKind, int status) {
+    private static PageSnapshot mediaPage(String finalUrl, ContentKind mediaKind, String videoType, int status) {
         String src = HtmlText.escape(finalUrl);
         String tag;
         if (mediaKind == ContentKind.IMAGE) {
@@ -632,7 +658,8 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         } else if (mediaKind == ContentKind.AUDIO) {
             tag = "<audio controls style=\"display:block;width:100%;max-width:640px\" src=\"" + src + "\"></audio>";
         } else {
-            tag = "<video controls src=\"" + src + "\"></video>";
+            tag = "<video controls style=\"display:block;max-width:100%\"><source src=\"" + src
+                    + "\" type=\"" + HtmlText.escape(videoType) + "\"></video>";
         }
         int slash = finalUrl.lastIndexOf('/');
         String name = slash >= 0 && slash < finalUrl.length() - 1 ? finalUrl.substring(slash + 1) : finalUrl;

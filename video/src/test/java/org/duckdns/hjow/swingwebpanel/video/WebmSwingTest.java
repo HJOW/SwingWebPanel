@@ -2,18 +2,133 @@ package org.duckdns.hjow.swingwebpanel.video;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /** Exercises the packaged video module through the public browser component. / 공개 브라우저 컴포넌트에서 배포용 영상 모듈을 검증한다. */
 public final class WebmSwingTest {
 
     /** Creates the suite. / 시험 모음을 만든다. */
     public WebmSwingTest() {
+    }
+
+    /** Exercises named codecs, the response handoff and the unsupported video fallback.
+     * 선언한 코덱, 원 응답 인계와 미지원 비디오 표시를 검증한다.
+     * @throws Exception on server or Swing failure / 서버 또는 Swing 오류 시 */
+    public void testStandaloneVideoUsesItsOriginalResponse() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            final byte[] webm = videoFixture("/media/av1-hidden.webm");
+            final AtomicInteger reads = new AtomicInteger();
+            server.route("/once.webm", new TestHttpServer.Handler() {
+                /** Serves a typed recording once without storing it in the HTTP cache. / 타입이 있는 영상을 HTTP 캐시 없이 한 번 내준다.
+                 * @param request received HTTP request / 수신 HTTP 요청
+                 * @return video response, or error on a repeated fetch / 영상 응답. 다시 가져오면 오류 */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                    return reads.incrementAndGet() == 1
+                            ? new TestHttpServer.Response(200).bytes("video/webm; codecs=\"av01.0.01M.08\"", webm)
+                                    .header("Cache-Control", "no-store")
+                            : new TestHttpServer.Response(410).text("text/plain", "media already transferred");
+                }
+            });
+            server.routeFixed("/disabled.webm", new TestHttpServer.Response(200).bytes("video/webm", webm));
+            server.routeFixed("/unknown.webm", new TestHttpServer.Response(200).bytes("video/webm; codecs=unknown", webm));
+            server.routeFixed("/broken.webm", new TestHttpServer.Response(200).bytes("video/webm", new byte[] {1, 2, 3, 4}));
+            server.routeFixed("/frame", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}iframe{border:0}</style>"
+                    + "<iframe id=f src='/once.webm'></iframe><script>var f=document.getElementById('f'),t=setInterval(function(){"
+                    + "var d=f.contentDocument,v=d&&d.querySelector('video');if(v&&v.readyState>1){"
+                    + "document.title=v.videoWidth+'x'+v.videoHeight;clearInterval(t);}"
+                    + "else if(v&&v.error){document.title='Video error '+v.error.code;clearInterval(t);}},30)</script>"));
+            server.start();
+            panel.setPage(server.url("/disabled.webm"));
+            awaitAddress(panel, server.url("/disabled.webm"));
+            awaitPlaceholder(panel, "disabled video has a visible placeholder");
+            panel.setVideoModuleEnabled(true);
+            panel.setPage(server.url("/frame"));
+            title(panel, "64x48");
+            Check.equal(1, reads.get(), "the decoder uses the original navigation response");
+            // 코덱 명시가 미지원이거나 헤더가 손상이면 모듈이 꺼진 때와 같은 대체 화면을 보인다.
+            for (String path : new String[] {"/unknown.webm", "/broken.webm"}) {
+                panel.setPage(server.url(path));
+                awaitAddress(panel, server.url(path));
+                awaitPlaceholder(panel, "unsupported response stays in the media document: " + path);
+            }
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Waits until the requested media address commits. / 요청한 미디어 주소가 확정될 때까지 기다린다.
+     * @param panel test browser / 시험 브라우저
+     * @param expected expected committed address / 기대 확정 주소
+     * @throws InterruptedException if the wait is interrupted / 기다리는 중 인터럽트 시 */
+    private static void awaitAddress(SwingWebPanel panel, String expected) throws InterruptedException {
+        long end = System.currentTimeMillis() + 8000;
+        // 탐색이 확정될 때까지 이전 페이지의 렌더링을 검사하지 않는다.
+        while (!expected.equals(panel.getPage()) && System.currentTimeMillis() < end) {
+            Thread.sleep(20);
+        }
+        Check.equal(expected, panel.getPage(), "video navigation committed");
+    }
+
+    /** Reads the existing AV1 test recording. / 기존 AV1 시험 영상을 읽는다.
+     * @param path class path of the fixture / 시험 자료의 클래스패스
+     * @return encoded test clip / 인코딩된 시험 영상
+     * @throws java.io.IOException if the fixture could not be read / 시험 자료를 읽지 못한 경우 */
+    private byte[] videoFixture(String path) throws java.io.IOException {
+        InputStream input = getClass().getResourceAsStream(path);
+        Check.notNull(input, "video fixture is present");
+        try {
+            ByteArrayOutputStream result = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int count;
+            // 시험 영상을 응답 본문에 옮긴다.
+            while ((count = input.read(buffer)) >= 0) {
+                result.write(buffer, 0, count);
+            }
+            return result.toByteArray();
+        } finally {
+            input.close();
+        }
+    }
+
+    /** Waits for the renderer's placeholder border and fill. / 렌더러가 그리는 대체 표시의 경계선과 배경을 기다린다.
+     * @param panel test component / 시험 컴포넌트
+     * @param message assertion context / 검증 문구
+     * @throws Exception if the EDT fails / EDT가 실패하면 */
+    private static void awaitPlaceholder(SwingWebPanel panel, String message) throws Exception {
+        long end = System.currentTimeMillis() + 5000;
+        int border;
+        int fill;
+        // 준비 전의 흰색·검은색 화면을 제외하고 실제 대체 표시의 회색 배경과 경계선을 확인한다.
+        do {
+            BufferedImage image = paint(panel);
+            int[] pixels = image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+            border = 0;
+            fill = 0;
+            // 뷰포트와 가로세로 비율에 따라 대체 표시의 높이가 달라지므로 전체 영역에서 두 색을 찾는다.
+            for (int pixel : pixels) {
+                if ((pixel & 0xffffff) == 0xa0a0a0) {
+                    border++;
+                } else if ((pixel & 0xffffff) == 0xf4f4f4) {
+                    fill++;
+                }
+            }
+            if (border >= 30 && fill >= 100) {
+                return;
+            }
+            Thread.sleep(20);
+        } while (System.currentTimeMillis() < end);
+        Check.isTrue(border >= 30 && fill >= 100, message + " (border " + border + ", fill " + fill + ")");
     }
 
     /** Tests media capability, seek events, intrinsic sizes and the Swing frame.
