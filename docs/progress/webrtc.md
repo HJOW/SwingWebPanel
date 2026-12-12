@@ -262,3 +262,5 @@ Chromium 159.0.0.0의 캔버스에서 VP8 전용 영상 제안을 보내고 Java
 `SctpInit`은 INIT/INIT ACK의 고정 필드와 순서가 있는 TLV를 다룬다. 두 방식으로 표시된 끝 매개변수 패딩을 읽고 쿠키 TLV의 내용만 COOKIE ECHO로 보낸다. 유일한 상태 쿠키와 빈 COOKIE ACK, 잘린 TLV 및 범위 오류를 포함한 Java 6 시험 7건이 통과했다. 쿠키 발급·만료와 확인 응답 재전송은 SCTP 연결 상태에서 처리한다. [RFC 9260 §3.2.1, §3.3.2–3 및 §3.3.11–12](https://www.rfc-editor.org/rfc/rfc9260#section-3.2.1)
 
 `SctpData`와 `SctpSack`은 음수로 표현될 수 있는 전송 비트를 부호 없는 TSN·스트림·식별자로 읽는다. DATA 조각의 시작·끝과 순서 옵션, SACK의 0 수신 윈도, 순번 랩을 넘는 간격과 중복 TSN의 전송 바이트를 확인했다. 빈 DATA, 길이·개수 불일치와 역전된 구간을 포함한 Java 6 집중 시험 10건이 통과했다. [RFC 9260 §3.3.1 및 §3.3.4](https://www.rfc-editor.org/rfc/rfc9260#section-3.3.1)
+
+`SctpStateCookie`는 경로별 HMAC-SHA256 키로 양쪽 포트와 태그·초기 순번·협상값을 인증한다. 검증한 상태만 복원하고 새 연결의 만료 응답에 필요한 초과 시간을 반환한다. Java 6u45에서 쿠키 각 바이트의 변조, 다른 경로 키·포트·태그와 60초 만료 경계를 포함한 SCTP 12건이 통과했다. [RFC 9260 §5.1.3–5.1.5](https://www.rfc-editor.org/rfc/rfc9260#section-5.1.3), [SCTP over DTLS RFC 8261](https://www.rfc-editor.org/rfc/rfc8261)(2017-11, 2026-12-12 `tools/webfetch` 조회)
