@@ -1,9 +1,12 @@
 package org.duckdns.hjow.swingwebpanel.js.script;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Properties;
 import javax.script.ScriptEngine;
 import javax.script.ScriptEngineFactory;
 
@@ -51,11 +54,11 @@ public final class JsScriptEngineFactory implements ScriptEngineFactory {
     public static final String ENGINE_NAME = "SwingWebPanel JavaScript Engine";
 
     /**
-     * The version of the engine.
+     * The version of the engine supplied by Maven. Builds without version metadata use the original default, {@code 0.1.0}.
      * <p>
-     * 엔진의 버전.
+     * Maven이 제공한 엔진 버전. 버전 정보 없이 빌드했으면 기존 기본값인 {@code 0.1.0}을 사용한다.
      */
-    public static final String ENGINE_VERSION = "0.1.0";
+    public static final String ENGINE_VERSION = loadEngineVersion();
 
     /**
      * The unique short name of the engine, the first of its names.
@@ -131,6 +134,37 @@ public final class JsScriptEngineFactory implements ScriptEngineFactory {
      */
     public String getEngineVersion() {
         return ENGINE_VERSION;
+    }
+
+    /**
+     * Reads the version resource filtered by Maven even when the engine is bundled in another JAR.
+     * <p>
+     * 엔진이 다른 JAR에 포함되어 실행될 때도 Maven이 작성한 버전 리소스를 읽는다.
+     *
+     * @return the engine version or the original default / 엔진 버전 또는 기존 기본값
+     */
+    private static String loadEngineVersion() {
+        String fallback = "0.1.0";
+        InputStream stream = JsScriptEngineFactory.class.getResourceAsStream("version.properties");
+        // Maven 없이 컴파일한 환경에서도 팩터리가 동작하도록 기존 값을 사용한다.
+        if (stream == null) {
+            return fallback;
+        }
+        try {
+            Properties metadata = new Properties();
+            try {
+                metadata.load(stream);
+            } finally {
+                stream.close();
+            }
+            String version = metadata.getProperty("version", "").trim();
+            // 필터링되지 않은 템플릿과 유효하지 않은 버전 정보는 사용하지 않는다.
+            return version.matches("[0-9]+\\.[0-9]+(?:[.+-].*)?") ? version : fallback;
+        } catch (IOException ex) {
+            return fallback;
+        } catch (IllegalArgumentException ex) {
+            return fallback;
+        }
     }
 
     /**

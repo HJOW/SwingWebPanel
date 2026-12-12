@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>org.duckdns.hjow</groupId>
   <artifactId>swingwebpanel-parent</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <packaging>pom</packaging>
   <name>SwingWebPanel Parent</name>
   <description>Pure java, Swing Web-Browser Component</description>
@@ -92,6 +92,8 @@
           <artifactId>maven-jar-plugin</artifactId>
           <version>3.4.2</version>
           <configuration>
+            <!-- POM 버전만 바뀌어도 고정 이름의 JAR에 새 매니페스트를 기록한다. -->
+            <forceCreation>true</forceCreation>
             <archive>
               <addMavenDescriptor>false</addMavenDescriptor>
               <manifest>

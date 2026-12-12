@@ -31,7 +31,7 @@ public class JavaBrowser extends JFrame {
 }
 ```
 
-For the Swing component, add this Maven dependency. The coordinates match this checkout.
+For the Swing component, add the Maven dependency below. For a local build of this checkout, use the version declared in `pom.xml`.
 
 ```xml
 <dependency>
@@ -130,7 +130,7 @@ Call `panel.dispose()` when closing the window. Property notifications, includin
 | `setContent(String, String)`, `getContent()` | Display HTML, plain text, Markdown or XHTML. `getContent()` returns the source after DOM edits or Markdown conversion. The URL for supplied content is `about:text`. |
 | `back()`, `back(int)`, `forward()`, `forward(int)`, `getHistories()` | Move by the exact number of history entries when possible. The history getter returns a `Vector<String>` copy of the URLs. |
 | `refresh()`, `refresh(boolean)` | Reload the page. Pass `true` to bypass the main document and subresource caches for that load. |
-| `setUserAgent(String)`, `getUserAgent()` | Set or read the User-Agent. The default uses the Maven major and minor version, e.g. `swingwebpanel/0.2` for version `0.2.0`. |
+| `setUserAgent(String)`, `getUserAgent()` | Set or read the User-Agent. The default uses the Maven major and minor version, e.g. `swingwebpanel/0.3` for version `0.3.0`. |
 | `addHeaders(Map<String,String>)`, `getHeaders()` | Merge headers by case-insensitive name. Set User-Agent through its own method. |
 | `getCookies()` | Return unexpired cookies from the component's cookie jar as one string of name-value pairs. |
 | `new SwingWebPanel(CookieJar)`, `getCookieJar()`, `clearCookies()` | Let several components share cookies: create one `CookieJar` and pass it to each constructor, so that a login in one component holds in the others (the tabs of a browser). A shared jar survives the disposal of a component. `clearCookies()` and `CookieJar.clear()` remove the cookies (`clean()` keeps them). |

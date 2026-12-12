@@ -137,6 +137,9 @@ public class EngineJarTest {
         ScriptEngine found = manager.getEngineByName("swingwebpanel-js");
         Check.notNull(found, "the engine is found through the registration inside the jar");
         Check.same(loader, found.getClass().getClassLoader(), "and it is the engine of the isolated jar");
+        String manifestVersion = found.getFactory().getClass().getPackage().getImplementationVersion();
+        Check.notNull(manifestVersion, "the engine JAR declares a build version");
+        Check.equal(manifestVersion, found.getFactory().getEngineVersion(), "the engine reports its Maven version");
         Check.equal(Double.valueOf(3), found.eval("1 + 2"), "it evaluates");
     }
 }

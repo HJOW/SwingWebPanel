@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== Maven 0.3.0 버전 변경 (2026-12-12) ===
+현재 작업 번호: Maven 0.3.0 버전 갱신 완료.
+완료한 내용: 루트 및 하위 모듈 6개의 Maven 버전을 0.3.0으로 맞췄다. 기본 User-Agent는 swingwebpanel/0.3이며, JSR 223 엔진 버전은 엔진의 Maven 리소스에서 가져온다. 증분 빌드에서도 JAR를 다시 만들어 갱신된 매니페스트를 기록한다.
+변경 파일: POM 7개, 엔진 버전 리소스, JsScriptEngineFactory, EngineJarTest, 두 README의 본문, API 계약과 구조 문서 및 이 문서.
+검증 결과: mvn -B -o verify -Dtest.filter=Jar로 전체 모듈 빌드, JDK/JRE 6u45의 JAR 회귀 11건 및 데스크톱 실행 JAR smoke 성공. JAR 8개의 Implementation-Version, 컴포넌트 User-Agent, JSR 223 엔진 버전, 데스크톱 정보 대화 상자 값을 확인했다. HTTP·navigator·공개 API 회귀 3건 및 Java 소스 규칙 검사 통과.
+미해결 사항: 두 README의 Maven XML 예제는 0.2.0을 유지했다. Maven Central 배포 완료 후 갱신한다.
+다음 작업 번호: 기존 개발 계획 재개 시 P35-28-b.
+
 === P35-27-d 모듈 요청 전체 검증 및 작업 중지 지점 (2026-12-12) ===
 현재 작업 번호: P35-27 전체 및 P35-28-a 완료. 사용자 요청에 따른 목표 일시 중지 지점.
 완료한 내용: P35-27 구현을 포함한 고정 커밋 2006f296에서 전체 Maven 검증을 끝냈다. P35-28-a는 별도 커밋 969c90ae에 워커 집중 및 회귀 검증과 함께 기록했다.
@@ -4275,6 +4283,12 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · Maven 0.3.0 버전 변경
+
+- 부모 POM과 하위 모듈에 `0.3.0`을 적용했다. 증분 빌드에서 TLS 모듈 JAR가 이전 `Implementation-Version`을 보존한 것을 확인해 공통 JAR 플러그인이 매번 매니페스트를 쓰도록 설정했다.
+- `mvn -B -o verify -Dtest.filter=Jar`로 증분 빌드를 다시 실행했다. JAR 시험 11건, 사용자 에이전트 관련 시험 3건, 데스크톱 실행 JAR의 smoke 실행이 JDK/JRE 6u45에서 통과했다. 생성된 JAR 8개의 매니페스트와 데스크톱 실행 JAR의 `getUserAgent()`, JSR 223 엔진 버전, 정보 대화 상자를 확인했다.
+- API 계약과 사용자 문서의 기본 User-Agent 예시를 `swingwebpanel/0.3`으로 맞췄다. 두 README의 Maven XML 예제가 변경 전과 동일한 것을 확인했다.
 
 ### 2026-12-12 · P35-27-d 전체 JRE 6 검증 완료 및 작업 중지 지점
 
