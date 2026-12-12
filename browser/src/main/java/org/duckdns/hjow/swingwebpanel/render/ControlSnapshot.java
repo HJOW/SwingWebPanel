@@ -162,6 +162,9 @@ public final class ControlSnapshot {
     /** Content box height. content box 높이. */
     final double h;
 
+    /** Width of the suggestion arrow at the right edge, or zero. 오른쪽 제안 화살표 너비. 없으면 0. */
+    final double suggestionWidth;
+
     /** Border box left. border box 왼쪽. */
     final double borderX;
 
@@ -289,6 +292,7 @@ public final class ControlSnapshot {
      * @param b the filled builder / 채워진 빌더
      */
     ControlSnapshot(Builder b) {
+        suggestionWidth = b.suggestionWidth;
         element = b.element;
         kind = b.kind;
         x = b.x;
@@ -336,6 +340,9 @@ public final class ControlSnapshot {
         Kind kind;
         /** Content box: left, top, width and height. content box 의 왼쪽, 위쪽, 너비, 높이. */
         double x, y, w, h;
+
+        /** Width reserved for the suggestion arrow. 제안 화살표에 할당한 너비. */
+        double suggestionWidth;
         /** Border box: left, top, width and height. border box 의 왼쪽, 위쪽, 너비, 높이. */
         double borderX, borderY, borderW, borderH;
         /** The font. 글꼴. */
@@ -431,6 +438,20 @@ public final class ControlSnapshot {
      */
     public double getWidth() {
         return w;
+    }
+
+    /** Returns the content width to the left of the suggestion arrow. / 제안 화살표 왼쪽에 남은 내용 너비를 반환한다.
+     * @return the editable or adjustable width / 편집하거나 조절할 수 있는 너비 */
+    public double getMainWidth() {
+        return w - suggestionWidth;
+    }
+
+    /** Tests the painted suggestion arrow's hit region. / 그려진 제안 화살표를 누르는 영역인지 확인한다.
+     * @param pageX document x / 문서 x 좌표
+     * @param pageY document y / 문서 y 좌표
+     * @return whether the point can open suggestions / 지점에서 제안을 열 수 있으면 true */
+    public boolean isSuggestionArrow(double pageX, double pageY) {
+        return suggestionWidth > 0 && pageX >= x + getMainWidth() && pageX < x + w && pageY >= y && pageY < y + h;
     }
 
     /**

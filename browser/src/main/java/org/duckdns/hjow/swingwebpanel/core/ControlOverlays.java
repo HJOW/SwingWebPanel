@@ -220,6 +220,8 @@ public final class ControlOverlays {
         c.setLocation(x, y);
         panel.add(c);
         panel.setComponentZOrder(c, 0);
+        // 화면에 붙인 뒤 스크롤 창의 뷰포트와 목록을 배치해야 실제 행을 그릴 수 있다.
+        c.validate();
         panel.repaint(c.getBounds());
         p.getList().requestFocusInWindow();
     }

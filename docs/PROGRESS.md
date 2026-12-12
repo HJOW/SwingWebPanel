@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P39-02-b 수치·날짜·색과 마우스 제안 (2026-12-12) ===
+현재 작업 번호: P39-02-b 완료.
+완료한 내용: 숫자·날짜·월·주·시간·datetime-local·범위·색의 제안 값 검증과 정리, Alt+ArrowDown, 클릭할 수 있는 화살표를 연결했다. 슬라이더의 이동과 기존 색 선택 단추를 유지했다. 실제 창에서 드롭다운을 붙인 뒤 뷰포트를 배치해 표시할 행을 그린다.
+변경 파일: HtmlInputElement, PageFormHost, ControlEditor, ControlOverlays, ControlPainter, ControlSnapshot, FormPickerIntegrationTest, AGENTS.md 및 이 문서.
+검증 결과: Java 6u45에서 FormPickerIntegrationTest, FormControlIntegrationTest, FormImeEventsTest, ControlPaintTest, ControlLayoutTest 총 58건 통과. 실제 Swing 창에서 화살표 단추·마우스 선택, Esc, 색·수치 선택, GET 전송도 확인했다.
+미해결 사항: P39-02-c의 데스크톱 및 전체 회귀 확인.
+다음 작업 번호: P39-02-c.
+
 === P38-05 전체 Java 6 검증 (2026-12-12) ===
 현재 작업 번호: P38 완료.
 완료한 내용: Swing 컴포넌트와 데스크톱의 실제 업로드 검증과 별도로, P38 제품 코드 전체를 JRE 6u45로 검증했다.

@@ -313,7 +313,7 @@ final class ControlEditor {
     void place(ControlSnapshot c, double zoom) {
         int x = (int) Math.round(c.getX() * zoom);
         int y = (int) Math.round(c.getY() * zoom);
-        int w = Math.max(1, (int) Math.round(c.getWidth() * zoom));
+        int w = Math.max(1, (int) Math.round(c.getMainWidth() * zoom));
         int h = Math.max(1, (int) Math.round(c.getHeight() * zoom));
         if (!root.getBounds().equals(new java.awt.Rectangle(x, y, w, h))) {
             root.setBounds(x, y, w, h);

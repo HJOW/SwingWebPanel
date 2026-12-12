@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
@@ -35,6 +36,18 @@ public class FormPickerIntegrationTest {
             + "<option id=first value=one label=First><option value=two>two</option></datalist>"
             + "<input id=mail type=email multiple list=addresses value='a@example.com,part'>"
             + "<datalist id=addresses><option value='broken address'><option value=b@example.com><option value=c@example.com></datalist>";
+
+    /** Typed candidates and values that cannot be used in the current input. 타입별 후보와 현재 입력에 쓸 수 없는 값. */
+    private static final String TYPED_SUGGESTIONS = "<!doctype html><style>input{display:block}</style>"
+            + "<input id=num type=number list=nums><datalist id=nums><option value=oops><option value=2.75></datalist>"
+            + "<input id=day type=date list=days><datalist id=days><option value=2026-02-29><option value=2028-02-29></datalist>"
+            + "<input id=month type=month list=months><datalist id=months><option value=2026-13><option value=2026-12></datalist>"
+            + "<input id=week type=week list=weeks><datalist id=weeks><option value=2026-W00><option value=2026-W50></datalist>"
+            + "<input id=time type=time list=times><datalist id=times><option value=24:01><option value=16:15></datalist>"
+            + "<input id=local type=datetime-local list=locals><datalist id=locals><option value=2026-12-12><option value='2026-12-12 16:15'></datalist>"
+            + "<input id=range type=range min=0 max=10 step=2 value=6 list=ranges>"
+            + "<datalist id=ranges><option value=100><option value=5><option value=4></datalist>"
+            + "<input id=color type=color list=colors><datalist id=colors><option value='#aff'><option value='#AA00FF'></datalist>";
 
     /** A page with controls that are chosen in. 고르는 컨트롤이 있는 페이지. */
     private static final String PAGE = "<!doctype html><style>html,body{margin:0} select,input{font:12px monospace;margin:0;display:block}"
@@ -261,6 +274,54 @@ public class FormPickerIntegrationTest {
         Check.equal(0, f.count("change:text"), "no change after cancellation");
     }
 
+    /** Verifies typed values and alternate keyboard access to the choices. / 타입별 값과 키보드 조합으로 선택하는 동작을 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testTypedSuggestions() throws Exception {
+        Fixture f = new Fixture();
+        f.open(TYPED_SUGGESTIONS);
+        String[] ids = { "num", "day", "month", "week", "time", "local" };
+        String[] values = { "2.75", "2028-02-29", "2026-12", "2026-W50", "16:15", "2026-12-12T16:15" };
+        // 각 타입에서 키보드로 목록을 열고 올바른 값만 남는지, 선택한 값과 이벤트가 반영되는지 확인한다.
+        for (int i = 0; i < ids.length; i++) {
+            String id = ids[i];
+            f.focus(id);
+            key(f, "ArrowDown", InputEvent.ALT_DOWN_MASK);
+            Check.notNull(f.overlays.getPicker(), id + " offers a list");
+            Check.equal(1, f.overlays.getPicker().getModel().getSize(), id + " ignores invalid candidates");
+            dismiss(f, KeyEvent.VK_ENTER, 0);
+            Check.equal(values[i], ((HtmlInputElement) f.el(id)).getValue(), id + " stores the selected value");
+            Check.equal(1, f.count("input:" + id), id + " fires input");
+            Check.equal(1, f.count("change:" + id), id + " fires change");
+        }
+    }
+
+    /** Verifies arrow hit testing, slider keys and the regular color area alongside suggestions.
+     * 제안 목록과 함께 화살표의 클릭 영역, 슬라이더 키와 일반 색 선택 영역을 확인한다.
+     * @throws Exception on failure / 실패하면 */
+    public void testRangeAndColorSuggestionArrows() throws Exception {
+        Fixture f = new Fixture();
+        f.open(TYPED_SUGGESTIONS);
+        f.focus("range");
+        key(f, "ArrowDown");
+        Check.equal("4", ((HtmlInputElement) f.el("range")).getValue(), "plain Down keeps slider movement");
+        key(f, "ArrowUp");
+        ControlSnapshot range = f.view.getRenderedPage().getControl(f.el("range"));
+        click(f, "range", range.getX() + range.getWidth() - 4, range.getY() + range.getHeight() / 2, false, false);
+        Check.equal("6", ((HtmlInputElement) f.el("range")).getValue(), "opening the list does not move the slider");
+        Check.equal(1, f.overlays.getPicker().getModel().getSize(), "range excludes out of bounds and off-step suggestions");
+        dismiss(f, KeyEvent.VK_ENTER, 0);
+        Check.equal("4", ((HtmlInputElement) f.el("range")).getValue(), "range stores the suggested positioned value");
+
+        ControlSnapshot color = f.view.getRenderedPage().getControl(f.el("color"));
+        f.pickedColor = Integer.valueOf(0x553311);
+        click(f, "color", color.getX() + 1, color.getY() + color.getHeight() / 2, false, false);
+        Check.equal("#553311", ((HtmlInputElement) f.el("color")).getValue(), "the swatch still opens the existing color chooser");
+        click(f, "color", color.getX() + color.getWidth() - 4, color.getY() + color.getHeight() / 2, false, false);
+        Check.equal(1, f.overlays.getPicker().getModel().getSize(), "only the full color value is available");
+        dismiss(f, KeyEvent.VK_ENTER, 0);
+        Check.equal("#aa00ff", ((HtmlInputElement) f.el("color")).getValue(), "color suggestions are normalized");
+    }
+
     /** Sends a key to a picker that cannot gain native focus in headless tests. / 헤드리스 시험에서 포커스를 받을 수 없는 목록에 키를 보낸다.
      * @param f the fixture / 고정 설정
      * @param code the key code / 키 코드
@@ -297,6 +358,15 @@ public class FormPickerIntegrationTest {
      * @throws Exception on failure / 실패하면
      */
     private static void key(final Fixture f, String key) throws Exception {
+        key(f, key, 0);
+    }
+
+    /** Sends a key with AWT modifiers to the page keyboard. / AWT 수정 키와 함께 페이지 키보드에 키를 보낸다.
+     * @param f the fixture / 고정 설정
+     * @param key the key value / 키 값
+     * @param modifiers AWT extended modifiers / AWT 확장 수정 키
+     * @throws Exception on failure / 실패하면 */
+    private static void key(final Fixture f, String key, final int modifiers) throws Exception {
         final int vk;
         char ch = KeyEvent.CHAR_UNDEFINED;
         if ("ArrowDown".equals(key)) {
@@ -322,8 +392,8 @@ public class FormPickerIntegrationTest {
         SwingUtilities.invokeAndWait(new Runnable() {
             public void run() {
                 // AWT 는 포커스가 없는 컴포넌트의 키 이벤트를 돌려보내므로 페이지 키보드를 직접 부른다.
-                f.keyboard.keyPressed(new KeyEvent(f.component, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, vk, typed));
-                f.keyboard.keyReleased(new KeyEvent(f.component, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), 0, vk, typed));
+                f.keyboard.keyPressed(new KeyEvent(f.component, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), modifiers, vk, typed));
+                f.keyboard.keyReleased(new KeyEvent(f.component, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), modifiers, vk, typed));
             }
         });
         TestSupport.settle(f.session);

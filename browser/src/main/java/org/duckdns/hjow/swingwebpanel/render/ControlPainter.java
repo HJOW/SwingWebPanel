@@ -213,8 +213,12 @@ final class ControlPainter {
         b.readOnly = ControlDisplay.isReadOnly(e);
         b.focused = e.getOwnerDocument() != null && FocusManager.getFocused(e.getOwnerDocument()) == e;
         if (e instanceof HtmlInputElement) {
-            b.checked = ((HtmlInputElement) e).isChecked();
-            b.indeterminate = ((HtmlInputElement) e).isIndeterminate();
+            HtmlInputElement input = (HtmlInputElement) e;
+            b.checked = input.isChecked();
+            b.indeterminate = input.isIndeterminate();
+            if (!b.disabled && !b.readOnly && b.w >= 12 && b.h >= 7 && input.hasSuggestions()) {
+                b.suggestionWidth = Math.min(ARROW, b.w / 2);
+            }
         }
         fill(b, e, kind, k);
         if (k == ControlSnapshot.Kind.FILE && c.getFileButtonStyle() != null) {
@@ -657,6 +661,11 @@ final class ControlPainter {
             default:
                 break;
             }
+            if (s.suggestionWidth > 0) {
+                g.setClip(clip);
+                g.clip(new Rectangle2D.Double(s.x + s.getMainWidth(), s.y, s.suggestionWidth, s.h));
+                downArrow(g, s, s.x + s.w - s.suggestionWidth / 2);
+            }
         } finally {
             g.setClip(clip);
             g.setStroke(stroke);
@@ -742,7 +751,8 @@ final class ControlPainter {
      * @param s the snapshot / 스냅샷
      */
     private static void textField(Graphics2D g, ControlSnapshot s) {
-        g.clip(new Rectangle2D.Double(s.x, s.y, s.w, s.h));
+        double mainWidth = s.getMainWidth();
+        g.clip(new Rectangle2D.Double(s.x, s.y, mainWidth, s.h));
         boolean empty = s.text.length() == 0;
         String shown = empty ? s.placeholder : s.text;
         if (shown.length() == 0) {
@@ -750,7 +760,7 @@ final class ControlPainter {
         }
         g.setColor(empty ? new Color(s.placeholderColor, true) : new Color(s.color, true));
         double tw = TextRenderer.advance(s.font, shown);
-        TextRenderer.draw(g, shown, s.font, alignedX(s.textAlign, s.x, s.w, tw), centeredBaseline(s.font, s.y, s.h), 0, 0, 0);
+        TextRenderer.draw(g, shown, s.font, alignedX(s.textAlign, s.x, mainWidth, tw), centeredBaseline(s.font, s.y, s.h), 0, 0, 0);
     }
 
     /**
@@ -862,7 +872,14 @@ final class ControlPainter {
         g.clip(new Rectangle2D.Double(s.x, s.y, s.w, s.h));
         g.setColor(new Color(s.color, true));
         TextRenderer.draw(g, s.text, s.font, s.x + SELECT_PAD, centeredBaseline(s.font, s.y, s.h), 0, 0, 0);
-        double cx = s.x + s.w - ARROW / 2;
+        downArrow(g, s, s.x + s.w - ARROW / 2);
+    }
+
+    /** Paints the shared down arrow at the given horizontal center. / 주어진 가로 중심에 공통 아래쪽 화살표를 그린다.
+     * @param g the graphics / 그래픽스
+     * @param s the control / 컨트롤
+     * @param cx the horizontal center / 가로 중심 */
+    private static void downArrow(Graphics2D g, ControlSnapshot s, double cx) {
         double cy = s.y + s.h / 2;
         g.setColor(s.disabled ? palette(s).edgeOff : palette(s).arrow);
         GeneralPath arrow = new GeneralPath();
@@ -1031,10 +1048,11 @@ final class ControlPainter {
      * @param s the snapshot / 스냅샷
      */
     private static void range(Graphics2D g, ControlSnapshot s) {
-        double thumb = Math.min(s.h, 15);
+        double width = s.getMainWidth();
+        double thumb = Math.min(width, Math.min(s.h, 15));
         double trackY = s.y + s.h / 2 - 2;
         double left = s.x + thumb / 2;
-        double span = Math.max(0, s.w - thumb);
+        double span = Math.max(0, width - thumb);
         double at = left + span * s.ratio;
         Color accent = s.disabled ? palette(s).accentOff : accentOf(s);
         g.setColor(palette(s).rangeTrack);
@@ -1053,7 +1071,7 @@ final class ControlPainter {
      * @param s the snapshot / 스냅샷
      */
     private static void swatch(Graphics2D g, ControlSnapshot s) {
-        Rectangle2D.Double r = new Rectangle2D.Double(s.x + 0.5, s.y + 0.5, s.w - 1, s.h - 1);
+        Rectangle2D.Double r = new Rectangle2D.Double(s.x + 0.5, s.y + 0.5, s.getMainWidth() - 1, s.h - 1);
         g.setColor(new Color(s.swatch, true));
         g.fill(r);
         g.setColor(palette(s).swatchEdge);

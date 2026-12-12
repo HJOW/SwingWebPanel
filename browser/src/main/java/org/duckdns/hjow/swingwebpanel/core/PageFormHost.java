@@ -690,7 +690,8 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
             return;
         }
         if ("mousedown".equals(type)) {
-            if (target instanceof HtmlInputElement && "range".equals(((HtmlInputElement) target).getType()) && !ControlDisplay.isDisabled(target)) {
+            if (target instanceof HtmlInputElement && "range".equals(((HtmlInputElement) target).getType()) && !ControlDisplay.isDisabled(target)
+                    && !isSuggestionArrow(target, event)) {
                 dragging = (HtmlInputElement) target;
                 slideFromMouse(dragging, event.getPageX());
             }
@@ -706,9 +707,28 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
             } else {
                 openDropdown(select);
             }
-        } else if (target instanceof HtmlInputElement && "color".equals(((HtmlInputElement) target).getType()) && !ControlDisplay.isDisabled(target)) {
-            chooseColor((HtmlInputElement) target);
+        } else if (target instanceof HtmlInputElement && !ControlDisplay.isDisabled(target)) {
+            HtmlInputElement input = (HtmlInputElement) target;
+            if (isSuggestionArrow(input, event)) {
+                if (pickerOwner == input) {
+                    closePicker();
+                } else {
+                    openSuggestions(input);
+                }
+            } else if ("color".equals(input.getType())) {
+                chooseColor(input);
+            }
         }
+    }
+
+    /** Detects a pointer in the drawn input's suggestion arrow. / 그려진 입력의 제안 화살표 안에 포인터가 있는지 확인한다.
+     * @param input the control / 컨트롤
+     * @param event the pointer event / 포인터 이벤트
+     * @return true for the arrow region / 화살표 영역이면 true */
+    private boolean isSuggestionArrow(Element input, MouseEvent event) {
+        RenderedPage page = view.getRenderedPage();
+        ControlSnapshot control = page == null ? null : page.getControl(input);
+        return control != null && control.isSuggestionArrow(event.getPageX(), event.getPageY());
     }
 
     /**
@@ -725,8 +745,9 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         if (c == null || c.getWidth() <= 0) {
             return;
         }
-        double thumb = Math.min(c.getHeight(), 15);
-        double ratio = (pageX - (c.getX() + thumb / 2)) / Math.max(1, c.getWidth() - thumb);
+        double width = c.getMainWidth();
+        double thumb = Math.min(width, Math.min(c.getHeight(), 15));
+        double ratio = (pageX - (c.getX() + thumb / 2)) / Math.max(1, width - thumb);
         ControlActions.slideTo(range, ratio);
     }
 
@@ -818,7 +839,8 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         HtmlDataListElement source = (HtmlDataListElement) input.getList();
         RenderedPage page = view.getRenderedPage();
         ControlSnapshot control = page == null ? null : page.getControl(input);
-        if (closed || overlays == null || source == null || control == null || ControlDisplay.isReadOnly(input)) {
+        if (closed || overlays == null || source == null || control == null || !input.isConnected()
+                || ControlDisplay.isReadOnly(input) || ControlDisplay.isDisabled(input)) {
             return false;
         }
         if (pickerOwner == input) {
@@ -835,7 +857,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
                 continue;
             }
             HtmlOptionElement option = (HtmlOptionElement) element;
-            String value = input.textSuggestionValue(option.getValue());
+            String value = input.suggestionValue(option.getValue());
             if (!option.isDisabled() && value.length() != 0) {
                 String label = option.getLabel();
                 options.add(option);
@@ -860,17 +882,19 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
      * @param suggestion the selected value / 선택한 값 */
     private void applySuggestion(HtmlInputElement input, String suggestion) {
         String current = input.getValue();
-        String inputType = "insertReplacementText";
+        boolean text = isTextControl(input);
+        String inputType = text ? "insertReplacementText" : null;
+        String data = text ? suggestion : null;
         HtmlDataListElement source = (HtmlDataListElement) input.getList();
-        if (current.equals(input.valueWithTextSuggestion(suggestion)) || !input.fireBeforeInputEvent(inputType, suggestion) || closed
+        if (current.equals(input.valueWithSuggestion(suggestion)) || (text && !input.fireBeforeInputEvent(inputType, data)) || closed
                 || !input.isConnected() || ControlDisplay.isReadOnly(input) || ControlDisplay.isDisabled(input) || input.getList() != source
-                || !suggestion.equals(input.textSuggestionValue(suggestion))) {
+                || !suggestion.equals(input.suggestionValue(suggestion))) {
             return;
         }
         current = input.getValue();
         userDepth++;
         try {
-            input.setValueFromUser(input.valueWithTextSuggestion(suggestion));
+            input.setValueFromUser(input.valueWithSuggestion(suggestion));
         } finally {
             userDepth--;
         }
@@ -885,7 +909,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
             editedSinceFocus = false;
             syncEditor(input, committed);
         }
-        input.fireInputEvent(inputType, suggestion);
+        input.fireInputEvent(inputType, data);
         input.fireChangeEvent();
     }
 
@@ -958,12 +982,15 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
             }
         } else if (target instanceof HtmlInputElement && !ControlDisplay.isDisabled(target)) {
             HtmlInputElement in = (HtmlInputElement) target;
-            if (host != null && !ctrl && "ArrowDown".equals(key) && host.openSuggestions(in)) {
+            String type = in.getType();
+            // 수치 컨트롤은 단독 화살표를 원래 조작에 쓰고 Alt 조합으로 제안을 연다.
+            if (host != null && !ctrl && "ArrowDown".equals(key) && (alt || "text".equals(type) || "search".equals(type)
+                    || "tel".equals(type) || "url".equals(type) || "email".equals(type)) && host.openSuggestions(in)) {
                 return;
             }
-            if ("range".equals(in.getType())) {
+            if ("range".equals(type)) {
                 ControlActions.slide(in, key);
-            } else if ("radio".equals(in.getType())) {
+            } else if ("radio".equals(type)) {
                 if ("ArrowDown".equals(key) || "ArrowRight".equals(key)) {
                     ControlActions.moveRadio(in, 1);
                 } else if ("ArrowUp".equals(key) || "ArrowLeft".equals(key)) {
@@ -1034,7 +1061,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
                     }
                     HtmlOptionElement option = options.get(row);
                     String expected = values.get(row);
-                    if (source.contains(option) && !option.isDisabled() && expected.equals(input.textSuggestionValue(option.getValue()))) {
+                    if (source.contains(option) && !option.isDisabled() && expected.equals(input.suggestionValue(option.getValue()))) {
                         applySuggestion(input, expected);
                     }
                 }

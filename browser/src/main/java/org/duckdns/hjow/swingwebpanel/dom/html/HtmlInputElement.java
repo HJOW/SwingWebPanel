@@ -9,6 +9,7 @@ import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.ElementCollection;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.MouseEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
@@ -1299,15 +1300,24 @@ public final class HtmlInputElement extends HtmlListedElement {
     }
 
     /**
-     * Returns the value of a suggestion for a text input. An email suggestion represents one address.
+     * Returns the usable value of a suggestion for the input's current state. An email suggestion represents one address.
      * <p>
-     * 텍스트 입력용 제안 값을 반환한다. 이메일 제안 하나는 주소 하나를 나타낸다.
+     * 입력의 현재 상태에서 사용할 수 있는 제안 값을 반환한다. 이메일 제안 하나는 주소 하나를 나타낸다.
      *
      * @param text the option value / option 값
      * @return the usable value or an empty string / 사용할 수 있는 값 또는 빈 문자열
      */
-    public String textSuggestionValue(String text) {
-        if (kind > InputKinds.EMAIL) {
+    public String suggestionValue(String text) {
+        if (text.length() == 0 || kind == InputKinds.PASSWORD || kind > InputKinds.COLOR) {
+            return "";
+        }
+        // 슬라이더에서 맞출 수 없는 수치와 색으로 해석할 수 없는 문자열은 후보에 넣지 않는다.
+        if (kind == InputKinds.RANGE) {
+            BigDecimal numeric = NumberSyntax.parse(text);
+            String accepted = numeric == null ? "" : sanitizeRange(text);
+            return numeric != null && numeric.compareTo(NumberSyntax.parse(accepted)) == 0 ? accepted : "";
+        }
+        if (kind == InputKinds.COLOR && !isSimpleColor(text)) {
             return "";
         }
         String candidate = sanitize(text);
@@ -1315,18 +1325,39 @@ public final class HtmlInputElement extends HtmlListedElement {
         if (kind == InputKinds.EMAIL && !isEmailAddress(candidate)) {
             return "";
         }
-        return candidate;
+        return kind == InputKinds.URL && !isAbsoluteUrl(candidate) ? "" : candidate;
+    }
+
+    /** Checks whether the current source supplies a usable suggestion. / 현재 제안 원본에 사용할 수 있는 값이 있는지 확인한다.
+     * @return whether a usable suggestion exists / 사용할 수 있는 제안이 있으면 true */
+    public boolean hasSuggestions() {
+        HtmlDataListElement source = (HtmlDataListElement) getList();
+        if (source == null) {
+            return false;
+        }
+        ElementCollection options = source.getOptions();
+        // 표시할 수 있는 option 하나를 찾으면 즉시 끝낸다.
+        for (int i = 0, length = options.getLength(); i < length; i++) {
+            Element element = options.item(i);
+            if (element instanceof HtmlOptionElement) {
+                HtmlOptionElement option = (HtmlOptionElement) element;
+                if (!option.isDisabled() && suggestionValue(option.getValue()).length() != 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
-     * Combines a text suggestion with the addresses already entered in a multiple email input.
+     * Returns the proposed input value, preserving existing addresses in a multiple email input.
      * <p>
-     * 텍스트 제안을 여러 주소를 받는 입력에 이미 적은 주소와 합친다.
+     * 제안에 따른 입력값을 반환하고 여러 주소를 받는 입력의 기존 주소는 보존한다.
      *
      * @param suggestion the selected suggestion / 선택한 제안
      * @return the new input value / 새 입력 값
      */
-    public String valueWithTextSuggestion(String suggestion) {
+    public String valueWithSuggestion(String suggestion) {
         if (kind != InputKinds.EMAIL || !hasAttribute("multiple")) {
             return suggestion;
         }
