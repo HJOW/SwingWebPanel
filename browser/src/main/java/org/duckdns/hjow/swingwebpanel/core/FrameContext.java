@@ -19,6 +19,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CancelledException;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
@@ -297,7 +298,7 @@ final class FrameContext implements BrowsingContext {
         String url = source.getUrl();
         CancelToken cancel = beginNavigation(url, null, null, true);
         if (kind == KIND_BLANK) {
-            source = source.withCrossOriginPolicy(CrossOriginPolicy.inheritedEmbedder(owner.presentation.embedderPolicy()));
+            source = inheritLocalPolicies(source, owner.presentation.contentSecurityPolicy());
         }
         NavigationRequest request = owner.tree.session.frameRequest(owner.tree.requestId, url, owner.tree.force, cancel, this, null,
                 flags.allowsScripts()).withBlobUrlEntry(document.blob);
@@ -406,11 +407,12 @@ final class FrameContext implements BrowsingContext {
         if (problem != null) {
             commitLater(gen, errorSnapshot(url, problem), request);
         } else if (kind == KIND_SRCDOC) {
-            commitLater(gen, PageSnapshot.loaded(FrameUrls.ABOUT_SRCDOC, srcdoc, "text/html", base, 200)
-                    .withCrossOriginPolicy(CrossOriginPolicy.inheritedEmbedder(owner.presentation.embedderPolicy())), request);
+            commitLater(gen, inheritLocalPolicies(PageSnapshot.loaded(FrameUrls.ABOUT_SRCDOC, srcdoc, "text/html", base, 200),
+                    owner.presentation.contentSecurityPolicy()), request);
         } else if (kind == KIND_BLANK) {
-            commit(gen, PageSnapshot.loaded(FrameUrls.ABOUT_BLANK, "", "text/html", base, 200)
-                    .withCrossOriginPolicy(CrossOriginPolicy.inheritedEmbedder(owner.presentation.embedderPolicy())), request, null);
+            ContentSecurityPolicy csp = requester == null ? owner.presentation.contentSecurityPolicy()
+                    : requester.getDocument().getContentSecurityPolicy();
+            commit(gen, inheritLocalPolicies(PageSnapshot.loaded(FrameUrls.ABOUT_BLANK, "", "text/html", base, 200), csp), request, null);
         } else if (!tree.session.submitRead(new Runnable() {
             /** Reads the document on a loader thread. / 읽기 스레드에서 문서를 읽는다. */
             public void run() {
@@ -419,6 +421,16 @@ final class FrameContext implements BrowsingContext {
         })) {
             cancel.cancel();
         }
+    }
+
+    /** Attaches the inherited policies to a local frame's source before building its document.
+     * 로컬 프레임 문서를 만들기 전에 원문에 상속 정책을 붙인다.
+     * @param source empty or inline source / 빈 원문 또는 인라인 원문
+     * @param csp policy from the container or navigation initiator / 컨테이너 또는 탐색 시작 문서의 정책
+     * @return source carrying the local document policies / 로컬 문서 정책을 보관한 원문 */
+    private PageSnapshot inheritLocalPolicies(PageSnapshot source, ContentSecurityPolicy csp) {
+        return source.withCrossOriginPolicy(CrossOriginPolicy.inheritedEmbedder(owner.presentation.embedderPolicy()))
+                .withContentSecurityPolicy(csp);
     }
 
     /** Starts a generation shared by network navigations and already fetched object documents.

@@ -212,4 +212,34 @@ public final class InlineCspIntegrationTest {
             server.stop();
         }
     }
+
+    /** Verifies inherited policy on srcdoc and a blank child written by its parent.
+     * srcdoc 및 부모가 작성한 빈 하위 문서의 상속 정책을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testLocalFrameDocumentsInheritInlinePolicy() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(360, 180);
+        try {
+            String srcdoc = "&lt;style nonce='Allowed'&gt;body{margin:0}div{height:32px;background:#080}&lt;/style&gt;"
+                    + "&lt;style&gt;div{background:#f00}&lt;/style&gt;&lt;div&gt;&lt;/div&gt;"
+                    + "&lt;script&gt;sessionStorage.srcdocDenied='ran';&lt;/script&gt;"
+                    + "&lt;script nonce='Allowed'&gt;sessionStorage.srcdocAllowed='ran';&lt;/script&gt;";
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><style nonce='Allowed'>body{margin:0}iframe{display:block;border:0}</style>"
+                    + "<iframe srcdoc=\"" + srcdoc + "\" width='65' height='40'></iframe>"
+                    + "<iframe id='blank' width='65' height='40'></iframe>"
+                    + "<script nonce='Allowed'>window.onload=function(){var d=document.getElementById('blank').contentDocument;"
+                    + "d.open();d.write(\"<script>sessionStorage.blankDenied='ran';<\\/script>"
+                    + "<script nonce='Allowed'>sessionStorage.blankAllowed='ran';<\\/script>\");d.close();"
+                    + "sessionStorage.inherited=[sessionStorage.srcdocAllowed,!!sessionStorage.srcdocDenied,"
+                    + "sessionStorage.blankAllowed,!!sessionStorage.blankDenied].join('|');};</script>")
+                    .header("Content-Security-Policy", "script-src 'nonce-Allowed'; style-src 'nonce-Allowed'"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            FrameTestSupport.awaitStored(panel, "inherited", "ran|false|ran|false");
+            FrameTestSupport.awaitPixel(panel, 15, 15, 0x008800, "srcdoc also inherits the style policy");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
 }

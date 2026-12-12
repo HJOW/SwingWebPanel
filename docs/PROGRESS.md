@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-a1 로컬 프레임 문서의 CSP 상속 (2026-12-12) ===
+현재 작업 번호: P35-25-a1 완료.
+완료한 내용: srcdoc는 컨테이너, 빈 문서는 시작 문서의 강제 CSP를 받아 파싱한다. 기존 문서 오리진 처리와 CSP의 시작 문서 조회를 이어 사용한다.
+변경 파일: FrameContext, PageSnapshot, InlineCspIntegrationTest 및 문서.
+검증 결과: JDK/JRE 6u45의 인라인 CSP·프레임 창·샌드박스 집중 28건 통과. srcdoc의 실제 스타일 화소와 빈 프레임의 document.write를 확인했다. Java 파일 3개 규칙 위반 0건.
+미해결 사항: 팝업의 최초 문서, blob 탐색 및 나머지 CSP 기능. 고정 d18e1740 전체 Maven 회귀 진행 중.
+다음 작업 번호: P35-25-a2.
+
 === P35-24-c3 SVG 표시와 인라인 스타일 CSP (2026-12-12) ===
 현재 작업 번호: P35-24 완료.
 완료한 내용: 인라인 SVG와 object의 독립 SVG를 그리는 XML에서 차단된 style 요소와 속성을 제외한다. DOM의 원문은 조회할 수 있다.
@@ -3987,6 +3995,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-a1 srcdoc와 about:blank의 정책 상속
+
+- [WHATWG HTML 정책 컨테이너](https://html.spec.whatwg.org/multipage/browsers.html#policy-containers)를 JRE 25의 `tools/webfetch`로 2026-12-12 조회했다. Last-Modified는 2026-12-11 23:18:11 GMT다. srcdoc는 부모 정책을 사용하며 로컬 탐색은 시작 정책을 사용한다. JRE 6u45 집중 시험 28건 통과.
 
 ### 2026-12-12 · P35-24-c3 SVG 래스터 입력의 스타일 정책
 

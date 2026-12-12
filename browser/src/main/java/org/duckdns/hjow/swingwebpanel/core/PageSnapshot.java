@@ -333,6 +333,14 @@ public final class PageSnapshot {
                         document, documentId, encoding, post, crossOriginPolicy, refresh, defaultStyle, preloads, csp));
     }
 
+    /** Stores an inherited content policy without changing other source metadata.
+     * 다른 원문 메타데이터를 유지하며 상속한 콘텐츠 정책을 보관한다.
+     * @param policy inherited policy or null / 상속한 정책 또는 null
+     * @return snapshot with the inherited policy / 상속한 정책을 붙인 스냅샷 */
+    PageSnapshot withContentSecurityPolicy(ContentSecurityPolicy policy) {
+        return withHttpPragmas(httpRefresh, httpDefaultStyle, httpPreloads, policy);
+    }
+
     /** Returns the response's declarative redirect. / 응답의 선언적 이동을 반환한다.
      * @return the redirect or null / 이동. 없으면 null */
     MetaRefresh getHttpRefresh() {
