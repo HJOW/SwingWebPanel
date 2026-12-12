@@ -3,6 +3,12 @@
 SwingWebPanel 로 만드는 Swing 웹 브라우저 서브 프로젝트 `desktopapp` 의 범위, 구조, SwingWebPanel 보완 목록을 기록한다.
 계획은 `AGENTS.md` 의 P31, 공개 API 계약은 `docs/API_CONTRACT.md`, 기능 판정은 `docs/FEATURE_MATRIX.md` 를 따른다.
 
+## P38 파일 업로드 설정 (2026-12-12)
+
+설정의 업로드 탭에서 파일당 한도와 한 번의 드롭 합계 한도를 정수 MiB로 편집한다. `SettingsStore`는 판 번호를 유지하며 `upload.fileLimitMiB`와 `upload.dropLimitMiB`를 저장하고, 없거나 잘못된 값은 각각 64 MiB를 사용한다. 기존·신규 탭과 팝업은 `BrowserTab.applySettings`를 통해 적용한다.
+
+Java 6의 실제 설정 창에서 기본 64 MiB 및 드롭 합계 1 MiB가 65 MiB 파일을 제외하고, 두 값을 70 MiB로 바꾸면 선택과 multipart 제출이 되는 것을 검증했다. 재시작 후 두 설정을 읽으며 복원 편집을 취소하면 값이 유지되고 승인하면 기본 한도가 다시 적용된다. `build/p38-ui`에 설정 및 결과 캡처가 있다.
+
 ## P37 운영체제 파일 드롭 (2026-12-12)
 
 `BrowserTab`이 `JScrollPane` 안에 넣는 `TabPanel`은 `SwingWebPanel`에서 파일 받기를 상속한다. JRE 6u45의 실제 데스크톱 창에서 보조 AWT 창의 파일을 탭의 입력란과 스크립트 드롭 영역에 각각 놓았다. 탭은 파일 이름을 표시했고, 드롭 영역은 호버 중에 파일 형식만 관찰하고 드롭 뒤에 내용을 읽었다. 이어서 명시적으로 제출해 루프백 서버가 받은 multipart 파일 이름과 바이트를 확인했다. 캡처는 `build/p37-ui/desktop.png`, `desktop-upload.png`에 있다.

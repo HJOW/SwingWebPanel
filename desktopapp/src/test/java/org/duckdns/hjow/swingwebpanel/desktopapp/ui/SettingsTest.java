@@ -6,6 +6,7 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.List;
 import javax.swing.AbstractButton;
+import org.duckdns.hjow.swingwebpanel.FileReadLimits;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy.Mode;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
@@ -250,6 +251,53 @@ public class SettingsTest extends WindowCase {
                 dialog.accept();
                 Check.equal("", present.getContentSecurityPolicy(), "restored CSP reaches open tabs");
                 Check.equal(Mode.DEFAULT, present.getScriptExecutionPolicy().getMode(), "restored mode reaches open tabs");
+            }
+        });
+    }
+
+    /** Checks input boundaries, storage and the local defaults button for upload limits. / 업로드 한도의 입력 경계와 저장, 탭의 기본값 버튼을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testUploadLimitsDialogValidationAndReset() throws Exception {
+        if (skipped()) {
+            return;
+        }
+        onEdt(new Runnable() {
+            /** Exercises the actual settings dialog and pane propagation. / 실제 설정 대화 상자와 탭 적용을 시험한다. */
+            public void run() {
+                SwingWebPanel present = window.getPanel();
+                SettingsDialog dialog = window.showSettings();
+                dialog.setValue(Settings.UPLOAD_FILE_LIMIT, "0");
+                dialog.setValue(Settings.UPLOAD_DROP_LIMIT, "96");
+                dialog.accept();
+                Check.equal(1, prompts.messages.size(), "zero limit is rejected with a message");
+                Check.equal(FileReadLimits.DEFAULT, present.getFileReadLimits(), "invalid limits have no effect");
+                dialog.setValue(Settings.UPLOAD_FILE_LIMIT, "1");
+                dialog.setValue(Settings.UPLOAD_DROP_LIMIT, Long.toString(Settings.MAX_UPLOAD_LIMIT_MIB + 1));
+                dialog.accept();
+                Check.equal(2, prompts.messages.size(), "overflowing byte limit is rejected");
+                dialog.cancel();
+                Check.equal(FileReadLimits.DEFAULT, present.getFileReadLimits(), "Cancel leaves saved limits intact");
+
+                dialog = window.showSettings();
+                dialog.setValue(Settings.UPLOAD_FILE_LIMIT, "1");
+                dialog.setValue(Settings.UPLOAD_DROP_LIMIT, Long.toString(Settings.MAX_UPLOAD_LIMIT_MIB));
+                dialog.accept();
+                FileReadLimits wanted = new FileReadLimits(1024L * 1024, Settings.MAX_UPLOAD_LIMIT_MIB * 1024 * 1024);
+                Check.equal(wanted, present.getFileReadLimits(), "minimum and maximum supported values reach open tabs");
+                SwingWebPanel added = window.newTab(null, false).getPanel();
+                Check.equal(wanted, added.getFileReadLimits(), "limits reach new tabs");
+                Check.equal(wanted, restart().getSettings().getFileReadLimits(), "both limits survived restart");
+
+                dialog = window.showSettings();
+                dialog.setValue(Settings.FONT_SIZE, "28");
+                button(dialog, "uploadDefaults").doClick(0);
+                Check.equal("64", dialog.getValue(Settings.UPLOAD_FILE_LIMIT), "restores the file default");
+                Check.equal("64", dialog.getValue(Settings.UPLOAD_DROP_LIMIT), "restores the drop default");
+                Check.equal("28", dialog.getValue(Settings.FONT_SIZE), "Upload defaults only edit the upload controls");
+                Check.equal(wanted, present.getFileReadLimits(), "restoring only edits the dialog until OK");
+                dialog.accept();
+                Check.equal(FileReadLimits.DEFAULT, present.getFileReadLimits(), "restored limits reach active tabs");
+                Check.equal(FileReadLimits.DEFAULT, added.getFileReadLimits(), "restored limits also reach other tabs");
             }
         });
     }

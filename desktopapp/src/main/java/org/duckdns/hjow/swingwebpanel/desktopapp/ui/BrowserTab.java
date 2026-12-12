@@ -17,6 +17,7 @@ import javax.swing.event.HyperlinkListener;
 import org.duckdns.hjow.swingwebpanel.ConsoleEvent;
 import org.duckdns.hjow.swingwebpanel.ConsoleListener;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.FileReadLimits;
 import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
 import org.duckdns.hjow.swingwebpanel.WindowRequest;
 import org.duckdns.hjow.swingwebpanel.desktopapp.BrowserApp;
@@ -427,6 +428,10 @@ public final class BrowserTab {
             return;
         }
         Settings s = app.getSettings();
+        FileReadLimits limits = s.getFileReadLimits();
+        if (!limits.equals(panel.getFileReadLimits())) {
+            panel.setFileReadLimits(limits);
+        }
         String csp = s.getContentSecurityPolicy();
         if (!csp.equals(panel.getContentSecurityPolicy())) {
             panel.setContentSecurityPolicy(csp);

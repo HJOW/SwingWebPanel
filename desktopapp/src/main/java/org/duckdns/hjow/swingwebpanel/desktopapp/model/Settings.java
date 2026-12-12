@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.FileReadLimits;
 import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
 import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy.Mode;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
@@ -25,6 +26,14 @@ import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
  * </pre>
  */
 public final class Settings {
+    /** Bytes in a mebibyte. / 1 MiB의 바이트 수. */
+    private static final long BYTES_PER_MIB = 1024L * 1024;
+    /** Largest whole MiB value that converts to a positive long byte count. / 양의 long 바이트 수로 변환할 수 있는 최대 정수 MiB 값. */
+    public static final long MAX_UPLOAD_LIMIT_MIB = Long.MAX_VALUE / BYTES_PER_MIB;
+    /** Setting key for the size of one selected file in MiB. / 선택 파일 하나의 크기를 MiB로 저장하는 키. */
+    public static final String UPLOAD_FILE_LIMIT = "upload.fileLimitMiB";
+    /** Setting key for the total size of one drop in MiB. / 드롭 한 번의 합계 크기를 MiB로 저장하는 키. */
+    public static final String UPLOAD_DROP_LIMIT = "upload.dropLimitMiB";
 
     /** Key of the address that the home button opens. / 홈 버튼이 여는 주소의 키. */
     public static final String HOME_PAGE = "home.page";
@@ -194,6 +203,8 @@ public final class Settings {
         DEFAULTS.put(CONTENT_SECURITY_POLICY, "");
         DEFAULTS.put(SCRIPT_EXECUTION_MODE, Mode.DEFAULT.name());
         DEFAULTS.put(SCRIPT_ALLOWED_HOSTS, "");
+        DEFAULTS.put(UPLOAD_FILE_LIMIT, Long.toString(FileReadLimits.DEFAULT.getMaxFileBytes() / BYTES_PER_MIB));
+        DEFAULTS.put(UPLOAD_DROP_LIMIT, Long.toString(FileReadLimits.DEFAULT.getMaxDropBytes() / BYTES_PER_MIB));
         DEFAULTS.put(SCRIPTS_CLOSE_WINDOWS, "false");
         DEFAULTS.put(USER_AGENT, "");
         DEFAULTS.put(DOWNLOAD_DIRECTORY, "");
@@ -219,6 +230,36 @@ public final class Settings {
      * 기본값으로 설정을 만든다.
      */
     public Settings() {
+    }
+
+    /** Reads both upload limits, falling back individually for invalid values. / 두 업로드 한도를 읽고 잘못된 값마다 개별 기본값을 쓴다.
+     * @return settings in bytes / 바이트 단위의 설정 */
+    public FileReadLimits getFileReadLimits() {
+        return new FileReadLimits(getUploadLimitMiB(UPLOAD_FILE_LIMIT) * BYTES_PER_MIB,
+                getUploadLimitMiB(UPLOAD_DROP_LIMIT) * BYTES_PER_MIB);
+    }
+
+    /** Reads a stored upload limit as a whole MiB value. / 보관한 업로드 한도를 정수 MiB로 읽는다.
+     * @param key a file or drop limit key / 파일 또는 드롭 한도의 키
+     * @return valid limit or the default / 유효한 한도 또는 기본값 */
+    public long getUploadLimitMiB(String key) {
+        try {
+            return parseUploadLimitMiB(get(key));
+        } catch (IllegalArgumentException e) {
+            return parseUploadLimitMiB(defaultOf(key));
+        }
+    }
+
+    /** Validates a whole MiB value before scaling it to bytes. / 바이트로 환산하기 전에 정수 MiB 값을 검증한다.
+     * @param input the user or file-supplied value / 사용자 또는 설정 파일이 준 값
+     * @return positive limit in MiB / 양수 MiB 한도
+     * @throws IllegalArgumentException if the value cannot represent a positive byte limit / 양의 바이트 한도로 표현할 수 없으면 발생 */
+    public static long parseUploadLimitMiB(String input) {
+        long value = Long.parseLong(input.trim());
+        if (value < 1 || value > MAX_UPLOAD_LIMIT_MIB) {
+            throw new IllegalArgumentException("Upload limit is outside the range");
+        }
+        return value;
     }
 
     /** Gets usable host CSP text, falling back to the default for an invalid stored value.

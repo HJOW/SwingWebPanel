@@ -99,6 +99,8 @@ final class SettingsDialog extends JDialog {
     private final JTabbedPane sections = new JTabbedPane();
     /** Security section selected when its inputs are invalid. / 입력이 잘못되었을 때 선택하는 보안 탭. */
     private final JPanel securitySection;
+    /** Upload section selected when either limit is invalid. / 한도가 유효하지 않을 때 선택하는 업로드 탭. */
+    private final JPanel uploadSection;
 
     /** The sample text that is shown in the chosen standard font. / 고른 표준 글꼴로 보이는 표본 글. */
     private final JLabel preview = new JLabel("AaBbCc 123 가나다라 한글 漢字");
@@ -123,6 +125,8 @@ final class SettingsDialog extends JDialog {
         sections.addTab(Texts.of("Fonts", "글꼴"), fonts());
         sections.addTab(Texts.of("Content", "콘텐츠"), content());
         sections.addTab(Texts.of("Printing", "인쇄"), printing());
+        uploadSection = uploads();
+        sections.addTab(Texts.of("Uploads", "업로드"), uploadSection);
         securitySection = security();
         sections.addTab(Texts.of("Security", "보안"), securitySection);
 
@@ -290,6 +294,34 @@ final class SettingsDialog extends JDialog {
         rows.add("", check(Settings.PRINT_HEADERS, Texts.of("Print headers and footers (title, address, page number, date)",
                 "머리글과 바닥글 인쇄(제목, 주소, 쪽 번호, 날짜)")));
         return rows.panel();
+    }
+
+    /** Builds controls for the per-file and per-drop limits. / 파일당 및 드롭당 읽기 한도를 편집하는 컨트롤을 만든다.
+     * @return the upload section / 업로드 탭 */
+    private JPanel uploads() {
+        Rows rows = new Rows();
+        String perFile = Texts.of("Per file (MiB)", "파일당 한도 (MiB)");
+        String perDrop = Texts.of("Total per drop (MiB)", "드롭 합계 한도 (MiB)");
+        JTextField file = text(Settings.UPLOAD_FILE_LIMIT, 18);
+        JTextField drop = text(Settings.UPLOAD_DROP_LIMIT, 18);
+        file.getAccessibleContext().setAccessibleName(perFile);
+        drop.getAccessibleContext().setAccessibleName(perDrop);
+        rows.add(perFile, file);
+        rows.add(perDrop, drop);
+        rows.add("", new JLabel(Texts.of("Whole numbers from 1 to ", "입력 범위 1~") + Settings.MAX_UPLOAD_LIMIT_MIB + " MiB"));
+        rows.add("", button("uploadDefaults", Texts.of("Restore Upload Defaults", "업로드 기본값으로"), new Runnable() {
+            /** Resets both upload fields. / 업로드 한도 두 입력란을 복원한다. */
+            public void run() {
+                restoreUploadDefaults();
+            }
+        }));
+        return rows.panel();
+    }
+
+    /** Restores the editable upload fields. / 편집 중인 업로드 두 값을 복원한다. */
+    void restoreUploadDefaults() {
+        fields.get(Settings.UPLOAD_FILE_LIMIT).set(Settings.defaultOf(Settings.UPLOAD_FILE_LIMIT));
+        fields.get(Settings.UPLOAD_DROP_LIMIT).set(Settings.defaultOf(Settings.UPLOAD_DROP_LIMIT));
     }
 
     /** Builds the CSP editor and script controls. / CSP 편집기와 스크립트 실행 컨트롤을 만든다.
@@ -788,6 +820,15 @@ final class SettingsDialog extends JDialog {
         values.put(Settings.DEFAULT_ZOOM, ZoomSteps.toPercent(ZoomSteps.parsePercent(values.get(Settings.DEFAULT_ZOOM), 1.0)));
         if (values.get(Settings.HOME_PAGE).length() == 0) {
             values.put(Settings.HOME_PAGE, BrowserApp.BLANK);
+        }
+        try {
+            values.put(Settings.UPLOAD_FILE_LIMIT, Long.toString(Settings.parseUploadLimitMiB(values.get(Settings.UPLOAD_FILE_LIMIT))));
+            values.put(Settings.UPLOAD_DROP_LIMIT, Long.toString(Settings.parseUploadLimitMiB(values.get(Settings.UPLOAD_DROP_LIMIT))));
+        } catch (IllegalArgumentException invalid) {
+            sections.setSelectedComponent(uploadSection);
+            app.getPrompts().inform(this, Texts.of("Enter both limits as whole MiB values from 1 to ",
+                    "두 한도를 입력 범위의 정수 MiB로 입력해 주세요. 입력 범위 1~") + Settings.MAX_UPLOAD_LIMIT_MIB + " MiB");
+            return;
         }
         // 보안 설정을 모두 검사한 뒤에만 다른 탭의 설정까지 한 번에 저장한다.
         try {

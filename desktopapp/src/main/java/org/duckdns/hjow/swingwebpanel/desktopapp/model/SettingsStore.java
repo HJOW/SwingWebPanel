@@ -148,6 +148,13 @@ public final class SettingsStore {
             out.put(Settings.SCRIPT_EXECUTION_MODE, policy.getMode().name());
             out.put(Settings.SCRIPT_ALLOWED_HOSTS, Settings.formatScriptHosts(policy));
         }
+        // 이전 파일의 빠진 키는 그대로 두고 저장된 한도만 정규화한다.
+        String[] uploadKeys = {Settings.UPLOAD_FILE_LIMIT, Settings.UPLOAD_DROP_LIMIT};
+        for (String key : uploadKeys) {
+            if (out.containsKey(key)) {
+                out.put(key, Long.toString(loaded.getUploadLimitMiB(key)));
+            }
+        }
         return out;
     }
 

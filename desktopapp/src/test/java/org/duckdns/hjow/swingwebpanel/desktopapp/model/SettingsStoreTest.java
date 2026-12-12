@@ -147,6 +147,31 @@ public class SettingsStoreTest {
         Check.equal(Arrays.<String>asList(), loaded.getScriptExecutionPolicy().getAllowedHosts(), "an invalid host is never allowed");
     }
 
+    /** Loads file limits from current and older settings files and repairs invalid numbers. / 현재 및 이전 설정 파일의 읽기 한도를 복원하고 잘못된 숫자를 보정한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testUploadLimitsInSettingsFile() throws Exception {
+        SettingsStore store = new SettingsStore(dir);
+        Settings settings = new Settings();
+        settings.set(Settings.UPLOAD_FILE_LIMIT, "128");
+        settings.set(Settings.UPLOAD_DROP_LIMIT, "160");
+        store.save(settings);
+        Settings loaded = new Settings();
+        Check.isTrue(store.load(loaded), "saved settings were loaded");
+        Check.equal(settings.getFileReadLimits(), loaded.getFileReadLimits(), "both upload limits survived restart");
+
+        TextFiles.write(store.getFile(), "settings.version=1\nhome.page=http://example.test/\n");
+        loaded = new Settings();
+        Check.isTrue(store.load(loaded), "older settings were loaded");
+        Check.equal(64, loaded.getUploadLimitMiB(Settings.UPLOAD_FILE_LIMIT), "older files use the default file limit");
+        Check.equal(64, loaded.getUploadLimitMiB(Settings.UPLOAD_DROP_LIMIT), "older files use the default drop limit");
+
+        TextFiles.write(store.getFile(), "settings.version=1\nupload.fileLimitMiB=-1\nupload.dropLimitMiB=256\n");
+        loaded = new Settings();
+        Check.isTrue(store.load(loaded), "invalid limits do not invalidate the rest of the file");
+        Check.equal("64", loaded.get(Settings.UPLOAD_FILE_LIMIT), "invalid stored value is normalized");
+        Check.equal("256", loaded.get(Settings.UPLOAD_DROP_LIMIT), "the valid companion field is kept");
+    }
+
     /**
      * A file that is not a settings file of this version is kept under another name and the settings stay at their defaults.
      * <p>

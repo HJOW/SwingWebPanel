@@ -130,6 +130,8 @@ public class PopupsTest extends WindowCase {
         set(Settings.CONTENT_SECURITY_POLICY, "connect-src 'none'");
         set(Settings.SCRIPT_ALLOWED_HOSTS, "localhost\n127.0.0.1");
         set(Settings.SCRIPT_EXECUTION_MODE, "ALLOW_LIST");
+        set(Settings.UPLOAD_FILE_LIMIT, "80");
+        set(Settings.UPLOAD_DROP_LIMIT, "96");
         run(window.getPanel(), "window.open('/child','second')");
         await(new TestPages.Condition() {
             public boolean holds() {
@@ -144,6 +146,8 @@ public class PopupsTest extends WindowCase {
                     Check.equal("connect-src 'none'", panel.getContentSecurityPolicy(), "CSP reaches the popup");
                     Check.equal("ALLOW_LIST", panel.getScriptExecutionPolicy().getMode().name(), "allow list mode reaches the popup");
                     Check.equal(2, panel.getScriptExecutionPolicy().getAllowedHosts().size(), "both allowed hosts reach the popup");
+                    Check.equal(80L * 1024 * 1024, panel.getFileReadLimits().getMaxFileBytes(), "file limit reaches the popup");
+                    Check.equal(96L * 1024 * 1024, panel.getFileReadLimits().getMaxDropBytes(), "drop limit reaches the popup");
                 }
             }
         });
