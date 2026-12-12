@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -135,6 +136,62 @@ public final class PdfFaxTest {
         }
         reject("/Columns 12 /EndOfBlock false /DamagedRowsBeforeError 5", overlong, "run exceeds its row");
         reject("/Columns 12 /EndOfBlock false /DamagedRowsBeforeError -1", ROW_A, "Negative PDF CCITT damaged row tolerance");
+    }
+
+    /** Checks T.4 uncompressed code words and the tagged exit that ends the row. / T.4 비압축 부호와 행을 끝내는 태그가 있는 종료를 확인한다.
+     * @throws IOException on fax or PDF rendering failure / 팩스 또는 PDF 그리기 실패 시
+     */
+    public void testUncompressedGroupThreeRow() throws IOException {
+        String data = "000000001111" + "1" + "01" + "00001" + "00000000001" + "1";
+        BufferedImage image = PdfMeshTest.render(document(12, 1, "/Columns 12 /EndOfBlock false", "", packed(data)), 1);
+        PdfMeshTest.pixel(image, 2, 17, Color.BLACK, "first uncompressed black sample");
+        PdfMeshTest.pixel(image, 4, 17, Color.WHITE, "white sample before the next uncompressed mark");
+        PdfMeshTest.pixel(image, 6, 17, Color.BLACK, "second uncompressed black sample");
+        PdfMeshTest.pixel(image, 16, 17, Color.BLACK, "uncompressed four whites and one black");
+        PdfMeshTest.pixel(image, 24, 17, Color.WHITE, "exit code contributes trailing white samples");
+        reject("/Columns 12 /EndOfBlock false", data.substring(0, 12) + "0000000000001", "Invalid PDF CCITT uncompressed code");
+    }
+
+    /** Checks a T.6 literal that crosses two row boundaries before returning to compressed modes. / 두 행 경계를 가로질러 압축 모드로 돌아가는 T.6 리터럴을 확인한다.
+     * @throws IOException on fax or PDF rendering failure / 팩스 또는 PDF 그리기 실패 시
+     */
+    public void testGroupFourUncompressedSamplesCanCrossRows() throws IOException {
+        String data = "0000001111" + "00001" + "000001" + "00000001" + "1" + "1" + EOL + EOL;
+        BufferedImage image = PdfMeshTest.render(document(4, 3, "/Columns 4 /K -1", "", packed(data)), 1);
+        PdfMeshTest.pixel(image, 5, 25, Color.WHITE, "first row uses first four white literal samples");
+        PdfMeshTest.pixel(image, 23, 25, Color.WHITE, "code's fifth sample belongs to the next row");
+        PdfMeshTest.pixel(image, 5, 15, Color.BLACK, "first sample carried from the preceding row is black");
+        PdfMeshTest.pixel(image, 17, 15, Color.WHITE, "five-white code covers the rest of the second row");
+        PdfMeshTest.pixel(image, 16, 5, Color.WHITE, "third row has carried and exit white samples");
+        PdfMeshTest.pixel(image, 23, 5, Color.BLACK, "exit tag supplies current black for a vertical mode");
+    }
+
+    /** Checks exact inline Fax consumption and bounds a sequence of nonprogressing extensions. / 인라인 팩스의 정확한 소비 위치와 진행하지 않는 확장 시퀀스의 한도를 확인한다.
+     * @throws IOException on unexpected I/O errors / 예상 밖 입출력 오류 시
+     */
+    public void testInlineFaxBoundaryAndExtensionBudget() throws IOException {
+        String row = "001" + "00110101" + "010" + "1";
+        ByteArrayOutputStream commands = new ByteArrayOutputStream();
+        commands.write(PdfPageContentTest.ascii("q 16 0 0 8 2 2 cm BI /W 2 /H 1 /CS /G /BPC 1 /F /CCF"
+                + " /DP << /K -1 /Columns 2 >> ID "));
+        commands.write(packed(row + EOL + EOL));
+        commands.write(PdfPageContentTest.ascii(" EI Q 1 0 0 rg 22 2 8 8 re f"));
+        BufferedImage image = PdfMeshTest.render(PdfInlineImageTest.document(commands.toByteArray()), 1);
+        PdfMeshTest.pixel(image, 5, 5, Color.BLACK, "inline coded black sample");
+        PdfMeshTest.pixel(image, 15, 5, Color.WHITE, "inline coded white sample");
+        PdfMeshTest.pixel(image, 26, 5, Color.RED, "following operator resumes after inline fax EOFB");
+        StringBuilder repeated = new StringBuilder();
+        // 화소를 내보내지 않는 시작·종료 확장을 반복해 행 연산 한도를 검증한다.
+        for (int i = 0; i < 40; i++) {
+            repeated.append("000000111100000010");
+        }
+        try {
+            byte[] data = packed(repeated.toString());
+            PdfMeshTest.render(document(12, 1, "/Columns 12 /K -1 /EndOfBlock false", "", data), 1);
+            Check.fail("Accepted excessive PDF CCITT nonprogressing extensions");
+        } catch (PdfException error) {
+            Check.equal(PdfException.Kind.LIMIT_EXCEEDED, error.getKind(), "extension processing budget category");
+        }
     }
 
     /** Encodes a deterministic 12-by-3 Group 3 sample for independent reference. / 독립 대조에 쓸 결정적인 12×3 Group 3 표본을 인코딩한다.

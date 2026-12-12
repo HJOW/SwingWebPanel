@@ -9,6 +9,10 @@ final class PdfFax {
     private static final int PASS = 4;
     /** Horizontal mode followed by two one-dimensional codes. / 1차원 부호 두 개가 이어지는 수평 모드. */
     private static final int HORIZONTAL = 5;
+    /** Mode shift to uncompressed samples. / 비압축 샘플로 전환하는 모드. */
+    private static final int UNCOMPRESSED = 6;
+    /** One-dimensional entry code for uncompressed samples. / 비압축 샘플에 들어가는 1차원 부호. */
+    private static final int UNCOMPRESSED_1D = 15;
     /** Current bit cursor within the encoded stream. / 인코딩 스트림 안의 현재 비트 커서. */
     private final PdfFaxBits bits;
     /** Number of pixels in each horizontal row. / 각 수평 행의 화소 수. */
@@ -29,6 +33,14 @@ final class PdfFax {
     private final int coding;
     /** Maximum damaged lines allowed when the stream supports EOL recovery. / EOL 복구가 가능한 스트림에 허용하는 최대 손상 행 수. */
     private final int damagedBudget;
+    /** Whether decoding is inside the uncompressed extension. / 비압축 확장을 해석 중인지 여부. */
+    private boolean literalActive;
+    /** White samples pending from the current uncompressed code. / 현재 비압축 부호에서 아직 출력할 흰 샘플 수. */
+    private int literalWhite;
+    /** Whether a black sample follows the remaining white samples. / 남은 흰 샘플 뒤에 검정 샘플 하나가 있는지 여부. */
+    private boolean literalBlack;
+    /** Exit tag or -1 before an exit code is read. / 종료 태그 또는 아직 종료 부호를 읽지 않았으면 -1. */
+    private int literalExit = -1;
 
     /** Records validated row dimensions and PDF fax framing options. / 검증한 행 치수와 PDF 팩스 프레이밍 옵션을 보관한다.
      * @param source byte range containing the coded stream / 부호화 스트림의 바이트 구간
@@ -95,7 +107,10 @@ final class PdfFax {
             int start = row * stride;
             int recoverFrom = bits.position();
             try {
-                framed |= lineMarker(framed);
+                // T.6의 비압축 부호는 이어지는 행과 결합되므로 중간에 EOL이나 바이트 정렬을 읽지 않는다.
+                if (!literalActive) {
+                    framed |= lineMarker(framed);
+                }
                 recoverFrom = bits.position();
                 // 양의 K에서는 태그가 1차원 행을 알리고 첫 행은 기준이 될 수 있도록 1차원이어야 한다.
                 boolean oneDimensional = coding == 0 || (coding > 0 && bits.bit() == 1);
@@ -105,7 +120,7 @@ final class PdfFax {
                     if (row == 0 && coding > 0) {
                         throw PdfLexer.error("PDF mixed CCITT must start with a one-dimensional row", bits.position() >>> 3);
                     }
-                    twoDimensional(output, start, changes, count);
+                    twoDimensional(output, start, changes, count, coding < 0 && row + 1 < height);
                 }
                 previousDamaged = false;
             } catch (PdfException failure) {
@@ -123,6 +138,7 @@ final class PdfFax {
                     Arrays.fill(output, start, start + stride, white);
                 }
                 previousDamaged = true;
+                literalActive = false;
                 damaged++;
             }
             if (changes != null && row + 1 < height) {
@@ -183,6 +199,13 @@ final class PdfFax {
             if (++runs > columns * 2 + 2) {
                 throw PdfLexer.limit("Too many PDF CCITT row runs", bits.position() >>> 3);
             }
+            if (bits.peek(12) == UNCOMPRESSED_1D) {
+                bits.skip(12);
+                startLiteral();
+                position = literal(output, row, position, false);
+                black = literalExit == 1;
+                continue;
+            }
             int next = position + PdfFaxCodes.run(bits, black, columns - position);
             if (black) {
                 paintBlack(output, row, position, next);
@@ -197,9 +220,10 @@ final class PdfFax {
      * @param row destination row's byte offset / 출력 행의 바이트 위치
      * @param reference alternating reference transitions / 기준 행의 교대 색 전환 위치
      * @param count number of reference transitions stored / 저장한 기준 행 색 전환 수
+     * @param carry whether the uncompressed extension may continue on the next row / 비압축 확장을 다음 행에 이어갈 수 있는지 여부
      * @throws PdfException on invalid operations or row overruns / 연산 오류 또는 행 범위 초과 시
      */
-    private void twoDimensional(byte[] output, int row, int[] reference, int count) throws PdfException {
+    private void twoDimensional(byte[] output, int row, int[] reference, int count, boolean carry) throws PdfException {
         boolean black = false;
         boolean first = true;
         int position = 0;
@@ -210,7 +234,17 @@ final class PdfFax {
             if (++operations > columns * 2 + 2) {
                 throw PdfLexer.limit("Too many PDF CCITT two-dimensional operations", bits.position() >>> 3);
             }
+            if (literalActive) {
+                position = literal(output, row, position, carry);
+                first = position == 0;
+                black = literalExit == 1;
+                continue;
+            }
             int mode = mode();
+            if (mode == UNCOMPRESSED) {
+                startLiteral();
+                continue;
+            }
             if (mode == HORIZONTAL) {
                 int middle = position + PdfFaxCodes.run(bits, black, columns - position);
                 int next = middle + PdfFaxCodes.run(bits, !black, columns - middle);
@@ -247,7 +281,7 @@ final class PdfFax {
     }
 
     /** Reads one two-dimensional mode prefix and its signed vertical offset if present. / 2차원 모드 접두어와 필요한 수직 변위를 읽는다.
-     * @return vertical offset from -3 through 3, PASS or HORIZONTAL / -3~3의 수직 변위, PASS 또는 HORIZONTAL
+     * @return vertical offset from -3 through 3, PASS, HORIZONTAL or UNCOMPRESSED / -3~3의 수직 변위, PASS·HORIZONTAL 또는 UNCOMPRESSED
      * @throws PdfException when the prefix is truncated or unsupported / 접두어가 잘렸거나 미지원일 때
      */
     private int mode() throws PdfException {
@@ -277,9 +311,82 @@ final class PdfFax {
             return (prefix & 1) == 0 ? -3 : 3;
         }
         if (prefix == 1) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF CCITT uncompressed or unknown extension");
+            bits.skip(7);
+            int extension = bits.peek(3);
+            bits.skip(3);
+            if (extension != 7) {
+                throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unknown PDF CCITT extension");
+            }
+            return UNCOMPRESSED;
         }
         throw PdfLexer.error("Invalid or truncated PDF CCITT two-dimensional code", bits.position() >>> 3);
+    }
+
+    /** Starts a fresh sequence of uncompressed fax codes. / 새 비압축 팩스 부호 시퀀스를 시작한다. */
+    private void startLiteral() {
+        literalActive = true;
+        literalWhite = 0;
+        literalBlack = false;
+        literalExit = -1;
+    }
+
+    /** Emits uncompressed samples until the exit code or a permitted row boundary. / 종료 부호 또는 허용한 행 경계까지 비압축 샘플을 출력한다.
+     * @param output decoded image bytes / 디코딩 이미지 바이트
+     * @param row destination row's byte offset / 출력 행의 바이트 위치
+     * @param position current horizontal sample position / 현재 가로 샘플 위치
+     * @param carry whether the encoded pattern may continue on another row / 인코딩한 패턴을 다른 행으로 이어갈 수 있는지 여부
+     * @return horizontal position after the emitted samples / 샘플을 출력한 뒤 가로 위치
+     * @throws PdfException on truncation, invalid codes or unpermitted row overflow / 잘림·부호 오류 또는 허용하지 않는 행 경계 초과 시
+     */
+    private int literal(byte[] output, int row, int position, boolean carry) throws PdfException {
+        // 부호의 샘플이 행 경계를 만나면 남은 흰색·검정 샘플을 다음 행까지 보존한다.
+        while (literalActive) {
+            if (literalWhite == 0 && !literalBlack) {
+                if (literalExit >= 0) {
+                    literalActive = false;
+                    return position;
+                }
+                if (carry && position == columns) {
+                    return position;
+                }
+                readLiteralCode();
+            }
+            if (!carry && literalWhite + (literalBlack ? 1 : 0) > columns - position) {
+                throw PdfLexer.error("PDF CCITT uncompressed samples exceed the row", bits.position() >>> 3);
+            }
+            int whites = Math.min(literalWhite, columns - position);
+            literalWhite -= whites;
+            position += whites;
+            if (literalWhite == 0 && literalBlack && position < columns) {
+                paintBlack(output, row, position, position + 1);
+                position++;
+                literalBlack = false;
+            }
+            if (position == columns && carry && (literalWhite != 0 || literalBlack)) {
+                return position;
+            }
+        }
+        return position;
+    }
+
+    /** Reads an uncompressed literal or exit word from its leading zero count. / 선행 0 개수에서 비압축 리터럴 또는 종료 부호를 읽는다.
+     * @throws PdfException on truncated data or an unused prefix / 데이터 잘림 또는 사용하지 않는 접두어 시
+     */
+    private void readLiteralCode() throws PdfException {
+        int zeros = 0;
+        // 1이 나오기 전의 0 개수로 흰 샘플, 검정 샘플과 종료 태그를 구분한다.
+        while (bits.bit() == 0) {
+            if (++zeros > 10) {
+                throw PdfLexer.error("Invalid PDF CCITT uncompressed code", bits.position() >>> 3);
+            }
+        }
+        if (zeros < 6) {
+            literalWhite = zeros;
+            literalBlack = zeros < 5;
+        } else {
+            literalWhite = zeros - 6;
+            literalExit = bits.bit();
+        }
     }
 
     /** Records real changes from a logically white pixel before the row. / 행 앞의 논리적으로 흰 화소부터 실제 색 전환을 기록한다.
