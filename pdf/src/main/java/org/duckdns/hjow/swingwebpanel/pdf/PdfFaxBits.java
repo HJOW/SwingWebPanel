@@ -67,6 +67,16 @@ final class PdfFaxBits {
         position += width;
     }
 
+    /** Reads one required bit. / 필수 비트 하나를 읽는다.
+     * @return zero or one / 0 또는 1
+     * @throws PdfException if the input ended / 입력이 끝났을 때
+     */
+    int bit() throws PdfException {
+        int value = peek(1);
+        skip(1);
+        return value;
+    }
+
     /** Checks for an EOL code, with optional zero fill before it. / 앞에 0 채움 비트가 있을 수 있는 EOL 부호를 검사한다.
      * @return true when a complete EOL was consumed / 완전한 EOL을 소비했으면 true
      * @throws IOException on cancellation / 중단 시

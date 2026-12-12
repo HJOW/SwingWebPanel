@@ -5,6 +5,10 @@ import java.util.Arrays;
 
 /** Decodes the bilevel sample rows of the PDF CCITTFax filter. / PDF CCITTFax 필터의 이진 색 샘플 행을 해석한다. */
 final class PdfFax {
+    /** Pass mode over both reference transitions. / 기준 행의 색 전환 두 개를 통과하는 모드. */
+    private static final int PASS = 4;
+    /** Horizontal mode followed by two one-dimensional codes. / 1차원 부호 두 개가 이어지는 수평 모드. */
+    private static final int HORIZONTAL = 5;
     /** Current bit cursor within the encoded stream. / 인코딩 스트림 안의 현재 비트 커서. */
     private final PdfFaxBits bits;
     /** Number of pixels in each horizontal row. / 각 수평 행의 화소 수. */
@@ -21,6 +25,8 @@ final class PdfFax {
     private final boolean byteAlign;
     /** Whether the stream ends with a block marker. / 스트림이 블록 표식으로 끝나는지 여부. */
     private final boolean requireEob;
+    /** Sign of the PDF K value defining the line coding family. / 행의 부호 계열을 정하는 PDF K 값의 부호. */
+    private final int coding;
 
     /** Records validated row dimensions and PDF fax framing options. / 검증한 행 치수와 PDF 팩스 프레이밍 옵션을 보관한다.
      * @param source byte range containing the coded stream / 부호화 스트림의 바이트 구간
@@ -38,9 +44,11 @@ final class PdfFax {
         if (width != image.width || height < 0 || (!requireEob && height != 0 && height != image.height)) {
             throw PdfLexer.error("PDF CCITT rows or columns do not match image dimensions", source.start);
         }
-        if (PdfPredictor.parameter(parameters, "K", 0) != 0 || PdfPredictor.parameter(parameters, "DamagedRowsBeforeError", 0) != 0) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF CCITT two-dimensional coding or row recovery");
+        if (PdfPredictor.parameter(parameters, "DamagedRowsBeforeError", 0) != 0) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF CCITT row recovery");
         }
+        long k = PdfPredictor.parameter(parameters, "K", 0);
+        coding = k < 0 ? -1 : k > 0 ? 1 : 0;
         bits = new PdfFaxBits(source);
         columns = image.width;
         stride = (columns + 7) / 8;
@@ -73,6 +81,8 @@ final class PdfFax {
         byte[] output = new byte[height * stride];
         Arrays.fill(output, white);
         boolean framed = requireEol;
+        int[] changes = coding == 0 ? null : new int[columns];
+        int count = 0;
         // 첫 줄부터 차례로 행 경계를 해석하고 흰색과 검정 런을 쓴다.
         for (int row = 0; row < height; row++) {
             PdfInput.checkInterrupted();
@@ -88,17 +98,39 @@ final class PdfFax {
                 throw PdfLexer.error("Missing PDF CCITT EOL", bits.position() >>> 3);
             }
             framed |= marker;
-            oneDimensional(output, row * stride);
-        }
-        if (requireEob) {
-            // T.4의 제어 복귀 표식은 마지막 부호화 행 뒤의 연속 EOL 여섯 개다.
-            for (int i = 0; i < 6; i++) {
-                if (!bits.endOfLine()) {
-                    throw PdfLexer.error("Missing PDF CCITT return-to-control marker", bits.position() >>> 3);
+            int start = row * stride;
+            // 양의 K에서는 태그가 1차원 행을 알리고 첫 행은 기준이 될 수 있도록 1차원이어야 한다.
+            boolean oneDimensional = coding == 0 || (coding > 0 && bits.bit() == 1);
+            if (oneDimensional) {
+                oneDimensional(output, start);
+            } else {
+                if (row == 0 && coding > 0) {
+                    throw PdfLexer.error("PDF mixed CCITT must start with a one-dimensional row", bits.position() >>> 3);
                 }
+                twoDimensional(output, start, changes, count);
+            }
+            if (changes != null && row + 1 < height) {
+                count = reference(output, start, changes);
             }
         }
+        if (requireEob) {
+            endBlock();
+        }
         return output;
+    }
+
+    /** Reads the Group 3 RTC or Group 4 EOFB according to K. / K에 따라 Group 3의 RTC 또는 Group 4의 EOFB를 읽는다.
+     * @throws IOException when an expected end marker is missing or decoding was cancelled / 기대 종료 표식 누락 또는 해석 중단 시
+     */
+    private void endBlock() throws IOException {
+        int markers = coding < 0 ? 2 : 6;
+        // Group 4는 EOL 두 개, Group 3은 EOL 여섯 개와 혼합 방식일 경우 태그를 쓴다.
+        for (int i = 0; i < markers; i++) {
+            if (!bits.endOfLine() || (coding > 0 && bits.bit() != 1)) {
+                String name = coding < 0 ? "end-of-facsimile-block" : "return-to-control";
+                throw PdfLexer.error("Missing PDF CCITT " + name + " marker", bits.position() >>> 3);
+            }
+        }
     }
 
     /** Decodes alternating white and black runs for a single T.4 row. / T.4 행 하나의 흰색·검정 교대 런을 해석한다.
@@ -122,6 +154,117 @@ final class PdfFax {
             position = next;
             black = !black;
         }
+    }
+
+    /** Decodes pass, horizontal and vertical operations relative to the immediately preceding row. / 직전 행을 기준으로 통과·수평·수직 연산을 해석한다.
+     * @param output packed output bytes / 비트 압축한 출력 바이트
+     * @param row destination row's byte offset / 출력 행의 바이트 위치
+     * @param reference alternating reference transitions / 기준 행의 교대 색 전환 위치
+     * @param count number of reference transitions stored / 저장한 기준 행 색 전환 수
+     * @throws PdfException on invalid operations or row overruns / 연산 오류 또는 행 범위 초과 시
+     */
+    private void twoDimensional(byte[] output, int row, int[] reference, int count) throws PdfException {
+        boolean black = false;
+        boolean first = true;
+        int position = 0;
+        int referenceIndex = 0;
+        int operations = 0;
+        // 이전 행의 전환 위치를 읽되 수평·통과 구간에서도 현재 색을 그대로 유지한다.
+        while (position < columns) {
+            if (++operations > columns * 2 + 2) {
+                throw PdfLexer.limit("Too many PDF CCITT two-dimensional operations", bits.position() >>> 3);
+            }
+            int mode = mode();
+            if (mode == HORIZONTAL) {
+                int middle = position + PdfFaxCodes.run(bits, black, columns - position);
+                int next = middle + PdfFaxCodes.run(bits, !black, columns - middle);
+                if (next == position) {
+                    throw PdfLexer.error("Empty PDF CCITT horizontal pair", bits.position() >>> 3);
+                }
+                paintBlack(output, row, black ? position : middle, black ? middle : next);
+                position = next;
+            } else {
+                // 맨 앞의 가상 흰 화소에서는 위치 0의 참고 전환도 포함한다.
+                int threshold = first ? 0 : position + 1;
+                // 한 행에서 기준 행을 항상 앞으로 탐색한다.
+                while (referenceIndex < count && reference[referenceIndex] < threshold) {
+                    referenceIndex++;
+                }
+                int b1 = referenceIndex + ((referenceIndex & 1) == (black ? 1 : 0) ? 0 : 1);
+                int match = mode == PASS ? b1 + 1 : b1;
+                int boundary = match < count ? reference[match] : columns;
+                int next = mode == PASS ? boundary : boundary + mode;
+                if (next < position || next > columns || (next == position && !first)) {
+                    throw PdfLexer.error("PDF CCITT reference transition is outside its valid row interval", bits.position() >>> 3);
+                }
+                if (black) {
+                    paintBlack(output, row, position, next);
+                }
+                position = next;
+                // 수직 부호에서는 현재 행의 색을 전환하고 통과 부호에서는 유지한다.
+                if (mode != PASS) {
+                    black = !black;
+                }
+            }
+            first = false;
+        }
+    }
+
+    /** Reads one two-dimensional mode prefix and its signed vertical offset if present. / 2차원 모드 접두어와 필요한 수직 변위를 읽는다.
+     * @return vertical offset from -3 through 3, PASS or HORIZONTAL / -3~3의 수직 변위, PASS 또는 HORIZONTAL
+     * @throws PdfException when the prefix is truncated or unsupported / 접두어가 잘렸거나 미지원일 때
+     */
+    private int mode() throws PdfException {
+        int prefix = bits.peek(7);
+        if (prefix >= 64) {
+            bits.skip(1);
+            return 0;
+        }
+        if (prefix >= 32) {
+            bits.skip(3);
+            return (prefix & 16) == 0 ? -1 : 1;
+        }
+        if (prefix >= 16) {
+            bits.skip(3);
+            return HORIZONTAL;
+        }
+        if (prefix >= 8) {
+            bits.skip(4);
+            return PASS;
+        }
+        if (prefix >= 4) {
+            bits.skip(6);
+            return (prefix & 2) == 0 ? -2 : 2;
+        }
+        if (prefix >= 2) {
+            bits.skip(7);
+            return (prefix & 1) == 0 ? -3 : 3;
+        }
+        if (prefix == 1) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF CCITT uncompressed or unknown extension");
+        }
+        throw PdfLexer.error("Invalid or truncated PDF CCITT two-dimensional code", bits.position() >>> 3);
+    }
+
+    /** Records real changes from a logically white pixel before the row. / 행 앞의 논리적으로 흰 화소부터 실제 색 전환을 기록한다.
+     * @param output packed output bytes / 비트 압축한 출력 바이트
+     * @param row row byte offset / 행의 바이트 위치
+     * @param changes storage for transition positions / 전환 위치를 저장할 배열
+     * @return number of stored transitions, excluding the imaginary end pixel / 가상 행 끝 화소를 제외한 보관 전환 수
+     */
+    private int reference(byte[] output, int row, int[] changes) {
+        boolean previous = false;
+        int count = 0;
+        int blackBit = blackIsOne ? 1 : 0;
+        // 밝기 값과 좌표의 배열 경계를 분리하여 마지막 바이트 패딩을 읽지 않는다.
+        for (int x = 0; x < columns; x++) {
+            boolean black = ((output[row + (x >>> 3)] >>> (7 - (x & 7))) & 1) == blackBit;
+            if (black != previous) {
+                changes[count++] = x;
+                previous = black;
+            }
+        }
+        return count;
     }
 
     /** Marks a black run in the requested output polarity. / 요청한 출력 극성으로 검정 런을 표시한다.

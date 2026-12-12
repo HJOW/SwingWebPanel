@@ -61,6 +61,48 @@ public final class PdfFaxTest {
         PdfMeshTest.pixel(image, 23, 10, Color.BLACK, "common make-up plus black-specific 64");
     }
 
+    /** Checks G4 horizontal, pass, and signed vertical codes and the EOFB marker. / G4 수평·통과·부호 있는 수직 부호와 EOFB 표식을 확인한다.
+     * @throws IOException on fax or PDF rendering failure / 팩스 또는 PDF 그리기 실패 시
+     */
+    public void testGroupFourReferenceModes() throws IOException {
+        String rows = "001" + "0111" + "011" + "1"
+                + "010" + "000011" + "1"
+                + "0001" + "1"
+                + "001" + "00110101" + "0000111"
+                + "11"
+                + "0000011" + "0000010" + "1"
+                + "000011" + "000010" + "1";
+        byte[] data = packed(rows + EOL + EOL);
+        BufferedImage page = PdfMeshTest.render(document(12, 7, "/Columns 12 /K -1", "", data), 1);
+        PdfMeshTest.pixel(page, 6, 29, Color.BLACK, "horizontal mode from all-white initial reference");
+        PdfMeshTest.pixel(page, 14, 29, Color.WHITE, "horizontal row returns to white");
+        PdfMeshTest.pixel(page, 4, 25, Color.BLACK, "vertical left one starts the black run earlier");
+        PdfMeshTest.pixel(page, 16, 25, Color.BLACK, "vertical right two extends the black run");
+        PdfMeshTest.pixel(page, 12, 21, Color.WHITE, "pass mode skips the prior black run");
+        PdfMeshTest.pixel(page, 2, 17, Color.BLACK, "horizontal mode accepts an initial zero-length white run");
+        PdfMeshTest.pixel(page, 2, 13, Color.BLACK, "vertical zero at x=0 reuses a reference start mark");
+        PdfMeshTest.pixel(page, 5, 8, Color.WHITE, "vertical right three delays the black run");
+        PdfMeshTest.pixel(page, 18, 8, Color.BLACK, "vertical left three ends at the proper column");
+        PdfMeshTest.pixel(page, 14, 4, Color.BLACK, "second row also uses the vertical two codes");
+        PdfMeshTest.pixel(page, 18, 4, Color.WHITE, "vertical left two ends the short black run");
+    }
+
+    /** Checks positive K, row tags, tagged RTC and invalid reference modes. / 양의 K, 행 태그, 태그가 있는 RTC와 잘못된 기준 모드를 확인한다.
+     * @throws IOException on fax or PDF rendering failure / 팩스 또는 PDF 그리기 실패 시
+     */
+    public void testMixedGroupThreeAndInvalidTwoDimensionalRows() throws IOException {
+        String rtc = EOL + "1" + EOL + "1" + EOL + "1" + EOL + "1" + EOL + "1" + EOL + "1";
+        String contents = EOL + "1" + ROW_A + EOL + "0" + "111" + EOL + "1" + ROW_B + rtc;
+        BufferedImage page = PdfMeshTest.render(document(12, 3, "/Columns 12 /K 17 /EndOfLine true", "", packed(contents)), 1);
+        PdfMeshTest.pixel(page, 13, 26, Color.BLACK, "one-dimensional first row");
+        PdfMeshTest.pixel(page, 13, 17, Color.BLACK, "following row repeats the first with vertical zero codes");
+        PdfMeshTest.pixel(page, 23, 17, Color.WHITE, "mixed row tag does not alter decoded pixels");
+        PdfMeshTest.pixel(page, 23, 6, Color.BLACK, "last row may return to one-dimensional coding");
+        reject("/Columns 12 /K 1 /EndOfBlock false", EOL + "0" + "1", "must start with a one-dimensional row");
+        reject("/Columns 12 /K -1 /EndOfBlock false", "011", "reference transition");
+        reject("/Columns 12 /K -1", "1" + EOL, "end-of-facsimile-block");
+    }
+
     /** Rejects missing line boundaries, overlong runs and short encoded streams. / 행 경계 누락, 지나치게 긴 런과 잘린 스트림을 거부한다.
      * @throws IOException on unexpected I/O errors / 예상 밖 입출력 오류 시
      */
