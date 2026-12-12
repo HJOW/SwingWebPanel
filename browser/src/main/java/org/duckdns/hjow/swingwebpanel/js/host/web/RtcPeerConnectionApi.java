@@ -45,6 +45,7 @@ final class RtcPeerConnectionApi {
 
     /** Installs the peer and the video receive event interfaces. / 피어 및 비디오 수신 이벤트 인터페이스를 설치한다. */
     void install() {
+        new RtcDataChannelApi(api).install();
         final DomBridge bridge = api.bridge();
         bridge.addPriorityClassifier(new DomBridge.Classifier() {
             /** Chooses the interface of a document RTC target. / 문서 RTC 대상의 인터페이스를 고른다.
@@ -73,10 +74,12 @@ final class RtcPeerConnectionApi {
                 "a:localDescription", "a:remoteDescription", "a:currentLocalDescription", "a:currentRemoteDescription",
                 "a:pendingLocalDescription", "a:pendingRemoteDescription", "m:close()", "m:getReceivers()", "m:getTransceivers()" }).getPrototype();
         bridge.getEventHandlers().define(peer, Peer.class, new String[] {
-                "signalingstatechange", "connectionstatechange", "iceconnectionstatechange", "icegatheringstatechange", "track" });
+                "signalingstatechange", "connectionstatechange", "iceconnectionstatechange", "icegatheringstatechange", "track",
+                "datachannel", "negotiationneeded" });
         JsRealm realm = api.realm();
         Natives.method(realm, peer, "createOffer", 0, this, "createOffer");
         Natives.method(realm, peer, "createAnswer", 0, this, "createAnswer");
+        Natives.method(realm, peer, "createDataChannel", 1, this, "createDataChannel");
         Natives.method(realm, peer, "setLocalDescription", 0, this, "setLocalDescription");
         Natives.method(realm, peer, "setRemoteDescription", 1, this, "setRemoteDescription");
         NativeFunction constructor = new NativeFunction(realm, realm.getFunctionPrototype(), "RTCPeerConnection", 0, new NativeFunction.Call() {
@@ -183,6 +186,53 @@ final class RtcPeerConnectionApi {
         Peer peer = peer(self);
         dictionary(Js.arg(args, 0));
         return peer.tasks.createDescription(Type.ANSWER);
+    }
+
+    /** Creates a reliable data channel in the document's peer. / 문서 피어에서 신뢰 데이터 채널을 만든다.
+     * @param self peer receiver / 피어 수신 객체
+     * @param args channel label and optional RTCDataChannelInit / 채널 이름과 선택 RTCDataChannelInit
+     * @return new RTCDataChannel / 새 RTCDataChannel */
+    JsValue createDataChannel(JsValue self, JsValue[] args) {
+        Peer peer = peer(self);
+        Natives.requireArgs(args, 1, "createDataChannel", "RTCPeerConnection");
+        String label = Natives.usv(args[0]);
+        JsObject options = dictionary(Js.arg(args, 1));
+        String protocol = "";
+        boolean ordered = true;
+        boolean negotiated = false;
+        int id = -1;
+        if (options != null) {
+            JsValue selected = options.get("id");
+            id = selected.isUndefined() ? -1 : Ops.toUint16(selected);
+            JsValue life = options.get("maxPacketLifeTime");
+            JsValue retries = options.get("maxRetransmits");
+            if (!life.isUndefined() && !retries.isUndefined()) {
+                throw JsException.typeError("maxPacketLifeTime and maxRetransmits cannot both be set");
+            }
+            if (!life.isUndefined() || !retries.isUndefined()) {
+                throw error("NotSupportedError", "Partial reliability is unavailable");
+            }
+            negotiated = Ops.toBoolean(options.get("negotiated"));
+            JsValue order = options.get("ordered");
+            ordered = order.isUndefined() || Ops.toBoolean(order);
+            JsValue specifiedProtocol = options.get("protocol");
+            protocol = specifiedProtocol.isUndefined() ? "" : Natives.usv(specifiedProtocol);
+        }
+        if (Encodings.utf8(label).length > 65535 || Encodings.utf8(protocol).length > 65535) {
+            throw JsException.typeError("The channel label or protocol exceeds 65535 UTF-8 bytes");
+        }
+        if (id == 65535 || (negotiated && id < 0)) {
+            throw JsException.typeError("A negotiated channel requires a stream ID below 65535");
+        }
+        if (peer.tasks.getState() == State.CLOSED) {
+            throw error("InvalidStateError", "The peer is closed");
+        }
+        if (peer.tasks.currentDescription(false) != null && peer.transport.getDataTransport() == null) {
+            throw error("NotSupportedError", "The selected description has no data transport");
+        }
+        JsValue channel = peer.data.create(label, protocol, ordered, negotiated, id);
+        peer.requestDataNegotiation();
+        return channel;
     }
 
     /** Applies a generated local description on the document's operations chain. / 문서 작업 체인에서 생성한 로컬 설명을 적용한다.
@@ -354,6 +404,10 @@ final class RtcPeerConnectionApi {
         private final RtcSignalingTasks tasks;
         /** ICE and DTLS state of the selected local candidate. / 선택한 로컬 후보의 ICE와 DTLS 상태. */
         private final RtcHostTransport transport;
+        /** Document channel controller and event targets. / 문서 채널 제어기와 이벤트 대상. */
+        private final RtcDataChannelApi.Controller data;
+        /** Coalesces negotiationneeded for initial data channel requests. / 초기 데이터 채널 요청의 negotiationneeded를 모은다. */
+        private boolean dataNegotiationQueued;
         /** The video receiver after negotiation, if available. / 가능한 경우 협상 이후의 영상 수신기. */
         private Transceiver video;
         /** Last ICE state reported to script. / 스크립트로 마지막 전달한 ICE 상태. */
@@ -380,6 +434,7 @@ final class RtcPeerConnectionApi {
         Peer(PageScripts page, WebApis api, RtcHostTransport transport) {
             this.api = api;
             this.transport = transport;
+            this.data = new RtcDataChannelApi.Controller(api, this);
             tasks = new RtcSignalingTasks(page, this, transport);
             tasks.setVideoReceiver(this);
             addEventListener("signalingstatechange", new EventListener() {
@@ -424,7 +479,7 @@ final class RtcPeerConnectionApi {
                 return "new";
             }
             String dtls = transport.getDtlsState();
-            return "connected".equals(dtls) || "failed".equals(dtls) ? dtls : "connecting";
+            return "connected".equals(dtls) || "failed".equals(dtls) || "closed".equals(dtls) ? dtls : "connecting";
         }
 
         /** Returns the latest local description as a branded value. / 최근 로컬 설명을 브랜드가 있는 값으로 반환한다.
@@ -477,11 +532,29 @@ final class RtcPeerConnectionApi {
 
         /** Closes the peer and cancels any scheduled state notifications. / 피어를 닫고 예약한 상태 통지를 취소한다. */
         public void close() {
+            data.end();
             tasks.close();
             if (timer != null) {
                 timer.cancel();
                 timer = null;
             }
+        }
+
+        /** Queues negotiationneeded when the first data offer is still needed. / 초기 데이터 제안이 필요하면 negotiationneeded를 예약한다. */
+        private void requestDataNegotiation() {
+            if (dataNegotiationQueued || tasks.getState() != State.STABLE || tasks.currentDescription(false) != null) {
+                return;
+            }
+            dataNegotiationQueued = true;
+            api.postLater(new Runnable() {
+                /** Issues the event if the peer still needs an offer. / 피어에 제안이 아직 필요하면 이벤트를 발행한다. */
+                public void run() {
+                    dataNegotiationQueued = false;
+                    if (tasks.getState() == State.STABLE && tasks.description(false) == null) {
+                        dispatchTrustedEvent(new Event("negotiationneeded", false, false));
+                    }
+                }
+            }, 0);
         }
 
         /** Publishes an authenticated path's negotiated track to the receiving document. / 인증 경로의 협상 트랙을 수신 문서에 게시한다.
@@ -517,8 +590,11 @@ final class RtcPeerConnectionApi {
                 lastConnection = connection;
                 dispatchTrustedEvent(new Event("connectionstatechange", false, false));
             }
+            if (tasks.getState() != State.CLOSED) {
+                data.update(transport.getDataTransport());
+            }
             if (tasks.getState() != State.CLOSED && ("connecting".equals(connection) || "connected".equals(connection))) {
-                timer = api.postLater(monitor, 100);
+                timer = api.postLater(monitor, transport.getDataTransport() == null ? 100 : 25);
             }
         }
     }

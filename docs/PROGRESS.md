@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d3-c1 공개 RTCDataChannel과 문서 이벤트 (2026-12-12) ===
+현재 작업 번호: P55-03-d3-c1 및 P55-03-a 완료.
+완료한 내용: createDataChannel과 RTCDataChannelEvent를 노출하고 협상, 개설·메시지·버퍼 임계값·개별 닫힘을 문서 작업으로 연결했다.
+변경 파일: RtcDataChannelApi, RtcPeerConnectionApi, RtcDataChannelApiTest, AGENTS.md 및 기능·진행 문서.
+검증 결과: Java 6u45에서 공개 채널·피어와 시그널링 11건 통과(build/p55-jre6/public-data-channel-final.log). 실제 두 피어에서 양방향 한글 문장·슬라이스한 Uint8Array·Blob, 중간 종료 및 연결 유지까지 확인했다.
+미해결 사항: 부분 신뢰 옵션, 독립 Chromium의 데이터 채널 검증, ICE 재시작·릴레이와 캡처·송신.
+다음 작업 번호: P55-03-d4-a 및 P55-03-d2-c3.
+
 === P55-03-d2-c2-b · P55-03-d3-b2-b SCTP 채널 개별 종료 (2026-12-12) ===
 현재 작업 번호: P55-03-d2-c2-b 및 P55-03-d3-b 완료.
 완료한 내용: INIT·INIT ACK 및 상태 쿠키에 RE-CONFIG 협상을 연결했다. 송신 대기 바이트를 조회하고 양방향 스트림 재설정이 끝나면 해당 채널의 ID를 반환한다.

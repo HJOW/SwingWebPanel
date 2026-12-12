@@ -286,3 +286,5 @@ Chromium 159.0.0.0의 캔버스에서 VP8 전용 영상 제안을 보내고 Java
 `SctpStreamResets`는 송신 재설정 한 건을 추적하고 마지막 DATA 확인 순번을 넘기 전에는 상대 요청을 보류한다. 같은 요청은 바로 전의 응답을 재전송하고 통지를 중복하지 않는다. TSN·요청 순번 랩, 타이머가 적용된 재전송, 알 수 없는 스트림과 실패 응답을 포함한 Java 6 시험 39건이 통과했다. [RFC 6525 §5.1–5.2](https://www.rfc-editor.org/rfc/rfc6525#section-5.1)
 
 RE-CONFIG 지원을 INIT과 인증 쿠키에 반영하고, 양쪽 스트림의 재설정 완료 후 개별 DCEP 채널을 닫는다. 실제 선택 DTLS 경로에서 4,096바이트 메시지를 먼저 전달한 뒤 채널을 닫고 같은 ID로 다시 열었다. 다른 채널은 열려 있었다. 버퍼 조회는 SCTP 최초 송신을 기다리는 응용 페이로드만 집계한다. Java 6 집중 시험 39건이 통과했다. [RFC 6525 §5](https://www.rfc-editor.org/rfc/rfc6525#section-5), [RFC 8831 §6.7](https://www.rfc-editor.org/rfc/rfc8831#section-6.7)
+
+문서의 `RTCPeerConnection.createDataChannel`은 신뢰 채널을 만든다. 두 Java 6 피어에서 `negotiationneeded` 후 실제 제안·응답을 교환하고 `RTCDataChannelEvent`와 `MessageEvent`의 브랜드 및 신뢰 상태를 검사했다. 한글 문자열, 슬라이스한 `Uint8Array`, `Blob` 및 `bufferedamountlow`를 확인했다. 문서에서 한 채널을 닫은 뒤 양쪽 피어는 계속 연결됐다. 공개 채널·시그널링과 영상 경로 회귀를 합한 시험 11건이 통과했다. 부분 신뢰 옵션과 브라우저 간 데이터 채널은 후속 항목이다. [WebRTC 권고안의 데이터 API](https://www.w3.org/TR/2025/REC-webrtc-20250313/#peer-to-peer-data-api)
