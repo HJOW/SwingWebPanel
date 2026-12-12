@@ -1457,8 +1457,9 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
                     ownerCors, ownerIntegrity, ownerNonce);
             SheetPolicy known = sheetPolicies.get(owner);
             // 새 원문이나 요청 설정으로 바뀌면 해당 시점의 정책으로 다시 준비한다.
-            if (known == null || !known.signature.equals(signature)) {
-                known = new SheetPolicy(signature, contentSecurityPolicy());
+            ContentSecurityPolicy inlinePolicy = link ? null : owner.getOwnerDocument().getStyleElementPolicy(owner);
+            if (known == null || !known.signature.equals(signature) || !link && inlinePolicy != known.policy) {
+                known = new SheetPolicy(signature, link ? contentSecurityPolicy() : inlinePolicy);
                 sheetPolicies.put(owner, known);
             }
             return new SheetLoader(eligible && Boolean.TRUE.equals(parserSheets.get(owner)) && !owner.hasAttribute("disabled")

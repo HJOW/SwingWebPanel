@@ -24,7 +24,7 @@ import org.duckdns.hjow.swingwebpanel.net.Origin;
  */
 public class Document extends Node {
 
-    /** Response policies established before loading markup. / 마크업을 읽기 전에 정한 응답 정책들. */
+    /** Active response and meta policies. / 활성 응답 및 meta 정책. */
     private volatile ContentSecurityPolicy contentSecurityPolicy;
 
     /** Document-owned delivery hook for inline CSS policy violations. / 인라인 CSS 정책 위반을 전달하는 문서 소유 훅. */
@@ -51,16 +51,20 @@ public class Document extends Node {
         private final String text;
         /** The applicable nonce, if any. / 적용할 nonce. 없으면 null. */
         private final String nonce;
+        /** Policy captured when the CSS source was set. / CSS 원문을 설정할 때 확보한 정책. */
+        private final ContentSecurityPolicy policy;
         /** Whether the text can participate in styling. / 원문이 스타일에 참여할 수 있는지 여부. */
         private final boolean allowed;
 
         /** Records the result of the source check. / 원문 확인 결과를 기록한다.
          * @param text source text / 원문
          * @param nonce applicable nonce or null / 적용할 nonce 또는 null
+         * @param policy source policy or null / 소스 정책 또는 null
          * @param allowed whether styling can use the text / 스타일에서 원문을 쓸 수 있는지 여부 */
-        InlineCssDecision(String text, String nonce, boolean allowed) {
+        InlineCssDecision(String text, String nonce, ContentSecurityPolicy policy, boolean allowed) {
             this.text = text;
             this.nonce = nonce;
+            this.policy = policy;
             this.allowed = allowed;
         }
     }
@@ -73,7 +77,7 @@ public class Document extends Node {
         clearInlineCssDecisions();
     }
 
-    /** Returns the response policies used to evaluate document content. / 문서 콘텐츠를 검사할 응답 정책을 반환한다.
+    /** Returns the active policies used to evaluate new document work. / 새 문서 작업을 검사할 활성 정책을 반환한다.
      * @return document policies or null / 문서 정책 또는 null */
     public ContentSecurityPolicy getContentSecurityPolicy() {
         return contentSecurityPolicy;
@@ -104,15 +108,8 @@ public class Document extends Node {
      * @param nonce the eligible style element nonce or null / 적용할 수 있는 스타일 요소의 nonce 또는 null
      * @return true if the style applies under every enforced policy / 모든 강제 정책에서 적용할 수 있으면 true */
     public boolean permitsInlineCss(final Element element, boolean attribute, String text, String nonce) {
-        ContentSecurityPolicy policy = contentSecurityPolicy;
         final StyleViolationListener listener = styleViolationListener;
-        if (policy == null) {
-            return true;
-        }
         ContentSecurityPolicy.InlineType type = attribute ? ContentSecurityPolicy.InlineType.STYLE_ATTRIBUTE : ContentSecurityPolicy.InlineType.STYLE_ELEMENT;
-        if (listener == null) {
-            return policy.permitsInline(type, text, nonce, false);
-        }
         Map<Element, InlineCssDecision> decisions = attribute ? styleAttributes : styleElements;
         synchronized (decisions) {
             InlineCssDecision previous = decisions.get(element);
@@ -120,15 +117,27 @@ public class Document extends Node {
             if (previous != null && text.equals(previous.text) && (nonce == null ? previous.nonce == null : nonce.equals(previous.nonce))) {
                 return previous.allowed;
             }
-            boolean allowed = policy.checkInline(type, text, nonce, false, new ContentSecurityPolicy.ViolationListener() {
+            ContentSecurityPolicy policy = !attribute && previous != null ? previous.policy : contentSecurityPolicy;
+            ContentSecurityPolicy.ViolationListener reporter = listener == null || policy == null ? null : new ContentSecurityPolicy.ViolationListener() {
                 /** Offers a CSS violation to the document listener. / CSS 위반을 문서 리스너에 전달한다.
                  * @param violation violated policy / 위반한 정책 */
                 public void violated(ContentSecurityPolicy.Violation violation) {
                     listener.violated(element, violation);
                 }
-            });
-            decisions.put(element, new InlineCssDecision(text, nonce, allowed));
+            };
+            boolean allowed = policy == null || policy.checkInline(type, text, nonce, false, reporter);
+            decisions.put(element, new InlineCssDecision(text, nonce, policy, allowed));
             return allowed;
+        }
+    }
+
+    /** Returns the policy selected when a style element's source was prepared. / style 요소 원문을 준비할 때 선택한 정책을 반환한다.
+     * @param element inline stylesheet owner / 인라인 스타일시트 소유자
+     * @return policy for the stylesheet and its imports or null / 시트와 가져오기의 정책 또는 null */
+    public ContentSecurityPolicy getStyleElementPolicy(Element element) {
+        synchronized (styleElements) {
+            InlineCssDecision source = styleElements.get(element);
+            return source == null ? contentSecurityPolicy : source.policy;
         }
     }
 
@@ -1633,7 +1642,8 @@ public class Document extends Node {
      * @param next    next sibling or null / 다음 형제 또는 null
      */
     final void recordChildList(Node target, List<Node> added, List<Node> removed, Node prev, Node next) {
-        applyInsertedMetaPolicies(added);
+        rememberStyleSource(target);
+        prepareInsertedPolicySources(added);
         // 살아 있는 범위와 노드 반복자는 변경 리스너와 상관없이 항상 따라간다.
         if (liveRanges != null) {
             liveRanges.childListChanged(target, added, removed, prev, next);
@@ -1644,35 +1654,64 @@ public class Document extends Node {
         deliver(new MutationRecord(MutationRecord.CHILD_LIST, target, added, removed, prev, next, null, null, null), target.isConnected());
     }
 
-    /** Installs CSP pragmas in new document subtrees before notifying script and resource consumers.
-     * 스크립트·리소스 소비자에게 알리기 전에 새 문서 하위 트리의 CSP pragma를 설치한다.
+    /** Checks inserted CSS sources and CSP pragmas in document order.
+     * 삽입된 CSS 원문과 CSP pragma를 문서 순서대로 확인한다.
      * @param added newly inserted roots / 삽입한 하위 트리 루트 */
-    private void applyInsertedMetaPolicies(List<Node> added) {
+    private void prepareInsertedPolicySources(List<Node> added) {
         // 조각이나 새 head를 삽입한 경우도 포함해 삽입된 노드를 트리 순서로 확인한다.
         for (Node root : added) {
+            if (!root.isConnected()) {
+                continue;
+            }
+            // 앞선 원문은 뒤에 오는 CSP meta의 영향을 받지 않도록 삽입 순서로 처리한다.
             for (Node node = root; node != null; node = Node.nextInTree(node, root)) {
                 if (!(node instanceof Element)) {
                     continue;
                 }
-                Element meta = (Element) node;
-                if (!"meta".equals(meta.getLocalName()) || !Namespaces.HTML.equals(meta.getNamespaceURI())) {
+                Element element = (Element) node;
+                if (element.hasAttributeNS(null, "style")) {
+                    element.getAppliedInlineStyle();
+                }
+                rememberStyleSource(element);
+                if (!"meta".equals(element.getLocalName()) || !Namespaces.HTML.equals(element.getNamespaceURI())) {
                     continue;
                 }
-                Element parent = meta.getParentElement();
+                Element parent = element.getParentElement();
                 if (parent == null || !"head".equals(parent.getLocalName()) || !Namespaces.HTML.equals(parent.getNamespaceURI())
                         || parent.getRootNode() != this) {
                     continue;
                 }
-                String directive = meta.getAttributeNS(null, "http-equiv");
+                String directive = element.getAttributeNS(null, "http-equiv");
                 if (directive == null || !"content-security-policy".equals(Namespaces.asciiLower(directive))) {
                     continue;
                 }
                 ContentSecurityPolicy previous = contentSecurityPolicy;
-                ContentSecurityPolicy next = ContentSecurityPolicy.appendMetaPolicy(previous, meta.getAttributeNS(null, "content"),
+                ContentSecurityPolicy next = ContentSecurityPolicy.appendMetaPolicy(previous, element.getAttributeNS(null, "content"),
                         getUrl(), Origin.of(getOriginUrl()));
-                if (previous != next) {
-                    setContentSecurityPolicy(next);
-                }
+                // 이미 적용한 CSS 원문은 새 정책을 추가해도 판정을 유지한다.
+                contentSecurityPolicy = next;
+            }
+        }
+    }
+
+    /** Prepares a changed style element against the policy in effect when its source changed.
+     * 스타일 요소의 원문이 바뀐 시점의 정책으로 그 요소를 준비한다.
+     * @param node changed node or parent / 변경한 노드 또는 부모 */
+    private void rememberStyleSource(Node node) {
+        if (!(node instanceof Element)) {
+            return;
+        }
+        Element style = (Element) node;
+        String namespace = style.getNamespaceURI();
+        if (!"style".equals(style.getLocalName()) || (!Namespaces.HTML.equals(namespace) && !Namespaces.SVG.equals(namespace))) {
+            return;
+        }
+        synchronized (styleElements) {
+            // 연결된 CSS의 원문은 처리할 때 검사하도록 당시 정책만 기억한다.
+            if (style.isConnected()) {
+                styleElements.put(style, new InlineCssDecision(null, null, contentSecurityPolicy, false));
+            } else {
+                styleElements.remove(style);
             }
         }
     }
@@ -1689,11 +1728,15 @@ public class Document extends Node {
      */
     final void recordAttribute(Element target, String local, String namespace, String oldValue) {
         // 원문 스타일 속성을 새로 쓰면 이전 출처와 판정을 버리고 현재 문자열을 검사한다.
-        if (styleViolationListener != null && namespace == null && "style".equals(local)) {
+        if (namespace == null && "style".equals(local)) {
             synchronized (styleAttributes) {
                 styleAttributes.remove(target);
             }
-            target.getAppliedInlineStyle();
+            if (target.isConnected() || styleViolationListener != null) {
+                target.getAppliedInlineStyle();
+            }
+        } else if (namespace == null && ("nonce".equals(local) || "type".equals(local))) {
+            rememberStyleSource(target);
         }
         if (mutationListeners.isEmpty()) {
             return;
@@ -1711,6 +1754,7 @@ public class Document extends Node {
      * @param oldValue previous data / 이전 데이터
      */
     final void recordCharacterData(CharacterData target, String oldValue) {
+        rememberStyleSource(target.getParentNode());
         if (mutationListeners.isEmpty()) {
             return;
         }

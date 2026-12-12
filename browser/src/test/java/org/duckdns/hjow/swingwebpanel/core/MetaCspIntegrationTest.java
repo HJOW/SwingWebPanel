@@ -14,6 +14,42 @@ public final class MetaCspIntegrationTest {
     public MetaCspIntegrationTest() {
     }
 
+    /** Preserves accepted HTML and SVG CSS until the owning source is edited.
+     * 허용한 HTML과 SVG의 CSS를 소유 원문을 편집할 때까지 보존한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testInlineStylesKeepEarlierDecisionsAndRecheckSourceEdits() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(360, 140);
+        try {
+            String body = "<!doctype html><head><style id='parserStyle'>#parsed {color:red;}</style></head><body>"
+                    + "<p id='parsed'>parsed</p><p id='attribute' style='color:blue'>attribute</p><p id='dynamic'>dynamic</p>"
+                    + "<svg width='22' height='20' style='position:absolute;left:8px;top:80px'>"
+                    + "<rect width='22' height='20' style='fill:#009966'/></svg>"
+                    + "<script>var early=document.createElement('style');early.textContent=\"@import '/dynamic-import.css';\";"
+                    + "document.head.appendChild(early);var m=document.createElement('meta');m.setAttribute('http-equiv','content-security-policy');"
+                    + "m.setAttribute('content',\"style-src 'none'\");document.head.appendChild(m);</script>"
+                    + "<style>#parsed {color:yellow;} #dynamic {color:yellow;}</style>"
+                    + "<script>window.onload=function(){var parsed=document.getElementById('parsed'),attribute=document.getElementById('attribute'),"
+                    + "dynamic=document.getElementById('dynamic');function color(node){return getComputedStyle(node).color;}"
+                    + "sessionStorage.inlineBefore=[color(parsed),color(attribute),color(dynamic)].join('|');"
+                    + "document.getElementById('parserStyle').textContent='#parsed {color:yellow;}';attribute.setAttribute('style','color:blue');"
+                    + "sessionStorage.inlineAfter=[color(parsed),color(attribute),color(dynamic)].join('|');"
+                    + "attribute.style.color='red';sessionStorage.inlineCssom=color(attribute);};</script>";
+            server.routeFixed("/inline", TestHttpServer.Response.html(body));
+            server.routeFixed("/dynamic-import.css", TestHttpServer.Response.ok("text/css", "#dynamic {color:green;}"));
+            server.start();
+            panel.setPage(server.url("/inline"));
+            FrameTestSupport.awaitStored(panel, "inlineBefore", "rgb(255, 0, 0)|rgb(0, 0, 255)|rgb(0, 128, 0)");
+            FrameTestSupport.awaitStored(panel, "inlineAfter", "rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(0, 128, 0)");
+            FrameTestSupport.awaitStored(panel, "inlineCssom", "rgb(255, 0, 0)");
+            FrameTestSupport.awaitPixel(panel, 14, 86, 0x009966, "SVG source prepared before meta still paints");
+            Check.equal(1, server.count("/dynamic-import.css"), "the detached-then-inserted style retains its import policy");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Keeps accepted image and object responses tied to the elements that selected them.
      * 허용한 이미지와 object 응답을 각 응답을 선택한 요소와 계속 연결한다.
      * @throws Exception on failure / 실패 시 */
