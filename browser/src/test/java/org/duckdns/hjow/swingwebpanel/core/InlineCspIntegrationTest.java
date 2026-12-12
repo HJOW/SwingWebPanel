@@ -225,6 +225,52 @@ public final class InlineCspIntegrationTest {
         }
     }
 
+    /** Tests CSSOM rules and declaration strings independently of individual property edits.
+     * CSSOM 규칙·선언 문자열과 개별 속성 편집을 각각 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testCssomStringEvaluationUsesTheGlobalStyleDirective() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(410, 170);
+        try {
+            String body = "<!doctype html><style id='sheet' nonce='Allowed'>#probe{color:#008800}"
+                    + "@media all{#probe{height:10px}}@keyframes change{from{opacity:1}}@page :left{size:a4}</style>"
+                    + "<div id='probe'>probe</div><script nonce='Allowed'>"
+                    + "var e=document.getElementById('probe'),sheet=document.getElementById('sheet').sheet;"
+                    + "var r=sheet.cssRules[0],g=sheet.cssRules[1],k=sheet.cssRules[2],p=sheet.cssRules[3];"
+                    + "var own=new CSSStyleSheet(), results=[];"
+                    + "function test(f){try{f();results.push('ok');}catch(error){results.push(error.name);}}"
+                    + "test(function(){e.style.cssText='width:18px';});"
+                    + "test(function(){e.style='width:19px';});"
+                    + "test(function(){r.style.cssText='color:red';});"
+                    + "test(function(){r.style='color:orange';});"
+                    + "test(function(){r.selectorText='#other';});"
+                    + "test(function(){p.selectorText=':right';});"
+                    + "test(function(){g.insertRule('b{color:blue}',1);});"
+                    + "test(function(){k.appendRule('to{opacity:0}');});"
+                    + "test(function(){sheet.insertRule('b{margin:0}',4);});"
+                    + "test(function(){sheet.addRule('b','padding:0');});"
+                    + "test(function(){own.replaceSync('div{margin:0}');});"
+                    + "e.style.setProperty('color','#0000ff');r.style.paddingLeft='3px';"
+                    + "function finish(value){results.push(value, r.selectorText, p.selectorText, sheet.cssRules.length,"
+                    + "g.cssRules.length,k.cssRules.length,own.cssRules.length,e.style.width,getComputedStyle(e).color,r.style.paddingLeft);"
+                    + "sessionStorage.cssStrings=results.join('|');}"
+                    + "own.replace('h1{margin:0}').then(function(){finish('ok');},function(error){finish(error.name);});</script>";
+            server.routeFixed("/denied-css", TestHttpServer.Response.html(body).header("Content-Security-Policy",
+                    "default-src 'none'; script-src 'nonce-Allowed' 'unsafe-eval'; style-src-elem 'nonce-Allowed' 'unsafe-eval'"));
+            server.routeFixed("/allowed-css", TestHttpServer.Response.html(body).header("Content-Security-Policy",
+                    "default-src 'none'; script-src 'nonce-Allowed'; style-src 'nonce-Allowed' 'unsafe-eval'; style-src-attr 'none'"));
+            server.start();
+            panel.setPage(server.url("/denied-css"));
+            FrameTestSupport.awaitStored(panel, "cssStrings", "SecurityError|SecurityError|SecurityError|SecurityError|SecurityError|SecurityError|"
+                    + "SecurityError|SecurityError|SecurityError|SecurityError|SecurityError|SecurityError|#probe|:left|4|1|1|0||rgb(0, 0, 255)|3px");
+            panel.setPage(server.url("/allowed-css"));
+            FrameTestSupport.awaitStored(panel, "cssStrings", "ok|ok|ok|ok|ok|ok|ok|ok|ok|ok|ok|ok|#other|:right|6|2|2|1|19px|rgb(0, 0, 255)|3px");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Applies style CSP when SVG markup is serialized for drawing.
      * 그리기 위해 SVG 마크업을 직렬화할 때 스타일 CSP를 적용한다.
      * @throws Exception on failure / 실패 시 */

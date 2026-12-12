@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P35-25-b2 CSSOM 문자열 파싱 정책 (2026-12-12) ===
+현재 작업 번호: P35-25-b 완료.
+완료한 내용: CSSOM 규칙, 선언 블록, 선택자 문자열에 style-src 또는 default-src의 unsafe-eval을 적용한다. 개별 프로퍼티 편집은 계속 허용한다.
+변경 파일: ContentSecurityPolicy, DomBridge, CssomInterfaces, CssomBindings, StyleObject, ElementExtras, PageScripts, InlineCspIntegrationTest 및 문서.
+검증 결과: JDK/JRE 6u45에서 인라인 CSP 12건, Cssom 필터 집중 57건 통과(새 시험 1건 중복). Java 파일 8개 규칙 위반 0건.
+미해결 사항: report-only 및 위반 이벤트·보고 경로. 기준 CSP3 초안에서 오류 방식이 미정이므로 CSSOM의 동기 차단에 SecurityError, replace에는 프라미스 거부를 사용한다.
+다음 작업 번호: P35-25-c1.
+
 === P35-25-b1 페이지 JavaScript 문자열 컴파일 정책 (2026-12-12) ===
 현재 작업 번호: P35-25-b1 완료.
 완료한 내용: 직접·간접 eval과 Function 계열 생성자에 realm의 문서 정책을 적용하고, 차단된 문자열 타이머는 예약 없이 0을 반환한다.
@@ -4019,6 +4027,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-12 · P35-25-b2 CSSOM의 동적 문자열 정책
+
+- `tools/webfetch`로 확보한 [CSP3 WD 2026-05-05 §6.1.13](https://www.w3.org/TR/2026/WD-CSP3-20260505/#directive-style-src)을 적용했다. Java 6의 `mvn -B -o -pl browser -am test -Dtest.filter=InlineCspIntegrationTest` 12건과 브라우저 `TestRunner --filter Cssom --scan target/test-classes` 57건에서 시트·그룹·키프레임의 규칙 편집, `selectorText`, `cssText`, `replace` 계열과 개별 프로퍼티 변경을 확인했다.
 
 ### 2026-12-12 · P35-25-b1 페이지 문자열 컴파일
 

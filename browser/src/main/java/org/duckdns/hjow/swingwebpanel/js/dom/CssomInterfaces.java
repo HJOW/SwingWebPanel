@@ -270,7 +270,9 @@ public final class CssomInterfaces {
             public JsValue run(DomBridge b, Object target, JsValue[] args) {
                 require(args, 1, "insertRule", "CSSStyleSheet");
                 guard.check((StyleSheet) target);
-                return Js.num(((StyleSheet) target).insertRule(text(args, 0), integer(args, 1, 0)));
+                String rule = text(args, 0);
+                int index = integer(args, 1, 0);
+                return Js.num(((StyleSheet) target).insertRule(b.requireCssString(rule), index));
             }
         });
         CssomMembers.method(bridge, sheet, "deleteRule", 1, new CssomMembers.Op() {
@@ -287,7 +289,11 @@ public final class CssomInterfaces {
             public JsValue run(DomBridge b, Object target, JsValue[] args) {
                 StyleSheet s = (StyleSheet) target;
                 guard.check(s);
-                return Js.num(s.addRule(text(args, 0), text(args, 1), integer(args, 2, s.getRules().size())));
+                String selector = text(args, 0);
+                String declarations = text(args, 1);
+                int index = integer(args, 2, s.getRules().size());
+                b.requireCssString(selector + " { " + declarations + " }");
+                return Js.num(s.addRule(selector, declarations, index));
             }
         });
         CssomMembers.method(bridge, sheet, "removeRule", 0, new CssomMembers.Op() {
@@ -360,7 +366,7 @@ public final class CssomInterfaces {
         }, new CssomMembers.Op() {
             /** Replaces the declarations by the text. / 선언을 텍스트로 바꾼다. */
             public JsValue run(DomBridge b, Object target, JsValue[] args) {
-                styleOf(target).setCssText(text(args, 0));
+                styleOf(target).setCssText(b.requireCssString(text(args, 0)));
                 return Js.UNDEFINED;
             }
         });
@@ -389,6 +395,31 @@ public final class CssomInterfaces {
         return ((FontFaceRule) target).getStyle();
     }
 
+    /** Installs the style or page rule selector accessor with the CSSOM string policy check.
+     * CSSOM 문자열 정책을 검사하는 스타일·페이지 규칙의 선택자 접근자를 설치한다.
+     * @param bridge the page bridge / 페이지 브리지
+     * @param info the rule interface / 규칙 인터페이스 */
+    private static void installSelectorText(DomBridge bridge, DomBridge.InterfaceInfo info) {
+        CssomMembers.accessor(bridge, info, "selectorText", new CssomMembers.Op() {
+            /** Returns the serialized selectors. / 직렬화한 선택자를 반환한다. */
+            public JsValue run(DomBridge b, Object target, JsValue[] args) {
+                return Js.str(target instanceof StyleRule ? ((StyleRule) target).getSelectorText() : ((PageRule) target).getSelectorText());
+            }
+        }, new CssomMembers.Op() {
+            /** Parses and applies the new selectors. / 새 선택자를 파싱하고 적용한다. */
+            public JsValue run(DomBridge b, Object target, JsValue[] args) {
+                String selector = b.requireCssString(text(args, 0));
+                // 스타일 규칙과 @page 규칙은 각 선택자 문법을 사용한다.
+                if (target instanceof StyleRule) {
+                    ((StyleRule) target).setSelectorText(selector);
+                } else {
+                    ((PageRule) target).setSelectorText(selector);
+                }
+                return Js.UNDEFINED;
+            }
+        });
+    }
+
     /**
      * Installs the rule interfaces.
      * <p>
@@ -402,9 +433,19 @@ public final class CssomInterfaces {
             "c:FONT_FACE_RULE=5", "c:PAGE_RULE=6", "c:KEYFRAMES_RULE=7", "c:KEYFRAME_RULE=8", "c:MARGIN_RULE=9", "c:NAMESPACE_RULE=10",
             "c:COUNTER_STYLE_RULE=11", "c:SUPPORTS_RULE=12", "c:FONT_FEATURE_VALUES_RULE=14", "a:type@CssomType", "a:cssText=", "a:parentRule",
             "a:parentStyleSheet" });
-        DomBridge.InterfaceInfo style = bridge.defineInterface("CSSStyleRule", "CSSRule", StyleRule.class, new String[] { "a:selectorText=" });
+        DomBridge.InterfaceInfo style = bridge.defineInterface("CSSStyleRule", "CSSRule", StyleRule.class, new String[0]);
+        installSelectorText(bridge, style);
         forwardStyle(bridge, style);
-        bridge.defineInterface("CSSGroupingRule", "CSSRule", GroupRule.class, new String[] { "a:cssRules", "m:insertRule(String,int*)", "m:deleteRule(int)" });
+        DomBridge.InterfaceInfo grouping = bridge.defineInterface("CSSGroupingRule", "CSSRule", GroupRule.class, new String[] { "a:cssRules", "m:deleteRule(int)" });
+        CssomMembers.method(bridge, grouping, "insertRule", 1, new CssomMembers.Op() {
+            /** Inserts a CSS rule in this group. / 그룹 안에 CSS 규칙을 넣는다. */
+            public JsValue run(DomBridge b, Object target, JsValue[] args) {
+                require(args, 1, "insertRule", "CSSGroupingRule");
+                String rule = text(args, 0);
+                int index = integer(args, 1, 0);
+                return Js.num(((GroupRule) target).insertRule(b.requireCssString(rule), index));
+            }
+        });
         bridge.defineInterface("CSSConditionRule", "CSSGroupingRule", GroupRule.class, new String[] { "a:conditionText" });
         DomBridge.InterfaceInfo media = bridge.defineInterface("CSSMediaRule", "CSSConditionRule", GroupRule.class, new String[0]);
         forwardMedia(bridge, media);
@@ -421,8 +462,16 @@ public final class CssomInterfaces {
                 return b.toJs(((FontFaceRule) target).getStyle());
             }
         }, null);
-        bridge.defineInterface("CSSKeyframesRule", "CSSRule", KeyframesRule.class, new String[] { "a:name=", "a:cssRules", "m:appendRule(String)",
+        DomBridge.InterfaceInfo keyframes = bridge.defineInterface("CSSKeyframesRule", "CSSRule", KeyframesRule.class, new String[] { "a:name=", "a:cssRules",
             "m:deleteRule(String)", "m:findRule(String)" });
+        CssomMembers.method(bridge, keyframes, "appendRule", 1, new CssomMembers.Op() {
+            /** Appends the parsed keyframe rule. / 파싱한 키프레임 규칙을 추가한다. */
+            public JsValue run(DomBridge b, Object target, JsValue[] args) {
+                require(args, 1, "appendRule", "CSSKeyframesRule");
+                ((KeyframesRule) target).appendRule(b.requireCssString(text(args, 0)));
+                return Js.UNDEFINED;
+            }
+        });
         CssomMembers.accessor(bridge, bridge.getInterface("CSSKeyframesRule"), "length", new CssomMembers.Op() {
             /** Returns the number of keyframes (the legacy <code>length</code>). / 키프레임 수를 반환한다(옛 <code>length</code>). */
             public JsValue run(DomBridge b, Object target, JsValue[] args) {
@@ -437,7 +486,8 @@ public final class CssomInterfaces {
         bridge.defineInterface("CSSScopeRule", "CSSGroupingRule", GroupRule.class, new String[] { "a:start@ScopeStart", "a:end@ScopeEnd" });
         bridge.defineInterface("CSSStartingStyleRule", "CSSGroupingRule", GroupRule.class, new String[0]);
         // CSS Paged Media 3: @page 와 그 안의 쪽 여백 규칙. CSSPageRule 은 규칙 목록(cssRules)을 가지지만 CSSGroupingRule 이 아니다(삽입/삭제 없음).
-        DomBridge.InterfaceInfo page = bridge.defineInterface("CSSPageRule", "CSSRule", PageRule.class, new String[] { "a:selectorText=", "a:cssRules" });
+        DomBridge.InterfaceInfo page = bridge.defineInterface("CSSPageRule", "CSSRule", PageRule.class, new String[] { "a:cssRules" });
+        installSelectorText(bridge, page);
         forwardStyle(bridge, page);
         DomBridge.InterfaceInfo marginRule = bridge.defineInterface("CSSMarginRule", "CSSRule", MarginRule.class, new String[] { "a:name" });
         forwardStyle(bridge, marginRule);

@@ -531,7 +531,7 @@ public final class PageScripts {
         synchronized (BY_REALM) {
             BY_REALM.put(realm, new WeakReference<PageScripts>(this));
         }
-        this.bridge = new DomBridge(realm);
+        this.bridge = new DomBridge(realm, contentSecurityPolicy);
         this.window = new Window();
         String hostOrigin = env.getHostMessageOrigin();
         hostMessageWindow = hostOrigin == null ? null : new HostMessageWindow(this, hostOrigin);

@@ -283,6 +283,8 @@ P28-08에서는 JRE 6u45·7u80에서 NetStorm 번들·ES 모듈이 클래스패�
 
 WEB-12의 문서 문자열 컴파일 정책은 [CSP Level 3 §4.4 및 §6.1.10 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#can-compile-strings)을 따른다. `InlineCspIntegrationTest.testScriptStringCompilationUsesTheGlobalDirective`에서 페이지의 직접·간접 eval, Function 계열 네 가지 및 문자열 타이머의 차단과 허용을 검증했다(P35-25-b1). 워커 응답 정책 및 CSP 위반 보고는 추적한다.
 
+[CSP Level 3 §6.1.13 (WD 2026-05-05)](https://www.w3.org/TR/2026/WD-CSP3-20260505/#directive-style-src)의 CSSOM 문자열 정책을 `DomBridge`, `CssomInterfaces`, `CssomBindings`와 `StyleObject`에 연결했다(P35-25-b2). `InlineCspIntegrationTest.testCssomStringEvaluationUsesTheGlobalStyleDirective`에서 선언 블록·규칙·선택자와 개별 프로퍼티 편집을 검증했다. 초안에서 차단 오류를 확정하기 전까지 이 구현은 `SecurityError`를 쓰며, `CSSStyleSheet.replace()`는 해당 오류로 프라미스를 거부한다.
+
 ## 6. CSS 모듈 (CSS) — 기준 CSS Snapshot 2026 (W3C Group Note, 2026-06-22) (P00-05)
 
 모듈마다 판본(날짜, 성숙도)을 고정한다(스냅샷의 참조 목록에서 인용). 성숙도: REC / CR(Candidate Rec) / CRD(CR Draft) / WD.

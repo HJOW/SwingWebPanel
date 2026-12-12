@@ -128,9 +128,24 @@ public final class ContentSecurityPolicy {
      * JavaScript 문자열을 컴파일할 수 있는지 script-src 또는 default-src로 검사한다.
      * @return true when every applicable policy permits compilation / 적용할 모든 정책에서 컴파일을 허용하면 true */
     public boolean permitsScriptEvaluation() {
-        // script-src-elem 및 script-src-attr와 별개로 각 정책의 대체 소스 목록을 검사한다.
+        return permitsStringEvaluation("script-src");
+    }
+
+    /** Checks style-src or default-src for permission to parse CSSOM rule and declaration strings.
+     * CSSOM 규칙과 선언의 문자열 파싱 허용 여부를 style-src 또는 default-src로 검사한다.
+     * @return true when every applicable policy permits parsing / 적용할 모든 정책에서 파싱을 허용하면 true */
+    public boolean permitsStyleEvaluation() {
+        return permitsStringEvaluation("style-src");
+    }
+
+    /** Requires the string evaluation keyword in each applicable policy.
+     * 적용하는 정책마다 문자열 평가 키워드를 요구한다.
+     * @param directive the generic script or style directive / 일반 스크립트 또는 스타일 지시어
+     * @return true if the string operation is allowed / 문자열 연산이 허용되면 true */
+    private boolean permitsStringEvaluation(String directive) {
+        // 요소·속성별 지시어와 별개로 각 정책의 대체 소스 목록을 검사한다.
         for (Map<String, List<String>> policy : policies) {
-            List<String> expressions = sources(policy, "script-src");
+            List<String> expressions = sources(policy, directive);
             if (expressions == null) {
                 continue;
             }

@@ -238,6 +238,7 @@ public final class StyleObject extends HostObject {
      */
     public void setCssText(String text) {
         checkWritable("cssText");
+        text = getBridge().requireCssString(text);
         if (block != null) {
             block.setCssText(text);
         } else if (computed == null) {

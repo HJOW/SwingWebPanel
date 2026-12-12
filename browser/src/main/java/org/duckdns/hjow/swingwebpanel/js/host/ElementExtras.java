@@ -289,7 +289,8 @@ final class ElementExtras {
              * @return undefined / undefined
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                element(self).setAttribute("style", Ops.toString(Js.arg(args, 0)));
+                Element e = element(self);
+                e.setInlineStyleDeclaration(bridge.requireCssString(Ops.toString(Js.arg(args, 0))));
                 return Js.UNDEFINED;
             }
         });

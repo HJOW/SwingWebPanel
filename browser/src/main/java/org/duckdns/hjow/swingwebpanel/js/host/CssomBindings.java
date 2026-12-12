@@ -561,7 +561,7 @@ final class CssomBindings {
                 if (!s.isConstructed()) {
                     throw b.domError(new DomException("NotAllowedError", (short) 0, "Can't call replaceSync on non-constructed CSSStyleSheets."));
                 }
-                s.replaceRules(Ops.toString(args[0]));
+                s.replaceRules(b.requireCssString(Ops.toString(args[0])));
                 return Js.UNDEFINED;
             }
         });
@@ -577,7 +577,12 @@ final class CssomBindings {
                     return settledPromise(b.domError(new DomException("NotAllowedError", (short) 0, "Can't call replace on non-constructed CSSStyleSheets."))
                             .getValue(realm), true);
                 }
-                s.replaceRules(Ops.toString(args[0]));
+                try {
+                    s.replaceRules(b.requireCssString(Ops.toString(args[0])));
+                } catch (JsException e) {
+                    // 비동기 계약을 유지해 변환·정책 오류를 반환 프라미스에 전달한다.
+                    return settledPromise(e.getValue(realm), true);
+                }
                 return settledPromise(b.toJs(s), false);
             }
         });
