@@ -335,6 +335,8 @@ meta 정책 추가는 `ContentSecurityPolicy` 컨테이너를 복사해 강제 �
 `ReferrerPolicy`는 요청별 정책을 HTTP 구간에 적용한다. `HttpFetcher`는 리디렉션 때까지 보낸 참조의 범위를 유지하고, 유효한 응답 Referrer-Policy를 다음 구간에 적용한다. `HttpCache`는 활성 정책으로 계산한 첫 구간 Referer를 Vary 응답 구분에 사용한다.
 
 `ModuleLoader.WithReferrer`는 정적 가져오기에서 해석한 의존 요청과 직접 가져오는 모듈의 키를 브라우저에 전달한다. 브라우저는 소스를 제공한 최종 주소로 상대 URL과 Referer를 계산하고, 모듈 응답의 유효 참조 정책을 해당 모듈의 의존 요청에 사용한다.
+
+동적 `import()`는 프라미스 작업을 예약하기 전에 `ModuleLoader.WithDynamicImport`에서 호출별 로더를 얻는다. 브라우저 로더는 호출 당시 CSP와 참조 모듈의 URL·자격 증명·참조 정책으로 요청을 수행한다.
 CSS 완료는 시트 수집을 반복하여 새로 발견된 @import도 가져온다. 이미지 완료는 자연 크기와 DisplayList를 재계산한다.
 페이지당 서로 다른 주소 256개/디코딩 결과 64 MiB를 한도로 보관한다. 이미지 디코더 한도는 입력 8 MiB, 프레임 8 Mi 픽셀/전체 16 Mi 픽셀/256프레임이다.
 `PageRequestContext`는 이동 시 UA/추가 헤더/force만 복사하고 요청·세션·이전 페이지를 저장하지 않는다. 표준 PageLoader와 뷰는 하나의 ResourceFetcher/쿠키/캐시/SSL 훅을 공유한다.

@@ -385,14 +385,8 @@ public final class PageScripts {
      */
     private final Map<ModuleRequest, ScriptText> moduleTexts = new HashMap<ModuleRequest, ScriptText>();
 
-    /**
-     * Whether the module graph that is being loaded sends cookies to every origin (the top-level script has
-     * <code>crossorigin="use-credentials"</code>); its imports inherit the setting. Guarded by the page lock.
-     * <p>
-     * 불러오는 중인 모듈 그래프가 모든 오리진에 쿠키를 보내는지 여부(최상위 스크립트에 <code>crossorigin="use-credentials"</code> 가 있음).
-     * import 한 모듈이 이 설정을 이어받는다. 페이지 잠금으로 보호한다.
-     */
-    private boolean moduleCredentials;
+    /** Fetch options of the scripts that can later initiate module imports. / 나중에 모듈 가져오기를 시작할 스크립트의 가져오기 설정. */
+    private final Map<String, ModuleFetchOptions> modulePreparations = new HashMap<String, ModuleFetchOptions>();
 
     /** Options for static fetches while the current module graph is linked. / 현재 모듈 그래프를 연결할 때 정적 가져오기에 쓰는 설정. */
     private ModuleFetchOptions staticModuleOptions;
@@ -587,7 +581,7 @@ public final class PageScripts {
         });
         DomInterfaces.install(bridge, env);
         document.setEventWindow(window);
-        realm.setModuleLoader(new ModuleLoader.WithReferrer() {
+        realm.setModuleLoader(new ModuleLoader.WithDynamicImport() {
             /**
              * Resolves a module specifier against the importing module or the document URL.
              * <p>
@@ -599,12 +593,7 @@ public final class PageScripts {
              */
             public String resolve(String specifier, String referrer) {
                 // 상대 지정자는 가져오는 모듈의 기준 URL(리디렉션 뒤의 최종 URL, 인라인 모듈이면 문서 기준 URL)에서 해석한다.
-                String base = PageScripts.this.document.getBaseUri();
-                if (referrer != null && referrer.length() > 0) {
-                    String known = moduleBases.get(referrer);
-                    base = known != null ? known : referrer;
-                }
-                return ModuleSources.resolve(base, specifier);
+                return ModuleSources.resolve(moduleBase(referrer), specifier);
             }
 
             /**
@@ -639,31 +628,14 @@ public final class PageScripts {
              * @param referrer directly importing script or null / 직접 가져오는 스크립트 또는 null
              * @return module source / 모듈 원문 */
             public String fetch(ModuleRequest request, String referrer) {
-                String key = request.getSpecifier();
-                ScriptText cached = moduleTexts.get(request);
-                if (cached != null) {
-                    return cached.getText();
-                }
-                try {
-                    ScriptSource source = PageScripts.this.env.getScriptSource();
-                    ScriptText result;
-                    if (staticModuleOptions != null && source instanceof ModuleScriptSource.WithFetchOptions) {
-                        // 그래프의 준비 설정에 직접 가져오는 모듈의 최종 응답 참조 정책을 적용한다.
-                        ScriptText parent = referrer == null ? null : moduleTexts.get(new ModuleRequest(referrer));
-                        ModuleFetchOptions options = parent == null ? staticModuleOptions : staticModuleOptions.withReferrerPolicy(parent.getReferrerPolicy());
-                        result = ((ModuleScriptSource.WithFetchOptions) source).fetchModule(request, options, "", moduleBases.get(referrer));
-                    } else {
-                        result = ModuleSources.fetch(source, request, moduleCredentials);
-                    }
-                    // 상대 가져오기가 가능한 JavaScript 모듈만 기준 URL을 기록한다.
-                    if (!request.isJson()) {
-                        moduleBases.put(key, result.getUrl());
-                    }
-                    moduleTexts.put(request, result);
-                    return result.getText();
-                } catch (IOException e) {
-                    throw JsException.typeError("Failed to fetch module " + key + ": " + e.getMessage());
-                }
+                return fetchDocumentModule(request, referrer, staticModuleOptions);
+            }
+
+            /** Prepares the loader before the job for a dynamic import begins. / 동적 가져오기 작업이 시작되기 전에 로더를 준비한다.
+             * @param referrer referring script key or null / 참조 스크립트 키 또는 null
+             * @return loader retaining the call's settings / 호출 설정을 보관한 로더 */
+            public ModuleLoader prepareDynamicImport(String referrer) {
+                return new DynamicModuleLoader(referrer);
             }
         });
         this.timers = new Timers(this);
@@ -2462,7 +2434,6 @@ public final class PageScripts {
             try {
                 if (module) {
                     // 그래프를 먼저 가져와 파싱한 뒤 평가한다. 가져오기나 구문 오류는 error 이벤트이고 평가 중의 오류는 보고만 한다.
-                    moduleCredentials = options.getCredentials() == ModuleScriptSource.Credentials.INCLUDE;
                     ModuleGraph graph = null;
                     try {
                         graph = loadStaticModuleGraph(name, code, options);
@@ -2538,10 +2509,121 @@ public final class PageScripts {
     private ModuleGraph loadStaticModuleGraph(String name, String code, ModuleFetchOptions options) {
         ModuleFetchOptions previous = staticModuleOptions;
         staticModuleOptions = options;
+        ModuleFetchOptions existing = modulePreparations.get(name);
+        if (existing == null) {
+            modulePreparations.put(name, options);
+        }
         try {
             return realm.loadModule(name, code);
+        } catch (JsException failure) {
+            if (existing == null) {
+                modulePreparations.remove(name);
+            }
+            throw failure;
         } finally {
             staticModuleOptions = previous;
+        }
+    }
+
+    /** Gets the base address of the referring script. / 참조 스크립트의 기준 주소를 얻는다.
+     * @param referrer referring script key or null / 참조 스크립트 키 또는 null
+     * @return script or document base / 스크립트 또는 문서 기준 주소 */
+    private String moduleBase(String referrer) {
+        if (referrer == null || referrer.length() == 0) {
+            return document.getBaseUri();
+        }
+        String known = moduleBases.get(referrer);
+        return known == null ? referrer : known;
+    }
+
+    /** Fetches and remembers one document module. / 문서 모듈 하나를 가져와 보관한다.
+     * @param request resolved request / 해석한 요청
+     * @param referrer directly referring script key or null / 직접 참조한 스크립트 키 또는 null
+     * @param options graph settings or null / 그래프 설정 또는 null
+     * @return module text / 모듈 원문 */
+    private String fetchDocumentModule(ModuleRequest request, String referrer, ModuleFetchOptions options) {
+        ScriptText cached = moduleTexts.get(request);
+        if (cached != null) {
+            return cached.getText();
+        }
+        String key = request.getSpecifier();
+        try {
+            ScriptSource source = env.getScriptSource();
+            ScriptText result;
+            if (options != null && source instanceof ModuleScriptSource.WithFetchOptions) {
+                // 그래프의 준비 설정에 직접 가져오는 모듈의 응답 참조 정책을 적용한다.
+                ScriptText parent = referrer == null ? null : moduleTexts.get(new ModuleRequest(referrer));
+                if (parent != null) {
+                    options = options.withReferrerPolicy(parent.getReferrerPolicy());
+                }
+                result = ((ModuleScriptSource.WithFetchOptions) source).fetchModule(request, options, "", moduleBases.get(referrer));
+            } else {
+                boolean credentials = options != null && options.getCredentials() == ModuleScriptSource.Credentials.INCLUDE;
+                result = ModuleSources.fetch(source, request, credentials);
+            }
+            // 상대 가져오기를 실행할 수 있는 JavaScript 모듈의 기준 주소와 준비 설정을 보관한다.
+            if (!request.isJson()) {
+                moduleBases.put(key, result.getUrl());
+                if (options != null) {
+                    modulePreparations.put(key, options.withReferrerPolicy(result.getReferrerPolicy()));
+                }
+            }
+            moduleTexts.put(request, result);
+            return result.getText();
+        } catch (IOException e) {
+            throw JsException.typeError("Failed to fetch module " + key + ": " + e.getMessage());
+        }
+    }
+
+    /** Loader retaining the context of a single dynamic import call. / 동적 가져오기 호출 하나의 문맥을 보관한 로더. */
+    private final class DynamicModuleLoader implements ModuleLoader.WithReferrer {
+        /** Script that initiated the import. / 가져오기를 시작한 스크립트. */
+        private final String caller;
+        /** Base used at the time of the call. / 호출할 때 사용한 기준 주소. */
+        private final String base;
+        /** Settings for this import and its descendants. / 이 가져오기와 의존 요청의 설정. */
+        private final ModuleFetchOptions options;
+
+        /** Captures the initiating script and current document policy. / 시작 스크립트와 현재 문서 정책을 확보한다.
+         * @param caller initiating script key or null / 시작 스크립트 키 또는 null */
+        DynamicModuleLoader(String caller) {
+            this.caller = caller;
+            base = moduleBase(caller);
+            ModuleFetchOptions prepared = modulePreparations.get(caller);
+            ContentSecurityPolicy policy = document.getContentSecurityPolicy();
+            options = prepared == null ? new ModuleFetchOptions(ModuleScriptSource.Credentials.SAME_ORIGIN, null, false, policy, "")
+                    : prepared.withPolicy(policy);
+        }
+
+        /** Resolves against the captured caller or an imported module. / 확보한 호출자 또는 가져온 모듈을 기준으로 해석한다.
+         * @param specifier source specifier / 소스 지정자
+         * @param referrer directly referring script / 직접 참조한 스크립트
+         * @return module key / 모듈 키 */
+        public String resolve(String specifier, String referrer) {
+            boolean initial = caller == null ? referrer == null : caller.equals(referrer);
+            return ModuleSources.resolve(initial ? base : moduleBase(referrer), specifier);
+        }
+
+        /** Loads an ordinary JavaScript module. / 일반 자바스크립트 모듈을 읽는다.
+         * @param key resolved module key / 해석한 모듈 키
+         * @return source text / 원문 */
+        public String fetch(String key) {
+            return fetch(new ModuleRequest(key));
+        }
+
+        /** Loads a module of the requested type. / 요청한 타입의 모듈을 읽는다.
+         * @param request resolved typed request / 목적별로 해석한 요청
+         * @return source text / 원문 */
+        public String fetch(ModuleRequest request) {
+            return fetch(request, caller);
+        }
+
+        /** Loads one module with the prepared settings. / 준비한 설정으로 모듈 하나를 읽는다.
+         * @param request resolved typed request / 목적별로 해석한 요청
+         * @param referrer immediate referring script or null / 직접 참조한 스크립트 또는 null
+         * @return source text / 원문 */
+        public String fetch(ModuleRequest request, String referrer) {
+            return fetchDocumentModule(request, referrer, options);
         }
     }
 

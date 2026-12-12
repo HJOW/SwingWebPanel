@@ -288,8 +288,20 @@ final class ModuleRecord {
      * @return the module record / 모듈 레코드
      */
     static ModuleRecord load(Interpreter in, ModuleRequest request, String source) {
+        return load(in, request, source, in.realm.getModuleLoader(), null);
+    }
+
+    /** Loads a graph using the host loader selected at this import's call site.
+     * 가져오기를 호출한 위치에서 선택한 호스트 로더로 그래프를 불러온다.
+     * @param in interpreter for the module cache / 모듈 캐시에 사용할 인터프리터
+     * @param request resolved request / 해석한 요청
+     * @param source optional source supplied by the host / 호스트가 제공한 선택 원문
+     * @param loader loader selected for this graph / 이 그래프에 선택한 로더
+     * @param referrer importing script key or null / 참조 스크립트 키 또는 null
+     * @return loaded module record / 불러온 모듈 레코드 */
+    static ModuleRecord load(Interpreter in, ModuleRequest request, String source, ModuleLoader loader, String referrer) {
         Map<ModuleRequest, ModuleRecord> pending = new HashMap<ModuleRequest, ModuleRecord>();
-        ModuleRecord module = load(in, request, source, null, pending);
+        ModuleRecord module = load(in, request, source, loader, referrer, pending);
         in.modules.putAll(pending);
         return module;
     }
@@ -302,11 +314,13 @@ final class ModuleRecord {
      * @param in the interpreter / 인터프리터
      * @param request resolved module key and attributes / 해석된 모듈 키와 속성
      * @param source optional source provided by the host / 호스트가 제공한 선택적 소스
+     * @param loader loader selected for this graph / 이 그래프에 선택한 로더
      * @param referrer referring module key or null / 참조 모듈 키 또는 null
      * @param pending records created while loading this graph / 이 그래프를 불러오며 만든 레코드
      * @return the module record / 모듈 레코드
      */
-    private static ModuleRecord load(Interpreter in, ModuleRequest request, String source, String referrer, Map<ModuleRequest, ModuleRecord> pending) {
+    private static ModuleRecord load(Interpreter in, ModuleRequest request, String source, ModuleLoader loader, String referrer,
+            Map<ModuleRequest, ModuleRecord> pending) {
         ModuleRecord existing = in.modules.get(request);
         if (existing == null) {
             existing = pending.get(request);
@@ -319,7 +333,6 @@ final class ModuleRecord {
             throw parseError;
         }
         String key = request.getSpecifier();
-        ModuleLoader loader = in.realm.getModuleLoader();
         String text = source;
         if (text == null) {
             if (loader == null) {
@@ -352,7 +365,7 @@ final class ModuleRecord {
         for (ModuleRequest dependency : m.info.moduleRequests) {
             dependency.validateAttributes();
             ModuleRequest resolved = resolve(loader, dependency, key);
-            m.requested.add(load(in, resolved, null, key, pending));
+            m.requested.add(load(in, resolved, null, loader, key, pending));
         }
         return m;
     }

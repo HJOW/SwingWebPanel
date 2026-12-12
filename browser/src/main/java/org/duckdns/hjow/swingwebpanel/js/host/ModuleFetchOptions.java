@@ -55,6 +55,13 @@ public final class ModuleFetchOptions {
         return policy;
     }
 
+    /** Captures the current document policy for a newly requested dynamic import. / 새로 요청한 동적 가져오기에 현재 문서 정책을 확보한다.
+     * @param current active policy or null / 활성 정책 또는 null
+     * @return module settings for the new request / 새 요청의 모듈 설정 */
+    ModuleFetchOptions withPolicy(ContentSecurityPolicy current) {
+        return policy == current ? this : new ModuleFetchOptions(credentials, nonce, parserInserted, current, referrerPolicy);
+    }
+
     /** Returns the selected referrer policy. / 선택한 참조 정책을 반환한다.
      * @return policy keyword or empty default / 정책 키워드 또는 빈 기본값 */
     public String getReferrerPolicy() {

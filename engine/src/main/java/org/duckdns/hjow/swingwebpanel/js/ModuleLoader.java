@@ -40,6 +40,15 @@ public interface ModuleLoader {
         String fetch(ModuleRequest request, String referrer) throws JsException;
     }
 
+    /** Can capture host settings for a dynamic import before its queued job runs. / 예약한 작업이 실행되기 전에 동적 가져오기의 호스트 설정을 확보할 수 있다. */
+    interface WithDynamicImport extends WithReferrer {
+        /** Prepares the loader for a single import and its descendants. / 가져오기 하나와 그 의존 요청에 사용할 로더를 준비한다.
+         * @param referrer referring script key, or null without an active script / 참조 스크립트 키. 활성 스크립트가 없으면 null
+         * @return loader for this import / 이 가져오기의 로더
+         * @throws JsException when the host cannot start the import / 호스트가 가져오기를 시작할 수 없으면 */
+        ModuleLoader prepareDynamicImport(String referrer) throws JsException;
+    }
+
     /**
      * Resolves a module specifier relative to the importing module.
      * <p>

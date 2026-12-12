@@ -13,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsNumber;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsString;
+import org.duckdns.hjow.swingwebpanel.js.ModuleLoader;
 import org.duckdns.hjow.swingwebpanel.js.ModuleGraph;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.ModuleRequest;
@@ -257,11 +258,17 @@ public final class Interpreter {
     JsObject dynamicImport(JsValue specifier, JsValue options, final ScriptReference referrer) {
         final PromiseCapability capability = PromiseInterop.newCapability(realm);
         final JsRealm owner = referrer == null ? realm : referrer.getRealm();
+        final String key = referrer == null ? null : referrer.getKey();
         final ModuleRequest request;
+        final ModuleLoader loader;
         try {
             String text = Ops.toString(specifier);
             request = new ModuleRequest(text, importAttributes(options));
             request.validateAttributes();
+            ModuleLoader base = owner.getModuleLoader();
+            // 프라미스 작업에서 호스트 정책이 달라지기 전에 가져오기 호출의 설정을 확보한다.
+            loader = owner.isDynamicImportEnabled() && base instanceof ModuleLoader.WithDynamicImport
+                    ? ((ModuleLoader.WithDynamicImport) base).prepareDynamicImport(key) : base;
         } catch (JsException e) {
             // 지정자 변환과 속성 조회 중의 예외부터는 Promise로 전달한다.
             Ops.call(capability.getRejectFunction(), Js.UNDEFINED, new JsValue[] { e.getValue(realm) });
@@ -275,9 +282,8 @@ public final class Interpreter {
                         throw JsException.typeError("Dynamic import is not allowed in this realm");
                     }
                     // eval을 실행하는 렐름과 별개로 활성 원문의 로더와 모듈 맵을 사용한다.
-                    String key = referrer == null ? null : referrer.getKey();
-                    ModuleRequest resolved = ModuleRecord.resolve(owner.getModuleLoader(), request, key);
-                    ModuleRecord module = ModuleRecord.load(owner.getInterpreter(), resolved, null);
+                    ModuleRequest resolved = ModuleRecord.resolve(loader, request, key);
+                    ModuleRecord module = ModuleRecord.load(owner.getInterpreter(), resolved, null, loader, key);
                     module.link();
                     JsObject evaluation = module.evaluateAsync();
                     NativeFunction fulfilled = new NativeFunction(realm, "", 1, new NativeFunction.Call() {

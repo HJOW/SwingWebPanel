@@ -25,6 +25,45 @@ public class ModuleScriptHttpTest {
     public ModuleScriptHttpTest() {
     }
 
+    /** Snapshots a timer's dynamic import before a later meta is installed while retaining the module's fetch options.
+     * 타이머의 동적 가져오기를 이후 meta 설치 전에 확보하면서 모듈의 가져오기 설정을 유지한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDynamicImportFromModuleTimerCapturesPolicyAtTheCall() throws Exception {
+        TestHttpServer page = new TestHttpServer();
+        TestHttpServer other = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            page.start();
+            other.start();
+            String origin = page.url("");
+            other.routeFixed("/before.js", TestHttpServer.Response.ok("text/javascript", "export let value=9;")
+                    .header("Access-Control-Allow-Origin", origin).header("Access-Control-Allow-Credentials", "true"));
+            other.routeFixed("/after.js", TestHttpServer.Response.ok("text/javascript", "export let value=10;")
+                    .header("Access-Control-Allow-Origin", origin).header("Access-Control-Allow-Credentials", "true"));
+            page.routeFixed("/timer-module", TestHttpServer.Response.ok("text/javascript",
+                    "window.addEventListener('load',function(){setTimeout(function(){"
+                    + "var earlier=import('" + other.url("/before.js") + "');"
+                    + "var meta=document.createElement('meta');meta.setAttribute('http-equiv','content-security-policy');"
+                    + "meta.setAttribute('content',\"script-src 'none'\");document.head.appendChild(meta);"
+                    + "earlier.then(function(m){sessionStorage.timerFirst=m.value;},function(){sessionStorage.timerFirst='failed';});"
+                    + "import('" + other.url("/after.js") + "').then(function(){sessionStorage.timerSecond='wrong';},"
+                    + "function(){sessionStorage.timerSecond='blocked';});},0);});").header("Referrer-Policy", "origin"));
+            page.routeFixed("/page", TestHttpServer.Response.html(
+                    "<!doctype html><script type='module' src='/timer-module' crossorigin='use-credentials'></script>")
+                    .header("Set-Cookie", "sid=module-timer; Path=/"));
+            panel.setPage(page.url("/page"));
+            awaitValue(panel, "timerFirst", "9");
+            awaitValue(panel, "timerSecond", "blocked");
+            Check.equal("sid=module-timer", other.last("/before.js").header("Cookie"), "timer inherits the source module's credentials mode");
+            Check.equal(page.url("/"), other.last("/before.js").header("Referer"), "timer inherits the source module's response policy");
+            Check.equal(0, other.count("/after.js"), "the subsequent call is blocked before networking");
+        } finally {
+            panel.dispose();
+            page.stop();
+            other.stop();
+        }
+    }
+
     /** Uses the immediate referrer's final address and response policy for static dependencies.
      * 정적 의존 요청에 직접 참조한 스크립트의 최종 주소와 응답 정책을 사용한다.
      * @throws Exception on failure / 실패 시 */
