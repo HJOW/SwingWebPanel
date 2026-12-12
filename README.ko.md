@@ -277,6 +277,8 @@ Tab으로 `<audio controls>`에 포커스를 옮깁니다. Space나 Enter로 재
 
 페이지 스크립트가 `console.log`, `console.error` 등으로 쓰는 메시지를 호스트가 받으려면 `ConsoleListener` 를 등록합니다. 리스너는 **이벤트 디스패치 스레드**에서, 메시지가 쓰인 순서대로 호출되므로 Swing 컴포넌트를 바로 갱신해도 됩니다.
 
+`panel.openDevTools()`를 호출하면 별도 Swing 창에서 페이지를 조사할 수 있습니다. `closeDevTools()`로 창을 닫고 `isDevToolsOpen()`으로 상태를 확인합니다. 데스크톱 앱에서는 F12 또는 **보기 → 개발자 도구**를 사용합니다. Console에서 로그를 필터링하고 프레임을 골라 식을 실행할 수 있습니다. Sources는 수신 원문 검색과 줄 이동을 제공하며 Network는 요청·헤더·본문 미리보기·소요 시간을 보여 줍니다. 현재 페이지의 요청과 하위 리소스를 기록하려면 창을 연 뒤 페이지를 새로고침합니다. [개발자 도구 계약](docs/API_CONTRACT.md#542-개발자-도구-p60)
+
 ```java
 panel.addConsoleListener(new ConsoleListener() {
     public void consoleMessage(ConsoleEvent e) {

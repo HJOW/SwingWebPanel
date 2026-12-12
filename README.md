@@ -252,6 +252,8 @@ Web Audio includes `AudioContext`, `OfflineAudioContext`, media element sources 
 
 Listeners run on the EDT in message order. `ConsoleEvent` includes the level, kind, formatted message, source document, script location and original arguments.
 
+Call `panel.openDevTools()` to inspect the page in a separate Swing window. Use `closeDevTools()` to close it and `isDevToolsOpen()` to check its visibility. The desktop app toggles the active tab’s tools with F12 or **View → Developer Tools**. Console filters messages and evaluates expressions in a selected frame. Sources searches received text and jumps to a line. Network shows requests, headers, text previews and timing. Open the tools before reloading a page to record its requests and related resources. [Developer tools contract](docs/API_CONTRACT.md#542-개발자-도구-p60)
+
 ```java
 panel.addConsoleListener(new ConsoleListener() {
     public void consoleMessage(ConsoleEvent event) {

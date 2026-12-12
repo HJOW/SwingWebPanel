@@ -766,6 +766,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 - `openDevTools()`와 `closeDevTools()`는 컴포넌트에 귀속된 창 하나를 EDT에서 열고 닫는다. `isDevToolsOpen()`는 창의 확정 상태를 반환한다. 상태가 바뀌면 `PROPERTY_DEV_TOOLS_OPEN`(`devToolsOpen`)으로 EDT에서 속성 변경을 보낸다. 보호 메서드 `createDevToolsWindow(Component content)`를 재정의해 창을 바꿀 수 있다. 헤드리스에서는 창이 열리지 않는다.
 - `clean()` 시 열린 창은 유지하면서 기존 대상과 기록을 지운다. `dispose()`는 창과 그 리스너를 해제한다. 폐기 뒤 open은 다른 변경 진입점처럼 `IllegalStateException`이다. 데스크톱의 F12와 메뉴는 활성 탭에 적용한다.
 - Sources는 원문을 찾고, Console은 기존 로그와 선택 문서의 실행 결과를 보이며, Network는 열린 동안 요청과 그 결과를 기록한다. 기록 수, 미리보기 크기와 보안 헤더의 마스킹 정책은 [개발자 도구 진행 문서](progress/devtools.md)에 적는다.
+- 열린 창의 Sources는 현재 주 문서의 수신 원문을 바로 보여 준다. 하위 리소스는 창을 연 이후 수신한 응답을 보관한다. Console에서 로그 위치를 선택하면 Sources의 파일과 줄을 연다. Network의 지우기는 기록과 미리보기를 지우며, 보존을 선택하면 탐색 사이에 이전 요청 기록도 같은 한도 안에서 표시한다.
 
 ## 6. 허용 스킴 정책 (P01-12)
 

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P60-07 개발자 도구 종합 검증 (2026-12-13) ===
+현재 작업 번호: P60-07 및 P60 완료.
+완료한 내용: 실제 로컬 HTTP 페이지에서 요청·콘솔·원문, 모든 표시 위치와 창 수명을 확인하고 API 계약·기능 표·README를 갱신했다.
+변경 파일: AGENTS.md, docs/API_CONTRACT.md, docs/FEATURE_MATRIX.md, README 두 언어 및 진행 문서.
+검증 결과: JRE 6u45에서 프레임·워커·리디렉션·304·압축·취소·CSP, 닫힌 창의 미기록, Console 평가, Sources 검색과 위치 이동을 확인했다. 데스크톱 74건과 반복 창 폐기·GC 시험이 통과했다. 실제 F12에서 Console·Sources·Network를 촬영했다.
+미해결 사항: PDF 엔진과 뷰어 개발.
+다음 작업 번호: P61-01.
+
 === P60-06 데스크톱 F12와 개발자 도구 메뉴 (2026-12-13) ===
 현재 작업 번호: P60-06 완료.
 완료한 내용: View 메뉴와 F12를 활성 탭의 개발자 창에 연결했다. AWT에서 페이지보다 먼저 처리하고 탭 전환·탭 폐기·팝업에서 해당 창을 식별한다. Ctrl+U 원문과 기존 콘솔 기능을 사용한다.
@@ -6179,6 +6187,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P60-07 개발자 도구 완료
+
+- `build/p60-devtools/desktop-ui.log`와 세 탭 캡처에서 F12 열기·닫기와 실제 표시를 확인했다. 페이지가 받을 때 저장소에 남기는 F12 기록은 `no`였다. 요청·창 검증에는 JDK 6u45의 `DevToolsWindowTest`, `NetworkLogTest`, `NetworkDocumentIntegrationTest` 및 데스크톱의 `PageToolsTest`, `WindowLifecycleTest`를 사용했다.
 
 ### 2026-12-13 · P60-06 데스크톱 F12 연결
 
