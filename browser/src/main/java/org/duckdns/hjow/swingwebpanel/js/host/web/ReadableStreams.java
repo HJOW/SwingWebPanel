@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -11,6 +12,7 @@ import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
 import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop;
 import org.duckdns.hjow.swingwebpanel.js.host.web.ReadableStreamObject.Reader;
+import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 
 /**
  * Installs the default readable stream, controller, reader and asynchronous iterator interfaces.
@@ -18,7 +20,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.web.ReadableStreamObject.Reader;
  * 기본 읽기 스트림, 컨트롤러, 리더와 비동기 반복자 인터페이스를 설치한다.
  */
 final class ReadableStreams {
-    /** Maximum byte count delivered in one buffered-body chunk. / 버퍼 본문의 청크 하나로 전달할 최대 바이트 수. */
+    /** Maximum byte count delivered in one body chunk. / 본문의 청크 하나로 전달할 최대 바이트 수. */
     private static final int BODY_CHUNK_SIZE = 65536;
 
     /** Realm receiving the interfaces. / 인터페이스를 받는 렐름. */
@@ -77,6 +79,52 @@ final class ReadableStreams {
         }
 
         /** Settles cancellation of a buffered source. / 버퍼 소스 취소를 확정한다. */
+        public JsValue cancel(JsValue reason) {
+            return Promises.resolved(stream.realm, Js.UNDEFINED);
+        }
+    }
+
+    /** Pulls bounded ranges from a replayable request body. / 반복 전송 가능한 요청 본문을 작은 범위로 읽는다. */
+    private static final class RequestBodySource implements ReadableStreamObject.Source {
+        /** Receiving stream. / 받는 스트림. */
+        private final ReadableStreamObject stream;
+        /** Immutable request body. / 변경하지 않는 요청 본문. */
+        private final RequestBody body;
+        /** Offset of the next byte. / 다음 바이트의 위치. */
+        private long position;
+
+        /** Supplies the body to a single reader branch. / 리더 갈래 하나에 본문을 제공한다.
+         * @param stream receiving stream / 받는 스트림
+         * @param body request body / 요청 본문 */
+        RequestBodySource(ReadableStreamObject stream, RequestBody body) {
+            this.stream = stream;
+            this.body = body;
+        }
+
+        /** Delivers one chunk to a waiting read. / 대기하는 읽기에 청크 하나를 전달한다. */
+        public void request() {
+            if (!stream.acceptsChunks() || !stream.hasPendingRead()) {
+                return;
+            }
+            int count = (int) Math.min(BODY_CHUNK_SIZE, body.getLength() - position);
+            byte[] chunk = new byte[count];
+            try {
+                body.read(position, chunk, 0, count);
+            } catch (IOException e) {
+                stream.error(JsException.typeError("Could not read the request body").getValue(stream.realm));
+                return;
+            }
+            position += count;
+            // 청크를 전달해 읽기를 완료한 다음, 마지막 바이트를 읽었으면 스트림을 닫는다.
+            stream.enqueue(TypedArrays.newUint8Array(stream.realm, chunk), count);
+            if (position == body.getLength() && stream.acceptsChunks()) {
+                stream.close();
+            }
+        }
+
+        /** Settles cancellation after a range read has released its input. / 범위 읽기에서 입력을 닫은 뒤 취소를 확정한다.
+         * @param reason cancellation reason / 취소 이유
+         * @return fulfilled promise / 이행된 프라미스 */
         public JsValue cancel(JsValue reason) {
             return Promises.resolved(stream.realm, Js.UNDEFINED);
         }
@@ -151,6 +199,23 @@ final class ReadableStreams {
             stream.close();
         } else {
             stream.source = new BufferedBody(stream, bytes);
+        }
+        return stream;
+    }
+
+    /** Exposes an immutable request body as a lazy stream. / 변경하지 않는 요청 본문을 필요할 때 읽는 스트림으로 노출한다.
+     * @param body replayable body / 반복 전송 가능한 본문
+     * @param used true if previously consumed / 이미 소비했다면 true
+     * @return request body stream / 요청 본문 스트림 */
+    ReadableStreamObject replayable(RequestBody body, boolean used) {
+        ReadableStreamObject stream = incoming();
+        // 소비된 본문은 잠그고, 빈 본문은 리더가 즉시 끝을 확인할 수 있게 닫는다.
+        if (used) {
+            consumeBuffered(stream);
+        } else if (body.getLength() == 0) {
+            stream.close();
+        } else {
+            stream.source = new RequestBodySource(stream, body);
         }
         return stream;
     }

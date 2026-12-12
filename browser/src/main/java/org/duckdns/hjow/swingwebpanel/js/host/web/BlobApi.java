@@ -97,6 +97,22 @@ final class BlobApi {
                     return length;
                 }
 
+                /** Copies part of the backing data on demand. / 필요할 때 저장 데이터의 일부를 복사한다.
+                 * @param offset first source byte / 원본의 첫 바이트
+                 * @param out destination array / 대상 배열
+                 * @param index first destination position / 대상 시작 위치
+                 * @param count exact byte count / 정확한 바이트 수
+                 * @throws IOException when reading a snapshot fails / 스냅샷 읽기에 실패하면 발생 */
+                public void read(long offset, byte[] out, int index, int count) throws IOException {
+                    checkRange(offset, out, index, count);
+                    if (snapshot == null) {
+                        System.arraycopy(bytes, (int) offset, out, index, count);
+                    } else {
+                        byte[] chunk = snapshot.readBytes(start + offset, count);
+                        System.arraycopy(chunk, 0, out, index, count);
+                    }
+                }
+
                 /** Copies only this blob's bytes. / 이 블롭 범위의 바이트만 복사한다.
                  * @param output open output stream / 열린 출력 스트림
                  * @throws IOException if the stream fails / 스트림이 실패하면 발생 */

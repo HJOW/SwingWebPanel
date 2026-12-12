@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P53-04 Fetch의 요청 본문 스트리밍과 복제 (2026-12-12) ===
+현재 작업 번호: P53-04 완료.
+완료한 내용: Fetch는 Blob·FormData의 고정된 본문을 네트워크에 넘긴다. Request 복제본은 독립적인 읽기 위치를 갖는다. request.body는 요청 시 최대 64 KiB씩 읽고 bytes·text·formData 등 본문 전체 변환은 16 MiB를 넘으면 RangeError로 거부한다.
+변경 파일: BodyApi, FetchApi, ReadableStreams, BlobApi, RequestBody, MultipartRequestBody, FormEncoders, FetchTest, FormNavigationIntegrationTest, AGENTS.md 및 이 문서.
+검증 결과: Java 6 집중 회귀 65건 통과(build/p53-fetch-focused.log). Java 6에서 -Xmx32m으로 Fetch·XHR HTTP 307(48 MiB 및 2 MiB)과 HTTPS 308(5 MiB 및 2 MiB)의 두 구간 수신 바이트를 확인한 4건 통과(build/p53-fetch-xhr-network.log). Fetch의 큰 본문은 64 KiB 청크와 전체 읽기 RangeError도 확인했다.
+미해결 사항: P53-05의 전체 회귀가 진행 중이다(build/p53-complete-full.log).
+다음 작업 번호: P53-05, 이어 사용자 요청의 0.4.0 버전 변경 및 절차 문서화.
+
 === P51·P52 반응형 이미지 및 프레임 뷰포트 전체 검증 (2026-12-12) ===
 현재 작업 번호: P51-03·P52-02 완료.
 완료한 내용: 뷰포트 변경에서 응답이 올 때까지 기존 그림을 유지하고, DOM 수정 없이도 성공한 후보를 그린다. 자식의 resize와 matchMedia는 실제 프레임 크기를 사용하고 인쇄 뷰포트는 화면에 영향을 주지 않는다.

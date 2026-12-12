@@ -263,6 +263,18 @@ final class FormEncoders {
             public long getLength() {
                 return file.getSize();
             }
+
+            /** Copies a bounded range from the file snapshot. / 파일 스냅샷에서 지정한 범위를 복사한다.
+             * @param offset first source byte / 원본의 첫 바이트
+             * @param out destination array / 대상 배열
+             * @param index first destination position / 대상 시작 위치
+             * @param count exact byte count / 정확한 바이트 수
+             * @throws IOException when reading a snapshot fails / 스냅샷 읽기에 실패하면 발생 */
+            public void read(long offset, byte[] out, int index, int count) throws IOException {
+                checkRange(offset, out, index, count);
+                byte[] chunk = file.readBytes(offset, count);
+                System.arraycopy(chunk, 0, out, index, count);
+            }
             /** Copies the snapshot without a byte array for the whole file. / 파일 전체 배열 없이 스냅샷을 복사한다.
              * @param output open output stream / 열린 출력 스트림
              * @throws IOException on failure / 실패 시 발생 */

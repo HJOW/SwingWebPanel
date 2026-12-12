@@ -1,7 +1,10 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequest;
 import org.duckdns.hjow.swingwebpanel.js.host.WebResponse;
+import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -137,6 +140,40 @@ public class FetchTest {
         f.js("var done; var empty=new Response('');empty.body.getReader().read().then(r=>done=r.done);");
         f.run();
         Check.equal("true|true|true", f.js("[done,empty.bodyUsed,new Response().body===null].join('|')"), "empty body versus missing body");
+    }
+
+    /** Reads multipart chunks and confirms that a cloned Fetch request retains the same bytes. / multipart 청크를 읽고 복제한 Fetch 요청이 같은 바이트를 보존하는지 확인한다.
+     * @throws Exception if the captured body cannot be read / 확보한 본문을 읽을 수 없으면 발생 */
+    public void testRepeatableRequestBodyStreams() throws Exception {
+        WebFixture f = new WebFixture();
+        f.js("var log=[], data=new Uint8Array(70000); data[65535]=37; data[69999]=41;"
+                + "var form=new FormData(); form.append('k','old'); form.append('f',new Blob([data]),'x.bin');"
+                + "var req=new Request('post',{method:'POST',body:form});"
+                + "var old=req.body, upload=req.clone(), parsed=req.clone(), bytes=req.clone();"
+                + "log.push(old.locked,req.bodyUsed,upload.bodyUsed); form.set('k','new');"
+                + "var ac=new AbortController(), sent=fetch(upload,{signal:ac.signal});"
+                + "sent.catch(e=>log.push(e.name)); ac.abort();"
+                + "var transfer=new Request(bytes); log.push(bytes.bodyUsed,transfer.bodyUsed);"
+                + "var reader=transfer.body.getReader();"
+                + "(async()=>{var all=[]; for(var x=await reader.read();!x.done;x=await reader.read()){all.push(x.value);}"
+                + "var fd=await parsed.formData(), b=await fd.get('f').bytes();"
+                + "log.push(all.length,all[0].length,fd.get('k'),fd.get('f').name,b[65535],b[69999],parsed.bodyUsed,req.bodyUsed);"
+                + "globalThis.chunks=all;})();");
+        f.run();
+        Check.equal("true,false,false,true,false,AbortError,2,65536,old,x.bin,37,41,true,false",
+                f.js("log.join()"), "independent script readers, captured multipart entries and streamed fetch abort");
+        Check.equal(1, f.env.started.size(), "the request reached the host before abort");
+        Check.isTrue(f.env.started.get(0).cancelled, "abort cancelled the upload request");
+        RequestBody transport = f.env.started.get(0).request.getStreamingBody();
+        Check.isTrue(transport != null, "the transport receives a repeatable body");
+        byte[] wire = transport.toByteArray();
+        JsRealm realm = f.scripts.getRealm();
+        realm.getGlobalObject().defineData("wire", TypedArrays.newUint8Array(realm, wire), true, true, true);
+        Check.equal("true", f.js("chunks.every((chunk,i)=>chunk.every((b,n)=>b===wire[i*65536+n]))"
+                + "&& chunks.reduce((n,c)=>n+c.length,0)===wire.length"), "reader chunks contain every transport byte");
+        f.js("var empty;var e=new Request('post',{method:'POST',body:new Blob()});e.body.getReader().read().then(r=>empty=r.done);");
+        f.run();
+        Check.equal("true", f.js("String(empty)"), "a zero-length Blob closes the request body stream");
     }
 
     /**

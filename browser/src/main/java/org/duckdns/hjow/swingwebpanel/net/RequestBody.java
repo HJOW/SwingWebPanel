@@ -20,6 +20,30 @@ public abstract class RequestBody {
      * @throws IOException when writing fails / 쓰기에 실패하면 발생 */
     public abstract void writeTo(OutputStream output) throws IOException;
 
+    /** Copies a range for a caller that reads the body incrementally. / 본문을 조금씩 읽는 호출자에 범위의 바이트를 복사한다.
+     * @param offset source byte offset / 원본 바이트 위치
+     * @param target caller-owned byte buffer / 호출자가 소유한 바이트 버퍼
+     * @param start first destination position / 버퍼의 시작 위치
+     * @param count byte count to copy / 복사할 바이트 수
+     * @throws IOException when reading fails / 읽기에 실패하면 발생 */
+    public void read(long offset, byte[] target, int start, int count) throws IOException {
+        checkRange(offset, target, start, count);
+        if (count != 0) {
+            System.arraycopy(toByteArray(), (int) offset, target, start, count);
+        }
+    }
+
+    /** Checks the range without using overflowing addition. / 오버플로가 날 수 있는 덧셈 없이 범위를 검사한다.
+     * @param offset source byte offset / 원본 바이트 위치
+     * @param target target array / 대상 배열
+     * @param start first destination position / 버퍼의 시작 위치
+     * @param count byte count to copy / 복사할 바이트 수 */
+    protected final void checkRange(long offset, byte[] target, int start, int count) {
+        if (offset < 0 || start < 0 || count < 0 || offset > getLength() - count || start > target.length - count) {
+            throw new IndexOutOfBoundsException("Request body range out of bounds");
+        }
+    }
+
     /** Transfers a body with a cancellation point at each write. / 각 쓰기에서 취소를 확인하며 본문을 전송한다.
      * @param output connection output / 연결의 출력
      * @param token request cancellation token / 요청 취소 토큰

@@ -554,24 +554,26 @@ final class FetchApi {
             copyHeaders(src, r);
         }
         JsValue bodyInit = member(dict, "body");
-        byte[] inputBody = src == null ? null : src.body;
+        boolean hasInputBody = src != null && src.hasRepeatableBody();
         boolean hasInitBody = initNonEmpty && !bodyInit.isNullOrUndefined();
-        if ((hasInitBody || inputBody != null) && ("GET".equals(r.method) || "HEAD".equals(r.method))) {
+        if ((hasInitBody || hasInputBody) && ("GET".equals(r.method) || "HEAD".equals(r.method))) {
             throw JsException.typeError("Failed to construct 'Request': Request with GET/HEAD method cannot have body.");
         }
         if (hasInitBody) {
-            BodyApi.BodyData data = bodies.extract(bodyInit);
+            BodyApi.BodyData data = bodies.extractUpload(bodyInit);
             r.body = data.bytes;
+            r.streaming = data.streaming;
             if (data.type != null && r.headers.get("content-type") == null) {
                 r.headers.append("content-type", data.type);
             }
-        } else if (inputBody != null) {
+        } else if (hasInputBody) {
             if (src.unusable()) {
                 throw JsException.typeError("Failed to construct 'Request': Cannot construct a Request with a Request object that has already "
                         + "been used.");
             }
-            r.body = inputBody;
-            bodies.consumeBuffered(src);
+            r.body = src.body;
+            r.streaming = src.streaming;
+            bodies.consumeRepeatable(src);
         }
         return r;
     }
@@ -1265,7 +1267,7 @@ final class FetchApi {
             return d.promise;
         }
         final Pending p = new Pending(d, req);
-        bodies.consumeBuffered(req);
+        bodies.consumeRepeatable(req);
         p.abortStep = new Runnable() {
             public void run() {
                 abortFetch(p);
@@ -1303,7 +1305,7 @@ final class FetchApi {
         for (int i = 0; i < r.headers.list.size(); i++) {
             String n = r.headers.list.get(i)[0];
             String v = r.headers.list.get(i)[1];
-            if ("content-type".equals(n) && r.body != null) {
+            if ("content-type".equals(n) && r.hasRepeatableBody()) {
                 contentType = contentType == null ? v : contentType + ", " + v;
                 continue;
             }
@@ -1318,7 +1320,11 @@ final class FetchApi {
         for (String[] h : combined.values()) {
             w.addHeader(h[0], h[1]);
         }
-        w.setBody(r.body, contentType);
+        if (r.streaming == null) {
+            w.setBody(r.body, contentType);
+        } else {
+            w.setStreamingBody(r.streaming, contentType);
+        }
         return w;
     }
 

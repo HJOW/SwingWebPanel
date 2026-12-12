@@ -504,6 +504,26 @@ public class FormNavigationIntegrationTest {
         verifyStreamingUpload(true, 5 * 1024 * 1024, XHR_UPLOAD);
     }
 
+    /** The Fetch entry point for the streaming upload fixture. / 스트리밍 업로드 시험에서 쓰는 Fetch 진입점. */
+    private static final String FETCH_UPLOAD = "var request=new Request('/redirect-upload',{method:'POST',body:new FormData(document.forms[0])});"
+            + "if(document.getElementById('file').files[0].size>16*1024*1024){"
+            + "request.clone().bytes().catch(function(e){sessionStorage.setItem('full-read',e.name);});"
+            + "var reader=request.clone().body.getReader();reader.read().then(function(chunk){"
+            + "sessionStorage.setItem('chunk-length',String(chunk.value.length));return reader.cancel();});}"
+            + "fetch(request.clone()).then(function(response){sessionStorage.setItem('upload-status',String(response.status));});";
+
+    /** Streams a cloned Fetch request with more bytes than the test heap. / 시험 힙보다 큰 복제 Fetch 요청을 스트리밍한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStreamsSelectedFilesWithFetchBeyondHeap() throws Exception {
+        verifyStreamingUpload(false, 48 * 1024 * 1024, FETCH_UPLOAD);
+    }
+
+    /** Sends a cloned Fetch body again after an HTTPS redirect. / HTTPS 리디렉션 뒤 복제 Fetch 본문을 다시 보낸다.
+     * @throws Exception on failure / 실패 시 */
+    public void testStreamsSelectedFilesWithFetchOverHttps() throws Exception {
+        verifyStreamingUpload(true, 5 * 1024 * 1024, FETCH_UPLOAD);
+    }
+
     /** Verifies exact multipart data at a redirect hop and its target. / 리디렉션 구간과 대상에서 받은 multipart 바이트를 확인한다.
      * @param https whether to use HTTPS / HTTPS를 쓸지 여부
      * @param largest byte size of the largest file / 가장 큰 파일의 바이트 수
@@ -590,8 +610,16 @@ public class FormNavigationIntegrationTest {
             await(p, server.url("/received"), "uploaded");
         } else {
             FrameTestSupport.awaitStored(p, "upload-status", "200");
+        }
+        // XHR 경로에서는 업로드 이벤트가 보고한 길이도 실제 전송 길이와 비교한다.
+        if (XHR_UPLOAD.equals(script)) {
             long length = receivedLength.get();
             Check.equal(length + "/" + length, FrameTestSupport.stored(p, "upload-length"), "upload progress uses the wire length");
+        }
+        // 큰 Fetch 요청은 청크로 읽을 수 있고, 전체 메모리 변환 한도는 전송과 별도로 지킨다.
+        if (FETCH_UPLOAD.equals(script) && largest > 16 * 1024 * 1024) {
+            FrameTestSupport.awaitStored(p, "full-read", "RangeError");
+            FrameTestSupport.awaitStored(p, "chunk-length", "65536");
         }
         Check.equal(2, checked.get(), "both redirect hops received identical multipart data");
     }

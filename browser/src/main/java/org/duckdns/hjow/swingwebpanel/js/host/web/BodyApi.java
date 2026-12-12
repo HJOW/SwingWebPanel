@@ -93,7 +93,10 @@ final class BodyApi {
         /** The body bytes, or null if there is no body. / 본문 바이트. 본문이 없으면 null. */
         byte[] body;
 
-        /** Stream exposed by the body getter, created on demand for buffered data. / 본문 게터에서 노출하는 스트림. 버퍼 자료에서는 필요할 때 만든다. */
+        /** Immutable body sent directly by the transport. / 전송 계층이 직접 보내는 변경 불가 본문. */
+        RequestBody streaming;
+
+        /** Stream exposed by the body getter, created on demand for repeatable data. / 본문 게터가 노출하는 스트림. 반복 가능한 자료에서는 필요할 때 만든다. */
         ReadableStreamObject stream;
 
         /** True after the body was read. / 본문을 읽은 뒤에는 true. */
@@ -111,6 +114,12 @@ final class BodyApi {
          */
         BodyObject(JsObject proto) {
             super(proto);
+        }
+
+        /** Checks for source bytes that can be read independently of the exposed stream. / 노출한 스트림과 독립적으로 읽을 수 있는 본문인지 확인한다.
+         * @return true if there is a repeatable body / 반복 가능한 본문이 있으면 true */
+        boolean hasRepeatableBody() {
+            return body != null || streaming != null;
         }
 
         /**
@@ -275,22 +284,30 @@ final class BodyApi {
      * @return the stream or null / 스트림 또는 null
      */
     JsValue bodyStream(JsValue self, JsValue[] args) {
-        BodyObject body = Natives.self(self, BodyObject.class);
-        if (body.stream == null && body.body != null) {
-            body.stream = api.streams.buffered(body.body, body.used);
+        ReadableStreamObject stream = getOrCreateBodyStream(Natives.self(self, BodyObject.class));
+        return stream == null ? Js.NULL : stream;
+    }
+
+    /** Gets the stream, creating a reader source for repeatable bytes first if necessary. / 필요하면 반복 본문용 소스를 만들고 스트림을 반환한다.
+     * @param body request or response body / 요청 또는 응답 본문
+     * @return body stream or null / 본문 스트림 또는 null */
+    private ReadableStreamObject getOrCreateBodyStream(BodyObject body) {
+        if (body.stream == null && body.hasRepeatableBody()) {
+            body.stream = body.streaming == null ? api.streams.buffered(body.body, body.used)
+                    : api.streams.replayable(body.streaming, body.used);
         }
-        return body.stream == null ? Js.NULL : body.stream;
+        return body.stream;
     }
 
     /**
-     * Marks an existing buffered body as consumed through the body mixin or handed over to a request.
+     * Marks a repeatable body as consumed through the body mixin or handed over to a request.
      * <p>
-     * 기존 버퍼 본문을 body mixin에서 소비했거나 요청으로 넘겼다고 표시한다.
+     * 반복 가능한 본문을 body mixin에서 소비했거나 요청으로 넘겼다고 표시한다.
      *
      * @param body the enclosing request or response / 본문을 가진 요청 또는 응답
      */
-    void consumeBuffered(BodyObject body) {
-        if (body.body != null) {
+    void consumeRepeatable(BodyObject body) {
+        if (body.hasRepeatableBody()) {
             body.used = true;
             if (body.stream != null) {
                 api.streams.consumeBuffered(body.stream);
@@ -308,11 +325,12 @@ final class BodyApi {
      */
     void cloneBody(BodyObject original, BodyObject copy) {
         copy.body = original.body;
+        copy.streaming = original.streaming;
         if (original.stream == null) {
             return;
         }
-        // 버퍼의 독립적인 범위를 만들 수 있으면 청크를 복제 대기열에 쌓지 않는다.
-        if (original.body != null) {
+        // 변경 불가 본문은 갈래마다 독립적으로 읽을 수 있으므로 청크를 복제 대기열에 쌓지 않는다.
+        if (original.hasRepeatableBody()) {
             api.streams.lock(original.stream);
             original.stream = null;
         } else {
@@ -431,12 +449,19 @@ final class BodyApi {
         if (o.unusable()) {
             return Promises.rejectedTypeError(api.realm(), "Failed to execute body method: body stream is locked or disturbed");
         }
-        if (o.body == null && o.stream != null) {
+        // 이미 전체 읽기 한도를 넘은 것으로 확인되면 파일을 열기 전에 소비를 확정한다.
+        if (o.streaming != null && o.streaming.getLength() > FetchLimits.DEFAULT_MAX_MEMORY_BYTES) {
+            consumeRepeatable(o);
+            return Promises.rejected(api.realm(), JsException.rangeError("The body is too large to read into memory").getValue(api.realm()));
+        }
+        // 본문 변환을 요청한 경우에만 스트림의 모든 청크를 모은다.
+        if (o.streaming != null || (o.body == null && o.stream != null)) {
+            getOrCreateBodyStream(o);
             Collector collector = new Collector(o, kind);
             collector.request();
             return collector.result.promise;
         }
-        consumeBuffered(o);
+        consumeRepeatable(o);
         byte[] bytes = o.body == null ? new byte[0] : o.body;
         try {
             return Promises.resolved(api.realm(), convert(o, bytes, kind));
