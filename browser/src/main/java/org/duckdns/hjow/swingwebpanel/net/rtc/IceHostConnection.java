@@ -60,6 +60,8 @@ public final class IceHostConnection {
     private final long timeoutMs;
     /** Connection state published to the owner. / 소유자에게 게시한 연결 상태. */
     private volatile State state = State.NEW;
+    /** Whether address gathering currently owns the socket reader. / 주소 수집이 현재 소켓 수신을 소유하는지 여부. */
+    private boolean gathering;
     /** Remote address of the selected host pair, guarded by this object. / 이 객체가 보호하는 선택된 호스트 쌍의 원격 주소. */
     private InetSocketAddress selected;
     /** Consent associated with the nominated pair. / 지명한 후보 쌍의 송신 동의. */
@@ -105,6 +107,30 @@ public final class IceHostConnection {
      * @return UDP host candidate with the actual bound port / 실제 바인딩 포트를 포함한 UDP 호스트 후보 */
     public IceCandidate getLocalCandidate() {
         return IceCandidate.host(localAddress);
+    }
+
+    /** Reads a STUN mapping for the same socket that will run checks, using a background caller. / 백그라운드 호출자에서 실제 검사를 실행할 같은 소켓의 STUN 매핑을 읽는다.
+     * @param server configured resolved STUN server / 설정된 숫자 STUN 서버
+     * @param timeoutMs maximum wait in milliseconds / 최대 대기 시간(밀리초)
+     * @return the observed address and port / 관측한 주소와 포트
+     * @throws IOException on unsuccessful mapping or socket closure / 매핑 실패 또는 소켓 종료 시 */
+    InetSocketAddress gatherServerReflexive(InetSocketAddress server, int timeoutMs) throws IOException {
+        if (!usable(server)) {
+            throw new IllegalArgumentException("The STUN server and ICE candidate need the same address family");
+        }
+        synchronized (this) {
+            if (state != State.NEW || gathering) {
+                throw new IllegalStateException("The ICE socket is unavailable for gathering");
+            }
+            gathering = true;
+        }
+        try {
+            return IceStunGathering.gather(socket, server, random, timeoutMs);
+        } finally {
+            synchronized (this) {
+                gathering = false;
+            }
+        }
     }
 
     /** Returns the connection check state. / 연결 검사 상태를 반환한다.
@@ -212,8 +238,8 @@ public final class IceHostConnection {
      * @param learn whether new authenticated tuples can be learned / 새 인증 주소 쌍을 학습할 수 있는지 여부
      * @param controlling whether the local peer nominates / 로컬 피어가 지명할지 여부 */
     private void launch(IceCredentials remote, List<CandidatePair> pairs, boolean learn, boolean controlling) {
-        if (state != State.NEW) {
-            throw new IllegalStateException("The ICE host connection has already been started or closed");
+        if (state != State.NEW || gathering) {
+            throw new IllegalStateException("The ICE host connection has already been started, closed or is gathering");
         }
         if (remote == null) {
             throw new IllegalArgumentException("Missing remote ICE credentials");

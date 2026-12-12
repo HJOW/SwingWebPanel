@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c1-b 호스트 소켓에서 STUN 주소 수집 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c1-b 완료.
+완료한 내용: ICE 호스트 후보와 같은 UDP 소켓에서 기한을 정해 STUN Binding을 재전송한다. 수집과 연결 검사의 수신 소유권을 구분하고 종료 시 수신을 즉시 해제한다.
+변경 파일: IceStunGathering, IceHostConnection, IceStunGatheringTest, AGENTS.md 및 진행 문서.
+검증 결과: Java 6u45 ICE·STUN·DTLS 집중 시험 17건 통과(build/p55-jre6/stun-host-gathering.log), sourcecheck 위반 0건. 동작 기준점 486b8bf5의 Maven -B -o -Pdesktop-video verify에서 5,630건 통과·실패 0건·건너뜀 27건(build/p55-jre6/verify-486b8bf5.log).
+미해결 사항: SDP의 서버 반사 주소와 시그널링 연계, TURN 및 Trickle.
+다음 작업 번호: P55-03-b4-c1-c.
+
 === P55-03-b4-c1-a STUN 서버 주소 매핑 트랜잭션 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c1-a 완료.
 완료한 내용: 외부 STUN 서버의 인증 없는 Binding 요청을 작성한다. 실제 송신 주소, 메서드, 트랜잭션 식별자와 지문을 확인한 뒤 IPv4·IPv6 XOR 매핑을 해석한다.
