@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-c2-b P-256 DTLS 식별자와 SDP 지문 (2026-12-12) ===
+현재 작업 번호: P55-03-c2-b 완료.
+완료한 내용: Java 6에서 P-256 자체 서명 인증서와 ECDSA 서명을 생성하고, 상대 인증서의 SDP SHA-256 지문·기한·공개 키를 검증한다.
+변경 파일: DtlsIdentity, DtlsIdentityTest, AGENTS.md, docs/progress/webrtc.md 및 이 문서.
+검증 결과: Java 6u45 집중 시험 7건 통과(build/p55-jre6/dtls-identity.log), JDK 25 JCA의 독립 인증서와 서명 검사 통과(build/p55-jre6/dtls-identity-jca.log), 변경 Java 2개 sourcecheck 통과.
+미해결 사항: DTLS 키 교환·Finished·재전송을 실제 연결에 묶는다. 기존 BigInteger P-256 곡선 곱셈의 실행 시간은 입력에 따라 달라진다.
+다음 작업 번호: P55-03-c2-c1.
+
 === P55-03-c2-a DTLS AES-GCM 레코드 인증과 재생 창 (2026-12-12) ===
 현재 작업 번호: P55-03-c2-a 완료.
 완료한 내용: DTLS 에포크의 방향별 AES-128-GCM 레코드를 보호·검증한다. 인증을 통과한 순번만 64개 재생 창에 반영하고 종료 시 암호 상태를 해제한다.

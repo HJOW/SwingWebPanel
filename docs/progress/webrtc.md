@@ -136,3 +136,7 @@ Java 6u45에서 SDP와 시그널링 집중 시험 7건이 통과했다. 테스�
 ## P55-03-c2-a DTLS 레코드 보호와 재생 창
 
 `DtlsAesGcm`은 기존 Java 6 AES-128-GCM으로 명시적인 에포크·순번과 헤더의 내용 유형·버전·평문 길이를 인증한다. 수신한 레코드는 태그 검증을 마쳐야 64개 순번의 재생 창을 변경할 수 있다. .NET `AesGcm`으로 얻은 독립 암호문과 태그를 Java 6 결과와 비교했다. 순번 재정렬, 창의 경계, 중복·변조·다른 에포크와 닫힘을 포함해 DTLS 시험 12건이 통과했다. [DTLS RFC 6347 §4.1.2](https://www.rfc-editor.org/rfc/rfc6347#section-4.1.2), [AES-GCM RFC 5288 §3](https://www.rfc-editor.org/rfc/rfc5288#section-3) (2026-12-12 조회)
+
+## P55-03-c2-b DTLS 임시 식별자와 인증서 지문
+
+`DtlsIdentity`가 Java 6에서 임시 P-256 키와 X.509 자체 서명 인증서를 생성한다. 전체 DER의 SHA-256 다이제스트를 SDP에서 사용할 수 있다. 상대 인증서의 지문·기한·P-256 공개 키를 검사한다. 핸드셰이크의 키 소유 증명에는 이 공개 키에 해당하는 ECDSA 서명이 필요하다. Java 6 시험 7건이 통과했고 JDK 25 JCA가 자체 서명과 별도 핸드셰이크 데이터의 서명을 독립 검증했다. 기존 `EcCurve`의 BigInteger 곡선 곱셈은 상수 시간 구현이 아니다. [WebRTC 보안 RFC 8827 §6.5](https://www.rfc-editor.org/rfc/rfc8827#section-6.5) (2026-12-12 조회)
