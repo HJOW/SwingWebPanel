@@ -150,6 +150,16 @@ final class PdfMqDecoder {
         return padding;
     }
 
+    /** Checks the byte consumption boundary of a predictably terminated codeword. / 예측 가능하게 종료한 부호어의 바이트 소비 경계를 검사한다.
+     * @throws PdfException if trailing bytes or virtual extension exceed the termination allowance / 남은 바이트나 가상 연장이 종료 허용 범위를 초과할 때
+     */
+    void verifyTermination() throws PdfException {
+        // 끝 바이트 주변의 한 바이트 선행 읽기와 뒤의 합성 종료 마커를 제외해 검사한다.
+        if (end - position > 2 || padding > 3) {
+            throw PdfLexer.error("Invalid PDF JPEG 2000 predictable MQ termination", position);
+        }
+    }
+
     /** Loads the next arithmetic byte with seven bits after a physical 0xFF. / 실제 0xFF 뒤에서는 일곱 비트로 다음 산술 바이트를 읽는다. */
     private void byteIn() {
         // 구간 끝과 종료 마커 뒤에는 실제 바이트 대신 1 비트를 공급한다.

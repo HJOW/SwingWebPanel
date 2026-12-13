@@ -10,6 +10,8 @@ final class PdfJpxRawDecoder {
     private int value;
     /** Unread bits in the current byte. / 현재 바이트의 읽지 않은 비트 수. */
     private int bits;
+    /** Whether a decision reached past the physical codeword. / 결정이 실제 부호어의 끝을 넘어갔는지 여부. */
+    private boolean virtual;
 
     /** Starts a raw bit reader limited to one codeword. / 부호어 하나로 제한된 원시 비트 읽기를 시작한다.
      * @param data codeword bytes / 부호어 바이트
@@ -25,6 +27,7 @@ final class PdfJpxRawDecoder {
     int bit() throws PdfException {
         if (bits == 0) {
             if (offset == data.length) {
+                virtual = true;
                 return 1;
             }
             boolean stuffed = value == 255;
@@ -35,5 +38,29 @@ final class PdfJpxRawDecoder {
             bits = stuffed ? 7 : 8;
         }
         return value >>> --bits & 1;
+    }
+
+    /** Checks a terminated raw segment's zero-first alternating padding. / 종료된 원시 세그먼트의 0부터 시작하는 교대 패딩을 검사한다.
+     * @throws PdfException on noncanonical padding or use of virtual bits / 규칙에 맞지 않는 패딩 또는 가상 비트 사용 시
+     */
+    void verifyTermination() throws PdfException {
+        if (virtual) {
+            throw PdfLexer.error("Truncated PDF JPEG 2000 predictable raw termination", offset);
+        }
+        if (bits == 0 && value == 255) {
+            // 마지막 사용 바이트가 FF면 채움 0과 0101010을 담은 바이트가 하나 더 필요하다.
+            if (offset == data.length || (data[offset++] & 255) != 0x2A) {
+                throw PdfLexer.error("Invalid PDF JPEG 2000 predictable raw termination", offset);
+            }
+        }
+        if (offset != data.length) {
+            throw PdfLexer.error("Extra bytes at PDF JPEG 2000 predictable raw termination", offset);
+        }
+        // 읽지 않은 비트는 상위부터 0과 1이 교대로 나타나야 한다.
+        for (int i = bits - 1, expected = 0; i >= 0; i--, expected ^= 1) {
+            if (((value >>> i) & 1) != expected) {
+                throw PdfLexer.error("Invalid PDF JPEG 2000 predictable raw termination padding", offset - 1);
+            }
+        }
     }
 }

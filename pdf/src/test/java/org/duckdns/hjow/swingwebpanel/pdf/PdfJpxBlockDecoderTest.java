@@ -12,6 +12,11 @@ public final class PdfJpxBlockDecoderTest {
     private static final byte[] CODED_MODES = { (byte) 0xDF, (byte) 0x80, (byte) 0xA2, 0x24, 0x48, (byte) 0x91,
         0x07, 0x4C, 0x3F, (byte) 0xD3, (byte) 0xCC, (byte) 0x8A, (byte) 0xAA, (byte) 0xB2, (byte) 0xFF, 0x3F,
         0x00, 0x5E, (byte) 0xBF, 0x00, 0x58, (byte) 0xBF, 0x00, 0x1A, (byte) 0xBF, 0x18, 0x2C, (byte) 0xBF };
+    /** Same image with all six Part 1 coding style flags enabled. / Part 1의 여섯 부호화 플래그를 모두 켠 같은 이미지의 패킷. */
+    private static final byte[] PREDICTABLE = { (byte) 0xDF, (byte) 0x81, 0x22, (byte) 0x89, 0x24, (byte) 0x92, 0x49,
+        0x24, (byte) 0x92, (byte) 0x89, 0x07, 0x4A, 0x23, (byte) 0x90, 0x00, 0x10, (byte) 0x85, 0x4E, 0x21, 0x70,
+        (byte) 0xA6, 0x18, (byte) 0xB6, 0x00, 0x5E, (byte) 0xB6, 0x00, 0x58, (byte) 0xB6, 0x00, 0x1A,
+        (byte) 0xB6, 0x18, 0x2A, 0x58, (byte) 0xB6 };
     /** Original unsigned gray samples in row-major order. / 행 우선 순서의 원래 부호 없는 회색 샘플. */
     private static final int[] GRAY = { 128, 128, 128, 128, 160, 128, 0, 127, 255, 3, 128, 17, 200, 250, 128 };
 
@@ -56,6 +61,46 @@ public final class PdfJpxBlockDecoderTest {
             Check.fail("Accepted a nonzero raw stuffed bit");
         } catch (PdfException error) {
             Check.contains(error.getMessage(), "raw codeword stuffing", "raw bit stuffing diagnostic");
+        }
+    }
+
+    /** Checks predictable raw and MQ termination with full and incomplete quality data. / 전체 및 불완전 품질 데이터에서 원시·MQ 예측 가능 종료를 검사한다.
+     * @throws IOException if valid fixtures cannot be read / 유효한 시험 자료를 읽지 못했을 때
+     */
+    public void testPredictableTermination() throws IOException {
+        verify(PdfJpxBlockDecoder.decode(block(3, 5, PREDICTABLE, 63), 9, 0, 63));
+        PdfJpxRawDecoder partial = new PdfJpxRawDecoder(new byte[] { (byte) 0xAA });
+        Check.equal(5, bits(partial, 3), "three useful bits before padding");
+        partial.verifyTermination();
+        PdfJpxRawDecoder stuffed = new PdfJpxRawDecoder(new byte[] { (byte) 255, 0x2A });
+        Check.equal(255, bits(stuffed, 8), "padding follows a final FF");
+        stuffed.verifyTermination();
+        rejectRawEnd(new byte[] { (byte) 0xAB }, 3);
+        rejectRawEnd(new byte[] { (byte) 255 }, 8);
+        rejectRawEnd(new byte[0], 1);
+        PdfJpxPackets.Block open = block(1, 1, new byte[] { (byte) 0xE5, 0, 0, 0, 0, 0 }, 16);
+        Check.equal(1, PdfJpxBlockDecoder.decode(open, 4, 0, 16).length, "mid-segment cutoff does not require termination");
+        try {
+            PdfJpxBlockDecoder.decode(open, 1, 0, 16);
+            Check.fail("Accepted unread bytes after final predictable MQ pass");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), "predictable MQ termination", "arithmetic byte boundary");
+        }
+    }
+
+    /** Checks rejection of malformed predictable raw padding. / 잘못된 원시 예측 가능 패딩을 거부하는지 검사한다.
+     * @param data raw codeword bytes / 원시 부호어 바이트
+     * @param decisions number of bits used by coding decisions / 부호화 결정에서 사용한 비트 수
+     * @throws PdfException if reading the requested decisions fails unexpectedly / 요청한 결정을 읽는 중 예상 밖 오류 시
+     */
+    private static void rejectRawEnd(byte[] data, int decisions) throws PdfException {
+        PdfJpxRawDecoder decoder = new PdfJpxRawDecoder(data);
+        bits(decoder, decisions);
+        try {
+            decoder.verifyTermination();
+            Check.fail("Accepted invalid predictable raw termination");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), "predictable raw termination", "raw termination diagnostic");
         }
     }
 

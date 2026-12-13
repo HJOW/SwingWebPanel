@@ -49,15 +49,12 @@ final class PdfJpxBlockDecoder {
      * @param orientation orientation from the sub-band layout / 서브밴드 배치의 방향
      * @param style coding flags from COD or COC / COD 또는 COC의 부호화 플래그
      * @return signed fixed-point values with one fractional bit / 소수부 비트 하나를 갖는 부호 있는 고정소수점 값
-     * @throws PdfException on invalid planes, segment data, or unsupported codeword settings / 평면 또는 세그먼트 데이터가 잘못되거나 부호어 설정이 미지원일 때
+     * @throws PdfException on invalid planes, segment data or termination / 평면·세그먼트 데이터 또는 종료가 잘못되었을 때
      */
     static long[] decode(PdfJpxPackets.Block block, int magnitudePlanes, int orientation, int style) throws PdfException {
         int planes = magnitudePlanes - block.zeroPlanes;
         if (planes <= 0 || planes > MAX_PLANES || block.passes > 3 * planes - 2) {
             throw PdfLexer.error("Invalid PDF JPEG 2000 code block magnitude or pass count", 0);
-        }
-        if ((style & 16) != 0) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JPEG 2000 code block termination style");
         }
         PdfJpxBlockDecoder decoder = new PdfJpxBlockDecoder(block.bounds.width(), block.bounds.height(), orientation, (style & 8) != 0);
         decoder.read(block, planes, style);
@@ -112,6 +109,14 @@ final class PdfJpxBlockDecoder {
             }
             if (mq != null && mq.markerOffset() >= 0) {
                 throw PdfLexer.error("Unexpected marker in PDF JPEG 2000 MQ codeword", mq.markerOffset());
+            }
+            // 계층이 부호어 중간에서 끝나면 종료 바이트가 없을 수 있다.
+            if ((style & 16) != 0 && (word.passes == word.passLimit || plane == 0)) {
+                if (raw != null) {
+                    raw.verifyTermination();
+                } else {
+                    mq.verifyTermination();
+                }
             }
         }
     }
