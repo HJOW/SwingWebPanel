@@ -2573,7 +2573,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P61-06-b5b. Type2 스택·산술·Flex·endchar 합성을 연결한다. Nimbus Roman과 Source Han Sans KR에서 외곽선과 작업 한도를 검증한다.
     - [x] P61-06-b6. CFF1 단순·복합 글꼴 및 sfnt OpenType을 FontFile3에 연결한다. CFF1·glyf 내장 PDF를 참조 화소와 비교하고 선택할 수 없는 외곽선의 처리를 확인한다.
   - [ ] P61-06-c. ToUnicode와 텍스트 추출(복사·찾기의 기반), 텍스트 렌더링 모드(클립 포함), 누락 글꼴의 대체.
-    - [ ] P61-06-c1. 단순 글꼴의 MacExpertEncoding과 ToUnicode의 bfchar·bfrange 및 UTF-16BE 문자열·UseCMap을 해석한다. 직접·범위·배열·보충 문자와 손상 자료를 검증한다.
+    - [x] P61-06-c1. 단순 글꼴의 MacExpertEncoding과 ToUnicode의 bfchar·bfrange 및 UTF-16BE 문자열·UseCMap을 해석한다. 직접·범위·배열·보충 문자와 손상 자료를 검증한다.
     - [ ] P61-06-c2. 쪽 텍스트 추출을 텍스트 연산에 연결한다. ToUnicode 우선순위와 이름·CID 유니코드 대체, 표시 순서와 줄바꿈을 검증한다.
     - [ ] P61-06-c3. 누락 글꼴의 유니코드 기반 대체를 적용한다. 가로·세로 위치와 원래 PDF 폭을 유지하면서 대응 문자를 선택하는지 확인한다.
     - [ ] P61-06-c4. 획·채우기·보이지 않음·ET 텍스트 클립과 광역 투명도에서 글리프 결합을 확인한다. 모든 렌더링 모드, 빈 외곽선과 q/Q 복원을 검증한다.

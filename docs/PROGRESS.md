@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-c1 PDF ToUnicode와 MacExpertEncoding (2026-12-13) ===
+현재 작업 번호: P61-06-c1 완료.
+완료한 내용: MacExpertEncoding 165개와 ToUnicode의 bfchar·bfrange 문자열/배열, UTF-16BE 문자 쌍·UseCMap을 해석한다. Adobe CID→Unicode 문자 모음 다섯 개와 이용 고지를 포함했다.
+변경 파일: PdfToUnicode, PdfCMap, PdfFontEncoding, PDF cmap/unicode 리소스, .gitattributes, PdfToUnicodeTest, PdfFontEncodingTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 386건 통과, sourcecheck 429개 파일 위반 0건. 동봉 문자 모음 다섯 개를 실제 JAR에서 읽어 알려진 CID를 확인했다. 원본 리소스 여섯 개의 Git blob이 고정 Adobe 커밋과 일치했다. 범위 자리 올림·보충 문자·잘못된 UTF-16·상속 순환을 검증했다.
+미해결 사항: 정규화한 문자를 쪽 텍스트 추출과 글꼴 대체에 연결해야 한다.
+다음 작업 번호: P61-06-c2.
+
 === P61-06-b6 PDF FontFile3 내장 글꼴 표시 (2026-12-13) ===
 현재 작업 번호: P61-06-b6 및 P61-06-b 완료.
 완료한 내용: FontFile3의 Type1C·CIDFontType0C·OpenType을 CFF1 또는 TrueType 외곽선과 연결했다. PDF 인코딩 및 폭과 CID 글꼴 원점을 적용한다.
@@ -7355,6 +7363,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-c1
+
+ToUnicode와 다섯 Adobe CID 문자 모음의 UTF-16BE 매핑을 읽고 MacExpertEncoding을 추가했다. JRE 6u45 PDF 회귀 386건을 통과했다. 다음은 P61-06-c2 추출 텍스트 연결이다.
 
 ### 2026-12-13 P61-06-b6
 

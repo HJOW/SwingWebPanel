@@ -485,7 +485,7 @@ final class PdfCMap {
      * @return validated unsigned character range / 검증한 부호 없는 문자 범위
      * @throws IOException on malformed or reversed bounds / 경계가 잘못되었거나 반대일 때
      */
-    private static PdfCMapRanges.Box box(PdfLexer lexer, boolean pair) throws IOException {
+    static PdfCMapRanges.Box box(PdfLexer lexer, boolean pair) throws IOException {
         PdfLexer.Token first = lexer.next();
         PdfLexer.Token last = pair ? lexer.next() : first;
         long low = code(first);
@@ -501,7 +501,7 @@ final class PdfCMap {
      * @return packed bytes / 묶은 바이트
      * @throws PdfException if the token is not a valid code / 토큰이 유효 코드가 아닐 때
      */
-    private static long code(PdfLexer.Token token) throws PdfException {
+    static long code(PdfLexer.Token token) throws PdfException {
         if (token.type != PdfLexer.Type.STRING || token.data.length < 1 || token.data.length > 4) {
             throw PdfLexer.error("PDF CMap codes must contain 1 to 4 bytes", token.offset);
         }
@@ -520,7 +520,7 @@ final class PdfCMap {
      * @return validated integer / 검증한 정수
      * @throws PdfException on an invalid or excessive integer / 정수가 잘못되거나 범위를 넘을 때
      */
-    private static int unsigned(PdfLexer.Token token, int max, long offset) throws PdfException {
+    static int unsigned(PdfLexer.Token token, int max, long offset) throws PdfException {
         if (token != null && token.type == PdfLexer.Type.INTEGER) {
             try {
                 int value = Integer.parseInt(token.text);
@@ -539,7 +539,7 @@ final class PdfCMap {
      * @param name expected closing operator / 기대하는 닫는 연산자
      * @throws IOException if the section has a different terminator / 구간 끝이 다른 경우
      */
-    private static void end(PdfLexer lexer, String name) throws IOException {
+    static void end(PdfLexer lexer, String name) throws IOException {
         PdfLexer.Token token = lexer.next();
         if (!word(token, name)) {
             throw PdfLexer.error("Expected PDF CMap " + name, token.offset);
@@ -551,7 +551,7 @@ final class PdfCMap {
      * @param name expected operator spelling / 기대 연산자 표기
      * @return whether the keyword matches / 키워드 일치 여부
      */
-    private static boolean word(PdfLexer.Token token, String name) {
+    static boolean word(PdfLexer.Token token, String name) {
         return token.type == PdfLexer.Type.WORD && name.equals(token.text);
     }
 }

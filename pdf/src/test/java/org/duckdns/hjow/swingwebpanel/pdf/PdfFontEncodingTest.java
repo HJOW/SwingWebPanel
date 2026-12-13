@@ -57,6 +57,11 @@ public final class PdfFontEncodingTest {
             Check.equal("currency", mac.name(0xDB), "PDF preserves the former Mac currency code");
             Check.equal("space", mac.name(0xCA), "MacRoman duplicated space");
             Check.isTrue(mac.name(0xF0) == null, "PDF MacRoman leaves the Apple logo unassigned");
+            PdfFontEncoding expert = PdfFontEncoding.read(file, new PdfObject(PdfObject.Type.NAME, "MacExpertEncoding"), null, 0);
+            Check.equal("Asmall", expert.name(0x61), "MacExpert alphabetic small capital");
+            Check.equal("Adieresissmall", expert.name(0x8A), "MacExpert uses the canonical Adobe glyph name");
+            Check.equal("hyphensuperior", expert.name(0xD1), "MacExpert superior hyphen");
+            Check.isNull(expert.name(0x41), "MacExpert has sparse ASCII glyph assignments");
             PdfFontEncoding doc = PdfFontEncoding.read(file, new PdfObject(PdfObject.Type.NAME, "PDFDocEncoding"), null, 0);
             Check.equal("hungarumlaut", doc.name(0x1C), "PDFDocEncoding low accent");
             Check.equal("Lslash", doc.name(0x95), "PDFDocEncoding high L");
