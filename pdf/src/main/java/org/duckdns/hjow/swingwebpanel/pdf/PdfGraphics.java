@@ -1179,6 +1179,43 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         return state.transform.createTransformedShape(new Rectangle2D.Double(0, 0, 1, 1));
     }
 
+    /** Fits an annotation form into its rectangle and composites it above the page. / 주석 폼을 사각형에 맞춰 쪽 위에 합성한다.
+     * @param appearance normal appearance stream / 보통 외형 스트림
+     * @param rectangle annotation rectangle in initial page space / 초기 쪽 공간의 주석 사각형
+     * @param placement optional fixed-orientation and zoom adjustment / 선택 고정 방향 및 확대 보정
+     * @throws IOException on invalid appearance geometry or drawing failure / 외형 영역 오류나 그리기 실패 시
+     */
+    void paintAnnotation(PdfFile.Indirect appearance, Rectangle2D rectangle, AffineTransform placement) throws IOException {
+        long offset = appearance.streamOffset;
+        Map<String, PdfObject> entries = PdfCatalog.dictionary(appearance.value, "annotation appearance");
+        PdfObject subtype = file.resolve(entries.get("Subtype"));
+        if (!PdfCatalog.missing(subtype) && (subtype.type != PdfObject.Type.NAME || !"Form".equals(subtype.name()))) {
+            throw PdfLexer.error("Expected PDF annotation Form appearance", offset);
+        }
+        Rectangle2D box = PdfAnnotations.rectangle(file, file.resolve(entries.get("BBox")), "annotation BBox");
+        PdfObject matrix = file.resolve(entries.get("Matrix"));
+        if (!PdfCatalog.missing(matrix)) {
+            box = new AffineTransform(formNumbers(matrix, "Matrix", 6, offset)).createTransformedShape(box).getBounds2D();
+        }
+        if (rectangle.isEmpty() || box.isEmpty()) {
+            return;
+        }
+        // 쪽 그리기에서 바뀐 상태를 상속하지 않고 보정한 Rect에 외형의 BBox를 맞춘다.
+        PdfGraphics context = new PdfGraphics(this, canvas, surface, layer, resources, initialState, 1, false);
+        double[] transform = new double[6];
+        placement.getMatrix(transform);
+        context.concatenate(transform, offset);
+        context.clipToBox(rectangle.getX(), rectangle.getY(), rectangle.getWidth(), rectangle.getHeight(), offset);
+        AffineTransform fit = AffineTransform.getTranslateInstance(rectangle.getX(), rectangle.getY());
+        fit.scale(rectangle.getWidth() / box.getWidth(), rectangle.getHeight() / box.getHeight());
+        fit.translate(-box.getX(), -box.getY());
+        fit.getMatrix(transform);
+        context.concatenate(transform, offset);
+        PdfGraphics prepared = context.prepareForm(entries, offset);
+        PdfTransparencyGroup group = PdfTransparencyGroup.read(file, entries.get("Group"), offset);
+        context.drawGroupForm(appearance, prepared, group == null ? PdfTransparencyGroup.ANNOTATION_DEFAULT : group, offset);
+    }
+
     /** Paints a form using its own transform, clipping area and resource namespace. / 폼의 좌표 변환, 자르기 영역, 리소스 이름 범위를 사용해 그린다.
      * @param form source form stream / 원본 폼 스트림
      * @param entries form stream dictionary / 폼 스트림 사전

@@ -12,6 +12,8 @@ import java.util.Map;
 
 /** Resolves PDF group options and owns bounded transparent drawing layers. / PDF 그룹 옵션을 해석하고 크기를 제한한 투명 그리기 계층을 소유한다. */
 final class PdfTransparencyGroup {
+    /** Default appearance group with the page backdrop and cumulative elements. / 쪽 배경과 누적 표시를 사용하는 기본 외형 그룹. */
+    static final PdfTransparencyGroup ANNOTATION_DEFAULT = new PdfTransparencyGroup(false, false, null);
     /** Whether the group begins on a transparent backdrop. / 그룹이 투명 배경에서 시작하는지 여부. */
     final boolean isolated;
     /** Whether each mark removes preceding marks from its shape. / 각 표시가 해당 모양의 앞선 표시를 제거하는지 여부. */

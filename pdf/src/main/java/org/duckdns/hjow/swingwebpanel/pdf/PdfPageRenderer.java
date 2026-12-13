@@ -8,6 +8,7 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 
 /** Sets up a bounded Java2D page raster in PDF user space. / PDF 사용자 공간을 사용하는 제한된 Java2D 쪽 이미지를 구성한다. */
@@ -34,6 +35,8 @@ final class PdfPageRenderer {
     private final PdfFile file;
     /** Metadata already resolved from the page tree. / 쪽 트리에서 이미 해석한 메타데이터. */
     private final PdfCatalog catalog;
+    /** Cached page annotations and navigation geometry. / 캐시에 보관하는 쪽 주석과 이동 영역. */
+    private final PdfAnnotations annotations;
 
     /** Creates a renderer after loading the PDF page tree. / PDF 쪽 트리를 읽고 렌더러를 만든다.
      * @param file open PDF document / 열린 PDF 문서
@@ -42,6 +45,7 @@ final class PdfPageRenderer {
     PdfPageRenderer(PdfFile file) throws IOException {
         this.file = file;
         this.catalog = new PdfCatalog(file);
+        this.annotations = new PdfAnnotations(file, catalog);
     }
 
     /** Extracts a page's text in content order without creating an output raster. / 출력 래스터를 만들지 않고 콘텐츠 순서로 쪽 텍스트를 추출한다.
@@ -80,7 +84,7 @@ final class PdfPageRenderer {
      * @return opaque page image / 불투명 쪽 이미지
      * @throws IOException if rendering fails or was cancelled / 그리기 실패 또는 중단 시
      */
-    BufferedImage render(int pageIndex, final double zoom, final Locale locale, final PdfOptionalContent.Event event) throws IOException {
+    BufferedImage render(final int pageIndex, final double zoom, final Locale locale, final PdfOptionalContent.Event event) throws IOException {
         return render(pageIndex, zoom, new Painter() {
             /** Reads the page drawing operators. / 쪽 그리기 연산자를 읽는다.
              * @param canvas page-space drawing target / 쪽 공간 그리기 대상
@@ -97,20 +101,66 @@ final class PdfPageRenderer {
                 // 암시적 RGB 쪽 합성에는 Java2D의 기본 투명 래스터를 사용한다.
                 if (group == null || !group.knockout && (space == null || space == PdfDeviceColor.RGB)) {
                     paintPage(canvas, surface, null, content, page, optional, colors);
-                    return;
-                }
-                PdfTransparencyGroup.Layer layer = PdfTransparencyGroup.open(canvas, canvas.getClip(), surface, null, true,
-                        group.knockout, space, content, 0);
-                if (layer != null) {
-                    try {
-                        paintPage(layer.canvas, layer.image, layer, content, page, optional, colors);
-                        layer.paint(canvas, null, PdfBlendMode.NORMAL, 1, false, null, 0);
-                    } finally {
-                        layer.dispose();
+                } else {
+                    PdfTransparencyGroup.Layer layer = PdfTransparencyGroup.open(canvas, canvas.getClip(), surface, null, true,
+                            group.knockout, space, content, 0);
+                    if (layer != null) {
+                        try {
+                            paintPage(layer.canvas, layer.image, layer, content, page, optional, colors);
+                            layer.paint(canvas, null, PdfBlendMode.NORMAL, 1, false, null, 0);
+                        } finally {
+                            layer.dispose();
+                        }
                     }
                 }
+                paintAnnotations(canvas, surface, content, page, pageIndex, zoom, optional, colors, event);
             }
         });
+    }
+
+    /** Renders normal annotations after the complete page has been composited. / 완성한 쪽을 합성한 뒤 보통 주석을 그린다.
+     * @param canvas page-space canvas / 쪽 공간 그리기 대상
+     * @param surface backing raster / 실제 래스터
+     * @param content page content and rendering budgets / 쪽 콘텐츠와 그리기 예산
+     * @param page page geometry and resources / 쪽 영역과 리소스
+     * @param pageIndex zero-based page index / 0부터 시작하는 쪽 번호
+     * @param zoom viewing magnification / 보기 확대율
+     * @param optional optional-content configuration / 선택 콘텐츠 설정
+     * @param colors page colour resolver / 쪽 색 해석기
+     * @param event view, print or export event / 보기·인쇄·내보내기 이벤트
+     * @throws IOException on input failure, cancellation or work limit exhaustion / 입력 오류·중단 또는 작업 한도 소진 시
+     */
+    private void paintAnnotations(Graphics2D canvas, BufferedImage surface, PdfContent content, PdfCatalog.Page page, int pageIndex,
+            double zoom, PdfOptionalContent optional, PdfColorSpace.Resolver colors, PdfOptionalContent.Event event) throws IOException {
+        List<PdfAnnotations.Annotation> entries;
+        try {
+            entries = annotations.page(pageIndex);
+        } catch (PdfException e) {
+            if (e.getKind() == PdfException.Kind.INVALID_FORMAT) {
+                return;
+            }
+            throw e;
+        }
+        if (entries.isEmpty()) {
+            return;
+        }
+        PdfGraphics graphics = new PdfGraphics(file, canvas, surface, null, content, page.resources, optional, colors);
+        // 쪽 콘텐츠와 앞서 합성한 주석을 배경으로 하여 주석 순서대로 그린다.
+        for (PdfAnnotations.Annotation annotation : entries) {
+            PdfInput.checkInterrupted();
+            try {
+                if (annotation.visible(event, optional)) {
+                    PdfFile.Indirect appearance = annotations.normalAppearance(annotation);
+                    if (appearance != null) {
+                        graphics.paintAnnotation(appearance, annotation.rectangle, annotation.placement(page.rotation, zoom, event));
+                    }
+                }
+            } catch (PdfException e) {
+                if (e.getKind() != PdfException.Kind.INVALID_FORMAT && e.getKind() != PdfException.Kind.UNSUPPORTED_FEATURE) {
+                    throw e;
+                }
+            }
+        }
     }
 
     /** Runs the page operator stream in its prepared isolated scope. / 준비한 고립 범위에서 쪽 연산자 스트림을 실행한다.

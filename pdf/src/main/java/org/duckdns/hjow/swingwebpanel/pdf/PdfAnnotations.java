@@ -202,6 +202,49 @@ final class PdfAnnotations {
         return null;
     }
 
+    /** Selects an annotation's normal appearance stream or its requested state. / 주석의 보통 외형 스트림 또는 요청한 상태를 고른다.
+     * @param annotation annotation whose appearance is requested / 외형을 요청할 주석
+     * @return appearance form stream or null if absent / 외형 폼 스트림 또는 누락되었으면 null
+     * @throws IOException on invalid appearance metadata / 외형 메타데이터가 잘못되었을 때
+     */
+    PdfFile.Indirect normalAppearance(Annotation annotation) throws IOException {
+        PdfObject appearances = file.resolve(annotation.entries.get("AP"));
+        if (PdfCatalog.missing(appearances)) {
+            return null;
+        }
+        PdfObject normal = PdfCatalog.dictionary(appearances, "annotation AP").get("N");
+        PdfFile.Indirect stream = appearanceStream(normal);
+        if (stream != null) {
+            return stream;
+        }
+        PdfObject states = file.resolve(normal);
+        if (PdfCatalog.missing(states)) {
+            return null;
+        }
+        Map<String, PdfObject> map = PdfCatalog.dictionary(states, "annotation N");
+        PdfObject name = file.resolve(annotation.entries.get("AS"));
+        if (PdfCatalog.missing(name)) {
+            return null;
+        }
+        if (name.type != PdfObject.Type.NAME) {
+            throw PdfLexer.error("Invalid PDF annotation appearance state", 0);
+        }
+        return appearanceStream(map.get(name.name()));
+    }
+
+    /** Resolves a reference if it points directly to a form appearance stream. / 참조가 폼 외형 스트림을 직접 가리키면 해석한다.
+     * @param raw unknown annotation appearance object / 아직 해석하지 않은 주석 외형 객체
+     * @return appearance stream, or null for another object type / 외형 스트림 또는 다른 종류의 객체이면 null
+     * @throws IOException when a referenced object cannot be read / 참조한 객체를 읽을 수 없을 때
+     */
+    private PdfFile.Indirect appearanceStream(PdfObject raw) throws IOException {
+        if (raw == null || raw.type != PdfObject.Type.REFERENCE) {
+            return null;
+        }
+        PdfFile.Indirect stream = file.object(raw.reference());
+        return stream != null && stream.streamOffset >= 0 ? stream : null;
+    }
+
     /** Validates and reads the page's optional annotation array. / 쪽의 선택 주석 배열을 검증하고 읽는다.
      * @param input array or reference in the page dictionary / 쪽 사전의 배열 또는 참조
      * @return immutable annotation entries / 불변 주석 항목
