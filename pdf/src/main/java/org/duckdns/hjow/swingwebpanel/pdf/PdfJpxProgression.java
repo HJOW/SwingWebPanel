@@ -145,6 +145,13 @@ final class PdfJpxProgression {
         return size;
     }
 
+    /** Reports whether a default progression requires all declared packets. / 기본 진행이 선언된 모든 패킷을 요구하는지 알려준다.
+     * @return true if there is no POC whose last progression volume can be incomplete / 마지막 진행 볼륨이 불완전할 수 있는 POC가 없으면 true
+     */
+    boolean completeRequired() {
+        return volumes == 0;
+    }
+
     /** Gets the exclusive packet index permitted by progressions declared through this tile part. / 이 타일 부분까지 선언한 진행에서 허용하는 제외 패킷 색인을 얻는다.
      * @param part part index within the tile / 타일 안의 부분 색인
      * @return number of packets declared through this part / 이 부분까지 선언한 패킷 수

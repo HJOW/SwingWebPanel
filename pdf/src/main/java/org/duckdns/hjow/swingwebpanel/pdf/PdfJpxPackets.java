@@ -14,6 +14,12 @@ final class PdfJpxPackets {
     private static final int MAX_CONTRIBUTIONS = 512 * 1024;
     /** Shared body for absent packets, which declare no bytes. / 바이트를 선언하지 않은 빈 패킷의 공용 본문. */
     private static final Body EMPTY_BODY = new Body();
+    /** Optional packet sequence marker. / 선택 패킷 순번 마커. */
+    private static final int SOP = 0xFF91;
+    /** Packet header end marker. / 패킷 머리부 끝 마커. */
+    private static final int EPH = 0xFF92;
+    /** Component and band grid for the tile whose packets are read. / 패킷을 읽는 타일의 성분 및 서브밴드 격자. */
+    final PdfJpxPacketGrid grid;
     /** Codestream coding options indexed by component. / 성분별 코드스트림 부호화 설정. */
     private final PdfJpxOptions.Effective options;
     /** Sparse state for the sub-bands of each tile-wide precinct. / 타일 전체 각 프리싱트의 필요한 서브밴드 상태. */
@@ -30,9 +36,177 @@ final class PdfJpxPackets {
      * @param options effective coding settings for the tile / 타일의 최종 부호화 설정
      */
     PdfJpxPackets(PdfJpxPacketGrid grid, PdfJpxOptions.Effective options) {
+        this.grid = grid;
         this.options = options;
         precincts = new BandState[grid.precinctCount][];
         contributionLimit = Math.min(MAX_CONTRIBUTIONS, Runtime.getRuntime().maxMemory() / 96);
+    }
+
+    /** Reads the complete packet data for one tile, using inline headers, PPM or PPT. / 인라인 머리부·PPM·PPT를 사용하여 타일 한 개의 전체 패킷 데이터를 읽는다.
+     * @param stream image codestream / 이미지 코드스트림
+     * @param tileIndex tile index in frame raster order / 프레임 래스터 순서의 타일 색인
+     * @param mainHeaders assembled PPM groups, or null when they are absent / 조립한 PPM 모음, 없으면 null
+     * @return tile grid and assembled codeword contributions / 타일 격자와 조립한 부호어 기여분
+     * @throws PdfException on invalid coding, truncated or misordered packets / 부호화 오류 또는 패킷 잘림·순서 오류 시
+     */
+    static PdfJpxPackets readTile(PdfJpxCodestream stream, int tileIndex, PdfJpxPacketHeaders.Packed[] mainHeaders)
+            throws PdfException {
+        PdfJpxCodestream.Tile tile = stream.tiles[tileIndex];
+        PdfJpxPacketGrid grid = new PdfJpxPacketGrid(stream.geometry, tileIndex, tile.options);
+        PdfJpxPackets result = new PdfJpxPackets(grid, tile.options);
+        PdfJpxProgression progression = new PdfJpxProgression(grid, tile, stream.mainSegments);
+        PdfJpxPacketHeaders.TilePacked tileHeaders = mainHeaders == null ? PdfJpxPacketHeaders.tile(tile) : null;
+        int count;
+        if (tileHeaders != null) {
+            count = result.readPpt(tile, progression, tileHeaders);
+        } else {
+            count = result.readInlineOrPpm(tile, progression, mainHeaders);
+        }
+        if (progression.completeRequired() && count != progression.size()) {
+            throw PdfLexer.error("Missing PDF JPEG 2000 tile packets", tileIndex);
+        }
+        return result;
+    }
+
+    /** Reads independently bounded packet groups with inline or main-header packet headers. / 인라인 또는 주 머리부 패킷 머리부가 있는 구간별 패킷 모음을 읽는다.
+     * @param tile tile parts with their encoded bytes / 인코딩 바이트를 가진 타일 부분
+     * @param progression packet locations and availability / 패킷 위치와 선언 경계
+     * @param mainHeaders assembled PPM groups, or null for inline / 조립한 PPM 모음, 인라인이면 null
+     * @return number of packet contributions read / 읽은 패킷 기여분 수
+     * @throws PdfException on missing or extra packet bytes or malformed markers / 패킷 바이트 누락·초과 또는 잘못된 마커 시
+     */
+    private int readInlineOrPpm(PdfJpxCodestream.Tile tile, PdfJpxProgression progression,
+            PdfJpxPacketHeaders.Packed[] mainHeaders) throws PdfException {
+        int number = 0;
+        // 타일 부분마다 이 부분의 본문 및 머리부 구간만 사용한다.
+        for (int i = 0; i < tile.parts.size(); i++) {
+            PdfJpxCodestream.Part part = tile.parts.get(i);
+            PdfJpxCursor data = part.packets.copy();
+            PdfJpxPacketHeaders.Packed packed = mainHeaders == null ? null : mainHeaders[part.sequence];
+            PdfJpxCursor cursor = packed == null ? data : packed.input.copy();
+            // 인라인은 본문을 공유하고 PPM은 머리부 모음이 끝날 때 종료한다.
+            while (cursor.remaining() != 0) {
+                if (number == progression.available(i)) {
+                    throw PdfLexer.error("Unexpected PDF JPEG 2000 packet before its progression", cursor.position());
+                }
+                readSop(data, number);
+                Body body = readHeader(cursor, progression, number, packed);
+                body.consume(data);
+                number++;
+            }
+            if (data.remaining() != 0) {
+                throw PdfLexer.error("Extra PDF JPEG 2000 packet body bytes", data.position());
+            }
+        }
+        return number;
+    }
+
+    /** Reads a tile whose headers may be announced in earlier PPT parts. / 패킷 머리부를 앞선 타일 부분에 PPT로 선언할 수 있는 타일을 읽는다.
+     * @param tile tile parts with their encoded bytes / 인코딩 바이트를 가진 타일 부분
+     * @param progression packet locations and availability / 패킷 위치와 선언 경계
+     * @param packed assembled PPT bytes through all parts / 모든 타일 부분에서 조립한 PPT 바이트
+     * @return number of packet contributions read / 읽은 패킷 기여분 수
+     * @throws PdfException on inconsistent header availability or truncated packet data / 머리부 선언 시점 불일치 또는 패킷 데이터 잘림 시
+     */
+    private int readPpt(PdfJpxCodestream.Tile tile, PdfJpxProgression progression,
+            PdfJpxPacketHeaders.TilePacked packed) throws PdfException {
+        PdfJpxCursor headers = packed.bytes.input.copy();
+        int[] following = followingSop(tile);
+        Body pending = null;
+        int number = 0;
+        // PPT 선언 순서를 유지하며 각 타일 부분의 본문을 따로 소비한다.
+        for (int i = 0; i < tile.parts.size(); i++) {
+            PdfJpxCursor data = tile.parts.get(i).packets.copy();
+            // 앞 부분에서 미리 선언했어도 이 부분의 진행과 선언 범위 내에서만 읽는다.
+            while (number < progression.available(i) && (pending != null || headers.position() < packed.through[i])) {
+                if (data.remaining() == 0 && following[i] == (number & 65535)) {
+                    break;
+                }
+                if (pending == null) {
+                    int start = headers.position();
+                    PdfJpxCursor bounded = headers.copy().take(packed.through[i] - start);
+                    pending = readHeader(bounded, progression, number, packed.bytes);
+                    headers.take(bounded.position() - start);
+                }
+                // 현재 부분이 끝났으면 미리 읽은 머리부를 다음 부분의 본문과 연결한다.
+                if (data.remaining() == 0 && pending.length != 0) {
+                    break;
+                }
+                readSop(data, number);
+                pending.consume(data);
+                pending = null;
+                number++;
+            }
+            if (data.remaining() != 0) {
+                throw PdfLexer.error("Missing PDF JPEG 2000 PPT packet headers for tile part", data.position());
+            }
+        }
+        if (pending != null || headers.remaining() != 0) {
+            throw PdfLexer.error("Unused PDF JPEG 2000 PPT packet headers or missing packet body", headers.position());
+        }
+        return number;
+    }
+
+    /** Finds the sequence announced by a following part's first SOP, if any. / 다음 부분이 SOP로 알린 첫 패킷 순번을 찾는다.
+     * @param tile tile with PPT-encoded packet headers / 패킷 머리부를 PPT에 저장한 타일
+     * @return first SOP in the next nonempty part for each index, or negative / 각 색인 뒤의 비어 있지 않은 부분에 있는 첫 SOP, 없으면 음수
+     * @throws PdfException on unexpected marker field truncation / 예상 밖 마커 필드 잘림 시
+     */
+    private static int[] followingSop(PdfJpxCodestream.Tile tile) throws PdfException {
+        int[] result = new int[tile.parts.size()];
+        int following = -1;
+        // 뒤에서 앞으로 순회해 빈 타일 부분을 건너뛴 다음 SOP를 미리 구한다.
+        for (int i = result.length - 1; i >= 0; i--) {
+            result[i] = following;
+            PdfJpxCursor data = tile.parts.get(i).packets.copy();
+            if (data.remaining() != 0) {
+                following = -1;
+                if (data.remaining() >= 6 && data.u16() == SOP && data.u16() == 4) {
+                    following = data.u16();
+                }
+            }
+        }
+        return result;
+    }
+
+    /** Reads the header and checks the required EPH location and packed source limits. / 머리부를 읽고 EPH 위치와 포장된 원본의 경계를 확인한다.
+     * @param input current header source / 현재 머리부 원본
+     * @param progression packet coordinate plan / 패킷 좌표 진행
+     * @param number sequential packet number in the tile / 타일에서 순서를 매긴 패킷 번호
+     * @param packed original packed marker boundaries or null for inline / 포장 마커의 원래 경계, 인라인이면 null
+     * @return pending packet body / 대기 중인 패킷 본문
+     * @throws PdfException if the header data or EPH is invalid / 머리부 데이터 또는 EPH가 잘못되었을 때
+     */
+    private Body readHeader(PdfJpxCursor input, PdfJpxProgression progression, int number, PdfJpxPacketHeaders.Packed packed)
+            throws PdfException {
+        int start = input.position();
+        Body body = header(input, progression.precinct(number), progression.layer(number));
+        if ((options.coding.flags & 4) != 0) {
+            if (input.u16() != EPH) {
+                throw PdfLexer.error("Missing PDF JPEG 2000 EPH marker", input.position() - 2);
+            }
+        } else if (input.remaining() >= 2 && input.peek16() == EPH) {
+            throw PdfLexer.error("Unexpected PDF JPEG 2000 EPH marker", input.position());
+        }
+        if (packed != null) {
+            packed.checkBoundary(start, input.position());
+        }
+        return body;
+    }
+
+    /** Reads an optional SOP when signalled by the tile coding flags. / 타일 부호화 플래그가 허용할 때 선택 SOP를 읽는다.
+     * @param input tile packet body cursor / 타일 패킷 본문 커서
+     * @param number tile-wide packet index / 타일 전체 패킷 색인
+     * @throws PdfException if a present marker has an invalid location, length or sequence / 마커의 위치·길이·순번이 잘못되었을 때
+     */
+    private void readSop(PdfJpxCursor input, int number) throws PdfException {
+        if (input.remaining() >= 2 && input.peek16() == SOP) {
+            int start = input.position();
+            input.u16();
+            if ((options.coding.flags & 2) == 0 || input.u16() != 4 || input.u16() != (number & 65535)) {
+                throw PdfLexer.error("Invalid PDF JPEG 2000 SOP flags, length or sequence", start);
+            }
+        }
     }
 
     /** Reads an individual packet header and leaves the cursor byte-aligned. / 개별 패킷 머리부를 읽고 커서를 바이트 경계에 둔다.
