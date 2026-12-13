@@ -170,3 +170,5 @@ PPM의 조각을 번호 순으로 연결하고 Nppm의 크기 목록을 전체 �
 PLT는 타일 부분마다 번호가 매겨진 조각에서 가변 길이 정수를 읽는다. 인라인 패킷의 머리부와 SOP를 포함하고 외부 머리부의 바이트는 제외한 실제 소비 길이를 비교한다. PPT에서 빈 본문도 PLT에 한 건으로 선언되면 해당 타일 부분에 연결한다. PLT·SOP·EPH를 함께 넣어 OpenJPEG 2.5.4가 생성한 개별 종료·산술 우회 표본에서 타일 부분 경계를 확인했다. [ITU-T T.800 §A.7.3](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=51)
 
 계수의 현재 이웃 상태로 유의성, 부호와 크기 보정의 문맥을 구한다. 수직 인과 모드에서는 네 행씩 나눈 줄무늬의 마지막 행에서 다음 줄무늬를 문맥에 넣지 않는다. 네 서브밴드별로 가로·세로·대각선 개수 조합을 전부 대조하고 부호 상쇄와 MQ 초기 상태를 확인했다. [ITU-T T.800 Annex D](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=101)
+
+첫 비트 평면은 정리 패스부터 읽고 다음 평면부터 유의성·크기 보정·정리를 순서대로 적용한다. 정리 패스에서 고립한 네 후보를 모아 읽고 부호 있는 계수 구간의 중점은 소수부 한 비트를 유지한다. OpenJPEG 2.5.4에서 웨이블릿 분해 없이 부호화한 모드 0·4·8·12마다 원래 DC 이동 계수 609개와 비교했다. [ITU-T T.800 §D.1–4](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=100)

@@ -1,0 +1,207 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+/** Reconstructs one JPEG 2000 coefficient block from its coding passes. / 부호화 패스에서 JPEG 2000 계수 블록 하나를 복원한다. */
+final class PdfJpxBlockDecoder {
+    /** Flag for coefficients visited by the current significance propagation pass. / 현재 유의성 전파 패스에서 방문한 계수 플래그. */
+    private static final int VISITED = 1;
+    /** Flag for coefficients with a previously decoded refinement bit. / 앞서 복원한 크기 보정 비트가 있는 계수 플래그. */
+    private static final int REFINED = 2;
+    /** Upper bound that keeps signed midpoint calculations within a long. / 부호 있는 구간 중점을 long 안에서 안전하게 계산하는 상한. */
+    private static final int MAX_PLANES = 61;
+
+    /** Coefficient columns in the code block. / 코드 블록의 계수 열 수. */
+    private final int width;
+    /** Coefficient rows in the code block. / 코드 블록의 계수 행 수. */
+    private final int height;
+    /** Signed twice-midpoint of each coefficient reconstructed so far. / 현재까지 복원한 계수 구간의 부호 있는 두 배 중점. */
+    private final long[] coefficients;
+    /** Significance pass tracking and prior refinement status, indexed by coefficient. / 계수별 유의성 패스 방문 및 이전 크기 보정 상태. */
+    private final byte[] flags;
+    /** Neighborhood model over the current coefficients. / 현재 계수로 문맥을 구하는 이웃 모델. */
+    private final PdfJpxBlockContexts contexts;
+    /** Adaptive probability states for this block. / 이 블록의 적응 확률 상태. */
+    private final byte[] probability = new byte[PdfJpxBlockContexts.COUNT];
+    /** Current arithmetic codeword input. / 현재 산술 부호어 입력. */
+    private PdfMqDecoder mq;
+    /** Power of two for the bit-plane currently being decoded. / 해석 중인 비트 평면을 나타내는 2의 거듭제곱. */
+    private long plane;
+
+    /** Allocates the state for the block and its context model. / 블록의 상태와 문맥 모델을 할당한다.
+     * @param width number of coefficient columns / 계수 열 수
+     * @param height number of coefficient rows / 계수 행 수
+     * @param orientation sub-band orientation / 서브밴드 방향
+     * @param causal whether to use vertically causal contexts / 수직 인과 문맥을 쓸지 여부
+     */
+    private PdfJpxBlockDecoder(int width, int height, int orientation, boolean causal) {
+        this.width = width;
+        this.height = height;
+        coefficients = new long[width * height];
+        flags = new byte[coefficients.length];
+        contexts = new PdfJpxBlockContexts(coefficients, width, height, orientation, causal);
+        PdfJpxBlockContexts.reset(probability);
+    }
+
+    /** Decodes the block using its declared number of magnitude planes. / 선언한 크기 평면 수를 사용해 코드 블록을 복원한다.
+     * @param block codewords and their pass counts / 부호어와 각 부호어의 패스 수
+     * @param magnitudePlanes magnitude bit planes signalled for this band / 이 서브밴드에 선언한 크기 비트 평면 수
+     * @param orientation orientation from the sub-band layout / 서브밴드 배치의 방향
+     * @param style coding flags from COD or COC / COD 또는 COC의 부호화 플래그
+     * @return signed fixed-point values with one fractional bit / 소수부 비트 하나를 갖는 부호 있는 고정소수점 값
+     * @throws PdfException on invalid planes, segment data, or unsupported codeword settings / 평면 또는 세그먼트 데이터가 잘못되거나 부호어 설정이 미지원일 때
+     */
+    static long[] decode(PdfJpxPackets.Block block, int magnitudePlanes, int orientation, int style) throws PdfException {
+        int planes = magnitudePlanes - block.zeroPlanes;
+        if (planes <= 0 || planes > MAX_PLANES || block.passes > 3 * planes - 2) {
+            throw PdfLexer.error("Invalid PDF JPEG 2000 code block magnitude or pass count", 0);
+        }
+        if ((style & 51) != 0) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JPEG 2000 code block termination style");
+        }
+        PdfJpxBlockDecoder decoder = new PdfJpxBlockDecoder(block.bounds.width(), block.bounds.height(), orientation, (style & 8) != 0);
+        decoder.read(block, planes);
+        return decoder.coefficients;
+    }
+
+    /** Runs the pass scheduler from the most significant coded plane down. / 부호화된 최상위 평면에서 낮은 평면으로 패스를 실행한다.
+     * @param block code block with ordered codewords / 부호어 순서가 정해진 코드 블록
+     * @param planes number of available bit planes after leading zero planes / 선행 0 평면 뒤에 쓸 수 있는 비트 평면 수
+     * @throws PdfException when a codeword segment is malformed / 부호어 세그먼트가 잘못되었을 때
+     */
+    private void read(PdfJpxPackets.Block block, int planes) throws PdfException {
+        plane = 1L << (planes - 1);
+        int pass = 2;
+        // 부호어마다 산술 레지스터를 다시 시작하고 패스 순번과 확률 문맥은 이어간다.
+        for (PdfJpxPackets.Codeword word : block.codewords) {
+            byte[] bytes = word.bytes();
+            mq = new PdfMqDecoder(bytes, 0, bytes.length);
+            // 최상위의 첫 정리 뒤에는 유의성 전파·크기 보정·정리를 반복한다.
+            for (int p = 0; p < word.passes; p++) {
+                switch (pass) {
+                    case 0:
+                        propagate();
+                        pass = 1;
+                        break;
+                    case 1:
+                        refine();
+                        pass = 2;
+                        break;
+                    default:
+                        cleanup();
+                        plane >>>= 1;
+                        pass = 0;
+                        break;
+                }
+            }
+            if (mq.markerOffset() >= 0) {
+                throw PdfLexer.error("Unexpected marker in PDF JPEG 2000 MQ codeword", mq.markerOffset());
+            }
+        }
+    }
+
+    /** Decodes insignificant coefficients that currently have significant neighbors. / 유의한 이웃이 있지만 아직 유의하지 않은 계수를 해석한다. */
+    private void propagate() {
+        // 네 행을 한 줄무늬로 하여 열마다 위에서 아래로 진행한다.
+        for (int stripe = 0; stripe < height; stripe += 4) {
+            int end = Math.min(height, stripe + 4);
+            // 줄무늬 안의 왼쪽 열부터 유의성 결정을 읽는다.
+            for (int x = 0; x < width; x++) {
+                // 현재 열의 각 계수를 위에서 아래로 예측한다.
+                for (int y = stripe; y < end; y++) {
+                    int i = y * width + x;
+                    if (coefficients[i] != 0) {
+                        continue;
+                    }
+                    int context = contexts.significance(x, y);
+                    if (context != 0) {
+                        flags[i] |= VISITED;
+                        if (mq.decode(probability, context) != 0) {
+                            significant(i, x, y);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Refines coefficients that were significant before this bit-plane. / 이 비트 평면을 읽기 전에 유의했던 계수의 크기를 보정한다. */
+    private void refine() {
+        // 유의성 전파와 같은 줄무늬 순서로 이미 유의한 계수만 보정한다.
+        for (int stripe = 0; stripe < height; stripe += 4) {
+            int end = Math.min(height, stripe + 4);
+            // 줄무늬 안에서 열 순서를 유지한다.
+            for (int x = 0; x < width; x++) {
+                // 전부터 유의했던 각 계수의 알려진 비트를 한 비트씩 늘린다.
+                for (int y = stripe; y < end; y++) {
+                    int i = y * width + x;
+                    long coefficient = coefficients[i];
+                    if (coefficient != 0 && (flags[i] & VISITED) == 0) {
+                        int context = contexts.refinement(x, y, (flags[i] & REFINED) != 0);
+                        long adjustment = mq.decode(probability, context) == 0 ? -plane : plane;
+                        coefficients[i] += coefficient < 0 ? -adjustment : adjustment;
+                        flags[i] |= REFINED;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Decodes all remaining coefficients using zero-run aggregation when eligible. / 연속 0을 모을 수 있으면 모아 읽고 남은 계수를 모두 해석한다. */
+    private void cleanup() {
+        // 네 행을 한 번에 예측할 수 있으면 열의 첫 유의한 계수까지 건너뛴다.
+        for (int stripe = 0; stripe < height; stripe += 4) {
+            int end = Math.min(height, stripe + 4);
+            // 앞 열의 정리 결과로 갱신한 문맥을 다음 열에도 사용한다.
+            for (int x = 0; x < width; x++) {
+                int y = stripe;
+                if (end - stripe == 4 && canRun(x, stripe)) {
+                    if (mq.decode(probability, PdfJpxBlockContexts.RUN) == 0) {
+                        continue;
+                    }
+                    y += mq.decode(probability, PdfJpxBlockContexts.UNIFORM) << 1;
+                    y += mq.decode(probability, PdfJpxBlockContexts.UNIFORM);
+                    significant(y * width + x, x, y);
+                    y++;
+                }
+                // 이미 방문했거나 유의한 계수에는 새 유의성 비트가 없다.
+                for (; y < end; y++) {
+                    int i = y * width + x;
+                    if (coefficients[i] == 0 && (flags[i] & VISITED) == 0
+                            && mq.decode(probability, contexts.significance(x, y)) != 0) {
+                        significant(i, x, y);
+                    }
+                }
+            }
+        }
+        // 다음 평면이 새로 방문할 수 있도록 이 평면의 방문 표시만 초기화한다.
+        for (int i = 0; i < flags.length; i++) {
+            flags[i] &= REFINED;
+        }
+    }
+
+    /** Checks whether four consecutive candidates can use the cleanup run context. / 연속 계수 후보 네 개를 정리 패스의 연속 문맥으로 읽을 수 있는지 확인한다.
+     * @param x column in the block / 블록의 열
+     * @param stripe first row of a full four-row stripe / 네 행을 가진 줄무늬의 첫 행
+     * @return true if all are unvisited, insignificant and isolated / 모두 미방문·비유의 상태이며 유의한 이웃이 없으면 true
+     */
+    private boolean canRun(int x, int stripe) {
+        // 네 계수 중 하나라도 사전 정보가 있으면 각 계수의 문맥을 따로 사용한다.
+        for (int y = stripe; y < stripe + 4; y++) {
+            int i = y * width + x;
+            if (coefficients[i] != 0 || (flags[i] & VISITED) != 0 || contexts.significance(x, y) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Decodes a sign and sets the midpoint of a newly significant coefficient. / 부호를 복원하고 새로 유의해진 계수의 구간 중점을 기록한다.
+     * @param index coefficient index in sample order / 샘플 순서의 계수 색인
+     * @param x coefficient column / 계수 열
+     * @param y coefficient row / 계수 행
+     */
+    private void significant(int index, int x, int y) {
+        int sign = contexts.sign(x, y);
+        int bit = mq.decode(probability, sign >>> 1) ^ (sign & 1);
+        coefficients[index] = bit == 0 ? 3 * plane : -3 * plane;
+    }
+}
