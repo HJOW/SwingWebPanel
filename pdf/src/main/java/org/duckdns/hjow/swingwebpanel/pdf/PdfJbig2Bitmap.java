@@ -86,11 +86,12 @@ final class PdfJbig2Bitmap {
      * @param y pixel row / 화소 행
      * @return one for black or zero for white and outside samples / 검정은 1, 흰색과 범위 밖은 0
      */
-    int sample(int x, int y) {
+    int sample(long x, long y) {
         if (x < 0 || x >= width || y < 0 || y >= height) {
             return 0;
         }
-        return data[y * stride + (x >>> 3)] >>> (7 - (x & 7)) & 1;
+        int column = (int) x;
+        return data[(int) y * stride + (column >>> 3)] >>> (7 - (column & 7)) & 1;
     }
 
     /** Sets a validated sample in the bitmap. / 범위를 검증한 위치의 비트맵 샘플을 설정한다.
