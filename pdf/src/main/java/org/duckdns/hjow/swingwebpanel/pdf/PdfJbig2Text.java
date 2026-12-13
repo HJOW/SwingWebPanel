@@ -16,6 +16,8 @@ final class PdfJbig2Text {
     private static final int[] DELTA_S = {8, 9, 10, 0};
     /** Strip delta Huffman table selections. / 띠 증분 허프만 표의 선택 값. */
     private static final int[] DELTA_T = {11, 12, 13, 0};
+    /** Delta table selections for refinement dimensions and offsets. / 개선 치수와 변위 증분 표의 선택 값. */
+    private static final int[] DELTA_REFINEMENT = {14, 15, -1, 0};
 
     /** Input with independent arithmetic statistics for each integer field. / 정수 필드마다 독립 산술 확률 상태를 쓰는 입력. */
     private final PdfJbig2Coding coding;
@@ -37,6 +39,8 @@ final class PdfJbig2Text {
     private final IntegerContext insideT = new IntegerContext();
     /** Arithmetic probability tree for fixed-length identifiers. / 고정 길이 식별자의 산술 확률 트리. */
     private final IdentifierContext identifiers;
+    /** Optional per-instance refinement coding and statistics. / 인스턴스별 선택 개선 부호와 확률 상태. */
+    private final Refinements refinements;
 
     /** Sets up the code inputs that remain active as strips are decoded. / 띠를 디코딩하는 동안 유지할 부호 입력을 설정한다.
      * @param coding active field input / 활성 필드 입력
@@ -45,16 +49,18 @@ final class PdfJbig2Text {
      * @param deltaTTable Huffman table for strip increments / 띠 증분의 허프만 표
      * @param identifierTable canonical symbol table for Huffman text / 허프만 문자의 정준 심벌 표
      * @param bits identifier width in arithmetic mode / 산술 방식의 식별자 너비
+     * @param refinements optional symbol refinement reader / 선택 심벌 개선 리더
      * @throws PdfException on an invalid identifier width / 식별자 너비 오류 시
      */
     private PdfJbig2Text(PdfJbig2Coding coding, PdfJbig2Huffman firstSTable, PdfJbig2Huffman deltaSTable,
-            PdfJbig2Huffman deltaTTable, PdfJbig2Huffman identifierTable, int bits) throws PdfException {
+            PdfJbig2Huffman deltaTTable, PdfJbig2Huffman identifierTable, int bits, Refinements refinements) throws PdfException {
         this.coding = coding;
         this.firstSTable = firstSTable;
         this.deltaSTable = deltaSTable;
         this.deltaTTable = deltaTTable;
         this.identifierTable = identifierTable;
         identifiers = coding.bits == null ? new IdentifierContext(bits, coding.position()) : null;
+        this.refinements = refinements;
     }
 
     /** Reads one standalone text region with its referenced symbol dictionaries. / 참조 심벌 사전으로 독립 문자 영역 하나를 읽는다.
@@ -76,18 +82,26 @@ final class PdfJbig2Text {
         if (!refine && ((flags & 0x8000) != 0 || (huffmanFlags & 0x7fc0) != 0) || (huffmanFlags & 0x8000) != 0) {
             throw PdfLexer.error("Invalid PDF JBIG2 text region flags", offset);
         }
-        if (refine) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JBIG2 text symbol refinement");
-        }
+        PdfJbig2Refinement refinement = refine ? PdfJbig2Refinement.read(input, flags >>> 15, false) : null;
         long count = input.read(4);
         PdfJbig2Bitmap[] symbols = PdfJbig2SymbolDictionary.concatenate(imports, 0, work, offset);
         if (count != 0 && symbols.length == 0) {
             throw PdfLexer.error("Missing PDF JBIG2 text region symbols", offset);
         }
         PdfJbig2TableSelection selection = new PdfJbig2TableSelection(tables, offset);
-        PdfJbig2Huffman firstS = huffman ? selection.choose(FIRST_S[huffmanFlags & 3]) : null;
-        PdfJbig2Huffman deltaS = huffman ? selection.choose(DELTA_S[huffmanFlags >>> 2 & 3]) : null;
-        PdfJbig2Huffman deltaT = huffman ? selection.choose(DELTA_T[huffmanFlags >>> 4 & 3]) : null;
+        PdfJbig2Huffman firstS = huffman ? selection.choose(FIRST_S[huffmanFlags & 3], false) : null;
+        PdfJbig2Huffman deltaS = huffman ? selection.choose(DELTA_S[huffmanFlags >>> 2 & 3], true) : null;
+        PdfJbig2Huffman deltaT = huffman ? selection.choose(DELTA_T[huffmanFlags >>> 4 & 3], false) : null;
+        Refinements refinements = null;
+        if (refinement != null) {
+            PdfJbig2Huffman[] deltas = new PdfJbig2Huffman[4];
+            // 사용자 표는 너비, 높이, 가로 변위, 세로 변위 순서로 선택한다.
+            for (int i = 0; huffman && i < deltas.length; i++) {
+                deltas[i] = selection.choose(DELTA_REFINEMENT[huffmanFlags >>> (6 + 2 * i) & 3], false);
+            }
+            PdfJbig2Huffman size = huffman ? selection.choose((huffmanFlags & 0x4000) == 0 ? 1 : 0, false) : null;
+            refinements = new Refinements(refinement, refinement.newContexts(), deltas, size);
+        }
         selection.finish();
         PdfJbig2Coding coding = new PdfJbig2Coding(input, huffman);
         PdfJbig2Huffman ids = huffman ? PdfJbig2SymbolCodes.read(coding.bits, symbols.length) : null;
@@ -95,7 +109,7 @@ final class PdfJbig2Text {
             throw PdfLexer.error("Missing PDF JBIG2 text symbol ID codes", offset);
         }
         int bits = Integer.SIZE - Integer.numberOfLeadingZeros(Math.max(0, symbols.length - 1));
-        PdfJbig2Text decoder = new PdfJbig2Text(coding, firstS, deltaS, deltaT, ids, bits);
+        PdfJbig2Text decoder = new PdfJbig2Text(coding, firstS, deltaS, deltaT, ids, bits, refinements);
         PdfJbig2Bitmap bitmap = decoder.render(region.width, region.height, flags, count, symbols, symbols.length, work);
         coding.finish();
         return bitmap;
@@ -148,6 +162,9 @@ final class PdfJbig2Text {
                     throw PdfLexer.error("Invalid PDF JBIG2 text symbol ID", coding.position());
                 }
                 PdfJbig2Bitmap symbol = symbols[(int) id];
+                if (refinements != null) {
+                    symbol = refinements.read(coding, symbol, work);
+                }
                 long cross = t + inside;
                 long x = transposed ? cross - (right ? symbol.width - 1 : 0) : s;
                 long y = transposed ? s : cross - (bottom ? symbol.height - 1 : 0);
@@ -170,5 +187,59 @@ final class PdfJbig2Text {
             }
         }
         return bitmap;
+    }
+
+    /** Decodes optional symbol instance refinements while carrying probability state across instances. / 인스턴스 사이의 확률 상태를 유지하며 선택 심벌 인스턴스 개선을 해석한다. */
+    private static final class Refinements {
+        /** Template used when an instance has a refinement. / 인스턴스에 개선이 있는 경우의 템플릿. */
+        private final PdfJbig2Refinement template;
+        /** Refinement bitmap probabilities shared across the coded instances. / 부호화 인스턴스들이 공유하는 개선 비트맵 확률. */
+        private final byte[] states;
+        /** Huffman tables for width, height and horizontal and vertical offsets. / 너비·높이·가로 및 세로 변위의 허프만 표. */
+        private final PdfJbig2Huffman[] deltas;
+        /** Huffman table for the bounded arithmetic member length. / 한정 산술 멤버 길이의 허프만 표. */
+        private final PdfJbig2Huffman sizeTable;
+        /** Arithmetic context of the one-bit refinement indicator. / 1비트 개선 표시의 산술 문맥. */
+        private final IntegerContext indicator = new IntegerContext();
+        /** Arithmetic contexts for width, height and horizontal and vertical offsets. / 너비·높이·가로 및 세로 변위의 산술 문맥. */
+        private final IntegerContext[] dimensions = {new IntegerContext(), new IntegerContext(), new IntegerContext(), new IntegerContext()};
+
+        /** Sets up the template, bitmap state and integer tables. / 템플릿, 비트맵 상태 및 정수 표를 설정한다.
+         * @param template refinement template / 개선 템플릿
+         * @param states reset or inherited bitmap probabilities / 초기화하거나 상속받은 비트맵 확률
+         * @param deltas four Huffman tables for the signed fields / 부호 있는 필드의 허프만 표 네 개
+         * @param sizeTable Huffman refinement member size table / 허프만 개선 멤버 크기 표
+         */
+        Refinements(PdfJbig2Refinement template, byte[] states, PdfJbig2Huffman[] deltas, PdfJbig2Huffman sizeTable) {
+            this.template = template;
+            this.states = states;
+            this.deltas = deltas;
+            this.sizeTable = sizeTable;
+        }
+
+        /** Reads an instance decision and returns the base symbol or a reconstructed bitmap. / 인스턴스 결정을 읽고 기본 심벌 또는 복원한 비트맵을 반환한다.
+         * @param coding active text field input / 활성 문자 필드 입력
+         * @param reference base symbol / 기본 심벌
+         * @param work shared decoding allowance / 공유 디코딩 작업 한도
+         * @return base or refined symbol / 기본 또는 개선한 심벌
+         * @throws IOException on invalid fields, bitmap limits or cancellation / 필드 오류·비트맵 한도 초과 또는 작업 중단 시
+         */
+        PdfJbig2Bitmap read(PdfJbig2Coding coding, PdfJbig2Bitmap reference, PdfJbig2Work work) throws IOException {
+            long refine = coding.bits == null ? coding.required(null, indicator) : coding.bits.bit();
+            if (refine == 0) {
+                return reference;
+            }
+            if (refine != 1) {
+                throw PdfLexer.error("Invalid PDF JBIG2 symbol refinement decision", coding.position());
+            }
+            long dw = coding.required(deltas[0], dimensions[0]);
+            long dh = coding.required(deltas[1], dimensions[1]);
+            int width = PdfJbig2Bitmap.dimension(reference.width + dw, coding.position());
+            int height = PdfJbig2Bitmap.dimension(reference.height + dh, coding.position());
+            // 중심 이동은 음수 치수 차도 아래로 나눈 다음 원래 축의 변위를 더한다.
+            long dx = (dw >> 1) + coding.required(deltas[2], dimensions[2]);
+            long dy = (dh >> 1) + coding.required(deltas[3], dimensions[3]);
+            return template.decodeSymbol(coding, states, reference, width, height, dx, dy, sizeTable, work);
+        }
     }
 }

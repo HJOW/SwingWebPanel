@@ -22,17 +22,23 @@ final class PdfJbig2TableSelection {
 
     /** Resolves a selected table number or consumes the next user table. / 선택한 표 번호를 해석하거나 다음 사용자 표를 소비한다.
      * @param table standard table number, zero for a user table, or negative for a reserved value / 표준 표 번호, 사용자 표는 0, 예약 값은 음수
+     * @param needsOutOfBand whether the field requires an OOB entry / 필드에 OOB 항목이 필요한지 여부
      * @return standard or referred table / 표준 또는 참조 표
-     * @throws PdfException on a reserved selection or missing user table / 예약 선택 또는 사용자 표 누락 시
+     * @throws PdfException on a reserved selection, missing table or incompatible OOB entry / 예약 선택·표 누락 또는 호환되지 않는 OOB 항목 시
      */
-    PdfJbig2Huffman choose(int table) throws PdfException {
+    PdfJbig2Huffman choose(int table, boolean needsOutOfBand) throws PdfException {
+        PdfJbig2Huffman selected;
         if (table > 0) {
-            return PdfJbig2HuffmanTables.get(table);
-        }
-        if (table < 0 || next == custom.size()) {
+            selected = PdfJbig2HuffmanTables.get(table);
+        } else if (table == 0 && next < custom.size()) {
+            selected = custom.get(next++);
+        } else {
             throw PdfLexer.error("Invalid PDF JBIG2 Huffman table selection", offset);
         }
-        return custom.get(next++);
+        if (selected.hasOutOfBand != needsOutOfBand) {
+            throw PdfLexer.error("Incompatible PDF JBIG2 Huffman table out-of-band code", offset);
+        }
+        return selected;
     }
 
     /** Requires all referenced user tables to have a corresponding selection. / 모든 참조 사용자 표에 대응하는 선택이 있어야 한다.

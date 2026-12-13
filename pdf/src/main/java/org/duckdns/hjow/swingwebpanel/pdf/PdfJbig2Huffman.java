@@ -20,6 +20,8 @@ final class PdfJbig2Huffman {
     private final Node root = new Node();
     /** Number of branches and leaves in this compiled prefix tree. / 컴파일한 접두어 트리의 분기와 말단 노드 수. */
     private final int nodeCount;
+    /** Whether an assigned code represents an out-of-band value. / 할당 부호에 OOB를 나타내는 값이 있는지 여부. */
+    final boolean hasOutOfBand;
 
     /** Assigns unique binary prefixes in field order within each length. / 각 길이에서 필드 순서대로 고유한 이진 접두어를 지정한다.
      * @param source line descriptions in the source order / 원본 순서의 행 정의
@@ -44,6 +46,7 @@ final class PdfJbig2Huffman {
         BigInteger code = BigInteger.ZERO;
         int prior = 0;
         int nodes = 1;
+        boolean outOfBand = false;
         // 같은 길이에서 순서대로 번호를 늘리고, 더 긴 접두어로 이동할 때 필요한 비트를 붙인다.
         for (Line line : lines) {
             if (line.prefix < 0 || line.prefix > MAX_PREFIX || line.suffix < 0 || line.suffix > 32) {
@@ -75,6 +78,7 @@ final class PdfJbig2Huffman {
                 branch = next;
             }
             branch.line = line;
+            outOfBand |= line.base == PdfJbig2.OOB;
             code = code.add(BigInteger.ONE);
             prior = line.prefix;
         }
@@ -82,6 +86,7 @@ final class PdfJbig2Huffman {
             throw PdfLexer.error("Empty PDF JBIG2 Huffman table", offset);
         }
         nodeCount = nodes;
+        hasOutOfBand = outOfBand;
     }
 
     /** Estimates retained heap space for a referenced user table. / 참조 사용자 표가 계속 사용하는 힙 공간을 추정한다.

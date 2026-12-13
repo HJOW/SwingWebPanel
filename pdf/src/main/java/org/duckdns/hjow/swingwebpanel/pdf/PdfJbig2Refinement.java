@@ -83,7 +83,7 @@ final class PdfJbig2Refinement {
      * @return refined bitmap / 개선 비트맵
      * @throws IOException on an invalid context or bitmap size, or cancellation / 문맥 또는 비트맵 치수 오류나 작업 중단 시
      */
-    PdfJbig2Bitmap decode(PdfMqDecoder decoder, byte[] states, PdfJbig2Bitmap reference, int width, int height, int dx, int dy)
+    PdfJbig2Bitmap decode(PdfMqDecoder decoder, byte[] states, PdfJbig2Bitmap reference, int width, int height, long dx, long dy)
             throws IOException {
         if (states.length != 1 << (4 + referenceColumns.length)) {
             throw PdfLexer.error("Invalid PDF JBIG2 refinement context size", decoder.position());
@@ -109,6 +109,39 @@ final class PdfJbig2Refinement {
             }
         }
         return result;
+    }
+
+    /** Refines a symbol from shared arithmetic input or a bounded Huffman submember. / 공유 산술 입력 또는 허프만의 한정 하위 멤버로 심벌을 개선한다.
+     * @param coding active symbol coding input / 활성 심벌 부호 입력
+     * @param states shared refinement probabilities / 공유 개선 확률
+     * @param reference base symbol bitmap / 원래 심벌 비트맵
+     * @param width refined width / 개선 너비
+     * @param height refined height / 개선 높이
+     * @param dx reference displacement to the right / 참조의 오른쪽 변위
+     * @param dy reference displacement downward / 참조의 아래쪽 변위
+     * @param sizeTable Huffman table for the submember size / 하위 멤버 크기의 허프만 표
+     * @param work shared decoding allowance / 공유 디코딩 작업 한도
+     * @return refined symbol / 개선한 심벌
+     * @throws IOException on invalid input, exhausted sample budget or cancellation / 입력 오류·샘플 한도 초과 또는 작업 중단 시
+     */
+    PdfJbig2Bitmap decodeSymbol(PdfJbig2Coding coding, byte[] states, PdfJbig2Bitmap reference, int width, int height,
+            long dx, long dy, PdfJbig2Huffman sizeTable, PdfJbig2Work work) throws IOException {
+        work.reserve((width + 1L) * height, coding.position());
+        // 전체가 산술 부호이면 정수 필드에 이어 같은 산술 부호 위치에서 해석한다.
+        if (coding.bits == null) {
+            return decode(coding.mq, states, reference, width, height, dx, dy);
+        }
+        long length = coding.required(sizeTable, null);
+        if (length < 0 || length > Integer.MAX_VALUE) {
+            throw PdfLexer.error("Invalid PDF JBIG2 refinement member length", coding.position());
+        }
+        // 허프만 본문은 바이트 경계에서 정확히 지정한 MQ 구간만 분리한다.
+        coding.bits.align();
+        Cursor member = coding.bits.take((int) length);
+        PdfMqDecoder mq = PdfJbig2Arithmetic.open(member);
+        PdfJbig2Bitmap bitmap = decode(mq, states, reference, width, height, dx, dy);
+        PdfJbig2Arithmetic.finish(member, mq);
+        return bitmap;
     }
 
     /** Collects the output and reference pixel groups in the order of Figures 12 and 13. / 그림 12·13 순서로 출력 및 참조 화소 그룹을 모은다.

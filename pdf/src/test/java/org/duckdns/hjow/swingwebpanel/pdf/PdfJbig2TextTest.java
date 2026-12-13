@@ -16,6 +16,12 @@ public final class PdfJbig2TextTest {
     static final String FIGURE = "87870f0f0f7bfb77f6f77f837706ff7f7b76f6ff7b7b0ef6f787837f070fffff7fffffffff7fffff";
     /** Independent arithmetic code for two strips with signed increments and one identifier. / 부호 있는 증분과 식별자 하나를 사용하는 두 띠의 독립 산술 부호. */
     private static final String TILTED = "000000038caf6e1fb9ffac";
+    /** Independent shared-MQ refinement data for two changed and one unchanged symbol. / 바꾼 심벌 두 개와 그대로 둔 심벌 하나의 독립 공용 MQ 개선 데이터. */
+    static final String REFINED_ARITHMETIC = "80120000000393e960e631b24a8cccb7def6c33493ce0907ffac";
+    /** The same refinements with aligned MQ members embedded in a Huffman body. / 정렬한 MQ 멤버를 허프만 본문에 넣은 같은 개선 데이터. */
+    static final String REFINED_HUFFMAN = "8013010000000003010000000000000000000000000000000000000debd400e60c89519996ffac2debd380aee2a49e6fffac22";
+    /** Independently composed samples with refined sizes and the final unchanged symbol. / 개선 치수와 마지막 원래 심벌을 사용해 별도로 합성한 샘플. */
+    static final String REFINED_BITMAP = "3c0f6d776977c377960fb67f3c7f697fcbffd3ff96ffffff";
 
     /** Creates text strip tests. / 문자 띠 시험 사례를 만든다. */
     public PdfJbig2TextTest() {
@@ -93,6 +99,44 @@ public final class PdfJbig2TextTest {
                 }
             }
         }
+    }
+
+    /** Checks two refined instances followed by an unchanged symbol in each coding variant. / 두 부호 방식에서 개선한 인스턴스 두 개와 원래 심벌 하나를 확인한다.
+     * @throws IOException on unexpected decode errors / 예상 밖 디코딩 오류 시
+     */
+    public void testTextRefinementSizesOffsetsAndBoundaries() throws IOException {
+        PdfJbig2SymbolDictionary imported = PdfJbig2SymbolDictionaryTest.standalone(PdfJbig2SymbolDictionaryTest.MMR);
+        byte[] expected = PdfJpxTileSamplesTest.hex(REFINED_BITMAP);
+        // 같은 부호 있는 치수 차와 변위는 독립 MQ 또는 허프만의 정렬 하위 부호에서도 일치해야 한다.
+        for (String encoded : new String[] {REFINED_ARITHMETIC, REFINED_HUFFMAN}) {
+            byte[] output = refined(imported, encoded).pdfSamples();
+            Check.equal(expected.length, output.length, "refined text byte count");
+            // 개선된 너비로 다음 심벌의 위치가 이동한 결과까지 대조한다.
+            for (int i = 0; i < output.length; i++) {
+                Check.equal(expected[i], output[i], "refined text byte " + i);
+            }
+        }
+        try {
+            refined(imported, REFINED_HUFFMAN.replace("9996ffac", "9996ffad"));
+            Check.fail("Accepted an unterminated JBIG2 refinement member");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), "termination marker", "refinement member boundary");
+        }
+    }
+
+    /** Runs a bounded 13-by-12 text region with one source symbol. / 원본 심벌 하나를 사용하는 13×12 한정 문자 영역을 실행한다.
+     * @param imported source symbol dictionary / 원본 심벌 사전
+     * @param encoded text region fields and body in hex / 16진수 문자 영역 필드와 본문
+     * @return positioned text region bitmap / 배치한 문자 영역 비트맵
+     * @throws IOException on unexpected decode errors / 예상 밖 디코딩 오류 시
+     */
+    private static PdfJbig2Bitmap refined(PdfJbig2SymbolDictionary imported, String encoded) throws IOException {
+        byte[] body = PdfJpxPacketRoutingTest.join(PdfJbig2PageTest.regionInformation(13, 12, 0, 0, 0),
+                PdfJpxTileSamplesTest.hex(encoded));
+        Cursor input = PdfJbig2PageTest.payload(16, body);
+        Region region = new Region(input);
+        return PdfJbig2Text.read(input, region, Collections.singletonList(imported),
+                Collections.<PdfJbig2Huffman>emptyList(), new PdfJbig2Work());
     }
 
     /** Builds a short-numbered segment from hexadecimal data. / 16진수 데이터로 짧은 번호의 세그먼트를 만든다.

@@ -57,9 +57,9 @@ final class PdfJbig2SymbolDictionary {
         PdfJbig2TableSelection selection = new PdfJbig2TableSelection(tables, offset);
         int[] heightChoices = {4, 5, -1, 0};
         int[] widthChoices = {2, 3, -1, 0};
-        PdfJbig2Huffman deltaHeight = huffman ? selection.choose(heightChoices[flags >>> 2 & 3]) : null;
-        PdfJbig2Huffman deltaWidth = huffman ? selection.choose(widthChoices[flags >>> 4 & 3]) : null;
-        PdfJbig2Huffman bitmapSize = huffman ? selection.choose((flags & 64) == 0 ? 1 : 0) : null;
+        PdfJbig2Huffman deltaHeight = huffman ? selection.choose(heightChoices[flags >>> 2 & 3], false) : null;
+        PdfJbig2Huffman deltaWidth = huffman ? selection.choose(widthChoices[flags >>> 4 & 3], true) : null;
+        PdfJbig2Huffman bitmapSize = huffman ? selection.choose((flags & 64) == 0 ? 1 : 0, false) : null;
         selection.finish();
         byte[] states = generic == null ? null : generic.newContexts();
         if ((flags & 256) != 0) {
