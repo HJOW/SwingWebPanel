@@ -180,6 +180,10 @@ public final class UiCheck {
                 chooseFile(new File(steps.get(++i)).getCanonicalFile());
             } else if ("--printpdf".equals(s)) {
                 printPdf(steps.get(++i));
+            } else if ("--pdf-fixture".equals(s)) {
+                writePdfFixture(steps.get(++i));
+            } else if ("--print-pdf-document".equals(s)) {
+                printPdfDocument(steps.get(++i));
             } else if ("--usepanel".equals(s)) {
                 usePanel();
             } else if ("--closedialogs".equals(s)) {
@@ -303,7 +307,8 @@ public final class UiCheck {
                 || "--wait".equals(step) || "--expect-title".equals(step)
                 || "--example".equals(step) || "--press".equals(step) || "--window".equals(step) || "--dialogshot".equals(step) || "--wheel".equals(step)
                 || "--key".equals(step) || "--type".equals(step) || "--editor-type".equals(step) || "--hangul".equals(step) || "--clickbutton".equals(step)
-                || "--expect-file".equals(step) || "--printpdf".equals(step) || "--choose-file".equals(step)) {
+                || "--expect-file".equals(step) || "--printpdf".equals(step) || "--choose-file".equals(step)
+                || "--pdf-fixture".equals(step) || "--print-pdf-document".equals(step)) {
             return 1;
         }
         return 0;
@@ -656,6 +661,151 @@ public final class UiCheck {
         if (!out.isFile() || out.length() == 0) {
             failures++;
             System.out.println("[printpdf] FAILED: the PDF file was not written");
+        }
+    }
+
+    /** Creates a two-page PDF with different page sizes and colors for visible and print checks.
+     * 실제 표시와 인쇄 검사를 위해 서로 다른 쪽 크기와 색을 가진 두 쪽 PDF를 만든다.
+     * @param path destination, which must not already exist / 미리 존재하면 안 되는 대상 경로
+     * @throws Exception if the destination cannot be written / 대상을 쓸 수 없을 때 */
+    private void writePdfFixture(String path) throws Exception {
+        File out = new File(path).getAbsoluteFile();
+        if (out.exists()) {
+            throw new java.io.IOException("fixture already exists: " + out);
+        }
+        if (out.getParentFile() != null && !out.getParentFile().isDirectory() && !out.getParentFile().mkdirs()) {
+            throw new java.io.IOException("cannot create fixture directory");
+        }
+        java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
+        int[] offset = new int[8];
+        pdfText(data, "%PDF-1.4\n");
+        offset[1] = data.size();
+        pdfText(data, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        offset[2] = data.size();
+        pdfText(data, "2 0 obj\n<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>\nendobj\n");
+        offset[3] = data.size();
+        pdfText(data, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 180] "
+                + "/Resources << /Font << /F1 7 0 R >> >> /Contents 5 0 R >>\nendobj\n");
+        offset[4] = data.size();
+        pdfText(data, "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 240] "
+                + "/Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>\nendobj\n");
+        String first = "1 0 0 rg 0 0 240 180 re f 1 1 1 rg BT /F1 20 Tf 20 90 Td (PDF PAGE ONE) Tj ET";
+        String second = "0 0 1 rg 0 0 360 240 re f 1 1 1 rg BT /F1 20 Tf 20 120 Td (PDF PAGE TWO) Tj ET";
+        offset[5] = data.size();
+        pdfText(data, "5 0 obj\n<< /Length " + first.length() + " >>\nstream\n" + first + "\nendstream\nendobj\n");
+        offset[6] = data.size();
+        pdfText(data, "6 0 obj\n<< /Length " + second.length() + " >>\nstream\n" + second + "\nendstream\nendobj\n");
+        offset[7] = data.size();
+        pdfText(data, "7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
+        int xref = data.size();
+        pdfText(data, "xref\n0 8\n0000000000 65535 f \n");
+        // 실제 바이트 오프셋을 교차 참조 표에 순서대로 기록한다.
+        for (int i = 1; i < offset.length; i++) {
+            pdfText(data, String.format(java.util.Locale.US, "%010d 00000 n \n", Integer.valueOf(offset[i])));
+        }
+        pdfText(data, "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+        java.io.FileOutputStream stream = new java.io.FileOutputStream(out);
+        try {
+            data.writeTo(stream);
+        } finally {
+            stream.close();
+        }
+        System.out.println("[pdf-fixture] " + out + " bytes=" + out.length() + " pages=2");
+    }
+
+    /** Writes ASCII fixture syntax to its byte buffer. / 시험 PDF 문법을 ASCII 바이트 버퍼에 쓴다.
+     * @param data fixture buffer / 시험 자료 버퍼
+     * @param text ASCII text / ASCII 글
+     * @throws java.io.IOException on encoding failure / 인코딩 실패 시 */
+    private static void pdfText(java.io.ByteArrayOutputStream data, String text) throws java.io.IOException {
+        data.write(text.getBytes("US-ASCII"));
+    }
+
+    /** Prints the currently displayed PDF through a PDF-named service only. / 표시 중인 PDF를 이름에 PDF가 든 서비스로만 인쇄한다.
+     * @param path new output file / 새 출력 파일
+     * @throws Exception if printing cannot be started / 인쇄를 시작할 수 없을 때 */
+    private void printPdfDocument(String path) throws Exception {
+        File out = new File(path).getAbsoluteFile();
+        if (out.exists()) {
+            throw new java.io.IOException("print destination already exists: " + out);
+        }
+        if (out.getParentFile() != null && !out.getParentFile().isDirectory() && !out.getParentFile().mkdirs()) {
+            throw new java.io.IOException("cannot create print destination directory");
+        }
+        javax.print.PrintService chosen = null;
+        javax.print.PrintService[] services = javax.print.PrintServiceLookup.lookupPrintServices(null, null);
+        // 실제 종이 프린터에는 보내지 않고 PDF라고 명시된 서비스만 고른다.
+        for (int i = 0; i < services.length; i++) {
+            String name = services[i].getName();
+            if (name.toUpperCase(java.util.Locale.US).indexOf("PDF") >= 0
+                    && (chosen == null || "Microsoft Print to PDF".equals(name))) {
+                chosen = services[i];
+            }
+        }
+        if (chosen == null) {
+            failures++;
+            System.out.println("[print-pdf-document] FAILED: no PDF print service");
+            return;
+        }
+        java.awt.print.PrinterJob job = java.awt.print.PrinterJob.getPrinterJob();
+        job.setPrintService(chosen);
+        job.setJobName("uicheck PDF document");
+        javax.print.attribute.PrintRequestAttributeSet attributes = new javax.print.attribute.HashPrintRequestAttributeSet();
+        attributes.add(new javax.print.attribute.standard.Destination(out.toURI()));
+        long deadline = System.currentTimeMillis() + 30000;
+        boolean accepted = false;
+        // PDF 열기가 끝날 때까지 인쇄 접수를 기다린다. 접수 뒤에는 중복 요청하지 않는다.
+        while (!accepted && System.currentTimeMillis() < deadline) {
+            accepted = panel.printPdf(job, attributes, false);
+            if (!accepted) {
+                Thread.sleep(100);
+            }
+        }
+        if (!accepted) {
+            failures++;
+            System.out.println("[print-pdf-document] FAILED: PDF did not accept printing");
+            return;
+        }
+        deadline = System.currentTimeMillis() + 60000;
+        // 비동기 인쇄 작업이 실제 PDF 끝 표식을 기록할 때까지 기다린다.
+        while (System.currentTimeMillis() < deadline && !hasPdfEnd(out)) {
+            Thread.sleep(200);
+        }
+        boolean finished = hasPdfEnd(out);
+        System.out.println("[print-pdf-document] service=" + chosen.getName() + " file=" + out + " size=" + out.length()
+                + " complete=" + finished);
+        if (!finished) {
+            failures++;
+        }
+    }
+
+    /** Checks the PDF end marker without reading a whole output file. / 출력 파일 전체를 읽지 않고 PDF 끝 표식을 확인한다.
+     * @param file candidate PDF / 검사할 PDF
+     * @return true if the end marker is present / 끝 표식이 있으면 true */
+    private static boolean hasPdfEnd(File file) {
+        if (!file.isFile() || file.length() == 0) {
+            return false;
+        }
+        java.io.RandomAccessFile input = null;
+        try {
+            input = new java.io.RandomAccessFile(file, "r");
+            long length = input.length();
+            int size = (int) Math.min(1024, length);
+            byte[] tail = new byte[size];
+            input.seek(length - size);
+            input.readFully(tail);
+            return new String(tail, "ISO-8859-1").indexOf("%%EOF") >= 0;
+        } catch (java.io.IOException e) {
+            // 드라이버가 출력 파일을 잠근 동안에는 다음 확인 시 다시 읽는다.
+            return false;
+        } finally {
+            if (input != null) {
+                try {
+                    input.close();
+                } catch (java.io.IOException ignored) {
+                    // 파일 닫기 오류는 아직 완료되지 않은 상태로 취급한다.
+                }
+            }
         }
     }
 

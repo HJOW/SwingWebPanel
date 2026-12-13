@@ -34,6 +34,8 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | `--press TEXT` | 열려 있는 모든 창(팝업 대화상자 포함)에서 단추(글이 `TEXT` 인 `AbstractButton`)를 `doClick()` 으로 누르고 기다린다(예: `--press "<"`) |
 | `--usepanel` | 지금 창에 보이는 브라우저 패널을 이어지는 단계의 패널로 쓴다(탭을 바꾼 데스크톱 앱에서 활성 탭의 패널을 고른다) |
 | `--printpdf FILE` | 패널의 페이지를 `createPrintout` 으로 배치해 **이름에 PDF 가 든 인쇄 서비스**(예: Microsoft Print to PDF)로만, 대상 파일을 지정해 대화 상자 없이 인쇄하고 `[printpdf] service= pages= file= size=` 를 출력한다. 그런 서비스가 없으면 아무것도 인쇄하지 않고 실패한다. 종이에 인쇄하는 프린터는 고르지 않는다 |
+| `--pdf-fixture FILE` | 크기가 다른 빨간색·파란색 두 쪽의 간단한 PDF를 새 파일에 만든다. 이미 존재하면 덮어쓰지 않고 실패한다 |
+| `--print-pdf-document FILE` | 현재 표시된 PDF를 `SwingWebPanel.printPdf`로 PDF 이름의 인쇄 서비스에만 대화 상자 없이 보낸다. 새 출력 파일에 PDF 끝 표식이 나타나기를 최대 60초 기다리고, 없으면 실패한다. 기존 파일은 덮어쓰지 않는다 |
 | `--closedialogs` | 이 프로그램의 보이는 모든 대화 상자(`java.awt.Dialog`)를 실제 입력 없이 `dispose()` 하고 `[closedialogs] 수` 를 출력한다. 창을 닫으려고 `alt+F4` 를 보내지 않는다(활성 창이 다른 프로그램이면 그 프로그램을 닫는다) |
 | `--window NAME` | `--example` 와 같지만 브라우저 패널이 없는 예제(예: `DownloadPopupExample`)의 첫 보이는 JFrame 을 창으로 쓴다 |
 | `--dialogshot NAME` | 보이는 첫 JDialog(예: 다운로드 팝업)의 내용 영역을 `DIR/NAME.png` 로 저장한다(최대 10 초 기다림) |
@@ -85,5 +87,7 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 - 도구는 Java 6 문법/API 로 작성했고(`java.awt.Robot`, `MouseInfo`, `java.awt.im.InputContext`, `java.net.ServerSocket`, `java.awt.datatransfer` 만 쓴다) JDK 6u45 로 컴파일·실행했다.
 
 ## 실행해 본 JRE
+
+- `--pdf-fixture`, `--print-pdf-document`는 JDK 6으로 빌드하고 JRE 6u45 및 명시적으로 허용한 Zulu 25에서 실행했다(2026-12-13). 실제 PDF 프린터의 용지 크기 차이는 `docs/progress/pdf.md`에 기록한다.
 
 JDK 6u45(`C:\Program Files\Java\jdk1.6.0_45`), Windows 10 Pro(RDP 세션, 입력 언어 한국어). 사례와 결과는 `docs/progress/uicheck.md` 에 있다(2026-11-18 창·마우스, 2026-11-19 키보드·한글 IME·클립보드·폼·다운로드).

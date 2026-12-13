@@ -1,5 +1,11 @@
 # 선택형 PDF 엔진과 뷰어
 
+## P62-05 실제 창과 PDF 프린터 중간 검증 (2026-12-13)
+
+PDF·비디오 포함 배포 JAR과 JRE 6u45를 사용해 `tools/uicheck`가 만든 두 쪽 PDF를 실제 데스크톱 창에서 열었다. 빨간 첫 쪽과 실제 마우스로 다음 단추를 누른 파란 둘째 쪽, 콘텐츠 설정의 PDF 표시 켜짐과 끄고 다시 연 설정을 확인했다. 캡처는 `build/p62-ui/pdf-window.png`, `pdf-second.png`, `content-settings.png`, `content-disabled.png`다.
+
+`SwingWebPanel.printPdf(PrinterJob, ..., false)`로 Microsoft Print to PDF에 인쇄한 결과는 빨강·파랑의 두 쪽과 원래 크기의 내용을 포함했지만, 원본 용지는 각각 240×180pt와 360×240pt인데 출력 PDF의 두 용지는 모두 A4(595.32×841.92pt)였다. Poppler `pdfinfo`와 72 DPI PNG로 확인했다. Zulu JRE 25에서도 동일했다. 기존 가짜 인쇄 작업은 `Pageable`이 원본 쪽 크기를 반환함을 확인하지만 실제 드라이버가 이를 수용한다는 증거는 아니다. 프린터·JRE 경로의 매체 선택을 조사하고 수정하기 전에는 P62-05-c를 완료하지 않는다. 시험 원본 SHA-256은 `6872026CD372135ED62407E7296A3637BF9CC5BA22C0BC7CBD1428097FB4D5C6`이며 출력과 캡처는 `build/p62-ui/`에 있다.
+
 ## P61-01 규격과 범위
 
 기본 판본은 **ISO 32000-1:2008**, PDF 1.7 초판(2008-07-01)이다. `tools/webfetch`를 Java 25에서 실행해 2026-12-13 HTTP 200, 22,491,828바이트를 받았다. SHA-256은 `9DE0CA9E8570D6209E8BD48A355BE8EB6EC376ACFC3FC3AE97CD8730351417FF`이며 표지를 확인했다. [Adobe 공개 사본](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf)

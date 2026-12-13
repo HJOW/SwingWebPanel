@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-05-b/c1 실제 PDF 창과 프린터 중간 확인 (2026-12-13) ===
+현재 작업 번호: P62-05-b와 P62-05-c1 완료. P62-05-c2 미완료.
+완료한 내용: Java 6 `tools/uicheck`에 두 쪽 PDF 시험 자료 생성과 PDF 이름의 서비스에만 표시 문서를 출력하는 단계를 추가했다. 실제 데스크톱 창의 첫 쪽·실제 마우스 다음 쪽·설정 끄기 및 Microsoft Print to PDF 출력의 두 쪽 내용을 확인했다. 기존 대상 덮어쓰기 거부도 확인했다.
+변경 파일: tools/uicheck/src/uicheck/UiCheck.java, tools/uicheck/AGENTS.md, tools/uicheck/README.md, docs/progress/pdf.md, AGENTS.md, docs/PROGRESS.md.
+검증 결과: JRE 6u45 도구 빌드·실행 및 스크린샷 확인 성공. 원본 240×180pt와 360×240pt는 실제 PDF 프린터에서 각각 내용 크기는 유지했으나 용지는 모두 595.32×841.92pt(A4)로 나왔다. JRE 25에서도 같았다. 기존 가짜 프린터 검증은 이 차이를 잡지 못했다. 세부 결과와 캡처 위치는 docs/progress/pdf.md 참조.
+미해결 사항: P62-05-c2에서 실제 프린터의 원본 용지 크기 보존을 조사·수정해야 한다. PDF·비디오 포함 전체 Maven 회귀는 별도로 진행 중이다.
+다음 작업 번호: P62-05-c2 및 P62-05-a 결과 확인.
+
 === P62-04-c PDF 포함 데스크톱 배포판 (2026-12-13) ===
 현재 작업 번호: P62-04-c 및 P62-04 완료.
 완료한 내용: Windows·POSIX 배포 스크립트에서 PDF와 비디오 프로필을 함께 켜고 Adobe CMap·Unicode·글리프 자료의 고지를 압축에 넣었다. 배포 안내와 설정 설명을 갱신했다.
