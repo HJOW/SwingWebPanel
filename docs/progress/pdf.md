@@ -55,6 +55,8 @@ Type3는 CharProcs를 글꼴의 Resources 또는 쪽 리소스로 실행한다. 
 
 Type0의 Type2 하위 글꼴에는 CMap, CIDToGIDMap과 FontFile2를 적용한다. 글리프가 없는 CID는 CMap의 notdef를 확인하고 필요하면 CID 0을 쓴다. DW/W·DW2/W2의 양쪽 구문을 읽고 가로·세로 원점과 해당 축의 TJ 및 간격을 적용한다. Tw는 유효한 1바이트 0x20에서만 적용한다. 내장 Lucida의 가로·세로 각 768×600 화소를 432 DPI에서 Poppler와 대조했다. 검정 임계 128에서 가로 460,293화소, 세로 459,938화소의 분류가 일치했고 각 글리프 경계의 최대 차이는 1화소였다. 내장 외곽선이 없을 때의 언어별 대체는 P61-06-c에서 다룬다. [ISO 32000-1 §9.4.4·§9.7.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=294)
 
+CFF1은 Adobe 기술 자료 5176 v1.0(2003-12-04)의 헤더, INDEX·DICT와 CID 확장을 따른다. 2026-12-13 Java 25 webfetch로 5176 PDF 1,062,494바이트(SHA-256 60E0696C4FAC326DE597722AF37BCDBBD688E0337A548709A287405FF3B3996A)와 5177 PDF 199,112바이트(SHA-256 74E77442E63E38F03F2BE5A41D2DAFB3076260D2B6CD9B9D14F3990D6E17102B)를 조회했다. 이름으로 글꼴을 선택하고 FDSelect 0·3의 CID 하위 글꼴, FontMatrix와 사전 상대 Subrs를 읽는다. 같은 날 받은 NimbusRoman-Regular.otf(20200910, SHA-256 FD41669443616A7AE890C42E53A58F47FA24A940FD1E367ACAFF665CF5B6E9D8)의 글리프 855개와 전역 271개·지역 270개 서브루틴을 JRE 6u45에서 열었다. 글꼴은 배포하지 않는다. CFF2, SyntheticBase와 CFF 내부 Type1 charstring은 지원하지 않는다. [CFF 5176](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5176.CFF.pdf) · [Type 2 5177](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5177.Type2.pdf) · [NimbusRoman-Regular.otf](https://github.com/ArtifexSoftware/urw-base35-fonts/blob/20200910/fonts/NimbusRoman-Regular.otf)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.

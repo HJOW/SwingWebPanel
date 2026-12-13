@@ -87,6 +87,15 @@ final class PdfSfnt {
         /** Document position for the beginning of this interval. / 이 구간 시작의 문서 위치. */
         final long offset;
 
+        /** Opens a standalone font program as a bounded table. / 독립 글꼴 프로그램을 경계를 제한한 표로 연다.
+         * @param bytes complete program bytes / 전체 프로그램 바이트
+         * @param offset source document position / 원본 문서 위치
+         * @return bounded view over the input bytes / 입력 바이트를 덮는 한도 있는 보기
+         */
+        static Table wrap(byte[] bytes, long offset) {
+            return new Table(bytes, 0, bytes.length, offset);
+        }
+
         /** Binds a range already checked against its backing data. / 실제 자료에 대해 검증한 구간을 연결한다.
          * @param bytes shared decoded data / 공유 디코딩 자료
          * @param start interval start / 구간 시작
@@ -175,6 +184,22 @@ final class PdfSfnt {
             int index = start + position;
             return (bytes[index] & 255L) << 24 | (bytes[index + 1] & 255L) << 16
                     | (bytes[index + 2] & 255L) << 8 | bytes[index + 3] & 255L;
+        }
+
+        /** Reads a compact name stored in this bounded table interval. / 경계를 제한한 이 표 구간에 보관한 짧은 이름을 읽는다.
+         * @return one-to-one byte representation for comparison / 비교를 위한 바이트 일대일 표현
+         * @throws PdfException when the name would exceed font name limits / 이름이 글꼴 이름 한도를 넘을 때
+         */
+        String name() throws PdfException {
+            if (length > 127) {
+                throw PdfLexer.limit("PDF embedded font name exceeds 127 bytes", offset);
+            }
+            char[] text = new char[length];
+            // 이름 바이트를 문자로 일대일 옮겨 글리프와 글꼴 이름을 비교할 수 있게 한다.
+            for (int i = 0; i < length; i++) {
+                text[i] = (char) (bytes[start + i] & 255);
+            }
+            return new String(text);
         }
     }
 }

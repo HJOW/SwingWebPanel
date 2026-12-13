@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-b4a PDF CFF1 색인과 글꼴 사전 (2026-12-13) ===
+현재 작업 번호: P61-06-b4a 완료.
+완료한 내용: CFF1 헤더·Name/Top DICT/String/CharStrings INDEX, DICT 정수·십진 실수, 하위 글꼴 행렬과 FDSelect 0·3 및 지역·전역 서브루틴의 위치를 읽는다.
+변경 파일: PdfCffIndex, PdfCffDict, PdfCffProgram, PdfSfnt, PdfCffProgramTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 370건 통과, sourcecheck 414개 파일 위반 0건. NimbusRoman-Regular.otf로 CharStrings 855개, 전역 서브루틴 271개, 지역 서브루틴 270개를 읽었다. 합성 CID 표본으로 FDSelect 두 형식과 잘린 범위·끝 경계를 확인했다.
+미해결 사항: Charset·Encoding과 Type2 명령을 이어서 구현해야 한다. CFF2, SyntheticBase와 Type1 charstring을 담은 CFF는 지원하지 않는다.
+다음 작업 번호: P61-06-b4b.
+
 === P61-06-b3 PDF CIDFontType2 가로·세로 표시 (2026-12-13) ===
 현재 작업 번호: P61-06-b3 완료.
 완료한 내용: Type0의 CMap 문자 코드에서 CID와 내장 Type2 GID를 고른다. CIDToGIDMap·notdef와 DW/W·DW2/W2, 가로/세로 원점·전진값·TJ를 연결했다.
@@ -7315,6 +7323,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-b4a
+
+CFF1 INDEX와 Top/Private DICT 및 CID FDSelect를 해석했다. JRE 6u45 PDF 회귀 370건을 통과했고 NimbusRoman-Regular.otf의 글리프 855개와 지역·전역 서브루틴 위치를 읽었다. 다음은 P61-06-b4b Charset과 Encoding이다.
 
 ### 2026-12-13 P61-06-b3
 
