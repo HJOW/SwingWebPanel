@@ -127,6 +127,33 @@ public final class PdfBrowserIntegrationTest {
         }
     }
 
+    /** Uses a frame's PDF toolbar and force-refreshes its containing page.
+     * 프레임의 PDF 도구 모음을 사용하고 포함 문서를 강제 새로고침한다.
+     * @throws Exception on loading or interaction failure / 읽기 또는 상호작용 실패 시 */
+    public void testPdfFrameToolbarAndForceRefresh() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        String html = "<!doctype html><style>html,body{margin:0}iframe{border:0;width:600px;height:400px}</style>"
+                + "<iframe src='/child.pdf'></iframe>";
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html(html));
+            server.routeFixed("/child.pdf", new TestHttpServer.Response(200).bytes("application/pdf", twoPages()));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            click(panel, new Rectangle(40, 10, 12, 15));
+            awaitFrameColor(panel, 0, 600, 0x0000ff);
+            panel.refresh(true);
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "frame action and refresh preserve history");
+            Check.equal(server.url("/page"), panel.getPage(), "refresh keeps the parent address");
+            Check.isTrue(server.count("/child.pdf") >= 2, "force refresh fetches the PDF response again");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Waits for the PDF color inside one frame's clipped area. / 프레임 클립 영역에서 PDF 색상이 나타나기를 기다린다.
      * @param panel browser to paint / 그릴 브라우저
      * @param left inclusive left edge / 포함하는 왼쪽 경계
