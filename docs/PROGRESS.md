@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-b4b PDF CFF1 글리프 키와 인코딩 (2026-12-13) ===
+현재 작업 번호: P61-06-b4b 및 P61-06-b4 완료.
+완료한 내용: Adobe 표준 SID 391개와 사전 정의 Charset·Encoding을 포함했다. 직접·범위·보충 인코딩과 이름·CID에서 GID로의 조회를 연결했다.
+변경 파일: PdfCffStandardData, PdfCffCharset, PdfCffProgram, PdfCffCharsetTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 373건 통과, sourcecheck 417개 파일 위반 0건. Nimbus Roman A의 GID가 OpenType cmap과 일치했다. Source Han Sans KR의 글리프 24,973개를 CID로 찾았고 U+AC00의 GID 10,325와 CID 47,619를 확인했다.
+미해결 사항: Type2 charstring의 경로·폭·서브루틴 실행과 PDF FontFile3 연결이 필요하다.
+다음 작업 번호: P61-06-b5.
+
 === P61-06-b4a PDF CFF1 색인과 글꼴 사전 (2026-12-13) ===
 현재 작업 번호: P61-06-b4a 완료.
 완료한 내용: CFF1 헤더·Name/Top DICT/String/CharStrings INDEX, DICT 정수·십진 실수, 하위 글꼴 행렬과 FDSelect 0·3 및 지역·전역 서브루틴의 위치를 읽는다.
@@ -7323,6 +7331,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-b4b
+
+CFF1의 사전 정의·사용자 Charset·Encoding을 GID 및 이름·CID에 연결했다. PDF 회귀 373건을 JRE 6u45에서 통과했고 Source Han Sans KR의 CID 24,973개와 Nimbus Roman 이름을 실제 OpenType 표에서 확인했다. 다음은 P61-06-b5 Type2 charstring 외곽선이다.
 
 ### 2026-12-13 P61-06-b4a
 

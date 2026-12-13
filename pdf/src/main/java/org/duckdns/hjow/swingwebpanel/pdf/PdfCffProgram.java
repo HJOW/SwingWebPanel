@@ -28,6 +28,8 @@ final class PdfCffProgram {
     final PdfCffIndex global;
     /** One bounded charstring entry per glyph ID. / 글리프 ID 하나마다 경계 제한 charstring 항목 하나. */
     final PdfCffIndex glyphs;
+    /** SID/CID keys and encoding for this font's glyphs. / 이 글꼴 글리프의 SID·CID 키와 인코딩. */
+    final PdfCffCharset characters;
     /** Subfont state including the matrix, widths and local subroutines. / 행렬·폭·지역 서브루틴을 포함한 하위 글꼴 상태. */
     private final Private[] dictionaries;
     /** CID glyph-to-Font-DICT mapping, absent for non-CID fonts. / CID 글리프에서 Font DICT로의 매핑, CID 이외 글꼴이면 없음. */
@@ -88,6 +90,7 @@ final class PdfCffProgram {
             dictionaries = new Private[] { privateData(face, transform(matrix, null)) };
             selection = null;
         }
+        characters = new PdfCffCharset(this);
     }
 
     /** Finds the requested name and tolerates a different name for a single live embedded face. / 요청 이름을 찾고 내장 글꼴이 하나면 다른 이름도 허용한다.

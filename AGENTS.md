@@ -2565,9 +2565,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P61-06-b1. PdfCMap에서 가변 길이 코드 공간과 CID 단일·범위·notdef 매핑, UseCMap의 상속·순환을 검증한다. 1~4바이트와 잘못된 범위·길이, 상위 매핑 덮어쓰기를 확인한다.
     - [x] P61-06-b2. 버전과 라이선스를 확인한 사전 정의 CMap 자료와 Identity-H/V를 연결한다. 일본어·중국어 간체/번체·한국어의 실제 코드→CID와 세로 모드를 검증한다.
     - [x] P61-06-b3. Type0·CIDFontType2, CIDToGIDMap과 DW/W 및 DW2/W2를 글리프 선택·가로/세로 배치에 연결한다. 명시 폭·원점·다중 바이트와 끊긴 매핑을 대조한다.
-    - [ ] P61-06-b4. CFF1 INDEX·DICT·Charset·Encoding·FDSelect·Private DICT를 읽고 구역과 잘림을 검증한다. 단순 Type1C와 CIDFontType0C에 필요한 Name·CID 키를 확인한다.
+    - [x] P61-06-b4. CFF1 INDEX·DICT·Charset·Encoding·FDSelect·Private DICT를 읽고 구역과 잘림을 검증한다. 단순 Type1C와 CIDFontType0C에 필요한 Name·CID 키를 확인한다.
       - [x] P61-06-b4a. CFF1 헤더·INDEX·DICT와 지역/전역 서브루틴·FDSelect를 해석한다. 바이트 범위, 실수 피연산자와 글리프별 글꼴 행렬을 확인한다.
-      - [ ] P61-06-b4b. CFF1 표준 SID와 Charset·Encoding을 GID·이름·CID에 연결한다. 사전 정의·직접·범위·보충 자료와 잘못된 길이·색인을 확인한다.
+      - [x] P61-06-b4b. CFF1 표준 SID와 Charset·Encoding을 GID·이름·CID에 연결한다. 사전 정의·직접·범위·보충 자료와 잘못된 길이·색인을 확인한다.
     - [ ] P61-06-b5. Type2 charstring의 폭·선·곡선·힌트 마스크·서브루틴·합성 글리프를 해석한다. 합성 자료와 공개 CFF 글꼴의 외곽선, 재귀와 명령 한도를 검증한다.
     - [ ] P61-06-b6. CFF1 단순·복합 글꼴 및 sfnt OpenType을 FontFile3에 연결한다. CFF1·glyf 내장 PDF를 참조 화소와 비교하고 선택할 수 없는 외곽선의 처리를 확인한다.
   - [ ] P61-06-c. ToUnicode와 텍스트 추출(복사·찾기의 기반), 텍스트 렌더링 모드(클립 포함), 누락 글꼴의 대체.
