@@ -42,6 +42,22 @@ public final class PdfTextExtractionTest {
         Check.equal("\uAC00\uAC01\nF", extract(bytes), "Korea1 decoding and local form resources stay in content order");
     }
 
+    /** Checks ActualText for nested character replacements and graphics-only marked content. / 중첩 문자 대체와 그림 전용 표시 콘텐츠의 ActualText를 확인한다.
+     * @throws IOException if the fixture cannot be read / 시험 자료를 읽을 수 없을 때
+     */
+    public void testReplacementTextAcrossMarkedContent() throws IOException {
+        String cmap = "begincmap 1 begincodespacerange <00> <FF> endcodespacerange "
+                + "1 beginbfchar <41> <0058> endbfchar endcmap";
+        String body = "BT /T 10 Tf 1 20 Td /Span << /ActualText <FEFFAC00D83DDE42> >> BDC (A) Tj "
+                + "/Span << /ActualText (inner) >> BDC (B) Tj EMC EMC "
+                + "0 -8 Td /Span /Named BDC (C) Tj EMC /Span << /ActualText <> >> BDC (D) Tj EMC (E) Tj ET "
+                + "/Span << /ActualText <EFBBBFED959C> >> BDC 0 0 m 3 4 l S EMC";
+        String expected = "\uAC00" + new String(Character.toChars(0x1F642)) + "Z\u2022E\uD55C";
+        Check.equal(expected, extract(simple(body, cmap)), "ActualText precedes ToUnicode and consecutive replacements join");
+        Check.equal("\u02D8\uFB01\u20AC", PdfTextStrings.decode(new byte[] { 0x18, (byte) 0x93, (byte) 0xA0 }),
+                "PDFDocEncoding includes accents, ligatures and euro");
+    }
+
     /** Builds a standalone page showing a font with a ToUnicode stream. / ToUnicode 스트림이 있는 글꼴을 표시하는 독립 쪽을 만든다.
      * @param body page text operators / 쪽 텍스트 연산자
      * @param cmap explicit Unicode mapping source / 명시 유니코드 매핑 원본
@@ -52,11 +68,13 @@ public final class PdfTextExtractionTest {
         PdfFixture pdf = new PdfFixture();
         int root = pdf.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
         int pages = pdf.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 24 10] >>");
-        int page = pdf.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /UserUnit 1000 /Resources << /Font << /T 5 0 R >> >> >>");
+        int page = pdf.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /UserUnit 1000 /Resources"
+                + " << /Font << /T 5 0 R >> /Properties << /Named 7 0 R >> >> >>");
         int contents = pdf.streamObject(4, "", PdfPageContentTest.ascii(body));
         int font = pdf.object(5, 0, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /ToUnicode 6 0 R >>");
         int mapping = pdf.streamObject(6, "", PdfPageContentTest.ascii(cmap));
-        return PdfPageContentTest.complete(pdf, root, pages, page, contents, font, mapping);
+        int replacement = pdf.object(7, 0, "<< /ActualText (Z\\200) >>");
+        return PdfPageContentTest.complete(pdf, root, pages, page, contents, font, mapping, replacement);
     }
 
     /** Extracts text from the test document's first page. / 시험 문서의 첫 쪽에서 텍스트를 추출한다.

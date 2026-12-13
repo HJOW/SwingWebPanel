@@ -378,6 +378,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                     throw PdfLexer.error("PDF marked content ends without a beginning", offset);
                 }
                 marked.pop();
+                if (extraction != null) {
+                    extraction.endMarked(offset);
+                }
                 break;
             case MOVE: case LINE: case CURVE: case CURVE_FROM_POINT: case CURVE_TO_POINT: case CLOSE: case RECTANGLE:
                 pathCommand(command, operands, offset);
@@ -571,7 +574,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      */
     void extractGlyph(PdfFont font, PdfCMap.Code code, AffineTransform matrix, double distance, long offset) throws IOException {
         if (paintingVisible()) {
-            String unicode = font.unicode(code);
+            String unicode = extraction.replacing() ? null : font.unicode(code);
             AffineTransform placement = new AffineTransform(state.transform);
             placement.concatenate(matrix);
             extraction.append(unicode == null ? "\uFFFD" : unicode, placement, font.vertical(), distance, state.text.size, offset);
@@ -655,6 +658,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             throw PdfLexer.limit("PDF marked content stack limit exceeded", offset);
         }
         boolean visible = paintingVisible();
+        String replacement = null;
         if (hasProperty) {
             PdfObject property = operands.get(1);
             if (property.type != PdfObject.Type.NAME && property.type != PdfObject.Type.DICTIONARY) {
@@ -663,8 +667,20 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             if (visible && "OC".equals(tag.name())) {
                 visible = optional.visible(property.type == PdfObject.Type.NAME ? resource("Properties", property.name()) : property);
             }
+            if (visible && extraction != null) {
+                PdfObject list = file.resolve(property.type == PdfObject.Type.NAME ? resource("Properties", property.name()) : property);
+                if (list != null && list.type == PdfObject.Type.DICTIONARY) {
+                    PdfObject actual = file.resolve(list.entries().get("ActualText"));
+                    if (actual != null && actual.type == PdfObject.Type.STRING) {
+                        replacement = PdfTextStrings.decode(actual.stringBytes());
+                    }
+                }
+            }
         }
         marked.push(Boolean.valueOf(visible));
+        if (extraction != null) {
+            extraction.beginMarked(replacement);
+        }
     }
 
     /** Tests whether paint may reach the page within the current marked-content span. / 현재 표시 구역에서 쪽에 칠할 수 있는지 확인한다.
