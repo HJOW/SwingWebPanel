@@ -270,3 +270,5 @@ PDF 이미지 XObject는 선행 바이트 필터를 처리한 뒤 단일 1비트
 표 136의 분리 모드 12개 및 Compatible 별칭, 표 137의 비분리 모드 네 개를 정규화한 성분에 적용한다. 감산 성분은 보수를 써서 계산하며 CMYK의 비분리 혼합에서 K는 Luminosity일 때 원본, 나머지는 배경에서 가져온다. 알파를 적용할 때 배경·원본·혼합 결과를 각각 가중한 뒤 합성 알파로 정규화한다. 독립 계산으로 RGB 16개 모드, 두 색역 경계, Gray와 CMYK 및 부분 알파를 대조했다. [ISO 32000-1 §11.3.3–7, 표 136–137](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=332)
 
 ExtGState의 BM 배열은 처음 인식한 이름을 고르고 인식할 이름이 없으면 Normal로 처리한다. q와 Q의 그래픽 상태 복사에 BM을 포함한다. 경로·이미지·일반 음영은 Java2D가 보내는 원본·대상 색 모델에서 비사전 곱 sRGB를 얻어 합성하며 실제 래스터 영역의 작업량을 쪽 한도에 포함한다. Poppler 26.11.0 432 DPI 출력의 평탄색 7곳에서 성분별 차이는 최대 1이었다. 사전 곱 바이트·정수 모델, 각자 이동한 래스터 원점, 투명 원본과 작업 한도 오류를 따로 검증했다. [ISO 32000-1 §11.6.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=348)
+
+쪽은 먼저 투명 배경에 합성하고 최종 RGB 값을 흰색 매체 위에 표시한다. 고립 폼은 호출자의 클립과 폼 Matrix·BBox 교차로 한정한 투명 계층에서 그린다. 내부 혼합·불투명도를 Normal 및 1로 초기화하고 외부 혼합·불투명도는 결과에 한 번 적용한다. Poppler 26.11.0 432 DPI 출력과 쪽의 최초 Screen 및 중첩 고립 폼의 7개 화소를 비교해 성분 차이 최대 1을 확인했다. [ISO 32000-1 §11.4.5·§11.4.7·§11.6.6](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=346)

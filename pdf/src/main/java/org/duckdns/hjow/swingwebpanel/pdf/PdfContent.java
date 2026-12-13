@@ -59,6 +59,8 @@ final class PdfContent {
     private long shadingWork = MAX_SHADING_WORK;
     /** Remaining sample and conversion work shared by all images. / 모든 이미지가 공유하는 남은 샘플·변환 작업량. */
     private long imageWork = MAX_IMAGE_WORK;
+    /** Bytes held by simultaneously active transparency layer rasters. / 동시에 활성화된 투명도 계층 래스터가 차지하는 바이트. */
+    private long layerBytes;
 
     /** Starts a new per-page content work budget. / 쪽 콘텐츠 하나의 작업 한도를 만든다.
      * @param file source document / 원본 문서
@@ -92,6 +94,27 @@ final class PdfContent {
             throw PdfLexer.limit("PDF images exceed the page work budget", offset);
         }
         imageWork -= work;
+    }
+
+    /** Acquires a temporary memory allowance for a transparency raster. / 투명도 래스터의 임시 메모리 한도를 확보한다.
+     * @param bytes required raster bytes / 필요한 래스터 바이트
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException on cancellation or excessive nested memory / 중단 또는 중첩 메모리 한도 초과 시
+     */
+    void beginLayer(long bytes, long offset) throws IOException {
+        PdfInput.checkInterrupted();
+        long limit = Math.min(32L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 4);
+        if (bytes > limit - layerBytes) {
+            throw PdfLexer.limit("PDF transparency layers exceed their memory budget", offset);
+        }
+        layerBytes += bytes;
+    }
+
+    /** Releases the memory allowance when a transparency raster is discarded. / 투명도 래스터를 폐기할 때 메모리 한도를 해제한다.
+     * @param bytes originally reserved raster bytes / 앞서 확보한 래스터 바이트
+     */
+    void endLayer(long bytes) {
+        layerBytes -= bytes;
     }
 
     /** Reads the page Contents value in stream order. / 쪽 Contents 값을 스트림 순서대로 읽는다.

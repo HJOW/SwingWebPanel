@@ -679,9 +679,54 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
         double[] box = formNumbers(file.resolve(entries.get("BBox")), "BBox", 4, offset);
         child.clipToBox(box[0], box[1], box[2] - box[0], box[3] - box[1], offset);
-        child.captureInitialState();
-        content.form(form, child);
-        child.finish();
+        PdfTransparencyGroup group = PdfTransparencyGroup.read(file, entries.get("Group"), offset);
+        // 고립 폼은 자체 투명 배경에서 렌더링한 결과를 호출자 그래픽 상태로 한 번 합성한다.
+        if (group != null && group.isolated) {
+            drawIsolatedForm(form, child, group, offset);
+        } else {
+            child.runForm(form);
+        }
+    }
+
+    /** Renders a form with a prepared initial state and checks its local content boundaries. / 준비한 초기 상태로 폼을 렌더링하고 지역 콘텐츠 경계를 확인한다.
+     * @param form prepared Form XObject stream / 준비한 Form XObject 스트림
+     * @throws IOException on invalid or cyclic form content / 형식이 잘못되었거나 순환한 폼 콘텐츠 시
+     */
+    private void runForm(PdfFile.Indirect form) throws IOException {
+        captureInitialState();
+        content.form(form, this);
+        finish();
+    }
+
+    /** Paints an isolated form layer with reset internal and preserved external transparency. / 고립 폼 계층의 내부 투명도를 초기화하고 외부 투명도를 보존해 그린다.
+     * @param form prepared Form XObject stream / 준비한 Form XObject 스트림
+     * @param prepared form interpreter with applied transform and BBox / 변환과 BBox를 적용한 폼 해석기
+     * @param group transparency attributes / 투명도 속성
+     * @param offset drawing source position / 그리기 원본 위치
+     * @throws IOException on invalid or excessive group rendering / 그룹 렌더링 오류 또는 한도 초과 시
+     */
+    private void drawIsolatedForm(PdfFile.Indirect form, PdfGraphics prepared, PdfTransparencyGroup group, long offset)
+            throws IOException {
+        if (group.knockout || !PdfCatalog.missing(group.colorSpace)) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF transparency group attributes");
+        }
+        if (state.fillAlpha == 0) {
+            return;
+        }
+        PdfTransparencyGroup.Layer layer = PdfTransparencyGroup.open(canvas, prepared.state.clip, content, offset);
+        if (layer == null) {
+            return;
+        }
+        try {
+            PdfGraphics child = new PdfGraphics(prepared, layer.canvas, prepared.resources, prepared.state, 1, stencil);
+            child.state.blend = PdfBlendMode.NORMAL;
+            child.state.fillAlpha = 1;
+            child.state.strokeAlpha = 1;
+            child.runForm(form);
+            layer.paint(canvas, state.blend, opacity * state.fillAlpha, offset);
+        } finally {
+            layer.dispose();
+        }
     }
 
     /** Reads a numeric array from the form dictionary, resolving indirect elements. / 폼 사전의 숫자 배열에서 간접 원소를 해석한다.

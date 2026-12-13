@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -100,11 +101,9 @@ final class PdfPageRenderer {
         if ((long) rasterWidth * rasterHeight > Math.min(MAX_PIXELS, Runtime.getRuntime().maxMemory() / 16)) {
             throw PdfLexer.limit("PDF page raster exceeds its pixel budget", 0);
         }
-        BufferedImage image = new BufferedImage(rasterWidth, rasterHeight, BufferedImage.TYPE_INT_RGB);
+        BufferedImage image = new BufferedImage(rasterWidth, rasterHeight, BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D canvas = image.createGraphics();
         try {
-            canvas.setColor(Color.WHITE);
-            canvas.fillRect(0, 0, rasterWidth, rasterHeight);
             canvas.setClip(0, 0, rasterWidth, rasterHeight);
             canvas.transform(transform(crop, page.rotation, scale));
             canvas.clip(new Rectangle2D.Double(crop.left, crop.bottom, crop.right - crop.left, crop.top - crop.bottom));
@@ -112,6 +111,12 @@ final class PdfPageRenderer {
             canvas.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             canvas.setColor(Color.BLACK);
             painter.paint(canvas, new PdfContent(file), page);
+            // 쪽 그룹 안의 혼합을 모두 끝낸 다음에 출력 매체의 흰색을 뒤에 넣는다.
+            canvas.setTransform(new AffineTransform());
+            canvas.setClip(null);
+            canvas.setComposite(AlphaComposite.DstOver);
+            canvas.setColor(Color.WHITE);
+            canvas.fillRect(0, 0, rasterWidth, rasterHeight);
             return image;
         } catch (PdfBlendComposite.Abort abort) {
             image.flush();

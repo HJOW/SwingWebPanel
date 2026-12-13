@@ -1,0 +1,67 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/** Checks PDF page backdrops and transparency group rendering at form boundaries. / PDF 쪽 배경과 폼 경계의 투명도 그룹 렌더링을 확인한다. */
+public final class PdfTransparencyGroupTest {
+    /** Creates transparency grouping tests. / 투명도 그룹 시험 사례를 만든다. */
+    public PdfTransparencyGroupTest() {
+    }
+
+    /** Checks nested isolated layers, outer opacity, form bounds and the implicit isolated page. / 중첩 고립 계층·외부 불투명도·폼 경계와 암시 고립 쪽을 확인한다.
+     * @throws IOException on unexpected PDF render errors / 예상 밖 PDF 렌더링 오류 시
+     */
+    public void testIsolatedPageAndNestedFormGroups() throws IOException {
+        BufferedImage image = PdfMeshTest.render(isolatedDocument(), 1);
+        near(image, 5, 5, new Color(128, 128, 255), "page Screen has a transparent initial backdrop");
+        near(image, 20, 12, new Color(204, 102, 102), "outer blend once on red");
+        near(image, 32, 12, new Color(102, 102, 204), "later blue is opaque inside the isolated group");
+        near(image, 42, 12, new Color(102, 204, 102), "nested Screen is isolated from the form backdrop");
+        near(image, 38, 12, new Color(102, 102, 204), "child clips outside its bounding box");
+        near(image, 20, 24, new Color(204, 204, 204), "parent clips above its bounding box");
+        near(image, 75, 10, Color.WHITE, "page medium is filled after compositing");
+    }
+
+    /** Builds a translated form containing an isolated child and three overlapping colours. / 고립 자식과 겹치는 색 셋을 포함한 이동 폼을 만든다.
+     * @return complete PDF fixture / 완성한 PDF 시험 자료
+     * @throws IOException on fixture errors / 시험 자료 오류 시
+     */
+    static byte[] isolatedDocument() throws IOException {
+        PdfFixture fixture = new PdfFixture();
+        int root = fixture.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = fixture.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 80 30] >>");
+        int page = fixture.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R"
+                + " /Resources << /XObject << /Iso 5 0 R >> /ExtGState << /Outer 7 0 R /Screen 8 0 R >> >> >>");
+        int main = fixture.streamObject(4, "", PdfPageContentTest.ascii(
+                "q /Screen gs 0 0 1 rg 0 0 10 10 re f Q .8 g 10 0 60 30 re f q /Outer gs 1 0 0 1 16 6 cm /Iso Do Q"));
+        String form = "/Type /XObject /Subtype /Form /Group << /S /Transparency /I true >>";
+        int parent = fixture.streamObject(5, form + " /BBox [0 0 30 15] /Matrix [1 0 0 1 2 1] /Resources << /XObject << /Nested 6 0 R >> >>",
+                PdfPageContentTest.ascii("1 0 0 rg 0 0 24 20 re f 0 0 1 rg 10 0 15 20 re f q 1 0 0 1 22 2 cm /Nested Do Q"));
+        int child = fixture.streamObject(6, form + " /BBox [0 0 6 6] /Resources << /ExtGState << /ChildScreen 9 0 R >> >>",
+                PdfPageContentTest.ascii("0 1 0 rg /ChildScreen gs -5 -5 20 20 re f"));
+        int outer = fixture.object(7, 0, "<< /Type /ExtGState /BM /Multiply /ca .5 >>");
+        int first = fixture.object(8, 0, "<< /Type /ExtGState /BM /Screen /ca .5 >>");
+        int last = fixture.object(9, 0, "<< /Type /ExtGState /BM /Screen >>");
+        return PdfPageContentTest.complete(fixture, root, pages, page, main, parent, child, outer, first, last);
+    }
+
+    /** Compares opaque page samples allowing one byte for alpha rounding. / 알파 반올림에 한 바이트를 허용하며 불투명 쪽 샘플을 비교한다.
+     * @param image page raster / 쪽 래스터
+     * @param x PDF sample column / PDF 샘플 열
+     * @param y PDF sample row measured upward / 위로 세는 PDF 샘플 행
+     * @param expected independently calculated color / 독립 계산 색
+     * @param label sampling description / 샘플 설명
+     */
+    private static void near(BufferedImage image, int x, int y, Color expected, String label) {
+        int actual = image.getRGB(x, image.getHeight() - 1 - y);
+        Check.equal(255, actual >>> 24, label + " opaque media");
+        // 출력 매체까지 합성한 세 프로세스 성분을 각각 확인한다.
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int delta = (actual >>> shift & 255) - (expected.getRGB() >>> shift & 255);
+            Check.isTrue(Math.abs(delta) <= 1, label + " colour shift " + shift + " difference " + delta);
+        }
+    }
+}
