@@ -114,6 +114,25 @@ final class PdfTransparencyGroup {
      */
     static Layer open(Graphics2D parent, Shape clip, BufferedImage surface, Layer parentLayer, boolean isolated, boolean knockout,
             PdfColorSpace requestedSpace, PdfContent content, long offset) throws IOException {
+        return open(parent, clip, surface, parentLayer, isolated, knockout, requestedSpace, false, content, offset);
+    }
+
+    /** Opens a bounded layer with an optional alpha-only group calculation. / 알파만 쓰는 그룹 계산을 선택할 수 있는 제한 계층을 연다.
+     * @param parent original page-space canvas / 원래 쪽 공간 그리기 대상
+     * @param clip effective layer clip / 계층에 적용할 클립
+     * @param surface current parent raster, if applicable / 해당하는 경우 상위의 현재 래스터
+     * @param parentLayer optional parent transparency layer / 선택 상위 투명도 계층
+     * @param isolated whether to start with a transparent backdrop / 투명 배경에서 시작할지 여부
+     * @param knockout whether objects replace earlier paint inside their shape / 객체의 모양 안에서 앞선 표시를 교체할지 여부
+     * @param requestedSpace explicit blending space or null to inherit / 명시 혼합 공간 또는 상속 시 null
+     * @param alphaMask whether the resulting colour is unused by an alpha mask / 알파 마스크가 결과 색을 쓰지 않는지 여부
+     * @param content shared page budget / 공유 쪽 한도
+     * @param offset drawing source position / 그리기 원본 위치
+     * @return allocated layer, or null when fully clipped / 할당한 계층, 전부 잘리면 null
+     * @throws IOException on excessive layer work, memory or cancellation / 계층 작업·메모리 한도 초과 또는 중단 시
+     */
+    static Layer open(Graphics2D parent, Shape clip, BufferedImage surface, Layer parentLayer, boolean isolated, boolean knockout,
+            PdfColorSpace requestedSpace, boolean alphaMask, PdfContent content, long offset) throws IOException {
         AffineTransform transform = parent.getTransform();
         Rectangle bounds = transform.createTransformedShape(clip).getBounds();
         Shape parentClip = parent.getClip();
@@ -128,12 +147,13 @@ final class PdfTransparencyGroup {
         }
         long pixels = (long) bounds.width * bounds.height;
         boolean fromInitial = parentLayer != null && parentLayer.knockout;
-        boolean copyBackdrop = !isolated && (!fromInitial || parentLayer.initial != null);
+        boolean alphaOnly = alphaMask || parentLayer != null && parentLayer.alphaOnly;
+        boolean copyBackdrop = !alphaOnly && !isolated && (!fromInitial || parentLayer.initial != null);
         boolean trackShape = knockout || parentLayer != null && parentLayer.tracksShape();
-        PdfColorSpace space = requestedSpace != null ? requestedSpace
+        PdfColorSpace space = alphaOnly ? PdfDeviceColor.RGB : requestedSpace != null ? requestedSpace
                 : parentLayer == null ? PdfDeviceColor.RGB : parentLayer.colorSpace;
         boolean process = space != PdfDeviceColor.RGB;
-        boolean trackAlpha = copyBackdrop || trackShape || process;
+        boolean trackAlpha = alphaOnly || copyBackdrop || trackShape || process;
         long bytes = (4L + (copyBackdrop ? 4 : 0) + (trackAlpha ? 4 : 0) + (trackShape ? 4 : 0)
                 + (process ? 4 : 0) + (process && copyBackdrop ? 4 : 0)) * pixels;
         content.chargeImage(3 * pixels, offset);
@@ -160,7 +180,8 @@ final class PdfTransparencyGroup {
         if (parentClip != null) {
             destination.clip(parentClip);
         }
-        return new Layer(content, image, destination, bounds, bytes, initial, knockout, trackShape, trackAlpha, space, initialComponents);
+        return new Layer(content, image, destination, bounds, bytes, initial, knockout, trackShape, trackAlpha, alphaOnly, space,
+                initialComponents);
     }
 
     /** Holds one transparent ARGB layer with its parent-device position. / 상위 장치 위치와 한 장의 투명 ARGB 계층을 보관한다. */
@@ -183,6 +204,8 @@ final class PdfTransparencyGroup {
         private final float[] groupShape;
         /** Whether each new mark knocks out the previous group paint under its shape. / 새 표시가 자신의 모양 아래에 있는 이전 그룹 표시를 지울지 여부. */
         private final boolean knockout;
+        /** Whether only independent alpha and shape have to be evaluated. / 독립 알파와 모양만 계산하면 되는지 여부. */
+        final boolean alphaOnly;
         /** Working device colour space inherited by nested groups. / 중첩 그룹이 상속하는 작업 장치 색 공간. */
         private final PdfColorSpace colorSpace;
         /** Packed process channels for spaces other than DeviceRGB. / DeviceRGB 외 공간의 묶은 프로세스 채널. */
@@ -208,11 +231,12 @@ final class PdfTransparencyGroup {
          * @param knockout whether to calculate knockout of earlier marks / 앞선 표시의 녹아웃을 계산할지 여부
          * @param trackShape whether to store group shape as well as alpha / 알파와 함께 그룹 모양도 유지할지 여부
          * @param trackAlpha whether to store each pixel's group alpha separately / 화소별 그룹 알파를 따로 보관할지 여부
+         * @param alphaOnly whether colour compositing may be skipped / 색 합성을 생략할 수 있는지 여부
          * @param colorSpace blending process space / 혼합 프로세스 공간
          * @param initialComponents original process components, when used / 사용하는 경우 원래 프로세스 성분
          */
         Layer(PdfContent content, BufferedImage image, Graphics2D canvas, Rectangle bounds, long bytes, int[] initial,
-                boolean knockout, boolean trackShape, boolean trackAlpha, PdfColorSpace colorSpace, int[] initialComponents) {
+                boolean knockout, boolean trackShape, boolean trackAlpha, boolean alphaOnly, PdfColorSpace colorSpace, int[] initialComponents) {
             this.content = content;
             this.image = image;
             this.canvas = canvas;
@@ -220,6 +244,7 @@ final class PdfTransparencyGroup {
             this.bytes = bytes;
             this.initial = initial;
             this.knockout = knockout;
+            this.alphaOnly = alphaOnly;
             int pixels = bounds.width * bounds.height;
             this.colorSpace = colorSpace;
             this.initialComponents = initialComponents;
@@ -281,34 +306,48 @@ final class PdfTransparencyGroup {
          * @param mode blend mode of the source object / 원본 객체의 혼합 모드
          * @param opacity opacity constant of the source object / 원본 객체의 상수 불투명도
          * @param alphaIsShape whether the opacity constant also affects the effective shape / 불투명도 상수가 적용 모양에도 영향을 주는지 여부
+         * @param mask optional soft-mask samples in the mark's device space / 표시 장치 공간의 선택 소프트 마스크 샘플
          * @param offset drawing source position / 그리기 원본 위치
          * @throws IOException on excessive work or cancellation / 과도한 작업 또는 작업 중단 시
          */
-        void composite(Layer mark, PdfBlendMode mode, float opacity, boolean alphaIsShape, long offset) throws IOException {
+        private void composite(Layer mark, PdfBlendMode mode, float opacity, boolean alphaIsShape, PdfSoftMask.Samples mask,
+                long offset) throws IOException {
             Rectangle area = mark.bounds.intersection(new Rectangle(bounds.width, bounds.height));
             if (area.isEmpty()) {
                 return;
             }
-            content.chargeImage((long) colorSpace.components * area.width * area.height, offset);
-            BlendPixel pixel = new BlendPixel(mode, mark);
+            content.chargeImage((long) (alphaOnly ? 1 : colorSpace.components) * area.width * area.height, offset);
+            BlendPixel pixel = alphaOnly ? null : new BlendPixel(mode, mark);
             int[] destination = pixels();
             int[] incoming = mark.pixels();
             // 원본이 덮는 행과 열에서 실제 합성 알파와 독립 그룹 알파를 각각 갱신한다.
             for (int y = area.y; y < area.y + area.height; y++) {
                 PdfInput.checkInterrupted();
-                int input = (y - mark.bounds.y) * mark.bounds.width + area.x - mark.bounds.x;
+                int sourceY = y - mark.bounds.y;
+                int firstColumn = area.x - mark.bounds.x;
+                int input = sourceY * mark.bounds.width + firstColumn;
                 int output = y * bounds.width + area.x;
                 // 현재 배경에는 초기 배경과 이미 적용한 그룹 객체들이 포함된다.
                 for (int x = 0; x < area.width; x++, input++, output++) {
                     int front = incoming[input];
                     double frontAlpha = mark.groupAlpha == null ? (front >>> 24) / 255.0 : mark.groupAlpha[input];
                     double frontShape = mark.groupShape == null ? frontAlpha : mark.groupShape[input];
-                    double shape = alphaIsShape ? frontShape * opacity : frontShape;
+                    double factor = mask == null ? opacity : opacity * mask.at(firstColumn + x, sourceY);
+                    double shape = alphaIsShape ? frontShape * factor : frontShape;
                     if (shape == 0) {
                         continue;
                     }
-                    double weight = Math.min(shape, frontAlpha * opacity);
-                    destination[output] = pixel.compose(front, input, destination[output], output, shape, weight);
+                    double weight = Math.min(shape, frontAlpha * factor);
+                    if (groupShape != null) {
+                        groupShape[output] += (float) ((1 - groupShape[output]) * shape);
+                    }
+                    // 알파 마스크를 만드는 그룹에는 색상 혼합이나 초기 색 변환이 필요하지 않다.
+                    if (pixel == null) {
+                        double retained = 1 - (knockout ? shape : weight);
+                        groupAlpha[output] = (float) (groupAlpha[output] * retained + weight);
+                    } else {
+                        destination[output] = pixel.compose(front, input, destination[output], output, shape, weight);
+                    }
                 }
             }
         }
@@ -364,9 +403,6 @@ final class PdfTransparencyGroup {
              * @throws PdfException on an unavailable process transform / 프로세스 변환을 사용할 수 없을 때
              */
             int compose(int front, int sourceIndex, int back, int index, double shape, double weight) throws PdfException {
-                if (groupShape != null) {
-                    groupShape[index] += (float) ((1 - groupShape[index]) * shape);
-                }
                 int original = initial == null ? 0 : initial[index];
                 double base = (original >>> 24) / 255.0;
                 double own = groupAlpha[index];
@@ -525,19 +561,24 @@ final class PdfTransparencyGroup {
          * @param mode outer blend mode / 외부 혼합 모드
          * @param alpha outer opacity / 외부 불투명도
          * @param alphaIsShape whether the alpha constant also modifies shape / 알파 상수가 모양도 바꾸는지 여부
+         * @param mask optional outer soft mask / 선택 외부 소프트 마스크
          * @param offset drawing source position / 그리기 원본 위치
          * @throws IOException on excessive work or cancellation / 과도한 작업 또는 작업 중단 시
          */
-        void paint(Graphics2D parent, Layer parentLayer, PdfBlendMode mode, float alpha, boolean alphaIsShape, long offset) throws IOException {
+        void paint(Graphics2D parent, Layer parentLayer, PdfBlendMode mode, float alpha, boolean alphaIsShape, PdfSoftMask.Samples mask,
+                long offset) throws IOException {
             if (initial != null) {
                 removeBackdrop();
             }
             if (parentLayer != null && parentLayer.tracksAlpha()) {
-                parentLayer.composite(this, mode, alpha, alphaIsShape, offset);
+                parentLayer.composite(this, mode, alpha, alphaIsShape, mask, offset);
                 return;
             }
             if (components != null) {
                 convertOutput(offset);
+            }
+            if (mask != null) {
+                applyMask(mask, offset);
             }
             Graphics2D target = (Graphics2D) parent.create();
             try {
@@ -546,6 +587,59 @@ final class PdfTransparencyGroup {
                 target.drawImage(image, bounds.x, bounds.y, null);
             } finally {
                 target.dispose();
+            }
+        }
+
+        /** Converts this group's independent alpha directly into a stored byte mask. / 이 그룹의 독립 알파를 저장 바이트 마스크로 바로 바꾼다.
+         * @param mask source mask transfer parameters / 원본 마스크 전달 함수 매개변수
+         * @param offset drawing source position / 그리기 원본 위치
+         * @throws IOException on transfer error, cancellation or work limit / 전달 함수 오류·중단 또는 작업 한도 초과 시
+         */
+        void mapAlphaMask(PdfSoftMask mask, long offset) throws IOException {
+            int[] values = pixels();
+            int work = mask.transfer == null ? 1 : mask.transfer.work();
+            content.chargeImage((long) values.length * work, offset);
+            double[] scratch = new double[1];
+            // 변환에 사용한 ARGB 표면을 그대로 재사용해 마스크 값만 기록한다.
+            for (int y = 0; y < bounds.height; y++) {
+                PdfInput.checkInterrupted();
+                int index = y * bounds.width;
+                // 투명 그룹의 독립 알파를 마스크 전달 함수 입력으로 사용한다.
+                for (int x = 0; x < bounds.width; x++, index++) {
+                    double alpha = groupAlpha == null ? (values[index] >>> 24) / 255.0 : groupAlpha[index];
+                    values[index] = mask.sample(alpha, scratch);
+                }
+            }
+        }
+
+        /** Returns a converted mask sample in this layer's parent device coordinates. / 이 계층의 상위 장치 좌표에서 변환한 마스크 샘플을 반환한다.
+         * @param x parent raster column / 상위 래스터 열
+         * @param y parent raster row / 상위 래스터 행
+         * @param outside default scalar for pixels outside this layer / 계층 밖 화소의 기본 스칼라
+         * @return unsigned selected mask byte / 선택한 부호 없는 마스크 바이트
+         */
+        int maskSample(int x, int y, int outside) {
+            return bounds.contains(x, y) ? pixels()[(y - bounds.y) * bounds.width + x - bounds.x] : outside;
+        }
+
+        /** Applies a scalar mask to straight-ARGB pixels when no tracked destination is used. / 추적 대상이 없을 때 비사전 곱 ARGB 화소에 스칼라 마스크를 적용한다.
+         * @param mask mask aligned with this layer / 이 계층에 맞춰 정렬한 마스크
+         * @param offset operator source position / 연산자 원본 위치
+         * @throws IOException on work limit or cancellation / 작업 한도 초과 또는 중단 시
+         */
+        private void applyMask(PdfSoftMask.Samples mask, long offset) throws IOException {
+            int[] argb = pixels();
+            content.chargeImage(argb.length, offset);
+            // 색 성분을 그대로 유지하고 최종 합성에 사용할 알파만 비례 조정한다.
+            for (int y = 0; y < bounds.height; y++) {
+                PdfInput.checkInterrupted();
+                int index = y * bounds.width;
+                // 마스크 샘플은 이 계층의 지역 좌표와 대응한다.
+                for (int x = 0; x < bounds.width; x++, index++) {
+                    int sample = argb[index];
+                    int alpha = (int) Math.round((sample >>> 24) * mask.at(x, y));
+                    argb[index] = alpha << 24 | sample & 0xFFFFFF;
+                }
             }
         }
 

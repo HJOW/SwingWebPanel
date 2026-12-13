@@ -86,7 +86,7 @@ final class PdfPageRenderer {
                 if (layer != null) {
                     try {
                         paintPage(layer.canvas, layer.image, layer, content, page, optional, colors);
-                        layer.paint(canvas, null, PdfBlendMode.NORMAL, 1, false, 0);
+                        layer.paint(canvas, null, PdfBlendMode.NORMAL, 1, false, null, 0);
                     } finally {
                         layer.dispose();
                     }

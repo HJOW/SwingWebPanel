@@ -36,6 +36,8 @@ final class PdfGraphicsState {
     PdfBlendMode blend = PdfBlendMode.NORMAL;
     /** Whether alpha constants and the active mask contribute to shape instead of opacity. / 상수 알파와 활성 마스크를 불투명도 대신 모양에 적용할지 여부. */
     boolean alphaIsShape;
+    /** Soft mask captured at the last applicable gs operator. / 마지막으로 적용한 gs 연산에서 보관한 소프트 마스크. */
+    PdfSoftMask softMask;
     /** Width of lines in current user-space units. / 현재 사용자 공간 단위의 선 굵기. */
     float width = 1;
     /** Line cap index from the PDF graphics state. / PDF 그래픽 상태의 선 끝 모양 번호. */
@@ -72,6 +74,7 @@ final class PdfGraphicsState {
         strokeAlpha = saved.strokeAlpha;
         blend = saved.blend;
         alphaIsShape = saved.alphaIsShape;
+        softMask = saved.softMask;
         width = saved.width;
         cap = saved.cap;
         join = saved.join;

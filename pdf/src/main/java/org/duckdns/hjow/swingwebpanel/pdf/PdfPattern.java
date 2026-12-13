@@ -359,11 +359,16 @@ final class PdfPattern implements PdfPatternSource {
                 canvas.dispose();
             }
             // 반전·회전을 타일 자체에 적용했으므로 Java2D는 장치 좌표에서 그대로 반복한다.
-            target.setTransform(new AffineTransform());
-            target.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            target.setComposite(AlphaComposite.SrcOver);
-            target.setPaint(new TexturePaint(tile, new Rectangle2D.Double(left, top, width, height)));
-            target.fill(target.getClipBounds());
+            Graphics2D repeat = (Graphics2D) target.create();
+            try {
+                repeat.setTransform(new AffineTransform());
+                repeat.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                repeat.setComposite(AlphaComposite.SrcOver);
+                repeat.setPaint(new TexturePaint(tile, new Rectangle2D.Double(left, top, width, height)));
+                repeat.fill(repeat.getClipBounds());
+            } finally {
+                repeat.dispose();
+            }
         } finally {
             tile.flush();
         }

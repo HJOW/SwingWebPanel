@@ -795,6 +795,23 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on invalid form geometry, resources or content / 폼 영역·리소스·콘텐츠 오류 시
      */
     private void drawForm(PdfFile.Indirect form, Map<String, PdfObject> entries, long offset) throws IOException {
+        PdfGraphics child = prepareForm(entries, offset);
+        PdfTransparencyGroup group = PdfTransparencyGroup.read(file, entries.get("Group"), offset);
+        // 투명도 폼은 적합한 초기 배경에서 렌더링한 결과를 호출자 그래픽 상태로 한 번 합성한다.
+        if (group != null) {
+            drawGroupForm(form, child, group, offset);
+        } else {
+            child.runForm(form);
+        }
+    }
+
+    /** Prepares form resources, transform and bounding clip in this interpreter's context. / 이 해석기 문맥에서 폼 리소스·변환·경계 클립을 준비한다.
+     * @param entries form dictionary / 폼 사전
+     * @param offset drawing source position / 그리기 원본 위치
+     * @return prepared form interpreter / 준비한 폼 해석기
+     * @throws IOException on invalid form metadata or resources / 폼 메타데이터 또는 리소스 오류 시
+     */
+    private PdfGraphics prepareForm(Map<String, PdfObject> entries, long offset) throws IOException {
         PdfObject type = file.resolve(entries.get("FormType"));
         if (!PdfCatalog.missing(type) && (type.type != PdfObject.Type.INTEGER || type.integerValue() != 1)) {
             throw PdfLexer.error("Invalid PDF XObject FormType", offset);
@@ -810,13 +827,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
         double[] box = formNumbers(file.resolve(entries.get("BBox")), "BBox", 4, offset);
         child.clipToBox(box[0], box[1], box[2] - box[0], box[3] - box[1], offset);
-        PdfTransparencyGroup group = PdfTransparencyGroup.read(file, entries.get("Group"), offset);
-        // 투명도 폼은 적합한 초기 배경에서 렌더링한 결과를 호출자 그래픽 상태로 한 번 합성한다.
-        if (group != null) {
-            drawGroupForm(form, child, group, offset);
-        } else {
-            child.runForm(form);
-        }
+        return child;
     }
 
     /** Renders a form with a prepared initial state and checks its local content boundaries. / 준비한 초기 상태로 폼을 렌더링하고 지역 콘텐츠 경계를 확인한다.
@@ -850,11 +861,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         try {
             PdfGraphics child = new PdfGraphics(prepared, childLayer.canvas, childLayer.image, childLayer,
                     prepared.resources, prepared.state, 1, stencil);
-            child.state.blend = PdfBlendMode.NORMAL;
-            child.state.fillAlpha = 1;
-            child.state.strokeAlpha = 1;
+            child.resetTransparency();
             child.runForm(form);
-            childLayer.paint(canvas, layer, state.blend, opacity * state.fillAlpha, state.alphaIsShape, offset);
+            paintCaptured(childLayer, opacity * state.fillAlpha, offset);
         } finally {
             childLayer.dispose();
         }
@@ -1159,7 +1168,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                     scope.state.clip = null;
                     scope.resetTransparency();
                     selection.pattern.paint(scope, content, pattern.canvas, selection, offset);
-                    pattern.paint(canvas, layer, state.blend, opacity * alpha, state.alphaIsShape, offset);
+                    paintCaptured(pattern, opacity * alpha, offset);
                 } finally {
                     pattern.dispose();
                 }
@@ -1208,6 +1217,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         state.blend = PdfBlendMode.NORMAL;
         state.fillAlpha = 1;
         state.strokeAlpha = 1;
+        state.softMask = null;
     }
 
     /** Applies an object BBox in the new interpreter's current user space. / 새 해석기의 현재 사용자 공간에 객체 BBox를 적용한다.
@@ -1345,7 +1355,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             drawing.clip(state.clip);
         }
         float outer = opacity * alpha;
-        if (layer == null || !layer.tracksAlpha()) {
+        if (state.softMask == null && (layer == null || !layer.tracksAlpha())) {
             drawing.setColor(color);
             drawing.setComposite(PdfBlendComposite.create(state.blend, outer, content, offset));
             return new Mark(drawing, null, outer, offset);
@@ -1369,6 +1379,56 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
         captured.canvas.setColor(color);
         return new Mark(captured.canvas, captured, outer, offset);
+    }
+
+    /** Applies one completed mark with the caller's blend mode, alpha and optional soft mask. / 호출자의 혼합 모드·알파·선택 소프트 마스크로 완성한 표시 하나를 적용한다.
+     * @param source captured mark or group / 잡은 표시 또는 그룹
+     * @param alpha accumulated external opacity / 누적 외부 불투명도
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException on excessive or invalid mask rendering / 마스크 렌더링 한도 초과 또는 오류 시
+     */
+    private void paintCaptured(PdfTransparencyGroup.Layer source, float alpha, long offset) throws IOException {
+        PdfSoftMask.Samples mask = state.softMask == null ? null : sampleSoftMask(source, state.softMask, offset);
+        try {
+            source.paint(canvas, layer, state.blend, alpha, state.alphaIsShape, mask, offset);
+        } finally {
+            if (mask != null) {
+                mask.dispose();
+            }
+        }
+    }
+
+    /** Renders an alpha mask in the captured mark's local device space. / 잡은 표시의 지역 장치 공간에서 알파 마스크를 렌더링한다.
+     * @param source mark that will receive the mask / 마스크를 받을 표시
+     * @param mask definition with the CTM captured by gs / gs에서 CTM을 보관한 마스크 정의
+     * @param offset caller source position / 호출자 원본 위치
+     * @return cropped samples and outside transfer value / 잘라 낸 샘플과 바깥 전달 함수 값
+     * @throws IOException on invalid form, cancellation or excessive layer work / 폼 오류·중단 또는 계층 작업 한도 초과 시
+     */
+    private PdfSoftMask.Samples sampleSoftMask(PdfTransparencyGroup.Layer source, PdfSoftMask mask, long offset) throws IOException {
+        PdfGraphics context = new PdfGraphics(this, source.canvas, source.image, null, resources, mask.initial, 1, false);
+        PdfGraphics prepared = context.prepareForm(mask.entries, offset);
+        PdfColorSpace space = mask.group.space(prepared.colors, true, offset);
+        int outside = mask.sample(0, new double[1]);
+        // 알파 마스크의 배경은 최종 알파에 기여하지 않으므로 투명 계층에서 평가한다.
+        PdfTransparencyGroup.Layer samples = PdfTransparencyGroup.open(source.canvas, prepared.state.clip, source.image, null,
+                true, mask.group.knockout, space, true, content, offset);
+        if (samples == null) {
+            return new PdfSoftMask.Samples(null, outside);
+        }
+        boolean ready = false;
+        try {
+            PdfGraphics child = new PdfGraphics(prepared, samples.canvas, samples.image, samples, prepared.resources, prepared.state, 1, false);
+            child.resetTransparency();
+            child.runForm(mask.form);
+            samples.mapAlphaMask(mask, offset);
+            ready = true;
+            return new PdfSoftMask.Samples(samples, outside);
+        } finally {
+            if (!ready) {
+                samples.dispose();
+            }
+        }
     }
 
     /** Prepares a solid path mark with its original PDF colour components. / 원래 PDF 색 성분으로 단색 경로 표시를 준비한다.
@@ -1427,7 +1487,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
          * @return native primary or display plane selector / 원래 기본 또는 표시 평면 선택값
          */
         int primaryPlane(PdfColorSpace space) {
-            if (captured == null || space == null || space == PdfDeviceColor.RGB) {
+            if (captured == null || layer == null || !layer.tracksAlpha() || layer.alphaOnly || space == null || space == PdfDeviceColor.RGB) {
                 return PdfProcessPaint.DISPLAY;
             }
             captured.rasterSpace = space;
@@ -1439,7 +1499,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
          */
         void finish() throws IOException {
             if (captured != null) {
-                layer.composite(captured, state.blend, alpha, state.alphaIsShape, offset);
+                paintCaptured(captured, alpha, offset);
             }
         }
 
@@ -1515,6 +1575,10 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                 throw PdfLexer.error("PDF AIS must be a boolean", offset);
             }
             state.alphaIsShape = alphaSource.booleanValue();
+        }
+        PdfObject softMask = file.resolve(entries.get("SMask"));
+        if (!PdfCatalog.missing(softMask)) {
+            state.softMask = PdfSoftMask.read(file, softMask, state, offset);
         }
     }
 
