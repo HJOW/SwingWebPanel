@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.io.IOException;
 import java.util.Arrays;
+import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Segment.Cursor;
 
 /** Stores a black-is-one JBIG2 bitmap with aligned rows and packed-byte composition. / 행을 정렬한 검정 1의 JBIG2 비트맵을 저장하고 바이트 단위로 합성한다. */
 final class PdfJbig2Bitmap {
@@ -62,6 +63,22 @@ final class PdfJbig2Bitmap {
             throw PdfLexer.limit("Invalid or excessive PDF JBIG2 bitmap dimension", offset);
         }
         return (int) value;
+    }
+
+    /** Decodes a bitmap using the shared T.6 code and advances the JBIG2 payload to the next byte. / 공용 T.6 부호로 비트맵을 해석하고 JBIG2 본문을 다음 바이트로 옮긴다.
+     * @param input MMR payload followed by any independently framed data / MMR 본문과 뒤에 이어지는 별도 데이터
+     * @param width width in pixels / 화소 너비
+     * @param height height in rows / 행 높이
+     * @param fixedLength whether input is already limited to this MMR bitmap / 입력 범위를 이 MMR 비트맵 크기로 미리 제한했는지 여부
+     * @return decoded bitmap using JBIG2 polarity / JBIG2 극성으로 해석한 비트맵
+     * @throws IOException on an invalid stream, cancellation or bitmap limits / 스트림 오류·중단 또는 비트맵 한도 초과 시
+     */
+    static PdfJbig2Bitmap mmr(Cursor input, int width, int height, boolean fixedLength) throws IOException {
+        PdfJbig2Bitmap image = new PdfJbig2Bitmap(width, height, false);
+        PdfFilters.Source source = new PdfFilters.Source(input.bytes, input.position, input.end);
+        PdfFax.decodeMmr(source, width, height, fixedLength, image.data);
+        input.skip(source.consumed - source.start);
+        return image;
     }
 
     /** Reads a sample, using zero outside the bitmap for arithmetic templates. / 산술 템플릿에서 경계 밖을 0으로 두고 샘플을 읽는다.

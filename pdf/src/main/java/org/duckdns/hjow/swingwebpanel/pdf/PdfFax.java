@@ -33,6 +33,8 @@ final class PdfFax {
     private final int coding;
     /** Maximum damaged lines allowed when the stream supports EOL recovery. / EOL 복구가 가능한 스트림에 허용하는 최대 손상 행 수. */
     private final int damagedBudget;
+    /** Whether JBIG2's MMR restrictions apply to this T.6 member. / 이 T.6 멤버에 JBIG2 MMR 제한을 적용하는지 여부. */
+    private final boolean jbig2;
     /** Whether decoding is inside the uncompressed extension. / 비압축 확장을 해석 중인지 여부. */
     private boolean literalActive;
     /** White samples pending from the current uncompressed code. / 현재 비압축 부호에서 아직 출력할 흰 샘플 수. */
@@ -45,25 +47,25 @@ final class PdfFax {
     /** Records validated row dimensions and PDF fax framing options. / 검증한 행 치수와 PDF 팩스 프레이밍 옵션을 보관한다.
      * @param source byte range containing the coded stream / 부호화 스트림의 바이트 구간
      * @param parameters filter parameters or null / 필터 매개변수 또는 null
-     * @param image validated output image grid / 검증한 출력 이미지 격자
+     * @param columns validated output width / 검증한 출력 너비
+     * @param height validated output height / 검증한 출력 높이
+     * @param jbig2 whether the member uses JBIG2 MMR framing / 멤버에 JBIG2 MMR 프레이밍을 쓰는지 여부
      * @throws PdfException on invalid dimensions or unsupported coding / 치수 오류 또는 부호 방식 미지원 시
      */
-    private PdfFax(PdfFilters.Source source, PdfObject parameters, PdfImage image) throws PdfException {
-        if (image.precision() != 1 || image.components() != 1) {
-            throw PdfLexer.error("PDF CCITT requires one one-bit component", source.start);
-        }
-        long width = PdfPredictor.parameter(parameters, "Columns", 1728);
-        long height = PdfPredictor.parameter(parameters, "Rows", 0);
-        requireEob = flag(parameters, "EndOfBlock", true);
-        if (width != image.width || height < 0 || (!requireEob && height != 0 && height != image.height)) {
+    private PdfFax(PdfFilters.Source source, PdfObject parameters, int columns, int height, boolean jbig2) throws PdfException {
+        this.jbig2 = jbig2;
+        long width = jbig2 ? columns : PdfPredictor.parameter(parameters, "Columns", 1728);
+        long rows = PdfPredictor.parameter(parameters, "Rows", 0);
+        requireEob = !jbig2 && flag(parameters, "EndOfBlock", true);
+        if (width != columns || rows < 0 || (!requireEob && rows != 0 && rows != height)) {
             throw PdfLexer.error("PDF CCITT rows or columns do not match image dimensions", source.start);
         }
-        long k = PdfPredictor.parameter(parameters, "K", 0);
+        long k = jbig2 ? -1 : PdfPredictor.parameter(parameters, "K", 0);
         coding = k < 0 ? -1 : k > 0 ? 1 : 0;
         bits = new PdfFaxBits(source);
-        columns = image.width;
+        this.columns = columns;
         stride = (columns + 7) / 8;
-        blackIsOne = flag(parameters, "BlackIs1", false);
+        blackIsOne = jbig2 || flag(parameters, "BlackIs1", false);
         white = blackIsOne ? 0 : (byte) 255;
         requireEol = flag(parameters, "EndOfLine", false);
         byteAlign = flag(parameters, "EncodedByteAlign", false);
@@ -71,7 +73,7 @@ final class PdfFax {
         if (damaged < 0) {
             throw PdfLexer.error("Negative PDF CCITT damaged row tolerance", source.start);
         }
-        damagedBudget = requireEol && coding >= 0 ? (int) Math.min(damaged, image.height) : 0;
+        damagedBudget = requireEol && coding >= 0 ? (int) Math.min(damaged, height) : 0;
     }
 
     /** Decodes rows and reports the first byte after the fax member. / 행을 해석하고 팩스 멤버 뒤 첫 바이트를 기록한다.
@@ -82,20 +84,51 @@ final class PdfFax {
      * @throws IOException on invalid data, cancellation or limits / 데이터 오류·중단 또는 한도 초과 시
      */
     static byte[] decode(PdfFilters.Source source, PdfObject parameters, PdfImage image) throws IOException {
-        PdfFax decoder = new PdfFax(source, parameters, image);
-        byte[] rows = decoder.rows(image.height);
+        if (image.precision() != 1 || image.components() != 1) {
+            throw PdfLexer.error("PDF CCITT requires one one-bit component", source.start);
+        }
+        PdfFax decoder = new PdfFax(source, parameters, image.width, image.height, false);
+        byte[] rows = new byte[image.dataLength];
+        decoder.rows(rows, image.height);
         source.consumed = decoder.bits.consumed();
         return rows;
     }
 
+    /** Decodes a JBIG2 MMR bitmap with black bits set and exact byte-boundary consumption. / 검정 비트를 세우고 바이트 경계까지 정확하게 소비하는 JBIG2 MMR 비트맵을 해석한다.
+     * @param source range starting at the MMR data / MMR 데이터로 시작하는 구간
+     * @param width width of each row / 각 행의 너비
+     * @param height number of rows / 행 수
+     * @param fixedLength whether the source range belongs entirely to this bitmap / 원본 구간 전체가 이 비트맵에 속하는지 여부
+     * @param output validated zero-initialized packed bitmap storage / 검증한 0으로 초기화된 압축 비트맵 저장소
+     * @throws IOException on invalid T.6 data, missing required EOFB or cancellation / T.6 데이터 오류·필수 EOFB 누락 또는 작업 중단 시
+     */
+    static void decodeMmr(PdfFilters.Source source, int width, int height, boolean fixedLength, byte[] output) throws IOException {
+        PdfFax decoder = new PdfFax(source, null, width, height, true);
+        decoder.rows(output, height);
+        if (fixedLength) {
+            source.consumed = source.end;
+        } else {
+            // 길이를 모르는 MMR은 표식 두 개를 정확히 읽은 다음 바이트 경계까지 소비한다.
+            PdfFaxBits bits = decoder.bits;
+            for (int i = 0; i < 2; i++) {
+                if (bits.peek(12) != 1) {
+                    throw PdfLexer.error("Missing PDF JBIG2 MMR EOFB", bits.position() >>> 3);
+                }
+                bits.skip(12);
+            }
+            source.consumed = bits.consumed();
+        }
+    }
+
     /** Reads the expected scan lines and any mandatory return-to-control marker. / 기대한 스캔 행과 필수인 경우 제어 복귀 표식을 읽는다.
+     * @param output allocated row storage / 할당한 행 저장소
      * @param height number of output rows / 출력 행 수
-     * @return packed output rows / 바이트로 압축한 출력 행
      * @throws IOException on truncation, malformed rows or cancellation / 잘림·행 데이터 오류 또는 중단 시
      */
-    private byte[] rows(int height) throws IOException {
-        byte[] output = new byte[height * stride];
-        Arrays.fill(output, white);
+    private void rows(byte[] output, int height) throws IOException {
+        if (white != 0) {
+            Arrays.fill(output, white);
+        }
         boolean framed = requireEol;
         int[] changes = coding == 0 ? null : new int[columns];
         int count = 0;
@@ -108,7 +141,7 @@ final class PdfFax {
             int recoverFrom = bits.position();
             try {
                 // T.6의 비압축 부호는 이어지는 행과 결합되므로 중간에 EOL이나 바이트 정렬을 읽지 않는다.
-                if (!literalActive) {
+                if (!jbig2 && !literalActive) {
                     framed |= lineMarker(framed);
                 }
                 recoverFrom = bits.position();
@@ -148,7 +181,6 @@ final class PdfFax {
         if (requireEob) {
             endBlock();
         }
-        return output;
     }
 
     /** Reads the current row's optional or mandatory line delimiter. / 현재 행의 선택 또는 필수 행 구분자를 읽는다.
@@ -311,6 +343,9 @@ final class PdfFax {
             return (prefix & 1) == 0 ? -3 : 3;
         }
         if (prefix == 1) {
+            if (jbig2) {
+                throw PdfLexer.error("T.6 extension is invalid in PDF JBIG2 MMR", bits.position() >>> 3);
+            }
             bits.skip(7);
             int extension = bits.peek(3);
             bits.skip(3);

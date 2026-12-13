@@ -228,7 +228,7 @@ public final class PdfJbig2PageTest {
      * @return bounded payload / 범위가 있는 본문
      * @throws IOException if framing cannot be generated or read / 프레이밍을 쓰거나 읽지 못할 때
      */
-    private static Cursor payload(int type, byte[] data) throws IOException {
+    static Cursor payload(int type, byte[] data) throws IOException {
         byte[] slice = PdfJbig2SegmentTest.segment(2, type, 1, data, 1);
         byte[] info = PdfJbig2SegmentTest.segment(1, 48, 1, new byte[0], 1);
         return PdfJbig2Segment.read(PdfJpxPacketRoutingTest.join(info, slice), null)[1].data();
