@@ -85,6 +85,8 @@ PageLabels는 숫자 트리의 각 시작 쪽에 대해 접두어와 번호 양�
 
 개요는 First에서 Next를 따라 표시 순서를 구성하고 Last, Prev와 Parent 링크를 객체 번호와 세대까지 확인한다. Count의 부호로 초기 펼침을 정하며 PDF 텍스트 문자열, 제목 색과 굵기·기울임을 보관한다. 형식에 맞지 않는 연결은 진단하고 이동 대상만 잘못된 항목의 제목은 유지한다. 깊이 64, 항목 16,384개와 제목 바이트 한도를 적용한다. [ISO 32000-1 §12.3.3·표 152–154](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=376)
 
+링크는 쪽 Annots의 마지막 표시부터 확인한다. Rect 안의 볼록 사변형은 반시계 순서와 실제 문서의 두 행 순서를 처리한다. 무효하거나 Rect 밖에 있는 사변형은 Rect로 대체한다. 보기와 인쇄의 플래그, 선택 콘텐츠, NoZoom·NoRotate의 왼쪽 위 고정점과 읽기 전용의 클릭 제한을 검증했다. 최근 쪽 8개, 쪽당 주석 2,048개 및 보관량 1 MiB, 링크당 사변형 512개로 제한한다. [ISO 32000-1 §12.5.2–3·§12.5.6.5](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=393)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.

@@ -169,7 +169,12 @@ final class PdfOutline {
      */
     private PdfNavigation.Target target(Map<String, PdfObject> entries) throws IOException {
         try {
-            return navigation.target(entries, false);
+            PdfNavigation.Target target = navigation.target(entries, false);
+            retained += target != null && target.uri != null ? 2L * target.uri.toString().length() : 0;
+            if (retained > PdfFilters.outputLimit() / 4L) {
+                throw PdfLexer.limit("PDF outline data exceeds its memory budget", 0);
+            }
+            return target;
         } catch (PdfException e) {
             if (e.getKind() == PdfException.Kind.INVALID_FORMAT) {
                 return null;
