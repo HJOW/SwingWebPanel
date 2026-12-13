@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Arithmetic.IntegerContext;
 import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Segment.Cursor;
@@ -11,16 +12,16 @@ final class PdfJbig2SymbolDictionary {
     private static final int MAX_SYMBOLS = 65536;
     /** Exported symbols in their original concatenated order. / 원래 연결 순서로 내보낸 심벌. */
     final PdfJbig2Bitmap[] symbols;
-    /** Saved generic arithmetic statistics, if retained by the dictionary. / 사전에서 보관한 경우의 일반 산술 확률 상태. */
-    private final byte[] genericStates;
+    /** Saved bitmap arithmetic statistics and their configuration, if retained. / 보관한 비트맵 산술 확률 상태와 설정. */
+    private final SavedContext saved;
 
     /** Records the reusable results of a dictionary. / 다시 쓸 수 있는 사전 결과를 기록한다.
      * @param symbols exported symbols / 내보낸 심벌
-     * @param genericStates saved generic bitmap statistics or null / 저장한 일반 비트맵 확률 상태 또는 null
+     * @param saved saved bitmap statistics or null / 저장한 비트맵 확률 상태 또는 null
      */
-    private PdfJbig2SymbolDictionary(PdfJbig2Bitmap[] symbols, byte[] genericStates) {
+    private PdfJbig2SymbolDictionary(PdfJbig2Bitmap[] symbols, SavedContext saved) {
         this.symbols = symbols;
-        this.genericStates = genericStates;
+        this.saved = saved;
     }
 
     /** Reads a dictionary segment with the indicated imports and Huffman table references. / 지정한 가져오기 및 허프만 표 참조로 사전 세그먼트를 읽는다.
@@ -42,10 +43,10 @@ final class PdfJbig2SymbolDictionary {
                 || !aggregate && (flags & 0x1080) != 0 || huffman && (template != 0 || !aggregate && (flags & 0x300) != 0)) {
             throw PdfLexer.error("Invalid PDF JBIG2 symbol dictionary flags", offset);
         }
-        if (aggregate) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JBIG2 aggregate symbol dictionary");
-        }
+        int adaptiveOffset = input.position;
         PdfJbig2Generic generic = huffman ? null : PdfJbig2Generic.read(input, template, false);
+        PdfJbig2Refinement refinement = aggregate ? PdfJbig2Refinement.read(input, flags >>> 12 & 1, false) : null;
+        byte[] locations = (flags & 0x300) == 0 ? null : Arrays.copyOfRange(input.bytes, adaptiveOffset, input.position);
         int exported = symbolCount(input.read(4), offset);
         int added = symbolCount(input.read(4), offset);
         PdfJbig2Bitmap[] all = concatenate(imports, added, work, offset);
@@ -60,22 +61,29 @@ final class PdfJbig2SymbolDictionary {
         PdfJbig2Huffman deltaHeight = huffman ? selection.choose(heightChoices[flags >>> 2 & 3], false) : null;
         PdfJbig2Huffman deltaWidth = huffman ? selection.choose(widthChoices[flags >>> 4 & 3], true) : null;
         PdfJbig2Huffman bitmapSize = huffman ? selection.choose((flags & 64) == 0 ? 1 : 0, false) : null;
+        PdfJbig2Huffman aggregateCount = huffman && aggregate ? selection.choose((flags & 128) == 0 ? 1 : 0, false) : null;
         selection.finish();
         byte[] states = generic == null ? null : generic.newContexts();
+        byte[] refinementStates = refinement == null ? null : refinement.newContexts();
+        int modes = flags & 0x1c03;
+        // 상속은 마지막 참조 사전에서 부호 방식, 템플릿과 적응 점이 같은 경우에만 허용한다.
         if ((flags & 256) != 0) {
-            byte[] saved = imports.isEmpty() ? null : imports.get(imports.size() - 1).genericStates;
-            if (saved == null || saved.length != states.length) {
+            SavedContext prior = imports.isEmpty() ? null : imports.get(imports.size() - 1).saved;
+            if (prior == null || prior.modes != modes || !Arrays.equals(prior.locations, locations)) {
                 throw PdfLexer.error("Missing or incompatible PDF JBIG2 symbol dictionary bitmap context", offset);
             }
-            System.arraycopy(saved, 0, states, 0, states.length);
+            prior.restore(states, refinementStates);
         }
         PdfJbig2Coding coding = new PdfJbig2Coding(input, huffman);
-        decodeClasses(coding, all, firstNew, generic, states, deltaHeight, deltaWidth, bitmapSize, work);
+        PdfJbig2Text text = aggregate ? PdfJbig2Text.forAggregate(coding, refinement, refinementStates, all.length) : null;
+        decodeClasses(coding, all, firstNew, generic, states, deltaHeight, deltaWidth, bitmapSize, text, aggregateCount, work);
         PdfJbig2Bitmap[] results = exports(coding, all, exported, work);
         coding.finish();
         if ((flags & 512) != 0) {
-            work.reserveSymbols(states.length, offset);
-            return new PdfJbig2SymbolDictionary(results, states);
+            long size = 64L + locations.length + (states == null ? 0 : states.length)
+                    + (refinementStates == null ? 0 : refinementStates.length);
+            work.reserveSymbols(size, offset);
+            return new PdfJbig2SymbolDictionary(results, new SavedContext(modes, locations, states, refinementStates));
         }
         return new PdfJbig2SymbolDictionary(results, null);
     }
@@ -128,16 +136,20 @@ final class PdfJbig2SymbolDictionary {
      * @param deltaHeight Huffman table for class height changes / 등급 높이 변화의 허프만 표
      * @param deltaWidth Huffman table for symbol width changes / 심벌 너비 변화의 허프만 표
      * @param bitmapSize Huffman table for collective bitmap size / 공동 비트맵 크기의 허프만 표
+     * @param aggregates text decoder for refinement or aggregate bitmaps, if enabled / 활성화했을 경우 개선·집계 비트맵의 문자 디코더
+     * @param aggregateCount Huffman table for the instance count when aggregating / 집계 인스턴스 수의 허프만 표
      * @param work shared decoding work allowance / 공유 디코딩 작업 한도
      * @throws IOException on invalid bitmaps or exceeded limits or cancellation / 비트맵 오류·한도 초과 또는 작업 중단 시
      */
     private static void decodeClasses(PdfJbig2Coding coding, PdfJbig2Bitmap[] symbols, int next, PdfJbig2Generic generic,
             byte[] states, PdfJbig2Huffman deltaHeight, PdfJbig2Huffman deltaWidth, PdfJbig2Huffman bitmapSize,
-            PdfJbig2Work work) throws IOException {
+            PdfJbig2Text aggregates, PdfJbig2Huffman aggregateCount, PdfJbig2Work work) throws IOException {
         IntegerContext heights = new IntegerContext();
         IntegerContext widths = new IntegerContext();
+        IntegerContext instances = new IntegerContext();
         int height = 0;
-        int[] widthsInClass = generic == null ? new int[symbols.length - next] : null;
+        boolean collective = coding.bits != null && aggregates == null;
+        int[] widthsInClass = collective ? new int[symbols.length - next] : null;
         int classes = 0;
         // 높이 등급 하나당 높이 증분을 읽은 뒤 OOB가 나올 때까지 너비 증분을 해석한다.
         while (next < symbols.length) {
@@ -158,15 +170,18 @@ final class PdfJbig2SymbolDictionary {
                 width = PdfJbig2Bitmap.dimension(width + delta, coding.position());
                 work.reserve((width + 1L) * height + 1, offset);
                 work.reserveSymbols(64 + PdfJbig2Bitmap.packedSize(width, height), offset);
-                if (generic == null) {
+                if (collective) {
                     widthsInClass[next - first] = width;
                     total = PdfJbig2Bitmap.dimension((long) total + width, offset);
+                } else if (aggregates != null) {
+                    long count = coding.required(aggregateCount, instances);
+                    symbols[next] = aggregates.aggregate(width, height, count, symbols, next, work);
                 } else {
                     symbols[next] = generic.decode(coding.mq, states, width, height, null);
                 }
                 next++;
             }
-            if (generic == null) {
+            if (collective) {
                 PdfJbig2Bitmap bitmap = collective(coding, bitmapSize, total, height, work);
                 int col = 0;
                 // 공동 비트맵을 높은 비트부터 왼쪽에서 오른쪽의 각 심벌로 나눈다.
@@ -244,5 +259,43 @@ final class PdfJbig2SymbolDictionary {
             throw PdfLexer.error("PDF JBIG2 symbol exports disagree with their count", coding.position());
         }
         return result;
+    }
+
+    /** Holds immutable probability snapshots with the template selectors and adaptive locations. / 템플릿 선택 및 적응 위치와 함께 불변 확률 사본을 보관한다. */
+    private static final class SavedContext {
+        /** Coding, aggregation and both template selectors. / 부호 방식, 집계 여부 및 두 템플릿 선택. */
+        final int modes;
+        /** Signed adaptive coordinates as encoded in the dictionary header. / 사전 머리부에 부호화한 부호 있는 적응 좌표. */
+        final byte[] locations;
+        /** Generic bitmap probabilities, when using an arithmetic dictionary. / 산술 사전에서 사용할 일반 비트맵 확률. */
+        private final byte[] generic;
+        /** Refinement bitmap probabilities, when using an aggregate dictionary. / 집계 사전에서 사용할 개선 비트맵 확률. */
+        private final byte[] refinement;
+
+        /** Captures the final arithmetic state of the matched bitmap modes. / 일치하는 비트맵 방식의 마지막 산술 상태를 보관한다.
+         * @param modes coding and template selector bits / 부호 방식 및 템플릿 선택 비트
+         * @param locations encoded adaptive coordinates / 부호화한 적응 좌표
+         * @param generic generic bitmap probabilities or null / 일반 비트맵 확률 또는 null
+         * @param refinement refinement probabilities or null / 개선 확률 또는 null
+         */
+        SavedContext(int modes, byte[] locations, byte[] generic, byte[] refinement) {
+            this.modes = modes;
+            this.locations = locations;
+            this.generic = generic;
+            this.refinement = refinement;
+        }
+
+        /** Restores each active context without changing the retained state. / 보관 상태의 변경 없이 활성 문맥을 각각 복구한다.
+         * @param generic destination generic probabilities or null / 일반 확률의 대상 또는 null
+         * @param refinement destination refinement probabilities or null / 개선 확률의 대상 또는 null
+         */
+        void restore(byte[] generic, byte[] refinement) {
+            if (generic != null) {
+                System.arraycopy(this.generic, 0, generic, 0, generic.length);
+            }
+            if (refinement != null) {
+                System.arraycopy(this.refinement, 0, refinement, 0, refinement.length);
+            }
+        }
     }
 }

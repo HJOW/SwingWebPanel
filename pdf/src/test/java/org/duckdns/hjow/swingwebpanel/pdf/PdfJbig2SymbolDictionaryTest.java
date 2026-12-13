@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Huffman.Line;
@@ -19,6 +20,18 @@ public final class PdfJbig2SymbolDictionaryTest {
     private static final String RETAIN = "0a0002ff00000001000000016663338fffac";
     /** Independently encoded second dictionary with imported probabilities and only one new export. / 확률을 가져오고 새 심벌 하나만 내보내는 독립 부호화 둘째 사전. */
     private static final String REUSE = "090002ff000000010000000166daed9fffac";
+    /** Annex H global arithmetic reference for the third page. / 부속서 H 셋째 쪽의 전역 산술 참조. */
+    private static final String ANNEX_GLOBAL = "080002ff00000001000000014fe78d681b142f3fffac";
+    /** Annex H dictionary using single-instance refinements of the global symbol. / 전역 심벌의 단일 인스턴스 개선을 사용하는 부속서 H 사전. */
+    private static final String ANNEX_AGGREGATE = "080202ffffffffff00000003000000024fe9d7d590c3b526a7fb6d14983fffac";
+    /** Annex H text rendered with the refined and re-exported symbols. / 개선 및 재내보낸 심벌로 렌더링하는 부속서 H 문자. */
+    private static final String ANNEX_TEXT = "00000025000000080000000000000000008c1200000004a95c8bf4c37d966a28e5768fffac";
+    /** Huffman dictionary defining one refinement and one two-symbol aggregate, retaining its states. / 단일 개선과 두 심벌 집계를 정의하고 확률을 보관하는 허프만 사전. */
+    private static final String HUFFMAN_AGGREGATE = "12030000000200000002efc42520e60c89519996fface42000887f0880";
+    /** Huffman dictionary with a bounded refinement encoded using those retained states. / 보관한 확률로 부호화한 한정 개선을 담은 허프만 사전. */
+    private static final String HUFFMAN_REUSE = "11030000000100000001efc4251caee2a49e6fffacfc61";
+    /** The aggregate and its single reference encoded in one independent arithmetic member. / 집계와 단일 참조를 독립 산술 멤버 하나로 부호화한 사전. */
+    private static final String ARITHMETIC_AGGREGATE = "180202ff000000020000000242846e960d092a3332e7a0422688605fffac";
 
     /** Creates symbol dictionary tests. / 심벌 사전 시험 사례를 만든다. */
     public PdfJbig2SymbolDictionaryTest() {
@@ -57,6 +70,12 @@ public final class PdfJbig2SymbolDictionaryTest {
         } catch (PdfException error) {
             Check.contains(error.getMessage(), "dictionary bitmap context", "context inheritance diagnostic");
         }
+        try {
+            read(REUSE.replace("090002ff", "090001ff"), Collections.singletonList(imported), Collections.<PdfJbig2Huffman>emptyList());
+            Check.fail("Accepted context snapshot with a different adaptive pixel");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), "dictionary bitmap context", "context adaptive pixel diagnostic");
+        }
     }
 
     /** Checks user table selection, byte alignment and re-export in original import order. / 사용자 표 선택과 바이트 정렬, 원래 가져오기 순서의 재내보내기를 확인한다.
@@ -82,6 +101,46 @@ public final class PdfJbig2SymbolDictionaryTest {
         byte[] local = PdfJbig2SegmentTest.segment(3, 0, 1, PdfJpxTileSamplesTest.hex(REUSE), 1, 1);
         byte[] page = PdfJbig2.decode(PdfJpxPacketRoutingTest.join(info, local), globals, 1, 1);
         Check.equal(255, page[0] & 255, "symbol dictionaries alone do not paint the page");
+    }
+
+    /** Checks the complete Annex H third page, including a dictionary and text instance refinements. / 사전 및 문자 인스턴스 개선을 포함한 부속서 H 셋째 쪽 전체를 대조한다.
+     * @throws IOException on unexpected decode errors / 예상 밖 디코딩 오류 시
+     */
+    public void testAnnexHThirdPageAggregateAndTextRefinements() throws IOException {
+        byte[] info = PdfJbig2SegmentTest.segment(15, 48, 3, PdfJbig2PageTest.pageInformation(37, 8, 1, 0), 1);
+        byte[] global = PdfJbig2TextTest.segment(16, 0, 0, ANNEX_GLOBAL);
+        byte[] dictionary = PdfJbig2TextTest.segment(17, 0, 3, ANNEX_AGGREGATE, 16);
+        byte[] text = PdfJbig2TextTest.segment(18, 7, 3, ANNEX_TEXT, 17);
+        byte[] decoded = PdfJbig2.decode(PdfJpxPacketRoutingTest.join(info, dictionary, text), global, 37, 8);
+        byte[] expected = PdfJpxTileSamplesTest.hex(PdfJbig2TextTest.FIGURE);
+        // 앞선 두 쪽과 같은 문자 비트맵을 다른 심벌의 구성 및 개선으로 복원해야 한다.
+        for (int i = 0; i < expected.length; i++) {
+            Check.equal(expected[i], decoded[i], "Annex H third page byte " + i);
+        }
+    }
+
+    /** Checks the fixed-width IDs, two-instance placement, forward reference rejection and saved refinement contexts. / 고정 길이 ID, 두 인스턴스 배치, 앞선 참조 거부 및 보관 개선 문맥을 확인한다.
+     * @throws IOException on unexpected decode errors / 예상 밖 디코딩 오류 시
+     */
+    public void testHuffmanAggregatesWithRetainedRefinementContexts() throws IOException {
+        List<PdfJbig2Huffman> tables = Collections.emptyList();
+        PdfJbig2SymbolDictionary source = standalone(MMR);
+        PdfJbig2SymbolDictionary first = read(HUFFMAN_AGGREGATE, Collections.singletonList(source), tables);
+        Check.equal(2, first.symbols.length, "new aggregate symbol count");
+        PdfJbig2SymbolDictionary arithmetic = read(ARITHMETIC_AGGREGATE, Collections.singletonList(source), tables);
+        // 두 부호 방식에서 단일 개선 심벌과 이를 다시 사용한 두 심벌 집계를 모두 확인한다.
+        for (PdfJbig2SymbolDictionary dictionary : new PdfJbig2SymbolDictionary[] {first, arithmetic}) {
+            checkBitmap(dictionary.symbols[0], 4, "3f6f6fcf9fbf3f6fcfdf9f");
+            checkBitmap(dictionary.symbols[1], 9, "30ff677f677fc77f90ffb7ff37ff67ffcfffdfff9fff");
+        }
+        PdfJbig2SymbolDictionary second = read(HUFFMAN_REUSE, Arrays.asList(source, first), tables);
+        checkBitmap(second.symbols[0], 4, "cfdf9f3f6f6fcf9fbf3f6f");
+        try {
+            read(HUFFMAN_AGGREGATE.replace("efc42520", "efc42d20"), Collections.singletonList(source), tables);
+            Check.fail("Accepted a reference to a future symbol");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), "text symbol ID", "future aggregate reference diagnostic");
+        }
     }
 
     /** Decodes a dictionary with no reference segments. / 참조 세그먼트가 없는 사전을 해석한다.
@@ -117,11 +176,11 @@ public final class PdfJbig2SymbolDictionaryTest {
     private static void checkBitmap(PdfJbig2Bitmap bitmap, int width, String hex) throws IOException {
         byte[] expected = PdfJpxTileSamplesTest.hex(hex);
         Check.equal(width, bitmap.width, "symbol width");
-        Check.equal(expected.length, bitmap.height, "symbol height");
+        Check.equal(expected.length / ((width + 7) >>> 3), bitmap.height, "symbol height");
         byte[] output = bitmap.pdfSamples();
         // 글리프의 교차 화소와 흰색 채움 비트를 바이트별로 확인한다.
-        for (int row = 0; row < output.length; row++) {
-            Check.equal(expected[row], output[row], "symbol row " + row);
+        for (int i = 0; i < output.length; i++) {
+            Check.equal(expected[i], output[i], "symbol byte " + i);
         }
     }
 }

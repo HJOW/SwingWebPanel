@@ -18,6 +18,8 @@ final class PdfJbig2Text {
     private static final int[] DELTA_T = {11, 12, 13, 0};
     /** Delta table selections for refinement dimensions and offsets. / 개선 치수와 변위 증분 표의 선택 값. */
     private static final int[] DELTA_REFINEMENT = {14, 15, -1, 0};
+    /** One-row strips, top-left reference and OR composition in symbol aggregations. / 심벌 집계의 한 행 띠, 왼쪽 위 참조, OR 합성. */
+    private static final int AGGREGATE_LAYOUT = 16;
 
     /** Input with independent arithmetic statistics for each integer field. / 정수 필드마다 독립 산술 확률 상태를 쓰는 입력. */
     private final PdfJbig2Coding coding;
@@ -39,6 +41,8 @@ final class PdfJbig2Text {
     private final IntegerContext insideT = new IntegerContext();
     /** Arithmetic probability tree for fixed-length identifiers. / 고정 길이 식별자의 산술 확률 트리. */
     private final IdentifierContext identifiers;
+    /** Width of fixed Huffman identifiers used when a dictionary aggregates symbols. / 사전이 심벌을 집계할 때 고정 허프만 식별자의 너비. */
+    private final int fixedIdentifierBits;
     /** Optional per-instance refinement coding and statistics. / 인스턴스별 선택 개선 부호와 확률 상태. */
     private final Refinements refinements;
 
@@ -48,7 +52,7 @@ final class PdfJbig2Text {
      * @param deltaSTable Huffman table for subsequent S increments / 후속 S 증분의 허프만 표
      * @param deltaTTable Huffman table for strip increments / 띠 증분의 허프만 표
      * @param identifierTable canonical symbol table for Huffman text / 허프만 문자의 정준 심벌 표
-     * @param bits identifier width in arithmetic mode / 산술 방식의 식별자 너비
+     * @param bits fixed identifier width before the Huffman minimum / 허프만 최솟값 적용 전의 고정 식별자 너비
      * @param refinements optional symbol refinement reader / 선택 심벌 개선 리더
      * @throws PdfException on an invalid identifier width / 식별자 너비 오류 시
      */
@@ -60,7 +64,50 @@ final class PdfJbig2Text {
         this.deltaTTable = deltaTTable;
         this.identifierTable = identifierTable;
         identifiers = coding.bits == null ? new IdentifierContext(bits, coding.position()) : null;
+        fixedIdentifierBits = Math.max(1, bits);
         this.refinements = refinements;
+    }
+
+    /** Creates the shared strip and refinement contexts for all aggregates in one dictionary. / 사전 하나의 모든 집계에 공유할 띠 및 개선 문맥을 만든다.
+     * @param coding active dictionary field input / 활성 사전 필드 입력
+     * @param template dictionary refinement template / 사전 개선 템플릿
+     * @param states dictionary refinement probabilities / 사전 개선 확률
+     * @param count imported and new symbol count used for the fixed identifier width / 고정 식별자 너비에 사용하는 가져온 및 새 심벌 수
+     * @return aggregate-mode text decoder / 집계 방식 문자 디코더
+     * @throws PdfException on an invalid Huffman table or identifier width / 허프만 표 또는 식별자 너비 오류 시
+     */
+    static PdfJbig2Text forAggregate(PdfJbig2Coding coding, PdfJbig2Refinement template, byte[] states, int count) throws PdfException {
+        boolean huffman = coding.bits != null;
+        int bits = Integer.SIZE - Integer.numberOfLeadingZeros(Math.max(0, count - 1));
+        PdfJbig2Huffman offsetTable = huffman ? PdfJbig2HuffmanTables.get(15) : null;
+        PdfJbig2Huffman sizeTable = huffman ? PdfJbig2HuffmanTables.get(1) : null;
+        PdfJbig2Huffman[] deltas = {offsetTable, offsetTable, offsetTable, offsetTable};
+        Refinements refinements = new Refinements(template, states, deltas, sizeTable);
+        return new PdfJbig2Text(coding, huffman ? PdfJbig2HuffmanTables.get(6) : null,
+                huffman ? PdfJbig2HuffmanTables.get(8) : null, huffman ? PdfJbig2HuffmanTables.get(11) : null,
+                null, bits, refinements);
+    }
+
+    /** Reconstructs a dictionary symbol from one refinement or a placement strip with multiple symbols. / 단일 개선 또는 여러 심벌의 배치 띠에서 사전 심벌을 복원한다.
+     * @param width declared width of the result / 선언한 결과 너비
+     * @param height declared height of the result / 선언한 결과 높이
+     * @param count number of participating symbol instances / 참여하는 심벌 인스턴스 수
+     * @param symbols ordered symbol inputs / 순서대로 나열한 심벌 입력
+     * @param available number of earlier inputs available at this point / 이 위치에서 사용할 수 있는 이전 입력 수
+     * @param work shared decoding allowance / 공유 디코딩 작업 한도
+     * @return new symbol bitmap / 새 심벌 비트맵
+     * @throws IOException on malformed fields, unavailable sources, resource limits or cancellation / 필드 오류·참조 불가·자원 한도 초과 또는 작업 중단 시
+     */
+    PdfJbig2Bitmap aggregate(int width, int height, long count, PdfJbig2Bitmap[] symbols, int available,
+            PdfJbig2Work work) throws IOException {
+        if (count <= 0 || available == 0) {
+            throw PdfLexer.error("Invalid PDF JBIG2 symbol aggregate instance count or reference", coding.position());
+        }
+        // 인스턴스 하나일 때는 배치 및 개선 표시를 읽지 않고 사전에 지정된 결과 크기를 적용한다.
+        if (count == 1) {
+            return refinements.single(coding, symbol(symbols, available), width, height, work);
+        }
+        return render(width, height, AGGREGATE_LAYOUT, count, symbols, available, work);
     }
 
     /** Reads one standalone text region with its referenced symbol dictionaries. / 참조 심벌 사전으로 독립 문자 영역 하나를 읽는다.
@@ -157,11 +204,7 @@ final class PdfJbig2Text {
                         throw PdfLexer.error("Invalid PDF JBIG2 text in-strip coordinate", coding.position());
                     }
                 }
-                long id = coding.bits == null ? identifiers.decode(coding.mq) : identifierTable.decode(coding.bits);
-                if (id < 0 || id >= available) {
-                    throw PdfLexer.error("Invalid PDF JBIG2 text symbol ID", coding.position());
-                }
-                PdfJbig2Bitmap symbol = symbols[(int) id];
+                PdfJbig2Bitmap symbol = symbol(symbols, available);
                 if (refinements != null) {
                     symbol = refinements.read(coding, symbol, work);
                 }
@@ -187,6 +230,27 @@ final class PdfJbig2Text {
             }
         }
         return bitmap;
+    }
+
+    /** Reads and resolves a symbol ID in the original dictionary order. / 원래 사전 순서의 심벌 ID를 해석하고 연결한다.
+     * @param symbols full symbol array / 전체 심벌 배열
+     * @param available number of symbols already defined / 이미 정의한 심벌 수
+     * @return referenced bitmap / 참조 비트맵
+     * @throws PdfException on an unavailable ID or invalid symbol code / 사용할 수 없는 ID 또는 심벌 부호 오류 시
+     */
+    private PdfJbig2Bitmap symbol(PdfJbig2Bitmap[] symbols, int available) throws PdfException {
+        long id;
+        if (coding.bits == null) {
+            id = identifiers.decode(coding.mq);
+        } else if (identifierTable != null) {
+            id = identifierTable.decode(coding.bits);
+        } else {
+            id = coding.bits.read(fixedIdentifierBits);
+        }
+        if (id < 0 || id >= available) {
+            throw PdfLexer.error("Invalid PDF JBIG2 text symbol ID", coding.position());
+        }
+        return symbols[(int) id];
     }
 
     /** Decodes optional symbol instance refinements while carrying probability state across instances. / 인스턴스 사이의 확률 상태를 유지하며 선택 심벌 인스턴스 개선을 해석한다. */
@@ -239,6 +303,22 @@ final class PdfJbig2Text {
             // 중심 이동은 음수 치수 차도 아래로 나눈 다음 원래 축의 변위를 더한다.
             long dx = (dw >> 1) + coding.required(deltas[2], dimensions[2]);
             long dy = (dh >> 1) + coding.required(deltas[3], dimensions[3]);
+            return template.decodeSymbol(coding, states, reference, width, height, dx, dy, sizeTable, work);
+        }
+
+        /** Reads the explicit offsets of the single-instance dictionary form. / 단일 인스턴스 사전 형식의 명시 변위를 읽는다.
+         * @param coding active dictionary coding input / 활성 사전 부호 입력
+         * @param reference symbol to refine / 개선할 심벌
+         * @param width declared result width / 선언한 결과 너비
+         * @param height declared result height / 선언한 결과 높이
+         * @param work shared decoding allowance / 공유 디코딩 작업 한도
+         * @return new refined symbol / 새로 개선한 심벌
+         * @throws IOException on invalid fields, bitmap limits or cancellation / 필드 오류·비트맵 한도 초과 또는 작업 중단 시
+         */
+        PdfJbig2Bitmap single(PdfJbig2Coding coding, PdfJbig2Bitmap reference, int width, int height,
+                PdfJbig2Work work) throws IOException {
+            long dx = coding.required(deltas[2], dimensions[2]);
+            long dy = coding.required(deltas[3], dimensions[3]);
             return template.decodeSymbol(coding, states, reference, width, height, dx, dy, sizeTable, work);
         }
     }
