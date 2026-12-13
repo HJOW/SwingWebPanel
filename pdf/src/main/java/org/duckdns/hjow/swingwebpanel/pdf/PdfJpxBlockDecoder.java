@@ -23,6 +23,8 @@ final class PdfJpxBlockDecoder {
     private final byte[] probability = new byte[PdfJpxBlockContexts.COUNT];
     /** Current arithmetic codeword input. / 현재 산술 부호어 입력. */
     private PdfMqDecoder mq;
+    /** Current literal codeword input when bypassing MQ. / MQ 우회 중 읽는 현재 원시 부호어 입력. */
+    private PdfJpxRawDecoder raw;
     /** Power of two for the bit-plane currently being decoded. / 해석 중인 비트 평면을 나타내는 2의 거듭제곱. */
     private long plane;
 
@@ -54,26 +56,33 @@ final class PdfJpxBlockDecoder {
         if (planes <= 0 || planes > MAX_PLANES || block.passes > 3 * planes - 2) {
             throw PdfLexer.error("Invalid PDF JPEG 2000 code block magnitude or pass count", 0);
         }
-        if ((style & 51) != 0) {
+        if ((style & 16) != 0) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JPEG 2000 code block termination style");
         }
         PdfJpxBlockDecoder decoder = new PdfJpxBlockDecoder(block.bounds.width(), block.bounds.height(), orientation, (style & 8) != 0);
-        decoder.read(block, planes);
+        decoder.read(block, planes, style);
         return decoder.coefficients;
     }
 
     /** Runs the pass scheduler from the most significant coded plane down. / 부호화된 최상위 평면에서 낮은 평면으로 패스를 실행한다.
      * @param block code block with ordered codewords / 부호어 순서가 정해진 코드 블록
      * @param planes number of available bit planes after leading zero planes / 선행 0 평면 뒤에 쓸 수 있는 비트 평면 수
+     * @param style code-block style flags / 코드 블록 설정 플래그
      * @throws PdfException when a codeword segment is malformed / 부호어 세그먼트가 잘못되었을 때
      */
-    private void read(PdfJpxPackets.Block block, int planes) throws PdfException {
+    private void read(PdfJpxPackets.Block block, int planes, int style) throws PdfException {
         plane = 1L << (planes - 1);
         int pass = 2;
         // 부호어마다 산술 레지스터를 다시 시작하고 패스 순번과 확률 문맥은 이어간다.
         for (PdfJpxPackets.Codeword word : block.codewords) {
             byte[] bytes = word.bytes();
-            mq = new PdfMqDecoder(bytes, 0, bytes.length);
+            if (word.raw) {
+                raw = new PdfJpxRawDecoder(bytes);
+                mq = null;
+            } else {
+                mq = new PdfMqDecoder(bytes, 0, bytes.length);
+                raw = null;
+            }
             // 최상위의 첫 정리 뒤에는 유의성 전파·크기 보정·정리를 반복한다.
             for (int p = 0; p < word.passes; p++) {
                 switch (pass) {
@@ -86,20 +95,45 @@ final class PdfJpxBlockDecoder {
                         pass = 2;
                         break;
                     default:
+                        if (mq == null) {
+                            throw PdfLexer.error("Unexpected raw PDF JPEG 2000 cleanup pass", 0);
+                        }
                         cleanup();
+                        if ((style & 32) != 0) {
+                            segmentationSymbol();
+                        }
                         plane >>>= 1;
                         pass = 0;
                         break;
                 }
+                if ((style & 2) != 0) {
+                    PdfJpxBlockContexts.reset(probability);
+                }
             }
-            if (mq.markerOffset() >= 0) {
+            if (mq != null && mq.markerOffset() >= 0) {
                 throw PdfLexer.error("Unexpected marker in PDF JPEG 2000 MQ codeword", mq.markerOffset());
             }
         }
     }
 
-    /** Decodes insignificant coefficients that currently have significant neighbors. / 유의한 이웃이 있지만 아직 유의하지 않은 계수를 해석한다. */
-    private void propagate() {
+    /** Checks the four uniform segmentation bits after a cleanup pass. / 정리 패스 뒤의 균등 확률 세그먼트 비트 네 개를 검사한다.
+     * @throws PdfException if the symbol is not the required binary 1010 / 기호가 요구하는 이진수 1010이 아닐 때
+     */
+    private void segmentationSymbol() throws PdfException {
+        int symbol = 0;
+        // 문맥이 바뀌지 않는 균등 확률 결정 네 개를 상위부터 모은다.
+        for (int i = 0; i < 4; i++) {
+            symbol = (symbol << 1) | mq.decode(probability, PdfJpxBlockContexts.UNIFORM);
+        }
+        if (symbol != 10) {
+            throw PdfLexer.error("Invalid PDF JPEG 2000 cleanup segmentation symbol", mq.position());
+        }
+    }
+
+    /** Decodes insignificant coefficients that currently have significant neighbors. / 유의한 이웃이 있지만 아직 유의하지 않은 계수를 해석한다.
+     * @throws PdfException if a bypass codeword's stuffing is malformed / 우회 부호어의 채움이 잘못되었을 때
+     */
+    private void propagate() throws PdfException {
         // 네 행을 한 줄무늬로 하여 열마다 위에서 아래로 진행한다.
         for (int stripe = 0; stripe < height; stripe += 4) {
             int end = Math.min(height, stripe + 4);
@@ -114,7 +148,7 @@ final class PdfJpxBlockDecoder {
                     int context = contexts.significance(x, y);
                     if (context != 0) {
                         flags[i] |= VISITED;
-                        if (mq.decode(probability, context) != 0) {
+                        if (decision(context) != 0) {
                             significant(i, x, y);
                         }
                     }
@@ -123,8 +157,10 @@ final class PdfJpxBlockDecoder {
         }
     }
 
-    /** Refines coefficients that were significant before this bit-plane. / 이 비트 평면을 읽기 전에 유의했던 계수의 크기를 보정한다. */
-    private void refine() {
+    /** Refines coefficients that were significant before this bit-plane. / 이 비트 평면을 읽기 전에 유의했던 계수의 크기를 보정한다.
+     * @throws PdfException if a bypass codeword's stuffing is malformed / 우회 부호어의 채움이 잘못되었을 때
+     */
+    private void refine() throws PdfException {
         // 유의성 전파와 같은 줄무늬 순서로 이미 유의한 계수만 보정한다.
         for (int stripe = 0; stripe < height; stripe += 4) {
             int end = Math.min(height, stripe + 4);
@@ -135,8 +171,8 @@ final class PdfJpxBlockDecoder {
                     int i = y * width + x;
                     long coefficient = coefficients[i];
                     if (coefficient != 0 && (flags[i] & VISITED) == 0) {
-                        int context = contexts.refinement(x, y, (flags[i] & REFINED) != 0);
-                        long adjustment = mq.decode(probability, context) == 0 ? -plane : plane;
+                        int context = raw == null ? contexts.refinement(x, y, (flags[i] & REFINED) != 0) : 0;
+                        long adjustment = decision(context) == 0 ? -plane : plane;
                         coefficients[i] += coefficient < 0 ? -adjustment : adjustment;
                         flags[i] |= REFINED;
                     }
@@ -145,8 +181,10 @@ final class PdfJpxBlockDecoder {
         }
     }
 
-    /** Decodes all remaining coefficients using zero-run aggregation when eligible. / 연속 0을 모을 수 있으면 모아 읽고 남은 계수를 모두 해석한다. */
-    private void cleanup() {
+    /** Decodes all remaining coefficients using zero-run aggregation when eligible. / 연속 0을 모을 수 있으면 모아 읽고 남은 계수를 모두 해석한다.
+     * @throws PdfException on an unexpected bypass bit decoding failure / 예상 밖의 우회 비트 오류 시
+     */
+    private void cleanup() throws PdfException {
         // 네 행을 한 번에 예측할 수 있으면 열의 첫 유의한 계수까지 건너뛴다.
         for (int stripe = 0; stripe < height; stripe += 4) {
             int end = Math.min(height, stripe + 4);
@@ -198,10 +236,21 @@ final class PdfJpxBlockDecoder {
      * @param index coefficient index in sample order / 샘플 순서의 계수 색인
      * @param x coefficient column / 계수 열
      * @param y coefficient row / 계수 행
+     * @throws PdfException if a bypass codeword's stuffing is malformed / 우회 부호어의 채움이 잘못되었을 때
      */
-    private void significant(int index, int x, int y) {
-        int sign = contexts.sign(x, y);
-        int bit = mq.decode(probability, sign >>> 1) ^ (sign & 1);
+    private void significant(int index, int x, int y) throws PdfException {
+        // 우회 부호어의 부호는 예측 비트 없이 바로 저장된다.
+        int sign = raw == null ? contexts.sign(x, y) : 0;
+        int bit = decision(sign >>> 1) ^ (sign & 1);
         coefficients[index] = bit == 0 ? 3 * plane : -3 * plane;
+    }
+
+    /** Reads a symbol from the currently selected codeword coder. / 현재 선택한 부호어 부호기에서 기호를 읽는다.
+     * @param context MQ probability context when arithmetic coding is active / 산술 부호화가 활성화된 경우의 MQ 확률 문맥
+     * @return binary decision / 이진 결정
+     * @throws PdfException if a bypass codeword's stuffing is malformed / 우회 부호어의 채움이 잘못되었을 때
+     */
+    private int decision(int context) throws PdfException {
+        return raw == null ? mq.decode(probability, context) : raw.bit();
     }
 }

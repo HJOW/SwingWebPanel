@@ -8,6 +8,10 @@ public final class PdfJpxBlockDecoderTest {
     /** Reversible OpenJPEG 2.5.4 packet for one 3 by 5 tile with no wavelet decompositions. / 웨이블릿 분해가 없는 3×5 타일의 가역 OpenJPEG 2.5.4 패킷. */
     private static final byte[] PACKET = { (byte) 0xDF, (byte) 0x80, 0x60, 0x07, 0x53, 0x14, (byte) 0xEA,
         (byte) 0xE2, (byte) 0x9B, (byte) 0xB6, (byte) 0x99, (byte) 0xFF, 0x49, (byte) 0xB3, (byte) 0xDB };
+    /** Same image coded with bypass, reset and segmentation symbols enabled. / 같은 이미지를 우회·재설정·세그먼트 표시를 켜고 부호화한 패킷. */
+    private static final byte[] CODED_MODES = { (byte) 0xDF, (byte) 0x80, (byte) 0xA2, 0x24, 0x48, (byte) 0x91,
+        0x07, 0x4C, 0x3F, (byte) 0xD3, (byte) 0xCC, (byte) 0x8A, (byte) 0xAA, (byte) 0xB2, (byte) 0xFF, 0x3F,
+        0x00, 0x5E, (byte) 0xBF, 0x00, 0x58, (byte) 0xBF, 0x00, 0x1A, (byte) 0xBF, 0x18, 0x2C, (byte) 0xBF };
     /** Original unsigned gray samples in row-major order. / 행 우선 순서의 원래 부호 없는 회색 샘플. */
     private static final int[] GRAY = { 128, 128, 128, 128, 160, 128, 0, 127, 255, 3, 128, 17, 200, 250, 128 };
 
@@ -20,7 +24,60 @@ public final class PdfJpxBlockDecoderTest {
      */
     public void testOpenJpegCoefficientMidpoints() throws IOException {
         PdfJpxPackets.Block block = block(3, 5, PACKET);
-        long[] result = PdfJpxBlockDecoder.decode(block, 9, 0, 0);
+        verify(PdfJpxBlockDecoder.decode(block, 9, 0, 0));
+    }
+
+    /** Exercises the combined raw bypass, probability resets and cleanup symbols. / 원시 비트 우회와 확률 재설정 및 정리 패스 표시를 함께 검사한다.
+     * @throws IOException when reading the fixture fails / 시험 자료를 읽지 못했을 때
+     */
+    public void testOpenJpegBypassResetAndSegmentation() throws IOException {
+        PdfJpxPackets.Block mixed = block(3, 5, CODED_MODES, 35);
+        verify(PdfJpxBlockDecoder.decode(mixed, 9, 0, 35));
+        try {
+            PdfJpxBlockDecoder.decode(block(3, 5, PACKET), 9, 0, 32);
+            Check.fail("Accepted a codeword with missing segmentation symbols");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), "segmentation symbol", "bad segmentation diagnostic");
+        }
+    }
+
+    /** Checks literal bits, mandatory stuffing and virtual extension at a segment end. / 원시 비트, 의무 채움과 세그먼트 끝의 가상 바이트를 검사한다.
+     * @throws PdfException on unexpected raw bit decoding errors / 예상 밖 원시 비트 복원 오류 시
+     */
+    public void testRawByteStuffingAndExtension() throws PdfException {
+        PdfJpxRawDecoder decoder = new PdfJpxRawDecoder(new byte[] { (byte) 255, 0x2A, 0 });
+        Check.equal(255, bits(decoder, 8), "first byte's eight literal bits");
+        Check.equal(0x2A, bits(decoder, 7), "stuffed zero excluded from the second byte");
+        Check.equal(0, bits(decoder, 8), "third byte has eight usable bits again");
+        Check.equal(255, bits(decoder, 8), "virtual ones follow a truncated raw codeword");
+        try {
+            PdfJpxRawDecoder invalid = new PdfJpxRawDecoder(new byte[] { (byte) 255, (byte) 128 });
+            bits(invalid, 9);
+            Check.fail("Accepted a nonzero raw stuffed bit");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), "raw codeword stuffing", "raw bit stuffing diagnostic");
+        }
+    }
+
+    /** Reads a group of literal bits for a test assertion. / 시험 대조를 위해 원시 비트 열을 읽는다.
+     * @param decoder bounded raw decoder / 구간을 제한한 원시 디코더
+     * @param width number of bits to read / 읽을 비트 수
+     * @return packed unsigned bits / 묶은 부호 없는 비트
+     * @throws PdfException if the raw data is malformed / 원시 데이터가 잘못되었을 때
+     */
+    private static int bits(PdfJpxRawDecoder decoder, int width) throws PdfException {
+        int value = 0;
+        // 지정한 비트 수만 상위 비트부터 묶는다.
+        for (int i = 0; i < width; i++) {
+            value = (value << 1) | decoder.bit();
+        }
+        return value;
+    }
+
+    /** Compares the reconstructed values to the known reference tile. / 복원한 값과 알려진 참조 타일을 비교한다.
+     * @param result decoded signed midpoints / 복원한 부호 있는 중점
+     */
+    private static void verify(long[] result) {
         Check.equal(GRAY.length, result.length, "decoded coefficient count");
         // DC 차이로 얻은 부호 있는 원래 계수와 그 중점을 비교한다.
         for (int i = 0; i < result.length; i++) {
@@ -61,11 +118,23 @@ public final class PdfJpxBlockDecoderTest {
      * @throws IOException on fixture or packet read failures / 시험 자료 또는 패킷 읽기 실패 시
      */
     private static PdfJpxPackets.Block block(int width, int height, byte[] bytes) throws IOException {
+        return block(width, height, bytes, 0);
+    }
+
+    /** Reads the only block of a small band with specified coding flags. / 지정한 부호화 플래그를 사용해 작은 서브밴드의 블록 한 개를 읽는다.
+     * @param width tile width / 타일 너비
+     * @param height tile height / 타일 높이
+     * @param bytes encoded packet header and body / 인코딩한 패킷 머리부와 본문
+     * @param style code-block style flags / 코드 블록 설정 플래그
+     * @return code block described by the packet / 패킷에 기술된 코드 블록
+     * @throws IOException on fixture construction or packet read failure / 시험 자료 생성 또는 패킷 읽기 실패 시
+     */
+    private static PdfJpxPackets.Block block(int width, int height, byte[] bytes, int style) throws IOException {
         PdfJpxContainer c = PdfJpxContainer.read(PdfJpxGeometryTest.sizStream(
                 new int[] { width, height, 0, 0, width, height, 0, 0 }, new int[][] { { 7, 1, 1 } }));
         PdfJpxGeometry geometry = PdfJpxGeometry.read(c.codestream(), c);
         PdfJpxOptions options = new PdfJpxOptions(1);
-        options.read(0xFF52, new PdfJpxCursor(new byte[] { 0, 0, 0, 1, 0, 0, 4, 4, 0, 1 }));
+        options.read(0xFF52, new PdfJpxCursor(new byte[] { 0, 0, 0, 1, 0, 0, 4, 4, (byte) style, 1 }));
         options.read(0xFF5C, new PdfJpxCursor(new byte[] { 0x40, 0x40 }));
         PdfJpxOptions.Effective effective = options.resolve(null);
         PdfJpxPacketGrid grid = new PdfJpxPacketGrid(geometry, 0, effective);
