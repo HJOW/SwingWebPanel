@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Protects directional RTCP with separate keys and its explicit SRTCP sequence index. / 별도 키와 명시적 SRTCP 순번 인덱스로 방향별 RTCP를 보호한다. */
 public final class SrtpRtcp {
@@ -15,6 +17,8 @@ public final class SrtpRtcp {
     private static final long MAX_INDEX = 0x7fffffffL;
     /** Longest UDP datagram the protection context accepts. / 보호 컨텍스트가 허용하는 최대 UDP 데이터그램 크기. */
     private static final int MAX_DATAGRAM = 65535;
+    /** Maximum separately authenticated senders sharing one control association. / 하나의 제어 연관을 공유할 수 있는 인증 송신자의 최대 수. */
+    private static final int MAX_SOURCES = 32;
     /** First sender SSRC, which may be learned after authentication. / 인증 뒤 알아낼 수 있는 첫 송신자 SSRC. */
     private long source;
     /** True for outgoing feedback and report packets. / 송신 피드백과 보고서 패킷용이면 true. */
@@ -23,6 +27,8 @@ public final class SrtpRtcp {
     private final SrtpCrypto crypto;
     /** Tracks only authenticated control indexes. / 인증을 마친 제어 인덱스만 추적한다. */
     private final SrtpReplayWindow window = new SrtpReplayWindow();
+    /** Separate replay windows for bundled remote control sources. / 번들 원격 제어 출처별 독립 재생 방지 창. */
+    private final Map<Long, SrtpReplayWindow> sources;
     /** True after instance key material has been cleared. / 인스턴스 키 자료를 삭제한 뒤 true. */
     private boolean closed;
 
@@ -33,11 +39,26 @@ public final class SrtpRtcp {
      * @param writing true for outgoing feedback / 송신 피드백에 쓰면 true
      * @throws IOException if the key derivation fails / 키 파생에 실패할 때 */
     public SrtpRtcp(long source, byte[] key, byte[] salt, boolean writing) throws IOException {
+        this(source, key, salt, writing, false);
+    }
+
+    /** Creates a control context with optional bundled reception. / 선택적 번들 수신을 사용하는 제어 문맥을 만든다.
+     * @param source sender SSRC or minus one for unbound reception / 송신자 SSRC. 수신할 때 정하지 않으면 -1
+     * @param key directional 16-byte master key / 방향별 16바이트 마스터 키
+     * @param salt directional 14-byte master salt / 방향별 14바이트 마스터 솔트
+     * @param writing true for outgoing feedback / 송신 피드백에 쓰면 true
+     * @param bundled true for independent authenticated remote sources / 독립 인증 원격 출처를 사용할 때 true
+     * @throws IOException if the key derivation fails / 키 파생에 실패할 때 */
+    public SrtpRtcp(long source, byte[] key, byte[] salt, boolean writing, boolean bundled) throws IOException {
         if (source < (writing ? 0 : -1) || source > 0xffffffffL) {
             throw new IllegalArgumentException("Invalid SRTCP source");
         }
+        if (bundled && (writing || source != -1)) {
+            throw new IllegalArgumentException("Bundled SRTCP uses unbound reception");
+        }
         this.source = source;
         this.writing = writing;
+        sources = bundled ? new HashMap<Long, SrtpReplayWindow>() : null;
         this.crypto = new SrtpCrypto(key, salt, 3);
     }
 
@@ -73,8 +94,13 @@ public final class SrtpRtcp {
         requireSource(sender);
         int trailer = ByteBuffer.wrap(wire).getInt(length);
         long index = trailer & MAX_INDEX;
-        if (!window.accepts(index)) {
+        Long senderKey = sources == null ? null : Long.valueOf(sender);
+        SrtpReplayWindow replay = sources == null ? window : sources.get(senderKey);
+        if (replay != null && !replay.accepts(index)) {
             throw new IOException("SRTCP replayed or expired packet");
+        }
+        if (replay == null && sources.size() == MAX_SOURCES) {
+            throw new IOException("Too many bundled SRTCP sources");
         }
         byte[] tag = Arrays.copyOfRange(wire, length + INDEX_BYTES, wire.length);
         if (!MessageDigest.isEqual(crypto.tag(wire, length + INDEX_BYTES, -1), tag)) {
@@ -85,8 +111,14 @@ public final class SrtpRtcp {
             crypto.crypt(sender, index, plaintext, RtcpPacket.CLEAR_BYTES, length - RtcpPacket.CLEAR_BYTES);
         }
         RtcpPacket.validate(plaintext);
-        source = sender; // 제어 패킷의 인증과 프레이밍 검사 뒤에만 출처를 기록한다.
-        window.record(index);
+        // 인증과 프레이밍 검사 뒤에만 새 출처를 저장한다.
+        if (sources == null) {
+            source = sender;
+        } else if (replay == null) {
+            replay = new SrtpReplayWindow();
+            sources.put(senderKey, replay);
+        }
+        replay.record(index);
         return plaintext;
     }
 
@@ -94,6 +126,9 @@ public final class SrtpRtcp {
     public synchronized void close() {
         closed = true;
         crypto.clear();
+        if (sources != null) {
+            sources.clear();
+        }
     }
 
     /** Checks packet size and determines the end of RTCP data. / 패킷 크기를 검사하고 RTCP 데이터의 끝을 구한다.

@@ -26,6 +26,8 @@ final class RtcVp8Transport implements RtcRtpTransport {
     private final boolean reducedSize;
     /** Whether the negotiated payload supports picture loss feedback. / 협상 페이로드가 화면 손실 피드백을 지원하는지 여부. */
     private final boolean pictureLoss;
+    /** Whether control may arrive from multiple authenticated senders. / 제어 데이터가 여러 인증 송신자로부터 도착할 수 있는지 여부. */
+    private final boolean bundled;
     /** Whether the local peer may send video. / 로컬 피어가 비디오를 송신할 수 있는지 여부. */
     private final boolean send;
     /** Whether the local peer may receive video. / 로컬 피어가 비디오를 수신할 수 있는지 여부. */
@@ -63,9 +65,10 @@ final class RtcVp8Transport implements RtcRtpTransport {
      * @param pictureLoss whether PLI was negotiated / PLI 협상 여부
      * @param send whether local video can be sent / 로컬 비디오 송신 허용 여부
      * @param receive whether remote video can be received / 원격 비디오 수신 허용 여부
-     * @param canonicalName random session-specific local RTCP name / 세션별 임의 로컬 RTCP 이름 */
+     * @param canonicalName random session-specific local RTCP name / 세션별 임의 로컬 RTCP 이름
+     * @param bundled whether control can arrive from other bundled media / 같은 번들의 다른 미디어에서도 제어가 도착할 수 있는지 여부 */
     RtcVp8Transport(long localSource, long remoteSource, int payloadType, boolean reducedSize, boolean pictureLoss,
-            boolean send, boolean receive, String canonicalName) {
+            boolean send, boolean receive, String canonicalName, boolean bundled) {
         if (localSource < 0 || localSource > 0xffffffffL || remoteSource < -1 || remoteSource > 0xffffffffL
                 || payloadType < 96 || payloadType > 127) {
             throw new IllegalArgumentException("Invalid VP8 RTP media parameters");
@@ -75,6 +78,7 @@ final class RtcVp8Transport implements RtcRtpTransport {
         this.payloadType = payloadType;
         this.reducedSize = reducedSize;
         this.pictureLoss = pictureLoss;
+        this.bundled = bundled;
         this.send = send;
         this.receive = receive;
         this.canonicalName = canonicalName;
@@ -96,7 +100,7 @@ final class RtcVp8Transport implements RtcRtpTransport {
             outgoingMedia = new SrtpRtp(localSource, keys.sendKey, keys.sendSalt, true);
             incomingMedia = new SrtpRtp(remoteSource, keys.receiveKey, keys.receiveSalt, false);
             outgoingControl = new SrtpRtcp(localSource, keys.sendKey, keys.sendSalt, true);
-            incomingControl = new SrtpRtcp(-1, keys.receiveKey, keys.receiveSalt, false);
+            incomingControl = new SrtpRtcp(-1, keys.receiveKey, keys.receiveSalt, false, bundled);
             return true;
         } catch (IOException e) {
             close();
@@ -217,6 +221,12 @@ final class RtcVp8Transport implements RtcRtpTransport {
      * @return negotiated dynamic payload type / 협상한 동적 페이로드 유형 */
     int getPayloadType() {
         return payloadType;
+    }
+
+    /** Gives the announced or authenticated origin of the video stream. / 영상 스트림의 알리거나 인증한 출처를 반환한다.
+     * @return remote SSRC or minus one / 원격 SSRC 또는 -1 */
+    synchronized long getReceiveSource() {
+        return incomingMedia == null ? remoteSource : incomingMedia.getSource();
     }
 
     /** Consumes a verified request for a new local key picture. / 검증한 새 로컬 키 화면 요청을 소비한다.

@@ -483,6 +483,64 @@ public final class RtcSelectedDtlsTest {
         }
     }
 
+    /** Exchanges audio and video simultaneously over one authenticated association. / 인증 연관 하나에서 오디오와 영상을 동시에 교환한다.
+     * @throws Exception on setup, negotiation or media delivery failure / 설정·협상 또는 미디어 전달이 실패하면 발생 */
+    public void testSharedPathExchangesBundledAudioAndVideo() throws Exception {
+        requireModule();
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
+        RtcHostTransport left = new RtcHostTransport(loopback, new SecureRandom());
+        RtcHostTransport right = new RtcHostTransport(loopback, new SecureRandom());
+        try {
+            RtcSignalingSession initiator = new RtcSignalingSession(true);
+            RtcSignalingSession responder = new RtcSignalingSession(true);
+            String offer = left.createMediaOffer(1, true, true);
+            String answer = right.createMediaAnswer(1, SdpDescription.parse(offer), false, true, true);
+            initiator.setLocal(Type.OFFER, offer);
+            responder.setRemote(Type.OFFER, offer);
+            responder.setLocal(Type.ANSWER, answer);
+            initiator.setRemote(Type.ANSWER, answer);
+            Check.isTrue(left.connect(initiator.getCurrentLocal(), initiator.getCurrentRemote()), "shared offerer ICE check started");
+            Check.isTrue(right.connect(responder.getCurrentLocal(), responder.getCurrentRemote()), "shared answerer ICE check started");
+            await(left, "connected");
+            await(right, "connected");
+            Check.equal("0", left.getAudioMid(), "audio tag is retained");
+            Check.equal("1", right.getVideoMid(), "video has its own MID");
+            byte[] leftFrame = {0, 4, 2, 6};
+            byte[] rightFrame = {0, 9, 20, 8};
+            left.sendAudio(new short[] {988});
+            right.sendVideoFrame(rightFrame, System.nanoTime());
+            left.sendVideoFrame(leftFrame, System.nanoTime());
+            right.sendAudio(new short[] {-988});
+            Check.equal(988, firstAudio(right), "right receives only the left PCM");
+            Check.equal(-988, firstAudio(left), "left receives only the right PCM");
+            Check.isTrue(Arrays.equals(leftFrame, waitForVideo(right).getData()), "right receives the separate VP8 source");
+            Check.isTrue(Arrays.equals(rightFrame, waitForVideo(left).getData()), "left receives the separate VP8 source");
+            left.close();
+            await(right, "closed");
+            Check.isFalse(right.canReceiveAudio(), "shared DTLS closure stops audio");
+            Check.isFalse(right.canReceiveVideo(), "shared DTLS closure stops video");
+        } finally {
+            left.close();
+            right.close();
+        }
+    }
+
+    /** Waits for the first authenticated PCM block. / 첫 인증 PCM 블록을 기다린다.
+     * @param transport negotiated media route / 협상 미디어 경로
+     * @return first decoded sample / 첫 복호 표본
+     * @throws InterruptedException if the test is interrupted / 시험이 중단되면 발생 */
+    private static int firstAudio(RtcHostTransport transport) throws InterruptedException {
+        long start = System.nanoTime();
+        while (System.nanoTime() - start < TimeUnit.SECONDS.toNanos(3)) { // 선택 UDP 경로의 수신 작업자가 오디오를 처리할 때까지 기다린다.
+            RtcAudioBlock[] received = transport.drainAudio();
+            if (received.length > 0) {
+                return received[0].getSamples()[0];
+            }
+            Thread.sleep(10);
+        }
+        throw new AssertionError("No authenticated bundled PCM block");
+    }
+
     /** Exchanges active send-only and receive-only video descriptions on the chosen transports. / 선택한 전송에서 송신 전용과 수신 전용 영상 설명을 교환한다.
      * @param offerer RTP sender / RTP 송신자
      * @param answerer RTP receiver / RTP 수신자

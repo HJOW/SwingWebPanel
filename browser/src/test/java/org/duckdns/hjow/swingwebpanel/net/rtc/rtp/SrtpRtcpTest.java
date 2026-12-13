@@ -59,6 +59,31 @@ public final class SrtpRtcpTest {
         reject(reader, wire);
     }
 
+    /** Authenticates two separate RTCP source indexes on one bundled association. / 번들 연관 하나에서 두 독립 RTCP 출처의 인덱스를 인증한다.
+     * @throws IOException if valid control reception fails / 유효한 제어 패킷 수신에 실패할 때 */
+    public void testBundledControlReplayIsPerSource() throws IOException {
+        SrtpRtcp first = new SrtpRtcp(SENDER, KEY, SALT, true);
+        SrtpRtcp second = new SrtpRtcp(SENDER + 1, KEY, SALT, true);
+        SrtpRtcp reader = new SrtpRtcp(-1, KEY, SALT, false, true);
+        try {
+            byte[] a = new RtcpPictureLoss(SENDER, MEDIA).encode();
+            byte[] b = new RtcpPictureLoss(SENDER + 1, MEDIA).encode();
+            byte[] packetA = first.protect(a);
+            byte[] packetB = second.protect(b);
+            byte[] forged = packetB.clone();
+            forged[8] ^= 1;
+            reject(reader, forged);
+            Check.isTrue(Arrays.equals(a, reader.unprotect(packetA)), "first source starts with its own index zero");
+            Check.isTrue(Arrays.equals(b, reader.unprotect(packetB)), "second source can also start with index zero");
+            reject(reader, packetA);
+            reject(reader, packetB);
+        } finally {
+            reader.close();
+            first.close();
+            second.close();
+        }
+    }
+
     /** Detects a missing VP8 reference and exchanges an authenticated PLI. / VP8 참조 손실을 감지하고 인증한 PLI를 교환한다.
      * @throws IOException if protection or authentication fails / 보호 또는 인증에 실패할 때 */
     public void testPictureLossAfterMissingRtpPacket() throws IOException {

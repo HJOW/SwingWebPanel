@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c3a2 공통 경로의 보호 음성·영상 (2026-12-13) ===
+현재 작업 번호: P55-05-c3a2 및 P55-05-c3a 완료, P55-05-c3b 미완료.
+완료한 내용: 공통 ICE·DTLS에 서로 다른 G.711·VP8 페이로드 유형과 송신 SSRC를 연결했다. SRTP와 수신 큐는 출처별로 적용하고 공유한 제어 인증은 송신 SSRC별 SRTCP 재생 창을 유지한다. 같은 인증 출처가 다른 페이로드로 두 섹션에 들어갈 수 없다.
+변경 파일: RtcBundledMedia, RtcHostTransport, RtcG711Transport, RtcVp8Transport, SrtpRtp, SrtpRtcp, RtcSelectedDtlsTest, SrtpRtcpTest, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 RTC 84건 통과, 실패·건너뜀 0건. 동일 UDP·DTLS 경로의 양방향 ±988 PCM과 서로 다른 VP8 바이트와 MID를 대조하고 공유 피어의 닫힘 후 두 종류의 수신이 함께 닫혔다. SRTCP가 두 송신 출처에서 인덱스 0을 독립 수락하고 위조·재생은 거부했다. build/p55-bundle-srtp-rtc.log.
+미해결 사항: 공개 피어의 각 송신기, 두 수신 이벤트·요소 및 독립 Chromium 교환을 연결해야 한다.
+다음 작업 번호: P55-05-c3b.
+
 === P55-05-c3a1 오디오·영상 BUNDLE SDP (2026-12-13) ===
 현재 작업 번호: P55-05-c3a1 완료, P55-05-c3a2 미완료.
 완료한 내용: 태그 미디어만 ICE 후보와 DTLS 매개변수를 제공하는 오디오·영상 제안과 응답을 만든다. 포트 0의 BUNDLE 전용 제안과 비태그 응답을 읽고 정확히 대응하는 위치의 코덱·방향·RTP 출처를 검증한다. 그룹 없는 응답과 충돌하는 페이로드 유형·출처를 BUNDLE로 확정하지 않는다.

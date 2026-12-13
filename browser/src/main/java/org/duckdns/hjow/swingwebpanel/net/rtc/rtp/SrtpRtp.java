@@ -86,6 +86,12 @@ public final class SrtpRtp {
         return packet;
     }
 
+    /** Returns the configured or authenticated source. / 설정하거나 인증한 출처를 반환한다.
+     * @return bound source or minus one while unknown / 연결 출처. 알 수 없으면 -1 */
+    public synchronized long getSource() {
+        return ssrc;
+    }
+
     /** Makes the context unusable and clears its owned key arrays. / 컨텍스트 사용을 끝내고 소유한 키 배열을 지운다. */
     public synchronized void close() {
         closed = true;

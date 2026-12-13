@@ -193,6 +193,18 @@ final class RtcG711Transport implements RtcRtpTransport {
         return !closed && send;
     }
 
+    /** Identifies the selected audio payload type. / 선택 오디오 페이로드 유형을 식별한다.
+     * @return negotiated payload number / 협상한 페이로드 번호 */
+    int getPayloadType() {
+        return payloadType;
+    }
+
+    /** Gives the announced or authenticated origin of the audio stream. / 오디오 스트림의 알리거나 인증한 출처를 반환한다.
+     * @return remote SSRC or minus one / 원격 SSRC 또는 -1 */
+    synchronized long getReceiveSource() {
+        return incoming == null ? remoteSource : incoming.getSource();
+    }
+
     /** Releases all audio protection states and pending blocks. / 모든 오디오 보호 상태와 대기 블록을 해제한다. */
     public synchronized void close() {
         closed = true;
