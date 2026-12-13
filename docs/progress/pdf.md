@@ -303,6 +303,8 @@ PDF 이미지 XObject는 선행 바이트 필터를 처리한 뒤 단일 1비트
 
 내장 외곽선을 찾지 못한 글리프는 설치된 PDF 글꼴 이름과 JRE 논리 글꼴에서 선택한다. 단순 글꼴의 미지 글리프 이름은 ToUnicode를 참조하고 CID의 대체 외곽선은 ToUnicode 또는 문자 모음에 따르는 유니코드를 사용한다. 가로 W 및 세로 W2 원점과 전진량은 PDF 메트릭을 유지한다. 단순 글리프, 두 바이트 CID, 세로 위치, 미리 정의된 한국어 매핑의 전체 쪽 화소를 대조했다. [ISO 32000-1 §9.6.2.2·§9.7.4.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=303)
 
+Tr 0–7은 채우기와 획에 같은 경로 합성기를 사용한다. 획 굵기와 점선은 현재 사용자 공간에 따르며, 자르기에는 글리프 외곽선 자체를 비영 규칙으로 누적한다. ET에서 이전 클립과 교차한다. 빈 외곽선과 Type 3은 텍스트 클립에 모양을 추가하지 않는다. 내장 사각형의 채우기 색, 획 안팎, 두 글리프 사이와 q/Q 복원을 대조했다. [ISO 32000-1 §9.3.6](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=290)
+
 ## 투명도 합성
 
 표 136의 분리 모드 12개 및 Compatible 별칭, 표 137의 비분리 모드 네 개를 정규화한 성분에 적용한다. 감산 성분은 보수를 써서 계산하며 CMYK의 비분리 혼합에서 K는 Luminosity일 때 원본, 나머지는 배경에서 가져온다. 알파를 적용할 때 배경·원본·혼합 결과를 각각 가중한 뒤 합성 알파로 정규화한다. 독립 계산으로 RGB 16개 모드, 두 색역 경계, Gray와 CMYK 및 부분 알파를 대조했다. [ISO 32000-1 §11.3.3–7, 표 136–137](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=332)

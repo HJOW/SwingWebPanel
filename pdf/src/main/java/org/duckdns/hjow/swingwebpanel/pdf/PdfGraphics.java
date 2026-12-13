@@ -581,14 +581,15 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
     }
 
-    /** Paints one visible text outline with the active fill parameters. / 활성 채우기 매개변수로 보이는 텍스트 외곽선 하나를 그린다.
+    /** Paints one visible text outline with the active path parameters. / 활성 경로 매개변수로 보이는 텍스트 외곽선 하나를 그린다.
      * @param outline glyph in initial page coordinates / 초기 쪽 좌표의 글리프
+     * @param mode rendering mode reduced to its painting component / 렌더링 모드의 그리기 부분
      * @param offset operator source position / 연산자 원본 위치
-     * @throws IOException on a fill failure or work budget exhaustion / 채우기 실패 또는 작업 한도 초과 시
+     * @throws IOException on a drawing failure or work budget exhaustion / 그리기 실패 또는 작업 한도 초과 시
      */
-    void paintTextFill(Shape outline, long offset) throws IOException {
+    void paintTextOutline(Shape outline, int mode, long offset) throws IOException {
         if (paintingVisible()) {
-            fillShape(outline, offset);
+            paintOutline(outline, mode == 0 || mode == 2, mode == 1 || mode == 2, offset);
         }
     }
 
@@ -1277,11 +1278,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             }
             path.setWindingRule(even ? Path2D.WIND_EVEN_ODD : Path2D.WIND_NON_ZERO);
             if (paintingVisible()) {
-                if (fill && stroke && needsCompoundPath()) {
-                    paintCompoundPath(offset);
-                } else {
-                    paintPath(fill, stroke, null, offset);
-                }
+                paintOutline(path, fill, stroke, offset);
             }
         }
         if (pendingClip >= 0) {
@@ -1290,16 +1287,40 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             if (segments > MAX_CLIP_SEGMENTS) {
                 throw PdfLexer.limit("PDF clipping path has too many segments", offset);
             }
-            Area clip = new Area(path);
-            if (state.clip != null) {
-                clip.intersect(new Area(state.clip));
-            }
-            checkClip(clip, offset);
-            state.clip = clip;
+            intersectClip(path, offset);
         }
         path.reset();
         segments = 0;
         pendingClip = -1;
+    }
+
+    /** Intersects the active clip with a completed path or text object. / 활성 자르기 영역을 완성한 경로 또는 텍스트 객체와 교차한다.
+     * @param source outline in initial page coordinates / 초기 쪽 좌표의 외곽선
+     * @param offset operator position / 연산자 위치
+     * @throws PdfException if the intersection exceeds the geometry budget / 교집합이 영역 한도를 넘을 때
+     */
+    void intersectClip(Shape source, long offset) throws PdfException {
+        Area clip = new Area(source);
+        if (state.clip != null) {
+            clip.intersect(new Area(state.clip));
+        }
+        clipSegments(clip, 0, offset);
+        state.clip = clip;
+    }
+
+    /** Paints an outline using the selected path rendering operations. / 선택한 경로 그리기 연산으로 외곽선을 표시한다.
+     * @param source outline in initial page coordinates / 초기 쪽 좌표의 외곽선
+     * @param fill whether the interior is painted / 내부를 그릴지 여부
+     * @param stroke whether the boundary is painted / 경계를 그릴지 여부
+     * @param offset operator source position / 연산자 원본 위치
+     * @throws IOException on a rendering failure or work limit / 렌더링 실패 또는 작업 한도 초과 시
+     */
+    private void paintOutline(Shape source, boolean fill, boolean stroke, long offset) throws IOException {
+        if (fill && stroke && needsCompoundPath()) {
+            paintCompoundPath(source, offset);
+        } else {
+            paintPath(source, fill, stroke, null, offset);
+        }
     }
 
     /** Checks whether the combined paint operation needs independent coverage. / 채우기·획 결합 연산에 독립 피복도가 필요한지 확인한다.
@@ -1314,16 +1335,17 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     }
 
     /** Paints fill and stroke as one source with priority for the stroking geometry. / 채우기와 획을 원본 하나로 그리며 획 영역을 우선한다.
+     * @param source outline in initial page coordinates / 초기 쪽 좌표의 외곽선
      * @param offset operator source position / 연산자 원본 위치
      * @throws IOException on a path complexity or rendering limit / 경로 복잡도 또는 렌더링 한도 초과 시
      */
-    private void paintCompoundPath(long offset) throws IOException {
-        Shape outline = patternOutline(offset);
+    private void paintCompoundPath(Shape source, long offset) throws IOException {
+        Shape outline = strokeOutline(source, offset);
         if (outline == null || outline.getBounds2D().isEmpty()) {
-            paintPath(true, false, null, offset);
+            paintPath(source, true, false, null, offset);
             return;
         }
-        Rectangle2D bounds = path.getBounds2D().createUnion(outline.getBounds2D());
+        Rectangle2D bounds = source.getBounds2D().createUnion(outline.getBounds2D());
         Graphics2D target = (Graphics2D) canvas.create();
         try {
             if (state.clip != null) {
@@ -1336,9 +1358,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                     PdfGraphics child = new PdfGraphics(this, object.canvas, object.image, object, resources, state, 1, stencil);
                     child.state.blend = PdfBlendMode.NORMAL;
                     child.state.softMask = null;
-                    child.path.setWindingRule(path.getWindingRule());
-                    child.path.append(path, false);
-                    child.paintPath(true, true, outline, offset);
+                    child.paintPath(source, true, true, outline, offset);
                     paintCaptured(object, opacity, state.softMask, offset);
                 } finally {
                     object.dispose();
@@ -1349,25 +1369,26 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
     }
 
-    /** Paints the selected portions of the current path in their source order. / 현재 경로의 선택한 부분을 원본 순서대로 그린다.
+    /** Paints the selected portions of an outline in their source order. / 외곽선의 선택한 부분을 원본 순서대로 그린다.
+     * @param source outline in initial page coordinates / 초기 쪽 좌표의 외곽선
      * @param fill whether the interior is painted / 내부를 그릴지 여부
      * @param stroke whether the boundary is painted / 경계를 그릴지 여부
      * @param outline optional prepared stroking geometry / 선택 준비 획 영역
      * @param offset operator source position / 연산자 원본 위치
      * @throws IOException on a rendering error or work limit / 렌더링 오류 또는 작업 한도 초과 시
      */
-    private void paintPath(boolean fill, boolean stroke, Shape outline, long offset) throws IOException {
+    private void paintPath(Shape source, boolean fill, boolean stroke, Shape outline, long offset) throws IOException {
         if (fill) {
-            fillShape(path, offset);
+            fillShape(source, offset);
         }
         if (stroke && shouldPaint(state.strokeAlpha)) {
             if (state.strokePattern != null) {
-                Shape shape = outline == null ? patternOutline(offset) : outline;
+                Shape shape = outline == null ? strokeOutline(source, offset) : outline;
                 if (shape != null) {
                     paintPattern(state.strokePattern, shape, state.strokeAlpha, offset);
                 }
             } else if (state.stroke != null) {
-                stroke(offset);
+                stroke(source, offset);
             }
         }
     }
@@ -1396,16 +1417,17 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
     }
 
-    /** Builds the shape of a PDF stroke to clip a pattern. / 패턴을 자르는 PDF 획의 도형을 만든다.
+    /** Builds the shape of a PDF stroke for pattern or compound painting. / 패턴 또는 결합 그리기에 쓰는 PDF 획의 도형을 만든다.
+     * @param source outline in initial page coordinates / 초기 쪽 좌표의 외곽선
      * @param offset source offset / 원본 오프셋
      * @return page-space outline or null if its transform is singular / 쪽 공간 외곽선 또는 변환이 특이하면 null
      * @throws PdfException if the dash expansion exceeds its budget / 점선 확장량이 예산을 넘을 때
      */
-    private Shape patternOutline(long offset) throws PdfException {
+    private Shape strokeOutline(Shape source, long offset) throws PdfException {
         try {
             if (state.width == 0) {
                 AffineTransform pixels = canvas.getTransform();
-                Shape pixelPath = pixels.createTransformedShape(path);
+                Shape pixelPath = pixels.createTransformedShape(source);
                 AffineTransform userToPixels = new AffineTransform(pixels);
                 userToPixels.concatenate(state.transform);
                 double scale = Math.sqrt(Math.abs(userToPixels.getDeterminant()));
@@ -1413,7 +1435,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                 checkDashes(pixelPath, hairline.getDashArray(), offset);
                 return pixels.createInverse().createTransformedShape(hairline.createStrokedShape(pixelPath));
             }
-            Shape userPath = state.transform.createInverse().createTransformedShape(path);
+            Shape userPath = state.transform.createInverse().createTransformedShape(source);
             checkDashes(userPath, offset);
             return state.transform.createTransformedShape(state.line().createStrokedShape(userPath));
         } catch (NoninvertibleTransformException e) {
@@ -1542,28 +1564,31 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         endPath(Command.END_PATH, offset);
     }
 
-    /** Confirms that the clipping intersection stays within the geometry budget. / 자르기 교집합의 결과가 영역 한도 안에 있는지 확인한다.
-     * @param clip resulting clip / 자르기 결과
+    /** Counts clipping geometry while enforcing a shared segment limit. / 공통 선분 한도를 적용하면서 자르기 영역의 선분을 센다.
+     * @param clip outline to count / 선분을 셀 외곽선
+     * @param count number of segments already counted in the clip / 자르기 영역에서 이미 센 선분 수
      * @param offset source offset / 원본 오프셋
+     * @return accumulated segment count / 누적한 선분 수
      * @throws PdfException if the result has too many segments / 결과의 선분이 한도를 넘을 때
      */
-    private static void checkClip(Shape clip, long offset) throws PdfException {
+    static int clipSegments(Shape clip, int count, long offset) throws PdfException {
         PathIterator iterator = clip.getPathIterator(null);
-        int count = 0;
-        // 교차로 생성된 경로도 이후의 누적 교차를 위해 같은 한도를 적용한다.
+        // 교차로 생성한 경로와 누적 중인 텍스트 클립에 같은 한도를 적용한다.
         while (!iterator.isDone()) {
             if (++count > MAX_CLIP_SEGMENTS) {
                 throw PdfLexer.limit("PDF clipping intersection has too many segments", offset);
             }
             iterator.next();
         }
+        return count;
     }
 
     /** Paints a stroke with PDF line widths measured in the user space active at painting. / 그리기 시점의 사용자 공간 단위로 PDF 선 굵기를 적용한다.
+     * @param source outline in initial page coordinates / 초기 쪽 좌표의 외곽선
      * @param offset source offset / 원본 오프셋
      * @throws IOException on too many dash sections or exhausted drawing work / 점선 조각 수 또는 그리기 작업 한도 초과 시
      */
-    private void stroke(long offset) throws IOException {
+    private void stroke(Shape source, long offset) throws IOException {
         Mark mark = solidMark(true, null, offset);
         if (mark == null) {
             return;
@@ -1573,14 +1598,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             drawing.setStroke(state.line());
             try {
                 // 저장된 경로를 현재 사용자 공간으로 되돌려 획 굵기와 점선을 같은 CTM으로 그린다.
-                Shape userPath = state.transform.isIdentity() ? path : state.transform.createInverse().createTransformedShape(path);
+                Shape userPath = state.transform.isIdentity() ? source : state.transform.createInverse().createTransformedShape(source);
                 checkDashes(userPath, offset);
                 drawing.transform(state.transform);
                 drawing.draw(userPath);
             } catch (NoninvertibleTransformException e) {
                 if (state.width == 0) {
-                    checkDashes(path, offset);
-                    drawing.draw(path);
+                    checkDashes(source, offset);
+                    drawing.draw(source);
                 }
             }
             mark.finish();

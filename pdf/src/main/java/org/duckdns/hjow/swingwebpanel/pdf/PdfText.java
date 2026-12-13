@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.util.HashMap;
@@ -114,6 +115,10 @@ final class PdfText {
     private final AffineTransform matrix = new AffineTransform();
     /** Matrix containing the start of the current line. / 현재 행의 시작 위치를 포함한 행렬. */
     private final AffineTransform line = new AffineTransform();
+    /** Combined text clipping outline in page coordinates until ET. / ET를 만나기 전까지 쪽 좌표로 보관하는 텍스트 자르기 외곽선. */
+    private Path2D.Double clip;
+    /** Segment count of the accumulated text clip. / 누적한 텍스트 자르기 외곽선의 선분 수. */
+    private int clipSegments;
 
     /** Creates a text operator scope for one page or form. / 쪽 또는 폼 하나의 텍스트 연산자 범위를 만든다. */
     PdfText() {
@@ -207,6 +212,12 @@ final class PdfText {
         switch (command) {
             case END:
                 PdfGraphics.require(operands, 0, offset);
+                // 텍스트를 표시하는 동안에는 이전 클립을 유지하고 ET에서 모은 외곽선을 교차한다.
+                if (clip != null) {
+                    graphics.intersectClip(clip, offset);
+                    clip = null;
+                    clipSegments = 0;
+                }
                 active = false;
                 break;
             case MOVE: case MOVE_LEADING:
@@ -294,7 +305,7 @@ final class PdfText {
             // 추출은 렌더링 모드와 무관하게 문자열을 수집하고 Type 3 모양은 Tr 3에서만 숨긴다.
             if (graphics.extraction != null) {
                 graphics.extractGlyph(style.font, code, matrix, displacement * (style.font.vertical() ? 1 : style.horizontalScale), offset);
-            } else if (glyph.type3 != null ? style.mode != 3 : (style.mode & 3) == 0 || (style.mode & 3) == 2) {
+            } else if (style.mode != 3) {
                 paintGlyph(glyph, state, graphics, offset);
             }
             advance(style, displacement);
@@ -338,7 +349,18 @@ final class PdfText {
             throw PdfLexer.limit("PDF glyph position exceeds its coordinate budget", offset);
         }
         if (!bounds.isEmpty()) {
-            graphics.paintTextFill(outline, offset);
+            int mode = style.mode & 3;
+            if (mode != 3) {
+                graphics.paintTextOutline(outline, mode, offset);
+            }
+            // 모드 4–7은 획의 굵기와 관계없이 글리프 외곽선으로 자른다.
+            if (style.mode >= 4) {
+                clipSegments = PdfGraphics.clipSegments(outline, clipSegments, offset);
+                if (clip == null) {
+                    clip = new Path2D.Double(Path2D.WIND_NON_ZERO);
+                }
+                clip.append(outline, false);
+            }
         }
     }
 
