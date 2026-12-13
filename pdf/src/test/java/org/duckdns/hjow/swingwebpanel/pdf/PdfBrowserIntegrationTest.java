@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.JMenuItem;
 import javax.swing.JTextField;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
@@ -117,6 +119,11 @@ public final class PdfBrowserIntegrationTest {
             click(child, awaitBox(child, "next", true));
             awaitPage(child, 100, 0x0000ff);
             Check.equal(server.url("/child.pdf"), child.getPage(), "popup owns the PDF navigation");
+            java.util.Vector<String> popupHistory = child.getHistories();
+            child.refresh(true);
+            awaitPage(child, 100, 0xff0000);
+            Check.isTrue(server.count("/child.pdf") >= 2, "popup force-refresh fetches its PDF again");
+            Check.equal(popupHistory, child.getHistories(), "popup refresh keeps its own history");
             child.dispose();
             child = null;
             Check.equal(server.url("/page"), panel.getPage(), "disposing popup retains opener URL");
@@ -337,6 +344,7 @@ public final class PdfBrowserIntegrationTest {
             String html = "<!doctype html><style>html,body{margin:0}button{display:block;height:30px}"
                     + "iframe{border:0;width:600px;height:350px}</style>"
                     + "<button id='replace' onclick=\"document.getElementById('f').src='/blue.pdf'\">Replace</button>"
+                    + "<button id='remove' onclick=\"var f=document.getElementById('f');f.parentNode.removeChild(f)\">Remove</button>"
                     + "<iframe id='f' src='/large.pdf'></iframe>";
             byte[] blue = new String(twoPages(), "ISO-8859-1").replace("1 0 0 rg", "0 0 1 rg").getBytes("ISO-8859-1");
             server.routeFixed("/page", TestHttpServer.Response.html(html));
@@ -365,6 +373,15 @@ public final class PdfBrowserIntegrationTest {
             synchronized (controller) {
                 Check.isNull(engineField.get(controller), "old PDF engine handle is closed");
             }
+            Object second = framePdfController(panel);
+            MediaData secondSource = (MediaData) sourceField.get(second);
+            click(panel, awaitBox(panel, "remove", false));
+            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 남은 프레임을 제거한 뒤 두 번째 원본도 해제되는지 기다린다.
+            while (!secondSource.isReleased() && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            Check.isTrue(secondSource.isReleased(), "removing the frame releases its current PDF");
             Check.equal(server.url("/page"), panel.getPage(), "frame replacement keeps the parent URL");
             Check.equal(html, panel.getContent(), "frame replacement keeps the parent source");
             Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "frame replacement does not add parent history");
@@ -388,6 +405,153 @@ public final class PdfBrowserIntegrationTest {
     public void testSandboxedPdfFrameAttachment() throws Exception {
         checkFrameAttachment(false);
         checkFrameAttachment(true);
+    }
+
+    /** Saves the frame PDF from its context menu and rejects a stale menu after replacement.
+     * 프레임 PDF를 컨텍스트 메뉴에서 저장하고 교체 뒤 오래된 메뉴는 거부한다.
+     * @throws Exception on loading or transfer failure / 읽기 또는 전송 실패 시 */
+    public void testPdfFrameContextMenuAndStaleAction() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        final MenuBrowser panel = browser();
+        final File saved = File.createTempFile("swingwebpanel-frame-menu-", ".pdf");
+        Check.isTrue(saved.delete(), "menu download target is initially absent");
+        final CountDownLatch requested = new CountDownLatch(1);
+        final AtomicInteger count = new AtomicInteger();
+        SwingDownloadHandler downloads = new SwingDownloadHandler(panel, new ResourceFetcher(null, FetchLimits.DEFAULT, null),
+                new CookieStore(), null) {
+            /** Enables an offscreen transfer. / 화면 밖 전송을 활성화한다.
+             * @return false to use the substituted popup / 대체 팝업을 사용하도록 false */
+            protected boolean isHeadless() {
+                return false;
+            }
+
+            /** Records the request and chooses its destination. / 요청을 기록하고 대상을 정한다.
+             * @param request selected download / 선택한 다운로드
+             * @param control transfer controller / 전송 컨트롤러
+             * @return null for an offscreen transfer / 화면 밖 전송이므로 null */
+            protected DownloadHandle createDownloadPopup(DownloadRequest request, DownloadControl control) {
+                count.incrementAndGet();
+                control.changeTarget(saved);
+                requested.countDown();
+                return null;
+            }
+        };
+        try {
+            byte[] original = twoPages();
+            byte[] replacement = new String(original, "ISO-8859-1").replace("1 0 0 rg", "0 0 1 rg").getBytes("ISO-8859-1");
+            String html = "<!doctype html><style>html,body{margin:0}button{display:block;height:30px}"
+                    + "iframe{border:0;width:600px;height:350px}</style>"
+                    + "<button id='replace' onclick=\"document.getElementById('f').src='/blue.pdf'\">Replace</button>"
+                    + "<iframe id='f' src='/red.pdf'></iframe>";
+            server.routeFixed("/page", TestHttpServer.Response.html(html));
+            server.routeFixed("/red.pdf", new TestHttpServer.Response(200).bytes("application/pdf", original));
+            server.routeFixed("/blue.pdf", new TestHttpServer.Response(200).bytes("application/pdf", replacement));
+            server.start();
+            BrowserSession session = (BrowserSession) internal(panel, "session");
+            session.setDownloadHandler(downloads);
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            Rectangle page = frameControl(panel, "swp-pdf-view");
+            page.y += 30;
+            checkPdfMenu(panel, page);
+            final JMenuItem current = menuItem(panel.menu, "download-media");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Activates the visible frame download command. / 보이는 프레임 다운로드 명령을 실행한다. */
+                public void run() {
+                    current.doClick();
+                }
+            });
+            Check.isTrue(requested.await(5, TimeUnit.SECONDS) && downloads.awaitIdle(5000), "menu download finishes");
+            java.io.DataInputStream input = new java.io.DataInputStream(new FileInputStream(saved));
+            try {
+                byte[] actual = new byte[original.length];
+                input.readFully(actual);
+                Check.equal(Integer.valueOf(-1), Integer.valueOf(input.read()), "menu download has no extra bytes");
+                Check.isTrue(Arrays.equals(original, actual), "menu downloads the original frame PDF");
+            } finally {
+                input.close();
+            }
+            panel.menu = null;
+            checkPdfMenu(panel, page);
+            final JMenuItem stale = menuItem(panel.menu, "download-media");
+            click(panel, awaitBox(panel, "replace", false));
+            awaitFrameColor(panel, 0, 600, 0x0000ff);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Attempts the command captured before frame navigation. / 프레임 이동 전에 잡아 둔 명령을 시도한다. */
+                public void run() {
+                    stale.doClick();
+                }
+            });
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Drains a possible download handoff. / 다운로드 인계가 있다면 처리한다. */
+                public void run() {
+                }
+            });
+            Check.equal(Integer.valueOf(0), Integer.valueOf(downloads.getActiveCount()), "stale frame menu starts no transfer");
+            Check.equal(Integer.valueOf(1), Integer.valueOf(count.get()), "stale frame menu starts no download");
+            Check.equal(server.url("/page"), panel.getPage(), "menu and frame navigation keep the parent URL");
+            Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "menu and frame navigation keep parent history");
+        } finally {
+            downloads.dispose();
+            panel.dispose();
+            server.stop();
+            saved.delete();
+        }
+    }
+
+    /** Follows internal and external PDF links inside a frame without navigating its parent.
+     * 프레임의 PDF 내부·외부 링크를 따라가되 부모는 이동하지 않는다.
+     * @throws Exception on loading or interaction failure / 읽기 또는 상호작용 실패 시 */
+    public void testPdfFrameLinksStayInFrame() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        try {
+            String html = "<!doctype html><style>html,body{margin:0}iframe{border:0;width:600px;height:400px}</style>"
+                    + "<iframe src='/child.pdf'></iframe>";
+            server.routeFixed("/page", TestHttpServer.Response.html(html));
+            server.routeFixed("/child.pdf", new TestHttpServer.Response(200).bytes("application/pdf", twoPages()));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            Rectangle page = frameControl(panel, "swp-pdf-view");
+            click(panel, new Rectangle(page.x + 15, page.y + 15, 1, 1));
+            awaitFrameColor(panel, 0, 600, 0x0000ff);
+            click(panel, frameAction(panel, "previous"));
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            page = frameControl(panel, "swp-pdf-view");
+            click(panel, new Rectangle(page.x + 90, page.y + 22, 1, 1));
+            Object frame = frameAt(panel, 1);
+            Field content = frame.getClass().getDeclaredField("content");
+            content.setAccessible(true);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 외부 주석의 about:blank 이동이 해당 프레임에서 확정될 때까지 기다린다.
+            while (!"about:blank".equals(((org.duckdns.hjow.swingwebpanel.core.PageSnapshot) content.get(frame)).getUrl())
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            Check.equal("about:blank", ((org.duckdns.hjow.swingwebpanel.core.PageSnapshot) content.get(frame)).getUrl(),
+                    "external PDF link navigates the frame");
+            Check.equal(server.url("/page"), panel.getPage(), "PDF links leave the parent URL unchanged");
+            Check.equal(html, panel.getContent(), "PDF links leave the parent source unchanged");
+            Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "PDF links leave parent history unchanged");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Finds a named command in an assembled menu. / 완성된 메뉴에서 이름이 지정된 명령을 찾는다.
+     * @param menu assembled menu / 완성된 메뉴
+     * @param name command name / 명령 이름
+     * @return matching item / 일치하는 항목 */
+    private static JMenuItem menuItem(JPopupMenu menu, String name) {
+        // 이름으로 명령을 찾아 표시 언어와 무관하게 선택한다.
+        for (Component item : menu.getComponents()) {
+            if (item instanceof JMenuItem && name.equals(item.getName())) {
+                return (JMenuItem) item;
+            }
+        }
+        throw new AssertionError("missing menu item " + name);
     }
 
     /** Checks that an attachment does not replace the PDF frame. / 첨부 응답이 PDF 프레임을 교체하지 않는지 확인한다.
