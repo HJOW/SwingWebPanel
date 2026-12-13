@@ -35,6 +35,8 @@ import org.duckdns.hjow.swingwebpanel.download.DownloadHandle;
 import org.duckdns.hjow.swingwebpanel.download.DownloadRequest;
 import org.duckdns.hjow.swingwebpanel.download.SwingDownloadHandler;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
@@ -325,6 +327,80 @@ public final class PdfBrowserIntegrationTest {
         }
     }
 
+    /** Releases the first frame PDF's file spool after a different PDF is installed.
+     * 프레임에 다른 PDF를 설치한 뒤 첫 PDF의 파일 스풀을 해제한다.
+     * @throws Exception on loading or disposal failure / 읽기 또는 폐기 실패 시 */
+    public void testReplacingFramePdfReleasesOriginalSpool() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        try {
+            String html = "<!doctype html><style>html,body{margin:0}button{display:block;height:30px}"
+                    + "iframe{border:0;width:600px;height:350px}</style>"
+                    + "<button id='replace' onclick=\"document.getElementById('f').src='/blue.pdf'\">Replace</button>"
+                    + "<iframe id='f' src='/large.pdf'></iframe>";
+            byte[] blue = new String(twoPages(), "ISO-8859-1").replace("1 0 0 rg", "0 0 1 rg").getBytes("ISO-8859-1");
+            server.routeFixed("/page", TestHttpServer.Response.html(html));
+            server.routeFixed("/large.pdf", new TestHttpServer.Response(200).bytes("application/pdf", largePdf()));
+            server.routeFixed("/blue.pdf", new TestHttpServer.Response(200).bytes("application/pdf", blue));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            Object controller = framePdfController(panel);
+            Field sourceField = controller.getClass().getDeclaredField("source");
+            sourceField.setAccessible(true);
+            MediaData original = (MediaData) sourceField.get(controller);
+            File spool = original.getFile();
+            Check.isTrue(spool != null && spool.exists(), "large frame PDF owns a file spool");
+            click(panel, awaitBox(panel, "replace", false));
+            awaitFrameColor(panel, 0, 600, 0x0000ff);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 렌더 작업이 끝나고 이전 PDF가 원본 파일을 놓을 때까지 기다린다.
+            while ((!original.isReleased() || spool.exists()) && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            Check.isTrue(original.isReleased(), "old frame response is released");
+            Check.isTrue(!spool.exists(), "old frame response spool is deleted");
+            Field engineField = controller.getClass().getDeclaredField("pdf");
+            engineField.setAccessible(true);
+            synchronized (controller) {
+                Check.isNull(engineField.get(controller), "old PDF engine handle is closed");
+            }
+            Check.equal(server.url("/page"), panel.getPage(), "frame replacement keeps the parent URL");
+            Check.equal(html, panel.getContent(), "frame replacement keeps the parent source");
+            Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "frame replacement does not add parent history");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Builds a valid PDF containing an unreferenced large stream. / 참조되지 않는 큰 스트림을 담은 유효한 PDF를 만든다.
+     * @return PDF larger than the in-memory response limit / 메모리 응답 한도를 넘는 PDF
+     * @throws IOException on fixture construction failure / 시험 자료 생성 실패 시 */
+    private static byte[] largePdf() throws IOException {
+        PdfFixture pdf = new PdfFixture();
+        int root = pdf.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = pdf.object(2, 0, "<< /Type /Pages /MediaBox [0 0 100 120] /Count 1 /Kids [3 0 R] >>");
+        int page = pdf.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>");
+        int red = pdf.streamObject(4, "", "1 0 0 rg 0 0 100 120 re f".getBytes("US-ASCII"));
+        int padding = pdf.streamObject(5, "", new byte[MediaSpool.MEMORY_LIMIT + 1]);
+        return PdfPageContentTest.complete(pdf, root, pages, page, red, padding);
+    }
+
+    /** Reads the currently displayed frame PDF controller. / 현재 표시된 프레임 PDF 컨트롤러를 읽는다.
+     * @param panel containing browser / 포함 브라우저
+     * @return PDF controller / PDF 컨트롤러
+     * @throws Exception on reflection failure / 리플렉션 실패 시 */
+    private static Object framePdfController(SwingWebPanel panel) throws Exception {
+        Object frame = frameAt(panel, 1);
+        Field pageField = frame.getClass().getDeclaredField("page");
+        pageField.setAccessible(true);
+        HtmlPageDocument page = (HtmlPageDocument) pageField.get(frame);
+        Method pdf = HtmlPageDocument.class.getDeclaredMethod("pdf");
+        pdf.setAccessible(true);
+        return pdf.invoke(page);
+    }
+
     /** Sends a wheel event through the page component. / 페이지 컴포넌트에 휠 이벤트를 보낸다.
      * @param panel browser / 브라우저
      * @param x component x / 컴포넌트 x
@@ -413,6 +489,26 @@ public final class PdfBrowserIntegrationTest {
      * @return control bounds in its frame / 해당 프레임의 컨트롤 영역
      * @throws Exception on missing layout or reflection failure / 배치가 없거나 리플렉션이 실패할 때 */
     private static Rectangle frameControl(SwingWebPanel panel, String id, int depth) throws Exception {
+        Object frame = frameAt(panel, depth);
+        Field pageField = frame.getClass().getDeclaredField("page");
+        pageField.setAccessible(true);
+        HtmlPageDocument page = (HtmlPageDocument) pageField.get(frame);
+        Field renderedField = frame.getClass().getDeclaredField("lastRendered");
+        renderedField.setAccessible(true);
+        RenderedPage rendered = (RenderedPage) renderedField.get(frame);
+        Element element = page.getDocument().getElementById(id);
+        List<LayoutBox> boxes = rendered.getLayout().getBoxes(element);
+        Check.isTrue(!boxes.isEmpty(), "frame control is laid out: " + id);
+        LayoutBox box = boxes.get(0);
+        return new Rectangle((int) box.getContentX(), (int) box.getContentY(), (int) box.getContentWidth(), (int) box.getContentHeight());
+    }
+
+    /** Reads a context in a chain of first-child frames. / 첫 자식 프레임 연쇄에서 문맥을 읽는다.
+     * @param panel containing browser / 포함 브라우저
+     * @param depth number of nested frames / 중첩 프레임 수
+     * @return the requested context / 요청한 문맥
+     * @throws Exception on reflection failure / 리플렉션 실패 시 */
+    private static Object frameAt(SwingWebPanel panel, int depth) throws Exception {
         BrowserSession session = (BrowserSession) internal(panel, "session");
         HtmlPageDocument page = (HtmlPageDocument) session.getSnapshot().getDocument();
         Method frames = HtmlPageDocument.class.getDeclaredMethod("frames");
@@ -428,14 +524,7 @@ public final class PdfBrowserIntegrationTest {
             pageField.setAccessible(true);
             page = (HtmlPageDocument) pageField.get(frame);
         }
-        Field renderedField = frame.getClass().getDeclaredField("lastRendered");
-        renderedField.setAccessible(true);
-        RenderedPage rendered = (RenderedPage) renderedField.get(frame);
-        Element element = page.getDocument().getElementById(id);
-        List<LayoutBox> boxes = rendered.getLayout().getBoxes(element);
-        Check.isTrue(!boxes.isEmpty(), "frame control is laid out: " + id);
-        LayoutBox box = boxes.get(0);
-        return new Rectangle((int) box.getContentX(), (int) box.getContentY(), (int) box.getContentWidth(), (int) box.getContentHeight());
+        return frame;
     }
 
     /** Waits for the PDF color inside one frame's clipped area. / 프레임 클립 영역에서 PDF 색상이 나타나기를 기다린다.
