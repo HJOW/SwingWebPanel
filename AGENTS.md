@@ -2496,7 +2496,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
         - [x] P61-05-d6c4. JPX 제한·일반 ICC와 다음 색 명세 선택, 채널 수에 따른 장치 색 대체를 `PdfJpxColor`에서 연결한다. 유효·손상·미지원 프로파일과 색 우선순위를 검증한다.
       - [ ] P61-05-d6d. PDF XObject의 `JPXDecode` 최종 필터, 치수, 색 공간 선택과 `Decode` 규칙을 연결한다. 스텐실, 색 키, 외부 마스크와 `SMaskInData`의 알파 결과를 검증한다.
         - [x] P61-05-d6d1. `PdfFilters`·`PdfFile`에서 이미지 XObject의 마지막 JPX 필터를 선택하고 선행 필터와 Crypt를 적용해 원래 JP2 또는 JPX를 읽는다. 잘못된 필터 위치와 인라인 이미지 사용을 검증한다.
-        - [ ] P61-05-d6d2. `PdfImage`와 그래픽 그리기에 JPX 색 래스터와 스텐실을 연결한다. 원본 정밀도·치수, PDF 색 재정의, `BitsPerComponent`·`Decode`, 내장 팔레트와 패턴 스텐실을 검증한다.
+        - [x] P61-05-d6d2. `PdfImage`와 그래픽 그리기에 JPX 색 래스터와 스텐실을 연결한다. 원본 정밀도·치수, PDF 색 재정의, `BitsPerComponent`·`Decode`, 내장 팔레트와 패턴 스텐실을 검증한다.
         - [ ] P61-05-d6d3. JPX의 내장 알파·색 키, PDF 색 키와 외부 명시·소프트 마스크를 적용한다. `SMaskInData` 0·1·2, 사전 합성 색 복원, 외부 마스크를 가진 JPX 및 JPX 마스크의 교차 배치를 검증한다.
       - [ ] P61-05-d6e. OpenJPEG·Poppler의 대표 JP2/JPX PDF 그림, 색·알파·서브샘플 결과와 JRE 6 회귀를 대조한다.
   - [ ] P61-05-e. JBIG2 자체 디코더.

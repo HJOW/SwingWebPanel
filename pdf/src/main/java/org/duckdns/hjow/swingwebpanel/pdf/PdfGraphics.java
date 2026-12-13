@@ -492,7 +492,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on malformed data, invalid masks or size limits / 데이터·마스크 오류 또는 크기 한도 초과 시
      */
     private void drawImage(PdfFile.Indirect stream, Map<String, PdfObject> entries, long offset) throws IOException {
-        PdfImage image = new PdfImage(file, colors, entries, offset);
+        PdfImage image = PdfImage.readXObject(file, colors, content, stream, false, offset);
         if (stencil && !image.stencil) {
             throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
         }
@@ -505,7 +505,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             throw PdfLexer.error("PDF stencil cannot have an image mask", offset);
         }
         image.charge(content, stream.streamLength, offset);
-        byte[] data = file.decodedImage(stream, image);
+        byte[] data = image.readSamples(file, stream);
         // Mask의 배열은 원본 샘플을 검사하고, 마스크 스트림은 별도의 격자로 본다.
         if (hasSoftMask) {
             drawSoftMask(stream, image, data, softMaskValue, offset);
@@ -556,12 +556,12 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      */
     private void drawExplicitMask(PdfFile.Indirect primary, PdfImage layout, byte[] data, PdfObject value, long offset) throws IOException {
         PdfFile.Indirect child = maskStream(primary, value, offset);
-        PdfImage mask = new PdfImage(file, colors, child.value.entries(), offset);
+        PdfImage mask = PdfImage.readXObject(file, colors, content, child, false, offset);
         if (!mask.stencil) {
             throw PdfLexer.error("Explicit PDF image mask must be a stencil", offset);
         }
         mask.charge(content, child.streamLength, offset);
-        byte[] maskData = file.decodedImage(child, mask);
+        byte[] maskData = mask.readSamples(file, child);
         BufferedImage alpha = mask.raster(maskData, Color.BLACK, null, offset);
         drawMaskedRaster(layout, data, null, alpha, mask.interpolate, offset);
     }
@@ -577,9 +577,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     private void drawSoftMask(PdfFile.Indirect primary, PdfImage layout, byte[] data, PdfObject value, long offset) throws IOException {
         PdfFile.Indirect child = maskStream(primary, value, offset);
         Map<String, PdfObject> entries = child.value.entries();
-        PdfImage mask = new PdfImage(file, colors, entries, true, offset);
+        PdfImage mask = PdfImage.readXObject(file, colors, content, child, true, offset);
         mask.charge(content, child.streamLength, offset);
-        byte[] maskData = file.decodedImage(child, mask);
+        byte[] maskData = mask.readSamples(file, child);
         PdfImage.Matte matte = layout.matte(file, entries.get("Matte"), mask, maskData, offset);
         BufferedImage alpha = mask.softAlpha(maskData, offset);
         drawMaskedRaster(layout, data, matte, alpha, mask.interpolate, offset);

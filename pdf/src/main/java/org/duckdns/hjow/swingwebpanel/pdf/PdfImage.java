@@ -45,6 +45,8 @@ final class PdfImage {
     private final PdfColorSpace colors;
     /** Linear mapping interval for each source component. / 원본 성분마다 적용하는 선형 변환 구간. */
     private final double[] decode;
+    /** Native JPEG 2000 sample source, or null for packed PDF samples. / 원래 JPEG 2000 샘플 원본, PDF 압축 샘플이면 null. */
+    private final PdfJpxRaster jpx;
 
     /** Reads the sample layout and validates its sizes before allocating image data. / 이미지 데이터를 할당하기 전에 샘플 배치와 크기를 검증한다.
      * @param file open PDF / 열린 PDF
@@ -54,18 +56,36 @@ final class PdfImage {
      * @throws IOException on malformed dimensions, colour, decoding or limits / 치수·색·해석 오류 또는 한도 초과 시
      */
     PdfImage(PdfFile file, PdfColorSpace.Resolver resolver, Map<String, PdfObject> entries, long offset) throws IOException {
-        this(file, resolver, entries, false, offset);
+        this(file, resolver, entries, false, offset, null, null);
     }
 
-    /** Reads a colour image or a soft-mask image with linear DeviceGray opacity. / 색 이미지 또는 선형 DeviceGray 불투명도를 가진 소프트 마스크를 읽는다.
+    /** Opens an XObject image using its applicable packed or native sample representation. / 적용한 압축 또는 원래 샘플 표현으로 XObject 이미지를 연다.
+     * @param file open PDF / 열린 PDF
+     * @param resolver effective colour-space resolver / 적용할 색 공간 해석기
+     * @param content page work budget / 쪽 작업 한도
+     * @param stream image XObject stream / 이미지 XObject 스트림
+     * @param opacity whether this image supplies soft-mask samples / 이 이미지가 소프트 마스크 샘플을 제공하는지 여부
+     * @param offset caller source location / 호출자 원본 위치
+     * @return image layout with optional JPEG 2000 native samples / 선택 JPEG 2000 원래 샘플을 포함한 이미지 배치
+     * @throws IOException on invalid image data or metadata / 이미지 데이터 또는 메타데이터 오류 시
+     */
+    static PdfImage readXObject(PdfFile file, PdfColorSpace.Resolver resolver, PdfContent content,
+            PdfFile.Indirect stream, boolean opacity, long offset) throws IOException {
+        return new PdfImage(file, resolver, stream.value.entries(), opacity, offset, file.jpxImage(stream, content), content);
+    }
+
+    /** Reads the image dictionary and derives ranges from JPX when present. / 이미지 사전을 읽고 JPX가 있으면 JPX에서 범위를 정한다.
      * @param file open PDF / 열린 PDF
      * @param resolver effective colour-space resolver / 적용할 색 공간 해석기
      * @param entries image dictionary / 이미지 사전
-     * @param opacity whether the stored gray samples represent opacity / 저장한 회색 샘플이 불투명도를 나타내는지 여부
+     * @param opacity whether this image supplies soft-mask samples / 이 이미지가 소프트 마스크 샘플을 제공하는지 여부
      * @param offset caller source location / 호출자 원본 위치
-     * @throws IOException on malformed dimensions, colour, decoding or limits / 치수·색·해석 오류 또는 한도 초과 시
+     * @param nativeImage optional JPEG 2000 container / 선택 JPEG 2000 컨테이너
+     * @param content page work budget if reconstructing JPEG 2000 / JPEG 2000을 복원할 때의 쪽 작업 한도
+     * @throws IOException on invalid image data or metadata / 이미지 데이터 또는 메타데이터 오류 시
      */
-    PdfImage(PdfFile file, PdfColorSpace.Resolver resolver, Map<String, PdfObject> entries, boolean opacity, long offset) throws IOException {
+    private PdfImage(PdfFile file, PdfColorSpace.Resolver resolver, Map<String, PdfObject> entries, boolean opacity, long offset,
+            PdfJpxContainer nativeImage, PdfContent content) throws IOException {
         width = integer(file, entries, "Width", offset);
         height = integer(file, entries, "Height", offset);
         long pixels = (long) width * height;
@@ -76,16 +96,33 @@ final class PdfImage {
         if (opacity && stencil) {
             throw PdfLexer.error("PDF soft-mask image cannot be a stencil", offset);
         }
+        jpx = nativeImage == null ? null
+                : new PdfJpxRaster(PdfJpxImage.decode(nativeImage, width, height, content, offset), nativeImage.metadata);
         if (stencil) {
-            PdfObject precision = file.resolve(entries.get("BitsPerComponent"));
-            if (!PdfCatalog.missing(precision) && (precision.type != PdfObject.Type.INTEGER || precision.integerValue() != 1)) {
-                throw PdfLexer.error("PDF stencil BitsPerComponent must be one", offset);
+            if (jpx == null) {
+                PdfObject precision = file.resolve(entries.get("BitsPerComponent"));
+                if (!PdfCatalog.missing(precision) && (precision.type != PdfObject.Type.INTEGER || precision.integerValue() != 1)) {
+                    throw PdfLexer.error("PDF stencil BitsPerComponent must be one", offset);
+                }
+            } else if (jpx.channels.colors.length != 1 || jpx.channels.colors[0].precision != 1) {
+                throw PdfLexer.error("PDF JPEG 2000 stencil requires one single-bit channel", offset);
             }
             if (!PdfCatalog.missing(file.resolve(entries.get("ColorSpace")))) {
                 throw PdfLexer.error("PDF stencil image has a ColorSpace", offset);
             }
             bits = 1;
             colors = PdfDeviceColor.GRAY;
+        } else if (jpx != null) {
+            bits = jpx.channels.colors[0].precision;
+            PdfObject definition = file.resolve(entries.get("ColorSpace"));
+            if (PdfCatalog.missing(definition)) {
+                colors = opacity ? PdfDeviceColor.GRAY : PdfJpxColor.choose(nativeImage.metadata, jpx.channels.colors);
+            } else {
+                colors = readColors(file, resolver, definition, opacity, offset);
+            }
+            if (colors.components != jpx.channels.colors.length) {
+                throw PdfLexer.error("PDF JPEG 2000 channel count disagrees with the image colour space", offset);
+            }
         } else {
             bits = integer(file, entries, "BitsPerComponent", offset);
             if (bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16) {
@@ -93,9 +130,10 @@ final class PdfImage {
             }
             colors = readColors(file, resolver, entries.get("ColorSpace"), opacity, offset);
         }
-        maximum = (1 << bits) - 1;
+        boolean packed = jpx == null || stencil;
+        maximum = packed ? (1 << bits) - 1 : 0;
         // 각 행은 독립적으로 다음 바이트 경계까지 채운다. Indexed 기본 Decode는 색인을 그대로 유지한다.
-        long stride = ((long) width * colors.components * bits + 7) / 8;
+        long stride = packed ? ((long) width * colors.components * bits + 7) / 8 : 0;
         long length = stride * height;
         if (length > PdfFilters.outputLimit()) {
             throw PdfLexer.limit("PDF image sample data exceeds its byte limit", offset);
@@ -103,11 +141,24 @@ final class PdfImage {
         rowBytes = (int) stride;
         dataLength = (int) length;
         double[] defaults = colors instanceof PdfIndexedColor ? new double[] { 0, maximum } : colors.ranges;
-        decode = PdfColorSpace.numbers(file, entries.get("Decode"), "image Decode", colors.components * 2, defaults);
+        decode = packed ? PdfColorSpace.numbers(file, entries.get("Decode"), "image Decode", colors.components * 2, defaults) : defaults;
         if (stencil && !((decode[0] == 0 && decode[1] == 1) || (decode[0] == 1 && decode[1] == 0))) {
             throw PdfLexer.error("Invalid PDF stencil image Decode", offset);
         }
         interpolate = readFlag(file, entries.get("Interpolate"), "Interpolate", offset);
+    }
+
+    /** Reads packed image samples when needed by the selected image layout. / 선택 이미지 배치에 필요할 때 압축 이미지 샘플을 읽는다.
+     * @param file open PDF / 열린 PDF
+     * @param stream parsed indirect image stream / 해석한 간접 이미지 스트림
+     * @return complete packed samples or null for a native colour image / 전체 압축 샘플 또는 원래 색 이미지면 null
+     * @throws IOException if sample decoding or stencil packing fails / 샘플 해석이나 스텐실 압축에 실패했을 때
+     */
+    byte[] readSamples(PdfFile file, PdfFile.Indirect stream) throws IOException {
+        if (jpx != null) {
+            return stencil ? jpx.stencil(rowBytes) : null;
+        }
+        return file.decodedImage(stream, this);
     }
 
     /** Resolves image colours or selects the non-colour managed soft-mask sample domain. / 이미지 색을 해석하거나 색 관리가 적용되지 않는 소프트 마스크 샘플 정의역을 선택한다.
@@ -145,7 +196,7 @@ final class PdfImage {
         if (encodedSize > PdfFilters.outputLimit()) {
             throw PdfLexer.limit("Encoded PDF image data exceeds its byte limit", offset);
         }
-        content.chargeImage((long) encodedSize + dataLength + (long) width * height * colors.work(), offset);
+        content.chargeImage((jpx == null ? encodedSize : 0L) + dataLength + (long) width * height * colors.work(), offset);
     }
 
     /** Reports the number of stored colour or stencil components. / 저장된 색 또는 스텐실 성분 수를 반환한다.
@@ -187,6 +238,9 @@ final class PdfImage {
         checkLength(data, offset);
         if (stencil) {
             return stencilRaster(data, stencilColor);
+        }
+        if (jpx != null) {
+            return jpx.render(colors, matte);
         }
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
@@ -286,6 +340,9 @@ final class PdfImage {
      * @throws PdfException if the sample data is incomplete / 샘플 데이터가 잘렸을 때
      */
     private double opacity(byte[] data, int x, int y) throws PdfException {
+        if (jpx != null) {
+            return jpx.opacity(x, y);
+        }
         long position = (long) y * rowBytes * 8 + (long) x * bits;
         double fraction = PdfBits.unsigned(data, position, bits) / (double) maximum;
         return PdfFunction.clamp((1 - fraction) * decode[0] + fraction * decode[1], 0, 1);
@@ -337,6 +394,9 @@ final class PdfImage {
      * @throws IOException if range entries or their references are invalid / 범위 항목 또는 참조가 잘못되었을 때
      */
     int[] colorKey(PdfFile file, PdfObject mask, long offset) throws IOException {
+        if (jpx != null) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF JPEG 2000 colour key mask");
+        }
         List<PdfObject> values = mask.items();
         if (values.size() != colors.components * 2) {
             throw PdfLexer.error("Incorrect PDF image colour key component count", offset);
@@ -423,6 +483,9 @@ final class PdfImage {
      * @throws PdfException if the raster has missing or extra bytes / 이미지 바이트가 빠지거나 남을 때
      */
     private void checkLength(byte[] data, long offset) throws PdfException {
+        if (jpx != null && !stencil) {
+            return;
+        }
         if (data.length != dataLength) {
             throw PdfLexer.error("Incorrect PDF image sample length", offset);
         }

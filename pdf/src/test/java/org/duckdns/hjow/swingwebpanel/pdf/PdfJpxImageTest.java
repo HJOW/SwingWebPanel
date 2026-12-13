@@ -84,6 +84,28 @@ public final class PdfJpxImageTest {
      * @throws IOException if the fixture cannot be made or read / 시험 자료를 만들거나 읽지 못했을 때
      */
     static PdfJpxImage image(int width, int height, int[][] components, String main, String packets) throws IOException {
+        return PdfJpxImage.decode(PdfJpxContainer.read(codestream(width, height, components, main, packets)));
+    }
+
+    /** Supplies the capture of a reversible color transform as a complete codestream. / 가역 색 변환의 시험 자료를 전체 코드스트림으로 제공한다.
+     * @return three-by-two RGB fixture from OpenJPEG / OpenJPEG의 3×2 RGB 시험 자료
+     * @throws IOException if fixture encoding fails / 시험 자료 인코딩에 실패할 때
+     */
+    static byte[] rgbStream() throws IOException {
+        return codestream(3, 2, new int[][] { { 7, 1, 1 }, { 7, 1, 1 }, { 7, 1, 1 } }, RCT,
+                "cfb41c1285662db9a04dcfb41c01b03d40a7a1f4df80400776a71fe321b6c1");
+    }
+
+    /** Builds a tiny codestream from captured coding markers and tile data. / 보관한 부호화 마커와 타일 데이터에서 작은 코드스트림을 만든다.
+     * @param width image width / 이미지 너비
+     * @param height image height / 이미지 높이
+     * @param components SIZ component fields / SIZ 성분 필드
+     * @param main additional main header markers / 추가 주 머리부 마커
+     * @param packets hexadecimal tile packet data / 16진수 타일 패킷 데이터
+     * @return complete raw codestream / 완전한 원시 코드스트림
+     * @throws IOException if constructing the fixture fails / 시험 자료 구성에 실패할 때
+     */
+    static byte[] codestream(int width, int height, int[][] components, String main, String packets) throws IOException {
         byte[] siz = PdfJpxGeometryTest.sizStream(new int[] { width, height, 0, 0, width, height, 0, 0 }, components);
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         DataOutputStream output = new DataOutputStream(buffer);
@@ -91,6 +113,6 @@ public final class PdfJpxImageTest {
         output.write(PdfJpxTileSamplesTest.hex(main));
         output.write(PdfJpxCodestreamTest.part(0, 0, 1, -1, new byte[0], true, PdfJpxTileSamplesTest.hex(packets)));
         output.writeShort(0xFFD9);
-        return PdfJpxImage.decode(PdfJpxContainer.read(buffer.toByteArray()));
+        return buffer.toByteArray();
     }
 }

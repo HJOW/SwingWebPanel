@@ -281,12 +281,25 @@ final class PdfFile implements Closeable {
      * @throws IOException if the filter order, container bytes or stream are invalid / 필터 순서·컨테이너 바이트 또는 스트림이 올바르지 않을 때
      */
     PdfJpxContainer jpxImage(Indirect object) throws IOException {
+        return jpxImage(object, null);
+    }
+
+    /** Opens a JPEG 2000 payload with a shared page read budget. / 공용 쪽 읽기 한도로 JPEG 2000 본문을 연다.
+     * @param object parsed indirect image stream / 해석한 간접 이미지 스트림
+     * @param content optional page work budget / 선택 쪽 작업 한도
+     * @return JPEG 2000 container or null for other images / JPEG 2000 컨테이너 또는 다른 이미지이면 null
+     * @throws IOException for invalid filters, stream data or budget exhaustion / 필터·스트림 데이터 오류 또는 한도 초과 시
+     */
+    PdfJpxContainer jpxImage(Indirect object, PdfContent content) throws IOException {
         PdfObject filter = resolve(object.value.entries().get("Filter"));
         if (!PdfFilters.hasJpx(filter)) {
             return null;
         }
         if (object.streamLength > PdfFilters.outputLimit()) {
             throw PdfLexer.limit("Encoded PDF JPEG 2000 image exceeds its byte limit", object.streamOffset);
+        }
+        if (content != null) {
+            content.chargeImage(object.streamLength, object.streamOffset);
         }
         PdfObject parameters = resolve(object.value.entries().get("DecodeParms"));
         PdfSecurity handler = requiresDecryption(object) ? security : null;

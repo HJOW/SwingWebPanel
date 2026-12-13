@@ -45,9 +45,25 @@ final class PdfJpxImage {
      * @throws IOException if decoding is interrupted or input is malformed / 디코딩이 중단되거나 입력이 잘못되었을 때
      */
     static PdfJpxImage decode(PdfJpxContainer container) throws IOException {
+        return decode(container, 0, 0, null, 0);
+    }
+
+    /** Decodes the image after checking its reference dimensions against the PDF dictionary. / PDF 사전과 기준 치수를 확인한 뒤 이미지를 디코딩한다.
+     * @param container parsed JPEG 2000 source / 해석한 JPEG 2000 원본
+     * @param width expected PDF image width or zero if unspecified / 예상 PDF 이미지 너비 또는 미지정이면 0
+     * @param height expected PDF image height or zero if unspecified / 예상 PDF 이미지 높이 또는 미지정이면 0
+     * @param content optional page work budget / 선택 쪽 작업 한도
+     * @param offset PDF operator position / PDF 연산자 위치
+     * @return reconstructed native sample planes / 복원한 원래 샘플 평면
+     * @throws IOException when dimensions or encoded image bytes are invalid / 치수 또는 인코딩 이미지 바이트가 올바르지 않을 때
+     */
+    static PdfJpxImage decode(PdfJpxContainer container, int width, int height, PdfContent content, long offset) throws IOException {
         PdfJpxCodestream stream = PdfJpxCodestream.read(container);
+        if (width != 0 && (width != stream.geometry.image.width() || height != stream.geometry.image.height())) {
+            throw PdfLexer.error("PDF JPEG 2000 dimensions disagree with the image dictionary", 0);
+        }
         PdfJpxPacketHeaders.Packed[] mainHeaders = PdfJpxPacketHeaders.main(stream);
-        PdfJpxTileSamples.Work work = new PdfJpxTileSamples.Work();
+        PdfJpxTileSamples.Work work = new PdfJpxTileSamples.Work(content, offset);
         PdfJpxGeometry.Component[] decoded = outputSampling(stream);
         PdfJpxNlt[][] nonlinearity = PdfJpxNlt.resolve(stream, decoded);
         PdfJpxGeometry.Component[] sampling = finalSampling(decoded, nonlinearity);

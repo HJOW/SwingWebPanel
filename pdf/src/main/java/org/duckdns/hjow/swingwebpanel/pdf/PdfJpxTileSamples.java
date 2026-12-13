@@ -176,9 +176,23 @@ final class PdfJpxTileSamples {
     static final class Work {
         /** Remaining operations for the image. / 이미지에 허용되는 남은 연산량. */
         private long remaining = MAX_WORK;
+        /** Optional budget shared across all images on the page. / 쪽의 모든 이미지에서 공유하는 선택 작업 한도. */
+        private final PdfContent content;
+        /** PDF source location for reporting page limits. / 쪽 한도 오류를 보고할 PDF 원본 위치. */
+        private final long offset;
 
         /** Starts a work budget for all components and tiles in an image. / 이미지 내 전체 성분과 타일의 작업량 한도를 시작한다. */
         Work() {
+            this(null, 0);
+        }
+
+        /** Shares reconstruction work with the caller's page budget. / 호출자 쪽 작업 한도와 복원 연산을 공유한다.
+         * @param content optional PDF page work budget / 선택 PDF 쪽 작업 한도
+         * @param offset PDF source location / PDF 원본 위치
+         */
+        Work(PdfContent content, long offset) {
+            this.content = content;
+            this.offset = offset;
         }
 
         /** Charges a decoded block or synthesized resolution before doing its work. / 블록 또는 해상도를 처리하기 전에 연산량을 차감한다.
@@ -189,6 +203,9 @@ final class PdfJpxTileSamples {
             PdfInput.checkInterrupted();
             if (count > remaining) {
                 throw PdfLexer.limit("PDF JPEG 2000 reconstruction exceeds its work limit", 0);
+            }
+            if (content != null) {
+                content.chargeImage(count, offset);
             }
             remaining -= count;
         }
