@@ -106,13 +106,19 @@ Maven 없이 실행하는 애플리케이션은 **`browser/target/swingwebpanel.
 | `browser/target/swingwebpanel.jar` | 브라우저와 JavaScript 엔진의 합본 |
 | `browser/target/swingwebpanel-browser.jar` | 브라우저. 실행 시 엔진 JAR 필요 |
 | `engine/target/swingwebpanel-js.jar` | 독립 JavaScript 엔진과 `javax.script` 제공자 |
-| `pdf/target/swingwebpanel-pdf.jar` | 개발 중인 선택형 PDF 모듈. [PDF 진행 상태와 설계](docs/progress/pdf.md) |
+| `pdf/target/swingwebpanel-pdf.jar` | 선택형 PDF 뷰어와 브라우저 공급자. [PDF 진행 상태와 설계](docs/progress/pdf.md) |
 
 예제는 `examples/target/`에 별도로 빌드됩니다. SwingWebPanel 로 만든 웹 브라우저 앱(탭, 북마크, 설정, 찾기, 인쇄 등)은 `desktopapp/target/swingwebpanel-desktopapp.jar`로 빌드되며 `java -jar`로 실행합니다([desktopapp/README.md](desktopapp/README.md)). Maven 플러그인은 빌드에만 쓰이며 제품에 외부 런타임 라이브러리가 추가되지 않습니다.
 
 `desktopapp/dist.sh` 또는 `desktopapp\dist.bat`로 Windows ZIP과 Linux tar.gz를 `desktopapp/target/dist/`에 생성합니다. 압축을 풀고 내장 런처를 실행하면 PATH, `JAVA_HOME` 순서로 Java를 찾습니다. [데스크톱 배포판](desktopapp/README.md#zip-및-targz-배포판)
 
 `SwingWebPanel.showSource()`는 현재 페이지의 원문을 읽기 전용 창으로 엽니다. HTML·XHTML·텍스트의 기본 컨텍스트 메뉴에서는 포인터 또는 포커스가 있는 프레임의 원문을 열 수 있습니다. 원문 창은 찾기와 UTF-8 저장을 지원합니다. [소스 보기 계약](docs/API_CONTRACT.md#539-기본-컨텍스트-메뉴와-소스-보기-p57)
+
+### PDF 보기
+
+선택 PDF JAR과 브라우저·엔진 의존성을 실행 클래스패스에 넣습니다. 독립 `SwingWebPanel`은 PDF 표시가 기본적으로 꺼져 있으므로 `isPdfModuleAvailable()`로 공급자를 확인한 뒤 이동 전에 `setPdfModuleEnabled(true)`를 호출합니다. 활성화하면 주 문서·프레임·팝업의 PDF를 도구 모음과 함께 표시합니다. 첨부 응답은 다운로드합니다. 별도 Swing 컴포넌트 `org.duckdns.hjow.swingwebpanel.pdf.PdfViewer`도 제공하며 `setSource(File)`, `setSource(URL)`, `setSource(byte[])`로 문서를 열고 사용 후 폐기합니다. 데스크톱 배포판은 모듈을 포함하고 PDF 표시를 기본 활성화합니다.
+
+PDF 인쇄는 쪽마다 원본 용지 크기를 요청하지만 실제 용지는 JRE와 프린터가 결정합니다. JRE 6의 Microsoft Print to PDF에서는 Letter와 A4가 유지됐고 비표준 크기는 A4로 바뀌었습니다. PDF 2.0 전체와 임의 용지 크기의 지원은 아직 완성되지 않았습니다. [PDF API와 제약](docs/API_CONTRACT.md#543-독립-pdf-뷰어-및-브라우저-표시-p62)
 
 ### Maven Central 배포
 

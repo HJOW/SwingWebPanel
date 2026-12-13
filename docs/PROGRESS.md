@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-05-d1 PDF 사용·제약 문서 (2026-12-13) ===
+현재 작업 번호: P62-05-d1 완료, P62-05-d2 및 P62 미완료.
+완료한 내용: PDF 선택 모듈·독립 뷰어·데스크톱 설정과 실제 프린터의 비표준 용지 제약을 한국어·영어 사용 문서와 API 계약에 반영했다. 기능 표에 PDF 구현·검증·남은 제약을 추가하고 구조 문서의 미래형 설명을 고쳤다.
+변경 파일: README.md, README.ko.md, desktopapp/README.md, docs/API_CONTRACT.md, docs/ARCHITECTURE.md, docs/FEATURE_MATRIX.md, AGENTS.md, docs/PROGRESS.md.
+검증 결과: 소스의 PdfViewer·PdfProvider와 시험 클래스 이름, 배포 조립의 Adobe CMap·Unicode·글리프 라이선스 3개 및 THIRD-PARTY-NOTICES의 대응을 확인했다. 앞서 검증한 압축 해제 배포판에도 세 라이선스와 고지가 있다. 문서 변경만 수행했다.
+미해결 사항: 비표준 용지의 출력 보존과 최종 문서 대조는 P62-05-c2b2·d2에 남긴다. P62 전체를 완료 처리하지 않는다.
+다음 작업 번호: P55-03-b4-c3의 독립 선행 작업 및 장치가 준비되면 P62-05-c2b2.
+
 === P62-05-c2b1 사용자 정의 인쇄 속성 확인 (2026-12-13) ===
 현재 작업 번호: P62-05-c2b1 완료, P62-05-c2b2 및 P62-05-c2 미완료.
 완료한 내용: Java 6 공개 MediaSizeName·MediaSize로 180×240pt 사용자 정의 매체를 등록해 실제 PDF 인쇄에 요청하고, 프린터의 속성·스트림 형식 지원을 확인했다.

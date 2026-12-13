@@ -588,6 +588,8 @@ AUD-10 수신 중 디코딩(P18-08-d4·d5). 선언된 비압축 길이가 있는
 | CNT-06 | MIME 분류와 다운로드 판정 | 계약 5.41, 7 | `content.ContentType`, `content.ContentClassifier`, `core.NetworkPageLoader` | `ContentTypeTest`, `ContentClassifierTest`, `ContentIntegrationTest`, `NetworkIntegrationTest`, `WebmSwingTest` | 검증 완료(텍스트·미디어) | 타입 없는 응답은 본문과 알려진 확장자를 본다. CSV는 텍스트로 표시한다. 지원 코덱과 첨부 여부를 적용하고 미지원 오디오를 다운로드한다. PDF는 P61~P62에서 별도 추적한다. |
 | CNT-07 | 직접 연 오디오·비디오, 조작부와 저장(P58) | 계약 5.41 | `StandaloneMedia`, `PageAudio`, `MediaControls`, `PageContextMenu` | `ContentIntegrationTest`, `DownloadIntegrationTest`, `PopupWindowsTest`, `WebmSwingTest`, `tools/uicheck` | 검증 완료 | 최상위·iframe·팝업, 모듈 켬·끔과 미지원 비디오, 재생·탐색 클릭, 다운로드 파일의 바이트를 JRE 6에서 확인했다. |
 | CNT-08 | 독립 Swing 오디오·비디오 플레이어(P59) | 계약 5.40 | `player.AudioPlayer`, `player.VideoPlayer`, `MediaPlayerPanel`, `VideoSurface` | `AudioPlayerIntegrationTest`, `WebmSwingTest`, `MediaPlayerExample`, `tools/uicheck` | 검증 완료 | 재생·탐색, 비율 맞춤, 다운로드, 수신 취소와 장치 회복을 확인했다. 선택 비디오 모듈의 코덱과 Java Sound 제약을 적용한다. |
+| CNT-09 | 선택 PDF 해석·독립 뷰어(P61~P62) | ISO 32000-1:2008, 계약 5.43 | `pdf.PdfViewer`, `pdf.PdfPrintBook`, `pdf.PdfPageRenderer` | `PdfViewerSourceTest`, `PdfViewerCanvasTest`, `PdfViewerInteractionTest`, `PdfViewerOutputTest`, PDF 모듈 회귀 | 부분 구현 | PDF 2.0 전체 준수는 검증하지 않았다. 공개 키 암호, XFA, PDF JavaScript와 영역 드래그 텍스트 선택은 지원하지 않는다. 상세 범위는 [PDF 진행 기록](progress/pdf.md). |
+| CNT-10 | PDF의 최상위·iframe·팝업 표시, 원본 다운로드와 인쇄(P62) | 계약 5.41, 5.43 | `SwingWebPanel`, `core.PdfPagePresentation`, `core.NetworkPageLoader`, `content.PdfProvider`, `pdf.SwingPdfProvider` | `PdfBrowserIntegrationTest`, 데스크톱 설정 시험, `tools/uicheck` | 부분 구현 | 선택 공급자가 없거나 꺼졌을 때와 첨부 응답은 다운로드한다. `embed`·`object` 표시 미지원. 실제 PDF 프린터의 비표준 쪽 크기 보존은 미해결이다. |
 
 ## 10. 요구사항 대응표 (P00-10)
 
@@ -608,6 +610,7 @@ AGENTS.md 상단 "목표 - 지원 기능"의 각 행이 이 표의 어느 기능
 | SSL(JRE 버전), 분리·protected·오버라이드, https 실패 시 http 시도 | NET-06, NET-07. 선택 TLS는 NET-15·API-39 |
 | 3D 가속/WebGL/WebGPU 미지원, 2D 캔버스 지원 | EXC-02, WEB-05 |
 | 파일 다운로드용 Swing 팝업 | REQ-04, NET-14 |
+| PDF 직접 표시·조작·다운로드·인쇄와 독립 PDF 뷰어 | CNT-09, CNT-10 |
 | Java 6, com.sun 금지, Javadoc/주석/인코딩, 네이티브 금지, commit 규칙, tools 규칙 | REQ-02 (P02 검사 도구로 검증) |
 
 ### 계획의 단계 구분 검토 (P00-10)

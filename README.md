@@ -92,13 +92,19 @@ Open `index.html` in `docs/javadoc/engine/`, `docs/javadoc/tls13/`, `docs/javado
 | `browser/target/swingwebpanel.jar` | Browser and engine in one standalone JAR |
 | `browser/target/swingwebpanel-browser.jar` | Browser module. Add the engine JAR to the runtime classpath |
 | `engine/target/swingwebpanel-js.jar` | Standalone JavaScript engine and JSR 223 provider |
-| `pdf/target/swingwebpanel-pdf.jar` | Optional PDF module under development. [PDF status and design](docs/progress/pdf.md) |
+| `pdf/target/swingwebpanel-pdf.jar` | Optional PDF viewer and browser provider. [PDF status and design](docs/progress/pdf.md) |
 
 When you use Maven, the browser artifact brings in the engine. For manual setup, `browser/target/swingwebpanel.jar` contains both. Examples are built separately under `examples/target/`. A web browser application built on SwingWebPanel (tabs, bookmarks, settings, find, printing and more) is built as `desktopapp/target/swingwebpanel-desktopapp.jar` and started with `java -jar`; see [desktopapp/README.md](desktopapp/README.md).
 
 Run `desktopapp/dist.sh` or `desktopapp\dist.bat` to build the Windows ZIP and Linux tar.gz in `desktopapp/target/dist/`. Extract the archive and start it with the included launcher. The launcher searches PATH first and then `JAVA_HOME`. [Desktop app distribution](desktopapp/README.md#zip-및-targz-배포판)
 
 `SwingWebPanel.showSource()` opens a read-only snapshot of the active page with search and UTF-8 export. For HTML, XHTML and text documents, the default context menu opens the source of the document under the pointer or keyboard focus, including frames. [Source view contract](docs/API_CONTRACT.md#539-기본-컨텍스트-메뉴와-소스-보기-p57)
+
+### PDF viewing
+
+Add the optional PDF JAR and its browser and engine dependencies to the runtime classpath. A standalone `SwingWebPanel` starts with PDF viewing disabled; call `setPdfModuleEnabled(true)` before navigating after `isPdfModuleAvailable()` confirms the provider is present. With it enabled, PDF navigation displays a toolbar in the main document, frames and popups. Attachments still download. The optional module also provides `org.duckdns.hjow.swingwebpanel.pdf.PdfViewer` for use as a separate Swing component; call `setSource(File)`, `setSource(URL)` or `setSource(byte[])` and dispose it when finished. The desktop distribution includes the module and enables PDF viewing by default.
+
+PDF printing requests each page's original paper size, but the printer and JRE determine the actual paper. In the tested JRE 6 Microsoft Print to PDF service, Letter and A4 were preserved and custom sizes were replaced with A4. PDF 2.0 coverage and arbitrary printer sizes remain incomplete. [PDF API and limitations](docs/API_CONTRACT.md#543-독립-pdf-뷰어-및-브라우저-표시-p62)
 
 ### Publishing to Maven Central
 

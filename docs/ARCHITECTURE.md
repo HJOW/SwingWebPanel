@@ -85,7 +85,7 @@ Maven은 브라우저 모듈의 `src/main/version`에서 `version.properties`에
 
 - **엔진 모듈 `engine/`**: `org.duckdns.hjow.swingwebpanel.js` 아래 루트 클래스와 `ast parser interp builtins date num regexp text embed script`. 브라우저, AWT/Swing, 네트워크, 파일에 의존하지 않는다. 브라우저 없이 `js.embed.JsEngine` 으로 쓰거나 `js.script`(JSR 223, 고유 이름 `swingwebpanel-js`)로 쓴다. 경계는 (1) 빈 클래스패스/소스패스 컴파일, (2) `tools/sourcecheck` 의 `engine-boundary` 규칙, (3) 클래스 상수 풀 시험, (4) AWT 없는 엔진 단계 시험으로 강제한다. 패키지 이름은 바꾸지 않았다(두 모듈의 패키지는 겹치지 않는다).
 - **브라우저 모듈 `browser/`**에는 나머지 패키지와 `js.host`/`js.dom`/`js.worker`가 있다. 컴파일된 엔진 클래스의 공개 API를 사용한다.
-- **선택 PDF 모듈 `pdf/`**는 `org.duckdns.hjow.swingwebpanel.pdf` 패키지를 `swingwebpanel-pdf.jar`로 빌드한다. PDF에서 브라우저의 공용 리소스·이미지 처리를 사용할 수 있다. 브라우저 빌드의 의존성 검사와 `tools/sourcecheck`의 `pdf-boundary` 규칙이 역방향 컴파일 참조를 막는다. PDF 파일의 해석·렌더링과 브라우저 연결은 각각 P61과 P62에서 구현한다. [PDF 설계 기록](progress/pdf.md)
+- **선택 PDF 모듈 `pdf/`**는 `org.duckdns.hjow.swingwebpanel.pdf` 패키지를 `swingwebpanel-pdf.jar`로 빌드한다. 독립 `PdfViewer`와 브라우저의 선택 공급자를 제공한다. PDF에서 브라우저의 공용 리소스·이미지 처리를 사용할 수 있다. 브라우저 빌드의 의존성 검사와 `tools/sourcecheck`의 `pdf-boundary` 규칙이 역방향 컴파일 참조를 막는다. 브라우저 표시와 인쇄의 검증 범위 및 남은 프린터 제약은 [PDF 설계 기록](progress/pdf.md)에 있다.
 - 의존 방향은 예제 → 브라우저 → 엔진이다. Maven 전환 전후 경로는 [Maven 전환 기록](progress/maven.md)에 있다.
 - 시험 실행기(`testing.TestRunner/Check/...`)는 엔진 시험 소스에 있고 브라우저가 `test` 범위의 test JAR로 사용한다.
 

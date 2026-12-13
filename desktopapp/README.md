@@ -49,6 +49,8 @@ java -jar desktopapp/target/swingwebpanel-desktopapp-video.jar [시작 주소]
 
 `mvn -B -Pdesktop-pdf -pl desktopapp -am -Dmaven.test.skip=true package`로 PDF 모듈을 포함할 수 있습니다. `desktop-video`와 함께 지정하면 두 모듈을 모두 포함합니다. PDF는 기본적으로 앱 안에 표시되며 **도구 → 설정 → 콘텐츠 → PDF 문서 표시**에서 켜고 끌 수 있습니다. 설정 변경은 이후 열 문서에 적용됩니다.
 
+PDF 인쇄는 원본 쪽 크기를 요청하지만 실제 프린터의 용지 지원에 따라 다르게 출력될 수 있습니다. JRE 6의 Microsoft Print to PDF에서는 Letter·A4는 유지됐고 비표준 크기는 A4로 대체됐습니다. [PDF 기능과 인쇄 검증](../docs/progress/pdf.md)
+
 ### HTTPS
 
 실행 JAR에 선택 TLS 모듈이 들어 있습니다. Java 6·7에서는 앱이 모든 탭과 창에서 모듈을 켜 TLS 1.3·1.2를 사용합니다.
