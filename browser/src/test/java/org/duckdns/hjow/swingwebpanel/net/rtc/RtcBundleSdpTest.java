@@ -36,6 +36,10 @@ public final class RtcBundleSdpTest {
         session.setLocal(Type.OFFER, offerText);
         session.setRemote(Type.ANSWER, answerText);
         Check.equal(State.STABLE, session.getState(), "valid answer commits both media sections");
+        String repeatedIce = answerText.replace("a=mid:1\r\n", "a=ice-ufrag:right\r\na=ice-pwd:0123456789012345678901\r\na=mid:1\r\n");
+        session.setLocal(Type.OFFER, offerText);
+        session.setRemote(Type.ANSWER, repeatedIce);
+        Check.equal(State.STABLE, session.getState(), "a follower repeating ICE attributes inherits the tagged DTLS setup");
     }
 
     /** Keeps independent or conflicting media out of the common transport. / 독립적이거나 충돌하는 미디어를 공통 전송에서 제외한다. */

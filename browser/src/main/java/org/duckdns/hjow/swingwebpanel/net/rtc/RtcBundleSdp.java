@@ -123,7 +123,9 @@ final class RtcBundleSdp {
     static RtcSdpTransport transport(SdpDescription description, int index, boolean offer) {
         SdpDescription.Section session = description.getSession();
         SdpDescription.Media media = description.getMedia().get(index);
-        if (media.getPort() == 0 || RtcSdpTransport.one(media, session, "ice-ufrag") == null) {
+        // 응답의 비태그 섹션은 ICE 속성을 반복할 수 있어도 DTLS 설정·인증서는 태그를 따른다.
+        if (!offer || media.getPort() == 0 || RtcSdpTransport.one(media, session, "ice-ufrag") == null
+                || RtcSdpTransport.one(media, session, "setup") == null) {
             List<String> group = group(session, RtcSdpTransport.one(media, "mid"));
             if (!group.isEmpty()) {
                 for (SdpDescription.Media candidate : description.getMedia()) { // 포트가 열려 있는 태그 섹션만 공통 전송을 제공한다.

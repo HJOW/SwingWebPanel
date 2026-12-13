@@ -42,6 +42,7 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | `--print-pdf-postscript FILE` | 표시 중인 PDF를 JRE의 공개 `PAGEABLE` PostScript 스트림 인쇄 서비스로 보낸다. 새 PostScript 파일의 끝 표식이 기록된 뒤 `[print-pdf-postscript]` 로그와 바이트 수를 출력한다 |
 | `--pdf-module` | 선택 PDF 모듈을 포함한 클래스패스에서 현재 패널의 PDF 표시를 켠다 |
 | `--microphone-info` | Java Sound 기본 캡처의 48/44.1/16/8 kHz PCM 입력 지원 여부를 `[microphone-info]`로 출력한다. 장치는 열지 않는다 |
+| `uicheck.MicrophoneProbe` | 도구·브라우저·엔진 클래스패스에서 명시적으로 호출하면 제품과 동일한 기본 Java Sound 마이크를 열어 약 40ms 모노 PCM 읽기와 닫힘을 시험한다. 출력은 레이트·표본 수·닫힘 상태다. 음성은 저장하거나 내보내지 않는다. 명령의 결과는 성공 0, 지원 입력 없음 2, 그 외 실패 1이다. JRE 6u45에서 입력 없음 2를 확인했다 |
 | `--closedialogs` | 이 프로그램의 보이는 모든 대화 상자(`java.awt.Dialog`)를 실제 입력 없이 `dispose()` 하고 `[closedialogs] 수` 를 출력한다. 창을 닫으려고 `alt+F4` 를 보내지 않는다(활성 창이 다른 프로그램이면 그 프로그램을 닫는다) |
 | `--window NAME` | `--example` 와 같지만 브라우저 패널이 없는 예제(예: `DownloadPopupExample`)의 첫 보이는 JFrame 을 창으로 쓴다 |
 | `--dialogshot NAME` | 보이는 첫 JDialog(예: 다운로드 팝업)의 내용 영역을 `DIR/NAME.png` 로 저장한다(최대 10 초 기다림) |
@@ -57,7 +58,7 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | (서버 경로) `/rtc-data-swing.html`, `/rtc-data-native.html` | 현재 Java 6 브라우저 합본과 TLS 모듈로 Swing 피어를 띄운다. 같은 포트의 Chromium 피어에서 한글·3바이트 메시지를 왕복한다. 양쪽이 연결을 유지한 채 채널을 닫으면 Swing의 `sessionStorage` 키 `rtc.data`가 `exchanged-and-closed`가 된다 |
 | `uicheck.RtcAudioFixture SECONDS` | 브라우저·엔진·TLS와 도구 클래스를 클래스패스에 넣고 저장소 루트에서 실행한다. `[serve]`의 `/rtc-audio-native.html`을 Chromium에서 열고 `Start audio loopback`을 누른다. Swing 740 Hz와 Chromium 440 Hz 검출 및 양쪽 닫힘을 확인하면 `[rtc-audio]` 성공 줄과 종료 코드 0을 반환한다. 시간 초과·실패는 예외 및 종료 코드 1이다. JRE 6u45와 Chromium 159에서 확인했다. 물리 마이크와 출력 장치는 열지 않는다 |
 | `uicheck.Vp8EncoderFixture OUTPUT.ivf` | 도구·브라우저·선택 비디오 모듈을 클래스패스에 추가한다. 새 경로에 19×21 RGB 원본의 키 프레임을 IVF로 쓴다. 정상 종료 코드는 0이며 기존 경로·입력 오류는 1이다. JRE 6u45로 생성하고 FFmpeg N-125875로 치수와 색을 확인했다 |
-| `uicheck.RtcVideoFixture SECONDS [bundle]` | 도구·브라우저·엔진·선택 비디오·TLS 클래스패스에서 시작한다. `[rtc-video] open`의 주소를 Chromium에서 열고 `Start video loopback`을 누른다. 양쪽 픽셀, 비활성 검정 화면과 닫힘을 확인하면 `[rtc-video]` 성공 줄과 종료 코드 0이다. `bundle`은 한 피어의 두 트랙 및 PCMU 440·740 Hz 확인을 추가한다. 시간 초과·실패는 1이다. JRE 6u45와 Chromium 159에서 수행했고 물리 장치를 열지 않는다 |
+| `uicheck.RtcVideoFixture SECONDS [bundle\|bundle-offer\|bundle-pcma]` | 도구·브라우저·엔진·선택 비디오·TLS 클래스패스에서 시작한다. `[rtc-video] open`의 주소를 Chromium에서 열고 `Start video loopback`을 누른다. 양쪽 픽셀, 비활성 검정 화면과 닫힘을 확인하면 `[rtc-video]` 성공 줄과 종료 코드 0이다. `bundle`은 Chromium PCMU 제안, `bundle-offer`는 Swing 제안과 Chromium PCMU 응답, `bundle-pcma`는 Chromium PCMA 제안이다. 세 모드는 한 피어의 두 트랙 및 440·740 Hz 검출을 확인한다. 시간 초과·실패는 1이다. JRE 6u45와 Chromium 159에서 수행했고 물리 장치를 열지 않는다 |
 | (서버 경로) 두 데이터 채널 페이지의 `?trickle` | SDP에서 초기 후보·완료를 제거하고 고정된 `/rtc-bus/offer-candidates`와 `/rtc-bus/answer-candidates` 슬롯에 후보 사전과 완료를 별도 전송한다. 같은 왕복 확인이 끝나면 `rtc.data.trickle`이 `exchanged-and-closed`가 된다 |
 | (서버 경로) 두 데이터 채널 페이지의 `?trickle-restart` | 첫 데이터 채널의 닫힘 뒤 Chromium에서 ICE 재시작을 시작한다. `-restart` SDP·후보 슬롯으로 새 사용자 이름 조각 및 후보를 교환한다. 새 연결과 이전 세대 후보 거부가 모두 확인되면 `rtc.data.restart`가 `connected-and-stale-rejected`가 된다 |
 | (서버 경로) 두 데이터 채널 페이지의 `?partial` | Chromium 재전송 0회와 Swing 4000 ms 수명 채널, 각 SDP의 8192/12288바이트 원격 한도에 따른 송신 예외, 채널 닫힘을 확인한다. 성공한 Swing의 `rtc.data.partial`은 `both-policies-and-limits`다 |

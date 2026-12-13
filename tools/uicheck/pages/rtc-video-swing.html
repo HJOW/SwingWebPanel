@@ -6,7 +6,8 @@
 <script>
 var pc = new RTCPeerConnection();
 var localTrack;
-var bundled = location.search === '?bundle';
+var swingOffers = location.search === '?bundle-offer';
+var bundled = swingOffers || location.search === '?bundle' || location.search === '?bundle-pcma';
 var receiveStream;
 var kinds = {};
 var player = document.getElementById('remote');
@@ -15,6 +16,16 @@ function signal(method, slot, body) {
 }
 function wait(ms) {
     return new Promise(function(resolve) { setTimeout(resolve, ms); });
+}
+async function receiveDescription(slot) {
+    var value = '';
+    // 독립 Chromium이 해당 설명을 로컬 시험 서버에 게시할 때까지 기다린다.
+    for (var i = 0; i < 300 && !value; i++) {
+        value = await (await signal('GET', slot)).text();
+        if (!value) await wait(200);
+    }
+    if (!value) throw new Error('No Chromium ' + slot);
+    return value;
 }
 pc.ontrack = function(event) {
     if (event.transceiver.currentDirection !== 'sendrecv') return;
@@ -37,21 +48,20 @@ async function exchange() {
     if (sender.track !== localTrack || pc.getSenders()[0] !== sender) throw new Error('Wrong local video sender');
     var microphone = bundled ? stream.getAudioTracks()[0] : null;
     if (microphone && pc.addTrack(microphone, stream).track !== microphone) throw new Error('Wrong local audio sender');
-    var offer = '';
-    // Chromium이 VP8 제안을 준비할 때까지 로컬 시그널링을 확인한다.
-    for (var i = 0; i < 300 && !offer; i++) {
-        offer = await (await signal('GET', 'offer')).text();
-        if (!offer) await wait(200);
+    if (swingOffers) {
+        await pc.setLocalDescription(await pc.createOffer());
+        await signal('POST', 'offer', pc.localDescription.sdp);
+        await pc.setRemoteDescription({type:'answer',sdp:await receiveDescription('answer')});
+    } else {
+        await pc.setRemoteDescription({type:'offer',sdp:await receiveDescription('offer')});
+        await pc.setLocalDescription(await pc.createAnswer());
+        await signal('POST', 'answer', pc.localDescription.sdp);
     }
-    if (!offer) throw new Error('No Chromium video offer');
-    await pc.setRemoteDescription({type:'offer',sdp:offer});
-    await pc.setLocalDescription(await pc.createAnswer());
-    await signal('POST', 'answer', pc.localDescription.sdp);
     // 원격 색 확인 뒤 트랙을 끄고 다음 검정 화면까지 기다린다.
     for (var j = 0; j < 180; j++) {
         var state = await (await signal('GET', 'native')).text();
         if (state === 'received-colors') localTrack.enabled = false;
-        if (state === 'received-black') {
+        if (state === 'received-black' && await (await signal('GET', 'probe')).text() === 'verified') {
             if (bundled && (!kinds.audio || !kinds.video || pc.getReceivers().length !== 2)) throw new Error('Two receiving tracks were expected');
             pc.close();
             if (localTrack.readyState !== 'live') throw new Error('Peer close stopped the local camera');

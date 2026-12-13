@@ -166,7 +166,7 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 | `tools/vogen` | Unicode `VerticalOrientation.txt`(UAX #50)에서 세로쓰기 글자 방향 표를 생성(P10-03-e). 입력 판본 Unicode 18.0.0, 조회 2026-11-17. 사용법은 `tools/vogen/AGENTS.md`, `README.md` |
 | `tools/mathopgen` | MathML Core CR 2025-06-24 부록 B.1에서 연산자 범주와 늘이기 축의 Java 상수 표를 생성(P22-16-g3-b1). `tools/mathopgen/AGENTS.md`, `README.md` |
 | `tools/html5audit` | 고정한 html5lib-tests 자료의 문서·조각 파싱 트리를 JRE 6 브라우저의 결과와 대조(P22-16-h1). `tools/html5audit/AGENTS.md`, `README.md` |
-| `tools/uicheck` | 실제 Swing 창(JFrame+JScrollPane+SwingWebPanel 또는 예제 창)을 띄우고 단계(열기/스크롤/클릭/뒤·앞/새로고침/폐기)를 실행하며 `java.awt.Robot` 으로 실제 화면 스크린샷을 저장(P09-08-b-2, P22-10). 기본은 AWT 이벤트 큐로 클릭하고 `--realmouse` 는 OS 마우스를 쓴다. 사용법은 `tools/uicheck/AGENTS.md`, `README.md`, 결과는 `docs/progress/uicheck.md` |
+| `tools/uicheck` | 실제 Swing 창(JFrame+JScrollPane+SwingWebPanel 또는 예제 창)을 띄우고 단계(열기/스크롤/클릭/뒤·앞/새로고침/폐기)를 실행하며 `java.awt.Robot` 으로 실제 화면 스크린샷을 저장(P09-08-b-2, P22-10). 기본은 AWT 이벤트 큐로 클릭하고 `--realmouse` 는 OS 마우스를 쓴다. 별도 진입점은 Chromium WebRTC와 합성 음성·영상 왕복 및 Java Sound 캡처 입력 가용성을 확인한다. 사용법은 `tools/uicheck/AGENTS.md`와 `README.md`, 결과는 [Swing UI 검증](progress/uicheck.md) 및 [WebRTC](progress/webrtc.md)에 있다 |
 | `tools/brotlidict` | RFC 7932 부록 A/B 의 텍스트에서 Brotli 정적 사전(122,784바이트)·변환 표·문맥 조회표를 읽고 RFC 가 적은 CRC-32 와 대조한 뒤 `media.font.BrotliData` 를 생성(P10-08-e) | `tools/brotlidict/AGENTS.md`, `README.md` |
 | `tools/hrtfgen` | MIT KEMAR compact 자료(`tools/webfetch` 로 받은 `compact.zip`)를 귀마다 최소 위상 커널 + 지연으로 바꿔 제품 자원 `media/webaudio/dsp/kemar-compact.hrtf` 를 생성(P25 A2). 저자 표기 조건과 원본 URL·조회일은 도구 문서와 README 에 있음 | `tools/hrtfgen/AGENTS.md`, `README.md` |
 | `tools/netstormparse` | 외부 NetstormReborn 경로의 webpack 번들, `debug.html` inline module, `dist` 밖 모든 ES 모듈과 상대 static import를 JDK 6의 자체 JavaScript 파서로 검사한다(P28-02-f). 자산은 저장소에 복사하지 않는다 | `tools/netstormparse/AGENTS.md`, `README.md` |
@@ -491,6 +491,10 @@ JRE 의 `HttpURLConnection` 은 `Origin`, `Access-Control-Request-*` 같은 제�
 `HttpFetcher`는 본 요청과 CORS 사전 요청 모두에 실제 팩터리를 기록한다. 모듈이 협상 실패로 분류한 경우에만 그 구간을 기본 JRE JSSE로 한 번 다시 시도한다.
 기존 HTTP 재시도는 마지막 연결 또는 TLS 실패에 적용한다. 이 흐름과 SSL 설정은 JVM 전역 상태를 변경하지 않는다.
 앱에서만 `DesktopTls`가 Java 규격 버전을 확인하며 실행 JAR에 모듈과 CCADB 고지를 함께 넣는다. 설계와 현장 확인은 `docs/progress/tls13.md`에 있다.
+
+## 문서 WebRTC와 캡처 (P55)
+
+`js.host.web.RtcSignalingTasks`가 문서 작업 큐에서 SDP·ICE 변경을 관리한다. `net.rtc.RtcHostTransport`는 선택한 ICE 소켓과 DTLS를 소유한다. `RtcBundledMedia`는 같은 보안 연관에서 협상한 오디오·영상의 RTP 페이로드를 나누고, 각 종류의 보호 상태와 재생 작업자는 독립적으로 유지한다. `js.host.web.CaptureFeed`가 승인된 장치를 작업자에서 읽어 `RtcAudioPacketizer` 또는 선택 모듈의 `LiveVideoEncoder`에 넘긴다. 수신 소스나 송신 구독은 문서·피어 수명에서 해제한다. [상호 운용 범위](progress/webrtc.md)
 
 ## 웹 글꼴과 CSS 애니메이션의 소유(P10-05, P10-07, 2026-11-17)
 

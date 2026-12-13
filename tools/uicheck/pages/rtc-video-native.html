@@ -10,7 +10,34 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const send = (slot, body) => fetch('/rtc-bus/' + slot, {method: 'POST', body, cache: 'no-store'});
 const receive = async slot => (await fetch('/rtc-bus/' + slot, {cache: 'no-store'})).text();
 const output = document.querySelector('#status');
-const bundled = location.search === '?bundle';
+const swingOffers = location.search === '?bundle-offer';
+const usePcma = location.search === '?bundle-pcma';
+const bundled = swingOffers || usePcma || location.search === '?bundle';
+const audioMime = usePcma ? 'audio/pcma' : 'audio/pcmu';
+const audioPayload = usePcma ? 8 : 0;
+
+function usesAudioPayload(sdp) {
+    return new RegExp('^m=audio \\d+ UDP/TLS/RTP/SAVPF ' + audioPayload + '\\r?$', 'm').test(sdp);
+}
+
+function useCodec(transceiver, kind, mime) {
+    transceiver.setCodecPreferences(RTCRtpSender.getCapabilities(kind).codecs.filter(c => c.mimeType.toLowerCase() === mime));
+}
+
+async function readDescription(slot) {
+    let description = '';
+    for (let i = 0; !description && i < 100; i++) {
+        description = await receive(slot);
+        if (!description) await wait(125);
+    }
+    if (!description) throw new Error('No Swing ' + slot);
+    return description;
+}
+
+async function publishDescription(peer, slot) {
+    for (let i = 0; peer.iceGatheringState !== 'complete' && i < 100; i++) await wait(50);
+    await send(slot, peer.localDescription.sdp);
+}
 
 function sawSwingTone(context, analyser, power) {
     analyser.getFloatFrequencyData(power);
@@ -77,28 +104,36 @@ document.querySelector('#start').onclick = async event => {
             oscillator.start();
             microphone = input.stream.getAudioTracks()[0];
             capture.addTrack(microphone);
-            const audio = peer.addTransceiver(microphone, {direction:'sendrecv', streams:[capture]});
-            audio.setCodecPreferences(RTCRtpSender.getCapabilities('audio').codecs.filter(c => c.mimeType.toLowerCase() === 'audio/pcmu'));
+            if (!swingOffers) useCodec(peer.addTransceiver(microphone, {direction:'sendrecv', streams:[capture]}), 'audio', audioMime);
             analyser.fftSize = 4096;
             const silent = context.createGain();
             silent.gain.value = 0;
             analyser.connect(silent).connect(context.destination);
         }
-        const track = peer.addTransceiver(camera, {direction:'sendrecv', streams:[capture]});
-        track.setCodecPreferences(RTCRtpSender.getCapabilities('video').codecs.filter(c => c.mimeType.toLowerCase() === 'video/vp8'));
         await send('native', 'Starting ' + (navigator.userAgent.match(/Chrom(?:e|ium)\/([\d.]+)/) || [])[1]);
-        await peer.setLocalDescription(await peer.createOffer());
-        for (let i = 0; peer.iceGatheringState !== 'complete' && i < 100; i++) await wait(50);
-        await send('offer', peer.localDescription.sdp);
-        let answer = '';
-        // 보호 영상 응답의 수집을 기다린다.
-        for (let i = 0; !answer && i < 100; i++) {
-            answer = await receive('answer');
-            if (!answer) await wait(125);
+        if (swingOffers) {
+            peer.addTrack(microphone, capture);
+            peer.addTrack(camera, capture);
+            for (const transceiver of peer.getTransceivers()) {
+                const kind = transceiver.sender.track.kind;
+                useCodec(transceiver, kind, kind === 'audio' ? audioMime : 'video/vp8');
+            }
+            const offer = await readDescription('offer');
+            await peer.setRemoteDescription({type:'offer',sdp:offer});
+            const answer = await peer.createAnswer();
+            if (!usesAudioPayload(answer.sdp)) throw new Error('Chromium selected the wrong audio payload');
+            await peer.setLocalDescription(answer);
+            await publishDescription(peer, 'answer');
+            await send('native', 'published-PCMU-answer');
+        } else {
+            useCodec(peer.addTransceiver(camera, {direction:'sendrecv', streams:[capture]}), 'video', 'video/vp8');
+            await peer.setLocalDescription(await peer.createOffer());
+            await publishDescription(peer, 'offer');
+            const answer = await readDescription('answer');
+            if (bundled && !/^a=group:BUNDLE \S+ \S+\r?$/m.test(answer)) throw new Error('Swing did not accept the shared transport');
+            if (bundled && !usesAudioPayload(answer)) throw new Error('Swing selected the wrong audio payload');
+            await peer.setRemoteDescription({type:'answer',sdp:answer});
         }
-        if (!answer) throw new Error('No Swing video answer');
-        if (bundled && !/^a=group:BUNDLE \S+ \S+\r?$/m.test(answer)) throw new Error('Swing did not accept the shared transport');
-        await peer.setRemoteDescription({type:'answer',sdp:answer});
         const snapshot = document.createElement('canvas');
         snapshot.width = canvas.width;
         snapshot.height = canvas.height;
@@ -147,7 +182,12 @@ document.querySelector('#start').onclick = async event => {
             }
             await wait(125);
         }
-        throw new Error('Swing video did not close');
+        const sending = [];
+        (await peer.getStats()).forEach(report => {
+            if (report.type === 'outbound-rtp') sending.push(report.kind + '=' + report.packetsSent);
+            if (report.type === 'media-source' && report.kind === 'audio') sending.push('level=' + report.audioLevel);
+        });
+        throw new Error('Swing video did not close (' + sending.join(', ') + ')');
     } catch (error) {
         output.value = error.message;
         await send('native', String(error));

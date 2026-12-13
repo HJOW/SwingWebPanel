@@ -1,6 +1,6 @@
 # WebRTC와 VP8 영상 지원 조사
 
-2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재 선택 비디오 모듈은 VP8 WebM을 재생한다. Java 피어 및 독립 Chromium이 보낸 보호 VP8을 공개 `RTCPeerConnection`으로 수신하고 Swing의 `video.srcObject`에 표시했다. 데스크톱의 `desktop-video` 빌드에 선택 모듈을 포함할 수 있다. 신뢰 `RTCDataChannel`은 Java 및 Chromium에서 양방향 문자열·바이너리와 개별 닫힘을 확인했다. Java 호스트 피어는 ICE 재시작 뒤 새 트랙이나 데이터 채널을 열 수 있다. UDP TURN 릴레이를 지명하고 양방향 DTLS를 전송하는 내부 경로를 로컬에서 검증했다. 공개 TURN 설정, Trickle, 데이터 채널 부분 신뢰, 캡처 및 송신은 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)에서 추적한다.
+2026-12-12에 Maven 0.4.0 빌드와 Java 6u45로 초기 상태를 조사했다. 현재 Java 6 Swing과 Chromium 159에서 신뢰·부분 신뢰 데이터 채널, 인증 G.711 오디오 및 선택 모듈 VP8 영상의 송수신을 확인했다. MSID를 공유하는 오디오·영상은 한 피어의 BUNDLE 전송을 사용하며 Swing의 `video.srcObject` 한 곳에서 재생할 수 있다. 데스크톱 `desktop-video` 빌드는 선택 모듈을 포함한다. 트랙 권한과 장치 수명·TURN·Trickle·ICE 재시작의 범위는 [WebRTC 연계 계획](../../AGENTS.md#p55-webrtc-지원과-선택형-비디오-모듈-연계)과 이 문서에 기록한다.
 
 ## 초기 조사
 
@@ -335,8 +335,23 @@ P55-03-d4-b2는 같은 피어를 동일 호스트 UDP 릴레이로 연결했다.
 
 ## P55-05-c1 공개 G.711 오디오
 
-캡처 권한이 있는 문서가 `addTrack`을 호출하면 첫 협상에서 8000 Hz 모노 PCMU·PCMA를 제안할 수 있다. 원격 오디오는 `RTCTrackEvent`로 전달되며 `audio.srcObject`에 연결할 수 있다. Chromium 159.0.0.0은 PCMU로 Swing의 합성 740 Hz를 검출했고 Swing의 합성 출력은 Chromium의 440 Hz를 검출했다. 양쪽 피어와 Swing 로컬 트랙의 닫힘을 확인했다. 이 시험은 물리 장치를 열지 않는다. 공개 경로는 현재 연결 하나에 오디오 섹션 하나를 선택한다. PCMA는 독립 참조 바이트와 Java 회귀에서 확인했다. [RFC 3551 §4.5.14](https://www.rfc-editor.org/rfc/rfc3551#section-4.5.14), [RFC 7874 §3](https://www.rfc-editor.org/rfc/rfc7874#section-3)
+캡처 권한이 있는 문서가 `addTrack`을 호출하면 첫 협상에서 8000 Hz 모노 PCMU·PCMA를 제안할 수 있다. 원격 오디오는 `RTCTrackEvent`로 전달되며 `audio.srcObject`에 연결할 수 있다. Chromium 159.0.0.0은 Swing의 합성 740 Hz를 검출했고 Swing의 합성 출력은 Chromium의 440 Hz를 검출했다. 오디오 단독 PCMU와 BUNDLE PCMU·PCMA를 시험했다. 양쪽 피어와 Swing 로컬 트랙의 닫힘을 확인했다. 이 시험은 물리 장치를 열지 않는다. [RFC 3551 §4.5.14](https://www.rfc-editor.org/rfc/rfc3551#section-4.5.14), [RFC 7874 §3](https://www.rfc-editor.org/rfc/rfc7874#section-3)
 
 ## P55-05-c2 공개 VP8 영상
 
 선택 모듈에 순수 Java 키 프레임 VP8 인코더를 추가했다. `MediaCaptureProvider`에서 받은 RGB를 4×4 블록 DC 성분과 4:2:0 색차로 보내므로 블록 내부의 세부 무늬는 보존되지 않는다. 독립 FFmpeg가 19×21 시험 화면의 색상을 복호했다. Chromium 159.0.0.0은 Swing이 보낸 192×128의 빨강·녹색과 트랙 비활성화 후 검정을 복호했다. Swing은 Chromium Canvas의 파란 화면을 그렸고 피어 및 로컬 트랙은 각각 닫혔다. RFC 7741의 PictureID와 90kHz 타임스탬프를 사용한다. [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386), [RFC 7741](https://www.rfc-editor.org/rfc/rfc7741)
+
+## P55-05-c3 필수 코덱과 복수 섹션
+
+| 구성 | Java 6 Swing과 Chromium 159.0.0.0 검증 | 지원 경계 |
+| --- | --- | --- |
+| PCMU·PCMA | 양쪽에서 440·740 Hz 검출. PCMU는 Chromium과 Swing이 각각 제안한 BUNDLE에, PCMA는 Chromium이 PCMA만 제안한 BUNDLE에 적용했다. | 8000 Hz 모노 G.711. RFC 7874 §3의 Opus RTP, G.711의 CN 수신 및 `telephone-event` 협상은 미지원이다. 파일 Opus 복호 경로는 별도로 제공한다. |
+| VP8 및 H.264 | 선택 모듈을 사용한 VP8 영상 왕복. Chromium은 Swing의 키 프레임을 복호했고 Swing은 Chromium의 VP8을 표시했다. | 송신은 4×4 DC 키 프레임이다. RFC 7742 §5는 VP8과 H.264 Constrained Baseline을 함께 요구한다. 현재 프로젝트가 허용한 영상 코덱은 AV1·VP9·VP8이며 실시간 경로에는 VP8을 사용한다. |
+| BUNDLE과 MSID | 한 UDP·DTLS 연결에서 G.711과 VP8을 동시에 교환하고 동일 MSID의 트랙을 한 `MediaStream`과 영상 요소에서 재생했다. | 오디오 하나·영상 하나 및 서로 다른 RTP 페이로드 유형에 한한다. 별도 ICE 전송 여러 개, RTP MID 기반 중복 페이로드·다중 트랙 및 같은 연관의 SCTP 혼용은 미지원이다. |
+| 장치와 브라우저 API | 호스트 합성 입력의 권한, 폐기, 양방향 전송 및 닫힘을 확인했다. | `getUserMedia`는 기본 또는 호스트 공급 입력을 연다. 장치 선택·고급 제약과 Web Audio의 `createMediaStream*`는 미지원이다. |
+
+Chromium이 BUNDLE 응답의 비태그 섹션에 ICE 값을 반복하고 DTLS 설정을 생략하는 응답을 검증했다. 태그의 설정과 인증서를 함께 사용한다. Chromium 159가 두 G.711 코덱을 제안받은 뒤 PCMA만으로 응답했더라도 시험 구성에 따라 PCMU RTP를 송신했다. RFC 3264 §6.1에 따라 응답에 없는 페이로드는 거절한다. PCMA의 성공 검증에는 Chromium의 PCMA 단독 제안을 사용했다. [RFC 3264 §6.1](https://www.rfc-editor.org/rfc/rfc3264#section-6.1), [RFC 7874 §3](https://www.rfc-editor.org/rfc/rfc7874#section-3), [RFC 7742 §5](https://www.rfc-editor.org/rfc/rfc7742#section-5), [RFC 8830](https://www.rfc-editor.org/rfc/rfc8830), [RFC 9143](https://www.rfc-editor.org/rfc/rfc9143)
+
+## P55-05-b2 실제 입력 장치
+
+현재 Windows 세션에는 원격 오디오 끝점만 있다. JRE 6u45에서 48·44.1·16·8 kHz의 16비트 모노 `TargetDataLine` 지원 질의가 모두 `false`였고, 제품 기본 공급자를 직접 호출한 `uicheck.MicrophoneProbe`는 마이크 부재의 종료 코드 2를 반환했다. 합성 영상 공급자는 Chromium 왕복에서 확인했다. Java 6 공개 API는 카메라 입력을 제공하지 않아 응용 프로그램이 영상 공급자를 지정한다. 실제 마이크의 읽기와 닫힘은 Java Sound가 노출하는 입력을 연결한 세션에서 확인해야 한다. 시험은 표본을 일시 버퍼에서 읽고 지우며 형식과 프레임 수만 기록한다. [시험 실행 방법](../../tools/uicheck/README.md)

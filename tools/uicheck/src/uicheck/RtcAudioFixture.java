@@ -170,6 +170,8 @@ public final class RtcAudioFixture {
         private double sine;
         /** Quadrature coefficient for the known frequency. / 알려진 주파수의 직교 계수. */
         private double cosine;
+        /** Whether a measurement has been reported for diagnosis. / 진단용 측정값을 한 번 기록했는지 여부. */
+        private boolean reported;
 
         /** Measures the frequency component of the next output block. / 다음 출력 블록의 주파수 성분을 측정한다.
          * @param data little-endian PCM / 리틀 엔디언 PCM
@@ -183,7 +185,12 @@ public final class RtcAudioFixture {
                 sine += sample * Math.sin(phase);
                 cosine += sample * Math.cos(phase);
                 if (++count == RATE / 4) {
-                    if (2 * Math.hypot(sine, cosine) / count > 700) {
+                    double amplitude = 2 * Math.hypot(sine, cosine) / count;
+                    if (!reported) {
+                        System.out.println("[rtc-audio] first 440 Hz measurement " + Math.round(amplitude));
+                        reported = true;
+                    }
+                    if (amplitude > 700) {
                         HEARD.set(true);
                         System.out.println("[rtc-audio] Swing received Chromium 440 Hz");
                     }

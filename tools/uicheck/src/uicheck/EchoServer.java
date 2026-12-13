@@ -207,11 +207,11 @@ final class EchoServer implements Runnable {
      * @throws IOException if the response cannot be sent / 응답을 보낼 수 없을 때 */
     private synchronized void rtcMessage(OutputStream out, String path, String method, byte[] body) throws IOException {
         if (!path.matches("/rtc-bus/(offer|answer)(-restart)?(-candidates)?")
-                && !path.equals("/rtc-bus/native") && !path.equals("/rtc-bus/swing")) {
+                && !path.equals("/rtc-bus/native") && !path.equals("/rtc-bus/swing") && !path.equals("/rtc-bus/probe")) {
             send(out, "404 Not Found", "text/plain", null, new byte[0]);
             return;
         }
-        if ("POST".equals(method) && body.length <= MAX_HEAD) {
+        if ("POST".equals(method) && body.length <= MAX_HEAD && !path.equals("/rtc-bus/probe")) {
             if (rtcRoute != null && (path.equals("/rtc-bus/offer") || path.equals("/rtc-bus/answer"))) {
                 try {
                     body = rtcRoute.relayDescription(new String(body, "UTF-8"), path.endsWith("/offer")).getBytes("UTF-8");
@@ -241,6 +241,12 @@ final class EchoServer implements Runnable {
     synchronized String rtcStatus(String peer) throws IOException {
         byte[] value = rtc.get("/rtc-bus/" + peer);
         return value == null ? "" : new String(value, "UTF-8");
+    }
+
+    /** Allows the Swing fixture to close now that its actual output has been observed. / 실제 출력을 관찰한 뒤 Swing 시험에 종료 가능 상태를 표시한다.
+     * @throws IOException if status cannot be encoded / 상태를 인코딩할 수 없으면 발생 */
+    synchronized void rtcPlaybackVerified() throws IOException {
+        rtc.put("/rtc-bus/probe", "verified".getBytes("UTF-8"));
     }
 
     /** Receives a complete large multipart body without buffering or printing its bytes. / 큰 multipart 본문 전체를 보관하거나 출력하지 않고 받는다.

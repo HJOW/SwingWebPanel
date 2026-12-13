@@ -81,13 +81,15 @@ Trickle ICE 시험에서는 Swing과 Chromium 양쪽 URL에 `?trickle`을 붙이
 
 비표준 PDF 용지의 인쇄 스트림을 확인하려면 선택 PDF 모듈을 클래스패스에 넣고 `--pdf-module --url file:///.../sample.pdf --print-pdf-postscript sample.ps`를 실행합니다. 별도 PDF 변환기에서 이 PostScript의 쪽 크기를 확인할 수 있습니다. 마이크 입력 가용성은 `--microphone-info`로 실제 장치를 열지 않고 확인합니다.
 
+실제 마이크를 검증할 때는 Java 6에서 도구·브라우저·엔진을 클래스패스에 넣고 `uicheck.MicrophoneProbe`를 실행합니다. 기본 마이크를 잠시 열어 약 40ms의 PCM을 읽고 닫으며, 레이트와 프레임 수만 출력합니다. 연결된 지원 입력이 없으면 종료 코드 2를 반환합니다.
+
 G.711 오디오 왕복은 저장소 루트에서 도구·브라우저·엔진·TLS의 빌드 결과를 클래스패스에 넣고 `uicheck.RtcAudioFixture 100`을 실행해 확인합니다. `[serve]` 주소에 `rtc-audio-native.html`을 붙여 Chromium에서 열고 `Start audio loopback`을 누릅니다. 실제 마이크와 스피커를 사용하지 않습니다. 두 시험 주파수 및 양쪽 피어의 닫힘을 확인하면 `[rtc-audio] both test tones verified and both peers closed`가 출력됩니다.
 
 선택 VP8 인코더를 외부 복호기에서 확인하려면 도구·브라우저·비디오 모듈을 클래스패스에 넣고 `uicheck.Vp8EncoderFixture sample.ivf`를 실행합니다. 19×21 색상 패턴의 키 프레임을 새 IVF 파일에 저장합니다. `ffprobe sample.ivf`로 치수와 코덱을 확인하고, `ffmpeg -i sample.ivf -frames:v 1 -pix_fmt rgb24 -f rawvideo sample.rgb`로 RGB를 얻을 수 있습니다.
 
 VP8 영상 왕복은 위 오디오 시험 클래스패스에 선택 비디오 모듈을 추가하고 `uicheck.RtcVideoFixture 100`으로 실행합니다. `[serve]` 주소에 `rtc-video-native.html`을 붙여 Chromium에서 열고 `Start video loopback`을 누릅니다. 합성 영상의 양쪽 색상과 트랙 비활성화 후 검정 화면 및 닫힘을 검증하면 `[rtc-video] both VP8 pictures verified and both peers closed`가 출력됩니다.
 
-한 연결의 음성·영상 동시 시험은 `uicheck.RtcVideoFixture 100 bundle`을 실행합니다. `[rtc-video] open`에 표시한 `?bundle` 주소에서 같은 버튼을 누릅니다. 양쪽에서 소리와 색상을 확인했을 때 `[rtc-video] BUNDLE audio and video verified in both directions and closed`가 출력됩니다.
+한 연결의 음성·영상 동시 시험은 `uicheck.RtcVideoFixture 100 bundle`을 실행합니다. 마지막 인수 `bundle-offer`는 Swing이 제안하는 PCMU 시험, `bundle-pcma`는 Chromium이 PCMA로 제안하는 시험입니다. `[rtc-video] open`에 표시한 주소에서 같은 버튼을 누릅니다. 양쪽에서 소리와 색상을 확인했을 때 `[rtc-video] BUNDLE audio and video verified in both directions and closed`가 출력됩니다.
 
 같은 컴퓨터의 릴레이 시험에서는 브라우저 시험 클래스와 uicheck를 컴파일한 뒤 Java 6에서 아래 명령을 실행합니다. `LOCAL_IPV4`에는 Swing이 후보를 바인딩할 로컬 인터페이스의 숫자 주소를 입력합니다.
 

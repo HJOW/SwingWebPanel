@@ -44,8 +44,8 @@ import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
  * running context (the output is switched, at most one buffer of audio, 50 to 80 ms, is lost) and <code>sinkchange</code> comes after it did. <code>getOutputTimestamp()</code> reports what the
  * output plays now. <code>createScriptProcessor</code> and <code>createMediaElementSource</code> create the deprecated script processor and the source of an <code>audio</code> element.
  * <p>
- * <b>Not supported here.</b> <code>createMediaStreamSource</code>, <code>createMediaStreamTrackSource</code> and <code>createMediaStreamDestination</code> throw <code>NotSupportedError</code> (the project has no media streams
- * or capture devices, the explicit exception EXC-14).
+ * <b>Media streams.</b> <code>createMediaStreamSource</code>, <code>createMediaStreamTrackSource</code> and <code>createMediaStreamDestination</code> throw <code>NotSupportedError</code>.
+ * The document can play captured and received streams through media elements (EXC-14).
  * <p>
  * 컨텍스트의 스크립트 인터페이스(Web Audio API 1.1~1.3): <code>BaseAudioContext</code>(시계, 목적지, 청취자, 상태, 모든 노드와 버퍼와 파형의 팩터리, <code>decodeAudioData</code>),
  * <code>AudioContext</code>(소리를 내는 페이지의 컨텍스트: <code>resume</code>, <code>suspend</code>, <code>close</code>, 지연, 출력 타임스탬프, 싱크), <code>OfflineAudioContext</code>
@@ -65,8 +65,8 @@ import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
  * 분량인 50 ~ 80 ms 의 오디오를 잃는다) <code>sinkchange</code> 는 그 뒤에 온다. <code>getOutputTimestamp()</code> 는 출력이 지금 재생하는 것을 보고한다.
  * <code>createScriptProcessor</code> 와 <code>createMediaElementSource</code> 는 폐기 예정인 스크립트 프로세서와 <code>audio</code> 요소의 원천을 만든다.
  * <p>
- * <b>여기서 지원하지 않는 것.</b> <code>createMediaStreamSource</code>, <code>createMediaStreamTrackSource</code>, <code>createMediaStreamDestination</code> 은 <code>NotSupportedError</code> 를 던진다(프로젝트에는 미디어
- * 스트림과 캡처 장치가 없다. 명시적 예외 EXC-14).
+ * <b>미디어 스트림.</b> <code>createMediaStreamSource</code>, <code>createMediaStreamTrackSource</code>, <code>createMediaStreamDestination</code> 은 <code>NotSupportedError</code> 를 던진다.
+ * 문서는 미디어 요소에서 캡처·수신 스트림을 재생할 수 있다(EXC-14).
  */
 final class ContextApi {
 

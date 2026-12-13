@@ -27,14 +27,16 @@ public final class RtcVideoFixture {
      * @param args seconds to wait for verification and optional bundle mode / 검증을 기다릴 초와 선택 번들 모드
      * @throws Exception if setup, exchange or closure fails / 설정·왕복 또는 닫힘에 실패하면 발생 */
     public static void main(String[] args) throws Exception {
-        if (args.length != 1 && (args.length != 2 || !"bundle".equals(args[1]))) {
-            throw new IllegalArgumentException("Usage: RtcVideoFixture SECONDS [bundle]");
+        if (args.length != 1 && (args.length != 2 || !"bundle".equals(args[1]) && !"bundle-offer".equals(args[1])
+                && !"bundle-pcma".equals(args[1]))) {
+            throw new IllegalArgumentException("Usage: RtcVideoFixture SECONDS [bundle|bundle-offer|bundle-pcma]");
         }
         int seconds = Integer.parseInt(args[0]);
         if (seconds < 1 || seconds > 180) {
             throw new IllegalArgumentException("Fixture seconds must be from 1 to 180");
         }
         final boolean bundled = args.length == 2;
+        String mode = bundled ? "?" + args[1] : "";
         final SwingWebPanel panel = new SwingWebPanel() {
             /** Swing serialization version. / Swing 직렬화 버전. */
             private static final long serialVersionUID = 1L;
@@ -72,18 +74,23 @@ public final class RtcVideoFixture {
             });
             server.start();
             panel.setMediaCapturePermission(server.base(), true, bundled);
-            panel.setPage(server.base() + "rtc-video-swing.html" + (bundled ? "?bundle" : ""));
+            panel.setPage(server.base() + "rtc-video-swing.html" + mode);
             System.out.println("[serve] " + server.base());
-            System.out.println("[rtc-video] open " + server.base() + "rtc-video-native.html" + (bundled ? "?bundle" : ""));
+            System.out.println("[rtc-video] open " + server.base() + "rtc-video-native.html" + mode);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
             boolean painted = false;
+            boolean verified = false;
             while (System.nanoTime() < deadline) { // Swing의 Chromium 픽셀과 두 피어의 닫힘을 같은 실행에서 확인한다.
                 if (!painted && paintedBlue(panel)) {
                     System.out.println("[rtc-video] Swing displayed Chromium's blue picture");
                     painted = true;
                 }
                 boolean audioReady = !bundled || RtcAudioFixture.heardChromium();
-                if (painted && audioReady && camera.closed.get() && "received-and-closed".equals(server.rtcStatus("native")) && wasClosed(panel)) {
+                if (!verified && painted && audioReady) {
+                    server.rtcPlaybackVerified();
+                    verified = true;
+                }
+                if (verified && camera.closed.get() && "received-and-closed".equals(server.rtcStatus("native")) && wasClosed(panel)) {
                     System.out.println(bundled ? "[rtc-video] BUNDLE audio and video verified in both directions and closed"
                             : "[rtc-video] both VP8 pictures verified and both peers closed");
                     return;

@@ -11,6 +11,15 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c3c WebRTC 상호 운용 범위와 실제 장치 확인 (2026-12-13) ===
+현재 작업 번호: P55-05-c3c, P55-05-c3 및 P55-05-c 완료. 실제 입력 검증 P55-05-b2와 상위 P55-05-b·P55-05 미완료.
+완료한 내용: Chromium이 BUNDLE 대답의 비태그 섹션에 ICE 정보를 반복하더라도 DTLS 속성은 태그에서 얻는다. 양쪽이 각각 제안하는 PCMU와 Chromium이 제안하는 PCMA에서 BUNDLE VP8·음성을 동시에 왕복했다. RFC 7742·7874의 필수 코덱 및 구현 범위를 기능 표와 계약에 반영하고 실제 마이크를 열어 샘플 수·닫힘만 확인하는 도구를 추가했다.
+변경 파일: RtcBundleSdp·RtcBundleSdpTest, Web Audio 주석, uicheck의 양방향 시험과 MicrophoneProbe, AGENTS.md, docs/API_CONTRACT.md, docs/ARCHITECTURE.md, docs/FEATURE_MATRIX.md, docs/progress/webrtc.md 및 docs/PROGRESS.md.
+검증 결과: 5f4cfa5e 스냅샷에서 mvn -B -o -Pdesktop-video,desktop-pdf verify 성공. Maven JDK 8u202에서 JDK/JRE 6u45 제품을 빌드·시험해 6204건 통과, 48건 건너뜀, 0건 실패. 데스크톱 실행 점검 및 PDF 443건 포함. build/p55-bundle-final-maven/verify.log. 후속 DTLS 태그 수정의 JRE 6u45 집중 RTC 85건 통과. build/p55-bundle-final-rtc.log.
+검증 결과: Chromium 159.0.0.0에서 Swing 제안의 PCMU 및 Chromium PCMA 단독 제안이 각각 440·740 Hz, 양쪽 색상, 카메라 비활성 검정과 닫힘을 통과했다. build/p55-final-bundle-offer.log와 build/p55-final-bundle-pcma.log. Chromium이 PCMA만 응답하면서 PCMU RTP를 보낸 구성은 해당 페이로드를 거절했다. build/p55-bundle-swing-offer-chromium-trace.log.
+미해결 사항: 현재 Windows 세션의 오디오 끝점은 원격 오디오 한 개다. Java Sound 지원 형식 네 개 모두에서 캡처 라인이 없으며 Java 6 실제 장치 도구의 결과는 종료 코드 2다. build/p55-jre6/microphone-info.log와 microphone-device-probe.log. Java Sound에서 인식하는 실제 마이크가 있는 환경에서 읽기·닫힘의 성공을 확인해야 한다.
+다음 작업 번호: P55-05-b2.
+
 === P55-05-c3b 공개 오디오·영상 BUNDLE 및 스트림 연결 (2026-12-13) ===
 현재 작업 번호: P55-05-c3b 완료, P55-05-c3c 미완료.
 완료한 내용: 초기 협상 전 종류별 송신기 하나를 등록한다. MSID 트랙·스트림 식별자를 협상해 두 수신 이벤트가 동일한 원격 MediaStream을 공유할 수 있다. 한 비디오 요소에서 영상과 오디오를 재생하고 영상 트랙을 끝내도 남은 오디오를 계속 재생한다.
