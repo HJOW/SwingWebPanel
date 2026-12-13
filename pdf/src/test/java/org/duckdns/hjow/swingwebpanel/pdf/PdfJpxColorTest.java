@@ -94,6 +94,39 @@ public final class PdfJpxColorTest {
         checkRgb(color(12, cmyk).rgb(fractions(cmyk, 64, 128, 192, 32)), 159, 95, 31, "process inks use CMYK display conversion");
     }
 
+    /** Compares the CIECAM97s inverse against the CIE worked example. / CIE의 계산 예와 CIECAM97s 역변환을 비교한다. */
+    public void testCiecam97sPublishedExample() {
+        PdfJpxJab.Viewing caseOne = new PdfJpxJab.Viewing(new double[] { 0.9505, 1, 1.0888 }, 318.31, 0.20);
+        double hue = Math.toRadians(219.4);
+        double[] neutral = caseOne.inverse(42.44, 0.47 * Math.cos(hue), 0.47 * Math.sin(hue));
+        Check.near(0.1901, neutral[0], 0.0002, "case one X");
+        Check.near(0.2000, neutral[1], 0.0002, "case one Y");
+        Check.near(0.2178, neutral[2], 0.0002, "case one Z");
+        PdfJpxJab.Viewing caseTwo = new PdfJpxJab.Viewing(new double[] { 0.9505, 1, 1.0888 }, 31.83, 0.20);
+        hue = Math.toRadians(19.35);
+        double[] color = caseTwo.inverse(65.27, 61.97 * Math.cos(hue), 61.97 * Math.sin(hue));
+        Check.near(0.5706, color[0], 0.0002, "case two X");
+        Check.near(0.4306, color[1], 0.0002, "case two Y");
+        Check.near(0.3196, color[2], 0.0002, "case two Z");
+    }
+
+    /** Checks default and explicit CIEJab encoding and several opponent hues. / CIEJab의 기본·명시 부호화와 여러 반대색 영역을 확인한다.
+     * @throws IOException if the sample planes or color box cannot be built / 샘플 평면 또는 색 상자를 만들 수 없을 때
+     */
+    public void testJabEncodedColors() throws IOException {
+        PdfJpxChannels.Channel[] unsigned = channels(1,
+                new int[][] { { 15, 1, 1 }, { 15, 1, 1 }, { 15, 1, 1 } }, "000000");
+        PdfColorSpace jab = color(19, unsigned);
+        checkRgb(jab.rgb(fractions(unsigned, 24365, 31533, 32030)), 120, 120, 120, "neutral appearance through reference conditions");
+        checkRgb(jab.rgb(fractions(unsigned, 21511, 52784, 34923)), 180, 55, 95, "red CIEJab sample");
+        checkRgb(jab.rgb(fractions(unsigned, 29930, 22480, 19641)), 40, 155, 200, "cyan CIEJab sample");
+        checkRgb(jab.rgb(fractions(unsigned, 57349, 29325, 47487)), 240, 235, 100, "yellow CIEJab sample");
+        PdfJpxChannels.Channel[] signed = channels(1,
+                new int[][] { { 15, 1, 1 }, { 143, 1, 1 }, { 143, 1, 1 } }, "000000");
+        PdfColorSpace explicit = color(19, signed, "0000006400000000000000ff00000000000000ff00000000");
+        checkRgb(explicit.rgb(fractions(signed, 21511, 20016, 2155)), 180, 55, 95, "signed explicit color axes");
+    }
+
     /** Resolves one declared enumerated JPEG 2000 space. / 열거한 JPEG 2000 색 공간 하나를 해석한다.
      * @param code color enumeration / 색 열거값
      * @param channels native channel metadata in color order / 색 순서로 놓인 원래 채널 메타데이터

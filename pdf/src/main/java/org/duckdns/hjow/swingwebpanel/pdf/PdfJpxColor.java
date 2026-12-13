@@ -14,6 +14,8 @@ final class PdfJpxColor extends PdfColorSpace {
     private static final int GREY = 17;
     /** Enumerated standard sRGB luma and chroma. / 열거형 표준 sRGB 루마 및 색차. */
     private static final int SYCC = 18;
+    /** Enumerated CIECAM97s lightness and opponent coordinates. / 열거형 CIECAM97s 명도와 반대색 좌표. */
+    private static final int JAB = 19;
     /** Enumerated extended sRGB from PIMA 7667. / PIMA 7667의 열거형 확장 sRGB. */
     private static final int EXTENDED_RGB = 20;
     /** Enumerated ROMM RGB from PIMA 7666. / PIMA 7666의 열거형 ROMM RGB. */
@@ -52,7 +54,7 @@ final class PdfJpxColor extends PdfColorSpace {
      */
     static PdfColorSpace enumerated(PdfJpxMetadata.ColorSpec declaration, PdfJpxChannels.Channel[] channels) throws PdfException {
         int code = declaration.enumeration;
-        if (declaration.method != 1 || code != LAB && declaration.payload.remaining() != 0) {
+        if (declaration.method != 1 || code != LAB && code != JAB && declaration.payload.remaining() != 0) {
             return null;
         }
         if (code == GREY) {
@@ -76,6 +78,8 @@ final class PdfJpxColor extends PdfColorSpace {
                 return PdfJpxRommColor.INSTANCE;
             case LAB:
                 return PdfJpxLab.read(declaration.payload.copy(), channels);
+            case JAB:
+                return PdfJpxJab.read(declaration.payload.copy(), channels);
             default:
                 return null;
         }
