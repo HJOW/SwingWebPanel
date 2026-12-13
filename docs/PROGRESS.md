@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-04-a 데스크톱 선택 PDF 실행 JAR (2026-12-13) ===
+현재 작업 번호: P62-04-a 완료.
+완료한 내용: `desktop-pdf` 프로필과 실행 JAR 조립에 PDF 런타임 모듈을 연결했다. 프로필은 JAR 이름을 바꾸지 않으며 비디오 프로필과 결합할 수 있다.
+변경 파일: desktopapp/pom.xml, desktopapp/src/assembly/app.xml, desktopapp/AGENTS.md, docs/progress/desktopapp.md, AGENTS.md, docs/PROGRESS.md.
+검증 결과: Maven JDK 8u202, 제품 컴파일 JDK 6u45에서 기본 및 `-Pdesktop-pdf`의 `-pl desktopapp -am -Dmaven.test.skip=true package` 성공. 기본 JAR에 PDF 클래스가 없고 선택 JAR에 공급자·CMap 자료와 라이선스 3개가 있음을 확인했다. 두 JAR 모두 JRE 6u45 `--smoke` 성공. 시험은 위 명령에서 의도적으로 생략했다.
+미해결 사항: 설정과 탭·팝업 적용 및 비디오를 함께 넣은 배포판 검증이 남아 있다.
+다음 작업 번호: P62-04-b.
+
 === P62-03-c2b2b2c/d 프레임 PDF 메뉴와 링크 (2026-12-13) ===
 현재 작업 번호: P62-03-c2b2b2c/d, P62-03-c 및 P62-03 완료.
 완료한 내용: iframe PDF의 우클릭 메뉴에 다운로드·인쇄가 표시되고 원본이 저장되며, 프레임 교체 뒤 오래된 다운로드 명령은 무시되는 것을 확인했다. 내부 PDF 목적지와 외부 링크는 해당 프레임에서만 동작한다. 프레임 제거 시 새 PDF 원본 해제, 팝업 강제 새로고침과 자체 이력 보존도 확인했다.

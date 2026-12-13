@@ -3,6 +3,10 @@
 SwingWebPanel 로 만드는 Swing 웹 브라우저 서브 프로젝트 `desktopapp` 의 범위, 구조, SwingWebPanel 보완 목록을 기록한다.
 계획은 `AGENTS.md` 의 P31, 공개 API 계약은 `docs/API_CONTRACT.md`, 기능 판정은 `docs/FEATURE_MATRIX.md` 를 따른다.
 
+## P62-04-a 선택 PDF 실행 JAR (2026-12-13)
+
+`desktop-pdf` 프로필은 PDF 모듈을 런타임 의존성으로 더하고 실행 JAR에 공급자와 CMap·글리프 자료 및 고지를 포함한다. 기본 빌드에는 PDF 모듈이 없다. 프로필은 실행 JAR 이름을 바꾸지 않으며 `desktop-video`와 함께 사용할 수 있다. 설정 적용과 배포판 연결은 P62-04-b/c에서 다룬다.
+
 ## P60-06 개발자 도구 단축키와 메뉴 (2026-12-13)
 
 View의 Developer Tools와 F12는 활성 탭의 조사 창을 연다. 팝업이나 열린 개발자 창에서 F12를 쓰면 해당 문서의 창을 전환한다. 브라우저가 AWT F12를 먼저 소비하며 키 반복에서는 창이 다시 닫히지 않는다. 탭을 닫으면 관련 창도 폐기한다. 기존 Ctrl+U 원문과 콘솔 바로가기는 공용 원문 창과 기존 탭 콘솔 창을 계속 사용한다.

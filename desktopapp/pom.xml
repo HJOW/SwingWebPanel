@@ -179,6 +179,17 @@
       </dependencies>
     </profile>
     <profile>
+      <id>desktop-pdf</id>
+      <dependencies>
+        <dependency>
+          <groupId>${project.groupId}</groupId>
+          <artifactId>swingwebpanel-pdf</artifactId>
+          <version>${project.version}</version>
+          <scope>runtime</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
       <id>compile-regression-tests</id>
       <activation><property><name>maven.test.skip</name><value>!true</value></property></activation>
       <dependencies>

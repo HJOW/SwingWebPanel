@@ -15,6 +15,7 @@
         <include>org.duckdns.hjow:swingwebpanel-js</include>
         <include>org.duckdns.hjow:swingwebpanel-tls13</include>
         <include>org.duckdns.hjow:swingwebpanel-video</include>
+        <include>org.duckdns.hjow:swingwebpanel-pdf</include>
       </includes>
       <unpack>true</unpack>
       <unpackOptions>
