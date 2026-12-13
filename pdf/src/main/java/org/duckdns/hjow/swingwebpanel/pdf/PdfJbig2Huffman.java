@@ -10,8 +10,6 @@ import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Segment.Cursor;
 
 /** Decodes canonical Huffman prefixes and signed JBIG2 integer ranges. / 정준 허프만 접두어와 부호 있는 JBIG2 정수 범위를 해석한다. */
 final class PdfJbig2Huffman {
-    /** Out-of-band value outside the numeric ranges of Huffman and arithmetic integer codes. / 허프만·산술 정수 부호의 수치 범위 밖을 나타내는 OOB 값. */
-    static final long OOB = Long.MIN_VALUE;
     /** Limit for user-supplied or generated table entries. / 사용자 제공 및 생성 표 항목의 한도. */
     private static final int MAX_LINES = 8192;
     /** Limit for nodes in a single compiled prefix tree. / 컴파일한 접두어 트리 하나의 노드 수 한도. */
@@ -118,7 +116,7 @@ final class PdfJbig2Huffman {
         lines.add(new Line((int) bits.read(prefixWidth), 32, low - 1, true));
         lines.add(new Line((int) bits.read(prefixWidth), 32, high, false));
         if ((flags & 1) != 0) {
-            lines.add(new Line((int) bits.read(prefixWidth), 0, OOB, false));
+            lines.add(new Line((int) bits.read(prefixWidth), 0, PdfJbig2.OOB, false));
         }
         bits.align();
         if (input.remaining() != 0) {

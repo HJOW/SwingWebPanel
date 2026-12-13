@@ -6,6 +6,8 @@ import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Segment.Cursor;
 
 /** Reconstructs PDF-embedded JBIG2 segments in decoding order. / PDF 내장 JBIG2 세그먼트를 디코딩 순서대로 복원한다. */
 final class PdfJbig2 {
+    /** Out-of-band result distinct from all Huffman and arithmetic integer values. / 모든 허프만·산술 정수값과 구별되는 OOB 결과. */
+    static final long OOB = Long.MIN_VALUE;
     /** Intermediate generic bitmap consumed through a refinement reference. / 개선 참조로 소비되는 중간 일반 비트맵. */
     private static final int INTERMEDIATE_GENERIC = 36;
     /** Lossless immediate generic bitmap combined with the page. / 쪽과 합성되는 무손실 즉시 일반 비트맵. */

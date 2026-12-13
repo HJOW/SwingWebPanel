@@ -129,6 +129,6 @@ final class PdfJbig2HuffmanTables {
      * @return standard table row / 표준 표 행
      */
     private static Line oob(int prefix) {
-        return new Line(prefix, 0, PdfJbig2Huffman.OOB, false);
+        return new Line(prefix, 0, PdfJbig2.OOB, false);
     }
 }

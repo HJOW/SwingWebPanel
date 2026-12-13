@@ -42,7 +42,7 @@ public final class PdfJbig2HuffmanTest {
         Check.equal(1, table.decode(bits), "signed range covers its upper endpoint");
         Check.equal(-4294967298L, table.decode(bits), "lower escape subtracts an unsigned 32-bit suffix");
         Check.equal(4294967297L, table.decode(bits), "upper escape adds an unsigned 32-bit suffix");
-        Check.equal(PdfJbig2Huffman.OOB, table.decode(bits), "OOB stays outside all mathematical ranges");
+        Check.equal(PdfJbig2.OOB, table.decode(bits), "OOB stays outside all mathematical ranges");
     }
 
     /** Compiles canonical assignments longer than machine integers without truncating their prefix. / 정수 기본형보다 긴 정준 접두어를 잘라내지 않고 컴파일한다.

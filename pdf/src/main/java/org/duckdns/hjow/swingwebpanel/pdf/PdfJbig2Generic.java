@@ -92,9 +92,9 @@ final class PdfJbig2Generic {
         }
         if (!mmr) {
             PdfJbig2Generic generic = read(input, index, (flags & 8) != 0);
-            PdfMqDecoder decoder = openArithmetic(input);
+            PdfMqDecoder decoder = PdfJbig2Arithmetic.open(input);
             PdfJbig2Bitmap result = generic.decode(decoder, generic.newContexts(), width, height, null);
-            checkArithmeticEnd(input, decoder);
+            PdfJbig2Arithmetic.finish(input, decoder);
             return result;
         }
         if (!streaming) {
@@ -107,31 +107,6 @@ final class PdfJbig2Generic {
             throw PdfLexer.error("Invalid PDF JBIG2 MMR streaming end", coded.position);
         }
         return bitmap;
-    }
-
-    /** Opens a bounded arithmetic block that ends in the T.88 FLUSH marker. / T.88 FLUSH 종료 표식으로 끝나는 한정 산술 블록을 연다.
-     * @param input compressed block without following fields / 후속 필드를 뺀 압축 블록
-     * @return newly initialized arithmetic decoder / 새로 초기화한 산술 디코더
-     * @throws PdfException if the block lacks its declared termination / 블록에 선언한 종료 표식이 없을 때
-     */
-    static PdfMqDecoder openArithmetic(Cursor input) throws PdfException {
-        if (input.remaining() < 2 || (input.bytes[input.end - 2] & 255) != 255 || (input.bytes[input.end - 1] & 255) != 0xac) {
-            throw PdfLexer.error("Missing PDF JBIG2 arithmetic termination marker", input.position);
-        }
-        return new PdfMqDecoder(input.bytes, input.position, input.remaining());
-    }
-
-    /** Detects a control marker inside a block and consumes the validated coded range. / 블록 내부의 제어 표식을 감지하고 검증한 부호화 구간을 소비한다.
-     * @param input arithmetic block originally passed to the decoder / 산술 디코더에 전달한 원래 블록
-     * @param decoder decoder that reconstructed the expected content / 기대한 내용을 복원한 디코더
-     * @throws PdfException if a false marker stopped the block prematurely / 거짓 표식으로 블록이 조기에 끝났을 때
-     */
-    static void checkArithmeticEnd(Cursor input, PdfMqDecoder decoder) throws PdfException {
-        int marker = decoder.markerOffset();
-        if (marker >= 0 && marker != input.end - 2) {
-            throw PdfLexer.error("Premature PDF JBIG2 arithmetic termination marker", marker);
-        }
-        input.skip(input.remaining());
     }
 
     /** Creates reset MQ contexts for this template. / 이 템플릿을 위해 초기화한 MQ 문맥을 만든다.
