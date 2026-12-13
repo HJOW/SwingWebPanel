@@ -275,6 +275,25 @@ final class PdfFile implements Closeable {
         return decodeStream(object, image.dataLength, Collections.<Integer>emptySet(), image);
     }
 
+    /** Opens a native JPEG 2000 image XObject after preceding stream filters. / 선행 스트림 필터를 적용하고 원래 JPEG 2000 이미지 XObject를 연다.
+     * @param object parsed indirect image stream / 해석한 간접 이미지 스트림
+     * @return JPEG 2000 container or null if the image uses other filters / JPEG 2000 컨테이너 또는 다른 필터의 이미지이면 null
+     * @throws IOException if the filter order, container bytes or stream are invalid / 필터 순서·컨테이너 바이트 또는 스트림이 올바르지 않을 때
+     */
+    PdfJpxContainer jpxImage(Indirect object) throws IOException {
+        PdfObject filter = resolve(object.value.entries().get("Filter"));
+        if (!PdfFilters.hasJpx(filter)) {
+            return null;
+        }
+        if (object.streamLength > PdfFilters.outputLimit()) {
+            throw PdfLexer.limit("Encoded PDF JPEG 2000 image exceeds its byte limit", object.streamOffset);
+        }
+        PdfObject parameters = resolve(object.value.entries().get("DecodeParms"));
+        PdfSecurity handler = requiresDecryption(object) ? security : null;
+        return PdfJpxContainer.read(PdfFilters.jpxPayload(encodedStream(object), filter, parameters, handler, object.reference,
+                object.typeName()));
+    }
+
     /** Reads a filtered stream while protecting indirect filter metadata from reference cycles. / 간접 필터 메타데이터의 순환을 검사하며 스트림을 읽는다.
      * @param object parsed indirect stream / 해석한 간접 스트림 객체
      * @param maximumBytes maximum decoded bytes / 디코딩 바이트 수의 상한

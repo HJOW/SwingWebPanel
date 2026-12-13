@@ -127,7 +127,7 @@ public final class PdfImageTest {
      * @return complete fixture bytes / 완성한 시험 문서 바이트
      * @throws IOException if writing fails / 기록에 실패했을 때
      */
-    private static byte[] document(String first, byte[] firstData, String second, byte[] secondData, String commands) throws IOException {
+    static byte[] document(String first, byte[] firstData, String second, byte[] secondData, String commands) throws IOException {
         PdfFixture fixture = new PdfFixture();
         int root = fixture.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
         int pages = fixture.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 44 24] >>");

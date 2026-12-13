@@ -38,6 +38,8 @@ final class PdfFilters {
     private static final int MAX_DECODED = 32 * 1024 * 1024;
     /** Maximum number of filters applied to a stream. / 한 스트림에 적용할 수 있는 최대 필터 수. */
     private static final int MAX_FILTERS = 16;
+    /** Image-only JPEG 2000 filter with a native sample layout. / 원래 샘플 배치를 사용하는 이미지 전용 JPEG 2000 필터. */
+    private static final String JPX = "JPXDecode";
 
     /** Prevents construction of this filter utility. / 필터 도우미 클래스의 인스턴스를 만들 수 없게 한다. */
     private PdfFilters() {
@@ -92,6 +94,65 @@ final class PdfFilters {
      */
     static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes, PdfSecurity security,
             PdfObject.Reference reference, String type, PdfImage image) throws IOException {
+        return decode(encoded, filters, parameters, maximumBytes, security, reference, type, image, false);
+    }
+
+    /** Gets the JPEG 2000 payload after the ordinary stream and crypt filters. / 일반 스트림 필터와 암호 필터를 적용한 뒤 JPEG 2000 본문을 얻는다.
+     * @param encoded encoded image stream bytes / 인코딩한 이미지 스트림 바이트
+     * @param filters resolved Filter declaration ending in JPXDecode / JPXDecode로 끝나는 해석한 Filter 선언
+     * @param parameters resolved filter arguments / 해석한 필터 인수
+     * @param security authenticated security handler or null / 검증된 보안 처리기 또는 null
+     * @param reference indirect image identity / 간접 이미지 식별자
+     * @param type resolved stream Type name / 해석한 스트림 Type 이름
+     * @return JPEG 2000 bytes after all preceding filters / 앞선 필터 처리 뒤 JPEG 2000 바이트
+     * @throws IOException when filtering or decryption fails / 필터 또는 복호화가 실패할 때
+     */
+    static byte[] jpxPayload(byte[] encoded, PdfObject filters, PdfObject parameters, PdfSecurity security,
+            PdfObject.Reference reference, String type) throws IOException {
+        if (!hasJpx(filters)) {
+            throw invalid("PDF image is missing its JPXDecode filter");
+        }
+        return decode(encoded, filters, parameters, outputLimit(), security, reference, type, null, true);
+    }
+
+    /** Checks for the terminal JPEG 2000 filter in an XObject stream. / XObject 스트림의 마지막 JPEG 2000 필터를 확인한다.
+     * @param value image Filter entry or null / 이미지 Filter 항목 또는 null
+     * @return whether this image uses a terminal JPXDecode filter / 이미지가 마지막에 JPXDecode를 사용하는지 여부
+     * @throws PdfException when JPXDecode occurs at a nonterminal position / JPXDecode가 끝 이외의 위치에 나올 때
+     */
+    static boolean hasJpx(PdfObject value) throws PdfException {
+        if (PdfCatalog.missing(value)) {
+            return false;
+        }
+        List<PdfObject> names = filterNames(value);
+        // JPX는 성분 격자를 직접 내므로 바이트를 내는 필터보다 앞설 수 없다.
+        for (int i = 0; i < names.size(); i++) {
+            PdfObject filter = names.get(i);
+            if (filter.type == PdfObject.Type.NAME && JPX.equals(filter.name())) {
+                if (i != names.size() - 1) {
+                    throw invalid("PDF JPXDecode must be the last image filter");
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Applies the validated stream stages and optionally returns native JPEG 2000 payloads. / 검증한 스트림 단계를 적용하고 필요하면 원래 JPEG 2000 본문을 반환한다.
+     * @param encoded raw input bytes / 원시 입력 바이트
+     * @param filters resolved filter names / 해석한 필터 이름
+     * @param parameters resolved filter options / 해석한 필터 옵션
+     * @param maximumBytes maximum result bytes / 최대 결과 바이트 수
+     * @param security active security handler or null / 적용할 보안 처리기 또는 null
+     * @param reference stream identity or null for plaintext / 스트림 객체 식별자 또는 평문이면 null
+     * @param type stream Type name or null / 스트림 Type 이름 또는 null
+     * @param image optional packed image layout / 선택 압축 이미지 배치
+     * @param retainJpx whether to deliver the native JPEG 2000 payload / 원래 JPEG 2000 본문을 반환하는지 여부
+     * @return decoded stream bytes or a JPEG 2000 payload / 해석한 스트림 바이트 또는 JPEG 2000 본문
+     * @throws IOException on filter or stream errors / 필터 또는 스트림 오류 시
+     */
+    private static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes, PdfSecurity security,
+            PdfObject.Reference reference, String type, PdfImage image, boolean retainJpx) throws IOException {
         PdfInput.checkInterrupted();
         int budget = outputLimit();
         int limit = Math.min(maximumBytes, budget);
@@ -134,6 +195,8 @@ final class PdfFilters {
                 } else if (!"Identity".equals(PdfCryptFilters.explicitName(option))) {
                     throw invalid("PDF Crypt filter has no document security handler");
                 }
+                checkSize(current.length, stageLimit);
+            } else if (retainJpx && last && JPX.equals(filter.name())) {
                 checkSize(current.length, stageLimit);
             } else {
                 current = decodeOne(new Source(current, 0, current.length), filter.name(), option, stageLimit, last ? image : null);
