@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 import java.awt.Font;
 import java.awt.Shape;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,8 +14,12 @@ final class PdfCidFont {
     private static final int MAX_MAP_BYTES = 2 * 65536;
     /** Maximum retained decoded paths for this font instance. / 이 글꼴 인스턴스에서 보관하는 디코딩 경로 최대 개수. */
     private static final int MAX_GLYPHS = 256;
+    /** Encoding for the ASCII names in CIDSystemInfo. / CIDSystemInfo의 ASCII 이름 인코딩. */
+    private static final Charset ASCII = Charset.forName("US-ASCII");
     /** Encoding that supplies raw character codes and CIDs. / 원시 문자 코드와 CID를 제공하는 인코딩. */
     final PdfCMap encoding;
+    /** Name of a matching Adobe Unicode collection, if present. / 대응하는 Adobe 유니코드 문자 모음이 있으면 그 이름. */
+    private final String collection;
     /** PDF widths and vertical origin definitions for the descendant. / 하위 글꼴의 PDF 폭 및 세로 원점 정의. */
     private final PdfCidMetrics metrics;
     /** Embedded TrueType descendant when present. / 제공한 경우 내장 TrueType 하위 글꼴. */
@@ -57,7 +62,8 @@ final class PdfCidFont {
         if (!type2 && !"CIDFontType0".equals(subtype.name())) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF descendant /" + subtype.name());
         }
-        PdfCatalog.dictionary(file.resolve(descendant.get("CIDSystemInfo")), "CIDSystemInfo");
+        Map<String, PdfObject> system = PdfCatalog.dictionary(file.resolve(descendant.get("CIDSystemInfo")), "CIDSystemInfo");
+        collection = collection(file.resolve(system.get("Registry")), file.resolve(system.get("Ordering")));
         Map<String, PdfObject> descriptor = PdfCatalog.dictionary(file.resolve(descendant.get("FontDescriptor")), "CIDFont descriptor");
         PdfObject program = descriptor.get("FontFile2");
         PdfObject base = file.resolve(descendant.get("BaseFont"));
@@ -84,6 +90,36 @@ final class PdfCidFont {
         }
         metrics = new PdfCidMetrics(file, descendant, content, offset);
         map = type2 ? readMap(file, descendant.get("CIDToGIDMap"), content, offset) : null;
+    }
+
+    /** Selects the matching bundled CID-to-Unicode map name. / 대응하는 동봉 CID→Unicode 매핑 이름을 선택한다.
+     * @param registry collection registry string / 문자 모음 등록 기관 문자열
+     * @param ordering ordering string / 정렬 문자열
+     * @return bundled collection resource name or null / 동봉 문자 모음 리소스 이름 또는 null
+     */
+    private static String collection(PdfObject registry, PdfObject ordering) {
+        if (registry == null || registry.type != PdfObject.Type.STRING || ordering == null || ordering.type != PdfObject.Type.STRING
+                || !"Adobe".equals(new String(registry.stringBytes(), ASCII))) {
+            return null;
+        }
+        String value = new String(ordering.stringBytes(), ASCII);
+        return value.matches("CNS1|GB1|Japan1|Korea1|KR") ? "Adobe-" + value + "-UCS2" : null;
+    }
+
+    /** Gets Unicode from the CID collection or a known Unicode source encoding. / CID 문자 모음 또는 알려진 유니코드 원본 인코딩에서 유니코드를 얻는다.
+     * @param code original code from a text-showing operator / 텍스트 표시 연산자의 원래 코드
+     * @return Unicode meaning or null when unknown / 유니코드 의미, 알 수 없으면 null
+     * @throws IOException if the Adobe collection data cannot be loaded / Adobe 문자 모음 자료를 읽을 수 없을 때
+     */
+    String unicode(PdfCMap.Code code) throws IOException {
+        int cid = encoding.cid(code);
+        if (cid >= 0 && collection != null) {
+            String text = PdfToUnicode.named(collection).lookup(cid, 2);
+            if (text != null) {
+                return text;
+            }
+        }
+        return cid < 0 ? null : encoding.sourceUnicode(code);
     }
 
     /** Reads the optional CID-to-GID mapping, retaining identity as an empty strategy. / 선택 CID→GID 매핑을 읽고 항등 매핑은 별도 자료 없이 보관한다.

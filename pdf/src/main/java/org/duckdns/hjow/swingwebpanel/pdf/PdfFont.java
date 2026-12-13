@@ -47,6 +47,12 @@ final class PdfFont {
     private final long offset;
     /** Simple glyphs cached on first use within the page. / 쪽에서 처음 사용할 때 보관하는 단순 글리프. */
     private final Glyph[] glyphs = new Glyph[256];
+    /** Source document for a lazily loaded ToUnicode stream. / 지연 로딩하는 ToUnicode 스트림의 원본 문서. */
+    private PdfFile unicodeSource;
+    /** Optional Unicode mapping entry from the outer font dictionary. / 바깥 글꼴 사전의 선택 유니코드 매핑 항목. */
+    private PdfObject unicodeEntry;
+    /** Decoded explicit mapping, if a valid map is available. / 유효 매핑이 있으면 디코딩한 명시 매핑. */
+    private PdfToUnicode unicodeMap;
 
     /** Records a simple face with its width and encoding information. / 폭과 인코딩 정보가 있는 단순 글꼴을 기록한다.
      * @param encoding resolved glyph-name encoding / 해석한 글리프 이름 인코딩
@@ -95,6 +101,21 @@ final class PdfFont {
      */
     static PdfFont read(PdfFile file, PdfObject resource, PdfContent content, long offset) throws IOException {
         Map<String, PdfObject> entries = PdfCatalog.dictionary(file.resolve(resource), "font resource");
+        PdfFont font = read(file, entries, content, offset);
+        font.unicodeEntry = entries.get("ToUnicode");
+        font.unicodeSource = file;
+        return font;
+    }
+
+    /** Selects a drawing and metrics strategy for the given font dictionary. / 주어진 글꼴 사전의 그리기와 메트릭 처리 방식을 선택한다.
+     * @param file open PDF / 열린 PDF
+     * @param entries resolved font dictionary / 해석한 글꼴 사전
+     * @param content shared page budget / 공유 쪽 한도
+     * @param offset source position / 원본 위치
+     * @return font with drawing data / 그리기 자료가 있는 글꼴
+     * @throws IOException on invalid or unavailable font data / 글꼴 자료 오류 또는 누락 시
+     */
+    private static PdfFont read(PdfFile file, Map<String, PdfObject> entries, PdfContent content, long offset) throws IOException {
         PdfObject type = file.resolve(entries.get("Subtype"));
         if (type == null || type.type != PdfObject.Type.NAME) {
             throw PdfLexer.error("Expected PDF font subtype", offset);
@@ -260,6 +281,37 @@ final class PdfFont {
      */
     Glyph glyph(PdfCMap.Code code) throws IOException {
         return composite == null ? glyph((int) code.value) : composite.glyph(code);
+    }
+
+    /** Resolves the Unicode meaning of a code with ToUnicode taking precedence. / ToUnicode가 우선하는 원본 코드의 유니코드 의미를 해석한다.
+     * @param code input code with its original byte length / 원래 바이트 길이가 있는 입력 코드
+     * @return mapped Unicode text or null when unknown / 매핑한 유니코드 텍스트, 알 수 없으면 null
+     * @throws IOException if a map read is interrupted or fails at the input layer / 매핑 해석 입력 실패 또는 작업 중단 시
+     */
+    String unicode(PdfCMap.Code code) throws IOException {
+        if (!code.valid) {
+            return null;
+        }
+        if (!PdfCatalog.missing(unicodeEntry)) {
+            try {
+                unicodeMap = PdfToUnicode.read(unicodeSource, unicodeEntry, content, offset);
+            } catch (PdfException ignored) {
+                // 손상한 문자 의미 매핑은 글리프 이름 또는 문자 모음으로 대체한다.
+            }
+            unicodeEntry = null;
+        }
+        if (unicodeMap != null) {
+            String text = unicodeMap.lookup(code.value, code.length);
+            if (text != null) {
+                return text;
+            }
+        }
+        if (composite != null) {
+            return composite.unicode(code);
+        }
+        String name = type3 == null ? encoding.name((int) code.value) : type3.name((int) code.value);
+        String text = PdfGlyphNames.unicode(name, dingbats);
+        return text.length() == 0 ? null : text;
     }
 
     /** Retrieves the outline and exact normalized advance for one simple character code. / 단순 문자 코드 하나의 외곽선과 정확한 정규화 전진 폭을 읽는다.

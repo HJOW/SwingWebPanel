@@ -176,6 +176,8 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     private final Map<String, PdfFont> fonts;
     /** Text matrices and open object state for this content scope. / 이 콘텐츠 범위의 텍스트 행렬과 열린 객체 상태. */
     private final PdfText text = new PdfText();
+    /** Shared optional extraction target in place of raster painting. / 래스터 그리기 대신 사용하는 공유 선택 추출 대상. */
+    final PdfTextExtraction extraction;
     /** Output opacity applied to marks in this content context. / 이 콘텐츠 문맥의 표시에 적용하는 출력 불투명도. */
     private final float opacity;
     /** Whether the content may paint only with its caller's stencil colour. / 호출자가 지정한 스텐실 색으로만 칠할 수 있는지 여부. */
@@ -212,6 +214,37 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      */
     PdfGraphics(PdfFile file, Graphics2D canvas, BufferedImage surface, PdfTransparencyGroup.Layer layer, PdfContent content,
             PdfObject resources, PdfOptionalContent optional, PdfColorSpace.Resolver colors) throws IOException {
+        this(file, canvas, surface, layer, content, resources, optional, colors, null);
+    }
+
+    /** Creates a page interpreter in text collection mode without an output raster. / 출력 래스터 없이 텍스트 수집 모드로 쪽 해석기를 만든다.
+     * @param file source document / 원본 문서
+     * @param content page content dispatcher / 쪽 콘텐츠 해석기
+     * @param resources page resources / 쪽 리소스
+     * @param optional optional content configuration / 선택적 콘텐츠 설정
+     * @param colors page colour resources / 쪽 색 리소스
+     * @param extraction text collection target / 텍스트 수집 대상
+     * @throws IOException when resources are invalid / 리소스가 잘못되었을 때
+     */
+    PdfGraphics(PdfFile file, PdfContent content, PdfObject resources, PdfOptionalContent optional,
+            PdfColorSpace.Resolver colors, PdfTextExtraction extraction) throws IOException {
+        this(file, null, null, null, content, resources, optional, colors, extraction);
+    }
+
+    /** Initializes a root page scope for raster painting or text extraction. / 래스터 그리기 또는 텍스트 추출을 위한 쪽 루트 범위를 초기화한다.
+     * @param file source document / 원본 문서
+     * @param canvas optional page-space drawing target / 선택 쪽 공간 그리기 대상
+     * @param surface optional backing raster / 선택 실제 래스터
+     * @param layer optional transparency layer / 선택 투명도 계층
+     * @param content page content dispatcher / 쪽 콘텐츠 해석기
+     * @param resources page resources / 쪽 리소스
+     * @param optional optional content configuration / 선택적 콘텐츠 설정
+     * @param colors page colour resources / 쪽 색 리소스
+     * @param extraction optional text collector / 선택 텍스트 수집기
+     * @throws IOException when resources are invalid / 리소스가 잘못되었을 때
+     */
+    private PdfGraphics(PdfFile file, Graphics2D canvas, BufferedImage surface, PdfTransparencyGroup.Layer layer, PdfContent content,
+            PdfObject resources, PdfOptionalContent optional, PdfColorSpace.Resolver colors, PdfTextExtraction extraction) throws IOException {
         this.file = file;
         this.canvas = canvas;
         this.surface = surface;
@@ -221,6 +254,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         this.pageResources = resources;
         this.resources = resources;
         this.colors = colors;
+        this.extraction = extraction;
         fonts = new HashMap<String, PdfFont>();
         opacity = 1;
         stencil = false;
@@ -260,6 +294,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         this.opacity = opacity;
         this.stencil = stencil;
         glyphMask = parent.glyphMask;
+        extraction = parent.extraction;
     }
 
     /** Applies one drawing command after validating its operands. / 피연산자를 검증하고 그리기 명령 하나를 실행한다.
@@ -283,6 +318,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
         if (command == null) {
             text.apply(name, operands, state, this, offset);
+            return;
+        }
+        if (extraction != null && !textContext(command)) {
             return;
         }
         // 그래픽 상태와 경로, 칠하기 명령을 종류별로 적용한다.
@@ -373,6 +411,19 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                 break;
             default:
                 break;
+        }
+    }
+
+    /** Checks whether a graphics operation changes the scope or location of extracted text. / 그래픽 연산이 추출 텍스트 범위 또는 위치를 바꾸는지 확인한다.
+     * @param command known graphics operator / 알려진 그래픽 연산자
+     * @return whether to execute the operation during extraction / 추출 중 이 연산을 실행할지 여부
+     */
+    private static boolean textContext(Command command) {
+        switch (command) {
+            case SAVE: case RESTORE: case MATRIX: case STATE: case XOBJECT: case MARK: case MARK_PROPERTIES: case MARK_END:
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -508,6 +559,23 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      */
     void chargeGlyphs(int count, long offset) throws IOException {
         content.chargeGlyphs(count, offset);
+    }
+
+    /** Records a source text code and its movement even when its rendering mode is invisible. / 표시 모드가 보이지 않아도 원본 텍스트 코드와 이동을 기록한다.
+     * @param font selected font supplying Unicode / 유니코드를 제공하는 선택 글꼴
+     * @param code original encoded glyph code / 처음 부호화한 글리프 코드
+     * @param matrix text matrix before advancing / 전진하기 전의 텍스트 행렬
+     * @param distance glyph displacement with spacing / 간격을 넣은 글리프 이동량
+     * @param offset text operator position / 텍스트 연산자 위치
+     * @throws IOException on a Unicode mapping or extraction error / 유니코드 매핑 또는 추출 오류 시
+     */
+    void extractGlyph(PdfFont font, PdfCMap.Code code, AffineTransform matrix, double distance, long offset) throws IOException {
+        if (paintingVisible()) {
+            String unicode = font.unicode(code);
+            AffineTransform placement = new AffineTransform(state.transform);
+            placement.concatenate(matrix);
+            extraction.append(unicode == null ? "\uFFFD" : unicode, placement, font.vertical(), distance, state.text.size, offset);
+        }
     }
 
     /** Paints one visible text outline with the active fill parameters. / 활성 채우기 매개변수로 보이는 텍스트 외곽선 하나를 그린다.
@@ -649,7 +717,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             throw PdfLexer.error("Missing PDF XObject subtype", offset);
         }
         if ("Image".equals(subtype.name())) {
-            drawImage(object, entries, offset);
+            if (extraction == null) {
+                drawImage(object, entries, offset);
+            }
             return;
         }
         // 구형 PostScript 객체는 화면에서 생략한다.
@@ -798,7 +868,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         PdfImage image = new PdfImage(file, colors, inline.entries, offset);
         byte[] bytes = inline.samples(image, content, offset);
         // 숨긴 콘텐츠의 바이트 경계는 읽되 실제 그리기에는 포함하지 않는다.
-        if (paintingVisible()) {
+        if (extraction == null && paintingVisible()) {
             if (glyphMask && !image.stencil) {
                 throw PdfLexer.error("Coloured inline image in a shape-only PDF Type 3 glyph", offset);
             }
@@ -938,6 +1008,10 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      */
     private void drawForm(PdfFile.Indirect form, Map<String, PdfObject> entries, long offset) throws IOException {
         PdfGraphics child = prepareForm(entries, offset);
+        if (extraction != null) {
+            child.runForm(form);
+            return;
+        }
         PdfTransparencyGroup group = PdfTransparencyGroup.read(file, entries.get("Group"), offset);
         // 투명도 폼은 적합한 초기 배경에서 렌더링한 결과를 호출자 그래픽 상태로 한 번 합성한다.
         if (group != null) {
@@ -1759,6 +1833,10 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         String name = onlyName(operands, offset);
         PdfObject object = file.resolve(resource("ExtGState", name));
         Map<String, PdfObject> entries = PdfCatalog.dictionary(object, "ExtGState /" + name);
+        if (extraction != null) {
+            applyExternalFont(entries, offset);
+            return;
+        }
         if (stencil) {
             requireStencilState(entries, offset);
         }
@@ -1785,6 +1863,18 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             }
             dash(file.resolve(dash.items().get(0)), number(file.resolve(dash.items().get(1)), offset), offset);
         }
+        applyExternalFont(entries, offset);
+        if (!glyphMask) {
+            applyTransparency(entries, offset);
+        }
+    }
+
+    /** Selects the font and size from an extended graphics state entry. / 확장 그래픽 상태 항목에서 글꼴과 크기를 선택한다.
+     * @param entries extended state dictionary / 확장 상태 사전
+     * @param offset operator position / 연산자 위치
+     * @throws IOException if the embedded font selection is invalid / 내장 글꼴 선택이 잘못되었을 때
+     */
+    private void applyExternalFont(Map<String, PdfObject> entries, long offset) throws IOException {
         PdfObject font = file.resolve(entries.get("Font"));
         if (!PdfCatalog.missing(font)) {
             if (font.type != PdfObject.Type.ARRAY || font.items().size() != 2) {
@@ -1792,9 +1882,6 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             }
             state.text.size = number(file.resolve(font.items().get(1)), offset);
             state.text.font = PdfFont.read(file, font.items().get(0), content, offset);
-        }
-        if (!glyphMask) {
-            applyTransparency(entries, offset);
         }
     }
 

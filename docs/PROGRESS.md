@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-c2a PDF 쪽 텍스트 추출 (2026-12-13) ===
+현재 작업 번호: P61-06-c2a 완료.
+완료한 내용: PdfPageRenderer의 추출 경로는 래스터 없이 쪽·폼 텍스트를 읽는다. 글꼴의 ToUnicode를 우선하며 단순 글리프 이름, CID의 Adobe 문자 모음과 Unicode 부호를 사용한다. 텍스트 위치와 방향으로 줄과 간격을 구분한다.
+변경 파일: PdfPageRenderer, PdfGraphics, PdfText, PdfTextExtraction, PdfFont, PdfCidFont, PdfCMap, PdfType3Font, PdfTextExtractionTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 388건 통과, sourcecheck 431개 파일 위반 0건. 합성 표본에서 합자·한글·TJ 공백·줄바꿈·Tr 3 OCR·손상 ToUnicode 대체와 폼의 독립 폰트를 확인했다.
+미해결 사항: 표시 콘텐츠의 ActualText와 PDF 텍스트 문자열 형식을 연결해야 한다. 읽기 순서는 콘텐츠에 나타나는 순서이며 태그 구조 기반 재정렬은 적용하지 않는다.
+다음 작업 번호: P61-06-c2b.
+
 === P61-06-c1 PDF ToUnicode와 MacExpertEncoding (2026-12-13) ===
 현재 작업 번호: P61-06-c1 완료.
 완료한 내용: MacExpertEncoding 165개와 ToUnicode의 bfchar·bfrange 문자열/배열, UTF-16BE 문자 쌍·UseCMap을 해석한다. Adobe CID→Unicode 문자 모음 다섯 개와 이용 고지를 포함했다.
@@ -7363,6 +7371,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-c2a
+
+쪽과 폼을 래스터 없이 해석해 ToUnicode·글리프 이름·CID의 텍스트를 수집했다. JRE 6u45 PDF 회귀 388건을 통과했다. 다음은 P61-06-c2b ActualText 연결이다.
 
 ### 2026-12-13 P61-06-c1
 

@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -22,6 +23,8 @@ final class PdfCMap {
     private static final int MAX_CACHED_MAPS = 12;
     /** Resource namespace for licensed Adobe character code mappings. / 사용 허가가 있는 Adobe 문자 코드 매핑의 리소스 이름 범위. */
     private static final String CMAP_PATH = "cmap/adobe/";
+    /** Unicode decoder for predefined UTF-8 code spaces. / 사전 정의 UTF-8 코드 공간의 유니코드 디코더. */
+    private static final Charset UTF8 = Charset.forName("UTF-8");
     /** Access-ordered cache guarded by the named map loader's lock. / 이름 매핑 해석기 잠금으로 보호하는 접근 순서 캐시. */
     private static final Map<String, PdfCMap> CACHED = new LinkedHashMap<String, PdfCMap>(16, .75f, true);
     /** Name declared by this CMap, if known. / 알 수 있으면 이 CMap에서 선언한 이름. */
@@ -357,6 +360,47 @@ final class PdfCMap {
         }
         int id = undefined.lookup(code.value, code.length);
         return id >= 0 ? id : base == null ? 0 : base.notdef(code);
+    }
+
+    /** Recovers the source text when the predefined CMap already encodes Unicode. / 사전 정의 CMap이 이미 유니코드를 부호화하면 원본 텍스트를 복원한다.
+     * @param code original encoded code / 처음 부호화한 코드
+     * @return Unicode scalar text or null for an unrelated encoding / 유니코드 스칼라 텍스트 또는 다른 인코딩이면 null
+     */
+    String sourceUnicode(Code code) {
+        if (!code.valid) {
+            return null;
+        }
+        if (name != null && name.startsWith("Uni")) {
+            if (name.indexOf("-UTF16-") >= 0 || name.indexOf("-UCS2-") >= 0) {
+                if (code.length == 2 && (code.value < 0xD800 || code.value > 0xDFFF)) {
+                    return String.valueOf((char) code.value);
+                }
+                if (code.length == 4 && name.indexOf("-UTF16-") >= 0) {
+                    char high = (char) (code.value >>> 16);
+                    char low = (char) code.value;
+                    if (Character.isSurrogatePair(high, low)) {
+                        return new String(new char[] { high, low });
+                    }
+                }
+                return null;
+            }
+            if (name.indexOf("-UTF32-") >= 0) {
+                if (code.length == 4 && code.value <= 0x10FFFF && (code.value < 0xD800 || code.value > 0xDFFF)) {
+                    return new String(Character.toChars((int) code.value));
+                }
+                return null;
+            }
+            if (name.indexOf("-UTF8-") >= 0) {
+                byte[] bytes = new byte[code.length];
+                // 원시 코드의 바이트를 처음 UTF-8 순서로 복원한다.
+                for (int i = 0; i < bytes.length; i++) {
+                    bytes[i] = (byte) (code.value >>> (8 * (bytes.length - 1 - i)));
+                }
+                String text = new String(bytes, UTF8);
+                return text.indexOf('\uFFFD') < 0 || code.value == 0xEFBFBDL ? text : null;
+            }
+        }
+        return base == null ? null : base.sourceUnicode(code);
     }
 
     /** Stores local CMap declarations separately from stream metadata and inherited resources. / 지역 CMap 선언을 스트림 메타데이터 및 상속 리소스와 분리해 저장한다. */

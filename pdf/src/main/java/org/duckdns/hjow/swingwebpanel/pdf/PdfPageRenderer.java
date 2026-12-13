@@ -44,6 +44,24 @@ final class PdfPageRenderer {
         this.catalog = new PdfCatalog(file);
     }
 
+    /** Extracts a page's text in content order without creating an output raster. / 출력 래스터를 만들지 않고 콘텐츠 순서로 쪽 텍스트를 추출한다.
+     * @param pageIndex zero-based page index / 0부터 시작하는 쪽 번호
+     * @return extracted page text / 추출한 쪽 텍스트
+     * @throws IOException if page text cannot be read or processing is interrupted / 쪽 텍스트 읽기 실패 또는 처리 중단 시
+     */
+    String extractText(int pageIndex) throws IOException {
+        PdfCatalog.Page page = catalog.pages().get(pageIndex);
+        PdfContent content = new PdfContent(file);
+        PdfOptionalContent optional = new PdfOptionalContent(file, catalog.entries().get("OCProperties"), 1,
+                Locale.getDefault(), PdfOptionalContent.Event.VIEW);
+        PdfColorSpace.Resolver colors = new PdfColorSpace.Resolver(file, page.resources);
+        PdfTextExtraction extraction = new PdfTextExtraction();
+        PdfGraphics graphics = new PdfGraphics(file, content, page.resources, optional, colors, extraction);
+        content.page(page.dictionary.get("Contents"), graphics);
+        graphics.finish();
+        return extraction.text();
+    }
+
     /** Renders a page's supported PDF drawing commands onto an RGB image. / 페이지에서 지원하는 PDF 그리기 명령을 RGB 이미지로 렌더링한다.
      * @param pageIndex zero-based page index / 0부터 시작하는 쪽 번호
      * @param zoom output pixels per point / 포인트당 출력 화소 수

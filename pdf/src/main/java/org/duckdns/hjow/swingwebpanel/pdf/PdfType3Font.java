@@ -58,7 +58,7 @@ final class PdfType3Font {
      * @throws IOException on an invalid CharProcs reference / CharProcs 참조가 잘못됐을 때
      */
     PdfFont.Glyph glyph(int code) throws IOException {
-        String name = encoding.name(code);
+        String name = name(code);
         PdfObject reference = name == null ? null : procedures.get(name);
         PdfFile.Indirect stream = null;
         // 대응하는 이름이 없는 코드는 폭을 유지하되 그리기 스트림을 실행하지 않는다.
@@ -70,5 +70,13 @@ final class PdfType3Font {
         }
         double width = code >= first && code - first < widths.length ? widths[code - first] : 0;
         return new PdfFont.Glyph(width * matrix.getScaleX(), this, stream, width);
+    }
+
+    /** Returns the glyph name used for this character code. / 이 문자 코드에서 사용하는 글리프 이름을 반환한다.
+     * @param code unsigned Type 3 font code / 부호 없는 Type 3 글꼴 코드
+     * @return encoded glyph name or null / 부호화한 글리프 이름 또는 null
+     */
+    String name(int code) {
+        return encoding.name(code);
     }
 }

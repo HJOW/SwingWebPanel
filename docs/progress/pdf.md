@@ -67,6 +67,8 @@ FontFile3은 Type1C·CIDFontType0C와 OpenType의 CFF1·glyf를 연결한다. �
 
 MacExpertEncoding은 ISO 32000-1 부록 D.4의 165개 할당을 사용한다. Adieresissmall·hyphensuperior는 Adobe 표준 SID 표의 이름으로 적었다. ToUnicode는 원래 바이트 너비를 키에 포함하며 bfchar, 연속 UTF-16BE 바이트를 증가시키는 bfrange, 명시 배열 및 UseCMap을 처리한다. 홀수 길이·짝이 없는 서로게이트·코드 범위·순환과 프로그램 크기를 검증한다. Java 25 webfetch로 2026-12-13 받은 Adobe Unicode 리소스의 커밋은 2dd5e53fb74a01718b9dfd448a0d1cce6fff2aa5다. CNS1 15.000·GB1 9.000·Japan1 10.002·Korea1 5.005·KR 2.000 매핑과 BSD 3-Clause 고지의 원본 Git blob을 확인해 JAR에 포함했다. [ISO 32000-1 §9.10·부록 D.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=318) · [Adobe Mapping Resources for PDF](https://github.com/adobe-type-tools/mapping-resources-pdf/tree/2dd5e53fb74a01718b9dfd448a0d1cce6fff2aa5/pdf2unicode)
 
+쪽 텍스트 추출은 래스터 없이 쪽 및 폼의 텍스트 상태와 원래 코드 폭을 해석한다. 명시 ToUnicode가 없으면 단순 글꼴 이름 또는 Adobe CID 문자 모음과 유니코드 부호를 참조한다. 손상한 ToUnicode에 같은 보조 경로를 적용한다. Tr 3 OCR도 추출하고 숨긴 선택 콘텐츠는 건너뛴다. 표시 연산 순서를 유지하며 텍스트 행렬의 기준선 이동으로 공백과 줄바꿈을 추정한다. 구조 트리나 다단 편집에 따른 순서 재배치는 적용하지 않는다. [ISO 32000-1 §9.10.2](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=318)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.

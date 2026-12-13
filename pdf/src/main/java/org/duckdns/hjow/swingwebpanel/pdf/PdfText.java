@@ -289,12 +289,15 @@ final class PdfText {
             graphics.chargeGlyphs(1, offset);
             PdfCMap.Code code = style.font.next(codes, start);
             PdfFont.Glyph glyph = style.font.glyph(code);
-            // Type 3 제작 명령의 모양은 Tr 3일 때만 숨긴다.
-            if (glyph.type3 != null ? style.mode != 3 : (style.mode & 3) == 0 || (style.mode & 3) == 2) {
+            double word = code.valid && code.length == 1 && code.value == 32 ? style.wordSpacing : 0;
+            double displacement = glyph.advance * style.size + style.characterSpacing + word;
+            // 추출은 렌더링 모드와 무관하게 문자열을 수집하고 Type 3 모양은 Tr 3에서만 숨긴다.
+            if (graphics.extraction != null) {
+                graphics.extractGlyph(style.font, code, matrix, displacement * (style.font.vertical() ? 1 : style.horizontalScale), offset);
+            } else if (glyph.type3 != null ? style.mode != 3 : (style.mode & 3) == 0 || (style.mode & 3) == 2) {
                 paintGlyph(glyph, state, graphics, offset);
             }
-            double word = code.valid && code.length == 1 && code.value == 32 ? style.wordSpacing : 0;
-            advance(style, glyph.advance * style.size + style.characterSpacing + word);
+            advance(style, displacement);
             start += code.length;
         }
     }
