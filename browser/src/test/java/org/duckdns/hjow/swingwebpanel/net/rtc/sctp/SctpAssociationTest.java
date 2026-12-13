@@ -205,7 +205,7 @@ public final class SctpAssociationTest {
         byte[] payload = new byte[SctpSender.FRAGMENT_SIZE * 2 + 1];
         payload[0] = 5;
         payload[payload.length - 1] = 6;
-        Check.isTrue(a.send(2, 10, 53, false, payload), "DATA queued on an established stream");
+        Check.isTrue(a.send(2, 0, 53, false, payload), "first ordered DATA queued on an established stream");
         byte[] lost = a.poll(100);
         byte[] middle = a.poll(101);
         byte[] last = a.poll(102);
@@ -215,7 +215,7 @@ public final class SctpAssociationTest {
         Check.equal(0, messages.size(), "missing first fragment prevents delivery");
         Check.isTrue(a.close(107) == null, "shutdown waits for outstanding DATA");
         Check.equal(State.SHUTDOWN_PENDING, a.getState(), "A is draining skipped DATA");
-        Check.isTrue(!a.send(2, 11, 51, false, new byte[] { 1 }), "closing association refuses new DATA");
+        Check.isTrue(!a.send(2, 1, 51, false, new byte[] { 1 }), "closing association refuses new DATA");
         byte[] retry = a.poll(1100);
         Check.isTrue(Arrays.equals(lost, retry), "only the lost fragment is retransmitted");
         a.receive(b.receive(retry, 1101, messages), 1102);

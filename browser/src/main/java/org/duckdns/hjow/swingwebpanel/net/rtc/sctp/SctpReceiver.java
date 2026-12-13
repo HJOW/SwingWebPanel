@@ -34,6 +34,10 @@ final class SctpReceiver {
     private final List<Long> duplicates = new ArrayList<Long>();
     /** Payload bytes held by out-of-order fragments. / 역순 조각이 점유하는 페이로드 바이트 수. */
     private int pendingBytes;
+    /** Completed ordered messages waiting on their own stream. / 해당 스트림의 순서를 기다리는 완성 순차 메시지. */
+    private final Map<Integer, OrderedStream> streams = new HashMap<Integer, OrderedStream>();
+    /** Payload held for missing stream sequence numbers. / 누락 스트림 순번으로 인해 보관하는 페이로드 바이트. */
+    private int waitingBytes;
     /** Last TSN received without a preceding gap. / 앞에 간격이 없이 수신한 마지막 TSN. */
     private long cumulative;
     /** Message under construction in consecutive TSN order. / 연속 TSN 순서로 조립 중인 메시지. */
@@ -74,6 +78,9 @@ final class SctpReceiver {
                 pending.put(key, data);
                 pendingBytes += data.payloadSize();
             }
+            return;
+        }
+        if (data.payloadSize() > credit()) {
             return;
         }
         // 끊겼던 연속 구간이 복구되면 버퍼에서 조각을 꺼내 순서대로 조립한다.
@@ -125,10 +132,30 @@ final class SctpReceiver {
         return cumulative;
     }
 
+    /** Resets incoming sequence state after an accepted stream reset. / 수락한 스트림 재설정 뒤 수신 순번 상태를 초기화한다.
+     * @param reset stream IDs, empty for every stream / 스트림 ID 목록. 비어 있으면 모든 스트림 */
+    void resetStreams(int[] reset) {
+        if (reset.length == 0) {
+            streams.clear();
+            waitingBytes = 0;
+            assembly = null;
+            return;
+        }
+        for (int id : reset) { // 선택한 스트림의 대기 목록만 해제한다.
+            OrderedStream previous = streams.remove(Integer.valueOf(id));
+            if (previous != null) {
+                waitingBytes -= previous.waitingBytes;
+            }
+            if (assembly != null && assembly.stream == id) {
+                assembly = null;
+            }
+        }
+    }
+
     /** Returns the next payload credit after accounting for partial messages. / 일부 조립된 메시지를 반영한 남은 페이로드 용량을 반환한다.
      * @return size of the remaining advertised window in bytes / 바이트 단위 남은 광고 윈도 크기 */
     private int credit() {
-        return capacity - pendingBytes - assembledSize();
+        return capacity - pendingBytes - assembledSize() - waitingBytes;
     }
 
     /** Returns the bytes in the partial message. / 일부 조립 중인 메시지의 바이트 수를 반환한다.
@@ -154,7 +181,7 @@ final class SctpReceiver {
                 throw new IllegalArgumentException("Interleaved SCTP DATA would invalidate the current message");
             }
             if (fragments == COMPLETE) {
-                completed.add(new Message(data.stream, data.streamSequence, data.protocol, data.flags, data.getPayload()));
+                deliver(new Message(data.stream, data.streamSequence, data.protocol, data.flags, data.getPayload()), completed);
             } else {
                 assembly = new Assembly(data);
             }
@@ -164,12 +191,60 @@ final class SctpReceiver {
             }
             data.appendTo(assembly.payload);
             if ((fragments & SctpData.END) != 0) {
-                completed.add(new Message(assembly.stream, assembly.sequence, assembly.protocol, assembly.flags,
-                        assembly.payload.toByteArray()));
+                deliver(new Message(assembly.stream, assembly.sequence, assembly.protocol, assembly.flags,
+                        assembly.payload.toByteArray()), completed);
                 assembly = null;
             }
         }
         cumulative = data.tsn;
+    }
+
+    /** Applies each stream's sequence to a complete message. / 완성 메시지에 해당 스트림의 순번을 적용한다.
+     * @param message assembled message / 조립한 메시지
+     * @param completed application delivery list / 응용 전달 목록 */
+    private void deliver(Message message, List<Message> completed) {
+        if (message.unordered) {
+            completed.add(message);
+            return;
+        }
+        Integer id = Integer.valueOf(message.stream);
+        OrderedStream stream = streams.get(id);
+        if (stream == null) {
+            stream = new OrderedStream();
+            streams.put(id, stream);
+        }
+        int distance = (message.sequence - stream.next) & 0xffff;
+        if (distance >= 0x8000) { // 이미 넘긴 SSN은 새 메시지로 전달하지 않는다.
+            return;
+        }
+        if (distance != 0) {
+            Integer key = Integer.valueOf(message.sequence);
+            if (!stream.waiting.containsKey(key)) {
+                stream.waiting.put(key, message);
+                stream.waitingBytes += message.bytes.length;
+                waitingBytes += message.bytes.length;
+            }
+            return;
+        }
+        completed.add(message);
+        stream.next = (stream.next + 1) & 0xffff;
+        Message next;
+        while ((next = stream.waiting.remove(Integer.valueOf(stream.next))) != null) { // 간격 복구 뒤 같은 스트림의 순차 메시지를 꺼낸다.
+            stream.next = (stream.next + 1) & 0xffff;
+            stream.waitingBytes -= next.bytes.length;
+            waitingBytes -= next.bytes.length;
+            completed.add(next);
+        }
+    }
+
+    /** Independent sequence and backlog for one incoming stream. / 수신 스트림 하나의 독립 순번과 대기 목록. */
+    private static final class OrderedStream {
+        /** Next ordered message sequence number. / 다음 순차 메시지 순번. */
+        private int next;
+        /** Complete messages following a missing sequence. / 누락 순번 뒤의 완성 메시지. */
+        private final Map<Integer, Message> waiting = new HashMap<Integer, Message>();
+        /** Byte credit reserved by this stream. / 이 스트림이 점유한 바이트 크레딧. */
+        private int waitingBytes;
     }
 
     /** Partial message and identity shared by its fragments. / 조각이 공유하는 식별자와 일부 조립된 메시지. */

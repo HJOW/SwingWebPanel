@@ -54,9 +54,9 @@ public final class SctpReceiverTest {
     public void testReceiveCreditAndGapBounds() {
         SctpReceiver receiver = new SctpReceiver(1, 8, 5);
         List<Message> messages = new ArrayList<Message>();
-        receiver.receive(data(3, COMPLETE, 3), messages);
-        receiver.receive(data(4, COMPLETE, 1), messages);
-        receiver.receive(data(65536, COMPLETE, 1), messages);
+        receiver.receive(new SctpData(3, 0, 1, 51, COMPLETE, new byte[] {1, 2, 3}), messages);
+        receiver.receive(new SctpData(4, 0, 2, 51, COMPLETE, new byte[] {4}), messages);
+        receiver.receive(new SctpData(65536, 0, 3, 51, COMPLETE, new byte[] {5}), messages);
         SctpSack sack = receiver.acknowledge();
         Check.equal(Long.valueOf(5), Long.valueOf(sack.receiveCredit), "pending fragment holds three bytes");
         Check.equal(1, sack.getGaps().length, "later fragments exceed gap credit or representation");
@@ -66,9 +66,33 @@ public final class SctpReceiverTest {
         receiver.receive(data(2, SctpData.END, 2), messages);
         Check.equal(2, messages.size(), "first message and buffered message emitted");
         Check.equal(5, messages.get(0).bytes.length, "message reached the configured maximum");
-        receiver.receive(data(4, COMPLETE, 1), messages);
+        receiver.receive(new SctpData(4, 0, 2, 51, COMPLETE, new byte[] {4}), messages);
         Check.equal(3, messages.size(), "retry for a fragment rejected by the previous window");
         Check.equal(Long.valueOf(8), Long.valueOf(receiver.acknowledge().receiveCredit), "all buffers released");
+    }
+
+    /** Blocks ordered data only on its stream and resets sequencing for reuse. / 순차 데이터는 해당 스트림에서만 보류하고 재사용 시 순서를 초기화한다. */
+    public void testStreamOrderAndReset() {
+        SctpReceiver receiver = new SctpReceiver(1, 32, 16);
+        List<Message> messages = new ArrayList<Message>();
+        receiver.receive(new SctpData(1, 3, 1, 51, COMPLETE, new byte[] {11}), messages);
+        Check.equal(0, messages.size(), "same stream waits for its first SSN");
+        Check.equal(Long.valueOf(31), Long.valueOf(receiver.acknowledge().receiveCredit), "completed but blocked message holds credit");
+        receiver.receive(new SctpData(2, 5, 0, 51, COMPLETE, new byte[] {12}), messages);
+        receiver.receive(new SctpData(3, 3, 99, 51, COMPLETE | SctpData.UNORDERED, new byte[] {13}), messages);
+        Check.equal(5, messages.get(0).stream, "independent stream delivers while the first stream waits");
+        Check.isTrue(messages.get(1).unordered, "unordered message ignores SSN even on a blocked stream");
+        receiver.receive(new SctpData(4, 3, 0, 51, COMPLETE, new byte[] {10}), messages);
+        Check.equal(0, messages.get(2).sequence, "missing first SSN releases the stream");
+        Check.equal(1, messages.get(3).sequence, "buffered second SSN is delivered in order");
+        Check.equal(Long.valueOf(32), Long.valueOf(receiver.acknowledge().receiveCredit), "drained queue releases credit");
+        receiver.receive(new SctpData(5, 3, 0, 51, COMPLETE, new byte[] {14}), messages);
+        Check.equal(4, messages.size(), "old SSN is not delivered again under a new TSN");
+        receiver.resetStreams(new int[] {3});
+        receiver.receive(new SctpData(6, 3, 0, 51, COMPLETE, new byte[] {15}), messages);
+        receiver.receive(new SctpData(7, 5, 0, 51, COMPLETE, new byte[] {16}), messages);
+        Check.equal(5, messages.size(), "only the reset stream can reuse SSN zero");
+        Check.equal(15, messages.get(4).bytes[0], "reopened stream delivers new payload");
     }
 
     /** Rejects fragment markers and message sizes outside the negotiated bounds. / 협상 범위 밖의 조각 표시와 메시지 크기를 거부한다. */

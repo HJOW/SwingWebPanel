@@ -419,7 +419,9 @@ public final class SctpAssociation {
             }
         }
         if (resets != null && state == State.ESTABLISHED) {
+            int previousResets = resetResults.size();
             Chunk reset = resets.poll(sender.getLastAssignedTsn(), receiver.getCumulativeTsn(), now, resetResults);
+            applyIncomingResets(previousResets);
             if (reset != null) {
                 return packet(peerTag, reset);
             }
@@ -461,7 +463,9 @@ public final class SctpAssociation {
             } else if (type == SctpSack.TYPE) {
                 sender.acknowledge(SctpSack.parse(chunk));
             } else if (type == SctpReconfig.TYPE && resets != null) {
+                int previousResets = resetResults.size();
                 resetReply = resets.receive(chunk, receiver.getCumulativeTsn(), now, resetResults);
+                applyIncomingResets(previousResets);
             } else if (type == ABORT) { // ABORT 이후의 청크는 처리하지 않는다.
                 finish(State.FAILED);
                 return null;
@@ -487,6 +491,17 @@ public final class SctpAssociation {
             response.add(receiver.acknowledge().encode());
         }
         return SctpPacket.encode(localPort, peerPort, peerTag, response);
+    }
+
+    /** Applies newly completed incoming reset results before acknowledging the peer. / 상대에게 응답하기 전에 새 수신 재설정 완료를 적용한다.
+     * @param from first result added by this operation / 이 작업에서 추가한 첫 결과 */
+    private void applyIncomingResets(int from) {
+        for (int i = from; i < resetResults.size(); i++) { // 이 작업에 새로 추가된 완료에만 SSN 재설정을 적용한다.
+            SctpStreamResets.Result result = resetResults.get(i);
+            if (result.incoming && result.success) {
+                receiver.resetStreams(result.streams);
+            }
+        }
     }
 
     /** Checks local tags and the reflected-tag exceptions for terminal chunks. / 로컬 태그와 종료 청크의 반사 태그 예외를 확인한다.
