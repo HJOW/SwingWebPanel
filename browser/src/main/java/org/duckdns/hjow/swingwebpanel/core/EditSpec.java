@@ -128,6 +128,9 @@ final class EditSpec {
     /** The receiver of the edits. 편집을 받는 쪽. */
     final Listener listener;
 
+    /** Owning frame, or null for the top document. / 소유 프레임. 최상위 문서이면 null. */
+    final FrameContext frame;
+
     /**
      * Creates the specification.
      * <p>
@@ -145,9 +148,10 @@ final class EditSpec {
      * @param end      the selection end / 선택 끝
      * @param backward true for a backward selection / 뒤쪽 방향 선택이면 true
      * @param listener the receiver of the edits / 편집을 받는 쪽
+     * @param frame the owning frame or null / 소유 프레임 또는 null
      */
     EditSpec(Element element, ControlSnapshot control, boolean password, boolean readOnly, boolean disabled, int maxLength, boolean noWrap,
-            String text, int start, int end, boolean backward, Listener listener) {
+            String text, int start, int end, boolean backward, Listener listener, FrameContext frame) {
         this.element = element;
         this.control = control;
         this.password = password;
@@ -161,5 +165,6 @@ final class EditSpec {
         this.selectionEnd = end;
         this.backward = backward;
         this.listener = listener;
+        this.frame = frame;
     }
 }

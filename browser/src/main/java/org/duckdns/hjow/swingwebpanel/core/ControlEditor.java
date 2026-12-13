@@ -60,6 +60,9 @@ final class ControlEditor {
     /** The component that is added to the page: the text component or the scroll pane around a text area. 페이지에 더해지는 컴포넌트. */
     private final JComponent root;
 
+    /** Page that receives mouse events and owns the overlay. / 마우스 이벤트를 받고 오버레이를 소유하는 페이지. */
+    private final JComponent page;
+
     /** True while the editor itself changes the text or the selection (the changes are not reported). 편집기가 글이나 선택을 직접 바꾸는 동안 true. */
     private boolean updating;
 
@@ -101,10 +104,12 @@ final class ControlEditor {
      * @param spec  what to edit / 편집할 대상
      * @param keys  receives the key events of the editor (they are the key events of the page) / 편집기의 키 이벤트(페이지의 키 이벤트이다)를 받는다
      * @param focus receives the focus events of the editor / 편집기의 포커스 이벤트를 받는다
+     * @param page the containing page component / 포함 페이지 컴포넌트
      */
-    ControlEditor(final EditSpec spec, KeyListener keys, FocusListener focus) {
+    ControlEditor(final EditSpec spec, KeyListener keys, FocusListener focus, JComponent page) {
         this.spec = spec;
         this.keys = keys;
+        this.page = page;
         this.maxLength = spec.maxLength;
         if (spec.multiline) {
             JTextArea area = new JTextArea() {
@@ -200,9 +205,8 @@ final class ControlEditor {
              * @param e the event / 이벤트
              */
             public void mouseClicked(java.awt.event.MouseEvent e) {
-                java.awt.Container page = root.getParent();
-                if (page != null && !disposed) {
-                    page.dispatchEvent(SwingUtilities.convertMouseEvent(text, e, page));
+                if (root.getParent() != null && !disposed) {
+                    ControlEditor.this.page.dispatchEvent(SwingUtilities.convertMouseEvent(text, e, ControlEditor.this.page));
                 }
             }
         });
@@ -311,8 +315,17 @@ final class ControlEditor {
      * @param zoom the zoom factor of the page / 페이지의 확대 배율
      */
     void place(ControlSnapshot c, double zoom) {
-        int x = (int) Math.round(c.getX() * zoom);
-        int y = (int) Math.round(c.getY() * zoom);
+        place(c, zoom, 0, 0);
+    }
+
+    /** Places an editor with an additional pixel offset inside its parent. / 부모 안에서 추가 픽셀 이동량을 적용해 편집기를 놓는다.
+     * @param c drawn control / 그려진 컨트롤
+     * @param zoom page zoom / 페이지 확대 배율
+     * @param offsetX horizontal pixel offset / 가로 픽셀 이동량
+     * @param offsetY vertical pixel offset / 세로 픽셀 이동량 */
+    void place(ControlSnapshot c, double zoom, int offsetX, int offsetY) {
+        int x = (int) Math.round(c.getX() * zoom) + offsetX;
+        int y = (int) Math.round(c.getY() * zoom) + offsetY;
         int w = Math.max(1, (int) Math.round(c.getMainWidth() * zoom));
         int h = Math.max(1, (int) Math.round(c.getHeight() * zoom));
         if (!root.getBounds().equals(new java.awt.Rectangle(x, y, w, h))) {
@@ -416,7 +429,7 @@ final class ControlEditor {
      * @param y y in the coordinates of the page / 페이지 좌표의 y
      */
     void placeCaretAt(int x, int y) {
-        java.awt.Point p = SwingUtilities.convertPoint(root.getParent(), x, y, text);
+        java.awt.Point p = SwingUtilities.convertPoint(page, x, y, text);
         int pos = text.viewToModel(p);
         if (pos >= 0) {
             updating = false;

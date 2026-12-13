@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
@@ -178,23 +179,255 @@ public final class PdfBrowserIntegrationTest {
         }
     }
 
+    /** Clips a frame editor at the iframe edge and removes it with the frame document.
+     * 프레임 편집기를 iframe 경계에서 자르고 프레임 문서와 함께 제거한다.
+     * @throws Exception on loading, input or disposal failure / 읽기, 입력 또는 폐기 실패 시 */
+    public void testPdfFrameEditorClippingAndNavigation() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        final MenuBrowser panel = browser();
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html>"
+                    + "<style>html,body{margin:0}iframe{border:0;margin-left:40px;width:45px;height:400px}</style>"
+                    + "<iframe src='/child.pdf'></iframe>"));
+            server.routeFixed("/child.pdf", new TestHttpServer.Response(200).bytes("application/pdf", twoPages()));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 40, 85, 0xff0000);
+            Rectangle control = frameControl(panel, "swp-pdf-number");
+            Rectangle absolute = new Rectangle(control.x + 40, control.y, control.width, control.height);
+            Rectangle visible = absolute.intersection(new Rectangle(40, 0, 45, 400));
+            Check.isTrue(visible.width > 0 && visible.width < absolute.width, "fixture clips the page number field");
+            click(panel, visible);
+            enterNumber(panel, "ii");
+            awaitFrameColor(panel, 40, 85, 0x0000ff);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Verifies the Swing editor container cannot escape the frame. / Swing 편집기 컨테이너가 프레임 밖으로 나오지 않는지 확인한다. */
+                public void run() {
+                    JTextField editor = visibleEditor(panel);
+                    Check.isTrue(editor != null, "frame editor is visible");
+                    Rectangle clip = SwingUtilities.convertRectangle(editor.getParent().getParent(), editor.getParent().getBounds(), panel);
+                    Check.isTrue(clip.x >= 40 && clip.x + clip.width <= 85, "editor clip stays within iframe");
+                }
+            });
+            panel.setPage("about:blank");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 문서 교체와 EDT의 오버레이 제거가 끝날 때까지 기다린다.
+            while ((!"about:blank".equals(panel.getPage()) || editorPresent(panel)) && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            Check.equal("about:blank", panel.getPage(), "parent document was replaced");
+            Check.isTrue(!editorPresent(panel), "frame editor is removed after navigation");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Places an editor through two independently offset frame viewports.
+     * 서로 다른 위치의 프레임 뷰포트 두 개를 거쳐 편집기를 배치한다.
+     * @throws Exception on loading or interaction failure / 읽기 또는 상호작용 실패 시 */
+    public void testNestedPdfFrameEditorPosition() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        final MenuBrowser panel = browser();
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><style>html,body{margin:0}"
+                    + "iframe{border:0;margin-left:30px;width:400px;height:350px}</style><div style='height:20px'></div>"
+                    + "<iframe src='/outer'></iframe>"));
+            server.routeFixed("/outer", TestHttpServer.Response.html("<!doctype html><style>html,body{margin:0}"
+                    + "iframe{border:0;margin-left:20px;width:350px;height:300px}</style><div style='height:15px'></div>"
+                    + "<iframe src='/child.pdf'></iframe>"));
+            server.routeFixed("/child.pdf", new TestHttpServer.Response(200).bytes("application/pdf", twoPages()));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 50, 400, 0xff0000);
+            Rectangle control = frameControl(panel, "swp-pdf-number", 2);
+            final Rectangle expected = new Rectangle(control.x + 50, control.y + 35, control.width, control.height);
+            click(panel, expected);
+            enterNumber(panel, "ii");
+            awaitFrameColor(panel, 50, 400, 0x0000ff);
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Confirms both frame offsets are reflected in the overlay. / 두 프레임의 이동량이 오버레이에 반영되었는지 확인한다. */
+                public void run() {
+                    JTextField editor = visibleEditor(panel);
+                    Check.isTrue(editor != null, "nested frame editor is visible");
+                    Rectangle actual = SwingUtilities.convertRectangle(editor.getParent(), editor.getBounds(), panel);
+                    Check.isTrue(Math.abs(actual.x - expected.x) <= 1 && Math.abs(actual.y - expected.y) <= 1,
+                            "editor uses nested frame offsets: " + actual + " expected " + expected);
+                }
+            });
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Hides and restores an editor as its frame viewport scrolls past it.
+     * 프레임 뷰포트가 편집기를 지나 스크롤될 때 숨기고 다시 보인다.
+     * @throws Exception on loading or interaction failure / 읽기 또는 상호작용 실패 시 */
+    public void testFrameEditorTracksScroll() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html>"
+                    + "<style>html,body{margin:0}iframe{border:0;width:200px;height:100px}</style>"
+                    + "<iframe src='/inner'></iframe>"));
+            server.routeFixed("/inner", TestHttpServer.Response.html("<!doctype html><style>html,body{margin:0}"
+                    + "input{display:block;width:100px}div{height:500px;background:#a0c020}</style>"
+                    + "<input id='edit'><div></div>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 0, 200, 0xa0c020);
+            click(panel, frameControl(panel, "edit"));
+            enterNumber(panel, "text");
+            wheel(panel, 180, 80, 8);
+            awaitEditorVisibility(panel, false);
+            wheel(panel, 180, 80, -8);
+            awaitEditorVisibility(panel, true);
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Removes a focused frame while leaving the containing document in place.
+     * 포커스를 가진 프레임만 제거하고 포함 문서는 유지한다.
+     * @throws Exception on loading or interaction failure / 읽기 또는 상호작용 실패 시 */
+    public void testRemovingPdfFrameClosesItsEditor() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        try {
+            String html = "<!doctype html><style>html,body{margin:0}button{display:block;height:30px}"
+                    + "iframe{border:0;width:600px;height:350px}</style>"
+                    + "<button id='remove' onclick=\"var f=document.getElementById('f');f.parentNode.removeChild(f)\">Remove</button>"
+                    + "<iframe id='f' src='/child.pdf'></iframe>";
+            server.routeFixed("/page", TestHttpServer.Response.html(html));
+            server.routeFixed("/child.pdf", new TestHttpServer.Response(200).bytes("application/pdf", twoPages()));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            Rectangle control = frameControl(panel, "swp-pdf-number");
+            control.y += 30;
+            click(panel, control);
+            enterNumber(panel, "ii");
+            awaitFrameColor(panel, 0, 600, 0x0000ff);
+            click(panel, awaitBox(panel, "remove", false));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 제거된 프레임의 편집기가 EDT에서 폐기될 때까지 기다린다.
+            while (editorPresent(panel) && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            Check.isTrue(!editorPresent(panel), "removing a frame removes its editor");
+            Check.equal(server.url("/page"), panel.getPage(), "the containing page stays open");
+            Check.equal(html, panel.getContent(), "the containing source remains unchanged");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Sends a wheel event through the page component. / 페이지 컴포넌트에 휠 이벤트를 보낸다.
+     * @param panel browser / 브라우저
+     * @param x component x / 컴포넌트 x
+     * @param y component y / 컴포넌트 y
+     * @param units wheel rotation / 휠 회전량
+     * @throws Exception on EDT failure / EDT 실패 시 */
+    private static void wheel(final SwingWebPanel panel, final int x, final int y, final int units) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Dispatches the wheel gesture. / 휠 조작을 전달한다. */
+            public void run() {
+                panel.dispatchEvent(new java.awt.event.MouseWheelEvent(panel, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0,
+                        x, y, 0, false, java.awt.event.MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, units));
+            }
+        });
+    }
+
+    /** Waits for a frame editor's visibility. / 프레임 편집기의 표시 상태를 기다린다.
+     * @param panel browser / 브라우저
+     * @param expected expected visibility / 예상 표시 상태
+     * @throws Exception on timeout or EDT failure / 시간 초과 또는 EDT 실패 시 */
+    private static void awaitEditorVisibility(final SwingWebPanel panel, boolean expected) throws Exception {
+        final boolean[] shown = new boolean[1];
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        // 스크롤 뒤 게시되는 새 프레임 배치를 기다린다.
+        do {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Samples the component visibility. / 컴포넌트의 표시 상태를 읽는다. */
+                public void run() {
+                    shown[0] = visibleEditor(panel) != null;
+                }
+            });
+            if (shown[0] == expected) {
+                return;
+            }
+            Thread.sleep(15);
+        } while (System.nanoTime() < deadline);
+        throw new AssertionError("frame editor visibility expected " + expected + " but was " + shown[0]);
+    }
+
+    /** Checks for an editor, including hidden ones, on the EDT. / EDT에서 숨겨진 편집기를 포함해 있는지 확인한다.
+     * @param panel containing browser / 포함 브라우저
+     * @return true when an editor remains / 편집기가 남아 있으면 true
+     * @throws Exception on EDT failure / EDT 실패 시 */
+    private static boolean editorPresent(final SwingWebPanel panel) throws Exception {
+        final boolean[] result = new boolean[1];
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Reads the component tree on the EDT. / EDT에서 컴포넌트 트리를 읽는다. */
+            public void run() {
+                result[0] = containsEditor(panel);
+            }
+        });
+        return result[0];
+    }
+
+    /** Searches a component subtree even when it is hidden. / 숨겨진 경우에도 컴포넌트 하위 트리를 찾는다.
+     * @param component subtree root / 하위 트리 루트
+     * @return true if a text field exists / 텍스트 필드가 있으면 true */
+    private static boolean containsEditor(Component component) {
+        if (component instanceof JTextField) {
+            return true;
+        }
+        if (component instanceof Container) {
+            // 자식 컨테이너 안에 남은 편집기도 검사한다.
+            for (Component child : ((Container) component).getComponents()) {
+                if (containsEditor(child)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Finds a generated control in the first frame's published layout. / 첫 프레임의 게시된 배치에서 생성 컨트롤을 찾는다.
      * @param panel containing browser / 포함 브라우저
      * @param id generated element ID / 생성 요소 ID
      * @return control bounds in the zero-origin frame / 원점이 0인 프레임의 컨트롤 영역
      * @throws Exception on missing layout or reflection failure / 배치가 없거나 리플렉션이 실패할 때 */
     private static Rectangle frameControl(SwingWebPanel panel, String id) throws Exception {
+        return frameControl(panel, id, 1);
+    }
+
+    /** Finds a control in a chain of first-child frames. / 첫 자식 프레임의 연쇄에서 컨트롤을 찾는다.
+     * @param panel containing browser / 포함 브라우저
+     * @param id generated element ID / 생성 요소 ID
+     * @param depth number of nested frames / 중첩 프레임 수
+     * @return control bounds in its frame / 해당 프레임의 컨트롤 영역
+     * @throws Exception on missing layout or reflection failure / 배치가 없거나 리플렉션이 실패할 때 */
+    private static Rectangle frameControl(SwingWebPanel panel, String id, int depth) throws Exception {
         BrowserSession session = (BrowserSession) internal(panel, "session");
-        HtmlPageDocument parent = (HtmlPageDocument) session.getSnapshot().getDocument();
+        HtmlPageDocument page = (HtmlPageDocument) session.getSnapshot().getDocument();
         Method frames = HtmlPageDocument.class.getDeclaredMethod("frames");
         frames.setAccessible(true);
-        Object set = frames.invoke(parent);
-        Field contexts = set.getClass().getDeclaredField("contexts");
-        contexts.setAccessible(true);
-        Object frame = ((List<?>) contexts.get(set)).get(0);
-        Field pageField = frame.getClass().getDeclaredField("page");
-        pageField.setAccessible(true);
-        HtmlPageDocument page = (HtmlPageDocument) pageField.get(frame);
+        Object frame = null;
+        // 각 문서에서 첫 프레임과 그 문서를 차례로 따라간다.
+        for (int i = 0; i < depth; i++) {
+            Object set = frames.invoke(page);
+            Field contexts = set.getClass().getDeclaredField("contexts");
+            contexts.setAccessible(true);
+            frame = ((List<?>) contexts.get(set)).get(0);
+            Field pageField = frame.getClass().getDeclaredField("page");
+            pageField.setAccessible(true);
+            page = (HtmlPageDocument) pageField.get(frame);
+        }
         Field renderedField = frame.getClass().getDeclaredField("lastRendered");
         renderedField.setAccessible(true);
         RenderedPage rendered = (RenderedPage) renderedField.get(frame);
@@ -642,8 +875,8 @@ public final class PdfBrowserIntegrationTest {
                 public void run() {
                     // 현재 HTML 입력칸에 대응하는 한 개의 자식 편집기를 찾는다.
                     for (Component child : panel.getComponents()) {
-                        if (child instanceof JTextField && child.isVisible()) {
-                            final JTextField editor = (JTextField) child;
+                        final JTextField editor = visibleEditor(child);
+                        if (editor != null) {
                             editor.setText(text);
                             // 편집기가 먼저 변경을 문서 큐에 올린 뒤 별도 키 조작으로 제출한다.
                             SwingUtilities.invokeLater(new Runnable() {
@@ -668,5 +901,27 @@ public final class PdfBrowserIntegrationTest {
             }
         }
         Check.isTrue(entered[0], "the ordinary HTML editor received a page label");
+    }
+
+    /** Finds a visible editor, including inside a frame clip container. / 프레임 클립 컨테이너 안을 포함해 보이는 편집기를 찾는다.
+     * @param component component to inspect / 검사할 컴포넌트
+     * @return editor or null / 편집기 또는 null */
+    private static JTextField visibleEditor(Component component) {
+        if (!component.isVisible()) {
+            return null;
+        }
+        if (component instanceof JTextField) {
+            return (JTextField) component;
+        }
+        if (component instanceof Container) {
+            // 클립 컨테이너를 포함한 자식에서 표시 중인 편집기를 찾는다.
+            for (Component child : ((Container) component).getComponents()) {
+                JTextField found = visibleEditor(child);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 }

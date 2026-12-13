@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-03-c2b2a 프레임 PDF 편집기 연결 (2026-12-13) ===
+현재 작업 번호: P62-03-c2b2a 완료.
+완료한 내용: 프레임의 렌더링에서 편집 컨트롤을 찾고 최상위 문서로 좌표를 변환한다. 프레임마다 뷰포트를 교차해 Swing 편집기를 자르고 스크롤 시 재배치하며 문서 폐기 때 해당 편집기를 닫는다. PDF 레이블 입력과 두 단계 프레임 위치, 경계 클리핑, 일반 프레임 입력의 스크롤, 프레임 제거를 검증했다.
+변경 파일: FrameEditorPlacement, ControlEditor, ControlOverlays, EditSpec, PageFormHost, PageView, PdfBrowserIntegrationTest, AGENTS.md, docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45에서 `mvn -B -o -pl pdf -am -Dtest.filter=PdfBrowserIntegrationTest test` 12건 통과. JRE 6 직접 실행에서 FormControlIntegrationTest 16건과 FrameInputTest 8건 통과. sourcecheck Java 파일 7개 위반 0건.
+미해결 사항: 프레임 교체·제거 시 PDF 원본 해제와 다운로드·응답 정책은 P62-03-c2b2b에서 확인한다. 편집기의 CSS 변환 및 iframe 상위 요소의 추가 클리핑은 이번 검증 범위에 포함하지 않았다.
+다음 작업 번호: P62-03-c2b2b.
+
 === P62-03-c2b2a 프레임 PDF 편집 입력 결함 확인 (2026-12-13) ===
 현재 작업 번호: P62-03-c2b2a 진행 중, 미완료.
 완료한 내용: iframe의 실제 렌더링 배치에서 쪽 번호 입력란의 좌표를 찾아 Swing 클릭과 레이블 입력을 시도하는 회귀 사례를 추가했다.

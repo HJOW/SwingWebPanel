@@ -101,6 +101,9 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
     /** The focused text control that is waiting for its box. 상자를 기다리는, 포커스를 가진 텍스트 컨트롤. */
     private volatile Element pending;
 
+    /** The owning frame, or null for the top document. / 소유 프레임. 최상위 문서이면 null. */
+    private final FrameContext frame;
+
     /**
      * Creates the host and listens to the focus events of the document.
      * <p>
@@ -112,15 +115,17 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
      * @param session      the session that owns the document thread / 문서 스레드를 소유한 세션
      * @param sink         the receiver of form submissions, or null / 폼 제출을 받는 쪽. 없으면 null
      * @param overlays     the Swing overlays, or null / Swing 오버레이. 없으면 null
+     * @param frame        the owning frame or null / 소유 프레임 또는 null
      */
     PageFormHost(Document document, PagePresentation presentation, PageView view, BrowserSession session, FormSubmitSink sink,
-            ControlOverlays overlays) {
+            ControlOverlays overlays, FrameContext frame) {
         this.document = document;
         this.presentation = presentation;
         this.view = view;
         this.session = session;
         this.sink = sink;
         this.overlays = overlays;
+        this.frame = frame;
         if (overlays != null) {
             document.addEventListener("focusin", this, true);
             document.addEventListener("focusout", this, true);
@@ -140,6 +145,29 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
      */
     void close() {
         closed = true;
+        final Element old = editing;
+        if (old != null && overlays != null) {
+            SwingUtilities.invokeLater(new Runnable() {
+                /** Removes this document's editor after its frame is discarded. / 프레임이 버려진 뒤 이 문서의 편집기를 제거한다. */
+                public void run() {
+                    overlays.close(old);
+                }
+            });
+        }
+    }
+
+    /** Checks the owning document against the currently displayed context. / 소유 문서가 현재 표시 중인 문맥인지 확인한다.
+     * @return true while this document remains displayed / 이 문서가 표시 중이면 true */
+    private boolean current() {
+        if (closed) {
+            return false;
+        }
+        if (frame == null) {
+            return view.isCurrent(presentation);
+        }
+        HtmlPageDocument page = frame.page();
+        return !frame.isClosed() && !frame.owner.isClosed() && frame.owner.topSnapshot() == session.getSnapshot()
+                && page != null && page.getPresentation() == presentation;
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------
@@ -418,7 +446,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
      * @param t the control / 컨트롤
      */
     private void openEditor(final Element t) {
-        RenderedPage page = view.getRenderedPage();
+        RenderedPage page = frame == null ? view.getRenderedPage() : frame.lastRendered();
         ControlSnapshot c = page == null ? null : page.getControl(t);
         if (c == null) {
             pending = t;
@@ -448,7 +476,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         boolean password = t instanceof HtmlInputElement && "password".equals(((HtmlInputElement) t).getType());
         boolean noWrap = t instanceof HtmlTextAreaElement && "off".equals(((HtmlTextAreaElement) t).getWrap());
         final EditSpec spec = new EditSpec(t, c, password, ControlDisplay.isReadOnly(t), ControlDisplay.isDisabled(t), ControlDisplay.maxLength(t),
-                noWrap, text, start, end, backward, new EditEvents(t));
+                noWrap, text, start, end, backward, new EditEvents(t), frame);
         SwingUtilities.invokeLater(new Runnable() {
             public void run() {
                 if (!closed && overlays != null) {
@@ -1228,7 +1256,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
         /** Checks that the presentation still belongs to the view. / 화면에 여전히 이 페이지가 표시되는지 확인한다.
          * @return whether the view is still current / 현재 페이지이면 true */
         public boolean isCurrent() {
-            return !closed && view.isCurrent(presentation);
+            return current();
         }
 
         /** Closes the Swing list and checks the live DOM before using a selection. / Swing 목록을 닫고 선택값을 쓰기 전 현재 DOM을 확인한다.
@@ -1382,7 +1410,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
          * @return true if current / 현재 페이지이면 true
          */
         public boolean isCurrent() {
-            return !closed && view.isCurrent(presentation);
+            return current();
         }
     }
 
@@ -1552,7 +1580,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
          * @return true if current / 현재 페이지이면 true
          */
         public boolean isCurrent() {
-            return !closed && view.isCurrent(presentation);
+            return current();
         }
     }
 

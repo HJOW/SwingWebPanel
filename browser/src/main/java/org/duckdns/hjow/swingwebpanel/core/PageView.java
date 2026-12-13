@@ -309,7 +309,7 @@ public final class PageView {
      */
     PageFormHost createFormHost(Document document, PagePresentation presentation, FrameContext frame) {
         FormSubmitSink sink = FrameNavigator.formSink(session, presentation, frame, formSubmitSink);
-        return new PageFormHost(document, presentation, this, session, sink, controlOverlays);
+        return new PageFormHost(document, presentation, this, session, sink, controlOverlays, frame);
     }
 
     /**

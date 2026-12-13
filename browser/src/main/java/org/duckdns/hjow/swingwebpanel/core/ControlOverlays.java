@@ -21,6 +21,7 @@ import javax.swing.JColorChooser;
 import javax.swing.JList;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.filechooser.FileFilter;
@@ -54,6 +55,9 @@ public final class ControlOverlays {
 
     /** The editors by element. 요소별 편집기. */
     private final Map<Element, ControlEditor> editors = new IdentityHashMap<Element, ControlEditor>();
+
+    /** Clip containers for frame editors. / 프레임 편집기의 클립 컨테이너. */
+    private final Map<Element, JComponent> frameClips = new IdentityHashMap<Element, JComponent>();
 
     /** The listener of the key and focus events of the editors (the page keyboard). 편집기의 키와 포커스 이벤트 리스너(페이지 키보드). */
     private PageKeyboard keyboard;
@@ -387,19 +391,49 @@ public final class ControlOverlays {
         if (old != null) {
             remove(old, false);
         }
-        ControlEditor editor = new ControlEditor(spec, keyboard, keyboard);
+        ControlEditor editor = new ControlEditor(spec, keyboard, keyboard, panel);
         editor.setClipboard(clipboardSink, clipboardSource);
         editors.put(spec.element, editor);
-        editor.place(spec.control, zoom);
-        panel.add(editor.getComponent());
-        panel.setComponentZOrder(editor.getComponent(), 0);
+        JComponent displayed = editor.getComponent();
+        if (spec.frame != null) {
+            JPanel clip = new JPanel(null);
+            clip.setOpaque(false);
+            clip.add(displayed);
+            frameClips.put(spec.element, clip);
+            displayed = clip;
+            placeFrameEditor(editor);
+        } else {
+            editor.place(spec.control, zoom);
+        }
+        panel.add(displayed);
+        panel.setComponentZOrder(displayed, 0);
         // 방금 마우스를 눌러서 열렸다면 누른 곳에 캐럿을 놓는다.
-        if (lastPress != null && System.currentTimeMillis() - lastPressTime < PRESS_MILLIS && editor.getComponent().getBounds().contains(lastPress)) {
+        if (lastPress != null && System.currentTimeMillis() - lastPressTime < PRESS_MILLIS && displayed.getBounds().contains(lastPress)) {
             editor.placeCaretAt(lastPress.x, lastPress.y);
         }
         lastPress = null;
         editor.getTextComponent().requestFocusInWindow();
-        panel.repaint(editor.getComponent().getBounds());
+        panel.repaint(displayed.getBounds());
+    }
+
+    /** Places a frame editor inside a clipped Swing container. / 프레임 편집기를 잘린 Swing 컨테이너 안에 배치한다.
+     * @param editor the editor to position / 배치할 편집기 */
+    private void placeFrameEditor(ControlEditor editor) {
+        EditSpec spec = editor.getSpec();
+        JComponent clip = frameClips.get(spec.element);
+        FrameEditorPlacement placement = spec.listener.isCurrent() ? FrameEditorPlacement.find(spec.frame, spec.element) : null;
+        if (placement == null) {
+            clip.setVisible(false);
+            return;
+        }
+        double z = zoom;
+        int left = (int) Math.floor(placement.visible.x * z);
+        int top = (int) Math.floor(placement.visible.y * z);
+        int right = (int) Math.ceil(placement.visible.getMaxX() * z);
+        int bottom = (int) Math.ceil(placement.visible.getMaxY() * z);
+        clip.setBounds(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
+        editor.place(placement.control, z, (int) Math.round(placement.x * z) - left, (int) Math.round(placement.y * z) - top);
+        clip.setVisible(true);
     }
 
     /**
@@ -449,8 +483,10 @@ public final class ControlOverlays {
         editors.remove(editor.getSpec().element);
         boolean focused = editor.getTextComponent().isFocusOwner();
         editor.dispose();
-        Rectangle bounds = editor.getComponent().getBounds();
-        panel.remove(editor.getComponent());
+        JComponent clip = frameClips.remove(editor.getSpec().element);
+        JComponent displayed = clip == null ? editor.getComponent() : clip;
+        Rectangle bounds = displayed.getBounds();
+        panel.remove(displayed);
         panel.repaint(bounds);
         if (focused && refocus) {
             panel.requestFocusInWindow();
@@ -502,6 +538,10 @@ public final class ControlOverlays {
         if (page != null) {
             // 열려 있는 편집기마다 새 렌더링에서 컨트롤의 상자를 찾아 그 위에 놓는다.
             for (ControlEditor editor : new ArrayList<ControlEditor>(editors.values())) {
+                if (editor.getSpec().frame != null) {
+                    placeFrameEditor(editor);
+                    continue;
+                }
                 ControlSnapshot c = page.getControl(editor.getSpec().element);
                 JComponent root = editor.getComponent();
                 if (c == null) {
