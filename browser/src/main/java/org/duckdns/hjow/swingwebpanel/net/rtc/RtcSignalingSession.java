@@ -188,6 +188,37 @@ public final class RtcSignalingSession {
         apply(true, type, sdp);
     }
 
+    /** Adds a candidate or completion to matching remote generations. / 일치하는 원격 세대에 후보 또는 완료를 추가한다.
+     * @param candidate candidate text or empty completion marker / 후보 텍스트 또는 빈 완료 표시
+     * @param mid optional media identifier / 선택 미디어 식별자
+     * @param index optional media index used without a mid / 미디어 식별자가 없을 때 쓰는 선택 색인
+     * @param username optional ICE username fragment / 선택 ICE 사용자 이름 조각
+     * @throws IllegalStateException if closed or no remote description exists / 닫혔거나 원격 설명이 없을 때
+     * @throws IllegalArgumentException if the candidate is invalid or identifies an unknown target / 후보가 잘못되었거나 대상을 알 수 없을 때 */
+    public synchronized void addRemoteCandidate(String candidate, String mid, Integer index, String username) {
+        Description effective = getRemote();
+        if (state == State.CLOSED || effective == null) {
+            throw new IllegalStateException("ICE candidates require an open peer with a remote description");
+        }
+        RtcRemoteCandidates update = new RtcRemoteCandidates(effective.sdp, candidate, mid, index, username);
+        Description nextPending = update(pendingRemote, update);
+        Description nextCurrent = update(currentRemote, update);
+        pendingRemote = nextPending;
+        currentRemote = nextCurrent;
+    }
+
+    /** Replaces a description only when a matching media section changed. / 일치 미디어 섹션이 바뀐 경우에만 설명을 교체한다.
+     * @param remote stored remote description or null / 보관된 원격 설명 또는 null
+     * @param candidate validated candidate update / 검증한 후보 갱신
+     * @return updated or unchanged description / 갱신 또는 기존 설명 */
+    private static Description update(Description remote, RtcRemoteCandidates candidate) {
+        if (remote == null) {
+            return null;
+        }
+        SdpDescription sdp = candidate.applyTo(remote.sdp);
+        return sdp == remote.sdp ? remote : new Description(remote.type, sdp);
+    }
+
     /** Closes negotiation and retains the last description values for reads. / 협상을 닫고 조회할 마지막 설명 값들을 유지한다. */
     public synchronized void close() {
         state = State.CLOSED;

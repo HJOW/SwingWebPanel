@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c3c3a 원격 SDP 후보와 완료 표시 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c3c3a 완료, P55-03-b4-c3c3b 미완료.
+완료한 내용: 원격 후보를 미디어 ID 또는 색인과 ICE 인증 정보로 확인하고 해당하는 대기·확정 SDP에 추가한다. 후보 중복과 완료 이후의 늦은 후보를 무시하고 롤백 시 세대별 스냅샷을 보존한다.
+변경 파일: RtcRemoteCandidates, SdpDescription, RtcSignalingSession, RtcSignalingSessionTest, AGENTS.md, docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 TestRunner RtcSignalingSessionTest 6건 통과, 실패·건너뜀 0건. 별도 고정 소스 93d19ca5에서 JDK 8 Maven과 JDK/JRE 6으로 `mvn -B -o -Pdesktop-video,desktop-pdf verify`는 전체 6,154건 통과, 실패 0건, 39건 건너뜀 및 데스크톱 smoke 통과. 전체 회귀는 공개 TURN 구성까지 포함한다. C3a 이후 변경은 위 집중 시험으로 검증했다.
+미해결 사항: 공개 후보 추가와 실행 중인 UDP 검사 연결, 독립 브라우저 검증이 남았다.
+다음 작업 번호: P55-03-b4-c3c3b.
+
 === P55-03-b4-c3c2b 세대별 로컬 ICE 후보 이벤트 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c3c2b 및 P55-03-b4-c3c2 완료, P55-03-b4-c3c3 미완료.
 완료한 내용: 적용한 로컬 설명에서 후보, 미디어별 빈 후보 및 전체 null 후보를 각각 문서 작업으로 전달한다. 같은 ICE 세대의 중복을 제외하고 재시작은 새 후보를 전달한다. STUN·TURN 후보에 실제 탐색 URI를 보관한다.
@@ -7691,6 +7699,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P55-03-b4-c3c3a 원격 SDP 후보 반영
+
+후보·완료 표시, 잘못된 미디어와 세대, 롤백의 SDP 스냅샷을 Java 6 시험 6건으로 확인했다. 공개 TURN 구성 기준점의 전체 Maven 회귀도 통과했다.
 
 ### 2026-12-13 · P55-03-b4-c3c2b 세대별 로컬 ICE 후보 이벤트
 

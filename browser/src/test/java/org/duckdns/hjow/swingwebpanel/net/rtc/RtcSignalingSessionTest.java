@@ -17,9 +17,87 @@ public final class RtcSignalingSessionTest {
     private static final String OFFER = HEADER + DATA + VIDEO;
     /** Answer that accepts data and rejects the video. / 데이터를 수락하고 영상을 거부하는 응답. */
     private static final String ANSWER = HEADER + DATA + VIDEO.replace("video 9", "video 0");
+    /** Candidate usable in either media for these signaling tests. / 이 시그널링 시험에서 두 미디어에 쓸 수 있는 후보. */
+    private static final String CANDIDATE = "candidate:one 1 udp 100 192.0.2.2 4100 typ host";
+    /** A second candidate of the same media generation. / 같은 미디어 세대의 두 번째 후보. */
+    private static final String SECOND = "candidate:two 1 udp 200 192.0.2.4 4200 typ host";
+    /** A trickle description inheriting connection credentials in its media sections. / 미디어가 연결 인증 정보를 상속하는 Trickle 설명. */
+    private static final String TRICKLE = HEADER + "a=ice-ufrag:first\na=ice-pwd:AAAAAAAAAAAAAAAAAAAAAA\n" + DATA + VIDEO;
 
     /** Creates the test suite. / 시험 모음을 만든다. */
     public RtcSignalingSessionTest() {
+    }
+
+    /** Adds and deduplicates candidates and marks individual or all sections complete. / 후보를 추가하고 중복을 없애며 섹션별 또는 전체 완료를 표시한다. */
+    public void testTrickleCandidatesAndCompletion() {
+        RtcSignalingSession peer = new RtcSignalingSession();
+        String original = TRICKLE.trim().replace("\n", "\r\n");
+        peer.setRemote(Type.OFFER, original);
+        Description before = peer.getRemote();
+        peer.addRemoteCandidate(CANDIDATE, "data", Integer.valueOf(1), "first");
+        Description added = peer.getRemote();
+        Check.isTrue(added.getSdp().getText().contains("a=" + CANDIDATE + "\r\nm=video"), "candidate is inserted before the next media section");
+        Check.equal(original, before.getSdp().getText(), "previous remote description is immutable");
+        Check.equal(1, added.getSdp().getMedia().get(0).getAttributes("candidate").size(), "mid is selected before the index");
+        Check.equal(0, added.getSdp().getMedia().get(1).getAttributes("candidate").size(), "other media stays untouched");
+        peer.addRemoteCandidate(CANDIDATE.replace(" 1 ", "  1 "), "data", null, null);
+        Check.same(added, peer.getRemote(), "spacing does not create a duplicate candidate");
+        peer.addRemoteCandidate("", "data", null, "first");
+        Description completedData = peer.getRemote();
+        peer.addRemoteCandidate(SECOND, "data", null, "first");
+        Check.same(completedData, peer.getRemote(), "media ignores candidates after its end marker");
+        peer.addRemoteCandidate(SECOND, null, Integer.valueOf(1), "first");
+        peer.addRemoteCandidate("", null, null, "first");
+        String finalText = peer.getRemote().getSdp().getText();
+        Check.isTrue(finalText.endsWith("\r\na=" + SECOND + "\r\na=end-of-candidates\r\n"), "last media uses the original separators");
+        Check.equal(1, peer.getRemote().getSdp().getMedia().get(0).getAttributes("end-of-candidates").size(), "first completion is not duplicated");
+        Check.equal(1, peer.getRemote().getSdp().getMedia().get(1).getAttributes("end-of-candidates").size(), "second media is complete");
+    }
+
+    /** Applies changes to the matching generation through negotiation and rollback. / 협상과 롤백에서 일치 세대에만 변경을 적용한다. */
+    public void testTrickleGenerationAndRollback() {
+        RtcSignalingSession peer = new RtcSignalingSession();
+        try {
+            peer.addRemoteCandidate(CANDIDATE, "data", null, null);
+            throw new AssertionError("a candidate was accepted without a remote description");
+        } catch (IllegalStateException expected) {
+            Check.equal(State.STABLE, peer.getState(), "state without a description");
+        }
+        peer.setRemote(Type.OFFER, TRICKLE);
+        peer.setLocal(Type.ANSWER, ANSWER);
+        peer.setRemote(Type.OFFER, TRICKLE.replace("16 48", "16 49"));
+        peer.addRemoteCandidate(CANDIDATE, "data", null, "first");
+        Check.isTrue(peer.getCurrentRemote().getSdp().getText().contains(CANDIDATE), "same generation updates the current snapshot");
+        Check.isTrue(peer.getPendingRemote().getSdp().getText().contains(CANDIDATE), "same generation updates the pending snapshot");
+        peer.setRemote(Type.ROLLBACK, "");
+        String restart = TRICKLE.replace("first", "next").replace("AAAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBBBB");
+        peer.setRemote(Type.OFFER, restart);
+        rejectCandidate(peer, CANDIDATE, "data", null, "first");
+        rejectCandidate(peer, SECOND, "missing", Integer.valueOf(0), "next");
+        rejectCandidate(peer, SECOND, null, Integer.valueOf(2), "next");
+        rejectCandidate(peer, "malformed", "data", null, "next");
+        peer.addRemoteCandidate(SECOND, "data", null, "next");
+        Check.isTrue(peer.getPendingRemote().getSdp().getText().contains(SECOND), "new candidate belongs to the restarted offer");
+        Check.isFalse(peer.getCurrentRemote().getSdp().getText().contains(SECOND), "old generation excludes the restarted candidate");
+        peer.setRemote(Type.ROLLBACK, "");
+        Check.isTrue(peer.getRemote().getSdp().getText().contains(CANDIDATE), "rollback restores the earlier generation");
+        Check.isFalse(peer.getRemote().getSdp().getText().contains(SECOND), "rollback discards restarted candidates");
+    }
+
+    /** Checks that an invalid candidate cannot change remote descriptions. / 잘못된 후보가 원격 설명을 변경하지 않는지 확인한다.
+     * @param peer active signaling session / 활성 시그널링 세션
+     * @param candidate candidate text / 후보 텍스트
+     * @param mid optional media identifier / 선택 미디어 식별자
+     * @param index optional media line index / 선택 미디어 줄 색인
+     * @param username optionally explicit generation fragment / 선택 명시 세대 조각 */
+    private static void rejectCandidate(RtcSignalingSession peer, String candidate, String mid, Integer index, String username) {
+        Description before = peer.getRemote();
+        try {
+            peer.addRemoteCandidate(candidate, mid, index, username);
+            throw new AssertionError("invalid remote candidate was added");
+        } catch (IllegalArgumentException expected) {
+            Check.same(before, peer.getRemote(), "rejection preserves the remote description");
+        }
     }
 
     /** Negotiates the same descriptions from both ends. / 양쪽에서 같은 설명을 협상한다. */

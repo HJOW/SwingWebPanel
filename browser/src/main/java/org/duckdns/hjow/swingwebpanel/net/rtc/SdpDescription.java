@@ -88,6 +88,8 @@ public final class SdpDescription {
     public static final class Media extends Section {
         /** Source line of the media header. / 미디어 헤더의 원본 줄. */
         private final int sourceLine;
+        /** Character offset of the media header. / 미디어 헤더의 문자 오프셋. */
+        private final int sourceOffset;
         /** Media token, such as application or video. / application이나 video 같은 미디어 토큰. */
         private final String kind;
         /** Base port, or zero for a rejected section. / 기본 포트. 거부 섹션이면 0. */
@@ -102,10 +104,12 @@ public final class SdpDescription {
         /** Parses the media line and takes ownership of the following fields. / 미디어 줄을 읽고 뒤따르는 필드 목록을 보관한다.
          * @param value media line content / 미디어 줄 내용
          * @param line line number / 줄 번호
+         * @param offset original text offset / 원문 오프셋
          * @param fields this media section's remaining fields / 이 미디어 섹션의 나머지 필드 */
-        private Media(String value, int line, List<Field> fields) {
+        private Media(String value, int line, int offset, List<Field> fields) {
             super(fields);
             sourceLine = line;
+            sourceOffset = offset;
             String[] parts = words(value);
             if (parts.length < 4) {
                 throw new SyntaxException(line, "media requires a type, port, protocol and format");
@@ -195,6 +199,7 @@ public final class SdpDescription {
             if (newline >= 0 && end > start && text.charAt(end - 1) == '\r') {
                 end--;
             }
+            int offset = start;
             String current = text.substring(start, end);
             start = newline < 0 ? text.length() : newline + 1;
             if (current.length() < 2 || current.charAt(1) != '=' || current.indexOf('\r') >= 0 || current.indexOf('\0') >= 0) {
@@ -209,7 +214,7 @@ public final class SdpDescription {
                     throw new SyntaxException(line, "missing session time before the media section");
                 }
                 fields = new ArrayList<Field>();
-                media.add(new Media(value, line, fields));
+                media.add(new Media(value, line, offset, fields));
                 continue;
             } else if (fields == session && type == 't') {
                 String[] time = words(value);
@@ -247,6 +252,28 @@ public final class SdpDescription {
      * @return original text / 원문 */
     public String getText() {
         return text;
+    }
+
+    /** Appends one validated ICE attribute to the selected media sections. / 검증한 ICE 속성 하나를 선택 미디어 섹션에 추가한다.
+     * @param selected one selection flag per media section / 미디어 섹션별 선택 플래그
+     * @param attribute candidate or completion attribute / 후보 또는 완료 속성
+     * @return description with the original text and inserted attributes / 원문을 유지하며 속성을 삽입한 설명 */
+    SdpDescription withMediaAttribute(boolean[] selected, String attribute) {
+        StringBuilder updated = new StringBuilder(text.length());
+        String newline = text.indexOf("\r\n") >= 0 ? "\r\n" : "\n";
+        int from = 0;
+        for (int i = 0; i < media.size(); i++) { // 해당 섹션의 끝에만 속성을 삽입해 나머지 원문을 보존한다.
+            if (selected[i]) {
+                int end = i + 1 == media.size() ? text.length() : media.get(i + 1).sourceOffset;
+                updated.append(text, from, end);
+                if (text.charAt(end - 1) != '\n') {
+                    updated.append(newline);
+                }
+                updated.append("a=").append(attribute).append(newline);
+                from = end;
+            }
+        }
+        return from == 0 ? this : parse(updated.append(text, from, text.length()).toString());
     }
 
     /** Returns the session-level section. / 세션 수준의 섹션을 반환한다.
