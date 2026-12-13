@@ -6,6 +6,7 @@ import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
 
 /** Resolves PDF font character codes, declared advances and outline sources. / PDF 글꼴의 문자 코드·선언 전진 폭·외곽선 원본을 해석한다. */
@@ -245,6 +246,11 @@ final class PdfFont {
         if ((flags & 64) != 0 || name.indexOf("Italic") >= 0 || name.indexOf("Oblique") >= 0) {
             style |= Font.ITALIC;
         }
+        Font requested = new Font(name, style, 1000);
+        // Java의 기본 Dialog 반환은 요청 글꼴을 찾지 못했다는 의미일 수 있다.
+        if (!Font.DIALOG.equals(requested.getFamily(Locale.ENGLISH)) || Font.DIALOG.equalsIgnoreCase(name)) {
+            return requested;
+        }
         return new Font(family, style, 1000);
     }
 
@@ -254,7 +260,16 @@ final class PdfFont {
      * @return replacement outline and the logical font's natural advance / 대체 외곽선과 논리 글꼴의 기본 전진 폭
      */
     static Glyph logicalGlyph(Font fallback, String text) {
-        GlyphVector vector = fallback.createGlyphVector(DESIGN, text.length() == 0 ? "\uFFFD" : text);
+        String printable = text == null || text.length() == 0 ? "\uFFFD" : text;
+        Font selected = fallback;
+        if (fallback.canDisplayUpTo(printable) >= 0) {
+            Font logical = new Font(Font.DIALOG, fallback.getStyle(), fallback.getSize());
+            // 시스템 선택 글꼴에 없는 문자는 논리 글꼴이 제공하는 글리프를 확인한다.
+            if (logical.canDisplayUpTo(printable) < 0) {
+                selected = logical;
+            }
+        }
+        GlyphVector vector = selected.createGlyphVector(DESIGN, printable);
         return new Glyph(TO_PDF.createTransformedShape(vector.getOutline()), vector.getGlyphPosition(vector.getNumGlyphs()).getX() / 1000);
     }
 
@@ -280,7 +295,7 @@ final class PdfFont {
      * @throws IOException if embedded glyph data is damaged / 내장 글리프 자료가 손상되었을 때
      */
     Glyph glyph(PdfCMap.Code code) throws IOException {
-        return composite == null ? glyph((int) code.value) : composite.glyph(code);
+        return composite == null ? glyph((int) code.value) : composite.glyph(code, composite.hasOutlines() ? null : unicode(code));
     }
 
     /** Resolves the Unicode meaning of a code with ToUnicode taking precedence. / ToUnicode가 우선하는 원본 코드의 유니코드 의미를 해석한다.
@@ -292,6 +307,24 @@ final class PdfFont {
         if (!code.valid) {
             return null;
         }
+        String explicit = explicitUnicode(code);
+        if (explicit != null) {
+            return explicit;
+        }
+        if (composite != null) {
+            return composite.unicode(code);
+        }
+        String name = type3 == null ? encoding.name((int) code.value) : type3.name((int) code.value);
+        String text = PdfGlyphNames.unicode(name, dingbats);
+        return text.length() == 0 ? null : text;
+    }
+
+    /** Reads the explicit ToUnicode mapping on first use. / 처음 사용할 때 명시 ToUnicode 매핑을 읽는다.
+     * @param code original valid font code / 원래 유효한 글꼴 코드
+     * @return explicit mapping or null when absent or unreadable / 명시 매핑, 없거나 읽을 수 없으면 null
+     * @throws IOException if reading the input fails or is interrupted / 입력 읽기 실패 또는 중단 시
+     */
+    private String explicitUnicode(PdfCMap.Code code) throws IOException {
         if (!PdfCatalog.missing(unicodeEntry)) {
             try {
                 unicodeMap = PdfToUnicode.read(unicodeSource, unicodeEntry, content, offset);
@@ -300,18 +333,7 @@ final class PdfFont {
             }
             unicodeEntry = null;
         }
-        if (unicodeMap != null) {
-            String text = unicodeMap.lookup(code.value, code.length);
-            if (text != null) {
-                return text;
-            }
-        }
-        if (composite != null) {
-            return composite.unicode(code);
-        }
-        String name = type3 == null ? encoding.name((int) code.value) : type3.name((int) code.value);
-        String text = PdfGlyphNames.unicode(name, dingbats);
-        return text.length() == 0 ? null : text;
+        return unicodeMap == null ? null : unicodeMap.lookup(code.value, code.length);
     }
 
     /** Retrieves the outline and exact normalized advance for one simple character code. / 단순 문자 코드 하나의 외곽선과 정확한 정규화 전진 폭을 읽는다.
@@ -338,7 +360,14 @@ final class PdfFont {
             }
             boolean logical = embedded == null;
             if (logical) {
-                embedded = logicalGlyph(fallback, PdfGlyphNames.unicode(name, dingbats));
+                String text = PdfGlyphNames.unicode(name, dingbats);
+                if (text.length() == 0 || fallback.canDisplayUpTo(text) >= 0) {
+                    String mapped = explicitUnicode(new PdfCMap.Code(code, 1, true));
+                    if (mapped != null && mapped.length() != 0) {
+                        text = mapped;
+                    }
+                }
+                embedded = logicalGlyph(fallback, text);
             }
             double advance;
             // 명시 폭을 먼저 사용하고 표준 AFM과 설명자 및 대체 폭을 차례로 확인한다.

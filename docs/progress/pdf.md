@@ -301,6 +301,8 @@ PDF 이미지 XObject는 선행 바이트 필터를 처리한 뒤 단일 1비트
 
 프로필 세그먼트는 첫 전역 목록과 추가 쪽 목록의 배치 및 포함 관계를 확인한다. 비필수 확장과 주석은 쪽 화소에 영향을 주지 않으며 알려지지 않은 필수 확장은 미지원 오류를 낸다. 여기서 검증한 범위는 T.88 2000-02의 내장 흑백 부호화다. 세 쪽짜리 부속서 H PDF를 만들고 하나의 Flate 전역 스트림을 공유하며 순서를 바꿔 페이지를 렌더링했다. 각 페이지의 셀 내부 7,464개 비트가 Poppler 26.11.0 432 DPI 출력과 일치했다. 인라인 사용, 순환·누락 전역 참조, 치수, 필터 순서, 이미지·쪽 작업 한도의 거부도 확인했다. [ITU-T T.88 §7.4.12–15·부속서 H](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.88-200002-S%21%21PDF-E&lang=e&type=items#page=90) · [ISO 32000-1 §7.4.7](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=41)
 
+내장 외곽선을 찾지 못한 글리프는 설치된 PDF 글꼴 이름과 JRE 논리 글꼴에서 선택한다. 단순 글꼴의 미지 글리프 이름은 ToUnicode를 참조하고 CID의 대체 외곽선은 ToUnicode 또는 문자 모음에 따르는 유니코드를 사용한다. 가로 W 및 세로 W2 원점과 전진량은 PDF 메트릭을 유지한다. 단순 글리프, 두 바이트 CID, 세로 위치, 미리 정의된 한국어 매핑의 전체 쪽 화소를 대조했다. [ISO 32000-1 §9.6.2.2·§9.7.4.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=303)
+
 ## 투명도 합성
 
 표 136의 분리 모드 12개 및 Compatible 별칭, 표 137의 비분리 모드 네 개를 정규화한 성분에 적용한다. 감산 성분은 보수를 써서 계산하며 CMYK의 비분리 혼합에서 K는 Luminosity일 때 원본, 나머지는 배경에서 가져온다. 알파를 적용할 때 배경·원본·혼합 결과를 각각 가중한 뒤 합성 알파로 정규화한다. 독립 계산으로 RGB 16개 모드, 두 색역 경계, Gray와 CMYK 및 부분 알파를 대조했다. [ISO 32000-1 §11.3.3–7, 표 136–137](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=332)

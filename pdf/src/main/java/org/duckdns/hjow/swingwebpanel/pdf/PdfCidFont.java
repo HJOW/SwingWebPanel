@@ -30,10 +30,12 @@ final class PdfCidFont {
     private final byte[] map;
     /** Font rendering allowance shared by the page. / 쪽에서 공유하는 글꼴 렌더링 한도. */
     private final PdfContent content;
-    /** Replacement glyph when the descendant has no embedded outline data. / 하위 글꼴에 내장 외곽선 자료가 없을 때의 대체 글리프. */
-    private final Shape substitute;
+    /** Replacement font when the descendant has no embedded outline data. / 하위 글꼴에 내장 외곽선 자료가 없을 때의 대체 글꼴. */
+    private final Font substitute;
     /** Outlines cached by glyph ID in access order. / 글리프 ID별로 접근 순서로 저장한 외곽선. */
     private final Map<Integer, Shape> outlines = new LinkedHashMap<Integer, Shape>(16, .75f, true);
+    /** Fallback outlines cached by their Unicode text in access order. / 유니코드 텍스트별로 접근 순서로 저장한 대체 외곽선. */
+    private final Map<String, Shape> replacements = new LinkedHashMap<String, Shape>(16, .75f, true);
 
     /** Reads a Type 0 dictionary and its sole CIDFont descendant. / Type 0 사전과 유일한 CIDFont 하위 글꼴을 읽는다.
      * @param file source document / 원본 문서
@@ -84,12 +86,19 @@ final class PdfCidFont {
         if (trueType == null && cff == null) {
             PdfObject flags = file.resolve(descriptor.get("Flags"));
             int style = flags != null && flags.type == PdfObject.Type.INTEGER ? (int) flags.integerValue() : 0;
-            substitute = PdfFont.logicalGlyph(PdfFont.fallback(name, style), "\uFFFD").outline;
+            substitute = PdfFont.fallback(name, style);
         } else {
             substitute = null;
         }
         metrics = new PdfCidMetrics(file, descendant, content, offset);
         map = type2 ? readMap(file, descendant.get("CIDToGIDMap"), content, offset) : null;
+    }
+
+    /** Checks whether to use embedded outlines or Unicode font substitution. / 내장 외곽선 또는 유니코드 글꼴 대체 사용 여부를 확인한다.
+     * @return whether this font supplies embedded outlines / 이 글꼴이 내장 외곽선을 제공하는지 여부
+     */
+    boolean hasOutlines() {
+        return substitute == null;
     }
 
     /** Selects the matching bundled CID-to-Unicode map name. / 대응하는 동봉 CID→Unicode 매핑 이름을 선택한다.
@@ -152,13 +161,23 @@ final class PdfCidFont {
 
     /** Maps an input code to a glyph, using the CMap's substitution when a CID is absent. / CID가 없으면 CMap의 대체를 적용해 입력 코드를 글리프에 연결한다.
      * @param code extracted raw code and byte length / 읽은 원시 코드와 바이트 길이
+     * @param unicode text for a missing outline if available / 내장 외곽선이 없으면 사용할 수 있는 텍스트
      * @return glyph outline and writing metrics / 글리프 외곽선과 쓰기 메트릭
      * @throws IOException on malformed outline data / 외곽선 자료가 잘못되었을 때
      */
-    PdfFont.Glyph glyph(PdfCMap.Code code) throws IOException {
+    PdfFont.Glyph glyph(PdfCMap.Code code, String unicode) throws IOException {
         int cid = encoding.cid(code);
-        if (trueType == null && cff == null) {
-            return metrics.glyph(substitute, cid < 0 ? encoding.notdef(code) : cid, encoding.vertical);
+        if (substitute != null) {
+            String text = unicode == null || unicode.length() == 0 ? "\uFFFD" : unicode;
+            Shape outline = replacements.get(text);
+            if (outline == null) {
+                outline = PdfFont.logicalGlyph(substitute, text).outline;
+                if (replacements.size() == MAX_GLYPHS) {
+                    replacements.remove(replacements.keySet().iterator().next());
+                }
+                replacements.put(text, outline);
+            }
+            return metrics.glyph(outline, cid < 0 ? encoding.notdef(code) : cid, encoding.vertical);
         }
         int id = glyphId(cid);
         // 실제 글리프가 없는 CID는 CMap의 notdef CID를 거쳐 기본 0으로 내려간다.
