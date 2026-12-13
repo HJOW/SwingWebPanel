@@ -110,7 +110,7 @@ public final class PdfCffProgramTest {
         return output.toByteArray();
     }
 
-    /** Encodes an INDEX whose test data and offsets fit a single byte. / 시험 자료와 오프셋이 한 바이트인 INDEX를 부호화한다.
+    /** Encodes INDEX offsets in the smallest width required by the fixtures. / 시험 자료에 필요한 최소 너비로 INDEX 오프셋을 부호화한다.
      * @param data ordered object contents / 순서대로인 객체 내용
      * @return CFF1 INDEX fixture / CFF1 INDEX 시험 자료
      * @throws IOException on output failure / 출력 실패 시
@@ -120,13 +120,19 @@ public final class PdfCffProgramTest {
         DataOutputStream output = new DataOutputStream(target);
         output.writeShort(data.length);
         if (data.length != 0) {
-            output.writeByte(1);
-            output.writeByte(1);
+            int total = 1;
+            // 시험 데이터 길이를 합쳐 필요한 위치 바이트 수를 정한다.
+            for (byte[] member : data) {
+                total += member.length;
+            }
+            boolean words = total > 255;
+            output.writeByte(words ? 2 : 1);
             int cursor = 1;
+            offset(output, words, cursor);
             // 각 테스트 항목 다음의 상대 바이트 위치를 기록한다.
             for (byte[] member : data) {
                 cursor += member.length;
-                output.writeByte(cursor);
+                offset(output, words, cursor);
             }
             // 완료한 위치 배열 뒤에 객체 본문을 순서대로 기록한다.
             for (byte[] member : data) {
@@ -134,6 +140,20 @@ public final class PdfCffProgramTest {
             }
         }
         return target.toByteArray();
+    }
+
+    /** Writes one CFF INDEX fixture offset. / CFF INDEX 시험 자료 오프셋 하나를 기록한다.
+     * @param output fixture byte stream / 시험 자료 바이트 스트림
+     * @param words whether the offsets occupy two bytes / 오프셋이 두 바이트인지 여부
+     * @param value relative byte position / 상대 바이트 위치
+     * @throws IOException on output failure / 출력 실패 시
+     */
+    private static void offset(DataOutputStream output, boolean words, int value) throws IOException {
+        if (words) {
+            output.writeShort(value);
+        } else {
+            output.writeByte(value);
+        }
     }
 
     /** Encodes top dictionary pointers in fixed-length integer forms. / 상위 사전 포인터를 고정 길이 정수 형식으로 부호화한다.
@@ -191,7 +211,7 @@ public final class PdfCffProgramTest {
      * @return encoded Private DICT / 부호화한 Private DICT
      * @throws IOException on output failure / 출력 실패 시
      */
-    private static byte[] privateDict() throws IOException {
+    static byte[] privateDict() throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         DataOutputStream output = new DataOutputStream(buffer);
         integer(output, 600);
@@ -208,7 +228,7 @@ public final class PdfCffProgramTest {
      * @param value integer operand / 정수 피연산자
      * @throws IOException on output failure / 출력 실패 시
      */
-    private static void integer(DataOutputStream output, int value) throws IOException {
+    static void integer(DataOutputStream output, int value) throws IOException {
         output.writeByte(29);
         output.writeInt(value);
     }

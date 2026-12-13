@@ -59,6 +59,8 @@ CFF1은 Adobe 기술 자료 5176 v1.0(2003-12-04)의 헤더, INDEX·DICT와 CID 
 
 CFF1 Appendix A의 표준 SID 391개와 Appendix B·C의 Standard/ExpertEncoding, ISOAdobe/Expert/ExpertSubset을 사용한다. 사용자 charset은 0·1·2 형식을 읽고 인코딩은 0·1 형식 및 보충 SID를 읽는다. CID charset은 CID를 역색인하고 CID 글꼴의 바이트 인코딩은 문서 CMap에서 받는다. Nimbus Roman의 A는 OpenType cmap과 CFF 이름 조회가 GID 34로 일치했다. 2026-12-13 Java 25 webfetch로 조회한 Source Han Sans KR Regular 2.005R(4,632,304바이트, SHA-256 D8299926A5284F7461B46FA0617CC05D4F1FCE8F034FFFF78084225CE8B38071)은 24,973개 GID를 모두 CID로 역조회했고 cmap의 U+AC00은 GID 10,325 및 CID 47,619였다. 글꼴은 배포하지 않는다. [Adobe CFF 5176 §12·§13 및 부록 A–C](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5176.CFF.pdf#page=18) · [Source Han Sans KR Regular 2.005R](https://github.com/adobe-fonts/source-han-sans/blob/2.005R/SubsetOTF/KR/SourceHanSansKR-Regular.otf)
 
+Type2는 명시 폭을 nominalWidthX에 더하고 폭 생략 시 defaultWidthX를 쓴다. 상대 직선·베지어와 교대 축 곡선, 끝점의 선택 증분을 해석하며 마스크 길이는 가로·세로 힌트 수에서 계산한다. 장치 격자 힌팅은 생략한다. 지역·전역 서브루틴은 피연산자 스택을 공유하고 인덱스 바이어스, 깊이 10, 글리프 32,768단계와 쪽 공유 작업 한도를 적용한다. Nimbus Roman 855개와 Source Han Sans KR 24,973개를 실행했으며 1.1 설계 단위보다 큰 hmtx 전진 폭 차이는 검출되지 않았다. [Adobe Type 2 5177 §3·§4·§6](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5177.Type2.pdf#page=11)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.
