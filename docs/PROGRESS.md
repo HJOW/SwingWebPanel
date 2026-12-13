@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-a3a PDF Type1 FontFile 구간과 프로그램 자료 (2026-12-13) ===
+현재 작업 번호: P61-06-a3a 완료.
+완료한 내용: FontFile의 Length1·Length2·Length3, 이진·16진 eexec와 lenIV를 읽고 FontMatrix, Encoding, CharStrings·Subrs를 구성한다.
+변경 파일: PdfType1Program, PdfType1ProgramTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 347건 통과, sourcecheck 223개 파일 위반 0건. 독립 암호화한 이진·16진 구간, 암호화·평문 charstring, Flate 글꼴 스트림과 잘린 구간·글리프를 확인했다.
+미해결 사항: 디코딩한 charstring 연산의 기하와 내장 글꼴 렌더링 연결이 남았다.
+다음 작업 번호: P61-06-a3b.
+
 === P61-06-a2 PDF 단순 글꼴 텍스트 위치와 표시 (2026-12-13) ===
 현재 작업 번호: P61-06-a2 완료.
 완료한 내용: Tf·ExtGState 글꼴, BT/ET, 글자·단어 간격, 가로 비율, 행간·상승, Tm·Td·TD·T*와 네 가지 표시 명령을 연결했다. AFM 및 명시 폭으로 글리프를 배치하고 기존 채우기·혼합·패턴 경로를 쓴다.
@@ -7251,6 +7259,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-a3a
+
+Type1 FontFile에서 이진·16진 eexec, lenIV 및 CharStrings·Subrs 구간을 독립 시험 자료로 검증했다. JRE 6u45 PDF 회귀 347건을 통과했다. 다음은 P61-06-a3b 내장 글리프 외곽선이다.
 
 ### 2026-12-13 P61-06-a2
 

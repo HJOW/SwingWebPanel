@@ -39,6 +39,8 @@ P61-06-a1에서 2026-12-13 Java 25의 `tools/webfetch`로 내려받은 PDFBox 3.
 
 P61-06-a2는 단순 글꼴의 폭·텍스트 행렬과 행 시작 행렬을 연결했다. 글리프 표시, 수치 조정, 문자·단어 간격, 가로 배율과 상승을 검증했다. 논리 글꼴의 외곽선에 따른 처음 잉크 위치 차이를 제거하기 위해 288 DPI에서 같은 Courier 글리프 두 개의 왼쪽 잉크 기준 간격을 측정했다. Poppler 26.11.0 대비 다섯 행의 오차는 0~1화소였다. 텍스트 객체의 짝, 원본 글리프 수 한도와 출력하지 않는 글리프의 전진도 확인했다. [ISO 32000-1 §9.3–§9.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=267)
 
+Type1 FontFile 구간은 ISO 32000-1 표 126과 Adobe Type 1 Font Format v1.1(1993) 6·7·10장을 따른다. 2026-12-13 `tools/webfetch`의 Java 25 실행에서 Adobe 원문(1,812,144바이트, SHA-256 `1CA29A1F6D49AE129463C03AA6A51BC247EF94B36C7EE9A3C04D8694C67DAE32`)을 확인했다. 이진·16진 eexec와 암호화한 charstring 및 lenIV −1 자료를 시험하고 선언 길이 또는 본문이 잘린 스트림은 거부한다. [ISO 32000-1 §9.9](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=310) · [Adobe Type 1 Font Format](https://adobe-type-tools.github.io/font-tech-notes/pdfs/T1_SPEC.pdf)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.
