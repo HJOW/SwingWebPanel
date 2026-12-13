@@ -89,6 +89,18 @@ final class PdfJpxCursor {
         return part;
     }
 
+    /** Copies part of this range without allocating another source buffer. / 원본 버퍼를 새로 만들지 않고 이 구간의 일부를 복사한다.
+     * @param destination target buffer / 대상 버퍼
+     * @param offset first target byte / 대상의 첫 바이트 위치
+     * @param length byte count to copy / 복사할 바이트 수
+     * @throws PdfException if the source range is truncated / 원본 구간이 잘렸을 때
+     */
+    void transferTo(byte[] destination, int offset, int length) throws PdfException {
+        require(length);
+        System.arraycopy(data, position, destination, offset, length);
+        position += length;
+    }
+
     /** Duplicates this cursor over its remaining bytes. / 아직 읽지 않은 바이트에 대해 이 커서를 복제한다.
      * @return independently movable cursor / 독립적으로 이동할 커서
      */
