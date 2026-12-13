@@ -55,6 +55,13 @@ final class PdfPageRenderer {
         return catalog.pages().size();
     }
 
+    /** Returns the shared catalog for viewport geometry and document navigation. / 뷰포트 영역과 문서 이동에 사용하는 공용 카탈로그를 반환한다.
+     * @return resolved catalog / 해석한 카탈로그
+     */
+    PdfCatalog catalog() {
+        return catalog;
+    }
+
     /** Extracts a page's text in content order without creating an output raster. / 출력 래스터를 만들지 않고 콘텐츠 순서로 쪽 텍스트를 추출한다.
      * @param pageIndex zero-based page index / 0부터 시작하는 쪽 번호
      * @return extracted page text / 추출한 쪽 텍스트
