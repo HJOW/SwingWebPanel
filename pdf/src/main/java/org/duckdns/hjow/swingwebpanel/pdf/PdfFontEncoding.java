@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.Map;
 
 /** Resolves single-byte PDF font codes into PostScript glyph names. / PDF 단일 바이트 글꼴 코드를 PostScript 글리프 이름으로 해석한다. */
@@ -33,6 +34,8 @@ final class PdfFontEncoding {
     private static final String DOC_MIDDLE =
             "bullet dagger daggerdbl ellipsis emdash endash florin fraction guilsinglleft guilsinglright minus perthousand quotedblbase quotedblleft quotedblright quoteleft "
             + "quoteright quotesinglbase trademark fi fl Lslash OE Scaron Ydieresis Zcaron dotlessi lslash oe scaron zcaron -";
+    /** Inverted Macintosh system encoding used by a TrueType cmap. / TrueType cmap이 사용하는 Macintosh 시스템 인코딩의 역방향 표. */
+    private static Map<String, Integer> macintosh;
 
     /** Glyph names indexed by unsigned character code, with null for undefined codes. / 부호 없는 문자 코드로 찾는 글리프 이름, 정의하지 않은 코드에는 null. */
     private final String[] names;
@@ -133,6 +136,34 @@ final class PdfFontEncoding {
         for (String name : block.split(" ")) {
             names[offset++] = UNDEFINED.equals(name) ? null : name;
         }
+    }
+
+    /** Finds a glyph in the Mac OS Roman encoding used by TrueType format 1/0. / TrueType 1/0에서 쓰는 Mac OS Roman 인코딩으로 글리프를 찾는다.
+     * @param name PostScript glyph name / PostScript 글리프 이름
+     * @return Macintosh system code or -1 / Macintosh 시스템 코드 또는 -1
+     * @throws IOException when the standard font table is unavailable / 표준 글꼴 표를 사용할 수 없을 때
+     */
+    static synchronized int macintoshCode(String name) throws IOException {
+        if (macintosh == null) {
+            String[] names = base(new PdfObject(PdfObject.Type.NAME, "MacRomanEncoding"), null, 0);
+            int[] codes = { 173, 176, 178, 179, 182, 183, 184, 185, 186, 189, 195, 197, 198, 215, 219, 240 };
+            String[] substitutions = ("notequal infinity lessequal greaterequal partialdiff summation product pi integral Omega radical"
+                    + " approxequal Delta lozenge Euro apple").split(" ");
+            // ISO 32000-1 표 115의 Macintosh 시스템 부호 차이를 반영한다.
+            for (int i = 0; i < codes.length; i++) {
+                names[codes[i]] = substitutions[i];
+            }
+            Map<String, Integer> reverse = new HashMap<String, Integer>();
+            // 중복 글리프에는 낮은 쪽의 원래 부호를 사용한다.
+            for (int code = names.length - 1; code >= 0; code--) {
+                if (names[code] != null) {
+                    reverse.put(names[code], Integer.valueOf(code));
+                }
+            }
+            macintosh = reverse;
+        }
+        Integer code = macintosh.get(name);
+        return code == null ? -1 : code.intValue();
     }
 
     /** Gets the PostScript glyph name at one character code. / 문자 코드 하나의 PostScript 글리프 이름을 얻는다.

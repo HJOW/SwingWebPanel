@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-a4a PDF TrueType 표와 문자 매핑 (2026-12-13) ===
+현재 작업 번호: P61-06-a4a 완료.
+완료한 내용: sfnt 표의 경계, head·maxp·loca·hmtx를 확인한다. Unicode·Macintosh·Windows Symbol cmap과 짧은·긴 glyf 위치를 해석한다.
+변경 파일: PdfSfnt, PdfTrueTypeFont, PdfTrueTypeCmap, PdfFontEncoding, PdfTrueTypeFontTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 352건 통과, sourcecheck 229개 파일 위반 0건. Unicode BMP와 보충 영역, Mac 및 Symbol과 잘못된 디렉터리를 검증했다. JRE 6u45의 Lucida 8종에서 A의 glyph ID·전진 폭·glyf 구간을 읽었다.
+미해결 사항: glyf 외곽선과 FontFile2 렌더링, post 이름 매핑을 연결해야 한다.
+다음 작업 번호: P61-06-a4b.
+
 === P61-06-a3b PDF Type1 내장 외곽선 (2026-12-13) ===
 현재 작업 번호: P61-06-a3b 및 P61-06-a3 완료.
 완료한 내용: Type1 charstring의 폭·상대 직선과 곡선·서브루틴·seac·Flex를 처리하고 내장 FontMatrix와 PDF Widths를 연결했다. 확장 명령 및 전체 글꼴 자료에 쪽 작업 한도를 적용한다.
@@ -7267,6 +7275,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-a4a
+
+TrueType 표 디렉터리와 loca·hmtx 및 Unicode·Mac·Symbol cmap을 검증했다. JRE 6u45 PDF 회귀 352건을 통과했다. 다음은 P61-06-a4b TrueType 단순·복합 외곽선이다.
 
 ### 2026-12-13 P61-06-a3b
 
