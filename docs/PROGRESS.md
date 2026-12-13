@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-04 사용자 결정 반영 (2026-12-14) ===
+현재 작업 번호: P63-04와 P63-13-d 완료. P63-02, P63-03, P63-05~P63-14(P63-13-d 제외) 미완료.
+완료한 내용: 사용자 결정을 계획과 기능 표에 기록했다. User-Agent는 항상 swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)로 시작하고 setUserAgent 값은 그 뒤에 공백 하나를 두고 붙는다(기본 빈 문자열, P63-13-a). data:·javascript: 스킴을 지원 대상에 추가했다(P63-13-b·c). 장치·외부 서비스 API는 Java 한계로 제외했다(EXC-17). 음성 합성·인식, Intl, 캔버스 히트 영역, OffscreenCanvas 2D instanceof 호환, Web SQL, FileSystem API를 작업으로 추가했다(P63-13-e~k).
+변경 파일: AGENTS.md, docs/FEATURE_MATRIX.md, docs/progress/html5test.md, docs/PROGRESS.md.
+검증 결과: 문서 작업이며 제품 코드는 변경하지 않았다. JRE 6u45와 7u80은 이 PC(Windows 11)에서 os.name·os.version을 Windows 8·6.2, Windows 8.1·6.3으로 보고했고 JRE 8u202 이상은 Windows 10·10.0으로 보고했다(P63-13-a 설계 근거).
+미해결 사항: 상단 "목표 - 지원 기능"의 User-Agent 기본값과 지원 스킴 문구는 수정하지 않는 단락이므로 변경된 정책은 계획·계약·기능 표의 기록이 우선한다. 계약(API_CONTRACT 5.1, P01-12)은 P63-13-a·b·c 구현 때 갱신한다.
+다음 작업 번호: P63-02.
+
 === P63-01 HTML5test 대조와 후속 작업 등록 (2026-12-14) ===
 현재 작업 번호: P63-01 완료. P63-02~P63-14 미완료. P55-05-b2는 사용자 요청으로 계속 보류.
 완료한 내용: 실제 SwingWebPanel과 데스크톱 앱으로 https://html5test.co/ 를 열어 사이트가 표시한 결과를 기록하는 tools/html5test를 만들었다. 실패 126행을 확인 식으로 대조해 판정하고 후속 작업을 AGENTS.md P63으로 등록했다. 사용자 결정(JPEG XL·HEIC·JPEG XR 구현 대상, 모듈 사용 가능 시 데스크톱 비디오 재생 기본 켜짐)을 계획과 기능 표에 반영했다.
@@ -8014,6 +8022,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-14 · P63-04 사용자 결정 반영
+
+User-Agent 정책, data:·javascript: 스킴 지원, 장치·외부 서비스 API 제외(EXC-17), 기존 예외 재판정 결과를 계획(P63-13)과 기능 표에 기록했다.
 
 ### 2026-12-14 · P63-01 HTML5test 대조와 후속 작업 등록
 
