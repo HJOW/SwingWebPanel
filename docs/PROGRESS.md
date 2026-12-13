@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-05-f3d2a PDF 보정 및 ICC 혼합 프로세스 공간 (2026-12-13) ===
+현재 작업 번호: P61-05-f3d2a 완료.
+완료한 내용: CalGray·CalRGB의 역행렬과 감마, 양방향 ICC 프로세스 변환, 장치 기본 대체, 같은 프로세스 공간의 원래 단색 성분 보존을 연결한다. Lab·특이 행렬·일방향 ICC를 그룹 공간으로 지정하면 거부한다.
+변경 파일: ColorProfile, PdfCalibratedColor, PdfColorSpace, PdfDeviceColor, PdfGraphics, PdfIccColor, PdfPageRenderer, PdfTransparencyGroup, PdfTransparencyGroupTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 328건과 브라우저 색 시험 12건 통과, sourcecheck 3,205개 파일 위반 0건. 보정 및 역변환 뒤 Multiply를 독립 수식과 Little CMS 2.19의 ICC 화소로 대조했다. JRE 공개 API가 Windows RSWOP의 4채널 LUT를 양방향으로 여는 것도 확인했다.
+미해결 사항: 이미지·음영의 프로세스 샘플 보존이 남았다. 서로 다른 보정·ICC 공간의 변환은 현재 sRGB를 경유해 화면 색역 밖의 중간 성분이 제한될 수 있다.
+다음 작업 번호: P61-05-f3d2b.
+
 === P61-05-f3d1 PDF 그룹의 장치 혼합 색 공간 (2026-12-13) ===
 현재 작업 번호: P61-05-f3d1 완료.
 완료한 내용: 쪽과 고립 폼이 명시한 DeviceGray·DeviceRGB·DeviceCMYK 공간을 해석한다. 비고립 폼은 상위의 공간과 초기 프로세스 성분을 받는다. 단색 경로의 원래 성분을 저장하고 상위 공간 또는 표시 공간으로 넘어갈 때 변환한다.
@@ -7163,6 +7171,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-05-f3d2a
+
+보정 및 양방향 ICC 프로세스 그룹, 장치 기본 대체, 부적격 혼합 공간 진단을 검증했다. JRE 6u45 PDF 회귀 328건과 브라우저 색 시험 12건을 통과했다. 다음은 P61-05-f3d2b 이미지·음영의 원래 성분이다.
 
 ### 2026-12-13 P61-05-f3d1
 

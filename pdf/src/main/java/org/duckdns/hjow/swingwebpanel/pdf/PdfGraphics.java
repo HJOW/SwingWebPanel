@@ -197,10 +197,11 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param content page content dispatcher / 쪽 콘텐츠 해석기
      * @param resources resolved page resources, if any / 해석한 쪽 리소스
      * @param optional optional content configuration for the page / 쪽의 선택적 콘텐츠 설정
+     * @param colors resolved page colour resources / 해석한 쪽 색 리소스
      * @throws IOException if colour resources are invalid / 색 리소스가 잘못되었을 때
      */
     PdfGraphics(PdfFile file, Graphics2D canvas, BufferedImage surface, PdfTransparencyGroup.Layer layer, PdfContent content,
-            PdfObject resources, PdfOptionalContent optional) throws IOException {
+            PdfObject resources, PdfOptionalContent optional, PdfColorSpace.Resolver colors) throws IOException {
         this.file = file;
         this.canvas = canvas;
         this.surface = surface;
@@ -209,14 +210,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         this.optional = optional;
         this.pageResources = resources;
         this.resources = resources;
-        colors = new PdfColorSpace.Resolver(file, resources);
+        this.colors = colors;
         opacity = 1;
         stencil = false;
         state = new PdfGraphicsState();
         PdfColorSpace initialSpace = colors.device(PdfDeviceColor.GRAY);
         Color initial = initialSpace.initial();
-        setColor(false, initialSpace, initial, new double[] { 0 });
-        setColor(true, initialSpace, initial, new double[] { 0 });
+        setColor(false, initialSpace, initial, initialSpace.initialComponents());
+        setColor(true, initialSpace, initial, initialSpace.initialComponents());
         captureInitialState();
     }
 
@@ -741,7 +742,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      */
     private void drawGroupForm(PdfFile.Indirect form, PdfGraphics prepared, PdfTransparencyGroup group, long offset)
             throws IOException {
-        PdfDeviceColor space = group.space(prepared.colors, false, offset);
+        PdfColorSpace space = group.space(prepared.colors, false, offset);
         if (!shouldPaint(state.fillAlpha)) {
             return;
         }
@@ -1255,9 +1256,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         Mark mark = stroke ? mark(state.stroke, state.strokeAlpha, geometry, offset) : mark(state.fill, state.fillAlpha, geometry, offset);
         PdfColorSpace space = stroke ? state.strokeSpace : state.fillSpace;
         double[] components = stroke ? state.strokeComponents : state.fillComponents;
-        // 장치 색을 직접 쓰는 표시에서는 저장한 K나 회색 값을 그대로 넘긴다.
-        if (mark != null && mark.captured != null && components != null && space instanceof PdfDeviceColor && !stencil) {
-            mark.captured.solidSpace = (PdfDeviceColor) space;
+        // 프로세스 색을 직접 쓰는 표시에서는 원래 공간의 성분을 그대로 넘긴다.
+        if (mark != null && mark.captured != null && components != null && !stencil) {
+            mark.captured.solidSpace = space.blendingSpace();
             mark.captured.solidComponents = components;
         }
         return mark;
@@ -1441,11 +1442,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     private void applyColorSpace(boolean stroke, List<PdfObject> operands, long offset) throws IOException {
         String name = onlyName(operands, offset);
         PdfColorSpace space = colors.named(name);
-        double[] components = new double[space.components];
-        if (space == PdfDeviceColor.CMYK) {
-            components[3] = 1;
-        }
-        setColor(stroke, space, space.initial(), components);
+        setColor(stroke, space, space.initial(), space.initialComponents());
     }
 
     /** Selects numeric colour components or a Pattern resource. / 숫자 색 성분 또는 Pattern 리소스를 선택한다.

@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Color;
+import java.awt.color.ColorSpace;
+import java.awt.color.ICC_Profile;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -67,6 +69,91 @@ public final class PdfTransparencyGroupTest {
         near(image, 26, 5, new Color(38, 38, 38), "Gray multiplies converted red by the gray backdrop");
         near(image, 33, 5, new Color(134, 134, 134), "CMYK-to-Gray keeps cyan and black until the conversion");
         near(image, 37, 13, Color.WHITE, "unpainted parts remain transparent until page output");
+    }
+
+    /** Checks both directions of calibrated and embedded process colour conversion. / 보정 및 내장 프로세스 색 변환의 양방향을 확인한다.
+     * @throws IOException on unexpected PDF render errors / 예상 밖 PDF 렌더링 오류 시
+     */
+    public void testCalibratedAndIccGroupSpaces() throws IOException {
+        BufferedImage image = PdfMeshTest.render(calibratedDocument("/DeviceGray",
+                ICC_Profile.getInstance(ColorSpace.CS_LINEAR_RGB).getData()), 1);
+        near(image, 3, 6, new Color(137, 137, 137), "default Gray is linear while multiplying 0.5 by 0.5");
+        near(image, 9, 6, new Color(92, 92, 92), "sRGB is converted back to linear CalGray for multiplication");
+        near(image, 16, 6, new Color(137, 71, 209), "CalRGB channels use independent linear blending");
+        near(image, 26, 6, new Color(131, 78, 210), "embedded linear RGB ICC retains process components");
+        near(image, 33, 6, new Color(90, 68, 116), "embedded ICC backward transfer before Multiply");
+    }
+
+    /** Checks that Lab, singular CalRGB and unidirectional ICC cannot define a group. / Lab·특이 CalRGB·일방향 ICC로 그룹을 정의할 수 없음을 확인한다.
+     * @throws IOException on unexpected fixture or rendering errors / 예상 밖 시험 자료 또는 렌더링 오류 시
+     */
+    public void testInvalidBlendingSpacesAreRejected() throws IOException {
+        String lab = "[/Lab << /WhitePoint [.95047 1 1.08883] >>]";
+        String singular = "[/CalRGB << /WhitePoint [.95047 1 1.08883] /Matrix [1 0 0 1 0 0 0 0 0] >>]";
+        byte[] profile = ICC_Profile.getInstance(ColorSpace.CS_LINEAR_RGB).getData();
+        assertInvalidGroupSpace(calibratedDocument(lab, profile));
+        assertInvalidGroupSpace(calibratedDocument(singular, profile));
+        // 파랑 원색 태그를 역변환 태그 하나로 대체하면 행렬도 양방향 LUT도 완전하지 않다.
+        byte[] oneWay = profile.clone();
+        int tagCount = (int) PdfBits.unsigned(oneWay, 128 * 8, 32);
+        boolean changed = false;
+        for (int i = 132; i < 132 + 12 * tagCount; i += 12) {
+            if (oneWay[i] == 'b' && oneWay[i + 1] == 'X' && oneWay[i + 2] == 'Y' && oneWay[i + 3] == 'Z') {
+                oneWay[i] = 'A';
+                oneWay[i + 1] = '2';
+                oneWay[i + 2] = 'B';
+                oneWay[i + 3] = '0';
+                changed = true;
+                break;
+            }
+        }
+        Check.isTrue(changed, "linear RGB profile contains a blue colorant tag");
+        assertInvalidGroupSpace(calibratedDocument("/DeviceGray", oneWay));
+    }
+
+    /** Checks that the fixture specifically fails blending colour validation. / 시험 자료가 혼합 색 검증으로 실패하는지 확인한다.
+     * @param document fixture bytes / 시험 자료 바이트
+     * @throws IOException on an unexpected rendering failure / 예상과 다른 렌더링 오류 시
+     */
+    private static void assertInvalidGroupSpace(byte[] document) throws IOException {
+        try {
+            PdfMeshTest.render(document, 1);
+            Check.isTrue(false, "invalid blending space was accepted");
+        } catch (PdfException expected) {
+            Check.isTrue(expected.getMessage().contains("group blending colour space"), "blending colour diagnostic");
+        }
+    }
+
+    /** Builds groups that composite in calibrated Gray, calibrated RGB, and an embedded ICC space. / 보정 Gray·보정 RGB·내장 ICC로 합성하는 그룹을 만든다.
+     * @param gray declared Gray form space or deliberately invalid specification / 선언한 Gray 폼 공간 또는 의도한 잘못된 지정
+     * @param profile source ICC stream for the right-hand form / 오른쪽 폼의 원본 ICC 스트림
+     * @return complete PDF fixture / 완성한 PDF 시험 자료
+     * @throws IOException on fixture errors / 시험 자료 오류 시
+     */
+    private static byte[] calibratedDocument(String gray, byte[] profile) throws IOException {
+        PdfFixture fixture = new PdfFixture();
+        int root = fixture.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = fixture.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 40 14] >>");
+        int page = fixture.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R"
+                + " /Resources << /XObject << /Cal 5 0 R /Icc 6 0 R /GrayForm 9 0 R >> >> >>");
+        int main = fixture.streamObject(4, "", PdfPageContentTest.ascii("/GrayForm Do /Cal Do /Icc Do"));
+        String form = "/Type /XObject /Subtype /Form";
+        String calRgb = "[/CalRGB << /WhitePoint [.95047 1 1.08883]"
+                + " /Matrix [.4124564 .2126729 .0193339 .3575761 .7151522 .119192 .1804375 .072175 .9503041] >>]";
+        int cal = fixture.streamObject(5, form + " /BBox [13 0 21 12] /Group << /S /Transparency /I true /CS /CalRGBSpace >>"
+                + " /Resources << /ColorSpace << /CalRGBSpace " + calRgb + " >> /ExtGState << /Multiply 7 0 R >> >>",
+                PdfPageContentTest.ascii("/CalRGBSpace cs .5 .25 .8 sc 13 0 8 12 re f /Multiply gs 13 0 8 12 re f"));
+        int icc = fixture.streamObject(6, form + " /BBox [22 0 37 12] /Group << /S /Transparency /I true /CS /ICCSpace >>"
+                + " /Resources << /ColorSpace << /ICCSpace [/ICCBased 8 0 R] >> /ExtGState << /Multiply 7 0 R >> >>",
+                PdfPageContentTest.ascii("/ICCSpace cs .5 .25 .8 sc 22 0 15 12 re f"
+                        + " /Multiply gs 22 0 8 12 re f .5 .5 .5 rg 30 0 7 12 re f"));
+        int multiply = fixture.object(7, 0, "<< /Type /ExtGState /BM /Multiply >>");
+        int iccStream = fixture.streamObject(8, "/N 3", profile);
+        int grayForm = fixture.streamObject(9, form + " /BBox [0 0 12 12] /Group << /S /Transparency /I true /CS /GraySpace >>"
+                + " /Resources << /ColorSpace << /GraySpace " + gray + " /DefaultGray [/CalGray << /WhitePoint [.95047 1 1.08883] >>] >>"
+                + " /ExtGState << /Multiply 7 0 R >> >>",
+                PdfPageContentTest.ascii(".5 g 0 0 12 12 re f q /Multiply gs .5 g 0 0 6 12 re f .5 .5 .5 rg 6 0 6 12 re f Q"));
+        return PdfPageContentTest.complete(fixture, root, pages, page, main, cal, icc, multiply, iccStream, grayForm);
     }
 
     /** Builds a CMYK page with a non-isolated child and an explicit Gray group. / 비고립 자식과 명시 Gray 그룹이 있는 CMYK 쪽을 만든다.

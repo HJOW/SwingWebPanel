@@ -71,14 +71,14 @@ final class PdfTransparencyGroup {
         return value.booleanValue();
     }
 
-    /** Resolves an explicitly named device group space. / 명시한 장치 그룹 공간을 해석한다.
+    /** Resolves an explicitly named bidirectional group space. / 명시한 양방향 그룹 공간을 해석한다.
      * @param resolver current colour resources / 현재 색 리소스
      * @param page whether this group is the page group / 쪽 그룹인지 여부
      * @param offset drawing source position / 그리기 원본 위치
      * @return explicit space or null for inheritance / 명시한 공간, 상속할 경우 null
      * @throws IOException on invalid or unavailable process conversion / 잘못되었거나 사용할 수 없는 프로세스 변환 시
      */
-    PdfDeviceColor space(PdfColorSpace.Resolver resolver, boolean page, long offset) throws IOException {
+    PdfColorSpace space(PdfColorSpace.Resolver resolver, boolean page, long offset) throws IOException {
         if (PdfCatalog.missing(colorSpace)) {
             return null;
         }
@@ -86,11 +86,17 @@ final class PdfTransparencyGroup {
         if (!page && !isolated) {
             throw PdfLexer.error("A non-isolated PDF form declares a blending colour space", offset);
         }
-        PdfColorSpace space = resolver.read(colorSpace);
-        if (!(space instanceof PdfDeviceColor)) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF group blending colour space");
+        PdfColorSpace space = resolver.read(colorSpace).blendingSpace();
+        if (space == null) {
+            throw PdfLexer.error("Invalid or non-invertible PDF group blending colour space", offset);
         }
-        return (PdfDeviceColor) space;
+        // 혼합 공간은 모든 프로세스 채널에 독립된 단위 구간을 사용한다.
+        for (int i = 0; i < space.ranges.length; i += 2) {
+            if (space.ranges[i] != 0 || space.ranges[i + 1] != 1) {
+                throw PdfLexer.error("PDF blending colour space requires unit component intervals", offset);
+            }
+        }
+        return space;
     }
 
     /** Opens a layer clipped to its geometry and parent canvas. / 영역과 상위 캔버스에 맞춰 자른 계층을 연다.
@@ -107,7 +113,7 @@ final class PdfTransparencyGroup {
      * @throws IOException on excessive layer work, memory or cancellation / 계층 작업·메모리 한도 초과 또는 작업 중단 시
      */
     static Layer open(Graphics2D parent, Shape clip, BufferedImage surface, Layer parentLayer, boolean isolated, boolean knockout,
-            PdfDeviceColor requestedSpace, PdfContent content, long offset) throws IOException {
+            PdfColorSpace requestedSpace, PdfContent content, long offset) throws IOException {
         AffineTransform transform = parent.getTransform();
         Rectangle bounds = transform.createTransformedShape(clip).getBounds();
         Shape parentClip = parent.getClip();
@@ -124,7 +130,7 @@ final class PdfTransparencyGroup {
         boolean fromInitial = parentLayer != null && parentLayer.knockout;
         boolean copyBackdrop = !isolated && (!fromInitial || parentLayer.initial != null);
         boolean trackShape = knockout || parentLayer != null && parentLayer.tracksShape();
-        PdfDeviceColor space = requestedSpace != null ? requestedSpace
+        PdfColorSpace space = requestedSpace != null ? requestedSpace
                 : parentLayer == null ? PdfDeviceColor.RGB : parentLayer.colorSpace;
         boolean process = space != PdfDeviceColor.RGB;
         boolean trackAlpha = copyBackdrop || trackShape || process;
@@ -178,13 +184,13 @@ final class PdfTransparencyGroup {
         /** Whether each new mark knocks out the previous group paint under its shape. / 새 표시가 자신의 모양 아래에 있는 이전 그룹 표시를 지울지 여부. */
         private final boolean knockout;
         /** Working device colour space inherited by nested groups. / 중첩 그룹이 상속하는 작업 장치 색 공간. */
-        private final PdfDeviceColor colorSpace;
+        private final PdfColorSpace colorSpace;
         /** Packed process channels for spaces other than DeviceRGB. / DeviceRGB 외 공간의 묶은 프로세스 채널. */
         private final int[] components;
         /** Packed process channels of the original backdrop. / 원래 배경의 묶은 프로세스 채널. */
         private final int[] initialComponents;
         /** Source space of a solid mark, when available. / 사용할 수 있는 경우 단색 표시의 원본 공간. */
-        PdfDeviceColor solidSpace;
+        PdfColorSpace solidSpace;
         /** Unconverted solid mark components, if available. / 사용할 수 있는 경우 변환하기 전 단색 표시 성분. */
         double[] solidComponents;
 
@@ -202,7 +208,7 @@ final class PdfTransparencyGroup {
          * @param initialComponents original process components, when used / 사용하는 경우 원래 프로세스 성분
          */
         Layer(PdfContent content, BufferedImage image, Graphics2D canvas, Rectangle bounds, long bytes, int[] initial,
-                boolean knockout, boolean trackShape, boolean trackAlpha, PdfDeviceColor colorSpace, int[] initialComponents) {
+                boolean knockout, boolean trackShape, boolean trackAlpha, PdfColorSpace colorSpace, int[] initialComponents) {
             this.content = content;
             this.image = image;
             this.canvas = canvas;
@@ -296,18 +302,28 @@ final class PdfTransparencyGroup {
             private final double[] source = new double[colorSpace.components];
             /** Source colour before conversion and bounds adjustment. / 변환과 범위 보정 전 원본 색. */
             private final double[] supplied = new double[4];
+            /** Intermediate sRGB when two different process spaces need a conversion. / 다른 프로세스 공간끼리 변환할 때의 중간 sRGB. */
+            private final double[] rgb = new double[3];
             /** Scratch components of the current or initial backdrop. / 현재 또는 초기 배경의 작업 성분. */
             private final double[] backdrop = new double[colorSpace.components];
             /** Scratch components of the colour blend. / 색 혼합 결과의 작업 성분. */
             private final double[] result = new double[colorSpace.components];
+            /** Indicates whether the last variable source colour has been cached. / 마지막 가변 원본 색을 캐시했는지 여부. */
+            private boolean sourceKnown;
+            /** Last packed source colour, with alpha omitted. / 알파를 제외한 마지막 묶은 원본 색. */
+            private int lastSource;
 
             /** Fixes the compositing mode for the incoming object. / 들어오는 객체의 합성 모드를 지정한다.
              * @param mode incoming blend mode / 들어오는 혼합 모드
              * @param mark incoming object / 들어오는 객체
+             * @throws PdfException on an unavailable process transform / 프로세스 변환을 사용할 수 없을 때
              */
-            BlendPixel(PdfBlendMode mode, Layer mark) {
+            BlendPixel(PdfBlendMode mode, Layer mark) throws PdfException {
                 this.mode = mode;
                 this.mark = mark;
+                if (mark.solidSpace != null) {
+                    convert(mark.solidSpace, mark.solidComponents, colorSpace, source, rgb);
+                }
             }
 
             /** Updates group shape and alpha and computes the new straight-ARGB pixel. / 그룹 모양과 알파를 갱신하고 새 비사전 곱 ARGB 화소를 계산한다.
@@ -318,8 +334,9 @@ final class PdfTransparencyGroup {
              * @param shape effective source shape / 적용 원본 모양
              * @param weight effective source alpha / 적용 원본 알파
              * @return new accumulated pixel value / 새 누적 화소 값
+             * @throws PdfException on an unavailable process transform / 프로세스 변환을 사용할 수 없을 때
              */
-            int compose(int front, int sourceIndex, int back, int index, double shape, double weight) {
+            int compose(int front, int sourceIndex, int back, int index, double shape, double weight) throws PdfException {
                 if (groupShape != null) {
                     groupShape[index] += (float) ((1 - groupShape[index]) * shape);
                 }
@@ -327,22 +344,25 @@ final class PdfTransparencyGroup {
                 double base = (original >>> 24) / 255.0;
                 double own = groupAlpha[index];
                 double current = own + (1 - own) * base;
-                // 단색 표시의 PDF 원본 성분은 RGB를 거치기 전에 사용한다.
-                if (mark.solidSpace != null) {
-                    mark.solidSpace.convert(mark.solidComponents, colorSpace, source);
-                } else {
-                    readComponents(front, mark.components, sourceIndex, mark.colorSpace.components, supplied);
-                    mark.colorSpace.convert(supplied, colorSpace, source);
+                // 단색 외의 표시만 장치 화소마다 색을 읽는다.
+                if (mark.solidSpace == null) {
+                    int key = mark.components == null ? front & 0xFFFFFF : mark.components[sourceIndex];
+                    if (!sourceKnown || key != lastSource) {
+                        readComponents(front, mark.components, sourceIndex, mark.colorSpace.components, supplied);
+                        convert(mark.colorSpace, supplied, colorSpace, source, rgb);
+                        sourceKnown = true;
+                        lastSource = key;
+                    }
                 }
                 if (!knockout) {
                     readComponents(back, components, index, colorSpace.components, backdrop);
-                    double alpha = mode.composite(backdrop, source, current, weight, colorSpace == PdfDeviceColor.CMYK, result);
+                    double alpha = mode.composite(backdrop, source, current, weight, colorSpace.components == 4, result);
                     groupAlpha[index] = (float) (weight + (1 - weight) * own);
                     return writePixel(alpha, result, index);
                 }
                 // 녹아웃은 먼저 원래 배경에 모양 1로 합성하고 실제 모양 비율로 직전 결과를 덮는다.
                 readComponents(original, initialComponents, index, colorSpace.components, backdrop);
-                double alpha = mode.composite(backdrop, source, base, weight / shape, colorSpace == PdfDeviceColor.CMYK, result);
+                double alpha = mode.composite(backdrop, source, base, weight / shape, colorSpace.components == 4, result);
                 double oldWeight = (1 - shape) * current;
                 double newWeight = shape * alpha;
                 double full = oldWeight + newWeight;
@@ -356,6 +376,27 @@ final class PdfTransparencyGroup {
                     result[i] = (oldWeight * backdrop[i] + newWeight * result[i]) / full;
                 }
                 return writePixel(full, result, index);
+            }
+        }
+
+        /** Converts directly within a process family or through the bounded display space. / 프로세스 계열 내에서 직접 변환하거나 경계를 적용한 표시 공간을 거친다.
+         * @param from source process space / 원본 프로세스 공간
+         * @param source source components / 원본 성분
+         * @param to destination process space / 대상 프로세스 공간
+         * @param result result components / 결과 성분
+         * @param rgb scratch triplet / 작업용 세 성분
+         * @throws PdfException if a transform is unavailable / 변환을 사용할 수 없을 때
+         */
+        private static void convert(PdfColorSpace from, double[] source, PdfColorSpace to, double[] result, double[] rgb)
+                throws PdfException {
+            // 같은 보정과 장치 공간의 성분을 RGB를 거치지 않고 보존한다.
+            if (from.sameSpace(to)) {
+                System.arraycopy(source, 0, result, 0, to.components);
+            } else if (from instanceof PdfDeviceColor && to instanceof PdfDeviceColor) {
+                ((PdfDeviceColor) from).convert(source, (PdfDeviceColor) to, result);
+            } else {
+                from.toRgb(source, rgb);
+                to.fromRgb(rgb, result);
             }
         }
 
@@ -474,14 +515,21 @@ final class PdfTransparencyGroup {
             double[] values = new double[colorSpace.components];
             double[] rgb = new double[3];
             content.chargeImage((long) output.length * colorSpace.components, offset);
+            boolean converted = false;
+            int previous = 0;
             // 최상위 색 변환만 실제 RGB 표면에 기록한다.
             for (int y = 0; y < bounds.height; y++) {
                 PdfInput.checkInterrupted();
                 int index = y * bounds.width;
                 // 각 화소의 원래 알파는 그대로 두고 색만 표시 공간으로 바꾼다.
                 for (int x = 0; x < bounds.width; x++, index++) {
-                    readComponents(output[index], components, index, values.length, values);
-                    colorSpace.convert(values, PdfDeviceColor.RGB, rgb);
+                    int sample = components[index];
+                    if (!converted || sample != previous) {
+                        readComponents(output[index], components, index, values.length, values);
+                        colorSpace.toRgb(values, rgb);
+                        converted = true;
+                        previous = sample;
+                    }
                     output[index] = PdfBlendComposite.pack(groupAlpha[index], rgb);
                 }
             }

@@ -25,6 +25,40 @@ final class PdfDeviceColor extends PdfColorSpace {
         return Color.BLACK;
     }
 
+    /** Sets DeviceCMYK's black channel when selecting it. / DeviceCMYK를 선택할 때 검정 채널을 지정한다.
+     * @return starting process components / 처음 프로세스 성분
+     */
+    double[] initialComponents() {
+        double[] values = super.initialComponents();
+        if (this == CMYK) {
+            values[3] = 1;
+        }
+        return values;
+    }
+
+    /** Permits every built-in device space for blending. / 모든 내장 장치 공간에 혼합을 허용한다.
+     * @return this device space / 이 장치 공간
+     */
+    PdfColorSpace blendingSpace() {
+        return this;
+    }
+
+    /** Converts sRGB components into this device process space. / sRGB 성분을 이 장치 프로세스 공간으로 바꾼다.
+     * @param source encoded RGB triplet / 부호화한 RGB 세 성분
+     * @param target separate process components / 별도의 프로세스 성분
+     */
+    void fromRgb(double[] source, double[] target) {
+        RGB.convert(source, this, target);
+    }
+
+    /** Converts this device process space into sRGB components. / 이 장치 프로세스 공간을 sRGB 성분으로 바꾼다.
+     * @param source normalized process components / 정규화한 프로세스 성분
+     * @param target separate RGB triplet / 별도의 RGB 세 성분
+     */
+    void toRgb(double[] source, double[] target) {
+        convert(source, RGB, target);
+    }
+
     /** Recognizes the standard device name and its inline-image alias. / 표준 장치 이름과 인라인 이미지 약어를 알아낸다.
      * @param name decoded PDF name / 해석한 PDF 이름
      * @return corresponding device space, or null for a resource name / 해당 장치 색 공간 또는 리소스 이름이면 null

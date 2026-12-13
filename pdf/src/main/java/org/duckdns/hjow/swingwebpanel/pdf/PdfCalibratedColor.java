@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Color;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
 
@@ -25,6 +26,8 @@ final class PdfCalibratedColor extends PdfColorSpace {
     private final double[] gamma;
     /** CalRGB matrix stored by columns, or null for CalGray and Lab. / 열별 CalRGB 행렬 또는 CalGray·Lab이면 null. */
     private final double[] matrix;
+    /** Inverse CalRGB matrix in row order, or null when unavailable. / 행 순서의 CalRGB 역행렬, 사용할 수 없으면 null. */
+    private final double[][] inverse;
     /** Shared browser transform from this white point's XYZ to sRGB. / 이 백색점의 XYZ에서 sRGB로 변환하는 브라우저 공용 변환. */
     private final ColorProfile.XyzTransform transform;
 
@@ -42,6 +45,7 @@ final class PdfCalibratedColor extends PdfColorSpace {
         this.black = black;
         this.gamma = gamma;
         this.matrix = matrix;
+        inverse = matrix == null ? null : ColorProfile.invertColumns(matrix);
         transform = ColorProfile.fromXyz(white);
         if (transform == null) {
             throw PdfLexer.error("Invalid PDF colour space WhitePoint", 0);
@@ -102,6 +106,54 @@ final class PdfCalibratedColor extends PdfColorSpace {
      */
     boolean canReplaceDevice() {
         return gamma != null;
+    }
+
+    /** Allows CalGray and invertible CalRGB process values in transparency groups. / 투명도 그룹에서 CalGray와 역변환 가능한 CalRGB 프로세스 값을 허용한다.
+     * @return bidirectional calibrated space or null / 양방향 보정 공간 또는 null
+     */
+    PdfColorSpace blendingSpace() {
+        return gamma != null && (components == 1 || inverse != null) ? this : null;
+    }
+
+    /** Compares calibration values for zero-loss copies between two instances. / 두 인스턴스 사이에 무손실로 복사할 수 있는지 보정 값을 비교한다.
+     * @param other second colour space / 두 번째 색 공간
+     * @return whether both have identical calibration / 보정 값이 같은지 여부
+     */
+    boolean sameSpace(PdfColorSpace other) {
+        if (!(other instanceof PdfCalibratedColor)) {
+            return false;
+        }
+        PdfCalibratedColor calibrated = (PdfCalibratedColor) other;
+        return Arrays.equals(white, calibrated.white) && Arrays.equals(black, calibrated.black)
+                && Arrays.equals(gamma, calibrated.gamma) && Arrays.equals(matrix, calibrated.matrix);
+    }
+
+    /** Converts encoded sRGB through adapted XYZ and the inverse PDF calibration. / 적응한 XYZ와 PDF 역보정을 차례대로 적용해 부호화한 sRGB를 변환한다.
+     * @param source encoded RGB triplet / 부호화한 RGB 세 성분
+     * @param target calibrated normalized components / 정규화한 보정 성분
+     * @throws PdfException if the calibration is not invertible / 보정을 역변환할 수 없을 때
+     */
+    void fromRgb(double[] source, double[] target) throws PdfException {
+        double[] xyz = new double[3];
+        if (blendingSpace() == null || !transform.reverse(source, xyz)) {
+            throw PdfLexer.error("Non-invertible PDF blending calibration", 0);
+        }
+        // 검정점 보상을 되돌린 후 감마와 원색 변환을 구한다.
+        for (int axis = 0; axis < xyz.length; axis++) {
+            double shadow = black[axis];
+            if (shadow > 0 && shadow < white[axis]) {
+                xyz[axis] = xyz[axis] * ((white[axis] - shadow) / white[axis]) + shadow;
+            }
+        }
+        if (components == 1) {
+            target[0] = Math.pow(PdfDeviceColor.unit(xyz[1]), 1 / gamma[0]);
+            return;
+        }
+        // 각 원색의 선형 기여도를 복원하고 반대 감마를 적용한다.
+        for (int i = 0; i < components; i++) {
+            double value = inverse[i][0] * xyz[0] + inverse[i][1] * xyz[1] + inverse[i][2] * xyz[2];
+            target[i] = Math.pow(PdfDeviceColor.unit(value), 1 / gamma[i]);
+        }
     }
 
     /** Computes the calibrated XYZ triplet and maps it to the display profile. / 보정한 XYZ 값 세 개를 구해 표시 프로파일에 대응시킨다.

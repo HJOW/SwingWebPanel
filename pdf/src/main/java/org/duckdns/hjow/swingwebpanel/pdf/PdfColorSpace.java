@@ -37,7 +37,14 @@ abstract class PdfColorSpace {
      * @throws PdfException if the conversion is not defined / 변환을 정의할 수 없을 때
      */
     Color initial() throws PdfException {
-        return rgb(new double[components]);
+        return rgb(initialComponents());
+    }
+
+    /** Supplies the component values present when selecting this space. / 이 공간을 선택할 때의 성분 값을 준비한다.
+     * @return new array of starting components / 처음 성분을 담은 새 배열
+     */
+    double[] initialComponents() {
+        return new double[components];
     }
 
     /** Converts components in source order to an sRGB colour. / 원본 순서의 성분을 sRGB 색으로 변환한다.
@@ -46,6 +53,39 @@ abstract class PdfColorSpace {
      * @throws PdfException if the components cannot be converted / 성분을 변환할 수 없을 때
      */
     abstract Color rgb(double[] values) throws PdfException;
+
+    /** Reports the equivalent bidirectional process space when permitted for blending. / 혼합에 허용하는 경우 대응하는 양방향 프로세스 공간을 반환한다.
+     * @return allowed space or null / 허용하는 공간 또는 null
+     */
+    PdfColorSpace blendingSpace() {
+        return null;
+    }
+
+    /** Determines whether two spaces use the same process values. / 두 공간이 같은 프로세스 값을 사용하는지 판단한다.
+     * @param other second resolved space / 두 번째 해석 공간
+     * @return whether source values can be copied without conversion / 원본 값을 변환 없이 복사할 수 있는지 여부
+     */
+    boolean sameSpace(PdfColorSpace other) {
+        return this == other;
+    }
+
+    /** Maps encoded sRGB samples to normalized process components. / 부호화한 sRGB 샘플을 정규화한 프로세스 성분으로 변환한다.
+     * @param source encoded RGB triplet / 부호화한 RGB 세 성분
+     * @param target separate process component array / 별도의 프로세스 성분 배열
+     * @throws PdfException when the reverse conversion is unavailable / 역변환을 사용할 수 없을 때
+     */
+    void fromRgb(double[] source, double[] target) throws PdfException {
+        throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF colour space has no inverse");
+    }
+
+    /** Maps process components into encoded sRGB samples. / 프로세스 성분을 부호화한 sRGB 샘플로 변환한다.
+     * @param source normalized process components / 정규화한 프로세스 성분
+     * @param target separate RGB triplet / 별도의 RGB 세 성분
+     * @throws PdfException when the source cannot be converted / 원본을 변환할 수 없을 때
+     */
+    void toRgb(double[] source, double[] target) throws PdfException {
+        PdfBlendComposite.unpack(rgb(source).getRGB(), target);
+    }
 
     /** Indicates whether the space is eligible for device default substitution. / 장치 기본 색 공간을 대체하는 데 쓸 수 있는지 알려 준다.
      * @return true for eligible spaces / 대체에 쓸 수 있으면 true
@@ -417,11 +457,21 @@ abstract class PdfColorSpace {
          * @throws PdfException if the replacement cannot handle the input / 대체 공간이 입력을 처리하지 못할 때
          */
         Color initial() throws PdfException {
-            double[] values = new double[components];
-            if (device == PdfDeviceColor.CMYK) {
-                values[3] = 1;
-            }
-            return alternate.rgb(values);
+            return alternate.rgb(initialComponents());
+        }
+
+        /** Uses the starting values of the original device family. / 원래 장치 계열의 처음 값을 사용한다.
+         * @return initial device components / 처음 장치 성분
+         */
+        double[] initialComponents() {
+            return device.initialComponents();
+        }
+
+        /** Returns the underlying default replacement when eligible for blending. / 혼합에 적합할 경우 실제 기본 대체 공간을 반환한다.
+         * @return process space or null / 프로세스 공간 또는 null
+         */
+        PdfColorSpace blendingSpace() {
+            return alternate.blendingSpace();
         }
 
         /** Passes the original device values into the replacement conversion. / 기존 장치 성분을 대체 변환에 넘긴다.

@@ -47,12 +47,15 @@ public final class ColorProfile {
     public static final class XyzTransform {
         /** Matrix from source XYZ to linear sRGB. / 원본 XYZ에서 선형 sRGB로의 행렬. */
         private final double[][] matrix;
+        /** Matrix from linear sRGB to source XYZ. / 선형 sRGB에서 원본 XYZ로의 행렬. */
+        private final double[][] inverse;
 
         /** Stores the precomputed conversion matrix. / 미리 구한 변환 행렬을 저장한다.
          * @param matrix conversion into linear sRGB / 선형 sRGB 변환
          */
         private XyzTransform(double[][] matrix) {
             this.matrix = matrix;
+            inverse = ColorMath.invert(matrix);
         }
 
         /** Converts a source-relative XYZ triplet to an opaque sRGB pixel. / 원본 백색점 기준 XYZ 세 값을 불투명 sRGB 화소로 바꾼다.
@@ -67,6 +70,34 @@ public final class ColorProfile {
             int blue = encode((float) (matrix[2][0] * x + matrix[2][1] * y + matrix[2][2] * z));
             return 0xFF000000 | red << 16 | green << 8 | blue;
         }
+
+        /** Decodes sRGB into XYZ relative to this transform's source white. / sRGB를 이 변환의 원본 백색점 기준 XYZ로 디코딩한다.
+         * @param rgb encoded sRGB triplet / 부호화한 sRGB 세 성분
+         * @param xyz separate destination XYZ triplet / 별도의 대상 XYZ 세 성분
+         * @return whether the inverse transform was available / 역변환을 사용할 수 있었는지 여부
+         */
+        public boolean reverse(double[] rgb, double[] xyz) {
+            if (inverse == null) {
+                return false;
+            }
+            double red = Transfer.SRGB.toLinear(rgb[0]);
+            double green = Transfer.SRGB.toLinear(rgb[1]);
+            double blue = Transfer.SRGB.toLinear(rgb[2]);
+            // 선형 RGB에 백색점 적응을 포함한 역행렬을 행별로 적용한다.
+            for (int axis = 0; axis < 3; axis++) {
+                xyz[axis] = inverse[axis][0] * red + inverse[axis][1] * green + inverse[axis][2] * blue;
+            }
+            return true;
+        }
+    }
+
+    /** Inverts a three-by-three colour matrix stored in column order. / 열 순서로 저장한 3×3 색 행렬을 역변환한다.
+     * @param columns matrix elements ordered by column / 열 순서의 행렬 원소
+     * @return inverse in row order, or null for a singular matrix / 행 순서의 역행렬, 특이 행렬이면 null
+     */
+    public static double[][] invertColumns(double[] columns) {
+        return ColorMath.invert(new double[][] { { columns[0], columns[3], columns[6] },
+            { columns[1], columns[4], columns[7] }, { columns[2], columns[5], columns[8] } });
     }
 
     /** Builds a Bradford-adapted XYZ-to-sRGB conversion for a given source white. / 원본 백색점을 Bradford 적응한 XYZ에서 sRGB로의 변환을 만든다.

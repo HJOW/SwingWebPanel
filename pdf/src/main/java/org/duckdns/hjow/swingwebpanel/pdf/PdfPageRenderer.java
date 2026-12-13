@@ -74,17 +74,18 @@ final class PdfPageRenderer {
             public void paint(Graphics2D canvas, BufferedImage surface, PdfContent content, PdfCatalog.Page page) throws IOException {
                 PdfOptionalContent optional = new PdfOptionalContent(file, catalog.entries().get("OCProperties"), zoom, locale, event);
                 PdfTransparencyGroup group = PdfTransparencyGroup.read(file, page.dictionary.get("Group"), 0);
-                PdfDeviceColor space = group == null ? null : group.space(new PdfColorSpace.Resolver(file, page.resources), true, 0);
+                PdfColorSpace.Resolver colors = new PdfColorSpace.Resolver(file, page.resources);
+                PdfColorSpace space = group == null ? null : group.space(colors, true, 0);
                 // 암시적 RGB 쪽 합성에는 Java2D의 기본 투명 래스터를 사용한다.
                 if (group == null || !group.knockout && (space == null || space == PdfDeviceColor.RGB)) {
-                    paintPage(canvas, surface, null, content, page, optional);
+                    paintPage(canvas, surface, null, content, page, optional, colors);
                     return;
                 }
                 PdfTransparencyGroup.Layer layer = PdfTransparencyGroup.open(canvas, canvas.getClip(), surface, null, true,
                         group.knockout, space, content, 0);
                 if (layer != null) {
                     try {
-                        paintPage(layer.canvas, layer.image, layer, content, page, optional);
+                        paintPage(layer.canvas, layer.image, layer, content, page, optional, colors);
                         layer.paint(canvas, null, PdfBlendMode.NORMAL, 1, false, 0);
                     } finally {
                         layer.dispose();
@@ -101,11 +102,12 @@ final class PdfPageRenderer {
      * @param content page work and operator dispatcher / 쪽 작업 한도와 연산자 해석기
      * @param page page resources and dictionaries / 쪽 리소스와 사전
      * @param optional optional-content render configuration / 선택 콘텐츠 렌더 설정
+     * @param colors shared page colour resolver / 공유 쪽 색 해석기
      * @throws IOException on content or drawing errors / 콘텐츠 또는 그리기 오류 시
      */
     private void paintPage(Graphics2D canvas, BufferedImage surface, PdfTransparencyGroup.Layer layer, PdfContent content,
-            PdfCatalog.Page page, PdfOptionalContent optional) throws IOException {
-        PdfGraphics graphics = new PdfGraphics(file, canvas, surface, layer, content, page.resources, optional);
+            PdfCatalog.Page page, PdfOptionalContent optional, PdfColorSpace.Resolver colors) throws IOException {
+        PdfGraphics graphics = new PdfGraphics(file, canvas, surface, layer, content, page.resources, optional, colors);
         content.page(page.dictionary.get("Contents"), graphics);
         graphics.finish();
     }
