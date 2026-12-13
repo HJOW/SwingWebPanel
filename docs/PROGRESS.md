@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-05-d6c2 PDF JPEG 2000 CIELab·ROMM RGB·CMYK (2026-12-13) ===
+현재 작업 번호: P61-05-d6c2 완료.
+완료한 내용: CIELab의 기본 또는 명시 범위·오프셋과 표준 또는 색온도 조명체를 쓰고, ROMM RGB 계조·D50 및 CMYK 표시 변환을 연결한다.
+변경 파일: PdfJpxLab, PdfJpxRommColor, PdfJpxColor, PdfJpxColorTest, PdfCalibratedColor, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 242건 통과, sourcecheck 144개 파일 위반 0건. 별도 계산한 CIELab D50·D65 및 ROMM RGB 참조 값을 대조했다. 7500 K 표본은 CIE 표 데이터 계산값과 채널당 1 이내였다.
+미해결 사항: CIEJab와 ICC 후보 선택이 남았다.
+다음 작업 번호: P61-05-d6c3.
+
 === P61-05-d6c1 PDF JPEG 2000 sRGB 계열 색 공간 (2026-12-13) ===
 현재 작업 번호: P61-05-d6c1 완료.
 완료한 내용: sRGB·회색과 IEC sYCC, PIMA e-sRGB·e-sYCC를 표시 sRGB로 변환한다. 가변 정밀도 및 부호 있는 색차와 축소 표본을 적용한다.
@@ -6827,6 +6835,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 P61-05-d6c2
+
+CIELab의 코드 범위와 조명체, ROMM RGB와 CMYK를 sRGB에 연결했다. JRE 6u45 PDF 회귀 242건 통과. 다음은 P61-05-d6c3 CIEJab 역변환이다.
 
 ### 2026-12-13 P61-05-d6c1
 

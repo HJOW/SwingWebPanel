@@ -4,6 +4,10 @@ import java.awt.Color;
 
 /** Converts the enumerated color spaces carried by JPEG 2000 containers. / JPEG 2000 컨테이너가 제공하는 열거 색 공간을 변환한다. */
 final class PdfJpxColor extends PdfColorSpace {
+    /** Enumerated process cyan, magenta, yellow and black inks. / 열거형 프로세스 청록·자홍·노랑·검정 잉크. */
+    private static final int CMYK = 12;
+    /** Enumerated CIE 1976 lightness and opponent coordinates. / 열거형 CIE 1976 밝기와 반대색 좌표. */
+    private static final int LAB = 14;
     /** Enumerated sRGB. / 열거형 sRGB. */
     private static final int SRGB = 16;
     /** Enumerated grey with the sRGB tone response. / sRGB 계조 응답을 쓰는 열거형 회색. */
@@ -12,6 +16,8 @@ final class PdfJpxColor extends PdfColorSpace {
     private static final int SYCC = 18;
     /** Enumerated extended sRGB from PIMA 7667. / PIMA 7667의 열거형 확장 sRGB. */
     private static final int EXTENDED_RGB = 20;
+    /** Enumerated ROMM RGB from PIMA 7666. / PIMA 7666의 열거형 ROMM RGB. */
+    private static final int ROMM_RGB = 21;
     /** Enumerated extended luma and chroma from PIMA 7667. / PIMA 7667의 열거형 확장 루마 및 색차. */
     private static final int EXTENDED_YCC = 24;
     /** Standard sYCC inverse coefficients in Cb, Cr order for each RGB output. / RGB 출력마다 Cb와 Cr 순서의 표준 sYCC 역계수. */
@@ -42,14 +48,18 @@ final class PdfJpxColor extends PdfColorSpace {
      * @param declaration container color method and enumeration / 컨테이너의 색 방식과 열거값
      * @param channels ordered mapped color channels / 순서대로 매핑한 색 채널
      * @return corresponding conversion or null when this candidate is unsupported / 해당 변환 또는 미지원 후보이면 null
+     * @throws PdfException when a supported candidate's parameters cannot be read / 지원하는 후보의 매개변수를 읽을 수 없을 때
      */
-    static PdfColorSpace enumerated(PdfJpxMetadata.ColorSpec declaration, PdfJpxChannels.Channel[] channels) {
-        if (declaration.method != 1 || declaration.payload.remaining() != 0) {
+    static PdfColorSpace enumerated(PdfJpxMetadata.ColorSpec declaration, PdfJpxChannels.Channel[] channels) throws PdfException {
+        int code = declaration.enumeration;
+        if (declaration.method != 1 || code != LAB && declaration.payload.remaining() != 0) {
             return null;
         }
-        int code = declaration.enumeration;
         if (code == GREY) {
             return channels.length == 1 ? PdfDeviceColor.GRAY : null;
+        }
+        if (code == CMYK) {
+            return channels.length == 4 ? PdfDeviceColor.CMYK : null;
         }
         if (channels.length != 3) {
             return null;
@@ -62,6 +72,10 @@ final class PdfJpxColor extends PdfColorSpace {
                 return ycc(code, channels);
             case EXTENDED_RGB:
                 return extendedRgb(channels);
+            case ROMM_RGB:
+                return PdfJpxRommColor.INSTANCE;
+            case LAB:
+                return PdfJpxLab.read(declaration.payload.copy(), channels);
             default:
                 return null;
         }

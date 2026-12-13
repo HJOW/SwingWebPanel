@@ -60,6 +60,40 @@ public final class PdfJpxColorTest {
         checkRgb(extended.rgb(fractions(rgb, 0, 4095, 38023)), 0, 255, 105, "out-of-gamut extended values clip for display");
     }
 
+    /** Checks CIELab range and offset conversions with implicit and explicit illuminants. / 암묵 및 명시 조명체에서 CIELab 범위와 오프셋 변환을 확인한다.
+     * @throws IOException if the sample planes or color box cannot be built / 샘플 평면 또는 색 상자를 만들 수 없을 때
+     */
+    public void testLabDefaultAndExplicitEncoding() throws IOException {
+        PdfJpxChannels.Channel[] lab = channels(1, new int[][] { { 7, 1, 1 }, { 7, 1, 1 }, { 7, 1, 1 } }, "000000");
+        PdfColorSpace d50 = color(14, lab);
+        checkRgb(d50.rgb(fractions(lab, 0, 128, 96)), 0, 0, 0, "neutral black has unequal a-star and b-star offsets");
+        checkRgb(d50.rgb(fractions(lab, 128, 128, 96)), 119, 119, 119, "D50 neutral at half lightness");
+        checkRgb(d50.rgb(fractions(lab, 130, 167, 120)), 169, 103, 91, "D50 CIELab chromatic sample");
+        String ranges = "000000640000000000000100000000800000010000000080";
+        double[] raw = fractions(lab, 120, 160, 135);
+        PdfColorSpace d65 = color(14, lab, ranges + "00443635");
+        checkRgb(d65.rgb(raw), 164, 89, 101, "D65 explicit offsets and ranges");
+        Color planck = color(14, lab, ranges + "43541d4c").rgb(raw);
+        Check.near(166, planck.getRed(), 1, "7500 K reference red from CIE tabulated observer");
+        Check.near(88, planck.getGreen(), 1, "7500 K reference green from CIE tabulated observer");
+        Check.near(101, planck.getBlue(), 1, "7500 K reference blue from CIE tabulated observer");
+        Check.isTrue(color(14, lab, ranges + "00000000") == null, "unrecognized illuminant leaves other candidates available");
+    }
+
+    /** Checks a ROMM RGB tone curve and the process CMYK samples. / ROMM RGB 계조 곡선과 프로세스 CMYK 샘플을 확인한다.
+     * @throws IOException if the sample planes or color box cannot be built / 샘플 평면 또는 색 상자를 만들 수 없을 때
+     */
+    public void testRommAndCmyk() throws IOException {
+        PdfJpxChannels.Channel[] rgb = channels(1, new int[][] { { 7, 1, 1 }, { 7, 1, 1 }, { 7, 1, 1 } }, "000000");
+        PdfColorSpace romm = color(21, rgb);
+        checkRgb(romm.rgb(fractions(rgb, 124, 90, 85)), 170, 99, 103, "ROMM sample with D50 white conversion");
+        checkRgb(romm.rgb(fractions(rgb, 5, 5, 5)), 4, 4, 4, "linear ROMM toe sample");
+        checkRgb(romm.rgb(fractions(rgb, 255, 255, 255)), 255, 255, 255, "ROMM white adapts to sRGB white");
+        PdfJpxChannels.Channel[] cmyk = channels(1,
+                new int[][] { { 7, 1, 1 }, { 7, 1, 1 }, { 7, 1, 1 }, { 7, 1, 1 } }, "00000000");
+        checkRgb(color(12, cmyk).rgb(fractions(cmyk, 64, 128, 192, 32)), 159, 95, 31, "process inks use CMYK display conversion");
+    }
+
     /** Resolves one declared enumerated JPEG 2000 space. / 열거한 JPEG 2000 색 공간 하나를 해석한다.
      * @param code color enumeration / 색 열거값
      * @param channels native channel metadata in color order / 색 순서로 놓인 원래 채널 메타데이터
@@ -67,9 +101,21 @@ public final class PdfJpxColorTest {
      * @throws IOException if test metadata cannot be built / 시험 메타데이터를 만들지 못할 때
      */
     private static PdfColorSpace color(int code, PdfJpxChannels.Channel[] channels) throws IOException {
+        return color(code, channels, "");
+    }
+
+    /** Resolves a color declaration with optional enumeration parameters. / 선택 열거 매개변수를 가진 색 선언을 해석한다.
+     * @param code color enumeration / 색 열거값
+     * @param channels native channel metadata in color order / 색 순서로 놓인 원래 채널 메타데이터
+     * @param parameters hexadecimal enumeration parameters / 16진수 열거 매개변수
+     * @return embedded color conversion / 내장 색 변환
+     * @throws IOException if test metadata cannot be built / 시험 메타데이터를 만들지 못할 때
+     */
+    static PdfColorSpace color(int code, PdfJpxChannels.Channel[] channels, String parameters) throws IOException {
         PdfJpxMetadata metadata = new PdfJpxMetadata();
         byte[] fields = { 1, 0, 0, 0, 0, 0, (byte) code };
-        metadata.read(PdfJpxContainer.code("colr"), new PdfJpxCursor(fields));
+        byte[] data = PdfJpxPacketRoutingTest.join(fields, PdfJpxTileSamplesTest.hex(parameters));
+        metadata.read(PdfJpxContainer.code("colr"), new PdfJpxCursor(data));
         return PdfJpxColor.enumerated(metadata.colors.get(0), channels);
     }
 

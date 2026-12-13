@@ -112,8 +112,8 @@ final class PdfCalibratedColor extends PdfColorSpace {
     Color rgb(double[] values) throws PdfException {
         if (gamma == null) {
             double lightness = (component(values, 0) + 16) / 116;
-            return xyz(white[0] * lab(lightness + component(values, 1) / 500),
-                    white[1] * lab(lightness), white[2] * lab(lightness - component(values, 2) / 200));
+            return xyz(white[0] * labFactor(lightness + component(values, 1) / 500),
+                    white[1] * labFactor(lightness), white[2] * labFactor(lightness - component(values, 2) / 200));
         }
         double a = Math.pow(component(values, 0), gamma[0]);
         if (components == 1) {
@@ -159,7 +159,7 @@ final class PdfCalibratedColor extends PdfColorSpace {
      * @param value transformed Lab coordinate / 변환한 Lab 좌표
      * @return white-relative tristimulus factor / 백색점 기준 삼자극 계수
      */
-    private static double lab(double value) {
+    static double labFactor(double value) {
         return value >= 6.0 / 29 ? value * value * value : (108.0 / 841) * (value - 4.0 / 29);
     }
 
