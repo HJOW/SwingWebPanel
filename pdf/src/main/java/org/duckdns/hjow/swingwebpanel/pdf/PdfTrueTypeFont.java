@@ -16,6 +16,8 @@ final class PdfTrueTypeFont {
     private final int metricCount;
     /** Character code to glyph index mappings. / 문자 코드에서 글리프 색인으로의 매핑. */
     private final PdfTrueTypeCmap cmap;
+    /** Optional glyph-name mapping for codes absent from cmap. / cmap에 없는 코드를 위한 선택 글리프 이름 매핑. */
+    private final PdfTrueTypeNames names;
     /** Number of design units in one em. / 1em의 설계 단위 수. */
     final int unitsPerEm;
 
@@ -81,6 +83,7 @@ final class PdfTrueTypeFont {
         }
         metrics.check(0, 4 * metricCount + 2 * (count - metricCount));
         cmap = new PdfTrueTypeCmap(font.table("cmap"));
+        names = new PdfTrueTypeNames(font.table("post"), count);
     }
 
     /** Selects an index for a simple TrueType glyph. / 단순 TrueType 글리프의 색인을 선택한다.
@@ -92,11 +95,16 @@ final class PdfTrueTypeFont {
      */
     int glyphId(int code, String name, boolean direct) throws IOException {
         int id = direct ? cmap.symbol(code) : 0;
-        if (id == 0) {
+        if (id == 0 || id >= offsets.length - 1) {
             String text = PdfGlyphNames.unicode(name, false);
+            id = 0;
             if (text.length() > 0 && text.codePointCount(0, text.length()) == 1) {
                 id = cmap.unicode(text.codePointAt(0));
             }
+            if (id == 0 || id >= offsets.length - 1) {
+                id = names.lookup(name);
+            }
+            // Unicode와 post 이름에 없는 글리프는 구형 Macintosh 하위 표에서 찾는다.
             if (id == 0 && name != null) {
                 id = cmap.mac(PdfFontEncoding.macintoshCode(name));
             }

@@ -111,10 +111,19 @@ final class PdfContent {
      * @throws PdfException on exhausted outline allowance / 외곽선 한도 초과 시
      */
     void chargeFontInstruction(long offset) throws PdfException {
-        if (fontInstructionsLeft == 0) {
+        chargeFontInstructions(1, offset);
+    }
+
+    /** Charges a batch of expanded glyph points and path operations. / 확장 글리프 점과 경로 연산 여러 개를 차감한다.
+     * @param count work units / 작업 단위
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws PdfException on exhausted outline allowance / 외곽선 한도 초과 시
+     */
+    void chargeFontInstructions(int count, long offset) throws PdfException {
+        if (count > fontInstructionsLeft) {
             throw PdfLexer.limit("PDF glyph outlines exceed the page instruction budget", offset);
         }
-        fontInstructionsLeft--;
+        fontInstructionsLeft -= count;
     }
 
     /** Accounts for a batch of shaded pixels before rendering them. / 여러 화소를 음영으로 그리기 전에 작업량을 차감한다.

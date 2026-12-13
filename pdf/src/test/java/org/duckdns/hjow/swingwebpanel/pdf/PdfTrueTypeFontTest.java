@@ -56,6 +56,17 @@ public final class PdfTrueTypeFontTest {
      * @throws IOException on fixture output errors / 시험 자료 출력 오류 시
      */
     static byte[] sfnt(byte[][] glyphs, boolean longLocations) throws IOException {
+        return sfnt(glyphs, longLocations, null);
+    }
+
+    /** Builds a minimal TrueType face with an optional glyph name table. / 선택 글리프 이름 표가 있는 최소 TrueType 글꼴을 만든다.
+     * @param glyphs three glyf byte records / glyf 바이트 레코드 세 개
+     * @param longLocations whether to use four-byte loca entries / 네 바이트 loca 항목을 사용할지 여부
+     * @param post optional PostScript glyph name table / 선택 PostScript 글리프 이름 표
+     * @return complete sfnt fixture / 완성한 sfnt 시험 자료
+     * @throws IOException on fixture output errors / 시험 자료 출력 오류 시
+     */
+    static byte[] sfnt(byte[][] glyphs, boolean longLocations, byte[] post) throws IOException {
         Map<String, byte[]> tables = new LinkedHashMap<String, byte[]>();
         byte[] head = new byte[54];
         head[12] = 0x5F;
@@ -86,6 +97,9 @@ public final class PdfTrueTypeFontTest {
         tables.put("loca", locations.toByteArray());
         tables.put("glyf", outlines.toByteArray());
         tables.put("cmap", cmap());
+        if (post != null) {
+            tables.put("post", post);
+        }
         return directory(tables);
     }
 

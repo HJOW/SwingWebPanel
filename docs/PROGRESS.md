@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-a4b PDF TrueType 내장 글리프 외곽선 (2026-12-13) ===
+현재 작업 번호: P61-06-a4b 및 P61-06-a4 완료.
+완료한 내용: FontFile2의 glyf 반복 플래그·직선과 2차 곡선·복합 성분의 행렬 및 점 연결을 쪽 텍스트에 적용했다. cmap에서 이름을 찾지 못하면 post를 사용하고, PDF Widths를 글리프 전진값으로 우선 적용한다.
+변경 파일: PdfFont, PdfTrueTypeFont, PdfTrueTypeOutline, PdfTrueTypeNames, PdfContent, PdfTrueTypeFontTest, PdfTrueTypeOutlineTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 356건 통과, sourcecheck 232개 파일 위반 0건. Lucida 8종의 글리프 9,922개를 읽었다. 내장 Lucida 단순·악센트 글리프 3개를 432 DPI로 비교해 Poppler 26.11.0과 검정 임계 경계 상자가 각각 일치했다.
+미해결 사항: TrueType 바이트코드 격자 맞춤과 복합 글리프의 가상 메트릭 점 연결, 가변 위치 보간은 구현하지 않았다. 다음 단순 글꼴은 Type3이다.
+다음 작업 번호: P61-06-a5.
+
 === P61-06-a4a PDF TrueType 표와 문자 매핑 (2026-12-13) ===
 현재 작업 번호: P61-06-a4a 완료.
 완료한 내용: sfnt 표의 경계, head·maxp·loca·hmtx를 확인한다. Unicode·Macintosh·Windows Symbol cmap과 짧은·긴 glyf 위치를 해석한다.
@@ -7275,6 +7283,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-a4b
+
+내장 FontFile2에 단순·복합 TrueType 외곽선과 post 이름 매핑을 연결했다. JRE 6u45 PDF 회귀 356건을 통과했고 Lucida 8종의 글리프 9,922개를 읽었다. 432 DPI의 Lucida 글리프 3개를 Poppler 26.11.0과 비교했다. 다음은 P61-06-a5 Type3 콘텐츠 글리프다.
 
 ### 2026-12-13 P61-06-a4a
 

@@ -2557,9 +2557,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P61-06-a3. Type1 eexec·CharStrings의 내장 글리프 프로그램과 인코딩을 처리한다. 암호화 구간, 서브루틴·곡선·잘림을 확인한다.
       - [x] P61-06-a3a. Type1 FontFile의 선언 구간과 eexec·lenIV, 내장 Encoding, CharStrings·Subrs 자료를 읽는다. 이진·16진 암호 자료와 잘린 목록을 검증한다.
       - [x] P61-06-a3b. charstring의 상대 경로·폭·서브루틴·합성 글리프를 실행해 내장 외곽선을 쪽에 그린다. 곡선·Flex·재귀 한도와 PDF 글리프 위치를 검증한다.
-    - [ ] P61-06-a4. TrueType 단순·복합 glyf를 읽어 내장 글리프를 그린다. 문자 매핑, 반복 플래그·복합 변환·경계를 검증한다.
+    - [x] P61-06-a4. TrueType 단순·복합 glyf를 읽어 내장 글리프를 그린다. 문자 매핑, 반복 플래그·복합 변환·경계를 검증한다.
       - [x] P61-06-a4a. sfnt 디렉터리, head·maxp·loca·hmtx 및 Unicode·Mac·Symbol cmap을 검증한다. 짧은·긴 위치와 경계 밖 테이블을 대조한다.
-      - [ ] P61-06-a4b. glyf의 단순·복합 외곽선을 내장 FontFile2로 그린다. 반복 플래그·점 연결·복합 성분 변환·순환 거부와 PDF 폭을 검증한다.
+      - [x] P61-06-a4b. glyf의 단순·복합 외곽선을 내장 FontFile2로 그린다. 반복 플래그·점 연결·복합 성분 변환·순환 거부와 PDF 폭을 검증한다.
     - [ ] P61-06-a5. Type3 CharProcs·FontMatrix·폭과 색 제약을 콘텐츠 범위에 연결한다. 글리프의 자원·경계·재귀 거부를 확인한다.
   - [ ] P61-06-b. 복합 글꼴: CFF·Type1C·CIDFontType0, CIDFontType2, OpenType, 내장·사전 정의 CMap.
   - [ ] P61-06-c. ToUnicode와 텍스트 추출(복사·찾기의 기반), 텍스트 렌더링 모드(클립 포함), 누락 글꼴의 대체.

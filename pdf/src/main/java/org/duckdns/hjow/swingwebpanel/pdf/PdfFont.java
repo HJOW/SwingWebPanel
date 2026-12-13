@@ -31,6 +31,10 @@ final class PdfFont {
     private final boolean dingbats;
     /** Embedded Type 1 outlines when a FontFile is supplied. / FontFile을 제공하면 내장 Type 1 외곽선. */
     private final PdfType1Program type1;
+    /** Embedded TrueType outline program supplied through FontFile2. / FontFile2로 공급한 내장 TrueType 외곽선 프로그램. */
+    private final PdfTrueTypeFont trueType;
+    /** Whether the TrueType program's symbolic mapping takes priority. / TrueType 프로그램의 기호 매핑을 우선하는지 여부. */
+    private final boolean symbolicTrueType;
     /** Shared page budget for interpreted glyphs. / 해석 글리프의 공유 쪽 한도. */
     private final PdfContent content;
     /** Font resource selection position for diagnostics. / 진단에 사용할 글꼴 리소스 선택 위치. */
@@ -47,11 +51,14 @@ final class PdfFont {
      * @param missingWidth descriptor width or NaN / 설명자 폭 또는 NaN
      * @param dingbats whether the special glyph list applies / 특수 글리프 목록을 적용하는지 여부
      * @param type1 embedded Type 1 program when present / 제공한 경우 내장 Type 1 프로그램
+     * @param trueType embedded TrueType program when present / 제공한 경우 내장 TrueType 프로그램
+     * @param symbolicTrueType whether to try the built-in symbol mappings first / 내장 기호 매핑을 먼저 시도할지 여부
      * @param content shared page budget / 공유 쪽 한도
      * @param offset source position for diagnostics / 진단 원본 위치
      */
     private PdfFont(PdfFontEncoding encoding, PdfStandardFonts.Face standard, Font fallback, int first,
-            double[] widths, double missingWidth, boolean dingbats, PdfType1Program type1, PdfContent content, long offset) {
+            double[] widths, double missingWidth, boolean dingbats, PdfType1Program type1, PdfTrueTypeFont trueType,
+            boolean symbolicTrueType, PdfContent content, long offset) {
         this.encoding = encoding;
         this.standard = standard;
         this.fallback = fallback;
@@ -60,6 +67,8 @@ final class PdfFont {
         this.missingWidth = missingWidth;
         this.dingbats = dingbats;
         this.type1 = type1;
+        this.trueType = trueType;
+        this.symbolicTrueType = symbolicTrueType;
         this.content = content;
         this.offset = offset;
     }
@@ -92,6 +101,7 @@ final class PdfFont {
         int flags = 0;
         double missingWidth = Double.NaN;
         PdfType1Program type1 = null;
+        PdfTrueTypeFont trueType = null;
         if (!PdfCatalog.missing(descriptor)) {
             Map<String, PdfObject> meta = PdfCatalog.dictionary(descriptor, "font descriptor");
             PdfObject flag = file.resolve(meta.get("Flags"));
@@ -105,9 +115,17 @@ final class PdfFont {
             if (!PdfCatalog.missing(missing)) {
                 missingWidth = PdfColorSpace.numeric(missing, "font MissingWidth");
             }
-            PdfObject program = meta.get("FontFile");
-            if (!PdfCatalog.missing(program) && !"TrueType".equals(subtype)) {
-                type1 = PdfType1Program.read(file, program, content, offset);
+            // 글꼴 하위 유형에 해당하는 내장 프로그램 스트림을 읽는다.
+            if ("TrueType".equals(subtype)) {
+                PdfObject program = meta.get("FontFile2");
+                if (!PdfCatalog.missing(program)) {
+                    trueType = PdfTrueTypeFont.read(file, program, content, offset);
+                }
+            } else {
+                PdfObject program = meta.get("FontFile");
+                if (!PdfCatalog.missing(program)) {
+                    type1 = PdfType1Program.read(file, program, content, offset);
+                }
             }
         }
         PdfObject explicit = file.resolve(entries.get("Widths"));
@@ -125,9 +143,15 @@ final class PdfFont {
         if (inherent == null && standard != null) {
             inherent = standard.encoding();
         }
-        PdfFontEncoding encoding = PdfFontEncoding.read(file, entries.get("Encoding"), inherent, offset);
+        PdfObject encodingEntry = entries.get("Encoding");
+        PdfObject declaredEncoding = file.resolve(encodingEntry);
+        boolean symbolic = (flags & 4) != 0 && (PdfCatalog.missing(declaredEncoding)
+                || declaredEncoding.type != PdfObject.Type.NAME
+                || !"MacRomanEncoding".equals(declaredEncoding.name()) && !"WinAnsiEncoding".equals(declaredEncoding.name()));
+        PdfFontEncoding encoding = PdfFontEncoding.read(file, trueType != null && symbolic ? null : encodingEntry, inherent, offset);
         Font fallback = standard == null ? fallback(name, flags) : standard.fallback;
-        return new PdfFont(encoding, standard, fallback, first, widths, missingWidth, "ZapfDingbats".equals(name), type1, content, offset);
+        return new PdfFont(encoding, standard, fallback, first, widths, missingWidth, "ZapfDingbats".equals(name),
+                type1, trueType, symbolic || PdfCatalog.missing(declaredEncoding), content, offset);
     }
 
     /** Validates an unsigned simple-font character index. / 부호 없는 단순 글꼴 문자 색인을 검증한다.
@@ -186,6 +210,10 @@ final class PdfFont {
         if (glyph == null) {
             String name = encoding.name(code);
             Glyph embedded = type1 == null ? null : PdfType1Outline.glyph(type1, name, content, offset);
+            if (trueType != null) {
+                int id = trueType.glyphId(code, name, symbolicTrueType);
+                embedded = PdfTrueTypeOutline.glyph(trueType, id, content);
+            }
             if (embedded == null) {
                 String text = PdfGlyphNames.unicode(name, dingbats);
                 GlyphVector vector = fallback.createGlyphVector(DESIGN, text.length() == 0 ? "\uFFFD" : text);
