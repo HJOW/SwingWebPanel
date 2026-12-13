@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c3c3c3 Chromium Trickle TURN 릴레이 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c3c3c3, P55-03-b4-c3 및 P55-03-b 완료. P55-03-d2-c3 미완료.
+완료한 내용: Java 6 Swing 릴레이 전용 피어와 Chromium 간에 후보 없는 SDP 뒤 후보·완료를 교환했다. 로컬 TURN 서버로 한글과 바이너리를 왕복하고 채널과 할당을 닫았다.
+변경 파일: tools/uicheck LocalTurnFixture·데이터 채널 페이지·공용 스크립트·사용 문서, AGENTS.md, docs/API_CONTRACT.md, docs/FEATURE_MATRIX.md, docs/PROGRESS.md.
+검증 결과: JRE 6u45와 Chromium 159.0.0.0, 동일 호스트 UDP TURN 시험 서버에서 `--expect-storage rtc.data.relay exchanged-and-closed` 통과. 서버가 인증 Allocate와 Refresh 삭제를 확인했다. 로그는 build/p55-trickle-relay-numeric.log와 build/p55-local-turn-fixture-numeric.log.
+미해결 사항: Chromium이 mDNS 이름만 제공한 첫 시험에서는 양쪽 ICE가 실패했다. 성공 시험은 같은 호스트의 알려진 숫자 주소를 루프백 시그널링에서 제공했다. 제품의 릴레이 전용 모드가 mDNS를 직접 해석하는 기능은 검증 범위 밖으로 기록한다.
+다음 작업 번호: P55-03-d2-c3.
+
 === P55-03-b4-c3c3c2 Chromium Trickle 재시작 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c3c3c2 완료, P55-03-b4-c3c3c3 미완료.
 완료한 내용: 첫 채널 종료 뒤 Chromium이 ICE를 재시작하도록 루프백 시험을 확장했다. 양쪽의 새 사용자 이름 조각과 후보·완료를 확인하고 Swing에 이전 Chromium 후보를 다시 보내 OperationError를 받았다.
@@ -7731,6 +7739,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P55-03-b4-c3c3c3 Chromium Trickle TURN 릴레이
+
+같은 호스트의 숫자 원격 후보를 사용해 릴레이 전용 Swing과 Chromium 사이의 양방향 데이터 및 할당 삭제를 확인했다.
 
 ### 2026-12-13 · P55-03-b4-c3c3c2 Chromium Trickle 재시작
 

@@ -3,7 +3,9 @@
 <title>Swing WebRTC data channel</title>
 <script src="rtc-data-trickle.js"></script>
 <script>
-var peer = new RTCPeerConnection();
+var turn = /(?:[?&])turn=([0-9.]+:[0-9]+)(?:&|$)/.exec(location.search);
+var peer = new RTCPeerConnection(turn ? {iceTransportPolicy:'relay',
+    iceServers:[{urls:'turn:' + turn[1],username:'user',credential:'pass'}]} : {});
 var useTrickle = location.search.includes('trickle');
 var verifyRestart = location.search.includes('restart');
 var candidatesSeen = !useTrickle;
@@ -40,6 +42,13 @@ peer.ondatachannel = function(event) {
         if (textSeen && bytesSeen && peer.connectionState === 'connected') {
             sessionStorage.setItem('rtc.data', 'exchanged-and-closed');
             if (useTrickle && candidatesSeen) sessionStorage.setItem('rtc.data.trickle', 'exchanged-and-closed');
+            if (turn && candidatesSeen) {
+                var lines = peer.localDescription.sdp.split('\r\n').filter(function(line) { return line.startsWith('a=candidate:'); });
+                if (lines.length && lines.every(function(line) { return line.includes(' typ relay'); })) {
+                    sessionStorage.setItem('rtc.data.relay', 'exchanged-and-closed');
+                    peer.close();
+                }
+            }
             send('swing', 'text and binary verified; channel closed');
             if (verifyRestart) waitForOffer('-restart', 160);
             // 최초 전송 동의가 만료되는 30초 이후에도 선택 경로가 갱신되는지 확인한다.

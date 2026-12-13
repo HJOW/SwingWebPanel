@@ -851,6 +851,7 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 - 비디오를 활성화한 Swing 컴포넌트는 VP8 수신 트랙을 `video.srcObject`에 표시할 수 있다. Chromium 및 Java 송신자로 시험했다. `restartIce()`와 `createOffer({iceRestart:true})`는 새 ICE 인증과 DTLS 경로를 협상한다. 전환 후에는 새 `track` 이벤트의 스트림 또는 새 데이터 채널을 사용한다. 현재 하나의 영상 또는 데이터 경로를 선택한다. 복수 섹션의 BUNDLE, 릴레이, 부분 신뢰, 캡처·송신은 후속 작업이다. [WebRTC 검증 범위](progress/webrtc.md)
 - `RTCPeerConnection`의 `iceServers`에는 UDP STUN 및 UDP TURN URL을 최대 8개 지정할 수 있다. 각 `urls`는 문자열이나 배열을 받으며, TURN에는 `username`과 비밀번호 `credential`이 필요하다. 제안·응답은 같은 UDP 소켓에서 서버 반사 주소와 첫 성공 TURN 할당을 수집해 SDP에 포함한다. `iceTransportPolicy: "relay"`는 TURN만 사용하고 관련 주소·포트를 SDP에서 생략한다. 할당에 실패한 릴레이 전용 피어는 직접 연결을 시도하지 않는다. ICE 재시작은 새 소켓에서 다시 수집한다. 현재 JavaScript 피어는 로컬 IPv4 주소 한 개를 사용한다. TURN TCP·TLS는 미지원이다. [WebRTC 검증 범위](progress/webrtc.md)
 - 로컬 설명을 적용하면 `icecandidate` 이벤트로 SDP 후보와 미디어별 빈 후보, 전체 완료를 나타내는 null 후보를 전달한다. 이벤트의 후보는 `RTCIceCandidate`이며 발견한 서버 URL을 읽을 수 있다. 현재는 SDP를 만들기 전에 후보 수집을 마치며, 로컬 이벤트는 적용 이후에 전달한다. `addIceCandidate`는 원격 후보와 완료를 시그널링 작업 순서에 따라 같은 ICE 세대에 반영한다. `canTrickleIceCandidates`는 원격 설명의 지원 여부를 반환하며, 원격 설명을 받기 전의 값은 null이다. 후보 없는 SDP 뒤에 후보를 전달해 Java 피어에서 실제 데이터 채널을 열었다.
+- Chromium과 Trickle 후보·완료, ICE 재시작 및 숫자 원격 후보의 TURN 데이터 왕복을 검증했다. 호스트는 숨겨진 mDNS 이름을 인증된 직접 ICE 검사에서 학습할 수 있다. 릴레이 전용인 경우 원격 후보가 mDNS 이름만 제공하면 TURN 권한에 필요한 숫자 IP를 얻을 수 없다.
 
 ## 9. 타임아웃/제한 기본값 (P04-03 에서 상수로 확정)
 

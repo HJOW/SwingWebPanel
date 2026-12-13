@@ -75,6 +75,14 @@ Trickle ICE 시험에서는 Swing과 Chromium 양쪽 URL에 `?trickle`을 붙이
 
 두 URL에 `?trickle-restart`를 붙이면 첫 채널이 닫힌 뒤 Chromium이 ICE를 재시작합니다. `--expect-storage rtc.data.restart connected-and-stale-rejected`로 새 연결과 이전 세대 후보 거부를 확인할 수 있습니다.
 
+같은 컴퓨터의 릴레이 시험에서는 브라우저 시험 클래스와 uicheck를 컴파일한 뒤 Java 6에서 아래 명령을 실행합니다. `LOCAL_IPV4`에는 Swing이 후보를 바인딩할 로컬 인터페이스의 숫자 주소를 입력합니다.
+
+```bat
+java -cp "tools/uicheck/build/classes;browser/target/test-classes;browser/target/classes;engine/target/classes" uicheck.LocalTurnFixture LOCAL_IPV4 90
+```
+
+Swing 페이지의 `?trickle&turn=IPv4:PORT`에 `[turn]`이 출력한 끝점을 지정합니다. 같은 컴퓨터의 Chromium 페이지에는 `?trickle&test-host=LOCAL_IPV4`를 지정합니다. 시험용 신호가 mDNS 후보를 지정한 숫자 주소로 바꿉니다. `--expect-storage rtc.data.relay exchanged-and-closed`와 시험 서버의 인증 할당·삭제 메시지를 함께 확인합니다. 서버는 지정한 로컬 주소에서 단일 시험 할당만 처리하고, 지정한 시간 후 종료합니다. Java 6u45에서 실행했으며 할당·삭제가 관측되지 않으면 종료 코드 1을 반환합니다.
+
 ## 데스크톱 앱과 PDF 인쇄 확인 (P31-11)
 
 - 데스크톱 브라우저 앱의 실제 창을 확인하려면 예제 이름 자리에 완전한 클래스 이름을 줍니다.

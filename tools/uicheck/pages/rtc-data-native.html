@@ -6,6 +6,8 @@
 const peer = new RTCPeerConnection({iceServers: []});
 const useTrickle = location.search.includes('trickle');
 const verifyRestart = location.search.includes('restart');
+const localHostParameter = /(?:[?&])test-host=([0-9.]+)(?:&|$)/.exec(location.search);
+const localTestHost = location.hostname === '127.0.0.1' && localHostParameter ? localHostParameter[1] : null;
 const channel = peer.createDataChannel('loopback', {protocol: 'test'});
 let textSeen = false;
 let bytesSeen = false;
@@ -44,7 +46,7 @@ async function connect() {
     await negotiate('');
 }
 async function negotiate(suffix) {
-    const trickle = useTrickle ? rtcTrickle(peer) : null;
+    const trickle = useTrickle ? rtcTrickle(peer, localTestHost) : null;
     await peer.setLocalDescription(await peer.createOffer({iceRestart: !!suffix}));
     if (peer.iceGatheringState !== 'complete') {
         await new Promise(resolve => {

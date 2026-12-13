@@ -1,10 +1,17 @@
 // 로컬 시험 서버에만 SDP와 후보·완료 메시지를 따로 게시한다.
-function rtcTrickle(peer) {
+function rtcTrickle(peer, localTestHost) {
     var candidates = [];
     var complete = new Promise(function(resolve) {
         function collect(event) {
             if (event.candidate !== null) {
-                candidates.push(event.candidate.toJSON());
+                var signal = event.candidate.toJSON();
+                // 같은 컴퓨터에 둔 릴레이 시험에서만 알려진 숫자 IP를 mDNS 후보의 출발지로 중계한다.
+                if (localTestHost && event.candidate.type === 'host' && event.candidate.address.endsWith('.local')) {
+                    var parts = signal.candidate.split(' ');
+                    parts[4] = localTestHost;
+                    signal.candidate = parts.join(' ');
+                }
+                candidates.push(signal);
             } else {
                 peer.removeEventListener('icecandidate', collect);
                 candidates.push(null);
