@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Page.Region;
 import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Segment.Cursor;
 
@@ -14,9 +16,30 @@ final class PdfJbig2 {
     private static final int LOSSLESS_GENERIC = 39;
     /** Maximum number of generic region samples reconstructed for a single embedded image. / 내장 이미지 하나에서 복원하는 최대 일반 영역 샘플 수. */
     private static final long MAX_REGION_SAMPLES = 32L * 1024 * 1024;
+    /** JBIG2 intermediate refinement segment type. / JBIG2 중간 개선 영역 세그먼트 유형. */
+    private static final int INTERMEDIATE_REFINEMENT = 40;
+    /** JBIG2 immediate refinement segment type. / JBIG2 즉시 개선 영역 세그먼트 유형. */
+    private static final int IMMEDIATE_REFINEMENT = 42;
+    /** JBIG2 lossless immediate refinement segment type. / JBIG2 무손실 즉시 개선 영역 세그먼트 유형. */
+    private static final int LOSSLESS_REFINEMENT = 43;
+    /** Width of the expected PDF image. / 기대 PDF 이미지 너비. */
+    private final int width;
+    /** Height of the expected PDF image. / 기대 PDF 이미지 높이. */
+    private final int height;
+    /** Bitmap accumulations that remain inputs to later refinement segments. / 이후 개선 세그먼트의 입력으로 남은 비트맵. */
+    private final Map<PdfJbig2Segment, Auxiliary> auxiliary = new HashMap<PdfJbig2Segment, Auxiliary>();
+    /** Remaining sample work across all region decodes and page copies. / 모든 영역 해석 및 쪽 복사에서 남은 샘플 작업량. */
+    private long remaining = MAX_REGION_SAMPLES;
+    /** Current page created from its page information segment. / 쪽 정보 세그먼트에서 만든 현재 쪽. */
+    private PdfJbig2Page page;
 
-    /** Disallows an instance of the decoder entry point. / 디코더 진입점의 인스턴스 생성을 막는다. */
-    private PdfJbig2() {
+    /** Starts work for one expected PDF image. / 기대 PDF 이미지 하나의 작업을 시작한다.
+     * @param width image width from the PDF dictionary / PDF 사전의 이미지 너비
+     * @param height image height from the PDF dictionary / PDF 사전의 이미지 높이
+     */
+    private PdfJbig2(int width, int height) {
+        this.width = width;
+        this.height = height;
     }
 
     /** Decodes the one page described by the PDF image dictionary and its embedded streams. / PDF 이미지 사전과 내장 스트림의 한 쪽을 디코딩한다.
@@ -28,38 +51,122 @@ final class PdfJbig2 {
      * @throws IOException on unsupported, malformed or excessive image data, or cancellation / 미지원·형식 오류·과도한 이미지 데이터 또는 중단 시
      */
     static byte[] decode(byte[] pageBytes, byte[] globals, int width, int height) throws IOException {
-        PdfJbig2Page page = null;
-        long remaining = MAX_REGION_SAMPLES;
+        PdfJbig2 decoder = new PdfJbig2(width, height);
         // 검증한 번호 순서로 쪽 초기화, 영역 해석과 줄무늬 종료를 실행한다.
         for (PdfJbig2Segment segment : PdfJbig2Segment.read(pageBytes, globals)) {
-            PdfInput.checkInterrupted();
-            Cursor input = segment.data();
-            switch (segment.type) {
-                case PdfJbig2Segment.PAGE_INFORMATION:
-                    page = new PdfJbig2Page(input, width, height);
-                    break;
-                case PdfJbig2Segment.END_STRIPE:
-                    page.endStripe(input);
-                    break;
-                case INTERMEDIATE_GENERIC:
-                case PdfJbig2Segment.IMMEDIATE_GENERIC:
-                case LOSSLESS_GENERIC:
-                    Region region = new Region(input);
-                    int rows = segment.rows < 0 ? region.height : (int) segment.rows;
-                    remaining -= (long) region.width * rows;
-                    if (remaining < 0) {
-                        throw PdfLexer.limit("PDF JBIG2 regions exceed the image sample budget", region.offset);
-                    }
-                    PdfJbig2Bitmap bitmap = PdfJbig2Generic.readRegion(input, region.width, rows, segment.rows >= 0);
-                    // 중간 영역은 별도 참조용이며 현재 쪽에 바로 합성하지 않는다.
-                    if (segment.type != INTERMEDIATE_GENERIC) {
-                        page.paint(region, bitmap, false);
-                    }
-                    break;
-                default:
-                    throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JBIG2 segment type " + segment.type);
-            }
+            decoder.apply(segment);
         }
-        return page.finish();
+        return decoder.page.finish();
+    }
+
+    /** Runs one validated segment against the page and auxiliary bitmaps. / 검증한 세그먼트 하나를 쪽과 보조 비트맵에 실행한다.
+     * @param segment complete embedded segment / 완전한 내장 세그먼트
+     * @throws IOException on unsupported or malformed segments or cancellation / 미지원 세그먼트·형식 오류 또는 중단 시
+     */
+    private void apply(PdfJbig2Segment segment) throws IOException {
+        PdfInput.checkInterrupted();
+        Cursor input = segment.data();
+        switch (segment.type) {
+            case PdfJbig2Segment.PAGE_INFORMATION:
+                page = new PdfJbig2Page(input, width, height);
+                break;
+            case PdfJbig2Segment.END_STRIPE:
+                page.endStripe(input);
+                break;
+            case INTERMEDIATE_GENERIC:
+            case PdfJbig2Segment.IMMEDIATE_GENERIC:
+            case LOSSLESS_GENERIC:
+                Region generic = new Region(input);
+                int rows = segment.rows < 0 ? generic.height : (int) segment.rows;
+                reserve(generic.width, rows, generic.offset);
+                output(segment, generic, PdfJbig2Generic.readRegion(input, generic.width, rows, segment.rows >= 0), false);
+                break;
+            case INTERMEDIATE_REFINEMENT:
+            case IMMEDIATE_REFINEMENT:
+            case LOSSLESS_REFINEMENT:
+                refine(segment, input, new Region(input));
+                break;
+            default:
+                throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JBIG2 segment type " + segment.type);
+        }
+    }
+
+    /** Refines one stored intermediate bitmap or a snapshot of a page region. / 보관한 중간 비트맵이나 쪽 영역의 스냅샷을 개선한다.
+     * @param segment refinement segment with its bound references / 연결한 참조가 있는 개선 세그먼트
+     * @param input cursor after the region information / 영역 정보 다음의 커서
+     * @param region new region placement / 새 영역 배치
+     * @throws IOException on incompatible regions or invalid coding / 영역 불일치나 부호 오류 시
+     */
+    private void refine(PdfJbig2Segment segment, Cursor input, Region region) throws IOException {
+        int flags = (int) input.read(1);
+        if ((flags & 0xfc) != 0) {
+            throw PdfLexer.error("Invalid PDF JBIG2 refinement region flags", input.position - 1);
+        }
+        PdfJbig2Refinement refinement = PdfJbig2Refinement.read(input, flags & 1, (flags & 2) != 0);
+        PdfMqDecoder mq = PdfJbig2Arithmetic.open(input);
+        reserve(region.width, region.height, region.offset);
+        boolean fromPage = segment.references.length == 0;
+        PdfJbig2Bitmap reference;
+        // 쪽 참조는 지정 사각형의 현재 값으로 고정한다. 다른 참조는 한 번 개선하면 원래 연결을 버린다.
+        if (fromPage) {
+            reserve(region.width, region.height, region.offset);
+            reference = page.bitmap.slice(region.x, region.y, region.width, region.height);
+        } else {
+            Auxiliary source = auxiliary.remove(segment.references[0]);
+            if (source == null || !region.matches(source.region)) {
+                throw PdfLexer.error("PDF JBIG2 refinement region disagrees with its reference area", region.offset);
+            }
+            reference = source.bitmap;
+        }
+        PdfJbig2Bitmap bitmap = refinement.decode(mq, refinement.newContexts(), reference, region.width, region.height, 0, 0);
+        PdfJbig2Arithmetic.finish(input, mq);
+        output(segment, region, bitmap, fromPage);
+    }
+
+    /** Stores an intermediate result when needed or paints an immediate region. / 필요한 중간 결과를 보관하거나 즉시 영역을 그린다.
+     * @param segment current image region segment / 현재 이미지 영역 세그먼트
+     * @param region placement shared by the bitmap and its refinements / 원본과 개선 비트맵이 공유하는 배치
+     * @param bitmap decoded samples / 해석한 샘플
+     * @param refinePage whether the bitmap replaces its page reference / 비트맵이 쪽 참조를 교체하는지 여부
+     * @throws IOException on invalid output placement or cancellation / 출력 배치 오류 또는 중단 시
+     */
+    private void output(PdfJbig2Segment segment, Region region, PdfJbig2Bitmap bitmap, boolean refinePage) throws IOException {
+        if (segment.isIntermediate()) {
+            if (segment.needsAuxiliaryBitmap()) {
+                auxiliary.put(segment, new Auxiliary(region, bitmap));
+            }
+        } else {
+            page.paint(region, bitmap, refinePage);
+        }
+    }
+
+    /** Reserves sample work before allocating or decoding an image region. / 이미지 영역을 할당하거나 디코딩하기 전에 샘플 작업량을 차감한다.
+     * @param columns region width / 영역 너비
+     * @param rows region height / 영역 높이
+     * @param offset source address for a limit error / 한도 오류를 표시할 원본 주소
+     * @throws PdfException if the cumulative image work would exceed the limit / 누적 이미지 작업량이 한도를 초과할 때
+     */
+    private void reserve(int columns, int rows, int offset) throws PdfException {
+        remaining -= (long) columns * rows;
+        if (remaining < 0) {
+            throw PdfLexer.limit("PDF JBIG2 regions exceed the image sample budget", offset);
+        }
+    }
+
+    /** Holds a decoded region until its one non-extension consumer requests the bitmap. / 확장이 아닌 소비 작업 하나가 요청할 때까지 해석한 영역을 보관한다. */
+    private static final class Auxiliary {
+        /** The location, size and external combination information. / 위치, 크기 및 외부 합성 정보. */
+        final Region region;
+        /** Fully decoded native reference bitmap. / 완전히 디코딩한 원래 참조 비트맵. */
+        final PdfJbig2Bitmap bitmap;
+
+        /** Links a placement to its native reconstructed samples. / 배치와 그에 대응하는 원래 복원 샘플을 연결한다.
+         * @param region original region data / 원래 영역 데이터
+         * @param bitmap decoded bitmap / 디코딩한 비트맵
+         */
+        Auxiliary(Region region, PdfJbig2Bitmap bitmap) {
+            this.region = region;
+            this.bitmap = bitmap;
+        }
     }
 }

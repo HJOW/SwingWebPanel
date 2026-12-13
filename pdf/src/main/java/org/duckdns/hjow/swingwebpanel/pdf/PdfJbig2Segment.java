@@ -62,6 +62,20 @@ final class PdfJbig2Segment {
         return new Cursor(payload.bytes, payload.position, payload.end);
     }
 
+    /** Indicates that this region is decoded for a later refinement instead of direct painting. / 직접 그리기 대신 이후 개선에 쓰도록 해석하는 영역인지 반환한다.
+     * @return whether the segment holds an intermediate bitmap / 세그먼트가 중간 비트맵을 담는지 여부
+     */
+    boolean isIntermediate() {
+        return isIntermediate(type);
+    }
+
+    /** Indicates that a later refinement will use this bitmap. / 이후 개선이 이 비트맵을 사용하는지 반환한다.
+     * @return whether the intermediate bitmap must be retained / 중간 비트맵을 유지해야 하는지 여부
+     */
+    boolean needsAuxiliaryBitmap() {
+        return usedIntermediate;
+    }
+
     /** Collects the separate PDF streams and validates references in segment number order. / 개별 PDF 스트림을 모으고 세그먼트 번호 순서로 참조를 검증한다.
      * @param pageBytes PDF image's page-associated segments / PDF 이미지의 쪽 연관 세그먼트
      * @param globals optional globals stream bytes / 선택 전역 스트림 바이트

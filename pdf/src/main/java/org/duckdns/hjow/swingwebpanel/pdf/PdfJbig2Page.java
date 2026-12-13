@@ -124,5 +124,13 @@ final class PdfJbig2Page {
             y = input.read(4);
             operation = Operation.fromCode((int) input.read(1), offset + 16);
         }
+
+        /** Checks whether refinement preserves the original size, placement and operator. / 개선 영역이 원래 치수, 배치 및 연산을 유지하는지 확인한다.
+         * @param original intermediate region data / 중간 영역 데이터
+         * @return whether the fields are equal / 필드가 일치하는지 여부
+         */
+        boolean matches(Region original) {
+            return width == original.width && height == original.height && x == original.x && y == original.y && operation == original.operation;
+        }
     }
 }

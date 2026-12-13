@@ -115,6 +115,22 @@ final class PdfJbig2Bitmap {
         }
     }
 
+    /** Copies a rectangle using white pixels outside the source bounds. / 원본 경계 밖에서 흰색을 사용해 사각형을 복사한다.
+     * @param x source column of the new bitmap's origin / 새 비트맵 원점의 원본 열
+     * @param y source row of the new bitmap's origin / 새 비트맵 원점의 원본 행
+     * @param requestedWidth width of the copy / 복사 너비
+     * @param requestedHeight height of the copy / 복사 높이
+     * @return independent bitmap of the requested dimensions / 요청한 치수의 독립 비트맵
+     * @throws IOException on excessive dimensions or cancellation / 치수 초과 또는 작업 중단 시
+     */
+    PdfJbig2Bitmap slice(long x, long y, int requestedWidth, int requestedHeight) throws IOException {
+        PdfJbig2Bitmap result = new PdfJbig2Bitmap(requestedWidth, requestedHeight, false);
+        if (x < width && y < height && x > -requestedWidth && y > -requestedHeight) {
+            result.combine(this, -x, -y, Operation.REPLACE);
+        }
+        return result;
+    }
+
     /** Combines a different bitmap at the given offset, clipping to the destination. / 개별 비트맵을 지정한 위치에서 대상 영역으로 잘라 합성한다.
      * @param source input bitmap / 입력 비트맵
      * @param x horizontal destination offset / 대상 가로 위치
