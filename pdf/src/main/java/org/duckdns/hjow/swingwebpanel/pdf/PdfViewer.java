@@ -7,17 +7,26 @@ import java.awt.FlowLayout;
 import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URL;
 import java.awt.print.PrinterException;
 import java.awt.print.PrinterJob;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -39,6 +48,8 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
+import javax.swing.event.HyperlinkEvent;
+import javax.swing.event.HyperlinkListener;
 
 /** Optional Swing component for opening and displaying PDF documents. / PDF 문서를 열고 표시하는 선택형 Swing 컴포넌트. */
 public class PdfViewer extends JPanel {
@@ -67,6 +78,8 @@ public class PdfViewer extends JPanel {
         FIXED,
         /** Fit the selected page width. / 선택한 쪽 너비에 맞춘다. */
         WIDTH,
+        /** Fit the selected page height for an internal destination. / 내부 목적지에서 선택한 쪽 높이에 맞춘다. */
+        HEIGHT,
         /** Fit the full selected page. / 선택한 쪽 전체에 맞춘다. */
         PAGE
     }
@@ -178,6 +191,12 @@ public class PdfViewer extends JPanel {
     private Fit fit = Fit.FIXED;
     /** Prevents programmatic layout changes from replacing the selected page. / 프로그램 배치 변경이 선택 쪽을 바꾸지 않게 한다. */
     private boolean adjustingView;
+    /** Latest active document search. / 가장 최근에 실행 중인 문서 검색. */
+    private Future<?> search;
+    /** Guards search results after cancellation or a later query. / 취소나 더 최근 검색 뒤의 결과를 구분한다. */
+    private int searchGeneration;
+    /** Last queried text in the current document for repeated searches. / 같은 문서에서 반복 검색에 사용하는 마지막 검색 문자열. */
+    private String query = "";
 
     /** Creates an empty PDF viewer with a document-local password prompt. / 문서 내부 암호 입력을 갖춘 빈 PDF 뷰어를 만든다. */
     public PdfViewer() {
@@ -433,6 +452,176 @@ public class PdfViewer extends JPanel {
         return PrinterJob.getPrinterJob();
     }
 
+    /** Registers a listener for external PDF link activation. / 외부 PDF 링크 활성화 리스너를 등록한다.
+     * @param listener Swing hyperlink listener / Swing 하이퍼링크 리스너
+     * @throws IllegalArgumentException if listener is null / 리스너가 null일 때
+     * @throws IllegalStateException after disposal / 폐기 이후 호출 시
+     */
+    public void addHyperlinkListener(HyperlinkListener listener) {
+        checkAlive();
+        if (listener == null) {
+            throw new IllegalArgumentException("A hyperlink listener is required.");
+        }
+        listenerList.add(HyperlinkListener.class, listener);
+    }
+
+    /** Removes a registration for external PDF link activation. / 외부 PDF 링크 활성화 등록을 제거한다.
+     * @param listener previous Swing listener / 전에 등록한 Swing 리스너
+     * @throws IllegalArgumentException if listener is null / 리스너가 null일 때
+     * @throws IllegalStateException after disposal / 폐기 이후 호출 시
+     */
+    public void removeHyperlinkListener(HyperlinkListener listener) {
+        checkAlive();
+        if (listener == null) {
+            throw new IllegalArgumentException("A hyperlink listener is required.");
+        }
+        listenerList.remove(HyperlinkListener.class, listener);
+    }
+
+    /** Finds text in the current document and reveals a matching page. / 현재 문서에서 텍스트를 찾아 일치하는 쪽을 표시한다.
+     * @param text search text, matched without case / 대소문자 구분 없이 찾을 텍스트
+     * @throws IllegalArgumentException if text is null or empty / 텍스트가 null이거나 비었을 때
+     * @throws IllegalStateException after disposal or when no document is open / 폐기했거나 열린 문서가 없을 때
+     */
+    public void findText(final String text) {
+        checkAlive();
+        if (text == null || text.length() == 0) {
+            throw new IllegalArgumentException("Search text is required.");
+        }
+        if (status != Status.READY) {
+            throw new IllegalStateException("No PDF is ready to search.");
+        }
+        onEdt(new Runnable() {
+            /** Queues the latest text search on the viewer worker. / 최신 텍스트 검색을 뷰어 작업 스레드에 예약한다. */
+            public void run() {
+                if (!disposed && pageCount > 0 && renderer != null) {
+                    startSearch(text);
+                }
+            }
+        });
+    }
+
+    /** Copies the current page's extracted text to the system clipboard when available. / 사용할 수 있으면 현재 쪽의 추출 텍스트를 시스템 클립보드에 복사한다.
+     * @throws IllegalStateException after disposal or when no document is open / 폐기했거나 열린 문서가 없을 때
+     */
+    public void copyPageText() {
+        checkAlive();
+        if (status != Status.READY) {
+            throw new IllegalStateException("No page is ready to copy.");
+        }
+        onEdt(new Runnable() {
+            /** Captures the currently selected page for extraction. / 추출할 현재 선택 쪽을 보관한다. */
+            public void run() {
+                if (!disposed && pageNumber > 0 && renderer != null) {
+                    copyText(renderer, pageNumber - 1, generation);
+                }
+            }
+        });
+    }
+
+    /** Sends extracted text to the system clipboard. / 추출한 텍스트를 시스템 클립보드에 보낸다.
+     * @param text selected page text / 선택 쪽 텍스트
+     */
+    protected void copyToClipboard(String text) {
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+    }
+
+    /** Queues a case-insensitive text search by physical page with wraparound. / 물리 쪽을 순환하는 대소문자 무관 텍스트 검색을 예약한다.
+     * @param text requested text / 요청한 텍스트
+     */
+    private void startSearch(String text) {
+        cancelSearch();
+        final String wanted = text.toLowerCase(Locale.ROOT);
+        final PdfPageRenderer current = renderer;
+        final int count = pageCount;
+        final int first = pageNumber - 1 + (query.equals(wanted) ? 1 : 0);
+        final int sequence = searchGeneration;
+        final long ticket = generation;
+        query = wanted;
+        search = worker.submit(new Runnable() {
+            /** Visits each page at most once using the engine's text-only path. / 엔진의 텍스트 전용 경로로 각 쪽을 최대 한 번 방문한다. */
+            public void run() {
+                int found = 0;
+                // 현재 또는 다음 쪽부터 순서대로 찾으며 문서 끝에서 처음으로 돌아온다.
+                for (int i = 0; i < count && !Thread.currentThread().isInterrupted(); i++) {
+                    int page = (first + i) % count;
+                    try {
+                        if (current.extractText(page).toLowerCase(Locale.ROOT).indexOf(wanted) >= 0) {
+                            found = page + 1;
+                            break;
+                        }
+                    } catch (IOException ignored) {
+                        // 손상된 쪽 텍스트만 건너뛰고 다른 쪽은 계속 검색한다.
+                    }
+                }
+                final int match = found;
+                SwingUtilities.invokeLater(new Runnable() {
+                    /** Applies the latest search result to the original document. / 원래 문서에 가장 최근 검색 결과를 적용한다. */
+                    public void run() {
+                        if (!disposed && ticket == generation && sequence == searchGeneration) {
+                            search = null;
+                            if (match == 0) {
+                                report("Text not found.");
+                            } else {
+                                showPage(match);
+                                if (!disposed && ticket == generation) {
+                                    report("Found on page " + pageLabel + ".");
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        report("Searching PDF...");
+    }
+
+    /** Cancels a queued search and discards any pending result. / 예약한 검색을 취소하고 대기 결과를 버린다. */
+    private void cancelSearch() {
+        searchGeneration++;
+        if (search != null) {
+            search.cancel(true);
+            search = null;
+        }
+    }
+
+    /** Extracts requested page text and transfers it on the event thread. / 요청한 쪽의 텍스트를 추출해 이벤트 스레드에서 전달한다.
+     * @param current captured renderer / 보관한 렌더러
+     * @param page zero-based page to copy / 0부터 시작하는 복사할 쪽 번호
+     * @param ticket source generation / 원본 세대
+     */
+    private void copyText(final PdfPageRenderer current, final int page, final long ticket) {
+        worker.submit(new Runnable() {
+            /** Reads the text without rasterizing the page. / 쪽을 래스터화하지 않고 텍스트를 읽는다. */
+            public void run() {
+                String extracted = null;
+                try {
+                    extracted = current.extractText(page);
+                } catch (IOException ignored) {
+                    // 현재 문서에서만 추출 오류를 표시하도록 결과를 EDT로 넘긴다.
+                }
+                final String text = extracted;
+                SwingUtilities.invokeLater(new Runnable() {
+                    /** Copies text only while the source is still current. / 원본이 아직 현재 문서일 때만 텍스트를 복사한다. */
+                    public void run() {
+                        if (!disposed && ticket == generation) {
+                            if (text == null) {
+                                report("Unable to read PDF page text.");
+                            } else {
+                                try {
+                                    copyToClipboard(text);
+                                    report("Page text copied.");
+                                } catch (RuntimeException unavailable) {
+                                    report("The clipboard is unavailable.");
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+
     /** Prompts for a destination for the currently displayed PDF. / 현재 표시 중인 PDF의 저장 위치를 요청한다. */
     private void chooseSave() {
         if (GraphicsEnvironment.isHeadless() || document == null) {
@@ -551,7 +740,19 @@ public class PdfViewer extends JPanel {
         toolbar.add(button("Print", "Print PDF", "print"));
         menuItem("Download", "save");
         menuItem("Print", "print");
+        menuItem("Copy Page Text", "copy");
+        menuItem("Find", "find");
         canvas.setComponentPopupMenu(documentMenu);
+        canvas.addMouseListener(new MouseAdapter() {
+            /** Requests link activation after one primary click in a page. / 쪽에서 주 버튼으로 한 번 클릭한 뒤 링크 활성화를 요청한다.
+             * @param event Canvas mouse event / 캔버스 마우스 이벤트
+             */
+            public void mouseClicked(MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 1 && !event.isPopupTrigger()) {
+                    clickPage(event.getPoint());
+                }
+            }
+        });
         toolbar.setVisible(false);
         bind("PAGE_UP", "previous");
         bind("PAGE_DOWN", "next");
@@ -560,6 +761,8 @@ public class PdfViewer extends JPanel {
         bind("ctrl 0", "fit");
         bind("ctrl S", "save");
         bind("ctrl P", "print");
+        bind("ctrl C", "copy");
+        bind("ctrl F", "find");
         scroll.getViewport().addChangeListener(new ChangeListener() {
             /** Updates the current page when the viewport moves. / 뷰포트가 이동할 때 현재 쪽을 갱신한다.
              * @param event viewport state change / 뷰포트 상태 변경
@@ -656,6 +859,149 @@ public class PdfViewer extends JPanel {
             chooseSave();
         } else if ("print".equals(command)) {
             print();
+        } else if ("copy".equals(command)) {
+            copyPageText();
+        } else if ("find".equals(command) && !GraphicsEnvironment.isHeadless()) {
+            String text = JOptionPane.showInputDialog(this, "Find text", query);
+            if (text != null && text.length() != 0 && !disposed && status == Status.READY) {
+                findText(text);
+            }
+        }
+    }
+
+    /** Resolves a link at a pointer position without blocking the EDT. / EDT를 막지 않고 포인터 위치의 링크를 해석한다.
+     * @param point position in the scrolled canvas / 스크롤 캔버스 안의 위치
+     */
+    private void clickPage(Point point) {
+        final PdfPageRenderer current = renderer;
+        if (disposed || current == null) {
+            return;
+        }
+        final int index = canvas.pageAt(point.y);
+        if (index < 0) {
+            return;
+        }
+        Rectangle page = canvas.pageBounds(index);
+        if (!page.contains(point)) {
+            return;
+        }
+        final int x = point.x - page.x;
+        final int y = point.y - page.y;
+        final double scale = canvas.displayZoom(index);
+        final long ticket = generation;
+        worker.submit(new Runnable() {
+            /** Reads the target using the current PDF page transform. / 현재 PDF 쪽 변환을 적용해 대상을 읽는다. */
+            public void run() {
+                try {
+                    final PdfPageRenderer.Link link = current.linkAt(index, x, y, scale);
+                    if (link != null) {
+                        SwingUtilities.invokeLater(new Runnable() {
+                            /** Activates the link only for the original document. / 원래 문서일 때만 링크를 활성화한다. */
+                            public void run() {
+                                if (!disposed && ticket == generation && current == renderer) {
+                                    if (link.destination != null) {
+                                        goTo(link.destination);
+                                    } else {
+                                        externalLink(link.uri);
+                                    }
+                                }
+                            }
+                        });
+                    }
+                } catch (IOException ignored) {
+                    // 손상되거나 교체한 문서에 대한 링크 이동은 실행하지 않는다.
+                }
+            }
+        });
+    }
+
+    /** Sends a resolved external link to the viewer's Swing listeners. / 해석한 외부 링크를 뷰어 Swing 리스너에 보낸다.
+     * @param uri external URI reference / 외부 URI 참조
+     */
+    private void externalLink(URI uri) {
+        URL address = null;
+        String description = uri.toASCIIString();
+        try {
+            address = new URL(source.location, description);
+            description = address.toExternalForm();
+        } catch (MalformedURLException ignored) {
+            // 지원하지 않는 URL 핸들러에도 원래 URI를 리스너 설명으로 전달한다.
+        }
+        HyperlinkEvent event = new HyperlinkEvent(this, HyperlinkEvent.EventType.ACTIVATED, address, description);
+        // Swing 리스너의 스냅샷에 한 번씩 활성화 이벤트를 보낸다.
+        for (HyperlinkListener listener : listenerList.getListeners(HyperlinkListener.class)) {
+            listener.hyperlinkUpdate(event);
+        }
+    }
+
+    /** Applies an internal destination's physical page, magnification and position. / 내부 목적지의 물리 쪽·확대율·위치를 적용한다.
+     * @param destination parsed PDF destination / 해석한 PDF 목적지
+     */
+    private void goTo(PdfNavigation.Destination destination) {
+        long ticket = generation;
+        Point previous = scroll.getViewport().getViewPosition();
+        Rectangle old = canvas.pageBounds(pageNumber - 1);
+        int dx = previous.x - old.x;
+        int dy = previous.y - old.y;
+        switch (destination.view) {
+            case WIDTH: case CONTENT_WIDTH:
+                fit = Fit.WIDTH;
+                break;
+            case HEIGHT: case CONTENT_HEIGHT:
+                fit = Fit.HEIGHT;
+                break;
+            case PAGE: case CONTENT:
+                fit = Fit.PAGE;
+                break;
+            default:
+                fit = Fit.FIXED;
+                break;
+        }
+        showPage(destination.page + 1);
+        if (disposed || ticket != generation || pageNumber != destination.page + 1) {
+            return;
+        }
+        PdfCatalog.Page page = renderer.catalog().pages().get(destination.page);
+        if (destination.view == PdfNavigation.View.RECTANGLE) {
+            fitRectangle(destination, page, ticket);
+        } else {
+            if (destination.zoom != null) {
+                updateZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, destination.zoom.doubleValue())));
+            }
+            if (!disposed && ticket == generation && pageNumber == destination.page + 1
+                    && (fit == Fit.WIDTH || fit == Fit.HEIGHT || destination.view == PdfNavigation.View.POSITION)) {
+                AffineTransform transform = PdfPageRenderer.transform(page.cropBox, page.rotation, canvas.displayZoom(destination.page) * page.userUnit);
+                double left = destination.left == null ? page.cropBox.left : destination.left.doubleValue();
+                double top = destination.top == null ? page.cropBox.top : destination.top.doubleValue();
+                Point2D anchor = transform.transform(new Point2D.Double(left, top), null);
+                boolean turned = page.rotation == 90 || page.rotation == 270;
+                boolean setX = turned ? destination.top != null : destination.left != null;
+                boolean setY = turned ? destination.left != null : destination.top != null;
+                Rectangle bounds = canvas.pageBounds(destination.page);
+                moveViewport(bounds.x + (setX ? anchor.getX() : dx), bounds.y + (setY ? anchor.getY() : dy));
+            }
+        }
+    }
+
+    /** Fits and centers an explicit FitR rectangle in the visible viewport. / 가시 뷰포트에 명시 FitR 사각형을 맞추고 가운데 정렬한다.
+     * @param destination rectangle destination / 사각형 목적지
+     * @param page destination page geometry / 목적지 쪽 영역
+     * @param ticket original source generation / 원래 원본 세대
+     */
+    private void fitRectangle(PdfNavigation.Destination destination, PdfCatalog.Page page, long ticket) {
+        double left = destination.left.doubleValue();
+        double bottom = destination.bottom.doubleValue();
+        Rectangle2D source = new Rectangle2D.Double(left, bottom, destination.right.doubleValue() - left, destination.top.doubleValue() - bottom);
+        Dimension extent = scroll.getViewport().getExtentSize();
+        AffineTransform normal = PdfPageRenderer.transform(page.cropBox, page.rotation, page.userUnit);
+        Rectangle2D bounds = normal.createTransformedShape(source).getBounds2D();
+        double requested = Math.min(extent.width / bounds.getWidth(), extent.height / bounds.getHeight());
+        updateZoom(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, requested)));
+        if (!disposed && ticket == generation && pageNumber == destination.page + 1) {
+            AffineTransform transform = PdfPageRenderer.transform(page.cropBox, page.rotation, canvas.displayZoom(destination.page) * page.userUnit);
+            Rectangle2D box = transform.createTransformedShape(source).getBounds2D();
+            Rectangle paper = canvas.pageBounds(destination.page);
+            moveViewport(paper.x + box.getCenterX() - extent.width / 2.0, paper.y + box.getCenterY() - extent.height / 2.0);
         }
     }
 
@@ -748,13 +1094,21 @@ public class PdfViewer extends JPanel {
      */
     private void reveal(int page) {
         Rectangle bounds = canvas.pageBounds(page - 1);
+        moveViewport(scroll.getViewport().getViewPosition().x, bounds.y - PdfViewerCanvas.GAP);
+    }
+
+    /** Moves the viewport without replacing a selection made by a document command. / 문서 명령에서 선택한 쪽을 바꾸지 않으면서 뷰포트를 이동한다.
+     * @param x requested horizontal position / 요청 가로 위치
+     * @param y requested vertical position / 요청 세로 위치
+     */
+    private void moveViewport(double x, double y) {
         adjustingView = true;
         try {
             Dimension extent = scroll.getViewport().getExtentSize();
             Dimension preferred = canvas.getPreferredSize();
-            Point current = scroll.getViewport().getViewPosition();
-            scroll.getViewport().setViewPosition(new Point(Math.min(current.x, Math.max(0, preferred.width - extent.width)),
-                    Math.min(bounds.y - PdfViewerCanvas.GAP, Math.max(0, preferred.height - extent.height))));
+            int left = (int) Math.round(Math.max(0, Math.min(x, preferred.width - extent.width)));
+            int top = (int) Math.round(Math.max(0, Math.min(y, preferred.height - extent.height)));
+            scroll.getViewport().setViewPosition(new Point(left, top));
         } finally {
             adjustingView = false;
         }
@@ -787,9 +1141,11 @@ public class PdfViewer extends JPanel {
             Dimension extent = scroll.getViewport().getExtentSize();
             if (extent.width > 2 * PdfViewerCanvas.GAP && extent.height > 2 * PdfViewerCanvas.GAP) {
                 Dimension page = PdfViewerCanvas.displaySize(renderer.catalog().pages().get(pageNumber - 1), 1);
-                scale = (extent.width - 2 * PdfViewerCanvas.GAP) / (double) page.width;
+                double fitWidth = (extent.width - 2 * PdfViewerCanvas.GAP) / (double) page.width;
+                double fitHeight = (extent.height - 2 * PdfViewerCanvas.GAP) / (double) page.height;
+                scale = fit == Fit.HEIGHT ? fitHeight : fitWidth;
                 if (fit == Fit.PAGE) {
-                    scale = Math.min(scale, (extent.height - 2 * PdfViewerCanvas.GAP) / (double) page.height);
+                    scale = Math.min(fitWidth, fitHeight);
                 }
                 scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale));
             }
@@ -825,6 +1181,10 @@ public class PdfViewer extends JPanel {
                 outputs.shutdown();
                 publishPages(0, 0);
                 setStatus(Status.DISPOSED, "");
+                // 더 이상 외부 링크를 전달하지 않으므로 사용자 등록도 함께 해제한다.
+                for (HyperlinkListener listener : listenerList.getListeners(HyperlinkListener.class)) {
+                    listenerList.remove(HyperlinkListener.class, listener);
+                }
                 removeAll();
             }
         });
@@ -1023,6 +1383,8 @@ public class PdfViewer extends JPanel {
 
     /** Closes the current engine file and releases its temporary source. / 현재 엔진 파일을 닫고 임시 원본을 해제한다. */
     private void releaseSource() {
+        cancelSearch();
+        query = "";
         canvas.configure(null, zoom);
         if (document != null) {
             document.release();

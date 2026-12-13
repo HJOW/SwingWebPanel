@@ -5,9 +5,12 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.NoninvertibleTransformException;
+import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 
@@ -24,6 +27,23 @@ final class PdfPageRenderer {
          * @throws IOException on decoding or render failure / 해석 또는 그리기 실패 시
          */
         void paint(Graphics2D canvas, BufferedImage surface, PdfContent content, PdfCatalog.Page page) throws IOException;
+    }
+
+    /** Activation information for a clickable link in a displayed page. / 표시 쪽의 클릭 가능한 링크 활성화 정보. */
+    static final class Link {
+        /** Optional internal destination. / 선택 내부 목적지. */
+        final PdfNavigation.Destination destination;
+        /** Optional external URI with click coordinates applied. / 클릭 좌표를 적용한 선택 외부 URI. */
+        final URI uri;
+
+        /** Creates a fixed navigation description for a hit. / 선택한 영역의 고정 이동 설명을 만든다.
+         * @param destination optional local navigation destination / 선택 로컬 이동 목적지
+         * @param uri optional external URI / 선택 외부 URI
+         */
+        Link(PdfNavigation.Destination destination, URI uri) {
+            this.destination = destination;
+            this.uri = uri;
+        }
     }
 
     /** Longest supported dimension of a single page raster. / 하나의 쪽 이미지에 지원하는 최대 변 길이. */
@@ -60,6 +80,28 @@ final class PdfPageRenderer {
      */
     PdfCatalog catalog() {
         return catalog;
+    }
+
+    /** Finds an active PDF link at a point relative to the displayed raster. / 표시 래스터 기준 점에서 활성 PDF 링크를 찾는다.
+     * @param pageIndex zero-based PDF page index / 0부터 시작하는 PDF 쪽 번호
+     * @param x horizontal distance from the page's displayed left edge / 표시 쪽 왼쪽에서 떨어진 가로 거리
+     * @param y vertical distance from the page's displayed top edge / 표시 쪽 위에서 떨어진 세로 거리
+     * @param zoom visible page zoom in pixels per point / 가시 쪽의 포인트당 화소 확대율
+     * @return link activation description, or null outside an active link / 링크 활성화 설명 또는 활성 링크 밖이면 null
+     * @throws IOException on reference or optional-content errors / 참조 또는 선택 콘텐츠 오류 시
+     */
+    Link linkAt(int pageIndex, double x, double y, double zoom) throws IOException {
+        PdfCatalog.Page page = catalog.pages().get(pageIndex);
+        AffineTransform mapping = transform(page.cropBox, page.rotation, zoom * page.userUnit);
+        try {
+            Point2D point = mapping.inverseTransform(new Point2D.Double(x, y), null);
+            PdfOptionalContent optional = new PdfOptionalContent(file, catalog.entries().get("OCProperties"), zoom,
+                    Locale.getDefault(), PdfOptionalContent.Event.VIEW);
+            PdfAnnotations.Annotation hit = annotations.linkAt(pageIndex, point.getX(), point.getY(), zoom, optional);
+            return hit == null ? null : new Link(hit.target.destination, hit.activatedUri(point, page.rotation, zoom));
+        } catch (NoninvertibleTransformException e) {
+            return null;
+        }
     }
 
     /** Extracts a page's text in content order without creating an output raster. / 출력 래스터를 만들지 않고 콘텐츠 순서로 쪽 텍스트를 추출한다.

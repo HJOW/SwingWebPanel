@@ -104,6 +104,15 @@ final class PdfViewerCanvas extends JComponent implements Scrollable {
         return bounds;
     }
 
+    /** Returns the displayed geometry scale after limiting exceptionally large pages. / 예외적으로 큰 쪽에 한도를 적용한 표시 영역 배율을 반환한다.
+     * @param index zero-based page index / 0부터 시작하는 쪽 번호
+     * @return page display zoom / 쪽 표시 확대율
+     */
+    double displayZoom(int index) {
+        PdfCatalog.Page page = pages.get(index);
+        return displayScale(page, zoom) / page.userUnit;
+    }
+
     /** Finds the first page whose bottom is below the viewport position. / 아래쪽 경계가 뷰포트 위치보다 밑에 있는 첫 쪽을 찾는다.
      * @param y vertical canvas position / 캔버스 세로 위치
      * @return zero-based page index or -1 for an empty view / 0부터 시작하는 번호 또는 빈 화면이면 -1
@@ -268,10 +277,20 @@ final class PdfViewerCanvas extends JComponent implements Scrollable {
     static Dimension displaySize(PdfCatalog.Page page, double zoom) {
         double width = page.cropBox.right - page.cropBox.left;
         double height = page.cropBox.top - page.cropBox.bottom;
-        double scale = Math.min(zoom * page.userUnit, MAX_DISPLAY / Math.max(width, height));
+        double scale = displayScale(page, zoom);
         boolean turned = page.rotation == 90 || page.rotation == 270;
         return new Dimension(Math.max(1, (int) Math.ceil((turned ? height : width) * scale)),
                 Math.max(1, (int) Math.ceil((turned ? width : height) * scale)));
+    }
+
+    /** Limits the combined display scale without changing the aspect ratio. / 가로세로 비를 유지하면서 결합 표시 배율에 한도를 적용한다.
+     * @param page page geometry / 쪽 영역
+     * @param zoom display magnification / 표시 확대율
+     * @return output pixels per PDF user coordinate / PDF 사용자 좌표당 출력 화소
+     */
+    private static double displayScale(PdfCatalog.Page page, double zoom) {
+        double extent = Math.max(page.cropBox.right - page.cropBox.left, page.cropBox.top - page.cropBox.bottom);
+        return Math.min(zoom * page.userUnit, MAX_DISPLAY / extent);
     }
 
     /** Returns the display extent of all pages. / 모든 쪽의 표시 영역을 반환한다.

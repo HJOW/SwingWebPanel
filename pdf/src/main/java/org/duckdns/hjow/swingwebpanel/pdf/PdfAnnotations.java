@@ -7,6 +7,7 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -142,6 +143,31 @@ final class PdfAnnotations {
                 return area.contains(point) && visible(PdfOptionalContent.Event.VIEW, optional);
             } catch (NoninvertibleTransformException e) {
                 return false;
+            }
+        }
+
+        /** Returns the URI adjusted for a link requesting annotation-local click coordinates. / 주석 로컬 클릭 좌표를 요청하는 링크에 맞춘 URI를 반환한다.
+         * @param point hit point in initial page space / 초기 쪽 공간에서 선택한 점
+         * @param rotation clockwise page rotation / 시계 방향 쪽 회전
+         * @param zoom current viewing scale / 현재 보기 배율
+         * @return external link URI or null for a local destination / 외부 링크 URI 또는 로컬 목적지이면 null
+         */
+        URI activatedUri(Point2D point, int rotation, double zoom) {
+            URI uri = target.uri;
+            if (uri == null || !target.map) {
+                return uri;
+            }
+            try {
+                Point2D local = placement(rotation, zoom, PdfOptionalContent.Event.VIEW).inverseTransform(point, null);
+                long x = Math.round(local.getX() - rectangle.getMinX());
+                long y = Math.round(rectangle.getMaxY() - local.getY());
+                String text = uri.toASCIIString();
+                int fragment = text.indexOf('#');
+                String suffix = fragment < 0 ? "" : text.substring(fragment);
+                String path = fragment < 0 ? text : text.substring(0, fragment);
+                return URI.create(path + (path.indexOf('?') < 0 ? "?" : "&") + x + "," + y + suffix);
+            } catch (NoninvertibleTransformException e) {
+                return uri;
             }
         }
     }

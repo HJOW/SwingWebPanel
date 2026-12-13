@@ -151,7 +151,7 @@ public final class PdfViewerCanvasTest {
     /** Recursively performs layout of an unattached Swing component tree. / 창에 연결하지 않은 Swing 컴포넌트 트리를 재귀적으로 배치한다.
      * @param parent container to lay out / 배치할 컨테이너
      */
-    private static void layout(Container parent) {
+    static void layout(Container parent) {
         parent.doLayout();
         // 화면 창이 없으므로 각 가시 컨테이너의 배치도 직접 적용한다.
         for (Component child : parent.getComponents()) {
@@ -167,7 +167,7 @@ public final class PdfViewerCanvasTest {
      * @param <T> component type / 컴포넌트 유형
      * @return component or null if absent / 컴포넌트 또는 없으면 null
      */
-    private static <T extends Component> T find(Container parent, Class<T> type) {
+    static <T extends Component> T find(Container parent, Class<T> type) {
         // 보이는 카드와 도구 모음의 자식만 확인한다.
         for (Component child : parent.getComponents()) {
             if (!child.isVisible()) {
