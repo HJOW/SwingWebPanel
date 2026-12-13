@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Color;
+import java.awt.color.ColorSpace;
+import java.awt.color.ICC_Profile;
 import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -125,6 +127,50 @@ public final class PdfJpxColorTest {
                 new int[][] { { 15, 1, 1 }, { 143, 1, 1 }, { 143, 1, 1 } }, "000000");
         PdfColorSpace explicit = color(19, signed, "0000006400000000000000ff00000000000000ff00000000");
         checkRgb(explicit.rgb(fractions(signed, 21511, 20016, 2155)), 180, 55, 95, "signed explicit color axes");
+    }
+
+    /** Chooses a higher supported ICC candidate and bypasses malformed profiles. / 우선순위가 높은 지원 ICC 후보를 선택하고 손상 프로파일을 건너뛴다.
+     * @throws IOException when profiles or sample fixtures cannot be read / 프로파일 또는 샘플 시험 자료를 읽을 수 없을 때
+     */
+    public void testIccSelectionAndFallback() throws IOException {
+        byte[] linear = ICC_Profile.getInstance(ColorSpace.CS_LINEAR_RGB).getData();
+        byte[] malformed = linear.clone();
+        malformed[36] = 0;
+        PdfJpxChannels.Channel[] rgb = channels(1, new int[][] { { 15, 1, 1 }, { 15, 1, 1 }, { 15, 1, 1 } }, "000000");
+        PdfJpxMetadata candidates = new PdfJpxMetadata();
+        candidates.read(PdfJpxContainer.code("colr"), new PdfJpxCursor(new byte[] { 1, 1, 1, 0, 0, 0, 16 }));
+        addProfile(candidates, 3, 10, 1, malformed);
+        addProfile(candidates, 2, 5, 1, linear);
+        candidates.validate(3);
+        PdfColorSpace chosen = PdfJpxColor.choose(candidates, rgb);
+        Check.isTrue(chosen instanceof PdfJpxIcc, "usable restricted profile follows a damaged preferred ICC profile");
+        Color mid = chosen.rgb(fractions(rgb, 32768, 32768, 32768));
+        Check.near(188, mid.getRed(), 1, "linear profile conversion uses full input precision");
+        Check.near(mid.getRed(), mid.getBlue(), 1, "linear profile preserves a neutral RGB input");
+        PdfJpxMetadata rebuilt = new PdfJpxMetadata();
+        byte[] gray = ICC_Profile.getInstance(ColorSpace.CS_GRAY).getData();
+        addProfile(rebuilt, 3, 10, 1, gray);
+        rebuilt.read(PdfJpxContainer.code("colr"), new PdfJpxCursor(new byte[] { 1, 0, 1, 0, 0, 0, 18 }));
+        rebuilt.validate(3);
+        PdfColorSpace ycc = PdfJpxColor.choose(rebuilt, rgb);
+        checkRgb(ycc.rgb(fractions(rgb, 32768, 32768, 32768)), 128, 128, 128, "wrong profile color count selects the next space");
+        PdfJpxChannels.Channel[] greyscale = channels(1, new int[][] { { 7, 1, 1 } }, "00");
+        Check.isTrue(PdfJpxColor.choose(rebuilt, greyscale) instanceof PdfJpxIcc, "general ICC is chosen for a matching source");
+        Check.isTrue(PdfJpxColor.choose(new PdfJpxMetadata(), rgb) == PdfDeviceColor.RGB, "device RGB fallback");
+    }
+
+    /** Adds an ICC color specification to a test candidate list. / 시험 후보 목록에 ICC 색 선언을 추가한다.
+     * @param metadata destination metadata list / 대상 메타데이터 목록
+     * @param method restricted or general ICC method / 제한 또는 일반 ICC 방식
+     * @param priority declared precedence / 선언한 우선순위
+     * @param approximation approximation rank / 근사 등급
+     * @param profile complete ICC profile bytes / 전체 ICC 프로파일 바이트
+     * @throws IOException when combining profile data fails / 프로파일 데이터를 합치지 못할 때
+     */
+    private static void addProfile(PdfJpxMetadata metadata, int method, int priority, int approximation, byte[] profile)
+            throws IOException {
+        byte[] data = PdfJpxPacketRoutingTest.join(new byte[] { (byte) method, (byte) priority, (byte) approximation }, profile);
+        metadata.read(PdfJpxContainer.code("colr"), new PdfJpxCursor(data));
     }
 
     /** Resolves one declared enumerated JPEG 2000 space. / 열거한 JPEG 2000 색 공간 하나를 해석한다.

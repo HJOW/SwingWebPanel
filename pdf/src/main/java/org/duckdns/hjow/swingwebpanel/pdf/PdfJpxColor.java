@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Color;
+import java.io.IOException;
 
 /** Converts the enumerated color spaces carried by JPEG 2000 containers. / JPEG 2000 컨테이너가 제공하는 열거 색 공간을 변환한다. */
 final class PdfJpxColor extends PdfColorSpace {
@@ -44,6 +45,35 @@ final class PdfJpxColor extends PdfColorSpace {
         super(3);
         this.matrix = matrix;
         this.parameters = parameters;
+    }
+
+    /** Chooses an embedded color description or the PDF device fallback. / 내장 색 선언을 고르거나 PDF 장치 색으로 대체한다.
+     * @param metadata validated container color declarations in priority order / 우선순위로 정리한 검증된 컨테이너 색 선언
+     * @param channels ordered mapped color channels / 순서대로 매핑한 색 채널
+     * @return applicable color conversion / 적용할 색 변환
+     * @throws IOException if interrupted or a fallback for this channel count is undefined / 작업이 중단되거나 이 채널 수의 대체가 정의되지 않았을 때
+     */
+    static PdfColorSpace choose(PdfJpxMetadata metadata, PdfJpxChannels.Channel[] channels) throws IOException {
+        // 우선순위와 근사 등급 순으로 지원하는 첫 선언을 선택한다.
+        for (PdfJpxMetadata.ColorSpec declaration : metadata.colors) {
+            PdfInput.checkInterrupted();
+            PdfColorSpace choice;
+            if (declaration.method == 2 || declaration.method == 3) {
+                choice = PdfJpxIcc.read(declaration.payload, declaration.method == 2, channels.length);
+            } else {
+                choice = enumerated(declaration, channels);
+            }
+            if (choice != null) {
+                return choice;
+            }
+        }
+        switch (channels.length) {
+            case 1: return PdfDeviceColor.GRAY;
+            case 3: return PdfDeviceColor.RGB;
+            case 4: return PdfDeviceColor.CMYK;
+            default:
+                throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JPEG 2000 colour space");
+        }
     }
 
     /** Resolves an enumerated color candidate with its native sample precision. / 원래 샘플 정밀도로 열거 색 후보를 해석한다.
