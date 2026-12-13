@@ -5,6 +5,44 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies SCTP send queues, receive credit and retransmission. / SCTP 송신 대기열·수신 윈도·재전송을 검증한다. */
 public final class SctpSenderTest {
+    /** Enforces congestion credit, then sends only one packet until timeout recovery is acknowledged. / 혼잡 크레딧을 적용하고 시간 초과 복구 확인 전까지 패킷 하나만 보낸다. */
+    public void testCongestionWindowAndTimeoutRecovery() {
+        SctpSender sender = new SctpSender(10, 20000, 20000, 20000);
+        Check.isTrue(sender.offer(1, 0, 53, false, new byte[6 * SctpSender.FRAGMENT_SIZE]), "six DATA chunks available");
+        for (int i = 0; i < 4; i++) { // 초기 네 패킷으로 혼잡 윈도를 채운다.
+            Check.equal(Long.valueOf(10 + i), Long.valueOf(sender.poll(100).tsn), "initial flight packet");
+        }
+        Check.equal(null, sender.poll(100), "initial window bounds the flight");
+        sender.acknowledge(new SctpSack(10, 20000, new Gap[0], new long[0]), 120);
+        Check.equal(Long.valueOf(14), Long.valueOf(sender.poll(121).tsn), "acknowledgement releases one packet");
+        Check.equal(Long.valueOf(15), Long.valueOf(sender.poll(121).tsn), "slow start admits one more packet");
+        Check.equal(Long.valueOf(11), Long.valueOf(sender.poll(1100).tsn), "earliest deadline retransmits first");
+        Check.equal(null, sender.poll(1101), "timeout recovery waits for the retransmitted packet");
+        sender.acknowledge(new SctpSack(11, 20000, new Gap[0], new long[0]), 1102);
+        Check.equal(Long.valueOf(12), Long.valueOf(sender.poll(1103).tsn), "acknowledgement permits another pending recovery");
+    }
+
+    /** Counts only fresh higher gap acknowledgements toward the fast retransmit threshold. / 새로 확인한 더 높은 간격만 빠른 재전송 한도에 계산한다. */
+    public void testFastRetransmissionUsesNewGapInformation() {
+        SctpSender sender = new SctpSender(100, 10000, 10000, 10000);
+        Check.isTrue(sender.offer(1, 0, 53, false, new byte[4 * SctpSender.FRAGMENT_SIZE]), "four fragments available");
+        for (int i = 0; i < 4; i++) { // 첫 조각만 유실되게 네 조각을 모두 보낸다.
+            Check.equal(Long.valueOf(100 + i), Long.valueOf(sender.poll(100).tsn), "sent the next fragment");
+        }
+        SctpSack first = new SctpSack(99, 10000, new Gap[] {new Gap(2, 2)}, new long[0]);
+        sender.acknowledge(first, 110);
+        sender.acknowledge(first, 111);
+        sender.acknowledge(first, 112);
+        Check.equal(null, sender.poll(113), "duplicate SACKs do not trigger fast retransmission");
+        sender.acknowledge(new SctpSack(99, 10000, new Gap[] {new Gap(2, 3)}, new long[0]), 114);
+        Check.equal(null, sender.poll(115), "two distinct higher reports are insufficient");
+        sender.acknowledge(new SctpSack(99, 10000, new Gap[] {new Gap(2, 4)}, new long[0]), 116);
+        Check.equal(Long.valueOf(100), Long.valueOf(sender.poll(117).tsn), "third distinct report retransmits before RTO");
+        Check.equal(null, sender.poll(118), "fast retransmission occurs once");
+        sender.acknowledge(new SctpSack(103, 10000, new Gap[0], new long[0]), 119);
+        Check.isTrue(sender.isDrained(), "full acknowledgement exits recovery");
+    }
+
     /** Abandons every fragment of an expired message without skipping preceding reliable DATA. / 만료 메시지의 모든 조각을 포기하고 앞선 신뢰 DATA는 건너뛰지 않는다. */
     public void testTimedAbandonmentAndLostForwardAcknowledgement() {
         SctpSender sender = new SctpSender(10, 5000, 3000, 5000);
@@ -78,7 +116,9 @@ public final class SctpSenderTest {
         Check.isTrue(sender.poll(1001) == middle, "only missing fragment retransmits");
         Check.isTrue(sender.poll(1002) == null, "gap-acknowledged chunk is not re-sent");
         sender.acknowledge(sack(0xffffffffL, 4096, NO_GAPS));
-        Check.isTrue(sender.poll(1002) == last, "reneged gap gets retransmitted");
+        Check.isTrue(sender.poll(1002) == null, "reneging does not acknowledge the timeout recovery packet");
+        sender.acknowledge(sack(0, 4096, NO_GAPS));
+        Check.isTrue(sender.poll(1003) == last, "reneged gap retransmits after timeout recovery makes progress");
         sender.acknowledge(sack(1, 4096, NO_GAPS));
         Check.equal(0, sender.getBufferedBytes(), "cumulative ACK releases every fragment");
         Check.isTrue(sender.poll(5000) == null, "no outstanding retransmissions");

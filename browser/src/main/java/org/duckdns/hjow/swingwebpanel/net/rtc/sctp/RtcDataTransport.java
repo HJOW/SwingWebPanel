@@ -39,7 +39,8 @@ public final class RtcDataTransport {
         this.path = path;
         this.client = client;
         this.sendLimit = sendLimit;
-        this.association = new SctpAssociation(localPort, remotePort, receiveLimit, sendLimit, random);
+        boolean ipv6 = path.getLocalAddress().getAddress().getAddress().length == 16;
+        this.association = new SctpAssociation(localPort, remotePort, receiveLimit, sendLimit, random, ipv6);
     }
 
     /** Reports the local DTLS role for selecting DCEP stream identifiers. / DCEP 스트림 식별자 선택에 쓰는 로컬 DTLS 역할을 반환한다.

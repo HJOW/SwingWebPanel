@@ -16,16 +16,14 @@ final class SctpSender {
     private static final long MASK = 0xffffffffL;
     /** Fragment size that fits conservative DTLS path overhead. / 보수적인 DTLS 경로 오버헤드를 포함해 보낼 수 있는 조각 크기. */
     static final int FRAGMENT_SIZE = 1100;
-    /** Initial flight limit in bytes. / 초기 미확인 데이터 용량의 바이트 수. */
-    private static final int INITIAL_FLIGHT = 4 * FRAGMENT_SIZE;
     /** Maximum number of queued and outstanding fragments. / 대기 및 미확인 조각의 최대 개수. */
     private static final int MAX_CHUNKS = 4096;
-    /** Initial retransmission timeout in milliseconds. / 최초 재전송 타임아웃(밀리초). */
-    private static final long INITIAL_RTO = 1000L;
     /** Maximum timeout in milliseconds. / 최대 재전송 타임아웃(밀리초). */
     private static final long MAX_RTO = 60000L;
     /** Maximum unanswered retransmissions per fragment. / 조각별 무응답 재전송 한도. */
     private static final int RETRANSMISSIONS = 10;
+    /** Number of new missing indications before fast retransmission. / 빠른 재전송 전 새 누락 통지의 수. */
+    private static final int FAST_MISSING_REPORTS = 3;
     /** Number of skipped ordered streams fitting one conservative control datagram. / 보수적인 제어 데이터그램 하나에 넣을 수 있는 생략 순차 스트림 수. */
     private static final int MAX_FORWARD_STREAMS = (FRAGMENT_SIZE - 4) / 4;
 
@@ -39,10 +37,22 @@ final class SctpSender {
     private final int maximumMessage;
     /** Limit on the bytes reserved for queued and outstanding data. / 대기 및 미확인 데이터에 허용하는 총 바이트 크기. */
     private final int capacity;
+    /** Congestion state of the selected DTLS path. / 선택한 DTLS 경로의 혼잡 상태. */
+    private final SctpCongestion congestion;
     /** Bytes reserved for queued and outstanding data. / 대기 및 미확인 데이터가 점유하는 바이트 수. */
     private int buffered;
     /** Bytes in flight after subtracting gap acknowledgements. / 간격 확인을 고려한 미확인 전송 바이트 수. */
     private int inFlight;
+    /** Padded DATA bytes in flight for the congestion window. / 혼잡 윈도에 반영하는 패딩 포함 미확인 DATA 바이트. */
+    private int congestionFlight;
+    /** Current unambiguous first-transmission RTT probe. / 현재 모호하지 않은 최초 송신 RTT 표본. */
+    private Fragment rttProbe;
+    /** Last sent TSN at entry into Fast Recovery. / 빠른 복구에 들어갈 때의 마지막 송신 TSN. */
+    private long fastRecoveryEnd;
+    /** Whether the fast recovery point has not been acknowledged. / 빠른 복구 지점이 아직 확인되지 않았는지 여부. */
+    private boolean fastRecovery;
+    /** The only fragment allowed during timeout recovery. / 시간 초과 복구에서 보낼 수 있는 유일한 조각. */
+    private Fragment timeoutProbe;
     /** Last advertised window from the peer. / 상대가 마지막으로 알린 수신 윈도. */
     private long peerCredit;
     /** Next assignable TSN. / 다음에 할당할 TSN. */
@@ -72,6 +82,16 @@ final class SctpSender {
      * @param maximumMessage peer's bounded incoming message size / 상대의 최대 수신 메시지 크기
      * @param capacity maximum queued and outstanding payload bytes / 대기 및 미확인 페이로드의 최대 바이트 수 */
     SctpSender(long initialTsn, long peerCredit, int maximumMessage, int capacity) {
+        this(initialTsn, peerCredit, maximumMessage, capacity, false);
+    }
+
+    /** Creates a sender with the selected path's address family. / 선택 경로의 주소군으로 송신기를 생성한다.
+     * @param initialTsn local first TSN / 로컬 최초 TSN
+     * @param peerCredit initial window from the peer / 상대의 초기 수신 윈도
+     * @param maximumMessage peer's message size limit / 상대 메시지 크기 한도
+     * @param capacity maximum reserved payload bytes / 예약한 페이로드 최대 바이트
+     * @param ipv6 whether the route uses IPv6 / IPv6 경로인지 여부 */
+    SctpSender(long initialTsn, long peerCredit, int maximumMessage, int capacity, boolean ipv6) {
         if (initialTsn < 0 || initialTsn > MASK || peerCredit < 0 || peerCredit > MASK || maximumMessage < 1 || capacity < 1) {
             throw new IllegalArgumentException("Invalid SCTP send limits");
         }
@@ -81,6 +101,7 @@ final class SctpSender {
         this.peerCredit = peerCredit;
         this.maximumMessage = maximumMessage;
         this.capacity = capacity;
+        congestion = new SctpCongestion(FRAGMENT_SIZE + 16, ipv6);
     }
 
     /** Reserves a complete message and assigns consecutive TSNs to its fragments. / 메시지 전체를 예약하고 조각에 연속 TSN을 할당한다.
@@ -144,21 +165,12 @@ final class SctpSender {
         }
         expire(now);
         moveAbandonedHead();
-        // 새 DATA에 앞서 대기 시간이 지난 미확인 조각을 다시 보낸다.
-        for (Fragment entry : sent.values()) {
-            if (entry.data != null && !entry.gapAcknowledged && now - entry.sentAt >= entry.rto) {
-                if (entry.retries >= RETRANSMISSIONS) {
-                    failed = true;
-                    return null;
-                }
-                entry.retries++;
-                entry.sentAt = now;
-                entry.rto = Math.min(MAX_RTO, entry.rto * 2);
-                return entry.data;
-            }
+        SctpData retry = retransmit(now);
+        if (retry != null || timeoutProbe != null || failed) {
+            return retry;
         }
         Fragment first = pending.peek();
-        if (first == null || inFlight + first.data.payloadSize() > INITIAL_FLIGHT) {
+        if (first == null || congestionFlight >= congestion.window()) {
             return null;
         }
         SctpData data = first.data;
@@ -170,10 +182,65 @@ final class SctpSender {
         pending.remove();
         first.sentAt = now;
         first.probe = probe;
+        first.rto = congestion.rto();
         sent.put(Long.valueOf(data.tsn), first);
+        if (rttProbe == null) {
+            rttProbe = first;
+        }
         highestSent = data.tsn;
         inFlight += data.payloadSize();
+        congestionFlight += data.wireSize();
         return data;
+    }
+
+    /** Selects the fast or timed retransmission allowed in the current recovery state. / 현재 복구 상태에서 빠른 또는 시간 초과 재전송을 고른다.
+     * @param now monotonic path time / 단조 경로 시각
+     * @return retransmitted DATA or null / 재전송 DATA 또는 null */
+    private SctpData retransmit(long now) {
+        if (timeoutProbe != null) {
+            if (timeoutProbe.data != null) {
+                return now - timeoutProbe.sentAt >= timeoutProbe.rto ? retry(timeoutProbe, now, false) : null;
+            }
+            timeoutProbe = null;
+        }
+        for (Fragment entry : sent.values()) { // 여러 SACK으로 확인한 빠른 유실을 먼저 처리한다.
+            if (entry.data != null && !entry.gapAcknowledged && entry.fastPending) {
+                return retry(entry, now, true);
+            }
+        }
+        for (Fragment entry : sent.values()) { // 타이머가 끝난 가장 이른 미확인 조각을 고른다.
+            if (entry.data != null && !entry.gapAcknowledged && now - entry.sentAt >= entry.rto) {
+                return retry(entry, now, false);
+            }
+        }
+        return null;
+    }
+
+    /** Retransmits one fragment, updating timer and ambiguous RTT state. / 타이머와 모호한 RTT를 갱신하며 조각 하나를 재전송한다.
+     * @param entry retransmitted fragment / 재전송할 조각
+     * @param now monotonic retransmission time / 단조 재전송 시각
+     * @param fast whether gap reports triggered retransmission / 간격 보고로 재전송하는지 여부
+     * @return emitted DATA or null after retry exhaustion / 전송 DATA. 재시도 소진 시 null */
+    private SctpData retry(Fragment entry, long now, boolean fast) {
+        if (entry.retries >= RETRANSMISSIONS) {
+            failed = true;
+            return null;
+        }
+        if (rttProbe != null && distance(cumulativeAck, entry.tsn) <= distance(cumulativeAck, rttProbe.tsn)) {
+            rttProbe = null;
+        }
+        if (fast) {
+            entry.fastPending = false;
+            entry.fastRetransmitted = true;
+        } else if (!entry.probe) {
+            congestion.timeout();
+            timeoutProbe = entry;
+            fastRecovery = false;
+        }
+        entry.retries++;
+        entry.sentAt = now;
+        entry.rto = entry.probe ? Math.min(MAX_RTO, entry.rto * 2) : congestion.rto();
+        return entry.data;
     }
 
     /** Selects a forward point or retransmits an unconfirmed FORWARD TSN. / 전달 지점을 선택하거나 미확인 FORWARD TSN을 재전송한다.
@@ -219,7 +286,7 @@ final class SctpSender {
         } else {
             forwardSent = new SctpForwardTsn(advanced, streams.values().toArray(new Entry[streams.size()]));
             forwardRetries = 0;
-            forwardRto = INITIAL_RTO;
+            forwardRto = congestion.rto();
         }
         forwardSentAt = now;
         if (distance(cumulativeAck, advanced) > distance(cumulativeAck, highestSent)) {
@@ -259,6 +326,10 @@ final class SctpSender {
         if (data != null && fragment.policy != null && fragment.policy.abandoned) {
             if (emitted && !fragment.gapAcknowledged) {
                 inFlight -= data.payloadSize();
+                congestionFlight -= data.wireSize();
+            }
+            if (rttProbe == fragment) {
+                rttProbe = null;
             }
             buffered -= data.payloadSize();
             partialFragments--;
@@ -277,6 +348,13 @@ final class SctpSender {
     /** Applies a peer's cumulative and selective acknowledgements. / 상대의 누적 및 선택 확인을 적용한다.
      * @param sack parsed acknowledgement / 해석한 확인 응답 */
     void acknowledge(SctpSack sack) {
+        acknowledge(sack, Long.MIN_VALUE);
+    }
+
+    /** Applies a SACK with the path arrival time for unambiguous RTT calculation. / 모호하지 않은 RTT를 계산할 경로 도착 시각과 함께 SACK을 적용한다.
+     * @param sack parsed acknowledgement / 해석한 확인 응답
+     * @param now monotonic arrival time or Long.MIN_VALUE without a sample / 단조 도착 시각. 표본이 없으면 Long.MIN_VALUE */
+    void acknowledge(SctpSack sack, long now) {
         long advance = distance(cumulativeAck, sack.cumulativeTsn);
         if (advance > distance(cumulativeAck, highestSent)) { // 이미 송신한 범위 밖의 누적 확인은 무시한다.
             return;
@@ -293,13 +371,22 @@ final class SctpSender {
             highestGap = Math.max(highestGap, gap.end);
         }
         peerCredit = sack.receiveCredit;
+        int previousFlight = congestionFlight;
+        int newlyAcknowledged = 0;
+        int newestGap = 0;
+        boolean wasRecovering = fastRecovery || timeoutProbe != null;
         inFlight = 0;
+        congestionFlight = 0;
         Iterator<Fragment> iterator = sent.values().iterator();
         // 누적 확인된 조각만 해제한다. 선택 확인된 조각은 철회에 대비해 계속 보관한다.
         while (iterator.hasNext()) {
             Fragment entry = iterator.next();
             if (distance(cumulativeAck, entry.tsn) <= advance) {
+                if (entry == timeoutProbe) {
+                    timeoutProbe = null;
+                }
                 if (entry.data != null) {
+                    newlyAcknowledged += firstAcknowledged(entry, now);
                     buffered -= entry.data.payloadSize();
                     if (entry.policy != null) {
                         partialFragments--;
@@ -319,6 +406,16 @@ final class SctpSender {
             }
             if (!entry.gapAcknowledged) {
                 inFlight += entry.data.payloadSize();
+                congestionFlight += entry.data.wireSize();
+            } else {
+                if (entry == timeoutProbe) {
+                    timeoutProbe = null;
+                }
+                int bytes = firstAcknowledged(entry, now);
+                if (bytes > 0) {
+                    newestGap = Math.max(newestGap, (int) offset);
+                    newlyAcknowledged += bytes;
+                }
             }
             if (entry.probe && entry.policy == null) { // 신뢰 전송의 수신 용량 진단은 상대가 응답하면 연결 실패로 세지 않는다.
                 entry.retries = 0;
@@ -327,7 +424,56 @@ final class SctpSender {
         if (forwardSent != null && distance(cumulativeAck, forwardSent.cumulativeTsn) <= advance) {
             forwardSent = null;
         }
+        int missingBoundary = fastRecovery && advance > 0 ? Math.max(newestGap, highestGap + 1) : newestGap;
+        if (fastRecovery && distance(cumulativeAck, fastRecoveryEnd) <= advance) {
+            fastRecovery = false;
+        }
+        if (newlyAcknowledged > 0) {
+            timeoutProbe = null;
+        }
         cumulativeAck = sack.cumulativeTsn;
+        congestion.acknowledge(previousFlight, newlyAcknowledged, congestionFlight, wasRecovering);
+        markMissing(missingBoundary);
+    }
+
+    /** Counts only fresh acknowledgements and removes a completed RTT sample. / 새 확인만 집계하고 완료한 RTT 표본을 해제한다.
+     * @param entry acknowledged DATA fragment / 확인한 DATA 조각
+     * @param now acknowledgement time / 확인 시각
+     * @return newly acknowledged padded bytes / 새 확인의 패딩 포함 바이트 */
+    private int firstAcknowledged(Fragment entry, long now) {
+        if (entry.everAcknowledged) {
+            return 0;
+        }
+        entry.everAcknowledged = true;
+        if (entry == rttProbe) {
+            if (now != Long.MIN_VALUE) {
+                congestion.sample(now - entry.sentAt);
+            }
+            rttProbe = null;
+        }
+        return entry.data.wireSize();
+    }
+
+    /** Uses only freshly reported higher TSNs to count fast retransmission misses. / 새로 보고된 높은 TSN으로만 빠른 재전송 누락을 센다.
+     * @param boundary exclusive new acknowledgement offset / 새 확인의 배타 오프셋 */
+    private void markMissing(int boundary) {
+        if (boundary <= 1) {
+            return;
+        }
+        for (Fragment entry : sent.values()) { // 같은 SACK 재수신으로 누락 횟수를 늘리지 않는다.
+            if (distance(cumulativeAck, entry.tsn) >= boundary) {
+                break;
+            }
+            if (entry.data != null && !entry.gapAcknowledged && !entry.fastRetransmitted && !entry.fastPending
+                    && ++entry.misses >= FAST_MISSING_REPORTS) {
+                entry.fastPending = true;
+                if (!fastRecovery) {
+                    fastRecovery = true;
+                    fastRecoveryEnd = highestSent;
+                    congestion.fastLoss();
+                }
+            }
+        }
     }
 
     /** Applies the cumulative TSN carried by SHUTDOWN without changing the peer's window. / 상대 윈도를 바꾸지 않고 SHUTDOWN의 누적 TSN을 적용한다.
@@ -347,7 +493,7 @@ final class SctpSender {
             waitingToProbe = true;
             probeSince = now;
         }
-        return now - probeSince >= INITIAL_RTO;
+        return now - probeSince >= congestion.rto();
     }
 
     /** Returns the payload reservation across queued and outstanding messages. / 대기 및 미확인 메시지가 점유하는 페이로드 크기를 반환한다.
@@ -438,11 +584,19 @@ final class SctpSender {
         /** Time of most recent emission. / 마지막 전송 시각. */
         long sentAt;
         /** Current retransmission timeout. / 현재 재전송 타임아웃. */
-        long rto = INITIAL_RTO;
+        long rto;
         /** Retry count since the first transmission. / 최초 전송 이후의 재시도 횟수. */
         int retries;
         /** Whether a SACK reported the fragment in a gap block. / SACK의 수신 구간에 포함된 조각인지 여부. */
         boolean gapAcknowledged;
+        /** Whether the receiver has ever newly acknowledged the chunk. / 상대가 청크를 새로 확인한 적이 있는지 여부. */
+        boolean everAcknowledged;
+        /** Missing reports supported by a higher fresh acknowledgement. / 더 큰 새 확인으로 뒷받침되는 누락 통지 수. */
+        int misses;
+        /** Whether the next send is a fast retransmission. / 다음 전송이 빠른 재전송인지 여부. */
+        boolean fastPending;
+        /** Whether one fast retransmission already occurred. / 빠른 재전송을 이미 한 번 했는지 여부. */
+        boolean fastRetransmitted;
 
         /** Tracks an assigned DATA fragment. / 할당한 DATA 조각을 추적한다.
          * @param data assigned fragment / 할당한 조각
@@ -465,7 +619,8 @@ final class SctpSender {
                 return false;
             }
             if ((policy.lifetime >= 0 && now - policy.queuedAt >= policy.lifetime)
-                    || (emitted && !gapAcknowledged && policy.retransmits >= 0 && retries >= policy.retransmits && now - sentAt >= rto)) {
+                    || (emitted && !gapAcknowledged && policy.retransmits >= 0 && retries >= policy.retransmits
+                    && (fastPending || now - sentAt >= rto))) {
                 policy.abandoned = true;
                 return true;
             }

@@ -87,6 +87,8 @@ public final class SctpAssociation {
     private final int receiveLimit;
     /** Effective maximum message size accepted by the peer and send buffer. / 상대와 송신 버퍼가 허용하는 최대 메시지 크기. */
     private final int sendLimit;
+    /** Whether SCTP uses a selected IPv6 path. / SCTP가 선택한 IPv6 경로를 쓰는지 여부. */
+    private final boolean ipv6;
     /** Current setup state. / 현재 연결 설정 상태. */
     private State state = State.IDLE;
     /** Peer tag carried in outbound SCTP packet headers. / 송신 SCTP 패킷 헤더에 넣는 상대 태그. */
@@ -135,6 +137,17 @@ public final class SctpAssociation {
      * @param sendLimit effective send message limit / 실제 송신 메시지 한도
      * @param random random source / 난수 공급원 */
     SctpAssociation(int localPort, int peerPort, int receiveLimit, int sendLimit, SecureRandom random) {
+        this(localPort, peerPort, receiveLimit, sendLimit, random, false);
+    }
+
+    /** Creates state with negotiated limits and the selected address family. / 협상 한도와 선택 주소군으로 상태를 만든다.
+     * @param localPort negotiated local port / 협상한 로컬 포트
+     * @param peerPort negotiated peer port / 협상한 상대 포트
+     * @param receiveLimit effective receive message limit / 실제 수신 메시지 한도
+     * @param sendLimit effective send message limit / 실제 송신 메시지 한도
+     * @param random random source / 난수 공급원
+     * @param ipv6 whether the route uses IPv6 / IPv6 경로인지 여부 */
+    SctpAssociation(int localPort, int peerPort, int receiveLimit, int sendLimit, SecureRandom random, boolean ipv6) {
         if (localPort < 1 || localPort > 65535 || peerPort < 1 || peerPort > 65535 || random == null
                 || receiveLimit < 1 || receiveLimit > RECEIVE_CAPACITY || sendLimit < 1 || sendLimit > RECEIVE_CAPACITY) {
             throw new IllegalArgumentException("Invalid SCTP association parameters");
@@ -143,6 +156,7 @@ public final class SctpAssociation {
         this.peerPort = peerPort;
         this.receiveLimit = receiveLimit;
         this.sendLimit = sendLimit;
+        this.ipv6 = ipv6;
         int tag;
         // 0은 INIT 헤더에 예약되어 있으므로 초기화 태그에 쓰지 않는다.
         do {
@@ -509,7 +523,7 @@ public final class SctpAssociation {
                     errorReply = unknownForward(chunk);
                 }
             } else if (type == SctpSack.TYPE) {
-                sender.acknowledge(SctpSack.parse(chunk));
+                sender.acknowledge(SctpSack.parse(chunk), now);
             } else if (type == SctpReconfig.TYPE && resets != null) {
                 int previousResets = resetResults.size();
                 resetReply = resets.receive(chunk, receiver.getCumulativeTsn(), now, resetResults);
@@ -690,7 +704,7 @@ public final class SctpAssociation {
         state = State.ESTABLISHED;
         flight = null;
         receiver = new SctpReceiver(peerInitialTsn, (int) RECEIVE_CAPACITY, receiveLimit);
-        sender = new SctpSender(localInit.initialTsn, peerCredit, sendLimit, (int) RECEIVE_CAPACITY);
+        sender = new SctpSender(localInit.initialTsn, peerCredit, sendLimit, (int) RECEIVE_CAPACITY, ipv6);
         if (peerReconfig) {
             resets = new SctpStreamResets(localInit.initialTsn, peerInitialTsn, inboundStreams);
         }

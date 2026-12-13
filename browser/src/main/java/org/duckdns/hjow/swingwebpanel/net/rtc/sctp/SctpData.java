@@ -95,6 +95,12 @@ final class SctpData {
         return payload.length;
     }
 
+    /** Returns the padded DATA chunk size used for congestion accounting. / 혼잡 회계에 쓰는 패딩 포함 DATA 청크 크기를 반환한다.
+     * @return chunk header, metadata, padded payload size / 청크 헤더·메타데이터·패딩 포함 페이로드 크기 */
+    int wireSize() {
+        return FIXED_SIZE + 4 + ((payload.length + 3) & ~3);
+    }
+
     /** Appends the fragment to an in-progress message. / 조립 중인 메시지에 조각을 붙인다.
      * @param message destination buffer / 대상 버퍼 */
     void appendTo(ByteArrayOutputStream message) {
