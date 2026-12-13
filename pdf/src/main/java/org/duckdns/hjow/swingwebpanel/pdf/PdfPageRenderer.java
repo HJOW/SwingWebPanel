@@ -151,8 +151,11 @@ final class PdfPageRenderer {
             try {
                 if (annotation.visible(event, optional)) {
                     PdfFile.Indirect appearance = annotations.normalAppearance(annotation);
+                    AffineTransform placement = annotation.placement(page.rotation, zoom, event);
                     if (appearance != null) {
-                        graphics.paintAnnotation(appearance, annotation.rectangle, annotation.placement(page.rotation, zoom, event));
+                        graphics.paintAnnotation(appearance, annotation.rectangle, placement);
+                    } else if (PdfCatalog.missing(file.resolve(annotation.entries.get("AP")))) {
+                        PdfAnnotationFallback.paint(canvas, file, annotation, placement);
                     }
                 }
             } catch (PdfException e) {

@@ -243,7 +243,7 @@ final class PdfFormField {
      * @return decoded text or empty string when absent / 디코딩한 텍스트 또는 없으면 빈 문자열
      * @throws PdfException on invalid or excessive text / 텍스트 오류 또는 한도 초과 시
      */
-    private static String string(PdfObject value) throws PdfException {
+    static String string(PdfObject value) throws PdfException {
         if (PdfCatalog.missing(value)) {
             return "";
         }

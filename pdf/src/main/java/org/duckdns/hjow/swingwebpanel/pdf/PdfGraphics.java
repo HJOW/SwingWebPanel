@@ -1826,7 +1826,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param offset source offset / 원본 오프셋
      * @throws PdfException if the expanded path may exceed the budget / 확장한 경로가 한도를 넘을 수 있을 때
      */
-    private static void checkDashes(Shape shape, float[] dash, long offset) throws PdfException {
+    static void checkDashes(Shape shape, float[] dash, long offset) throws PdfException {
         if (dash == null) {
             return;
         }
