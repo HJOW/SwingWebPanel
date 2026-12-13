@@ -276,6 +276,7 @@ public final class RtcSignalingSession {
         validateAnswer(offer.sdp, answer.sdp);
         if (validateTransport) {
             RtcVp8Sdp.accepted(offer.sdp, answer.sdp);
+            RtcAudioSdp.accepted(offer.sdp, answer.sdp);
         }
         setPending(remote, answer);
         if (type == Type.PRANSWER) { // 잠정 응답은 이전에 완료된 설명을 교체하지 않는다.
@@ -299,6 +300,10 @@ public final class RtcSignalingSession {
             RtcVp8Sdp video = RtcVp8Sdp.read(parsed, -1);
             if (video != null) {
                 new RtcSdpTransport(parsed.getMedia().get(video.index), parsed.getSession(), offer);
+            }
+            RtcAudioSdp audio = RtcAudioSdp.read(parsed);
+            if (audio != null) {
+                new RtcSdpTransport(parsed.getMedia().get(audio.index), parsed.getSession(), offer);
             }
         }
         return new Description(type, parsed);

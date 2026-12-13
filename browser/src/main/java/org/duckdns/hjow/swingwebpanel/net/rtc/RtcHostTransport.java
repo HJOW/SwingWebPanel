@@ -14,7 +14,7 @@ import java.util.concurrent.RejectedExecutionException;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
-import org.duckdns.hjow.swingwebpanel.net.rtc.RtcVp8Sdp.Direction;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcRtpAttributes.Direction;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.RtcDataTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunServer;

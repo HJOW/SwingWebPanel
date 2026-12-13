@@ -3,7 +3,8 @@ package org.duckdns.hjow.swingwebpanel.net.rtc;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import org.duckdns.hjow.swingwebpanel.net.rtc.RtcVp8Sdp.Direction;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcRtpAttributes.Direction;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.G711Payload;
 
 /** Builds local JSEP descriptions for a single UDP transport. / UDP 전송 하나의 로컬 JSEP 설명을 만든다. */
 public final class RtcDataSdpWriter {
@@ -156,6 +157,72 @@ public final class RtcDataSdpWriter {
         return builder.toString();
     }
 
+    /** Generates a secure audio offer with both static G.711 numbers. / 고정 G.711 번호 두 개로 보안 오디오 제안을 만든다.
+     * @param version SDP session version / SDP 세션 판번호
+     * @param direction local send and receive permissions / 로컬 송수신 권한
+     * @param source RTP synchronization source / RTP 동기 출처
+     * @param cname local RTCP canonical name / 로컬 RTCP 정규 이름
+     * @return single audio section offer / 오디오 섹션 하나의 제안 */
+    String createAudioOffer(long version, Direction direction, long source, String cname) {
+        StringBuilder builder = start(version);
+        line(builder, "a=group:BUNDLE " + LOCAL_MID);
+        appendAudio(builder, LOCAL_MID, "actpass", 0, G711Payload.PCMU, true, direction, source, cname);
+        return builder.toString();
+    }
+
+    /** Answers one compatible audio section and rejects all others in place. / 호환 오디오 섹션 하나에 응답하고 나머지를 제자리에서 거부한다.
+     * @param version SDP session version / SDP 세션 판번호
+     * @param offer remote offer with its original media order / 원래 미디어 순서를 가진 원격 제안
+     * @param passive whether DTLS uses the server role / DTLS 서버 역할 사용 여부
+     * @param preferred local send and receive permissions / 로컬 송수신 권한
+     * @param source RTP synchronization source / RTP 동기 출처
+     * @param cname local RTCP canonical name / 로컬 RTCP 정규 이름
+     * @return single audio acceptance or an all-rejected SDP / 오디오 하나를 수락하거나 모두 거부하는 SDP */
+    String createAudioAnswer(long version, SdpDescription offer, boolean passive, Direction preferred, long source, String cname) {
+        RtcAudioSdp selected = RtcAudioSdp.read(offer);
+        StringBuilder builder = start(version);
+        if (selected != null && inOfferedBundle(offer.getSession(), selected.mid)) {
+            line(builder, "a=group:BUNDLE " + selected.mid);
+        }
+        List<SdpDescription.Media> sections = offer.getMedia();
+        for (int i = 0; i < sections.size(); i++) { // 제안의 m= 줄 순서를 보존한다.
+            if (selected != null && selected.index == i) {
+                Direction direction = Direction.of(preferred.send && selected.direction.receive, preferred.receive && selected.direction.send);
+                appendAudio(builder, selected.mid, passive ? "passive" : "active", selected.payloadType, selected.encoding,
+                        false, direction, source, cname);
+            } else {
+                appendRejected(builder, sections.get(i));
+            }
+        }
+        return builder.toString();
+    }
+
+    /** Writes a selected audio section and its RTP mapping. / 선택 오디오 섹션과 RTP 매핑을 쓴다.
+     * @param builder SDP being generated / 생성 중인 SDP
+     * @param mid media identifier / 미디어 식별자
+     * @param setup DTLS role / DTLS 역할
+     * @param payload chosen audio payload number / 고른 오디오 페이로드 번호
+     * @param encoding chosen codec / 고른 코덱
+     * @param includeAlaw whether to advertise static PCMA in an offer / 제안에서 고정 PCMA도 알릴지 여부
+     * @param direction send and receive permissions / 송수신 권한
+     * @param source RTP synchronization source / RTP 동기 출처
+     * @param cname local RTCP canonical name / 로컬 RTCP 정규 이름 */
+    private void appendAudio(StringBuilder builder, String mid, String setup, int payload, G711Payload encoding, boolean includeAlaw,
+            Direction direction, long source, String cname) {
+        line(builder, "m=audio 9 " + RtcRtpAttributes.PROFILE + " " + payload + (includeAlaw ? " 8" : ""));
+        appendTransport(builder, mid, setup);
+        line(builder, "a=" + direction.attribute);
+        line(builder, "a=rtcp-mux");
+        line(builder, "a=rtpmap:" + payload + " " + encoding.name() + "/" + G711Payload.CLOCK_RATE);
+        if (includeAlaw) {
+            line(builder, "a=rtpmap:8 PCMA/" + G711Payload.CLOCK_RATE);
+        }
+        if (direction.send) {
+            line(builder, "a=ssrc:" + source + " cname:" + cname);
+        }
+        appendCandidates(builder);
+    }
+
     /** Emits a secure bundled-capable VP8 section with its transport attributes. / 전송 속성을 포함한 번들 가능 보안 VP8 섹션을 쓴다.
      * @param builder SDP being generated / 생성 중인 SDP
      * @param mid media identifier / 미디어 식별자
@@ -168,7 +235,7 @@ public final class RtcDataSdpWriter {
      * @param reducedSize whether to advertise reduced-size RTCP / 축소 크기 RTCP를 알릴지 여부 */
     private void appendVideo(StringBuilder builder, String mid, String setup, int payload, Direction direction, long source,
             String cname, boolean pli, boolean reducedSize) {
-        line(builder, "m=video 9 " + RtcVp8Sdp.PROFILE + " " + payload);
+        line(builder, "m=video 9 " + RtcRtpAttributes.PROFILE + " " + payload);
         appendTransport(builder, mid, setup);
         line(builder, "a=" + direction.attribute);
         line(builder, "a=rtcp-mux");

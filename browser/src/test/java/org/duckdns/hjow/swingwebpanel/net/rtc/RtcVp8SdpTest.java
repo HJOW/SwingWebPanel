@@ -1,6 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc;
 
-import org.duckdns.hjow.swingwebpanel.net.rtc.RtcVp8Sdp.Direction;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcRtpAttributes.Direction;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.State;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
 import org.duckdns.hjow.swingwebpanel.testing.Check;

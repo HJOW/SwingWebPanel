@@ -484,7 +484,7 @@ public final class RtcSelectedDtlsTest {
         left.setRemote(Type.ANSWER, answer);
         Check.isTrue(offerer.connect(left.getCurrentLocal(), left.getCurrentRemote()), "video offerer starts media ICE");
         Check.isTrue(answerer.connect(right.getCurrentLocal(), right.getCurrentRemote()), "video answerer starts media ICE");
-        Check.equal(RtcVp8Sdp.Direction.RECEIVE, RtcVp8Sdp.read(SdpDescription.parse(answer), -1).direction, "receive-only answer");
+        Check.equal(RtcRtpAttributes.Direction.RECEIVE, RtcVp8Sdp.read(SdpDescription.parse(answer), -1).direction, "receive-only answer");
         return RtcVp8Sdp.read(parsed, -1).source;
     }
 

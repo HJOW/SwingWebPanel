@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c1b1 G.711 오디오 SDP (2026-12-13) ===
+현재 작업 번호: P55-05-c1b1 완료, P55-05-c1b2 미완료.
+완료한 내용: 오디오 제안에서 고정 PCMU·PCMA를 광고하고, 응답에서 같은 번호의 모노 G.711 매핑을 선택한다. 동적 번호, 피어 선호, RTCP 다중화와 방향·SSRC를 읽고 오디오 전송 속성을 확정 전에 확인한다. 기존 VP8과 RTP SDP의 공통 속성 파서를 공유한다.
+변경 파일: RtcRtpAttributes, RtcAudioSdp, RtcDataSdpWriter, RtcSignalingSession, RtcVp8Sdp 및 사용처, RtcAudioSdpTest, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 SDP 회귀 22건 통과, 실패·건너뜀 0건. 동적 A-law와 고정 μ-law, 스테레오 매핑 제외, 송신 전용 제안의 수신 전용 응답, 잘못된 방향의 협상 상태 보존 및 기존 데이터·VP8을 검증했다.
+미해결 사항: 협상된 음성을 선택 UDP·DTLS 경로에서 SRTP로 교환해야 한다.
+다음 작업 번호: P55-05-c1b2.
+
 === P55-05-c1a G.711 및 RTP 샘플 (2026-12-13) ===
 현재 작업 번호: P55-05-c1a 완료, P55-05-c1b 미완료.
 완료한 내용: 8000Hz 모노 PCMU·PCMA의 압축·확장과 기본 RTP 데이터그램 쓰기를 추가했다. RTP 유형 0/8, 20ms 160개 표본, 부호 없는 순번·타임스탬프·SSRC를 확인한다.
