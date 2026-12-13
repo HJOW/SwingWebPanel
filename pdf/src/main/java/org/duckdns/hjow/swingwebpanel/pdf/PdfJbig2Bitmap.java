@@ -139,13 +139,27 @@ final class PdfJbig2Bitmap {
      * @throws IOException on cancellation / 작업 중단 시
      */
     void combine(PdfJbig2Bitmap source, long x, long y, Operation operation) throws IOException {
-        if (x >= width || y >= height || x <= -source.width || y <= -source.height
-                || width == 0 || height == 0 || source.width == 0 || source.height == 0) {
+        combineColumns(source, 0, source.width, x, y, operation);
+    }
+
+    /** Combines a validated span of source columns without copying the source bitmap. / 원본 비트맵을 복사하지 않고 검증한 열 범위를 합성한다.
+     * @param source input bitmap / 입력 비트맵
+     * @param sourceLeft first column in the source span / 원본 범위의 첫 열
+     * @param span number of valid columns from that position / 해당 위치에서 시작하는 유효 열 수
+     * @param x horizontal destination offset / 대상 가로 위치
+     * @param y vertical destination offset / 대상 세로 위치
+     * @param operation bitwise combination to apply / 적용할 비트 합성 연산
+     * @throws IOException on cancellation / 작업 중단 시
+     */
+    void combineColumns(PdfJbig2Bitmap source, int sourceLeft, int span, long x, long y, Operation operation) throws IOException {
+        // 겹치는 범위가 있을 때만 좌표를 정수 색인으로 바꾼다.
+        if (x >= width || y >= height || x <= -span || y <= -source.height
+                || width == 0 || height == 0 || span == 0 || source.height == 0) {
             return;
         }
         int left = (int) Math.max(0L, x);
         int top = (int) Math.max(0L, y);
-        int right = (int) Math.min(width, x + source.width);
+        int right = (int) Math.min(width, x + span);
         int bottom = (int) Math.min(height, y + source.height);
         int first = left >>> 3;
         int last = (right - 1) >>> 3;
@@ -156,7 +170,7 @@ final class PdfJbig2Bitmap {
             PdfInput.checkInterrupted();
             int destination = row * stride;
             int sourceRow = (row - (int) y) * source.stride;
-            int sourceColumn = (first << 3) - (int) x;
+            int sourceColumn = sourceLeft + (first << 3) - (int) x;
             // 대상 바이트에 대응하는 원본 비트들을 정렬해 결합한다.
             for (int column = first; column <= last; column++) {
                 int mask = 255;

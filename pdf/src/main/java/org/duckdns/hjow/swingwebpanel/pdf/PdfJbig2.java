@@ -14,8 +14,6 @@ final class PdfJbig2 {
     private static final int INTERMEDIATE_GENERIC = 36;
     /** Lossless immediate generic bitmap combined with the page. / 쪽과 합성되는 무손실 즉시 일반 비트맵. */
     private static final int LOSSLESS_GENERIC = 39;
-    /** Maximum number of generic region samples reconstructed for a single embedded image. / 내장 이미지 하나에서 복원하는 최대 일반 영역 샘플 수. */
-    private static final long MAX_REGION_SAMPLES = 32L * 1024 * 1024;
     /** JBIG2 intermediate refinement segment type. / JBIG2 중간 개선 영역 세그먼트 유형. */
     private static final int INTERMEDIATE_REFINEMENT = 40;
     /** JBIG2 immediate refinement segment type. / JBIG2 즉시 개선 영역 세그먼트 유형. */
@@ -28,8 +26,8 @@ final class PdfJbig2 {
     private final int height;
     /** Bitmap accumulations that remain inputs to later refinement segments. / 이후 개선 세그먼트의 입력으로 남은 비트맵. */
     private final Map<PdfJbig2Segment, Auxiliary> auxiliary = new HashMap<PdfJbig2Segment, Auxiliary>();
-    /** Remaining sample work across all region decodes and page copies. / 모든 영역 해석 및 쪽 복사에서 남은 샘플 작업량. */
-    private long remaining = MAX_REGION_SAMPLES;
+    /** Shared sample budget for decoding the embedded image. / 내장 이미지 디코딩에 공유하는 샘플 작업량. */
+    private final PdfJbig2Work work = new PdfJbig2Work();
     /** Current page created from its page information segment. / 쪽 정보 세그먼트에서 만든 현재 쪽. */
     private PdfJbig2Page page;
 
@@ -78,7 +76,7 @@ final class PdfJbig2 {
             case LOSSLESS_GENERIC:
                 Region generic = new Region(input);
                 int rows = segment.rows < 0 ? generic.height : (int) segment.rows;
-                reserve(generic.width, rows, generic.offset);
+                work.reserve((long) generic.width * rows, generic.offset);
                 output(segment, generic, PdfJbig2Generic.readRegion(input, generic.width, rows, segment.rows >= 0), false);
                 break;
             case INTERMEDIATE_REFINEMENT:
@@ -104,12 +102,12 @@ final class PdfJbig2 {
         }
         PdfJbig2Refinement refinement = PdfJbig2Refinement.read(input, flags & 1, (flags & 2) != 0);
         PdfMqDecoder mq = PdfJbig2Arithmetic.open(input);
-        reserve(region.width, region.height, region.offset);
+        work.reserve((long) region.width * region.height, region.offset);
         boolean fromPage = segment.references.length == 0;
         PdfJbig2Bitmap reference;
         // 쪽 참조는 지정 사각형의 현재 값으로 고정한다. 다른 참조는 한 번 개선하면 원래 연결을 버린다.
         if (fromPage) {
-            reserve(region.width, region.height, region.offset);
+            work.reserve((long) region.width * region.height, region.offset);
             reference = page.bitmap.slice(region.x, region.y, region.width, region.height);
         } else {
             Auxiliary source = auxiliary.remove(segment.references[0]);
@@ -137,19 +135,6 @@ final class PdfJbig2 {
             }
         } else {
             page.paint(region, bitmap, refinePage);
-        }
-    }
-
-    /** Reserves sample work before allocating or decoding an image region. / 이미지 영역을 할당하거나 디코딩하기 전에 샘플 작업량을 차감한다.
-     * @param columns region width / 영역 너비
-     * @param rows region height / 영역 높이
-     * @param offset source address for a limit error / 한도 오류를 표시할 원본 주소
-     * @throws PdfException if the cumulative image work would exceed the limit / 누적 이미지 작업량이 한도를 초과할 때
-     */
-    private void reserve(int columns, int rows, int offset) throws PdfException {
-        remaining -= (long) columns * rows;
-        if (remaining < 0) {
-            throw PdfLexer.limit("PDF JBIG2 regions exceed the image sample budget", offset);
         }
     }
 
