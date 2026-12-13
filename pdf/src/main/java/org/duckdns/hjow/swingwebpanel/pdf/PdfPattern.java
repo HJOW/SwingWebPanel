@@ -64,16 +64,24 @@ final class PdfPattern implements PdfPatternSource {
         final PdfGraphicsState initial;
         /** Colour applied through an uncoloured cell, possibly null for no mark. / 무색 셀을 통해 칠할 색 또는 표시하지 않으면 null. */
         final Color ink;
+        /** Native underlying stencil space, when a paint colour is supplied. / 그리기 색이 제공되면 원래 스텐실 기본 공간. */
+        final PdfColorSpace inkSpace;
+        /** Original stencil components accompanying the converted colour. / 변환한 색과 함께 보관하는 원래 스텐실 성분. */
+        final double[] inkComponents;
 
         /** Records a pattern in the resource context in which it was selected. / 패턴을 선택한 리소스 문맥과 함께 보관한다.
          * @param pattern selected tiling definition / 선택한 타일 정의
          * @param initial initial graphics state snapshot / 초기 그래픽 상태 사본
          * @param ink stencil colour, when present / 스텐실 색
+         * @param inkSpace underlying space of the stencil colour / 스텐실 색의 기본 공간
+         * @param inkComponents original stencil colour components / 원래 스텐실 색 성분
          */
-        Selection(PdfPatternSource pattern, PdfGraphicsState initial, Color ink) {
+        Selection(PdfPatternSource pattern, PdfGraphicsState initial, Color ink, PdfColorSpace inkSpace, double[] inkComponents) {
             this.pattern = pattern;
             this.initial = initial;
             this.ink = ink;
+            this.inkSpace = inkSpace;
+            this.inkComponents = inkComponents;
         }
     }
 
@@ -106,6 +114,8 @@ final class PdfPattern implements PdfPatternSource {
     private final double yStep;
     /** Mode controlling device pixel alignment. / 장치 화소 정렬 모드. */
     private final int tilingType;
+    /** Whether the resource scope can paint independently of the backdrop. / 리소스 범위가 배경과 독립적으로 그릴 수 있는지 여부. */
+    final boolean normalOnly;
 
     /** Creates a validated tiling cell and its geometry. / 검증한 타일 셀과 영역을 만든다.
      * @param stream cell content stream / 셀 콘텐츠 스트림
@@ -116,9 +126,10 @@ final class PdfPattern implements PdfPatternSource {
      * @param yStep vertical repeat distance / 세로 반복 거리
      * @param tilingType pixel alignment mode / 화소 정렬 모드
      * @param uncoloured whether the cell describes a stencil / 셀이 스텐실을 정의하는지 여부
+     * @param normalOnly whether all reachable paint uses Normal / 도달할 수 있는 모든 그리기가 Normal인지 여부
      */
     private PdfPattern(PdfFile.Indirect stream, PdfObject resources, Rectangle2D box, AffineTransform matrix,
-            double xStep, double yStep, int tilingType, boolean uncoloured) {
+            double xStep, double yStep, int tilingType, boolean uncoloured, boolean normalOnly) {
         this.stream = stream;
         this.resources = resources;
         this.box = box;
@@ -127,6 +138,7 @@ final class PdfPattern implements PdfPatternSource {
         this.yStep = yStep;
         this.tilingType = tilingType;
         this.uncoloured = uncoloured;
+        this.normalOnly = normalOnly;
     }
 
     /** Parses a named tiling or shading pattern resource. / 이름으로 고른 타일 또는 음영 패턴 리소스를 읽는다.
@@ -177,8 +189,45 @@ final class PdfPattern implements PdfPatternSource {
             throw PdfLexer.error("Zero PDF tiling pattern step", offset);
         }
         PdfObject resources = file.resolve(entries.get("Resources"));
-        PdfCatalog.dictionary(resources, "tiling pattern Resources");
-        return new PdfPattern(stream, resources, bounds, matrix, xStep, yStep, (int) tile, paint == 2);
+        Map<String, PdfObject> named = PdfCatalog.dictionary(resources, "tiling pattern Resources");
+        boolean normalOnly;
+        try {
+            normalOnly = normalOnly(file, named, offset);
+        } catch (PdfException e) {
+            // 쓰이지 않는 그래픽 상태를 검사하다 실패하면 최적화만 건너뛴다.
+            normalOnly = false;
+        }
+        return new PdfPattern(stream, resources, bounds, matrix, xStep, yStep, (int) tile, paint == 2, normalOnly);
+    }
+
+    /** Checks whether a cell can be evaluated without the parent backdrop. / 셀을 상위 배경과 무관하게 평가할 수 있는지 확인한다.
+     * @param file open PDF / 열린 PDF
+     * @param resources cell resource dictionary / 셀 리소스 사전
+     * @param offset current content position / 현재 콘텐츠 위치
+     * @return true if no accessible resource can introduce a dependent mark / 접근할 리소스가 배경 의존 표시를 도입할 수 없으면 true
+     * @throws IOException if an inspected resource is invalid / 검사한 리소스가 잘못되었을 때
+     */
+    private static boolean normalOnly(PdfFile file, Map<String, PdfObject> resources, long offset) throws IOException {
+        // 다른 콘텐츠 스트림으로 들어갈 수 있는 범위에서는 보수적으로 실제 배경을 사용한다.
+        if (!PdfCatalog.missing(resources.get("XObject")) || !PdfCatalog.missing(resources.get("Pattern"))
+                || !PdfCatalog.missing(resources.get("Font"))) {
+            return false;
+        }
+        PdfObject group = file.resolve(resources.get("ExtGState"));
+        if (PdfCatalog.missing(group)) {
+            return true;
+        }
+        Map<String, PdfObject> states = PdfCatalog.dictionary(group, "tiling pattern ExtGState resources");
+        // 등록한 그래픽 상태가 모두 Normal이고 별도 마스크 폼을 쓰지 않을 때만 격자를 재사용한다.
+        for (PdfObject value : states.values()) {
+            Map<String, PdfObject> state = PdfCatalog.dictionary(file.resolve(value), "tiling pattern ExtGState");
+            PdfObject blend = file.resolve(state.get("BM"));
+            if (!PdfCatalog.missing(state.get("SMask"))
+                    || !PdfCatalog.missing(blend) && PdfBlendMode.read(file, blend, offset) != PdfBlendMode.NORMAL) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Reads the matrix shared by tiling and shading pattern dictionaries. / 타일과 음영 패턴 사전의 공통 행렬을 읽는다.
@@ -241,7 +290,8 @@ final class PdfPattern implements PdfPatternSource {
         if (columns < 1 || rows < 1) {
             return;
         }
-        if (columns > TEXTURE_THRESHOLD / rows && paintTexture(graphics, target, selection, placement, horizontal, vertical, opacity, offset)) {
+        if (normalOnly && graphics.canRepeatPatternTexture() && columns > TEXTURE_THRESHOLD / rows
+                && paintTexture(graphics, target, selection, placement, horizontal, vertical, opacity, offset)) {
             return;
         }
         if (columns > MAX_TILES / rows) {

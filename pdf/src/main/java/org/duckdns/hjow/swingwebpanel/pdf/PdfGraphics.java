@@ -1097,13 +1097,34 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException if pattern rendering fails / 패턴 그리기에 실패했을 때
      */
     private void paintPattern(PdfPattern.Selection selection, Shape shape, float alpha, long offset) throws IOException {
+        if (!shouldPaint(alpha)) {
+            return;
+        }
         Graphics2D target = (Graphics2D) canvas.create();
         try {
             if (state.clip != null) {
                 target.clip(state.clip);
             }
             target.clip(shape);
-            selection.pattern.paint(this, content, target, selection, opacity * alpha, offset);
+            if (!(selection.pattern instanceof PdfPattern)) {
+                selection.pattern.paint(this, content, target, selection, opacity * alpha, offset);
+                return;
+            }
+            // 배경 독립이 확인된 타일은 고립 계층에서 같은 색과 알파를 만든다.
+            boolean isolated = ((PdfPattern) selection.pattern).normalOnly;
+            PdfTransparencyGroup.Layer pattern = PdfTransparencyGroup.open(target, target.getClip(), surface, layer,
+                    isolated, false, null, content, offset);
+            if (pattern != null) {
+                try {
+                    PdfGraphics scope = new PdfGraphics(this, pattern.canvas, pattern.image, pattern, resources, selection.initial, 1, stencil);
+                    scope.state.clip = null;
+                    scope.resetTransparency();
+                    selection.pattern.paint(scope, content, pattern.canvas, selection, 1, offset);
+                    pattern.paint(canvas, layer, state.blend, opacity * alpha, state.alphaIsShape, offset);
+                } finally {
+                    pattern.dispose();
+                }
+            }
         } finally {
             target.dispose();
         }
@@ -1124,18 +1145,31 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         PdfGraphics child = new PdfGraphics(this, target, texture == null ? surface : texture, texture == null ? layer : null,
                 pattern.resources, selection.initial, alpha, pattern.uncoloured());
         child.state.transform.setTransform(cell);
-        if (texture != null) {
-            child.state.clip = null;
-        }
+        child.state.clip = null;
+        child.resetTransparency();
         if (pattern.uncoloured()) {
-            child.setColor(false, PdfDeviceColor.GRAY, selection.ink, null);
-            child.setColor(true, PdfDeviceColor.GRAY, selection.ink, null);
+            child.setColor(false, selection.inkSpace, selection.ink, selection.inkComponents);
+            child.setColor(true, selection.inkSpace, selection.ink, selection.inkComponents);
         }
         Rectangle2D box = pattern.box;
         child.clipToBox(box.getX(), box.getY(), box.getWidth(), box.getHeight(), offset);
         child.captureInitialState();
         content.pattern(pattern.stream, child);
         child.finish();
+    }
+
+    /** Reports whether a texture can use the current raster without losing coverage or process channels. / 피복도나 프로세스 채널을 잃지 않고 현재 래스터에 텍스처를 쓸 수 있는지 확인한다.
+     * @return true for independent ARGB rendering / 독립 ARGB 렌더링이면 true
+     */
+    boolean canRepeatPatternTexture() {
+        return layer == null || !layer.tracksAlpha();
+    }
+
+    /** Starts a grouped scope with the default transparency parameters. / 기본 투명도 매개변수로 그룹 범위를 시작한다. */
+    private void resetTransparency() {
+        state.blend = PdfBlendMode.NORMAL;
+        state.fillAlpha = 1;
+        state.strokeAlpha = 1;
     }
 
     /** Applies an object BBox in the new interpreter's current user space. / 새 해석기의 현재 사용자 공간에 객체 BBox를 적용한다.
@@ -1311,7 +1345,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         PdfColorSpace space = stroke ? state.strokeSpace : state.fillSpace;
         double[] components = stroke ? state.strokeComponents : state.fillComponents;
         // 프로세스 색을 직접 쓰는 표시에서는 원래 공간의 성분을 그대로 넘긴다.
-        if (mark != null && mark.captured != null && components != null && !stencil) {
+        if (mark != null && mark.captured != null && components != null) {
             mark.captured.solidSpace = space.blendingSpace();
             mark.captured.solidComponents = components;
         }
@@ -1538,8 +1572,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         if (pattern.uncoloured() != (base != null)) {
             throw PdfLexer.error("PDF tiling PaintType does not match the Pattern colour space", offset);
         }
-        Color ink = base == null ? null : base.rgb(numbers(operands.subList(0, space.components), space.components, offset));
-        PdfPattern.Selection selection = new PdfPattern.Selection(pattern, initialState, ink);
+        double[] inkComponents = base == null ? null : base.bounded(numbers(operands.subList(0, space.components), space.components, offset));
+        Color ink = base == null ? null : base.rgb(inkComponents);
+        PdfPattern.Selection selection = new PdfPattern.Selection(pattern, initialState, ink, base, inkComponents);
         if (stroke) {
             state.strokePattern = selection;
             state.stroke = null;

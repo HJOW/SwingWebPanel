@@ -126,6 +126,38 @@ public final class PdfTransparencyGroupTest {
         near(image, 39, 5, new Color(0, 191, 191), "untouched CMYK backdrop");
     }
 
+    /** Checks non-isolated tiles with internal Multiply and one outer Screen for overlapping cells. / 비고립 타일의 내부 Multiply와 겹친 셀에 한 번 적용하는 외부 Screen을 확인한다.
+     * @throws IOException on unexpected rendering errors / 예상 밖 렌더링 오류 시
+     */
+    public void testTilingPatternBlendsItsCellsBeforeOuterPaint() throws IOException {
+        BufferedImage image = PdfMeshTest.render(tilingTransparencyDocument(), 1);
+        near(image, 3, 2, new Color(143, 153, 204), "the cell uses the underlying half-red background");
+        near(image, 6, 2, new Color(151, 153, 204), "outer opacity is applied once to the overlapping cells");
+        near(image, 3, 9, new Color(76, 153, 204), "the next tile uses its own quarter-red background");
+        near(image, 6, 9, new Color(82, 153, 204), "its overlap receives the matching aggregate alpha");
+        near(image, 3, 6, new Color(128, 153, 204), "the pattern's vertical gap is transparent");
+    }
+
+    /** Builds overlapping red pattern cells over a different actual colour on each row. / 행마다 다른 실제 색 위에 겹치는 빨간 패턴 셀을 만든다.
+     * @return complete PDF fixture / 완성한 PDF 시험 자료
+     * @throws IOException on fixture errors / 시험 자료 오류 시
+     */
+    private static byte[] tilingTransparencyDocument() throws IOException {
+        PdfFixture fixture = new PdfFixture();
+        int root = fixture.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = fixture.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 25 16] >>");
+        int page = fixture.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R"
+                + " /Resources << /Pattern << /P 5 0 R >> /ExtGState << /Outer 7 0 R >> >> >>");
+        int main = fixture.streamObject(4, "", PdfPageContentTest.ascii(".5 .6 .8 rg 0 0 25 7 re f .25 .6 .8 rg 0 7 25 9 re f"
+                + " /Outer gs /Pattern cs /P scn 1 1 18 12 re f"));
+        int pattern = fixture.streamObject(5, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 2"
+                + " /BBox [0 0 8 5] /XStep 6 /YStep 7 /Resources << /ExtGState << /Inner 6 0 R >> >>",
+                PdfPageContentTest.ascii("/Inner gs 1 0 0 rg 0 0 8 5 re f"));
+        int inner = fixture.object(6, 0, "<< /Type /ExtGState /BM /Multiply /ca .5 >>");
+        int outer = fixture.object(7, 0, "<< /Type /ExtGState /BM /Screen /ca .5 >>");
+        return PdfPageContentTest.complete(fixture, root, pages, page, main, pattern, inner, outer);
+    }
+
     /** Builds a process page with two filtered images and a continuous CMYK shading. / 필터 이미지 둘과 연속 CMYK 음영이 있는 프로세스 쪽을 만든다.
      * @return complete PDF fixture / 완성한 PDF 시험 자료
      * @throws IOException on fixture errors / 시험 자료 오류 시

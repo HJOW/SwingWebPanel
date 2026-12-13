@@ -282,3 +282,5 @@ ExtGState의 BM 배열은 처음 인식한 이름을 고르고 인식할 이름�
 CalGray와 CalRGB는 공유 XYZ 변환의 역행렬과 감마 역함수를 사용한다. 장치 기본 색도 그룹 혼합 공간으로 적용한다. ICC는 GRAY·RGB·CMYK의 태그 경계와 양방향 LUT 또는 행렬·TRC를 확인한 뒤 JRE 공개 색 관리 API로 양방향 변환한다. JDK 6u45 내장 선형 RGB 프로파일에서 혼합된 RGB 131·78·210 및 역변환을 거친 RGB 90·68·116을 Little CMS 2.19와 대조했다. RSWOP의 4채널 LUT 양방향 변환을 별도로 열어 보았다. Lab, 특이 CalRGB, 일방향 ICC는 그룹 공간으로 거부한다. 현재 서로 다른 보정·ICC 공간은 sRGB로 매개하여 화면 색역 밖의 중간 성분이 제한될 수 있다. [ISO 32000-1 §11.3.4·§11.6.6](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=324)
 
 이미지와 직접 음영은 혼합 전 8비트 프로세스 래스터를 사용한다. 원래 CMYK의 K는 별도 평면에 두고 같은 장치 기하, 샘플 보간, 마스크를 거쳐 나머지 채널과 함께 합성한다. CMYK 페이지의 ASCIIHex 이미지와 축 음영에서 양 끝과 중간값, 절반 알파의 소프트 마스크를 독립 Screen 계산으로 대조했다. [ISO 32000-1 §11.3.4·§11.6.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=349)
+
+타일 패턴은 현재 모양과 클립을 전체 셀에 적용한 한 개의 비고립 그룹으로 합성한다. 셀 리소스에서 배경 독립을 확인하면 고립 계층을 사용하고 정수 장치 격자의 단일 텍스처를 재사용할 수 있다. 배경이 서로 다른 두 행에서 겹친 Multiply 셀의 α를 각각 0.5와 0.75로 구해 외부 Screen과 0.5 불투명도를 한 번 적용한 다섯 화소를 대조했다. [ISO 32000-1 §11.6.7](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=353)
