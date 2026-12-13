@@ -114,7 +114,7 @@ public final class PdfViewerOutputTest {
      * @return serialized PDF / 직렬화한 PDF
      * @throws IOException on fixture output failure / 시험 자료 출력 실패 시
      */
-    private static byte[] rotated() throws IOException {
+    static byte[] rotated() throws IOException {
         PdfFixture pdf = new PdfFixture();
         int root = pdf.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
         int pages = pdf.object(2, 0, "<< /Type /Pages /MediaBox [0 0 100 200] /Count 1 /Kids [3 0 R] >>");
@@ -125,7 +125,7 @@ public final class PdfViewerOutputTest {
     }
 
     /** Captures physical print format and pixels without selecting an OS printer. / 운영체제 프린터를 선택하지 않고 물리 인쇄 형식과 화소를 보관한다. */
-    private static final class FakePrintJob extends PrinterJob {
+    static final class FakePrintJob extends PrinterJob {
         /** Signals the output task's entrance. / 출력 작업 시작을 알린다. */
         final CountDownLatch started = new CountDownLatch(1);
         /** Authorizes the fake task to begin drawing after starting. / 시작한 가짜 작업이 그리기를 시작하도록 신호를 보낸다. */

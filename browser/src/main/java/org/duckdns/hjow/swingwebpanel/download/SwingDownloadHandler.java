@@ -113,9 +113,11 @@ public class SwingDownloadHandler implements DownloadHandler {
      */
     public DownloadControl start(DownloadRequest request) {
         if (disposed) {
+            request.closeOriginal();
             return null;
         }
         if (isHeadless()) {
+            request.closeOriginal();
             status("Download cancelled (no display available): " + request.getFileName());
             return null;
         }

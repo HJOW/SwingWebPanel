@@ -2,11 +2,18 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Dimension;
 import java.awt.image.BufferedImage;
+import java.awt.print.PrinterException;
+import java.awt.print.PrinterJob;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
+import javax.print.attribute.HashPrintRequestAttributeSet;
+import javax.print.attribute.PrintRequestAttributeSet;
+import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.content.PdfProvider;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
@@ -16,6 +23,7 @@ import org.duckdns.hjow.swingwebpanel.dom.EventListener;
 import org.duckdns.hjow.swingwebpanel.dom.KeyboardEvent;
 import org.duckdns.hjow.swingwebpanel.dom.MouseEvent;
 import org.duckdns.hjow.swingwebpanel.dom.html.HtmlInputElement;
+import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
@@ -40,6 +48,8 @@ final class PdfPagePresentation implements CanvasSource {
     private final Document dom;
     /** Origin response and provider selection. / 원 응답과 선택한 공급자. */
     private final StandaloneMedia response;
+    /** Frame restrictions, if the PDF is shown inside a frame. / PDF가 프레임 안에 표시될 때 적용할 프레임 제한. */
+    private final FrameContext frame;
     /** Canvas that displays PDF pixels. / PDF 화소를 보여 주는 캔버스. */
     private final Element canvas;
     /** Status, total page count and password container. / 상태, 전체 쪽 수와 암호 컨테이너. */
@@ -63,8 +73,14 @@ final class PdfPagePresentation implements CanvasSource {
     private volatile boolean closed;
     /** True while the worker is trying to open the source. / 작업자가 원본을 열려고 하는 동안 true. */
     private volatile boolean opening;
-    /** Source owned until the PDF engine handle has closed, confined to the worker after start. / PDF 엔진 핸들이 닫힐 때까지 소유하고 시작 뒤 작업자에 한정하는 원본. */
+    /** Source held until both the engine and outstanding saves finish, guarded by this controller. / 엔진과 진행 중인 저장이 끝날 때까지 보관하는 원본. 이 컨트롤러로 보호한다. */
     private MediaData source;
+    /** Number of unclosed original response transfers, guarded by this controller. / 닫히지 않은 원본 전송 수. 이 컨트롤러로 보호한다. */
+    private int saves;
+    /** True once the worker has closed the engine, guarded by this controller. / 작업자가 엔진을 닫았으면 true. 이 컨트롤러로 보호한다. */
+    private boolean engineClosed;
+    /** True once the engine has an open, nonempty PDF for printing. / 엔진에 인쇄할 쪽이 있는 열린 PDF가 있으면 true. */
+    private volatile boolean printReady;
     /** Optional open engine handle, confined to the worker. / 작업자에 한정된 선택 열린 엔진 핸들. */
     private PdfProvider.Document pdf;
     /** Latest render request, read on both queues. / 두 큐에서 읽는 최근 렌더링 요청 번호. */
@@ -87,13 +103,16 @@ final class PdfPagePresentation implements CanvasSource {
      * @param presentation rendering state / 렌더링 상태
      * @param dom generated document / 생성 문서
      * @param response original response and provider / 원 응답과 공급자
+     * @param frame owning browsing frame, or null / 소유 브라우징 프레임 또는 null
      */
-    PdfPagePresentation(BrowserSession session, PageView view, PagePresentation presentation, Document dom, StandaloneMedia response) {
+    PdfPagePresentation(BrowserSession session, PageView view, PagePresentation presentation, Document dom, StandaloneMedia response,
+            FrameContext frame) {
         this.session = session;
         this.view = view;
         this.presentation = presentation;
         this.dom = dom;
         this.response = response;
+        this.frame = frame;
         canvas = dom.getElementById(PdfGeneratedDocument.VIEW);
         status = dom.getElementById(PdfGeneratedDocument.STATUS);
         count = dom.getElementById(PdfGeneratedDocument.COUNT);
@@ -185,6 +204,7 @@ final class PdfPagePresentation implements CanvasSource {
                     }
                     pdf = response.pdf.open(source, secret);
                     final int size = pdf.getPageCount();
+                    printReady = size > 0;
                     post(new Runnable() {
                         /** Announces the page count and requests page one. / 쪽 수를 알리고 첫 쪽을 요청한다. */
                         public void run() {
@@ -240,6 +260,10 @@ final class PdfPagePresentation implements CanvasSource {
     private void toolbar(String action) {
         if ("unlock".equals(action)) {
             unlock();
+        } else if ("save".equals(action)) {
+            save();
+        } else if ("print".equals(action)) {
+            print(null, null, true);
         } else if (pages > 0) {
             if ("previous".equals(action)) {
                 render(Math.max(0, page - 1), zoom);
@@ -251,6 +275,115 @@ final class PdfPagePresentation implements CanvasSource {
                 render(page, Math.min(MAX_ZOOM, zoom * ZOOM_STEP));
             }
         }
+    }
+
+    /** Opens an ordinary download for the exact PDF bytes if the frame allows downloads. / 프레임이 다운로드를 허용하면 정확한 PDF 바이트의 일반 다운로드를 연다. */
+    void save() {
+        final PageSnapshot expected;
+        final MediaData held;
+        synchronized (this) {
+            if (!live() || source == null || frame != null && !frame.flags().allowsDownloads()) {
+                return;
+            }
+            expected = top;
+            held = source;
+            saves++;
+        }
+        session.downloadMedia(expected, response, null, new DownloadRequiredException.Original() {
+            /** True after this transfer has given up its own hold. / 이 전송이 원본 보관을 놓았으면 true. */
+            private boolean released;
+
+            /** Copies the original in bounded chunks, using the common download sink for cancellation. / 공통 다운로드 출력의 취소 기능을 쓰며 원본을 일정 크기씩 복사한다.
+             * @param output guarded partial file / 보호된 부분 파일
+             * @throws IOException if the response is truncated or the transfer fails / 응답이 잘렸거나 전송이 실패했을 때 */
+            public void writeTo(OutputStream output) throws IOException {
+                ByteSource input = held.open();
+                try {
+                    byte[] buffer = new byte[64 * 1024];
+                    long offset = 0;
+                    // 파일 스풀도 전체를 메모리에 올리지 않고 전송한다.
+                    while (offset < input.length()) {
+                        int read = input.read(offset, buffer, 0, buffer.length);
+                        if (read <= 0) {
+                            throw new IOException("PDF response was truncated");
+                        }
+                        output.write(buffer, 0, read);
+                        offset += read;
+                    }
+                } finally {
+                    input.close();
+                }
+            }
+
+            /** Gives up this transfer's hold exactly once. / 이 전송의 보관을 한 번 놓는다. */
+            public void close() {
+                synchronized (PdfPagePresentation.this) {
+                    if (!released) {
+                        released = true;
+                        saves--;
+                        releaseSource();
+                    }
+                }
+            }
+        }, held.length());
+    }
+
+    /** Starts PDF printing and keeps the engine open through the accepted job. / PDF 인쇄를 시작하고 접수한 작업 동안 엔진을 열어 둔다.
+     * @param requested host printer job, or null for the default / 호스트 인쇄 작업. 기본값은 null
+     * @param attributes requested attributes or null / 요청 속성 또는 null
+     * @param dialog true to ask for print settings / 인쇄 설정을 물으면 true
+     * @return true if an open PDF accepted the job / 열린 PDF가 작업을 접수하면 true */
+    synchronized boolean print(final PrinterJob requested, PrintRequestAttributeSet attributes, final boolean dialog) {
+        if (!live() || !printReady) {
+            return false;
+        }
+        final PrintRequestAttributeSet settings = attributes == null ? new HashPrintRequestAttributeSet()
+                : new HashPrintRequestAttributeSet(attributes);
+        worker.execute(new Runnable() {
+            /** Prepares the job, asks on Swing when requested, and prints off Swing. / 작업을 준비하고 필요하면 Swing에서 묻고 Swing 밖에서 인쇄한다. */
+            public void run() {
+                try {
+                    final PrinterJob job = requested == null ? PrinterJob.getPrinterJob() : requested;
+                    if (requested == null) {
+                        job.setJobName(response.address);
+                    }
+                    job.setPageable(pdf.printBook());
+                    final boolean[] accepted = { !dialog };
+                    if (dialog) {
+                        SwingUtilities.invokeAndWait(new Runnable() {
+                            /** Shows the platform print dialog. / 플랫폼 인쇄 대화 상자를 표시한다. */
+                            public void run() {
+                                accepted[0] = job.printDialog(settings);
+                            }
+                        });
+                    }
+                    if (accepted[0]) {
+                        job.print(settings);
+                    }
+                } catch (PrinterException error) {
+                    printFailed(error);
+                } catch (RuntimeException error) {
+                    printFailed(error);
+                } catch (InvocationTargetException error) {
+                    printFailed(error.getCause());
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        return true;
+    }
+
+    /** Posts an error visible to the PDF view. / PDF 뷰에 보이는 오류를 게시한다.
+     * @param error printer or dialog failure / 인쇄 또는 창 실패 */
+    private void printFailed(final Throwable error) {
+        post(new Runnable() {
+            /** Shows the failure beside the PDF tools. / PDF 도구 옆에 실패를 표시한다. */
+            public void run() {
+                status.setTextContent("Cannot print PDF: " + error.getMessage());
+                status.removeAttribute("hidden");
+            }
+        });
     }
 
     /** Resolves a physical number or a displayed page label. / 물리 번호 또는 표시 쪽 레이블을 해석한다.
@@ -459,9 +592,9 @@ final class PdfPagePresentation implements CanvasSource {
                     } catch (IOException ignored) {
                         // 핸들 닫기 오류 이후에도 응답을 해제한다.
                     } finally {
-                        if (source != null) {
-                            source.release();
-                            source = null;
+                        synchronized (PdfPagePresentation.this) {
+                            engineClosed = true;
+                            releaseSource();
                         }
                     }
                 }
@@ -469,5 +602,14 @@ final class PdfPagePresentation implements CanvasSource {
             top = null;
         }
         worker.shutdown();
+    }
+
+    /** Releases the response when neither the engine nor a transfer uses it; called under this monitor.
+     * 엔진과 전송이 원 응답을 모두 놓으면 해제한다. 이 모니터 아래에서 부른다. */
+    private void releaseSource() {
+        if (engineClosed && saves == 0 && source != null) {
+            source.release();
+            source = null;
+        }
     }
 }

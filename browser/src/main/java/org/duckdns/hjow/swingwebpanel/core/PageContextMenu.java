@@ -349,6 +349,7 @@ final class PageContextMenu implements PopupMenuListener {
         final StandaloneMedia media = source.standaloneMedia();
         PageDocument page = source.getDocument();
         final BlobUrlStore.Entry blob = page instanceof HtmlPageDocument ? ((HtmlPageDocument) page).requests.documentMedia : null;
+        final PdfPagePresentation pdf = page instanceof HtmlPageDocument ? ((HtmlPageDocument) page).pdf() : null;
         JMenuItem item = new JMenuItem("ko".equals(Locale.getDefault().getLanguage()) ? "다운로드" : "Download");
         item.setName("download-media");
         item.addActionListener(new ActionListener() {
@@ -356,11 +357,29 @@ final class PageContextMenu implements PopupMenuListener {
              * @param event Swing selection / Swing 선택 */
             public void actionPerformed(ActionEvent event) {
                 if (current(top, navigation, version, null, null) && (frame == null || frame.sourceSnapshot() == source)) {
-                    session.downloadMedia(top, media, blob);
+                    if (pdf != null) {
+                        pdf.save();
+                    } else {
+                        session.downloadMedia(top, media, blob);
+                    }
                 }
             }
         });
         menu.add(item);
+        if (pdf != null) {
+            JMenuItem print = new JMenuItem("ko".equals(Locale.getDefault().getLanguage()) ? "인쇄" : "Print");
+            print.setName("print-pdf");
+            print.addActionListener(new ActionListener() {
+                /** Prints the PDF associated with the still-visible context. / 여전히 보이는 문맥의 PDF를 인쇄한다.
+                 * @param event Swing selection / Swing 선택 */
+                public void actionPerformed(ActionEvent event) {
+                    if (current(top, navigation, version, null, null) && (frame == null || frame.sourceSnapshot() == source)) {
+                        pdf.print(null, null, true);
+                    }
+                }
+            });
+            menu.add(print);
+        }
         return menu;
     }
 

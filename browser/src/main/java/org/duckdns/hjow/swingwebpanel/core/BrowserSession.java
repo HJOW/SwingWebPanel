@@ -1803,9 +1803,23 @@ public final class BrowserSession implements FormSubmitSink {
      * @param media original document response metadata / 미디어 문서의 원 응답 정보
      * @param blob captured local object data, if any / 확보한 로컬 객체 데이터. 없을 수 있음 */
     void downloadMedia(final PageSnapshot expected, StandaloneMedia media, BlobUrlStore.Entry blob) {
+        downloadMedia(expected, media, blob, null, media.length);
+    }
+
+    /** Opens the download flow with the exact bytes held by a PDF view. / PDF 뷰가 보관한 정확한 바이트로 다운로드를 시작한다.
+     * @param expected top-level page containing the media / 미디어를 포함한 최상위 페이지
+     * @param media original document response metadata / 미디어 문서의 원 응답 정보
+     * @param blob optional captured local object / 선택적으로 확보한 로컬 객체
+     * @param original captured response, or null to fetch / 확보한 응답. 가져오려면 null
+     * @param length transfer size / 전송 크기 */
+    void downloadMedia(final PageSnapshot expected, StandaloneMedia media, BlobUrlStore.Entry blob,
+            final DownloadRequiredException.Original original, long length) {
         final NavigationRequest request;
         synchronized (lock) {
             if (disposed || current != expected) {
+                if (original != null) {
+                    original.close();
+                }
                 return;
             }
             request = new NavigationRequest(nav.currentId(), NavigationType.NAVIGATE, media.address, null, null,
@@ -1813,12 +1827,21 @@ public final class BrowserSession implements FormSubmitSink {
                     .withBlobUrlEntry(blob);
         }
         final DownloadRequiredException download = new DownloadRequiredException(media.address, media.address, media.mime,
-                media.disposition, media.length, DownloadRequiredException.Reason.MEDIA_DOWNLOAD);
+                media.disposition, length, DownloadRequiredException.Reason.MEDIA_DOWNLOAD);
+        download.useOriginal(original);
         SwingUtilities.invokeLater(new Runnable() {
             /** Shows the download popup when the action still belongs to the page. / 여전히 해당 페이지의 동작이면 다운로드 창을 연다. */
             public void run() {
-                if (getSnapshot() == expected) {
-                    handleDownload(request, download);
+                try {
+                    if (getSnapshot() == expected) {
+                        handleDownload(request, download);
+                    }
+                } finally {
+                    // 핸들러가 없거나 이전 페이지의 요청이면 원본 보관을 여기서 놓는다.
+                    DownloadRequiredException.Original untaken = download.takeOriginal();
+                    if (untaken != null) {
+                        untaken.close();
+                    }
                 }
             }
         });
@@ -2511,7 +2534,7 @@ public final class BrowserSession implements FormSubmitSink {
         }
         DownloadHandler h = downloadHandler;
         if (h == null) {
-            reportDownloadStatus(request, "Download required: " + download.getFinalUrl() + " (download is not available in this build)");
+            reportDownloadStatus(request, download, "Download required: " + download.getFinalUrl() + " (download is not available in this build)");
             return;
         }
         // 폼 제출(POST)의 응답을 파일로 저장하려면 폼을 한 번 더 보내야 하므로 사용자가 동의해야 한다.
@@ -2519,24 +2542,25 @@ public final class BrowserSession implements FormSubmitSink {
             askAndDownload(h, request, download);
             return;
         }
-        reportDownloadStatus(request, "Download: " + download.getFinalUrl());
+        reportDownloadStatus(request, download, "Download: " + download.getFinalUrl());
         try {
             h.downloadRequired(request, download);
         } catch (RuntimeException e) {
-            reportDownloadStatus(request, "Download failed: " + e);
+            reportDownloadStatus(request, download, "Download failed: " + e);
         }
     }
 
     /**
-     * Reports the handoff while preserving any active page progress for a local object.
+     * Reports the handoff while preserving active page progress for a local object or displayed media.
      * <p>
-     * 로컬 객체를 넘길 때 실행 중인 페이지의 진행률을 보존하며 상태를 보고한다.
+     * 로컬 객체나 표시한 미디어를 넘길 때 페이지의 진행률을 보존하며 상태를 보고한다.
      *
      * @param request download source request / 다운로드 출처 요청
+     * @param download response description and download cause / 응답 설명과 다운로드 이유
      * @param message download status / 다운로드 상태
      */
-    private void reportDownloadStatus(NavigationRequest request, String message) {
-        if (request.getBlobUrlEntry() == null) {
+    private void reportDownloadStatus(NavigationRequest request, DownloadRequiredException download, String message) {
+        if (request.getBlobUrlEntry() == null && download.getReason() != DownloadRequiredException.Reason.MEDIA_DOWNLOAD) {
             updateStatus(message, 100);
         } else {
             setStatusMessage(message);

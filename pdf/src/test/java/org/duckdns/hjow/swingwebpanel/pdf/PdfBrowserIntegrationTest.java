@@ -8,13 +8,16 @@ import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JTextField;
+import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
@@ -24,7 +27,14 @@ import org.duckdns.hjow.swingwebpanel.core.HtmlPageDocument;
 import org.duckdns.hjow.swingwebpanel.core.PageView;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.download.DownloadControl;
+import org.duckdns.hjow.swingwebpanel.download.DownloadHandle;
+import org.duckdns.hjow.swingwebpanel.download.DownloadRequest;
+import org.duckdns.hjow.swingwebpanel.download.SwingDownloadHandler;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
+import org.duckdns.hjow.swingwebpanel.net.CookieStore;
+import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
+import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -98,15 +108,158 @@ public final class PdfBrowserIntegrationTest {
         }
     }
 
+    /** Saves the response used to draw the PDF after its URL points to different bytes.
+     * URL이 다른 바이트를 가리키게 된 뒤에도 화면을 그린 응답을 저장한다.
+     * @throws Exception on navigation, input or download failure / 탐색·입력·다운로드 실패 시 */
+    public void testToolbarDownloadsOriginalResponse() throws Exception {
+        byte[] original = twoPages();
+        File file = localPdf(original);
+        final File saved = File.createTempFile("swingwebpanel-pdf-save-", ".pdf");
+        Check.isTrue(saved.delete(), "download target is initially absent");
+        MenuBrowser panel = browser();
+        final CountDownLatch requested = new CountDownLatch(1);
+        SwingDownloadHandler downloads = new SwingDownloadHandler(panel, new ResourceFetcher(null, FetchLimits.DEFAULT, null),
+                new CookieStore(), null) {
+            /** Enables direct download transfer in the headless test. / 헤드리스 시험에서도 다운로드 전송을 실행한다.
+             * @return false to use the substituted popup / 대체 팝업을 사용하도록 false */
+            protected boolean isHeadless() {
+                return false;
+            }
+
+            /** Assigns a unique destination and omits the graphical popup. / 고유한 대상을 지정하고 그래픽 팝업을 생략한다.
+             * @param request selected download / 선택한 다운로드
+             * @param control transfer controller / 전송 컨트롤러
+             * @return null since the test uses the transfer directly / 전송을 직접 사용하므로 null */
+            protected DownloadHandle createDownloadPopup(DownloadRequest request, DownloadControl control) {
+                control.changeTarget(saved);
+                requested.countDown();
+                return null;
+            }
+        };
+        try {
+            ((BrowserSession) internal(panel, "session")).setDownloadHandler(downloads);
+            panel.setPage(file.toURI().toASCIIString());
+            Rectangle page = awaitPage(panel, 100, 0xff0000);
+            checkPdfMenu(panel, page);
+            FileOutputStream replaced = new FileOutputStream(file);
+            try {
+                replaced.write("the underlying URL changed".getBytes("US-ASCII"));
+            } finally {
+                replaced.close();
+            }
+            click(panel, awaitBox(panel, "save", true));
+            Check.isTrue(requested.await(5, TimeUnit.SECONDS), "PDF toolbar starts the shared download worker");
+            Check.isTrue(downloads.awaitIdle(5000), "download worker finishes");
+            Check.equal(Long.valueOf(original.length), Long.valueOf(saved.length()), "download length matches displayed PDF");
+            FileInputStream input = new FileInputStream(saved);
+            try {
+                byte[] actual = new byte[original.length];
+                new java.io.DataInputStream(input).readFully(actual);
+                Check.isTrue(Arrays.equals(original, actual), "download saves the original response bytes");
+            } finally {
+                input.close();
+            }
+            Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "PDF save keeps the history");
+        } finally {
+            downloads.dispose();
+            panel.dispose();
+            file.delete();
+            saved.delete();
+        }
+    }
+
+    /** Captures the offscreen context menu for command assertions. / 명령 검사를 위해 오프스크린 컨텍스트 메뉴를 보관한다. */
+    private static final class MenuBrowser extends SwingWebPanel {
+        /** Stable serialization identifier. / 안정된 직렬화 식별자. */
+        private static final long serialVersionUID = 1L;
+        /** Popup to which browser commands are appended on the EDT. / EDT에서 브라우저 명령을 추가할 팝업. */
+        private volatile JPopupMenu menu;
+
+        /** Makes a browser with an inspectable popup. / 검사 가능한 팝업을 쓰는 브라우저를 만든다. */
+        MenuBrowser() {
+        }
+
+        /** Supplies an empty popup for the browser's default actions. / 브라우저 기본 동작을 담을 빈 팝업을 만든다.
+         * @param author author-supplied menu / 작성자가 제공한 메뉴
+         * @param x pointer x / 포인터 x
+         * @param y pointer y / 포인터 y
+         * @return popup available to the browser / 브라우저에 제공할 팝업 */
+        protected JPopupMenu createContextMenu(JPopupMenu author, int x, int y) {
+            menu = new JPopupMenu();
+            return menu;
+        }
+    }
+
+    /** Asserts the PDF commands available from a Swing right-click. / Swing 우클릭에서 제공하는 PDF 명령을 확인한다.
+     * @param panel inspected browser / 검사할 브라우저
+     * @param page PDF canvas bounds / PDF 캔버스 영역
+     * @throws Exception if the menu is missing or the EDT fails / 메뉴가 없거나 EDT에서 실패했을 때 */
+    private static void checkPdfMenu(final MenuBrowser panel, final Rectangle page) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Sends the context menu trigger through the ordinary mouse listener. / 일반 마우스 리스너로 컨텍스트 메뉴 트리거를 전달한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), 0,
+                        page.x + 20, page.y + 20, 1, true, MouseEvent.BUTTON3));
+            }
+        });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        // 문서 큐가 컨텍스트 메뉴를 만들어 EDT에 전달할 때까지 기다린다.
+        while (panel.menu == null && System.nanoTime() < deadline) {
+            Thread.sleep(15);
+        }
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Checks both default PDF commands in the assembled popup. / 완성한 팝업에서 기본 PDF 명령 두 가지를 확인한다. */
+            public void run() {
+                Check.isTrue(panel.menu != null, "the PDF canvas opens the ordinary browser menu");
+                boolean save = false;
+                boolean print = false;
+                // 명령의 표시 이름은 언어에 따라 바뀌므로 컴포넌트 이름을 확인한다.
+                for (Component item : panel.menu.getComponents()) {
+                    save |= "download-media".equals(item.getName());
+                    print |= "print-pdf".equals(item.getName());
+                }
+                Check.isTrue(save && print, "PDF context menu provides Download and Print");
+            }
+        });
+    }
+
+    /** Keeps the original geometry and the PDF source alive during an accepted print job.
+     * 접수한 인쇄 작업 동안 원 기하와 PDF 원본을 유지한다.
+     * @throws Exception on navigation or print failure / 탐색 또는 인쇄 실패 시 */
+    public void testPdfPrintRetainsSourceAcrossNavigation() throws Exception {
+        File file = localPdf(PdfViewerOutputTest.rotated());
+        SwingWebPanel panel = browser();
+        PdfViewerOutputTest.FakePrintJob job = new PdfViewerOutputTest.FakePrintJob();
+        try {
+            panel.setPage(file.toURI().toASCIIString());
+            awaitBox(panel, "swp-pdf-view", false);
+            Check.isTrue(panel.printPdf(job, null, true), "host printer job is accepted for the PDF");
+            Check.isTrue(job.started.await(5, TimeUnit.SECONDS), "PDF print reaches the printer worker");
+            panel.dispose();
+            job.go.countDown();
+            Check.isTrue(job.done.await(5, TimeUnit.SECONDS), "PDF print finishes after browser disposal");
+            Check.isNull(job.failure, "PDF source is retained through the print job");
+            Check.isTrue(job.dialogOnEdt && job.renderOffEdt, "native dialog and printer rendering use the correct threads");
+            Check.near(400, job.format.getWidth(), 0, "original rotated paper width");
+            Check.near(200, job.format.getHeight(), 0, "original rotated paper height");
+            Check.equal(Integer.valueOf(0xffff0000), Integer.valueOf(job.printed.getRGB(56, 30)), "PDF print annotation pixel");
+        } finally {
+            job.go.countDown();
+            panel.dispose();
+            job.printed.flush();
+            file.delete();
+        }
+    }
+
     /** Creates the live browser on Swing's event dispatch thread. / Swing 이벤트 스레드에서 브라우저를 만든다.
      * @return browser using the real PDF provider / 실제 PDF 공급자를 사용하는 브라우저
      * @throws Exception on initialization failure / 초기화 실패 시 */
-    private static SwingWebPanel browser() throws Exception {
-        final SwingWebPanel[] result = new SwingWebPanel[1];
+    private static MenuBrowser browser() throws Exception {
+        final MenuBrowser[] result = new MenuBrowser[1];
         SwingUtilities.invokeAndWait(new Runnable() {
             /** Builds and sizes the browser. / 브라우저를 만들고 크기를 정한다. */
             public void run() {
-                SwingWebPanel panel = new SwingWebPanel();
+                MenuBrowser panel = new MenuBrowser();
                 panel.setSize(660, 430);
                 panel.setPdfModuleEnabled(true);
                 result[0] = panel;

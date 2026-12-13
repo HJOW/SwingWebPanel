@@ -559,7 +559,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
             }
             StandaloneMedia media = requests.standaloneMedia;
             if (presentation != null && media != null && media.pdf != null && snapshot.getKind() == PageKind.MEDIA) {
-                presentation.setPdf(new PdfPagePresentation(services.session, services.view, presentation, doc, media));
+                presentation.setPdf(new PdfPagePresentation(services.session, services.view, presentation, doc, media, frame));
             }
             HtmlPageDocument page = new HtmlPageDocument(doc, requests, runtime, presentation, audio);
             // 문서에 meta refresh 가 있으면 페이지가 확정될 때 시작하도록 맡긴다(JavaScript 설정과 무관하다).

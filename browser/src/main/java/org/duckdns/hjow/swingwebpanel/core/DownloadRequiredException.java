@@ -1,5 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.io.IOException;
+import java.io.OutputStream;
+
 /**
  * Thrown by a {@link PageLoader} when the response of a main document navigation must be downloaded as a file instead of being shown
  * (API contract section 7): the server marked it as an attachment, or its type is not a displayable document. The page, the URL, the
@@ -87,6 +90,20 @@ public final class DownloadRequiredException extends Exception {
      */
     private final Reason reason;
 
+    /** Optional original response retained until the download worker takes it. / 다운로드 작업자가 인수할 때까지 보관하는 선택적 원 응답. */
+    private transient Original original;
+
+    /** A pinned original response that can be saved without fetching it again. / 다시 가져오지 않고 저장할 수 있는 확보한 원 응답. */
+    public interface Original {
+        /** Writes the original bytes to the download sink. / 원본 바이트를 다운로드 출력에 쓴다.
+         * @param output destination stream / 대상 스트림
+         * @throws IOException on read, write or cancellation failure / 읽기·쓰기 실패 또는 취소 시 */
+        void writeTo(OutputStream output) throws IOException;
+
+        /** Releases this download's hold on the original. / 이 다운로드가 보관한 원본을 놓는다. */
+        void close();
+    }
+
     /**
      * Creates the exception.
      * <p>
@@ -107,6 +124,20 @@ public final class DownloadRequiredException extends Exception {
         this.contentDisposition = contentDisposition;
         this.length = length;
         this.reason = reason;
+    }
+
+    /** Sets the response retained by an explicit save command. / 명시 저장 명령에서 보관한 응답을 설정한다.
+     * @param response owned original / 소유한 원본 */
+    synchronized void useOriginal(Original response) {
+        original = response;
+    }
+
+    /** Transfers the original response to the download worker exactly once. / 원 응답을 다운로드 작업자에게 한 번 인계한다.
+     * @return owned original or null / 소유한 원본 또는 null */
+    public synchronized Original takeOriginal() {
+        Original response = original;
+        original = null;
+        return response;
     }
 
     /**

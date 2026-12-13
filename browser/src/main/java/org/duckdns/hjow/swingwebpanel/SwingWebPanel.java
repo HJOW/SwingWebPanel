@@ -3121,6 +3121,31 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         });
     }
 
+    /** Opens the system print dialog for the displayed PDF and prints its original pages asynchronously.
+     * 표시한 PDF의 시스템 인쇄 대화 상자를 열고 원래 쪽을 비동기로 인쇄한다.
+     * @return true if the current PDF accepted the request / 현재 PDF가 요청을 접수하면 true
+     * @throws IllegalStateException if this browser was disposed / 이 브라우저가 폐기되었을 때 */
+    public boolean printPdf() {
+        checkAlive();
+        return view.printPdf(null, null, true);
+    }
+
+    /** Prints the displayed PDF asynchronously through a host-owned printer job.
+     * 표시한 PDF를 호스트 소유 인쇄 작업으로 비동기 인쇄한다.
+     * @param job printer job reserved by the caller for this operation / 호출자가 이 작업에 전용으로 제공한 인쇄 작업
+     * @param options optional attributes, copied when accepted / 선택 인쇄 속성. 접수할 때 복사한다
+     * @param dialog true to show the system print dialog / 시스템 인쇄 대화 상자를 보이면 true
+     * @return true if the current PDF accepted the request / 현재 PDF가 요청을 접수하면 true
+     * @throws IllegalArgumentException if the job is null / 인쇄 작업이 null일 때
+     * @throws IllegalStateException if this browser was disposed / 이 브라우저가 폐기되었을 때 */
+    public boolean printPdf(java.awt.print.PrinterJob job, javax.print.attribute.PrintRequestAttributeSet options, boolean dialog) {
+        checkAlive();
+        if (job == null) {
+            throw new IllegalArgumentException("job must not be null");
+        }
+        return view.printPdf(job, options, dialog);
+    }
+
     /**
      * Receives the request of a script of the page to print it: <code>window.print()</code> (extension point, API contract 5.30). It is
      * called on the event dispatch thread shortly after the call of the script, which does not wait. The default does nothing, as

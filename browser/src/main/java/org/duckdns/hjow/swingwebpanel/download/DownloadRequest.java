@@ -51,6 +51,8 @@ public final class DownloadRequest {
     /** Object bytes captured before display of the popup. / 팝업을 표시하기 전에 확보한 객체 바이트. */
     private BlobUrlStore.Entry blobUrlEntry;
 
+    /** Retained response received from an explicit PDF save. / PDF 명시 저장에서 받은 원 응답. */
+    private DownloadRequiredException.Original original;
 
     /** Safe file name. 안전한 파일 이름. */
     private final String fileName;
@@ -97,6 +99,7 @@ public final class DownloadRequest {
         DownloadRequest r = new DownloadRequest(finalUrl, download.getUrl(), download.getMimeType(), download.getContentDisposition(), download.getLength(),
                 navigation == null ? null : navigation.getUserAgent(), navigation == null ? null : navigation.getHeaders());
         r.blobUrlEntry = navigation == null ? null : navigation.getBlobUrlEntry();
+        r.original = download.takeOriginal();
         r.document = navigation == null ? null : navigation.requestDocument(navigation.getUrl());
         // 폼 제출(POST)의 응답이면 저장할 때 같은 데이터로 다시 요청해야 한다.
         if (navigation != null && navigation.getPost() != null && navigation.getPost().isResendable()) {
@@ -105,6 +108,21 @@ public final class DownloadRequest {
             r.postReferrer = navigation.getPost().getReferrer();
         }
         return r;
+    }
+
+    /** Returns the exact original response when it was captured. / 확보한 경우 정확한 원 응답을 반환한다.
+     * @return retained response or null / 확보한 응답 또는 null */
+    synchronized DownloadRequiredException.Original getOriginal() {
+        return original;
+    }
+
+    /** Releases the response after completion or refusal of the transfer. / 전송을 완료하거나 거부한 뒤 응답을 놓는다. */
+    synchronized void closeOriginal() {
+        DownloadRequiredException.Original held = original;
+        original = null;
+        if (held != null) {
+            held.close();
+        }
     }
 
     /** Returns the captured object for a local download, if any. / 로컬 다운로드를 위해 확보한 객체를 반환한다. 없으면 null. */

@@ -6,6 +6,7 @@ import java.io.FileOutputStream;
 import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import org.duckdns.hjow.swingwebpanel.core.DownloadRequiredException;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
@@ -375,8 +376,57 @@ final class DownloadTask implements DownloadControl, Runnable {
         }
     }
 
+    /** Opens the common partial-file sink and starts reporting progress. / 공통 부분 파일 출력을 열고 진행 상황 보고를 시작한다.
+     * @return the active sink / 활성 출력
+     * @throws IOException when the partial file cannot be opened / 부분 파일을 열 수 없을 때 */
+    private Sink openSink() throws IOException {
+        Sink sink;
+        try {
+            File t = target;
+            partial = SafeFiles.newPartFile(t.getParentFile(), t.getName());
+            sink = new Sink(new BufferedOutputStream(new FileOutputStream(partial), 64 * 1024));
+        } catch (IOException e) {
+            ioError = e;
+            throw e;
+        }
+        showState(DownloadState.RUNNING, "Downloading...");
+        return sink;
+    }
+
+    /** Fetches a download that does not own a captured original. / 확보한 원본이 없는 다운로드를 가져온다.
+     * @param sinkHolder location for the partial-file sink / 부분 파일 출력 보관 위치
+     * @return transfer response / 전송 응답 */
+    private ResourceResponse fetch(final Sink[] sinkHolder) {
+        ResourceRequest rr = new ResourceRequest(request.getUrl()).setUserAgent(request.getUserAgent())
+                .setExtraHeaders(request.getHeaders()).setCookies(manager.getCookies()).setPurpose(RequestPurpose.DOWNLOAD)
+                .setRequestDocument(request.getDocument()).setBlobUrlEntry(request.getBlobUrlEntry()).setStreaming(true).setCancelToken(token);
+        // 사용자가 동의한 폼 다운로드에서는 같은 데이터를 다시 보낸다.
+        if (request.getPostBody() != null) {
+            rr.setMethod("POST").setBody(request.getPostBody(), request.getPostContentType());
+            if (request.getPostReferrer() != null) {
+                rr.setReferrer(request.getPostReferrer());
+            }
+        }
+        return manager.getFetcher().fetch(rr, new ResponseHandler() {
+            /** Opens the sink for a successful response. / 성공 응답의 출력을 연다.
+             * @param head response metadata / 응답 머리
+             * @return output sink, or null to discard the body / 출력. 본문을 버리려면 null
+             * @throws IOException when creating the partial file fails / 부분 파일 생성 실패 시 */
+            public OutputStream onResponse(ResourceResponse head) throws IOException {
+                if (head.isError() || cancelled) {
+                    return null;
+                }
+                if (head.getDeclaredLength() >= 0) {
+                    total = head.getDeclaredLength();
+                }
+                sinkHolder[0] = openSink();
+                return sinkHolder[0];
+            }
+        });
+    }
+
     /**
-     * The transfer thread: fetches the data into the partial file and finishes the download.
+     * The transfer thread: copies data into the partial file and finishes the download.
      * <p>
      * 전송 스레드: 데이터를 부분 파일로 가져오고 다운로드를 마무리한다.
      */
@@ -385,56 +435,29 @@ final class DownloadTask implements DownloadControl, Runnable {
         String message = "Download failed";
         final Sink[] sinkHolder = new Sink[1];
         try {
-            ResourceRequest rr = new ResourceRequest(request.getUrl()).setUserAgent(request.getUserAgent())
-                    .setExtraHeaders(request.getHeaders()).setCookies(manager.getCookies()).setPurpose(RequestPurpose.DOWNLOAD)
-                    .setRequestDocument(request.getDocument())
-                    .setBlobUrlEntry(request.getBlobUrlEntry()).setStreaming(true)
-                    .setCancelToken(token);
-            // 폼 제출의 응답을 저장하는 경우에만(사용자가 동의한 뒤) 같은 데이터를 다시 보낸다.
-            if (request.getPostBody() != null) {
-                rr.setMethod("POST").setBody(request.getPostBody(), request.getPostContentType());
-                if (request.getPostReferrer() != null) {
-                    rr.setReferrer(request.getPostReferrer());
+            DownloadRequiredException.Original original = request.getOriginal();
+            ResourceResponse response = null;
+            // 표시된 PDF의 원본이 있으면 공통 부분 파일로 바로 복사한다.
+            if (original == null) {
+                response = fetch(sinkHolder);
+            } else if (!cancelled) {
+                sinkHolder[0] = openSink();
+                try {
+                    original.writeTo(sinkHolder[0]);
+                    sinkHolder[0].close();
+                } finally {
+                    request.closeOriginal();
                 }
             }
-            ResourceResponse response = manager.getFetcher().fetch(rr, new ResponseHandler() {
-                /**
-                 * Opens the partial file for a successful response; error responses are read into memory and discarded.
-                 * <p>
-                 * 성공한 응답이면 부분 파일을 열고 오류 응답은 메모리로 읽어 버린다.
-                 *
-                 * @param head the response head / 응답 머리
-                 * @return the stream or null / 스트림 또는 null
-                 * @throws IOException if the file cannot be created / 파일을 만들 수 없으면
-                 */
-                public OutputStream onResponse(ResourceResponse head) throws IOException {
-                    if (head.isError() || cancelled) {
-                        return null;
-                    }
-                    if (head.getDeclaredLength() >= 0) {
-                        total = head.getDeclaredLength();
-                    }
-                    try {
-                        File t = target;
-                        partial = SafeFiles.newPartFile(t.getParentFile(), t.getName());
-                        sinkHolder[0] = new Sink(new BufferedOutputStream(new FileOutputStream(partial), 64 * 1024));
-                    } catch (IOException e) {
-                        ioError = e;
-                        throw e;
-                    }
-                    showState(DownloadState.RUNNING, "Downloading...");
-                    return sinkHolder[0];
-                }
-            });
             closeQuietly(sinkHolder[0]);
-            if (cancelled || token.isCancelled() || response.getFailureKind() == FailureKind.CANCELLED) {
+            if (cancelled || token.isCancelled() || response != null && response.getFailureKind() == FailureKind.CANCELLED) {
                 end = DownloadState.CANCELLED;
                 message = "Cancelled";
             } else if (ioError != null) {
                 message = "Cannot write the file: " + ioError.getMessage();
-            } else if (response.getFailureKind() != FailureKind.NONE) {
+            } else if (response != null && response.getFailureKind() != FailureKind.NONE) {
                 message = "Download failed: " + response.getFailureMessage();
-            } else if (response.isHttpError()) {
+            } else if (response != null && response.isHttpError()) {
                 message = "The server answered " + response.getStatus() + " " + (response.getReason() == null ? "" : response.getReason());
             } else if (partial == null || sinkHolder[0] == null) {
                 message = "The server sent no data";
@@ -460,6 +483,7 @@ final class DownloadTask implements DownloadControl, Runnable {
         } catch (RuntimeException e) {
             message = "Download failed: " + e;
         } finally {
+            request.closeOriginal();
             closeQuietly(sinkHolder[0]);
             if (end != DownloadState.COMPLETED && partial != null) {
                 partial.delete();

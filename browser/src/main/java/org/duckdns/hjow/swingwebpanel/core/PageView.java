@@ -148,6 +148,17 @@ public final class PageView {
         }
     }
 
+    /** Prints the active top-level PDF using original paper geometry. / 활성 최상위 PDF를 원래 용지 기하로 인쇄한다.
+     * @param job optional host job / 선택 호스트 작업
+     * @param attributes optional job options / 선택 작업 옵션
+     * @param dialog true for the platform dialog / 플랫폼 대화 상자를 사용하면 true
+     * @return true if a PDF accepted the print operation / PDF가 인쇄를 접수했으면 true */
+    public boolean printPdf(java.awt.print.PrinterJob job, javax.print.attribute.PrintRequestAttributeSet attributes, boolean dialog) {
+        PageDocument page = session.getSnapshot().getDocument();
+        PdfPagePresentation pdf = page instanceof HtmlPageDocument ? ((HtmlPageDocument) page).pdf() : null;
+        return pdf != null && pdf.print(job, attributes, dialog);
+    }
+
     /** The factory of the outputs of the real-time Web Audio contexts, or null for the system output. / 실시간 Web Audio 컨텍스트의 출력 팩터리. 시스템 출력이면 null. */
     private volatile OutputFactory webAudioOutputs;
 

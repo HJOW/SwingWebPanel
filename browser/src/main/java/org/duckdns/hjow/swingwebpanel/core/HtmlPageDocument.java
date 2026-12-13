@@ -238,7 +238,7 @@ public final class HtmlPageDocument implements PageDocument {
         if (document == null || runtime != null && !runtime.activate(snapshot) || media != null && !media.activate(snapshot, true)) {
             return;
         }
-        PdfPagePresentation pdf = presentation == null ? null : presentation.pdf();
+        PdfPagePresentation pdf = pdf();
         if (pdf != null) {
             pdf.start(snapshot);
         }
@@ -248,6 +248,12 @@ public final class HtmlPageDocument implements PageDocument {
         if (set != null) {
             set.activate(snapshot);
         }
+    }
+
+    /** Returns the PDF controller, if this is a generated PDF document. / 생성 PDF 문서이면 PDF 컨트롤러를 반환한다.
+     * @return PDF controller or null / PDF 컨트롤러 또는 null */
+    PdfPagePresentation pdf() {
+        return presentation == null ? null : presentation.pdf();
     }
 
     /**
