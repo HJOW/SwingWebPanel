@@ -30,6 +30,8 @@ final class PdfGraphicsState {
     float strokeAlpha = 1;
     /** Blend function applied to source and backdrop colours. / 원본과 배경 색에 적용하는 혼합 함수. */
     PdfBlendMode blend = PdfBlendMode.NORMAL;
+    /** Whether alpha constants and the active mask contribute to shape instead of opacity. / 상수 알파와 활성 마스크를 불투명도 대신 모양에 적용할지 여부. */
+    boolean alphaIsShape;
     /** Width of lines in current user-space units. / 현재 사용자 공간 단위의 선 굵기. */
     float width = 1;
     /** Line cap index from the PDF graphics state. / PDF 그래픽 상태의 선 끝 모양 번호. */
@@ -63,6 +65,7 @@ final class PdfGraphicsState {
         fillAlpha = saved.fillAlpha;
         strokeAlpha = saved.strokeAlpha;
         blend = saved.blend;
+        alphaIsShape = saved.alphaIsShape;
         width = saved.width;
         cap = saved.cap;
         join = saved.join;

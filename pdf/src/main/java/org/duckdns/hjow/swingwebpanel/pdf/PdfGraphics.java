@@ -193,17 +193,18 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param file source document / 원본 문서
      * @param canvas page-space drawing target / 쪽 공간 그리기 대상
      * @param surface backing page raster / 쪽의 실제 그리기 래스터
+     * @param layer explicit page layer for knockout when present / 녹아웃을 위한 명시 쪽 계층이 있으면 해당 계층
      * @param content page content dispatcher / 쪽 콘텐츠 해석기
      * @param resources resolved page resources, if any / 해석한 쪽 리소스
      * @param optional optional content configuration for the page / 쪽의 선택적 콘텐츠 설정
      * @throws IOException if colour resources are invalid / 색 리소스가 잘못되었을 때
      */
-    PdfGraphics(PdfFile file, Graphics2D canvas, BufferedImage surface, PdfContent content, PdfObject resources,
-            PdfOptionalContent optional) throws IOException {
+    PdfGraphics(PdfFile file, Graphics2D canvas, BufferedImage surface, PdfTransparencyGroup.Layer layer, PdfContent content,
+            PdfObject resources, PdfOptionalContent optional) throws IOException {
         this.file = file;
         this.canvas = canvas;
         this.surface = surface;
-        layer = null;
+        this.layer = layer;
         this.content = content;
         this.optional = optional;
         this.pageResources = resources;
@@ -377,7 +378,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on invalid resources or failed rendering / 리소스 오류 또는 그리기 실패 시
      */
     private void drawShading(String name, long offset) throws IOException {
-        if (!paintingVisible() || state.fillAlpha == 0) {
+        if (!paintingVisible() || !shouldPaint(state.fillAlpha)) {
             return;
         }
         PdfShading shading = PdfShading.read(file, content, colors, resource("Shading", name), offset);
@@ -740,14 +741,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      */
     private void drawGroupForm(PdfFile.Indirect form, PdfGraphics prepared, PdfTransparencyGroup group, long offset)
             throws IOException {
-        if (group.knockout || !PdfCatalog.missing(group.colorSpace)) {
+        if (!PdfCatalog.missing(group.colorSpace)) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF transparency group attributes");
         }
-        if (state.fillAlpha == 0) {
+        if (!shouldPaint(state.fillAlpha)) {
             return;
         }
-        PdfTransparencyGroup.Layer childLayer = PdfTransparencyGroup.open(canvas, prepared.state.clip,
-                group.isolated ? null : surface, content, offset);
+        PdfTransparencyGroup.Layer childLayer = PdfTransparencyGroup.open(canvas, prepared.state.clip, surface, layer,
+                group.isolated, group.knockout, content, offset);
         if (childLayer == null) {
             return;
         }
@@ -758,7 +759,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             child.state.fillAlpha = 1;
             child.state.strokeAlpha = 1;
             child.runForm(form);
-            childLayer.paint(canvas, layer, state.blend, opacity * state.fillAlpha, offset);
+            childLayer.paint(canvas, layer, state.blend, opacity * state.fillAlpha, state.alphaIsShape, offset);
         } finally {
             childLayer.dispose();
         }
@@ -940,7 +941,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             }
             path.setWindingRule(even ? Path2D.WIND_EVEN_ODD : Path2D.WIND_NON_ZERO);
             if (paintingVisible()) {
-                if (fill && state.fillAlpha != 0) {
+                if (fill && shouldPaint(state.fillAlpha)) {
                     if (state.fillPattern != null) {
                         paintPattern(state.fillPattern, path, state.fillAlpha, offset);
                     } else if (state.fill != null) {
@@ -955,7 +956,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                         }
                     }
                 }
-                if (stroke && state.strokeAlpha != 0) {
+                if (stroke && shouldPaint(state.strokeAlpha)) {
                     if (state.strokePattern != null) {
                         Shape outline = patternOutline(offset);
                         if (outline != null) {
@@ -1228,9 +1229,13 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         PdfTransparencyGroup.Layer captured;
         try {
             if (geometry != null) {
-                drawing.clip(geometry.getBounds2D());
+                AffineTransform transform = drawing.getTransform();
+                Rectangle2D bounds = transform.createTransformedShape(geometry.getBounds2D()).getBounds();
+                drawing.clip(transform.createInverse().createTransformedShape(bounds));
             }
-            captured = PdfTransparencyGroup.open(drawing, drawing.getClip(), null, content, offset);
+            captured = PdfTransparencyGroup.open(drawing, drawing.getClip(), null, null, true, false, content, offset);
+        } catch (NoninvertibleTransformException e) {
+            return null;
         } finally {
             drawing.dispose();
         }
@@ -1239,6 +1244,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
         captured.canvas.setColor(color);
         return new Mark(captured.canvas, captured, outer, offset);
+    }
+
+    /** Determines whether a mark contributes colour or a shape used by a knockout group. / 표시가 색 또는 녹아웃 그룹의 모양에 기여하는지 확인한다.
+     * @param alpha current paint opacity / 현재 그리기 불투명도
+     * @return whether the mark must be evaluated / 표시를 평가해야 하는지 여부
+     */
+    private boolean shouldPaint(float alpha) {
+        return alpha * opacity != 0 || layer != null && layer.tracksShape() && !state.alphaIsShape;
     }
 
     /** Represents one drawing mark, optionally held in a transparent temporary raster. / 투명 임시 래스터에 보관할 수 있는 그리기 표시 하나를 나타낸다. */
@@ -1270,7 +1283,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
          */
         void finish() throws IOException {
             if (captured != null) {
-                layer.composite(captured, state.blend, alpha, offset);
+                layer.composite(captured, state.blend, alpha, state.alphaIsShape, offset);
             }
         }
 
@@ -1304,6 +1317,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         PdfObject fillAlpha = file.resolve(entries.get("ca"));
         PdfObject strokeAlpha = file.resolve(entries.get("CA"));
         PdfObject blend = file.resolve(entries.get("BM"));
+        PdfObject alphaSource = file.resolve(entries.get("AIS"));
         if (!PdfCatalog.missing(width)) {
             state.width = lineValue(number(width, offset), 0, offset);
         }
@@ -1330,6 +1344,12 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
         if (!PdfCatalog.missing(blend)) {
             state.blend = PdfBlendMode.read(file, blend, offset);
+        }
+        if (!PdfCatalog.missing(alphaSource)) {
+            if (alphaSource.type != PdfObject.Type.BOOLEAN) {
+                throw PdfLexer.error("PDF AIS must be a boolean", offset);
+            }
+            state.alphaIsShape = alphaSource.booleanValue();
         }
     }
 

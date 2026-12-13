@@ -41,6 +41,21 @@ public final class PdfTransparencyGroupTest {
         near(image, 33, 15, new Color(173, 214, 235), "nothing painted in the empty part of the group");
     }
 
+    /** Checks full and fractional knockout shapes, alpha zero, AIS and a nested non-isolated child. / 전체 및 소수 녹아웃 모양, 알파 0, AIS와 중첩 비고립 자식을 확인한다.
+     * @throws IOException on unexpected PDF render errors / 예상 밖 PDF 렌더링 오류 시
+     */
+    public void testKnockoutSeparatesShapeFromOpacity() throws IOException {
+        BufferedImage image = PdfMeshTest.render(knockoutDocument(), 1);
+        near(image, 3, 3, new Color(255, 127, 127), "red only");
+        near(image, 6, 12, new Color(223, 159, 191), "half-pixel knockout shape blends the two alternatives");
+        near(image, 7, 12, new Color(191, 191, 255), "blue knocks out red with its entire shape");
+        near(image, 9, 6, Color.WHITE, "zero opacity still removes the earlier marks");
+        near(image, 12, 6, new Color(191, 191, 255), "zero shape cannot remove an earlier mark");
+        near(image, 17, 6, new Color(191, 191, 255), "blue outside the earlier red path");
+        near(image, 23, 7, Color.RED, "non-isolated knockout parent outside the child");
+        near(image, 29, 7, new Color(204, 230, 204), "non-isolated child inherits the original backdrop of its knockout parent");
+    }
+
     /** Builds a translated form containing an isolated child and three overlapping colours. / 고립 자식과 겹치는 색 셋을 포함한 이동 폼을 만든다.
      * @return complete PDF fixture / 완성한 PDF 시험 자료
      * @throws IOException on fixture errors / 시험 자료 오류 시
@@ -87,6 +102,38 @@ public final class PdfTransparencyGroupTest {
         int screen = fixture.object(9, 0, "<< /Type /ExtGState /BM /Screen /ca .5 >>");
         int translucent = fixture.object(10, 0, "<< /Type /ExtGState /ca .4 >>");
         return PdfPageContentTest.complete(fixture, root, pages, page, main, parent, child, half, multiply, screen, translucent);
+    }
+
+    /** Builds isolated and non-isolated knockout groups with an antialiased edge and deliberate zero alpha. / 안티앨리어싱 경계와 명시 알파 0을 가진 고립 및 비고립 녹아웃 그룹을 만든다.
+     * @return complete PDF fixture / 완성한 PDF 시험 자료
+     * @throws IOException on fixture errors / 시험 자료 오류 시
+     */
+    static byte[] knockoutDocument() throws IOException {
+        PdfFixture fixture = new PdfFixture();
+        int root = fixture.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = fixture.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 44 20] >>");
+        int page = fixture.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R"
+                + " /Resources << /XObject << /I 5 0 R /N 6 0 R >> >> >>");
+        int main = fixture.streamObject(4, "", PdfPageContentTest.ascii(
+                ".8 g 20 0 24 20 re f /I Do q 1 0 0 1 20 0 cm /N Do Q"));
+        String form = "/Type /XObject /Subtype /Form";
+        int isolated = fixture.streamObject(5, form + " /BBox [0 0 20 17] /Group << /S /Transparency /I true /K true >>"
+                + " /Resources << /ExtGState << /Half 8 0 R /Quarter 9 0 R /ZeroOpacity 10 0 R /ZeroShape 11 0 R >> >>",
+                PdfPageContentTest.ascii("/Half gs 1 0 0 rg 0 0 15 16 re f /Quarter gs 0 0 1 rg 6.5 0 12 16 re f"
+                        + " /ZeroOpacity gs 0 1 0 rg 8 3 3 7 re f /ZeroShape gs 11 3 3 7 re f"));
+        int nonisolated = fixture.streamObject(6, form + " /BBox [0 0 23 17] /Group << /S /Transparency /K true >>"
+                + " /Resources << /XObject << /Child 7 0 R >> >>",
+                PdfPageContentTest.ascii("1 0 0 rg 0 0 20 16 re f /Child Do"));
+        int child = fixture.streamObject(7, form + " /BBox [6 4 14 12] /Group << /S /Transparency >>"
+                + " /Resources << /ExtGState << /Screen 12 0 R >> >>",
+                PdfPageContentTest.ascii("/Screen gs 0 1 0 rg 0 0 23 17 re f"));
+        int half = fixture.object(8, 0, "<< /Type /ExtGState /ca .5 >>");
+        int quarter = fixture.object(9, 0, "<< /Type /ExtGState /ca .25 >>");
+        int zeroOpacity = fixture.object(10, 0, "<< /Type /ExtGState /ca 0 /AIS false >>");
+        int zeroShape = fixture.object(11, 0, "<< /Type /ExtGState /ca 0 /AIS true >>");
+        int screen = fixture.object(12, 0, "<< /Type /ExtGState /ca .5 /BM /Screen >>");
+        return PdfPageContentTest.complete(fixture, root, pages, page, main, isolated, nonisolated, child, half, quarter, zeroOpacity,
+                zeroShape, screen);
     }
 
     /** Compares opaque page samples allowing one byte for alpha rounding. / 알파 반올림에 한 바이트를 허용하며 불투명 쪽 샘플을 비교한다.

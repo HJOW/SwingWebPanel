@@ -73,11 +73,38 @@ final class PdfPageRenderer {
              */
             public void paint(Graphics2D canvas, BufferedImage surface, PdfContent content, PdfCatalog.Page page) throws IOException {
                 PdfOptionalContent optional = new PdfOptionalContent(file, catalog.entries().get("OCProperties"), zoom, locale, event);
-                PdfGraphics graphics = new PdfGraphics(file, canvas, surface, content, page.resources, optional);
-                content.page(page.dictionary.get("Contents"), graphics);
-                graphics.finish();
+                PdfTransparencyGroup group = PdfTransparencyGroup.read(file, page.dictionary.get("Group"), 0);
+                if (group == null || !group.knockout) {
+                    paintPage(canvas, surface, null, content, page, optional);
+                    return;
+                }
+                PdfTransparencyGroup.Layer layer = PdfTransparencyGroup.open(canvas, canvas.getClip(), surface, null, true, true, content, 0);
+                if (layer != null) {
+                    try {
+                        paintPage(layer.canvas, layer.image, layer, content, page, optional);
+                        layer.paint(canvas, null, PdfBlendMode.NORMAL, 1, false, 0);
+                    } finally {
+                        layer.dispose();
+                    }
+                }
             }
         });
+    }
+
+    /** Runs the page operator stream in its prepared isolated scope. / 준비한 고립 범위에서 쪽 연산자 스트림을 실행한다.
+     * @param canvas page-space drawing target / 쪽 공간 그리기 대상
+     * @param surface backing output raster / 실제 출력 래스터
+     * @param layer optional tracked page group / 선택 추적 쪽 그룹
+     * @param content page work and operator dispatcher / 쪽 작업 한도와 연산자 해석기
+     * @param page page resources and dictionaries / 쪽 리소스와 사전
+     * @param optional optional-content render configuration / 선택 콘텐츠 렌더 설정
+     * @throws IOException on content or drawing errors / 콘텐츠 또는 그리기 오류 시
+     */
+    private void paintPage(Graphics2D canvas, BufferedImage surface, PdfTransparencyGroup.Layer layer, PdfContent content,
+            PdfCatalog.Page page, PdfOptionalContent optional) throws IOException {
+        PdfGraphics graphics = new PdfGraphics(file, canvas, surface, layer, content, page.resources, optional);
+        content.page(page.dictionary.get("Contents"), graphics);
+        graphics.finish();
     }
 
     /** Paints a page at the requested scale after accounting for crop, rotation and user units. / 표시 영역과 회전, 사용자 단위를 적용해 지정 배율로 쪽을 그린다.
