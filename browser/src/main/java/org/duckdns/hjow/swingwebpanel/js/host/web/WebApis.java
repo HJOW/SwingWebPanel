@@ -405,6 +405,13 @@ public final class WebApis {
         return w;
     }
 
+    /** Installs navigator.mediaDevices in this secure Window. / 현재 보안 Window에 navigator.mediaDevices를 설치한다.
+     * @param page owning document / 소유 문서
+     * @param navigator the secure Window navigator / 보안 Window의 navigator */
+    public void installMediaDevices(PageScripts page, JsObject navigator) {
+        new MediaDevicesApi(page, this, navigator);
+    }
+
     /** Creates the Window's MediaStream from negotiated peer video. / 협상한 피어 영상으로 Window의 MediaStream을 만든다.
      * @param transport selected peer route / 선택 피어 경로
      * @param provider enabled optional live video module / 활성 선택 실시간 비디오 모듈

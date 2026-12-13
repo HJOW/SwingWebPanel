@@ -351,6 +351,9 @@ final class WindowGlobals {
         frames = new FrameApi(page);
         frames.install(g);
         web = WebApis.install(page);
+        if (isSecureContext()) {
+            web.installMediaDevices(page, (JsObject) g.get("navigator"));
+        }
         workers = new org.duckdns.hjow.swingwebpanel.js.worker.WorkerApi(page);
         workers.install();
         // Web Audio(AudioContext 등)는 DOM 인터페이스(EventTarget, Event)가 생긴 뒤에 설치한다(P25).

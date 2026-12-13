@@ -11,6 +11,15 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-a2b 보안 MediaDevices 요청 (2026-12-13) ===
+현재 작업 번호: P55-05-a2b 완료, P55-05-a2c 미완료.
+완료한 내용: 보안 Window에 MediaDevices와 getUserMedia를 추가했다. 요청 사전, 실제 수신 객체 문서의 활성 상태, 캡처 권한을 확인한 뒤 오류를 Promise로 전달한다. 승인 요청을 해결할 실제 소스 연결은 다음 작업이다.
+변경 파일: WindowGlobals, WebApis, MediaDevicesApi, MediaDevicesApiTest, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 MediaDevicesApiTest 2건 통과, 실패·건너뜀 0건. 첫 iframe 시험에서는 자식 프라미스가 처리되기 전에 프레임을 제거했다. 부모 렐름의 메서드를 빌려 호출하는 상황에서 실제 수신 문서의 정책과 호출 메서드 렐름의 프라미스를 사용하도록 수정하고, 허용·거부·분리 검사를 순서대로 확인했다.
+별도 전체 회귀: 커밋 79075055의 격리 Maven 실행은 브라우저 4546 통과·41 건너뜀·1 실패에서 중단됐다. Web Audio의 44.1→48 kHz 길이 시험에서 23920 프레임을 관측했다. 같은 빌드에서 MediaElementSourceScriptTest만 다시 실행하자 이 사례를 포함한 10건이 통과했다. 로그는 build/p55-partial-full-jre6.log 및 build/p55-partial-webaudio-retry.log다.
+미해결 사항: 승인한 입력의 비동기 개방·Stream 연결 및 정지·폐기를 구현한다.
+다음 작업 번호: P55-05-a2c.
+
 === P55-05-a2a 캡처 응답·프레임 권한 정책 (2026-12-13) ===
 현재 작업 번호: P55-05-a2a 완료, P55-05-a2b 미완료.
 완료한 내용: 기존 오리진 허용 목록 파서를 camera·microphone 응답 헤더와 iframe allow에도 적용한다. 문서의 권한과 컨테이너 권한을 모두 검사하고 상위에서 거부한 캡처 기능의 재위임을 막는다.
