@@ -561,15 +561,25 @@ final class FrameContext implements BrowsingContext {
             return null;
         } catch (final DownloadRequiredException e) {
             // 저장할 응답이면 프레임은 그대로 두고 다운로드 처리에 넘긴다.
-            tree.session.submitDocumentTask(new Runnable() {
+            boolean queued = tree.session.submitDocumentTask(new Runnable() {
                 /** Starts the download on the document queue. / 문서 큐에서 다운로드를 시작한다. */
                 public void run() {
                     if (!destroyed && gen == generation) {
-                        tree.session.frameDownload(request, e);
+                        // 현재 프레임의 샌드박스가 금지하면 다운로드를 시작하지 않는다.
+                        if (flags.allowsDownloads()) {
+                            tree.session.frameDownload(request, e);
+                        } else {
+                            releaseDownload(e);
+                        }
                         finishWithoutDocument();
+                    } else {
+                        releaseDownload(e);
                     }
                 }
             });
+            if (!queued) {
+                releaseDownload(e);
+            }
             return null;
         } catch (Throwable t) {
             if (request.getCancelToken().isCancelled()) {
@@ -579,6 +589,15 @@ final class FrameContext implements BrowsingContext {
                 early.onCancel();
             }
             return errorSnapshot(request.getUrl(), String.valueOf(t));
+        }
+    }
+
+    /** Releases an unhandled original response, if the download retained one. / 다운로드가 보관한 원 응답을 처리하지 않을 때 해제한다.
+     * @param download rejected download / 거부된 다운로드 */
+    private static void releaseDownload(DownloadRequiredException download) {
+        DownloadRequiredException.Original original = download.takeOriginal();
+        if (original != null) {
+            original.close();
         }
     }
 

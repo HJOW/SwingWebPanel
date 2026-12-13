@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-03-c2b2b2b 프레임 첨부 응답의 샌드박스 정책 (2026-12-13) ===
+현재 작업 번호: P62-03-c2b2b2b 완료.
+완료한 내용: 프레임이 첨부 응답을 받았을 때 샌드박스 다운로드 허용 여부를 확인한다. 거부·취소된 응답이 보관한 원본은 해제한다. 허용 시 다운로드 원본 바이트와 기존 PDF 프레임·부모 이력 보존을 검증했다.
+변경 파일: FrameContext, PdfBrowserIntegrationTest, AGENTS.md, docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45에서 `mvn -B -o -pl pdf -am -Dtest.filter=PdfBrowserIntegrationTest test` 15건 통과. JRE 6에서 FrameSandboxTest 7건, DownloadIntegrationTest 및 LinkDownloadIntegrationTest 12건 통과. sourcecheck 변경 Java·계획 3개 위반 0건. 다운로드 회귀를 처음 강제 headless로 잘못 실행해 실패했으며, 실제 화면 환경으로 다시 실행해 통과했다.
+미해결 사항: 프레임 PDF 컨텍스트 메뉴의 다운로드·인쇄 및 오래된 메뉴 방어를 별도로 검증한다.
+다음 작업 번호: P62-03-c2b2b2c.
+
 === P62-03-c2b2b2a 프레임 PDF 도구 모음 다운로드 정책 (2026-12-13) ===
 현재 작업 번호: P62-03-c2b2b2a 완료.
 완료한 내용: sandbox의 `allow-downloads` 유무에 따라 PDF 도구 모음의 다운로드 허용·차단을 실제 Swing 클릭으로 확인했다. 허용 시 URL 응답이 바뀐 뒤에도 표시한 PDF 원본이 저장되며 부모 URL·원문·이력이 유지된다.

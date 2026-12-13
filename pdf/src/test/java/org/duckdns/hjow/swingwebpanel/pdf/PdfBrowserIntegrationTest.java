@@ -382,6 +382,102 @@ public final class PdfBrowserIntegrationTest {
         checkFrameToolbarDownload(true);
     }
 
+    /** Tests an attachment response in allowed and blocked sandboxed frames.
+     * 다운로드를 허용하거나 차단한 샌드박스 프레임에서 첨부 응답을 시험한다.
+     * @throws Exception on loading or transfer failure / 읽기 또는 전송 실패 시 */
+    public void testSandboxedPdfFrameAttachment() throws Exception {
+        checkFrameAttachment(false);
+        checkFrameAttachment(true);
+    }
+
+    /** Checks that an attachment does not replace the PDF frame. / 첨부 응답이 PDF 프레임을 교체하지 않는지 확인한다.
+     * @param allowed true if the sandbox permits downloads / 샌드박스가 다운로드를 허용하면 true
+     * @throws Exception on loading or transfer failure / 읽기 또는 전송 실패 시 */
+    private static void checkFrameAttachment(boolean allowed) throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        final File saved = File.createTempFile("swingwebpanel-frame-attachment-", ".pdf");
+        Check.isTrue(saved.delete(), "attachment target is initially absent");
+        final CountDownLatch requested = new CountDownLatch(1);
+        SwingDownloadHandler downloads = new SwingDownloadHandler(panel, new ResourceFetcher(null, FetchLimits.DEFAULT, null),
+                new CookieStore(), null) {
+            /** Enables the offscreen transfer. / 화면 밖 전송을 활성화한다.
+             * @return false for the test popup / 시험 팝업을 위해 false */
+            protected boolean isHeadless() {
+                return false;
+            }
+
+            /** Records the download and selects the test destination. / 다운로드를 기록하고 시험 대상을 선택한다.
+             * @param request selected download / 선택한 다운로드
+             * @param control transfer controller / 전송 컨트롤러
+             * @return null for an offscreen transfer / 화면 밖 전송이므로 null */
+            protected DownloadHandle createDownloadPopup(DownloadRequest request, DownloadControl control) {
+                control.changeTarget(saved);
+                requested.countDown();
+                return null;
+            }
+        };
+        try {
+            byte[] attachment = twoPages();
+            String html = "<!doctype html><style>html,body{margin:0}button{display:block;height:30px}"
+                    + "iframe{border:0;width:600px;height:350px}</style>"
+                    + "<button id='go' onclick=\"document.getElementById('f').src='/attachment.pdf'\">Go</button>"
+                    + "<iframe id='f' sandbox='" + (allowed ? "allow-downloads" : "") + "' src='/view.pdf'></iframe>";
+            server.routeFixed("/page", TestHttpServer.Response.html(html));
+            server.routeFixed("/view.pdf", new TestHttpServer.Response(200).bytes("application/pdf", twoPages()));
+            server.routeFixed("/attachment.pdf", new TestHttpServer.Response(200).bytes("application/pdf", attachment)
+                    .header("Content-Disposition", "attachment; filename=copy.pdf"));
+            server.start();
+            BrowserSession session = (BrowserSession) internal(panel, "session");
+            session.setDownloadHandler(downloads);
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            Object originalController = framePdfController(panel);
+            click(panel, awaitBox(panel, "go", false));
+            Object frame = frameAt(panel, 1);
+            Field settledField = frame.getClass().getDeclaredField("settled");
+            settledField.setAccessible(true);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 첨부 응답의 프레임 이동과 다운로드 판정이 완료될 때까지 기다린다.
+            while ((server.count("/attachment.pdf") == 0 || !settledField.getBoolean(frame)) && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            Check.isTrue(server.count("/attachment.pdf") > 0 && settledField.getBoolean(frame), "attachment navigation settles");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Drains any queued download handoff. / 예약된 다운로드 인계를 처리한다. */
+                public void run() {
+                }
+            });
+            if (allowed) {
+                Check.isTrue(requested.await(5, TimeUnit.SECONDS), "allowed attachment starts download");
+                Check.isTrue(downloads.awaitIdle(5000), "attachment download finishes");
+                byte[] actual = new byte[attachment.length];
+                java.io.DataInputStream input = new java.io.DataInputStream(new FileInputStream(saved));
+                try {
+                    input.readFully(actual);
+                    Check.equal(Integer.valueOf(-1), Integer.valueOf(input.read()), "attachment has no extra bytes");
+                } finally {
+                    input.close();
+                }
+                Check.isTrue(Arrays.equals(attachment, actual), "downloaded attachment bytes match");
+            } else {
+                Check.equal(Integer.valueOf(0), Integer.valueOf(downloads.getActiveCount()), "sandbox starts no attachment transfer");
+                Check.equal(Long.valueOf(1), Long.valueOf(requested.getCount()), "sandbox blocks attachment download");
+                Check.isTrue(!saved.exists(), "blocked attachment creates no file");
+            }
+            Check.isTrue(originalController == framePdfController(panel), "attachment keeps the existing PDF frame");
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            Check.equal(server.url("/page"), panel.getPage(), "attachment keeps the parent URL");
+            Check.equal(html, panel.getContent(), "attachment keeps the parent source");
+            Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "attachment keeps parent history");
+        } finally {
+            downloads.dispose();
+            panel.dispose();
+            server.stop();
+            saved.delete();
+        }
+    }
+
     /** Checks one sandbox policy against the exact displayed response. / 표시한 정확한 응답으로 샌드박스 정책 하나를 확인한다.
      * @param allowed true if the sandbox allows downloads / 샌드박스가 다운로드를 허용하면 true
      * @throws Exception on loading or transfer failure / 읽기 또는 전송 실패 시 */
