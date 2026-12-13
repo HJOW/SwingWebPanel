@@ -53,17 +53,19 @@ final class PdfJbig2 {
     /** Previously decoded user-defined tables by segment identity. / 세그먼트 식별자로 구분한 앞서 해석한 사용자 정의 표. */
     private final Map<PdfJbig2Segment, PdfJbig2Huffman> tables = new HashMap<PdfJbig2Segment, PdfJbig2Huffman>();
     /** Shared sample budget for decoding the embedded image. / 내장 이미지 디코딩에 공유하는 샘플 작업량. */
-    private final PdfJbig2Work work = new PdfJbig2Work();
+    private final PdfJbig2Work work;
     /** Current page created from its page information segment. / 쪽 정보 세그먼트에서 만든 현재 쪽. */
     private PdfJbig2Page page;
 
     /** Starts work for one expected PDF image. / 기대 PDF 이미지 하나의 작업을 시작한다.
      * @param width image width from the PDF dictionary / PDF 사전의 이미지 너비
      * @param height image height from the PDF dictionary / PDF 사전의 이미지 높이
+     * @param work remaining image and page work allowance / 남은 이미지 및 쪽 작업 한도
      */
-    private PdfJbig2(int width, int height) {
+    private PdfJbig2(int width, int height, PdfJbig2Work work) {
         this.width = width;
         this.height = height;
+        this.work = work;
     }
 
     /** Decodes the one page described by the PDF image dictionary and its embedded streams. / PDF 이미지 사전과 내장 스트림의 한 쪽을 디코딩한다.
@@ -75,7 +77,21 @@ final class PdfJbig2 {
      * @throws IOException on unsupported, malformed or excessive image data, or cancellation / 미지원·형식 오류·과도한 이미지 데이터 또는 중단 시
      */
     static byte[] decode(byte[] pageBytes, byte[] globals, int width, int height) throws IOException {
-        PdfJbig2 decoder = new PdfJbig2(width, height);
+        return decode(pageBytes, globals, width, height, new PdfJbig2Work());
+    }
+
+    /** Reconstructs one embedded page within the shared document image budget. / 공유 문서 이미지 한도에서 내장 쪽 하나를 복원한다.
+     * @param pageBytes page-associated segments / 쪽 연관 세그먼트
+     * @param globals optional global segments / 선택 전역 세그먼트
+     * @param width PDF image width / PDF 이미지 너비
+     * @param height PDF image height / PDF 이미지 높이
+     * @param work remaining image and page work allowance / 남은 이미지 및 쪽 작업 한도
+     * @return packed black-is-zero PDF samples / 검정이 0인 압축 PDF 샘플
+     * @throws IOException on invalid or excessive data or cancellation / 데이터 오류·한도 초과 또는 작업 중단 시
+     */
+    static byte[] decode(byte[] pageBytes, byte[] globals, int width, int height, PdfJbig2Work work) throws IOException {
+        work.reserve(pageBytes.length + (globals == null ? 0L : globals.length), 0);
+        PdfJbig2 decoder = new PdfJbig2(width, height, work);
         // 검증한 번호 순서로 쪽 초기화, 영역 해석과 줄무늬 종료를 실행한다.
         for (PdfJbig2Segment segment : PdfJbig2Segment.read(pageBytes, globals)) {
             decoder.apply(segment);

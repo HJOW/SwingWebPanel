@@ -182,14 +182,15 @@ final class PdfImage {
     /** Reads packed image samples when needed by the selected image layout. / 선택 이미지 배치에 필요할 때 압축 이미지 샘플을 읽는다.
      * @param file open PDF / 열린 PDF
      * @param stream parsed indirect image stream / 해석한 간접 이미지 스트림
+     * @param content shared page work allowance / 공유 쪽 작업 한도
      * @return complete packed samples or null for a native colour image / 전체 압축 샘플 또는 원래 색 이미지면 null
      * @throws IOException if sample decoding or stencil packing fails / 샘플 해석이나 스텐실 압축에 실패했을 때
      */
-    byte[] readSamples(PdfFile file, PdfFile.Indirect stream) throws IOException {
+    byte[] readSamples(PdfFile file, PdfFile.Indirect stream, PdfContent content) throws IOException {
         if (jpx != null) {
             return stencil ? jpx.stencil(rowBytes) : null;
         }
-        return file.decodedImage(stream, this);
+        return file.decodedImage(stream, this, content);
     }
 
     /** Resolves image colours or selects the non-colour managed soft-mask sample domain. / 이미지 색을 해석하거나 색 관리가 적용되지 않는 소프트 마스크 샘플 정의역을 선택한다.

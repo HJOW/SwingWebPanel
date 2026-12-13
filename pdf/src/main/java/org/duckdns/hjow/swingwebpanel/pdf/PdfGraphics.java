@@ -507,7 +507,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             throw PdfLexer.error("PDF stencil cannot have an image mask", offset);
         }
         image.charge(content, stream.streamLength, offset);
-        byte[] data = image.readSamples(file, stream);
+        byte[] data = image.readSamples(file, stream, content);
         // Mask의 배열은 원본 샘플을 검사하고, 마스크 스트림은 별도의 격자로 본다.
         if (hasSoftMask) {
             drawSoftMask(stream, image, data, softMaskValue, offset);
@@ -563,7 +563,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             throw PdfLexer.error("Explicit PDF image mask must be a stencil", offset);
         }
         mask.charge(content, child.streamLength, offset);
-        byte[] maskData = mask.readSamples(file, child);
+        byte[] maskData = mask.readSamples(file, child, content);
         BufferedImage alpha = mask.raster(maskData, Color.BLACK, null, offset);
         drawMaskedRaster(layout, data, null, alpha, mask.interpolate, offset);
     }
@@ -581,7 +581,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         Map<String, PdfObject> entries = child.value.entries();
         PdfImage mask = PdfImage.readXObject(file, colors, content, child, true, offset);
         mask.charge(content, child.streamLength, offset);
-        byte[] maskData = mask.readSamples(file, child);
+        byte[] maskData = mask.readSamples(file, child, content);
         PdfImage.Matte matte = layout.matte(file, entries.get("Matte"), mask, maskData, offset);
         BufferedImage alpha = mask.softAlpha(maskData, offset);
         drawMaskedRaster(layout, data, matte, alpha, mask.interpolate, offset);

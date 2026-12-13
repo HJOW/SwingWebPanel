@@ -40,6 +40,10 @@ public final class PdfCryptFilterTest {
             Check.equal("identity stream", decoded(file, 6), "explicit Identity overrides StmF");
             PdfJpxContainer image = file.jpxImage(file.object(new PdfObject.Reference(14, 0)));
             Check.equal(2, image.width, "AES and Flate precede the terminal native image filter");
+            PdfFile.Indirect monochrome = file.object(new PdfObject.Reference(15, 0));
+            PdfContent budget = new PdfContent(file);
+            PdfImage layout = PdfImage.readXObject(file, new PdfColorSpace.Resolver(file, null), budget, monochrome, false, 0);
+            PdfJbig2FilterTest.verifyExample(layout.readSamples(file, monochrome, budget));
             Check.equal("compressed string", text(file.resolve(root.entries().get("Compressed")).stringBytes()), "ObjStm string decoded once");
             PdfObject sig = file.resolve(root.entries().get("Signature"));
             Check.isTrue(Arrays.equals(new byte[] { 0, 127, -1 }, sig.entries().get("Contents").stringBytes()), "signature remains plaintext");
@@ -77,7 +81,7 @@ public final class PdfCryptFilterTest {
      */
     static byte[] document() throws Exception {
         PdfFixture fixture = new PdfFixture();
-        int[] offsets = new int[15];
+        int[] offsets = new int[17];
         String secret = encodeHex(aes(1, ascii("AES title"), false));
         offsets[1] = fixture.object(1, 0, "<< /Type /Catalog /Pages 10 0 R /Secret <" + secret
                 + "> /Metadata 3 0 R /Compressed 9 0 R /Signature 12 0 R >>");
@@ -97,6 +101,11 @@ public final class PdfCryptFilterTest {
         offsets[14] = fixture.streamObject(14, "/Type /XObject /Subtype /Image /Width 2 /Height 1"
                 + " /Filter [/Crypt /FlateDecode /JPXDecode] /DecodeParms [<< /Name /AltAES >> null null]",
                 aes(14, PdfFiltersTest.deflate(PdfJpxFilterTest.jp2()), true));
+        offsets[15] = fixture.streamObject(15, "/Type /XObject /Subtype /Image /Width 52 /Height 66 /BitsPerComponent 1 /ColorSpace /DeviceGray"
+                + " /Filter [/Crypt /FlateDecode /JBIG2Decode] /DecodeParms [<< /Name /AltAES >> null << /JBIG2Globals 16 0 R >>]",
+                aes(15, PdfFiltersTest.deflate(hex(PdfJbig2FilterTest.EXAMPLE_IMAGE)), true));
+        offsets[16] = fixture.streamObject(16, "/Filter /FlateDecode",
+                aes(16, PdfFiltersTest.deflate(hex(PdfJbig2FilterTest.EXAMPLE_GLOBAL)), false));
         offsets[13] = fixture.position();
         ByteArrayOutputStream table = new ByteArrayOutputStream();
         row(table, 0, 0, 65535);
@@ -105,7 +114,7 @@ public final class PdfCryptFilterTest {
             row(table, i == 9 ? 2 : 1, i == 9 ? 8 : offsets[i], 0);
         }
         String id = "<000102030405060708090a0b0c0d0e0f>";
-        fixture.streamObject(13, "/Type /XRef /W [1 4 2] /Size 15 /Root 1 0 R /Encrypt 7 0 R /ID [" + id + " " + id + "]",
+        fixture.streamObject(13, "/Type /XRef /W [1 4 2] /Size " + offsets.length + " /Root 1 0 R /Encrypt 7 0 R /ID [" + id + " " + id + "]",
                 table.toByteArray());
         fixture.footer(offsets[13]);
         return fixture.data();

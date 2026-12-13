@@ -4,8 +4,10 @@ import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -268,11 +270,12 @@ final class PdfFile implements Closeable {
     /** Reads an image through its filters using its validated sample layout. / 검증한 샘플 배치를 사용해 이미지 필터를 적용한다.
      * @param object parsed indirect image stream / 해석한 간접 이미지 스트림
      * @param image validated layout and output size / 검증한 배치와 출력 크기
+     * @param content optional shared page budget / 선택 공유 쪽 한도
      * @return decoded stream bytes / 디코딩한 스트림 바이트
      * @throws IOException on invalid image data or input failure / 이미지 데이터 또는 입력 오류 시
      */
-    byte[] decodedImage(Indirect object, PdfImage image) throws IOException {
-        return decodeStream(object, image.dataLength, Collections.<Integer>emptySet(), image);
+    byte[] decodedImage(Indirect object, PdfImage image, PdfContent content) throws IOException {
+        return decodeStream(object, image.dataLength, Collections.<Integer>emptySet(), image, content);
     }
 
     /** Opens a native JPEG 2000 image XObject after preceding stream filters. / 선행 스트림 필터를 적용하고 원래 JPEG 2000 이미지 XObject를 연다.
@@ -315,7 +318,7 @@ final class PdfFile implements Closeable {
      * @throws IOException on malformed metadata, filter data or input / 잘못된 메타데이터·필터 데이터·입력 오류 시
      */
     private byte[] decodedStream(Indirect object, int maximumBytes, Set<Integer> visited) throws IOException {
-        return decodeStream(object, maximumBytes, visited, null);
+        return decodeStream(object, maximumBytes, visited, null, null);
     }
 
     /** Resolves stream filter metadata, including the optional image codec context. / 선택 이미지 코덱 정보를 포함해 스트림 필터 메타데이터를 해석한다.
@@ -323,17 +326,88 @@ final class PdfFile implements Closeable {
      * @param maximumBytes maximum decoded bytes / 디코딩 바이트 수 상한
      * @param visited current reference chain / 현재 참조 연쇄
      * @param image optional image layout / 선택 이미지 배치
+     * @param content optional shared page budget / 선택 공유 쪽 한도
      * @return decoded stream bytes / 디코딩한 스트림 바이트
      * @throws IOException on malformed metadata, filter data or input / 메타데이터·필터 데이터·입력 오류 시
      */
-    private byte[] decodeStream(Indirect object, int maximumBytes, Set<Integer> visited, PdfImage image) throws IOException {
+    private byte[] decodeStream(Indirect object, int maximumBytes, Set<Integer> visited, PdfImage image, PdfContent content)
+            throws IOException {
         if (object.streamOffset < 0) {
             throw new PdfException(PdfException.Kind.INVALID_FORMAT, "PDF object has no stream");
         }
         PdfObject filter = resolve(object.value.entries().get("Filter"), new HashSet<Integer>(visited));
         PdfObject parameters = resolve(object.value.entries().get("DecodeParms"), new HashSet<Integer>(visited));
         PdfSecurity handler = requiresDecryption(object) ? security : null;
-        return PdfFilters.decode(encodedStream(object), filter, parameters, maximumBytes, handler, object.reference, object.typeName(), image);
+        byte[] globals = null;
+        PdfJbig2Work work = null;
+        if (image != null && PdfFilters.hasJbig2(filter)) {
+            if (object.streamLength > PdfFilters.outputLimit()) {
+                throw PdfLexer.limit("Encoded PDF JBIG2 image exceeds its byte limit", object.streamOffset);
+            }
+            parameters = resolvedFilterOptions(parameters, visited, object.streamOffset);
+            globals = jbig2Globals(object, PdfFilters.terminalOptions(filter, parameters), content);
+            work = new PdfJbig2Work(content, object.streamOffset);
+        }
+        return PdfFilters.decodeImage(encodedStream(object), filter, parameters, maximumBytes, handler, object.reference,
+                object.typeName(), image, globals, work);
+    }
+
+    /** Resolves the per-stage dictionary references that can wrap a JBIG2 global stream reference. / JBIG2 전역 스트림 참조를 감싼 단계별 사전 참조를 해석한다.
+     * @param options root DecodeParms value / 루트 DecodeParms 값
+     * @param visited current reference chain / 현재 참조 연쇄
+     * @param offset PDF image position for diagnostics / 진단에 사용할 PDF 이미지 위치
+     * @return options with array children resolved one level / 배열 하위 항목을 한 수준 해석한 옵션
+     * @throws IOException on reference errors or filter count limit / 참조 오류 또는 필터 수 한도 초과 시
+     */
+    private PdfObject resolvedFilterOptions(PdfObject options, Set<Integer> visited, long offset) throws IOException {
+        if (options == null || options.type != PdfObject.Type.ARRAY) {
+            return options;
+        }
+        List<PdfObject> children = options.items();
+        if (children.size() > PdfFilters.MAX_FILTERS) {
+            throw PdfLexer.limit("Too many PDF stream filter options", offset);
+        }
+        List<PdfObject> resolved = new ArrayList<PdfObject>(children.size());
+        // 각 단계의 사전만 해석하고 사전 안의 스트림 참조는 그대로 둔다.
+        for (PdfObject child : children) {
+            resolved.add(resolve(child, new HashSet<Integer>(visited)));
+        }
+        return PdfObject.array(resolved);
+    }
+
+    /** Reads the JBIG2 global segments using the global stream's own filters and security key. / 전역 스트림 고유의 필터와 보안 키로 JBIG2 전역 세그먼트를 읽는다.
+     * @param image image stream containing the JBIG2Decode filter / JBIG2Decode 필터를 포함한 이미지 스트림
+     * @param options terminal filter options / 마지막 필터 옵션
+     * @param content optional page work budget / 선택 쪽 작업 한도
+     * @return unwrapped global segments or null if absent / 포장을 푼 전역 세그먼트 또는 생략했으면 null
+     * @throws IOException on malformed references, invalid filters or resource limits / 참조 오류·필터 오류 또는 자원 한도 초과 시
+     */
+    private byte[] jbig2Globals(Indirect image, PdfObject options, PdfContent content) throws IOException {
+        if (PdfCatalog.missing(options)) {
+            return null;
+        }
+        if (options.type != PdfObject.Type.DICTIONARY) {
+            throw PdfLexer.error("PDF JBIG2Decode parameters must be a dictionary", image.streamOffset);
+        }
+        PdfObject entry = options.entries().get("JBIG2Globals");
+        if (PdfCatalog.missing(entry)) {
+            return null;
+        }
+        if (entry.type != PdfObject.Type.REFERENCE || entry.reference().equals(image.reference)) {
+            throw PdfLexer.error("Invalid PDF JBIG2Globals stream reference", image.streamOffset);
+        }
+        Indirect globals = object(entry.reference());
+        if (globals == null || globals.streamOffset < 0) {
+            throw PdfLexer.error("PDF JBIG2Globals must refer to a stream", image.streamOffset);
+        }
+        int limit = PdfFilters.outputLimit();
+        if (globals.streamLength > limit) {
+            throw PdfLexer.limit("Encoded PDF JBIG2Globals exceeds its byte limit", globals.streamOffset);
+        }
+        if (content != null) {
+            content.chargeImage(globals.streamLength, globals.streamOffset);
+        }
+        return decodedStream(globals, limit);
     }
 
     /** Reads an indirect object with the current reference chain. / 현재 참조 연쇄를 이어 간접 객체를 읽는다.

@@ -37,9 +37,11 @@ final class PdfFilters {
     /** Absolute decoded size limit per filter stage. / 필터 단계별 최대 디코딩 한도. */
     private static final int MAX_DECODED = 32 * 1024 * 1024;
     /** Maximum number of filters applied to a stream. / 한 스트림에 적용할 수 있는 최대 필터 수. */
-    private static final int MAX_FILTERS = 16;
+    static final int MAX_FILTERS = 16;
     /** Image-only JPEG 2000 filter with a native sample layout. / 원래 샘플 배치를 사용하는 이미지 전용 JPEG 2000 필터. */
     private static final String JPX = "JPXDecode";
+    /** Image XObject filter for JBIG2 monochrome data. / JBIG2 단색 데이터의 이미지 XObject 필터. */
+    private static final String JBIG2 = "JBIG2Decode";
 
     /** Prevents construction of this filter utility. / 필터 도우미 클래스의 인스턴스를 만들 수 없게 한다. */
     private PdfFilters() {
@@ -77,7 +79,7 @@ final class PdfFilters {
      */
     static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes, PdfSecurity security,
             PdfObject.Reference reference, String type) throws IOException {
-        return decode(encoded, filters, parameters, maximumBytes, security, reference, type, null);
+        return decode(encoded, filters, parameters, maximumBytes, security, reference, type, null, null, null, false);
     }
 
     /** Filters a stream and supplies the image layout to its terminal codec when needed. / 스트림을 해제하고 필요한 경우 마지막 코덱에 이미지 배치를 제공한다.
@@ -89,12 +91,14 @@ final class PdfFilters {
      * @param reference stream object identity or null for plaintext input / 스트림 객체 식별자 또는 평문 입력이면 null
      * @param type stream Type name or null / 스트림 Type 이름 또는 null
      * @param image optional image layout / 선택 이미지 배치
+     * @param globals filtered JBIG2 global segments or null / 필터를 해제한 JBIG2 전역 세그먼트 또는 null
+     * @param work JBIG2 image and page work budget or null / JBIG2 이미지와 쪽의 작업 한도 또는 null
      * @return decoded stream bytes / 디코딩한 스트림 바이트
      * @throws IOException on malformed, unavailable or excessive filter data / 필터 형식·미지원·한도 오류 시
      */
-    static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes, PdfSecurity security,
-            PdfObject.Reference reference, String type, PdfImage image) throws IOException {
-        return decode(encoded, filters, parameters, maximumBytes, security, reference, type, image, false);
+    static byte[] decodeImage(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes, PdfSecurity security,
+            PdfObject.Reference reference, String type, PdfImage image, byte[] globals, PdfJbig2Work work) throws IOException {
+        return decode(encoded, filters, parameters, maximumBytes, security, reference, type, image, globals, work, false);
     }
 
     /** Gets the JPEG 2000 payload after the ordinary stream and crypt filters. / 일반 스트림 필터와 암호 필터를 적용한 뒤 JPEG 2000 본문을 얻는다.
@@ -112,7 +116,7 @@ final class PdfFilters {
         if (!hasJpx(filters)) {
             throw invalid("PDF image is missing its JPXDecode filter");
         }
-        return decode(encoded, filters, parameters, outputLimit(), security, reference, type, null, true);
+        return decode(encoded, filters, parameters, outputLimit(), security, reference, type, null, null, null, true);
     }
 
     /** Checks for the terminal JPEG 2000 filter in an XObject stream. / XObject 스트림의 마지막 JPEG 2000 필터를 확인한다.
@@ -121,21 +125,51 @@ final class PdfFilters {
      * @throws PdfException when JPXDecode occurs at a nonterminal position / JPXDecode가 끝 이외의 위치에 나올 때
      */
     static boolean hasJpx(PdfObject value) throws PdfException {
+        return hasTerminalImageFilter(value, JPX);
+    }
+
+    /** Checks for terminal JBIG2 in an XObject image filter declaration. / XObject 이미지 필터 선언에 마지막 JBIG2가 있는지 확인한다.
+     * @param value image Filter entry or null / 이미지 Filter 항목 또는 null
+     * @return whether JBIG2 is present at the end of the sequence / 순서의 맨 끝에 JBIG2가 있는지 여부
+     * @throws PdfException on invalid filter ordering / 필터 순서 오류 시
+     */
+    static boolean hasJbig2(PdfObject value) throws PdfException {
+        return hasTerminalImageFilter(value, JBIG2);
+    }
+
+    /** Finds the placement of a codec that produces a raster. / 래스터를 생성하는 코덱의 배치를 검사한다.
+     * @param value image Filter entry or null / 이미지 Filter 항목 또는 null
+     * @param codec filter name to find / 찾을 필터 이름
+     * @return whether the named image filter occurs last / 지정한 이미지 필터가 마지막에 있는지 여부
+     * @throws PdfException if the codec appears before a later filter / 해당 코덱 뒤에 다른 필터가 나올 때
+     */
+    private static boolean hasTerminalImageFilter(PdfObject value, String codec) throws PdfException {
         if (PdfCatalog.missing(value)) {
             return false;
         }
         List<PdfObject> names = filterNames(value);
-        // JPX는 성분 격자를 직접 내므로 바이트를 내는 필터보다 앞설 수 없다.
+        // 샘플 배치를 사용하는 코덱 뒤에는 바이트 필터가 올 수 없다.
         for (int i = 0; i < names.size(); i++) {
             PdfObject filter = names.get(i);
-            if (filter.type == PdfObject.Type.NAME && JPX.equals(filter.name())) {
+            if (filter.type == PdfObject.Type.NAME && codec.equals(filter.name())) {
                 if (i != names.size() - 1) {
-                    throw invalid("PDF JPXDecode must be the last image filter");
+                    throw invalid("PDF " + codec + " must be the last image filter");
                 }
                 return true;
             }
         }
         return false;
+    }
+
+    /** Gets the parameter entry paired with the last filter of a nonempty sequence. / 비어 있지 않은 순서에서 마지막 필터와 대응하는 매개변수를 얻는다.
+     * @param filters resolved filter names / 해석한 필터 이름
+     * @param parameters resolved filter options / 해석한 필터 옵션
+     * @return parameter object of the last stage / 마지막 단계의 매개변수 객체
+     * @throws PdfException on invalid options or filter names / 옵션 또는 필터 이름 오류 시
+     */
+    static PdfObject terminalOptions(PdfObject filters, PdfObject parameters) throws PdfException {
+        int count = filterNames(filters).size();
+        return filterOptions(parameters, count).get(count - 1);
     }
 
     /** Applies the validated stream stages and optionally returns native JPEG 2000 payloads. / 검증한 스트림 단계를 적용하고 필요하면 원래 JPEG 2000 본문을 반환한다.
@@ -147,12 +181,15 @@ final class PdfFilters {
      * @param reference stream identity or null for plaintext / 스트림 객체 식별자 또는 평문이면 null
      * @param type stream Type name or null / 스트림 Type 이름 또는 null
      * @param image optional packed image layout / 선택 압축 이미지 배치
+     * @param globals filtered JBIG2 global segments or null / 필터를 해제한 JBIG2 전역 세그먼트 또는 null
+     * @param work JBIG2 image and page work budget or null / JBIG2 이미지와 쪽의 작업 한도 또는 null
      * @param retainJpx whether to deliver the native JPEG 2000 payload / 원래 JPEG 2000 본문을 반환하는지 여부
      * @return decoded stream bytes or a JPEG 2000 payload / 해석한 스트림 바이트 또는 JPEG 2000 본문
      * @throws IOException on filter or stream errors / 필터 또는 스트림 오류 시
      */
     private static byte[] decode(byte[] encoded, PdfObject filters, PdfObject parameters, int maximumBytes, PdfSecurity security,
-            PdfObject.Reference reference, String type, PdfImage image, boolean retainJpx) throws IOException {
+            PdfObject.Reference reference, String type, PdfImage image, byte[] globals, PdfJbig2Work work,
+            boolean retainJpx) throws IOException {
         PdfInput.checkInterrupted();
         int budget = outputLimit();
         int limit = Math.min(maximumBytes, budget);
@@ -198,6 +235,13 @@ final class PdfFilters {
                 checkSize(current.length, stageLimit);
             } else if (retainJpx && last && JPX.equals(filter.name())) {
                 checkSize(current.length, stageLimit);
+            } else if (image != null && last && JBIG2.equals(filter.name())) {
+                checkSize(current.length, budget);
+                checkSize(image.dataLength, stageLimit);
+                if (image.components() != 1 || image.precision() != 1) {
+                    throw invalid("PDF JBIG2Decode requires one single-bit image component");
+                }
+                current = PdfJbig2.decode(current, globals, image.width, image.height, work);
             } else {
                 current = decodeOne(new Source(current, 0, current.length), filter.name(), option, stageLimit, last ? image : null);
             }
