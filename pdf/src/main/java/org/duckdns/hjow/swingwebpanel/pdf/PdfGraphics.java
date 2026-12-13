@@ -383,6 +383,18 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             return;
         }
         PdfShading shading = PdfShading.read(file, content, colors, resource("Shading", name), offset);
+        paintShading(shading, offset);
+    }
+
+    /** Paints one shading mark with the active transform and transparency. / 활성 변환과 투명도로 음영 표시 하나를 그린다.
+     * @param shading evaluated shading definition / 평가할 음영 정의
+     * @param offset source operator position / 원본 연산자 위치
+     * @throws IOException on invalid shading or a paint limit / 음영 오류 또는 그리기 한도 초과 시
+     */
+    private void paintShading(PdfShading shading, long offset) throws IOException {
+        if (!shouldPaint(state.fillAlpha)) {
+            return;
+        }
         Mark mark = mark(Color.BLACK, state.fillAlpha, null, offset);
         if (mark == null) {
             return;
@@ -390,11 +402,11 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         try {
             PdfColorSpace space = shading.processSpace();
             int plane = mark.primaryPlane(space);
-            shading.paint(mark.graphics, content, state.transform, mark.graphics.getComposite(), false, 1, plane, offset);
+            shading.paint(mark.graphics, content, state.transform, mark.graphics.getComposite(), plane, offset);
             if (plane == PdfProcessPaint.PRIMARY && space.components == 4) {
                 Graphics2D black = mark.captured.openBlackPlane(offset);
                 try {
-                    shading.paint(black, content, state.transform, black.getComposite(), false, 1, PdfProcessPaint.BLACK, offset);
+                    shading.paint(black, content, state.transform, black.getComposite(), PdfProcessPaint.BLACK, offset);
                 } finally {
                     black.dispose();
                 }
@@ -403,6 +415,36 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         } finally {
             mark.dispose();
         }
+    }
+
+    /** Applies a shading pattern's independent background and internal graphics state. / 음영 패턴의 독립 배경과 내부 그래픽 상태를 적용한다.
+     * @param shading shading and optional background / 음영과 선택 배경
+     * @param transform pattern-to-page transform / 패턴에서 쪽으로의 변환
+     * @param entries pattern-specific graphics state / 패턴 전용 그래픽 상태
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException on invalid pattern state or paint errors / 패턴 상태 오류 또는 그리기 실패 시
+     */
+    void paintShadingPattern(PdfShading shading, AffineTransform transform, Map<String, PdfObject> entries, long offset) throws IOException {
+        PdfShading.Background background = shading.background;
+        // Background는 음영의 확장 상태를 적용하기 전에 별도 표시로 그룹의 모양을 채운다.
+        if (background != null && background.color != null) {
+            Mark mark = mark(background.color, 1, null, offset);
+            if (mark != null) {
+                try {
+                    if (mark.captured != null) {
+                        mark.captured.solidSpace = background.space;
+                        mark.captured.solidComponents = background.components;
+                    }
+                    mark.graphics.fill(mark.graphics.getClip());
+                    mark.finish();
+                } finally {
+                    mark.dispose();
+                }
+            }
+        }
+        state.transform.setTransform(transform);
+        applyTransparency(entries, offset);
+        paintShading(shading, offset);
     }
 
     /** Captures the stream entry state used to anchor local patterns. / 이 스트림의 패턴 원점에 사용할 진입 상태를 보관한다. */
@@ -1106,20 +1148,17 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                 target.clip(state.clip);
             }
             target.clip(shape);
-            if (!(selection.pattern instanceof PdfPattern)) {
-                selection.pattern.paint(this, content, target, selection, opacity * alpha, offset);
-                return;
-            }
             // 배경 독립이 확인된 타일은 고립 계층에서 같은 색과 알파를 만든다.
-            boolean isolated = ((PdfPattern) selection.pattern).normalOnly;
+            boolean tiling = selection.pattern instanceof PdfPattern;
+            boolean isolated = tiling && ((PdfPattern) selection.pattern).normalOnly;
             PdfTransparencyGroup.Layer pattern = PdfTransparencyGroup.open(target, target.getClip(), surface, layer,
-                    isolated, false, null, content, offset);
+                    isolated, !tiling, null, content, offset);
             if (pattern != null) {
                 try {
                     PdfGraphics scope = new PdfGraphics(this, pattern.canvas, pattern.image, pattern, resources, selection.initial, 1, stencil);
                     scope.state.clip = null;
                     scope.resetTransparency();
-                    selection.pattern.paint(scope, content, pattern.canvas, selection, 1, offset);
+                    selection.pattern.paint(scope, content, pattern.canvas, selection, offset);
                     pattern.paint(canvas, layer, state.blend, opacity * alpha, state.alphaIsShape, offset);
                 } finally {
                     pattern.dispose();
@@ -1135,15 +1174,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param pattern tiling pattern resource that owns this cell / 이 셀을 소유한 타일 패턴 리소스
      * @param selection pattern and its initial state / 패턴과 초기 상태
      * @param cell transform from cell space into initial page space / 셀 공간에서 초기 쪽 공간으로의 변환
-     * @param alpha enclosing opacity / 상위 불투명도
      * @param texture optional separate image for repeating a cell / 셀 반복용 별도의 선택 이미지
      * @param offset caller source offset / 호출자 원본 오프셋
      * @throws IOException if the pattern content or geometry is invalid / 패턴 콘텐츠 또는 영역이 잘못되었을 때
      */
     void paintPatternCell(Graphics2D target, PdfPattern pattern, PdfPattern.Selection selection, AffineTransform cell,
-            float alpha, BufferedImage texture, long offset) throws IOException {
+            BufferedImage texture, long offset) throws IOException {
         PdfGraphics child = new PdfGraphics(this, target, texture == null ? surface : texture, texture == null ? layer : null,
-                pattern.resources, selection.initial, alpha, pattern.uncoloured());
+                pattern.resources, selection.initial, 1, pattern.uncoloured());
         child.state.transform.setTransform(cell);
         child.state.clip = null;
         child.resetTransparency();
@@ -1432,10 +1470,6 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         PdfObject join = file.resolve(entries.get("LJ"));
         PdfObject miter = file.resolve(entries.get("ML"));
         PdfObject dash = file.resolve(entries.get("D"));
-        PdfObject fillAlpha = file.resolve(entries.get("ca"));
-        PdfObject strokeAlpha = file.resolve(entries.get("CA"));
-        PdfObject blend = file.resolve(entries.get("BM"));
-        PdfObject alphaSource = file.resolve(entries.get("AIS"));
         if (!PdfCatalog.missing(width)) {
             state.width = lineValue(number(width, offset), 0, offset);
         }
@@ -1454,6 +1488,19 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             }
             dash(file.resolve(dash.items().get(0)), number(file.resolve(dash.items().get(1)), offset), offset);
         }
+        applyTransparency(entries, offset);
+    }
+
+    /** Updates compositing parameters from an extended graphics state dictionary. / 확장 그래픽 상태 사전에서 합성 매개변수를 갱신한다.
+     * @param entries resolved extended state or shading pattern entries / 해석한 확장 상태 또는 음영 패턴 항목
+     * @param offset source position / 원본 위치
+     * @throws IOException if an entry is malformed / 항목이 잘못되었을 때
+     */
+    private void applyTransparency(Map<String, PdfObject> entries, long offset) throws IOException {
+        PdfObject fillAlpha = file.resolve(entries.get("ca"));
+        PdfObject strokeAlpha = file.resolve(entries.get("CA"));
+        PdfObject blend = file.resolve(entries.get("BM"));
+        PdfObject alphaSource = file.resolve(entries.get("AIS"));
         if (!PdfCatalog.missing(fillAlpha)) {
             state.fillAlpha = PdfDeviceColor.unit(number(fillAlpha, offset));
         }

@@ -284,3 +284,5 @@ CalGray와 CalRGB는 공유 XYZ 변환의 역행렬과 감마 역함수를 사�
 이미지와 직접 음영은 혼합 전 8비트 프로세스 래스터를 사용한다. 원래 CMYK의 K는 별도 평면에 두고 같은 장치 기하, 샘플 보간, 마스크를 거쳐 나머지 채널과 함께 합성한다. CMYK 페이지의 ASCIIHex 이미지와 축 음영에서 양 끝과 중간값, 절반 알파의 소프트 마스크를 독립 Screen 계산으로 대조했다. [ISO 32000-1 §11.3.4·§11.6.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=349)
 
 타일 패턴은 현재 모양과 클립을 전체 셀에 적용한 한 개의 비고립 그룹으로 합성한다. 셀 리소스에서 배경 독립을 확인하면 고립 계층을 사용하고 정수 장치 격자의 단일 텍스처를 재사용할 수 있다. 배경이 서로 다른 두 행에서 겹친 Multiply 셀의 α를 각각 0.5와 0.75로 구해 외부 Screen과 0.5 불투명도를 한 번 적용한 다섯 화소를 대조했다. [ISO 32000-1 §11.6.7](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=353)
+
+음영 패턴은 비고립 녹아웃 그룹에서 Background를 그린 뒤 내부 그래픽 상태를 적용한 음영을 그린다. 음영이 자신의 BBox와 정의역 안에서 배경을 모양으로 지우고 최초 배경에 혼합한다. 회색 쪽 배경과 내부 Multiply, 외부 Screen에서 RGB 143·128·128을, Background만 칠한 구간에서 RGB 128·191·128을 대조했다. 이전 투명 배경 표본도 녹아웃 식에 맞춰 RGB 239·191·207로 갱신했다. [ISO 32000-1 §11.4.8·§11.6.7](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=353)

@@ -252,11 +252,10 @@ final class PdfPattern implements PdfPatternSource {
      * @param content shared page work budget / 쪽 공용 작업 예산
      * @param target canvas clipped to the paint shape / 그리기 도형에 맞춰 자른 대상
      * @param selection selected pattern and anchor / 선택한 패턴과 원점
-     * @param opacity current paint opacity / 현재 그리기 불투명도
      * @param offset caller source offset / 호출자 원본 오프셋
      * @throws IOException on invalid geometry, excessive repeats or content errors / 영역 오류·반복 초과·콘텐츠 오류 시
      */
-    public void paint(PdfGraphics graphics, PdfContent content, Graphics2D target, Selection selection, float opacity, long offset)
+    public void paint(PdfGraphics graphics, PdfContent content, Graphics2D target, Selection selection, long offset)
             throws IOException {
         if (uncoloured && selection.ink == null) {
             return;
@@ -291,7 +290,7 @@ final class PdfPattern implements PdfPatternSource {
             return;
         }
         if (normalOnly && graphics.canRepeatPatternTexture() && columns > TEXTURE_THRESHOLD / rows
-                && paintTexture(graphics, target, selection, placement, horizontal, vertical, opacity, offset)) {
+                && paintTexture(graphics, target, selection, placement, horizontal, vertical, offset)) {
             return;
         }
         if (columns > MAX_TILES / rows) {
@@ -303,7 +302,7 @@ final class PdfPattern implements PdfPatternSource {
             for (long column = left; column <= right; column++) {
                 AffineTransform cell = new AffineTransform(placement);
                 cell.translate(column * horizontal, row * vertical);
-                graphics.paintPatternCell(target, this, selection, cell, opacity, null, offset);
+                graphics.paintPatternCell(target, this, selection, cell, null, offset);
             }
         }
     }
@@ -315,13 +314,12 @@ final class PdfPattern implements PdfPatternSource {
      * @param placement base pattern-to-page transform / 기본 패턴에서 쪽으로의 변환
      * @param horizontal horizontal step / 가로 반복 간격
      * @param vertical vertical step / 세로 반복 간격
-     * @param opacity current paint opacity / 현재 그리기 불투명도
      * @param offset caller source offset / 호출자 원본 오프셋
      * @return true if the vector grid has been replaced / 벡터 격자를 대체했으면 true
      * @throws IOException if rendering the bounded cell fails / 제한한 셀 그리기에 실패했을 때
      */
     private boolean paintTexture(PdfGraphics graphics, Graphics2D target, Selection selection, AffineTransform placement,
-            double horizontal, double vertical, float opacity, long offset) throws IOException {
+            double horizontal, double vertical, long offset) throws IOException {
         if (box.getWidth() > horizontal || box.getHeight() > vertical) {
             return false;
         }
@@ -356,14 +354,14 @@ final class PdfPattern implements PdfPatternSource {
                 canvas.translate(-left, -top);
                 canvas.transform(pixels);
                 // 쪽 자르기는 반복한 결과에서 적용하므로 원본 셀 이미지에는 경계 상자만 남긴다.
-                graphics.paintPatternCell(canvas, this, selection, new AffineTransform(), 1, tile, offset);
+                graphics.paintPatternCell(canvas, this, selection, new AffineTransform(), tile, offset);
             } finally {
                 canvas.dispose();
             }
             // 반전·회전을 타일 자체에 적용했으므로 Java2D는 장치 좌표에서 그대로 반복한다.
             target.setTransform(new AffineTransform());
             target.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            target.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity));
+            target.setComposite(AlphaComposite.SrcOver);
             target.setPaint(new TexturePaint(tile, new Rectangle2D.Double(left, top, width, height)));
             target.fill(target.getClipBounds());
         } finally {
