@@ -98,6 +98,37 @@ public final class PdfSoftMaskTest {
         near(image, 59, 5, new Color(191, 64, 64), "embedded JPX opacity can instead be shaped");
     }
 
+    /** Verifies one outer blend and mask for a single filled and stroked PDF path. / 채우고 획을 그리는 PDF 경로 하나에 바깥 혼합과 마스크를 한 번 적용하는지 확인한다.
+     * @throws IOException on unexpected rendering errors / 예상 밖 렌더링 오류 시
+     */
+    public void testFillAndStrokeAreOneMaskedMark() throws IOException {
+        BufferedImage image = PdfMeshTest.render(compoundPathDocument(), 1);
+        near(image, 4, 7, new Color(179, 179, 204), "stroke outside the fill uses CA and the outer mask");
+        near(image, 5, 7, new Color(179, 179, 204), "overlap uses the same stroke without fill paint underneath");
+        near(image, 12, 7, new Color(204, 153, 153), "fill-only interior uses ca and the outer mask");
+        near(image, 28, 7, new Color(204, 204, 204), "zero stroke opacity still replaces the interior when combined");
+        near(image, 34, 7, new Color(230, 102, 102), "fill survives away from that stroke");
+    }
+
+    /** Builds a masked compound path and a zero-opacity compound stroke. / 마스크가 있는 결합 경로와 불투명도가 0인 결합 획을 만든다.
+     * @return complete PDF fixture / 완성한 PDF 시험 자료
+     * @throws IOException on fixture errors / 시험 자료 오류 시
+     */
+    private static byte[] compoundPathDocument() throws IOException {
+        PdfFixture pdf = new PdfFixture();
+        int root = pdf.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = pdf.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 46 18] >>");
+        int page = pdf.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /ExtGState <<"
+                + " /Masked << /BM /Multiply /ca .5 /CA .25 /SMask << /S /Alpha /G 5 0 R >> >>"
+                + " /Zero << /ca .5 /CA 0 >> >> >> >>");
+        int main = pdf.streamObject(4, "", PdfPageContentTest.ascii(".8 g 0 0 46 18 re f 1 0 0 rg 0 0 1 RG 4 w"
+                + " q /Masked gs 5 3 14 12 re B Q q /Zero gs 28 3 14 12 re B Q"));
+        int form = pdf.streamObject(5, "/Type /XObject /Subtype /Form /BBox [0 0 24 18]"
+                + " /Group << /S /Transparency /I true >> /Resources << /ExtGState << /Half << /ca .5 >> >> >>",
+                PdfPageContentTest.ascii("/Half gs 0 0 24 18 re f"));
+        return PdfPageContentTest.complete(pdf, root, pages, page, main, form);
+    }
+
     /** Builds masked raster examples over a red knockout background. / 빨간 녹아웃 배경 위에 마스크 래스터 예를 만든다.
      * @return complete PDF fixture / 완성한 PDF 시험 자료
      * @throws IOException on fixture errors / 시험 자료 오류 시

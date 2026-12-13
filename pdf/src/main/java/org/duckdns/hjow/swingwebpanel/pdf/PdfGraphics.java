@@ -1068,30 +1068,10 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             }
             path.setWindingRule(even ? Path2D.WIND_EVEN_ODD : Path2D.WIND_NON_ZERO);
             if (paintingVisible()) {
-                if (fill && shouldPaint(state.fillAlpha)) {
-                    if (state.fillPattern != null) {
-                        paintPattern(state.fillPattern, path, state.fillAlpha, offset);
-                    } else if (state.fill != null) {
-                        Mark mark = solidMark(false, path, offset);
-                        if (mark != null) {
-                            try {
-                                mark.graphics.fill(path);
-                                mark.finish();
-                            } finally {
-                                mark.dispose();
-                            }
-                        }
-                    }
-                }
-                if (stroke && shouldPaint(state.strokeAlpha)) {
-                    if (state.strokePattern != null) {
-                        Shape outline = patternOutline(offset);
-                        if (outline != null) {
-                            paintPattern(state.strokePattern, outline, state.strokeAlpha, offset);
-                        }
-                    } else if (state.stroke != null) {
-                        stroke(offset);
-                    }
+                if (fill && stroke && needsCompoundPath()) {
+                    paintCompoundPath(offset);
+                } else {
+                    paintPath(fill, stroke, null, offset);
                 }
             }
         }
@@ -1111,6 +1091,88 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         path.reset();
         segments = 0;
         pendingClip = -1;
+    }
+
+    /** Checks whether the combined paint operation needs independent coverage. / 채우기·획 결합 연산에 독립 피복도가 필요한지 확인한다.
+     * @return whether both marks must be evaluated as one source / 두 표시를 원본 하나로 평가해야 하는지 여부
+     */
+    private boolean needsCompoundPath() {
+        boolean hasFill = state.fill != null || state.fillPattern != null;
+        boolean hasStroke = state.stroke != null || state.strokePattern != null;
+        return hasFill && hasStroke && (state.fillPattern != null || state.strokePattern != null
+                || opacity != 1 || state.fillAlpha != 1 || state.strokeAlpha != 1 || state.blend != PdfBlendMode.NORMAL
+                || state.softMask != null || layer != null && layer.tracksShape());
+    }
+
+    /** Paints fill and stroke as one source with priority for the stroking geometry. / 채우기와 획을 원본 하나로 그리며 획 영역을 우선한다.
+     * @param offset operator source position / 연산자 원본 위치
+     * @throws IOException on a path complexity or rendering limit / 경로 복잡도 또는 렌더링 한도 초과 시
+     */
+    private void paintCompoundPath(long offset) throws IOException {
+        Shape outline = patternOutline(offset);
+        if (outline == null || outline.getBounds2D().isEmpty()) {
+            paintPath(true, false, null, offset);
+            return;
+        }
+        Rectangle2D bounds = path.getBounds2D().createUnion(outline.getBounds2D());
+        Graphics2D target = (Graphics2D) canvas.create();
+        try {
+            if (state.clip != null) {
+                target.clip(state.clip);
+            }
+            // 획의 모양이 겹친 채우기를 대체하도록 하나의 고립 녹아웃 원본에 두 부분을 그린다.
+            PdfTransparencyGroup.Layer object = PdfTransparencyGroup.open(target, bounds, surface, layer, true, true, null, content, offset);
+            if (object != null) {
+                try {
+                    PdfGraphics child = new PdfGraphics(this, object.canvas, object.image, object, resources, state, 1, stencil);
+                    child.state.blend = PdfBlendMode.NORMAL;
+                    child.state.softMask = null;
+                    child.path.setWindingRule(path.getWindingRule());
+                    child.path.append(path, false);
+                    child.paintPath(true, true, outline, offset);
+                    paintCaptured(object, opacity, state.softMask, offset);
+                } finally {
+                    object.dispose();
+                }
+            }
+        } finally {
+            target.dispose();
+        }
+    }
+
+    /** Paints the selected portions of the current path in their source order. / 현재 경로의 선택한 부분을 원본 순서대로 그린다.
+     * @param fill whether the interior is painted / 내부를 그릴지 여부
+     * @param stroke whether the boundary is painted / 경계를 그릴지 여부
+     * @param outline optional prepared stroking geometry / 선택 준비 획 영역
+     * @param offset operator source position / 연산자 원본 위치
+     * @throws IOException on a rendering error or work limit / 렌더링 오류 또는 작업 한도 초과 시
+     */
+    private void paintPath(boolean fill, boolean stroke, Shape outline, long offset) throws IOException {
+        if (fill && shouldPaint(state.fillAlpha)) {
+            if (state.fillPattern != null) {
+                paintPattern(state.fillPattern, path, state.fillAlpha, offset);
+            } else if (state.fill != null) {
+                Mark mark = solidMark(false, path, offset);
+                if (mark != null) {
+                    try {
+                        mark.graphics.fill(path);
+                        mark.finish();
+                    } finally {
+                        mark.dispose();
+                    }
+                }
+            }
+        }
+        if (stroke && shouldPaint(state.strokeAlpha)) {
+            if (state.strokePattern != null) {
+                Shape shape = outline == null ? patternOutline(offset) : outline;
+                if (shape != null) {
+                    paintPattern(state.strokePattern, shape, state.strokeAlpha, offset);
+                }
+            } else if (state.stroke != null) {
+                stroke(offset);
+            }
+        }
     }
 
     /** Builds the shape of a PDF stroke to clip a pattern. / 패턴을 자르는 PDF 획의 도형을 만든다.

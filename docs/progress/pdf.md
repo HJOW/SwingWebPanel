@@ -292,3 +292,5 @@ CalGray와 CalRGB는 공유 XYZ 변환의 역행렬과 감마 역함수를 사�
 Luminosity 마스크는 고립 여부에 따라 BC를 마지막 합성 또는 초기 배경에 사용한다. BBox 외부에도 BC의 명도와 같은 전달 함수를 적용한다. 반투명 Multiply 표본에서 고립·비고립 결과의 마스크 입력 0.331·0.211을 독립 계산했다. CalGray 감마와 CMYK의 기본 검정, ICC 선형 RGB의 원색 XYZ 태그에서 구한 Y도 비교했다. 잘못된 BC와 혼합 공간은 진단한다. [ISO 32000-1 §11.5.3·표 144](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=344)
 
 이미지에 명시 또는 색상 키 마스크가 있거나 SMask·JPX 소프트 알파를 사용하는 경우 해당 이미지 마스크를 먼저 선택한다. 소프트 이미지를 불투명도로 해석하는 녹아웃에서 색·알파 래스터와 구분한 이미지 모양을 유지한다. 한 시험 쪽에서 이미지 불투명도 0은 AIS가 false일 때 앞 표시를 지웠고, true일 때 앞 표시를 보존했다. [ISO 32000-1 §11.6.4.2–3](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=346)
+
+결합 채우기·획은 투명도가 있는 경우 독립 원본을 만든다. 획의 모양이 채우기를 덮고 그룹 외부 BM과 마스크는 완성한 표시 하나에 적용한다. 회색 배경, Multiply, 50% 마스크에서 채우기 한 곳과 획의 안팎을 대조했다. 불투명도 0인 획과 주위 채우기도 검증했다. [ISO 32000-1 §11.6.2](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=345)
