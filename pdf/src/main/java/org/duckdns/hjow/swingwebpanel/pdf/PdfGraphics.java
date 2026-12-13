@@ -156,6 +156,10 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     private final PdfFile file;
     /** Canvas transformed into the initial PDF page space. / 초기 PDF 쪽 공간으로 변환한 그리기 대상. */
     private final Graphics2D canvas;
+    /** Backing raster for the current drawing scope. / 현재 그리기 범위의 실제 래스터. */
+    private final BufferedImage surface;
+    /** Current transparency group when inside a layer, otherwise null. / 계층 안의 현재 투명도 그룹, 나머지는 null. */
+    private final PdfTransparencyGroup.Layer layer;
     /** Content dispatcher sharing the work budget across the page and forms. / 쪽과 폼이 작업 한도를 공유하는 콘텐츠 해석기. */
     private final PdfContent content;
     /** Viewing configuration and evaluation budget shared across the page. / 쪽 전체가 공유하는 보기 설정과 평가 예산. */
@@ -188,14 +192,18 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     /** Creates a graphics interpreter at the initial page state. / 초기 쪽 상태의 그래픽 해석기를 만든다.
      * @param file source document / 원본 문서
      * @param canvas page-space drawing target / 쪽 공간 그리기 대상
+     * @param surface backing page raster / 쪽의 실제 그리기 래스터
      * @param content page content dispatcher / 쪽 콘텐츠 해석기
      * @param resources resolved page resources, if any / 해석한 쪽 리소스
      * @param optional optional content configuration for the page / 쪽의 선택적 콘텐츠 설정
      * @throws IOException if colour resources are invalid / 색 리소스가 잘못되었을 때
      */
-    PdfGraphics(PdfFile file, Graphics2D canvas, PdfContent content, PdfObject resources, PdfOptionalContent optional) throws IOException {
+    PdfGraphics(PdfFile file, Graphics2D canvas, BufferedImage surface, PdfContent content, PdfObject resources,
+            PdfOptionalContent optional) throws IOException {
         this.file = file;
         this.canvas = canvas;
+        this.surface = surface;
+        layer = null;
         this.content = content;
         this.optional = optional;
         this.pageResources = resources;
@@ -214,16 +222,21 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     /** Creates a scoped interpreter for a form or tiling pattern cell. / 폼 또는 타일 패턴 셀의 독립 해석기를 만든다.
      * @param parent calling graphics interpreter / 호출한 그래픽 해석기
      * @param target drawing target for this scope / 이 범위의 그리기 대상
+     * @param surface backing raster of the drawing target / 그리기 대상의 실제 래스터
+     * @param layer current transparency layer, if any / 현재 투명도 계층 또는 null
      * @param resources resolved resource dictionary / 해석한 리소스 사전
      * @param inherited graphics state inherited at entry / 진입 시 상속한 그래픽 상태
      * @param opacity enclosing output opacity / 상위 출력 불투명도
      * @param stencil whether colour choices are restricted to the inherited stencil / 상속한 스텐실 색만 허용할지 여부
      * @throws IOException if colour resources are invalid / 색 리소스가 잘못되었을 때
      */
-    private PdfGraphics(PdfGraphics parent, Graphics2D target, PdfObject resources, PdfGraphicsState inherited,
+    private PdfGraphics(PdfGraphics parent, Graphics2D target, BufferedImage surface, PdfTransparencyGroup.Layer layer,
+            PdfObject resources, PdfGraphicsState inherited,
             float opacity, boolean stencil) throws IOException {
         file = parent.file;
         canvas = target;
+        this.surface = surface;
+        this.layer = layer;
         content = parent.content;
         optional = parent.optional;
         pageResources = parent.pageResources;
@@ -368,14 +381,15 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             return;
         }
         PdfShading shading = PdfShading.read(file, content, colors, resource("Shading", name), offset);
-        Graphics2D drawing = (Graphics2D) canvas.create();
+        Mark mark = mark(Color.BLACK, state.fillAlpha, null, offset);
+        if (mark == null) {
+            return;
+        }
         try {
-            if (state.clip != null) {
-                drawing.clip(state.clip);
-            }
-            shading.paint(drawing, content, state.transform, opacity * state.fillAlpha, false, 1, state.blend, offset);
+            shading.paint(mark.graphics, content, state.transform, mark.graphics.getComposite(), false, 1, offset);
+            mark.finish();
         } finally {
-            drawing.dispose();
+            mark.dispose();
         }
     }
 
@@ -599,11 +613,17 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             long offset) throws IOException {
         try {
             BufferedImage raster = layout.raster(data, null, null, matte, offset);
-            Graphics2D target = drawing(Color.BLACK, state.fillAlpha, offset);
             try {
-                PdfMaskedImage.paint(target, state.transform, raster, layout.interpolate, alpha, maskInterpolate, content, offset);
+                Mark mark = mark(Color.BLACK, state.fillAlpha, unitBox(), offset);
+                if (mark != null) {
+                    try {
+                        PdfMaskedImage.paint(mark.graphics, state.transform, raster, layout.interpolate, alpha, maskInterpolate, content, offset);
+                        mark.finish();
+                    } finally {
+                        mark.dispose();
+                    }
+                }
             } finally {
-                target.dispose();
                 raster.flush();
             }
         } finally {
@@ -646,15 +666,28 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             return;
         }
         BufferedImage raster = layout.raster(bytes, state.fill, colorKey, offset);
-        Graphics2D target = drawing(Color.BLACK, state.fillAlpha, offset);
         try {
-            target.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                    layout.interpolate ? RenderingHints.VALUE_INTERPOLATION_BILINEAR : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            target.drawImage(raster, placement, null);
+            Mark mark = mark(Color.BLACK, state.fillAlpha, unitBox(), offset);
+            if (mark != null) {
+                try {
+                    mark.graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                            layout.interpolate ? RenderingHints.VALUE_INTERPOLATION_BILINEAR : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                    mark.graphics.drawImage(raster, placement, null);
+                    mark.finish();
+                } finally {
+                    mark.dispose();
+                }
+            }
         } finally {
-            target.dispose();
             raster.flush();
         }
+    }
+
+    /** Shapes an image's unit-square bounds in initial page space. / 이미지의 단위 사각형 경계를 초기 쪽 공간 도형으로 변환한다.
+     * @return current image geometry / 현재 이미지 영역
+     */
+    private Shape unitBox() {
+        return state.transform.createTransformedShape(new Rectangle2D.Double(0, 0, 1, 1));
     }
 
     /** Paints a form using its own transform, clipping area and resource namespace. / 폼의 좌표 변환, 자르기 영역, 리소스 이름 범위를 사용해 그린다.
@@ -672,7 +705,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         if (!PdfCatalog.missing(ownResources)) {
             PdfCatalog.dictionary(ownResources, "form Resources");
         }
-        PdfGraphics child = new PdfGraphics(this, canvas, ownResources, state, opacity, stencil);
+        PdfGraphics child = new PdfGraphics(this, canvas, surface, layer, ownResources, state, opacity, stencil);
         PdfObject matrix = file.resolve(entries.get("Matrix"));
         if (!PdfCatalog.missing(matrix)) {
             child.concatenate(formNumbers(matrix, "Matrix", 6, offset), offset);
@@ -680,9 +713,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         double[] box = formNumbers(file.resolve(entries.get("BBox")), "BBox", 4, offset);
         child.clipToBox(box[0], box[1], box[2] - box[0], box[3] - box[1], offset);
         PdfTransparencyGroup group = PdfTransparencyGroup.read(file, entries.get("Group"), offset);
-        // 고립 폼은 자체 투명 배경에서 렌더링한 결과를 호출자 그래픽 상태로 한 번 합성한다.
-        if (group != null && group.isolated) {
-            drawIsolatedForm(form, child, group, offset);
+        // 투명도 폼은 적합한 초기 배경에서 렌더링한 결과를 호출자 그래픽 상태로 한 번 합성한다.
+        if (group != null) {
+            drawGroupForm(form, child, group, offset);
         } else {
             child.runForm(form);
         }
@@ -698,14 +731,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         finish();
     }
 
-    /** Paints an isolated form layer with reset internal and preserved external transparency. / 고립 폼 계층의 내부 투명도를 초기화하고 외부 투명도를 보존해 그린다.
+    /** Paints a form layer with reset internal and preserved external transparency. / 폼 계층의 내부 투명도를 초기화하고 외부 투명도를 보존해 그린다.
      * @param form prepared Form XObject stream / 준비한 Form XObject 스트림
      * @param prepared form interpreter with applied transform and BBox / 변환과 BBox를 적용한 폼 해석기
      * @param group transparency attributes / 투명도 속성
      * @param offset drawing source position / 그리기 원본 위치
      * @throws IOException on invalid or excessive group rendering / 그룹 렌더링 오류 또는 한도 초과 시
      */
-    private void drawIsolatedForm(PdfFile.Indirect form, PdfGraphics prepared, PdfTransparencyGroup group, long offset)
+    private void drawGroupForm(PdfFile.Indirect form, PdfGraphics prepared, PdfTransparencyGroup group, long offset)
             throws IOException {
         if (group.knockout || !PdfCatalog.missing(group.colorSpace)) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF transparency group attributes");
@@ -713,19 +746,21 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         if (state.fillAlpha == 0) {
             return;
         }
-        PdfTransparencyGroup.Layer layer = PdfTransparencyGroup.open(canvas, prepared.state.clip, content, offset);
-        if (layer == null) {
+        PdfTransparencyGroup.Layer childLayer = PdfTransparencyGroup.open(canvas, prepared.state.clip,
+                group.isolated ? null : surface, content, offset);
+        if (childLayer == null) {
             return;
         }
         try {
-            PdfGraphics child = new PdfGraphics(prepared, layer.canvas, prepared.resources, prepared.state, 1, stencil);
+            PdfGraphics child = new PdfGraphics(prepared, childLayer.canvas, childLayer.image, childLayer,
+                    prepared.resources, prepared.state, 1, stencil);
             child.state.blend = PdfBlendMode.NORMAL;
             child.state.fillAlpha = 1;
             child.state.strokeAlpha = 1;
             child.runForm(form);
-            layer.paint(canvas, state.blend, opacity * state.fillAlpha, offset);
+            childLayer.paint(canvas, layer, state.blend, opacity * state.fillAlpha, offset);
         } finally {
-            layer.dispose();
+            childLayer.dispose();
         }
     }
 
@@ -909,11 +944,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                     if (state.fillPattern != null) {
                         paintPattern(state.fillPattern, path, state.fillAlpha, offset);
                     } else if (state.fill != null) {
-                        Graphics2D drawing = drawing(state.fill, state.fillAlpha, offset);
-                        try {
-                            drawing.fill(path);
-                        } finally {
-                            drawing.dispose();
+                        Mark mark = mark(state.fill, state.fillAlpha, path, offset);
+                        if (mark != null) {
+                            try {
+                                mark.graphics.fill(path);
+                                mark.finish();
+                            } finally {
+                                mark.dispose();
+                            }
                         }
                     }
                 }
@@ -1023,15 +1061,16 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param selection pattern and its initial state / 패턴과 초기 상태
      * @param cell transform from cell space into initial page space / 셀 공간에서 초기 쪽 공간으로의 변환
      * @param alpha enclosing opacity / 상위 불투명도
-     * @param texture render without an inherited clip for repeating a cell image / 셀 이미지를 반복할 수 있도록 상속한 자르기 없이 그릴지 여부
+     * @param texture optional separate image for repeating a cell / 셀 반복용 별도의 선택 이미지
      * @param offset caller source offset / 호출자 원본 오프셋
      * @throws IOException if the pattern content or geometry is invalid / 패턴 콘텐츠 또는 영역이 잘못되었을 때
      */
     void paintPatternCell(Graphics2D target, PdfPattern pattern, PdfPattern.Selection selection, AffineTransform cell,
-            float alpha, boolean texture, long offset) throws IOException {
-        PdfGraphics child = new PdfGraphics(this, target, pattern.resources, selection.initial, alpha, pattern.uncoloured());
+            float alpha, BufferedImage texture, long offset) throws IOException {
+        PdfGraphics child = new PdfGraphics(this, target, texture == null ? surface : texture, texture == null ? layer : null,
+                pattern.resources, selection.initial, alpha, pattern.uncoloured());
         child.state.transform.setTransform(cell);
-        if (texture) {
+        if (texture != null) {
             child.state.clip = null;
         }
         if (pattern.uncoloured()) {
@@ -1079,10 +1118,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
 
     /** Paints a stroke with PDF line widths measured in the user space active at painting. / 그리기 시점의 사용자 공간 단위로 PDF 선 굵기를 적용한다.
      * @param offset source offset / 원본 오프셋
-     * @throws PdfException if a dash would produce too many sections / 점선 조각의 수가 한도를 넘을 때
+     * @throws IOException on too many dash sections or exhausted drawing work / 점선 조각 수 또는 그리기 작업 한도 초과 시
      */
-    private void stroke(long offset) throws PdfException {
-        Graphics2D drawing = drawing(state.stroke, state.strokeAlpha, offset);
+    private void stroke(long offset) throws IOException {
+        Mark mark = mark(state.stroke, state.strokeAlpha, null, offset);
+        if (mark == null) {
+            return;
+        }
+        Graphics2D drawing = mark.graphics;
         try {
             drawing.setStroke(state.line());
             try {
@@ -1097,8 +1140,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                     drawing.draw(path);
                 }
             }
+            mark.finish();
         } finally {
-            drawing.dispose();
+            mark.dispose();
         }
     }
 
@@ -1161,20 +1205,83 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
     }
 
-    /** Creates a paint context with the current clip, colour and opacity. / 현재 자르기·색·불투명도 설정으로 그리기 문맥을 만든다.
+    /** Prepares drawing under the current clip and captures an independent mark in a tracked group. / 현재 자르기에서 그리기를 준비하고 추적 그룹에서는 독립 표시를 잡는다.
      * @param color colour for the operation / 연산에 사용할 색
      * @param alpha paint opacity / 그리기 불투명도
+     * @param geometry optional bounds of the mark in initial page space / 초기 쪽 공간에서 표시의 선택 경계
      * @param offset PDF source position / PDF 원본 위치
-     * @return context that the caller disposes / 호출자가 폐기할 문맥
+     * @return drawing context or null if clipped out / 그리기 문맥, 전부 잘렸으면 null
+     * @throws IOException on excessive temporary raster work or cancellation / 임시 래스터 작업 초과 또는 작업 중단 시
      */
-    private Graphics2D drawing(Color color, float alpha, long offset) {
+    private Mark mark(Color color, float alpha, Shape geometry, long offset) throws IOException {
         Graphics2D drawing = (Graphics2D) canvas.create();
         if (state.clip != null) {
             drawing.clip(state.clip);
         }
-        drawing.setColor(color);
-        drawing.setComposite(PdfBlendComposite.create(state.blend, opacity * alpha, content, offset));
-        return drawing;
+        float outer = opacity * alpha;
+        if (layer == null || !layer.tracksAlpha()) {
+            drawing.setColor(color);
+            drawing.setComposite(PdfBlendComposite.create(state.blend, outer, content, offset));
+            return new Mark(drawing, null, outer, offset);
+        }
+        // 배경이 이미 들어 있는 그룹에서도 표시의 고유 알파를 읽을 수 있도록 투명 계층에 먼저 그린다.
+        PdfTransparencyGroup.Layer captured;
+        try {
+            if (geometry != null) {
+                drawing.clip(geometry.getBounds2D());
+            }
+            captured = PdfTransparencyGroup.open(drawing, drawing.getClip(), null, content, offset);
+        } finally {
+            drawing.dispose();
+        }
+        if (captured == null) {
+            return null;
+        }
+        captured.canvas.setColor(color);
+        return new Mark(captured.canvas, captured, outer, offset);
+    }
+
+    /** Represents one drawing mark, optionally held in a transparent temporary raster. / 투명 임시 래스터에 보관할 수 있는 그리기 표시 하나를 나타낸다. */
+    private final class Mark {
+        /** Graphics context used to draw this mark. / 이 표시를 그리는 그래픽 문맥. */
+        final Graphics2D graphics;
+        /** Temporary layer or null for direct rendering. / 임시 계층, 직접 렌더링이면 null. */
+        private final PdfTransparencyGroup.Layer captured;
+        /** Combined external opacity constant. / 결합한 외부 상수 불투명도. */
+        private final float alpha;
+        /** Source position of the mark. / 표시의 원본 위치. */
+        private final long offset;
+
+        /** Records the drawing context and its external compositing options. / 그리기 문맥과 외부 합성 옵션을 기록한다.
+         * @param graphics mark graphics context / 표시 그래픽 문맥
+         * @param captured temporary layer, if used / 사용한 경우 임시 계층
+         * @param alpha external opacity / 외부 불투명도
+         * @param offset source position / 원본 위치
+         */
+        Mark(Graphics2D graphics, PdfTransparencyGroup.Layer captured, float alpha, long offset) {
+            this.graphics = graphics;
+            this.captured = captured;
+            this.alpha = alpha;
+            this.offset = offset;
+        }
+
+        /** Composites the completed raster once if an independent mark was captured. / 독립 표시를 잡았으면 완성한 래스터를 한 번 합성한다.
+         * @throws IOException on excessive compositing work or cancellation / 과도한 합성 작업 또는 작업 중단 시
+         */
+        void finish() throws IOException {
+            if (captured != null) {
+                layer.composite(captured, state.blend, alpha, offset);
+            }
+        }
+
+        /** Releases this mark's drawing context and optional memory allowance. / 표시의 그리기 문맥과 선택 메모리 한도를 해제한다. */
+        void dispose() {
+            if (captured == null) {
+                graphics.dispose();
+            } else {
+                captured.dispose();
+            }
+        }
     }
 
     /** Applies a basic ExtGState resource. / 기본 ExtGState 리소스를 적용한다.

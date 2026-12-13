@@ -253,7 +253,7 @@ final class PdfPattern implements PdfPatternSource {
             for (long column = left; column <= right; column++) {
                 AffineTransform cell = new AffineTransform(placement);
                 cell.translate(column * horizontal, row * vertical);
-                graphics.paintPatternCell(target, this, selection, cell, opacity, false, offset);
+                graphics.paintPatternCell(target, this, selection, cell, opacity, null, offset);
             }
         }
     }
@@ -306,7 +306,7 @@ final class PdfPattern implements PdfPatternSource {
                 canvas.translate(-left, -top);
                 canvas.transform(pixels);
                 // 쪽 자르기는 반복한 결과에서 적용하므로 원본 셀 이미지에는 경계 상자만 남긴다.
-                graphics.paintPatternCell(canvas, this, selection, new AffineTransform(), 1, true, offset);
+                graphics.paintPatternCell(canvas, this, selection, new AffineTransform(), 1, tile, offset);
             } finally {
                 canvas.dispose();
             }

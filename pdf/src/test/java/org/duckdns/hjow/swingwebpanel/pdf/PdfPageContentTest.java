@@ -196,10 +196,11 @@ public final class PdfPageContentTest {
 
         /** Draws the rectangle through the renderer's initial transform. / 렌더러의 초기 변환으로 사각형을 그린다.
          * @param canvas graphics output / 그래픽 출력
+         * @param surface backing raster / 실제 그리기 래스터
          * @param content available content reader / 사용할 수 있는 콘텐츠 해석기
          * @param page geometry and source data / 쪽 영역과 입력 데이터
          */
-        public void paint(Graphics2D canvas, PdfContent content, PdfCatalog.Page page) {
+        public void paint(Graphics2D canvas, BufferedImage surface, PdfContent content, PdfCatalog.Page page) {
             canvas.setColor(Color.RED);
             canvas.fill(new Rectangle2D.Double(12, 22, 4, 4));
         }

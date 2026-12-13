@@ -132,7 +132,7 @@ final class PdfBlendComposite implements Composite {
                     unpack(argb, front);
                     unpack(base, back);
                     double combinedAlpha = mode.composite(back, front, (base >>> 24) / 255.0, alpha, false, result);
-                    int value = octet(combinedAlpha) << 24 | octet(result[0]) << 16 | octet(result[1]) << 8 | octet(result[2]);
+                    int value = pack(combinedAlpha, result);
                     resultPixel = target.getDataElements(value, resultPixel);
                     output.setDataElements(ox + x, oy + y, resultPixel);
                 }
@@ -144,10 +144,19 @@ final class PdfBlendComposite implements Composite {
      * @param argb packed ARGB integer / 압축 ARGB 정수
      * @param rgb writable normalized colour components / 기록할 정규화 색 성분
      */
-    private static void unpack(int argb, double[] rgb) {
+    static void unpack(int argb, double[] rgb) {
         rgb[0] = (argb >>> 16 & 255) / 255.0;
         rgb[1] = (argb >>> 8 & 255) / 255.0;
         rgb[2] = (argb & 255) / 255.0;
+    }
+
+    /** Packs straight sRGB components and alpha into Java's default integer colour representation. / 비사전 곱 sRGB와 알파를 Java 기본 정수 색 표현으로 압축한다.
+     * @param alpha normalized opacity / 정규화한 불투명도
+     * @param rgb normalized red, green and blue / 정규화한 빨강·초록·파랑
+     * @return packed ARGB integer / 압축 ARGB 정수
+     */
+    static int pack(double alpha, double[] rgb) {
+        return octet(alpha) << 24 | octet(rgb[0]) << 16 | octet(rgb[1]) << 8 | octet(rgb[2]);
     }
 
     /** Rounds a normalized component to its nearest byte. / 정규화 성분을 가장 가까운 바이트로 반올림한다.

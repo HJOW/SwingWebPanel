@@ -25,6 +25,22 @@ public final class PdfTransparencyGroupTest {
         near(image, 75, 10, Color.WHITE, "page medium is filled after compositing");
     }
 
+    /** Checks backdrop removal after blending in nested non-isolated groups. / 중첩 비고립 그룹에서 혼합한 뒤 배경 기여를 제거하는지 확인한다.
+     * @throws IOException on unexpected PDF render errors / 예상 밖 PDF 렌더링 오류 시
+     */
+    public void testNonisolatedGroupUsesCurrentBackdropOnlyOnce() throws IOException {
+        BufferedImage image = PdfMeshTest.render(nonisolatedDocument(), 1);
+        near(image, 3, 3, new Color(102, 115, 153), "outer opacity on opaque backdrop under red");
+        near(image, 9, 3, new Color(64, 96, 153), "internal Multiply uses the red and its opaque backdrop");
+        near(image, 18, 3, new Color(38, 115, 204), "internal Multiply uses the opaque backdrop alone");
+        near(image, 11, 7, new Color(64, 150, 153), "nested Screen sees the accumulated parent color");
+        near(image, 27, 3, new Color(194, 161, 176), "outer opacity on translucent backdrop under red");
+        near(image, 33, 3, new Color(140, 134, 176), "internal Multiply retains translucent backdrop alpha");
+        near(image, 42, 3, new Color(130, 161, 235), "Multiply on translucent backdrop without red");
+        near(image, 35, 7, new Color(131, 184, 166), "nested Screen retains translucent parent alpha");
+        near(image, 33, 15, new Color(173, 214, 235), "nothing painted in the empty part of the group");
+    }
+
     /** Builds a translated form containing an isolated child and three overlapping colours. / 고립 자식과 겹치는 색 셋을 포함한 이동 폼을 만든다.
      * @return complete PDF fixture / 완성한 PDF 시험 자료
      * @throws IOException on fixture errors / 시험 자료 오류 시
@@ -46,6 +62,31 @@ public final class PdfTransparencyGroupTest {
         int first = fixture.object(8, 0, "<< /Type /ExtGState /BM /Screen /ca .5 >>");
         int last = fixture.object(9, 0, "<< /Type /ExtGState /BM /Screen >>");
         return PdfPageContentTest.complete(fixture, root, pages, page, main, parent, child, outer, first, last);
+    }
+
+    /** Builds repeated non-isolated forms spanning opaque and translucent backgrounds. / 불투명 및 반투명 배경에 비고립 폼을 반복해 배치한다.
+     * @return complete PDF fixture / 완성한 PDF 시험 자료
+     * @throws IOException on fixture errors / 시험 자료 오류 시
+     */
+    static byte[] nonisolatedDocument() throws IOException {
+        PdfFixture fixture = new PdfFixture();
+        int root = fixture.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = fixture.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 48 18] >>");
+        int page = fixture.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R"
+                + " /Resources << /XObject << /G 5 0 R >> /ExtGState << /Half 7 0 R /Translucent 10 0 R >> >> >>");
+        int main = fixture.streamObject(4, "", PdfPageContentTest.ascii(
+                ".2 .6 .8 rg 0 0 24 18 re f q /Translucent gs 24 0 24 18 re f Q q /Half gs /G Do 1 0 0 1 24 0 cm /G Do Q"));
+        String form = "/Type /XObject /Subtype /Form /Group << /S /Transparency /I false >>";
+        int parent = fixture.streamObject(5, form + " /BBox [0 0 24 18] /Resources"
+                + " << /XObject << /N 6 0 R >> /ExtGState << /Half 7 0 R /Times 8 0 R >> >>",
+                PdfPageContentTest.ascii("q /Half gs 1 0 0 rg 0 0 14 12 re f Q q /Times gs 0 0 1 rg 8 0 14 12 re f Q /N Do"));
+        int child = fixture.streamObject(6, form + " /BBox [10 4 14 9] /Resources << /ExtGState << /Screen 9 0 R >> >>",
+                PdfPageContentTest.ascii("/Screen gs 0 1 0 rg 0 0 24 18 re f"));
+        int half = fixture.object(7, 0, "<< /Type /ExtGState /ca .5 >>");
+        int multiply = fixture.object(8, 0, "<< /Type /ExtGState /BM /Multiply /ca .5 >>");
+        int screen = fixture.object(9, 0, "<< /Type /ExtGState /BM /Screen /ca .5 >>");
+        int translucent = fixture.object(10, 0, "<< /Type /ExtGState /ca .4 >>");
+        return PdfPageContentTest.complete(fixture, root, pages, page, main, parent, child, half, multiply, screen, translucent);
     }
 
     /** Compares opaque page samples allowing one byte for alpha rounding. / 알파 반올림에 한 바이트를 허용하며 불투명 쪽 샘플을 비교한다.

@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Color;
+import java.awt.Composite;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.geom.AffineTransform;
@@ -160,18 +161,14 @@ final class PdfShading {
      * @param canvas initial page-space canvas with applied clip / 자르기를 적용한 초기 쪽 공간 그리기 대상
      * @param content shared page work budget / 쪽 공용 작업 예산
      * @param toPage map from shading target coordinates into the page / 음영 대상 좌표에서 쪽으로의 변환
-     * @param opacity output opacity / 출력 불투명도
+     * @param composite composition of output shading samples / 출력 음영 샘플의 합성 방식
      * @param inPattern whether the shading background is available / 음영 배경을 적용할 패턴인지 여부
      * @param shadeOpacity internal alpha before adding the shading over a pattern background / 패턴 배경에 음영을 올리기 전 내부 알파
-     * @param blend blending function for the output pixels / 출력 화소의 혼합 함수
      * @param offset source operator offset / 원본 연산자 오프셋
      * @throws IOException when a pixel evaluation fails or exhausts its budget / 화소 평가 실패 또는 예산 초과 시
      */
-    void paint(Graphics2D canvas, PdfContent content, AffineTransform toPage, float opacity, boolean inPattern, float shadeOpacity,
-            PdfBlendMode blend, long offset) throws IOException {
-        if (opacity == 0) {
-            return;
-        }
+    void paint(Graphics2D canvas, PdfContent content, AffineTransform toPage, Composite composite, boolean inPattern, float shadeOpacity,
+            long offset) throws IOException {
         AffineTransform geometryToPage = new AffineTransform(toPage);
         geometryToPage.concatenate(geometryMatrix);
         Graphics2D target = (Graphics2D) canvas.create();
@@ -220,7 +217,7 @@ final class PdfShading {
             int functionWork = functions == null ? 0 : functions.work;
             int cost = (sampleWork + functionWork + colors.work()) * (antialias ? 4 : 1);
             content.chargeShading((long) bounds.width * bounds.height, cost, offset);
-            target.setComposite(PdfBlendComposite.create(blend, opacity, content, offset));
+            target.setComposite(composite);
             raster(target, bounds, prepared, pixelsToGeometry, pixelsToShading, backdrop, shadeOpacity);
         } finally {
             target.dispose();

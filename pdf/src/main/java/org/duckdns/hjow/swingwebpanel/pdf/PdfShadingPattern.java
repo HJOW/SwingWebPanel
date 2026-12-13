@@ -68,8 +68,12 @@ final class PdfShadingPattern implements PdfPatternSource {
      */
     public void paint(PdfGraphics graphics, PdfContent content, Graphics2D target, PdfPattern.Selection selection, float opacity,
             long offset) throws IOException {
+        if (opacity == 0) {
+            return;
+        }
         AffineTransform toPage = new AffineTransform(selection.initial.transform);
         toPage.concatenate(matrix);
-        shading.paint(target, content, toPage, opacity, true, shadeOpacity, PdfBlendMode.NORMAL, offset);
+        shading.paint(target, content, toPage, PdfBlendComposite.create(PdfBlendMode.NORMAL, opacity, content, offset),
+                true, shadeOpacity, offset);
     }
 }

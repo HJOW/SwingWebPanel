@@ -58,11 +58,12 @@ public final class PdfBlendCompositeTest {
             new PdfPageRenderer(file).render(0, 1, new PdfPageRenderer.Painter() {
                 /** Draws a mark after using most of the page image budget. / 쪽 이미지 한도의 대부분을 소비한 다음 표시를 그린다.
                  * @param canvas page output canvas / 쪽 출력 그리기 대상
+                 * @param surface backing raster / 실제 그리기 래스터
                  * @param content shared page work budget / 공유 쪽 작업 한도
                  * @param page page geometry / 쪽 영역
                  * @throws IOException on an unexpected setup failure / 예상 밖 설정 실패 시
                  */
-                public void paint(Graphics2D canvas, PdfContent content, PdfCatalog.Page page) throws IOException {
+                public void paint(Graphics2D canvas, BufferedImage surface, PdfContent content, PdfCatalog.Page page) throws IOException {
                     content.chargeImage(96L * 1024 * 1024 - 16, 0);
                     canvas.setComposite(PdfBlendComposite.create(PdfBlendMode.MULTIPLY, .5f, content, 17));
                     canvas.fillRect(0, 0, 10, 10);

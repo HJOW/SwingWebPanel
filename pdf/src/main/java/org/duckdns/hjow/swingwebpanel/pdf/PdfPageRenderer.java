@@ -17,11 +17,12 @@ final class PdfPageRenderer {
     interface Painter {
         /** Paints the page and may read its operator stream synchronously. / 쪽을 그리고 필요하면 연산자 스트림을 동기로 읽는다.
          * @param canvas graphics in PDF user space, owned by the renderer / 렌더러가 소유하는 PDF 사용자 공간 그래픽
+         * @param surface backing page raster / 쪽의 실제 그리기 래스터
          * @param content content reader for this page / 쪽의 콘텐츠 해석기
          * @param page page geometry and dictionary / 쪽 영역과 사전
          * @throws IOException on decoding or render failure / 해석 또는 그리기 실패 시
          */
-        void paint(Graphics2D canvas, PdfContent content, PdfCatalog.Page page) throws IOException;
+        void paint(Graphics2D canvas, BufferedImage surface, PdfContent content, PdfCatalog.Page page) throws IOException;
     }
 
     /** Longest supported dimension of a single page raster. / 하나의 쪽 이미지에 지원하는 최대 변 길이. */
@@ -65,13 +66,14 @@ final class PdfPageRenderer {
         return render(pageIndex, zoom, new Painter() {
             /** Reads the page drawing operators. / 쪽 그리기 연산자를 읽는다.
              * @param canvas page-space drawing target / 쪽 공간 그리기 대상
+             * @param surface backing page raster / 쪽의 실제 그리기 래스터
              * @param content content reader for this page / 쪽의 콘텐츠 해석기
              * @param page source page / 원본 쪽
              * @throws IOException if painting fails / 그리기 실패 시
              */
-            public void paint(Graphics2D canvas, PdfContent content, PdfCatalog.Page page) throws IOException {
+            public void paint(Graphics2D canvas, BufferedImage surface, PdfContent content, PdfCatalog.Page page) throws IOException {
                 PdfOptionalContent optional = new PdfOptionalContent(file, catalog.entries().get("OCProperties"), zoom, locale, event);
-                PdfGraphics graphics = new PdfGraphics(file, canvas, content, page.resources, optional);
+                PdfGraphics graphics = new PdfGraphics(file, canvas, surface, content, page.resources, optional);
                 content.page(page.dictionary.get("Contents"), graphics);
                 graphics.finish();
             }
@@ -110,7 +112,7 @@ final class PdfPageRenderer {
             canvas.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             canvas.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             canvas.setColor(Color.BLACK);
-            painter.paint(canvas, new PdfContent(file), page);
+            painter.paint(canvas, image, new PdfContent(file), page);
             // 쪽 그룹 안의 혼합을 모두 끝낸 다음에 출력 매체의 흰색을 뒤에 넣는다.
             canvas.setTransform(new AffineTransform());
             canvas.setClip(null);
