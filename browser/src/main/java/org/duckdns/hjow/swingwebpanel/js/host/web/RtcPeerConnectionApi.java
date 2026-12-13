@@ -80,6 +80,7 @@ final class RtcPeerConnectionApi {
                 "a:receiver", "a:track", "a:streams", "a:transceiver" });
         final JsObject peer = bridge.defineInterface("RTCPeerConnection", "EventTarget", Peer.class, new String[] {
                 "a:signalingState", "a:connectionState", "a:iceConnectionState", "a:iceGatheringState",
+                "a:canTrickleIceCandidates",
                 "a:localDescription", "a:remoteDescription", "a:currentLocalDescription", "a:currentRemoteDescription",
                 "a:pendingLocalDescription", "a:pendingRemoteDescription", "m:close()", "m:restartIce()",
                 "m:getReceivers()", "m:getTransceivers()" }).getPrototype();
@@ -90,6 +91,7 @@ final class RtcPeerConnectionApi {
         Natives.method(realm, peer, "createOffer", 0, this, "createOffer");
         Natives.method(realm, peer, "createAnswer", 0, this, "createAnswer");
         Natives.method(realm, peer, "createDataChannel", 1, this, "createDataChannel");
+        Natives.method(realm, peer, "addIceCandidate", 0, this, "addIceCandidate");
         Natives.method(realm, peer, "setLocalDescription", 0, this, "setLocalDescription");
         Natives.method(realm, peer, "setRemoteDescription", 1, this, "setRemoteDescription");
         NativeFunction constructor = new NativeFunction(realm, realm.getFunctionPrototype(), "RTCPeerConnection", 0, new NativeFunction.Call() {
@@ -311,6 +313,28 @@ final class RtcPeerConnectionApi {
         Peer peer = peer(self);
         dictionary(Js.arg(args, 0));
         return peer.tasks.createDescription(Type.ANSWER);
+    }
+
+    /** Captures an ICE candidate and queues it with pending signaling operations. / ICE 후보를 확보하고 대기 시그널링 작업과 함께 예약한다.
+     * @param self peer receiver / 피어 수신 객체
+     * @param args optional candidate dictionary or completion / 선택 후보 사전 또는 완료
+     * @return completion promise / 완료 프라미스 */
+    JsValue addIceCandidate(JsValue self, JsValue[] args) {
+        Peer peer = peer(self);
+        try {
+            JsObject fields = RtcIceCandidateApi.readInit(Js.arg(args, 0));
+            String text = Ops.toString(fields.get("candidate"));
+            JsValue id = fields.get("sdpMid");
+            JsValue number = fields.get("sdpMLineIndex");
+            JsValue fragment = fields.get("usernameFragment");
+            if (text.length() != 0 && id == Js.NULL && number == Js.NULL) {
+                throw JsException.typeError("ICE candidate requires sdpMid or sdpMLineIndex");
+            }
+            return peer.tasks.addCandidate(new RtcSignalingTasks.CandidateInput(text, id == Js.NULL ? null : Ops.toString(id),
+                    number == Js.NULL ? null : Integer.valueOf(Ops.toUint16(number)), fragment == Js.NULL ? null : Ops.toString(fragment)));
+        } catch (JsException invalid) {
+            return Promises.rejected(api.realm(), invalid.getValue(api.realm()));
+        }
     }
 
     /** Creates a reliable data channel in the document's peer. / 문서 피어에서 신뢰 데이터 채널을 만든다.
@@ -593,6 +617,12 @@ final class RtcPeerConnectionApi {
         public String getIceGatheringState() {
             String state = tasks.candidateGatheringState();
             return state != null ? state : tasks.description(false) == null ? "new" : "complete";
+        }
+
+        /** Returns the current remote Trickle capability. / 현재 원격 Trickle 지원 여부를 반환한다.
+         * @return nullable capability flag / nullable 지원 플래그 */
+        public Boolean getCanTrickleIceCandidates() {
+            return tasks.canTrickleRemoteCandidates();
         }
 
         /** Combines ICE and DTLS into the overall peer state. / ICE와 DTLS를 종합한 피어 상태를 반환한다.

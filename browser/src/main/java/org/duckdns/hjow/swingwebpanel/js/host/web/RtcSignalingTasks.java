@@ -48,7 +48,33 @@ final class RtcSignalingTasks {
         /** Applies a local description. / 로컬 설명을 적용한다. */
         SET_LOCAL,
         /** Applies a remote description. / 원격 설명을 적용한다. */
-        SET_REMOTE
+        SET_REMOTE,
+        /** Adds a candidate to the effective remote description. / 적용 원격 설명에 후보를 추가한다. */
+        ADD_CANDIDATE
+    }
+
+    /** Captured identity and text from a candidate dictionary. / 후보 사전에서 확보한 식별자와 텍스트. */
+    static final class CandidateInput {
+        /** Candidate attribute or empty completion. / 후보 속성 또는 빈 완료. */
+        final String text;
+        /** Optional media identifier. / 선택 미디어 식별자. */
+        final String mid;
+        /** Optional media line index. / 선택 미디어 줄 색인. */
+        final Integer index;
+        /** Optional remote ICE username fragment. / 선택 원격 ICE 사용자 이름 조각. */
+        final String username;
+
+        /** Keeps a candidate independent from later script mutations. / 이후 스크립트 변경과 독립적으로 후보를 보관한다.
+         * @param text candidate attribute or empty completion / 후보 속성 또는 빈 완료
+         * @param mid optional media identifier / 선택 미디어 식별자
+         * @param index optional media line index / 선택 미디어 줄 색인
+         * @param username optional ICE fragment / 선택 ICE 조각 */
+        CandidateInput(String text, String mid, Integer index, String username) {
+            this.text = text;
+            this.mid = mid;
+            this.index = index;
+            this.username = username;
+        }
     }
 
     /** Captured input and the promise returned to the caller. / 확보한 입력과 호출자에게 반환한 프라미스. */
@@ -61,6 +87,8 @@ final class RtcSignalingTasks {
         final String sdp;
         /** Whether this offer requests an ICE restart. / 이 제안이 ICE 재시작을 요청하는지 여부. */
         final boolean restartIce;
+        /** Candidate input for remote updates. / 원격 갱신에 사용할 후보 입력. */
+        final CandidateInput candidate;
         /** Promise for the result of the operation. / 작업 결과의 프라미스. */
         final Promises.Deferred deferred;
 
@@ -69,12 +97,14 @@ final class RtcSignalingTasks {
          * @param type description type / 설명 유형
          * @param sdp captured content / 확보한 내용
          * @param restartIce whether the offer requests an ICE restart / 제안이 ICE 재시작을 요청하는지 여부
+         * @param candidate input for an add candidate operation / 후보 추가 작업의 입력
          * @param deferred pending completion / 대기 중인 완료 정보 */
-        Operation(Action action, Type type, String sdp, boolean restartIce, Promises.Deferred deferred) {
+        Operation(Action action, Type type, String sdp, boolean restartIce, CandidateInput candidate, Promises.Deferred deferred) {
             this.action = action;
             this.type = type;
             this.sdp = sdp;
             this.restartIce = restartIce;
+            this.candidate = candidate;
             this.deferred = deferred;
         }
     }
@@ -169,6 +199,12 @@ final class RtcSignalingTasks {
      * @return signaling session state / 시그널링 세션 상태 */
     State getState() {
         return session.getState();
+    }
+
+    /** Returns the Trickle capability of the applied remote description. / 적용 원격 설명의 Trickle 지원 여부를 반환한다.
+     * @return support flag, or null before signaling / 지원 여부. 시그널링 전에는 null */
+    Boolean canTrickleRemoteCandidates() {
+        return session.canTrickleRemoteCandidates();
     }
 
     /** Sets the observer of applied descriptions. / 적용한 설명의 관찰자를 지정한다.
@@ -280,7 +316,7 @@ final class RtcSignalingTasks {
      * @param restartIce whether this offer requests fresh credentials / 제안에서 새 인증 정보를 요청하는지 여부
      * @return promise for the new description / 새 설명의 프라미스 */
     JsObject createDescription(Type type, boolean restartIce) {
-        return enqueue(Action.CREATE, type, "", restartIce);
+        return enqueue(Action.CREATE, type, "", restartIce, null);
     }
 
     /** Enqueues a previously captured description from a page task. / 페이지 작업에서 미리 확보한 설명을 대기열에 추가한다.
@@ -289,7 +325,14 @@ final class RtcSignalingTasks {
      * @param sdp captured SDP text or empty string for local generation / 확보한 SDP 텍스트. 로컬 생성은 빈 문자열
      * @return promise for the description operation / 설명 작업의 프라미스 */
     JsObject setDescription(boolean remote, Type type, String sdp) {
-        return enqueue(remote ? Action.SET_REMOTE : Action.SET_LOCAL, type, sdp, false);
+        return enqueue(remote ? Action.SET_REMOTE : Action.SET_LOCAL, type, sdp, false, null);
+    }
+
+    /** Enqueues a candidate behind prior description changes. / 앞선 설명 변경 뒤에 후보를 예약한다.
+     * @param candidate captured candidate dictionary / 확보한 후보 사전
+     * @return completion promise / 완료 프라미스 */
+    JsObject addCandidate(CandidateInput candidate) {
+        return enqueue(Action.ADD_CANDIDATE, null, null, false, candidate);
     }
 
     /** Appends a single operation and wakes the document queue when necessary. / 작업 하나를 추가하고 필요하면 문서 큐를 깨운다.
@@ -297,13 +340,14 @@ final class RtcSignalingTasks {
      * @param type description type / 설명 유형
      * @param sdp captured text / 확보한 텍스트
      * @param restartIce optional per-offer restart / 선택 제안별 재시작
+     * @param candidate input for a remote candidate update / 원격 후보 갱신의 입력
      * @return promise for the operation / 작업 프라미스 */
-    private JsObject enqueue(Action action, Type type, String sdp, boolean restartIce) {
+    private JsObject enqueue(Action action, Type type, String sdp, boolean restartIce, CandidateInput candidate) {
         if (getState() == State.CLOSED) { // 닫힌 피어로 새 작업을 받지 않는다.
             return Promises.rejected(page.getRealm(), error("InvalidStateError", "The peer is closed"));
         }
         Promises.Deferred deferred = Promises.create(page.getRealm());
-        operations.add(new Operation(action, type, sdp, restartIce, deferred));
+        operations.add(new Operation(action, type, sdp, restartIce, candidate, deferred));
         if (operations.size() == 1) {
             schedule();
         }
@@ -382,6 +426,8 @@ final class RtcSignalingTasks {
                     clearGenerated();
                     discardProposal();
                 }
+            } else if (operation.action == Action.ADD_CANDIDATE) {
+                applyRemoteCandidate(operation.candidate);
             } else if (operation.action == Action.CREATE) {
                 String local = generate(operation.type, operation.restartIce);
                 if (local == null) {
@@ -458,6 +504,17 @@ final class RtcSignalingTasks {
                 : writerFor(answerGeneration).createAnswer(++version, remoteOffer.getSdp(), passive);
         answeredOffer = remoteOffer;
         return lastAnswer;
+    }
+
+    /** Updates the remote snapshots and passes changes for the active route to ICE. / 원격 스냅샷을 갱신하고 활성 경로의 변경을 ICE에 전달한다.
+     * @param candidate captured candidate or completion / 확보한 후보 또는 완료 */
+    private void applyRemoteCandidate(CandidateInput candidate) {
+        Description previous = session.getCurrentRemote();
+        session.addRemoteCandidate(candidate.text, candidate.mid, candidate.index, candidate.username);
+        Description current = session.getCurrentRemote();
+        if (transport != null && previous != current) {
+            transport.updateRemoteCandidates(current);
+        }
     }
 
     /** Applies SDP generated by this peer or generates an omitted local description. / 이 피어가 생성한 SDP를 적용하거나 생략된 로컬 설명을 생성한다.

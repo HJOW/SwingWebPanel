@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c3c3b2 공개 addIceCandidate (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c3c3b2 및 P55-03-b4-c3c3b 완료, P55-03-b4-c3c3c 미완료.
+완료한 내용: JS addIceCandidate와 canTrickleIceCandidates를 연결했다. 후보·빈 완료·null을 시그널링 작업 순서대로 읽고 현재 실행 중인 세대에 적용한다.
+변경 파일: RtcPeerConnectionApi, RtcIceCandidateApi, RtcSignalingTasks, RtcSignalingSession, RtcSdpTransport, RtcPeerConnectionApiTest, AGENTS.md, docs/API_CONTRACT.md, docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45와 TLS·비디오 선택 모듈로 TestRunner Rtc 69건 통과, 실패·건너뜀 0건. 공개 JavaScript 피어끼리 후보 없는 SDP를 먼저 협상한 뒤 실제 후보와 완료를 전달해 데이터 채널을 열었다. 미디어 ID 오류·중복·프라미스 오류와 전송 데이터를 확인했다.
+미해결 사항: 독립 브라우저에서 Trickle·재시작·릴레이 상호 운용을 검증해야 한다.
+다음 작업 번호: P55-03-b4-c3c3c.
+
 === P55-03-b4-c3c3b1 실행 중인 ICE 체크리스트 갱신 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c3c3b1 완료, P55-03-b4-c3c3b2 미완료.
 완료한 내용: Trickle을 알린 SDP는 후보가 비어 있어도 검사를 열고 이후 도착한 같은 세대 스냅샷을 수신 작업에 전달한다. 기존 쌍 상태와 정규 지명을 유지하고 완료 뒤 검사 기한을 적용한다.
@@ -7707,6 +7715,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P55-03-b4-c3c3b2 공개 addIceCandidate
+
+공개 후보 추가와 Trickle 지원 조회를 적용했다. 후보 없는 SDP 이후 연결 및 데이터 전송을 포함해 Java 6 RTC 시험 69건이 통과했다.
 
 ### 2026-12-13 · P55-03-b4-c3c3b1 실행 중인 ICE 체크리스트 갱신
 

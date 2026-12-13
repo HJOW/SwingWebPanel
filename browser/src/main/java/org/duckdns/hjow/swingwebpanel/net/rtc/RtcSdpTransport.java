@@ -64,7 +64,7 @@ final class RtcSdpTransport {
     /** Finds the Trickle ICE option in an SDP section. / SDP 섹션에서 Trickle ICE 옵션을 찾는다.
      * @param section session or media section / 세션 또는 미디어 섹션
      * @return whether the peer advertised Trickle / 피어가 Trickle을 알렸는지 여부 */
-    private static boolean supportsTrickle(SdpDescription.Section section) {
+    static boolean supportsTrickle(SdpDescription.Section section) {
         for (String field : section.getAttributes("ice-options")) { // SDP에 여러 옵션을 함께 기록할 수 있다.
             if (field != null && java.util.Arrays.asList(field.split("[ \t]+")).contains("trickle")) {
                 return true;

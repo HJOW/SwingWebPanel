@@ -128,6 +128,48 @@ public final class RtcPeerConnectionApiTest {
         }
     }
 
+    /** Negotiates candidate-free descriptions and adds candidates from public events. / 후보 없는 설명을 협상하고 공개 이벤트의 후보를 추가한다.
+     * @throws Exception if document tasks or real UDP fail / 문서 작업 또는 실제 UDP에 실패할 때 */
+    public void testPublicTrickleCandidatesAndData() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("The optional TLS module is needed for a public peer");
+        }
+        WebFixture fixture = new WebFixture();
+        try {
+            Check.equal("true", fixture.js("var a=new RTCPeerConnection(),b=new RTCPeerConnection(),errors=[];"
+                    + "a.addIceCandidate(null).catch(e=>errors.push(e.name));a.canTrickleIceCandidates===null"), "unknown remote Trickle state");
+            fixture.run();
+            fixture.js("var left=[],right=[],signaled=false,received='',problem='';"
+                    + "a.onicecandidate=e=>{if(e.candidate)left.push(e.candidate)};"
+                    + "b.onicecandidate=e=>{if(e.candidate)right.push(e.candidate)};"
+                    + "var ch=a.createDataChannel('trickle');b.ondatachannel=e=>e.channel.onmessage=m=>received=m.data;"
+                    + "function strip(d){return {type:d.type,sdp:d.sdp.split('\\r\\n').filter("
+                    + "s=>!s.startsWith('a=candidate:')&&s!=='a=end-of-candidates').join('\\r\\n')}};"
+                    + "a.setLocalDescription().then(()=>b.setRemoteDescription(strip(a.localDescription)))"
+                    + ".then(()=>b.setLocalDescription()).then(()=>a.setRemoteDescription(strip(b.localDescription)))"
+                    + ".then(()=>signaled=true).catch(e=>problem=e.name);");
+            waitFor(fixture, "signaled&&left.length===2&&right.length===2");
+            Check.equal("true,true,checking,checking", fixture.js("[a.canTrickleIceCandidates,b.canTrickleIceCandidates,"
+                    + "a.iceConnectionState,b.iceConnectionState].join(',')"), "both peers wait with empty ICE checklists");
+            fixture.js("var added=false;"
+                    + "a.addIceCandidate({candidate:right[0].candidate}).catch(e=>errors.push(e.name))"
+                    + ".then(()=>a.addIceCandidate({candidate:right[0].candidate,sdpMid:'missing'}).catch(e=>errors.push(e.name)))"
+                    + ".then(()=>a.addIceCandidate(right[0])).then(()=>a.addIceCandidate(right[0])).then(()=>a.addIceCandidate(null))"
+                    + ".then(()=>added=true).catch(e=>problem=e.name);"
+                    + "b.addIceCandidate(left[0].toJSON()).then(()=>b.addIceCandidate(left[1])).catch(e=>problem=e.name);");
+            waitFor(fixture, "(added&&ch.readyState==='open')||problem!==''");
+            Check.equal("", fixture.js("problem"), "trickled candidates establish the channel");
+            Check.equal("InvalidStateError,TypeError,OperationError", fixture.js("errors.join(',')"), "promise errors preserve negotiation");
+            Check.equal("1,true,true", fixture.js("[(a.remoteDescription.sdp.match(/a=candidate:/g)||[]).length,"
+                    + "a.remoteDescription.sdp.includes('a=end-of-candidates'),b.remoteDescription.sdp.includes('a=end-of-candidates')].join(',')"),
+                    "both completion markers are stored and duplicate candidates are coalesced");
+            fixture.js("ch.send('trickle')");
+            waitFor(fixture, "received==='trickle'");
+        } finally {
+            fixture.scripts.dispose();
+        }
+    }
+
     /** Checks branded access, missing optional modules and Promise-based signaling. / 브랜드 검사, 선택 모듈 누락 및 프라미스 기반 시그널링을 검사한다. */
     public void testOptionalVideoAndPeerLifecycle() {
         WebFixture fixture = new WebFixture();

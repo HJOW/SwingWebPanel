@@ -144,6 +144,24 @@ public final class RtcSignalingSession {
         return pendingRemote != null ? pendingRemote : currentRemote;
     }
 
+    /** Reports whether the effective remote description supports Trickle ICE. / 적용 원격 설명에서 Trickle ICE 지원 여부를 반환한다.
+     * @return support flag, or null before a remote description / 지원 여부. 원격 설명 전에는 null */
+    public synchronized Boolean canTrickleRemoteCandidates() {
+        Description remote = getRemote();
+        if (remote == null) {
+            return null;
+        }
+        if (RtcSdpTransport.supportsTrickle(remote.sdp.getSession())) {
+            return Boolean.TRUE;
+        }
+        for (SdpDescription.Media media : remote.sdp.getMedia()) { // 미디어 수준에서 알린 지원도 반영한다.
+            if (media.getPort() != 0 && RtcSdpTransport.supportsTrickle(media)) {
+                return Boolean.TRUE;
+            }
+        }
+        return Boolean.FALSE;
+    }
+
     /** Returns the local description from the last completed negotiation. / 최근 완료한 협상의 로컬 설명을 반환한다.
      * @return current local description or null / 확정 로컬 설명 또는 null */
     public synchronized Description getCurrentLocal() {

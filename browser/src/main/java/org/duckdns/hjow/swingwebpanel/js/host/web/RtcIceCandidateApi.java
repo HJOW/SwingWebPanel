@@ -68,7 +68,7 @@ final class RtcIceCandidateApi {
     /** Copies and converts the dictionary in Web IDL member order. / Web IDL 멤버 순서에 따라 사전을 복사하고 변환한다.
      * @param input optional RTCIceCandidateInit value / 선택 RTCIceCandidateInit 값
      * @return private snapshot with four initialized fields / 필드 네 개를 초기화한 비공개 스냅샷 */
-    private JsObject readInit(JsValue input) {
+    static JsObject readInit(JsValue input) {
         JsObject init;
         if (input == Js.NULL || input.isUndefined()) {
             init = new JsObject(null);
