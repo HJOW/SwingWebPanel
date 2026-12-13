@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
+import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.pdf.PdfJpxGeometry.Bounds;
 
 /** Reconstructs an individual JPEG 2000 tile component from its coefficient bands. / 계수 서브밴드에서 JPEG 2000 타일 성분 한 개를 복원한다. */
@@ -17,10 +18,10 @@ final class PdfJpxTileSamples {
      * @param componentIndex index of the component to reconstruct / 복원할 성분의 색인
      * @param work shared reconstruction work budget across all tiles / 모든 타일이 공유하는 복원 작업량 한도
      * @return full-resolution row-major component samples in the tile / 타일의 전체 해상도 행 우선 성분 샘플
-     * @throws PdfException if a code block is malformed or reconstruction exceeds its limits / 코드 블록이 잘못되거나 복원이 한도를 넘을 때
+     * @throws IOException if decoding is interrupted, malformed or exceeds its limits / 디코딩 중단·코드 블록 오류 또는 한도 초과 시
      */
     static double[] reconstruct(PdfJpxPackets packets, PdfJpxOptions.Effective options, int componentIndex, Work work)
-            throws PdfException {
+            throws IOException {
         PdfJpxPacketGrid.Component component = packets.grid.components[componentIndex];
         int width = component.bounds.width();
         int height = component.bounds.height();
@@ -83,10 +84,10 @@ final class PdfJpxTileSamples {
      * @param samples output array for this resolution / 이 해상도의 출력 배열
      * @param interleaved whether to interleave high-pass bands with the previous result / 고주파 서브밴드를 직전 결과와 교차 배치할지 여부
      * @param work shared work budget / 공유 작업량 한도
-     * @throws PdfException when coded coefficients are malformed or too costly / 부호화 계수가 잘못되거나 작업량이 너무 많을 때
+     * @throws IOException when decoding is interrupted or coded coefficients are malformed or too costly / 디코딩 중단·계수 오류 또는 작업 한도 초과 시
      */
     private static void bands(PdfJpxPackets packets, PdfJpxOptions.Effective options, int component,
-            PdfJpxPacketGrid.Resolution resolution, double[] samples, boolean interleaved, Work work) throws PdfException {
+            PdfJpxPacketGrid.Resolution resolution, double[] samples, boolean interleaved, Work work) throws IOException {
         if (samples.length == 0) {
             return;
         }
@@ -182,9 +183,10 @@ final class PdfJpxTileSamples {
 
         /** Charges a decoded block or synthesized resolution before doing its work. / 블록 또는 해상도를 처리하기 전에 연산량을 차감한다.
          * @param count approximate number of sample operations / 샘플 연산의 근사 개수
-         * @throws PdfException if the combined image work is excessive / 이미지 전체 작업량이 지나치게 많을 때
+         * @throws IOException if decoding is interrupted or the work is excessive / 디코딩이 중단되었거나 전체 작업량이 많을 때
          */
-        void take(long count) throws PdfException {
+        void take(long count) throws IOException {
+            PdfInput.checkInterrupted();
             if (count > remaining) {
                 throw PdfLexer.limit("PDF JPEG 2000 reconstruction exceeds its work limit", 0);
             }

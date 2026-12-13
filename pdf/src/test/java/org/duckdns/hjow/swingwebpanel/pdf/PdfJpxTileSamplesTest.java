@@ -38,9 +38,9 @@ public final class PdfJpxTileSamplesTest {
     }
 
     /** Checks that cumulative reconstruction work cannot exceed its budget. / 누적 복원 작업량이 한도를 초과할 수 없는지 확인한다.
-     * @throws PdfException on an unexpected failure of a small charge / 작은 작업량 차감에서 예상 밖 오류 시
+     * @throws IOException on interruption or unexpected budget errors / 중단 또는 예상 밖 작업량 오류 시
      */
-    public void testReconstructionWorkLimit() throws PdfException {
+    public void testReconstructionWorkLimit() throws IOException {
         PdfJpxTileSamples.Work work = new PdfJpxTileSamples.Work();
         work.take(17);
         try {
@@ -74,7 +74,7 @@ public final class PdfJpxTileSamplesTest {
      * @param value hexadecimal encoded packet or header bytes / 16진수로 인코딩한 패킷 또는 머리부 바이트
      * @return decoded bytes / 해석한 바이트
      */
-    private static byte[] hex(String value) {
+    static byte[] hex(String value) {
         byte[] bytes = new byte[value.length() / 2];
         // 두 개의 16진수 문자마다 한 바이트를 읽는다.
         for (int i = 0; i < bytes.length; i++) {
