@@ -15,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.StreamingWebRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequest;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.WebResponse;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 
 /**
@@ -131,6 +132,22 @@ final class WebFixture {
         boolean isolated;
         /** Optional video module for the test page. / 시험 페이지의 선택 비디오 모듈. */
         VideoProvider videoProvider;
+        /** Optional synthetic device provider for this test page. / 시험 페이지의 선택 합성 장치 공급자. */
+        MediaCaptureProvider captureProvider;
+
+        /** Allows only a synthetic audio request in capture-enabled fixtures. / 캡처를 켠 시험에서는 합성 오디오 요청만 허용한다.
+         * @param camera camera request / 카메라 요청
+         * @param microphone microphone request / 마이크 요청
+         * @return true for the mock microphone / 모의 마이크를 허용하면 true */
+        public boolean allowsMediaCapture(boolean camera, boolean microphone) {
+            return !camera && microphone && captureProvider != null;
+        }
+
+        /** Returns the current synthetic device provider. / 현재 합성 장치 공급자를 반환한다.
+         * @return configured provider or null / 설정한 공급자 또는 null */
+        public MediaCaptureProvider getMediaCaptureProvider() {
+            return captureProvider;
+        }
 
         /** Returns the currently enabled test video module. / 현재 켠 시험 비디오 모듈을 반환한다. */
         public VideoProvider getVideoProvider() {

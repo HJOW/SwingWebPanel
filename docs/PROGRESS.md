@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c1c2 공개 캡처 트랙의 오디오 송신 (2026-12-13) ===
+현재 작업 번호: P55-05-c1c2 완료, P55-05-c1c3 미완료.
+완료한 내용: RTCPeerConnection.addTrack에서 초기 협상 전에 승인한 로컬 PCM 오디오 트랙을 등록하고 RTCRtpSender를 돌려준다. 선택 경로가 인증된 뒤에만 캡처에서 만든 PCM 블록을 보내며, 트랙을 끄면 송신 시계를 유지하고 무음을 보낸다. 피어 닫힘으로 구독을 제거한다.
+변경 파일: RtcPeerConnectionApi, RtcSignalingTasks, MediaStreamApi, CaptureFeed, RtcHostTransport, WebFixture, RtcAudioSenderApiTest, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 공개 오디오 시험 1건 통과, 실패·건너뜀 0건. 문서에서 합성 마이크를 얻고 UDP 피어와 SDP·DTLS를 교환해 988 PCM과 트랙 비활성의 무음을 각각 확인했다. 중복 addTrack과 피어 종료 다음의 트랙 독립 정지도 확인했다.
+미해결 사항: 수신 오디오 트랙과 요소 재생, Chromium 왕복, 복수 트랙 및 스트림 연계가 남았다. 현재 한 피어는 초기 협상에서 하나의 캡처 오디오 트랙만 보낸다.
+다음 작업 번호: P55-05-c1c3.
+
 === P55-05-c1c1 캡처 PCM 블록 변환 (2026-12-13) ===
 현재 작업 번호: P55-05-c1c1 완료, P55-05-c1c2 미완료.
 완료한 내용: 16비트 교차 PCM의 바이트 순서를 읽고 채널을 모노로 혼합한다. 기존 대역 제한 리샘플러를 유지한 상태로 8000Hz에 맞춰 20ms마다 완전한 PCM 블록을 제공한다.

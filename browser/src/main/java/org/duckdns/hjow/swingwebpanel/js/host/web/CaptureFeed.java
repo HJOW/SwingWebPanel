@@ -2,16 +2,18 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sound.sampled.AudioFormat;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Audio;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Input;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Video;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcAudioPacketizer;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
 
 /** Reads one granted input on its own worker and publishes only the latest video picture. / 허용한 입력 하나를 전용 작업자에서 읽고 최신 영상 화면만 게시한다. */
-final class CaptureFeed implements Runnable, WebRequestSource.Call {
+final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPacketizer.Consumer {
     /** Document that owns the input. / 입력을 소유하는 문서. */
     private final WebApis api;
     /** Capture device closed when its final track stops. / 마지막 트랙을 정지할 때 닫는 캡처 장치. */
@@ -28,6 +30,9 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call {
     private volatile RtcLiveVideo.Picture picture;
     /** Whether at least one sample or picture was captured. / 샘플이나 화면을 하나 이상 캡처했는지 여부. */
     private volatile boolean seen;
+    /** Live audio consumers queried on the capture thread. / 캡처 스레드에서 조회하는 실시간 오디오 소비자. */
+    private final CopyOnWriteArrayList<RtcAudioPacketizer.Consumer> audioConsumers =
+            new CopyOnWriteArrayList<RtcAudioPacketizer.Consumer>();
 
     /** Captures input metadata before starting the capture worker. / 캡처 작업자를 시작하기 전에 입력 메타데이터를 보관한다.
      * @param api owning document APIs / 소유 문서 API
@@ -79,6 +84,21 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call {
         return closed.get();
     }
 
+    /** Subscribes a peer to future packetized audio. / 이후 패킷화한 오디오를 피어에 연결한다.
+     * @param consumer peer PCM consumer / 피어 PCM 소비자 */
+    synchronized void subscribeAudio(RtcAudioPacketizer.Consumer consumer) {
+        if (closed.get() || !RtcAudioPacketizer.supports(audioFormat)) {
+            throw new IllegalStateException("The local audio capture is not available for RTP");
+        }
+        audioConsumers.addIfAbsent(consumer);
+    }
+
+    /** Removes one peer's subscription. / 피어 하나의 구독을 해제한다.
+     * @param consumer peer PCM consumer / 피어 PCM 소비자 */
+    void unsubscribeAudio(RtcAudioPacketizer.Consumer consumer) {
+        audioConsumers.remove(consumer);
+    }
+
     /** Runs the chosen blocking read loop and always releases the device. / 선택한 블로킹 읽기 반복을 실행하고 항상 장치를 해제한다. */
     public void run() {
         try {
@@ -102,6 +122,7 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call {
     private void readAudio(Audio device) throws IOException {
         int frames = Math.max(1, Math.min(4096, (int) (audioFormat.getSampleRate() / 50)));
         byte[] block = new byte[frames * audioFormat.getFrameSize()];
+        RtcAudioPacketizer packetizer = null;
         // 소스 종료 또는 비정상 길이를 받기까지 일정 크기의 PCM 버퍼를 재사용한다.
         while (!closed.get()) {
             int count = device.read(block);
@@ -112,6 +133,22 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call {
                 seen = true;
                 update.run();
             }
+            if (audioConsumers.isEmpty()) {
+                packetizer = null;
+            } else {
+                if (packetizer == null) {
+                    packetizer = new RtcAudioPacketizer(audioFormat, this);
+                }
+                packetizer.push(block, count);
+            }
+        }
+    }
+
+    /** Delivers a read-only packet block to the subscribers. / 읽기 전용 패킷 블록을 구독자에 전달한다.
+     * @param samples new PCM payload / 새 PCM 페이로드 */
+    public void audioPacket(short[] samples) {
+        for (RtcAudioPacketizer.Consumer consumer : audioConsumers) { // 캡처 스레드가 구독 스냅샷에 전달한다.
+            consumer.audioPacket(samples);
         }
     }
 
@@ -135,6 +172,9 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call {
     /** Releases this source once and invalidates its views. / 출처를 한 번만 해제하고 뷰를 무효화한다. */
     public void cancel() {
         if (closed.compareAndSet(false, true)) {
+            synchronized (this) {
+                audioConsumers.clear();
+            }
             picture = null;
             try {
                 input.close();

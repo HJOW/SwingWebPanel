@@ -139,6 +139,10 @@ final class RtcSignalingTasks {
     private LocalDescriptionReceiver localReceiver;
     /** Whether future local offers request video reception. / 다음 로컬 제안에서 영상 수신을 요청할지 여부. */
     private boolean offerVideo;
+    /** Whether future offers include a local audio sender. / 다음 제안에 로컬 오디오 송신기를 포함할지 여부. */
+    private boolean sendAudio;
+    /** Whether future offers explicitly ask for incoming audio. / 다음 제안에서 오디오 수신을 명시적으로 요청할지 여부. */
+    private boolean offerAudio;
     /** Operations waiting for the previous result, in invocation order. / 이전 결과를 기다리는 작업을 호출 순서로 보관하는 큐. */
     private final ArrayDeque<Operation> operations = new ArrayDeque<Operation>();
     /** Monotonically increasing local description version. / 단조 증가하는 로컬 설명 판번호. */
@@ -273,6 +277,24 @@ final class RtcSignalingTasks {
         }
         if (!offerVideo) {
             offerVideo = true;
+            lastOffer = null;
+        }
+    }
+
+    /** Adds a sending audio direction to subsequent offers and answers. / 이후 제안과 응답에 오디오 송신 방향을 추가한다.
+     * @param send whether a local audio track is attached / 로컬 오디오 트랙 연결 여부 */
+    void setAudioSender(boolean send) {
+        if (sendAudio != send) {
+            sendAudio = send;
+            lastOffer = null;
+            lastAnswer = null;
+        }
+    }
+
+    /** Includes an incoming audio direction in subsequent offers. / 이후 제안에 오디오 수신 방향을 포함한다. */
+    void requestAudio() {
+        if (!offerAudio) {
+            offerAudio = true;
             lastOffer = null;
         }
     }
@@ -484,8 +506,13 @@ final class RtcSignalingTasks {
             if (offerGeneration != null && !offerGeneration.gatherCandidates()) {
                 return null;
             }
-            lastOffer = offerVideo && canReceiveVideo() ? offerGeneration.createVideoOffer(++version, false, true, true)
-                    : writerFor(offerGeneration).createOffer(++version);
+            if (offerGeneration != null && (sendAudio || offerAudio)) {
+                lastOffer = offerGeneration.createAudioOffer(++version, sendAudio, true);
+            } else if (offerVideo && canReceiveVideo()) {
+                lastOffer = offerGeneration.createVideoOffer(++version, false, true, true);
+            } else {
+                lastOffer = writerFor(offerGeneration).createOffer(++version);
+            }
             return lastOffer;
         }
         Description remoteOffer = session.getPendingRemote();
@@ -499,9 +526,16 @@ final class RtcSignalingTasks {
         }
         // 재시작에서 유지하던 DTLS 역할은 새 답변에서도 가능한 경우 재사용한다.
         boolean passive = answerGeneration != null && answerGeneration != transport && usePassiveDtls();
-        lastAnswer = canReceiveVideo() && RtcHostTransport.offersVideo(remoteOffer.getSdp())
-                ? answerGeneration.createVideoAnswer(++version, remoteOffer.getSdp(), passive, false, true)
-                : writerFor(answerGeneration).createAnswer(++version, remoteOffer.getSdp(), passive);
+        SdpDescription remoteSdp = remoteOffer.getSdp();
+        boolean acceptsAudio = answerGeneration != null && RtcHostTransport.offersAudio(remoteSdp);
+        boolean acceptsVideo = canReceiveVideo() && RtcHostTransport.offersVideo(remoteSdp);
+        if (acceptsAudio && (sendAudio || offerAudio || !acceptsVideo)) {
+            lastAnswer = answerGeneration.createAudioAnswer(++version, remoteSdp, passive, sendAudio, true);
+        } else if (acceptsVideo) {
+            lastAnswer = answerGeneration.createVideoAnswer(++version, remoteSdp, passive, false, true);
+        } else {
+            lastAnswer = writerFor(answerGeneration).createAnswer(++version, remoteSdp, passive);
+        }
         answeredOffer = remoteOffer;
         return lastAnswer;
     }

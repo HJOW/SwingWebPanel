@@ -119,7 +119,7 @@ public final class MediaStreamApi {
     /** Returns a valid track argument or throws a Web IDL type error. / 유효한 트랙 인수를 반환하거나 Web IDL 유형 오류를 던진다.
      * @param value JavaScript track wrapper / JavaScript 트랙 래퍼
      * @return native track / 네이티브 트랙 */
-    private static Track track(JsValue value) {
+    static Track track(JsValue value) {
         Object target = value instanceof HostObject ? ((HostObject) value).getTarget() : null;
         if (!(target instanceof Track)) {
             throw JsException.typeError("A MediaStreamTrack is required");
@@ -286,9 +286,9 @@ public final class MediaStreamApi {
         /** Streams using this object, without extending their lifetimes. / 이 객체를 쓰며 수명을 연장하지 않는 스트림들. */
         private final WeakHashMap<Stream, Boolean> streams = new WeakHashMap<Stream, Boolean>();
         /** Whether data from this view is enabled. / 이 뷰의 데이터를 사용할 수 있는지 여부. */
-        private boolean enabled = true;
+        private volatile boolean enabled = true;
         /** Whether this track is permanently stopped. / 이 트랙이 영구 정지됐는지 여부. */
-        private boolean ended;
+        private volatile boolean ended;
 
         /** Creates and registers a live track view. / 실시간 트랙 뷰를 만들고 등록한다.
          * @param source shared source / 공유 출처 */
@@ -340,6 +340,12 @@ public final class MediaStreamApi {
          * @return live or ended / live 또는 ended */
         public String getReadyState() {
             return ended ? "ended" : "live";
+        }
+
+        /** Looks up the supported capture input behind an active local audio track. / 활성 로컬 오디오 트랙의 지원 캡처 입력을 찾는다.
+         * @return live PCM capture or null / 실시간 PCM 캡처 또는 null */
+        CaptureFeed audioCapture() {
+            return ended || source.capture == null || source.capture.audioFormat == null ? null : source.capture;
         }
 
         /** Stops this view of the source without firing the ended event. / ended 이벤트를 보내지 않고 출처의 이 뷰를 정지한다. */

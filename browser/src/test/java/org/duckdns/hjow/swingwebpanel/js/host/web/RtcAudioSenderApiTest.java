@@ -1,0 +1,162 @@
+package org.duckdns.hjow.swingwebpanel.js.host.web;
+
+import java.net.InetAddress;
+import java.security.SecureRandom;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.sound.sampled.AudioFormat;
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcAudioBlock;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
+import org.duckdns.hjow.swingwebpanel.net.rtc.SdpDescription;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/** Exercises Window microphone tracks on a negotiated audio connection. / 협상된 오디오 연결에서 Window 마이크 트랙을 시험한다. */
+public final class RtcAudioSenderApiTest {
+    /** Finds a numeric host candidate in the local offer. / 로컬 제안에서 숫자 호스트 후보를 찾는다. */
+    private static final Pattern HOST = Pattern.compile("(?mi)^a=candidate:\\S+\\s+1\\s+udp\\s+\\d+\\s+([^\\s]+)");
+
+    /** Creates the public sender test suite. / 공개 송신기 시험 모음을 만든다. */
+    public RtcAudioSenderApiTest() {
+    }
+
+    /** Sends synthetic captured PCM through the public sender and checks audio disable and close. / 공개 송신기로 합성 캡처 PCM을 보내 비활성 및 닫힘을 확인한다.
+     * @throws Exception if negotiation or packet verification fails / 협상 또는 패킷 검증에 실패하면 */
+    public void testAudioTrackSendsToNegotiatedPeer() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("Optional DTLS module is required for protected audio");
+        }
+        WebFixture f = new WebFixture("https://example.test/", "<p>Microphone sender</p>");
+        final Microphone microphone = new Microphone();
+        f.env.captureProvider = new MediaCaptureProvider() {
+            /** Returns the fixture microphone without opening any system input. / 시스템 입력을 열지 않고 시험 마이크를 반환한다.
+             * @return synthetic microphone / 합성 마이크 */
+            public Audio openAudio() {
+                return microphone;
+            }
+
+            /** Reports that this fixture supplies no video. / 이 시험이 비디오를 공급하지 않음을 나타낸다.
+             * @return null for an unavailable input / 사용할 수 없어 null */
+            public Video openVideo() {
+                return null;
+            }
+        };
+        RtcHostTransport remote = null;
+        try {
+            f.js("var pc=new RTCPeerConnection(),track,sender,offer,errors=[];"
+                    + "pc.onnegotiationneeded=()=>pc.setLocalDescription().then(()=>offer=pc.localDescription.sdp).catch(e=>errors.push(e.name));"
+                    + "navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{track=s.getAudioTracks()[0];"
+                    + "sender=pc.addTrack(track,s)}).catch(e=>errors.push(e.name));");
+            await(f, "typeof offer==='string' || errors.length>0");
+            Check.equal("", f.js("errors.join(',')"), "capture and local negotiation succeeded");
+            Check.equal("true,true,true", f.js("[sender instanceof RTCRtpSender,sender.track===track,pc.getSenders()[0]===sender].join(',')"),
+                    "branded sender describes the captured track");
+            Check.equal("InvalidAccessError", f.js("try{pc.addTrack(track);'ok'}catch(e){e.name}"), "duplicate track is rejected");
+            String offered = f.js("offer");
+            Matcher candidate = HOST.matcher(offered);
+            Check.isTrue(candidate.find(), "the offer provides a local host candidate");
+            remote = new RtcHostTransport(InetAddress.getByName(candidate.group(1)), new SecureRandom());
+            RtcSignalingSession signals = new RtcSignalingSession(true);
+            String answer = remote.createAudioAnswer(2, SdpDescription.parse(offered), false, false, true);
+            signals.setRemote(Type.OFFER, offered);
+            signals.setLocal(Type.ANSWER, answer);
+            Check.isTrue(remote.connect(signals.getCurrentLocal(), signals.getCurrentRemote()), "the receiver starts the selected audio path");
+            f.scripts.getRealm().getGlobalObject().defineData("answerSdp", Js.str(answer), true, true, true);
+            f.js("pc.setRemoteDescription({type:'answer',sdp:answerSdp}).catch(e=>errors.push(e.name));");
+            await(f, "pc.connectionState==='connected'");
+            Check.equal("", f.js("errors.join(',')"), "the audio answer was accepted");
+            Check.isTrue(awaitSample(f, remote, 988), "PCM reached the remote protected route");
+            f.js("track.enabled=false");
+            Check.isTrue(awaitSample(f, remote, 0), "disabled track sends silence on its clock");
+            Check.equal("live", f.js("pc.close();track.readyState"), "peer close leaves microphone track live");
+            f.js("track.stop();");
+            Check.isTrue(microphone.closed.await(5, TimeUnit.SECONDS), "track stop releases the device");
+        } finally {
+            f.scripts.dispose();
+            if (remote != null) {
+                remote.close();
+            }
+        }
+    }
+
+    /** Advances document operations while real workers negotiate UDP and capture. / 실제 작업자가 UDP 및 캡처를 처리하는 동안 문서 작업을 진행한다.
+     * @param fixture running page / 실행 페이지
+     * @param condition JavaScript completion condition / JavaScript 완료 조건
+     * @throws InterruptedException if interrupted / 중단되면 */
+    private static void await(WebFixture fixture, String condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+        // 실제 워커와 수동 문서 시계를 함께 진행한다.
+        while (!"true".equals(fixture.js(condition)) && System.nanoTime() < deadline) {
+            fixture.advance(25);
+            Thread.sleep(10);
+        }
+        Check.equal("true", fixture.js(condition), condition);
+    }
+
+    /** Searches the peer's authenticated audio for a sample value before the test timeout. / 시험 제한 시간 안에 피어의 인증 오디오에서 표본 값을 찾는다.
+     * @param fixture running document / 실행 문서
+     * @param remote receiving peer / 수신 피어
+     * @param expected expected decoded sample / 예상 복호 표본
+     * @return true once the sample arrives / 표본이 도착하면 true
+     * @throws InterruptedException if interrupted / 중단되면 */
+    private static boolean awaitSample(WebFixture fixture, RtcHostTransport remote, int expected) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) { // 선택 RTP 경로를 지속적으로 구동한다.
+            for (RtcAudioBlock block : remote.drainAudio()) { // 수신한 블록의 첫 모노 표본을 확인한다.
+                if (block.getSamples()[0] == expected) {
+                    return true;
+                }
+            }
+            fixture.advance(25);
+            Thread.sleep(10);
+        }
+        return false;
+    }
+
+    /** Supplies repeated PCM blocks without using a real microphone. / 실제 마이크를 사용하지 않고 PCM 블록을 반복해 공급한다. */
+    private static final class Microphone implements MediaCaptureProvider.Audio {
+        /** Device close latch. / 장치 닫힘 래치. */
+        private final CountDownLatch closed = new CountDownLatch(1);
+
+        /** Returns a fixture name. / 시험 이름을 반환한다.
+         * @return label / 이름 */
+        public String getLabel() {
+            return "Synthetic microphone";
+        }
+
+        /** Returns signed mono capture PCM format. / 부호 있는 모노 캡처 PCM 형식을 반환한다.
+         * @return fixture format / 시험 형식 */
+        public AudioFormat getFormat() {
+            return new AudioFormat(8000, 16, 1, true, false);
+        }
+
+        /** Produces a constant PCM block paced as actual capture. / 실제 캡처 속도로 일정한 PCM 블록을 생성한다.
+         * @param target caller's PCM buffer / 호출자 PCM 버퍼
+         * @return block byte count or minus one on end / 블록 바이트 수 또는 종료 시 -1 */
+        public int read(byte[] target) {
+            try {
+                if (closed.await(20, TimeUnit.MILLISECONDS)) {
+                    return -1;
+                }
+            } catch (InterruptedException ended) {
+                Thread.currentThread().interrupt();
+                return -1;
+            }
+            for (int i = 0; i < target.length; i += 2) { // little-endian 988 표본으로 전체 블록을 채운다.
+                target[i] = (byte) 988;
+                target[i + 1] = (byte) (988 >>> 8);
+            }
+            return target.length;
+        }
+
+        /** Stops future synthetic PCM reads. / 이후 합성 PCM 읽기를 정지한다. */
+        public void close() {
+            closed.countDown();
+        }
+    }
+}

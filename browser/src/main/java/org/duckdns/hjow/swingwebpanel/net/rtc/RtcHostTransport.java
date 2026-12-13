@@ -360,6 +360,14 @@ public final class RtcHostTransport {
         return video != null && video.direction.send;
     }
 
+    /** Reports if the remote offer has a compatible active G.711 section. / 원격 제안에 호환 활성 G.711 섹션이 있는지 알려 준다.
+     * @param offer remote offer / 원격 제안
+     * @return true if some audio direction can be negotiated / 오디오 방향을 하나 이상 협상할 수 있으면 true */
+    public static boolean offersAudio(SdpDescription offer) {
+        RtcAudioSdp candidate = RtcAudioSdp.read(offer);
+        return candidate != null && (candidate.direction.send || candidate.direction.receive);
+    }
+
     /** Creates an audio offer using this candidate's identity and port. / 이 후보의 식별자와 포트로 오디오 제안을 만든다.
      * @param version SDP session version / SDP 세션 판번호
      * @param send whether the local peer intends to send audio / 로컬 피어의 오디오 송신 의사
@@ -633,6 +641,13 @@ public final class RtcHostTransport {
     public boolean canReceiveAudio() {
         RtcG711Transport current = audio;
         return current != null && current.canReceive();
+    }
+
+    /** Reports whether outgoing audio was negotiated. / 오디오 송신을 협상했는지 반환한다.
+     * @return true for a live sending route / 실시간 송신 경로이면 true */
+    public boolean canSendAudio() {
+        RtcG711Transport current = audio;
+        return current != null && current.canSend();
     }
 
     /** Identifies the negotiated audio section. / 협상 오디오 섹션의 식별자를 반환한다.
