@@ -5,23 +5,20 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The cross-origin-isolated feature of a document or an iframe's permissions policy.
+ * Origin allowlists declared by a document or an iframe's permissions policy.
  * <p>
- * 문서 또는 iframe의 권한 정책에 있는 cross-origin-isolated 기능.
+ * 문서 또는 iframe의 권한 정책에 선언된 오리진 허용 목록.
  */
-final class IsolationPermission {
-    /** The single feature that affects shared memory exposure. / 공유 메모리 노출에 영향을 주는 기능. */
-    private static final String FEATURE = "cross-origin-isolated";
-
+final class OriginPermission {
     /** An allowlist item carrying self or an origin. / self 또는 오리진을 가진 허용 목록 항목. */
     private static final String ITEM = "(?:self|\"[^\"\\\\ ]+\")";
 
     /** One declared allowlist, using the header's structured syntax. / 구조화 헤더 문법에 따르는 선언 허용 목록. */
-    private static final Pattern DECLARATION = Pattern.compile("cross-origin-isolated[ \\t]*=[ \\t]*"
+    private static final Pattern DECLARATION = Pattern.compile("([a-z][a-z0-9-]*)[ \\t]*=[ \\t]*"
             + "(\\*|\\( *(?:" + ITEM + "(?: +" + ITEM + ")*+)? *\\))");
 
     /** Static permission evaluation. / 정적 권한 판정. */
-    private IsolationPermission() {
+    private OriginPermission() {
     }
 
     /**
@@ -30,9 +27,10 @@ final class IsolationPermission {
      * 따옴표를 고려해 헤더 항목을 구분하고 적용할 허용 목록을 읽는다.
      *
      * @param headers the Permissions-Policy field lines / Permissions-Policy 헤더 줄
+     * @param feature feature name / 기능 이름
      * @return the declared allowlist or null if none / 선언 허용 목록. 없으면 null
      */
-    static String read(List<String> headers) {
+    static String read(List<String> headers, String feature) {
         String result = null;
         // 여러 줄에 있는 구조화 사전 항목을 헤더 순서대로 처리한다.
         for (int h = 0; h < headers.size(); h++) {
@@ -45,8 +43,8 @@ final class IsolationPermission {
                 char c = i == line.length() ? ',' : line.charAt(i);
                 if (c == ',' && !quoted) {
                     Matcher matcher = DECLARATION.matcher(line.substring(start, i).trim());
-                    if (matcher.matches()) {
-                        result = matcher.group(1);
+                    if (matcher.matches() && feature.equals(matcher.group(1))) {
+                        result = matcher.group(2);
                     }
                     start = i + 1;
                 } else if (escaped) {
@@ -95,18 +93,19 @@ final class IsolationPermission {
      * iframe의 컨테이너 정책과 기본 허용 목록 self를 적용한다.
      *
      * @param allow the iframe's allow attribute / iframe의 allow 속성
+     * @param feature feature name / 기능 이름
      * @param owner embedding document origin / 컨테이너 문서 오리진
      * @param declaredSrc iframe's declared source origin / iframe에 지정한 src 오리진
      * @param target the navigating document's origin / 이동 중인 문서의 오리진
      * @return true when the child inherits permission / 자식이 권한을 이어받으면 true
      */
-    static boolean containerAllows(String allow, Origin owner, Origin declaredSrc, Origin target) {
+    static boolean containerAllows(String allow, String feature, Origin owner, Origin declaredSrc, Origin target) {
         if (allow != null) {
             String[] directives = allow.split(";");
             // 처음 선언한 기능 항목을 사용한다.
             for (int i = 0; i < directives.length; i++) {
                 String[] tokens = directives[i].trim().split("\\s+");
-                if (!FEATURE.equals(tokens[0])) {
+                if (!feature.equals(tokens[0])) {
                     continue;
                 }
                 if (tokens.length == 1) {

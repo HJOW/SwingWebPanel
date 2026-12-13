@@ -117,6 +117,10 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     private final org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext browsingContext;
     /** The permission to use the isolated agent capabilities. / 격리된 에이전트 권한의 사용 허용 상태. */
     private final boolean crossOriginIsolated;
+    /** The inherited camera feature state at navigation. / 이동 시 물려받은 카메라 기능 상태. */
+    private final boolean cameraAllowed;
+    /** The inherited microphone feature state at navigation. / 이동 시 물려받은 마이크 기능 상태. */
+    private final boolean microphoneAllowed;
     /** The loaded document response status. / 로드한 문서의 응답 상태. */
     private final int documentStatus;
     /** The name assigned by this top-level document. / 이 최상위 문서에서 설정한 이름. */
@@ -163,6 +167,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         crossOriginIsolated = origin.isPotentiallyTrustworthy() && policy.getEmbedder() != CrossOriginPolicy.Embedder.UNSAFE_NONE
                 && policy.allowsIsolation(origin)
                 && (frame == null ? "same-origin".equals(policy.getOpener()) : frame.inheritsIsolation(origin));
+        cameraAllowed = policy.allowsCapture(origin, true) && (frame == null || frame.inheritsCapture(origin, true));
+        microphoneAllowed = policy.allowsCapture(origin, false) && (frame == null || frame.inheritsCapture(origin, false));
         webRequests = new PageWebRequests(fetcher, cookies, context, pageUrl, resources, blobUrls, presentation);
         presentation.setBlobUrlScope(blobUrls);
         parent = request.getCancelToken();
@@ -1325,7 +1331,15 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return true for a matching grant / 해당 권한이 있으면 true */
     @Override
     public boolean allowsMediaCapture(boolean camera, boolean microphone) {
-        return !closed.get() && session.allowsMediaCapture(Origin.of(pageUrl), camera, microphone);
+        return (!camera || allowsCaptureFeature(true)) && (!microphone || allowsCaptureFeature(false))
+                && session.allowsMediaCapture(Origin.of(pageUrl), camera, microphone);
+    }
+
+    /** Returns this live document's effective embedding permission for a kind. / 활성 문서에서 한 종류에 적용되는 임베딩 권한을 반환한다.
+     * @param camera true for camera, false for microphone / 카메라는 true, 마이크는 false
+     * @return true if the current document can use the feature / 현재 문서에서 기능을 사용할 수 있으면 true */
+    boolean allowsCaptureFeature(boolean camera) {
+        return !closed.get() && (camera ? cameraAllowed : microphoneAllowed);
     }
 
     /**

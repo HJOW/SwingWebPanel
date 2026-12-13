@@ -37,7 +37,9 @@ public final class CrossOriginPolicy {
             + "(?:; *[a-z*][a-z0-9_.*-]*(?:=" + PARAM_VALUE + ")?)*+");
 
     /** Policy used when a response cannot opt in. / 응답이 정책을 적용할 수 없을 때 사용하는 값. */
-    public static final CrossOriginPolicy NONE = new CrossOriginPolicy(null, Embedder.UNSAFE_NONE, null);
+    public static final CrossOriginPolicy NONE = new CrossOriginPolicy(null, Embedder.UNSAFE_NONE, null, null, null);
+    /** Feature controlling shared-memory isolation. / 공유 메모리 격리를 제어하는 기능. */
+    private static final String ISOLATION = "cross-origin-isolated";
 
     /** The effective opener token, or null for the default. / 적용되는 opener 토큰. 기본값이면 null. */
     private final String opener;
@@ -47,6 +49,10 @@ public final class CrossOriginPolicy {
 
     /** The declared isolation allowlist, or null for the default. / 선언된 격리 허용 목록. 기본값이면 null. */
     private final String isolationAllowlist;
+    /** Response camera feature declaration, or null for the default. / 응답 카메라 기능 선언, 기본값이면 null. */
+    private final String cameraAllowlist;
+    /** Response microphone feature declaration, or null for the default. / 응답 마이크 기능 선언, 기본값이면 null. */
+    private final String microphoneAllowlist;
 
     /**
      * Records the parsed enforcement policies.
@@ -56,11 +62,16 @@ public final class CrossOriginPolicy {
      * @param opener the valid opener token or null / 올바른 opener 토큰 또는 null
      * @param embedder the effective embedder policy / 적용되는 삽입 정책
      * @param isolationAllowlist the Permissions-Policy declaration or null / Permissions-Policy 선언 또는 null
+     * @param cameraAllowlist camera declaration or null / 카메라 선언 또는 null
+     * @param microphoneAllowlist microphone declaration or null / 마이크 선언 또는 null
      */
-    private CrossOriginPolicy(String opener, Embedder embedder, String isolationAllowlist) {
+    private CrossOriginPolicy(String opener, Embedder embedder, String isolationAllowlist,
+            String cameraAllowlist, String microphoneAllowlist) {
         this.opener = opener;
         this.embedder = embedder;
         this.isolationAllowlist = isolationAllowlist;
+        this.cameraAllowlist = cameraAllowlist;
+        this.microphoneAllowlist = microphoneAllowlist;
     }
 
     /**
@@ -83,8 +94,14 @@ public final class CrossOriginPolicy {
         if (!"same-origin".equals(opener) && !"same-origin-allow-popups".equals(opener) && !"noopener-allow-popups".equals(opener)) {
             opener = null;
         }
-        String allowlist = IsolationPermission.read(response.getHeaders("Permissions-Policy"));
-        return opener == null && value == Embedder.UNSAFE_NONE && allowlist == null ? NONE : new CrossOriginPolicy(opener, value, allowlist);
+        List<String> permissions = response.getHeaders("Permissions-Policy");
+        String allowlist = OriginPermission.read(permissions, ISOLATION);
+        String camera = OriginPermission.read(permissions, "camera");
+        String microphone = OriginPermission.read(permissions, "microphone");
+        if (opener == null && value == Embedder.UNSAFE_NONE && allowlist == null && camera == null && microphone == null) {
+            return NONE;
+        }
+        return new CrossOriginPolicy(opener, value, allowlist, camera, microphone);
     }
 
     /**
@@ -169,7 +186,7 @@ public final class CrossOriginPolicy {
      * @return true if permitted / 허용되면 true
      */
     public boolean allowsIsolation(Origin origin) {
-        return IsolationPermission.declaredAllows(isolationAllowlist, origin, origin);
+        return OriginPermission.declaredAllows(isolationAllowlist, origin, origin);
     }
 
     /**
@@ -184,8 +201,28 @@ public final class CrossOriginPolicy {
      * @return true if both policies permit delegation / 두 정책이 권한 위임을 허용하면 true
      */
     public boolean allowsChildIsolation(Origin parent, Origin target, Origin source, String allow) {
-        return IsolationPermission.declaredAllows(isolationAllowlist, parent, target)
-                && IsolationPermission.containerAllows(allow, parent, source, target);
+        return OriginPermission.declaredAllows(isolationAllowlist, parent, target)
+                && OriginPermission.containerAllows(allow, ISOLATION, parent, source, target);
+    }
+
+    /** Checks the response policy for capture by the given document origin. / 지정한 문서 오리진의 캡처에 대한 응답 정책을 확인한다.
+     * @param origin document origin / 문서 오리진
+     * @param camera true for camera, false for microphone / 카메라는 true, 마이크는 false
+     * @return true if the feature is allowed / 기능을 허용하면 true */
+    public boolean allowsCapture(Origin origin, boolean camera) {
+        return !origin.isOpaque() && OriginPermission.declaredAllows(camera ? cameraAllowlist : microphoneAllowlist, origin, origin);
+    }
+
+    /** Checks delegation of one capture feature to an iframe origin. / iframe 오리진에 캡처 기능을 위임하는지 확인한다.
+     * @param parent embedding origin / 임베딩 오리진
+     * @param target child origin / 자식 오리진
+     * @param source iframe's declared source origin / iframe의 선언 src 오리진
+     * @param allow iframe's allow attribute / iframe의 allow 속성
+     * @param camera true for camera, false for microphone / 카메라는 true, 마이크는 false
+     * @return true if the header and container allow this target / 헤더와 컨테이너가 대상을 허용하면 true */
+    public boolean allowsChildCapture(Origin parent, Origin target, Origin source, String allow, boolean camera) {
+        return !target.isOpaque() && OriginPermission.declaredAllows(camera ? cameraAllowlist : microphoneAllowlist, parent, target)
+                && OriginPermission.containerAllows(allow, camera ? "camera" : "microphone", parent, source, target);
     }
 
     /**
@@ -197,7 +234,7 @@ public final class CrossOriginPolicy {
      * @return the inherited response settings / 물려받은 응답 설정
      */
     public static CrossOriginPolicy inheritedEmbedder(Embedder policy) {
-        return policy == Embedder.UNSAFE_NONE ? NONE : new CrossOriginPolicy(null, policy, null);
+        return policy == Embedder.UNSAFE_NONE ? NONE : new CrossOriginPolicy(null, policy, null, null, null);
     }
 
     /**

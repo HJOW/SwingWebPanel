@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-a2a 캡처 응답·프레임 권한 정책 (2026-12-13) ===
+현재 작업 번호: P55-05-a2a 완료, P55-05-a2b 미완료.
+완료한 내용: 기존 오리진 허용 목록 파서를 camera·microphone 응답 헤더와 iframe allow에도 적용한다. 문서의 권한과 컨테이너 권한을 모두 검사하고 상위에서 거부한 캡처 기능의 재위임을 막는다.
+변경 파일: OriginPermission(이전 IsolationPermission), CrossOriginPolicy, FrameContext, PageRuntime, CapturePolicyTest, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 권한 1건 및 기존 응답·격리 회귀 4건 통과, 실패·건너뜀 0건. 최초 묶음 필터가 단일 문자열 검색으로 처리되어 0건이 실행되어 각각 실행했다. 두 기능의 독립 선언, 헤더 제한, 동일 오리진 상속, 명시적 위임, 불투명 대상 거부를 확인했다.
+미해결 사항: 공개 MediaDevices의 브랜딩, 요청 형식·활성 문서 및 Promise 결과를 연결해야 한다.
+다음 작업 번호: P55-05-a2b.
+
 === P55-05-a1 오리진별 호스트 캡처 권한 (2026-12-13) ===
 현재 작업 번호: P55-05-a1 완료, P55-05-a2 미완료.
 완료한 내용: SwingWebPanel의 setMediaCapturePermission이 신뢰할 수 있는 오리진에 카메라·마이크 권한을 각각 설정한다. 컴포넌트 기본값은 두 권한 거부이며 세션과 오리진 사이에서 권한을 공유하지 않는다. 문서 런타임은 자기 오리진의 호스트 권한만 조회한다.
