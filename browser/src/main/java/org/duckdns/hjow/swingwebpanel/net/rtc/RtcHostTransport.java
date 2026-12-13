@@ -74,6 +74,10 @@ public final class RtcHostTransport {
     private volatile String videoMid;
     /** Negotiated audio identifier, even when it does not carry the ICE attributes. / ICE 속성을 담지 않은 경우에도 유지하는 협상 음성 식별자. */
     private volatile String audioMid;
+    /** Negotiated remote VP8 track association if announced. / 발표된 경우의 협상 원격 VP8 트랙 연결. */
+    private volatile RtcMsid remoteVideo;
+    /** Negotiated remote G.711 track association if announced. / 발표된 경우의 협상 원격 G.711 트랙 연결. */
+    private volatile RtcMsid remoteAudio;
     /** Single decoder worker feeding the receive track. / 수신 트랙에 공급하는 복호 작업 스레드 하나. */
     private RtcLiveVideo videoPlayback;
     /** Packetizer of the selected outgoing video source. / 선택한 비디오 송신 출처 패킷 생성기. */
@@ -453,6 +457,8 @@ public final class RtcHostTransport {
             RtcSdpTransport right = RtcBundleSdp.transport(remote.getSdp(), section, remoteOffer);
             RtcVp8Transport selectedVideo = accepted == null ? null : prepareVideo(offer, accepted, localOffer, tag >= 0);
             RtcG711Transport selectedAudio = acceptedAudio == null ? null : prepareAudio(offer, acceptedAudio, localOffer);
+            RtcMsid videoAssociation = accepted == null ? null : RtcMsid.read(remote.getSdp(), accepted.index);
+            RtcMsid audioAssociation = acceptedAudio == null ? null : RtcMsid.read(remote.getSdp(), acceptedAudio.index);
             RtcRtpTransport media = tag >= 0 ? new RtcBundledMedia(selectedAudio, selectedVideo)
                     : selectedVideo != null ? selectedVideo : selectedAudio;
             if (!begin(left, right, localOffer, controlling, media)) {
@@ -463,6 +469,8 @@ public final class RtcHostTransport {
             }
             videoMid = accepted == null ? null : accepted.mid;
             audioMid = acceptedAudio == null ? null : acceptedAudio.mid;
+            remoteVideo = videoAssociation;
+            remoteAudio = audioAssociation;
             video = selectedVideo;
             audio = selectedAudio;
             return true;
@@ -749,6 +757,13 @@ public final class RtcHostTransport {
      * @return video MID or null before selection / 영상 MID. 선택 전에는 null */
     public String getVideoMid() {
         return videoMid;
+    }
+
+    /** Returns the incoming section's explicit stream association, if signaled. / 시그널링한 수신 섹션의 명시적 스트림 연결을 반환한다.
+     * @param audio whether to query the audio section / 오디오 섹션을 조회할지 여부
+     * @return negotiated identity or null / 협상 식별 정보 또는 null */
+    public RtcMsid getRemoteMsid(boolean audio) {
+        return audio ? remoteAudio : remoteVideo;
     }
 
     /** Attaches the optional live decoder to this peer's negotiated incoming stream. / 이 피어가 협상한 수신 스트림에 선택 실시간 복호기를 연결한다.

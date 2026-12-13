@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
+import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
 
 /** Verifies protected bidirectional browser video with synthetic cameras. / 합성 카메라로 보호 브라우저 영상의 양방향 전송을 검증한다. */
@@ -23,26 +24,37 @@ public final class RtcVideoFixture {
     }
 
     /** Opens a local Swing fixture and waits for the independent browser to finish. / 로컬 Swing 시험을 열고 독립 브라우저가 끝내기를 기다린다.
-     * @param args seconds to wait for verification / 검증을 기다릴 초
+     * @param args seconds to wait for verification and optional bundle mode / 검증을 기다릴 초와 선택 번들 모드
      * @throws Exception if setup, exchange or closure fails / 설정·왕복 또는 닫힘에 실패하면 발생 */
     public static void main(String[] args) throws Exception {
-        if (args.length != 1) {
-            throw new IllegalArgumentException("Usage: RtcVideoFixture SECONDS");
+        if (args.length != 1 && (args.length != 2 || !"bundle".equals(args[1]))) {
+            throw new IllegalArgumentException("Usage: RtcVideoFixture SECONDS [bundle]");
         }
         int seconds = Integer.parseInt(args[0]);
         if (seconds < 1 || seconds > 180) {
             throw new IllegalArgumentException("Fixture seconds must be from 1 to 180");
         }
-        final SwingWebPanel panel = new SwingWebPanel();
+        final boolean bundled = args.length == 2;
+        final SwingWebPanel panel = new SwingWebPanel() {
+            /** Swing serialization version. / Swing 직렬화 버전. */
+            private static final long serialVersionUID = 1L;
+
+            /** Uses the frequency detector as the bundled fixture's audio output. / 번들 시험에서는 주파수 검출기를 오디오 출력으로 사용한다.
+             * @return test or standard output factory / 시험 또는 표준 출력 팩터리 */
+            @Override
+            protected AudioOutputFactory createAudioOutputFactory() {
+                return bundled ? RtcAudioFixture.outputFactory() : super.createAudioOutputFactory();
+            }
+        };
         final Camera camera = new Camera();
         EchoServer server = new EchoServer(new File("tools/uicheck/pages"));
         try {
             panel.setVideoModuleEnabled(true);
             panel.setMediaCaptureProvider(new MediaCaptureProvider() {
-                /** Reports that this fixture supplies no microphone. / 이 시험이 마이크를 공급하지 않음을 나타낸다.
-                 * @return unavailable microphone / 사용 불가 마이크 */
+                /** Provides a synthetic microphone in the combined mode. / 조합 모드에서는 합성 마이크를 제공한다.
+                 * @return synthetic PCM source or null / 합성 PCM 출처 또는 null */
                 public Audio openAudio() {
-                    return null;
+                    return bundled ? new RtcAudioFixture.Tone() : null;
                 }
 
                 /** Opens the immutable synthetic camera. / 불변 합성 카메라를 연다.
@@ -59,9 +71,10 @@ public final class RtcVideoFixture {
                 }
             });
             server.start();
-            panel.setMediaCapturePermission(server.base(), true, false);
-            panel.setPage(server.base() + "rtc-video-swing.html");
+            panel.setMediaCapturePermission(server.base(), true, bundled);
+            panel.setPage(server.base() + "rtc-video-swing.html" + (bundled ? "?bundle" : ""));
             System.out.println("[serve] " + server.base());
+            System.out.println("[rtc-video] open " + server.base() + "rtc-video-native.html" + (bundled ? "?bundle" : ""));
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
             boolean painted = false;
             while (System.nanoTime() < deadline) { // Swing의 Chromium 픽셀과 두 피어의 닫힘을 같은 실행에서 확인한다.
@@ -69,8 +82,10 @@ public final class RtcVideoFixture {
                     System.out.println("[rtc-video] Swing displayed Chromium's blue picture");
                     painted = true;
                 }
-                if (painted && camera.closed.get() && "received-and-closed".equals(server.rtcStatus("native")) && wasClosed(panel)) {
-                    System.out.println("[rtc-video] both VP8 pictures verified and both peers closed");
+                boolean audioReady = !bundled || RtcAudioFixture.heardChromium();
+                if (painted && audioReady && camera.closed.get() && "received-and-closed".equals(server.rtcStatus("native")) && wasClosed(panel)) {
+                    System.out.println(bundled ? "[rtc-video] BUNDLE audio and video verified in both directions and closed"
+                            : "[rtc-video] both VP8 pictures verified and both peers closed");
                     return;
                 }
                 Thread.sleep(100);

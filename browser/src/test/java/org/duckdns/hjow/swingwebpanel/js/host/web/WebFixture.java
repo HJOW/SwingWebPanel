@@ -135,6 +135,8 @@ final class WebFixture {
         VideoProvider videoProvider;
         /** Optional synthetic device provider for this test page. / 시험 페이지의 선택 합성 장치 공급자. */
         MediaCaptureProvider captureProvider;
+        /** Whether this fixture grants its origin a synthetic camera. / 시험 오리진에 합성 카메라를 허용할지 여부. */
+        boolean allowCamera;
         /** Optional non-system PCM output. / 선택 비시스템 PCM 출력. */
         AudioOutputFactory audioOutputFactory;
 
@@ -144,12 +146,12 @@ final class WebFixture {
             return audioOutputFactory;
         }
 
-        /** Allows only a synthetic audio request in capture-enabled fixtures. / 캡처를 켠 시험에서는 합성 오디오 요청만 허용한다.
+        /** Grants the requested synthetic devices in capture-enabled fixtures. / 캡처를 켠 시험에서 요청한 합성 장치를 허용한다.
          * @param camera camera request / 카메라 요청
          * @param microphone microphone request / 마이크 요청
-         * @return true for the mock microphone / 모의 마이크를 허용하면 true */
+         * @return true if the fixture grants the kinds requested / 시험이 요청한 종류를 허용하면 true */
         public boolean allowsMediaCapture(boolean camera, boolean microphone) {
-            return !camera && microphone && captureProvider != null;
+            return captureProvider != null && (!camera || allowCamera) && (camera || microphone);
         }
 
         /** Returns the current synthetic device provider. / 현재 합성 장치 공급자를 반환한다.

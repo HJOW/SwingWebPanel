@@ -25,14 +25,17 @@ import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveAudio;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcMsid;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.G711Payload;
 
 /** Provides Window's received video tracks and MediaStream track sets. / Window에 수신 영상 트랙과 MediaStream 트랙 집합을 제공한다. */
 public final class MediaStreamApi {
     /** Supplies the document realm, bridge and owner-thread queue. / 문서 렐름, 연결과 소유 스레드 큐를 제공한다. */
     private final WebApis api;
-    /** Stable track and stream for each live incoming peer in this realm. / 이 렐름의 수신 피어별 고정 트랙과 스트림. */
-    private final WeakHashMap<RtcHostTransport, Stream> incoming = new WeakHashMap<RtcHostTransport, Stream>();
+    /** Stable video track and stream for each live incoming peer. / 수신 피어별 고정 영상 트랙과 스트림. */
+    private final WeakHashMap<RtcHostTransport, Stream> incomingVideo = new WeakHashMap<RtcHostTransport, Stream>();
+    /** Stable audio track and stream even when the peer carries video as well. / 피어가 영상도 전송할 때의 독립 고정 오디오 트랙과 스트림. */
+    private final WeakHashMap<RtcHostTransport, Stream> incomingAudio = new WeakHashMap<RtcHostTransport, Stream>();
 
     /** Captures the document API services. / 문서 API 서비스를 확보한다.
      * @param api installed Window APIs / 설치한 Window API */
@@ -163,15 +166,16 @@ public final class MediaStreamApi {
      * @param provider enabled live video module / 활성 실시간 비디오 모듈
      * @return received track's stream / 수신 트랙의 스트림 */
     Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider) {
-        Stream existing = incoming.get(transport);
+        Stream existing = incomingVideo.get(transport);
         if (existing != null) {
             return existing;
         }
         Source source = new Source(api);
         Stream stream = new Stream(api.bridge(), api.realm());
-        stream.add(new Track(source));
+        RtcMsid association = transport.getRemoteMsid(false);
+        stream.add(new Track(source, association == null ? null : association.getTrack()));
         source.video = transport.openVideoPlayback(provider, source);
-        incoming.put(transport, stream);
+        incomingVideo.put(transport, stream);
         return stream;
     }
 
@@ -179,15 +183,16 @@ public final class MediaStreamApi {
      * @param transport negotiated audio route / 협상 오디오 경로
      * @return received audio stream / 수신 오디오 스트림 */
     Stream receiveAudio(RtcHostTransport transport) {
-        Stream existing = incoming.get(transport);
+        Stream existing = incomingAudio.get(transport);
         if (existing != null) {
             return existing;
         }
         Source source = new Source(api);
         Stream stream = new Stream(api.bridge(), api.realm());
-        stream.add(new Track(source));
+        RtcMsid association = transport.getRemoteMsid(true);
+        stream.add(new Track(source, association == null ? null : association.getTrack()));
         source.audio = transport.openAudioPlayback(source);
-        incoming.put(transport, stream);
+        incomingAudio.put(transport, stream);
         return stream;
     }
 
@@ -303,7 +308,7 @@ public final class MediaStreamApi {
     /** One copyable view over the negotiated VP8 source. / 협상 VP8 출처를 보여 주는 복제 가능한 뷰 하나. */
     public static final class Track extends EventTarget {
         /** Track identifier generated for this view. / 이 뷰에 생성한 트랙 식별자. */
-        private final String id = UUID.randomUUID().toString();
+        private final String id;
         /** Shared live video source. / 공유 실시간 비디오 출처. */
         private final Source source;
         /** Streams using this object, without extending their lifetimes. / 이 객체를 쓰며 수명을 연장하지 않는 스트림들. */
@@ -316,7 +321,15 @@ public final class MediaStreamApi {
         /** Creates and registers a live track view. / 실시간 트랙 뷰를 만들고 등록한다.
          * @param source shared source / 공유 출처 */
         Track(Source source) {
+            this(source, null);
+        }
+
+        /** Creates a track with an announced or freshly generated identifier. / 알린 식별자 또는 새 식별자로 트랙을 만든다.
+         * @param source shared source / 공유 출처
+         * @param id announced identifier or null / 알린 식별자 또는 null */
+        Track(Source source, String id) {
             this.source = source;
+            this.id = id == null ? UUID.randomUUID().toString() : id;
             source.tracks.put(this, Boolean.TRUE);
         }
 
@@ -437,7 +450,7 @@ public final class MediaStreamApi {
     /** MediaStream's independent set of track views and display observers. / MediaStream의 독립 트랙 뷰 집합과 표시 관찰자. */
     public static final class Stream extends EventTarget {
         /** Random stable identifier of this stream. / 이 스트림의 임의 고정 식별자. */
-        private final String id = UUID.randomUUID().toString();
+        private final String id;
         /** Ordered unique track objects. / 순서가 있는 고유 트랙 객체 집합. */
         private final Set<Track> tracks = new LinkedHashSet<Track>();
         /** Display observers registered on the owning document thread. / 소유 문서 스레드에서 등록한 표시 관찰자. */
@@ -451,8 +464,17 @@ public final class MediaStreamApi {
          * @param bridge DOM bridge / DOM 연결
          * @param realm document realm / 문서 렐름 */
         Stream(DomBridge bridge, JsRealm realm) {
+            this(bridge, realm, null);
+        }
+
+        /** Creates a stream with a negotiated or freshly generated identifier. / 협상 식별자 또는 새 식별자로 스트림을 만든다.
+         * @param bridge DOM bridge / DOM 연결
+         * @param realm document realm / 문서 렐름
+         * @param id announced stream identifier or null / 알린 스트림 식별자 또는 null */
+        Stream(DomBridge bridge, JsRealm realm, String id) {
             this.bridge = bridge;
             this.realm = realm;
+            this.id = id == null ? UUID.randomUUID().toString() : id;
         }
 
         /** Returns this stream's stable identity. / 이 스트림의 고정 식별자를 반환한다.
@@ -580,7 +602,7 @@ public final class MediaStreamApi {
 
         /** Removes one track from this stream. / 이 스트림에서 트랙 하나를 제거한다.
          * @param track existing track / 기존 트랙 */
-        private void remove(Track track) {
+        void remove(Track track) {
             if (tracks.remove(track)) {
                 track.streams.remove(this);
                 changed();

@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.awt.image.BufferedImage;
 import java.net.InetAddress;
 import java.security.SecureRandom;
 import java.util.concurrent.CountDownLatch;
@@ -10,6 +11,7 @@ import javax.sound.sampled.AudioFormat;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
 import org.duckdns.hjow.swingwebpanel.media.playback.FakeOutputs;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoEncoder;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcAudioBlock;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession;
@@ -115,6 +117,101 @@ public final class RtcAudioSenderApiTest {
             f.scripts.dispose();
         }
         Check.isTrue(microphone.closed.await(5, TimeUnit.SECONDS), "page disposal releases the capture device");
+    }
+
+    /** Plays tracks from a single negotiated audio/video stream in a video element. / 협상한 단일 오디오·비디오 스트림의 트랙을 비디오 요소에서 재생한다.
+     * @throws Exception if negotiation, playback or teardown fails / 협상·재생 또는 정리가 실패하면 발생 */
+    public void testBundledVideoElementPlaysSoundAndPicture() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("Optional DTLS module is required for protected media");
+        }
+        Class<? extends LiveVideoEncoder> video;
+        try {
+            video = Class.forName("org.duckdns.hjow.swingwebpanel.video.WebmVideoProvider").asSubclass(LiveVideoEncoder.class);
+        } catch (ClassNotFoundException unavailable) {
+            Check.skip("Optional video module is required for VP8 capture");
+            return;
+        }
+        WebFixture f = new WebFixture("https://example.test/", "<video id=out></video>");
+        final Microphone microphone = new Microphone();
+        final Camera camera = new Camera();
+        FakeOutputs outputs = new FakeOutputs();
+        f.env.audioOutputFactory = outputs;
+        f.env.videoProvider = video.newInstance();
+        f.env.allowCamera = true;
+        f.env.captureProvider = new MediaCaptureProvider() {
+            /** Supplies the synthetic microphone. / 합성 마이크를 제공한다.
+             * @return timed PCM source / 시간 기반 PCM 출처 */
+            public Audio openAudio() {
+                return microphone;
+            }
+
+            /** Supplies the synthetic camera. / 합성 카메라를 제공한다.
+             * @return timed video source / 시간 기반 영상 출처 */
+            public Video openVideo() {
+                return camera;
+            }
+        };
+        try {
+            f.js("var a=new RTCPeerConnection(),b=new RTCPeerConnection(),out=document.getElementById('out'),"
+                    + "sent,events=[],played=false,errors=[];"
+                    + "b.ontrack=e=>{events.push(e);if(events.length===1){out.srcObject=e.streams[0];"
+                    + "out.play().then(()=>played=true).catch(err=>errors.push(err.name));}};"
+                    + "a.onnegotiationneeded=()=>a.setLocalDescription().then(()=>b.setRemoteDescription(a.localDescription))"
+                    + ".then(()=>b.setLocalDescription()).then(()=>a.setRemoteDescription(b.localDescription)).catch(e=>errors.push(e.name));"
+                    + "navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(s=>{sent=s;"
+                    + "for(var track of s.getTracks())a.addTrack(track,s)}).catch(e=>errors.push(e.name));");
+            await(f, "(played && out.videoWidth===24 && events.length===2) || errors.length>0");
+            Check.equal("", f.js("errors.join(',')"), "bundled negotiation and audio/video playback succeeded");
+            Check.equal("2,2,true,true,true", f.js("[a.getSenders().length,b.getReceivers().length,"
+                    + "events[0].streams[0]===events[1].streams[0],out.srcObject.id===sent.id,"
+                    + "out.srcObject.getAudioTracks()[0].id===sent.getAudioTracks()[0].id].join(',')"), "two tracks share the negotiated stream and IDs");
+            FakeOutputs.Out output = outputs.await(0);
+            output.awaitWritten(320);
+            byte[] pcm = output.written();
+            Check.equal(988, (pcm[0] & 255) | (pcm[1] << 8), "a video element receives the associated protected G.711 PCM");
+            f.js("out.srcObject.getVideoTracks()[0].stop()");
+            await(f, "out.videoWidth===0 && out.srcObject.active && !out.ended");
+            f.js("b.close();a.close();sent.getTracks().forEach(t=>t.stop())");
+            await(f, "out.ended && events.every(e=>e.track.readyState==='ended')");
+        } finally {
+            f.scripts.dispose();
+        }
+        Check.isTrue(camera.closed.await(5, TimeUnit.SECONDS) && microphone.closed.await(5, TimeUnit.SECONDS), "both devices were closed");
+    }
+
+    /** A paced synthetic camera used by the bundled stream test. / 번들 스트림 시험의 시간 기반 합성 카메라. */
+    private static final class Camera implements MediaCaptureProvider.Video {
+        /** Unique source picture reused immutably. / 불변으로 재사용하는 고유 출처 화면. */
+        private final BufferedImage picture = new BufferedImage(24, 20, BufferedImage.TYPE_INT_RGB);
+        /** Capture reader end signal. / 캡처 읽기 종료 신호. */
+        private final CountDownLatch closed = new CountDownLatch(1);
+
+        /** Prepares the synthetic camera. / 합성 카메라를 준비한다. */
+        Camera() {
+        }
+
+        /** Returns the input label shown to script. / 스크립트에 표시할 입력 이름을 반환한다.
+         * @return test camera label / 시험 카메라 이름 */
+        public String getLabel() {
+            return "Synthetic camera";
+        }
+
+        /** Provides the next picture on a bounded cadence. / 정해진 간격에 맞춰 다음 화면을 제공한다.
+         * @return synthetic picture or null if ended / 합성 화면. 끝났으면 null */
+        public BufferedImage readFrame() {
+            try {
+                return closed.await(35, TimeUnit.MILLISECONDS) ? null : picture;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+
+        /** Releases the reader. / 읽기 작업자를 해제한다. */
+        public void close() {
+            closed.countDown();
+        }
     }
 
     /** Gives one test page a provider backed only by the supplied synthetic microphone. / 지정한 합성 마이크만 제공하는 시험 페이지 공급자를 만든다.

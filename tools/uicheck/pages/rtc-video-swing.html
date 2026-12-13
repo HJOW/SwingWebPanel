@@ -6,6 +6,9 @@
 <script>
 var pc = new RTCPeerConnection();
 var localTrack;
+var bundled = location.search === '?bundle';
+var receiveStream;
+var kinds = {};
 var player = document.getElementById('remote');
 function signal(method, slot, body) {
     return fetch('/rtc-bus/' + slot, {method:method, body:body, cache:'no-store'});
@@ -14,16 +17,26 @@ function wait(ms) {
     return new Promise(function(resolve) { setTimeout(resolve, ms); });
 }
 pc.ontrack = function(event) {
-    if (event.track.kind === 'video' && event.transceiver.currentDirection === 'sendrecv') {
-        player.srcObject = event.streams[0];
+    if (event.transceiver.currentDirection !== 'sendrecv') return;
+    var stream = event.streams[0] || new MediaStream([event.track]);
+    if (bundled && receiveStream && receiveStream !== stream) {
+        signal('POST', 'swing', 'Bundled remote tracks had different stream objects');
+        return;
+    }
+    receiveStream = stream;
+    kinds[event.track.kind] = true;
+    if (event.track.kind === 'video') {
+        player.srcObject = stream;
         player.play().catch(function(error) { signal('POST', 'swing', String(error)); });
     }
 };
 async function exchange() {
-    var stream = await navigator.mediaDevices.getUserMedia({video:true});
+    var stream = await navigator.mediaDevices.getUserMedia({video:true,audio:bundled});
     localTrack = stream.getVideoTracks()[0];
     var sender = pc.addTrack(localTrack, stream);
     if (sender.track !== localTrack || pc.getSenders()[0] !== sender) throw new Error('Wrong local video sender');
+    var microphone = bundled ? stream.getAudioTracks()[0] : null;
+    if (microphone && pc.addTrack(microphone, stream).track !== microphone) throw new Error('Wrong local audio sender');
     var offer = '';
     // Chromium이 VP8 제안을 준비할 때까지 로컬 시그널링을 확인한다.
     for (var i = 0; i < 300 && !offer; i++) {
@@ -39,9 +52,11 @@ async function exchange() {
         var state = await (await signal('GET', 'native')).text();
         if (state === 'received-colors') localTrack.enabled = false;
         if (state === 'received-black') {
+            if (bundled && (!kinds.audio || !kinds.video || pc.getReceivers().length !== 2)) throw new Error('Two receiving tracks were expected');
             pc.close();
             if (localTrack.readyState !== 'live') throw new Error('Peer close stopped the local camera');
             localTrack.stop();
+            if (microphone) microphone.stop();
             if (pc.connectionState !== 'closed' || localTrack.readyState !== 'ended') throw new Error('Swing camera stayed open');
             sessionStorage.setItem('rtc.video', 'closed');
             await signal('POST', 'swing', 'swing-closed');

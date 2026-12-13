@@ -87,6 +87,8 @@ G.711 오디오 왕복은 저장소 루트에서 도구·브라우저·엔진·T
 
 VP8 영상 왕복은 위 오디오 시험 클래스패스에 선택 비디오 모듈을 추가하고 `uicheck.RtcVideoFixture 100`으로 실행합니다. `[serve]` 주소에 `rtc-video-native.html`을 붙여 Chromium에서 열고 `Start video loopback`을 누릅니다. 합성 영상의 양쪽 색상과 트랙 비활성화 후 검정 화면 및 닫힘을 검증하면 `[rtc-video] both VP8 pictures verified and both peers closed`가 출력됩니다.
 
+한 연결의 음성·영상 동시 시험은 `uicheck.RtcVideoFixture 100 bundle`을 실행합니다. `[rtc-video] open`에 표시한 `?bundle` 주소에서 같은 버튼을 누릅니다. 양쪽에서 소리와 색상을 확인했을 때 `[rtc-video] BUNDLE audio and video verified in both directions and closed`가 출력됩니다.
+
 같은 컴퓨터의 릴레이 시험에서는 브라우저 시험 클래스와 uicheck를 컴파일한 뒤 Java 6에서 아래 명령을 실행합니다. `LOCAL_IPV4`에는 Swing이 후보를 바인딩할 로컬 인터페이스의 숫자 주소를 입력합니다.
 
 ```bat

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c3b 공개 오디오·영상 BUNDLE 및 스트림 연결 (2026-12-13) ===
+현재 작업 번호: P55-05-c3b 완료, P55-05-c3c 미완료.
+완료한 내용: 초기 협상 전 종류별 송신기 하나를 등록한다. MSID 트랙·스트림 식별자를 협상해 두 수신 이벤트가 동일한 원격 MediaStream을 공유할 수 있다. 한 비디오 요소에서 영상과 오디오를 재생하고 영상 트랙을 끝내도 남은 오디오를 계속 재생한다.
+변경 파일: RtcMsid, RtcHostTransport, RtcSignalingSession, RtcSignalingTasks, RtcPeerConnectionApi, MediaStreamApi, MediaElements, 공개 회귀, uicheck와 시험 페이지, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 집중 공개 미디어 시험 3건 통과, 실패·건너뜀 0건. Chromium 159.0.0.0의 max-bundle 제안과 Swing 응답에서 같은 스트림의 두 트랙을 확인했다. Swing은 440 Hz 및 파란 화면을 받았고 Chromium은 740 Hz 및 빨강·녹색, 카메라 비활성 검정을 받았다. 양쪽 피어가 닫혔다. build/p55-bundle-public-stream-02.log 및 build/p55-bundle-chromium.log. RFC 8830은 2026-12-13에 tools/webfetch로 조회했다.
+미해결 사항: 필수 코덱·섹션 호환 범위를 문서에 반영하고, 일관된 최신 회귀 검증을 남겨야 한다. 물리 마이크 샘플 검증에는 JRE 6 Java Sound가 제공하는 캡처 끝점이 필요하다.
+다음 작업 번호: P55-05-c3c.
+
 === P55-05-c3a2 공통 경로의 보호 음성·영상 (2026-12-13) ===
 현재 작업 번호: P55-05-c3a2 및 P55-05-c3a 완료, P55-05-c3b 미완료.
 완료한 내용: 공통 ICE·DTLS에 서로 다른 G.711·VP8 페이로드 유형과 송신 SSRC를 연결했다. SRTP와 수신 큐는 출처별로 적용하고 공유한 제어 인증은 송신 SSRC별 SRTCP 재생 창을 유지한다. 같은 인증 출처가 다른 페이로드로 두 섹션에 들어갈 수 없다.

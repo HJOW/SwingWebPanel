@@ -42,18 +42,7 @@ public final class RtcAudioFixture {
              * @return output factory that never opens the system device / 시스템 장치를 열지 않는 출력 팩터리 */
             @Override
             protected AudioOutputFactory createAudioOutputFactory() {
-                return new AudioOutputFactory() {
-                    /** Opens a tone detector for the negotiated PCM format. / 협상 PCM 형식의 톤 검출기를 연다.
-                     * @param rate requested sample rate / 요청 표본율
-                     * @param channels requested channel count / 요청 채널 수
-                     * @return synthetic device / 합성 장치 */
-                    public AudioOutput open(int rate, int channels) {
-                        if (rate != RATE || channels != 1) {
-                            throw new IllegalArgumentException("Expected 8000 Hz mono RTP audio");
-                        }
-                        return new Detector();
-                    }
-                };
+                return outputFactory();
             }
         };
         try {
@@ -89,6 +78,29 @@ public final class RtcAudioFixture {
         }
     }
 
+    /** Reuses the same tone detector in standalone and bundled audio verification. / 독립 및 번들 오디오 검증에 같은 톤 검출기를 재사용한다.
+     * @return output factory with no system device / 시스템 장치를 열지 않는 출력 팩터리 */
+    static AudioOutputFactory outputFactory() {
+        return new AudioOutputFactory() {
+            /** Opens a tone detector for the negotiated PCM format. / 협상 PCM 형식의 톤 검출기를 연다.
+             * @param rate requested sample rate / 요청 표본율
+             * @param channels requested channel count / 요청 채널 수
+             * @return synthetic device / 합성 장치 */
+            public AudioOutput open(int rate, int channels) {
+                if (rate != RATE || channels != 1) {
+                    throw new IllegalArgumentException("Expected 8000 Hz mono RTP audio");
+                }
+                return new Detector();
+            }
+        };
+    }
+
+    /** Reports the result of measuring the synthetic Chromium tone. / Chromium 합성 톤의 측정 결과를 알려 준다.
+     * @return true after detecting the 440 Hz tone / 440 Hz 톤을 검출했으면 true */
+    static boolean heardChromium() {
+        return HEARD.get();
+    }
+
     /** Checks the Swing page's final peer and track state. / Swing 페이지의 최종 피어·트랙 상태를 검사한다.
      * @param values session storage entries / 세션 저장소 항목
      * @return true if the page closed its audio path and track / 페이지가 오디오 경로·트랙을 닫았으면 true */
@@ -102,7 +114,7 @@ public final class RtcAudioFixture {
     }
 
     /** Synthetic paced microphone with no system access. / 시스템 접근 없이 실제 속도를 따르는 합성 마이크. */
-    private static final class Tone implements MediaCaptureProvider.Audio {
+    static final class Tone implements MediaCaptureProvider.Audio {
         /** Whether the input has ended. / 입력이 종료됐는지 여부. */
         private boolean closed;
         /** Next sample counter for the 740 Hz tone. / 740 Hz 톤의 다음 표본 카운터. */

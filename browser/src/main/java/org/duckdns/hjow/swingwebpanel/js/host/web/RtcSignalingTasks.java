@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcDataSdpWriter;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcMsid;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.State;
@@ -139,10 +140,10 @@ final class RtcSignalingTasks {
     private LocalDescriptionReceiver localReceiver;
     /** Whether future local offers request video reception. / 다음 로컬 제안에서 영상 수신을 요청할지 여부. */
     private boolean offerVideo;
-    /** Whether to negotiate sending a local video source. / 로컬 비디오 출처의 송신을 협상할지 여부. */
-    private boolean sendVideo;
-    /** Whether future offers include a local audio sender. / 다음 제안에 로컬 오디오 송신기를 포함할지 여부. */
-    private boolean sendAudio;
+    /** Local video sender identity if attached. / 연결한 경우의 로컬 비디오 송신 식별자. */
+    private RtcMsid videoSender;
+    /** Local audio sender identity if attached. / 연결한 경우의 로컬 오디오 송신 식별자. */
+    private RtcMsid audioSender;
     /** Whether future offers explicitly ask for incoming audio. / 다음 제안에서 오디오 수신을 명시적으로 요청할지 여부. */
     private boolean offerAudio;
     /** Operations waiting for the previous result, in invocation order. / 이전 결과를 기다리는 작업을 호출 순서로 보관하는 큐. */
@@ -283,21 +284,17 @@ final class RtcSignalingTasks {
         }
     }
 
-    /** Includes the direction of an attached local video source. / 연결한 로컬 비디오 출처의 송신 방향을 포함한다. */
-    void setVideoSender() {
-        sendVideo = true;
+    /** Includes the direction and identity of an attached source. / 연결한 출처의 송신 방향과 식별자를 포함한다.
+     * @param audio whether the attached source is audio / 연결 출처가 오디오인지 여부
+     * @param association identifiers of the sending track and its streams / 송신 트랙과 연결 스트림의 식별 정보 */
+    void setSender(boolean audio, RtcMsid association) {
+        if (audio) {
+            audioSender = association;
+        } else {
+            videoSender = association;
+        }
         lastOffer = null;
         lastAnswer = null;
-    }
-
-    /** Adds a sending audio direction to subsequent offers and answers. / 이후 제안과 응답에 오디오 송신 방향을 추가한다.
-     * @param send whether a local audio track is attached / 로컬 오디오 트랙 연결 여부 */
-    void setAudioSender(boolean send) {
-        if (sendAudio != send) {
-            sendAudio = send;
-            lastOffer = null;
-            lastAnswer = null;
-        }
     }
 
     /** Includes an incoming audio direction in subsequent offers. / 이후 제안에 오디오 수신 방향을 포함한다. */
@@ -509,19 +506,24 @@ final class RtcSignalingTasks {
      * @param restartIce whether this offer requested fresh credentials / 제안이 새 인증 정보를 요청하는지 여부
      * @return local SDP text or null while candidate gathering is pending / 로컬 SDP 텍스트. 후보 수집 대기 중에는 null */
     private String generate(Type type, boolean restartIce) {
+        boolean sendAudio = audioSender != null;
+        boolean sendVideo = videoSender != null && canReceiveVideo();
         if (type == Type.OFFER) {
             boolean restart = restartIce || restartRequested || (proposal != null && pendingOfferGeneration == proposal);
             offerGeneration = transport != null && restart ? freshGeneration() : transport;
             if (offerGeneration != null && !offerGeneration.gatherCandidates()) {
                 return null;
             }
-            if (offerGeneration != null && (sendAudio || offerAudio && !sendVideo)) {
+            if (offerGeneration != null && (sendAudio || offerAudio) && (sendVideo || offerVideo) && canReceiveVideo()) {
+                lastOffer = offerGeneration.createMediaOffer(++version, sendAudio, sendVideo);
+            } else if (offerGeneration != null && (sendAudio || offerAudio)) {
                 lastOffer = offerGeneration.createAudioOffer(++version, sendAudio, true);
             } else if ((sendVideo || offerVideo) && canReceiveVideo()) {
                 lastOffer = offerGeneration.createVideoOffer(++version, sendVideo, true, true);
             } else {
                 lastOffer = writerFor(offerGeneration).createOffer(++version);
             }
+            lastOffer = describeTracks(lastOffer);
             return lastOffer;
         }
         Description remoteOffer = session.getPendingRemote();
@@ -536,8 +538,17 @@ final class RtcSignalingTasks {
         // 재시작에서 유지하던 DTLS 역할은 새 답변에서도 가능한 경우 재사용한다.
         boolean passive = answerGeneration != null && answerGeneration != transport && usePassiveDtls();
         SdpDescription remoteSdp = remoteOffer.getSdp();
-        boolean acceptsAudio = answerGeneration != null && RtcHostTransport.offersAudio(remoteSdp);
         boolean receivesVideo = canReceiveVideo();
+        if (answerGeneration != null && receivesVideo) {
+            String bundled = answerGeneration.createMediaAnswer(version + 1, remoteSdp, passive, sendAudio, sendVideo);
+            if (bundled != null) {
+                version++;
+                lastAnswer = describeTracks(bundled);
+                answeredOffer = remoteOffer;
+                return lastAnswer;
+            }
+        }
+        boolean acceptsAudio = answerGeneration != null && RtcHostTransport.offersAudio(remoteSdp);
         boolean acceptsVideo = RtcHostTransport.offersVideo(remoteSdp, sendVideo, receivesVideo);
         if (acceptsAudio && (sendAudio || !acceptsVideo || offerAudio && !sendVideo)) {
             lastAnswer = answerGeneration.createAudioAnswer(++version, remoteSdp, passive, sendAudio, true);
@@ -546,8 +557,17 @@ final class RtcSignalingTasks {
         } else {
             lastAnswer = writerFor(answerGeneration).createAnswer(++version, remoteSdp, passive);
         }
+        lastAnswer = describeTracks(lastAnswer);
         answeredOffer = remoteOffer;
         return lastAnswer;
+    }
+
+    /** Applies media stream identifiers to sending sections of the local description. / 로컬 설명의 송신 섹션에 미디어 스트림 식별자를 적용한다.
+     * @param sdp locally generated description / 로컬에서 생성한 설명
+     * @return description with locally attached track associations / 로컬 연결 트랙 정보를 포함한 설명 */
+    private String describeTracks(String sdp) {
+        String audio = audioSender == null ? sdp : audioSender.apply(sdp, "audio");
+        return videoSender == null ? audio : videoSender.apply(audio, "video");
     }
 
     /** Updates the remote snapshots and passes changes for the active route to ICE. / 원격 스냅샷을 갱신하고 활성 경로의 변경을 ICE에 전달한다.
@@ -628,10 +648,17 @@ final class RtcSignalingTasks {
 
     /** Publishes the incoming track for the active transport. / 활성 전송의 수신 트랙을 게시한다. */
     private void publishMedia() {
-        if (mediaReceiver != null && transport != null) {
-            MediaStreamApi.Stream stream = transport.canReceiveAudio() ? page.receiveRtcAudio(transport) : page.receiveRtcVideo(transport);
-            if (stream != null) {
-                mediaReceiver.received(stream);
+        if (mediaReceiver == null || transport == null) {
+            return;
+        }
+        MediaStreamApi.Stream audio = page.receiveRtcAudio(transport);
+        if (audio != null) {
+            mediaReceiver.received(audio);
+        }
+        if (session.getState() != State.CLOSED && transport != null) { // 오디오 이벤트에서 피어를 닫을 수 있다.
+            MediaStreamApi.Stream video = page.receiveRtcVideo(transport);
+            if (video != null) {
+                mediaReceiver.received(video);
             }
         }
     }

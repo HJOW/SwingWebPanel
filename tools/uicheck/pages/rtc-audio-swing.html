@@ -14,7 +14,7 @@ function wait(ms) {
 pc.ontrack = function(event) {
     if (event.track.kind === 'audio') {
         var player = document.getElementById('player');
-        player.srcObject = event.streams[0];
+        player.srcObject = event.streams[0] || new MediaStream([event.track]);
         player.play().catch(function(error) { signal('POST', 'swing', String(error)); });
     }
 };

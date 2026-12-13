@@ -1822,11 +1822,11 @@ final class MediaElements implements MediaControlSource.VideoText {
         boolean first = m.readyState == HAVE_NOTHING;
         boolean waiting = m.readyState < HAVE_FUTURE_DATA;
         RtcLiveVideo.Picture picture = m.video ? live.stream.getVideoPicture() : null;
+        if (picture == null && !m.paused && live.image != null) { // 오디오가 계속 재생돼도 끝난 영상 트랙의 화면을 지운다.
+            live.image = null;
+            host().mediaControlsChanged(element);
+        }
         if (picture == null && (live.audio == null || !live.audio.isReady())) {
-            if (!m.paused && live.image != null) {
-                live.image = null;
-                host().mediaControlsChanged(element);
-            }
             return;
         }
         if (first) {

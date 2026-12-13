@@ -301,10 +301,12 @@ public final class RtcSignalingSession {
             RtcVp8Sdp video = RtcVp8Sdp.read(parsed, -1, offer);
             if (video != null) {
                 RtcBundleSdp.transport(parsed, video.index, offer);
+                RtcMsid.read(parsed, video.index);
             }
             RtcAudioSdp audio = RtcAudioSdp.read(parsed, offer);
             if (audio != null) {
                 RtcBundleSdp.transport(parsed, audio.index, offer);
+                RtcMsid.read(parsed, audio.index);
             }
         }
         return new Description(type, parsed);
