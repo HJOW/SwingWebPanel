@@ -374,6 +374,94 @@ public final class PdfBrowserIntegrationTest {
         }
     }
 
+    /** Tests the PDF toolbar download in both sandbox configurations.
+     * 두 샌드박스 설정에서 PDF 도구 모음 다운로드를 시험한다.
+     * @throws Exception on loading or transfer failure / 읽기 또는 전송 실패 시 */
+    public void testSandboxedPdfFrameToolbarDownload() throws Exception {
+        checkFrameToolbarDownload(false);
+        checkFrameToolbarDownload(true);
+    }
+
+    /** Checks one sandbox policy against the exact displayed response. / 표시한 정확한 응답으로 샌드박스 정책 하나를 확인한다.
+     * @param allowed true if the sandbox allows downloads / 샌드박스가 다운로드를 허용하면 true
+     * @throws Exception on loading or transfer failure / 읽기 또는 전송 실패 시 */
+    private static void checkFrameToolbarDownload(boolean allowed) throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        final File saved = File.createTempFile("swingwebpanel-frame-pdf-", ".pdf");
+        Check.isTrue(saved.delete(), "download target is initially absent");
+        final CountDownLatch requested = new CountDownLatch(1);
+        SwingDownloadHandler downloads = new SwingDownloadHandler(panel, new ResourceFetcher(null, FetchLimits.DEFAULT, null),
+                new CookieStore(), null) {
+            /** Enables the transfer in headless tests. / 헤드리스 시험에서 전송을 활성화한다.
+             * @return false for a substituted popup / 대체 팝업을 사용하도록 false */
+            protected boolean isHeadless() {
+                return false;
+            }
+
+            /** Captures the popup and chooses an isolated destination. / 팝업을 기록하고 독립된 대상을 고른다.
+             * @param request selected download / 선택한 다운로드
+             * @param control transfer controller / 전송 컨트롤러
+             * @return null for an offscreen transfer / 화면 밖 전송이므로 null */
+            protected DownloadHandle createDownloadPopup(DownloadRequest request, DownloadControl control) {
+                control.changeTarget(saved);
+                requested.countDown();
+                return null;
+            }
+        };
+        try {
+            byte[] original = twoPages();
+            String html = "<!doctype html><style>html,body{margin:0}iframe{border:0;width:600px;height:400px}</style>"
+                    + "<iframe sandbox='" + (allowed ? "allow-downloads" : "") + "' src='/child.pdf'></iframe>";
+            server.routeFixed("/page", TestHttpServer.Response.html(html));
+            server.routeFixed("/child.pdf", new TestHttpServer.Response(200).bytes("application/pdf", original));
+            server.start();
+            BrowserSession session = (BrowserSession) internal(panel, "session");
+            session.setDownloadHandler(downloads);
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            server.routeFixed("/child.pdf", new TestHttpServer.Response(200).bytes("application/pdf", new byte[] { 1, 2, 3 }));
+            click(panel, frameAction(panel, "save"));
+            final CountDownLatch processed = new CountDownLatch(1);
+            Check.isTrue(session.submitDocumentTask(new Runnable() {
+                /** Signals after the document queue handled the click. / 문서 큐가 클릭을 처리한 뒤 알린다. */
+                public void run() {
+                    processed.countDown();
+                }
+            }), "document queue accepts a barrier");
+            Check.isTrue(processed.await(5, TimeUnit.SECONDS), "frame click is processed");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Drains the earlier download handoff on the EDT. / 앞서 예약된 EDT 다운로드 인계를 처리한다. */
+                public void run() {
+                }
+            });
+            if (allowed) {
+                Check.isTrue(requested.await(5, TimeUnit.SECONDS), "allowed frame starts download");
+                Check.isTrue(downloads.awaitIdle(5000), "frame download finishes");
+                byte[] actual = new byte[original.length];
+                java.io.DataInputStream input = new java.io.DataInputStream(new FileInputStream(saved));
+                try {
+                    input.readFully(actual);
+                    Check.equal(Integer.valueOf(-1), Integer.valueOf(input.read()), "no bytes follow the original response");
+                } finally {
+                    input.close();
+                }
+                Check.isTrue(Arrays.equals(original, actual), "frame download saves the displayed response");
+            } else {
+                Check.equal(Long.valueOf(1), Long.valueOf(requested.getCount()), "sandbox blocks the download popup");
+                Check.isTrue(!saved.exists(), "blocked download creates no output");
+            }
+            Check.equal(server.url("/page"), panel.getPage(), "download keeps the parent URL");
+            Check.equal(html, panel.getContent(), "download keeps the parent source");
+            Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "download keeps parent history");
+        } finally {
+            downloads.dispose();
+            panel.dispose();
+            server.stop();
+            saved.delete();
+        }
+    }
+
     /** Builds a valid PDF containing an unreferenced large stream. / 참조되지 않는 큰 스트림을 담은 유효한 PDF를 만든다.
      * @return PDF larger than the in-memory response limit / 메모리 응답 한도를 넘는 PDF
      * @throws IOException on fixture construction failure / 시험 자료 생성 실패 시 */
@@ -489,6 +577,26 @@ public final class PdfBrowserIntegrationTest {
      * @return control bounds in its frame / 해당 프레임의 컨트롤 영역
      * @throws Exception on missing layout or reflection failure / 배치가 없거나 리플렉션이 실패할 때 */
     private static Rectangle frameControl(SwingWebPanel panel, String id, int depth) throws Exception {
+        return frameElement(panel, id, depth, false);
+    }
+
+    /** Finds a PDF toolbar action in the first frame. / 첫 프레임에서 PDF 도구 모음 동작을 찾는다.
+     * @param panel containing browser / 포함 브라우저
+     * @param action action identifier / 동작 식별자
+     * @return control bounds in its frame / 해당 프레임의 컨트롤 영역
+     * @throws Exception on missing layout or reflection failure / 배치가 없거나 리플렉션이 실패할 때 */
+    private static Rectangle frameAction(SwingWebPanel panel, String action) throws Exception {
+        return frameElement(panel, action, 1, true);
+    }
+
+    /** Finds an element in a rendered frame. / 렌더링된 프레임의 요소를 찾는다.
+     * @param panel containing browser / 포함 브라우저
+     * @param name element ID or action / 요소 ID 또는 동작
+     * @param depth frame nesting depth / 프레임 중첩 깊이
+     * @param action true to query an action / 동작으로 조회하려면 true
+     * @return bounds in the frame / 프레임 안의 영역
+     * @throws Exception on missing layout or reflection failure / 배치가 없거나 리플렉션이 실패할 때 */
+    private static Rectangle frameElement(SwingWebPanel panel, String name, int depth, boolean action) throws Exception {
         Object frame = frameAt(panel, depth);
         Field pageField = frame.getClass().getDeclaredField("page");
         pageField.setAccessible(true);
@@ -496,9 +604,10 @@ public final class PdfBrowserIntegrationTest {
         Field renderedField = frame.getClass().getDeclaredField("lastRendered");
         renderedField.setAccessible(true);
         RenderedPage rendered = (RenderedPage) renderedField.get(frame);
-        Element element = page.getDocument().getElementById(id);
+        Element element = action ? page.getDocument().querySelector("[data-swp-pdf-action='" + name + "']")
+                : page.getDocument().getElementById(name);
         List<LayoutBox> boxes = rendered.getLayout().getBoxes(element);
-        Check.isTrue(!boxes.isEmpty(), "frame control is laid out: " + id);
+        Check.isTrue(!boxes.isEmpty(), "frame control is laid out: " + name);
         LayoutBox box = boxes.get(0);
         return new Rectangle((int) box.getContentX(), (int) box.getContentY(), (int) box.getContentWidth(), (int) box.getContentHeight());
     }

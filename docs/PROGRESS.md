@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-03-c2b2b2a 프레임 PDF 도구 모음 다운로드 정책 (2026-12-13) ===
+현재 작업 번호: P62-03-c2b2b2a 완료.
+완료한 내용: sandbox의 `allow-downloads` 유무에 따라 PDF 도구 모음의 다운로드 허용·차단을 실제 Swing 클릭으로 확인했다. 허용 시 URL 응답이 바뀐 뒤에도 표시한 PDF 원본이 저장되며 부모 URL·원문·이력이 유지된다.
+변경 파일: PdfBrowserIntegrationTest, AGENTS.md, docs/PROGRESS.md.
+검증 결과: JDK 6u45 javac 및 JRE 6u45 TestRunner의 PdfBrowserIntegrationTest 14건 통과, 실패 0건. sourcecheck 변경 파일 2개 위반 0건. 문서 큐와 EDT 배리어로 차단 사례의 클릭 처리를 확인했다.
+미해결 사항: iframe의 첨부 PDF 응답을 샌드박스 허용·거부 조건으로 확인하고 필요하면 수정해야 한다.
+다음 작업 번호: P62-03-c2b2b2b.
+
 === P62-03-c2b2b1 프레임 PDF 원본 해제 (2026-12-13) ===
 현재 작업 번호: P62-03-c2b2b1 완료.
 완료한 내용: 1 MiB 넘는 유효 PDF를 iframe에서 표시하고 다른 PDF로 교체했다. 새 PDF의 화소와 이전 원본의 해제, 임시 스풀 삭제 및 PDF 핸들 종료, 부모 URL·원문·이력 보존을 확인했다.
