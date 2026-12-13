@@ -53,6 +53,8 @@ Type3는 CharProcs를 글꼴의 Resources 또는 쪽 리소스로 실행한다. 
 
 사전 정의 CMap은 JAR의 cmap/adobe 경로에서 초회 요청 시 읽는다. Identity-H/V는 2바이트를 같은 CID로 연결하고 세로 모드만 달리한다. 2026-12-13 Java 25 webfetch로 조회한 위 Adobe 커밋의 CMap 167개, LICENSE.md와 VERSIONS.txt의 크기·Git blob을 원본과 대조했다. JRE 6u45에서 JAR 안의 167개를 모두 해석했고 간체·번체·일본어·한국어의 레거시 및 Unicode 코드와 일본어 세로 글리프 덮어쓰기를 검사했다. 이름당 최대 4 MiB를 읽고 디코딩 캐시에는 최근 사용한 12개를 둔다. [ISO 32000-1 §9.7.5.2, 표 118–119](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=299)
 
+Type0의 Type2 하위 글꼴에는 CMap, CIDToGIDMap과 FontFile2를 적용한다. 글리프가 없는 CID는 CMap의 notdef를 확인하고 필요하면 CID 0을 쓴다. DW/W·DW2/W2의 양쪽 구문을 읽고 가로·세로 원점과 해당 축의 TJ 및 간격을 적용한다. Tw는 유효한 1바이트 0x20에서만 적용한다. 내장 Lucida의 가로·세로 각 768×600 화소를 432 DPI에서 Poppler와 대조했다. 검정 임계 128에서 가로 460,293화소, 세로 459,938화소의 분류가 일치했고 각 글리프 경계의 최대 차이는 1화소였다. 내장 외곽선이 없을 때의 언어별 대체는 P61-06-c에서 다룬다. [ISO 32000-1 §9.4.4·§9.7.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=294)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.

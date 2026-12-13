@@ -1,0 +1,150 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.awt.Font;
+import java.awt.Shape;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Resolves a Type 0 font's descendant, glyph IDs and writing metrics. / Type 0 글꼴의 하위 글꼴·글리프 ID·쓰기 메트릭을 해석한다. */
+final class PdfCidFont {
+    /** A CID-to-GID stream can store one unsigned word per CID. / CID→GID 스트림은 CID마다 부호 없는 워드 하나를 저장할 수 있다. */
+    private static final int MAX_MAP_BYTES = 2 * 65536;
+    /** Maximum retained decoded paths for this font instance. / 이 글꼴 인스턴스에서 보관하는 디코딩 경로 최대 개수. */
+    private static final int MAX_GLYPHS = 256;
+    /** Encoding that supplies raw character codes and CIDs. / 원시 문자 코드와 CID를 제공하는 인코딩. */
+    final PdfCMap encoding;
+    /** PDF widths and vertical origin definitions for the descendant. / 하위 글꼴의 PDF 폭 및 세로 원점 정의. */
+    private final PdfCidMetrics metrics;
+    /** Embedded TrueType descendant when present. / 제공한 경우 내장 TrueType 하위 글꼴. */
+    private final PdfTrueTypeFont trueType;
+    /** Big-endian GID vector, or null for identity mapping. / 빅 엔디언 GID 벡터, 항등 매핑이면 null. */
+    private final byte[] map;
+    /** Font rendering allowance shared by the page. / 쪽에서 공유하는 글꼴 렌더링 한도. */
+    private final PdfContent content;
+    /** Replacement glyph when the descendant has no embedded outline data. / 하위 글꼴에 내장 외곽선 자료가 없을 때의 대체 글리프. */
+    private final Shape substitute;
+    /** Outlines cached by glyph ID in access order. / 글리프 ID별로 접근 순서로 저장한 외곽선. */
+    private final Map<Integer, Shape> outlines = new LinkedHashMap<Integer, Shape>(16, .75f, true);
+
+    /** Reads a Type 0 dictionary and its sole Type 2 descendant. / Type 0 사전과 유일한 Type 2 하위 글꼴을 읽는다.
+     * @param file source document / 원본 문서
+     * @param outer Type 0 dictionary / Type 0 사전
+     * @param content shared page font budget / 공유 쪽 글꼴 한도
+     * @param offset text operator source position / 텍스트 연산자 원본 위치
+     * @throws IOException when font data is malformed or its descendant is unsupported / 글꼴 자료가 잘못되었거나 하위 유형이 미지원일 때
+     */
+    PdfCidFont(PdfFile file, Map<String, PdfObject> outer, PdfContent content, long offset) throws IOException {
+        this.content = content;
+        encoding = PdfCMap.read(file, outer.get("Encoding"), content, offset);
+        PdfObject children = file.resolve(outer.get("DescendantFonts"));
+        if (children == null || children.type != PdfObject.Type.ARRAY) {
+            throw PdfLexer.error("Expected PDF DescendantFonts array", offset);
+        }
+        List<PdfObject> fonts = children.items();
+        if (fonts.size() != 1) {
+            throw PdfLexer.error("PDF Type 0 requires exactly one descendant font", offset);
+        }
+        Map<String, PdfObject> descendant = PdfCatalog.dictionary(file.resolve(fonts.get(0)), "CIDFont descendant");
+        PdfObject subtype = file.resolve(descendant.get("Subtype"));
+        if (subtype == null || subtype.type != PdfObject.Type.NAME) {
+            throw PdfLexer.error("Missing PDF CIDFont subtype", offset);
+        }
+        if (!"CIDFontType2".equals(subtype.name())) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF descendant /" + subtype.name());
+        }
+        PdfCatalog.dictionary(file.resolve(descendant.get("CIDSystemInfo")), "CIDSystemInfo");
+        Map<String, PdfObject> descriptor = PdfCatalog.dictionary(file.resolve(descendant.get("FontDescriptor")), "CIDFont descriptor");
+        PdfObject program = descriptor.get("FontFile2");
+        if (PdfCatalog.missing(program)) {
+            if (!PdfCatalog.missing(descriptor.get("FontFile3"))) {
+                throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF CIDFont OpenType FontFile3");
+            }
+            trueType = null;
+            PdfObject base = file.resolve(descendant.get("BaseFont"));
+            PdfObject flags = file.resolve(descriptor.get("Flags"));
+            String name = base != null && base.type == PdfObject.Type.NAME ? base.name() : Font.SANS_SERIF;
+            int style = flags != null && flags.type == PdfObject.Type.INTEGER ? (int) flags.integerValue() : 0;
+            substitute = PdfFont.logicalGlyph(PdfFont.fallback(name, style), "\uFFFD").outline;
+        } else {
+            trueType = PdfTrueTypeFont.read(file, program, content, offset);
+            substitute = null;
+        }
+        metrics = new PdfCidMetrics(file, descendant, content, offset);
+        map = readMap(file, descendant.get("CIDToGIDMap"), content, offset);
+    }
+
+    /** Reads the optional CID-to-GID mapping, retaining identity as an empty strategy. / 선택 CID→GID 매핑을 읽고 항등 매핑은 별도 자료 없이 보관한다.
+     * @param file source PDF / 원본 PDF
+     * @param reference mapping stream or identity name / 매핑 스트림 또는 항등 이름
+     * @param content shared page font budget / 공유 쪽 글꼴 한도
+     * @param offset text operator source position / 텍스트 연산자 원본 위치
+     * @return two-byte GIDs or null for identity / 두 바이트 GID, 항등 매핑이면 null
+     * @throws IOException on invalid or truncated mapping data / 매핑 자료가 잘못되거나 잘렸을 때
+     */
+    private static byte[] readMap(PdfFile file, PdfObject reference, PdfContent content, long offset) throws IOException {
+        if (PdfCatalog.missing(reference)) {
+            return null;
+        }
+        PdfObject value = file.resolve(reference);
+        if (value != null && value.type == PdfObject.Type.NAME && "Identity".equals(value.name())) {
+            return null;
+        }
+        PdfFile.Indirect stream = reference.type == PdfObject.Type.REFERENCE ? file.object(reference.reference()) : null;
+        if (stream == null || stream.streamOffset < 0) {
+            throw PdfLexer.error("Expected PDF CIDToGIDMap stream or Identity", offset);
+        }
+        byte[] bytes = file.decodedStream(stream, MAX_MAP_BYTES);
+        if ((bytes.length & 1) != 0) {
+            throw PdfLexer.error("Truncated PDF CIDToGIDMap word", stream.streamOffset);
+        }
+        content.chargeFontBytes(bytes.length, stream.streamOffset);
+        return bytes;
+    }
+
+    /** Maps an input code to a glyph, using the CMap's substitution when a CID is absent. / CID가 없으면 CMap의 대체를 적용해 입력 코드를 글리프에 연결한다.
+     * @param code extracted raw code and byte length / 읽은 원시 코드와 바이트 길이
+     * @return glyph outline and writing metrics / 글리프 외곽선과 쓰기 메트릭
+     * @throws IOException on malformed outline data / 외곽선 자료가 잘못되었을 때
+     */
+    PdfFont.Glyph glyph(PdfCMap.Code code) throws IOException {
+        int cid = encoding.cid(code);
+        if (trueType == null) {
+            return metrics.glyph(substitute, cid < 0 ? encoding.notdef(code) : cid, encoding.vertical);
+        }
+        int id = glyphId(cid);
+        // 실제 글리프가 없는 CID는 CMap의 notdef CID를 거쳐 기본 0으로 내려간다.
+        if (id < 0) {
+            cid = encoding.notdef(code);
+            id = glyphId(cid);
+            if (id < 0) {
+                cid = 0;
+                id = 0;
+            }
+        }
+        Integer key = Integer.valueOf(id);
+        Shape outline = outlines.get(key);
+        if (outline == null) {
+            outline = PdfTrueTypeOutline.glyph(trueType, id, content).outline;
+            if (outlines.size() == MAX_GLYPHS) {
+                outlines.remove(outlines.keySet().iterator().next());
+            }
+            outlines.put(key, outline);
+        }
+        return metrics.glyph(outline, cid, encoding.vertical);
+    }
+
+    /** Looks up a GID in the embedded descendant. / 내장 하위 글꼴에서 GID를 찾는다.
+     * @param cid requested CID, or negative when unmapped / 요청 CID, 매핑되지 않았으면 음수
+     * @return embedded glyph ID or -1 if no matching glyph exists / 내장 글리프 ID, 대응 글리프가 없으면 -1
+     */
+    private int glyphId(int cid) {
+        if (cid < 0) {
+            return -1;
+        }
+        int position = cid * 2;
+        int id = map == null ? cid : position >= map.length ? 0 : (map[position] & 255) << 8 | map[position + 1] & 255;
+        return trueType.hasGlyph(id) && (cid == 0 || id != 0) ? id : -1;
+    }
+}

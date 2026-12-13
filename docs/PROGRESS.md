@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-b3 PDF CIDFontType2 가로·세로 표시 (2026-12-13) ===
+현재 작업 번호: P61-06-b3 완료.
+완료한 내용: Type0의 CMap 문자 코드에서 CID와 내장 Type2 GID를 고른다. CIDToGIDMap·notdef와 DW/W·DW2/W2, 가로/세로 원점·전진값·TJ를 연결했다.
+변경 파일: PdfCidFont, PdfCidMetrics, PdfFont, PdfText, PdfTrueTypeFont, PdfCidFontTest, PdfTrueTypeOutlineTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 367건 통과, sourcecheck 410개 파일 위반 0건. 혼합 길이, 두 종류 메트릭 배열, 잘린 GID 워드와 범위 오류를 확인했다. 내장 Lucida 가로·세로 쪽의 432 DPI 비교에서 글리프별 경계가 Poppler 26.11.0과 최대 1화소 차이였다.
+미해결 사항: 내장 글꼴이 없으면 현재 대체 문자 모양을 쓴다. CFF/OpenType과 유니코드 기반 대체는 P61-06-b4~b6 및 P61-06-c에서 이어간다.
+다음 작업 번호: P61-06-b4.
+
 === P61-06-b2 PDF 사전 정의 CJK CMap (2026-12-13) ===
 현재 작업 번호: P61-06-b2 완료.
 완료한 내용: Adobe CNS1·GB1·Japan1·Korea1 CMap 원본 167개와 BSD 고지·판본을 포함했다. JAR에서 이름으로 읽고 UseCMap 기반 자료와 Identity-H/V를 연결한다.
@@ -7307,6 +7315,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-b3
+
+Type0/CIDFontType2에서 CID 선택, GID 스트림, 가로·세로 폭과 원점을 텍스트에 연결했다. JRE 6u45 PDF 회귀 367건과 가로·세로 참조 비교를 통과했다. 다음은 P61-06-b4 CFF 자료 해석이다.
 
 ### 2026-12-13 P61-06-b2
 

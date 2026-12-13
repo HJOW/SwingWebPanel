@@ -8,7 +8,7 @@ import java.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.util.Map;
 
-/** Resolves a PDF font's simple character codes, declared advances and outline source. / PDF 글꼴의 단순 문자 코드·선언 전진 폭·외곽선 원본을 해석한다. */
+/** Resolves PDF font character codes, declared advances and outline sources. / PDF 글꼴의 문자 코드·선언 전진 폭·외곽선 원본을 해석한다. */
 final class PdfFont {
     /** Render context that leaves advances in unscaled design units. / 배율 없는 설계 단위로 전진 폭을 유지하는 렌더 문맥. */
     private static final FontRenderContext DESIGN = new FontRenderContext(new AffineTransform(), true, true);
@@ -37,6 +37,8 @@ final class PdfFont {
     private final boolean symbolicTrueType;
     /** Content-stream glyphs for a Type 3 font or null for an outline font. / Type 3 글꼴의 콘텐츠 스트림 글리프, 외곽선 글꼴이면 null. */
     private final PdfType3Font type3;
+    /** Composite font supplying CID mapping and writing mode. / CID 매핑과 쓰기 모드를 제공하는 복합 글꼴. */
+    private final PdfCidFont composite;
     /** Shared page budget for interpreted glyphs. / 해석 글리프의 공유 쪽 한도. */
     private final PdfContent content;
     /** Font resource selection position for diagnostics. / 진단에 사용할 글꼴 리소스 선택 위치. */
@@ -56,12 +58,13 @@ final class PdfFont {
      * @param trueType embedded TrueType program when present / 제공한 경우 내장 TrueType 프로그램
      * @param symbolicTrueType whether to try the built-in symbol mappings first / 내장 기호 매핑을 먼저 시도할지 여부
      * @param type3 content stream font if selected / 콘텐츠 스트림 글꼴을 선택한 경우의 글꼴
+     * @param composite Type 0 descendant if selected / Type 0을 선택한 경우의 하위 글꼴
      * @param content shared page budget / 공유 쪽 한도
      * @param offset source position for diagnostics / 진단 원본 위치
      */
     private PdfFont(PdfFontEncoding encoding, PdfStandardFonts.Face standard, Font fallback, int first,
             double[] widths, double missingWidth, boolean dingbats, PdfType1Program type1, PdfTrueTypeFont trueType,
-            boolean symbolicTrueType, PdfType3Font type3, PdfContent content, long offset) {
+            boolean symbolicTrueType, PdfType3Font type3, PdfCidFont composite, PdfContent content, long offset) {
         this.encoding = encoding;
         this.standard = standard;
         this.fallback = fallback;
@@ -73,11 +76,12 @@ final class PdfFont {
         this.trueType = trueType;
         this.symbolicTrueType = symbolicTrueType;
         this.type3 = type3;
+        this.composite = composite;
         this.content = content;
         this.offset = offset;
     }
 
-    /** Loads a simple font dictionary from the page or form resource scope. / 쪽 또는 폼 리소스 범위에서 단순 글꼴 사전을 읽는다.
+    /** Loads a font dictionary from the page or form resource scope. / 쪽 또는 폼 리소스 범위에서 글꼴 사전을 읽는다.
      * @param file open document / 열린 문서
      * @param resource direct or indirect font dictionary / 직접 또는 간접 글꼴 사전
      * @param content shared page budget / 공유 쪽 한도
@@ -94,7 +98,11 @@ final class PdfFont {
         String subtype = type.name();
         if ("Type3".equals(subtype)) {
             PdfType3Font type3 = new PdfType3Font(file, entries, offset);
-            return new PdfFont(null, null, null, 0, null, Double.NaN, false, null, null, false, type3, content, offset);
+            return new PdfFont(null, null, null, 0, null, Double.NaN, false, null, null, false, type3, null, content, offset);
+        }
+        if ("Type0".equals(subtype)) {
+            PdfCidFont composite = new PdfCidFont(file, entries, content, offset);
+            return new PdfFont(null, null, null, 0, null, Double.NaN, false, null, null, false, null, composite, content, offset);
         }
         if (!"Type1".equals(subtype) && !"MMType1".equals(subtype) && !"TrueType".equals(subtype)) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF font subtype /" + subtype);
@@ -159,7 +167,7 @@ final class PdfFont {
         PdfFontEncoding encoding = PdfFontEncoding.read(file, trueType != null && symbolic ? null : encodingEntry, inherent, offset);
         Font fallback = standard == null ? fallback(name, flags) : standard.fallback;
         return new PdfFont(encoding, standard, fallback, first, widths, missingWidth, "ZapfDingbats".equals(name),
-                type1, trueType, symbolic || PdfCatalog.missing(declaredEncoding), null, content, offset);
+                type1, trueType, symbolic || PdfCatalog.missing(declaredEncoding), null, null, content, offset);
     }
 
     /** Validates an unsigned simple-font character index. / 부호 없는 단순 글꼴 문자 색인을 검증한다.
@@ -198,7 +206,7 @@ final class PdfFont {
      * @param flags font descriptor flags / 글꼴 설명자 플래그
      * @return logical fallback at 1000 units / 1,000 단위 논리 대체 글꼴
      */
-    private static Font fallback(String name, int flags) {
+    static Font fallback(String name, int flags) {
         String family = (flags & 1) != 0 || name.indexOf("Courier") >= 0 ? Font.MONOSPACED
                 : (flags & 2) != 0 || name.indexOf("Times") >= 0 ? Font.SERIF : Font.SANS_SERIF;
         int style = name.indexOf("Bold") >= 0 || (flags & 0x40000) != 0 ? Font.BOLD : Font.PLAIN;
@@ -206,6 +214,41 @@ final class PdfFont {
             style |= Font.ITALIC;
         }
         return new Font(family, style, 1000);
+    }
+
+    /** Generates a normalized Java logical font glyph for an unavailable embedded outline. / 사용할 수 없는 내장 외곽선에 정규화한 Java 논리 글꼴 글리프를 만든다.
+     * @param fallback selected Java logical face / 선택한 Java 논리 글꼴
+     * @param text available Unicode text for this glyph / 이 글리프에 대응하는 사용 가능한 유니코드 텍스트
+     * @return replacement outline and the logical font's natural advance / 대체 외곽선과 논리 글꼴의 기본 전진 폭
+     */
+    static Glyph logicalGlyph(Font fallback, String text) {
+        GlyphVector vector = fallback.createGlyphVector(DESIGN, text.length() == 0 ? "\uFFFD" : text);
+        return new Glyph(TO_PDF.createTransformedShape(vector.getOutline()), vector.getGlyphPosition(vector.getNumGlyphs()).getX() / 1000);
+    }
+
+    /** Reports whether the font advances vertically. / 글꼴이 세로로 전진하는지 확인한다.
+     * @return true in vertical composite writing mode / 세로 복합 글꼴 쓰기 모드에서 true
+     */
+    boolean vertical() {
+        return composite != null && composite.encoding.vertical;
+    }
+
+    /** Extracts the next code using the font's encoding width. / 글꼴의 인코딩 너비로 다음 코드를 읽는다.
+     * @param codes original string bytes / 원래 문자열 바이트
+     * @param start occupied byte index / 바이트가 있는 색인
+     * @return input code and number of bytes consumed / 입력 코드와 소비한 바이트 수
+     */
+    PdfCMap.Code next(byte[] codes, int start) {
+        return composite == null ? new PdfCMap.Code(codes[start] & 255, 1, true) : composite.encoding.next(codes, start);
+    }
+
+    /** Resolves one decoded simple or composite glyph. / 디코딩한 단순 또는 복합 글리프 하나를 해석한다.
+     * @param code extracted source font code / 읽은 원본 글꼴 코드
+     * @return selected glyph and writing metrics / 선택한 글리프와 쓰기 메트릭
+     * @throws IOException if embedded glyph data is damaged / 내장 글리프 자료가 손상되었을 때
+     */
+    Glyph glyph(PdfCMap.Code code) throws IOException {
+        return composite == null ? glyph((int) code.value) : composite.glyph(code);
     }
 
     /** Retrieves the outline and exact normalized advance for one simple character code. / 단순 문자 코드 하나의 외곽선과 정확한 정규화 전진 폭을 읽는다.
@@ -226,11 +269,9 @@ final class PdfFont {
                 int id = trueType.glyphId(code, name, symbolicTrueType);
                 embedded = PdfTrueTypeOutline.glyph(trueType, id, content);
             }
-            if (embedded == null) {
-                String text = PdfGlyphNames.unicode(name, dingbats);
-                GlyphVector vector = fallback.createGlyphVector(DESIGN, text.length() == 0 ? "\uFFFD" : text);
-                embedded = new Glyph(TO_PDF.createTransformedShape(vector.getOutline()),
-                        widths == null && standard == null ? vector.getGlyphPosition(vector.getNumGlyphs()).getX() / 1000 : 0);
+            boolean logical = embedded == null;
+            if (logical) {
+                embedded = logicalGlyph(fallback, PdfGlyphNames.unicode(name, dingbats));
             }
             double advance;
             // 명시 폭을 먼저 사용하고 표준 AFM과 설명자 및 대체 폭을 차례로 확인한다.
@@ -241,7 +282,7 @@ final class PdfFont {
             } else if (!Double.isNaN(missingWidth)) {
                 advance = missingWidth / 1000;
             } else {
-                advance = embedded.advance;
+                advance = logical && (widths != null || standard != null) ? 0 : embedded.advance;
             }
             glyph = new Glyph(embedded.outline, advance);
             glyphs[code] = glyph;
@@ -255,6 +296,10 @@ final class PdfFont {
         final Shape outline;
         /** Normalized horizontal advance from PDF widths. / PDF 폭의 정규화 가로 전진값. */
         final double advance;
+        /** Horizontal component of a vertical writing origin. / 세로 쓰기 원점의 가로 성분. */
+        final double originX;
+        /** Vertical component of a vertical writing origin. / 세로 쓰기 원점의 세로 성분. */
+        final double originY;
         /** Type 3 font for content-stream glyphs, otherwise null. / 콘텐츠 스트림 글리프의 Type 3 글꼴 또는 null. */
         final PdfType3Font type3;
         /** Optional Type 3 glyph content stream. / 선택 Type 3 글리프 콘텐츠 스트림. */
@@ -267,8 +312,20 @@ final class PdfFont {
          * @param advance normalized advance / 정규화 전진값
          */
         Glyph(Shape outline, double advance) {
+            this(outline, advance, 0, 0);
+        }
+
+        /** Captures an outline and its writing-mode-specific metrics. / 외곽선과 쓰기 모드별 메트릭을 저장한다.
+         * @param outline normalized glyph shape / 정규화 글리프 모양
+         * @param advance normalized writing advance / 정규화 쓰기 전진값
+         * @param originX normalized writing origin x relative to horizontal origin / 가로 원점에 대한 정규화 쓰기 원점 x
+         * @param originY normalized writing origin y relative to horizontal origin / 가로 원점에 대한 정규화 쓰기 원점 y
+         */
+        Glyph(Shape outline, double advance, double originX, double originY) {
             this.outline = outline;
             this.advance = advance;
+            this.originX = originX;
+            this.originY = originY;
             type3 = null;
             procedure = null;
             glyphWidth = 0;
@@ -283,6 +340,8 @@ final class PdfFont {
         Glyph(double advance, PdfType3Font type3, PdfFile.Indirect procedure, double glyphWidth) {
             outline = null;
             this.advance = advance;
+            originX = 0;
+            originY = 0;
             this.type3 = type3;
             this.procedure = procedure;
             this.glyphWidth = glyphWidth;

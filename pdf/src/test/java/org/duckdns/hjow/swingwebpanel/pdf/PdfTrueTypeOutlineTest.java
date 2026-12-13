@@ -105,7 +105,7 @@ public final class PdfTrueTypeOutlineTest {
      * @return encoded simple glyph / 부호화한 단순 글리프
      * @throws IOException on fixture output errors / 시험 자료 출력 오류 시
      */
-    private static byte[] square(int flag) throws IOException {
+    static byte[] square(int flag) throws IOException {
         ByteArrayOutputStream target = new ByteArrayOutputStream();
         DataOutputStream output = new DataOutputStream(target);
         output.writeShort(1);
@@ -129,7 +129,7 @@ public final class PdfTrueTypeOutlineTest {
      * @return encoded compound glyph / 부호화한 복합 글리프
      * @throws IOException on fixture output errors / 시험 자료 출력 오류 시
      */
-    private static byte[] compound(int[] records) throws IOException {
+    static byte[] compound(int[] records) throws IOException {
         ByteArrayOutputStream target = new ByteArrayOutputStream();
         DataOutputStream output = new DataOutputStream(target);
         output.writeShort(-1);

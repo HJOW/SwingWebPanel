@@ -118,10 +118,18 @@ final class PdfTrueTypeFont {
      * @throws PdfException when an invalid glyph ID is supplied / 잘못된 글리프 ID를 제공했을 때
      */
     PdfSfnt.Table glyph(int glyph) throws PdfException {
-        if (glyph < 0 || glyph >= offsets.length - 1) {
+        if (!hasGlyph(glyph)) {
             throw PdfLexer.error("Invalid PDF TrueType glyph index", outlines.offset);
         }
         return outlines.slice(offsets[glyph], offsets[glyph + 1] - offsets[glyph]);
+    }
+
+    /** Tests whether a glyph ID has an entry in this face. / 글리프 ID가 이 글꼴에 항목을 가지는지 확인한다.
+     * @param glyph candidate glyph ID / 후보 글리프 ID
+     * @return whether the font has this glyph, possibly with an empty outline / 글꼴에 이 글리프가 있는지 여부, 외곽선이 비어 있을 수 있음
+     */
+    boolean hasGlyph(int glyph) {
+        return glyph >= 0 && glyph < offsets.length - 1;
     }
 
     /** Gets normalized horizontal advance for an existing glyph. / 존재하는 글리프의 정규화 가로 전진 폭을 얻는다.
