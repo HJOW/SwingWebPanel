@@ -11,7 +11,7 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.SrtpRtp;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
 
 /** Carries one negotiated VP8 stream and its feedback over an authenticated UDP route. / 인증한 UDP 경로에서 협상한 VP8 스트림 하나와 피드백을 전송한다. */
-final class RtcVp8Transport {
+final class RtcVp8Transport implements RtcRtpTransport {
     /** Maximum number of complete encoded frames waiting on the decoder. / 복호기를 기다리는 완성 압축 프레임의 최대 수. */
     private static final int MAX_QUEUED = 4;
     /** Minimum spacing of PLI messages while waiting for a key frame. / 키 프레임을 대기할 때 PLI 메시지 사이의 최소 시간. */
@@ -84,7 +84,7 @@ final class RtcVp8Transport {
      * @param dtls selected DTLS endpoint / 선택한 DTLS 끝점
      * @return true when media can be received and sent / 미디어를 수신하거나 보낼 수 있으면 true
      * @throws IOException if key derivation from the authenticated context fails / 인증 문맥의 키 파생에 실패할 때 */
-    synchronized boolean activate(RtcDtlsTransport dtls) throws IOException {
+    public synchronized boolean activate(RtcDtlsTransport dtls) throws IOException {
         if (closed || outgoingMedia != null) {
             return !closed;
         }
@@ -110,7 +110,7 @@ final class RtcVp8Transport {
      * @param rtp complete RTP packet / 완전한 RTP 패킷
      * @return protected media UDP payload / 보호한 미디어 UDP 페이로드
      * @throws IOException when protection fails or media is unavailable / 보호에 실패하거나 미디어를 사용할 수 없을 때 */
-    synchronized byte[] protect(byte[] rtp) throws IOException {
+    public synchronized byte[] protect(byte[] rtp) throws IOException {
         if (closed || !send || outgoingMedia == null) {
             throw new IOException("No authenticated VP8 media association");
         }
@@ -125,7 +125,7 @@ final class RtcVp8Transport {
      * @param now monotonic time for feedback pacing / 피드백 간격에 사용하는 단조 시각
      * @return protected feedback or null / 보호 피드백 또는 null
      * @throws IOException if sending authenticated loss feedback cannot be prepared / 인증한 손실 피드백을 준비할 수 없을 때 */
-    synchronized byte[] receive(byte[] wire, long now) throws IOException {
+    public synchronized byte[] receive(byte[] wire, long now) throws IOException {
         if (closed || incomingMedia == null || wire.length < 2) {
             return null;
         }
@@ -216,7 +216,7 @@ final class RtcVp8Transport {
     }
 
     /** Clears keys and buffers when the nominated media association ends. / 지명 미디어 연결이 끝날 때 키와 버퍼를 지운다. */
-    synchronized void close() {
+    public synchronized void close() {
         closed = true;
         requested = false;
         frames.clear();

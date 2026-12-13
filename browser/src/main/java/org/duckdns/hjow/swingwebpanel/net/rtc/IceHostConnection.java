@@ -79,8 +79,8 @@ public final class IceHostConnection {
     private volatile Boolean nominatedRole;
     /** Optional security context, assigned before the receive thread starts. / 수신 스레드 시작 전에 지정하는 선택 보안 문맥. */
     private RtcDtlsTransport security;
-    /** Optional video state owned by this nominated route. / 이 지명 경로가 소유한 선택 비디오 상태. */
-    private RtcVp8Transport video;
+    /** Optional RTP stream owned by this nominated route. / 이 지명 경로가 소유한 선택 RTP 스트림. */
+    private RtcRtpTransport media;
 
     /** Binds a socket to the selected local numeric interface and a system-assigned port. / 선택한 로컬 숫자 인터페이스와 시스템 배정 포트에 소켓을 바인딩한다.
      * @param address local unicast IP address / 로컬 유니캐스트 IP 주소
@@ -272,23 +272,23 @@ public final class IceHostConnection {
         this.security = security;
     }
 
-    /** Attaches the negotiated video stream before the selected path starts checking. / 선택 경로가 검사를 시작하기 전에 협상 영상 스트림을 연결한다.
-     * @param video selected VP8 stream / 선택한 VP8 스트림 */
-    synchronized void attachVideo(RtcVp8Transport video) {
-        if (state != State.NEW || security == null || this.video != null) {
-            throw new IllegalStateException("VP8 needs one new secure ICE route");
+    /** Attaches the negotiated media stream before the selected path starts checking. / 선택 경로가 검사를 시작하기 전에 협상 미디어 스트림을 연결한다.
+     * @param media selected RTP stream / 선택한 RTP 스트림 */
+    synchronized void attachMedia(RtcRtpTransport media) {
+        if (state != State.NEW || security == null || this.media != null) {
+            throw new IllegalStateException("RTP media needs one new secure ICE route");
         }
-        this.video = video;
+        this.media = media;
     }
 
-    /** Sends one VP8 packet after the selected route negotiates SRTP. / 선택 경로에서 SRTP를 협상한 뒤 VP8 패킷 하나를 보낸다.
-     * @param plaintext complete VP8 RTP packet / 완전한 VP8 RTP 패킷
+    /** Sends one RTP packet after the selected route negotiates SRTP. / 선택 경로에서 SRTP를 협상한 뒤 RTP 패킷 하나를 보낸다.
+     * @param plaintext complete RTP packet / 완전한 RTP 패킷
      * @throws IOException if selection, authentication or packet protection fails / 경로 선택, 인증 또는 패킷 보호에 실패할 때 */
-    synchronized void sendVideo(byte[] plaintext) throws IOException {
-        if (state != State.CONNECTED || video == null || !video.activate(security)) {
-            throw new IOException("No authenticated VP8 path is selected");
+    synchronized void sendMedia(byte[] plaintext) throws IOException {
+        if (state != State.CONNECTED || media == null || !media.activate(security)) {
+            throw new IOException("No authenticated RTP path is selected");
         }
-        sendProtected(video.protect(plaintext));
+        sendProtected(media.protect(plaintext));
     }
 
     /** Sends a protected packet over the nominated tuple. / 지명한 주소 쌍으로 보호 패킷을 보낸다.
@@ -446,8 +446,8 @@ public final class IceHostConnection {
             } catch (IOException e) {
                 // 종료 알림을 보내지 못해도 로컬 소켓은 반드시 닫는다.
             } finally {
-                if (video != null) {
-                    video.close();
+                if (media != null) {
+                    media.close();
                 }
                 selected = null;
                 remoteUpdate = null;
@@ -782,9 +782,9 @@ public final class IceHostConnection {
                 return true;
             }
             if (first >= 128 && first <= 191) { // 같은 쌍의 SRTP 및 SRTCP를 STUN과 분리한다.
-                if (state == State.CONNECTED && video != null && video.activate(security)) {
+                if (state == State.CONNECTED && media != null && media.activate(security)) {
                     byte[] wire = Arrays.copyOfRange(packet.getData(), packet.getOffset(), packet.getOffset() + packet.getLength());
-                    byte[] feedback = video.receive(wire, System.nanoTime());
+                    byte[] feedback = media.receive(wire, System.nanoTime());
                     if (feedback != null) {
                         sendProtected(feedback);
                     }

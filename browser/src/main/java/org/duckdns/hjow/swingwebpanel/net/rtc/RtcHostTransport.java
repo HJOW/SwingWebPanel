@@ -58,13 +58,15 @@ public final class RtcHostTransport {
     /** Known controlling role when the new generation restarts a previous route. / 새 세대가 이전 경로를 재시작할 때 이미 확보한 제어 역할. */
     private final Boolean retainedRole;
     /** Locally chosen RTP synchronization source. / 로컬에서 고른 RTP 동기 출처. */
-    private final long videoSource;
+    private final long mediaSource;
     /** Random session-specific RTCP canonical name. / 세션별 임의 RTCP 정규 이름. */
-    private final String videoCname;
+    private final String mediaCname;
     /** VP8 stream published after successful negotiation, if any. / 협상 성공 뒤 게시한 선택 VP8 스트림. */
     private volatile RtcVp8Transport video;
+    /** Audio stream published after successful negotiation, if any. / 협상 성공 뒤 게시한 선택 오디오 스트림. */
+    private volatile RtcG711Transport audio;
     /** Selected media description's MID. / 선택 미디어 설명의 MID. */
-    private volatile String videoMid;
+    private volatile String mediaMid;
     /** Single decoder worker feeding the receive track. / 수신 트랙에 공급하는 복호 작업 스레드 하나. */
     private RtcLiveVideo videoPlayback;
     /** Negotiated SCTP transport, present for an authenticated data route. / 인증 데이터 경로에서 협상한 SCTP 전송. */
@@ -149,8 +151,8 @@ public final class RtcHostTransport {
             sessionId = previous == null ? random.nextLong() & Long.MAX_VALUE : previous.sessionId;
             retainedRole = previous == null ? null : previous.ice.getNominatedRole();
             tlsId = IceCredentials.randomText(random, 24);
-            videoSource = previous == null ? random.nextInt() & 0xffffffffL : previous.videoSource;
-            videoCname = previous == null ? IceCredentials.randomText(random, 24) : previous.videoCname;
+            mediaSource = previous == null ? random.nextInt() & 0xffffffffL : previous.mediaSource;
+            mediaCname = previous == null ? IceCredentials.randomText(random, 24) : previous.mediaCname;
             created = new IceHostConnection(address, credentials, relayOnly);
             ice = created;
             localFingerprint = (security == null ? fingerprint : security.fingerprint()).clone();
@@ -315,12 +317,12 @@ public final class RtcHostTransport {
         if (session == null) {
             return null;
         }
-        String selectedMid = videoMid;
+        String selectedMid = mediaMid;
         if (selectedMid == null) {
             RtcDataSdp dataSection = RtcDataSdp.read(session, offer);
             return dataSection == null ? null : dataSection.transport;
         }
-        // 이미 협상한 영상과 같은 식별자를 사용하는 활성 섹션의 인증 정보만 비교한다.
+        // 이미 협상한 RTP 섹션과 같은 식별자를 사용하는 활성 섹션의 인증 정보만 비교한다.
         for (SdpDescription.Media media : session.getMedia()) {
             if (media.getPort() > 0 && media.getAttributes("mid").contains(selectedMid)) {
                 return new RtcSdpTransport(media, session.getSession(), offer);
@@ -336,7 +338,7 @@ public final class RtcHostTransport {
      * @param reducedSize whether to offer reduced-size RTCP / 축소 크기 RTCP를 제안할지 여부
      * @return SDP for a single VP8 section / VP8 섹션 하나의 SDP */
     public String createVideoOffer(long version, boolean send, boolean receive, boolean reducedSize) {
-        return sdp.createVp8Offer(version, Direction.of(send, receive), videoSource, videoCname, reducedSize);
+        return sdp.createVp8Offer(version, Direction.of(send, receive), mediaSource, mediaCname, reducedSize);
     }
 
     /** Answers a compatible VP8 offer on this candidate. / 이 후보에서 호환 VP8 제안에 응답한다.
@@ -347,7 +349,7 @@ public final class RtcHostTransport {
      * @param receive whether the local peer is willing to receive video / 로컬 피어의 비디오 수신 의사
      * @return SDP accepting one supported video section / 지원 영상 섹션 하나를 수락하는 SDP */
     public String createVideoAnswer(long version, SdpDescription offer, boolean passive, boolean send, boolean receive) {
-        return sdp.createVp8Answer(version, offer, passive, Direction.of(send, receive), videoSource, videoCname);
+        return sdp.createVp8Answer(version, offer, passive, Direction.of(send, receive), mediaSource, mediaCname);
     }
 
     /** Reports if a proposed SDP can send a VP8 video stream. / 제안 SDP가 VP8 영상 스트림을 송신할 수 있는지 알려 준다.
@@ -356,6 +358,26 @@ public final class RtcHostTransport {
     public static boolean offersVideo(SdpDescription offer) {
         RtcVp8Sdp video = RtcVp8Sdp.read(offer, -1);
         return video != null && video.direction.send;
+    }
+
+    /** Creates an audio offer using this candidate's identity and port. / 이 후보의 식별자와 포트로 오디오 제안을 만든다.
+     * @param version SDP session version / SDP 세션 판번호
+     * @param send whether the local peer intends to send audio / 로컬 피어의 오디오 송신 의사
+     * @param receive whether the local peer intends to receive audio / 로컬 피어의 오디오 수신 의사
+     * @return SDP with a single audio media section / 오디오 미디어 섹션 하나의 SDP */
+    public String createAudioOffer(long version, boolean send, boolean receive) {
+        return sdp.createAudioOffer(version, Direction.of(send, receive), mediaSource, mediaCname);
+    }
+
+    /** Answers a compatible offer with the local audio directions. / 로컬 오디오 방향으로 호환 제안에 응답한다.
+     * @param version SDP session version / SDP 세션 판번호
+     * @param offer parsed remote offer / 해석한 원격 제안
+     * @param passive whether to select the DTLS server role / DTLS 서버 역할 선택 여부
+     * @param send whether candidate audio may be sent / 후보 오디오 송신 가능 여부
+     * @param receive whether candidate audio may be received / 후보 오디오 수신 가능 여부
+     * @return SDP preserving the offer's section order / 제안 섹션 순서를 유지하는 SDP */
+    public String createAudioAnswer(long version, SdpDescription offer, boolean passive, boolean send, boolean receive) {
+        return sdp.createAudioAnswer(version, offer, passive, Direction.of(send, receive), mediaSource, mediaCname);
     }
 
     /** Starts an initial host check when complementary final descriptions supply a compatible candidate. / 서로 대응하는 최종 설명의 호환 후보로 초기 호스트 검사를 시작한다.
@@ -383,7 +405,7 @@ public final class RtcHostTransport {
             RtcVp8Sdp offered = RtcVp8Sdp.read(offer, accepted.payloadType);
             RtcVp8Sdp localVideo = localOffer ? offered : accepted;
             RtcVp8Sdp remoteVideo = localOffer ? accepted : offered;
-            if (localVideo.source >= 0 && localVideo.source != videoSource) {
+            if (localVideo.source >= 0 && localVideo.source != mediaSource) {
                 throw new IllegalArgumentException("Negotiated video does not use the local RTP source");
             }
             RtcSdpTransport left = new RtcSdpTransport(local.getSdp().getMedia().get(localVideo.index),
@@ -392,9 +414,13 @@ public final class RtcHostTransport {
                     remote.getSdp().getSession(), remoteOffer);
             boolean send = localVideo.direction.send && remoteVideo.direction.receive;
             boolean receive = localVideo.direction.receive && remoteVideo.direction.send;
-            RtcVp8Transport media = new RtcVp8Transport(videoSource, remoteVideo.source, localVideo.payloadType,
-                    accepted.reducedSize, accepted.pictureLoss, send, receive, videoCname);
+            RtcVp8Transport media = new RtcVp8Transport(mediaSource, remoteVideo.source, localVideo.payloadType,
+                    accepted.reducedSize, accepted.pictureLoss, send, receive, mediaCname);
             return begin(left, right, localOffer, controlling, media);
+        }
+        RtcAudioSdp acceptedAudio = RtcAudioSdp.accepted(offer, answer);
+        if (acceptedAudio != null) {
+            return connectAudio(local, remote, localOffer, controlling, offer, acceptedAudio);
         }
         RtcDataSdp localData = RtcDataSdp.read(local.getSdp(), localOffer);
         RtcDataSdp remoteData = RtcDataSdp.read(remote.getSdp(), remoteOffer);
@@ -409,14 +435,41 @@ public final class RtcHostTransport {
         return true;
     }
 
+    /** Binds one compatible audio section to the nominated path. / 호환 오디오 섹션 하나를 지명 경로에 연결한다.
+     * @param local finalized local description / 확정 로컬 설명
+     * @param remote finalized remote description / 확정 원격 설명
+     * @param localOffer whether this peer made the offer / 이 피어가 제안했는지 여부
+     * @param controlling whether this peer nominates the pair / 이 피어가 쌍을 지명하는지 여부
+     * @param offer original SDP offer / 원래 SDP 제안
+     * @param accepted audio answer section / 오디오 응답 섹션
+     * @return true when the ICE checks started / ICE 검사를 시작했으면 true */
+    private boolean connectAudio(Description local, Description remote, boolean localOffer, boolean controlling,
+            SdpDescription offer, RtcAudioSdp accepted) {
+        if (security == null) {
+            return false;
+        }
+        RtcAudioSdp offered = RtcAudioSdp.offered(offer, accepted);
+        RtcAudioSdp left = localOffer ? offered : accepted;
+        RtcAudioSdp right = localOffer ? accepted : offered;
+        if (left.source >= 0 && left.source != mediaSource) {
+            throw new IllegalArgumentException("Negotiated audio does not use the local RTP source");
+        }
+        RtcSdpTransport localPath = new RtcSdpTransport(local.getSdp().getMedia().get(left.index), local.getSdp().getSession(), localOffer);
+        RtcSdpTransport remotePath = new RtcSdpTransport(remote.getSdp().getMedia().get(right.index), remote.getSdp().getSession(), !localOffer);
+        RtcG711Transport media = new RtcG711Transport(mediaSource, right.source, accepted.payloadType, accepted.encoding,
+                left.direction.send && right.direction.receive, left.direction.receive && right.direction.send,
+                random.nextInt(65536), random.nextInt() & 0xffffffffL);
+        return begin(localPath, remotePath, localOffer, controlling, media);
+    }
+
     /** Applies the transport shared by the selected media or data section. / 선택한 미디어 또는 데이터 섹션의 전송을 적용한다.
      * @param local local transport attributes / 로컬 전송 속성
      * @param remote remote transport attributes / 원격 전송 속성
      * @param localOffer whether this peer offered the section / 이 피어가 섹션을 제안했는지 여부
      * @param controlling whether this peer nominates the candidate pair / 이 피어가 후보 쌍을 지명할지 여부
-     * @param media negotiated video path or null / 협상한 비디오 경로 또는 null
+     * @param media negotiated RTP path or null / 협상한 RTP 경로 또는 null
      * @return true when a check started / 검사를 시작했으면 true */
-    private boolean begin(RtcSdpTransport local, RtcSdpTransport remote, boolean localOffer, boolean controlling, RtcVp8Transport media) {
+    private boolean begin(RtcSdpTransport local, RtcSdpTransport remote, boolean localOffer, boolean controlling, RtcRtpTransport media) {
         if (!credentials.getUsernameFragment().equals(local.usernameFragment)
                 || !credentials.getPassword().equals(local.password) || !local.mid.equals(remote.mid)) {
             throw new IllegalArgumentException("Negotiated SDP does not belong to this ICE transport");
@@ -437,9 +490,13 @@ public final class RtcHostTransport {
             security.prepare(active, remote.getFingerprints(), media != null);
         }
         if (media != null) {
-            ice.attachVideo(media);
-            videoMid = local.mid;
-            video = media;
+            ice.attachMedia(media);
+            mediaMid = local.mid;
+            if (media instanceof RtcVp8Transport) {
+                video = (RtcVp8Transport) media;
+            } else {
+                audio = (RtcG711Transport) media;
+            }
         }
         ice.start(peer, checklist, controlling, remote.awaitingCandidates);
         remoteParameters = remote;
@@ -551,7 +608,37 @@ public final class RtcHostTransport {
      * @param packet full encoded RTP packet / 완전히 인코딩한 RTP 패킷
      * @throws IOException if the selected media connection is unavailable or cannot send / 선택 미디어 연결을 사용할 수 없거나 보낼 수 없을 때 */
     void sendVideo(byte[] packet) throws IOException {
-        ice.sendVideo(packet);
+        ice.sendMedia(packet);
+    }
+
+    /** Sends negotiated G.711 audio at the current RTP clock position. / 현재 RTP 시계 위치에서 협상한 G.711 오디오를 보낸다.
+     * @param pcm signed mono PCM at 8000 Hz / 8000 Hz 부호 있는 모노 PCM
+     * @throws IOException if the authenticated route cannot send audio / 인증 경로가 오디오를 송신할 수 없으면 */
+    public synchronized void sendAudio(short[] pcm) throws IOException {
+        if (audio == null || !audio.canSend() || !"connected".equals(getDtlsState())) {
+            throw new IOException("No authenticated audio sending path");
+        }
+        ice.sendMedia(audio.packet(pcm));
+    }
+
+    /** Drains bounded received PCM blocks from the selected audio stream. / 선택 오디오 스트림에서 한정된 수신 PCM 블록을 꺼낸다.
+     * @return blocks in RTP timestamp order / RTP 타임스탬프 순서의 블록 */
+    public RtcAudioBlock[] drainAudio() {
+        RtcG711Transport current = audio;
+        return current == null ? new RtcAudioBlock[0] : current.drain();
+    }
+
+    /** Reports whether remote audio was negotiated. / 원격 오디오를 협상했는지 알려 준다.
+     * @return true for an open receiving route / 열린 수신 경로이면 true */
+    public boolean canReceiveAudio() {
+        RtcG711Transport current = audio;
+        return current != null && current.canReceive();
+    }
+
+    /** Identifies the negotiated audio section. / 협상 오디오 섹션의 식별자를 반환한다.
+     * @return audio MID or null before selection / 오디오 MID, 선택 전에는 null */
+    public String getAudioMid() {
+        return audio == null ? null : mediaMid;
     }
 
     /** Drains encoded pictures for the optional video provider. / 선택 비디오 공급자에 전달할 압축 화면을 가져온다.
@@ -570,7 +657,7 @@ public final class RtcHostTransport {
     /** Identifies the negotiated video section. / 협상한 영상 섹션을 식별한다.
      * @return video MID or null before selection / 영상 MID. 선택 전에는 null */
     public String getVideoMid() {
-        return videoMid;
+        return video == null ? null : mediaMid;
     }
 
     /** Attaches the optional live decoder to this peer's negotiated incoming stream. / 이 피어가 협상한 수신 스트림에 선택 실시간 복호기를 연결한다.

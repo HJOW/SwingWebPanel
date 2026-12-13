@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c1b2 보호 G.711 오디오 전송 (2026-12-13) ===
+현재 작업 번호: P55-05-c1b 완료, P55-05-c1c1 미완료.
+완료한 내용: 협상한 오디오의 UDP 경로에서 DTLS 키를 내보내 SRTP를 양방향 적용했다. RTP 표본 시계와 순번을 별도로 움직이고 인증한 최대 16개 PCM 블록을 시계 순으로 보관한다. 오디오 제어 패킷의 인증과 재생 검사를 수행한다.
+변경 파일: RtcAudioBlock, RtcG711Transport, RtcRtpTransport, RtcVp8Transport, IceHostConnection, RtcHostTransport, RtcAudioTransportTest, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 WebRTC 회귀 75건 통과, 실패·건너뜀 0건. 실제 두 루프백 UDP 피어로 해당 방향 SRTP 키와 PCMU 양방향 데이터 및 정리를 확인했다. 별도 실제 DTLS 키로 PCMA의 RTP 시계 랩, 인증 태그 변조, 재전송과 재정렬을 대조했다.
+미해결 사항: 로컬 캡처 리샘플링, 공개 MediaStream 송신·수신 및 RTCP 보고를 연결해야 한다.
+다음 작업 번호: P55-05-c1c1.
+
 === P55-05-c1b1 G.711 오디오 SDP (2026-12-13) ===
 현재 작업 번호: P55-05-c1b1 완료, P55-05-c1b2 미완료.
 완료한 내용: 오디오 제안에서 고정 PCMU·PCMA를 광고하고, 응답에서 같은 번호의 모노 G.711 매핑을 선택한다. 동적 번호, 피어 선호, RTCP 다중화와 방향·SSRC를 읽고 오디오 전송 속성을 확정 전에 확인한다. 기존 VP8과 RTP SDP의 공통 속성 파서를 공유한다.
