@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Checks the bounded JPEG 2000 container before codestream decoding. / 코드스트림 디코딩 전에 JPEG 2000 컨테이너 구간을 확인한다. */
@@ -94,6 +95,87 @@ public final class PdfJpxContainerTest {
         reject(container("jpx ", "jpxb", global, PdfJpxPacketRoutingTest.join(local, stream), stream),
                 PdfException.Kind.INVALID_FORMAT, "header count");
         reject(container("jp2 ", "jp2 ", global, stream, stream), PdfException.Kind.UNSUPPORTED_FEATURE, "Multiple");
+    }
+
+    /** Joins a layer colour reference and a codestream from separated in-file payloads. / 파일 내 떨어진 본문에서 계층 색 참조와 코드스트림을 조립한다.
+     * @throws IOException if the fixture cannot be made or decoded / 시험 자료를 만들거나 디코딩하지 못할 때
+     */
+    public void testJpxFragmentedCodestreamAndColourReference() throws IOException {
+        byte[] global = header(1, 1, 1, 7, null);
+        byte[] prefix = container("jpx ", "jpxb", global, new byte[0], new byte[0]);
+        byte[] grey = box("colr", new byte[] { 1, 0, 0, 0, 0, 0, 17 }, 0);
+        byte[] firstColour = box("free", Arrays.copyOf(grey, 11), 0);
+        byte[] secondColour = box("free", Arrays.copyOfRange(grey, 11, grey.length), 0);
+        byte[] colours = colourReference(prefix.length + 8, prefix.length + firstColour.length + 8);
+        byte[] first = box("mdat", new byte[] { (byte) 0xFF }, 1);
+        byte[] second = box("mdat", new byte[] { 0x4F, (byte) 0xFF, (byte) 0xD9 }, 0);
+        int mediaOffset = prefix.length + firstColour.length + secondColour.length + colours.length;
+        int firstOffset = mediaOffset + 16;
+        int secondOffset = mediaOffset + first.length + 8;
+        byte[] table = box("ftbl", fragmentList(firstOffset, 1, secondOffset, 3, 0), 0);
+        byte[] encoded = PdfJpxPacketRoutingTest.join(prefix, firstColour, secondColour, colours, first, second, table);
+        PdfJpxContainer decoded = PdfJpxContainer.read(encoded);
+        Check.equal(17, decoded.metadata.colors.get(0).enumeration, "fragmented layer colour specification");
+        Check.equal(0xFF4F, decoded.codestream().u16(), "SOC straddles the two media payloads");
+        PdfJpxCursor stream = decoded.codestream();
+        Check.equal(0xFF4FFFD9L, stream.u32(), "joined stream excludes the media box headers");
+        Check.equal(0, stream.remaining(), "only fragment bytes included");
+
+        byte[] misplaced = colourReference(prefix.length + 8, firstOffset);
+        encoded = PdfJpxPacketRoutingTest.join(prefix, firstColour, secondColour, misplaced, first, second, table);
+        reject(encoded, PdfException.Kind.INVALID_FORMAT, "fragment range");
+    }
+
+    /** Rejects external, reordered and out-of-bounds codestream fragments. / 외부·역순·범위 밖 코드스트림 조각을 거부한다.
+     * @throws IOException if the fixture cannot be constructed / 시험 자료를 만들지 못할 때
+     */
+    public void testJpxInvalidFragmentRanges() throws IOException {
+        byte[] global = header(1, 1, 1, 7, null);
+        byte[] leading = container("jpx ", "jpxb", global, box("mdat", CODESTREAM, 0), new byte[0]);
+        int payload = leading.length - CODESTREAM.length;
+        byte[] external = box("ftbl", fragmentList(payload, 1, payload + 1, 3, 1), 0);
+        reject(PdfJpxPacketRoutingTest.join(leading, external), PdfException.Kind.UNSUPPORTED_FEATURE, "External");
+        byte[] reversed = box("ftbl", fragmentList(payload + 1, 1, payload, 1, 0), 0);
+        reject(PdfJpxPacketRoutingTest.join(leading, reversed), PdfException.Kind.INVALID_FORMAT, "fragment range");
+        byte[] beyond = box("ftbl", fragmentList(payload, 1, payload + 1, 10000, 0), 0);
+        reject(PdfJpxPacketRoutingTest.join(leading, beyond), PdfException.Kind.INVALID_FORMAT, "fragment range");
+        byte[] header = box("ftbl", fragmentList(payload - 2, 2, payload, 4, 0), 0);
+        reject(PdfJpxPacketRoutingTest.join(leading, header), PdfException.Kind.INVALID_FORMAT, "outside media data");
+    }
+
+    /** Makes a first-layer colour group pointing to two source fragments. / 원본 조각 두 개를 가리키는 첫 계층 색 그룹을 만든다.
+     * @param first first colour bytes' file position / 첫 색 바이트의 파일 위치
+     * @param second second colour bytes' file position / 두 번째 색 바이트의 파일 위치
+     * @return layer header containing a reference / 참조를 담은 계층 머리부
+     * @throws IOException if the fixture cannot be constructed / 시험 자료를 만들지 못할 때
+     */
+    private static byte[] colourReference(int first, int second) throws IOException {
+        // 계층의 채널 정보는 색 그룹과 별개이므로 참조 상자가 그룹의 본문을 가리키게 한다.
+        byte[] groupBytes = PdfJpxPacketRoutingTest.join(PdfPageContentTest.ascii("cgrp"),
+                fragmentList(first, 11, second, 4, 0));
+        return box("jplh", box("cref", groupBytes, 0), 0);
+    }
+
+    /** Writes two JPX file offset, length and source triples. / JPX 파일 위치·길이·원본을 나타내는 세 필드 두 묶음을 쓴다.
+     * @param first first source position / 첫 원본 위치
+     * @param firstLength first fragment length / 첫 조각 길이
+     * @param second second source position / 두 번째 원본 위치
+     * @param secondLength second fragment length / 두 번째 조각 길이
+     * @param origin source index of the second fragment / 두 번째 조각의 원본 색인
+     * @return complete fragment list box / 완성한 조각 목록 상자
+     * @throws IOException if the fixture cannot be constructed / 시험 자료를 만들지 못할 때
+     */
+    private static byte[] fragmentList(int first, int firstLength, int second, int secondLength, int origin) throws IOException {
+        ByteArrayOutputStream content = new ByteArrayOutputStream();
+        DataOutputStream fields = new DataOutputStream(content);
+        fields.writeShort(2);
+        fields.writeLong(first);
+        fields.writeInt(firstLength);
+        fields.writeShort(0);
+        fields.writeLong(second);
+        fields.writeInt(secondLength);
+        fields.writeShort(origin);
+        return box("flst", content.toByteArray(), 0);
     }
 
     /** Extracts the image header and depth boxes from a test JP2 header. / 시험 JP2 머리부에서 이미지 머리부와 정밀도 상자를 꺼낸다.

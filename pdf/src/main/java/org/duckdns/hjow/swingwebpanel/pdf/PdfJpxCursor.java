@@ -21,7 +21,7 @@ final class PdfJpxCursor {
      * @param first first byte in this cursor / 이 커서의 첫 바이트 위치
      * @param end first byte outside this cursor / 이 커서 밖의 첫 바이트 위치
      */
-    private PdfJpxCursor(byte[] data, int first, int end) {
+    PdfJpxCursor(byte[] data, int first, int end) {
         this.data = data;
         this.position = first;
         this.end = end;
