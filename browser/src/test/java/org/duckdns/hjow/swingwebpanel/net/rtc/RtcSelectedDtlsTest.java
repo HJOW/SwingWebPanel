@@ -20,6 +20,62 @@ public final class RtcSelectedDtlsTest {
     public RtcSelectedDtlsTest() {
     }
 
+    /** Connects two previously empty Trickle checklists using late candidates. / 비어 있던 두 Trickle 체크리스트를 뒤늦은 후보로 연결한다.
+     * @throws Exception on SDP, UDP or DTLS failures / SDP, UDP 또는 DTLS 오류 시 */
+    public void testTrickleCandidatesJoinRunningChecks() throws Exception {
+        requireModule();
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
+        RtcHostTransport left = new RtcHostTransport(loopback, new SecureRandom());
+        RtcHostTransport right = new RtcHostTransport(loopback, new SecureRandom());
+        DatagramSocket unused = new DatagramSocket(new InetSocketAddress(loopback, 0));
+        try {
+            String offer = withoutCandidates(left.getSdpWriter().createOffer(1));
+            String answer = withoutCandidates(right.getSdpWriter().createAnswer(1, SdpDescription.parse(offer), false));
+            RtcSignalingSession local = new RtcSignalingSession(true);
+            RtcSignalingSession remote = new RtcSignalingSession(true);
+            local.setLocal(Type.OFFER, offer);
+            remote.setRemote(Type.OFFER, offer);
+            remote.setLocal(Type.ANSWER, answer);
+            local.setRemote(Type.ANSWER, answer);
+            Check.isTrue(left.connect(local.getCurrentLocal(), local.getCurrentRemote()), "offerer listens before any candidate is known");
+            Check.isTrue(right.connect(remote.getCurrentLocal(), remote.getCurrentRemote()), "answerer listens before any candidate is known");
+            Check.equal(IceHostConnection.State.CHECKING, left.getIceState(), "empty checklist waits for candidates");
+            String unusedCandidate = "candidate:unused 1 udp 2147483647 127.0.0.1 " + unused.getLocalPort() + " typ host";
+            local.addRemoteCandidate(unusedCandidate, null, Integer.valueOf(0), null);
+            left.updateRemoteCandidates(local.getCurrentRemote());
+            unused.setSoTimeout(3000);
+            DatagramPacket check = new DatagramPacket(new byte[512], 512);
+            unused.receive(check);
+            Check.equal(left.getLocalAddress(), check.getSocketAddress(), "running worker starts a new signaled check");
+            local.addRemoteCandidate(IceCandidate.host(right.getLocalAddress()).getText(), null, Integer.valueOf(0), null);
+            local.addRemoteCandidate("", null, null, null);
+            remote.addRemoteCandidate(IceCandidate.host(left.getLocalAddress()).getText(), null, Integer.valueOf(0), null);
+            remote.addRemoteCandidate("", null, null, null);
+            left.updateRemoteCandidates(local.getCurrentRemote());
+            right.updateRemoteCandidates(remote.getCurrentRemote());
+            await(left, "connected");
+            await(right, "connected");
+            Check.equal(right.getLocalAddress(), left.getSelectedAddress(), "unreachable candidate gives way to the later candidate");
+            byte[] outgoing = {1, 4, 2};
+            byte[] reply = {3, 7};
+            left.sendApplication(outgoing);
+            right.sendApplication(reply);
+            Check.isTrue(Arrays.equals(outgoing, awaitApplication(right)), "Trickle path delivers application data");
+            Check.isTrue(Arrays.equals(reply, awaitApplication(left)), "Trickle path delivers the reply");
+        } finally {
+            left.close();
+            right.close();
+            unused.close();
+        }
+    }
+
+    /** Strips initial ICE candidates and completion while preserving transport credentials. / 전송 인증 정보는 유지하며 초기 ICE 후보와 완료를 뺀다.
+     * @param sdp generated description / 생성한 설명
+     * @return description that expects trickled candidates / Trickle 후보를 기다리는 설명 */
+    private static String withoutCandidates(String sdp) {
+        return sdp.replaceAll("(?m)^a=(?:candidate:.*|end-of-candidates)\\r?\\n", "");
+    }
+
     /** Authenticates both peers and exchanges DTLS application data on the nominated path. / 양쪽 피어를 인증하고 지명 경로에서 DTLS 응용 데이터를 교환한다.
      * @throws Exception on unexpected socket or handshake failure / 예상치 못한 소켓 또는 핸드셰이크 실패 시 */
     public void testRealCertificatesAndApplicationOnSelectedIcePath() throws Exception {

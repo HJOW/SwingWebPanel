@@ -22,6 +22,8 @@ final class RtcSdpTransport {
     final List<IceCandidate> candidates;
     /** Whether this candidate list is complete. / 이 후보 목록이 완결됐는지 여부. */
     final boolean endOfCandidates;
+    /** Whether another remote candidate may still be signaled. / 원격 후보가 더 시그널링될 수 있는지 여부. */
+    final boolean awaitingCandidates;
     /** Owned SHA-256 digests of accepted DTLS identities. / 허용 DTLS 식별자의 소유한 SHA-256 다이제스트. */
     private final List<byte[]> fingerprints;
 
@@ -56,6 +58,19 @@ final class RtcSdpTransport {
             throw new IllegalArgumentException("Invalid end-of-candidates attribute");
         }
         endOfCandidates = !completion.isEmpty();
+        awaitingCandidates = !endOfCandidates && (supportsTrickle(media) || supportsTrickle(session));
+    }
+
+    /** Finds the Trickle ICE option in an SDP section. / SDP 섹션에서 Trickle ICE 옵션을 찾는다.
+     * @param section session or media section / 세션 또는 미디어 섹션
+     * @return whether the peer advertised Trickle / 피어가 Trickle을 알렸는지 여부 */
+    private static boolean supportsTrickle(SdpDescription.Section section) {
+        for (String field : section.getAttributes("ice-options")) { // SDP에 여러 옵션을 함께 기록할 수 있다.
+            if (field != null && java.util.Arrays.asList(field.split("[ \t]+")).contains("trickle")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Returns independent copies of accepted certificate hashes. / 허용 인증서 해시의 독립 복사본을 반환한다.

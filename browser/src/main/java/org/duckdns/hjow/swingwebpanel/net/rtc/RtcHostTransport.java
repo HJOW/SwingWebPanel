@@ -69,6 +69,10 @@ public final class RtcHostTransport {
     private RtcLiveVideo videoPlayback;
     /** Negotiated SCTP transport, present for an authenticated data route. / 인증 데이터 경로에서 협상한 SCTP 전송. */
     private volatile RtcDataTransport data;
+    /** Remote attributes identifying the ICE generation under check. / 검사 중인 ICE 세대를 식별하는 원격 속성. */
+    private RtcSdpTransport remoteParameters;
+    /** Initial controlling role used to order later candidate snapshots. / 후속 후보 스냅샷을 정렬할 초기 제어 역할. */
+    private boolean controllingRole;
 
     /** Binds a local address and associates it with the fingerprint of the peer's DTLS identity. / 로컬 주소에 바인딩하고 피어 DTLS 식별자의 지문을 연결한다.
      * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
@@ -424,7 +428,7 @@ public final class RtcHostTransport {
         }
         IceHostChecklist checklist = new IceHostChecklist(first, remote.candidates, controlling);
         List<IceCandidate> candidates = checklist.getCandidates();
-        if (candidates.isEmpty() && !checklist.hasPrivateHost()) {
+        if (candidates.isEmpty() && !checklist.hasPrivateHost() && !remote.awaitingCandidates) {
             return false;
         }
         IceCredentials peer = new IceCredentials(remote.usernameFragment, remote.password);
@@ -437,8 +441,33 @@ public final class RtcHostTransport {
             videoMid = local.mid;
             video = media;
         }
-        ice.start(peer, checklist, controlling);
+        ice.start(peer, checklist, controlling, remote.awaitingCandidates);
+        remoteParameters = remote;
+        controllingRole = controlling;
         return true;
+    }
+
+    /** Applies a finalized remote candidate snapshot to the same running ICE generation. / 확정한 원격 후보 스냅샷을 동일한 실행 ICE 세대에 적용한다.
+     * @param remote updated finalized remote description / 갱신한 확정 원격 설명 */
+    public synchronized void updateRemoteCandidates(Description remote) {
+        if (remoteParameters == null || remote == null || ice.getState() != IceHostConnection.State.CHECKING) {
+            return;
+        }
+        IceCandidate local = ice.getCheckCandidate();
+        if (local == null) {
+            return;
+        }
+        SdpDescription sdp = remote.getSdp();
+        for (SdpDescription.Media section : sdp.getMedia()) { // 실제 검사에 연결된 미디어만 갱신한다.
+            if (section.getPort() != 0 && section.getAttributes("mid").contains(remoteParameters.mid)) {
+                RtcSdpTransport revised = new RtcSdpTransport(section, sdp.getSession(), remote.getType() == Type.OFFER);
+                if (remoteParameters.usernameFragment.equals(revised.usernameFragment)
+                        && remoteParameters.password.equals(revised.password)) {
+                    ice.updateRemoteChecklist(new IceHostChecklist(local, revised.candidates, controllingRole), revised.awaitingCandidates);
+                }
+                return;
+            }
+        }
     }
 
     /** Identifies the active DTLS endpoint from finalized SDP. / 확정 SDP에서 능동 DTLS 끝점을 식별한다.

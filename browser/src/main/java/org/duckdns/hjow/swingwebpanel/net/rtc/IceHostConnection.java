@@ -65,6 +65,8 @@ public final class IceHostConnection {
     private boolean gathering;
     /** Selected direct or relayed pair, guarded by this object. / 이 객체가 보호하는 선택된 직접 또는 릴레이 후보 쌍. */
     private CandidatePair selected;
+    /** Latest remote SDP checklist waiting for the receive worker. / 수신 작업을 기다리는 최신 원격 SDP 체크리스트. */
+    private ChecklistUpdate remoteUpdate;
     /** Optional relay controlled by this generation's candidate socket. / 이 세대의 후보 소켓이 제어하는 선택 릴레이. */
     private TurnRoute relay;
     /** Advertised local candidate for the optional relay. / 선택 릴레이가 알리는 로컬 후보. */
@@ -313,21 +315,46 @@ public final class IceHostConnection {
             throw new IllegalArgumentException("An ICE host check needs a usable remote host address");
         }
         int priority = getLocalCandidate().getPriority();
-        launch(remote, Collections.singletonList(new CandidatePair(peer, priority, priority, false)), false, controlling);
+        launch(remote, Collections.singletonList(new CandidatePair(peer, priority, priority, false)), false, controlling, false);
     }
 
     /** Waits for the first authenticated Binding request when the remote candidate was signaled by name. / 원격 후보가 이름으로 시그널링됐을 때 첫 인증 Binding 요청을 기다린다.
      * @param remote remote credentials / 원격 인증 정보
      * @param controlling whether this peer nominates the learned route / 이 피어가 학습 경로를 지명할지 여부 */
     synchronized void startPeerReflexive(IceCredentials remote, boolean controlling) {
-        launch(remote, Collections.<CandidatePair>emptyList(), true, controlling);
+        launch(remote, Collections.<CandidatePair>emptyList(), true, controlling, false);
     }
 
     /** Starts the ordered host checklist from a negotiated description. / 협상한 설명의 정렬 호스트 체크리스트를 시작한다.
      * @param remote remote credentials / 원격 인증 정보
      * @param checklist ordered remote host candidates / 정렬한 원격 호스트 후보
-     * @param controlling whether this peer nominates the selected pair / 이 피어가 선택 쌍을 지명하는지 여부 */
-    synchronized void start(IceCredentials remote, IceHostChecklist checklist, boolean controlling) {
+     * @param controlling whether this peer nominates the selected pair / 이 피어가 선택 쌍을 지명하는지 여부
+     * @param awaitingCandidates whether the signaled list can still grow / 시그널링한 목록이 계속 늘 수 있는지 여부 */
+    synchronized void start(IceCredentials remote, IceHostChecklist checklist, boolean controlling, boolean awaitingCandidates) {
+        launch(remote, candidatePairs(checklist), checklist.hasPrivateHost(), controlling, awaitingCandidates);
+    }
+
+    /** Stages the full candidate snapshot for the active check worker. / 활성 검사 작업에 전체 후보 스냅샷을 예약한다.
+     * @param checklist ordered remote candidate snapshot / 정렬한 원격 후보 스냅샷
+     * @param awaitingCandidates whether more candidates can arrive / 후보가 더 도착할 수 있는지 여부 */
+    synchronized void updateRemoteChecklist(IceHostChecklist checklist, boolean awaitingCandidates) {
+        if (state == State.CHECKING) {
+            remoteUpdate = new ChecklistUpdate(checklist, awaitingCandidates);
+        }
+    }
+
+    /** Transfers a queued update to the network worker once. / 예약 갱신을 네트워크 작업에 한 번 전달한다.
+     * @return latest queued update or null / 최근 예약 갱신 또는 null */
+    private synchronized ChecklistUpdate takeRemoteUpdate() {
+        ChecklistUpdate update = remoteUpdate;
+        remoteUpdate = null;
+        return update;
+    }
+
+    /** Builds independent direct and relayed candidate pairs. / 독립적인 직접·릴레이 후보 쌍을 만든다.
+     * @param checklist eligible remote candidate snapshot / 사용할 수 있는 원격 후보 스냅샷
+     * @return pair candidates owned by the caller / 호출자가 소유할 후보 쌍 */
+    private List<CandidatePair> candidatePairs(IceHostChecklist checklist) {
         List<CandidatePair> pairs = new ArrayList<CandidatePair>();
         int priority = getLocalCandidate().getPriority();
         boolean canRelay = relay != null && relay.relayed() != null;
@@ -340,22 +367,24 @@ public final class IceHostConnection {
                 pairs.add(new CandidatePair(candidate.getEndpoint(), candidate.getPriority(), relayCandidate.getPriority(), true));
             }
         }
-        launch(remote, pairs, checklist.hasPrivateHost(), controlling);
+        return pairs;
     }
 
     /** Starts the sole worker for the known or yet-to-be-learned peer. / 알려졌거나 아직 학습해야 할 피어의 단일 작업을 시작한다.
      * @param remote remote short-term credentials / 원격 단기 인증 정보
      * @param pairs eligible remote host pairs / 가능한 원격 호스트 후보 쌍
      * @param learn whether new authenticated tuples can be learned / 새 인증 주소 쌍을 학습할 수 있는지 여부
-     * @param controlling whether the local peer nominates / 로컬 피어가 지명할지 여부 */
-    private void launch(IceCredentials remote, List<CandidatePair> pairs, boolean learn, boolean controlling) {
+     * @param controlling whether the local peer nominates / 로컬 피어가 지명할지 여부
+     * @param awaitingCandidates whether the remote list can still grow / 원격 후보 목록이 계속 늘 수 있는지 여부 */
+    private void launch(IceCredentials remote, List<CandidatePair> pairs, boolean learn, boolean controlling, boolean awaitingCandidates) {
         if (state != State.NEW || gathering) {
             throw new IllegalStateException("The ICE host connection has already been started, closed or is gathering");
         }
         if (remote == null) {
             throw new IllegalArgumentException("Missing remote ICE credentials");
         }
-        Thread thread = new Thread(new CheckExchange(remote, pairs, learn, controlling), "swingwebpanel-ice-" + localAddress.getPort());
+        Thread thread = new Thread(new CheckExchange(remote, pairs, learn, controlling, awaitingCandidates),
+                "swingwebpanel-ice-" + localAddress.getPort());
         thread.setDaemon(true);
         state = State.CHECKING;
         try {
@@ -421,6 +450,7 @@ public final class IceHostConnection {
                     video.close();
                 }
                 selected = null;
+                remoteUpdate = null;
                 consent = null;
                 if (relay != null) {
                     relay.close();
@@ -428,6 +458,22 @@ public final class IceHostConnection {
                 socket.close();
                 state = next;
             }
+        }
+    }
+
+    /** One immutable remote candidate update handed to the ICE worker. / ICE 작업에 넘기는 불변 원격 후보 갱신. */
+    private static final class ChecklistUpdate {
+        /** Cumulative signaled candidate list. / 누적 시그널링 후보 목록. */
+        private final IceHostChecklist checklist;
+        /** Whether additional candidates may arrive. / 후보가 더 도착할 수 있는지 여부. */
+        private final boolean awaitingCandidates;
+
+        /** Stores one full snapshot and its completion status. / 전체 스냅샷 하나와 완료 상태를 보관한다.
+         * @param checklist cumulative checklist / 누적 체크리스트
+         * @param awaitingCandidates whether more candidates can arrive / 후보가 더 도착할 수 있는지 여부 */
+        ChecklistUpdate(IceHostChecklist checklist, boolean awaitingCandidates) {
+            this.checklist = checklist;
+            this.awaitingCandidates = awaitingCandidates;
         }
     }
 
@@ -509,7 +555,11 @@ public final class IceHostConnection {
         /** Candidate pairs currently known on the local interface. / 로컬 인터페이스의 현재 후보 쌍. */
         private final List<CandidatePair> pairs;
         /** Whether to learn an authenticated candidate from a hidden address. / 비공개 주소의 인증 후보를 학습할지 여부. */
-        private final boolean learn;
+        private boolean learn;
+        /** Whether the remote SDP is still receiving trickled candidates. / 원격 SDP가 아직 Trickle 후보를 받는지 여부. */
+        private boolean awaitingCandidates;
+        /** Last time allowed for nomination after remote candidates are complete. / 원격 후보 완료 이후 지명할 수 있는 마지막 시각. */
+        private long nominationDeadline;
         /** Host candidate priority for newly authenticated direct pairs. / 새로 인증한 직접 후보 쌍의 호스트 우선순위. */
         private final int hostPriority = getLocalCandidate().getPriority();
         /** Current ICE role. / 현재 ICE 역할. */
@@ -527,12 +577,14 @@ public final class IceHostConnection {
          * @param remote remote ICE credentials / 원격 ICE 인증 정보
          * @param pairs pairs in descending priority / 내림차순 우선순위의 후보 쌍
          * @param learn whether authenticated unknown peers can be learned / 인증한 미지 후보를 학습하는지 여부
-         * @param controlling initial nomination role / 초기 지명 역할 */
-        CheckExchange(IceCredentials remote, List<CandidatePair> pairs, boolean learn, boolean controlling) {
+         * @param controlling initial nomination role / 초기 지명 역할
+         * @param awaitingCandidates whether the signaled list can still grow / 시그널링 목록이 계속 늘 수 있는지 여부 */
+        CheckExchange(IceCredentials remote, List<CandidatePair> pairs, boolean learn, boolean controlling, boolean awaitingCandidates) {
             this.remote = remote;
             this.pairs = new ArrayList<CandidatePair>(pairs);
             this.learn = learn;
             this.controlling = controlling;
+            this.awaitingCandidates = awaitingCandidates;
             reorder();
             if (this.pairs.size() > MAX_PAIRS) {
                 this.pairs.subList(MAX_PAIRS, this.pairs.size()).clear();
@@ -542,17 +594,21 @@ public final class IceHostConnection {
         /** Checks candidates or services the selected route until closed. / 종료 전까지 후보를 검사하거나 선택 경로를 처리한다. */
         public void run() {
             DatagramPacket datagram = new DatagramPacket(new byte[DATAGRAM_CAPACITY], DATAGRAM_CAPACITY);
-            long started = System.nanoTime();
-            nextCheckAt = started;
+            nextCheckAt = System.nanoTime();
+            nominationDeadline = nextCheckAt + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
             try {
                 socket.setSoTimeout(RECEIVE_TICK_MS);
                 while (state == State.CHECKING || state == State.CONNECTED) { // 검사가 끝난 뒤에는 선택한 후보 쌍만 읽는다.
                     long now = System.nanoTime();
                     if (relay != null) {
                         relay.tick();
+                        if (relayOnly && relay.relayed() == null) {
+                            return;
+                        }
                     }
                     if (state == State.CHECKING) {
-                        if (now - started >= TimeUnit.MILLISECONDS.toNanos(timeoutMs)) {
+                        acceptRemoteUpdate(now);
+                        if (!awaitingCandidates && now - nominationDeadline >= 0) {
                             return;
                         }
                         tickChecks(now);
@@ -574,7 +630,7 @@ public final class IceHostConnection {
                         continue;
                     }
                     InetSocketAddress source = (InetSocketAddress) incoming.getSocketAddress();
-                    if (connected == null ? learn || pairAt(source, relayed) != null
+                    if (connected == null ? learn || awaitingCandidates || pairAt(source, relayed) != null
                             : connected.relayed == relayed && connected.endpoint.equals(source)) {
                         handle(incoming, source, relayed);
                     }
@@ -584,6 +640,30 @@ public final class IceHostConnection {
             } finally {
                 finish(State.FAILED);
             }
+        }
+
+        /** Adds newly signaled pairs without resetting existing checks. / 기존 검사를 초기화하지 않고 새로 시그널링한 쌍을 추가한다.
+         * @param now current monotonic time / 현재 단조 시각 */
+        private void acceptRemoteUpdate(long now) {
+            ChecklistUpdate update = takeRemoteUpdate();
+            if (update == null) {
+                return;
+            }
+            if (awaitingCandidates && !update.awaitingCandidates) {
+                nominationDeadline = now + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            }
+            awaitingCandidates = update.awaitingCandidates;
+            learn |= update.checklist.hasPrivateHost();
+            List<CandidatePair> added = candidatePairs(update.checklist);
+            for (CandidatePair pair : added) { // 상대가 후속 SDP로 다시 보낸 끝점은 기존 검사 상태를 보존한다.
+                if (pairs.size() >= MAX_PAIRS) {
+                    break;
+                }
+                if (pairAt(pair.endpoint, pair.relayed) == null) {
+                    pairs.add(pair);
+                }
+            }
+            reorder();
         }
 
         /** Paces new pairs, retransmits active checks and chooses a nomination. / 새 후보 쌍을 순차 개시하고 검사 재전송과 지명을 처리한다.
@@ -724,7 +804,7 @@ public final class IceHostConnection {
             long now = System.nanoTime();
             if (pair == null) {
                 // 가려진 주소를 알린 후보는 인증된 Binding으로만 새 주소를 학습한다.
-                if (!learn || state != State.CHECKING || !usable(source) || pairs.size() >= MAX_PAIRS) {
+                if ((!learn && !awaitingCandidates) || state != State.CHECKING || !usable(source) || pairs.size() >= MAX_PAIRS) {
                     return;
                 }
                 int priority = relayed ? relayCandidate.getPriority() : hostPriority;

@@ -59,7 +59,7 @@ public final class IceHostConnectionTest {
             IceCandidate preferred = IceCandidate.parse("pref 1 udp 300 127.0.0.1 " + high.getLocalAddress().getPort() + " typ host");
             IceCandidate alternate = IceCandidate.parse("next 1 udp 200 127.0.0.1 " + low.getLocalAddress().getPort() + " typ host");
             IceHostChecklist checklist = new IceHostChecklist(left.getLocalCandidate(), Arrays.asList(alternate, preferred), true);
-            left.start(RIGHT, checklist, true);
+            left.start(RIGHT, checklist, true, false);
             low.start(LEFT, left.getLocalAddress(), false);
             Thread.sleep(200);
             Check.equal(null, left.getSelectedAddress(), "does not nominate low candidate ahead of live higher-priority check");
