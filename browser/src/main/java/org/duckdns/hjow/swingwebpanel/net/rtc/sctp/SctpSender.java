@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpSack.Gap;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpForwardTsn.Entry;
 
 /** A bounded SCTP DATA queue and its retransmission state. / 유한 SCTP DATA 대기열과 재전송 상태. */
 final class SctpSender {
@@ -25,11 +26,15 @@ final class SctpSender {
     private static final long MAX_RTO = 60000L;
     /** Maximum unanswered retransmissions per fragment. / 조각별 무응답 재전송 한도. */
     private static final int RETRANSMISSIONS = 10;
+    /** Number of skipped ordered streams fitting one conservative control datagram. / 보수적인 제어 데이터그램 하나에 넣을 수 있는 생략 순차 스트림 수. */
+    private static final int MAX_FORWARD_STREAMS = (FRAGMENT_SIZE - 4) / 4;
 
     /** Not-yet-emitted fragments in TSN order. / TSN 순번으로 보관한 미전송 조각. */
-    private final ArrayDeque<SctpData> pending = new ArrayDeque<SctpData>();
+    private final ArrayDeque<Fragment> pending = new ArrayDeque<Fragment>();
     /** Emitted fragments retained until cumulatively acknowledged. / 누적 확인을 받을 때까지 보관한 송신 조각. */
-    private final Map<Long, Sent> sent = new LinkedHashMap<Long, Sent>();
+    private final Map<Long, Fragment> sent = new LinkedHashMap<Long, Fragment>();
+    /** Number of live partially reliable payload fragments. / 활성 부분 신뢰 페이로드 조각의 수. */
+    private int partialFragments;
     /** Limit on one outgoing message. / 한 송신 메시지의 최대 크기. */
     private final int maximumMessage;
     /** Limit on the bytes reserved for queued and outstanding data. / 대기 및 미확인 데이터에 허용하는 총 바이트 크기. */
@@ -46,6 +51,14 @@ final class SctpSender {
     private long highestSent;
     /** Highest cumulatively acknowledged TSN. / 누적 확인된 마지막 TSN. */
     private long cumulativeAck;
+    /** The last sent FORWARD TSN, retained until the peer acknowledges it. / 상대가 확인할 때까지 보관하는 마지막 송신 FORWARD TSN. */
+    private SctpForwardTsn forwardSent;
+    /** Last emission time of the outstanding FORWARD TSN. / 미확인 FORWARD TSN의 마지막 송신 시각. */
+    private long forwardSentAt;
+    /** Retry timeout of the outstanding FORWARD TSN. / 미확인 FORWARD TSN의 재전송 타임아웃. */
+    private long forwardRto;
+    /** Number of timed retries of the outstanding FORWARD TSN. / 미확인 FORWARD TSN의 시간 초과 재전송 수. */
+    private int forwardRetries;
     /** Whether a zero-window probe is waiting for its first RTO. / 수신 윈도 진단 전송의 첫 대기 중인지 여부. */
     private boolean waitingToProbe;
     /** Start of the probe delay on the transport clock. / 전송 시계에서 진단 대기를 시작한 시각. */
@@ -78,14 +91,31 @@ final class SctpSender {
      * @param payload nonempty message bytes / 비어 있지 않은 메시지 바이트
      * @return true if queued, false if the send queue is full / 대기열에 넣었으면 true, 용량이 없으면 false */
     boolean offer(int stream, int sequence, long protocol, boolean unordered, byte[] payload) {
+        return offer(stream, sequence, protocol, unordered, payload, -1, -1, 0);
+    }
+
+    /** Queues a complete message with an optional partial reliability policy. / 선택 부분 신뢰 정책을 적용해 완전한 메시지를 예약한다.
+     * @param stream outgoing stream identifier / 송신 스트림 식별자
+     * @param sequence stream sequence number / 스트림 순번
+     * @param protocol payload protocol identifier / 페이로드 프로토콜 식별자
+     * @param unordered whether ordered delivery is disabled / 비순차 전달 여부
+     * @param payload nonempty message bytes / 비어 있지 않은 메시지 바이트
+     * @param lifetime lifetime in milliseconds or minus one / 밀리초 수명 또는 -1
+     * @param retransmits retry limit or minus one / 재전송 한도 또는 -1
+     * @param now monotonic queue time in milliseconds / 밀리초 단위 단조 예약 시각
+     * @return whether the queue accepted the message / 대기열의 메시지 수락 여부 */
+    boolean offer(int stream, int sequence, long protocol, boolean unordered, byte[] payload,
+            long lifetime, long retransmits, long now) {
         if (payload == null || payload.length == 0 || payload.length > maximumMessage || stream < 0 || stream > 65535
-                || sequence < 0 || sequence > 65535 || protocol < 0 || protocol > MASK) {
+                || sequence < 0 || sequence > 65535 || protocol < 0 || protocol > MASK
+                || lifetime < -1 || lifetime > MASK || retransmits < -1 || retransmits > MASK || (lifetime >= 0 && retransmits >= 0)) {
             throw new IllegalArgumentException("Invalid SCTP outgoing message");
         }
         int fragments = (payload.length - 1) / FRAGMENT_SIZE + 1;
         if (failed || payload.length > capacity - buffered || fragments > MAX_CHUNKS - pending.size() - sent.size()) {
             return false;
         }
+        Reliability policy = lifetime < 0 && retransmits < 0 ? null : new Reliability(lifetime, retransmits, now);
         // 메시지 전체가 대기열에 들어가는 경우에만 TSN 순서대로 조각을 배정한다.
         for (int offset = 0; offset < payload.length;) {
             int end = offset + Math.min(FRAGMENT_SIZE, payload.length - offset);
@@ -93,11 +123,15 @@ final class SctpSender {
             if (unordered) {
                 flags |= SctpData.UNORDERED;
             }
-            pending.add(new SctpData(nextTsn, stream, sequence, protocol, flags, Arrays.copyOfRange(payload, offset, end)));
+            SctpData data = new SctpData(nextTsn, stream, sequence, protocol, flags, Arrays.copyOfRange(payload, offset, end));
+            pending.add(new Fragment(data, policy));
             nextTsn = (nextTsn + 1) & MASK;
             offset = end;
         }
         buffered += payload.length;
+        if (policy != null) {
+            partialFragments += fragments;
+        }
         return true;
     }
 
@@ -108,10 +142,12 @@ final class SctpSender {
         if (failed) {
             return null;
         }
+        expire(now);
+        moveAbandonedHead();
         // 새 DATA에 앞서 대기 시간이 지난 미확인 조각을 다시 보낸다.
-        for (Sent entry : sent.values()) {
-            if (!entry.gapAcknowledged && now - entry.sentAt >= entry.rto) {
-                if (entry.retries == RETRANSMISSIONS) {
+        for (Fragment entry : sent.values()) {
+            if (entry.data != null && !entry.gapAcknowledged && now - entry.sentAt >= entry.rto) {
+                if (entry.retries >= RETRANSMISSIONS) {
                     failed = true;
                     return null;
                 }
@@ -121,20 +157,121 @@ final class SctpSender {
                 return entry.data;
             }
         }
-        SctpData data = pending.peek();
-        if (data == null || inFlight + data.payloadSize() > INITIAL_FLIGHT) {
+        Fragment first = pending.peek();
+        if (first == null || inFlight + first.data.payloadSize() > INITIAL_FLIGHT) {
             return null;
         }
+        SctpData data = first.data;
         boolean probe = data.payloadSize() > peerCredit - inFlight;
         if (probe && !canProbe(now)) {
             return null;
         }
         waitingToProbe = false;
         pending.remove();
-        sent.put(Long.valueOf(data.tsn), new Sent(data, now, probe));
+        first.sentAt = now;
+        first.probe = probe;
+        sent.put(Long.valueOf(data.tsn), first);
         highestSent = data.tsn;
         inFlight += data.payloadSize();
         return data;
+    }
+
+    /** Selects a forward point or retransmits an unconfirmed FORWARD TSN. / 전달 지점을 선택하거나 미확인 FORWARD TSN을 재전송한다.
+     * @param now monotonic transport time in milliseconds / 밀리초 단위 단조 전송 시각
+     * @return forward acknowledgement control or null / 전달 확인 제어 또는 null */
+    SctpForwardTsn pollForward(long now) {
+        if (failed) {
+            return null;
+        }
+        expire(now);
+        moveAbandonedHead();
+        if (sent.isEmpty() || sent.values().iterator().next().data != null) {
+            return null;
+        }
+        long advanced = cumulativeAck;
+        Map<Integer, Entry> streams = new LinkedHashMap<Integer, Entry>();
+        for (Fragment fragment : sent.values()) { // 신뢰 데이터나 아직 전송하지 않은 간격을 넘어가면 안 된다.
+            if (fragment.data != null || distance(advanced, fragment.tsn) != 1) {
+                break;
+            }
+            if (fragment.ordered) {
+                Integer stream = Integer.valueOf(fragment.stream);
+                if (streams.size() == MAX_FORWARD_STREAMS && !streams.containsKey(stream)) {
+                    break;
+                }
+                streams.put(stream, new Entry(fragment.stream, fragment.sequence));
+            }
+            advanced = fragment.tsn;
+        }
+        if (advanced == cumulativeAck) {
+            return null;
+        }
+        if (forwardSent != null && forwardSent.cumulativeTsn == advanced) {
+            if (now - forwardSentAt < forwardRto) {
+                return null;
+            }
+            if (forwardRetries >= RETRANSMISSIONS) {
+                failed = true;
+                return null;
+            }
+            forwardRetries++;
+            forwardRto = Math.min(MAX_RTO, forwardRto * 2);
+        } else {
+            forwardSent = new SctpForwardTsn(advanced, streams.values().toArray(new Entry[streams.size()]));
+            forwardRetries = 0;
+            forwardRto = INITIAL_RTO;
+        }
+        forwardSentAt = now;
+        if (distance(cumulativeAck, advanced) > distance(cumulativeAck, highestSent)) {
+            highestSent = advanced;
+        }
+        return forwardSent;
+    }
+
+    /** Marks all remaining fragments of an expired message abandoned. / 만료한 메시지의 남은 모든 조각을 포기 처리한다.
+     * @param now monotonic transport time / 단조 전송 시각 */
+    private void expire(long now) {
+        if (partialFragments == 0) {
+            return;
+        }
+        boolean expired = false;
+        for (Fragment fragment : pending) { // 유효 시간이 끝난 미전송 메시지를 확인한다.
+            expired |= fragment.markExpired(now, false);
+        }
+        for (Fragment fragment : sent.values()) { // 유효 시간과 재전송 한도를 보낸 조각에 적용한다.
+            expired |= fragment.markExpired(now, true);
+        }
+        if (expired) {
+            for (Fragment fragment : pending) { // 한 조각이 만료하면 같은 메시지의 미전송 페이로드를 모두 해제한다.
+                releaseAbandoned(fragment, false);
+            }
+            for (Fragment fragment : sent.values()) { // 같은 메시지의 미확인 페이로드도 해제한다.
+                releaseAbandoned(fragment, true);
+            }
+        }
+    }
+
+    /** Releases abandoned payload while remembering its TSN for the forward chunk. / 전달 청크에 넣을 TSN을 유지하며 포기 페이로드를 해제한다.
+     * @param fragment fragment to inspect / 검사할 조각
+     * @param emitted whether it contributed to in-flight accounting / 미확인 바이트 회계에 포함됐는지 여부 */
+    private void releaseAbandoned(Fragment fragment, boolean emitted) {
+        SctpData data = fragment.data;
+        if (data != null && fragment.policy != null && fragment.policy.abandoned) {
+            if (emitted && !fragment.gapAcknowledged) {
+                inFlight -= data.payloadSize();
+            }
+            buffered -= data.payloadSize();
+            partialFragments--;
+            fragment.data = null;
+        }
+    }
+
+    /** Moves discarded queued TSNs into the acknowledged serial history. / 폐기한 대기 TSN을 확인용 순번 기록에 옮긴다. */
+    private void moveAbandonedHead() {
+        while (!pending.isEmpty() && pending.peek().data == null) { // 연속해서 포기한 대기 조각만 전진시킨다.
+            Fragment fragment = pending.remove();
+            sent.put(Long.valueOf(fragment.tsn), fragment);
+        }
     }
 
     /** Applies a peer's cumulative and selective acknowledgements. / 상대의 누적 및 선택 확인을 적용한다.
@@ -157,16 +294,24 @@ final class SctpSender {
         }
         peerCredit = sack.receiveCredit;
         inFlight = 0;
-        Iterator<Sent> iterator = sent.values().iterator();
+        Iterator<Fragment> iterator = sent.values().iterator();
         // 누적 확인된 조각만 해제한다. 선택 확인된 조각은 철회에 대비해 계속 보관한다.
         while (iterator.hasNext()) {
-            Sent entry = iterator.next();
-            if (distance(cumulativeAck, entry.data.tsn) <= advance) {
-                buffered -= entry.data.payloadSize();
+            Fragment entry = iterator.next();
+            if (distance(cumulativeAck, entry.tsn) <= advance) {
+                if (entry.data != null) {
+                    buffered -= entry.data.payloadSize();
+                    if (entry.policy != null) {
+                        partialFragments--;
+                    }
+                }
                 iterator.remove();
                 continue;
             }
-            long offset = distance(sack.cumulativeTsn, entry.data.tsn);
+            if (entry.data == null) {
+                continue;
+            }
+            long offset = distance(sack.cumulativeTsn, entry.tsn);
             if (offset <= highestGap) {
                 entry.gapAcknowledged = received.get((int) offset);
             } else if (advance != 0 || highestGap == 0) {
@@ -175,9 +320,12 @@ final class SctpSender {
             if (!entry.gapAcknowledged) {
                 inFlight += entry.data.payloadSize();
             }
-            if (entry.probe) { // 상대가 응답을 계속하는 동안 수신 용량 진단은 연결 실패로 세지 않는다.
+            if (entry.probe && entry.policy == null) { // 신뢰 전송의 수신 용량 진단은 상대가 응답하면 연결 실패로 세지 않는다.
                 entry.retries = 0;
             }
+        }
+        if (forwardSent != null && distance(cumulativeAck, forwardSent.cumulativeTsn) <= advance) {
+            forwardSent = null;
         }
         cumulativeAck = sack.cumulativeTsn;
     }
@@ -208,6 +356,12 @@ final class SctpSender {
         return buffered;
     }
 
+    /** Reports whether all assigned TSNs have been cumulatively acknowledged. / 할당한 모든 TSN의 누적 확인을 받았는지 반환한다.
+     * @return true if there is no pending DATA or FORWARD TSN / 대기 DATA나 FORWARD TSN이 없으면 true */
+    boolean isDrained() {
+        return pending.isEmpty() && sent.isEmpty();
+    }
+
     /** Returns the most recent assigned TSN, including queued DATA. / 대기 DATA까지 포함해 가장 최근 할당한 TSN을 반환한다.
      * @return last assigned TSN / 마지막 할당 TSN */
     long getLastAssignedTsn() {
@@ -220,8 +374,9 @@ final class SctpSender {
     int pendingUserBytes(int stream) {
         int bytes = 0;
         // DCEP 제어와 빈 사용자 메시지의 내부 표식은 응용 바이트 집계에서 제외한다.
-        for (SctpData data : pending) {
-            if (data.stream == stream && (data.protocol == DcepMessage.PPID_TEXT || data.protocol == DcepMessage.PPID_BINARY)) {
+        for (Fragment fragment : pending) {
+            SctpData data = fragment.data;
+            if (data != null && data.stream == stream && (data.protocol == DcepMessage.PPID_TEXT || data.protocol == DcepMessage.PPID_BINARY)) {
                 bytes += data.payloadSize();
             }
         }
@@ -242,12 +397,44 @@ final class SctpSender {
         return (to - from) & MASK;
     }
 
-    /** A sent fragment retained for timeout or SACK reneging. / 타임아웃 또는 SACK 철회에 대비해 보관한 송신 조각. */
-    private static final class Sent {
-        /** Retained fragment. / 보관한 조각. */
-        final SctpData data;
+    /** Message-wide expiration shared by all fragments. / 모든 조각이 공유하는 메시지 단위 만료 정보. */
+    private static final class Reliability {
+        /** Optional lifetime in milliseconds. / 밀리초 단위 선택 수명. */
+        final long lifetime;
+        /** Optional limit on retransmissions. / 선택 재전송 한도. */
+        final long retransmits;
+        /** Monotonic time when the message entered the queue. / 메시지가 대기열에 들어온 단조 시각. */
+        final long queuedAt;
+        /** Whether any fragment caused the message to be abandoned. / 조각 하나로 메시지 전체가 포기됐는지 여부. */
+        boolean abandoned;
+
+        /** Captures one outgoing policy. / 송신 정책 하나를 보관한다.
+         * @param lifetime optional lifetime in milliseconds / 밀리초 단위 선택 수명
+         * @param retransmits optional retry limit / 선택 재전송 한도
+         * @param queuedAt monotonic queue time / 단조 예약 시각 */
+        Reliability(long lifetime, long retransmits, long queuedAt) {
+            this.lifetime = lifetime;
+            this.retransmits = retransmits;
+            this.queuedAt = queuedAt;
+        }
+    }
+
+    /** Fragment state kept until the peer acknowledges its TSN. / 상대가 TSN을 확인할 때까지 보관하는 조각 상태. */
+    private static final class Fragment {
+        /** Retained fragment or null after abandonment. / 보관한 조각. 포기한 뒤에는 null. */
+        SctpData data;
+        /** Assigned transmission sequence number. / 할당한 전송 순번. */
+        final long tsn;
+        /** Stream identifier retained after abandoning bytes. / 바이트 포기 뒤에도 보관한 스트림 식별자. */
+        final int stream;
+        /** Stream sequence retained after abandoning bytes. / 바이트 포기 뒤에도 보관한 스트림 순번. */
+        final int sequence;
+        /** Whether to report the stream on a FORWARD TSN. / FORWARD TSN에 스트림을 보고할지 여부. */
+        final boolean ordered;
+        /** Shared partial reliability state, or null for reliable data. / 공유 부분 신뢰 상태. 신뢰 데이터면 null. */
+        final Reliability policy;
         /** Whether the fragment was sent as a window probe. / 수신 용량 진단용으로 보낸 조각인지 여부. */
-        final boolean probe;
+        boolean probe;
         /** Time of most recent emission. / 마지막 전송 시각. */
         long sentAt;
         /** Current retransmission timeout. / 현재 재전송 타임아웃. */
@@ -257,14 +444,32 @@ final class SctpSender {
         /** Whether a SACK reported the fragment in a gap block. / SACK의 수신 구간에 포함된 조각인지 여부. */
         boolean gapAcknowledged;
 
-        /** Tracks a newly emitted DATA chunk. / 새로 보낸 DATA 청크를 추적한다.
-         * @param data emitted fragment / 전송한 조각
-         * @param sentAt monotonic emission time / 단조 전송 시각
-         * @param probe whether this was a window probe / 수신 용량 진단용인지 여부 */
-        Sent(SctpData data, long sentAt, boolean probe) {
+        /** Tracks an assigned DATA fragment. / 할당한 DATA 조각을 추적한다.
+         * @param data assigned fragment / 할당한 조각
+         * @param policy optional partial reliability rule / 선택 부분 신뢰 규칙 */
+        Fragment(SctpData data, Reliability policy) {
             this.data = data;
-            this.sentAt = sentAt;
-            this.probe = probe;
+            tsn = data.tsn;
+            stream = data.stream;
+            sequence = data.streamSequence;
+            ordered = (data.flags & SctpData.UNORDERED) == 0;
+            this.policy = policy;
+        }
+
+        /** Flags a whole message if this fragment exceeded its policy. / 조각이 정책을 초과하면 메시지 전체에 표시한다.
+         * @param now monotonic transport time / 단조 전송 시각
+         * @param emitted whether the fragment has been sent / 조각을 송신했는지 여부
+         * @return true if a message newly expired / 새로 만료한 메시지가 있으면 true */
+        boolean markExpired(long now, boolean emitted) {
+            if (data == null || policy == null || policy.abandoned) {
+                return false;
+            }
+            if ((policy.lifetime >= 0 && now - policy.queuedAt >= policy.lifetime)
+                    || (emitted && !gapAcknowledged && policy.retransmits >= 0 && retries >= policy.retransmits && now - sentAt >= rto)) {
+                policy.abandoned = true;
+                return true;
+            }
+            return false;
         }
     }
 }

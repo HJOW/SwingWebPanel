@@ -5,6 +5,46 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies SCTP send queues, receive credit and retransmission. / SCTP 송신 대기열·수신 윈도·재전송을 검증한다. */
 public final class SctpSenderTest {
+    /** Abandons every fragment of an expired message without skipping preceding reliable DATA. / 만료 메시지의 모든 조각을 포기하고 앞선 신뢰 DATA는 건너뛰지 않는다. */
+    public void testTimedAbandonmentAndLostForwardAcknowledgement() {
+        SctpSender sender = new SctpSender(10, 5000, 3000, 5000);
+        Check.isTrue(sender.offer(0, 0, 51, false, new byte[] {9}), "preceding reliable message");
+        Check.isTrue(sender.offer(2, 0, 53, false, new byte[1800], 50, -1, 100), "timed fragmented message");
+        Check.equal(Long.valueOf(10), Long.valueOf(sender.poll(100).tsn), "reliable TSN sent");
+        Check.equal(Long.valueOf(11), Long.valueOf(sender.poll(101).tsn), "first timed fragment sent");
+        Check.equal(null, sender.pollForward(149), "message remains live before deadline");
+        Check.equal(null, sender.pollForward(150), "unacknowledged reliable TSN blocks forward progress");
+        Check.equal(1, sender.getBufferedBytes(), "both timed fragments reclaimed including unsent data");
+        Check.equal(0, sender.pendingUserBytes(2), "abandoned unsent application bytes removed");
+        sender.acknowledge(new SctpSack(10, 5000, new Gap[0], new long[0]));
+        SctpForwardTsn forwarded = sender.pollForward(151);
+        Check.equal(Long.valueOf(12), Long.valueOf(forwarded.cumulativeTsn), "forward point skips both fragments");
+        Check.equal(2, forwarded.getStreams()[0].id, "the ordered stream is reported");
+        Check.equal(0, forwarded.getStreams()[0].sequence, "the abandoned message SSN is reported");
+        Check.isFalse(sender.isDrained(), "forward acknowledgement is still pending after zero payload bytes");
+        Check.equal(null, sender.pollForward(1150), "forward retransmission waits for its timer");
+        Check.same(forwarded, sender.pollForward(1151), "unconfirmed forward is retransmitted");
+        sender.acknowledge(new SctpSack(12, 5000, new Gap[0], new long[0]));
+        Check.isTrue(sender.isDrained(), "peer confirmation releases forwarded history");
+        Check.equal(null, sender.pollForward(4000), "confirmed forward does not retry");
+    }
+
+    /** Honors the retry limit for an unordered message across a TSN wrap. / TSN 랩에서 비순차 메시지의 재시도 한도를 지킨다. */
+    public void testRetransmissionLimitedUnorderedMessage() {
+        SctpSender sender = new SctpSender(0xffffffffL, 5000, 3000, 5000);
+        Check.isTrue(sender.offer(1, 0, 53, true, new byte[] {1}, -1, 1, 100), "one retransmission allowed");
+        Check.isTrue(sender.offer(1, 0, 53, true, new byte[] {2}, -1, 0, 100), "zero retransmissions allowed");
+        Check.equal(Long.valueOf(0xffffffffL), Long.valueOf(sender.poll(100).tsn), "initial message before wrap");
+        Check.equal(Long.valueOf(0), Long.valueOf(sender.poll(101).tsn), "initial message after wrap");
+        Check.equal(Long.valueOf(0xffffffffL), Long.valueOf(sender.poll(1100).tsn), "only one retry on the first message");
+        Check.equal(null, sender.poll(1101), "zero-limit message is not resent");
+        Check.equal(null, sender.pollForward(3099), "earlier live message prevents advancing");
+        SctpForwardTsn forward = sender.pollForward(3100);
+        Check.equal(Long.valueOf(0), Long.valueOf(forward.cumulativeTsn), "both expired messages are skipped across wrap");
+        Check.equal(0, forward.getStreams().length, "unordered DATA does not advertise an SSN");
+        Check.isFalse(sender.isFailed(), "policy abandonment is not an association failure");
+    }
+
     /** Empty gap list for a cumulative ACK. / 누적 확인만 보낼 때 사용하는 빈 구간 배열. */
     private static final Gap[] NO_GAPS = new Gap[0];
 
