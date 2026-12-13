@@ -59,6 +59,56 @@ final class PdfDeviceColor extends PdfColorSpace {
         return new Color(1 - unit(unit(values[0]) + black), 1 - unit(unit(values[1]) + black), 1 - unit(unit(values[2]) + black));
     }
 
+    /** Converts normalized components between two device process spaces. / 두 장치 프로세스 공간 사이에서 정규화한 성분을 변환한다.
+     * @param values bounded source components / 범위 안의 원본 성분
+     * @param target destination device space / 대상 장치 공간
+     * @param result output component storage, separate from the source / 원본과 구분한 출력 성분 저장소
+     */
+    void convert(double[] values, PdfDeviceColor target, double[] result) {
+        // 같은 공간이나 회색 원본에는 RGB를 거치는 손실이 없다.
+        if (this == target) {
+            System.arraycopy(values, 0, result, 0, components);
+            return;
+        }
+        if (this == GRAY) {
+            result[0] = result[1] = result[2] = values[0];
+            if (target == CMYK) {
+                result[0] = result[1] = result[2] = 0;
+                result[3] = 1 - values[0];
+            }
+            return;
+        }
+        // PDF의 CMYK에서 Gray로 가는 공식은 개별 RGB 채널의 절단보다 먼저 가중치를 적용한다.
+        if (this == CMYK && target == GRAY) {
+            result[0] = 1 - unit(gray(values[0], values[1], values[2]) + values[3]);
+            return;
+        }
+        if (this == CMYK) {
+            result[0] = 1 - unit(values[0] + values[3]);
+            result[1] = 1 - unit(values[1] + values[3]);
+            result[2] = 1 - unit(values[2] + values[3]);
+        } else if (target == GRAY) {
+            result[0] = gray(values[0], values[1], values[2]);
+        } else {
+            // 비디오 장치에는 동일한 밝기를 유지하는 최대 검정 생성·밑색 제거를 기본으로 쓴다.
+            double black = 1 - Math.max(values[0], Math.max(values[1], values[2]));
+            result[0] = 1 - values[0] - black;
+            result[1] = 1 - values[1] - black;
+            result[2] = 1 - values[2] - black;
+            result[3] = black;
+        }
+    }
+
+    /** Calculates the PDF device gray value of three additive or three subtractive components. / 가산 또는 감산 성분 세 개의 PDF 장치 회색 값을 구한다.
+     * @param first red or cyan / 빨강 또는 시안
+     * @param second green or magenta / 녹색 또는 마젠타
+     * @param third blue or yellow / 파랑 또는 노랑
+     * @return weighted gray value / 가중한 회색 값
+     */
+    private static double gray(double first, double second, double third) {
+        return 0.3 * first + 0.59 * second + 0.11 * third;
+    }
+
     /** Clamps a component or opacity to its PDF unit interval. / 색 성분 또는 불투명도를 PDF 단위 구간에 맞춘다.
      * @param value component or opacity / 색 성분 또는 불투명도
      * @return value in the range zero to one / 0부터 1까지의 값

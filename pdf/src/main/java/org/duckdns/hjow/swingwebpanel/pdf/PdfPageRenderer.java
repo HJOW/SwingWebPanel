@@ -74,11 +74,14 @@ final class PdfPageRenderer {
             public void paint(Graphics2D canvas, BufferedImage surface, PdfContent content, PdfCatalog.Page page) throws IOException {
                 PdfOptionalContent optional = new PdfOptionalContent(file, catalog.entries().get("OCProperties"), zoom, locale, event);
                 PdfTransparencyGroup group = PdfTransparencyGroup.read(file, page.dictionary.get("Group"), 0);
-                if (group == null || !group.knockout) {
+                PdfDeviceColor space = group == null ? null : group.space(new PdfColorSpace.Resolver(file, page.resources), true, 0);
+                // 암시적 RGB 쪽 합성에는 Java2D의 기본 투명 래스터를 사용한다.
+                if (group == null || !group.knockout && (space == null || space == PdfDeviceColor.RGB)) {
                     paintPage(canvas, surface, null, content, page, optional);
                     return;
                 }
-                PdfTransparencyGroup.Layer layer = PdfTransparencyGroup.open(canvas, canvas.getClip(), surface, null, true, true, content, 0);
+                PdfTransparencyGroup.Layer layer = PdfTransparencyGroup.open(canvas, canvas.getClip(), surface, null, true,
+                        group.knockout, space, content, 0);
                 if (layer != null) {
                     try {
                         paintPage(layer.canvas, layer.image, layer, content, page, optional);

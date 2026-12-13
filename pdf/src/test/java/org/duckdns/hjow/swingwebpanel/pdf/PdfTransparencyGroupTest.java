@@ -56,6 +56,45 @@ public final class PdfTransparencyGroupTest {
         near(image, 29, 7, new Color(204, 230, 204), "non-isolated child inherits the original backdrop of its knockout parent");
     }
 
+    /** Checks device process components and implicit inheritance through a non-isolated form. / 장치 프로세스 성분과 비고립 폼을 거치는 암시 상속을 확인한다.
+     * @throws IOException on unexpected PDF render errors / 예상 밖 PDF 렌더링 오류 시
+     */
+    public void testDeviceGroupColorsRemainInTheirBlendingSpace() throws IOException {
+        BufferedImage image = PdfMeshTest.render(deviceGroupsDocument(), 1);
+        near(image, 3, 6, new Color(0, 191, 191), "uncovered CMYK with black");
+        near(image, 10, 5, new Color(96, 239, 239), "CMYK Screen multiplies both the cyan and the black");
+        near(image, 18, 6, new Color(96, 239, 239), "stroking uses the same process components");
+        near(image, 26, 5, new Color(38, 38, 38), "Gray multiplies converted red by the gray backdrop");
+        near(image, 33, 5, new Color(134, 134, 134), "CMYK-to-Gray keeps cyan and black until the conversion");
+        near(image, 37, 13, Color.WHITE, "unpainted parts remain transparent until page output");
+    }
+
+    /** Builds a CMYK page with a non-isolated child and an explicit Gray group. / 비고립 자식과 명시 Gray 그룹이 있는 CMYK 쪽을 만든다.
+     * @return complete PDF fixture / 완성한 PDF 시험 자료
+     * @throws IOException on fixture errors / 시험 자료 오류 시
+     */
+    static byte[] deviceGroupsDocument() throws IOException {
+        PdfFixture fixture = new PdfFixture();
+        int root = fixture.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = fixture.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 40 16] >>");
+        int page = fixture.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R"
+                + " /Group << /S /Transparency /I false /CS /DeviceCMYK >>"
+                + " /Resources << /XObject << /Nested 5 0 R /GrayForm 6 0 R >> >> >>");
+        int main = fixture.streamObject(4, "", PdfPageContentTest.ascii(
+                ".75 0 0 .25 k 0 0 22 12 re f /Nested Do /GrayForm Do"));
+        String form = "/Type /XObject /Subtype /Form";
+        int nested = fixture.streamObject(5, form + " /BBox [7 1 22 11] /Group << /S /Transparency >>"
+                + " /Resources << /ExtGState << /Screen 7 0 R >> >>",
+                PdfPageContentTest.ascii("/Screen gs .75 0 0 .25 k 8 2 6 8 re f .75 0 0 .25 K 3 w 18 2 m 18 10 l S"));
+        int gray = fixture.streamObject(6, form + " /BBox [24 0 37 12] /Group << /S /Transparency /I true /CS /GS >>"
+                + " /Resources << /ColorSpace << /GS /DeviceGray >> /ExtGState << /Multiply 8 0 R >> >>",
+                PdfPageContentTest.ascii(".5 g 24 0 6 12 re f q /Multiply gs 1 0 0 rg 24 0 6 12 re f Q"
+                        + " .75 0 0 .25 k 31 0 6 12 re f"));
+        int screen = fixture.object(7, 0, "<< /Type /ExtGState /BM /Screen >>");
+        int multiply = fixture.object(8, 0, "<< /Type /ExtGState /BM /Multiply >>");
+        return PdfPageContentTest.complete(fixture, root, pages, page, main, nested, gray, screen, multiply);
+    }
+
     /** Builds a translated form containing an isolated child and three overlapping colours. / 고립 자식과 겹치는 색 셋을 포함한 이동 폼을 만든다.
      * @return complete PDF fixture / 완성한 PDF 시험 자료
      * @throws IOException on fixture errors / 시험 자료 오류 시

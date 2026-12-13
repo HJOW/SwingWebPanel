@@ -20,6 +20,10 @@ final class PdfGraphicsState {
     Color fill = Color.BLACK;
     /** Current stroking colour. / 현재 획 색. */
     Color stroke = Color.BLACK;
+    /** Selected PDF nonstroking components, if set by a colour operator. / 색 연산자가 지정한 채우기 PDF 성분. */
+    double[] fillComponents = { 0 };
+    /** Selected PDF stroking components, if set by a colour operator. / 색 연산자가 지정한 획 PDF 성분. */
+    double[] strokeComponents = { 0 };
     /** Selected nonstroking pattern, if any. / 선택한 채우기 패턴 또는 없으면 null. */
     PdfPattern.Selection fillPattern;
     /** Selected stroking pattern, if any. / 선택한 획 패턴 또는 없으면 null. */
@@ -60,6 +64,8 @@ final class PdfGraphicsState {
         strokeSpace = saved.strokeSpace;
         fill = saved.fill;
         stroke = saved.stroke;
+        fillComponents = saved.fillComponents;
+        strokeComponents = saved.strokeComponents;
         fillPattern = saved.fillPattern;
         strokePattern = saved.strokePattern;
         fillAlpha = saved.fillAlpha;

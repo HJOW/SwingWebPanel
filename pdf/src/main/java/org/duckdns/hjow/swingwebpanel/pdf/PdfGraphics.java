@@ -215,8 +215,8 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         state = new PdfGraphicsState();
         PdfColorSpace initialSpace = colors.device(PdfDeviceColor.GRAY);
         Color initial = initialSpace.initial();
-        setColor(false, initialSpace, initial);
-        setColor(true, initialSpace, initial);
+        setColor(false, initialSpace, initial, new double[] { 0 });
+        setColor(true, initialSpace, initial, new double[] { 0 });
         captureInitialState();
     }
 
@@ -741,14 +741,12 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      */
     private void drawGroupForm(PdfFile.Indirect form, PdfGraphics prepared, PdfTransparencyGroup group, long offset)
             throws IOException {
-        if (!PdfCatalog.missing(group.colorSpace)) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF transparency group attributes");
-        }
+        PdfDeviceColor space = group.space(prepared.colors, false, offset);
         if (!shouldPaint(state.fillAlpha)) {
             return;
         }
         PdfTransparencyGroup.Layer childLayer = PdfTransparencyGroup.open(canvas, prepared.state.clip, surface, layer,
-                group.isolated, group.knockout, content, offset);
+                group.isolated, group.knockout, space, content, offset);
         if (childLayer == null) {
             return;
         }
@@ -945,7 +943,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                     if (state.fillPattern != null) {
                         paintPattern(state.fillPattern, path, state.fillAlpha, offset);
                     } else if (state.fill != null) {
-                        Mark mark = mark(state.fill, state.fillAlpha, path, offset);
+                        Mark mark = solidMark(false, path, offset);
                         if (mark != null) {
                             try {
                                 mark.graphics.fill(path);
@@ -1075,8 +1073,8 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             child.state.clip = null;
         }
         if (pattern.uncoloured()) {
-            child.setColor(false, PdfDeviceColor.GRAY, selection.ink);
-            child.setColor(true, PdfDeviceColor.GRAY, selection.ink);
+            child.setColor(false, PdfDeviceColor.GRAY, selection.ink, null);
+            child.setColor(true, PdfDeviceColor.GRAY, selection.ink, null);
         }
         Rectangle2D box = pattern.box;
         child.clipToBox(box.getX(), box.getY(), box.getWidth(), box.getHeight(), offset);
@@ -1122,7 +1120,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on too many dash sections or exhausted drawing work / 점선 조각 수 또는 그리기 작업 한도 초과 시
      */
     private void stroke(long offset) throws IOException {
-        Mark mark = mark(state.stroke, state.strokeAlpha, null, offset);
+        Mark mark = solidMark(true, null, offset);
         if (mark == null) {
             return;
         }
@@ -1233,7 +1231,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                 Rectangle2D bounds = transform.createTransformedShape(geometry.getBounds2D()).getBounds();
                 drawing.clip(transform.createInverse().createTransformedShape(bounds));
             }
-            captured = PdfTransparencyGroup.open(drawing, drawing.getClip(), null, null, true, false, content, offset);
+            captured = PdfTransparencyGroup.open(drawing, drawing.getClip(), null, null, true, false, null, content, offset);
         } catch (NoninvertibleTransformException e) {
             return null;
         } finally {
@@ -1244,6 +1242,25 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
         captured.canvas.setColor(color);
         return new Mark(captured.canvas, captured, outer, offset);
+    }
+
+    /** Prepares a solid path mark with its original PDF colour components. / 원래 PDF 색 성분으로 단색 경로 표시를 준비한다.
+     * @param stroke whether the mark paints a stroke / 획을 그리는 표시인지 여부
+     * @param geometry optional mark bounds / 선택 표시 경계
+     * @param offset PDF source position / PDF 원본 위치
+     * @return drawing mark, or null when clipped out / 그리기 표시, 전부 잘리면 null
+     * @throws IOException on excessive work or cancellation / 과도한 작업 또는 작업 중단 시
+     */
+    private Mark solidMark(boolean stroke, Shape geometry, long offset) throws IOException {
+        Mark mark = stroke ? mark(state.stroke, state.strokeAlpha, geometry, offset) : mark(state.fill, state.fillAlpha, geometry, offset);
+        PdfColorSpace space = stroke ? state.strokeSpace : state.fillSpace;
+        double[] components = stroke ? state.strokeComponents : state.fillComponents;
+        // 장치 색을 직접 쓰는 표시에서는 저장한 K나 회색 값을 그대로 넘긴다.
+        if (mark != null && mark.captured != null && components != null && space instanceof PdfDeviceColor && !stencil) {
+            mark.captured.solidSpace = (PdfDeviceColor) space;
+            mark.captured.solidComponents = components;
+        }
+        return mark;
     }
 
     /** Determines whether a mark contributes colour or a shape used by a knockout group. / 표시가 색 또는 녹아웃 그룹의 모양에 기여하는지 확인한다.
@@ -1424,7 +1441,11 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     private void applyColorSpace(boolean stroke, List<PdfObject> operands, long offset) throws IOException {
         String name = onlyName(operands, offset);
         PdfColorSpace space = colors.named(name);
-        setColor(stroke, space, space.initial());
+        double[] components = new double[space.components];
+        if (space == PdfDeviceColor.CMYK) {
+            components[3] = 1;
+        }
+        setColor(stroke, space, space.initial(), components);
     }
 
     /** Selects numeric colour components or a Pattern resource. / 숫자 색 성분 또는 Pattern 리소스를 선택한다.
@@ -1473,22 +1494,26 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws PdfException on an invalid component value or count / 색 성분 값 또는 수 오류 시
      */
     private void color(boolean stroke, PdfColorSpace space, List<PdfObject> operands, long offset) throws PdfException {
-        setColor(stroke, space, space.rgb(numbers(operands, space.components, offset)));
+        double[] components = space.bounded(numbers(operands, space.components, offset));
+        setColor(stroke, space, space.rgb(components), components);
     }
 
     /** Updates the stroking or nonstroking colour state. / 획 또는 채우기 색 상태를 갱신한다.
      * @param stroke whether the change is for stroking / 획에 적용할지 여부
      * @param space selected colour space / 선택한 색 공간
      * @param value converted colour / 변환한 색
+     * @param components original PDF components / 원래 PDF 성분
      */
-    private void setColor(boolean stroke, PdfColorSpace space, Color value) {
+    private void setColor(boolean stroke, PdfColorSpace space, Color value, double[] components) {
         if (stroke) {
             state.strokeSpace = space;
             state.stroke = value;
+            state.strokeComponents = components;
             state.strokePattern = null;
         } else {
             state.fillSpace = space;
             state.fill = value;
+            state.fillComponents = components;
             state.fillPattern = null;
         }
     }
