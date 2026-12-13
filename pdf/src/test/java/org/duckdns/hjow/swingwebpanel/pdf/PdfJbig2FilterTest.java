@@ -56,6 +56,109 @@ public final class PdfJbig2FilterTest {
         }
     }
 
+    /** Rejects invalid XObject placement, dimensions and global stream references. / 잘못된 XObject 배치·치수와 전역 스트림 참조를 거부한다.
+     * @throws IOException on unexpected fixture errors / 예상 밖 시험 자료 오류 시
+     */
+    public void testJbig2ImageFilterErrorsAndWorkBudgets() throws IOException {
+        byte[] example = PdfJpxTileSamplesTest.hex(EXAMPLE_IMAGE);
+        reject("/Filter [/JBIG2Decode /ASCIIHexDecode]", example, "last image filter");
+        reject("/Filter /JBIG2Decode /DecodeParms << /JBIG2Globals 5 0 R >>", example, "JBIG2Globals stream reference");
+        reject("/Filter /JBIG2Decode /DecodeParms << /JBIG2Globals 3 0 R >>", example, "must refer to a stream");
+        reject("/Filter /JBIG2Decode", example, "segment reference");
+        reject("/Filter /JBIG2Decode", PdfJbig2SegmentTest.segment(1, 48, 1, PdfJbig2PageTest.pageInformation(1, 1, 0, 0), 1),
+                "page dimensions");
+        byte[] information = PdfJbig2SegmentTest.segment(1, 48, 1, PdfJbig2PageTest.pageInformation(WIDTH, HEIGHT, 0, 0), 1);
+        byte[] oversized = PdfJbig2SegmentTest.segment(2, 39, 1, PdfJpxPacketRoutingTest.join(
+                PdfJbig2PageTest.regionInformation(16384, 4096, 0, 0, 0), new byte[] {1}), 1);
+        reject("/Filter /JBIG2Decode", PdfJpxPacketRoutingTest.join(information, oversized), "image sample budget");
+        PdfContent budget = new PdfContent(null);
+        PdfJbig2Work image = new PdfJbig2Work(budget, 0);
+        // 다른 디코딩이 소비한 양을 포함하여 쪽 공용 작업 제한을 적용한다.
+        budget.chargeImage(96L * 1024 * 1024 - 10, 0);
+        try {
+            PdfJbig2.decode(information, null, WIDTH, HEIGHT, image);
+            Check.fail("Accepted a JBIG2 image after consuming almost all page work");
+        } catch (PdfException error) {
+            Check.equal(PdfException.Kind.LIMIT_EXCEEDED, error.getKind(), "shared page image budget");
+            Check.contains(error.getMessage(), "page work budget", "JBIG2 shared page diagnostic");
+        }
+    }
+
+    /** Rejects JBIG2 when used in a page's inline image or as a generic byte filter. / 쪽의 인라인 이미지 또는 일반 바이트 필터에서 쓰는 JBIG2를 거부한다.
+     * @throws IOException on unexpected fixture errors / 예상 밖 시험 자료 오류 시
+     */
+    public void testJbig2RequiresAnXObject() throws IOException {
+        try {
+            PdfFilters.decode(PdfJpxTileSamplesTest.hex(EXAMPLE_IMAGE), PdfFiltersTest.object("/JBIG2Decode"), null, 512);
+            Check.fail("Accepted JBIG2 as an untyped byte filter");
+        } catch (PdfException error) {
+            Check.equal(PdfException.Kind.UNSUPPORTED_FEATURE, error.getKind(), "generic JBIG2 filter diagnostic");
+        }
+        byte[] commands = PdfPageContentTest.ascii("BI /W 1 /H 1 /BPC 1 /CS /G /F /JBIG2Decode ID X EI");
+        try {
+            PdfMeshTest.render(PdfInlineImageTest.document(commands), 1);
+            Check.fail("Accepted a JBIG2 inline image");
+        } catch (PdfException error) {
+            Check.equal(PdfException.Kind.UNSUPPORTED_FEATURE, error.getKind(), "inline JBIG2 filter diagnostic");
+            Check.contains(error.getMessage(), "JBIG2Decode", "inline image names its invalid filter");
+        }
+    }
+
+    /** Checks the nonvisual global and page profile lists and their extension handling. / 화면과 무관한 전역 및 쪽 프로필 목록과 확장 처리를 확인한다.
+     * @throws IOException on unexpected decode errors / 예상 밖 디코딩 오류 시
+     */
+    public void testJbig2ProfileAndExtensionMetadata() throws IOException {
+        byte[] global = PdfJbig2TextTest.segment(0, 52, 0, "000000020000000100000002");
+        byte[] page = PdfJbig2SegmentTest.segment(1, 48, 1, PdfJbig2PageTest.pageInformation(1, 1, 0, 0), 1);
+        byte[] profiles = PdfJbig2TextTest.segment(2, 52, 1, "00000003ffffffff0000000200000001");
+        byte[] optional = PdfJbig2TextTest.segment(3, 62, 1, "200000004100420000", 1);
+        byte[] result = PdfJbig2.decode(PdfJpxPacketRoutingTest.join(page, profiles, optional), global, 1, 1);
+        Check.equal(255, result[0] & 255, "profile and comment do not change the page color");
+        rejectMetadata(page, profiles, null, PdfException.Kind.INVALID_FORMAT, "profile segment placement");
+        rejectMetadata(page, PdfJbig2TextTest.segment(2, 52, 1, "0000000100000002"), global,
+                PdfException.Kind.INVALID_FORMAT, "omits a global profile");
+        rejectMetadata(page, PdfJbig2TextTest.segment(2, 52, 1, "00000002"), global,
+                PdfException.Kind.INVALID_FORMAT, "profile count");
+        rejectMetadata(page, PdfJbig2TextTest.segment(2, 62, 1, "a0000004"), global,
+                PdfException.Kind.UNSUPPORTED_FEATURE, "required PDF JBIG2 extension");
+    }
+
+    /** Checks the failure of a PDF image invoked by a Do operator. / Do 연산자로 호출한 PDF 이미지의 실패를 확인한다.
+     * @param properties additional image dictionary entries / 추가 이미지 사전 항목
+     * @param stream encoded image bytes / 부호화 이미지 바이트
+     * @param diagnostic expected diagnostic fragment / 기대 진단 메시지 조각
+     * @throws IOException on unexpected fixture errors / 예상 밖 시험 자료 오류 시
+     */
+    private static void reject(String properties, byte[] stream, String diagnostic) throws IOException {
+        byte[] pdf = PdfImageTest.document("/Width 52 /Height 66 /ColorSpace /DeviceGray /BitsPerComponent 1 " + properties, stream,
+                "/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 1", new byte[] {0}, "q 10 0 0 10 0 0 cm /A Do Q");
+        try {
+            PdfMeshTest.render(pdf, 1);
+            Check.fail("Accepted malformed JBIG2 XObject");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), diagnostic, "JBIG2 XObject diagnostic");
+        }
+    }
+
+    /** Checks a malformed or unsupported metadata segment between valid page boundaries. / 유효한 쪽 경계 사이에서 형식 오류 또는 미지원 메타데이터 세그먼트를 확인한다.
+     * @param page encoded page header / 부호화 쪽 머리부
+     * @param metadata encoded profile or extension segment / 부호화한 프로필 또는 확장 세그먼트
+     * @param globals optional profile declaration / 선택 전역 프로필 선언
+     * @param kind expected exception kind / 기대 예외 종류
+     * @param diagnostic expected message fragment / 기대 메시지 조각
+     * @throws IOException on unexpected fixture errors / 예상 밖 시험 자료 오류 시
+     */
+    private static void rejectMetadata(byte[] page, byte[] metadata, byte[] globals, PdfException.Kind kind, String diagnostic)
+            throws IOException {
+        try {
+            PdfJbig2.decode(PdfJpxPacketRoutingTest.join(page, metadata), globals, 1, 1);
+            Check.fail("Accepted malformed JBIG2 profile or extension");
+        } catch (PdfException error) {
+            Check.equal(kind, error.getKind(), "JBIG2 metadata diagnostic kind");
+            Check.contains(error.getMessage(), diagnostic, "JBIG2 metadata diagnostic");
+        }
+    }
+
     /** Builds two pages that share the published JBIG2 global stream. / 발행한 JBIG2 전역 스트림을 공유하는 두 쪽을 만든다.
      * @return PDF fixture bytes / PDF 시험 자료 바이트
      * @throws IOException on fixture encoding errors / 시험 자료 인코딩 오류 시

@@ -393,7 +393,7 @@ final class PdfFile implements Closeable {
         if (PdfCatalog.missing(entry)) {
             return null;
         }
-        if (entry.type != PdfObject.Type.REFERENCE || entry.reference().equals(image.reference)) {
+        if (entry.type != PdfObject.Type.REFERENCE || entry.reference().number == image.reference.number) {
             throw PdfLexer.error("Invalid PDF JBIG2Globals stream reference", image.streamOffset);
         }
         Indirect globals = object(entry.reference());

@@ -11,6 +11,8 @@ final class PdfJbig2Segment {
     static final int PAGE_INFORMATION = 48;
     /** End of a stripe, stored in the image stream. / 이미지 스트림에 있는 줄무늬의 끝. */
     static final int END_STRIPE = 50;
+    /** Advisory global or page profile list. / 권고 전역 또는 쪽 프로필 목록. */
+    static final int PROFILES = 52;
     /** An extension segment can refer to any other segment type. / 확장 세그먼트는 다른 모든 세그먼트 유형을 참조할 수 있다. */
     static final int EXTENSION = 62;
     /** Length sentinel and maximum four-byte unsigned value. / 길이 미지정 표시 및 부호 없는 4바이트의 최대값. */
@@ -194,7 +196,7 @@ final class PdfJbig2Segment {
             if (type == 49 || type == 51) {
                 throw PdfLexer.error("Standalone end segment in PDF JBIG2 data", offset);
             }
-            if (type != 0 && type != 16 && type != PAGE_INFORMATION && type != END_STRIPE && type != 52 && type != 53
+            if (type != 0 && type != 16 && type != PAGE_INFORMATION && type != END_STRIPE && type != PROFILES && type != 53
                     && type != EXTENSION && !isRegion(type)) {
                 throw PdfLexer.error("Reserved PDF JBIG2 segment type " + type, offset);
             }
@@ -213,6 +215,8 @@ final class PdfJbig2Segment {
          */
         PdfJbig2Segment[] bind() throws IOException {
             boolean foundPage = false;
+            boolean globalProfiles = false;
+            boolean pageProfiles = false;
             // 내장 스트림의 물리 배치와 별개로 번호 순서대로 쪽 정보를 확인한다.
             for (PdfJbig2Segment segment : segments.values()) {
                 PdfInput.checkInterrupted();
@@ -223,6 +227,16 @@ final class PdfJbig2Segment {
                     foundPage = true;
                 } else if (segment.page != 0 && !foundPage) {
                     throw PdfLexer.error("Missing PDF JBIG2 page information before page segments", segment.payload.position);
+                }
+                // 프로필이 있다면 전역 프로필이 가장 먼저 선언되고 쪽의 목록은 하나만 이어질 수 있다.
+                if (segment.type == PROFILES) {
+                    if (segment.page == 0 && segment == segments.firstEntry().getValue()) {
+                        globalProfiles = true;
+                    } else if (segment.page != 0 && globalProfiles && !pageProfiles) {
+                        pageProfiles = true;
+                    } else {
+                        throw PdfLexer.error("Invalid PDF JBIG2 profile segment placement", segment.payload.position);
+                    }
                 }
                 segment.bindReferences(segments);
             }

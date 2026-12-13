@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,8 @@ final class PdfJbig2 {
     private static final int IMMEDIATE_REFINEMENT = 42;
     /** JBIG2 lossless immediate refinement segment type. / JBIG2 무손실 즉시 개선 영역 세그먼트 유형. */
     private static final int LOSSLESS_REFINEMENT = 43;
+    /** Maximum number of profile identifiers retained from one payload. / 본문 하나에서 유지하는 최대 프로필 식별자 수. */
+    private static final int MAX_PROFILES = 4096;
     /** Width of the expected PDF image. / 기대 PDF 이미지 너비. */
     private final int width;
     /** Height of the expected PDF image. / 기대 PDF 이미지 높이. */
@@ -56,6 +59,8 @@ final class PdfJbig2 {
     private final PdfJbig2Work work;
     /** Current page created from its page information segment. / 쪽 정보 세그먼트에서 만든 현재 쪽. */
     private PdfJbig2Page page;
+    /** Sorted global profile declarations, when present. / 선언한 전역 프로필이 있을 경우 정렬한 목록. */
+    private long[] globalProfiles;
 
     /** Starts work for one expected PDF image. / 기대 PDF 이미지 하나의 작업을 시작한다.
      * @param width image width from the PDF dictionary / PDF 사전의 이미지 너비
@@ -123,6 +128,12 @@ final class PdfJbig2 {
                 work.reserveSymbols(table.retainedBytes(), input.position);
                 tables.put(segment, table);
                 break;
+            case PdfJbig2Segment.PROFILES:
+                profiles(input, segment.page == 0);
+                break;
+            case PdfJbig2Segment.EXTENSION:
+                extension(input);
+                break;
             case PdfJbig2Segment.PAGE_INFORMATION:
                 page = new PdfJbig2Page(input, width, height);
                 break;
@@ -144,7 +155,7 @@ final class PdfJbig2 {
             case LOSSLESS_GENERIC:
                 Region generic = new Region(input);
                 int rows = segment.rows < 0 ? generic.height : (int) segment.rows;
-                work.reserve((long) generic.width * rows, generic.offset);
+                work.reserve((generic.width + 1L) * rows, generic.offset);
                 output(segment, generic, PdfJbig2Generic.readRegion(input, generic.width, rows, segment.rows >= 0), false);
                 break;
             case INTERMEDIATE_REFINEMENT:
@@ -154,6 +165,53 @@ final class PdfJbig2 {
                 break;
             default:
                 throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JBIG2 segment type " + segment.type);
+        }
+    }
+
+    /** Reads advisory profile declarations and verifies a page list retains the global profiles. / 권고 프로필을 읽고 쪽 목록에 전역 프로필이 유지되는지 확인한다.
+     * @param input bounded profiles segment body / 한정 프로필 세그먼트 본문
+     * @param global whether it is the initial global profile declaration / 처음의 전역 프로필 선언인지 여부
+     * @throws IOException on malformed or excessive metadata or cancellation / 메타데이터 오류·한도 초과 또는 작업 중단 시
+     */
+    private void profiles(Cursor input, boolean global) throws IOException {
+        int offset = input.position;
+        long count = input.read(4);
+        if (count * 4 != input.remaining()) {
+            throw PdfLexer.error("Invalid PDF JBIG2 profile count", offset);
+        }
+        if (count > MAX_PROFILES) {
+            throw PdfLexer.limit("Too many PDF JBIG2 profiles", offset);
+        }
+        long[] list = new long[(int) count];
+        // 프로필 번호는 부호 없는 순서로 보존하여 쪽 목록과 대조한다.
+        for (int i = 0; i < list.length; i++) {
+            list[i] = input.read(4);
+        }
+        Arrays.sort(list);
+        if (global) {
+            globalProfiles = list;
+        } else {
+            // 쪽이 전역 선언보다 좁은 프로필을 추가하더라도 모든 전역 번호는 포함해야 한다.
+            for (long profile : globalProfiles) {
+                if (Arrays.binarySearch(list, profile) < 0) {
+                    throw PdfLexer.error("PDF JBIG2 page profile list omits a global profile", offset);
+                }
+            }
+        }
+    }
+
+    /** Skips optional extension metadata and reports a required unknown extension. / 선택 확장 메타데이터를 건너뛰고 필요한 미확인 확장을 보고한다.
+     * @param input bounded extension segment body / 한정 확장 세그먼트 본문
+     * @throws PdfException on a malformed or required unsupported extension / 형식 오류 또는 지원하지 않는 필수 확장 시
+     */
+    private static void extension(Cursor input) throws PdfException {
+        long type = input.read(4);
+        // 필수 확장이 없으면 이 세그먼트는 쪽 화소의 해석에 영향을 주지 않는다.
+        if ((type & 0x80000000L) != 0) {
+            if ((type & 0x20000000L) == 0) {
+                throw PdfLexer.error("Invalid PDF JBIG2 required extension type", input.position - 4);
+            }
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported required PDF JBIG2 extension 0x" + Long.toHexString(type));
         }
     }
 
@@ -192,7 +250,7 @@ final class PdfJbig2 {
         }
         PdfJbig2Refinement refinement = PdfJbig2Refinement.read(input, flags & 1, (flags & 2) != 0);
         PdfMqDecoder mq = PdfJbig2Arithmetic.open(input);
-        work.reserve((long) region.width * region.height, region.offset);
+        work.reserve((region.width + 1L) * region.height, region.offset);
         boolean fromPage = segment.references.length == 0;
         PdfJbig2Bitmap reference;
         // 쪽 참조는 지정 사각형의 현재 값으로 고정한다. 다른 참조는 한 번 개선하면 원래 연결을 버린다.

@@ -21,11 +21,11 @@ public final class PdfJbig2SymbolDictionaryTest {
     /** Independently encoded second dictionary with imported probabilities and only one new export. / 확률을 가져오고 새 심벌 하나만 내보내는 독립 부호화 둘째 사전. */
     private static final String REUSE = "090002ff000000010000000166daed9fffac";
     /** Annex H global arithmetic reference for the third page. / 부속서 H 셋째 쪽의 전역 산술 참조. */
-    private static final String ANNEX_GLOBAL = "080002ff00000001000000014fe78d681b142f3fffac";
+    static final String ANNEX_GLOBAL = "080002ff00000001000000014fe78d681b142f3fffac";
     /** Annex H dictionary using single-instance refinements of the global symbol. / 전역 심벌의 단일 인스턴스 개선을 사용하는 부속서 H 사전. */
-    private static final String ANNEX_AGGREGATE = "080202ffffffffff00000003000000024fe9d7d590c3b526a7fb6d14983fffac";
+    static final String ANNEX_AGGREGATE = "080202ffffffffff00000003000000024fe9d7d590c3b526a7fb6d14983fffac";
     /** Annex H text rendered with the refined and re-exported symbols. / 개선 및 재내보낸 심벌로 렌더링하는 부속서 H 문자. */
-    private static final String ANNEX_TEXT = "00000025000000080000000000000000008c1200000004a95c8bf4c37d966a28e5768fffac";
+    static final String ANNEX_TEXT = "00000025000000080000000000000000008c1200000004a95c8bf4c37d966a28e5768fffac";
     /** Huffman dictionary defining one refinement and one two-symbol aggregate, retaining its states. / 단일 개선과 두 심벌 집계를 정의하고 확률을 보관하는 허프만 사전. */
     private static final String HUFFMAN_AGGREGATE = "12030000000200000002efc42520e60c89519996fface42000887f0880";
     /** Huffman dictionary with a bounded refinement encoded using those retained states. / 보관한 확률로 부호화한 한정 개선을 담은 허프만 사전. */
