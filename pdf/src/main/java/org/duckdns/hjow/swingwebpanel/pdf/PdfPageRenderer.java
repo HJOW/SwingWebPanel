@@ -286,7 +286,7 @@ final class PdfPageRenderer {
      * @param s device pixels per PDF user-space unit / PDF 사용자 공간 단위당 장치 화소 수
      * @return initial device transform / 초기 장치 좌표 변환
      */
-    private static AffineTransform transform(PdfCatalog.Box crop, int rotation, double s) {
+    static AffineTransform transform(PdfCatalog.Box crop, int rotation, double s) {
         switch (rotation) {
             case 90: return new AffineTransform(0, s, s, 0, -s * crop.bottom, -s * crop.left);
             case 180: return new AffineTransform(-s, 0, 0, s, s * crop.right, -s * crop.bottom);

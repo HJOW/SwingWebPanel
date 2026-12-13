@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
@@ -14,6 +15,8 @@ import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.awt.print.PrinterException;
+import java.awt.print.PrinterJob;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -22,9 +25,13 @@ import java.util.concurrent.ThreadFactory;
 import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
@@ -82,6 +89,8 @@ public class PdfViewer extends JPanel {
 
     /** EDT status line for load and failure details. / 로드와 실패 정보를 표시하는 EDT 상태 줄. */
     private final JLabel statusLabel = new JLabel("", SwingConstants.CENTER);
+    /** Status line for an explicit output action. / 명시 출력 동작의 상태 표시줄. */
+    private final JLabel outputLabel = new JLabel("", SwingConstants.CENTER);
     /** Password editor shown only for a locked document. / 잠긴 문서에서만 표시하는 암호 편집기. */
     private final JPasswordField passwordField = new JPasswordField(16);
     /** Keeps the prompt with the document instead of opening a detached dialog. / 분리 대화상자 대신 문서 안에 프롬프트를 유지한다. */
@@ -98,6 +107,18 @@ public class PdfViewer extends JPanel {
             return thread;
         }
     });
+    /** Serial queue for user-authorized saves or printing without blocking viewport work. / 뷰포트 작업을 막지 않고 사용자가 요청한 저장이나 인쇄를 처리하는 순차 큐. */
+    private final ExecutorService outputs = Executors.newSingleThreadExecutor(new ThreadFactory() {
+        /** Creates the owned output worker. / 소유한 출력 작업 스레드를 만든다.
+         * @param task output task loop / 출력 작업 루프
+         * @return daemon output thread / 데몬 출력 스레드
+         */
+        public Thread newThread(Runnable task) {
+            Thread thread = new Thread(task, "swingwebpanel-pdf-output");
+            thread.setDaemon(true);
+            return thread;
+        }
+    });
     /** Continuously stacked document pages. / 연속으로 배치한 문서 쪽. */
     private final PdfViewerCanvas canvas = new PdfViewerCanvas(worker);
     /** Scroll pane for independent document viewing. / 독립 문서 보기용 스크롤 창. */
@@ -110,6 +131,8 @@ public class PdfViewer extends JPanel {
     private final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 4));
     /** Editable page number or label. / 편집할 수 있는 쪽 번호 또는 레이블. */
     private final JTextField pageField = new JTextField(5);
+    /** Context menu for document surface operations. / 문서 영역 동작의 컨텍스트 메뉴. */
+    private final JPopupMenu documentMenu = new JPopupMenu();
     /** Read-only document page count. / 읽기 전용 문서 쪽 수. */
     private final JLabel pageTotal = new JLabel();
     /** Applies all toolbar commands. / 모든 도구 모음 명령을 적용한다. */
@@ -141,8 +164,8 @@ public class PdfViewer extends JPanel {
     private volatile long generation;
     /** Source for the current document or password retry, owned by the event thread. / 이벤트 스레드가 소유하는 현재 문서 또는 암호 재시도 원본. */
     private PdfViewerSource source;
-    /** File owned by the current document while open. / 현재 문서가 열려 있는 동안 소유하는 파일. */
-    private PdfFile file;
+    /** Viewer ownership of the file and backing source. / 파일과 원본에 대한 뷰어 소유권. */
+    private PdfViewerDocument document;
     /** Renderer belonging to the current file. / 현재 파일의 렌더러. */
     private PdfPageRenderer renderer;
     /** Parsed optional page labels for the current file. / 현재 파일에서 읽은 선택 쪽 레이블. */
@@ -187,7 +210,11 @@ public class PdfViewer extends JPanel {
         cards.add(scroll, DOCUMENT_CARD);
         add(toolbar, BorderLayout.NORTH);
         add(cards, BorderLayout.CENTER);
-        add(passwordPanel, BorderLayout.SOUTH);
+        JPanel messages = new JPanel(new BorderLayout());
+        messages.add(passwordPanel, BorderLayout.NORTH);
+        messages.add(outputLabel, BorderLayout.SOUTH);
+        outputLabel.setVisible(false);
+        add(messages, BorderLayout.SOUTH);
     }
 
     /** Opens a PDF from a URL on the document worker. / 문서 작업 스레드에서 URL의 PDF를 연다.
@@ -350,6 +377,163 @@ public class PdfViewer extends JPanel {
         setFit(Fit.PAGE, zoom);
     }
 
+    /** Saves a copy of the currently selected PDF to the given file. / 현재 선택한 PDF의 사본을 지정 파일에 저장한다.
+     * @param destination output PDF file / 출력 PDF 파일
+     * @throws IllegalArgumentException if the destination is null / 대상이 null일 때
+     * @throws IllegalStateException after disposal or before a source is ready / 폐기했거나 원본이 준비되지 않았을 때
+     */
+    public void save(final File destination) {
+        if (destination == null) {
+            throw new IllegalArgumentException("PDF output file is required.");
+        }
+        checkAlive();
+        if (status != Status.READY) {
+            throw new IllegalStateException("No PDF is ready to save.");
+        }
+        onEdt(new Runnable() {
+            /** Holds the selected document while writing its original bytes. / 원본 바이트를 쓰는 동안 선택 문서를 보유한다. */
+            public void run() {
+                if (document != null && !disposed) {
+                    output(document, "Saving PDF...", "PDF saved.", new Output() {
+                        /** Writes the selected PDF source. / 선택한 PDF 원본을 쓴다.
+                         * @param selected retained document / 보유한 문서
+                         * @throws IOException on output failure / 출력 실패 시
+                         */
+                        public void run(PdfViewerDocument selected) throws IOException {
+                            selected.source.save(destination);
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    /** Offers printing of the currently selected open PDF. / 현재 선택한 열린 PDF의 인쇄를 제시한다.
+     * @throws IllegalStateException after disposal or before a PDF is ready / 폐기했거나 PDF가 준비되지 않았을 때
+     */
+    public void print() {
+        checkAlive();
+        if (status != Status.READY) {
+            throw new IllegalStateException("No PDF is ready to print.");
+        }
+        onEdt(new Runnable() {
+            /** Opens the print dialog for the selected document. / 선택 문서의 인쇄 대화상자를 연다. */
+            public void run() {
+                if (!disposed && document != null && pageCount != 0) {
+                    printDocument(document);
+                }
+            }
+        });
+    }
+
+    /** Creates the job used by the standalone viewer print dialog. / 독립 뷰어의 인쇄 대화상자에서 사용할 작업을 만든다.
+     * @return print job for the current call / 현재 호출에 사용할 인쇄 작업
+     */
+    protected PrinterJob createPrinterJob() {
+        return PrinterJob.getPrinterJob();
+    }
+
+    /** Prompts for a destination for the currently displayed PDF. / 현재 표시 중인 PDF의 저장 위치를 요청한다. */
+    private void chooseSave() {
+        if (GraphicsEnvironment.isHeadless() || document == null) {
+            return;
+        }
+        PdfViewerDocument selected = document;
+        JFileChooser chooser = new JFileChooser();
+        URL location = selected.source.location;
+        String suggested = location == null ? "" : new File(location.getPath()).getName();
+        chooser.setSelectedFile(new File(suggested.length() == 0 ? "document.pdf" : suggested));
+        if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
+            File destination = chooser.getSelectedFile();
+            boolean allowed = !destination.exists() || JOptionPane.showConfirmDialog(this,
+                    "Replace " + destination.getName() + "?", "Save PDF", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
+            if (allowed && !disposed && document == selected) {
+                save(destination);
+            }
+        }
+    }
+
+    /** Captures print settings on the EDT, then queues the generated print book. / EDT에서 인쇄 설정을 보관하고 생성한 인쇄 책자를 예약한다.
+     * @param selected retained document at command activation / 명령 활성화 시점에 보유한 문서
+     */
+    private void printDocument(final PdfViewerDocument selected) {
+        selected.retain();
+        try {
+            final PrinterJob job = createPrinterJob();
+            job.setPageable(new PdfPrintBook(selected.renderer));
+            if (job.printDialog() && !disposed) {
+                output(selected, "Printing PDF...", "PDF print job sent.", new Output() {
+                    /** Prints the captured document with the configured service. / 설정한 서비스에서 보관한 문서를 인쇄한다.
+                     * @param document retained source / 보유한 원본
+                     * @throws PrinterException on print failure / 인쇄 실패 시
+                     */
+                    public void run(PdfViewerDocument document) throws PrinterException {
+                        job.print();
+                    }
+                });
+            }
+        } catch (RuntimeException e) {
+            report(e.getMessage() == null ? "PDF print dialog is unavailable." : e.getMessage());
+        } finally {
+            selected.release();
+        }
+    }
+
+    /** A user-authorized output operation running with a retained document. / 보유한 문서에서 실행하는 사용자 승인 출력 작업. */
+    private interface Output {
+        /** Runs the output task outside the event thread. / 이벤트 스레드 밖에서 출력 작업을 실행한다.
+         * @param selected retained document / 보유한 문서
+         * @throws Exception when the output cannot complete / 출력을 완료할 수 없을 때
+         */
+        void run(PdfViewerDocument selected) throws Exception;
+    }
+
+    /** Queues an output task while retaining the document until it finishes. / 작업이 끝날 때까지 문서를 보유하며 출력 작업을 예약한다.
+     * @param selected current document at invocation / 호출 시점의 현재 문서
+     * @param progress status while running / 실행 중 상태
+     * @param success status on success / 성공 상태
+     * @param operation background output work / 백그라운드 출력 작업
+     */
+    private void output(final PdfViewerDocument selected, String progress, final String success, final Output operation) {
+        selected.retain();
+        outputs.submit(new Runnable() {
+            /** Completes delivery even if the viewer switches sources. / 뷰어가 원본을 변경해도 출력을 완료한다. */
+            public void run() {
+                String status = success;
+                try {
+                    operation.run(selected);
+                } catch (Exception e) {
+                    status = e.getMessage() == null ? "PDF output failed." : e.getMessage();
+                } finally {
+                    selected.release();
+                }
+                final String outcome = status;
+                SwingUtilities.invokeLater(new Runnable() {
+                    /** Displays feedback only for the document still selected. / 계속 선택되어 있는 문서에서만 상태를 표시한다. */
+                    public void run() {
+                        if (!disposed && document == selected) {
+                            report(outcome);
+                        }
+                    }
+                });
+            }
+        });
+        if (document == selected) {
+            report(progress);
+        }
+    }
+
+    /** Publishes a viewer message without changing the selection or scroll position. / 선택이나 스크롤을 바꾸지 않고 뷰어 메시지를 알린다.
+     * @param message user-visible operation status / 사용자가 볼 수 있는 작업 상태
+     */
+    private void report(String message) {
+        String previous = statusText;
+        statusText = message;
+        outputLabel.setText(message);
+        outputLabel.setVisible(message.length() != 0 && status == Status.READY);
+        firePropertyChange("statusText", previous, message);
+    }
+
     /** Installs the toolbar, keyboard shortcuts and viewport listeners. / 도구 모음·키보드 단축키·뷰포트 리스너를 설치한다. */
     private void initializeNavigation() {
         toolbar.add(button("\u2039", "Previous page", "previous"));
@@ -363,12 +547,19 @@ public class PdfViewer extends JPanel {
         toolbar.add(button("+", "Zoom in", "larger"));
         toolbar.add(button("Fit Width", "Fit page width", "width"));
         toolbar.add(button("Fit Page", "Fit entire page", "fit"));
+        toolbar.add(button("Download", "Download the original PDF", "save"));
+        toolbar.add(button("Print", "Print PDF", "print"));
+        menuItem("Download", "save");
+        menuItem("Print", "print");
+        canvas.setComponentPopupMenu(documentMenu);
         toolbar.setVisible(false);
         bind("PAGE_UP", "previous");
         bind("PAGE_DOWN", "next");
         bind("ctrl EQUALS", "larger");
         bind("ctrl MINUS", "smaller");
         bind("ctrl 0", "fit");
+        bind("ctrl S", "save");
+        bind("ctrl P", "print");
         scroll.getViewport().addChangeListener(new ChangeListener() {
             /** Updates the current page when the viewport moves. / 뷰포트가 이동할 때 현재 쪽을 갱신한다.
              * @param event viewport state change / 뷰포트 상태 변경
@@ -393,6 +584,17 @@ public class PdfViewer extends JPanel {
                 }
             }
         });
+    }
+
+    /** Adds a document action to its context menu. / 문서 컨텍스트 메뉴에 동작을 추가한다.
+     * @param title visible menu name / 보이는 메뉴 이름
+     * @param command shared command name / 공용 명령 이름
+     */
+    private void menuItem(String title, String command) {
+        JMenuItem item = new JMenuItem(title);
+        item.setActionCommand(command);
+        item.addActionListener(navigation);
+        documentMenu.add(item);
     }
 
     /** Creates an accessible toolbar button linked to the shared commands. / 공용 명령에 연결한 접근 가능한 도구 모음 단추를 만든다.
@@ -450,6 +652,10 @@ public class PdfViewer extends JPanel {
             setZoom(Math.min(MAX_ZOOM, zoom * 1.25));
         } else if ("smaller".equals(command)) {
             setZoom(Math.max(MIN_ZOOM, zoom / 1.25));
+        } else if ("save".equals(command)) {
+            chooseSave();
+        } else if ("print".equals(command)) {
+            print();
         }
     }
 
@@ -616,6 +822,7 @@ public class PdfViewer extends JPanel {
                 cancelOpening();
                 releaseSource();
                 worker.shutdownNow();
+                outputs.shutdown();
                 publishPages(0, 0);
                 setStatus(Status.DISPOSED, "");
                 removeAll();
@@ -723,7 +930,7 @@ public class PdfViewer extends JPanel {
                 pendingPassword = null;
                 source = prepared;
                 if (failure == null) {
-                    file = opened;
+                    document = new PdfViewerDocument(prepared, opened, ready);
                     renderer = ready;
                     labels = metadata;
                     canvas.configure(ready, zoom);
@@ -783,6 +990,7 @@ public class PdfViewer extends JPanel {
         statusText = message == null ? "" : message;
         status = next;
         statusLabel.setText(statusText);
+        outputLabel.setVisible(false);
         passwordPanel.setVisible(next == Status.PASSWORD_REQUIRED);
         boolean showingDocument = next == Status.READY && pageCount > 0;
         toolbar.setVisible(showingDocument);
@@ -816,8 +1024,11 @@ public class PdfViewer extends JPanel {
     /** Closes the current engine file and releases its temporary source. / 현재 엔진 파일을 닫고 임시 원본을 해제한다. */
     private void releaseSource() {
         canvas.configure(null, zoom);
-        close(file);
-        file = null;
+        if (document != null) {
+            document.release();
+            document = null;
+            source = null;
+        }
         renderer = null;
         labels = null;
         if (source != null) {

@@ -5,6 +5,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
@@ -49,6 +50,38 @@ public final class SafeFiles {
                 }
             } finally {
                 out.close();
+            }
+            moveReplacing(partial, destination);
+        } finally {
+            partial.delete();
+        }
+    }
+
+    /** Saves original binary data through a sibling partial file, without closing the caller's input. / 호출자 입력을 닫지 않고 원본 이진 자료를 같은 디렉터리의 부분 파일을 거쳐 저장한다.
+     * @param target selected output file / 선택한 출력 파일
+     * @param input original byte stream / 원본 바이트 스트림
+     * @throws IOException on interruption, read or replacement failure / 중단·읽기 또는 교체 실패 시
+     */
+    public static synchronized void writeBytes(File target, InputStream input) throws IOException {
+        File destination = target.getAbsoluteFile();
+        File partial = newPartFile(destination.getParentFile(), destination.getName());
+        try {
+            OutputStream output = new FileOutputStream(partial);
+            try {
+                byte[] buffer = new byte[32768];
+                // 원본을 작은 블록으로 보내며 오래 걸리는 저장의 중단을 확인한다.
+                while (true) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedIOException("File save cancelled.");
+                    }
+                    int count = input.read(buffer);
+                    if (count < 0) {
+                        break;
+                    }
+                    output.write(buffer, 0, count);
+                }
+            } finally {
+                output.close();
             }
             moveReplacing(partial, destination);
         } finally {

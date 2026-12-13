@@ -1,12 +1,15 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
+import org.duckdns.hjow.swingwebpanel.download.SafeFiles;
 
 /** Owns the bytes or file used to open and save a viewer document. / 뷰어 문서를 열고 저장할 바이트 또는 파일을 소유한다. */
 final class PdfViewerSource {
@@ -84,6 +87,22 @@ final class PdfViewerSource {
      */
     PdfFile open(char[] password) throws IOException {
         return bytes != null ? PdfFile.open(bytes, password) : PdfFile.open(file, password);
+    }
+
+    /** Saves the prepared original bytes without changing the source document. / 원본 문서를 바꾸지 않고 준비한 원본 바이트를 저장한다.
+     * @param destination selected file / 선택한 파일
+     * @throws IOException on a read or output failure / 읽기 또는 출력 실패 시
+     */
+    void save(File destination) throws IOException {
+        if (file != null && file.getCanonicalFile().equals(destination.getCanonicalFile())) {
+            return;
+        }
+        InputStream input = bytes == null ? new FileInputStream(file) : new ByteArrayInputStream(bytes);
+        try {
+            SafeFiles.writeBytes(destination, input);
+        } finally {
+            input.close();
+        }
     }
 
     /** Releases a staged response file after all engine readers have closed. / 모든 엔진 판독기를 닫은 뒤 저장한 응답 파일을 해제한다. */
