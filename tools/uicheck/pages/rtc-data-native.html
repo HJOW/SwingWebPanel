@@ -6,9 +6,11 @@
 const peer = new RTCPeerConnection({iceServers: []});
 const useTrickle = location.search.includes('trickle');
 const verifyRestart = location.search.includes('restart');
+const verifyPartial = location.search.includes('partial');
 const localHostParameter = /(?:[?&])test-host=([0-9.]+)(?:&|$)/.exec(location.search);
 const localTestHost = location.hostname === '127.0.0.1' && localHostParameter ? localHostParameter[1] : null;
-const channel = peer.createDataChannel('loopback', {protocol: 'test'});
+const channel = peer.createDataChannel('loopback', verifyPartial
+    ? {protocol: 'test', ordered: false, maxRetransmits: 0} : {protocol: 'test'});
 let textSeen = false;
 let bytesSeen = false;
 channel.binaryType = 'arraybuffer';
@@ -18,6 +20,15 @@ function send(path, value) {
 peer.onconnectionstatechange = () => send('native', peer.iceConnectionState + '/' + peer.connectionState);
 channel.onopen = () => {
     send('native', 'channel ' + channel.id + ' open');
+    if (verifyPartial) {
+        try {
+            channel.send(new Uint8Array(8193));
+            return send('native', 'Swing message limit was ignored');
+        } catch (error) {
+            if (error.name !== 'TypeError') return send('native', String(error));
+        }
+        send('native', 'Swing message limit 8192 enforced');
+    }
     channel.send('한글 Chromium');
     channel.send(new Uint8Array([9, 0, 255]));
 };
@@ -40,6 +51,20 @@ channel.onclose = () => {
         if (verifyRestart) negotiate('-restart').catch(error => send('native', String(error)));
     }
 };
+peer.ondatachannel = event => {
+    const timed = event.channel;
+    if (!verifyPartial || timed.label !== 'timed' || !timed.ordered
+            || timed.maxPacketLifeTime !== 4000 || timed.maxRetransmits !== null) {
+        return send('native', 'unexpected timed channel options');
+    }
+    send('native', 'Swing ordered lifetime limit 4000 verified');
+    timed.onmessage = message => {
+        if (message.data === 'Swing lifetime and limit verified') {
+            timed.send('Chromium lifetime and limit verified');
+        }
+    };
+    timed.onclose = () => send('native', 'timed channel closed');
+};
 async function connect() {
     const version = navigator.userAgent.match(/Chrom(?:e|ium)\/([\d.]+)/);
     if (version) await send('native', 'Chromium ' + version[1]);
@@ -56,7 +81,9 @@ async function negotiate(suffix) {
         });
     }
     if (trickle) await trickle.publishDescription('offer' + suffix);
-    else await send('offer' + suffix, peer.localDescription.sdp);
+    else await send('offer' + suffix, verifyPartial
+        ? peer.localDescription.sdp.replace(/^a=max-message-size:\d+/m, 'a=max-message-size:12288')
+        : peer.localDescription.sdp);
     let answer = '';
     // Swing에서 응답 SDP를 게시할 때까지 루프백 중계 경로를 확인한다.
     for (let attempt = 0; !answer && attempt < 80; attempt++) {

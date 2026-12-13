@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d4-b1 Chromium 부분 신뢰 및 수신 한도 (2026-12-13) ===
+현재 작업 번호: P55-03-d4-b1 완료, P55-03-d4-b2 미완료.
+완료한 내용: 루프백 시험 페이지의 partial 모드에서 Chromium이 비순차 재전송 0회 채널을, Swing이 순차 수명 4000 ms 채널을 개설한다. 두 피어에 서로 다른 SDP 수신 한도를 알린다.
+변경 파일: tools/uicheck/pages/rtc-data-native.html, rtc-data-swing.html, tools/uicheck/AGENTS.md, tools/uicheck/README.md, AGENTS.md, docs/PROGRESS.md, docs/progress/webrtc.md.
+검증 결과: 독립 Chromium 159.0.0.0과 JRE 6u45 Swing에서 DCEP 옵션, 양방향 메시지와 채널 닫힘을 확인했다. Chromium은 8193바이트, Swing은 12289바이트 송신에서 TypeError를 반환했고 uicheck 저장소 단언과 종료 코드 0을 확인했다. 로그는 build/p55-partial-chromium.log에 있다.
+미해결 사항: 실제 선택 경로의 유실·재정렬과 재전송을 확인해야 한다.
+다음 작업 번호: P55-03-d4-b2.
+
 === P55-03-d3-c2 공개 부분 신뢰 데이터 채널 (2026-12-13) ===
 현재 작업 번호: P55-03-d3 완료, P55-03-d4-b1 미완료.
 완료한 내용: createDataChannel의 두 부분 신뢰 옵션을 Web IDL unsigned short로 변환하고 한 번에 하나를 DCEP로 교환한다. 제어 메시지는 계속 순차 신뢰 방식으로 보내며, 채널 사용자 메시지에 협상한 SCTP 정책을 적용한다.

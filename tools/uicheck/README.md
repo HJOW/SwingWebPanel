@@ -75,6 +75,8 @@ Trickle ICE 시험에서는 Swing과 Chromium 양쪽 URL에 `?trickle`을 붙이
 
 두 URL에 `?trickle-restart`를 붙이면 첫 채널이 닫힌 뒤 Chromium이 ICE를 재시작합니다. `--expect-storage rtc.data.restart connected-and-stale-rejected`로 새 연결과 이전 세대 후보 거부를 확인할 수 있습니다.
 
+두 URL에 `?partial`을 붙이고 `--expect-storage rtc.data.partial both-policies-and-limits`를 사용하면 부분 신뢰를 확인합니다. Chromium의 비순차 재전송 0회 채널과 Swing의 순차 수명 4000 ms 채널에서 양방향 메시지와 닫힘을 확인합니다. 시험용 SDP의 한도인 8192바이트와 12288바이트를 각각 한 바이트씩 넘는 송신은 거부됩니다.
+
 같은 컴퓨터의 릴레이 시험에서는 브라우저 시험 클래스와 uicheck를 컴파일한 뒤 Java 6에서 아래 명령을 실행합니다. `LOCAL_IPV4`에는 Swing이 후보를 바인딩할 로컬 인터페이스의 숫자 주소를 입력합니다.
 
 ```bat

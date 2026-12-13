@@ -305,6 +305,8 @@ Chromium 159.0.0.0의 제안과 Java 6u45 Swing의 응답으로 스트림 1의 D
 
 P55-03-d3-c2에서는 `maxPacketLifeTime`과 `maxRetransmits`를 DCEP OPEN에 연결했다. Java 6u45 피어 양쪽에서 순차 수명 채널과 비순차 재전송 0회 채널을 열었으며, 원격 옵션 조회, 바이너리 전송과 문자열 응답, 스트림 닫힘을 확인했다. 전송은 DCEP의 최대 32비트 매개변수를 사용하고 공개 읽기 속성은 unsigned short 범위로 표시한다. WebRTC 집중 회귀 70건이 통과했다. [WebRTC 데이터 채널 옵션](https://www.w3.org/TR/2025/REC-webrtc-20250313/#rtcdatachannelinit) · [DCEP](https://www.rfc-editor.org/rfc/rfc8832#section-5.1)
 
+P55-03-d4-b1에서 Chromium 159.0.0.0과 Java 6u45 Swing이 비순차 재전송 0회 및 순차 수명 4000 ms 채널을 서로 개설했다. 양방향 데이터와 닫힘을 확인했고, 시험 SDP에서 알린 크기 8192바이트와 12288바이트를 한 바이트씩 초과하자 양쪽 송신에서 TypeError가 발생했다. 비디오 모듈을 제외한 클래스패스를 사용했다. 로그는 `build/p55-partial-chromium.log`에 있다.
+
 ## P55-03-b4-b2-a 선택 쌍의 동의 갱신
 
 `IceConsent`가 지명한 주소에 4~6초마다 새 인증 Binding을 보내고 최대 12초 동안 해당 트랜잭션 응답을 기다린다. 인증 성공 응답으로 30초의 전송 동의를 갱신하고 만료·인증 403 이후에는 같은 경로의 응용 및 DTLS 송신을 중단한다. 가짜 키·잘못된 트랜잭션·순서가 뒤바뀐 응답과 만료를 포함한 Java 6 집중 시험 17건이 통과했다. 독립 Chromium과 데이터 채널을 닫은 시점부터 33초 뒤에도 연결이 유지되는 것을 Swing 페이지에서 확인했다. [RFC 7675 §5](https://www.rfc-editor.org/rfc/rfc7675#section-5)(2015-10, 2026-12-12 조회)

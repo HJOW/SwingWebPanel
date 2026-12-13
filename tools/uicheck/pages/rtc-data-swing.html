@@ -8,11 +8,15 @@ var peer = new RTCPeerConnection(turn ? {iceTransportPolicy:'relay',
     iceServers:[{urls:'turn:' + turn[1],username:'user',credential:'pass'}]} : {});
 var useTrickle = location.search.includes('trickle');
 var verifyRestart = location.search.includes('restart');
+var verifyPartial = location.search.includes('partial');
 var candidatesSeen = !useTrickle;
 var initialRemoteCandidate;
 var initialLocalFragment;
 var textSeen = false;
 var bytesSeen = false;
+var retryClosed = false;
+var timedClosed = false;
+var timedSeen = false;
 function send(path, value) {
     var request = new XMLHttpRequest();
     request.open('POST', '/rtc-bus/' + path);
@@ -23,6 +27,38 @@ peer.onconnectionstatechange = function() {
 };
 peer.ondatachannel = function(event) {
     var channel = event.channel;
+    if (verifyPartial) {
+        if (channel.ordered || channel.maxRetransmits !== 0 || channel.maxPacketLifeTime !== null) {
+            send('swing', 'unexpected retry channel options');
+            return;
+        }
+        send('swing', 'Chromium unordered retry limit 0 verified');
+        var timed = peer.createDataChannel('timed', {maxPacketLifeTime:4000});
+        timed.onopen = function() {
+            try {
+                timed.send(new Uint8Array(12289));
+                send('swing', 'Chromium message limit was ignored');
+                return;
+            } catch (error) {
+                if (error.name !== 'TypeError') {
+                    send('swing', String(error));
+                    return;
+                }
+            }
+            send('swing', 'Chromium message limit 12288 enforced');
+            timed.send('Swing lifetime and limit verified');
+        };
+        timed.onmessage = function(message) {
+            if (message.data === 'Chromium lifetime and limit verified') {
+                timedSeen = true;
+                timed.close();
+            }
+        };
+        timed.onclose = function() {
+            timedClosed = true;
+            finishPartial();
+        };
+    }
     channel.binaryType = 'arraybuffer';
     send('swing', 'channel ' + channel.id + ' ' + channel.readyState);
     channel.onmessage = function(received) {
@@ -40,6 +76,8 @@ peer.ondatachannel = function(event) {
     channel.onerror = function() { send('swing', 'channel error'); };
     channel.onclose = function() {
         if (textSeen && bytesSeen && peer.connectionState === 'connected') {
+            retryClosed = true;
+            if (verifyPartial) finishPartial();
             sessionStorage.setItem('rtc.data', 'exchanged-and-closed');
             if (useTrickle && candidatesSeen) sessionStorage.setItem('rtc.data.trickle', 'exchanged-and-closed');
             if (turn && candidatesSeen) {
@@ -61,6 +99,12 @@ peer.ondatachannel = function(event) {
         }
     };
 };
+function finishPartial() {
+    if (retryClosed && timedClosed && timedSeen && peer.connectionState === 'connected') {
+        sessionStorage.setItem('rtc.data.partial', 'both-policies-and-limits');
+        send('swing', 'partial reliability policies, message limits and close verified');
+    }
+}
 function localFragment() {
     var match = /^a=ice-ufrag:(.+)$/m.exec(peer.localDescription.sdp);
     return match ? match[1] : '';
@@ -102,7 +146,9 @@ function waitForOffer(suffix, remaining) {
             .then(function(answer) { return peer.setLocalDescription(answer); })
             .then(function() {
                 if (!trickle) {
-                    send('answer' + suffix, peer.localDescription.sdp);
+                    var sdp = peer.localDescription.sdp;
+                    send('answer' + suffix, verifyPartial
+                        ? sdp.replace(/^a=max-message-size:\d+/m, 'a=max-message-size:8192') : sdp);
                     return;
                 }
                 return trickle.publishDescription('answer' + suffix).then(function() {
