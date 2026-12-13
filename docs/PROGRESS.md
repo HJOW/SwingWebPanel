@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-05-c2b2 비표준 PDF 용지 출력 및 P55-05-b2 장치 확인 (2026-12-13) ===
+현재 작업 번호: P62 완료, P55-05-b2 미완료.
+완료한 내용: 브라우저 및 독립 PdfViewer로 JRE 6 Pageable PostScript를 생성하고 Ghostscript 10.08.1의 pdfwrite 장치에서 실제 PDF를 출력했다. 독립 뷰어에 설정한 PrinterJob을 전달하는 API와 검증 도구를 추가했다. Java Sound 장치 조회를 uicheck에 추가했다.
+변경 파일: PdfViewer, tools/uicheck 및 tools/pdfcheck의 인쇄 검증과 문서, AGENTS.md, README.md, docs/API_CONTRACT.md, docs/FEATURE_MATRIX.md, docs/progress/pdf.md, docs/PROGRESS.md.
+검증 결과: Poppler에서 두 출력의 240×180 및 360×240pt MediaBox, 빨강·파랑 화소와 양쪽 경로의 129600화소 동일성을 확인했다. 처음 클래스 디렉터리로 실행한 PDF 회귀는 JAR 검사 3건이 실패했다. 아티팩트와 swp.jar 속성을 제공한 JDK/JRE 6u45 재시험은 443건 통과, 실패·건너뜀 0건이다. 앞선 캡처 변경 뒤 WebRTC 회귀도 70건 통과했다.
+미해결 사항: 현재 세션은 Java Sound 모노 PCM 48/44.1/16/8 kHz에서 마이크 라인을 제공하지 않는다. 실제 입력은 검증하지 못했으며 합성 입력 검증은 이전 작업에 있다. Microsoft Print to PDF의 비표준 용지는 A4로 대체된다.
+다음 작업 번호: P55-05-c1.
+
 === P55-05-a2c 및 P55-05-b1 승인한 입력과 트랙 수명 (2026-12-13) ===
 현재 작업 번호: P55-05-a 완료, P55-05-b1 완료, P55-05-b2 미완료.
 완료한 내용: 허용한 getUserMedia가 작업자에서 지정한 입력을 열고 문서에 MediaStream을 반환한다. Java Sound 마이크와 Swing 호스트 입력 공급자를 추가했다. 각 장치는 복제 트랙과 수명을 공유하며 복제본을 포함한 마지막 정지에서 해제한다.

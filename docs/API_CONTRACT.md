@@ -780,7 +780,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 | `getPageCount()`, `getPageNumber()`, `getPageLabel()` | 현재 문서의 물리 쪽 수·1부터 시작하는 현재 번호·레이블을 반환한다. 열었거나 확정한 쪽이 없으면 0과 빈 레이블을 반환한다. |
 | `setPageNumber(int)`, `previousPage()`, `nextPage()` | 문서 내에서 이동한다. 범위 밖의 값을 직접 주면 거부하고, 이전·다음은 끝에서 멈춘다. 입력칸은 번호 또는 실제 레이블을 받으며 레이블 중복은 처음 나오는 쪽을 선택한다. |
 | `setZoom(double)`, `getZoom()`, `fitWidth()`, `fitPage()` | 1을 100%로 하며 수치 입력은 0.1–8 범위다. 맞춤 모드는 스크롤 뷰포트 변동에 따라 유효 배율을 다시 구한다. 확대에서는 래스터 메모리 한도와 표시 영역을 함께 고려한다. |
-| `save(File)`, `print()` | PDF 원본을 지정 파일로 저장하거나 Swing 인쇄 대화상자를 연다. 인쇄는 문서의 매체 크기와 회전, 주석의 인쇄 가시성을 적용한다. |
+| `save(File)`, `print()`, `print(PrinterJob, boolean)` | PDF 원본을 지정 파일로 저장하거나 인쇄한다. 인수 없는 호출은 인쇄 대화상자를 연다. 설정한 작업을 주면 뷰어가 Pageable을 지정하며, 두 번째 인수가 true이면 대화상자를 연다. 인쇄는 문서의 매체 크기와 회전, 주석의 인쇄 가시성을 적용한다. |
 | `addHyperlinkListener(HyperlinkListener)`, `removeHyperlinkListener(HyperlinkListener)` | 독립 뷰어에서 외부 링크의 활성화를 Swing 이벤트로 알린다. 문서 내부 링크는 뷰어에서 이동한다. |
 | `findText(String)`, `copyPageText()` | 첫 검색은 현재 쪽부터, 같은 검색어의 재검색은 다음 쪽부터 순회한다. 복사는 명령을 호출한 쪽의 추출 텍스트를 클립보드에 전달한다. |
 | `dispose()` | 원본과 임시 파일, 렌더 작업, 캐시 및 자체 연결을 해제한다. 반복 호출할 수 있으며 폐기 뒤 변경 명령은 `IllegalStateException`으로 거부한다. |
@@ -789,7 +789,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 
 확정한 저장과 인쇄 작업은 작업을 시작한 원본을 보유한다. 뷰어에서 다른 원본을 열거나 폐기한 뒤에도 작업을 마친다. 호스트는 보호 메서드 `createPrinterJob()`을 오버라이드해 인쇄 시스템을 지정할 수 있다.
 
-PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청한다. 실제 용지 선택은 JRE와 프린터의 지원에 좌우된다. JRE 6의 Microsoft Print to PDF에서 Letter·A4 혼합 문서는 쪽별 크기가 유지됐지만 비표준 크기는 A4로 대체됐다. 다른 장치의 비표준 용지 보존은 아직 검증하지 않았다. [인쇄 검증](progress/pdf.md#p62-05-실제-창과-pdf-프린터-중간-검증-2026-12-13)
+PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청한다. 실제 용지 선택은 JRE와 프린터의 지원에 좌우된다. JRE 6의 Microsoft Print to PDF는 비표준 크기를 A4로 출력한다. 브라우저와 독립 뷰어에 Java 6 PostScript 스트림 서비스의 `PrinterJob`을 전달해 인쇄하고, Ghostscript `pdfwrite`에서 두 비표준 쪽의 크기와 색을 보존하는 것을 확인했다. Ghostscript 실행은 외부에서 수행한다. [인쇄 검증](progress/pdf.md#p62-05-실제-창과-pdf-프린터-중간-검증-2026-12-13)
 
 `SwingWebPanel.isPdfModuleAvailable()`, `setPdfModuleEnabled(boolean)`, `isPdfModuleEnabled()`는 선택 비디오 모듈과 같은 로딩 경계를 사용한다. 독립적으로 생성한 라이브러리 컴포넌트에서 PDF 모듈은 꺼져 있으며 팝업은 여는 쪽의 설정을 이어받는다. 공급자가 설치되지 않은 상태에서 true 설정은 `IllegalStateException`으로 거부한다. 데스크톱 앱의 `content.pdfViewing` 설정은 기본 true이며 모듈이 설치된 경우 기존 탭·새 탭·팝업에 적용한다. 모듈이 없으면 설정은 보존하되 PDF 표시를 활성화하지 않는다. 설정 변경은 이후의 탐색에 반영한다.
 

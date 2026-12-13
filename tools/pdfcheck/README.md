@@ -24,3 +24,5 @@ tools\pdfcheck\run.bat measure sample.pdf 72 1 20
 비교 명령의 마지막 숫자 두 개는 성분별 허용 차이와 그 한도를 초과해도 되는 화소 수입니다. 예제의 2와 40은 절차를 보여 주는 값이므로 검사할 표본에 맞게 설정합니다. 비교가 통과하면 종료 코드 0, 치수나 허용치가 맞지 않으면 1, 파일을 읽을 수 없거나 인수가 잘못되면 2를 반환합니다.
 
 측정의 첫 표시 시간은 파일 열기를 포함합니다. 풀마다 기록한 최대 힙 사용량을 더하므로 한 순간에 사용한 정확한 힙 크기와는 차이가 날 수 있습니다.
+
+독립 뷰어의 인쇄는 `tools/pdfcheck/run.sh print-ps sample.pdf sample.ps` 또는 `tools\pdfcheck\run.bat print-ps sample.pdf sample.ps`로 확인합니다. 기존 출력 파일이 있으면 다른 이름을 지정합니다. JRE PostScript 스트림 서비스가 쪽마다 요청한 원본 용지 크기를 내보냅니다. 외부에서 Ghostscript를 사용하는 경우 `gs -dBATCH -dNOPAUSE -dAutoRotatePages=/None -sDEVICE=pdfwrite -sOutputFile=sample-output.pdf sample.ps`로 PDF를 만들 수 있습니다. Windows에서 Ghostscript의 콘솔 실행 파일 이름은 `gswin64c.exe`입니다.

@@ -104,7 +104,7 @@ Run `desktopapp/dist.sh` or `desktopapp\dist.bat` to build the Windows ZIP and L
 
 Add the optional PDF JAR and its browser and engine dependencies to the runtime classpath. A standalone `SwingWebPanel` starts with PDF viewing disabled; call `setPdfModuleEnabled(true)` before navigating after `isPdfModuleAvailable()` confirms the provider is present. With it enabled, PDF navigation displays a toolbar in the main document, frames and popups. Attachments still download. The optional module also provides `org.duckdns.hjow.swingwebpanel.pdf.PdfViewer` for use as a separate Swing component; call `setSource(File)`, `setSource(URL)` or `setSource(byte[])` and dispose it when finished. The desktop distribution includes the module and enables PDF viewing by default.
 
-PDF printing requests each page's original paper size, but the printer and JRE determine the actual paper. In the tested JRE 6 Microsoft Print to PDF service, Letter and A4 were preserved and custom sizes were replaced with A4. PDF 2.0 coverage and arbitrary printer sizes remain incomplete. [PDF API and limitations](docs/API_CONTRACT.md#543-독립-pdf-뷰어-및-브라우저-표시-p62)
+PDF printing requests each page's original paper size. The tested JRE 6 Microsoft Print to PDF driver used A4 for custom sizes. For custom page sizes, the browser and standalone viewer accept a caller-configured `PrinterJob`. The JRE 6 PostScript stream service and Ghostscript's PDF writer preserved both custom sizes in the test document. Ghostscript is an external verification and conversion tool. [PDF API and limitations](docs/API_CONTRACT.md#543-독립-pdf-뷰어-및-브라우저-표시-p62)
 
 ### Publishing to Maven Central
 

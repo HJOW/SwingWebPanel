@@ -79,6 +79,8 @@ Trickle ICE 시험에서는 Swing과 Chromium 양쪽 URL에 `?trickle`을 붙이
 
 유실과 재정렬을 시험하려면 `--serve`를 `--serve-rtc-loss LOCAL_IPV4`로 바꾸고 두 URL에 `?partial-loss`를 붙입니다. `LOCAL_IPV4`는 같은 컴퓨터에서 두 피어가 사용하는 IPv4 주소입니다. `--expect-storage rtc.data.loss reordered-and-retried`와 `[rtc-route]` 로그에서 재전송 0회 데이터의 포기, 두 패킷의 재정렬, 수명 채널의 재전송을 확인합니다. 시험 릴레이는 같은 호스트에 등록한 두 시험 끝점만 연결하고 암호문과 길이만 사용합니다.
 
+비표준 PDF 용지의 인쇄 스트림을 확인하려면 선택 PDF 모듈을 클래스패스에 넣고 `--pdf-module --url file:///.../sample.pdf --print-pdf-postscript sample.ps`를 실행합니다. 별도 PDF 변환기에서 이 PostScript의 쪽 크기를 확인할 수 있습니다. 마이크 입력 가용성은 `--microphone-info`로 실제 장치를 열지 않고 확인합니다.
+
 같은 컴퓨터의 릴레이 시험에서는 브라우저 시험 클래스와 uicheck를 컴파일한 뒤 Java 6에서 아래 명령을 실행합니다. `LOCAL_IPV4`에는 Swing이 후보를 바인딩할 로컬 인터페이스의 숫자 주소를 입력합니다.
 
 ```bat

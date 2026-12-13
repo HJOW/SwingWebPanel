@@ -191,6 +191,8 @@ public final class UiCheck {
                 printPdfDocument(steps.get(++i), false);
             } else if ("--print-pdf-custom".equals(s)) {
                 printPdfDocument(steps.get(++i), true);
+            } else if ("--print-pdf-postscript".equals(s)) {
+                printPdfPostScript(steps.get(++i));
             } else if ("--usepanel".equals(s)) {
                 usePanel();
             } else if ("--closedialogs".equals(s)) {
@@ -207,6 +209,10 @@ public final class UiCheck {
                 serve(steps.get(++i));
             } else if ("--video-module".equals(s)) {
                 panel.setVideoModuleEnabled(true);
+            } else if ("--pdf-module".equals(s)) {
+                panel.setPdfModuleEnabled(true);
+            } else if ("--microphone-info".equals(s)) {
+                microphoneInfo();
             } else if ("--key".equals(s)) {
                 key(steps.get(++i));
             } else if ("--type".equals(s)) {
@@ -318,7 +324,7 @@ public final class UiCheck {
                 || "--key".equals(step) || "--type".equals(step) || "--editor-type".equals(step) || "--hangul".equals(step) || "--clickbutton".equals(step)
                 || "--expect-file".equals(step) || "--printpdf".equals(step) || "--choose-file".equals(step)
                 || "--pdf-fixture".equals(step) || "--pdf-standard-fixture".equals(step) || "--print-pdf-document".equals(step)
-                || "--print-pdf-custom".equals(step) || "--serve-rtc-loss".equals(step)) {
+                || "--print-pdf-custom".equals(step) || "--print-pdf-postscript".equals(step) || "--serve-rtc-loss".equals(step)) {
             return 1;
         }
         return 0;
@@ -782,31 +788,77 @@ public final class UiCheck {
                     javax.print.DocFlavor.SERVICE_FORMATTED.PAGEABLE, null));
             attributes.add(FixtureMedia.INSTANCE);
         }
-        long deadline = System.currentTimeMillis() + 30000;
-        boolean accepted = false;
-        // PDF 열기가 끝날 때까지 인쇄 접수를 기다린다. 접수 뒤에는 중복 요청하지 않는다.
-        while (!accepted && System.currentTimeMillis() < deadline) {
-            accepted = panel.printPdf(job, attributes, false);
-            if (!accepted) {
-                Thread.sleep(100);
-            }
-        }
-        if (!accepted) {
+        if (!submitPdfPrint(job, attributes)) {
             failures++;
             System.out.println("[print-pdf-document] FAILED: PDF did not accept printing");
             return;
         }
-        deadline = System.currentTimeMillis() + 60000;
+        long deadline = System.currentTimeMillis() + 60000;
         // 비동기 인쇄 작업이 실제 PDF 끝 표식을 기록할 때까지 기다린다.
-        while (System.currentTimeMillis() < deadline && !hasPdfEnd(out)) {
+        while (System.currentTimeMillis() < deadline && !hasPrintTrailer(out, "%%EOF")) {
             Thread.sleep(200);
         }
-        boolean finished = hasPdfEnd(out);
+        boolean finished = hasPrintTrailer(out, "%%EOF");
         System.out.println("[print-pdf-document] service=" + chosen.getName() + " file=" + out + " size=" + out.length()
                 + " complete=" + finished);
         if (!finished) {
             failures++;
         }
+    }
+
+    /** Prints a displayed PDF into the JRE PostScript stream service. / 표시 중인 PDF를 JRE PostScript 스트림 서비스에 인쇄한다.
+     * @param path new PostScript destination file / 새 PostScript 출력 파일
+     * @throws Exception if the stream service is unavailable or printing fails / 스트림 서비스가 없거나 인쇄에 실패할 때 */
+    private void printPdfPostScript(String path) throws Exception {
+        File out = new File(path).getAbsoluteFile();
+        javax.print.StreamPrintServiceFactory[] factories = javax.print.StreamPrintServiceFactory.lookupStreamPrintServiceFactories(
+                javax.print.DocFlavor.SERVICE_FORMATTED.PAGEABLE, "application/postscript");
+        if (factories.length == 0) {
+            throw new IOException("This runtime has no PostScript Pageable print service");
+        }
+        if (!out.createNewFile()) {
+            throw new IOException("print destination already exists: " + out);
+        }
+        java.io.FileOutputStream output = new java.io.FileOutputStream(out);
+        javax.print.StreamPrintService service = factories[0].getPrintService(output);
+        try {
+            java.awt.print.PrinterJob job = java.awt.print.PrinterJob.getPrinterJob();
+            job.setPrintService(service);
+            job.setJobName("uicheck PDF PostScript");
+            if (!submitPdfPrint(job, new javax.print.attribute.HashPrintRequestAttributeSet())) {
+                throw new IOException("The PDF viewer did not accept the PostScript print job");
+            }
+            long deadline = System.currentTimeMillis() + 60000;
+            // 비동기 스트림이 트레일러를 출력한 뒤에만 목적지 파일을 닫는다.
+            while (System.currentTimeMillis() < deadline && !hasPrintTrailer(out, "%%EOF")) {
+                Thread.sleep(100);
+            }
+            if (!hasPrintTrailer(out, "%%EOF")) {
+                throw new IOException("The PostScript stream did not reach its trailer");
+            }
+            System.out.println("[print-pdf-postscript] " + service.getName() + " file=" + out + " size=" + out.length());
+        } finally {
+            service.dispose();
+            output.close();
+        }
+    }
+
+    /** Waits for the PDF viewer to accept one asynchronous job. / PDF 뷰어가 비동기 작업 하나를 접수할 때까지 기다린다.
+     * @param job configured job / 설정한 작업
+     * @param attributes printing attributes / 인쇄 속성
+     * @return true if the viewer accepted the job / 뷰어가 작업을 접수했으면 true
+     * @throws InterruptedException if waiting is interrupted / 대기 중 중단됐을 때 */
+    private boolean submitPdfPrint(java.awt.print.PrinterJob job, javax.print.attribute.PrintRequestAttributeSet attributes)
+            throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 30000;
+        // PDF 열기가 끝날 때까지 기다리고 인쇄를 한 번만 접수한다.
+        while (System.currentTimeMillis() < deadline) {
+            if (panel.printPdf(job, attributes, false)) {
+                return true;
+            }
+            Thread.sleep(100);
+        }
+        return false;
     }
 
     /** Selects only a PDF-named print service. / 이름에 PDF가 든 인쇄 서비스만 고른다.
@@ -887,10 +939,11 @@ public final class UiCheck {
         }
     }
 
-    /** Checks the PDF end marker without reading a whole output file. / 출력 파일 전체를 읽지 않고 PDF 끝 표식을 확인한다.
-     * @param file candidate PDF / 검사할 PDF
+    /** Checks for a print trailer without reading the whole output. / 출력 전체를 읽지 않고 인쇄 끝 표식을 확인한다.
+     * @param file candidate output / 검사할 출력
+     * @param marker expected trailer marker / 예상 끝 표식
      * @return true if the end marker is present / 끝 표식이 있으면 true */
-    private static boolean hasPdfEnd(File file) {
+    private static boolean hasPrintTrailer(File file, String marker) {
         if (!file.isFile() || file.length() == 0) {
             return false;
         }
@@ -902,7 +955,7 @@ public final class UiCheck {
             byte[] tail = new byte[size];
             input.seek(length - size);
             input.readFully(tail);
-            return new String(tail, "ISO-8859-1").indexOf("%%EOF") >= 0;
+            return new String(tail, "ISO-8859-1").indexOf(marker) >= 0;
         } catch (java.io.IOException e) {
             // 드라이버가 출력 파일을 잠근 동안에는 다음 확인 시 다시 읽는다.
             return false;
@@ -914,6 +967,17 @@ public final class UiCheck {
                     // 파일 닫기 오류는 아직 완료되지 않은 상태로 취급한다.
                 }
             }
+        }
+    }
+
+    /** Reports whether Java Sound advertises any microphone input without opening it. / 마이크를 열지 않고 Java Sound가 제공하는 입력이 있는지 알린다. */
+    private static void microphoneInfo() {
+        int[] sampleRates = { 48000, 44100, 16000, 8000 };
+        // 기본 마이크 공급자와 같은 네 가지 PCM 형식의 지원 여부만 조회한다.
+        for (int rate : sampleRates) {
+            javax.sound.sampled.AudioFormat format = new javax.sound.sampled.AudioFormat(rate, 16, 1, true, false);
+            javax.sound.sampled.DataLine.Info info = new javax.sound.sampled.DataLine.Info(javax.sound.sampled.TargetDataLine.class, format);
+            System.out.println("[microphone-info] rate=" + rate + " supported=" + javax.sound.sampled.AudioSystem.isLineSupported(info));
         }
     }
 

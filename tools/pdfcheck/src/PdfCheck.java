@@ -1,7 +1,10 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.image.BufferedImage;
+import java.awt.print.PrinterException;
+import java.awt.print.PrinterJob;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryPoolMXBean;
@@ -11,6 +14,9 @@ import java.util.Locale;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.print.DocFlavor;
+import javax.print.StreamPrintService;
+import javax.print.StreamPrintServiceFactory;
 
 /** Renders, compares and measures bounded PDF pages on the Java 6 engine. / Java 6 엔진에서 한도를 적용한 PDF 쪽을 렌더링·비교·측정한다. */
 public final class PdfCheck {
@@ -31,7 +37,7 @@ public final class PdfCheck {
             System.exit(run(args));
         } catch (IllegalArgumentException e) {
             System.err.println("pdfcheck: " + e.getMessage());
-            System.err.println("render PDF PAGE DPI PNG | compare ACTUAL EXPECTED DELTA OVER | measure PDF DPI FIRST COUNT");
+            System.err.println("render PDF PAGE DPI PNG | compare ACTUAL EXPECTED DELTA OVER | measure PDF DPI FIRST COUNT | print-ps PDF PS");
             System.exit(2);
         } catch (IOException e) {
             System.err.println("pdfcheck: " + e.getMessage());
@@ -56,7 +62,61 @@ public final class PdfCheck {
             measure(new File(args[1]), integer(args[2], 1, 2400), integer(args[3], 1, Integer.MAX_VALUE), integer(args[4], 1, MAX_PAGES));
             return 0;
         }
+        if (args.length == 3 && "print-ps".equals(args[0])) {
+            printPostScript(new File(args[1]), new File(args[2]));
+            return 0;
+        }
         throw new IllegalArgumentException("unknown command or argument count");
+    }
+
+    /** Prints the standalone viewer through the JRE's Pageable stream service. / 독립 뷰어를 JRE Pageable 스트림 서비스로 인쇄한다.
+     * @param source opened PDF path / 열 PDF 경로
+     * @param output new PostScript path / 새 PostScript 경로
+     * @throws IOException if either the open or print fails / 열기 또는 인쇄에 실패하면 */
+    private static void printPostScript(File source, File output) throws IOException {
+        StreamPrintServiceFactory[] services = StreamPrintServiceFactory.lookupStreamPrintServiceFactories(
+                DocFlavor.SERVICE_FORMATTED.PAGEABLE, "application/postscript");
+        if (services.length == 0) {
+            throw new IOException("No PostScript Pageable print service");
+        }
+        if (!output.createNewFile()) {
+            throw new IOException("PostScript destination already exists");
+        }
+        PdfViewer viewer = new PdfViewer();
+        FileOutputStream stream = new FileOutputStream(output);
+        StreamPrintService service = services[0].getPrintService(stream);
+        try {
+            PrinterJob job = PrinterJob.getPrinterJob();
+            job.setPrintService(service);
+            viewer.setSource(source);
+            long deadline = System.nanoTime() + 30000000000L;
+            // 독립 뷰어가 PDF를 열고 인쇄할 수 있을 때까지 기다린다.
+            while (viewer.getStatus() != PdfViewer.Status.READY && System.nanoTime() < deadline) {
+                Thread.sleep(50);
+            }
+            if (viewer.getStatus() != PdfViewer.Status.READY) {
+                throw new IOException("PDF viewer could not open the source: " + viewer.getStatusText());
+            }
+            viewer.print(job, false);
+            deadline = System.nanoTime() + 60000000000L;
+            // 전용 출력 작업이 인쇄 성공 상태를 게시할 때까지 스트림을 유지한다.
+            while (!"PDF print job sent.".equals(viewer.getStatusText()) && System.nanoTime() < deadline) {
+                Thread.sleep(100);
+            }
+            if (!"PDF print job sent.".equals(viewer.getStatusText()) || output.length() == 0) {
+                throw new IOException("PDF viewer print did not complete: " + viewer.getStatusText());
+            }
+            System.out.println("PostScript " + output + " bytes=" + output.length());
+        } catch (PrinterException unavailable) {
+            throw new IOException(unavailable);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException(interrupted);
+        } finally {
+            viewer.dispose();
+            service.dispose();
+            stream.close();
+        }
     }
 
     /** Validates a numeric option within its inclusive range. / 포함 범위 안에서 숫자 옵션을 검증한다.

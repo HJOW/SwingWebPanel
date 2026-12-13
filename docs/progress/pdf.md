@@ -8,7 +8,9 @@ PDF·비디오 포함 배포 JAR과 JRE 6u45를 사용해 `tools/uicheck`가 만
 
 같은 JRE 6과 프린터의 Letter(612×792pt)·A4(595×842pt) 혼합 입력은 각각 Letter(612×792pt), A4(595.32×841.92pt)로 출력됐고 빨강·파랑 쪽의 내용도 확인했다. 인쇄 서비스는 `PAGEABLE`에서 이름 있는 용지 10개를 보고하며 두 비표준 크기에 해당하는 용지는 없다. `PrinterJob.validatePage`는 네 입력 크기를 바꾸지 않고 반환했다. 따라서 표준 용지의 쪽별 전환은 동작하지만, 비표준 크기는 검증 결과만으로 실제 드라이버의 보존을 보장하지 못한다. 공개 Java 6 API와 다른 PDF 인쇄 서비스에서 비표준 용지를 보존할 수 있는지 추가 조사가 필요하다.
 
-Java 6의 공개 `MediaSizeName` 확장과 `MediaSize`로 180×240pt 사용자 정의 매체를 등록해 인쇄 작업 속성으로 요청했다. Microsoft Print to PDF는 `PAGEABLE`에서 해당 속성의 지원을 `false`로 보고했고 실제 출력 두 쪽 모두 A4였다(`build/p62-ui/custom-printer-retry.log`, `custom-printed.pdf`). JRE 6이 제공하는 스트림 인쇄 형식은 `application/postscript`였으나 이 프린터는 PostScript 입력을 지원하지 않았다. 첫 실행은 독립 패널에서 선택 PDF 모듈을 켜지 않아 인쇄 접수에 실패했고, PDF가 기본 활성인 새 데스크톱 설정으로 다시 실행했다. 이 결과는 현재 프린터와 JRE의 조합에 한정되며, 비표준 매체를 지원하는 다른 장치의 가능성은 배제하지 않는다. P62-05-c2b2와 상위 인쇄 완료 조건은 미완료로 둔다.
+Java 6의 공개 `MediaSizeName` 확장과 `MediaSize`로 180×240pt 사용자 정의 매체를 등록해 인쇄 작업 속성으로 요청했다. Microsoft Print to PDF는 `PAGEABLE`에서 해당 속성의 지원을 `false`로 보고했고 실제 출력 두 쪽 모두 A4였다(`build/p62-ui/custom-printer-retry.log`, `custom-printed.pdf`). 이 서비스는 PostScript 입력을 지원하지 않았다.
+
+P62-05-c2b2에서 브라우저의 `printPdf`와 독립 뷰어의 `print(PrinterJob, false)`에 JRE 6u45의 공개 `StreamPrintServiceFactory`로 얻은 PostScript 인쇄 작업을 전달했다. 각 스트림을 Ghostscript 10.08.1의 `pdfwrite`로 출력하고 Poppler에서 두 쪽의 MediaBox를 240×180pt와 360×240pt로 대조했다. 중앙 화소는 빨강·파랑으로 원본과 일치했다. 두 경로의 72 DPI 출력은 129,600화소에서 모두 같았다. `build/p62-ui`에 PostScript와 두 PDF를 보관했다. 외부 변환기는 Artifex 공식 배포를 설치 없이 풀어 검증에 사용했다. SHA-256은 `E661BFBBBBBD3935A5B6F26DD5E5856E3B1434288178A1132BE1CDD5FC28ADB8`이다. 기존 PDF 리소스의 배포 고지를 대조했으며 Ghostscript는 제품의 클래스패스·배포에 포함하지 않는다. [Artifex Ghostscript 10.08.1](https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/tag/gs10081)
 
 ## P61-01 규격과 범위
 

@@ -39,6 +39,9 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | `--pdf-printer-info` | 인쇄하지 않고 PDF 프린터의 표준 용지 지원, `validatePage` 결과 및 공개 용지 목록에서 가장 가까운 크기와 PostScript 입력·JRE 스트림 출력 형식을 출력한다 |
 | `--print-pdf-document FILE` | 현재 표시된 PDF를 `SwingWebPanel.printPdf`로 PDF 이름의 인쇄 서비스에만 대화 상자 없이 보낸다. 새 출력 파일에 PDF 끝 표식이 나타나기를 최대 60초 기다리고, 없으면 실패한다. 기존 파일은 덮어쓰지 않는다 |
 | `--print-pdf-custom FILE` | 위 인쇄와 같지만 공개 `MediaSizeName`을 확장해 등록한 180×240포인트 사용자 정의 용지를 속성으로 요청한다. 서비스의 해당 속성 지원 여부를 함께 출력한다. 한 인쇄 작업 전체에 적용되는 속성이다 |
+| `--print-pdf-postscript FILE` | 표시 중인 PDF를 JRE의 공개 `PAGEABLE` PostScript 스트림 인쇄 서비스로 보낸다. 새 PostScript 파일의 끝 표식이 기록된 뒤 `[print-pdf-postscript]` 로그와 바이트 수를 출력한다 |
+| `--pdf-module` | 선택 PDF 모듈을 포함한 클래스패스에서 현재 패널의 PDF 표시를 켠다 |
+| `--microphone-info` | Java Sound 기본 캡처의 48/44.1/16/8 kHz PCM 입력 지원 여부를 `[microphone-info]`로 출력한다. 장치는 열지 않는다 |
 | `--closedialogs` | 이 프로그램의 보이는 모든 대화 상자(`java.awt.Dialog`)를 실제 입력 없이 `dispose()` 하고 `[closedialogs] 수` 를 출력한다. 창을 닫으려고 `alt+F4` 를 보내지 않는다(활성 창이 다른 프로그램이면 그 프로그램을 닫는다) |
 | `--window NAME` | `--example` 와 같지만 브라우저 패널이 없는 예제(예: `DownloadPopupExample`)의 첫 보이는 JFrame 을 창으로 쓴다 |
 | `--dialogshot NAME` | 보이는 첫 JDialog(예: 다운로드 팝업)의 내용 영역을 `DIR/NAME.png` 로 저장한다(최대 10 초 기다림) |

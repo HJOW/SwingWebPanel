@@ -431,6 +431,26 @@ public class PdfViewer extends JPanel {
      * @throws IllegalStateException after disposal or before a PDF is ready / 폐기했거나 PDF가 준비되지 않았을 때
      */
     public void print() {
+        queuePrint(null, true);
+    }
+
+    /** Prints the open PDF with a caller-configured print service. / 호출자가 설정한 인쇄 서비스로 열린 PDF를 인쇄한다.
+     * The viewer owns the job until its asynchronous output finishes. / 비동기 출력이 끝날 때까지 뷰어가 작업을 소유한다.
+     * @param job configured job; its Pageable is assigned by this viewer / 설정한 인쇄 작업. Pageable은 뷰어가 지정한다
+     * @param dialog whether to show the job's print dialog / 인쇄 작업의 대화 상자를 표시할지 여부
+     * @throws IllegalArgumentException if job is null / job이 null일 때
+     * @throws IllegalStateException after disposal or before a PDF is ready / 폐기했거나 PDF가 준비되지 않았을 때 */
+    public void print(PrinterJob job, boolean dialog) {
+        if (job == null) {
+            throw new IllegalArgumentException("Print job is required");
+        }
+        queuePrint(job, dialog);
+    }
+
+    /** Requests printing on the EDT with the supplied job or the default one. / 지정 또는 기본 인쇄 작업을 EDT에서 요청한다.
+     * @param job configured job or null to create one / 설정한 인쇄 작업, 새로 만들면 null
+     * @param dialog whether to show the print dialog / 인쇄 대화 상자 표시 여부 */
+    private void queuePrint(final PrinterJob job, final boolean dialog) {
         checkAlive();
         if (status != Status.READY) {
             throw new IllegalStateException("No PDF is ready to print.");
@@ -439,7 +459,7 @@ public class PdfViewer extends JPanel {
             /** Opens the print dialog for the selected document. / 선택 문서의 인쇄 대화상자를 연다. */
             public void run() {
                 if (!disposed && document != null && pageCount != 0) {
-                    printDocument(document);
+                    printDocument(document, job, dialog);
                 }
             }
         });
@@ -644,13 +664,15 @@ public class PdfViewer extends JPanel {
 
     /** Captures print settings on the EDT, then queues the generated print book. / EDT에서 인쇄 설정을 보관하고 생성한 인쇄 책자를 예약한다.
      * @param selected retained document at command activation / 명령 활성화 시점에 보유한 문서
+     * @param configured print job provided by the caller or null / 호출자가 제공한 인쇄 작업 또는 null
+     * @param dialog whether to show the job's native dialog / 작업의 인쇄 대화 상자를 표시할지 여부
      */
-    private void printDocument(final PdfViewerDocument selected) {
+    private void printDocument(final PdfViewerDocument selected, PrinterJob configured, boolean dialog) {
         selected.retain();
         try {
-            final PrinterJob job = createPrinterJob();
+            final PrinterJob job = configured == null ? createPrinterJob() : configured;
             job.setPageable(new PdfPrintBook(selected.renderer));
-            if (job.printDialog() && !disposed) {
+            if ((!dialog || job.printDialog()) && !disposed) {
                 output(selected, "Printing PDF...", "PDF print job sent.", new Output() {
                     /** Prints the captured document with the configured service. / 설정한 서비스에서 보관한 문서를 인쇄한다.
                      * @param document retained source / 보유한 원본
