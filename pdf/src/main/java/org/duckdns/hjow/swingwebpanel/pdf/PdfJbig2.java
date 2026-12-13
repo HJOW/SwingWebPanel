@@ -14,6 +14,12 @@ final class PdfJbig2 {
     static final long OOB = Long.MIN_VALUE;
     /** Symbol dictionary segment shared with text and other dictionaries. / 문자 영역과 다른 사전이 공유하는 심벌 사전 세그먼트. */
     private static final int SYMBOL_DICTIONARY = 0;
+    /** Intermediate text region retained for a refinement. / 개선을 위해 보관하는 중간 문자 영역. */
+    private static final int INTERMEDIATE_TEXT = 4;
+    /** Immediate text region. / 즉시 문자 영역. */
+    private static final int IMMEDIATE_TEXT = 6;
+    /** Immediate lossless text region. / 즉시 무손실 문자 영역. */
+    private static final int LOSSLESS_TEXT = 7;
     /** User-defined Huffman table segment. / 사용자 정의 허프만 표 세그먼트. */
     private static final int TABLE = 53;
     /** Pattern dictionary segment used by a halftone. / 하프톤이 사용하는 패턴 사전 세그먼트. */
@@ -88,6 +94,13 @@ final class PdfJbig2 {
             case SYMBOL_DICTIONARY:
                 SymbolReferences refs = new SymbolReferences(segment);
                 dictionaries.put(segment, PdfJbig2SymbolDictionary.read(input, refs.dictionaries, refs.tables, work));
+                break;
+            case INTERMEDIATE_TEXT:
+            case IMMEDIATE_TEXT:
+            case LOSSLESS_TEXT:
+                Region text = new Region(input);
+                SymbolReferences textRefs = new SymbolReferences(segment);
+                output(segment, text, PdfJbig2Text.read(input, text, textRefs.dictionaries, textRefs.tables, work), false);
                 break;
             case TABLE:
                 PdfJbig2Huffman table = PdfJbig2Huffman.read(input);
