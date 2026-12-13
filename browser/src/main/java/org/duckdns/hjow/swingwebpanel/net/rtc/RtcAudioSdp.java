@@ -45,9 +45,17 @@ final class RtcAudioSdp {
      * @param description offer or answer / 제안 또는 응답
      * @return selected attributes or null without such a section / 선택 속성, 해당 섹션이 없으면 null */
     static RtcAudioSdp read(SdpDescription description) {
+        return read(description, false);
+    }
+
+    /** Selects an audio section for independent or bundled negotiation. / 독립 또는 BUNDLE 협상에 사용할 오디오 섹션을 고른다.
+     * @param description offer or answer / 제안 또는 응답
+     * @param bundledOffer whether to allow bundle-only ports / BUNDLE 전용 포트의 허용 여부
+     * @return supported audio section or null / 지원 오디오 섹션 또는 null */
+    static RtcAudioSdp read(SdpDescription description, boolean bundledOffer) {
         // 처음 호환되는 활성 오디오 섹션에서 피어의 페이로드 선호 순서를 사용한다.
         for (int i = 0; i < description.getMedia().size(); i++) {
-            RtcAudioSdp audio = readMedia(description, i, -1);
+            RtcAudioSdp audio = readMedia(description, i, -1, bundledOffer);
             if (audio != null) {
                 return audio;
             }
@@ -64,7 +72,7 @@ final class RtcAudioSdp {
         if (selected == null) {
             return null;
         }
-        RtcAudioSdp proposed = readMedia(offer, selected.index, selected.payloadType);
+        RtcAudioSdp proposed = offered(offer, selected);
         if (proposed == null || !selected.mid.equals(proposed.mid) || selected.encoding != proposed.encoding
                 || (selected.direction.send && !proposed.direction.receive)
                 || (selected.direction.receive && !proposed.direction.send)) {
@@ -78,20 +86,22 @@ final class RtcAudioSdp {
      * @param answer accepted section / 수락한 섹션
      * @return matching offered media / 일치하는 제안 미디어 */
     static RtcAudioSdp offered(SdpDescription offer, RtcAudioSdp answer) {
-        return readMedia(offer, answer.index, answer.payloadType);
+        return readMedia(offer, answer.index, answer.payloadType, true);
     }
 
     /** Checks one media section for a supported static or dynamic number. / 미디어 섹션 하나에서 지원 고정 또는 동적 번호를 찾는다.
      * @param description offer or answer / 제안 또는 응답
      * @param index media index / 미디어 순번
      * @param required wanted payload number or minus one / 필요한 페이로드 번호 또는 -1
+     * @param bundledOffer whether a bundle-only port is eligible / BUNDLE 전용 포트가 허용되는지 여부
      * @return one selected encoding or null / 선택 부호화 하나 또는 null */
-    private static RtcAudioSdp readMedia(SdpDescription description, int index, int required) {
+    private static RtcAudioSdp readMedia(SdpDescription description, int index, int required, boolean bundledOffer) {
         if (index >= description.getMedia().size()) {
             return null;
         }
         SdpDescription.Media media = description.getMedia().get(index);
-        if (media.getPort() == 0 || !"audio".equals(media.getKind()) || !RtcRtpAttributes.PROFILE.equals(media.getProtocol())
+        if (!"audio".equals(media.getKind()) || !RtcRtpAttributes.PROFILE.equals(media.getProtocol())
+                || !RtcBundleSdp.rtpPort(description, media, bundledOffer)
                 || !RtcRtpAttributes.flag(media, "rtcp-mux")) {
             return null;
         }

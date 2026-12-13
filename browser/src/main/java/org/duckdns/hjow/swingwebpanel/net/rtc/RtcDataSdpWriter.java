@@ -10,6 +10,8 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.G711Payload;
 public final class RtcDataSdpWriter {
     /** Offer media identifier allocated to the sole data association. / 단일 데이터 연결에 배정한 제안 미디어 식별자. */
     private static final String LOCAL_MID = "0";
+    /** Video MID when the first slot carries bundled audio. / 첫 슬롯에서 번들 오디오를 전송할 때의 영상 MID. */
+    private static final String BUNDLED_VIDEO_MID = "1";
     /** SDP default address until ICE nominates a candidate. / ICE가 후보를 지명하기 전까지의 SDP 기본 주소. */
     private static final String DEFAULT_ADDRESS = "IN IP4 0.0.0.0";
     /** Characters for uppercase hexadecimal certificate digests. / 인증서 다이제스트의 대문자 16진 문자. */
@@ -197,10 +199,68 @@ public final class RtcDataSdpWriter {
         return builder.toString();
     }
 
+    /** Offers audio and video on a single ICE and DTLS association. / 한 ICE·DTLS 연관에서 오디오와 비디오를 함께 제안한다.
+     * @param version SDP session version / SDP 세션 판번호
+     * @param audio local audio permissions / 로컬 오디오 권한
+     * @param video local video permissions / 로컬 비디오 권한
+     * @param audioSource local audio source / 로컬 오디오 출처
+     * @param videoSource local video source / 로컬 비디오 출처
+     * @param cname local RTCP name / 로컬 RTCP 이름
+     * @return offer with one tagged path and a bundle-only video follower / 태그가 붙은 경로 하나와 BUNDLE 전용 비디오가 있는 제안 */
+    String createMediaOffer(long version, Direction audio, Direction video, long audioSource, long videoSource, String cname) {
+        StringBuilder builder = start(version);
+        line(builder, "a=group:BUNDLE " + LOCAL_MID + " " + BUNDLED_VIDEO_MID);
+        appendAudio(builder, LOCAL_MID, "actpass", 0, G711Payload.PCMU, true, audio, audioSource, cname);
+        appendVideo(builder, BUNDLED_VIDEO_MID, null, DEFAULT_VP8, video, videoSource, cname, true, true, true);
+        return builder.toString();
+    }
+
+    /** Answers compatible audio and video with one selected BUNDLE tag. / 호환 오디오와 비디오에 BUNDLE 태그 하나로 응답한다.
+     * @param version SDP session version / SDP 세션 판번호
+     * @param offer original remote description / 원격 원래 설명
+     * @param passive whether DTLS uses the server role / DTLS 서버 역할 사용 여부
+     * @param audio local audio permissions / 로컬 오디오 권한
+     * @param video local video permissions / 로컬 비디오 권한
+     * @param audioSource local audio source / 로컬 오디오 출처
+     * @param videoSource local video source / 로컬 비디오 출처
+     * @param cname local RTCP name / 로컬 RTCP 이름
+     * @return answer with both sections or null when no common route is usable / 두 섹션에 대한 응답. 공통 경로가 없으면 null */
+    String createMediaAnswer(long version, SdpDescription offer, boolean passive, Direction audio, Direction video,
+            long audioSource, long videoSource, String cname) {
+        RtcAudioSdp offeredAudio = RtcAudioSdp.read(offer, true);
+        RtcVp8Sdp offeredVideo = RtcVp8Sdp.read(offer, -1, true);
+        int tag = RtcBundleSdp.offerTag(offer, offeredAudio, offeredVideo);
+        if (tag < 0) {
+            return null;
+        }
+        Direction audioAnswer = Direction.of(audio.send && offeredAudio.direction.receive, audio.receive && offeredAudio.direction.send);
+        Direction videoAnswer = Direction.of(video.send && offeredVideo.direction.receive, video.receive && offeredVideo.direction.send);
+        if (audioAnswer == Direction.INACTIVE || videoAnswer == Direction.INACTIVE) {
+            return null;
+        }
+        boolean audioTagged = tag == offeredAudio.index;
+        String setup = passive ? "passive" : "active";
+        StringBuilder builder = start(version);
+        line(builder, "a=group:BUNDLE " + (audioTagged ? offeredAudio.mid + " " + offeredVideo.mid : offeredVideo.mid + " " + offeredAudio.mid));
+        List<SdpDescription.Media> sections = offer.getMedia();
+        for (int i = 0; i < sections.size(); i++) { // 제안의 인덱스를 보존하고 비선택 섹션을 명시적으로 거부한다.
+            if (i == offeredAudio.index) {
+                appendAudio(builder, offeredAudio.mid, audioTagged ? setup : null, offeredAudio.payloadType, offeredAudio.encoding,
+                        false, audioAnswer, audioSource, cname);
+            } else if (i == offeredVideo.index) {
+                appendVideo(builder, offeredVideo.mid, audioTagged ? null : setup, offeredVideo.payloadType, videoAnswer, videoSource,
+                        cname, offeredVideo.pictureLoss, offeredVideo.reducedSize);
+            } else {
+                appendRejected(builder, sections.get(i));
+            }
+        }
+        return builder.toString();
+    }
+
     /** Writes a selected audio section and its RTP mapping. / 선택 오디오 섹션과 RTP 매핑을 쓴다.
      * @param builder SDP being generated / 생성 중인 SDP
      * @param mid media identifier / 미디어 식별자
-     * @param setup DTLS role / DTLS 역할
+     * @param setup DTLS role or null for a BUNDLE follower / DTLS 역할. BUNDLE의 태그 아닌 섹션이면 null
      * @param payload chosen audio payload number / 고른 오디오 페이로드 번호
      * @param encoding chosen codec / 고른 코덱
      * @param includeAlaw whether to advertise static PCMA in an offer / 제안에서 고정 PCMA도 알릴지 여부
@@ -210,7 +270,7 @@ public final class RtcDataSdpWriter {
     private void appendAudio(StringBuilder builder, String mid, String setup, int payload, G711Payload encoding, boolean includeAlaw,
             Direction direction, long source, String cname) {
         line(builder, "m=audio 9 " + RtcRtpAttributes.PROFILE + " " + payload + (includeAlaw ? " 8" : ""));
-        appendTransport(builder, mid, setup);
+        appendRtpTransport(builder, mid, setup, false);
         line(builder, "a=" + direction.attribute);
         line(builder, "a=rtcp-mux");
         line(builder, "a=rtpmap:" + payload + " " + encoding.name() + "/" + G711Payload.CLOCK_RATE);
@@ -220,7 +280,9 @@ public final class RtcDataSdpWriter {
         if (direction.send) {
             line(builder, "a=ssrc:" + source + " cname:" + cname);
         }
-        appendCandidates(builder);
+        if (setup != null) {
+            appendCandidates(builder);
+        }
     }
 
     /** Emits a secure bundled-capable VP8 section with its transport attributes. / 전송 속성을 포함한 번들 가능 보안 VP8 섹션을 쓴다.
@@ -235,8 +297,24 @@ public final class RtcDataSdpWriter {
      * @param reducedSize whether to advertise reduced-size RTCP / 축소 크기 RTCP를 알릴지 여부 */
     private void appendVideo(StringBuilder builder, String mid, String setup, int payload, Direction direction, long source,
             String cname, boolean pli, boolean reducedSize) {
-        line(builder, "m=video 9 " + RtcRtpAttributes.PROFILE + " " + payload);
-        appendTransport(builder, mid, setup);
+        appendVideo(builder, mid, setup, payload, direction, source, cname, pli, reducedSize, false);
+    }
+
+    /** Writes VP8 media with or without separately advertised transport. / 독립 전송 선언의 유무에 맞춰 VP8 미디어를 쓴다.
+     * @param builder SDP being generated / 생성 중인 SDP
+     * @param mid media identifier / 미디어 식별자
+     * @param setup DTLS role or null for a BUNDLE follower / DTLS 역할. BUNDLE의 태그 아닌 섹션이면 null
+     * @param payload negotiated VP8 type / 협상 VP8 유형
+     * @param direction selected media direction / 선택한 미디어 방향
+     * @param source local media source / 로컬 미디어 출처
+     * @param cname local RTCP name / 로컬 RTCP 이름
+     * @param pli whether picture-loss feedback is accepted / 화면 손실 피드백 수락 여부
+     * @param reducedSize whether a reduced RTCP packet is accepted / 축소 RTCP 패킷 수락 여부
+     * @param bundleOnly whether this is a zero-port bundle-only offer / 포트가 0인 BUNDLE 전용 제안 여부 */
+    private void appendVideo(StringBuilder builder, String mid, String setup, int payload, Direction direction, long source,
+            String cname, boolean pli, boolean reducedSize, boolean bundleOnly) {
+        line(builder, "m=video " + (bundleOnly ? 0 : 9) + " " + RtcRtpAttributes.PROFILE + " " + payload);
+        appendRtpTransport(builder, mid, setup, bundleOnly);
         line(builder, "a=" + direction.attribute);
         line(builder, "a=rtcp-mux");
         if (reducedSize) {
@@ -249,7 +327,26 @@ public final class RtcDataSdpWriter {
         if (direction.send) {
             line(builder, "a=ssrc:" + source + " cname:" + cname);
         }
-        appendCandidates(builder);
+        if (setup != null) {
+            appendCandidates(builder);
+        }
+    }
+
+    /** Writes either a tagged RTP transport or a BUNDLE follower identifier. / 태그 RTP 전송 또는 BUNDLE의 태그 아닌 식별자를 쓴다.
+     * @param builder SDP being generated / 생성 중인 SDP
+     * @param mid media identifier / 미디어 식별자
+     * @param setup DTLS role if the m-line advertises its own path / m 줄에 독립 경로를 알릴 때의 DTLS 역할
+     * @param bundleOnly whether a zero port is intended to remain available in BUNDLE / 0 포트를 BUNDLE에서 사용할 수 있게 제안하는지 여부 */
+    private void appendRtpTransport(StringBuilder builder, String mid, String setup, boolean bundleOnly) {
+        if (setup != null) {
+            appendTransport(builder, mid, setup);
+        } else {
+            line(builder, "c=" + DEFAULT_ADDRESS);
+            line(builder, "a=mid:" + mid);
+            if (bundleOnly) {
+                line(builder, "a=bundle-only");
+            }
+        }
     }
 
     /** Writes common session-level origin and ICE options. / 세션 수준 공통 원점과 ICE 옵션을 쓴다.
@@ -326,20 +423,7 @@ public final class RtcDataSdpWriter {
      * @param mid selected media identifier / 선택한 미디어 식별자
      * @return true if the mid belongs to an offered BUNDLE group / MID가 제안된 BUNDLE 그룹에 있으면 true */
     private static boolean inOfferedBundle(SdpDescription.Section session, String mid) {
-        for (String group : session.getAttributes("group")) { // 동일한 그룹 의미에 속한 MID를 토큰 단위로 비교한다.
-            if (group == null) {
-                continue;
-            }
-            String[] members = group.split("[ \t]+");
-            if (members.length > 1 && "BUNDLE".equals(members[0])) {
-                for (int i = 1; i < members.length; i++) { // 부분 문자열로 같은 식별자로 오인하지 않는다.
-                    if (mid.equals(members[i])) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
+        return !RtcBundleSdp.group(session, mid).isEmpty();
     }
 
     /** Formats the local certificate digest using SDP's hex-pair notation. / 로컬 인증서 다이제스트를 SDP의 16진 바이트 표기로 만든다.

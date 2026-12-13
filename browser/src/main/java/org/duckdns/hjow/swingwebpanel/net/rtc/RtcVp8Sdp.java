@@ -53,18 +53,41 @@ final class RtcVp8Sdp {
      * @param requestedPayload required mapping or minus one for peer preference / 필요한 매핑 또는 피어 선호를 사용하면 -1
      * @return selected attributes or null without supported video / 선택 속성. 지원 비디오가 없으면 null */
     static RtcVp8Sdp read(SdpDescription description, int requestedPayload) {
+        return read(description, requestedPayload, false);
+    }
+
+    /** Selects a video section for independent or bundled negotiation. / 독립 또는 BUNDLE 협상에 사용할 비디오 섹션을 고른다.
+     * @param description offer or answer / 제안 또는 응답
+     * @param requestedPayload wanted payload type or minus one / 필요한 페이로드 유형 또는 -1
+     * @param bundledOffer whether a bundle-only port is eligible / BUNDLE 전용 포트가 허용되는지 여부
+     * @return supported video section or null / 지원 비디오 섹션 또는 null */
+    static RtcVp8Sdp read(SdpDescription description, int requestedPayload, boolean bundledOffer) {
         List<SdpDescription.Media> media = description.getMedia();
         for (int index = 0; index < media.size(); index++) { // 지원 프로파일과 RTCP 다중화를 광고한 활성 영상만 확인한다.
-            SdpDescription.Media section = media.get(index);
-            if (section.getPort() == 0 || !"video".equals(section.getKind()) || !RtcRtpAttributes.PROFILE.equals(section.getProtocol())
-                    || !flag(section, "rtcp-mux")) {
-                continue;
+            RtcVp8Sdp video = readMedia(description, index, requestedPayload, bundledOffer);
+            if (video != null) {
+                return video;
             }
-            for (String format : section.getFormats()) { // 피어가 m= 줄에서 선호한 페이로드 순서를 따른다.
-                int payload = decimal(format, 127);
-                if (payload >= 96 && (requestedPayload < 0 || payload == requestedPayload) && vp8(section, format)) {
-                    return new RtcVp8Sdp(index, section, description.getSession(), payload);
-                }
+        }
+        return null;
+    }
+
+    /** Reads the format within one media section. / 미디어 섹션 하나에서 형식을 읽는다.
+     * @param description offer or answer / 제안 또는 응답
+     * @param index media section index / 미디어 섹션 순번
+     * @param requestedPayload wanted payload type or minus one / 필요한 페이로드 유형 또는 -1
+     * @param bundledOffer whether a bundle-only port is eligible / BUNDLE 전용 포트가 허용되는지 여부
+     * @return supported VP8 attributes or null / 지원 VP8 속성 또는 null */
+    private static RtcVp8Sdp readMedia(SdpDescription description, int index, int requestedPayload, boolean bundledOffer) {
+        SdpDescription.Media section = description.getMedia().get(index);
+        if (!"video".equals(section.getKind()) || !RtcRtpAttributes.PROFILE.equals(section.getProtocol())
+                || !RtcBundleSdp.rtpPort(description, section, bundledOffer) || !flag(section, "rtcp-mux")) {
+            return null;
+        }
+        for (String format : section.getFormats()) { // 피어가 m= 줄에서 선호한 페이로드 순서를 따른다.
+            int payload = decimal(format, 127);
+            if (payload >= 96 && (requestedPayload < 0 || payload == requestedPayload) && vp8(section, format)) {
+                return new RtcVp8Sdp(index, section, description.getSession(), payload);
             }
         }
         return null;
@@ -95,11 +118,19 @@ final class RtcVp8Sdp {
         if (selected == null) {
             return null;
         }
-        RtcVp8Sdp proposed = read(offer, selected.payloadType);
+        RtcVp8Sdp proposed = offered(offer, selected);
         if (proposed == null) {
             throw new IllegalArgumentException("The VP8 answer selected an unoffered format");
         }
         return negotiated(proposed, selected) ? selected : null;
+    }
+
+    /** Reads the exact offered section matching a selected answer. / 선택 응답과 정확히 대응하는 제안 섹션을 읽는다.
+     * @param offer original offer / 원래 제안
+     * @param answer selected VP8 answer section / 선택한 VP8 응답 섹션
+     * @return offered VP8 attributes or null / 제안한 VP8 속성 또는 null */
+    static RtcVp8Sdp offered(SdpDescription offer, RtcVp8Sdp answer) {
+        return answer.index >= offer.getMedia().size() ? null : readMedia(offer, answer.index, answer.payloadType, true);
     }
 
     /** Matches a payload identifier to its declared VP8 90 kHz clock mapping. / 페이로드 식별자와 선언한 VP8 90kHz 시계 매핑을 대조한다.

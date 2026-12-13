@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c3a1 오디오·영상 BUNDLE SDP (2026-12-13) ===
+현재 작업 번호: P55-05-c3a1 완료, P55-05-c3a2 미완료.
+완료한 내용: 태그 미디어만 ICE 후보와 DTLS 매개변수를 제공하는 오디오·영상 제안과 응답을 만든다. 포트 0의 BUNDLE 전용 제안과 비태그 응답을 읽고 정확히 대응하는 위치의 코덱·방향·RTP 출처를 검증한다. 그룹 없는 응답과 충돌하는 페이로드 유형·출처를 BUNDLE로 확정하지 않는다.
+변경 파일: RtcBundleSdp, RtcAudioSdp, RtcVp8Sdp, RtcDataSdpWriter, RtcSignalingSession, RtcBundleSdpTest, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 RTC 82건 통과, 실패·건너뜀 0건. 공통 ICE 자격 증명과 포트 0의 BUNDLE 전용 제안 및 충돌·누락 그룹의 JSEP 실패를 확인했다. build/p55-bundle-sdp-rtc.log. RFC 9143과 RFC 9429는 2026-12-13에 tools/webfetch로 조회했다.
+미해결 사항: SDP가 가리키는 공통 경로에 두 SRTP 출처를 연결하고 공개 피어에서 사용할 수 있게 해야 한다.
+다음 작업 번호: P55-05-c3a2.
+
 === P55-05-c2d 공개 카메라 트랙과 Chromium VP8 왕복 (2026-12-13) ===
 현재 작업 번호: P55-05-c2d 및 P55-05-c2 완료, P55-05-c3a 미완료.
 완료한 내용: 선택 VP8 인코더를 켠 문서의 카메라 캡처 트랙을 공개 addTrack과 연결했다. 보호 경로가 성립한 뒤 캡처 스레드에서 RGB를 부호화하고 트랙 비활성화는 같은 치수의 검정 화면을 보낸다. 피어 닫힘은 카메라를 정지시키지 않으며, 정지·문서 폐기는 장치를 해제한다.

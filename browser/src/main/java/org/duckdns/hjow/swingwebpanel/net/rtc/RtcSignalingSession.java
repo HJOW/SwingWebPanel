@@ -275,8 +275,9 @@ public final class RtcSignalingSession {
         Description answer = parse(type, sdp);
         validateAnswer(offer.sdp, answer.sdp);
         if (validateTransport) {
-            RtcVp8Sdp.accepted(offer.sdp, answer.sdp);
-            RtcAudioSdp.accepted(offer.sdp, answer.sdp);
+            RtcVp8Sdp video = RtcVp8Sdp.accepted(offer.sdp, answer.sdp);
+            RtcAudioSdp audio = RtcAudioSdp.accepted(offer.sdp, answer.sdp);
+            RtcBundleSdp.acceptedTag(offer.sdp, answer.sdp, audio, video);
         }
         setPending(remote, answer);
         if (type == Type.PRANSWER) { // 잠정 응답은 이전에 완료된 설명을 교체하지 않는다.
@@ -297,13 +298,13 @@ public final class RtcSignalingSession {
         if (validateTransport) {
             boolean offer = type == Type.OFFER;
             RtcDataSdp.read(parsed, offer);
-            RtcVp8Sdp video = RtcVp8Sdp.read(parsed, -1);
+            RtcVp8Sdp video = RtcVp8Sdp.read(parsed, -1, offer);
             if (video != null) {
-                new RtcSdpTransport(parsed.getMedia().get(video.index), parsed.getSession(), offer);
+                RtcBundleSdp.transport(parsed, video.index, offer);
             }
-            RtcAudioSdp audio = RtcAudioSdp.read(parsed);
+            RtcAudioSdp audio = RtcAudioSdp.read(parsed, offer);
             if (audio != null) {
-                new RtcSdpTransport(parsed.getMedia().get(audio.index), parsed.getSession(), offer);
+                RtcBundleSdp.transport(parsed, audio.index, offer);
             }
         }
         return new Description(type, parsed);
