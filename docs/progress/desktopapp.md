@@ -5,7 +5,7 @@ SwingWebPanel 로 만드는 Swing 웹 브라우저 서브 프로젝트 `desktopa
 
 ## P62-04-a 선택 PDF 실행 JAR (2026-12-13)
 
-`desktop-pdf` 프로필은 PDF 모듈을 런타임 의존성으로 더하고 실행 JAR에 공급자와 CMap·글리프 자료 및 고지를 포함한다. 기본 빌드에는 PDF 모듈이 없다. 프로필은 실행 JAR 이름을 바꾸지 않으며 `desktop-video`와 함께 사용할 수 있다. 설정 적용과 배포판 연결은 P62-04-b/c에서 다룬다.
+`desktop-pdf` 프로필은 PDF 모듈을 런타임 의존성으로 더하고 실행 JAR에 공급자와 CMap·글리프 자료 및 고지를 포함한다. 기본 빌드에는 PDF 모듈이 없다. 프로필은 실행 JAR 이름을 바꾸지 않으며 `desktop-video`와 함께 사용할 수 있다.
 
 ## P62-04-b PDF 표시 설정 (2026-12-13)
 

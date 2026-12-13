@@ -4,6 +4,14 @@ See LICENSE-ccadb.txt for the CCADB CA data and LICENSE-unicode.txt for
 Unicode data. The Public Suffix List is included as public_suffix_list.dat
 under the Mozilla Public License, v. 2.0 (https://mozilla.org/MPL/2.0/).
 
+Adobe PDF mapping data
+----------------------
+Adobe CMaps: Copyright 1990-2023 Adobe. All rights reserved.
+Adobe Unicode CMaps: Copyright 1990-2019 Adobe. All rights reserved.
+Adobe Glyph List and Zapf Dingbats: Copyright 2002-2019 Adobe.
+See LICENSE-adobe-cmaps.md, LICENSE-adobe-unicode.txt and
+LICENSE-adobe-glyphs.md for the included CMaps, Unicode mappings and glyph lists.
+
 MIT KEMAR HRTF
 --------------
 HRTF Measurements of a KEMAR Dummy-Head Microphone

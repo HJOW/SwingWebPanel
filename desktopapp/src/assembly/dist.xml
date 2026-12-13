@@ -38,6 +38,21 @@
       <outputDirectory>licenses</outputDirectory>
     </file>
     <file>
+      <source>../pdf/src/main/resources/org/duckdns/hjow/swingwebpanel/pdf/cmap/adobe/LICENSE.md</source>
+      <outputDirectory>licenses</outputDirectory>
+      <destName>LICENSE-adobe-cmaps.md</destName>
+    </file>
+    <file>
+      <source>../pdf/src/main/resources/org/duckdns/hjow/swingwebpanel/pdf/cmap/unicode/LICENSE.txt</source>
+      <outputDirectory>licenses</outputDirectory>
+      <destName>LICENSE-adobe-unicode.txt</destName>
+    </file>
+    <file>
+      <source>../pdf/src/main/resources/org/duckdns/hjow/swingwebpanel/pdf/fonts/AGL-LICENSE.md</source>
+      <outputDirectory>licenses</outputDirectory>
+      <destName>LICENSE-adobe-glyphs.md</destName>
+    </file>
+    <file>
       <source>../engine/src/main/resources/META-INF/LICENSE-unicode.txt</source>
       <outputDirectory>licenses</outputDirectory>
     </file>

@@ -34,7 +34,7 @@ java -jar desktopapp/target/swingwebpanel-desktopapp.jar [시작 주소]
 
 Windows 명령 프롬프트에서 `desktopapp\dist.bat`, POSIX 셸에서 `desktopapp/dist.sh`를 실행하면 JDK 6으로 검증하고 두 압축 파일을 `desktopapp/target/dist/`에 만듭니다. 파일명에 POM 버전이 들어갑니다.
 Windows에서 `*-windows.zip`을 풀고 `swingwebpanel.bat`를, Linux에서 `*-linux.tar.gz`를 풀고 `./swingwebpanel.sh`를 실행합니다. 시작 주소를 추가할 수 있습니다.
-런처는 PATH, `JAVA_HOME` 순서로 Java를 찾습니다. 배포판에는 TLS와 선택 비디오 모듈이 포함되며 비디오 재생은 콘텐츠 설정에서 켭니다.
+런처는 PATH, `JAVA_HOME` 순서로 Java를 찾습니다. 배포판에는 TLS, 비디오와 PDF 모듈이 포함됩니다. 비디오 재생은 콘텐츠 설정에서 켜며 PDF 문서 표시는 기본적으로 켜져 있습니다.
 
 ### 선택 비디오 빌드
 
@@ -44,6 +44,10 @@ java -jar desktopapp/target/swingwebpanel-desktopapp-video.jar [시작 주소]
 ```
 
 이 실행 JAR에는 VP8, VP9, AV1 WebM 재생을 제공하는 선택 비디오 모듈이 포함됩니다. **도구 → 설정 → 콘텐츠 → 비디오 재생 사용**을 켜면 이후 선택하는 미디어에 적용됩니다. 기본 앱에서는 체크 상자가 비활성화됩니다.
+
+### 선택 PDF 빌드
+
+`mvn -B -Pdesktop-pdf -pl desktopapp -am -Dmaven.test.skip=true package`로 PDF 모듈을 포함할 수 있습니다. `desktop-video`와 함께 지정하면 두 모듈을 모두 포함합니다. PDF는 기본적으로 앱 안에 표시되며 **도구 → 설정 → 콘텐츠 → PDF 문서 표시**에서 켜고 끌 수 있습니다. 설정 변경은 이후 열 문서에 적용됩니다.
 
 ### HTTPS
 

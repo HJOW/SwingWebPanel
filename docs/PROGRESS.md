@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-04-c PDF 포함 데스크톱 배포판 (2026-12-13) ===
+현재 작업 번호: P62-04-c 및 P62-04 완료.
+완료한 내용: Windows·POSIX 배포 스크립트에서 PDF와 비디오 프로필을 함께 켜고 Adobe CMap·Unicode·글리프 자료의 고지를 압축에 넣었다. 배포 안내와 설정 설명을 갱신했다.
+변경 파일: desktopapp 배포 스크립트·조립 서술자·사용 안내·제3자 고지, desktopapp/AGENTS.md, docs/progress/dist.md, docs/progress/desktopapp.md, AGENTS.md, docs/PROGRESS.md.
+검증 결과: `desktopapp/dist.bat -o -Dtest.filter=desktopapp`에서 JRE 6 데스크톱 회귀 73건 통과·2건 건너뜀과 앱 smoke 성공. ZIP·tar.gz의 JAR SHA-256, 두 공급자, 라이선스 3개와 tar의 0755를 확인하고 두 압축에서 JRE 6 런처 smoke 성공. Git for Windows에서 `desktopapp/dist.sh -o -DskipTests`로 재생성한 압축도 검사했다. sourcecheck 원본·압축 해제본 9개 위반 0건.
+미해결 사항: Linux 커널/JRE에서 배포판을 실행하지 못했다. P62-05의 PDF 전체 회귀, 실제 창 및 PDF 프린터 검증과 문서·라이선스 최종 검토가 남아 있다.
+다음 작업 번호: P62-05.
+
 === P62-04-b 데스크톱 PDF 표시 설정 (2026-12-13) ===
 현재 작업 번호: P62-04-b 완료.
 완료한 내용: `content.pdfViewing` 기본 true와 콘텐츠 설정 체크 상자를 추가했다. 모듈이 없으면 상자를 비활성화하고, 모듈이 있으면 기존·새 탭과 팝업에 설정을 적용한다. 설정 취소와 저장·재시작을 확인했다.
