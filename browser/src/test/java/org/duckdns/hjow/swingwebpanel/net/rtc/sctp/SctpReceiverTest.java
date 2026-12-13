@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpReceiver.Message;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpForwardTsn.Entry;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpSack.Gap;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -130,6 +131,45 @@ public final class SctpReceiverTest {
         Check.equal(Long.valueOf(4), Long.valueOf(receiver.acknowledge().receiveCredit), "reserve remains available");
         receiver.receive(data(1, COMPLETE, 4), messages);
         Check.equal(2, messages.size(), "first TSN still fits completely");
+    }
+
+    /** Drops orphaned fragments at a TSN wrap and releases only the skipped stream. / TSN 랩에서 단절 조각을 버리고 생략한 스트림만 앞당긴다. */
+    public void testForwardTsnDiscardsFragmentTailAndReleasesStream() {
+        SctpReceiver receiver = new SctpReceiver(0xfffffffeL, 64, 16);
+        List<Message> messages = new ArrayList<Message>();
+        receiver.receive(new SctpData(0xfffffffeL, 2, 0, 51, SctpData.BEGIN, new byte[] {1}), messages);
+        receiver.receive(new SctpData(0, 2, 0, 51, 0, new byte[] {2}), messages);
+        receiver.receive(new SctpData(1, 2, 0, 51, SctpData.END, new byte[] {3}), messages);
+        receiver.receive(new SctpData(2, 2, 1, 51, COMPLETE, new byte[] {4}), messages);
+        receiver.receive(new SctpData(3, 5, 0, 51, COMPLETE, new byte[] {5}), messages);
+        receiver.receive(new SctpData(4, 7, 1, 51, COMPLETE, new byte[] {6}), messages);
+        Check.equal(1, messages.size(), "other stream delivers before forwarding");
+        receiver.forward(new SctpForwardTsn(0xffffffffL, new Entry[] {new Entry(2, 0)}), messages);
+        Check.equal(2, messages.size(), "only the skipped stream releases its waiting message");
+        Check.equal(4, messages.get(1).bytes[0], "partial message bytes are discarded");
+        SctpSack sack = receiver.acknowledge();
+        Check.equal(Long.valueOf(4), Long.valueOf(sack.cumulativeTsn), "cumulative TSN advances through remaining contiguous slots");
+        Check.equal(Long.valueOf(63), Long.valueOf(sack.receiveCredit), "another stream still retains exactly one byte");
+        receiver.forward(new SctpForwardTsn(0xffffffffL, new Entry[] {new Entry(7, 0)}), messages);
+        Check.equal(2, messages.size(), "stale forward does not move any stream cursor");
+        receiver.receive(new SctpData(5, 7, 0, 51, COMPLETE, new byte[] {7}), messages);
+        Check.equal(4, messages.size(), "third stream is released by its actual missing message");
+    }
+
+    /** Delivers stranded complete messages in wrapped SSN order. / 랩을 통과하는 SSN 순서로 대기 완성 메시지를 전달한다. */
+    public void testForwardTsnDeliversStrandedSsnAcrossWrap() {
+        SctpReceiver receiver = new SctpReceiver(1, 32, 16);
+        List<Message> messages = new ArrayList<Message>();
+        receiver.forward(new SctpForwardTsn(1, new Entry[] {new Entry(7, 32767)}), messages);
+        receiver.forward(new SctpForwardTsn(2, new Entry[] {new Entry(7, 65533)}), messages);
+        receiver.receive(new SctpData(4, 7, 0, 51, COMPLETE, new byte[] {1}), messages);
+        receiver.receive(new SctpData(5, 7, 65535, 51, COMPLETE, new byte[] {2}), messages);
+        Check.equal(0, messages.size(), "stream waits for SSN 65534");
+        receiver.forward(new SctpForwardTsn(3, new Entry[] {new Entry(7, 0)}), messages);
+        Check.equal(2, messages.size(), "the skipped range releases arrived complete messages");
+        Check.equal(65535, messages.get(0).sequence, "delivery starts before the 16-bit wrap");
+        Check.equal(0, messages.get(1).sequence, "delivery continues after the wrap");
+        Check.equal(Long.valueOf(32), Long.valueOf(receiver.acknowledge().receiveCredit), "stranded delivery releases window credit");
     }
 
     /** Rejects fragment markers and message sizes outside the negotiated bounds. / 협상 범위 밖의 조각 표시와 메시지 크기를 거부한다. */

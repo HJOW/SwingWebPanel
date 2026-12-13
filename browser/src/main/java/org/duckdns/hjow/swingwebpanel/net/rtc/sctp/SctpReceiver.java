@@ -3,10 +3,14 @@ package org.duckdns.hjow.swingwebpanel.net.rtc.sctp;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpForwardTsn.Entry;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpSack.Gap;
 
 /** Bounded receive window for legacy SCTP DATA fragments. / 기존 SCTP DATA 조각을 위한 유한 수신 윈도. */
@@ -42,6 +46,8 @@ final class SctpReceiver {
     private long cumulative;
     /** Message under construction in consecutive TSN order. / 연속 TSN 순서로 조립 중인 메시지. */
     private Assembly assembly;
+    /** Whether a leading continuation may still belong to an abandoned message. / 선두 연속 조각이 포기한 메시지에 속할 수 있는지 여부. */
+    private boolean discardContinuation;
 
     /** Creates a receiver for one association. / 연관 하나의 수신기를 만든다.
      * @param initialTsn first TSN negotiated with the peer / 상대와 협상한 첫 TSN
@@ -90,6 +96,33 @@ final class SctpReceiver {
         consumeContiguous(completed);
     }
 
+    /** Advances past abandoned TSNs and exposes any stranded ordered messages. / 포기한 TSN을 지나 진행하고 대기 중인 순차 메시지를 전달한다.
+     * @param forward authenticated forward acknowledgement / 인증된 전달 순번 청크
+     * @param completed application delivery list / 응용 전달 목록 */
+    void forward(SctpForwardTsn forward, List<Message> completed) {
+        long advance = distance(forward.cumulativeTsn);
+        if (advance == 0 || advance >= 0x80000000L) { // 이미 적용한 청크나 이전 TSN은 수신 상태를 되돌리지 않는다.
+            return;
+        }
+        Iterator<Map.Entry<Long, SctpData>> queued = pending.entrySet().iterator();
+        while (queued.hasNext()) { // 새 누적 지점까지의 슬롯과 남은 조각은 더 이상 필요하지 않다.
+            Map.Entry<Long, SctpData> fragment = queued.next();
+            if (distance(fragment.getKey().longValue()) <= advance) {
+                if (fragment.getValue() != null) {
+                    pendingBytes -= fragment.getValue().payloadSize();
+                }
+                queued.remove();
+            }
+        }
+        cumulative = forward.cumulativeTsn;
+        assembly = null;
+        discardContinuation = true;
+        for (Entry skipped : forward.getStreams()) { // 청크가 알린 순차 스트림에만 순번 생략을 적용한다.
+            skipOrdered(skipped, completed);
+        }
+        consumeContiguous(completed);
+    }
+
     /** Advances over contiguous buffered TSNs without redelivering assembled data. / 연속 버퍼 TSN을 진행하되 조립된 데이터를 다시 전달하지 않는다.
      * @param completed application delivery list / 응용 전달 목록 */
     private void consumeContiguous(List<Message> completed) {
@@ -104,6 +137,7 @@ final class SctpReceiver {
                     throw new IllegalArgumentException("Interleaved SCTP DATA would invalidate the current message");
                 }
                 cumulative = key.longValue();
+                discardContinuation = false;
             }
             key = Long.valueOf((cumulative + 1) & TSN_MASK);
         }
@@ -258,6 +292,14 @@ final class SctpReceiver {
      * @param completed destination for completed messages / 완성된 메시지의 대상 */
     private void consume(SctpData data, List<Message> completed) {
         int fragments = data.flags & COMPLETE;
+        if (discardContinuation) { // TSN을 건너뛴 직후에는 버려진 메시지의 끝 조각이 올 수 있다.
+            if ((fragments & SctpData.BEGIN) == 0) {
+                cumulative = data.tsn;
+                discardContinuation = (fragments & SctpData.END) == 0;
+                return;
+            }
+            discardContinuation = false;
+        }
         if ((fragments & SctpData.BEGIN) != 0) {
             if (assembly != null) {
                 throw new IllegalArgumentException("Interleaved SCTP DATA would invalidate the current message");
@@ -302,12 +344,7 @@ final class SctpReceiver {
             completed.add(message);
             return;
         }
-        Integer id = Integer.valueOf(message.stream);
-        OrderedStream stream = streams.get(id);
-        if (stream == null) {
-            stream = new OrderedStream();
-            streams.put(id, stream);
-        }
+        OrderedStream stream = orderedStream(message.stream);
         int distance = (message.sequence - stream.next) & 0xffff;
         if (distance >= 0x8000) { // 이미 넘긴 SSN은 새 메시지로 전달하지 않는다.
             return;
@@ -323,13 +360,71 @@ final class SctpReceiver {
         }
         completed.add(message);
         stream.next = (stream.next + 1) & 0xffff;
+        drainOrdered(stream, completed);
+    }
+
+    /** Advances one ordered stream through the indicated sequence. / 지정한 순번까지 순차 스트림 하나를 진행한다.
+     * @param skipped highest skipped SSN for the stream / 스트림의 생략한 최대 SSN
+     * @param completed application delivery list / 응용 전달 목록 */
+    private void skipOrdered(Entry skipped, List<Message> completed) {
+        OrderedStream stream = orderedStream(skipped.id);
+        final int next = stream.next;
+        int advance = (skipped.sequence - next) & 0xffff;
+        if (advance >= 0x8000) {
+            return;
+        }
+        List<Message> stranded = new ArrayList<Message>();
+        for (Message message : stream.waiting.values()) { // 생략 범위에 도착한 완성 메시지는 버리지 않는다.
+            if (((message.sequence - next) & 0xffff) <= advance) {
+                stranded.add(message);
+            }
+        }
+        Collections.sort(stranded, new Comparator<Message>() {
+            /** Compares sequences relative to the last expected number. / 마지막 예상 순번을 기준으로 순번을 비교한다. */
+            public int compare(Message first, Message second) {
+                return ((first.sequence - next) & 0xffff) - ((second.sequence - next) & 0xffff);
+            }
+        });
+        for (Message message : stranded) { // 랩을 통과할 때도 스트림 순서대로 보류를 해제한다.
+            stream.waiting.remove(Integer.valueOf(message.sequence));
+            releaseOrdered(stream, message, completed);
+        }
+        stream.next = (skipped.sequence + 1) & 0xffff;
+        drainOrdered(stream, completed);
+    }
+
+    /** Finds or initializes the ordered cursor for a stream. / 스트림의 순차 커서를 찾거나 시작한다.
+     * @param number stream identifier / 스트림 식별자
+     * @return receive sequence state / 수신 순번 상태 */
+    private OrderedStream orderedStream(int number) {
+        Integer id = Integer.valueOf(number);
+        OrderedStream stream = streams.get(id);
+        if (stream == null) {
+            stream = new OrderedStream();
+            streams.put(id, stream);
+        }
+        return stream;
+    }
+
+    /** Delivers buffered messages beginning at the expected sequence. / 예상 순번에서 시작하는 대기 메시지를 전달한다.
+     * @param stream receive sequence state / 수신 순번 상태
+     * @param completed application delivery list / 응용 전달 목록 */
+    private void drainOrdered(OrderedStream stream, List<Message> completed) {
         Message next;
         while ((next = stream.waiting.remove(Integer.valueOf(stream.next))) != null) { // 간격 복구 뒤 같은 스트림의 순차 메시지를 꺼낸다.
             stream.next = (stream.next + 1) & 0xffff;
-            stream.waitingBytes -= next.bytes.length;
-            waitingBytes -= next.bytes.length;
-            completed.add(next);
+            releaseOrdered(stream, next, completed);
         }
+    }
+
+    /** Releases the window credit of one delivered queued message. / 전달한 대기 메시지 하나의 윈도 크레딧을 해제한다.
+     * @param stream receive sequence state / 수신 순번 상태
+     * @param message buffered complete message / 대기 완성 메시지
+     * @param completed application delivery list / 응용 전달 목록 */
+    private void releaseOrdered(OrderedStream stream, Message message, List<Message> completed) {
+        stream.waitingBytes -= message.bytes.length;
+        waitingBytes -= message.bytes.length;
+        completed.add(message);
     }
 
     /** Independent sequence and backlog for one incoming stream. / 수신 스트림 하나의 독립 순번과 대기 목록. */
