@@ -218,7 +218,7 @@ final class PdfPageRenderer {
         int rasterWidth = dimension(swapped ? height : width);
         int rasterHeight = dimension(swapped ? width : height);
         // 기본 출력은 화소당 4바이트다. 쪽 래스터 외에 글꼴·디코딩과 별도로 제한한 계층이 사용할 힙을 남긴다.
-        if ((long) rasterWidth * rasterHeight > Math.min(MAX_PIXELS, Runtime.getRuntime().maxMemory() / 14)) {
+        if ((long) rasterWidth * rasterHeight > pixelLimit()) {
             throw PdfLexer.limit("PDF page raster exceeds its pixel budget", 0);
         }
         BufferedImage image = new BufferedImage(rasterWidth, rasterHeight, BufferedImage.TYPE_INT_ARGB_PRE);
@@ -244,6 +244,28 @@ final class PdfPageRenderer {
         } finally {
             canvas.dispose();
         }
+    }
+
+    /** Returns the largest comfortable sampling zoom for a bounded raster cache. / 제한된 래스터 캐시에 맞는 최대 표본 배율을 반환한다.
+     * @param page page geometry / 쪽 영역
+     * @param requested requested pixels per point / 요청한 포인트당 화소 수
+     * @param pixels caller's pixel allowance / 호출자 화소 한도
+     * @return requested scale or a reduced sampling scale / 요청 배율 또는 축소한 표본 배율
+     */
+    static double fitRaster(PdfCatalog.Page page, double requested, long pixels) {
+        double width = (page.cropBox.right - page.cropBox.left) * page.userUnit;
+        double height = (page.cropBox.top - page.cropBox.bottom) * page.userUnit;
+        double budget = Math.min(pixels, pixelLimit());
+        // 정수 올림으로 추가되는 한두 줄이 예산을 넘지 않도록 여유를 두고 배율을 낮춘다.
+        double scale = Math.min((MAX_SIDE - 1) / Math.max(width, height), Math.sqrt((budget * .95) / (width * height)));
+        return scale > 0 && scale < requested ? scale : requested;
+    }
+
+    /** Returns the page raster pixel budget for the current JVM heap. / 현재 JVM 힙의 쪽 래스터 화소 한도를 반환한다.
+     * @return allowed pixel count / 허용 화소 수
+     */
+    private static long pixelLimit() {
+        return Math.min(MAX_PIXELS, Runtime.getRuntime().maxMemory() / 14);
     }
 
     /** Converts a positive page extent to an integer raster dimension before allocation. / 메모리를 할당하기 전에 양의 쪽 크기를 정수 이미지 크기로 바꾼다.

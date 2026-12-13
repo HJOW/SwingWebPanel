@@ -165,7 +165,7 @@ public final class PdfViewerSourceTest {
     }
 
     /** Records status changes together with the delivery-thread assertion. / 전달 스레드 검사와 함께 상태 변경을 기록한다. */
-    private static final class StatusLog implements PropertyChangeListener {
+    static final class StatusLog implements PropertyChangeListener {
         /** Published status events in order. / 순서대로 보관한 확정 상태 이벤트. */
         private final BlockingQueue<PdfViewer.Status> events = new LinkedBlockingQueue<PdfViewer.Status>();
         /** Whether all status events arrived on the EDT. / 모든 상태 이벤트가 EDT에 도착했는지 여부. */

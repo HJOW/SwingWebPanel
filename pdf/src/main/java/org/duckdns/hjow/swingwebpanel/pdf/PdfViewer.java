@@ -1,9 +1,15 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
@@ -13,12 +19,19 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadFactory;
+import javax.swing.AbstractAction;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JScrollPane;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.event.ChangeEvent;
+import javax.swing.event.ChangeListener;
 
 /** Optional Swing component for opening and displaying PDF documents. / PDF 문서를 열고 표시하는 선택형 Swing 컴포넌트. */
 public class PdfViewer extends JPanel {
@@ -30,6 +43,26 @@ public class PdfViewer extends JPanel {
     public static final String PROPERTY_PAGE_COUNT = "pageCount";
     /** Property fired when the current page number changes. / 현재 쪽 번호가 바뀔 때 통지하는 속성. */
     public static final String PROPERTY_PAGE_NUMBER = "pageNumber";
+    /** Property fired when the effective display zoom changes. / 유효 표시 확대율이 바뀔 때 통지하는 속성. */
+    public static final String PROPERTY_ZOOM = "zoom";
+    /** Smallest supported numeric zoom. / 지원하는 수치 확대율의 최솟값. */
+    private static final double MIN_ZOOM = .1;
+    /** Largest supported numeric zoom. / 지원하는 수치 확대율의 최댓값. */
+    private static final double MAX_ZOOM = 8;
+    /** Name of the scrollable document card. / 스크롤 가능한 문서 카드의 이름. */
+    private static final String DOCUMENT_CARD = "document";
+    /** Name of the loading or status card. / 로딩 또는 상태 카드의 이름. */
+    private static final String STATUS_CARD = "status";
+
+    /** Selects how the current zoom responds to viewport changes. / 뷰포트 변경에 현재 확대율이 반응하는 방식을 선택한다. */
+    private enum Fit {
+        /** Use a fixed zoom. / 고정 확대율을 사용한다. */
+        FIXED,
+        /** Fit the selected page width. / 선택한 쪽 너비에 맞춘다. */
+        WIDTH,
+        /** Fit the full selected page. / 선택한 쪽 전체에 맞춘다. */
+        PAGE
+    }
 
     /** Lifecycle status of the selected PDF source. / 선택한 PDF 원본의 수명 상태. */
     public enum Status {
@@ -65,6 +98,29 @@ public class PdfViewer extends JPanel {
             return thread;
         }
     });
+    /** Continuously stacked document pages. / 연속으로 배치한 문서 쪽. */
+    private final PdfViewerCanvas canvas = new PdfViewerCanvas(worker);
+    /** Scroll pane for independent document viewing. / 독립 문서 보기용 스크롤 창. */
+    private final JScrollPane scroll = new JScrollPane(canvas);
+    /** Switches between the status view and the scrolled document. / 상태 화면과 스크롤 문서 화면을 전환한다. */
+    private final CardLayout cardLayout = new CardLayout();
+    /** Central area containing document and status cards. / 문서와 상태 카드를 가진 중앙 영역. */
+    private final JPanel cards = new JPanel(cardLayout);
+    /** Toolbar for document navigation. / 문서 이동 도구 모음. */
+    private final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 4));
+    /** Editable page number or label. / 편집할 수 있는 쪽 번호 또는 레이블. */
+    private final JTextField pageField = new JTextField(5);
+    /** Read-only document page count. / 읽기 전용 문서 쪽 수. */
+    private final JLabel pageTotal = new JLabel();
+    /** Applies all toolbar commands. / 모든 도구 모음 명령을 적용한다. */
+    private final ActionListener navigation = new ActionListener() {
+        /** Runs the command of a toolbar control. / 도구 모음 컨트롤의 명령을 실행한다.
+         * @param event toolbar action / 도구 모음 동작
+         */
+        public void actionPerformed(ActionEvent event) {
+            navigate(event.getActionCommand());
+        }
+    };
 
     /** Latest published status. / 가장 최근 확정한 상태. */
     private volatile Status status = Status.EMPTY;
@@ -76,6 +132,8 @@ public class PdfViewer extends JPanel {
     private volatile int pageNumber;
     /** Published current page label. / 확정한 현재 쪽 레이블. */
     private volatile String pageLabel = "";
+    /** Published effective zoom. / 확정한 유효 확대율. */
+    private volatile double zoom = 1;
     /** Immediate disposal guard for calls from any thread. / 모든 스레드에서 호출하는 즉시 폐기 검사. */
     private volatile boolean disposed;
 
@@ -93,6 +151,10 @@ public class PdfViewer extends JPanel {
     private Future<?> opening;
     /** Owned password copy even if its open task is cancelled before it starts. / 열기 작업이 시작 전에 취소되어도 소유하는 암호 사본. */
     private char[] pendingPassword;
+    /** Current viewport scaling mode, owned by the EDT. / EDT가 소유한 현재 뷰포트 확대 방식. */
+    private Fit fit = Fit.FIXED;
+    /** Prevents programmatic layout changes from replacing the selected page. / 프로그램 배치 변경이 선택 쪽을 바꾸지 않게 한다. */
+    private boolean adjustingView;
 
     /** Creates an empty PDF viewer with a document-local password prompt. / 문서 내부 암호 입력을 갖춘 빈 PDF 뷰어를 만든다. */
     public PdfViewer() {
@@ -120,7 +182,11 @@ public class PdfViewer extends JPanel {
         passwordPanel.add(passwordField);
         passwordPanel.add(unlock);
         passwordPanel.setVisible(false);
-        add(statusLabel, BorderLayout.CENTER);
+        initializeNavigation();
+        cards.add(statusLabel, STATUS_CARD);
+        cards.add(scroll, DOCUMENT_CARD);
+        add(toolbar, BorderLayout.NORTH);
+        add(cards, BorderLayout.CENTER);
         add(passwordPanel, BorderLayout.SOUTH);
     }
 
@@ -225,6 +291,316 @@ public class PdfViewer extends JPanel {
      */
     public String getPageLabel() {
         return pageLabel;
+    }
+
+    /** Selects a one-based page and scrolls to it. / 1부터 시작하는 쪽을 선택해 스크롤한다.
+     * @param page one-based page number / 1부터 시작하는 쪽 번호
+     * @throws IllegalArgumentException if the number is out of range / 번호가 범위를 벗어났을 때
+     * @throws IllegalStateException after disposal / 폐기 이후 호출 시
+     */
+    public void setPageNumber(final int page) {
+        checkAlive();
+        if (page < 1 || page > pageCount) {
+            throw new IllegalArgumentException("PDF page is outside the document.");
+        }
+        onEdt(new Runnable() {
+            /** Selects the requested page if it still belongs to the document. / 요청한 쪽이 여전히 문서에 있으면 선택한다. */
+            public void run() {
+                showPage(page);
+            }
+        });
+    }
+
+    /** Moves back one physical page when available. / 가능한 경우 물리 쪽 하나를 뒤로 이동한다. */
+    public void previousPage() {
+        stepPage(-1);
+    }
+
+    /** Moves forward one physical page when available. / 가능한 경우 물리 쪽 하나를 앞으로 이동한다. */
+    public void nextPage() {
+        stepPage(1);
+    }
+
+    /** Returns the displayed zoom, with one meaning 100 percent. / 1을 100퍼센트로 하는 표시 확대율을 반환한다.
+     * @return current effective zoom / 현재 유효 확대율
+     */
+    public double getZoom() {
+        return zoom;
+    }
+
+    /** Selects numeric zoom rather than a viewport fitting mode. / 뷰포트 맞춤을 해제하고 수치 확대율을 선택한다.
+     * @param scale zoom in the inclusive range 0.1 through 8 / 0.1부터 8까지의 확대율
+     * @throws IllegalArgumentException on a zoom outside the range / 확대율이 범위를 벗어났을 때
+     * @throws IllegalStateException after disposal / 폐기 이후 호출 시
+     */
+    public void setZoom(double scale) {
+        if (!(scale >= MIN_ZOOM && scale <= MAX_ZOOM)) {
+            throw new IllegalArgumentException("PDF zoom must be between 0.1 and 8.");
+        }
+        setFit(Fit.FIXED, scale);
+    }
+
+    /** Fits the current page width to the viewport. / 현재 쪽의 너비를 뷰포트에 맞춘다. */
+    public void fitWidth() {
+        setFit(Fit.WIDTH, zoom);
+    }
+
+    /** Fits the current page height and width to the viewport. / 현재 쪽의 높이와 너비를 뷰포트에 맞춘다. */
+    public void fitPage() {
+        setFit(Fit.PAGE, zoom);
+    }
+
+    /** Installs the toolbar, keyboard shortcuts and viewport listeners. / 도구 모음·키보드 단축키·뷰포트 리스너를 설치한다. */
+    private void initializeNavigation() {
+        toolbar.add(button("\u2039", "Previous page", "previous"));
+        toolbar.add(button("\u203A", "Next page", "next"));
+        pageField.getAccessibleContext().setAccessibleName("Page number or label");
+        pageField.setActionCommand("page");
+        pageField.addActionListener(navigation);
+        toolbar.add(pageField);
+        toolbar.add(pageTotal);
+        toolbar.add(button("\u2212", "Zoom out", "smaller"));
+        toolbar.add(button("+", "Zoom in", "larger"));
+        toolbar.add(button("Fit Width", "Fit page width", "width"));
+        toolbar.add(button("Fit Page", "Fit entire page", "fit"));
+        toolbar.setVisible(false);
+        bind("PAGE_UP", "previous");
+        bind("PAGE_DOWN", "next");
+        bind("ctrl EQUALS", "larger");
+        bind("ctrl MINUS", "smaller");
+        bind("ctrl 0", "fit");
+        scroll.getViewport().addChangeListener(new ChangeListener() {
+            /** Updates the current page when the viewport moves. / 뷰포트가 이동할 때 현재 쪽을 갱신한다.
+             * @param event viewport state change / 뷰포트 상태 변경
+             */
+            public void stateChanged(ChangeEvent event) {
+                if (!adjustingView && !disposed && renderer != null && status == Status.READY) {
+                    Rectangle visible = scroll.getViewport().getViewRect();
+                    int page = canvas.pageAt(visible.y + Math.min(24, visible.height / 3)) + 1;
+                    if (page != pageNumber) {
+                        publishPages(pageCount, page);
+                    }
+                }
+            }
+        });
+        scroll.getViewport().addComponentListener(new ComponentAdapter() {
+            /** Re-evaluates the fit mode for a new viewport size. / 새 뷰포트 크기에 맞춤 방식을 다시 적용한다.
+             * @param event viewport resize / 뷰포트 크기 변경
+             */
+            public void componentResized(ComponentEvent event) {
+                if (!disposed && fit != Fit.FIXED) {
+                    updateZoom(zoom);
+                }
+            }
+        });
+    }
+
+    /** Creates an accessible toolbar button linked to the shared commands. / 공용 명령에 연결한 접근 가능한 도구 모음 단추를 만든다.
+     * @param text short visible label / 짧게 보이는 이름
+     * @param description accessible label and tooltip / 접근성 이름 및 도움말
+     * @param command command name / 명령 이름
+     * @return configured button / 설정한 단추
+     */
+    private JButton button(String text, String description, String command) {
+        JButton button = new JButton(text);
+        button.setToolTipText(description);
+        button.getAccessibleContext().setAccessibleName(description);
+        button.setActionCommand(command);
+        button.addActionListener(navigation);
+        return button;
+    }
+
+    /** Binds a keyboard gesture to one viewer command. / 키보드 동작을 뷰어 명령 하나에 연결한다.
+     * @param keys Swing keystroke spelling / Swing 키 입력 표기
+     * @param command shared toolbar command / 공용 도구 모음 명령
+     */
+    private void bind(String keys, final String command) {
+        getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(keys), command);
+        getActionMap().put(command, new AbstractAction() {
+            /** Serialization identifier for the Swing action. / Swing 동작의 직렬화 식별자. */
+            private static final long serialVersionUID = 1L;
+
+            /** Delivers the bound action. / 연결한 동작을 전달한다.
+             * @param event keyboard action / 키보드 동작
+             */
+            public void actionPerformed(ActionEvent event) {
+                navigate(command);
+            }
+        });
+    }
+
+    /** Handles a viewer navigation command from the keyboard or a toolbar control. / 키보드나 도구 모음 컨트롤에서 뷰어 이동 명령을 처리한다.
+     * @param command shared command name / 공용 명령 이름
+     */
+    private void navigate(String command) {
+        if (disposed || renderer == null || pageCount == 0) {
+            return;
+        }
+        if ("previous".equals(command)) {
+            previousPage();
+        } else if ("next".equals(command)) {
+            nextPage();
+        } else if ("page".equals(command)) {
+            inputPage();
+        } else if ("fit".equals(command)) {
+            fitPage();
+        } else if ("width".equals(command)) {
+            fitWidth();
+        } else if ("larger".equals(command)) {
+            setZoom(Math.min(MAX_ZOOM, zoom * 1.25));
+        } else if ("smaller".equals(command)) {
+            setZoom(Math.max(MIN_ZOOM, zoom / 1.25));
+        }
+    }
+
+    /** Resolves the page editor as a physical number or a document label. / 쪽 입력칸을 물리 쪽 번호 또는 문서 레이블로 해석한다. */
+    private void inputPage() {
+        final String wanted = pageField.getText().trim();
+        try {
+            int number = Integer.parseInt(wanted);
+            if (number > 0 && number <= pageCount) {
+                showPage(number);
+                return;
+            }
+        } catch (NumberFormatException ignored) {
+            // 물리 번호 형식이 아니면 문서 레이블과 비교한다.
+        }
+        if (labels == null || wanted.length() == 0) {
+            updatePageEditor();
+            return;
+        }
+        final PdfPageLabels index = labels;
+        final int count = pageCount;
+        final long ticket = generation;
+        worker.submit(new Runnable() {
+            /** Finds the first matching document label off the EDT. / EDT 밖에서 처음 일치하는 문서 레이블을 찾는다. */
+            public void run() {
+                int match = 0;
+                // 중복 레이블은 처음 만나는 물리 쪽을 선택한다.
+                for (int page = 0; page < count && !Thread.currentThread().isInterrupted(); page++) {
+                    try {
+                        if (wanted.equals(index.label(page))) {
+                            match = page + 1;
+                            break;
+                        }
+                    } catch (PdfException ignored) {
+                        // 한도를 넘는 레이블은 다음 쪽을 확인한다.
+                    }
+                }
+                final int selected = match;
+                SwingUtilities.invokeLater(new Runnable() {
+                    /** Selects the match for the original document only. / 원래 문서에서 일치한 쪽만 선택한다. */
+                    public void run() {
+                        if (!disposed && ticket == generation && wanted.equals(pageField.getText().trim())) {
+                            if (selected == 0) {
+                                updatePageEditor();
+                            } else {
+                                showPage(selected);
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    /** Moves one page on the event thread using the current selection. / 이벤트 스레드에서 현재 선택을 기준으로 쪽을 이동한다.
+     * @param delta signed page step / 부호가 있는 이동 쪽 수
+     */
+    private void stepPage(final int delta) {
+        checkAlive();
+        onEdt(new Runnable() {
+            /** Applies the step when a page is open. / 쪽이 열려 있을 때 한 칸 이동한다. */
+            public void run() {
+                if (pageNumber != 0) {
+                    showPage(Math.max(1, Math.min(pageCount, pageNumber + delta)));
+                }
+            }
+        });
+    }
+
+    /** Selects and reveals a physical page on the event thread. / 이벤트 스레드에서 물리 쪽을 선택하고 표시한다.
+     * @param page one-based page to show / 1부터 시작하는 표시 쪽 번호
+     */
+    private void showPage(int page) {
+        if (!disposed && renderer != null && page >= 1 && page <= pageCount) {
+            long ticket = generation;
+            publishPages(pageCount, page);
+            if (!disposed && ticket == generation && page == pageNumber) {
+                if (fit != Fit.FIXED) {
+                    updateZoom(zoom);
+                }
+                if (!disposed && ticket == generation && page == pageNumber) {
+                    reveal(page);
+                }
+            }
+        }
+    }
+
+    /** Scrolls the viewport to the top of the selected page. / 선택한 쪽 위로 뷰포트를 스크롤한다.
+     * @param page one-based page to reveal / 1부터 시작하는 표시 쪽 번호
+     */
+    private void reveal(int page) {
+        Rectangle bounds = canvas.pageBounds(page - 1);
+        adjustingView = true;
+        try {
+            Dimension extent = scroll.getViewport().getExtentSize();
+            Dimension preferred = canvas.getPreferredSize();
+            Point current = scroll.getViewport().getViewPosition();
+            scroll.getViewport().setViewPosition(new Point(Math.min(current.x, Math.max(0, preferred.width - extent.width)),
+                    Math.min(bounds.y - PdfViewerCanvas.GAP, Math.max(0, preferred.height - extent.height))));
+        } finally {
+            adjustingView = false;
+        }
+    }
+
+    /** Changes the mode and applies the effective zoom on the event thread. / 이벤트 스레드에서 방식을 바꾸고 유효 배율을 적용한다.
+     * @param mode requested fit mode / 요청한 맞춤 방식
+     * @param scale requested or fallback zoom / 요청 또는 기본 배율
+     */
+    private void setFit(final Fit mode, final double scale) {
+        checkAlive();
+        onEdt(new Runnable() {
+            /** Commits the fit mode while the viewer remains open. / 뷰어가 열려 있을 때 맞춤 방식을 확정한다. */
+            public void run() {
+                if (!disposed) {
+                    fit = mode;
+                    updateZoom(scale);
+                }
+            }
+        });
+    }
+
+    /** Reflows the document while retaining its selected physical page. / 선택한 물리 쪽을 유지하면서 문서를 다시 배치한다.
+     * @param requested requested or fallback zoom / 요청 또는 기본 배율
+     */
+    private void updateZoom(double requested) {
+        double previous = zoom;
+        double scale = requested;
+        if (renderer != null && fit != Fit.FIXED && pageNumber != 0) {
+            Dimension extent = scroll.getViewport().getExtentSize();
+            if (extent.width > 2 * PdfViewerCanvas.GAP && extent.height > 2 * PdfViewerCanvas.GAP) {
+                Dimension page = PdfViewerCanvas.displaySize(renderer.catalog().pages().get(pageNumber - 1), 1);
+                scale = (extent.width - 2 * PdfViewerCanvas.GAP) / (double) page.width;
+                if (fit == Fit.PAGE) {
+                    scale = Math.min(scale, (extent.height - 2 * PdfViewerCanvas.GAP) / (double) page.height);
+                }
+                scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale));
+            }
+        }
+        zoom = scale;
+        if (renderer != null && scale != previous) {
+            adjustingView = true;
+            try {
+                canvas.configure(renderer, scale);
+            } finally {
+                adjustingView = false;
+            }
+            if (pageNumber != 0) {
+                reveal(pageNumber);
+            }
+        }
+        firePropertyChange(PROPERTY_ZOOM, previous, scale);
     }
 
     /** Cancels pending work and releases this viewer's document and worker. / 대기 작업을 취소하고 뷰어의 문서와 작업 스레드를 해제한다. */
@@ -350,6 +726,7 @@ public class PdfViewer extends JPanel {
                     file = opened;
                     renderer = ready;
                     labels = metadata;
+                    canvas.configure(ready, zoom);
                     publishPages(ready.pageCount(), ready.pageCount() == 0 ? 0 : 1);
                     if (ticket == generation && !disposed) {
                         setStatus(Status.READY, "");
@@ -385,8 +762,15 @@ public class PdfViewer extends JPanel {
             }
         }
         pageLabel = label;
+        updatePageEditor();
         firePropertyChange(PROPERTY_PAGE_COUNT, oldCount, count);
         firePropertyChange(PROPERTY_PAGE_NUMBER, oldPage, page);
+    }
+
+    /** Updates the editable label and physical page-count indicator. / 편집 가능한 레이블과 물리 쪽 수 표시를 갱신한다. */
+    private void updatePageEditor() {
+        pageField.setText(pageLabel.length() == 0 && pageNumber != 0 ? Integer.toString(pageNumber) : pageLabel);
+        pageTotal.setText("/ " + pageCount);
     }
 
     /** Updates the visible message, password prompt and status property. / 보이는 메시지·암호 입력·상태 속성을 갱신한다.
@@ -395,14 +779,26 @@ public class PdfViewer extends JPanel {
      */
     private void setStatus(Status next, String message) {
         Status previous = status;
+        long ticket = generation;
         statusText = message == null ? "" : message;
         status = next;
         statusLabel.setText(statusText);
         passwordPanel.setVisible(next == Status.PASSWORD_REQUIRED);
+        boolean showingDocument = next == Status.READY && pageCount > 0;
+        toolbar.setVisible(showingDocument);
+        cardLayout.show(cards, showingDocument ? DOCUMENT_CARD : STATUS_CARD);
+        if (showingDocument) {
+            updateZoom(zoom);
+            if (!disposed && ticket == generation && pageNumber != 0) {
+                reveal(pageNumber);
+            }
+        }
         if (next == Status.PASSWORD_REQUIRED) {
             passwordField.requestFocusInWindow();
         }
-        firePropertyChange(PROPERTY_STATUS, previous, next);
+        if (ticket == generation && status == next) {
+            firePropertyChange(PROPERTY_STATUS, previous, next);
+        }
     }
 
     /** Cancels the current open task and clears its password copy. / 현재 열기 작업을 취소하고 해당 암호 사본을 지운다. */
@@ -419,6 +815,7 @@ public class PdfViewer extends JPanel {
 
     /** Closes the current engine file and releases its temporary source. / 현재 엔진 파일을 닫고 임시 원본을 해제한다. */
     private void releaseSource() {
+        canvas.configure(null, zoom);
         close(file);
         file = null;
         renderer = null;
