@@ -335,6 +335,46 @@ public class SettingsTest extends WindowCase {
         });
     }
 
+    /** Applies the PDF preference to existing and new tabs only when the provider is present.
+     * 공급자가 있을 때만 PDF 설정을 기존 탭과 새 탭에 적용한다.
+     * @throws Exception on Swing failure / Swing 실패 시 */
+    public void testOptionalPdfSettings() throws Exception {
+        if (skipped()) {
+            return;
+        }
+        onEdt(new Runnable() {
+            /** Exercises the checkbox, cancellation, persistence and both tab states. / 체크 상자, 취소, 저장과 두 탭 상태를 확인한다. */
+            public void run() {
+                boolean available = SwingWebPanel.isPdfModuleAvailable();
+                String expected = System.getProperty("swp.test.expectPdf");
+                if (expected != null) {
+                    Check.equal(Boolean.valueOf("true".equals(expected)), Boolean.valueOf(available), "expected PDF provider availability");
+                }
+                SwingWebPanel first = window.getPanel();
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(first.isPdfModuleEnabled()), "PDF is enabled by default when installed");
+                SettingsDialog dialog = window.showSettings();
+                AbstractButton check = button(dialog, Settings.PDF_VIEWING);
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(check.isEnabled()), "PDF checkbox follows provider availability");
+                dialog.setValue(Settings.PDF_VIEWING, "false");
+                dialog.cancel();
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(first.isPdfModuleEnabled()), "Cancel preserves the PDF setting");
+                dialog = window.showSettings();
+                dialog.setValue(Settings.PDF_VIEWING, "false");
+                dialog.accept();
+                Check.isFalse(first.isPdfModuleEnabled(), "disabling PDF reaches the existing tab");
+                Check.isFalse(restart().getSettings().getBoolean(Settings.PDF_VIEWING), "disabled preference survives restart");
+                SwingWebPanel added = window.newTab(null, false).getPanel();
+                Check.isFalse(added.isPdfModuleEnabled(), "a new tab honors disabled PDF");
+                dialog = window.showSettings();
+                dialog.setValue(Settings.PDF_VIEWING, "true");
+                dialog.accept();
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(first.isPdfModuleEnabled()), "enabling updates existing tab");
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(added.isPdfModuleEnabled()), "enabling updates new tab");
+                Check.isTrue(restart().getSettings().getBoolean(Settings.PDF_VIEWING), "enabled preference survives restart");
+            }
+        });
+    }
+
     /**
      * The program starts with the home page, the empty page, the address of the command line or the windows and tabs of the last run,
      * and a window comes back with the size and place that it had.

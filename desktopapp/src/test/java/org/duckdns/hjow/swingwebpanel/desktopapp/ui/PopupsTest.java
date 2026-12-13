@@ -134,12 +134,23 @@ public class PopupsTest extends WindowCase {
         set(Settings.UPLOAD_FILE_LIMIT, "80");
         set(Settings.UPLOAD_DROP_LIMIT, "96");
         set(Settings.VIDEO_PLAYBACK, "true");
+        set(Settings.PDF_VIEWING, "false");
         run(window.getPanel(), "window.open('/child','second')");
         await(new TestPages.Condition() {
             public boolean holds() {
                 return window.getPopups().size() == 2;
             }
         }, "the second popup opened under the new settings");
+        onEdt(new Runnable() {
+            /** Verifies the disabled preference on existing and newly opened popups. / 기존 팝업과 새 팝업의 비활성 설정을 확인한다. */
+            public void run() {
+                // 두 팝업 모두 PDF 표시를 사용하지 않아야 한다.
+                for (PopupWindow popup : window.getPopups()) {
+                    Check.isFalse(popup.getTab().getPanel().isPdfModuleEnabled(), "disabled PDF reaches both popups");
+                }
+            }
+        });
+        set(Settings.PDF_VIEWING, "true");
         onEdt(new Runnable() {
             public void run() {
                 // 떠 있는 팝업과 새 팝업의 컴포넌트를 비교한다.
@@ -152,6 +163,8 @@ public class PopupsTest extends WindowCase {
                     Check.equal(96L * 1024 * 1024, panel.getFileReadLimits().getMaxDropBytes(), "drop limit reaches the popup");
                     Check.equal(Boolean.valueOf(SwingWebPanel.isVideoModuleAvailable()), Boolean.valueOf(panel.isVideoModuleEnabled()),
                             "the installed video provider setting reaches the popup");
+                    Check.equal(Boolean.valueOf(SwingWebPanel.isPdfModuleAvailable()), Boolean.valueOf(panel.isPdfModuleEnabled()),
+                            "the installed PDF provider setting reaches both popups");
                 }
             }
         });

@@ -2637,7 +2637,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
               - [x] P62-03-c2b2b2d. iframe PDF의 내부 목적지와 외부 링크를 눌러 프레임만 이동하고 부모 URL·이력이 유지되는지 확인한다. 시험 파일은 `PdfBrowserIntegrationTest`다.
 - [ ] P62-04. 데스크톱 앱과 배포판(P56)에 PDF 모듈을 넣고 설정에서 켜고 끌 수 있게 한다.
   - [x] P62-04-a. `desktop-pdf` 선택 프로필과 실행 JAR 조립에 PDF 모듈을 연결한다. 모듈 유무에 따른 JAR 내용과 JRE 6 기동, PDF 리소스·라이선스 포함을 확인한다. 파일은 `desktopapp/pom.xml`, `desktopapp/src/assembly/app.xml`이다.
-  - [ ] P62-04-b. PDF 표시 설정을 기본 활성화하고 모듈이 없을 때는 사용하지 않는다. 설정 저장·취소·재시작과 기존 탭·새 탭·팝업 적용을 JRE 6에서 검증한다. 파일은 `Settings`, `SettingsDialog`, `BrowserTab`과 데스크톱 시험이다.
+  - [x] P62-04-b. PDF 표시 설정을 기본 활성화하고 모듈이 없을 때는 사용하지 않는다. 설정 저장·취소·재시작과 기존 탭·새 탭·팝업 적용을 JRE 6에서 검증한다. 파일은 `Settings`, `SettingsDialog`, `BrowserTab`과 데스크톱 시험이다.
   - [ ] P62-04-c. 배포 스크립트가 PDF와 비디오를 모두 포함하고 PDF 자료의 고지를 배포하도록 한다. Windows ZIP·Linux tar.gz 구성과 런처·실행 JAR을 검증하고 사용 문서를 갱신한다.
 - [ ] P62-05. JRE 6에서 자동 시험(실제 AWT 이벤트, 화소, 가짜 인쇄 시스템), 실제 창 확인, PDF 프린터로의 실제 인쇄를 검증한다. 계약, 기능 표, README, 라이선스 고지를 갱신한 뒤 P62를 완료 처리한다.
 

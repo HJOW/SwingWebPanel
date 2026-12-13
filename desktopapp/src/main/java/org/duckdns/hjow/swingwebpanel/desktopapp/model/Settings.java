@@ -113,6 +113,9 @@ public final class Settings {
     /** Key of whether tabs may use the installed optional video provider. / 탭이 설치된 선택 비디오 공급자를 사용할지 여부의 키. */
     public static final String VIDEO_PLAYBACK = "media.videoPlayback";
 
+    /** Key of whether tabs may display PDFs using the installed optional provider. / 탭이 설치된 선택 공급자로 PDF를 표시할지 여부의 키. */
+    public static final String PDF_VIEWING = "content.pdfViewing";
+
     /** Key of the additional CSP. / 추가 CSP의 키. */
     public static final String CONTENT_SECURITY_POLICY = "security.csp";
     /** Key of the script execution mode. / 스크립트 실행 모드의 키. */
@@ -204,6 +207,7 @@ public final class Settings {
         DEFAULTS.put(FONT_MONOSPACE_SIZE, "13");
         DEFAULTS.put(JAVASCRIPT, "true");
         DEFAULTS.put(VIDEO_PLAYBACK, "false");
+        DEFAULTS.put(PDF_VIEWING, "true");
         DEFAULTS.put(CONTENT_SECURITY_POLICY, "");
         DEFAULTS.put(SCRIPT_EXECUTION_MODE, Mode.DEFAULT.name());
         DEFAULTS.put(SCRIPT_ALLOWED_HOSTS, "");

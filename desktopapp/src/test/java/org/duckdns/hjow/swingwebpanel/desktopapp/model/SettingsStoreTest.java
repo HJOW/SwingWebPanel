@@ -121,6 +121,7 @@ public class SettingsStoreTest {
         Check.equal(16, partial.getInt(Settings.FONT_SIZE, 6, 72), "a value that cannot be understood gives the default when it is used");
         Check.equal("true", partial.get(Settings.JAVASCRIPT), "keys that the file lacks keep their default");
         Check.isFalse(partial.getBoolean(Settings.VIDEO_PLAYBACK), "older settings keep video disabled");
+        Check.isTrue(partial.getBoolean(Settings.PDF_VIEWING), "older settings enable PDF viewing when available");
     }
 
     /** Restores saved security settings and handles invalid values at startup.

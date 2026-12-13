@@ -449,6 +449,10 @@ public final class BrowserTab {
         if (panel.isVideoModuleEnabled() != video) {
             panel.setVideoModuleEnabled(video);
         }
+        boolean pdf = s.getBoolean(Settings.PDF_VIEWING) && SwingWebPanel.isPdfModuleAvailable();
+        if (panel.isPdfModuleEnabled() != pdf) {
+            panel.setPdfModuleEnabled(pdf);
+        }
         boolean closing = s.getBoolean(Settings.SCRIPTS_CLOSE_WINDOWS);
         if (panel.isRootWindowClosingEnabled() != closing) {
             panel.setRootWindowClosingEnabled(closing);
