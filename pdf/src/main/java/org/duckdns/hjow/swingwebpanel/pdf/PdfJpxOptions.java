@@ -110,6 +110,9 @@ final class PdfJpxOptions {
             Quantization inheritedSteps = main == null || quantization != null ? null : main.quantizations[i];
             Style style = styles[i] != null ? styles[i] : inheritedStyle != null ? inheritedStyle : selected.style;
             Quantization steps = quantizations[i] != null ? quantizations[i] : inheritedSteps != null ? inheritedSteps : defaultSteps;
+            if (style.reversible != (steps.mode == 0)) {
+                throw PdfLexer.error("Incompatible PDF JPEG 2000 transform and quantization styles", 0);
+            }
             if (steps.mode != 1 && steps.steps.length < 1 + 3 * style.levels) {
                 throw PdfLexer.error("Missing PDF JPEG 2000 quantization steps for coding style", 0);
             }
