@@ -187,7 +187,9 @@ public final class UiCheck {
             } else if ("--pdf-printer-info".equals(s)) {
                 pdfPrinterInfo();
             } else if ("--print-pdf-document".equals(s)) {
-                printPdfDocument(steps.get(++i));
+                printPdfDocument(steps.get(++i), false);
+            } else if ("--print-pdf-custom".equals(s)) {
+                printPdfDocument(steps.get(++i), true);
             } else if ("--usepanel".equals(s)) {
                 usePanel();
             } else if ("--closedialogs".equals(s)) {
@@ -312,7 +314,8 @@ public final class UiCheck {
                 || "--example".equals(step) || "--press".equals(step) || "--window".equals(step) || "--dialogshot".equals(step) || "--wheel".equals(step)
                 || "--key".equals(step) || "--type".equals(step) || "--editor-type".equals(step) || "--hangul".equals(step) || "--clickbutton".equals(step)
                 || "--expect-file".equals(step) || "--printpdf".equals(step) || "--choose-file".equals(step)
-                || "--pdf-fixture".equals(step) || "--pdf-standard-fixture".equals(step) || "--print-pdf-document".equals(step)) {
+                || "--pdf-fixture".equals(step) || "--pdf-standard-fixture".equals(step) || "--print-pdf-document".equals(step)
+                || "--print-pdf-custom".equals(step)) {
             return 1;
         }
         return 0;
@@ -730,10 +733,27 @@ public final class UiCheck {
         data.write(text.getBytes("US-ASCII"));
     }
 
+    /** A user-defined media name for the 180 by 240 point print probe. / 180×240포인트 인쇄 시험의 사용자 정의 용지 이름. */
+    private static final class FixtureMedia extends javax.print.attribute.standard.MediaSizeName {
+        /** Java serialization version. / Java 직렬화 버전. */
+        private static final long serialVersionUID = 1L;
+        /** The only fixture name. / 유일한 시험 용지 이름. */
+        private static final FixtureMedia INSTANCE = new FixtureMedia();
+        /** Creates the fixture name. / 시험 용지 이름을 만든다. */
+        private FixtureMedia() { super(0); }
+        /** Returns the string table. / 문자열 표를 반환한다. @return names / 이름 */
+        protected String[] getStringTable() { return new String[] { "uicheck-custom-180x240" }; }
+        /** Returns the value table. / 값 표를 반환한다. @return values / 값 */
+        protected javax.print.attribute.EnumSyntax[] getEnumValueTable() {
+            return new javax.print.attribute.EnumSyntax[] { INSTANCE };
+        }
+    }
+
     /** Prints the currently displayed PDF through a PDF-named service only. / 표시 중인 PDF를 이름에 PDF가 든 서비스로만 인쇄한다.
      * @param path new output file / 새 출력 파일
+     * @param custom request a user-defined page size / 사용자 정의 용지 크기 요청 여부
      * @throws Exception if printing cannot be started / 인쇄를 시작할 수 없을 때 */
-    private void printPdfDocument(String path) throws Exception {
+    private void printPdfDocument(String path, boolean custom) throws Exception {
         File out = new File(path).getAbsoluteFile();
         if (out.exists()) {
             throw new java.io.IOException("print destination already exists: " + out);
@@ -752,6 +772,13 @@ public final class UiCheck {
         job.setJobName("uicheck PDF document");
         javax.print.attribute.PrintRequestAttributeSet attributes = new javax.print.attribute.HashPrintRequestAttributeSet();
         attributes.add(new javax.print.attribute.standard.Destination(out.toURI()));
+        if (custom) {
+            new javax.print.attribute.standard.MediaSize(180f / 72f, 240f / 72f,
+                    javax.print.attribute.standard.MediaSize.INCH, FixtureMedia.INSTANCE);
+            System.out.println("[print-pdf-custom] media-supported=" + chosen.isAttributeValueSupported(FixtureMedia.INSTANCE,
+                    javax.print.DocFlavor.SERVICE_FORMATTED.PAGEABLE, null));
+            attributes.add(FixtureMedia.INSTANCE);
+        }
         long deadline = System.currentTimeMillis() + 30000;
         boolean accepted = false;
         // PDF 열기가 끝날 때까지 인쇄 접수를 기다린다. 접수 뒤에는 중복 요청하지 않는다.
@@ -807,6 +834,14 @@ public final class UiCheck {
         java.awt.print.PrinterJob job = java.awt.print.PrinterJob.getPrinterJob();
         job.setPrintService(service);
         javax.print.DocFlavor flavor = javax.print.DocFlavor.SERVICE_FORMATTED.PAGEABLE;
+        System.out.println("[pdf-printer-info] accepts-stream-postscript="
+                + service.isDocFlavorSupported(javax.print.DocFlavor.INPUT_STREAM.POSTSCRIPT));
+        javax.print.StreamPrintServiceFactory[] streams = javax.print.StreamPrintServiceFactory
+                .lookupStreamPrintServiceFactories(flavor, null);
+        // 이 JRE가 공개하는 스트림 출력 형식을 확인한다.
+        for (int i = 0; i < streams.length; i++) {
+            System.out.println("[pdf-printer-info] stream-format=" + streams[i].getOutputFormat());
+        }
         System.out.println("[pdf-printer-info] service=" + service.getName() + " A4="
                 + service.isAttributeValueSupported(javax.print.attribute.standard.MediaSizeName.ISO_A4, flavor, null) + " Letter="
                 + service.isAttributeValueSupported(javax.print.attribute.standard.MediaSizeName.NA_LETTER, flavor, null));

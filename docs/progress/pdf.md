@@ -8,6 +8,8 @@ PDF·비디오 포함 배포 JAR과 JRE 6u45를 사용해 `tools/uicheck`가 만
 
 같은 JRE 6과 프린터의 Letter(612×792pt)·A4(595×842pt) 혼합 입력은 각각 Letter(612×792pt), A4(595.32×841.92pt)로 출력됐고 빨강·파랑 쪽의 내용도 확인했다. 인쇄 서비스는 `PAGEABLE`에서 이름 있는 용지 10개를 보고하며 두 비표준 크기에 해당하는 용지는 없다. `PrinterJob.validatePage`는 네 입력 크기를 바꾸지 않고 반환했다. 따라서 표준 용지의 쪽별 전환은 동작하지만, 비표준 크기는 검증 결과만으로 실제 드라이버의 보존을 보장하지 못한다. 공개 Java 6 API와 다른 PDF 인쇄 서비스에서 비표준 용지를 보존할 수 있는지 추가 조사가 필요하다.
 
+Java 6의 공개 `MediaSizeName` 확장과 `MediaSize`로 180×240pt 사용자 정의 매체를 등록해 인쇄 작업 속성으로 요청했다. Microsoft Print to PDF는 `PAGEABLE`에서 해당 속성의 지원을 `false`로 보고했고 실제 출력 두 쪽 모두 A4였다(`build/p62-ui/custom-printer-retry.log`, `custom-printed.pdf`). JRE 6이 제공하는 스트림 인쇄 형식은 `application/postscript`였으나 이 프린터는 PostScript 입력을 지원하지 않았다. 첫 실행은 독립 패널에서 선택 PDF 모듈을 켜지 않아 인쇄 접수에 실패했고, PDF가 기본 활성인 새 데스크톱 설정으로 다시 실행했다. 이 결과는 현재 프린터와 JRE의 조합에 한정되며, 비표준 매체를 지원하는 다른 장치의 가능성은 배제하지 않는다. P62-05-c2b2와 상위 인쇄 완료 조건은 미완료로 둔다.
+
 ## P61-01 규격과 범위
 
 기본 판본은 **ISO 32000-1:2008**, PDF 1.7 초판(2008-07-01)이다. `tools/webfetch`를 Java 25에서 실행해 2026-12-13 HTTP 200, 22,491,828바이트를 받았다. SHA-256은 `9DE0CA9E8570D6209E8BD48A355BE8EB6EC376ACFC3FC3AE97CD8730351417FF`이며 표지를 확인했다. [Adobe 공개 사본](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf)

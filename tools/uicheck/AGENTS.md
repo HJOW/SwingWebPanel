@@ -36,8 +36,9 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | `--printpdf FILE` | 패널의 페이지를 `createPrintout` 으로 배치해 **이름에 PDF 가 든 인쇄 서비스**(예: Microsoft Print to PDF)로만, 대상 파일을 지정해 대화 상자 없이 인쇄하고 `[printpdf] service= pages= file= size=` 를 출력한다. 그런 서비스가 없으면 아무것도 인쇄하지 않고 실패한다. 종이에 인쇄하는 프린터는 고르지 않는다 |
 | `--pdf-fixture FILE` | 크기가 다른 빨간색·파란색 두 쪽의 간단한 PDF를 새 파일에 만든다. 이미 존재하면 덮어쓰지 않고 실패한다 |
 | `--pdf-standard-fixture FILE` | Letter·A4 두 쪽의 같은 시험 PDF를 새 파일에 만든다. 이미 존재하면 실패한다 |
-| `--pdf-printer-info` | 인쇄하지 않고 PDF 프린터의 표준 용지 지원, `validatePage` 결과 및 공개 용지 목록에서 가장 가까운 크기를 출력한다 |
+| `--pdf-printer-info` | 인쇄하지 않고 PDF 프린터의 표준 용지 지원, `validatePage` 결과 및 공개 용지 목록에서 가장 가까운 크기와 PostScript 입력·JRE 스트림 출력 형식을 출력한다 |
 | `--print-pdf-document FILE` | 현재 표시된 PDF를 `SwingWebPanel.printPdf`로 PDF 이름의 인쇄 서비스에만 대화 상자 없이 보낸다. 새 출력 파일에 PDF 끝 표식이 나타나기를 최대 60초 기다리고, 없으면 실패한다. 기존 파일은 덮어쓰지 않는다 |
+| `--print-pdf-custom FILE` | 위 인쇄와 같지만 공개 `MediaSizeName`을 확장해 등록한 180×240포인트 사용자 정의 용지를 속성으로 요청한다. 서비스의 해당 속성 지원 여부를 함께 출력한다. 한 인쇄 작업 전체에 적용되는 속성이다 |
 | `--closedialogs` | 이 프로그램의 보이는 모든 대화 상자(`java.awt.Dialog`)를 실제 입력 없이 `dispose()` 하고 `[closedialogs] 수` 를 출력한다. 창을 닫으려고 `alt+F4` 를 보내지 않는다(활성 창이 다른 프로그램이면 그 프로그램을 닫는다) |
 | `--window NAME` | `--example` 와 같지만 브라우저 패널이 없는 예제(예: `DownloadPopupExample`)의 첫 보이는 JFrame 을 창으로 쓴다 |
 | `--dialogshot NAME` | 보이는 첫 JDialog(예: 다운로드 팝업)의 내용 영역을 `DIR/NAME.png` 로 저장한다(최대 10 초 기다림) |
