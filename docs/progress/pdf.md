@@ -89,6 +89,8 @@ PageLabels는 숫자 트리의 각 시작 쪽에 대해 접두어와 번호 양�
 
 주석 보통 외형은 N 스트림 또는 N 사전의 AS 상태를 선택한다. Matrix를 적용한 BBox를 Rect에 맞추며 페이지의 콘텐츠를 모두 합성한 뒤 원래 주석 순서로 렌더링한다. 명시 그룹을 따르며 그룹이 없으면 비고립·비녹아웃을 적용한다. 보통 외형의 432 DPI 평탄색 6곳은 Poppler 26.11.0 대비 성분별 최대 1 차이였다. 복원 상태가 없는 Q를 만나면 해당 외형을 폐기하며 Poppler는 시험 표본에서 앞서 채운 빨강을 유지했다. [ISO 32000-1 §12.5.5·표 168](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=396)
 
+AcroForm 위젯은 필드 Parent를 따라 가장 가까운 FT·V·Ff·DA·Q·Opt를 찾고 양식의 기본 DA와 Q를 적용한다. 선택 값이 전송 문자열이면 Opt의 표시 문자열로 바꾼다. 저장 외형은 명시한 AS를 우선하며 AS가 없는 버튼은 상속한 V와 Off를 확인한다. 순환한 필드는 건너뛰되 주석의 직접 외형은 유지한다. [ISO 32000-1 §12.7.2–4](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=438)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.

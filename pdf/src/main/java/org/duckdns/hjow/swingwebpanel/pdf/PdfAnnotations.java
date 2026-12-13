@@ -59,6 +59,8 @@ final class PdfAnnotations {
         final PdfNavigation.Target target;
         /** Source annotation properties, including optional-content and appearance references. / 선택 콘텐츠와 외형 참조를 포함한 원본 주석 속성. */
         final Map<String, PdfObject> entries;
+        /** Read-only field data for an AcroForm widget. / AcroForm 위젯에 적용하는 읽기 전용 필드 자료. */
+        final PdfFormField field;
         /** Estimated bytes retained outside the source annotation dictionary. / 원본 주석 사전 외부에 보관하는 추정 바이트 수. */
         private final long extraBytes;
 
@@ -69,16 +71,18 @@ final class PdfAnnotations {
          * @param flags standard annotation flags / 표준 주석 플래그
          * @param target optional inert navigation description / 실행하지 않는 선택 이동 설명
          * @param entries original annotation dictionary / 원래 주석 사전
+         * @param field optional widget field data / 선택 위젯 필드 자료
          * @param extraBytes retained geometry and target bytes / 보관한 영역과 이동 대상 바이트
          */
         Annotation(String subtype, Rectangle2D rectangle, Shape quadrilaterals, long flags, PdfNavigation.Target target,
-                Map<String, PdfObject> entries, long extraBytes) {
+                Map<String, PdfObject> entries, PdfFormField field, long extraBytes) {
             this.subtype = subtype;
             this.rectangle = rectangle;
             this.quadrilaterals = quadrilaterals;
             this.flags = flags;
             this.target = target;
             this.entries = entries;
+            this.field = field;
             this.extraBytes = extraBytes;
         }
 
@@ -224,6 +228,11 @@ final class PdfAnnotations {
         Map<String, PdfObject> map = PdfCatalog.dictionary(states, "annotation N");
         PdfObject name = file.resolve(annotation.entries.get("AS"));
         if (PdfCatalog.missing(name)) {
+            // 저장한 AS가 없으면 해당 필드의 현재 이름과 Off 외형을 차례로 확인한다.
+            if (annotation.field != null && "Btn".equals(annotation.field.type)) {
+                PdfFile.Indirect current = appearanceStream(map.get(annotation.field.state));
+                return current == null ? appearanceStream(map.get("Off")) : current;
+            }
             return null;
         }
         if (name.type != PdfObject.Type.NAME) {
@@ -302,6 +311,7 @@ final class PdfAnnotations {
         PdfNavigation.Target target = null;
         Shape quads = null;
         long extraBytes = 0;
+        PdfFormField field = null;
         if ("Link".equals(subtype.name())) {
             try {
                 target = catalog.navigation().target(entries, true);
@@ -324,8 +334,20 @@ final class PdfAnnotations {
             if (target != null && target.uri != null) {
                 extraBytes += 2L * target.uri.toString().length();
             }
+        } else if ("Widget".equals(subtype.name())) {
+            try {
+                field = PdfFormField.read(file, catalog, entries);
+                if (field != null) {
+                    extraBytes += field.retainedBytes();
+                }
+            } catch (PdfException e) {
+                // 필드 연결 오류가 있어도 주석의 명시 외형은 그대로 사용할 수 있다.
+                if (e.getKind() != PdfException.Kind.INVALID_FORMAT) {
+                    throw e;
+                }
+            }
         }
-        return new Annotation(subtype.name(), bounds, quads, PdfCatalog.missing(flags) ? 0 : flags.integerValue(), target, entries, extraBytes);
+        return new Annotation(subtype.name(), bounds, quads, PdfCatalog.missing(flags) ? 0 : flags.integerValue(), target, entries, field, extraBytes);
     }
 
     /** Normalizes a PDF rectangle after checking its finite coordinate range. / 유한한 좌표 범위를 점검한 뒤 PDF 사각형을 정규화한다.
