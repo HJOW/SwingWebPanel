@@ -2554,9 +2554,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P61-06-a. 단순 글꼴과 인코딩: 표준 14 글꼴의 대체 글꼴과 폭, Type1(eexec·charstring), TrueType(glyf), Type3, Standard·WinAnsi·MacRoman·PDFDoc 인코딩과 Differences, 글리프 이름.
     - [x] P61-06-a1. 표준 14 폭과 내장 부호, 기본 인코딩·Differences와 Adobe Glyph List를 해석한다. AFM 원본 고지, 명명 규칙과 차이 배열 오류를 확인한다.
     - [x] P61-06-a2. 단순 글꼴의 폭·글리프 선택을 BT/ET, 행렬, 간격과 텍스트 표시 연산에 연결한다. 표준 글꼴 대체와 명시 폭의 위치를 검증한다.
-    - [ ] P61-06-a3. Type1 eexec·CharStrings의 내장 글리프 프로그램과 인코딩을 처리한다. 암호화 구간, 서브루틴·곡선·잘림을 확인한다.
+    - [x] P61-06-a3. Type1 eexec·CharStrings의 내장 글리프 프로그램과 인코딩을 처리한다. 암호화 구간, 서브루틴·곡선·잘림을 확인한다.
       - [x] P61-06-a3a. Type1 FontFile의 선언 구간과 eexec·lenIV, 내장 Encoding, CharStrings·Subrs 자료를 읽는다. 이진·16진 암호 자료와 잘린 목록을 검증한다.
-      - [ ] P61-06-a3b. charstring의 상대 경로·폭·서브루틴·합성 글리프를 실행해 내장 외곽선을 쪽에 그린다. 곡선·Flex·재귀 한도와 PDF 글리프 위치를 검증한다.
+      - [x] P61-06-a3b. charstring의 상대 경로·폭·서브루틴·합성 글리프를 실행해 내장 외곽선을 쪽에 그린다. 곡선·Flex·재귀 한도와 PDF 글리프 위치를 검증한다.
     - [ ] P61-06-a4. TrueType 단순·복합 glyf를 읽어 내장 글리프를 그린다. 문자 매핑, 반복 플래그·복합 변환·경계를 검증한다.
     - [ ] P61-06-a5. Type3 CharProcs·FontMatrix·폭과 색 제약을 콘텐츠 범위에 연결한다. 글리프의 자원·경계·재귀 거부를 확인한다.
   - [ ] P61-06-b. 복합 글꼴: CFF·Type1C·CIDFontType0, CIDFontType2, OpenType, 내장·사전 정의 CMap.

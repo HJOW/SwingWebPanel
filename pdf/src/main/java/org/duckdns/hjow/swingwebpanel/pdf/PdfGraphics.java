@@ -480,7 +480,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     PdfFont textFont(String name, long offset) throws IOException {
         PdfFont font = fonts.get(name);
         if (font == null) {
-            font = PdfFont.read(file, resource("Font", name), offset);
+            font = PdfFont.read(file, resource("Font", name), content, offset);
             if (fonts.size() < MAX_SCOPED_FONTS) {
                 fonts.put(name, font);
             }
@@ -1718,7 +1718,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                 throw PdfLexer.error("Invalid PDF ExtGState Font entry", offset);
             }
             state.text.size = number(file.resolve(font.items().get(1)), offset);
-            state.text.font = PdfFont.read(file, font.items().get(0), offset);
+            state.text.font = PdfFont.read(file, font.items().get(0), content, offset);
         }
         applyTransparency(entries, offset);
     }

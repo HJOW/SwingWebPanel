@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-a3b PDF Type1 내장 외곽선 (2026-12-13) ===
+현재 작업 번호: P61-06-a3b 및 P61-06-a3 완료.
+완료한 내용: Type1 charstring의 폭·상대 직선과 곡선·서브루틴·seac·Flex를 처리하고 내장 FontMatrix와 PDF Widths를 연결했다. 확장 명령 및 전체 글꼴 자료에 쪽 작업 한도를 적용한다.
+변경 파일: PdfType1Outline, PdfType1Program, PdfFont, PdfContent, PdfGraphics, PdfType1ProgramTest, PdfType1OutlineTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 350건 통과, sourcecheck 225개 파일 위반 0건. NimbusRoman-Regular의 글리프 855개를 오류 없이 해석했고, PDF 합성 글리프 시험의 432 DPI 출력 31,680화소 전부가 Poppler 26.11.0과 일치했다.
+미해결 사항: Type1 힌트 명령을 소비하되 장치 격자 보정은 생략한다. 표준 Flex·힌트 교체 외의 PostScript OtherSubrs와 Multiple Master 변형은 지원하지 않는다. TrueType 내장 glyf가 다음 작업이다.
+다음 작업 번호: P61-06-a4.
+
 === P61-06-a3a PDF Type1 FontFile 구간과 프로그램 자료 (2026-12-13) ===
 현재 작업 번호: P61-06-a3a 완료.
 완료한 내용: FontFile의 Length1·Length2·Length3, 이진·16진 eexec와 lenIV를 읽고 FontMatrix, Encoding, CharStrings·Subrs를 구성한다.
@@ -7259,6 +7267,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-a3b
+
+Type1 내장 외곽선과 명시 폭, 상대 곡선·Flex·seac 및 재귀 한도를 검증했다. JRE 6u45 PDF 회귀 350건과 소스 규칙 검사를 통과했다. 다음은 P61-06-a4 TrueType glyf다.
 
 ### 2026-12-13 P61-06-a3a
 

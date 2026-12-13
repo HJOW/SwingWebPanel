@@ -44,10 +44,10 @@ public final class PdfType1ProgramTest {
         PdfFile file = PdfFile.open(PdfPageContentTest.complete(fixture, root, pages, page, font, wrong));
         try {
             PdfObject original = new PdfObject(PdfObject.Type.REFERENCE, new PdfObject.Reference(4, 0));
-            Check.isTrue(Arrays.equals(glyph, PdfType1Program.read(file, original, 0).glyphs.get("A")), "decoded FontFile bytes");
+            Check.isTrue(Arrays.equals(glyph, PdfType1Program.read(file, original, null, 0).glyphs.get("A")), "decoded FontFile bytes");
             PdfObject invalid = new PdfObject(PdfObject.Type.REFERENCE, new PdfObject.Reference(5, 0));
             try {
-                PdfType1Program.read(file, invalid, 0);
+                PdfType1Program.read(file, invalid, null, 0);
                 Check.fail("accepted a FontFile segment extending past its stream");
             } catch (PdfException e) {
                 Check.contains(e.getMessage(), "segments", "FontFile segment diagnostic");

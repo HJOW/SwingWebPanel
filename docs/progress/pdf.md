@@ -41,6 +41,8 @@ P61-06-a2는 단순 글꼴의 폭·텍스트 행렬과 행 시작 행렬을 연�
 
 Type1 FontFile 구간은 ISO 32000-1 표 126과 Adobe Type 1 Font Format v1.1(1993) 6·7·10장을 따른다. 2026-12-13 `tools/webfetch`의 Java 25 실행에서 Adobe 원문(1,812,144바이트, SHA-256 `1CA29A1F6D49AE129463C03AA6A51BC247EF94B36C7EE9A3C04D8694C67DAE32`)을 확인했다. 이진·16진 eexec와 암호화한 charstring 및 lenIV −1 자료를 시험하고 선언 길이 또는 본문이 잘린 스트림은 거부한다. [ISO 32000-1 §9.9](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=310) · [Adobe Type 1 Font Format](https://adobe-type-tools.github.io/font-tech-notes/pdfs/T1_SPEC.pdf)
 
+내장 Type1은 charstring을 직접 실행하고 명시 PDF 폭을 사용한다. 2026-12-13 Java 25의 `tools/webfetch`로 받은 NimbusRoman-Regular(태그 20200910, SHA-256 `CD63681B669F41D2B1CC828A6E26EEEEE668AE3F9144F6AE2C1BAD971FC146F2`)의 855개 글리프를 JRE 6u45에서 읽었으며 해당 글꼴은 배포하지 않는다. 자체 사각형의 두 글리프를 담은 PDF를 432 DPI로 그려 Poppler 26.11.0과 31,680화소 전부를 대조했다. Flex 곡선과 seac 좌표, 재귀 한도도 검증했다. 현재 힌트의 장치 격자 맞춤과 임의 PostScript OtherSubrs·Multiple Master 보간은 지원하지 않는다. [Adobe Type 1 Font Format §6–8](https://adobe-type-tools.github.io/font-tech-notes/pdfs/T1_SPEC.pdf#page=58) · [NimbusRoman-Regular 시험 원본](https://github.com/ArtifexSoftware/urw-base35-fonts/blob/20200910/fonts/NimbusRoman-Regular.t1)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.

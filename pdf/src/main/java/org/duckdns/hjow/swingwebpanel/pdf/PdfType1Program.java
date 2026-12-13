@@ -43,17 +43,21 @@ final class PdfType1Program {
     /** Reads a bounded Type 1 FontFile stream using its PDF segment sizes. / PDF 구간 크기를 적용해 제한한 Type 1 FontFile 스트림을 읽는다.
      * @param file owning PDF / 글꼴을 소유한 PDF
      * @param reference indirect font stream reference / 간접 글꼴 스트림 참조
+     * @param content optional per-page font budget / 선택 쪽별 글꼴 한도
      * @param offset content operator position / 콘텐츠 연산자 위치
      * @return prepared Type 1 program / 준비한 Type 1 프로그램
      * @throws IOException on malformed or oversized font data / 글꼴 자료 오류 또는 크기 초과 시
      */
-    static PdfType1Program read(PdfFile file, PdfObject reference, long offset) throws IOException {
+    static PdfType1Program read(PdfFile file, PdfObject reference, PdfContent content, long offset) throws IOException {
         PdfFile.Indirect stream = reference != null && reference.type == PdfObject.Type.REFERENCE ? file.object(reference.reference()) : null;
         if (stream == null || stream.streamOffset < 0) {
             throw PdfLexer.error("Expected PDF Type 1 FontFile stream", offset);
         }
         Map<String, PdfObject> entries = PdfCatalog.dictionary(stream.value, "Type 1 FontFile");
         byte[] data = file.decodedStream(stream, MAX_BYTES);
+        if (content != null) {
+            content.chargeFontBytes(data.length, offset);
+        }
         int clear = length(file, entries, "Length1", stream.streamOffset);
         int encrypted = length(file, entries, "Length2", stream.streamOffset);
         int trailer = length(file, entries, "Length3", stream.streamOffset);

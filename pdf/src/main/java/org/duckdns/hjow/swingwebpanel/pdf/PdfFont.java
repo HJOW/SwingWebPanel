@@ -29,6 +29,12 @@ final class PdfFont {
     private final double missingWidth;
     /** Whether glyph names use the separate Zapf Dingbats list. / 글리프 이름에 별도 Zapf Dingbats 목록을 사용하는지 여부. */
     private final boolean dingbats;
+    /** Embedded Type 1 outlines when a FontFile is supplied. / FontFile을 제공하면 내장 Type 1 외곽선. */
+    private final PdfType1Program type1;
+    /** Shared page budget for interpreted glyphs. / 해석 글리프의 공유 쪽 한도. */
+    private final PdfContent content;
+    /** Font resource selection position for diagnostics. / 진단에 사용할 글꼴 리소스 선택 위치. */
+    private final long offset;
     /** Simple glyphs cached on first use within the page. / 쪽에서 처음 사용할 때 보관하는 단순 글리프. */
     private final Glyph[] glyphs = new Glyph[256];
 
@@ -40,9 +46,12 @@ final class PdfFont {
      * @param widths declared widths or null / 선언 폭 또는 null
      * @param missingWidth descriptor width or NaN / 설명자 폭 또는 NaN
      * @param dingbats whether the special glyph list applies / 특수 글리프 목록을 적용하는지 여부
+     * @param type1 embedded Type 1 program when present / 제공한 경우 내장 Type 1 프로그램
+     * @param content shared page budget / 공유 쪽 한도
+     * @param offset source position for diagnostics / 진단 원본 위치
      */
     private PdfFont(PdfFontEncoding encoding, PdfStandardFonts.Face standard, Font fallback, int first,
-            double[] widths, double missingWidth, boolean dingbats) {
+            double[] widths, double missingWidth, boolean dingbats, PdfType1Program type1, PdfContent content, long offset) {
         this.encoding = encoding;
         this.standard = standard;
         this.fallback = fallback;
@@ -50,16 +59,20 @@ final class PdfFont {
         this.widths = widths;
         this.missingWidth = missingWidth;
         this.dingbats = dingbats;
+        this.type1 = type1;
+        this.content = content;
+        this.offset = offset;
     }
 
     /** Loads a simple font dictionary from the page or form resource scope. / 쪽 또는 폼 리소스 범위에서 단순 글꼴 사전을 읽는다.
      * @param file open document / 열린 문서
      * @param resource direct or indirect font dictionary / 직접 또는 간접 글꼴 사전
+     * @param content shared page budget / 공유 쪽 한도
      * @param offset content operator position / 콘텐츠 연산자 위치
      * @return ready font / 준비한 글꼴
      * @throws IOException on missing or unsupported font data / 글꼴 자료 누락 또는 미지원 시
      */
-    static PdfFont read(PdfFile file, PdfObject resource, long offset) throws IOException {
+    static PdfFont read(PdfFile file, PdfObject resource, PdfContent content, long offset) throws IOException {
         Map<String, PdfObject> entries = PdfCatalog.dictionary(file.resolve(resource), "font resource");
         PdfObject type = file.resolve(entries.get("Subtype"));
         if (type == null || type.type != PdfObject.Type.NAME) {
@@ -78,6 +91,7 @@ final class PdfFont {
         PdfObject descriptor = file.resolve(entries.get("FontDescriptor"));
         int flags = 0;
         double missingWidth = Double.NaN;
+        PdfType1Program type1 = null;
         if (!PdfCatalog.missing(descriptor)) {
             Map<String, PdfObject> meta = PdfCatalog.dictionary(descriptor, "font descriptor");
             PdfObject flag = file.resolve(meta.get("Flags"));
@@ -91,6 +105,10 @@ final class PdfFont {
             if (!PdfCatalog.missing(missing)) {
                 missingWidth = PdfColorSpace.numeric(missing, "font MissingWidth");
             }
+            PdfObject program = meta.get("FontFile");
+            if (!PdfCatalog.missing(program) && !"TrueType".equals(subtype)) {
+                type1 = PdfType1Program.read(file, program, content, offset);
+            }
         }
         PdfObject explicit = file.resolve(entries.get("Widths"));
         double[] widths = null;
@@ -103,9 +121,13 @@ final class PdfFont {
             }
             widths = PdfColorSpace.numbers(file, explicit, "font Widths", last - first + 1, null);
         }
-        PdfFontEncoding encoding = PdfFontEncoding.read(file, entries.get("Encoding"), standard == null ? null : standard.encoding(), offset);
+        String[] inherent = type1 == null ? null : type1.encoding;
+        if (inherent == null && standard != null) {
+            inherent = standard.encoding();
+        }
+        PdfFontEncoding encoding = PdfFontEncoding.read(file, entries.get("Encoding"), inherent, offset);
         Font fallback = standard == null ? fallback(name, flags) : standard.fallback;
-        return new PdfFont(encoding, standard, fallback, first, widths, missingWidth, "ZapfDingbats".equals(name));
+        return new PdfFont(encoding, standard, fallback, first, widths, missingWidth, "ZapfDingbats".equals(name), type1, content, offset);
     }
 
     /** Validates an unsigned simple-font character index. / 부호 없는 단순 글꼴 문자 색인을 검증한다.
@@ -163,20 +185,25 @@ final class PdfFont {
         Glyph glyph = glyphs[code];
         if (glyph == null) {
             String name = encoding.name(code);
-            String text = PdfGlyphNames.unicode(name, dingbats);
-            GlyphVector vector = fallback.createGlyphVector(DESIGN, text.length() == 0 ? "\uFFFD" : text);
+            Glyph embedded = type1 == null ? null : PdfType1Outline.glyph(type1, name, content, offset);
+            if (embedded == null) {
+                String text = PdfGlyphNames.unicode(name, dingbats);
+                GlyphVector vector = fallback.createGlyphVector(DESIGN, text.length() == 0 ? "\uFFFD" : text);
+                embedded = new Glyph(TO_PDF.createTransformedShape(vector.getOutline()),
+                        widths == null && standard == null ? vector.getGlyphPosition(vector.getNumGlyphs()).getX() / 1000 : 0);
+            }
             double advance;
             // 명시 폭을 먼저 사용하고 표준 AFM과 설명자 및 대체 폭을 차례로 확인한다.
             if (widths != null && code >= first && code - first < widths.length) {
-                advance = widths[code - first];
+                advance = widths[code - first] / 1000;
             } else if (standard != null && standard.width(name) >= 0) {
-                advance = standard.width(name);
+                advance = standard.width(name) / 1000.0;
             } else if (!Double.isNaN(missingWidth)) {
-                advance = missingWidth;
+                advance = missingWidth / 1000;
             } else {
-                advance = widths == null && standard == null ? vector.getGlyphPosition(vector.getNumGlyphs()).getX() : 0;
+                advance = embedded.advance;
             }
-            glyph = new Glyph(TO_PDF.createTransformedShape(vector.getOutline()), advance / 1000);
+            glyph = new Glyph(embedded.outline, advance);
             glyphs[code] = glyph;
         }
         return glyph;
