@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c3b1 설정 TURN 후보 수집 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c3b1 완료, P55-03-b4-c3b 미완료.
+완료한 내용: 기존 제한된 STUN 수집 작업에서 TURN도 순서대로 시도한다. 인증을 거부하거나 응답하지 않은 끝점은 건너뛰고 첫 성공 할당을 해당 ICE 세대의 SDP에 게시한다.
+변경 파일: RtcHostTransport, RtcIceCandidates, TurnServerCredentials, RtcTurnGatheringTest, TurnTestServer, StaticStateAuditTest, AGENTS.md, docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45로 Maven 정적 상태 시험 1건과 선택 TLS 클래스패스를 포함한 TestRunner net.rtc 회귀 145건 통과, 실패·건너뜀 0건. 로컬 서버 두 개로 잘못된 비밀번호 거부와 다음 서버 할당, 새 세대의 포트·기존 할당 삭제, 대기 중 닫힘의 포트 반환을 확인했다. sourcecheck Java 6개 위반 0건.
+미해결 사항: ICE 세대당 TURN 할당 하나를 수집한다. 릴레이 전용 정책과 공개 구성, Trickle이 남았다.
+다음 작업 번호: P55-03-b4-c3b2.
+
 === P55-03-b4-c3a UDP TURN URI (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c3a 완료, P55-03-b4-c3b 미완료.
 완료한 내용: 비계층 TURN URI의 서버와 전송을 분리하고 기본 포트, 숫자 IPv6, 중복 비교와 미지원 전송 구분을 적용했다. 공개 구성 연계는 수집, 릴레이 전용 경로, JS 구성으로 나눴다.
@@ -7643,6 +7651,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P55-03-b4-c3b1 설정 TURN 후보 수집
+
+인증 실패 뒤 대체 서버를 사용하고, 재시작에 별도 포트를 할당하며, 대기 중 닫힌 포트를 반환했다. 선택 TLS 포함 Java 6 RTC 145건과 정적 상태 시험 1건이 통과했다.
 
 ### 2026-12-13 · P55-03-b4-c3a UDP TURN URI
 

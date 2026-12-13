@@ -14,19 +14,23 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunServer;
+import org.duckdns.hjow.swingwebpanel.net.rtc.turn.TurnServer;
+import org.duckdns.hjow.swingwebpanel.net.rtc.turn.TurnServerCredentials;
 
-/** Gathers configured STUN mappings without blocking document tasks. / 문서 작업을 막지 않고 설정한 STUN 매핑을 수집한다. */
-final class RtcStunCandidates implements Callable<List<IceCandidate>> {
+/** Gathers configured STUN mappings and a TURN relay off the document queue. / 문서 큐 밖에서 설정한 STUN 매핑과 TURN 릴레이를 수집한다. */
+final class RtcIceCandidates implements Callable<List<IceCandidate>> {
     /** Time budget for UDP gathering across the active server list. / 활성 서버 목록 전체의 UDP 수집 시간 한도. */
     private static final int TOTAL_TIMEOUT = 5000;
     /** Time budget for one endpoint, allowing two retransmissions. / 재전송 두 번이 가능한 끝점별 시간 한도. */
     private static final int SERVER_TIMEOUT = 1800;
+    /** Budget for starting further TURN attempts. / 후속 TURN 시도를 시작할 수 있는 시간 한도. */
+    private static final int TURN_TIMEOUT = 12000;
     /** Bounded worker pool shared by peers with configured servers. / 서버를 설정한 피어가 공유하는 작업 스레드 풀. */
     private static final ThreadPoolExecutor WORKERS = new ThreadPoolExecutor(4, 4, 30, TimeUnit.SECONDS,
             new ArrayBlockingQueue<Runnable>(24), new ThreadFactory() {
-                /** Creates a daemon for STUN DNS and UDP work. / STUN DNS 및 UDP용 데몬을 만든다. */
+                /** Creates a daemon for ICE server DNS and UDP work. / ICE 서버 DNS 및 UDP용 데몬을 만든다. */
                 public Thread newThread(Runnable work) {
-                    Thread thread = new Thread(work, "swingwebpanel-stun");
+                    Thread thread = new Thread(work, "swingwebpanel-ice-gather");
                     thread.setDaemon(true);
                     return thread;
                 }
@@ -40,21 +44,26 @@ final class RtcStunCandidates implements Callable<List<IceCandidate>> {
     private final IceHostConnection ice;
     /** Immutable STUN server configuration for this generation. / 이 세대의 불변 STUN 서버 구성. */
     private final List<StunServer> servers;
+    /** Immutable TURN server configuration for this generation. / 이 세대의 불변 TURN 서버 구성. */
+    private final List<TurnServerCredentials> turnServers;
 
     /** Keeps the generation and its immutable configuration together. / 세대와 해당 불변 구성을 함께 보관한다.
      * @param ice generation socket owner / 세대 소켓 소유자
-     * @param servers configuration that may be read off thread / 다른 스레드에서 읽을 수 있는 구성 */
-    private RtcStunCandidates(IceHostConnection ice, List<StunServer> servers) {
+     * @param servers configuration that may be read off thread / 다른 스레드에서 읽을 수 있는 STUN 구성
+     * @param turnServers ordered relay alternatives / 순서가 있는 릴레이 대체 서버 */
+    private RtcIceCandidates(IceHostConnection ice, List<StunServer> servers, List<TurnServerCredentials> turnServers) {
         this.ice = ice;
         this.servers = servers;
+        this.turnServers = turnServers;
     }
 
     /** Submits one independent candidate generation to the gathering worker pool. / 독립 후보 세대 하나를 수집 작업 풀에 제출한다.
      * @param ice generation socket owner / 세대 소켓 소유자
      * @param servers parsed server configuration / 해석한 서버 구성
+     * @param turnServers ordered relay alternatives / 순서가 있는 릴레이 대체 서버
      * @return pending candidate list including the host address / 호스트 주소를 포함할 대기 후보 목록 */
-    static FutureTask<List<IceCandidate>> submit(IceHostConnection ice, List<StunServer> servers) {
-        FutureTask<List<IceCandidate>> task = new FutureTask<List<IceCandidate>>(new RtcStunCandidates(ice, servers));
+    static FutureTask<List<IceCandidate>> submit(IceHostConnection ice, List<StunServer> servers, List<TurnServerCredentials> turnServers) {
+        FutureTask<List<IceCandidate>> task = new FutureTask<List<IceCandidate>>(new RtcIceCandidates(ice, servers, turnServers));
         WORKERS.execute(task);
         return task;
     }
@@ -72,6 +81,18 @@ final class RtcStunCandidates implements Callable<List<IceCandidate>> {
         InetSocketAddress base = ice.getLocalAddress();
         List<IceCandidate> candidates = new ArrayList<IceCandidate>();
         candidates.add(ice.getLocalCandidate());
+        gatherMappings(candidates, base);
+        IceCandidate relay = gatherRelay(base);
+        if (relay != null) {
+            candidates.add(relay);
+        }
+        return candidates;
+    }
+
+    /** Adds the distinct STUN mappings for this socket. / 이 소켓의 중복 없는 STUN 매핑을 추가한다.
+     * @param candidates candidate list in gathering order / 수집 순서로 정렬한 후보 목록
+     * @param base local bound endpoint / 바인딩한 로컬 끝점 */
+    private void gatherMappings(List<IceCandidate> candidates, InetSocketAddress base) {
         Set<InetSocketAddress> usedServers = new HashSet<InetSocketAddress>();
         Set<InetSocketAddress> usedCandidates = new HashSet<InetSocketAddress>();
         usedCandidates.add(base);
@@ -84,7 +105,7 @@ final class RtcStunCandidates implements Callable<List<IceCandidate>> {
                 InetAddress[] addresses = InetAddress.getAllByName(server.getHost());
                 for (InetAddress address : addresses) { // 같은 주소군의 숫자 주소를 하나씩 시도한다.
                     if (!available(deadline)) {
-                        return candidates;
+                        return;
                     }
                     InetSocketAddress endpoint = new InetSocketAddress(address, server.getPort());
                     if (!usable(address, base) || !usedServers.add(endpoint)) {
@@ -99,7 +120,37 @@ final class RtcStunCandidates implements Callable<List<IceCandidate>> {
                 // 한 서버의 DNS 오류에서도 가능한 다음 주소를 시도한다.
             }
         }
-        return candidates;
+    }
+
+    /** Tries configured alternatives until one TURN allocation succeeds. / TURN 할당 하나가 성공할 때까지 설정한 대체 서버를 시도한다.
+     * @param base local bound endpoint / 바인딩한 로컬 끝점
+     * @return first usable relay or null / 첫 사용 가능 릴레이 또는 null */
+    private IceCandidate gatherRelay(InetSocketAddress base) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TURN_TIMEOUT);
+        for (TurnServerCredentials configured : turnServers) { // 인증 거부나 무응답으로 수집하지 못하면 다음 서버를 시도한다.
+            if (!available(deadline)) {
+                break;
+            }
+            TurnServer server = configured.getServer();
+            try {
+                for (InetAddress address : InetAddress.getAllByName(server.getHost())) { // 바인딩한 소켓과 같은 주소군만 시도한다.
+                    if (!available(deadline)) {
+                        return null;
+                    }
+                    if (usable(address, base)) {
+                        try {
+                            return ice.gatherRelay(new InetSocketAddress(address, server.getPort()), configured.getUsername(),
+                                    configured.getPassword());
+                        } catch (IOException e) {
+                            // 이 끝점의 실패를 다음 주소나 서버의 결과와 분리한다.
+                        }
+                    }
+                }
+            } catch (IOException e) {
+                // 주소를 얻지 못한 서버는 건너뛴다.
+            }
+        }
+        return null;
     }
 
     /** Sends an individual server query using the remaining generation budget. / 세대의 남은 시간 안에서 서버 질의 하나를 보낸다.

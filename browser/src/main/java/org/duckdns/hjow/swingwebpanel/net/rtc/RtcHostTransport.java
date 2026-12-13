@@ -18,6 +18,7 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.RtcVp8Sdp.Direction;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.RtcDataTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunServer;
+import org.duckdns.hjow.swingwebpanel.net.rtc.turn.TurnServerCredentials;
 
 /** Owns one peer's local candidate socket and initiates ICE from its negotiated descriptions. / 피어의 로컬 후보 소켓을 소유하고 협상한 설명으로 ICE를 시작한다. */
 public final class RtcHostTransport {
@@ -36,11 +37,13 @@ public final class RtcHostTransport {
     private volatile RtcDataSdpWriter sdp;
     /** Configured STUN servers inherited by every restart. / 재시작할 때마다 이어받는 설정 STUN 서버. */
     private final List<StunServer> stunServers;
+    /** Configured TURN alternatives inherited by every restart. / 재시작마다 이어받는 TURN 대체 서버. */
+    private final List<TurnServerCredentials> turnServers;
     /** Stable DTLS identifier of this generation while SDP candidates change. / SDP 후보가 바뀌는 동안 유지하는 이 세대의 DTLS 식별자. */
     private final String tlsId;
-    /** Pending STUN lookups owned by this generation. / 이 세대가 소유한 대기 STUN 조회. */
+    /** Pending server gathering owned by this generation. / 이 세대가 소유한 대기 서버 수집. */
     private FutureTask<List<IceCandidate>> gathering;
-    /** Whether all configured STUN lookups have completed or failed. / 설정한 모든 STUN 조회가 끝났거나 실패했는지 여부. */
+    /** Whether configured server gathering has ended. / 설정 서버의 후보 수집이 끝났는지 여부. */
     private boolean gathered;
     /** Optional DTLS protection for the candidate socket. / 후보 소켓의 선택 DTLS 보호. */
     private final RtcDtlsTransport security;
@@ -71,7 +74,8 @@ public final class RtcHostTransport {
      * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
      * @throws IOException if the candidate socket cannot be bound / 후보 소켓에 바인딩할 수 없으면 */
     public RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random) throws IOException {
-        this(address, fingerprint, random, null, null, Collections.<StunServer>emptyList());
+        this(address, fingerprint, random, null, null, Collections.<StunServer>emptyList(),
+                Collections.<TurnServerCredentials>emptyList());
     }
 
     /** Opens a peer transport with a real signing identity from the optional TLS module. / 선택 TLS 모듈의 실제 서명 식별자로 피어 전송을 연다.
@@ -88,7 +92,18 @@ public final class RtcHostTransport {
      * @param stunServers configured UDP STUN servers / 설정한 UDP STUN 서버
      * @throws IOException when the optional module or candidate socket cannot be opened / 선택 모듈 또는 후보 소켓을 열 수 없을 때 */
     public RtcHostTransport(InetAddress address, SecureRandom random, List<StunServer> stunServers) throws IOException {
-        this(address, null, random, new RtcDtlsTransport(), null, stunServers);
+        this(address, random, stunServers, Collections.<TurnServerCredentials>emptyList());
+    }
+
+    /** Opens a peer transport with deferred STUN and TURN gathering. / STUN과 TURN 수집을 나중에 시작할 피어 전송을 연다.
+     * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
+     * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
+     * @param stunServers configured UDP STUN servers / 설정한 UDP STUN 서버
+     * @param turnServers ordered UDP TURN alternatives / 순서가 있는 UDP TURN 대체 서버
+     * @throws IOException when initialization fails / 초기화에 실패할 때 */
+    public RtcHostTransport(InetAddress address, SecureRandom random, List<StunServer> stunServers,
+            List<TurnServerCredentials> turnServers) throws IOException {
+        this(address, null, random, new RtcDtlsTransport(), null, stunServers, turnServers);
     }
 
     /** Creates the local candidate and its matching local SDP writer. / 로컬 후보와 대응하는 로컬 SDP 작성기를 만든다.
@@ -98,15 +113,17 @@ public final class RtcHostTransport {
      * @param security optional DTLS context / 선택 DTLS 문맥
      * @param previous prior ICE generation, or null for a new peer / 이전 ICE 세대, 새 피어이면 null
      * @param stunServers configured UDP STUN servers / 설정한 UDP STUN 서버
+     * @param turnServers ordered UDP TURN alternatives / 순서가 있는 UDP TURN 대체 서버
      * @throws IOException for socket or optional module initialization failure / 소켓 또는 선택 모듈 초기화 실패 시 */
     private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security,
-            RtcHostTransport previous, List<StunServer> stunServers) throws IOException {
+            RtcHostTransport previous, List<StunServer> stunServers, List<TurnServerCredentials> turnServers) throws IOException {
         this.security = security;
         this.random = random;
         IceHostConnection created = null;
         boolean initialized = false;
         try {
             this.stunServers = Collections.unmodifiableList(new ArrayList<StunServer>(stunServers));
+            this.turnServers = Collections.unmodifiableList(new ArrayList<TurnServerCredentials>(turnServers));
             credentials = IceCredentials.generate(random);
             sessionId = previous == null ? random.nextLong() & Long.MAX_VALUE : previous.sessionId;
             retainedRole = previous == null ? null : previous.ice.getNominatedRole();
@@ -161,15 +178,15 @@ public final class RtcHostTransport {
         return candidate;
     }
 
-    /** Triggers background STUN gathering or publishes a completed snapshot without blocking. / 백그라운드 STUN 수집을 요청하거나 기다리지 않고 완료 스냅샷을 게시한다.
+    /** Triggers background server gathering or publishes a completed snapshot without blocking. / 서버 수집을 백그라운드에 요청하거나 기다리지 않고 완료 스냅샷을 게시한다.
      * @return true when local SDP can include all available candidates / 로컬 SDP에 사용 가능한 후보가 모두 있으면 true */
     public synchronized boolean gatherCandidates() {
-        if (stunServers.isEmpty() || gathered || ice.getState() != IceHostConnection.State.NEW) {
+        if ((stunServers.isEmpty() && turnServers.isEmpty()) || gathered || ice.getState() != IceHostConnection.State.NEW) {
             return true;
         }
         if (gathering == null) {
             try {
-                gathering = RtcStunCandidates.submit(ice, stunServers);
+                gathering = RtcIceCandidates.submit(ice, stunServers, turnServers);
                 return false;
             } catch (RejectedExecutionException e) {
                 // 작업 풀에 여유가 없으면 이미 바인딩한 호스트 후보를 사용한다.
@@ -198,10 +215,10 @@ public final class RtcHostTransport {
         return true;
     }
 
-    /** Returns the state of configured STUN gathering for this transport generation. / 이 전송 세대에서 설정한 STUN 수집 상태를 반환한다.
+    /** Returns the state of configured server gathering for this generation. / 이 세대에서 설정한 서버의 수집 상태를 반환한다.
      * @return gathering state or null for a host-only peer / 수집 상태. 호스트 전용 피어이면 null */
     public synchronized String getCandidateGatheringState() {
-        return stunServers.isEmpty() ? null : gathered ? "complete" : gathering == null ? "new" : "gathering";
+        return stunServers.isEmpty() && turnServers.isEmpty() ? null : gathered ? "complete" : gathering == null ? "new" : "gathering";
     }
 
     /** Constructs the local SDP writer with this generation's updated candidates. / 이 세대의 갱신 후보로 로컬 SDP 작성기를 구성한다.
@@ -220,7 +237,7 @@ public final class RtcHostTransport {
             throw new IllegalStateException("The ICE generation is closed");
         }
         return new RtcHostTransport(ice.getLocalAddress().getAddress(), localFingerprint, random,
-                security == null ? null : new RtcDtlsTransport(), this, stunServers);
+                security == null ? null : new RtcDtlsTransport(), this, stunServers, turnServers);
     }
 
     /** Determines whether the selected remote route's ICE credentials are replaced. / 선택한 원격 경로의 ICE 인증 정보가 교체되는지 판단한다.
@@ -519,7 +536,7 @@ public final class RtcHostTransport {
         RtcDataTransport dataTransport;
         synchronized (this) {
             if (gathering != null) {
-                RtcStunCandidates.cancel(gathering);
+                RtcIceCandidates.cancel(gathering);
                 gathering = null;
             }
             ice.close();

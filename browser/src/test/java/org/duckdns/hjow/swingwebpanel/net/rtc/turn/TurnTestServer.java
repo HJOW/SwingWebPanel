@@ -35,6 +35,8 @@ public final class TurnTestServer {
     private final byte[] key;
     /** Latch set when the server authenticates a zero-lifetime Refresh. / 서버가 수명 0인 Refresh를 인증할 때 완료하는 래치. */
     private final CountDownLatch deleted = new CountDownLatch(1);
+    /** Latch set for an authenticated attempt with the wrong credentials. / 잘못된 인증 정보가 포함된 요청을 받은 경우 완료하는 래치. */
+    private final CountDownLatch rejected = new CountDownLatch(1);
     /** Last valid client source, confined to the fixture thread. / 시험 스레드에서만 쓰는 최근 유효 클라이언트 출처. */
     private InetSocketAddress client;
     /** One permitted test peer IP, confined to the fixture thread. / 시험 스레드에서만 쓰는 권한을 부여한 시험 피어 IP 하나. */
@@ -82,6 +84,12 @@ public final class TurnTestServer {
      * @throws InterruptedException if the fixture runner was interrupted / 시험 실행 스레드가 중단되면 */
     public boolean awaitDeletion() throws InterruptedException {
         return deleted.await(2, TimeUnit.SECONDS);
+    }
+
+    /** Checks whether an authentication attempt was rejected. / 인증 시도가 거부됐는지 확인한다.
+     * @return whether a signed request with a wrong key arrived / 잘못된 키로 서명한 요청의 수신 여부 */
+    public boolean rejectedAuthentication() {
+        return rejected.getCount() == 0;
     }
 
     /** Closes the independent server sockets. / 독립 서버 소켓들을 닫는다. */
@@ -142,6 +150,9 @@ public final class TurnTestServer {
             return;
         }
         if (!StunIntegrity.verifyIntegrity(request, key)) {
+            if (request.getAttribute(0x0006) != null) {
+                rejected.countDown();
+            }
             StunMessage.Builder challenge = new StunMessage.Builder(request.getMethod(), MessageClass.ERROR_RESPONSE, id)
                     .add(0x0009, new byte[] { 0, 0, 4, 1 }).add(0x0014, REALM.getBytes(TurnProfile.UTF8))
                     .add(0x0015, NONCE.getBytes(TurnProfile.UTF8));
