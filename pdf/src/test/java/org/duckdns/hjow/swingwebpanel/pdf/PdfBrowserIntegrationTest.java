@@ -12,6 +12,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
@@ -152,6 +153,56 @@ public final class PdfBrowserIntegrationTest {
             panel.dispose();
             server.stop();
         }
+    }
+
+    /** Edits the page label through the native input overlay inside a PDF frame.
+     * PDF 프레임 안의 기본 입력 오버레이로 쪽 레이블을 편집한다.
+     * @throws Exception on loading or interaction failure / 읽기 또는 상호작용 실패 시 */
+    public void testPdfFramePageLabelEditor() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html>"
+                    + "<style>html,body{margin:0}iframe{border:0;width:600px;height:400px}</style>"
+                    + "<iframe src='/child.pdf'></iframe>"));
+            server.routeFixed("/child.pdf", new TestHttpServer.Response(200).bytes("application/pdf", twoPages()));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 0, 600, 0xff0000);
+            click(panel, frameControl(panel, "swp-pdf-number"));
+            enterNumber(panel, "ii");
+            awaitFrameColor(panel, 0, 600, 0x0000ff);
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Finds a generated control in the first frame's published layout. / 첫 프레임의 게시된 배치에서 생성 컨트롤을 찾는다.
+     * @param panel containing browser / 포함 브라우저
+     * @param id generated element ID / 생성 요소 ID
+     * @return control bounds in the zero-origin frame / 원점이 0인 프레임의 컨트롤 영역
+     * @throws Exception on missing layout or reflection failure / 배치가 없거나 리플렉션이 실패할 때 */
+    private static Rectangle frameControl(SwingWebPanel panel, String id) throws Exception {
+        BrowserSession session = (BrowserSession) internal(panel, "session");
+        HtmlPageDocument parent = (HtmlPageDocument) session.getSnapshot().getDocument();
+        Method frames = HtmlPageDocument.class.getDeclaredMethod("frames");
+        frames.setAccessible(true);
+        Object set = frames.invoke(parent);
+        Field contexts = set.getClass().getDeclaredField("contexts");
+        contexts.setAccessible(true);
+        Object frame = ((List<?>) contexts.get(set)).get(0);
+        Field pageField = frame.getClass().getDeclaredField("page");
+        pageField.setAccessible(true);
+        HtmlPageDocument page = (HtmlPageDocument) pageField.get(frame);
+        Field renderedField = frame.getClass().getDeclaredField("lastRendered");
+        renderedField.setAccessible(true);
+        RenderedPage rendered = (RenderedPage) renderedField.get(frame);
+        Element element = page.getDocument().getElementById(id);
+        List<LayoutBox> boxes = rendered.getLayout().getBoxes(element);
+        Check.isTrue(!boxes.isEmpty(), "frame control is laid out: " + id);
+        LayoutBox box = boxes.get(0);
+        return new Rectangle((int) box.getContentX(), (int) box.getContentY(), (int) box.getContentWidth(), (int) box.getContentHeight());
     }
 
     /** Waits for the PDF color inside one frame's clipped area. / 프레임 클립 영역에서 PDF 색상이 나타나기를 기다린다.
