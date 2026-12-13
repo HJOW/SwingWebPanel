@@ -115,7 +115,7 @@ final class RtcIceCandidates implements Callable<List<IceCandidate>> {
                     }
                     InetSocketAddress mapped = probe(endpoint, deadline);
                     if (mapped != null && usable(mapped.getAddress(), base) && usedCandidates.add(mapped)) {
-                        candidates.add(IceCandidate.serverReflexive(base, mapped, address));
+                        candidates.add(IceCandidate.serverReflexive(base, mapped, address, server.getUri()));
                     }
                 }
             } catch (IOException e) {
@@ -142,7 +142,7 @@ final class RtcIceCandidates implements Callable<List<IceCandidate>> {
                     if (usable(address, base)) {
                         try {
                             return ice.gatherRelay(new InetSocketAddress(address, server.getPort()), configured.getUsername(),
-                                    configured.getPassword());
+                                    configured.getPassword(), server.getUri());
                         } catch (IOException e) {
                             // 이 끝점의 실패를 다음 주소나 서버의 결과와 분리한다.
                         }

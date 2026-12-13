@@ -33,6 +33,14 @@ final class RtcSignalingTasks {
         void received(MediaStreamApi.Stream stream);
     }
 
+    /** Receives applied local descriptions for candidate delivery. / 후보 전달에 필요한 적용 로컬 설명을 받는다. */
+    interface LocalDescriptionReceiver {
+        /** Queues candidate delivery with the generation used to write SDP. / SDP를 작성한 세대의 후보 전달을 예약한다.
+         * @param description applied local description / 적용한 로컬 설명
+         * @param generation generator for the description / 설명을 생성한 세대 */
+        void applied(Description description, RtcHostTransport generation);
+    }
+
     /** The work performed at the head of the operations chain. / 작업 체인 선두에서 수행할 작업. */
     private enum Action {
         /** Generates a description from the local peer. / 로컬 피어의 설명을 생성한다. */
@@ -97,6 +105,8 @@ final class RtcSignalingTasks {
     private final RtcSignalingSession session;
     /** Optional owner interested in the negotiated video stream. / 협상 영상 스트림을 받는 선택 소유자. */
     private VideoReceiver videoReceiver;
+    /** Optional receiver of applied local descriptions. / 적용한 로컬 설명의 선택 수신자. */
+    private LocalDescriptionReceiver localReceiver;
     /** Whether future local offers request video reception. / 다음 로컬 제안에서 영상 수신을 요청할지 여부. */
     private boolean offerVideo;
     /** Operations waiting for the previous result, in invocation order. / 이전 결과를 기다리는 작업을 호출 순서로 보관하는 큐. */
@@ -159,6 +169,12 @@ final class RtcSignalingTasks {
      * @return signaling session state / 시그널링 세션 상태 */
     State getState() {
         return session.getState();
+    }
+
+    /** Sets the observer of applied descriptions. / 적용한 설명의 관찰자를 지정한다.
+     * @param receiver local candidate delivery observer / 로컬 후보 전달 관찰자 */
+    void setLocalReceiver(LocalDescriptionReceiver receiver) {
+        localReceiver = receiver;
     }
 
     /** Returns the transport associated with the latest finalized descriptions. / 최근 확정 설명과 연결된 전송을 반환한다.
@@ -471,10 +487,14 @@ final class RtcSignalingTasks {
             }
         }
         session.setLocal(type, generated);
+        RtcHostTransport applied = type == Type.OFFER ? offerGeneration : answerGeneration;
         if (type == Type.ANSWER) {
             finishNegotiation(answerGeneration);
         } else if (type == Type.OFFER) {
             pendingOfferGeneration = offerGeneration;
+        }
+        if (localReceiver != null && applied != null) {
+            localReceiver.applied(session.getLocal(), applied);
         }
         return true;
     }

@@ -12,13 +12,17 @@ public final class StunServer {
     private final String host;
     /** UDP destination port. / UDP 대상 포트. */
     private final int port;
+    /** Original configured discovery URI. / 설정한 탐색 URI 원문. */
+    private final String uri;
 
     /** Captures validated server fields. / 검증한 서버 필드를 확보한다.
      * @param host validated host / 검증한 호스트
-     * @param port effective UDP port / 적용할 UDP 포트 */
-    private StunServer(String host, int port) {
+     * @param port effective UDP port / 적용할 UDP 포트
+     * @param uri original configured URI / 설정 URI 원문 */
+    private StunServer(String host, int port, String uri) {
         this.host = host.toLowerCase(Locale.US);
         this.port = port;
+        this.uri = uri;
     }
 
     /** Reads a stun URI in the RFC 7064 host and optional port form. / RFC 7064의 호스트와 선택 포트 형식인 stun URI를 읽는다.
@@ -38,7 +42,7 @@ public final class StunServer {
                     || authority.endsWith(":") || port == 0 || port > 65535 || uri.getHost().indexOf('%') >= 0) {
                 throw new IllegalArgumentException("Invalid UDP STUN server address");
             }
-            return new StunServer(uri.getHost(), port < 0 ? DEFAULT_PORT : port);
+            return new StunServer(uri.getHost(), port < 0 ? DEFAULT_PORT : port, text);
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("Invalid UDP STUN server address", e);
         }
@@ -54,6 +58,12 @@ public final class StunServer {
      * @return explicit or default port / 명시했거나 기본으로 적용한 포트 */
     public int getPort() {
         return port;
+    }
+
+    /** Returns the original discovery URI. / 원래 탐색 URI를 반환한다.
+     * @return configured STUN URI / 설정한 STUN URI */
+    public String getUri() {
+        return uri;
     }
 
     /** Compares endpoints without contacting DNS. / DNS 조회 없이 끝점을 비교한다.

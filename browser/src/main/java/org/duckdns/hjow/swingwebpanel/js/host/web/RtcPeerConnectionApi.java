@@ -84,7 +84,7 @@ final class RtcPeerConnectionApi {
                 "a:pendingLocalDescription", "a:pendingRemoteDescription", "m:close()", "m:restartIce()",
                 "m:getReceivers()", "m:getTransceivers()" }).getPrototype();
         bridge.getEventHandlers().define(peer, Peer.class, new String[] {
-                "signalingstatechange", "connectionstatechange", "iceconnectionstatechange", "icegatheringstatechange", "track",
+                "signalingstatechange", "connectionstatechange", "iceconnectionstatechange", "icegatheringstatechange", "icecandidate", "track",
                 "datachannel", "negotiationneeded" });
         JsRealm realm = api.realm();
         Natives.method(realm, peer, "createOffer", 0, this, "createOffer");
@@ -527,6 +527,8 @@ final class RtcPeerConnectionApi {
         private final WebApis api;
         /** Asynchronous description operations. / 비동기 설명 작업. */
         private final RtcSignalingTasks tasks;
+        /** ICE candidates and completion notifications for the applied local SDP. / 적용한 로컬 SDP의 ICE 후보와 완료 통지. */
+        private final RtcLocalCandidateEvents localCandidates;
         /** Document channel controller and event targets. / 문서 채널 제어기와 이벤트 대상. */
         private final RtcDataChannelApi.Controller data;
         /** Coalesces negotiationneeded for initial channels and ICE restarts. / 초기 채널·ICE 재시작의 negotiationneeded를 모은다. */
@@ -558,6 +560,8 @@ final class RtcPeerConnectionApi {
             this.api = api;
             this.data = new RtcDataChannelApi.Controller(api, this);
             tasks = new RtcSignalingTasks(page, this, transport);
+            localCandidates = new RtcLocalCandidateEvents(api, this, tasks);
+            tasks.setLocalReceiver(localCandidates);
             tasks.setVideoReceiver(this);
             addEventListener("signalingstatechange", new EventListener() {
                 /** Starts observing status changes after signaling advances. / 시그널링이 진행한 뒤 상태 변경 관찰을 시작한다. */
@@ -659,6 +663,7 @@ final class RtcPeerConnectionApi {
 
         /** Closes the peer and cancels any scheduled state notifications. / 피어를 닫고 예약한 상태 통지를 취소한다. */
         public void close() {
+            localCandidates.close();
             data.end();
             tasks.close();
             if (timer != null) {

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c3c2b 세대별 로컬 ICE 후보 이벤트 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c3c2b 및 P55-03-b4-c3c2 완료, P55-03-b4-c3c3 미완료.
+완료한 내용: 적용한 로컬 설명에서 후보, 미디어별 빈 후보 및 전체 null 후보를 각각 문서 작업으로 전달한다. 같은 ICE 세대의 중복을 제외하고 재시작은 새 후보를 전달한다. STUN·TURN 후보에 실제 탐색 URI를 보관한다.
+변경 파일: RtcLocalCandidateEvents, RtcPeerConnectionApi, RtcSignalingTasks, RtcIceCandidateApi, WebApis, ICE 후보·전송·서버 클래스, RtcPeerConnectionApiTest, AGENTS.md, docs/API_CONTRACT.md, docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45에서 TLS·비디오 선택 모듈 포함 TestRunner Rtc 65건 통과, 실패·건너뜀 0건. TURN 후보의 서버 URI, 신뢰 이벤트, 후보 순서, 반복 설명, 롤백·닫힘 및 재시작을 확인했다. 첫 시험에서 전역 Window에 이미 있는 closed 이름을 사용해 실패했고 시험 변수 이름을 바꿔 재실행했다.
+미해결 사항: SDP는 수집을 마친 묶음으로 생성한다. 원격 후보 추가, 동작 중인 체크리스트, 독립 브라우저 Trickle 검증은 남았다.
+다음 작업 번호: P55-03-b4-c3c3a.
+
 === P55-03-b4-c3c2a 공개 ICE 후보 이벤트 타입 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c3c2a 완료, P55-03-b4-c3c2b 미완료.
 완료한 내용: RTCPeerConnectionIceEvent 생성자, 브랜드 있는 후보와 선택 URL 및 Event 플래그를 연결했다. DOM 요소에 디스패치한 사용자 이벤트에서 같은 후보 객체와 취소 여부를 확인했다.
@@ -7683,6 +7691,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P55-03-b4-c3c2b 세대별 로컬 ICE 후보 이벤트
+
+신뢰 후보·완료 이벤트, 서버 URI 및 폐기 상태를 확인했다. Java 6 RTC 시험 65건이 통과했다.
 
 ### 2026-12-13 · P55-03-b4-c3c2a 공개 ICE 후보 이벤트 타입
 

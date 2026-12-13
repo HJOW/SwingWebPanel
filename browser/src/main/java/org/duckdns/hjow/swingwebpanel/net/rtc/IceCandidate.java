@@ -43,10 +43,14 @@ public final class IceCandidate {
     private final int relatedPort;
     /** Optional TCP connection role token. / 선택 TCP 연결 역할 토큰. */
     private final String tcpType;
+    /** Discovery server URI for a local external candidate. / 로컬 외부 후보의 탐색 서버 URI. */
+    private final String discoveryUri;
 
     /** Validates the core candidate fields and recognized extension pairs. / 후보의 필수 필드와 인식한 확장 쌍을 검증한다.
-     * @param parts parsed SDP tokens / 해석한 SDP 토큰 */
-    private IceCandidate(String[] parts) {
+     * @param parts parsed SDP tokens / 해석한 SDP 토큰
+     * @param discoveryUri optional local discovery server URI / 선택 로컬 탐색 서버 URI */
+    private IceCandidate(String[] parts, String discoveryUri) {
+        this.discoveryUri = discoveryUri;
         if (parts.length < 8 || (parts.length & 1) != 0 || !"typ".equals(parts[6])) {
             throw new IllegalArgumentException("Invalid ICE candidate fields");
         }
@@ -106,6 +110,14 @@ public final class IceCandidate {
      * @param line SDP candidate attribute text / SDP 후보 속성 텍스트
      * @return immutable ICE candidate / 불변 ICE 후보 */
     public static IceCandidate parse(String line) {
+        return parse(line, null);
+    }
+
+    /** Reads text with the optional local discovery metadata. / 텍스트와 선택 로컬 탐색 메타데이터를 읽는다.
+     * @param line SDP candidate attribute text / SDP 후보 속성 텍스트
+     * @param discoveryUri optional local discovery server URI / 선택 로컬 탐색 서버 URI
+     * @return immutable ICE candidate / 불변 ICE 후보 */
+    private static IceCandidate parse(String line, String discoveryUri) {
         if (line == null || line.indexOf('\r') >= 0 || line.indexOf('\n') >= 0 || line.indexOf('\0') >= 0) {
             throw new IllegalArgumentException("An ICE candidate must occupy one SDP line");
         }
@@ -116,7 +128,7 @@ public final class IceCandidate {
         if (value.startsWith(PREFIX)) {
             value = value.substring(PREFIX.length());
         }
-        return new IceCandidate(value.trim().split("[ \t]+"));
+        return new IceCandidate(value.trim().split("[ \t]+"), discoveryUri);
     }
 
     /** Creates a component-one UDP host candidate for a bound socket. / 바인딩한 소켓의 첫 컴포넌트 UDP 호스트 후보를 만든다.
@@ -141,7 +153,17 @@ public final class IceCandidate {
      * @param server address of the STUN server that supplied the mapping / 매핑을 알려 준 STUN 서버의 주소
      * @return mapped candidate with the related host address / 관련 호스트 주소를 담은 매핑 후보 */
     static IceCandidate serverReflexive(InetSocketAddress base, InetSocketAddress mapped, InetAddress server) {
-        return external("s", "srflx", REFLEXIVE_PRIORITY, base.getAddress(), server, mapped, base);
+        return serverReflexive(base, mapped, server, null);
+    }
+
+    /** Builds a STUN candidate with its configured discovery URI. / 설정한 탐색 URI를 포함한 STUN 후보를 만든다.
+     * @param base bound local endpoint / 바인딩한 로컬 끝점
+     * @param mapped server-observed endpoint / 서버가 관찰한 끝점
+     * @param server responding server address / 응답한 서버 주소
+     * @param uri configured STUN URI / 설정한 STUN URI
+     * @return server-reflexive candidate / 서버 반사 후보 */
+    static IceCandidate serverReflexive(InetSocketAddress base, InetSocketAddress mapped, InetAddress server, String uri) {
+        return external("s", "srflx", REFLEXIVE_PRIORITY, base.getAddress(), server, mapped, base, uri);
     }
 
     /** Builds a UDP TURN relay candidate with its server-observed related endpoint. / 서버가 관측한 관련 끝점을 가진 UDP TURN 릴레이 후보를 만든다.
@@ -149,9 +171,10 @@ public final class IceCandidate {
      * @param mapped server-observed client endpoint, or null to omit related address data / 서버가 관측한 클라이언트 끝점. 관련 주소를 감추려면 null
      * @param relayed relay endpoint advertised to the peer / 피어에게 알릴 릴레이 끝점
      * @param server TURN server address / TURN 서버 주소
+     * @param uri configured TURN URI when known / 알고 있는 설정 TURN URI
      * @return relay candidate with its related address / 관련 주소를 포함하는 릴레이 후보 */
-    static IceCandidate relayed(InetSocketAddress base, InetSocketAddress mapped, InetSocketAddress relayed, InetAddress server) {
-        return external("r", "relay", RELAY_PRIORITY, base.getAddress(), server, relayed, mapped);
+    static IceCandidate relayed(InetSocketAddress base, InetSocketAddress mapped, InetSocketAddress relayed, InetAddress server, String uri) {
+        return external("r", "relay", RELAY_PRIORITY, base.getAddress(), server, relayed, mapped, uri);
     }
 
     /** Formats a server-derived candidate and derives its foundation. / 서버에서 얻은 후보를 형식화하고 기반값을 파생한다.
@@ -162,9 +185,10 @@ public final class IceCandidate {
      * @param server discovery server IP / 탐색 서버 IP
      * @param advertised advertised candidate endpoint / 알릴 후보 끝점
      * @param related optional related endpoint / 선택 관련 끝점
+     * @param uri optional discovery URI / 선택 탐색 URI
      * @return generated candidate / 생성한 후보 */
     private static IceCandidate external(String prefix, String type, int priority, InetAddress base, InetAddress server,
-            InetSocketAddress advertised, InetSocketAddress related) {
+            InetSocketAddress advertised, InetSocketAddress related, String uri) {
         byte[] baseBytes = base.getAddress();
         byte[] serverBytes = server.getAddress();
         byte[] origin = new byte[baseBytes.length + serverBytes.length];
@@ -176,7 +200,7 @@ public final class IceCandidate {
         if (related != null) {
             candidate += " raddr " + addressText(related.getAddress()) + " rport " + related.getPort();
         }
-        return parse(candidate);
+        return parse(candidate, uri);
     }
 
     /** Formats a numeric address for SDP without a local IPv6 scope identifier. / 로컬 IPv6 범위 식별자 없는 숫자 SDP 주소를 만든다.
@@ -258,6 +282,12 @@ public final class IceCandidate {
      * @return role token or null / 역할 토큰 또는 null */
     public String getTcpType() {
         return tcpType;
+    }
+
+    /** Returns metadata available for locally discovered candidates. / 로컬 탐색 후보의 메타데이터를 반환한다.
+     * @return original discovery URI or null / 탐색 URI 원문 또는 null */
+    public String getDiscoveryUri() {
+        return discoveryUri;
     }
 
     /** Parses a decimal field with bounds before converting to int. / int로 바꾸기 전에 범위가 있는 십진 필드를 읽는다.

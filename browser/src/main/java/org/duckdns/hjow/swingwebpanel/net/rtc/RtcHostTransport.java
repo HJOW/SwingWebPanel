@@ -179,6 +179,18 @@ public final class RtcHostTransport {
         return sdp;
     }
 
+    /** Finds a local candidate including its private discovery metadata. / 비공개 탐색 메타데이터를 포함한 로컬 후보를 찾는다.
+     * @param text serialized candidate with its candidate prefix / candidate 접두부가 있는 후보 문자열
+     * @return matching candidate or null / 일치하는 후보 또는 null */
+    public IceCandidate findLocalCandidate(String text) {
+        for (IceCandidate candidate : sdp.candidates()) { // 원문이 같은 이 세대의 후보만 사용한다.
+            if (candidate.getText().equals(text)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
     /** Gathers a TURN candidate on the current generation before generating SDP. / SDP 생성 전에 현재 세대에서 TURN 후보를 수집한다.
      * @param server resolved TURN server / 해석한 TURN 서버
      * @param username TURN username / TURN 사용자 이름
@@ -186,7 +198,7 @@ public final class RtcHostTransport {
      * @return local relay candidate / 로컬 릴레이 후보
      * @throws IOException if the TURN candidate cannot be gathered / TURN 후보를 수집할 수 없을 때 */
     IceCandidate gatherRelay(InetSocketAddress server, String username, String password) throws IOException {
-        IceCandidate candidate = ice.gatherRelay(server, username, password);
+        IceCandidate candidate = ice.gatherRelay(server, username, password, null);
         synchronized (this) {
             List<IceCandidate> candidates = sdp.candidates();
             candidates.add(candidate);

@@ -56,7 +56,8 @@ public final class RtcPeerConnectionApiTest {
             fixture.js("var a=new RTCPeerConnection({iceTransportPolicy:'relay',iceServers:"
                     + "[{urls:'" + wrong + "',username:'user',credential:'wrong'},"
                     + "{urls:['" + right + "'],username:'user',credential:'pass'}]});"
-                    + "var b=new RTCPeerConnection(),ch=a.createDataChannel('relay'),received='',problem='';"
+                    + "var b=new RTCPeerConnection(),ch=a.createDataChannel('relay'),received='',problem='',relayEvent;"
+                    + "a.onicecandidate=e=>{if(e.candidate&&e.candidate.candidate)relayEvent=e};"
                     + "b.ondatachannel=e=>e.channel.onmessage=m=>received=m.data;"
                     + "a.createOffer().then(o=>a.setLocalDescription(o)).then(()=>b.setRemoteDescription(a.localDescription))"
                     + ".then(()=>b.setLocalDescription()).then(()=>a.setRemoteDescription(b.localDescription)).catch(e=>problem=e.name);");
@@ -71,6 +72,8 @@ public final class RtcPeerConnectionApiTest {
             String candidate = fixture.js("a.localDescription.sdp.split('\\r\\n').filter(x=>x.startsWith('a=candidate:')).join('\\n')");
             Check.equal(accepting.relayed(), IceCandidate.parse(candidate).getEndpoint(), "the public SDP advertises only the successful relay");
             Check.equal(null, IceCandidate.parse(candidate).getRelatedAddress(), "the public SDP hides the related address");
+            Check.equal(right + "," + right + ",udp,true", fixture.js("[relayEvent.url,relayEvent.candidate.url,"
+                    + "relayEvent.candidate.relayProtocol,relayEvent.isTrusted].join(',')"), "TURN event retains its discovery URI");
             fixture.js("ch.send('TURN')");
             waitFor(fixture, "received==='TURN'");
             InetSocketAddress oldAllocation = accepting.latestAllocation();
@@ -90,6 +93,38 @@ public final class RtcPeerConnectionApiTest {
             if (rejecting != null) {
                 rejecting.close();
             }
+        }
+    }
+
+    /** Checks local candidates and completion for ordinary, restarted and discarded descriptions. / 일반·재시작·폐기 설명의 로컬 후보와 완료를 검사한다.
+     * @throws Exception if document tasks do not complete / 문서 작업이 완료되지 않는 경우 */
+    public void testCandidateEventsAndGenerationLifetime() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("The optional TLS module is needed for a public peer");
+        }
+        WebFixture fixture = new WebFixture();
+        try {
+            fixture.js("var p=new RTCPeerConnection(),events=[];p.onicecandidate=e=>events.push(e);p.setLocalDescription()");
+            waitFor(fixture, "events.length===3");
+            Check.equal("true,true,true,0,true,true", fixture.js("[events.every(e=>e instanceof RTCPeerConnectionIceEvent&&e.isTrusted),"
+                    + "events[0].candidate.type==='host',events[0].candidate instanceof RTCIceCandidate,events[0].candidate.sdpMLineIndex,"
+                    + "events[1].candidate.candidate==='',events[2].candidate===null].join(',')"), "host candidate, end marker and null");
+            fixture.js("var reapplied=false;p.setLocalDescription({type:'rollback'}).then(()=>p.setLocalDescription()).then(()=>reapplied=true)");
+            waitFor(fixture, "reapplied");
+            fixture.run();
+            Check.equal("3", fixture.js("events.length"), "same ICE generation is not reported twice");
+            fixture.js("p.setLocalDescription({type:'rollback'}).then(()=>p.createOffer({iceRestart:true})).then(o=>p.setLocalDescription(o))");
+            waitFor(fixture, "events.length===6");
+            Check.equal("true,true", fixture.js("[events[0].candidate.usernameFragment!==events[3].candidate.usernameFragment,"
+                    + "events[5].candidate===null].join(',')"), "restart has a distinct generation and completion");
+            fixture.js("var q=new RTCPeerConnection(),afterClose=0;q.onicecandidate=()=>{afterClose++;q.close()};q.setLocalDescription();"
+                    + "var r=new RTCPeerConnection(),rolled=0;r.onicecandidate=()=>{rolled++;r.setLocalDescription({type:'rollback'})};"
+                    + "r.setLocalDescription();");
+            waitFor(fixture, "afterClose===1&&rolled===1&&r.signalingState==='stable'");
+            fixture.run();
+            Check.equal("1,1", fixture.js("[afterClose,rolled].join(',')"), "close and rollback suppress pending completion notifications");
+        } finally {
+            fixture.scripts.dispose();
         }
     }
 

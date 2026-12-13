@@ -144,6 +144,29 @@ final class RtcIceCandidateApi {
         return Natives.self(value, CandidateObject.class);
     }
 
+    /** Creates the candidate associated with a local ICE event. / 로컬 ICE 이벤트와 연결된 후보를 만든다.
+     * @param text SDP candidate text or empty completion marker / SDP 후보 텍스트 또는 빈 완료 표시
+     * @param mid media identifier / 미디어 식별자
+     * @param index media line index / 미디어 줄 색인
+     * @param fragment ICE username fragment / ICE 사용자 이름 조각
+     * @param local optional candidate with discovery metadata / 탐색 메타데이터가 있는 선택 후보
+     * @return branded local candidate / 브랜드가 있는 로컬 후보 */
+    JsValue wrapLocal(String text, String mid, int index, String fragment, IceCandidate local) {
+        JsObject fields = new JsObject(null);
+        fields.createDataProperty("candidate", Js.str(text));
+        fields.createDataProperty("sdpMid", Js.str(mid));
+        fields.createDataProperty("sdpMLineIndex", Js.num(index));
+        fields.createDataProperty("usernameFragment", Js.str(fragment));
+        derive(fields);
+        if (local != null && local.getDiscoveryUri() != null) {
+            fields.createDataProperty("url", Js.str(local.getDiscoveryUri()));
+            if ("relay".equals(local.getType())) {
+                fields.createDataProperty("relayProtocol", Js.str("udp"));
+            }
+        }
+        return new CandidateObject(prototype, fields);
+    }
+
     /** Makes a fresh dictionary without the parsed attributes. / 파생 속성을 제외한 새 사전을 만든다.
      * @param self branded candidate / 브랜드가 있는 후보
      * @param args unused arguments / 사용하지 않는 인수

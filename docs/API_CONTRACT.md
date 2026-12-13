@@ -849,7 +849,8 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 - 선택 TLS 모듈이 있을 때 문서에서 `RTCPeerConnection`을 열고 상대의 SDP를 교환할 수 있다. 호스트 UDP 후보로 검증한 ICE·DTLS 경로에 신뢰 `RTCDataChannel`을 연다. 두 Java 피어와 독립 Chromium에서 문자열·바이너리 왕복을 검증했다.
 - `createDataChannel(label, options)`는 `connecting` 상태를 반환한다. `open`이나 피어의 `datachannel` 이벤트에서 열린 채널을 확인한 뒤 `send()`에 문자열·Blob·BufferSource를 전달한다. 이진 수신 형식의 기본값은 `blob`이며 `arraybuffer`로 설정할 수 있다. `bufferedAmount`는 최초 송신을 기다리는 응용 바이트다. 채널을 닫으면 해당 스트림만 재설정한다.
 - 비디오를 활성화한 Swing 컴포넌트는 VP8 수신 트랙을 `video.srcObject`에 표시할 수 있다. Chromium 및 Java 송신자로 시험했다. `restartIce()`와 `createOffer({iceRestart:true})`는 새 ICE 인증과 DTLS 경로를 협상한다. 전환 후에는 새 `track` 이벤트의 스트림 또는 새 데이터 채널을 사용한다. 현재 하나의 영상 또는 데이터 경로를 선택한다. 복수 섹션의 BUNDLE, 릴레이, 부분 신뢰, 캡처·송신은 후속 작업이다. [WebRTC 검증 범위](progress/webrtc.md)
-- `RTCPeerConnection`의 `iceServers`에는 UDP STUN 및 UDP TURN URL을 최대 8개 지정할 수 있다. 각 `urls`는 문자열이나 배열을 받으며, TURN에는 `username`과 비밀번호 `credential`이 필요하다. 제안·응답은 같은 UDP 소켓에서 서버 반사 주소와 첫 성공 TURN 할당을 수집해 SDP에 포함한다. `iceTransportPolicy: "relay"`는 TURN만 사용하고 관련 주소·포트를 SDP에서 생략한다. 할당에 실패한 릴레이 전용 피어는 직접 연결을 시도하지 않는다. ICE 재시작은 새 소켓에서 다시 수집한다. 현재 JavaScript 피어는 로컬 IPv4 주소 한 개를 사용하며 TURN TCP·TLS와 Trickle을 지원하지 않는다. [WebRTC 검증 범위](progress/webrtc.md)
+- `RTCPeerConnection`의 `iceServers`에는 UDP STUN 및 UDP TURN URL을 최대 8개 지정할 수 있다. 각 `urls`는 문자열이나 배열을 받으며, TURN에는 `username`과 비밀번호 `credential`이 필요하다. 제안·응답은 같은 UDP 소켓에서 서버 반사 주소와 첫 성공 TURN 할당을 수집해 SDP에 포함한다. `iceTransportPolicy: "relay"`는 TURN만 사용하고 관련 주소·포트를 SDP에서 생략한다. 할당에 실패한 릴레이 전용 피어는 직접 연결을 시도하지 않는다. ICE 재시작은 새 소켓에서 다시 수집한다. 현재 JavaScript 피어는 로컬 IPv4 주소 한 개를 사용한다. TURN TCP·TLS는 미지원이다. [WebRTC 검증 범위](progress/webrtc.md)
+- 로컬 설명을 적용하면 `icecandidate` 이벤트로 SDP 후보와 미디어별 빈 후보, 전체 완료를 나타내는 null 후보를 전달한다. 이벤트의 후보는 `RTCIceCandidate`이며 발견한 서버 URL을 읽을 수 있다. 현재는 SDP를 만들기 전에 후보 수집을 마치며, 로컬 이벤트는 적용 이후에 전달한다. 원격 후보를 단계적으로 추가하는 작업은 P55-03-b4-c3c3에 있다.
 
 ## 9. 타임아웃/제한 기본값 (P04-03 에서 상수로 확정)
 

@@ -177,9 +177,10 @@ public final class IceHostConnection {
      * @param server configured TURN server / 설정한 TURN 서버
      * @param username TURN username / TURN 사용자 이름
      * @param password TURN password / TURN 비밀번호
+     * @param uri configured discovery URI when known / 알고 있는 설정 탐색 URI
      * @return local relay candidate / 로컬 릴레이 후보
      * @throws IOException if the server does not grant a usable allocation / 서버가 사용할 수 있는 할당을 주지 않을 때 */
-    IceCandidate gatherRelay(InetSocketAddress server, String username, String password) throws IOException {
+    IceCandidate gatherRelay(InetSocketAddress server, String username, String password, String uri) throws IOException {
         if (!usable(server)) {
             throw new IllegalArgumentException("The TURN server and ICE candidate need the same address family");
         }
@@ -198,7 +199,7 @@ public final class IceHostConnection {
                 if (state != State.NEW || relayed == null || mapped == null) {
                     throw new IOException("The local TURN candidate is unavailable");
                 }
-                relayCandidate = IceCandidate.relayed(localAddress, relayOnly ? null : mapped, relayed, server.getAddress());
+                relayCandidate = IceCandidate.relayed(localAddress, relayOnly ? null : mapped, relayed, server.getAddress(), uri);
                 relay = route;
                 route = null;
                 return relayCandidate;

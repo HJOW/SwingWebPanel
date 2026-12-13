@@ -12,13 +12,17 @@ public final class TurnServer {
     private final String host;
     /** Effective UDP destination port. / 적용할 UDP 대상 포트. */
     private final int port;
+    /** Original configured discovery URI. / 설정한 탐색 URI 원문. */
+    private final String uri;
 
     /** Saves a validated endpoint. / 검증한 끝점을 보관한다.
      * @param host checked host / 검증한 호스트
-     * @param port checked port / 검증한 포트 */
-    private TurnServer(String host, int port) {
+     * @param port checked port / 검증한 포트
+     * @param uri original configured URI / 설정 URI 원문 */
+    private TurnServer(String host, int port, String uri) {
         this.host = host.toLowerCase(Locale.US);
         this.port = port;
+        this.uri = uri;
     }
 
     /** Reads an RFC 7065 TURN URI for UDP. / RFC 7065의 UDP용 TURN URI를 읽는다.
@@ -40,7 +44,7 @@ public final class TurnServer {
         int queryStart = text.indexOf('?', schemeEnd + 1);
         String address = text.substring(schemeEnd + 1, queryStart < 0 ? text.length() : queryStart);
         String transport = queryStart < 0 ? "" : readTransport(text.substring(queryStart + 1));
-        TurnServer server = readAddress(address);
+        TurnServer server = readAddress(address, text);
         // 유효한 URI의 미지원 전송과 잘못된 구문을 구분한다.
         if (secure || (transport.length() != 0 && !"udp".equalsIgnoreCase(transport))) {
             throw new UnsupportedOperationException("Only UDP TURN transport is supported");
@@ -64,8 +68,9 @@ public final class TurnServer {
 
     /** Checks the isolated host and port component. / 분리한 호스트·포트 부분을 검사한다.
      * @param address host with optional port / 호스트와 선택 포트
+     * @param original original configured URI / 설정 URI 원문
      * @return endpoint with a default port if needed / 생략 시 기본 포트를 적용한 끝점 */
-    private static TurnServer readAddress(String address) {
+    private static TurnServer readAddress(String address, String original) {
         try {
             // 계층 URI 파서는 전체 TURN URI 대신 이미 분리한 호스트·포트 구문에만 사용한다.
             URI uri = new URI("relay://" + address).parseServerAuthority();
@@ -75,7 +80,7 @@ public final class TurnServer {
                     || address.endsWith(":") || port == 0 || port > 65535 || host.indexOf('%') >= 0) {
                 throw new IllegalArgumentException("Invalid TURN server address");
             }
-            return new TurnServer(host, port < 0 ? DEFAULT_PORT : port);
+            return new TurnServer(host, port < 0 ? DEFAULT_PORT : port, original);
         } catch (URISyntaxException invalid) {
             throw new IllegalArgumentException("Invalid TURN server address", invalid);
         }
@@ -91,6 +96,12 @@ public final class TurnServer {
      * @return specified or default port / 명시 또는 기본 포트 */
     public int getPort() {
         return port;
+    }
+
+    /** Returns the original discovery URI. / 원래 탐색 URI를 반환한다.
+     * @return configured TURN URI / 설정한 TURN URI */
+    public String getUri() {
+        return uri;
     }
 
     /** Compares normalized endpoints. / 정규화한 끝점을 비교한다.
