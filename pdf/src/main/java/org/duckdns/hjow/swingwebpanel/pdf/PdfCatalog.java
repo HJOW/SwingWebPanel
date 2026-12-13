@@ -85,6 +85,8 @@ final class PdfCatalog {
     private final Map<String, PdfObject> catalog;
     /** Pages in the order of their parent Kids arrays. / 부모 Kids 배열 순서의 쪽 목록. */
     private final List<Page> pages = new ArrayList<Page>();
+    /** Lazily prepared document label ranges. / 필요한 시점에 준비하는 문서 레이블 범위. */
+    private PdfPageLabels labels;
 
     /** Opens a catalog from the latest trailer's Root reference. / 최신 트레일러의 Root 참조에서 카탈로그를 연다.
      * @param file open PDF file / 열린 PDF 파일
@@ -110,6 +112,17 @@ final class PdfCatalog {
      */
     List<Page> pages() {
         return Collections.unmodifiableList(pages);
+    }
+
+    /** Returns the document page label index. / 문서 쪽 레이블 인덱스를 반환한다.
+     * @return reusable label table / 재사용 가능한 레이블 표
+     * @throws IOException on malformed label metadata / 레이블 메타데이터가 잘못되었을 때
+     */
+    synchronized PdfPageLabels pageLabels() throws IOException {
+        if (labels == null) {
+            labels = new PdfPageLabels(file, this);
+        }
+        return labels;
     }
 
     /** Reads a named tree under the catalog Names dictionary. / 카탈로그의 Names 사전에서 지정한 이름 트리를 읽는다.

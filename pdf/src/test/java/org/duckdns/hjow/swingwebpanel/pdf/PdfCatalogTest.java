@@ -65,6 +65,79 @@ public final class PdfCatalogTest {
         }
     }
 
+    /** Verifies all page numbering styles, Unicode prefixes and range transitions. / 모든 쪽 번호 양식·유니코드 접두어·범위 전환을 검증한다.
+     * @throws IOException if the fixture cannot be parsed / 시험 자료를 해석할 수 없을 때
+     */
+    public void testPageLabels() throws IOException {
+        PdfFile file = document("<< /Type /Catalog /Pages 2 0 R /PageLabels << /Kids [13 0 R 14 0 R] >> >>",
+                "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R] /Count 10 /MediaBox [0 0 20 20] >>",
+                "<< /Type /Page >>", "<< /Type /Page >>", "<< /Type /Page >>", "<< /Type /Page >>", "<< /Type /Page >>",
+                "<< /Type /Page >>", "<< /Type /Page >>", "<< /Type /Page >>", "<< /Type /Page >>", "<< /Type /Page >>",
+                "<< /Nums [0 << /S /r /St 3994 >> 2 << /S /R /St 49 >> 3 << /S /D /St 8 /P <FEFFC7A5> >>] /Limits [0 3] >>",
+                "<< /Nums [5 << /S /A /St 26 >> 7 << /S /a /St 53 >> 8 << /P <EFBBBFE8A1A8> >> 9 << >>] /Limits [5 9] >>");
+        try {
+            PdfCatalog catalog = new PdfCatalog(file);
+            PdfPageLabels labels = catalog.pageLabels();
+            String[] expected = { "mmmcmxciv", "mmmcmxcv", "XLIX", "장8", "장9", "Z", "AA", "aaa", "表", "" };
+            // 각 물리적 쪽을 해당 범위에서 정한 문자와 시작값으로 확인한다.
+            for (int i = 0; i < expected.length; i++) {
+                Check.equal(expected[i], labels.label(i), "document label at physical page " + i);
+            }
+            Check.isTrue(labels == catalog.pageLabels(), "label ranges are reused");
+        } finally {
+            file.close();
+        }
+    }
+
+    /** Verifies fallback numbering and rejects invalid or excessive labelled ranges. / 기본 쪽 번호와 잘못되거나 한도를 넘는 레이블 범위의 거부를 검증한다.
+     * @throws IOException if the fixture cannot be parsed / 시험 자료를 해석할 수 없을 때
+     */
+    public void testPageLabelLimits() throws IOException {
+        PdfFile file = labelDocument("");
+        try {
+            PdfPageLabels labels = new PdfCatalog(file).pageLabels();
+            Check.equal("2", labels.label(1), "ordinary numbering without PageLabels");
+        } finally {
+            file.close();
+        }
+        rejectLabels("1 << /S /D >>", 0, "start at page zero");
+        rejectLabels("0 << /S /D >> 2 << /S /D >>", 0, "refer to document pages");
+        rejectLabels("0 << /S /D /St 0 >>", 0, "starting value");
+        rejectLabels("0 << /S /Unknown >>", 0, "numbering style");
+        rejectLabels("0 << /S /D /P /Name >>", 0, "prefix");
+        rejectLabels("0 << /S /A /St 200000 >>", 0, "length budget");
+        rejectLabels("0 << /S /R /St 9000000 >>", 0, "length budget");
+        rejectLabels("0 << /S /D /St 9223372036854775807 >>", 1, "number exceeds");
+    }
+
+    /** Creates two document pages with optional label tree entries. / 선택 레이블 트리 항목과 쪽 두 개를 만든다.
+     * @param labels catalog entry string or empty string for ordinary numbering / 카탈로그 항목 문자열 또는 일반 번호를 쓰는 빈 문자열
+     * @return open test PDF / 열린 시험 PDF
+     * @throws IOException if the fixture cannot be parsed / 시험 자료를 해석할 수 없을 때
+     */
+    private static PdfFile labelDocument(String labels) throws IOException {
+        return document("<< /Type /Catalog /Pages 2 0 R " + labels + " >>",
+                "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 20 20] >>", "<< /Type /Page >>", "<< /Type /Page >>");
+    }
+
+    /** Confirms that an invalid label cannot be returned. / 잘못된 레이블을 반환할 수 없는지 확인한다.
+     * @param pairs number tree key and value pairs / 숫자 트리 키와 값의 쌍
+     * @param index physical page to request / 요청할 물리 쪽 번호
+     * @param diagnostic expected diagnostic fragment / 기대하는 진단 메시지 일부
+     * @throws IOException on unexpected fixture failure / 예상하지 못한 시험 자료 실패 시
+     */
+    private static void rejectLabels(String pairs, int index, String diagnostic) throws IOException {
+        PdfFile file = labelDocument("/PageLabels << /Nums [" + pairs + "] >>");
+        try {
+            new PdfCatalog(file).pageLabels().label(index);
+            Check.fail("accepted invalid page labels");
+        } catch (PdfException e) {
+            Check.contains(e.getMessage(), diagnostic, "invalid page label");
+        } finally {
+            file.close();
+        }
+    }
+
     /** Rejects page cycles, incorrect bounds and overlapping names. / 순환하는 쪽 트리, 잘못된 범위, 겹치는 이름을 거부한다.
      * @throws Exception on failure / 실패 시
      */
@@ -109,7 +182,7 @@ public final class PdfCatalogTest {
      * @return open file / 열린 파일
      * @throws IOException if it cannot be parsed / 해석할 수 없을 때
      */
-    private static PdfFile document(String... bodies) throws IOException {
+    static PdfFile document(String... bodies) throws IOException {
         PdfFixture fixture = new PdfFixture();
         int[] offsets = new int[bodies.length];
         // 객체 본문과 대응하는 파일 오프셋을 기록한다.
