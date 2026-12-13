@@ -63,6 +63,9 @@ final class PdfJpxImage {
             PdfJpxTileSamples.Work work) throws IOException {
         PdfJpxPackets packets = PdfJpxPackets.readTile(stream, index, mainHeaders);
         PdfJpxOptions.Effective options = stream.tiles[index].options;
+        if (options.coding.arrayTransform) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF JPEG 2000 array component reconstruction");
+        }
         if (options.coding.colorTransform) {
             validateTransform(options);
             double[] first = PdfJpxTileSamples.reconstruct(packets, options, 0, work);

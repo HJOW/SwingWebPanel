@@ -24,6 +24,8 @@ final class PdfJpxCodestream {
     final Tile[] tiles;
     /** Optional paired horizontal and vertical CRG fractions, packed by component. / 성분별로 묶은 선택 가로·세로 CRG 분수. */
     int[] registration;
+    /** Main header defaults for the Part 2 transform, if advertised. / 선언한 경우 2부 변환의 주 머리부 기본값. */
+    private PdfJpxMct.Header defaultTransform;
     /** Number of stored supplemental segments used to bound memory. / 메모리 사용을 제한하는 보관 추가 세그먼트 수. */
     private int segmentCount;
     /** Whether packet headers are packed in main-header PPM segments. / 패킷 머리부를 주 머리부의 PPM 세그먼트에 모았는지 여부. */
@@ -49,6 +51,10 @@ final class PdfJpxCodestream {
         PdfJpxOptions main = new PdfJpxOptions(geometry.components.length);
         result.header(input, SOT, main, result.mainSegments);
         PdfJpxOptions.Effective defaults = main.resolve(null);
+        result.requireMctCapability(defaults);
+        if (geometry.hasMct()) {
+            result.defaultTransform = new PdfJpxMct.Header(result.mainSegments);
+        }
         int sequence = 0;
         // 코드스트림 순서로 타일 부분을 읽되 각 타일의 별도 순서를 유지한다.
         while (nextMarker(input) != EOC) {
@@ -120,6 +126,14 @@ final class PdfJpxCodestream {
         }
         if (index == 0) {
             tile.options = overrides ? setup.resolve(main) : defaults;
+            requireMctCapability(tile.options);
+            if (tile.options.coding.arrayTransform) {
+                if (defaultTransform.outputDepths == null) {
+                    throw PdfLexer.error("Missing PDF JPEG 2000 CBD marker", start);
+                }
+                tile.transform = new PdfJpxMct.Header(markers).resolve(defaultTransform, geometry.components.length,
+                        defaultTransform.outputDepths.length);
+            }
         }
         tile.parts.add(new Part(sequence, contents, markers));
     }
@@ -209,12 +223,40 @@ final class PdfJpxCodestream {
                 case 0xFF5F: // POC
                     retain(retained, code, fields);
                     break;
+                case PdfJpxMct.CBD:
+                    if (!main) {
+                        throw PdfLexer.error("PDF JPEG 2000 CBD outside the main header", start);
+                    }
+                    // CBD와 배열 변환 선언은 모두 Rsiz의 기능 비트를 요구한다.
+                case PdfJpxMct.MCT: case PdfJpxMct.MCC: case PdfJpxMct.MCO:
+                    if (!geometry.hasMct() || options == null) {
+                        throw PdfLexer.error("Misplaced or undeclared PDF JPEG 2000 multiple component marker", start);
+                    }
+                    retain(retained, code, fields);
+                    break;
                 default:
                     throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE,
                             "Unsupported PDF JPEG 2000 header marker: " + Integer.toHexString(code));
             }
         }
         return overrides;
+    }
+
+    /** Returns the pre-NLT output depth declarations if CBD was supplied. / CBD가 제공되면 NLT 전의 출력 정밀도 선언을 반환한다.
+     * @return packed output depth fields or null / 출력 정밀도 필드 또는 null
+     */
+    int[] outputDepths() {
+        return defaultTransform == null ? null : defaultTransform.outputDepths;
+    }
+
+    /** Verifies a tile can select the array transform only when advertised by SIZ. / SIZ가 선언한 경우에만 타일이 배열 변환을 선택하는지 확인한다.
+     * @param options effective tile options / 적용할 타일 설정
+     * @throws PdfException when COD selects an unadvertised transform / COD가 선언하지 않은 변환을 선택할 때
+     */
+    private void requireMctCapability(PdfJpxOptions.Effective options) throws PdfException {
+        if (options.coding.arrayTransform && !geometry.hasMct()) {
+            throw PdfLexer.error("Undeclared PDF JPEG 2000 array component transform", 0);
+        }
     }
 
     /** Records bounded auxiliary fields for a later packet or component decoder. / 후속 패킷 또는 성분 디코더에 구간을 제한한 추가 필드를 보관한다.
@@ -247,6 +289,8 @@ final class PdfJpxCodestream {
     static final class Tile {
         /** Tile-level settings inherited and overridden by its first part. / 첫 부분에서 상속하고 재정의한 타일 설정. */
         PdfJpxOptions.Effective options;
+        /** Resolved Part 2 component transform for this tile, or null when absent. / 이 타일의 적용 2부 성분 변환, 없으면 null. */
+        PdfJpxMct transform;
         /** Consecutive parts of this tile even if interleaved with other tiles. / 다른 타일과 교차하더라도 순서대로 모은 이 타일의 부분. */
         final List<Part> parts = new ArrayList<Part>();
         /** Number of expected parts if declared in any SOT, otherwise zero. / SOT에 선언되면 예상 부분 수, 아니면 0. */

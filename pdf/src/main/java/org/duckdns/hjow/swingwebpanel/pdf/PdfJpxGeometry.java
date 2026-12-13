@@ -16,6 +16,8 @@ final class PdfJpxGeometry {
     private static final int MAX_COMPONENTS = 32;
     /** Largest supported reference coordinate before postprocessing. / 후처리 전에 지원하는 가장 큰 기준 좌표. */
     private static final int MAX_COORDINATE = 1 << 29;
+    /** Part 2 and multiple component transform capabilities in Rsiz. / Rsiz의 2부 및 다성분 변환 기능 비트. */
+    private static final int MCT_CAPABILITY = 0x8100;
 
     /** Advertised codestream capabilities or profile. / 코드스트림이 선언한 기능 또는 프로파일. */
     final int capabilities;
@@ -35,6 +37,13 @@ final class PdfJpxGeometry {
     final int down;
     /** Component coding information in SIZ order. / SIZ 순서의 성분 부호화 정보. */
     final Component[] components;
+
+    /** Checks whether Rsiz advertises Part 2 multiple component transforms. / Rsiz가 2부 다성분 변환을 선언했는지 확인한다.
+     * @return true when the Part 2 and multiple component bits are set / 2부와 다성분 비트가 설정되면 true
+     */
+    boolean hasMct() {
+        return (capabilities & MCT_CAPABILITY) == MCT_CAPABILITY;
+    }
 
     /** Stores a validated reference grid and its sampling layout. / 검증한 기준 격자와 샘플 격자를 저장한다.
      * @param capabilities SIZ Rsiz value / SIZ Rsiz 값

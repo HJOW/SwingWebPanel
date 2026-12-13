@@ -183,6 +183,8 @@ final class PdfJpxOptions {
         final int layers;
         /** Whether the three-component transform is active. / 세 성분 변환이 활성화되었는지 여부. */
         final boolean colorTransform;
+        /** Whether the tile uses an explicit Part 2 component transform. / 타일이 명시적인 2부 성분 변환을 사용하는지 여부. */
+        final boolean arrayTransform;
         /** Default component coding style for this header. / 이 머리부의 기본 성분 부호화 설정. */
         final Style style;
 
@@ -190,14 +192,15 @@ final class PdfJpxOptions {
          * @param flags Scod packet flags / Scod 패킷 플래그
          * @param progression packet progression order / 패킷 진행 순서
          * @param layers quality layer count / 품질 계층 수
-         * @param colorTransform whether a three-component transform is required / 세 성분 변환 필요 여부
+         * @param colorTransform transform selector from SGcod / SGcod의 변환 선택값
          * @param style default component coding style / 기본 성분 부호화 설정
          */
-        private Coding(int flags, int progression, int layers, boolean colorTransform, Style style) {
+        private Coding(int flags, int progression, int layers, int colorTransform, Style style) {
             this.flags = flags;
             this.progression = progression;
             this.layers = layers;
-            this.colorTransform = colorTransform;
+            this.colorTransform = colorTransform == 1;
+            arrayTransform = colorTransform == 2;
             this.style = style;
         }
 
@@ -211,13 +214,13 @@ final class PdfJpxOptions {
             int progression = fields.u8();
             int layers = fields.u16();
             int colorTransform = fields.u8();
-            if ((flags & ~7) != 0 || progression > 4 || layers == 0 || colorTransform > 1) {
+            if ((flags & ~7) != 0 || progression > 4 || layers == 0 || colorTransform > 2) {
                 throw PdfLexer.error("Invalid PDF JPEG 2000 COD flags or progression", fields.position() - 5);
             }
             if (layers > MAX_LAYERS) {
                 throw PdfLexer.limit("PDF JPEG 2000 quality layer count exceeds its limit", fields.position() - 3);
             }
-            return new Coding(flags, progression, layers, colorTransform != 0, Style.read(fields, (flags & 1) != 0));
+            return new Coding(flags, progression, layers, colorTransform, Style.read(fields, (flags & 1) != 0));
         }
     }
 
