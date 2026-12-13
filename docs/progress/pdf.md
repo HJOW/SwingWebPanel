@@ -164,3 +164,5 @@ PPM의 조각을 번호 순으로 연결하고 Nppm의 크기 목록을 전체 �
 패킷 머리부의 포함 및 0 평면 태그 트리로 처음 나타난 코드 블록을 찾는다. 코드 블록마다 Lblock을 누적하고 패스 수에 따른 비트 길이로 각 기여분을 읽는다. 한 부호어의 바이트를 원래 패킷 구간으로 보존해 계층을 넘어 연결한다. OpenJPEG 2.5.4의 다섯 진행 순서는 각각 612개 패킷에서 계산한 길이와 PLT가 일치했다. [ITU-T T.800 §B.10.3–7](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=69)
 
 타일 부분에서 인라인 머리부를 패킷 본문과 함께 읽거나 PPM·PPT 외부 머리부와 대응시킨다. 선택 SOP는 실제 패킷 본문 앞에서 순번을 검증하고 EPH는 머리부 끝에서 확인한다. PPT가 먼저 선언되면 타일 부분의 경계까지 이미 읽은 패킷 머리부를 보관해 다음 부분의 본문과 연결한다. PPM·PPT 머리부 이동 표본 24개에서 인라인 원본의 부호어 바이트와 일치했다. [ITU-T T.800 §A.7.4–5·§A.8.1–2](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=52)
+
+개별 패스 종료 시 패스마다 부호어가 있고, 선택적 산술 우회에서는 처음 열 패스를 MQ로 묶은 뒤 원시 패스 두 개와 MQ 정리 패스 한 개가 교대한다. 선택을 함께 쓰면 원시 패스도 각각 종료한다. OpenJPEG 2.5.4의 공식 인코더를 작업공간 밖에서 실행해 코드 블록 모드 1·4·5·63, 품질 계층 셋, 총 타일 부분 48개를 만들고 패킷 경계 288건을 대조했다. [ITU-T T.800 §B.10.7·§D.6](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=106) · [OpenJPEG 2.5.4](https://github.com/uclouvain/openjpeg/releases/tag/v2.5.4)

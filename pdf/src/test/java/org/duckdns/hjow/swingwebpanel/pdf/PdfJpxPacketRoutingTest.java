@@ -38,7 +38,7 @@ public final class PdfJpxPacketRoutingTest {
         for (PdfJpxPackets tile : new PdfJpxPackets[] { inline, ppm, ppt }) {
             PdfJpxPackets.Block block = tile.precincts[0][0].blocks[0];
             Check.equal(3, block.passes, "both packets reach the same codeword");
-            byte[] codeword = block.codeword.bytes();
+            byte[] codeword = block.codewords.get(0).bytes();
             Check.equal(4, codeword.length, "joined length across two parts");
             Check.equal(0xA3, codeword[0] & 255, "first tile part contributes its body");
             Check.equal(0x91, codeword[1] & 255, "second tile part contributes its body");
@@ -53,7 +53,7 @@ public final class PdfJpxPacketRoutingTest {
         PdfJpxPackets tile = packets(6, EMPTY, part(0, 2, p, EMPTY), part(1, 2, EMPTY, join(sop(0), sop(1), FIRST_BODY)));
         PdfJpxPackets.Block block = tile.precincts[0][0].blocks[0];
         Check.equal(1, block.passes, "only the second-layer packet contains codeword bytes");
-        Check.equal(0xA3, block.codeword.bytes()[0] & 255, "first included block body follows the two SOP markers");
+        Check.equal(0xA3, block.codewords.get(0).bytes()[0] & 255, "first included block body follows the two SOP markers");
     }
 
     /** Rejects inconsistent packet markers, missing packet data and data outside a declared progression. / 불일치 패킷 마커, 패킷 데이터 누락 및 선언한 진행 범위를 벗어난 바이트를 거부한다.

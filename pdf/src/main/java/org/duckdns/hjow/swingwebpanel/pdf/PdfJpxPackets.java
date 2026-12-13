@@ -8,6 +8,8 @@ import org.duckdns.hjow.swingwebpanel.pdf.PdfJpxGeometry.Bounds;
 final class PdfJpxPackets {
     /** Maximum number of binary coding passes signalled for one block under Part 1. / Part 1의 한 블록에서 선언하는 이진 부호화 패스 수 상한. */
     private static final int MAX_PASSES = 164;
+    /** Number of initial arithmetic passes before selective bypass starts. / 선택적 산술 우회가 시작되기 전의 첫 산술 패스 수. */
+    private static final int INITIAL_MQ_PASSES = 10;
     /** Maximum candidate code-block visits in one tile. / 한 타일에서 후보 코드 블록을 방문하는 횟수 상한. */
     private static final int MAX_VISITS = 16 * 1024 * 1024;
     /** Absolute upper bound on stored packet contributions. / 저장할 패킷 기여분 수의 절대 상한. */
@@ -217,10 +219,6 @@ final class PdfJpxPackets {
      * @throws PdfException on invalid or truncated header data / 머리부 데이터가 잘못되었거나 잘렸을 때
      */
     Body header(PdfJpxCursor input, PdfJpxProgression.Precinct precinct, int layer) throws PdfException {
-        if ((options.styles[precinct.component].blockFlags & 5) != 0) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE,
-                    "Unsupported PDF JPEG 2000 packet codeword segmentation");
-        }
         PdfJpxPacketBits bits = new PdfJpxPacketBits(input);
         if (bits.bit() == 0) {
             bits.align();
@@ -242,9 +240,10 @@ final class PdfJpxPackets {
             precincts[id] = bands;
         }
         // 서브밴드가 선언된 순서대로 코드 블록 길이를 읽는다.
+        int flags = options.styles[precinct.component].blockFlags;
         for (BandState band : bands) {
             if (band != null) {
-                readBand(band, bits, layer, body);
+                readBand(band, bits, layer, flags, body);
             }
         }
         bits.align();
@@ -255,10 +254,11 @@ final class PdfJpxPackets {
      * @param band code-block state and both tag trees / 코드 블록 상태와 두 태그 트리
      * @param bits current header reader / 현재 머리부 리더
      * @param layer packet layer / 패킷 계층
+     * @param flags code-block style flags / 코드 블록 설정 플래그
      * @param body pending codeword lengths / 대기 중인 부호어 길이
      * @throws PdfException if the header is invalid or a work limit is exceeded / 머리부 오류 또는 작업량 한도 초과 시
      */
-    private void readBand(BandState band, PdfJpxPacketBits bits, int layer, Body body) throws PdfException {
+    private void readBand(BandState band, PdfJpxPacketBits bits, int layer, int flags, Body body) throws PdfException {
         if (band.blocks.length > MAX_VISITS - visits) {
             throw PdfLexer.limit("PDF JPEG 2000 code block visits exceed their work limit", 0);
         }
@@ -282,16 +282,36 @@ final class PdfJpxPackets {
                 } else if (bits.bit() == 0) {
                     continue;
                 }
-                int passes = bits.passes();
-                if (passes > MAX_PASSES - block.passes || ++contributions > contributionLimit) {
-                    throw PdfLexer.limit("PDF JPEG 2000 code block contributions exceed their limit", 0);
-                }
-                block.lengthBits = bits.lengthBits(block.lengthBits);
-                int length = bits.read(block.lengthBits + 31 - Integer.numberOfLeadingZeros(passes));
-                block.passes += passes;
-                block.codeword.passes += passes;
-                body.add(block.codeword, length);
+                readBlock(block, bits, flags, body);
             }
+        }
+    }
+
+    /** Reads each codeword portion contributed by one included block. / 포함된 블록 하나의 부호어 조각을 각각 읽는다.
+     * @param block block included by the packet / 패킷에 포함한 블록
+     * @param bits current header bits / 현재 머리부 비트
+     * @param flags code-block style used to delimit the codeword segments / 부호어 세그먼트 구분에 쓰는 코드 블록 설정
+     * @param body packet body ranges to fill after completing the header / 머리부를 읽은 뒤 채울 패킷 본문 구간
+     * @throws PdfException if a pass count, length or budget is invalid / 패스 수·길이 또는 자원 한도가 잘못되었을 때
+     */
+    private void readBlock(Block block, PdfJpxPacketBits bits, int flags, Body body) throws PdfException {
+        int remaining = bits.passes();
+        if (remaining > MAX_PASSES - block.passes) {
+            throw PdfLexer.limit("PDF JPEG 2000 code block passes exceed their limit", 0);
+        }
+        block.lengthBits = bits.lengthBits(block.lengthBits);
+        // 패킷에 여러 부호어가 들어 있으면 각 부호어에 대응하는 패스만 길이에 반영한다.
+        while (remaining != 0) {
+            if (++contributions > contributionLimit) {
+                throw PdfLexer.limit("PDF JPEG 2000 code block contributions exceed their limit", 0);
+            }
+            Codeword word = block.nextCodeword(flags);
+            int passes = Math.min(remaining, word.passLimit - word.passes);
+            int length = bits.read(block.lengthBits + 31 - Integer.numberOfLeadingZeros(passes));
+            block.passes += passes;
+            word.passes += passes;
+            remaining -= passes;
+            body.add(word, length);
         }
     }
 
@@ -328,8 +348,8 @@ final class PdfJpxPackets {
         int passes;
         /** Length base used by subsequent packet headers. / 후속 패킷 머리부가 사용하는 길이 기준 비트 수. */
         int lengthBits = 3;
-        /** The arithmetic codeword continued across layers. / 계층을 넘어 이어지는 산술 부호어. */
-        final Codeword codeword = new Codeword();
+        /** MQ or raw codewords in coding-pass order. / 부호화 패스의 순서로 저장한 MQ 또는 원시 부호어. */
+        final List<Codeword> codewords = new ArrayList<Codeword>(1);
 
         /** Starts a code block at its first inclusion. / 코드 블록이 처음 포함될 때 상태를 시작한다.
          * @param bounds clipped coefficient coordinates / 잘라낸 계수 좌표
@@ -339,16 +359,58 @@ final class PdfJpxPackets {
             this.bounds = bounds;
             this.zeroPlanes = zeroPlanes;
         }
+
+        /** Finds the current unfinished segment or starts a new one. / 아직 끝나지 않은 세그먼트를 찾거나 새로 시작한다.
+         * @param flags block style with termination and bypass bits / 종료와 우회 비트를 가진 블록 설정
+         * @return segment to receive the next coding passes / 다음 부호화 패스를 받을 세그먼트
+         */
+        private Codeword nextCodeword(int flags) {
+            if (!codewords.isEmpty()) {
+                Codeword last = codewords.get(codewords.size() - 1);
+                if (last.passes < last.passLimit) {
+                    return last;
+                }
+            }
+            boolean bypass = (flags & 1) != 0;
+            boolean raw = bypass && passes >= INITIAL_MQ_PASSES && passes % 3 != 0;
+            int limit;
+            if ((flags & 4) != 0) {
+                limit = 1;
+            } else if (!bypass) {
+                limit = MAX_PASSES;
+            } else if (passes == 0) {
+                limit = INITIAL_MQ_PASSES;
+            } else {
+                // 우회 시작 뒤에는 유의성·크기 보정 원시 패스 두 개와 산술 정리 패스 한 개가 교대한다.
+                limit = raw ? 2 : 1;
+            }
+            Codeword newWord = new Codeword(limit, raw);
+            codewords.add(newWord);
+            return newWord;
+        }
     }
 
-    /** Holds pieces of a continued arithmetic codeword without copying packet data during parsing. / 해석 중 패킷 데이터를 복사하지 않고 이어지는 산술 부호어 조각을 보관한다. */
+    /** Holds pieces of one arithmetic or raw codeword without copying packet data during parsing. / 해석 중 패킷 데이터를 복사하지 않고 산술 또는 원시 부호어 조각을 보관한다. */
     static final class Codeword {
         /** Number of coding passes described by this segment. / 이 세그먼트의 부호화 패스 수. */
         int passes;
+        /** Maximum passes before the coder must start a new segment. / 부호기가 새 세그먼트를 시작하기 전의 최대 패스 수. */
+        final int passLimit;
+        /** True for literal bits decoded without the arithmetic model. / 산술 모델을 사용하지 않고 원시 비트를 읽으면 true. */
+        final boolean raw;
         /** Total bytes in the segment. / 세그먼트의 전체 바이트 수. */
         private int length;
         /** Byte slices in contribution order. / 기여분 순서의 바이트 구간. */
-        private final List<PdfJpxCursor> pieces = new ArrayList<PdfJpxCursor>();
+        private final List<PdfJpxCursor> pieces = new ArrayList<PdfJpxCursor>(1);
+
+        /** Creates a codeword for the selected number of passes and bit coding mode. / 지정한 패스 수와 비트 부호화 방식으로 부호어를 만든다.
+         * @param passLimit maximum pass count in this segment / 이 세그먼트의 최대 패스 수
+         * @param raw whether this segment uses literal bits / 이 세그먼트가 원시 비트를 사용하는지 여부
+         */
+        private Codeword(int passLimit, boolean raw) {
+            this.passLimit = passLimit;
+            this.raw = raw;
+        }
 
         /** Appends one range of compressed bytes. / 압축 바이트 구간 하나를 추가한다.
          * @param input bounded body bytes for this codeword / 이 부호어에 할당한 본문 바이트 구간
