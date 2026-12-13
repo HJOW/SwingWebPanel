@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.video;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.Locale;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
@@ -9,11 +10,12 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoDecoder;
-import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoEncoder;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoSource;
+import org.duckdns.hjow.swingwebpanel.video.vp8.Vp8KeyFrameEncoder;
 
 /** Entry point loaded by the browser when video playback is enabled. / 영상 재생 활성화 시 브라우저가 로드하는 진입점. */
-public final class WebmVideoProvider implements LiveVideoProvider {
+public final class WebmVideoProvider implements LiveVideoEncoder {
 
     /** Creates the provider using the shared pure Java decoders. / 공용 순수 Java 복호기를 사용하는 공급자를 만든다. */
     public WebmVideoProvider() {
@@ -23,6 +25,14 @@ public final class WebmVideoProvider implements LiveVideoProvider {
      * @return decoder with independent references / 참조가 독립된 복호기 */
     public LiveVideoDecoder openVp8Stream() {
         return new LiveVp8Video();
+    }
+
+    /** Encodes one RGB picture without requiring a previous picture. / 앞 화면 없이 RGB 화면 하나를 부호화한다.
+     * @param picture RGB image from the video source / 영상 출처에서 받은 RGB 이미지
+     * @return one VP8 key frame / VP8 키 프레임 하나
+     * @throws MediaException if the picture exceeds encoder limits / 화면이 인코더 한도를 초과하면 발생 */
+    public byte[] encodeVp8(BufferedImage picture) throws MediaException {
+        return Vp8KeyFrameEncoder.encode(picture);
     }
 
     /** Checks WebM and supported codec strings. / WebM과 지원 코덱 문자열을 확인한다. */

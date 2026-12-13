@@ -266,6 +266,12 @@ public final class Vp8CoeffTables {
         return DEFAULT_PROBS.clone();
     }
 
+    /** Copies the probabilities of transmitting updates to the token context. / 토큰 문맥 갱신 전송에 적용하는 확률 사본을 만든다.
+     * @return update flag probabilities in bitstream order / 비트스트림 순서의 갱신 플래그 확률 */
+    public static int[] copyUpdateProbabilities() {
+        return UPDATE_PROBS.clone();
+    }
+
     /** Applies token probability updates to a frame's context. / 프레임 문맥에 토큰 확률 갱신을 적용한다.
      * @param firstPartition compressed header reader / 압축 헤더의 리더
      * @param probabilities current token probabilities / 현재 토큰 확률 */

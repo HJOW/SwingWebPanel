@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c2b RGB VP8 키 프레임 인코더 (2026-12-13) ===
+현재 작업 번호: P55-05-c2b 완료, P55-05-c2c 미완료.
+완료한 내용: 선택 모듈의 LiveVideoEncoder가 RGB를 제한 범위 BT.601 Y′CbCr 4:2:0으로 변환하고 4×4 DC 예측 잔차를 VP8 키 프레임으로 쓴다. 오른쪽과 아래 표시 경계를 확장하며 모든 프레임을 독립 복호할 수 있다.
+변경 파일: LiveVideoEncoder, Vp8CoeffTables, Vp8KeyFrameEncoder, Vp8DcTokens, WebmVideoProvider, Vp8KeyFrameEncoderTest, Vp8EncoderFixture, uicheck 안내, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 VP8 프레임 시험 2건 통과, 실패·건너뜀 0건. FFmpeg N-125875-g5d4d3bdc61도 165바이트의 19×21 yuv420p 프레임을 복호했다. 네 사분면 RGB가 소스 채널당 3 이내였다. 생성한 IVF와 RGB는 build/p55-vp8-encoder-fixture 파일에 있다.
+미해결 사항: 송신 인코더는 4×4 DC만 사용하는 키 프레임 방식이다. 블록 안의 세부 색상·질감, 프레임 간 압축과 비트율 제어는 없다. RTP 분할과 공개 영상 송신이 남았다.
+다음 작업 번호: P55-05-c2c.
+
 === P55-05-c2a VP8 산술 파티션 쓰기 (2026-12-13) ===
 현재 작업 번호: P55-05-c2a 완료, P55-05-c2b 미완료.
 완료한 내용: 확률별 구간 분할, 정규화, 이미 쓴 바이트로 올림 전파, 고정 폭 리터럴과 파티션 종료를 선택 비디오 모듈에 추가했다.

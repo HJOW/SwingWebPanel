@@ -83,6 +83,8 @@ Trickle ICE 시험에서는 Swing과 Chromium 양쪽 URL에 `?trickle`을 붙이
 
 G.711 오디오 왕복은 저장소 루트에서 도구·브라우저·엔진·TLS의 빌드 결과를 클래스패스에 넣고 `uicheck.RtcAudioFixture 100`을 실행해 확인합니다. `[serve]` 주소에 `rtc-audio-native.html`을 붙여 Chromium에서 열고 `Start audio loopback`을 누릅니다. 실제 마이크와 스피커를 사용하지 않습니다. 두 시험 주파수 및 양쪽 피어의 닫힘을 확인하면 `[rtc-audio] both test tones verified and both peers closed`가 출력됩니다.
 
+선택 VP8 인코더를 외부 복호기에서 확인하려면 도구·브라우저·비디오 모듈을 클래스패스에 넣고 `uicheck.Vp8EncoderFixture sample.ivf`를 실행합니다. 19×21 색상 패턴의 키 프레임을 새 IVF 파일에 저장합니다. `ffprobe sample.ivf`로 치수와 코덱을 확인하고, `ffmpeg -i sample.ivf -frames:v 1 -pix_fmt rgb24 -f rawvideo sample.rgb`로 RGB를 얻을 수 있습니다.
+
 같은 컴퓨터의 릴레이 시험에서는 브라우저 시험 클래스와 uicheck를 컴파일한 뒤 Java 6에서 아래 명령을 실행합니다. `LOCAL_IPV4`에는 Swing이 후보를 바인딩할 로컬 인터페이스의 숫자 주소를 입력합니다.
 
 ```bat
