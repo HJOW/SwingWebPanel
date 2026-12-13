@@ -113,6 +113,8 @@ public final class SctpAssociation {
     private SctpSender sender;
     /** Established association receive window. / 연결된 연관의 수신 윈도. */
     private SctpReceiver receiver;
+    /** Optional discovery state of the authenticated path. / 인증 경로의 선택 크기 탐색 상태. */
+    private SctpPathMtu pathMtu;
     /** Peer announced support for stream reset. / 상대가 스트림 재설정을 지원한다고 알렸는지 여부. */
     private boolean peerReconfig;
     /** Whether the peer accepted the partial reliability extension. / 상대가 부분 신뢰 확장을 수락했는지 여부. */
@@ -168,6 +170,21 @@ public final class SctpAssociation {
         random.nextBytes(key);
         this.cookies = new SctpStateCookie(key);
         Arrays.fill(key, (byte) 0);
+    }
+
+    /** Enables datagram sizing for an authenticated DTLS owner. / 인증 DTLS 소유자에 데이터그램 크기 탐색을 연결한다.
+     * @param random secure source for probe nonces / 탐색 nonce의 안전한 난수원 */
+    void enablePathProbes(SecureRandom random) {
+        if (state != State.IDLE) {
+            throw new IllegalStateException("SCTP path probes must be configured before opening");
+        }
+        pathMtu = new SctpPathMtu(random);
+    }
+
+    /** Returns the latest SCTP packet budget without DTLS overhead. / DTLS 오버헤드 전 최신 SCTP 패킷 한도를 반환한다.
+     * @return complete SCTP packet bytes / 전체 SCTP 패킷 바이트 */
+    int packetSize() {
+        return pathMtu == null ? SctpPathMtu.BASE : pathMtu.packetSize();
     }
 
     /** Starts SCTP on the established DTLS path. / 연결된 DTLS 경로에서 SCTP를 시작한다.
@@ -473,6 +490,12 @@ public final class SctpAssociation {
                 return packet(peerTag, reset);
             }
         }
+        if (pathMtu != null && state == State.ESTABLISHED) {
+            List<Chunk> probe = pathMtu.poll(now);
+            if (!probe.isEmpty()) {
+                return SctpPacket.encode(localPort, peerPort, peerTag, probe);
+            }
+        }
         SctpForwardTsn forward = peerForwardTsn ? sender.pollForward(now) : null;
         SctpData data = forward == null && !sender.isFailed() ? sender.poll(now) : null;
         if (sender.isFailed()) {
@@ -495,6 +518,7 @@ public final class SctpAssociation {
         List<Chunk> chunks = input.getChunks();
         Chunk resetReply = null;
         Chunk errorReply = null;
+        Chunk heartbeatReply = null;
         // 번들의 청크는 응답이나 데이터 종류에 따라 순서대로 적용한다.
         for (int i = from; i < chunks.size(); i++) {
             Chunk chunk = chunks.get(i);
@@ -522,6 +546,11 @@ public final class SctpAssociation {
                 } else {
                     errorReply = unknownForward(chunk);
                 }
+            } else if (type == SctpPathMtu.HEARTBEAT) {
+                heartbeatReply = SctpPathMtu.reply(chunk);
+            } else if (type == SctpPathMtu.HEARTBEAT_ACK && pathMtu != null) {
+                pathMtu.acknowledge(chunk, now);
+                sender.setPacketSize(pathMtu.packetSize());
             } else if (type == SctpSack.TYPE) {
                 sender.acknowledge(SctpSack.parse(chunk), now);
             } else if (type == SctpReconfig.TYPE && resets != null) {
@@ -537,7 +566,7 @@ public final class SctpAssociation {
                 break;
             }
         }
-        if (!acknowledge && resetReply == null && errorReply == null) {
+        if (!acknowledge && resetReply == null && errorReply == null && heartbeatReply == null) {
             return reply;
         }
         if (state == State.SHUTDOWN_SENT) {
@@ -551,6 +580,9 @@ public final class SctpAssociation {
         }
         if (errorReply != null) {
             response.add(errorReply);
+        }
+        if (heartbeatReply != null) {
+            response.add(heartbeatReply);
         }
         if (acknowledge) {
             response.add(receiver.acknowledge().encode());
@@ -704,7 +736,7 @@ public final class SctpAssociation {
         state = State.ESTABLISHED;
         flight = null;
         receiver = new SctpReceiver(peerInitialTsn, (int) RECEIVE_CAPACITY, receiveLimit);
-        sender = new SctpSender(localInit.initialTsn, peerCredit, sendLimit, (int) RECEIVE_CAPACITY, ipv6);
+        sender = new SctpSender(localInit.initialTsn, peerCredit, sendLimit, (int) RECEIVE_CAPACITY, ipv6, pathMtu);
         if (peerReconfig) {
             resets = new SctpStreamResets(localInit.initialTsn, peerInitialTsn, inboundStreams);
         }

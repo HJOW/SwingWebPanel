@@ -263,6 +263,15 @@ public final class RtcDataTransportTest {
         }
         Check.equal(1, bMessages.size(), "protected partial reliability message arrived");
         Check.equal(7, bMessages.get(0).bytes[0], "protected message retains payload");
+        deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while ((a.packetSize() <= SctpPathMtu.BASE || b.packetSize() <= SctpPathMtu.BASE) && System.nanoTime() < deadline) {
+            // 두 DTLS 피어의 패딩 탐색 및 정확한 반향을 처리한다.
+            a.pump(now());
+            b.pump(now());
+            Thread.sleep(10);
+        }
+        Check.isTrue(a.packetSize() > SctpPathMtu.BASE && b.packetSize() > SctpPathMtu.BASE,
+                "both authenticated DTLS paths confirm larger SCTP datagrams");
     }
 
     /** Returns monotonic time in milliseconds. / 밀리초 단위 단조 시각을 반환한다.

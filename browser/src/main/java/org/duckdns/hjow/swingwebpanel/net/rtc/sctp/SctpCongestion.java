@@ -50,6 +50,13 @@ final class SctpCongestion {
         return rto;
     }
 
+    /** Adjusts the congestion accounting unit when the path budget changes. / 경로 한도가 바뀌면 혼잡 회계 단위를 조정한다.
+     * @param chunk padded DATA chunk size / 패딩 포함 DATA 청크 크기 */
+    void updateChunkSize(int chunk) {
+        maximumChunk = chunk;
+        window = Math.max(chunk, window);
+    }
+
     /** Tracks newly acknowledged DATA and increases a fully used congestion window. / 새 DATA 확인을 추적하고 가득 사용한 혼잡 윈도를 키운다.
      * @param previousFlight flight size before processing the SACK / SACK 처리 전 미확인 크기
      * @param newlyAcknowledged bytes acknowledged for the first time / 처음으로 확인된 바이트

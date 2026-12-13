@@ -21,6 +21,38 @@ public final class SctpAssociationTest {
     public SctpAssociationTest() {
     }
 
+    /** Changes new DATA fragment sizes only after authenticated probe acknowledgements. / 인증된 탐색 확인 이후에만 새 DATA 조각 크기를 바꾼다. */
+    public void testPathProbeUpdatesNewFragmentSize() {
+        SctpAssociation sender = new SctpAssociation(5000, 5001, random);
+        SctpAssociation receiver = new SctpAssociation(5001, 5000, random);
+        sender.enablePathProbes(random);
+        open(sender, receiver);
+        Check.isTrue(sender.send(1, 0, 53, false, new byte[2 * SctpSender.FRAGMENT_SIZE]), "data queued with the baseline fragment size");
+        byte[] baseline = sender.poll(100);
+        Check.equal(SctpPathMtu.BASE, baseline.length, "baseline probe uses its full budget");
+        sender.receive(receiver.receive(baseline, 101), 102);
+        byte[] larger = sender.poll(103);
+        Check.isTrue(larger.length > baseline.length, "the next protected probe tries a larger size");
+        sender.receive(receiver.receive(larger, 104), 105);
+        Check.equal(larger.length, sender.packetSize(), "echoed probe sets current packet size");
+        int newPayload = larger.length - 28;
+        Check.isTrue(sender.send(2, 0, 53, false, new byte[newPayload]), "new message uses confirmed fragment size");
+        Check.equal(SctpPathMtu.HEARTBEAT, first(sender.poll(106)).getType(), "a further probe can wait in flight independently");
+        byte[] firstOld = sender.poll(106);
+        byte[] secondOld = sender.poll(107);
+        Check.equal(SctpSender.FRAGMENT_SIZE, SctpData.parse(first(firstOld)).payloadSize(), "first old TSN retains its original size");
+        Check.equal(SctpSender.FRAGMENT_SIZE, SctpData.parse(first(secondOld)).payloadSize(), "second old TSN retains its original size");
+        byte[] newWire = sender.poll(108);
+        Check.equal(larger.length, newWire.length, "new DATA fits the larger protected packet budget");
+        SctpData data = SctpData.parse(first(newWire));
+        Check.equal(SctpData.BEGIN | SctpData.END, data.flags, "the larger message fits in one DATA chunk");
+        List<Message> messages = new ArrayList<Message>();
+        receiver.receive(firstOld, 109, messages);
+        receiver.receive(secondOld, 110, messages);
+        receiver.receive(newWire, 111, messages);
+        Check.equal(2, messages.size(), "both sizes are received without changing the messages");
+    }
+
     /** Confirms forwarding lost DATA, releasing ordered delivery and resetting the same stream. / 유실 DATA의 전달과 순차 메시지 해제, 같은 스트림 재설정을 확인한다. */
     public void testNegotiatePartialReliabilityAndReset() {
         SctpAssociation sender = new SctpAssociation(5000, 5001, random);

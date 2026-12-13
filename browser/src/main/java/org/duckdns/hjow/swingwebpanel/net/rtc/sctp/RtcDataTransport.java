@@ -41,6 +41,7 @@ public final class RtcDataTransport {
         this.sendLimit = sendLimit;
         boolean ipv6 = path.getLocalAddress().getAddress().getAddress().length == 16;
         this.association = new SctpAssociation(localPort, remotePort, receiveLimit, sendLimit, random, ipv6);
+        this.association.enablePathProbes(random);
     }
 
     /** Reports the local DTLS role for selecting DCEP stream identifiers. / DCEP 스트림 식별자 선택에 쓰는 로컬 DTLS 역할을 반환한다.
@@ -117,6 +118,12 @@ public final class RtcDataTransport {
      * @return true when the association has negotiated partial reliability / 연관이 부분 신뢰를 협상했으면 true */
     synchronized boolean supportsPartialReliability() {
         return association.supportsPartialReliability();
+    }
+
+    /** Reports the selected SCTP datagram budget without DTLS overhead. / DTLS 오버헤드 전 선택 SCTP 데이터그램 한도를 반환한다.
+     * @return currently allowed full SCTP packet size / 현재 허용하는 전체 SCTP 패킷 크기 */
+    synchronized int packetSize() {
+        return association.packetSize();
     }
 
     /** Returns the number of bidirectional stream IDs negotiated by SCTP. / SCTP가 협상한 양방향 스트림 ID 수를 반환한다.

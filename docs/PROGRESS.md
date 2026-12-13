@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d2-c3e3b SCTP 보호 경로 크기 탐색 (2026-12-13) ===
+현재 작업 번호: P55-03-d2 완료, P55-03-d3-c2 미완료.
+완료한 내용: 선택한 DTLS 경로에서 확인된 탐색 크기로 새 SCTP DATA 조각과 송신 혼잡 계산의 기준을 갱신하고, 이미 순번을 받은 조각의 경계를 보존한다.
+변경 파일: RtcDataTransport, SctpAssociation, SctpCongestion, SctpSender, RtcDataTransportTest, SctpAssociationTest, AGENTS.md, docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 SCTP 회귀 59건 통과, 실패·건너뜀 0건. 제어 시계에서 확인 전후의 조각 크기와 수신 바이트를 대조했고 실제 DTLS 소켓 양쪽에서 크기 상향과 데이터 왕복을 확인했다.
+미해결 사항: 보호 경로에서 이미 번호를 받은 조각이 새 MTU를 넘을 때에는 기존 조각 경계를 유지한다. 다음 작업에서 DCEP와 공개 채널에 부분 신뢰 옵션을 연결한다.
+다음 작업 번호: P55-03-d3-c2.
+
 === P55-03-d2-c3e3a SCTP 경로 탐색 청크 (2026-12-13) ===
 현재 작업 번호: P55-03-d2-c3e3a 완료, P55-03-d2-c3e3b 미완료.
 완료한 내용: DTLS 캡슐화 여유를 두고 HEARTBEAT와 PAD를 조합해 정확한 크기의 SCTP 탐색을 만든다. 현재 nonce가 일치하는 확인에만 한도를 올리고 연속 손실에는 작은 크기로 다시 탐색한다.

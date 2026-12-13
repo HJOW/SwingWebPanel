@@ -24,9 +24,6 @@ final class SctpSender {
     private static final int RETRANSMISSIONS = 10;
     /** Number of new missing indications before fast retransmission. / 빠른 재전송 전 새 누락 통지의 수. */
     private static final int FAST_MISSING_REPORTS = 3;
-    /** Number of skipped ordered streams fitting one conservative control datagram. / 보수적인 제어 데이터그램 하나에 넣을 수 있는 생략 순차 스트림 수. */
-    private static final int MAX_FORWARD_STREAMS = (FRAGMENT_SIZE - 4) / 4;
-
     /** Not-yet-emitted fragments in TSN order. / TSN 순번으로 보관한 미전송 조각. */
     private final ArrayDeque<Fragment> pending = new ArrayDeque<Fragment>();
     /** Emitted fragments retained until cumulatively acknowledged. / 누적 확인을 받을 때까지 보관한 송신 조각. */
@@ -39,6 +36,10 @@ final class SctpSender {
     private final int capacity;
     /** Congestion state of the selected DTLS path. / 선택한 DTLS 경로의 혼잡 상태. */
     private final SctpCongestion congestion;
+    /** Optional selected path probe used to size future DATA. / 다음 DATA 크기를 정하는 선택 경로 탐색. */
+    private final SctpPathMtu pathMtu;
+    /** Current user bytes allowed per newly assigned fragment. / 새로 배정하는 조각에 허용할 현재 사용자 바이트. */
+    private int fragmentSize = FRAGMENT_SIZE;
     /** Bytes reserved for queued and outstanding data. / 대기 및 미확인 데이터가 점유하는 바이트 수. */
     private int buffered;
     /** Bytes in flight after subtracting gap acknowledgements. / 간격 확인을 고려한 미확인 전송 바이트 수. */
@@ -92,6 +93,17 @@ final class SctpSender {
      * @param capacity maximum reserved payload bytes / 예약한 페이로드 최대 바이트
      * @param ipv6 whether the route uses IPv6 / IPv6 경로인지 여부 */
     SctpSender(long initialTsn, long peerCredit, int maximumMessage, int capacity, boolean ipv6) {
+        this(initialTsn, peerCredit, maximumMessage, capacity, ipv6, null);
+    }
+
+    /** Creates a sender with optional path MTU discovery. / 선택 경로 MTU 탐색을 사용하는 송신기를 만든다.
+     * @param initialTsn local first TSN / 로컬 최초 TSN
+     * @param peerCredit initial window from the peer / 상대의 초기 수신 윈도
+     * @param maximumMessage peer's message size limit / 상대 메시지 크기 한도
+     * @param capacity maximum reserved payload bytes / 예약한 페이로드 최대 바이트
+     * @param ipv6 whether the route uses IPv6 / IPv6 경로인지 여부
+     * @param pathMtu selected path probe or null / 선택 경로 탐색 또는 null */
+    SctpSender(long initialTsn, long peerCredit, int maximumMessage, int capacity, boolean ipv6, SctpPathMtu pathMtu) {
         if (initialTsn < 0 || initialTsn > MASK || peerCredit < 0 || peerCredit > MASK || maximumMessage < 1 || capacity < 1) {
             throw new IllegalArgumentException("Invalid SCTP send limits");
         }
@@ -101,6 +113,7 @@ final class SctpSender {
         this.peerCredit = peerCredit;
         this.maximumMessage = maximumMessage;
         this.capacity = capacity;
+        this.pathMtu = pathMtu;
         congestion = new SctpCongestion(FRAGMENT_SIZE + 16, ipv6);
     }
 
@@ -132,14 +145,14 @@ final class SctpSender {
                 || lifetime < -1 || lifetime > MASK || retransmits < -1 || retransmits > MASK || (lifetime >= 0 && retransmits >= 0)) {
             throw new IllegalArgumentException("Invalid SCTP outgoing message");
         }
-        int fragments = (payload.length - 1) / FRAGMENT_SIZE + 1;
+        int fragments = (payload.length - 1) / fragmentSize + 1;
         if (failed || payload.length > capacity - buffered || fragments > MAX_CHUNKS - pending.size() - sent.size()) {
             return false;
         }
         Reliability policy = lifetime < 0 && retransmits < 0 ? null : new Reliability(lifetime, retransmits, now);
         // 메시지 전체가 대기열에 들어가는 경우에만 TSN 순서대로 조각을 배정한다.
         for (int offset = 0; offset < payload.length;) {
-            int end = offset + Math.min(FRAGMENT_SIZE, payload.length - offset);
+            int end = offset + Math.min(fragmentSize, payload.length - offset);
             int flags = (offset == 0 ? SctpData.BEGIN : 0) | (end == payload.length ? SctpData.END : 0);
             if (unordered) {
                 flags |= SctpData.UNORDERED;
@@ -154,6 +167,14 @@ final class SctpSender {
             partialFragments += fragments;
         }
         return true;
+    }
+
+    /** Applies the probed packet budget to future TSN assignments. / 탐색한 패킷 한도를 이후 TSN 배정에 적용한다.
+     * @param packetSize complete SCTP datagram budget / 전체 SCTP 데이터그램 한도 */
+    void setPacketSize(int packetSize) {
+        int maximumChunk = packetSize - 12;
+        fragmentSize = maximumChunk - 16;
+        congestion.updateChunkSize(maximumChunk);
     }
 
     /** Selects the next DATA to send on the agreed transport. / 협상한 전송에서 보낼 다음 DATA를 선택한다.
@@ -234,6 +255,10 @@ final class SctpSender {
             entry.fastRetransmitted = true;
         } else if (!entry.probe) {
             congestion.timeout();
+            if (pathMtu != null) {
+                pathMtu.dataTimeout(now);
+                setPacketSize(pathMtu.packetSize());
+            }
             timeoutProbe = entry;
             fastRecovery = false;
         }
@@ -256,6 +281,7 @@ final class SctpSender {
             return null;
         }
         long advanced = cumulativeAck;
+        int maxStreams = fragmentSize / 4;
         Map<Integer, Entry> streams = new LinkedHashMap<Integer, Entry>();
         for (Fragment fragment : sent.values()) { // 신뢰 데이터나 아직 전송하지 않은 간격을 넘어가면 안 된다.
             if (fragment.data != null || distance(advanced, fragment.tsn) != 1) {
@@ -263,7 +289,7 @@ final class SctpSender {
             }
             if (fragment.ordered) {
                 Integer stream = Integer.valueOf(fragment.stream);
-                if (streams.size() == MAX_FORWARD_STREAMS && !streams.containsKey(stream)) {
+                if (streams.size() == maxStreams && !streams.containsKey(stream)) {
                     break;
                 }
                 streams.put(stream, new Entry(fragment.stream, fragment.sequence));
@@ -430,6 +456,9 @@ final class SctpSender {
         }
         if (newlyAcknowledged > 0) {
             timeoutProbe = null;
+            if (pathMtu != null) {
+                pathMtu.dataAcknowledged();
+            }
         }
         cumulativeAck = sack.cumulativeTsn;
         congestion.acknowledge(previousFlight, newlyAcknowledged, congestionFlight, wasRecovering);
