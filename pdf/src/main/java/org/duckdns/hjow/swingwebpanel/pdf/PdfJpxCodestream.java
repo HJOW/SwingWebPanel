@@ -192,14 +192,8 @@ final class PdfJpxCodestream {
                     }
                     retain(retained, code, fields);
                     break;
-                case 0xFF52: case 0xFF53: case 0xFF5C: case 0xFF5D:
+                case 0xFF52: case 0xFF53: case 0xFF5C: case 0xFF5D: case 0xFF5E:
                     throw PdfLexer.error("PDF JPEG 2000 parameter in later tile part", start);
-                case 0xFF5E: // RGN
-                    if (options == null) {
-                        throw PdfLexer.error("PDF JPEG 2000 RGN in later tile part", start);
-                    }
-                    retain(retained, code, fields);
-                    break;
                 case 0xFF5F: // POC
                     retain(retained, code, fields);
                     break;

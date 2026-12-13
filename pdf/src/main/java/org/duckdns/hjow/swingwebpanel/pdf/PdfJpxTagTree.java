@@ -4,6 +4,8 @@ package org.duckdns.hjow.swingwebpanel.pdf;
 final class PdfJpxTagTree {
     /** Limit on leaves to bound storage for a single precinct's tree. / 프리싱트 트리 하나의 저장소를 제한하는 리프 수 상한. */
     private static final int MAX_LEAVES = 262144;
+    /** Exclusive tag value limit covering 37 magnitude planes and 255 ROI shift planes. / 크기 평면 37개와 ROI 이동 평면 255개를 포함하는 제외 태그 상한. */
+    static final int PLANE_LIMIT = 293;
     /** Width of each tag tree level, leaf row first. / 리프 행부터 저장한 각 태그 트리 단계의 너비. */
     private final int[] widths;
     /** Offset of each level's first node into the shared node array. / 공유 노드 배열에서 각 단계의 첫 노드 위치. */
@@ -57,7 +59,7 @@ final class PdfJpxTagTree {
      * @throws PdfException if the input ends before a decision can be reached / 판단에 필요한 데이터가 잘렸을 때
      */
     int below(int column, int row, int limit, PdfJpxPacketBits input) throws PdfException {
-        if (column < 0 || row < 0 || column >= widths[0] || row >= height || limit <= 0 || limit > 256) {
+        if (column < 0 || row < 0 || column >= widths[0] || row >= height || limit <= 0 || limit > PLANE_LIMIT) {
             throw PdfLexer.error("Invalid PDF JPEG 2000 tag tree query", 0);
         }
         int lower = 0;

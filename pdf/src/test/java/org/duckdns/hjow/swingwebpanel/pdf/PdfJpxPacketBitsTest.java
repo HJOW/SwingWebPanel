@@ -94,6 +94,17 @@ public final class PdfJpxPacketBitsTest {
         }
     }
 
+    /** Reads a leading zero count larger than the one-byte RGN shift field. / 1바이트 RGN 이동 필드보다 큰 선행 0 평면 수를 읽는다.
+     * @throws PdfException if a valid tag value cannot be decoded / 유효한 태그 값을 해석하지 못했을 때
+     */
+    public void testTagTreeWithMaxshiftLeadingZeros() throws PdfException {
+        byte[] bits = new byte[36];
+        bits[35] = 4;
+        PdfJpxTagTree tree = new PdfJpxTagTree(1, 1);
+        Check.equal(285, tree.below(0, 0, PdfJpxTagTree.PLANE_LIMIT, new PdfJpxPacketBits(new PdfJpxCursor(bits))),
+                "leading zero planes can include the ROI shift in addition to the band range");
+    }
+
     /** Creates a header byte cursor from unsigned byte literals. / 부호 없는 바이트 값으로 머리부 바이트 커서를 만든다.
      * @param values unsigned byte literals / 부호 없는 바이트 값
      * @return cursor for the sample / 표본 커서

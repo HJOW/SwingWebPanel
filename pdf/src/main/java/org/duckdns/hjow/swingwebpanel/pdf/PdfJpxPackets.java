@@ -298,7 +298,7 @@ final class PdfJpxPackets {
                     if (first < 0) {
                         continue;
                     }
-                    int planes = band.zero.below(x, y, 256, bits);
+                    int planes = band.zero.below(x, y, PdfJpxTagTree.PLANE_LIMIT, bits);
                     if (first != layer || planes < 0) {
                         throw PdfLexer.error("Invalid PDF JPEG 2000 code block tag tree value", 0);
                     }

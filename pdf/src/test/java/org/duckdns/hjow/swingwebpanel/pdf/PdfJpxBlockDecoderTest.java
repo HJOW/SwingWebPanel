@@ -88,6 +88,20 @@ public final class PdfJpxBlockDecoderTest {
         }
     }
 
+    /** Restores mixed ROI and background samples and handles shifts beyond a machine word. / 섞인 ROI·배경 샘플을 복원하고 기계 워드보다 큰 이동량을 처리한다.
+     * @throws IOException if valid fixtures cannot be read / 유효한 시험 자료를 읽지 못했을 때
+     */
+    public void testMaxshiftCoefficientReconstruction() throws IOException {
+        byte[] packet = { (byte) 0xCF, (byte) 0xB4, 0x20, 0x11, (byte) 0xED, (byte) 0xF6, (byte) 0xBF, 0x6C, 0x17, (byte) 0xF3, 0x5A };
+        long[] mixed = PdfJpxBlockDecoder.decode(block(3, 3, packet), 5, 0, 0, 4);
+        int[] expected = { 1, -2, 3, -5, 4, -1, 0, 7, -3 };
+        // 일부만 16배로 이동된 표본에서 복원한 정수와 중점을 대조한다.
+        for (int i = 0; i < expected.length; i++) {
+            Check.equal(2 * expected[i] + Integer.signum(expected[i]), (int) mixed[i], "mixed ROI coefficient " + i);
+        }
+        verify(PdfJpxBlockDecoder.decode(block(3, 5, PACKET), 9, 0, 0, 255));
+    }
+
     /** Checks rejection of malformed predictable raw padding. / 잘못된 원시 예측 가능 패딩을 거부하는지 검사한다.
      * @param data raw codeword bytes / 원시 부호어 바이트
      * @param decisions number of bits used by coding decisions / 부호화 결정에서 사용한 비트 수

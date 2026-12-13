@@ -12,6 +12,8 @@ final class PdfJpxOptions {
     private static final int QCD = 0xFF5C;
     /** Component quantization override marker. / 성분별 양자화 재정의 마커. */
     private static final int QCC = 0xFF5D;
+    /** Region-of-interest maximum shift marker. / 관심 영역 최대 이동 마커. */
+    private static final int RGN = 0xFF5E;
     /** Maximum number of quality layers admitted for a tile. / 한 타일에서 허용하는 최대 품질 계층 수. */
     private static final int MAX_LAYERS = 256;
     /** Maximum number of wavelet decompositions in a Part 1 codestream. / Part 1 코드스트림에서 허용하는 최대 웨이블릿 분해 수. */
@@ -25,6 +27,8 @@ final class PdfJpxOptions {
     private final Style[] styles;
     /** Sparse component quantization overrides. / 성분별 선택 양자화 재정의. */
     private final Quantization[] quantizations;
+    /** Component ROI declarations, with minus one for absent declarations. / 성분별 ROI 선언, 선언하지 않으면 -1. */
+    private final int[] shifts;
 
     /** Starts a set of header-level parameters for a bounded image component count. / 크기가 제한된 이미지 성분 수에 맞춰 머리부 매개변수 집합을 시작한다.
      * @param components frame component count / 프레임 성분 수
@@ -32,9 +36,11 @@ final class PdfJpxOptions {
     PdfJpxOptions(int components) {
         styles = new Style[components];
         quantizations = new Quantization[components];
+        shifts = new int[components];
+        Arrays.fill(shifts, -1);
     }
 
-    /** Reads a recognized coding or quantization marker in the current header. / 현재 머리부에서 알려진 부호화 또는 양자화 마커를 읽는다.
+    /** Reads a recognized coding, quantization or ROI marker in the current header. / 현재 머리부에서 알려진 부호화·양자화·ROI 마커를 읽는다.
      * @param marker two-byte marker number / 두 바이트 마커 번호
      * @param fields exact marker segment contents / 마커 세그먼트의 정확한 내용
      * @return true for a recognized parameter marker / 처리한 매개변수 마커이면 true
@@ -67,6 +73,14 @@ final class PdfJpxOptions {
                 quantizations[component] = Quantization.read(fields);
                 break;
             }
+            case RGN: {
+                int component = component(fields);
+                if (shifts[component] >= 0 || fields.u8() != 0) {
+                    throw PdfLexer.error("Invalid or duplicate PDF JPEG 2000 RGN declaration", start);
+                }
+                shifts[component] = fields.u8();
+                break;
+            }
             default:
                 return false;
         }
@@ -89,6 +103,7 @@ final class PdfJpxOptions {
         }
         Style[] selectedStyles = new Style[styles.length];
         Quantization[] selectedSteps = new Quantization[quantizations.length];
+        int[] selectedShifts = new int[shifts.length];
         // 타일의 성분별 설정, 타일 공통, 주 성분별, 주 공통 순서로 고른다.
         for (int i = 0; i < styles.length; i++) {
             Style inheritedStyle = main == null || coding != null ? null : main.styles[i];
@@ -100,8 +115,10 @@ final class PdfJpxOptions {
             }
             selectedStyles[i] = style;
             selectedSteps[i] = steps;
+            int shift = shifts[i] >= 0 || main == null ? shifts[i] : main.shifts[i];
+            selectedShifts[i] = Math.max(0, shift);
         }
-        return new Effective(selected, selectedStyles, selectedSteps);
+        return new Effective(selected, selectedStyles, selectedSteps, selectedShifts);
     }
 
     /** Reads a Part 1 component index with width determined by Csiz. / Csiz에 따라 읽기 너비가 정해지는 Part 1 성분 색인을 해석한다.
@@ -136,16 +153,20 @@ final class PdfJpxOptions {
         final Style[] styles;
         /** Effective quantization for each component. / 각 성분의 최종 양자화 설정. */
         final Quantization[] quantizations;
+        /** Maxshift value by component, with zero indicating no shift. / 성분별 Maxshift 값, 이동이 없으면 0. */
+        final int[] shifts;
 
         /** Takes validated component parameter arrays. / 검증한 성분 매개변수 배열을 받는다.
          * @param coding header-wide coding flags / 머리부 전체의 부호화 플래그
          * @param styles component coding settings / 성분별 부호화 설정
          * @param quantizations component quantization settings / 성분별 양자화 설정
+         * @param shifts component ROI shifts / 성분별 ROI 이동량
          */
-        Effective(Coding coding, Style[] styles, Quantization[] quantizations) {
+        Effective(Coding coding, Style[] styles, Quantization[] quantizations, int[] shifts) {
             this.coding = coding;
             this.styles = styles;
             this.quantizations = quantizations;
+            this.shifts = shifts;
         }
     }
 

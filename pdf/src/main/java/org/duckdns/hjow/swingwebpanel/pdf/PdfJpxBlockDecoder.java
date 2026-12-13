@@ -6,8 +6,8 @@ final class PdfJpxBlockDecoder {
     private static final int VISITED = 1;
     /** Flag for coefficients with a previously decoded refinement bit. / 앞서 복원한 크기 보정 비트가 있는 계수 플래그. */
     private static final int REFINED = 2;
-    /** Upper bound that keeps signed midpoint calculations within a long. / 부호 있는 구간 중점을 long 안에서 안전하게 계산하는 상한. */
-    private static final int MAX_PLANES = 61;
+    /** Maximum unshifted magnitude planes from the exponent and guard fields. / 지수와 보호 필드가 허용하는 이동 전 크기 평면 상한. */
+    private static final int MAX_MAGNITUDE_PLANES = 37;
 
     /** Coefficient columns in the code block. / 코드 블록의 계수 열 수. */
     private final int width;
@@ -52,22 +52,42 @@ final class PdfJpxBlockDecoder {
      * @throws PdfException on invalid planes, segment data or termination / 평면·세그먼트 데이터 또는 종료가 잘못되었을 때
      */
     static long[] decode(PdfJpxPackets.Block block, int magnitudePlanes, int orientation, int style) throws PdfException {
-        int planes = magnitudePlanes - block.zeroPlanes;
-        if (planes <= 0 || planes > MAX_PLANES || block.passes > 3 * planes - 2) {
+        return decode(block, magnitudePlanes, orientation, style, 0);
+    }
+
+    /** Decodes a code block and restores the ROI coefficient bit positions. / 코드 블록을 복원하고 ROI 계수의 비트 위치를 복구한다.
+     * @param block codewords and their pass counts / 부호어와 각 부호어의 패스 수
+     * @param magnitudePlanes unshifted magnitude bit-plane count / 이동 전 크기 비트 평면 수
+     * @param orientation orientation from the sub-band layout / 서브밴드 배치의 방향
+     * @param style coding flags from COD or COC / COD 또는 COC의 부호화 플래그
+     * @param roiShift additional magnitude planes from RGN / RGN의 추가 크기 평면 수
+     * @return signed values with one fractional bit after reversing Maxshift / Maxshift 복구 뒤 소수부 비트 하나를 가진 부호 있는 값
+     * @throws PdfException on invalid magnitude planes, segment data or termination / 크기 평면·세그먼트 데이터 또는 종료가 잘못되었을 때
+     */
+    static long[] decode(PdfJpxPackets.Block block, int magnitudePlanes, int orientation, int style, int roiShift)
+            throws PdfException {
+        int planes = magnitudePlanes + roiShift - block.zeroPlanes;
+        if (magnitudePlanes < 1 || magnitudePlanes > MAX_MAGNITUDE_PLANES || roiShift < 0 || roiShift > 255
+                || planes <= 0 || block.passes < 1 || block.passes > 3 * planes - 2) {
             throw PdfLexer.error("Invalid PDF JPEG 2000 code block magnitude or pass count", 0);
         }
+        // 아직 코딩하지 않은 아래 평면은 이동량으로 남겨 255비트 ROI도 long 범위에서 읽는다.
+        int codedPlanes = 1 + (block.passes + 1) / 3;
+        int omitted = planes - codedPlanes;
         PdfJpxBlockDecoder decoder = new PdfJpxBlockDecoder(block.bounds.width(), block.bounds.height(), orientation, (style & 8) != 0);
-        decoder.read(block, planes, style);
+        decoder.read(block, codedPlanes, style, omitted == 0);
+        decoder.restoreScale(omitted, magnitudePlanes, roiShift);
         return decoder.coefficients;
     }
 
     /** Runs the pass scheduler from the most significant coded plane down. / 부호화된 최상위 평면에서 낮은 평면으로 패스를 실행한다.
      * @param block code block with ordered codewords / 부호어 순서가 정해진 코드 블록
-     * @param planes number of available bit planes after leading zero planes / 선행 0 평면 뒤에 쓸 수 있는 비트 평면 수
+     * @param planes number of planes addressed by actual passes / 실제 패스가 다루는 평면 수
      * @param style code-block style flags / 코드 블록 설정 플래그
+     * @param completePlanes true when the coded planes can reach the final magnitude plane / 부호화한 평면이 마지막 크기 평면에 도달할 수 있으면 true
      * @throws PdfException when a codeword segment is malformed / 부호어 세그먼트가 잘못되었을 때
      */
-    private void read(PdfJpxPackets.Block block, int planes, int style) throws PdfException {
+    private void read(PdfJpxPackets.Block block, int planes, int style, boolean completePlanes) throws PdfException {
         plane = 1L << (planes - 1);
         int pass = 2;
         // 부호어마다 산술 레지스터를 다시 시작하고 패스 순번과 확률 문맥은 이어간다.
@@ -111,13 +131,50 @@ final class PdfJpxBlockDecoder {
                 throw PdfLexer.error("Unexpected marker in PDF JPEG 2000 MQ codeword", mq.markerOffset());
             }
             // 계층이 부호어 중간에서 끝나면 종료 바이트가 없을 수 있다.
-            if ((style & 16) != 0 && (word.passes == word.passLimit || plane == 0)) {
+            if ((style & 16) != 0 && (word.passes == word.passLimit || (completePlanes && plane == 0))) {
                 if (raw != null) {
                     raw.verifyTermination();
                 } else {
                     mq.verifyTermination();
                 }
             }
+        }
+    }
+
+    /** Restores omitted low planes and undoes Maxshift without shifting long values by a full ROI range. / long 값을 ROI 범위만큼 통째로 밀지 않고 하위 생략 평면과 Maxshift를 복구한다.
+     * @param omitted count of inactive low planes / 처리하지 않은 하위 평면 수
+     * @param magnitudePlanes unshifted magnitude plane count / 이동 전 크기 평면 수
+     * @param roiShift RGN maximum shift / RGN 최대 이동량
+     * @throws PdfException if a reconstructed coefficient exceeds the declared range / 복원한 계수가 선언 범위를 넘을 때
+     */
+    private void restoreScale(int omitted, int magnitudePlanes, int roiShift) throws PdfException {
+        if (omitted == 0 && roiShift == 0) {
+            return;
+        }
+        // 가장 높은 유의 비트 위치로 ROI와 배경을 가르고 이동 전 범위에 되돌린다.
+        for (int i = 0; i < coefficients.length; i++) {
+            long value = coefficients[i];
+            if (value == 0) {
+                continue;
+            }
+            long magnitude = Math.abs(value);
+            int highest = 62 - Long.numberOfLeadingZeros(magnitude);
+            int scale = omitted;
+            if (roiShift != 0 && highest + omitted >= roiShift) {
+                scale -= roiShift;
+            }
+            if (highest + scale >= magnitudePlanes) {
+                throw PdfLexer.error("Invalid PDF JPEG 2000 Maxshift coefficient magnitude", 0);
+            }
+            if (scale >= 0) {
+                magnitude <<= scale;
+            } else if (Long.numberOfTrailingZeros(magnitude) >= -scale) {
+                magnitude >>>= -scale;
+            } else {
+                // 이동으로 보간 비트가 제거되면 원래 정수에 대응하는 반 비트 중점을 복원한다.
+                magnitude = ((magnitude >>> (1 - scale)) << 1) + 1;
+            }
+            coefficients[i] = value < 0 ? -magnitude : magnitude;
         }
     }
 

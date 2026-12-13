@@ -63,6 +63,26 @@ public final class PdfJpxOptionsTest {
         Check.equal(0x4800, resolved.quantizations[0].steps[0], "tile component quantization replaces tile default");
     }
 
+    /** Applies Maxshift declarations independently of common coding and quantization. / 공통 부호화·양자화와 별개로 Maxshift 선언을 적용한다.
+     * @throws PdfException if valid component declarations fail / 유효한 성분 선언을 읽지 못했을 때
+     */
+    public void testRegionOfInterestOptions() throws PdfException {
+        PdfJpxOptions main = new PdfJpxOptions(2);
+        marker(main, 0xFF52, 0, 0, 0, 1, 0, 0, 2, 2, 0, 1);
+        marker(main, 0xFF5C, 0x40, 0x30);
+        marker(main, 0xFF5E, 0, 0, 255);
+        marker(main, 0xFF5E, 1, 0, 11);
+        PdfJpxOptions tile = new PdfJpxOptions(2);
+        marker(tile, 0xFF52, 0, 2, 0, 1, 0, 0, 2, 2, 0, 1);
+        marker(tile, 0xFF5E, 1, 0, 0);
+        PdfJpxOptions.Effective result = tile.resolve(main);
+        Check.equal(255, result.shifts[0], "tile COD does not override main RGN");
+        Check.equal(0, result.shifts[1], "zero explicitly overrides the main component shift");
+        reject(tile, "Invalid or duplicate PDF JPEG 2000 RGN", 0xFF5E, 1, 0, 9);
+        reject(tile, "Invalid or duplicate PDF JPEG 2000 RGN", 0xFF5E, 0, 1, 9);
+        reject(tile, "component index", 0xFF5E, 2, 0, 9);
+    }
+
     /** Rejects malformed lengths, indexes, flags, duplicates and incomplete effective settings. / 잘못된 길이·색인·플래그·중복과 부족한 최종 설정을 거부한다.
      * @throws PdfException on an unexpected setup error / 시험 준비 중 예상 밖 오류 시
      */
