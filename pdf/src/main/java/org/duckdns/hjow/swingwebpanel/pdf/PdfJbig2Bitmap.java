@@ -105,6 +105,15 @@ final class PdfJbig2Bitmap {
         data[index] = (byte) ((data[index] & ~mask) | value << shift);
     }
 
+    /** Copies the previous row into a typically predicted row. / 전형 예측을 쓰는 행에 직전 행을 복사한다.
+     * @param row destination row, with zero indicating an all-white predecessor / 대상 행, 0이면 이전 행 전체가 흰색
+     */
+    void repeatPreviousRow(int row) {
+        if (row > 0) {
+            System.arraycopy(data, (row - 1) * stride, data, row * stride, stride);
+        }
+    }
+
     /** Combines a different bitmap at the given offset, clipping to the destination. / 개별 비트맵을 지정한 위치에서 대상 영역으로 잘라 합성한다.
      * @param source input bitmap / 입력 비트맵
      * @param x horizontal destination offset / 대상 가로 위치

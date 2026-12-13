@@ -65,13 +65,21 @@ public final class PdfJbig2MmrTest {
     public void testAnnexHGenericRegion() throws Exception {
         byte[] data = PdfJpxTileSamplesTest.hex("26a071cea7fffffffffffffffffffffffffffffffffffffff8f0");
         Cursor input = PdfJbig2PageTest.payload(39, data);
-        byte[] samples = PdfJbig2Bitmap.mmr(input, 54, 44, true).pdfSamples();
+        checkAnnexHRegion(PdfJbig2Bitmap.mmr(input, 54, 44, true));
+    }
+
+    /** Checks the bitmap shared by Annex H's first two generic region examples. / 부속서 H의 첫 두 일반 영역 예제가 공유하는 비트맵을 확인한다.
+     * @param bitmap independently decoded native samples / 독립적으로 디코딩한 원래 샘플
+     * @throws Exception if the bitmap or reference digest cannot be read / 비트맵 또는 참조 다이제스트를 읽지 못할 때
+     */
+    static void checkAnnexHRegion(PdfJbig2Bitmap bitmap) throws Exception {
+        byte[] samples = bitmap.pdfSamples();
         Check.equal(308, samples.length, "each 54-pixel bitmap row is packed in seven bytes");
         byte[] expected = PdfJpxTileSamplesTest.hex("f32bf0b0112d24de23fa5a3ab83884ac7e8f8258785fa64bddd557fed47f44d0");
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(samples);
         // Poppler가 부속서의 독립 PDF 일반 영역에서 출력한 전체 샘플 다이제스트와 대조한다.
         for (int i = 0; i < expected.length; i++) {
-            Check.equal(expected[i], digest[i], "Annex H MMR bitmap digest byte " + i);
+            Check.equal(expected[i], digest[i], "Annex H generic bitmap digest byte " + i);
         }
     }
 
