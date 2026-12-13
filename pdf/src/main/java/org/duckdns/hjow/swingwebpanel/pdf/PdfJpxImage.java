@@ -11,17 +11,18 @@ final class PdfJpxImage {
     final Component[] components;
 
     /** Checks the combined sample budget and allocates the native component planes. / 총 샘플 한도를 확인하고 원래 성분 평면을 할당한다.
-     * @param geometry SIZ dimensions and component declarations / SIZ 치수와 성분 선언
+     * @param geometry SIZ dimensions and coded component declarations / SIZ 치수와 부호화 성분 선언
+     * @param sampling effective reconstructed component descriptions / 복원 성분의 적용 정의
      * @param registration optional CRG fractions by component / 성분별 선택 CRG 분수
      * @throws PdfException if full image storage would exceed the decoder limit / 전체 이미지 저장량이 디코더 한도를 초과할 때
      */
-    private PdfJpxImage(PdfJpxGeometry geometry, int[] registration) throws PdfException {
+    private PdfJpxImage(PdfJpxGeometry geometry, PdfJpxGeometry.Component[] sampling, int[] registration) throws PdfException {
         this.geometry = geometry;
-        Bounds[] bounds = new Bounds[geometry.components.length];
+        Bounds[] bounds = new Bounds[sampling.length];
         long count = 0;
         // 전 성분의 실제 샘플 양을 할당 전에 합산한다.
         for (int c = 0; c < bounds.length; c++) {
-            bounds[c] = geometry.components[c].bounds(geometry.image);
+            bounds[c] = sampling[c].bounds(geometry.image);
             count += (long) bounds[c].width() * bounds[c].height();
         }
         if (count > Runtime.getRuntime().maxMemory() / 32) {
@@ -30,7 +31,8 @@ final class PdfJpxImage {
         components = new Component[bounds.length];
         // 성분별 샘플 수와 정밀도를 그대로 보존하는 평면을 만든다.
         for (int c = 0; c < components.length; c++) {
-            components[c] = new Component(geometry.components[c], bounds[c], registration == null ? 0 : registration[c]);
+            int phase = registration == null || c >= registration.length ? 0 : registration[c];
+            components[c] = new Component(sampling[c], bounds[c], phase);
         }
     }
 
@@ -43,13 +45,78 @@ final class PdfJpxImage {
         PdfJpxCodestream stream = PdfJpxCodestream.read(container);
         PdfJpxPacketHeaders.Packed[] mainHeaders = PdfJpxPacketHeaders.main(stream);
         PdfJpxTileSamples.Work work = new PdfJpxTileSamples.Work();
-        PdfJpxImage image = new PdfJpxImage(stream.geometry, stream.registration);
+        PdfJpxGeometry.Component[] sampling = outputSampling(stream);
+        checkDeclaredDepths(container, sampling);
+        PdfJpxImage image = new PdfJpxImage(stream.geometry, sampling, stream.registration);
         // 타일의 임시 데이터를 사용하는 동안 복원하고 최종 성분 평면에 복사한다.
         for (int i = 0; i < stream.tiles.length; i++) {
             PdfInput.checkInterrupted();
             image.readTile(stream, i, mainHeaders, work);
         }
         return image;
+    }
+
+    /** Determines the output grids and depths after the optional array transform. / 선택 배열 변환 뒤의 출력 격자와 정밀도를 결정한다.
+     * @param stream parsed codestream with tile transforms / 타일 변환 정보를 해석한 코드스트림
+     * @return sampling descriptions in output component order / 출력 성분 순서의 샘플링 정의
+     * @throws PdfException if incompatible grids or mixed output counts prevent reconstruction / 호환되지 않는 격자나 출력 수 불일치로 복원할 수 없을 때
+     */
+    private static PdfJpxGeometry.Component[] outputSampling(PdfJpxCodestream stream) throws PdfException {
+        PdfJpxGeometry.Component[] nativeSampling = stream.geometry.components;
+        int[] depths = stream.outputDepths();
+        if (depths == null) {
+            return nativeSampling;
+        }
+        boolean transformed = false;
+        boolean ordinary = false;
+        // 타일마다 변환 적용 여부를 확인해 최종 평면의 격자를 정한다.
+        for (PdfJpxCodestream.Tile tile : stream.tiles) {
+            transformed |= tile.transform != null;
+            ordinary |= tile.transform == null;
+        }
+        if (ordinary && depths.length != nativeSampling.length) {
+            throw PdfLexer.error("Inconsistent PDF JPEG 2000 reconstructed component count", 0);
+        }
+        if (transformed) {
+            PdfJpxGeometry.Component first = nativeSampling[0];
+            // 비가역 행렬은 같은 공간 위치에 놓인 입력 샘플들을 결합한다.
+            for (PdfJpxGeometry.Component component : nativeSampling) {
+                if (component.horizontal != first.horizontal || component.vertical != first.vertical) {
+                    throw PdfLexer.error("Incompatible PDF JPEG 2000 array-transform grids", 0);
+                }
+            }
+        }
+        PdfJpxGeometry.Component[] sampling = new PdfJpxGeometry.Component[depths.length];
+        // 변환을 적용하는 경우 모든 출력은 입력과 공유한 격자를 사용한다.
+        for (int c = 0; c < sampling.length; c++) {
+            PdfJpxGeometry.Component source = nativeSampling[transformed ? 0 : c];
+            sampling[c] = new PdfJpxGeometry.Component((depths[c] & 127) + 1, (depths[c] & 128) != 0,
+                    source.horizontal, source.vertical);
+        }
+        return sampling;
+    }
+
+    /** Confirms that the container describes the output components. / 컨테이너가 출력 성분을 설명하는지 확인한다.
+     * @param container optional component declarations for a boxed image / 상자형 이미지의 선택 성분 선언
+     * @param sampling reconstructed component sampling in output order / 출력 순서의 복원 성분 샘플링
+     * @throws PdfException if the output component depths disagree with the header / 출력 성분 정밀도가 머리부와 불일치할 때
+     */
+    private static void checkDeclaredDepths(PdfJpxContainer container, PdfJpxGeometry.Component[] sampling) throws PdfException {
+        int[] declared = container.componentBits;
+        if (declared == null) {
+            return;
+        }
+        if (declared.length != sampling.length) {
+            throw PdfLexer.error("PDF JPEG 2000 output component count disagrees with its image header", 0);
+        }
+        // 부호 비트와 정밀도를 합쳐 컨테이너가 선언한 출력 성분과 비교한다.
+        for (int c = 0; c < declared.length; c++) {
+            PdfJpxGeometry.Component component = sampling[c];
+            int depth = component.precision - 1 | (component.signed ? 128 : 0);
+            if (depth != declared[c]) {
+                throw PdfLexer.error("PDF JPEG 2000 output depth disagrees with its image header", 0);
+            }
+        }
     }
 
     /** Reconstructs one tile and transfers it to the full image planes. / 타일 하나를 복원한 뒤 전체 이미지 평면에 복사한다.
@@ -62,10 +129,12 @@ final class PdfJpxImage {
     private void readTile(PdfJpxCodestream stream, int index, PdfJpxPacketHeaders.Packed[] mainHeaders,
             PdfJpxTileSamples.Work work) throws IOException {
         PdfJpxPackets packets = PdfJpxPackets.readTile(stream, index, mainHeaders);
-        PdfJpxOptions.Effective options = stream.tiles[index].options;
-        if (options.coding.arrayTransform) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF JPEG 2000 array component reconstruction");
+        PdfJpxCodestream.Tile tile = stream.tiles[index];
+        if (tile.transform != null) {
+            readTransformedTile(packets, tile, work);
+            return;
         }
+        PdfJpxOptions.Effective options = tile.options;
         if (options.coding.colorTransform) {
             validateTransform(options);
             double[] first = PdfJpxTileSamples.reconstruct(packets, options, 0, work);
@@ -73,14 +142,77 @@ final class PdfJpxImage {
             double[] third = PdfJpxTileSamples.reconstruct(packets, options, 2, work);
             work.take((long) first.length * 3);
             inverseTransform(first, second, third, options.styles[0].reversible);
-            components[0].write(packets.grid.components[0].bounds, first);
-            components[1].write(packets.grid.components[1].bounds, second);
-            components[2].write(packets.grid.components[2].bounds, third);
+            writeOrdinary(packets, 0, first);
+            writeOrdinary(packets, 1, second);
+            writeOrdinary(packets, 2, third);
         }
         // 변환에 참여하지 않는 성분은 하나씩 복원해 바로 저장한다.
         for (int c = options.coding.colorTransform ? 3 : 0; c < components.length; c++) {
             double[] samples = PdfJpxTileSamples.reconstruct(packets, options, c, work);
-            components[c].write(packets.grid.components[c].bounds, samples);
+            writeOrdinary(packets, c, samples);
+        }
+    }
+
+    /** Stores a conventional component after applying its coded unsigned level shift. / 부호화한 부호 없는 레벨 이동을 적용해 일반 성분을 저장한다.
+     * @param packets decoded tile packet grid / 디코딩한 타일 패킷 격자
+     * @param index component index, the same before and after this transform / 이 변환 전후에 같은 성분 색인
+     * @param values reconstructed component samples / 복원 성분 샘플
+     */
+    private void writeOrdinary(PdfJpxPackets packets, int index, double[] values) {
+        PdfJpxPacketGrid.Component input = packets.grid.components[index];
+        long dc = input.sampling.signed ? 0 : 1L << (input.sampling.precision - 1);
+        components[index].write(input.bounds, values, dc);
+    }
+
+    /** Reconstructs a tile through its single matrix and offset stage. / 행렬과 오프셋 한 단계로 타일을 복원한다.
+     * @param packets decoded tile packet grid / 디코딩한 타일 패킷 격자
+     * @param tile active tile coding and transform parameters / 적용 타일 부호화 및 변환 매개변수
+     * @param work shared coefficient and matrix work budget / 공유 계수·행렬 작업량 한도
+     * @throws IOException on damaged coefficients, interruption or resource limits / 계수가 손상되거나 중단 또는 자원 한도 초과 시
+     */
+    private void readTransformedTile(PdfJpxPackets packets, PdfJpxCodestream.Tile tile, PdfJpxTileSamples.Work work)
+            throws IOException {
+        PdfJpxMct transform = tile.transform;
+        Bounds bounds = packets.grid.components[0].bounds;
+        int pixels = bounds.width() * bounds.height();
+        int inputCount = packets.grid.components.length;
+        int columns = transform.inputs.length;
+        int operations = transform.matrix == null ? 1 : columns;
+        if ((long) pixels * inputCount > Runtime.getRuntime().maxMemory() / 32) {
+            throw PdfLexer.limit("PDF JPEG 2000 transform input buffers exceed their sample limit", 0);
+        }
+        work.take((long) pixels * transform.outputs.length * operations);
+        double[][] inputs = new double[inputCount][];
+        // 열 목록이 같은 원본을 다시 참조하더라도 웨이블릿 합성은 한 번만 한다.
+        for (int c = 0; c < inputs.length; c++) {
+            inputs[c] = PdfJpxTileSamples.reconstruct(packets, tile.options, c, work);
+        }
+        double[] row = new double[pixels];
+        // 하나의 버퍼를 모든 행에 재사용한다. 선언하지 않은 출력 평면은 0으로 남는다.
+        for (int c = 0; c < transform.outputs.length; c++) {
+            PdfInput.checkInterrupted();
+            double offset = transform.offsets == null ? 0 : transform.offsets[c];
+            if (transform.matrix == null) {
+                // 암묵 항등 행렬에서 대응하는 열이 없는 추가 출력의 계수는 모두 0이다.
+                for (int p = 0; p < row.length; p++) {
+                    row[p] = (c < columns ? inputs[transform.inputs[c]][p] : 0) + offset;
+                }
+            } else {
+                int begin = c * columns;
+                // 출력을 원래 샘플 위치의 선형 조합과 별도 DC 오프셋으로 계산한다.
+                for (int p = 0; p < row.length; p++) {
+                    double value = 0;
+                    // 각 열이 지정한 공간 복원 성분을 행렬 계수와 곱한다.
+                    for (int k = 0; k < columns; k++) {
+                        value += inputs[transform.inputs[k]][p] * transform.matrix[begin + k];
+                    }
+                    if (Double.isNaN(value)) {
+                        throw PdfLexer.error("Invalid PDF JPEG 2000 transformed sample", 0);
+                    }
+                    row[p] = value + offset;
+                }
+            }
+            components[transform.outputs[c]].write(bounds, row, 0);
         }
     }
 
@@ -92,10 +224,10 @@ final class PdfJpxImage {
         if (components.length < 3) {
             throw PdfLexer.error("Missing PDF JPEG 2000 transformed components", 0);
         }
-        PdfJpxGeometry.Component first = components[0].sampling;
+        PdfJpxGeometry.Component first = geometry.components[0];
         // 세 성분 사이에 같은 위치의 샘플과 정밀도가 있어야 한다.
         for (int c = 1; c < 3; c++) {
-            PdfJpxGeometry.Component current = components[c].sampling;
+            PdfJpxGeometry.Component current = geometry.components[c];
             if (first.horizontal != current.horizontal || first.vertical != current.vertical || first.precision != current.precision
                     || options.styles[0].reversible != options.styles[c].reversible) {
                 throw PdfLexer.error("Incompatible PDF JPEG 2000 transformed component grids or filters", 0);
@@ -160,12 +292,12 @@ final class PdfJpxImage {
         /** Shifts unsigned levels, rounds samples and writes the tile on the native grid. / 부호 없는 레벨을 복구하고 반올림하여 타일을 원래 격자에 쓴다.
          * @param tile tile bounds in this component / 이 성분에서 타일 경계
          * @param values reconstructed tile samples before DC shift / DC 이동 전의 복원 타일 샘플
+         * @param dc unsigned level shift or zero for array-transform output / 부호 없는 레벨 이동량, 배열 변환 출력에는 0
          */
-        private void write(Bounds tile, double[] values) {
+        private void write(Bounds tile, double[] values, long dc) {
             long pivot = 1L << (sampling.precision - 1);
             long min = sampling.signed ? -pivot : 0;
             long max = sampling.signed ? pivot - 1 : 2 * pivot - 1;
-            long dc = sampling.signed ? 0 : pivot;
             int width = tile.width();
             int destinationWidth = bounds.width();
             // 각 타일 행을 전체 성분의 절대 위치에 맞춘다.

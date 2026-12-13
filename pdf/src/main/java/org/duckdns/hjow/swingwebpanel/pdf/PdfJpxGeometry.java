@@ -98,8 +98,9 @@ final class PdfJpxGeometry {
         if (image.width() > MAX_SIDE || image.height() > MAX_SIDE || pixels > budget || count > MAX_COMPONENTS) {
             throw PdfLexer.limit("PDF JPEG 2000 SIZ image exceeds its sample limits", start);
         }
+        boolean transformed = (capabilities & MCT_CAPABILITY) == MCT_CAPABILITY;
         if (container.componentBits != null && (container.width != image.width() || container.height != image.height()
-                || container.componentBits.length != count)) {
+                || !transformed && container.componentBits.length != count)) {
             throw PdfLexer.error("PDF JPEG 2000 SIZ disagrees with its image header", start);
         }
         Component[] components = new Component[count];
@@ -112,7 +113,7 @@ final class PdfJpxGeometry {
             if ((depth & 127) >= 38 || sx == 0 || sy == 0) {
                 throw PdfLexer.error("Invalid PDF JPEG 2000 SIZ component", fields.position() - 3);
             }
-            if (container.componentBits != null && container.componentBits[i] != depth) {
+            if (!transformed && container.componentBits != null && container.componentBits[i] != depth) {
                 throw PdfLexer.error("PDF JPEG 2000 SIZ component depth disagrees with its image header", fields.position() - 3);
             }
             Component component = new Component((depth & 127) + 1, (depth & 128) != 0, sx, sy);

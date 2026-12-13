@@ -80,6 +80,37 @@ public final class PdfJpxMctTest {
         reject("component index", depths, order, marker(PdfJpxMct.MCC, "0000070000000101000200020003020001000000"));
     }
 
+    /** Writes a different number of reconstructed components in their declared domains. / 복원 성분을 다른 개수와 각각 선언한 정의역으로 쓴다.
+     * @throws IOException when the boxed test image cannot be made or decoded / 상자형 시험 이미지를 만들거나 디코딩하지 못할 때
+     */
+    public void testDifferentOutputCountAndDepths() throws IOException {
+        byte[] raw = stream(new byte[0], marker(PdfJpxMct.CBD, "0003078708"),
+                marker(PdfJpxMct.MCT, "000001010000000100020003000400050006"),
+                marker(PdfJpxMct.MCT, "00000a02000041fc000043960000c2700000"),
+                marker(PdfJpxMct.MCC, COLLECTION), marker(PdfJpxMct.MCO, "0107"));
+        byte[] depths = { 7, (byte) 0x87, 8 };
+        byte[] boxedHeader = PdfJpxContainerTest.header(1, 1, 3, 255, depths);
+        byte[] boxedStream = PdfJpxContainerTest.box("jp2c", raw, 0);
+        byte[] boxed = PdfJpxContainerTest.container("jpx ", "jpxb", boxedHeader, boxedStream, new byte[0]);
+        PdfJpxImage decoded = PdfJpxImage.decode(PdfJpxContainer.read(boxed));
+        Check.equal(2, decoded.geometry.components.length, "two coded input components are kept for packet geometry");
+        Check.equal(3, decoded.components.length, "three reconstructed outputs have storage");
+        Check.equal(255, decoded.components[0].samples[0], "output zero rounds and clips its matrix result to 8 bits");
+        Check.equal(-60, decoded.components[1].samples[0], "output one retains a signed additive offset");
+        Check.equal(32, decoded.components[2].samples[0], "output two rounds the fractional offset without another DC shift");
+        Check.equal(9, decoded.components[2].sampling.precision, "output depth comes from CBD");
+
+        depths[2] = 7;
+        boxedHeader = PdfJpxContainerTest.header(1, 1, 3, 255, depths);
+        boxed = PdfJpxContainerTest.container("jpx ", "jpxb", boxedHeader, boxedStream, new byte[0]);
+        try {
+            PdfJpxImage.decode(PdfJpxContainer.read(boxed));
+            Check.fail("Accepted a mismatched JPX output depth");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), "output depth disagrees", "JPX header agrees with CBD output depths");
+        }
+    }
+
     /** Builds a minimal array-transform codestream for a header validation. / 머리부 검사에 필요한 최소 배열 변환 코드스트림을 만든다.
      * @param tile optional first tile-part marker bytes / 선택 첫 타일 부분의 마커 바이트
      * @param markers optional main header marker bytes / 선택 주 머리부 마커 바이트
