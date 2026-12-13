@@ -236,3 +236,5 @@ JBIG2 MMR은 기존 `PdfFax` T.6 행 디코더의 기준 전환을 사용한다.
 일반 영역의 길이 미지정 MMR은 T.6 EOFB 뒤에 오는 두 0 바이트를 별도로 확인한다. 산술 본문은 FLUSH 종료 표식을 검증한다. 길이 미지정 입력은 별도 4바이트의 실제 행 수만큼 그린다. 부속서 H의 MMR·산술 일반 영역을 각각 64×56 쪽에 배치해 Poppler 26.11.0의 셀 내부 샘플 3,584개와 대조했다. [ITU-T T.88 §7.4.6.4·§8.2·§E.2.9](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.88-200002-S%21%21PDF-E&lang=e&type=items#page=83)
 
 사용자 허프만 표는 부호 있는 32비트 경계, 비트 단위의 접두어·범위 길이, 선택 OOB를 해석한다. 같은 길이의 접두어는 필드 순서를 유지하며, 길이 0인 행은 트리에 넣지 않는다. 범위 바깥의 값은 32비트 접미를 더하거나 빼므로 Java `long`을 사용한다. §B.4의 표 B.1 전송 예와 255비트 접두어, 범위를 넘는 부호, 정렬 뒤의 독립 본문을 확인했다. [ITU-T T.88 부속서 B.2–4](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.88-200002-S%21%21PDF-E&lang=e&type=items#page=100)
+
+표준 허프만 B.1~15는 규격 행 순서로 한 번 컴파일한다. 독립 이진 접두어로 184개 행을 대조하고 범위 끝과 OOB를 포함한 319개 결과를 확인했다. B.9의 779 및 1291 범위와 B.10의 102 범위는 같은 판본의 프랑스어판과 §B.3에서 산출한 접두어를 적용했다. 프랑스어판은 2026-12-13 Java 25 웹 조회 도구로 가져왔다. [ITU-T T.88 영어판 부속서 B.5](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.88-200002-S%21%21PDF-E&lang=e&type=items#page=103) · [ITU-T T.88 프랑스어판 표 B.9–10](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.88-200002-S%21%21PDF-F&lang=e&type=items#page=113)
