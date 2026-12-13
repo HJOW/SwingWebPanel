@@ -134,6 +134,16 @@ final class RtcIceCandidateApi {
         }
     }
 
+    /** Converts a nullable RTCIceCandidate interface value. / nullable RTCIceCandidate 인터페이스 값을 변환한다.
+     * @param value candidate or null / 후보 또는 null
+     * @return candidate with its original identity or null / 원래 정체성을 보존한 후보 또는 null */
+    static JsValue eventCandidate(JsValue value) {
+        if (value.isUndefined() || value == Js.NULL) {
+            return Js.NULL;
+        }
+        return Natives.self(value, CandidateObject.class);
+    }
+
     /** Makes a fresh dictionary without the parsed attributes. / 파생 속성을 제외한 새 사전을 만든다.
      * @param self branded candidate / 브랜드가 있는 후보
      * @param args unused arguments / 사용하지 않는 인수

@@ -390,6 +390,7 @@ public final class WebApis {
             w.rtcDescriptions = new RtcSessionDescriptionApi(w.realm);
             w.rtcDescriptions.install(g);
             new RtcIceCandidateApi(w.realm).install(g);
+            new RtcIceCandidateEventApi(w).install();
             new RtcErrorApi().install(w.realm, g);
             w.mediaStreams = new MediaStreamApi(w);
             w.mediaStreams.install();

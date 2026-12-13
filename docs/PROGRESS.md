@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c3c2a 공개 ICE 후보 이벤트 타입 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c3c2a 완료, P55-03-b4-c3c2b 미완료.
+완료한 내용: RTCPeerConnectionIceEvent 생성자, 브랜드 있는 후보와 선택 URL 및 Event 플래그를 연결했다. DOM 요소에 디스패치한 사용자 이벤트에서 같은 후보 객체와 취소 여부를 확인했다.
+변경 파일: RtcIceCandidateEventApi, RtcIceCandidateApi, WebApis, RtcIceCandidateApiTest, AGENTS.md, docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45에서 TestRunner IceCandidate 6건 통과, 실패·건너뜀 0건. 최초 시험의 일반 EventTarget 생성이 이 저장소의 구현에서 지원되지 않아 실제 DOM 요소를 대상으로 재실행했다.
+미해결 사항: 피어의 세대별 네트워크 후보와 완료 이벤트를 예약하는 경로, 원격 Trickle과 독립 브라우저 검증이 남았다.
+다음 작업 번호: P55-03-b4-c3c2b.
+
 === P55-03-b4-c3c1 공개 ICE 후보 객체 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c3c1 완료, P55-03-b4-c3c2 미완료.
 완료한 내용: Window에 RTCIceCandidate 생성자와 읽기 전용 속성 및 toJSON을 제공한다. 원문을 보존하며 해석할 수 없는 후보는 파생 속성을 null로 반환한다.
@@ -7675,6 +7683,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P55-03-b4-c3c2a 공개 ICE 후보 이벤트 타입
+
+후보 이벤트의 공개 생성, nullable 필드 및 DOM 디스패치를 Java 6에서 검증했다. 후보·이벤트 시험 6건이 통과했다.
 
 ### 2026-12-13 · P55-03-b4-c3c1 공개 ICE 후보 객체
 

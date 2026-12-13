@@ -4,6 +4,27 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies branded ICE candidate values in a Window. / Window의 브랜드가 있는 ICE 후보 값을 검증한다. */
 public final class RtcIceCandidateApiTest {
+    /** Verifies event flags, branding and preservation of the supplied candidate. / 이벤트 플래그, 브랜드, 제공한 후보의 보존을 검증한다. */
+    public void testCandidateEventConstructorAndDispatch() {
+        WebFixture fixture = new WebFixture();
+        try {
+            Check.equal("true,true,false,true,true,true,true,turn:local.invalid", fixture.js(
+                    "var c=new RTCIceCandidate({sdpMid:'data'}),t=document.createElement('div'),seen;"
+                    + "var ev=new RTCPeerConnectionIceEvent('icecandidate',{candidate:c,url:'turn:local.invalid',"
+                    + "bubbles:true,composed:true,cancelable:true});"
+                    + "t.addEventListener('icecandidate',e=>{seen=e;e.preventDefault()});"
+                    + "var accepted=t.dispatchEvent(ev);"
+                    + "[seen instanceof Event,seen instanceof RTCPeerConnectionIceEvent,seen.isTrusted,seen.bubbles,seen.composed,"
+                    + "!accepted,seen.candidate===c,seen.url].join(',')"), "custom candidate event");
+            Check.equal("true,true,true,true", fixture.js("var empty=new RTCPeerConnectionIceEvent('icecandidate');"
+                    + "function invalid(f){try{f();return false}catch(e){return e instanceof TypeError}};"
+                    + "[empty.candidate===null,empty.url===null,invalid(()=>new RTCPeerConnectionIceEvent('x',{candidate:{}})),"
+                    + "invalid(()=>new RTCPeerConnectionIceEvent())].join(',')"), "nullable fields and invalid construction");
+        } finally {
+            fixture.scripts.dispose();
+        }
+    }
+
     /** Checks parsed fields and independent dictionary snapshots. / 해석한 필드 및 독립 사전 스냅샷을 확인한다. */
     public void testCandidateFieldsAndJson() {
         WebFixture fixture = new WebFixture();
