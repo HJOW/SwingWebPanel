@@ -1,8 +1,10 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Chromium WebRTC data channel</title>
+<script src="rtc-data-trickle.js"></script>
 <script>
 const peer = new RTCPeerConnection({iceServers: []});
+const trickle = location.search.includes('trickle') ? rtcTrickle(peer) : null;
 const channel = peer.createDataChannel('loopback', {protocol: 'test'});
 let textSeen = false;
 let bytesSeen = false;
@@ -45,15 +47,23 @@ async function connect() {
             };
         });
     }
-    await send('offer', peer.localDescription.sdp);
+    if (trickle) await trickle.publishDescription('offer');
+    else await send('offer', peer.localDescription.sdp);
     let answer = '';
     // Swing에서 응답 SDP를 게시할 때까지 루프백 중계 경로를 확인한다.
     for (let attempt = 0; !answer && attempt < 80; attempt++) {
         answer = await (await fetch('/rtc-bus/answer', {cache: 'no-store'})).text();
         if (!answer) await new Promise(resolve => setTimeout(resolve, 250));
     }
-    if (answer) await peer.setRemoteDescription({type: 'answer', sdp: answer});
-    else await send('native', 'answer timeout');
+    if (!answer) {
+        await send('native', 'answer timeout');
+        return;
+    }
+    await peer.setRemoteDescription({type: 'answer', sdp: answer});
+    if (trickle) {
+        await Promise.all([trickle.publishCandidates('offer-candidates'), trickle.readCandidates('answer-candidates')]);
+        await send('native', 'trickle candidates and completion received');
+    }
 }
 connect().catch(error => send('native', String(error)));
 </script>

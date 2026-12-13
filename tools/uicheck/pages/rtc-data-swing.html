@@ -1,8 +1,11 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Swing WebRTC data channel</title>
+<script src="rtc-data-trickle.js"></script>
 <script>
 var peer = new RTCPeerConnection();
+var trickle = location.search.includes('trickle') ? rtcTrickle(peer) : null;
+var candidatesSeen = !trickle;
 var remaining = 200;
 var textSeen = false;
 var bytesSeen = false;
@@ -34,6 +37,7 @@ peer.ondatachannel = function(event) {
     channel.onclose = function() {
         if (textSeen && bytesSeen && peer.connectionState === 'connected') {
             sessionStorage.setItem('rtc.data', 'exchanged-and-closed');
+            if (trickle && candidatesSeen) sessionStorage.setItem('rtc.data.trickle', 'exchanged-and-closed');
             send('swing', 'text and binary verified; channel closed');
             // 최초 전송 동의가 만료되는 30초 이후에도 선택 경로가 갱신되는지 확인한다.
             setTimeout(function() {
@@ -60,7 +64,18 @@ function waitForOffer() {
         peer.setRemoteDescription({type: 'offer', sdp: request.responseText})
             .then(function() { return peer.createAnswer(); })
             .then(function(answer) { return peer.setLocalDescription(answer); })
-            .then(function() { send('answer', peer.localDescription.sdp); })
+            .then(function() {
+                if (!trickle) {
+                    send('answer', peer.localDescription.sdp);
+                    return;
+                }
+                return trickle.publishDescription('answer').then(function() {
+                    return Promise.all([trickle.publishCandidates('answer-candidates'), trickle.readCandidates('offer-candidates')]);
+                }).then(function() {
+                    candidatesSeen = true;
+                    send('swing', 'trickle candidates and completion received');
+                });
+            })
             .catch(function(error) { send('swing', String(error)); });
     };
     request.send();

@@ -36,7 +36,7 @@ final class EchoServer implements Runnable {
 
     /** The directory of the pages / 페이지 디렉터리. */
     private final File root;
-    /** Offer and answer bytes for one isolated video interoperability check. / 격리 영상 상호 운용 시험 한 회의 제안과 응답 바이트. */
+    /** SDP, candidate and status messages for one isolated WebRTC check. / 격리 WebRTC 확인 한 회의 SDP, 후보 및 상태 메시지. */
     private final Map<String, byte[]> rtc = new HashMap<String, byte[]>();
 
     /** The listening socket / 듣는 소켓. */
@@ -194,7 +194,8 @@ final class EchoServer implements Runnable {
      * @throws IOException if the response cannot be sent / 응답을 보낼 수 없을 때 */
     private synchronized void rtcMessage(OutputStream out, String path, String method, byte[] body) throws IOException {
         if (!path.equals("/rtc-bus/offer") && !path.equals("/rtc-bus/answer") && !path.equals("/rtc-bus/native")
-                && !path.equals("/rtc-bus/swing")) {
+                && !path.equals("/rtc-bus/swing") && !path.equals("/rtc-bus/offer-candidates")
+                && !path.equals("/rtc-bus/answer-candidates")) {
             send(out, "404 Not Found", "text/plain", null, new byte[0]);
             return;
         }

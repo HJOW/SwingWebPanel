@@ -71,6 +71,8 @@ tools/uicheck/run.sh --out build/rtc --size 300x220 --serve +  --url '{base}rtc-
 한글과 바이너리를 왕복한 뒤 Chromium에서 채널을 닫습니다. 양쪽 로그에 채널 닫힘이 나타나고 `[expect-storage] ok`가 나오면 성공입니다.
 동의 갱신도 검사하려면 `--wait 61000`으로 늘리고 종료 전에 `--expect-storage rtc.data.consent connected`를 추가합니다. Chromium 피어는 검사가 끝날 때까지 열어 둡니다.
 
+Trickle ICE 시험에서는 Swing과 Chromium 양쪽 URL에 `?trickle`을 붙이고 `--expect-storage rtc.data.trickle exchanged-and-closed`를 사용합니다. 후보를 비운 SDP를 먼저 교환하고, 별도 루프백 메시지로 후보와 완료를 전달한 뒤 데이터가 왕복해야 통과합니다.
+
 ## 데스크톱 앱과 PDF 인쇄 확인 (P31-11)
 
 - 데스크톱 브라우저 앱의 실제 창을 확인하려면 예제 이름 자리에 완전한 클래스 이름을 줍니다.

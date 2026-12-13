@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c3c3c1 Chromium Trickle 데이터 채널 (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c3c3c1 완료, P55-03-b4-c3c3c2 미완료.
+완료한 내용: uicheck 루프백 페이지에 후보 없는 SDP와 독립된 후보·완료 전송을 추가했다. Java 6 Swing과 Chromium 159.0.0.0에서 데이터가 왕복한 뒤 채널을 닫았다.
+변경 파일: tools/uicheck의 EchoServer, 데이터 채널 시험 페이지·공용 스크립트, AGENTS.md·README.md, 계획·진행 문서.
+검증 결과: JDK 6u45로 EchoServer를 컴파일하고 JRE 6u45 Swing과 내장 Chromium을 같은 로컬 서버에 연결했다. 양쪽 후보·완료 수신, connected, 한글·3바이트 왕복 및 채널 닫힘을 확인했고 `--expect-storage rtc.data.trickle exchanged-and-closed`가 통과했다. 로그는 build/p55-trickle-chrome-cua.log. sourcecheck 7개 위반 0건.
+미해결 사항: 별도 Chrome 앱 자동 시작은 이 환경의 UI 접근으로 사용할 수 없어 내장 Chromium을 사용했다. 독립 브라우저의 재시작과 별도 로컬 TURN 서버의 릴레이 검증이 남았다.
+다음 작업 번호: P55-03-b4-c3c3c2.
+
 === P55-03-b4-c3c3b2 공개 addIceCandidate (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c3c3b2 및 P55-03-b4-c3c3b 완료, P55-03-b4-c3c3c 미완료.
 완료한 내용: JS addIceCandidate와 canTrickleIceCandidates를 연결했다. 후보·빈 완료·null을 시그널링 작업 순서대로 읽고 현재 실행 중인 세대에 적용한다.
@@ -7715,6 +7723,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P55-03-b4-c3c3c1 Chromium Trickle 데이터 채널
+
+후보 없는 SDP 이후 후보와 완료를 Chromium과 교환했다. 한글·바이너리 왕복과 닫힘을 Java 6 Swing에서 확인했다.
 
 ### 2026-12-13 · P55-03-b4-c3c3b2 공개 addIceCandidate
 
