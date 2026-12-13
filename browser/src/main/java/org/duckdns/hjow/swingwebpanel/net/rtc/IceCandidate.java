@@ -41,6 +41,8 @@ public final class IceCandidate {
     private final String relatedAddress;
     /** Optional related port, with minus one for absent values. / 선택적인 관련 포트. 없으면 -1. */
     private final int relatedPort;
+    /** Optional TCP connection role token. / 선택 TCP 연결 역할 토큰. */
+    private final String tcpType;
 
     /** Validates the core candidate fields and recognized extension pairs. / 후보의 필수 필드와 인식한 확장 쌍을 검증한다.
      * @param parts parsed SDP tokens / 해석한 SDP 토큰 */
@@ -62,6 +64,7 @@ public final class IceCandidate {
         type = token(parts[7]).toLowerCase(Locale.US);
         String related = null;
         int relatedNumber = -1;
+        String tcpRole = null;
         StringBuilder serialized = new StringBuilder(PREFIX);
         for (int i = 0; i < parts.length; i++) { // 생성된 후보는 각 토큰에 한 칸만 사용하고 알 수 없는 확장도 전달한다.
             if (i > 0) {
@@ -86,11 +89,17 @@ public final class IceCandidate {
                     throw new IllegalArgumentException("Duplicate related ICE candidate port");
                 }
                 relatedNumber = number(value, 0, 65535, 5);
+            } else if ("tcptype".equals(key)) {
+                if (tcpRole != null) {
+                    throw new IllegalArgumentException("Duplicate ICE TCP candidate type");
+                }
+                tcpRole = value;
             }
         }
         text = serialized.toString();
         relatedAddress = related;
         relatedPort = relatedNumber;
+        tcpType = tcpRole;
     }
 
     /** Reads a complete candidate attribute or the value after its prefix. / 완전한 후보 속성이나 접두부 뒤의 값을 읽는다.
@@ -243,6 +252,12 @@ public final class IceCandidate {
      * @return related port or minus one / 관련 포트 또는 -1 */
     public int getRelatedPort() {
         return relatedPort;
+    }
+
+    /** Returns the optional TCP connection role. / 선택 TCP 연결 역할을 반환한다.
+     * @return role token or null / 역할 토큰 또는 null */
+    public String getTcpType() {
+        return tcpType;
     }
 
     /** Parses a decimal field with bounds before converting to int. / int로 바꾸기 전에 범위가 있는 십진 필드를 읽는다.

@@ -389,6 +389,7 @@ public final class WebApis {
         if (w.hasDocuments()) { // WebRTC와 영상 스트림의 이 인터페이스는 Window에만 노출한다.
             w.rtcDescriptions = new RtcSessionDescriptionApi(w.realm);
             w.rtcDescriptions.install(g);
+            new RtcIceCandidateApi(w.realm).install(g);
             new RtcErrorApi().install(w.realm, g);
             w.mediaStreams = new MediaStreamApi(w);
             w.mediaStreams.install();
