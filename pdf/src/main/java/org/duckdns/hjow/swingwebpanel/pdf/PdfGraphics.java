@@ -1,6 +1,5 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
-import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -374,7 +373,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             if (state.clip != null) {
                 drawing.clip(state.clip);
             }
-            shading.paint(drawing, content, state.transform, opacity * state.fillAlpha, false, 1, offset);
+            shading.paint(drawing, content, state.transform, opacity * state.fillAlpha, false, 1, state.blend, offset);
         } finally {
             drawing.dispose();
         }
@@ -600,7 +599,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             long offset) throws IOException {
         try {
             BufferedImage raster = layout.raster(data, null, null, matte, offset);
-            Graphics2D target = drawing(Color.BLACK, state.fillAlpha);
+            Graphics2D target = drawing(Color.BLACK, state.fillAlpha, offset);
             try {
                 PdfMaskedImage.paint(target, state.transform, raster, layout.interpolate, alpha, maskInterpolate, content, offset);
             } finally {
@@ -647,7 +646,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             return;
         }
         BufferedImage raster = layout.raster(bytes, state.fill, colorKey, offset);
-        Graphics2D target = drawing(Color.BLACK, state.fillAlpha);
+        Graphics2D target = drawing(Color.BLACK, state.fillAlpha, offset);
         try {
             target.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                     layout.interpolate ? RenderingHints.VALUE_INTERPOLATION_BILINEAR : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
@@ -865,7 +864,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                     if (state.fillPattern != null) {
                         paintPattern(state.fillPattern, path, state.fillAlpha, offset);
                     } else if (state.fill != null) {
-                        Graphics2D drawing = drawing(state.fill, state.fillAlpha);
+                        Graphics2D drawing = drawing(state.fill, state.fillAlpha, offset);
                         try {
                             drawing.fill(path);
                         } finally {
@@ -1038,7 +1037,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws PdfException if a dash would produce too many sections / 점선 조각의 수가 한도를 넘을 때
      */
     private void stroke(long offset) throws PdfException {
-        Graphics2D drawing = drawing(state.stroke, state.strokeAlpha);
+        Graphics2D drawing = drawing(state.stroke, state.strokeAlpha, offset);
         try {
             drawing.setStroke(state.line());
             try {
@@ -1120,15 +1119,16 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     /** Creates a paint context with the current clip, colour and opacity. / 현재 자르기·색·불투명도 설정으로 그리기 문맥을 만든다.
      * @param color colour for the operation / 연산에 사용할 색
      * @param alpha paint opacity / 그리기 불투명도
+     * @param offset PDF source position / PDF 원본 위치
      * @return context that the caller disposes / 호출자가 폐기할 문맥
      */
-    private Graphics2D drawing(Color color, float alpha) {
+    private Graphics2D drawing(Color color, float alpha, long offset) {
         Graphics2D drawing = (Graphics2D) canvas.create();
         if (state.clip != null) {
             drawing.clip(state.clip);
         }
         drawing.setColor(color);
-        drawing.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity * alpha));
+        drawing.setComposite(PdfBlendComposite.create(state.blend, opacity * alpha, content, offset));
         return drawing;
     }
 
@@ -1151,6 +1151,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         PdfObject dash = file.resolve(entries.get("D"));
         PdfObject fillAlpha = file.resolve(entries.get("ca"));
         PdfObject strokeAlpha = file.resolve(entries.get("CA"));
+        PdfObject blend = file.resolve(entries.get("BM"));
         if (!PdfCatalog.missing(width)) {
             state.width = lineValue(number(width, offset), 0, offset);
         }
@@ -1174,6 +1175,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
         if (!PdfCatalog.missing(strokeAlpha)) {
             state.strokeAlpha = PdfDeviceColor.unit(number(strokeAlpha, offset));
+        }
+        if (!PdfCatalog.missing(blend)) {
+            state.blend = PdfBlendMode.read(file, blend, offset);
         }
     }
 

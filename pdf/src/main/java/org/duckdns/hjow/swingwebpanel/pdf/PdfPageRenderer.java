@@ -113,6 +113,9 @@ final class PdfPageRenderer {
             canvas.setColor(Color.BLACK);
             painter.paint(canvas, new PdfContent(file), page);
             return image;
+        } catch (PdfBlendComposite.Abort abort) {
+            image.flush();
+            throw abort.failure;
         } finally {
             canvas.dispose();
         }

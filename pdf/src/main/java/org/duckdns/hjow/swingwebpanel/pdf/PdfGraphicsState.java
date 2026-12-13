@@ -28,6 +28,8 @@ final class PdfGraphicsState {
     float fillAlpha = 1;
     /** Stroking opacity. / 획 불투명도. */
     float strokeAlpha = 1;
+    /** Blend function applied to source and backdrop colours. / 원본과 배경 색에 적용하는 혼합 함수. */
+    PdfBlendMode blend = PdfBlendMode.NORMAL;
     /** Width of lines in current user-space units. / 현재 사용자 공간 단위의 선 굵기. */
     float width = 1;
     /** Line cap index from the PDF graphics state. / PDF 그래픽 상태의 선 끝 모양 번호. */
@@ -60,6 +62,7 @@ final class PdfGraphicsState {
         strokePattern = saved.strokePattern;
         fillAlpha = saved.fillAlpha;
         strokeAlpha = saved.strokeAlpha;
+        blend = saved.blend;
         width = saved.width;
         cap = saved.cap;
         join = saved.join;

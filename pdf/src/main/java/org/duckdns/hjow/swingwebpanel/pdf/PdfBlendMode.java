@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
+import java.io.IOException;
+
 /** Implements PDF colour blending and source-over opacity in normalized process components. / 정규화한 프로세스 색 성분에서 PDF 색 혼합과 소스 우선 불투명도를 구현한다. */
 enum PdfBlendMode {
     /** Source colour. / 원본 색. */
@@ -62,6 +64,38 @@ enum PdfBlendMode {
             }
         }
         return null;
+    }
+
+    /** Resolves a blend-mode name or selects the first recognized name in a fallback array. / 혼합 모드 이름이나 대체 배열의 첫 알려진 이름을 해석한다.
+     * @param file document used to resolve indirect names / 간접 이름을 해석할 문서
+     * @param value resolved BM value / 해석한 BM 값
+     * @param offset source operator position / 원본 연산자 위치
+     * @return selected blend mode or Normal when all names are unknown / 선택한 혼합 모드, 모든 이름이 미확인이면 Normal
+     * @throws IOException on invalid values or reference errors / 값 오류 또는 참조 오류 시
+     */
+    static PdfBlendMode read(PdfFile file, PdfObject value, long offset) throws IOException {
+        if (value.type == PdfObject.Type.NAME) {
+            PdfBlendMode mode = named(value.name());
+            return mode == null ? NORMAL : mode;
+        }
+        if (value.type != PdfObject.Type.ARRAY) {
+            throw PdfLexer.error("PDF BM must be a name or array of names", offset);
+        }
+        if (value.items().size() > 1024) {
+            throw PdfLexer.limit("PDF BM has too many fallback names", offset);
+        }
+        PdfBlendMode selected = null;
+        // 배열을 따라 첫 인식 모드를 유지하고 남은 항목의 이름 형식도 검증한다.
+        for (PdfObject candidate : value.items()) {
+            PdfObject name = file.resolve(candidate);
+            if (name == null || name.type != PdfObject.Type.NAME) {
+                throw PdfLexer.error("PDF BM fallback entries must be names", offset);
+            }
+            if (selected == null) {
+                selected = named(name.name());
+            }
+        }
+        return selected == null ? NORMAL : selected;
     }
 
     /** Computes straight colour components and returns result alpha for source-over composition. / 소스 우선 합성의 비사전 곱 색 성분을 계산하고 결과 알파를 반환한다.

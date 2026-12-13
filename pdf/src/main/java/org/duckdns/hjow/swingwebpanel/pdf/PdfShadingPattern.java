@@ -70,6 +70,6 @@ final class PdfShadingPattern implements PdfPatternSource {
             long offset) throws IOException {
         AffineTransform toPage = new AffineTransform(selection.initial.transform);
         toPage.concatenate(matrix);
-        shading.paint(target, content, toPage, opacity, true, shadeOpacity, offset);
+        shading.paint(target, content, toPage, opacity, true, shadeOpacity, PdfBlendMode.NORMAL, offset);
     }
 }
