@@ -789,7 +789,7 @@ P33부터 기본 TLS 1.3 연결은 RFC 10024의 `X25519MLKEM768`을 우선 제�
 
 확정한 저장과 인쇄 작업은 작업을 시작한 원본을 보유한다. 뷰어에서 다른 원본을 열거나 폐기한 뒤에도 작업을 마친다. 호스트는 보호 메서드 `createPrinterJob()`을 오버라이드해 인쇄 시스템을 지정할 수 있다.
 
-`SwingWebPanel.isPdfModuleAvailable()`, `setPdfModuleEnabled(boolean)`, `isPdfModuleEnabled()`는 선택 비디오 모듈과 같은 로딩 경계를 사용한다. 라이브러리 컴포넌트의 새 인스턴스에서 PDF 모듈은 꺼져 있다. 공급자가 설치되지 않은 상태에서 true 설정은 `IllegalStateException`으로 거부한다. 데스크톱 앱 배포판에서는 선택 모듈이 있을 때 설정으로 제어한다. 설정 변경은 이후의 탐색에 반영한다.
+`SwingWebPanel.isPdfModuleAvailable()`, `setPdfModuleEnabled(boolean)`, `isPdfModuleEnabled()`는 선택 비디오 모듈과 같은 로딩 경계를 사용한다. 독립적으로 생성한 라이브러리 컴포넌트에서 PDF 모듈은 꺼져 있으며 팝업은 여는 쪽의 설정을 이어받는다. 공급자가 설치되지 않은 상태에서 true 설정은 `IllegalStateException`으로 거부한다. 데스크톱 앱 배포판에서는 선택 모듈이 있을 때 설정으로 제어한다. 설정 변경은 이후의 탐색에 반영한다.
 
 표시 가능한 PDF 응답은 최상위 문서, iframe, 팝업 각각의 생성 문서에 PDF 대체 요소와 도구 모음을 가진다. 생성 문서의 입력칸은 기존 HTML 폼 컨트롤 편집 경로를 사용한다. `getContent()`는 생성 문서 원문을 제공하며 다운로드·저장에는 PDF 바이너리 원본을 보존한다. 이력이 기록하는 주소는 최종 PDF URL이다. PDF 쪽 이동과 배율은 생성 문서 안의 보기 동작이며 별도 이력 항목을 만들지 않는다. 새로고침과 이력 복원은 기존 탐색·캐시 정책에 따른다. `embed` 및 `object`의 PDF용 인라인 대체 경로는 이 단계의 범위에서 제외한다.
 

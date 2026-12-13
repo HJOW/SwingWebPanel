@@ -54,6 +54,7 @@ import javax.swing.event.HyperlinkListener;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 import org.duckdns.hjow.swingwebpanel.core.BrowserSession;
+import org.duckdns.hjow.swingwebpanel.content.PdfProvider;
 import org.duckdns.hjow.swingwebpanel.core.ConsoleDispatcher;
 import org.duckdns.hjow.swingwebpanel.core.WebMessageDispatcher;
 import org.duckdns.hjow.swingwebpanel.core.ClipboardSink;
@@ -282,6 +283,8 @@ public class SwingWebPanel extends JPanel implements Scrollable {
 
     /** Class name of the optional WebM provider. / 선택 WebM 공급자의 클래스 이름. */
     private static final String VIDEO_PROVIDER_CLASS = "org.duckdns.hjow.swingwebpanel.video.WebmVideoProvider";
+    /** Class name of the optional PDF rendering provider. / 선택 PDF 렌더링 공급자의 클래스 이름. */
+    private static final String PDF_PROVIDER_CLASS = "org.duckdns.hjow.swingwebpanel.pdf.SwingPdfProvider";
 
     /** Download manager and popups of this component. / 이 컴포넌트의 다운로드 관리자와 팝업. */
     private final transient SwingDownloadHandler downloads;
@@ -1625,6 +1628,51 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         }
     }
 
+    /** Checks whether the optional PDF provider is available on the classpath. / 선택 PDF 공급자가 클래스패스에 있는지 확인한다.
+     * @return true when the provider can be loaded / 공급자를 불러올 수 있으면 true
+     */
+    public static boolean isPdfModuleAvailable() {
+        return loadPdfProvider() != null;
+    }
+
+    /** Enables or disables the optional PDF module for subsequent document loads. / 이후 문서 로드에 선택 PDF 모듈을 켜거나 끈다.
+     * @param enabled whether to enable inline PDF viewing / 인라인 PDF 보기를 켤지 여부
+     * @throws IllegalStateException when disposed or the requested module is unavailable / 컴포넌트를 폐기했거나 요청 모듈을 사용할 수 없을 때
+     */
+    public void setPdfModuleEnabled(boolean enabled) {
+        synchronized (internalListeners) {
+            checkAlive();
+            if (enabled == (view.getPdfProvider() != null)) {
+                return;
+            }
+            PdfProvider provider = enabled ? loadPdfProvider() : null;
+            if (enabled && provider == null) {
+                throw new IllegalStateException("The optional swingwebpanel-pdf module is unavailable.");
+            }
+            view.setPdfProvider(provider);
+        }
+    }
+
+    /** Reports whether new PDF document loads use the optional module. / 새 PDF 문서 로드가 선택 모듈을 쓰는지 알려 준다.
+     * @return false by default and after disposal / 기본과 폐기 후에는 false
+     */
+    public boolean isPdfModuleEnabled() {
+        return !disposed && view.getPdfProvider() != null;
+    }
+
+    /** Loads the PDF implementation without a browser compile dependency. / 브라우저 컴파일 의존성 없이 PDF 구현을 불러온다.
+     * @return provider instance or null if unavailable / 공급자 인스턴스 또는 쓸 수 없으면 null
+     */
+    private static PdfProvider loadPdfProvider() {
+        try {
+            return Class.forName(PDF_PROVIDER_CLASS).asSubclass(PdfProvider.class).newInstance();
+        } catch (Exception e) {
+            return null;
+        } catch (LinkageError e) {
+            return null;
+        }
+    }
+
     /**
      * Allows or forbids the page to close the window of this component with <code>window.close()</code> (extension method, API contract
      * 5.23; default: forbidden). When it is allowed and the top-level document, not a popup, calls <code>window.close()</code>, the
@@ -1795,6 +1843,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         // 창이 보이기 전에도 페이지가 요청한 크기의 뷰포트를 본다(innerWidth 등).
         child.setSize(w, h);
         child.view.setViewport(w, h);
+        child.view.setPdfProvider(view.getPdfProvider());
         return child;
     }
 

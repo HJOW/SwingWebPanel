@@ -15,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.dom.SecurityPolicyViolationEvent;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
+import org.duckdns.hjow.swingwebpanel.content.PdfProvider;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
@@ -98,6 +99,8 @@ public final class PageView {
 
     /** Optional video provider for new loads. / 새 로드에 쓰는 선택 비디오 공급자. */
     private volatile VideoProvider videoProvider;
+    /** Optional PDF provider used by new loads. / 새 로드에서 사용하는 선택 PDF 공급자. */
+    private volatile PdfProvider pdfProvider;
 
     /** Stores the component's video provider. / 컴포넌트의 비디오 공급자를 저장한다.
      * @param provider enabled provider or null / 활성화한 공급자 또는 null
@@ -111,6 +114,20 @@ public final class PageView {
      */
     public VideoProvider getVideoProvider() {
         return videoProvider;
+    }
+
+    /** Stores the provider used by new PDF document loads. / 새 PDF 문서 로드에서 사용하는 공급자를 저장한다.
+     * @param provider enabled provider or null / 활성 공급자 또는 null
+     */
+    public void setPdfProvider(PdfProvider provider) {
+        pdfProvider = provider;
+    }
+
+    /** Returns the provider currently available for this component's new PDF loads. / 이 컴포넌트의 새 PDF 로드에서 현재 사용할 수 있는 공급자를 반환한다.
+     * @return provider or null when disabled / 공급자 또는 비활성화이면 null
+     */
+    public PdfProvider getPdfProvider() {
+        return pdfProvider;
     }
 
     /** The factory of the outputs of the real-time Web Audio contexts, or null for the system output. / 실시간 Web Audio 컨텍스트의 출력 팩터리. 시스템 출력이면 null. */
