@@ -1,0 +1,187 @@
+# P63 HTML5test 대조
+
+[HTML5test](https://html5test.co/)는 브라우저가 HTML5와 관련 규격의 기능을 얼마나 지원하는지 점수로 보여 주는 사이트다. 2026-12-14 사용자 요구: 브라우저 컴포넌트와 데스크톱 앱으로 이 사이트를 열었을 때, 사용자가 명시적으로 지원하지 않는다고 적은 기능과 Java의 한계로 구현할 수 없는 기능을 제외한 모든 항목이 지원으로 표시되어야 한다. 이 문서는 사이트가 지원하지 않는다고 표시한 항목의 진위를 확인한 결과다. 후속 작업은 `AGENTS.md`의 P63에 있다.
+
+## 1. 검사 방법과 환경
+
+- 사이트: `https://html5test.co/`(niutech/html5test, 엔진 `scripts/9/engine.js` 판 9, 최대 588점). GitHub Pages가 응답한 `index.html`의 `Last-Modified: Thu, 24 Jul 2025 11:46:14 GMT`. 사이트는 `api.whichbrowser.net`의 WhichBrowser로 브라우저를 판정한 뒤 검사한다.
+- 도구: [`tools/html5test`](../../tools/html5test/AGENTS.md). 실제 `SwingWebPanel`(Java 6·7이면 선택 TLS 모듈 사용)이나 데스크톱 앱 `Main`으로 사이트를 열고, 점수가 표시되면 개발자 도구 평가 경로로 결과 표의 `row-<키>` 행을 읽는다. 결과는 사이트가 화면에 표시한 판정 그대로다. `--probe`로 같은 페이지에서 확인 식을 실행해 실패 항목을 실제 동작과 대조했다.
+- 환경: Windows 11 Pro, JDK 6u45로 도구 빌드, JRE 6u45 실행. 클래스패스는 HEAD `cf3ab2b5` 이후 빌드한 `desktopapp/target/swingwebpanel-desktopapp-video.jar`(브라우저·엔진·TLS·비디오·PDF 모듈 포함). 사용자 홈은 `build/html5test/home`으로 바꿔 실제 설정을 건드리지 않았다.
+
+| 실행 | 구성 | 점수 | missing 행 |
+| --- | --- | --- | --- |
+| `component` | 컴포넌트 기본값(UA `swingwebpanel/0.4`, 비디오 모듈 비활성) | 401/588 | 126 |
+| `desktop` | 데스크톱 앱 기본 설정(같은 UA, 비디오 재생 기본 해제) | 401/588 | 126(컴포넌트와 같음) |
+| `component --video` | 컴포넌트 + 선택 비디오 모듈 활성 | 401/588 | 124(WebM VP8·AV1 통과) |
+| `component --ua "Mozilla/5.0 (Windows NT 10.0; Win64; x64) swingwebpanel/0.4"` | 플랫폼 표기를 넣은 UA | 413/588 | 101(드래그 앤 드롭·편집 25행 통과) |
+
+비디오 코덱 행은 점수 그룹의 보너스로 계산되어 모듈을 켜도 총점이 바뀌지 않았다. 행에 `missing` 클래스가 붙은 것은 사이트가 No, Partial, Buggy, Unknown 등으로 표시한 행이며 하위 항목이 있는 묶음 행도 포함한다.
+
+## 2. 빠진 점수(187점)의 분포
+
+사이트의 분야별 점수에서 빠진 점수: 3D·VR 25, 저장소 25, 위치·방향 20, 웹 앱 12, 사용자 상호작용 12, 보안 11, 출력 10, 하드웨어 10, P2P 10, Web Components 8, 센서 5, 입력 5, 결제 5, 오디오 5, 스트리밍 5, 비디오 4, 자원 로딩 3, SVG 3, 통신·스트림·스크립팅 각 2, WebAssembly·2D 그래픽·오프스크린 각 1.
+
+배점이 큰 실패 행: `storage.indexedDB.basic` 21, `location.geolocation` 15, `3d.webgl` 15, `offline.serviceWorkers` 10, `output.requestFullScreen`·`output.notifications`·`streaming.mediasource`·`security.crypto`·`media.getDisplayMedia`·`payments.payments`·`sensors.api`·`hardware.bluetooth`·`hardware.usb`·`3d.webgl2`·`3d.webxr`·`interaction.editing.elements.contentEditable` 각 5. `rtc.objectrtc`는 WebRTC 지원 시 배점에서 빠지고 `storage.sqlDatabase`는 IndexedDB 지원 시 배점에서 빠진다.
+
+## 3. 주요 확인 결과
+
+1. **드래그 앤 드롭·편집 25행은 사이트의 오판이다.** `draggable`, `ondrag*`, `contentEditable`, `isContentEditable`, `designMode`, `execCommand`, `queryCommand*`, `:read-write`·`:read-only`가 모두 있다. 사이트는 WhichBrowser가 브라우저 종류를 `desktop`으로 판정하지 못하면 이 두 분야를 `UNCONFIRMED`로 처리한다. 기본 UA `swingwebpanel/0.4`에는 운영체제 정보가 없어 판정에 실패한다(콘솔 `BLOCKED: interaction.dragdrop is on the blacklist`). 같은 컴포넌트에 플랫폼 표기 UA를 지정하면 WhichBrowser가 `Windows 10`, 종류 `desktop`으로 판정하고 25행이 모두 통과했다. 기본 UA 형식은 상단 요구사항과 P01-02 계약이 정했으므로 바꿀지는 사용자 결정 사항이다(P63-04-a).
+2. **`img.width`·`img.height`가 실제 결함이다.** `DomInterfaces`가 두 IDL 속성을 콘텐츠 속성의 단순 반영(`r:width::uint`)으로 정의해, 속성이 없으면 0을 반환한다. HTML5 2014 §4.7.1은 렌더링 중이면 렌더링 크기, 아니면 밀도 보정한 고유 크기를 반환하라고 한다. 확인 식에서 문서 밖·문서 안 이미지 모두 `naturalWidth` 42에 `width` 0이었다(P63-03-a).
+3. **`data:` 이미지 감지.** `svg.image`, `canvas.webpLoad`, `canvas.avif`, `canvas.jxl`, `canvas.heic`는 `data:` URL 이미지를 불러와 감지한다. `data:`는 상단 요구사항의 스킴 제한으로 지원하지 않는다(EXC-05). 같은 바이트를 `blob:`으로 불러오면 SVG·WebP·AVIF는 성공하고 JPEG XL·HEIC는 디코더가 없어 실패했다. 따라서 디코더를 구현해도 `data:` 정책이 바뀌지 않으면 이 다섯 행은 계속 No로 표시된다(P63-04-b).
+4. **canPlayType 확신도.** 사이트는 `"probably"`만 통과로 본다. `audio/flac`은 FLAC 디코더가 있는데도 `"maybe"`, `audio/mp4; codecs="flac"`은 빈 문자열이다. `audio/aac`·`audio/x-aac`는 `"maybe"`이며 HE-AAC의 SBR/PS 미구현(AUD-05)을 고려하면 현재 값은 정직하다. 비디오 모듈을 켜면 `video/webm; codecs="vp8"`과 AV1은 `"probably"`이나 `codecs="vp9"`은 `"maybe"`다(P63-03-b·c, P63-09-a).
+5. **OffscreenCanvas 2D.** `new OffscreenCanvas(16,16).getContext('2d')`는 규격대로 `OffscreenCanvasRenderingContext2D`를 반환한다. 사이트는 `instanceof CanvasRenderingContext2D`를 검사하는데 HTML Living Standard에서 두 인터페이스는 상속 관계가 없다. 사이트 검사의 문제로 분류하며 맞출지는 사용자 결정 사항이다(P63-04-e).
+6. **`bitmaprenderer`.** `ImageBitmapRenderingContext`는 2D 비트맵 표시 컨텍스트인데 EXC-02가 3D 예외와 함께 null로 처리한다. 사용자의 3D 미지원 요구에 해당하지 않으므로 구현 대상으로 바꾼다(P63-05-e).
+7. **WebRTC 전송 인터페이스.** 사이트는 `rtc.objectrtc`를 `window.RTCIceTransport`로 검사한다. WebRTC 1.0 권고안의 `RTCIceTransport`, `RTCDtlsTransport`, `RTCSctpTransport`, `RTCCertificate`, `pc.sctp`, `addTransceiver`가 없다(P63-07-k).
+8. **데스크톱 비디오 기본값.** 데스크톱 앱은 `media.videoPlayback` 기본값이 `false`라 배포 JAR에 비디오 모듈이 있어도 WebM 코덱 행이 No다. 2026-12-14 사용자 결정으로 모듈을 사용할 수 있으면 기본값을 켜짐으로 바꾼다(P63-02).
+9. **이미지 형식 대상 확대.** 2026-12-14 사용자 결정으로 JPEG XL, HEIC, JPEG XR을 구현 대상에 넣는다. P00-07은 이 형식들을 판정 대상 밖으로 두었으므로 기능 표 8절의 원칙도 함께 갱신한다(P63-05).
+
+## 4. 판정 기준
+
+- **사용자 명시 미지원**: 상단 요구사항이 지원하지 않는다고 적은 기능. 3D 가속·WebGL·WebGPU, AV1·VP9·VP8 외 비디오 코덱, 허용 목록 밖 URL 스킴(`data:` 포함). 계속 No로 남는다.
+- **Java 한계 후보**: JRE 6 공개 API에 해당 장치·서비스 접근 수단이 없고 네이티브 코드가 금지되어 실제 기능을 만들 수 없는 것. API 표면만 규격의 "장치 없음" 동작으로 노출할지는 사용자 결정 사항이다(P63-04-c).
+- **오판·비규격 검사·설정 기본값**: 기능은 있으나 사이트의 판정이나 기본 설정 때문에 No로 표시된 것.
+- **실제 결함·실제 차이·미구현**: 구현이나 수정이 필요한 것.
+- **결정 필요**: 기존 프로젝트 예외(EXC-07·08·09·16)나 폐기·비표준 규격과 겹쳐 사용자가 범위를 정해야 하는 것.
+
+## 5. 실패 행 전체 판정(컴포넌트 기본 구성, 126행)
+
+| 키 | 사이트 표시 | 판정 | 근거 | 작업 |
+| --- | --- | --- | --- | --- |
+| `components.custom` | No | 미구현 | customElements·attachShadow 없음 | P63-06 |
+| `components.shadowdom` | No | 미구현 | customElements·attachShadow 없음 | P63-06 |
+| `location.geolocation` | No | 미구현(결정 필요) | navigator.geolocation 없음. 장치 위치는 JRE 6에서 얻을 수 없음 | P63-04-c, P63-13 |
+| `location.orientation` | No | 미구현(결정 필요) | DeviceOrientationEvent·DeviceMotionEvent 없음. 센서는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `location.motion` | No | 미구현(결정 필요) | DeviceOrientationEvent·DeviceMotionEvent 없음. 센서는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `sensors.api` | No | 미구현(결정 필요) | Generic Sensor 인터페이스 없음. 센서는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `sensors.low.accelerometer` | No | 미구현(결정 필요) | Generic Sensor 인터페이스 없음. 센서는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `sensors.low.gyroscope` | No | 미구현(결정 필요) | Generic Sensor 인터페이스 없음. 센서는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `sensors.low.magnetometer` | No | 미구현(결정 필요) | Generic Sensor 인터페이스 없음. 센서는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `sensors.high.linearacceleration` | No | 미구현(결정 필요) | Generic Sensor 인터페이스 없음. 센서는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `sensors.high.absoluteorientation` | No | 미구현(결정 필요) | Generic Sensor 인터페이스 없음. 센서는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `sensors.high.relativeorientation` | No | 미구현(결정 필요) | Generic Sensor 인터페이스 없음. 센서는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `sensors.high.ambientlight` | No | 미구현(결정 필요) | Generic Sensor 인터페이스 없음. 센서는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `hardware.bluetooth` | No | Java 한계 후보 | Bluetooth·USB·NFC 장치 API가 JRE 6에 없고 네이티브 코드 금지 | P63-04-c |
+| `hardware.usb` | No | Java 한계 후보 | Bluetooth·USB·NFC 장치 API가 JRE 6에 없고 네이티브 코드 금지 | P63-04-c |
+| `hardware.nfc` | No | Java 한계 후보 | Bluetooth·USB·NFC 장치 API가 JRE 6에 없고 네이티브 코드 금지 | P63-04-c |
+| `output.requestFullScreen` | No | 미구현 | requestFullscreen 없음 | P63-07-a |
+| `output.notifications` | No | 미구현 | Notification 없음 | P63-07-c |
+| `input.getGamepads` | No | 미구현(결정 필요) | getGamepads 없음. 게임패드는 JRE 6에서 접근 불가 | P63-04-c, P63-13 |
+| `input.pointerLock` | No | 미구현 | pointerLockElement 없음 | P63-07-b |
+| `communication.beacon` | No | 미구현 | sendBeacon 없음 | P63-07-d |
+| `streams.writeable` | No | 미구현 | WritableStream 없음 | P63-07-e |
+| `rtc.objectrtc` | No | 미구현 | RTCIceTransport·RTCDtlsTransport·RTCSctpTransport, pc.sctp 없음(WebRTC 1.0의 전송 인터페이스) | P63-07-k |
+| `media.getDisplayMedia` | No | 미구현 | getDisplayMedia 없음 | P63-07-i |
+| `media.enumerateDevices` | No | 미구현 | enumerateDevices 없음 | P63-07-j |
+| `rtc.recorder` | No | 미구현 | MediaRecorder 없음 | P63-08-e |
+| `interaction.dragdrop.attributes` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-04-a |
+| `interaction.dragdrop.attributes.draggable` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-04-a |
+| `interaction.dragdrop.events` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-04-a |
+| `interaction.dragdrop.events.ondrag` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-04-a |
+| `interaction.dragdrop.events.ondragstart` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-04-a |
+| `interaction.dragdrop.events.ondragenter` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-04-a |
+| `interaction.dragdrop.events.ondragover` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-04-a |
+| `interaction.dragdrop.events.ondragleave` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-04-a |
+| `interaction.dragdrop.events.ondragend` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-04-a |
+| `interaction.dragdrop.events.ondrop` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-04-a |
+| `interaction.editing.elements` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.elements.contentEditable` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.elements.isContentEditable` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.documents` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.documents.designMode` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.selectors` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.selectors.read-write` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.selectors.read-only` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.apis` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.apis.execCommand` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.apis.queryCommandEnabled` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.apis.queryCommandIndeterm` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.apis.queryCommandState` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.apis.queryCommandSupported` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `interaction.editing.apis.queryCommandValue` | No | 오판(구현됨) | contentEditable·designMode·execCommand·:read-write 존재 확인. 위와 같은 블랙리스트 | P63-04-a |
+| `native.webassembly` | No | 미구현 | WebAssembly 없음 | P63-12 |
+| `resource.dns-prefetch` | No | 미구현 | relList.supports("dns-prefetch") false | P63-07-f |
+| `resource.preconnect` | No | 미구현 | relList.supports("preconnect") false | P63-07-f |
+| `resource.performance-observer` | No | 미구현 | PerformanceObserver 없음 | P63-07-g |
+| `security.crypto` | No | 미구현 | crypto.subtle 없음 | P63-07-h |
+| `security.authentication` | No | 미구현(결정 필요) | 사이트는 navigator.credentials만 검사. 실제 WebAuthn 인증 장치는 JRE 6에서 접근 불가 | P63-07-l, P63-04-c |
+| `security.credential` | No | 미구현 | navigator.credentials 없음 | P63-07-l |
+| `payments.payments` | No | Java 한계 후보 | PaymentRequest 없음. 결제 처리기·외부 서비스 필요 | P63-04-c |
+| `video.audiotracks` | No | 미구현 | audioTracks 없음 | P63-08-a |
+| `video.videotracks` | No | 미구현 | videoTracks 없음 | P63-08-a |
+| `video.codecs.mp4.mpeg4` | No | 사용자 명시 미지원 | AV1·VP9·VP8 외 비디오 코덱 | 제외(EXC-01) |
+| `video.codecs.mp4.h264` | No | 사용자 명시 미지원 | AV1·VP9·VP8 외 비디오 코덱 | 제외(EXC-01) |
+| `video.codecs.mp4.h265` | No | 사용자 명시 미지원 | AV1·VP9·VP8 외 비디오 코덱 | 제외(EXC-01) |
+| `video.codecs.mp4.h266` | No | 사용자 명시 미지원 | AV1·VP9·VP8 외 비디오 코덱 | 제외(EXC-01) |
+| `video.codecs.mp4.evc` | No | 사용자 명시 미지원 | AV1·VP9·VP8 외 비디오 코덱 | 제외(EXC-01) |
+| `video.codecs.ogg.theora` | No | 사용자 명시 미지원 | AV1·VP9·VP8 외 비디오 코덱 | 제외(EXC-01) |
+| `video.codecs.webm.vp8` | No (모듈 활성 시 통과) | 설정 기본값 | 모듈 활성 시 "probably"로 통과 확인. 컴포넌트·데스크톱 기본값은 모듈 비활성 | P63-02 |
+| `video.codecs.webm.vp9` | No | 실제 차이 | 모듈 활성 시 canPlayType이 "maybe"(사이트는 "probably" 요구). 기본 구성은 모듈 비활성 | P63-02, P63-03-c |
+| `video.codecs.webm.av1` | No (모듈 활성 시 통과) | 설정 기본값 | 모듈 활성 시 "probably"로 통과 확인. 컴포넌트·데스크톱 기본값은 모듈 비활성 | P63-02 |
+| `audio.speechrecognition` | No | 미구현(결정 필요) | SpeechRecognition·speechSynthesis 없음. JRE 6 음성 API 없음(EXC-09) | P63-04-d, P63-13 |
+| `audio.speechsynthesis` | No | 미구현(결정 필요) | SpeechRecognition·speechSynthesis 없음. JRE 6 음성 API 없음(EXC-09) | P63-04-d, P63-13 |
+| `audio.codecs.aac` | No | 실제 차이 | audio/aac·audio/x-aac가 "maybe". HE-AAC의 SBR/PS 미구현 | P63-09-a |
+| `audio.codecs.mp4.ac3` | No | 미구현 | AC-3·E-AC-3·AC-4·MPEG-H 디코더 없음 | P63-09 |
+| `audio.codecs.mp4.ec3` | No | 미구현 | AC-3·E-AC-3·AC-4·MPEG-H 디코더 없음 | P63-09 |
+| `audio.codecs.mp4.ac4` | No | 미구현 | AC-3·E-AC-3·AC-4·MPEG-H 디코더 없음 | P63-09 |
+| `audio.codecs.mp4.mhm_x` | No | 미구현 | AC-3·E-AC-3·AC-4·MPEG-H 디코더 없음 | P63-09 |
+| `audio.codecs.flac` | No | 실제 차이 | audio/flac이 "maybe"(FLAC 디코더 있음). audio/mp4; codecs="flac" 미지원 | P63-03-b |
+| `streaming.mediasource` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.eme` | No | 미구현 | setMediaKeys 없음(EXC-07) | P63-08-c |
+| `streaming.type.dash` | No | 미구현 | HLS·DASH canPlayType 빈 문자열 | P63-08-d |
+| `streaming.type.hls` | No | 미구현 | HLS·DASH canPlayType 빈 문자열 | P63-08-d |
+| `streaming.video.codecs` | No | 미구현(묶음) | 하위 항목 참조 | P63-08-b |
+| `streaming.video.codecs.mp4.h264` | No | 사용자 명시 미지원 | H.264/H.265 비디오 | 제외(EXC-01) |
+| `streaming.video.codecs.mp4.h265` | No | 사용자 명시 미지원 | H.264/H.265 비디오 | 제외(EXC-01) |
+| `streaming.video.codecs.ts.h264` | No | 사용자 명시 미지원 | H.264/H.265 비디오 | 제외(EXC-01) |
+| `streaming.video.codecs.ts.h265` | No | 사용자 명시 미지원 | H.264/H.265 비디오 | 제외(EXC-01) |
+| `streaming.video.codecs.webm.vp8` | No | 미구현 | MediaSource 없음. 코덱은 선택 모듈이 지원 | P63-08-b |
+| `streaming.video.codecs.webm.vp9` | No | 미구현 | MediaSource 없음. 코덱은 선택 모듈이 지원 | P63-08-b |
+| `streaming.video.codecs.webm.av1` | No | 미구현 | MediaSource 없음. 코덱은 선택 모듈이 지원 | P63-08-b |
+| `streaming.audio.codecs` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.audio.codecs.mp4.aac` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.audio.codecs.mp4.ac3` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.audio.codecs.mp4.ec3` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.audio.codecs.ts.aac` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.audio.codecs.ts.ac3` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.audio.codecs.ts.ec3` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.audio.codecs.webm.vorbis` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.audio.codecs.webm.opus` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `svg.image` | No | 결함+data: 스킴 | data: 이미지 차단(사용자 명시). blob:으로는 불러오지만 img.width/height가 0(naturalWidth 42) | P63-03-a, P63-04-b |
+| `svg.foreignobject` | No | 미구현 | SVGForeignObjectElement 인터페이스 없음(일반 SVGElement) | P63-10 |
+| `svg.filters` | No | 미구현 | SVGFE* 필터 요소 인터페이스 없음 | P63-10 |
+| `canvas.hittest` | No | 규격 삭제 | addHitRegion 없음(EXC-08) | P63-04-e |
+| `canvas.jpegxr` | No | 미구현 | toDataURL("image/vnd.ms-photo") 인코더 없음 | P63-05-c |
+| `canvas.webp` | No | 미구현 | toDataURL("image/webp")가 PNG로 대체 | P63-05-d |
+| `canvas.webpLoad` | No | data: 스킴 | blob:으로 같은 WebP 디코드 성공. 사이트가 data: URL로 감지 | P63-04-b |
+| `canvas.jxl` | No | 미구현+data: 스킴 | JPEG XL 디코더 없음(blob:도 error) | P63-05-a, P63-04-b |
+| `canvas.avif` | No | data: 스킴 | blob:으로 같은 AVIF 디코드 성공. 사이트가 data: URL로 감지 | P63-04-b |
+| `canvas.heic` | No | 미구현+data: 스킴 | HEIC 디코더 없음(blob:도 error) | P63-05-b, P63-04-b |
+| `3d.webgl` | No | 사용자 명시 미지원 | 3D 가속·WebGL·WebGPU(WebVR/WebXR은 WebGL 렌더링 전제) | 제외(EXC-02) |
+| `3d.webgl2` | No | 사용자 명시 미지원 | 3D 가속·WebGL·WebGPU(WebVR/WebXR은 WebGL 렌더링 전제) | 제외(EXC-02) |
+| `3d.webgpu` | No | 사용자 명시 미지원 | 3D 가속·WebGL·WebGPU(WebVR/WebXR은 WebGL 렌더링 전제) | 제외(EXC-02) |
+| `3d.webvr` | No | 사용자 명시 미지원 | 3D 가속·WebGL·WebGPU(WebVR/WebXR은 WebGL 렌더링 전제) | 제외(EXC-02) |
+| `3d.webxr` | No | 사용자 명시 미지원 | 3D 가속·WebGL·WebGPU(WebVR/WebXR은 WebGL 렌더링 전제) | 제외(EXC-02) |
+| `offscreen.context` | No | 미구현 | getContext("bitmaprenderer") null. EXC-02가 2D인 ImageBitmapRenderingContext를 3D 예외로 잘못 분류 | P63-05-e |
+| `offscreen.2d` | No | 사이트 비규격 검사 | OffscreenCanvas 2D 구현됨. 규격상 OffscreenCanvasRenderingContext2D인데 사이트는 instanceof CanvasRenderingContext2D 검사 | P63-04-e |
+| `offscreen.webgl` | No | 사용자 명시 미지원 | WebGL | 제외(EXC-02) |
+| `offline.serviceWorkers` | No | 미구현 | navigator.serviceWorker 없음 | P63-11-b |
+| `offline.pushMessages` | No | 미구현(결정 필요) | PushManager 없음. 푸시 서비스 필요 | P63-04-c, P63-11-c |
+| `storage.indexedDB.basic` | No | 미구현 | indexedDB 없음 | P63-11-a |
+| `storage.indexedDB.blob` | No | 미구현 | indexedDB 없음 | P63-11-a |
+| `storage.indexedDB.arraybuffer` | No | 미구현 | indexedDB 없음 | P63-11-a |
+| `storage.sqlDatabase` | No | 폐기 규격(결정 필요) | openDatabase 없음. IndexedDB 지원 시 배점에서 빠짐 | P63-04-e |
+| `files.getFileSystem` | No | 폐기·비표준(결정 필요) | requestFileSystem·getFileSystem 없음 | P63-04-e, P63-11-d |
+| `files.fileSystem` | No | 폐기·비표준(결정 필요) | requestFileSystem·getFileSystem 없음 | P63-04-e, P63-11-d |
+| `scripting.es6.i18n` | No | 미구현(결정 필요) | Intl 없음(EXC-16) | P63-04-d, P63-13 |
+
+## 6. 재현
+
+```sh
+mvn -B -o -Pdesktop-video,desktop-pdf package
+tools/html5test/build.sh
+tools/html5test/run.sh --out build/html5test/component
+tools/html5test/run.sh --video --out build/html5test/component-video --probe <확인 식 파일>
+tools/html5test/run.sh --mode desktop --home build/html5test/home --out build/html5test/desktop
+```
+
+확인 식 파일에는 위 3절의 API 존재 확인, `blob:` 이미지 적재(사이트 `engine.js`의 base64 자료를 `Blob`으로 바꿔 `img.src`에 지정), `canPlayType` 값을 한 줄씩 적었다. 사이트의 스크립트와 자료는 저장소에 복사하지 않았다.

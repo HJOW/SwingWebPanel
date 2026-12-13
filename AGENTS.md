@@ -797,6 +797,9 @@ P23~P26은 2026-11-20, P27은 2026-11-22, P28은 2026-11-24 사용자 요청으�
    - "목표 - 지원 기능"에 추가된 요구(데스크톱 배포판, HTML이 아닌 콘텐츠의 화면 내 표시와 소스 보기, 오디오·비디오·PDF 컴포넌트, 개발자 도구)를 다음 순서로 진행한다: P56(배포판) → P57(기본 컨텍스트 메뉴·소스 보기 창) → P58(텍스트·오디오·비디오 표시) → P59(오디오·비디오 플레이어 컴포넌트) → P60(개발자 도구) → P61(PDF 해석·그리기 모듈) → P62(PDF 뷰어 컴포넌트와 PDF 표시).
    - P57은 P58·P60이 쓰는 기본 메뉴와 원문 보기를 만들므로 먼저 한다. 가장 큰 PDF 모듈은 마지막에 둔다.
    - P55의 남은 항목(P55-03-b4-c3, P55-03-d2-c3, P55-03-d3-c2, P55-03-d4-b, P55-05)은 P62 뒤에 재개한다.
+10. **(다음 작업, 2026-12-14 사용자 요청) `P63` HTML5test 미지원 항목 해소**:
+   - P56~P62를 마쳤고 P55의 남은 실제 마이크 검증(P55-05-b2)은 사용자 요청으로 보류 중이므로 P63을 다음 작업으로 진행한다.
+   - 순서: P63-02(데스크톱 비디오 기본값) → P63-03(실제 결함) → P63-04(사용자 결정 확인) → P63-05~P63-12(구현) → P63-13(결정에 따른 구현) → P63-14(최종 재검사). P63-04의 결정이 필요 없는 P63-05~P63-12는 결정을 기다리지 않고 진행한다.
 
 상단 "프로젝트 목표", "목표 - 지원 기능", "주의사항" 단락은 수정하지 않으므로, 공개 API와 세부 규격 항목은 이 계획과 `docs/API_CONTRACT.md`, `docs/FEATURE_MATRIX.md`에 행을 추가하여 추적한다. P30의 `setRootWindowClosingEnabled`와 P31·P32에서 추가하는 SwingWebPanel 메서드도 같은 방식(계약 문서의 확장 메서드 절과 기능 표의 행)으로 추적한다. 상단 제약(Java 6/JRE 6 동작, 외부 라이브러리·네이티브 코드·`com.sun`/`sun` 금지, 영어·한국어 Javadoc과 한국어 주석, 파일 인코딩, commit 규칙)과 공통 작업 규칙은 P23~P32의 모든 항목(데스크톱 앱과 TLS 모듈 코드 포함)에도 그대로 적용한다. P22의 사람 확인 항목(`P22-07`/`10`)과 최종 마감(`P22-15`/`16`)은 P30~P32 진행을 막지 않는다.
 
@@ -2720,6 +2723,64 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P62-05-d1. PDF 뷰어·브라우저·데스크톱 사용법, 검증 범위와 비표준 용지 제약을 문서화하고 배포 라이선스 고지를 대조했다.
     - [x] P62-05-d2. 스트림 인쇄를 검증한 뒤 공개 계약과 P62 전체 완료 조건을 대조했다.
 
+### P63. HTML5test 미지원 항목 해소
+
+선행 작업: P22, P34, P54, P56~P62. 2026-12-14 사용자 요구: 브라우저 컴포넌트와 데스크톱 앱으로 [HTML5test](https://html5test.co/)에 접속했을 때, 사용자가 명시적으로 지원하지 않는다고 적은 기능과 Java의 한계로 구현할 수 없는 기능을 제외한 모든 항목이 지원으로 표시되어야 한다. 같은 날 사용자 결정: JPEG XL, HEIC, JPEG XR을 구현 대상에 넣는다(P00-07의 판정 대상 원칙 변경). 데스크톱 앱은 비디오 모듈을 사용할 수 있으면 비디오 재생 설정을 기본으로 켠다. 사이트가 지원하지 않는다고 표시한 행의 진위와 판정 근거는 [P63 기록](docs/progress/html5test.md)에 있다.
+
+사이트는 대부분 API의 존재만으로 감지한다. 각 작업은 해당 규격의 동작을 시험으로 검증해야 하며, 호출해도 아무 일도 하지 않는 객체를 노출해 사이트만 통과시키지 않는다. 장치나 외부 서비스가 없어서 규격이 정한 실패 동작(권한 거부, 장치 없음 등)만 할 수 있는 API는 P63-04-c의 결정을 받은 뒤에만 노출한다. 사용자 명시 미지원 항목(3D 가속·WebGL·WebGPU, AV1·VP9·VP8 외 비디오 코덱, 허용 목록 밖 URL 스킴)은 계속 No로 남는다.
+
+- [x] P63-01. HTML5test 검사 도구와 진위 확인. 입력: JRE 6u45의 컴포넌트 기본 구성, 비디오 모듈 활성 구성, 플랫폼 표기 UA 구성과 데스크톱 앱 기본 설정으로 연 실제 사이트. 기대: 사이트가 표시한 점수와 결과 행을 그대로 기록하고 실패 행마다 실제 동작을 확인 식으로 대조. 구현: `tools/html5test`(Java 6, AGENTS.md·README.md 포함). 완료(2026-12-14): 컴포넌트와 데스크톱 모두 401/588점, 126행이 missing이다. 비디오 모듈을 켜면 WebM VP8·AV1이 통과한다. 플랫폼 표기 UA에서는 413점으로 드래그 앤 드롭·편집 25행이 통과한다. 판정은 미구현 49행(묶음 1행 포함), 사이트 오판 25행, 결정 필요 20행, 사용자 명시 미지원 16행, Java 한계 후보 4행, `canPlayType` 확신도 차이 3행, 설정 기본값 2행, `data:` 스킴 의존 5행(그중 `img.width` 결함 1행, 디코더 없음 2행), 사이트 비규격 검사·규격 삭제 각 1행이다.
+- [ ] P63-02. 데스크톱 앱의 비디오 재생 기본값(사용자 결정 2026-12-14). 입력: 비디오 모듈을 넣은 실행 JAR과 넣지 않은 JAR, 설정 파일 없음, 이전 판이 저장한 `media.videoPlayback` 값, 사용자가 직접 끈 값. 기대: 모듈을 사용할 수 있으면 기본 켜짐이고 사용자가 명시적으로 고른 값은 유지한다. 모듈이 없으면 설정 컨트롤을 비활성화하고 꺼짐으로 동작한다. 이전 판이 기본값으로 저장한 `false`와 사용자가 끈 `false`를 구분하는 방법을 정해 기록한다. 구현: `desktopapp` `model.Settings`, `ui.SettingsDialog`, `ui.BrowserTab`, `desktopapp/README.md`, `docs/progress/desktopapp.md`·`dist.md`. 완료 조건: JRE 6 데스크톱 시험과 `tools/html5test --mode desktop`에서 WebM VP8·AV1 행 통과.
+- [ ] P63-03. 확인된 실제 결함과 차이를 고친다.
+  - [ ] P63-03-a. `HTMLImageElement.width`·`height` IDL. 현재 `DomInterfaces`가 콘텐츠 속성의 단순 반영(`r:width::uint`)으로 정의해 속성이 없으면 0이다. 입력: 속성 없는 문서 밖·안 이미지, CSS로 크기를 바꾼 이미지, `srcset` 밀도, 깨진 이미지, `display:none`, 대입. 기대: HTML5 2014 §4.7.1대로 렌더링 중이면 렌더링 크기, 아니면 밀도 보정 고유 크기, 둘 다 없으면 0이며 대입은 속성에 반영. 구현: `js.dom.DomInterfaces`, `js.host.ElementExtras`·`ImageLoads`, 레이아웃 조회. 완료 조건: 실제 Swing 페이지 시험과 기존 이미지 회귀 통과.
+  - [ ] P63-03-b. FLAC의 `canPlayType`과 MP4 안의 FLAC. 입력: `audio/flac`, `audio/x-flac`, `audio/mp4; codecs="flac"`, `fLaC` 표본 항목과 `dfLa` 상자를 가진 MP4. 기대: FLAC 형식은 `"probably"`, MP4 FLAC 재생과 탐색. 구현: 미디어 형식 판정, `media.audio.mp4`, `media.audio.flac`. 완료 조건: 독립 인코더가 만든 MP4 FLAC의 PCM 비교와 `canPlayType` 시험.
+  - [ ] P63-03-c. 비디오 모듈 활성 시 `video/webm; codecs="vp9"`이 `"maybe"`다. VP Codec ISO Media File Format Binding과 Chromium의 짧은 코덱 문자열 처리를 확인하고, 지원하지 않는 Profile 1·3(4:4:4, 4:2:2, 4:4:0)을 구현할지 짧은 문자열을 Profile 0으로 해석할지 정한다. 구현: `video` 모듈의 형식 판정과 필요 시 VP9 디코더. 완료 조건: 정한 판정의 시험과 html5test `video.codecs.webm.vp9` 통과.
+- [ ] P63-04. 사용자 결정이 필요한 항목을 확인한다. 결정마다 해당 작업을 P63-13의 하위 번호로 추가하거나 기능 표 3절의 예외로 기록한다.
+  - [ ] P63-04-a. 기본 User-Agent에 운영체제 표기를 넣을지 정한다. 기본 UA `swingwebpanel/0.4`에는 운영체제 정보가 없어 사이트의 WhichBrowser가 데스크톱으로 판정하지 못한다. 그래서 구현된 드래그 앤 드롭·편집 25행(12점)을 UNCONFIRMED로 처리한다. 대안은 RFC 9110 주석으로 운영체제를 덧붙이는 것(예: `swingwebpanel/0.4 (Windows NT 10.0; Win64; x64)`)이다. 이 대안은 상단 요구사항의 기본 형식과 P01-02 계약에 영향을 준다. 데스크톱 앱에만 적용하는 대안도 검토한다.
+  - [ ] P63-04-b. `data:` 이미지의 허용 여부를 정한다. 사이트는 `svg.image`, `canvas.webpLoad`·`avif`·`jxl`·`heic`를 `data:` URL로 감지한다. `data:`는 상단 스킴 제한으로 지원하지 않으므로 디코더가 있어도 No로 표시된다(`blob:`으로 같은 SVG·WebP·AVIF는 성공).
+  - [ ] P63-04-c. 장치·외부 서비스 API의 정책을 정한다. 실제 장치나 서비스는 JRE 6 공개 API로 쓸 수 없다. 대상은 Geolocation, DeviceOrientation·DeviceMotion, Generic Sensor, Gamepad, Web Bluetooth·USB·NFC, WebAuthn 인증 장치, Payment Request, Push이다. 선택지는 Java 한계 예외로 기록하거나, 호스트가 값을 공급하는 공개 인터페이스와 규격의 장치 없음 동작으로 구현하는 것이다.
+  - [ ] P63-04-d. 기존 예외를 다시 정한다. 음성 합성·인식(EXC-09: JRE 6에 음성 API가 없으며 순수 Java 엔진과 음성 자료가 필요함), 국제화 API `Intl`(EXC-16: JRE 6 `java.text` 지역 자료를 이용한 부분 구현 가능)이 대상이다.
+  - [ ] P63-04-e. 폐기되었거나 사이트 검사가 규격과 다른 항목을 정한다. 캔버스 히트 영역(EXC-08, 현행 규격에서 삭제), OffscreenCanvas 2D(`instanceof CanvasRenderingContext2D` 검사는 규격의 상속 관계와 다름), Web SQL, FileSystem API(`requestFileSystem`, `getFileSystem`)가 대상이다.
+- [ ] P63-05. 이미지 형식과 캔버스 출력(JPEG XL·HEIC·JPEG XR은 2026-12-14 사용자 결정). 각 형식은 `<img>`, CSS 이미지, 캔버스 `drawImage`, `createImageBitmap`에 연결하고 기능 표 8.1절에 행을 추가한다.
+  - [ ] P63-05-a. JPEG XL 디코더(`image/jxl`). 입력: 모듈러·VarDCT, 무손실, 애니메이션, 알파, 16비트, 손상 입력. 기대: 독립 디코더 출력과 화소 일치. 먼저 ISO/IEC 18181의 입수 가능한 판본과 이용 조건을 확인해 기록한다.
+  - [ ] P63-05-b. HEIC·HEIF 디코더(`image/heic`, `image/heif`). AVIF의 HEIF 컨테이너 해석을 재사용하고 HEVC(ITU-T H.265) Main·Main Still Picture 인트라 복호를 이미지 모듈에 구현한다(선택 비디오 모듈과 별개). 입력: 그리드, 알파 보조 이미지, 방향·색 정보, 손상 입력. 기대: 독립 디코더 출력과 화소 일치.
+  - [ ] P63-05-c. JPEG XR(ITU-T T.832, `image/vnd.ms-photo`, `image/jxr`) 디코더와 캔버스 `toDataURL`·`toBlob` 인코더. 기대: 독립 구현과 왕복·화소 비교, html5test `canvas.jpegxr` 통과.
+  - [ ] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
+  - [ ] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.
+- [ ] P63-06. Web Components. Custom Elements(자율·내장 확장 요소, 생명 주기 콜백, 업그레이드, `customElements.define/get/whenDefined/upgrade`)와 Shadow DOM(`attachShadow` open·closed, 슬롯 배정, 이벤트 대상 재지정, `:host`·`::slotted`·`::part`, 선언적 섀도 DOM)을 DOM·CSS·레이아웃·입력에 연결한다. 기준: DOM Standard와 HTML Living Standard의 조회 판본. 완료 조건: 규격 사례와 실제 Swing 페이지 시험, html5test `components.*` 통과.
+- [ ] P63-07. 웹 플랫폼 API를 구현한다. 각 하위 항목은 규격의 조회 판본, 실제 페이지 시험과 기능 표 행을 갖춘다.
+  - [ ] P63-07-a. Fullscreen API(`requestFullscreen`, `exitFullscreen`, `fullscreenElement`, 이벤트, `:fullscreen`, `::backdrop`). 기본은 컴포넌트 영역 안 전체 화면이며 창 전체 화면은 재정의할 수 있는 확장 지점으로 둔다.
+  - [ ] P63-07-b. Pointer Lock(`requestPointerLock`, `movementX/Y`, Esc 해제). `java.awt.Robot` 재배치와 빈 커서로 구현하며 실제 창에서 확인한다.
+  - [ ] P63-07-c. Notifications API. 호스트 권한 정책(기본 거부)과 표시 확장 지점(기본 Swing 알림 또는 `SystemTray`)을 둔다.
+  - [ ] P63-07-d. `navigator.sendBeacon`(공통 요청 계층, 페이지 이탈 후 전송, CSP·CORS 적용).
+  - [ ] P63-07-e. `WritableStream`, `TransformStream`, `pipeTo`·`pipeThrough`, `TextEncoderStream`·`TextDecoderStream`과 Fetch 업로드 스트림의 범위.
+  - [ ] P63-07-f. `link rel=dns-prefetch`·`preconnect`의 처리와 `relList.supports`.
+  - [ ] P63-07-g. `PerformanceObserver`와 리소스·탐색·mark·measure 항목, `supportedEntryTypes`.
+  - [ ] P63-07-h. Web Cryptography(`crypto.subtle`: 다이제스트, HMAC, AES-GCM·CBC·CTR·KW, ECDSA·ECDH P-256/384/521, RSA-OAEP·PSS·PKCS1, HKDF, PBKDF2, 키 가져오기·내보내기). 브라우저는 TLS 모듈에 컴파일 의존하지 않으므로 암호 구현의 위치(공유 모듈 분리 여부)를 먼저 정한다.
+  - [ ] P63-07-i. `getDisplayMedia`(권한 확인 뒤 `java.awt.Robot` 화면 캡처, 트랙 수명).
+  - [ ] P63-07-j. `enumerateDevices`(Java Sound 장치와 호스트 영상 공급자, 권한 전 레이블 숨김, `devicechange`).
+  - [ ] P63-07-k. WebRTC 1.0 전송 인터페이스: `RTCIceTransport`, `RTCDtlsTransport`, `RTCSctpTransport`, `RTCCertificate`(`generateCertificate`), `pc.sctp`, `addTransceiver`와 `sender.transport`.
+  - [ ] P63-07-l. Credential Management(`navigator.credentials`, `PasswordCredential`, `FederatedCredential`, 호스트 자격 증명 저장소). WebAuthn의 `PublicKeyCredential`은 P63-04-c 결정에 따른다.
+- [ ] P63-08. 미디어 요소와 스트리밍.
+  - [ ] P63-08-a. `AudioTrackList`·`VideoTrackList`(`audioTracks`, `videoTracks`, 선택·활성 변경과 이벤트), 컨테이너 트랙 열거.
+  - [ ] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`). WebM, 조각화 ISO BMFF, MPEG-2 TS(AAC) 바이트 스트림과 지원 오디오 코덱, 모듈 활성 시 WebM VP8·VP9·AV1.
+  - [ ] P63-08-c. Encrypted Media Extensions와 Clear Key(`org.w3.clearkey`, CENC `cenc`·`cbcs` 복호). 다른 키 시스템은 지원하지 않는다고 응답한다. EXC-07의 EME 부분을 정정한다.
+  - [ ] P63-08-d. HLS(m3u8)·DASH(MPD) 재생과 `canPlayType`(지원 코덱 범위 안에서).
+  - [ ] P63-08-e. `MediaRecorder`(오디오 인코더 선택, 모듈 활성 시 VP8 영상, WebM 출력, 데이터 이벤트와 수명).
+- [ ] P63-09. 오디오 코덱. 각 코덱은 기능 표 8.2절에 행을 추가하고 독립 디코더 출력과 PCM을 비교한다.
+  - [ ] P63-09-a. HE-AAC v1·v2(SBR, PS). 완료하면 `audio/aac`·`audio/x-aac`의 `canPlayType`을 `"probably"`로 올린다.
+  - [ ] P63-09-b. AC-3(ATSC A/52)과 E-AC-3. MP4 `ac-3`·`ec-3`, MPEG-2 TS 안의 스트림.
+  - [ ] P63-09-c. AC-4(ETSI TS 103 190)와 MPEG-H 3D Audio(ISO/IEC 23008-3). 규격 입수 가능성·이용 조건과 규모를 먼저 확인해 기록한다.
+- [ ] P63-10. SVG DOM 인터페이스. `SVGForeignObjectElement`와 HTML 내용 표시, `SVGFilterElement`와 `SVGFE*Element`(상수와 애니메이션 속성), SVG 1.1/2 IDL 목록의 나머지 요소 인터페이스. 완료 조건: 인터페이스 대조와 그리기 시험, html5test `svg.foreignobject`·`svg.filters` 통과.
+- [ ] P63-11. 저장소와 오프라인.
+  - [ ] P63-11-a. IndexedDB(트랜잭션, 객체 저장소, 인덱스, 커서, 키 범위, Blob·ArrayBuffer 값, 오리진별 영속 저장, `clean()` 연동). 저장 위치와 손상 처리는 localStorage 정책(P16)과 맞춘다.
+  - [ ] P63-11-b. Service Worker와 Cache API(등록·범위·수명 주기, fetch 가로채기, 보안 컨텍스트, 정리).
+  - [ ] P63-11-c. Push API(P63-04-c 결정에 따름).
+  - [ ] P63-11-d. FileSystem API와 Web SQL(P63-04-e 결정에 따름).
+- [ ] P63-12. WebAssembly. 순수 Java 해석기(WebAssembly 2.0 core)와 JS API(`compile`, `instantiate`, `Module`, `Instance`, `Memory`, `Table`, `Global`, 스트리밍)를 엔진 경계 규칙에 맞춰 구현한다. 완료 조건: 공식 시험 자료(`tools/`로 내려받고 판본 기록)와 실제 페이지 시험.
+- [ ] P63-13. P63-04 결정에 따른 구현. 결정을 받은 항목마다 하위 번호와 입력·기대·구현·완료 조건을 추가한다.
+- [ ] P63-14. 최종 재검사. JRE 6에서 `tools/html5test`로 컴포넌트 기본 구성, 비디오 모듈 활성 구성, 데스크톱 앱 기본 설정을 다시 실행한다. 남은 No 행이 모두 사용자 명시 미지원이나 기록된 Java 한계·사용자 결정 예외인지 대조한다. 기능 표, 계약, README와 Maven 전체 회귀를 갱신·확인한 뒤 P63을 완료 처리한다.
+
 ## 중간 실행 목표와 다음 작업 선택
 
 | 실행 목표 | 필요한 단계 | 확인해야 하는 동작 | 완료 판정의 범위 |
@@ -2748,7 +2809,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 | 플레이어 컴포넌트 | P59, P62 | 오디오·비디오·PDF 컴포넌트를 브라우저 없이 사용 | 공개 컴포넌트 클래스 |
 | 개발자 도구 | P60 | 메서드와 F12로 열고 닫기, Sources 찾기, Console, Network | 중단점을 제외한 세 탭 |
 | PDF 뷰어 | P61~P62 | 선택 모듈의 PDF 해석·그리기, 도구 모음, 다운로드·인쇄 | 선택 PDF 모듈과 표시 경로 |
-| 요구사항 전체 완료 | P00~P34, P54, P56~P62 | 표준 기능 표(HTML5/CSS3/ES2026/이전 호환), JRE 6 실제 실행과 모든 공개 API, 선택 비디오 모듈 | 상단 목표 전체, 후속 목표와 명시적 예외 |
+| HTML5test 대조 | P63 | 컴포넌트·데스크톱 앱의 HTML5test에서 명시적 예외 외 항목 지원 | 사이트 감지와 각 규격의 실제 동작 |
+| 요구사항 전체 완료 | P00~P34, P54, P56~P63 | 표준 기능 표(HTML5/CSS3/ES2026/이전 호환), JRE 6 실제 실행과 모든 공개 API, 선택 비디오 모듈 | 상단 목표 전체, 후속 목표와 명시적 예외 |
 
 다음 AI가 작업을 시작할 때는 실행 목표만 보고 앞 단계를 생략하지 않는다. 예를 들어 `P15-12`가 미완료이고 P15의 이전 항목이 끝났다면, 새 기능을 더하기 전에 통합 페이지의 오류 원인을 확인한다. 파서 문제인지 실행기 문제인지 DOM 연결 문제인지 입력/그리기 문제인지 분리된 검증으로 확인하고, 수정 후 해당 계층과 통합 사례를 다시 검증한다.
 

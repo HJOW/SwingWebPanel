@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-01 HTML5test 대조와 후속 작업 등록 (2026-12-14) ===
+현재 작업 번호: P63-01 완료. P63-02~P63-14 미완료. P55-05-b2는 사용자 요청으로 계속 보류.
+완료한 내용: 실제 SwingWebPanel과 데스크톱 앱으로 https://html5test.co/ 를 열어 사이트가 표시한 결과를 기록하는 tools/html5test를 만들었다. 실패 126행을 확인 식으로 대조해 판정하고 후속 작업을 AGENTS.md P63으로 등록했다. 사용자 결정(JPEG XL·HEIC·JPEG XR 구현 대상, 모듈 사용 가능 시 데스크톱 비디오 재생 기본 켜짐)을 계획과 기능 표에 반영했다.
+변경 파일: tools/html5test(소스, sh·bat, AGENTS.md, README.md), AGENTS.md, docs/progress/html5test.md, docs/FEATURE_MATRIX.md, docs/ARCHITECTURE.md, docs/PROGRESS.md.
+검증 결과: JDK 6u45로 도구를 빌드하고 JRE 6u45로 실행했다(클래스패스 desktopapp/target/swingwebpanel-desktopapp-video.jar). 컴포넌트·데스크톱 기본 구성 401/588점, missing 126행. 비디오 모듈 활성 시 WebM VP8·AV1 통과. 플랫폼 표기 UA로 413점(드래그 앤 드롭·편집 25행 통과). img.width/height가 0을 반환하는 결함(naturalWidth 42)과 blob:으로 SVG·WebP·AVIF 적재 성공, JPEG XL·HEIC 실패를 확인했다. 제품 코드는 변경하지 않았다.
+미해결 사항: P63-04의 사용자 결정(기본 UA 운영체제 표기, data: 이미지, 장치·외부 서비스 API, EXC-09·16 재검토, 폐기·비규격 감지 항목)이 필요하다.
+다음 작업 번호: P63-02.
+
 === P55-05-b2 실제 사운드 장치 검증 보류 (2026-12-13) ===
 현재 작업 번호: P55-05-b2 및 상위 P55-05-b·P55-05 보류. 나머지 계획 항목 완료.
 완료한 내용: 사용자 요청에 따라 실제 사운드 장치가 필요한 검증을 이번 작업에서 보류했다. 합성 입력과 Chromium 상호 운용의 검증 결과는 아래 작업 기록에 있다.
@@ -8006,6 +8014,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-14 · P63-01 HTML5test 대조와 후속 작업 등록
+
+tools/html5test로 JRE 6u45 컴포넌트·데스크톱의 HTML5test 결과(401/588, 126행)를 기록하고 진위를 대조했다. 판정과 근거는 docs/progress/html5test.md, 후속 작업은 AGENTS.md P63에 있다.
 
 ### 2026-12-13 · P55-03-d2-c3e3a SCTP 경로 탐색 청크
 
