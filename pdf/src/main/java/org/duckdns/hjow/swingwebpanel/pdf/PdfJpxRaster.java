@@ -41,7 +41,7 @@ final class PdfJpxRaster {
      * @param space effective embedded or PDF image color space / 적용하는 내장 또는 PDF 이미지 색 공간
      * @param colorKey optional inclusive native sample ranges / 선택 원래 샘플 포함 범위
      * @param matte optional external soft-mask matte used to restore original colors / 원래 색을 복원하는 선택 외부 소프트 마스크 배경색
-     * @param plane display, primary or black plane / 표시·기본·검정 평면
+     * @param plane display, primary, black or intrinsic shape plane / 표시·기본·검정 또는 고유 모양 평면
      * @return opaque or transparent raster, depending on the color space / 색 공간에 따라 불투명 또는 투명한 래스터
      * @throws IOException when a sample conversion fails or rendering stops / 샘플 변환 실패 또는 렌더링 중단 시
      */
@@ -63,7 +63,7 @@ final class PdfJpxRaster {
             for (int x = 0; x < width; x++) {
                 int rx = bounds.left + x;
                 int ry = bounds.top + y;
-                double opacity = alpha == null ? 1 : alpha.fraction(alpha.sample(rx, ry));
+                double opacity = alpha == null || plane == PdfProcessPaint.SHAPE ? 1 : alpha.fraction(alpha.sample(rx, ry));
                 if (opacity == 0 || channels.matchesChromaKey(rx, ry)) {
                     continue;
                 }
@@ -86,6 +86,10 @@ final class PdfJpxRaster {
                     }
                 }
                 if (keyed) {
+                    continue;
+                }
+                if (plane == PdfProcessPaint.SHAPE) {
+                    pixels[row + x] = 0xFFFFFFFF;
                     continue;
                 }
                 if (matte != null) {

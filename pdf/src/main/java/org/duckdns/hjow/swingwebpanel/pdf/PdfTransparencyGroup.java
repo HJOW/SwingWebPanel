@@ -244,6 +244,8 @@ final class PdfTransparencyGroup {
         PdfColorSpace rasterSpace;
         /** Secondary plane carrying the K channel of a CMYK mark. / CMYK 표시의 K 채널을 담는 보조 평면. */
         private BufferedImage blackPlane;
+        /** Independent shape plane where encoded image alpha represents opacity. / 부호화 이미지 알파가 불투명도를 나타날 때의 독립 모양 평면. */
+        private BufferedImage shapePlane;
 
         /** Records the allocated surface and its coordinate mapping. / 할당한 그리기 대상과 그 좌표 대응을 기록한다.
          * @param content page memory owner / 쪽 메모리 소유자
@@ -298,15 +300,42 @@ final class PdfTransparencyGroup {
          * @throws IOException on work or memory limit / 작업 또는 메모리 한도 초과 시
          */
         Graphics2D openBlackPlane(long offset) throws IOException {
+            blackPlane = allocatePlane(offset);
+            return planeCanvas(blackPlane);
+        }
+
+        /** Opens a shape plane without the soft opacity encoded in the colour planes. / 색 평면에 부호화한 소프트 불투명도를 제외한 모양 평면을 연다.
+         * @param offset operator position / 연산자 위치
+         * @return canvas aligned with the colour channels / 색 채널과 정렬한 캔버스
+         * @throws IOException on work or memory limit / 작업 또는 메모리 한도 초과 시
+         */
+        Graphics2D openShapePlane(long offset) throws IOException {
+            shapePlane = allocatePlane(offset);
+            return planeCanvas(shapePlane);
+        }
+
+        /** Allocates a supplemental image under the shared layer budget. / 공유 계층 한도 안에서 보조 이미지를 할당한다.
+         * @param offset operator position / 연산자 위치
+         * @return allocated ARGB plane / 할당한 ARGB 평면
+         * @throws IOException on work or memory limit / 작업 또는 메모리 한도 초과 시
+         */
+        private BufferedImage allocatePlane(long offset) throws IOException {
             long pixels = (long) bounds.width * bounds.height;
             content.chargeImage(pixels, offset);
             content.beginLayer(4 * pixels, offset);
-            blackPlane = new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D black = blackPlane.createGraphics();
-            black.setRenderingHints(canvas.getRenderingHints());
-            black.setTransform(canvas.getTransform());
-            black.setClip(canvas.getClip());
-            return black;
+            return new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_ARGB);
+        }
+
+        /** Creates a paint context aligned to the primary image plane. / 기본 이미지 평면과 정렬한 그리기 문맥을 만든다.
+         * @param plane secondary raster / 보조 래스터
+         * @return prepared context / 준비한 문맥
+         */
+        private Graphics2D planeCanvas(BufferedImage plane) {
+            Graphics2D target = plane.createGraphics();
+            target.setRenderingHints(canvas.getRenderingHints());
+            target.setTransform(canvas.getTransform());
+            target.setClip(canvas.getClip());
+            return target;
         }
 
         /** Copies part of the group's original backdrop for a nested non-isolated group. / 중첩 비고립 그룹에 제공할 그룹의 원래 배경 일부를 복사한다.
@@ -344,6 +373,7 @@ final class PdfTransparencyGroup {
             BlendPixel pixel = alphaOnly ? null : new BlendPixel(mode, mark);
             int[] destination = pixels();
             int[] incoming = mark.pixels();
+            int[] intrinsicShape = mark.shapePlane == null ? null : pixels(mark.shapePlane);
             // 원본이 덮는 행과 열에서 실제 합성 알파와 독립 그룹 알파를 각각 갱신한다.
             for (int y = area.y; y < area.y + area.height; y++) {
                 PdfInput.checkInterrupted();
@@ -355,7 +385,8 @@ final class PdfTransparencyGroup {
                 for (int x = 0; x < area.width; x++, input++, output++) {
                     int front = incoming[input];
                     double frontAlpha = mark.groupAlpha == null ? (front >>> 24) / 255.0 : mark.groupAlpha[input];
-                    double frontShape = mark.groupShape == null ? frontAlpha : mark.groupShape[input];
+                    double frontShape = mark.groupShape != null ? mark.groupShape[input]
+                            : intrinsicShape != null ? (intrinsicShape[input] >>> 24) / 255.0 : frontAlpha;
                     double factor = mask == null ? opacity : opacity * mask.at(firstColumn + x, sourceY);
                     double shape = alphaIsShape ? frontShape * factor : frontShape;
                     if (shape == 0) {
@@ -729,6 +760,10 @@ final class PdfTransparencyGroup {
             image.flush();
             if (blackPlane != null) {
                 blackPlane.flush();
+                content.endLayer(4L * bounds.width * bounds.height);
+            }
+            if (shapePlane != null) {
+                shapePlane.flush();
                 content.endLayer(4L * bounds.width * bounds.height);
             }
             content.endLayer(bytes);

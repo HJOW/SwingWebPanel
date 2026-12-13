@@ -80,6 +80,58 @@ public final class PdfSoftMaskTest {
         invalidLuminosity("/CS [/Lab << /WhitePoint [.95047 1 1.08883] >>]", "", "group blending colour space");
     }
 
+    /** Checks image mask priority and independent shape for soft image and JPX opacity. / 이미지 마스크 우선순위와 소프트 이미지·JPX 불투명도의 독립 모양을 확인한다.
+     * @throws IOException on unexpected rendering errors / 예상 밖 렌더링 오류 시
+     */
+    public void testImageMasksOverrideGraphicsStateAndRespectAis() throws IOException {
+        BufferedImage image = PdfMeshTest.render(imageMasksDocument(), 1);
+        near(image, 3, 5, Color.RED, "plain image uses the zero graphics-state shape mask");
+        near(image, 11, 5, Color.RED, "colour-keyed samples have no intrinsic shape");
+        near(image, 15, 5, Color.BLUE, "colour key overrides the zero graphics-state mask");
+        near(image, 21, 5, Color.BLUE, "explicit image mask overrides the graphics-state mask");
+        near(image, 25, 5, Color.RED, "stencil gap has no shape with AIS false");
+        near(image, 31, 5, new Color(127, 127, 255), "soft image mask overrides the colour key and the graphics-state mask");
+        near(image, 35, 5, Color.WHITE, "zero image opacity still knocks out prior paint");
+        near(image, 41, 5, new Color(127, 0, 128), "image alpha is part of shape with AIS true");
+        near(image, 45, 5, Color.RED, "zero image shape retains earlier paint");
+        near(image, 51, 5, new Color(191, 191, 191), "embedded JPX opacity preserves the full intrinsic shape");
+        near(image, 59, 5, new Color(191, 64, 64), "embedded JPX opacity can instead be shaped");
+    }
+
+    /** Builds masked raster examples over a red knockout background. / 빨간 녹아웃 배경 위에 마스크 래스터 예를 만든다.
+     * @return complete PDF fixture / 완성한 PDF 시험 자료
+     * @throws IOException on fixture errors / 시험 자료 오류 시
+     */
+    private static byte[] imageMasksDocument() throws IOException {
+        PdfFixture pdf = new PdfFixture();
+        int root = pdf.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = pdf.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 64 10] >>");
+        int page = pdf.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Group << /S /Transparency /K true >>"
+                + " /Resources << /XObject << /Plain 5 0 R /Key 6 0 R /Explicit 7 0 R /Soft 8 0 R /Jpx 13 0 R >>"
+                + " /ExtGState << /Opacity << /SMask 12 0 R /AIS false >> /Shape << /SMask 12 0 R /AIS true >> >> >> >>");
+        int main = pdf.streamObject(4, "", PdfPageContentTest.ascii("1 0 0 rg 0 0 64 10 re f /Shape gs"
+                + " q 6 0 0 8 1 1 cm /Plain Do Q q /Opacity gs 8 0 0 8 9 1 cm /Key Do Q"
+                + " q /Opacity gs 8 0 0 8 19 1 cm /Explicit Do Q q /Opacity gs 8 0 0 8 29 1 cm /Soft Do Q"
+                + " q 8 0 0 8 39 1 cm /Soft Do Q q /Opacity gs 6 0 0 8 49 1 cm /Jpx Do Q q 6 0 0 8 57 1 cm /Jpx Do Q"));
+        String rgb = "/Type /XObject /Subtype /Image /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB";
+        byte[] blue = { 0, 0, (byte) 255 };
+        int plain = pdf.streamObject(5, rgb + " /Width 1", blue);
+        int key = pdf.streamObject(6, rgb + " /Width 2 /Mask [0 0 0 0 0 0]", new byte[] { 0, 0, 0, 0, 0, (byte) 255 });
+        int explicit = pdf.streamObject(7, rgb + " /Width 1 /Mask 9 0 R", blue);
+        int soft = pdf.streamObject(8, rgb + " /Width 1 /SMask 10 0 R /Mask [0 255 0 255 0 255]", blue);
+        int stencil = pdf.streamObject(9, "/Type /XObject /Subtype /Image /Width 2 /Height 1 /ImageMask true", new byte[] { 0x40 });
+        int alpha = pdf.streamObject(10, "/Type /XObject /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray",
+                new byte[] { (byte) 128, 0 });
+        int empty = pdf.streamObject(11, "/Type /XObject /Subtype /Form /BBox [0 0 64 10] /Group << /S /Transparency >>",
+                PdfPageContentTest.ascii(""));
+        int graphicsMask = pdf.object(12, 0, "<< /S /Alpha /G 11 0 R >>");
+        String cod = "ff52000c00000001000004040001ff5c00044040";
+        byte[] raw = PdfJpxImageTest.codestream(1, 1, new int[][] { { 7, 1, 1 }, { 7, 1, 1 } }, cod, "0000");
+        byte[] boxed = PdfJpxPdfImageTest.boxed(1, 1, 2, 7, 17, raw, PdfJpxMetadataTest.box("cdef", "0002000000000001000100010000"));
+        int jpx = pdf.streamObject(13, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /Filter /JPXDecode /SMaskInData 1", boxed);
+        return PdfPageContentTest.complete(pdf, root, pages, page, main, plain, key, explicit, soft, stencil, alpha, empty, graphicsMask, jpx);
+    }
+
     /** Checks a specific invalid luminosity definition. / 잘못된 특정 명도 정의를 확인한다.
      * @param group group colour space options / 그룹 색 공간 옵션
      * @param settings mask dictionary options / 마스크 사전 옵션

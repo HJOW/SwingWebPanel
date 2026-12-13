@@ -10,6 +10,8 @@ final class PdfProcessPaint {
     static final int PRIMARY = 1;
     /** Paints the fourth native channel in the red byte. / 네 번째 원래 채널을 빨강 바이트에 그린다. */
     static final int BLACK = 2;
+    /** Paints only intrinsic image shape, disregarding a soft opacity mask. / 소프트 불투명도 마스크를 제외한 이미지 고유 모양만 그린다. */
+    static final int SHAPE = 3;
 
     /** Prevents creation of a process channel helper. / 프로세스 채널 도우미의 인스턴스화를 막는다. */
     private PdfProcessPaint() {
@@ -33,6 +35,9 @@ final class PdfProcessPaint {
      * @throws PdfException on failed sample conversion / 샘플 변환 실패 시
      */
     static Color sample(PdfColorSpace space, double[] values, double[] palette, int plane) throws PdfException {
+        if (plane == SHAPE) {
+            return Color.WHITE;
+        }
         if (plane == DISPLAY) {
             return space.rgb(values);
         }
@@ -59,7 +64,7 @@ final class PdfProcessPaint {
      * @return indexed palette component array or null / 색인 팔레트 성분 배열 또는 null
      */
     static double[] palette(PdfColorSpace space, int plane) {
-        if (plane != DISPLAY && space instanceof PdfIndexedColor) {
+        if (plane != DISPLAY && plane != SHAPE && space instanceof PdfIndexedColor) {
             return new double[((PdfIndexedColor) space).base().components];
         }
         return null;

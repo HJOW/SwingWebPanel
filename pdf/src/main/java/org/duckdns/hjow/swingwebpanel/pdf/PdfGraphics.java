@@ -632,7 +632,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         mask.charge(content, child.streamLength, offset);
         byte[] maskData = mask.readSamples(file, child, content);
         BufferedImage alpha = mask.raster(maskData, Color.BLACK, null, offset);
-        drawMaskedRaster(layout, data, null, alpha, mask.interpolate, offset);
+        drawMaskedRaster(layout, data, null, alpha, mask.interpolate, false, offset);
     }
 
     /** Reads an independent opacity image and recovers colours preblended against its matte. / 독립 불투명도 이미지와 배경색으로 사전 합성한 색을 복원한다.
@@ -651,7 +651,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         byte[] maskData = mask.readSamples(file, child, content);
         PdfImage.Matte matte = layout.matte(file, entries.get("Matte"), mask, maskData, offset);
         BufferedImage alpha = mask.softAlpha(maskData, offset);
-        drawMaskedRaster(layout, data, matte, alpha, mask.interpolate, offset);
+        drawMaskedRaster(layout, data, matte, alpha, mask.interpolate, true, offset);
     }
 
     /** Paints one coloured image through a supplied alpha raster and releases that raster. / 제공한 알파 이미지로 색 이미지를 칠하고 알파 이미지를 해제한다.
@@ -660,13 +660,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param matte optional prior blend information / 선택 사전 합성 정보
      * @param alpha mask raster owned by this call / 이 호출이 소유하는 마스크 이미지
      * @param maskInterpolate whether to interpolate the mask samples / 마스크 샘플을 보간할지 여부
+     * @param soft whether the separate raster is an alpha mask rather than an explicit shape mask / 개별 래스터가 명시 모양 마스크 대신 알파 마스크인지 여부
      * @param offset caller source position / 호출자 원본 위치
      * @throws IOException if either raster cannot be painted / 어느 한 이미지라도 그릴 수 없을 때
      */
     private void drawMaskedRaster(PdfImage layout, byte[] data, PdfImage.Matte matte, BufferedImage alpha, boolean maskInterpolate,
-            long offset) throws IOException {
+            boolean soft, long offset) throws IOException {
         try {
-            paintImage(layout, data, null, matte, alpha, maskInterpolate, null, offset);
+            paintImage(layout, data, null, matte, alpha, maskInterpolate, soft, imagePlacement(layout), offset);
         } finally {
             alpha.flush();
         }
@@ -697,16 +698,25 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on an invalid source raster or cancellation / 원본 이미지 오류 또는 중단 시
      */
     private void drawRaster(PdfImage layout, byte[] bytes, long[] colorKey, long offset) throws IOException {
-        AffineTransform placement = new AffineTransform(state.transform);
-        placement.translate(0, 1);
-        placement.scale(1.0 / layout.width, -1.0 / layout.height);
+        AffineTransform placement = imagePlacement(layout);
         // 패턴 스텐실은 마크 영역으로 자르고 원래 패턴 좌표에서 그린다.
         if (layout.stencil && state.fillPattern != null) {
             Shape clip = placement.createTransformedShape(layout.stencilClip(bytes, offset));
             paintPattern(state.fillPattern, clip, state.fillAlpha, offset);
             return;
         }
-        paintImage(layout, bytes, colorKey, null, null, false, placement, offset);
+        paintImage(layout, bytes, colorKey, null, null, false, layout.hasEmbeddedSoftMask(), placement, offset);
+    }
+
+    /** Places image samples with a top-left origin in the PDF unit square. / 왼쪽 위를 원점으로 하는 이미지 샘플을 PDF 단위 사각형에 놓는다.
+     * @param layout source image dimensions / 원본 이미지 치수
+     * @return image-to-page transform / 이미지에서 쪽으로의 변환
+     */
+    private AffineTransform imagePlacement(PdfImage layout) {
+        AffineTransform placement = new AffineTransform(state.transform);
+        placement.translate(0, 1);
+        placement.scale(1.0 / layout.width, -1.0 / layout.height);
+        return placement;
     }
 
     /** Paints a complete image mark and retains its native channels when the parent tracks process blending. / 완전한 이미지 표시를 그리며 상위가 프로세스 혼합을 추적하면 원래 채널을 보존한다.
@@ -716,13 +726,16 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param matte optional correction for samples already blended to a background / 원래 배경에 합성한 샘플의 선택 보정
      * @param alpha optional separate image mask / 선택 개별 이미지 마스크
      * @param maskInterpolate whether to interpolate the separate mask / 개별 마스크를 보간할지 여부
-     * @param placement image-to-page placement for an unmasked source / 별도 마스크가 없는 원본의 이미지에서 쪽으로의 배치
+     * @param soft whether the image supplies an embedded or separate opacity mask / 이미지가 내장 또는 개별 불투명도 마스크를 제공하는지 여부
+     * @param placement image-to-page placement / 이미지에서 쪽으로의 배치
      * @param offset caller source position / 호출자 원본 위치
      * @throws IOException on paint, sample or budget failure / 그리기·샘플·한도 오류 시
      */
     private void paintImage(PdfImage layout, byte[] bytes, long[] colorKey, PdfImage.Matte matte, BufferedImage alpha,
-            boolean maskInterpolate, AffineTransform placement, long offset) throws IOException {
-        Mark mark = layout.stencil ? solidMark(false, unitBox(), offset) : mark(Color.BLACK, state.fillAlpha, unitBox(), offset);
+            boolean maskInterpolate, boolean soft, AffineTransform placement, long offset) throws IOException {
+        // 이미지가 직접 제공한 마스크는 현재 그래픽 상태의 마스크보다 우선한다.
+        PdfSoftMask inherited = alpha != null || colorKey != null || soft ? null : state.softMask;
+        Mark mark = layout.stencil ? solidMark(false, unitBox(), offset) : mark(Color.BLACK, state.fillAlpha, unitBox(), inherited, offset);
         if (mark == null) {
             return;
         }
@@ -740,6 +753,16 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                     black.dispose();
                 }
             }
+            // 불투명도로 해석한 소프트 알파는 녹아웃에 필요한 이미지 자체 모양을 지우지 않는다.
+            if (soft && !state.alphaIsShape && layer != null && layer.tracksShape()) {
+                content.chargeImage((long) layout.width * layout.height * layout.components(), offset);
+                Graphics2D shape = mark.captured.openShapePlane(offset);
+                try {
+                    paintImagePlane(shape, layout, bytes, colorKey, null, null, false, placement, PdfProcessPaint.SHAPE, offset);
+                } finally {
+                    shape.dispose();
+                }
+            }
             mark.finish();
         } finally {
             mark.dispose();
@@ -755,7 +778,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param alpha optional separate image mask / 선택 개별 이미지 마스크
      * @param maskInterpolate whether to interpolate the separate mask / 개별 마스크를 보간할지 여부
      * @param placement image-to-page placement for an unmasked source / 별도 마스크가 없는 원본의 이미지에서 쪽으로의 배치
-     * @param plane display, primary or black plane / 표시·기본·검정 평면
+     * @param plane display, primary, black or intrinsic shape plane / 표시·기본·검정 또는 고유 모양 평면
      * @param offset caller source position / 호출자 원본 위치
      * @throws IOException on paint or sample failure / 그리기 또는 샘플 오류 시
      */
@@ -863,7 +886,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                     prepared.resources, prepared.state, 1, stencil);
             child.resetTransparency();
             child.runForm(form);
-            paintCaptured(childLayer, opacity * state.fillAlpha, offset);
+            paintCaptured(childLayer, opacity * state.fillAlpha, state.softMask, offset);
         } finally {
             childLayer.dispose();
         }
@@ -1168,7 +1191,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                     scope.state.clip = null;
                     scope.resetTransparency();
                     selection.pattern.paint(scope, content, pattern.canvas, selection, offset);
-                    paintCaptured(pattern, opacity * alpha, offset);
+                    paintCaptured(pattern, opacity * alpha, state.softMask, offset);
                 } finally {
                     pattern.dispose();
                 }
@@ -1350,15 +1373,28 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on excessive temporary raster work or cancellation / 임시 래스터 작업 초과 또는 작업 중단 시
      */
     private Mark mark(Color color, float alpha, Shape geometry, long offset) throws IOException {
+        return mark(color, alpha, geometry, state.softMask, offset);
+    }
+
+    /** Captures a mark with its effective soft mask already selected. / 적용할 소프트 마스크를 선택한 표시를 잡는다.
+     * @param color colour for the operation / 연산에 사용할 색
+     * @param alpha paint opacity / 그리기 불투명도
+     * @param geometry optional bounds of the mark in initial page space / 초기 쪽 공간에서 표시의 선택 경계
+     * @param mask effective graphics-state mask for this mark, if any / 표시의 실제 그래픽 상태 마스크 또는 null
+     * @param offset PDF source position / PDF 원본 위치
+     * @return drawing context or null if clipped out / 그리기 문맥, 전부 잘렸으면 null
+     * @throws IOException on excessive temporary raster work or cancellation / 임시 래스터 작업 초과 또는 중단 시
+     */
+    private Mark mark(Color color, float alpha, Shape geometry, PdfSoftMask mask, long offset) throws IOException {
         Graphics2D drawing = (Graphics2D) canvas.create();
         if (state.clip != null) {
             drawing.clip(state.clip);
         }
         float outer = opacity * alpha;
-        if (state.softMask == null && (layer == null || !layer.tracksAlpha())) {
+        if (mask == null && (layer == null || !layer.tracksAlpha())) {
             drawing.setColor(color);
             drawing.setComposite(PdfBlendComposite.create(state.blend, outer, content, offset));
-            return new Mark(drawing, null, outer, offset);
+            return new Mark(drawing, null, outer, mask, offset);
         }
         // 배경이 이미 들어 있는 그룹에서도 표시의 고유 알파를 읽을 수 있도록 투명 계층에 먼저 그린다.
         PdfTransparencyGroup.Layer captured;
@@ -1378,17 +1414,18 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             return null;
         }
         captured.canvas.setColor(color);
-        return new Mark(captured.canvas, captured, outer, offset);
+        return new Mark(captured.canvas, captured, outer, mask, offset);
     }
 
     /** Applies one completed mark with the caller's blend mode, alpha and optional soft mask. / 호출자의 혼합 모드·알파·선택 소프트 마스크로 완성한 표시 하나를 적용한다.
      * @param source captured mark or group / 잡은 표시 또는 그룹
      * @param alpha accumulated external opacity / 누적 외부 불투명도
+     * @param softMask effective outer mask, if supplied / 제공한 경우 실제 외부 마스크
      * @param offset caller source position / 호출자 원본 위치
      * @throws IOException on excessive or invalid mask rendering / 마스크 렌더링 한도 초과 또는 오류 시
      */
-    private void paintCaptured(PdfTransparencyGroup.Layer source, float alpha, long offset) throws IOException {
-        PdfSoftMask.Samples mask = state.softMask == null ? null : sampleSoftMask(source, state.softMask, offset);
+    private void paintCaptured(PdfTransparencyGroup.Layer source, float alpha, PdfSoftMask softMask, long offset) throws IOException {
+        PdfSoftMask.Samples mask = softMask == null ? null : sampleSoftMask(source, softMask, offset);
         try {
             source.paint(canvas, layer, state.blend, alpha, state.alphaIsShape, mask, offset);
         } finally {
@@ -1468,6 +1505,8 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         private final PdfTransparencyGroup.Layer captured;
         /** Combined external opacity constant. / 결합한 외부 상수 불투명도. */
         private final float alpha;
+        /** Effective mask saved for this mark independently from the surrounding state. / 주위 상태와 구분해 보관한 표시의 실제 마스크. */
+        private final PdfSoftMask mask;
         /** Source position of the mark. / 표시의 원본 위치. */
         private final long offset;
 
@@ -1475,12 +1514,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
          * @param graphics mark graphics context / 표시 그래픽 문맥
          * @param captured temporary layer, if used / 사용한 경우 임시 계층
          * @param alpha external opacity / 외부 불투명도
+         * @param mask effective soft mask / 실제 소프트 마스크
          * @param offset source position / 원본 위치
          */
-        Mark(Graphics2D graphics, PdfTransparencyGroup.Layer captured, float alpha, long offset) {
+        Mark(Graphics2D graphics, PdfTransparencyGroup.Layer captured, float alpha, PdfSoftMask mask, long offset) {
             this.graphics = graphics;
             this.captured = captured;
             this.alpha = alpha;
+            this.mask = mask;
             this.offset = offset;
         }
 
@@ -1501,7 +1542,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
          */
         void finish() throws IOException {
             if (captured != null) {
-                paintCaptured(captured, alpha, offset);
+                paintCaptured(captured, alpha, mask, offset);
             }
         }
 

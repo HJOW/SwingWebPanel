@@ -290,3 +290,5 @@ CalGray와 CalRGB는 공유 XYZ 변환의 역행렬과 감마 역함수를 사�
 그래픽 상태 Alpha 마스크는 gs의 CTM과 G 폼 Matrix를 결합하고 현재 표시가 덮는 부분의 알파만 계산한다. 마스크 폼의 BBox 밖에는 입력 0으로 전달 함수를 평가한 값을 사용한다. 경로, 고립 폼, 타일 패턴과 함께 적용해 조정한 알파 0.25·0.75·1을 확인했다. 녹아웃에서 0 마스크는 AIS 값에 따라 불투명도 또는 모양을 제한한다. [ISO 32000-1 §11.5.2·§11.6.4.3·§11.6.5.2](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=347)
 
 Luminosity 마스크는 고립 여부에 따라 BC를 마지막 합성 또는 초기 배경에 사용한다. BBox 외부에도 BC의 명도와 같은 전달 함수를 적용한다. 반투명 Multiply 표본에서 고립·비고립 결과의 마스크 입력 0.331·0.211을 독립 계산했다. CalGray 감마와 CMYK의 기본 검정, ICC 선형 RGB의 원색 XYZ 태그에서 구한 Y도 비교했다. 잘못된 BC와 혼합 공간은 진단한다. [ISO 32000-1 §11.5.3·표 144](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=344)
+
+이미지에 명시 또는 색상 키 마스크가 있거나 SMask·JPX 소프트 알파를 사용하는 경우 해당 이미지 마스크를 먼저 선택한다. 소프트 이미지를 불투명도로 해석하는 녹아웃에서 색·알파 래스터와 구분한 이미지 모양을 유지한다. 한 시험 쪽에서 이미지 불투명도 0은 AIS가 false일 때 앞 표시를 지웠고, true일 때 앞 표시를 보존했다. [ISO 32000-1 §11.6.4.2–3](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=346)
