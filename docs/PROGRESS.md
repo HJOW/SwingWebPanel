@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-05-c2a PDF 프린터 용지 크기 비교 (2026-12-13) ===
+현재 작업 번호: P62-05-c2a 완료, P62-05-c2b 미완료.
+완료한 내용: uicheck에 Letter·A4 혼합 시험 PDF와 PDF 프린터 용지 진단을 추가했다. 같은 JRE 6 Microsoft Print to PDF에서 표준 두 용지는 각각 유지되며 두 쪽의 내용도 출력된다.
+변경 파일: tools/uicheck/src/uicheck/UiCheck.java, tools/uicheck/AGENTS.md, tools/uicheck/README.md, docs/progress/pdf.md, AGENTS.md, docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 도구 빌드·실행 성공. 입력 Letter 612×792pt, A4 595×842pt는 출력에서 각각 612×792pt, 595.32×841.92pt였다. 프린터가 공개한 10개 용지에 앞서 사용한 비표준 크기는 없지만 validatePage는 원래 크기를 그대로 반환했다. 출력 PNG 두 쪽을 직접 확인했다.
+미해결 사항: 비표준 크기는 실제 드라이버에서 A4로 대체된다. 공개 Java 6 API나 다른 PDF 인쇄 서비스에서 해결 가능한지 P62-05-c2b로 남긴다. 전체 Maven 회귀는 진행 중이다.
+다음 작업 번호: P62-05-c2b 및 P62-05-a 결과 확인.
+
 === P62-05-b/c1 실제 PDF 창과 프린터 중간 확인 (2026-12-13) ===
 현재 작업 번호: P62-05-b와 P62-05-c1 완료. P62-05-c2 미완료.
 완료한 내용: Java 6 `tools/uicheck`에 두 쪽 PDF 시험 자료 생성과 PDF 이름의 서비스에만 표시 문서를 출력하는 단계를 추가했다. 실제 데스크톱 창의 첫 쪽·실제 마우스 다음 쪽·설정 끄기 및 Microsoft Print to PDF 출력의 두 쪽 내용을 확인했다. 기존 대상 덮어쓰기 거부도 확인했다.

@@ -181,7 +181,11 @@ public final class UiCheck {
             } else if ("--printpdf".equals(s)) {
                 printPdf(steps.get(++i));
             } else if ("--pdf-fixture".equals(s)) {
-                writePdfFixture(steps.get(++i));
+                writePdfFixture(steps.get(++i), false);
+            } else if ("--pdf-standard-fixture".equals(s)) {
+                writePdfFixture(steps.get(++i), true);
+            } else if ("--pdf-printer-info".equals(s)) {
+                pdfPrinterInfo();
             } else if ("--print-pdf-document".equals(s)) {
                 printPdfDocument(steps.get(++i));
             } else if ("--usepanel".equals(s)) {
@@ -308,7 +312,7 @@ public final class UiCheck {
                 || "--example".equals(step) || "--press".equals(step) || "--window".equals(step) || "--dialogshot".equals(step) || "--wheel".equals(step)
                 || "--key".equals(step) || "--type".equals(step) || "--editor-type".equals(step) || "--hangul".equals(step) || "--clickbutton".equals(step)
                 || "--expect-file".equals(step) || "--printpdf".equals(step) || "--choose-file".equals(step)
-                || "--pdf-fixture".equals(step) || "--print-pdf-document".equals(step)) {
+                || "--pdf-fixture".equals(step) || "--pdf-standard-fixture".equals(step) || "--print-pdf-document".equals(step)) {
             return 1;
         }
         return 0;
@@ -667,8 +671,9 @@ public final class UiCheck {
     /** Creates a two-page PDF with different page sizes and colors for visible and print checks.
      * 실제 표시와 인쇄 검사를 위해 서로 다른 쪽 크기와 색을 가진 두 쪽 PDF를 만든다.
      * @param path destination, which must not already exist / 미리 존재하면 안 되는 대상 경로
+     * @param standard true for Letter and A4 / Letter와 A4를 쓰려면 true
      * @throws Exception if the destination cannot be written / 대상을 쓸 수 없을 때 */
-    private void writePdfFixture(String path) throws Exception {
+    private void writePdfFixture(String path, boolean standard) throws Exception {
         File out = new File(path).getAbsoluteFile();
         if (out.exists()) {
             throw new java.io.IOException("fixture already exists: " + out);
@@ -677,6 +682,10 @@ public final class UiCheck {
             throw new java.io.IOException("cannot create fixture directory");
         }
         java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
+        int width1 = standard ? 612 : 240;
+        int height1 = standard ? 792 : 180;
+        int width2 = standard ? 595 : 360;
+        int height2 = standard ? 842 : 240;
         int[] offset = new int[8];
         pdfText(data, "%PDF-1.4\n");
         offset[1] = data.size();
@@ -684,13 +693,13 @@ public final class UiCheck {
         offset[2] = data.size();
         pdfText(data, "2 0 obj\n<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>\nendobj\n");
         offset[3] = data.size();
-        pdfText(data, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 180] "
+        pdfText(data, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + width1 + " " + height1 + "] "
                 + "/Resources << /Font << /F1 7 0 R >> >> /Contents 5 0 R >>\nendobj\n");
         offset[4] = data.size();
-        pdfText(data, "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 240] "
+        pdfText(data, "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + width2 + " " + height2 + "] "
                 + "/Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>\nendobj\n");
-        String first = "1 0 0 rg 0 0 240 180 re f 1 1 1 rg BT /F1 20 Tf 20 90 Td (PDF PAGE ONE) Tj ET";
-        String second = "0 0 1 rg 0 0 360 240 re f 1 1 1 rg BT /F1 20 Tf 20 120 Td (PDF PAGE TWO) Tj ET";
+        String first = "1 0 0 rg 0 0 " + width1 + " " + height1 + " re f 1 1 1 rg BT /F1 20 Tf 20 90 Td (PDF PAGE ONE) Tj ET";
+        String second = "0 0 1 rg 0 0 " + width2 + " " + height2 + " re f 1 1 1 rg BT /F1 20 Tf 20 120 Td (PDF PAGE TWO) Tj ET";
         offset[5] = data.size();
         pdfText(data, "5 0 obj\n<< /Length " + first.length() + " >>\nstream\n" + first + "\nendstream\nendobj\n");
         offset[6] = data.size();
@@ -732,16 +741,7 @@ public final class UiCheck {
         if (out.getParentFile() != null && !out.getParentFile().isDirectory() && !out.getParentFile().mkdirs()) {
             throw new java.io.IOException("cannot create print destination directory");
         }
-        javax.print.PrintService chosen = null;
-        javax.print.PrintService[] services = javax.print.PrintServiceLookup.lookupPrintServices(null, null);
-        // 실제 종이 프린터에는 보내지 않고 PDF라고 명시된 서비스만 고른다.
-        for (int i = 0; i < services.length; i++) {
-            String name = services[i].getName();
-            if (name.toUpperCase(java.util.Locale.US).indexOf("PDF") >= 0
-                    && (chosen == null || "Microsoft Print to PDF".equals(name))) {
-                chosen = services[i];
-            }
-        }
+        javax.print.PrintService chosen = pdfPrintService();
         if (chosen == null) {
             failures++;
             System.out.println("[print-pdf-document] FAILED: no PDF print service");
@@ -776,6 +776,76 @@ public final class UiCheck {
                 + " complete=" + finished);
         if (!finished) {
             failures++;
+        }
+    }
+
+    /** Selects only a PDF-named print service. / 이름에 PDF가 든 인쇄 서비스만 고른다.
+     * @return selected service or null / 선택한 서비스 또는 null */
+    private static javax.print.PrintService pdfPrintService() {
+        javax.print.PrintService chosen = null;
+        javax.print.PrintService[] services = javax.print.PrintServiceLookup.lookupPrintServices(null, null);
+        // 실제 종이 프린터에는 보내지 않고 PDF라고 명시된 서비스만 고른다.
+        for (int i = 0; i < services.length; i++) {
+            String name = services[i].getName();
+            if (name.toUpperCase(java.util.Locale.US).indexOf("PDF") >= 0
+                    && (chosen == null || "Microsoft Print to PDF".equals(name))) {
+                chosen = services[i];
+            }
+        }
+        return chosen;
+    }
+
+    /** Reports PDF printer media support and page validation without printing. / 인쇄하지 않고 PDF 프린터의 용지 지원과 쪽 검증을 알린다.
+     * @throws Exception if a PDF service cannot be inspected / PDF 서비스를 검사할 수 없을 때 */
+    private void pdfPrinterInfo() throws Exception {
+        javax.print.PrintService service = pdfPrintService();
+        if (service == null) {
+            failures++;
+            System.out.println("[pdf-printer-info] FAILED: no PDF print service");
+            return;
+        }
+        java.awt.print.PrinterJob job = java.awt.print.PrinterJob.getPrinterJob();
+        job.setPrintService(service);
+        javax.print.DocFlavor flavor = javax.print.DocFlavor.SERVICE_FORMATTED.PAGEABLE;
+        System.out.println("[pdf-printer-info] service=" + service.getName() + " A4="
+                + service.isAttributeValueSupported(javax.print.attribute.standard.MediaSizeName.ISO_A4, flavor, null) + " Letter="
+                + service.isAttributeValueSupported(javax.print.attribute.standard.MediaSizeName.NA_LETTER, flavor, null));
+        Object values = service.getSupportedAttributeValues(javax.print.attribute.standard.Media.class, flavor, null);
+        javax.print.attribute.standard.Media[] media = values instanceof javax.print.attribute.standard.Media[]
+                ? (javax.print.attribute.standard.Media[]) values : new javax.print.attribute.standard.Media[0];
+        double[][] dimensions = { { 240, 180 }, { 360, 240 }, { 612, 792 }, { 595, 842 } };
+        // 원본 규격 외 용지와 표준 용지가 검증 후 어떻게 바뀌는지 비교한다.
+        for (int i = 0; i < dimensions.length; i++) {
+            java.awt.print.Paper paper = new java.awt.print.Paper();
+            paper.setSize(dimensions[i][0], dimensions[i][1]);
+            paper.setImageableArea(0, 0, dimensions[i][0], dimensions[i][1]);
+            java.awt.print.PageFormat requested = new java.awt.print.PageFormat();
+            requested.setPaper(paper);
+            java.awt.print.PageFormat actual = job.validatePage(requested);
+            double nearest = Double.MAX_VALUE;
+            String nearestName = "none";
+            // 공개된 용지 이름 중 가장 가까운 치수를 찾되 가로·세로 교환도 고려한다.
+            for (int j = 0; j < media.length; j++) {
+                if (media[j] instanceof javax.print.attribute.standard.MediaSizeName) {
+                    javax.print.attribute.standard.MediaSize size = javax.print.attribute.standard.MediaSize
+                            .getMediaSizeForName((javax.print.attribute.standard.MediaSizeName) media[j]);
+                    if (size != null) {
+                        float[] inches = size.getSize(javax.print.attribute.standard.MediaSize.INCH);
+                        double w = inches[0] * 72;
+                        double h = inches[1] * 72;
+                        double normal = Math.abs(w - dimensions[i][0]) + Math.abs(h - dimensions[i][1]);
+                        double rotated = Math.abs(h - dimensions[i][0]) + Math.abs(w - dimensions[i][1]);
+                        double error = Math.min(normal, rotated);
+                        if (error < nearest) {
+                            nearest = error;
+                            nearestName = media[j].toString();
+                        }
+                    }
+                }
+            }
+            System.out.println("[pdf-printer-info] requested=" + requested.getWidth() + "x" + requested.getHeight()
+                    + " validated=" + actual.getWidth() + "x" + actual.getHeight() + " nearest=" + nearestName
+                    + " error-points=" + nearest + " media-count=" + media.length);
         }
     }
 

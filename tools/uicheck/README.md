@@ -83,6 +83,7 @@ tools/uicheck/run.sh --out build/rtc --size 300x220 --serve +  --url '{base}rtc-
 - `--printpdf 파일.pdf` 는 페이지를 실제 인쇄 시스템으로 인쇄하되 **이름에 PDF 가 든 인쇄 서비스로만**(예: Microsoft Print to PDF) 대화 상자 없이 그 파일에 씁니다.
   그런 서비스가 없으면 아무것도 인쇄하지 않고 실패합니다. 종이 프린터로는 절대 보내지 않습니다.
 - `--pdf-fixture 파일.pdf`는 크기와 색이 다른 두 쪽의 시험 PDF를 새로 만듭니다. `--print-pdf-document 출력.pdf`는 브라우저에 표시한 PDF를 PDF 인쇄 서비스로 인쇄하고 출력 파일의 끝 표식을 기다립니다. 두 명령은 이미 존재하는 파일을 덮어쓰지 않습니다. PDF 모듈이 포함된 실행 JAR을 `SWP_CLASSES`로 지정해야 합니다.
+- `--pdf-standard-fixture 파일.pdf`는 Letter와 A4 쪽을 만듭니다. `--pdf-printer-info`는 인쇄하지 않고 PDF 프린터가 공개한 용지와 크기 검증 결과를 보여 줍니다.
 - `--closedialogs` 는 열려 있는 대화 상자를 실제 입력 없이 모두 닫습니다. 창을 닫으려고 `--key alt+F4` 를 쓰지 마십시오.
 - **실제 키는 그때의 활성 창으로 갑니다.** 그래서 `--key` 와 `--type` 은 이 도구가 띄운 프로그램의 창이 활성 창일 때만 키를 보냅니다.
   활성 창이 아니면 창을 앞으로 가져오고 제목 줄을 한 번 눌러 본 뒤, 그래도 아니면 키를 보내지 않고 그 단계를 실패로 셉니다(`[SKIPPED] ... the keys were NOT sent`).
