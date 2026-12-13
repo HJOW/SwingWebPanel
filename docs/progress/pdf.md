@@ -194,3 +194,5 @@ JP2 머리부의 색 공간 후보는 부호 있는 우선순위 내림차순과
 JPX의 첫 합성 계층과 첫 코드스트림 머리부를 각 상자 유형의 파일 순서로 선택한다. 이미지·팔레트와 색 공간·채널의 개별 선언이 있으면 같은 종류의 공통 선언을 교체한다. 첫 계층에 등록을 지정한 경우 0번 코드스트림 하나만 포함할 수 있다. 후속 계층과 코드스트림은 상자 경계를 검사해 건너뛴다. [ITU-T T.801 §M.9.2.2·§M.11.5–7](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.801-200208-S%21%21PDF-E&lang=e&type=items#page=194)
 
 파일 내 분할 코드스트림은 `ftbl`의 `flst`가 가리키는 `mdat` 본문을 절대 위치 순으로 모은다. `cref`는 첫 스트림을 담은 상자보다 앞의 조각을 조립한 뒤 참조 상자 유형으로 해석한다. 가역 RGB 참조 코드스트림의 SOC·SIZ·데이터·EOC 경계에 걸쳐 다섯 조각을 구성하고 OpenJPEG 2.5.4에서 인코딩한 참조의 5,145개 샘플과 대조했다. [ITU-T T.801 §M.9.2.5–6·§M.11.3–4](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.801-200208-S%21%21PDF-E&lang=e&type=items#page=190)
+
+계층 `opct`가 있으면 공통 채널 정의 대신 적용하며 계층 자체에 채널 정의와 함께 나오면 거부한다. 형식 0·1은 마지막 채널을 각각 직선 및 사전 곱셈 불투명도로 사용한다. 형식 2는 모든 원래 색 샘플이 부호 확장까지 검증한 키 값과 일치하는 화소를 투명하게 표시할 수 있게 한다. CRG의 성분별 등록 이동량은 채널 샘플 조회에만 적용한다. [ITU-T T.801 §M.11.7.6](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.801-200208-S%21%21PDF-E&lang=e&type=items#page=200) · [ITU-T T.800 §A.9.1](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=55)

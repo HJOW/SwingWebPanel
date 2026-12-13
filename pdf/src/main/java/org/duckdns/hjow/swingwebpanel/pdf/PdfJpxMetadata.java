@@ -15,6 +15,8 @@ final class PdfJpxMetadata {
     private static final int CMAP = PdfJpxContainer.code("cmap");
     /** Box type for assigning color and opacity roles to channels. / 채널에 색과 불투명도 역할을 지정하는 상자 유형. */
     private static final int CDEF = PdfJpxContainer.code("cdef");
+    /** Box type for the opacity mode of a JPX layer. / JPX 계층의 불투명도 방식 상자 유형. */
+    static final int OPCT = PdfJpxContainer.code("opct");
     /** Number of possible channels before assigning output color roles. / 출력 색 역할을 정하기 전 허용하는 채널 수. */
     private static final int MAX_CHANNELS = 256;
     /** Number of possible channel associations admitted in a box. / 한 상자에서 허용하는 채널 연관 수. */
@@ -42,6 +44,8 @@ final class PdfJpxMetadata {
     Mapping[] mappings;
     /** Explicit channel roles and associations, or null when absent. / 명시한 채널 역할과 연관, 없으면 null. */
     Definition[] definitions;
+    /** Layer opacity mode, or null when using explicit channel roles. / 계층 불투명도 방식, 명시 채널 역할을 사용하면 null. */
+    Opacity opacity;
 
     /** Starts an empty metadata scope for a codestream or a layer. / 코드스트림이나 계층의 빈 메타데이터 범위를 시작한다. */
     PdfJpxMetadata() {
@@ -67,6 +71,9 @@ final class PdfJpxMetadata {
         } else if (type == CDEF) {
             unique(definitions, data);
             definitions = readDefinitions(data);
+        } else if (type == OPCT) {
+            unique(opacity, data);
+            opacity = new Opacity(data);
         }
     }
 
@@ -99,6 +106,26 @@ final class PdfJpxMetadata {
             }
         }
         Collections.sort(colors, PRIORITY);
+    }
+
+    /** A JPX layer's final alpha channel or chroma-key declaration. / JPX 계층의 마지막 알파 채널 또는 색 키 선언. */
+    static final class Opacity {
+        /** Straight alpha, premultiplied alpha or chroma key as encoded by JPX. / JPX가 부호화한 직선 알파·사전 곱셈 알파·색 키. */
+        final int mode;
+        /** Raw key values, deferred until the mapped channel depths are known. / 매핑된 채널 정밀도를 알 때까지 보관하는 원래 키 값. */
+        final PdfJpxCursor key;
+
+        /** Reads the layer's opacity type and retains optional key values. / 계층의 불투명도 유형을 읽고 선택 키 값을 보관한다.
+         * @param data complete opacity declaration payload / 전체 불투명도 선언 본문
+         * @throws PdfException on an invalid mode or payload / 방식이나 본문이 올바르지 않을 때
+         */
+        private Opacity(PdfJpxCursor data) throws PdfException {
+            mode = data.u8();
+            if (mode > 2 || (mode == 2 ? data.remaining() < 2 : data.remaining() != 0)) {
+                throw PdfLexer.error("Invalid PDF JPEG 2000 layer opacity box", data.position());
+            }
+            key = mode == 2 ? data.copy() : null;
+        }
     }
 
     /** Checks that a singleton metadata box has not appeared in this scope. / 단일 메타데이터 상자가 이 범위에 이미 나타나지 않았는지 확인한다.

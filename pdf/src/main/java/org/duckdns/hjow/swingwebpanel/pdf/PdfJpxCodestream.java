@@ -22,6 +22,8 @@ final class PdfJpxCodestream {
     final List<Segment> mainSegments = new ArrayList<Segment>();
     /** Tiles indexed by SIZ raster order. / SIZ 래스터 순서로 찾는 타일. */
     final Tile[] tiles;
+    /** Optional paired horizontal and vertical CRG fractions, packed by component. / 성분별로 묶은 선택 가로·세로 CRG 분수. */
+    int[] registration;
     /** Number of stored supplemental segments used to bound memory. / 메모리 사용을 제한하는 보관 추가 세그먼트 수. */
     private int segmentCount;
     /** Whether packet headers are packed in main-header PPM segments. / 패킷 머리부를 주 머리부의 PPM 세그먼트에 모았는지 여부. */
@@ -174,7 +176,17 @@ final class PdfJpxCodestream {
             switch (code) {
                 case 0xFF64: // 주석의 내용은 화소 복원에 필요하지 않다.
                     break;
-                case 0xFF55: case 0xFF57: case 0xFF60: case 0xFF63: // TLM, PLM, PPM, CRG
+                case 0xFF63: // 성분 등록은 한 번만 읽고 렌더링에서 적용한다.
+                    if (!main || registration != null || fields.remaining() != 4 * geometry.components.length) {
+                        throw PdfLexer.error("Invalid PDF JPEG 2000 component registration marker", start);
+                    }
+                    registration = new int[geometry.components.length];
+                    // 성분마다 한 쌍인 16비트 분수를 정수 하나에 보관한다.
+                    for (int i = 0; i < registration.length; i++) {
+                        registration[i] = (int) fields.u32();
+                    }
+                    break;
+                case 0xFF55: case 0xFF57: case 0xFF60: // TLM, PLM, PPM
                     if (!main) {
                         throw PdfLexer.error("Main PDF JPEG 2000 marker in tile header", start);
                     }

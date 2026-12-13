@@ -63,6 +63,64 @@ public final class PdfJpxChannelsTest {
         reject(source, "0005" + rgb + "000300010001000300020002", "requires one opacity channel");
     }
 
+    /** Applies a half-step component registration without changing its decoded samples. / 원래 디코딩 샘플을 바꾸지 않고 성분 등록의 반 간격을 적용한다.
+     * @throws IOException if the source cannot be decoded / 원본을 디코딩하지 못할 때
+     */
+    public void testRegisteredSubsampledComponent() throws IOException {
+        String marker = "ff63000a0000000080000000";
+        int[][] components = { { 7, 1, 1 }, { 7, 2, 1 } };
+        String packets = "00cfb40c097457";
+        PdfJpxImage image = PdfJpxImageTest.image(4, 1, components, GRAY + marker, packets);
+        PdfJpxChannels.Channel half = new PdfJpxChannels(image, new PdfJpxMetadata()).colors[1];
+        Check.equal(30, half.source.samples[0], "CRG leaves the first stored sample unchanged");
+        Check.equal(220, half.source.samples[1], "CRG leaves the second stored sample unchanged");
+        Check.equal(30, half.sample(2, 0), "half of the sample interval shifts the transition to the right");
+        Check.equal(220, half.sample(3, 0), "shifted transition reaches the second sample");
+        try {
+            PdfJpxImageTest.image(4, 1, components, GRAY + marker + marker, packets);
+            Check.fail("Accepted duplicate component registration");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), "registration marker", "duplicate component registration diagnostic");
+        }
+    }
+
+    /** Separates final straight and premultiplied channels and compares native chroma keys. / 마지막 직선·사전 곱셈 채널을 분리하고 원래 색 키를 비교한다.
+     * @throws IOException if the test source or layer fields are invalid / 시험 원본이나 계층 필드가 올바르지 않을 때
+     */
+    public void testLayerOpacityModesAndSignedChromaKey() throws IOException {
+        PdfJpxImage source = PdfJpxImageTest.image(1, 1, new int[][] { { 0x87, 1, 1 }, { 7, 1, 1 } },
+                GRAY, "df80080700");
+        PdfJpxChannels straight = layerChannels(source, "00");
+        PdfJpxChannels premultiplied = layerChannels(source, "01");
+        Check.equal(1, straight.colors.length, "opacity is separated from all colors");
+        Check.isTrue(!straight.wholeOpacity().premultiplied, "type zero is straight alpha");
+        Check.isTrue(premultiplied.wholeOpacity().premultiplied, "type one is premultiplied alpha");
+        Check.equal(128, premultiplied.wholeOpacity().channel.sample(0, 0), "last channel supplies alpha");
+        PdfJpxChannels keyed = layerChannels(source, "02028080");
+        Check.isTrue(keyed.matchesChromaKey(0, 0), "both signed and unsigned samples match the color key");
+        PdfJpxChannels missed = layerChannels(source, "02028081");
+        Check.isTrue(!missed.matchesChromaKey(0, 0), "one different sample makes the pixel opaque");
+        PdfJpxImage tenBits = PdfJpxImageTest.image(1, 1, new int[][] { { 0x89, 1, 1 } }, GRAY, "00");
+        try {
+            layerChannels(tenBits, "020103ff");
+            Check.fail("Accepted a negative chroma key without padding ones");
+        } catch (PdfException error) {
+            Check.contains(error.getMessage(), "chroma-key sign padding", "malformed color key diagnostic");
+        }
+    }
+
+    /** Applies an encoded JPX layer opacity declaration to sample planes. / 인코딩한 JPX 계층 불투명도 선언을 샘플 평면에 적용한다.
+     * @param source reconstructed JPEG 2000 image / 복원한 JPEG 2000 이미지
+     * @param opacity hexadecimal opacity payload / 16진수 불투명도 본문
+     * @return mapped colors with their layer opacity / 계층 불투명도가 있는 매핑된 색
+     * @throws PdfException if the layer declaration is invalid / 계층 선언이 올바르지 않을 때
+     */
+    private static PdfJpxChannels layerChannels(PdfJpxImage source, String opacity) throws PdfException {
+        PdfJpxMetadata metadata = new PdfJpxMetadata();
+        metadata.read(PdfJpxMetadata.OPCT, new PdfJpxCursor(PdfJpxTileSamplesTest.hex(opacity)));
+        return new PdfJpxChannels(source, metadata);
+    }
+
     /** Checks rejection of an opacity arrangement that PDF cannot apply uniformly. / PDF가 전체에 공통으로 적용할 수 없는 불투명도 배치를 거부하는지 확인한다.
      * @param source decoded image planes / 디코딩한 이미지 평면
      * @param cdef encoded channel definition fields / 인코딩한 채널 정의 필드

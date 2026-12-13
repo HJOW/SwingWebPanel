@@ -12,9 +12,10 @@ final class PdfJpxImage {
 
     /** Checks the combined sample budget and allocates the native component planes. / 총 샘플 한도를 확인하고 원래 성분 평면을 할당한다.
      * @param geometry SIZ dimensions and component declarations / SIZ 치수와 성분 선언
+     * @param registration optional CRG fractions by component / 성분별 선택 CRG 분수
      * @throws PdfException if full image storage would exceed the decoder limit / 전체 이미지 저장량이 디코더 한도를 초과할 때
      */
-    private PdfJpxImage(PdfJpxGeometry geometry) throws PdfException {
+    private PdfJpxImage(PdfJpxGeometry geometry, int[] registration) throws PdfException {
         this.geometry = geometry;
         Bounds[] bounds = new Bounds[geometry.components.length];
         long count = 0;
@@ -29,7 +30,7 @@ final class PdfJpxImage {
         components = new Component[bounds.length];
         // 성분별 샘플 수와 정밀도를 그대로 보존하는 평면을 만든다.
         for (int c = 0; c < components.length; c++) {
-            components[c] = new Component(geometry.components[c], bounds[c]);
+            components[c] = new Component(geometry.components[c], bounds[c], registration == null ? 0 : registration[c]);
         }
     }
 
@@ -42,7 +43,7 @@ final class PdfJpxImage {
         PdfJpxCodestream stream = PdfJpxCodestream.read(container);
         PdfJpxPacketHeaders.Packed[] mainHeaders = PdfJpxPacketHeaders.main(stream);
         PdfJpxTileSamples.Work work = new PdfJpxTileSamples.Work();
-        PdfJpxImage image = new PdfJpxImage(stream.geometry);
+        PdfJpxImage image = new PdfJpxImage(stream.geometry, stream.registration);
         // 타일의 임시 데이터를 사용하는 동안 복원하고 최종 성분 평면에 복사한다.
         for (int i = 0; i < stream.tiles.length; i++) {
             PdfInput.checkInterrupted();
@@ -135,14 +136,21 @@ final class PdfJpxImage {
         final Bounds bounds;
         /** Row-major rounded and level-shifted samples. / 행 우선으로 반올림하고 레벨을 복구한 샘플. */
         final long[] samples;
+        /** Horizontal offset in units of the sample step divided by 65536. / 가로 샘플 간격을 65536으로 나눈 단위의 이동량. */
+        final int horizontalOffset;
+        /** Vertical offset in units of the sample step divided by 65536. / 세로 샘플 간격을 65536으로 나눈 단위의 이동량. */
+        final int verticalOffset;
 
         /** Allocates a component which can preserve the entire supported integer sample range. / 지원하는 정수 샘플 전체 범위를 보존할 성분을 할당한다.
          * @param sampling original component description / 원래 성분 설명
          * @param bounds full component bounds on its sample grid / 샘플 격자의 전체 성분 경계
+         * @param registration paired horizontal and vertical registration fractions / 가로와 세로 등록 분수 쌍
          */
-        private Component(PdfJpxGeometry.Component sampling, Bounds bounds) {
+        private Component(PdfJpxGeometry.Component sampling, Bounds bounds, int registration) {
             this.sampling = sampling;
             this.bounds = bounds;
+            horizontalOffset = registration >>> 16;
+            verticalOffset = registration & 65535;
             samples = new long[bounds.width() * bounds.height()];
         }
 

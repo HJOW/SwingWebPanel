@@ -203,7 +203,7 @@ final class PdfJpxContainer {
             Box box = boundedBox(layer, i);
             if (box.type == CROSS_REFERENCE) {
                 int target = (int) box.data.u32();
-                if (target != COLOUR_GROUP && target != CHANNELS && target != REGISTRATION) {
+                if (target != COLOUR_GROUP && target != CHANNELS && target != REGISTRATION && target != PdfJpxMetadata.OPCT) {
                     continue;
                 }
                 box = fragments.reference(target, box.data);
@@ -223,7 +223,7 @@ final class PdfJpxContainer {
                 if (local.colors.isEmpty()) {
                     throw PdfLexer.error("Empty PDF JPEG 2000 colour group", box.data.position());
                 }
-            } else if (box.type == CHANNELS) {
+            } else if (box.type == CHANNELS || box.type == PdfJpxMetadata.OPCT) {
                 local.read(box.type, box.data);
             } else if (box.type == REGISTRATION) {
                 if (registered) {
@@ -237,7 +237,13 @@ final class PdfJpxContainer {
             metadata.colors.clear();
             metadata.colors.addAll(local.colors);
         }
-        if (local.definitions != null) {
+        if (local.opacity != null) {
+            if (local.definitions != null) {
+                throw PdfLexer.error("Conflicting PDF JPEG 2000 channel and opacity declarations", layer.position());
+            }
+            metadata.opacity = local.opacity;
+            metadata.definitions = null;
+        } else if (local.definitions != null) {
             metadata.definitions = local.definitions;
         }
     }
@@ -387,7 +393,7 @@ final class PdfJpxContainer {
                         throw PdfLexer.error("Duplicate PDF JPEG 2000 component depths box", box.data.position());
                     }
                     depths = box.data;
-                } else if (global || box.type == PALETTE || box.type == MAPPING) {
+                } else if (global && box.type != PdfJpxMetadata.OPCT || box.type == PALETTE || box.type == MAPPING) {
                     metadata.read(box.type, box.data);
                 }
             }

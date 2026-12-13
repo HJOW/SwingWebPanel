@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -12,6 +13,8 @@ final class PdfJpxChannels {
     final Channel[] colors;
     /** Explicit opacity associations on the mapped channels. / 매핑한 채널의 명시 불투명도 연관. */
     private final List<OpacityAssociation> opacity = new ArrayList<OpacityAssociation>();
+    /** A native transparent color, or null without chroma keying. / 원래 값으로 표현한 투명색, 색 키가 없으면 null. */
+    private final long[] chromaKey;
 
     /** Associates component indices with direct samples or palette columns and puts colors in order. / 성분 색인에 직접 샘플 또는 팔레트 열을 연결하고 색 순서를 정한다.
      * @param image reconstructed codestream sample planes / 복원한 코드스트림 샘플 평면
@@ -28,11 +31,71 @@ final class PdfJpxChannels {
             int column = mapping == null ? -1 : mapping.column;
             channels[i] = new Channel(image.components[component], metadata.palette, column);
         }
-        if (metadata.definitions == null) {
-            colors = channels;
+        PdfJpxMetadata.Opacity layerOpacity = metadata.opacity;
+        if (layerOpacity != null && layerOpacity.key == null) {
+            if (channels.length < 2) {
+                throw PdfLexer.error("Missing PDF JPEG 2000 colour channel before opacity", 0);
+            }
+            int alpha = channels.length - 1;
+            colors = Arrays.copyOf(channels, alpha);
+            opacity.add(new OpacityAssociation(channels[alpha], layerOpacity.mode == 1, 0));
         } else {
-            colors = orderColors(channels, metadata.definitions);
+            colors = metadata.definitions == null ? channels : orderColors(channels, metadata.definitions);
         }
+        chromaKey = layerOpacity != null && layerOpacity.key != null ? readKey(layerOpacity.key.copy()) : null;
+    }
+
+    /** Tests for a fully transparent native color at this pixel. / 이 화소가 완전히 투명한 원래 색인지 확인한다.
+     * @param x reference column / 기준 열
+     * @param y reference row / 기준 행
+     * @return whether the native samples match every chroma-key value / 원래 샘플이 모든 색 키 값과 일치하는지 여부
+     */
+    boolean matchesChromaKey(int x, int y) {
+        if (chromaKey == null) {
+            return false;
+        }
+        // 색 키는 정규화하기 전 각 채널의 원래 정수에 대해 비교한다.
+        for (int c = 0; c < colors.length; c++) {
+            if (colors[c].sample(x, y) != chromaKey[c]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Reads color-key values using each mapped channel's precision and sign. / 매핑한 채널마다 정밀도와 부호를 적용해 색 키 값을 읽는다.
+     * @param input chroma-key bytes beginning with the channel count / 채널 수로 시작하는 색 키 바이트
+     * @return one native value per color channel / 색 채널마다 원래 값 하나
+     * @throws PdfException on invalid count, width or sign padding / 수·너비 또는 부호 패딩이 올바르지 않을 때
+     */
+    private long[] readKey(PdfJpxCursor input) throws PdfException {
+        if (input.u8() != colors.length) {
+            throw PdfLexer.error("Invalid PDF JPEG 2000 chroma-key channel count", input.position());
+        }
+        long[] values = new long[colors.length];
+        // 채널마다 바이트 정렬 길이와 부호 패딩이 다를 수 있다.
+        for (int c = 0; c < colors.length; c++) {
+            Channel channel = colors[c];
+            int bytes = (channel.precision + 7) / 8;
+            long encoded = 0;
+            // 가장 높은 바이트부터 읽어 원래 정밀도와 패딩을 보존한다.
+            for (int i = 0; i < bytes; i++) {
+                encoded = encoded << 8 | input.u8();
+            }
+            long range = 1L << channel.precision;
+            long sample = encoded & (range - 1);
+            if (channel.signed && sample >= range / 2) {
+                sample -= range;
+            }
+            if ((sample & ((1L << (bytes * 8)) - 1)) != encoded) {
+                throw PdfLexer.error("Invalid PDF JPEG 2000 chroma-key sign padding", input.position() - bytes);
+            }
+            values[c] = sample;
+        }
+        if (input.remaining() != 0) {
+            throw PdfLexer.error("Excess PDF JPEG 2000 chroma-key data", input.position());
+        }
+        return values;
     }
 
     /** Finds explicitly declared color components and opacity groups. / 명시적으로 선언된 색 성분과 불투명도 그룹을 찾는다.
@@ -160,8 +223,8 @@ final class PdfJpxChannels {
                 // 표본점이 하나도 없는 매우 작은 저해상도 성분의 기본값은 중립 레벨이다.
                 raw = source.sampling.signed ? 0 : 1L << (source.sampling.precision - 1);
             } else {
-                int column = Math.max(bounds.left, Math.min(bounds.right - 1, x / source.sampling.horizontal));
-                int row = Math.max(bounds.top, Math.min(bounds.bottom - 1, y / source.sampling.vertical));
+                int column = gridPosition(x, source.sampling.horizontal, source.horizontalOffset, bounds.left, bounds.right);
+                int row = gridPosition(y, source.sampling.vertical, source.verticalOffset, bounds.top, bounds.bottom);
                 raw = source.samples[(row - bounds.top) * bounds.width() + column - bounds.left];
             }
             if (column >= 0) {
@@ -169,6 +232,19 @@ final class PdfJpxChannels {
                 return palette.entries[index][column];
             }
             return raw;
+        }
+
+        /** Maps a reference coordinate to the registered native sample grid. / 기준 좌표를 등록된 원래 샘플 격자에 대응한다.
+         * @param reference absolute reference coordinate / 절대 기준 좌표
+         * @param step distance between native samples / 원래 샘플 사이의 거리
+         * @param offset registration fraction of one native step / 원래 한 간격의 등록 분수
+         * @param start first native coordinate / 첫 원래 좌표
+         * @param end exclusive end of the native grid / 원래 격자의 마지막 다음 좌표
+         * @return coordinate clamped to the available samples / 사용 가능한 샘플 범위로 제한한 좌표
+         */
+        private static int gridPosition(int reference, int step, int offset, int start, int end) {
+            int coordinate = offset == 0 ? reference / step : (int) ((((long) reference << 16) / step - offset) >> 16);
+            return Math.max(start, Math.min(end - 1, coordinate));
         }
 
         /** Maps a native signed or unsigned sample to the full normalized range. / 원래 부호 또는 비부호 샘플을 전체 정규화 범위로 변환한다.

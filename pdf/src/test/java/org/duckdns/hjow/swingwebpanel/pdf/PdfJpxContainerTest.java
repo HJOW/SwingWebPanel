@@ -143,6 +143,23 @@ public final class PdfJpxContainerTest {
         reject(PdfJpxPacketRoutingTest.join(leading, header), PdfException.Kind.INVALID_FORMAT, "outside media data");
     }
 
+    /** Gives layer opacity precedence over a file-wide channel definition. / 계층 불투명도를 파일 전체 채널 정의보다 우선한다.
+     * @throws IOException if test metadata cannot be constructed or read / 시험 메타데이터를 만들거나 읽지 못할 때
+     */
+    public void testJpxLayerOpacityOverridesDefaultChannelDefinition() throws IOException {
+        byte[] jp2 = header(1, 1, 2, 7, null);
+        byte[] definitions = PdfJpxMetadataTest.box("cdef", "0002000000000001000100000002");
+        byte[] global = box("jp2h", PdfJpxPacketRoutingTest.join(Arrays.copyOfRange(jp2, 8, jp2.length), definitions), 0);
+        byte[] opacity = box("opct", new byte[] { 1 }, 0);
+        byte[] layer = box("jplh", opacity, 0);
+        byte[] stream = box("jp2c", CODESTREAM, 0);
+        PdfJpxMetadata metadata = PdfJpxContainer.read(container("jpx ", "jpxb", global, layer, stream)).metadata;
+        Check.equal(1, metadata.opacity.mode, "layer opacity replaces the default channel declaration");
+        Check.isTrue(metadata.definitions == null, "default channel definitions are discarded");
+        byte[] conflicting = box("jplh", PdfJpxPacketRoutingTest.join(opacity, definitions), 0);
+        reject(container("jpx ", "jpxb", global, conflicting, stream), PdfException.Kind.INVALID_FORMAT, "Conflicting");
+    }
+
     /** Makes a first-layer colour group pointing to two source fragments. / 원본 조각 두 개를 가리키는 첫 계층 색 그룹을 만든다.
      * @param first first colour bytes' file position / 첫 색 바이트의 파일 위치
      * @param second second colour bytes' file position / 두 번째 색 바이트의 파일 위치
