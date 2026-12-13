@@ -2,14 +2,16 @@
 function rtcTrickle(peer) {
     var candidates = [];
     var complete = new Promise(function(resolve) {
-        peer.addEventListener('icecandidate', function(event) {
+        function collect(event) {
             if (event.candidate !== null) {
                 candidates.push(event.candidate.toJSON());
             } else {
+                peer.removeEventListener('icecandidate', collect);
                 candidates.push(null);
                 resolve(candidates);
             }
-        });
+        }
+        peer.addEventListener('icecandidate', collect);
     });
     async function publish(path, body) {
         var response = await fetch('/rtc-bus/' + path, {method: 'POST', body: body, cache: 'no-store'});
@@ -45,6 +47,7 @@ function rtcTrickle(peer) {
                     || !peer.remoteDescription.sdp.includes('a=candidate:')) {
                 throw new Error('Missing candidate or completion: ' + path);
             }
+            return signals[0];
         }
     };
 }

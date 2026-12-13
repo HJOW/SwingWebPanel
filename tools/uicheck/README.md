@@ -73,6 +73,8 @@ tools/uicheck/run.sh --out build/rtc --size 300x220 --serve +  --url '{base}rtc-
 
 Trickle ICE 시험에서는 Swing과 Chromium 양쪽 URL에 `?trickle`을 붙이고 `--expect-storage rtc.data.trickle exchanged-and-closed`를 사용합니다. 후보를 비운 SDP를 먼저 교환하고, 별도 루프백 메시지로 후보와 완료를 전달한 뒤 데이터가 왕복해야 통과합니다.
 
+두 URL에 `?trickle-restart`를 붙이면 첫 채널이 닫힌 뒤 Chromium이 ICE를 재시작합니다. `--expect-storage rtc.data.restart connected-and-stale-rejected`로 새 연결과 이전 세대 후보 거부를 확인할 수 있습니다.
+
 ## 데스크톱 앱과 PDF 인쇄 확인 (P31-11)
 
 - 데스크톱 브라우저 앱의 실제 창을 확인하려면 예제 이름 자리에 완전한 클래스 이름을 줍니다.

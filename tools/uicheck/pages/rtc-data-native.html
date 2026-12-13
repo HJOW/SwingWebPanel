@@ -4,7 +4,8 @@
 <script src="rtc-data-trickle.js"></script>
 <script>
 const peer = new RTCPeerConnection({iceServers: []});
-const trickle = location.search.includes('trickle') ? rtcTrickle(peer) : null;
+const useTrickle = location.search.includes('trickle');
+const verifyRestart = location.search.includes('restart');
 const channel = peer.createDataChannel('loopback', {protocol: 'test'});
 let textSeen = false;
 let bytesSeen = false;
@@ -34,12 +35,17 @@ channel.onerror = () => send('native', 'channel error');
 channel.onclose = () => {
     if (textSeen && bytesSeen && peer.connectionState === 'connected') {
         send('native', 'channel closed with peer connected');
+        if (verifyRestart) negotiate('-restart').catch(error => send('native', String(error)));
     }
 };
 async function connect() {
     const version = navigator.userAgent.match(/Chrom(?:e|ium)\/([\d.]+)/);
     if (version) await send('native', 'Chromium ' + version[1]);
-    await peer.setLocalDescription(await peer.createOffer());
+    await negotiate('');
+}
+async function negotiate(suffix) {
+    const trickle = useTrickle ? rtcTrickle(peer) : null;
+    await peer.setLocalDescription(await peer.createOffer({iceRestart: !!suffix}));
     if (peer.iceGatheringState !== 'complete') {
         await new Promise(resolve => {
             peer.onicegatheringstatechange = () => {
@@ -47,12 +53,12 @@ async function connect() {
             };
         });
     }
-    if (trickle) await trickle.publishDescription('offer');
-    else await send('offer', peer.localDescription.sdp);
+    if (trickle) await trickle.publishDescription('offer' + suffix);
+    else await send('offer' + suffix, peer.localDescription.sdp);
     let answer = '';
     // Swing에서 응답 SDP를 게시할 때까지 루프백 중계 경로를 확인한다.
     for (let attempt = 0; !answer && attempt < 80; attempt++) {
-        answer = await (await fetch('/rtc-bus/answer', {cache: 'no-store'})).text();
+        answer = await (await fetch('/rtc-bus/answer' + suffix, {cache: 'no-store'})).text();
         if (!answer) await new Promise(resolve => setTimeout(resolve, 250));
     }
     if (!answer) {
@@ -61,8 +67,8 @@ async function connect() {
     }
     await peer.setRemoteDescription({type: 'answer', sdp: answer});
     if (trickle) {
-        await Promise.all([trickle.publishCandidates('offer-candidates'), trickle.readCandidates('answer-candidates')]);
-        await send('native', 'trickle candidates and completion received');
+        await Promise.all([trickle.publishCandidates('offer' + suffix + '-candidates'), trickle.readCandidates('answer' + suffix + '-candidates')]);
+        await send('native', (suffix ? 'restart ' : '') + 'trickle candidates and completion received');
     }
 }
 connect().catch(error => send('native', String(error)));

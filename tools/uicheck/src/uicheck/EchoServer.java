@@ -193,9 +193,8 @@ final class EchoServer implements Runnable {
      * @param body submitted bytes / 제출 바이트
      * @throws IOException if the response cannot be sent / 응답을 보낼 수 없을 때 */
     private synchronized void rtcMessage(OutputStream out, String path, String method, byte[] body) throws IOException {
-        if (!path.equals("/rtc-bus/offer") && !path.equals("/rtc-bus/answer") && !path.equals("/rtc-bus/native")
-                && !path.equals("/rtc-bus/swing") && !path.equals("/rtc-bus/offer-candidates")
-                && !path.equals("/rtc-bus/answer-candidates")) {
+        if (!path.matches("/rtc-bus/(offer|answer)(-restart)?(-candidates)?")
+                && !path.equals("/rtc-bus/native") && !path.equals("/rtc-bus/swing")) {
             send(out, "404 Not Found", "text/plain", null, new byte[0]);
             return;
         }

@@ -4,9 +4,11 @@
 <script src="rtc-data-trickle.js"></script>
 <script>
 var peer = new RTCPeerConnection();
-var trickle = location.search.includes('trickle') ? rtcTrickle(peer) : null;
-var candidatesSeen = !trickle;
-var remaining = 200;
+var useTrickle = location.search.includes('trickle');
+var verifyRestart = location.search.includes('restart');
+var candidatesSeen = !useTrickle;
+var initialRemoteCandidate;
+var initialLocalFragment;
 var textSeen = false;
 var bytesSeen = false;
 function send(path, value) {
@@ -37,8 +39,9 @@ peer.ondatachannel = function(event) {
     channel.onclose = function() {
         if (textSeen && bytesSeen && peer.connectionState === 'connected') {
             sessionStorage.setItem('rtc.data', 'exchanged-and-closed');
-            if (trickle && candidatesSeen) sessionStorage.setItem('rtc.data.trickle', 'exchanged-and-closed');
+            if (useTrickle && candidatesSeen) sessionStorage.setItem('rtc.data.trickle', 'exchanged-and-closed');
             send('swing', 'text and binary verified; channel closed');
+            if (verifyRestart) waitForOffer('-restart', 160);
             // 최초 전송 동의가 만료되는 30초 이후에도 선택 경로가 갱신되는지 확인한다.
             setTimeout(function() {
                 if (peer.connectionState === 'connected' && peer.iceConnectionState === 'connected') {
@@ -49,29 +52,57 @@ peer.ondatachannel = function(event) {
         }
     };
 };
-function waitForOffer() {
+function localFragment() {
+    var match = /^a=ice-ufrag:(.+)$/m.exec(peer.localDescription.sdp);
+    return match ? match[1] : '';
+}
+async function verifyRestartConnection(next) {
+    if (!initialRemoteCandidate.usernameFragment || initialRemoteCandidate.usernameFragment === next.usernameFragment
+            || initialLocalFragment === localFragment()) {
+        throw new Error('ICE restart credentials were not rotated');
+    }
+    try {
+        await peer.addIceCandidate(initialRemoteCandidate);
+        throw new Error('Old candidate was accepted');
+    } catch (error) {
+        if (error.name !== 'OperationError') throw error;
+    }
+    // 새 후보를 등록한 뒤 교체 ICE 소켓의 연결을 기다린다.
+    for (var remaining = 80; remaining > 0 && peer.connectionState !== 'connected'; remaining--) {
+        await new Promise(function(resolve) { setTimeout(resolve, 125); });
+    }
+    if (peer.connectionState !== 'connected') throw new Error('ICE restart did not connect');
+    sessionStorage.setItem('rtc.data.restart', 'connected-and-stale-rejected');
+    send('swing', 'restarted ICE connected; stale candidate rejected');
+}
+function waitForOffer(suffix, remaining) {
     var request = new XMLHttpRequest();
-    request.open('GET', '/rtc-bus/offer');
+    request.open('GET', '/rtc-bus/offer' + suffix);
     request.onload = function() {
         if (!request.responseText && remaining-- > 0) {
-            setTimeout(waitForOffer, 250);
+            setTimeout(function() { waitForOffer(suffix, remaining); }, 250);
             return;
         }
         if (!request.responseText) {
             send('swing', 'offer timeout');
             return;
         }
+        var trickle = useTrickle ? rtcTrickle(peer) : null;
         peer.setRemoteDescription({type: 'offer', sdp: request.responseText})
             .then(function() { return peer.createAnswer(); })
             .then(function(answer) { return peer.setLocalDescription(answer); })
             .then(function() {
                 if (!trickle) {
-                    send('answer', peer.localDescription.sdp);
+                    send('answer' + suffix, peer.localDescription.sdp);
                     return;
                 }
-                return trickle.publishDescription('answer').then(function() {
-                    return Promise.all([trickle.publishCandidates('answer-candidates'), trickle.readCandidates('offer-candidates')]);
-                }).then(function() {
+                return trickle.publishDescription('answer' + suffix).then(function() {
+                    return Promise.all([trickle.publishCandidates('answer' + suffix + '-candidates'),
+                        trickle.readCandidates('offer' + suffix + '-candidates')]);
+                }).then(function(results) {
+                    if (suffix) return verifyRestartConnection(results[1]);
+                    initialRemoteCandidate = results[1];
+                    initialLocalFragment = localFragment();
                     candidatesSeen = true;
                     send('swing', 'trickle candidates and completion received');
                 });
@@ -80,5 +111,5 @@ function waitForOffer() {
     };
     request.send();
 }
-waitForOffer();
+waitForOffer('', 200);
 </script>
