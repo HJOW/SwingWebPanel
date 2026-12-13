@@ -290,7 +290,8 @@ final class PdfText {
             PdfInput.checkInterrupted();
             int code = raw & 255;
             PdfFont.Glyph glyph = style.font.glyph(code);
-            if ((style.mode & 3) == 0 || (style.mode & 3) == 2) {
+            // Type 3 제작 명령의 모양은 Tr 3일 때만 숨긴다.
+            if (glyph.type3 != null ? style.mode != 3 : (style.mode & 3) == 0 || (style.mode & 3) == 2) {
                 paintGlyph(glyph, state, graphics, offset);
             }
             double word = code == 32 ? style.wordSpacing : 0;
@@ -311,6 +312,10 @@ final class PdfText {
         toPage.concatenate(matrix);
         toPage.translate(0, style.rise);
         toPage.scale(style.size * style.horizontalScale, style.size);
+        if (glyph.type3 != null) {
+            graphics.paintType3(glyph, toPage, offset);
+            return;
+        }
         Shape outline = toPage.createTransformedShape(glyph.outline);
         Rectangle2D bounds = outline.getBounds2D();
         if (!bounded(bounds.getMinX()) || !bounded(bounds.getMaxX()) || !bounded(bounds.getMinY()) || !bounded(bounds.getMaxY())) {

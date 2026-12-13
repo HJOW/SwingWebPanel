@@ -35,6 +35,8 @@ final class PdfFont {
     private final PdfTrueTypeFont trueType;
     /** Whether the TrueType program's symbolic mapping takes priority. / TrueType 프로그램의 기호 매핑을 우선하는지 여부. */
     private final boolean symbolicTrueType;
+    /** Content-stream glyphs for a Type 3 font or null for an outline font. / Type 3 글꼴의 콘텐츠 스트림 글리프, 외곽선 글꼴이면 null. */
+    private final PdfType3Font type3;
     /** Shared page budget for interpreted glyphs. / 해석 글리프의 공유 쪽 한도. */
     private final PdfContent content;
     /** Font resource selection position for diagnostics. / 진단에 사용할 글꼴 리소스 선택 위치. */
@@ -53,12 +55,13 @@ final class PdfFont {
      * @param type1 embedded Type 1 program when present / 제공한 경우 내장 Type 1 프로그램
      * @param trueType embedded TrueType program when present / 제공한 경우 내장 TrueType 프로그램
      * @param symbolicTrueType whether to try the built-in symbol mappings first / 내장 기호 매핑을 먼저 시도할지 여부
+     * @param type3 content stream font if selected / 콘텐츠 스트림 글꼴을 선택한 경우의 글꼴
      * @param content shared page budget / 공유 쪽 한도
      * @param offset source position for diagnostics / 진단 원본 위치
      */
     private PdfFont(PdfFontEncoding encoding, PdfStandardFonts.Face standard, Font fallback, int first,
             double[] widths, double missingWidth, boolean dingbats, PdfType1Program type1, PdfTrueTypeFont trueType,
-            boolean symbolicTrueType, PdfContent content, long offset) {
+            boolean symbolicTrueType, PdfType3Font type3, PdfContent content, long offset) {
         this.encoding = encoding;
         this.standard = standard;
         this.fallback = fallback;
@@ -69,6 +72,7 @@ final class PdfFont {
         this.type1 = type1;
         this.trueType = trueType;
         this.symbolicTrueType = symbolicTrueType;
+        this.type3 = type3;
         this.content = content;
         this.offset = offset;
     }
@@ -88,6 +92,10 @@ final class PdfFont {
             throw PdfLexer.error("Expected PDF font subtype", offset);
         }
         String subtype = type.name();
+        if ("Type3".equals(subtype)) {
+            PdfType3Font type3 = new PdfType3Font(file, entries, offset);
+            return new PdfFont(null, null, null, 0, null, Double.NaN, false, null, null, false, type3, content, offset);
+        }
         if (!"Type1".equals(subtype) && !"MMType1".equals(subtype) && !"TrueType".equals(subtype)) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF font subtype /" + subtype);
         }
@@ -151,7 +159,7 @@ final class PdfFont {
         PdfFontEncoding encoding = PdfFontEncoding.read(file, trueType != null && symbolic ? null : encodingEntry, inherent, offset);
         Font fallback = standard == null ? fallback(name, flags) : standard.fallback;
         return new PdfFont(encoding, standard, fallback, first, widths, missingWidth, "ZapfDingbats".equals(name),
-                type1, trueType, symbolic || PdfCatalog.missing(declaredEncoding), content, offset);
+                type1, trueType, symbolic || PdfCatalog.missing(declaredEncoding), null, content, offset);
     }
 
     /** Validates an unsigned simple-font character index. / 부호 없는 단순 글꼴 문자 색인을 검증한다.
@@ -161,7 +169,7 @@ final class PdfFont {
      * @return index between 0 and 255 / 0에서 255 사이 색인
      * @throws PdfException on an invalid font code / 잘못된 글꼴 코드 시
      */
-    private static int code(PdfObject value, String name, long offset) throws PdfException {
+    static int code(PdfObject value, String name, long offset) throws PdfException {
         if (value == null || value.type != PdfObject.Type.INTEGER || value.integerValue() < 0 || value.integerValue() > 255) {
             throw PdfLexer.error("Invalid PDF font " + name, offset);
         }
@@ -207,6 +215,10 @@ final class PdfFont {
      */
     Glyph glyph(int code) throws IOException {
         Glyph glyph = glyphs[code];
+        if (glyph == null && type3 != null) {
+            glyph = type3.glyph(code);
+            glyphs[code] = glyph;
+        }
         if (glyph == null) {
             String name = encoding.name(code);
             Glyph embedded = type1 == null ? null : PdfType1Outline.glyph(type1, name, content, offset);
@@ -243,6 +255,12 @@ final class PdfFont {
         final Shape outline;
         /** Normalized horizontal advance from PDF widths. / PDF 폭의 정규화 가로 전진값. */
         final double advance;
+        /** Type 3 font for content-stream glyphs, otherwise null. / 콘텐츠 스트림 글리프의 Type 3 글꼴 또는 null. */
+        final PdfType3Font type3;
+        /** Optional Type 3 glyph content stream. / 선택 Type 3 글리프 콘텐츠 스트림. */
+        final PdfFile.Indirect procedure;
+        /** Declared Type 3 width in glyph rather than text space. / 글리프 공간에 선언한 Type 3 폭. */
+        final double glyphWidth;
 
         /** Captures one font-space glyph. / 글꼴 공간의 글리프 하나를 저장한다.
          * @param outline normalized glyph shape / 정규화 글리프 모양
@@ -251,6 +269,23 @@ final class PdfFont {
         Glyph(Shape outline, double advance) {
             this.outline = outline;
             this.advance = advance;
+            type3 = null;
+            procedure = null;
+            glyphWidth = 0;
+        }
+
+        /** Captures a Type 3 glyph with optional drawing instructions. / 선택 그리기 명령이 있는 Type 3 글리프를 저장한다.
+         * @param advance normalized advance / 정규화 전진값
+         * @param type3 Type 3 font providing the glyph / 글리프를 제공한 Type 3 글꼴
+         * @param procedure optional drawing stream / 선택 그리기 스트림
+         * @param glyphWidth declared glyph-space width / 선언한 글리프 공간 폭
+         */
+        Glyph(double advance, PdfType3Font type3, PdfFile.Indirect procedure, double glyphWidth) {
+            outline = null;
+            this.advance = advance;
+            this.type3 = type3;
+            this.procedure = procedure;
+            this.glyphWidth = glyphWidth;
         }
     }
 }

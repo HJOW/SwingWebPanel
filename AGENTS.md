@@ -2551,7 +2551,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P61-05-f5a. 채우기와 획을 함께 내는 연산은 내부 교차에서 획이 우선하는 단일 표식으로 합성한다. 부분 알파의 교차점에서 외부 BM과 마스크를 한 번 적용하는지 확인한다.
       - [x] P61-05-f5b. 필터·이미지·타일·벡터와 투명도 그룹을 한 쪽에서 참조 렌더와 대조한다. 순환 소프트 마스크와 공유 계층·작업 한도를 검증한다.
 - [ ] P61-06. 글꼴과 텍스트를 처리한다.
-  - [ ] P61-06-a. 단순 글꼴과 인코딩: 표준 14 글꼴의 대체 글꼴과 폭, Type1(eexec·charstring), TrueType(glyf), Type3, Standard·WinAnsi·MacRoman·PDFDoc 인코딩과 Differences, 글리프 이름.
+  - [x] P61-06-a. 단순 글꼴과 인코딩: 표준 14 글꼴의 대체 글꼴과 폭, Type1(eexec·charstring), TrueType(glyf), Type3, Standard·WinAnsi·MacRoman·PDFDoc 인코딩과 Differences, 글리프 이름.
     - [x] P61-06-a1. 표준 14 폭과 내장 부호, 기본 인코딩·Differences와 Adobe Glyph List를 해석한다. AFM 원본 고지, 명명 규칙과 차이 배열 오류를 확인한다.
     - [x] P61-06-a2. 단순 글꼴의 폭·글리프 선택을 BT/ET, 행렬, 간격과 텍스트 표시 연산에 연결한다. 표준 글꼴 대체와 명시 폭의 위치를 검증한다.
     - [x] P61-06-a3. Type1 eexec·CharStrings의 내장 글리프 프로그램과 인코딩을 처리한다. 암호화 구간, 서브루틴·곡선·잘림을 확인한다.
@@ -2560,8 +2560,14 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P61-06-a4. TrueType 단순·복합 glyf를 읽어 내장 글리프를 그린다. 문자 매핑, 반복 플래그·복합 변환·경계를 검증한다.
       - [x] P61-06-a4a. sfnt 디렉터리, head·maxp·loca·hmtx 및 Unicode·Mac·Symbol cmap을 검증한다. 짧은·긴 위치와 경계 밖 테이블을 대조한다.
       - [x] P61-06-a4b. glyf의 단순·복합 외곽선을 내장 FontFile2로 그린다. 반복 플래그·점 연결·복합 성분 변환·순환 거부와 PDF 폭을 검증한다.
-    - [ ] P61-06-a5. Type3 CharProcs·FontMatrix·폭과 색 제약을 콘텐츠 범위에 연결한다. 글리프의 자원·경계·재귀 거부를 확인한다.
+    - [x] P61-06-a5. Type3 CharProcs·FontMatrix·폭과 색 제약을 콘텐츠 범위에 연결한다. 글리프의 자원·경계·재귀 거부를 확인한다.
   - [ ] P61-06-b. 복합 글꼴: CFF·Type1C·CIDFontType0, CIDFontType2, OpenType, 내장·사전 정의 CMap.
+    - [ ] P61-06-b1. PdfCMap에서 가변 길이 코드 공간과 CID 단일·범위·notdef 매핑, UseCMap의 상속·순환을 검증한다. 1~4바이트와 잘못된 범위·길이, 상위 매핑 덮어쓰기를 확인한다.
+    - [ ] P61-06-b2. 버전과 라이선스를 확인한 사전 정의 CMap 자료와 Identity-H/V를 연결한다. 일본어·중국어 간체/번체·한국어의 실제 코드→CID와 세로 모드를 검증한다.
+    - [ ] P61-06-b3. Type0·CIDFontType2, CIDToGIDMap과 DW/W 및 DW2/W2를 글리프 선택·가로/세로 배치에 연결한다. 명시 폭·원점·다중 바이트와 끊긴 매핑을 대조한다.
+    - [ ] P61-06-b4. CFF1 INDEX·DICT·Charset·Encoding·FDSelect·Private DICT를 읽고 구역과 잘림을 검증한다. 단순 Type1C와 CIDFontType0C에 필요한 Name·CID 키를 확인한다.
+    - [ ] P61-06-b5. Type2 charstring의 폭·선·곡선·힌트 마스크·서브루틴·합성 글리프를 해석한다. 합성 자료와 공개 CFF 글꼴의 외곽선, 재귀와 명령 한도를 검증한다.
+    - [ ] P61-06-b6. CFF1 단순·복합 글꼴 및 sfnt OpenType을 FontFile3에 연결한다. CFF1·glyf 내장 PDF를 참조 화소와 비교하고 선택할 수 없는 외곽선의 처리를 확인한다.
   - [ ] P61-06-c. ToUnicode와 텍스트 추출(복사·찾기의 기반), 텍스트 렌더링 모드(클립 포함), 누락 글꼴의 대체.
 - [ ] P61-07. 주석과 문서 구조를 처리한다. 주석 외형 스트림, 링크 주석(문서 안 이동, 외부 URL), 개요, 페이지 레이블을 다룬다.
 - [ ] P61-08. JRE 6에서 참조 화소와 비교하고(허용 오차의 근거 기록) 손상·악성 입력의 한도와 성능을 검증한 뒤 P61을 완료 처리한다.

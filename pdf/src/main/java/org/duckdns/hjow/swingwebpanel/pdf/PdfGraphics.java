@@ -180,6 +180,10 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     private final float opacity;
     /** Whether the content may paint only with its caller's stencil colour. / 호출자가 지정한 스텐실 색으로만 칠할 수 있는지 여부. */
     private final boolean stencil;
+    /** Whether this content only defines the shape of a Type 3 glyph. / 이 콘텐츠가 Type 3 글리프의 모양만 정의하는지 여부. */
+    private boolean glyphMask;
+    /** Type 3 glyph waiting for the required opening metrics operator. / 필수 첫 메트릭 연산자를 기다리는 Type 3 글리프. */
+    private PdfFont.Glyph pendingGlyph;
     /** Graphics state saved by q. / q에서 저장한 그래픽 상태. */
     private final Deque<PdfGraphicsState> saved = new ArrayDeque<PdfGraphicsState>();
     /** Cumulative visibility of each active marked content region. / 열린 표시 콘텐츠 구역마다 누적한 가시성. */
@@ -255,6 +259,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         state = new PdfGraphicsState(inherited);
         this.opacity = opacity;
         this.stencil = stencil;
+        glyphMask = parent.glyphMask;
     }
 
     /** Applies one drawing command after validating its operands. / 피연산자를 검증하고 그리기 명령 하나를 실행한다.
@@ -264,7 +269,15 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on invalid or oversized geometry or resources / 영역·리소스 오류 또는 한도 초과 시
      */
     public void apply(String name, List<PdfObject> operands, long offset) throws IOException {
+        // d0과 d1은 오직 CharProcs의 첫 연산자로만 허용한다.
+        if (pendingGlyph != null || "d0".equals(name) || "d1".equals(name)) {
+            glyphMetrics(name, operands, offset);
+            return;
+        }
         Command command = COMMANDS.get(name);
+        if (glyphMask && ("ri".equals(name) || changesColor(command))) {
+            return;
+        }
         if (stencil && ("ri".equals(name) || changesColor(command))) {
             throw PdfLexer.error("Colour operator in an uncoloured PDF pattern", offset);
         }
@@ -508,6 +521,56 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
     }
 
+    /** Executes a Type 3 glyph in glyph coordinates with a saved caller state. / 저장한 호출자 상태와 글리프 좌표에서 Type 3 글리프를 실행한다.
+     * @param glyph glyph descriptor and optional CharProcs stream / 글리프 설명과 선택 CharProcs 스트림
+     * @param placement normalized text coordinates to page transform / 정규화 텍스트 좌표에서 쪽으로의 변환
+     * @param offset text operator source position / 텍스트 연산자 원본 위치
+     * @throws IOException if the CharProcs stream or geometry is invalid / CharProcs 스트림 또는 영역이 잘못되었을 때
+     */
+    void paintType3(PdfFont.Glyph glyph, AffineTransform placement, long offset) throws IOException {
+        if (!paintingVisible() || glyph.procedure == null) {
+            return;
+        }
+        PdfGraphics child = new PdfGraphics(this, canvas, surface, layer, glyph.type3.resources, state, opacity, stencil);
+        child.state.transform.setTransform(placement);
+        double[] matrix = new double[6];
+        glyph.type3.matrix.getMatrix(matrix);
+        child.concatenate(matrix, offset);
+        child.pendingGlyph = glyph;
+        content.glyph(glyph.procedure, child);
+        if (child.pendingGlyph != null) {
+            throw PdfLexer.error("Missing PDF Type 3 d0 or d1 operator", glyph.procedure.streamOffset);
+        }
+        child.finish();
+    }
+
+    /** Validates the initial Type 3 metrics and clips shape-only glyphs to their own box. / Type 3 첫 메트릭을 검증하고 모양 전용 글리프를 자체 경계에서 자른다.
+     * @param name opening operator name / 첫 연산자 이름
+     * @param operands glyph width and optional bounding box / 글리프 폭과 선택 경계 상자
+     * @param offset content operator position / 콘텐츠 연산자 위치
+     * @throws IOException when metrics are misplaced, malformed or outside bounds / 메트릭 위치·형식·경계가 잘못되었을 때
+     */
+    private void glyphMetrics(String name, List<PdfObject> operands, long offset) throws IOException {
+        boolean mask = "d1".equals(name);
+        if (pendingGlyph == null || !mask && !"d0".equals(name)) {
+            throw PdfLexer.error("Expected PDF Type 3 d0 or d1 at the start of a CharProcs stream", offset);
+        }
+        double[] values = numbers(operands, mask ? 6 : 2, offset);
+        double width = pendingGlyph.glyphWidth;
+        if (values[1] != 0 || Math.abs(values[0] - width) > 1E-6 * Math.max(1, Math.abs(width))) {
+            throw PdfLexer.error("Invalid PDF Type 3 glyph width", offset);
+        }
+        if (mask) {
+            if (values[4] < values[2] || values[5] < values[3]) {
+                throw PdfLexer.error("Reversed PDF Type 3 glyph bounding box", offset);
+            }
+            glyphMask = true;
+            clipToBox(values[2], values[3], values[4] - values[2], values[5] - values[3], offset);
+        }
+        pendingGlyph = null;
+        captureInitialState();
+    }
+
     /** Opens an ordinary or optional marked-content span without changing graphics state. / 그래픽 상태를 바꾸지 않고 일반 또는 선택적 표시 구역을 연다.
      * @param operands tag and possible property list / 태그와 선택 속성 목록
      * @param hasProperty operand form with a property list / 속성 목록이 있는 피연산자 형식
@@ -607,7 +670,10 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      */
     private void drawImage(PdfFile.Indirect stream, Map<String, PdfObject> entries, long offset) throws IOException {
         PdfImage image = PdfImage.readXObject(file, colors, content, stream, false, offset);
-        if (stencil && !image.stencil) {
+        if ((stencil || glyphMask) && !image.stencil) {
+            if (glyphMask) {
+                throw PdfLexer.error("Coloured image in a shape-only PDF Type 3 glyph", offset);
+            }
             throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
         }
         PdfObject maskValue = entries.get("Mask");
@@ -726,10 +792,16 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException if the inline data cannot be decoded / 인라인 데이터를 해석할 수 없을 때
      */
     public void inlineImage(PdfInlineImage inline, long offset) throws IOException {
+        if (pendingGlyph != null) {
+            throw PdfLexer.error("Expected PDF Type 3 d0 or d1 before an inline image", offset);
+        }
         PdfImage image = new PdfImage(file, colors, inline.entries, offset);
         byte[] bytes = inline.samples(image, content, offset);
         // 숨긴 콘텐츠의 바이트 경계는 읽되 실제 그리기에는 포함하지 않는다.
         if (paintingVisible()) {
+            if (glyphMask && !image.stencil) {
+                throw PdfLexer.error("Coloured inline image in a shape-only PDF Type 3 glyph", offset);
+            }
             if (stencil && !image.stencil) {
                 throw PdfLexer.error("Coloured image in an uncoloured PDF pattern", offset);
             }
@@ -1309,6 +1381,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             if (pattern != null) {
                 try {
                     PdfGraphics scope = new PdfGraphics(this, pattern.canvas, pattern.image, pattern, resources, selection.initial, 1, stencil);
+                    scope.glyphMask = false;
                     scope.state.clip = null;
                     scope.resetTransparency();
                     selection.pattern.paint(scope, content, pattern.canvas, selection, offset);
@@ -1720,7 +1793,9 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             state.text.size = number(file.resolve(font.items().get(1)), offset);
             state.text.font = PdfFont.read(file, font.items().get(0), content, offset);
         }
-        applyTransparency(entries, offset);
+        if (!glyphMask) {
+            applyTransparency(entries, offset);
+        }
     }
 
     /** Updates compositing parameters from an extended graphics state dictionary. / 확장 그래픽 상태 사전에서 합성 매개변수를 갱신한다.

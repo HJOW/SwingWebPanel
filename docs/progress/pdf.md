@@ -47,6 +47,8 @@ TrueType는 sfnt 위치와 길이를 제한하고 짧은·긴 loca에서 glyf �
 
 FontFile2의 단순 외곽선은 연속 제어점의 중점과 이전 좌표의 증분을 해석한다. 복합 외곽선은 2×2 변환·배율·이동 또는 윤곽 점 연결을 적용하며 순환과 확장량을 제한한다. post 1.0·2.0·2.5를 이름 대체에 사용한다. JRE 6u45에서 Lucida 8종의 글리프 9,922개 중 비어 있지 않은 9,829개를 그렸으며 3,879개는 복합이었다. Lucida Sans의 A·é·À를 포함한 768×276 래스터를 432 DPI에서 Poppler 26.11.0과 비교했다. 검정 임계값 128에서 세 글리프의 경계 상자가 일치했고 전체 211,968화소 중 211,934화소의 검정·흰색 분류가 일치했다. 글꼴은 배포하지 않는다. 장치 힌팅과 가상 메트릭 점 연결, 가변 글꼴의 위치 보간은 지원하지 않는다. 2026-12-13 Java 25의 webfetch로 glyf·post 규격과 Apple의 표준 이름 순서를 조회했다. [OpenType 1.9.1 glyf](https://learn.microsoft.com/en-us/typography/opentype/spec/glyf) · [post](https://learn.microsoft.com/en-us/typography/opentype/spec/post) · [Apple TrueType 참조 매뉴얼의 표준 이름](https://developer.apple.com/fonts/TrueType-Reference-Manual/RM06/Chap6post.html)
 
+Type3는 CharProcs를 글꼴의 Resources 또는 쪽 리소스로 실행한다. FontMatrix를 글리프 좌표에 연결하고 폭 벡터의 가로 성분으로 텍스트를 전진시킨다. d0은 색을 지정할 수 있고 d1은 색 관련 설정을 무시하고 상속 색으로 칠하며 이미지 마스크를 허용한다. 호출자의 상태를 복원하고 활성 스트림 순환과 작업량을 제한한다. 432 DPI의 평행이동 0 표본에서 Poppler와 27,360화소의 색 분류가 모두 일치했다. 서로 다른 148화소는 안티앨리어싱 경계였다. 별도의 FontMatrix 평행이동 0.1 표본에서 Poppler의 글리프가 6화소 왼쪽이었으며, 제품은 규격의 행렬 연결을 적용해 10 pt에서 오른쪽으로 1 pt 이동시켰다. [ISO 32000-1 §9.3.6·§9.6.5](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=283)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.

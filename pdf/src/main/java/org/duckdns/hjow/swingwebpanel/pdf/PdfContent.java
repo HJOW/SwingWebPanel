@@ -203,6 +203,15 @@ final class PdfContent {
         paintStream(pattern, target, "tiling pattern");
     }
 
+    /** Executes a scoped Type 3 CharProcs stream with the shared content limits. / 공유 콘텐츠 한도로 독립 범위 Type 3 CharProcs 스트림을 실행한다.
+     * @param glyph indirect glyph stream / 간접 글리프 스트림
+     * @param target operation consumer for the glyph / 글리프 연산 수신자
+     * @throws IOException on invalid content, a cycle or exceeded limits / 콘텐츠 오류, 순환 또는 한도 초과 시
+     */
+    void glyph(PdfFile.Indirect glyph, Operator target) throws IOException {
+        paintStream(glyph, target, "Type 3 CharProcs");
+    }
+
     /** Runs one scoped stream with shared recursion, decoding and operator budgets. / 재귀·해제·연산 예산을 공유하고 독립 범위 스트림 하나를 실행한다.
      * @param stream indirect content stream / 간접 콘텐츠 스트림
      * @param target operation consumer / 연산자 수신자
