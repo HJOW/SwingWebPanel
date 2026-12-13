@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +86,8 @@ final class PdfCatalog {
     private final Map<String, PdfObject> catalog;
     /** Pages in the order of their parent Kids arrays. / 부모 Kids 배열 순서의 쪽 목록. */
     private final List<Page> pages = new ArrayList<Page>();
+    /** Display indices keyed by original page object number. / 원래 쪽 객체 번호를 키로 쓰는 표시 인덱스. */
+    private final Map<Integer, Integer> indices = new HashMap<Integer, Integer>();
     /** Lazily prepared document label ranges. / 필요한 시점에 준비하는 문서 레이블 범위. */
     private PdfPageLabels labels;
 
@@ -123,6 +126,15 @@ final class PdfCatalog {
             labels = new PdfPageLabels(file, this);
         }
         return labels;
+    }
+
+    /** Finds the exact local page reference without resolving it a second time. / 두 번째 참조 해석 없이 같은 로컬 쪽 참조를 찾는다.
+     * @param page indirect page reference / 간접 쪽 참조
+     * @return zero-based index or -1 if the reference is absent / 0부터 시작하는 인덱스 또는 참조가 없으면 -1
+     */
+    int pageIndex(PdfObject.Reference page) {
+        Integer index = indices.get(Integer.valueOf(page.number));
+        return index != null && pages.get(index.intValue()).reference.generation == page.generation ? index.intValue() : -1;
     }
 
     /** Reads a named tree under the catalog Names dictionary. / 카탈로그의 Names 사전에서 지정한 이름 트리를 읽는다.
@@ -190,6 +202,9 @@ final class PdfCatalog {
                     throw PdfLexer.error("Expected PDF Pages root node", 0);
                 }
                 charge(resolved, current.resources);
+                if (reference != null) {
+                    indices.put(Integer.valueOf(reference.number), Integer.valueOf(pages.size()));
+                }
                 pages.add(makePage(reference, entries, current));
                 return;
             }
