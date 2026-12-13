@@ -1,8 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +18,12 @@ final class PdfCMap {
     private static final int MAX_DEPTH = 16;
     /** Maximum number of disjoint code boxes in one effective codespace. / 유효 코드 공간 하나에서 겹치지 않는 코드 직사각형의 최대 개수. */
     private static final int MAX_SPACES = 256;
+    /** Maximum number of decoded predefined CMaps retained by the JVM. / JVM이 보관하는 디코딩 사전 정의 CMap 최대 개수. */
+    private static final int MAX_CACHED_MAPS = 12;
+    /** Resource namespace for licensed Adobe character code mappings. / 사용 허가가 있는 Adobe 문자 코드 매핑의 리소스 이름 범위. */
+    private static final String CMAP_PATH = "cmap/adobe/";
+    /** Access-ordered cache guarded by the named map loader's lock. / 이름 매핑 해석기 잠금으로 보호하는 접근 순서 캐시. */
+    private static final Map<String, PdfCMap> CACHED = new LinkedHashMap<String, PdfCMap>(16, .75f, true);
     /** Name declared by this CMap, if known. / 알 수 있으면 이 CMap에서 선언한 이름. */
     private final String name;
     /** Declared and inherited codespace boxes. / 선언하거나 상속한 코드 공간 직사각형. */
@@ -175,18 +184,98 @@ final class PdfCMap {
      * @param name name of the encoding resource / 인코딩 리소스의 이름
      * @param offset source position / 원본 위치
      * @return predefined encoding / 사전 정의 인코딩
-     * @throws PdfException when the named map is unavailable / 이름으로 지정한 매핑을 사용할 수 없을 때
+     * @throws IOException when the named map is unavailable or invalid / 이름으로 지정한 매핑을 사용할 수 없거나 잘못되었을 때
      */
-    private static PdfCMap named(String name, long offset) throws PdfException {
-        if (!"Identity-H".equals(name) && !"Identity-V".equals(name)) {
+    private static synchronized PdfCMap named(String name, long offset) throws IOException {
+        return named(name, offset, new HashSet<String>());
+    }
+
+    /** Resolves one predefined map and its named base resource. / 사전 정의 매핑 하나와 이름으로 지정한 기반 리소스를 해석한다.
+     * @param name predefined CMap name / 사전 정의 CMap 이름
+     * @param offset calling source position / 호출 원본 위치
+     * @param active names on the current resolution chain / 현재 해석 체인에 있는 이름
+     * @return decoded and validated mapping / 디코딩하고 검증한 매핑
+     * @throws IOException on missing, unreadable or cyclic resources / 리소스 누락·읽기 실패·순환 시
+     */
+    private static PdfCMap named(String name, long offset, Set<String> active) throws IOException {
+        PdfCMap cached = CACHED.get(name);
+        if (cached != null) {
+            return cached;
+        }
+        // CMap 이름에서 경로 구분자와 확장자를 배제하고 패키지 안의 자료만 연다.
+        if (name.length() > 127 || !name.matches("[A-Za-z0-9_-]+")) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported predefined PDF CMap /" + name);
         }
+        if (active.size() >= MAX_DEPTH) {
+            throw PdfLexer.limit("PDF predefined UseCMap exceeds its depth limit", offset);
+        }
+        if (!active.add(name)) {
+            throw PdfLexer.error("Cyclic PDF predefined UseCMap reference", offset);
+        }
+        try {
+            PdfCMap decoded;
+            if ("Identity-H".equals(name) || "Identity-V".equals(name)) {
+                decoded = identity(name, offset);
+            } else {
+                Definition data = parse(resource(name, offset), null);
+                if (!name.equals(data.name)) {
+                    throw PdfLexer.error("Unexpected predefined PDF CMap name", offset);
+                }
+                PdfCMap parent = data.parent == null ? null : named(data.parent, offset, active);
+                decoded = new PdfCMap(data, parent, data.mode, offset);
+            }
+            if (CACHED.size() == MAX_CACHED_MAPS) {
+                CACHED.remove(CACHED.keySet().iterator().next());
+            }
+            CACHED.put(name, decoded);
+            return decoded;
+        } finally {
+            active.remove(name);
+        }
+    }
+
+    /** Creates the identity mapping without a separate data file. / 별도의 자료 파일 없이 항등 매핑을 만든다.
+     * @param name Identity-H or Identity-V / Identity-H 또는 Identity-V
+     * @param offset operator source position / 연산자 원본 위치
+     * @return two-byte identity CMap / 두 바이트 항등 CMap
+     * @throws PdfException if the built-in definition cannot be validated / 내장 정의 검증 실패 시
+     */
+    private static PdfCMap identity(String name, long offset) throws PdfException {
         Definition data = new Definition(null);
         data.name = name;
         PdfCMapRanges.Box space = new PdfCMapRanges.Box(2, 0, 65535, offset);
         data.spaces.add(space);
         data.normal.put(space, 0, 1, offset);
         return new PdfCMap(data, null, "Identity-V".equals(name) ? 1 : 0, offset);
+    }
+
+    /** Reads one bundled, bounded Adobe CMap resource. / 동봉한 Adobe CMap 리소스 하나를 한도까지 읽는다.
+     * @param name validated resource name / 검증한 리소스 이름
+     * @param offset calling operator position / 호출 연산자 위치
+     * @return original encoded resource bytes / 원래 부호화한 리소스 바이트
+     * @throws IOException when the map is absent, oversized or unreadable / 매핑이 없거나 너무 크거나 읽을 수 없을 때
+     */
+    private static byte[] resource(String name, long offset) throws IOException {
+        InputStream input = PdfCMap.class.getResourceAsStream(CMAP_PATH + name);
+        if (input == null) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported predefined PDF CMap /" + name);
+        }
+        try {
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int count;
+            // JAR 리소스의 원본 바이트를 취소 검사와 크기 제한을 적용해 읽는다.
+            while ((count = input.read(buffer)) != -1) {
+                PdfInput.checkInterrupted();
+                if (count > MAX_BYTES - output.size()) {
+                    throw PdfLexer.limit("PDF predefined CMap exceeds its byte budget", offset);
+                }
+                output.write(buffer, 0, count);
+            }
+            return output.toByteArray();
+        } finally {
+            input.close();
+        }
     }
 
     /** Immutable result of inspecting the next code in a text string. / 텍스트 문자열의 다음 코드를 읽은 불변 결과. */

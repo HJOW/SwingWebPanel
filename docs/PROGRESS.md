@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-b2 PDF 사전 정의 CJK CMap (2026-12-13) ===
+현재 작업 번호: P61-06-b2 완료.
+완료한 내용: Adobe CNS1·GB1·Japan1·Korea1 CMap 원본 167개와 BSD 고지·판본을 포함했다. JAR에서 이름으로 읽고 UseCMap 기반 자료와 Identity-H/V를 연결한다.
+변경 파일: PdfCMap, PdfPredefinedCMapTest, PDF cmap/adobe 리소스, .gitattributes, AGENTS.md와 진행 문서.
+검증 결과: Adobe의 고정 커밋으로 받은 169개 파일의 Git blob과 길이가 원본과 일치했다. JRE 6u45 64 MiB PDF 회귀 364건 통과, sourcecheck 407개 파일 위반 0건. 실제 JAR의 CMap 167개, 각 지역의 실제 CID 및 일본어 세로 덮어쓰기를 검증했다.
+미해결 사항: 해석한 CMap을 Type0 글꼴의 CIDToGIDMap과 가로·세로 배치에 연결해야 한다.
+다음 작업 번호: P61-06-b3.
+
 === P61-06-b1 PDF 내장 CMap 해석 (2026-12-13) ===
 현재 작업 번호: P61-06-b1 완료.
 완료한 내용: 내장 CMap의 1~4바이트 코드 공간, CID 및 notdef 단일·범위 매핑과 UseCMap 상속을 해석한다. 잘못된 코드는 가장 오래 일치한 접두부의 코드 길이를 소비한다.
@@ -7299,6 +7307,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-b2
+
+사전 정의 CJK 매핑 167개를 원본 판본과 BSD 고지와 함께 동봉하고 JRE 6u45 JAR에서 모두 읽었다. 한국어·일본어·중국어 간체·번체 및 Identity의 코드→CID 표본이 통과했다. PDF 회귀 364건이 통과했다. 다음은 P61-06-b3 Type0/CIDFontType2 렌더 연결이다.
 
 ### 2026-12-13 P61-06-b1
 
