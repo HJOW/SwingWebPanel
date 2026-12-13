@@ -33,6 +33,13 @@ public final class RtcDataChannelApiTest {
                     "externally negotiated channel requires an explicit ID");
             Check.equal("TypeError", fixture.js("try {pc.createDataChannel('invalid',{maxPacketLifeTime:100,maxRetransmits:2});"
                     + "'ok'}catch(e){e.name}"), "partial reliability options are mutually exclusive");
+            Check.equal("2,true,true,0", fixture.js("var t=pc.createDataChannel('time',{maxPacketLifeTime:65538.75});"
+                    + "var r=pc.createDataChannel('retry',{maxRetransmits:null});"
+                    + "[t.maxPacketLifeTime,t.maxRetransmits===null,r.maxPacketLifeTime===null,r.maxRetransmits].join(',')"),
+                    "partial reliability dictionary values use unsigned short conversion");
+            Check.equal("true", fixture.js("Object.getOwnPropertyDescriptor(RTCDataChannel.prototype,'maxRetransmits').set===undefined"
+                    + " && Object.getOwnPropertyDescriptor(RTCDataChannel.prototype,'maxPacketLifeTime').set===undefined"),
+                    "both policy properties are read-only");
             Check.equal("arraybuffer,4294967295", fixture.js("ch.binaryType='arraybuffer';ch.bufferedAmountLowThreshold=-1;"
                     + "[ch.binaryType,ch.bufferedAmountLowThreshold].join(',')"), "mutable channel properties use their Web IDL conversions");
             Check.equal("closing", fixture.js("var closeCount=0;ch.onclose=()=>closeCount++;ch.close();ch.readyState"), "closing transition");
@@ -40,6 +47,44 @@ public final class RtcDataChannelApiTest {
             Check.equal("closed,1", fixture.js("[ch.readyState,closeCount].join(',')"), "pending channel closes once");
         } finally {
             fixture.scripts.dispose();
+        }
+    }
+
+    /** Sends data in both directions on ordered timed and unordered retry-limited channels. / 순차 수명 및 비순차 재시도 한도 채널에서 양방향으로 전송한다.
+     * @throws Exception if waiting for negotiation is interrupted / 협상 대기가 중단되면 */
+    public void testPartialReliabilityPoliciesAndDelivery() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("Optional TLS module is needed for partial reliability data");
+        }
+        WebFixture f = new WebFixture();
+        try {
+            f.js("var a=new RTCPeerConnection(),b=new RTCPeerConnection(),peers={},received={},failures=[];"
+                    + "var timed=a.createDataChannel('time',{maxPacketLifeTime:'4000'});"
+                    + "var retries=b.createDataChannel('retry',{ordered:false,maxRetransmits:0});"
+                    + "function onRemote(e){var c=e.channel;peers[c.label]=c;"
+                    + "c.binaryType='arraybuffer';c.onmessage=m=>{received[c.label]=new Uint8Array(m.data).join('.');"
+                    + "c.send(c.label);};}"
+                    + "a.ondatachannel=onRemote;b.ondatachannel=onRemote;"
+                    + "timed.onmessage=e=>received.timedReply=e.data;retries.onmessage=e=>received.retryReply=e.data;"
+                    + "a.onnegotiationneeded=()=>a.createOffer().then(o=>a.setLocalDescription(o))"
+                    + ".then(()=>b.setRemoteDescription(a.localDescription)).then(()=>b.createAnswer())"
+                    + ".then(o=>b.setLocalDescription(o)).then(()=>a.setRemoteDescription(b.localDescription))"
+                    + ".catch(e=>failures.push(e.name));");
+            await(f, "timed.readyState==='open' && retries.readyState==='open' && !!peers.time && !!peers.retry",
+                    "partial channels opened in both directions");
+            Check.equal("4000,true,true,true,0,false", f.js("[peers.time.maxPacketLifeTime,peers.time.maxRetransmits===null,"
+                    + "peers.time.ordered,peers.retry.maxPacketLifeTime===null,peers.retry.maxRetransmits,peers.retry.ordered].join(',')"),
+                    "remote wrappers report the DCEP option values");
+            f.js("timed.send(new Uint8Array([2,4]));retries.send(new Uint8Array([3,8]));");
+            await(f, "!!received.timedReply && !!received.retryReply", "binary sends and text replies arrived");
+            Check.equal("2.4,3.8,time,retry", f.js("[received.time,received.retry,received.timedReply,received.retryReply].join(',')"),
+                    "both policies carry binary and text");
+            f.js("timed.close();retries.close();");
+            await(f, "timed.readyState==='closed' && retries.readyState==='closed' && peers.time.readyState==='closed'"
+                    + " && peers.retry.readyState==='closed'", "both partial channels closed");
+            Check.equal("", f.js("failures.join(',')"), "negotiation reported no error");
+        } finally {
+            f.scripts.dispose();
         }
     }
 

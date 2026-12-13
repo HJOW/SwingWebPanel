@@ -42,8 +42,25 @@ public final class RtcDataChannels {
      * @param id explicit stream ID, or minus one for automatic assignment / 지정 스트림 ID, 자동 할당이면 -1
      * @return local channel, which opens asynchronously / 비동기로 열리는 로컬 채널 */
     public Channel open(String label, String protocol, boolean ordered, boolean negotiated, int id) {
+        return open(label, protocol, ordered, negotiated, id, -1, -1);
+    }
+
+    /** Reserves a channel with an optional partial reliability policy. / 선택한 부분 신뢰 정책으로 채널을 예약한다.
+     * @param label channel name / 채널 이름
+     * @param protocol application subprotocol / 응용 하위 프로토콜
+     * @param ordered whether data preserves stream order / 데이터가 스트림 순서를 유지하는지 여부
+     * @param negotiated whether the channel is arranged out of band / 채널을 외부에서 협상했는지 여부
+     * @param id explicit stream ID, or minus one for automatic assignment / 지정 스트림 ID, 자동 할당이면 -1
+     * @param lifetime optional lifetime in milliseconds, or minus one / 밀리초 단위 선택 수명 또는 -1
+     * @param retransmits optional retry limit, or minus one / 선택 재시도 한도 또는 -1
+     * @return local channel, which opens asynchronously / 비동기로 열리는 로컬 채널 */
+    public Channel open(String label, String protocol, boolean ordered, boolean negotiated, int id,
+            long lifetime, long retransmits) {
         if (id < -1 || id >= MAX_CHANNELS || (negotiated && id < 0) || lookup(id) != null) {
             throw new IllegalArgumentException("Invalid or already used SCTP data channel ID");
+        }
+        if (lifetime < -1 || retransmits < -1 || (lifetime >= 0 && retransmits >= 0)) {
+            throw new IllegalArgumentException("Invalid SCTP data channel reliability policy");
         }
         if (terminal()) {
             throw new IllegalStateException("SCTP transport is closed");
@@ -51,7 +68,16 @@ public final class RtcDataChannels {
         if (active.size() + pending.size() >= MAX_CHANNELS) {
             throw new IllegalStateException("SCTP data channel identifiers exhausted");
         }
-        DcepMessage metadata = new DcepMessage(label, protocol, NORMAL_PRIORITY, DcepMessage.RELIABLE, 0, ordered);
+        int policy = DcepMessage.RELIABLE;
+        long reliability = 0;
+        if (lifetime >= 0) {
+            policy = DcepMessage.LIFETIME;
+            reliability = lifetime;
+        } else if (retransmits >= 0) {
+            policy = DcepMessage.RETRANSMITS;
+            reliability = retransmits;
+        }
+        DcepMessage metadata = new DcepMessage(label, protocol, NORMAL_PRIORITY, policy, reliability, ordered);
         byte[] opening = metadata.encodeOpen();
         if (!negotiated && opening.length > transport.getSendLimit()) {
             throw new IllegalArgumentException("DCEP OPEN exceeds the peer's message size limit");
@@ -155,6 +181,10 @@ public final class RtcDataChannels {
      * @param events channel notifications / 채널 통지
      * @return whether the pending request has been handled / 대기 요청이 처리됐는지 여부 */
     private boolean sendOpen(Channel channel, List<Notification> events) {
+        if (channel.metadata.policy != DcepMessage.RELIABLE && !transport.supportsPartialReliability()) {
+            fail(channel, events);
+            return true;
+        }
         int id = channel.id;
         int limit = transport.streamCount();
         if (id == -1) {
@@ -243,8 +273,12 @@ public final class RtcDataChannels {
         } catch (IllegalArgumentException invalid) {
             return;
         }
-        if (metadata.policy != DcepMessage.RELIABLE
-                || !transport.send(message.stream, 0, DcepMessage.PPID_DCEP, false, DcepMessage.encodeAck())) {
+        if (metadata.policy != DcepMessage.RELIABLE && !transport.supportsPartialReliability()) {
+            // 협상하지 않은 부분 신뢰 요청은 응답 대신 스트림 재설정으로 종료한다.
+            transport.resetStream(message.stream);
+            return;
+        }
+        if (!transport.send(message.stream, 0, DcepMessage.PPID_DCEP, false, DcepMessage.encodeAck())) {
             return;
         }
         Channel channel = new Channel(metadata, false, message.stream, null);
@@ -285,7 +319,8 @@ public final class RtcDataChannels {
         }
         boolean unordered = !channel.metadata.ordered;
         int sequence = unordered ? 0 : channel.sequence;
-        if (!transport.send(channel.id, sequence, payload.ppid, unordered, payload.bytes)) {
+        if (!transport.send(channel.id, sequence, payload.ppid, unordered, payload.bytes,
+                channel.getLifetime(), channel.getRetransmits(), System.nanoTime() / 1000000L)) {
             return false;
         }
         if (!unordered) {
@@ -443,6 +478,18 @@ public final class RtcDataChannels {
          * @return true for ordered delivery / 순차 전달이면 true */
         public boolean isOrdered() {
             return metadata.ordered;
+        }
+
+        /** Returns the DCEP lifetime policy without narrowing the wire value. / DCEP 수명 정책의 전체 값을 반환한다.
+         * @return message lifetime in milliseconds, or minus one when absent / 밀리초 단위 메시지 수명, 지정하지 않았으면 -1 */
+        public long getLifetime() {
+            return metadata.policy == DcepMessage.LIFETIME ? metadata.reliability : -1;
+        }
+
+        /** Returns the DCEP retransmission policy without narrowing the wire value. / DCEP 재전송 정책의 전체 값을 반환한다.
+         * @return maximum retries, or minus one when absent / 최대 재시도 횟수, 지정하지 않았으면 -1 */
+        public long getRetransmits() {
+            return metadata.policy == DcepMessage.RETRANSMITS ? metadata.reliability : -1;
         }
 
         /** Returns whether channel establishment is negotiated externally. / 개설을 외부에서 협상하는지 반환한다.

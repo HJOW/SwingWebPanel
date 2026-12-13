@@ -303,6 +303,8 @@ RE-CONFIG 지원을 INIT과 인증 쿠키에 반영하고, 양쪽 스트림의 �
 
 Chromium 159.0.0.0의 제안과 Java 6u45 Swing의 응답으로 스트림 1의 DCEP 채널을 열었다. Chromium이 보낸 한글 문자열과 3바이트 이진값을 Swing에서 확인해 변환한 응답을 돌려보냈다. Chromium이 응답을 모두 확인한 뒤 채널을 닫았고 피어 연결을 유지한 상태에서 양쪽 닫힘과 Swing의 저장소 상태를 검사했다. 비디오 모듈을 뺀 브라우저 클래스패스와 TLS 모듈로 실행했다. 로그는 `build/p55-jre6/chrome-interop/swing-data-02.log`에 있다. 독립 피어의 부분 신뢰 및 유실·재정렬은 P55-03-d4-b에서 추적한다.
 
+P55-03-d3-c2에서는 `maxPacketLifeTime`과 `maxRetransmits`를 DCEP OPEN에 연결했다. Java 6u45 피어 양쪽에서 순차 수명 채널과 비순차 재전송 0회 채널을 열었으며, 원격 옵션 조회, 바이너리 전송과 문자열 응답, 스트림 닫힘을 확인했다. 전송은 DCEP의 최대 32비트 매개변수를 사용하고 공개 읽기 속성은 unsigned short 범위로 표시한다. WebRTC 집중 회귀 70건이 통과했다. [WebRTC 데이터 채널 옵션](https://www.w3.org/TR/2025/REC-webrtc-20250313/#rtcdatachannelinit) · [DCEP](https://www.rfc-editor.org/rfc/rfc8832#section-5.1)
+
 ## P55-03-b4-b2-a 선택 쌍의 동의 갱신
 
 `IceConsent`가 지명한 주소에 4~6초마다 새 인증 Binding을 보내고 최대 12초 동안 해당 트랜잭션 응답을 기다린다. 인증 성공 응답으로 30초의 전송 동의를 갱신하고 만료·인증 403 이후에는 같은 경로의 응용 및 DTLS 송신을 중단한다. 가짜 키·잘못된 트랜잭션·순서가 뒤바뀐 응답과 만료를 포함한 Java 6 집중 시험 17건이 통과했다. 독립 Chromium과 데이터 채널을 닫은 시점부터 33초 뒤에도 연결이 유지되는 것을 Swing 페이지에서 확인했다. [RFC 7675 §5](https://www.rfc-editor.org/rfc/rfc7675#section-5)(2015-10, 2026-12-12 조회)

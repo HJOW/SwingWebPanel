@@ -190,8 +190,10 @@ final class RtcDataChannelApi {
          * @param ordered whether messages use stream ordering / 메시지가 스트림 순서를 사용하는지 여부
          * @param negotiated whether channel parameters are exchanged externally / 외부에서 채널 매개변수를 교환하는지 여부
          * @param id explicit stream ID or minus one / 지정 스트림 ID 또는 -1
+         * @param lifetime optional lifetime in milliseconds or minus one / 밀리초 단위 선택 수명 또는 -1
+         * @param retransmits optional retry limit or minus one / 선택 재시도 한도 또는 -1
          * @return branded RTCDataChannel wrapper / 브랜드가 있는 RTCDataChannel 래퍼 */
-        JsValue create(String label, String protocol, boolean ordered, boolean negotiated, int id) {
+        JsValue create(String label, String protocol, boolean ordered, boolean negotiated, int id, int lifetime, int retransmits) {
             if (closed) {
                 throw api.domError("InvalidStateError", "The peer is closed");
             }
@@ -203,7 +205,7 @@ final class RtcDataChannelApi {
                     }
                 }
             }
-            Channel channel = new Channel(this, label, protocol, ordered, negotiated, id);
+            Channel channel = new Channel(this, label, protocol, ordered, negotiated, id, lifetime, retransmits);
             if (channels == null) {
                 pending.add(channel);
             } else {
@@ -254,7 +256,9 @@ final class RtcDataChannelApi {
                     RtcDataChannels.Channel target = event.getChannel();
                     Channel channel = wrappers.get(target);
                     if (channel == null) {
-                        channel = new Channel(this, target.getLabel(), target.getProtocol(), target.isOrdered(), target.isNegotiated(), target.getId());
+                        channel = new Channel(this, target.getLabel(), target.getProtocol(), target.isOrdered(),
+                                target.isNegotiated(), target.getId(), (int) Math.min(65535, target.getLifetime()),
+                                (int) Math.min(65535, target.getRetransmits()));
                         channel.nativeChannel = target;
                         wrappers.put(target, channel);
                     }
@@ -313,7 +317,8 @@ final class RtcDataChannelApi {
         /** Moves a local DOM request into the DCEP manager. / 로컬 DOM 요청을 DCEP 관리자에 옮긴다.
          * @param channel local DOM channel / 로컬 DOM 채널 */
         private void attach(Channel channel) {
-            channel.nativeChannel = channels.open(channel.label, channel.protocol, channel.ordered, channel.negotiated, channel.requestedId);
+            channel.nativeChannel = channels.open(channel.label, channel.protocol, channel.ordered, channel.negotiated,
+                    channel.requestedId, channel.lifetime, channel.retransmits);
             wrappers.put(channel.nativeChannel, channel);
         }
 
@@ -410,6 +415,10 @@ final class RtcDataChannelApi {
         private final boolean negotiated;
         /** Explicit requested stream ID, or minus one. / 명시적으로 요청한 스트림 ID, 없으면 -1. */
         private final int requestedId;
+        /** Partial reliability lifetime in milliseconds, or minus one. / 밀리초 단위 부분 신뢰 수명, 지정하지 않았으면 -1. */
+        private final int lifetime;
+        /** Partial reliability retry limit, or minus one. / 부분 신뢰 재시도 한도, 지정하지 않았으면 -1. */
+        private final int retransmits;
         /** Assigned DCEP channel, absent before the transport is selected. / 할당한 DCEP 채널, 전송 선택 전에는 없음. */
         private RtcDataChannels.Channel nativeChannel;
         /** Current observable readyState. / 현재 조회할 수 있는 readyState. */
@@ -427,14 +436,19 @@ final class RtcDataChannelApi {
          * @param protocol application subprotocol / 응용 하위 프로토콜
          * @param ordered whether messages are ordered / 메시지 순서 유지 여부
          * @param negotiated whether opened out of band / 외부 협상으로 열었는지 여부
-         * @param id requested or assigned stream ID / 요청했거나 할당한 스트림 ID */
-        private Channel(Controller owner, String label, String protocol, boolean ordered, boolean negotiated, int id) {
+         * @param id requested or assigned stream ID / 요청했거나 할당한 스트림 ID
+         * @param lifetime optional lifetime in milliseconds or minus one / 밀리초 단위 선택 수명 또는 -1
+         * @param retransmits optional retry limit or minus one / 선택 재시도 한도 또는 -1 */
+        private Channel(Controller owner, String label, String protocol, boolean ordered, boolean negotiated, int id,
+                int lifetime, int retransmits) {
             this.owner = owner;
             this.label = label;
             this.protocol = protocol;
             this.ordered = ordered;
             this.negotiated = negotiated;
             this.requestedId = id;
+            this.lifetime = lifetime;
+            this.retransmits = retransmits;
         }
 
         /** Returns the stream ID when available. / 사용할 수 있는 스트림 ID를 반환한다.
@@ -480,16 +494,16 @@ final class RtcDataChannelApi {
             return ready;
         }
 
-        /** Returns unavailable partial reliability lifetime for reliable delivery. / 신뢰 전송 채널의 비어 있는 부분 신뢰 시간을 반환한다.
-         * @return null for a reliable channel / 신뢰 전송 채널이면 null */
+        /** Returns the optional message lifetime. / 지정한 메시지 수명을 반환한다.
+         * @return lifetime in milliseconds or null / 밀리초 단위 수명 또는 null */
         public JsValue getMaxPacketLifeTime() {
-            return Js.NULL;
+            return lifetime < 0 ? Js.NULL : Js.num(lifetime);
         }
 
-        /** Returns unavailable partial reliability retransmissions for reliable delivery. / 신뢰 전송 채널의 비어 있는 부분 신뢰 재전송 횟수를 반환한다.
-         * @return null for a reliable channel / 신뢰 전송 채널이면 null */
+        /** Returns the optional retransmission limit. / 지정한 재전송 한도를 반환한다.
+         * @return maximum retries or null / 최대 재시도 횟수 또는 null */
         public JsValue getMaxRetransmits() {
-            return Js.NULL;
+            return retransmits < 0 ? Js.NULL : Js.num(retransmits);
         }
 
         /** Returns bytes awaiting their first transmission. / 최초 송신을 기다리는 바이트 수를 반환한다.

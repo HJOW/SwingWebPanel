@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d3-c2 공개 부분 신뢰 데이터 채널 (2026-12-13) ===
+현재 작업 번호: P55-03-d3 완료, P55-03-d4-b1 미완료.
+완료한 내용: createDataChannel의 두 부분 신뢰 옵션을 Web IDL unsigned short로 변환하고 한 번에 하나를 DCEP로 교환한다. 제어 메시지는 계속 순차 신뢰 방식으로 보내며, 채널 사용자 메시지에 협상한 SCTP 정책을 적용한다.
+변경 파일: RtcPeerConnectionApi, RtcDataChannelApi, RtcDataChannels, RtcDataChannelApiTest, AGENTS.md, docs/PROGRESS.md, docs/API_CONTRACT.md, docs/FEATURE_MATRIX.md 및 docs/progress/webrtc.md.
+검증 결과: JDK/JRE 6u45 WebRTC 회귀 70건 통과, 실패·건너뜀 0건. 두 Java 피어가 순차 수명 및 비순차 재전송 0회 채널에서 상대의 속성, 양방향 문자열·바이너리와 닫힘을 확인했다. 앞선 경로 크기 탐색의 별도 WebRTC 회귀도 69건 통과했다.
+미해결 사항: 독립 브라우저의 부분 신뢰, 다른 메시지 크기와 유실·재정렬을 확인해야 한다.
+다음 작업 번호: P55-03-d4-b1.
+
 === P55-03-d2-c3e3b SCTP 보호 경로 크기 탐색 (2026-12-13) ===
 현재 작업 번호: P55-03-d2 완료, P55-03-d3-c2 미완료.
 완료한 내용: 선택한 DTLS 경로에서 확인된 탐색 크기로 새 SCTP DATA 조각과 송신 혼잡 계산의 기준을 갱신하고, 이미 순번을 받은 조각의 경계를 보존한다.

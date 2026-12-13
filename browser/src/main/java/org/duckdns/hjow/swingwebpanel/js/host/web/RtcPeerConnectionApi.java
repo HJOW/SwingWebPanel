@@ -350,17 +350,15 @@ final class RtcPeerConnectionApi {
         boolean ordered = true;
         boolean negotiated = false;
         int id = -1;
+        int lifetime = -1;
+        int retransmits = -1;
         if (options != null) {
             JsValue selected = options.get("id");
             id = selected.isUndefined() ? -1 : Ops.toUint16(selected);
             JsValue life = options.get("maxPacketLifeTime");
+            lifetime = life.isUndefined() ? -1 : Ops.toUint16(life);
             JsValue retries = options.get("maxRetransmits");
-            if (!life.isUndefined() && !retries.isUndefined()) {
-                throw JsException.typeError("maxPacketLifeTime and maxRetransmits cannot both be set");
-            }
-            if (!life.isUndefined() || !retries.isUndefined()) {
-                throw error("NotSupportedError", "Partial reliability is unavailable");
-            }
+            retransmits = retries.isUndefined() ? -1 : Ops.toUint16(retries);
             negotiated = Ops.toBoolean(options.get("negotiated"));
             JsValue order = options.get("ordered");
             ordered = order.isUndefined() || Ops.toBoolean(order);
@@ -376,10 +374,13 @@ final class RtcPeerConnectionApi {
         if (peer.tasks.getState() == State.CLOSED) {
             throw error("InvalidStateError", "The peer is closed");
         }
+        if (lifetime >= 0 && retransmits >= 0) {
+            throw JsException.typeError("maxPacketLifeTime and maxRetransmits cannot both be set");
+        }
         if (peer.tasks.currentDescription(false) != null && peer.tasks.getTransport().getDataTransport() == null) {
             throw error("NotSupportedError", "The selected description has no data transport");
         }
-        JsValue channel = peer.data.create(label, protocol, ordered, negotiated, id);
+        JsValue channel = peer.data.create(label, protocol, ordered, negotiated, id, lifetime, retransmits);
         peer.queueNegotiation();
         return channel;
     }
