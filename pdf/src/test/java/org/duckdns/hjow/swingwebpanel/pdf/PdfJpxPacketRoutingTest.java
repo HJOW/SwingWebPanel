@@ -190,7 +190,7 @@ public final class PdfJpxPacketRoutingTest {
      * @return joint byte sequence / 이어 붙인 바이트 모음
      * @throws IOException if writing the fixture fails / 시험 자료를 쓰지 못했을 때
      */
-    private static byte[] join(byte[]... fragments) throws IOException {
+    static byte[] join(byte[]... fragments) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         // 마커와 머리부, 본문을 지정한 순서대로 결합한다.
         for (byte[] part : fragments) {

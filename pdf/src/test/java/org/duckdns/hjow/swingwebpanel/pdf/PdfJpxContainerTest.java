@@ -51,6 +51,61 @@ public final class PdfJpxContainerTest {
         Check.equal(CODESTREAM.length, parsed.codestream().remaining(), "last box consumes the rest of its container");
     }
 
+    /** Applies the first layer and its stream declarations while skipping later streams. / 나중 스트림은 건너뛰고 첫 계층과 스트림 선언을 적용한다.
+     * @throws IOException when building or reading the test boxes fails / 시험 상자 구성이나 읽기가 실패할 때
+     */
+    public void testFirstJpxLayerAndCodestream() throws IOException {
+        byte[] global = header(8, 8, 3, 7, null);
+        byte[] depth = { (byte) 0x8A };
+        byte[] override = header(21, 13, 1, 255, depth);
+        byte[] local = box("jpch", imageBoxes(override), 0);
+        byte[] group = box("cgrp", box("colr", new byte[] { 1, -4, 0, 0, 0, 0, 17 }, 0), 0);
+        byte[] registration = box("creg", new byte[] { 0, 4, 0, 2, 0, 0, 2, 2, 1, 0 }, 0);
+        byte[] layer = box("jplh", PdfJpxPacketRoutingTest.join(group, registration), 0);
+        byte[] first = box("jp2c", CODESTREAM, 0);
+        byte[] later = PdfJpxPacketRoutingTest.join(box("jpch", new byte[0], 0),
+                box("jplh", new byte[] { 0 }, 0), box("ftbl", new byte[] { 9 }, 0));
+        byte[] boxes = PdfJpxPacketRoutingTest.join(local, layer, first);
+        PdfJpxContainer image = PdfJpxContainer.read(container("jpx ", "jpxb", global, boxes, later));
+        Check.equal(21, image.width, "first codestream overrides default width");
+        Check.equal(13, image.height, "first codestream overrides default height");
+        Check.equal(0x8A, image.componentBits[0], "first codestream depth used");
+        Check.equal(17, image.metadata.colors.get(0).enumeration, "first layer replaces default color group");
+        Check.equal(1, image.metadata.colors.size(), "default color omitted when layer declares a group");
+        Check.equal(0xFF4F, image.codestream().u16(), "later fragmented stream skipped");
+        PdfJpxContainer explicit = PdfJpxContainer.read(container("jpx ", "jpxb", new byte[0], boxes, new byte[0]));
+        Check.equal(21, explicit.width, "effective metadata can all come from explicit JPX headers");
+    }
+
+    /** Checks that a first layer must identify one stream with valid registration fields. / 첫 계층이 올바른 등록 필드로 스트림 하나를 지정해야 하는지 확인한다.
+     * @throws IOException when building the test boxes fails / 시험 상자 구성에 실패할 때
+     */
+    public void testJpxPrimaryRegistrationAndHeaderCount() throws IOException {
+        byte[] global = header(16, 13, 3, 7, null);
+        byte[] stream = box("jp2c", CODESTREAM, 0);
+        byte[] invalid = { 0, 1, 0, 1, 0, 1, 1, 1, 0, 0 };
+        byte[] layer = box("jplh", box("creg", invalid, 0), 0);
+        reject(container("jpx ", "jpxb", global, layer, stream), PdfException.Kind.UNSUPPORTED_FEATURE, "first codestream");
+        invalid[5] = 0;
+        invalid[6] = 0;
+        layer = box("jplh", box("creg", invalid, 0), 0);
+        reject(container("jpx ", "jpxb", global, layer, stream), PdfException.Kind.INVALID_FORMAT, "registration grid");
+        byte[] local = box("jpch", new byte[0], 0);
+        reject(container("jpx ", "jpxb", global, PdfJpxPacketRoutingTest.join(local, stream), stream),
+                PdfException.Kind.INVALID_FORMAT, "header count");
+        reject(container("jp2 ", "jp2 ", global, stream, stream), PdfException.Kind.UNSUPPORTED_FEATURE, "Multiple");
+    }
+
+    /** Extracts the image header and depth boxes from a test JP2 header. / 시험 JP2 머리부에서 이미지 머리부와 정밀도 상자를 꺼낸다.
+     * @param header complete JP2 header box with an sRGB declaration / sRGB 선언을 포함한 전체 JP2 머리부 상자
+     * @return nested image and depth boxes / 내부 이미지 및 정밀도 상자
+     */
+    private static byte[] imageBoxes(byte[] header) {
+        byte[] boxes = new byte[header.length - 16 - COLOR.length];
+        System.arraycopy(header, 8, boxes, 0, boxes.length);
+        return boxes;
+    }
+
     /** Rejects missing headers, invalid depths and box ranges that escape their parents. / 머리부 누락, 잘못된 깊이와 바깥 구간을 넘는 상자를 거부한다.
      * @throws IOException on unexpected I/O failures / 예상 밖 입출력 실패 시
      */

@@ -17,6 +17,24 @@ final class PdfJpxContainer {
     private static final int COMPONENT_BITS = code("bpcc");
     /** Contiguous codestream box type. / 연속 코드스트림 상자 유형. */
     private static final int CODESTREAM = code("jp2c");
+    /** JPEG 2000 codestream split into fragments. / 조각으로 나눈 JPEG 2000 코드스트림. */
+    private static final int FRAGMENT_TABLE = code("ftbl");
+    /** Per-codestream header box type. / 코드스트림별 머리부 상자 유형. */
+    private static final int CODESTREAM_HEADER = code("jpch");
+    /** Per-layer header box type. / 계층별 머리부 상자 유형. */
+    private static final int LAYER_HEADER = code("jplh");
+    /** Colour alternatives for one layer. / 한 계층의 색 공간 대안. */
+    private static final int COLOUR_GROUP = code("cgrp");
+    /** Description of the codestreams contributing to a layer. / 계층에 사용하는 코드스트림 선언. */
+    private static final int REGISTRATION = code("creg");
+    /** Colour specification box type. / 색 공간 명세 상자 유형. */
+    private static final int COLOUR = code("colr");
+    /** Layer channel definition box type. / 계층 채널 정의 상자 유형. */
+    private static final int CHANNELS = code("cdef");
+    /** Codestream palette box type. / 코드스트림 팔레트 상자 유형. */
+    private static final int PALETTE = code("pclr");
+    /** Codestream component mapping box type. / 코드스트림 성분 매핑 상자 유형. */
+    private static final int MAPPING = code("cmap");
     /** Compatibility brand for JP2. / JP2 호환 브랜드. */
     private static final int JP2 = code("jp2 ");
     /** Compatibility brand for JPX. / JPX 호환 브랜드. */
@@ -58,7 +76,7 @@ final class PdfJpxContainer {
         this.metadata = metadata;
     }
 
-    /** Extracts the single contiguous codestream offered by the PDF image input. / PDF 이미지 입력이 제공하는 연속 코드스트림 하나를 꺼낸다.
+    /** Selects the first codestream and the declarations for its compositing layer. / 첫 코드스트림과 해당 합성 계층의 선언을 선택한다.
      * @param data complete JPEG 2000 bytes / 전체 JPEG 2000 바이트
      * @return enclosed or raw codestream and available header / 내부 또는 원시 코드스트림과 사용 가능한 머리부
      * @throws IOException on missing signature, invalid box lengths or unsupported container types / 시그니처 누락·상자 길이 오류·컨테이너 유형 미지원 시
@@ -76,32 +94,60 @@ final class PdfJpxContainer {
         if (fileType.type != FILE_TYPE) {
             throw PdfLexer.error("Missing PDF JPEG 2000 file type box", fileType.data.position());
         }
-        requireCompatibleBrand(fileType.data);
+        boolean jpx = isJpx(fileType.data);
         PdfJpxCursor header = null;
+        PdfJpxCursor streamHeader = null;
+        PdfJpxCursor layer = null;
         PdfJpxCursor stream = null;
-        // 파일의 상자들은 부모 구간을 벗어날 수 없고 코드스트림은 머리부 뒤에서 읽는다.
+        int streams = 0;
+        int streamHeaders = 0;
+        // JPX의 스트림·스트림 머리부·계층은 각각 파일 내 순서로 번호를 매긴다.
         for (int count = 0; input.remaining() != 0; count++) {
-            PdfInput.checkInterrupted();
-            if (count == MAX_BOXES) {
-                throw PdfLexer.limit("Too many PDF JPEG 2000 boxes", input.position());
-            }
-            Box box = new Box(input);
+            Box box = boundedBox(input, count);
             if (box.type == HEADER) {
-                if (header != null || stream != null) {
+                if (header != null || !jpx && streams != 0) {
                     throw PdfLexer.error("Duplicate or misplaced PDF JPEG 2000 header", box.data.position());
                 }
                 header = box.data;
-            } else if (box.type == CODESTREAM) {
-                if (stream != null) {
+            } else if (box.type == CODESTREAM || jpx && box.type == FRAGMENT_TABLE) {
+                // JPX 기본 집합에서는 첫 스트림만 표시하고 나머지는 구간만 건너뛴다.
+                if (streams++ == 0) {
+                    if (box.type == FRAGMENT_TABLE) {
+                        throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Fragmented PDF JPEG 2000 codestream");
+                    }
+                    stream = box.data;
+                } else if (!jpx) {
                     throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Multiple PDF JPEG 2000 codestreams");
                 }
-                stream = box.data;
+            } else if (jpx && box.type == CODESTREAM_HEADER) {
+                if (streamHeaders++ == 0) {
+                    streamHeader = box.data;
+                }
+            } else if (jpx && box.type == LAYER_HEADER && layer == null) {
+                layer = box.data;
             }
         }
-        if (header == null || stream == null || stream.peek16() != SOC) {
+        if ((header == null && streamHeader == null) || stream == null || stream.peek16() != SOC) {
             throw PdfLexer.error("Missing PDF JPEG 2000 header or codestream", input.position());
         }
-        return readHeader(header, stream);
+        if (streamHeaders != 0 && streamHeaders != streams) {
+            throw PdfLexer.error("PDF JPEG 2000 codestream header count does not match its streams", input.position());
+        }
+        Header defaults = new Header(header, true, !jpx);
+        Header specific = new Header(streamHeader, false, false);
+        PdfJpxMetadata metadata = defaults.metadata;
+        if (specific.metadata.palette != null) {
+            metadata.palette = specific.metadata.palette;
+        }
+        if (specific.metadata.mappings != null) {
+            metadata.mappings = specific.metadata.mappings;
+        }
+        if (layer != null) {
+            readLayer(layer, metadata);
+        }
+        PdfJpxCursor image = specific.image == null ? defaults.image : specific.image;
+        PdfJpxCursor depths = specific.image == null && specific.depths == null ? defaults.depths : specific.depths;
+        return readImage(image, depths, defaults.depths, stream, metadata);
     }
 
     /** Gets an independent cursor over the bounded codestream bytes. / 제한한 코드스트림 바이트의 독립 커서를 반환한다.
@@ -111,86 +157,166 @@ final class PdfJpxContainer {
         return codestream.copy();
     }
 
-    /** Accepts a compatible JP2 or JPX type and checks the complete compatibility list. / 호환하는 JP2 또는 JPX 유형을 받아 전체 호환 목록을 확인한다.
+    /** Determines whether the container declares JPX while checking all brands. / 모든 브랜드를 확인하며 JPX 선언 여부를 판단한다.
      * @param fileType contents of the ftyp box / ftyp 상자 내용
+     * @return true for a JPX container and false for JP2 / JPX면 true, JP2면 false
      * @throws PdfException on missing or unsupported compatibility / 호환 선언 누락 또는 미지원 시
      */
-    private static void requireCompatibleBrand(PdfJpxCursor fileType) throws PdfException {
+    private static boolean isJpx(PdfJpxCursor fileType) throws PdfException {
         int major = (int) fileType.u32();
         fileType.u32();
-        boolean compatible = major == JP2 || major == JPX || major == JPX_BASELINE;
+        boolean jp2 = major == JP2;
+        boolean jpx = major == JPX || major == JPX_BASELINE;
         // 호환 목록 항목은 각각 네 바이트이며 마지막 항목까지 형식을 확인한다.
         while (fileType.remaining() != 0) {
             int brand = (int) fileType.u32();
-            compatible |= brand == JP2 || brand == JPX || brand == JPX_BASELINE;
+            jp2 |= brand == JP2;
+            jpx |= brand == JPX || brand == JPX_BASELINE;
         }
-        if (!compatible) {
+        if (!jp2 && !jpx) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JPEG 2000 file type");
+        }
+        return jpx;
+    }
+
+    /** Reads the first compositing layer over the file-wide defaults. / 파일 전체 기본값 위에 첫 합성 계층을 적용한다.
+     * @param layer first compositing layer's boxes / 첫 합성 계층의 상자들
+     * @param metadata effective color and channel declarations / 적용할 색 및 채널 선언
+     * @throws IOException for malformed layer declarations / 계층 선언이 올바르지 않을 때
+     */
+    private static void readLayer(PdfJpxCursor layer, PdfJpxMetadata metadata) throws IOException {
+        PdfJpxMetadata local = new PdfJpxMetadata();
+        boolean colours = false;
+        boolean registered = false;
+        // 레이어가 개별 선언을 제공하면 같은 종류의 기본 선언을 교체한다.
+        for (int i = 0; layer.remaining() != 0; i++) {
+            Box box = boundedBox(layer, i);
+            if (box.type == COLOUR_GROUP) {
+                if (colours) {
+                    throw PdfLexer.error("Duplicate PDF JPEG 2000 colour group", box.data.position());
+                }
+                colours = true;
+                // 색 그룹 안에 있는 색 명세만 후보에 넣는다.
+                for (int j = 0; box.data.remaining() != 0; j++) {
+                    Box specification = boundedBox(box.data, j);
+                    if (specification.type == COLOUR) {
+                        local.read(COLOUR, specification.data);
+                    }
+                }
+                if (local.colors.isEmpty()) {
+                    throw PdfLexer.error("Empty PDF JPEG 2000 colour group", box.data.position());
+                }
+            } else if (box.type == CHANNELS) {
+                local.read(box.type, box.data);
+            } else if (box.type == REGISTRATION) {
+                if (registered) {
+                    throw PdfLexer.error("Duplicate PDF JPEG 2000 codestream registration", box.data.position());
+                }
+                readRegistration(box.data);
+                registered = true;
+            }
+        }
+        if (colours) {
+            metadata.colors.clear();
+            metadata.colors.addAll(local.colors);
+        }
+        if (local.definitions != null) {
+            metadata.definitions = local.definitions;
         }
     }
 
-    /** Reads required image metadata and component depths from the container header. / 컨테이너 머리부에서 필수 이미지 메타데이터와 성분 깊이를 읽는다.
-     * @param header contents of the jp2h box / jp2h 상자 내용
+    /** Verifies that the primary layer contains just codestream zero. / 첫 계층이 0번 코드스트림만 포함하는지 확인한다.
+     * @param registration layer registration box payload / 계층 등록 상자 내용
+     * @throws PdfException for invalid or non-baseline registration / 등록이 올바르지 않거나 기본 집합을 벗어날 때
+     */
+    private static void readRegistration(PdfJpxCursor registration) throws PdfException {
+        int size = registration.remaining();
+        if (size < 10 || (size - 4) % 6 != 0) {
+            throw PdfLexer.error("Invalid PDF JPEG 2000 codestream registration length", registration.position());
+        }
+        int horizontalGrid = registration.u16();
+        int verticalGrid = registration.u16();
+        int index = registration.u16();
+        if (size != 10 || index != 0) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF JPEG 2000 first layer must use only its first codestream");
+        }
+        int horizontalStep = registration.u8();
+        int verticalStep = registration.u8();
+        registration.u8();
+        registration.u8();
+        if (horizontalGrid == 0 || verticalGrid == 0 || horizontalStep == 0 || verticalStep == 0) {
+            throw PdfLexer.error("Invalid PDF JPEG 2000 codestream registration grid", registration.position());
+        }
+    }
+
+    /** Reads required image metadata and effective component depths. / 필수 이미지 메타데이터와 적용할 성분 깊이를 읽는다.
+     * @param image effective image header payload / 적용할 이미지 머리부 내용
+     * @param componentDepths effective variable depths payload or null / 적용할 가변 정밀도 내용 또는 null
+     * @param defaultDepths inherited variable depths payload or null / 물려받을 가변 정밀도 내용 또는 null
      * @param stream validated codestream range / 검증한 코드스트림 구간
+     * @param metadata effective image metadata / 적용할 이미지 메타데이터
      * @return bounded container data / 구간을 제한한 컨테이너 데이터
      * @throws IOException if the declaring boxes are malformed or oversized / 선언 상자가 잘못되거나 너무 클 때
      */
-    private static PdfJpxContainer readHeader(PdfJpxCursor header, PdfJpxCursor stream) throws IOException {
-        Box image = new Box(header);
-        if (image.type != IMAGE_HEADER || image.data.remaining() != 14) {
-            throw PdfLexer.error("Invalid PDF JPEG 2000 image header", image.data.position());
+    private static PdfJpxContainer readImage(PdfJpxCursor image, PdfJpxCursor componentDepths, PdfJpxCursor defaultDepths,
+            PdfJpxCursor stream, PdfJpxMetadata metadata) throws PdfException {
+        if (image == null || image.remaining() != 14) {
+            throw PdfLexer.error("Invalid PDF JPEG 2000 image header", stream.position());
         }
-        long height = image.data.u32();
-        long width = image.data.u32();
-        int count = image.data.u16();
-        int uniform = image.data.u8();
-        int compression = image.data.u8();
-        int unknownColour = image.data.u8();
-        int intellectualProperty = image.data.u8();
+        long height = image.u32();
+        long width = image.u32();
+        int count = image.u16();
+        int uniform = image.u8();
+        int compression = image.u8();
+        int unknownColour = image.u8();
+        int intellectualProperty = image.u8();
         if (width == 0 || height == 0 || count == 0 || compression != 7 || unknownColour > 1 || intellectualProperty > 1) {
-            throw PdfLexer.error("Invalid PDF JPEG 2000 image dimensions or header flags", image.data.position());
+            throw PdfLexer.error("Invalid PDF JPEG 2000 image dimensions or header flags", image.position());
         }
         if (width > MAX_SIDE || height > MAX_SIDE || count > MAX_COMPONENTS) {
-            throw PdfLexer.limit("PDF JPEG 2000 dimensions exceed their limits", image.data.position());
+            throw PdfLexer.limit("PDF JPEG 2000 dimensions exceed their limits", image.position());
         }
         int[] depths = new int[count];
-        Arrays.fill(depths, uniform);
-        boolean foundDepths = false;
-        PdfJpxMetadata metadata = new PdfJpxMetadata();
-        // 공통 깊이가 없는 경우에만 각 성분의 원래 부호 있는 필드를 읽는다.
-        for (int boxes = 0; header.remaining() != 0; boxes++) {
-            PdfInput.checkInterrupted();
-            if (boxes == MAX_BOXES) {
-                throw PdfLexer.limit("Too many PDF JPEG 2000 header boxes", header.position());
+        // 공통 깊이가 없는 경우에만 성분마다 깊이 필드 한 바이트를 읽는다.
+        if (uniform == 255) {
+            if (componentDepths == null) {
+                componentDepths = defaultDepths;
             }
-            Box box = new Box(header);
-            if (box.type == IMAGE_HEADER) {
-                throw PdfLexer.error("Duplicate PDF JPEG 2000 image header", box.data.position());
+            if (componentDepths == null || componentDepths.remaining() != count) {
+                throw PdfLexer.error("Missing or invalid PDF JPEG 2000 component depths box", image.position());
             }
-            if (box.type == COMPONENT_BITS) {
-                if (foundDepths || uniform != 255 || box.data.remaining() != count) {
-                    throw PdfLexer.error("Invalid PDF JPEG 2000 component depths box", box.data.position());
-                }
-                // 깊이 필드는 이미지 성분마다 한 바이트씩 존재한다.
-                for (int i = 0; i < count; i++) {
-                    depths[i] = box.data.u8();
-                }
-                foundDepths = true;
-            } else {
-                metadata.read(box.type, box.data);
+            // 부호 플래그를 포함하는 원래 깊이 필드를 저장한다.
+            for (int i = 0; i < count; i++) {
+                depths[i] = componentDepths.u8();
             }
-        }
-        if (uniform == 255 && !foundDepths) {
-            throw PdfLexer.error("Missing PDF JPEG 2000 component depths box", header.position());
+        } else {
+            if (componentDepths != null) {
+                throw PdfLexer.error("Unexpected PDF JPEG 2000 component depths box", componentDepths.position());
+            }
+            Arrays.fill(depths, uniform);
         }
         // 플래그 아래의 7비트는 성분 정밀도에서 하나를 뺀 값이다.
         for (int depth : depths) {
             if ((depth & 127) >= 38) {
-                throw PdfLexer.error("Invalid PDF JPEG 2000 component precision", header.position());
+                throw PdfLexer.error("Invalid PDF JPEG 2000 component precision", image.position());
             }
         }
         metadata.validate(count);
         return new PdfJpxContainer(stream, (int) width, (int) height, depths, metadata);
+    }
+
+    /** Reads one box after checking the interruption and per-level limit. / 취소와 단계별 한도를 확인한 뒤 상자 하나를 읽는다.
+     * @param range bytes in the containing box / 바깥 상자의 바이트
+     * @param count boxes already read at this level / 같은 단계에서 이미 읽은 상자 수
+     * @return next bounded box / 범위를 제한한 다음 상자
+     * @throws IOException on interruption or invalid boundaries / 취소되거나 범위가 올바르지 않을 때
+     */
+    private static Box boundedBox(PdfJpxCursor range, int count) throws IOException {
+        PdfInput.checkInterrupted();
+        if (count == MAX_BOXES) {
+            throw PdfLexer.limit("Too many PDF JPEG 2000 boxes", range.position());
+        }
+        return new Box(range);
     }
 
     /** Converts a four-character box code to its big-endian integer. / 네 글자 상자 부호를 상위 바이트 우선 정수로 바꾼다.
@@ -199,6 +325,48 @@ final class PdfJpxContainer {
      */
     static int code(String name) {
         return name.charAt(0) << 24 | name.charAt(1) << 16 | name.charAt(2) << 8 | name.charAt(3);
+    }
+
+    /** Captures declarations within one file or codestream header. / 한 파일 또는 코드스트림 머리부의 선언을 보관한다. */
+    private static final class Header {
+        /** Optional image header payload. / 선택 이미지 머리부 내용. */
+        PdfJpxCursor image;
+        /** Optional variable depth payload. / 선택 가변 정밀도 내용. */
+        PdfJpxCursor depths;
+        /** Declarations belonging to this header. / 이 머리부에 속한 선언. */
+        final PdfJpxMetadata metadata = new PdfJpxMetadata();
+
+        /** Reads a header scope without resolving inheritance. / 상속을 확정하기 전에 한 머리부 범위를 읽는다.
+         * @param contents header body or null when absent / 머리부 내용 또는 없으면 null
+         * @param global true for a file-wide header / 파일 전체 머리부이면 true
+         * @param jp2 true for a traditional JP2 header / 기존 JP2 머리부이면 true
+         * @throws IOException for invalid box structures / 상자 구조가 올바르지 않을 때
+         */
+        Header(PdfJpxCursor contents, boolean global, boolean jp2) throws IOException {
+            if (contents == null) {
+                return;
+            }
+            // 기본 상자와 개별 상자를 모두 읽은 뒤 실제 이미지에 적용한다.
+            for (int i = 0; contents.remaining() != 0; i++) {
+                Box box = boundedBox(contents, i);
+                if (jp2 && i == 0 && box.type != IMAGE_HEADER) {
+                    throw PdfLexer.error("Misplaced PDF JPEG 2000 image header", box.data.position());
+                }
+                if (box.type == IMAGE_HEADER) {
+                    if (image != null) {
+                        throw PdfLexer.error("Duplicate PDF JPEG 2000 image header", box.data.position());
+                    }
+                    image = box.data;
+                } else if (box.type == COMPONENT_BITS) {
+                    if (depths != null) {
+                        throw PdfLexer.error("Duplicate PDF JPEG 2000 component depths box", box.data.position());
+                    }
+                    depths = box.data;
+                } else if (global || box.type == PALETTE || box.type == MAPPING) {
+                    metadata.read(box.type, box.data);
+                }
+            }
+        }
     }
 
     /** One bounded JPEG 2000 box. / 구간을 제한한 JPEG 2000 상자 하나. */
