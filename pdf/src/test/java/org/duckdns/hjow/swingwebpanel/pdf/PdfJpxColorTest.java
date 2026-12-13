@@ -1,0 +1,114 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.awt.Color;
+import java.io.IOException;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/** Compares embedded JPEG 2000 color conversions with standard sample values. / 내장 JPEG 2000 색 변환을 규격 샘플 값과 비교한다. */
+public final class PdfJpxColorTest {
+    /** Reversible coding and quantization for the small test images. / 작은 시험 영상의 가역 부호화와 양자화 마커. */
+    private static final String CODING = "ff52000c00000001000004040001ff5c00044040";
+
+    /** Creates the embedded color tests. / 내장 색 시험을 만든다. */
+    public PdfJpxColorTest() {
+    }
+
+    /** Checks ordinary sRGB, grey and both luma-chroma representations. / 일반 sRGB, 회색과 두 루마·색차 표현을 확인한다.
+     * @throws IOException if the sample planes or color box cannot be built / 샘플 평면 또는 색 상자를 만들 수 없을 때
+     */
+    public void testSrgbGreyAndSrgbBasedLumaChroma() throws IOException {
+        PdfJpxChannels.Channel[] gray = channels(1, new int[][] { { 7, 1, 1 } }, "00");
+        checkRgb(color(17, gray).rgb(fractions(gray, 127)), 127, 127, 127, "sRGB gray");
+        PdfJpxChannels.Channel[] rgb = channels(1, new int[][] { { 7, 1, 1 }, { 7, 1, 1 }, { 7, 1, 1 } }, "000000");
+        checkRgb(color(16, rgb).rgb(fractions(rgb, 30, 100, 220)), 30, 100, 220, "sRGB primaries are already in display form");
+        checkRgb(color(18, rgb).rgb(fractions(rgb, 100, 90, 150)), 131, 97, 33, "IEC sYCC Annex F inverse");
+        checkRgb(color(24, rgb).rgb(fractions(rgb, 100, 90, 150)), 162, 95, 0, "PIMA e-sYCC inverse with stronger chroma");
+        checkRgb(color(24, rgb).rgb(fractions(rgb, 178, 128, 128)), 178, 178, 178, "chroma-neutral e-sYCC");
+        Check.isTrue(color(16, gray) == null, "sRGB candidate must match three channels");
+    }
+
+    /** Converts signed chroma and reads subsampled channels at each reference pixel. / 부호 있는 색차를 변환하고 기준 화소마다 축소 표본 채널을 읽는다.
+     * @throws IOException if the sample planes or color box cannot be built / 샘플 평면 또는 색 상자를 만들 수 없을 때
+     */
+    public void testSignedAndSubsampledChroma() throws IOException {
+        PdfJpxChannels.Channel[] signed = channels(1, new int[][] { { 7, 1, 1 }, { 0x87, 1, 1 }, { 0x87, 1, 1 } }, "000000");
+        checkRgb(color(18, signed).rgb(fractions(signed, 140, 55, -30)), 98, 142, 237, "signed chroma has a zero center");
+        PdfJpxChannels.Channel[] subsampled = channels(4, new int[][] { { 7, 1, 1 }, { 7, 2, 1 }, { 7, 1, 1 } },
+                "00cfb40c09745700");
+        PdfColorSpace ycc = color(18, subsampled);
+        // 가로 두 화소마다 축소 표본 색차 한 개를 사용한다.
+        for (int x = 0; x < 4; x++) {
+            Color pixel = ycc.rgb(fractions(subsampled, subsampled[0].sample(x, 0), subsampled[1].sample(x, 0),
+                    subsampled[2].sample(x, 0)));
+            if (x < 2) {
+                checkRgb(pixel, 128, 162, 0, "first native chroma sample");
+            } else {
+                checkRgb(pixel, 128, 96, 255, "second native chroma sample");
+            }
+        }
+    }
+
+    /** Checks PIMA 7667's black, white and gray neutral samples across three bit depths. / 세 비트 깊이에서 PIMA 7667 검정·흰색·회색 중립 샘플을 확인한다.
+     * @throws IOException if the sample planes or color box cannot be built / 샘플 평면 또는 색 상자를 만들 수 없을 때
+     */
+    public void testExtendedSrgbQuantization() throws IOException {
+        PdfJpxChannels.Channel[] rgb = channels(1, new int[][] { { 9, 1, 1 }, { 11, 1, 1 }, { 15, 1, 1 } }, "000000");
+        PdfColorSpace extended = color(20, rgb);
+        checkRgb(extended.rgb(fractions(rgb, 384, 1536, 24576)), 0, 0, 0, "extended black at three precisions");
+        checkRgb(extended.rgb(fractions(rgb, 894, 3576, 57216)), 255, 255, 255, "extended white at three precisions");
+        checkRgb(extended.rgb(fractions(rgb, 594, 2376, 38023)), 105, 105, 105, "extended gray at three precisions");
+        checkRgb(extended.rgb(fractions(rgb, 0, 4095, 38023)), 0, 255, 105, "out-of-gamut extended values clip for display");
+    }
+
+    /** Resolves one declared enumerated JPEG 2000 space. / 열거한 JPEG 2000 색 공간 하나를 해석한다.
+     * @param code color enumeration / 색 열거값
+     * @param channels native channel metadata in color order / 색 순서로 놓인 원래 채널 메타데이터
+     * @return embedded color conversion / 내장 색 변환
+     * @throws IOException if test metadata cannot be built / 시험 메타데이터를 만들지 못할 때
+     */
+    private static PdfColorSpace color(int code, PdfJpxChannels.Channel[] channels) throws IOException {
+        PdfJpxMetadata metadata = new PdfJpxMetadata();
+        byte[] fields = { 1, 0, 0, 0, 0, 0, (byte) code };
+        metadata.read(PdfJpxContainer.code("colr"), new PdfJpxCursor(fields));
+        return PdfJpxColor.enumerated(metadata.colors.get(0), channels);
+    }
+
+    /** Obtains test channels from decoded native JPEG 2000 planes. / 디코딩한 JPEG 2000 원래 평면에서 시험 채널을 얻는다.
+     * @param width view width / 표시 너비
+     * @param components SIZ fields for each component / 성분별 SIZ 필드
+     * @param packets hexadecimal tile packets / 16진수 타일 패킷
+     * @return mapped channels on the native planes / 원래 평면에 매핑한 채널
+     * @throws IOException if the source image cannot be decoded / 원본 이미지를 디코딩할 수 없을 때
+     */
+    static PdfJpxChannels.Channel[] channels(int width, int[][] components, String packets) throws IOException {
+        PdfJpxImage image = PdfJpxImageTest.image(width, 1, components, CODING, packets);
+        return new PdfJpxChannels(image, new PdfJpxMetadata()).colors;
+    }
+
+    /** Normalizes component values for the embedded color conversion. / 내장 색 변환에 제공하도록 성분 값을 정규화한다.
+     * @param channels native channels / 원래 채널
+     * @param raw corresponding signed or unsigned integer samples / 대응하는 부호 또는 비부호 정수 샘플
+     * @return unit range encoded components / 단위 구간의 인코딩 성분
+     */
+    static double[] fractions(PdfJpxChannels.Channel[] channels, long... raw) {
+        double[] result = new double[raw.length];
+        // 성분마다 자신의 정밀도와 부호에 맞는 정규화를 사용한다.
+        for (int c = 0; c < raw.length; c++) {
+            result[c] = channels[c].fraction(raw[c]);
+        }
+        return result;
+    }
+
+    /** Compares each device RGB component of a converted color. / 변환한 색의 장치 RGB 성분을 각각 비교한다.
+     * @param color converted sRGB value / 변환한 sRGB 값
+     * @param red expected red / 기대 빨강
+     * @param green expected green / 기대 초록
+     * @param blue expected blue / 기대 파랑
+     * @param message test detail / 시험 내용
+     */
+    static void checkRgb(Color color, int red, int green, int blue, String message) {
+        Check.equal(red, color.getRed(), message + " red");
+        Check.equal(green, color.getGreen(), message + " green");
+        Check.equal(blue, color.getBlue(), message + " blue");
+    }
+}
