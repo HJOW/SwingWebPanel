@@ -168,3 +168,5 @@ PPM의 조각을 번호 순으로 연결하고 Nppm의 크기 목록을 전체 �
 개별 패스 종료 시 패스마다 부호어가 있고, 선택적 산술 우회에서는 처음 열 패스를 MQ로 묶은 뒤 원시 패스 두 개와 MQ 정리 패스 한 개가 교대한다. 선택을 함께 쓰면 원시 패스도 각각 종료한다. OpenJPEG 2.5.4의 공식 인코더를 작업공간 밖에서 실행해 코드 블록 모드 1·4·5·63, 품질 계층 셋, 총 타일 부분 48개를 만들고 패킷 경계 288건을 대조했다. [ITU-T T.800 §B.10.7·§D.6](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=106) · [OpenJPEG 2.5.4](https://github.com/uclouvain/openjpeg/releases/tag/v2.5.4)
 
 PLT는 타일 부분마다 번호가 매겨진 조각에서 가변 길이 정수를 읽는다. 인라인 패킷의 머리부와 SOP를 포함하고 외부 머리부의 바이트는 제외한 실제 소비 길이를 비교한다. PPT에서 빈 본문도 PLT에 한 건으로 선언되면 해당 타일 부분에 연결한다. PLT·SOP·EPH를 함께 넣어 OpenJPEG 2.5.4가 생성한 개별 종료·산술 우회 표본에서 타일 부분 경계를 확인했다. [ITU-T T.800 §A.7.3](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=51)
+
+계수의 현재 이웃 상태로 유의성, 부호와 크기 보정의 문맥을 구한다. 수직 인과 모드에서는 네 행씩 나눈 줄무늬의 마지막 행에서 다음 줄무늬를 문맥에 넣지 않는다. 네 서브밴드별로 가로·세로·대각선 개수 조합을 전부 대조하고 부호 상쇄와 MQ 초기 상태를 확인했다. [ITU-T T.800 Annex D](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=101)
