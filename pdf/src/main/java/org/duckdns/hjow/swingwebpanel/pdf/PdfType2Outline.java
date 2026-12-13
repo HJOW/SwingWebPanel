@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.io.IOException;
 
@@ -30,7 +31,7 @@ final class PdfType2Outline {
      */
     static PdfFont.Glyph glyph(PdfCffProgram font, int glyph, PdfContent content) throws IOException {
         PdfSfnt.Table charstring = font.glyphs.item(glyph);
-        Interpreter state = new Interpreter(font, font.data(glyph), content);
+        Interpreter state = new Interpreter(font, font.data(glyph), content, false);
         state.execute(charstring, 0);
         Shape outline = state.local.matrix.createTransformedShape(state.path);
         return new PdfFont.Glyph(outline, state.width * state.local.matrix.getScaleX());
@@ -44,6 +45,8 @@ final class PdfType2Outline {
         final PdfCffProgram.Private local;
         /** Optional shared page processing allowance. / 선택 공유 쪽 처리 한도. */
         private final PdfContent content;
+        /** Whether this program is an accent component and may not compose a second glyph. / 이 프로그램이 악센트 구성 글리프여서 다른 글리프를 합성할 수 없는지 여부. */
+        private final boolean component;
         /** Operand stack shared with called subroutines. / 호출한 서브루틴과 공유하는 피연산자 스택. */
         private final double[] args = new double[MAX_STACK];
         /** Number of active stack entries. / 활성 스택 항목 수. */
@@ -62,6 +65,10 @@ final class PdfType2Outline {
         private boolean hasWidth;
         /** Total horizontal and vertical stem definitions. / 가로·세로 줄기 정의 전체 수. */
         private int hints;
+        /** Optional glyph-local array for the Type 2 put/get operators. / Type 2 put/get 연산을 위한 선택 글리프 지역 배열. */
+        private double[] transientData;
+        /** Glyph-local deterministic random state. / 글리프 지역의 재현 가능한 무작위 상태. */
+        private int randomState;
         /** Processing steps left for this glyph and its local calls. / 이 글리프와 지역 호출에 남은 처리 단계. */
         private int steps = MAX_STEPS;
         /** Position of the current operand or command for diagnostics. / 진단에 사용하는 현재 피연산자 또는 명령 위치. */
@@ -71,11 +78,14 @@ final class PdfType2Outline {
          * @param font parent CFF font / 원본 CFF 글꼴
          * @param local selected Private DICT data / 선택 Private DICT 자료
          * @param content page processing allowance if present / 있으면 쪽 처리 한도
+         * @param component whether nested accent composition is forbidden / 중첩 악센트 합성 금지 여부
          */
-        Interpreter(PdfCffProgram font, PdfCffProgram.Private local, PdfContent content) {
+        Interpreter(PdfCffProgram font, PdfCffProgram.Private local, PdfContent content, boolean component) {
             this.font = font;
             this.local = local;
             this.content = content;
+            this.component = component;
+            randomState = local.randomSeed == 0 ? 0x2B71DF19 : local.randomSeed;
         }
 
         /** Runs a charstring or subroutine with the same path and operand stack. / 같은 경로와 피연산자 스택으로 charstring 또는 서브루틴을 실행한다.
@@ -124,6 +134,8 @@ final class PdfType2Outline {
                 } else if (op == 14) {
                     finish();
                     return true;
+                } else if (op == 12) {
+                    escape(cursor.u8());
                 } else {
                     apply(op, cursor);
                 }
@@ -302,6 +314,200 @@ final class PdfType2Outline {
             }
         }
 
+        /** Applies escaped stack, arithmetic, conditional and flex operations. / 확장 스택·산술·조건·Flex 연산을 적용한다.
+         * @param op escaped operator number / 확장 연산자 번호
+         * @throws PdfException if arguments are invalid or the operator is unknown / 인수가 잘못되었거나 연산자를 알 수 없을 때
+         */
+        private void escape(int op) throws PdfException {
+            // 스택을 유지하는 연산과 두 곡선을 만든 뒤 스택을 비우는 Flex를 구분한다.
+            switch (op) {
+                case 0:
+                    break;
+                case 3: case 4: case 10: case 11: case 12: case 15: case 24:
+                    binary(op);
+                    break;
+                case 5:
+                    push(pop() == 0 ? 1 : 0);
+                    break;
+                case 9:
+                    push(Math.abs(pop()));
+                    break;
+                case 14:
+                    push(-pop());
+                    break;
+                case 18:
+                    pop();
+                    break;
+                case 20:
+                    int slot = transientIndex();
+                    double value = pop();
+                    if (transientData == null) {
+                        transientData = new double[32];
+                    }
+                    transientData[slot] = value;
+                    break;
+                case 21:
+                    int source = transientIndex();
+                    push(transientData == null ? 0 : transientData[source]);
+                    break;
+                case 22:
+                    double secondTest = pop();
+                    double firstTest = pop();
+                    double second = pop();
+                    double first = pop();
+                    push(firstTest <= secondTest ? first : second);
+                    break;
+                case 23:
+                    randomState = randomState * 1664525 + 1013904223;
+                    push(((randomState & 0xFFFFFFFFL) + 1.0) / 4294967296.0);
+                    break;
+                case 26:
+                    push(Math.sqrt(pop()));
+                    break;
+                case 27:
+                    copy(0);
+                    break;
+                case 28:
+                    double top = pop();
+                    double prior = pop();
+                    push(top);
+                    push(prior);
+                    break;
+                case 29:
+                    copy(Math.max(0, integer(pop())));
+                    break;
+                case 30:
+                    roll();
+                    break;
+                case 34: case 35: case 36: case 37:
+                    flex(op);
+                    size = 0;
+                    break;
+                default:
+                    throw fail("Unsupported PDF Type 2 escaped operator " + op);
+            }
+        }
+
+        /** Combines the top two operands in their original stack order. / 스택의 위 두 피연산자를 원래 순서대로 결합한다.
+         * @param op escaped binary operation number / 확장 이항 연산 번호
+         * @throws PdfException if an operand or result is invalid / 피연산자 또는 결과가 잘못되었을 때
+         */
+        private void binary(int op) throws PdfException {
+            double right = pop();
+            double left = pop();
+            double result;
+            // 이항 연산은 뒤 피연산자를 먼저 꺼내 뺄셈과 나눗셈의 원래 순서를 유지한다.
+            switch (op) {
+                case 3:
+                    result = left != 0 && right != 0 ? 1 : 0;
+                    break;
+                case 4:
+                    result = left != 0 || right != 0 ? 1 : 0;
+                    break;
+                case 10:
+                    result = left + right;
+                    break;
+                case 11:
+                    result = left - right;
+                    break;
+                case 12:
+                    result = left / right;
+                    break;
+                case 15:
+                    result = left == right ? 1 : 0;
+                    break;
+                default:
+                    result = left * right;
+            }
+            push(result);
+        }
+
+        /** Reads and validates one index into the transient storage. / 임시 저장소의 색인 하나를 읽어 검증한다.
+         * @return a valid slot from 0 through 31 / 0부터 31까지의 유효 슬롯
+         * @throws PdfException if the requested slot is invalid / 요청 슬롯이 잘못되었을 때
+         */
+        private int transientIndex() throws PdfException {
+            int index = integer(pop());
+            if (index < 0 || index >= 32) {
+                throw fail("Invalid PDF Type 2 transient array index");
+            }
+            return index;
+        }
+
+        /** Copies a stack element indexed from the most recent value. / 가장 최근 값부터 셈한 스택 요소를 복사한다.
+         * @param index zero-based depth from the top / 스택 위에서부터 0 기반 깊이
+         * @throws PdfException if the argument is outside the active stack / 인수가 활성 스택 범위 밖일 때
+         */
+        private void copy(int index) throws PdfException {
+            if (index >= size) {
+                throw fail("Invalid PDF Type 2 operand stack index");
+            }
+            push(args[size - 1 - index]);
+        }
+
+        /** Rotates the top N stack values by the requested signed displacement. / 최상위 스택 값 N개를 요청 부호 있는 이동량만큼 회전한다.
+         * @throws PdfException if the affected stack range is invalid / 해당 스택 범위가 잘못되었을 때
+         */
+        private void roll() throws PdfException {
+            int delta = integer(pop());
+            int count = integer(pop());
+            if (count < 0 || count > size) {
+                throw fail("Invalid PDF Type 2 operand stack roll count");
+            }
+            if (count > 1) {
+                int amount = delta % count;
+                int split = size - (amount < 0 ? amount + count : amount);
+                int first = size - count;
+                reverse(first, split);
+                reverse(split, size);
+                reverse(first, size);
+            }
+        }
+
+        /** Reverses one stack slice in place for a subsequent rotation. / 후속 회전을 위해 스택 구간의 순서를 제자리에서 뒤집는다.
+         * @param begin inclusive slice start / 포함하는 구간 시작
+         * @param end exclusive slice end / 포함하지 않는 구간 끝
+         */
+        private void reverse(int begin, int end) {
+            // 구간 바깥쪽의 두 값을 교환하면서 가운데로 이동한다.
+            for (int left = begin, right = end - 1; left < right; left++, right--) {
+                double saved = args[left];
+                args[left] = args[right];
+                args[right] = saved;
+            }
+        }
+
+        /** Expands a flex instruction to two unhinted cubic curves. / Flex 명령을 힌트 없는 두 3차 곡선으로 확장한다.
+         * @param op flex operator number / Flex 연산자 번호
+         * @throws PdfException on bad operands or computed coordinates / 피연산자 또는 계산 좌표가 잘못되었을 때
+         */
+        private void flex(int op) throws PdfException {
+            // 짧은 Flex 형식은 생략한 성분을 복원한 다음 전체 3차 곡선과 동일하게 해석한다.
+            switch (op) {
+                case 34:
+                    exact(7);
+                    curve(args[0], 0, args[1], args[2], args[3], 0);
+                    curve(args[4], 0, args[5], -args[2], args[6], 0);
+                    break;
+                case 35:
+                    exact(13);
+                    curves(0, 12);
+                    break;
+                case 36:
+                    exact(9);
+                    curve(args[0], args[1], args[2], args[3], args[4], 0);
+                    curve(args[5], 0, args[6], args[7], args[8], -(args[1] + args[3] + args[7]));
+                    break;
+                default:
+                    exact(11);
+                    double dx = args[0] + args[2] + args[4] + args[6] + args[8];
+                    double dy = args[1] + args[3] + args[5] + args[7] + args[9];
+                    boolean horizontal = Math.abs(dx) > Math.abs(dy);
+                    curve(args[0], args[1], args[2], args[3], args[4], args[5]);
+                    curve(args[6], args[7], args[8], args[9], horizontal ? args[10] : -dx, horizontal ? -dy : args[10]);
+            }
+        }
+
         /** Adds a line to the open contour with bounded accumulated coordinates. / 누적 좌표의 경계를 적용해 열린 윤곽에 직선을 추가한다.
          * @param dx relative horizontal move / 상대 가로 이동량
          * @param dy relative vertical move / 상대 세로 이동량
@@ -344,14 +550,45 @@ final class PdfType2Outline {
         }
 
         /** Completes the glyph and closes its final contour. / 글리프를 끝내고 마지막 윤곽을 닫는다.
-         * @throws PdfException if endchar contains invalid operands / endchar 피연산자가 잘못되었을 때
+         * @throws IOException if endchar contains invalid operands or its components cannot be read / endchar 피연산자가 잘못되거나 구성 요소를 읽을 수 없을 때
          */
-        private void finish() throws PdfException {
-            width(size == 1);
-            exact(0);
+        private void finish() throws IOException {
+            width(size == 1 || size == 5);
+            if (size == 4) {
+                if (component || font.cidKeyed || opened) {
+                    throw fail("Invalid PDF Type 2 accent composition");
+                }
+                appendComponent(args[2], 0, 0);
+                appendComponent(args[3], args[0], args[1]);
+            } else {
+                exact(0);
+            }
             if (opened) {
                 path.closePath();
             }
+        }
+
+        /** Appends an untransformed StandardEncoding base or translated accent. / 변환하지 않은 StandardEncoding 바탕 글리프 또는 이동한 악센트를 추가한다.
+         * @param operand component standard encoding byte / 구성 요소 표준 인코딩 바이트
+         * @param dx horizontal displacement in design units / 설계 단위 가로 이동량
+         * @param dy vertical displacement in design units / 설계 단위 세로 이동량
+         * @throws IOException if the component is invalid or exceeds the shared glyph budget / 구성 요소가 잘못되거나 공유 글리프 한도를 넘을 때
+         */
+        private void appendComponent(double operand, double dx, double dy) throws IOException {
+            int code = integer(operand);
+            if (code < 0 || code > 255) {
+                throw fail("Invalid PDF Type 2 accent character code");
+            }
+            int id = font.characters.named(PdfCffStandardData.standardName(code));
+            if (id <= 0) {
+                throw fail("Missing PDF Type 2 accent component");
+            }
+            AffineTransform shift = AffineTransform.getTranslateInstance(coordinate(dx), coordinate(dy));
+            Interpreter part = new Interpreter(font, font.data(id), content, true);
+            part.steps = steps;
+            part.execute(font.glyphs.item(id), 0);
+            steps = part.steps;
+            path.append(part.path.getPathIterator(shift), false);
         }
 
         /** Pushes a numeric operand within the stack bound. / 스택 경계 안에 숫자 피연산자를 쌓는다.
@@ -361,6 +598,9 @@ final class PdfType2Outline {
         private void push(double value) throws PdfException {
             if (size == args.length) {
                 throw fail("PDF Type 2 operand stack overflow");
+            }
+            if (Double.isNaN(value) || Double.isInfinite(value)) {
+                throw fail("Non-finite PDF Type 2 operand");
             }
             args[size++] = value;
         }

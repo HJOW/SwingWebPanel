@@ -61,6 +61,8 @@ CFF1 Appendix A의 표준 SID 391개와 Appendix B·C의 Standard/ExpertEncoding
 
 Type2는 명시 폭을 nominalWidthX에 더하고 폭 생략 시 defaultWidthX를 쓴다. 상대 직선·베지어와 교대 축 곡선, 끝점의 선택 증분을 해석하며 마스크 길이는 가로·세로 힌트 수에서 계산한다. 장치 격자 힌팅은 생략한다. 지역·전역 서브루틴은 피연산자 스택을 공유하고 인덱스 바이어스, 깊이 10, 글리프 32,768단계와 쪽 공유 작업 한도를 적용한다. Nimbus Roman 855개와 Source Han Sans KR 24,973개를 실행했으며 1.1 설계 단위보다 큰 hmtx 전진 폭 차이는 검출되지 않았다. [Adobe Type 2 5177 §3·§4·§6](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5177.Type2.pdf#page=11)
 
+Type2 확장 연산은 산술·조건·스택 회전 및 32칸 글리프 지역 임시 저장을 처리한다. Flex 네 형태는 두 베지어 곡선으로 그리며 장치 배율에 따른 직선 대체는 생략한다. 구형 endchar 합성은 StandardEncoding의 이름으로 바탕과 악센트를 고르고 글리프 공간에서 이동한다. 중첩 합성을 거부하고 바탕·악센트까지 같은 글리프 예산에서 차감한다. Nimbus Roman 및 Source Han Sans KR의 외곽선 25,828개를 재검사했으며 hmtx의 정규 폭과 1E-10 안에서 모두 일치했다. [Adobe Type 2 5177 §4·부록 B·C](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5177.Type2.pdf#page=15)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.

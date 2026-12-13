@@ -90,6 +90,98 @@ public final class PdfType2OutlineTest {
         rejects(tooLong, new byte[] { 11 }, "instruction budget");
     }
 
+    /** Verifies escaped arithmetic, storage, stack rotation and conditional results. / 확장 산술·저장·스택 회전·조건 결과를 검증한다.
+     * @throws IOException if the fixture cannot be encoded or read / 시험 자료를 부호화하거나 읽을 수 없을 때
+     */
+    public void testType2ArithmeticAndStackOperators() throws IOException {
+        ByteArrayOutputStream chars = new ByteArrayOutputStream();
+        escape(chars, 20, 60, 0);
+        escape(chars, 21, 0);
+        escape(chars, 10, 40);
+        escape(chars, 14, -20);
+        escape(chars, 24, 10);
+        op(chars, 21);
+        escape(chars, 30, 100, 25, 2, 1);
+        escape(chars, 28);
+        escape(chars, 27);
+        escape(chars, 15);
+        escape(chars, 10, 29);
+        op(chars, 5);
+        escape(chars, 22, 50, 80, 2, 3);
+        escape(chars, 26, 400);
+        op(chars, 5);
+        chars.write(255);
+        new DataOutputStream(chars).writeInt(0x00008000);
+        op(chars, 5, 0);
+        op(chars, 14);
+        PdfCffProgram font = font(new byte[][] { chars.toByteArray() }, new byte[0][], new byte[0][], null);
+        PathIterator path = PdfType2Outline.glyph(font, 0, null).outline.getPathIterator(null);
+        point(path, PathIterator.SEG_MOVETO, 0, .1, .2, "arithmetic and transient storage select the initial point");
+        point(path, PathIterator.SEG_LINETO, 0, .2, .23, "roll, exch and dup act in stack order");
+        point(path, PathIterator.SEG_LINETO, 0, .25, .25, "ifelse and sqrt supply relative movement");
+        point(path, PathIterator.SEG_LINETO, 0, .2505, .25, "16.16 charstring operand remains fractional");
+        rejects(new byte[] { (byte) 140, (byte) 139, 12, 12, 14 }, new byte[] { 11 }, "Non-finite");
+        rejects(new byte[] { (byte) 171, 12, 21, 14 }, new byte[] { 11 }, "transient array index");
+    }
+
+    /** Confirms endpoints for all flex forms and both final flex1 axes. / 모든 Flex 형식과 flex1의 두 최종 축에서 끝점을 확인한다.
+     * @throws IOException if the fixture cannot be encoded or read / 시험 자료를 부호화하거나 읽을 수 없을 때
+     */
+    public void testType2FlexCurves() throws IOException {
+        ByteArrayOutputStream chars = new ByteArrayOutputStream();
+        op(chars, 21, 0, 0);
+        escape(chars, 34, 10, 20, 30, 40, 50, 60, 70);
+        escape(chars, 36, 10, 10, 20, 20, 30, 40, 50, 15, 60);
+        escape(chars, 35, 10, 1, 20, 2, 30, 3, 40, 4, 50, 5, 60, 6, 50);
+        escape(chars, 37, 10, 1, 20, 2, 30, 3, 40, 4, 50, 5, 60);
+        escape(chars, 37, 1, 10, 2, 20, 3, 30, 4, 40, 5, 50, 60);
+        op(chars, 14);
+        PdfCffProgram font = font(new byte[][] { chars.toByteArray() }, new byte[0][], new byte[0][], null);
+        PathIterator path = PdfType2Outline.glyph(font, 0, null).outline.getPathIterator(null);
+        point(path, PathIterator.SEG_MOVETO, 0, 0, 0, "flex starting point");
+        double[][] endpoints = { { .070, .030 }, { .250, 0 }, { .310, .030 }, { .460, 0 }, { .520, .006 },
+            { .670, .021 }, { .730, .027 }, { .880, .021 }, { .886, .081 }, { .880, .231 } };
+        // 각 Flex 명령이 이어지는 3차 곡선 두 개로 표현되는지 끝점을 비교한다.
+        for (double[] endpoint : endpoints) {
+            point(path, PathIterator.SEG_CUBICTO, 4, endpoint[0], endpoint[1], "flex cubic endpoint");
+        }
+        Check.equal(PathIterator.SEG_CLOSE, path.currentSegment(new double[6]), "flex path closes normally");
+    }
+
+    /** Verifies legacy Type 2 endchar composition and non-nesting. / 이전 Type 2 endchar 합성과 중첩 금지를 확인한다.
+     * @throws IOException if the fixture cannot be encoded or read / 시험 자료를 부호화하거나 읽을 수 없을 때
+     */
+    public void testType2LegacyAccentComposition() throws IOException {
+        ByteArrayOutputStream combined = new ByteArrayOutputStream();
+        op(combined, 14, 200, 300, 600, 65, 194);
+        byte[] charset = { 0, 0, 34, 0, 125, 0, (byte) 171 };
+        byte[][] glyphs = { { 14 }, square(500), square(100), combined.toByteArray() };
+        PdfCffProgram font = font(glyphs, new byte[0][], new byte[0][], charset);
+        PdfFont.Glyph glyph = PdfType2Outline.glyph(font, 3, null);
+        closeTo(.7, glyph.advance, "composition has its own width");
+        Check.isTrue(glyph.outline.contains(.2, .2), "standard base glyph is selected");
+        Check.isTrue(glyph.outline.contains(.35, .65), "accent has the declared displacement");
+        glyphs[1] = combined.toByteArray();
+        try {
+            PdfType2Outline.glyph(font(glyphs, new byte[0][], new byte[0][], charset), 3, null);
+            Check.fail("accepted recursive Type 2 accent composition");
+        } catch (PdfException e) {
+            Check.contains(e.getMessage(), "accent composition", "nested endchar diagnostic");
+        }
+    }
+
+    /** Makes a one-contour square for the accent tests. / 악센트 시험을 위해 윤곽 하나인 정사각형을 만든다.
+     * @param size glyph-space side length / 글리프 공간 변 길이
+     * @return encoded square outline / 부호화한 정사각형 외곽선
+     */
+    private static byte[] square(int size) {
+        ByteArrayOutputStream chars = new ByteArrayOutputStream();
+        op(chars, 21, 0, 0);
+        op(chars, 5, size, 0, 0, size, -size, 0);
+        op(chars, 14);
+        return chars.toByteArray();
+    }
+
     /** Assembles simple charstrings and subroutines into a CFF font. / 단순 charstring과 서브루틴을 CFF 글꼴로 조립한다.
      * @param glyphs glyph charstring bytes / 글리프 charstring 바이트
      * @param global global subroutine bytes / 전역 서브루틴 바이트
@@ -156,6 +248,16 @@ public final class PdfType2OutlineTest {
             output.write(value >>> 8);
             output.write(value);
         }
+        output.write(opcode);
+    }
+
+    /** Appends an escaped Type 2 operator and its optional operands. / 확장 Type 2 연산자와 선택 피연산자를 덧붙인다.
+     * @param output charstring byte buffer / charstring 바이트 버퍼
+     * @param opcode escaped operator code / 확장 연산자 코드
+     * @param values optional signed operands / 선택 부호 있는 피연산자
+     */
+    private static void escape(ByteArrayOutputStream output, int opcode, int... values) {
+        op(output, 12, values);
         output.write(opcode);
     }
 

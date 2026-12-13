@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-b5b PDF Type2 Flex와 글리프 합성 (2026-12-13) ===
+현재 작업 번호: P61-06-b5b 및 P61-06-b5 완료.
+완료한 내용: Type2 산술·조건·스택·임시 데이터, Flex 네 형태와 StandardEncoding 성분을 사용하는 endchar 합성을 실행한다. 합성 성분도 글리프 작업 한도를 공유하며 중첩 합성을 거부한다.
+변경 파일: PdfType2Outline, PdfType2OutlineTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 379건 통과, sourcecheck 419개 파일 위반 0건. Nimbus Roman 855개, Source Han Sans KR 24,973개의 Type2 charstring을 해석해 정규 단위 1E-10 안에서 OpenType hmtx와 모두 일치했다. 추가 시험에서 Flex 제어점·스택 회전·합성 배치와 실패 경계를 검증했다.
+미해결 사항: 화면에 그리는 경로에 Type1C·CIDFontType0C·OpenType FontFile3를 연결해야 한다. Flex의 장치 배율에 따른 직선 대체는 생략한다.
+다음 작업 번호: P61-06-b6.
+
 === P61-06-b5a PDF Type2 폭과 외곽선 명령 (2026-12-13) ===
 현재 작업 번호: P61-06-b5a 완료.
 완료한 내용: Type2 charstring의 폭·직선·베지어·힌트 마스크와 지역·전역 Subrs를 실행한다. 하위 윤곽을 닫고 피연산자·좌표·호출 깊이·작업량을 제한한다.
@@ -7339,6 +7347,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-b5b
+
+확장 산술과 임시 저장, 두 베지어로 표현한 Flex, Type2 endchar의 바탕·악센트 합성을 구현했다. JRE 6u45에서 PDF 회귀 379건과 실제 글꼴 25,828개의 OpenType 폭 대조가 통과했다. 다음은 P61-06-b6 FontFile3 렌더링 연결이다.
 
 ### 2026-12-13 P61-06-b5a
 
