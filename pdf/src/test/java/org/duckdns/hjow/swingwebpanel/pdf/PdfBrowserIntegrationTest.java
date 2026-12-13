@@ -37,11 +37,86 @@ import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /** Java 6 interaction and pixel checks for PDF navigation. / PDF 탐색의 Java 6 입력 및 화소 검증. */
 public final class PdfBrowserIntegrationTest {
     /** Makes a test instance for discovery. / 자동 검출을 위해 시험 객체를 만든다. */
     public PdfBrowserIntegrationTest() {
+    }
+
+    /** Displays two independent PDF responses inside frames and replaces their parent.
+     * 서로 독립된 PDF 응답 두 개를 프레임에 표시하고 부모 문서를 교체한다.
+     * @throws Exception on loading or painting failure / 읽기 또는 그리기 실패 시 */
+    public void testIndependentPdfFramesAndParentNavigation() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        byte[] red = twoPages();
+        byte[] blue = new String(red, "ISO-8859-1").replace("1 0 0 rg", "0 0 1 rg").getBytes("ISO-8859-1");
+        String html = "<!doctype html><style>html,body{margin:0}iframe{border:0;width:300px;height:400px}</style>"
+                + "<iframe src='/red.pdf'></iframe><iframe src='/blue.pdf'></iframe>";
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html(html));
+            server.routeFixed("/red.pdf", new TestHttpServer.Response(200).bytes("application/pdf", red));
+            server.routeFixed("/blue.pdf", new TestHttpServer.Response(200).bytes("application/pdf", blue));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitFrameColor(panel, 0, 300, 0xff0000);
+            awaitFrameColor(panel, 300, 600, 0x0000ff);
+            Check.equal(server.url("/page"), panel.getPage(), "frame PDFs leave the parent URL unchanged");
+            Check.equal(html, panel.getContent(), "frame PDFs leave the parent source unchanged");
+            Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "frames do not add parent history");
+            panel.setPage("about:blank");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 부모 문서의 교체가 확정될 때까지 기다린다.
+            while (!"about:blank".equals(panel.getPage()) && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            Check.equal("about:blank", panel.getPage(), "parent navigation replaces both frame documents");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Waits for the PDF color inside one frame's clipped area. / 프레임 클립 영역에서 PDF 색상이 나타나기를 기다린다.
+     * @param panel browser to paint / 그릴 브라우저
+     * @param left inclusive left edge / 포함하는 왼쪽 경계
+     * @param right exclusive right edge / 제외하는 오른쪽 경계
+     * @param color expected RGB / 예상 RGB
+     * @throws Exception on timeout or EDT failure / 시간 초과 또는 EDT 실패 시 */
+    private static void awaitFrameColor(final SwingWebPanel panel, final int left, final int right, final int color) throws Exception {
+        final boolean[] found = new boolean[1];
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        // 비동기 PDF 렌더링 결과가 해당 프레임에 표시될 때까지 기다린다.
+        while (!found[0] && System.nanoTime() < deadline) {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Samples the actual component paint. / 실제 컴포넌트 페인트를 표본으로 검사한다. */
+                public void run() {
+                    BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+                    Graphics2D graphics = image.createGraphics();
+                    try {
+                        panel.paint(graphics);
+                    } finally {
+                        graphics.dispose();
+                    }
+                    // 지정한 프레임 영역에서 예상 단색 페이지를 찾는다.
+                    for (int y = 0; y < image.getHeight() && !found[0]; y += 5) {
+                        for (int x = left; x < right; x += 5) {
+                            if ((image.getRGB(x, y) & 0xffffff) == color) {
+                                found[0] = true;
+                                break;
+                            }
+                        }
+                    }
+                    image.flush();
+                }
+            });
+            if (!found[0]) {
+                Thread.sleep(15);
+            }
+        }
+        Check.isTrue(found[0], "frame paints PDF color " + Integer.toHexString(color));
     }
 
     /** Visits a PDF with scripts disabled and uses its generated controls and links.
