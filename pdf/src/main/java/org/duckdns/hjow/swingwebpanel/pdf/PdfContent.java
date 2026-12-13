@@ -44,6 +44,8 @@ final class PdfContent {
     private static final long MAX_SHADING_WORK = 64L * 1024 * 1024;
     /** Maximum weighted image work in one page render. / 쪽 그리기 한 번의 가중 이미지 작업량 상한. */
     private static final long MAX_IMAGE_WORK = 96L * 1024 * 1024;
+    /** Maximum glyph visits shared across a page and its nested operations. / 쪽 및 중첩 연산에서 공유하는 최대 글리프 방문 수. */
+    private static final int MAX_GLYPHS = 65536;
 
     /** File owning the indirect streams and their filter settings. / 간접 스트림과 필터 설정을 가진 파일. */
     private final PdfFile file;
@@ -59,6 +61,8 @@ final class PdfContent {
     private long shadingWork = MAX_SHADING_WORK;
     /** Remaining sample and conversion work shared by all images. / 모든 이미지가 공유하는 남은 샘플·변환 작업량. */
     private long imageWork = MAX_IMAGE_WORK;
+    /** Remaining glyph visits for this page. / 이 쪽에서 남은 글리프 방문 수. */
+    private int glyphsLeft = MAX_GLYPHS;
     /** Bytes held by simultaneously active transparency layer rasters. / 동시에 활성화된 투명도 계층 래스터가 차지하는 바이트. */
     private long layerBytes;
 
@@ -67,6 +71,19 @@ final class PdfContent {
      */
     PdfContent(PdfFile file) {
         this.file = file;
+    }
+
+    /** Charges a batch of text glyphs against the shared page budget. / 여러 텍스트 글리프를 공유 쪽 예산에서 차감한다.
+     * @param glyphs number of glyphs to visit / 방문할 글리프 수
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException on cancellation or exceeded glyph budget / 중단 또는 글리프 한도 초과 시
+     */
+    void chargeGlyphs(int glyphs, long offset) throws IOException {
+        PdfInput.checkInterrupted();
+        if (glyphs > glyphsLeft) {
+            throw PdfLexer.limit("PDF text exceeds the page glyph budget", offset);
+        }
+        glyphsLeft -= glyphs;
     }
 
     /** Accounts for a batch of shaded pixels before rendering them. / 여러 화소를 음영으로 그리기 전에 작업량을 차감한다.

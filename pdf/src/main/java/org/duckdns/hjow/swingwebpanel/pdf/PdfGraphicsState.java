@@ -50,10 +50,13 @@ final class PdfGraphicsState {
     float[] dash;
     /** Phase in the repeated dash pattern. / 반복 점선 패턴의 시작 위치. */
     float dashPhase;
+    /** Text parameters that follow graphics state save and restore. / 그래픽 상태 저장과 복원을 따르는 텍스트 매개변수. */
+    final PdfText.Style text;
 
     /** Starts the graphics state with PDF defaults. / PDF 기본값으로 그래픽 상태를 시작한다. */
     PdfGraphicsState() {
         transform = new AffineTransform();
+        text = new PdfText.Style();
     }
 
     /** Copies a saved state, giving the current transform independent storage. / 저장된 상태를 복사하고 현재 변환을 독립적으로 보관한다.
@@ -81,6 +84,7 @@ final class PdfGraphicsState {
         miter = saved.miter;
         dash = saved.dash;
         dashPhase = saved.dashPhase;
+        text = new PdfText.Style(saved.text);
     }
 
     /** Creates a Java2D stroke from the current PDF settings. / 현재 PDF 설정에서 Java2D 획을 만든다.

@@ -37,6 +37,8 @@ DCT는 브라우저의 Java 6 ImageIO JPEG 샘플 추출 경로를 기반으로 
 
 P61-06-a1에서 2026-12-13 Java 25의 `tools/webfetch`로 내려받은 PDFBox 3.0.5의 Adobe AFM 14종을 원본 그대로 포함했다. 글꼴 메트릭과 같은 자원 경로에 MustRead 안내, AGL 및 Zapf Dingbats 이름 표와 BSD 고지를 둔다. 표준 14의 폭은 AFM을 사용하고 외곽선은 각 계열의 Java 논리 글꼴에서 얻도록 구성한다. Standard, WinAnsi, PDF MacRoman과 PDFDoc의 코드 및 Differences를 처리하며 MacExpert는 추가 작업이 필요하다. [ISO 32000-1 §9.6.2·§9.6.6·부속서 D](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=676) · [Adobe 글리프 이름 규칙](https://github.com/adobe-type-tools/agl-specification)
 
+P61-06-a2는 단순 글꼴의 폭·텍스트 행렬과 행 시작 행렬을 연결했다. 글리프 표시, 수치 조정, 문자·단어 간격, 가로 배율과 상승을 검증했다. 논리 글꼴의 외곽선에 따른 처음 잉크 위치 차이를 제거하기 위해 288 DPI에서 같은 Courier 글리프 두 개의 왼쪽 잉크 기준 간격을 측정했다. Poppler 26.11.0 대비 다섯 행의 오차는 0~1화소였다. 텍스트 객체의 짝, 원본 글리프 수 한도와 출력하지 않는 글리프의 전진도 확인했다. [ISO 32000-1 §9.3–§9.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=267)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.

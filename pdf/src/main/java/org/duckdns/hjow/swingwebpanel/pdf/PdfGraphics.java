@@ -141,6 +141,8 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     private static final int MAX_SAVED = 128;
     /** Deepest supported stack of marked content regions. / 지원하는 표시 콘텐츠 구역의 최대 중첩 깊이. */
     private static final int MAX_MARKS = 128;
+    /** Maximum number of font resources retained in one scope. / 범위 하나에 보관할 글꼴 리소스의 최대 수. */
+    private static final int MAX_SCOPED_FONTS = 128;
     /** Maximum points and segments accumulated before painting a single path. / 단일 경로를 그리기 전 쌓을 점과 선분의 최대 수. */
     private static final int MAX_PATH_SEGMENTS = 65536;
     /** Maximum path segments allowed when intersecting a clipping shape. / 자르기 도형 교집합을 만들 때 허용하는 최대 경로 선분 수. */
@@ -170,6 +172,10 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     private final PdfObject resources;
     /** Colour definitions resolved in the current resource scope. / 현재 리소스 범위에서 해석하는 색 정의. */
     private final PdfColorSpace.Resolver colors;
+    /** Fonts resolved by name from the active resource scope. / 활성 리소스 범위에서 이름으로 해석한 글꼴. */
+    private final Map<String, PdfFont> fonts;
+    /** Text matrices and open object state for this content scope. / 이 콘텐츠 범위의 텍스트 행렬과 열린 객체 상태. */
+    private final PdfText text = new PdfText();
     /** Output opacity applied to marks in this content context. / 이 콘텐츠 문맥의 표시에 적용하는 출력 불투명도. */
     private final float opacity;
     /** Whether the content may paint only with its caller's stencil colour. / 호출자가 지정한 스텐실 색으로만 칠할 수 있는지 여부. */
@@ -211,6 +217,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         this.pageResources = resources;
         this.resources = resources;
         this.colors = colors;
+        fonts = new HashMap<String, PdfFont>();
         opacity = 1;
         stencil = false;
         state = new PdfGraphicsState();
@@ -244,6 +251,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         pageResources = parent.pageResources;
         this.resources = PdfCatalog.missing(resources) ? pageResources : resources;
         colors = parent.resources == this.resources ? parent.colors : new PdfColorSpace.Resolver(file, this.resources);
+        fonts = parent.resources == this.resources ? parent.fonts : new HashMap<String, PdfFont>();
         state = new PdfGraphicsState(inherited);
         this.opacity = opacity;
         this.stencil = stencil;
@@ -261,6 +269,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             throw PdfLexer.error("Colour operator in an uncoloured PDF pattern", offset);
         }
         if (command == null) {
+            text.apply(name, operands, state, this, offset);
             return;
         }
         // 그래픽 상태와 경로, 칠하기 명령을 종류별로 적용한다.
@@ -452,12 +461,50 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         initialState = new PdfGraphicsState(state);
     }
 
-    /** Ensures each opened marked-content span is closed before leaving this stream context. / 스트림 문맥을 끝내기 전에 연 표시 콘텐츠 구역을 모두 닫았는지 확인한다.
-     * @throws PdfException on an unfinished marked-content span / 닫히지 않은 표시 콘텐츠 구역 시
+    /** Ensures opened marked-content spans and text objects are closed before leaving the stream. / 스트림을 끝내기 전에 연 표시 콘텐츠 구역과 텍스트 객체를 모두 닫았는지 확인한다.
+     * @throws PdfException on unfinished marked content or text / 닫히지 않은 표시 콘텐츠 또는 텍스트 시
      */
     void finish() throws PdfException {
         if (!marked.isEmpty()) {
             throw PdfLexer.error("Unclosed PDF marked content", 0);
+        }
+        text.finish();
+    }
+
+    /** Resolves a named font in the current resource scope. / 현재 리소스 범위에서 이름이 있는 글꼴을 해석한다.
+     * @param name font resource name / 글꼴 리소스 이름
+     * @param offset operator source position / 연산자 원본 위치
+     * @return ready PDF font / 준비한 PDF 글꼴
+     * @throws IOException on invalid or missing resources / 잘못되거나 누락된 리소스 시
+     */
+    PdfFont textFont(String name, long offset) throws IOException {
+        PdfFont font = fonts.get(name);
+        if (font == null) {
+            font = PdfFont.read(file, resource("Font", name), offset);
+            if (fonts.size() < MAX_SCOPED_FONTS) {
+                fonts.put(name, font);
+            }
+        }
+        return font;
+    }
+
+    /** Charges requested glyphs to the shared content budget. / 요청한 글리프를 공유 콘텐츠 한도에서 차감한다.
+     * @param count number of glyphs / 글리프 수
+     * @param offset operator source position / 연산자 원본 위치
+     * @throws IOException on cancellation or work budget exhaustion / 중단 또는 작업 한도 초과 시
+     */
+    void chargeGlyphs(int count, long offset) throws IOException {
+        content.chargeGlyphs(count, offset);
+    }
+
+    /** Paints one visible text outline with the active fill parameters. / 활성 채우기 매개변수로 보이는 텍스트 외곽선 하나를 그린다.
+     * @param outline glyph in initial page coordinates / 초기 쪽 좌표의 글리프
+     * @param offset operator source position / 연산자 원본 위치
+     * @throws IOException on a fill failure or work budget exhaustion / 채우기 실패 또는 작업 한도 초과 시
+     */
+    void paintTextFill(Shape outline, long offset) throws IOException {
+        if (paintingVisible()) {
+            fillShape(outline, offset);
         }
     }
 
@@ -1148,20 +1195,8 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on a rendering error or work limit / 렌더링 오류 또는 작업 한도 초과 시
      */
     private void paintPath(boolean fill, boolean stroke, Shape outline, long offset) throws IOException {
-        if (fill && shouldPaint(state.fillAlpha)) {
-            if (state.fillPattern != null) {
-                paintPattern(state.fillPattern, path, state.fillAlpha, offset);
-            } else if (state.fill != null) {
-                Mark mark = solidMark(false, path, offset);
-                if (mark != null) {
-                    try {
-                        mark.graphics.fill(path);
-                        mark.finish();
-                    } finally {
-                        mark.dispose();
-                    }
-                }
-            }
+        if (fill) {
+            fillShape(path, offset);
         }
         if (stroke && shouldPaint(state.strokeAlpha)) {
             if (state.strokePattern != null) {
@@ -1171,6 +1206,30 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                 }
             } else if (state.stroke != null) {
                 stroke(offset);
+            }
+        }
+    }
+
+    /** Fills a path or glyph under the active colour, pattern and transparency. / 활성 색·패턴·투명도를 적용해 경로 또는 글리프를 채운다.
+     * @param shape outline in initial page coordinates / 초기 쪽 좌표의 외곽선
+     * @param offset source operator position / 원본 연산자 위치
+     * @throws IOException on rendering failure or work limit / 렌더링 실패 또는 작업 한도 초과 시
+     */
+    private void fillShape(Shape shape, long offset) throws IOException {
+        if (!shouldPaint(state.fillAlpha)) {
+            return;
+        }
+        if (state.fillPattern != null) {
+            paintPattern(state.fillPattern, shape, state.fillAlpha, offset);
+        } else if (state.fill != null) {
+            Mark mark = solidMark(false, shape, offset);
+            if (mark != null) {
+                try {
+                    mark.graphics.fill(shape);
+                    mark.finish();
+                } finally {
+                    mark.dispose();
+                }
             }
         }
     }
@@ -1653,6 +1712,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             }
             dash(file.resolve(dash.items().get(0)), number(file.resolve(dash.items().get(1)), offset), offset);
         }
+        PdfObject font = file.resolve(entries.get("Font"));
+        if (!PdfCatalog.missing(font)) {
+            if (font.type != PdfObject.Type.ARRAY || font.items().size() != 2) {
+                throw PdfLexer.error("Invalid PDF ExtGState Font entry", offset);
+            }
+            state.text.size = number(file.resolve(font.items().get(1)), offset);
+            state.text.font = PdfFont.read(file, font.items().get(0), offset);
+        }
         applyTransparency(entries, offset);
     }
 
@@ -1853,7 +1920,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @return numeric operand / 숫자 피연산자
      * @throws PdfException on malformed arguments / 잘못된 인수 시
      */
-    private static double single(List<PdfObject> operands, long offset) throws PdfException {
+    static double single(List<PdfObject> operands, long offset) throws PdfException {
         require(operands, 1, offset);
         return number(operands.get(0), offset);
     }
@@ -1865,7 +1932,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @return validated numeric arguments / 확인한 숫자 인수
      * @throws PdfException on malformed arguments / 잘못된 인수 시
      */
-    private static double[] numbers(List<PdfObject> operands, int count, long offset) throws PdfException {
+    static double[] numbers(List<PdfObject> operands, int count, long offset) throws PdfException {
         require(operands, count, offset);
         double[] values = new double[count];
         // 인수가 모두 숫자인지 확인한 뒤 값 배열에 담는다.
@@ -1881,7 +1948,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @return finite number / 유한 수치
      * @throws PdfException if the argument is not numeric / 인수가 숫자가 아닐 때
      */
-    private static double number(PdfObject value, long offset) throws PdfException {
+    static double number(PdfObject value, long offset) throws PdfException {
         if (value == null || (value.type != PdfObject.Type.INTEGER && value.type != PdfObject.Type.REAL)) {
             throw PdfLexer.error("Expected a PDF graphics number", offset);
         }
@@ -1925,7 +1992,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param offset source offset / 원본 오프셋
      * @throws PdfException when the operand count differs / 피연산자 수가 다를 때
      */
-    private static void require(List<PdfObject> operands, int count, long offset) throws PdfException {
+    static void require(List<PdfObject> operands, int count, long offset) throws PdfException {
         if (operands.size() != count) {
             throw PdfLexer.error("Incorrect PDF graphics operand count", offset);
         }

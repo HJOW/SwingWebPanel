@@ -1,0 +1,201 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.awt.Font;
+import java.awt.Shape;
+import java.awt.font.FontRenderContext;
+import java.awt.font.GlyphVector;
+import java.awt.geom.AffineTransform;
+import java.io.IOException;
+import java.util.Map;
+
+/** Resolves a PDF font's simple character codes, declared advances and outline source. / PDF 글꼴의 단순 문자 코드·선언 전진 폭·외곽선 원본을 해석한다. */
+final class PdfFont {
+    /** Render context that leaves advances in unscaled design units. / 배율 없는 설계 단위로 전진 폭을 유지하는 렌더 문맥. */
+    private static final FontRenderContext DESIGN = new FontRenderContext(new AffineTransform(), true, true);
+    /** Conversion from thousand-unit Java glyph coordinates to upward PDF units. / 1,000 단위 Java 글리프 좌표에서 위로 증가하는 PDF 단위로의 변환. */
+    private static final AffineTransform TO_PDF = AffineTransform.getScaleInstance(.001, -.001);
+
+    /** Code-to-glyph-name resolver for the chosen font encoding. / 선택한 글꼴 인코딩의 코드에서 글리프 이름으로의 해석기. */
+    private final PdfFontEncoding encoding;
+    /** Standard font widths, when this is a standard face. / 표준 글꼴이면 표준 폭. */
+    private final PdfStandardFonts.Face standard;
+    /** Logical font used for outlines until an embedded program is available. / 내장 프로그램을 사용할 때까지 외곽선에 사용하는 논리 글꼴. */
+    private final Font fallback;
+    /** First code covered by the explicit widths. / 명시 폭이 덮는 첫 코드. */
+    private final int first;
+    /** Explicit widths or null if no widths are declared. / 명시 폭, 폭 선언이 없으면 null. */
+    private final double[] widths;
+    /** Width from the descriptor, or NaN if none is declared. / 설명자의 폭 또는 선언하지 않았으면 NaN. */
+    private final double missingWidth;
+    /** Whether glyph names use the separate Zapf Dingbats list. / 글리프 이름에 별도 Zapf Dingbats 목록을 사용하는지 여부. */
+    private final boolean dingbats;
+    /** Simple glyphs cached on first use within the page. / 쪽에서 처음 사용할 때 보관하는 단순 글리프. */
+    private final Glyph[] glyphs = new Glyph[256];
+
+    /** Records a simple face with its width and encoding information. / 폭과 인코딩 정보가 있는 단순 글꼴을 기록한다.
+     * @param encoding resolved glyph-name encoding / 해석한 글리프 이름 인코딩
+     * @param standard standard metrics when available / 사용할 수 있는 경우 표준 메트릭
+     * @param fallback thousand-unit Java face / 1,000 단위 Java 글꼴
+     * @param first first code in the declared widths / 선언 폭의 첫 코드
+     * @param widths declared widths or null / 선언 폭 또는 null
+     * @param missingWidth descriptor width or NaN / 설명자 폭 또는 NaN
+     * @param dingbats whether the special glyph list applies / 특수 글리프 목록을 적용하는지 여부
+     */
+    private PdfFont(PdfFontEncoding encoding, PdfStandardFonts.Face standard, Font fallback, int first,
+            double[] widths, double missingWidth, boolean dingbats) {
+        this.encoding = encoding;
+        this.standard = standard;
+        this.fallback = fallback;
+        this.first = first;
+        this.widths = widths;
+        this.missingWidth = missingWidth;
+        this.dingbats = dingbats;
+    }
+
+    /** Loads a simple font dictionary from the page or form resource scope. / 쪽 또는 폼 리소스 범위에서 단순 글꼴 사전을 읽는다.
+     * @param file open document / 열린 문서
+     * @param resource direct or indirect font dictionary / 직접 또는 간접 글꼴 사전
+     * @param offset content operator position / 콘텐츠 연산자 위치
+     * @return ready font / 준비한 글꼴
+     * @throws IOException on missing or unsupported font data / 글꼴 자료 누락 또는 미지원 시
+     */
+    static PdfFont read(PdfFile file, PdfObject resource, long offset) throws IOException {
+        Map<String, PdfObject> entries = PdfCatalog.dictionary(file.resolve(resource), "font resource");
+        PdfObject type = file.resolve(entries.get("Subtype"));
+        if (type == null || type.type != PdfObject.Type.NAME) {
+            throw PdfLexer.error("Expected PDF font subtype", offset);
+        }
+        String subtype = type.name();
+        if (!"Type1".equals(subtype) && !"MMType1".equals(subtype) && !"TrueType".equals(subtype)) {
+            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF font subtype /" + subtype);
+        }
+        PdfObject base = file.resolve(entries.get("BaseFont"));
+        if (base == null || base.type != PdfObject.Type.NAME) {
+            throw PdfLexer.error("Expected PDF BaseFont name", offset);
+        }
+        String name = withoutSubset(base.name());
+        PdfStandardFonts.Face standard = PdfStandardFonts.face(name);
+        PdfObject descriptor = file.resolve(entries.get("FontDescriptor"));
+        int flags = 0;
+        double missingWidth = Double.NaN;
+        if (!PdfCatalog.missing(descriptor)) {
+            Map<String, PdfObject> meta = PdfCatalog.dictionary(descriptor, "font descriptor");
+            PdfObject flag = file.resolve(meta.get("Flags"));
+            if (!PdfCatalog.missing(flag)) {
+                if (flag.type != PdfObject.Type.INTEGER || flag.integerValue() < 0 || flag.integerValue() > Integer.MAX_VALUE) {
+                    throw PdfLexer.error("Invalid PDF font Flags", offset);
+                }
+                flags = (int) flag.integerValue();
+            }
+            PdfObject missing = file.resolve(meta.get("MissingWidth"));
+            if (!PdfCatalog.missing(missing)) {
+                missingWidth = PdfColorSpace.numeric(missing, "font MissingWidth");
+            }
+        }
+        PdfObject explicit = file.resolve(entries.get("Widths"));
+        double[] widths = null;
+        int first = 0;
+        if (!PdfCatalog.missing(explicit)) {
+            first = code(file.resolve(entries.get("FirstChar")), "FirstChar", offset);
+            int last = code(file.resolve(entries.get("LastChar")), "LastChar", offset);
+            if (last < first) {
+                throw PdfLexer.error("Reversed PDF font width interval", offset);
+            }
+            widths = PdfColorSpace.numbers(file, explicit, "font Widths", last - first + 1, null);
+        }
+        PdfFontEncoding encoding = PdfFontEncoding.read(file, entries.get("Encoding"), standard == null ? null : standard.encoding(), offset);
+        Font fallback = standard == null ? fallback(name, flags) : standard.fallback;
+        return new PdfFont(encoding, standard, fallback, first, widths, missingWidth, "ZapfDingbats".equals(name));
+    }
+
+    /** Validates an unsigned simple-font character index. / 부호 없는 단순 글꼴 문자 색인을 검증한다.
+     * @param value indirect value after resolution / 해석한 간접 값
+     * @param name dictionary entry name / 사전 항목 이름
+     * @param offset content operator position / 콘텐츠 연산자 위치
+     * @return index between 0 and 255 / 0에서 255 사이 색인
+     * @throws PdfException on an invalid font code / 잘못된 글꼴 코드 시
+     */
+    private static int code(PdfObject value, String name, long offset) throws PdfException {
+        if (value == null || value.type != PdfObject.Type.INTEGER || value.integerValue() < 0 || value.integerValue() > 255) {
+            throw PdfLexer.error("Invalid PDF font " + name, offset);
+        }
+        return (int) value.integerValue();
+    }
+
+    /** Removes a valid subset tag from a PDF font name. / PDF 글꼴 이름에서 올바른 서브셋 태그를 제거한다.
+     * @param name PDF font name / PDF 글꼴 이름
+     * @return base family name / 기본 계열 이름
+     */
+    private static String withoutSubset(String name) {
+        if (name.length() > 7 && name.charAt(6) == '+') {
+            // 서브셋 접두어 자리에는 대문자 ASCII 여섯 개만 허용한다.
+            for (int i = 0; i < 6; i++) {
+                if (name.charAt(i) < 'A' || name.charAt(i) > 'Z') {
+                    return name;
+                }
+            }
+            return name.substring(7);
+        }
+        return name;
+    }
+
+    /** Selects a portable font family for a missing simple face. / 없는 단순 글꼴에 플랫폼 공용 글꼴 계열을 선택한다.
+     * @param name resolved PDF BaseFont name / 해석한 PDF BaseFont 이름
+     * @param flags font descriptor flags / 글꼴 설명자 플래그
+     * @return logical fallback at 1000 units / 1,000 단위 논리 대체 글꼴
+     */
+    private static Font fallback(String name, int flags) {
+        String family = (flags & 1) != 0 || name.indexOf("Courier") >= 0 ? Font.MONOSPACED
+                : (flags & 2) != 0 || name.indexOf("Times") >= 0 ? Font.SERIF : Font.SANS_SERIF;
+        int style = name.indexOf("Bold") >= 0 || (flags & 0x40000) != 0 ? Font.BOLD : Font.PLAIN;
+        if ((flags & 64) != 0 || name.indexOf("Italic") >= 0 || name.indexOf("Oblique") >= 0) {
+            style |= Font.ITALIC;
+        }
+        return new Font(family, style, 1000);
+    }
+
+    /** Retrieves the outline and exact normalized advance for one simple character code. / 단순 문자 코드 하나의 외곽선과 정확한 정규화 전진 폭을 읽는다.
+     * @param code unsigned simple-font character code / 부호 없는 단순 글꼴 문자 코드
+     * @return shape and text-space advance / 모양과 텍스트 공간 전진 폭
+     * @throws IOException on missing glyph resources / 글리프 리소스 누락 시
+     */
+    Glyph glyph(int code) throws IOException {
+        Glyph glyph = glyphs[code];
+        if (glyph == null) {
+            String name = encoding.name(code);
+            String text = PdfGlyphNames.unicode(name, dingbats);
+            GlyphVector vector = fallback.createGlyphVector(DESIGN, text.length() == 0 ? "\uFFFD" : text);
+            double advance;
+            // 명시 폭을 먼저 사용하고 표준 AFM과 설명자 및 대체 폭을 차례로 확인한다.
+            if (widths != null && code >= first && code - first < widths.length) {
+                advance = widths[code - first];
+            } else if (standard != null && standard.width(name) >= 0) {
+                advance = standard.width(name);
+            } else if (!Double.isNaN(missingWidth)) {
+                advance = missingWidth;
+            } else {
+                advance = widths == null && standard == null ? vector.getGlyphPosition(vector.getNumGlyphs()).getX() : 0;
+            }
+            glyph = new Glyph(TO_PDF.createTransformedShape(vector.getOutline()), advance / 1000);
+            glyphs[code] = glyph;
+        }
+        return glyph;
+    }
+
+    /** Normalized glyph outline and advance, independent of PDF text positioning. / PDF 텍스트 위치와 독립된 정규화 글리프 외곽선과 폭. */
+    static final class Glyph {
+        /** Upward normalized outline ready for the text rendering matrix. / 텍스트 렌더링 행렬을 적용할 위 방향 정규 외곽선. */
+        final Shape outline;
+        /** Normalized horizontal advance from PDF widths. / PDF 폭의 정규화 가로 전진값. */
+        final double advance;
+
+        /** Captures one font-space glyph. / 글꼴 공간의 글리프 하나를 저장한다.
+         * @param outline normalized glyph shape / 정규화 글리프 모양
+         * @param advance normalized advance / 정규화 전진값
+         */
+        Glyph(Shape outline, double advance) {
+            this.outline = outline;
+            this.advance = advance;
+        }
+    }
+}
