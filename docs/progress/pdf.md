@@ -264,3 +264,7 @@ JBIG2 MMR은 기존 `PdfFax` T.6 행 디코더의 기준 전환을 사용한다.
 PDF 이미지 XObject는 선행 바이트 필터를 처리한 뒤 단일 1비트 성분의 JBIG2 데이터를 해석한다. `JBIG2Globals`는 별도 간접 스트림으로 열어 그 스트림의 자체 필터와 복호화를 적용한다. 일반 Gray 이미지와 반전 스텐실에서 같은 전역 사전과 샘플 극성을 확인했다. ISO 32000-1 예제의 3,432개 화소를 Poppler 26.11.0 432 DPI 출력과 대조해 SHA-256 `9d8dc6f2e3cd167335079f50a3dff18298ab35a6bcad2770d82e79b1a2209796`을 확인했다. 별도 개정 4 AES 문서는 이미지에 명시 Crypt·Flate를, 전역 스트림에는 자체 키의 기본 AES와 Flate를 적용했다. [ISO 32000-1 §7.4.7·§7.4.10](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=41)
 
 프로필 세그먼트는 첫 전역 목록과 추가 쪽 목록의 배치 및 포함 관계를 확인한다. 비필수 확장과 주석은 쪽 화소에 영향을 주지 않으며 알려지지 않은 필수 확장은 미지원 오류를 낸다. 여기서 검증한 범위는 T.88 2000-02의 내장 흑백 부호화다. 세 쪽짜리 부속서 H PDF를 만들고 하나의 Flate 전역 스트림을 공유하며 순서를 바꿔 페이지를 렌더링했다. 각 페이지의 셀 내부 7,464개 비트가 Poppler 26.11.0 432 DPI 출력과 일치했다. 인라인 사용, 순환·누락 전역 참조, 치수, 필터 순서, 이미지·쪽 작업 한도의 거부도 확인했다. [ITU-T T.88 §7.4.12–15·부속서 H](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.88-200002-S%21%21PDF-E&lang=e&type=items#page=90) · [ISO 32000-1 §7.4.7](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=41)
+
+## 투명도 합성
+
+표 136의 분리 모드 12개 및 Compatible 별칭, 표 137의 비분리 모드 네 개를 정규화한 성분에 적용한다. 감산 성분은 보수를 써서 계산하며 CMYK의 비분리 혼합에서 K는 Luminosity일 때 원본, 나머지는 배경에서 가져온다. 알파를 적용할 때 배경·원본·혼합 결과를 각각 가중한 뒤 합성 알파로 정규화한다. 독립 계산으로 RGB 16개 모드, 두 색역 경계, Gray와 CMYK 및 부분 알파를 대조했다. [ISO 32000-1 §11.3.3–7, 표 136–137](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=332)
