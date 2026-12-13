@@ -294,3 +294,5 @@ Luminosity 마스크는 고립 여부에 따라 BC를 마지막 합성 또는 �
 이미지에 명시 또는 색상 키 마스크가 있거나 SMask·JPX 소프트 알파를 사용하는 경우 해당 이미지 마스크를 먼저 선택한다. 소프트 이미지를 불투명도로 해석하는 녹아웃에서 색·알파 래스터와 구분한 이미지 모양을 유지한다. 한 시험 쪽에서 이미지 불투명도 0은 AIS가 false일 때 앞 표시를 지웠고, true일 때 앞 표시를 보존했다. [ISO 32000-1 §11.6.4.2–3](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=346)
 
 결합 채우기·획은 투명도가 있는 경우 독립 원본을 만든다. 획의 모양이 채우기를 덮고 그룹 외부 BM과 마스크는 완성한 표시 하나에 적용한다. 회색 배경, Multiply, 50% 마스크에서 채우기 한 곳과 획의 안팎을 대조했다. 불투명도 0인 획과 주위 채우기도 검증했다. [ISO 32000-1 §11.6.2](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=345)
+
+통합 표본은 회색 배경 위 고립 폼 안에 Flate 벡터·타일·RGB 이미지를 그린다. 이미지에는 ASCIIHex SMask, 폼에는 Gray Luminosity 마스크와 Multiply를 적용한다. JRE 6u45에서 PDF 회귀 339건을 통과했다. 432 DPI에서 Poppler 26.11.0과 비교한 평탄 화소 8곳 중 6곳은 같았고, 이미지가 경로 또는 타일과 반투명하게 겹친 두 곳에서 한 성분이 각각 1만큼 달랐다. 마스크 폼 순환, 중첩 계층 메모리 한도와 누적 작업 한도도 확인했다. [ISO 32000-1 §11.3–11.6](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=319)
