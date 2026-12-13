@@ -48,6 +48,13 @@ final class PdfPageRenderer {
         this.annotations = new PdfAnnotations(file, catalog);
     }
 
+    /** Returns the renderer's document page count. / 렌더러가 읽은 문서의 쪽 수를 반환한다.
+     * @return number of document pages / 문서 쪽 수
+     */
+    int pageCount() {
+        return catalog.pages().size();
+    }
+
     /** Extracts a page's text in content order without creating an output raster. / 출력 래스터를 만들지 않고 콘텐츠 순서로 쪽 텍스트를 추출한다.
      * @param pageIndex zero-based page index / 0부터 시작하는 쪽 번호
      * @return extracted page text / 추출한 쪽 텍스트
