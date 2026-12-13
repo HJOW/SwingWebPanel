@@ -11,6 +11,15 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c2d 공개 카메라 트랙과 Chromium VP8 왕복 (2026-12-13) ===
+현재 작업 번호: P55-05-c2d 및 P55-05-c2 완료, P55-05-c3a 미완료.
+완료한 내용: 선택 VP8 인코더를 켠 문서의 카메라 캡처 트랙을 공개 addTrack과 연결했다. 보호 경로가 성립한 뒤 캡처 스레드에서 RGB를 부호화하고 트랙 비활성화는 같은 치수의 검정 화면을 보낸다. 피어 닫힘은 카메라를 정지시키지 않으며, 정지·문서 폐기는 장치를 해제한다.
+변경 파일: CaptureFeed, MediaStreamApi, RtcPeerConnectionApi, RtcSignalingTasks, RtcHostTransport, RtcVideoFixture 및 독립 브라우저 시험 페이지, uicheck 안내, AGENTS.md 및 진행 문서.
+검증 결과: JDK/JRE 6u45 RTC 80건 통과, 실패·건너뜀 0건. Chromium 159.0.0.0에서 Swing 합성 카메라의 빨강·녹색과 비활성 검정을 검출했고, Swing EDT는 Chromium Canvas에서 온 파란 프레임을 그렸다. 양쪽 피어 및 각 캡처 트랙을 닫았다. build/p55-vp8-camera-rtc.log와 build/p55-vp8-camera-chromium.log.
+검증 결과: 75e53dab 스냅샷의 별도 빌드에서 Maven 데스크톱 video·pdf 프로필 verify 성공. JRE 6u45의 6,195건 통과, 45건 건너뜀, 0건 실패. build/p55-audio-final-maven/verify.log. 후속 VP8 변경은 위 집중 실행에서 확인했다.
+미해결 사항: RTP 섹션을 한 피어의 공통 전송에 함께 연결하는 기능, 필수 코덱 호환 문서, JRE 6 실제 마이크의 가용 환경 확인이 남았다.
+다음 작업 번호: P55-05-c3a.
+
 === P55-05-c2c VP8 RTP 분할 및 보호 송신 (2026-12-13) ===
 현재 작업 번호: P55-05-c2c 완료, P55-05-c2d 미완료.
 완료한 내용: VP8 프레임을 1100바이트 조각으로 나누어 15비트 PictureID, 파티션 0 시작 비트와 마지막 패킷 마커를 붙인다. 캡처 단조 시계를 90kHz RTP 시계로 바꾸고 협상한 페이로드 유형과 SSRC를 사용해 선택된 DTLS-SRTP 경로로 보낸다.

@@ -14,6 +14,13 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
 
 /** Reads one granted input on its own worker and publishes only the latest video picture. / 허용한 입력 하나를 전용 작업자에서 읽고 최신 영상 화면만 게시한다. */
 final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPacketizer.Consumer {
+    /** Consumes a captured picture on the input worker. / 입력 작업자에서 캡처 화면을 소비한다. */
+    interface VideoConsumer {
+        /** Receives an immutable picture and its monotonic time. / 불변 화면과 해당 단조 시각을 받는다.
+         * @param picture latest RGB frame / 최신 RGB 프레임
+         * @param capturedAt monotonic capture nanoseconds / 나노초 단위 단조 캡처 시각 */
+        void videoFrame(BufferedImage picture, long capturedAt);
+    }
     /** Document that owns the input. / 입력을 소유하는 문서. */
     private final WebApis api;
     /** Capture device closed when its final track stops. / 마지막 트랙을 정지할 때 닫는 캡처 장치. */
@@ -33,6 +40,8 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
     /** Live audio consumers queried on the capture thread. / 캡처 스레드에서 조회하는 실시간 오디오 소비자. */
     private final CopyOnWriteArrayList<RtcAudioPacketizer.Consumer> audioConsumers =
             new CopyOnWriteArrayList<RtcAudioPacketizer.Consumer>();
+    /** Consumers of future frames on a video input. / 비디오 입력의 이후 화면을 받는 소비자. */
+    private final CopyOnWriteArrayList<VideoConsumer> videoConsumers = new CopyOnWriteArrayList<VideoConsumer>();
 
     /** Captures input metadata before starting the capture worker. / 캡처 작업자를 시작하기 전에 입력 메타데이터를 보관한다.
      * @param api owning document APIs / 소유 문서 API
@@ -99,6 +108,21 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
         audioConsumers.remove(consumer);
     }
 
+    /** Subscribes a peer to uncompressed camera frames. / 압축되지 않은 카메라 화면을 피어에 연결한다.
+     * @param consumer peer video consumer / 피어의 화면 소비자 */
+    synchronized void subscribeVideo(VideoConsumer consumer) {
+        if (closed.get() || !(input instanceof Video)) {
+            throw new IllegalStateException("The local camera is not available for RTP");
+        }
+        videoConsumers.addIfAbsent(consumer);
+    }
+
+    /** Removes one video subscriber while keeping the input live. / 입력을 유지하며 비디오 구독자 하나를 제거한다.
+     * @param consumer peer video consumer / 피어 화면 소비자 */
+    void unsubscribeVideo(VideoConsumer consumer) {
+        videoConsumers.remove(consumer);
+    }
+
     /** Runs the chosen blocking read loop and always releases the device. / 선택한 블로킹 읽기 반복을 실행하고 항상 장치를 해제한다. */
     public void run() {
         try {
@@ -163,9 +187,13 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
             if (next == null || closed.get()) {
                 return;
             }
-            picture = new RtcLiveVideo.Picture(next, (System.nanoTime() - start) / 1000000000.0);
+            long capturedAt = System.nanoTime();
+            picture = new RtcLiveVideo.Picture(next, (capturedAt - start) / 1000000000.0);
             seen = true;
             update.run();
+            for (VideoConsumer consumer : videoConsumers) { // 프레임 대기열 없이 현재 구독 스냅샷에 넘긴다.
+                consumer.videoFrame(next, capturedAt);
+            }
         }
     }
 
@@ -174,6 +202,7 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
         if (closed.compareAndSet(false, true)) {
             synchronized (this) {
                 audioConsumers.clear();
+                videoConsumers.clear();
             }
             picture = null;
             try {

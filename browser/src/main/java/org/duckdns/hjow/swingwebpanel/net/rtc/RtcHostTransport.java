@@ -357,12 +357,14 @@ public final class RtcHostTransport {
         return sdp.createVp8Answer(version, offer, passive, Direction.of(send, receive), mediaSource, mediaCname);
     }
 
-    /** Reports if a proposed SDP can send a VP8 video stream. / 제안 SDP가 VP8 영상 스트림을 송신할 수 있는지 알려 준다.
+    /** Reports if the offered VP8 can be sent or received locally. / 제안한 VP8을 로컬에서 송신하거나 수신할 수 있는지 알려 준다.
      * @param offer remote offer / 원격 제안
-     * @return true for active VP8 video from a sending peer / 송신 피어의 활성 VP8 비디오면 true */
-    public static boolean offersVideo(SdpDescription offer) {
+     * @param send whether local video can be sent / 로컬 비디오를 송신할 수 있는지 여부
+     * @param receive whether local video can be received / 로컬 비디오를 수신할 수 있는지 여부
+     * @return true when a VP8 direction is compatible / 호환되는 VP8 방향이 있으면 true */
+    public static boolean offersVideo(SdpDescription offer, boolean send, boolean receive) {
         RtcVp8Sdp video = RtcVp8Sdp.read(offer, -1);
-        return video != null && video.direction.send;
+        return video != null && (send && video.direction.receive || receive && video.direction.send);
     }
 
     /** Reports if the remote offer has a compatible active G.711 section. / 원격 제안에 호환 활성 G.711 섹션이 있는지 알려 준다.

@@ -365,10 +365,10 @@ public final class MediaStreamApi {
             return ended ? "ended" : "live";
         }
 
-        /** Looks up the supported capture input behind an active local audio track. / 활성 로컬 오디오 트랙의 지원 캡처 입력을 찾는다.
-         * @return live PCM capture or null / 실시간 PCM 캡처 또는 null */
-        CaptureFeed audioCapture() {
-            return ended || source.capture == null || source.capture.audioFormat == null ? null : source.capture;
+        /** Looks up the capture input behind an active local track. / 활성 로컬 트랙의 캡처 입력을 찾는다.
+         * @return live capture or null / 실시간 캡처 또는 null */
+        CaptureFeed localCapture() {
+            return ended ? null : source.capture;
         }
 
         /** Stops this view of the source without firing the ended event. / ended 이벤트를 보내지 않고 출처의 이 뷰를 정지한다. */

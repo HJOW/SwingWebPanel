@@ -85,6 +85,8 @@ G.711 오디오 왕복은 저장소 루트에서 도구·브라우저·엔진·T
 
 선택 VP8 인코더를 외부 복호기에서 확인하려면 도구·브라우저·비디오 모듈을 클래스패스에 넣고 `uicheck.Vp8EncoderFixture sample.ivf`를 실행합니다. 19×21 색상 패턴의 키 프레임을 새 IVF 파일에 저장합니다. `ffprobe sample.ivf`로 치수와 코덱을 확인하고, `ffmpeg -i sample.ivf -frames:v 1 -pix_fmt rgb24 -f rawvideo sample.rgb`로 RGB를 얻을 수 있습니다.
 
+VP8 영상 왕복은 위 오디오 시험 클래스패스에 선택 비디오 모듈을 추가하고 `uicheck.RtcVideoFixture 100`으로 실행합니다. `[serve]` 주소에 `rtc-video-native.html`을 붙여 Chromium에서 열고 `Start video loopback`을 누릅니다. 합성 영상의 양쪽 색상과 트랙 비활성화 후 검정 화면 및 닫힘을 검증하면 `[rtc-video] both VP8 pictures verified and both peers closed`가 출력됩니다.
+
 같은 컴퓨터의 릴레이 시험에서는 브라우저 시험 클래스와 uicheck를 컴파일한 뒤 Java 6에서 아래 명령을 실행합니다. `LOCAL_IPV4`에는 Swing이 후보를 바인딩할 로컬 인터페이스의 숫자 주소를 입력합니다.
 
 ```bat

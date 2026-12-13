@@ -139,6 +139,8 @@ final class RtcSignalingTasks {
     private LocalDescriptionReceiver localReceiver;
     /** Whether future local offers request video reception. / 다음 로컬 제안에서 영상 수신을 요청할지 여부. */
     private boolean offerVideo;
+    /** Whether to negotiate sending a local video source. / 로컬 비디오 출처의 송신을 협상할지 여부. */
+    private boolean sendVideo;
     /** Whether future offers include a local audio sender. / 다음 제안에 로컬 오디오 송신기를 포함할지 여부. */
     private boolean sendAudio;
     /** Whether future offers explicitly ask for incoming audio. / 다음 제안에서 오디오 수신을 명시적으로 요청할지 여부. */
@@ -279,6 +281,13 @@ final class RtcSignalingTasks {
             offerVideo = true;
             lastOffer = null;
         }
+    }
+
+    /** Includes the direction of an attached local video source. / 연결한 로컬 비디오 출처의 송신 방향을 포함한다. */
+    void setVideoSender() {
+        sendVideo = true;
+        lastOffer = null;
+        lastAnswer = null;
     }
 
     /** Adds a sending audio direction to subsequent offers and answers. / 이후 제안과 응답에 오디오 송신 방향을 추가한다.
@@ -506,10 +515,10 @@ final class RtcSignalingTasks {
             if (offerGeneration != null && !offerGeneration.gatherCandidates()) {
                 return null;
             }
-            if (offerGeneration != null && (sendAudio || offerAudio)) {
+            if (offerGeneration != null && (sendAudio || offerAudio && !sendVideo)) {
                 lastOffer = offerGeneration.createAudioOffer(++version, sendAudio, true);
-            } else if (offerVideo && canReceiveVideo()) {
-                lastOffer = offerGeneration.createVideoOffer(++version, false, true, true);
+            } else if ((sendVideo || offerVideo) && canReceiveVideo()) {
+                lastOffer = offerGeneration.createVideoOffer(++version, sendVideo, true, true);
             } else {
                 lastOffer = writerFor(offerGeneration).createOffer(++version);
             }
@@ -528,11 +537,12 @@ final class RtcSignalingTasks {
         boolean passive = answerGeneration != null && answerGeneration != transport && usePassiveDtls();
         SdpDescription remoteSdp = remoteOffer.getSdp();
         boolean acceptsAudio = answerGeneration != null && RtcHostTransport.offersAudio(remoteSdp);
-        boolean acceptsVideo = canReceiveVideo() && RtcHostTransport.offersVideo(remoteSdp);
-        if (acceptsAudio && (sendAudio || offerAudio || !acceptsVideo)) {
+        boolean receivesVideo = canReceiveVideo();
+        boolean acceptsVideo = RtcHostTransport.offersVideo(remoteSdp, sendVideo, receivesVideo);
+        if (acceptsAudio && (sendAudio || !acceptsVideo || offerAudio && !sendVideo)) {
             lastAnswer = answerGeneration.createAudioAnswer(++version, remoteSdp, passive, sendAudio, true);
         } else if (acceptsVideo) {
-            lastAnswer = answerGeneration.createVideoAnswer(++version, remoteSdp, passive, false, true);
+            lastAnswer = answerGeneration.createVideoAnswer(++version, remoteSdp, passive, sendVideo, receivesVideo);
         } else {
             lastAnswer = writerFor(answerGeneration).createAnswer(++version, remoteSdp, passive);
         }

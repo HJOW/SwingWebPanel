@@ -336,3 +336,7 @@ P55-03-d4-b2는 같은 피어를 동일 호스트 UDP 릴레이로 연결했다.
 ## P55-05-c1 공개 G.711 오디오
 
 캡처 권한이 있는 문서가 `addTrack`을 호출하면 첫 협상에서 8000 Hz 모노 PCMU·PCMA를 제안할 수 있다. 원격 오디오는 `RTCTrackEvent`로 전달되며 `audio.srcObject`에 연결할 수 있다. Chromium 159.0.0.0은 PCMU로 Swing의 합성 740 Hz를 검출했고 Swing의 합성 출력은 Chromium의 440 Hz를 검출했다. 양쪽 피어와 Swing 로컬 트랙의 닫힘을 확인했다. 이 시험은 물리 장치를 열지 않는다. 공개 경로는 현재 연결 하나에 오디오 섹션 하나를 선택한다. PCMA는 독립 참조 바이트와 Java 회귀에서 확인했다. [RFC 3551 §4.5.14](https://www.rfc-editor.org/rfc/rfc3551#section-4.5.14), [RFC 7874 §3](https://www.rfc-editor.org/rfc/rfc7874#section-3)
+
+## P55-05-c2 공개 VP8 영상
+
+선택 모듈에 순수 Java 키 프레임 VP8 인코더를 추가했다. `MediaCaptureProvider`에서 받은 RGB를 4×4 블록 DC 성분과 4:2:0 색차로 보내므로 블록 내부의 세부 무늬는 보존되지 않는다. 독립 FFmpeg가 19×21 시험 화면의 색상을 복호했다. Chromium 159.0.0.0은 Swing이 보낸 192×128의 빨강·녹색과 트랙 비활성화 후 검정을 복호했다. Swing은 Chromium Canvas의 파란 화면을 그렸고 피어 및 로컬 트랙은 각각 닫혔다. RFC 7741의 PictureID와 90kHz 타임스탬프를 사용한다. [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386), [RFC 7741](https://www.rfc-editor.org/rfc/rfc7741)

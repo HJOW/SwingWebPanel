@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Swing WebRTC VP8 loopback</title>
+<style>body{margin:0}video{display:block;width:192px;height:128px}</style>
+<video id="remote" width="192" height="128"></video>
+<script>
+var pc = new RTCPeerConnection();
+var localTrack;
+var player = document.getElementById('remote');
+function signal(method, slot, body) {
+    return fetch('/rtc-bus/' + slot, {method:method, body:body, cache:'no-store'});
+}
+function wait(ms) {
+    return new Promise(function(resolve) { setTimeout(resolve, ms); });
+}
+pc.ontrack = function(event) {
+    if (event.track.kind === 'video' && event.transceiver.currentDirection === 'sendrecv') {
+        player.srcObject = event.streams[0];
+        player.play().catch(function(error) { signal('POST', 'swing', String(error)); });
+    }
+};
+async function exchange() {
+    var stream = await navigator.mediaDevices.getUserMedia({video:true});
+    localTrack = stream.getVideoTracks()[0];
+    var sender = pc.addTrack(localTrack, stream);
+    if (sender.track !== localTrack || pc.getSenders()[0] !== sender) throw new Error('Wrong local video sender');
+    var offer = '';
+    // Chromium이 VP8 제안을 준비할 때까지 로컬 시그널링을 확인한다.
+    for (var i = 0; i < 300 && !offer; i++) {
+        offer = await (await signal('GET', 'offer')).text();
+        if (!offer) await wait(200);
+    }
+    if (!offer) throw new Error('No Chromium video offer');
+    await pc.setRemoteDescription({type:'offer',sdp:offer});
+    await pc.setLocalDescription(await pc.createAnswer());
+    await signal('POST', 'answer', pc.localDescription.sdp);
+    // 원격 색 확인 뒤 트랙을 끄고 다음 검정 화면까지 기다린다.
+    for (var j = 0; j < 180; j++) {
+        var state = await (await signal('GET', 'native')).text();
+        if (state === 'received-colors') localTrack.enabled = false;
+        if (state === 'received-black') {
+            pc.close();
+            if (localTrack.readyState !== 'live') throw new Error('Peer close stopped the local camera');
+            localTrack.stop();
+            if (pc.connectionState !== 'closed' || localTrack.readyState !== 'ended') throw new Error('Swing camera stayed open');
+            sessionStorage.setItem('rtc.video', 'closed');
+            await signal('POST', 'swing', 'swing-closed');
+            return;
+        }
+        await wait(200);
+    }
+    throw new Error('Chromium did not decode both Swing pictures');
+}
+exchange().catch(function(error) { signal('POST','swing',String(error)); });
+</script>

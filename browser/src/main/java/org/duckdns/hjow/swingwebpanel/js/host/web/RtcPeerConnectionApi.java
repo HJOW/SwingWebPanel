@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -28,6 +29,9 @@ import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoEncoder;
+import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcAudioPacketizer;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
@@ -316,7 +320,7 @@ final class RtcPeerConnectionApi {
         return peer.tasks.createDescription(Type.OFFER, restart);
     }
 
-    /** Adds a capture track to the next audio negotiation. / 다음 오디오 협상에 캡처 트랙을 추가한다.
+    /** Adds a capture track to the next media negotiation. / 다음 미디어 협상에 캡처 트랙을 추가한다.
      * @param self peer receiver / 피어 수신 객체
      * @param args track and optionally associated streams / 트랙과 선택 연결 스트림
      * @return branded sender / 브랜드가 있는 송신기 */
@@ -332,18 +336,33 @@ final class RtcPeerConnectionApi {
         if (target.tasks.getState() == State.CLOSED || !"live".equals(track.getReadyState())) {
             throw error("InvalidStateError", "The peer or track is closed");
         }
-        if (target.audioSender != null && target.audioSender.track == track) {
+        if (target.sender != null && target.sender.track == track) {
             throw error("InvalidAccessError", "This peer already sends the track");
         }
-        CaptureFeed capture = track.audioCapture();
-        if (capture == null || !RtcAudioPacketizer.supports(capture.audioFormat)
-                || target.audioSender != null || target.tasks.currentDescription(false) != null) {
-            throw error("NotSupportedError", "The peer accepts one local PCM capture track before its initial negotiation");
+        CaptureFeed capture = track.localCapture();
+        if (capture == null || target.sender != null || target.tasks.currentDescription(false) != null) {
+            throw error("NotSupportedError", "The peer accepts one local capture track before its initial negotiation");
+        }
+        VideoProvider provider = page.getEnvironment().getVideoProvider();
+        LiveVideoEncoder encoder = null;
+        boolean audio = "audio".equals(track.getKind());
+        if (audio) {
+            if (!RtcAudioPacketizer.supports(capture.audioFormat)) {
+                throw error("NotSupportedError", "The capture is not supported PCM audio");
+            }
+        } else if (provider instanceof LiveVideoEncoder) {
+            encoder = (LiveVideoEncoder) provider;
+        } else {
+            throw error("NotSupportedError", "Enable the optional video encoder to send VP8");
         }
         try {
-            Sender sender = new Sender(api, track, capture);
-            target.audioSender = sender;
-            target.tasks.setAudioSender(true);
+            Sender sender = new Sender(api, track, capture, encoder);
+            target.sender = sender;
+            if (audio) {
+                target.tasks.setAudioSender(true);
+            } else {
+                target.tasks.setVideoSender();
+            }
             target.queueNegotiation();
             return api.bridge().wrap(sender);
         } catch (IllegalStateException unavailable) {
@@ -493,28 +512,42 @@ final class RtcPeerConnectionApi {
         return new JsException(DomExceptionObjects.create(api.realm(), name, detail));
     }
 
-    /** A single local audio track with its protected sending route. / 보호 송신 경로가 있는 로컬 오디오 트랙 하나. */
-    public static final class Sender implements WebRequestSource.Call, RtcAudioPacketizer.Consumer {
+    /** A local capture track with its protected sending route. / 보호 송신 경로가 있는 로컬 캡처 트랙. */
+    public static final class Sender implements WebRequestSource.Call, RtcAudioPacketizer.Consumer, CaptureFeed.VideoConsumer {
         /** Silence sent in the underlying clock when the track is disabled. / 트랙이 비활성이면 같은 시계에 보내는 무음. */
         private static final short[] SILENCE = new short[G711Payload.DEFAULT_SAMPLES];
         /** Page services that track the capture subscription. / 캡처 구독을 추적하는 페이지 서비스. */
         private final WebApis api;
-        /** Captured audio track. / 캡처 오디오 트랙. */
+        /** Captured media track. / 캡처 미디어 트랙. */
         private final MediaStreamApi.Track track;
-        /** PCM source of that track. / 트랙의 PCM 출처. */
+        /** Device source of that track. / 트랙의 장치 출처. */
         private final CaptureFeed capture;
+        /** Optional VP8 encoder for a video sender. / 비디오 송신기의 선택 VP8 인코더. */
+        private final LiveVideoEncoder encoder;
+        /** Last black frame for a disabled camera, confined to its worker. / 카메라를 끈 경우 최근 검정 화면. 해당 작업자에서만 접근한다. */
+        private byte[] blackFrame;
+        /** Source width of the cached black frame. / 보관한 검정 화면의 출처 너비. */
+        private int blackWidth;
+        /** Source height of the cached black frame. / 보관한 검정 화면의 출처 높이. */
+        private int blackHeight;
         /** Authenticated sending route visible to the capture thread. / 캡처 스레드에서 볼 수 있는 인증 송신 경로. */
         private volatile RtcHostTransport route;
 
         /** Attaches the sender to the captured source and page cancellation. / 송신기를 캡처 출처와 페이지 취소에 연결한다.
          * @param api owning Window APIs / 소유 Window API
-         * @param track local audio track / 로컬 오디오 트랙
-         * @param capture verified PCM source / 검증한 PCM 출처 */
-        Sender(WebApis api, MediaStreamApi.Track track, CaptureFeed capture) {
+         * @param track local media track / 로컬 미디어 트랙
+         * @param capture verified capture source / 검증한 캡처 출처
+         * @param encoder enabled VP8 encoder for cameras, null for microphones / 카메라에 활성 VP8 인코더. 마이크는 null */
+        Sender(WebApis api, MediaStreamApi.Track track, CaptureFeed capture, LiveVideoEncoder encoder) {
             this.api = api;
             this.track = track;
             this.capture = capture;
-            capture.subscribeAudio(this);
+            this.encoder = encoder;
+            if (encoder == null) {
+                capture.subscribeAudio(this);
+            } else {
+                capture.subscribeVideo(this);
+            }
             api.track(this);
         }
 
@@ -527,7 +560,8 @@ final class RtcPeerConnectionApi {
         /** Publishes the active protected path. / 활성 보호 경로를 게시한다.
          * @param transport current peer generation / 현재 피어 세대 */
         void useRoute(RtcHostTransport transport) {
-            route = transport.canSendAudio() && "connected".equals(transport.getDtlsState()) ? transport : null;
+            boolean sends = encoder == null ? transport.canSendAudio() : transport.canSendVideo();
+            route = sends && "connected".equals(transport.getDtlsState()) ? transport : null;
         }
 
         /** Sends a captured block after successful security negotiation. / 보안 협상이 성공한 뒤 캡처 블록을 보낸다.
@@ -544,10 +578,52 @@ final class RtcPeerConnectionApi {
             }
         }
 
+        /** Encodes and sends one picture on the camera worker. / 카메라 작업자에서 화면 하나를 부호화해 송신한다.
+         * @param picture immutable capture output / 불변 캡처 출력
+         * @param capturedAt monotonic capture time in nanoseconds / 나노초 단위 단조 캡처 시각 */
+        public void videoFrame(BufferedImage picture, long capturedAt) {
+            RtcHostTransport current = route;
+            if (current == null || !"live".equals(track.getReadyState())) {
+                return;
+            }
+            try {
+                boolean enabled = track.isEnabled();
+                byte[] encoded = encodePicture(picture, enabled);
+                // 인코딩 중 권한 있는 트랙이 꺼지거나 닫혔으면 이전 화면을 송신하지 않는다.
+                if (route == current && track.isEnabled() == enabled && "live".equals(track.getReadyState())) {
+                    current.sendVideoFrame(encoded, capturedAt);
+                }
+            } catch (MediaException unavailable) {
+                // 지원하지 않는 입력 크기라면 이 화면을 건너뛰고 다음 캡처를 기다린다.
+            } catch (IOException unavailable) {
+                // 경로 교체 또는 종료는 문서 작업에서 반영한다.
+            }
+        }
+
+        /** Encodes the capture or a dimension-matched black picture. / 캡처나 같은 치수의 검정 화면을 부호화한다.
+         * @param picture current input picture / 현재 입력 화면
+         * @param enabled track enabled flag / 트랙 사용 플래그
+         * @return encoded VP8 picture / 압축 VP8 화면
+         * @throws MediaException when the size is outside the provider's limits / 치수가 공급자 한도를 벗어나면 */
+        private byte[] encodePicture(BufferedImage picture, boolean enabled) throws MediaException {
+            if (enabled) {
+                return encoder.encodeVp8(picture);
+            }
+            int width = picture.getWidth();
+            int height = picture.getHeight();
+            if (blackFrame == null || blackWidth != width || blackHeight != height) {
+                blackFrame = encoder.encodeVp8(new BufferedImage(width, height, BufferedImage.TYPE_BYTE_GRAY));
+                blackWidth = width;
+                blackHeight = height;
+            }
+            return blackFrame;
+        }
+
         /** Removes the subscription without ending the track. / 트랙을 끝내지 않고 구독을 해제한다. */
         public void cancel() {
             route = null;
             capture.unsubscribeAudio(this);
+            capture.unsubscribeVideo(this);
             api.untrack(this);
         }
     }
@@ -669,8 +745,8 @@ final class RtcPeerConnectionApi {
         private boolean negotiationQueued;
         /** The media receiver after negotiation, if available. / 가능한 경우 협상 이후의 미디어 수신기. */
         private Transceiver incoming;
-        /** The local microphone sender, if requested. / 요청한 경우의 로컬 마이크 송신기. */
-        private Sender audioSender;
+        /** Local microphone or camera sender, if requested. / 요청한 경우의 로컬 마이크 또는 카메라 송신기. */
+        private Sender sender;
         /** Last ICE state reported to script. / 스크립트로 마지막 전달한 ICE 상태. */
         private String lastIce = "new";
         /** Last connection state reported to script. / 스크립트로 마지막 전달한 연결 상태. */
@@ -800,7 +876,7 @@ final class RtcPeerConnectionApi {
         /** Returns the registered local senders. / 등록한 로컬 송신기를 반환한다.
          * @return independent array / 독립 배열 */
         public JsObject getSenders() {
-            return audioSender == null ? api.realm().newArray() : api.realm().newArray(new JsValue[] { api.bridge().wrap(audioSender) });
+            return sender == null ? api.realm().newArray() : api.realm().newArray(new JsValue[] { api.bridge().wrap(sender) });
         }
 
         /** Returns the negotiated transceiver set. / 협상한 트랜시버 집합을 반환한다.
@@ -813,8 +889,8 @@ final class RtcPeerConnectionApi {
         public void close() {
             localCandidates.close();
             data.end();
-            if (audioSender != null) {
-                audioSender.cancel();
+            if (sender != null) {
+                sender.cancel();
             }
             tasks.close();
             if (timer != null) {
@@ -855,8 +931,9 @@ final class RtcPeerConnectionApi {
         public void received(MediaStreamApi.Stream stream) {
             Receiver receiver = new Receiver(stream.firstTrack());
             RtcHostTransport route = tasks.getTransport();
-            String mid = "audio".equals(receiver.track.getKind()) ? route.getAudioMid() : route.getVideoMid();
-            incoming = new Transceiver(mid, receiver, route.canSendAudio());
+            boolean audio = "audio".equals(receiver.track.getKind());
+            String mid = audio ? route.getAudioMid() : route.getVideoMid();
+            incoming = new Transceiver(mid, receiver, audio ? route.canSendAudio() : route.canSendVideo());
             JsValue wrapped = api.bridge().wrap(stream);
             JsObject streams = api.realm().newArray(new JsValue[] { wrapped });
             streams.defineData("0", wrapped, false, true, false);
@@ -892,8 +969,8 @@ final class RtcPeerConnectionApi {
             if (tasks.getState() != State.CLOSED) {
                 RtcHostTransport active = tasks.applicationTransport();
                 data.update(active.getDataTransport());
-                if (audioSender != null) {
-                    audioSender.useRoute(active);
+                if (sender != null) {
+                    sender.useRoute(active);
                 }
             }
             if (tasks.getState() != State.CLOSED && ("connecting".equals(connection) || "connected".equals(connection))) {

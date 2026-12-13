@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Chromium WebRTC VP8 loopback</title>
+<button id="start">Start video loopback</button>
+<output id="status">Ready</output>
+<video id="remote" muted playsinline width="192" height="128"></video>
+<script>
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const send = (slot, body) => fetch('/rtc-bus/' + slot, {method: 'POST', body, cache: 'no-store'});
+const receive = async slot => (await fetch('/rtc-bus/' + slot, {cache: 'no-store'})).text();
+const output = document.querySelector('#status');
+
+document.querySelector('#start').onclick = async event => {
+    event.currentTarget.disabled = true;
+    const peer = new RTCPeerConnection({iceServers: []});
+    const canvas = document.createElement('canvas');
+    canvas.width = 192;
+    canvas.height = 128;
+    const source = canvas.getContext('2d');
+    const capture = canvas.captureStream(0);
+    const camera = capture.getVideoTracks()[0];
+    let counter = 0;
+    const schedule = setInterval(() => {
+        source.fillStyle = '#205ad8';
+        source.fillRect(0, 0, canvas.width, canvas.height);
+        source.fillStyle = 'white';
+        source.fillRect(counter++ % 64, 4, 2, 2);
+        camera.requestFrame();
+    }, 60);
+    const video = document.querySelector('#remote');
+    peer.ontrack = event => {
+        video.srcObject = new MediaStream([event.track]);
+        video.play().catch(error => send('native', String(error)));
+    };
+    try {
+        const track = peer.addTransceiver(camera, {direction:'sendrecv'});
+        track.setCodecPreferences(RTCRtpSender.getCapabilities('video').codecs.filter(c => c.mimeType.toLowerCase() === 'video/vp8'));
+        await send('native', 'Starting ' + (navigator.userAgent.match(/Chrom(?:e|ium)\/([\d.]+)/) || [])[1]);
+        await peer.setLocalDescription(await peer.createOffer());
+        for (let i = 0; peer.iceGatheringState !== 'complete' && i < 100; i++) await wait(50);
+        await send('offer', peer.localDescription.sdp);
+        let answer = '';
+        // 보호 영상 응답의 수집을 기다린다.
+        for (let i = 0; !answer && i < 100; i++) {
+            answer = await receive('answer');
+            if (!answer) await wait(125);
+        }
+        if (!answer) throw new Error('No Swing video answer');
+        await peer.setRemoteDescription({type:'answer',sdp:answer});
+        const snapshot = document.createElement('canvas');
+        snapshot.width = canvas.width;
+        snapshot.height = canvas.height;
+        const pixels = snapshot.getContext('2d', {willReadFrequently:true});
+        let colored = false;
+        let black = false;
+        for (let i = 0; i < 180 && !black; i++) {
+            await wait(125);
+            if (video.readyState < 2 || video.videoWidth !== 192 || video.videoHeight !== 128) continue;
+            pixels.drawImage(video, 0, 0);
+            const red = pixels.getImageData(42, 48, 1, 1).data;
+            const green = pixels.getImageData(152, 48, 1, 1).data;
+            if (!colored && red[0] > 175 && red[1] < 70 && green[0] < 70 && green[1] > 160) {
+                colored = true;
+                output.value = 'Decoded Swing color pattern';
+                await send('native', 'received-colors');
+            } else if (colored && red[0] < 20 && red[1] < 20 && red[2] < 20 && green[0] < 20 && green[1] < 20 && green[2] < 20) {
+                black = true;
+                await send('native', 'received-black');
+            }
+        }
+        if (!black) {
+            const reports = [];
+            (await peer.getStats()).forEach(report => {
+                if (report.type === 'inbound-rtp' && report.kind === 'video') reports.push(report.packetsReceived, report.framesDecoded);
+            });
+            throw new Error(`Video check failed (${colored}, ${video.videoWidth}x${video.videoHeight}, ${reports})`);
+        }
+        for (let i = 0; i < 100; i++) {
+            if (await receive('swing') === 'swing-closed') {
+                peer.close();
+                camera.stop();
+                if (peer.connectionState !== 'closed' || camera.readyState !== 'ended') throw new Error('Chromium video stayed open');
+                output.value = 'Decoded color and black frames and closed';
+                await send('native', 'received-and-closed');
+                return;
+            }
+            await wait(125);
+        }
+        throw new Error('Swing video did not close');
+    } catch (error) {
+        output.value = error.message;
+        await send('native', String(error));
+    } finally {
+        clearInterval(schedule);
+        camera.stop();
+        peer.close();
+    }
+};
+</script>
