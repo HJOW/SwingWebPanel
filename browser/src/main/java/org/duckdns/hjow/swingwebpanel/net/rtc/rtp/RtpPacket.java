@@ -41,6 +41,26 @@ public final class RtpPacket {
         this.payload = payload;
     }
 
+    /** Writes a basic RTP version 2 packet with no header extensions or padding. / 확장과 패딩 없는 기본 RTP 버전 2 패킷을 작성한다.
+     * @param payloadType negotiated payload number / 협상한 페이로드 번호
+     * @param marker payload marker bit / 페이로드 마커 비트
+     * @param sequence unsigned 16-bit sequence / 부호 없는 16비트 순번
+     * @param timestamp unsigned 32-bit media time / 부호 없는 32비트 미디어 시각
+     * @param ssrc unsigned 32-bit synchronization source / 부호 없는 32비트 동기 출처
+     * @param payload bytes to append / 뒤에 붙일 바이트
+     * @return complete RTP packet / 완전한 RTP 패킷 */
+    public static byte[] encode(int payloadType, boolean marker, int sequence, long timestamp, long ssrc, byte[] payload) {
+        if (payloadType < 0 || payloadType > 127 || sequence < 0 || sequence > 65535
+                || timestamp < 0 || timestamp > 0xffffffffL || ssrc < 0 || ssrc > 0xffffffffL
+                || payload == null || payload.length > 65507 - FIXED_HEADER) {
+            throw new IllegalArgumentException("Invalid RTP packet fields");
+        }
+        ByteBuffer packet = ByteBuffer.allocate(FIXED_HEADER + payload.length);
+        packet.put((byte) 0x80).put((byte) (payloadType | (marker ? 0x80 : 0)));
+        packet.putShort((short) sequence).putInt((int) timestamp).putInt((int) ssrc).put(payload);
+        return packet.array();
+    }
+
     /** Parses the RTP datagram and removes any media padding. / RTP 데이터그램을 해석하고 미디어 패딩을 제거한다.
      * @param data datagram receive buffer / 데이터그램 수신 버퍼
      * @param offset offset of the RTP packet / RTP 패킷 위치

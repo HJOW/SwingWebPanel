@@ -101,6 +101,28 @@ public final class PcmConverter {
         return ALAW[code & 0xFF];
     }
 
+    /** Compresses a signed PCM sample to the G.711 mu-law octet. / 부호 있는 PCM 표본을 G.711 mu-law 옥텟으로 압축한다.
+     * @param sample signed 16-bit PCM / 부호 있는 16비트 PCM
+     * @return encoded byte / 부호화 바이트 */
+    public static byte encodeUlaw(short sample) {
+        int linear = sample >> 2;
+        int magnitude = Math.min(8191, Math.abs(linear) + 33);
+        int segment = Math.max(0, 26 - Integer.numberOfLeadingZeros(magnitude));
+        int mantissa = (magnitude >> (segment + 1)) & 15;
+        return (byte) (((segment << 4) | mantissa) ^ (linear < 0 ? 0x7f : 0xff));
+    }
+
+    /** Compresses a signed PCM sample to the G.711 A-law octet. / 부호 있는 PCM 표본을 G.711 A-law 옥텟으로 압축한다.
+     * @param sample signed 16-bit PCM / 부호 있는 16비트 PCM
+     * @return encoded byte / 부호화 바이트 */
+    public static byte encodeAlaw(short sample) {
+        int linear = sample >> 3;
+        int magnitude = linear < 0 ? -linear - 1 : linear;
+        int segment = Math.max(0, 27 - Integer.numberOfLeadingZeros(magnitude));
+        int mantissa = (magnitude >> Math.max(1, segment)) & 15;
+        return (byte) (((segment << 4) | mantissa) ^ (linear < 0 ? 0x55 : 0xd5));
+    }
+
     /**
      * Converts a full-scale float sample (1.0 = 32768) to 16 bits: rounds half up and clips; NaN becomes 0.
      * <p>

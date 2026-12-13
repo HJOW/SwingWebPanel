@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c1a G.711 및 RTP 샘플 (2026-12-13) ===
+현재 작업 번호: P55-05-c1a 완료, P55-05-c1b 미완료.
+완료한 내용: 8000Hz 모노 PCMU·PCMA의 압축·확장과 기본 RTP 데이터그램 쓰기를 추가했다. RTP 유형 0/8, 20ms 160개 표본, 부호 없는 순번·타임스탬프·SSRC를 확인한다.
+변경 파일: PcmConverter, RtpPacket, G711Payload, G711PayloadTest, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 RTP·SRTP 회귀 17건 통과, 실패·건너뜀 0건. FFmpeg N-125875의 PCMU 바이트와 PCMA 양자화 중심·포화 표본 및 256개 PCMA 중심 왕복을 확인했다. 최초 비교는 FFmpeg와 분할 경계 샘플 선택이 일부 달라, PCMA 독립 비교 입력을 각 분할의 중심 값으로 고정했다. RFC 3551·7874는 webfetch JRE 25로 2026-12-13 조회했다.
+미해결 사항: G.711을 오디오 SDP, 보호 경로 및 공개 오디오 스트림에 연결해야 한다. RFC 7874가 함께 요구하는 Opus의 WebRTC 송신은 별도 검증 필요.
+다음 작업 번호: P55-05-c1b.
+
 === P62-05-c2b2 비표준 PDF 용지 출력 및 P55-05-b2 장치 확인 (2026-12-13) ===
 현재 작업 번호: P62 완료, P55-05-b2 미완료.
 완료한 내용: 브라우저 및 독립 PdfViewer로 JRE 6 Pageable PostScript를 생성하고 Ghostscript 10.08.1의 pdfwrite 장치에서 실제 PDF를 출력했다. 독립 뷰어에 설정한 PrinterJob을 전달하는 API와 검증 도구를 추가했다. Java Sound 장치 조회를 uicheck에 추가했다.
