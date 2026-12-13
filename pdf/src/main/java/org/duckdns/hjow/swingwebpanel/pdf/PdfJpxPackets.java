@@ -86,19 +86,25 @@ final class PdfJpxPackets {
             PdfJpxCursor data = part.packets.copy();
             PdfJpxPacketHeaders.Packed packed = mainHeaders == null ? null : mainHeaders[part.sequence];
             PdfJpxCursor cursor = packed == null ? data : packed.input.copy();
+            PdfJpxPacketLengths lengths = PdfJpxPacketLengths.read(part.segments);
             // 인라인은 본문을 공유하고 PPM은 머리부 모음이 끝날 때 종료한다.
             while (cursor.remaining() != 0) {
                 if (number == progression.available(i)) {
                     throw PdfLexer.error("Unexpected PDF JPEG 2000 packet before its progression", cursor.position());
                 }
+                int start = data.position();
                 readSop(data, number);
                 Body body = readHeader(cursor, progression, number, packed);
                 body.consume(data);
+                if (lengths != null) {
+                    lengths.check(data.position() - start, start);
+                }
                 number++;
             }
             if (data.remaining() != 0) {
                 throw PdfLexer.error("Extra PDF JPEG 2000 packet body bytes", data.position());
             }
+            requirePltEnd(lengths, data.position());
         }
         return number;
     }
@@ -118,10 +124,13 @@ final class PdfJpxPackets {
         int number = 0;
         // PPT 선언 순서를 유지하며 각 타일 부분의 본문을 따로 소비한다.
         for (int i = 0; i < tile.parts.size(); i++) {
-            PdfJpxCursor data = tile.parts.get(i).packets.copy();
+            PdfJpxCodestream.Part part = tile.parts.get(i);
+            PdfJpxCursor data = part.packets.copy();
+            PdfJpxPacketLengths lengths = PdfJpxPacketLengths.read(part.segments);
             // 앞 부분에서 미리 선언했어도 이 부분의 진행과 선언 범위 내에서만 읽는다.
-            while (number < progression.available(i) && (pending != null || headers.position() < packed.through[i])) {
-                if (data.remaining() == 0 && following[i] == (number & 65535)) {
+            while (number < progression.available(i) && (pending != null || headers.position() < packed.through[i])
+                    && (lengths == null || lengths.hasNext())) {
+                if (lengths == null && data.remaining() == 0 && following[i] == (number & 65535)) {
                     break;
                 }
                 if (pending == null) {
@@ -131,22 +140,38 @@ final class PdfJpxPackets {
                     headers.take(bounded.position() - start);
                 }
                 // 현재 부분이 끝났으면 미리 읽은 머리부를 다음 부분의 본문과 연결한다.
-                if (data.remaining() == 0 && pending.length != 0) {
+                if (lengths == null && data.remaining() == 0 && pending.length != 0) {
                     break;
                 }
+                int start = data.position();
                 readSop(data, number);
                 pending.consume(data);
+                if (lengths != null) {
+                    lengths.check(data.position() - start, start);
+                }
                 pending = null;
                 number++;
             }
             if (data.remaining() != 0) {
                 throw PdfLexer.error("Missing PDF JPEG 2000 PPT packet headers for tile part", data.position());
             }
+            requirePltEnd(lengths, data.position());
         }
         if (pending != null || headers.remaining() != 0) {
             throw PdfLexer.error("Unused PDF JPEG 2000 PPT packet headers or missing packet body", headers.position());
         }
         return number;
+    }
+
+    /** Requires the packet lengths table to describe exactly the packets of this tile part. / 패킷 길이 표가 이 타일 부분의 패킷만 정확히 선언했는지 확인한다.
+     * @param lengths optional PLT iterator / 선택 PLT 순회
+     * @param offset byte position after the last packet / 마지막 패킷 이후의 바이트 위치
+     * @throws PdfException if the PLT still declares more packets / PLT에 추가 패킷 선언이 남았을 때
+     */
+    private static void requirePltEnd(PdfJpxPacketLengths lengths, int offset) throws PdfException {
+        if (lengths != null && lengths.hasNext()) {
+            throw PdfLexer.error("Extra PDF JPEG 2000 PLT packet lengths", offset);
+        }
     }
 
     /** Finds the sequence announced by a following part's first SOP, if any. / 다음 부분이 SOP로 알린 첫 패킷 순번을 찾는다.

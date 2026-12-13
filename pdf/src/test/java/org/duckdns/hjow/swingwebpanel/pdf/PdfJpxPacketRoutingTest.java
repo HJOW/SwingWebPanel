@@ -56,6 +56,43 @@ public final class PdfJpxPacketRoutingTest {
         Check.equal(0xA3, block.codewords.get(0).bytes()[0] & 255, "first included block body follows the two SOP markers");
     }
 
+    /** Checks variable-length PLT fields and resolves a PPT header with a zero-byte body. / 가변 길이 PLT 필드를 검사하고 본문이 0바이트인 PPT 머리부를 연결한다.
+     * @throws IOException if fixtures cannot be created or read / 시험 자료를 만들거나 읽지 못했을 때
+     */
+    public void testPltOrderingAndPackedLength() throws IOException {
+        byte[] ordered = marker(0xFF58, new byte[] { 0, (byte) 0x81, 5 });
+        byte[] reversed = marker(0xFF58, new byte[] { 7, 1 });
+        byte[] data = join(new byte[] { (byte) 0xEF, (byte) 0xA0, (byte) 0x80 }, new byte[130], new byte[] { 0 });
+        PdfJpxPackets inline = packets(0, EMPTY, part(0, 1, join(reversed, ordered), data));
+        Check.equal(130, inline.precincts[0][0].blocks[0].codewords.get(0).bytes().length,
+                "two-byte PLT entry includes the three-byte inline header");
+
+        byte[] ppt = marker(0xFF61, new byte[] { 0, 0, (byte) 255, (byte) 146, (byte) 0xB0, (byte) 128, (byte) 255, (byte) 146 });
+        byte[] emptyBody = marker(0xFF58, new byte[] { 0, 0 });
+        byte[] oneByteBody = marker(0xFF58, new byte[] { 0, 1 });
+        PdfJpxPackets external = packets(4, EMPTY, part(0, 2, join(ppt, emptyBody), EMPTY),
+                part(1, 2, oneByteBody, FIRST_BODY));
+        Check.equal(0xA3, external.precincts[0][0].blocks[0].codewords.get(0).bytes()[0] & 255,
+                "PPT length excludes packed header and EPH");
+    }
+
+    /** Checks that PLT entries agree with the actual packet boundaries and counts. / PLT 항목이 실제 패킷 경계와 패킷 수에 일치하는지 확인한다.
+     * @throws IOException on unexpected fixture errors / 예상 밖 시험 자료 오류 시
+     */
+    public void testMalformedPlt() throws IOException {
+        byte[] data = { (byte) 0xE1, (byte) 0xA3, 0 };
+        byte[] tooShort = marker(0xFF58, new byte[] { 0, 1, 1 });
+        byte[] truncatedField = marker(0xFF58, new byte[] { 0, (byte) 0x80 });
+        byte[] missingPacket = marker(0xFF58, new byte[] { 0, 2 });
+        byte[] extraLength = marker(0xFF58, new byte[] { 0, 2, 1, 0 });
+        reject("packet length disagrees with PLT", 0, EMPTY, part(0, 1, tooShort, data));
+        reject("Truncated or oversized PDF JPEG 2000 PLT length", 0, EMPTY,
+                part(0, 1, join(truncatedField, marker(0xFF58, new byte[] { 1, 2, 1 })), data));
+        reject("Missing PDF JPEG 2000 PLT entry", 0, EMPTY, part(0, 1, missingPacket, data));
+        reject("Extra PDF JPEG 2000 PLT packet lengths", 0, EMPTY, part(0, 1, extraLength, data));
+        reject("Invalid or duplicate PDF JPEG 2000 PLT fragment", 0, EMPTY, part(0, 1, join(missingPacket, extraLength), data));
+    }
+
     /** Rejects inconsistent packet markers, missing packet data and data outside a declared progression. / 불일치 패킷 마커, 패킷 데이터 누락 및 선언한 진행 범위를 벗어난 바이트를 거부한다.
      * @throws IOException on unexpected fixture errors / 예상 밖 시험 자료 오류 시
      */
