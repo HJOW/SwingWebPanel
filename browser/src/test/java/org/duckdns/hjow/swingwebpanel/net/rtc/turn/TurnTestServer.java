@@ -39,21 +39,29 @@ public final class TurnTestServer {
     private final CountDownLatch rejected = new CountDownLatch(1);
     /** Last valid client source, confined to the fixture thread. / 시험 스레드에서만 쓰는 최근 유효 클라이언트 출처. */
     private InetSocketAddress client;
+    /** Most recent authenticated Allocate source, visible to the test. / 시험에서 조회하는 최근 인증 Allocate 출발지. */
+    private volatile InetSocketAddress latestAllocation;
     /** One permitted test peer IP, confined to the fixture thread. / 시험 스레드에서만 쓰는 권한을 부여한 시험 피어 IP 하나. */
     private InetAddress permission;
 
     /** Binds two distinct IPv4 UDP loopback endpoints and starts serving. / 서로 다른 IPv4 UDP 루프백 끝점 두 개에 바인딩하여 응답을 시작한다.
      * @throws IOException if local ports cannot be bound / 로컬 포트에 바인딩할 수 없을 때 */
     public TurnTestServer() throws IOException {
+        this(InetAddress.getByName("127.0.0.1"));
+    }
+
+    /** Binds the fixture to a local interface shared with a browser peer. / 브라우저 피어와 공유할 로컬 인터페이스에 시험 장치를 바인딩한다.
+     * @param local local address to bind / 바인딩할 로컬 주소
+     * @throws IOException if local ports cannot be bound / 로컬 포트에 바인딩할 수 없을 때 */
+    public TurnTestServer(InetAddress local) throws IOException {
         try {
             key = MessageDigest.getInstance("MD5").digest((USERNAME + ":" + REALM + ":" + PASSWORD).getBytes(TurnProfile.UTF8));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("MD5 unavailable for the turn loopback fixture", e);
         }
-        InetAddress loopback = InetAddress.getByName("127.0.0.1");
-        clientSide = new DatagramSocket(new InetSocketAddress(loopback, 0));
+        clientSide = new DatagramSocket(new InetSocketAddress(local, 0));
         try {
-            peerSide = new DatagramSocket(new InetSocketAddress(loopback, 0));
+            peerSide = new DatagramSocket(new InetSocketAddress(local, 0));
         } catch (IOException e) {
             clientSide.close();
             throw e;
@@ -90,6 +98,12 @@ public final class TurnTestServer {
      * @return whether a signed request with a wrong key arrived / 잘못된 키로 서명한 요청의 수신 여부 */
     public boolean rejectedAuthentication() {
         return rejected.getCount() == 0;
+    }
+
+    /** Returns the source of the latest authenticated Allocate. / 최근 인증 Allocate의 출발지를 반환한다.
+     * @return source endpoint when one was observed / 관측한 할당이 있으면 출발지 끝점 */
+    public InetSocketAddress latestAllocation() {
+        return latestAllocation;
     }
 
     /** Closes the independent server sockets. / 독립 서버 소켓들을 닫는다. */
@@ -163,6 +177,7 @@ public final class TurnTestServer {
         switch (request.getMethod()) {
         case 3:
             client = source;
+            latestAllocation = source;
             success.add(0x0016, StunAddress.encodeXor(relayed(), id)).add(0x0020, StunAddress.encodeXor(client, id))
                     .add(0x000d, ByteBuffer.allocate(4).putInt(600).array());
             break;
@@ -212,13 +227,13 @@ public final class TurnTestServer {
         }
     }
 
-    /** Sends exact payload bytes to a loopback endpoint. / 루프백 끝점에 정확한 페이로드 바이트를 보낸다.
+    /** Sends exact payload bytes to a test endpoint on the same local address. / 같은 로컬 주소의 시험 끝점에 정확한 페이로드 바이트를 보낸다.
      * @param socket fixture send endpoint / 시험 송신 끝점
      * @param wire payload bytes / 페이로드 바이트
-     * @param destination expected loopback endpoint / 예상 루프백 끝점
+     * @param destination expected local endpoint / 예상 로컬 끝점
      * @throws IOException on socket error / 소켓 오류 시 */
     private static void send(DatagramSocket socket, byte[] wire, InetSocketAddress destination) throws IOException {
-        if (destination.getAddress().isLoopbackAddress()) {
+        if (destination.getAddress().equals(socket.getLocalAddress())) {
             socket.send(new DatagramPacket(wire, wire.length, destination));
         }
     }

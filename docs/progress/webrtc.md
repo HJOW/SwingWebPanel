@@ -322,3 +322,7 @@ Chromium 159.0.0.0의 제안과 Java 6u45 Swing의 응답으로 스트림 1의 D
 ## P55-03-b4-c3a UDP TURN 서버 URI
 
 `TurnServer`는 `turn:`의 호스트·포트와 전송 질의를 분리하고 DNS 조회를 수집 작업까지 미룬다. 기본 UDP 포트 3478, 숫자 IPv6 및 `?transport=udp`를 검증했다. TCP, `turns:`와 확장 전송은 미지원 오류로 보고한다. Java 6u45 집중 시험 3건이 통과했다. [RFC 7065 §3](https://www.rfc-editor.org/rfc/rfc7065#section-3) (2013-11, 2026-12-13 `tools/webfetch` 조회)
+
+## P55-03-b4-c3b 공개 UDP TURN 구성
+
+공개 피어에서 설정 순서로 서버를 시도해 첫 인증 TURN 할당을 SDP에 포함한다. 릴레이 전용 정책은 직접 후보·관련 주소를 공개하지 않으며 피어 패킷을 TURN으로만 송수신한다. Java 6에서 로컬 서버 두 개의 인증 대체와 두 문서 피어의 데이터 채널, 재시작 제안의 새 할당과 닫힘을 검증했다. [WebRTC 1.0 §4.2.2–4.2.3](https://www.w3.org/TR/2025/REC-webrtc-20250313/#rtciceserver-dictionary), [TURN RFC 8656](https://www.rfc-editor.org/rfc/rfc8656)

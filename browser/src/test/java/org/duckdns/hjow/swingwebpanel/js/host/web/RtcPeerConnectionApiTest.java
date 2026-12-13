@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.net.rtc.IceCandidate;
@@ -10,12 +11,86 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunAddress;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunMessage.MessageClass;
+import org.duckdns.hjow.swingwebpanel.net.rtc.turn.TurnTestServer;
+import org.duckdns.hjow.swingwebpanel.testing.AssertionFailure;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Checks the public peer interface and disabled video behavior. / 공개 피어 인터페이스와 비디오 비활성 동작을 확인한다. */
 public final class RtcPeerConnectionApiTest {
     /** Creates the suite. / 시험 모음을 만든다. */
     public RtcPeerConnectionApiTest() {
+    }
+
+    /** Validates TURN URLs and credentials in the public constructor. / 공개 생성자에서 TURN URL과 인증 정보를 검증한다. */
+    public void testInvalidTurnConfiguration() {
+        WebFixture fixture = new WebFixture();
+        try {
+            Check.equal("InvalidAccessError,SyntaxError,NotSupportedError,TypeError", fixture.js(
+                    "function rtcError(config){try{var peer=new RTCPeerConnection(config);peer.close();return 'ok'}"
+                    + "catch(e){return e.name}};"
+                    + "[rtcError({iceServers:[{urls:'turn:relay.invalid'}]}),"
+                    + "rtcError({iceServers:[{urls:'turn:relay.invalid?transport=other',username:'u',credential:'p'}]}),"
+                    + "rtcError({iceServers:[{urls:'turn:relay.invalid?transport=tcp',username:'u',credential:'p'}]}),"
+                    + "rtcError({iceTransportPolicy:'unknown'})].join(',')"), "public configuration errors");
+        } finally {
+            fixture.scripts.dispose();
+        }
+    }
+
+    /** Sends a public data channel message through an authenticated configured relay. / 공개 데이터 채널 메시지를 인증한 설정 릴레이로 보낸다.
+     * @throws Exception when local networking or negotiation fails / 로컬 네트워크 또는 협상이 실패할 때 */
+    public void testPublicRelayConfigurationAndData() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("The optional TLS module is needed for a public peer");
+        }
+        WebFixture fixture = new WebFixture();
+        TurnTestServer rejecting = null;
+        TurnTestServer accepting = null;
+        try {
+            String host = hostAddress(fixture);
+            InetAddress address = InetAddress.getByName(host);
+            rejecting = new TurnTestServer(address);
+            accepting = new TurnTestServer(address);
+            String wrong = "turn:" + host + ":" + rejecting.address().getPort();
+            String right = "turn:" + host + ":" + accepting.address().getPort() + "?transport=udp";
+            fixture.js("var a=new RTCPeerConnection({iceTransportPolicy:'relay',iceServers:"
+                    + "[{urls:'" + wrong + "',username:'user',credential:'wrong'},"
+                    + "{urls:['" + right + "'],username:'user',credential:'pass'}]});"
+                    + "var b=new RTCPeerConnection(),ch=a.createDataChannel('relay'),received='',problem='';"
+                    + "b.ondatachannel=e=>e.channel.onmessage=m=>received=m.data;"
+                    + "a.createOffer().then(o=>a.setLocalDescription(o)).then(()=>b.setRemoteDescription(a.localDescription))"
+                    + ".then(()=>b.setLocalDescription()).then(()=>a.setRemoteDescription(b.localDescription)).catch(e=>problem=e.name);");
+            try {
+                waitFor(fixture, "ch.readyState==='open' || problem!==''");
+            } catch (AssertionFailure timeout) {
+                throw new AssertionError(fixture.js("[a.signalingState,a.iceGatheringState,a.iceConnectionState,a.connectionState,"
+                        + "b.signalingState,b.iceConnectionState,b.connectionState,problem].join(' | ')"));
+            }
+            Check.equal("", fixture.js("problem"), "relay-only negotiation succeeds");
+            Check.isTrue(rejecting.rejectedAuthentication(), "the constructor's first credentials were rejected");
+            String candidate = fixture.js("a.localDescription.sdp.split('\\r\\n').filter(x=>x.startsWith('a=candidate:')).join('\\n')");
+            Check.equal(accepting.relayed(), IceCandidate.parse(candidate).getEndpoint(), "the public SDP advertises only the successful relay");
+            Check.equal(null, IceCandidate.parse(candidate).getRelatedAddress(), "the public SDP hides the related address");
+            fixture.js("ch.send('TURN')");
+            waitFor(fixture, "received==='TURN'");
+            InetSocketAddress oldAllocation = accepting.latestAllocation();
+            fixture.js("var restart='';a.createOffer({iceRestart:true}).then(o=>restart=o.sdp)");
+            waitFor(fixture, "restart.length>0");
+            Check.isFalse(oldAllocation.equals(accepting.latestAllocation()), "public ICE restart allocates on a fresh socket");
+            Check.equal("true", fixture.js("restart.includes('typ relay')&&!restart.includes('typ host')"
+                    + "&&restart.match(/a=ice-ufrag:[^\\r]+/)[0]!==a.localDescription.sdp.match(/a=ice-ufrag:[^\\r]+/)[0]"),
+                    "public ICE restart retains relay policy with new ICE credentials");
+            fixture.js("a.close();b.close()");
+            Check.isTrue(accepting.awaitDeletion(), "public close releases the TURN allocation");
+        } finally {
+            fixture.scripts.dispose();
+            if (accepting != null) {
+                accepting.close();
+            }
+            if (rejecting != null) {
+                rejecting.close();
+            }
+        }
     }
 
     /** Checks branded access, missing optional modules and Promise-based signaling. / 브랜드 검사, 선택 모듈 누락 및 프라미스 기반 시그널링을 검사한다. */
@@ -149,7 +224,7 @@ public final class RtcPeerConnectionApiTest {
             fixture.advance(25);
             Thread.sleep(10);
         }
-        Check.equal("true", fixture.js(condition), "asynchronous STUN condition: " + condition);
+        Check.equal("true", fixture.js(condition), "asynchronous ICE condition: " + condition);
     }
 
     /** Waits for one bare STUN Binding request from a candidate socket. / 후보 소켓의 STUN Binding 요청 하나를 기다린다.
