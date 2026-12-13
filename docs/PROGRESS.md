@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-a2c 및 P55-05-b1 승인한 입력과 트랙 수명 (2026-12-13) ===
+현재 작업 번호: P55-05-a 완료, P55-05-b1 완료, P55-05-b2 미완료.
+완료한 내용: 허용한 getUserMedia가 작업자에서 지정한 입력을 열고 문서에 MediaStream을 반환한다. Java Sound 마이크와 Swing 호스트 입력 공급자를 추가했다. 각 장치는 복제 트랙과 수명을 공유하며 복제본을 포함한 마지막 정지에서 해제한다.
+변경 파일: SwingWebPanel, BrowserSession, PageRuntime, HostEnvironment, MediaCaptureProvider, JavaSoundCapture, MediaDevicesApi, MediaStreamApi, CaptureFeed, RtcLiveVideo, MediaDevicesApiTest, AGENTS.md, docs/PROGRESS.md 및 docs/API_CONTRACT.md.
+검증 결과: JDK/JRE 6u45 캡처 시험 5건 통과, 실패·건너뜀 0건. 8000Hz 모노 PCM·24×12 영상, capture 스트림의 속성과 Swing video.srcObject 상태, 복제·정지, 부분 개방 실패, 탐색으로 중단한 뒤 늦은 입력 반환을 검증했다. 첫 합성 시험의 resize 이벤트 대기를 프레임·트랙 상태 확인으로 바꿨다.
+미해결 사항: 설치한 실제 캡처 장치의 가용성을 확인해야 한다. 캡처 소스는 기본 장치 선택만 지원하며 장치별 제약, 오디오 재생, 인코딩 및 RTP 송수신은 후속 단계다.
+다음 작업 번호: P55-05-b2.
+
 === P55-05-a2b 보안 MediaDevices 요청 (2026-12-13) ===
 현재 작업 번호: P55-05-a2b 완료, P55-05-a2c 미완료.
 완료한 내용: 보안 Window에 MediaDevices와 getUserMedia를 추가했다. 요청 사전, 실제 수신 객체 문서의 활성 상태, 캡처 권한을 확인한 뒤 오류를 Promise로 전달한다. 승인 요청을 해결할 실제 소스 연결은 다음 작업이다.

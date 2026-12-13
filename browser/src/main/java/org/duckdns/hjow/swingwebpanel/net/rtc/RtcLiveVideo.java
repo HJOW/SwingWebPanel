@@ -15,7 +15,7 @@ public final class RtcLiveVideo {
 
     /** The current read-only image together with its live presentation position. / 현재 읽기 전용 이미지와 실시간 표시 위치. */
     public static final class Picture {
-        /** Visible VP8 RGB frame. / 표시할 VP8 RGB 화면. */
+        /** Visible RGB frame. / 표시할 RGB 화면. */
         private final BufferedImage image;
         /** Elapsed media time in seconds. / 초 단위로 경과한 미디어 시간. */
         private final double seconds;
@@ -23,7 +23,7 @@ public final class RtcLiveVideo {
         /** Captures one visible picture. / 표시 화면 하나를 확보한다.
          * @param image completed RGB image / 완성 RGB 이미지
          * @param seconds elapsed media seconds / 경과한 미디어 초 */
-        Picture(BufferedImage image, double seconds) {
+        public Picture(BufferedImage image, double seconds) {
             this.image = image;
             this.seconds = seconds;
         }

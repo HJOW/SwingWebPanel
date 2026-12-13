@@ -18,6 +18,8 @@ import org.duckdns.hjow.swingwebpanel.content.ContentType;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.HostMessageValues;
+import org.duckdns.hjow.swingwebpanel.media.capture.JavaSoundCapture;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.CancelledException;
@@ -278,6 +280,8 @@ public final class BrowserSession implements FormSubmitSink {
     private volatile FileReadLimits fileReadLimits = FileReadLimits.DEFAULT;
     /** Per-origin camera and microphone grants, guarded by the session lock. / 세션 잠금으로 보호하는 오리진별 카메라 및 마이크 권한. */
     private final Map<Origin, Integer> mediaCaptureGrants = new HashMap<Origin, Integer>();
+    /** Component provider for newly opened capture devices. / 새로 여는 캡처 장치의 컴포넌트 공급자. */
+    private volatile MediaCaptureProvider mediaCaptureProvider = JavaSoundCapture.INSTANCE;
 
     /**
      * The request number of the navigation that produced the confirmed page. While it is still the current request number nothing else is
@@ -1142,6 +1146,21 @@ public final class BrowserSession implements FormSubmitSink {
                 mediaCaptureGrants.put(origin, Integer.valueOf(grant));
             }
         }
+    }
+
+    /** Changes the provider used by future capture requests. / 이후 캡처 요청에 사용할 공급자를 바꾼다.
+     * @param provider provider or null to restore Java Sound / 공급자, Java Sound를 복원하면 null */
+    public void setMediaCaptureProvider(MediaCaptureProvider provider) {
+        synchronized (lock) {
+            checkAlive();
+            mediaCaptureProvider = provider == null ? JavaSoundCapture.INSTANCE : provider;
+        }
+    }
+
+    /** Gets the component's current capture provider. / 컴포넌트의 현재 캡처 공급자를 가져온다.
+     * @return provider used for new requests / 새 요청에 사용할 공급자 */
+    MediaCaptureProvider mediaCaptureProvider() {
+        return mediaCaptureProvider;
     }
 
     /** Checks that the request fits a current per-origin host grant. / 요청이 현재 오리진의 호스트 권한에 맞는지 확인한다.
@@ -3352,6 +3371,7 @@ public final class BrowserSession implements FormSubmitSink {
         synchronized (lock) {
             disposed = true;
             mediaCaptureGrants.clear();
+            mediaCaptureProvider = JavaSoundCapture.INSTANCE;
         }
         nav.shutdown();
         headers.clear();

@@ -1,7 +1,14 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.sound.sampled.AudioFormat;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
@@ -52,6 +59,7 @@ public final class MediaDevicesApiTest {
                     + "setTimeout(()=>{child.remove();put('detached',d.getUserMedia.call(f,{audio:true}));},0);};</script>")
                     .header("Permissions-Policy", "camera=(), microphone=(self)"));
             site.start();
+            panel.setMediaCaptureProvider(new FixtureProvider(null, null));
             panel.setMediaCapturePermission(site.url("/capture"), true, true);
             panel.setPage(site.url("/capture"));
             FrameTestSupport.awaitStored(panel, "granted-audio", "NotFoundError");
@@ -61,6 +69,196 @@ public final class MediaDevicesApiTest {
         } finally {
             panel.dispose();
             site.stop();
+        }
+    }
+
+    /** Checks captured frame and sample metadata, cloning, and final device close. / 캡처 화면과 샘플의 메타데이터, 트랙 복제 및 마지막 장치 닫힘을 확인한다.
+     * @throws Exception if the local fixture fails or is interrupted / 로컬 시험이 실패하거나 중단되면 */
+    public void testSyntheticCaptureAndTrackLifetime() throws Exception {
+        TestHttpServer site = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        final SyntheticCamera camera = new SyntheticCamera();
+        final SyntheticMicrophone microphone = new SyntheticMicrophone();
+        try {
+            site.routeFixed("/capture", TestHttpServer.Response.html("<video autoplay id=v></video><script>"
+                    + "navigator.mediaDevices.getUserMedia({video:true,audio:true}).then(s=>{"
+                    + "const a=s.getAudioTracks()[0],c=s.getVideoTracks()[0],copy=c.clone(),v=document.getElementById('v');"
+                    + "let attempts=0;const done=()=>{if(c.muted||a.muted||v.videoWidth!==24){"
+                    + "if(attempts++<100)setTimeout(done,30);else sessionStorage.setItem('captured',"
+                    + "[c.muted,a.muted,v.videoWidth,v.readyState].join(','));return;}"
+                    + "const audio=a.getSettings(), video=c.getSettings(), height=v.videoHeight;"
+                    + "c.stop();a.stop();sessionStorage.setItem('captured',[s.getTracks().length,a.kind,c.kind,"
+                    + "audio.sampleRate,video.width,height,copy.readyState,s.active].join(','));copy.stop();};"
+                    + "v.srcObject=s;done();"
+                    + "}).catch(e=>sessionStorage.setItem('captured',e.name));</script>"));
+            site.start();
+            panel.setMediaCaptureProvider(new FixtureProvider(microphone, camera));
+            panel.setMediaCapturePermission(site.url("/capture"), true, true);
+            panel.setPage(site.url("/capture"));
+            FrameTestSupport.awaitStored(panel, "captured", "2,audio,video,8000,24,12,live,false");
+            Check.isTrue(camera.closed.await(5, TimeUnit.SECONDS), "stopping the last clone releases the video source");
+            Check.isTrue(microphone.closed.await(5, TimeUnit.SECONDS), "stopping the audio track releases its source");
+        } finally {
+            panel.dispose();
+            site.stop();
+        }
+    }
+
+    /** Checks that failure after partially opening the request closes the existing source. / 요청의 일부를 연 뒤 실패하면 기존 입력을 닫는지 확인한다.
+     * @throws Exception if the local fixture fails / 로컬 시험이 실패하면 */
+    public void testFailedCombinedRequestClosesOpenedInput() throws Exception {
+        TestHttpServer site = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        final SyntheticMicrophone microphone = new SyntheticMicrophone();
+        try {
+            site.routeFixed("/capture", TestHttpServer.Response.html("<script>"
+                    + "navigator.mediaDevices.getUserMedia({audio:true,video:true})"
+                    + ".catch(e=>sessionStorage.setItem('missing-kind',e.name));</script>"));
+            site.start();
+            panel.setMediaCaptureProvider(new FixtureProvider(microphone, null));
+            panel.setMediaCapturePermission(site.url("/capture"), true, true);
+            panel.setPage(site.url("/capture"));
+            FrameTestSupport.awaitStored(panel, "missing-kind", "NotFoundError");
+            Check.isTrue(microphone.closed.await(5, TimeUnit.SECONDS), "partial source was released");
+        } finally {
+            panel.dispose();
+            site.stop();
+        }
+    }
+
+    /** Checks that navigation discards and closes a result returned after opening was cancelled. / 이동으로 개방을 취소한 뒤 도착한 장치를 버리고 닫는지 확인한다.
+     * @throws Exception if the local fixture fails or is interrupted / 로컬 시험이 실패하거나 중단되면 */
+    public void testNavigationCancelsPendingOpen() throws Exception {
+        TestHttpServer site = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        final CountDownLatch opening = new CountDownLatch(1);
+        final CountDownLatch interrupted = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final SyntheticCamera late = new SyntheticCamera();
+        try {
+            site.routeFixed("/capture", TestHttpServer.Response.html("<script>"
+                    + "navigator.mediaDevices.getUserMedia({video:true}).then(()=>sessionStorage.setItem('unexpected','opened'))"
+                    + ";</script>"));
+            site.start();
+            panel.setMediaCaptureProvider(new FixtureProvider(null, null) {
+                /** Emulates an open that produces a device after receiving interruption. / 중단된 뒤에도 장치를 반환하는 개방을 흉내 낸다.
+                 * @return late camera handle / 늦게 도착한 카메라 핸들
+                 * @throws IOException if the fixture cannot finish / 시험을 끝낼 수 없을 때 */
+                @Override
+                public Video openVideo() throws IOException {
+                    opening.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException cancelled) {
+                        interrupted.countDown();
+                    }
+                    return late;
+                }
+            });
+            panel.setMediaCapturePermission(site.url("/capture"), true, false);
+            panel.setPage(site.url("/capture"));
+            Check.isTrue(opening.await(8, TimeUnit.SECONDS), "granted provider entered its slow open");
+            panel.setPage("about:blank");
+            Check.isTrue(interrupted.await(8, TimeUnit.SECONDS), "navigation interrupted the capture worker");
+            Check.isTrue(late.closed.await(8, TimeUnit.SECONDS), "late device handle was closed");
+        } finally {
+            release.countDown();
+            panel.dispose();
+            site.stop();
+        }
+    }
+
+    /** Supplies only synthetic sources to the permitted fixture. / 허용한 시험에 합성 입력만 공급한다. */
+    private static class FixtureProvider implements MediaCaptureProvider {
+        /** Fake microphone or null if missing. / 모의 마이크, 없으면 null. */
+        private final Audio audio;
+        /** Fake camera or null if missing. / 모의 카메라, 없으면 null. */
+        private final Video video;
+
+        /** Captures the sources for one request. / 요청 하나에 공급할 입력을 보관한다.
+         * @param audio fixture microphone / 시험 마이크
+         * @param video fixture camera / 시험 카메라 */
+        FixtureProvider(Audio audio, Video video) {
+            this.audio = audio;
+            this.video = video;
+        }
+
+        /** Opens the configured microphone. / 설정한 마이크를 연다.
+         * @return fixture microphone or null / 시험 마이크 또는 null */
+        public Audio openAudio() {
+            return audio;
+        }
+
+        /** Opens the configured camera. / 설정한 카메라를 연다.
+         * @return fixture camera or null / 시험 카메라 또는 null
+         * @throws IOException if the fixture implementation cannot open the camera / 시험 구현이 카메라를 열 수 없을 때 */
+        public Video openVideo() throws IOException {
+            return video;
+        }
+    }
+
+    /** Common lifetime for the blocking synthetic inputs. / 블로킹 합성 입력의 공용 수명. */
+    private abstract static class FixtureInput implements MediaCaptureProvider.Input {
+        /** Lets the test wait for device release. / 시험이 장치 해제를 기다릴 수 있게 한다. */
+        final CountDownLatch closed = new CountDownLatch(1);
+        /** Whether the initial sample or frame already arrived. / 첫 샘플이나 화면이 이미 도착했는지 여부. */
+        private final AtomicBoolean supplied = new AtomicBoolean();
+
+        /** Supplies data once, then blocks until closed. / 데이터를 한 번 공급한 뒤 닫힐 때까지 대기한다.
+         * @return true for the first read / 첫 읽기이면 true
+         * @throws IOException if the fixture worker is interrupted / 시험 작업자가 중단됐을 때 */
+        final boolean first() throws IOException {
+            if (supplied.compareAndSet(false, true)) {
+                return true;
+            }
+            try {
+                closed.await();
+            } catch (InterruptedException interrupted) {
+                throw new IOException(interrupted);
+            }
+            return false;
+        }
+
+        /** Returns a source label for the fixture. / 시험의 출처 이름을 반환한다.
+         * @return fixture label / 시험 이름 */
+        public final String getLabel() {
+            return "Synthetic";
+        }
+
+        /** Ends the device and wakes its worker. / 장치를 종료하고 작업자를 깨운다. */
+        public final void close() {
+            closed.countDown();
+        }
+    }
+
+    /** Provides one synthetic frame. / 합성 화면 하나를 제공한다. */
+    private static final class SyntheticCamera extends FixtureInput implements MediaCaptureProvider.Video {
+        /** Supplies a single frame before waiting for shutdown. / 종료 대기 전에 화면 하나를 제공한다.
+         * @return synthetic frame or null at end / 합성 화면 또는 종료 시 null
+         * @throws IOException if the wait was interrupted / 대기가 중단됐을 때 */
+        public BufferedImage readFrame() throws IOException {
+            return first() ? new BufferedImage(24, 12, BufferedImage.TYPE_INT_RGB) : null;
+        }
+    }
+
+    /** Provides one synthetic PCM sample. / 합성 PCM 샘플 하나를 제공한다. */
+    private static final class SyntheticMicrophone extends FixtureInput implements MediaCaptureProvider.Audio {
+        /** Returns the mono fixture sample format. / 모노 시험 샘플 형식을 반환한다.
+         * @return 8000 Hz sixteen-bit PCM / 8000 Hz 16비트 PCM */
+        public AudioFormat getFormat() {
+            return new AudioFormat(8000, 16, 1, true, false);
+        }
+
+        /** Supplies one sample before waiting for shutdown. / 종료 대기 전에 샘플 하나를 제공한다.
+         * @param target PCM buffer / PCM 버퍼
+         * @return two sample bytes or minus one at end / 두 샘플 바이트 또는 종료 시 -1
+         * @throws IOException if the wait was interrupted / 대기가 중단됐을 때 */
+        public int read(byte[] target) throws IOException {
+            if (!first()) {
+                return -1;
+            }
+            target[0] = 1;
+            return 2;
         }
     }
 }

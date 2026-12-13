@@ -85,6 +85,7 @@ import org.duckdns.hjow.swingwebpanel.core.SessionListener;
 import org.duckdns.hjow.swingwebpanel.core.ViewMetrics;
 import org.duckdns.hjow.swingwebpanel.core.ZoomControl;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
@@ -1527,6 +1528,15 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      * @throws IllegalStateException if disposed / 폐기된 경우 */
     public void setMediaCapturePermission(String address, boolean camera, boolean microphone) {
         session.setMediaCapturePermission(address, camera, microphone);
+    }
+
+    /** Installs the application device provider used after a capture request is granted. / 캡처 요청을 허용한 뒤 사용할 응용 장치 공급자를 설치한다.
+     * Use a provider to supply camera images or replace the default microphone. /
+     * 공급자로 카메라 화면을 제공하거나 기본 마이크를 교체할 수 있다.
+     * @param provider application provider or null to restore the default microphone provider / 응용 공급자, 기본 마이크 공급자를 복원하면 null
+     * @throws IllegalStateException if disposed / 폐기된 경우 */
+    public void setMediaCaptureProvider(MediaCaptureProvider provider) {
+        session.setMediaCaptureProvider(provider);
     }
 
     /**

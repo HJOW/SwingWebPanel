@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.sound.sampled.AudioFormat;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.IteratorRecord;
@@ -19,6 +20,7 @@ import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Input;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
@@ -171,6 +173,32 @@ public final class MediaStreamApi {
         return stream;
     }
 
+    /** Binds already opened inputs as one MediaStream and starts their readers. / 이미 연 입력을 MediaStream 하나로 묶고 읽기를 시작한다.
+     * @param inputs granted local devices / 허용한 로컬 장치
+     * @return stream whose tracks share the device lifetimes / 트랙이 장치 수명을 공유하는 스트림 */
+    Stream capture(List<Input> inputs) {
+        Stream stream = new Stream(api.bridge(), api.realm());
+        List<CaptureFeed> feeds = new ArrayList<CaptureFeed>(inputs.size());
+        // 입력의 메타데이터를 모두 확인한 후에만 캡처 스레드를 시작한다.
+        for (Input input : inputs) {
+            Source source = new Source(api);
+            source.capture = new CaptureFeed(api, input, source);
+            stream.add(new Track(source));
+            feeds.add(source.capture);
+        }
+        try {
+            for (CaptureFeed feed : feeds) { // 오디오·비디오 각 입력을 별도 작업에서 읽는다.
+                feed.start();
+            }
+        } catch (RuntimeException failed) {
+            for (CaptureFeed feed : feeds) { // 일부 작업만 시작됐어도 전체 스트림의 등록을 해제한다.
+                feed.cancel();
+            }
+            throw failed;
+        }
+        return stream;
+    }
+
     /** Shared decoder source updating track views on the owning document thread. / 소유 문서 스레드에서 트랙 뷰를 갱신하는 공용 복호 출처. */
     static final class Source implements Runnable {
         /** Page services used for thread-safe scheduling and event dispatch. / 스레드 안전 예약 및 이벤트 전달에 쓰는 페이지 서비스. */
@@ -181,6 +209,8 @@ public final class MediaStreamApi {
         private final AtomicBoolean pending = new AtomicBoolean();
         /** Live playback, assigned once on the document thread. / 문서 스레드에서 한 번 지정하는 실시간 재생. */
         private RtcLiveVideo video;
+        /** Local device reader or null for a remote stream. / 로컬 장치 읽기, 원격 스트림이면 null. */
+        private CaptureFeed capture;
         /** Whether the source has delivered media. / 출처가 미디어를 전달했는지 여부. */
         private boolean seen;
 
@@ -206,8 +236,8 @@ public final class MediaStreamApi {
         /** Propagates ended/unmuted transitions and invalidates interested stream displays. / 종료·음소거 해제 전이를 전달하고 관심 스트림의 표시를 갱신한다. */
         private void deliver() {
             RtcLiveVideo current = video;
-            boolean ended = current != null && current.isEnded();
-            boolean unmuted = !seen && current != null && current.getPicture() != null;
+            boolean ended = capture == null ? current != null && current.isEnded() : capture.isClosed();
+            boolean unmuted = !seen && (capture == null ? current != null && current.getPicture() != null : capture.hasData());
             seen |= unmuted;
             // 이벤트에서 다른 트랙을 복제하거나 멈출 수 있으므로 안정된 스냅샷을 순회한다.
             for (Track track : new ArrayList<Track>(tracks.keySet())) {
@@ -228,9 +258,22 @@ public final class MediaStreamApi {
          * @param track track being stopped / 정지 중인 트랙 */
         private void release(Track track) {
             tracks.remove(track);
-            if (tracks.isEmpty() && video != null) {
-                video.close();
+            if (tracks.isEmpty()) {
+                if (capture != null) {
+                    capture.cancel();
+                } else if (video != null) {
+                    video.close();
+                }
             }
+        }
+
+        /** Returns the latest picture for either kind of video source. / 두 종류의 비디오 출처에서 최신 화면을 가져온다.
+         * @return picture or null if unavailable / 화면, 사용할 수 없으면 null */
+        private RtcLiveVideo.Picture picture() {
+            if (capture != null) {
+                return capture.picture();
+            }
+            return video == null ? null : video.getPicture();
         }
     }
 
@@ -261,15 +304,15 @@ public final class MediaStreamApi {
         }
 
         /** Returns the media kind. / 미디어 종류를 반환한다.
-         * @return video / video */
+         * @return audio or video / audio 또는 video */
         public String getKind() {
-            return "video";
+            return source.capture != null && source.capture.audioFormat != null ? "audio" : "video";
         }
 
-        /** Returns the remote track source label. / 원격 트랙 출처의 이름을 반환한다.
-         * @return label for an unlabeled remote track / 이름이 없는 원격 트랙의 이름 */
+        /** Returns the track source label. / 트랙 출처의 이름을 반환한다.
+         * @return capture label or empty string / 캡처 이름 또는 빈 문자열 */
         public String getLabel() {
-            return "";
+            return source.capture == null ? "" : source.capture.label;
         }
 
         /** Returns the current enabled state. / 현재 활성 상태를 반환한다.
@@ -315,11 +358,17 @@ public final class MediaStreamApi {
             return result;
         }
 
-        /** Returns dimensions of the current video source when known. / 알 수 있는 경우 현재 영상 출처의 크기를 반환한다.
+        /** Returns known video dimensions or microphone format. / 알려진 영상 크기 또는 마이크 형식을 반환한다.
          * @return new settings dictionary / 새로운 설정 사전 */
         public JsObject getSettings() {
             JsObject result = source.api.realm().newObject();
-            RtcLiveVideo.Picture current = source.video == null ? null : source.video.getPicture();
+            AudioFormat audio = source.capture == null ? null : source.capture.audioFormat;
+            if (audio != null) {
+                result.createDataProperty("sampleRate", Js.num(audio.getSampleRate()));
+                result.createDataProperty("sampleSize", Js.num(audio.getSampleSizeInBits()));
+                result.createDataProperty("channelCount", Js.num(audio.getChannels()));
+            }
+            RtcLiveVideo.Picture current = source.picture();
             if (current != null) {
                 int width = current.getImage().getWidth();
                 int height = current.getImage().getHeight();
@@ -415,13 +464,26 @@ public final class MediaStreamApi {
         /** Returns this stream's video tracks. / 이 스트림의 영상 트랙을 반환한다.
          * @return independent video track array / 독립 영상 트랙 배열 */
         public JsObject getVideoTracks() {
-            return getTracks();
+            return tracksOfKind("video");
         }
 
         /** Returns this stream's audio tracks. / 이 스트림의 음성 트랙을 반환한다.
-         * @return empty audio track array for received VP8 video / 수신 VP8 영상의 빈 음성 트랙 배열 */
+         * @return independent audio track array / 독립 오디오 트랙 배열 */
         public JsObject getAudioTracks() {
-            return realm.newArray();
+            return tracksOfKind("audio");
+        }
+
+        /** Copies tracks of the requested kind into a new array. / 요청한 종류의 트랙을 새 배열에 복사한다.
+         * @param kind track kind to retain / 남길 트랙 종류
+         * @return array containing only matching tracks / 일치하는 트랙만 담은 배열 */
+        private JsObject tracksOfKind(String kind) {
+            List<JsValue> result = new ArrayList<JsValue>();
+            for (Track track : tracks) { // 해당 미디어 종류의 트랙만 배열로 복사한다.
+                if (kind.equals(track.getKind())) {
+                    result.add(bridge.wrap(track));
+                }
+            }
+            return realm.newArray(result);
         }
 
         /** Returns the negotiated receiver's track. / 협상 수신기의 트랙을 반환한다.
@@ -444,8 +506,8 @@ public final class MediaStreamApi {
          * @return immutable picture snapshot or null / 불변 화면 스냅샷 또는 null */
         public RtcLiveVideo.Picture getVideoPicture() {
             for (Track track : tracks) { // 구성원 순서대로 표시할 수 있는 영상 트랙을 찾는다.
-                if (track.enabled && !track.ended && track.source.video != null) {
-                    return track.source.video.getPicture();
+                if (track.enabled && !track.ended && "video".equals(track.getKind())) {
+                    return track.source.picture();
                 }
             }
             return null;

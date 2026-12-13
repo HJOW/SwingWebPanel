@@ -8,6 +8,7 @@ import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.SecurityPolicyViolationEvent;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
@@ -245,6 +246,12 @@ public abstract class HostEnvironment {
      * @return true if every requested kind is granted / 요청한 종류를 모두 허용하면 true */
     public boolean allowsMediaCapture(boolean camera, boolean microphone) {
         return false;
+    }
+
+    /** Gets a provider for a separately authorized capture request. / 별도로 권한을 확인한 캡처 요청에 사용할 공급자를 가져온다.
+     * @return provider or null if no input is supplied / 공급자, 입력을 제공하지 않으면 null */
+    public MediaCaptureProvider getMediaCaptureProvider() {
+        return null;
     }
 
     /**

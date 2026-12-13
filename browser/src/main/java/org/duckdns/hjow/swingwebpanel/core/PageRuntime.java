@@ -1335,6 +1335,13 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 && session.allowsMediaCapture(Origin.of(pageUrl), camera, microphone);
     }
 
+    /** Returns the current input provider while this document lives. / 이 문서가 살아 있는 동안 현재 입력 공급자를 반환한다.
+     * @return owning component's provider or null if closed / 소유 컴포넌트 공급자, 닫혔으면 null */
+    @Override
+    public org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider getMediaCaptureProvider() {
+        return closed.get() ? null : session.mediaCaptureProvider();
+    }
+
     /** Returns this live document's effective embedding permission for a kind. / 활성 문서에서 한 종류에 적용되는 임베딩 권한을 반환한다.
      * @param camera true for camera, false for microphone / 카메라는 true, 마이크는 false
      * @return true if the current document can use the feature / 현재 문서에서 기능을 사용할 수 있으면 true */
