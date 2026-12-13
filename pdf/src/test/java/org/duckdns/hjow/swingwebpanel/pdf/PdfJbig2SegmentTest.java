@@ -156,7 +156,7 @@ public final class PdfJbig2SegmentTest {
      * @return complete streaming segment / 완전한 스트리밍 세그먼트
      * @throws IOException on writing failure / 기록 실패 시
      */
-    private static byte[] streaming(int number, int type, byte[] data) throws IOException {
+    static byte[] streaming(int number, int type, byte[] data) throws IOException {
         byte[] segment = segment(number, type, 1, data, 1);
         // 길이 필드의 바이트 네 개를 모두 1로 채운다.
         for (int i = 7; i < 11; i++) {

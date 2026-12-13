@@ -179,15 +179,27 @@ public final class PdfJbig2PageTest {
      * @throws IOException if writing or opening fails / 기록 또는 열기 실패 시
      */
     private static PdfJbig2Page page(int width, int height, int sourceWidth, int sourceHeight, int flags, int stripe) throws IOException {
+        byte[] info = PdfJbig2SegmentTest.segment(1, 48, 1, pageInformation(sourceWidth, sourceHeight, flags, stripe), 1);
+        return new PdfJbig2Page(PdfJbig2Segment.read(info, null)[0].data(), width, height);
+    }
+
+    /** Encodes the given JBIG2 page information fields. / 지정한 JBIG2 쪽 정보 필드를 인코딩한다.
+     * @param width declared bitmap width / 선언한 비트맵 너비
+     * @param height declared bitmap height or negative for unknown / 선언한 비트맵 높이 또는 미지정이면 음수
+     * @param flags page flags / 쪽 플래그
+     * @param stripe stripe flags / 줄무늬 플래그
+     * @return encoded page information bytes / 인코딩한 쪽 정보 바이트
+     * @throws IOException if writing fails / 기록 실패 시
+     */
+    static byte[] pageInformation(int width, int height, int flags, int stripe) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(sourceWidth);
-        out.writeInt(sourceHeight);
+        out.writeInt(width);
+        out.writeInt(height);
         out.writeLong(0);
         out.writeByte(flags);
         out.writeShort(stripe);
-        byte[] info = PdfJbig2SegmentTest.segment(1, 48, 1, bytes.toByteArray(), 1);
-        return new PdfJbig2Page(PdfJbig2Segment.read(info, null)[0].data(), width, height);
+        return bytes.toByteArray();
     }
 
     /** Builds the shared region information structure. / 공통 영역 정보 구조를 만든다.
@@ -200,6 +212,19 @@ public final class PdfJbig2PageTest {
      * @throws IOException if writing or reading fails / 기록 또는 읽기 실패 시
      */
     private static Region region(int width, int height, long x, long y, int op) throws IOException {
+        return new Region(payload(39, regionInformation(width, height, x, y, op)));
+    }
+
+    /** Encodes common placement information for a synthetic JBIG2 region. / 합성 JBIG2 영역의 공통 배치 정보를 인코딩한다.
+     * @param width region width / 영역 너비
+     * @param height region height / 영역 높이
+     * @param x page column / 쪽 열 위치
+     * @param y page row / 쪽 행 위치
+     * @param op composition field / 합성 필드
+     * @return encoded region header bytes / 인코딩한 영역 머리부 바이트
+     * @throws IOException if writing fails / 기록 실패 시
+     */
+    static byte[] regionInformation(int width, int height, long x, long y, int op) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         out.writeInt(width);
@@ -207,7 +232,7 @@ public final class PdfJbig2PageTest {
         out.writeInt((int) x);
         out.writeInt((int) y);
         out.writeByte(op);
-        return new Region(payload(39, bytes.toByteArray()));
+        return bytes.toByteArray();
     }
 
     /** Builds a stripe segment's single encoded row number. / 줄무늬 세그먼트의 행 번호 하나를 부호화한다.

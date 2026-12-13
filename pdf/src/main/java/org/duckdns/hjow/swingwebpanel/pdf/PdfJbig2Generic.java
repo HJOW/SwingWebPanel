@@ -75,6 +75,65 @@ final class PdfJbig2Generic {
         return new PdfJbig2Generic(template, adaptive, typicalPrediction, offset);
     }
 
+    /** Reads the coding header and decodes the payload of a generic region segment. / 일반 영역 세그먼트의 부호화 머리부를 읽고 본문을 디코딩한다.
+     * @param input payload after the common region header / 공통 영역 머리부 다음의 본문
+     * @param width region width / 영역 너비
+     * @param height actual row count / 실제 행 수
+     * @param streaming whether the segment length was initially unknown / 처음에 세그먼트 길이를 몰랐는지 여부
+     * @return completed generic region bitmap / 완성한 일반 영역 비트맵
+     * @throws IOException on invalid headers, truncated data or cancellation / 머리부 오류·데이터 잘림 또는 중단 시
+     */
+    static PdfJbig2Bitmap readRegion(Cursor input, int width, int height, boolean streaming) throws IOException {
+        int flags = (int) input.read(1);
+        int index = flags >>> 1 & 3;
+        boolean mmr = (flags & 1) != 0;
+        if ((flags & 0xf0) != 0 || mmr && index != 0) {
+            throw PdfLexer.error("Invalid PDF JBIG2 generic region flags", input.position - 1);
+        }
+        if (!mmr) {
+            PdfJbig2Generic generic = read(input, index, (flags & 8) != 0);
+            PdfMqDecoder decoder = openArithmetic(input);
+            PdfJbig2Bitmap result = generic.decode(decoder, generic.newContexts(), width, height, null);
+            checkArithmeticEnd(input, decoder);
+            return result;
+        }
+        if (!streaming) {
+            return PdfJbig2Bitmap.mmr(input, width, height, true);
+        }
+        // 스트리밍 종료의 두 0 바이트는 T.6의 EOFB와 별개로 붙는다.
+        Cursor coded = input.take(input.remaining() - 2);
+        PdfJbig2Bitmap bitmap = PdfJbig2Bitmap.mmr(coded, width, height, false);
+        if (coded.remaining() != 0 || input.read(2) != 0) {
+            throw PdfLexer.error("Invalid PDF JBIG2 MMR streaming end", coded.position);
+        }
+        return bitmap;
+    }
+
+    /** Opens a bounded arithmetic block that ends in the T.88 FLUSH marker. / T.88 FLUSH 종료 표식으로 끝나는 한정 산술 블록을 연다.
+     * @param input compressed block without following fields / 후속 필드를 뺀 압축 블록
+     * @return newly initialized arithmetic decoder / 새로 초기화한 산술 디코더
+     * @throws PdfException if the block lacks its declared termination / 블록에 선언한 종료 표식이 없을 때
+     */
+    static PdfMqDecoder openArithmetic(Cursor input) throws PdfException {
+        if (input.remaining() < 2 || (input.bytes[input.end - 2] & 255) != 255 || (input.bytes[input.end - 1] & 255) != 0xac) {
+            throw PdfLexer.error("Missing PDF JBIG2 arithmetic termination marker", input.position);
+        }
+        return new PdfMqDecoder(input.bytes, input.position, input.remaining());
+    }
+
+    /** Detects a control marker inside a block and consumes the validated coded range. / 블록 내부의 제어 표식을 감지하고 검증한 부호화 구간을 소비한다.
+     * @param input arithmetic block originally passed to the decoder / 산술 디코더에 전달한 원래 블록
+     * @param decoder decoder that reconstructed the expected content / 기대한 내용을 복원한 디코더
+     * @throws PdfException if a false marker stopped the block prematurely / 거짓 표식으로 블록이 조기에 끝났을 때
+     */
+    static void checkArithmeticEnd(Cursor input, PdfMqDecoder decoder) throws PdfException {
+        int marker = decoder.markerOffset();
+        if (marker >= 0 && marker != input.end - 2) {
+            throw PdfLexer.error("Premature PDF JBIG2 arithmetic termination marker", marker);
+        }
+        input.skip(input.remaining());
+    }
+
     /** Creates reset MQ contexts for this template. / 이 템플릿을 위해 초기화한 MQ 문맥을 만든다.
      * @return independent probability state / 독립적인 확률 상태
      */
