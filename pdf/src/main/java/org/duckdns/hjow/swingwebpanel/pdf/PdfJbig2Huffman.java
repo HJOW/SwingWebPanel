@@ -18,6 +18,8 @@ final class PdfJbig2Huffman {
     private static final int MAX_PREFIX = 255;
     /** First branch of the compiled table. / 컴파일한 표의 첫 분기. */
     private final Node root = new Node();
+    /** Number of branches and leaves in this compiled prefix tree. / 컴파일한 접두어 트리의 분기와 말단 노드 수. */
+    private final int nodeCount;
 
     /** Assigns unique binary prefixes in field order within each length. / 각 길이에서 필드 순서대로 고유한 이진 접두어를 지정한다.
      * @param source line descriptions in the source order / 원본 순서의 행 정의
@@ -79,6 +81,14 @@ final class PdfJbig2Huffman {
         if (prior == 0) {
             throw PdfLexer.error("Empty PDF JBIG2 Huffman table", offset);
         }
+        nodeCount = nodes;
+    }
+
+    /** Estimates retained heap space for a referenced user table. / 참조 사용자 표가 계속 사용하는 힙 공간을 추정한다.
+     * @return allowance for the nodes and their range lines / 노드와 범위 행의 할당량
+     */
+    long retainedBytes() {
+        return 48L * nodeCount;
     }
 
     /** Reads an embedded type 53 table with signed bounds and optional out-of-band code. / 부호 경계와 선택 OOB 부호를 가진 내장 유형 53 표를 읽는다.

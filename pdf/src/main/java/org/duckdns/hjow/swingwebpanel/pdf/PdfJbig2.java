@@ -1,7 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Page.Region;
 import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Segment.Cursor;
@@ -10,6 +12,10 @@ import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Segment.Cursor;
 final class PdfJbig2 {
     /** Out-of-band result distinct from all Huffman and arithmetic integer values. / 모든 허프만·산술 정수값과 구별되는 OOB 결과. */
     static final long OOB = Long.MIN_VALUE;
+    /** Symbol dictionary segment shared with text and other dictionaries. / 문자 영역과 다른 사전이 공유하는 심벌 사전 세그먼트. */
+    private static final int SYMBOL_DICTIONARY = 0;
+    /** User-defined Huffman table segment. / 사용자 정의 허프만 표 세그먼트. */
+    private static final int TABLE = 53;
     /** Pattern dictionary segment used by a halftone. / 하프톤이 사용하는 패턴 사전 세그먼트. */
     private static final int PATTERN_DICTIONARY = 16;
     /** Intermediate halftone retained for a refinement. / 개선에 쓰도록 보관하는 중간 하프톤. */
@@ -36,6 +42,10 @@ final class PdfJbig2 {
     private final Map<PdfJbig2Segment, Auxiliary> auxiliary = new HashMap<PdfJbig2Segment, Auxiliary>();
     /** Shared patterns keyed by the dictionary segments that define them. / 패턴을 정의하는 사전 세그먼트를 키로 사용하는 공유 패턴. */
     private final Map<PdfJbig2Segment, PdfJbig2Patterns> patterns = new HashMap<PdfJbig2Segment, PdfJbig2Patterns>();
+    /** Previously decoded symbol dictionaries by segment identity. / 세그먼트 식별자로 구분한 앞서 해석한 심벌 사전. */
+    private final Map<PdfJbig2Segment, PdfJbig2SymbolDictionary> dictionaries = new HashMap<PdfJbig2Segment, PdfJbig2SymbolDictionary>();
+    /** Previously decoded user-defined tables by segment identity. / 세그먼트 식별자로 구분한 앞서 해석한 사용자 정의 표. */
+    private final Map<PdfJbig2Segment, PdfJbig2Huffman> tables = new HashMap<PdfJbig2Segment, PdfJbig2Huffman>();
     /** Shared sample budget for decoding the embedded image. / 내장 이미지 디코딩에 공유하는 샘플 작업량. */
     private final PdfJbig2Work work = new PdfJbig2Work();
     /** Current page created from its page information segment. / 쪽 정보 세그먼트에서 만든 현재 쪽. */
@@ -75,6 +85,15 @@ final class PdfJbig2 {
         PdfInput.checkInterrupted();
         Cursor input = segment.data();
         switch (segment.type) {
+            case SYMBOL_DICTIONARY:
+                SymbolReferences refs = new SymbolReferences(segment);
+                dictionaries.put(segment, PdfJbig2SymbolDictionary.read(input, refs.dictionaries, refs.tables, work));
+                break;
+            case TABLE:
+                PdfJbig2Huffman table = PdfJbig2Huffman.read(input);
+                work.reserveSymbols(table.retainedBytes(), input.position);
+                tables.put(segment, table);
+                break;
             case PdfJbig2Segment.PAGE_INFORMATION:
                 page = new PdfJbig2Page(input, width, height);
                 break;
@@ -106,6 +125,28 @@ final class PdfJbig2 {
                 break;
             default:
                 throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF JBIG2 segment type " + segment.type);
+        }
+    }
+
+    /** Collects decoded dictionary and table imports in their individual reference order. / 해석한 사전과 표 가져오기를 각 참조 순서대로 모은다. */
+    private final class SymbolReferences {
+        /** Referred symbol dictionaries in header order. / 머리부 순서의 참조 심벌 사전. */
+        final List<PdfJbig2SymbolDictionary> dictionaries = new ArrayList<PdfJbig2SymbolDictionary>();
+        /** Referred user tables in header order. / 머리부 순서의 참조 사용자 표. */
+        final List<PdfJbig2Huffman> tables = new ArrayList<PdfJbig2Huffman>();
+
+        /** Collects the references already bound and type-checked by the segment directory. / 세그먼트 목록에서 이미 연결하고 유형을 검사한 참조를 수집한다.
+         * @param segment segment whose imports will be used / 가져오기를 사용할 세그먼트
+         */
+        SymbolReferences(PdfJbig2Segment segment) {
+            // 참조마다 사전과 표를 서로 다른 목록에 넣어 각각의 선언 순서를 유지한다.
+            for (PdfJbig2Segment reference : segment.references) {
+                if (reference.type == SYMBOL_DICTIONARY) {
+                    dictionaries.add(PdfJbig2.this.dictionaries.get(reference));
+                } else {
+                    tables.add(PdfJbig2.this.tables.get(reference));
+                }
+            }
         }
     }
 

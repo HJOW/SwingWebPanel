@@ -81,6 +81,29 @@ final class PdfJbig2Bitmap {
         return image;
     }
 
+    /** Reads raw packed black-is-one rows from an aligned, bounded member. / 정렬한 한정 멤버의 원시 검정 1 행을 읽는다.
+     * @param input start of the rows / 행 데이터 시작점
+     * @param width meaningful pixels per row / 행당 유효 화소 수
+     * @param height number of rows / 행 수
+     * @return raw bitmap / 원시 비트맵
+     * @throws IOException if the data is truncated, too large or cancelled / 데이터가 잘렸거나 과도하거나 중단된 경우
+     */
+    static PdfJbig2Bitmap raw(Cursor input, int width, int height) throws IOException {
+        PdfJbig2Bitmap image = new PdfJbig2Bitmap(width, height, false);
+        Cursor rows = input.take(image.data.length);
+        System.arraycopy(rows.bytes, rows.position, image.data, 0, image.data.length);
+        return image;
+    }
+
+    /** Reports bytes in the byte-aligned rows of a bounded bitmap. / 범위를 제한한 비트맵을 바이트 정렬한 행의 바이트 수를 반환한다.
+     * @param width meaningful pixels per row / 행당 유효 화소 수
+     * @param height number of rows / 행 수
+     * @return packed row bytes / 압축한 행 바이트
+     */
+    static long packedSize(int width, int height) {
+        return (long) ((width + 7) >>> 3) * height;
+    }
+
     /** Reads a sample, using zero outside the bitmap for arithmetic templates. / 산술 템플릿에서 경계 밖을 0으로 두고 샘플을 읽는다.
      * @param x pixel column / 화소 열
      * @param y pixel row / 화소 행
