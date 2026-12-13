@@ -83,8 +83,8 @@ final class PageRequestContext {
         hostContentSecurityPolicy = request == null ? "" : request.getHostContentSecurityPolicy();
         scriptExecutionPolicy = request == null ? ScriptExecutionPolicy.DEFAULT : request.getScriptExecutionPolicy();
         BlobUrlStore.Entry entry = request == null ? null : request.getBlobUrlEntry();
-        ContentKind kind = entry == null ? null : ContentClassifier.kindOfMime(entry.getMimeType());
-        documentMedia = kind == ContentKind.IMAGE || kind == ContentKind.AUDIO || kind == ContentKind.VIDEO ? entry : null;
+        ContentKind kind = entry == null ? null : ContentClassifier.kindOfMime(entry.getMimeType(), standaloneMedia != null && standaloneMedia.pdf != null);
+        documentMedia = kind == ContentKind.IMAGE || kind == ContentKind.AUDIO || kind == ContentKind.VIDEO || kind == ContentKind.PDF ? entry : null;
     }
 
     /** Combines author policies with the host setting for the actual document origin.

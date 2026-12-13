@@ -61,6 +61,9 @@ public enum ContentKind {
      */
     VIDEO,
 
+    /** A PDF document accepted by an enabled PDF provider. / 활성 PDF 공급자가 처리할 수 있는 PDF 문서. */
+    PDF,
+
     /**
      * A body that cannot be shown as a main document (binary data, archives, attachments): it goes to the download path.
      * <p>

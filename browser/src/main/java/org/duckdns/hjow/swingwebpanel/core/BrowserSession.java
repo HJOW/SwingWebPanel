@@ -2418,7 +2418,8 @@ public final class BrowserSession implements FormSubmitSink {
             blob = store.resolve(target, null, null, true);
         }
         // 이미 확인된 바이너리 객체를 저장할 때는 현재 문서의 이동 번호와 실행 범위를 그대로 유지한다.
-        if (blob != null && post == null && ContentClassifier.kindOfMime(blobMime(blob)) == ContentKind.DOWNLOAD) {
+        boolean displaysPdf = loader instanceof ParsingPageLoader && ((ParsingPageLoader) loader).displaysPdf();
+        if (blob != null && post == null && ContentClassifier.kindOfMime(blobMime(blob), displaysPdf) == ContentKind.DOWNLOAD) {
             enqueueBlobDownloadLocked(target, downloadName, blob, DownloadRequiredException.Reason.NOT_DISPLAYABLE);
             return;
         }

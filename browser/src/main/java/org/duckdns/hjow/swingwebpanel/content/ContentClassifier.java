@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.content;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlDecoder;
 import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlProlog;
@@ -125,10 +126,19 @@ public final class ContentClassifier {
      * @return the kind / 종류
      */
     public static ContentKind kindOfMime(String mime) {
+        return kindOfMime(mime, false);
+    }
+
+    /** Classifies a media type with the optional document policy applied. / 선택 문서 정책을 적용해 미디어 타입을 판정한다.
+     * @param mime media type without parameters / 매개변수를 제외한 미디어 타입
+     * @param pdfEnabled whether inline PDF display is available / 인라인 PDF 표시를 사용할 수 있는지 여부
+     * @return classified content kind / 판정한 콘텐츠 종류
+     */
+    public static ContentKind kindOfMime(String mime, boolean pdfEnabled) {
         if (mime == null) {
             return ContentKind.UNKNOWN;
         }
-        String m = mime.trim().toLowerCase();
+        String m = mime.trim().toLowerCase(Locale.ROOT);
         if (m.length() == 0 || m.indexOf('/') <= 0) {
             return ContentKind.UNKNOWN;
         }
@@ -155,6 +165,9 @@ public final class ContentClassifier {
         }
         if (m.startsWith("video/")) {
             return ContentKind.VIDEO;
+        }
+        if (pdfEnabled && "application/pdf".equals(m)) {
+            return ContentKind.PDF;
         }
         if (SHOWN_AS_TEXT.contains(m) || m.startsWith("application/") && (m.endsWith("+json") || m.endsWith("+xml"))) {
             return ContentKind.PLAIN_TEXT;
@@ -189,6 +202,17 @@ public final class ContentClassifier {
      * @return the decision, never null / 결정(null 아님)
      */
     public static ContentDecision classifyResponse(ContentType type, boolean attachment, byte[] head) {
+        return classifyResponse(type, attachment, head, false);
+    }
+
+    /** Chooses a response processor given the component's PDF policy. / 컴포넌트의 PDF 정책에 따라 응답 처리기를 고른다.
+     * @param type parsed content type / 파싱한 콘텐츠 타입
+     * @param attachment whether the server requests saving / 서버가 저장을 요청하는지 여부
+     * @param head leading body bytes, if available / 있으면 본문 첫 바이트
+     * @param pdfEnabled whether inline PDF display is available / 인라인 PDF 표시를 사용할 수 있는지 여부
+     * @return complete response decision / 확정한 응답 판정
+     */
+    public static ContentDecision classifyResponse(ContentType type, boolean attachment, byte[] head, boolean pdfEnabled) {
         String mime = type.getMime();
         String charset = type.getCharset();
         boolean sniffed = false;
@@ -199,7 +223,7 @@ public final class ContentClassifier {
         if (attachment) {
             return new ContentDecision(ContentKind.DOWNLOAD, mime, charset, sniffed, ContentDecision.Reason.ATTACHMENT);
         }
-        ContentKind kind = kindOfMime(mime);
+        ContentKind kind = kindOfMime(mime, pdfEnabled);
         // 루트 요소가 XHTML 네임스페이스의 html 인 XML 문서는 XHTML 로 본다.
         if (kind == ContentKind.PLAIN_TEXT && ("application/xml".equals(mime) || "text/xml".equals(mime)) && isXhtmlRoot(head)) {
             kind = ContentKind.XHTML;

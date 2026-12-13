@@ -7,6 +7,7 @@ import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
 import org.duckdns.hjow.swingwebpanel.content.ContentDecision;
 import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
+import org.duckdns.hjow.swingwebpanel.content.PdfProvider;
 import org.duckdns.hjow.swingwebpanel.content.error.ErrorPage;
 import org.duckdns.hjow.swingwebpanel.content.error.ErrorPageBuilder;
 import org.duckdns.hjow.swingwebpanel.content.error.ErrorKind;
@@ -68,6 +69,8 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * 콘텐츠 판정이 보는 본문 앞부분의 바이트 수(긴 DOCTYPE 뒤의 XHTML 루트 요소를 볼 수 있는 크기).
      */
     private static final int HEAD_LENGTH = 4096;
+    /** Encoded source budget for a PDF response. / PDF 응답의 인코딩 원본 한도. */
+    private static final long PDF_LIMIT = 1024L * 1024 * 1024;
 
     /** Audio validation uses the playback size limit. / 오디오 판정에 재생 크기 한도를 적용한다. */
     private static final DecodeLimits AUDIO_LIMITS = new DecodeLimits(DecodeLimits.DEFAULT_MAX_PIXELS, MediaSpool.MAX_BYTES,
@@ -152,7 +155,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * @throws Exception                 on cancellation / 취소되었을 때
      */
     public PageSnapshot load(final NavigationRequest request) throws Exception {
-        return load(request, null, null);
+        return load(request, null, null, null);
     }
 
     /** Loads a navigation with optional observation of 103 response headers.
@@ -160,9 +163,10 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * @param request what to load / 읽을 대상
      * @param earlyHints staged hints or null / 준비 중인 힌트 또는 null
      * @param video current optional video provider or null / 현재 선택 비디오 공급자 또는 null
+     * @param pdf selected optional PDF provider or null / 선택한 PDF 공급자 또는 null
      * @return the confirmed page / 확정된 페이지
      * @throws Exception when the transfer is cancelled or becomes a download / 전송을 취소했거나 다운로드이면 */
-    PageSnapshot load(final NavigationRequest request, PageEarlyHints earlyHints, VideoProvider video) throws Exception {
+    PageSnapshot load(final NavigationRequest request, PageEarlyHints earlyHints, VideoProvider video, final PdfProvider pdf) throws Exception {
         // 폼 제출(POST)이 만든 페이지는 이력 이동에서 폼을 다시 보내지 않고 저장한 원문으로 다시 보여 준다.
         PageSnapshot stored = request.getRestore();
         if (request.getType() == NavigationType.HISTORY && request.getPost() == null && stored != null && stored.getPost() != null) {
@@ -222,15 +226,20 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             public OutputStream onResponse(ResourceResponse head) throws IOException {
                 // download 속성이 있는 같은 오리진 링크는 응답의 형식과 관계없이 저장한다. 오류 응답은 저장하지 않고 오류 페이지로 보인다.
                 DownloadRequiredException.Reason reason = request.isDownload() && head.getStatus() < 400
-                        ? DownloadRequiredException.Reason.LINK_DOWNLOAD : reasonFor(head);
+                        ? DownloadRequiredException.Reason.LINK_DOWNLOAD : reasonFor(head, pdf != null);
                 if (reason != null) {
                     download[0] = new DownloadRequiredException(url, head.getFinalUrl(), head.getMimeType(),
                             dispositionFor(head, request), head.getDeclaredLength(), reason);
                     throw new IOException("download required");
                 }
-                ContentKind kind = ContentClassifier.kindOfMime(head.getMimeType());
-                if (!head.isHttpError() && (kind == ContentKind.AUDIO || kind == ContentKind.VIDEO)) {
-                    return media.onResponse(head);
+                if (!head.isHttpError()) {
+                    ContentKind kind = ContentClassifier.kindOfMime(head.getMimeType(), pdf != null);
+                    if (kind == ContentKind.PDF) {
+                        return media.onResponse(head, PDF_LIMIT);
+                    }
+                    if (kind == ContentKind.AUDIO || kind == ContentKind.VIDEO) {
+                        return media.onResponse(head);
+                    }
                 }
                 return null;
             }
@@ -241,7 +250,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             if (download[0] != null) {
                 throw download[0];
             }
-            return finishResponse(request, response, media, earlyHints, video);
+            return finishResponse(request, response, media, earlyHints, video, pdf);
         } finally {
             media.discard();
         }
@@ -254,11 +263,12 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * @param media body receiver for media responses / 미디어 응답 본문 수신기
      * @param earlyHints provisional responses, if any / 준비 중인 선행 응답. 없을 수 있음
      * @param video current optional video provider or null / 현재 선택 비디오 공급자 또는 null
+     * @param pdf selected optional PDF provider or null / 선택한 PDF 공급자 또는 null
      * @return page source with applied response settings / 응답 설정이 적용된 페이지 원문
      * @throws IOException when an encoded response cannot be opened / 인코딩된 응답을 열지 못하면
      * @throws DownloadRequiredException if the response asks for download / 응답이 다운로드 대상이면 */
     private static PageSnapshot finishResponse(NavigationRequest request, ResourceResponse response, MediaResponseBody media,
-            PageEarlyHints earlyHints, VideoProvider video) throws IOException, DownloadRequiredException {
+            PageEarlyHints earlyHints, VideoProvider video, PdfProvider pdf) throws IOException, DownloadRequiredException {
         FrameContext frame = request.getFrame();
         // 최종 응답의 정책은 캐시 응답에도 적용한다. 거부하면 원문과 선행 응답을 파서에 전달하지 않는다.
         if (frame != null && response.getFailureKind() == FailureKind.NONE
@@ -274,7 +284,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         if (earlyHints != null) {
             earlyHints.finish(response);
         }
-        PageSnapshot loaded = withResponsePolicies(toSnapshot(request.getUrl(), response, media, video), response);
+        PageSnapshot loaded = withResponsePolicies(toSnapshot(request.getUrl(), response, media, video, pdf), response);
         if (response.getBlobUrlEntry() != null) {
             loaded = loaded.withContentSecurityPolicy(request.getLocalPolicy());
         }
@@ -424,13 +434,14 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * 응답 머리만 보고 응답을 내려받아야 하는지 판단한다. 쓸 만한 타입이 없는 응답은 본문을 볼 수 있을 때 나중에 판정한다.
      *
      * @param head response head / 응답 머리
+     * @param pdfEnabled whether PDF display is available / PDF를 표시할 수 있는지 여부
      * @return the reason, or null if the response can be shown or is decided later / 이유. 보여 줄 수 있거나 나중에 판정하면 null
      */
-    private static DownloadRequiredException.Reason reasonFor(ResourceResponse head) {
+    private static DownloadRequiredException.Reason reasonFor(ResourceResponse head, boolean pdfEnabled) {
         if (head.isAttachment()) {
             return DownloadRequiredException.Reason.ATTACHMENT;
         }
-        if (ContentClassifier.kindOfMime(head.getMimeType()) == ContentKind.DOWNLOAD) {
+        if (ContentClassifier.kindOfMime(head.getMimeType(), pdfEnabled) == ContentKind.DOWNLOAD) {
             return DownloadRequiredException.Reason.NOT_DISPLAYABLE;
         }
         return null;
@@ -448,11 +459,12 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * @param r   the response / 응답
      * @param media media receiver / 미디어 본문 수신기
      * @param video current optional video provider or null / 현재 선택 비디오 공급자 또는 null
+     * @param pdf selected optional PDF provider or null / 선택한 PDF 공급자 또는 null
      * @return the page / 페이지
      * @throws IOException if the encoded body could not be prepared / 인코딩된 본문을 준비하지 못하면
      * @throws DownloadRequiredException if the body can only be downloaded / 본문을 내려받을 수밖에 없을 때
      */
-    private static PageSnapshot toSnapshot(String url, ResourceResponse r, MediaResponseBody media, VideoProvider video)
+    private static PageSnapshot toSnapshot(String url, ResourceResponse r, MediaResponseBody media, VideoProvider video, PdfProvider pdf)
             throws IOException, DownloadRequiredException {
         FailureKind failure = r.getFailureKind();
         if (failure != FailureKind.NONE) {
@@ -480,7 +492,7 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             if (header == null && mime.length() > 0) {
                 header = mime;
             }
-            decision = classifyDocument(finalUrl, header, r.isAttachment(), head(body));
+            decision = classifyDocument(finalUrl, header, r.isAttachment(), head(body), pdf != null);
         }
         switch (decision.getKind()) {
         case DOWNLOAD:
@@ -493,6 +505,10 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             return mediaPage(finalUrl, decision.getKind(), null, status);
         case VIDEO:
             return videoDocument(finalUrl, r, decision.getMime(), header, media, video);
+        case PDF:
+            MediaData encoded = media.finish(r);
+            return PdfGeneratedDocument.create(finalUrl, status).withStandaloneMedia(new StandaloneMedia(finalUrl,
+                    decision.getMime(), r.getHeader("Content-Disposition"), encoded.length(), encoded, pdf));
         default:
             String shown = decision.getDisplayMime();
             String[] decoded = decodeBody(body, decision.getCharset(),
@@ -579,10 +595,11 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
      * @param header declared or transport-guessed MIME type / 선언 또는 전송 계층이 추정한 MIME 타입
      * @param attachment whether the response prompts a download / 응답이 첨부 저장을 요구하는지 여부
      * @param leading leading body bytes / 본문의 앞부분
+     * @param pdfEnabled whether the PDF provider is enabled / PDF 공급자가 활성화되었는지 여부
      * @return response classification / 응답 판정 */
-    private static ContentDecision classifyDocument(String address, String header, boolean attachment, byte[] leading) {
+    private static ContentDecision classifyDocument(String address, String header, boolean attachment, byte[] leading, boolean pdfEnabled) {
         ContentType type = ContentType.parse(header);
-        ContentDecision decision = ContentClassifier.classifyResponse(type, attachment, leading);
+        ContentDecision decision = ContentClassifier.classifyResponse(type, attachment, leading, pdfEnabled);
         if (attachment || type.isValid() || "blob".equals(UrlUtil.getScheme(address))) {
             return decision;
         }

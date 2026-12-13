@@ -88,9 +88,18 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
     PageSnapshot loadSource(NavigationRequest request, PageEarlyHints early) throws Exception {
         if (delegate instanceof NetworkPageLoader) {
             ScriptServices bound = services;
-            return ((NetworkPageLoader) delegate).load(request, early, bound == null ? null : bound.view.getVideoProvider());
+            return ((NetworkPageLoader) delegate).load(request, early, bound == null ? null : bound.view.getVideoProvider(),
+                    bound == null ? null : bound.view.getPdfProvider());
         }
         return delegate.load(request);
+    }
+
+    /** Reports whether the bound view accepts PDF documents. / 연결한 뷰가 PDF 문서를 받는지 알려 준다.
+     * @return true for the enabled PDF provider / PDF 공급자가 활성화되었으면 true
+     */
+    boolean displaysPdf() {
+        ScriptServices bound = services;
+        return delegate instanceof NetworkPageLoader && bound != null && bound.view.getPdfProvider() != null;
     }
 
     /**

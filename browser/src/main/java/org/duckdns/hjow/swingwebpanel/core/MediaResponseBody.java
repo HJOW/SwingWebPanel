@@ -43,6 +43,16 @@ public final class MediaResponseBody implements ResponseHandler, CancelToken.Hoo
      * @return spool or null to use the normal memory path / 스풀. 메모리 경로를 쓰면 null
      * @throws IOException if the size exceeds the encoded media limit / 인코딩된 미디어 한도를 넘으면 */
     public OutputStream onResponse(ResourceResponse head) throws IOException {
+        return onResponse(head, MediaSpool.MAX_BYTES);
+    }
+
+    /** Applies a format-specific limit while receiving a standalone response. / 독립 응답을 받으면서 형식별 한도를 적용한다.
+     * @param head response headers / 응답 헤더
+     * @param limit maximum decoded file body size / 디코딩한 파일 본문 최대 크기
+     * @return optional response spool / 선택 응답 스풀
+     * @throws IOException if the response is too large / 응답이 너무 클 때
+     */
+    OutputStream onResponse(ResourceResponse head, long limit) throws IOException {
         discard();
         // 재검증 응답 대신 캐시에 저장된 실제 응답을 나중에 받는다.
         if (head.getStatus() == 304) {
@@ -51,13 +61,13 @@ public final class MediaResponseBody implements ResponseHandler, CancelToken.Hoo
         long size = head.getDeclaredLength();
         String encoding = head.getHeader("Content-Encoding");
         boolean uncompressed = encoding == null || encoding.trim().length() == 0 || "identity".equalsIgnoreCase(encoding.trim());
-        if (uncompressed && size > MediaSpool.MAX_BYTES) {
+        if (uncompressed && size > limit) {
             throw new IOException("media body exceeds the encoded file limit");
         }
         if (uncompressed && size >= 0 && size <= MediaSpool.MEMORY_LIMIT) {
             return null;
         }
-        MediaSpool pending = new MediaSpool();
+        MediaSpool pending = new MediaSpool(MediaSpool.MEMORY_LIMIT, limit);
         spool = pending;
         if (streaming != null && !head.isError()) {
             token.throwIfCancelled();
