@@ -33,6 +33,8 @@ final class PdfFont {
     private final PdfType1Program type1;
     /** Embedded TrueType outline program supplied through FontFile2. / FontFile2로 공급한 내장 TrueType 외곽선 프로그램. */
     private final PdfTrueTypeFont trueType;
+    /** Embedded CFF1 outline data supplied through a compact or OpenType FontFile3. / 압축 또는 OpenType FontFile3로 공급한 내장 CFF1 외곽선 자료. */
+    private final PdfCffProgram cff;
     /** Whether the TrueType program's symbolic mapping takes priority. / TrueType 프로그램의 기호 매핑을 우선하는지 여부. */
     private final boolean symbolicTrueType;
     /** Content-stream glyphs for a Type 3 font or null for an outline font. / Type 3 글꼴의 콘텐츠 스트림 글리프, 외곽선 글꼴이면 null. */
@@ -56,6 +58,7 @@ final class PdfFont {
      * @param dingbats whether the special glyph list applies / 특수 글리프 목록을 적용하는지 여부
      * @param type1 embedded Type 1 program when present / 제공한 경우 내장 Type 1 프로그램
      * @param trueType embedded TrueType program when present / 제공한 경우 내장 TrueType 프로그램
+     * @param cff embedded CFF1 program when present / 제공한 경우 내장 CFF1 프로그램
      * @param symbolicTrueType whether to try the built-in symbol mappings first / 내장 기호 매핑을 먼저 시도할지 여부
      * @param type3 content stream font if selected / 콘텐츠 스트림 글꼴을 선택한 경우의 글꼴
      * @param composite Type 0 descendant if selected / Type 0을 선택한 경우의 하위 글꼴
@@ -64,7 +67,7 @@ final class PdfFont {
      */
     private PdfFont(PdfFontEncoding encoding, PdfStandardFonts.Face standard, Font fallback, int first,
             double[] widths, double missingWidth, boolean dingbats, PdfType1Program type1, PdfTrueTypeFont trueType,
-            boolean symbolicTrueType, PdfType3Font type3, PdfCidFont composite, PdfContent content, long offset) {
+            PdfCffProgram cff, boolean symbolicTrueType, PdfType3Font type3, PdfCidFont composite, PdfContent content, long offset) {
         this.encoding = encoding;
         this.standard = standard;
         this.fallback = fallback;
@@ -74,6 +77,7 @@ final class PdfFont {
         this.dingbats = dingbats;
         this.type1 = type1;
         this.trueType = trueType;
+        this.cff = cff;
         this.symbolicTrueType = symbolicTrueType;
         this.type3 = type3;
         this.composite = composite;
@@ -98,11 +102,11 @@ final class PdfFont {
         String subtype = type.name();
         if ("Type3".equals(subtype)) {
             PdfType3Font type3 = new PdfType3Font(file, entries, offset);
-            return new PdfFont(null, null, null, 0, null, Double.NaN, false, null, null, false, type3, null, content, offset);
+            return new PdfFont(null, null, null, 0, null, Double.NaN, false, null, null, null, false, type3, null, content, offset);
         }
         if ("Type0".equals(subtype)) {
             PdfCidFont composite = new PdfCidFont(file, entries, content, offset);
-            return new PdfFont(null, null, null, 0, null, Double.NaN, false, null, null, false, null, composite, content, offset);
+            return new PdfFont(null, null, null, 0, null, Double.NaN, false, null, null, null, false, null, composite, content, offset);
         }
         if (!"Type1".equals(subtype) && !"MMType1".equals(subtype) && !"TrueType".equals(subtype)) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF font subtype /" + subtype);
@@ -118,6 +122,7 @@ final class PdfFont {
         double missingWidth = Double.NaN;
         PdfType1Program type1 = null;
         PdfTrueTypeFont trueType = null;
+        PdfCffProgram cff = null;
         if (!PdfCatalog.missing(descriptor)) {
             Map<String, PdfObject> meta = PdfCatalog.dictionary(descriptor, "font descriptor");
             PdfObject flag = file.resolve(meta.get("Flags"));
@@ -143,6 +148,12 @@ final class PdfFont {
                     type1 = PdfType1Program.read(file, program, content, offset);
                 }
             }
+            PdfObject compact = meta.get("FontFile3");
+            if (type1 == null && trueType == null && !PdfCatalog.missing(compact)) {
+                PdfFontFile3 embedded = new PdfFontFile3(file, compact, subtype, name, content, offset);
+                trueType = embedded.trueType;
+                cff = embedded.cff;
+            }
         }
         PdfObject explicit = file.resolve(entries.get("Widths"));
         double[] widths = null;
@@ -155,7 +166,7 @@ final class PdfFont {
             }
             widths = PdfColorSpace.numbers(file, explicit, "font Widths", last - first + 1, null);
         }
-        String[] inherent = type1 == null ? null : type1.encoding;
+        String[] inherent = type1 != null ? type1.encoding : cff == null ? null : cff.characters.encoding();
         if (inherent == null && standard != null) {
             inherent = standard.encoding();
         }
@@ -167,7 +178,7 @@ final class PdfFont {
         PdfFontEncoding encoding = PdfFontEncoding.read(file, trueType != null && symbolic ? null : encodingEntry, inherent, offset);
         Font fallback = standard == null ? fallback(name, flags) : standard.fallback;
         return new PdfFont(encoding, standard, fallback, first, widths, missingWidth, "ZapfDingbats".equals(name),
-                type1, trueType, symbolic || PdfCatalog.missing(declaredEncoding), null, null, content, offset);
+                type1, trueType, cff, symbolic || PdfCatalog.missing(declaredEncoding), null, null, content, offset);
     }
 
     /** Validates an unsigned simple-font character index. / 부호 없는 단순 글꼴 문자 색인을 검증한다.
@@ -188,7 +199,7 @@ final class PdfFont {
      * @param name PDF font name / PDF 글꼴 이름
      * @return base family name / 기본 계열 이름
      */
-    private static String withoutSubset(String name) {
+    static String withoutSubset(String name) {
         if (name.length() > 7 && name.charAt(6) == '+') {
             // 서브셋 접두어 자리에는 대문자 ASCII 여섯 개만 허용한다.
             for (int i = 0; i < 6; i++) {
@@ -268,6 +279,10 @@ final class PdfFont {
             if (trueType != null) {
                 int id = trueType.glyphId(code, name, symbolicTrueType);
                 embedded = PdfTrueTypeOutline.glyph(trueType, id, content);
+            }
+            if (cff != null) {
+                int id = cff.characters.named(name);
+                embedded = PdfType2Outline.glyph(cff, Math.max(0, id), content);
             }
             boolean logical = embedded == null;
             if (logical) {

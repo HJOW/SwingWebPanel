@@ -19,6 +19,8 @@ final class PdfCidFont {
     private final PdfCidMetrics metrics;
     /** Embedded TrueType descendant when present. / 제공한 경우 내장 TrueType 하위 글꼴. */
     private final PdfTrueTypeFont trueType;
+    /** Embedded CFF1 descendant when present. / 제공한 경우 내장 CFF1 하위 글꼴. */
+    private final PdfCffProgram cff;
     /** Big-endian GID vector, or null for identity mapping. / 빅 엔디언 GID 벡터, 항등 매핑이면 null. */
     private final byte[] map;
     /** Font rendering allowance shared by the page. / 쪽에서 공유하는 글꼴 렌더링 한도. */
@@ -28,7 +30,7 @@ final class PdfCidFont {
     /** Outlines cached by glyph ID in access order. / 글리프 ID별로 접근 순서로 저장한 외곽선. */
     private final Map<Integer, Shape> outlines = new LinkedHashMap<Integer, Shape>(16, .75f, true);
 
-    /** Reads a Type 0 dictionary and its sole Type 2 descendant. / Type 0 사전과 유일한 Type 2 하위 글꼴을 읽는다.
+    /** Reads a Type 0 dictionary and its sole CIDFont descendant. / Type 0 사전과 유일한 CIDFont 하위 글꼴을 읽는다.
      * @param file source document / 원본 문서
      * @param outer Type 0 dictionary / Type 0 사전
      * @param content shared page font budget / 공유 쪽 글꼴 한도
@@ -51,28 +53,37 @@ final class PdfCidFont {
         if (subtype == null || subtype.type != PdfObject.Type.NAME) {
             throw PdfLexer.error("Missing PDF CIDFont subtype", offset);
         }
-        if (!"CIDFontType2".equals(subtype.name())) {
+        boolean type2 = "CIDFontType2".equals(subtype.name());
+        if (!type2 && !"CIDFontType0".equals(subtype.name())) {
             throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF descendant /" + subtype.name());
         }
         PdfCatalog.dictionary(file.resolve(descendant.get("CIDSystemInfo")), "CIDSystemInfo");
         Map<String, PdfObject> descriptor = PdfCatalog.dictionary(file.resolve(descendant.get("FontDescriptor")), "CIDFont descriptor");
         PdfObject program = descriptor.get("FontFile2");
-        if (PdfCatalog.missing(program)) {
-            if (!PdfCatalog.missing(descriptor.get("FontFile3"))) {
-                throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "Unsupported PDF CIDFont OpenType FontFile3");
-            }
+        PdfObject base = file.resolve(descendant.get("BaseFont"));
+        String name = base != null && base.type == PdfObject.Type.NAME ? PdfFont.withoutSubset(base.name()) : Font.SANS_SERIF;
+        PdfObject compact = descriptor.get("FontFile3");
+        // CIDFontType2의 FontFile2를 먼저 해석하고 다른 내장 원본은 FontFile3의 하위 유형으로 고른다.
+        if (type2 && !PdfCatalog.missing(program)) {
+            trueType = PdfTrueTypeFont.read(file, program, content, offset);
+            cff = null;
+        } else if (!PdfCatalog.missing(compact)) {
+            PdfFontFile3 embedded = new PdfFontFile3(file, compact, subtype.name(), name, content, offset);
+            trueType = embedded.trueType;
+            cff = embedded.cff;
+        } else {
             trueType = null;
-            PdfObject base = file.resolve(descendant.get("BaseFont"));
+            cff = null;
+        }
+        if (trueType == null && cff == null) {
             PdfObject flags = file.resolve(descriptor.get("Flags"));
-            String name = base != null && base.type == PdfObject.Type.NAME ? base.name() : Font.SANS_SERIF;
             int style = flags != null && flags.type == PdfObject.Type.INTEGER ? (int) flags.integerValue() : 0;
             substitute = PdfFont.logicalGlyph(PdfFont.fallback(name, style), "\uFFFD").outline;
         } else {
-            trueType = PdfTrueTypeFont.read(file, program, content, offset);
             substitute = null;
         }
         metrics = new PdfCidMetrics(file, descendant, content, offset);
-        map = readMap(file, descendant.get("CIDToGIDMap"), content, offset);
+        map = type2 ? readMap(file, descendant.get("CIDToGIDMap"), content, offset) : null;
     }
 
     /** Reads the optional CID-to-GID mapping, retaining identity as an empty strategy. / 선택 CID→GID 매핑을 읽고 항등 매핑은 별도 자료 없이 보관한다.
@@ -110,7 +121,7 @@ final class PdfCidFont {
      */
     PdfFont.Glyph glyph(PdfCMap.Code code) throws IOException {
         int cid = encoding.cid(code);
-        if (trueType == null) {
+        if (trueType == null && cff == null) {
             return metrics.glyph(substitute, cid < 0 ? encoding.notdef(code) : cid, encoding.vertical);
         }
         int id = glyphId(cid);
@@ -126,7 +137,7 @@ final class PdfCidFont {
         Integer key = Integer.valueOf(id);
         Shape outline = outlines.get(key);
         if (outline == null) {
-            outline = PdfTrueTypeOutline.glyph(trueType, id, content).outline;
+            outline = cff == null ? PdfTrueTypeOutline.glyph(trueType, id, content).outline : PdfType2Outline.glyph(cff, id, content).outline;
             if (outlines.size() == MAX_GLYPHS) {
                 outlines.remove(outlines.keySet().iterator().next());
             }
@@ -142,6 +153,9 @@ final class PdfCidFont {
     private int glyphId(int cid) {
         if (cid < 0) {
             return -1;
+        }
+        if (cff != null) {
+            return cff.characters.cid(cid);
         }
         int position = cid * 2;
         int id = map == null ? cid : position >= map.length ? 0 : (map[position] & 255) << 8 | map[position + 1] & 255;

@@ -78,10 +78,22 @@ public final class PdfCffProgramTest {
      * @throws IOException on fixture construction errors / 시험 자료 구성 오류 시
      */
     static byte[] fixture(boolean cid, boolean ranges, boolean shortSentinel) throws IOException {
+        return fixture(cid, ranges, shortSentinel, new byte[][] { { 14 }, { 14 }, { 14 } });
+    }
+
+    /** Builds a CFF1 fixture with three supplied charstrings. / 공급한 charstring 세 개로 CFF1 시험 자료를 만든다.
+     * @param cid whether to add two CID subfonts / CID 하위 글꼴 두 개 추가 여부
+     * @param ranges whether to use FDSelect format 3 / FDSelect 형식 3 사용 여부
+     * @param shortSentinel whether to deliberately omit the last GID from FDSelect / FDSelect에서 마지막 GID를 의도적으로 제외할지 여부
+     * @param glyphs three complete charstrings / 완전한 charstring 세 개
+     * @return encoded CFF FontSet / 부호화한 CFF FontSet
+     * @throws IOException on fixture construction errors / 시험 자료 구성 오류 시
+     */
+    static byte[] fixture(boolean cid, boolean ranges, boolean shortSentinel, byte[][] glyphs) throws IOException {
         byte[] names = index(PdfPageContentTest.ascii("Fixture"));
         byte[] strings = index();
         byte[] global = index(new byte[] { 11 });
-        byte[] chars = index(new byte[] { 14 }, new byte[] { 14 }, new byte[] { 14 });
+        byte[] chars = index(glyphs);
         byte[] privateDict = privateDict();
         byte[] local = index(new byte[] { 11 });
         byte[] charset = { 0, 1, (byte) 144, 2, 88 };

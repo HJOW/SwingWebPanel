@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-b6 PDF FontFile3 내장 글꼴 표시 (2026-12-13) ===
+현재 작업 번호: P61-06-b6 및 P61-06-b 완료.
+완료한 내용: FontFile3의 Type1C·CIDFontType0C·OpenType을 CFF1 또는 TrueType 외곽선과 연결했다. PDF 인코딩 및 폭과 CID 글꼴 원점을 적용한다.
+변경 파일: PdfFontFile3, PdfFont, PdfCidFont, PdfFontFile3Test, 글꼴 시험 생성기, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 382건 통과, sourcecheck 421개 파일 위반 0건. 내장 Nimbus Roman CFF와 OpenType 및 Source Han Sans KR의 원시 CID CFF에서 432 DPI 참조 대비 글리프별 임계 경계 차이는 최대 1화소였다. JRE 6u45는 같은 CID 윤곽을 원시와 OpenType 래퍼에서 동일하게 그렸다.
+미해결 사항: Source Han Sans KR의 CID OpenType 표본은 Poppler와 PDFium에서 빈 쪽으로 표시됐다. 제품은 규격에 따라 원시 CFF와 동일한 외곽선을 적용한다. CFF2는 명시적으로 거부하며 텍스트 추출·대체·모드는 다음 작업이다.
+다음 작업 번호: P61-06-c1.
+
 === P61-06-b5b PDF Type2 Flex와 글리프 합성 (2026-12-13) ===
 현재 작업 번호: P61-06-b5b 및 P61-06-b5 완료.
 완료한 내용: Type2 산술·조건·스택·임시 데이터, Flex 네 형태와 StandardEncoding 성분을 사용하는 endchar 합성을 실행한다. 합성 성분도 글리프 작업 한도를 공유하며 중첩 합성을 거부한다.
@@ -7347,6 +7355,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-b6
+
+FontFile3의 원시 CFF1과 OpenType CFF1·glyf를 단순·복합 글꼴에 연결했다. PDF 회귀 382건과 실제 글꼴의 432 DPI 참조를 확인했다. 다음은 P61-06-c1 MacExpertEncoding 및 ToUnicode 해석이다.
 
 ### 2026-12-13 P61-06-b5b
 

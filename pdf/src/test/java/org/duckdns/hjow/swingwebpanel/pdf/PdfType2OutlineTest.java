@@ -174,7 +174,7 @@ public final class PdfType2OutlineTest {
      * @param size glyph-space side length / 글리프 공간 변 길이
      * @return encoded square outline / 부호화한 정사각형 외곽선
      */
-    private static byte[] square(int size) {
+    static byte[] square(int size) {
         ByteArrayOutputStream chars = new ByteArrayOutputStream();
         op(chars, 21, 0, 0);
         op(chars, 5, size, 0, 0, size, -size, 0);
@@ -191,6 +191,18 @@ public final class PdfType2OutlineTest {
      * @throws IOException on fixture or parsing errors / 시험 자료 또는 해석 오류 시
      */
     static PdfCffProgram font(byte[][] glyphs, byte[][] global, byte[][] local, byte[] charset) throws IOException {
+        return new PdfCffProgram(PdfSfnt.Table.wrap(fontBytes(glyphs, global, local, charset), 0), null);
+    }
+
+    /** Builds compact Type 2 program bytes for a PDF font stream. / PDF 글꼴 스트림의 압축 Type 2 프로그램 바이트를 만든다.
+     * @param glyphs glyph charstring bytes / 글리프 charstring 바이트
+     * @param global global subroutine bytes / 전역 서브루틴 바이트
+     * @param local local subroutine bytes / 지역 서브루틴 바이트
+     * @param charset optional custom charset / 선택 사용자 charset
+     * @return encoded CFF1 program / 부호화한 CFF1 프로그램
+     * @throws IOException on fixture output errors / 시험 자료 출력 오류 시
+     */
+    static byte[] fontBytes(byte[][] glyphs, byte[][] global, byte[][] local, byte[] charset) throws IOException {
         byte[] names = PdfCffProgramTest.index(PdfPageContentTest.ascii("TypeTwo"));
         byte[] strings = PdfCffProgramTest.index();
         byte[] globals = PdfCffProgramTest.index(global);
@@ -212,7 +224,7 @@ public final class PdfType2OutlineTest {
         if (charset != null) {
             target.write(charset);
         }
-        return new PdfCffProgram(PdfSfnt.Table.wrap(target.toByteArray(), 0), null);
+        return target.toByteArray();
     }
 
     /** Writes a fixed-size Top DICT for the test CFF font. / 시험 CFF 글꼴의 고정 크기 Top DICT를 쓴다.

@@ -122,7 +122,7 @@ public final class PdfTrueTypeFontTest {
      * @return complete sfnt bytes / 완성한 sfnt 바이트
      * @throws IOException on fixture output errors / 시험 자료 출력 오류 시
      */
-    private static byte[] directory(Map<String, byte[]> tables) throws IOException {
+    static byte[] directory(Map<String, byte[]> tables) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         DataOutputStream output = new DataOutputStream(buffer);
         output.writeInt(0x00010000);
@@ -152,7 +152,7 @@ public final class PdfTrueTypeFontTest {
      * @return encoded cmap table / 부호화한 cmap 표
      * @throws IOException on fixture output errors / 시험 자료 출력 오류 시
      */
-    private static byte[] cmap() throws IOException {
+    static byte[] cmap() throws IOException {
         byte[] roman = new byte[262];
         roman[2] = 1;
         roman[3] = 6;

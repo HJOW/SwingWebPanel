@@ -63,6 +63,8 @@ Type2는 명시 폭을 nominalWidthX에 더하고 폭 생략 시 defaultWidthX�
 
 Type2 확장 연산은 산술·조건·스택 회전 및 32칸 글리프 지역 임시 저장을 처리한다. Flex 네 형태는 두 베지어 곡선으로 그리며 장치 배율에 따른 직선 대체는 생략한다. 구형 endchar 합성은 StandardEncoding의 이름으로 바탕과 악센트를 고르고 글리프 공간에서 이동한다. 중첩 합성을 거부하고 바탕·악센트까지 같은 글리프 예산에서 차감한다. Nimbus Roman 및 Source Han Sans KR의 외곽선 25,828개를 재검사했으며 hmtx의 정규 폭과 1E-10 안에서 모두 일치했다. [Adobe Type 2 5177 §4·부록 B·C](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5177.Type2.pdf#page=15)
 
+FontFile3은 Type1C·CIDFontType0C와 OpenType의 CFF1·glyf를 연결한다. 이름 기반 단순 CFF와 CID 키·비 CID 키 복합 CFF 모두 PDF 선언 폭을 우선하고 다른 하위 유형의 스트림이나 CFF2를 명시적으로 거부한다. 432 DPI Nimbus Roman 원시 CFF와 OpenType 표본은 각각 211,968화소 중 211,911화소의 검정 임계 분류가 Poppler 26.11.0과 일치했다. Source Han Sans KR 원시 CFF는 211,807화소가 일치했다. 각 글리프 경계의 차이는 최대 1화소였다. 한국어 CID OpenType 표본에서 제품의 출력은 자체 원시 CFF 표본과 같았으며 Poppler 및 PDFium 참조는 빈 쪽을 냈다. ISO 표 126과 §9.7.4.2는 CID OpenType의 CFF1 키를 원시 CFF와 같은 방식으로 사용하도록 정의한다. [ISO 32000-1 표 126·§9.7.4.2](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=315)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.
