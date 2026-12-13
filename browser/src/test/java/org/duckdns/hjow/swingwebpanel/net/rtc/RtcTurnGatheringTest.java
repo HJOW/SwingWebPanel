@@ -8,6 +8,7 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunServer;
 import org.duckdns.hjow.swingwebpanel.net.rtc.turn.TurnServer;
 import org.duckdns.hjow.swingwebpanel.net.rtc.turn.TurnServerCredentials;
@@ -72,6 +73,77 @@ public final class RtcTurnGatheringTest {
             }
             silent.close();
         }
+    }
+
+    /** Connects through TURN even when a direct peer could be reached. / 직접 접근 가능한 피어에도 TURN을 통해 연결한다.
+     * @throws Exception on a gathering or connection error / 수집 또는 연결 오류 시 */
+    public void testRelayOnlyHidesRelatedAddressAndUsesTurn() throws Exception {
+        requireDtls();
+        TurnTestServer server = new TurnTestServer();
+        InetAddress address = server.address().getAddress();
+        RtcHostTransport left = new RtcHostTransport(address, new SecureRandom(), Collections.<StunServer>emptyList(),
+                Collections.singletonList(configured(server.address(), TurnTestServer.PASSWORD)), true);
+        RtcHostTransport right = new RtcHostTransport(address, new SecureRandom());
+        try {
+            Check.isTrue(left.getSdpWriter().candidates().isEmpty(), "no initial host candidate");
+            awaitCandidates(left);
+            Check.equal(1, left.getSdpWriter().candidates().size(), "one advertised relay");
+            IceCandidate relay = left.getSdpWriter().candidates().get(0);
+            Check.equal("relay", relay.getType(), "the one candidate is the relay");
+            Check.equal(null, relay.getRelatedAddress(), "related host address is not published");
+            Check.equal(-1, relay.getRelatedPort(), "related port is not published");
+            RtcSignalingSession local = offerAnswer(left, right);
+            RtcSignalingSession remote = new RtcSignalingSession(true);
+            remote.setRemote(Type.OFFER, local.getCurrentLocal().getSdp().getText());
+            remote.setLocal(Type.ANSWER, local.getCurrentRemote().getSdp().getText());
+            Check.isTrue(left.connect(local.getCurrentLocal(), local.getCurrentRemote()), "relay side starts checks");
+            Check.isTrue(right.connect(remote.getCurrentLocal(), remote.getCurrentRemote()), "direct peer checks the advertised relay");
+            RtcSelectedDtlsTest.await(left, "connected");
+            RtcSelectedDtlsTest.await(right, "connected");
+            Check.isTrue(left.isUsingRelay(), "the reachable direct path was excluded");
+            Check.equal(server.relayed(), right.getSelectedAddress(), "the peer sees the relay socket");
+        } finally {
+            left.close();
+            right.close();
+            server.close();
+        }
+    }
+
+    /** Fails negotiation when the configured relay denies allocation. / 설정 릴레이가 할당을 거부하면 협상을 실패 처리한다.
+     * @throws Exception on a gathering or socket error / 수집 또는 소켓 오류 시 */
+    public void testRelayOnlyDoesNotFallBackToHost() throws Exception {
+        requireDtls();
+        TurnTestServer server = new TurnTestServer();
+        InetAddress address = server.address().getAddress();
+        RtcHostTransport left = new RtcHostTransport(address, new SecureRandom(), Collections.<StunServer>emptyList(),
+                Collections.singletonList(configured(server.address(), "wrong")), true);
+        RtcHostTransport right = new RtcHostTransport(address, new SecureRandom());
+        try {
+            awaitCandidates(left);
+            Check.isTrue(server.rejectedAuthentication(), "the server denied allocation");
+            Check.isTrue(left.getSdpWriter().candidates().isEmpty(), "failed relay gathering reveals no host");
+            RtcSignalingSession local = offerAnswer(left, right);
+            Check.isTrue(left.connect(local.getCurrentLocal(), local.getCurrentRemote()), "policy failure is recorded on the chosen generation");
+            Check.equal(IceHostConnection.State.FAILED, left.getIceState(), "no host fallback");
+            RtcSelectedDtlsTest.await(left, "failed");
+            assertReleased(left.getLocalAddress());
+        } finally {
+            left.close();
+            right.close();
+            server.close();
+        }
+    }
+
+    /** Applies an offer and answer to the first peer's negotiation. / 첫 피어의 협상에 제안과 응답을 적용한다.
+     * @param left offerer / 제안자
+     * @param right answerer / 응답자
+     * @return finalized local negotiation / 확정한 로컬 협상 */
+    private static RtcSignalingSession offerAnswer(RtcHostTransport left, RtcHostTransport right) {
+        RtcSignalingSession local = new RtcSignalingSession(true);
+        String offer = left.getSdpWriter().createOffer(1);
+        local.setLocal(Type.OFFER, offer);
+        local.setRemote(Type.ANSWER, right.getSdpWriter().createAnswer(1, SdpDescription.parse(offer), false));
+        return local;
     }
 
     /** Opens an IPv4 loopback ICE generation with the provided server order. / 지정한 서버 순서로 IPv4 루프백 ICE 세대를 연다.

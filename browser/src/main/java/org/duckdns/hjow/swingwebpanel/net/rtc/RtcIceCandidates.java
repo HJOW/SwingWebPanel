@@ -80,8 +80,10 @@ final class RtcIceCandidates implements Callable<List<IceCandidate>> {
     public List<IceCandidate> call() {
         InetSocketAddress base = ice.getLocalAddress();
         List<IceCandidate> candidates = new ArrayList<IceCandidate>();
-        candidates.add(ice.getLocalCandidate());
-        gatherMappings(candidates, base);
+        if (!ice.isRelayOnly()) { // 릴레이 전용 설정에서는 직접 후보를 수집하거나 게시하지 않는다.
+            candidates.add(ice.getLocalCandidate());
+            gatherMappings(candidates, base);
+        }
         IceCandidate relay = gatherRelay(base);
         if (relay != null) {
             candidates.add(relay);

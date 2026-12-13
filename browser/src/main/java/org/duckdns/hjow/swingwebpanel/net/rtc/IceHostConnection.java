@@ -69,6 +69,8 @@ public final class IceHostConnection {
     private TurnRoute relay;
     /** Advertised local candidate for the optional relay. / 선택 릴레이가 알리는 로컬 후보. */
     private IceCandidate relayCandidate;
+    /** Whether peer datagrams must use the TURN allocation. / 피어 데이터그램에 TURN 할당을 강제할지 여부. */
+    private final boolean relayOnly;
     /** Consent associated with the nominated pair. / 지명한 후보 쌍의 송신 동의. */
     private volatile IceConsent consent;
     /** ICE role retained from the authenticated nomination for a restart. / 재시작을 위해 인증한 지명에서 보존하는 ICE 역할. */
@@ -83,7 +85,16 @@ public final class IceHostConnection {
      * @param credentials this generation's local credentials / 이 세대의 로컬 인증 정보
      * @throws IOException if the local address cannot be bound / 로컬 주소에 바인딩하지 못했을 때 */
     public IceHostConnection(InetAddress address, IceCredentials credentials) throws IOException {
-        this(address, credentials, DEFAULT_TIMEOUT_MS);
+        this(address, credentials, false);
+    }
+
+    /** Binds the candidate socket with an ICE policy. / ICE 정책을 적용해 후보 소켓을 바인딩한다.
+     * @param address local unicast IP address / 로컬 유니캐스트 IP 주소
+     * @param credentials generation's local credentials / 세대의 로컬 인증 정보
+     * @param relayOnly whether to allow only peer traffic through TURN / TURN을 통하는 피어 트래픽만 허용할지 여부
+     * @throws IOException if the local address cannot be bound / 로컬 주소에 바인딩하지 못할 때 */
+    IceHostConnection(InetAddress address, IceCredentials credentials, boolean relayOnly) throws IOException {
+        this(address, credentials, DEFAULT_TIMEOUT_MS, relayOnly);
     }
 
     /** Binds a testable host candidate that shares the same timeout mechanism. / 같은 타임아웃 메커니즘을 쓰는 시험 가능한 호스트 후보를 바인딩한다.
@@ -92,6 +103,16 @@ public final class IceHostConnection {
      * @param timeoutMs maximum duration of checking / 검사 최대 기간
      * @throws IOException if a socket cannot be bound / 소켓에 바인딩하지 못했을 때 */
     IceHostConnection(InetAddress address, IceCredentials credentials, long timeoutMs) throws IOException {
+        this(address, credentials, timeoutMs, false);
+    }
+
+    /** Binds a candidate socket with an explicit timeout and policy. / 명시한 타임아웃과 정책으로 후보 소켓을 바인딩한다.
+     * @param address local unicast IP address / 로컬 유니캐스트 IP 주소
+     * @param credentials generation's local credentials / 세대의 로컬 인증 정보
+     * @param timeoutMs maximum checking duration / 최대 검사 기간
+     * @param relayOnly whether to allow only relayed peer traffic / 릴레이 피어 트래픽만 허용할지 여부
+     * @throws IOException if a socket cannot be bound / 소켓에 바인딩하지 못할 때 */
+    private IceHostConnection(InetAddress address, IceCredentials credentials, long timeoutMs, boolean relayOnly) throws IOException {
         if (address == null || address.isAnyLocalAddress() || address.isMulticastAddress() || credentials == null || timeoutMs <= 0) {
             throw new IllegalArgumentException("An ICE host candidate needs a local unicast address and credentials");
         }
@@ -100,6 +121,7 @@ public final class IceHostConnection {
         localAddress = new InetSocketAddress(address, socket.getLocalPort());
         local = credentials;
         this.timeoutMs = timeoutMs;
+        this.relayOnly = relayOnly;
     }
 
     /** Returns the bound host candidate, including the selected UDP port. / 배정된 UDP 포트를 포함한 바인딩 호스트 후보를 반환한다.
@@ -112,6 +134,26 @@ public final class IceHostConnection {
      * @return UDP host candidate with the actual bound port / 실제 바인딩 포트를 포함한 UDP 호스트 후보 */
     public IceCandidate getLocalCandidate() {
         return IceCandidate.host(localAddress);
+    }
+
+    /** Reports whether only TURN paths are allowed. / TURN 경로만 허용하는지 확인한다.
+     * @return whether the generation uses relay policy / 세대의 릴레이 전용 정책 여부 */
+    boolean isRelayOnly() {
+        return relayOnly;
+    }
+
+    /** Returns a candidate usable to build the checklist. / 체크리스트에 사용할 수 있는 후보를 반환한다.
+     * @return base or live relay candidate, or null if relaying failed / 기반 또는 활성 릴레이 후보. 릴레이에 실패했으면 null */
+    synchronized IceCandidate getCheckCandidate() {
+        if (!relayOnly) {
+            return getLocalCandidate();
+        }
+        return relay != null && relay.relayed() != null ? relayCandidate : null;
+    }
+
+    /** Reports failure and releases a generation with no usable route. / 사용할 경로가 없는 세대를 실패 처리하고 해제한다. */
+    void fail() {
+        finish(State.FAILED);
     }
 
     /** Reads a STUN mapping for the same socket that will run checks, using a background caller. / 백그라운드 호출자에서 실제 검사를 실행할 같은 소켓의 STUN 매핑을 읽는다.
@@ -156,7 +198,7 @@ public final class IceHostConnection {
                 if (state != State.NEW || relayed == null || mapped == null) {
                     throw new IOException("The local TURN candidate is unavailable");
                 }
-                relayCandidate = IceCandidate.relayed(localAddress, mapped, relayed, server.getAddress());
+                relayCandidate = IceCandidate.relayed(localAddress, relayOnly ? null : mapped, relayed, server.getAddress());
                 relay = route;
                 route = null;
                 return relayCandidate;
@@ -263,6 +305,9 @@ public final class IceHostConnection {
      * @param peer remote numeric host endpoint / 원격 숫자 호스트 끝점
      * @param controlling whether this side performs regular nomination / 이쪽에서 정규 지명을 수행할지 여부 */
     public synchronized void start(IceCredentials remote, InetSocketAddress peer, boolean controlling) {
+        if (relayOnly) {
+            throw new IllegalStateException("Direct checks are disabled by ICE policy");
+        }
         if (!usable(peer)) {
             throw new IllegalArgumentException("An ICE host check needs a usable remote host address");
         }
@@ -287,7 +332,9 @@ public final class IceHostConnection {
         boolean canRelay = relay != null && relay.relayed() != null;
         // 같은 원격 끝점도 로컬 직접·릴레이 후보의 검사를 각각 분리한다.
         for (IceCandidate candidate : checklist.getCandidates()) {
-            pairs.add(new CandidatePair(candidate.getEndpoint(), candidate.getPriority(), priority, false));
+            if (!relayOnly) {
+                pairs.add(new CandidatePair(candidate.getEndpoint(), candidate.getPriority(), priority, false));
+            }
             if (canRelay) {
                 pairs.add(new CandidatePair(candidate.getEndpoint(), candidate.getPriority(), relayCandidate.getPriority(), true));
             }
@@ -391,6 +438,9 @@ public final class IceHostConnection {
     private boolean send(byte[] wire, CandidatePair pair) throws IOException {
         if (pair.relayed) {
             return relay.send(wire, pair.endpoint);
+        }
+        if (relayOnly) {
+            return false;
         }
         socket.send(new DatagramPacket(wire, wire.length, pair.endpoint));
         return true;
@@ -515,6 +565,9 @@ public final class IceHostConnection {
                         continue;
                     }
                     boolean relayed = relay != null && relay.server().equals(datagram.getSocketAddress());
+                    if (relayOnly && !relayed) { // 직접 수신에서 새 피어 주소를 학습하거나 응답하지 않는다.
+                        continue;
+                    }
                     DatagramPacket incoming = relayed ? relay.receive(datagram) : datagram;
                     if (incoming == null) {
                         continue;

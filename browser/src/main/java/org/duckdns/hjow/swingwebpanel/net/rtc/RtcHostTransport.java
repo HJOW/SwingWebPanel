@@ -39,6 +39,8 @@ public final class RtcHostTransport {
     private final List<StunServer> stunServers;
     /** Configured TURN alternatives inherited by every restart. / 재시작마다 이어받는 TURN 대체 서버. */
     private final List<TurnServerCredentials> turnServers;
+    /** Whether to advertise and use only TURN paths. / TURN 경로만 게시하고 사용할지 여부. */
+    private final boolean relayOnly;
     /** Stable DTLS identifier of this generation while SDP candidates change. / SDP 후보가 바뀌는 동안 유지하는 이 세대의 DTLS 식별자. */
     private final String tlsId;
     /** Pending server gathering owned by this generation. / 이 세대가 소유한 대기 서버 수집. */
@@ -75,7 +77,7 @@ public final class RtcHostTransport {
      * @throws IOException if the candidate socket cannot be bound / 후보 소켓에 바인딩할 수 없으면 */
     public RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random) throws IOException {
         this(address, fingerprint, random, null, null, Collections.<StunServer>emptyList(),
-                Collections.<TurnServerCredentials>emptyList());
+                Collections.<TurnServerCredentials>emptyList(), false);
     }
 
     /** Opens a peer transport with a real signing identity from the optional TLS module. / 선택 TLS 모듈의 실제 서명 식별자로 피어 전송을 연다.
@@ -103,7 +105,19 @@ public final class RtcHostTransport {
      * @throws IOException when initialization fails / 초기화에 실패할 때 */
     public RtcHostTransport(InetAddress address, SecureRandom random, List<StunServer> stunServers,
             List<TurnServerCredentials> turnServers) throws IOException {
-        this(address, null, random, new RtcDtlsTransport(), null, stunServers, turnServers);
+        this(address, random, stunServers, turnServers, false);
+    }
+
+    /** Opens a peer with the chosen ICE transport policy. / 선택한 ICE 전송 정책으로 피어를 연다.
+     * @param address numeric local unicast address / 숫자 로컬 유니캐스트 주소
+     * @param random cryptographically secure random source / 암호학적으로 안전한 난수원
+     * @param stunServers configured UDP STUN servers / 설정한 UDP STUN 서버
+     * @param turnServers ordered UDP TURN alternatives / 순서 있는 UDP TURN 대체 서버
+     * @param relayOnly whether to use TURN routes exclusively / TURN 경로만 사용할지 여부
+     * @throws IOException when initialization fails / 초기화에 실패할 때 */
+    public RtcHostTransport(InetAddress address, SecureRandom random, List<StunServer> stunServers,
+            List<TurnServerCredentials> turnServers, boolean relayOnly) throws IOException {
+        this(address, null, random, new RtcDtlsTransport(), null, stunServers, turnServers, relayOnly);
     }
 
     /** Creates the local candidate and its matching local SDP writer. / 로컬 후보와 대응하는 로컬 SDP 작성기를 만든다.
@@ -114,11 +128,14 @@ public final class RtcHostTransport {
      * @param previous prior ICE generation, or null for a new peer / 이전 ICE 세대, 새 피어이면 null
      * @param stunServers configured UDP STUN servers / 설정한 UDP STUN 서버
      * @param turnServers ordered UDP TURN alternatives / 순서가 있는 UDP TURN 대체 서버
+     * @param relayOnly whether to use TURN routes exclusively / TURN 경로만 사용할지 여부
      * @throws IOException for socket or optional module initialization failure / 소켓 또는 선택 모듈 초기화 실패 시 */
     private RtcHostTransport(InetAddress address, byte[] fingerprint, SecureRandom random, RtcDtlsTransport security,
-            RtcHostTransport previous, List<StunServer> stunServers, List<TurnServerCredentials> turnServers) throws IOException {
+            RtcHostTransport previous, List<StunServer> stunServers, List<TurnServerCredentials> turnServers, boolean relayOnly)
+            throws IOException {
         this.security = security;
         this.random = random;
+        this.relayOnly = relayOnly;
         IceHostConnection created = null;
         boolean initialized = false;
         try {
@@ -130,10 +147,10 @@ public final class RtcHostTransport {
             tlsId = IceCredentials.randomText(random, 24);
             videoSource = previous == null ? random.nextInt() & 0xffffffffL : previous.videoSource;
             videoCname = previous == null ? IceCredentials.randomText(random, 24) : previous.videoCname;
-            created = new IceHostConnection(address, credentials);
+            created = new IceHostConnection(address, credentials, relayOnly);
             ice = created;
             localFingerprint = (security == null ? fingerprint : security.fingerprint()).clone();
-            sdp = writer(Collections.singletonList(ice.getLocalCandidate()));
+            sdp = writer(relayOnly ? Collections.<IceCandidate>emptyList() : Collections.singletonList(ice.getLocalCandidate()));
             if (security != null) {
                 ice.attach(security);
             }
@@ -237,7 +254,7 @@ public final class RtcHostTransport {
             throw new IllegalStateException("The ICE generation is closed");
         }
         return new RtcHostTransport(ice.getLocalAddress().getAddress(), localFingerprint, random,
-                security == null ? null : new RtcDtlsTransport(), this, stunServers, turnServers);
+                security == null ? null : new RtcDtlsTransport(), this, stunServers, turnServers, relayOnly);
     }
 
     /** Determines whether the selected remote route's ICE credentials are replaced. / 선택한 원격 경로의 ICE 인증 정보가 교체되는지 판단한다.
@@ -368,7 +385,7 @@ public final class RtcHostTransport {
         if (localData == null || remoteData == null || !begin(localData.transport, remoteData.transport, localOffer, controlling, null)) {
             return false;
         }
-        if (security != null) { // 인증 경로가 있는 데이터 섹션에만 SCTP 연관을 준비한다.
+        if (security != null && ice.getState() != IceHostConnection.State.FAILED) { // 인증 경로가 있는 데이터 섹션에만 SCTP 연관을 준비한다.
             boolean client = usesActiveDtls(localData.transport, remoteData.transport, localOffer);
             data = new RtcDataTransport(this, client, localData.getSctpPort(), remoteData.getSctpPort(),
                     messageLimit(localData.getMaxMessageSize(), RECEIVE_LIMIT), messageLimit(remoteData.getMaxMessageSize(), SEND_LIMIT), random);
@@ -388,7 +405,12 @@ public final class RtcHostTransport {
                 || !credentials.getPassword().equals(local.password) || !local.mid.equals(remote.mid)) {
             throw new IllegalArgumentException("Negotiated SDP does not belong to this ICE transport");
         }
-        IceHostChecklist checklist = new IceHostChecklist(ice.getLocalCandidate(), remote.candidates, controlling);
+        IceCandidate first = ice.getCheckCandidate();
+        if (first == null) { // 릴레이 할당 실패를 확정하고 직접 후보로 바꾸지 않는다.
+            ice.fail();
+            return true;
+        }
+        IceHostChecklist checklist = new IceHostChecklist(first, remote.candidates, controlling);
         List<IceCandidate> candidates = checklist.getCandidates();
         if (candidates.isEmpty() && !checklist.hasPrivateHost()) {
             return false;

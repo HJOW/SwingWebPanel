@@ -137,7 +137,7 @@ public final class IceCandidate {
 
     /** Builds a UDP TURN relay candidate with its server-observed related endpoint. / 서버가 관측한 관련 끝점을 가진 UDP TURN 릴레이 후보를 만든다.
      * @param base bound candidate socket address / 바인딩한 후보 소켓 주소
-     * @param mapped server-observed client endpoint / 서버가 관측한 클라이언트 끝점
+     * @param mapped server-observed client endpoint, or null to omit related address data / 서버가 관측한 클라이언트 끝점. 관련 주소를 감추려면 null
      * @param relayed relay endpoint advertised to the peer / 피어에게 알릴 릴레이 끝점
      * @param server TURN server address / TURN 서버 주소
      * @return relay candidate with its related address / 관련 주소를 포함하는 릴레이 후보 */
@@ -152,7 +152,7 @@ public final class IceCandidate {
      * @param base bound local IP / 바인딩한 로컬 IP
      * @param server discovery server IP / 탐색 서버 IP
      * @param advertised advertised candidate endpoint / 알릴 후보 끝점
-     * @param related related endpoint / 관련 끝점
+     * @param related optional related endpoint / 선택 관련 끝점
      * @return generated candidate / 생성한 후보 */
     private static IceCandidate external(String prefix, String type, int priority, InetAddress base, InetAddress server,
             InetSocketAddress advertised, InetSocketAddress related) {
@@ -162,8 +162,12 @@ public final class IceCandidate {
         System.arraycopy(baseBytes, 0, origin, 0, baseBytes.length);
         System.arraycopy(serverBytes, 0, origin, baseBytes.length, serverBytes.length);
         String foundation = prefix + UUID.nameUUIDFromBytes(origin).toString().replace("-", "").substring(0, 31);
-        return parse(foundation + " 1 udp " + priority + " " + addressText(advertised.getAddress()) + " "
-                + advertised.getPort() + " typ " + type + " raddr " + addressText(related.getAddress()) + " rport " + related.getPort());
+        String candidate = foundation + " 1 udp " + priority + " " + addressText(advertised.getAddress()) + " "
+                + advertised.getPort() + " typ " + type;
+        if (related != null) {
+            candidate += " raddr " + addressText(related.getAddress()) + " rport " + related.getPort();
+        }
+        return parse(candidate);
     }
 
     /** Formats a numeric address for SDP without a local IPv6 scope identifier. / 로컬 IPv6 범위 식별자 없는 숫자 SDP 주소를 만든다.
