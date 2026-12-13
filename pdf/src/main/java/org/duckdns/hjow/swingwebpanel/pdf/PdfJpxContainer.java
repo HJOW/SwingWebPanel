@@ -38,6 +38,8 @@ final class PdfJpxContainer {
     final int height;
     /** The original bit-depth fields including their signedness flags, or null for a raw codestream. / 부호 플래그를 포함한 원래 비트 수 필드 또는 원시 코드스트림이면 null. */
     final int[] componentBits;
+    /** Colour, palette and channel declarations from the active file header. / 적용한 파일 머리부의 색·팔레트·채널 선언. */
+    final PdfJpxMetadata metadata;
     /** Codestream range whose cursor is kept at its start. / 커서를 시작 위치에 둔 코드스트림 구간. */
     private final PdfJpxCursor codestream;
 
@@ -46,12 +48,14 @@ final class PdfJpxContainer {
      * @param width image header width or zero / 이미지 머리부 너비 또는 0
      * @param height image header height or zero / 이미지 머리부 높이 또는 0
      * @param componentBits bit-depth declarations or null / 비트 수 선언 또는 null
+     * @param metadata optional colour and channel declarations / 선택 색 및 채널 선언
      */
-    private PdfJpxContainer(PdfJpxCursor codestream, int width, int height, int[] componentBits) {
+    private PdfJpxContainer(PdfJpxCursor codestream, int width, int height, int[] componentBits, PdfJpxMetadata metadata) {
         this.codestream = codestream;
         this.width = width;
         this.height = height;
         this.componentBits = componentBits;
+        this.metadata = metadata;
     }
 
     /** Extracts the single contiguous codestream offered by the PDF image input. / PDF 이미지 입력이 제공하는 연속 코드스트림 하나를 꺼낸다.
@@ -62,7 +66,7 @@ final class PdfJpxContainer {
     static PdfJpxContainer read(byte[] data) throws IOException {
         PdfJpxCursor input = new PdfJpxCursor(data);
         if (input.peek16() == SOC) {
-            return new PdfJpxContainer(input, 0, 0, null);
+            return new PdfJpxContainer(input, 0, 0, null, new PdfJpxMetadata());
         }
         Box signature = new Box(input);
         if (signature.type != SIGNATURE || signature.data.remaining() != 4 || signature.data.u32() != 0x0D0A870AL) {
@@ -152,6 +156,7 @@ final class PdfJpxContainer {
         int[] depths = new int[count];
         Arrays.fill(depths, uniform);
         boolean foundDepths = false;
+        PdfJpxMetadata metadata = new PdfJpxMetadata();
         // 공통 깊이가 없는 경우에만 각 성분의 원래 부호 있는 필드를 읽는다.
         for (int boxes = 0; header.remaining() != 0; boxes++) {
             PdfInput.checkInterrupted();
@@ -171,6 +176,8 @@ final class PdfJpxContainer {
                     depths[i] = box.data.u8();
                 }
                 foundDepths = true;
+            } else {
+                metadata.read(box.type, box.data);
             }
         }
         if (uniform == 255 && !foundDepths) {
@@ -182,14 +189,15 @@ final class PdfJpxContainer {
                 throw PdfLexer.error("Invalid PDF JPEG 2000 component precision", header.position());
             }
         }
-        return new PdfJpxContainer(stream, (int) width, (int) height, depths);
+        metadata.validate(count);
+        return new PdfJpxContainer(stream, (int) width, (int) height, depths, metadata);
     }
 
     /** Converts a four-character box code to its big-endian integer. / 네 글자 상자 부호를 상위 바이트 우선 정수로 바꾼다.
      * @param name four ASCII characters / ASCII 네 글자
      * @return box code / 상자 부호
      */
-    private static int code(String name) {
+    static int code(String name) {
         return name.charAt(0) << 24 | name.charAt(1) << 16 | name.charAt(2) << 8 | name.charAt(3);
     }
 

@@ -186,3 +186,5 @@ PLT는 타일 부분마다 번호가 매겨진 조각에서 가변 길이 정수
 타일 성분은 LL부터 시작해 새 서브밴드를 절대 좌표의 짝홀 위치에 배치하고 가로·세로 순서로 합성한다. 한 단계의 결과와 다음 단계 버퍼만 유지한다. 원점 (3, 5)과 여러 타일의 OpenJPEG 2.5.4 표본에서 가역 8비트 1,036개, 16비트 323개 샘플이 정확히 일치했다. 비가역 8비트 표본 두 개의 차이는 각각 5개와 4개 샘플에서만 발생했고 최대 1이었다. [ITU-T T.800 §F.3.1–5](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=115)
 
 성분 역변환은 같은 정밀도·샘플 주기의 첫 세 성분에만 적용한다. 이후 부호 없는 샘플의 DC를 되돌리고 정밀도 한계로 자른다. 원래 격자의 별도 평면에 저장해 38비트 정수도 유지한다. OpenJPEG 2.5.4 다중 타일 표본에서 가역 RGB 5,145개와 16비트 회색 323개가 일치했고 비가역 RGB 5,145개 중 차이 1인 샘플은 4개였다. [ITU-T T.800 Annex G](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=136)
+
+JP2 머리부의 색 공간 후보는 부호 있는 우선순위 내림차순과 근사 등급 오름차순으로 보관한다. 팔레트는 열마다 1~38비트와 부호를 해석한다. 성분 매핑과 채널 정의는 팔레트 열 및 채널 색인을 검증한다. OpenJPEG 2.5.4 인코더의 RGBA JP2와 팔레트에서 복원한 RGBA 참조에서 sRGB 및 전체 색에 적용되는 불투명도 선언을 확인했다. [ITU-T T.800 §I.5.3.3–6](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-200208-S%21%21PDF-E&lang=e&type=items#page=152) · [ITU-T T.801 §M.11.7.2](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.801-200208-S%21%21PDF-E&lang=e&type=items#page=197)
