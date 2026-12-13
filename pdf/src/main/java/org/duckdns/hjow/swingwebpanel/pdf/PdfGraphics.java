@@ -498,9 +498,11 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
         PdfObject maskValue = entries.get("Mask");
         PdfObject softMaskValue = entries.get("SMask");
-        PdfObject softMask = file.resolve(softMaskValue);
+        boolean embeddedSoftMask = image.hasEmbeddedSoftMask();
+        // 내장 소프트 마스크가 활성화되면 사전의 두 마스크 모두 우선순위에서 밀린다.
+        PdfObject softMask = embeddedSoftMask ? null : file.resolve(softMaskValue);
         boolean hasSoftMask = !PdfCatalog.missing(softMask) && !(softMask.type == PdfObject.Type.NAME && "None".equals(softMask.name()));
-        PdfObject mask = hasSoftMask ? null : file.resolve(maskValue);
+        PdfObject mask = embeddedSoftMask || hasSoftMask ? null : file.resolve(maskValue);
         if (image.stencil && (!PdfCatalog.missing(mask) || hasSoftMask)) {
             throw PdfLexer.error("PDF stencil cannot have an image mask", offset);
         }
@@ -510,7 +512,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         if (hasSoftMask) {
             drawSoftMask(stream, image, data, softMaskValue, offset);
         } else if (PdfCatalog.missing(mask) || mask.type == PdfObject.Type.ARRAY) {
-            int[] colorKey = PdfCatalog.missing(mask) ? null : image.colorKey(file, mask, offset);
+            long[] colorKey = PdfCatalog.missing(mask) ? null : image.colorKey(file, mask, offset);
             drawRaster(image, data, colorKey, offset);
         } else {
             drawExplicitMask(stream, image, data, maskValue, offset);
@@ -634,7 +636,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @param offset caller source position / 호출자 원본 위치
      * @throws IOException on an invalid source raster or cancellation / 원본 이미지 오류 또는 중단 시
      */
-    private void drawRaster(PdfImage layout, byte[] bytes, int[] colorKey, long offset) throws IOException {
+    private void drawRaster(PdfImage layout, byte[] bytes, long[] colorKey, long offset) throws IOException {
         AffineTransform placement = new AffineTransform(state.transform);
         placement.translate(0, 1);
         placement.scale(1.0 / layout.width, -1.0 / layout.height);

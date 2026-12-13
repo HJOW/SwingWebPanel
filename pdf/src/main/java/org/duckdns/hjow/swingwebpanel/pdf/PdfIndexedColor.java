@@ -89,14 +89,22 @@ final class PdfIndexedColor extends PdfColorSpace {
      * @return independently owned base components / 독립적으로 소유하는 기본 성분
      */
     double[] unpack(double value) {
-        int index = (int) Math.round(PdfFunction.clamp(value, ranges[0], ranges[1]));
         double[] components = new double[base.components];
+        unpack(value, components);
+        return components;
+    }
+
+    /** Expands a palette entry into a reusable base colour buffer. / 팔레트 항목을 재사용하는 기본 색 버퍼에 푼다.
+     * @param value original palette index / 원래 팔레트 색인
+     * @param components caller-owned buffer for base components / 호출자가 보유한 기본 색 성분 버퍼
+     */
+    void unpack(double value, double[] components) {
+        int index = (int) Math.round(PdfFunction.clamp(value, ranges[0], ranges[1]));
         int offset = index * base.components;
         // 한 바이트씩 기본 색 공간의 실제 성분 범위에 대응시킨다.
         for (int i = 0; i < components.length; i++) {
             components[i] = PdfFunction.interpolate(lookup[offset + i] & 255, 0, 255, base.ranges[i * 2], base.ranges[i * 2 + 1]);
         }
-        return components;
     }
 
     /** Rounds and bounds the index, then converts a palette entry on its first use. / 색인을 반올림해 범위를 적용하고 처음 사용할 팔레트 항목을 변환한다.

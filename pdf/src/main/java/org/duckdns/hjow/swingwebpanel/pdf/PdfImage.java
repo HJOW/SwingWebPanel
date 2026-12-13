@@ -96,8 +96,9 @@ final class PdfImage {
         if (opacity && stencil) {
             throw PdfLexer.error("PDF soft-mask image cannot be a stencil", offset);
         }
-        jpx = nativeImage == null ? null
-                : new PdfJpxRaster(PdfJpxImage.decode(nativeImage, width, height, content, offset), nativeImage.metadata);
+        int maskMode = nativeImage == null ? 0 : embeddedMaskMode(file, entries.get("SMaskInData"), stencil || opacity, offset);
+        jpx = nativeImage == null ? null : new PdfJpxRaster(
+                PdfJpxImage.decode(nativeImage, width, height, content, offset), nativeImage.metadata, maskMode, offset);
         if (stencil) {
             if (jpx == null) {
                 PdfObject precision = file.resolve(entries.get("BitsPerComponent"));
@@ -146,6 +147,36 @@ final class PdfImage {
             throw PdfLexer.error("Invalid PDF stencil image Decode", offset);
         }
         interpolate = readFlag(file, entries.get("Interpolate"), "Interpolate", offset);
+    }
+
+    /** Reads the PDF selector for the JPEG 2000 opacity channel. / JPEG 2000 불투명도 채널의 PDF 선택값을 읽는다.
+     * @param file open PDF / 열린 PDF
+     * @param entry unresolved selector / 해석하지 않은 선택값
+     * @param mask whether this image supplies mask samples itself / 이미지 자체가 마스크 샘플을 공급하는지 여부
+     * @param offset PDF operator position / PDF 연산자 위치
+     * @return zero without an embedded soft mask, or its interpretation mode / 내장 소프트 마스크가 없으면 0, 있으면 해석 모드
+     * @throws IOException on malformed or nested masks / 마스크 형식 또는 중첩 오류 시
+     */
+    private static int embeddedMaskMode(PdfFile file, PdfObject entry, boolean mask, long offset) throws IOException {
+        PdfObject value = file.resolve(entry);
+        if (PdfCatalog.missing(value)) {
+            return 0;
+        }
+        if (value.type != PdfObject.Type.INTEGER || value.integerValue() < 0 || value.integerValue() > 2) {
+            throw PdfLexer.error("Invalid PDF JPEG 2000 SMaskInData", offset);
+        }
+        int mode = (int) value.integerValue();
+        if (mode != 0 && mask) {
+            throw PdfLexer.error("PDF image mask cannot have a JPEG 2000 soft mask", offset);
+        }
+        return mode;
+    }
+
+    /** Indicates that the image's own opacity plane overrides PDF dictionary masks. / 이미지 자체 불투명도 평면이 PDF 사전 마스크보다 우선하는지 반환한다.
+     * @return whether the JPEG 2000 soft mask is enabled / JPEG 2000 소프트 마스크 적용 여부
+     */
+    boolean hasEmbeddedSoftMask() {
+        return jpx != null && jpx.alpha != null;
     }
 
     /** Reads packed image samples when needed by the selected image layout. / 선택 이미지 배치에 필요할 때 압축 이미지 샘플을 읽는다.
@@ -221,7 +252,7 @@ final class PdfImage {
      * @return standalone sRGB raster / 독립 sRGB 이미지
      * @throws IOException on truncated rows, invalid colour conversion or cancellation / 행 잘림·색 변환 오류 또는 중단 시
      */
-    BufferedImage raster(byte[] data, Color stencilColor, int[] colorKey, long offset) throws IOException {
+    BufferedImage raster(byte[] data, Color stencilColor, long[] colorKey, long offset) throws IOException {
         return raster(data, stencilColor, colorKey, null, offset);
     }
 
@@ -234,13 +265,13 @@ final class PdfImage {
      * @return standalone sRGB raster / 독립 sRGB 이미지
      * @throws IOException on truncated rows, invalid colours or cancellation / 행 잘림·색 오류 또는 중단 시
      */
-    BufferedImage raster(byte[] data, Color stencilColor, int[] colorKey, Matte matte, long offset) throws IOException {
+    BufferedImage raster(byte[] data, Color stencilColor, long[] colorKey, Matte matte, long offset) throws IOException {
         checkLength(data, offset);
         if (stencil) {
             return stencilRaster(data, stencilColor);
         }
         if (jpx != null) {
-            return jpx.render(colors, matte);
+            return jpx.render(colors, colorKey, matte);
         }
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
@@ -393,22 +424,22 @@ final class PdfImage {
      * @return ordered inclusive ranges for all colour components / 모든 색 성분의 순서대로 된 포함 범위
      * @throws IOException if range entries or their references are invalid / 범위 항목 또는 참조가 잘못되었을 때
      */
-    int[] colorKey(PdfFile file, PdfObject mask, long offset) throws IOException {
-        if (jpx != null) {
-            throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF JPEG 2000 colour key mask");
-        }
+    long[] colorKey(PdfFile file, PdfObject mask, long offset) throws IOException {
         List<PdfObject> values = mask.items();
         if (values.size() != colors.components * 2) {
             throw PdfLexer.error("Incorrect PDF image colour key component count", offset);
         }
-        int[] result = new int[values.size()];
+        long[] result = new long[values.size()];
         // Decode가 적용되기 전 정의역의 정수이고 각 성분의 하한과 상한이 정렬되었는지 확인한다.
         for (int i = 0; i < result.length; i++) {
             PdfObject value = file.resolve(values.get(i));
-            if (value == null || value.type != PdfObject.Type.INTEGER || value.integerValue() < 0 || value.integerValue() > maximum) {
+            PdfJpxChannels.Channel channel = jpx == null ? null : jpx.channels.colors[i / 2];
+            long low = channel == null ? 0 : channel.minimum;
+            long high = channel == null ? maximum : channel.maximum;
+            if (value == null || value.type != PdfObject.Type.INTEGER || value.integerValue() < low || value.integerValue() > high) {
                 throw PdfLexer.error("Invalid PDF image colour key sample", offset);
             }
-            result[i] = (int) value.integerValue();
+            result[i] = value.integerValue();
             if ((i & 1) == 1 && result[i] < result[i - 1]) {
                 throw PdfLexer.error("Reversed PDF image colour key range", offset);
             }
