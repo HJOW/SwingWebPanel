@@ -188,8 +188,8 @@ tools/html5test/run.sh --mode desktop --home build/html5test/home --out build/ht
 
 ## 7. 사용자 결정(2026-12-14)
 
-1. **User-Agent**: User-Agent는 항상 `swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)`로 시작한다(예: `swingwebpanel/0.4 (Windows NT 10.0; Win64; x64)`). 버전과 운영체제 정보는 실행 환경에서 구한다. `setUserAgent`로 지정한 값은 앞부분 뒤에 공백 하나를 두고 붙으며 지정 값의 기본값은 빈 문자열이다(P63-13-a). JRE 6u45와 7u80은 이 PC(Windows 11)에서 각각 `Windows 8`·`6.2`, `Windows 8.1`·`6.3`을 보고하고 JRE 8u202 이상은 `Windows 10`·`10.0`을 보고했다. 따라서 Java 6·7에서는 실제 Windows 버전을 따로 구해야 한다.
-2. **URL 스킴**: `data:`와 `javascript:`를 지원 스킴에 추가한다(P63-13-b·c). 상단 요구사항의 지원 스킴 목록은 수정하지 않는 단락이므로 변경을 계획·계약·기능 표에 기록한다.
+1. **User-Agent**: User-Agent는 항상 `swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)`로 시작한다(예: `swingwebpanel/0.4 (Windows NT 10.0; Win64; x64)`). 버전과 운영체제 정보는 실행 환경에서 구한다. `setUserAgent`로 지정한 값은 앞부분 뒤에 공백 하나를 두고 붙는 `<추가사항>`이며 기본값은 빈 문자열이다. 앞부분은 바꿀 수 없고 `getUserAgent()`는 `<추가사항>`만 반환한다. 사용자가 상단 "목표 - 지원 기능"의 두 메서드 설명을 이 정책으로 고쳤다(P63-13-a). JRE 6u45와 7u80은 이 PC(Windows 11)에서 각각 `Windows 8`·`6.2`, `Windows 8.1`·`6.3`을 보고하고 JRE 8u202 이상은 `Windows 10`·`10.0`을 보고했다. 따라서 Java 6·7에서는 실제 Windows 버전을 따로 구해야 한다.
+2. **URL 스킴**: `data:`와 `javascript:`를 지원 스킴에 추가한다(P63-13-b·c). 사용자가 상단 "목표 - 지원 기능"의 지원 스킴 목록에 두 스킴을 직접 추가했다.
 3. **장치·외부 서비스 API**: Java 한계로 제외한다(기능 표 EXC-17).
 4. **기존 예외와 폐기·비규격 감지 항목**: Java 한계가 아닌 것은 작업 대상으로 한다. 음성 합성·인식, `Intl`, 캔버스 히트 영역, OffscreenCanvas 2D의 `instanceof` 호환, Web SQL, FileSystem API를 P63-13-e~k로 추가했다.
 5. **이미지 형식**: JPEG XL, HEIC, JPEG XR을 구현 대상에 넣는다(P63-05).

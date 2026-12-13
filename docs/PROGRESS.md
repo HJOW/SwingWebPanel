@@ -13,10 +13,10 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ```text
 === P63-04 사용자 결정 반영 (2026-12-14) ===
 현재 작업 번호: P63-04와 P63-13-d 완료. P63-02, P63-03, P63-05~P63-14(P63-13-d 제외) 미완료.
-완료한 내용: 사용자 결정을 계획과 기능 표에 기록했다. User-Agent는 항상 swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)로 시작하고 setUserAgent 값은 그 뒤에 공백 하나를 두고 붙는다(기본 빈 문자열, P63-13-a). data:·javascript: 스킴을 지원 대상에 추가했다(P63-13-b·c). 장치·외부 서비스 API는 Java 한계로 제외했다(EXC-17). 음성 합성·인식, Intl, 캔버스 히트 영역, OffscreenCanvas 2D instanceof 호환, Web SQL, FileSystem API를 작업으로 추가했다(P63-13-e~k).
+완료한 내용: 사용자 결정을 계획과 기능 표에 기록했다. User-Agent는 항상 swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)로 시작하고 setUserAgent 값은 그 뒤에 공백 하나를 두고 붙는 <추가사항>이다(기본 빈 문자열, getUserAgent는 <추가사항>만 반환, P63-13-a). data:·javascript: 스킴을 지원 대상에 추가했다(P63-13-b·c). 장치·외부 서비스 API는 Java 한계로 제외했다(EXC-17). 음성 합성·인식, Intl, 캔버스 히트 영역, OffscreenCanvas 2D instanceof 호환, Web SQL, FileSystem API를 작업으로 추가했다(P63-13-e~k).
 변경 파일: AGENTS.md, docs/FEATURE_MATRIX.md, docs/progress/html5test.md, docs/PROGRESS.md.
 검증 결과: 문서 작업이며 제품 코드는 변경하지 않았다. JRE 6u45와 7u80은 이 PC(Windows 11)에서 os.name·os.version을 Windows 8·6.2, Windows 8.1·6.3으로 보고했고 JRE 8u202 이상은 Windows 10·10.0으로 보고했다(P63-13-a 설계 근거).
-미해결 사항: 상단 "목표 - 지원 기능"의 User-Agent 기본값과 지원 스킴 문구는 수정하지 않는 단락이므로 변경된 정책은 계획·계약·기능 표의 기록이 우선한다. 계약(API_CONTRACT 5.1, P01-12)은 P63-13-a·b·c 구현 때 갱신한다.
+미해결 사항: 사용자가 상단 "목표 - 지원 기능"의 지원 스킴 목록(20261214-002 커밋에 함께 포함)과 setUserAgent·getUserAgent 설명을 새 정책으로 고쳤다. getUserAgent()는 <추가사항>만 반환한다. 계약(API_CONTRACT 5.1, P01-12)은 P63-13-a·b·c 구현 때 갱신한다.
 다음 작업 번호: P63-02.
 
 === P63-01 HTML5test 대조와 후속 작업 등록 (2026-12-14) ===

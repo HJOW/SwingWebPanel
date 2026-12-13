@@ -14,9 +14,12 @@ java Swing 에서 사용할 수 있는 웹브라우저 컴포넌트 개발.
 * 이미지, 오디오 URL 접근 실패 시 해당 위치에 미지원 URL 표시 및 alt 태그 존재 시 alt 내용 출력
 * 메소드 지원
 - setUserAgent(String agent)
-  User-Agent 값 지정 (이 메소드를 호출하지 않은 경우 "swingwebpanel/1.0" 와 같은 형식 사용. pom.xml 의 version 태그값을 읽어 swingwebpanel/ 뒤에 들어갈 버전 값에 적용하되, 메이저와 마이너 버전만 사용)
+  User-Agent 값 지정
+  User-Agent 값은 기본적으로 `swingwebpanel/<메이저>.<마이너> (<OS 정보>) <추가사항>` 을 사용하며, "<추가사항>" 자리에 들어갈 값을 변경하는 데 사용.
+  앞의 내용은 변경할 수 없음.
 - getUserAgent()
   User-Agent 값 반환
+  User-Agent 값은 기본적으로 `swingwebpanel/<메이저>.<마이너> (<OS 정보>) <추가사항>` 을 사용하며, "<추가사항>" 자리에 들어가는 값만 반환.
 - setPage(String url)
   해당 URL 페이지 호출, URL스키마 "classpath://" 사용 시 클래스패스 경로 내 html 파일 호출
   "about:blank" 입력 시 빈 페이지 호출
@@ -2725,7 +2728,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 
 ### P63. HTML5test 미지원 항목 해소
 
-선행 작업: P22, P34, P54, P56~P62. 2026-12-14 사용자 요구: 브라우저 컴포넌트와 데스크톱 앱으로 [HTML5test](https://html5test.co/)에 접속했을 때, 사용자가 명시적으로 지원하지 않는다고 적은 기능과 Java의 한계로 구현할 수 없는 기능을 제외한 모든 항목이 지원으로 표시되어야 한다. 같은 날 사용자 결정: JPEG XL, HEIC, JPEG XR을 구현 대상에 넣는다(P00-07의 판정 대상 원칙 변경). 데스크톱 앱은 비디오 모듈을 사용할 수 있으면 비디오 재생 설정을 기본으로 켠다. 사이트가 지원하지 않는다고 표시한 행의 진위와 판정 근거는 [P63 기록](docs/progress/html5test.md)에 있다. 같은 날 사용자가 P63-04에서 User-Agent 정책과 URL 스킴 정책을 바꾸었다. 상단 "목표 - 지원 기능"의 User-Agent 기본값 문구와 지원 스킴 목록은 수정하지 않는 단락이므로, 변경된 정책은 이 계획, `docs/API_CONTRACT.md`, `docs/FEATURE_MATRIX.md`에 기록하고 이 기록을 우선한다.
+선행 작업: P22, P34, P54, P56~P62. 2026-12-14 사용자 요구: 브라우저 컴포넌트와 데스크톱 앱으로 [HTML5test](https://html5test.co/)에 접속했을 때, 사용자가 명시적으로 지원하지 않는다고 적은 기능과 Java의 한계로 구현할 수 없는 기능을 제외한 모든 항목이 지원으로 표시되어야 한다. 같은 날 사용자 결정: JPEG XL, HEIC, JPEG XR을 구현 대상에 넣는다(P00-07의 판정 대상 원칙 변경). 데스크톱 앱은 비디오 모듈을 사용할 수 있으면 비디오 재생 설정을 기본으로 켠다. 사이트가 지원하지 않는다고 표시한 행의 진위와 판정 근거는 [P63 기록](docs/progress/html5test.md)에 있다. 같은 날 사용자가 P63-04에서 User-Agent 정책과 URL 스킴 정책을 바꾸었다. 사용자가 상단 "목표 - 지원 기능"의 지원 스킴 목록에 `data:`, `javascript:`를 추가하고 `setUserAgent`·`getUserAgent` 설명을 새 정책으로 고쳤다. 이 계획과 `docs/API_CONTRACT.md`, `docs/FEATURE_MATRIX.md`는 상단의 새 문구를 따른다.
 
 사이트는 대부분 API의 존재만으로 감지한다. 각 작업은 해당 규격의 동작을 시험으로 검증해야 하며, 호출해도 아무 일도 하지 않는 객체를 노출해 사이트만 통과시키지 않는다. 사용자 명시 미지원 항목(3D 가속·WebGL·WebGPU, AV1·VP9·VP8 외 비디오 코덱, 허용 목록 밖 URL 스킴)과 Java 한계로 제외한 장치·외부 서비스 API(EXC-17)는 계속 No로 남는다.
 
@@ -2736,7 +2739,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-03-b. FLAC의 `canPlayType`과 MP4 안의 FLAC. 입력: `audio/flac`, `audio/x-flac`, `audio/mp4; codecs="flac"`, `fLaC` 표본 항목과 `dfLa` 상자를 가진 MP4. 기대: FLAC 형식은 `"probably"`, MP4 FLAC 재생과 탐색. 구현: 미디어 형식 판정, `media.audio.mp4`, `media.audio.flac`. 완료 조건: 독립 인코더가 만든 MP4 FLAC의 PCM 비교와 `canPlayType` 시험.
   - [ ] P63-03-c. 비디오 모듈 활성 시 `video/webm; codecs="vp9"`이 `"maybe"`다. VP Codec ISO Media File Format Binding과 Chromium의 짧은 코덱 문자열 처리를 확인하고, 지원하지 않는 Profile 1·3(4:4:4, 4:2:2, 4:4:0)을 구현할지 짧은 문자열을 Profile 0으로 해석할지 정한다. 구현: `video` 모듈의 형식 판정과 필요 시 VP9 디코더. 완료 조건: 정한 판정의 시험과 html5test `video.codecs.webm.vp9` 통과.
 - [x] P63-04. 사용자 결정이 필요한 항목을 확인한다. 완료(2026-12-14): 결정은 아래 하위 항목에 기록하고 구현할 작업을 P63-13에 추가했다.
-  - [x] P63-04-a. User-Agent 정책(사용자 결정 2026-12-14). 기본 UA `swingwebpanel/0.4`에는 운영체제 정보가 없어 사이트의 WhichBrowser가 데스크톱으로 판정하지 못하고, 구현된 드래그 앤 드롭·편집 25행(12점)을 UNCONFIRMED로 처리했다. 결정: User-Agent는 항상 `swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)`로 시작한다(예: `swingwebpanel/0.4 (Windows NT 10.0; Win64; x64)`, 버전과 운영체제 정보는 실행 환경에서 구함). `setUserAgent`로 지정한 값은 이 앞부분 뒤에 공백 하나를 두고 붙으며, 지정 값의 기본값은 빈 문자열이다. 구현은 P63-13-a.
+  - [x] P63-04-a. User-Agent 정책(사용자 결정 2026-12-14). 기본 UA `swingwebpanel/0.4`에는 운영체제 정보가 없어 사이트의 WhichBrowser가 데스크톱으로 판정하지 못하고, 구현된 드래그 앤 드롭·편집 25행(12점)을 UNCONFIRMED로 처리했다. 결정: User-Agent는 항상 `swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)`로 시작한다(예: `swingwebpanel/0.4 (Windows NT 10.0; Win64; x64)`, 버전과 운영체제 정보는 실행 환경에서 구함). `setUserAgent`로 지정한 값은 이 앞부분 뒤에 공백 하나를 두고 붙는 `<추가사항>`이며 기본값은 빈 문자열이다. 앞부분은 바꿀 수 없고 `getUserAgent()`는 `<추가사항>`만 반환한다(상단 "목표 - 지원 기능"의 사용자 수정 문구). 구현은 P63-13-a.
   - [x] P63-04-b. URL 스킴 정책(사용자 결정 2026-12-14). 사이트는 `svg.image`, `canvas.webpLoad`·`avif`·`jxl`·`heic`를 `data:` URL로 감지한다. 결정: URL 지원 정책을 바꿔 `data:`와 `javascript:`를 지원 스킴에 추가한다. 구현은 P63-13-b·c.
   - [x] P63-04-c. 장치·외부 서비스 API(사용자 결정 2026-12-14: 제외). Geolocation, DeviceOrientation·DeviceMotion, Generic Sensor, Gamepad, Web Bluetooth·USB·NFC, WebAuthn 인증 장치, Payment Request, Push는 Java 한계로 제외하고 기능 표 EXC-17에 기록했다.
   - [x] P63-04-d. 기존 예외의 재판정(사용자 결정 2026-12-14: Java 한계가 아닌 것은 작업 대상). 음성 합성·인식(EXC-09)과 국제화 API `Intl`(EXC-16)은 순수 Java로 구현할 수 있으므로 P63-13-e·f·g로 추가했다.
@@ -2778,7 +2781,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - 메모: Push API는 EXC-17로 제외했고, FileSystem API와 Web SQL은 P63-13-j·k에서 다룬다.
 - [ ] P63-12. WebAssembly. 순수 Java 해석기(WebAssembly 2.0 core)와 JS API(`compile`, `instantiate`, `Module`, `Instance`, `Memory`, `Table`, `Global`, 스트리밍)를 엔진 경계 규칙에 맞춰 구현한다. 완료 조건: 공식 시험 자료(`tools/`로 내려받고 판본 기록)와 실제 페이지 시험.
 - [ ] P63-13. P63-04 결정에 따른 구현. 각 하위 항목은 규격의 조회 판본, `docs/API_CONTRACT.md`와 기능 표의 갱신, JRE 6 시험을 갖춘다.
-  - [ ] P63-13-a. User-Agent 정책 변경. 입력: 기본 상태, `setUserAgent("Foo/1.0")`, 빈 문자열과 공백, `null`, CR·LF, 32·64비트 JVM, Windows·Linux·macOS의 `os.name`·`os.version`·`os.arch`, Java 6·7·8 이상. 기대: User-Agent 헤더, `getUserAgent()`, `navigator.userAgent`·`appVersion`·`platform`, Worker와 팝업이 모두 `swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)`로 시작하고 지정 값이 있으면 공백 하나 뒤에 붙는다. `getUserAgent()`는 실제로 보내는 전체 값을 반환하고 `setUserAgent`의 인수는 덧붙일 값이다. 빈 문자열과 공백만 있는 값은 앞부분만 쓰게 하고 `null`·CR·LF는 거부한다. 운영체제 정보는 Chromium 형식(`Windows NT 10.0; Win64; x64`, `X11; Linux x86_64`, `Macintosh; Intel Mac OS X 10_15_7` 등)으로 만든다. JRE 6·7은 Windows 10·11에서 각각 `Windows 8`·`6.2`, `Windows 8.1`·`6.3`을 보고하므로(2026-12-14 이 PC에서 확인), 네이티브 코드와 외부 프로그램 없이 실제 버전을 구하는 방법(예: 시스템 DLL의 버전 자원을 순수 Java로 읽음)을 정한다. 구현: `SwingWebPanel`, `core.BrowserSession`, 요청 계층, `js.host` 탐색기 객체, 데스크톱 앱 설정의 User-Agent 항목(추가 값으로 의미 변경). 완료 조건: 계약 5.1절 갱신, 단위·실제 HTTP 시험, `tools/html5test`에서 드래그 앤 드롭·편집 행 통과.
+  - [ ] P63-13-a. User-Agent 정책 변경. 입력: 기본 상태, `setUserAgent("Foo/1.0")`, 빈 문자열과 공백, `null`, CR·LF, 32·64비트 JVM, Windows·Linux·macOS의 `os.name`·`os.version`·`os.arch`, Java 6·7·8 이상. 기대: User-Agent 헤더, `navigator.userAgent`·`appVersion`·`platform`, Worker와 팝업이 모두 `swingwebpanel/<메이저>.<마이너> (<운영체제 정보>) <추가사항>` 형식을 쓴다. 버전은 기존과 같이 `pom.xml` 버전의 메이저·마이너다. `setUserAgent`의 인수는 `<추가사항>` 자리의 값이며 앞부분은 바꿀 수 없다. `getUserAgent()`는 `<추가사항>`만 반환하고 기본값은 빈 문자열이다. `<추가사항>`이 비어 있으면 앞부분만 보내고 뒤에 공백을 붙이지 않는다. 인수의 앞뒤 공백은 제거하고 `null`·CR·LF는 거부한다. 폐기 뒤 조회와 `clean()` 뒤 유지 규칙은 기존 계약을 따른다. 운영체제 정보는 Chromium 형식(`Windows NT 10.0; Win64; x64`, `X11; Linux x86_64`, `Macintosh; Intel Mac OS X 10_15_7` 등)으로 만든다. JRE 6·7은 Windows 10·11에서 각각 `Windows 8`·`6.2`, `Windows 8.1`·`6.3`을 보고하므로(2026-12-14 이 PC에서 확인), 네이티브 코드와 외부 프로그램 없이 실제 버전을 구하는 방법(예: 시스템 DLL의 버전 자원을 순수 Java로 읽음)을 정한다. 구현: `SwingWebPanel`, `core.BrowserSession`, 요청 계층, `js.host` 탐색기 객체, 데스크톱 앱 설정의 User-Agent 항목(추가 값으로 의미 변경). 완료 조건: 계약 5.1절 갱신, 단위·실제 HTTP 시험, `tools/html5test`에서 드래그 앤 드롭·편집 행 통과.
   - [ ] P63-13-b. `data:` 스킴 지원. 기준: RFC 2397과 WHATWG Fetch의 `data:` URL 처리기, HTML의 탐색 규칙. 입력: base64·퍼센트 인코딩, MIME·charset 매개변수, 잘못된 형식, 큰 URL, 이미지·CSS·스크립트·글꼴·미디어·Fetch·XHR·Worker 하위 리소스, iframe, 페이지가 시작한 최상위 탐색, 호스트의 `setPage`, CSP의 `data:` 소스. 기대: 하위 리소스와 iframe 문서(불투명 오리진)를 지원한다. 페이지가 시작한 최상위 `data:` 탐색의 허용 여부는 현행 브라우저의 보안 동작을 조사해 계약에 정한다. 구현: `net.SchemePolicy`, `ResourceFetcher`, 탐색과 다운로드 계층, EXC-05 갱신. 완료 조건: 실제 페이지 시험과 `tools/html5test`의 `svg.image`·`canvas.webpLoad`·`canvas.avif` 통과(앞의 것은 P63-03-a 필요).
   - [ ] P63-13-c. `javascript:` 스킴 지원. 기준: HTML의 "javascript: URL로 탐색" 알고리즘과 CSP의 인라인 검사. 입력: 링크 클릭, `location.href` 대입, iframe `src`, 폼 `action`, `window.open`, 호스트 `setPage`, 결과가 문자열·비문자열·예외인 식, 다른 오리진 대상, JavaScript 비활성과 P36 실행 정책, `script-src`의 `'unsafe-inline'` 유무. 기대: 같은 오리진 대상 문서의 realm에서 실행하고 문자열 결과는 새 HTML 문서로 대체하며 이력 규칙을 따른다. 정책이 막으면 실행하지 않는다. 호스트 `setPage`의 의미(현재 문서에서 실행 또는 거부)는 계약에 정한다. 구현: `net.SchemePolicy`, 탐색 계층, `js.host.PageScripts`. 완료 조건: 실제 페이지 시험과 기능 표·계약 갱신.
   - [x] P63-13-d. 장치·외부 서비스 API 제외를 기능 표 EXC-17에 기록했다(2026-12-14). HTML5test의 `location.*`, `sensors.*`, `hardware.*`, `input.getGamepads`, `payments.payments`, `offline.pushMessages`는 No로 남는다.
