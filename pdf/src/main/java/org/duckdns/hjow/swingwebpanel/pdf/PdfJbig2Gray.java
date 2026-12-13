@@ -28,7 +28,7 @@ final class PdfJbig2Gray {
             throw PdfLexer.limit("PDF JBIG2 gray levels exceed the grid byte limit", offset);
         }
         int depth = Integer.SIZE - Integer.numberOfLeadingZeros(count - 1);
-        work.reserve(area * (1L + 2L * depth), offset);
+        work.reserve((area + height) * (1L + 2L * depth), offset);
         int[] levels = new int[(int) area];
         // 사전에 패턴이 하나이면 비트 평면이 없고 모든 색인은 0이다.
         if (depth == 0 && input.remaining() == 0) {

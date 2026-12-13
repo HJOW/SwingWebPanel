@@ -10,6 +10,14 @@ import org.duckdns.hjow.swingwebpanel.pdf.PdfJbig2Segment.Cursor;
 final class PdfJbig2 {
     /** Out-of-band result distinct from all Huffman and arithmetic integer values. / 모든 허프만·산술 정수값과 구별되는 OOB 결과. */
     static final long OOB = Long.MIN_VALUE;
+    /** Pattern dictionary segment used by a halftone. / 하프톤이 사용하는 패턴 사전 세그먼트. */
+    private static final int PATTERN_DICTIONARY = 16;
+    /** Intermediate halftone retained for a refinement. / 개선에 쓰도록 보관하는 중간 하프톤. */
+    private static final int INTERMEDIATE_HALFTONE = 20;
+    /** Immediate halftone segment. / 즉시 하프톤 세그먼트. */
+    private static final int IMMEDIATE_HALFTONE = 22;
+    /** Immediate lossless halftone segment. / 즉시 무손실 하프톤 세그먼트. */
+    private static final int LOSSLESS_HALFTONE = 23;
     /** Intermediate generic bitmap consumed through a refinement reference. / 개선 참조로 소비되는 중간 일반 비트맵. */
     private static final int INTERMEDIATE_GENERIC = 36;
     /** Lossless immediate generic bitmap combined with the page. / 쪽과 합성되는 무손실 즉시 일반 비트맵. */
@@ -26,6 +34,8 @@ final class PdfJbig2 {
     private final int height;
     /** Bitmap accumulations that remain inputs to later refinement segments. / 이후 개선 세그먼트의 입력으로 남은 비트맵. */
     private final Map<PdfJbig2Segment, Auxiliary> auxiliary = new HashMap<PdfJbig2Segment, Auxiliary>();
+    /** Shared patterns keyed by the dictionary segments that define them. / 패턴을 정의하는 사전 세그먼트를 키로 사용하는 공유 패턴. */
+    private final Map<PdfJbig2Segment, PdfJbig2Patterns> patterns = new HashMap<PdfJbig2Segment, PdfJbig2Patterns>();
     /** Shared sample budget for decoding the embedded image. / 내장 이미지 디코딩에 공유하는 샘플 작업량. */
     private final PdfJbig2Work work = new PdfJbig2Work();
     /** Current page created from its page information segment. / 쪽 정보 세그먼트에서 만든 현재 쪽. */
@@ -70,6 +80,16 @@ final class PdfJbig2 {
                 break;
             case PdfJbig2Segment.END_STRIPE:
                 page.endStripe(input);
+                break;
+            case PATTERN_DICTIONARY:
+                patterns.put(segment, PdfJbig2Patterns.read(input, work));
+                break;
+            case INTERMEDIATE_HALFTONE:
+            case IMMEDIATE_HALFTONE:
+            case LOSSLESS_HALFTONE:
+                Region halftone = new Region(input);
+                PdfJbig2Patterns dictionary = patterns.get(segment.references[0]);
+                output(segment, halftone, PdfJbig2Halftone.read(input, halftone, dictionary, work), false);
                 break;
             case INTERMEDIATE_GENERIC:
             case PdfJbig2Segment.IMMEDIATE_GENERIC:

@@ -12,7 +12,7 @@ public final class PdfJbig2PatternTest {
     /** Arithmetic dictionary of Annex H segment 12. / 부속서 H 세그먼트 12의 산술 사전. */
     static final String ARITHMETIC = "0604040000000f90716b6d99a7aa497df2e5481fdc68bc6e40bbffac";
     /** Black-is-one samples read at the centers of Figure H.7's 64-by-4 cells. / 그림 H.7의 64×4 셀 중심에서 읽은 검정 1 샘플. */
-    private static final String FIGURE = "000002222666efff026666eeeeefffff000266667fffffff000000044466667f";
+    static final String FIGURE = "000002222666efff026666eeeeefffff000266667fffffff000000044466667f";
 
     /** Creates the dictionary test cases. / 패턴 사전 시험 사례를 만든다. */
     public PdfJbig2PatternTest() {
