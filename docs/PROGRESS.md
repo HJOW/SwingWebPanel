@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-06-a1 PDF 표준 글꼴 폭과 인코딩 (2026-12-13) ===
+현재 작업 번호: P61-06-a1 완료.
+완료한 내용: 표준 14 AFM의 이름·폭·내장 부호를 읽고 Java 논리 대체 글꼴을 지정한다. Standard, WinAnsi, MacRoman, PDFDoc, 간접 Differences와 AGL 이름을 구현했다. AFM 원본과 동봉 안내·AGL 고지를 JAR 자원에 넣었다.
+변경 파일: PdfStandardFonts, PdfFontEncoding, PdfGlyphNames, PdfFontEncodingTest, pdf/src/main/resources의 AFM·AGL 자원, .gitattributes, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 342건 통과, sourcecheck 218개 파일 위반 0건. 표준 14개의 폭과 기호 부호, 인코딩 경계, 차이 배열, BMP·보충 영역·Zapf 이름을 확인했다.
+미해결 사항: 텍스트 연산과 렌더링 진입점에 새 글꼴 자료를 연결해야 한다. MacExpertEncoding은 아직 미지원이다.
+다음 작업 번호: P61-06-a2.
+
 === P61-05-f5b PDF 투명도 통합 및 콘텐츠 렌더링 검증 (2026-12-13) ===
 현재 작업 번호: P61-05-f5b, P61-05-f5, P61-05-f 및 P61-05 완료.
 완료한 내용: Flate 벡터·타일·이미지와 ASCIIHex 이미지 마스크를 Luminosity 마스크 및 외부 Multiply가 있는 고립 폼에서 대조했다. 기록상 하위 항목이 모두 구현·검증된 P61-05-b도 함께 완료 표시했다.
@@ -7235,6 +7243,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-06-a1
+
+표준 14 AFM과 AGL의 원본 자료·고지가 포함된 PDF JAR에서 폭과 네 가지 인코딩, Differences 및 이름 규칙을 검증했다. JRE 6u45 PDF 회귀 342건을 통과했다. 다음은 P61-06-a2 PDF 텍스트 표시 연산이다.
 
 ### 2026-12-13 P61-05-f5b
 

@@ -35,6 +35,8 @@ DCT는 브라우저의 Java 6 ImageIO JPEG 샘플 추출 경로를 기반으로 
 | [Adobe Glyph List](https://github.com/adobe-type-tools/agl-aglfn/blob/master/glyphlist.txt) | `glyphlist.txt` 2002-09-20 판, 78,060바이트. SHA-256 `A3B2F61CED9F3644CC0D4ECDE5C59DF34CA286C689D9484A43A710A81C466789`. | BSD 3-Clause 저작권·조건·면책을 소스와 바이너리 배포에 포함한다. [라이선스](https://github.com/adobe-type-tools/agl-aglfn/blob/master/LICENSE.md) |
 | [Adobe CMap Resources](https://github.com/adobe-type-tools/cmap-resources) | Git 트리 `f5cf3bca7fdfeaceb77aa82847e974f2306c20b4`. 조회한 Adobe-CNS1-7·GB1-6·Japan1-7·Korea1-2의 CMap 디렉터리는 167개, 6,069,793바이트. [판본 표](https://github.com/adobe-type-tools/cmap-resources/blob/master/VERSIONS.txt) | 사전 정의 CMap에 필요한 파일을 사용하고 각 파일의 ResourceVersion 및 출처를 기록한다. BSD 3-Clause 고지를 소스와 JAR 배포에 포함한다. [라이선스](https://github.com/adobe-type-tools/cmap-resources/blob/master/LICENSE.md) |
 
+P61-06-a1에서 2026-12-13 Java 25의 `tools/webfetch`로 내려받은 PDFBox 3.0.5의 Adobe AFM 14종을 원본 그대로 포함했다. 글꼴 메트릭과 같은 자원 경로에 MustRead 안내, AGL 및 Zapf Dingbats 이름 표와 BSD 고지를 둔다. 표준 14의 폭은 AFM을 사용하고 외곽선은 각 계열의 Java 논리 글꼴에서 얻도록 구성한다. Standard, WinAnsi, PDF MacRoman과 PDFDoc의 코드 및 Differences를 처리하며 MacExpert는 추가 작업이 필요하다. [ISO 32000-1 §9.6.2·§9.6.6·부속서 D](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=676) · [Adobe 글리프 이름 규칙](https://github.com/adobe-type-tools/agl-specification)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.
