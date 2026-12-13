@@ -38,6 +38,8 @@ final class EchoServer implements Runnable {
     private final File root;
     /** SDP, candidate and status messages for one isolated WebRTC check. / 격리 WebRTC 확인 한 회의 SDP, 후보 및 상태 메시지. */
     private final Map<String, byte[]> rtc = new HashMap<String, byte[]>();
+    /** Optional same-host UDP relay for the fixture. / 시험에서 사용하는 선택 동일 호스트 UDP 릴레이. */
+    private final RtcDataRoute rtcRoute;
 
     /** The listening socket / 듣는 소켓. */
     private ServerSocket server;
@@ -50,7 +52,15 @@ final class EchoServer implements Runnable {
      * @param root the directory of the pages / 페이지 디렉터리
      */
     EchoServer(File root) {
+        this(root, null);
+    }
+
+    /** Creates a server with an optional WebRTC fixture route. / 선택 WebRTC 시험 경로가 있는 서버를 만든다.
+     * @param root directory of the served pages / 내줄 페이지 디렉터리
+     * @param rtcRoute optional same-host UDP relay / 선택 동일 호스트 UDP 릴레이 */
+    EchoServer(File root, RtcDataRoute rtcRoute) {
         this.root = root;
+        this.rtcRoute = rtcRoute;
     }
 
     /**
@@ -84,6 +94,9 @@ final class EchoServer implements Runnable {
      * 듣는 소켓을 닫는다.
      */
     void stop() {
+        if (rtcRoute != null) {
+            rtcRoute.close();
+        }
         try {
             server.close();
         } catch (IOException e) {
@@ -199,6 +212,15 @@ final class EchoServer implements Runnable {
             return;
         }
         if ("POST".equals(method) && body.length <= MAX_HEAD) {
+            if (rtcRoute != null && (path.equals("/rtc-bus/offer") || path.equals("/rtc-bus/answer"))) {
+                try {
+                    body = rtcRoute.relayDescription(new String(body, "UTF-8"), path.endsWith("/offer")).getBytes("UTF-8");
+                } catch (IllegalArgumentException invalid) {
+                    System.out.println("[rtc-route] " + invalid.getMessage());
+                    send(out, "400 Bad Request", "text/plain", null, new byte[0]);
+                    return;
+                }
+            }
             rtc.put(path, body);
             if (path.endsWith("/native") || path.endsWith("/swing")) {
                 System.out.println("[rtc] " + path.substring("/rtc-bus/".length()) + " " + new String(body, "UTF-8"));

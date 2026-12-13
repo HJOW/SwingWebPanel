@@ -77,6 +77,8 @@ Trickle ICE 시험에서는 Swing과 Chromium 양쪽 URL에 `?trickle`을 붙이
 
 두 URL에 `?partial`을 붙이고 `--expect-storage rtc.data.partial both-policies-and-limits`를 사용하면 부분 신뢰를 확인합니다. Chromium의 비순차 재전송 0회 채널과 Swing의 순차 수명 4000 ms 채널에서 양방향 메시지와 닫힘을 확인합니다. 시험용 SDP의 한도인 8192바이트와 12288바이트를 각각 한 바이트씩 넘는 송신은 거부됩니다.
 
+유실과 재정렬을 시험하려면 `--serve`를 `--serve-rtc-loss LOCAL_IPV4`로 바꾸고 두 URL에 `?partial-loss`를 붙입니다. `LOCAL_IPV4`는 같은 컴퓨터에서 두 피어가 사용하는 IPv4 주소입니다. `--expect-storage rtc.data.loss reordered-and-retried`와 `[rtc-route]` 로그에서 재전송 0회 데이터의 포기, 두 패킷의 재정렬, 수명 채널의 재전송을 확인합니다. 시험 릴레이는 같은 호스트에 등록한 두 시험 끝점만 연결하고 암호문과 길이만 사용합니다.
+
 같은 컴퓨터의 릴레이 시험에서는 브라우저 시험 클래스와 uicheck를 컴파일한 뒤 Java 6에서 아래 명령을 실행합니다. `LOCAL_IPV4`에는 Swing이 후보를 바인딩할 로컬 인터페이스의 숫자 주소를 입력합니다.
 
 ```bat

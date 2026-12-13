@@ -7,12 +7,17 @@ const peer = new RTCPeerConnection({iceServers: []});
 const useTrickle = location.search.includes('trickle');
 const verifyRestart = location.search.includes('restart');
 const verifyPartial = location.search.includes('partial');
+const verifyLoss = location.search.includes('loss');
 const localHostParameter = /(?:[?&])test-host=([0-9.]+)(?:&|$)/.exec(location.search);
 const localTestHost = location.hostname === '127.0.0.1' && localHostParameter ? localHostParameter[1] : null;
 const channel = peer.createDataChannel('loopback', verifyPartial
     ? {protocol: 'test', ordered: false, maxRetransmits: 0} : {protocol: 'test'});
 let textSeen = false;
 let bytesSeen = false;
+let abandonedArrived = false;
+let retryClosed = false;
+let recoveredInOrder = false;
+let lossChannel;
 channel.binaryType = 'arraybuffer';
 function send(path, value) {
     return fetch('/rtc-bus/' + path, {method: 'POST', body: value, cache: 'no-store'});
@@ -37,6 +42,10 @@ channel.onmessage = event => {
         textSeen = true;
     } else if (event.data instanceof ArrayBuffer) {
         const bytes = new Uint8Array(event.data);
+        if (verifyLoss && bytes.length === 204) {
+            abandonedArrived = true;
+            return send('native', 'zero-retry payload was retransmitted');
+        }
         bytesSeen = bytes.length === 3 && bytes[0] === 255 && bytes[1] === 0 && bytes[2] === 9;
     }
     if (textSeen && bytesSeen && channel.readyState === 'open') {
@@ -48,6 +57,8 @@ channel.onerror = () => send('native', 'channel error');
 channel.onclose = () => {
     if (textSeen && bytesSeen && peer.connectionState === 'connected') {
         send('native', 'channel closed with peer connected');
+        retryClosed = true;
+        verifyRecovered();
         if (verifyRestart) negotiate('-restart').catch(error => send('native', String(error)));
     }
 };
@@ -57,14 +68,29 @@ peer.ondatachannel = event => {
             || timed.maxPacketLifeTime !== 4000 || timed.maxRetransmits !== null) {
         return send('native', 'unexpected timed channel options');
     }
+    lossChannel = timed;
     send('native', 'Swing ordered lifetime limit 4000 verified');
+    timed.binaryType = 'arraybuffer';
+    const received = [];
     timed.onmessage = message => {
         if (message.data === 'Swing lifetime and limit verified') {
             timed.send('Chromium lifetime and limit verified');
+        } else if (verifyLoss && message.data instanceof ArrayBuffer) {
+            received.push(message.data.byteLength);
+            if (received.length === 3 && received.join(',') === '244,284,324') {
+                recoveredInOrder = true;
+                verifyRecovered();
+            }
         }
     };
     timed.onclose = () => send('native', 'timed channel closed');
 };
+function verifyRecovered() {
+    if (verifyLoss && retryClosed && recoveredInOrder && !abandonedArrived) {
+        send('native', 'zero-retry payload skipped and ordered delivery recovered');
+        lossChannel.send('reordered and retried in order');
+    }
+}
 async function connect() {
     const version = navigator.userAgent.match(/Chrom(?:e|ium)\/([\d.]+)/);
     if (version) await send('native', 'Chromium ' + version[1]);

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d4-b2 Chromium 데이터그램 유실·재정렬 (2026-12-13) ===
+현재 작업 번호: P55-03 완료, P55-05-a1 미완료.
+완료한 내용: uicheck의 동일 호스트 UDP 릴레이로 Chromium과 Swing 사이의 DTLS 데이터그램을 정해진 패턴으로 조작하고 스크립트에서 결과를 검증했다.
+변경 파일: tools/uicheck의 RtcDataRoute, EchoServer, UiCheck, 시험 HTML 및 사용 문서, AGENTS.md, docs/PROGRESS.md, docs/FEATURE_MATRIX.md 및 docs/progress/webrtc.md.
+검증 결과: Chromium 159.0.0.0 및 JRE 6u45 Swing에서 재전송 0회 패킷을 버리고, 뒤이은 순차 수명 패킷 두 개를 역순으로 전달했으며, 세 번째의 첫 전송을 버린 뒤 재시도를 전달했다. 별도 Chromium 피어가 순차 복구와 재전송 0회 메시지 생략을 확인했고 Swing 저장소가 두 채널의 닫힘 뒤 성공을 기록했다. 로그는 build/p55-loss-chromium-02.log다. 초기 Windows 배치 명령에서 URL의 &가 분리되어 단일 쿼리 토큰 partial-loss로 실행했다.
+미해결 사항: WebRTC 로컬 장치 권한, 캡처, 인코딩·송수신 및 PDF 비표준 용지 검증.
+다음 작업 번호: P55-05-a1.
+
 === P55-03-d4-b1 Chromium 부분 신뢰 및 수신 한도 (2026-12-13) ===
 현재 작업 번호: P55-03-d4-b1 완료, P55-03-d4-b2 미완료.
 완료한 내용: 루프백 시험 페이지의 partial 모드에서 Chromium이 비순차 재전송 0회 채널을, Swing이 순차 수명 4000 ms 채널을 개설한다. 두 피어에 서로 다른 SDP 수신 한도를 알린다.

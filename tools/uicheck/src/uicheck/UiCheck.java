@@ -12,6 +12,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
@@ -201,7 +202,9 @@ public final class UiCheck {
             } else if ("--menu".equals(s)) {
                 menu(steps.get(++i), steps.get(++i));
             } else if ("--serve".equals(s)) {
-                serve();
+                serve(null);
+            } else if ("--serve-rtc-loss".equals(s)) {
+                serve(steps.get(++i));
             } else if ("--video-module".equals(s)) {
                 panel.setVideoModuleEnabled(true);
             } else if ("--key".equals(s)) {
@@ -315,7 +318,7 @@ public final class UiCheck {
                 || "--key".equals(step) || "--type".equals(step) || "--editor-type".equals(step) || "--hangul".equals(step) || "--clickbutton".equals(step)
                 || "--expect-file".equals(step) || "--printpdf".equals(step) || "--choose-file".equals(step)
                 || "--pdf-fixture".equals(step) || "--pdf-standard-fixture".equals(step) || "--print-pdf-document".equals(step)
-                || "--print-pdf-custom".equals(step)) {
+                || "--print-pdf-custom".equals(step) || "--serve-rtc-loss".equals(step)) {
             return 1;
         }
         return 0;
@@ -1350,11 +1353,21 @@ public final class UiCheck {
      * 내장 HTTP 서버({@link EchoServer})를 비어 있는 루프백 포트에서 시작한다. <code>tools/uicheck/pages</code> 의 페이지를 내주며, 그 주소가 뒤따르는
      * <code>--url</code> 단계 값의 <code>{base}</code> 를 대신한다.
      *
+     * @param rtcLossAddress numeric test relay address, or null for HTTP only / 숫자 시험 릴레이 주소, HTTP만 사용하면 null
      * @throws Exception if the socket cannot be opened / 소켓을 열 수 없는 경우
      */
-    private void serve() throws Exception {
-        server = new EchoServer(new File("tools/uicheck/pages"));
-        server.start();
+    private void serve(String rtcLossAddress) throws Exception {
+        RtcDataRoute route = rtcLossAddress == null ? null : new RtcDataRoute(rtcLossAddress);
+        try {
+            File pages = new File("tools/uicheck/pages");
+            server = route == null ? new EchoServer(pages) : new EchoServer(pages, route);
+            server.start();
+        } catch (IOException unavailable) {
+            if (route != null) {
+                route.close();
+            }
+            throw unavailable;
+        }
         System.out.println("[serve] " + server.base());
     }
 

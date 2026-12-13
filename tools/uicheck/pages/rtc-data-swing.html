@@ -9,6 +9,7 @@ var peer = new RTCPeerConnection(turn ? {iceTransportPolicy:'relay',
 var useTrickle = location.search.includes('trickle');
 var verifyRestart = location.search.includes('restart');
 var verifyPartial = location.search.includes('partial');
+var verifyLoss = location.search.includes('loss');
 var candidatesSeen = !useTrickle;
 var initialRemoteCandidate;
 var initialLocalFragment;
@@ -17,6 +18,7 @@ var bytesSeen = false;
 var retryClosed = false;
 var timedClosed = false;
 var timedSeen = false;
+var recovered = false;
 function send(path, value) {
     var request = new XMLHttpRequest();
     request.open('POST', '/rtc-bus/' + path);
@@ -51,6 +53,15 @@ peer.ondatachannel = function(event) {
         timed.onmessage = function(message) {
             if (message.data === 'Chromium lifetime and limit verified') {
                 timedSeen = true;
+                if (verifyLoss) {
+                    timed.send(new Uint8Array(244));
+                    timed.send(new Uint8Array(284));
+                    timed.send(new Uint8Array(324));
+                } else {
+                    timed.close();
+                }
+            } else if (verifyLoss && message.data === 'reordered and retried in order') {
+                recovered = true;
                 timed.close();
             }
         };
@@ -64,6 +75,7 @@ peer.ondatachannel = function(event) {
     channel.onmessage = function(received) {
         if (typeof received.data === 'string' && received.data === '한글 Chromium') {
             textSeen = true;
+            if (verifyLoss) channel.send(new Uint8Array(204));
             channel.send('Swing ' + received.data);
         } else if (received.data instanceof ArrayBuffer) {
             var bytes = new Uint8Array(received.data);
@@ -103,6 +115,9 @@ function finishPartial() {
     if (retryClosed && timedClosed && timedSeen && peer.connectionState === 'connected') {
         sessionStorage.setItem('rtc.data.partial', 'both-policies-and-limits');
         send('swing', 'partial reliability policies, message limits and close verified');
+        if (verifyLoss && recovered) {
+            sessionStorage.setItem('rtc.data.loss', 'reordered-and-retried');
+        }
     }
 }
 function localFragment() {
