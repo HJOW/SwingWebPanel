@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c2c VP8 RTP 분할 및 보호 송신 (2026-12-13) ===
+현재 작업 번호: P55-05-c2c 완료, P55-05-c2d 미완료.
+완료한 내용: VP8 프레임을 1100바이트 조각으로 나누어 15비트 PictureID, 파티션 0 시작 비트와 마지막 패킷 마커를 붙인다. 캡처 단조 시계를 90kHz RTP 시계로 바꾸고 협상한 페이로드 유형과 SSRC를 사용해 선택된 DTLS-SRTP 경로로 보낸다.
+변경 파일: Vp8RtpPacketizer, RtcHostTransport, RtcVp8Transport 및 RTP·UDP·선택 복호기 시험, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 RTC 80건, 분할 1건, 선택 모듈 VP8 3건 통과, 실패·건너뜀 0건. 실제 인증 UDP에서 5000바이트의 보호 프레임 바이트가 일치했다. 순번·시각·PictureID 랩, 재정렬 및 불완전한 조각 다음의 새 키 화면 색상을 확인했다. build/p55-vp8-packetizer-rtc.log, build/p55-vp8-packetizer-fragments.log, build/p55-vp8-packetizer-decode.log. RFC 7741 §4는 2026-12-13에 tools/webfetch로 조회했다.
+미해결 사항: 공개 카메라 트랙의 캡처 콜백 연결과 실제 Chromium 수신 확인이 남았다.
+다음 작업 번호: P55-05-c2d.
+
 === P55-05-c2b RGB VP8 키 프레임 인코더 (2026-12-13) ===
 현재 작업 번호: P55-05-c2b 완료, P55-05-c2c 미완료.
 완료한 내용: 선택 모듈의 LiveVideoEncoder가 RGB를 제한 범위 BT.601 Y′CbCr 4:2:0으로 변환하고 4×4 DC 예측 잔차를 VP8 키 프레임으로 쓴다. 오른쪽과 아래 표시 경계를 확장하며 모든 프레임을 독립 복호할 수 있다.

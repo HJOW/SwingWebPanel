@@ -207,6 +207,18 @@ final class RtcVp8Transport implements RtcRtpTransport {
         return receive && !closed;
     }
 
+    /** Reports whether this route negotiated outgoing video. / 이 경로가 비디오 송신을 협상했는지 알려 준다.
+     * @return true while the sending route is open / 송신 경로가 열려 있으면 true */
+    synchronized boolean canSend() {
+        return send && !closed;
+    }
+
+    /** Returns the media payload type chosen in SDP. / SDP에서 선택한 미디어 페이로드 유형을 반환한다.
+     * @return negotiated dynamic payload type / 협상한 동적 페이로드 유형 */
+    int getPayloadType() {
+        return payloadType;
+    }
+
     /** Consumes a verified request for a new local key picture. / 검증한 새 로컬 키 화면 요청을 소비한다.
      * @return true once for a pending request / 대기 요청마다 한 번 true */
     synchronized boolean consumePictureLoss() {

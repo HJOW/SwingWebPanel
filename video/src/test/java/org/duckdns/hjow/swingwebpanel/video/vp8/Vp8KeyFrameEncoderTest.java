@@ -4,6 +4,9 @@ import java.awt.image.BufferedImage;
 import java.util.Random;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.codec.vp8.Vp8Frame;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.RtpPacket;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpPacketizer;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.video.YuvColor;
 
@@ -57,6 +60,31 @@ public final class Vp8KeyFrameEncoderTest {
                 closeColor(raster.getRGB(col, row), rgb(frame, col, row));
             }
         }
+    }
+
+    /** Verifies that a new encoded picture can be decoded immediately after partial UDP loss. / 일부 UDP 유실 직후 새 부호화 화면을 곧바로 복호할 수 있는지 확인한다.
+     * @throws Exception on encode or decode failure / 부호화나 복호가 실패하면 발생 */
+    public void testDecoderRecoversAtTheNextRtpKeyPicture() throws Exception {
+        BufferedImage raster = new BufferedImage(192, 144, BufferedImage.TYPE_INT_RGB);
+        for (int x = 0; x < raster.getWidth(); x++) { // 밝은 줄무늬는 실제 인코더로 여러 RTP 조각을 만든다.
+            for (int y = 0; y < raster.getHeight(); y++) { // 각 행에 지정한 휘도 값을 넣는다.
+                raster.setRGB(x, y, (x & 4) == 0 ? 0xf0f0f0 : 0x303030);
+            }
+        }
+        Vp8RtpPacketizer packetizer = new Vp8RtpPacketizer(100, 15L, 65534, 3000L, 0);
+        Vp8RtpAssembler assembler = new Vp8RtpAssembler(100, 15L);
+        byte[] bytes = Vp8KeyFrameEncoder.encode(raster);
+        byte[][] partial = packetizer.packetize(bytes, 0L);
+        Check.isTrue(partial.length > 1, "first picture spans multiple packets");
+        Check.equal(null, assembler.offer(RtpPacket.parse(partial[0], 0, partial[0].length)), "an incomplete picture is withheld");
+        Vp8RtpAssembler.Frame complete = null;
+        for (byte[] packet : packetizer.packetize(bytes, 40000000L)) { // 다음 키 프레임의 모든 조각을 받는다.
+            complete = assembler.offer(RtpPacket.parse(packet, 0, packet.length));
+        }
+        Check.isTrue(complete != null && complete.isKeyFrame() && complete.isDiscontinuous(), "loss is signaled on the next key picture");
+        Vp8Frame picture = new Vp8VideoFrames(DecodeLimits.DEFAULT).decode(complete.getData());
+        closeColor(0xf0f0f0, rgb(picture, 2, 118));
+        closeColor(0x303030, rgb(picture, 6, 118));
     }
 
     /** Converts one reconstructed sample under BT.601 limited range. / 복원한 표본 하나를 BT.601 제한 범위로 변환한다.

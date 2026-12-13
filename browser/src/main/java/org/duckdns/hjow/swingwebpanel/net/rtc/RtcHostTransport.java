@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Description;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.Type;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcRtpAttributes.Direction;
 import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpAssembler;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.Vp8RtpPacketizer;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.RtcDataTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.stun.StunServer;
 import org.duckdns.hjow.swingwebpanel.net.rtc.turn.TurnServerCredentials;
@@ -69,6 +70,8 @@ public final class RtcHostTransport {
     private volatile String mediaMid;
     /** Single decoder worker feeding the receive track. / 수신 트랙에 공급하는 복호 작업 스레드 하나. */
     private RtcLiveVideo videoPlayback;
+    /** Packetizer of the selected outgoing video source. / 선택한 비디오 송신 출처 패킷 생성기. */
+    private Vp8RtpPacketizer videoPackets;
     /** Single incoming audio worker for this generation. / 현재 세대의 단일 수신 오디오 작업자. */
     private RtcLiveAudio audioPlayback;
     /** Negotiated SCTP transport, present for an authenticated data route. / 인증 데이터 경로에서 협상한 SCTP 전송. */
@@ -619,6 +622,30 @@ public final class RtcHostTransport {
      * @throws IOException if the selected media connection is unavailable or cannot send / 선택 미디어 연결을 사용할 수 없거나 보낼 수 없을 때 */
     void sendVideo(byte[] packet) throws IOException {
         ice.sendMedia(packet);
+    }
+
+    /** Splits and sends one captured VP8 picture on the negotiated path. / 협상한 경로에서 캡처 VP8 화면 하나를 나누어 보낸다.
+     * @param frame complete encoded picture / 완성한 압축 화면
+     * @param capturedAt monotonic capture time in nanoseconds / 나노초 단위 단조 캡처 시각
+     * @throws IOException if the authenticated route cannot send video / 인증 경로가 비디오를 송신할 수 없으면 */
+    public synchronized void sendVideoFrame(byte[] frame, long capturedAt) throws IOException {
+        if (video == null || !video.canSend() || !"connected".equals(getDtlsState())) {
+            throw new IOException("No authenticated VP8 sending path");
+        }
+        if (videoPackets == null) {
+            videoPackets = new Vp8RtpPacketizer(video.getPayloadType(), mediaSource, random.nextInt(65536),
+                    random.nextInt() & 0xffffffffL, random.nextInt(32768));
+        }
+        for (byte[] packet : videoPackets.packetize(frame, capturedAt)) { // 같은 프레임의 조각을 순서대로 보호해 보낸다.
+            ice.sendMedia(packet);
+        }
+    }
+
+    /** Reports whether outgoing video was negotiated. / 비디오 송신을 협상했는지 알려 준다.
+     * @return true for an open sending route / 열린 송신 경로이면 true */
+    public boolean canSendVideo() {
+        RtcVp8Transport current = video;
+        return current != null && current.canSend();
     }
 
     /** Sends negotiated G.711 audio at the current RTP clock position. / 현재 RTP 시계 위치에서 협상한 G.711 오디오를 보낸다.

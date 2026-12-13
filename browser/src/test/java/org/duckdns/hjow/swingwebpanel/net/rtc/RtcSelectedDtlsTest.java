@@ -453,6 +453,36 @@ public final class RtcSelectedDtlsTest {
         }
     }
 
+    /** Receives complete fragmented VP8 over an authenticated UDP route. / 인증 UDP 경로에서 분할된 VP8을 완전히 받는다.
+     * @throws Exception on setup, negotiation or delivery failure / 설정·협상 또는 전달 실패 시 */
+    public void testVp8PacketizerSendsProtectedFragments() throws Exception {
+        requireModule();
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
+        RtcHostTransport left = new RtcHostTransport(loopback, new SecureRandom());
+        RtcHostTransport right = new RtcHostTransport(loopback, new SecureRandom());
+        try {
+            negotiateVideo(left, right, false);
+            await(left, "connected");
+            await(right, "connected");
+            byte[] frame = new byte[5000];
+            for (int i = 1; i < frame.length; i++) { // 여러 보호 패킷에 걸쳐 서로 다른 조각 내용을 넣는다.
+                frame[i] = (byte) (i * 7);
+            }
+            long now = System.nanoTime();
+            left.sendVideoFrame(frame, now);
+            Vp8RtpAssembler.Frame first = waitForVideo(right);
+            Check.isTrue(Arrays.equals(frame, first.getData()), "receiver authenticated and assembled the entire picture");
+            left.sendVideoFrame(frame, now + TimeUnit.MILLISECONDS.toNanos(20));
+            Vp8RtpAssembler.Frame second = waitForVideo(right);
+            Check.equal(1800L, (second.getTimestamp() - first.getTimestamp()) & 0xffffffffL, "capture interval maps to 90 kHz");
+            Check.equal((first.getPictureId() + 1) & 0x7fff, second.getPictureId(), "next picture after multi-UDP delivery");
+            Check.isFalse(right.canSendVideo(), "receive-only peer does not send VP8");
+        } finally {
+            left.close();
+            right.close();
+        }
+    }
+
     /** Exchanges active send-only and receive-only video descriptions on the chosen transports. / 선택한 전송에서 송신 전용과 수신 전용 영상 설명을 교환한다.
      * @param offerer RTP sender / RTP 송신자
      * @param answerer RTP receiver / RTP 수신자
