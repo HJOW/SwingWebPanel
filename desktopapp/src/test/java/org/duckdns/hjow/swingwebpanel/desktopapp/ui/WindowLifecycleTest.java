@@ -43,6 +43,49 @@ public class WindowLifecycleTest extends WindowCase {
     }
 
     /**
+     * A closed window kept by its caller does not prevent its pages from being collected.
+     * <p>
+     * 호출자가 닫힌 창을 보관해도 해당 페이지는 수거할 수 있다.
+     *
+     * @throws Exception on failure / 실패 시
+     */
+    public void testRetainedClosedWindowReleasesPages() throws Exception {
+        if (skipped()) {
+            return;
+        }
+        final BrowserWindow[] retained = new BrowserWindow[1];
+        final List<WeakReference<SwingWebPanel>> pages = new ArrayList<WeakReference<SwingWebPanel>>();
+        onEdt(new Runnable() {
+            /** Closes a window while retaining the window itself. / 창 자체는 보관한 채 창을 닫는다. */
+            public void run() {
+                retained[0] = window.newWindow("about:blank");
+                retained[0].newTab("about:blank", false);
+                // 닫을 각 페이지를 약한 참조로만 기록한다.
+                for (int i = 0; i < retained[0].getTabs().size(); i++) {
+                    pages.add(new WeakReference<SwingWebPanel>(retained[0].getTabs().get(i).getPanel()));
+                }
+                retained[0].closeWindow();
+            }
+        });
+        long end = System.currentTimeMillis() + 20000;
+        int alive = pages.size();
+        // 수거가 비동기로 일어나므로 페이지가 없어질 때까지 반복 확인한다.
+        while (alive > 0 && System.currentTimeMillis() < end) {
+            System.gc();
+            Thread.sleep(100);
+            alive = 0;
+            // 아직 살아 있는 페이지의 수를 센다.
+            for (int i = 0; i < pages.size(); i++) {
+                if (pages.get(i).get() != null) {
+                    alive++;
+                }
+            }
+        }
+        Check.isTrue(retained[0].isClosed(), "the closed window is still retained");
+        Check.equal(0, alive, "the retained window does not keep its pages alive");
+    }
+
+    /**
      * Opening and closing windows with several tabs and their helper windows leaves no document thread and no component behind.
      * <p>
      * 여러 탭과 보조 창이 있는 창을 열고 닫아도 문서 스레드와 컴포넌트가 남지 않는다.

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-05-a1 닫힌 창의 페이지 참조 정리 (2026-12-13) ===
+현재 작업 번호: P62-05-a1 완료, P62-05-a 미완료.
+완료한 내용: 닫힌 창이 보관되더라도 탭 목록·Swing 자식·현재 탭·인쇄 미리보기가 페이지를 보유하지 않도록 연결을 끊었다. 창을 계속 보관한 채 페이지가 수거되는 검사와 폐기·컴포넌트 분리 검사를 추가했다.
+변경 파일: BrowserWindow, BrowserTabsTest, BrowserAppTest, WindowLifecycleTest, AGENTS.md, docs/PROGRESS.md.
+검증 결과: 최초 PDF·비디오 포함 전체 회귀는 엔진 892건, TLS 133건, 브라우저 4520건, 비디오 83건, PDF 443건 통과 후 데스크톱의 닫힌 페이지 수거 1건이 실패했다(12개 중 2개 잔존). 수정 후 JRE 6 창 수명 검사 2건이 통과했다. 데스크톱 회귀 첫 재실행은 닫힌 창의 옛 탭 조회에 의존하던 시험 1건이 실패했으며 이를 조정했다. JDK 8 Maven, JDK/JRE 6 제품 및 SWP_TLS_SERVER_JAVA_HOME=JDK 25로 `mvn -B -o -Pdesktop-video,desktop-pdf -pl desktopapp -am -Dtest.filter=desktopapp verify` 재실행 시 76건 통과·실패와 건너뜀 0건, JRE 6 실행 JAR smoke 성공. sourcecheck 변경 파일 6개 위반 0건.
+미해결 사항: 닫힌 창의 참조 해제로 관찰한 보유 경로는 제거했지만 최초 전체 회귀의 잔존 원인 전체를 단정할 수 없다. 수정 후 모든 모듈의 전체 회귀를 다시 실행해야 한다. PDF의 비표준 프린터 용지 보존도 미해결이다.
+다음 작업 번호: P62-05-a 전체 재검증 및 P62-05-c2b.
+
 === P62-05-c2a PDF 프린터 용지 크기 비교 (2026-12-13) ===
 현재 작업 번호: P62-05-c2a 완료, P62-05-c2b 미완료.
 완료한 내용: uicheck에 Letter·A4 혼합 시험 PDF와 PDF 프린터 용지 진단을 추가했다. 같은 JRE 6 Microsoft Print to PDF에서 표준 두 용지는 각각 유지되며 두 쪽의 내용도 출력된다.

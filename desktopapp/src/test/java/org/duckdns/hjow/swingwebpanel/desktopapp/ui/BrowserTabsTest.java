@@ -321,11 +321,16 @@ public class BrowserTabsTest extends WindowCase {
                 Check.equal(1, prompts.asked, "no further question");
                 app.getSettings().set(Settings.CONFIRM_CLOSE_TABS, "true");
                 prompts.answer = true;
+                BrowserTab first = window.getTabs().get(0);
+                BrowserTab second = window.getTabs().get(1);
                 Check.isTrue(window.requestClose(), "an agreement closes the window");
                 Check.equal(2, prompts.asked, "a second question");
                 Check.isTrue(window.isClosed(), "the window is closed");
-                Check.isTrue(window.getTabs().get(0).getPanel().isDisposed() && window.getTabs().get(1).getPanel().isDisposed(),
+                Check.isTrue(first.getPanel().isDisposed() && second.getPanel().isDisposed(),
                         "closing a window disposes the pages of all its tabs");
+                Check.isTrue(window.getTabs().isEmpty(), "a retained closed window releases its tab list");
+                Check.isNull(first.getComponent().getParent(), "first tab is detached from the closed window");
+                Check.isNull(second.getComponent().getParent(), "second tab is detached from the closed window");
                 Check.equal(1, ended, "the last window ended the program once");
             }
         });

@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.desktopapp;
 
 import java.awt.GraphicsEnvironment;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.desktopapp.ui.BrowserWindow;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -88,6 +89,7 @@ public class BrowserAppTest {
         }
         final int[] ended = new int[1];
         final BrowserWindow[] made = new BrowserWindow[2];
+        final SwingWebPanel[] firstPanel = new SwingWebPanel[1];
         final BrowserApp[] app = new BrowserApp[1];
         SwingUtilities.invokeAndWait(new Runnable() {
             /** Opens two windows without showing them. / 창 두 개를 보이지 않게 연다. */
@@ -100,6 +102,7 @@ public class BrowserAppTest {
                 });
                 made[0] = app[0].openWindow(null);
                 made[1] = app[0].openWindow(null);
+                firstPanel[0] = made[0].getPanel();
                 made[0].getPanel().setContent("<!doctype html><title>First page</title><p>x</p>", "text/html");
             }
         });
@@ -119,7 +122,7 @@ public class BrowserAppTest {
         });
         Check.equal(0, ended[0], "the program goes on while a window is open");
         Check.equal(1, app[0].getWindows().size(), "one window is left");
-        Check.isTrue(made[0].getPanel().isDisposed(), "closing a window disposes its component");
+        Check.isTrue(firstPanel[0].isDisposed(), "closing a window disposes its component");
         SwingUtilities.invokeAndWait(new Runnable() {
             /** Closes the last window. / 마지막 창을 닫는다. */
             public void run() {

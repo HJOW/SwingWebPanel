@@ -2126,6 +2126,11 @@ public final class BrowserWindow extends JFrame implements NavigationBar.Actions
         for (int i = 0; i < tabs.size(); i++) {
             tabs.get(i).close();
         }
+        // 닫힌 창이 일시적으로 보관되더라도 탭과 페이지 컴포넌트까지 붙잡지 않게 연결을 끊는다.
+        tabPane.removeAll();
+        tabs.clear();
+        shownTab = null;
+        lastPreview = null;
         dispose();
         app.windowClosed(this);
     }
