@@ -59,6 +59,19 @@ final class PdfDeviceColor extends PdfColorSpace {
         convert(source, RGB, target);
     }
 
+    /** Computes the device-space luminosity for a soft mask. / 소프트 마스크용 장치 색 공간의 명도를 계산한다.
+     * @param values normalized process values / 정규화한 프로세스 값
+     * @return weighted DeviceGray luminosity / 가중한 장치 회색 명도
+     */
+    double luminosity(double[] values) {
+        if (this == GRAY) {
+            return values[0];
+        }
+        double luminance = gray(values[0], values[1], values[2]);
+        // PDF 11.5.3에서 예시한 검정량과 CMY 보수의 곱을 마스크 계산에 쓴다.
+        return this == CMYK ? (1 - luminance) * (1 - values[3]) : luminance;
+    }
+
     /** Recognizes the standard device name and its inline-image alias. / 표준 장치 이름과 인라인 이미지 약어를 알아낸다.
      * @param name decoded PDF name / 해석한 PDF 이름
      * @return corresponding device space, or null for a resource name / 해당 장치 색 공간 또는 리소스 이름이면 null

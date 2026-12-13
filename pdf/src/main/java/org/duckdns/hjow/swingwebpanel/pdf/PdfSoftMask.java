@@ -15,6 +15,10 @@ final class PdfSoftMask {
     final PdfGraphicsState initial;
     /** Transfer function applied to a normalized mask sample, or null for Identity. / 정규화한 마스크 샘플에 적용하는 전달 함수 또는 Identity이면 null. */
     final PdfFunction transfer;
+    /** Whether the mask derives its value from CIE or device luminosity. / CIE 또는 장치 명도로 마스크 값을 얻는지 여부. */
+    final boolean luminosity;
+    /** Explicit backdrop components of a luminosity mask, or null for the initial colour. / 명도 마스크의 명시 배경 성분 또는 초기 색이면 null. */
+    private final PdfObject backdrop;
 
     /** Binds a validated form and the graphics state at the time of gs. / 검증한 폼과 gs 호출 시점의 그래픽 상태를 연결한다.
      * @param form mask form stream / 마스크 폼 스트림
@@ -22,9 +26,11 @@ final class PdfSoftMask {
      * @param group transparency attributes / 투명도 속성
      * @param initial graphics state captured at establishment / 설정 순간에 보관한 그래픽 상태
      * @param transfer scalar transfer, or null for Identity / 스칼라 전달 함수 또는 Identity이면 null
+     * @param luminosity whether to use group luminosity / 그룹 명도를 사용할지 여부
+     * @param backdrop optional background process components / 선택 배경 프로세스 성분
      */
     private PdfSoftMask(PdfFile.Indirect form, Map<String, PdfObject> entries, PdfTransparencyGroup group,
-            PdfGraphicsState initial, PdfFunction transfer) {
+            PdfGraphicsState initial, PdfFunction transfer, boolean luminosity, PdfObject backdrop) {
         this.form = form;
         this.entries = entries;
         this.group = group;
@@ -32,6 +38,8 @@ final class PdfSoftMask {
         this.initial.softMask = null;
         this.initial.clip = null;
         this.transfer = transfer;
+        this.luminosity = luminosity;
+        this.backdrop = backdrop;
     }
 
     /** Resolves a mask resource or the name None. / 마스크 리소스 또는 None 이름을 해석한다.
@@ -52,10 +60,8 @@ final class PdfSoftMask {
             throw PdfLexer.error("Invalid PDF soft-mask Type", offset);
         }
         PdfObject method = file.resolve(dictionary.get("S"));
-        if (!named(method, "Alpha")) {
-            if (named(method, "Luminosity")) {
-                throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF luminosity soft mask is unavailable");
-            }
+        boolean luminosity = named(method, "Luminosity");
+        if (!luminosity && !named(method, "Alpha")) {
             throw PdfLexer.error("Invalid PDF soft-mask subtype", offset);
         }
         PdfObject source = dictionary.get("G");
@@ -71,6 +77,9 @@ final class PdfSoftMask {
         if (group == null) {
             throw PdfLexer.error("PDF soft-mask form requires a transparency group", offset);
         }
+        if (luminosity && PdfCatalog.missing(group.colorSpace)) {
+            throw PdfLexer.error("PDF luminosity mask requires an explicit group colour space", offset);
+        }
         PdfObject conversion = file.resolve(dictionary.get("TR"));
         PdfFunction transfer = null;
         if (!PdfCatalog.missing(conversion) && !named(conversion, "Identity")) {
@@ -79,7 +88,29 @@ final class PdfSoftMask {
                 throw PdfLexer.error("PDF soft-mask transfer function must map one unit input to a scalar", offset);
             }
         }
-        return new PdfSoftMask(form, entries, group, state, transfer);
+        PdfObject backdrop = luminosity ? file.resolve(dictionary.get("BC")) : null;
+        return new PdfSoftMask(form, entries, group, state, transfer, luminosity, backdrop);
+    }
+
+    /** Resolves opaque backdrop components for a luminosity mask. / 명도 마스크의 불투명 배경 성분을 해석한다.
+     * @param file open document / 열린 문서
+     * @param space resolved group process space / 해석한 그룹 프로세스 공간
+     * @param offset source operator position / 원본 연산자 위치
+     * @return background process components or null in an alpha mask / 배경 프로세스 성분, 알파 마스크에서는 null
+     * @throws IOException on invalid component values or count / 성분 값 또는 개수 오류 시
+     */
+    double[] backdrop(PdfFile file, PdfColorSpace space, long offset) throws IOException {
+        if (!luminosity) {
+            return null;
+        }
+        double[] values = PdfColorSpace.numbers(file, backdrop, "soft mask BC", space.components, space.initialComponents());
+        // 명시된 배경은 프로세스 공간의 각 성분 범위를 지켜야 한다.
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] != space.component(values, i)) {
+                throw PdfLexer.error("PDF soft-mask backdrop component out of range", offset);
+            }
+        }
+        return values;
     }
 
     /** Tests a resolved PDF name. / 해석한 PDF 이름을 검사한다.

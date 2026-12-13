@@ -87,6 +87,15 @@ abstract class PdfColorSpace {
         PdfBlendComposite.unpack(rgb(source).getRGB(), target);
     }
 
+    /** Obtains the colour space's luminosity for transparency masks. / 투명도 마스크에 쓰는 색 공간의 명도를 구한다.
+     * @param values normalized process samples / 정규화한 프로세스 샘플
+     * @return luminosity from zero through one / 0에서 1까지의 명도
+     * @throws PdfException if the space has no appropriate luminosity conversion / 적합한 명도 변환이 없을 때
+     */
+    double luminosity(double[] values) throws PdfException {
+        throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE, "PDF colour space has no luminosity transform");
+    }
+
     /** Indicates whether the space is eligible for device default substitution. / 장치 기본 색 공간을 대체하는 데 쓸 수 있는지 알려 준다.
      * @return true for eligible spaces / 대체에 쓸 수 있으면 true
      */

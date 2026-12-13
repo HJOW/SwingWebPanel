@@ -288,3 +288,5 @@ CalGray와 CalRGB는 공유 XYZ 변환의 역행렬과 감마 역함수를 사�
 음영 패턴은 비고립 녹아웃 그룹에서 Background를 그린 뒤 내부 그래픽 상태를 적용한 음영을 그린다. 음영이 자신의 BBox와 정의역 안에서 배경을 모양으로 지우고 최초 배경에 혼합한다. 회색 쪽 배경과 내부 Multiply, 외부 Screen에서 RGB 143·128·128을, Background만 칠한 구간에서 RGB 128·191·128을 대조했다. 이전 투명 배경 표본도 녹아웃 식에 맞춰 RGB 239·191·207로 갱신했다. [ISO 32000-1 §11.4.8·§11.6.7](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=353)
 
 그래픽 상태 Alpha 마스크는 gs의 CTM과 G 폼 Matrix를 결합하고 현재 표시가 덮는 부분의 알파만 계산한다. 마스크 폼의 BBox 밖에는 입력 0으로 전달 함수를 평가한 값을 사용한다. 경로, 고립 폼, 타일 패턴과 함께 적용해 조정한 알파 0.25·0.75·1을 확인했다. 녹아웃에서 0 마스크는 AIS 값에 따라 불투명도 또는 모양을 제한한다. [ISO 32000-1 §11.5.2·§11.6.4.3·§11.6.5.2](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=347)
+
+Luminosity 마스크는 고립 여부에 따라 BC를 마지막 합성 또는 초기 배경에 사용한다. BBox 외부에도 BC의 명도와 같은 전달 함수를 적용한다. 반투명 Multiply 표본에서 고립·비고립 결과의 마스크 입력 0.331·0.211을 독립 계산했다. CalGray 감마와 CMYK의 기본 검정, ICC 선형 RGB의 원색 XYZ 태그에서 구한 Y도 비교했다. 잘못된 BC와 혼합 공간은 진단한다. [ISO 32000-1 §11.5.3·표 144](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=344)

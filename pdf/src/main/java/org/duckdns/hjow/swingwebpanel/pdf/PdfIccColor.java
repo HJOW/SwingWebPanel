@@ -215,16 +215,41 @@ final class PdfIccColor extends PdfColorSpace {
      * @throws PdfException if the ICC transform fails / ICC 변환 실패 시
      */
     void toRgb(double[] source, double[] target) throws PdfException {
+        try {
+            transformComponents(process.toRGB(iccValues(source)), target);
+        } catch (RuntimeException e) {
+            throw PdfLexer.error("PDF ICC forward transform failed", position);
+        }
+    }
+
+    /** Obtains CIE Y directly from the working ICC profile's connection space. / 작업 ICC 프로파일의 연결 공간에서 CIE Y를 직접 얻는다.
+     * @param values normalized process components / 정규화한 프로세스 성분
+     * @return calibrated luminosity / 보정 명도
+     * @throws PdfException if the profile cannot compute XYZ / 프로파일이 XYZ를 계산하지 못할 때
+     */
+    double luminosity(double[] values) throws PdfException {
+        try {
+            float y = process.toCIEXYZ(iccValues(values))[1];
+            if (Float.isNaN(y) || Float.isInfinite(y)) {
+                throw new IllegalArgumentException("Nonfinite ICC luminosity");
+            }
+            return PdfDeviceColor.unit(y);
+        } catch (RuntimeException e) {
+            throw PdfLexer.error("PDF ICC luminosity transform failed", position);
+        }
+    }
+
+    /** Adapts sample bounds and precision to the JRE ICC transform. / 샘플 범위와 정밀도를 JRE ICC 변환에 맞춘다.
+     * @param source normalized process components / 정규화한 프로세스 성분
+     * @return bounded ICC input values / 범위를 적용한 ICC 입력 값
+     */
+    private float[] iccValues(double[] source) {
         float[] values = new float[components];
         // ICC 변환기가 요구하는 부동 소수점 성분과 프로파일의 입력 범위를 적용한다.
         for (int i = 0; i < values.length; i++) {
             values[i] = (float) component(source, i);
         }
-        try {
-            transformComponents(process.toRGB(values), target);
-        } catch (RuntimeException e) {
-            throw PdfLexer.error("PDF ICC forward transform failed", position);
-        }
+        return values;
     }
 
     /** Copies and bounds the colour-management result. / 색 관리 결과를 복사해 범위를 제한한다.

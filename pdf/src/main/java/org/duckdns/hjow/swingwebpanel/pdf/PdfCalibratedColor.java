@@ -156,6 +156,20 @@ final class PdfCalibratedColor extends PdfColorSpace {
         }
     }
 
+    /** Uses the calibrated CIE Y coordinate for transparency masks. / 투명도 마스크에 보정된 CIE Y 좌표를 사용한다.
+     * @param values normalized calibrated colours / 정규화한 보정 색
+     * @return normalized CIE Y / 정규화한 CIE Y
+     */
+    double luminosity(double[] values) {
+        double a = Math.pow(component(values, 0), gamma[0]);
+        if (components == 1) {
+            return a;
+        }
+        double b = Math.pow(component(values, 1), gamma[1]);
+        double c = Math.pow(component(values, 2), gamma[2]);
+        return PdfDeviceColor.unit(matrix[1] * a + matrix[4] * b + matrix[7] * c);
+    }
+
     /** Computes the calibrated XYZ triplet and maps it to the display profile. / 보정한 XYZ 값 세 개를 구해 표시 프로파일에 대응시킨다.
      * @param values source components / 원본 성분
      * @return opaque sRGB colour for drawing / 그리기에 사용할 불투명 sRGB 색

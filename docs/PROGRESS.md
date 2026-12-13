@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P61-05-f4b PDF Luminosity 소프트 마스크 (2026-12-13) ===
+현재 작업 번호: P61-05-f4b 완료.
+완료한 내용: 비고립 마스크는 BC 위에서 렌더링하고 고립 마스크는 그룹 결과를 BC와 합성한다. 장치 명도, CalGray·CalRGB의 CIE Y, ICC 프로파일의 XYZ 변환을 거쳐 전달 함수를 적용한다.
+변경 파일: PdfSoftMask, PdfTransparencyGroup, PdfGraphics, PdfColorSpace, PdfDeviceColor, PdfCalibratedColor, PdfIccColor, PdfSoftMaskTest, AGENTS.md와 진행 문서.
+검증 결과: JRE 6u45 64 MiB PDF 회귀 335건 통과, sourcecheck 195개 파일 위반 0건. 고립·비고립 RGB의 Multiply와 제곱 전달, CalGray 감마, CMYK 기본 검정, ICC PCS의 Y·부적격 색 공간·BC 범위를 검증했다.
+미해결 사항: 이미지 마스크·색상 키와 그래픽 상태 마스크의 우선순위, AIS와 이미지 모양을 연결해야 한다.
+다음 작업 번호: P61-05-f4c.
+
 === P61-05-f4a PDF 그래픽 상태 Alpha 소프트 마스크 (2026-12-13) ===
 현재 작업 번호: P61-05-f4a 완료.
 완료한 내용: gs 시점의 CTM으로 마스크 폼을 준비한다. Alpha 그룹은 모양과 알파만 합성하고 전달 함수와 바깥의 값을 반영한다. 완성한 표시·그룹·패턴에 외부 마스크를 붙이며 None과 q/Q 복원을 적용한다.
@@ -7203,6 +7211,10 @@ JBIG2에서 T.6을 공유하며 EOFB와 바이트 소비 위치를 검증했다.
 ### 2026-12-13 P61-05-e7a
 
 심벌 ID의 반복 길이 표와 전송 경계를 검증했다. JRE 6u45 PDF 회귀 301건 통과. 다음은 P61-05-e7b 직접 부호 심벌 사전이다.
+
+### 2026-12-13 P61-05-f4b
+
+Luminosity 마스크의 고립·비고립 배경과 장치·보정·ICC 명도 계산을 검증했다. JRE 6u45 PDF 회귀 335건과 소스 규칙 검사를 통과했다. 다음은 P61-05-f4c 이미지 마스크 우선순위다.
 
 ### 2026-12-13 P61-05-f4a
 

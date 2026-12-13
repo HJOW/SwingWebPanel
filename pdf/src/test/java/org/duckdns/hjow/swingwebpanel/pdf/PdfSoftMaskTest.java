@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Color;
+import java.awt.color.ColorSpace;
+import java.awt.color.ICC_Profile;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -44,6 +46,76 @@ public final class PdfSoftMaskTest {
         near(image, 3, 4, Color.WHITE, "a zero opacity mask preserves knockout shape");
         near(image, 14, 4, Color.RED, "a zero shape mask removes the knockout shape");
         near(image, 21, 4, Color.RED, "outside both marks");
+    }
+
+    /** Checks luminosity conversion after isolated and non-isolated compositing with BC. / 고립·비고립 그룹을 BC와 합성한 뒤 명도 변환을 확인한다.
+     * @throws IOException on unexpected rendering errors / 예상 밖 렌더링 오류 시
+     */
+    public void testLuminosityUsesGroupBackdropAndProcessSpace() throws IOException {
+        String backdrop = "/BC [.2 .4 .6] /TR << /FunctionType 2 /Domain [0 1] /Range [0 1] /N 2 >>";
+        String multiply = "/Times gs 1 0 0 rg 2 1 8 8 re f";
+        BufferedImage isolated = PdfMeshTest.render(luminosityDocument("/CS /DeviceRGB /I true", backdrop, multiply), 1);
+        BufferedImage inherited = PdfMeshTest.render(luminosityDocument("/CS /DeviceRGB /I false", backdrop, multiply), 1);
+        near(isolated, 5, 5, new Color(227, 227, 227), "isolated red is composited with BC after the group");
+        near(inherited, 5, 5, new Color(244, 244, 244), "non-isolated Multiply sees the actual BC");
+        near(inherited, 12, 5, new Color(222, 222, 222), "unpainted pixel uses BC within the group");
+        near(inherited, 19, 5, new Color(222, 222, 222), "outside pixel uses BC and the same transfer");
+        String gray = "/CS [/CalGray << /WhitePoint [.95047 1 1.08883] /Gamma 2 >>]";
+        BufferedImage calibrated = PdfMeshTest.render(luminosityDocument(gray, "/BC [.5]", "/Cal cs .75 sc 2 1 8 8 re f"), 1);
+        near(calibrated, 5, 5, new Color(112, 112, 112), "CalGray computes CIE Y with gamma");
+        near(calibrated, 19, 5, new Color(191, 191, 191), "CIE luminosity derives the outside value");
+        BufferedImage cmyk = PdfMeshTest.render(luminosityDocument("/CS /DeviceCMYK", "", ".5 0 0 .25 k 2 1 8 8 re f"), 1);
+        near(cmyk, 5, 5, new Color(92, 92, 92), "process CMYK luminosity uses both cyan and black");
+        near(cmyk, 19, 5, Color.WHITE, "implicit initial CMYK backdrop is black");
+        BufferedImage icc = PdfMeshTest.render(luminosityDocument("/CS /ICC", "", "/ICC cs .25 .5 .75 sc 2 1 8 8 re f"), 1);
+        near(icc, 5, 5, new Color(136, 136, 136), "ICC luminosity uses Y from its profile connection space");
+    }
+
+    /** Rejects luminosity masks with absent or invalid group space and backdrop components. / 그룹 공간이 없거나 배경 성분이 잘못된 명도 마스크를 거부한다.
+     * @throws IOException on unexpected fixture or rendering errors / 예상 밖 시험 자료 또는 렌더링 오류 시
+     */
+    public void testInvalidLuminosityMaskDefinitions() throws IOException {
+        invalidLuminosity("", "", "requires an explicit group colour space");
+        invalidLuminosity("/CS /DeviceRGB", "/BC [.5 1.5 0]", "backdrop component");
+        invalidLuminosity("/CS [/Lab << /WhitePoint [.95047 1 1.08883] >>]", "", "group blending colour space");
+    }
+
+    /** Checks a specific invalid luminosity definition. / 잘못된 특정 명도 정의를 확인한다.
+     * @param group group colour space options / 그룹 색 공간 옵션
+     * @param settings mask dictionary options / 마스크 사전 옵션
+     * @param message expected diagnostic fragment / 예상 진단 일부
+     * @throws IOException on an unexpected rendering failure / 예상 밖 렌더링 오류 시
+     */
+    private static void invalidLuminosity(String group, String settings, String message) throws IOException {
+        try {
+            PdfMeshTest.render(luminosityDocument(group, settings, ""), 1);
+            Check.isTrue(false, "invalid luminosity mask was accepted");
+        } catch (PdfException e) {
+            Check.isTrue(e.getMessage().contains(message), e.getMessage());
+        }
+    }
+
+    /** Builds a mask group over an opaque backdrop and applies it to a single black fill. / 불투명 배경용 마스크 그룹을 만들고 검정 채우기 하나에 적용한다.
+     * @param group optional group dictionary entries / 선택 그룹 사전 항목
+     * @param settings optional mask dictionary entries / 선택 마스크 사전 항목
+     * @param painting operations to execute in the mask group / 마스크 그룹에서 실행할 연산
+     * @return complete PDF fixture / 완성한 PDF 시험 자료
+     * @throws IOException on fixture errors / 시험 자료 오류 시
+     */
+    private static byte[] luminosityDocument(String group, String settings, String painting) throws IOException {
+        PdfFixture pdf = new PdfFixture();
+        int root = pdf.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = pdf.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 24 10] >>");
+        int page = pdf.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R"
+                + " /Resources << /ExtGState << /Use << /SMask 6 0 R >> >> >> >>");
+        int main = pdf.streamObject(4, "", PdfPageContentTest.ascii("/Use gs 0 g 0 0 24 10 re f"));
+        int form = pdf.streamObject(5, "/Type /XObject /Subtype /Form /BBox [0 0 14 10] /Group << /S /Transparency " + group + " >>"
+                + " /Resources << /ExtGState << /Times << /BM /Multiply /ca .5 >> >>"
+                + " /ColorSpace << /Cal [/CalGray << /WhitePoint [.95047 1 1.08883] /Gamma 2 >>] /ICC [/ICCBased 7 0 R] >> >>",
+                PdfPageContentTest.ascii(painting));
+        int mask = pdf.object(6, 0, "<< /Type /Mask /S /Luminosity /G 5 0 R " + settings + " >>");
+        int profile = pdf.streamObject(7, "/N 3", ICC_Profile.getInstance(ColorSpace.CS_LINEAR_RGB).getData());
+        return PdfPageContentTest.complete(pdf, root, pages, page, main, form, mask, profile);
     }
 
     /** Builds a translated and scaled mask with a transfer function and independent drawing scopes. / 이동·확대한 마스크, 전달 함수, 독립 그리기 범위를 가진 문서를 만든다.

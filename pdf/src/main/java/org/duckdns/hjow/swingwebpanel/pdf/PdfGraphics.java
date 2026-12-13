@@ -1398,7 +1398,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         }
     }
 
-    /** Renders an alpha mask in the captured mark's local device space. / 잡은 표시의 지역 장치 공간에서 알파 마스크를 렌더링한다.
+    /** Renders a soft mask in the captured mark's local device space. / 잡은 표시의 지역 장치 공간에서 소프트 마스크를 렌더링한다.
      * @param source mark that will receive the mask / 마스크를 받을 표시
      * @param mask definition with the CTM captured by gs / gs에서 CTM을 보관한 마스크 정의
      * @param offset caller source position / 호출자 원본 위치
@@ -1409,10 +1409,12 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         PdfGraphics context = new PdfGraphics(this, source.canvas, source.image, null, resources, mask.initial, 1, false);
         PdfGraphics prepared = context.prepareForm(mask.entries, offset);
         PdfColorSpace space = mask.group.space(prepared.colors, true, offset);
-        int outside = mask.sample(0, new double[1]);
-        // 알파 마스크의 배경은 최종 알파에 기여하지 않으므로 투명 계층에서 평가한다.
+        double[] backdrop = mask.backdrop(file, space, offset);
+        int outside = mask.sample(mask.luminosity ? space.luminosity(backdrop) : 0, new double[1]);
+        boolean isolated = !mask.luminosity || mask.group.isolated;
+        // 알파 마스크는 배경을 생략하고 명도 마스크는 그룹의 고립 설정을 적용한다.
         PdfTransparencyGroup.Layer samples = PdfTransparencyGroup.open(source.canvas, prepared.state.clip, source.image, null,
-                true, mask.group.knockout, space, true, content, offset);
+                isolated, mask.group.knockout, space, !mask.luminosity, backdrop, content, offset);
         if (samples == null) {
             return new PdfSoftMask.Samples(null, outside);
         }
@@ -1421,7 +1423,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             PdfGraphics child = new PdfGraphics(prepared, samples.canvas, samples.image, samples, prepared.resources, prepared.state, 1, false);
             child.resetTransparency();
             child.runForm(mask.form);
-            samples.mapAlphaMask(mask, offset);
+            samples.mapMask(mask, backdrop, outside, offset);
             ready = true;
             return new PdfSoftMask.Samples(samples, outside);
         } finally {
