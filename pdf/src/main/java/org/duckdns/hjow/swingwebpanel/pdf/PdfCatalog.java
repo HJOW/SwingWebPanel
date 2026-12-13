@@ -90,6 +90,10 @@ final class PdfCatalog {
     private final Map<Integer, Integer> indices = new HashMap<Integer, Integer>();
     /** Lazily prepared document label ranges. / 필요한 시점에 준비하는 문서 레이블 범위. */
     private PdfPageLabels labels;
+    /** Shared lookup of destinations used by outline and annotation items. / 개요와 주석 항목이 함께 쓰는 목적지 검색기. */
+    private final PdfNavigation navigation;
+    /** Lazily read document outline. / 필요한 시점에 읽는 문서 개요. */
+    private List<PdfOutline.Item> outline;
 
     /** Opens a catalog from the latest trailer's Root reference. / 최신 트레일러의 Root 참조에서 카탈로그를 연다.
      * @param file open PDF file / 열린 PDF 파일
@@ -101,6 +105,7 @@ final class PdfCatalog {
         requireType(catalog, "Catalog");
         PdfObject root = catalog.get("Pages");
         new PageTree().visit(root, new Inherited(null, null, null, null), 0);
+        navigation = new PdfNavigation(file, this);
     }
 
     /** Returns the immutable catalog entries used by higher-level document features. / 문서 기능에서 사용할 카탈로그의 불변 항목을 반환한다.
@@ -135,6 +140,24 @@ final class PdfCatalog {
     int pageIndex(PdfObject.Reference page) {
         Integer index = indices.get(Integer.valueOf(page.number));
         return index != null && pages.get(index.intValue()).reference.generation == page.generation ? index.intValue() : -1;
+    }
+
+    /** Returns the shared document navigation resolver. / 문서 이동 해석기를 반환한다.
+     * @return local destination and URI resolver / 로컬 목적지 및 URI 해석기
+     */
+    PdfNavigation navigation() {
+        return navigation;
+    }
+
+    /** Returns the top-level outline items in document order. / 문서 순서의 최상위 개요 항목을 반환한다.
+     * @return immutable outline items / 불변 개요 항목
+     * @throws IOException on malformed outline structure / 개요 구조가 잘못되었을 때
+     */
+    synchronized List<PdfOutline.Item> outline() throws IOException {
+        if (outline == null) {
+            outline = PdfOutline.read(file, catalog.get("Outlines"), navigation);
+        }
+        return outline;
     }
 
     /** Reads a named tree under the catalog Names dictionary. / 카탈로그의 Names 사전에서 지정한 이름 트리를 읽는다.
