@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-d2-c3a SCTP FORWARD TSN 프레이밍 (2026-12-13) ===
+현재 작업 번호: P55-03-d2-c3a 완료, P55-03-d2-c3b1 미완료.
+완료한 내용: RFC 3758의 타입 192 청크와 누적 TSN·생략 스트림/SSN 쌍을 읽고 쓴다. 수신 예약 플래그는 무시하고 송신 시 0을 사용한다. 수신·송신·협상·혼잡 검증을 하위 항목으로 나눴다.
+변경 파일: SctpForwardTsn, SctpForwardTsnTest, AGENTS.md, docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 TestRunner net.rtc.sctp 42건 통과, 실패·건너뜀 0건. RFC 3758 §3.2(2004-05, 기존 2026-12-12 tools/webfetch 사본)를 참고해 고정 청크 바이트와 unsigned 경계·잘림을 대조했다.
+미해결 사항: 수신 스트림 전달, 송신 만료와 포기, 초기화 협상 및 혼잡 제어가 남았다.
+다음 작업 번호: P55-03-d2-c3b1.
+
 === P55-03-b4-c3c3c3 Chromium Trickle TURN 릴레이 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c3c3c3, P55-03-b4-c3 및 P55-03-b 완료. P55-03-d2-c3 미완료.
 완료한 내용: Java 6 Swing 릴레이 전용 피어와 Chromium 간에 후보 없는 SDP 뒤 후보·완료를 교환했다. 로컬 TURN 서버로 한글과 바이너리를 왕복하고 채널과 할당을 닫았다.
@@ -7739,6 +7747,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P55-03-d2-c3a SCTP FORWARD TSN 프레이밍
+
+고정 형식과 unsigned 경계를 대조했고 Java 6 SCTP 회귀 42건이 통과했다.
 
 ### 2026-12-13 · P55-03-b4-c3c3c3 Chromium Trickle TURN 릴레이
 
