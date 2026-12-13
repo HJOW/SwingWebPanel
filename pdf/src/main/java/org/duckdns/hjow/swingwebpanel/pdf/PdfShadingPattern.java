@@ -74,6 +74,6 @@ final class PdfShadingPattern implements PdfPatternSource {
         AffineTransform toPage = new AffineTransform(selection.initial.transform);
         toPage.concatenate(matrix);
         shading.paint(target, content, toPage, PdfBlendComposite.create(PdfBlendMode.NORMAL, opacity, content, offset),
-                true, shadeOpacity, offset);
+                true, shadeOpacity, PdfProcessPaint.DISPLAY, offset);
     }
 }

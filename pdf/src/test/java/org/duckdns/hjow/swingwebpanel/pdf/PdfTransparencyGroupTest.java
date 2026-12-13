@@ -97,6 +97,7 @@ public final class PdfTransparencyGroupTest {
         byte[] oneWay = profile.clone();
         int tagCount = (int) PdfBits.unsigned(oneWay, 128 * 8, 32);
         boolean changed = false;
+        // 태그 표 안에서만 대상 원색 서명을 찾는다.
         for (int i = 132; i < 132 + 12 * tagCount; i += 12) {
             if (oneWay[i] == 'b' && oneWay[i + 1] == 'X' && oneWay[i + 2] == 'Y' && oneWay[i + 3] == 'Z') {
                 oneWay[i] = 'A';
@@ -109,6 +110,44 @@ public final class PdfTransparencyGroupTest {
         }
         Check.isTrue(changed, "linear RGB profile contains a blue colorant tag");
         assertInvalidGroupSpace(calibratedDocument("/DeviceGray", oneWay));
+    }
+
+    /** Checks process components through image interpolation, a soft mask and continuous shading. / 이미지 보간·소프트 마스크·연속 음영에서 프로세스 성분을 확인한다.
+     * @throws IOException on unexpected rendering errors / 예상 밖 렌더링 오류 시
+     */
+    public void testRasterAndShadingPreserveBlackForBlending() throws IOException {
+        BufferedImage image = PdfMeshTest.render(processRasterDocument(), 1);
+        near(image, 2, 5, new Color(96, 239, 239), "packed CMYK image uses original black");
+        near(image, 5, 5, new Color(167, 239, 239), "image interpolates process channels before blending");
+        near(image, 8, 5, new Color(239, 239, 239), "screen uses zero cyan from the right-hand pixel");
+        near(image, 17, 5, new Color(48, 215, 215), "independent opacity affects both planes equally");
+        near(image, 26, 5, new Color(126, 239, 239), "axial shading retains black near its left end");
+        near(image, 32, 5, new Color(197, 239, 239), "axial shading interpolates process components");
+        near(image, 39, 5, new Color(0, 191, 191), "untouched CMYK backdrop");
+    }
+
+    /** Builds a process page with two filtered images and a continuous CMYK shading. / 필터 이미지 둘과 연속 CMYK 음영이 있는 프로세스 쪽을 만든다.
+     * @return complete PDF fixture / 완성한 PDF 시험 자료
+     * @throws IOException on fixture errors / 시험 자료 오류 시
+     */
+    private static byte[] processRasterDocument() throws IOException {
+        PdfFixture fixture = new PdfFixture();
+        int root = fixture.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        int pages = fixture.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 40 14] >>");
+        int page = fixture.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R"
+                + " /Group << /S /Transparency /CS /DeviceCMYK >> /Resources << /XObject << /Ramp 5 0 R /Masked 6 0 R >>"
+                + " /ExtGState << /Screen 8 0 R >> /Shading << /Shade 9 0 R >> >> >>");
+        int main = fixture.streamObject(4, "", PdfPageContentTest.ascii(".75 0 0 .25 k 0 0 40 14 re f /Screen gs"
+                + " q 11 0 0 10 0 2 cm /Ramp Do Q q 8 0 0 10 14 2 cm /Masked Do Q /Shade sh"));
+        String baseImage = "/Type /XObject /Subtype /Image /ColorSpace /DeviceCMYK /Height 1 /BitsPerComponent 8 /Filter /ASCIIHexDecode";
+        int ramp = fixture.streamObject(5, baseImage + " /Width 2 /Interpolate true", PdfPageContentTest.ascii("BF00004000BF0040>"));
+        int masked = fixture.streamObject(6, baseImage + " /Width 1 /SMask 7 0 R", PdfPageContentTest.ascii("BF000040>"));
+        int mask = fixture.streamObject(7, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8",
+                new byte[] { (byte) 128 });
+        int screen = fixture.object(8, 0, "<< /Type /ExtGState /BM /Screen >>");
+        int shade = fixture.object(9, 0, "<< /ShadingType 2 /ColorSpace /DeviceCMYK /BBox [24 2 36 12] /Coords [24 0 36 0]"
+                + " /Function << /FunctionType 2 /Domain [0 1] /C0 [.75 0 0 .25] /C1 [0 .75 0 .25] /N 1 >> >>");
+        return PdfPageContentTest.complete(fixture, root, pages, page, main, ramp, masked, mask, screen, shade);
     }
 
     /** Checks that the fixture specifically fails blending colour validation. / 시험 자료가 혼합 색 검증으로 실패하는지 확인한다.

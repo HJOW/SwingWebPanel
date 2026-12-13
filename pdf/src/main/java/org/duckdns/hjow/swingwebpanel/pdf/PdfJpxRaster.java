@@ -41,10 +41,11 @@ final class PdfJpxRaster {
      * @param space effective embedded or PDF image color space / 적용하는 내장 또는 PDF 이미지 색 공간
      * @param colorKey optional inclusive native sample ranges / 선택 원래 샘플 포함 범위
      * @param matte optional external soft-mask matte used to restore original colors / 원래 색을 복원하는 선택 외부 소프트 마스크 배경색
+     * @param plane display, primary or black plane / 표시·기본·검정 평면
      * @return opaque or transparent raster, depending on the color space / 색 공간에 따라 불투명 또는 투명한 래스터
      * @throws IOException when a sample conversion fails or rendering stops / 샘플 변환 실패 또는 렌더링 중단 시
      */
-    BufferedImage render(PdfColorSpace space, long[] colorKey, PdfImage.Matte matte) throws IOException {
+    BufferedImage render(PdfColorSpace space, long[] colorKey, PdfImage.Matte matte, int plane) throws IOException {
         int width = bounds.width();
         int height = bounds.height();
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
@@ -53,6 +54,7 @@ final class PdfJpxRaster {
         PdfIndexedColor indexed = space instanceof PdfIndexedColor ? (PdfIndexedColor) space : null;
         PdfColorSpace base = indexed == null ? null : indexed.base();
         double[] paletteValues = premultiplied && base != null ? new double[base.components] : null;
+        double[] palette = PdfProcessPaint.palette(space, plane);
         // 이미지 내 좌표에 JPEG 2000 기준 격자의 원점을 더한다.
         for (int y = 0; y < height; y++) {
             PdfInput.checkInterrupted();
@@ -97,9 +99,9 @@ final class PdfJpxRaster {
                         double low = base.ranges[c * 2];
                         paletteValues[c] = low + (paletteValues[c] - low) / opacity;
                     }
-                    color = base.rgb(paletteValues);
+                    color = PdfProcessPaint.sample(base, paletteValues, null, plane);
                 } else {
-                    color = space.rgb(values);
+                    color = PdfProcessPaint.sample(space, values, palette, plane);
                 }
                 if (color != null) {
                     int coverage = (int) Math.round(opacity * color.getAlpha());

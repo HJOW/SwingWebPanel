@@ -193,6 +193,10 @@ final class PdfTransparencyGroup {
         PdfColorSpace solidSpace;
         /** Unconverted solid mark components, if available. / 사용할 수 있는 경우 변환하기 전 단색 표시 성분. */
         double[] solidComponents;
+        /** Native source space encoded in an elementary mark's paint planes, when applicable. / 기본 표시의 그리기 평면에 부호화한 원본 공간 또는 사용하지 않으면 null. */
+        PdfColorSpace rasterSpace;
+        /** Secondary plane carrying the K channel of a CMYK mark. / CMYK 표시의 K 채널을 담는 보조 평면. */
+        private BufferedImage blackPlane;
 
         /** Records the allocated surface and its coordinate mapping. / 할당한 그리기 대상과 그 좌표 대응을 기록한다.
          * @param content page memory owner / 쪽 메모리 소유자
@@ -237,6 +241,23 @@ final class PdfTransparencyGroup {
          */
         boolean tracksShape() {
             return groupShape != null;
+        }
+
+        /** Opens the independent canvas for a fourth process channel. / 네 번째 프로세스 채널을 그릴 독립 캔버스를 연다.
+         * @param offset operator position / 연산자 위치
+         * @return canvas aligned with the first three process channels / 처음 세 프로세스 채널과 정렬한 캔버스
+         * @throws IOException on work or memory limit / 작업 또는 메모리 한도 초과 시
+         */
+        Graphics2D openBlackPlane(long offset) throws IOException {
+            long pixels = (long) bounds.width * bounds.height;
+            content.chargeImage(pixels, offset);
+            content.beginLayer(4 * pixels, offset);
+            blackPlane = new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D black = blackPlane.createGraphics();
+            black.setRenderingHints(canvas.getRenderingHints());
+            black.setTransform(canvas.getTransform());
+            black.setClip(canvas.getClip());
+            return black;
         }
 
         /** Copies part of the group's original backdrop for a nested non-isolated group. / 중첩 비고립 그룹에 제공할 그룹의 원래 배경 일부를 복사한다.
@@ -298,6 +319,10 @@ final class PdfTransparencyGroup {
             private final PdfBlendMode mode;
             /** Raster and optional native colour samples belonging to the supplied mark. / 제공한 표시의 래스터와 선택 원본 색 성분. */
             private final Layer mark;
+            /** Actual source colour space for the raster samples. / 래스터 샘플의 실제 원본 색 공간. */
+            private final PdfColorSpace frontSpace;
+            /** Raster of the fourth component when present. / 네 번째 색 성분이 있는 경우 그 래스터. */
+            private final int[] black;
             /** Scratch components of the source object. / 원본 객체의 작업 성분. */
             private final double[] source = new double[colorSpace.components];
             /** Source colour before conversion and bounds adjustment. / 변환과 범위 보정 전 원본 색. */
@@ -321,6 +346,8 @@ final class PdfTransparencyGroup {
             BlendPixel(PdfBlendMode mode, Layer mark) throws PdfException {
                 this.mode = mode;
                 this.mark = mark;
+                frontSpace = mark.rasterSpace == null ? mark.colorSpace : mark.rasterSpace;
+                black = mark.blackPlane == null ? null : pixels(mark.blackPlane);
                 if (mark.solidSpace != null) {
                     convert(mark.solidSpace, mark.solidComponents, colorSpace, source, rgb);
                 }
@@ -347,9 +374,17 @@ final class PdfTransparencyGroup {
                 // 단색 외의 표시만 장치 화소마다 색을 읽는다.
                 if (mark.solidSpace == null) {
                     int key = mark.components == null ? front & 0xFFFFFF : mark.components[sourceIndex];
+                    if (black != null) {
+                        key |= (black[sourceIndex] & 0xFF0000) << 8;
+                    }
                     if (!sourceKnown || key != lastSource) {
-                        readComponents(front, mark.components, sourceIndex, mark.colorSpace.components, supplied);
-                        convert(mark.colorSpace, supplied, colorSpace, source, rgb);
+                        if (mark.rasterSpace == null) {
+                            readComponents(front, mark.components, sourceIndex, frontSpace.components, supplied);
+                        } else {
+                            PdfBlendComposite.unpack(front, supplied);
+                            supplied[3] = (key >>> 24) / 255.0;
+                        }
+                        convert(frontSpace, supplied, colorSpace, source, rgb);
                         sourceKnown = true;
                         lastSource = key;
                     }
@@ -473,7 +508,15 @@ final class PdfTransparencyGroup {
          * @return contiguous pixel array in the local device space / 지역 장치 공간의 연속 화소 배열
          */
         private int[] pixels() {
-            return ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+            return pixels(image);
+        }
+
+        /** Accesses straight-ARGB storage shared by the paint planes. / 그리기 평면이 사용하는 비사전 곱 ARGB 저장소를 반환한다.
+         * @param plane image for one set of channels / 채널 묶음 하나의 이미지
+         * @return contiguous pixel array / 연속 화소 배열
+         */
+        private static int[] pixels(BufferedImage plane) {
+            return ((DataBufferInt) plane.getRaster().getDataBuffer()).getData();
         }
 
         /** Paints the group result exactly once with the caller's outer transparency. / 호출자가 지정한 외부 투명도로 그룹 결과를 한 번만 그린다.
@@ -539,6 +582,10 @@ final class PdfTransparencyGroup {
         void dispose() {
             canvas.dispose();
             image.flush();
+            if (blackPlane != null) {
+                blackPlane.flush();
+                content.endLayer(4L * bounds.width * bounds.height);
+            }
             content.endLayer(bytes);
         }
     }

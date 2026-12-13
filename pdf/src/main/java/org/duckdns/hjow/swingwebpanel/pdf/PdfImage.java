@@ -267,16 +267,38 @@ final class PdfImage {
      * @throws IOException on truncated rows, invalid colours or cancellation / 행 잘림·색 오류 또는 중단 시
      */
     BufferedImage raster(byte[] data, Color stencilColor, long[] colorKey, Matte matte, long offset) throws IOException {
+        return raster(data, stencilColor, colorKey, matte, PdfProcessPaint.DISPLAY, offset);
+    }
+
+    /** Exposes the native process space when colour samples are available. / 색 샘플을 쓸 수 있을 때 원래 프로세스 공간을 반환한다.
+     * @return native process space or null for a stencil or an unsupported space / 원래 프로세스 공간, 스텐실 또는 미지원 공간이면 null
+     */
+    PdfColorSpace processSpace() {
+        return stencil ? null : PdfProcessPaint.processSpace(colors);
+    }
+
+    /** Converts decoded samples into a display or native process plane. / 디코딩한 샘플을 표시 또는 원래 프로세스 평면으로 변환한다.
+     * @param data decoded stream bytes / 디코딩한 스트림 바이트
+     * @param stencilColor current nonstroking colour for a stencil / 스텐실에 사용할 채우기 색
+     * @param colorKey optional transparent sample ranges / 선택 투명 샘플 범위
+     * @param matte optional prior blend colour and corresponding alpha samples / 선택 사전 합성 색과 이에 대응하는 알파 샘플
+     * @param plane display, primary or black plane / 표시·기본·검정 평면
+     * @param offset caller source location / 호출자 원본 위치
+     * @return standalone sampled raster / 독립 샘플 이미지
+     * @throws IOException on malformed samples or cancellation / 샘플 오류 또는 중단 시
+     */
+    BufferedImage raster(byte[] data, Color stencilColor, long[] colorKey, Matte matte, int plane, long offset) throws IOException {
         checkLength(data, offset);
         if (stencil) {
             return stencilRaster(data, stencilColor);
         }
         if (jpx != null) {
-            return jpx.render(colors, colorKey, matte);
+            return jpx.render(colors, colorKey, matte, plane);
         }
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
         double[] components = new double[colors.components];
+        double[] palette = PdfProcessPaint.palette(colors, plane);
         // 매 행의 처음 비트 위치를 독립적으로 계산해 행 끝의 패딩을 건너뛴다.
         for (int y = 0; y < height; y++) {
             PdfInput.checkInterrupted();
@@ -300,7 +322,7 @@ final class PdfImage {
                     if (matte != null) {
                         matte.restore(components, x, y);
                     }
-                    Color color = colors.rgb(components);
+                    Color color = PdfProcessPaint.sample(colors, components, palette, plane);
                     pixels[out + x] = color == null ? 0 : color.getRGB();
                 }
             }

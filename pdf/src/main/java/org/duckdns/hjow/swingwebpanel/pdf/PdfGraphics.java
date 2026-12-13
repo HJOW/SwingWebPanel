@@ -388,7 +388,17 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             return;
         }
         try {
-            shading.paint(mark.graphics, content, state.transform, mark.graphics.getComposite(), false, 1, offset);
+            PdfColorSpace space = shading.processSpace();
+            int plane = mark.primaryPlane(space);
+            shading.paint(mark.graphics, content, state.transform, mark.graphics.getComposite(), false, 1, plane, offset);
+            if (plane == PdfProcessPaint.PRIMARY && space.components == 4) {
+                Graphics2D black = mark.captured.openBlackPlane(offset);
+                try {
+                    shading.paint(black, content, state.transform, black.getComposite(), false, 1, PdfProcessPaint.BLACK, offset);
+                } finally {
+                    black.dispose();
+                }
+            }
             mark.finish();
         } finally {
             mark.dispose();
@@ -614,20 +624,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     private void drawMaskedRaster(PdfImage layout, byte[] data, PdfImage.Matte matte, BufferedImage alpha, boolean maskInterpolate,
             long offset) throws IOException {
         try {
-            BufferedImage raster = layout.raster(data, null, null, matte, offset);
-            try {
-                Mark mark = mark(Color.BLACK, state.fillAlpha, unitBox(), offset);
-                if (mark != null) {
-                    try {
-                        PdfMaskedImage.paint(mark.graphics, state.transform, raster, layout.interpolate, alpha, maskInterpolate, content, offset);
-                        mark.finish();
-                    } finally {
-                        mark.dispose();
-                    }
-                }
-            } finally {
-                raster.flush();
-            }
+            paintImage(layout, data, null, matte, alpha, maskInterpolate, null, offset);
         } finally {
             alpha.flush();
         }
@@ -667,17 +664,74 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             paintPattern(state.fillPattern, clip, state.fillAlpha, offset);
             return;
         }
-        BufferedImage raster = layout.raster(bytes, state.fill, colorKey, offset);
+        paintImage(layout, bytes, colorKey, null, null, false, placement, offset);
+    }
+
+    /** Paints a complete image mark and retains its native channels when the parent tracks process blending. / 완전한 이미지 표시를 그리며 상위가 프로세스 혼합을 추적하면 원래 채널을 보존한다.
+     * @param layout image sample layout / 이미지 샘플 배치
+     * @param bytes decoded image samples / 디코딩한 이미지 샘플
+     * @param colorKey optional transparent sample ranges / 선택 투명 샘플 범위
+     * @param matte optional correction for samples already blended to a background / 원래 배경에 합성한 샘플의 선택 보정
+     * @param alpha optional separate image mask / 선택 개별 이미지 마스크
+     * @param maskInterpolate whether to interpolate the separate mask / 개별 마스크를 보간할지 여부
+     * @param placement image-to-page placement for an unmasked source / 별도 마스크가 없는 원본의 이미지에서 쪽으로의 배치
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException on paint, sample or budget failure / 그리기·샘플·한도 오류 시
+     */
+    private void paintImage(PdfImage layout, byte[] bytes, long[] colorKey, PdfImage.Matte matte, BufferedImage alpha,
+            boolean maskInterpolate, AffineTransform placement, long offset) throws IOException {
+        Mark mark = layout.stencil ? solidMark(false, unitBox(), offset) : mark(Color.BLACK, state.fillAlpha, unitBox(), offset);
+        if (mark == null) {
+            return;
+        }
         try {
-            Mark mark = mark(Color.BLACK, state.fillAlpha, unitBox(), offset);
-            if (mark != null) {
+            PdfColorSpace space = layout.processSpace();
+            int plane = mark.primaryPlane(space);
+            paintImagePlane(mark.graphics, layout, bytes, colorKey, matte, alpha, maskInterpolate, placement, plane, offset);
+            // 네 번째 성분은 별도 평면에서 같은 변환·보간·클립의 영향을 받는다.
+            if (plane == PdfProcessPaint.PRIMARY && space.components == 4) {
+                content.chargeImage((long) layout.width * layout.height * space.components, offset);
+                Graphics2D black = mark.captured.openBlackPlane(offset);
                 try {
-                    mark.graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                            layout.interpolate ? RenderingHints.VALUE_INTERPOLATION_BILINEAR : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                    mark.graphics.drawImage(raster, placement, null);
-                    mark.finish();
+                    paintImagePlane(black, layout, bytes, colorKey, matte, alpha, maskInterpolate, placement, PdfProcessPaint.BLACK, offset);
                 } finally {
-                    mark.dispose();
+                    black.dispose();
+                }
+            }
+            mark.finish();
+        } finally {
+            mark.dispose();
+        }
+    }
+
+    /** Samples, places and releases one image plane. / 한 이미지 평면을 샘플링·배치하고 해제한다.
+     * @param target paint plane canvas / 그리기 평면 캔버스
+     * @param layout image sample layout / 이미지 샘플 배치
+     * @param bytes decoded image samples / 디코딩한 이미지 샘플
+     * @param colorKey optional transparent sample ranges / 선택 투명 샘플 범위
+     * @param matte optional correction for preblended samples / 사전 합성 샘플에 대한 선택 보정
+     * @param alpha optional separate image mask / 선택 개별 이미지 마스크
+     * @param maskInterpolate whether to interpolate the separate mask / 개별 마스크를 보간할지 여부
+     * @param placement image-to-page placement for an unmasked source / 별도 마스크가 없는 원본의 이미지에서 쪽으로의 배치
+     * @param plane display, primary or black plane / 표시·기본·검정 평면
+     * @param offset caller source position / 호출자 원본 위치
+     * @throws IOException on paint or sample failure / 그리기 또는 샘플 오류 시
+     */
+    private void paintImagePlane(Graphics2D target, PdfImage layout, byte[] bytes, long[] colorKey, PdfImage.Matte matte, BufferedImage alpha,
+            boolean maskInterpolate, AffineTransform placement, int plane, long offset) throws IOException {
+        BufferedImage raster = layout.raster(bytes, state.fill, colorKey, matte, plane, offset);
+        try {
+            if (alpha == null) {
+                target.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                        layout.interpolate ? RenderingHints.VALUE_INTERPOLATION_BILINEAR : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                target.drawImage(raster, placement, null);
+            } else {
+                // 타일 마스크가 장치 변환을 바꾸더라도 다른 평면의 기준 좌표를 유지한다.
+                Graphics2D masked = (Graphics2D) target.create();
+                try {
+                    PdfMaskedImage.paint(masked, state.transform, raster, layout.interpolate, alpha, maskInterpolate, content, offset);
+                } finally {
+                    masked.dispose();
                 }
             }
         } finally {
@@ -1294,6 +1348,18 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             this.captured = captured;
             this.alpha = alpha;
             this.offset = offset;
+        }
+
+        /** Chooses native channels for a captured process raster. / 잡은 프로세스 래스터의 원래 채널을 선택한다.
+         * @param space native source process space or null / 원래 원본 프로세스 공간 또는 null
+         * @return native primary or display plane selector / 원래 기본 또는 표시 평면 선택값
+         */
+        int primaryPlane(PdfColorSpace space) {
+            if (captured == null || space == null || space == PdfDeviceColor.RGB) {
+                return PdfProcessPaint.DISPLAY;
+            }
+            captured.rasterSpace = space;
+            return PdfProcessPaint.PRIMARY;
         }
 
         /** Composites the completed raster once if an independent mark was captured. / 독립 표시를 잡았으면 완성한 래스터를 한 번 합성한다.

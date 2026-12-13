@@ -157,6 +157,13 @@ final class PdfShading {
         return new PdfShading(geometry, null, new AffineTransform(), box, null, functions, colors, background, 1, antialias, 0);
     }
 
+    /** Reports a native process space for sampled shading output. / 샘플링한 음영 출력의 원래 프로세스 공간을 반환한다.
+     * @return space for native sampling or null / 원래 샘플링 공간 또는 null
+     */
+    PdfColorSpace processSpace() {
+        return PdfProcessPaint.processSpace(colors);
+    }
+
     /** Renders within the caller's clipping region and opacity. / 호출자의 자르기 범위와 불투명도 안에서 렌더링한다.
      * @param canvas initial page-space canvas with applied clip / 자르기를 적용한 초기 쪽 공간 그리기 대상
      * @param content shared page work budget / 쪽 공용 작업 예산
@@ -164,11 +171,12 @@ final class PdfShading {
      * @param composite composition of output shading samples / 출력 음영 샘플의 합성 방식
      * @param inPattern whether the shading background is available / 음영 배경을 적용할 패턴인지 여부
      * @param shadeOpacity internal alpha before adding the shading over a pattern background / 패턴 배경에 음영을 올리기 전 내부 알파
+     * @param plane display, primary or black colour plane / 표시·기본·검정 색 평면
      * @param offset source operator offset / 원본 연산자 오프셋
      * @throws IOException when a pixel evaluation fails or exhausts its budget / 화소 평가 실패 또는 예산 초과 시
      */
     void paint(Graphics2D canvas, PdfContent content, AffineTransform toPage, Composite composite, boolean inPattern, float shadeOpacity,
-            long offset) throws IOException {
+            int plane, long offset) throws IOException {
         AffineTransform geometryToPage = new AffineTransform(toPage);
         geometryToPage.concatenate(geometryMatrix);
         Graphics2D target = (Graphics2D) canvas.create();
@@ -218,7 +226,7 @@ final class PdfShading {
             int cost = (sampleWork + functionWork + colors.work()) * (antialias ? 4 : 1);
             content.chargeShading((long) bounds.width * bounds.height, cost, offset);
             target.setComposite(composite);
-            raster(target, bounds, prepared, pixelsToGeometry, pixelsToShading, backdrop, shadeOpacity);
+            raster(target, bounds, prepared, pixelsToGeometry, pixelsToShading, backdrop, shadeOpacity, plane);
         } finally {
             target.dispose();
         }
@@ -232,11 +240,12 @@ final class PdfShading {
      * @param clipTransform device to shading clip coordinates when a background is present / 배경이 있을 때 장치에서 음영 자르기 좌표로의 변환
      * @param backdrop optional background used outside the evaluated geometry / 평가 영역 바깥에 쓰는 선택 배경
      * @param shadeOpacity internal shade opacity / 내부 음영 불투명도
+     * @param plane display, primary or black colour plane / 표시·기본·검정 색 평면
      * @throws IOException on cancellation or failed pixel evaluation / 중단 또는 화소 평가 실패 시
      */
     private void raster(Graphics2D target, Rectangle bounds, Geometry prepared, AffineTransform transform, AffineTransform clipTransform,
-            Color backdrop, float shadeOpacity) throws IOException {
-        Sample sample = new Sample(prepared, transform, clipTransform, backdrop, shadeOpacity);
+            Color backdrop, float shadeOpacity, int plane) throws IOException {
+        Sample sample = new Sample(prepared, transform, clipTransform, backdrop, shadeOpacity, plane);
         BufferedImage image = new BufferedImage(TILE, TILE, BufferedImage.TYPE_INT_ARGB);
         int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
         try {
@@ -273,6 +282,8 @@ final class PdfShading {
         private final int backdrop;
         /** Internal alpha of each painted sample. / 칠한 샘플의 내부 알파. */
         private final int shadeAlpha;
+        /** Output plane used for the originating process colour space. / 원본 프로세스 공간에 사용하는 출력 평면. */
+        private final int plane;
 
         /** Captures the raster transform and background for this paint operation. / 현재 그리기의 래스터 변환과 배경을 보관한다.
          * @param prepared geometry ready to sample / 샘플링할 수 있는 영역
@@ -280,8 +291,9 @@ final class PdfShading {
          * @param clipPixels device to BBox transform when needed / 필요할 때 장치부터 BBox까지의 변환
          * @param background optional background colour / 선택 배경 색
          * @param shadeOpacity internal shade opacity / 내부 음영 불투명도
+         * @param plane display, primary or black colour plane / 표시·기본·검정 색 평면
          */
-        Sample(Geometry prepared, AffineTransform fromPixels, AffineTransform clipPixels, Color background, float shadeOpacity) {
+        Sample(Geometry prepared, AffineTransform fromPixels, AffineTransform clipPixels, Color background, float shadeOpacity, int plane) {
             this.prepared = prepared;
             fromPixels.getMatrix(transform);
             clipTransform = clipPixels == null ? null : new double[6];
@@ -290,6 +302,7 @@ final class PdfShading {
             }
             backdrop = background == null ? 0 : background.getRGB();
             shadeAlpha = Math.round(shadeOpacity * 255);
+            this.plane = plane;
         }
 
         /** Evaluates a rectangular subregion of the temporary image buffer. / 임시 이미지 버퍼의 사각형 하위 영역을 계산한다.
@@ -355,7 +368,7 @@ final class PdfShading {
                 functions.evaluate(input, components, single);
                 output = components;
             }
-            Color color = colors.rgb(output);
+            Color color = PdfProcessPaint.sample(colors, output, null, plane);
             if (color == null) {
                 return backdrop;
             }
