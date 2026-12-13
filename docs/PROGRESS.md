@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P62-03-c2a 팝업 PDF 표시와 수명 (2026-12-13) ===
+현재 작업 번호: P62-03-c2a 완료.
+완료한 내용: 부모의 실제 클릭으로 팝업을 열어 PDF 공급자 상속과 HTTP PDF 표시·다음 쪽 클릭을 확인했다. 팝업 폐기 후 부모 URL·원문·이력도 확인했다.
+변경 파일: PdfBrowserIntegrationTest, AGENTS.md, docs/PROGRESS.md.
+검증 결과: Maven JDK 8u202, 컴파일·시험 JDK/JRE 6u45에서 `mvn -B -o -pl pdf -am -Dtest.filter=PdfBrowserIntegrationTest test`: 6건 통과, 실패 0건. sourcecheck 변경 파일 2개 위반 0건.
+미해결 사항: 프레임 교체·제거 후 원본 수명, 입력·다운로드 정책 및 새로고침은 미검증이다. P62-03 전체는 미완료다.
+다음 작업 번호: P62-03-c2b.
+
 === P62-03-c1 독립 PDF 프레임 표시 (2026-12-13) ===
 현재 작업 번호: P62-03-c1 완료.
 완료한 내용: HTTP로 받은 서로 다른 PDF 두 개를 iframe에 동시에 표시하고 실제 Swing 페인트의 빨강·파랑 화소, 부모 URL·원문·이력과 부모의 빈 페이지 이동을 확인했다.

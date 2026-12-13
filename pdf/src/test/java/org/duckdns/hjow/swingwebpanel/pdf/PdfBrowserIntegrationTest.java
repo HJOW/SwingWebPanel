@@ -22,6 +22,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.WindowRequest;
 import org.duckdns.hjow.swingwebpanel.core.BrowserSession;
 import org.duckdns.hjow.swingwebpanel.core.HtmlPageDocument;
 import org.duckdns.hjow.swingwebpanel.core.PageView;
@@ -74,6 +75,53 @@ public final class PdfBrowserIntegrationTest {
             }
             Check.equal("about:blank", panel.getPage(), "parent navigation replaces both frame documents");
         } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Opens and manipulates a PDF in a popup without replacing the opener.
+     * 팝업에서 PDF를 열고 조작해도 창을 연 문서를 교체하지 않는다.
+     * @throws Exception on loading or interaction failure / 읽기 또는 상호작용 실패 시 */
+    public void testPopupInheritsPdfProviderAndKeepsOwnPage() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        SwingWebPanel child = null;
+        String html = "<!doctype html><button id='open' onclick=\"window.open('/child.pdf','pdf')\">Open PDF</button>";
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html(html));
+            server.routeFixed("/child.pdf", new TestHttpServer.Response(200).bytes("application/pdf", twoPages()));
+            server.start();
+            panel.setPopupBlockingEnabled(false);
+            panel.setPage(server.url("/page"));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 부모 문서가 확정될 때까지 기다린 뒤 실제 Swing 클릭을 보낸다.
+            while (!server.url("/page").equals(panel.getPage()) && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            Check.equal(server.url("/page"), panel.getPage(), "opener is loaded");
+            click(panel, awaitBox(panel, "open", false));
+            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 팝업을 열라는 요청이 EDT에 전달될 때까지 기다린다.
+            while (panel.popup == null && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            child = panel.popup;
+            Check.isTrue(child != null, "popup is created");
+            Check.isTrue(child.isPdfModuleEnabled(), "popup inherits the PDF provider");
+            awaitPage(child, 100, 0xff0000);
+            click(child, awaitBox(child, "next", true));
+            awaitPage(child, 100, 0x0000ff);
+            Check.equal(server.url("/child.pdf"), child.getPage(), "popup owns the PDF navigation");
+            child.dispose();
+            child = null;
+            Check.equal(server.url("/page"), panel.getPage(), "disposing popup retains opener URL");
+            Check.equal(html, panel.getContent(), "disposing popup retains opener source");
+            Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "popup does not alter opener history");
+        } finally {
+            if (child != null) {
+                child.dispose();
+            }
             panel.dispose();
             server.stop();
         }
@@ -249,9 +297,25 @@ public final class PdfBrowserIntegrationTest {
         private static final long serialVersionUID = 1L;
         /** Popup to which browser commands are appended on the EDT. / EDT에서 브라우저 명령을 추가할 팝업. */
         private volatile JPopupMenu menu;
+        /** Opened popup retained for offscreen interaction. / 화면 밖 상호작용을 위해 보관한 팝업. */
+        private volatile SwingWebPanel popup;
 
         /** Makes a browser with an inspectable popup. / 검사 가능한 팝업을 쓰는 브라우저를 만든다. */
         MenuBrowser() {
+        }
+
+        /** Permits a popup without creating an actual window. / 실제 창을 만들지 않고 팝업을 허용한다.
+         * @return true to allow the test popup / 시험 팝업을 허용하도록 true */
+        protected boolean canOpenPopupWindows() {
+            return true;
+        }
+
+        /** Retains the created popup for painting and input. / 페인트와 입력을 위해 만든 팝업을 보관한다.
+         * @param request opened window request / 열린 창 요청 */
+        protected void openPopupWindow(WindowRequest request) {
+            SwingWebPanel opened = request.getPanel();
+            opened.setSize(660, 430);
+            popup = opened;
         }
 
         /** Supplies an empty popup for the browser's default actions. / 브라우저 기본 동작을 담을 빈 팝업을 만든다.
