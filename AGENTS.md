@@ -2562,7 +2562,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P61-06-a4b. glyf의 단순·복합 외곽선을 내장 FontFile2로 그린다. 반복 플래그·점 연결·복합 성분 변환·순환 거부와 PDF 폭을 검증한다.
     - [x] P61-06-a5. Type3 CharProcs·FontMatrix·폭과 색 제약을 콘텐츠 범위에 연결한다. 글리프의 자원·경계·재귀 거부를 확인한다.
   - [ ] P61-06-b. 복합 글꼴: CFF·Type1C·CIDFontType0, CIDFontType2, OpenType, 내장·사전 정의 CMap.
-    - [ ] P61-06-b1. PdfCMap에서 가변 길이 코드 공간과 CID 단일·범위·notdef 매핑, UseCMap의 상속·순환을 검증한다. 1~4바이트와 잘못된 범위·길이, 상위 매핑 덮어쓰기를 확인한다.
+    - [x] P61-06-b1. PdfCMap에서 가변 길이 코드 공간과 CID 단일·범위·notdef 매핑, UseCMap의 상속·순환을 검증한다. 1~4바이트와 잘못된 범위·길이, 상위 매핑 덮어쓰기를 확인한다.
     - [ ] P61-06-b2. 버전과 라이선스를 확인한 사전 정의 CMap 자료와 Identity-H/V를 연결한다. 일본어·중국어 간체/번체·한국어의 실제 코드→CID와 세로 모드를 검증한다.
     - [ ] P61-06-b3. Type0·CIDFontType2, CIDToGIDMap과 DW/W 및 DW2/W2를 글리프 선택·가로/세로 배치에 연결한다. 명시 폭·원점·다중 바이트와 끊긴 매핑을 대조한다.
     - [ ] P61-06-b4. CFF1 INDEX·DICT·Charset·Encoding·FDSelect·Private DICT를 읽고 구역과 잘림을 검증한다. 단순 Type1C와 CIDFontType0C에 필요한 Name·CID 키를 확인한다.
