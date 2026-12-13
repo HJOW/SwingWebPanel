@@ -69,6 +69,8 @@ public final class PageView {
     private final CookieStore cookies;
     /** Bounded background fetching/decoding, with idle daemon expiration. / 유휴 데몬이 종료되는 제한 가져오기·디코딩 실행기. */
     private final ThreadPoolExecutor workers;
+    /** Pointer handler providing the shared link activation route. / 공통 링크 활성화 경로를 제공하는 포인터 처리기. */
+    private PageInput input;
     /** Component-owned CSP reporter, surviving ordinary document navigation. / 일반 문서 탐색 뒤에도 전송을 이어가는 컴포넌트 소유 CSP 전송기. */
     private final CspReportSender cspReports;
     /** Current page state, null for blank or disposal. / 현재 페이지 상태. 빈 페이지 또는 폐기 시 null. */
@@ -128,6 +130,22 @@ public final class PageView {
      */
     public PdfProvider getPdfProvider() {
         return pdfProvider;
+    }
+
+    /** Registers hyperlink routing during component initialization. / 컴포넌트 초기화에서 하이퍼링크 전달기를 등록한다.
+     * @param handler component input handler / 컴포넌트 입력 처리기 */
+    void setInput(PageInput handler) {
+        input = handler;
+    }
+
+    /** Routes a link annotation through ordinary browser hyperlink activation. / 링크 주석을 일반 브라우저 하이퍼링크 활성화로 전달한다.
+     * @param snapshot active top-level page / 활성 최상위 쪽
+     * @param document originating PDF document / 출처 PDF 문서
+     * @param url approved absolute target URL / 허용된 절대 대상 URL */
+    void followPdfLink(PageSnapshot snapshot, Document document, String url) {
+        if (input != null) {
+            input.followPdfLink(snapshot, document, url);
+        }
     }
 
     /** The factory of the outputs of the real-time Web Audio contexts, or null for the system output. / 실시간 Web Audio 컨텍스트의 출력 팩터리. 시스템 출력이면 null. */

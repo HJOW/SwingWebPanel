@@ -74,6 +74,8 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     private volatile Document document;
     /** Single resource state shared across ownership handoff. / 소유권 인계 전후 공유하는 단일 리소스 상태. */
     private final PageResources resources;
+    /** The private controller of a generated PDF, if present. / 생성 PDF의 전용 컨트롤러. 없으면 null. */
+    private volatile PdfPagePresentation pdf;
     /** Optional speculative link scheduler installed before parsing. / 파싱 전에 설치하는 선택 선행 링크 예약기. */
     private PageLinkPrefetches prefetches;
     /** Typed preloads and link events for the owning DOM. / 소유 DOM의 목적별 선행 요청과 링크 이벤트. */
@@ -652,6 +654,22 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
      */
     void setCanvasSource(org.duckdns.hjow.swingwebpanel.render.CanvasSource source) {
         resources.setCanvasSource(source);
+    }
+
+    /** Installs a parsed PDF controller, or closes it when its page is already retired. / 파싱한 PDF 컨트롤러를 설치하고 쪽이 이미 폐기되었으면 닫는다.
+     * @param replacement generated page controller / 생성 쪽 컨트롤러 */
+    void setPdf(PdfPagePresentation replacement) {
+        pdf = replacement;
+        resources.setPdfCanvas(replacement);
+        if (closed.get()) {
+            replacement.close();
+        }
+    }
+
+    /** Returns the generated PDF controller owned by this page. / 이 쪽이 소유한 생성 PDF 컨트롤러를 반환한다.
+     * @return controller or null / 컨트롤러 또는 null */
+    PdfPagePresentation pdf() {
+        return pdf;
     }
 
     /**
@@ -1401,6 +1419,10 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         if (prefetches != null) {
             prefetches.close();
             preloads.close();
+        }
+        PdfPagePresentation replacement = pdf;
+        if (replacement != null) {
+            replacement.close();
         }
         resources.close();
         PageCleanup.submit(new Runnable() {

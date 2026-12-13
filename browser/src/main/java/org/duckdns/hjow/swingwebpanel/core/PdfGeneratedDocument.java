@@ -34,6 +34,7 @@ final class PdfGeneratedDocument {
                 + "header{position:sticky;top:0;z-index:1;background:#25272b;padding:6px}"
                 + "button,input{margin:2px;padding:4px 6px}#" + PAGE + "{width:5em}"
                 + "canvas{display:block;margin:16px auto;background:white}"
+                + "[hidden]{display:none!important}"
                 + "#" + STATUS + ",#" + PASSWORD_PANEL + "{padding:8px;text-align:center}</style></head><body>"
                 + "<header>" + button("previous", "Previous page", "&#8249;") + button("next", "Next page", "&#8250;")
                 + "<input id='" + PAGE + "' aria-label='Page number or label' value='1'>"

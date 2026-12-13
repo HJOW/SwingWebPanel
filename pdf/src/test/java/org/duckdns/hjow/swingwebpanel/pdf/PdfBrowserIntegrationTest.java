@@ -1,0 +1,302 @@
+package org.duckdns.hjow.swingwebpanel.pdf;
+
+import java.awt.Component;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.event.HyperlinkEvent;
+import javax.swing.event.HyperlinkListener;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.core.BrowserSession;
+import org.duckdns.hjow.swingwebpanel.core.HtmlPageDocument;
+import org.duckdns.hjow.swingwebpanel.core.PageView;
+import org.duckdns.hjow.swingwebpanel.dom.Document;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
+import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/** Java 6 interaction and pixel checks for PDF navigation. / PDF 탐색의 Java 6 입력 및 화소 검증. */
+public final class PdfBrowserIntegrationTest {
+    /** Makes a test instance for discovery. / 자동 검출을 위해 시험 객체를 만든다. */
+    public PdfBrowserIntegrationTest() {
+    }
+
+    /** Visits a PDF with scripts disabled and uses its generated controls and links.
+     * 스크립트를 끈 브라우저에서 PDF를 열고 생성 컨트롤과 링크를 사용한다.
+     * @throws Exception on navigation, input or rendering failure / 탐색, 입력 또는 렌더링 실패 시 */
+    public void testClickEditZoomAndFollowPdfLinks() throws Exception {
+        File file = localPdf(twoPages());
+        final SwingWebPanel panel = browser();
+        try {
+            panel.setJavascriptEnabled(false);
+            panel.setPage(file.toURI().toASCIIString());
+            Rectangle page = awaitPage(panel, 100, 0xff0000);
+            Check.isTrue(panel.getContent().indexOf("swp-pdf-number") >= 0, "getContent returns the HTML scaffold");
+            click(panel, awaitBox(panel, "next", true));
+            awaitPage(panel, 100, 0x0000ff);
+            click(panel, awaitBox(panel, "swp-pdf-number", false));
+            enterNumber(panel, "i");
+            page = awaitPage(panel, 100, 0xff0000);
+            click(panel, new Rectangle(page.x + 15, page.y + 15, 1, 1));
+            awaitPage(panel, 150, 0x0000ff);
+            click(panel, awaitBox(panel, "larger", true));
+            awaitPage(panel, 188, 0x0000ff);
+            click(panel, awaitBox(panel, "previous", true));
+            page = awaitPage(panel, 188, 0xff0000);
+            Check.equal(Integer.valueOf(2), Integer.valueOf(panel.getHistories().size()), "PDF actions keep the navigation history unchanged");
+            final CountDownLatch notified = new CountDownLatch(1);
+            panel.addHyperlinkListener(new HyperlinkListener() {
+                /** Records the normal Swing hyperlink notification. / 정상 Swing 하이퍼링크 통지를 기록한다.
+                 * @param event delivered event / 전달된 이벤트 */
+                public void hyperlinkUpdate(HyperlinkEvent event) {
+                    if (event.getEventType() == HyperlinkEvent.EventType.ACTIVATED && "about:blank".equals(event.getDescription())) {
+                        notified.countDown();
+                    }
+                }
+            });
+            click(panel, new Rectangle(page.x + 110, page.y + 29, 1, 1));
+            Check.isTrue(notified.await(5, TimeUnit.SECONDS), "PDF external URI publishes an ordinary Swing hyperlink");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 외부 링크의 기본 이동이 현재 PDF를 교체할 때까지 기다린다.
+            while (!"about:blank".equals(panel.getPage()) && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            Check.equal("about:blank", panel.getPage(), "PDF external URI follows the navigation policy");
+        } finally {
+            panel.dispose();
+            file.delete();
+        }
+    }
+
+    /** Unlocks an encrypted document through the generated password field. / 생성 암호 필드로 암호화 문서의 잠금을 푼다.
+     * @throws Exception on navigation, input or rendering failure / 탐색, 입력 또는 렌더링 실패 시 */
+    public void testEncryptedPdfPasswordEditor() throws Exception {
+        File file = localPdf(PdfRc4SecurityTest.fixture(3));
+        SwingWebPanel panel = browser();
+        try {
+            panel.setPage(file.toURI().toASCIIString());
+            click(panel, awaitBox(panel, "swp-pdf-password", false));
+            enterNumber(panel, "owner-R3");
+            awaitPage(panel, 144, 0xffffff);
+            Check.equal(null, box(panel, "swp-pdf-password", false), "password panel leaves the layout after unlocking");
+        } finally {
+            panel.dispose();
+            file.delete();
+        }
+    }
+
+    /** Creates the live browser on Swing's event dispatch thread. / Swing 이벤트 스레드에서 브라우저를 만든다.
+     * @return browser using the real PDF provider / 실제 PDF 공급자를 사용하는 브라우저
+     * @throws Exception on initialization failure / 초기화 실패 시 */
+    private static SwingWebPanel browser() throws Exception {
+        final SwingWebPanel[] result = new SwingWebPanel[1];
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Builds and sizes the browser. / 브라우저를 만들고 크기를 정한다. */
+            public void run() {
+                SwingWebPanel panel = new SwingWebPanel();
+                panel.setSize(660, 430);
+                panel.setPdfModuleEnabled(true);
+                result[0] = panel;
+            }
+        });
+        return result[0];
+    }
+
+    /** Creates an isolated local input. / 독립된 로컬 입력을 만든다.
+     * @param bytes original PDF bytes / 원본 PDF 바이트
+     * @return the completed PDF file / 완성한 PDF 파일
+     * @throws IOException on write failure / 쓰기 실패 시 */
+    private static File localPdf(byte[] bytes) throws IOException {
+        File file = File.createTempFile("swingwebpanel-pdf-browser-", ".pdf");
+        FileOutputStream output = new FileOutputStream(file);
+        try {
+            output.write(bytes);
+        } finally {
+            output.close();
+        }
+        return file;
+    }
+
+    /** Builds two pages with different colors, Roman labels and link targets. / 다른 색, 로마 숫자와 링크 목적지를 담은 두 쪽을 만든다.
+     * @return complete PDF / 완성 PDF
+     * @throws IOException on fixture output failure / 시험 자료 출력 실패 시 */
+    private static byte[] twoPages() throws IOException {
+        PdfFixture pdf = new PdfFixture();
+        int root = pdf.object(1, 0, "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /r >>] >> >>");
+        int pages = pdf.object(2, 0, "<< /Type /Pages /MediaBox [0 0 100 120] /Count 2 /Kids [3 0 R 4 0 R] >>");
+        int first = pdf.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R /Annots [7 0 R 8 0 R] >>");
+        int second = pdf.object(4, 0, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>");
+        int red = pdf.streamObject(5, "", "1 0 0 rg 0 0 100 120 re f".getBytes("US-ASCII"));
+        int blue = pdf.streamObject(6, "", "0 0 1 rg 0 0 100 120 re f".getBytes("US-ASCII"));
+        int internal = pdf.object(7, 0, "<< /Subtype /Link /Rect [10 95 30 115] /Dest [4 0 R /XYZ 0 120 1.5] >>");
+        int external = pdf.object(8, 0, "<< /Subtype /Link /Rect [50 95 75 115] /A << /S /URI /URI (about:blank) >> >>");
+        return PdfPageContentTest.complete(pdf, root, pages, first, second, red, blue, internal, external);
+    }
+
+    /** Reads an internal browser object for layout coordinate assertions. / 배치 좌표 검증을 위해 내부 브라우저 객체를 읽는다.
+     * @param panel inspected browser / 검사할 브라우저
+     * @param name internal field / 내부 필드
+     * @return field value / 필드 값
+     * @throws Exception on reflection failure / 리플렉션 실패 시 */
+    private static Object internal(SwingWebPanel panel, String name) throws Exception {
+        Field field = SwingWebPanel.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(panel);
+    }
+
+    /** Reads the last published bounds of a generated control. / 생성 컨트롤의 마지막 게시 영역을 읽는다.
+     * @param panel browser under test / 시험 브라우저
+     * @param name ID or action / ID 또는 동작
+     * @param action true to look for an action / 동작을 찾으려면 true
+     * @return bounds or null during layout / 영역 또는 배치 중에는 null
+     * @throws Exception on lookup failure / 조회 실패 시 */
+    private static Rectangle box(SwingWebPanel panel, String name, boolean action) throws Exception {
+        BrowserSession session = (BrowserSession) internal(panel, "session");
+        PageView view = (PageView) internal(panel, "view");
+        RenderedPage rendered = view.getRenderedPage();
+        if (rendered == null || !(session.getSnapshot().getDocument() instanceof HtmlPageDocument)) {
+            return null;
+        }
+        Document doc = ((HtmlPageDocument) session.getSnapshot().getDocument()).getDocument();
+        if (doc == null) {
+            return null;
+        }
+        Element element = action ? doc.querySelector("[data-swp-pdf-action='" + name + "']") : doc.getElementById(name);
+        List<LayoutBox> boxes = element == null ? null : rendered.getLayout().getBoxes(element);
+        if (boxes == null || boxes.isEmpty()) {
+            return null;
+        }
+        LayoutBox box = boxes.get(0);
+        return new Rectangle((int) box.getContentX(), (int) box.getContentY(), (int) Math.round(box.getContentWidth()),
+                (int) Math.round(box.getContentHeight()));
+    }
+
+    /** Waits for a generated control's geometry. / 생성 컨트롤의 기하를 기다린다.
+     * @param panel browser under test / 시험 브라우저
+     * @param name ID or action / ID 또는 동작
+     * @param action true to look for an action / 동작을 찾으려면 true
+     * @return bounds / 영역
+     * @throws Exception on lookup failure / 조회 실패 시 */
+    private static Rectangle awaitBox(SwingWebPanel panel, String name, boolean action) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        Rectangle result;
+        // 컨트롤이 포함된 배치가 게시될 때까지 기다린다.
+        while ((result = box(panel, name, action)) == null && System.nanoTime() < deadline) {
+            Thread.sleep(15);
+        }
+        Check.isTrue(result != null, "generated control is laid out: " + name);
+        return result;
+    }
+
+    /** Checks the canvas extent and a painted interior pixel. / 캔버스 크기와 그린 내부 화소를 검사한다.
+     * @param panel browser under test / 시험 브라우저
+     * @param width expected raster display width / 예상 래스터 표시 너비
+     * @param rgb expected interior RGB / 예상 내부 RGB
+     * @return current page bounds / 현재 쪽 영역
+     * @throws Exception on rendering timeout / 렌더링 시간 초과 시 */
+    private static Rectangle awaitPage(final SwingWebPanel panel, int width, int rgb) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        final int[] actual = new int[1];
+        Rectangle last = null;
+        // 실제 Swing 페인트 결과에 새 쪽의 색과 크기가 함께 나올 때까지 반복한다.
+        while (System.nanoTime() < deadline) {
+            final Rectangle page = box(panel, "swp-pdf-view", false);
+            last = page;
+            if (page != null && page.width == width) {
+                SwingUtilities.invokeAndWait(new Runnable() {
+                    /** Samples the page interior through the component paint path. / 컴포넌트 페인트 경로로 쪽 내부를 표본으로 읽는다. */
+                    public void run() {
+                        BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+                        Graphics2D graphics = image.createGraphics();
+                        try {
+                            panel.paint(graphics);
+                        } finally {
+                            graphics.dispose();
+                        }
+                        actual[0] = image.getRGB(page.x + page.width / 2, page.y + page.height / 2) & 0xffffff;
+                    }
+                });
+                if (actual[0] == rgb) {
+                    return page;
+                }
+            }
+            Thread.sleep(15);
+        }
+        throw new AssertionError("PDF layout or pixel differs: expected " + width + "/" + Integer.toHexString(rgb) + ", got " + last
+                + "/" + Integer.toHexString(actual[0]));
+    }
+
+    /** Sends a user's ordinary single-click gesture. / 일반 사용자 단일 클릭 조작을 보낸다.
+     * @param panel target browser / 대상 브라우저
+     * @param bounds click area / 클릭 영역
+     * @throws Exception on EDT failure / EDT 실패 시 */
+    private static void click(final SwingWebPanel panel, final Rectangle bounds) throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Dispatches press, release and click through Swing. / Swing으로 누름, 뗌과 클릭을 전달한다. */
+            public void run() {
+                long now = System.currentTimeMillis();
+                int x = bounds.x + bounds.width / 2;
+                int y = bounds.y + bounds.height / 2;
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, now, MouseEvent.BUTTON1_DOWN_MASK,
+                        x, y, 1, false, MouseEvent.BUTTON1));
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, now, 0, x, y, 1, false, MouseEvent.BUTTON1));
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, now, 0, x, y, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+    }
+
+    /** Edits the native HTML input overlay and submits it with Enter. / 네이티브 HTML 입력 오버레이를 편집하고 Enter로 제출한다.
+     * @param panel target browser / 대상 브라우저
+     * @param text new editor contents / 새 편집기 내용
+     * @throws Exception on missing editor or EDT failure / 편집기가 없거나 EDT가 실패했을 때 */
+    private static void enterNumber(final SwingWebPanel panel, final String text) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        final boolean[] entered = new boolean[1];
+        // 클릭 처리 뒤 실제 Swing 편집기가 설치될 때까지 기다린다.
+        while (!entered[0] && System.nanoTime() < deadline) {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Enters the page label in the focused Swing editor. / 포커스한 Swing 편집기에 쪽 레이블을 입력한다. */
+                public void run() {
+                    // 현재 HTML 입력칸에 대응하는 한 개의 자식 편집기를 찾는다.
+                    for (Component child : panel.getComponents()) {
+                        if (child instanceof JTextField && child.isVisible()) {
+                            final JTextField editor = (JTextField) child;
+                            editor.setText(text);
+                            // 편집기가 먼저 변경을 문서 큐에 올린 뒤 별도 키 조작으로 제출한다.
+                            SwingUtilities.invokeLater(new Runnable() {
+                                /** Sends Enter after the native editor has reported the edit. / 네이티브 편집기의 변경 통지 뒤 Enter를 보낸다. */
+                                public void run() {
+                                    long now = System.currentTimeMillis();
+                                    // 헤드리스 환경의 키 입력은 편집기에 등록한 키 리스너로 보낸다.
+                                    for (KeyListener listener : editor.getKeyListeners()) {
+                                        listener.keyPressed(new KeyEvent(editor, KeyEvent.KEY_PRESSED, now, 0, KeyEvent.VK_ENTER, '\n'));
+                                        listener.keyReleased(new KeyEvent(editor, KeyEvent.KEY_RELEASED, now, 0, KeyEvent.VK_ENTER, '\n'));
+                                    }
+                                }
+                            });
+                            entered[0] = true;
+                            return;
+                        }
+                    }
+                }
+            });
+            if (!entered[0]) {
+                Thread.sleep(15);
+            }
+        }
+        Check.isTrue(entered[0], "the ordinary HTML editor received a page label");
+    }
+}

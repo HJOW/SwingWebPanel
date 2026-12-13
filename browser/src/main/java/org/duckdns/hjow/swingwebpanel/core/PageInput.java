@@ -165,6 +165,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         this.links = links;
         contextMenu = new PageContextMenu(component, session, view, this, menuHost);
         this.pointers = session.getPointers();
+        view.setInput(this);
         selection = new PageSelection(component, session, view);
         view.setSelection(selection);
         editing = new PageEditing(session, view, selection);
@@ -678,6 +679,16 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 }
             }
         });
+    }
+
+    /** Activates a PDF annotation as an ordinary link in the same browsing context. / PDF 주석을 같은 브라우징 문맥의 일반 링크로 활성화한다.
+     * @param snapshot active top-level page / 활성 최상위 쪽
+     * @param document owning generated document / 소유 생성 문서
+     * @param href approved absolute target URL / 허용된 절대 대상 URL */
+    void followPdfLink(PageSnapshot snapshot, Document document, String href) {
+        Element link = document.createElement("a");
+        link.setAttribute("href", href);
+        followLink(snapshot, link, false, session.getNavigationCount(), null, null);
     }
 
     /**

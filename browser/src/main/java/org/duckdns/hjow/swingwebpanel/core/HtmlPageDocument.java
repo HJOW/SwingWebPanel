@@ -238,6 +238,10 @@ public final class HtmlPageDocument implements PageDocument {
         if (document == null || runtime != null && !runtime.activate(snapshot) || media != null && !media.activate(snapshot, true)) {
             return;
         }
+        PdfPagePresentation pdf = presentation == null ? null : presentation.pdf();
+        if (pdf != null) {
+            pdf.start(snapshot);
+        }
         startMetaRefresh();
         FrameSet set = frames();
         // 이 문서의 iframe/frame 요소도 이제 중첩 브라우징 문맥을 만들 수 있다.

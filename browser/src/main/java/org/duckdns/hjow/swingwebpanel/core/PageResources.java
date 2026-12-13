@@ -214,6 +214,15 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
      */
     private volatile CanvasSource canvases;
 
+    /** Canvas replacement of the generated PDF page, if any. / 생성 PDF 쪽의 캔버스 대체 내용. 없으면 null. */
+    private volatile CanvasSource pdfCanvas;
+
+    /** Supplies the PDF raster independently of JavaScript. / JavaScript와 독립적으로 PDF 래스터를 공급한다.
+     * @param source generated canvas source / 생성 캔버스 공급원 */
+    void setPdfCanvas(CanvasSource source) {
+        pdfCanvas = cancel.isCancelled() ? null : source;
+    }
+
     /**
      * Sets the source of the canvas pictures that the renderer paints.
      * <p>렌더러가 그리는 캔버스 그림의 공급원을 정한다.
@@ -349,6 +358,14 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
      * @return an immutable snapshot or null / 불변 스냅샷 또는 null
      */
     public org.duckdns.hjow.swingwebpanel.media.image.DecodedImage getCanvasImage(org.duckdns.hjow.swingwebpanel.dom.Element canvas) {
+        CanvasSource replacement = pdfCanvas;
+        // 생성 PDF 화면은 문서의 JavaScript 캔버스와 독립적으로 그린다.
+        if (replacement != null) {
+            org.duckdns.hjow.swingwebpanel.media.image.DecodedImage raster = replacement.getCanvasImage(canvas);
+            if (raster != null) {
+                return raster;
+            }
+        }
         CanvasSource source = canvases;
         return source == null ? null : source.getCanvasImage(canvas);
     }
@@ -1486,6 +1503,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
         preloads.close();
         // 폐기된 페이지의 스크립트 호스트(캔버스 그림 공급원)를 붙잡지 않는다.
         canvases = null;
+        pdfCanvas = null;
         frames = null;
         synchronized (this) {
             entries.clear();
