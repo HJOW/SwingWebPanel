@@ -210,7 +210,8 @@ final class PdfPageRenderer {
         boolean swapped = page.rotation == 90 || page.rotation == 270;
         int rasterWidth = dimension(swapped ? height : width);
         int rasterHeight = dimension(swapped ? width : height);
-        if ((long) rasterWidth * rasterHeight > Math.min(MAX_PIXELS, Runtime.getRuntime().maxMemory() / 16)) {
+        // 기본 출력은 화소당 4바이트다. 쪽 래스터 외에 글꼴·디코딩과 별도로 제한한 계층이 사용할 힙을 남긴다.
+        if ((long) rasterWidth * rasterHeight > Math.min(MAX_PIXELS, Runtime.getRuntime().maxMemory() / 14)) {
             throw PdfLexer.limit("PDF page raster exceeds its pixel budget", 0);
         }
         BufferedImage image = new BufferedImage(rasterWidth, rasterHeight, BufferedImage.TYPE_INT_ARGB_PRE);
