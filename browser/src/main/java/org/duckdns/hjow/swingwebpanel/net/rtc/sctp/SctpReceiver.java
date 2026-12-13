@@ -28,7 +28,7 @@ final class SctpReceiver {
     private final int capacity;
     /** Maximum SCTP user message size accepted locally. / 로컬에서 허용하는 SCTP 사용자 메시지 최대 크기. */
     private final int maximumMessage;
-    /** Fragments received after the next missing TSN. / 다음 누락 TSN 뒤에서 도착한 조각. */
+    /** Received TSNs after a gap, with null for fragments already assembled. / 간격 뒤 수신한 TSN. 이미 조립한 조각은 null. */
     private final Map<Long, SctpData> pending = new HashMap<Long, SctpData>();
     /** Recently seen duplicate TSNs, bounded independently of fragments. / 조각 개수와 별도로 한도를 두는 최근 중복 TSN. */
     private final List<Long> duplicates = new ArrayList<Long>();
@@ -74,9 +74,11 @@ final class SctpReceiver {
         if (offset != 1) {
             // 누락된 순번부터 최대 크기의 메시지를 재조립할 수 있도록 용량을 남긴다.
             int reserve = maximumMessage - assembledSize();
-            if (offset <= MAX_GAP && pending.size() < MAX_PENDING && data.payloadSize() <= credit() - reserve) {
+            if (offset <= MAX_GAP && pending.size() < MAX_PENDING
+                    && (data.payloadSize() <= credit() - reserve || fitsImmediateMessage(data))) {
                 pending.put(key, data);
                 pendingBytes += data.payloadSize();
+                completeGapped(data, completed);
             }
             return;
         }
@@ -85,13 +87,93 @@ final class SctpReceiver {
         }
         // 끊겼던 연속 구간이 복구되면 버퍼에서 조각을 꺼내 순서대로 조립한다.
         consume(data, completed);
-        while (true) {
-            SctpData next = pending.remove(Long.valueOf((cumulative + 1) & TSN_MASK));
-            if (next == null) {
-                break;
+        consumeContiguous(completed);
+    }
+
+    /** Advances over contiguous buffered TSNs without redelivering assembled data. / 연속 버퍼 TSN을 진행하되 조립된 데이터를 다시 전달하지 않는다.
+     * @param completed application delivery list / 응용 전달 목록 */
+    private void consumeContiguous(List<Message> completed) {
+        Long key = Long.valueOf((cumulative + 1) & TSN_MASK);
+        while (pending.containsKey(key)) { // 수신한 빈 슬롯도 누적 확인에는 사용한다.
+            SctpData next = pending.remove(key);
+            if (next != null) {
+                pendingBytes -= next.payloadSize();
+                consume(next, completed);
+            } else {
+                if (assembly != null) {
+                    throw new IllegalArgumentException("Interleaved SCTP DATA would invalidate the current message");
+                }
+                cumulative = key.longValue();
             }
-            pendingBytes -= next.payloadSize();
-            consume(next, completed);
+            key = Long.valueOf((cumulative + 1) & TSN_MASK);
+        }
+    }
+
+    /** Checks whether a standalone message can be delivered without retaining reserve credit. / 독립 메시지를 예약 크레딧에 보관하지 않고 전달할 수 있는지 확인한다.
+     * @param data candidate DATA chunk / 후보 DATA 청크
+     * @return true when the message fits and consumes no waiting credit / 메시지가 적재되고 대기 크레딧을 소비하지 않으면 true */
+    private boolean fitsImmediateMessage(SctpData data) {
+        if ((data.flags & COMPLETE) != COMPLETE || data.payloadSize() > credit()) {
+            return false;
+        }
+        OrderedStream stream = streams.get(Integer.valueOf(data.stream));
+        return (data.flags & SctpData.UNORDERED) != 0 || data.streamSequence == (stream == null ? 0 : stream.next);
+    }
+
+    /** Checks for a complete message among fragments above the cumulative TSN. / 누적 TSN 이후 조각에서 완성 메시지를 확인한다.
+     * @param data most recently received fragment / 최근 수신 조각
+     * @param completed application delivery list / 응용 전달 목록 */
+    private void completeGapped(SctpData data, List<Message> completed) {
+        if ((data.flags & COMPLETE) == 0 && (fragment(data.tsn - 1) == null || fragment(data.tsn + 1) == null)) {
+            return;
+        }
+        SctpData first = data;
+        while ((first.flags & SctpData.BEGIN) == 0) { // 시작 조각까지 바로 앞 TSN을 찾는다.
+            SctpData previous = fragment(first.tsn - 1);
+            if (previous == null) {
+                return;
+            }
+            checkGapJoin(previous, first);
+            first = previous;
+        }
+        SctpData last = first;
+        int size = first.payloadSize();
+        while ((last.flags & SctpData.END) == 0) { // 끝 조각까지 끊김이 없는지 확인한다.
+            SctpData next = fragment(last.tsn + 1);
+            if (next == null) {
+                return;
+            }
+            checkGapJoin(last, next);
+            if (next.payloadSize() > maximumMessage - size) {
+                throw new IllegalArgumentException("SCTP fragmented message exceeds message limit");
+            }
+            size += next.payloadSize();
+            last = next;
+        }
+        ByteArrayOutputStream payload = new ByteArrayOutputStream(size);
+        long end = (last.tsn + 1) & TSN_MASK;
+        for (long tsn = first.tsn; tsn != end; tsn = (tsn + 1) & TSN_MASK) { // 데이터는 옮기고 SACK에 필요한 수신 슬롯은 남긴다.
+            SctpData piece = pending.put(Long.valueOf(tsn), null);
+            piece.appendTo(payload);
+        }
+        pendingBytes -= size;
+        deliver(new Message(first.stream, first.streamSequence, first.protocol, first.flags, payload.toByteArray()), completed);
+    }
+
+    /** Reads an unassembled fragment with modular TSN arithmetic. / 모듈러 TSN에서 미조립 조각을 읽는다.
+     * @param tsn transmission sequence number / 전송 순번
+     * @return available payload fragment or null / 사용 가능한 페이로드 조각 또는 null */
+    private SctpData fragment(long tsn) {
+        return pending.get(Long.valueOf(tsn & TSN_MASK));
+    }
+
+    /** Validates adjacent fragments belonging to one legacy DATA message. / 같은 기존 DATA 메시지에 속하는 인접 조각을 검증한다.
+     * @param previous preceding fragment / 앞 조각
+     * @param next following fragment / 뒤 조각 */
+    private static void checkGapJoin(SctpData previous, SctpData next) {
+        if ((previous.flags & SctpData.END) != 0 || (next.flags & SctpData.BEGIN) != 0
+                || !matches(previous.stream, previous.streamSequence, previous.protocol, previous.flags & SctpData.UNORDERED, next)) {
+            throw new IllegalArgumentException("Invalid SCTP fragmented message above a receive gap");
         }
     }
 
@@ -186,7 +268,8 @@ final class SctpReceiver {
                 assembly = new Assembly(data);
             }
         } else { // 첫 조각과 같은 스트림 및 메시지 식별자인지 확인한 뒤에만 내용을 붙인다.
-            if (assembly == null || !assembly.matches(data) || data.payloadSize() > maximumMessage - assembledSize()) {
+            if (assembly == null || !matches(assembly.stream, assembly.sequence, assembly.protocol, assembly.flags, data)
+                    || data.payloadSize() > maximumMessage - assembledSize()) {
                 throw new IllegalArgumentException("Invalid SCTP fragmented message");
             }
             data.appendTo(assembly.payload);
@@ -197,6 +280,18 @@ final class SctpReceiver {
             }
         }
         cumulative = data.tsn;
+    }
+
+    /** Checks fragment membership, ignoring SSN when delivery is unordered. / 조각의 소속을 확인하고 비순차이면 SSN을 무시한다.
+     * @param stream message stream / 메시지 스트림
+     * @param sequence message sequence / 메시지 순번
+     * @param protocol message payload protocol / 메시지 페이로드 프로토콜
+     * @param unordered unordered flag mask / 비순차 플래그 마스크
+     * @param data fragment to compare / 비교 조각
+     * @return whether the fragment has the same identity / 조각 식별자가 같은지 여부 */
+    private static boolean matches(int stream, int sequence, long protocol, int unordered, SctpData data) {
+        return data.stream == stream && data.protocol == protocol && (data.flags & SctpData.UNORDERED) == unordered
+                && (unordered != 0 || data.streamSequence == sequence);
     }
 
     /** Applies each stream's sequence to a complete message. / 완성 메시지에 해당 스트림의 순번을 적용한다.
@@ -271,13 +366,6 @@ final class SctpReceiver {
             first.appendTo(payload);
         }
 
-        /** Checks fragment membership, ignoring SSN for unordered messages. / 조각이 같은 메시지인지 확인하며 비순차 메시지에서는 SSN을 무시한다.
-         * @param data next fragment / 다음 조각
-         * @return true if the same message continues / 같은 메시지가 이어지는지 여부 */
-        boolean matches(SctpData data) {
-            return data.stream == stream && data.protocol == protocol && (data.flags & SctpData.UNORDERED) == flags
-                    && (flags != 0 || data.streamSequence == sequence);
-        }
     }
 
     /** Reassembled user message. / 재조립된 사용자 메시지. */

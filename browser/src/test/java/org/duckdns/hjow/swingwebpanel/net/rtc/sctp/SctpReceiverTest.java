@@ -95,6 +95,43 @@ public final class SctpReceiverTest {
         Check.equal(15, messages.get(4).bytes[0], "reopened stream delivers new payload");
     }
 
+    /** Delivers complete independent messages above a gap without losing selective acknowledgements. / 간격 위 독립 완성 메시지를 전달하고 선택 확인을 유지한다. */
+    public void testIndependentMessagesAboveTsnGap() {
+        SctpReceiver receiver = new SctpReceiver(1, 16, 8);
+        List<Message> messages = new ArrayList<Message>();
+        receiver.receive(new SctpData(2, 7, 0, 51, COMPLETE, new byte[] {20}), messages);
+        receiver.receive(new SctpData(3, 4, 1, 51, COMPLETE, new byte[] {21}), messages);
+        receiver.receive(new SctpData(5, 4, 9, 51, SctpData.UNORDERED | SctpData.END, new byte[] {23}), messages);
+        receiver.receive(new SctpData(4, 4, 0, 51, SctpData.UNORDERED | SctpData.BEGIN, new byte[] {22}), messages);
+        Check.equal(2, messages.size(), "independent ordered and unordered messages bypass missing TSN");
+        Check.equal(7, messages.get(0).stream, "independent ordered stream");
+        Check.isTrue(Arrays.equals(new byte[] {22, 23}, messages.get(1).bytes), "gapped unordered fragments reassembled independently");
+        SctpSack sack = receiver.acknowledge();
+        Check.equal(Long.valueOf(0), Long.valueOf(sack.cumulativeTsn), "early delivery does not advance cumulative acknowledgement");
+        Check.equal(2, sack.getGaps()[0].start, "reported gap starts at the first received TSN");
+        Check.equal(5, sack.getGaps()[0].end, "reported gap includes delivered fragments");
+        Check.equal(Long.valueOf(15), Long.valueOf(sack.receiveCredit), "only the ordered waiting message still uses credit");
+        receiver.receive(new SctpData(4, 4, 0, 51, SctpData.UNORDERED | SctpData.BEGIN, new byte[] {22}), messages);
+        Check.equal(2, messages.size(), "the acknowledged gap cannot redeliver a fragment");
+        Check.equal(1, receiver.acknowledge().getDuplicates().length, "a delivered gap still reports duplicates");
+        receiver.receive(new SctpData(1, 4, 0, 51, COMPLETE, new byte[] {19}), messages);
+        Check.equal(4, messages.size(), "missing message releases the waiting ordered SSN");
+        Check.equal(0, messages.get(2).sequence, "first ordered message");
+        Check.equal(1, messages.get(3).sequence, "released ordered message");
+        Check.equal(Long.valueOf(5), Long.valueOf(receiver.acknowledge().cumulativeTsn), "cumulative acknowledgement advances over old gap");
+    }
+
+    /** Allows a gap message that can be delivered without using reserve credit. / 예약 크레딧에 보관하지 않고 전달할 수 있는 간격 메시지를 받는다. */
+    public void testImmediateGapDeliveryAtReservedWindow() {
+        SctpReceiver receiver = new SctpReceiver(1, 4, 4);
+        List<Message> messages = new ArrayList<Message>();
+        receiver.receive(new SctpData(2, 2, 0, 51, COMPLETE, new byte[] {1, 2, 3, 4}), messages);
+        Check.equal(1, messages.size(), "independent message uses no retained receive bytes");
+        Check.equal(Long.valueOf(4), Long.valueOf(receiver.acknowledge().receiveCredit), "reserve remains available");
+        receiver.receive(data(1, COMPLETE, 4), messages);
+        Check.equal(2, messages.size(), "first TSN still fits completely");
+    }
+
     /** Rejects fragment markers and message sizes outside the negotiated bounds. / 협상 범위 밖의 조각 표시와 메시지 크기를 거부한다. */
     public void testInvalidSequenceAndSize() {
         SctpReceiver receiver = new SctpReceiver(7, 20, 5);
