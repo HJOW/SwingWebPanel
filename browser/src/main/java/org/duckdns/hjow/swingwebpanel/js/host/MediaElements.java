@@ -42,6 +42,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi.Stream;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.MediaElementTap;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveAudio;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.MediaControlSource;
@@ -1673,6 +1674,10 @@ final class MediaElements implements MediaControlSource.VideoText {
         private long lastTimeUpdate;
         /** Elapsed seconds from previous active portions. / 이전 활성 구간들에서 경과한 초. */
         private double elapsed;
+        /** Current remote audio source selected by the element. / 요소가 선택한 현재 원격 오디오 출처. */
+        private RtcLiveAudio audio;
+        /** Independently pausable audio output of the element. / 요소의 독립 일시정지 가능 오디오 출력. */
+        private RtcLiveAudio.Playback sound;
 
         /** Observes the assigned live resource for the current load. / 현재 로드의 할당 실시간 리소스를 관찰한다.
          * @param owner media element implementation / 미디어 요소 구현
@@ -1708,6 +1713,52 @@ final class MediaElements implements MediaControlSource.VideoText {
         private void pause() {
             elapsed = seconds();
             running = false;
+            if (sound != null) {
+                sound.configure(false, 0);
+            }
+        }
+
+        /** Follows audio membership of the stream without reading from the device. / 장치에서 읽지 않고 스트림의 오디오 구성원을 따른다.
+         * @param elements owning media implementation / 소유 미디어 구현
+         * @param media live element state / 실시간 요소 상태 */
+        private void selectAudio(MediaElements elements, Media media) {
+            RtcLiveAudio selected = stream.getRemoteAudio();
+            if (selected == audio) {
+                return;
+            }
+            if (sound != null) {
+                sound.close();
+                sound = null;
+            }
+            audio = selected;
+            if (selected != null) {
+                sound = selected.listen(new ElementOutputs(media, elements.host().getAudioOutputFactory()), new Runnable() {
+                    /** Posts a device failure to the owning document. / 장치 오류를 소유 문서에 전달한다. */
+                    public void run() {
+                        final MediaElements observer = owner.get();
+                        final Media current = state.get();
+                        if (observer != null && current != null) {
+                            observer.queueTask(current, new Runnable() {
+                                /** Reports a failure only while this stream is still selected. / 이 스트림을 여전히 선택한 상태에서만 오류를 보고한다. */
+                                public void run() {
+                                    if (current.liveSource == LiveSource.this && !current.paused && !current.muted) {
+                                        observer.pauseAlgorithm(current);
+                                        observer.transferFailed(current, "Live audio output is unavailable.");
+                                    }
+                                }
+                            }, false);
+                        }
+                    }
+                });
+            }
+        }
+
+        /** Applies playback and volume controls to the selected output. / 재생·음량 제어를 선택한 출력에 적용한다.
+         * @param media current element state / 현재 요소 상태 */
+        private void configureAudio(Media media) {
+            if (sound != null) {
+                sound.configure(!media.paused && !ended, media.muted ? 0 : media.volume);
+            }
         }
 
         /** Returns elapsed live playback time in seconds. / 실시간 재생의 경과 시간을 초로 반환한다.
@@ -1721,6 +1772,10 @@ final class MediaElements implements MediaControlSource.VideoText {
             stream.removeObserver(this);
             pause();
             image = null;
+            if (sound != null) {
+                sound.close();
+                sound = null;
+            }
         }
     }
 
@@ -1748,6 +1803,7 @@ final class MediaElements implements MediaControlSource.VideoText {
     private void liveChanged(Media m, LiveSource live) {
         Element element = m.element();
         boolean active = live.stream.isActive();
+        live.selectAudio(this, m);
         if (!active) {
             if (live.wasActive && m.readyState >= HAVE_METADATA && !live.ended) {
                 live.ended = true;
@@ -1760,13 +1816,13 @@ final class MediaElements implements MediaControlSource.VideoText {
             return;
         }
         live.wasActive = true;
-        if (!m.video || (live.ended && !wantsAutoplay(element))) {
+        if (live.ended && !wantsAutoplay(element)) {
             return;
         }
         boolean first = m.readyState == HAVE_NOTHING;
         boolean waiting = m.readyState < HAVE_FUTURE_DATA;
-        RtcLiveVideo.Picture picture = live.stream.getVideoPicture();
-        if (picture == null) {
+        RtcLiveVideo.Picture picture = m.video ? live.stream.getVideoPicture() : null;
+        if (picture == null && (live.audio == null || !live.audio.isReady())) {
             if (!m.paused && live.image != null) {
                 live.image = null;
                 host().mediaControlsChanged(element);
@@ -1791,6 +1847,7 @@ final class MediaElements implements MediaControlSource.VideoText {
             notifyPlaying(m);
         }
         startAutoplay(m, wantsAutoplay(element));
+        live.configureAudio(m);
         if (!m.paused) {
             live.resume();
             long now = System.nanoTime();
@@ -1799,7 +1856,7 @@ final class MediaElements implements MediaControlSource.VideoText {
                 queue(m, "timeupdate");
             }
         }
-        if ((first || !m.paused) && picture.getImage() != live.image) {
+        if (picture != null && (first || !m.paused) && picture.getImage() != live.image) {
             live.image = picture.getImage();
             host().mediaControlsChanged(element);
         }
@@ -3494,6 +3551,9 @@ final class MediaElements implements MediaControlSource.VideoText {
             if (m.player != null) {
                 m.player.setVolume(value);
             }
+            if (m.liveSource != null) {
+                m.liveSource.configureAudio(m);
+            }
             queue(m, "volumechange");
         }
     }
@@ -3511,6 +3571,9 @@ final class MediaElements implements MediaControlSource.VideoText {
             m.muted = value;
             if (m.player != null) {
                 m.player.setMuted(value);
+            }
+            if (m.liveSource != null) {
+                m.liveSource.configureAudio(m);
             }
             queue(m, "volumechange");
         }

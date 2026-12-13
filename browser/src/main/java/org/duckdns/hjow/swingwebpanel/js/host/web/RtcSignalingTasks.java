@@ -26,10 +26,10 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.SdpDescription;
 final class RtcSignalingTasks {
     /** Delay before checking a background candidate collection again. / 백그라운드 후보 수집을 다시 확인하기까지의 지연. */
     private static final int GATHERING_POLL_MS = 25;
-    /** Receives the remote track after a secure video negotiation. / 보안 영상 협상 뒤 원격 트랙을 받는다. */
-    interface VideoReceiver {
-        /** Delivers one new incoming video stream on the document thread. / 문서 스레드에서 새 수신 영상 스트림 하나를 전달한다.
-         * @param stream stream containing the received video track / 수신 영상 트랙을 담은 스트림 */
+    /** Receives the remote track after a secure media negotiation. / 보안 미디어 협상 뒤 원격 트랙을 받는다. */
+    interface MediaReceiver {
+        /** Delivers one new incoming media stream on the document thread. / 문서 스레드에서 새 수신 미디어 스트림 하나를 전달한다.
+         * @param stream stream containing the received track / 수신 트랙을 담은 스트림 */
         void received(MediaStreamApi.Stream stream);
     }
 
@@ -133,8 +133,8 @@ final class RtcSignalingTasks {
     private boolean waitingForReplacement;
     /** Applied session state, confined to the document's tasks. / 문서 작업에서만 변경하는 세션 상태. */
     private final RtcSignalingSession session;
-    /** Optional owner interested in the negotiated video stream. / 협상 영상 스트림을 받는 선택 소유자. */
-    private VideoReceiver videoReceiver;
+    /** Optional owner interested in the negotiated stream. / 협상 스트림을 받는 선택 소유자. */
+    private MediaReceiver mediaReceiver;
     /** Optional receiver of applied local descriptions. / 적용한 로컬 설명의 선택 수신자. */
     private LocalDescriptionReceiver localReceiver;
     /** Whether future local offers request video reception. / 다음 로컬 제안에서 영상 수신을 요청할지 여부. */
@@ -256,7 +256,7 @@ final class RtcSignalingTasks {
         if (connected(transport)) {
             waitingForReplacement = false;
             releaseRetiring();
-            publishVideo();
+            publishMedia();
         } else if (transport.getIceState() == IceHostConnection.State.FAILED || transport.getIceState() == IceHostConnection.State.CLOSED
                 || "failed".equals(transport.getDtlsState()) || "closed".equals(transport.getDtlsState())) {
             waitingForReplacement = false;
@@ -264,10 +264,10 @@ final class RtcSignalingTasks {
         }
     }
 
-    /** Configures the document-side video track callback. / 문서 쪽 영상 트랙 콜백을 지정한다.
-     * @param receiver callback consuming negotiated video / 협상 영상을 소비하는 콜백 */
-    void setVideoReceiver(VideoReceiver receiver) {
-        videoReceiver = receiver;
+    /** Configures the document-side media track callback. / 문서 쪽 미디어 트랙 콜백을 지정한다.
+     * @param receiver callback consuming negotiated media / 협상 미디어를 소비하는 콜백 */
+    void setMediaReceiver(MediaReceiver receiver) {
+        mediaReceiver = receiver;
     }
 
     /** Requests a receive-only video section in generated local offers. / 생성할 로컬 제안에 영상 수신 전용 섹션을 요청한다. */
@@ -323,7 +323,7 @@ final class RtcSignalingTasks {
     /** Returns whether this peer can negotiate an incoming VP8 track. / 이 피어가 VP8 수신 트랙을 협상할 수 있는지 반환한다.
      * @return true with a video callback, live provider and secure route / 영상 콜백, 실시간 공급자 및 보안 경로가 있으면 true */
     private boolean canReceiveVideo() {
-        return transport != null && videoReceiver != null && page.getEnvironment().getVideoProvider() instanceof LiveVideoProvider;
+        return transport != null && mediaReceiver != null && page.getEnvironment().getVideoProvider() instanceof LiveVideoProvider;
     }
 
     /** Queues an explicit createOffer or createAnswer operation. / 명시적 createOffer 또는 createAnswer 작업을 대기열에 추가한다.
@@ -613,15 +613,15 @@ final class RtcSignalingTasks {
             return;
         }
         discardProposal();
-        publishVideo();
+        publishMedia();
     }
 
     /** Publishes the incoming track for the active transport. / 활성 전송의 수신 트랙을 게시한다. */
-    private void publishVideo() {
-        if (videoReceiver != null && transport != null) {
-            MediaStreamApi.Stream stream = page.receiveRtcVideo(transport);
+    private void publishMedia() {
+        if (mediaReceiver != null && transport != null) {
+            MediaStreamApi.Stream stream = transport.canReceiveAudio() ? page.receiveRtcAudio(transport) : page.receiveRtcVideo(transport);
             if (stream != null) {
-                videoReceiver.received(stream);
+                mediaReceiver.received(stream);
             }
         }
     }

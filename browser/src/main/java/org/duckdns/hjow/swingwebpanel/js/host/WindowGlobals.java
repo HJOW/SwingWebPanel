@@ -368,6 +368,13 @@ final class WindowGlobals {
         return web.receiveVideo(transport, provider);
     }
 
+    /** Creates the stream owned by the receiving Window. / 수신 Window가 소유하는 오디오 스트림을 만든다.
+     * @param transport negotiated route / 협상 경로
+     * @return incoming audio stream / 수신 오디오 스트림 */
+    MediaStreamApi.Stream receiveAudio(RtcHostTransport transport) {
+        return web.receiveAudio(transport);
+    }
+
     /**
      * Tells the media query lists of the page that the viewport changed (the lists whose result changed fire a <code>change</code> event).
      * Call it as a page task.

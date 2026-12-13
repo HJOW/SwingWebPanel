@@ -1,0 +1,108 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Chromium WebRTC audio loopback</title>
+<button id="start">Start audio loopback</button>
+<audio id="remote"></audio>
+<output id="status">Ready</output>
+<script>
+const output = document.querySelector('#status');
+const start = document.querySelector('#start');
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const send = (slot, body) => fetch('/rtc-bus/' + slot, {method: 'POST', body, cache: 'no-store'});
+const receive = async slot => (await fetch('/rtc-bus/' + slot, {cache: 'no-store'})).text();
+
+start.onclick = async () => {
+    start.disabled = true;
+    const context = new AudioContext();
+    const peer = new RTCPeerConnection({iceServers: []});
+    const microphone = context.createMediaStreamDestination();
+    const tone = context.createOscillator();
+    const gain = context.createGain();
+    tone.frequency.value = 440;
+    gain.gain.value = .30;
+    tone.connect(gain).connect(microphone);
+    try {
+        await context.resume();
+        tone.start();
+        const transceiver = peer.addTransceiver(microphone.stream.getAudioTracks()[0], {direction:'sendrecv'});
+        transceiver.setCodecPreferences(RTCRtpSender.getCapabilities('audio').codecs.filter(codec => codec.mimeType.toLowerCase() === 'audio/pcmu'));
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 4096;
+        const silentOutput = context.createGain();
+        silentOutput.gain.value = 0;
+        analyser.connect(silentOutput).connect(context.destination);
+        const remote = document.querySelector('#remote');
+        remote.volume = 0;
+        let audioSource;
+        let incoming;
+        peer.ontrack = event => {
+            incoming = event.track;
+            remote.srcObject = new MediaStream([incoming]);
+            audioSource = context.createMediaStreamSource(remote.srcObject);
+            audioSource.connect(analyser);
+            remote.play().catch(error => send('native', String(error)));
+        };
+        await send('native', 'Starting ' + (navigator.userAgent.match(/Chrom(?:e|ium)\/([\d.]+)/) || [])[1]);
+        await peer.setLocalDescription(await peer.createOffer());
+        for (let i = 0; peer.iceGatheringState !== 'complete' && i < 100; i++) await wait(50);
+        await send('offer', peer.localDescription.sdp);
+        let answer = '';
+        // Swing에서 보안 오디오 응답을 게시할 때까지 루프백 서버를 확인한다.
+        for (let i = 0; !answer && i < 100; i++) {
+            answer = await receive('answer');
+            if (!answer) await wait(125);
+        }
+        if (!answer) throw new Error('No Swing answer');
+        await peer.setRemoteDescription({type:'answer',sdp:answer});
+        const power = new Float32Array(analyser.frequencyBinCount);
+        let detected = false;
+        let strongest = '';
+        let maxPower = -Infinity;
+        for (let i = 0; i < 180 && !detected; i++) {
+            await wait(125);
+            if (!incoming) continue;
+            analyser.getFloatFrequencyData(power);
+            let peak = 1;
+            for (let bin = 2; bin < power.length; bin++) {
+                if (power[bin] > power[peak]) peak = bin;
+            }
+            const frequency = peak * context.sampleRate / analyser.fftSize;
+            if (power[peak] > maxPower) {
+                maxPower = power[peak];
+                strongest = `${frequency} Hz at ${maxPower} dB`;
+            }
+            detected = Math.abs(frequency - 740) < 35 && power[peak] > -50;
+        }
+        if (!detected) {
+            let packets = 0;
+            let samples = 0;
+            (await peer.getStats()).forEach(report => {
+                if (report.type === 'inbound-rtp' && report.kind === 'audio') {
+                    packets = report.packetsReceived;
+                    samples = report.totalSamplesReceived;
+                }
+            });
+            throw new Error(`Chromium could not detect 740 Hz (${packets} packets, ${samples} samples, peak ${strongest}, track ${incoming && incoming.readyState}/${incoming && incoming.muted}, audio ${remote.paused}/${remote.currentTime}, context ${context.state}/${context.currentTime})`);
+        }
+        output.value = 'Received Swing 740 Hz';
+        await send('native', 'received-740');
+        for (let i = 0; i < 100; i++) {
+            if (await receive('swing') === 'swing-closed') {
+                peer.close();
+                if (peer.connectionState !== 'closed') throw new Error('Chromium audio stayed open');
+                output.value = 'Detected Swing 740 Hz and closed';
+                await send('native', 'received-and-closed');
+                return;
+            }
+            await wait(125);
+        }
+        throw new Error('Swing did not close');
+    } catch (error) {
+        output.value = error.message;
+        await send('native', String(error));
+    } finally {
+        peer.close();
+        await context.close();
+    }
+};
+</script>

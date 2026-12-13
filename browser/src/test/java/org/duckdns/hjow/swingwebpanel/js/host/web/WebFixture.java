@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.WebRequest;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.WebResponse;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
+import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 
 /**
@@ -134,6 +135,14 @@ final class WebFixture {
         VideoProvider videoProvider;
         /** Optional synthetic device provider for this test page. / 시험 페이지의 선택 합성 장치 공급자. */
         MediaCaptureProvider captureProvider;
+        /** Optional non-system PCM output. / 선택 비시스템 PCM 출력. */
+        AudioOutputFactory audioOutputFactory;
+
+        /** Returns the test output driver when configured. / 설정이 있을 때 시험 출력 드라이버를 반환한다.
+         * @return optional fixture output / 선택 시험 출력 */
+        public AudioOutputFactory getAudioOutputFactory() {
+            return audioOutputFactory;
+        }
 
         /** Allows only a synthetic audio request in capture-enabled fixtures. / 캡처를 켠 시험에서는 합성 오디오 요청만 허용한다.
          * @param camera camera request / 카메라 요청

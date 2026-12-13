@@ -81,6 +81,8 @@ Trickle ICE 시험에서는 Swing과 Chromium 양쪽 URL에 `?trickle`을 붙이
 
 비표준 PDF 용지의 인쇄 스트림을 확인하려면 선택 PDF 모듈을 클래스패스에 넣고 `--pdf-module --url file:///.../sample.pdf --print-pdf-postscript sample.ps`를 실행합니다. 별도 PDF 변환기에서 이 PostScript의 쪽 크기를 확인할 수 있습니다. 마이크 입력 가용성은 `--microphone-info`로 실제 장치를 열지 않고 확인합니다.
 
+G.711 오디오 왕복은 저장소 루트에서 도구·브라우저·엔진·TLS의 빌드 결과를 클래스패스에 넣고 `uicheck.RtcAudioFixture 100`을 실행해 확인합니다. `[serve]` 주소에 `rtc-audio-native.html`을 붙여 Chromium에서 열고 `Start audio loopback`을 누릅니다. 실제 마이크와 스피커를 사용하지 않습니다. 두 시험 주파수 및 양쪽 피어의 닫힘을 확인하면 `[rtc-audio] both test tones verified and both peers closed`가 출력됩니다.
+
 같은 컴퓨터의 릴레이 시험에서는 브라우저 시험 클래스와 uicheck를 컴파일한 뒤 Java 6에서 아래 명령을 실행합니다. `LOCAL_IPV4`에는 Swing이 후보를 바인딩할 로컬 인터페이스의 숫자 주소를 입력합니다.
 
 ```bat

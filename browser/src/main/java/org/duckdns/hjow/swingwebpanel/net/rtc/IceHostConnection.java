@@ -291,6 +291,16 @@ public final class IceHostConnection {
         sendProtected(media.protect(plaintext));
     }
 
+    /** Protects application data under the same lock used for incoming DTLS alerts. / 수신 DTLS 경고와 같은 잠금으로 응용 데이터를 보호한다.
+     * @param plaintext complete application packet / 완전한 응용 패킷
+     * @throws IOException if the selected secure association cannot send / 선택한 보안 연관이 송신할 수 없으면 */
+    synchronized void sendApplication(byte[] plaintext) throws IOException {
+        if (state != State.CONNECTED || security == null || !"connected".equals(security.state())) {
+            throw new IOException("No authenticated DTLS application path is selected");
+        }
+        sendProtected(security.send(plaintext));
+    }
+
     /** Sends a protected packet over the nominated tuple. / 지명한 주소 쌍으로 보호 패킷을 보낸다.
      * @param wire encoded protected bytes / 인코딩한 보호 바이트
      * @throws IOException if the selected path is unavailable / 선택 경로를 사용할 수 없으면 */

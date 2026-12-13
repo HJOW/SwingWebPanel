@@ -234,6 +234,15 @@ final class EchoServer implements Runnable {
                 message == null ? new byte[0] : message);
     }
 
+    /** Returns the latest fixed fixture status message. / 정해진 시험 상태 메시지의 최신 값을 반환한다.
+     * @param peer fixture endpoint, native or swing / 시험 끝점, native 또는 swing
+     * @return latest status or empty string / 최신 상태 또는 빈 문자열
+     * @throws IOException if status cannot be decoded / 상태를 디코딩할 수 없을 때 */
+    synchronized String rtcStatus(String peer) throws IOException {
+        byte[] value = rtc.get("/rtc-bus/" + peer);
+        return value == null ? "" : new String(value, "UTF-8");
+    }
+
     /** Receives a complete large multipart body without buffering or printing its bytes. / 큰 multipart 본문 전체를 보관하거나 출력하지 않고 받는다.
      * @param in request input / 요청 입력
      * @param out response output / 응답 출력

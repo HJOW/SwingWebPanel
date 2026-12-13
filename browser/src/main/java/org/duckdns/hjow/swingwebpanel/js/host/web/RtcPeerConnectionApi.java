@@ -552,7 +552,7 @@ final class RtcPeerConnectionApi {
         }
     }
 
-    /** Video receiver and its stable track. / 비디오 수신기와 고정 트랙. */
+    /** Media receiver and its stable track. / 미디어 수신기와 고정 트랙. */
     public static final class Receiver {
         /** Received MediaStreamTrack. / 수신 MediaStreamTrack. */
         private final MediaStreamApi.Track track;
@@ -570,23 +570,27 @@ final class RtcPeerConnectionApi {
         }
     }
 
-    /** Negotiated receive-only video transceiver. / 협상 수신 전용 비디오 트랜시버. */
+    /** Negotiated media transceiver with a receiving direction. / 수신 방향이 있는 협상 미디어 트랜시버. */
     public static final class Transceiver {
         /** Negotiated media identifier. / 협상 미디어 식별자. */
         private final String mid;
-        /** Video receiver belonging to this transceiver. / 이 트랜시버의 영상 수신기. */
+        /** Receiver belonging to this transceiver. / 이 트랜시버의 수신기. */
         private final Receiver receiver;
+        /** Whether the negotiated media can also be sent. / 협상 미디어를 송신할 수도 있는지 여부. */
+        private final boolean sends;
 
-        /** Captures a received video section. / 수신 비디오 섹션을 확보한다.
-         * @param mid negotiated video MID / 협상 비디오 MID
-         * @param receiver track receiver / 트랙 수신기 */
-        Transceiver(String mid, Receiver receiver) {
+        /** Captures a receiving media section. / 수신 미디어 섹션을 확보한다.
+         * @param mid negotiated MID / 협상 MID
+         * @param receiver track receiver / 트랙 수신기
+         * @param sends whether the same section also sends / 같은 섹션이 송신도 하는지 여부 */
+        Transceiver(String mid, Receiver receiver, boolean sends) {
             this.mid = mid;
             this.receiver = receiver;
+            this.sends = sends;
         }
 
         /** Returns the media identifier. / 미디어 식별자를 반환한다.
-         * @return video MID / 영상 MID */
+         * @return media MID / 미디어 MID */
         public String getMid() {
             return mid;
         }
@@ -598,19 +602,19 @@ final class RtcPeerConnectionApi {
         }
 
         /** Returns the configured direction. / 구성한 방향을 반환한다.
-         * @return receive-only direction / 수신 전용 방향 */
+         * @return current media direction / 현재 미디어 방향 */
         public String getDirection() {
-            return "recvonly";
+            return sends ? "sendrecv" : "recvonly";
         }
 
         /** Returns the direction that SDP negotiated. / SDP가 협상한 방향을 반환한다.
-         * @return receive-only direction / 수신 전용 방향 */
+         * @return negotiated media direction / 협상 미디어 방향 */
         public String getCurrentDirection() {
             return getDirection();
         }
     }
 
-    /** Trusted event carrying the newly negotiated remote video track. / 새로 협상한 원격 영상 트랙을 담은 신뢰 이벤트. */
+    /** Trusted event carrying the newly negotiated remote media track. / 새로 협상한 원격 미디어 트랙을 담은 신뢰 이벤트. */
     public static final class TrackEvent extends Event {
         /** Transceiver that received the track. / 트랙을 받은 트랜시버. */
         private final Transceiver transceiver;
@@ -652,7 +656,7 @@ final class RtcPeerConnectionApi {
     }
 
     /** One Window peer and its document-owned signaling operations. / Window의 피어 하나와 문서 소유 시그널링 작업. */
-    public static final class Peer extends EventTarget implements RtcSignalingTasks.VideoReceiver {
+    public static final class Peer extends EventTarget implements RtcSignalingTasks.MediaReceiver {
         /** Owning web realm services. / 소유 웹 렐름 서비스. */
         private final WebApis api;
         /** Asynchronous description operations. / 비동기 설명 작업. */
@@ -663,8 +667,8 @@ final class RtcPeerConnectionApi {
         private final RtcDataChannelApi.Controller data;
         /** Coalesces negotiationneeded for initial channels and ICE restarts. / 초기 채널·ICE 재시작의 negotiationneeded를 모은다. */
         private boolean negotiationQueued;
-        /** The video receiver after negotiation, if available. / 가능한 경우 협상 이후의 영상 수신기. */
-        private Transceiver video;
+        /** The media receiver after negotiation, if available. / 가능한 경우 협상 이후의 미디어 수신기. */
+        private Transceiver incoming;
         /** The local microphone sender, if requested. / 요청한 경우의 로컬 마이크 송신기. */
         private Sender audioSender;
         /** Last ICE state reported to script. / 스크립트로 마지막 전달한 ICE 상태. */
@@ -694,7 +698,7 @@ final class RtcPeerConnectionApi {
             tasks = new RtcSignalingTasks(page, this, transport);
             localCandidates = new RtcLocalCandidateEvents(api, this, tasks);
             tasks.setLocalReceiver(localCandidates);
-            tasks.setVideoReceiver(this);
+            tasks.setMediaReceiver(this);
             addEventListener("signalingstatechange", new EventListener() {
                 /** Starts observing status changes after signaling advances. / 시그널링이 진행한 뒤 상태 변경 관찰을 시작한다. */
                 public void handleEvent(Event event) {
@@ -790,7 +794,7 @@ final class RtcPeerConnectionApi {
         /** Returns the negotiated receiver set. / 협상한 수신기 집합을 반환한다.
          * @return independent set snapshot / 독립 집합 스냅샷 */
         public JsObject getReceivers() {
-            return video == null ? api.realm().newArray() : api.realm().newArray(new JsValue[] { api.bridge().wrap(video.receiver) });
+            return incoming == null ? api.realm().newArray() : api.realm().newArray(new JsValue[] { api.bridge().wrap(incoming.receiver) });
         }
 
         /** Returns the registered local senders. / 등록한 로컬 송신기를 반환한다.
@@ -802,7 +806,7 @@ final class RtcPeerConnectionApi {
         /** Returns the negotiated transceiver set. / 협상한 트랜시버 집합을 반환한다.
          * @return independent set snapshot / 독립 집합 스냅샷 */
         public JsObject getTransceivers() {
-            return video == null ? api.realm().newArray() : api.realm().newArray(new JsValue[] { api.bridge().wrap(video) });
+            return incoming == null ? api.realm().newArray() : api.realm().newArray(new JsValue[] { api.bridge().wrap(incoming) });
         }
 
         /** Closes the peer and cancels any scheduled state notifications. / 피어를 닫고 예약한 상태 통지를 취소한다. */
@@ -850,13 +854,15 @@ final class RtcPeerConnectionApi {
          * @param stream incoming MediaStream / 수신 MediaStream */
         public void received(MediaStreamApi.Stream stream) {
             Receiver receiver = new Receiver(stream.firstTrack());
-            video = new Transceiver(tasks.getTransport().getVideoMid(), receiver);
+            RtcHostTransport route = tasks.getTransport();
+            String mid = "audio".equals(receiver.track.getKind()) ? route.getAudioMid() : route.getVideoMid();
+            incoming = new Transceiver(mid, receiver, route.canSendAudio());
             JsValue wrapped = api.bridge().wrap(stream);
             JsObject streams = api.realm().newArray(new JsValue[] { wrapped });
             streams.defineData("0", wrapped, false, true, false);
             streams.defineData("length", Js.num(1), false, false, false);
             streams.preventExtensions();
-            dispatchTrustedEvent(new TrackEvent(video, streams));
+            dispatchTrustedEvent(new TrackEvent(incoming, streams));
         }
 
         /** Delivers changed state names in a script task and checks again while the route is live. / 바뀐 상태를 스크립트 작업에 전달하고 경로가 살아 있는 동안 다시 확인한다. */

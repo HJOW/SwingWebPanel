@@ -168,7 +168,17 @@ public final class RtcDataTransport {
      * @throws IOException if encryption or socket output fails / 암호화 또는 소켓 송신 실패 시 */
     private void emit(byte[] packet) throws IOException {
         if (packet != null) {
-            path.sendApplication(packet);
+            try {
+                path.sendApplication(packet);
+            } catch (IOException closed) {
+                String state = path.getDtlsState();
+                if ("closed".equals(state) || "failed".equals(state)) {
+                    // 펌프가 패킷을 고르는 사이 원격 종료 경보를 받으면 SCTP도 종료한다.
+                    association.transportClosed();
+                } else {
+                    throw closed;
+                }
+            }
         }
     }
 }

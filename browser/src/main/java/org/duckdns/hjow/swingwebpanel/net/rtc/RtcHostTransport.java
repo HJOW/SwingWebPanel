@@ -69,6 +69,8 @@ public final class RtcHostTransport {
     private volatile String mediaMid;
     /** Single decoder worker feeding the receive track. / 수신 트랙에 공급하는 복호 작업 스레드 하나. */
     private RtcLiveVideo videoPlayback;
+    /** Single incoming audio worker for this generation. / 현재 세대의 단일 수신 오디오 작업자. */
+    private RtcLiveAudio audioPlayback;
     /** Negotiated SCTP transport, present for an authenticated data route. / 인증 데이터 경로에서 협상한 SCTP 전송. */
     private volatile RtcDataTransport data;
     /** Remote attributes identifying the ICE generation under check. / 검사 중인 ICE 세대를 식별하는 원격 속성. */
@@ -595,7 +597,7 @@ public final class RtcHostTransport {
         if (security == null) {
             throw new IllegalStateException("This ICE transport has no DTLS context");
         }
-        ice.sendProtected(security.send(plaintext));
+        ice.sendApplication(plaintext);
     }
 
     /** Returns newly authenticated application payloads from the peer. / 피어에서 새로 인증한 응용 페이로드를 반환한다.
@@ -656,6 +658,19 @@ public final class RtcHostTransport {
         return audio == null ? null : mediaMid;
     }
 
+    /** Attaches the negotiated incoming audio stream to the document. / 협상한 수신 오디오 스트림을 문서에 연결한다.
+     * @param changed optional notification of stream readiness or end / 스트림 준비 또는 종료의 선택 통지
+     * @return shared playback source / 공용 재생 출처 */
+    public synchronized RtcLiveAudio openAudioPlayback(Runnable changed) {
+        if (!canReceiveAudio()) {
+            throw new IllegalStateException("No negotiated audio receive stream");
+        }
+        if (audioPlayback == null || audioPlayback.isEnded()) {
+            audioPlayback = new RtcLiveAudio(this, changed);
+        }
+        return audioPlayback;
+    }
+
     /** Drains encoded pictures for the optional video provider. / 선택 비디오 공급자에 전달할 압축 화면을 가져온다.
      * @return completed pictures in media order / 미디어 순서의 완성 화면 */
     Vp8RtpAssembler.Frame[] drainVideo() {
@@ -698,6 +713,7 @@ public final class RtcHostTransport {
     /** Releases the peer generation's socket. / 피어 세대의 소켓을 해제한다. */
     public void close() {
         RtcLiveVideo playback;
+        RtcLiveAudio audioOutput;
         RtcDataTransport dataTransport;
         synchronized (this) {
             if (gathering != null) {
@@ -706,6 +722,7 @@ public final class RtcHostTransport {
             }
             ice.close();
             playback = videoPlayback;
+            audioOutput = audioPlayback;
             dataTransport = data;
         }
         if (dataTransport != null) {
@@ -713,6 +730,9 @@ public final class RtcHostTransport {
         }
         if (playback != null) {
             playback.close();
+        }
+        if (audioOutput != null) {
+            audioOutput.close();
         }
     }
 }

@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Swing WebRTC audio loopback</title>
+<audio id="player"></audio>
+<script>
+var pc = new RTCPeerConnection();
+var track;
+function signal(method, slot, body) {
+    return fetch('/rtc-bus/' + slot, {method:method, body:body, cache:'no-store'});
+}
+function wait(ms) {
+    return new Promise(function(resolve) { setTimeout(resolve, ms); });
+}
+pc.ontrack = function(event) {
+    if (event.track.kind === 'audio') {
+        var player = document.getElementById('player');
+        player.srcObject = event.streams[0];
+        player.play().catch(function(error) { signal('POST', 'swing', String(error)); });
+    }
+};
+async function exchange() {
+    var stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    track = stream.getAudioTracks()[0];
+    pc.addTrack(track, stream);
+    var offer = '';
+    // Chromium이 자신의 합성 소리와 G.711 제안을 준비할 때까지 기다린다.
+    for (var i = 0; i < 300 && !offer; i++) {
+        offer = await (await signal('GET', 'offer')).text();
+        if (!offer) await wait(200);
+    }
+    if (!offer) throw new Error('No Chromium audio offer');
+    await pc.setRemoteDescription({type:'offer',sdp:offer});
+    await pc.setLocalDescription(await pc.createAnswer());
+    await signal('POST', 'answer', pc.localDescription.sdp);
+    // Chromium이 Swing에서 보낸 주파수를 확인한 뒤 양쪽 피어를 정리한다.
+    for (var j = 0; j < 180; j++) {
+        var state = await (await signal('GET', 'native')).text();
+        if (state === 'received-740') {
+            pc.close();
+            track.stop();
+            if (pc.connectionState !== 'closed' || track.readyState !== 'ended') throw new Error('Swing audio stayed open');
+            sessionStorage.setItem('rtc.audio', 'closed');
+            await signal('POST', 'swing', 'swing-closed');
+            return;
+        }
+        await wait(200);
+    }
+    throw new Error('Chromium did not detect the Java audio');
+}
+exchange().catch(function(error) { signal('POST','swing',String(error)); });
+</script>

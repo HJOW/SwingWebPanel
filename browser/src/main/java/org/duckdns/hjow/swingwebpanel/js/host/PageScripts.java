@@ -3263,6 +3263,24 @@ public final class PageScripts {
         }
     }
 
+    /** Attaches a negotiated remote audio stream to this document. / 협상한 원격 오디오 스트림을 이 문서에 연결한다.
+     * @param transport owning peer / 소유 피어
+     * @return received MediaStream or null for a closed route / 수신 MediaStream, 닫힌 경로면 null */
+    public MediaStreamApi.Stream receiveRtcAudio(RtcHostTransport transport) {
+        if (disposed || !transport.canReceiveAudio()) {
+            return null;
+        }
+        trackRtcTransport(transport);
+        try {
+            return globals.receiveAudio(transport);
+        } catch (IllegalStateException unavailable) {
+            if (disposed || !transport.canReceiveAudio()) {
+                return null; // 문서 폐기와 미디어 연결이 경합하면 닫힌 출처를 게시하지 않는다.
+            }
+            throw unavailable;
+        }
+    }
+
     /** Releases a peer transport immediately and removes it from document cleanup. / 피어 전송을 즉시 해제하고 문서 정리 대상에서 제거한다.
      * @param transport document peer transport / 문서 피어 전송 */
     public void releaseRtcTransport(RtcHostTransport transport) {

@@ -108,7 +108,7 @@ public final class RtcSignalingTasksTest {
             try {
                 final PeerFixture f = new PeerFixture(local);
                 f.web.env.videoProvider = video.asSubclass(LiveVideoProvider.class).newInstance();
-                f.tasks.setVideoReceiver(new RtcSignalingTasks.VideoReceiver() {
+                f.tasks.setMediaReceiver(new RtcSignalingTasks.MediaReceiver() {
                     /** Publishes the stream identified by negotiation for the document assertion. / 문서 검증을 위해 협상 스트림을 게시한다. */
                     public void received(MediaStreamApi.Stream stream) {
                         f.web.scripts.getRealm().getGlobalObject().createDataProperty("incoming", f.web.scripts.getBridge().wrap(stream));

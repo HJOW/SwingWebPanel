@@ -420,6 +420,13 @@ public final class WebApis {
         return mediaStreams.receiveVideo(transport, provider);
     }
 
+    /** Creates a Window MediaStream from negotiated peer audio. / 협상 피어 오디오로 Window MediaStream을 만든다.
+     * @param transport selected peer route / 선택 피어 경로
+     * @return received audio stream / 수신 오디오 스트림 */
+    public MediaStreamApi.Stream receiveAudio(RtcHostTransport transport) {
+        return mediaStreams.receiveAudio(transport);
+    }
+
     /**
      * Tells whether the context has documents (a response document of <code>XMLHttpRequest</code> can only be built then).
      * <p>

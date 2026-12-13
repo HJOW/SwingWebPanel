@@ -332,3 +332,7 @@ P55-03-d4-b2는 같은 피어를 동일 호스트 UDP 릴레이로 연결했다.
 ## P55-03-b4-c3b 공개 UDP TURN 구성
 
 공개 피어에서 설정 순서로 서버를 시도해 첫 인증 TURN 할당을 SDP에 포함한다. 릴레이 전용 정책은 직접 후보·관련 주소를 공개하지 않으며 피어 패킷을 TURN으로만 송수신한다. Java 6에서 로컬 서버 두 개의 인증 대체와 두 문서 피어의 데이터 채널, 재시작 제안의 새 할당과 닫힘을 검증했다. [WebRTC 1.0 §4.2.2–4.2.3](https://www.w3.org/TR/2025/REC-webrtc-20250313/#rtciceserver-dictionary), [TURN RFC 8656](https://www.rfc-editor.org/rfc/rfc8656)
+
+## P55-05-c1 공개 G.711 오디오
+
+캡처 권한이 있는 문서가 `addTrack`을 호출하면 첫 협상에서 8000 Hz 모노 PCMU·PCMA를 제안할 수 있다. 원격 오디오는 `RTCTrackEvent`로 전달되며 `audio.srcObject`에 연결할 수 있다. Chromium 159.0.0.0은 PCMU로 Swing의 합성 740 Hz를 검출했고 Swing의 합성 출력은 Chromium의 440 Hz를 검출했다. 양쪽 피어와 Swing 로컬 트랙의 닫힘을 확인했다. 이 시험은 물리 장치를 열지 않는다. 공개 경로는 현재 연결 하나에 오디오 섹션 하나를 선택한다. PCMA는 독립 참조 바이트와 Java 회귀에서 확인했다. [RFC 3551 §4.5.14](https://www.rfc-editor.org/rfc/rfc3551#section-4.5.14), [RFC 7874 §3](https://www.rfc-editor.org/rfc/rfc7874#section-3)

@@ -23,7 +23,9 @@ import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Input;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveAudio;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
+import org.duckdns.hjow.swingwebpanel.net.rtc.rtp.G711Payload;
 
 /** Provides Window's received video tracks and MediaStream track sets. / Window에 수신 영상 트랙과 MediaStream 트랙 집합을 제공한다. */
 public final class MediaStreamApi {
@@ -173,6 +175,22 @@ public final class MediaStreamApi {
         return stream;
     }
 
+    /** Creates a MediaStream containing the remote audio track. / 원격 오디오 트랙을 담은 MediaStream을 만든다.
+     * @param transport negotiated audio route / 협상 오디오 경로
+     * @return received audio stream / 수신 오디오 스트림 */
+    Stream receiveAudio(RtcHostTransport transport) {
+        Stream existing = incoming.get(transport);
+        if (existing != null) {
+            return existing;
+        }
+        Source source = new Source(api);
+        Stream stream = new Stream(api.bridge(), api.realm());
+        stream.add(new Track(source));
+        source.audio = transport.openAudioPlayback(source);
+        incoming.put(transport, stream);
+        return stream;
+    }
+
     /** Binds already opened inputs as one MediaStream and starts their readers. / 이미 연 입력을 MediaStream 하나로 묶고 읽기를 시작한다.
      * @param inputs granted local devices / 허용한 로컬 장치
      * @return stream whose tracks share the device lifetimes / 트랙이 장치 수명을 공유하는 스트림 */
@@ -209,6 +227,8 @@ public final class MediaStreamApi {
         private final AtomicBoolean pending = new AtomicBoolean();
         /** Live playback, assigned once on the document thread. / 문서 스레드에서 한 번 지정하는 실시간 재생. */
         private RtcLiveVideo video;
+        /** Remote audio source, if this track view uses one. / 트랙 뷰가 사용하고 있는 선택 원격 오디오 출처. */
+        private RtcLiveAudio audio;
         /** Local device reader or null for a remote stream. / 로컬 장치 읽기, 원격 스트림이면 null. */
         private CaptureFeed capture;
         /** Whether the source has delivered media. / 출처가 미디어를 전달했는지 여부. */
@@ -236,8 +256,9 @@ public final class MediaStreamApi {
         /** Propagates ended/unmuted transitions and invalidates interested stream displays. / 종료·음소거 해제 전이를 전달하고 관심 스트림의 표시를 갱신한다. */
         private void deliver() {
             RtcLiveVideo current = video;
-            boolean ended = capture == null ? current != null && current.isEnded() : capture.isClosed();
-            boolean unmuted = !seen && (capture == null ? current != null && current.getPicture() != null : capture.hasData());
+            boolean ended = capture != null ? capture.isClosed() : audio != null ? audio.isEnded() : current != null && current.isEnded();
+            boolean hasData = capture != null ? capture.hasData() : audio != null ? audio.isReady() : current != null && current.getPicture() != null;
+            boolean unmuted = !seen && hasData;
             seen |= unmuted;
             // 이벤트에서 다른 트랙을 복제하거나 멈출 수 있으므로 안정된 스냅샷을 순회한다.
             for (Track track : new ArrayList<Track>(tracks.keySet())) {
@@ -261,6 +282,8 @@ public final class MediaStreamApi {
             if (tracks.isEmpty()) {
                 if (capture != null) {
                     capture.cancel();
+                } else if (audio != null) {
+                    audio.close();
                 } else if (video != null) {
                     video.close();
                 }
@@ -306,7 +329,7 @@ public final class MediaStreamApi {
         /** Returns the media kind. / 미디어 종류를 반환한다.
          * @return audio or video / audio 또는 video */
         public String getKind() {
-            return source.capture != null && source.capture.audioFormat != null ? "audio" : "video";
+            return source.audio != null || (source.capture != null && source.capture.audioFormat != null) ? "audio" : "video";
         }
 
         /** Returns the track source label. / 트랙 출처의 이름을 반환한다.
@@ -373,6 +396,10 @@ public final class MediaStreamApi {
                 result.createDataProperty("sampleRate", Js.num(audio.getSampleRate()));
                 result.createDataProperty("sampleSize", Js.num(audio.getSampleSizeInBits()));
                 result.createDataProperty("channelCount", Js.num(audio.getChannels()));
+            } else if (source.audio != null) {
+                result.createDataProperty("sampleRate", Js.num(G711Payload.CLOCK_RATE));
+                result.createDataProperty("sampleSize", Js.num(16));
+                result.createDataProperty("channelCount", Js.num(1));
             }
             RtcLiveVideo.Picture current = source.picture();
             if (current != null) {
@@ -514,6 +541,17 @@ public final class MediaStreamApi {
             for (Track track : tracks) { // 구성원 순서대로 표시할 수 있는 영상 트랙을 찾는다.
                 if (track.enabled && !track.ended && "video".equals(track.getKind())) {
                     return track.source.picture();
+                }
+            }
+            return null;
+        }
+
+        /** Returns the first live enabled remote audio source. / 첫 활성 사용 가능 원격 오디오 출처를 반환한다.
+         * @return audio source or null / 오디오 출처 또는 null */
+        public RtcLiveAudio getRemoteAudio() {
+            for (Track track : tracks) { // 표시할 수 있는 첫 원격 음성 트랙을 사용한다.
+                if (track.enabled && !track.ended && track.source.audio != null) {
+                    return track.source.audio;
                 }
             }
             return null;

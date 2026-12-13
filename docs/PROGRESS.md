@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-c1c3 수신 오디오 재생과 Chromium 왕복 (2026-12-13) ===
+현재 작업 번호: P55-05-c1c3, P55-05-c1c 및 P55-05-c1 완료.
+완료한 내용: 공개 피어에서 오디오 RTCTrackEvent를 발행하고 audio.srcObject를 통해 인증한 PCM을 재생한다. 일시정지·음소거·음량과 피어·문서 수명에 맞춰 합성 출력 장치의 열기·닫힘을 확인했다. 원격 DTLS 닫힘과 SCTP 탐색의 경합도 연결 잠금으로 처리했다.
+변경 파일: RtcLiveAudio, RtcHostTransport, IceHostConnection, RtcDataTransport, MediaElements, PageScripts, WindowGlobals, WebApis, MediaStreamApi, RtcPeerConnectionApi, RtcSignalingTasks, 관련 시험 및 uicheck 오디오 시험 자료와 안내.
+검증 결과: JDK/JRE 6u45 RTC 회귀 79건 통과, 실패·건너뜀 0건. Chromium 159.0.0.0과 PCMU를 협상해 Chromium이 740 Hz, Swing이 440 Hz를 검출했으며 둘 다 닫혔다. 로그 build/p55-live-audio-final-rtc.log 및 build/p55-audio-chromium-05.log.
+미해결 사항: 캡처 실제 장치, 영상 송신·복수 섹션, 전체 WebRTC 오디오 필수 코덱 지원이 남았다. Chromium 왕복은 PCMU, PCMA는 코덱 시험, 수신·선택과 송신용 보호 전송 시험 범위다.
+다음 작업 번호: P55-05-c2a.
+
 === P55-05-c1c2 공개 캡처 트랙의 오디오 송신 (2026-12-13) ===
 현재 작업 번호: P55-05-c1c2 완료, P55-05-c1c3 미완료.
 완료한 내용: RTCPeerConnection.addTrack에서 초기 협상 전에 승인한 로컬 PCM 오디오 트랙을 등록하고 RTCRtpSender를 돌려준다. 선택 경로가 인증된 뒤에만 캡처에서 만든 PCM 블록을 보내며, 트랙을 끄면 송신 시계를 유지하고 무음을 보낸다. 피어 닫힘으로 구독을 제거한다.

@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import javax.sound.sampled.AudioFormat;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
+import org.duckdns.hjow.swingwebpanel.media.playback.FakeOutputs;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcAudioBlock;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession;
@@ -33,19 +34,7 @@ public final class RtcAudioSenderApiTest {
         }
         WebFixture f = new WebFixture("https://example.test/", "<p>Microphone sender</p>");
         final Microphone microphone = new Microphone();
-        f.env.captureProvider = new MediaCaptureProvider() {
-            /** Returns the fixture microphone without opening any system input. / 시스템 입력을 열지 않고 시험 마이크를 반환한다.
-             * @return synthetic microphone / 합성 마이크 */
-            public Audio openAudio() {
-                return microphone;
-            }
-
-            /** Reports that this fixture supplies no video. / 이 시험이 비디오를 공급하지 않음을 나타낸다.
-             * @return null for an unavailable input / 사용할 수 없어 null */
-            public Video openVideo() {
-                return null;
-            }
-        };
+        f.env.captureProvider = microphoneProvider(microphone);
         RtcHostTransport remote = null;
         try {
             f.js("var pc=new RTCPeerConnection(),track,sender,offer,errors=[];"
@@ -82,6 +71,69 @@ public final class RtcAudioSenderApiTest {
                 remote.close();
             }
         }
+    }
+
+    /** Verifies receiving track state, audio element gain, pause, and peer close. / 수신 트랙 상태, 오디오 요소 음량, 일시정지와 피어 닫힘을 검증한다.
+     * @throws Exception if public negotiation or playback verification fails / 공개 협상 또는 재생 검증이 실패하면 */
+    public void testRemoteTrackPlaysInAudioElement() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("Optional DTLS module is required for protected audio");
+        }
+        WebFixture f = new WebFixture("https://example.test/", "<audio id=out></audio>");
+        final Microphone microphone = new Microphone();
+        FakeOutputs outputs = new FakeOutputs();
+        f.env.audioOutputFactory = outputs;
+        f.env.captureProvider = microphoneProvider(microphone);
+        try {
+            f.js("var a=new RTCPeerConnection(),b=new RTCPeerConnection(),el=document.getElementById('out'),"
+                    + "track,received,ended=false,played=false,errors=[];"
+                    + "b.ontrack=e=>{received=e.track;received.onended=()=>ended=true;"
+                    + "el.srcObject=e.streams[0];el.volume=.5;el.play().then(()=>played=true).catch(e=>errors.push(e.name));};"
+                    + "a.onnegotiationneeded=()=>a.setLocalDescription().then(()=>b.setRemoteDescription(a.localDescription))"
+                    + ".then(()=>b.setLocalDescription()).then(()=>a.setRemoteDescription(b.localDescription)).catch(e=>errors.push(e.name));"
+                    + "navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{track=s.getAudioTracks()[0];a.addTrack(track,s)})"
+                    + ".catch(e=>errors.push(e.name));");
+            await(f, "played || errors.length>0");
+            Check.equal("", f.js("errors.join(',')"), "public negotiation and audio play resolved");
+            Check.equal("audio,false,8000,true", f.js("[received.kind,received.muted,received.getSettings().sampleRate,"
+                    + "b.getReceivers()[0].track===received].join(',')"), "received track and format");
+            FakeOutputs.Out first = outputs.await(0);
+            first.awaitWritten(320);
+            byte[] pcm = first.written();
+            Check.equal(494, (pcm[0] & 255) | (pcm[1] << 8), "remote element plays the captured PCM at half volume");
+            f.js("el.pause()");
+            Thread.sleep(40);
+            Check.equal(1, first.closeCalls(), "pause closes the device queue");
+            f.js("el.volume=1;el.play()");
+            FakeOutputs.Out next = outputs.await(1);
+            next.awaitWritten(320);
+            pcm = next.written();
+            Check.equal(988, (pcm[0] & 255) | (pcm[1] << 8), "resumed element plays future audio at full volume");
+            f.js("b.close()");
+            await(f, "ended && el.ended && received.readyState==='ended'");
+        } finally {
+            f.scripts.dispose();
+        }
+        Check.isTrue(microphone.closed.await(5, TimeUnit.SECONDS), "page disposal releases the capture device");
+    }
+
+    /** Gives one test page a provider backed only by the supplied synthetic microphone. / 지정한 합성 마이크만 제공하는 시험 페이지 공급자를 만든다.
+     * @param microphone mock input / 모의 입력
+     * @return fixture provider / 시험 공급자 */
+    private static MediaCaptureProvider microphoneProvider(final Microphone microphone) {
+        return new MediaCaptureProvider() {
+            /** Returns the fixture microphone without opening system input. / 시스템 입력을 열지 않고 시험 마이크를 반환한다.
+             * @return synthetic microphone / 합성 마이크 */
+            public Audio openAudio() {
+                return microphone;
+            }
+
+            /** Reports that this fixture supplies no video. / 이 시험이 비디오를 공급하지 않음을 나타낸다.
+             * @return null for an unavailable input / 사용할 수 없어 null */
+            public Video openVideo() {
+                return null;
+            }
+        };
     }
 
     /** Advances document operations while real workers negotiate UDP and capture. / 실제 작업자가 UDP 및 캡처를 처리하는 동안 문서 작업을 진행한다.
