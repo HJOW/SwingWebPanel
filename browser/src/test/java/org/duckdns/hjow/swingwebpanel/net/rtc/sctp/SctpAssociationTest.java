@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.List;
 
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpAssociation.State;
+import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpInit.Parameter;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpPacket.Chunk;
 import org.duckdns.hjow.swingwebpanel.net.rtc.sctp.SctpReceiver.Message;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -18,6 +19,89 @@ public final class SctpAssociationTest {
 
     /** Creates the suite. / 시험 모음을 만든다. */
     public SctpAssociationTest() {
+    }
+
+    /** Confirms forwarding lost DATA, releasing ordered delivery and resetting the same stream. / 유실 DATA의 전달과 순차 메시지 해제, 같은 스트림 재설정을 확인한다. */
+    public void testNegotiatePartialReliabilityAndReset() {
+        SctpAssociation sender = new SctpAssociation(5000, 5001, random);
+        SctpAssociation receiver = new SctpAssociation(5001, 5000, random);
+        open(sender, receiver);
+        Check.isTrue(sender.supportsPartialReliability() && receiver.supportsPartialReliability(),
+                "active and cookie-confirmed peers agree on partial reliability");
+        Check.isTrue(sender.send(3, 0, 51, false, new byte[] {1}, -1, 0, 100), "loss-tolerant message");
+        Check.isTrue(sender.send(3, 1, 51, false, new byte[] {2}), "reliable message on the same stream");
+        Check.equal(SctpData.TYPE, first(sender.poll(100)).getType(), "first message intentionally lost");
+        List<Message> messages = new ArrayList<Message>();
+        sender.receive(receiver.receive(sender.poll(101), 102, messages), 103);
+        Check.equal(0, messages.size(), "order still blocks the second message");
+        Check.isTrue(sender.resetStream(3), "stream reset may be requested while data is missing");
+        byte[] waiting = receiver.receive(sender.poll(104), 105);
+        sender.receive(waiting, 106);
+        Check.isTrue(receiver.drainResets().isEmpty(), "receiver cannot finish reset before the missing TSN is forwarded");
+        byte[] skip = sender.poll(1100);
+        Check.equal(SctpForwardTsn.TYPE, first(skip).getType(), "retry budget generates FORWARD TSN");
+        sender.receive(receiver.receive(skip, 1101, messages), 1102);
+        Check.equal(1, messages.size(), "the reliable second message is released");
+        Check.equal(2, messages.get(0).bytes[0], "only reliable payload reached the application");
+        sender.receive(receiver.poll(1103), 1104);
+        Check.isTrue(receiver.drainResets().get(0).success, "receiver reset completes after forward progress");
+        Check.isTrue(sender.drainResets().get(0).success, "sender sees successful reset");
+        Check.isTrue(sender.send(3, 0, 51, false, new byte[] {3}), "stream may be reused with sequence zero");
+        receiver.receive(sender.poll(1105), 1106, messages);
+        Check.equal(3, messages.get(1).bytes[0], "reopened stream receives its first message");
+    }
+
+    /** Keeps the shutdown flight behind an unconfirmed forward acknowledgement. / 확인되지 않은 전달 순번보다 종료 전송을 뒤로 미룬다. */
+    public void testShutdownWaitsForForwardAcknowledgement() {
+        SctpAssociation sender = new SctpAssociation(5000, 5001, random);
+        SctpAssociation receiver = new SctpAssociation(5001, 5000, random);
+        open(sender, receiver);
+        Check.isTrue(sender.send(1, 0, 51, false, new byte[] {1}, 50, -1, 100), "timed message queued");
+        sender.poll(100);
+        Check.equal(null, sender.close(110), "shutdown must wait for outstanding TSNs");
+        byte[] skip = sender.poll(150);
+        Check.equal(SctpForwardTsn.TYPE, first(skip).getType(), "timeout emits the forward chunk");
+        receiver.receive(skip, 151);
+        Check.equal(null, sender.poll(1149), "no shutdown before forward acknowledgement");
+        byte[] retry = sender.poll(1150);
+        Check.isTrue(Arrays.equals(skip, retry), "lost forward acknowledgement leads to retransmission");
+        sender.receive(receiver.receive(retry, 1151), 1152);
+        byte[] shutdown = sender.poll(1153);
+        Check.equal(7, first(shutdown).getType(), "acknowledgement releases shutdown");
+        receiver.receive(sender.receive(receiver.receive(shutdown, 1154), 1155), 1156);
+        Check.equal(State.CLOSED, sender.getState(), "sender closes");
+        Check.equal(State.CLOSED, receiver.getState(), "receiver closes");
+    }
+
+    /** A peer omitting the extension exchanges reliable data and rejects forwarding. / 확장을 생략한 피어는 신뢰 데이터만 교환하고 전달 청크를 거부한다. */
+    public void testPeerWithoutPartialReliability() {
+        SctpAssociation sender = new SctpAssociation(5000, 5001, random);
+        SctpAssociation receiver = new SctpAssociation(5001, 5000, random);
+        SctpInit init = SctpInit.parse(first(sender.start(0)));
+        List<Parameter> basic = new ArrayList<Parameter>();
+        for (Parameter parameter : init.parameters) { // 기존 상대를 흉내 내기 위해 부분 신뢰 매개변수만 빼고 전송한다.
+            if (parameter.type != SctpInit.FORWARD_TSN_SUPPORTED) {
+                basic.add(parameter);
+            }
+        }
+        SctpInit revised = new SctpInit(init.type, init.tag, init.receiveCredit, init.outgoingStreams,
+                init.incomingStreams, init.initialTsn, basic);
+        byte[] opening = SctpPacket.encode(5000, 5001, 0, Collections.singletonList(revised.encode()));
+        byte[] ack = receiver.receive(opening, 1);
+        SctpInit answer = SctpInit.parse(first(ack));
+        Check.isFalse(answer.forwardTsnSupported, "unsupported INIT does not negotiate in INIT ACK");
+        sender.receive(receiver.receive(sender.receive(ack, 2), 3), 4);
+        Check.isFalse(sender.supportsPartialReliability() || receiver.supportsPartialReliability(), "neither endpoint may forward");
+        Check.isFalse(sender.send(1, 0, 51, false, new byte[] {1}, -1, 1, 100), "partial reliability is rejected");
+        SctpForwardTsn skip = new SctpForwardTsn(init.initialTsn, new SctpForwardTsn.Entry[0]);
+        byte[] unsupported = SctpPacket.encode(5000, 5001, answer.tag, Collections.singletonList(skip.encode()));
+        Chunk error = first(receiver.receive(unsupported, 101));
+        Check.equal(9, error.getType(), "unnegotiated forwarding is reported by ERROR");
+        Check.equal(6, error.getValue()[1], "unrecognized chunk type cause");
+        Check.isTrue(sender.send(1, 0, 51, false, new byte[] {2}), "reliable traffic stays available");
+        List<Message> messages = new ArrayList<Message>();
+        receiver.receive(sender.poll(102), 103, messages);
+        Check.equal(2, messages.get(0).bytes[0], "unnegotiated forward did not change the receive window");
     }
 
     /** Both endpoints negotiate independent SCTP ports, tags and initial sequence numbers. / 양쪽이 독립 포트·태그·최초 순번을 협상한다. */

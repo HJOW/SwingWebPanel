@@ -73,6 +73,8 @@ public final class SctpAssociation {
     /** Stream reconfiguration extension announced in the handshake. / 초기화에서 알리는 스트림 재구성 확장. */
     private static final Parameter RECONFIG_EXTENSION =
             new Parameter(SctpInit.SUPPORTED_EXTENSIONS, new byte[] { (byte) SctpReconfig.TYPE });
+    /** Partial reliability parameter announced in the handshake. / 초기화에서 알리는 부분 신뢰 매개변수. */
+    private static final Parameter FORWARD_TSN_EXTENSION = new Parameter(SctpInit.FORWARD_TSN_SUPPORTED, new byte[0]);
     /** Locally negotiated SCTP port. / 협상한 로컬 SCTP 포트. */
     private final int localPort;
     /** Peer's negotiated SCTP port. / 협상한 상대 SCTP 포트. */
@@ -111,6 +113,8 @@ public final class SctpAssociation {
     private SctpReceiver receiver;
     /** Peer announced support for stream reset. / 상대가 스트림 재설정을 지원한다고 알렸는지 여부. */
     private boolean peerReconfig;
+    /** Whether the peer accepted the partial reliability extension. / 상대가 부분 신뢰 확장을 수락했는지 여부. */
+    private boolean peerForwardTsn;
     /** Negotiated stream-reset state, if supported by both endpoints. / 양쪽이 지원하면 협상하는 스트림 재설정 상태. */
     private SctpStreamResets resets;
     /** Reset notifications waiting for the data-channel processing turn. / 데이터 채널 처리 작업을 기다리는 재설정 통지. */
@@ -145,7 +149,7 @@ public final class SctpAssociation {
             tag = random.nextInt();
         } while (tag == 0);
         this.localInit = new SctpInit(SctpInit.INIT, tag & 0xffffffffL, RECEIVE_CAPACITY, STREAM_COUNT, STREAM_COUNT,
-                random.nextInt() & 0xffffffffL, Collections.singletonList(RECONFIG_EXTENSION));
+                random.nextInt() & 0xffffffffL, Arrays.asList(RECONFIG_EXTENSION, FORWARD_TSN_EXTENSION));
         byte[] key = new byte[32];
         random.nextBytes(key);
         this.cookies = new SctpStateCookie(key);
@@ -193,10 +197,33 @@ public final class SctpAssociation {
      * @param payload nonempty message bytes / 비어 있지 않은 메시지 바이트
      * @return whether the association accepted the complete message / 연관이 메시지 전체를 수락했는지 여부 */
     boolean send(int stream, int sequence, long protocol, boolean unordered, byte[] payload) {
+        return send(stream, sequence, protocol, unordered, payload, -1, -1, 0);
+    }
+
+    /** Queues a message under the association's negotiated reliability policy. / 연관에서 협상한 신뢰 정책으로 메시지를 예약한다.
+     * @param stream outgoing stream / 송신 스트림
+     * @param sequence message sequence on the stream / 스트림 내 메시지 순번
+     * @param protocol payload protocol identifier / 페이로드 프로토콜 식별자
+     * @param unordered whether the stream's ordering is disabled / 스트림 순서를 적용하지 않는지 여부
+     * @param payload nonempty message bytes / 비어 있지 않은 메시지 바이트
+     * @param lifetime optional message lifetime in milliseconds, or minus one / 밀리초 단위 선택 메시지 수명 또는 -1
+     * @param retransmits optional retry limit, or minus one / 선택 재시도 한도 또는 -1
+     * @param now monotonic queue time / 단조 예약 시각
+     * @return whether a complete message was queued / 완전한 메시지를 예약했는지 여부 */
+    boolean send(int stream, int sequence, long protocol, boolean unordered, byte[] payload, long lifetime, long retransmits, long now) {
         if (state != State.ESTABLISHED || stream < 0 || stream >= outboundStreams) {
             return false;
         }
-        return sender.offer(stream, sequence, protocol, unordered, payload);
+        if ((lifetime >= 0 || retransmits >= 0) && !peerForwardTsn) {
+            return false;
+        }
+        return sender.offer(stream, sequence, protocol, unordered, payload, lifetime, retransmits, now);
+    }
+
+    /** Reports support promised by both endpoints during association setup. / 연관 설정에서 양쪽이 합의한 지원 여부를 반환한다.
+     * @return whether FORWARD TSN can be sent and received / FORWARD TSN 송수신 가능 여부 */
+    boolean supportsPartialReliability() {
+        return peerForwardTsn;
     }
 
     /** Queues an outgoing stream reset on the negotiated extension. / 협상한 확장으로 송신 스트림 재설정을 예약한다.
@@ -298,7 +325,7 @@ public final class SctpAssociation {
     public byte[] close(long now) {
         if (state == State.ESTABLISHED) {
             state = State.SHUTDOWN_PENDING;
-            return sender.getBufferedBytes() == 0 ? pollData(now) : null;
+            return sender.isDrained() ? pollData(now) : null;
         }
         if (state == State.IDLE || state == State.COOKIE_WAIT || state == State.COOKIE_ECHOED) {
             finish(State.CLOSED);
@@ -355,8 +382,13 @@ public final class SctpAssociation {
         int outbound = Math.min(localInit.outgoingStreams, init.incomingStreams);
         int inbound = Math.min(localInit.incomingStreams, init.outgoingStreams);
         byte[] cookie = cookies.issue(localPort, peerPort, localInit.tag, localInit.initialTsn, init, outbound, inbound, now);
-        SctpInit ack = new SctpInit(SctpInit.INIT_ACK, localInit.tag, localInit.receiveCredit, outbound, inbound, localInit.initialTsn,
-                Arrays.asList(new Parameter(SctpInit.STATE_COOKIE, cookie), RECONFIG_EXTENSION));
+        List<Parameter> parameters = new ArrayList<Parameter>();
+        parameters.add(new Parameter(SctpInit.STATE_COOKIE, cookie));
+        parameters.add(RECONFIG_EXTENSION);
+        if (init.forwardTsnSupported) {
+            parameters.add(FORWARD_TSN_EXTENSION);
+        }
+        SctpInit ack = new SctpInit(SctpInit.INIT_ACK, localInit.tag, localInit.receiveCredit, outbound, inbound, localInit.initialTsn, parameters);
         return packet(init.tag, ack.encode());
     }
 
@@ -368,7 +400,7 @@ public final class SctpAssociation {
         SctpInit init = readInit(chunk);
         byte[] echo = packet(init.tag, init.echo());
         applyPeer(init.tag, init.initialTsn, init.receiveCredit, Math.min(localInit.outgoingStreams, init.incomingStreams),
-                Math.min(localInit.incomingStreams, init.outgoingStreams), init.supports(SctpReconfig.TYPE));
+                Math.min(localInit.incomingStreams, init.outgoingStreams), init.supports(SctpReconfig.TYPE), init.forwardTsnSupported);
         state = State.COOKIE_ECHOED;
         return remember(echo, now);
     }
@@ -391,7 +423,8 @@ public final class SctpAssociation {
             byte[] cause = ByteBuffer.allocate(8).putShort((short) STALE_COOKIE).putShort((short) 8).putInt((int) stale).array();
             return packet(binding.peerTag, Chunk.of(ERROR, 0, cause));
         }
-        applyPeer(binding.peerTag, binding.peerTsn, binding.peerCredit, binding.outbound, binding.inbound, binding.peerReconfig);
+        applyPeer(binding.peerTag, binding.peerTsn, binding.peerCredit, binding.outbound, binding.inbound,
+                binding.peerReconfig, binding.peerForwardTsn);
         establish();
         return packet(peerTag, SctpInit.acknowledgeCookie());
     }
@@ -409,7 +442,7 @@ public final class SctpAssociation {
         if (sender == null) {
             return null;
         }
-        if (sender.getBufferedBytes() == 0) {
+        if (sender.isDrained()) {
             if (state == State.SHUTDOWN_PENDING) {
                 state = State.SHUTDOWN_SENT;
                 return remember(packet(peerTag, shutdownChunk()), now);
@@ -426,13 +459,14 @@ public final class SctpAssociation {
                 return packet(peerTag, reset);
             }
         }
-        SctpData data = sender.poll(now);
+        SctpForwardTsn forward = peerForwardTsn ? sender.pollForward(now) : null;
+        SctpData data = forward == null && !sender.isFailed() ? sender.poll(now) : null;
         if (sender.isFailed()) {
             byte[] abort = packet(peerTag, emptyControl(ABORT, 0));
             finish(State.FAILED);
             return abort;
         }
-        return data == null ? null : packet(peerTag, data.encode());
+        return forward != null ? packet(peerTag, forward.encode()) : data == null ? null : packet(peerTag, data.encode());
     }
 
     /** Reads bundled DATA and SACK chunks and prepares one acknowledgement. / 묶여 온 DATA와 SACK을 읽고 확인 응답 하나를 구성한다.
@@ -446,6 +480,7 @@ public final class SctpAssociation {
         boolean acknowledge = false;
         List<Chunk> chunks = input.getChunks();
         Chunk resetReply = null;
+        Chunk errorReply = null;
         // 번들의 청크는 응답이나 데이터 종류에 따라 순서대로 적용한다.
         for (int i = from; i < chunks.size(); i++) {
             Chunk chunk = chunks.get(i);
@@ -460,6 +495,19 @@ public final class SctpAssociation {
                     return abort;
                 }
                 acknowledge = true;
+            } else if (type == SctpForwardTsn.TYPE) {
+                if (peerForwardTsn) {
+                    SctpForwardTsn forward = SctpForwardTsn.parse(chunk);
+                    for (SctpForwardTsn.Entry entry : forward.getStreams()) { // 협상하지 않은 스트림의 순번 변경을 거부한다.
+                        if (entry.id >= inboundStreams) {
+                            throw new IllegalArgumentException("Unnegotiated SCTP stream in FORWARD TSN");
+                        }
+                    }
+                    receiver.forward(forward, completed);
+                    acknowledge = true;
+                } else {
+                    errorReply = unknownForward(chunk);
+                }
             } else if (type == SctpSack.TYPE) {
                 sender.acknowledge(SctpSack.parse(chunk));
             } else if (type == SctpReconfig.TYPE && resets != null) {
@@ -475,7 +523,7 @@ public final class SctpAssociation {
                 break;
             }
         }
-        if (!acknowledge && resetReply == null) {
+        if (!acknowledge && resetReply == null && errorReply == null) {
             return reply;
         }
         if (state == State.SHUTDOWN_SENT) {
@@ -487,10 +535,27 @@ public final class SctpAssociation {
         if (resetReply != null) {
             response.add(resetReply);
         }
+        if (errorReply != null) {
+            response.add(errorReply);
+        }
         if (acknowledge) {
             response.add(receiver.acknowledge().encode());
         }
         return SctpPacket.encode(localPort, peerPort, peerTag, response);
+    }
+
+    /** Reports an unnegotiated FORWARD TSN with SCTP cause code six. / 협상하지 않은 FORWARD TSN을 SCTP 원인 코드 6으로 보고한다.
+     * @param chunk incoming unnegotiated control / 수신한 미협상 제어 청크
+     * @return operation error or null for a chunk larger than a control datagram / 동작 오류. 제어 데이터그램보다 크면 null */
+    private static Chunk unknownForward(Chunk chunk) {
+        byte[] value = chunk.getValue();
+        if (value.length > SctpSender.FRAGMENT_SIZE - 8) {
+            return null;
+        }
+        ByteBuffer cause = ByteBuffer.allocate(8 + value.length);
+        cause.putShort((short) 6).putShort((short) (8 + value.length));
+        cause.put((byte) chunk.getType()).put((byte) chunk.getFlags()).putShort((short) (4 + value.length)).put(value);
+        return Chunk.of(ERROR, 0, cause.array());
     }
 
     /** Applies newly completed incoming reset results before acknowledging the peer. / 상대에게 응답하기 전에 새 수신 재설정 완료를 적용한다.
@@ -534,7 +599,7 @@ public final class SctpAssociation {
             if (state == State.ESTABLISHED || state == State.SHUTDOWN_PENDING || state == State.SHUTDOWN_SENT
                     || state == State.SHUTDOWN_RECEIVED) {
                 sender.acknowledgeShutdown(ByteBuffer.wrap(value).getInt() & 0xffffffffL);
-                if (sender.getBufferedBytes() == 0) {
+                if (sender.isDrained()) {
                     return startShutdownAck(now);
                 }
                 state = State.SHUTDOWN_RECEIVED;
@@ -608,14 +673,16 @@ public final class SctpAssociation {
      * @param credit peer initial credit / 상대 초기 수신 윈도
      * @param outbound outgoing stream count / 송신 스트림 수
      * @param inbound incoming stream count / 수신 스트림 수
-     * @param reconfig whether stream reset is supported / 스트림 재설정 지원 여부 */
-    private void applyPeer(long tag, long tsn, long credit, int outbound, int inbound, boolean reconfig) {
+     * @param reconfig whether stream reset is supported / 스트림 재설정 지원 여부
+     * @param forwardTsn whether the peer supports partial reliability / 상대의 부분 신뢰 지원 여부 */
+    private void applyPeer(long tag, long tsn, long credit, int outbound, int inbound, boolean reconfig, boolean forwardTsn) {
         this.peerTag = tag;
         this.peerInitialTsn = tsn;
         this.peerCredit = credit;
         this.outboundStreams = outbound;
         this.inboundStreams = inbound;
         this.peerReconfig = reconfig;
+        this.peerForwardTsn = forwardTsn;
     }
 
     /** Stops the opening timer and establishes the association. / 설정 타이머를 끄고 연관을 연결 상태로 바꾼다. */
@@ -637,6 +704,7 @@ public final class SctpAssociation {
         receiver = null;
         sender = null;
         resets = null;
+        peerForwardTsn = false;
     }
 
     /** Remembers a setup datagram for retransmission. / 초기화 데이터그램을 재전송용으로 보관한다.

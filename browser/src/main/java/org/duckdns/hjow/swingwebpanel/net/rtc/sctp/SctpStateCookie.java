@@ -20,6 +20,10 @@ final class SctpStateCookie {
     static final long LIFETIME_MILLIS = 60000L;
     /** The HMAC algorithm used on Java 6. / Java 6에서 사용하는 HMAC 알고리즘. */
     private static final String ALGORITHM = "HmacSHA256";
+    /** Authenticated stream reconfiguration flag. / 인증된 스트림 재구성 플래그. */
+    private static final int RECONFIG = 1;
+    /** Authenticated partial reliability flag. / 인증된 부분 신뢰 플래그. */
+    private static final int FORWARD_TSN = 2;
 
     /** Secret scoped to the selected path. / 선택 경로에 한정한 비밀 키. */
     private final SecretKeySpec secret;
@@ -49,7 +53,7 @@ final class SctpStateCookie {
         wire.putShort((short) localPort).putShort((short) peerPort);
         wire.putInt((int) localTag).putInt((int) peerInit.tag).putInt((int) localTsn).putInt((int) peerInit.initialTsn);
         wire.putInt((int) peerInit.receiveCredit).putShort((short) outbound).putShort((short) inbound);
-        wire.putInt(peerInit.supports(SctpReconfig.TYPE) ? 1 : 0);
+        wire.putInt((peerInit.supports(SctpReconfig.TYPE) ? RECONFIG : 0) | (peerInit.forwardTsnSupported ? FORWARD_TSN : 0));
         byte[] signed = wire.array();
         wire.put(authenticate(signed));
         return signed;
@@ -91,7 +95,9 @@ final class SctpStateCookie {
         long peerCredit = fields.getInt() & 0xffffffffL;
         int outbound = fields.getShort() & 0xffff;
         int inbound = fields.getShort() & 0xffff;
-        return new Binding(localTag, peerTag, localTsn, peerTsn, peerCredit, outbound, inbound, fields.getInt() != 0, age);
+        int extensions = fields.getInt();
+        return new Binding(localTag, peerTag, localTsn, peerTsn, peerCredit, outbound, inbound,
+                (extensions & RECONFIG) != 0, (extensions & FORWARD_TSN) != 0, age);
     }
 
     /** Calculates the authentication code over the format and fixed state. / 형식과 고정 상태의 인증 코드를 계산한다.
@@ -126,6 +132,8 @@ final class SctpStateCookie {
         final int inbound;
         /** Whether the peer advertised stream reconfiguration. / 상대가 스트림 재구성을 알렸는지 여부. */
         final boolean peerReconfig;
+        /** Whether the peer negotiated partial reliability. / 상대가 부분 신뢰를 협상했는지 여부. */
+        final boolean peerForwardTsn;
         /** Monotonic age in milliseconds. / 단조 시계의 경과 시간(밀리초). */
         private final long age;
 
@@ -138,9 +146,10 @@ final class SctpStateCookie {
          * @param outbound negotiated outbound streams / 협상한 송신 스트림 수
          * @param inbound negotiated inbound streams / 협상한 수신 스트림 수
          * @param peerReconfig peer support for RE-CONFIG / 상대의 RE-CONFIG 지원 여부
+         * @param peerForwardTsn peer support for FORWARD TSN / 상대의 FORWARD TSN 지원 여부
          * @param age monotonic age in milliseconds / 단조 시계의 경과 시간(밀리초) */
         Binding(long localTag, long peerTag, long localTsn, long peerTsn, long peerCredit, int outbound, int inbound,
-                boolean peerReconfig, long age) {
+                boolean peerReconfig, boolean peerForwardTsn, long age) {
             this.localTag = localTag;
             this.peerTag = peerTag;
             this.localTsn = localTsn;
@@ -149,6 +158,7 @@ final class SctpStateCookie {
             this.outbound = outbound;
             this.inbound = inbound;
             this.peerReconfig = peerReconfig;
+            this.peerForwardTsn = peerForwardTsn;
             this.age = age;
         }
 

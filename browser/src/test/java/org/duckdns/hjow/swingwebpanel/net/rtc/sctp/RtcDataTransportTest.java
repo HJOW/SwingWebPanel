@@ -252,6 +252,17 @@ public final class RtcDataTransportTest {
         Check.equal(1, bMessages.size(), "one complete binary message");
         Check.equal("루프백", DcepMessage.decodeUser(aMessages.get(0).protocol, aMessages.get(0).bytes), "authenticated reply");
         Check.isTrue(Arrays.equals(bytes, bMessages.get(0).bytes), "authenticated fragments preserved binary message");
+        Check.isTrue(a.supportsPartialReliability() && b.supportsPartialReliability(), "authenticated peers negotiate the PR extension");
+        Check.isTrue(a.send(1, 1, DcepMessage.PPID_BINARY, false, new byte[] {7}, -1, 0, now()), "partial message queued on the protected path");
+        bMessages.clear();
+        deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (bMessages.isEmpty() && System.nanoTime() < deadline) { // 부분 신뢰 메시지도 같은 인증 전송으로 이동한다.
+            a.pump(now());
+            bMessages.addAll(b.pump(now()));
+            Thread.sleep(10);
+        }
+        Check.equal(1, bMessages.size(), "protected partial reliability message arrived");
+        Check.equal(7, bMessages.get(0).bytes[0], "protected message retains payload");
     }
 
     /** Returns monotonic time in milliseconds. / 밀리초 단위 단조 시각을 반환한다.

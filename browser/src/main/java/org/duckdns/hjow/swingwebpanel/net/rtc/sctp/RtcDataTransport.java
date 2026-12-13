@@ -97,6 +97,27 @@ public final class RtcDataTransport {
         return association.send(stream, sequence, ppid, unordered, bytes);
     }
 
+    /** Queues a message with the chosen per-message reliability limits. / 정한 메시지별 신뢰 한도로 메시지를 대기열에 추가한다.
+     * @param stream stream identifier / 스트림 식별자
+     * @param sequence stream sequence number / 스트림 순번
+     * @param ppid user protocol identifier / 사용자 프로토콜 식별자
+     * @param unordered whether ordering is disabled / 순차 전달을 적용하지 않는지 여부
+     * @param bytes nonempty payload / 비어 있지 않은 페이로드
+     * @param lifetime optional message lifetime in milliseconds, minus one for no limit / 밀리초 단위 선택 수명. 한도가 없으면 -1
+     * @param retransmits optional retry limit, minus one for no limit / 선택 재시도 한도. 한도가 없으면 -1
+     * @param now monotonic enqueue time / 단조 예약 시각
+     * @return whether accepted into the send queue / 송신 대기열 수락 여부 */
+    synchronized boolean send(int stream, int sequence, long ppid, boolean unordered, byte[] bytes,
+            long lifetime, long retransmits, long now) {
+        return association.send(stream, sequence, ppid, unordered, bytes, lifetime, retransmits, now);
+    }
+
+    /** Reports whether the connected SCTP peer accepted partial reliability. / 연결한 SCTP 피어가 부분 신뢰를 수락했는지 반환한다.
+     * @return true when the association has negotiated partial reliability / 연관이 부분 신뢰를 협상했으면 true */
+    synchronized boolean supportsPartialReliability() {
+        return association.supportsPartialReliability();
+    }
+
     /** Returns the number of bidirectional stream IDs negotiated by SCTP. / SCTP가 협상한 양방향 스트림 ID 수를 반환한다.
      * @return common stream count / 공통 스트림 수 */
     synchronized int streamCount() {

@@ -22,6 +22,8 @@ final class SctpInit {
     static final int STATE_COOKIE = 7;
     /** Supported Extensions parameter type. / 지원 확장 매개변수 유형. */
     static final int SUPPORTED_EXTENSIONS = 0x8008;
+    /** Empty Forward-TSN-Supported parameter from RFC 3758. / RFC 3758의 값이 비어 있는 Forward-TSN-Supported 매개변수. */
+    static final int FORWARD_TSN_SUPPORTED = 0xc000;
     /** Width of the fixed initiation fields. / 고정 초기화 필드 크기. */
     private static final int FIXED_SIZE = 16;
     /** Width of a type-length header. / 유형·길이 헤더 크기. */
@@ -45,6 +47,8 @@ final class SctpInit {
     final List<Parameter> parameters;
     /** State cookie carried by INIT ACK, or null for INIT. / INIT ACK가 운반하는 상태 쿠키, INIT에서는 null. */
     private final Parameter stateCookie;
+    /** Whether this peer offered the partial reliability extension. / 이 피어가 부분 신뢰 확장을 제안했는지 여부. */
+    final boolean forwardTsnSupported;
 
     /** Builds checked initiation values. / 검사한 초기화 값을 구성한다.
      * @param type INIT or INIT ACK / INIT 또는 INIT ACK
@@ -69,6 +73,7 @@ final class SctpInit {
         this.initialTsn = initialTsn;
         this.parameters = Collections.unmodifiableList(new ArrayList<Parameter>(parameters));
         Parameter found = null;
+        boolean forward = false;
         // INIT ACK에 상태 쿠키가 하나만 있고 내용이 있는지 확인한다.
         for (Parameter parameter : this.parameters) {
             if (parameter.type == STATE_COOKIE) {
@@ -76,12 +81,18 @@ final class SctpInit {
                     throw new IllegalArgumentException("Invalid SCTP state cookie parameter");
                 }
                 found = parameter;
+            } else if (parameter.type == FORWARD_TSN_SUPPORTED) {
+                if (forward || parameter.value.length != 0) {
+                    throw new IllegalArgumentException("Invalid SCTP Forward-TSN-Supported parameter");
+                }
+                forward = true;
             }
         }
         if (type == INIT_ACK && found == null) {
             throw new IllegalArgumentException("Missing SCTP state cookie");
         }
         this.stateCookie = found;
+        this.forwardTsnSupported = forward;
     }
 
     /** Parses an initiation chunk with its optional parameters. / 초기화 청크와 선택 매개변수를 읽는다.
