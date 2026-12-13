@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-03-b4-c3a UDP TURN URI (2026-12-13) ===
+현재 작업 번호: P55-03-b4-c3a 완료, P55-03-b4-c3b 미완료.
+완료한 내용: 비계층 TURN URI의 서버와 전송을 분리하고 기본 포트, 숫자 IPv6, 중복 비교와 미지원 전송 구분을 적용했다. 공개 구성 연계는 수집, 릴레이 전용 경로, JS 구성으로 나눴다.
+변경 파일: TurnServer, TurnServerTest, AGENTS.md, docs/progress/webrtc.md, docs/PROGRESS.md.
+검증 결과: Maven JDK 8u202 및 컴파일·시험 JDK/JRE 6u45에서 `mvn -B -o -pl browser -am -Dtest.filter=TurnServerTest test` 3건 통과, 실패·건너뜀 0건. sourcecheck Java 2개 위반 0건.
+미해결 사항: 공개 구성, 후보 수집, Trickle이 남았다. Windows 설치 프린터 목록에는 이전 검증에서 비표준 크기를 보존하지 못한 Microsoft Print to PDF 외에 PDF 출력 장치가 없다.
+다음 작업 번호: P55-03-b4-c3b1.
+
 === P55-03-b4-c3 공개 TURN 연계 계획 (2026-12-13) ===
 현재 작업 번호: P55-03-b4-c3a 준비, P55-03-b4-c3 미완료.
 완료한 내용: 선행 P62의 비표준 프린터 장치 조건을 남기고 독립적인 공개 TURN 연계를 URI 해석, 피어 설정·릴레이 수집, Trickle 이벤트의 검증 가능한 단위로 나눴다. P55-03-b4-c2-b2는 두 하위 작업과 검증이 이미 끝났고 기존 진행 기록에도 완료로 적혀 있어 누락된 상위 체크를 맞췄다.
@@ -7635,6 +7643,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-13 · P55-03-b4-c3a UDP TURN URI
+
+로컬 검증에서 기본·명시 포트, 숫자 IPv6, 잘못된 구문과 TCP/TLS 미지원을 구분했다. Java 6 시험 3건 통과. 다음 작업은 P55-03-b4-c3b1이다.
 
 ### 2026-12-13 P61-05-d6d1
 

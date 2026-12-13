@@ -318,3 +318,7 @@ Chromium 159.0.0.0의 제안과 Java 6u45 Swing의 응답으로 스트림 1의 D
 문서 작업의 재시작 제안 또는 원격 재시작 응답은 임시 전송에 연결된다. 롤백에서 임시 포트만 반환하고 새 쌍이 연결될 때까지 이전 쌍으로 응용 데이터를 처리할 수 있다. 두 문서의 실제 UDP 소켓에서 롤백·재시도·전환을 검증했고 시그널링 및 공개 채널 시험 11건이 통과했다. [RFC 8445 §9](https://www.rfc-editor.org/rfc/rfc8445#section-9), [RFC 8842 §3.1](https://www.rfc-editor.org/rfc/rfc8842#section-3.1)(2021-01, 2026-12-13 조회)
 
 공개 `restartIce()`와 `createOffer({iceRestart:true})`를 Java 6 피어에서 검증했다. 새 ICE/DTLS 경로가 인증되면 이전 DTLS 연관과 채널을 종료하고 새 채널이 데이터를 전송할 수 있다. 같은 Swing 영상 요소는 새 `track`을 받아 재설정 후의 VP8 키 화면을 그렸다. 새 키 화면의 참조 픽셀과 EDT 결과가 일치했으며 공개·시그널링 시험 13건 및 실제 VP8 집중 시험 2건이 통과했다. [WebRTC 권고안의 restartIce](https://www.w3.org/TR/2025/REC-webrtc-20250313/#dom-rtcpeerconnection-restartice)
+
+## P55-03-b4-c3a UDP TURN 서버 URI
+
+`TurnServer`는 `turn:`의 호스트·포트와 전송 질의를 분리하고 DNS 조회를 수집 작업까지 미룬다. 기본 UDP 포트 3478, 숫자 IPv6 및 `?transport=udp`를 검증했다. TCP, `turns:`와 확장 전송은 미지원 오류로 보고한다. Java 6u45 집중 시험 3건이 통과했다. [RFC 7065 §3](https://www.rfc-editor.org/rfc/rfc7065#section-3) (2013-11, 2026-12-13 `tools/webfetch` 조회)
