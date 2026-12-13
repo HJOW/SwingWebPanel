@@ -47,6 +47,50 @@ public final class PdfTextRenderingTest {
         pixel(image, 21, 24, Color.BLUE, "empty glyph clip preserves graphics state");
     }
 
+    /** Checks the default knockout, explicit cumulative mode and restored state. / 기본 녹아웃·명시 누적 모드·복원한 상태를 확인한다.
+     * @throws IOException if a fixture cannot be written or rendered / 시험 자료를 쓰거나 그릴 수 없을 때
+     */
+    public void testTextKnockoutAndSavedState() throws IOException {
+        String text = "BT /T 25 Tf 8 8 Td 1 0 0 rg (A) Tj 5 0 Td 0 0 1 rg (A) Tj ET ";
+        String resources = "/ExtGState << /Half << /ca .5 >> /Accum << /TK false >> /Knock << /TK true >> >>";
+        BufferedImage image = PdfMeshTest.render(document("/Half gs " + text
+                + "q /Accum gs 1 0 0 1 0 14 cm q /Knock gs Q " + text + "Q", resources), 1);
+        near(image, 10, 13, new Color(255, 127, 127), "first glyph at half opacity");
+        near(image, 16, 13, new Color(127, 127, 255), "default knockout overlap");
+        near(image, 20, 13, new Color(127, 127, 255), "second glyph alone");
+        near(image, 16, 27, new Color(127, 63, 191), "cumulative overlap after TK restore");
+        near(image, 20, 27, new Color(127, 127, 255), "cumulative second glyph alone");
+    }
+
+    /** Checks per-glyph blend modes and persistence of the final graphics state. / 글리프별 혼합 모드와 최종 그래픽 상태의 유지를 확인한다.
+     * @throws IOException if a fixture cannot be written or rendered / 시험 자료를 쓰거나 그릴 수 없을 때
+     */
+    public void testTextKnockoutUsesPerGlyphTransparency() throws IOException {
+        String resources = "/ExtGState << /Half << /ca .5 >> /Multi << /ca .25 /BM /Multiply >> >>";
+        BufferedImage image = PdfMeshTest.render(document(".8 g 0 0 48 32 re f /Half gs "
+                + "BT /T 25 Tf 8 8 Td 1 0 0 rg (A) Tj /Multi gs 5 0 Td 0 0 1 rg (A) Tj ET "
+                + "27 8 10 10 re f", resources), 1);
+        near(image, 10, 13, new Color(229, 102, 102), "first glyph uses Normal and one-half opacity");
+        near(image, 16, 13, new Color(153, 153, 204), "second glyph multiplies initial grey in overlap");
+        near(image, 20, 13, new Color(153, 153, 204), "second glyph alone has the same blend");
+        near(image, 30, 13, new Color(153, 153, 204), "ET preserves later colour and ExtGState");
+    }
+
+    /** Compares zero-opacity shape and opacity under knockout for fractional positions. / 소수점 위치의 녹아웃에서 알파 0의 모양과 불투명도를 비교한다.
+     * @throws IOException if a fixture cannot be written or rendered / 시험 자료를 쓰거나 그릴 수 없을 때
+     */
+    public void testTextKnockoutAlphaSource() throws IOException {
+        String resources = "/ExtGState << /ZeroOpacity << /ca 0 /AIS false >> /ZeroShape << /ca 0 /AIS true >> >>";
+        String begin = "q BT /T 25 Tf 8.25 8.25 Td 1 0 0 rg (A) Tj 5 0 Td ";
+        BufferedImage image = PdfMeshTest.render(document(begin + "/ZeroOpacity gs (A) Tj ET Q "
+                + "1 0 0 1 0 14 cm " + begin + "/ZeroShape gs (A) Tj ET Q", resources), 1);
+        pixel(image, 10, 13, Color.RED, "non-overlapping first glyph");
+        pixel(image, 16, 13, Color.WHITE, "zero opacity retains shape and knocks out the first glyph");
+        pixel(image, 16, 27, Color.RED, "zero shape preserves the first glyph");
+        Color edge = new Color(image.getRGB(8, image.getHeight() - 1 - 13));
+        Check.isTrue(edge.getGreen() > 0 && edge.getGreen() < 255, "temporary layer preserves fractional left-edge coverage");
+    }
+
     /** Builds a page with a square font and optional extra rendering state. / 사각형 글꼴과 선택 렌더링 상태로 쪽을 만든다.
      * @param body page drawing operators / 쪽 그리기 연산자
      * @param resources additional inline resource entries / 추가 인라인 리소스 항목
@@ -79,5 +123,19 @@ public final class PdfTextRenderingTest {
      */
     private static void pixel(BufferedImage image, int x, int y, Color expected, String message) {
         Check.equal(expected.getRGB(), image.getRGB(x, image.getHeight() - 1 - y), message);
+    }
+
+    /** Compares composite color while allowing one unit of rounding. / 한 단위 반올림 오차를 허용해 합성 색을 비교한다.
+     * @param image rendered page / 그린 쪽
+     * @param x horizontal page coordinate / 쪽 가로 좌표
+     * @param y vertical page coordinate / 쪽 세로 좌표
+     * @param expected expected RGB values / 기대 RGB 값
+     * @param message check label / 검사 이름
+     */
+    static void near(BufferedImage image, int x, int y, Color expected, String message) {
+        Color received = new Color(image.getRGB(x, image.getHeight() - 1 - y));
+        Check.isTrue(Math.abs(expected.getRed() - received.getRed()) <= 1
+                && Math.abs(expected.getGreen() - received.getGreen()) <= 1
+                && Math.abs(expected.getBlue() - received.getBlue()) <= 1, message + " received " + received);
     }
 }

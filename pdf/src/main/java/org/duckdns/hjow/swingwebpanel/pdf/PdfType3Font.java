@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.util.Map;
 
@@ -22,6 +23,8 @@ final class PdfType3Font {
     final PdfObject resources;
     /** Conversion from raw glyph coordinates to normalized text space. / 원시 글리프 좌표에서 정규화한 텍스트 공간으로의 변환. */
     final AffineTransform matrix;
+    /** Declared boundary in glyph coordinates, or null when unspecified. / 글리프 좌표의 선언 경계 또는 지정하지 않으면 null. */
+    final Rectangle2D bounds;
 
     /** Loads the required Type 3 font dictionary entries without decoding glyph streams. / 글리프 스트림을 디코딩하지 않고 필수 Type 3 글꼴 사전 항목을 읽는다.
      * @param file owning PDF / 원본 PDF
@@ -38,7 +41,9 @@ final class PdfType3Font {
             throw PdfLexer.error("Reversed PDF Type 3 font width interval", offset);
         }
         widths = PdfColorSpace.numbers(file, file.resolve(entries.get("Widths")), "Type 3 Widths", last - first + 1, null);
-        PdfColorSpace.numbers(file, file.resolve(entries.get("FontBBox")), "Type 3 FontBBox", 4, null);
+        double[] box = PdfColorSpace.numbers(file, file.resolve(entries.get("FontBBox")), "Type 3 FontBBox", 4, null);
+        bounds = box[0] == 0 && box[1] == 0 && box[2] == 0 && box[3] == 0 ? null
+                : new Rectangle2D.Double(Math.min(box[0], box[2]), Math.min(box[1], box[3]), Math.abs(box[2] - box[0]), Math.abs(box[3] - box[1]));
         matrix = new AffineTransform(PdfColorSpace.numbers(file, file.resolve(entries.get("FontMatrix")), "Type 3 FontMatrix", 6, null));
         PdfObject defined = file.resolve(entries.get("Encoding"));
         if (PdfCatalog.missing(defined)) {

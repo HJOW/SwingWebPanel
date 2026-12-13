@@ -588,9 +588,147 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException on a drawing failure or work budget exhaustion / 그리기 실패 또는 작업 한도 초과 시
      */
     void paintTextOutline(Shape outline, int mode, long offset) throws IOException {
-        if (paintingVisible()) {
-            paintOutline(outline, mode == 0 || mode == 2, mode == 1 || mode == 2, offset);
+        paintOutline(outline, mode == 0 || mode == 2, mode == 1 || mode == 2, offset);
+    }
+
+    /** Composites the visible marks of one knockout text object in source order. / 녹아웃 텍스트 객체 하나의 보이는 표시를 원본 순서로 합성한다.
+     * @param marks glyphs and their saved graphics settings / 글리프와 저장한 그래픽 설정
+     * @param offset text object end position / 텍스트 객체 끝 위치
+     * @throws IOException if glyph painting or temporary capture fails / 글리프 그리기 또는 임시 캡처 실패 시
+     */
+    void paintTextObject(List<PdfText.Mark> marks, long offset) throws IOException {
+        if (marks.size() == 1 || !requiresTextLayer(marks)) {
+            paintTextMarks(marks);
+            return;
         }
+        PdfGraphicsState end = state;
+        Rectangle2D bounds = null;
+        try {
+            // 그림에 필요한 글리프 영역을 구해서 계층 크기를 제한한다.
+            for (PdfText.Mark mark : marks) {
+                state = mark.state;
+                Rectangle2D glyph = textMarkBounds(mark);
+                if (!glyph.isEmpty()) {
+                    bounds = bounds == null ? glyph : bounds.createUnion(glyph);
+                }
+            }
+        } finally {
+            state = end;
+        }
+        if (bounds == null) {
+            return;
+        }
+        PdfTransparencyGroup.Layer object = openTextLayer(bounds, true, offset);
+        if (object == null) {
+            return;
+        }
+        try {
+            PdfGraphics child = new PdfGraphics(this, object.canvas, object.image, object, resources, state, opacity, stencil);
+            child.paintTextMarks(marks);
+            // BM, 마스크와 알파는 각 글리프에 적용했다. 완성된 텍스트 객체에는 다시 적용하지 않는다.
+            object.paint(canvas, layer, PdfBlendMode.NORMAL, 1, false, null, offset);
+        } finally {
+            object.dispose();
+        }
+    }
+
+    /** Allocates a text capture rounded outward to preserve fractional glyph edges. / 글리프의 소수점 경계를 보존하도록 바깥쪽 화소에 맞춘 텍스트 계층을 만든다.
+     * @param bounds page-space paint bounds / 쪽 공간 그리기 경계
+     * @param knockout whether glyphs knock out earlier elements / 글리프가 앞 요소를 녹아웃할지 여부
+     * @param offset source position / 원본 위치
+     * @return captured layer, or null when clipped out / 캡처 계층 또는 모두 잘리면 null
+     * @throws IOException if capture exceeds the layer budget / 캡처가 계층 한도를 넘을 때
+     */
+    private PdfTransparencyGroup.Layer openTextLayer(Rectangle2D bounds, boolean knockout, long offset) throws IOException {
+        if (bounds.isEmpty()) {
+            return null;
+        }
+        AffineTransform pixels = canvas.getTransform();
+        try {
+            Shape clip = pixels.createInverse().createTransformedShape(pixels.createTransformedShape(bounds).getBounds());
+            return PdfTransparencyGroup.open(canvas, clip, surface, layer, false, knockout, null, content, offset);
+        } catch (NoninvertibleTransformException e) {
+            return null;
+        }
+    }
+
+    /** Identifies marks that can change knockout results through transparency. / 투명도 때문에 녹아웃 결과를 바꿀 수 있는 표시를 찾는다.
+     * @param marks ordered glyphs and graphics settings / 순서대로 나열한 글리프와 그래픽 설정
+     * @return whether a temporary text group is needed / 임시 텍스트 그룹이 필요한지 여부
+     */
+    private boolean requiresTextLayer(List<PdfText.Mark> marks) {
+        if (opacity != 1 || layer != null && layer.tracksShape()) {
+            return true;
+        }
+        // 불투명한 단색 표시만 있으면 일반 그리기와 녹아웃의 합성 결과가 같다.
+        for (PdfText.Mark mark : marks) {
+            PdfGraphicsState paint = mark.state;
+            int mode = paint.text.mode & 3;
+            if (mark.glyph.type3 != null || paint.blend != PdfBlendMode.NORMAL || paint.softMask != null
+                    || mode != 1 && (paint.fillAlpha != 1 || paint.fillPattern != null)
+                    || mode != 0 && (paint.strokeAlpha != 1 || paint.strokePattern != null)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Replays glyphs under their individual graphics states. / 개별 그래픽 상태에서 글리프를 다시 표시한다.
+     * @param marks glyphs to paint in source order / 원본 순서로 그릴 글리프
+     * @throws IOException if glyph drawing or a CharProcs stream fails / 글리프 또는 CharProcs 스트림 그리기 실패 시
+     */
+    private void paintTextMarks(List<PdfText.Mark> marks) throws IOException {
+        PdfGraphicsState end = state;
+        try {
+            // 각 표시에서 위치, 색과 설정을 복원하되 ET 이후의 상태에는 영향을 주지 않는다.
+            for (PdfText.Mark mark : marks) {
+                PdfInput.checkInterrupted();
+                state = mark.state;
+                if (mark.glyph.type3 == null) {
+                    paintTextOutline(mark.placement.createTransformedShape(mark.glyph.outline), state.text.mode & 3, mark.offset);
+                } else {
+                    paintType3(mark.glyph, mark.placement, mark.offset);
+                }
+            }
+        } finally {
+            state = end;
+        }
+    }
+
+    /** Bounds a queued glyph including its stroke and current clipping region. / 획과 현재 자르기 영역을 포함해 대기 중인 글리프의 경계를 계산한다.
+     * @param mark glyph to bound / 경계를 계산할 글리프
+     * @return rectangle in the initial page space / 초기 쪽 공간의 직사각형
+     * @throws PdfException on excessive stroke geometry / 획 영역이 한도를 넘을 때
+     */
+    private Rectangle2D textMarkBounds(PdfText.Mark mark) throws PdfException {
+        if (mark.glyph.type3 != null) {
+            return type3Bounds(mark.glyph, mark.placement);
+        }
+        Shape outline = mark.placement.createTransformedShape(mark.glyph.outline);
+        Rectangle2D bounds = outline.getBounds2D();
+        int mode = state.text.mode & 3;
+        if (mode == 1 || mode == 2) {
+            Shape stroke = strokeOutline(outline, mark.offset);
+            if (stroke != null) {
+                bounds = bounds.createUnion(stroke.getBounds2D());
+            }
+        }
+        return state.clip == null ? bounds : bounds.createIntersection(state.clip.getBounds2D());
+    }
+
+    /** Places the declared Type 3 font bounds or uses the active clip when they are unspecified. / 선언한 Type 3 글꼴 경계를 배치하고 지정하지 않으면 활성 클립을 사용한다.
+     * @param glyph Type 3 glyph and its font / Type 3 글리프와 그 글꼴
+     * @param placement normalized text coordinates to page transform / 정규화 텍스트 좌표에서 쪽으로의 변환
+     * @return resulting page-space bounds / 결과 쪽 공간 경계
+     */
+    private Rectangle2D type3Bounds(PdfFont.Glyph glyph, AffineTransform placement) {
+        Rectangle2D clip = state.clip == null ? canvas.getClip().getBounds2D() : state.clip.getBounds2D();
+        if (glyph.type3.bounds == null) {
+            return clip;
+        }
+        AffineTransform transform = new AffineTransform(placement);
+        transform.concatenate(glyph.type3.matrix);
+        return clip.createIntersection(transform.createTransformedShape(glyph.type3.bounds).getBounds2D());
     }
 
     /** Executes a Type 3 glyph in glyph coordinates with a saved caller state. / 저장한 호출자 상태와 글리프 좌표에서 Type 3 글리프를 실행한다.
@@ -600,10 +738,34 @@ final class PdfGraphics implements PdfContent.ImageOperator {
      * @throws IOException if the CharProcs stream or geometry is invalid / CharProcs 스트림 또는 영역이 잘못되었을 때
      */
     void paintType3(PdfFont.Glyph glyph, AffineTransform placement, long offset) throws IOException {
-        if (!paintingVisible() || glyph.procedure == null) {
+        if (layer != null && layer.knocksOut()) {
+            // 한 Type 3 글리프의 여러 그리기 명령을 하나의 상위 녹아웃 요소로 보낸다.
+            PdfTransparencyGroup.Layer object = openTextLayer(type3Bounds(glyph, placement), false, offset);
+            if (object != null) {
+                try {
+                    runType3(glyph, placement, object.canvas, object.image, object, offset);
+                    object.paint(canvas, layer, PdfBlendMode.NORMAL, 1, false, null, offset);
+                } finally {
+                    object.dispose();
+                }
+            }
             return;
         }
-        PdfGraphics child = new PdfGraphics(this, canvas, surface, layer, glyph.type3.resources, state, opacity, stencil);
+        runType3(glyph, placement, canvas, surface, layer, offset);
+    }
+
+    /** Interprets a nonempty Type 3 CharProcs stream in a local graphics scope. / 독립 그래픽 범위에서 비어 있지 않은 Type 3 CharProcs 스트림을 해석한다.
+     * @param glyph Type 3 glyph and source stream / Type 3 글리프와 원본 스트림
+     * @param placement normalized text coordinates to page transform / 정규화 텍스트 좌표에서 쪽으로의 변환
+     * @param target page-space canvas / 쪽 공간 그리기 대상
+     * @param image backing raster of the target / 그리기 대상의 실제 래스터
+     * @param group active group, if any / 활성 그룹이 있으면 해당 그룹
+     * @param offset text operator source position / 텍스트 연산자 원본 위치
+     * @throws IOException on invalid stream or geometry / 스트림이나 영역이 잘못되었을 때
+     */
+    private void runType3(PdfFont.Glyph glyph, AffineTransform placement, Graphics2D target, BufferedImage image,
+            PdfTransparencyGroup.Layer group, long offset) throws IOException {
+        PdfGraphics child = new PdfGraphics(this, target, image, group, glyph.type3.resources, state, opacity, stencil);
         child.state.transform.setTransform(placement);
         double[] matrix = new double[6];
         glyph.type3.matrix.getMatrix(matrix);
@@ -687,7 +849,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
     /** Tests whether paint may reach the page within the current marked-content span. / 현재 표시 구역에서 쪽에 칠할 수 있는지 확인한다.
      * @return true when no enclosing optional span is hidden / 상위의 모든 선택 구역에서 숨기지 않으면 true
      */
-    private boolean paintingVisible() {
+    boolean paintingVisible() {
         return marked.isEmpty() || marked.peek().booleanValue();
     }
 
@@ -1351,15 +1513,13 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             if (state.clip != null) {
                 target.clip(state.clip);
             }
-            // 획의 모양이 겹친 채우기를 대체하도록 하나의 고립 녹아웃 원본에 두 부분을 그린다.
-            PdfTransparencyGroup.Layer object = PdfTransparencyGroup.open(target, bounds, surface, layer, true, true, null, content, offset);
+            // 채우기와 획은 각각 배경에 혼합하고, 겹친 부분에서는 획의 모양이 채우기를 대체한다.
+            PdfTransparencyGroup.Layer object = PdfTransparencyGroup.open(target, bounds, surface, layer, false, true, null, content, offset);
             if (object != null) {
                 try {
-                    PdfGraphics child = new PdfGraphics(this, object.canvas, object.image, object, resources, state, 1, stencil);
-                    child.state.blend = PdfBlendMode.NORMAL;
-                    child.state.softMask = null;
+                    PdfGraphics child = new PdfGraphics(this, object.canvas, object.image, object, resources, state, opacity, stencil);
                     child.paintPath(source, true, true, outline, offset);
-                    paintCaptured(object, opacity, state.softMask, offset);
+                    object.paint(canvas, layer, PdfBlendMode.NORMAL, 1, false, null, offset);
                 } finally {
                     object.dispose();
                 }
@@ -1874,6 +2034,14 @@ final class PdfGraphics implements PdfContent.ImageOperator {
         String name = onlyName(operands, offset);
         PdfObject object = file.resolve(resource("ExtGState", name));
         Map<String, PdfObject> entries = PdfCatalog.dictionary(object, "ExtGState /" + name);
+        PdfObject knockout = file.resolve(entries.get("TK"));
+        if (!PdfCatalog.missing(knockout)) {
+            // TK는 BT 이전에 설정하며, 열린 객체의 결합 방법은 바뀌지 않는다.
+            if (knockout.type != PdfObject.Type.BOOLEAN || text.active()) {
+                throw PdfLexer.error("PDF TK requires a boolean outside a text object", offset);
+            }
+            state.text.knockout = knockout.booleanValue();
+        }
         if (extraction != null) {
             applyExternalFont(entries, offset);
             return;

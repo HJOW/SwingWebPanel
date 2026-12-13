@@ -294,6 +294,13 @@ final class PdfTransparencyGroup {
             return groupShape != null;
         }
 
+        /** Reports whether new elements replace previous elements of the layer. / 새 요소가 계층의 앞 요소를 대체하는지 알린다.
+         * @return whether this is a knockout group / 녹아웃 그룹인지 여부
+         */
+        boolean knocksOut() {
+            return knockout;
+        }
+
         /** Opens the independent canvas for a fourth process channel. / 네 번째 프로세스 채널을 그릴 독립 캔버스를 연다.
          * @param offset operator position / 연산자 위치
          * @return canvas aligned with the first three process channels / 처음 세 프로세스 채널과 정렬한 캔버스

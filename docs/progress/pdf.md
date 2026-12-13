@@ -71,6 +71,12 @@ MacExpertEncoding은 ISO 32000-1 부록 D.4의 165개 할당을 사용한다. Ad
 
 표시 콘텐츠의 ActualText는 위치가 있는 첫 글리프에서 한 번 출력한다. 글리프 없는 콘텐츠의 대체 텍스트는 범위 끝에서 출력하고 연속 대체 사이에 자동 단어 경계를 넣지 않는다. 중첩하면 바깥 대체를 우선하며 텍스트 문자열에는 PDFDocEncoding과 UTF-16BE·UTF-8 BOM을 적용한다. 구조 트리 요소에만 지정한 대체는 현재 적용하지 않는다. [ISO 32000-1 §14.9.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=640)
 
+내장 외곽선을 찾지 못한 글리프는 설치된 PDF 글꼴 이름과 JRE 논리 글꼴에서 선택한다. 단순 글꼴의 미지 글리프 이름은 ToUnicode를 참조하고 CID의 대체 외곽선은 ToUnicode 또는 문자 모음에 따르는 유니코드를 사용한다. 가로 W 및 세로 W2 원점과 전진량은 PDF 메트릭을 유지한다. 단순 글리프, 두 바이트 CID, 세로 위치, 미리 정의된 한국어 매핑의 전체 쪽 화소를 대조했다. [ISO 32000-1 §9.6.2.2·§9.7.4.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=279)
+
+Tr 0–7은 채우기와 획에 같은 경로 합성기를 사용한다. 획 굵기와 점선은 현재 사용자 공간에 따르며, 자르기에는 글리프 외곽선 자체를 비영 규칙으로 누적한다. ET에서 이전 클립과 교차한다. 빈 외곽선과 Type 3은 텍스트 클립에 모양을 추가하지 않는다. 내장 사각형의 채우기 색, 획 안팎, 두 글리프 사이와 q/Q 복원을 대조했다. [ISO 32000-1 §9.3.6](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=254)
+
+TK 기본값 true는 비고립 녹아웃을, false는 글리프별 합성을 선택한다. 텍스트 객체가 완성되면 Normal, 알파 1과 마스크 없음으로 한 번 적용한다. 글리프마다 캡처한 알파·혼합·AIS를 보존한다. 불투명 단색은 동등한 직접 그리기를 사용한다. 투명도 계층은 외곽선과 획의 장치 경계에 맞추고, FontBBox를 주지 않은 Type 3은 가시 클립을 한도로 사용한다. 432 DPI 합성 표본의 두 겹침은 독립 수식과 제품에서 각각 RGB 127·127·255와 127·63·191이었다. Poppler 26.11.0과 PDFium은 두 값에 누적 결과를 냈다. [ISO 32000-1 §9.3.8](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=255)
+
 ## 한도와 검증 계획
 
 - 파일은 최대 1 GiB, 객체 번호는 1,000,000 이하로 시작한다. 직접 객체 중첩은 100, 증분 갱신은 128단계까지 허용한다. 페이지·이름·참조·폼 트리에서 현재 경로를 추적해 순환에서 빠져나오며 노드 수 한도를 함께 적용한다. byte offset은 `long`으로 읽고 덧셈과 메모리 할당 전에 범위를 확인한다.
@@ -301,10 +307,6 @@ PDF 이미지 XObject는 선행 바이트 필터를 처리한 뒤 단일 1비트
 
 프로필 세그먼트는 첫 전역 목록과 추가 쪽 목록의 배치 및 포함 관계를 확인한다. 비필수 확장과 주석은 쪽 화소에 영향을 주지 않으며 알려지지 않은 필수 확장은 미지원 오류를 낸다. 여기서 검증한 범위는 T.88 2000-02의 내장 흑백 부호화다. 세 쪽짜리 부속서 H PDF를 만들고 하나의 Flate 전역 스트림을 공유하며 순서를 바꿔 페이지를 렌더링했다. 각 페이지의 셀 내부 7,464개 비트가 Poppler 26.11.0 432 DPI 출력과 일치했다. 인라인 사용, 순환·누락 전역 참조, 치수, 필터 순서, 이미지·쪽 작업 한도의 거부도 확인했다. [ITU-T T.88 §7.4.12–15·부속서 H](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.88-200002-S%21%21PDF-E&lang=e&type=items#page=90) · [ISO 32000-1 §7.4.7](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=41)
 
-내장 외곽선을 찾지 못한 글리프는 설치된 PDF 글꼴 이름과 JRE 논리 글꼴에서 선택한다. 단순 글꼴의 미지 글리프 이름은 ToUnicode를 참조하고 CID의 대체 외곽선은 ToUnicode 또는 문자 모음에 따르는 유니코드를 사용한다. 가로 W 및 세로 W2 원점과 전진량은 PDF 메트릭을 유지한다. 단순 글리프, 두 바이트 CID, 세로 위치, 미리 정의된 한국어 매핑의 전체 쪽 화소를 대조했다. [ISO 32000-1 §9.6.2.2·§9.7.4.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=303)
-
-Tr 0–7은 채우기와 획에 같은 경로 합성기를 사용한다. 획 굵기와 점선은 현재 사용자 공간에 따르며, 자르기에는 글리프 외곽선 자체를 비영 규칙으로 누적한다. ET에서 이전 클립과 교차한다. 빈 외곽선과 Type 3은 텍스트 클립에 모양을 추가하지 않는다. 내장 사각형의 채우기 색, 획 안팎, 두 글리프 사이와 q/Q 복원을 대조했다. [ISO 32000-1 §9.3.6](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=290)
-
 ## 투명도 합성
 
 표 136의 분리 모드 12개 및 Compatible 별칭, 표 137의 비분리 모드 네 개를 정규화한 성분에 적용한다. 감산 성분은 보수를 써서 계산하며 CMYK의 비분리 혼합에서 K는 Luminosity일 때 원본, 나머지는 배경에서 가져온다. 알파를 적용할 때 배경·원본·혼합 결과를 각각 가중한 뒤 합성 알파로 정규화한다. 독립 계산으로 RGB 16개 모드, 두 색역 경계, Gray와 CMYK 및 부분 알파를 대조했다. [ISO 32000-1 §11.3.3–7, 표 136–137](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=332)
@@ -333,6 +335,6 @@ Luminosity 마스크는 고립 여부에 따라 BC를 마지막 합성 또는 �
 
 이미지에 명시 또는 색상 키 마스크가 있거나 SMask·JPX 소프트 알파를 사용하는 경우 해당 이미지 마스크를 먼저 선택한다. 소프트 이미지를 불투명도로 해석하는 녹아웃에서 색·알파 래스터와 구분한 이미지 모양을 유지한다. 한 시험 쪽에서 이미지 불투명도 0은 AIS가 false일 때 앞 표시를 지웠고, true일 때 앞 표시를 보존했다. [ISO 32000-1 §11.6.4.2–3](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=346)
 
-결합 채우기·획은 투명도가 있는 경우 독립 원본을 만든다. 획의 모양이 채우기를 덮고 그룹 외부 BM과 마스크는 완성한 표시 하나에 적용한다. 회색 배경, Multiply, 50% 마스크에서 채우기 한 곳과 획의 안팎을 대조했다. 불투명도 0인 획과 주위 채우기도 검증했다. [ISO 32000-1 §11.6.2](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=345)
+결합 채우기·획은 투명도가 있는 경우 비고립 녹아웃 그룹을 만든다. 채우기와 획에 각각의 BM과 마스크를 적용한 다음 획의 모양으로 겹친 채우기를 덮는다. 회색 배경, Multiply, 50% 마스크에서 채우기 한 곳과 획의 안팎을 대조했다. 불투명도 0인 획과 주위 채우기도 검증했다. [ISO 32000-1 §11.6.2·§11.7.4.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=365)
 
 통합 표본은 회색 배경 위 고립 폼 안에 Flate 벡터·타일·RGB 이미지를 그린다. 이미지에는 ASCIIHex SMask, 폼에는 Gray Luminosity 마스크와 Multiply를 적용한다. JRE 6u45에서 PDF 회귀 339건을 통과했다. 432 DPI에서 Poppler 26.11.0과 비교한 평탄 화소 8곳 중 6곳은 같았고, 이미지가 경로 또는 타일과 반투명하게 겹친 두 곳에서 한 성분이 각각 1만큼 달랐다. 마스크 폼 순환, 중첩 계층 메모리 한도와 누적 작업 한도도 확인했다. [ISO 32000-1 §11.3–11.6](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=319)

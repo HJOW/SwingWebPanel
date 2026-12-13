@@ -5,6 +5,7 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -89,6 +90,8 @@ final class PdfText {
         double rise;
         /** PDF text rendering mode. / PDF 텍스트 렌더링 모드. */
         int mode;
+        /** Whether the text object knocks out previous glyphs. / 텍스트 객체에서 앞 글리프를 녹아웃할지 여부. */
+        boolean knockout = true;
 
         /** Initializes the defaults at the start of a page. / 쪽 시작 시 기본값을 초기화한다. */
         Style() {
@@ -106,6 +109,32 @@ final class PdfText {
             leading = saved.leading;
             rise = saved.rise;
             mode = saved.mode;
+            knockout = saved.knockout;
+        }
+    }
+
+    /** Glyph placement and graphics parameters captured before advancing the text matrix. / 텍스트 행렬을 전진하기 전 보관한 글리프 배치와 그래픽 매개변수. */
+    static final class Mark {
+        /** Normalized outline or Type 3 procedure. / 정규화 외곽선 또는 Type 3 제작 명령. */
+        final PdfFont.Glyph glyph;
+        /** Transformation from the glyph to the initial page space. / 글리프에서 초기 쪽 공간으로의 변환. */
+        final AffineTransform placement;
+        /** Graphics parameters shared by the marks from one string. / 문자열 하나의 표시에서 공유하는 그래픽 매개변수. */
+        final PdfGraphicsState state;
+        /** Source position for diagnostics. / 진단용 원본 위치. */
+        final long offset;
+
+        /** Stores a glyph with its placement and saved state. / 배치 및 저장한 상태와 함께 글리프를 보관한다.
+         * @param glyph normalized font glyph / 정규화 글꼴 글리프
+         * @param placement glyph to page transform / 글리프에서 쪽으로의 변환
+         * @param state saved graphics parameters / 저장한 그래픽 매개변수
+         * @param offset source position / 원본 위치
+         */
+        Mark(PdfFont.Glyph glyph, AffineTransform placement, PdfGraphicsState state, long offset) {
+            this.glyph = glyph;
+            this.placement = placement;
+            this.state = state;
+            this.offset = offset;
         }
     }
 
@@ -119,6 +148,10 @@ final class PdfText {
     private Path2D.Double clip;
     /** Segment count of the accumulated text clip. / 누적한 텍스트 자르기 외곽선의 선분 수. */
     private int clipSegments;
+    /** Text knockout value captured at BT. / BT에서 보관하는 텍스트 녹아웃 값. */
+    private boolean knockout;
+    /** Ordered visible glyphs for a knockout text object. / 녹아웃 텍스트 객체에서 보이는 글리프의 순서 있는 목록. */
+    private final List<Mark> marks = new ArrayList<Mark>();
 
     /** Creates a text operator scope for one page or form. / 쪽 또는 폼 하나의 텍스트 연산자 범위를 만든다. */
     PdfText() {
@@ -131,6 +164,13 @@ final class PdfText {
         if (active) {
             throw PdfLexer.error("Unclosed PDF text object", 0);
         }
+    }
+
+    /** Indicates whether text object operators may use the current matrices. / 텍스트 객체 연산자가 현재 행렬을 사용할 수 있는지 알린다.
+     * @return whether BT has been matched with ET yet / 아직 ET로 닫지 않은 BT가 있는지 여부
+     */
+    boolean active() {
+        return active;
     }
 
     /** Dispatches recognized text operators and leaves other operators to their existing handler. / 알려진 텍스트 연산자를 실행하고 나머지 연산자는 기존 처리기에 맡긴다.
@@ -186,6 +226,7 @@ final class PdfText {
                     throw PdfLexer.error("Nested PDF text object", offset);
                 }
                 active = true;
+                knockout = style.knockout;
                 matrix.setToIdentity();
                 line.setToIdentity();
                 return;
@@ -213,6 +254,10 @@ final class PdfText {
             case END:
                 PdfGraphics.require(operands, 0, offset);
                 // 텍스트를 표시하는 동안에는 이전 클립을 유지하고 ET에서 모은 외곽선을 교차한다.
+                if (!marks.isEmpty()) {
+                    graphics.paintTextObject(marks, offset);
+                    marks.clear();
+                }
                 if (clip != null) {
                     graphics.intersectClip(clip, offset);
                     clip = null;
@@ -295,6 +340,9 @@ final class PdfText {
         }
         byte[] codes = value.stringBytes();
         Style style = state.text;
+        boolean visible = graphics.paintingVisible();
+        PdfGraphicsState paintState = knockout && visible && graphics.extraction == null && style.mode != 3 && codes.length != 0
+                ? new PdfGraphicsState(state) : null;
         // 글꼴에서 유효하게 해석한 한 바이트 코드 32에만 단어 간격을 추가한다.
         for (int start = 0; start < codes.length;) {
             graphics.chargeGlyphs(1, offset);
@@ -306,7 +354,7 @@ final class PdfText {
             if (graphics.extraction != null) {
                 graphics.extractGlyph(style.font, code, matrix, displacement * (style.font.vertical() ? 1 : style.horizontalScale), offset);
             } else if (style.mode != 3) {
-                paintGlyph(glyph, state, graphics, offset);
+                paintGlyph(glyph, state, paintState, graphics, visible, offset);
             }
             advance(style, displacement);
             start += code.length;
@@ -328,18 +376,27 @@ final class PdfText {
     /** Maps a normalized glyph shape to initial page coordinates and paints it. / 정규화 글리프 모양을 초기 쪽 좌표에 대응시켜 그린다.
      * @param glyph normalized glyph outline and metrics / 정규화 글리프 외곽선과 메트릭
      * @param state current graphics and text parameters / 현재 그래픽 및 텍스트 매개변수
+     * @param paintState saved parameters for deferred painting, or null / 지연 표시를 위해 저장한 매개변수 또는 null
      * @param graphics interpreter that paints the mapped shape / 대응한 모양을 그리는 해석기
+     * @param visible whether the glyph may be painted / 글리프를 그릴 수 있는지 여부
      * @param offset drawing source position / 그리기 원본 위치
      * @throws IOException on invalid geometry or paint budget failure / 영역 오류 또는 그리기 한도 초과 시
      */
-    private void paintGlyph(PdfFont.Glyph glyph, PdfGraphicsState state, PdfGraphics graphics, long offset) throws IOException {
+    private void paintGlyph(PdfFont.Glyph glyph, PdfGraphicsState state, PdfGraphicsState paintState, PdfGraphics graphics,
+            boolean visible, long offset) throws IOException {
         Style style = state.text;
         AffineTransform toPage = new AffineTransform(state.transform);
         toPage.concatenate(matrix);
         toPage.translate(0, style.rise);
         toPage.scale(style.size * style.horizontalScale, style.size);
         if (glyph.type3 != null) {
-            graphics.paintType3(glyph, toPage, offset);
+            if (visible && glyph.procedure != null) {
+                if (paintState == null) {
+                    graphics.paintType3(glyph, toPage, offset);
+                } else {
+                    marks.add(new Mark(glyph, toPage, paintState, offset));
+                }
+            }
             return;
         }
         toPage.translate(-glyph.originX, -glyph.originY);
@@ -350,8 +407,12 @@ final class PdfText {
         }
         if (!bounds.isEmpty()) {
             int mode = style.mode & 3;
-            if (mode != 3) {
-                graphics.paintTextOutline(outline, mode, offset);
+            if (visible && mode != 3) {
+                if (paintState == null) {
+                    graphics.paintTextOutline(outline, mode, offset);
+                } else {
+                    marks.add(new Mark(glyph, toPage, paintState, offset));
+                }
             }
             // 모드 4–7은 획의 굵기와 관계없이 글리프 외곽선으로 자른다.
             if (style.mode >= 4) {
