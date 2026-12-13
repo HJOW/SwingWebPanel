@@ -72,7 +72,7 @@ public final class PdfJpxMetadataTest {
      * @return parsed metadata / 해석한 메타데이터
      * @throws IOException when creating or reading fixture bytes fails / 시험 바이트를 만들거나 읽지 못했을 때
      */
-    private static PdfJpxMetadata metadata(int components, byte[]... boxes) throws IOException {
+    static PdfJpxMetadata metadata(int components, byte[]... boxes) throws IOException {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         byte[] header = PdfJpxContainerTest.header(8, 8, components, 7, null);
         body.write(header, 8, header.length - 8);
@@ -92,7 +92,7 @@ public final class PdfJpxMetadataTest {
      * @return encoded box / 인코딩한 상자
      * @throws IOException on fixture creation failure / 시험 자료 생성 실패 시
      */
-    private static byte[] box(String type, String hex) throws IOException {
+    static byte[] box(String type, String hex) throws IOException {
         return PdfJpxContainerTest.box(type, PdfJpxTileSamplesTest.hex(hex), 0);
     }
 

@@ -83,7 +83,7 @@ public final class PdfJpxImageTest {
      * @return assembled image planes / 조립한 이미지 평면
      * @throws IOException if the fixture cannot be made or read / 시험 자료를 만들거나 읽지 못했을 때
      */
-    private static PdfJpxImage image(int width, int height, int[][] components, String main, String packets) throws IOException {
+    static PdfJpxImage image(int width, int height, int[][] components, String main, String packets) throws IOException {
         byte[] siz = PdfJpxGeometryTest.sizStream(new int[] { width, height, 0, 0, width, height, 0, 0 }, components);
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         DataOutputStream output = new DataOutputStream(buffer);
