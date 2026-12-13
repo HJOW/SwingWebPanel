@@ -18,6 +18,8 @@ final class PdfJpxGeometry {
     private static final int MAX_COORDINATE = 1 << 29;
     /** Part 2 and multiple component transform capabilities in Rsiz. / Rsiz의 2부 및 다성분 변환 기능 비트. */
     private static final int MCT_CAPABILITY = 0x8100;
+    /** Part 2 and non-linear point transform capabilities in Rsiz. / Rsiz의 2부 및 비선형 점 변환 기능 비트. */
+    private static final int NLT_CAPABILITY = 0x8200;
 
     /** Advertised codestream capabilities or profile. / 코드스트림이 선언한 기능 또는 프로파일. */
     final int capabilities;
@@ -43,6 +45,13 @@ final class PdfJpxGeometry {
      */
     boolean hasMct() {
         return (capabilities & MCT_CAPABILITY) == MCT_CAPABILITY;
+    }
+
+    /** Checks whether Rsiz advertises Part 2 non-linear point transforms. / Rsiz가 2부 비선형 점 변환을 선언했는지 확인한다.
+     * @return true when the Part 2 and non-linear bits are set / 2부와 비선형 비트가 설정되면 true
+     */
+    boolean hasNlt() {
+        return (capabilities & NLT_CAPABILITY) == NLT_CAPABILITY;
     }
 
     /** Stores a validated reference grid and its sampling layout. / 검증한 기준 격자와 샘플 격자를 저장한다.
@@ -98,7 +107,8 @@ final class PdfJpxGeometry {
         if (image.width() > MAX_SIDE || image.height() > MAX_SIDE || pixels > budget || count > MAX_COMPONENTS) {
             throw PdfLexer.limit("PDF JPEG 2000 SIZ image exceeds its sample limits", start);
         }
-        boolean transformed = (capabilities & MCT_CAPABILITY) == MCT_CAPABILITY;
+        boolean transformed = (capabilities & MCT_CAPABILITY) == MCT_CAPABILITY
+                || (capabilities & NLT_CAPABILITY) == NLT_CAPABILITY;
         if (container.componentBits != null && (container.width != image.width() || container.height != image.height()
                 || !transformed && container.componentBits.length != count)) {
             throw PdfLexer.error("PDF JPEG 2000 SIZ disagrees with its image header", start);
@@ -229,6 +239,20 @@ final class PdfJpxGeometry {
             this.signed = signed;
             this.horizontal = horizontal;
             this.vertical = vertical;
+        }
+
+        /** Returns the least sample in the component domain. / 성분 정의역의 최소 샘플을 반환한다.
+         * @return representable minimum / 표현 가능한 최솟값
+         */
+        long minimum() {
+            return signed ? -(1L << (precision - 1)) : 0;
+        }
+
+        /** Returns the greatest sample in the component domain. / 성분 정의역의 최대 샘플을 반환한다.
+         * @return representable maximum / 표현 가능한 최댓값
+         */
+        long maximum() {
+            return (1L << (signed ? precision - 1 : precision)) - 1;
         }
 
         /** Converts a reference-grid rectangle into this component's sample indices. / 기준 격자의 사각형을 이 성분의 샘플 색인으로 바꾼다.

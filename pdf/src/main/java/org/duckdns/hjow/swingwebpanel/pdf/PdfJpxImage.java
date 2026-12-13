@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.io.IOException;
+import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.pdf.PdfJpxGeometry.Bounds;
 
 /** Holds decoded JPEG 2000 image components at their native grids and precision. / 디코딩한 JPEG 2000 이미지 성분을 원래 격자와 정밀도로 보관한다. */
@@ -13,10 +14,12 @@ final class PdfJpxImage {
     /** Checks the combined sample budget and allocates the native component planes. / 총 샘플 한도를 확인하고 원래 성분 평면을 할당한다.
      * @param geometry SIZ dimensions and coded component declarations / SIZ 치수와 부호화 성분 선언
      * @param sampling effective reconstructed component descriptions / 복원 성분의 적용 정의
+     * @param decoded component descriptions before non-linearity transforms / 비선형 변환 전의 성분 정의
      * @param registration optional CRG fractions by component / 성분별 선택 CRG 분수
      * @throws PdfException if full image storage would exceed the decoder limit / 전체 이미지 저장량이 디코더 한도를 초과할 때
      */
-    private PdfJpxImage(PdfJpxGeometry geometry, PdfJpxGeometry.Component[] sampling, int[] registration) throws PdfException {
+    private PdfJpxImage(PdfJpxGeometry geometry, PdfJpxGeometry.Component[] sampling,
+            PdfJpxGeometry.Component[] decoded, int[] registration) throws PdfException {
         this.geometry = geometry;
         Bounds[] bounds = new Bounds[sampling.length];
         long count = 0;
@@ -32,7 +35,7 @@ final class PdfJpxImage {
         // 성분별 샘플 수와 정밀도를 그대로 보존하는 평면을 만든다.
         for (int c = 0; c < components.length; c++) {
             int phase = registration == null || c >= registration.length ? 0 : registration[c];
-            components[c] = new Component(sampling[c], bounds[c], phase);
+            components[c] = new Component(sampling[c], decoded[c], bounds[c], phase);
         }
     }
 
@@ -45,13 +48,15 @@ final class PdfJpxImage {
         PdfJpxCodestream stream = PdfJpxCodestream.read(container);
         PdfJpxPacketHeaders.Packed[] mainHeaders = PdfJpxPacketHeaders.main(stream);
         PdfJpxTileSamples.Work work = new PdfJpxTileSamples.Work();
-        PdfJpxGeometry.Component[] sampling = outputSampling(stream);
+        PdfJpxGeometry.Component[] decoded = outputSampling(stream);
+        PdfJpxNlt[][] nonlinearity = PdfJpxNlt.resolve(stream, decoded);
+        PdfJpxGeometry.Component[] sampling = finalSampling(decoded, nonlinearity);
         checkDeclaredDepths(container, sampling);
-        PdfJpxImage image = new PdfJpxImage(stream.geometry, sampling, stream.registration);
+        PdfJpxImage image = new PdfJpxImage(stream.geometry, sampling, decoded, stream.registration);
         // 타일의 임시 데이터를 사용하는 동안 복원하고 최종 성분 평면에 복사한다.
         for (int i = 0; i < stream.tiles.length; i++) {
             PdfInput.checkInterrupted();
-            image.readTile(stream, i, mainHeaders, work);
+            image.readTile(stream, i, mainHeaders, work, nonlinearity == null ? null : nonlinearity[i]);
         }
         return image;
     }
@@ -96,6 +101,40 @@ final class PdfJpxImage {
         return sampling;
     }
 
+    /** Finds a shared output depth for each component across the tile NLT declarations. / 타일 NLT 선언 전체에 맞는 성분별 공통 출력 정밀도를 찾는다.
+     * @param decoded component descriptions before NLT / NLT 전의 성분 정의
+     * @param nonlinearity optional transforms by tile and component / 타일 및 성분별 선택 변환
+     * @return final sampling domains on the same grids / 같은 격자의 최종 샘플링 정의역
+     * @throws PdfException if a combined output domain exceeds supported precision / 합친 출력 정의역이 지원 정밀도를 초과할 때
+     */
+    private static PdfJpxGeometry.Component[] finalSampling(PdfJpxGeometry.Component[] decoded, PdfJpxNlt[][] nonlinearity)
+            throws PdfException {
+        if (nonlinearity == null) {
+            return decoded;
+        }
+        PdfJpxGeometry.Component[] sampling = new PdfJpxGeometry.Component[decoded.length];
+        // 원래 격자는 유지하고 타일들이 선언하는 부호 및 정밀도 범위를 합친다.
+        for (int c = 0; c < sampling.length; c++) {
+            PdfJpxGeometry.Component previous = decoded[c];
+            long minimum = Long.MAX_VALUE;
+            long maximum = Long.MIN_VALUE;
+            // NLT가 취소되거나 없으면 이전 단계의 원래 정의역을 사용한다.
+            for (PdfJpxNlt[] tile : nonlinearity) {
+                PdfJpxNlt point = tile[c];
+                minimum = Math.min(minimum, point == null ? previous.minimum() : point.minimum);
+                maximum = Math.max(maximum, point == null ? previous.maximum() : point.maximum);
+            }
+            boolean signed = minimum < 0;
+            long magnitude = signed ? Math.max(-minimum - 1, maximum) : maximum;
+            int precision = (signed ? 65 : 64) - Long.numberOfLeadingZeros(magnitude);
+            if (precision > 38) {
+                throw PdfLexer.limit("PDF JPEG 2000 non-linearity output precision exceeds its limit", 0);
+            }
+            sampling[c] = new PdfJpxGeometry.Component(precision, signed, previous.horizontal, previous.vertical);
+        }
+        return sampling;
+    }
+
     /** Confirms that the container describes the output components. / 컨테이너가 출력 성분을 설명하는지 확인한다.
      * @param container optional component declarations for a boxed image / 상자형 이미지의 선택 성분 선언
      * @param sampling reconstructed component sampling in output order / 출력 순서의 복원 성분 샘플링
@@ -124,14 +163,15 @@ final class PdfJpxImage {
      * @param index tile index / 타일 색인
      * @param mainHeaders optional main PPM groups / 주 머리부의 선택 PPM 그룹
      * @param work shared reconstruction work budget / 공유 복원 작업량 한도
+     * @param nonlinearity optional reverse point transform for each output / 출력마다 적용하는 선택 점 역변환
      * @throws IOException on interruption or invalid component or packet data / 중단 또는 성분·패킷 데이터 오류 시
      */
     private void readTile(PdfJpxCodestream stream, int index, PdfJpxPacketHeaders.Packed[] mainHeaders,
-            PdfJpxTileSamples.Work work) throws IOException {
+            PdfJpxTileSamples.Work work, PdfJpxNlt[] nonlinearity) throws IOException {
         PdfJpxPackets packets = PdfJpxPackets.readTile(stream, index, mainHeaders);
         PdfJpxCodestream.Tile tile = stream.tiles[index];
         if (tile.transform != null) {
-            readTransformedTile(packets, tile, work);
+            readTransformedTile(packets, tile, work, nonlinearity);
             return;
         }
         PdfJpxOptions.Effective options = tile.options;
@@ -142,14 +182,14 @@ final class PdfJpxImage {
             double[] third = PdfJpxTileSamples.reconstruct(packets, options, 2, work);
             work.take((long) first.length * 3);
             inverseTransform(first, second, third, options.styles[0].reversible);
-            writeOrdinary(packets, 0, first);
-            writeOrdinary(packets, 1, second);
-            writeOrdinary(packets, 2, third);
+            writeOrdinary(packets, 0, first, nonlinearity);
+            writeOrdinary(packets, 1, second, nonlinearity);
+            writeOrdinary(packets, 2, third, nonlinearity);
         }
         // 변환에 참여하지 않는 성분은 하나씩 복원해 바로 저장한다.
         for (int c = options.coding.colorTransform ? 3 : 0; c < components.length; c++) {
             double[] samples = PdfJpxTileSamples.reconstruct(packets, options, c, work);
-            writeOrdinary(packets, c, samples);
+            writeOrdinary(packets, c, samples, nonlinearity);
         }
     }
 
@@ -157,21 +197,23 @@ final class PdfJpxImage {
      * @param packets decoded tile packet grid / 디코딩한 타일 패킷 격자
      * @param index component index, the same before and after this transform / 이 변환 전후에 같은 성분 색인
      * @param values reconstructed component samples / 복원 성분 샘플
+     * @param nonlinearity optional set of transforms for this tile / 이 타일의 선택 변환 모음
      */
-    private void writeOrdinary(PdfJpxPackets packets, int index, double[] values) {
+    private void writeOrdinary(PdfJpxPackets packets, int index, double[] values, PdfJpxNlt[] nonlinearity) {
         PdfJpxPacketGrid.Component input = packets.grid.components[index];
         long dc = input.sampling.signed ? 0 : 1L << (input.sampling.precision - 1);
-        components[index].write(input.bounds, values, dc);
+        components[index].write(input.bounds, values, dc, nonlinearity == null ? null : nonlinearity[index]);
     }
 
     /** Reconstructs a tile through its single matrix and offset stage. / 행렬과 오프셋 한 단계로 타일을 복원한다.
      * @param packets decoded tile packet grid / 디코딩한 타일 패킷 격자
      * @param tile active tile coding and transform parameters / 적용 타일 부호화 및 변환 매개변수
      * @param work shared coefficient and matrix work budget / 공유 계수·행렬 작업량 한도
+     * @param nonlinearity optional set of transforms for this tile / 이 타일의 선택 변환 모음
      * @throws IOException on damaged coefficients, interruption or resource limits / 계수가 손상되거나 중단 또는 자원 한도 초과 시
      */
-    private void readTransformedTile(PdfJpxPackets packets, PdfJpxCodestream.Tile tile, PdfJpxTileSamples.Work work)
-            throws IOException {
+    private void readTransformedTile(PdfJpxPackets packets, PdfJpxCodestream.Tile tile, PdfJpxTileSamples.Work work,
+            PdfJpxNlt[] nonlinearity) throws IOException {
         PdfJpxMct transform = tile.transform;
         Bounds bounds = packets.grid.components[0].bounds;
         int pixels = bounds.width() * bounds.height();
@@ -188,7 +230,8 @@ final class PdfJpxImage {
             inputs[c] = PdfJpxTileSamples.reconstruct(packets, tile.options, c, work);
         }
         double[] row = new double[pixels];
-        // 하나의 버퍼를 모든 행에 재사용한다. 선언하지 않은 출력 평면은 0으로 남는다.
+        boolean[] written = nonlinearity == null ? null : new boolean[components.length];
+        // 하나의 버퍼를 모든 행에 재사용한다. 선언하지 않은 출력 평면은 NLT 입력 0이다.
         for (int c = 0; c < transform.outputs.length; c++) {
             PdfInput.checkInterrupted();
             double offset = transform.offsets == null ? 0 : transform.offsets[c];
@@ -212,7 +255,20 @@ final class PdfJpxImage {
                     row[p] = value + offset;
                 }
             }
-            components[transform.outputs[c]].write(bounds, row, 0);
+            int output = transform.outputs[c];
+            components[output].write(bounds, row, 0, nonlinearity == null ? null : nonlinearity[output]);
+            if (written != null) {
+                written[output] = true;
+            }
+        }
+        if (written != null && transform.outputs.length < components.length) {
+            Arrays.fill(row, 0);
+            // 행렬이 만들지 않은 성분도 비선형 변환에서 0을 다른 값으로 바꿀 수 있다.
+            for (int c = 0; c < written.length; c++) {
+                if (!written[c] && nonlinearity[c] != null) {
+                    components[c].write(bounds, row, 0, nonlinearity[c]);
+                }
+            }
         }
     }
 
@@ -267,6 +323,8 @@ final class PdfJpxImage {
     static final class Component {
         /** Native sample precision, signedness and spacing. / 원래 샘플의 정밀도·부호 여부·간격. */
         final PdfJpxGeometry.Component sampling;
+        /** Sample numeric domain before the optional non-linearity transform. / 선택 비선형 변환 전 샘플의 수치 정의역. */
+        private final PdfJpxGeometry.Component decoded;
         /** Absolute sample rectangle of the whole image component. / 전체 이미지 성분의 절대 샘플 사각형. */
         final Bounds bounds;
         /** Row-major rounded and level-shifted samples. / 행 우선으로 반올림하고 레벨을 복구한 샘플. */
@@ -278,11 +336,13 @@ final class PdfJpxImage {
 
         /** Allocates a component which can preserve the entire supported integer sample range. / 지원하는 정수 샘플 전체 범위를 보존할 성분을 할당한다.
          * @param sampling original component description / 원래 성분 설명
+         * @param decoded sample domain before the optional point transform / 선택 점 변환 전 원래 샘플 정의역
          * @param bounds full component bounds on its sample grid / 샘플 격자의 전체 성분 경계
          * @param registration paired horizontal and vertical registration fractions / 가로와 세로 등록 분수 쌍
          */
-        private Component(PdfJpxGeometry.Component sampling, Bounds bounds, int registration) {
+        private Component(PdfJpxGeometry.Component sampling, PdfJpxGeometry.Component decoded, Bounds bounds, int registration) {
             this.sampling = sampling;
+            this.decoded = decoded;
             this.bounds = bounds;
             horizontalOffset = registration >>> 16;
             verticalOffset = registration & 65535;
@@ -293,11 +353,11 @@ final class PdfJpxImage {
          * @param tile tile bounds in this component / 이 성분에서 타일 경계
          * @param values reconstructed tile samples before DC shift / DC 이동 전의 복원 타일 샘플
          * @param dc unsigned level shift or zero for array-transform output / 부호 없는 레벨 이동량, 배열 변환 출력에는 0
+         * @param nonlinearity optional transform applied to the reconstructed integer sample / 복원한 정수 샘플에 적용할 선택 변환
          */
-        private void write(Bounds tile, double[] values, long dc) {
-            long pivot = 1L << (sampling.precision - 1);
-            long min = sampling.signed ? -pivot : 0;
-            long max = sampling.signed ? pivot - 1 : 2 * pivot - 1;
+        private void write(Bounds tile, double[] values, long dc, PdfJpxNlt nonlinearity) {
+            long min = decoded.minimum();
+            long max = decoded.maximum();
             int width = tile.width();
             int destinationWidth = bounds.width();
             // 각 타일 행을 전체 성분의 절대 위치에 맞춘다.
@@ -307,7 +367,8 @@ final class PdfJpxImage {
                 // 원래 정밀도 범위로 제한하며 타일 계수를 샘플에 기록한다.
                 for (int x = 0; x < width; x++) {
                     long value = (long) Math.rint(values[source + x] + dc);
-                    samples[target + x] = Math.max(min, Math.min(max, value));
+                    value = Math.max(min, Math.min(max, value));
+                    samples[target + x] = nonlinearity == null ? value : nonlinearity.sample(value, min, max);
                 }
             }
         }

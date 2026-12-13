@@ -234,6 +234,12 @@ final class PdfJpxCodestream {
                     }
                     retain(retained, code, fields);
                     break;
+                case PdfJpxNlt.MARKER:
+                    if (!geometry.hasNlt() || options == null) {
+                        throw PdfLexer.error("Misplaced or undeclared PDF JPEG 2000 non-linearity marker", start);
+                    }
+                    retain(retained, code, fields);
+                    break;
                 default:
                     throw new PdfException(PdfException.Kind.UNSUPPORTED_FEATURE,
                             "Unsupported PDF JPEG 2000 header marker: " + Integer.toHexString(code));
