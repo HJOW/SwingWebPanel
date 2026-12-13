@@ -1517,6 +1517,18 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         session.setFileReadLimits(FileReadLimits.DEFAULT);
     }
 
+    /** Sets permission for future camera and microphone requests from one document origin. / 한 문서 오리진의 이후 카메라·마이크 요청 권한을 설정한다.
+     * Each component starts with no grants. Pass false for both kinds to remove a grant. /
+     * 컴포넌트마다 권한이 없는 상태에서 시작한다. 두 인수를 모두 false로 지정하면 해당 권한을 제거한다.
+     * @param address a trustworthy origin or one of its URLs / 신뢰 가능한 오리진 또는 해당 오리진의 URL
+     * @param camera whether to allow camera requests / 카메라 요청 허용 여부
+     * @param microphone whether to allow microphone requests / 마이크 요청 허용 여부
+     * @throws IllegalArgumentException if the address has no trustworthy origin / 신뢰 가능한 오리진이 없는 주소인 경우
+     * @throws IllegalStateException if disposed / 폐기된 경우 */
+    public void setMediaCapturePermission(String address, boolean camera, boolean microphone) {
+        session.setMediaCapturePermission(address, camera, microphone);
+    }
+
     /**
      * Tells whether JavaScript is enabled (extension method).
      * <p>

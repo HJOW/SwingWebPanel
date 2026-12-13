@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P55-05-a1 오리진별 호스트 캡처 권한 (2026-12-13) ===
+현재 작업 번호: P55-05-a1 완료, P55-05-a2 미완료.
+완료한 내용: SwingWebPanel의 setMediaCapturePermission이 신뢰할 수 있는 오리진에 카메라·마이크 권한을 각각 설정한다. 컴포넌트 기본값은 두 권한 거부이며 세션과 오리진 사이에서 권한을 공유하지 않는다. 문서 런타임은 자기 오리진의 호스트 권한만 조회한다.
+변경 파일: SwingWebPanel, BrowserSession, HostEnvironment, PageRuntime, BrowserSessionTest, AGENTS.md 및 docs/PROGRESS.md.
+검증 결과: JDK/JRE 6u45 BrowserSessionTest 16건 통과, 실패·건너뜀 0건. 기본 거부, 포트 분리, 불투명 및 보안 요건을 충족하지 않는 오리진, 컴포넌트 분리, 권한 교체·철회와 폐기 후 요청을 확인했다. 초기 컴파일에서 생성자 로컬 변수에 접근한 오류를 이미 보관하던 문서 오리진 URL 사용으로 수정했다.
+미해결 사항: 보안 컨텍스트·임베딩 정책·문서 수명 검사와 getUserMedia, Java Sound 및 호스트 소스, 미디어 송수신을 연결해야 한다.
+다음 작업 번호: P55-05-a2.
+
 === P55-03-d4-b2 Chromium 데이터그램 유실·재정렬 (2026-12-13) ===
 현재 작업 번호: P55-03 완료, P55-05-a1 미완료.
 완료한 내용: uicheck의 동일 호스트 UDP 릴레이로 Chromium과 Swing 사이의 DTLS 데이터그램을 정해진 패턴으로 조작하고 스크립트에서 결과를 검증했다.

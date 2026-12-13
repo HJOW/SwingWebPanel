@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Vector;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.testing.Block;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -81,6 +82,44 @@ public class BrowserSessionTest {
         Check.equal(100, session.getProgress(), "initial progress");
         Check.equal("", session.getStatusText(), "initial status text");
         Check.equal("", session.getTitle(), "initial title");
+    }
+
+    /** Checks independent origin and capture-kind grants for each session. / 세션마다 독립된 오리진별 캡처 종류 권한을 확인한다. */
+    public void testMediaCapturePermissions() {
+        Origin allowed = Origin.of("https://media.example");
+        Origin otherPort = Origin.of("https://media.example:8443");
+        Check.isTrue(!session.allowsMediaCapture(allowed, true, false), "default denies camera");
+        session.setMediaCapturePermission("https://media.example:443/app", true, false);
+        Check.isTrue(session.allowsMediaCapture(allowed, true, false), "URL and its normalized origin share the grant");
+        Check.isTrue(!session.allowsMediaCapture(allowed, true, true), "both requested kinds must be allowed");
+        Check.isTrue(!session.allowsMediaCapture(otherPort, true, false), "a different port has no grant");
+        Check.isTrue(!session.allowsMediaCapture(Origin.opaque(), true, false), "opaque origin has no grant");
+        BrowserSession other = new BrowserSession(new FakeLoader(), new TestSupport.Recorder());
+        try {
+            Check.isTrue(!other.allowsMediaCapture(allowed, true, false), "another component does not inherit grants");
+        } finally {
+            other.dispose();
+        }
+        session.setMediaCapturePermission("https://media.example", false, true);
+        Check.isTrue(!session.allowsMediaCapture(allowed, true, false), "updating the origin replaces the earlier grant");
+        Check.isTrue(session.allowsMediaCapture(allowed, false, true), "new microphone grant applies");
+        session.setMediaCapturePermission("https://media.example", false, false);
+        Check.isTrue(!session.allowsMediaCapture(allowed, false, true), "both false removes the grant");
+        try {
+            session.setMediaCapturePermission("http://example.invalid", true, true);
+            throw new AssertionError("Insecure capture origin accepted");
+        } catch (IllegalArgumentException expected) {
+            // 일반 HTTP 오리진은 장치 권한을 받을 수 없다.
+        }
+        session.setMediaCapturePermission("http://127.0.0.1:8080", true, true);
+        session.dispose();
+        Check.isTrue(!session.allowsMediaCapture(Origin.of("http://127.0.0.1:8080"), true, true), "disposed grants cannot be reused");
+        try {
+            session.setMediaCapturePermission("https://media.example", true, true);
+            throw new AssertionError("Disposed capture grant store accepted an update");
+        } catch (IllegalStateException expected) {
+            // 폐기된 세션에 권한을 다시 등록할 수 없다.
+        }
     }
 
     /**

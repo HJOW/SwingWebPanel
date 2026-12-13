@@ -1319,6 +1319,15 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return view.getVideoProvider();
     }
 
+    /** Checks the host grant against this document's effective origin. / 현재 문서의 유효 오리진에 대한 호스트 권한을 확인한다.
+     * @param camera whether a camera is requested / 카메라 요청 여부
+     * @param microphone whether a microphone is requested / 마이크 요청 여부
+     * @return true for a matching grant / 해당 권한이 있으면 true */
+    @Override
+    public boolean allowsMediaCapture(boolean camera, boolean microphone) {
+        return !closed.get() && session.allowsMediaCapture(Origin.of(pageUrl), camera, microphone);
+    }
+
     /**
      * Returns the factory of the outputs that the component chose for the real-time Web Audio contexts of its pages (null for the system output).
      * <p>

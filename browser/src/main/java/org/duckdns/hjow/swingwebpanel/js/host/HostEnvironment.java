@@ -239,6 +239,14 @@ public abstract class HostEnvironment {
         return null;
     }
 
+    /** Checks the host grant for the current document's capture request. / 현재 문서의 캡처 요청에 해당하는 호스트 권한을 확인한다.
+     * @param camera whether a camera is requested / 카메라 요청 여부
+     * @param microphone whether a microphone is requested / 마이크 요청 여부
+     * @return true if every requested kind is granted / 요청한 종류를 모두 허용하면 true */
+    public boolean allowsMediaCapture(boolean camera, boolean microphone) {
+        return false;
+    }
+
     /**
      * Returns the factory that opens the sound outputs for the media elements of the page, or null if there is no sound output (the elements can
      * load and seek but <code>play()</code> then fails with an <code>error</code> event).

@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -275,6 +276,8 @@ public final class BrowserSession implements FormSubmitSink {
     private volatile ScriptExecutionPolicy scriptExecutionPolicy = ScriptExecutionPolicy.DEFAULT;
     /** Limits captured when the user begins a file selection or drop. / 사용자가 파일 선택이나 드롭을 시작할 때 확보하는 한도. */
     private volatile FileReadLimits fileReadLimits = FileReadLimits.DEFAULT;
+    /** Per-origin camera and microphone grants, guarded by the session lock. / 세션 잠금으로 보호하는 오리진별 카메라 및 마이크 권한. */
+    private final Map<Origin, Integer> mediaCaptureGrants = new HashMap<Origin, Integer>();
 
     /**
      * The request number of the navigation that produced the confirmed page. While it is still the current request number nothing else is
@@ -1117,6 +1120,49 @@ public final class BrowserSession implements FormSubmitSink {
      * @return the immutable limits / 불변 한도 */
     public FileReadLimits getFileReadLimits() {
         return fileReadLimits;
+    }
+
+    /** Sets the host grant for subsequent capture requests in an origin. / 오리진의 이후 캡처 요청에 적용할 호스트 권한을 설정한다.
+     * @param address a trustworthy origin or one of its URLs / 신뢰 가능한 오리진이나 해당 오리진의 URL
+     * @param camera whether the origin can request a camera / 오리진이 카메라를 요청할 수 있는지 여부
+     * @param microphone whether the origin can request a microphone / 오리진이 마이크를 요청할 수 있는지 여부
+     * @throws IllegalArgumentException if the address has no trustworthy origin / 신뢰 가능한 오리진이 없는 주소인 경우
+     * @throws IllegalStateException if disposed / 폐기된 경우 */
+    public void setMediaCapturePermission(String address, boolean camera, boolean microphone) {
+        Origin origin = Origin.ofAbsoluteMessageUrl(address);
+        if (!origin.isPotentiallyTrustworthy() && !UrlUtil.SCHEME_CLASSPATH.equals(origin.getScheme())) {
+            throw new IllegalArgumentException("Expected a trustworthy media capture origin");
+        }
+        synchronized (lock) {
+            checkAlive();
+            int grant = mediaCaptureMask(camera, microphone);
+            if (grant == 0) {
+                mediaCaptureGrants.remove(origin);
+            } else {
+                mediaCaptureGrants.put(origin, Integer.valueOf(grant));
+            }
+        }
+    }
+
+    /** Checks that the request fits a current per-origin host grant. / 요청이 현재 오리진의 호스트 권한에 맞는지 확인한다.
+     * @param origin requesting document origin / 요청 문서 오리진
+     * @param camera whether a camera is requested / 카메라 요청 여부
+     * @param microphone whether a microphone is requested / 마이크 요청 여부
+     * @return true when every requested kind is granted / 요청한 종류를 모두 허용하면 true */
+    boolean allowsMediaCapture(Origin origin, boolean camera, boolean microphone) {
+        synchronized (lock) {
+            int requested = mediaCaptureMask(camera, microphone);
+            Integer granted = mediaCaptureGrants.get(origin);
+            return !disposed && requested != 0 && granted != null && (granted.intValue() & requested) == requested;
+        }
+    }
+
+    /** Encodes the two capture kinds as independent flags. / 캡처 종류 두 개를 독립된 플래그로 표현한다.
+     * @param camera whether camera capture is included / 카메라 캡처 포함 여부
+     * @param microphone whether microphone capture is included / 마이크 캡처 포함 여부
+     * @return combined capture flags / 합친 캡처 플래그 */
+    private static int mediaCaptureMask(boolean camera, boolean microphone) {
+        return (camera ? 1 : 0) | (microphone ? 2 : 0);
     }
 
     /** Installs a policy and cancels active runtimes that it no longer permits.
@@ -3305,6 +3351,7 @@ public final class BrowserSession implements FormSubmitSink {
         resetToBlank(!keepLocalStorage);
         synchronized (lock) {
             disposed = true;
+            mediaCaptureGrants.clear();
         }
         nav.shutdown();
         headers.clear();
