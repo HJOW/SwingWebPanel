@@ -2967,7 +2967,11 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [ ] P63-11-b2. 보안 문맥과 같은 오리진·스코프를 검사하는 Service Worker 등록, 갱신·설치·활성화·해제, Worker 전역과 이벤트를 구현한다.
       - [x] P63-11-b2-a. 등록 URL, 기본 스코프, Service-Worker-Allowed 상한, 같은 오리진과 신뢰 문맥을 검증하고 진입 파일 네트워크 요청을 준비했다. 로컬 HTTP 서버에서 진입 리디렉션 차단을 확인했다.
       - [ ] P63-11-b2-b. 등록·갱신·해제 작업을 연결하고 워커에서 스크립트 평가, 설치·활성화 이벤트와 비동기 수명 연장을 실행한다.
+        - [x] P63-11-b2-b1. 보안 Window에서 등록·조회, 같은 일반 스크립트 갱신, 등록 해제, install·activate 및 waitUntil을 실제 페이지에서 검증했다.
+        - [ ] P63-11-b2-b2. 복수 클라이언트의 대기 워커 교체와 clients·메시지 이벤트, 모듈 그래프 업데이트 및 등록 수명 적합성을 대조한다.
     - [ ] P63-11-b3. 탐색·하위 리소스·Fetch 요청 가로채기, respondWith·waitUntil, 오프라인 Cache 응답 및 등록 정리를 실제 페이지와 HTML5test로 검증한다.
+      - [x] P63-11-b3-a. 같은 오리진 GET 탐색·제어 문서 Fetch에서 FetchEvent와 respondWith를 연결하고, 실제 오프라인 Cache 응답 및 워커 자신이 보낸 원격 네트워크 요청의 재가로채기 방지를 검증했다. HTML5test `offline.serviceWorkers`가 Yes다.
+      - [ ] P63-11-b3-b. 교차 오리진 응답 필터, 요청 본문, 프레임·스트리밍 경로와 네트워크 중단 및 재시작을 적합성 사례로 검증한다.
   - 메모: Push API와 Web SQL의 미지원 동작은 EXC-17·18에 기록한다. 기본 비활성 FileSystem API는 P63-13-k에서 구현한다.
 - [ ] P63-12. WebAssembly. 순수 Java 해석기(WebAssembly 2.0 core)와 JS API(`compile`, `instantiate`, `Module`, `Instance`, `Memory`, `Table`, `Global`, 스트리밍)를 엔진 경계 규칙에 맞춰 구현한다. 완료 조건: 공식 시험 자료(`tools/`로 내려받고 판본 기록)와 실제 페이지 시험.
 - [ ] P63-13. P63-04 결정에 따른 구현. 각 하위 항목은 규격의 조회 판본, `docs/API_CONTRACT.md`와 기능 표의 갱신, JRE 6 시험을 갖춘다.

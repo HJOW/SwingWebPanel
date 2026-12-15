@@ -1,0 +1,255 @@
+package org.duckdns.hjow.swingwebpanel.js.worker;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import org.duckdns.hjow.swingwebpanel.js.host.ScriptText;
+import org.duckdns.hjow.swingwebpanel.net.FailureKind;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.net.RequestDocument;
+import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
+import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
+import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
+import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
+
+/** Component-owned Service Worker registration records, independent of any Window realm. / Window 렐름에서 독립적인 컴포넌트 소유 Service Worker 등록 기록. */
+public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor {
+    /** Largest number of registrations in one component. / 컴포넌트 하나에 허용하는 최대 등록 수. */
+    private static final int MAX_REGISTRATIONS = 128;
+    /** Registrations keyed by their normalized scope URLs. / 정규화한 스코프 URL을 키로 쓰는 등록. */
+    private final Map<String, Registration> registrations = new LinkedHashMap<String, Registration>();
+    /** Controller chosen at the creation of a live resource requester. / 활성 리소스 요청자를 만들 때 선택한 컨트롤러. */
+    private final Map<RequestDocument, Version> controllers = new WeakHashMap<RequestDocument, Version>();
+    /** Whether the component allows script execution. / 컴포넌트가 스크립트 실행을 허용하는지 여부. */
+    private volatile boolean scripting = true;
+
+    /** Creates an empty registry for a component. / 컴포넌트의 빈 등록부를 만든다. */
+    public ServiceWorkerRegistry() {
+    }
+
+    /** Applies the host script setting while retaining installed registration metadata. / 설치한 등록 메타데이터를 보존하며 호스트 스크립트 설정을 적용한다. */
+    public void setScripting(boolean enabled) {
+        scripting = enabled;
+        if (!enabled) {
+            List<Version> stopping = new ArrayList<Version>();
+            synchronized (this) {
+                for (Registration registration : registrations.values()) { // 실행될 수 있는 세 수명 슬롯의 버전을 모은다.
+                    if (registration.active != null) {
+                        stopping.add(registration.active);
+                    }
+                    if (registration.installing != null) {
+                        stopping.add(registration.installing);
+                    }
+                    if (registration.waiting != null) {
+                        stopping.add(registration.waiting);
+                    }
+                }
+            }
+            for (Version version : stopping) { // 등록부 잠금 밖에서 각 스레드를 정지한다.
+                version.stop();
+            }
+        }
+    }
+
+    /** Captures the controlling version for a newly created secure document. / 새 보안 문서의 제어 버전을 기록한다. */
+    public synchronized void control(RequestDocument client, String address) {
+        Registration registration = match(address, true);
+        if (client != null && registration != null && "activated".equals(registration.active.state)) {
+            controllers.put(client, registration.active);
+        }
+    }
+
+    /** Dispatches an eligible same-origin request to its current controller. / 해당하는 같은 오리진 요청을 현재 컨트롤러에 전달한다. */
+    public ResourceResponse intercept(ResourceRequest request) {
+        RequestPurpose purpose = request.getPurpose();
+        if (!scripting || purpose == RequestPurpose.SERVICE_WORKER_SCRIPT || purpose == RequestPurpose.DOWNLOAD
+                || purpose == RequestPurpose.CSP_REPORT || purpose == RequestPurpose.CSP_REPORT_CORS) {
+            return null;
+        }
+        String method = request.getMethod();
+        if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            return null;
+        }
+        if (javax.swing.SwingUtilities.isEventDispatchThread() || request.getCancelToken() != null && request.getCancelToken().isCancelled()) {
+            return null;
+        }
+        Version version;
+        synchronized (this) {
+            if (purpose == RequestPurpose.DOCUMENT) {
+                Registration registration = match(request.getUrl(), true);
+                version = registration == null ? null : registration.active;
+            } else {
+                version = controllers.get(request.getRequestDocument());
+            }
+        }
+        if (version == null || !"activated".equals(version.state) || !version.policy.origin.isSameOrigin(Origin.of(request.getUrl()))) {
+            return null;
+        }
+        ServiceWorkerRuntime runtime = version.runtime;
+        if (runtime == null) {
+            return null;
+        }
+        try {
+            return runtime.intercept(request);
+        } catch (InterruptedException canceled) {
+            Thread.currentThread().interrupt();
+            return ResourceResponse.failure(request.getUrl(), FailureKind.IO, "Service Worker request was interrupted");
+        }
+    }
+
+    /** Returns the existing scope registration or allocates a new entry. / 기존 스코프 등록을 반환하거나 새 항목을 할당한다. */
+    synchronized Registration register(ServiceWorkerScopePolicy policy, String updateViaCache) {
+        Registration registration = registrations.get(policy.scope);
+        if (registration == null) {
+            if (registrations.size() >= MAX_REGISTRATIONS) {
+                throw new ServiceWorkerScopePolicy.Rejection("QuotaExceededError", "Too many Service Worker registrations");
+            }
+            registration = new Registration(policy, updateViaCache);
+            registrations.put(policy.scope, registration);
+        }
+        return registration;
+    }
+
+    /** Lists registrations visible to an origin. / 오리진에 보이는 등록을 나열한다. */
+    synchronized List<Registration> forOrigin(Origin origin) {
+        List<Registration> result = new ArrayList<Registration>();
+        for (Registration registration : registrations.values()) { // 같은 오리진의 등록만 조회한다.
+            if (origin.isSameOrigin(registration.policy.origin)) {
+                result.add(registration);
+            }
+        }
+        return result;
+    }
+
+    /** Selects the longest applicable scope, optionally requiring an active version. / 가장 긴 일치 스코프를 선택하며 필요하면 활성 버전이 있는지 검사한다. */
+    synchronized Registration match(String client, boolean activeOnly) {
+        Registration longest = null;
+        for (Registration registration : registrations.values()) { // URL 접두어가 일치하는 등록에서 가장 구체적인 스코프를 선택한다.
+            if ((!activeOnly || registration.active != null) && registration.policy.covers(client)
+                    && (longest == null || registration.policy.scope.length() > longest.policy.scope.length())) {
+                longest = registration;
+            }
+        }
+        return longest;
+    }
+
+    /** Removes the expected registration and stops its recorded workers. / 해당 등록을 제거하고 기록된 워커를 종료한다. */
+    boolean unregister(Registration registration) {
+        synchronized (this) {
+            if (registrations.get(registration.policy.scope) != registration) {
+                return false;
+            }
+            registrations.remove(registration.policy.scope);
+        }
+        registration.redundant();
+        return true;
+    }
+
+    /** Removes all registrations and worker loops in the component. / 컴포넌트의 모든 등록과 워커 루프를 제거한다. */
+    public void clear() {
+        List<Registration> old;
+        synchronized (this) {
+            old = new ArrayList<Registration>(registrations.values());
+            registrations.clear();
+            controllers.clear();
+        }
+        for (Registration registration : old) { // 등록부 잠금 바깥에서 워커를 정리한다.
+            registration.redundant();
+        }
+    }
+
+    /** Scope record with at most one installed, installing and waiting worker. / 설치 중, 대기 중, 활성 워커를 최대 하나씩 보관하는 스코프 기록. */
+    static final class Registration {
+        /** Origin and scope, with the initial script URL used as the default. / 오리진과 스코프 및 기본값으로 쓰는 초기 스크립트 URL. */
+        final ServiceWorkerScopePolicy policy;
+        /** Chosen HTTP caching rule for updates. / 업데이트의 HTTP 캐시 규칙. */
+        volatile String updateViaCache;
+        /** New worker being fetched and installed. / 가져오는 중이거나 설치 중인 새 워커. */
+        volatile Version installing;
+        /** Installed worker that has not yet begun activation. / 아직 활성화를 시작하지 않은 설치 워커. */
+        volatile Version waiting;
+        /** Activating or activated worker. / 활성화 중이거나 활성화된 워커. */
+        volatile Version active;
+        /** Whether the registration was removed. / 등록이 제거됐는지 여부. */
+        volatile boolean removed;
+
+        /** Creates a registration before any worker exists. / 워커가 생기기 전에 등록을 만든다. */
+        Registration(ServiceWorkerScopePolicy policy, String updateViaCache) {
+            this.policy = policy;
+            this.updateViaCache = updateViaCache;
+        }
+
+        /** Returns the latest worker, preferring an update in progress. / 진행 중인 업데이트를 우선하여 최신 워커를 반환한다. */
+        synchronized Version newest() {
+            return installing != null ? installing : waiting != null ? waiting : active;
+        }
+
+        /** Transitions this registration and all of its versions to removed state. / 등록과 그 모든 버전을 제거 상태로 바꾼다. */
+        void redundant() {
+            Version[] old;
+            synchronized (this) {
+                removed = true;
+                old = new Version[] {installing, waiting, active};
+                installing = null;
+                waiting = null;
+                active = null;
+            }
+            for (Version version : old) { // 등록이 보관했던 작업을 중단한다.
+                if (version != null) {
+                    version.terminate();
+                }
+            }
+        }
+    }
+
+    /** Version record shared between the creator and the worker event loop. / 생성자와 워커 이벤트 루프가 공유하는 버전 기록. */
+    static final class Version {
+        /** Script URL and scope policy used to fetch this version. / 이 버전 요청에 사용한 스크립트 URL과 스코프 정책. */
+        final ServiceWorkerScopePolicy policy;
+        /** True for a module worker. / 모듈 워커이면 true. */
+        final boolean module;
+        /** Current lifecycle state exposed through the ServiceWorker handle. / ServiceWorker 핸들에 노출하는 현재 수명 주기 상태. */
+        volatile String state = "parsed";
+        /** Validated script text retained for restarts. / 재시작을 위해 보관한 검증된 스크립트 원문. */
+        volatile ScriptText entry;
+        /** Running worker loop, if this version currently has one. / 이 버전이 현재 보유하고 있는 실행 워커 루프. */
+        volatile WorkerScope scope;
+        /** Lifecycle operations for the current loop. / 현재 루프의 수명 주기 연산. */
+        volatile ServiceWorkerRuntime runtime;
+
+        /** Records the author options for a candidate version. / 후보 버전의 작성자 옵션을 기록한다. */
+        Version(ServiceWorkerScopePolicy policy, boolean module) {
+            this.policy = policy;
+            this.module = module;
+        }
+
+        /** Marks a version redundant and terminates its worker loop. / 버전을 폐기 상태로 표시하고 워커 루프를 종료한다. */
+        void terminate() {
+            state = "redundant";
+            stop();
+        }
+
+        /** Stops the currently associated worker loop without discarding stored registration metadata. / 저장 등록 메타데이터는 유지하고 현재 연결된 워커 루프를 종료한다. */
+        void stop() {
+            stop(null);
+        }
+
+        /** Stops a worker only if the expected loop still owns this version. / 지정한 실행기가 여전히 버전을 소유할 때만 워커를 종료한다. */
+        void stop(WorkerScope expected) {
+            WorkerScope worker;
+            synchronized (this) {
+                if (expected != null && scope != expected) {
+                    return;
+                }
+                worker = scope;
+                scope = null;
+                runtime = null;
+            }
+            if (worker != null) {
+                worker.terminate();
+            }
+        }
+    }
+}

@@ -435,6 +435,10 @@ JRE 6u45에서 기본 SwingWebPanel 구성으로 실제 사이트 판 9의 `stor
 
 사이트 감지와 별도로 `IndexedDbIntegrationTest`에서 페이지 및 Worker 요청과 연결 대기, 레코드·인덱스·커서, 파일 재열기 뒤 File과 ArrayBuffer 복원을 검증했다. 선택 TLS 환경에서 RTCCertificate의 만료와 서명기 핸들 보존을 확인했다.
 
+## Service Worker (P63-11-b3-a, 2026-12-16)
+
+JRE 6u45 기본 SwingWebPanel에서 실제 사이트 판 9의 `offline.serviceWorkers`가 Yes이고 총점은 511/588이었다. 원본은 `build/p63-11-b-html5test/report.tsv`에 있다. 로컬 HTTP 시험은 같은 오리진에서 워커를 설치·활성화하고, 기본 서버 경로가 없는 주소의 탐색과 Fetch 요청에 미리 보관한 Cache 응답을 제공하는 것을 확인했다.
+
 ## 오디오 코덱 규격 조사 (P63-09-b·c)
 
 2026-12-16에 tools/webfetch와 JRE 25로 ATSC A/52:2018 문서 페이지를 확인했다. 연결된 ATSC PDF 요청은 403이었다. AC-3·E-AC-3의 프레임과 복호 기준을 대조할 수 있는 ETSI TS 102 366 V1.4.1(2017-09) PDF는 공개 응답으로 확보했다. [ATSC A/52](https://www.atsc.org/atsc-documents/a522012-digital-audio-compression-ac-3-e-ac-3-standard-12172012/) [ETSI TS 102 366](https://www.etsi.org/deliver/etsi_ts/102300_102399/102366/01.04.01_60/ts_102366v010401p.pdf)

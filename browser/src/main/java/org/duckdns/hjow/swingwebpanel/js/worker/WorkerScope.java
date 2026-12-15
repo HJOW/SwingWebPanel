@@ -261,6 +261,18 @@ final class WorkerScope implements ScriptContext {
      * worker 의 요청 API(<code>fetch</code>, <code>XMLHttpRequest</code> 등). {@link #terminate()} 가 취소하므로 volatile 이다.
      */
     private volatile WebApis web;
+    /** Optional Service Worker lifecycle and global bindings, set before startup. / 시작 전 지정하는 선택 Service Worker 수명 주기와 전역 바인딩. */
+    private ServiceWorkerRuntime serviceWorker;
+
+    /** Selects the Service Worker startup mode before starting the worker thread. / 워커 스레드 시작 전에 Service Worker 시작 모드를 선택한다. */
+    void useServiceWorker(ServiceWorkerRuntime serviceWorker) {
+        this.serviceWorker = serviceWorker;
+    }
+
+    /** Reports whether this is a service worker rather than a dedicated or shared worker. / 전용 또는 공유 워커 대신 Service Worker인지 알린다. */
+    boolean isServiceWorker() {
+        return serviceWorker != null;
+    }
 
     /**
      * The nesting depth of tasks that run on the worker thread (the microtask checkpoint belongs to the outermost one).
@@ -421,8 +433,13 @@ final class WorkerScope implements ScriptContext {
         try {
             Credentials mode = module ? credentials : Credentials.SAME_ORIGIN;
             ModuleFetchOptions entryOptions = new ModuleFetchOptions(mode, null, false, ownerPolicy, "");
-            entry = module ? fetchModule(new ModuleRequest(scriptUrl), entryOptions, true, null)
-                    : fetchScript(scriptUrl, env.getEmbedderPolicy(), entryOptions, true, null);
+            entry = serviceWorker == null ? module ? fetchModule(new ModuleRequest(scriptUrl), entryOptions, true, null)
+                    : fetchScript(scriptUrl, env.getEmbedderPolicy(), entryOptions, true, null)
+                    : serviceWorker.fetchEntry(env.getScriptSource(), entryOptions);
+            if (entry == null && serviceWorker != null) {
+                terminate();
+                return;
+            }
             Origin scriptOrigin = Origin.of(entry.getUrl());
             String scheme = UrlUtil.getScheme(scriptUrl);
             boolean local = ("blob".equals(scheme) || "data".equals(scheme))
@@ -442,6 +459,10 @@ final class WorkerScope implements ScriptContext {
             moduleResponses.put(scriptUrl, entry);
             crossOriginIsolated = scriptOrigin.isPotentiallyTrustworthy() && policy.allowsIsolation(scriptOrigin)
                     && embedderPolicy != CrossOriginPolicy.Embedder.UNSAFE_NONE && (shared || env.isCrossOriginIsolated());
+        } catch (ServiceWorkerScopePolicy.Rejection failure) {
+            serviceWorker.fail(failure.name, failure.getMessage());
+            terminate();
+            return;
         } catch (IOException e) {
             failLoad("Failed to load the worker script " + scriptUrl + ": " + e.getMessage());
             return;
@@ -465,6 +486,14 @@ final class WorkerScope implements ScriptContext {
             public void run() {
                 if (module) {
                     runModule(text);
+                } else if (serviceWorker != null) {
+                    try {
+                        realm.evaluateScript(text, scriptUrl);
+                        serviceWorker.evaluated(WorkerScope.this);
+                    } catch (JsException error) {
+                        serviceWorker.fail("TypeError", "Service Worker script evaluation failed");
+                        throw error;
+                    }
                 } else {
                     realm.evaluateScript(text, scriptUrl);
                 }
@@ -499,11 +528,21 @@ final class WorkerScope implements ScriptContext {
             JsObject evaluation = realm.loadModule(scriptUrl, text).evaluateAsync();
             NativeFunction rejected = new NativeFunction(realm, "", 1, new NativeFunction.Call() {
                 public JsValue call(JsRealm r, JsValue receiver, JsValue[] args) {
+                    if (serviceWorker != null) {
+                        serviceWorker.fail("TypeError", "Service Worker module evaluation failed");
+                    }
                     reportError(new JsException(Js.arg(args, 0)));
                     return Js.UNDEFINED;
                 }
             });
-            PromiseInterop.await(realm, evaluation, Js.UNDEFINED, rejected);
+            JsValue fulfilled = serviceWorker == null ? Js.UNDEFINED : realm.newFunction("", 0, new NativeFunction.Call() {
+                /** Starts the install phase after the module graph completes evaluating. / 모듈 그래프의 평가가 끝난 뒤 설치 단계를 시작한다. */
+                public JsValue call(JsRealm r, JsValue receiver, JsValue[] args) {
+                    serviceWorker.evaluated(WorkerScope.this);
+                    return Js.UNDEFINED;
+                }
+            });
+            PromiseInterop.await(realm, evaluation, fulfilled, rejected);
         } catch (JsException e) {
             // 가져오기·파싱·링크 실패 시 메시지 처리를 시작하지 않는다.
             failLoad(e.getMessage());
@@ -558,6 +597,11 @@ final class WorkerScope implements ScriptContext {
      * @param reason the reason / 이유
      */
     private void failLoad(String reason) {
+        if (serviceWorker != null && !terminated) {
+            serviceWorker.fail("TypeError", reason);
+            terminate();
+            return;
+        }
         boolean wasTerminated = terminated;
         terminate();
         if (!wasTerminated) {
@@ -644,6 +688,9 @@ final class WorkerScope implements ScriptContext {
         web.installFileSystem(env, workerOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque());
         web.installIndexedDb(env, workerOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque());
         web.installCacheStorage(env, workerOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque(), isSecureContext());
+        if (serviceWorker != null) {
+            serviceWorker.install(this, web);
+        }
         BroadcastApi.install(this, hub);
     }
 
@@ -1186,6 +1233,9 @@ final class WorkerScope implements ScriptContext {
         }
         hub.removeContext(this);
         executor.shutdownNow();
+        if (serviceWorker != null) {
+            serviceWorker.stopped();
+        }
     }
 
     /**

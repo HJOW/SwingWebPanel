@@ -91,11 +91,15 @@ final class WorkerGlobals {
         // self 는 DedicatedWorkerGlobalScope(또는 공유 worker 의 SharedWorkerGlobalScope)의 인스턴스이다(WorkerGlobalScope, EventTarget 을 거쳐 Object 까지
         // 프로토타입 사슬이 이어진다). 전용 worker 는 message 이벤트를, 공유 worker 는 connect 이벤트를 받는다.
         bridge.defineInterface("WorkerGlobalScope", "EventTarget", WorkerGlobal.class, new String[0]);
-        DomBridge.InterfaceInfo kind = bridge.defineInterface(scope.isShared() ? "SharedWorkerGlobalScope" : "DedicatedWorkerGlobalScope",
+        String interfaceName = scope.isServiceWorker() ? "ServiceWorkerGlobalScope"
+                : scope.isShared() ? "SharedWorkerGlobalScope" : "DedicatedWorkerGlobalScope";
+        DomBridge.InterfaceInfo kind = bridge.defineInterface(interfaceName,
                 "WorkerGlobalScope", WorkerGlobal.class, new String[0]);
         g.setPrototypeOf(kind.getPrototype());
         g.defineData("self", g, true, true, true);
-        g.defineData("name", Js.str(scope.getName()), true, true, true);
+        if (!scope.isServiceWorker()) {
+            g.defineData("name", Js.str(scope.getName()), true, true, true);
+        }
         getter(realm, g, "isSecureContext", new NativeFunction.Call() {
             /** Reports the worker's security context. / 워커의 보안 문맥 여부를 반환한다. */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
@@ -112,7 +116,7 @@ final class WorkerGlobals {
         bridge.getEventHandlers().defineBound(g, global, scope.isShared() ? new String[] { "connect" } : new String[] { "message", "messageerror" });
         installOnError(scope, realm, g);
         // 공유 worker 에는 페이지로 가는 암묵 포트가 없으므로 postMessage 가 없다(메시지는 connect 이벤트로 받은 포트로 오간다).
-        if (!scope.isShared()) {
+        if (!scope.isShared() && !scope.isServiceWorker()) {
             method(realm, g, "postMessage", 1, new NativeFunction.Call() {
                 /**
                  * Posts a message to the page that created the worker.
@@ -131,7 +135,8 @@ final class WorkerGlobals {
                 }
             });
         }
-        method(realm, g, "close", 0, new NativeFunction.Call() {
+        if (!scope.isServiceWorker()) {
+            method(realm, g, "close", 0, new NativeFunction.Call() {
             /**
              * Closes the worker after the current task.
              * <p>
@@ -146,7 +151,8 @@ final class WorkerGlobals {
                 scope.close();
                 return Js.UNDEFINED;
             }
-        });
+            });
+        }
         method(realm, g, "importScripts", 0, new NativeFunction.Call() {
             /**
              * Fetches and runs the scripts in order (synchronously).

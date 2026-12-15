@@ -334,6 +334,57 @@ public final class WebApis {
     /** Fetch bindings that also convert Cache API request and response snapshots. / Cache API의 요청·응답 스냅샷도 변환하는 Fetch 바인딩. */
     private FetchApi fetch;
 
+    /** Creates the FetchEvent request from the native resource request. / 호스트 리소스 요청으로 FetchEvent의 요청을 만든다. */
+    public org.duckdns.hjow.swingwebpanel.js.JsValue serviceWorkerRequest(org.duckdns.hjow.swingwebpanel.net.ResourceRequest request) {
+        return fetch.serviceWorkerRequest(request);
+    }
+
+    /** Receives a detached Service Worker response or a conversion failure. / 분리된 Service Worker 응답 또는 변환 실패를 받는다. */
+    public interface ServiceResponse {
+        /** Completes with the accepted response or null on failure. / 허용한 응답으로 완료하고 실패면 null을 전달한다. */
+        void complete(org.duckdns.hjow.swingwebpanel.net.ResourceResponse response);
+    }
+
+    /** Validates a Service Worker Response and consumes its body through the realm's Fetch implementation. / Service Worker Response를 확인하고 렐름의 Fetch 구현으로 본문을 소비한다. */
+    public void readServiceWorkerResponse(final String address, org.duckdns.hjow.swingwebpanel.js.JsValue value, final ServiceResponse result) {
+        if (!(value instanceof FetchApi.ResponseObject)) {
+            result.complete(null);
+            return;
+        }
+        FetchApi.ResponseObject response = (FetchApi.ResponseObject) value;
+        if (response.status < 200 || response.type.equals("error") || response.type.equals("opaque") || response.type.equals("opaqueredirect")
+                || response.unusable() || response.url.length() > 0 && !org.duckdns.hjow.swingwebpanel.net.Origin.of(address)
+                        .isSameOrigin(org.duckdns.hjow.swingwebpanel.net.Origin.of(response.url))) {
+            result.complete(null);
+            return;
+        }
+        final String url = response.url;
+        final int status = response.status;
+        final String statusText = response.statusText;
+        final List<String[]> headers = new ArrayList<String[]>();
+        for (String[] pair : response.headers.list) { // 응답 본문을 다 읽기 전에 헤더를 분리해 기록한다.
+            headers.add(pair.clone());
+        }
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop.await(realm, fetch.readCacheBody(response),
+                realm.newFunction("", 1, new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
+                    /** Publishes the fully consumed response bytes and captured metadata. / 모두 읽은 응답 바이트와 기록한 메타데이터를 게시한다. */
+                    public org.duckdns.hjow.swingwebpanel.js.JsValue call(JsRealm r, org.duckdns.hjow.swingwebpanel.js.JsValue self,
+                            org.duckdns.hjow.swingwebpanel.js.JsValue[] args) {
+                        byte[] bytes = org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays.copyBytes(args[0]);
+                        result.complete(org.duckdns.hjow.swingwebpanel.net.ResourceResponse.fromServiceWorker(address, url, status, statusText,
+                                headers, bytes));
+                        return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
+                    }
+                }), realm.newFunction("", 1, new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
+                    /** Reports a network error when the response stream cannot be read. / 응답 스트림을 읽을 수 없으면 네트워크 오류를 알린다. */
+                    public org.duckdns.hjow.swingwebpanel.js.JsValue call(JsRealm r, org.duckdns.hjow.swingwebpanel.js.JsValue self,
+                            org.duckdns.hjow.swingwebpanel.js.JsValue[] args) {
+                        result.complete(null);
+                        return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
+                    }
+                }));
+    }
+
     /** Stores the document realm's branded RTC descriptions. / 문서 렐름의 브랜드가 있는 RTC 설명을 보관한다. */
     RtcSessionDescriptionApi rtcDescriptions;
 

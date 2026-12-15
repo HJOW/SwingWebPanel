@@ -85,6 +85,9 @@ final class WorkerWebHost implements WebApis.ObjectUrlHost {
      * @param request the request / 요청
      */
     private void applyClientSettings(WebRequest request) {
+        if (scope.isServiceWorker()) {
+            request.markServiceWorker();
+        }
         request.setEmbedderPolicy(scope.getEmbedderPolicy());
         request.setClientPolicy(scope.getContentSecurityPolicy(), scope.capturePolicyViolations());
         if (WebRequest.REFERRER_CLIENT.equals(request.getReferrer())) {
@@ -215,7 +218,7 @@ final class WorkerWebHost implements WebApis.ObjectUrlHost {
      * @return true while active / 활성이면 true
      */
     public boolean isActive() {
-        return scope.isActive() && scope.getEnvironment().isScriptingEnabled();
+        return scope.isActive() && (scope.isServiceWorker() || scope.getEnvironment().isScriptingEnabled());
     }
 
     /**

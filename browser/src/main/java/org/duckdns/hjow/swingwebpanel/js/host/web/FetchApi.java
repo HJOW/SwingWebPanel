@@ -649,6 +649,23 @@ final class FetchApi {
         return response;
     }
 
+    /** Creates an immutable-header Request for a controlled same-origin resource fetch. / 제어하는 같은 오리진 리소스 요청에 불변 헤더의 Request를 만든다. */
+    RequestObject serviceWorkerRequest(org.duckdns.hjow.swingwebpanel.net.ResourceRequest source) {
+        RequestObject request = newRequest(Js.str(source.getUrl()), Js.UNDEFINED, requestProto);
+        request.method = source.getMethod();
+        request.referrer = source.getReferrer() == null ? "no-referrer" : source.getReferrer();
+        request.credentials = source.isSendCredentials() ? "same-origin" : "omit";
+        if (source.getPurpose() == org.duckdns.hjow.swingwebpanel.net.RequestPurpose.DOCUMENT) {
+            request.mode = "navigate";
+        }
+        List<String[]> headers = new ArrayList<String[]>();
+        for (Map.Entry<String, String> header : source.getCorsAuthorHeaders().entrySet()) { // 호스트의 전용 헤더를 제외하고 원래 작성자 헤더만 노출한다.
+            headers.add(new String[] {header.getKey(), header.getValue()});
+        }
+        request.headers = api.headers.create(headers, "immutable");
+        return request;
+    }
+
     /**
      * Copies the headers of one request to another without validation.
      * <p>

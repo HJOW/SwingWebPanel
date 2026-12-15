@@ -558,7 +558,7 @@ public final class HttpCache {
      * @param track   optional request observation / 선택적 요청 관찰
      * @return the response to return to the caller / 호출자에게 돌려줄 응답
      */
-    private static ResourceResponse applyHandler(ResourceRequest req, ResponseHandler handler, ResourceResponse r, RequestObserver.Exchange track) {
+    static ResourceResponse applyHandler(ResourceRequest req, ResponseHandler handler, ResourceResponse r, RequestObserver.Exchange track) {
         ContentSecurityPolicy policy = req.getContentSecurityPolicy();
         if (policy != null) {
             r = policy.checkResponse(req, r);

@@ -616,7 +616,8 @@ public class HttpFetcher {
                 st.visited.remove(st.method + " " + st.current);
                 return CONTINUE;
             }
-            if (st.current.startsWith("https:") && httpFallbackEnabled && !isCspReport(st.req.getPurpose()) && !st.inBody
+            if (st.current.startsWith("https:") && httpFallbackEnabled && !isCspReport(st.req.getPurpose())
+                    && st.req.getPurpose() != RequestPurpose.SERVICE_WORKER_SCRIPT && !st.inBody
                     && (kind == FailureKind.TLS || kind == FailureKind.CONNECT)) {
                 String fallback = toHttp(st.current);
                 discardOriginHints(st, fallback);

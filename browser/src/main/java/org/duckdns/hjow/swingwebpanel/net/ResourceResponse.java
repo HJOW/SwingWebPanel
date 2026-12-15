@@ -19,6 +19,24 @@ import java.util.Map;
  * 본문을 {@link ResponseHandler} 의 스트림으로 흘렸으면 {@link #getBody()} 는 비어 있고 {@link #isStreamed()} 가 true 이다.
  */
 public final class ResourceResponse {
+    /** Creates an in-memory response supplied by an active Service Worker. / 활성 Service Worker가 공급한 메모리 응답을 만든다. */
+    public static ResourceResponse fromServiceWorker(String requestUrl, String url, int status, String reason,
+            List<String[]> headers, byte[] body) {
+        ResourceResponse response = new ResourceResponse(requestUrl);
+        response.setFinalUrl(url.length() == 0 ? requestUrl : url);
+        response.setStatus(status, reason);
+        for (String[] pair : headers) { // 응답 헤더 사본을 구성하며 세션 쿠키를 바꾸는 헤더는 반영하지 않는다.
+            if (!"set-cookie".equalsIgnoreCase(pair[0]) && !"set-cookie2".equalsIgnoreCase(pair[0])) {
+                response.addHeader(pair[0], pair[1]);
+            }
+        }
+        org.duckdns.hjow.swingwebpanel.content.ContentType content =
+                org.duckdns.hjow.swingwebpanel.content.ContentType.parse(response.getHeader("Content-Type"));
+        response.setContentType(content.getMime(), content.getCharset());
+        response.setDeclaredLength(body.length);
+        response.setBody(body);
+        return response;
+    }
     /** Monotonic start of the final HTTP request. / 최종 HTTP 요청의 단조 시작 시각. */
     private long timingRequestNanos;
     /** Monotonic time when the final HTTP response head arrived. / 최종 HTTP 응답 헤더가 도착한 단조 시각. */

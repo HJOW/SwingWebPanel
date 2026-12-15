@@ -569,6 +569,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         PageLoader effective = loader == null ? createNetworkLoader() : loader;
         session = new BrowserSession(effective, new Observer(), cookies, org.duckdns.hjow.swingwebpanel.storage.LocalStorageManager.getInstance(),
                 seed == null ? null : seed.loop);
+        fetcher.setInterceptor(session.serviceWorkers());
         devTools = new DevToolsController(this, fetcher, session);
         if (creator != null) {
             session.setFileReadLimits(creator.session.getFileReadLimits());

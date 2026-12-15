@@ -20,6 +20,19 @@ import org.duckdns.hjow.swingwebpanel.core.Version;
  * 사용: <code>new ResourceRequest("http://host/").setUserAgent(ua).setCookies(store).setPurpose(RequestPurpose.DOCUMENT)</code>.
  */
 public final class ResourceRequest {
+    /** Whether a worker's own network request must bypass Service Worker interception. / 워커 자신의 네트워크 요청이 Service Worker 가로채기를 우회하는지 여부. */
+    private boolean skipServiceWorker;
+
+    /** Marks a request that must go directly to the resource loader. / 리소스 로더로 직접 보내야 할 요청을 표시한다. */
+    public ResourceRequest setSkipServiceWorker(boolean skip) {
+        skipServiceWorker = skip;
+        return this;
+    }
+
+    /** Returns whether Service Worker interception is disabled for this request. / 이 요청에 Service Worker 가로채기가 비활성인지 반환한다. */
+    public boolean isSkipServiceWorker() {
+        return skipServiceWorker;
+    }
 
     /**
      * The default User-Agent when none is set (same as the component default).
@@ -264,6 +277,7 @@ public final class ResourceRequest {
         c.purpose = purpose;
         c.embedderPolicy = embedderPolicy;
         c.embedderOrigin = embedderOrigin;
+        c.skipServiceWorker = skipServiceWorker;
         c.cancelToken = cancelToken;
         c.referrer = referrer;
         c.requestDocument = requestDocument;

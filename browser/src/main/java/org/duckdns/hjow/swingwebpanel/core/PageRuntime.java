@@ -69,6 +69,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         ScriptSource.WithElementMetadata, ScriptSource.WithServiceWorkerEntry, CancelToken.Hook {
     /** Owning component state. / 소유 컴포넌트 상태. */
     private final BrowserSession session;
+
+    /** Returns the Service Worker registry of the owning component. / 소유 컴포넌트의 Service Worker 등록부를 반환한다. */
+    public org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerRegistry getServiceWorkers() {
+        return session.serviceWorkers();
+    }
     /** Component view with document-queue query hooks. / 문서 큐 조회 훅이 있는 컴포넌트 뷰. */
     private final PageView view;
     /** Presentation shared by parser queries and confirmed drawing. / 파서 조회와 확정된 그리기가 공유하는 표현 상태. */
@@ -187,6 +192,9 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         parent = request.getCancelToken();
         scheduler = new DocumentScheduler(session);
         hostMessages = session.webMessageDispatcher();
+        if (HostEnvironment.isSecureContext(document.getOriginUrl(), browsingContext == null ? null : browsingContext.getParent())) {
+            session.serviceWorkers().control(context.requestDocument, document.getUrl());
+        }
         scripts = new PageScripts(document, this);
         webRequests.setTimingListener(scripts.resourceTimingListener());
         if (hostMessages != null) {

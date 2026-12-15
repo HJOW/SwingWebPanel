@@ -31,6 +31,19 @@ package org.duckdns.hjow.swingwebpanel.net;
  * 사용: <code>new ResourceFetcher(sslConfigurer, FetchLimits.DEFAULT, null).fetch(new ResourceRequest(url))</code>.
  */
 public final class ResourceFetcher {
+    /** Optional HTTP(S) request handler supplied by the browser's Service Worker registry. / 브라우저 Service Worker 등록부가 제공하는 선택 HTTP(S) 요청 처리기. */
+    public interface Interceptor {
+        /** Returns a synthetic response, or null to use the ordinary network path. / 합성 응답을 반환하고 일반 네트워크 경로를 쓰려면 null을 반환한다. */
+        ResourceResponse intercept(ResourceRequest request);
+    }
+
+    /** HTTP(S) interceptor for this component. / 컴포넌트의 HTTP(S) 가로채기 처리기. */
+    private volatile Interceptor interceptor;
+
+    /** Installs the component's Service Worker interceptor. / 컴포넌트의 Service Worker 가로채기 처리기를 설치한다. */
+    public void setInterceptor(Interceptor interceptor) {
+        this.interceptor = interceptor;
+    }
 
     /**
      * The http and https fetcher.
@@ -261,6 +274,13 @@ public final class ResourceFetcher {
         switch (kind) {
         case HTTP:
         case HTTPS:
+            Interceptor serviceWorker = interceptor;
+            if (serviceWorker != null && !req.isSkipServiceWorker()) {
+                ResourceResponse response = serviceWorker.intercept(req);
+                if (response != null) {
+                    return HttpCache.applyHandler(req, handler, response, track);
+                }
+            }
             return fetchHttp(req, handler, track);
         case FTP:
             // FTP 응답은 HTTP 삽입 정책 헤더를 제공할 수 없다.

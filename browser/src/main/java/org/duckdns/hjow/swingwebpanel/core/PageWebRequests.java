@@ -127,6 +127,8 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
 
     /** Limits the running requests. / 실행 중인 요청 수를 제한한다. */
     private final Semaphore slots = new Semaphore(MAX_CONCURRENT, true);
+    /** Direct worker network requests have their own slots to avoid blocking intercepted clients. / 가로챈 클라이언트를 차단하지 않도록 워커의 직접 요청에 별도 슬롯을 둔다. */
+    private final Semaphore workerSlots = new Semaphore(MAX_CONCURRENT, true);
 
     /** Counts the requests that exist. / 존재하는 요청 수를 센다. */
     private final AtomicInteger pending = new AtomicInteger();
@@ -351,6 +353,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
         public void run() {
             WebResponse result;
             boolean held = false;
+            Semaphore requestSlots = request.isServiceWorker() ? workerSlots : slots;
             boolean pageOwned = !request.isKeepalive();
             if (pageOwned) {
                 resources.addHook(this);
@@ -358,7 +361,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             try {
                 // 스트림은 오래 열려 있으므로 동시 요청 칸을 차지하지 않는다.
                 if (stream == null) {
-                    slots.acquire();
+                    requestSlots.acquire();
                     held = true;
                 }
                 result = execute();
@@ -368,7 +371,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                 result = WebResponse.error("internal error: " + e, false);
             } finally {
                 if (held) {
-                    slots.release();
+                    requestSlots.release();
                 }
                 if (pageOwned) {
                     resources.removeHook(this);
@@ -588,6 +591,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             ResourceRequest rr = new ResourceRequest(url).setMethod(request.getMethod()).setUserAgent(context.userAgent).setExtraHeaders(extra)
                     .setCookies(cookies).setCancelToken(token).setInitiator(initiator)
                     .setRequestDocument(context.requestDocument)
+                    .setSkipServiceWorker(request.isServiceWorker() || stream != null)
                     .setTimingListener(timings)
                     .setRequestSource(request.getApi() == null ? null : request.getApi().name())
                     .setBlobUrlEntry(blob)

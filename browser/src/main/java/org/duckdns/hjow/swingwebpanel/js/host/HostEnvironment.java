@@ -33,6 +33,10 @@ import org.duckdns.hjow.swingwebpanel.storage.SessionStorage;
  * 모든 메서드에 무해한 기본값이 있으므로 시험이나 임베더는 제공하는 것만 재정의한다. 컴포넌트가 페이지마다 환경 하나를 만든다.
  */
 public abstract class HostEnvironment {
+    /** Returns the component's Service Worker registrations, if provided. / 제공하는 경우 컴포넌트의 Service Worker 등록부를 반환한다. */
+    public org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerRegistry getServiceWorkers() {
+        return null;
+    }
 
     /** Default duration of one browser script task in milliseconds. / 브라우저 스크립트 작업 하나의 기본 제한(밀리초). */
     public static final long DEFAULT_TASK_TIME_LIMIT_MILLIS = 10000L;

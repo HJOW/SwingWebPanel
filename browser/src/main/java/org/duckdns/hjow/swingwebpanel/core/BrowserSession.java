@@ -287,6 +287,14 @@ public final class BrowserSession implements FormSubmitSink {
      * 프로세스 공용 localStorage 관리자.
      */
     private final LocalStorageManager localStorage;
+    /** Service Workers scoped to this component and its cookie and networking state. / 이 컴포넌트의 쿠키 및 네트워크 상태에 속하는 Service Worker. */
+    private final org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerRegistry serviceWorkers =
+            new org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerRegistry();
+
+    /** Returns this component's Service Worker registry for its documents. / 이 컴포넌트 문서에 Service Worker 등록부를 반환한다. */
+    public org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerRegistry serviceWorkers() {
+        return serviceWorkers;
+    }
 
     /**
      * Receives navigations that must be downloaded, or null.
@@ -1597,6 +1605,7 @@ public final class BrowserSession implements FormSubmitSink {
                 cancelWindowCloseLocked();
             }
         }
+        serviceWorkers.setScripting(enabled);
         if (stop != null) {
             // 실행 잠금을 기다리지 않고 현재 페이지와 아직 확정되지 않은 페이지를 모두 중단한다.
             for (PageRuntime runtime : stop) {
@@ -3733,6 +3742,7 @@ public final class BrowserSession implements FormSubmitSink {
             dropped = history.reset(PageSnapshot.blank());
             sessionStorage.clear();
             files.clear();
+            serviceWorkers.clear();
             // 프로세스 공용 localStorage 는 다른 컴포넌트도 쓴다. 그것을 남기는 폐기(disposeKeepingStorage)에서는 지우지 않는다.
             if (clearLocalStorage) {
                 localStorage.clearAll();

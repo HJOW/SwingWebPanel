@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b2-b1 및 P63-11-b3-a Service Worker 기본 수명과 오프라인 응답 (2026-12-16) ===
+현재 작업 번호: P63-11-b2-b1 및 P63-11-b3-a 완료.
+완료한 내용: 보안 Window에 navigator.serviceWorker를 설치하고 등록·조회·변경 없는 갱신·해제, 설치·활성화 이벤트와 waitUntil을 연결했다. 등록한 Service Worker의 Cache API 응답이 최상위 탐색과 제어 문서의 후속 요청을 제공한다. 워커 자신의 Fetch는 가로채기를 건너뛰며 전용 네트워크 동시 실행 슬롯을 사용한다.
+변경 파일: ServiceWorkerApi, ServiceWorkerRegistry, ServiceWorkerRuntime, WorkerScope, WorkerGlobals, WorkerWebHost, WebApis, FetchApi, WebRequest, ResourceFetcher, ResourceRequest, ResourceResponse, HttpCache, HttpFetcher, PageRuntime, PageWebRequests, BrowserSession, SwingWebPanel, HostEnvironment, WindowGlobals, ServiceWorkerIntegrationTest 및 지원 문서.
+검증 결과: JRE 6u45 `mvn -B -o '-Pdesktop-video,desktop-pdf' '-Dtest.filter=ServiceWorker' '-Dswp.test.jvmArgs=-XX:MaxPermSize=256m' verify` Service Worker 6건과 데스크톱 스모크 통과(build/p63-11-b3-final.log). 실제 HTML5test 기본 컴포넌트 511/588, offline.serviceWorkers Yes(build/p63-11-b-html5test/report.tsv).
+미해결 사항: 복수 클라이언트 수명 및 대기 워커, clients와 메시지, 교차 오리진·요청 본문·프레임·스트림 경로 및 전체 독립 적합성 검증을 추적한다.
+다음 작업 번호: P63-11-b2-b2, P63-11-b3-b 및 의존하지 않는 남은 P63 항목.
+
 === P63-05-a2-b3·P63-09-c1 코덱 자료 확인 (2026-12-16) ===
 현재 작업 번호: P63-09-c1 완료. P63-05-a2-b3는 자료 일부를 확인했다.
 완료한 내용: JPEG XL Part 3 공식 ZIP을 다시 받고 크기와 SHA-256을 기록했다. Alpha Triangles의 manifest와 기준 NPY는 공개 모음과 일치했다. AC-3·E-AC-3 공개 ETSI 규격과 AC-4 Part 1·2 PDF, MPEG-H 3D Audio 4판 목록 및 공개 DIS를 확보했다.

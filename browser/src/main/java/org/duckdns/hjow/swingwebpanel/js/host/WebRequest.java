@@ -20,6 +20,18 @@ import org.duckdns.hjow.swingwebpanel.net.RequestBody;
  * 채우는 단순 값 보관 객체이며 그 뒤에는 바꾸지 않는다.
  */
 public final class WebRequest {
+    /** True for network fetches made by a service worker itself. / Service Worker 자신이 만든 네트워크 가져오기이면 true. */
+    private boolean serviceWorker;
+
+    /** Marks a request as initiated by a service worker. / 요청이 Service Worker에서 시작됐음을 표시한다. */
+    public void markServiceWorker() {
+        serviceWorker = true;
+    }
+
+    /** Reports whether this is a service worker's direct network request. / Service Worker의 직접 네트워크 요청인지 알린다. */
+    public boolean isServiceWorker() {
+        return serviceWorker;
+    }
     /** Public web API that issued a request, when applicable. / 요청을 보낸 공개 웹 API. 해당하는 경우에만 있다. */
     public enum Api {
         /** The Fetch API. / Fetch API 호출. */
