@@ -313,7 +313,7 @@ public class EventSourceIntegrationTest {
             server.routeFixed("/missing", new TestHttpServer.Response(404).text("text/plain", "no"));
             server.routeFixed("/boom", new TestHttpServer.Response(500).header("Content-Type", "text/event-stream"));
             server.routeFixed("/page", TestHttpServer.Response.html(page(
-                    "var urls = ['/html', '/missing', '/boom', 'ftp://127.0.0.1:9/x', 'file:///etc/x', 'data:text/event-stream,data:x%0A%0A'];"
+                    "var urls = ['/html', '/missing', '/boom', 'ftp://127.0.0.1:9/x', 'file:///etc/x', 'mailto:events@example.test'];"
                             + "urls.forEach(function (u, i) { var es = new EventSource(u); es.onmessage = function () { put('msg' + i, 'bad'); };"
                             + "es.onerror = function () { put('r' + i, es.readyState); }; });")));
             server.start();
@@ -327,6 +327,24 @@ public class EventSourceIntegrationTest {
             Check.equal(1, server.count("/html"), "the wrong MIME type was not retried");
             Check.equal(1, server.count("/missing"), "the 404 was not retried");
             Check.equal(1, server.count("/boom"), "the 500 was not retried");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Streams events from a local data URL through the shared Fetch path. / 공통 Fetch 경로에서 데이터 URL의 이벤트를 읽는다.
+     * @throws Exception on loading or verification failure / 로드 또는 검증 실패 시 발생 */
+    public void testDataUrlEventStream() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html(page(
+                    "var es=new EventSource('data:text/event-stream,data:x%0A%0A');"
+                            + "es.onmessage=function(e){es.close();put('message',e.origin+':'+e.data+':'+es.readyState);};")));
+            server.start();
+            panel.setPage(server.url("/page"));
+            Check.equal("null:x:2", await(panel, "message"), "data event source has an opaque origin and closes on request");
         } finally {
             panel.dispose();
             server.stop();
