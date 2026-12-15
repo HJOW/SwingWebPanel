@@ -32,6 +32,11 @@ final class VorbisFloor1 implements VorbisFloor {
         }
     }
 
+    /** Returns the linear amplitude of a valid eight-bit floor height. / 유효한 8비트 플로어 높이의 선형 진폭을 반환한다. */
+    static float amplitude(int height) {
+        return DB_TABLE[height];
+    }
+
     /**
      * The codebooks of the setup header.
      * <p>

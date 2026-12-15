@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-e1 녹음용 Vorbis PCM 인코더 (2026-12-16) ===
+현재 작업 번호: P63-08-e1 완료.
+완료한 내용: 모노·스테레오 PCM16의 8–48kHz 입력에서 Vorbis I 식별·주석·설정 헤더와 규격의 겹침 MDCT·플로어·잔차 패킷을 작성한다. Ogg 시험의 첫 그라뉼과 종료 패딩을 재생 길이에 맞췄다.
+변경 파일: VorbisPcmEncoder, VorbisFloor1, VorbisPcmEncoderTest, 계획·진행 문서.
+검증 결과: JDK/JRE 6u45 집중 시험 13건 통과(build/p63-08-e1-focus.log), sourcecheck 위반 0건. 독립 FFmpeg 복호의 16kHz 스테레오 결과는 기준과 같은 5,193프레임이며 상대 RMS 오차는 0.255%였다. Xiph Vorbis I(https://xiph.org/vorbis/doc/Vorbis_I_spec.html), W3C MediaStream Recording(https://www.w3.org/TR/mediastream-recording/) 및 WebM Container Guidelines(https://www.webmproject.org/docs/container/)를 2026-12-16 tools/webfetch로 조회했다.
+미해결 사항: WebM·Ogg 출력과 이벤트 조각, 선택 영상, MediaStream 연결 및 실제 HTML5test는 P63-08-e2·e3에서 진행한다.
+다음 작업 번호: P63-08-e2.
+
 === P63-08-d3 HLS·DASH HTTP 및 독립 문서 재생 (2026-12-16) ===
 현재 작업 번호: P63-08-d3 및 P63-08-d 완료.
 완료한 내용: 매니페스트 MIME·확장자를 일반 미디어 요소와 독립 미디어 문서에서 인식하고 canPlayType이 선택 코덱에 맞게 응답하게 했다. 하위 요청에 기존 CSP·쿠키·공통 헤더·취소 규칙을 적용하며 HTTP 바이트 범위의 응답 위치를 검사한다. 독립 문서는 탐색 응답의 매니페스트를 재사용한다.
@@ -8990,6 +8998,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-08-e1 | PCM16에서 Vorbis 모노·스테레오 인코딩 | JRE 6u45 집중 시험 13건 및 FFmpeg 독립 PCM 검증
 
 - 2026-12-16 | P63-08-d3 | HLS·DASH HTTP·독립 문서 재생, 실제 HTML5test | JRE 6u45 집중·선택 영상·패키지 검사 통과
 
