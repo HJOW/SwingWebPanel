@@ -955,6 +955,12 @@ WebM 오디오는 Opus·Vorbis, 조각화 MP4 오디오는 FLAC을 지원한다.
 
 세션별 트랙은 최대 16개, Ogg는 오디오 트랙 1개이며, 한 이벤트에 보관할 바이트는 최대 32 MiB다. Ogg 마지막 페이지의 종료 표기를 위해 패킷 하나를 보류할 수 있다. 압축 비트율 옵션은 힌트이며 코덱의 품질 및 인코딩 특성에 따라 실제 비트율이 달라진다. [W3C MediaStream Recording WD 2026-03-16](https://www.w3.org/TR/2026/WD-mediastream-recording-20260316/)
 
+### 5.66 캔버스 히트 영역 (P63-13-h)
+
+`CanvasRenderingContext2D.addHitRegion({id, control})`는 현재 경로와 클립에서 히트 영역을 추가한다. 같은 ID나 컨트롤을 지정하면 기존 영역을 교체한다. `removeHitRegion(id)`와 `clearHitRegions()`는 영역을 제거한다. `clearRect()`로 실제 지운 부분도 영역에서 제거하며 캔버스 크기 변경과 `reset()`은 목록을 초기화한다.
+
+컴포넌트의 포인터가 캔버스의 콘텐츠 영역에 닿으면 CSS 크기와 변환을 적용한 비트맵 위치에서 ID를 조회한다. `MouseEvent.region`의 기본값은 null이며 생성자에서 명시할 수 있다. 포인터 입력은 캔버스에 전달된다. 컨트롤을 지정해도 OS 접근성 API에 가상 영역을 노출하지는 않는다. [W3C HTML Canvas 2D Context REC 2015 §13](https://www.w3.org/TR/2015/REC-2dcontext-20151119/#hit-regions)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

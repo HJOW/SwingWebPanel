@@ -371,6 +371,41 @@ public class CanvasIntegrationTest {
         }
     }
 
+    /** Inspects real Swing click dispatch through translated and scaled canvas regions. / 이동·확대한 캔버스 영역을 거치는 실제 Swing 클릭 전달을 확인한다. */
+    public void testMouseHitRegions() throws Exception {
+        final SwingWebPanel panel = newPanel();
+        TestHttpServer server = new TestHttpServer();
+        try {
+            serve(panel, server, "<!doctype html>" + RESET + "<canvas id=c width=60 height=40 "
+                    + "style='width:120px;height:80px;border:4px solid black;padding:2px;transform:translateX(10px)'></canvas><script>"
+                    + "var ctx=c.getContext('2d'),i=0;ctx.fillStyle='#00ff00';ctx.fillRect(0,0,60,40);"
+                    + "ctx.rect(0,0,40,30);ctx.addHitRegion({id:'base'});"
+                    + "ctx.save();ctx.beginPath();ctx.rect(0,0,30,30);ctx.clip();ctx.translate(5,0);"
+                    + "ctx.beginPath();ctx.rect(10,0,30,30);ctx.addHitRegion({id:'upper'});ctx.restore();"
+                    + "c.onclick=e=>{sessionStorage.setItem('region'+i,[e.target.id,e.region,e.isTrusted].join(':'));"
+                    + "if(i===0)ctx.removeHitRegion('upper');if(i===2)ctx.clearRect(30,0,10,40);"
+                    + "if(i===4){ctx.clearHitRegions();ctx.beginPath();ctx.rect(0,0,20,20);ctx.addHitRegion({id:'again'});}"
+                    + "if(i===5)c.width=c.width;i++;};</script>");
+            awaitPixel(panel, 20, 20, 0x00FF00, "scaled canvas painted at the translated content box");
+            int[] coordinates = {56, 56, 80, 80, 20, 20, 20, 13};
+            String[] regions = {"upper", "", "base", "", "base", "again", "", ""};
+            for (int i = 0; i < coordinates.length; i++) { // 각 클릭의 결과를 기다려 다음 변경과 클릭의 순서를 보존한다.
+                final int x = coordinates[i];
+                SwingUtilities.invokeAndWait(new Runnable() {
+                    /** Dispatches one click at the chosen canvas point. / 선택한 캔버스 지점에서 클릭을 전달한다. */
+                    public void run() {
+                        panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(),
+                                0, x, 20, 1, false, MouseEvent.BUTTON1));
+                    }
+                });
+                Check.equal("c:" + regions[i] + ":true", awaitStored(panel, "region" + i), "canvas region at click " + i);
+            }
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /**
      * The page cannot get a 3D context: WebGL, WebGL 2, WebGPU and unknown types answer null, the interface objects and
      * <code>navigator.gpu</code> do not exist, and the 2D context works next to them.

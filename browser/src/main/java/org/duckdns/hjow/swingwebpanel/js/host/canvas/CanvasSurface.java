@@ -229,6 +229,14 @@ public final class CanvasSurface {
         return height;
     }
 
+    /** Looks up a bitmap region at a fractional position in the displayed content. / 표시 콘텐츠의 비례 좌표에서 비트맵 영역을 조회한다. */
+    synchronized String hitRegionAt(double fractionX, double fractionY) {
+        if (context == null || fractionX < 0 || fractionY < 0 || fractionX >= 1 || fractionY >= 1) {
+            return null;
+        }
+        return context.hitRegionAt(Math.floor(fractionX * width) + 0.5, Math.floor(fractionY * height) + 0.5);
+    }
+
     /**
      * Returns the bitmap.
      * <p>

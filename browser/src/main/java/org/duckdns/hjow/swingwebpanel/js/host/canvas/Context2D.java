@@ -18,6 +18,7 @@ import java.awt.image.DataBufferInt;
 import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.layout.FilterSpec;
 import org.duckdns.hjow.swingwebpanel.render.CanvasFilters;
 
@@ -106,6 +107,9 @@ public final class Context2D {
      * 현재 기본 경로.
      */
     private final PathBuilder path = new PathBuilder();
+
+    /** Hit regions live on the bitmap independently of save and restore. / 히트 영역은 상태 저장 및 복원과 별개로 비트맵에 속한다. */
+    private HitRegions hitRegions;
 
     /**
      * The font size that relative font sizes refer to (the font size of the canvas element).
@@ -246,6 +250,40 @@ public final class Context2D {
         state = new DrawState();
         stack.clear();
         path.reset();
+        hitRegions = null;
+    }
+
+    /** Registers the filled shape of the default path with its current transform and clip. / 현재 변환·클립을 적용한 기본 경로의 내부를 등록한다. */
+    void addHitRegion(String id, Element control) {
+        if (!(surface.getOwner() instanceof Element)) {
+            throw DomException.notSupported("Hit regions require a canvas element");
+        }
+        Area area = new Area(path.copy(false));
+        area.intersect(new Area(new Rectangle(0, 0, surface.getWidth(), surface.getHeight())));
+        if (state.clip != null) {
+            area.intersect(state.clip);
+        }
+        if (hitRegions == null) {
+            hitRegions = new HitRegions();
+        }
+        hitRegions.add(area, id, control);
+    }
+
+    /** Removes one ID from the bitmap's hit regions. / 비트맵 히트 영역에서 ID 하나를 제거한다. */
+    void removeHitRegion(String id) {
+        if (hitRegions != null) {
+            hitRegions.remove(id);
+        }
+    }
+
+    /** Removes all bitmap hit regions. / 비트맵 히트 영역을 모두 제거한다. */
+    void clearHitRegions() {
+        hitRegions = null;
+    }
+
+    /** Returns the ID at the indicated bitmap point. / 지정 비트맵 좌표의 ID를 반환한다. */
+    String hitRegionAt(double x, double y) {
+        return hitRegions == null ? null : hitRegions.at(x, y);
     }
 
     /**
@@ -1995,6 +2033,14 @@ public final class Context2D {
             return;
         }
         DrawState s = state;
+        if (hitRegions != null) {
+            // 같은 변환·클리핑을 적용해 투명하게 바뀐 화소만 히트 영역에서 뺀다.
+            Area erased = new Area(shape);
+            if (s.clip != null) {
+                erased.intersect(s.clip);
+            }
+            hitRegions.erase(erased);
+        }
         // 마스크 클립이 없으면 Clear 합성으로 바로 지우고, 있으면 destination-out 레이어로 지운다.
         if (s.clip == null || s.clipRect != null) {
             Graphics2D g = bm.graphics();

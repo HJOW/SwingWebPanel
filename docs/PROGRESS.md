@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-h 캔버스 히트 영역 (2026-12-16) ===
+현재 작업 번호: P63-13-h 완료.
+완료한 내용: 캔버스 영역 등록·제거·영역 초기화를 추가했다. 기본 경로와 클립 및 투명 사각형을 반영하며 CSS 변환·크기를 적용한 포인터 위치에 MouseEvent.region을 채운다.
+변경 파일: PageInput, MouseEvent, DomInterfaces, PageScripts, CanvasBindings, CanvasSurface, Context2D, Context2DBindings, HitRegions, CanvasExtrasTest, CanvasIntegrationTest, 계획·기능 표·계약·HTML5test 문서.
+검증 결과: JRE 6u45 집중 시험 18건(build/p63-13-h-focus.log), Maven verify(Canvas 필터, 비디오·PDF 프로필) 브라우저 95건·PDF 2건 및 데스크톱 기동 통과(build/p63-13-h-maven.log). 컴포넌트와 데스크톱에서 HTML5test canvas.hittest Yes, 각각 474/588(build/p63-13-h-component, build/p63-13-h-desktop). W3C 2015 권고안(https://www.w3.org/TR/2015/REC-2dcontext-20151119/)을 2026-12-16 tools/webfetch로 확인했다.
+미해결 사항: OS 접근성 가상 영역과 scrollPathIntoView는 기능 표 WEB-05i에 기록했다.
+다음 작업 번호: P63-10(SVG DOM 및 렌더링), P63-09-b·c 배포 범위 확인 대기.
+
 === P63-08-e3 MediaRecorder와 MediaStream 연결 (2026-12-16) ===
 현재 작업 번호: P63-08-e3, P63-08-e 및 P63-08 완료.
 완료한 내용: MediaStream의 로컬 PCM·원격 오디오·영상 스냅샷을 녹음기에 연결했다. 시작·일시정지·재개·조각 요청·자동 종료를 구현하고 BlobEvent에 연속 컨테이너의 조각을 반환한다.
@@ -9014,6 +9022,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-13-h | 캔버스 히트 영역과 신뢰 포인터 입력 | JRE 6u45 직접 시험 18건, Maven Canvas 시험 및 HTML5test 양쪽 474/588
 
 - 2026-12-16 | P63-08-e3 | MediaStream 녹음·녹화와 재생 | JRE 6u45 직접 시험 21건, Maven 집중 시험 및 HTML5test 양쪽 473/588
 

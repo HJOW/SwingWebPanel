@@ -66,6 +66,36 @@ public class MouseEvent extends UiEvent {
      */
     private double offsetY;
 
+    /** Identifier of the canvas hit region, if the event has one. / 이벤트에 캔버스 히트 영역이 있으면 해당 식별자. */
+    private String region;
+    /** Canvas that supplied the candidate ID of trusted input before dispatch. / 전달 전에 신뢰 입력의 후보 ID를 공급한 캔버스. */
+    private Element regionCanvas;
+
+    /** Returns the hit region ID or null. / 히트 영역 ID 또는 null을 반환한다. */
+    public String getRegion() {
+        return region;
+    }
+
+    /** Initializes the region from a constructor dictionary. / 생성자 사전에서 영역을 초기화한다. */
+    public void setRegion(String id) {
+        region = id;
+        regionCanvas = null;
+    }
+
+    /** Records the actual canvas hit by the pointing device. / 포인팅 장치가 실제 맞힌 캔버스를 기록한다. */
+    public void setPointingRegion(Element canvas, String id) {
+        region = id;
+        regionCanvas = canvas;
+    }
+
+    /** Keeps the region only when trusted input is dispatched to the canvas that supplied it. / 신뢰 입력이 해당 영역을 공급한 캔버스에 전달될 때 영역을 유지한다. */
+    public void resolvePointingRegion(Element target) {
+        if (regionCanvas != null && regionCanvas != target) {
+            region = null;
+        }
+        regionCanvas = null;
+    }
+
     /**
      * The x movement since the preceding mouse event.
      * <p>

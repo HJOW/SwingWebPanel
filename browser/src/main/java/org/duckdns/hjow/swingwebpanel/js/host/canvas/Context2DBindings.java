@@ -22,7 +22,7 @@ import org.duckdns.hjow.swingwebpanel.js.dom.MatrixBindings;
  * list of CSS filter functions (see {@link org.duckdns.hjow.swingwebpanel.render.CanvasFilters}). The text attributes <code>letterSpacing</code> and
  * <code>wordSpacing</code> change the layout, <code>fontKerning = "normal"</code> asks for kerning, <code>fontStretch</code>,
  * <code>fontVariantCaps</code>, <code>textRendering</code> and <code>lang</code> are only kept as state. Not implemented, and not defined on the
- * prototype: hit regions and <code>scrollPathIntoView</code> (removed from the specification).
+ * prototype: <code>scrollPathIntoView</code> (removed from the specification). Hit regions follow the 2015 Canvas 2D Context Recommendation.
  * <p>
  * <code>CanvasRenderingContext2D</code> 의 스크립트 인터페이스(계획 P20-05): 프로토타입의 속성과 메서드, <code>CanvasGradient</code> 와
  * <code>CanvasPattern</code> 생성, <code>ImageData</code> 접근, 텍스트 측정. 멤버는 얇다: WebIDL 처럼 인수를 변환하고(<code>unrestricted double</code> 은
@@ -30,7 +30,7 @@ import org.duckdns.hjow.swingwebpanel.js.dom.MatrixBindings;
  * {@link Context2D} 엔진을 부르며, 엔진의 {@link DomException} 은 JavaScript <code>DOMException</code> 이 된다. <code>filter</code> 는 <code>none</code> 이나 CSS 필터 함수
  * 목록을 받는다({@link org.duckdns.hjow.swingwebpanel.render.CanvasFilters} 참고). 텍스트 속성 <code>letterSpacing</code> 과
  * <code>wordSpacing</code> 은 배치를 바꾸고, <code>fontKerning = "normal"</code> 은 커닝을 요청하며, <code>fontStretch</code>, <code>fontVariantCaps</code>,
- * <code>textRendering</code>, <code>lang</code> 은 상태로만 보관한다. 구현하지 않아 프로토타입에 정의하지 않은 것: 히트 영역과 <code>scrollPathIntoView</code>(규격에서 삭제됨).
+ * <code>textRendering</code>, <code>lang</code> 은 상태로만 보관한다. 히트 영역은 2015년 Canvas 2D Context 권고안을 따른다.
  */
 final class Context2DBindings {
 
@@ -352,6 +352,9 @@ final class Context2DBindings {
      *                      컨텍스트에는 사용자 인터페이스가 없다)
      */
     void install(JsObject proto, boolean userInterface) {
+        if (userInterface) {
+            installHitRegions(proto);
+        }
         installFilter(proto);
         installState(proto);
         installStyles(proto);
@@ -361,6 +364,47 @@ final class Context2DBindings {
         if (userInterface) {
             installFocus(proto);
         }
+    }
+
+    /** Installs the 2015 HTML canvas hit region methods. / 2015년 HTML 캔버스 히트 영역 메서드를 설치한다. */
+    private void installHitRegions(JsObject prototype) {
+        method(prototype, "addHitRegion", 1, new Op() {
+            /** Converts the region dictionary and registers the default path. / 영역 사전을 변환하고 기본 경로를 등록한다. */
+            JsValue run(Context2D context, JsValue[] arguments) {
+                need(arguments, 1, "addHitRegion");
+                JsValue options = arguments[0];
+                if (!(options instanceof JsObject)) {
+                    if (!options.isNull() && !options.isUndefined()) {
+                        throw JsException.typeError("HitRegionOptions must be a dictionary");
+                    }
+                    throw DomException.notSupported("A hit region needs an ID or control");
+                }
+                JsObject dictionary = (JsObject) options;
+                JsValue id = dictionary.get("id");
+                JsValue control = dictionary.get("control");
+                Element element = (Element) DomBridge.targetOf(control, Element.class);
+                if (element == null && !control.isNull() && !control.isUndefined()) {
+                    throw JsException.typeError("Hit region control must be an Element");
+                }
+                context.addHitRegion(id.isUndefined() ? "" : Ops.toString(id), element);
+                return Js.UNDEFINED;
+            }
+        });
+        method(prototype, "removeHitRegion", 1, new Op() {
+            /** Removes the region matching the given ID. / 지정 ID와 일치하는 영역을 제거한다. */
+            JsValue run(Context2D context, JsValue[] arguments) {
+                need(arguments, 1, "removeHitRegion");
+                context.removeHitRegion(Ops.toString(arguments[0]));
+                return Js.UNDEFINED;
+            }
+        });
+        method(prototype, "clearHitRegions", 0, new Op() {
+            /** Clears the region list. / 영역 목록을 지운다. */
+            JsValue run(Context2D context, JsValue[] arguments) {
+                context.clearHitRegions();
+                return Js.UNDEFINED;
+            }
+        });
     }
 
     /**

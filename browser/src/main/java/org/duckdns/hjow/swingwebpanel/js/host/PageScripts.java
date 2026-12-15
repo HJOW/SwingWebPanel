@@ -855,6 +855,11 @@ public final class PageScripts {
         return canvases;
     }
 
+    /** Finds the legacy hit region at a fractional position within a canvas. / 캔버스 안의 비례 위치에서 레거시 히트 영역을 찾는다. */
+    public String canvasHitRegion(Element canvas, double fractionX, double fractionY) {
+        return canvases.hitRegionAt(canvas, fractionX, fractionY);
+    }
+
     /**
      * Returns the source of the canvas pictures that the renderer paints.
      * <p>

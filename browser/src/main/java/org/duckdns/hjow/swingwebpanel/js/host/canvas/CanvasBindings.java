@@ -243,6 +243,15 @@ public final class CanvasBindings implements CanvasSource {
         return s == null ? null : s.snapshot();
     }
 
+    /** Resolves a region without creating a new canvas surface. / 새 캔버스 표면을 생성하지 않고 영역을 찾는다. */
+    public String hitRegionAt(Element canvas, double fractionX, double fractionY) {
+        CanvasSurface surface;
+        synchronized (surfaces) {
+            surface = surfaces.get(canvas);
+        }
+        return surface == null ? null : surface.hitRegionAt(fractionX, fractionY);
+    }
+
     /**
      * Releases every bitmap and context; the bindings draw nothing afterwards.
      * <p>

@@ -580,13 +580,9 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 Element target = loc.bar != FrameContext.BAR_NONE ? null : loc.hit.getElement();
                 boolean consumed = false;
                 if (target != null) {
-                    org.duckdns.hjow.swingwebpanel.dom.MouseEvent base = mouseEvent("wheel", pointer, loc, null, true, true, 0, 0);
                     WheelEvent wheel = new WheelEvent("wheel", true, true);
                     wheel.setComposed(true);
-                    wheel.setCoordinates(base.getScreenX(), base.getScreenY(), base.getClientX(), base.getClientY(), base.getPageX(), base.getPageY(),
-                            base.getOffsetX(), base.getOffsetY());
-                    wheel.setButtons(0, pointer.buttons());
-                    wheel.setModifiers(base.isCtrlKey(), base.isShiftKey(), base.isAltKey(), base.isMetaKey());
+                    fillMouse(wheel, pointer, loc, null, 0, 0);
                     wheel.setDeltas(horizontal ? amount : 0, horizontal ? 0 : amount, 0, WheelEvent.DOM_DELTA_LINE);
                     boolean notCancelled = fire(snapshot, target, wheel);
                     // 프레임 위에서 스크립트가 휠을 취소하면 프레임도 바깥 스크롤 창도 스크롤하지 않는다. 프레임 밖에서는 전과 같이 취소할 수 없다.
@@ -1602,6 +1598,18 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         if (box != null) {
             offsetX = px - (box.getX() + box.getBorderLeft());
             offsetY = py - (box.getY() + box.getBorderTop());
+            if (loc.doc != null && loc.bar == FrameContext.BAR_NONE && loc.hit.getElement() != null
+                    && "canvas".equals(loc.hit.getElement().getLocalName()) && box.getContentWidth() > 0 && box.getContentHeight() > 0) {
+                // 콘텐츠 상자에 그려진 좌표에서 CSS 변환과 고정 위치를 먼저 되돌린다.
+                PageScripts scripts = loc.doc.scripts();
+                double[] point = scripts == null ? null : ImageMaps.localPoint(box, px, py, scroll.x, scroll.y);
+                if (point != null) {
+                    Element canvas = loc.hit.getElement();
+                    String id = scripts.canvasHitRegion(canvas, (point[0] - box.getContentX()) / box.getContentWidth(),
+                            (point[1] - box.getContentY()) / box.getContentHeight());
+                    e.setPointingRegion(canvas, id);
+                }
+            }
         }
         e.setCoordinates(p.screenX, p.screenY, px - scroll.x, py - scroll.y, px, py, offsetX, offsetY);
         if ("mousemove".equals(e.getType()) || "pointermove".equals(e.getType())) {
@@ -1642,6 +1650,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      */
     static boolean fire(PageSnapshot snapshot, Element target, UiEvent event, boolean pasteAction) {
         PageDocument document = snapshot.getDocument();
+        if (event instanceof org.duckdns.hjow.swingwebpanel.dom.MouseEvent) {
+            // 캡처나 경계 이동으로 다른 요소에 전달하는 이벤트에서는 캔버스 영역 ID를 비운다.
+            ((org.duckdns.hjow.swingwebpanel.dom.MouseEvent) event).resolvePointingRegion(target);
+        }
         if (document instanceof HtmlPageDocument) {
             // 대상 요소가 프레임의 문서에 있으면 그 문서의 스크립트 호스트로 보낸다.
             return ((HtmlPageDocument) document).ownerOf(target).dispatchInput(target, event, pasteAction);

@@ -127,12 +127,11 @@ public class CanvasExtrasTest {
     /**
      * The members about a lost context: this software canvas never loses its context, so <code>isContextLost()</code> is false, the settings
      * are those of the specification, and the handler attributes <code>oncontextlost</code> and <code>oncontextrestored</code> exist on the
-     * element (an event listener can be added, it just never fires). <code>scrollPathIntoView()</code> and the hit region methods were removed
-     * from the specification and are not defined.
+     * element (an event listener can be added, it just never fires). The retired <code>scrollPathIntoView()</code> member is absent.
      * <p>
      * 잃어버린 컨텍스트에 관한 멤버: 이 소프트웨어 캔버스는 컨텍스트를 잃지 않으므로 <code>isContextLost()</code> 는 false 이고, 설정은 규격의 것이며, 핸들러 속성
-     * <code>oncontextlost</code> 와 <code>oncontextrestored</code> 가 요소에 있다(이벤트 리스너를 달 수 있지만 발생하지 않는다). <code>scrollPathIntoView()</code> 와
-     * 히트 영역 메서드는 규격에서 삭제되었으므로 정의하지 않는다.
+     * <code>oncontextlost</code> 와 <code>oncontextrestored</code> 가 요소에 있다(이벤트 리스너를 달 수 있지만 발생하지 않는다). 삭제된
+     * <code>scrollPathIntoView()</code> 는 정의하지 않는다.
      */
     public void testContextLossAndRemovedMembers() {
         PageFixture f = CanvasBasicsTest.page("width=20 height=20");
@@ -142,7 +141,20 @@ public class CanvasExtrasTest {
         Check.equal("object,object", js(f, "[typeof cv.oncontextlost, typeof cv.oncontextrestored].join()"), "the handler attributes exist (null at first)");
         Check.equal("0", js(f, "var got = 0; cv.addEventListener('contextlost', function () { got++; }); cv.oncontextlost = function () { got++; }; ctx.fillRect(0, 0, 5, 5); cv.width = 30; String(got)"),
                 "nothing fires: the canvas never loses its context");
-        Check.equal("undefined,undefined,undefined,undefined", js(f, "[typeof ctx.scrollPathIntoView, typeof ctx.addHitRegion, typeof ctx.removeHitRegion, typeof ctx.clearHitRegions].join()"),
-                "members that were removed from the specification are not defined");
+        Check.equal("undefined", js(f, "typeof ctx.scrollPathIntoView"), "scrollPathIntoView is absent");
+    }
+
+    /** Checks legacy canvas region dictionaries and MouseEventInit. / 레거시 캔버스 영역 사전과 MouseEventInit을 확인한다. */
+    public void testHitRegionInterface() {
+        PageFixture f = CanvasBasicsTest.page("width=20 height=20");
+        Check.equal("outer,true,true,42", js(f, "[new MouseEvent('click',{region:'outer'}).region,"
+                + "new MouseEvent('click').region===null,new MouseEvent('click',{region:null}).region===null,"
+                + "new PointerEvent('pointerdown',{region:42}).region].join()"), "nullable region and DOMString conversion");
+        Check.equal("TypeError,NotSupportedError,NotSupportedError,TypeError,undefined", js(f,
+                "function n(fn){try{fn()}catch(e){return e.name};return 'ok'};"
+                + "var off=new OffscreenCanvas(5,5).getContext('2d');"
+                + "[n(()=>ctx.addHitRegion()),n(()=>ctx.addHitRegion({id:'empty'})),"
+                + "n(()=>{ctx.rect(0,0,6,6);ctx.addHitRegion({})}),n(()=>ctx.addHitRegion({control:{}})),"
+                + "typeof off.addHitRegion].join()"), "options, empty visible paths and OffscreenCanvas");
     }
 }

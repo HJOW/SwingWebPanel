@@ -1093,7 +1093,7 @@ public final class DomInterfaces {
         String[] modifiers = { "a:ctrlKey", "a:shiftKey", "a:altKey", "a:metaKey", "m:getModifierState(String)" };
         NativeFunction mouse = defineUiInterface(bridge, "MouseEvent", "UIEvent", ui, MouseEvent.class, join(modifiers, new String[] { "a:screenX",
             "a:screenY", "a:clientX", "a:clientY", "a:pageX", "a:pageY", "a:offsetX", "a:offsetY", "a:movementX", "a:movementY", "a:x@ClientX", "a:y@ClientY", "a:button",
-            "a:buttons", "a:relatedTarget" }), new UiMaker() {
+            "a:buttons", "a:relatedTarget", "a:region" }), new UiMaker() {
             /**
              * Creates a mouse event with the coordinates and buttons of the options.
              * <p>
@@ -1272,6 +1272,10 @@ public final class DomInterfaces {
         e.setMovement(number(o, "movementX"), number(o, "movementY"));
         e.setButtons((int) number(o, "button"), (int) number(o, "buttons"));
         e.setRelatedTarget(related(o));
+        JsValue region = o instanceof JsObject ? ((JsObject) o).get("region") : Js.UNDEFINED;
+        if (!region.isUndefined() && !region.isNull()) {
+            e.setRegion(Ops.toString(region));
+        }
     }
 
     /**

@@ -214,7 +214,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `svg.image` | No | 결함+data: 스킴 | data: 이미지 차단(사용자 명시). blob:으로는 불러오지만 img.width/height가 0(naturalWidth 42) | P63-03-a, P63-13-b |
 | `svg.foreignobject` | No | 미구현 | SVGForeignObjectElement 인터페이스 없음(일반 SVGElement) | P63-10 |
 | `svg.filters` | No | 미구현 | SVGFE* 필터 요소 인터페이스 없음 | P63-10 |
-| `canvas.hittest` | No | 규격 삭제(구현 대상) | addHitRegion 없음(EXC-08) | P63-13-h |
+| `canvas.hittest` | Yes | 구현 | 2015 Canvas 2D 히트 영역과 MouseEvent.region. JRE 6 Swing 클릭 검증 | P63-13-h |
 | `canvas.jpegxr` | No | 미구현 | toDataURL("image/vnd.ms-photo") 인코더 없음 | P63-05-c |
 | `canvas.webp` | No | 미구현 | toDataURL("image/webp")가 PNG로 대체 | P63-05-d |
 | `canvas.webpLoad` | No | data: 스킴 | blob:으로 같은 WebP 디코드 성공. 사이트가 data: URL로 감지 | P63-13-b |
