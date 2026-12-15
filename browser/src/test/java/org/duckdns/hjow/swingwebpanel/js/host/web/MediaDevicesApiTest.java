@@ -280,6 +280,41 @@ public final class MediaDevicesApiTest {
         }
     }
 
+    /** Checks MediaStream membership and media track changes on a real page. / 실제 페이지에서 스트림 구성원과 미디어 트랙 변경을 확인한다.
+     * @throws Exception when the local fixture fails / 로컬 시험이 실패할 때 */
+    public void testCaptureMediaElementTrackLists() throws Exception {
+        TestHttpServer site = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        try {
+            site.routeFixed("/tracks", TestHttpServer.Response.html("<video id=v></video><script>"
+                    + "const v=document.getElementById('v'),al=v.audioTracks,vl=v.videoTracks,events=[];"
+                    + "for(const list of [al,vl]){list.onaddtrack=e=>events.push(e.isTrusted&&e instanceof TrackEvent?'add':'invalid');"
+                    + "list.onchange=()=>events.push('change');list.onremovetrack=()=>events.push('remove');}"
+                    + "navigator.mediaDevices.getUserMedia({video:true,audio:true}).then(s=>{"
+                    + "const a=s.getAudioTracks()[0],c=s.getVideoTracks()[0],copy=c.clone();s.addTrack(copy);v.srcObject=s;"
+                    + "const tryTracks=()=>{if(al.length!==1||vl.length!==2){setTimeout(tryTracks,10);return;}"
+                    + "const first=vl[0],second=vl.getTrackById(copy.id),audio=al.getTrackById(a.id);"
+                    + "const initial=[first.id===c.id,audio instanceof AudioTrack,second instanceof VideoTrack,vl.selectedIndex,audio.enabled,"
+                    + "new TrackEvent('x',{track:audio}).track===audio,audio.label===a.label].join(',');"
+                    + "audio.enabled=false;second.selected=true;"
+                    + "const selected=[audio.enabled,first.selected,second.selected,vl.selectedIndex,a.enabled,c.enabled].join(',');"
+                    + "s.removeTrack(c);setTimeout(()=>{const removed=[vl.length,vl.selectedIndex,events.join('|')].join(',');"
+                    + "v.srcObject=null;setTimeout(()=>{first.selected=true;"
+                    + "sessionStorage.setItem('tracks',[initial,selected,removed,al===v.audioTracks,vl===v.videoTracks,al.length,vl.length].join(';'));"
+                    + "a.stop();c.stop();copy.stop();},20);},20);};tryTracks();"
+                    + "}).catch(e=>sessionStorage.setItem('tracks',e.name));</script>"));
+            site.start();
+            panel.setMediaCaptureProvider(new FixtureProvider(new SyntheticMicrophone(), new SyntheticCamera()));
+            panel.setMediaCapturePermission(site.url("/tracks"), true, true);
+            panel.setPage(site.url("/tracks"));
+            FrameTestSupport.awaitStored(panel, "tracks",
+                    "true,true,true,0,true,true,true;false,false,true,1,true,true;1,0,add|add|add|change|change|remove;true;true;0;0");
+        } finally {
+            panel.dispose();
+            site.stop();
+        }
+    }
+
     /** Checks that failure after partially opening the request closes the existing source. / 요청의 일부를 연 뒤 실패하면 기존 입력을 닫는지 확인한다.
      * @throws Exception if the local fixture fails / 로컬 시험이 실패하면 */
     public void testFailedCombinedRequestClosesOpenedInput() throws Exception {

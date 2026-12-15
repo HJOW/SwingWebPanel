@@ -4,7 +4,9 @@ import java.awt.image.BufferedImage;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -582,6 +584,15 @@ final class MediaElements implements MediaControlSource.VideoText {
         Stream stream;
         /** Live playback selected for the current load. / 현재 로드에서 선택한 실시간 재생. */
         LiveSource liveSource;
+
+        /** Resource-specific track lists reused for every load. / 각 로드에서 다시 사용하는 리소스별 트랙 목록. */
+        final PlaybackTracks playbackTracks = new PlaybackTracks(this);
+
+        /** Returns the owning media implementation. / 소유 미디어 구현을 반환한다.
+         * @return media implementation / 미디어 구현 */
+        MediaElements owner() {
+            return MediaElements.this;
+        }
 
         /**
          * The load generation; every media element load algorithm starts a new one.
@@ -1674,10 +1685,8 @@ final class MediaElements implements MediaControlSource.VideoText {
         private long lastTimeUpdate;
         /** Elapsed seconds from previous active portions. / 이전 활성 구간들에서 경과한 초. */
         private double elapsed;
-        /** Current remote audio source selected by the element. / 요소가 선택한 현재 원격 오디오 출처. */
-        private RtcLiveAudio audio;
-        /** Independently pausable audio output of the element. / 요소의 독립 일시정지 가능 오디오 출력. */
-        private RtcLiveAudio.Playback sound;
+        /** Outputs for the element's enabled audio sources. / 요소가 활성화한 오디오 출처의 출력. */
+        private final Map<RtcLiveAudio, RtcLiveAudio.Playback> sounds = new HashMap<RtcLiveAudio, RtcLiveAudio.Playback>();
 
         /** Observes the assigned live resource for the current load. / 현재 로드의 할당 실시간 리소스를 관찰한다.
          * @param owner media element implementation / 미디어 요소 구현
@@ -1713,7 +1722,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         private void pause() {
             elapsed = seconds();
             running = false;
-            if (sound != null) {
+            for (RtcLiveAudio.Playback sound : sounds.values()) { // 요소를 멈출 때 활성 출력도 일시정지한다.
                 sound.configure(false, 0);
             }
         }
@@ -1722,17 +1731,26 @@ final class MediaElements implements MediaControlSource.VideoText {
          * @param elements owning media implementation / 소유 미디어 구현
          * @param media live element state / 실시간 요소 상태 */
         private void selectAudio(MediaElements elements, Media media) {
-            RtcLiveAudio selected = stream.getRemoteAudio();
-            if (selected == audio) {
-                return;
+            Set<RtcLiveAudio> selected = new HashSet<RtcLiveAudio>();
+            for (PlaybackTracks.Item track : media.playbackTracks.audio.items) { // HTML 목록에서 활성화한 실시간 출처를 모은다.
+                RtcLiveAudio source = track.active ? track.live.remoteAudio() : null;
+                if (source != null) {
+                    selected.add(source);
+                }
             }
-            if (sound != null) {
-                sound.close();
-                sound = null;
+            Iterator<Map.Entry<RtcLiveAudio, RtcLiveAudio.Playback>> current = sounds.entrySet().iterator();
+            while (current.hasNext()) { // 숨기거나 종료한 트랙의 오디오 출력만 닫는다.
+                Map.Entry<RtcLiveAudio, RtcLiveAudio.Playback> entry = current.next();
+                if (!selected.contains(entry.getKey())) {
+                    entry.getValue().close();
+                    current.remove();
+                }
             }
-            audio = selected;
-            if (selected != null) {
-                sound = selected.listen(new ElementOutputs(media, elements.host().getAudioOutputFactory()), new Runnable() {
+            for (final RtcLiveAudio source : selected) { // 새로 활성화한 출처에 출력기를 연결한다.
+                if (sounds.containsKey(source)) {
+                    continue;
+                }
+                RtcLiveAudio.Playback sound = source.listen(new ElementOutputs(media, elements.host().getAudioOutputFactory()), new Runnable() {
                     /** Posts a device failure to the owning document. / 장치 오류를 소유 문서에 전달한다. */
                     public void run() {
                         final MediaElements observer = owner.get();
@@ -1741,7 +1759,7 @@ final class MediaElements implements MediaControlSource.VideoText {
                             observer.queueTask(current, new Runnable() {
                                 /** Reports a failure only while this stream is still selected. / 이 스트림을 여전히 선택한 상태에서만 오류를 보고한다. */
                                 public void run() {
-                                    if (current.liveSource == LiveSource.this && !current.paused && !current.muted) {
+                                    if (current.liveSource == LiveSource.this && sounds.containsKey(source) && !current.paused && !current.muted) {
                                         observer.pauseAlgorithm(current);
                                         observer.transferFailed(current, "Live audio output is unavailable.");
                                     }
@@ -1750,13 +1768,25 @@ final class MediaElements implements MediaControlSource.VideoText {
                         }
                     }
                 });
+                sounds.put(source, sound);
             }
+        }
+
+        /** Reports whether any enabled audio source has its format. / 활성 오디오 출처 중 형식이 알려진 것이 있는지 확인한다.
+         * @return true when an enabled source is ready / 준비된 활성 출처가 있으면 true */
+        private boolean audioReady() {
+            for (RtcLiveAudio source : sounds.keySet()) { // 준비된 활성 출처를 하나 찾는다.
+                if (source.isReady()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** Applies playback and volume controls to the selected output. / 재생·음량 제어를 선택한 출력에 적용한다.
          * @param media current element state / 현재 요소 상태 */
         private void configureAudio(Media media) {
-            if (sound != null) {
+            for (RtcLiveAudio.Playback sound : sounds.values()) { // 각 출력에 요소의 재생 및 볼륨 상태를 적용한다.
                 sound.configure(!media.paused && !ended, media.muted ? 0 : media.volume);
             }
         }
@@ -1772,10 +1802,10 @@ final class MediaElements implements MediaControlSource.VideoText {
             stream.removeObserver(this);
             pause();
             image = null;
-            if (sound != null) {
+            for (RtcLiveAudio.Playback sound : sounds.values()) { // 요소가 소유한 출력기를 모두 닫는다.
                 sound.close();
-                sound = null;
             }
+            sounds.clear();
         }
     }
 
@@ -1803,6 +1833,7 @@ final class MediaElements implements MediaControlSource.VideoText {
     private void liveChanged(Media m, LiveSource live) {
         Element element = m.element();
         boolean active = live.stream.isActive();
+        m.playbackTracks.updateStream(live.stream.trackSnapshot());
         live.selectAudio(this, m);
         if (!active) {
             if (live.wasActive && m.readyState >= HAVE_METADATA && !live.ended) {
@@ -1821,12 +1852,14 @@ final class MediaElements implements MediaControlSource.VideoText {
         }
         boolean first = m.readyState == HAVE_NOTHING;
         boolean waiting = m.readyState < HAVE_FUTURE_DATA;
-        RtcLiveVideo.Picture picture = m.video ? live.stream.getVideoPicture() : null;
+        PlaybackTracks.VideoList videos = m.playbackTracks.video;
+        PlaybackTracks.Item selected = m.video ? videos.item(videos.getSelectedIndex()) : null;
+        RtcLiveVideo.Picture picture = selected == null ? null : selected.live.videoPicture();
         if (picture == null && !m.paused && live.image != null) { // 오디오가 계속 재생돼도 끝난 영상 트랙의 화면을 지운다.
             live.image = null;
             host().mediaControlsChanged(element);
         }
-        if (picture == null && (live.audio == null || !live.audio.isReady())) {
+        if (picture == null && !live.audioReady()) {
             return;
         }
         if (first) {
@@ -1859,6 +1892,14 @@ final class MediaElements implements MediaControlSource.VideoText {
         if (picture != null && (first || !m.paused) && picture.getImage() != live.image) {
             live.image = picture.getImage();
             host().mediaControlsChanged(element);
+        }
+    }
+
+    /** Applies a track-list selection to the current presentation. / 트랙 목록의 선택을 현재 표시에 적용한다.
+     * @param m element state / 요소 상태 */
+    void playbackTracksChanged(Media m) {
+        if (m.liveSource != null) {
+            liveChanged(m, m.liveSource);
         }
     }
 
@@ -1912,6 +1953,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         // 이전 로드의 작업을 없애려고 세대를 올린다. 이후에 올리는 이벤트가 새 세대의 것이다.
         m.epoch++;
         textTracks.mediaReset(m);
+        m.playbackTracks.reset();
         m.everLoaded = true;
         m.metadataOnly = false;
         m.buffering = false;

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-a1 미디어 요소의 오디오·비디오 트랙 목록 (2026-12-15) ===
+현재 작업 번호: P63-08-a1 완료.
+완료한 내용: HTMLMediaElement에 정체성을 유지하는 AudioTrackList·VideoTrackList와 변경 이벤트를 추가했다. MediaStream의 구성원, 오디오별 enabled와 단일 영상 selected를 실제 재생에 적용한다. 리소스 교체는 이벤트 없이 목록을 비우며 스트림 구성원 변경은 TrackEvent를 예약한다. 기준은 WHATWG HTML LS §4.8.11.10·15(2026-12-14 판본, 2026-12-15 tools/webfetch 조회)다.
+변경 파일: PlaybackTracks, MediaElements, TextTrackBindings, MediaStreamApi, MediaElementsTest, MediaDevicesApiTest, 계획·진행·계약 문서.
+검증 결과: JDK/JRE 6u45에서 브라우저·선택 TLS 및 비디오 JAR에 변경분을 연결해 미디어 요소, 실제 로컬 캡처, 텍스트 트랙 및 WebRTC 회귀 59건 통과(build/p63-08-a1-focus.log). sourcecheck 위반 0건.
+미해결 사항: 인코딩된 파일의 트랙 열거와 재생 선택, 실제 HTML5test 검증은 P63-08-a2에서 진행한다.
+다음 작업 번호: P63-08-a2.
+
 === P63-07-l2 호스트 자격 증명 저장소와 사용자 동의 (2026-12-15) ===
 현재 작업 번호: P63-07-l2 및 P63-07-l 완료.
 완료한 내용: 보안 문서의 navigator.credentials.get·store·preventSilentAccess에 선택형 오리진별 CredentialStore와 Swing 저장·선택 동의를 연결했다. 활성 문서와 프레임의 오리진, 사용자 거절, AbortSignal, 문서 이동 및 늦은 동의 콜백을 처리한다. 저장소는 기본으로 등록하지 않으며 무인 조회는 호스트의 명시적 허용을 요구한다.

@@ -209,15 +209,92 @@ final class TextTrackBindings {
                     return "VTTCue";
                 } else if (target instanceof TextTrackCueListValue) {
                     return "TextTrackCueList";
+                } else if (target instanceof PlaybackTracks.Audio) {
+                    return "AudioTrack";
+                } else if (target instanceof PlaybackTracks.Video) {
+                    return "VideoTrack";
+                } else if (target instanceof PlaybackTracks.AudioList) {
+                    return "AudioTrackList";
+                } else if (target instanceof PlaybackTracks.VideoList) {
+                    return "VideoTrackList";
                 }
                 return target instanceof VttRegionValue ? "VTTRegion" : null;
             }
         });
         installLists(bridge);
+        installPlaybackTracks(bridge);
         installCues(bridge);
         installRegion(bridge);
         installTrackEvent(bridge);
         installElementMembers(bridge);
+    }
+
+    /** Installs the native audio and video tracks and their live lists. / 오디오·비디오 트랙과 살아 있는 목록을 설치한다.
+     * @param bridge DOM bridge / DOM 브리지 */
+    private void installPlaybackTracks(final DomBridge bridge) {
+        bridge.defineInterface("AudioTrack", null, PlaybackTracks.Audio.class,
+                new String[] { "a:id", "a:kind", "a:label", "a:language", "a:enabled=" });
+        bridge.defineInterface("VideoTrack", null, PlaybackTracks.Video.class,
+                new String[] { "a:id", "a:kind", "a:label", "a:language", "a:selected=" });
+        illegalConstructor(bridge, "AudioTrack", null);
+        illegalConstructor(bridge, "VideoTrack", null);
+        DomBridge.InterfaceInfo audio = bridge.defineInterface("AudioTrackList", "EventTarget", PlaybackTracks.AudioList.class,
+                new String[] { "a:length", "m:getTrackById(String)" });
+        DomBridge.InterfaceInfo video = bridge.defineInterface("VideoTrackList", "EventTarget", PlaybackTracks.VideoList.class,
+                new String[] { "a:length", "m:getTrackById(String)", "a:selectedIndex" });
+        String[] events = { "change", "addtrack", "removetrack" };
+        bridge.getEventHandlers().define(audio.getPrototype(), PlaybackTracks.AudioList.class, events);
+        bridge.getEventHandlers().define(video.getPrototype(), PlaybackTracks.VideoList.class, events);
+        IndexedObject.Source index = new IndexedObject.Source() {
+            /** Returns the current length. / 현재 길이를 반환한다.
+             * @param target track list / 트랙 목록
+             * @return number of tracks / 트랙 수 */
+            public int length(Object target) {
+                return ((PlaybackTracks.TrackList) target).getLength();
+            }
+
+            /** Returns the current track at an index. / 현재 인덱스에 해당하는 트랙을 반환한다.
+             * @param target track list / 트랙 목록
+             * @param index track index / 트랙 인덱스
+             * @return track or null / 트랙 또는 null */
+            public Object item(Object target, int index) {
+                return ((PlaybackTracks.TrackList) target).item(index);
+            }
+
+            /** Indicates that the list has no named access. / 목록에 이름으로 접근할 수 없음을 나타낸다.
+             * @param target track list / 트랙 목록
+             * @param name proposed name / 요청한 이름
+             * @return null / null */
+            public Object named(Object target, String name) {
+                return null;
+            }
+        };
+        bridge.setIndexed("AudioTrackList", index);
+        bridge.setIndexed("VideoTrackList", index);
+        illegalConstructor(bridge, "AudioTrackList", bridge.getInterface("EventTarget").getConstructor());
+        illegalConstructor(bridge, "VideoTrackList", bridge.getInterface("EventTarget").getConstructor());
+
+        JsObject mediaProto = bridge.getInterface("HTMLMediaElement").getPrototype();
+        accessor(mediaProto, "audioTracks", new NativeFunction.Call() {
+            /** Returns the element's live audio list. / 요소의 살아 있는 오디오 목록을 반환한다.
+             * @param r realm / 렐름
+             * @param self media element / 미디어 요소
+             * @param args unused arguments / 사용하지 않는 인수
+             * @return persistent list / 동일한 목록 객체 */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                return bridge.toJs(mediaOf(self).playbackTracks.audio);
+            }
+        }, null);
+        accessor(mediaProto, "videoTracks", new NativeFunction.Call() {
+            /** Returns the element's live video list. / 요소의 살아 있는 비디오 목록을 반환한다.
+             * @param r realm / 렐름
+             * @param self media element / 미디어 요소
+             * @param args unused arguments / 사용하지 않는 인수
+             * @return persistent list / 동일한 목록 객체 */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                return bridge.toJs(mediaOf(self).playbackTracks.video);
+            }
+        }, null);
     }
 
     /**
@@ -602,14 +679,17 @@ final class TextTrackBindings {
                             bubbles = Ops.toBoolean(((JsObject) opts).get("bubbles"));
                             cancelable = Ops.toBoolean(((JsObject) opts).get("cancelable"));
                             JsValue t = ((JsObject) opts).get("track");
-                            // track 은 텍스트 트랙이거나 null 이어야 한다.
+                            // 초기화 사전은 네이티브 오디오·비디오·텍스트 트랙이나 null을 받는다.
                             if (!t.isNullOrUndefined()) {
                                 track = DomBridge.targetOf(t, TextTrackValue.class);
                                 if (track == null) {
-                                    throw JsException.typeError("Failed to construct 'TrackEvent': The provided value is not of type 'TextTrack'.");
+                                    track = DomBridge.targetOf(t, PlaybackTracks.Item.class);
+                                }
+                                if (track == null) {
+                                    throw JsException.typeError("Failed to construct 'TrackEvent': The provided value is not a media track.");
                                 }
                             }
-                        } else if (!opts.isUndefined()) {
+                        } else if (!opts.isNullOrUndefined()) {
                             throw JsException.typeError("Failed to construct 'TrackEvent': The provided value is not of type 'TrackEventInit'.");
                         }
                         HostObject w = bridge.wrap(new TrackEvent(Ops.toString(args[0]), bubbles, cancelable, track));

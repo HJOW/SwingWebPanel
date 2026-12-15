@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -415,6 +416,18 @@ public final class MediaStreamApi {
             return ended ? "ended" : "live";
         }
 
+        /** Gets the picture of this particular live and enabled track. / 살아 있고 활성화된 이 트랙의 화면을 반환한다.
+         * @return picture or null / 화면 또는 null */
+        public RtcLiveVideo.Picture videoPicture() {
+            return enabled && !ended && "video".equals(getKind()) ? source.picture() : null;
+        }
+
+        /** Gets the available audio input of this track. / 이 트랙에서 사용할 수 있는 오디오 출처를 반환한다.
+         * @return audio input or null / 오디오 출처 또는 null */
+        public RtcLiveAudio remoteAudio() {
+            return enabled && !ended ? source.audio : null;
+        }
+
         /** Looks up the capture input behind an active local track. / 활성 로컬 트랙의 캡처 입력을 찾는다.
          * @return live capture or null / 실시간 캡처 또는 null */
         CaptureFeed localCapture() {
@@ -495,6 +508,8 @@ public final class MediaStreamApi {
         private final String id;
         /** Ordered unique track objects. / 순서가 있는 고유 트랙 객체 집합. */
         private final Set<Track> tracks = new LinkedHashSet<Track>();
+        /** Immutable ordered membership reused between additions and removals. / 추가나 제거 사이에 재사용하는 순서 있는 불변 목록. */
+        private List<Track> snapshot = Collections.emptyList();
         /** Display observers registered on the owning document thread. / 소유 문서 스레드에서 등록한 표시 관찰자. */
         private final Set<Runnable> observers = new LinkedHashSet<Runnable>();
         /** Bridge for returning the independent JavaScript track arrays. / 독립 JavaScript 트랙 배열을 반환할 연결. */
@@ -558,6 +573,12 @@ public final class MediaStreamApi {
             return realm.newArray(result);
         }
 
+        /** Returns the immutable native membership for media element playback. / 미디어 요소 재생용으로 원본 구성원의 불변 목록을 반환한다.
+         * @return ordered snapshot / 순서 있는 스냅샷 */
+        public List<Track> trackSnapshot() {
+            return snapshot;
+        }
+
         /** Returns this stream's video tracks. / 이 스트림의 영상 트랙을 반환한다.
          * @return independent video track array / 독립 영상 트랙 배열 */
         public JsObject getVideoTracks() {
@@ -614,8 +635,9 @@ public final class MediaStreamApi {
          * @return audio source or null / 오디오 출처 또는 null */
         public RtcLiveAudio getRemoteAudio() {
             for (Track track : tracks) { // 표시할 수 있는 첫 원격 음성 트랙을 사용한다.
-                if (track.enabled && !track.ended && track.source.audio != null) {
-                    return track.source.audio;
+                RtcLiveAudio audio = track.remoteAudio();
+                if (audio != null) {
+                    return audio;
                 }
             }
             return null;
@@ -638,6 +660,7 @@ public final class MediaStreamApi {
         void add(Track track) {
             if (tracks.add(track)) {
                 track.streams.put(this, Boolean.TRUE);
+                snapshot = Collections.unmodifiableList(new ArrayList<Track>(tracks));
                 changed();
             }
         }
@@ -647,6 +670,7 @@ public final class MediaStreamApi {
         void remove(Track track) {
             if (tracks.remove(track)) {
                 track.streams.remove(this);
+                snapshot = Collections.unmodifiableList(new ArrayList<Track>(tracks));
                 changed();
             }
         }

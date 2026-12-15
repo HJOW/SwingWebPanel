@@ -262,6 +262,23 @@ public class MediaElementsTest {
         return f.scripts.evaluate(expr, "t");
     }
 
+    /** Checks list brands, persistent identity and empty values. / 목록 브랜드, 정체성 유지와 빈 값을 확인한다.
+     * @throws Exception if the fixture cannot load / 시험 문서를 로드할 수 없을 때 */
+    public void testAudioVideoTrackListInterfaces() throws Exception {
+        PageFixture f = fixture(new FakeMedia(), new FakeOutputs());
+        f.start("http://example.test/tracks", "<audio id=a></audio><video id=v></video>");
+        Check.equal("true,true,true,true,true,0,0,-1,true,true,true", js(f,
+                "var a=document.getElementById('a'),v=document.getElementById('v'),al=a.audioTracks,vl=v.videoTracks;"
+                + "[al instanceof AudioTrackList,vl instanceof VideoTrackList,al instanceof EventTarget,al===a.audioTracks,al!==v.audioTracks,"
+                + "al.length,vl.length,vl.selectedIndex,al[0]===undefined,al.getTrackById('x')===null,vl.onchange===null].join(',')"),
+                "empty track lists have the Web IDL interfaces");
+        Check.equal("TypeError,TypeError,true", js(f,
+                "var errors=[];try{new AudioTrack()}catch(e){errors.push(e.name)}"
+                + "try{AudioTrackList.prototype.getTrackById.call(vl,'x')}catch(e){errors.push(e.name)}"
+                + "errors.push(new TrackEvent('x',null).track===null);errors.join(',')"),
+                "track brands validate constructor and receiver");
+    }
+
     /**
      * The load of a resource in the order of the Recommendation: <code>loadstart</code> when the selection runs, then the metadata events and
      * the ready states, and the window <code>load</code> event waits until the first data is ready. The state that the script reads: network

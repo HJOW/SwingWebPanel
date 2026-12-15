@@ -2891,7 +2891,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-07-l2. 호스트 저장소와 저장·선택 동의, `get`·`store`·`preventSilentAccess` 및 문서 수명을 연결했다. 교차 오리진 프레임과 사용자 거절·중단을 포함해 JRE 6u45 Maven 집중 시험 18건을 통과했다(2026-12-15).
 - [ ] P63-08. 미디어 요소와 스트리밍.
   - [ ] P63-08-a. `AudioTrackList`·`VideoTrackList`(`audioTracks`, `videoTracks`, 선택·활성 변경과 이벤트), 컨테이너 트랙 열거.
-    - [ ] P63-08-a1. `HTMLMediaElement`에서 정체성을 유지하는 목록과 읽기 전용 트랙 메타데이터를 제공한다. 비어 있는 요소, 인덱스·ID 조회, `TrackEvent`, 활성화 변경, 소스 교체 때 목록과 이벤트를 검증한다.
+    - [x] P63-08-a1. `HTMLMediaElement`의 살아 있는 목록과 트랙 메타데이터, 인덱스·ID 조회, `TrackEvent`를 구현했다. 실시간 스트림의 구성원 및 선택·활성 상태를 재생에 연결하고 소스 교체, 기존 자막·WebRTC를 포함한 JRE 6u45 집중 검사 59건을 통과했다(2026-12-15).
     - [ ] P63-08-a2. 기본 오디오 컨테이너와 선택 비디오의 재생 가능한 트랙을 열거하고 기존 재생 경로에 ID로 연결한다. 여러 트랙의 다른 PCM·영상, 토글과 선택 시 재생 위치, 실패 소스와 실제 두 HTML5test 행을 검증한다.
   - [ ] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`). WebM과 조각화 ISO BMFF의 지원 오디오 코덱, 모듈 활성 시 WebM VP8·VP9·AV1을 지원한다. MPEG-2 TS에는 지원 코덱 범위를 적용하며 AAC 바이트 스트림은 P63-09-a의 사용자 정책대로 거부한다.
   - [ ] P63-08-c. Encrypted Media Extensions와 Clear Key(`org.w3.clearkey`, CENC `cenc`·`cbcs` 복호). 다른 키 시스템은 지원하지 않는다고 응답한다. EXC-07의 EME 부분을 정정한다.

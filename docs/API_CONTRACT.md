@@ -919,6 +919,12 @@ Permissions-Policy에서 금지한 종류는 제외한다. 문서의 첫 카메�
 
 저장·조회는 활성 상태이면서 조상 프레임과 같은 오리진인 문서에서 허용한다. 문서 이동과 `get()`의 중단 신호는 대기 중인 동의를 취소한다. 조건부 UI와 외부 연합 로그인 프로토콜은 구현 범위에서 제외하며 WebAuthn 인증 장치는 기능 표 EXC-17을 따른다. [W3C Credential Management WD 2026-11-22](https://www.w3.org/TR/2026/WD-credential-management-1-20261122/)
 
+### 5.61 미디어 트랙 (P63-08-a)
+
+`HTMLMediaElement.audioTracks`와 `videoTracks`는 요소마다 고정된 살아 있는 목록이다. 인덱스와 `getTrackById()`로 트랙을 조회하며 영상 목록의 `selectedIndex`는 선택이 없으면 −1이다. 트랙에 따라 `enabled` 또는 `selected`를 바꿀 수 있고 영상 선택은 배타적이다. 목록의 `addtrack`·`removetrack`은 `TrackEvent.track`으로 해당 객체를 제공한다. 변경은 미디어 요소 작업으로 전달한다. 새 리소스를 선택할 때는 기존 트랙을 목록에서 조용히 지운다.
+
+할당한 `MediaStream`은 각 구성원 트랙의 ID와 레이블을 제공한다. HTML 트랙의 선택·활성 설정은 해당 요소의 재생에 적용된다. 목록은 스트림에서 추가·제거된 구성원을 반영한다. 파일 컨테이너의 열거·선택은 P63-08-a2에서 추적한다. [WHATWG HTML §4.8.11.10](https://html.spec.whatwg.org/multipage/media.html#media-resources-with-multiple-media-tracks)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.
