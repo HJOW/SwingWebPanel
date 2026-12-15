@@ -214,3 +214,13 @@ tools/html5test/run.sh --mode desktop --home build/html5test/home --out build/ht
 JRE 6u45의 새 데스크톱 설정에서 415/588점을 얻었다. `svg.image`, `canvas.webpLoad`, `canvas.avif`가 모두 Yes였다. 같은 실행의 `canvas.jxl`과 `canvas.heic`는 개별 디코더 작업에서 추적한다. 보고서는 `build/p63-13-b-html5test/report.tsv`에 있다.
 
 Maven의 `-Dtest.filter=DataUrl` 전용 시험 7건에서 하위 리소스, 가져오기, 불투명 프레임·워커, 다운로드, CSP와 문자 해석을 검증했다. 근거 자료는 RFC 2397(1998-08), WHATWG Fetch의 data URL 처리기(서버 수정일 2026-12-08), MDN의 페이지 시작 최상위 이동 설명이다. 저장소의 `tools/webfetch`를 JRE 25로 실행해 2026-12-15에 열었다. [RFC 2397](https://www.rfc-editor.org/rfc/rfc2397), [Fetch의 data URL 처리기](https://fetch.spec.whatwg.org/#data-url-processor), [MDN의 data URL 정책](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Schemes/data#security_issues)
+
+## 9. HEVC 배포 권리 확인(2026-12-15)
+
+P63-05-b가 제안한 HEIC 지원에는 HEVC Main·Main Still Picture 복호기가 필요하다. H.265 (01/2026) 규격 PDF는 공개 열람할 수 있다. ITU·ISO·IEC 공동 특허 정책에 따르면 실시 라이선스와 사용료의 조건은 당사자가 정한다. ITU의 H.265 특허 선언 목록은 신고 자료이며 특허 범위나 목록의 완전성을 보증하지 않는다. [ITU H.265 (01/2026)](https://www.itu.int/rec/T-REC-H.265-202601-I/en) [ITU·ISO·IEC 공동 특허 정책](https://www.itu.int/ITU-T/dbase/patent/patent-policy.html) [H.265 특허 선언](https://www.itu.int/ITU-T/recommendations/related_ps.aspx?id_prod=11885)
+
+HEVC Advance는 소프트웨어에 들어 있는 HEVC 디코더도 라이선스 대상으로 설명한다. FAQ에 따르면 무료 다운로드 HEVC 소프트웨어에도 일반적으로 라이선스가 필요하고 예외는 제품별로 문의하도록 안내한다. 종전 Via LA의 HEVC/VVC 프로그램은 Access Advance의 VCL Advance로 이전했다. 공개 설명에서 순수 Java로 독립 작성한 정지영상 전용 디코더를 무료 JAR과 데스크톱 앱으로 배포하는 방식에 적용되는 면제를 확인하지 못했다. 검토 기준은 2026-12-15의 프로그램 설명과 FAQ이다. [HEVC Advance 적용 범위](https://accessadvance.com/topic-what-do-we-license/) [무료 소프트웨어 FAQ](https://accessadvance.com/faq/) [VCL Advance](https://accessadvance.com/licensing-programs/vcl-advance/)
+
+일단 P63-05-b는 보류한다. 재개 판단에는 정지영상 전용 복호와 무료 바이너리 배포, 배포 지역, 제3자의 재배포 범위에 맞는 라이선스 확인이 필요하다. HEIF는 컨테이너이며 프로젝트에서 검증한 AVIF는 그 안에 AV1 이미지를 담는다. 이번 보류는 HEVC로 부호화한 이미지 대상이다. `canvas.heic`는 No로 추적한다. [AOM AVIF v1.2.0](https://aomediacodec.github.io/av1-avif/v1.2.0.html)
+
+위의 ITU와 Access Advance 공개 페이지는 `tools/webfetch`를 JRE 25로 실행해 2026-12-15에 확인했다.

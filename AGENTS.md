@@ -2750,6 +2750,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [ ] P63-05-a2. 규범 본문·적합성 자료를 확보하고 ISO BMFF의 jxlc·jxlp 및 독립 코어 스트림을 해석한다. 섹션 순서·길이·손상 및 분할 스트림 재조립을 독립 자료로 검증한다.
     - [ ] P63-05-a3. 색·알파·16비트 메타데이터, 엔트로피와 모듈러·VarDCT·프레임 합성을 순수 Java로 연결한다. 독립 참조와 픽셀을 비교하고 HTML 이미지와 캔버스의 네 경로를 검증한다.
   - [ ] P63-05-b. HEIC·HEIF 디코더(`image/heic`, `image/heif`). AVIF의 HEIF 컨테이너 해석을 재사용하고 HEVC(ITU-T H.265) Main·Main Still Picture 인트라 복호를 이미지 모듈에 구현한다(선택 비디오 모듈과 별개). 입력: 그리드, 알파 보조 이미지, 방향·색 정보, 손상 입력. 기대: 독립 디코더 출력과 화소 일치.
+    - 2026-12-15 사용자 요청으로 H.265 특허 조건을 조사했다. 무료 다운로드 소프트웨어에 일반적으로 라이선스가 필요하다는 특허 풀 설명이 있으며, 배포용 JAR·데스크톱 앱에 포함하는 HEIC 정지영상 전용 디코더에 적용되는 예외는 공개 자료에서 확인하지 못했다. 이 배포 방식의 권리 범위 확인 또는 지원 대상 제외 결정까지 보류한다. [조사 기록](docs/progress/html5test.md#9-hevc-배포-권리-확인2026-12-15)
   - [ ] P63-05-c. JPEG XR(ITU-T T.832, `image/vnd.ms-photo`, `image/jxr`) 디코더와 캔버스 `toDataURL`·`toBlob` 인코더. 기대: 독립 구현과 왕복·화소 비교, html5test `canvas.jpegxr` 통과.
   - [x] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
   - [x] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.
