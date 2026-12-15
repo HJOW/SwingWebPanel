@@ -298,6 +298,41 @@ public final class JpegXrDecoderTest {
         compareInterleaved("wic-inline-pbgra-spatial.wdp", 1832, "wic-inline-pbgra.raw", false, true);
     }
 
+    /** Checks monochrome and unsigned sixteen-bit grayscale, color and alpha samples.
+     * 1비트 흑백과 부호 없는 16비트 회색·색·알파 표본을 검증한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testMonochromeAndUnsignedSixteenBitFormats() throws Exception {
+        compareDepth("blackwhite", 308, 0);
+        compareDepth("gray16", 778, 2);
+        compareDepth("rgb48", 2283, 2);
+        compareDepth("rgba64", 2856, 2);
+        compareDepth("prgba64", 1607, 2);
+    }
+
+    /** Checks the display mapping of packed RGB555, RGB565 and RGB101010.
+     * 포장 RGB555·RGB565·RGB101010의 표시 변환을 검증한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testPackedUnsignedColorFormats() throws Exception {
+        compareDepth("bgr555", 1397, 8);
+        compareDepth("bgr565", 1580, 10);
+        compareDepth("bgr101010", 2222, 9);
+    }
+
+    /** Checks a fixture's depth and compares the display pixels derived from native WIC samples.
+     * 시험 자료의 깊이를 확인하고 WIC의 원래 깊이 표본에서 변환한 표시 화소와 비교한다.
+     * @param name fixture format name / 시험 자료 형식 이름
+     * @param length encoded file size / 부호화 파일 크기
+     * @param depth output depth identifier / 출력 비트 깊이 번호
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareDepth(String name, int length, int depth) throws Exception {
+        String fixture = "wic-depth-" + name;
+        byte[] contents = JpegXrContainerTest.fixture(fixture + ".wdp", length);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(depth, stream.image.outputDepth, "expected sample depth for " + name);
+        compareColorPixels(contents, fixture + ".raw", 19, 17);
+    }
+
     /** Verifies the coded alpha mode and compares both color and alpha with WIC. / 부호화 알파 모드를 검증하고 색과 알파를 WIC와 비교한다.
      * @param name fixture file name / 시험 자료 파일 이름
      * @param length encoded file length / 부호화 파일 길이
