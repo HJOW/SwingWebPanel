@@ -44,7 +44,8 @@ final class NavigationPolicy {
         if ("blob".equals(source)) {
             source = Origin.of(sourceUrl).getScheme();
         }
-        return !"classpath".equals(UrlUtil.getScheme(target)) || !("http".equals(source) || "https".equals(source) || "ftp".equals(source));
+        return !"classpath".equals(UrlUtil.getScheme(target))
+                || !("http".equals(source) || "https".equals(source) || "ftp".equals(source) || "data".equals(source));
     }
 
     /**

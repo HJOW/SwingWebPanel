@@ -74,11 +74,10 @@ public class WorkerRequestTest {
     /**
      * The cross-origin rules apply inside a worker: a response without <code>Access-Control-Allow-Origin</code> rejects the promise, a
      * response that allows the origin resolves it, the <code>Origin</code> header of the request is the origin of the page, and a request
-     * with a header that needs a preflight request is preflighted. A <code>data:</code> URL is refused by the scheme limits.
+     * with a header that needs a preflight request is preflighted. A <code>data:</code> URL is read locally.
      * <p>
      * 교차 오리진 규칙은 worker 안에서도 적용된다: <code>Access-Control-Allow-Origin</code> 이 없는 응답은 약속을 거부하고, 오리진을 허용하는 응답은 이행하며,
-     * 요청의 <code>Origin</code> 헤더는 페이지의 오리진이고, 사전 요청이 필요한 헤더가 있는 요청은 사전 요청을 거친다. <code>data:</code> URL은 스킴
-     * 제한으로 거부된다.
+     * 요청의 <code>Origin</code> 헤더는 페이지의 오리진이고, 사전 요청이 필요한 헤더가 있는 요청은 사전 요청을 거친다. <code>data:</code> URL은 로컬에서 읽는다.
      *
      * @throws Exception on failure / 실패 시
      */
@@ -110,8 +109,8 @@ public class WorkerRequestTest {
                     "var w = new Worker('/w.js'); w.onmessage = function (e) { put('cors', e.data); };")));
             server.start();
             panel.setPage(server.url("/page"));
-            Check.equal("closed=TypeError|open=open|pre=pre|data=TypeError", WorkerTestSupport.await(panel, "cors"),
-                    "a cross-origin response without permission is refused, with permission it is read, and data: is blocked");
+            Check.equal("closed=TypeError|open=open|pre=pre|data=hi", WorkerTestSupport.await(panel, "cors"),
+                    "CORS applies to remote responses; data is read locally");
             Check.equal(WorkerTestSupport.origin(server), other.last("/open").header("Origin"), "the Origin of a request of a worker is the origin of its page");
             Check.equal(2, other.count("/pre"), "a custom header made a preflight request first");
         } finally {

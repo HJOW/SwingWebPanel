@@ -38,6 +38,9 @@ public final class Origin {
      */
     private final int port;
 
+    /** Whether the opaque origin was created by a data document. / data 문서로 만들어진 불투명 오리진인지 여부. */
+    private final boolean dataDocument;
+
     /**
      * Creates an origin.
      * <p>
@@ -48,9 +51,19 @@ public final class Origin {
      * @param port   effective port or -1 / 실효 포트 또는 -1
      */
     private Origin(String scheme, String host, int port) {
+        this(scheme, host, port, false);
+    }
+
+    /** Creates a tuple or opaque origin with its local-resource trust classification. / 로컬 리소스 신뢰 분류를 가진 튜플 또는 불투명 오리진을 만든다.
+     * @param scheme scheme or null / 스킴 또는 null
+     * @param host host or null / 호스트 또는 null
+     * @param port effective port / 실효 포트
+     * @param dataDocument whether the opaque origin came from a data document / data 문서에서 생긴 불투명 오리진인지 여부 */
+    private Origin(String scheme, String host, int port, boolean dataDocument) {
         this.scheme = scheme;
         this.host = host;
         this.port = port;
+        this.dataDocument = dataDocument;
     }
 
     /**
@@ -74,6 +87,9 @@ public final class Origin {
      */
     public static Origin of(String url) {
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
+        if (kind == SchemePolicy.Kind.DATA) {
+            return new Origin(null, null, -1, true);
+        }
         if (kind == SchemePolicy.Kind.BLOB) {
             // blob 경로에 직렬화된 튜플만 해석한다. null과 임의의 중첩 스킴은 불투명하다.
             String inner = UrlUtil.parse(url).path;
@@ -125,6 +141,13 @@ public final class Origin {
      */
     public boolean isOpaque() {
         return scheme == null;
+    }
+
+    /** Tells whether this opaque origin must be denied classpath privileges inherited by host-created pages.
+     * 호스트가 만든 페이지에 주는 클래스패스 권한을 이 불투명 오리진에서 차단할지 알려 준다.
+     * @return true for a data document origin / data 문서의 오리진이면 true */
+    public boolean isDataDocument() {
+        return dataDocument;
     }
 
     /**

@@ -260,6 +260,10 @@ final class FrameNavigator {
         // 대상이 새 창을 필요로 하면 먼저 같은 그룹의 이름 있는 창을 찾고, 없으면 호스트에 새 창을 제안한다(계획 P31-08).
         Choice strict = choose(top == null ? null : top.frames(), source, name, false);
         if (strict.blocked == null && strict.newContext) {
+            // 새 최상위 문맥에는 페이지가 제공한 data 문서를 열지 않는다.
+            if ("data".equals(UrlUtil.getScheme(href))) {
+                return;
+            }
             BrowsingContext named = FrameTargets.classify(name) == FrameTargets.NAMED ? session.findWindow(name) : null;
             if (named != null) {
                 named.navigate(href, false);
@@ -373,6 +377,10 @@ final class FrameNavigator {
             session.setStatusMessage("Window blocked: " + choice.blocked);
             return null;
         }
+        // 페이지가 고른 data URL은 프레임 대상으로만 열 수 있다.
+        if ("data".equals(UrlUtil.getScheme(href)) && (choice.newContext || choice.top)) {
+            return null;
+        }
         if (choice.newContext) {
             String from = sourceUrl(session, source, href);
             // 정책이 막은 주소로는 창을 열지 않는다.
@@ -414,7 +422,8 @@ final class FrameNavigator {
      * @return the source used by the navigation policy / 이동 정책의 출처
      */
     private static String sourceUrl(BrowserSession session, FrameContext source, String target) {
-        if (UrlUtil.SCHEME_FILE.equals(UrlUtil.getScheme(target))) {
+        String targetScheme = UrlUtil.getScheme(target);
+        if (UrlUtil.SCHEME_FILE.equals(targetScheme) || UrlUtil.SCHEME_CLASSPATH.equals(targetScheme)) {
             return source == null ? session.topContext().getOriginUrl() : source.getOriginUrl();
         }
         return source == null ? session.getPage() : source.sourceUrl();

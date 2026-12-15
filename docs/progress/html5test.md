@@ -208,3 +208,9 @@ tools/html5test/run.sh --mode desktop --home build/html5test/home --out build/ht
 6. **데스크톱 비디오**: 비디오 모듈을 사용할 수 있으면 비디오 재생 설정을 기본으로 켠다(P63-02).
 
 이 결정을 반영하면 HTML5test에서 No로 남을 행은 사용자 명시 미지원(3D 가속·WebGL·WebGPU·VR, AV1·VP9·VP8 외 비디오 코덱) 16행과 EXC-17의 장치·외부 서비스 API 행이다. `security.authentication`은 사이트가 `navigator.credentials`만 검사하므로 Credential Management를 구현하면 통과로 표시될 수 있다.
+
+## 8. 데이터 URL 구현 확인(2026-12-15)
+
+JRE 6u45의 새 데스크톱 설정에서 415/588점을 얻었다. `svg.image`, `canvas.webpLoad`, `canvas.avif`가 모두 Yes였다. 같은 실행의 `canvas.jxl`과 `canvas.heic`는 개별 디코더 작업에서 추적한다. 보고서는 `build/p63-13-b-html5test/report.tsv`에 있다.
+
+Maven의 `-Dtest.filter=DataUrl` 전용 시험 7건에서 하위 리소스, 가져오기, 불투명 프레임·워커, 다운로드, CSP와 문자 해석을 검증했다. 근거 자료는 RFC 2397(1998-08), WHATWG Fetch의 data URL 처리기(서버 수정일 2026-12-08), MDN의 페이지 시작 최상위 이동 설명이다. 저장소의 `tools/webfetch`를 JRE 25로 실행해 2026-12-15에 열었다. [RFC 2397](https://www.rfc-editor.org/rfc/rfc2397), [Fetch의 data URL 처리기](https://fetch.spec.whatwg.org/#data-url-processor), [MDN의 data URL 정책](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Schemes/data#security_issues)

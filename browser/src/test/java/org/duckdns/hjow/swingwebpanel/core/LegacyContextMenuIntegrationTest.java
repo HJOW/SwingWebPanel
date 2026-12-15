@@ -463,7 +463,7 @@ public final class LegacyContextMenuIntegrationTest {
                     SUBJECT.replace("id=target", "id=target contextmenu=menu")
                     + "<title>Ready</title><menu type=context id=menu><menuitem label=Image icon=' icon.svg ' onclick=\"document.title='chosen'\">"
                     + "<menuitem label=Duplicate icon=icon.svg><menuitem label=Missing icon=missing.svg>"
-                    + "<menuitem label=Blocked icon='data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22/%3E'></menu>"));
+                    + "<menuitem label=Blocked icon='mailto:menu@example.test'></menu>"));
             server.route("/menus/icon.svg", new TestHttpServer.Handler() {
                 /** Blocks the image until the menu has already been used. / 메뉴를 이미 사용할 때까지 이미지 응답을 지연한다.
                  * @param request incoming request / 수신 요청

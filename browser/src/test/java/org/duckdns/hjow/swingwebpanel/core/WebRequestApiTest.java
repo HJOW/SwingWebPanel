@@ -419,7 +419,7 @@ public class WebRequestApiTest {
         try {
             server.start();
             server.routeFixed("/page", TestHttpServer.Response.html(page(
-                    "var urls = ['ftp://localhost:1/x', 'file:///etc/hosts', 'data:text/plain,hi', 'javascript:1', 'about:blank', 'blob:abc', "
+                    "var urls = ['ftp://localhost:1/x', 'file:///etc/hosts', 'javascript:1', 'about:blank', 'blob:abc', "
                             + "'classpath://org/duckdns/hjow/swingwebpanel/testdata/hello.html', 'ws://localhost/x', 'mailto:a@b.c'];"
                             + "var left = urls.length * 2, errors = 0;"
                             + "function fin(ok) { if (!ok) { errors++; } if (--left === 0) { put('schemes', errors + '/' + urls.length * 2); } }"
@@ -427,7 +427,7 @@ public class WebRequestApiTest {
                             + "var x = new XMLHttpRequest(); try { x.open('GET', u); } catch (e) { fin(false); return; }"
                             + "x.onload = function () { fin(false); }; x.onerror = function () { fin(true); }; x.send(); });")));
             panel.setPage(server.url("/page"));
-            Check.equal("0/18", await(panel, "schemes"), "no request with another scheme succeeded (0 unexpected outcomes of 18)");
+            Check.equal("0/16", await(panel, "schemes"), "no request with another scheme succeeded (0 unexpected outcomes of 16)");
             Check.equal(0, server.totalRequests() - 1, "nothing else was requested from the server");
         } finally {
             panel.dispose();

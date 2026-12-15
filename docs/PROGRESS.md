@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-b 데이터 URL (2026-12-15) ===
+현재 작업 번호: P63-13-b 완료.
+완료한 내용: 공통 요청 계층에서 data URL의 MIME, 퍼센트 바이트와 base64를 처리한다. 호스트 탐색과 iframe, 하위 리소스, 웹 요청·전용 워커 및 명시적 다운로드에서 처리한다. 페이지가 시작한 최상위 탐색을 막고 불투명 문서에 저장소·클래스패스 권한을 부여하지 않는다.
+변경 파일: net.DataResourceLoader·UrlUtil·SchemePolicy·ResourceFetcher·Origin, 코어 요청·탐색·프레임·다운로드 계층, 워커·캔버스 및 관련 시험, 계획과 계약·기능 표.
+검증 결과: Maven -Pdesktop-video,desktop-pdf -pl desktopapp -am -Dtest.filter=DataUrl verify에서 JRE 6u45 전용 시험 7건과 실행 JAR 스모크를 통과했다. 다음으로 새 데스크톱 설정으로 실제 HTML5test 415/588점을 얻었으며 svg.image·canvas.webpLoad·canvas.avif가 모두 Yes였다. build/p63-13-b-focused.log 및 build/p63-13-b-html5test/report.tsv.
+미해결 사항: SharedWorker에는 기존 동일 오리진·객체 URL 정책을 적용한다. JPEG XL·HEIC의 HTML5test 행에는 각 디코더가 필요하다. P63 전체 회귀와 재검사는 P63-14에서 추적한다.
+다음 작업 번호: P63-13-c.
+
 === P63-13-a 제품 및 운영체제 User-Agent (2026-12-15) ===
 현재 작업 번호: P63-13-a 완료.
 완료한 내용: 요청과 창·워커의 User-Agent에 항상 Maven 메이저·마이너와 운영체제 정보를 포함한다. 데스크톱과 독립 플레이어까지 추가값만 설정·조회한다. 이전 데스크톱 설정 파일의 사용자 문자열은 접미어로 적용한다. Windows는 PE 버전 리소스를 순수 Java로 읽고 파일을 읽을 수 없으면 JVM 값으로 돌아간다.

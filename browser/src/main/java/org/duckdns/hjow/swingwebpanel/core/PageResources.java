@@ -1106,7 +1106,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
         }
         Origin page = Origin.of(pageUrl);
         Origin from = Origin.of(response.getFinalUrl());
-        if (!page.isOpaque() && page.isSameOrigin(from)) {
+        if (from.isDataDocument() || (!page.isOpaque() && page.isSameOrigin(from))) {
             return true;
         }
         return OriginPolicy.corsAllowsDocument(page, response.getHeader("Access-Control-Allow-Origin"), response.getHeader("Access-Control-Allow-Credentials"),

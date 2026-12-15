@@ -424,8 +424,10 @@ final class WorkerScope implements ScriptContext {
             entry = module ? fetchModule(new ModuleRequest(scriptUrl), entryOptions, true, null)
                     : fetchScript(scriptUrl, env.getEmbedderPolicy(), entryOptions, true, null);
             Origin scriptOrigin = Origin.of(entry.getUrl());
-            boolean localBlob = "blob".equals(UrlUtil.getScheme(scriptUrl)) && scriptUrl.equals(entry.getUrl());
-            if (!localBlob && !Origin.of(scriptUrl).isSameOrigin(scriptOrigin)) {
+            String scheme = UrlUtil.getScheme(scriptUrl);
+            boolean local = ("blob".equals(scheme) || "data".equals(scheme))
+                    && UrlUtil.stripFragment(scriptUrl).equals(UrlUtil.stripFragment(entry.getUrl()));
+            if (!local && !Origin.of(scriptUrl).isSameOrigin(scriptOrigin)) {
                 throw new IOException("worker entry must be same-origin");
             }
             CrossOriginPolicy policy = entry.getCrossOriginPolicy();
@@ -436,7 +438,7 @@ final class WorkerScope implements ScriptContext {
             }
             securityViolations = new WorkerSecurityViolations(this, scriptUrl, entry.getUrl(), entry.getHttpStatus());
             scriptUrl = entry.getUrl();
-            moduleOptions = new ModuleFetchOptions(mode, null, false, localBlob ? ownerPolicy : entry.getWorkerPolicy(), entry.getReferrerPolicy());
+            moduleOptions = new ModuleFetchOptions(mode, null, false, local ? ownerPolicy : entry.getWorkerPolicy(), entry.getReferrerPolicy());
             moduleResponses.put(scriptUrl, entry);
             crossOriginIsolated = scriptOrigin.isPotentiallyTrustworthy() && policy.allowsIsolation(scriptOrigin)
                     && embedderPolicy != CrossOriginPolicy.Embedder.UNSAFE_NONE && (shared || env.isCrossOriginIsolated());

@@ -56,6 +56,8 @@ public final class ResourceFetcher {
     private final BlobUrlStore blobUrls = new BlobUrlStore();
     /** Local source of a resolved Blob response. / 조회한 Blob 응답의 로컬 소스. */
     private final BlobResourceLoader blobs;
+    /** Local data URL loader. / 로컬 데이터 URL 로더. */
+    private final DataResourceLoader data;
     /**
      * The HTTP cache of the component, or null for no caching (the default).
      * <p>
@@ -82,6 +84,7 @@ public final class ResourceFetcher {
         this.classpath = new ClasspathLoader(loader, l);
         this.files = new FileResourceLoader(l);
         this.blobs = new BlobResourceLoader(blobUrls, l);
+        this.data = new DataResourceLoader(l);
     }
 
     /** Returns the component's object URL store. / 컴포넌트의 객체 URL 저장소를 반환한다. */
@@ -258,13 +261,18 @@ public final class ResourceFetcher {
             return ftp.fetch(req, handler);
         case CLASSPATH:
             Origin initiator = req.getInitiator();
-            if (initiator != null && !initiator.isOpaque() && !UrlUtil.SCHEME_CLASSPATH.equals(initiator.getScheme())) {
+            Origin embedder = req.embedderOrigin();
+            // data 문서의 불투명 오리진에는 호스트가 만든 about:text의 클래스패스 권한을 주지 않는다.
+            if ((initiator != null && (initiator.isDataDocument() || (!initiator.isOpaque() && !UrlUtil.SCHEME_CLASSPATH.equals(initiator.getScheme()))))
+                    || (embedder != null && embedder.isDataDocument())) {
                 return ResourceResponse.failure(url, FailureKind.BLOCKED_SCHEME,
-                        "a document from " + initiator.serialize() + " may not load classpath resources");
+                        "this document may not load classpath resources");
             }
             return classpath.load(req, handler);
         case BLOB:
             return blobs.load(req, handler);
+        case DATA:
+            return data.load(req, handler);
         case FILE:
             Origin fileInitiator = req.getInitiator();
             // 로컬 출처의 요청만 허용한다. 시작 오리진이 없는 요청은 Java 호스트나 이미 승인한 저장 요청에만 해당한다.

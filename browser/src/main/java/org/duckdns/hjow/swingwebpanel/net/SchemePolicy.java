@@ -63,6 +63,8 @@ public final class SchemePolicy {
         FILE,
         /** An object URL owned by a browser component. / 브라우저 컴포넌트가 보유한 객체 URL. */
         BLOB,
+        /** A local data URL. / 로컬 데이터 URL. */
+        DATA,
         /**
          * The blank page.
          * <p>
@@ -113,8 +115,8 @@ public final class SchemePolicy {
         if (scheme == null) {
             return Kind.INVALID;
         }
-        String trimmed = url.trim().toLowerCase();
         if ("about".equals(scheme)) {
+            String trimmed = url.trim().toLowerCase(java.util.Locale.ENGLISH);
             if (ABOUT_BLANK.equals(trimmed)) {
                 return Kind.ABOUT_BLANK;
             }
@@ -122,6 +124,9 @@ public final class SchemePolicy {
                 return Kind.ABOUT_TEXT;
             }
             return Kind.BLOCKED;
+        }
+        if ("data".equals(scheme)) {
+            return Kind.DATA;
         }
         if ("blob".equals(scheme)) {
             try {
@@ -188,7 +193,7 @@ public final class SchemePolicy {
      */
     public static boolean isFetchAllowed(String url) {
         Kind k = classify(url);
-        return k == Kind.HTTP || k == Kind.HTTPS || k == Kind.FTP || k == Kind.CLASSPATH || k == Kind.FILE || k == Kind.BLOB;
+        return k == Kind.HTTP || k == Kind.HTTPS || k == Kind.FTP || k == Kind.CLASSPATH || k == Kind.FILE || k == Kind.BLOB || k == Kind.DATA;
     }
 
     /**

@@ -158,7 +158,8 @@ public final class SubresourceIntegrity {
         if (!hasMetadata()) {
             return true;
         }
-        boolean readable = corsGranted || response.getBlobUrlEntry() != null || origin.isSameOrigin(Origin.of(response.getFinalUrl()));
+        Origin source = Origin.of(response.getFinalUrl());
+        boolean readable = corsGranted || response.getBlobUrlEntry() != null || source.isDataDocument() || origin.isSameOrigin(source);
         return readable && matches(response.getBody());
     }
 

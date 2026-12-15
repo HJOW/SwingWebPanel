@@ -11,6 +11,7 @@ import java.io.InputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.swing.SwingUtilities;
+import javax.xml.bind.DatatypeConverter;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.layout.Woff;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
@@ -145,6 +146,30 @@ public class WebFontIntegrationTest {
                 + "body{margin:0} #t{display:inline-block;white-space:nowrap;font:20px Web,monospace}</style></head><body>"
                 + "<span id=t>" + TEXT + "</span><script>setInterval(function(){sessionStorage.setItem('w',"
                 + "String(document.getElementById('t').getBoundingClientRect().width));},20);</script></body></html>";
+    }
+
+    /** Loads a data URL font and verifies the resulting text width. / 데이터 URL 글꼴을 읽고 배치한 텍스트 너비를 검증한다.
+     * @throws Exception on loading or verification failure / 로드 또는 검증이 실패하면 발생 */
+    public void testDataUrlFont() throws Exception {
+        byte[] ttf = jreFont();
+        if (ttf == null) {
+            Check.skip("the JRE has no lib/fonts/LucidaSansRegular.ttf");
+            return;
+        }
+        Font web = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(ttf)).deriveFont(20f);
+        double expected = web.getStringBounds(TEXT, new FontRenderContext(null, true, true)).getWidth();
+        SwingWebPanel panel = newPanel();
+        TestHttpServer server = new TestHttpServer();
+        try {
+            String url = "data:font/woff;base64," + DatatypeConverter.printBase64Binary(Woff.fromSfnt(ttf));
+            server.routeFixed("/page", TestHttpServer.Response.html(page("url(" + url + ") format('woff')")));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitWidth(panel, expected, "a data URL supplies the web font");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
     }
 
     /**

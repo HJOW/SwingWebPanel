@@ -301,7 +301,7 @@ public class ClasspathAndDispatchTest {
         http.start();
         ResourceFetcher f = new ResourceFetcher(null, FetchLimits.DEFAULT.withTimeouts(2000, 2000), loader);
         String[] blocked = { "file://nonlocal.invalid/marker.txt", "file:////nonlocal.invalid/marker.txt", "jar:" + jar.toURI() + "!/jarred/readme",
-            "mailto:a@b.c", "javascript:alert(1)", "data:text/html,x", "ws://localhost:" + http.getPort() + "/",
+            "mailto:a@b.c", "javascript:alert(1)", "ws://localhost:" + http.getPort() + "/",
             "wss://localhost:" + http.getPort() + "/", "about:text", "about:srcdoc", "gopher://localhost/" };
         // 금지 스킴마다 BLOCKED_SCHEME 이고 본문이 없어야 한다.
         for (int i = 0; i < blocked.length; i++) {

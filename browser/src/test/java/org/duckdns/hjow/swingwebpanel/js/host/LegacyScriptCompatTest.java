@@ -160,7 +160,7 @@ public class LegacyScriptCompatTest {
      * <code>javascript:</code> 주소는 이동의 대상이 되지 않으며 옛 페이지가 쓰던 다른 스킴도 마찬가지이다(프로젝트 정책, 계획 P01-12).
      */
     public void testJavascriptUrlsAreBlocked() {
-        String[] blocked = { "javascript:alert(1)", "JavaScript:void(0)", "  javascript:history.back()", "vbscript:msgbox(1)", "livescript:x", "data:text/html,<p>x</p>",
+        String[] blocked = { "javascript:alert(1)", "JavaScript:void(0)", "  javascript:history.back()", "vbscript:msgbox(1)", "livescript:x",
             "file://nonlocal.invalid/x.html", "mailto:a@b.c", "about:text" };
         // 허용하지 않는 주소를 하나씩 확인한다.
         for (int i = 0; i < blocked.length; i++) {

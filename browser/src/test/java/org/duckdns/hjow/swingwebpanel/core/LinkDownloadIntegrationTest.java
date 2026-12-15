@@ -68,7 +68,8 @@ public class LinkDownloadIntegrationTest {
                 + "<a id=a2 href='" + other + "' download style='" + block + "'>other origin</a>"
                 + "<a id=a3 href='/named.html' download='mine.html' style='" + block + "'>server names it</a>"
                 + "<a id=a4 href='/gone.html' download style='" + block + "'>missing</a>"
-                + "<a id=a5 href='/doc.html' download style='" + block + "'>unnamed</a>"));
+                + "<a id=a5 href='/doc.html' download style='" + block + "'>unnamed</a>"
+                + "<a id=a6 href='data:text/plain,saved' download='data.txt' style='" + block + "'>data</a>"));
         server.routeFixed("/doc.html", TestHttpServer.Response.html("<p>document</p>"));
         server.routeFixed("/named.html", TestHttpServer.Response.html("<p>named</p>").header("Content-Disposition", "inline; filename=\"server.html\""));
         server.routeFixed("/gone.html", new TestHttpServer.Response(404).text("text/html", "<p>no such file</p>"));
@@ -229,6 +230,17 @@ public class LinkDownloadIntegrationTest {
         click(p, 1);
         await(p, server.url("/doc.html"));
         Check.equal(0, saved.size(), "a link without the attribute is shown, not saved");
+    }
+
+    /** Saves a data URL link without replacing the active page. / 현재 페이지를 바꾸지 않고 데이터 URL 링크를 저장한다.
+     * @throws Exception on failure / 실패 시 발생 */
+    public void testDataUrlLinkDownloads() throws Exception {
+        SwingWebPanel panel = open();
+        click(panel, 6);
+        awaitSaved(1);
+        Check.equal("data:text/plain,saved|attachment; filename=\"data.txt\"|LINK_DOWNLOAD", saved.get(0), "data URL download metadata");
+        Check.equal(server.url("/links"), panel.getPage(), "download keeps the current page");
+        Check.equal(2, panel.getHistories().size(), "download keeps the current history");
     }
 
     /**

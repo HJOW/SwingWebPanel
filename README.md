@@ -188,7 +188,9 @@ Use the arrows in a number field or the Up and Down keys to adjust its value. Da
 
 To open a local file from Java, use `panel.setPage(new File(path).toURI().toASCIIString())`. Local documents can use relative links and read files through Fetch and XHR. Network documents, opaque origins, HTTP redirects and UNC addresses cannot access local files.
 
-Pages and workers register objects with `URL.createObjectURL`. Their `blob:` URLs work within the component. Frames, resources, Fetch/XHR and explicit download links follow the creator's origin. Calling `URL.revokeObjectURL` or closing the creator's context removes the registration. Downloads that already captured the bytes can finish. Unsupported schemes include `mailto:`, `javascript:`, `data:` and `jar:`. [Scheme policy](docs/API_CONTRACT.md)
+Pages and workers register objects with `URL.createObjectURL`. Their `blob:` URLs work within the component. Frames, resources, Fetch/XHR and explicit download links follow the creator's origin. Calling `URL.revokeObjectURL` or closing the creator's context removes the registration. Downloads that already captured the bytes can finish.
+
+`data:` URLs support host navigation, iframes, subresources, Fetch/XHR, dedicated workers and explicit download links. Data documents have opaque origins. The component blocks page-initiated top-level data navigation. Unsupported schemes include `mailto:`, `javascript:` and `jar:`. [Scheme policy](docs/API_CONTRACT.md)
 
 ### HTTPS and SSL
 

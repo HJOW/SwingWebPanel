@@ -621,7 +621,8 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         final BlobUrlStore.Entry blob = blobLink && runtime != null && link.hasAttribute("download")
                 ? runtime.getBlobUrlScope().resolve(href) : null;
         final String downloadName = link.hasAttribute("download")
-                && (blobLink ? blob != null : Origin.of(link.getOwnerDocument().getOriginUrl()).isSameOrigin(Origin.of(href)))
+                && (blobLink ? blob != null : "data".equals(UrlUtil.getScheme(href))
+                        || Origin.of(link.getOwnerDocument().getOriginUrl()).isSameOrigin(Origin.of(href)))
                 ? link.getAttribute("download") : null;
         final Element anchor = link;
         SwingUtilities.invokeLater(new Runnable() {
@@ -634,7 +635,8 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 links.fire(event(HyperlinkEvent.EventType.ACTIVATED, href));
                 // DOM과 Swing 리스너가 시작한 이동·clean·dispose를 오래된 기본 동작이 덮어쓰지 못하게 한다.
                 // 사용자가 보조 키로 새 탭이나 새 창을 골랐으면 먼저 호스트에 제안한다. 호스트가 받지 않으면 보통의 클릭으로 처리한다.
-                if (place != null && downloadName == null && !prevented && current(snapshot) && navigation == session.getNavigationCount()
+                if (place != null && downloadName == null && !"data".equals(UrlUtil.getScheme(href))
+                        && !prevented && current(snapshot) && navigation == session.getNavigationCount()
                         && allowed(snapshot, href)) {
                     session.openWindowFromLink(new OpenRequest(OpenRequest.USER, href, "", "", snapshot.getUrl(), null, null, null, null, place),
                             new Runnable() {
@@ -660,7 +662,9 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                             session.downloadBlobFromPage(href, downloadName, blob);
                         }
                     } else if (downloadName != null) {
-                        session.downloadFromPage(href, downloadName);
+                        if (source == null || source.flags().allowsDownloads()) {
+                            session.downloadFromPage(href, downloadName);
+                        }
                     } else if (source == null && FrameNavigator.targetOf(anchor).length() == 0) {
                         // 프레임이 없는 문서의 target 없는 링크는 전과 같이 컴포넌트의 이동이다.
                         session.navigateFromPage(href, false);

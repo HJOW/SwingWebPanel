@@ -344,6 +344,15 @@ public final class UrlUtil {
         if (SCHEME_CLASSPATH.equals(scheme)) {
             return parseClasspath(s);
         }
+        if ("data".equals(scheme)) {
+            // 쉼표 앞뒤 문자를 계층형 경로로 처리하면 실제 페이로드가 바뀔 수 있다.
+            int hash = s.indexOf('#');
+            int question = s.indexOf('?', 5);
+            int end = hash < 0 ? s.length() : hash;
+            boolean hasQuery = question >= 0 && question < end;
+            return new Parts(scheme, false, null, null, -1, s.substring(5, hasQuery ? question : end),
+                    hasQuery ? s.substring(question + 1, end) : null, hash >= 0 ? s.substring(hash + 1) : null);
+        }
         Matcher m = SPLIT.matcher(s);
         if (!m.matches()) {
             throw new IllegalArgumentException("cannot parse url: " + input);
@@ -513,7 +522,7 @@ public final class UrlUtil {
         if (file && hasDrive(path)) {
             // 상위 참조를 해석해도 드라이브 루트에서 벗어나지 않는다.
             path = path.substring(0, 3) + removeDotSegments(path.substring(3));
-        } else if (!"blob".equals(p.scheme)) {
+        } else if (!"blob".equals(p.scheme) && !"data".equals(p.scheme)) {
             path = removeDotSegments(path);
         }
         path = upperCaseEscapes(path);
@@ -602,8 +611,8 @@ public final class UrlUtil {
                 throw new IllegalArgumentException("relative url without base: " + ref);
             }
             Parts b = parse(base);
-            // blob URL은 같은 문서의 프래그먼트 참조만 기준으로 해석할 수 있다.
-            if ("blob".equals(b.scheme) && !r.hasAuthority && r.path.length() == 0 && r.query == null && r.fragment != null) {
+            // 불투명 URL은 같은 문서의 프래그먼트 참조만 기준으로 해석할 수 있다.
+            if (("blob".equals(b.scheme) || "data".equals(b.scheme)) && !r.hasAuthority && r.path.length() == 0 && r.query == null && r.fragment != null) {
                 return toString(normalizeParts(b.withFragment(r.fragment)));
             }
             if (b.scheme == null || !(b.hasAuthority || SCHEME_CLASSPATH.equals(b.scheme) || SCHEME_FILE.equals(b.scheme))) {

@@ -244,7 +244,7 @@ public class UrlUtilTest {
         Check.equal(SchemePolicy.Kind.ABOUT_BLANK, SchemePolicy.classify("about:blank"), "about:blank");
         Check.equal(SchemePolicy.Kind.ABOUT_TEXT, SchemePolicy.classify("about:text"), "about:text");
         final String[] blocked = { "file://nonlocal.invalid/c:/x", "jar:file:/x.jar!/a", "mailto:a@b.c", "javascript:alert(1)",
-            "data:text/html,x", "ws://h/", "wss://h/", "about:srcdoc", "c:\\x", "gopher://h/" };
+            "ws://h/", "wss://h/", "about:srcdoc", "c:\\x", "gopher://h/" };
         // 금지 스킴은 모두 BLOCKED 로 분류되어야 한다.
         for (int i = 0; i < blocked.length; i++) {
             Check.equal(SchemePolicy.Kind.BLOCKED, SchemePolicy.classify(blocked[i]), "blocked: " + blocked[i]);

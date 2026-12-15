@@ -320,7 +320,7 @@ public final class WorkerApi {
         }
         Origin mine = Origin.of(page.getDocument().getOriginUrl());
         // 스크립트는 페이지와 같은 오리진의 것만 쓴다.
-        if (!workerScriptAllowed(mine, absolute)) {
+        if (!"data".equals(UrlUtil.getScheme(absolute)) && !workerScriptAllowed(mine, absolute)) {
             throw bridge.domError(DomException.security("Failed to construct 'Worker': Script at '" + absolute + "' cannot be accessed from origin '"
                     + (mine.isOpaque() ? "null" : mine.serialize()) + "'."));
         }

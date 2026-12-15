@@ -343,7 +343,8 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             SchemePolicy.Kind kind = SchemePolicy.classify(url);
             boolean classpathPage = UrlUtil.SCHEME_CLASSPATH.equals(initiator.getScheme());
             boolean filePage = UrlUtil.SCHEME_FILE.equals(initiator.getScheme());
-            if (!(kind == SchemePolicy.Kind.HTTP || kind == SchemePolicy.Kind.HTTPS || (kind == SchemePolicy.Kind.CLASSPATH && classpathPage)
+            if (!(kind == SchemePolicy.Kind.HTTP || kind == SchemePolicy.Kind.HTTPS || kind == SchemePolicy.Kind.DATA
+                    || (kind == SchemePolicy.Kind.CLASSPATH && classpathPage)
                     || (kind == SchemePolicy.Kind.FILE && filePage)
                     || (kind == SchemePolicy.Kind.BLOB && blob != null))) {
                 return WebResponse.futileError("scheme is not allowed for scripted requests: " + url);
@@ -356,7 +357,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                 return WebResponse.futileError("the request layer sends a body only with POST, PUT and PATCH, not with " + method);
             }
             Origin target = Origin.of(url);
-            boolean same = blob != null || initiator.isSameOrigin(target);
+            boolean same = kind == SchemePolicy.Kind.DATA || blob != null || initiator.isSameOrigin(target);
             String mode = request.getMode();
             if (WebRequest.MODE_SAME_ORIGIN.equals(mode) && !same) {
                 return WebResponse.futileError("cross-origin request to " + url + " is blocked by the same-origin mode");
@@ -627,7 +628,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                 return WebResponse.futileError("the request was redirected to " + finalUrl + " but the redirect mode is error");
             }
             Origin finalOrigin = Origin.of(finalUrl);
-            boolean same = (blob != null && r.getBlobUrlEntry() == blob) || initiator.isSameOrigin(finalOrigin);
+            boolean same = finalOrigin.isDataDocument() || (blob != null && r.getBlobUrlEntry() == blob) || initiator.isSameOrigin(finalOrigin);
             String mode = request.getMode();
             String credentials = request.getCredentials();
             boolean withCredentials = WebRequest.CREDENTIALS_INCLUDE.equals(credentials);

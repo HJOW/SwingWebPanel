@@ -119,13 +119,13 @@ public class WorkerGlobalScopeTest {
      * <code>importScripts</code>: the scripts run in the global scope, in the order of the arguments and synchronously (the code after the
      * call sees what they defined), a relative URL resolves against the URL of the worker script, a script that imports a script works
      * (relative to its own URL), a failing fetch is a <code>NetworkError</code> and stops the import, an invalid URL is a
-     * <code>SyntaxError</code> before anything is fetched, a script of another origin can be imported like with a script element but a data: URL cannot, and the user agent and the
+     * <code>SyntaxError</code> before anything is fetched, scripts of another origin and data URL scripts can be imported like with a script element, and the user agent and the
      * additional headers of the component are sent.
      * <p>
      * <code>importScripts</code>: 스크립트는 전역 범위에서 인수 순서대로 동기적으로 실행되고(호출 뒤의 코드는 그것이 정의한 것을 본다), 상대 URL은 worker
      * 스크립트의 URL을 기준으로 해석되며, 스크립트를 가져오는 스크립트는 (자기 URL 기준으로) 동작하고, 가져오기 실패는 <code>NetworkError</code> 이고
-     * 가져오기를 멈추며, 잘못된 URL은 아무것도 가져오기 전에 <code>SyntaxError</code> 이고, script 요소처럼 다른 오리진의 스크립트는 가져올 수 있으나 data: URL은
-     * 가져올 수 없으며, 컴포넌트의 User-Agent 와 추가 헤더를 보낸다.
+     * 가져오기를 멈추며, 잘못된 URL은 아무것도 가져오기 전에 <code>SyntaxError</code> 이고, script 요소처럼 다른 오리진과 data: URL의 스크립트를
+     * 가져올 수 있으며, 컴포넌트의 User-Agent 와 추가 헤더를 보낸다.
      *
      * @throws Exception on failure / 실패 시
      */
@@ -167,7 +167,7 @@ public class WorkerGlobalScopeTest {
             server.start();
             panel.setPage(server.url("/page"));
             String r = WorkerTestSupport.await(panel, "result");
-            Check.equal("abcaB;abcaBx;A;string;true;NetworkError:19|SyntaxError:12|SyntaxError:12|nothing fetched|no error|TypeError:undefined|no error|NetworkError:19|NetworkError:19;"
+            Check.equal("abcaB;abcaBx;A;string;true;NetworkError:19|SyntaxError:12|SyntaxError:12|nothing fetched|no error|TypeError:undefined|no error|no error|NetworkError:19;"
                     + "function;undefined;number", r,
                     "scripts ran synchronously in the global scope, in order; relative URLs resolve against the worker script; failures are errors of the call");
             Check.equal(1, other.totalRequests(), "like a script element, importScripts may import a script of another origin");

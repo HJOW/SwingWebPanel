@@ -812,14 +812,17 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 | `ftp` | 허용(익명) |
 | `classpath` | 특수 주소로 허용 |
 | `blob` | 생성자 문서·워커와 같은 컴포넌트에서 사용. 프레임·하위 리소스·Fetch/XHR·명시적 다운로드는 생성자의 오리진을 적용하고, 최상위 이동은 File API의 파티션 예외를 적용 |
+| `data` | Java 호스트의 `setPage`, iframe, 하위 리소스, Fetch/XHR, 전용 워커 및 명시적 다운로드에서 허용. 페이지가 시작한 최상위 이동, 팝업, 폼 제출, 서버 리디렉션은 차단. |
 | `about:blank` | 특수 주소로 허용 |
 | `about:text` | 내부 전용, `setPage` 로 지정 불가 |
 | `file` | Java 호스트와 같은 파일 오리진 문서에서 로컬 일반 파일에 접근한다. 상대 경로, GET·HEAD를 지원한다. 원격 호스트, UNC 주소, 디렉터리 목록, 쓰기 메서드는 거부한다. |
-| `jar`, `mailto`, `javascript`, `data`, `ws(s)`, 그 밖 | **차단**. 서버/파일에 접근하지 않고 오류 페이지로 확정 |
+| `jar`, `mailto`, `javascript`, `ws(s)`, 그 밖 | **차단**. 서버/파일에 접근하지 않고 오류 페이지로 확정 |
 
 차단 정책은 최초 주소, 리디렉션 주소, 하위 리소스(이미지/CSS/스크립트/오디오/글꼴) 모두에 적용한다. 클래스패스 주소가 `file:`/`jar:` URL 로 우회 변환되지 않는다.
 
 로컬 파일 문서는 `file://` 오리진을 공유하며 네트워크 요청에는 로컬 출처를 `null`로 직렬화한다. HTTP 리디렉션, 원격·불투명 문서나 그러한 문서가 지정한 `<base>`는 로컬 파일에 접근할 수 없다. 파일 응답을 HTTP 캐시에 넣지 않는다.
+
+`data:` 주소는 쉼표로 구분한 미디어 타입과 본문을 사용한다. GET은 퍼센트 바이트와 선택된 base64를 디코딩하고, 타입 누락이나 형식 오류에는 `text/plain;charset=US-ASCII`를 사용한다. 문서와 전용 워커의 오리진은 새 불투명 오리진이다. 문서의 저장소, 파일과 클래스패스 접근에는 그 오리진 제한을 적용한다. 하위 리소스는 CSP의 요청 목적별 소스 목록을 따르고, 콘텐츠는 일반 메모리 요청 크기 제한을 적용한다. 페이지가 시작한 최상위 이동을 차단하는 정책은 현행 브라우저 동작에 맞췄다. [RFC 2397](https://www.rfc-editor.org/rfc/rfc2397), [Fetch의 data URL 처리기](https://fetch.spec.whatwg.org/#data-url-processor), [MDN의 최상위 이동 설명](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Schemes/data#security_issues)
 
 ## 7. 파일 다운로드 계약 (P01-18)
 
@@ -829,6 +832,7 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
   3) MIME이 표시 가능 형식(HTML, XHTML, 평문, Markdown, 이미지 및 미디어 표시 대상 등)이 아니다. CSV, JSON, XML과 로그는 텍스트로 표시한다. XML의 XHTML 루트는 XHTML 처리기를 사용한다.
 - 판정은 링크 클릭을 기준으로 하되 폼 전송, 스크립트 이동, `setPage` 도 같은 판정을 쓴다.
 - 같은 오리진의 `blob:` 링크는 DOM에 붙이지 않은 앵커의 `click()`으로도 저장할 수 있다. 샌드박스에서는 `allow-downloads`가 필요하다. 요청을 받아들인 뒤 주소를 해제해도 이미 확보한 바이트로 전송하며, 현재 페이지의 스크립트와 타이머는 계속 실행된다.
+- `data:` 링크의 `download` 속성은 본문을 저장할 수 있게 한다. 프레임의 샌드박스 다운로드 제한과 일반 메모리 요청 크기 제한을 적용한다.
 - 다운로드는 `getPage()`/`getContent()`/이력/주 문서 진행률을 **바꾸지 않는다**.
 - 팝업은 파일명/출처 URL/크기, 저장 위치 선택(`JFileChooser`), 진행률(크기를 모르면 불확정), 취소, 완료/실패 결과를 제공한다.
 - 팝업 생성은 호스트와 시험 코드가 대체할 수 있도록 **protected 메서드**(`protected DownloadHandle createDownloadPopup(DownloadRequest)`)로 분리한다.

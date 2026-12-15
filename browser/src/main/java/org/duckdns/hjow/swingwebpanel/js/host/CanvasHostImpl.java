@@ -160,7 +160,7 @@ final class CanvasHostImpl implements CanvasHost {
     private boolean isOriginClean(Element img, String src, ImageResource r) {
         Origin doc = Origin.of(page.getDocument().getOriginUrl());
         Origin from = Origin.of(r.getSourceUrl() == null ? src : r.getSourceUrl());
-        if (!doc.isOpaque() && doc.isSameOrigin(from)) {
+        if (from.isDataDocument() || (!doc.isOpaque() && doc.isSameOrigin(from))) {
             return true;
         }
         String cors = img.getAttribute("crossorigin");

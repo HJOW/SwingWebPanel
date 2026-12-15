@@ -1702,7 +1702,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         String finalUrl = response.getFinalUrl() == null ? request.getUrl() : response.getFinalUrl();
         Origin initiator = request.getInitiator();
         boolean cors = request.getPurpose() == RequestPurpose.SCRIPT_CORS;
-        if (cors && response.getBlobUrlEntry() == null && !initiator.isSameOrigin(Origin.of(finalUrl))
+        Origin responseOrigin = Origin.of(finalUrl);
+        if (cors && !responseOrigin.isDataDocument() && response.getBlobUrlEntry() == null && !initiator.isSameOrigin(responseOrigin)
                 && !OriginPolicy.corsAllowsDocument(initiator, response.getHeader("Access-Control-Allow-Origin"),
                         response.getHeader("Access-Control-Allow-Credentials"), !request.isSameOriginCredentialsOnly())) {
             throw new IOException("blocked by CORS policy: " + finalUrl);
@@ -1727,10 +1728,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
             boolean reportToDocument, ContentSecurityPolicy.ViolationListener workerViolations) {
         ContentSecurityPolicy.ViolationListener listener = reportToDocument && sourcePolicy != null
                 ? presentation.cspViolationListener() : workerViolations;
+        // data 워커의 요청에는 생성 문서의 오리진과 객체 URL 범위를 넘기지 않는다.
+        boolean dataWorker = !reportToDocument && "data".equals(UrlUtil.getScheme(referrer));
         return new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers()).setCookies(cookies).setCancelToken(resources)
-                .setReferrer(referrer == null ? pageUrl : referrer).setReferrerPolicy(referrerPolicy).setInitiator(Origin.of(pageUrl))
+                .setReferrer(referrer == null ? pageUrl : referrer).setReferrerPolicy(referrerPolicy).setInitiator(Origin.of(dataWorker ? referrer : pageUrl))
                 .setRequestDocument(context.requestDocument)
-                .setBlobUrlScope(blobUrls).setContentSecurityPolicy(sourcePolicy)
+                .setBlobUrlScope(dataWorker ? null : blobUrls).setContentSecurityPolicy(sourcePolicy)
                 .setCspViolationListener(listener)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);
     }
@@ -1827,7 +1830,6 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
             boolean workerEntry, boolean reportToDocument) throws IOException {
         resources.throwIfCancelled();
         String url = module.getSpecifier();
-        Origin initiator = Origin.of(pageUrl);
         Credentials credentials = options.getCredentials();
         // 자격 증명 모드를 리디렉션마다 적용하도록 요청에 넘긴다.
         ResourceRequest request = scriptRequest(url, referrer, options.getReferrerPolicy(), options.getPolicy(), reportToDocument,
@@ -1836,6 +1838,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 .setRequestSource(workerEntry || reportToDocument ? null : "WORKER_IMPORT")
                 .setSendCredentials(credentials != Credentials.OMIT).setSameOriginCredentialsOnly(credentials == Credentials.SAME_ORIGIN)
                 .setIntegrity(integrity).setCspMetadata(options.getNonce(), options.isParserInserted());
+        Origin initiator = request.getInitiator();
         ResourceResponse response = workerEntry || !reportToDocument ? null : presentation.consumePreload(request);
         if (response == null) {
             response = fetcher.fetch(request);
@@ -1847,11 +1850,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         String finalUrl = response.getFinalUrl() == null ? url : response.getFinalUrl();
         // 다른 오리진의 모듈은 서버가 CORS 로 허용해야 하고, 쿠키를 보냈다면 자격 증명까지 허용해야 한다.
         Origin target = Origin.of(finalUrl);
-        boolean ownBlob = response.getBlobUrlEntry() != null;
-        if (workerEntry && !ownBlob && !initiator.isSameOrigin(target)) {
+        boolean localBody = response.getBlobUrlEntry() != null || target.isDataDocument();
+        if (workerEntry && !localBody && !initiator.isSameOrigin(target)) {
             throw new IOException("worker module entry must be same-origin: " + finalUrl);
         }
-        if (!ownBlob && !OriginPolicy.mayUse(initiator, target, RequestPurpose.MODULE, response, credentials == Credentials.INCLUDE)) {
+        if (!localBody && !OriginPolicy.mayUse(initiator, target, RequestPurpose.MODULE, response, credentials == Credentials.INCLUDE)) {
             throw new IOException("blocked by CORS policy: " + finalUrl);
         }
         if (!SubresourceIntegrity.parse(integrity).matchesResponse(response, initiator, true)) {

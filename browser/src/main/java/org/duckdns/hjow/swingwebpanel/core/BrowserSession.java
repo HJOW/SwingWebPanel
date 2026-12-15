@@ -815,7 +815,7 @@ public final class BrowserSession implements FormSubmitSink {
             return;
         }
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
-        if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED
+        if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED || kind == SchemePolicy.Kind.DATA
                 || !NavigationPolicy.allowed(request.getDocumentUrl(), url)) {
             return;
         }
@@ -1697,7 +1697,8 @@ public final class BrowserSession implements FormSubmitSink {
             if (disposed) {
                 return;
             }
-            if (!startFragmentLocked(target, replace)) {
+            // data 문서의 해시 이동은 허용하지만 페이지가 시작한 새 최상위 data 탐색은 막는다.
+            if (!startFragmentLocked(target, replace) && kind != SchemePolicy.Kind.DATA) {
                 startLocked(replace ? NavigationType.REPLACE : NavigationType.NAVIGATE, target, null, null, false, null, -1, null, null,
                         initiatorPolicy, null);
             }
@@ -2375,7 +2376,7 @@ public final class BrowserSession implements FormSubmitSink {
         }
         String url = submission.getUrl().trim();
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
-        if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED
+        if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED || kind == SchemePolicy.Kind.DATA
                 || !NavigationPolicy.allowed(current.getUrl(), url)) {
             return;
         }
