@@ -438,6 +438,13 @@ public final class WebApis {
         new CredentialApi(page, this).install(navigator);
     }
 
+    /** Installs EME Clear Key on the secure Window navigator. / 보안 Window navigator에 EME Clear Key를 설치한다.
+     * @param page owning page / 소유 페이지
+     * @param navigator Window navigator / Window navigator */
+    public void installClearKey(PageScripts page, JsObject navigator) {
+        new ClearKeyApi(page, this).install(navigator);
+    }
+
     /** Resolves a document media object URL using the existing origin partition. / 기존 오리진 파티션에서 문서의 미디어 객체 URL을 조회한다.
      * @param url resolved object URL / 해석한 객체 URL
      * @return media source or null / 미디어 소스 또는 null */

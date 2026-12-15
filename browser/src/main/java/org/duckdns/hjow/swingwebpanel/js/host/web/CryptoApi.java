@@ -1059,14 +1059,14 @@ final class CryptoApi {
     }
 
     /** Encodes a byte string as unpadded Base64url for a JWK. / JWK용 바이트열을 패딩 없는 Base64url로 인코딩한다. */
-    private static String base64Url(byte[] value) {
+    static String base64Url(byte[] value) {
         String encoded = Encodings.base64Encode(value);
         int padding = encoded.indexOf('=');
         return (padding < 0 ? encoded : encoded.substring(0, padding)).replace('+', '-').replace('/', '_');
     }
 
     /** Decodes canonical, unpadded Base64url or returns null. / 패딩 없는 표준 Base64url을 해독하거나 null을 반환한다. */
-    private static byte[] decodeBase64Url(String text) {
+    static byte[] decodeBase64Url(String text) {
         byte[] bytes = Encodings.base64Decode(text.replace('-', '+').replace('_', '/'));
         return bytes != null && base64Url(bytes).equals(text) ? bytes : null;
     }

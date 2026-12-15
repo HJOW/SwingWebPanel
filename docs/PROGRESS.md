@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-c1 Clear Key 임시 세션과 키 메시지 (2026-12-15) ===
+현재 작업 번호: P63-08-c1 완료.
+완료한 내용: 보안 Window에서 org.w3.clearkey 임시 세션을 구성하고 지원 코덱·보호 스킴을 협의한다. keyids와 Common SystemID PSSH 초기화, UTF-8 JWK Set 갱신, MediaKeyMessageEvent와 MediaKeyStatusMap 순회, 제거·종료를 구현했다. 키는 세션에 저장하며 Java 재생 경로에는 독립 복사본을 반환한다.
+변경 파일: ClearKeyApi·ClearKeyConfiguration·ClearKeyObjects·ClearKeyMessages, ProtectionHeaders, CryptoApi의 Base64url 처리 재사용, WebApis·WindowGlobals, ClearKeyApiTest, 계획·진행 문서.
+검증 결과: JDK/JRE 6u45 집중 시험 18건 통과(build/p63-08-c1-focus.log), sourcecheck 위반 0건. 보안 상태, Clear Key 선택, 비인가 키 시스템과 AAC·영속 세션 거부, 손상 PSSH·라이선스, 프라미스 및 메시지 이벤트 순서를 검증했다. W3C EME REC 2017-09-18과 ISO Common Encryption Group Note 2024-07-18 및 cenc 초기화 2026-06-04판을 2026-12-15 tools/webfetch로 조회했다.
+미해결 사항: MP4 표본 복호는 P63-08-c2, HTMLMediaElement 연결 및 실제 HTML5test는 P63-08-c3에서 진행한다.
+다음 작업 번호: P63-08-c2-a.
+
 === P63-08-b3 MediaSource의 진행 중 재생과 실제 브라우저 검사 (2026-12-15) ===
 현재 작업 번호: P63-08-b3 및 P63-08-b 완료.
 완료한 내용: SourceBuffer의 시각·추가 창·삭제 구간을 MediaPlayer 시간축으로 전달한다. FLAC이 스트림 종료 전 재생되며 재생 구간을 소진한 뒤 다음 조각이 오면 같은 출력에서 이어진다. 선택 모듈은 VP8·VP9·AV1의 WebM 화면과 별도 오디오 버퍼의 재생 트랙을 지원한다.
