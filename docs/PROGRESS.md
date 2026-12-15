@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-c3-b2 JPEG XL Modular DC·AC 다중 그룹 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-c3-b2 완료.
+완료한 내용: 전역에서 채운 평면과 별개로 DC/AC 그룹의 이동량·패스별 채널을 복호한다. 좁은 가장자리 타일을 원 해상도 위치에 복사하고 그룹 역변환 다음에 전역 역변환을 적용한다.
+변경 파일: JpegXlFrameGroups, JpegXlModularGroup, JpegXlModularGroupTest와 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 48건 통과(build/p63-jxl-modular-tile-focus.log). 합성 2패스·2타일의 각 잔차와 부분 열을 검증했다. 독립 613×367 RGBA16, 605×361 회색16, 613×367 손실 RGB8의 전체 복원 표본 해시가 FFmpeg의 libjxl 출력과 일치했다(build/p63-jxl-tiled-hashes.log 및 build/p63-jxl-tiled-lossy-hash.log).
+미해결 사항: 참조 DC 프레임을 쓰는 VarDCT, 특수 효과, 색 변환·합성 및 브라우저 등록.
+다음 작업 번호: P63-05-a3-d.
+
 === P63-05-a3-c3-b1 JPEG XL Modular 스퀴즈 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-c3-b1 완료.
 완료한 내용: 명시·암시 수평 및 수직 스퀴즈를 그룹의 채널 배치에 연결했다. 평균과 잔차를 분리한 물리 위치를 복원하고 경향 보정, 홀수 길이, 늦은 잔차를 처리한다.

@@ -34,26 +34,50 @@ final class JpegXlFrameGroups {
 
     /** Derives the group count from a frame and reads its table. / 프레임에서 그룹 수를 계산하고 목록을 읽는다. */
     static JpegXlFrameGroups read(JpegXlBits bits, JpegXlFrameHeader frame) throws MediaException {
-        long scale = (1L << (3 * frame.dcLevel)) * frame.upsampling;
-        long width = divideUp(frame.width, scale);
-        long height = divideUp(frame.height, scale);
-        int group = 128 << frame.groupShift;
-        long groups = divideUp(width, group) * divideUp(height, group);
-        int maxH = 0;
-        int maxV = 0;
-        for (int subsampling : frame.chroma) { // 블록의 정렬에 필요한 최대 서브샘플링을 계산한다.
-            maxH |= subsampling == 1 || subsampling == 2 ? 1 : 0;
-            maxV |= subsampling == 1 || subsampling == 3 ? 1 : 0;
-        }
-        long blocksX = divideUp(width, 8 << maxH) << maxH;
-        long blocksY = divideUp(height, 8 << maxV) << maxV;
-        long dcGroups = divideUp(blocksX, group) * divideUp(blocksY, group);
-        int passes = frame.passShifts.length;
-        long entries = groups == 1 && passes == 1 ? 1 : 2 + dcGroups + groups * passes;
+        Layout layout = new Layout(frame);
+        long entries = layout.entries;
         if (entries > MAX_ENTRIES) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XL group count exceeds limit");
         }
         return read(bits, (int) entries);
+    }
+
+    /** Computes AC and DC group dimensions from the frame's encoded sample grid. / 프레임의 부호화 표본 격자에서 AC 및 DC 그룹 치수를 계산한다. */
+    static final class Layout {
+        /** Side length of an AC group in sample coordinates. / 표본 좌표에서 AC 그룹 한 변의 길이. */
+        final int side;
+        /** Number of AC groups per row. / 행당 AC 그룹 수. */
+        final int width;
+        /** Number of DC groups per row. / 행당 DC 그룹 수. */
+        final int dcWidth;
+        /** Total AC group count. / 전체 AC 그룹 수. */
+        final long acGroups;
+        /** Total DC group count. / 전체 DC 그룹 수. */
+        final long dcGroups;
+        /** Number of group entries over all passes. / 모든 패스를 통틀어 그룹 목록 항목 수. */
+        final long entries;
+
+        /** Derives group sizes and grid bounds from the encoded frame. / 부호화 프레임에서 그룹 크기 및 격자 경계를 구한다. */
+        Layout(JpegXlFrameHeader frame) {
+            long scale = (1L << (3 * frame.dcLevel)) * frame.upsampling;
+            long samplesX = divideUp(frame.width, scale);
+            long samplesY = divideUp(frame.height, scale);
+            side = 128 << frame.groupShift;
+            width = (int) divideUp(samplesX, side);
+            acGroups = width * divideUp(samplesY, side);
+            int maxH = 0;
+            int maxV = 0;
+            for (int subsampling : frame.chroma) { // 블록의 정렬에 필요한 최대 서브샘플링을 계산한다.
+                maxH |= subsampling == 1 || subsampling == 2 ? 1 : 0;
+                maxV |= subsampling == 1 || subsampling == 3 ? 1 : 0;
+            }
+            long blocksX = divideUp(samplesX, 8 << maxH) << maxH;
+            long blocksY = divideUp(samplesY, 8 << maxV) << maxV;
+            dcWidth = (int) divideUp(blocksX, side);
+            dcGroups = dcWidth * divideUp(blocksY, side);
+            int passes = frame.passShifts.length;
+            entries = acGroups == 1 && passes == 1 ? 1 : 2 + dcGroups + acGroups * passes;
+        }
     }
 
     /** Reads a group table with a known number of entries. / 항목 수가 주어진 그룹 목록을 읽는다. */

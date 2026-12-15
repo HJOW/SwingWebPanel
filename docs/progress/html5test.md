@@ -83,6 +83,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 같은 날 수평·수직 스퀴즈와 초기 미리보기용 기본 배치를 조회했다. JRE 6u45에서 홀수 길이 및 두 잔차 배치를 검증했다. libjxl이 별도로 인코딩한 32×19 Modular 파일에서 팔레트, RCT, 스퀴즈를 거쳐 복원한 RGB 1,824바이트가 참조와 일치했다. [libjxl squeeze](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/modular/transform/squeeze.cc)
 
+이어 JRE 6u45에서 다중 그룹의 홀수 치수 RGBA16 613×367, 회색16 605×361, 손실 RGB8 613×367 파일을 읽었다. 원시 표본의 SHA-256은 모두 각각의 libjxl 참조와 일치했다. 2패스의 합성 자료로 비어 있는 첫 패스, 전역 및 타일 경계와 마지막 열을 확인했다. [libjxl Modular tiled decoding](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_modular.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
