@@ -701,6 +701,9 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             String credentials = request.getCredentials();
             boolean withCredentials = WebRequest.CREDENTIALS_INCLUDE.equals(credentials);
             String workerType = r.getServiceWorkerType();
+            if (WebResponse.TYPE_OPAQUE.equals(workerType)) {
+                return WebResponse.opaque(full ? r : null);
+            }
             String type;
             if (WebResponse.TYPE_BASIC.equals(workerType) || WebResponse.TYPE_CORS.equals(workerType)) {
                 // 워커가 받은 이미 필터링된 응답의 종류와 공개 헤더를 유지한다.
@@ -710,8 +713,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             } else if (WebRequest.MODE_SAME_ORIGIN.equals(mode)) {
                 return WebResponse.futileError("the request was redirected to the other origin " + finalUrl + " but the mode is same-origin");
             } else if (WebRequest.MODE_NO_CORS.equals(mode)) {
-                WebResponse opaque = new WebResponse(WebResponse.TYPE_OPAQUE);
-                return opaque;
+                return WebResponse.opaque(full ? r : null);
             } else {
                 if (workerType == null && !OriginPolicy.mayScriptReadBody(initiator, finalOrigin, RequestPurpose.XHR, r, withCredentials)) {
                     return WebResponse.futileError("blocked by CORS policy: no suitable Access-Control-Allow-Origin header for " + finalUrl);

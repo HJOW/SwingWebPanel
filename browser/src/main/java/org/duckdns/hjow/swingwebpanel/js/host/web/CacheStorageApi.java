@@ -360,7 +360,7 @@ final class CacheStorageApi {
             throw JsException.typeError("A partial, unusable or wildcard Vary response cannot be cached");
         }
         final Response metadata = new Response(response.type, response.url, response.status, response.statusText, response.redirected,
-                response.headers.guard, response.headers.list, null);
+                response.headers.guard, response.headers.list, null, response.opaqueSource);
         if (!response.hasRepeatableBody() && response.stream == null) {
             write.accept(new Entry(request, metadata));
             return;

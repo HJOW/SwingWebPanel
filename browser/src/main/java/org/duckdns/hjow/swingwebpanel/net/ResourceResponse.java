@@ -53,6 +53,18 @@ public final class ResourceResponse {
         return response;
     }
 
+    /** Forwards the internal response of an opaque Fetch without changing its filtering semantics. / 불투명 Fetch의 내부 응답을 필터 의미를 유지하며 전달한다. */
+    public static ResourceResponse forwardOpaque(String requestUrl, ResourceResponse source) {
+        List<String[]> headers = new ArrayList<String[]>();
+        for (String name : source.getHeaderNames()) { // 우회 전달에도 응답 정책 검사에 필요한 원본 헤더를 보존한다.
+            for (String value : source.getHeaders(name)) { // 여러 번 수신한 헤더 값도 내부 응답에 유지한다.
+                headers.add(new String[] {name, value});
+            }
+        }
+        return fromServiceWorker(requestUrl, source.getFinalUrl(), source.getStatus(), source.getReason(), headers,
+                source.getBody(), "opaque", !source.getRedirects().isEmpty());
+    }
+
     /** Live source waiting to be claimed by the network consumer. / 네트워크 소비자의 인수를 기다리는 실시간 소스. */
     private InputStream workerStream;
 

@@ -232,6 +232,8 @@ public final class ServiceWorkerIntegrationTest {
                     .header("Access-Control-Allow-Origin", "*").header("Access-Control-Expose-Headers", "x-safe")
                     .header("x-safe", "forwarded").header("x-secret", "hidden"));
             remote.routeFixed("/blocked", TestHttpServer.Response.ok("text/plain", "unshared"));
+            remote.routeFixed("/opaque", TestHttpServer.Response.ok("text/plain", "private")
+                    .header("x-safe", "private").header("Vary", "*"));
             remote.start();
             String target = quote(remote.url("/"));
             local.routeFixed("/register", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
@@ -239,8 +241,9 @@ public final class ServiceWorkerIntegrationTest {
             local.routeFixed("/page", TestHttpServer.Response.html(REPORT + "<script>(async function(){var target=" + target + ";"
                     + "async function inspect(r){return [r.type,r.status,r.headers.get('x-safe'),r.headers.get('x-secret'),await r.text()].join(',');}"
                     + "var result=[await inspect(await fetch(target+'virtual')),await inspect(await fetch(target+'virtual',{mode:'no-cors'})),"
-                    + "await inspect(await fetch(target+'allowed'))];"
-                    + "for(var pair of [[target+'blocked','cors'],['/wrong-mode','same-origin']]){"
+                    + "await inspect(await fetch(target+'allowed')),await inspect(await fetch(target+'opaque',{mode:'no-cors'})),"
+                    + "await inspect(await fetch('/stored',{mode:'no-cors'}))];"
+                    + "for(var pair of [[target+'blocked','cors'],['/wrong-mode','same-origin'],['/stored','cors']]){"
                     + "try{await fetch(pair[0],{mode:pair[1]});result.push('FAIL');}catch(e){result.push(e.name);}}"
                     + "report(result.join('|'));})().catch(bad);</script>"));
             local.routeFixed("/worker.js", TestHttpServer.Response.ok("text/javascript", "var target=" + target + ";"
@@ -248,12 +251,16 @@ public final class ServiceWorkerIntegrationTest {
                     + "if(url===target+'virtual')e.respondWith(new Response('synthetic',{headers:{'x-safe':'visible','x-secret':'hidden',"
                     + "'Access-Control-Expose-Headers':'x-safe'}}));"
                     + "if(url===target+'allowed'||url===target+'blocked')e.respondWith(fetch(e.request));"
+                    + "if(url===target+'opaque')e.respondWith((async function(){var reply=await fetch(e.request);"
+                    + "var cache=await caches.open('opaque');await cache.put(e.request,reply.clone());return reply;})());"
+                    + "if(new URL(url).pathname==='/stored')e.respondWith((async function(){var cache=await caches.open('opaque');"
+                    + "return cache.match(target+'opaque');})());"
                     + "if(new URL(url).pathname==='/wrong-mode')e.respondWith(fetch(target+'allowed'));};"));
             local.start();
             panel.setPage(local.url("/register"));
             Check.equal("registered", await(panel), "worker controls the next document");
             panel.setPage(local.url("/page"));
-            Check.equal("cors,200,visible,,synthetic|opaque,0,,,|cors,200,forwarded,,network|TypeError|TypeError",
+            Check.equal("cors,200,visible,,synthetic|opaque,0,,,|cors,200,forwarded,,network|opaque,0,,,|opaque,0,,,|TypeError|TypeError|TypeError",
                     await(panel, "registered"), "synthetic and forwarded responses preserve allowed data without authorizing unshared resources");
         } finally {
             panel.dispose();

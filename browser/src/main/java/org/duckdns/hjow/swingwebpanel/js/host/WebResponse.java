@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,6 +32,21 @@ public final class WebResponse {
 
     /** The response type. / 응답 종류. */
     private final String type;
+
+    /** Internal source carried independently of the public opaque fields. / 공개 불투명 필드와 별개로 전달하는 내부 소스. */
+    private ResourceResponse opaqueSource;
+
+    /** Creates an opaque response without exposing the underlying network fields. / 기반 네트워크 필드를 노출하지 않는 불투명 응답을 만든다. */
+    public static WebResponse opaque(ResourceResponse source) {
+        WebResponse response = new WebResponse(TYPE_OPAQUE);
+        response.opaqueSource = source;
+        return response;
+    }
+
+    /** Reads the internal source for Fetch and Service Worker forwarding. / Fetch와 Service Worker 전달에 쓸 내부 소스를 읽는다. */
+    public ResourceResponse getOpaqueSource() {
+        return opaqueSource;
+    }
 
     /** The status code, 0 for opaque responses and errors. / 상태 코드. 불투명 응답과 오류는 0. */
     private int status;

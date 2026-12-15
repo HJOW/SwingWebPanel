@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b3-b2-d Service Worker 불투명 응답 (2026-12-16) ===
+현재 작업 번호: P63-11-b3-b2-d 완료.
+완료한 내용: 워커 Fetch와 Cache를 거치는 원격 불투명 응답에서 내부 상태·헤더·본문을 Web API가 노출하는 값과 분리한다. 원래 요청이 no-cors인 때에만 가로챈 Fetch에서 사용할 수 있다. 불투명 항목의 캐시 할당량은 실제 본문 길이와 무관하다.
+변경 파일: PageWebRequests, WebResponse, FetchApi, WebApis, CacheStorageApi, ResourceResponse, CacheStorage, ServiceWorkerIntegrationTest, 계획 및 공개 계약.
+검증 결과: JDK 6u45 직접 컴파일과 JRE 6u45 ServiceWorker 집중 시험 14건 통과(build/p63-sw-opaque-focus.log). 서로 다른 두 오리진에서 직접·복제·Cache 조회의 상태 0과 헤더·본문 가림, cors 요청의 TypeError를 확인했다.
+미해결 사항: 불투명 수동 리디렉션과 전용 리소스 요청의 추가 검증.
+다음 작업 번호: P63-11-b3 및 P63-14.
+
 === P63-11-b3-b2-c Service Worker 스트리밍 응답 (2026-12-16) ===
 현재 작업 번호: P63-11-b3-b2-c 완료.
 완료한 내용: 워커가 제공한 일회성 응답의 헤더와 읽기 소스를 분리해 게시한다. 원래 요청의 정책, 크기 제한 및 취소를 적용하고 워커 렐름의 응답 바이트를 요청에 맞춰 청크 단위로 가져온다.

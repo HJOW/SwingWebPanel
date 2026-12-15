@@ -191,10 +191,18 @@ public final class CacheStorage {
         private final List<String[]> headers;
         /** Body bytes, or null for a response without a body. / 본문 바이트. 본문이 없으면 null. */
         private final byte[] bytes;
+        /** Native network response kept separately from visible opaque fields. / 공개 불투명 필드와 별개로 보관하는 네이티브 네트워크 응답. */
+        public final org.duckdns.hjow.swingwebpanel.net.ResourceResponse opaqueSource;
 
         /** Takes a detached snapshot suitable for use by a different realm. / 다른 렐름에서 쓸 수 있는 분리 스냅샷을 만든다. */
         public Response(String type, String url, int status, String statusText, boolean redirected, String guard,
                 List<String[]> headers, byte[] bytes) {
+            this(type, url, status, statusText, redirected, guard, headers, bytes, null);
+        }
+
+        /** Preserves a filtered response along with its hidden, forwarding-only data. / 필터된 응답과 숨겨진 전달 전용 자료를 보관한다. */
+        public Response(String type, String url, int status, String statusText, boolean redirected, String guard,
+                List<String[]> headers, byte[] bytes, org.duckdns.hjow.swingwebpanel.net.ResourceResponse opaqueSource) {
             this.type = type;
             this.url = url;
             this.status = status;
@@ -203,6 +211,7 @@ public final class CacheStorage {
             this.guard = guard;
             this.headers = copyHeaders(headers);
             this.bytes = bytes == null ? null : bytes.clone();
+            this.opaqueSource = opaqueSource;
         }
 
         /** Copies response headers for a new Fetch response. / 새 Fetch 응답용으로 응답 헤더를 복사한다. */
@@ -222,7 +231,9 @@ public final class CacheStorage {
 
         /** Counts allocated response bytes and metadata. / 응답 바이트와 메타데이터의 할당 크기를 센다. */
         long size() {
-            return 64 + 2L * (url.length() + statusText.length() + type.length()) + headerSize(headers) + (bytes == null ? 0 : bytes.length);
+            // 숨긴 바이트 수를 할당량 차이로 유추하지 못하도록 불투명한 응답에는 고정 크기를 적용한다.
+            return opaqueSource != null ? org.duckdns.hjow.swingwebpanel.net.FetchLimits.DEFAULT_MAX_MEMORY_BYTES
+                    : 64 + 2L * (url.length() + statusText.length() + type.length()) + headerSize(headers) + (bytes == null ? 0 : bytes.length);
         }
     }
 

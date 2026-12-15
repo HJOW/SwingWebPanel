@@ -358,8 +358,16 @@ public final class WebApis {
         final boolean redirected = response.redirected;
         String mode = request.getFetchMode();
         String redirect = request.getFetchRedirect();
-        // 내부 본문을 확보하지 못한 불투명 응답을 붙이지 않고 원래 요청 모드에 맞는 필터만 허용한다.
-        if (response.status < 200 || response.type.equals("error") || response.type.equals("opaque") || response.type.equals("opaqueredirect")
+        // 불투명 원격 응답은 원래 요청이 no-cors일 때만 내부 응답을 전송 단계로 넘긴다.
+        if ("opaque".equals(type)) {
+            org.duckdns.hjow.swingwebpanel.net.ResourceResponse source = response.opaqueSource;
+            result.complete("no-cors".equals(mode) && source != null
+                    && ("follow".equals(redirect) || source.getRedirects().isEmpty())
+                    ? org.duckdns.hjow.swingwebpanel.net.ResourceResponse.forwardOpaque(address, source) : null);
+            return;
+        }
+        // 나머지 위치와 응답 종류에도 원래 요청 모드와 리디렉션 규칙을 적용한다.
+        if (response.status < 200 || response.type.equals("error") || response.type.equals("opaqueredirect")
                 || response.unusable() || "same-origin".equals(mode) && "cors".equals(type) || redirected && redirect != null && !"follow".equals(redirect)
                 || mode == null && response.url.length() > 0 && !org.duckdns.hjow.swingwebpanel.net.Origin.of(address)
                     .isSameOrigin(org.duckdns.hjow.swingwebpanel.net.Origin.of(response.url))) {

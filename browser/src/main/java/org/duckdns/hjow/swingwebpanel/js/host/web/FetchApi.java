@@ -114,6 +114,8 @@ final class FetchApi {
     static final class ResponseObject extends BodyApi.BodyObject {
         /** The response type. / 응답 종류. */
         String type = "default";
+        /** Native response data kept beyond the script-visible opaque response. / 스크립트에 보이는 불투명 응답 외부에 보관하는 네이티브 응답 자료. */
+        org.duckdns.hjow.swingwebpanel.net.ResourceResponse opaqueSource;
 
         /** The URL or "". / URL 또는 "". */
         String url = "";
@@ -647,6 +649,7 @@ final class FetchApi {
         response.status = snapshot.status;
         response.statusText = snapshot.statusText;
         response.redirected = snapshot.redirected;
+        response.opaqueSource = snapshot.opaqueSource;
         response.headers = api.headers.create(snapshot.headers(), snapshot.guard);
         response.body = snapshot.bytes();
         return response;
@@ -1135,6 +1138,7 @@ final class FetchApi {
     private ResponseObject fromWeb(WebResponse w, boolean noBodyData) {
         ResponseObject r = new ResponseObject(responseProto);
         r.type = w.getType();
+        r.opaqueSource = w.getOpaqueSource();
         r.url = w.getUrl();
         r.redirected = w.isRedirected();
         r.status = w.getStatus();
@@ -1253,6 +1257,7 @@ final class FetchApi {
         }
         ResponseObject c = new ResponseObject(responseProto);
         c.type = s.type;
+        c.opaqueSource = s.opaqueSource;
         c.url = s.url;
         c.redirected = s.redirected;
         c.status = s.status;
