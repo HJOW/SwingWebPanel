@@ -498,3 +498,5 @@ FileSystem 활성 구성에서 페이지가 가상 파일을 생성하고 `P63 F
 - WebAssembly는 사용자 지시로 이번 목표에서 제외한 P63-12다. JPEG XL은 구현 중이며 `canvas.jxl`은 네 구성 모두 No다. JPEG XR의 사이트 판정은 Yes이며, 좁은 하드 타일 적합성의 한계는 P63-05-c와 기능 표 IMG-11에서 추적한다.
 
 원본은 `build/p63-14-component`, `build/p63-14-video`, `build/p63-14-filesystem`, `build/p63-14-desktop`에 있다. 첫 패키지는 코드 리비전 `4d1700a2`의 네 JAR을 사용했다. 이어진 구현 변경사항은 P63-14-b에서 다시 검사한다.
+
+2026-12-16 중간 재실행에는 JPEG XL Modular 역색 변환·팔레트까지 포함한 패키지를 사용했다. Windows JRE 6u45의 기본·비디오·FileSystem·데스크톱 네 구성이 이전과 같은 518/588점이었다. No 행은 각각 59·52·57·52개였고 `canvas.jxl`은 No였다. 결과 원본은 `build/p63-14-{component,video,filesystem,desktop}-2/report.tsv`에 있다. Maven 회귀 재실행은 브라우저 시험 4,898개가 통과했고 물리 오디오를 열지 못한 HLS HTTP 시험 하나가 실패했다. 해당 시험에 기존 시험용 오디오 출력을 연결한 뒤 HTTP 범위 요청과 PCM 전달을 포함한 집중 시험 세 개가 통과했다. [HTML5test](https://html5test.co/)

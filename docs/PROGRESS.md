@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-14-b 중간 재실행 및 HLS 시험 환경 (2026-12-16) ===
+현재 작업 번호: P63-14-b 진행 중.
+완료한 내용: JPEG XL 엔트로피·프레임과 Modular 팔레트까지 갖춘 패키지를 네 환경에서 재실행했다. HLS HTTP 통합 시험은 기존 가짜 오디오 출력으로 확인해 물리 장치 의존을 제거하고 복호 PCM 전달을 단언한다.
+변경 파일: AdaptiveNetworkPlaybackTest, AudioIntegrationTest 및 검증 문서.
+검증 결과: 두 선택 모듈의 Maven 패키징 성공(build/p63-14-package-2.log). JRE 6u45 실제 HTML5test 네 환경 모두 518/588점이며 분류된 No는 기본 59·비디오 52·FileSystem 57·데스크톱 52건이었다(build/p63-14-{component,video,filesystem,desktop}-2/report.tsv). 이전 전체 회귀는 브라우저 4,898건 통과 및 HLS 한 건 실패였다. 장치 없는 환경에서의 HLS 집중 재검증은 3건 통과(build/p63-14-adaptive-focus.log).
+미해결 사항: 전체 회귀 재실행 및 범위 내 잔여 기능 반영 뒤 최종 재검증.
+다음 작업 번호: P63-14-b와 P63-05-a3-c3-b.
+
 === P63-05-a3-c3-a JPEG XL 가역 색 변환과 팔레트 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-c3-a 완료.
 완료한 내용: Modular 평면의 가역 색 변환과 채널 치환, 명시 팔레트·암시 색 및 차분 팔레트, 메타데이터 평면 크기를 처리한다.

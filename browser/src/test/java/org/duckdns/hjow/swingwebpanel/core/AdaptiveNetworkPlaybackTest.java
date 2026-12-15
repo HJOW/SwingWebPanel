@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
+import org.duckdns.hjow.swingwebpanel.media.playback.FakeOutputs;
 import org.duckdns.hjow.swingwebpanel.media.streaming.MediaSegments;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -18,7 +19,8 @@ public class AdaptiveNetworkPlaybackTest {
         List<MediaSegments.Segment> pieces = MediaSegments.create(false).append(bytes);
         final int init = pieces.get(0).length();
         TestHttpServer server = new TestHttpServer();
-        SwingWebPanel panel = FrameTestSupport.newPanel(400, 250);
+        FakeOutputs outputs = new FakeOutputs();
+        SwingWebPanel panel = AudioIntegrationTest.newPanel(outputs);
         try {
             server.routeFixed("/page", TestHttpServer.Response.html("<video id=v muted></video><script>const v=document.getElementById('v');"
                     + "v.onerror=()=>sessionStorage.setItem('hls','error:'+v.error.code+':'+v.error.message);"
@@ -48,6 +50,7 @@ public class AdaptiveNetworkPlaybackTest {
             FrameTestSupport.awaitStored(panel, "hls-types", "maybe:probably:");
             FrameTestSupport.awaitStored(panel, "hls", "1.05:1");
             Check.isTrue(server.awaitRequests(5, 2000L), "navigation, redirect, manifest, two partial responses");
+            Check.isTrue(outputs.await(0).written().length > 0, "decoded audio reaches the test output");
         } finally {
             panel.dispose();
             server.stop();

@@ -99,7 +99,7 @@ public class AudioIntegrationTest {
      * @return the component / 컴포넌트
      * @throws Exception if the EDT fails / EDT 가 실패하면
      */
-    private static SwingWebPanel newPanel(final FakeOutputs outs) throws Exception {
+    static SwingWebPanel newPanel(final FakeOutputs outs) throws Exception {
         final SwingWebPanel[] result = new SwingWebPanel[1];
         SwingUtilities.invokeAndWait(new Runnable() {
             /**
