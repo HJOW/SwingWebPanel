@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-c2-c3-b3-b2-b2-b JPEG XR CMYK ICC 조회 형식 (2026-12-15) ===
+현재 작업 번호: P63-05-c2-c3-b3-b2-b2-b 및 P63-05-c2-c3-b3-b2-b 완료.
+완료한 내용: ICC.1:2022 10.10~10.12절에 따라 CMYK 지각 인텐트의 lut8Type·lut16Type·lutAToBType을 해석한다. 다단계 표의 독립 축·함수 곡선·행렬과 구형/현행 Lab 부호화를 적용한다.
+변경 파일: CmykColorProfile·IccProfile, 내장 ICC 두 형식의 JPEG XR 시험, 계획·기능 표·형식 기록.
+검증 결과: JDK 6u45 컴파일과 JRE 6u45 JPEG XR 63건 통과(build/p63-05-c2-c3-b3-b2-b2-b.log). 별도 알파를 공유하는 lut8Type·lutAToBType 영상 966화소의 알파가 일치했다. 수식으로 구한 색과의 최대 허용 편차는 1이다.
+미해결 사항: 원시 YUV·다성분 출력, 별도 RGB·회색 ICC의 JPEG XR 통합, 좁은 하드 타일과 인코더.
+다음 작업 번호: P63-05-c2-c3-b3-b2-c.
+
 === P63-05-c2-c3-b3-b2-b2-a JPEG XR CMYK 화면 변환과 별도 알파 (2026-12-15) ===
 현재 작업 번호: P63-05-c2-c3-b3-b2-b2-a 완료.
 완료한 내용: JPEG XR의 CMYK·CMYKDIRECT를 화면에 표시한다. ICC A2B0 lut16Type과 기본 SWOP TR 003 프로파일을 Java로 해석하고 색만 sRGB로 변환한다. 내장 변환이 유효하지 않으면 기본 프로파일을 적용한다.

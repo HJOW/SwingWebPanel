@@ -4,34 +4,50 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Converts four-channel ICC lut16Type profiles to sRGB. / 4채널 ICC lut16Type 프로파일을 sRGB로 변환한다. */
+/** Converts four-channel ICC lookup profiles to sRGB. / 4채널 ICC 조회 표 프로파일을 sRGB로 변환한다. */
 public final class CmykColorProfile {
     /** Conversion from the ICC connection space's adopted white to sRGB. / ICC 연결 공간의 기준 백색점에서 sRGB로의 변환. */
     private static final ColorProfile.XyzTransform TO_RGB = ColorProfile.fromXyz(ColorMath.D50_ICC_XYZ);
 
-    /** Input curves, color grid and output curves in profile order. / 프로파일 순서로 놓은 입력 곡선, 색 격자 및 출력 곡선. */
+    /** Color grid in profile order. / 프로파일 순서로 놓은 색 격자. */
     private final char[] tables;
-    /** Number of grid entries along one ink axis. / 잉크 축 하나의 격자 항목 수. */
-    private final int grid;
-    /** Number of samples in each one-dimensional input curve. / 각 1차원 입력 곡선의 표본 수. */
-    private final int inputEntries;
-    /** Number of samples in each one-dimensional output curve. / 각 1차원 출력 곡선의 표본 수. */
-    private final int outputEntries;
-    /** Whether the output is encoded as legacy ICC Lab. / 출력이 이전 ICC Lab 형식인지 여부. */
+    /** Number of grid entries along each ink axis. / 잉크 축별 격자 항목 수. */
+    private final int[] grid;
+    /** Offsets to the next grid sample along each axis. / 각 축을 따라 다음 격자 표본까지의 간격. */
+    private final int[] strides;
+    /** Four curves mapping device ink to grid coordinates. / 장치 잉크 값을 격자 좌표로 바꾸는 곡선 넷. */
+    private final Transfer[] input;
+    /** Optional three curves mapping the grid results to matrix inputs. / 격자 결과를 행렬 입력으로 바꾸는 선택 곡선 셋. */
+    private final Transfer[] middle;
+    /** Optional three-by-three matrix followed by three offsets. / 3×3 행렬과 이어지는 세 오프셋. 없으면 null. */
+    private final double[] matrix;
+    /** Three curves mapping to the profile connection space. / 프로파일 연결 공간으로 바꾸는 곡선 셋. */
+    private final Transfer[] output;
+    /** Whether the connection space uses Lab. / 연결 공간이 Lab을 사용하는지 여부. */
     private final boolean lab;
+    /** Whether Lab uses the lut16Type legacy encoding. / Lab이 lut16Type의 이전 부호화를 사용하는지 여부. */
+    private final boolean legacy;
 
     /** Stores the validated ink transform. / 검증한 잉크 변환을 저장한다.
-     * @param tables input, grid and output entries / 입력·격자·출력 항목
-     * @param grid grid points per dimension / 차원마다의 격자점 수
-     * @param inputEntries input table entries per ink / 잉크마다의 입력 표 항목 수
-     * @param outputEntries output table entries per PCS channel / 연결 공간 채널마다의 출력 표 항목 수
-     * @param lab true for legacy Lab encoding, false for XYZ / 이전 Lab 부호화면 true, XYZ면 false */
-    CmykColorProfile(char[] tables, int grid, int inputEntries, int outputEntries, boolean lab) {
+     * @param tables color grid entries / 색 격자 항목
+     * @param grid grid points per dimension / 차원별 격자점 수
+     * @param input input channel curves / 입력 채널 곡선
+     * @param middle middle channel curves or null / 중간 채널 곡선 또는 null
+     * @param matrix optional matrix and offsets / 선택 행렬과 오프셋
+     * @param output output channel curves / 출력 채널 곡선
+     * @param lab true for Lab encoding, false for XYZ / Lab 부호화면 true, XYZ면 false
+     * @param legacy true for legacy Lab encoding / 이전 Lab 부호화면 true */
+    CmykColorProfile(char[] tables, int[] grid, Transfer[] input, Transfer[] middle, double[] matrix, Transfer[] output, boolean lab,
+            boolean legacy) {
         this.tables = tables;
         this.grid = grid;
-        this.inputEntries = inputEntries;
-        this.outputEntries = outputEntries;
+        this.strides = new int[] { 3 * grid[3] * grid[2] * grid[1], 3 * grid[3] * grid[2], 3 * grid[3], 3 };
+        this.input = input;
+        this.middle = middle;
+        this.matrix = matrix;
+        this.output = output;
         this.lab = lab;
+        this.legacy = legacy;
     }
 
     /** Reads a device profile or selects the SWOP TR 003 default recommended in T.832 Annex C.
@@ -89,22 +105,36 @@ public final class CmykColorProfile {
         double magenta = gridPosition(ink, 1);
         double yellow = gridPosition(ink, 2);
         double black = gridPosition(ink, 3);
-        int ci = Math.min(grid - 2, (int) cyan);
-        int mi = Math.min(grid - 2, (int) magenta);
-        int yi = Math.min(grid - 2, (int) yellow);
-        int ki = Math.min(grid - 2, (int) black);
-        int start = 4 * inputEntries + (((ci * grid + mi) * grid + yi) * grid + ki) * 3;
+        int ci = Math.min(grid[0] - 2, (int) cyan);
+        int mi = Math.min(grid[1] - 2, (int) magenta);
+        int yi = Math.min(grid[2] - 2, (int) yellow);
+        int ki = Math.min(grid[3] - 2, (int) black);
+        int start = ci * strides[0] + mi * strides[1] + yi * strides[2] + ki * strides[3];
         double first = channel(start, 0, cyan - ci, magenta - mi, yellow - yi, black - ki);
         double second = channel(start, 1, cyan - ci, magenta - mi, yellow - yi, black - ki);
         double third = channel(start, 2, cyan - ci, magenta - mi, yellow - yi, black - ki);
+        // 중간 곡선과 아핀 행렬이 있는 mAB 표에는 B 출력 곡선보다 먼저 적용한다.
+        if (matrix != null) {
+            double a = evaluate(middle[0], first);
+            double b = evaluate(middle[1], second);
+            double c = evaluate(middle[2], third);
+            first = matrix[0] * a + matrix[1] * b + matrix[2] * c + matrix[9];
+            second = matrix[3] * a + matrix[4] * b + matrix[5] * c + matrix[10];
+            third = matrix[6] * a + matrix[7] * b + matrix[8] * c + matrix[11];
+        }
+        first = evaluate(output[0], first);
+        second = evaluate(output[1], second);
+        third = evaluate(output[2], third);
         if (!lab) {
-            return TO_RGB.convert(first / 32768, second / 32768, third / 32768);
+            return TO_RGB.convert(first * 65535 / 32768, second * 65535 / 32768, third * 65535 / 32768);
         }
         // lut16Type Lab의 L* 백색은 FF00이고 a*·b*의 중립은 8000이다.
-        double f = (first * 100 / 65280 + 16) / 116;
-        double x = labInverse(f + (second / 256 - 128) / 500) * ColorMath.D50_ICC_XYZ[0];
+        double lScale = legacy ? 65535.0 / 65280 : 1;
+        double abScale = legacy ? 65535.0 / 256 : 255;
+        double f = (first * lScale * 100 + 16) / 116;
+        double x = labInverse(f + (second * abScale - 128) / 500) * ColorMath.D50_ICC_XYZ[0];
         double y = labInverse(f);
-        double z = labInverse(f - (third / 256 - 128) / 200) * ColorMath.D50_ICC_XYZ[2];
+        double z = labInverse(f - (third * abScale - 128) / 200) * ColorMath.D50_ICC_XYZ[2];
         return TO_RGB.convert(x, y, z);
     }
 
@@ -114,21 +144,19 @@ public final class CmykColorProfile {
      * @return interpolated grid coordinate / 보간한 격자 좌표 */
     private double gridPosition(long packed, int channel) {
         int ink = (int) (packed >>> (48 - channel * 16)) & 65535;
-        return curve(channel * inputEntries, inputEntries, ink) * (grid - 1.0) / 65535;
+        return evaluate(input[channel], ink / 65535.0) * (grid[channel] - 1);
     }
 
-    /** Evaluates a grid channel and its output curve. / 격자의 한 출력 채널과 해당 출력 곡선을 계산한다.
+    /** Interpolates one grid channel. / 격자의 한 출력 채널을 보간한다.
      * @param start first grid corner / 첫 격자 모서리
      * @param component PCS channel number / 연결 공간 채널 번호
      * @param c cyan coordinate fraction / 시안 좌표 소수부
      * @param m magenta coordinate fraction / 마젠타 좌표 소수부
      * @param y yellow coordinate fraction / 노랑 좌표 소수부
      * @param k black coordinate fraction / 검정 좌표 소수부
-     * @return encoded connection-space value / 부호화된 연결 공간 값 */
+     * @return normalized grid output / 0~1 사이의 격자 출력 */
     private double channel(int start, int component, double c, double m, double y, double k) {
         double value = 0;
-        int row = grid * 3;
-        int layer = grid * row;
         // 네 축의 인접점 16개를 가중합한다. 검정 축은 프로파일에서 가장 빠르게 움직인다.
         for (int corner = 0; corner < 16; corner++) {
             int index = start + component;
@@ -136,23 +164,20 @@ public final class CmykColorProfile {
             weight *= (corner & 2) == 0 ? 1 - y : y;
             weight *= (corner & 4) == 0 ? 1 - m : m;
             weight *= (corner & 8) == 0 ? 1 - c : c;
-            index += (corner & 1) * 3 + ((corner >>> 1) & 1) * row + ((corner >>> 2) & 1) * layer + (corner >>> 3) * layer * grid;
+            index += (corner & 1) * strides[3] + ((corner >>> 1) & 1) * strides[2]
+                    + ((corner >>> 2) & 1) * strides[1] + (corner >>> 3) * strides[0];
             value += tables[index] * weight;
         }
-        int firstOutput = 4 * inputEntries + 3 * grid * grid * grid * grid;
-        return curve(firstOutput + component * outputEntries, outputEntries, value);
+        return value / 65535;
     }
 
-    /** Interpolates an unsigned 16-bit one-dimensional curve. / 부호 없는 16비트 1차원 곡선을 보간한다.
-     * @param start first curve sample offset / 첫 곡선 표본의 위치
-     * @param samples number of curve samples / 곡선 경계 표본 수
-     * @param input value between zero and 65535 / 0과 65535 사이의 값
-     * @return interpolated curve sample / 보간한 곡선 표본 */
-    private double curve(int start, int samples, double input) {
-        double position = input * (samples - 1) / 65535;
-        int index = Math.min(samples - 2, (int) position);
-        double left = tables[start + index];
-        return left + (tables[start + index + 1] - left) * (position - index);
+    /** Evaluates an ICC curve within the lookup domain. / 조회 영역에서 ICC 곡선을 계산한다.
+     * @param curve ICC input, middle or output curve / ICC 입력·중간·출력 곡선
+     * @param value curve argument / 곡선 입력값
+     * @return normalized curve output / 0~1 사이의 곡선 출력 */
+    private static double evaluate(Transfer curve, double value) {
+        double output = curve.toLinear(value > 0 ? Math.min(1, value) : 0);
+        return output > 0 ? Math.min(1, output) : 0;
     }
 
     /** Evaluates the inverse CIE Lab lightness function. / CIE Lab 밝기 함수를 역으로 계산한다.

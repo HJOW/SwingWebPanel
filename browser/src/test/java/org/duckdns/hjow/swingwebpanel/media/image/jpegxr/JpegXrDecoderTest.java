@@ -378,6 +378,14 @@ public final class JpegXrDecoderTest {
         Check.equal(0x00FFFFFF, pixels[0], "unprinted SWOP paper with zero alpha");
     }
 
+    /** Checks the legacy eight-bit and ICC v4 multi-stage lookups with independent expected display values.
+     * 이전 8비트 조회 표와 ICC v4 다단계 조회 표를 독립 표시 기준값과 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testCmykEmbeddedLut8AndMultiStageProfiles() throws Exception {
+        compareLinear("jpegxr-cmyk-profile-mft1", 5162, 23, 21, 1);
+        compareLinear("jpegxr-cmyk-profile-mab", 3646, 23, 21, 1);
+    }
+
     /** Compares the ink values of one CMYK test image. / CMYK 시험 영상 하나의 잉크 값을 비교한다.
      * @param name encoded and reference fixture basename / 부호화 및 기준 자료 이름
      * @param direct whether the stream uses CMYKDIRECT / 스트림이 CMYKDIRECT를 사용하는지 여부

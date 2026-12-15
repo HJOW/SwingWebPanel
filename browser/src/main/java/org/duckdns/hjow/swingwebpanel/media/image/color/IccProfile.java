@@ -36,6 +36,8 @@ final class IccProfile {
      * <code>curv</code> 태그가 가질 수 있는 표 항목의 최대 수(실제 프로파일의 16비트 표는 256~4096 개이다).
      */
     private static final int MAX_CURVE_ENTRIES = 65536;
+    /** Number of fixed-point operands of each parametric curve type. / 매개변수 곡선 형식별 고정 소수점 피연산자 수. */
+    private static final int[] CURVE_PARAMETERS = { 1, 3, 4, 5, 7 };
 
     /**
      * The profile bytes.
@@ -81,7 +83,7 @@ final class IccProfile {
         }
     }
 
-    /** Reads the perceptual 16-bit lookup table of a CMYK profile. / CMYK 프로파일의 지각 인텐트 16비트 조회 표를 읽는다.
+    /** Reads a CMYK profile's perceptual lookup transform. / CMYK 프로파일의 지각 인텐트 조회 변환을 읽는다.
      * @param data ICC profile bytes / ICC 프로파일 바이트
      * @return conversion or null for an unsupported or invalid profile / 변환. 미지원 또는 잘못된 프로파일이면 null. */
     static CmykColorProfile parseCmyk(byte[] data) {
@@ -100,25 +102,198 @@ final class IccProfile {
         }
         IccProfile profile = new IccProfile(data, (int) count);
         int[] tag = profile.find("A2B0");
-        if (tag == null || tag[1] < 52 || (long) tag[0] + tag[1] > size || !"mft2".equals(ascii(data, tag[0], 4))) {
+        if (tag == null || tag[1] < 32 || (long) tag[0] + tag[1] > size) {
             return null;
         }
+        int offset = tag[0];
+        if (data[offset + 8] != 4 || data[offset + 9] != 3) {
+            return null;
+        }
+        String type = ascii(data, offset, 4);
+        if ("mAB ".equals(type)) {
+            return profile.aToB(tag, lab);
+        }
+        // lut8Type의 PCSXYZ는 ICC에서 8비트 저장 형식을 정의하지 않았다.
+        if ("mft1".equals(type) && lab) {
+            return profile.fixedLut(tag, 1, true);
+        }
+        return "mft2".equals(type) ? profile.fixedLut(tag, 2, lab) : null;
+    }
+
+    /** Reads a legacy lut8Type or lut16Type transform. / 이전 lut8Type 또는 lut16Type 변환을 읽는다.
+     * @param tag offset and length of the transform / 변환의 오프셋과 길이
+     * @param bytes size of a table entry / 표 항목의 바이트 수
+     * @param lab whether PCS is Lab / 연결 공간이 Lab인지 여부
+     * @return parsed transformation or null / 해석한 변환 또는 null */
+    private CmykColorProfile fixedLut(int[] tag, int bytes, boolean lab) {
         int start = tag[0];
-        int grid = data[start + 10] & 255;
-        int inputEntries = u16(data, start + 48);
-        int outputEntries = u16(data, start + 50);
-        long cells = (long) grid * grid * grid * grid;
-        long total = 4L * inputEntries + 3 * cells + 3L * outputEntries;
-        if (data[start + 8] != 4 || data[start + 9] != 3 || grid < 2 || inputEntries < 2 || outputEntries < 2
-                || inputEntries > 4096 || outputEntries > 4096 || 52 + 2 * total > tag[1]) {
+        int header = bytes == 1 ? 48 : 52;
+        if (tag[1] < header) {
             return null;
         }
-        char[] tables = new char[(int) total];
-        // 곡선과 중심 표를 한 배열에 원래 16비트 정밀도로 보관한다.
-        for (int i = 0; i < tables.length; i++) {
-            tables[i] = (char) u16(data, start + 52 + i * 2);
+        int grid = d[start + 10] & 255;
+        int inputs = bytes == 1 ? 256 : u16(d, start + 48);
+        int outputs = bytes == 1 ? 256 : u16(d, start + 50);
+        long cells = 3L * grid * grid * grid * grid;
+        long total = header + bytes * (4L * inputs + cells + 3L * outputs);
+        if (grid < 2 || inputs < 2 || outputs < 2 || inputs > 4096 || outputs > 4096 || total > tag[1]) {
+            return null;
         }
-        return new CmykColorProfile(tables, grid, inputEntries, outputEntries, lab);
+        int gridOffset = start + header + bytes * 4 * inputs;
+        Transfer[] inCurves = tableCurves(start + header, bytes, inputs, 4);
+        Transfer[] outCurves = tableCurves(gridOffset + (int) cells * bytes, bytes, outputs, 3);
+        char[] gridValues = colorGrid(gridOffset, bytes, (int) cells);
+        return new CmykColorProfile(gridValues, new int[] { grid, grid, grid, grid }, inCurves, null, null, outCurves, lab, bytes == 2);
+    }
+
+    /** Reads the curve, color grid and optional matrix stages of an ICC lutAToBType transform.
+     * ICC lutAToBType 변환의 곡선·색 격자·선택 행렬을 읽는다.
+     * @param tag offset and length of the transform / 변환의 오프셋과 길이
+     * @param lab whether PCS is Lab / 연결 공간이 Lab인지 여부
+     * @return parsed transformation or null / 해석한 변환 또는 null */
+    private CmykColorProfile aToB(int[] tag, boolean lab) {
+        int start = tag[0];
+        int[] offsets = new int[5];
+        // 순서대로 B, 행렬, M, 색 격자, A 단계를 가리키는 태그 내부 오프셋이다.
+        for (int i = 0; i < offsets.length; i++) {
+            long offset = u32(d, start + 12 + i * 4);
+            if (offset != 0 && (offset < 32 || offset >= tag[1] || (offset & 3) != 0)) {
+                return null;
+            }
+            offsets[i] = (int) offset;
+        }
+        if (offsets[0] == 0 || offsets[3] == 0 || offsets[4] == 0 || (offsets[1] == 0) != (offsets[2] == 0)) {
+            return null;
+        }
+        int gridEnd = elementEnd(offsets, offsets[3], tag[1]);
+        int beginGrid = start + offsets[3];
+        if (gridEnd - offsets[3] < 20) {
+            return null;
+        }
+        int[] grid = new int[4];
+        long cells = 3;
+        // mAB는 각 입력 채널에 서로 다른 격자 폭을 지정할 수 있다.
+        for (int i = 0; i < grid.length; i++) {
+            grid[i] = d[beginGrid + i] & 255;
+            if (grid[i] < 2) {
+                return null;
+            }
+            cells *= grid[i];
+        }
+        int bytes = d[beginGrid + 16] & 255;
+        if (bytes < 1 || bytes > 2 || 20 + cells * bytes > gridEnd - offsets[3]) {
+            return null;
+        }
+        Transfer[] outCurves = curveSet(start, offsets[0], elementEnd(offsets, offsets[0], tag[1]), 3);
+        Transfer[] inCurves = curveSet(start, offsets[4], elementEnd(offsets, offsets[4], tag[1]), 4);
+        Transfer[] midCurves = null;
+        double[] matrix = null;
+        // 행렬과 M은 한 쌍이다. 아핀 오프셋 세 개가 행렬 아홉 성분 다음에 온다.
+        if (offsets[1] != 0) {
+            midCurves = curveSet(start, offsets[2], elementEnd(offsets, offsets[2], tag[1]), 3);
+            if (midCurves == null || elementEnd(offsets, offsets[1], tag[1]) - offsets[1] < 48) {
+                return null;
+            }
+            matrix = new double[12];
+            // 행렬과 오프셋은 모두 부호 있는 15.16 형식이다.
+            for (int i = 0; i < matrix.length; i++) {
+                matrix[i] = s15(start + offsets[1] + i * 4);
+            }
+        }
+        if (inCurves == null || outCurves == null) {
+            return null;
+        }
+        return new CmykColorProfile(colorGrid(beginGrid + 20, bytes, (int) cells), grid, inCurves, midCurves, matrix, outCurves, lab, false);
+    }
+
+    /** Finds the end of a transform element at the next higher offset. / 다음 높은 오프셋으로 변환 요소의 끝을 찾는다.
+     * @param offsets relative offsets of the elements / 요소의 상대 오프셋들
+     * @param offset beginning of the selected element / 선택한 요소의 시작 위치
+     * @param length transform size / 변환 크기
+     * @return exclusive upper bound / 경계 바로 다음 위치 */
+    private static int elementEnd(int[] offsets, int offset, int length) {
+        // 단계의 저장 순서와 적용 순서는 다를 수 있다.
+        for (int candidate : offsets) {
+            if (candidate > offset && candidate < length) {
+                length = candidate;
+            }
+        }
+        return length;
+    }
+
+    /** Reads the concatenated ICC curve tags for one transform stage. / 변환 단계 하나에 연달아 저장된 ICC 곡선 태그를 읽는다.
+     * @param base tag's absolute position / 태그의 절대 위치
+     * @param start relative element offset / 요소의 상대 오프셋
+     * @param end exclusive relative limit / 요소 경계 바로 다음의 상대 위치
+     * @param channels number of curves to read / 읽을 곡선 수
+     * @return curves, or null when an element is malformed / 곡선 배열. 요소가 잘못되었으면 null. */
+    private Transfer[] curveSet(int base, int start, int end, int channels) {
+        Transfer[] curves = new Transfer[channels];
+        // 각 곡선은 자신의 태그 타입과 길이를 갖고 다음 곡선은 4바이트 경계에서 시작한다.
+        for (int i = 0; i < channels; i++) {
+            if (end - start < 12) {
+                return null;
+            }
+            int position = base + start;
+            long size;
+            String type = ascii(d, position, 4);
+            if ("curv".equals(type)) {
+                size = 12 + 2 * u32(d, position + 8);
+            } else if ("para".equals(type)) {
+                int parameterType = u16(d, position + 8);
+                if (parameterType >= CURVE_PARAMETERS.length) {
+                    return null;
+                }
+                size = 12 + 4 * CURVE_PARAMETERS[parameterType];
+            } else {
+                return null;
+            }
+            if (size > end - start) {
+                return null;
+            }
+            curves[i] = curve(new int[] { position, (int) size });
+            if (curves[i] == null) {
+                return null;
+            }
+            start += (int) ((size + 3) & ~3L);
+        }
+        return curves;
+    }
+
+    /** Reads sampled curves from legacy table data. / 이전 조회 표 자료에서 표본 곡선을 읽는다.
+     * @param offset first table position / 첫 곡선 표 위치
+     * @param bytes entry width in bytes / 각 항목의 바이트 수
+     * @param entries samples per curve / 곡선당 표본 수
+     * @param channels number of parallel curves / 곡선 개수
+     * @return one curve per input or output channel / 입출력 채널마다 하나씩 만든 곡선 */
+    private Transfer[] tableCurves(int offset, int bytes, int entries, int channels) {
+        Transfer[] curves = new Transfer[channels];
+        // 채널 순서에 따라 곡선의 표본들을 읽는다.
+        for (int i = 0; i < channels; i++) {
+            double[] values = new double[entries];
+            // 원래 8·16비트 표를 같은 0~1 범위로 옮긴다.
+            for (int j = 0; j < entries; j++) {
+                values[j] = bytes == 1 ? (d[offset] & 255) / 255.0 : u16(d, offset) / 65535.0;
+                offset += bytes;
+            }
+            curves[i] = Transfer.table(values);
+        }
+        return curves;
+    }
+
+    /** Copies the color grid with three unsigned 16-bit values per point. / 격자점마다 부호 없는 16비트 값 세 개를 복사한다.
+     * @param offset start of the verified table / 검증한 표의 시작 위치
+     * @param bytes source bytes per value / 원본 값 하나당 바이트 수
+     * @param values total number of channel values / 전체 채널 값 개수
+     * @return normalized 16-bit grid table / 16비트로 정규화한 격자 표 */
+    private char[] colorGrid(int offset, int bytes, int values) {
+        char[] grid = new char[values];
+        // 8비트 표는 16비트 전체 범위에 대응시키고 16비트 표는 그대로 보관한다.
+        for (int i = 0; i < values; i++) {
+            int address = offset + i * bytes;
+            grid[i] = (char) (bytes == 1 ? (d[address] & 255) * 257 : u16(d, address));
+        }
+        return grid;
     }
 
     /**
@@ -270,11 +445,10 @@ final class IccProfile {
         }
         if ("para".equals(type)) {
             int fn = u16(d, off + 8);
-            int[] counts = { 1, 3, 4, 5, 7 };
-            if (fn >= counts.length || 12 + 4 * counts[fn] > tag[1]) {
+            if (fn >= CURVE_PARAMETERS.length || 12 + 4 * CURVE_PARAMETERS[fn] > tag[1]) {
                 return null;
             }
-            double[] params = new double[counts[fn]];
+            double[] params = new double[CURVE_PARAMETERS[fn]];
             // 매개변수는 s15Fixed16 형식이다.
             for (int i = 0; i < params.length; i++) {
                 params[i] = s15(off + 12 + 4 * i);
