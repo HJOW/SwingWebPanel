@@ -841,6 +841,10 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 
 요청은 User-Agent·추가 헤더·쿠키·SSL 확장 지점·CORS 사전 요청/안전 모드·CSP `connect-src`·리디렉션·스킴 제한을 같은 계층에서 적용한다. 응답 머리·본문·진행률은 페이지에 노출하지 않는다. 대기열에 넣은 요청은 페이지 이동이나 현재 문서의 폐기로 취소하지 않아 서버가 완료 본문을 받을 수 있다. 명시적인 `AbortSignal`은 없고, 컴포넌트의 프로세스 종료는 보장하지 않는다.
 
+### 5.50 Streams와 Fetch 업로드 (P63-07-e)
+
+`WritableStream`과 `TransformStream`, `ReadableStream.pipeTo()`·`pipeThrough()`, `TextEncoderStream`과 `TextDecoderStream`을 제공한다. Fetch의 `ReadableStream` 업로드에는 `duplex: "half"`가 필요하며 요청 모드는 `cors` 또는 `same-origin`이어야 한다. Java 요청 계층이 읽기 스트림의 바이트를 최대 16 MiB까지 모은 뒤 HTTP 전송을 시작한다. `keepalive`와 읽기 스트림을 함께 쓰면 `TypeError`가 발생한다. HTTP/1.1 청크 업로드, BYOB 리더 및 다른 렐름으로의 스트림 전송은 지원하지 않는다.
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

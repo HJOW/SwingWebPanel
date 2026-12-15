@@ -195,10 +195,13 @@ public class FetchTest {
         Check.equal("TypeError", f.js("noDuplex"), "duplex half is required");
         Check.equal("D", new String(f.env.started.get(1).request.getBody()), "one cloned request has the upload");
         Check.equal("D", new String(f.env.started.get(2).request.getBody()), "the other cloned request has the upload");
-        f.js("var alive=new ReadableStream({start(c){c.enqueue(new Uint8Array([69]));c.close();}});"
-                + "fetch('keepalive',{method:'POST',body:alive,duplex:'half',keepalive:true});");
+        f.js("var alive=new ReadableStream({start(c){c.enqueue(new Uint8Array([69]));c.close();}}),keepError;"
+                + "fetch('keepalive',{method:'POST',body:alive,duplex:'half',keepalive:true}).catch(e=>keepError=e.name);"
+                + "fetch('keepalive',{method:'POST',body:'repeatable',keepalive:true});");
         f.run();
-        Check.isTrue(f.env.started.get(3).request.isKeepalive(), "stream upload preserves keepalive on the transport request");
+        Check.equal("TypeError", f.js("keepError"), "keepalive cannot have a stream source");
+        Check.equal(4, f.env.started.size(), "only the repeatable keepalive body reaches transport");
+        Check.isTrue(f.env.started.get(3).request.isKeepalive(), "repeatable upload preserves keepalive");
     }
 
     /**

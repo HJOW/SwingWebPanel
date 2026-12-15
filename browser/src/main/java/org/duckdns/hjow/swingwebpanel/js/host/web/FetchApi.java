@@ -29,10 +29,10 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
  * policy, the HTTP cache and the same-origin policy with CORS) and resolves its promise with a <code>Response</code> after the
  * filtered HTTP headers arrive. Other resource kinds and integrity-checked responses may be buffered. It rejects with a
  * <code>TypeError</code> for a network error and with the signal's reason when an
- * <code>AbortSignal</code> aborts. A non-simple cross-origin request is announced with a CORS preflight by the request layer. Not supported,
- * and reported honestly instead of ignored: <code>redirect: "manual"</code>, <code>cache: "only-if-cached"</code>, and streaming request bodies.
- * A response can expose its received bytes as a <code>ReadableStream</code>. <code>keepalive</code> and <code>priority</code> are accepted
- * and have no effect.
+ * <code>AbortSignal</code> aborts. A non-simple cross-origin request uses the request layer's CORS preflight. A request stream
+ * with <code>duplex: "half"</code> is buffered up to 16 MiB before upload. A response can expose its bytes as a
+ * <code>ReadableStream</code>. <code>keepalive</code> retains a repeatable request across navigation. Options
+ * <code>redirect: "manual"</code> and <code>cache: "only-if-cached"</code> are rejected.
  * <p>
  * Fetch API 를 설치한다(Fetch 표준 5절): 전역 <code>fetch()</code> 함수와 Body mixin 을 가진 <code>Request</code>, <code>Response</code> 인터페이스.
  * <code>fetch()</code> 는 <code>Request</code> 를 만들고 컴포넌트의 요청 계층에 {@link WebRequest} 를 넘기며(요청 계층이 User-Agent, 추가 헤더, 자격 증명
@@ -40,7 +40,7 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
  * 이행한다. 다른 리소스 또는 무결성 검사 응답은 버퍼에 담을 수 있다. 네트워크 오류에는 <code>TypeError</code>로, 신호 중단에는 그 이유로 거부한다. 단순하지 않은 교차 오리진 요청은 CORS
  * 사전 요청으로 미리 알린다. 지원하지 않는 것은 무시하지 않고 솔직하게 알린다: <code>redirect: "manual"</code>, <code>cache: "only-if-cached"</code>.
  * <code>ReadableStream</code> 요청 본문은 <code>duplex: "half"</code> 와 함께 받아 16 MiB까지 반복 가능한 바이트로 먼저 모은다. 받은 응답 바이트는
- * <code>ReadableStream</code>으로 노출할 수 있다. <code>keepalive</code> 와 <code>priority</code> 는 받아들이되 효과가 없다.
+ * <code>ReadableStream</code>으로 노출할 수 있다. <code>keepalive</code>는 반복 가능한 요청을 페이지 이동 뒤에도 유지한다.
  */
 final class FetchApi {
 
@@ -567,6 +567,11 @@ final class FetchApi {
         boolean hasInitBody = initNonEmpty && !bodyInit.isNullOrUndefined();
         if ((hasInitBody || hasInputBody) && ("GET".equals(r.method) || "HEAD".equals(r.method))) {
             throw JsException.typeError("Failed to construct 'Request': Request with GET/HEAD method cannot have body.");
+        }
+        boolean streaming = hasInitBody ? bodyInit instanceof ReadableStreamObject
+                : hasInputBody && src.stream != null && !src.hasRepeatableBody();
+        if (streaming && (r.keepalive || WebRequest.MODE_NO_CORS.equals(r.mode))) {
+            throw JsException.typeError("Failed to construct 'Request': ReadableStream uploads require CORS or same-origin mode and no keepalive.");
         }
         if (hasInitBody) {
             if (bodyInit instanceof ReadableStreamObject && !isHalfDuplex(member(dict, "duplex"))) {
@@ -1322,9 +1327,7 @@ final class FetchApi {
             return;
         }
         if (!p.request.keepalive) {
-            if (!p.request.keepalive) {
-                api.track(p.call);
-            }
+            api.track(p.call);
         }
     }
 

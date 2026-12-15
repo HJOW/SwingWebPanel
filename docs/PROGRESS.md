@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-e Streams 및 Fetch 업로드 회귀 (2026-12-15) ===
+현재 작업 번호: P63-07-e 완료.
+완료한 내용: 작성기·변환·파이프·문자 인코딩 스트림을 다시 검증했다. ReadableStream 업로드는 Fetch의 duplex: "half"에서 지원하며 no-cors 및 keepalive 조합을 TypeError로 거부한다. 반복 가능한 Fetch 본문의 keepalive는 공통 요청 계층까지 전달한다.
+변경 파일: FetchApi, FetchTest, 계획·계약·기능 표·HTML5test 기록.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 Streams 7건·Fetch 15건 통과. 실제 HTML5test의 streams.writeable은 컴포넌트와 데스크톱 모두 Yes(432/588).
+미해결 사항: 업로드는 16 MiB까지 버퍼링한다. HTTP/1.1 청크 업로드, BYOB와 스트림 전송은 지원하지 않는다.
+다음 작업 번호: 사용자 요청에 따라 P63-05-a4의 JPEG XL 미지원 표시 후 전체 회귀.
+
 === P63-07-d Beacon 전송 한도와 CORS (2026-12-15) ===
 현재 작업 번호: P63-07-d 완료.
 완료한 내용: 진행 중인 Beacon·Fetch keepalive 본문의 공용 64 KiB 한도, MIME에 따른 CORS 사전 요청, 스킴·스트림의 TypeError를 적용했다.
