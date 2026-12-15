@@ -349,9 +349,9 @@ final class ElementExtras {
         });
         method(he, "click", 0, new NativeFunction.Call() {
             /**
-             * Dispatches a synthetic click event and follows an uncancelled object download link.
+             * Dispatches a synthetic click event and applies executable link and object download actions.
              * <p>
-             * 합성 click 이벤트를 전달하고 취소되지 않은 객체 다운로드 링크를 따라간다.
+             * 합성 click 이벤트를 전달하고 실행 가능한 링크와 객체 다운로드 동작을 적용한다.
              *
              * @param r    the realm / realm
              * @param self this value / this 값
@@ -365,8 +365,13 @@ final class ElementExtras {
                 if (e.hasAttribute("disabled") && ("button".equals(tag) || "input".equals(tag) || "select".equals(tag) || "textarea".equals(tag))) {
                     return Js.UNDEFINED;
                 }
-                if (e.clickFromScript() && "a".equals(tag) && e.hasAttribute("download")) {
-                    page.getEnvironment().activateObjectDownload(e);
+                if (e.clickFromScript() && "a".equals(tag)) {
+                    // 취소되지 않은 링크의 다운로드 또는 탐색 기본 동작을 호스트가 처리한다.
+                    if (e.hasAttribute("download")) {
+                        page.getEnvironment().activateObjectDownload(e);
+                    } else if (e.hasAttribute("href")) {
+                        page.getEnvironment().activateJavascriptLink(e);
+                    }
                 }
                 return Js.UNDEFINED;
             }

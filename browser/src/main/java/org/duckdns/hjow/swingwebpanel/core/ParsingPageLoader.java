@@ -86,6 +86,11 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      *                   (응답을 저장해야 하면 {@link DownloadRequiredException})
      */
     PageSnapshot loadSource(NavigationRequest request, PageEarlyHints early) throws Exception {
+        PageSnapshot stored = request.getRestore();
+        // javascript 탐색과 해당 항목의 이력 이동은 저장한 원문으로 새 문서를 만든다.
+        if (stored != null && stored.javascriptOrigin() != null && request.getType() != NavigationType.REFRESH) {
+            return stored.javascriptReplacement(stored.getContent(), stored.javascriptOrigin(), stored.getContentSecurityPolicy());
+        }
         if (delegate instanceof NetworkPageLoader) {
             ScriptServices bound = services;
             return ((NetworkPageLoader) delegate).load(request, early, bound == null ? null : bound.view.getVideoProvider(),
@@ -188,6 +193,10 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
      * @return stage or null / 준비 상태 또는 null */
     PageEarlyHints createEarlyHints(NavigationRequest request) {
         ScriptServices bound = services;
+        PageSnapshot stored = request.getRestore();
+        if (stored != null && stored.javascriptOrigin() != null && request.getType() != NavigationType.REFRESH) {
+            return null;
+        }
         SchemePolicy.Kind scheme = SchemePolicy.classify(request.getUrl());
         return bound != null && delegate instanceof NetworkPageLoader
                 && (scheme == SchemePolicy.Kind.HTTP || scheme == SchemePolicy.Kind.HTTPS) ? bound.view.createEarlyHints(request) : null;
@@ -439,7 +448,7 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         }
         // 페이지가 연 창의 처음 빈 문서는 창을 연 문서의 오리진과 기준 주소를 물려받는다.
         if (frame == null && request != null && request.getInheritedOrigin() != null) {
-            doc.setUrl("about:blank");
+            doc.setUrl(snapshot.getUrl());
             doc.setOriginUrl(request.getInheritedOrigin());
             if (request.getInheritedBase() != null) {
                 doc.setBaseUri(request.getInheritedBase());

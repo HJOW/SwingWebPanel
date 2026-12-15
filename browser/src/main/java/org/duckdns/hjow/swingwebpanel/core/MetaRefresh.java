@@ -171,7 +171,7 @@ final class MetaRefresh {
         if (header) {
             try {
                 target = UrlUtil.resolve(responseUrl, target);
-                if (!NavigationPolicy.allowed(responseUrl, target)) {
+                if ("javascript".equals(UrlUtil.getScheme(target)) || !NavigationPolicy.allowed(responseUrl, target)) {
                     return null;
                 }
             } catch (RuntimeException e) {

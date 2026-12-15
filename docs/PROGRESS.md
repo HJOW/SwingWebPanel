@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-c2 최상위 javascript 탐색 (2026-12-15) ===
+현재 작업 번호: P63-13-c2 완료.
+완료한 내용: 페이지의 링크·폼·Location에서 대상 문서의 실행 영역을 사용한다. 탐색은 대상 문서 확정과 오리진·CSP 확인 뒤 문서 큐에서 실행한다. 문자열 완료는 같은 URL의 이력 항목을 교체하고 이력 이동은 생성한 HTML 원문을 복원한다. 호스트의 setPage에는 기존 미지원 주소 오류 페이지를 적용한다.
+변경 파일: BrowserSession·FrameNavigator·PageRuntime·PageSnapshot·ParsingPageLoader, URL·클릭 경로, 새로고침 및 PDF 링크 제한, 탐색 통합 시험과 계획·계약.
+검증 결과: JRE 6u45에서 ScriptNavigationTest, PageInputTest, MetaRefreshIntegrationTest, UrlUtilTest, LegacyScriptCompatTest 및 ScriptExecutionPolicyTest 49건 통과(build/p63-13-c2-regression.log).
+미해결 사항: 프레임과 새 창의 실행 및 이력은 P63-13-c3에서 확인한다.
+다음 작업 번호: P63-13-c3.
+
 === P63-13-c1 javascript URL 평가 (2026-12-15) ===
 현재 작업 번호: P63-13-c1 완료.
 완료한 내용: 퍼센트 인코딩한 URL의 본문 전체를 문서의 기존 스크립트 환경에서 평가한다. 원시 문자열 완료만 HTML 후보로 돌려준다. CSP 탐색 유형은 script-src-elem의 대체 규칙을 사용하고 문서의 스크립트 허용 상태와 기존 오류·작업 시간 한도를 적용한다.

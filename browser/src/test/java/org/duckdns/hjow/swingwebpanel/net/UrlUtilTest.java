@@ -243,7 +243,9 @@ public class UrlUtilTest {
         Check.equal(SchemePolicy.Kind.BLOB, SchemePolicy.classify("blob:http://h/x"), "blob lookup is handled by its store");
         Check.equal(SchemePolicy.Kind.ABOUT_BLANK, SchemePolicy.classify("about:blank"), "about:blank");
         Check.equal(SchemePolicy.Kind.ABOUT_TEXT, SchemePolicy.classify("about:text"), "about:text");
-        final String[] blocked = { "file://nonlocal.invalid/c:/x", "jar:file:/x.jar!/a", "mailto:a@b.c", "javascript:alert(1)",
+        Check.equal(SchemePolicy.Kind.JAVASCRIPT, SchemePolicy.classify("javascript:alert(1)"), "script addresses are dispatched by navigation");
+        Check.isFalse(SchemePolicy.isFetchAllowed("javascript:alert(1)"), "a script address is never fetched");
+        final String[] blocked = { "file://nonlocal.invalid/c:/x", "jar:file:/x.jar!/a", "mailto:a@b.c",
             "ws://h/", "wss://h/", "about:srcdoc", "c:\\x", "gopher://h/" };
         // 금지 스킴은 모두 BLOCKED 로 분류되어야 한다.
         for (int i = 0; i < blocked.length; i++) {

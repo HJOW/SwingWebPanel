@@ -455,13 +455,30 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
             if (closed.get()) {
                 continue;
             }
-            if (w.length == 3) {
+            if (w.length == 1) {
+                ((Runnable) w[0]).run();
+            } else if (w.length == 3) {
                 applyHistoryState((ClonedValue) w[0], (String) w[1], ((Boolean) w[2]).booleanValue());
             } else {
                 applyNavigation((String) w[0], ((Boolean) w[1]).booleanValue());
             }
         }
         return !closed.get();
+    }
+
+    /** Runs an action after this document is confirmed, in request order. / 이 문서가 확정된 뒤 요청 순서에 맞춰 작업을 실행한다.
+     * @param action operation that can enqueue a document task / 문서 작업을 예약할 수 있는 동작 */
+    void afterConfirmation(Runnable action) {
+        synchronized (waitingFragments) {
+            if (closed.get()) {
+                return;
+            }
+            if (!confirmed) {
+                waitingFragments.add(new Object[] { action });
+                return;
+            }
+        }
+        action.run();
     }
 
     /**
@@ -587,6 +604,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
             scripts.getRealm().getConsole().message("error", "Navigation to " + url + " is not allowed");
             return;
         }
+        if (frame == null && "javascript".equals(UrlUtil.getScheme(url))) {
+            BrowsingContext entry = PageScripts.entryContext();
+            session.navigateJavascript(url, entry == null ? scripts : entry.getScripts(), scripts);
+            return;
+        }
         // 같은 문서 안의 이동인지는 문서의 현재 URL(history.pushState 로 바뀌었을 수 있다)과 비교한다.
         // 프레임 안의 스크립트는 프레임 자기 자신을 이동시킨다(같은 문서 안의 이동은 프레임이 처리한다). 최상위는 컴포넌트가 처리한다.
         if (frame != null) {
@@ -644,6 +666,15 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         BlobUrlStore.Entry blob = "blob".equals(UrlUtil.getScheme(url)) ? blobUrls.resolve(url) : null;
         if (blob != null) {
             session.downloadBlobFromPage(url, link.getAttribute("download"), blob);
+        }
+    }
+
+    /** Follows a script address using the same target selection as a browser window operation. / 브라우저 창과 같은 대상 선택 규칙으로 실행 주소를 따른다.
+     * @param link the anchor responsible for the click / 클릭을 일으킨 앵커 */
+    public void activateJavascriptLink(Element link) {
+        String url = PageInput.resolve(link);
+        if (isScriptingEnabled() && link.getOwnerDocument() == scripts.getDocument() && "javascript".equals(UrlUtil.getScheme(url))) {
+            FrameNavigator.open(session, frameSet(), frame, browsingContext.getTop(), FrameNavigator.targetOf(link), url);
         }
     }
 

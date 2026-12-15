@@ -8,11 +8,11 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  * comment, the <code>type</code> and the <code>language</code> attributes of a <code>script</code> element with the MIME types that
  * HTML5 REC 2014-10-28 section 4.11.1.1 lists, the <code>for</code> and <code>event</code> attributes (only <code>window</code> and
  * <code>onload</code> run the script), CDATA markers in comments, the style that is wrapped in an HTML comment, the style types, and the
- * <code>javascript:</code> address that is never followed.
+ * past URL schemes and navigation-only script addresses.
  * <p>
  * 오래된 문서의 스크립트와 스타일 호환 시험(계획 P07-07-c, LEG-13): HTML 주석으로 감싼 스크립트, <code>script</code> 요소의 <code>type</code> 과 <code>language</code> 속성과
  * HTML5 REC 2014-10-28 §4.11.1.1 이 나열하는 MIME 타입, <code>for</code> 와 <code>event</code> 속성(<code>window</code> 와 <code>onload</code> 일 때만 실행),
- * 주석 안의 CDATA 표시, HTML 주석으로 감싼 스타일, 스타일 타입, 절대 따라가지 않는 <code>javascript:</code> 주소.
+ * 주석 안의 CDATA 표시, HTML 주석으로 감싼 스타일, 스타일 타입, 과거 주소 스킴과 탐색 전용 스크립트 주소.
  */
 public class LegacyScriptCompatTest {
 
@@ -154,13 +154,14 @@ public class LegacyScriptCompatTest {
     }
 
     /**
-     * The <code>javascript:</code> address is never a target of navigation, nor are the other schemes that old pages used (project
-     * policy; plan item P01-12).
+     * Script addresses are navigation-only and unsupported schemes of older pages are blocked.
      * <p>
-     * <code>javascript:</code> 주소는 이동의 대상이 되지 않으며 옛 페이지가 쓰던 다른 스킴도 마찬가지이다(프로젝트 정책, 계획 P01-12).
+     * 스크립트 주소는 탐색에서만 쓰고 과거 페이지의 미지원 스킴은 차단한다.
      */
-    public void testJavascriptUrlsAreBlocked() {
-        String[] blocked = { "javascript:alert(1)", "JavaScript:void(0)", "  javascript:history.back()", "vbscript:msgbox(1)", "livescript:x",
+    public void testJavascriptUrlsAreNavigationOnly() {
+        Check.isTrue(SchemePolicy.isNavigationAllowed("JavaScript:void(0)"), "script address is a navigation target");
+        Check.isFalse(SchemePolicy.isFetchAllowed("javascript:alert(1)"), "script address is not fetchable");
+        String[] blocked = { "vbscript:msgbox(1)", "livescript:x",
             "file://nonlocal.invalid/x.html", "mailto:a@b.c", "about:text" };
         // 허용하지 않는 주소를 하나씩 확인한다.
         for (int i = 0; i < blocked.length; i++) {

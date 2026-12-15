@@ -549,6 +549,12 @@ public abstract class HostEnvironment {
         // 독립 스크립트 호스트에는 다운로드 기능이 없다.
     }
 
+    /** Follows an executable address after an uncancelled synthetic click. / 취소되지 않은 합성 클릭의 실행 주소로 이동한다.
+     * @param link the anchor element / 앵커 요소 */
+    public void activateJavascriptLink(org.duckdns.hjow.swingwebpanel.dom.Element link) {
+        // 독립 스크립트 호스트에는 브라우징 문맥이 없다.
+    }
+
     /**
      * Asks the component to reload the page.
      * <p>

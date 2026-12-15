@@ -141,6 +141,9 @@ public final class PageSnapshot {
      */
     private volatile ClonedValue state;
 
+    /** Origin retained by a document created from a javascript URL, or null. / javascript URL로 만든 문서가 유지할 오리진. 아니면 null. */
+    private String javascriptOrigin;
+
     /** Received media held until the document consumes it. / 문서가 사용하기 전의 수신 미디어. */
     private StandaloneMedia standaloneMedia;
 
@@ -245,6 +248,25 @@ public final class PageSnapshot {
      */
     public static PageSnapshot loaded(String url, String content, String mimeType, String baseUrl, int statusCode) {
         return new PageSnapshot(url, content, mimeType, baseUrl, PageKind.URL, "", statusCode, null);
+    }
+
+    /** Builds the same-address HTML response of a javascript navigation. / 기존 주소를 유지하는 javascript 탐색의 HTML 응답을 만든다.
+     * @param html completion text / 완료 문자열
+     * @param origin retained document origin address / 유지할 문서 오리진 주소
+     * @param csp retained document content policy / 유지할 문서 콘텐츠 정책
+     * @return a new HTML document source / 새 HTML 문서의 원문 */
+    PageSnapshot javascriptReplacement(String html, String origin, ContentSecurityPolicy csp) {
+        PageSnapshot response = SchemePolicy.ABOUT_TEXT.equals(url) ? text(html, "text/html") : loaded(url, html, "text/html", baseUrl, 200);
+        PageSnapshot replacement = response.withEncoding("UTF-8")
+                .withCrossOriginPolicy(crossOriginPolicy).withContentSecurityPolicy(csp);
+        replacement.javascriptOrigin = origin;
+        return replacement;
+    }
+
+    /** Returns the origin retained by a javascript replacement. / javascript 대체 문서가 유지하는 오리진을 반환한다.
+     * @return origin address or null to use the ordinary loader / 오리진 주소. 일반 로더를 사용하면 null */
+    String javascriptOrigin() {
+        return javascriptOrigin;
     }
 
     /** Creates the generated HTML wrapper of a standalone resource. / 독립 리소스를 보이는 HTML 문서를 만든다.
@@ -471,6 +493,7 @@ public final class PageSnapshot {
     private PageSnapshot carry(PageSnapshot copy) {
         copy.state = state;
         copy.standaloneMedia = standaloneMedia;
+        copy.javascriptOrigin = javascriptOrigin;
         return copy;
     }
 

@@ -7,6 +7,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.html.FormSubmission;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /**
@@ -261,7 +262,7 @@ final class FrameNavigator {
         Choice strict = choose(top == null ? null : top.frames(), source, name, false);
         if (strict.blocked == null && strict.newContext) {
             // 새 최상위 문맥에는 페이지가 제공한 data 문서를 열지 않는다.
-            if ("data".equals(UrlUtil.getScheme(href))) {
+            if ("data".equals(UrlUtil.getScheme(href)) || "javascript".equals(UrlUtil.getScheme(href))) {
                 return;
             }
             BrowsingContext named = FrameTargets.classify(name) == FrameTargets.NAMED ? session.findWindow(name) : null;
@@ -306,7 +307,10 @@ final class FrameNavigator {
         if (choice.blocked != null) {
             session.setStatusMessage("Navigation blocked: " + choice.blocked);
         } else if (choice.top) {
-            if (source == null) {
+            if ("javascript".equals(UrlUtil.getScheme(href))) {
+                PageScripts target = session.topContext().getScripts();
+                session.navigateJavascript(href, source == null ? target : source.getScripts(), target);
+            } else if (source == null) {
                 session.navigateFromPage(href, false);
             } else {
                 org.duckdns.hjow.swingwebpanel.dom.Document initiator = source.getDocument();
@@ -332,6 +336,20 @@ final class FrameNavigator {
     static boolean permitted(BrowsingContext target) {
         BrowsingContext entry = PageScripts.entryContext();
         return entry == null || entry == target || entry.mayNavigate(target);
+    }
+
+    /** Checks access to the target realm of a javascript URL. / javascript URL의 대상 실행 영역 접근을 확인한다.
+     * @param source initiating document scripts / 시작 문서의 스크립트 환경
+     * @param target active target scripts / 활성 대상 문서의 스크립트 환경
+     * @param url executable address / 실행 주소
+     * @return true for an allowed same-origin initiator / 허용된 동일 오리진의 시작 문서이면 true */
+    static boolean permitsJavascriptNavigation(PageScripts source, PageScripts target, String url) {
+        if (source == null || target == null) {
+            return false;
+        }
+        // 동일한 문서는 불투명 오리진이어도 자기 영역에서 실행할 수 있다.
+        return source == target || (Origin.of(source.getDocument().getOriginUrl()).isSameOrigin(Origin.of(target.getDocument().getOriginUrl()))
+                && source.permitsJavascriptNavigation(url));
     }
 
     /**
@@ -507,7 +525,10 @@ final class FrameNavigator {
                 if (choice.blocked != null) {
                     session.setStatusMessage("Form blocked: " + choice.blocked);
                 } else if (choice.top || scope == null && source == null) {
-                    if (toTop != null) {
+                    if ("javascript".equals(UrlUtil.getScheme(submission.getUrl()))) {
+                        PageScripts target = session.topContext().getScripts();
+                        session.navigateJavascript(submission.getUrl(), source == null ? target : source.getScripts(), target);
+                    } else if (toTop != null) {
                         toTop.submit(submission);
                     }
                 } else if (choice.frame != null) {

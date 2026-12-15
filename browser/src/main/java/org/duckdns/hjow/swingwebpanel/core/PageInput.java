@@ -635,7 +635,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 links.fire(event(HyperlinkEvent.EventType.ACTIVATED, href));
                 // DOM과 Swing 리스너가 시작한 이동·clean·dispose를 오래된 기본 동작이 덮어쓰지 못하게 한다.
                 // 사용자가 보조 키로 새 탭이나 새 창을 골랐으면 먼저 호스트에 제안한다. 호스트가 받지 않으면 보통의 클릭으로 처리한다.
-                if (place != null && downloadName == null && !"data".equals(UrlUtil.getScheme(href))
+                if (place != null && downloadName == null && !"data".equals(UrlUtil.getScheme(href)) && !"javascript".equals(UrlUtil.getScheme(href))
                         && !prevented && current(snapshot) && navigation == session.getNavigationCount()
                         && allowed(snapshot, href)) {
                     session.openWindowFromLink(new OpenRequest(OpenRequest.USER, href, "", "", snapshot.getUrl(), null, null, null, null, place),

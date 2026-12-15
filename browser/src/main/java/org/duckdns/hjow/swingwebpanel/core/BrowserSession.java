@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
 import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
+import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.HostMessageValues;
 import org.duckdns.hjow.swingwebpanel.media.capture.JavaSoundCapture;
@@ -816,6 +817,7 @@ public final class BrowserSession implements FormSubmitSink {
         }
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
         if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED || kind == SchemePolicy.Kind.DATA
+                || kind == SchemePolicy.Kind.JAVASCRIPT
                 || !NavigationPolicy.allowed(request.getDocumentUrl(), url)) {
             return;
         }
@@ -1673,6 +1675,11 @@ public final class BrowserSession implements FormSubmitSink {
      * @param replace true to replace the current history entry / 현재 이력 항목을 바꾸려면 true
      */
     void navigateFromPage(String url, boolean replace) {
+        if (SchemePolicy.classify(url) == SchemePolicy.Kind.JAVASCRIPT) {
+            PageScripts target = topContext.getScripts();
+            navigateJavascript(url, target, target);
+            return;
+        }
         PageSnapshot source = current;
         PageDocument html = source.getDocument();
         org.duckdns.hjow.swingwebpanel.dom.Document document = html instanceof HtmlPageDocument ? ((HtmlPageDocument) html).getDocument() : null;
@@ -1689,7 +1696,8 @@ public final class BrowserSession implements FormSubmitSink {
             return;
         }
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
-        if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED) {
+        if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED
+                || kind == SchemePolicy.Kind.JAVASCRIPT) {
             return;
         }
         String target = canonical(url.trim());
@@ -1703,6 +1711,43 @@ public final class BrowserSession implements FormSubmitSink {
                         initiatorPolicy, null);
             }
         }
+    }
+
+    /** Evaluates a page-initiated javascript URL in the stable top context. / 페이지가 시작한 javascript URL을 고정 최상위 문맥에서 평가한다.
+     * @param url executable address / 실행 주소
+     * @param source requesting document scripts / 요청 문서의 스크립트 환경
+     * @param target target document scripts / 대상 문서의 스크립트 환경 */
+    void navigateJavascript(String url, final PageScripts source, final PageScripts target) {
+        if (target == null || !(target.getEnvironment() instanceof PageRuntime)) {
+            return;
+        }
+        final String address = canonical(url);
+        final int requestId = nav.currentId();
+        final Runnable evaluation = new Runnable() {
+            /** Runs after the requesting script and gives precedence to later navigations. / 요청 스크립트 다음에 실행하며 뒤의 탐색을 우선한다. */
+            public void run() {
+                if (disposed || !nav.isCurrent(requestId) || topContext.getScripts() != target
+                        || !FrameNavigator.permitsJavascriptNavigation(source, target, address)) {
+                    return;
+                }
+                String html = target.evaluateJavascriptNavigation(address);
+                if (html != null) {
+                    synchronized (lock) {
+                        if (!disposed && nav.isCurrent(requestId) && topContext.getScripts() == target) {
+                            org.duckdns.hjow.swingwebpanel.dom.Document document = target.getDocument();
+                            PageSnapshot generated = current.javascriptReplacement(html, document.getOriginUrl(), document.getContentSecurityPolicy());
+                            startLocked(NavigationType.REPLACE, null, null, null, false, generated, -1);
+                        }
+                    }
+                }
+            }
+        };
+        ((PageRuntime) target.getEnvironment()).afterConfirmation(new Runnable() {
+            /** Queues evaluation after the target entered the session. / 대상이 세션에 확정된 뒤 평가를 예약한다. */
+            public void run() {
+                submitDocumentTask(evaluation);
+            }
+        });
     }
 
     /**
@@ -1721,7 +1766,8 @@ public final class BrowserSession implements FormSubmitSink {
             return;
         }
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
-        if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED) {
+        if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED
+                || kind == SchemePolicy.Kind.JAVASCRIPT) {
             return;
         }
         String target = canonical(url.trim());
@@ -2376,6 +2422,10 @@ public final class BrowserSession implements FormSubmitSink {
         }
         String url = submission.getUrl().trim();
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
+        if (kind == SchemePolicy.Kind.JAVASCRIPT) {
+            navigateFromPage(url, false);
+            return;
+        }
         if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED || kind == SchemePolicy.Kind.DATA
                 || !NavigationPolicy.allowed(current.getUrl(), url)) {
             return;
@@ -2503,7 +2553,8 @@ public final class BrowserSession implements FormSubmitSink {
         // URL을 검증한 뒤에 nav.begin이 기존 생성 문서의 수명을 끝내도 읽을 바이트를 유지한다.
         BlobUrlStore store = blobUrls;
         BlobUrlStore.Entry blob = openedBlob;
-        if (blob == null && store != null && "blob".equals(UrlUtil.getScheme(target))) {
+        String javascriptOrigin = restore != null && type != NavigationType.REFRESH ? restore.javascriptOrigin() : null;
+        if (blob == null && javascriptOrigin == null && store != null && "blob".equals(UrlUtil.getScheme(target))) {
             blob = store.resolve(target, null, null, true);
         }
         // 이미 확인된 바이너리 객체를 저장할 때는 현재 문서의 이동 번호와 실행 범위를 그대로 유지한다.
@@ -2518,6 +2569,9 @@ public final class BrowserSession implements FormSubmitSink {
         final NavigationRequest request = new NavigationRequest(ticket.id, type, target, text, textMime, force, restore, targetIndex,
                 requestUserAgent(), headers.copy(), javascriptEnabled, ticket.token, sink, post, downloadName).withBlobUrlEntry(blob).withLocalPolicy(localPolicy)
                 .withHostContentSecurityPolicy(hostContentSecurityPolicy).withScriptExecutionPolicy(scriptExecutionPolicy);
+        if (javascriptOrigin != null) {
+            request.withInheritedOrigin(javascriptOrigin, restore.getBaseUrl());
+        }
         updateStatus("Loading " + target, 0);
         boolean queued = nav.submit(new Runnable() {
             /**

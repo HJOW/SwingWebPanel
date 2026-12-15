@@ -2,14 +2,14 @@ package org.duckdns.hjow.swingwebpanel.net;
 
 /**
  * Decides which URL schemes the component may fetch. Only <code>http</code>, <code>https</code> and <code>ftp</code> are
- * network schemes; <code>classpath://</code>, <code>file:</code>, <code>blob:</code>, <code>about:blank</code> and the internal <code>about:text</code>
- * are local or special addresses. Everything else (<code>jar</code>, <code>mailto</code>, <code>javascript</code>, <code>data</code>,
+ * network schemes; <code>classpath://</code>, <code>file:</code>, <code>blob:</code>, <code>data:</code>, <code>about:blank</code> and the internal
+ * <code>about:text</code> are local or special addresses. <code>javascript:</code> is only a page navigation target. Other schemes (<code>jar</code>, <code>mailto</code>,
  * <code>ws</code>, <code>wss</code>, other <code>about:</code> pages, ...) is blocked: the fetch layer must
  * refuse it without connecting anywhere. The check is applied to the first URL, every redirect target and every sub-resource.
  * <p>
  * 구성 요소가 가져올 수 있는 URL 스킴을 판정한다. 네트워크 스킴은 <code>http</code>, <code>https</code>, <code>ftp</code> 뿐이고
- * <code>classpath://</code>, <code>file:</code>, <code>blob:</code>, <code>about:blank</code>, 내부용 <code>about:text</code> 는 로컬 또는 특수 주소이다.
- * 그 밖의 모든 스킴(<code>jar</code>, <code>mailto</code>, <code>javascript</code>, <code>data</code>,
+ * <code>classpath://</code>, <code>file:</code>, <code>blob:</code>, <code>data:</code>, <code>about:blank</code>, 내부용 <code>about:text</code> 는 로컬 또는 특수 주소이다.
+ * <code>javascript:</code>는 페이지 탐색 대상에만 사용한다. 그 밖의 스킴(<code>jar</code>, <code>mailto</code>,
  * <code>ws</code>, <code>wss</code>, 다른 <code>about:</code> 페이지 등)은 차단하며, 가져오기 계층은 어디에도 연결하지 않고
  * 거부해야 한다. 이 검사는 최초 주소, 모든 리디렉션 대상, 모든 하위 리소스에 적용한다.
  */
@@ -65,6 +65,8 @@ public final class SchemePolicy {
         BLOB,
         /** A local data URL. / 로컬 데이터 URL. */
         DATA,
+        /** An executable page navigation URL. / 실행 가능한 페이지 탐색 URL. */
+        JAVASCRIPT,
         /**
          * The blank page.
          * <p>
@@ -127,6 +129,9 @@ public final class SchemePolicy {
         }
         if ("data".equals(scheme)) {
             return Kind.DATA;
+        }
+        if ("javascript".equals(scheme)) {
+            return Kind.JAVASCRIPT;
         }
         if ("blob".equals(scheme)) {
             try {
@@ -197,14 +202,15 @@ public final class SchemePolicy {
     }
 
     /**
-     * Tells whether the address is a legal target of main document navigation (fetchable or about:blank).
+     * Tells whether the address is a legal target of page navigation.
      * <p>
-     * 주소가 주 문서 이동의 올바른 대상인지 알려 준다(가져올 수 있거나 about:blank).
+     * 주소가 페이지 탐색의 올바른 대상인지 알려 준다.
      *
      * @param url address / 주소
      * @return true if allowed / 허용되면 true
      */
     public static boolean isNavigationAllowed(String url) {
-        return isFetchAllowed(url) || classify(url) == Kind.ABOUT_BLANK;
+        Kind kind = classify(url);
+        return kind == Kind.JAVASCRIPT || kind == Kind.ABOUT_BLANK || isFetchAllowed(url);
     }
 }

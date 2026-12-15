@@ -208,7 +208,7 @@ public class ScriptNavigationTest {
         TestHttpServer server = new TestHttpServer();
         SwingWebPanel panel = newPanel();
         try {
-            String action = "var targets = ['javascript:void(0)', 'file:///blocked.html', 'mailto:someone@example.test', 'data:text/html,hi', "
+            String action = "var targets = ['file:///blocked.html', 'mailto:someone@example.test', 'data:text/html,hi', "
                     + "'classpath://org/duckdns/hjow/swingwebpanel/examples/pages/index.html', 'jar:file:/x.jar!/a'];"
                     + "for (var i = 0; i < targets.length; i++) { try { location.href = targets[i]; } catch (e) { } }"
                     + "sessionStorage.setItem('done', 'yes');";
@@ -224,6 +224,78 @@ public class ScriptNavigationTest {
             panel.dispose();
             server.stop();
         }
+    }
+
+    /** Checks script URL links, forms, Location and same-address history restoration. / 스크립트 URL의 링크·폼·Location과 같은 주소의 이력 복원을 검증한다.
+     * @throws Exception on loading or verification failure / 로드 또는 검증 실패 시 발생 */
+    public void testJavascriptNavigationReplacesCurrentHistoryEntry() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            String generated = "<title>replacement</title><p>한글</p>";
+            server.routeFixed("/a", TestHttpServer.Response.html("<!doctype html><a id=a href=\"javascript:void(sessionStorage.setItem('link','yes'))\">link</a>"
+                    + "<form id=f method=post action=\"javascript:void(sessionStorage.setItem('form','yes'))\"><input name=ignored value=value></form>"
+                    + "<script>window.onerror=function(msg){sessionStorage.setItem('error',msg);};"
+                    + "window.onload=function(){sessionStorage.started='yes';document.getElementById('a').click();document.getElementById('f').submit();"
+                    + "setTimeout(function(){location.href='javascript:%27" + generated.replace("<", "%3C").replace(">", "%3E") + "%27';},100);};</script>"));
+            server.routeFixed("/b", TestHttpServer.Response.html("<title>second</title>"));
+            server.start();
+            panel.setPage(server.url("/a"));
+            awaitTitle(panel, "replacement");
+            Check.equal("yes", value(panel, "started"), "initial load handler ran");
+            Check.equal("yes", value(panel, "link"), "link action ran " + panel.getSessionStorage());
+            Check.equal("yes", value(panel, "form"), "form action ran " + panel.getSessionStorage());
+            Check.equal(generated, panel.getContent(), "the completion string became the new body");
+            Check.equal(server.url("/a"), panel.getPage(), "the active address remains");
+            Check.equal(2, panel.getHistories().size(), "the replacement uses the active history slot");
+            panel.setPage(server.url("/b"));
+            awaitTitle(panel, "second");
+            panel.back();
+            awaitTitle(panel, "replacement");
+            Check.equal(1, server.count("/a"), "traversal restores the generated source without new network access");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Checks that only page navigation can execute a javascript address and that CSP controls it. / 페이지 탐색에서만 실행하고 CSP에 따르는지 확인한다.
+     * @throws Exception on loading or verification failure / 로드 또는 검증 실패 시 발생 */
+    public void testJavascriptNavigationHonorsContentPolicyAndHostBoundary() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            String html = "<title>initial</title><script src=/action.js></script>";
+            server.routeFixed("/page", TestHttpServer.Response.html(html).header("Content-Security-Policy", "script-src 'self'"));
+            server.routeFixed("/action.js", TestHttpServer.Response.ok("text/javascript",
+                    "location.href=\"javascript:void(sessionStorage.setItem('executed','yes'))\";"
+                            + "setTimeout(function(){document.title='checked';},50);"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitTitle(panel, "checked");
+            Check.isNull(value(panel, "executed"), "CSP blocks navigation from a permitted external script");
+            String url = "javascript:void(sessionStorage.setItem('executed','host'))";
+            panel.setPage(url);
+            awaitPage(panel, url);
+            Check.contains(panel.getContent(), "Unsupported address", "hosting API follows its blocked address path");
+            Check.isNull(value(panel, "executed"), "hosting API does not execute script text");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Waits for the confirmed page title. / 확정된 페이지 제목을 기다린다.
+     * @param panel browser component / 브라우저 컴포넌트
+     * @param title expected title / 기대 제목
+     * @throws Exception if interrupted / 인터럽트되면 발생 */
+    private static void awaitTitle(SwingWebPanel panel, String title) throws Exception {
+        long end = System.currentTimeMillis() + 15000;
+        // 새 문서가 원문과 제목을 확정할 때까지 기다린다.
+        while (!title.equals(panel.getTitle()) && System.currentTimeMillis() < end) {
+            Thread.sleep(10);
+        }
+        Check.equal(title, panel.getTitle(), "page title with session results " + panel.getSessionStorage());
     }
 
     /**

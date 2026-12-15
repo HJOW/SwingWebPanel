@@ -344,13 +344,14 @@ public final class UrlUtil {
         if (SCHEME_CLASSPATH.equals(scheme)) {
             return parseClasspath(s);
         }
-        if ("data".equals(scheme)) {
+        if ("data".equals(scheme) || "javascript".equals(scheme)) {
             // 쉼표 앞뒤 문자를 계층형 경로로 처리하면 실제 페이로드가 바뀔 수 있다.
             int hash = s.indexOf('#');
-            int question = s.indexOf('?', 5);
+            int start = scheme.length() + 1;
+            int question = s.indexOf('?', start);
             int end = hash < 0 ? s.length() : hash;
             boolean hasQuery = question >= 0 && question < end;
-            return new Parts(scheme, false, null, null, -1, s.substring(5, hasQuery ? question : end),
+            return new Parts(scheme, false, null, null, -1, s.substring(start, hasQuery ? question : end),
                     hasQuery ? s.substring(question + 1, end) : null, hash >= 0 ? s.substring(hash + 1) : null);
         }
         Matcher m = SPLIT.matcher(s);
@@ -522,7 +523,7 @@ public final class UrlUtil {
         if (file && hasDrive(path)) {
             // 상위 참조를 해석해도 드라이브 루트에서 벗어나지 않는다.
             path = path.substring(0, 3) + removeDotSegments(path.substring(3));
-        } else if (!"blob".equals(p.scheme) && !"data".equals(p.scheme)) {
+        } else if (!"blob".equals(p.scheme) && !"data".equals(p.scheme) && !"javascript".equals(p.scheme)) {
             path = removeDotSegments(path);
         }
         path = upperCaseEscapes(path);

@@ -521,7 +521,7 @@ final class PdfPagePresentation implements CanvasSource {
                             public void run() {
                                 if (ticket == revision && target.uri != null) {
                                     String url = UrlUtil.resolve(response.address, target.uri);
-                                    if (url != null && NavigationPolicy.allowed(response.address, url)) {
+                                    if (url != null && !"javascript".equals(UrlUtil.getScheme(url)) && NavigationPolicy.allowed(response.address, url)) {
                                         view.followPdfLink(top, dom, url);
                                     }
                                 } else if (ticket == revision && target.page >= 0 && target.page < pages) {

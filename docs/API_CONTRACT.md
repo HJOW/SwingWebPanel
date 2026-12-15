@@ -816,13 +816,16 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 | `about:blank` | 특수 주소로 허용 |
 | `about:text` | 내부 전용, `setPage` 로 지정 불가 |
 | `file` | Java 호스트와 같은 파일 오리진 문서에서 로컬 일반 파일에 접근한다. 상대 경로, GET·HEAD를 지원한다. 원격 호스트, UNC 주소, 디렉터리 목록, 쓰기 메서드는 거부한다. |
-| `jar`, `mailto`, `javascript`, `ws(s)`, 그 밖 | **차단**. 서버/파일에 접근하지 않고 오류 페이지로 확정 |
+| `javascript` | 페이지가 시작한 같은 오리진의 탐색에서 스크립트 실행 정책과 CSP를 통과하면 대상의 스크립트 환경에서 평가. Java 호스트의 `setPage`는 미지원 주소 오류 페이지로 처리. 가져오기·다운로드·리디렉션·메타 새로고침은 실행하지 않음. |
+| `jar`, `mailto`, `ws(s)`, 그 밖 | **차단**. 서버/파일에 접근하지 않고 오류 페이지로 확정 |
 
 차단 정책은 최초 주소, 리디렉션 주소, 하위 리소스(이미지/CSS/스크립트/오디오/글꼴) 모두에 적용한다. 클래스패스 주소가 `file:`/`jar:` URL 로 우회 변환되지 않는다.
 
 로컬 파일 문서는 `file://` 오리진을 공유하며 네트워크 요청에는 로컬 출처를 `null`로 직렬화한다. HTTP 리디렉션, 원격·불투명 문서나 그러한 문서가 지정한 `<base>`는 로컬 파일에 접근할 수 없다. 파일 응답을 HTTP 캐시에 넣지 않는다.
 
 `data:` 주소는 쉼표로 구분한 미디어 타입과 본문을 사용한다. GET은 퍼센트 바이트와 선택된 base64를 디코딩하고, 타입 누락이나 형식 오류에는 `text/plain;charset=US-ASCII`를 사용한다. 문서와 전용 워커의 오리진은 새 불투명 오리진이다. 문서의 저장소, 파일과 클래스패스 접근에는 그 오리진 제한을 적용한다. 하위 리소스는 CSP의 요청 목적별 소스 목록을 따르고, 콘텐츠는 일반 메모리 요청 크기 제한을 적용한다. 페이지가 시작한 최상위 이동을 차단하는 정책은 현행 브라우저 동작에 맞췄다. [RFC 2397](https://www.rfc-editor.org/rfc/rfc2397), [Fetch의 data URL 처리기](https://fetch.spec.whatwg.org/#data-url-processor), [MDN의 최상위 이동 설명](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Schemes/data#security_issues)
+
+`javascript:` 탐색은 대상 문서의 URL·오리진과 CSP를 유지한다. 원시 문자열로 완료하면 문자열을 새 HTML로 해석하고 현재 이력 항목을 바꾼다. 이후 뒤로·앞으로 이동하면 생성한 HTML을 다시 읽는다. 예외나 다른 완료 값에서는 활성 문서가 그대로 표시된다. CSP의 인라인 탐색은 `script-src-elem`, `script-src`, `default-src` 순서의 대체 규칙으로 판단한다. [WHATWG HTML 탐색 절](https://html.spec.whatwg.org/multipage/browsing-the-web.html#the-javascript:-url-special-case), [CSP 인라인 검사](https://w3c.github.io/webappsec-csp/#effective-directive-for-inline-check)
 
 ## 7. 파일 다운로드 계약 (P01-18)
 
