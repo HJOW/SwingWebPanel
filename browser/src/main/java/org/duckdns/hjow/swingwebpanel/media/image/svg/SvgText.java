@@ -804,8 +804,8 @@ final class SvgText {
             // 글꼴 크기가 0 이하이면 문자가 보이지 않는다.
             return;
         }
-        // 양방향 문자의 시각 순서를 담당하는 글리프 구간은 통째로 유지한다.
-        boolean separate = c.separate && !Bidi.requiresBidi(s.toCharArray(), 0, s.length());
+        // 수평 길이 보정에서는 군집을 나누고, 경로의 양방향 글리프 구간은 한 덩어리로 유지한다.
+        boolean separate = c.separate && (c.path == null || !Bidi.requiresBidi(s.toCharArray(), 0, s.length()));
         int i = 0;
         // 코드 포인트마다 공백 규칙을 적용해 문자 목록에 더한다.
         while (i < s.length()) {
@@ -1218,7 +1218,7 @@ final class SvgText {
             // 구간이 덩어리의 끝이면(다음 구간이 새 덩어리이거나 마지막) 정렬을 적용한다.
             boolean last = i == runs.size() - 1 || startsChunk(runs.get(i + 1), chars);
             if (last) {
-                anchor(runs, chunkFirst, i);
+                anchor(runs, chars, chunkFirst, i);
             }
         }
     }
@@ -1243,12 +1243,14 @@ final class SvgText {
      * 한 덩어리의 구간에 <code>text-anchor</code> 를 적용한다.
      *
      * @param runs  the runs / 구간
+     * @param chars original logical text / 논리 순서의 원문
      * @param from  the first run of the chunk / 덩어리의 첫 구간
      * @param to    the last run of the chunk / 덩어리의 마지막 구간
      */
-    private static void anchor(List<Run> runs, int from, int to) {
+    private static void anchor(List<Run> runs, List<Ch> chars, int from, int to) {
         Run first = runs.get(from);
         String a = first.style.keyword("text-anchor");
+        boolean rtl = "rtl".equals(first.style.keyword("direction"));
         Run last = runs.get(to);
         double width;
         if (first.path != null) {
@@ -1263,9 +1265,10 @@ final class SvgText {
         double shift = 0;
         if ("middle".equals(a)) {
             shift = -width / 2;
-        } else if ("end".equals(a)) {
+        } else if ("end".equals(a) ? !rtl : rtl) {
             shift = -width;
         }
+        reorderAdjustedChunk(runs, chars, from, to, rtl);
         // 덩어리의 모든 구간을 같은 만큼 옮긴다(경로 위 문자는 경로 거리에 반영된다).
         double dist = 0;
         for (int i = from; i <= to; i++) {
@@ -1276,6 +1279,45 @@ final class SvgText {
             } else {
                 run.x += shift;
             }
+        }
+    }
+
+    /** Places a spacing-adjusted chunk's indivisible glyph groups in visual order. / 간격을 보정한 덩어리의 분할 불가 글리프 군집을 시각 순서로 배치한다. */
+    private static void reorderAdjustedChunk(List<Run> runs, List<Ch> chars, int from, int to, boolean rtl) {
+        Run first = runs.get(from);
+        LengthAdjustment adjustment = first.adjusted;
+        if (from == to || adjustment == null || adjustment.scaleGlyphs || first.path != null) {
+            return;
+        }
+        Run[] visual = new Run[to - from + 1];
+        double[] gaps = new double[visual.length];
+        int[] offsets = new int[visual.length];
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < visual.length; i++) { // 같은 수평 축과 길이 보정을 공유하는 군집에서만 시각 순서를 계산한다.
+            Run run = runs.get(from + i);
+            Ch ch = chars.get(run.first);
+            if (run.adjusted != adjustment || run.path != null || ch.lineBreak || (i != 0 && (ch.dx != 0 || ch.dy != 0))) {
+                return;
+            }
+            visual[i] = run;
+            gaps[i] = run.gapAfter;
+            offsets[i] = text.length();
+            text.append(run.text);
+        }
+        if (!rtl && !Bidi.requiresBidi(text.toString().toCharArray(), 0, text.length())) {
+            return;
+        }
+        Bidi bidi = new Bidi(text.toString(), rtl ? Bidi.DIRECTION_RIGHT_TO_LEFT : Bidi.DIRECTION_LEFT_TO_RIGHT);
+        byte[] levels = new byte[visual.length];
+        for (int i = 0; i < visual.length; i++) { // 각 군집의 첫 문자에서 방향 수준을 얻어 원래 글리프를 그대로 이동한다.
+            levels[i] = (byte) bidi.getLevelAt(offsets[i]);
+        }
+        Bidi.reorderVisually(levels, 0, visual, 0, visual.length);
+        double x = first.x;
+        for (int i = 0; i < visual.length; i++) { // 보정 간격은 시각 군집 사이에 두고 DOM 주소는 논리 순서로 남긴다.
+            Run run = visual[i];
+            run.x = x;
+            x += run.advance - run.gapAfter + gaps[i];
         }
     }
 

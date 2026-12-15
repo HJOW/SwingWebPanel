@@ -316,6 +316,22 @@ public class DomBindingTest {
                 "absolute positioned chunks retain coordinates while their glyph advances share the requested length");
     }
 
+    /** Checks visual spacing and logical indexes of mixed-direction SVG text. / 양방향 SVG 텍스트의 시각 간격과 논리 인덱스를 확인한다. */
+    public void testSvgTextLengthBidiSpacing() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 300 100'>"
+                + "<text id='left' x='10' y='20' textLength='100'>A&#x5d0;&#x5b0;&#x5d1;B</text>"
+                + "<text id='right' x='250' y='40' direction='rtl' textLength='100'>&#x5d0;&#x5d1;</text></svg>");
+        Check.equal("5,100,10,110,true,true,true,100,150,250,true", e.eval(
+                "var a=document.getElementById('left'),r=document.getElementById('right');"
+                + "var first=a.getExtentOfChar(0),last=a.getExtentOfChar(4),alef=a.getExtentOfChar(1),bet=a.getExtentOfChar(3);"
+                + "var mark=a.getExtentOfChar(2),right0=r.getExtentOfChar(0),right1=r.getExtentOfChar(1);"
+                + "[a.getNumberOfChars(),Math.round(a.getComputedTextLength()),Math.round(first.x),Math.round(last.x+last.width),"
+                + "bet.x<alef.x,Math.abs(mark.x-(alef.x+alef.width))<0.1,"
+                + "a.getStartPositionOfChar(1).x>a.getEndPositionOfChar(1).x,Math.round(r.getComputedTextLength()),"
+                + "Math.round(right1.x),Math.round(right0.x+right0.width),right0.x>right1.x].join()"),
+                "spacing keeps the combining mark with its base and positions logical Hebrew glyphs from right to left");
+    }
+
     /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
     public void testSvgSelectSubString() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");
