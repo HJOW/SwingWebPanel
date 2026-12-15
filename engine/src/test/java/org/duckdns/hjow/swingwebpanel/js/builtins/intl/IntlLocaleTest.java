@@ -54,4 +54,34 @@ public final class IntlLocaleTest {
                         + "Intl.Locale.length,d.enumerable,Object.getOwnPropertyDescriptor(Intl.Locale,'prototype').writable,d.configurable].join('|');"),
                 "malformed locale arguments and unbranded receivers are rejected at the right boundary");
     }
+
+    /** Checks CLDR preferences, explicit keyword overrides and IANA region time zones. / CLDR 선호도, 명시 키워드 및 IANA 지역 시간대를 검증한다. */
+    public void testLocalePreferences() {
+        Check.equal("buddhist,gregory|buddhist,gregory|japanese|emoji,eor,phonebk|pinyin|h23,h11,h12|h24|arab|arabext|latn"
+                        + "|Asia/Seoul|true|true|0|true|TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError",
+                Scripts.eval("let th=new Intl.Locale('th'), jp=new Intl.Locale('ja'), de=new Intl.Locale('de-AT');"
+                        + "let kr=new Intl.Locale('ko-KR'), us=new Intl.Locale('en-US'), z=us.getTimeZones();"
+                        + "let names=['getCalendars','getCollations','getHourCycles','getNumberingSystems','getTimeZones','getTextInfo','getWeekInfo'];"
+                        + "let errors=names.map(n=>{try{Intl.Locale.prototype[n].call({});}catch(e){return e.name;}});"
+                        + "[th.getCalendars(),new Intl.Locale('fa-u-rg-thzzzz').getCalendars(),"
+                        + "new Intl.Locale('en-u-rg-thzzzz',{calendar:'japanese'}).getCalendars(),de.getCollations(),"
+                        + "new Intl.Locale('zh-u-co-pinyin').getCollations(),jp.getHourCycles(),new Intl.Locale('ja-u-hc-h24').getHourCycles(),"
+                        + "new Intl.Locale('ar-EG').getNumberingSystems(),new Intl.Locale('fa').getNumberingSystems(),"
+                        + "new Intl.Locale('ar-EG',{numberingSystem:'latn'}).getNumberingSystems(),kr.getTimeZones(),"
+                        + "new Intl.Locale('ko').getTimeZones()===undefined,z.includes('America/Denver') && z.join()===z.slice().sort().join(),"
+                        + "new Intl.Locale('en-001').getTimeZones().length,z!==us.getTimeZones(),errors].join('|');"),
+                "information methods read branded slots and return fresh lists with canonical values");
+    }
+
+    /** Checks week override precedence and script direction. / 주 시작일 재정의 우선순위와 문자 체계 방향을 검증한다. */
+    public void testWeekAndDirection() {
+        Check.equal("7:6,7|1:6,7|4:4,5|6:4,5|1:6,7|7:5,6|rtl|ltr|rtl|true|firstDay,weekend",
+                Scripts.eval("function w(tag){let r=new Intl.Locale(tag).getWeekInfo();return r.firstDay+':'+r.weekend.join();}"
+                        + "[w('en-US'),w('en-GB'),w('en-US-u-ca-iso8601-fw-thu-rg-afzzzz'),w('en-US-u-ca-iso8601-rg-afzzzz'),"
+                        + "w('en-US-u-ca-iso8601'),w('en-u-sd-ilta'),new Intl.Locale('ar').getTextInfo().direction,"
+                        + "new Intl.Locale('ar-Latn').getTextInfo().direction,new Intl.Locale('und-Hebr').getTextInfo().direction,"
+                        + "new Intl.Locale('en-Zzzz').getTextInfo().direction===undefined,"
+                        + "Object.keys(new Intl.Locale('en').getWeekInfo())].join('|');"),
+                "regional overrides, keyword choices and ISO weekend ranges retain their precedence");
+    }
 }

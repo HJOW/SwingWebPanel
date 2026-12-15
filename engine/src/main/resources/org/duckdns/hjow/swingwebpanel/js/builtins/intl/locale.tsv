@@ -1,4 +1,255 @@
-# CLDR 48 supplemental and BCP 47 data. See META-INF/LICENSE-cldr.txt.
+# CLDR 48 locale data. See META-INF/LICENSE-cldr.txt. Zones when present derive from IANA zone.tab.
+calendars	001	gregorian
+calendars	ae	gregorian islamic-umalqura islamic islamic-civil islamic-tbla
+calendars	af	persian gregorian islamic islamic-civil islamic-tbla
+calendars	al	gregorian islamic-civil islamic-tbla
+calendars	az	gregorian islamic-civil islamic-tbla
+calendars	bd	gregorian islamic islamic-civil islamic-tbla
+calendars	bh	gregorian islamic-umalqura islamic islamic-civil islamic-tbla
+calendars	cn	gregorian chinese
+calendars	cx	gregorian chinese
+calendars	dj	gregorian islamic islamic-civil islamic-tbla
+calendars	dz	gregorian islamic islamic-civil islamic-tbla
+calendars	eg	gregorian coptic islamic islamic-civil islamic-tbla
+calendars	eh	gregorian islamic islamic-civil islamic-tbla
+calendars	er	gregorian islamic islamic-civil islamic-tbla
+calendars	et	gregorian ethiopic
+calendars	hk	gregorian chinese
+calendars	id	gregorian islamic islamic-civil islamic-tbla
+calendars	il	gregorian hebrew islamic islamic-civil islamic-tbla
+calendars	in	gregorian indian
+calendars	iq	gregorian islamic islamic-civil islamic-tbla
+calendars	ir	persian gregorian islamic islamic-civil islamic-tbla
+calendars	jo	gregorian islamic islamic-civil islamic-tbla
+calendars	jp	gregorian japanese
+calendars	km	gregorian islamic islamic-civil islamic-tbla
+calendars	kr	gregorian dangi
+calendars	kw	gregorian islamic-umalqura islamic islamic-civil islamic-tbla
+calendars	lb	gregorian islamic islamic-civil islamic-tbla
+calendars	ly	gregorian islamic islamic-civil islamic-tbla
+calendars	ma	gregorian islamic islamic-civil islamic-tbla
+calendars	mo	gregorian chinese
+calendars	mr	gregorian islamic islamic-civil islamic-tbla
+calendars	mv	gregorian islamic-civil islamic-tbla
+calendars	my	gregorian islamic islamic-civil islamic-tbla
+calendars	ne	gregorian islamic islamic-civil islamic-tbla
+calendars	om	gregorian islamic islamic-civil islamic-tbla
+calendars	pk	gregorian islamic islamic-civil islamic-tbla
+calendars	ps	gregorian islamic islamic-civil islamic-tbla
+calendars	qa	gregorian islamic-umalqura islamic islamic-civil islamic-tbla
+calendars	sa	gregorian islamic-umalqura islamic islamic-rgsa
+calendars	sd	gregorian islamic islamic-civil islamic-tbla
+calendars	sg	gregorian chinese
+calendars	sy	gregorian islamic islamic-civil islamic-tbla
+calendars	td	gregorian islamic islamic-civil islamic-tbla
+calendars	th	buddhist gregorian
+calendars	tj	gregorian islamic-civil islamic-tbla
+calendars	tm	gregorian islamic-civil islamic-tbla
+calendars	tn	gregorian islamic islamic-civil islamic-tbla
+calendars	tr	gregorian islamic-civil islamic-tbla
+calendars	tw	gregorian roc chinese
+calendars	uz	gregorian islamic-civil islamic-tbla
+calendars	xk	gregorian islamic-civil islamic-tbla
+calendars	ye	gregorian islamic islamic-civil islamic-tbla
+collationParent	sr-cyrl-me	sr-ME
+collationParent	yue	zh-Hant
+collationParent	yue-cn	zh-Hans
+collationParent	yue-hans	zh-Hans
+collationParent	yue-hans-cn	zh-Hans
+collationParent	yue-hant	zh-Hant
+collations	ar	compat
+collations	bn	traditional
+collations	cs	digits-after
+collations	de	phonebook eor
+collations	de-at	phonebook
+collations	es	traditional
+collations	fi	traditional
+collations	ja	unihan
+collations	kn	traditional
+collations	ko	unihan
+collations	ln	phonetic
+collations	root	eor emoji
+collations	si	dictionary
+collations	sv	traditional
+collations	vi	traditional
+collations	zh	pinyin stroke zhuyin unihan
+direction	adlm	rtl
+direction	aghb	ltr
+direction	ahom	ltr
+direction	arab	rtl
+direction	armi	rtl
+direction	armn	ltr
+direction	avst	rtl
+direction	bali	ltr
+direction	bamu	ltr
+direction	bass	ltr
+direction	batk	ltr
+direction	beng	ltr
+direction	berf	ltr
+direction	bhks	ltr
+direction	bopo	ltr
+direction	brah	ltr
+direction	bugi	ltr
+direction	buhd	ltr
+direction	cakm	ltr
+direction	cans	ltr
+direction	cari	ltr
+direction	cham	ltr
+direction	cher	ltr
+direction	chrs	rtl
+direction	copt	ltr
+direction	cpmn	ltr
+direction	cprt	rtl
+direction	cyrl	ltr
+direction	deva	ltr
+direction	diak	ltr
+direction	dogr	ltr
+direction	dsrt	ltr
+direction	dupl	ltr
+direction	egyp	ltr
+direction	elba	ltr
+direction	elym	rtl
+direction	ethi	ltr
+direction	gara	rtl
+direction	geor	ltr
+direction	glag	ltr
+direction	gong	ltr
+direction	gonm	ltr
+direction	goth	ltr
+direction	gran	ltr
+direction	grek	ltr
+direction	gujr	ltr
+direction	gukh	ltr
+direction	guru	ltr
+direction	hanb	ltr
+direction	hang	ltr
+direction	hani	ltr
+direction	hano	ltr
+direction	hans	ltr
+direction	hant	ltr
+direction	hatr	rtl
+direction	hebr	rtl
+direction	hira	ltr
+direction	hluw	ltr
+direction	hmng	ltr
+direction	hmnp	ltr
+direction	hung	rtl
+direction	ital	ltr
+direction	jamo	ltr
+direction	java	ltr
+direction	jpan	ltr
+direction	kali	ltr
+direction	kana	ltr
+direction	kawi	ltr
+direction	khar	rtl
+direction	khmr	ltr
+direction	khoj	ltr
+direction	kits	ltr
+direction	knda	ltr
+direction	kore	ltr
+direction	krai	ltr
+direction	kthi	ltr
+direction	lana	ltr
+direction	laoo	ltr
+direction	latn	ltr
+direction	lepc	ltr
+direction	limb	ltr
+direction	lina	ltr
+direction	linb	ltr
+direction	lisu	ltr
+direction	lyci	ltr
+direction	lydi	rtl
+direction	mahj	ltr
+direction	maka	ltr
+direction	mand	rtl
+direction	mani	rtl
+direction	marc	ltr
+direction	medf	ltr
+direction	mend	rtl
+direction	merc	rtl
+direction	mero	rtl
+direction	mlym	ltr
+direction	modi	ltr
+direction	mong	ltr
+direction	mroo	ltr
+direction	mtei	ltr
+direction	mult	ltr
+direction	mymr	ltr
+direction	nagm	ltr
+direction	nand	ltr
+direction	narb	rtl
+direction	nbat	rtl
+direction	newa	ltr
+direction	nkoo	rtl
+direction	nshu	ltr
+direction	ogam	ltr
+direction	olck	ltr
+direction	onao	ltr
+direction	orkh	rtl
+direction	orya	ltr
+direction	osge	ltr
+direction	osma	ltr
+direction	ougr	rtl
+direction	palm	rtl
+direction	pauc	ltr
+direction	perm	ltr
+direction	phag	ltr
+direction	phli	rtl
+direction	phlp	rtl
+direction	phnx	rtl
+direction	plrd	ltr
+direction	prti	rtl
+direction	rjng	ltr
+direction	rohg	rtl
+direction	runr	ltr
+direction	samr	rtl
+direction	sarb	rtl
+direction	saur	ltr
+direction	sgnw	ltr
+direction	shaw	ltr
+direction	shrd	ltr
+direction	sidd	ltr
+direction	sidt	rtl
+direction	sind	ltr
+direction	sinh	ltr
+direction	sogd	rtl
+direction	sogo	rtl
+direction	sora	ltr
+direction	soyo	ltr
+direction	sund	ltr
+direction	sunu	ltr
+direction	sylo	ltr
+direction	syrc	rtl
+direction	tagb	ltr
+direction	takr	ltr
+direction	tale	ltr
+direction	talu	ltr
+direction	taml	ltr
+direction	tang	ltr
+direction	tavt	ltr
+direction	tayo	ltr
+direction	telu	ltr
+direction	tfng	ltr
+direction	tglg	ltr
+direction	thaa	rtl
+direction	thai	ltr
+direction	tibt	ltr
+direction	tirh	ltr
+direction	tnsa	ltr
+direction	todr	ltr
+direction	tols	ltr
+direction	toto	ltr
+direction	tutg	ltr
+direction	ugar	ltr
+direction	vaii	ltr
+direction	vith	ltr
+direction	wara	ltr
+direction	wcho	ltr
+direction	xpeo	ltr
+direction	xsux	ltr
+direction	yezi	rtl
+direction	yiii	ltr
+direction	zanb	ltr
 extensionType	ca:ethiopic-amete-alem	ethioaa
 extensionType	ca:islamic-civil	islamic-civil
 extensionType	ca:islamicc	islamic-civil
@@ -67,6 +318,432 @@ extensionType	tz:usnavajo	usden
 extensionType	tz:utc	utc
 extensionType	tz:wet	ptlis
 extensionType	tz:zulu	utc
+firstDay	001	mon
+firstDay	ad	mon
+firstDay	ae	mon
+firstDay	af	sat
+firstDay	ag	sun
+firstDay	ai	mon
+firstDay	al	mon
+firstDay	am	mon
+firstDay	an	mon
+firstDay	ar	mon
+firstDay	as	sun
+firstDay	at	mon
+firstDay	au	mon
+firstDay	ax	mon
+firstDay	az	mon
+firstDay	ba	mon
+firstDay	bd	sun
+firstDay	be	mon
+firstDay	bg	mon
+firstDay	bh	sat
+firstDay	bm	mon
+firstDay	bn	mon
+firstDay	br	sun
+firstDay	bs	sun
+firstDay	bt	sun
+firstDay	bw	sun
+firstDay	by	mon
+firstDay	bz	sun
+firstDay	ca	sun
+firstDay	ch	mon
+firstDay	cl	mon
+firstDay	cm	mon
+firstDay	cn	mon
+firstDay	co	sun
+firstDay	cr	mon
+firstDay	cy	mon
+firstDay	cz	mon
+firstDay	de	mon
+firstDay	dj	sat
+firstDay	dk	mon
+firstDay	dm	sun
+firstDay	do	sun
+firstDay	dz	sat
+firstDay	ec	mon
+firstDay	ee	mon
+firstDay	eg	sat
+firstDay	es	mon
+firstDay	et	sun
+firstDay	fi	mon
+firstDay	fj	mon
+firstDay	fo	mon
+firstDay	fr	mon
+firstDay	gb	mon
+firstDay	ge	mon
+firstDay	gf	mon
+firstDay	gp	mon
+firstDay	gr	mon
+firstDay	gt	sun
+firstDay	gu	sun
+firstDay	hk	sun
+firstDay	hn	sun
+firstDay	hr	mon
+firstDay	hu	mon
+firstDay	id	sun
+firstDay	ie	mon
+firstDay	il	sun
+firstDay	in	sun
+firstDay	iq	sat
+firstDay	ir	sat
+firstDay	is	sun
+firstDay	it	mon
+firstDay	jm	sun
+firstDay	jo	sat
+firstDay	jp	sun
+firstDay	ke	sun
+firstDay	kg	mon
+firstDay	kh	sun
+firstDay	kr	sun
+firstDay	kw	sat
+firstDay	kz	mon
+firstDay	la	sun
+firstDay	lb	mon
+firstDay	li	mon
+firstDay	lk	mon
+firstDay	lt	mon
+firstDay	lu	mon
+firstDay	lv	mon
+firstDay	ly	sat
+firstDay	mc	mon
+firstDay	md	mon
+firstDay	me	mon
+firstDay	mh	sun
+firstDay	mk	mon
+firstDay	mm	sun
+firstDay	mn	mon
+firstDay	mo	sun
+firstDay	mq	mon
+firstDay	mt	sun
+firstDay	mv	fri
+firstDay	mx	sun
+firstDay	my	mon
+firstDay	mz	sun
+firstDay	ni	sun
+firstDay	nl	mon
+firstDay	no	mon
+firstDay	np	sun
+firstDay	nz	mon
+firstDay	om	sat
+firstDay	pa	sun
+firstDay	pe	sun
+firstDay	ph	sun
+firstDay	pk	sun
+firstDay	pl	mon
+firstDay	pr	sun
+firstDay	pt	sun
+firstDay	py	sun
+firstDay	qa	sat
+firstDay	re	mon
+firstDay	ro	mon
+firstDay	rs	mon
+firstDay	ru	mon
+firstDay	sa	sun
+firstDay	sd	sat
+firstDay	se	mon
+firstDay	sg	sun
+firstDay	si	mon
+firstDay	sk	mon
+firstDay	sm	mon
+firstDay	sv	sun
+firstDay	sy	sat
+firstDay	th	sun
+firstDay	tj	mon
+firstDay	tm	mon
+firstDay	tr	mon
+firstDay	tt	sun
+firstDay	tw	sun
+firstDay	ua	mon
+firstDay	um	sun
+firstDay	us	sun
+firstDay	uy	mon
+firstDay	uz	mon
+firstDay	va	mon
+firstDay	ve	sun
+firstDay	vi	sun
+firstDay	vn	mon
+firstDay	ws	sun
+firstDay	xk	mon
+firstDay	ye	sun
+firstDay	za	sun
+firstDay	zw	sun
+hours	001	h23 h12
+hours	419	h12 h23
+hours	ac	h23 h12
+hours	ad	h23 h12
+hours	ae	h12 h23
+hours	af	h23 h12
+hours	af-za	h23 h12
+hours	ag	h12 h23
+hours	ai	h23 h12
+hours	al	h12 h23
+hours	am	h23 h12
+hours	ao	h23 h12
+hours	ar	h12 h23
+hours	ar-001	h12 h23
+hours	as	h12 h23
+hours	at	h23 h12
+hours	au	h12 h23
+hours	aw	h23 h12
+hours	ax	h23
+hours	az	h23 h12
+hours	ba	h23 h12
+hours	bb	h12 h23
+hours	bd	h12 h23
+hours	be	h23 h12
+hours	bf	h23 h12
+hours	bg	h23 h12
+hours	bh	h12 h23
+hours	bi	h23 h12
+hours	bj	h23 h12
+hours	bl	h23 h12
+hours	bm	h12 h23
+hours	bn	h12 h23
+hours	bo	h12 h23
+hours	bq	h23
+hours	br	h23 h12
+hours	bs	h12 h23
+hours	bt	h12 h23
+hours	bw	h23 h12
+hours	by	h23 h12
+hours	bz	h23 h12
+hours	ca	h12 h23
+hours	ca-es	h23 h12
+hours	cc	h23 h12
+hours	cd	h23 h12
+hours	cf	h23 h12
+hours	cg	h23 h12
+hours	ch	h23 h12
+hours	ci	h23 h12
+hours	ck	h23 h12
+hours	cl	h12 h23
+hours	cm	h23 h12
+hours	cn	h23 h12
+hours	co	h12 h23
+hours	cp	h23
+hours	cr	h12 h23
+hours	cu	h12 h23
+hours	cv	h23 h12
+hours	cw	h23 h12
+hours	cx	h23 h12
+hours	cy	h12 h23
+hours	cz	h23
+hours	de	h23 h12
+hours	dg	h23 h12
+hours	dj	h12 h23
+hours	dk	h23
+hours	dm	h12 h23
+hours	do	h12 h23
+hours	dz	h12 h23
+hours	ea	h23 h12
+hours	ec	h12 h23
+hours	ee	h23 h12
+hours	eg	h12 h23
+hours	eh	h12 h23
+hours	en-001	h12 h23
+hours	en-hk	h12 h23
+hours	en-il	h23 h12
+hours	en-my	h12 h23
+hours	er	h12 h23
+hours	es	h23 h12
+hours	es-br	h23 h12
+hours	es-es	h23 h12
+hours	es-gq	h23 h12
+hours	et	h12 h23
+hours	fi	h23
+hours	fj	h12 h23
+hours	fk	h23 h12
+hours	fm	h12 h23
+hours	fo	h23 h12
+hours	fr	h23 h12
+hours	fr-ca	h23 h12
+hours	ga	h23 h12
+hours	gb	h23 h12
+hours	gd	h12 h23
+hours	ge	h23 h12
+hours	gf	h23 h12
+hours	gg	h23 h12
+hours	gh	h12 h23
+hours	gi	h23 h12
+hours	gl	h23 h12
+hours	gl-es	h23 h12
+hours	gm	h12 h23
+hours	gn	h23 h12
+hours	gp	h23 h12
+hours	gq	h23 h12
+hours	gr	h12 h23
+hours	gs	h23 h12
+hours	gt	h12 h23
+hours	gu	h12 h23
+hours	gu-in	h12 h23
+hours	gw	h23 h12
+hours	gy	h12 h23
+hours	hi-in	h12 h23
+hours	hk	h12 h23
+hours	hn	h12 h23
+hours	hr	h23 h12
+hours	hu	h23 h12
+hours	ic	h23 h12
+hours	id	h23
+hours	ie	h23 h12
+hours	il	h23 h12
+hours	im	h23 h12
+hours	in	h12 h23
+hours	io	h23 h12
+hours	iq	h12 h23
+hours	ir	h23 h12
+hours	is	h23
+hours	it	h23 h12
+hours	it-ch	h23 h12
+hours	it-it	h23 h12
+hours	je	h23 h12
+hours	jm	h12 h23
+hours	jo	h12 h23
+hours	jp	h23 h11 h12
+hours	ke	h23 h12
+hours	kg	h23 h12
+hours	kh	h12 h23
+hours	ki	h12 h23
+hours	km	h23 h12
+hours	kn	h12 h23
+hours	kn-in	h12 h23
+hours	kp	h12 h23
+hours	kr	h12 h23
+hours	ku-sy	h23 h12
+hours	kw	h12 h23
+hours	ky	h12 h23
+hours	kz	h23 h12
+hours	la	h23 h12
+hours	lb	h12 h23
+hours	lc	h12 h23
+hours	li	h23 h12
+hours	lk	h23 h12
+hours	lr	h12 h23
+hours	ls	h12 h23
+hours	lt	h23 h12
+hours	lu	h23 h12
+hours	lv	h23 h12
+hours	ly	h12 h23
+hours	ma	h23 h12
+hours	mc	h23 h12
+hours	md	h23 h12
+hours	me	h23 h12
+hours	mf	h23 h12
+hours	mg	h23 h12
+hours	mh	h12 h23
+hours	mk	h23 h12
+hours	ml	h23
+hours	ml-in	h12 h23
+hours	mm	h23 h12
+hours	mn	h23 h12
+hours	mo	h12 h23
+hours	mp	h12 h23
+hours	mq	h23 h12
+hours	mr	h12 h23
+hours	mr-in	h12 h23
+hours	ms	h23 h12
+hours	mt	h23 h12
+hours	mu	h23 h12
+hours	mv	h23 h12
+hours	mw	h12 h23
+hours	mx	h12 h23
+hours	my	h12 h23
+hours	mz	h23 h12
+hours	na	h12 h23
+hours	nc	h23 h12
+hours	ne	h23
+hours	nf	h23 h12
+hours	ng	h23 h12
+hours	ni	h12 h23
+hours	nl	h23 h12
+hours	no	h23 h12
+hours	np	h23 h12
+hours	nr	h23 h12
+hours	nu	h23 h12
+hours	nz	h12 h23
+hours	om	h12 h23
+hours	pa	h12 h23
+hours	pa-in	h12 h23
+hours	pe	h12 h23
+hours	pf	h23 h12
+hours	pg	h12 h23
+hours	ph	h12 h23
+hours	pk	h12 h23
+hours	pl	h23 h12
+hours	pm	h23 h12
+hours	pn	h23 h12
+hours	pr	h12 h23
+hours	ps	h12 h23
+hours	pt	h23 h12
+hours	pw	h12 h23
+hours	py	h12 h23
+hours	qa	h12 h23
+hours	re	h23 h12
+hours	ro	h23 h12
+hours	rs	h23 h12
+hours	ru	h23
+hours	rw	h23 h12
+hours	sa	h12 h23
+hours	sb	h12 h23
+hours	sc	h23 h12
+hours	sd	h12 h23
+hours	se	h23
+hours	sg	h12 h23
+hours	sh	h23 h12
+hours	si	h23 h12
+hours	sj	h23
+hours	sk	h23
+hours	sl	h12 h23
+hours	sm	h23 h12
+hours	sn	h23 h12
+hours	so	h12 h23
+hours	sr	h23 h12
+hours	ss	h12 h23
+hours	st	h23 h12
+hours	sv	h12 h23
+hours	sx	h23 h12
+hours	sy	h12 h23
+hours	sz	h12 h23
+hours	ta	h23 h12
+hours	ta-in	h12 h23
+hours	tc	h12 h23
+hours	td	h12 h23
+hours	te-in	h12 h23
+hours	tf	h23 h12
+hours	tg	h23 h12
+hours	th	h23 h12
+hours	tj	h23 h12
+hours	tl	h23 h12
+hours	tm	h23 h12
+hours	tn	h12 h23
+hours	to	h12 h23
+hours	tr	h23 h12
+hours	tt	h12 h23
+hours	tw	h12 h23
+hours	tz	h23 h12
+hours	ua	h23 h12
+hours	ug	h23 h12
+hours	um	h12 h23
+hours	us	h12 h23
+hours	uy	h12 h23
+hours	uz	h23 h12
+hours	va	h23 h12
+hours	vc	h12 h23
+hours	ve	h12 h23
+hours	vg	h12 h23
+hours	vi	h12 h23
+hours	vn	h23 h12
+hours	vu	h12 h23
+hours	wf	h23 h12
+hours	ws	h12 h23
+hours	xk	h23 h12
+hours	ye	h12 h23
+hours	yt	h23 h12
+hours	za	h23 h12
+hours	zm	h12 h23
+hours	zu-za	h23 h12
+hours	zw	h23 h12
 languageAlias	aa-saaho	ssy
 languageAlias	aam	aas
 languageAlias	aar	aa
@@ -567,6 +1244,13 @@ languageAlias	zkb	kjh
 languageAlias	zsm	ms
 languageAlias	zul	zu
 languageAlias	zyb	za
+ldmlType	ca:ethiopic-amete-alem	ethioaa
+ldmlType	ca:gregorian	gregory
+ldmlType	ca:islamic-civil	islamic-civil
+ldmlType	co:dictionary	dict
+ldmlType	co:gb2312han	gb2312
+ldmlType	co:phonebook	phonebk
+ldmlType	co:traditional	trad
 likelySubtag	aa	aa-Latn-ET
 likelySubtag	aaa	aaa-Latn-NG
 likelySubtag	aab	aab-Latn-NG
@@ -8355,6 +9039,266 @@ likelySubtag	zyn	zyn-Hani-CN
 likelySubtag	zyp	zyp-Latn-MM
 likelySubtag	zza	zza-Latn-TR
 likelySubtag	zzj	zzj-Hani-CN
+numbering	ar	latn
+numbering	ar-ae	latn
+numbering	ar-bh	arab
+numbering	ar-dj	arab
+numbering	ar-dz	latn
+numbering	ar-eg	arab
+numbering	ar-eh	latn
+numbering	ar-er	arab
+numbering	ar-il	arab
+numbering	ar-iq	arab
+numbering	ar-jo	arab
+numbering	ar-km	arab
+numbering	ar-kw	arab
+numbering	ar-lb	arab
+numbering	ar-ly	latn
+numbering	ar-ma	latn
+numbering	ar-mr	arab
+numbering	ar-om	arab
+numbering	ar-ps	arab
+numbering	ar-qa	arab
+numbering	ar-sa	arab
+numbering	ar-sd	arab
+numbering	ar-so	arab
+numbering	ar-ss	arab
+numbering	ar-sy	arab
+numbering	ar-td	arab
+numbering	ar-tn	latn
+numbering	ar-ye	arab
+numbering	as	beng
+numbering	az-arab	arabext
+numbering	bgc	deva
+numbering	bgn	arabext
+numbering	bho	deva
+numbering	bn	beng
+numbering	ccp	cakm
+numbering	ckb	arab
+numbering	dz	tibt
+numbering	fa	arabext
+numbering	ff-adlm	adlm
+numbering	hnj	hmnp
+numbering	ks	arabext
+numbering	lrc	arabext
+numbering	mni	beng
+numbering	mni-mtei	mtei
+numbering	mr	deva
+numbering	mww	hmnp
+numbering	my	mymr
+numbering	mzn	arabext
+numbering	ne	deva
+numbering	nqo	nkoo
+numbering	pa-arab	arabext
+numbering	ps	arabext
+numbering	raj	deva
+numbering	root	latn
+numbering	sa	deva
+numbering	sat	olck
+numbering	sat-deva	deva
+numbering	sd	arab
+numbering	sdh	arab
+numbering	ur-in	arabext
+numbering	uz-arab	arabext
+parent	az-arab	root
+parent	az-cyrl	root
+parent	bal-latn	root
+parent	blt-latn	root
+parent	bm-nkoo	root
+parent	bs-cyrl	root
+parent	byn-latn	root
+parent	cu-glag	root
+parent	dje-arab	root
+parent	dyo-arab	root
+parent	en-150	en-001
+parent	en-ag	en-001
+parent	en-ai	en-001
+parent	en-at	en-150
+parent	en-au	en-001
+parent	en-bb	en-001
+parent	en-be	en-150
+parent	en-bm	en-001
+parent	en-bs	en-001
+parent	en-bw	en-001
+parent	en-bz	en-001
+parent	en-cc	en-001
+parent	en-ch	en-150
+parent	en-ck	en-001
+parent	en-cm	en-001
+parent	en-cx	en-001
+parent	en-cy	en-001
+parent	en-cz	en-150
+parent	en-de	en-150
+parent	en-dg	en-001
+parent	en-dk	en-150
+parent	en-dm	en-001
+parent	en-dsrt	root
+parent	en-ee	en-150
+parent	en-er	en-001
+parent	en-es	en-150
+parent	en-fi	en-150
+parent	en-fj	en-001
+parent	en-fk	en-001
+parent	en-fm	en-001
+parent	en-fr	en-150
+parent	en-gb	en-001
+parent	en-gd	en-001
+parent	en-ge	en-150
+parent	en-gg	en-001
+parent	en-gh	en-001
+parent	en-gi	en-001
+parent	en-gm	en-001
+parent	en-gs	en-001
+parent	en-gy	en-001
+parent	en-hk	en-001
+parent	en-hu	en-150
+parent	en-id	en-001
+parent	en-ie	en-001
+parent	en-il	en-001
+parent	en-im	en-001
+parent	en-in	en-001
+parent	en-io	en-001
+parent	en-it	en-150
+parent	en-je	en-001
+parent	en-jm	en-001
+parent	en-ke	en-001
+parent	en-ki	en-001
+parent	en-kn	en-001
+parent	en-ky	en-001
+parent	en-lc	en-001
+parent	en-lr	en-001
+parent	en-ls	en-001
+parent	en-lt	en-150
+parent	en-lv	en-150
+parent	en-mg	en-001
+parent	en-mo	en-001
+parent	en-ms	en-001
+parent	en-mt	en-001
+parent	en-mu	en-001
+parent	en-mv	en-001
+parent	en-mw	en-001
+parent	en-my	en-001
+parent	en-na	en-001
+parent	en-nf	en-001
+parent	en-ng	en-001
+parent	en-nl	en-150
+parent	en-no	en-150
+parent	en-nr	en-001
+parent	en-nu	en-001
+parent	en-nz	en-001
+parent	en-pg	en-001
+parent	en-pk	en-001
+parent	en-pl	en-150
+parent	en-pn	en-001
+parent	en-pt	en-150
+parent	en-pw	en-001
+parent	en-ro	en-150
+parent	en-rw	en-001
+parent	en-sb	en-001
+parent	en-sc	en-001
+parent	en-sd	en-001
+parent	en-se	en-150
+parent	en-sg	en-001
+parent	en-sh	en-001
+parent	en-shaw	root
+parent	en-si	en-150
+parent	en-sk	en-150
+parent	en-sl	en-001
+parent	en-ss	en-001
+parent	en-sx	en-001
+parent	en-sz	en-001
+parent	en-tc	en-001
+parent	en-tk	en-001
+parent	en-to	en-001
+parent	en-tt	en-001
+parent	en-tv	en-001
+parent	en-tz	en-001
+parent	en-ua	en-150
+parent	en-ug	en-001
+parent	en-vc	en-001
+parent	en-vg	en-001
+parent	en-vu	en-001
+parent	en-ws	en-001
+parent	en-za	en-001
+parent	en-zm	en-001
+parent	en-zw	en-001
+parent	es-ar	es-419
+parent	es-bo	es-419
+parent	es-br	es-419
+parent	es-bz	es-419
+parent	es-cl	es-419
+parent	es-co	es-419
+parent	es-cr	es-419
+parent	es-cu	es-419
+parent	es-do	es-419
+parent	es-ec	es-419
+parent	es-gt	es-419
+parent	es-hn	es-419
+parent	es-jp	es-419
+parent	es-mx	es-419
+parent	es-ni	es-419
+parent	es-pa	es-419
+parent	es-pe	es-419
+parent	es-pr	es-419
+parent	es-py	es-419
+parent	es-sv	es-419
+parent	es-us	es-419
+parent	es-uy	es-419
+parent	es-ve	es-419
+parent	ff-adlm	root
+parent	ff-arab	root
+parent	ha-arab	root
+parent	hi-latn	en-IN
+parent	ht	fr-HT
+parent	iu-latn	root
+parent	kaa-latn	root
+parent	kk-arab	root
+parent	kok-latn	root
+parent	ks-deva	root
+parent	ku-arab	root
+parent	kxv-deva	root
+parent	kxv-orya	root
+parent	kxv-telu	root
+parent	ky-arab	root
+parent	ky-latn	root
+parent	ml-arab	root
+parent	mn-mong	root
+parent	mni-mtei	root
+parent	ms-arab	root
+parent	nb	no
+parent	nn	no
+parent	no-no	no
+parent	pa-arab	root
+parent	pt-ao	pt-PT
+parent	pt-ch	pt-PT
+parent	pt-cv	pt-PT
+parent	pt-fr	pt-PT
+parent	pt-gq	pt-PT
+parent	pt-gw	pt-PT
+parent	pt-lu	pt-PT
+parent	pt-mo	pt-PT
+parent	pt-mz	pt-PT
+parent	pt-st	pt-PT
+parent	pt-tl	pt-PT
+parent	sat-deva	root
+parent	sd-deva	root
+parent	sd-khoj	root
+parent	sd-sind	root
+parent	shi-latn	root
+parent	so-arab	root
+parent	sr-latn	root
+parent	suz-sunu	root
+parent	sw-arab	root
+parent	tg-arab	root
+parent	ug-cyrl	root
+parent	uz-arab	root
+parent	uz-cyrl	root
+parent	vai-latn	root
+parent	wo-arab	root
+parent	yo-arab	root
+parent	yue-hans	root
+parent	zh-hant	root
+parent	zh-hant-mo	zh-Hant-HK
 scriptAlias	qaai	Zinh
 subdivisionAlias	cn11	cnbj
 subdivisionAlias	cn12	cntj
@@ -9145,3 +10089,286 @@ territoryAlias	zwe	ZW
 territoryAlias	zzz	ZZ
 variantAlias	heploc	alalc97
 variantAlias	polytoni	polyton
+weekendEnd	001	sun
+weekendEnd	af	fri
+weekendEnd	bh	sat
+weekendEnd	dz	sat
+weekendEnd	eg	sat
+weekendEnd	il	sat
+weekendEnd	iq	sat
+weekendEnd	ir	fri
+weekendEnd	jo	sat
+weekendEnd	kw	sat
+weekendEnd	ly	sat
+weekendEnd	om	sat
+weekendEnd	qa	sat
+weekendEnd	sa	sat
+weekendEnd	sd	sat
+weekendEnd	sy	sat
+weekendEnd	ye	sat
+weekendStart	001	sat
+weekendStart	af	thu
+weekendStart	bh	fri
+weekendStart	dz	fri
+weekendStart	eg	fri
+weekendStart	il	fri
+weekendStart	in	sun
+weekendStart	iq	fri
+weekendStart	ir	fri
+weekendStart	jo	fri
+weekendStart	kw	fri
+weekendStart	ly	fri
+weekendStart	om	fri
+weekendStart	qa	fri
+weekendStart	sa	fri
+weekendStart	sd	fri
+weekendStart	sy	fri
+weekendStart	ug	sun
+weekendStart	ye	fri
+zones	ad	Europe/Andorra
+zones	ae	Asia/Dubai
+zones	af	Asia/Kabul
+zones	ag	America/Antigua
+zones	ai	America/Anguilla
+zones	al	Europe/Tirane
+zones	am	Asia/Yerevan
+zones	ao	Africa/Luanda
+zones	aq	Antarctica/McMurdo Antarctica/Casey Antarctica/Davis Antarctica/DumontDUrville Antarctica/Mawson Antarctica/Palmer Antarctica/Rothera Antarctica/Syowa Antarctica/Troll Antarctica/Vostok
+zones	ar	America/Argentina/Buenos_Aires America/Argentina/Cordoba America/Argentina/Salta America/Argentina/Jujuy America/Argentina/Tucuman America/Argentina/Catamarca America/Argentina/La_Rioja America/Argentina/San_Juan America/Argentina/Mendoza America/Argentina/San_Luis America/Argentina/Rio_Gallegos America/Argentina/Ushuaia
+zones	as	Pacific/Pago_Pago
+zones	at	Europe/Vienna
+zones	au	Australia/Lord_Howe Antarctica/Macquarie Australia/Hobart Australia/Melbourne Australia/Sydney Australia/Broken_Hill Australia/Brisbane Australia/Lindeman Australia/Adelaide Australia/Darwin Australia/Perth Australia/Eucla
+zones	aw	America/Aruba
+zones	ax	Europe/Mariehamn
+zones	az	Asia/Baku
+zones	ba	Europe/Sarajevo
+zones	bb	America/Barbados
+zones	bd	Asia/Dhaka
+zones	be	Europe/Brussels
+zones	bf	Africa/Ouagadougou
+zones	bg	Europe/Sofia
+zones	bh	Asia/Bahrain
+zones	bi	Africa/Bujumbura
+zones	bj	Africa/Porto-Novo
+zones	bl	America/St_Barthelemy
+zones	bm	Atlantic/Bermuda
+zones	bn	Asia/Brunei
+zones	bo	America/La_Paz
+zones	bq	America/Kralendijk
+zones	br	America/Noronha America/Belem America/Fortaleza America/Recife America/Araguaina America/Maceio America/Bahia America/Sao_Paulo America/Campo_Grande America/Cuiaba America/Santarem America/Porto_Velho America/Boa_Vista America/Manaus America/Eirunepe America/Rio_Branco
+zones	bs	America/Nassau
+zones	bt	Asia/Thimphu
+zones	bw	Africa/Gaborone
+zones	by	Europe/Minsk
+zones	bz	America/Belize
+zones	ca	America/St_Johns America/Halifax America/Glace_Bay America/Moncton America/Goose_Bay America/Blanc-Sablon America/Toronto America/Iqaluit America/Atikokan America/Winnipeg America/Resolute America/Rankin_Inlet America/Regina America/Swift_Current America/Edmonton America/Cambridge_Bay America/Inuvik America/Vancouver America/Creston America/Dawson_Creek America/Fort_Nelson America/Whitehorse America/Dawson
+zones	cc	Indian/Cocos
+zones	cd	Africa/Kinshasa Africa/Lubumbashi
+zones	cf	Africa/Bangui
+zones	cg	Africa/Brazzaville
+zones	ch	Europe/Zurich
+zones	ci	Africa/Abidjan
+zones	ck	Pacific/Rarotonga
+zones	cl	America/Santiago America/Coyhaique America/Punta_Arenas Pacific/Easter
+zones	cm	Africa/Douala
+zones	cn	Asia/Shanghai Asia/Urumqi
+zones	co	America/Bogota
+zones	cr	America/Costa_Rica
+zones	cu	America/Havana
+zones	cv	Atlantic/Cape_Verde
+zones	cw	America/Curacao
+zones	cx	Indian/Christmas
+zones	cy	Asia/Nicosia Asia/Famagusta
+zones	cz	Europe/Prague
+zones	de	Europe/Berlin Europe/Busingen
+zones	dj	Africa/Djibouti
+zones	dk	Europe/Copenhagen
+zones	dm	America/Dominica
+zones	do	America/Santo_Domingo
+zones	dz	Africa/Algiers
+zones	ec	America/Guayaquil Pacific/Galapagos
+zones	ee	Europe/Tallinn
+zones	eg	Africa/Cairo
+zones	eh	Africa/El_Aaiun
+zones	er	Africa/Asmara
+zones	es	Europe/Madrid Africa/Ceuta Atlantic/Canary
+zones	et	Africa/Addis_Ababa
+zones	fi	Europe/Helsinki
+zones	fj	Pacific/Fiji
+zones	fk	Atlantic/Stanley
+zones	fm	Pacific/Chuuk Pacific/Pohnpei Pacific/Kosrae
+zones	fo	Atlantic/Faroe
+zones	fr	Europe/Paris
+zones	ga	Africa/Libreville
+zones	gb	Europe/London
+zones	gd	America/Grenada
+zones	ge	Asia/Tbilisi
+zones	gf	America/Cayenne
+zones	gg	Europe/Guernsey
+zones	gh	Africa/Accra
+zones	gi	Europe/Gibraltar
+zones	gl	America/Nuuk America/Danmarkshavn America/Scoresbysund America/Thule
+zones	gm	Africa/Banjul
+zones	gn	Africa/Conakry
+zones	gp	America/Guadeloupe
+zones	gq	Africa/Malabo
+zones	gr	Europe/Athens
+zones	gs	Atlantic/South_Georgia
+zones	gt	America/Guatemala
+zones	gu	Pacific/Guam
+zones	gw	Africa/Bissau
+zones	gy	America/Guyana
+zones	hk	Asia/Hong_Kong
+zones	hn	America/Tegucigalpa
+zones	hr	Europe/Zagreb
+zones	ht	America/Port-au-Prince
+zones	hu	Europe/Budapest
+zones	id	Asia/Jakarta Asia/Pontianak Asia/Makassar Asia/Jayapura
+zones	ie	Europe/Dublin
+zones	il	Asia/Jerusalem
+zones	im	Europe/Isle_of_Man
+zones	in	Asia/Kolkata
+zones	io	Indian/Chagos
+zones	iq	Asia/Baghdad
+zones	ir	Asia/Tehran
+zones	is	Atlantic/Reykjavik
+zones	it	Europe/Rome
+zones	je	Europe/Jersey
+zones	jm	America/Jamaica
+zones	jo	Asia/Amman
+zones	jp	Asia/Tokyo
+zones	ke	Africa/Nairobi
+zones	kg	Asia/Bishkek
+zones	kh	Asia/Phnom_Penh
+zones	ki	Pacific/Tarawa Pacific/Kanton Pacific/Kiritimati
+zones	km	Indian/Comoro
+zones	kn	America/St_Kitts
+zones	kp	Asia/Pyongyang
+zones	kr	Asia/Seoul
+zones	kw	Asia/Kuwait
+zones	ky	America/Cayman
+zones	kz	Asia/Almaty Asia/Qyzylorda Asia/Qostanay Asia/Aqtobe Asia/Aqtau Asia/Atyrau Asia/Oral
+zones	la	Asia/Vientiane
+zones	lb	Asia/Beirut
+zones	lc	America/St_Lucia
+zones	li	Europe/Vaduz
+zones	lk	Asia/Colombo
+zones	lr	Africa/Monrovia
+zones	ls	Africa/Maseru
+zones	lt	Europe/Vilnius
+zones	lu	Europe/Luxembourg
+zones	lv	Europe/Riga
+zones	ly	Africa/Tripoli
+zones	ma	Africa/Casablanca
+zones	mc	Europe/Monaco
+zones	md	Europe/Chisinau
+zones	me	Europe/Podgorica
+zones	mf	America/Marigot
+zones	mg	Indian/Antananarivo
+zones	mh	Pacific/Majuro Pacific/Kwajalein
+zones	mk	Europe/Skopje
+zones	ml	Africa/Bamako
+zones	mm	Asia/Yangon
+zones	mn	Asia/Ulaanbaatar Asia/Hovd
+zones	mo	Asia/Macau
+zones	mp	Pacific/Saipan
+zones	mq	America/Martinique
+zones	mr	Africa/Nouakchott
+zones	ms	America/Montserrat
+zones	mt	Europe/Malta
+zones	mu	Indian/Mauritius
+zones	mv	Indian/Maldives
+zones	mw	Africa/Blantyre
+zones	mx	America/Mexico_City America/Cancun America/Merida America/Monterrey America/Matamoros America/Chihuahua America/Ciudad_Juarez America/Ojinaga America/Mazatlan America/Bahia_Banderas America/Hermosillo America/Tijuana
+zones	my	Asia/Kuala_Lumpur Asia/Kuching
+zones	mz	Africa/Maputo
+zones	na	Africa/Windhoek
+zones	nc	Pacific/Noumea
+zones	ne	Africa/Niamey
+zones	nf	Pacific/Norfolk
+zones	ng	Africa/Lagos
+zones	ni	America/Managua
+zones	nl	Europe/Amsterdam
+zones	no	Europe/Oslo
+zones	np	Asia/Kathmandu
+zones	nr	Pacific/Nauru
+zones	nu	Pacific/Niue
+zones	nz	Pacific/Auckland Pacific/Chatham
+zones	om	Asia/Muscat
+zones	pa	America/Panama
+zones	pe	America/Lima
+zones	pf	Pacific/Tahiti Pacific/Marquesas Pacific/Gambier
+zones	pg	Pacific/Port_Moresby Pacific/Bougainville
+zones	ph	Asia/Manila
+zones	pk	Asia/Karachi
+zones	pl	Europe/Warsaw
+zones	pm	America/Miquelon
+zones	pn	Pacific/Pitcairn
+zones	pr	America/Puerto_Rico
+zones	ps	Asia/Gaza Asia/Hebron
+zones	pt	Europe/Lisbon Atlantic/Madeira Atlantic/Azores
+zones	pw	Pacific/Palau
+zones	py	America/Asuncion
+zones	qa	Asia/Qatar
+zones	re	Indian/Reunion
+zones	ro	Europe/Bucharest
+zones	rs	Europe/Belgrade
+zones	ru	Europe/Kaliningrad Europe/Moscow Europe/Kirov Europe/Volgograd Europe/Astrakhan Europe/Saratov Europe/Ulyanovsk Europe/Samara Asia/Yekaterinburg Asia/Omsk Asia/Novosibirsk Asia/Barnaul Asia/Tomsk Asia/Novokuznetsk Asia/Krasnoyarsk Asia/Irkutsk Asia/Chita Asia/Yakutsk Asia/Khandyga Asia/Vladivostok Asia/Ust-Nera Asia/Magadan Asia/Sakhalin Asia/Srednekolymsk Asia/Kamchatka Asia/Anadyr
+zones	rw	Africa/Kigali
+zones	sa	Asia/Riyadh
+zones	sb	Pacific/Guadalcanal
+zones	sc	Indian/Mahe
+zones	sd	Africa/Khartoum
+zones	se	Europe/Stockholm
+zones	sg	Asia/Singapore
+zones	sh	Atlantic/St_Helena
+zones	si	Europe/Ljubljana
+zones	sj	Arctic/Longyearbyen
+zones	sk	Europe/Bratislava
+zones	sl	Africa/Freetown
+zones	sm	Europe/San_Marino
+zones	sn	Africa/Dakar
+zones	so	Africa/Mogadishu
+zones	sr	America/Paramaribo
+zones	ss	Africa/Juba
+zones	st	Africa/Sao_Tome
+zones	sv	America/El_Salvador
+zones	sx	America/Lower_Princes
+zones	sy	Asia/Damascus
+zones	sz	Africa/Mbabane
+zones	tc	America/Grand_Turk
+zones	td	Africa/Ndjamena
+zones	tf	Indian/Kerguelen
+zones	tg	Africa/Lome
+zones	th	Asia/Bangkok
+zones	tj	Asia/Dushanbe
+zones	tk	Pacific/Fakaofo
+zones	tl	Asia/Dili
+zones	tm	Asia/Ashgabat
+zones	tn	Africa/Tunis
+zones	to	Pacific/Tongatapu
+zones	tr	Europe/Istanbul
+zones	tt	America/Port_of_Spain
+zones	tv	Pacific/Funafuti
+zones	tw	Asia/Taipei
+zones	tz	Africa/Dar_es_Salaam
+zones	ua	Europe/Simferopol Europe/Kyiv
+zones	ug	Africa/Kampala
+zones	um	Pacific/Midway Pacific/Wake
+zones	us	America/New_York America/Detroit America/Kentucky/Louisville America/Kentucky/Monticello America/Indiana/Indianapolis America/Indiana/Vincennes America/Indiana/Winamac America/Indiana/Marengo America/Indiana/Petersburg America/Indiana/Vevay America/Chicago America/Indiana/Tell_City America/Indiana/Knox America/Menominee America/North_Dakota/Center America/North_Dakota/New_Salem America/North_Dakota/Beulah America/Denver America/Boise America/Phoenix America/Los_Angeles America/Anchorage America/Juneau America/Sitka America/Metlakatla America/Yakutat America/Nome America/Adak Pacific/Honolulu
+zones	uy	America/Montevideo
+zones	uz	Asia/Samarkand Asia/Tashkent
+zones	va	Europe/Vatican
+zones	vc	America/St_Vincent
+zones	ve	America/Caracas
+zones	vg	America/Tortola
+zones	vi	America/St_Thomas
+zones	vn	Asia/Ho_Chi_Minh
+zones	vu	Pacific/Efate
+zones	wf	Pacific/Wallis
+zones	ws	Pacific/Apia
+zones	ye	Asia/Aden
+zones	yt	Indian/Mayotte
+zones	za	Africa/Johannesburg
+zones	zm	Africa/Lusaka
+zones	zw	Africa/Harare

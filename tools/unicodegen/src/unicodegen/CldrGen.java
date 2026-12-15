@@ -1,15 +1,20 @@
 package unicodegen;
 
+import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.StringReader;
 import java.util.Enumeration;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -30,24 +35,42 @@ final class CldrGen extends DefaultHandler {
     private final TreeMap<String, String> rows = new TreeMap<String, String>();
     /** BCP 47 extension key currently being read. / 현재 읽는 BCP 47 확장 키. */
     private String key;
+    /** Base name of the locale file being parsed. / 파싱 중인 로케일 파일의 기본 이름. */
+    private String locale;
+    /** Default numbering system characters collected from an LDML element. / LDML 요소에서 모은 기본 숫자 체계 문자열. */
+    private StringBuilder numbering;
+    /** Non-search collation identifiers found in the current locale. / 현재 로케일에서 찾은 검색 이외의 정렬 식별자. */
+    private final Set<String> collations = new LinkedHashSet<String>();
+    /** Parent locale table selected by the current supplemental component. / 현재 보충 자료 구성 요소가 선택한 상위 로케일 표. */
+    private String parents;
 
     /** Constructs one extractor with empty output. / 빈 출력으로 변환기 하나를 만든다. */
     private CldrGen() {
     }
 
     /** Writes the sorted CLDR data as UTF-8 tab-separated rows. / 정렬된 CLDR 자료를 UTF-8 탭 구분 행으로 쓴다. */
-    static void write(File input, File output) throws IOException {
+    static void write(File input, File output, File zones) throws IOException {
         CldrGen data = new CldrGen();
         ZipFile archive = new ZipFile(input);
         try {
             XMLReader parser = parser();
             data.read(parser, archive, archive.getEntry("common/supplemental/supplementalMetadata.xml"));
             data.read(parser, archive, archive.getEntry("common/supplemental/likelySubtags.xml"));
+            data.read(parser, archive, archive.getEntry("common/supplemental/supplementalData.xml"));
+            ZipEntry scripts = archive.getEntry("common/properties/scriptMetadata.txt");
+            if (scripts == null || scripts.getSize() < 1 || scripts.getSize() > MAX_ENTRY) {
+                throw new IOException("Missing or oversized CLDR script metadata");
+            }
+            data.readLines(archive.getInputStream(scripts), false);
+            if (zones != null) {
+                data.readLines(new FileInputStream(zones), true);
+            }
             Enumeration<? extends ZipEntry> entries = archive.entries();
-            while (entries.hasMoreElements()) { // 확장 키와 값의 참고 표가 든 XML만 선별하여 읽는다.
+            while (entries.hasMoreElements()) { // 확장 키와 로케일별 숫자 및 정렬 자료의 XML을 선별한다.
                 ZipEntry entry = entries.nextElement();
                 String name = entry.getName();
-                if (name.startsWith("common/bcp47/") && name.endsWith(".xml")) {
+                if (name.endsWith(".xml") && (name.startsWith("common/bcp47/")
+                        || name.startsWith("common/main/") || name.startsWith("common/collation/"))) {
                     data.read(parser, archive, entry);
                 }
             }
@@ -77,11 +100,19 @@ final class CldrGen extends DefaultHandler {
             throw new IOException("Missing or oversized CLDR table: " + entry);
         }
         key = null;
+        String name = entry.getName();
+        locale = name.startsWith("common/main/") || name.startsWith("common/collation/")
+                ? name.substring(name.lastIndexOf('/') + 1, name.length() - 4) : null;
+        numbering = null;
+        collations.clear();
         parser.setContentHandler(this);
         parser.setEntityResolver(this);
         InputStream bytes = archive.getInputStream(entry);
         try {
             parser.parse(new InputSource(bytes));
+            if (!collations.isEmpty()) {
+                add("collations", locale, join(collations));
+            }
         } finally {
             bytes.close();
         }
@@ -92,7 +123,7 @@ final class CldrGen extends DefaultHandler {
         return new InputSource(new StringReader(""));
     }
 
-    /** Selects alias and likely-subtag elements and stores their stable keys. / 별칭과 likelySubtags 요소를 선별하고 고정 키로 저장한다. */
+    /** Selects LDML and supplemental elements for locale lookup. / 로케일 조회용 LDML과 보충 자료 요소를 선별한다. */
     public void startElement(String uri, String localName, String name, Attributes attributes) throws SAXException {
         if ("likelySubtag".equals(name)) {
             add("likelySubtag", attributes.getValue("from"), attributes.getValue("to"));
@@ -104,14 +135,117 @@ final class CldrGen extends DefaultHandler {
             aliases("extensionKey", attributes, null, key);
         } else if ("type".equals(name) && key != null) {
             aliases("extensionType", attributes, key + ":", attributes.getValue("name"));
+        } else if ("calendarPreference".equals(name)) {
+            addAll("calendars", attributes.getValue("territories"), attributes.getValue("ordering"));
+        } else if ("hours".equals(name)) {
+            Set<String> values = new LinkedHashSet<String>();
+            values.add(hourCycle(attributes.getValue("preferred")));
+            for (String hour : attributes.getValue("allowed").split("\\s+")) { // 우선 주기를 맨 앞에 두고 시간 주기를 중복 없이 모은다.
+                values.add(hourCycle(hour));
+            }
+            addAll("hours", attributes.getValue("regions"), join(values));
+        } else if (("firstDay".equals(name) || "weekendStart".equals(name) || "weekendEnd".equals(name))
+                && attributes.getValue("alt") == null) {
+            addAll(name, attributes.getValue("territories"), attributes.getValue("day"));
+        } else if ("parentLocales".equals(name)) {
+            String component = attributes.getValue("component");
+            parents = component == null ? "parent" : "collations".equals(component) ? "collationParent" : null;
+        } else if ("parentLocale".equals(name) && parents != null) {
+            addAll(parents, attributes.getValue("locales"), attributes.getValue("parent"));
+        } else if (locale != null && "defaultNumberingSystem".equals(name) && attributes.getValue("alt") == null) {
+            numbering = new StringBuilder();
+        } else if (locale != null && "collation".equals(name) && attributes.getValue("alt") == null) {
+            String type = attributes.getValue("type");
+            if (!"standard".equals(type) && !type.startsWith("search") && !type.startsWith("private")) {
+                collations.add(type);
+            }
         }
     }
 
-    /** Clears the current extension key after its last type. / 마지막 타입을 읽은 뒤 현재 확장 키를 비운다. */
-    public void endElement(String uri, String localName, String name) {
+    /** Finishes pending element data. / 읽고 있던 요소의 자료를 마무리한다. */
+    public void endElement(String uri, String localName, String name) throws SAXException {
         if ("key".equals(name)) {
             key = null;
+        } else if ("parentLocales".equals(name)) {
+            parents = null;
+        } else if ("defaultNumberingSystem".equals(name) && numbering != null) {
+            String value = numbering.toString().trim();
+            if (!"↑↑↑".equals(value)) {
+                add("numbering", locale, value);
+            }
+            numbering = null;
         }
+    }
+
+    /** Collects split SAX text events for the selected LDML value. / 선택한 LDML 값의 분할 SAX 텍스트 이벤트를 모은다. */
+    public void characters(char[] value, int start, int length) {
+        if (numbering != null) {
+            numbering.append(value, start, length);
+        }
+    }
+
+    /** Reads the script metadata or IANA territory table, grouping the latter by territory. / 문자 체계 자료 또는 IANA 지역 표를 읽고 시간대는 지역별로 모은다. */
+    private void readLines(InputStream input, boolean zones) throws IOException, SAXException {
+        Map<String, Set<String>> byRegion = new TreeMap<String, Set<String>>();
+        BufferedReader reader = new BufferedReader(new InputStreamReader(input, "UTF-8"));
+        try {
+            String line;
+            while ((line = reader.readLine()) != null) { // 빈 줄과 주석을 건너뛰고 자료 행의 필드를 읽는다.
+                line = line.trim();
+                if (line.length() == 0 || line.startsWith("#")) {
+                    continue;
+                }
+                String[] fields = line.split(zones ? "\\t+" : "\\s*;\\s*");
+                if (fields.length < (zones ? 3 : 7)) {
+                    throw new IOException("Malformed " + (zones ? "IANA zone.tab" : "CLDR script metadata") + " row");
+                }
+                if (zones) {
+                    Set<String> values = byRegion.get(fields[0]);
+                    if (values == null) {
+                        values = new LinkedHashSet<String>();
+                        byRegion.put(fields[0], values);
+                    }
+                    values.add(fields[2]);
+                } else if ("YES".equals(fields[6]) || "NO".equals(fields[6])) {
+                    add("direction", fields[0], "YES".equals(fields[6]) ? "rtl" : "ltr");
+                }
+            }
+        } finally {
+            reader.close();
+        }
+        for (Map.Entry<String, Set<String>> region : byRegion.entrySet()) { // 지역마다 중복 없는 시간대 이름 목록을 저장한다.
+            add("zones", region.getKey(), join(region.getValue()));
+        }
+    }
+
+    /** Converts a CLDR hour pattern letter to a Unicode locale type. / CLDR 시각 패턴 문자를 유니코드 로케일 타입으로 변환한다. */
+    private static String hourCycle(String pattern) throws SAXException {
+        switch (pattern.charAt(0)) {
+        case 'K': return "h11";
+        case 'h': return "h12";
+        case 'H': return "h23";
+        case 'k': return "h24";
+        default: throw new SAXException("Invalid CLDR hour pattern: " + pattern);
+        }
+    }
+
+    /** Stores the same value under every listed key. / 나열한 모든 키에 같은 값을 저장한다. */
+    private void addAll(String table, String keys, String value) throws SAXException {
+        for (String item : keys.trim().split("\\s+")) { // 속성에서 공백으로 분리한 지역 또는 로케일별 행을 만든다.
+            add(table, item, value);
+        }
+    }
+
+    /** Serializes a nonempty ordered set with spaces between values. / 비어 있지 않은 순서 집합을 공백 구분 문자열로 바꾼다. */
+    private static String join(Set<String> values) {
+        StringBuilder result = new StringBuilder();
+        for (String item : values) { // 순서를 유지하면서 값과 구분자를 추가한다.
+            if (result.length() > 0) {
+                result.append(' ');
+            }
+            result.append(item);
+        }
+        return result.toString();
     }
 
     /** Records each alias that can occur in a locale tag and any preferred replacement. / 로케일 태그에 나타날 수 있는 별칭과 우선 대체 표기를 기록한다. */
@@ -126,6 +260,10 @@ final class CldrGen extends DefaultHandler {
         }
         for (String item : alias.split("\\s+")) { // 확장에 쓸 수 없는 외부 이름과 긴 키는 제외한다.
             String lower = item.toLowerCase(Locale.US);
+            if (("ca:".equals(prefix) || "co:".equals(prefix)) && lower.matches("[a-z0-9]+(?:-[a-z0-9]+)*")) {
+                // LDML 내부 달력과 정렬 식별자는 공개 부분 태그보다 길 수 있다.
+                add("ldmlType", prefix + lower, preferred == null ? name : preferred);
+            }
             if (prefix == null ? lower.matches("[a-z0-9]{2}") : lower.matches("[a-z0-9]{3,8}(?:-[a-z0-9]{3,8})*")) {
                 add(table, prefix == null ? lower : prefix + lower, preferred == null ? name : preferred);
             }
@@ -134,11 +272,12 @@ final class CldrGen extends DefaultHandler {
 
     /** Adds a normalized row and rejects conflicting data. / 정규화한 행을 추가하고 충돌 자료를 거부한다. */
     private void add(String table, String name, String replacement) throws SAXException {
-        if (name == null || replacement == null || !name.matches("[A-Za-z0-9_:-]+") || !replacement.matches("[A-Za-z0-9_ -]+")) {
+        if (name == null || replacement == null || !name.matches("[A-Za-z0-9_:-]+")
+                || !(table.equals("zones") ? replacement.matches("[A-Za-z0-9_ /+-]+") : replacement.matches("[A-Za-z0-9_ -]+"))) {
             throw new SAXException("Invalid CLDR row: " + table + " " + name + " " + replacement);
         }
         String row = table + "\t" + name.replace('_', '-').toLowerCase(Locale.US);
-        String target = replacement.replace('_', '-');
+        String target = table.equals("zones") ? replacement : replacement.replace('_', '-');
         String previous = rows.put(row, target);
         if (previous != null && !previous.equals(target)) {
             throw new SAXException("Conflicting CLDR row: " + row);
@@ -147,7 +286,8 @@ final class CldrGen extends DefaultHandler {
 
     /** Checks that the input contained every required table before producing a stable UTF-8 file. / 고정 UTF-8 파일을 쓰기 전에 필수 표가 모두 들어 있는지 확인한다. */
     private void save(File output) throws IOException {
-        String[] tables = {"languageAlias", "scriptAlias", "territoryAlias", "variantAlias", "subdivisionAlias", "likelySubtag", "extensionType"};
+        String[] tables = {"languageAlias", "scriptAlias", "territoryAlias", "variantAlias", "subdivisionAlias", "likelySubtag",
+            "extensionType", "calendars", "hours", "firstDay", "weekendStart", "weekendEnd", "numbering", "collations", "direction"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);
@@ -155,7 +295,7 @@ final class CldrGen extends DefaultHandler {
         }
         BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(output), "UTF-8"));
         try {
-            writer.write("# CLDR 48 supplemental and BCP 47 data. See META-INF/LICENSE-cldr.txt.\n");
+            writer.write("# CLDR 48 locale data. See META-INF/LICENSE-cldr.txt. Zones when present derive from IANA zone.tab.\n");
             for (Map.Entry<String, String> row : rows.entrySet()) { // 항상 같은 순서와 줄바꿈으로 출력한다.
                 writer.write(row.getKey());
                 writer.write('\t');

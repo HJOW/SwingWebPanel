@@ -89,6 +89,16 @@ final class LocaleBuiltins {
                 }
             });
         }
+        String[] information = {"getCalendars", "getCollations", "getHourCycles", "getNumberingSystems",
+            "getTimeZones", "getTextInfo", "getWeekInfo"};
+        for (final String name : information) { // 로케일 정보 메서드마다 먼저 수신자의 내부 슬롯을 확인한다.
+            realm.method(prototype, name, 0, new NativeFunction.Call() {
+                /** Computes the requested locale information. / 요청한 로케일 정보를 계산한다. */
+                public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                    return LocaleInfo.get(r, require(self), name);
+                }
+            });
+        }
     }
 
     /** Installs a branded prototype getter. / 내부 슬롯을 검사하는 프로토타입 접근자를 설치한다. */

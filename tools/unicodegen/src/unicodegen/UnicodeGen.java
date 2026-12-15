@@ -92,9 +92,9 @@ public final class UnicodeGen {
     public static void main(String[] args) {
         boolean turn = args.length == 3 && "--turn".equals(args[0]);
         boolean saslprep = args.length == 3 && "--saslprep".equals(args[0]);
-        boolean cldr = args.length == 3 && "--cldr".equals(args[0]);
+        boolean cldr = (args.length == 3 || args.length == 4) && "--cldr".equals(args[0]);
         if (!turn && !saslprep && !cldr && args.length != 2) {
-            System.err.println("usage: UnicodeGen [--turn] ucd-directory output-java | --saslprep rfc3454.txt output-java | --cldr core.zip output-tsv");
+            System.err.println("usage: UnicodeGen [--turn] ucd-directory output-java | --saslprep rfc3454.txt output-java | --cldr core.zip output-tsv [zone.tab]");
             System.exit(1);
             return;
         }
@@ -107,7 +107,7 @@ public final class UnicodeGen {
             } else if (saslprep) {
                 writeSaslprepRanges(input, output);
             } else if (cldr) {
-                CldrGen.write(input, output);
+                CldrGen.write(input, output, args.length == 4 ? new File(args[3]) : null);
             } else {
                 new UnicodeGen().generate(input, output);
             }
