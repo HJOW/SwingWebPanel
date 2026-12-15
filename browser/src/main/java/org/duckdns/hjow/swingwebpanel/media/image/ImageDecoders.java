@@ -41,7 +41,8 @@ public final class ImageDecoders {
      * 프로젝트의 다른 부분이 작성한 선택적 디코더 클래스의 이름.
      */
     private static final String[] OPTIONAL_DECODERS = { "org.duckdns.hjow.swingwebpanel.media.image.webp.WebpDecoder",
-            "org.duckdns.hjow.swingwebpanel.media.image.avif.AvifDecoder", "org.duckdns.hjow.swingwebpanel.media.image.svg.SvgDecoder" };
+            "org.duckdns.hjow.swingwebpanel.media.image.avif.AvifDecoder", "org.duckdns.hjow.swingwebpanel.media.image.svg.SvgDecoder",
+            "org.duckdns.hjow.swingwebpanel.media.image.jpegxr.JpegXrDecoder" };
 
     /**
      * The registered decoders in the order of registration.

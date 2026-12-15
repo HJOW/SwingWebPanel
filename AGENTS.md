@@ -2764,6 +2764,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
         - [x] P63-05-c2-c1. DC 계수의 적응 VLC·정규화와 타일별 예측을 검증한다. 완료(2026-12-15): WIC DC 전용 매크로블록 4개와 합성 부호·이스케이프·모델 전환 사례를 포함한 JRE 6u45 시험 3건 통과.
         - [ ] P63-05-c2-c2. LP·HP·플렉스비트 해석 및 예측으로 모든 대역의 계수를 검증한다.
         - [ ] P63-05-c2-c3. 역양자화·역변환·겹침 필터·색 변환을 구현하고 독립 디코더와 화소를 비교한 뒤 상위 이미지 진입점을 연결한다.
+          - [x] P63-05-c2-c3-a. 필터 없는 8비트 회색 DC 전용 스트림에서 역양자화·두 단계 역변환·표본 바이어스를 검증한다. 완료(2026-12-15): WIC의 화소 1,024개와 일치하며 실제 Swing의 이미지·CSS·Canvas 2D·createImageBitmap을 포함해 Maven 전용 시험 21건 통과.
+          - [ ] P63-05-c2-c3-b. 저역·고역 계수와 겹침 필터를 연결하고 색·알파·깊이 변형의 화소 및 손상 입력을 검증한다.
     - [ ] P63-05-c3. JPEG XR 인코더를 캔버스 출력에 연결한다. 독립 디코더로 출력 화소를 확인하고 HTML5test `canvas.jpegxr`를 통과한다.
   - [x] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
   - [x] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.

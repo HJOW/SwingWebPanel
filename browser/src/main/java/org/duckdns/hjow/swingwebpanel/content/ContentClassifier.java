@@ -477,6 +477,9 @@ public final class ContentClassifier {
         if (matches(b, 0, n, "BM")) {
             return "image/bmp";
         }
+        if (n >= 4 && b[0] == 'I' && b[1] == 'I' && u(b[2]) == 0xBC && b[3] == 1) {
+            return "image/vnd.ms-photo";
+        }
         if (matches(b, 0, n, "RIFF") && n >= 12) {
             if (matches(b, 8, n, "WEBPVP")) {
                 return "image/webp";
