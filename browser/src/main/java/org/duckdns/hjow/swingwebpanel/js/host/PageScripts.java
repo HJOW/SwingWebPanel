@@ -3436,13 +3436,18 @@ public final class PageScripts {
      * @param transport selected peer transport / 선택한 피어 전송
      * @return received MediaStream or null when the route or the module is unavailable / 수신 MediaStream. 경로나 모듈을 사용할 수 없으면 null */
     public MediaStreamApi.Stream receiveRtcVideo(RtcHostTransport transport) {
+        return receiveRtcVideo(transport, null);
+    }
+
+    /** Attaches video to the transceiver's existing track when supplied. / 트랜시버의 기존 트랙을 받으면 그 트랙에 비디오를 연결한다. */
+    public MediaStreamApi.Stream receiveRtcVideo(RtcHostTransport transport, MediaStreamApi.Track track) {
         VideoProvider provider = getEnvironment().getVideoProvider();
         if (disposed || !(provider instanceof LiveVideoProvider) || !transport.canReceiveVideo()) {
             return null;
         }
         trackRtcTransport(transport);
         try {
-            return globals.receiveVideo(transport, (LiveVideoProvider) provider);
+            return globals.receiveVideo(transport, (LiveVideoProvider) provider, track);
         } catch (IllegalStateException e) {
             if (disposed || !transport.canReceiveVideo()) { // 문서 또는 원격 피어가 같은 시점에 닫혔다.
                 return null;
@@ -3455,12 +3460,17 @@ public final class PageScripts {
      * @param transport owning peer / 소유 피어
      * @return received MediaStream or null for a closed route / 수신 MediaStream, 닫힌 경로면 null */
     public MediaStreamApi.Stream receiveRtcAudio(RtcHostTransport transport) {
+        return receiveRtcAudio(transport, null);
+    }
+
+    /** Attaches audio to the transceiver's existing track when supplied. / 트랜시버의 기존 트랙을 받으면 그 트랙에 오디오를 연결한다. */
+    public MediaStreamApi.Stream receiveRtcAudio(RtcHostTransport transport, MediaStreamApi.Track track) {
         if (disposed || !transport.canReceiveAudio()) {
             return null;
         }
         trackRtcTransport(transport);
         try {
-            return globals.receiveAudio(transport);
+            return globals.receiveAudio(transport, track);
         } catch (IllegalStateException unavailable) {
             if (disposed || !transport.canReceiveAudio()) {
                 return null; // 문서 폐기와 미디어 연결이 경합하면 닫힌 출처를 게시하지 않는다.

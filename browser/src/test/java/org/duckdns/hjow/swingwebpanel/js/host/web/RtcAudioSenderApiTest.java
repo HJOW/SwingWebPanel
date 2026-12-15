@@ -92,8 +92,9 @@ public final class RtcAudioSenderApiTest {
         f.env.captureProvider = microphoneProvider(microphone);
         try {
             f.js("var a=new RTCPeerConnection(),b=new RTCPeerConnection(),el=document.getElementById('out'),"
-                    + "track,received,ended=false,played=false,errors=[];"
-                    + "b.ontrack=e=>{received=e.track;received.onended=()=>ended=true;"
+                    + "track,received,receivedEvent,ended=false,played=false,errors=[];"
+                    + "var t=b.addTransceiver('audio',{direction:'recvonly'}),early=t.receiver.track,clone=early.clone();"
+                    + "b.ontrack=e=>{receivedEvent=e;received=e.track;received.onended=()=>ended=true;"
                     + "el.srcObject=e.streams[0];el.volume=.5;el.play().then(()=>played=true).catch(e=>errors.push(e.name));};"
                     + "a.onnegotiationneeded=()=>a.setLocalDescription().then(()=>b.setRemoteDescription(a.localDescription))"
                     + ".then(()=>b.setLocalDescription()).then(()=>a.setRemoteDescription(b.localDescription)).catch(e=>errors.push(e.name));"
@@ -106,6 +107,9 @@ public final class RtcAudioSenderApiTest {
             Check.equal("true,connected", f.js("var receiver=b.getReceivers()[0];"
                     + "[receiver.transport instanceof RTCDtlsTransport,receiver.transport.state].join(',')"),
                     "audio receiver exposes the authenticated DTLS transport");
+            Check.equal("true,true,true,true,recvonly,sendonly", f.js("[early===received,receivedEvent.receiver===t.receiver,"
+                    + "receivedEvent.transceiver===t,!clone.muted,t.currentDirection,a.getTransceivers()[0].currentDirection].join(',')"),
+                    "the configured receiver and its clone receive media and negotiated directions");
             FakeOutputs.Out first = outputs.await(0);
             first.awaitWritten(320);
             byte[] pcm = first.written();

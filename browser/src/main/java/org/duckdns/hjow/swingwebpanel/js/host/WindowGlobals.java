@@ -369,16 +369,18 @@ final class WindowGlobals {
     /** Attaches an incoming stream to the initialized Web API realm. / 초기화한 웹 API 렐름에 수신 스트림을 연결한다.
      * @param transport selected peer route / 선택 피어 경로
      * @param provider live video module / 실시간 비디오 모듈
+     * @param track preferred receiving track or null / 선호 수신 트랙 또는 null
      * @return incoming stream / 수신 스트림 */
-    MediaStreamApi.Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider) {
-        return web.receiveVideo(transport, provider);
+    MediaStreamApi.Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider, MediaStreamApi.Track track) {
+        return web.receiveVideo(transport, provider, track);
     }
 
     /** Creates the stream owned by the receiving Window. / 수신 Window가 소유하는 오디오 스트림을 만든다.
      * @param transport negotiated route / 협상 경로
+     * @param track preferred receiving track or null / 선호 수신 트랙 또는 null
      * @return incoming audio stream / 수신 오디오 스트림 */
-    MediaStreamApi.Stream receiveAudio(RtcHostTransport transport) {
-        return web.receiveAudio(transport);
+    MediaStreamApi.Stream receiveAudio(RtcHostTransport transport, MediaStreamApi.Track track) {
+        return web.receiveAudio(transport, track);
     }
 
     /**

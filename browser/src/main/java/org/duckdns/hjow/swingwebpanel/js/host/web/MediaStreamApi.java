@@ -165,16 +165,17 @@ public final class MediaStreamApi {
     /** Creates a MediaStream containing the negotiated peer's incoming video track. / 협상 피어의 수신 영상 트랙을 담은 MediaStream을 만든다.
      * @param transport peer transport with a receive section / 수신 섹션이 있는 피어 전송
      * @param provider enabled live video module / 활성 실시간 비디오 모듈
+     * @param preferred existing receiving track or null / 기존 수신 트랙 또는 null
      * @return received track's stream / 수신 트랙의 스트림 */
-    Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider) {
+    Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider, Track preferred) {
         Stream existing = incomingVideo.get(transport);
         if (existing != null) {
             return existing;
         }
-        Source source = new Source(api);
+        Source source = preferred == null ? new Source(api) : preferred.source;
         Stream stream = new Stream(api.bridge(), api.realm());
         RtcMsid association = transport.getRemoteMsid(false);
-        stream.add(new Track(source, association == null ? null : association.getTrack()));
+        stream.add(preferred == null ? new Track(source, association == null ? null : association.getTrack()) : preferred);
         source.video = transport.openVideoPlayback(provider, source);
         incomingVideo.put(transport, stream);
         return stream;
@@ -182,16 +183,17 @@ public final class MediaStreamApi {
 
     /** Creates a MediaStream containing the remote audio track. / 원격 오디오 트랙을 담은 MediaStream을 만든다.
      * @param transport negotiated audio route / 협상 오디오 경로
+     * @param preferred existing receiving track or null / 기존 수신 트랙 또는 null
      * @return received audio stream / 수신 오디오 스트림 */
-    Stream receiveAudio(RtcHostTransport transport) {
+    Stream receiveAudio(RtcHostTransport transport, Track preferred) {
         Stream existing = incomingAudio.get(transport);
         if (existing != null) {
             return existing;
         }
-        Source source = new Source(api);
+        Source source = preferred == null ? new Source(api) : preferred.source;
         Stream stream = new Stream(api.bridge(), api.realm());
         RtcMsid association = transport.getRemoteMsid(true);
-        stream.add(new Track(source, association == null ? null : association.getTrack()));
+        stream.add(preferred == null ? new Track(source, association == null ? null : association.getTrack()) : preferred);
         source.audio = transport.openAudioPlayback(source);
         incomingAudio.put(transport, stream);
         return stream;
@@ -382,6 +384,29 @@ public final class MediaStreamApi {
          * @return true while the source has not produced media / 출처가 아직 미디어를 만들지 않았으면 true */
         public boolean isMuted() {
             return !source.seen;
+        }
+
+        /** Reports whether a negotiated remote input has been attached. / 협상한 원격 입력을 연결했는지 확인한다. */
+        boolean hasRemoteSource() {
+            return source.audio != null || source.video != null;
+        }
+
+        /** Detaches a negotiated route while keeping this receiver and its clones live. / 협상 경로를 제거하되 이 수신 트랙과 복제는 활성 상태로 유지한다. */
+        void detachRemoteSource() {
+            if (hasRemoteSource()) {
+                source.audio = null;
+                source.video = null;
+                boolean notifyMute = source.seen;
+                source.seen = false;
+                for (Track track : new ArrayList<Track>(source.tracks.keySet())) { // 같은 수신 출처의 모든 트랙에 비활성 방향을 반영한다.
+                    if (!track.ended) {
+                        if (notifyMute) {
+                            track.dispatchTrustedEvent(new Event("mute", false, false));
+                        }
+                        track.changed();
+                    }
+                }
+            }
         }
 
         /** Returns the track's lifetime state. / 트랙 수명 상태를 반환한다.

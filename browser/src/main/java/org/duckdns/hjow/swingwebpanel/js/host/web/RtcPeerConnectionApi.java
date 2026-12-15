@@ -355,7 +355,7 @@ final class RtcPeerConnectionApi {
         if (existing != null && existing.track == track) {
             throw error("InvalidAccessError", "This peer already sends the track");
         }
-        Transceiver transceiver = target.localTransceivers.get(track.getKind());
+        Transceiver transceiver = target.transceiver(track.getKind());
         if (existing != null && existing.track != null || transceiver == null && target.tasks.currentDescription(false) != null) {
             throw error("NotSupportedError", "The peer accepts one local capture track per kind before its initial negotiation");
         }
@@ -363,6 +363,7 @@ final class RtcPeerConnectionApi {
         attachTrack(target, sender, track, streamIds);
         if (existing == null) {
             target.senders.add(sender);
+            target.localTransceivers.put(track.getKind(), target.localTransceiver(track.getKind(), sender, "sendrecv"));
         } else if ("recvonly".equals(transceiver.direction)) {
             transceiver.setDirection("sendrecv");
         } else if ("inactive".equals(transceiver.direction)) {
@@ -406,8 +407,7 @@ final class RtcPeerConnectionApi {
             }
             attachTrack(target, sender, track, streams);
         }
-        Receiver receiver = new Receiver(new MediaStreamApi.Track(new MediaStreamApi.Source(api, kind)), null);
-        Transceiver transceiver = new Transceiver(target, kind, sender, receiver, direction);
+        Transceiver transceiver = target.localTransceiver(kind, sender, direction);
         target.senders.add(sender);
         target.localTransceivers.put(kind, transceiver);
         target.tasks.setTransceiverDirection(audio, direction);
@@ -767,7 +767,7 @@ final class RtcPeerConnectionApi {
         /** Received MediaStreamTrack. / 수신 MediaStreamTrack. */
         private final MediaStreamApi.Track track;
         /** Protected path for the negotiated receiver. / 협상 수신기의 보호 경로. */
-        private final RtcTransportApi.Dtls transport;
+        private RtcTransportApi.Dtls transport;
 
         /** Captures the stream's track. / 스트림의 트랙을 확보한다.
          * @param track received native track / 수신한 네이티브 트랙
@@ -807,6 +807,8 @@ final class RtcPeerConnectionApi {
         private String currentDirection;
         /** Whether the transceiver has been permanently stopped. / 트랜시버를 영구 중지했는지 여부. */
         private boolean stopped;
+        /** Streams previously announced for the receiving track. / 이 수신 트랙에 대해 이전에 발표한 스트림. */
+        private List<MediaStreamApi.Stream> receivedStreams = new ArrayList<MediaStreamApi.Stream>();
 
         /** Owns both halves of one media section. / 미디어 섹션 하나의 송수신 양쪽을 소유한다. */
         Transceiver(Peer owner, String kind, Sender sender, Receiver receiver, String direction) {
@@ -880,6 +882,9 @@ final class RtcPeerConnectionApi {
             if (mid != null) {
                 this.mid = mid;
                 currentDirection = sends ? receives ? "sendrecv" : "sendonly" : receives ? "recvonly" : "inactive";
+                if (!receives) {
+                    receiver.track.detachRemoteSource();
+                }
             }
         }
     }
@@ -1126,6 +1131,24 @@ final class RtcPeerConnectionApi {
             return null;
         }
 
+        /** Finds the transceiver configured or created by the current media section. / 현재 미디어 섹션이 구성하거나 생성한 트랜시버를 찾는다. */
+        private Transceiver transceiver(String kind) {
+            Transceiver configured = localTransceivers.get(kind);
+            return configured == null ? incoming.get(kind) : configured;
+        }
+
+        /** Creates a stable muted receiver and its matching application sender. / 고정된 음소거 수신기와 대응 앱 송신기를 만든다. */
+        private Transceiver localTransceiver(String kind, Sender sender, String direction) {
+            Receiver receiver = new Receiver(new MediaStreamApi.Track(new MediaStreamApi.Source(api, kind)), null);
+            return new Transceiver(this, kind, sender, receiver, direction);
+        }
+
+        /** Returns the receiving track to bind at the selected route. / 선택한 경로에 연결할 수신 트랙을 반환한다. */
+        public MediaStreamApi.Track track(boolean audio) {
+            Transceiver selected = transceiver(audio ? "audio" : "video");
+            return selected == null || selected.stopped ? null : selected.receiver.track;
+        }
+
         /** Returns the negotiated transceiver set. / 협상한 트랜시버 집합을 반환한다.
          * @return independent set snapshot / 독립 집합 스냅샷 */
         public JsObject getTransceivers() {
@@ -1149,7 +1172,9 @@ final class RtcPeerConnectionApi {
                 sender.cancel();
             }
             for (Transceiver transceiver : localTransceivers.values()) { // 아직 입력에 연결하지 않은 수신 트랙을 정리한다.
-                transceiver.receiver.getTrack().stop();
+                if (!transceiver.receiver.track.hasRemoteSource()) {
+                    transceiver.receiver.track.stop();
+                }
             }
             tasks.close();
             final RtcTransportApi.Link closed = transportViews;
@@ -1205,24 +1230,32 @@ final class RtcPeerConnectionApi {
          * @param stream incoming MediaStream / 수신 MediaStream */
         public void received(MediaStreamApi.Stream stream) {
             RtcHostTransport route = tasks.getTransport();
-            Receiver receiver = new Receiver(stream.firstTrack(), transportViews(route).dtls);
-            boolean audio = "audio".equals(receiver.track.getKind());
-            String mid = audio ? route.getAudioMid() : route.getVideoMid();
-            Sender sender = sender(audio);
-            boolean sends = audio ? route.canSendAudio() : route.canSendVideo();
-            Transceiver transceiver = new Transceiver(this, receiver.track.getKind(),
-                    sender == null ? new Sender(api, audio) : sender, receiver, sends ? "sendrecv" : "recvonly");
-            transceiver.negotiated(mid, sends, true);
-            Transceiver previous = incoming.put(receiver.track.getKind(), transceiver);
-            if (previous != null) {
-                for (MediaStreamApi.Stream oldStream : remoteStreams.values()) { // 재시작에서 같은 종류의 이전 트랙을 먼저 제거한다.
-                    oldStream.remove(previous.receiver.track);
-                }
+            MediaStreamApi.Track track = stream.firstTrack();
+            String kind = track.getKind();
+            boolean audio = "audio".equals(kind);
+            Transceiver transceiver = transceiver(kind);
+            if (transceiver != null && transceiver.stopped) {
+                track.stop();
+                return;
             }
+            String mid = audio ? route.getAudioMid() : route.getVideoMid();
+            boolean sends = audio ? route.canSendAudio() : route.canSendVideo();
+            if (transceiver == null) { // 해당 미디어 종류의 트랜시버를 원격 설명에서 처음 생성한다.
+                Sender sender = sender(audio);
+                if (sender == null) {
+                    sender = new Sender(api, audio);
+                    senders.add(sender);
+                }
+                transceiver = new Transceiver(this, kind, sender, new Receiver(track, null), sends ? "sendrecv" : "recvonly");
+            }
+            Receiver receiver = transceiver.receiver;
+            receiver.transport = transportViews(route).dtls;
+            transceiver.negotiated(mid, sends, true);
+            boolean first = incoming.put(kind, transceiver) == null;
             RtcMsid association = route.getRemoteMsid(audio);
-            List<JsValue> values = new ArrayList<JsValue>();
+            List<MediaStreamApi.Stream> currentStreams = new ArrayList<MediaStreamApi.Stream>();
             if (association == null) {
-                values.add(api.bridge().wrap(stream)); // MSID 없는 기존 피어는 트랙별 스트림을 계속 받는다.
+                currentStreams.add(stream); // MSID 없는 기존 피어는 트랙별 스트림을 계속 받는다.
             } else {
                 for (String id : association.getStreams()) { // 같은 협상 식별자의 오디오와 비디오가 스트림 객체 하나를 공유한다.
                     MediaStreamApi.Stream shared = remoteStreams.get(id);
@@ -1231,8 +1264,25 @@ final class RtcPeerConnectionApi {
                         remoteStreams.put(id, shared);
                     }
                     shared.add(receiver.track);
-                    values.add(api.bridge().wrap(shared));
+                    currentStreams.add(shared);
                 }
+            }
+            List<MediaStreamApi.Stream> lastStreams = transceiver.receivedStreams;
+            transceiver.receivedStreams = currentStreams;
+            for (MediaStreamApi.Stream old : lastStreams) { // 방향 재협상에서 교체된 스트림의 구성원만 정리한다.
+                if (!currentStreams.contains(old)) {
+                    old.remove(receiver.track);
+                    if (old.firstTrack() == null && remoteStreams.get(old.getId()) == old) {
+                        remoteStreams.remove(old.getId());
+                    }
+                }
+            }
+            if (!first && currentStreams.equals(lastStreams)) {
+                return;
+            }
+            List<JsValue> values = new ArrayList<JsValue>(currentStreams.size());
+            for (MediaStreamApi.Stream current : currentStreams) { // 트랙 이벤트의 스트림 래퍼를 같은 렐름에서 가져온다.
+                values.add(api.bridge().wrap(current));
             }
             JsObject streams = api.realm().newArray(values);
             for (int i = 0; i < values.size(); i++) { // 여러 이벤트 청취자가 배열 항목을 바꾸지 못하도록 읽기 전용으로 만든다.
@@ -1274,10 +1324,21 @@ final class RtcPeerConnectionApi {
                 for (Sender sender : senders) { // 송신기마다 동일 인증 경로의 자기 종류를 사용한다.
                     sender.useRoute(views);
                 }
-                for (Transceiver transceiver : localTransceivers.values()) { // 실제 협상 방향을 앱에 전달한다.
+                for (Transceiver transceiver : new ArrayList<Transceiver>(localTransceivers.values())) { // 방향 이벤트 중 등록 변경에 대비해 복사본을 사용한다.
                     boolean audio = "audio".equals(transceiver.kind);
-                    transceiver.negotiated(audio ? active.getAudioMid() : active.getVideoMid(),
+                    String mid = audio ? active.getAudioMid() : active.getVideoMid();
+                    if (mid != null) {
+                        transceiver.receiver.transport = views.dtls;
+                    }
+                    transceiver.negotiated(mid,
                             audio ? active.canSendAudio() : active.canSendVideo(), audio ? active.canReceiveAudio() : active.canReceiveVideo());
+                }
+                for (Transceiver transceiver : new ArrayList<Transceiver>(incoming.values())) { // 원격 설명으로 처음 만든 수신기의 방향도 갱신한다.
+                    if (!localTransceivers.containsKey(transceiver.kind)) {
+                        boolean audio = "audio".equals(transceiver.kind);
+                        transceiver.negotiated(audio ? active.getAudioMid() : active.getVideoMid(),
+                                audio ? active.canSendAudio() : active.canSendVideo(), audio ? active.canReceiveAudio() : active.canReceiveVideo());
+                    }
                 }
                 views.refresh(active == tasks.getTransport() ? gathering : null);
             }

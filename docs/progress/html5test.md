@@ -96,7 +96,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 4. **canPlayType 확신도.** 사이트는 `"probably"`만 통과로 본다. `audio/flac`은 FLAC 디코더가 있는데도 `"maybe"`, `audio/mp4; codecs="flac"`은 빈 문자열이다. `audio/aac`·`audio/x-aac`는 `"maybe"`이며 HE-AAC의 SBR/PS 미구현(AUD-05)을 고려하면 현재 값은 정직하다. 비디오 모듈을 켜면 `video/webm; codecs="vp8"`과 AV1은 `"probably"`이나 `codecs="vp9"`은 `"maybe"`다(P63-03-b·c, P63-09-a).
 5. **OffscreenCanvas 2D.** `new OffscreenCanvas(16,16).getContext('2d')`는 규격대로 `OffscreenCanvasRenderingContext2D`를 반환한다. 사이트는 `instanceof CanvasRenderingContext2D`를 검사하는데 HTML Living Standard에서 두 인터페이스는 상속 관계가 없다. 사이트 검사의 문제지만 사용자는 호환을 작업 대상으로 정했다(7절 4, P63-13-i).
 6. **`bitmaprenderer`.** `ImageBitmapRenderingContext`는 2D 비트맵 표시 컨텍스트인데 EXC-02가 3D 예외와 함께 null로 처리한다. 사용자의 3D 미지원 요구에 해당하지 않으므로 구현 대상으로 바꾼다(P63-05-e).
-7. **WebRTC 전송 인터페이스.** 사이트는 `rtc.objectrtc`를 `window.RTCIceTransport`로 검사한다. WebRTC 1.0 권고안의 `RTCIceTransport`, `RTCDtlsTransport`, `RTCSctpTransport`, `RTCCertificate`, `pc.sctp`, `addTransceiver`가 없다(P63-07-k).
+7. **WebRTC 전송 인터페이스.** 사이트는 `rtc.objectrtc`를 `window.RTCIceTransport`로 검사한다. P63-07-k에서 WebRTC 1.0 전송, 인증서, 트랜시버를 구현한 뒤 해당 행이 Yes로 바뀌었다.
 8. **데스크톱 비디오 기본값.** 데스크톱 앱은 `media.videoPlayback` 기본값이 `false`라 배포 JAR에 비디오 모듈이 있어도 WebM 코덱 행이 No다. 2026-12-14 사용자 결정으로 모듈을 사용할 수 있으면 기본값을 켜짐으로 바꾼다(P63-02).
 9. **이미지 형식 대상 확대.** 2026-12-14 사용자 결정으로 JPEG XL, HEIC, JPEG XR을 구현 대상에 넣는다. P00-07은 이 형식들을 판정 대상 밖으로 두었으므로 기능 표 8절의 원칙도 함께 갱신한다(P63-05).
 
@@ -134,7 +134,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `input.pointerLock` | Yes | 검증 완료(2026-12-15) | JRE 6 집중 4건과 실제 Swing 창의 Robot 재배치·상대 이동·Esc, 실제 HTML5test 두 구성 확인 | P63-07-b |
 | `communication.beacon` | Yes | 검증 완료(2026-12-15) | 스킴·64 KiB 공유 한도·CSP·CORS 사전 요청·탐색 수명 통합 4건, 실제 HTML5test 두 구성 확인 | P63-07-d |
 | `streams.writeable` | Yes | 검증 완료(2026-12-15) | JRE 6 Streams·Fetch 집중 22건, 실제 HTML5test 두 구성 확인. Fetch 업로드 범위는 계약 5.50 참조 | P63-07-e |
-| `rtc.objectrtc` | No | 미구현 | RTCIceTransport·RTCDtlsTransport·RTCSctpTransport, pc.sctp 없음(WebRTC 1.0의 전송 인터페이스) | P63-07-k |
+| `rtc.objectrtc` | Yes | WebRTC 전송 | ICE·DTLS·SCTP, 인증서와 트랜시버 확인. 실제 전송은 선택 TLS 모듈 사용 | P63-07-k |
 | `media.getDisplayMedia` | Yes | 모니터 공유 | Swing 선택·승인, Java 6 Robot 화면 트랙 및 트랙 수명 | P63-07-i |
 | `media.enumerateDevices` | Yes | 캡처 장치 열거 | Java Sound 마이크와 호스트 카메라, 캡처 전 익명화, 장치 변경 이벤트 | P63-07-j |
 | `rtc.recorder` | No | 미구현 | MediaRecorder 없음 | P63-08-e |
@@ -386,3 +386,7 @@ JRE 6u45 실제 컴포넌트와 데스크톱에서 `media.getDisplayMedia`가 Ye
 ## 캡처 장치 열거 (P63-07-j, 2026-12-15)
 
 JRE 6u45 실제 컴포넌트·데스크톱 모두 `media.enumerateDevices`가 Yes이고 두 총점이 456/588이었다. 두 사이트의 실제 문서에서 API와 `DeviceChangeEvent`를 확인하고 캡처 전 호출 결과의 레이블과 ID가 비어 있는지 검사했다. 별도 시험은 마이크·카메라 두 종류의 모의 입력으로 권한별 메타데이터와 장치 유실 이벤트를 검증했다. 원본은 `build/p63-07-j2-html5test-component/`와 `build/p63-07-j2-html5test-desktop/`에 있다.
+
+## WebRTC 전송 인터페이스 (P63-07-k, 2026-12-15)
+
+JRE 6u45 실제 컴포넌트·데스크톱의 클래스패스에 선택 TLS JAR을 추가해 확인했다. 두 구성에서 `rtc.objectrtc`가 Yes였고 총점은 456/588이었다. 실제 사이트 스크립트에서 발급한 인증서로 피어를 만들고, `addTransceiver('audio', {direction: 'recvonly'})`가 같은 지문과 수신 방향을 담은 SDP를 만드는 것을 확인했다. 원본은 `build/p63-07-k4-html5test-component/`와 `build/p63-07-k4-html5test-desktop/`에 있다.

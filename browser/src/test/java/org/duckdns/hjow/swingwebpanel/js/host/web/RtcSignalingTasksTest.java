@@ -109,6 +109,11 @@ public final class RtcSignalingTasksTest {
                 final PeerFixture f = new PeerFixture(local);
                 f.web.env.videoProvider = video.asSubclass(LiveVideoProvider.class).newInstance();
                 f.tasks.setMediaReceiver(new RtcSignalingTasks.MediaReceiver() {
+                    /** Lets signaling choose the incoming track for this test. / 이 시험의 수신 트랙은 시그널링이 만들도록 한다. */
+                    public MediaStreamApi.Track track(boolean audio) {
+                        return null;
+                    }
+
                     /** Publishes the stream identified by negotiation for the document assertion. / 문서 검증을 위해 협상 스트림을 게시한다. */
                     public void received(MediaStreamApi.Stream stream) {
                         f.web.scripts.getRealm().getGlobalObject().createDataProperty("incoming", f.web.scripts.getBridge().wrap(stream));

@@ -437,14 +437,24 @@ public final class WebApis {
      * @param provider enabled optional live video module / 활성 선택 실시간 비디오 모듈
      * @return stream for the received track / 수신 트랙의 스트림 */
     public MediaStreamApi.Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider) {
-        return mediaStreams.receiveVideo(transport, provider);
+        return receiveVideo(transport, provider, null);
+    }
+
+    /** Binds received video to the optional negotiated track. / 선택 협상 트랙에 수신 영상을 연결한다. */
+    public MediaStreamApi.Stream receiveVideo(RtcHostTransport transport, LiveVideoProvider provider, MediaStreamApi.Track track) {
+        return mediaStreams.receiveVideo(transport, provider, track);
     }
 
     /** Creates a Window MediaStream from negotiated peer audio. / 협상 피어 오디오로 Window MediaStream을 만든다.
      * @param transport selected peer route / 선택 피어 경로
      * @return received audio stream / 수신 오디오 스트림 */
     public MediaStreamApi.Stream receiveAudio(RtcHostTransport transport) {
-        return mediaStreams.receiveAudio(transport);
+        return receiveAudio(transport, null);
+    }
+
+    /** Binds received audio to the optional negotiated track. / 선택 협상 트랙에 수신 오디오를 연결한다. */
+    public MediaStreamApi.Stream receiveAudio(RtcHostTransport transport, MediaStreamApi.Track track) {
+        return mediaStreams.receiveAudio(transport, track);
     }
 
     /**

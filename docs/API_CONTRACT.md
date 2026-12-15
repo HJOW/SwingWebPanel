@@ -903,6 +903,14 @@ Permissions-Policy에서 금지한 종류는 제외한다. 문서의 첫 카메�
 
 미승인 문서가 숨겨져 있으면 열거 요청은 문서가 보일 때까지 대기한다. 리스너 등록 중에는 공개 목록을 주기적으로 비교하고 변경되면 `DeviceChangeEvent`에 불변 목록을 제공한다. Java Sound와 호스트의 목록 조회로는 물리적인 삽입 동작을 판별할 수 없어 `userInsertedDevices`는 빈 배열이다. 문서가 교체·폐기되면 진행 중인 장치 탐색을 중단한다. [W3C Media Capture and Streams CRD 2026-12-10 §9](https://www.w3.org/TR/2026/CRD-mediacapture-streams-20261210/#enumerating-devices)
 
+### 5.59 WebRTC 전송 인터페이스 (P63-07-k)
+
+선택 TLS 모듈을 클래스패스에 넣으면 WebRTC 피어의 ICE·DTLS·SCTP 계층과 실제 상태를 사용할 수 있다. 데이터 연관을 협상하면 `pc.sctp`에서 DTLS 및 ICE 전송을 조회할 수 있다. RTP 송수신기의 `transport`는 해당 미디어가 협상한 DTLS 전송이다. 같은 전송 세대의 객체는 정체성을 유지하고 새 연결이 이전 연결을 대체하면 이전 객체에 종료를 반영한다. ICE 후보·인증 매개변수, 지명 쌍, DTLS 인증 이후 원격 DER, SCTP 메시지·채널 한도를 조회할 수 있다.
+
+`RTCPeerConnection.generateCertificate`는 ECDSA P-256과 SHA-256 RSA-2048(공개 지수 65537)의 인증서를 생성한다. 기본 유효 기간은 30일이며 최대 365일이다. 발급 오리진에 한해 인증서를 사용할 수 있으며, 다른 오리진에 구조화 복제한 인증서는 지문을 조회할 수 있다. 명시적으로 지정한 인증서의 지문은 ICE 재시작에서도 유지된다. 브라우저 기본 JAR의 인터페이스와 선택 TLS의 실제 인증·연결은 클래스패스에서 결합한다.
+
+`addTransceiver`는 미디어 종류 또는 지원하는 로컬 캡처 트랙을 받고, 오디오·비디오 각각의 송수신 방향을 SDP에 적용한다. 선택 비디오 모듈은 VP8 영상에 필요하다. 같은 종류의 미디어 섹션은 한 피어에 하나씩 지원하며 사용자 정의 전송 인코딩은 거부한다. 트랜시버가 협상 전 노출한 수신 트랙은 협상 뒤 원격 입력 및 복제 트랙과 수명을 공유한다. 연결 이후 방향 변경은 기존 경로를 연결 상태로 유지하면서 새 ICE 세대에서 협상한다. [W3C WebRTC REC 2025-03-13](https://www.w3.org/TR/2025/REC-webrtc-20250313/)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

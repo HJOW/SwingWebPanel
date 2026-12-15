@@ -2876,16 +2876,16 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-07-j. `enumerateDevices`(Java Sound 장치와 호스트 영상 공급자, 권한 전 레이블 숨김, `devicechange`). JRE 6u45 집중 회귀와 두 실제 HTML5test 구성에서 확인했다(2026-12-15).
     - [x] P63-07-j1. `MediaCaptureProvider`의 선택적 장치 목록과 Java Sound 입력 탐색을 추가했다. 기본 믹서를 우선하고 JRE 6u45 시험에서 장치를 열지 않는 탐색과 장치 키를 검증했다(2026-12-15).
     - [x] P63-07-j2. 보안 문서의 `enumerateDevices`와 `devicechange`를 연결했다. 카메라·마이크 정책, 캡처 전 정보 제한, 숨김·이동 및 변경 스냅샷을 검증했다. 실제 두 HTML5test에서 장치 열거가 Yes이며 총점은 456/588이다(2026-12-15).
-  - [ ] P63-07-k. WebRTC 1.0 전송 인터페이스: `RTCIceTransport`, `RTCDtlsTransport`, `RTCSctpTransport`, `RTCCertificate`(`generateCertificate`), `pc.sctp`, `addTransceiver`와 `sender.transport`.
+  - [x] P63-07-k. WebRTC 1.0 전송 인터페이스 `RTCIceTransport`·`RTCDtlsTransport`·`RTCSctpTransport`, `RTCCertificate`(`generateCertificate`), `pc.sctp`·`addTransceiver`·송수신기 전송을 구현했다. 실제 두 HTML5test 구성에서 해당 행이 Yes였으며 적용 범위는 API 계약 5.59에 기록했다(2026-12-15).
     - [x] P63-07-k1. 기존 ICE·DTLS·SCTP 구현의 후보, 지명 경로와 ICE·SCTP 파라미터, 인증된 원격 DER 체인을 조회할 수 있게 했다. JRE 6u45에서 TLS 집중 시험 29건과 선택 TLS를 포함한 ICE·DTLS·SCTP 통합 26건이 통과했다(2026-12-15).
     - [x] P63-07-k2. `RTCIceTransport`·`RTCDtlsTransport`·`RTCSctpTransport`의 브랜드, 상태 이벤트, `pc.sctp` 및 송수신기 전송 속성을 실제 연결에 노출했다. JRE 6u45의 선택 TLS·비디오 포함 집중 시험 17건에서 연결·재시작·종료와 전송 객체 정체성을 검증했다(2026-12-15).
     - [x] P63-07-k3. ECDSA·RSA `RTCCertificate` 생성·지문·만료 및 오리진별 사용을 구현했다. 실제 DTLS에서 인증서를 사용하고, 선택 TLS 미포함 구성과 프로세스 내 구조화 복제를 검증했다. 영속 저장은 P63-11-a에서 다룬다(2026-12-15).
       - [x] P63-07-k3-a. ECDSA P-256 `generateCertificate`와 만료·지문·`RTCConfiguration.certificates`를 연결했다. JRE 6u45의 선택 TLS 실연결, ICE 재시작과 인증서 재사용 및 선택 모듈 미포함 구성을 검증했다(2026-12-15).
       - [x] P63-07-k3-b. RSA 2048·SHA-256 인증서와 대응 DTLS 서명·암호군 협상을 연결했다. RSA 피어와 ECDSA 피어 사이의 양쪽 DTLS 역할에서 실제 상호 인증을 검증했다(2026-12-15).
       - [x] P63-07-k3-c. 프로세스 내 구조화 복제에서 인증서의 발급 오리진과 키 핸들을 보존했다. 같은 오리진만 복제한 인증서를 서명에 사용할 수 있음을 확인했다. 영속 저장소 왕복은 P63-11-a에서 검증한다.
-    - [ ] P63-07-k4. `addTransceiver`와 트랜시버의 송수신자·방향·중지 및 SDP 연결을 구현한다. 빈 미디어와 로컬 트랙, 협상·거절, 실제 HTML5test를 검증한다.
+    - [x] P63-07-k4. `addTransceiver`와 트랜시버의 송수신자·방향·중지 및 SDP 연결을 구현했다. 빈 미디어와 로컬 트랙, 협상·거절 및 실제 두 HTML5test 구성을 검증했다(2026-12-15).
       - [x] P63-07-k4-a. `addTransceiver`의 종류·로컬 트랙 인수, 고정 송수신 객체와 방향 변경·중지를 제안 SDP에 연결했다. 빈 오디오, 선택 비디오, 로컬 트랙 및 미지원 입력을 포함한 JRE 6u45 집중 회귀 18건을 통과했다(2026-12-15).
-      - [ ] P63-07-k4-b. 원격 미디어를 같은 수신 트랙에 연결하고 협상 방향과 수명을 검증한다. 실제 피어·재시작 시험과 컴포넌트·데스크톱 HTML5test를 기록한다.
+      - [x] P63-07-k4-b. 원격 미디어를 같은 수신 트랙에 연결하고 협상 방향과 수명을 검증했다. JRE 6u45 실제 피어 집중 27건과 실제 컴포넌트·데스크톱 HTML5test의 전송 행을 확인했다(2026-12-15).
   - [ ] P63-07-l. Credential Management(`navigator.credentials`, `PasswordCredential`, `FederatedCredential`, 호스트 자격 증명 저장소). WebAuthn의 인증 장치(`PublicKeyCredential`)는 EXC-17로 제외한다.
 - [ ] P63-08. 미디어 요소와 스트리밍.
   - [ ] P63-08-a. `AudioTrackList`·`VideoTrackList`(`audioTracks`, `videoTracks`, 선택·활성 변경과 이벤트), 컨테이너 트랙 열거.

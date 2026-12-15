@@ -29,6 +29,8 @@ final class RtcSignalingTasks {
     private static final int GATHERING_POLL_MS = 25;
     /** Receives the remote track after a secure media negotiation. / 보안 미디어 협상 뒤 원격 트랙을 받는다. */
     interface MediaReceiver {
+        /** Selects the already exposed track for this kind, if any. / 해당 종류에 이미 노출한 트랙이 있으면 선택한다. */
+        MediaStreamApi.Track track(boolean audio);
         /** Delivers one new incoming media stream on the document thread. / 문서 스레드에서 새 수신 미디어 스트림 하나를 전달한다.
          * @param stream stream containing the received track / 수신 트랙을 담은 스트림 */
         void received(MediaStreamApi.Stream stream);
@@ -680,12 +682,12 @@ final class RtcSignalingTasks {
         if (mediaReceiver == null || transport == null) {
             return;
         }
-        MediaStreamApi.Stream audio = page.receiveRtcAudio(transport);
+        MediaStreamApi.Stream audio = page.receiveRtcAudio(transport, mediaReceiver.track(true));
         if (audio != null) {
             mediaReceiver.received(audio);
         }
         if (session.getState() != State.CLOSED && transport != null) { // 오디오 이벤트에서 피어를 닫을 수 있다.
-            MediaStreamApi.Stream video = page.receiveRtcVideo(transport);
+            MediaStreamApi.Stream video = page.receiveRtcVideo(transport, mediaReceiver.track(false));
             if (video != null) {
                 mediaReceiver.received(video);
             }
