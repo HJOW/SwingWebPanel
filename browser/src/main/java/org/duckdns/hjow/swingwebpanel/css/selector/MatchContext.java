@@ -18,6 +18,15 @@ public final class MatchContext {
     /** Scoping element or null. / 범위 요소 또는 null. */
     private Element scope;
 
+    /** Host of the rule's shadow scope or null. / 규칙의 섀도 범위 호스트 또는 null. */
+    private Element shadowHost;
+
+    /** Returns the rule's shadow host. / 규칙의 섀도 호스트를 반환한다. */
+    public Element getShadowHost() { return shadowHost; }
+
+    /** Sets the shadow host for selector matching. / 선택자 매칭에 사용할 섀도 호스트를 지정한다. */
+    public void setShadowHost(Element host) { shadowHost = host; }
+
     /** Dynamic state provider or null. / 동적 상태 제공자 또는 null. */
     private ElementState state;
 

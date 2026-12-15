@@ -173,4 +173,19 @@ public final class ShadowDomIntegrationTest {
                 + "log.push(color(inside),color(outside),document.styleSheets.length);document.title=log.join('|');</script>",
                 "rgb(255, 165, 0)|rgb(0, 255, 0)|rgb(0, 0, 0)|rgb(0, 0, 0)|1|1|true|rgb(128, 0, 128)|rgb(255, 165, 0)|1");
     }
+
+    /** Tests featureless host matching and encapsulation priority. / 호스트의 선택자 경계와 캡슐화 우선순위를 검증한다. */
+    public void testHostSelectorsAndCascade() throws Exception {
+        CustomElementsIntegrationTest.verify("<style>#host{color:red;background:red!important}:host{color:yellow!important}</style>"
+                + "<section class=theme><div id=host class=active style='background:red!important'></div></section><script>"
+                + "var host=document.getElementById('host'),root=host.attachShadow({mode:'open'});"
+                + "root.innerHTML='<style>:host {color:blue;background:blue!important} div {color:yellow!important}"
+                + "section b {color:purple!important} :host(.active) > b {color:lime}"
+                + " :host-context(.theme) b {background:orange}</style><b></b>';"
+                + "var child=root.lastChild,c=getComputedStyle(host),s=getComputedStyle(child);"
+                + "var log=[c.color,c.backgroundColor,s.color,s.backgroundColor,host.matches(':host')];"
+                + "host.className='';host.parentElement.className='';s=getComputedStyle(child);"
+                + "log.push(s.color,s.backgroundColor);document.title=log.join('|');</script>",
+                "rgb(255, 0, 0)|rgb(0, 0, 255)|rgb(0, 255, 0)|rgb(255, 165, 0)|false|rgb(255, 0, 0)|rgba(0, 0, 0, 0)");
+    }
 }

@@ -10,6 +10,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.FocusManager;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.ShadowRoot;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 
 /**
@@ -164,12 +165,12 @@ public final class SelectorMatcher {
         char comb = s.getCombinator(idx - 1);
         switch (comb) {
         case ComplexSelector.CHILD: {
-            Element p = e.getParentElement();
+            Element p = selectorParent(e, ctx);
             return p != null && matchChain(s, idx - 1, p, anchor, ctx);
         }
         case ComplexSelector.DESCENDANT: {
             // 조상을 위로 올라가며 왼쪽 연쇄가 일치하는 조상을 찾는다.
-            for (Element p = e.getParentElement(); p != null; p = p.getParentElement()) {
+            for (Element p = selectorParent(e, ctx); p != null; p = selectorParent(p, ctx)) {
                 if (matchChain(s, idx - 1, p, anchor, ctx)) {
                     return true;
                 }
@@ -196,6 +197,19 @@ public final class SelectorMatcher {
             return false;
         }
         }
+    }
+
+    /** Connects the top of a shadow tree to its featureless host for combinator matching. / 결합자 매칭에서 섀도 트리의 윗부분을 일반 특성이 없는 호스트와 연결한다. */
+    private static Element selectorParent(Element element, MatchContext ctx) {
+        Element host = ctx.getShadowHost();
+        if (element == host) {
+            return null;
+        }
+        Node parent = element.getParentNode();
+        if (parent instanceof ShadowRoot && ((ShadowRoot) parent).getHost() == host) {
+            return host;
+        }
+        return element.getParentElement();
     }
 
     /**
@@ -293,18 +307,29 @@ public final class SelectorMatcher {
      */
     private static boolean matchCompound(CompoundSelector c, Element e, MatchContext ctx) {
         List<SimpleSelector> simples = c.getSimples();
+        if (e == ctx.getShadowHost() && simples.isEmpty()) {
+            return false;
+        }
         // 호환 모드의 :active/:hover quirk: 이 둘뿐인 복합 선택자는 링크가 아닌 요소와 일치하지 않는다(호환 모드 표준 4.1).
         if (!ctx.isNested() && ctx.getPseudoElement() == null && inQuirksMode(e) && onlyHoverOrActive(simples) && !HtmlStates.isLink(e)) {
             return false;
         }
         // 단순 선택자가 모두 일치해야 한다.
         for (int i = 0; i < simples.size(); i++) {
-            if (!matchSimple(simples.get(i), e, ctx)) {
+            SimpleSelector simple = simples.get(i);
+            if (e == ctx.getShadowHost() && !canSelectHost(simple) || !matchSimple(simple, e, ctx)) {
                 return false;
             }
         }
         List<SimpleSelector> qualifiers = c.getSlotQualifiers();
         return qualifiers.isEmpty() || DetailsSummary.isDetails(e) && matchesSlotSimples(qualifiers, e, ctx);
+    }
+
+    /** Tests whether the selector may match a featureless host. / 일반 특성이 없는 호스트를 선택할 수 있는지 확인한다. */
+    private static boolean canSelectHost(SimpleSelector selector) {
+        int id = selector.getPseudoId();
+        return selector.getKind() == SimpleSelector.PSEUDO_CLASS && (id == PseudoClasses.HOST || id == PseudoClasses.HOST_CONTEXT
+                || id == PseudoClasses.IS || id == PseudoClasses.WHERE);
     }
 
     /** Tests simple selectors against the internal HTML slot with inherited language and direction. / 상속한 언어와 방향을 쓰는 내부 HTML 슬롯에 단순 선택자를 맞춘다.
@@ -681,6 +706,9 @@ public final class SelectorMatcher {
     private static boolean matchPseudo(SimpleSelector s, Element e, MatchContext ctx) {
         int id = s.getPseudoId();
         switch (id) {
+        case PseudoClasses.HOST:
+        case PseudoClasses.HOST_CONTEXT:
+            return matchesHost(s, e, ctx);
         case PseudoClasses.ROOT:
             return isRoot(e);
         case PseudoClasses.EMPTY:
@@ -780,6 +808,38 @@ public final class SelectorMatcher {
         default:
             return false;
         }
+    }
+
+    /** Matches a host argument in the host's ordinary context. / 호스트의 일반 문맥에서 인수 선택자를 맞춘다. */
+    private static boolean matchesHost(SimpleSelector selector, Element element, MatchContext ctx) {
+        if (element != ctx.getShadowHost()) {
+            return false;
+        }
+        SelectorList argument = selector.getList();
+        if (argument == null) {
+            return true;
+        }
+        ctx.setShadowHost(null);
+        try {
+            if (selector.getPseudoId() == PseudoClasses.HOST) {
+                return matchesNested(argument, element, ctx);
+            }
+            // host-context는 호스트와 각 바깥 트리의 조상까지 조건을 검사한다.
+            for (Element ancestor = element; ancestor != null; ancestor = hostAncestor(ancestor)) {
+                if (matchesNested(argument, ancestor, ctx)) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            ctx.setShadowHost(element);
+        }
+    }
+
+    /** Returns the enclosing element, including across a shadow boundary. / 섀도 경계를 포함해 감싸는 요소를 반환한다. */
+    private static Element hostAncestor(Element element) {
+        Node parent = element.getParentNode();
+        return parent instanceof ShadowRoot ? ((ShadowRoot) parent).getHost() : element.getParentElement();
     }
 
     /**

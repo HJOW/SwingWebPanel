@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-06-d3-b 섀도 호스트 선택자와 우선순위 (2026-12-15) ===
+현재 작업 번호: P63-06-d3-b 완료.
+완료한 내용: :host, :host() 및 :host-context()가 현재 시트의 호스트를 선택하며 결합자는 해당 섀도 경계에서 호스트까지만 접근한다. 일반 선언은 외부 문맥, 중요 선언은 내부 문맥이 우선하며 같은 문맥에서는 style 속성의 우선순위를 보존한다.
+변경 파일: PseudoClasses, SelectorParser, SimpleSelector, MatchContext, SelectorMatcher, StyleResolver, ShadowDomIntegrationTest.
+검증 결과: JDK 6u45 컴파일, JRE 6u45에서 호스트·내부 자식 선택, 동적 클래스 변경과 캡슐화 우선순위를 포함한 집중 회귀 53건 통과(build/p63-06-style-host-focus.log).
+미해결 사항: 슬롯·파트 선택자와 실제 HTML5test 대조는 P63-06-d3-c에 남아 있다.
+다음 작업 번호: P63-06-d3-c.
+
 === P63-06-d3-a 섀도 스타일 시트 격리 (2026-12-15) ===
 현재 작업 번호: P63-06-d3-a 완료.
 완료한 내용: 작성자 시트와 가져온 하위 시트는 소유 요소가 속하는 트리의 규칙이 된다. 문서와 섀도 루트의 styleSheets를 분리하고 섀도 트리의 style.sheet를 연결했다. 루트 간 일반 선택자 격리, 시트 본문 변경의 재계산과 문서의 기존 CSP 판정을 확인했다.

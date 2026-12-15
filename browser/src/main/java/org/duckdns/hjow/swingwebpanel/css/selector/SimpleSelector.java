@@ -405,6 +405,8 @@ public final class SimpleSelector {
             return list == null ? 0 : list.maxSpecificity();
         case PseudoClasses.NTH_CHILD:
         case PseudoClasses.NTH_LAST_CHILD:
+        case PseudoClasses.HOST:
+        case PseudoClasses.HOST_CONTEXT:
             return SPEC_CLASS + (list == null ? 0 : list.maxSpecificity());
         default:
             return SPEC_CLASS;

@@ -115,6 +115,10 @@ public final class PseudoClasses {
     public static final int TOOLBAR_CHOICE = 48;
     /** Id: <code>:fullscreen</code> (an element whose fullscreen flag is set). / 의사 클래스 id: <code>:fullscreen</code>(전체 화면 플래그가 켜진 요소). */
     public static final int FULLSCREEN = 49;
+    /** Id for the shadow host. / 섀도 호스트를 선택하는 의사 클래스 id. */
+    public static final int HOST = 50;
+    /** Id for a host qualified by its ancestors. / 조상 조건이 있는 섀도 호스트 선택자 id. */
+    public static final int HOST_CONTEXT = 51;
     /** Id: valid pseudo-classes that never match in this engine. / 의사 클래스 id: 올바르지만 이 엔진에서는 일치하지 않는 의사 클래스. */
     public static final int NEVER = 99;
 
@@ -136,6 +140,8 @@ public final class PseudoClasses {
     public static final int ARG_DIR = 7;
     /** Argument kind: any component values (accepted and ignored). / 인수 종류: 임의의 컴포넌트 값(받아들이고 무시). */
     public static final int ARG_ANY = 8;
+    /** Argument kind: a single compound selector. / 인수 종류: 복합 선택자 하나. */
+    public static final int ARG_COMPOUND = 9;
 
     /** Name to id table. / 이름에서 id 로 가는 표. */
     private static final Map<String, int[]> TABLE = new HashMap<String, int[]>();
@@ -206,8 +212,8 @@ public final class PseudoClasses {
         for (int i = 0; i < never.length; i++) {
             add(never[i], NEVER, ARG_NONE);
         }
-        add("host", NEVER, ARG_ANY);
-        add("host-context", NEVER, ARG_ANY);
+        add("host", HOST, ARG_COMPOUND);
+        add("host-context", HOST_CONTEXT, ARG_COMPOUND);
         add("state", NEVER, ARG_ANY);
         String[] elems = {"before", "after", "first-line", "first-letter", "marker", "placeholder", "selection", "backdrop",
             "file-selector-button", "cue", "details-content"};

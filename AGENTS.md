@@ -2846,7 +2846,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-06-d2. 호스트·슬롯을 포함하는 합성 트리를 일반·플렉스·그리드·표 상자 모델 및 입력에 연결했다. 대체·수동 할당의 Swing 화소, 닫힌 루트의 포인터 대상과 문서 히트 조회, 포커스 위임을 포함해 JRE 6u45 집중 회귀 160건 통과(2026-12-15).
     - [ ] P63-06-d3. 섀도 스타일 격리, `:host`·`::slotted`·`::part`의 적용 순서와 실제 렌더링 화소 및 HTML5test `components.*`를 확인한다.
       - [x] P63-06-d3-a. 문서와 섀도 루트의 작성자 시트를 분리하고 개별 시트·`styleSheets`를 해당 트리에 연결했다. 변경된 CSS, CSP, CSSOM과 JavaScript DOM 경계 검증 52건 통과(2026-12-15).
-      - [ ] P63-06-d3-b. `:host`와 `:host()`의 선택자 매칭 및 호스트 스타일의 문맥별 적용 순서를 검증한다.
+      - [x] P63-06-d3-b. `:host`, `:host()`, `:host-context()`와 호스트를 잇는 결합자, 문맥별 일반·중요 선언의 순서를 검증했다. JRE 6u45 CSSOM·CSP·DOM·섀도 집중 회귀 53건 통과(2026-12-15).
       - [ ] P63-06-d3-c. `::slotted`와 `::part`의 노출을 검증하고 실제 HTML5test의 구성 요소 항목을 다시 측정한다.
 - [ ] P63-07. 웹 플랫폼 API를 구현한다. 각 하위 항목은 규격의 조회 판본, 실제 페이지 시험과 기능 표 행을 갖춘다.
   - [x] P63-07-a. Fullscreen API(`requestFullscreen`, `exitFullscreen`, `fullscreenElement`, 이벤트, `:fullscreen`, `::backdrop`). 기본은 컴포넌트 영역 안 전체 화면이며 창 전체 화면은 재정의할 수 있는 확장 지점으로 둔다. 완료(2026-12-15): `js.host.FullscreenApi`, `dom.Document` 전체 화면 플래그와 최상위 계층, `:fullscreen`·`:modal`, UA 스타일, `fullscreen` 권한 정책(헤더·`allowfullscreen`·`allow`), 프레임 부모 전파, Esc 닫기 요청, 호스트 `isFullscreen()`·`exitFullscreen()`·`fullscreenChanged(boolean)`(계약 5.46, 기능 표 WEB-18·API-42). `FullscreenIntegrationTest` 6건이 JRE 6u45에서 통과했고 실제 HTML5test `output.requestFullScreen`이 컴포넌트·데스크톱 모두 Yes(420/588)다. 한계: 키보드 잠금·`display-mode: fullscreen`·비디오 컨트롤의 전체 화면 단추·팝오버 없음, 데스크톱 앱은 창 전체 화면을 재정의하지 않는다.

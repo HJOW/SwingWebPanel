@@ -89,6 +89,10 @@ public final class StyleResolver implements DomMutationListener {
         final CssStyleDeclaration style;
         /** True to apply the important declarations. / 중요한 선언을 적용하면 true. */
         final boolean important;
+        /** Encapsulation priority in the current origin, with important rules reversed. / 현재 출처의 캡슐화 우선순위이며 중요 선언에는 반대로 적용된다. */
+        int contextOrder;
+        /** Whether the declaration belongs to the element's style attribute. / 요소의 style 속성에 속한 선언인지 여부. */
+        boolean inline;
         /** The scoping proximity key: higher is nearer; 0 for a rule that is not inside <code>@scope</code>. 범위 근접도 키: 클수록 가깝다. <code>@scope</code> 밖의 규칙은 0. */
         int proximity;
 
@@ -135,6 +139,12 @@ public final class StyleResolver implements DomMutationListener {
         public int compare(App a, App b) {
             if (a.tier != b.tier) {
                 return a.tier < b.tier ? -1 : 1;
+            }
+            if (a.contextOrder != b.contextOrder) {
+                return a.contextOrder < b.contextOrder ? -1 : 1;
+            }
+            if (a.inline != b.inline) {
+                return a.inline ? 1 : -1;
             }
             if (a.layer != b.layer) {
                 return a.layer < b.layer ? -1 : 1;
@@ -1278,7 +1288,8 @@ public final class StyleResolver implements DomMutationListener {
         for (int i = 0; i < cands.size(); i++) {
             RuleIndex.Entry c = cands.get(i);
             // 작성자 선택자는 해당 시트가 속한 트리의 요소에만 적용한다.
-            if (c.origin == StyleSheet.ORIGIN_AUTHOR && c.treeScope != treeScope) {
+            Element host = c.treeScope == null ? null : c.treeScope.getHost();
+            if (c.origin == StyleSheet.ORIGIN_AUTHOR && c.treeScope != treeScope && el != host) {
                 continue;
             }
             if ((c.pseudo == null) != (pseudo == null) || (pseudo != null && !pseudo.equals(c.pseudo))) {
@@ -1289,6 +1300,7 @@ public final class StyleResolver implements DomMutationListener {
                 continue;
             }
             ctx.resetBudget();
+            ctx.setShadowHost(host);
             // @scope 안의 규칙이면 :scope 는 그 범위의 루트이다.
             if (c.scopes != null) {
                 ctx.setScopeTest(c.scopes[c.scopes.length - 1]);
@@ -1330,24 +1342,28 @@ public final class StyleResolver implements DomMutationListener {
                 boolean hasNormal = !c.style.normal().isEmpty() || !c.style.customNormal().isEmpty();
                 boolean hasImportant = !c.style.important().isEmpty() || !c.style.customImportant().isEmpty();
                 int rank = index.layerRank(c.layer);
+                int depth = contextDepth(c.treeScope);
                 if (hasNormal) {
                     App app = new App(normalTier(c.origin), c.specificity, c.order, c.style, false, rank);
+                    app.contextOrder = -depth;
                     app.proximity = proximity;
                     apps.add(app);
                 }
                 // 중요한 선언은 레이어 순서가 뒤집힌다: 앞선 레이어가 이기고 레이어 없는 선언이 가장 약하다(CSS Cascade 5 6.4.2 절).
                 if (hasImportant) {
                     App app = new App(importantTier(c.origin), c.specificity, c.order, c.style, true, Integer.MAX_VALUE - rank);
+                    app.contextOrder = depth;
                     app.proximity = proximity;
                     apps.add(app);
                 }
             }
         }
+        ctx.setShadowHost(null);
         if (pseudo != null && apps.isEmpty() && !highlight) {
             return null;
         }
         if (pseudo == null) {
-            addElementLevel(el, apps, ctx);
+            addElementLevel(el, apps, ctx, contextDepth(treeScope));
         }
         Collections.sort(apps, ORDER);
         CssValue[] cascaded = new CssValue[Prop.COUNT + 1];
@@ -1578,7 +1594,7 @@ public final class StyleResolver implements DomMutationListener {
      * @param apps receives the applications / 적용 정보를 받는다
      * @param context shared context for dynamic hint dependencies / 동적 힌트 의존성용 공용 문맥
      */
-    private void addElementLevel(Element el, List<App> apps, MatchContext context) {
+    private void addElementLevel(Element el, List<App> apps, MatchContext context, int depth) {
         String base = doc.getBaseUri() != null && doc.getBaseUri().length() > 0 ? doc.getBaseUri() : doc.getUrl();
         if (Namespaces.MATHML.equals(el.getNamespaceURI())) {
             String math = MathPresentationalHints.hintsFor(el);
@@ -1598,9 +1614,25 @@ public final class StyleResolver implements DomMutationListener {
         if (inline != null && inline.length() > 0) {
             // 호환 모드 문서의 style 속성도 호환 모드로 파싱한다.
             CssStyleDeclaration d = CssStyleDeclaration.parse(inline, base, diag, doc.getCompatibilityMode() == Document.QUIRKS_MODE);
-            apps.add(new App(TIER_AUTHOR, Long.MAX_VALUE, Integer.MAX_VALUE, d, false));
-            apps.add(new App(TIER_AUTHOR_IMPORTANT, Long.MAX_VALUE, Integer.MAX_VALUE, d, true));
+            App normal = new App(TIER_AUTHOR, Long.MAX_VALUE, Integer.MAX_VALUE, d, false);
+            normal.contextOrder = -depth;
+            normal.inline = true;
+            apps.add(normal);
+            App important = new App(TIER_AUTHOR_IMPORTANT, Long.MAX_VALUE, Integer.MAX_VALUE, d, true);
+            important.contextOrder = depth;
+            important.inline = true;
+            apps.add(important);
         }
+    }
+
+    /** Counts the enclosing shadow contexts of a rule. / 규칙을 둘러싼 섀도 문맥의 깊이를 센다. */
+    private static int contextDepth(ShadowRoot scope) {
+        int depth = 0;
+        // 호스트가 속하는 다음 트리를 따라 바깥 문맥으로 이동한다.
+        for (ShadowRoot root = scope; root != null; root = FlatTree.shadowRoot(root.getHost())) {
+            depth++;
+        }
+        return depth;
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------

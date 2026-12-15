@@ -548,7 +548,7 @@ public final class SelectorParser {
             if (info == null) {
                 throw new SelectorSyntaxException("unknown pseudo-class :" + name);
             }
-            if (info[1] != PseudoClasses.ARG_NONE && info[1] != PseudoClasses.ARG_ANY) {
+            if (info[1] != PseudoClasses.ARG_NONE && info[1] != PseudoClasses.ARG_ANY && info[0] != PseudoClasses.HOST) {
                 throw new SelectorSyntaxException("the pseudo-class :" + name + " needs arguments");
             }
             simples.add(SimpleSelector.pseudo(name, info[0]));
@@ -603,11 +603,22 @@ public final class SelectorParser {
             return parseLang(name, id, args);
         case PseudoClasses.ARG_DIR:
             return parseDir(name, id, args);
+        case PseudoClasses.ARG_COMPOUND:
+            return SimpleSelector.withList(name, id, parseCompoundArgument(args));
         case PseudoClasses.ARG_ANY:
             return SimpleSelector.pseudo(name, id);
         default:
             throw new SelectorSyntaxException("the pseudo-class :" + name + " takes no arguments");
         }
+    }
+
+    /** Parses exactly one compound selector without a pseudo-element. / 의사 요소가 없는 복합 선택자 하나만 파싱한다. */
+    private SelectorList parseCompoundArgument(List<ComponentValue> args) throws SelectorSyntaxException {
+        SelectorList list = checkNoPseudoElements(parseList(args, namespaces, false, false, depth + 1));
+        if (list.size() != 1 || list.getSelectors().get(0).getCompounds().size() != 1) {
+            throw new SelectorSyntaxException("expected a single compound selector");
+        }
+        return list;
     }
 
     /**
