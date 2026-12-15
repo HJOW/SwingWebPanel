@@ -96,6 +96,8 @@ IAE = `IllegalArgumentException`, ISE = `IllegalStateException`.
   빌드 버전 정보가 없거나 유효하지 않으면 `swingwebpanel/0.0`을 사용한다. `getUserAgent()`는 설정한 값이 있으면 그대로 반환한다.
 - `addHeaders` 로는 변경할 수 없다(5.15).
 
+캔버스 계열의 호환 확장(P63-13-i): 같은 영역의 실제 오프스크린 2D 컨텍스트는 instanceof CanvasRenderingContext2D를 통과한다. HTML의 두 프로토타입과 멤버·수신자 검사는 각 인터페이스를 따른다.
+
 ### 5.2 setPage(String url) (C-PAGE-*) (P01-05, P01-12, P01-13)
 
 - **비동기**이다. 호출은 즉시 반환하고 이동 요청 번호를 올린다. 이전 진행 중 요청은 취소하고 늦게 도착한 완료는 폐기한다.

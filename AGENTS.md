@@ -2792,7 +2792,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-13-f. Web Speech API 음성 인식(`SpeechRecognition`, 권한, 결과·오류 이벤트). 순수 Java 인식기와 음향·언어 모델의 출처·이용 조건·규모를 먼저 조사해 기록한다. 입력 장치는 Java Sound 캡처(P55-05와 같은 권한 경계)를 사용한다.
   - [ ] P63-13-g. 국제화 API `Intl`(ECMA-402 제13판 이상: `Collator`, `NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat`, `Segmenter`, `DisplayNames`, `Locale`, `supportedValuesOf`)와 `toLocaleString` 계열의 연결. JRE 6 `java.text`·`java.util` 지역 자료로 가능한 범위와 번들해야 할 CLDR 자료의 크기·이용 조건을 정한다. 엔진 모듈의 무의존 경계를 지킨다. EXC-16을 해제한다.
   - [ ] P63-13-h. 캔버스 히트 영역(W3C HTML Canvas 2D Context REC 2015의 `addHitRegion`, `removeHitRegion`, `clearHitRegions`, `MouseEvent.region`)과 포인터 입력 연결. EXC-08을 해제한다.
-  - [ ] P63-13-i. OffscreenCanvas 2D 컨텍스트의 `instanceof CanvasRenderingContext2D` 호환. 현행 규격의 두 인터페이스는 상속 관계가 없으므로 방식(프로토타입 체인 또는 그 밖의 방법)과 규격 차이를 기능 표에 기록하고, 두 컨텍스트의 메서드·브랜드 검사 회귀를 확인한다.
+  - [x] P63-13-i. OffscreenCanvas 2D 컨텍스트의 `instanceof CanvasRenderingContext2D` 호환. 현행 규격의 두 인터페이스는 상속 관계가 없으므로 방식(프로토타입 체인 또는 그 밖의 방법)과 규격 차이를 기능 표에 기록하고, 두 컨텍스트의 메서드·브랜드 검사 회귀를 확인한다.
   - [ ] P63-13-j. Web SQL Database(`openDatabase`, 트랜잭션, `executeSql`, 결과 집합). 순수 Java SQL 엔진(SQLite 방언의 필요 범위)과 오리진별 저장, `clean()` 연동, 저장 한도를 정한다.
   - [ ] P63-13-k. FileSystem API(`requestFileSystem`·`webkitRequestFileSystem`, `navigator.getFileSystem` 계열, `FileSystemEntry`·디렉터리 판독기). 기준은 W3C File API: Directories and System 노트와 사이트가 가리키는 FileSystem API 초안이며 오리진별 격리 저장소와 한도를 정한다.
 - [ ] P63-14. 최종 재검사. JRE 6에서 `tools/html5test`로 컴포넌트 기본 구성, 비디오 모듈 활성 구성, 데스크톱 앱 기본 설정을 다시 실행한다. 남은 No 행이 모두 사용자 명시 미지원이나 기록된 Java 한계·사용자 결정 예외인지 대조한다. 기능 표, 계약, README와 Maven 전체 회귀를 갱신·확인한 뒤 P63을 완료 처리한다.

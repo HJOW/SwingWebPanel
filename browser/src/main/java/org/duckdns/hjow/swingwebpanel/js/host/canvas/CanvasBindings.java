@@ -20,6 +20,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ElementType;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrayObject;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
@@ -692,6 +693,7 @@ public final class CanvasBindings implements CanvasSource {
         realm = host.realm();
         bridge.defineInterface("CanvasRenderingContext2D", null, Context2D.class, new String[0]);
         bridge.defineInterface("OffscreenCanvasRenderingContext2D", null, Context2D.class, new String[0]);
+        installContextInstanceCheck();
         BitmapRenderingContext.install(bridge, realm);
         bridge.defineInterface("CanvasGradient", null, CanvasGradient.class, new String[0]);
         bridge.defineInterface("CanvasPattern", null, CanvasPattern.class, new String[0]);
@@ -740,6 +742,25 @@ public final class CanvasBindings implements CanvasSource {
         installImageData();
         offscreen = new OffscreenBindings(this, host);
         offscreen.install(g);
+    }
+
+    /** Adds the OffscreenCanvas 2D compatibility check while keeping the two prototypes independent.
+     * 두 프로토타입을 독립적으로 유지하면서 오프스크린 2D 컨텍스트의 호환 검사를 추가한다. */
+    private void installContextInstanceCheck() {
+        final NativeFunction canvas = bridge.getInterface("CanvasRenderingContext2D").getConstructor();
+        final NativeFunction offscreenContext = bridge.getInterface("OffscreenCanvasRenderingContext2D").getConstructor();
+        canvas.defineData(WellKnownSymbols.HAS_INSTANCE, realm.newFunction("[Symbol.hasInstance]", 1, new NativeFunction.Call() {
+            /** Extends the ordinary instance check to genuine offscreen 2D contexts of this realm.
+             * 일반 인스턴스 검사에 이 영역의 실제 오프스크린 2D 컨텍스트를 추가한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                JsValue value = Js.arg(args, 0);
+                // 다른 생성자가 이 메서드를 빌려 쓰면 해당 생성자의 일반 검사만 적용한다.
+                if (self == canvas && DomBridge.targetOf(value, Context2D.class) != null && Ops.ordinaryHasInstance(offscreenContext, value)) {
+                    return Js.TRUE;
+                }
+                return Js.bool(Ops.ordinaryHasInstance(self, value));
+            }
+        }), false, false, true);
     }
 
     /**

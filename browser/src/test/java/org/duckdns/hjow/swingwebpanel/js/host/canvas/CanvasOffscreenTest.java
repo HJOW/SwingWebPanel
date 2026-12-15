@@ -95,8 +95,13 @@ public class CanvasOffscreenTest {
         js(f, "var oc = new OffscreenCanvas(40, 30); var c = oc.getContext('2d');");
         Check.equal("[object OffscreenCanvasRenderingContext2D]", js(f, "Object.prototype.toString.call(c)"), "the interface name of the context");
         Check.equal("true,true", js(f, "[oc.getContext('2d') === c, c.canvas === oc].join()"), "the same context every time, and it knows its canvas");
-        Check.equal("true", js(f, "String(c instanceof OffscreenCanvasRenderingContext2D && !(c instanceof CanvasRenderingContext2D))"),
-                "it is not a CanvasRenderingContext2D");
+        Check.equal("true,true,true,true", js(f, "[c instanceof OffscreenCanvasRenderingContext2D, c instanceof CanvasRenderingContext2D,"
+                + "Object.getPrototypeOf(c) === OffscreenCanvasRenderingContext2D.prototype,"
+                + "!('drawFocusIfNeeded' in c)].join()"), "the compatibility check preserves the offscreen prototype and its members");
+        Check.equal("false", js(f, "String(Object.create(OffscreenCanvasRenderingContext2D.prototype) instanceof CanvasRenderingContext2D)"),
+                "forging the offscreen prototype is not enough for the compatibility check");
+        Check.equal("TypeError", js(f, "try{CanvasRenderingContext2D.prototype.fillRect.call({},0,0,1,1)}catch(e){e.name}"),
+                "method brand checks still reject plain objects");
         Check.equal("true,true,true,true", js(f, "[oc.getContext('bitmaprenderer'), oc.getContext('webgl'), oc.getContext('webgl2'), oc.getContext('webgpu')]"
                 + ".map(function (x) { return x === null; }).join()"), "a drawing context excludes every other context mode");
         Check.equal("TypeError", js(f, "try { oc.getContext('bogus') } catch (e) { e.name }"), "an unknown type is not in the enumeration");

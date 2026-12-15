@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-i 오프스크린 2D 인스턴스 호환 (2026-12-15) ===
+현재 작업 번호: P63-13-i 완료.
+완료한 내용: CanvasRenderingContext2D의 Symbol.hasInstance가 동일 영역의 실제 오프스크린 2D 컨텍스트도 받아들인다. 두 프로토타입, 컨텍스트별 메서드와 이름은 HTML LS의 구분을 유지한다.
+변경 파일: CanvasBindings, CanvasOffscreenTest, AGENTS.md, docs/API_CONTRACT.md, docs/FEATURE_MATRIX.md 및 이 문서.
+검증 결과: JRE 6u45 Canvas 회귀 92건 통과. 별도 프로토타입, 위조한 프로토타입과 메서드 수신자 오류 및 기존 그리기 시험을 확인했다. HTML5test offscreen.2d는 Yes였다. build/p63-13-i-canvas.log와 build/p63-13-i-html5test/report.tsv.
+미해결 사항: 다른 HTML5test 미지원 항목은 각각의 P63 번호에서 추적한다.
+다음 작업 번호: P63-13-a.
+
 === P63-05-e 비트맵 표시 캔버스 컨텍스트 (2026-12-15) ===
 현재 작업 번호: P63-05-e 완료.
 완료한 내용: HTML 캔버스와 OffscreenCanvas에서 ImageBitmapRenderingContext를 선택할 수 있다. transferFromImageBitmap은 원본 래퍼를 분리하고 화소와 오리진 표시를 넘긴다. null로 빈 그림을 복구하고 alpha:false이면 검정에 합성한다. 2d 모드와 상호 배타적이며 WebGL·WebGPU는 기존 정책을 유지한다.
