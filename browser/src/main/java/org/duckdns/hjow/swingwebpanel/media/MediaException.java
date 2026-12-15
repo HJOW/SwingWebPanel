@@ -1,11 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.media;
 
 /**
- * Failure of an image or audio operation (plan item P18-01). The {@link Kind} separates the three failures that the page shows
- * differently: the resource could not be fetched, its format is not supported, or the data is damaged.
+ * Failure of a media operation. The {@link Kind} identifies access, format, data, resource and key failures.
  * <p>
- * 이미지/오디오 작업의 실패(계획 P18-01). {@link Kind} 는 페이지가 다르게 표시해야 하는 세 가지 실패를 구분한다: 리소스를 가져올 수 없음,
- * 형식을 지원하지 않음, 데이터가 손상됨.
+ * 미디어 작업의 실패. {@link Kind}는 접근, 형식, 데이터, 자원 및 재생 키 관련 실패를 구분한다.
  */
 public class MediaException extends Exception {
 
@@ -46,6 +44,8 @@ public class MediaException extends Exception {
          * 데이터가 {@link DecodeLimits} 의 제한을 넘는다(너무 큼, 프레임이 너무 많음).
          */
         TOO_LARGE,
+        /** Protected data is waiting for a usable decryption key. / 보호된 데이터가 복호 키를 기다린다. */
+        KEY_REQUIRED,
         /**
          * The decoding thread was interrupted (navigation cancelled); the interrupt flag of the thread is kept set.
          * <p>

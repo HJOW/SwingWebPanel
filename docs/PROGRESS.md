@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-c2-a CENC 표본 복호 (2026-12-15) ===
+현재 작업 번호: P63-08-c2-a 완료.
+완료한 내용: ISO/IEC 23001-7:2016 §9–10에 맞춰 CENC의 8·16바이트 IV와 평문 사이를 이어가는 64비트 AES-CTR, CBCS의 서브샘플별 IV 초기화와 crypt/skip 패턴, 불완전한 블록 보존을 구현했다. 키 대기와 손상된 데이터를 구분한다.
+변경 파일: SampleEncryption, MediaException, SampleEncryptionTest, 계획·진행 문서.
+검증 결과: JDK/JRE 6u45 집중 시험 23건 통과(build/p63-08-c2-a-focus.log), sourcecheck 위반 0건. NIST SP 800-38A 및 Java 6 AES 참조로 샘플 전체, 평문 범위, 카운터 순환, CBC 체인과 손상 서브샘플을 확인했다. ISO/IEC 23001-7:2016 공개 발췌(https://standards.iteh.ai/catalog/standards/iso/2ec06b80-4aa5-4905-832e-eb75b37a5bf8/iso-iec-23001-7-2016)를 2026-12-15 tools/webfetch로 조회했다.
+미해결 사항: 컨테이너의 보호 메타데이터와 복호 경로 연결은 P63-08-c2-b에서 진행한다.
+다음 작업 번호: P63-08-c2-b.
+
 === P63-08-c1 Clear Key 임시 세션과 키 메시지 (2026-12-15) ===
 현재 작업 번호: P63-08-c1 완료.
 완료한 내용: 보안 Window에서 org.w3.clearkey 임시 세션을 구성하고 지원 코덱·보호 스킴을 협의한다. keyids와 Common SystemID PSSH 초기화, UTF-8 JWK Set 갱신, MediaKeyMessageEvent와 MediaKeyStatusMap 순회, 제거·종료를 구현했다. 키는 세션에 저장하며 Java 재생 경로에는 독립 복사본을 반환한다.
@@ -8942,6 +8950,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-15 | P63-08-c2-a | CENC AES-CTR와 CBCS AES-CBC 표본 복호 및 손상 검증 | JRE 6u45 집중 시험 23건 통과
 
 ### 2026-12-15 · P63-06-b 내장 확장과 파서·DOM 반응
 
