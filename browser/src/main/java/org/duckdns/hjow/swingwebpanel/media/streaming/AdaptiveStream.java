@@ -77,6 +77,26 @@ public final class AdaptiveStream {
         }
     }
 
+    /** Validates a navigation manifest and detects a supported video representation. / 탐색 매니페스트를 검사하고 지원 영상 표현을 확인한다. */
+    public static boolean usesVideo(AdaptiveFormat format, Response response, VideoProvider video) throws MediaException {
+        if (format == AdaptiveFormat.HLS) {
+            HlsManifest.parse(response.bytes, response.url);
+            return false;
+        }
+        DashManifest parsed = DashManifest.parse(response.bytes, response.url, System.currentTimeMillis());
+        if (video == null) {
+            return false;
+        }
+        for (DashManifest.Period period : parsed.periods) { // 구간의 영상 표현을 현재 선택 모듈에 대조한다.
+            for (DashManifest.Representation rep : period.representations) { // 지원 영상이 하나라도 있으면 영상 제어기를 선택한다.
+                if (supportedVideo(rep, dashType(rep), video)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Prevents construction. / 객체 생성을 막는다. */
     private AdaptiveStream() {
     }
@@ -132,12 +152,14 @@ public final class AdaptiveStream {
                         // 가져올 수 없는 조각은 재생에서 생략한다.
                         continue;
                     }
+                    if (segment.initialization != null) {
+                        HlsManifest.Initialization init = segment.initialization;
+                        track.prepare(init.resource, init.key, segment.discontinuity, "audio/mp4", segment.sequence);
+                    }
                     byte[] bytes = envelope(fetch(segment.resource, MediaBuffer.MAX_BYTES).bytes, segment.key, segment.sequence);
                     if (segment.initialization == null) {
                         track.addComplete(bytes, "audio/mpeg", clock, Double.NaN);
                     } else {
-                        HlsManifest.Initialization init = segment.initialization;
-                        track.prepare(init.resource, init.key, segment.discontinuity, "audio/mp4", segment.sequence);
                         track.addFragment(bytes, clock, Double.POSITIVE_INFINITY, true, 0);
                     }
                     clock = track.end();
@@ -238,7 +260,7 @@ public final class AdaptiveStream {
         private boolean dashSupported(DashManifest.Representation rep, String mime, boolean picture) {
             String declaration = rep.codecs.isEmpty() ? mime : mime + "; codecs=" + rep.codecs;
             if (picture) {
-                return "video/webm".equals(mime) && !video.canPlayType(declaration).isEmpty();
+                return supportedVideo(rep, mime, video);
             }
             return (rep.initialization == null || "audio/mp4".equals(mime) || "audio/webm".equals(mime))
                     && !AudioDecoders.canPlayType(declaration).isEmpty();
@@ -556,6 +578,12 @@ public final class AdaptiveStream {
                 throw new MediaException(MediaException.Kind.CANCELLED, "Adaptive media loading was cancelled");
             }
         }
+    }
+
+    /** Checks the optional decoder for a declared WebM representation. / 선언한 WebM 표현을 선택 복호기에서 지원하는지 확인한다. */
+    private static boolean supportedVideo(DashManifest.Representation rep, String mime, VideoProvider video) {
+        String declaration = rep.codecs.isEmpty() ? mime : mime + "; codecs=" + rep.codecs;
+        return "video/webm".equals(mime) && !video.canPlayType(declaration).isEmpty();
     }
 
     /** Uses the declared representation MIME or infers a supported type from known codec identifiers. / 표현의 명시적 MIME 또는 알려진 코덱에서 판별한 지원 유형을 사용한다. */

@@ -4,12 +4,15 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.MediaPlayerPanel.State;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
+import org.duckdns.hjow.swingwebpanel.media.streaming.MediaSegments;
 import org.duckdns.hjow.swingwebpanel.player.VideoPlayer;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -354,6 +357,40 @@ public final class WebmSwingTest {
             panel.postMessage("audio");
             title(panel, "open:1:1");
             awaitTrackColor(panel, 0, "independent audio buffer preserves paused video selection");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Loads and paints a DASH WebM representation through the optional video module. / 선택 영상 모듈로 DASH WebM 표현을 읽고 그린다. */
+    public void testDashWebmFrames() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            byte[] bytes = videoFixture("/media/selectable-vp8.webm");
+            MediaSegments parser = MediaSegments.create(true);
+            List<MediaSegments.Segment> pieces = parser.append(bytes);
+            pieces.addAll(parser.end());
+            int init = pieces.get(0).length();
+            double end = pieces.get(pieces.size() - 1).endTimestamp;
+            server.routeFixed("/init.webm", new TestHttpServer.Response(200).bytes("video/webm", Arrays.copyOf(bytes, init)));
+            server.routeFixed("/sample.webm", new TestHttpServer.Response(200).bytes("video/webm", Arrays.copyOfRange(bytes, init, bytes.length)));
+            server.routeFixed("/stream.mpd", new TestHttpServer.Response(200).text("application/dash+xml",
+                    "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' mediaPresentationDuration='PT" + end + "S'><Period>"
+                    + "<AdaptationSet mimeType='video/webm' codecs='vp8'><SegmentList timescale='1000' duration='" + Math.round(end * 1000)
+                    + "'><Initialization sourceURL='init.webm'/><SegmentURL media='sample.webm'/></SegmentList>"
+                    + "<Representation id='image' bandwidth='100000'/></AdaptationSet></Period></MPD>"));
+            server.routeFixed("/dash", TestHttpServer.Response.html("<style>body{margin:0}video{width:64px;height:48px;display:block}</style>"
+                    + "<video id=v></video><script>const v=document.getElementById('v');"
+                    + "v.onerror=()=>document.title='error:'+v.error.message;v.onloadeddata=()=>{v.currentTime=.31;};"
+                    + "v.onseeked=()=>document.title=v.videoTracks.length+':'+v.videoTracks.selectedIndex;"
+                    + "v.src='/stream.mpd';</script>"));
+            server.start();
+            panel.setVideoModuleEnabled(true);
+            panel.setPage(server.url("/dash"));
+            title(panel, "2:0");
+            awaitTrackColor(panel, 16, "red selected video reaches the DASH media element");
         } finally {
             panel.dispose();
             server.stop();

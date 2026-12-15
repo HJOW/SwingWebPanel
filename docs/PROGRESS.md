@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-d3 HLS·DASH HTTP 및 독립 문서 재생 (2026-12-16) ===
+현재 작업 번호: P63-08-d3 및 P63-08-d 완료.
+완료한 내용: 매니페스트 MIME·확장자를 일반 미디어 요소와 독립 미디어 문서에서 인식하고 canPlayType이 선택 코덱에 맞게 응답하게 했다. 하위 요청에 기존 CSP·쿠키·공통 헤더·취소 규칙을 적용하며 HTTP 바이트 범위의 응답 위치를 검사한다. 독립 문서는 탐색 응답의 매니페스트를 재사용한다.
+변경 파일: PageResources·NetworkPageLoader, MediaRequestSource·MediaElements, AdaptiveStream·MimeTypes, AdaptiveNetworkPlaybackTest·WebmSwingTest, 계획·진행·계약·기능 표·HTML5test 문서.
+검증 결과: JDK/JRE 6u45 HTTP·스트림 집중 시험 8건 및 선택 영상 1건 통과(build/p63-08-d3-focus.log, build/p63-08-d3-video-focus.log), Maven Dash 필터 브라우저 8건·영상 1건·PDF 1건 및 데스크톱 실행 성공(build/p63-08-d3-maven.log). sourcecheck 위반 0건. 실제 컴포넌트와 데스크톱 각각 471/588, streaming.type.hls·dash Yes, 두 스트림 모두 1.05초 FLAC 재생 완료.
+미해결 사항: HLS의 MPEG-2 TS는 P63-09-b의 지원 코덱을 평가한다. AAC 변형은 계속 거부한다. 재생 품질은 지원 표현 중 정적으로 선택한다.
+다음 작업 번호: P63-08-e.
+
 === P63-08-d2 적응형 미디어의 분할 입력 재생 (2026-12-16) ===
 현재 작업 번호: P63-08-d2 완료.
 완료한 내용: 적응형 입력 판독기가 지원하는 변형·표현만 선택하고 초기화·바이트 범위·조각을 MediaSource와 같은 StreamingInput으로 전달한다. HLS AES-128 identity 키와 초기화 벡터, 순번 기반 라이브 목록 갱신, DASH 표현의 시간축과 재요청 생략, 읽은 구간의 메모리 회수를 연결했다.
@@ -8982,6 +8990,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-08-d3 | HLS·DASH HTTP·독립 문서 재생, 실제 HTML5test | JRE 6u45 집중·선택 영상·패키지 검사 통과
 
 - 2026-12-16 | P63-08-d2 | 적응형 미디어의 분할 입력·HLS AES-128·라이브 갱신 | JRE 6u45 집중 시험 90건 통과
 

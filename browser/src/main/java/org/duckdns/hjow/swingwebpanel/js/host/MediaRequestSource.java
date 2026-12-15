@@ -2,6 +2,10 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
+import org.duckdns.hjow.swingwebpanel.media.streaming.AdaptiveFormat;
+import org.duckdns.hjow.swingwebpanel.media.streaming.StreamingInput;
 
 /**
  * The service through which a page asks the component to fetch the resource of an <code>audio</code> or <code>video</code> element (plan
@@ -105,6 +109,20 @@ public interface MediaRequestSource {
          * @param error failure text or null / 실패 설명 또는 null
          * @param readable whether response metadata can be exposed to script / 응답 메타데이터를 스크립트에 노출할 수 있는지 여부 */
         void doneAudio(MediaData data, String mimeType, String error, boolean readable);
+    }
+
+    /** Accepts a manifest-driven media timeline and its asynchronous updates. / 매니페스트 재생 시간축과 비동기 갱신을 받는다. */
+    interface AdaptiveCallback extends OriginAudioCallback {
+        /** Returns a type hint from the selected media resource. / 선택한 미디어 리소스의 유형 힌트를 반환한다. */
+        AdaptiveFormat manifestHint();
+
+        /** Returns the video decoder available for this resource. / 이 리소스에 사용 가능한 영상 복호기를 반환한다. */
+        VideoProvider adaptiveVideoProvider();
+
+        /** Reports another published state or failure while loading a manifest. / 매니페스트 로딩 중 갱신 상태 또는 실패를 알린다.
+         * @param input current streaming input, null on failure / 현재 스트리밍 입력, 실패 시 null
+         * @param failure loading error, null on success / 로딩 오류, 성공 시 null */
+        void adaptiveChanged(StreamingInput input, MediaException failure);
     }
 
     /**

@@ -52,6 +52,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.web.MediaSourceObject;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SourceBufferObject;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.MediaElementTap;
 import org.duckdns.hjow.swingwebpanel.media.streaming.StreamingInput;
+import org.duckdns.hjow.swingwebpanel.media.streaming.AdaptiveFormat;
 import org.duckdns.hjow.swingwebpanel.media.streaming.MediaSegments.Segment;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveAudio;
@@ -340,6 +341,8 @@ final class MediaElements implements MediaControlSource.VideoText {
     private static final int K_KEY_STATE = 23;
     /** Trusted initialization data event task. / 신뢰 초기화 데이터 이벤트 작업. */
     private static final int K_ENCRYPTED = 24;
+    /** Update of a network-driven adaptive timeline. / 네트워크 기반 적응형 시간축의 갱신. */
+    private static final int K_ADAPTIVE = 25;
     /** Maximum number of distinct initialization events per resource. / 리소스당 서로 다른 초기화 이벤트의 최대 수. */
     private static final int MAX_PROTECTION_EVENTS = 64;
 
@@ -492,6 +495,8 @@ final class MediaElements implements MediaControlSource.VideoText {
         boolean sticky;
         /** Active player identity for protection tasks. / 보호 작업의 현재 재생기 식별자. */
         PlayerLink protectionLink;
+        /** Fetch identity for adaptive updates, so an old candidate cannot replace a new one. / 이전 후보가 새 후보를 교체하지 않게 하는 적응형 갱신의 요청 식별자. */
+        FetchProgress progress;
 
         /**
          * The <code>play()</code> promises that this task resolves after its event (taken from the pending list when the task was queued), or
@@ -609,6 +614,10 @@ final class MediaElements implements MediaControlSource.VideoText {
 
         /** Attached MediaSource URL for the current selection. / 현재 리소스 선택에서 연결한 MediaSource URL. */
         SourceAttachment sourceAttachment;
+        /** Manifest hinted by the selected source declaration or URL. / 선택 소스 선언이나 URL의 매니페스트 힌트. */
+        AdaptiveFormat manifest;
+        /** Current network-driven timeline, when the source is a manifest. / 소스가 매니페스트일 때 현재 네트워크 기반 시간축. */
+        StreamingInput adaptiveInput;
 
         /** Resource-specific track lists reused for every load. / 각 로드에서 다시 사용하는 리소스별 트랙 목록. */
         final PlaybackTracks playbackTracks = new PlaybackTracks(this);
@@ -1541,6 +1550,9 @@ final class MediaElements implements MediaControlSource.VideoText {
         case K_FETCHED:
             fetched(m, t);
             break;
+        case K_ADAPTIVE:
+            adaptiveChanged(m, t);
+            break;
         case K_OPEN_BODY:
             openBody(m, t);
             break;
@@ -1744,7 +1756,8 @@ final class MediaElements implements MediaControlSource.VideoText {
             m.protectedPending = false;
             m.buffering = false;
             if (m.readyState >= HAVE_METADATA && !m.seeking) {
-                boolean complete = m.sourceAttachment == null || "ended".equals(m.sourceAttachment.source.getReadyState());
+                boolean complete = m.adaptiveInput != null ? m.adaptiveInput.isEnded()
+                        : m.sourceAttachment == null || "ended".equals(m.sourceAttachment.source.getReadyState());
                 m.readyState = complete ? HAVE_ENOUGH_DATA : HAVE_FUTURE_DATA;
                 reportLoadedData(m);
                 queue(m, "canplay");
@@ -1816,7 +1829,26 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @return true when the video can load / 영상을 로드할 수 있으면 true
      */
     private boolean canUseVideo(Media m) {
-        return m.stream != null || m.sourceAttachment != null || m.videoProvider != null || (!m.everLoaded && host().getVideoProvider() != null);
+        return m.stream != null || m.sourceAttachment != null || m.manifest != null || m.adaptiveInput != null
+                || m.videoProvider != null || (!m.everLoaded && host().getVideoProvider() != null);
+    }
+
+    /** Checks manifest candidates synchronously when play is called before resource selection. / 리소스 선택 전에 play를 부르면 매니페스트 후보를 동기로 확인한다. */
+    private static boolean hasManifestCandidate(Element element) {
+        String src = element.getAttribute("src");
+        if (src != null) {
+            return AdaptiveFormat.detect(null, absolute(element, src)) != null;
+        }
+        for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) { // 선택 전에 source 후보의 유형과 확장자를 확인한다.
+            if (isSource(node)) {
+                Element source = (Element) node;
+                String address = source.getAttribute("src");
+                if (address != null && AdaptiveFormat.detect(source.getAttribute("type"), absolute(source, address)) != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -2394,7 +2426,8 @@ final class MediaElements implements MediaControlSource.VideoText {
             if (attachMediaSource(m, url, null)) {
                 return;
             }
-            if (m.video && m.videoProvider == null) {
+            m.manifest = AdaptiveFormat.detect(null, url);
+            if (m.video && m.videoProvider == null && m.manifest == null) {
                 failedWithAttribute(m, "video playback is not supported");
                 return;
             }
@@ -2474,10 +2507,19 @@ final class MediaElements implements MediaControlSource.VideoText {
         if (attachMediaSource(m, url, c)) { // 객체 URL을 MediaSource에 연결하면 다운로드 요청 없이 선택을 마친다.
             return;
         }
-        if (m.video ? m.videoProvider == null || (type != null && m.videoProvider.canPlayType(type).length() == 0)
-                : type != null && knowsCannotRender(type)) {
+        AdaptiveFormat manifest = AdaptiveFormat.detect(type, url);
+        boolean unavailable;
+        if (manifest != null) {
+            unavailable = type != null && manifest.canPlayType(type, m.videoProvider).isEmpty();
+        } else if (m.video) {
+            unavailable = m.videoProvider == null || type != null && m.videoProvider.canPlayType(type).isEmpty();
+        } else {
+            unavailable = type != null && knowsCannotRender(type);
+        }
+        if (unavailable) {
             failedWithElements(m, c);
         } else {
+            m.manifest = manifest;
             m.currentSrc = url;
             startFetch(m, url, c);
         }
@@ -2633,7 +2675,7 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @param m   the element state / 요소 상태
      * @param url the absolute URL / 절대 URL
      */
-    private void beginFetch(final Media m, String url) {
+    private void beginFetch(final Media m, final String url) {
         m.networkState = NETWORK_LOADING;
         final int epoch = m.epoch;
         MediaRequestSource source = host().getMediaRequestSource();
@@ -2645,11 +2687,31 @@ final class MediaElements implements MediaControlSource.VideoText {
         }
         final FetchProgress progress = new FetchProgress();
         m.progress = progress;
-        m.fetch = source.request(url, new MediaRequestSource.OriginAudioCallback() {
+        final AdaptiveFormat format = m.manifest;
+        final VideoProvider video = m.videoProvider;
+        m.fetch = source.request(url, new MediaRequestSource.AdaptiveCallback() {
+            /** Returns the candidate's manifest hint without accessing live DOM state. / DOM의 현재 상태를 읽지 않고 후보의 매니페스트 힌트를 반환한다. */
+            public AdaptiveFormat manifestHint() {
+                return format;
+            }
+
+            /** Returns the selected optional module for this request. / 이 요청에 선택한 모듈을 반환한다. */
+            public VideoProvider adaptiveVideoProvider() {
+                return video;
+            }
+
+            /** Queues the currently published timeline or an error for this candidate. / 이 후보의 공개 시간축 또는 실패를 예약한다. */
+            public void adaptiveChanged(StreamingInput input, MediaException failure) {
+                Task task = new Task(m, epoch, K_ADAPTIVE);
+                task.arg = input != null ? input : failure;
+                task.progress = progress;
+                post(task);
+            }
+
             /** Queues the early reader for opening on the playback thread. / 수신 중 판독기를 재생 스레드에서 열도록 요청한다. */
             public void startedAudio(MediaSpool.Reader input, long expectedLength, String mimeType) {
                 // 길이를 모르는 본문은 완료한 뒤에 연다.
-                if (m.video || expectedLength <= 0) {
+                if (m.video || expectedLength <= 0 || format != null || AdaptiveFormat.detect(mimeType, url) != null) {
                     input.close();
                     return;
                 }
@@ -2738,6 +2800,53 @@ final class MediaElements implements MediaControlSource.VideoText {
             }
         });
         armStall(m);
+    }
+
+    /** Applies an adaptive loading update on the document loop. / 문서 루프에서 적응형 로딩 갱신을 적용한다. */
+    private void adaptiveChanged(Media m, Task task) {
+        if (m.progress != task.progress || m.error != null || m.adaptiveInput != null && m.adaptiveInput.isEnded()
+                && m.networkState == NETWORK_IDLE) {
+            return;
+        }
+        if (task.arg instanceof MediaException) {
+            MediaException failure = (MediaException) task.arg;
+            cancelFetch(m);
+            if (m.readyState == HAVE_NOTHING) {
+                resourceFailed(m, failure.getMessage());
+            } else if (failure.getKind() == MediaException.Kind.ACCESS_FAILED) {
+                transferFailed(m, failure.getMessage());
+            } else {
+                playbackFailed(m, failure);
+            }
+            return;
+        }
+        StreamingInput input = (StreamingInput) task.arg;
+        if (m.adaptiveInput == null) {
+            AdaptiveFormat format = m.manifest;
+            if (m.player != null) {
+                releasePlayer(m);
+            }
+            m.manifest = format;
+            m.adaptiveInput = input;
+            m.duration = input.duration();
+            createPlayer(m).loadAppended(input);
+        } else {
+            if (Double.compare(m.duration, input.duration()) != 0) {
+                m.duration = input.duration();
+                queue(m, "durationchange");
+            }
+            if (m.player != null) {
+                m.player.inputProgressed();
+            }
+            updateReadiness(m);
+        }
+        if (input.isEnded()) {
+            stopTransferTimers(m);
+            m.fetch = null;
+            m.networkState = NETWORK_IDLE;
+            queue(m, "progress");
+            queue(m, "suspend");
+        }
     }
 
     /**
@@ -3235,7 +3344,8 @@ final class MediaElements implements MediaControlSource.VideoText {
             return;
         }
         m.info = info;
-        m.duration = m.sourceAttachment == null ? info.getDuration() : m.sourceAttachment.source.getDuration();
+        m.duration = m.adaptiveInput != null ? m.adaptiveInput.duration()
+                : m.sourceAttachment == null ? info.getDuration() : m.sourceAttachment.source.getDuration();
         if (m.player != null) {
             m.playbackTracks.loadFile(m.player.trackPlayback());
         }
@@ -3250,7 +3360,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         m.defaultStart = 0;
         // 메타데이터를 알았으므로 재생 위치에서 활성인 텍스트 트랙 cue 를 계산한다.
         textTracks.timeMarchesOn(m);
-        if (m.fetch == null && m.sourceAttachment == null) {
+        if (m.fetch == null && m.sourceAttachment == null && m.adaptiveInput == null) {
             finishLoaded(m);
         } else {
             updateReadiness(m);
@@ -3264,7 +3374,7 @@ final class MediaElements implements MediaControlSource.VideoText {
     private boolean updateReadiness(Media m) {
         MediaPlayer player = m.player;
         Element e = m.element();
-        boolean appended = m.sourceAttachment != null;
+        boolean appended = m.sourceAttachment != null || m.adaptiveInput != null;
         if ((m.fetch == null && !appended) || player == null || m.info == null || m.readyState >= HAVE_ENOUGH_DATA || m.buffering
                 || m.seeking || e == null) {
             return false;
@@ -3279,7 +3389,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         if (!appended && m.paused && "metadata".equals(MediaPreload.keyword(e.getAttribute("preload"))) && !autoplay) {
             return false;
         }
-        MediaRanges received = appended ? m.sourceAttachment.source.buffered() : player.getBuffered();
+        MediaRanges received = appended ? buffered(m) : player.getBuffered();
         if (m.readyState == HAVE_METADATA && received.size() > 0 && (appended ? player.hasFutureData() : received.end(0) > player.getPosition())) {
             m.readyState = HAVE_CURRENT_DATA;
             reportLoadedData(m);
@@ -3315,7 +3425,8 @@ final class MediaElements implements MediaControlSource.VideoText {
             if (m.buffering) {
                 m.buffering = false;
                 // 재생 스레드가 다음 블록을 읽을 수 있었던 시점의 보고를 사용한다.
-                if ((m.fetch != null || m.sourceAttachment != null) && !m.paused && m.error == null && m.readyState == HAVE_CURRENT_DATA) {
+                if ((m.fetch != null || m.sourceAttachment != null || m.adaptiveInput != null) && !m.paused && m.error == null
+                        && m.readyState == HAVE_CURRENT_DATA) {
                     m.readyState = HAVE_FUTURE_DATA;
                     queue(m, "canplay");
                     notifyPlaying(m);
@@ -3323,7 +3434,8 @@ final class MediaElements implements MediaControlSource.VideoText {
             }
             return;
         }
-        if ((m.fetch != null || m.sourceAttachment != null) && m.error == null && !m.paused && m.readyState >= HAVE_FUTURE_DATA) {
+        if ((m.fetch != null || m.sourceAttachment != null || m.adaptiveInput != null) && m.error == null && !m.paused
+                && m.readyState >= HAVE_FUTURE_DATA) {
             m.buffering = true;
             m.readyState = HAVE_CURRENT_DATA;
             queue(m, "timeupdate");
@@ -3505,6 +3617,8 @@ final class MediaElements implements MediaControlSource.VideoText {
         m.player = null;
         m.link = null;
         m.info = null;
+        m.manifest = null;
+        m.adaptiveInput = null;
         m.protectionRevision++;
         m.protectedMedia = false;
         m.protectedPending = false;
@@ -3775,7 +3889,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         m.buffering = false;
         queue(m, "seeking");
         // 새 위치의 프레임을 아직 받지 않았으면 현재 데이터 상태를 내려 다시 받을 때까지 기다린다.
-        if ((m.fetch != null || m.sourceAttachment != null) && !buffered(m).contains(v)) {
+        if ((m.fetch != null || m.sourceAttachment != null || m.adaptiveInput != null) && !buffered(m).contains(v)) {
             if (m.readyState >= HAVE_FUTURE_DATA && !m.paused) {
                 queue(m, "waiting");
             }
@@ -3804,7 +3918,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         if (e == null) {
             return d.promise;
         }
-        if (m.video && !canUseVideo(m)) {
+        if (m.video && !canUseVideo(m) && !hasManifestCandidate(e)) {
             m.everLoaded = true;
             videoUnsupported(m, "video playback is not supported");
             d.reject(DomExceptionObjects.create(page.getBridge(), "NotSupportedError", "video playback is not supported"));
@@ -4067,6 +4181,9 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @return the ranges / 범위
      */
     MediaRanges buffered(Media m) {
+        if (m.adaptiveInput != null) {
+            return m.adaptiveInput.buffered();
+        }
         if (m.sourceAttachment != null) {
             return m.sourceAttachment.source.buffered();
         }
@@ -4089,6 +4206,9 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @return the ranges / 범위
      */
     MediaRanges seekable(Media m) {
+        if (m.adaptiveInput != null) {
+            return m.adaptiveInput.buffered();
+        }
         if (m.sourceAttachment != null) {
             MediaSourceObject source = m.sourceAttachment.source;
             double duration = source.getDuration();
@@ -4136,6 +4256,10 @@ final class MediaElements implements MediaControlSource.VideoText {
     String canPlayType(Element e, String type) {
         if (type == null) {
             return "";
+        }
+        AdaptiveFormat manifest = AdaptiveFormat.detect(type, null);
+        if (manifest != null) {
+            return manifest.canPlayType(type, "video".equals(e.getLocalName()) ? host().getVideoProvider() : null);
         }
         if ("video".equals(e.getLocalName())) {
             VideoProvider provider = host().getVideoProvider();

@@ -40,6 +40,7 @@ public final class MimeTypes {
             { "wav", "audio/wav" }, { "mp3", "audio/mpeg" }, { "ogg", "audio/ogg" }, { "oga", "audio/ogg" }, { "opus", "audio/ogg" },
             { "flac", "audio/flac" }, { "aac", "audio/aac" }, { "m4a", "audio/mp4" }, { "au", "audio/basic" }, { "snd", "audio/basic" },
             { "aif", "audio/aiff" }, { "aiff", "audio/aiff" }, { "weba", "audio/webm" },
+            { "m3u8", "application/vnd.apple.mpegurl" }, { "mpd", "application/dash+xml" },
             { "mp4", "video/mp4" }, { "webm", "video/webm" }, { "ogv", "video/ogg" },
             { "woff", "font/woff" }, { "woff2", "font/woff2" }, { "ttf", "font/ttf" }, { "otf", "font/otf" },
             { "pdf", "application/pdf" }, { "zip", "application/zip" }, { "gz", "application/gzip" }, { "jar", "application/java-archive" }

@@ -941,6 +941,12 @@ WebM 오디오는 Opus·Vorbis, 조각화 MP4 오디오는 FLAC을 지원한다.
 
 직접 MP4 및 SourceBuffer의 FLAC 트랙은 `cenc` AES-CTR과 `cbcs` AES-CBC 표본을 복호한다. 보호 초기화 정보에서 `encrypted` 이벤트를 보내며 교차 오리진의 불투명 미디어 응답에서는 `initDataType`을 빈 문자열로, `initData`를 null로 반환한다. 필요한 키가 없으면 `waitingforkey`를 보내고 같은 위치에서 기다린다. 사용할 키가 들어오면 입력이나 재생 장치를 다시 열지 않고 재개한다. 상용 키 시스템 및 영속 세션 요청에는 `NotSupportedError`를 반환한다. [W3C EME 권고안](https://www.w3.org/TR/2017/REC-encrypted-media-20170918/) · [ISO Common Encryption MP4](https://www.w3.org/TR/2024/NOTE-eme-stream-mp4-20240718/)
 
+### 5.64 HLS와 MPEG-DASH (P63-08-d)
+
+`audio`·`video` 요소 및 독립 미디어 문서가 HLS·DASH 매니페스트를 재생한다. HLS는 조각화 MP4 FLAC과 패킹한 MP3, `EXT-X-MAP`, HTTP 바이트 범위, 라이브 목록 갱신 및 identity AES-128을 처리한다. DASH는 MP4 FLAC 및 WebM Opus·Vorbis 오디오와 선택 모듈의 WebM VP8·VP9·AV1 영상을 지원한다. DASH에서 단일 파일 표현에는 해당 독립 오디오·영상 복호기의 지원 범위를 적용한다.
+
+매니페스트 이후의 요청도 미디어 요소의 정책과 취소 범위를 따른다. HTTP 범위가 반환되면 요청 위치·길이와 맞는지 확인한다. 지원하는 표현 중 기본 전송률을 선택하며, 소진된 인코딩 구간을 비운 뒤에는 버퍼에 남은 범위로 탐색할 수 있다. AAC·H.264·지원 복호기가 없는 TS, 상용 HLS 암호화는 미지원이다. 코덱 목록을 생략한 지원 매니페스트 유형에는 `canPlayType()`이 `maybe`를 반환한다. [RFC 8216](https://datatracker.ietf.org/doc/html/rfc8216) · [DASH-IF Timing Model](https://dashif.org/Guidelines-TimingModel/)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

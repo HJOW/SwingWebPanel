@@ -192,8 +192,8 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `audio.codecs.flac` | No | 실제 차이 | audio/flac이 "maybe"(FLAC 디코더 있음). audio/mp4; codecs="flac" 미지원 | P63-03-b |
 | `streaming.mediasource` | Yes | 검증 완료 | WebM과 조각화 MP4의 지원 코덱에 증분 재생을 연결 | P63-08-b |
 | `streaming.eme` | No | 검증 완료 | 2026-12-15 두 구성 모두 Yes, 실제 Clear Key CBCS 복호 확인 | P63-08-c |
-| `streaming.type.dash` | No | 미구현 | HLS·DASH canPlayType 빈 문자열 | P63-08-d |
-| `streaming.type.hls` | No | 미구현 | HLS·DASH canPlayType 빈 문자열 | P63-08-d |
+| `streaming.type.dash` | No | 검증 완료 | 2026-12-16 두 구성에서 Yes, MP4 FLAC과 선택 WebM 재생 확인 | P63-08-d |
+| `streaming.type.hls` | No | 검증 완료 | 2026-12-16 두 구성에서 Yes, MP4 FLAC과 패킹 MP3 재생 확인 | P63-08-d |
 | `streaming.video.codecs` | No | 미구현(묶음) | 하위 항목 참조 | P63-08-b |
 | `streaming.video.codecs.mp4.h264` | No | 사용자 명시 미지원 | H.264/H.265 비디오 | 제외(EXC-01) |
 | `streaming.video.codecs.mp4.h265` | No | 사용자 명시 미지원 | H.264/H.265 비디오 | 제외(EXC-01) |
@@ -418,3 +418,9 @@ JRE 6u45의 컴포넌트 기본, 컴포넌트 선택 비디오 활성 및 데스
 JRE 6u45 기본 컴포넌트와 데스크톱의 실제 HTML5test는 `streaming.eme`가 Yes이며 총점이 각각 471/588이다. 사이트 문서 안에서 CBCS MP4 FLAC을 SourceBuffer로 추가한 검사는 보안 컨텍스트와 `setMediaKeys`, 신뢰 `encrypted` 이벤트와 CENC 키 두 개의 요청 및 0.256초 재생 완료를 확인했다. Widevine 요청은 `NotSupportedError`로 거부됐다. 원본은 `build/p63-08-c3-component/`와 `build/p63-08-c3-desktop/`에 있다.
 
 `EncryptedPlaybackTest`에서 직접 파일의 PCM 해시, 첫 키 대기와 CBCS 중간 키 교체, 한 요소당 키 객체 연결, 문서 종료 시 키 폐기, 교차 오리진 리디렉션의 초기화 정보 가림을 검증했다. 범위와 규격은 기능 표 WEB-33에 기록했다.
+
+## HLS와 MPEG-DASH (P63-08-d, 2026-12-16)
+
+JRE 6u45 기본 컴포넌트와 데스크톱은 실제 HTML5test 두 스트리밍 형식 행이 Yes이며 총점은 각각 471/588이다. 사이트 문서의 별도 HLS·DASH 매니페스트로 추가한 FLAC은 두 형식 모두 `1.05:1`로 끝났다. 매니페스트 일반 유형은 `maybe`, FLAC 선언은 `probably`, AAC 선언은 빈 문자열이었다. 원본은 `build/p63-08-d3-component/`와 `build/p63-08-d3-desktop/`에 있다.
+
+Java 6 시험에서는 HTTP 리디렉션 기준 URL, 분할 범위와 하위 CSP, 탐색한 DASH 문서의 매니페스트 재사용을 확인했다. 선택 영상을 켠 Swing 시험은 DASH WebM의 0.31초 화면에서 선택한 빨강 VP8 트랙의 화소를 대조했다.

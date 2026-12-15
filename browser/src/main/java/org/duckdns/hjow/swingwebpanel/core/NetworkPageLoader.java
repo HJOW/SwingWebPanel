@@ -21,6 +21,8 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
+import org.duckdns.hjow.swingwebpanel.media.streaming.AdaptiveFormat;
+import org.duckdns.hjow.swingwebpanel.media.streaming.AdaptiveStream;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.CookieStore;
@@ -492,6 +494,10 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             if (header == null && mime.length() > 0) {
                 header = mime;
             }
+            AdaptiveFormat manifest = r.isAttachment() ? null : AdaptiveFormat.detect(header, finalUrl);
+            if (manifest != null) {
+                return adaptiveDocument(url, finalUrl, r, manifest, media, video);
+            }
             decision = classifyDocument(finalUrl, header, r.isAttachment(), head(body), pdf != null);
         }
         switch (decision.getKind()) {
@@ -514,6 +520,27 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             String[] decoded = decodeBody(body, decision.getCharset(),
                     "application/xhtml+xml".equals(shown) ? shown : decision.getMime());
             return PageSnapshot.loaded(finalUrl, decoded[0], shown, finalUrl, status).withEncoding(decoded[1]);
+        }
+    }
+
+    /** Builds a media document that reuses the received manifest for adaptive playback. / 수신 매니페스트를 적응형 재생에 재사용하는 미디어 문서를 만든다. */
+    private static PageSnapshot adaptiveDocument(String requested, String address, ResourceResponse response, AdaptiveFormat format,
+            MediaResponseBody receiver, VideoProvider provider) throws IOException, DownloadRequiredException {
+        MediaData data = receiver.finish(response);
+        try {
+            byte[] bytes = PageResources.adaptiveBytes(data, 0, -1, AdaptiveStream.MAX_MANIFEST_BYTES);
+            boolean video = AdaptiveStream.usesVideo(format, new AdaptiveStream.Response(address, bytes), provider);
+            PageSnapshot page = mediaPage(address, video ? ContentKind.VIDEO : ContentKind.AUDIO, video ? format.mime() : null, response.getStatus())
+                    .withStandaloneMedia(new StandaloneMedia(address, format.mime(), response.getHeader("Content-Disposition"), data.length(), data));
+            data = null;
+            return page;
+        } catch (MediaException invalid) {
+            throw new DownloadRequiredException(requested, address, format.mime(), response.getHeader("Content-Disposition"),
+                    response.getDeclaredLength(), DownloadRequiredException.Reason.NOT_DISPLAYABLE);
+        } finally {
+            if (data != null) {
+                data.release();
+            }
         }
     }
 

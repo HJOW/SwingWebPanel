@@ -20,10 +20,18 @@ import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.js.host.CorsImageRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SubresourceIntegrity;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
+import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.ByteSourceException;
+import org.duckdns.hjow.swingwebpanel.media.audio.Bytes;
+import org.duckdns.hjow.swingwebpanel.media.streaming.AdaptiveFormat;
+import org.duckdns.hjow.swingwebpanel.media.streaming.AdaptiveStream;
+import org.duckdns.hjow.swingwebpanel.media.streaming.StreamingInput;
+import org.duckdns.hjow.swingwebpanel.net.RequestHeaders;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlFormat;
@@ -42,6 +50,7 @@ import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
 import org.duckdns.hjow.swingwebpanel.net.ResourceTiming;
+import org.duckdns.hjow.swingwebpanel.net.ResponseHandler;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.CanvasSource;
 import org.duckdns.hjow.swingwebpanel.render.ImageResource;
@@ -1385,6 +1394,8 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                 String mime = null;
                 String error = null;
                 boolean readable = false;
+                String finalUrl = absoluteUrl;
+                boolean adaptive = false;
                 try {
                     // 받는 쪽이 진행 상황도 원하면 전송 중에 도착한 바이트 수를 알려 준다(취소되었거나 페이지가 닫혔으면 알리지 않는다).
                     if (callback instanceof MediaRequestSource.ProgressCallback) {
@@ -1422,6 +1433,20 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                             }
                             mime = response.getMimeType();
                             readable = mayExposeMediaMetadata(response);
+                            finalUrl = response.getFinalUrl();
+                        }
+                    }
+                    if (encoded != null && callback instanceof MediaRequestSource.AdaptiveCallback) {
+                        MediaRequestSource.AdaptiveCallback receiver = (MediaRequestSource.AdaptiveCallback) callback;
+                        AdaptiveFormat format = AdaptiveFormat.detect(mime, finalUrl);
+                        if (format == null) {
+                            format = receiver.manifestHint();
+                        }
+                        if (format != null) {
+                            adaptive = true;
+                            MediaData manifest = encoded;
+                            encoded = null;
+                            new AdaptiveTransport(receiver, token, request.getContentSecurityPolicy()).load(format, finalUrl, manifest);
                         }
                     }
                 } catch (Exception e) {
@@ -1435,7 +1460,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                 }
                 try {
                     // 요청과 페이지가 살아 있을 때만 결과를 알리고 오디오 저장소의 소유권을 넘긴다.
-                    if (!token.isCancelled() && !cancel.isCancelled() && reported.compareAndSet(false, true)) {
+                    if (!adaptive && !token.isCancelled() && !cancel.isCancelled() && reported.compareAndSet(false, true)) {
                         if (audio == null) {
                             callback.done(error == null ? data : null, mime, error);
                         } else {
@@ -1478,6 +1503,122 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
             }
         }
         return true;
+    }
+
+    /** Fetches adaptive segments with the same document request policies as the manifest. / 매니페스트와 같은 문서 요청 정책으로 적응형 세그먼트를 가져온다. */
+    private final class AdaptiveTransport implements AdaptiveStream.Transport {
+        /** Element owner callback. / 요소 소유자 콜백. */
+        private final MediaRequestSource.AdaptiveCallback receiver;
+        /** Parent media request token. / 부모 미디어 요청 토큰. */
+        private final CancelToken token;
+        /** Content security policy captured when the element selected its resource. / 요소가 리소스를 선택할 때 확보한 콘텐츠 보안 정책. */
+        private final ContentSecurityPolicy policy;
+
+        /** Binds the manifest worker to the original request. / 매니페스트 작업자를 원래 요청에 연결한다. */
+        AdaptiveTransport(MediaRequestSource.AdaptiveCallback receiver, CancelToken token, ContentSecurityPolicy policy) {
+            this.receiver = receiver;
+            this.token = token;
+            this.policy = policy;
+        }
+
+        /** Reads the initial response and forwards media snapshots or one failure. / 초기 응답을 읽고 미디어 스냅샷 또는 실패 한 번을 전달한다. */
+        void load(AdaptiveFormat format, String url, MediaData data) {
+            try {
+                byte[] manifest;
+                try {
+                    manifest = adaptiveBytes(data, 0, -1, AdaptiveStream.MAX_MANIFEST_BYTES);
+                } finally {
+                    data.release();
+                }
+                AdaptiveStream.load(format, new AdaptiveStream.Response(url, manifest), this, receiver.adaptiveVideoProvider());
+            } catch (MediaException failure) {
+                if (!isCancelled()) {
+                    receiver.adaptiveChanged(null, failure);
+                }
+            }
+        }
+
+        /** Follows redirects, applies CSP and verifies the response's requested byte range. / 리디렉션과 CSP를 적용하고 응답의 요청 바이트 범위를 검사한다. */
+        public AdaptiveStream.Response fetch(String url, long offset, long length, final int limit) throws MediaException {
+            ResourceRequest request = pageRequest(url, RequestPurpose.AUDIO, policy).setCancelToken(token);
+            if (length >= 0) {
+                RequestHeaders headers = request.getExtraHeaders().copy();
+                Map<String, String> range = new HashMap<String, String>();
+                range.put("Range", "bytes=" + offset + "-" + (offset + length - 1));
+                range.put("Accept-Encoding", "identity");
+                headers.addAll(range);
+                request.setExtraHeaders(headers);
+            }
+            if (length >= 0 || limit == AdaptiveStream.MAX_MANIFEST_BYTES) {
+                request.setCacheMode(ResourceRequest.CacheMode.FORCE_RELOAD);
+            }
+            final MediaResponseBody body = new MediaResponseBody(null, token);
+            MediaData data = null;
+            try {
+                ResourceResponse response = fetcher.fetch(request, new ResponseHandler() {
+                    /** Applies the segment size limit as response bytes arrive. / 응답 바이트가 올 때 세그먼트 크기 제한을 적용한다. */
+                    public java.io.OutputStream onResponse(ResourceResponse head) throws IOException {
+                        return body.onResponse(head, limit);
+                    }
+                });
+                if (response.isError()) {
+                    throw new MediaException(MediaException.Kind.ACCESS_FAILED, "Adaptive media request failed: " + response.getStatus());
+                }
+                data = body.finish(response);
+                long sliceStart = offset;
+                if (length >= 0 && response.getStatus() == 206) {
+                    String contentRange = response.getHeader("Content-Range");
+                    String prefix = "bytes " + offset + "-" + (offset + length - 1) + "/";
+                    if (contentRange == null || !contentRange.startsWith(prefix) || data.length() != length) {
+                        throw new MediaException(MediaException.Kind.CORRUPT, "Invalid adaptive media Content-Range");
+                    }
+                    sliceStart = 0;
+                }
+                return new AdaptiveStream.Response(response.getFinalUrl(), adaptiveBytes(data, sliceStart, length, limit));
+            } catch (IOException failure) {
+                throw new MediaException(MediaException.Kind.ACCESS_FAILED, "Adaptive media response is unreadable", failure);
+            } finally {
+                if (data != null) {
+                    data.release();
+                }
+                body.discard();
+            }
+        }
+
+        /** Reports cancellation of the page or original media selection. / 문서나 원본 미디어 선택이 취소됐는지 알린다. */
+        public boolean isCancelled() {
+            return token.isCancelled() || cancel.isCancelled();
+        }
+
+        /** Forwards an updated streaming snapshot while the selection is current. / 선택이 현재일 때 갱신한 스트리밍 스냅샷을 전달한다. */
+        public void published(StreamingInput input) {
+            if (!isCancelled()) {
+                receiver.adaptiveChanged(input, null);
+            }
+        }
+    }
+
+    /** Reads a bounded owned slice from the response spool. / 응답 스풀에서 크기가 제한된 소유 바이트 구간을 읽는다. */
+    static byte[] adaptiveBytes(MediaData data, long offset, long length, int limit) throws MediaException {
+        long count = length < 0 ? data.length() : length;
+        if (count > limit) {
+            throw new MediaException(MediaException.Kind.TOO_LARGE, "Adaptive media response exceeds the limit");
+        }
+        if (offset > data.length() || count > data.length() - offset) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "Truncated adaptive media byte range");
+        }
+        try {
+            ByteSource bytes = data.open();
+            try {
+                return Bytes.copy(bytes, offset, (int) count);
+            } finally {
+                bytes.close();
+            }
+        } catch (IOException failure) {
+            throw new MediaException(MediaException.Kind.ACCESS_FAILED, "Adaptive response cannot be opened", failure);
+        } catch (ByteSourceException failure) {
+            throw failure.toMediaException();
+        }
     }
 
     /** Applies media-src to an in-memory object attachment. / 메모리 객체 연결에 media-src를 적용한다.
