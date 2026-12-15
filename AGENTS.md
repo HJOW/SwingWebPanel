@@ -2837,11 +2837,14 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 - [ ] P63-06. Web Components. Custom Elements(자율·내장 확장 요소, 생명 주기 콜백, 업그레이드, `customElements.define/get/whenDefined/upgrade`)와 Shadow DOM(`attachShadow` open·closed, 슬롯 배정, 이벤트 대상 재지정, `:host`·`::slotted`·`::part`, 선언적 섀도 DOM)을 DOM·CSS·레이아웃·입력에 연결한다. 기준: DOM Standard와 HTML Living Standard의 조회 판본. 완료 조건: 규격 사례와 실제 Swing 페이지 시험, html5test `components.*` 통과.
   - [x] P63-06-a. `js.host.CustomElements`에 문서별 레지스트리와 자율 요소 생성·업그레이드를 연결했다. 등록 전후 생성 및 생성자 검증, 잘못된 이름·중복, 프라미스, 연결·제거·관찰 속성을 JRE 6u45 Swing 페이지에서 확인했다. 인접 회귀 포함 51건 통과(2026-12-15). 내장 확장과 연산별 반응 시점은 P63-06-b에 남는다.
   - [x] P63-06-b. 내장 확장, 문서 간 이동·입양, 파서와 DOM 연산의 반응 순서를 검증했다. 파서·`createElement`의 `is`에 동일한 정의를 사용하고, 파서가 속성을 설정하기 전에 생성자를 실행한다. 부모·자식 연결, 재진입 콜백 순서와 실패한 자율 요소의 대체 노드를 포함해 JRE 6u45에서 68건이 통과했다(2026-12-15).
-  - [ ] P63-06-c. `dom.ShadowRoot`와 스크립트의 open·closed 진입점, 슬롯·선언적 루트를 구현한다. 문서 조회 격리·슬롯의 대체 콘텐츠·`slotchange`·루트 속성을 검증한다.
+  - [x] P63-06-c. `dom.ShadowRoot`와 스크립트의 open·closed 진입점, 슬롯·선언적 루트를 구현했다. 문서 조회 격리·슬롯의 대체 콘텐츠·`slotchange`·루트 속성을 JRE 6u45에서 검증했다.
     - [x] P63-06-c1. `dom.ShadowRoot`와 `attachShadow`를 추가해 open·closed 노출, `innerHTML`, 조회 격리, 합성 루트 조회·연결 상태와 복제·입양을 확인했다. JRE 6u45 집중 회귀 84건 통과(2026-12-15).
     - [x] P63-06-c2. 전체 HTML 파서에서 선언적 루트와 같은 모드로 인수하는 `attachShadow` 동작을 검증했다. 선언 중첩, 중복과 금지된 호스트, `innerHTML` 조각의 일반 템플릿을 확인했다. JRE 6u45 집중 회귀 85건 통과(2026-12-15).
-    - [ ] P63-06-c3. 이름과 수동 슬롯 배정, 대체 콘텐츠, `assignedSlot`·`assignedNodes`·`assignedElements`와 `slotchange`를 구현하고 동적 변경을 검증한다.
+    - [x] P63-06-c3. 이름과 수동 슬롯 배정, 대체 콘텐츠, `assignedSlot`·`assignedNodes`·`assignedElements`와 `slotchange`를 구현했다. 같은 이름의 첫 슬롯, 이름 변경과 수동 재배정, 닫힌 루트, 관찰자 뒤의 신뢰 이벤트를 포함해 JRE 6u45 집중 회귀 88건이 통과했다(2026-12-15).
   - [ ] P63-06-d. 섀도 루트의 이벤트, 스타일 격리, `:host`·`::slotted`·`::part`와 합성 트리의 레이아웃·입력을 연결한다. 이벤트 경로와 화소, HTML5test `components.*`를 대조한다.
+    - [ ] P63-06-d1. 합성 플래그, 슬롯을 거치는 전달, 닫힌 루트 경로 숨김과 `target`·`relatedTarget` 재지정을 문서와 호스트의 이벤트 리스너에서 대조한다.
+    - [ ] P63-06-d2. 호스트·슬롯을 포함하는 합성 트리를 상자 모델과 입력에 연결하고 표시·미표시 히트 테스트를 검증한다.
+    - [ ] P63-06-d3. 섀도 스타일 격리, `:host`·`::slotted`·`::part`의 적용 순서와 실제 렌더링 화소 및 HTML5test `components.*`를 확인한다.
 - [ ] P63-07. 웹 플랫폼 API를 구현한다. 각 하위 항목은 규격의 조회 판본, 실제 페이지 시험과 기능 표 행을 갖춘다.
   - [x] P63-07-a. Fullscreen API(`requestFullscreen`, `exitFullscreen`, `fullscreenElement`, 이벤트, `:fullscreen`, `::backdrop`). 기본은 컴포넌트 영역 안 전체 화면이며 창 전체 화면은 재정의할 수 있는 확장 지점으로 둔다. 완료(2026-12-15): `js.host.FullscreenApi`, `dom.Document` 전체 화면 플래그와 최상위 계층, `:fullscreen`·`:modal`, UA 스타일, `fullscreen` 권한 정책(헤더·`allowfullscreen`·`allow`), 프레임 부모 전파, Esc 닫기 요청, 호스트 `isFullscreen()`·`exitFullscreen()`·`fullscreenChanged(boolean)`(계약 5.46, 기능 표 WEB-18·API-42). `FullscreenIntegrationTest` 6건이 JRE 6u45에서 통과했고 실제 HTML5test `output.requestFullScreen`이 컴포넌트·데스크톱 모두 Yes(420/588)다. 한계: 키보드 잠금·`display-mode: fullscreen`·비디오 컨트롤의 전체 화면 단추·팝오버 없음, 데스크톱 앱은 창 전체 화면을 재정의하지 않는다.
   - [x] P63-07-b. Pointer Lock(`requestPointerLock`, `movementX/Y`, Esc 해제). 잠금 대상에 이동·클릭을 전달하며 `java.awt.Robot`으로 보이는 뷰포트 중앙에 복귀시키고 투명 커서를 쓴다. JRE 6u45의 실제 Swing 창과 집중 시험 4건으로 이동량·뷰포트 가장자리·Esc를 확인했다. HTML5test의 `input.pointerLock`은 컴포넌트·데스크톱 모두 Yes다(2026-12-15). OS 전체 커서 고정과 원시 입력의 Java 한계는 계약 5.47에 기록했다.

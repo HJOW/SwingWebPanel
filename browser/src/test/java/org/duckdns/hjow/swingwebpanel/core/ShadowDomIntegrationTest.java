@@ -67,4 +67,48 @@ public final class ShadowDomIntegrationTest {
                 + "document.title=log.join('|');</script>", "nested|true|true|true|manual|1|NotSupportedError|true|0|"
                 + "NotSupportedError|0|true|0|ordinary|ordinary|true|fragment");
     }
+
+    /** Tests first-slot precedence, rename and flattened fallback. / 첫 슬롯 우선순위, 이름 변경과 평탄화된 대체 콘텐츠를 검증한다. */
+    public void testNamedSlotsAndFallback() throws Exception {
+        CustomElementsIntegrationTest.verify("<script>var host=document.body.appendChild(document.createElement('div'));"
+                + "var root=host.attachShadow({mode:'open'}),item=document.createElement('i');item.slot='x';host.appendChild(item);"
+                + "root.innerHTML='<slot name=x></slot><slot name=x><b id=duplicate></b></slot>'"
+                + "+'<slot><slot name=deep><em id=fallback></em></slot></slot>';"
+                + "var slots=root.querySelectorAll('slot'),one=slots[0],two=slots[1],outer=slots[2],inner=slots[3];"
+                + "var log=[one instanceof HTMLSlotElement,one.name,one.assignedNodes()[0]===item,"
+                + "item.assignedSlot===one,two.assignedElements({flatten:true})[0].id,outer.assignedNodes().length,"
+                + "outer.assignedElements({flatten:true})[0].id];"
+                + "one.name='renamed';log.push(item.assignedSlot===two);"
+                + "item.slot='deep';log.push(item.assignedSlot===inner,outer.assignedElements({flatten:true})[0]===item);"
+                + "var text=host.appendChild(document.createTextNode('text'));"
+                + "log.push(text.assignedSlot===outer,outer.assignedNodes({flatten:true})[0]===text,outer.assignedElements().length);"
+                + "document.title=log.join('|');</script>", "true|x|true|true|duplicate|0|fallback|true|true|true|true|true|0");
+    }
+
+    /** Tests ordered manual reassignment and closed-root encapsulation. / 순서를 갖는 수동 재할당과 닫힌 루트의 캡슐화를 검증한다. */
+    public void testManualSlotAssignment() throws Exception {
+        CustomElementsIntegrationTest.verify("<script>var host=document.body.appendChild(document.createElement('div'));"
+                + "var root=host.attachShadow({mode:'closed',slotAssignment:'manual'});root.innerHTML='<slot></slot><slot></slot>';"
+                + "var one=root.firstChild,two=root.lastChild,a=host.appendChild(document.createElement('a'));"
+                + "var b=host.appendChild(document.createTextNode('b')),log=[];one.assign(b,a,b);"
+                + "log.push(one.assignedNodes().map(e=>e.nodeName).join(','),a.assignedSlot===null,b.assignedSlot===null);"
+                + "two.assign(b);log.push(one.assignedNodes()[0]===a,two.assignedNodes()[0]===b);"
+                + "try{two.assign(document.createComment('wrong'))}catch(e){log.push(e.name)}"
+                + "log.push(two.assignedNodes()[0]===b);b.remove();log.push(two.assignedNodes().length);"
+                + "host.appendChild(b);log.push(two.assignedNodes()[0]===b);two.assign();log.push(two.assignedNodes().length);"
+                + "document.title=log.join('|');</script>", "#text,A|true|true|true|true|TypeError|true|0|true|0");
+    }
+
+    /** Tests one bubbling slot notification after mutation observer callbacks. / 변경 관찰자 뒤에 한 번만 버블링하는 슬롯 알림을 검증한다. */
+    public void testSlotChangeCheckpoint() throws Exception {
+        CustomElementsIntegrationTest.verify("<script>var host=document.body.appendChild(document.createElement('div'));"
+                + "var root=host.attachShadow({mode:'open'});root.innerHTML='<slot></slot>';var slot=root.firstChild,log=[];"
+                + "root.addEventListener('slotchange',e=>log.push(e.type+':'+e.isTrusted+':'+(e.target===slot)));"
+                + "host.addEventListener('slotchange',()=>log.push('host'));"
+                + "new MutationObserver(records=>log.push('mutations:'+records.length)).observe(host,{childList:true});"
+                + "var child=host.appendChild(document.createElement('b'));child.remove();"
+                + "slot.appendChild(document.createElement('i'));log.push('script');"
+                + "Promise.resolve().then(()=>document.title=log.join('|'));</script>",
+                "script|mutations:2|slotchange:true:true");
+    }
 }

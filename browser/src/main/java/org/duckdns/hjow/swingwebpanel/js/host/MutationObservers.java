@@ -4,8 +4,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.StaticNodeList;
@@ -199,6 +202,9 @@ final class MutationObservers {
     /** Observers that need a notification or transient cleanup. / 알림 또는 임시 등록 해제가 필요한 관찰자. */
     private final Set<Observer> pending = new HashSet<Observer>();
 
+    /** Slots that will receive a slotchange event after the observer callbacks. / 관찰자 콜백 이후 slotchange 이벤트를 받을 슬롯. */
+    private final Set<Element> pendingSlots = new LinkedHashSet<Element>();
+
     /** Sequence number for the next observer. / 다음 관찰자의 생성 순번. */
     private long nextCreationIndex;
 
@@ -216,7 +222,7 @@ final class MutationObservers {
     private final Runnable notification = new Runnable() {
         /** Delivers the notification once the active checkpoint allows it. / 현재 검사점이 허용하면 통지를 전달한다. */
         public void run() {
-            if (!pending.isEmpty() && !PageScripts.permitMutationDelivery(MutationObservers.this)) {
+            if (hasPendingNotification() && !PageScripts.permitMutationDelivery(MutationObservers.this)) {
                 return;
             }
             notificationQueued = false;
@@ -531,7 +537,25 @@ final class MutationObservers {
             }
         }
         // 첫 알림만 다른 마이크로태스크와 같은 큐에 예약한다.
-        if (!pending.isEmpty() && !notificationQueued) {
+        queueNotification();
+    }
+
+    /** Schedules one event per slot at the mutation observer checkpoint. / 변경 관찰자 검사점에서 슬롯당 이벤트 하나를 예약한다. */
+    void signalSlots(List<Element> slots) {
+        if (!slots.isEmpty()) {
+            pendingSlots.addAll(slots);
+            queueNotification();
+        }
+    }
+
+    /** Tests whether observers or slots await delivery. / 관찰자 또는 슬롯이 알림을 기다리는지 확인한다. */
+    private boolean hasPendingNotification() {
+        return !pending.isEmpty() || !pendingSlots.isEmpty();
+    }
+
+    /** Schedules the next checkpoint notification only once. / 다음 검사점 통지를 한 번만 예약한다. */
+    private void queueNotification() {
+        if (hasPendingNotification() && !notificationQueued) {
             notificationQueued = true;
             PromiseJobs.enqueue(page.getRealm(), notification);
         }
@@ -639,7 +663,7 @@ final class MutationObservers {
      * 앞선 검사점의 한도 때문에 미룬 통지를 다시 큐에 넣는다.
      */
     void requeueNotification() {
-        notificationQueued = !pending.isEmpty();
+        notificationQueued = hasPendingNotification();
         if (notificationQueued) {
             page.getRealm().enqueueJob(notification);
         }
@@ -647,11 +671,13 @@ final class MutationObservers {
 
     /** Delivers a snapshot of the pending observers. / 대기 중인 관찰자의 스냅샷을 순서대로 통지한다. */
     private void deliver() {
-        if (pending.isEmpty()) {
+        if (!hasPendingNotification()) {
             return;
         }
         List<Observer> delivery = new ArrayList<Observer>(pending);
         pending.clear();
+        List<Element> slots = new ArrayList<Element>(pendingSlots);
+        pendingSlots.clear();
         Collections.sort(delivery, CREATION_ORDER);
         // 이번 회차에 예약한 관찰자만 처리한다. 콜백에서 새로 예약하면 다음 회차가 처리한다.
         for (Observer o : delivery) {
@@ -670,6 +696,10 @@ final class MutationObservers {
                 page.reportError(e);
             }
         }
+        // 관찰자 콜백을 마친 뒤 같은 검사점에 모인 슬롯 변경을 전달한다.
+        for (Element slot : slots) {
+            page.dispatchTrustedEvent(slot, new Event("slotchange", true, false));
+        }
     }
 
     /**
@@ -680,6 +710,7 @@ final class MutationObservers {
     void dispose() {
         observers.clear();
         pending.clear();
+        pendingSlots.clear();
         notificationQueued = false;
     }
 }

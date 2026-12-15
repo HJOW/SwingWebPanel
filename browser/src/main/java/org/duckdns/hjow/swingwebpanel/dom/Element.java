@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.dom;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
 
@@ -197,6 +198,19 @@ public class Element extends Node {
 
     /** Root owned by the host outside its light tree. / 일반 자식 트리 밖에서 호스트가 소유하는 섀도 루트. */
     private ShadowRoot shadow;
+
+    /** Nodes listed by this slot's last manual assignment. / 이 슬롯에 마지막으로 수동 할당한 노드 목록. */
+    private List<Node> manualSlotNodes;
+
+    /** Gets this slot's manual list. / 슬롯의 수동 할당 목록을 얻는다. */
+    final List<Node> manualSlotNodes() {
+        return manualSlotNodes == null ? Collections.<Node>emptyList() : manualSlotNodes;
+    }
+
+    /** Stores this slot's manual list. / 슬롯의 수동 할당 목록을 저장한다. */
+    final void setManualSlotNodes(List<Node> nodes) {
+        manualSlotNodes = nodes;
+    }
 
     /** Returns the root in any mode for internal DOM and rendering algorithms. / 내부 DOM 및 렌더링 연산용으로 모든 모드의 루트를 반환한다. */
     public final ShadowRoot getInternalShadowRoot() { return shadow; }

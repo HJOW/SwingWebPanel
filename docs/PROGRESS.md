@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-06-c3 섀도 슬롯 배정 (2026-12-15) ===
+현재 작업 번호: P63-06-c3 및 P63-06-c 완료.
+완료한 내용: 첫 이름 슬롯과 수동 배정을 계산하고 assignedSlot·assignedNodes·assignedElements를 연결했다. 평탄화 옵션은 중첩 슬롯과 대체 콘텐츠를 펼치며 닫힌 트리의 assignedSlot은 숨긴다. slotchange는 변경 관찰자 콜백 뒤에 슬롯별로 한 번 전달한다.
+변경 파일: ShadowSlots, ShadowRoot, Element, Node, Document, DomInterfaces, ShadowDomApi, PageScripts, MutationObservers, ShadowDomIntegrationTest, 계획과 기능 표.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 이름·수동 배정, 상태 변경, 닫힌 루트와 slotchange를 포함한 집중 회귀 88건 통과(build/p63-06-slot-focus.log).
+미해결 사항: 합성 이벤트 경로와 레이아웃, 스타일을 아직 연결해야 한다.
+다음 작업 번호: P63-06-d1.
+
 === P63-06-c2 선언적 섀도 루트 (2026-12-15) ===
 현재 작업 번호: P63-06-c2 완료.
 완료한 내용: 전체 문서의 template shadowrootmode가 지원 호스트에 open·closed 루트를 만들고 그 안으로 토큰을 보낸다. 같은 모드의 attachShadow로 선언적 루트를 인수할 수 있다. 잘못된 호스트·중복 선언·disabledFeatures·innerHTML의 조각 파싱에서는 일반 템플릿이 생성된다.

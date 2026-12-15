@@ -330,6 +330,19 @@ public class Document extends Node {
      */
     private long mutationVersion;
 
+    /** Whether this document has owned a shadow tree. / 이 문서가 섀도 트리를 소유한 적 있는지 여부. */
+    private boolean shadowTrees;
+
+    /** Records a shadow tree for fast mutation filtering. / 변경을 빠르게 거르기 위해 섀도 트리를 기록한다. */
+    final void noteShadowTree() {
+        shadowTrees = true;
+    }
+
+    /** Tells whether a mutation may affect a shadow tree. / 변경이 섀도 트리에 영향을 줄 수 있는지 알려 준다. */
+    final boolean hasShadowTrees() {
+        return shadowTrees;
+    }
+
     /** The stable legacy collection, created on first access. / 첫 조회에서 생성하는 동일한 레거시 컬렉션. */
     private AllElements allElements;
 

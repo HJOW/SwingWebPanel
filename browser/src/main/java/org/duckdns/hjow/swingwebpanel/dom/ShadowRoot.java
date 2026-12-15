@@ -1,5 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.dom;
 
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
 /** Root of a tree belonging to a shadow host. / 섀도 호스트에 속하는 트리의 루트. */
 public final class ShadowRoot extends DocumentFragment {
     /** Element hosting this tree. / 이 트리를 소유하는 요소. */
@@ -16,6 +20,12 @@ public final class ShadowRoot extends DocumentFragment {
     private final boolean serializable;
     /** Whether attachShadow can claim the parser-created root. / attachShadow로 파서가 만든 루트를 인수할 수 있는지 여부. */
     private boolean declarative;
+    /** Document version at which cached slot assignments were calculated. / 슬롯 할당을 계산한 문서 버전. */
+    private long slotVersion;
+    /** Cached slot assignments for queries. / 조회에 쓰는 슬롯 할당 캐시. */
+    private Map<Element, List<Node>> slotAssignments;
+    /** Last assignments examined for slotchange. / slotchange 발행 여부를 검사한 마지막 슬롯 할당. */
+    private Map<Element, List<Node>> previousAssignments = Collections.emptyMap();
 
     /** Constructs a root with the host's owner document. / 호스트와 소유 문서가 같은 루트를 만든다. */
     ShadowRoot(Element host, String mode, boolean delegatesFocus, String slotAssignment, boolean clonable, boolean serializable,
@@ -28,6 +38,7 @@ public final class ShadowRoot extends DocumentFragment {
         this.clonable = clonable;
         this.serializable = serializable;
         this.declarative = declarative;
+        document().noteShadowTree();
     }
 
     /** Returns the shadow host. / 섀도 호스트를 반환한다. */
@@ -75,6 +86,41 @@ public final class ShadowRoot extends DocumentFragment {
         for (Node child = getFirstChild(); child != null; child = child.getNextSibling()) {
             copy.appendUnchecked(child.cloneInternal(target.getOwnerDocument(), true));
         }
+        copy.previousAssignments = copy.slotAssignments();
         return copy;
+    }
+
+    /** Gets slot assignments for the current tree structure. / 현재 트리 구조에서 슬롯의 할당을 얻는다. */
+    Map<Element, List<Node>> slotAssignments() {
+        long version = document().getMutationVersion();
+        if (slotAssignments == null || version != slotVersion) {
+            slotAssignments = ShadowSlots.compute(this);
+            slotVersion = version;
+        }
+        return slotAssignments;
+    }
+
+    /** Adds slots whose assigned node order changed since the previous notification check. / 직전 알림 검사 이후 할당 노드 순서가 바뀐 슬롯을 추가한다. */
+    void refreshSlots(List<Element> changed) {
+        Map<Element, List<Node>> next = slotAssignments();
+        // 새 순서에 있는 슬롯마다 이전 할당 목록과 비교한다.
+        for (Map.Entry<Element, List<Node>> entry : next.entrySet()) {
+            if (!entry.getValue().equals(ShadowSlots.assignmentsOf(previousAssignments, entry.getKey()))) {
+                changed.add(entry.getKey());
+            }
+        }
+        // 제거된 슬롯도 기존 할당을 잃었으면 슬롯 자신에게 변경을 알린다.
+        for (Map.Entry<Element, List<Node>> previous : previousAssignments.entrySet()) {
+            if (!previous.getValue().isEmpty() && !next.containsKey(previous.getKey())) {
+                changed.add(previous.getKey());
+            }
+        }
+        previousAssignments = next;
+    }
+
+    /** Invalidates slot data when the host is adopted into another document. / 호스트가 다른 문서에 입양되면 슬롯 캐시를 비운다. */
+    protected void adoptedFrom(Document oldDocument) {
+        document().noteShadowTree();
+        slotAssignments = null;
     }
 }

@@ -1,8 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.ShadowSlots;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -19,7 +22,7 @@ final class ShadowDomApi {
     }
 
     /** Installs shadow attachment and composed root lookup. / 섀도 루트 생성과 합성 루트 조회를 설치한다. */
-    static void install(final PageScripts page, final CustomElements customElements) {
+    static void install(final PageScripts page, final CustomElements customElements, MutationObservers observers) {
         final DomBridge bridge = page.getBridge();
         JsRealm realm = page.getRealm();
         JsObject elementProto = bridge.getInterface("Element").getPrototype();
@@ -70,6 +73,60 @@ final class ShadowDomApi {
                 return bridge.wrap(node.getRootNode(composed));
             }
         }));
+        installSlots(bridge, realm, observers);
+    }
+
+    /** Installs assignment queries and the manual assignment operation. / 배정 조회와 수동 배정 연산을 설치한다. */
+    private static void installSlots(final DomBridge bridge, JsRealm realm, final MutationObservers observers) {
+        JsObject prototype = bridge.getInterface("HTMLSlotElement").getPrototype();
+        prototype.defineBuiltin("assignedNodes", assignedNodesFunction(bridge, realm, "assignedNodes", false));
+        prototype.defineBuiltin("assignedElements", assignedNodesFunction(bridge, realm, "assignedElements", true));
+        prototype.defineBuiltin("assign", realm.newFunction("assign", 0, new NativeFunction.Call() {
+            /** Converts all arguments before modifying manual assignments. / 수동 할당을 변경하기 전에 모든 인수를 변환한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Element slot = requireSlot(self);
+                List<Node> nodes = new ArrayList<Node>(args.length);
+                // Element나 Text가 아닌 인수가 있으면 적용 전에 연산 전체를 중단한다.
+                for (JsValue value : args) {
+                    Node node = (Node) DomBridge.targetOf(value, Node.class);
+                    if (!ShadowSlots.isSlottable(node)) {
+                        throw JsException.typeError("HTMLSlotElement.assign requires Element or Text nodes");
+                    }
+                    nodes.add(node);
+                }
+                observers.signalSlots(ShadowSlots.assign(slot, nodes));
+                return Js.UNDEFINED;
+            }
+        }));
+    }
+
+    /** Builds a query returning all assigned nodes or just assigned elements. / 배정된 모든 노드나 요소만 반환하는 조회를 만든다. */
+    private static JsValue assignedNodesFunction(final DomBridge bridge, JsRealm realm, String name, final boolean elementsOnly) {
+        return realm.newFunction(name, 0, new NativeFunction.Call() {
+            /** Returns a new array with the selected assignment. / 선택한 할당을 담은 새 배열을 반환한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Element slot = requireSlot(self);
+                JsValue options = Js.arg(args, 0);
+                boolean flatten = !options.isNullOrUndefined() && Ops.toBoolean(dictionary(options).get("flatten"));
+                List<JsValue> assigned = new ArrayList<JsValue>();
+                // 요소만 요청한 경우 노드 목록에서 요소만 고른다.
+                for (Node node : ShadowSlots.assignedNodes(slot, flatten)) {
+                    if (!elementsOnly || node instanceof Element) {
+                        assigned.add(bridge.wrap(node));
+                    }
+                }
+                return r.newArray(assigned);
+            }
+        });
+    }
+
+    /** Unwraps a genuine HTML slot receiver. / 실제 HTML 슬롯 수신 객체의 래퍼를 푼다. */
+    private static Element requireSlot(JsValue self) {
+        Element slot = (Element) DomBridge.targetOf(self, Element.class);
+        if (!ShadowSlots.isSlot(slot)) {
+            throw JsException.typeError("Illegal HTMLSlotElement invocation");
+        }
+        return slot;
     }
 
     /** Converts a dictionary argument to an object. / 사전 인수를 객체로 변환한다. */

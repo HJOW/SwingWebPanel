@@ -26,6 +26,7 @@ import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.PopStateEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.ShadowSlots;
 import org.duckdns.hjow.swingwebpanel.html.HtmlParser;
 import org.duckdns.hjow.swingwebpanel.html.ParserControl;
 import org.duckdns.hjow.swingwebpanel.html.ParserListener;
@@ -679,7 +680,7 @@ public final class PageScripts {
         this.globals = new WindowGlobals(this);
         globals.install();
         customElements.install();
-        ShadowDomApi.install(this, customElements);
+        ShadowDomApi.install(this, customElements, observers);
         this.mutationListener = new DomMutationListener() {
             /**
              * Feeds the mutation observers, activates handler attributes and tells the component that the document changed.
@@ -691,6 +692,7 @@ public final class PageScripts {
              */
             public void mutated(MutationRecord record, boolean connected) {
                 observers.record(record);
+                observers.signalSlots(ShadowSlots.mutated(record));
                 rendering.mutated(record, connected);
                 xpath.mutated(record);
                 handlerAttributes(record);

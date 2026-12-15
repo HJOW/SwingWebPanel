@@ -97,7 +97,7 @@ public final class DomInterfaces {
             { "head", "HTMLHeadElement" }, { "html", "HTMLHtmlElement" }, { "div", "HTMLDivElement" }, { "span", "HTMLSpanElement" },
             { "p", "HTMLParagraphElement" }, { "br", "HTMLBRElement" }, { "hr", "HTMLHRElement" }, { "ul", "HTMLUListElement" },
             { "ol", "HTMLOListElement" }, { "li", "HTMLLIElement" }, { "canvas", "HTMLCanvasElement" },
-            { "template", "HTMLTemplateElement" }, { "h1", "HTMLHeadingElement" }, { "h2", "HTMLHeadingElement" },
+            { "template", "HTMLTemplateElement" }, { "slot", "HTMLSlotElement" }, { "h1", "HTMLHeadingElement" }, { "h2", "HTMLHeadingElement" },
             { "h3", "HTMLHeadingElement" }, { "h4", "HTMLHeadingElement" }, { "h5", "HTMLHeadingElement" },
             { "h6", "HTMLHeadingElement" }, { "pre", "HTMLPreElement" }, { "table", "HTMLTableElement" },
             { "tr", "HTMLTableRowElement" }, { "td", "HTMLTableCellElement" }, { "th", "HTMLTableCellElement" },
@@ -1327,6 +1327,7 @@ public final class DomInterfaces {
                 new String[] { "a:name", "a:publicId", "a:systemId" }));
         bridge.defineInterface("Element", "Node", Element.class, join(PARENT_NODE, CHILD_NODE, new String[] { "a:namespaceURI",
             "a:prefix", "a:localName", "a:tagName", "a:id=", "a:className=", "a:classList", "a:attributes", "a:children", "a:shadowRoot",
+            "r:slot::string", "a:assignedSlot",
             "a:innerHTML=?@InnerHtml", "a:outerHTML=@OuterHtml", "m:hasAttributes()", "m:getAttributeNames()", "m:getAttribute(String)",
             "m:getAttributeNS(String?,String)", "m:setAttribute(String,String)", "m:setAttributeNS(String?,String,String)",
             "m:removeAttribute(String)", "m:removeAttributeNS(String?,String)", "m:hasAttribute(String)",
@@ -1357,7 +1358,7 @@ public final class DomInterfaces {
         bridge.defineInterface("CharacterData", "Node", CharacterData.class, join(CHILD_NODE, new String[] { "a:data=", "a:length",
             "m:substringData(int,int)", "m:appendData(String)", "m:insertData(int,String)", "m:deleteData(int,int)",
             "m:replaceData(int,int,String)" }));
-        bridge.defineInterface("Text", "CharacterData", Text.class, new String[] { "a:wholeText", "m:splitText(int)" });
+        bridge.defineInterface("Text", "CharacterData", Text.class, new String[] { "a:wholeText", "a:assignedSlot", "m:splitText(int)" });
         bridge.defineInterface("CDATASection", "Text", CDATASection.class, new String[0]);
         bridge.defineInterface("Comment", "CharacterData", Comment.class, new String[0]);
         bridge.defineInterface("ProcessingInstruction", "CharacterData", ProcessingInstruction.class, new String[] { "a:target" });
@@ -1665,6 +1666,7 @@ public final class DomInterfaces {
         HtmlMoreInterfaces.install(bridge);
         bridge.defineInterface("HTMLCanvasElement", "HTMLElement", Element.class, new String[] { "r:width::uint", "r:height::uint" });
         bridge.defineInterface("HTMLTemplateElement", "HTMLElement", Element.class, new String[0]);
+        bridge.defineInterface("HTMLSlotElement", "HTMLElement", Element.class, new String[] { "r:name::string" });
         bridge.defineInterface("HTMLTableElement", "HTMLElement", Element.class, new String[] { "r:border::string", "r:summary::string",
             "r:align::string", "r:bgColor:bgcolor:string", "r:cellPadding:cellpadding:string", "r:cellSpacing:cellspacing:string",
             "r:frame::string", "r:rules::string", "r:width::string" });

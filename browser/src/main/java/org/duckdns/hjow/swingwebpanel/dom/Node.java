@@ -19,6 +19,13 @@ import org.duckdns.hjow.swingwebpanel.dom.html.DetailsGroup;
  * {@link MutationRecord} 를 보고한다. 노드는 정확히 하나의 {@link Document} 에 속하며 그 문서의 스레드에서만 써야 한다.
  */
 public abstract class Node extends EventTarget {
+    /** Slot supplied by an explicit manual assignment. / 수동 할당으로 이 노드가 가리키는 슬롯. */
+    Element manualSlot;
+
+    /** Returns the assigned slot visible to script. / 스크립트에 공개되는 할당 슬롯을 반환한다. */
+    public final Element getAssignedSlot() {
+        return ShadowSlots.assignedSlot(this, true);
+    }
 
     /**
      * Node type: element.
