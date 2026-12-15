@@ -242,6 +242,7 @@ HTML Living Standard의 Web Storage 절(조회일 2026-11-16, 판본은 계획�
 | `LocalStorageManager` | 프로세스 공용 localStorage. 임시 파일 하나가 원본이며 매 연산 전에 파일 변화를 확인해 다시 읽는다 |
 | `StorageFile` | 파일 형식 `SWPLSTOR` + 버전 1 + 길이 접두 UTF-8 + CRC-32. Java 직렬화를 쓰지 않으며 길이·제한·체크섬을 검증 |
 | `FileSystemStore` | 컴포넌트 소유 오리진별·저장 유형별 가상 파일 트리, 원자적 파일 연산과 사용량, 정리 세대 및 호스트 권한 검사(P63-13-k2-a) |
+| `storage.indexeddb` | 오리진별 `IdbCatalog`, 범위별 트랜잭션과 버전 변경을 조정하는 `IdbDatabase`, 불변 키와 키 범위(P63-11-a1·a2-a) |
 | `StorageListener`, `StorageListeners`, `StorageEvent` | 같은 오리진의 다른 문서에 변경을 알리는 통지(변경한 문서 제외). localStorage 쪽 리스너는 약한 참조 |
 | `StorageLimits`, `StorageQuotaException` | 제한 상수와 초과 오류(`QuotaExceededError` 로 JS에 전달 예정) |
 
