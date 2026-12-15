@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-b3 MediaSource의 진행 중 재생과 실제 브라우저 검사 (2026-12-15) ===
+현재 작업 번호: P63-08-b3 및 P63-08-b 완료.
+완료한 내용: SourceBuffer의 시각·추가 창·삭제 구간을 MediaPlayer 시간축으로 전달한다. FLAC이 스트림 종료 전 재생되며 재생 구간을 소진한 뒤 다음 조각이 오면 같은 출력에서 이어진다. 선택 모듈은 VP8·VP9·AV1의 WebM 화면과 별도 오디오 버퍼의 재생 트랙을 지원한다.
+변경 파일: StreamingInput, StreamingPlayback, MediaBuffer, MediaPlayer, PlaybackListener, TrackPlayback, MediaElements, PlaybackTracks, MediaSourceApiTest, WebmSwingTest, 늦게 추가하는 FLAC 시험 파일, 문서.
+검증 결과: JRE 6u45 Maven MediaSource 필터 브라우저 7건 및 선택 모듈 시험과 데스크톱 기동 성공(build/p63-08-b3-maven-verified.log). 선택 모듈 전용 집중 시험 2건 통과(build/p63-08-b3-video-focus.log). 실제 HTML5test 세 구성에서 471/588과 MSE·WebM Opus·Vorbis Yes를 확인했다. 선택 모듈을 켠 두 구성에서 VP8·VP9·AV1 스트리밍 행이 Yes였다. 실제 페이지에서 조각화 FLAC을 추가해 세 구성 모두 ended:1:1.05를 확인했다.
+미해결 사항: 기본 배포는 AAC를 계속 거부하며 MPEG-2 TS 재생은 P63-09-b와 함께 검토한다. 현재 버퍼는 삭제 후에도 예측 참조를 보존하므로 장시간 연속 추가에는 버퍼당 인코딩 바이트 한도가 적용된다.
+다음 작업 번호: P63-08-c1.
+
 === P63-08-b2 MediaSource 객체 URL과 SourceBuffer 갱신 (2026-12-15) ===
 현재 작업 번호: P63-08-b2 완료.
 완료한 내용: 창의 MediaSource·SourceBuffer·SourceBufferList에 객체 URL, 형식 질의, 작업 이벤트, appendBuffer·abort·remove·endOfStream을 연결했다. 기존 Blob URL 파티션과 CSP media-src를 적용하고 바이트 복사와 백그라운드 구분, 제거·중단 시 늦은 작업 격리를 검증했다.

@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 import java.io.InputStream;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
+import org.duckdns.hjow.swingwebpanel.media.playback.FakeOutputs;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -85,6 +86,67 @@ public final class MediaSourceApiTest {
         }
     }
 
+    /** Decodes FLAC before end-of-stream and resumes on more data. / 종료 전 FLAC을 복호하고 추가 입력으로 재생을 재개한다.
+     * @throws Exception if playback or the local test fixture fails / 재생이나 로컬 시험이 실패하면 */
+    public void testAppendedFlacPlaysAndResumesBeforeEnd() throws Exception {
+        WebFixture f = new WebFixture("https://example.test/mse", "<audio id=a></audio>");
+        FakeOutputs outputs = new FakeOutputs();
+        f.env.audioOutputFactory = outputs;
+        try {
+            f.js("var m=new MediaSource(),a=document.getElementById('a'),waits=0,played=false;"
+                    + "a.onwaiting=()=>waits++;a.src=URL.createObjectURL(m)");
+            await(f, "m.readyState==='open'");
+            f.js("var b=m.addSourceBuffer('audio/mp4;codecs=fLaC'),sample=" + fixtureExpression() + ",next=0,moofs=0;"
+                    + "for(var i=0;i+8<sample.length;){var size=(sample[i]<<24)|(sample[i+1]<<16)|(sample[i+2]<<8)|sample[i+3];"
+                    + "if(sample[i+4]===109&&sample[i+5]===111&&sample[i+6]===111&&sample[i+7]===102&&++moofs===2){next=i;break;}"
+                    + "if(size<8)break;i+=size;}b.appendBuffer(sample.slice(0,next));a.play().then(()=>played=true);");
+            await(f, "played && m.readyState==='open' && a.audioTracks.length===1 && a.currentTime>=0.25 && waits>=2");
+            FakeOutputs.Out out = outputs.await(0);
+            int first = out.written().length;
+            Check.isTrue(first > 48000, "first fragment writes real stereo PCM before endOfStream");
+            f.js("b.appendBuffer(sample.slice(next))");
+            await(f, "!b.updating && a.currentTime>0.9 && m.readyState==='open' && !a.ended");
+            Check.isTrue(out.written().length > first * 2, "the existing output accepts PCM again");
+            int crossings = 0;
+            byte[] pcm = out.written();
+            for (int i = 4; i < 9600; i += 4) { // 첫 채널의 상승 영점 교차로 원래 620 Hz가 출력되는지 확인한다.
+                int previous = (short) ((pcm[i - 4] & 255) | pcm[i - 3] << 8);
+                int sample = (short) ((pcm[i] & 255) | pcm[i + 1] << 8);
+                if (previous <= 0 && sample > 0) {
+                    crossings++;
+                }
+            }
+            Check.isTrue(crossings >= 30 && crossings <= 32, "decoded fixture tone reaches Java Sound output adapter");
+            f.js("m.endOfStream()");
+            await(f, "a.ended && a.currentTime===m.duration");
+        } finally {
+            f.scripts.dispose();
+        }
+    }
+
+    /** Checks seeking and output inside a translated append window. / 시각을 이동한 추가 창 안에서 탐색과 출력을 확인한다.
+     * @throws Exception if the playback fixture fails / 재생 시험이 실패하면 */
+    public void testAppendedTimestampOffsetAndWindow() throws Exception {
+        WebFixture f = new WebFixture("https://example.test/mse", "<audio id=a></audio>");
+        FakeOutputs outputs = new FakeOutputs();
+        f.env.audioOutputFactory = outputs;
+        try {
+            f.js("var m=new MediaSource(),a=document.getElementById('a');a.src=URL.createObjectURL(m)");
+            await(f, "m.readyState==='open'");
+            f.js("var b=m.addSourceBuffer('audio/mp4'),seeked=false;m.duration=3;b.timestampOffset=.5;"
+                    + "b.appendWindowStart=.6;b.appendWindowEnd=1.2;"
+                    + "a.onloadedmetadata=()=>{a.currentTime=.75};a.onseeked=()=>{seeked=true;a.play()};b.appendBuffer(" + fixtureExpression() + ")");
+            await(f, "seeked && a.currentTime>1.18 && a.currentTime<=1.2 && !a.ended");
+            Check.equal("0.6,1.2", f.js("[b.buffered.start(0),b.buffered.end(0)].join(',')"), "append window trims shifted ranges");
+            FakeOutputs.Out out = outputs.await(0);
+            Check.isTrue(out.written().length >= 85000 && out.written().length <= 87500, "only the 0.45 s after the seek reach the output");
+            f.js("m.endOfStream()");
+            await(f, "a.ended && a.currentTime===1.2 && a.duration===1.2");
+        } finally {
+            f.scripts.dispose();
+        }
+    }
+
     /** Checks that media-src applies to attachment URLs in a real HTTP document. / 실제 HTTP 문서에서 연결 URL에 media-src가 적용되는지 확인한다.
      * @throws Exception when the local server or page fails / 로컬 서버나 페이지 실패 시 */
     public void testMediaObjectUrlRespectsContentSecurityPolicy() throws Exception {
@@ -138,7 +200,10 @@ public final class MediaSourceApiTest {
             }
             Thread.sleep(5L);
         }
-        throw new AssertionError(expression + " " + f.js("typeof events==='undefined'?'':events.join()"));
+        throw new AssertionError(expression + " " + f.js("[typeof events==='undefined'?'':events.join(),"
+                + "typeof a==='undefined'?'':[a.currentTime,a.readyState,a.paused,a.audioTracks.length,a.error&&a.error.message],"
+                + "typeof waits==='undefined'?'':waits,typeof next==='undefined'?'':next,"
+                + "typeof played==='undefined'?'':played,typeof m==='undefined'?'':m.readyState].join(' / ')"));
     }
 
     /** Returns a typed-array expression containing the test FLAC-on-MP4 bytes. / 시험 MP4 FLAC 바이트를 담은 형식화 배열 표현식을 반환한다.

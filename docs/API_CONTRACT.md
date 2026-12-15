@@ -927,6 +927,14 @@ Permissions-Policy에서 금지한 종류는 제외한다. 문서의 첫 카메�
 
 지원 미디어 트랙의 순서와 ID는 컨테이너에서 읽는다. 단일 스트림 형식에서 ID를 확인할 수 없으면 빈 문자열로 공개한다. 다중 트랙 WebM의 Opus·Vorbis, MP4의 FLAC, Ogg의 첫 링크에 동시에 담긴 Opus·Vorbis·FLAC을 열거한다. 선택한 오디오 트랙은 하나의 시간축에 맞춰 재생하며 두 개 이상이면 PCM을 합산한다. 선택 비디오 모듈에서 WebM의 VP8·VP9·AV1을 열거하고 현재 재생 위치에서 선택한 트랙의 화면을 표시한다. 선택 해제 시 영상은 비워지고 오디오 시간축은 계속 처리된다. [WHATWG HTML §4.8.11.10](https://html.spec.whatwg.org/multipage/media.html#media-resources-with-multiple-media-tracks)
 
+### 5.62 Media Source Extensions (P63-08-b)
+
+`MediaSource`는 Window에 제공한다. `URL.createObjectURL(source)`로 만든 주소는 동일 오리진과 컴포넌트에서 미디어 요소에 연결하며 `media-src`를 적용한다. 이 주소는 일반 Fetch로 읽을 수 없다. 연결·해제·정상 종료에는 각각 `sourceopen`·`sourceclose`·`sourceended`를 보낸다.
+
+`SourceBuffer.appendBuffer`는 입력 바이트를 복사한 뒤 백그라운드에서 초기화와 미디어 조각을 구분한다. 추가·제거 성공, 중단, 구분 오류는 각각 `update`, `abort`, `error` 및 마지막 `updateend`를 통지한다. 재생은 수신한 구간에서 시작하며 필요한 구간이 추가되면 같은 위치에서 이어진다. `timestampOffset`, `appendWindowStart`·`appendWindowEnd`, `remove`는 표시 구간에 적용한다. 인코딩된 참조 데이터는 버퍼마다 32 MiB까지 보관한다.
+
+WebM 오디오는 Opus·Vorbis, 조각화 MP4 오디오는 FLAC을 지원한다. WebM의 VP8·VP9·AV1은 선택 비디오 모듈에서 사용한다. AAC와 지원 복호기가 없는 MPEG-2 TS의 `isTypeSupported()`는 false를 반환한다. [W3C Media Source Extensions REC 2016-11-17](https://www.w3.org/TR/2016/REC-media-source-20161117/)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

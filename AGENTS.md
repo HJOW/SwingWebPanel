@@ -2895,11 +2895,14 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-08-a2. 오디오와 선택 비디오 컨테이너의 지원 트랙을 ID로 재생 경로에 연결했다. 독립 PCM·영상 화소, 변경 시 재생 위치, 실패 소스와 실제 두 HTML5test를 검증했다(2026-12-15).
       - [x] P63-08-a2-a. 단일 PCM과 WebM Opus·Vorbis, MP4 FLAC, Ogg의 지원 트랙을 기존 PCM 출력과 한 시간축에 연결했다. MP4의 독립 PCM 대조와 WebM·Ogg의 두 트랙 선택을 포함해 JRE 6u45에서 91건을 통과했다(2026-12-15).
       - [x] P63-08-a2-b. 선택 비디오 모듈의 WebM VP8·VP9·AV1 트랙과 함께 표시되는 오디오를 목록에 연결했다. 정지 위치에서 VP8 영상 화소가 바뀌는 것을 포함한 JRE 6u45 집중 시험 44건과 실제 두 HTML5test를 확인했다(2026-12-15).
-  - [ ] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`). WebM과 조각화 ISO BMFF의 지원 오디오 코덱, 모듈 활성 시 WebM VP8·VP9·AV1을 지원한다. MPEG-2 TS에는 지원 코덱 범위를 적용하며 AAC 바이트 스트림은 P63-09-a의 사용자 정책대로 거부한다.
+  - [x] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`)를 WebM Opus·Vorbis와 조각화 ISO BMFF FLAC, 모듈 활성 시 WebM VP8·VP9·AV1에 연결했다. AAC 바이트 스트림은 P63-09-a 정책대로 거부한다. MPEG-2 TS는 현재 지원 복호기 범위에 해당하는 형식이 없으며 P63-09-b에서 평가한다(2026-12-15).
     - [x] P63-08-b1. WebM 및 조각화 ISO BMFF의 초기화·미디어 단위를 분리 수신하고 조각의 시간값과 표본 범위를 확인한다. 나뉜 헤더·본문, 길이 미정 WebM, 잘림·리셋 및 주변 복호를 포함한 JRE 6u45 시험 24건을 통과했다(2026-12-15).
     - [x] P63-08-b2. `MediaSource`·`SourceBuffer`·객체 URL, 지원 형식 판단, 연결·해제·종료와 비동기 갱신을 구현했다. 복사, 오리진·CSP, 잘못된 추가, 중단·재추가, 구간 제거를 JRE 6u45 집중 검사로 확인했다(2026-12-15).
-    - [ ] P63-08-b3. 지속적으로 추가·삭제되는 범위와 탐색을 기존 오디오·선택 영상 재생기에 연결한다. EOF 전 PCM·영상, 추가 후 재개, 시간 오프셋·창, 실제 두 기본 구성 및 선택 모듈 HTML5test를 확인한다.
+    - [x] P63-08-b3. 추가·삭제된 범위와 탐색을 오디오·선택 영상 재생기에 연결했다. EOF 전 PCM·VP8, 추가 후 재개, VP9·AV1 화면, 시간 오프셋·창과 세 실제 HTML5test 구성을 JRE 6u45에서 검증했다(2026-12-15).
   - [ ] P63-08-c. Encrypted Media Extensions와 Clear Key(`org.w3.clearkey`, CENC `cenc`·`cbcs` 복호). 다른 키 시스템은 지원하지 않는다고 응답한다. EXC-07의 EME 부분을 정정한다.
+    - [ ] P63-08-c1. 보안 창의 키 시스템 질의, 임시 세션, keyids·cenc 초기화, Clear Key JWK와 키 상태·종료를 구현한다. 잘못된 초기화, 지원하지 않는 권한 및 키 시스템, 같은 키 ID 대조와 이벤트 순서를 검증한다.
+    - [ ] P63-08-c2. ISO BMFF의 tenc·pssh·senc·보조 정보와 샘플별 AES-CTR `cenc`·AES-CBC 패턴 `cbcs`의 복호를 기존 MP4 재생에 연결한다. 암호화 표본, 서브샘플·키 상태·손상 입력과 독립 PCM을 대조한다.
+    - [ ] P63-08-c3. `HTMLMediaElement.setMediaKeys`, `encrypted`·`waitingforkey`와 문서·세션 수명, 직접 미디어 및 SourceBuffer 재생을 연결한다. 실제 두 HTML5test와 지원하지 않는 상용 키 시스템을 확인한다.
   - [ ] P63-08-d. HLS(m3u8)·DASH(MPD) 재생과 `canPlayType`(지원 코덱 범위 안에서).
   - [ ] P63-08-e. `MediaRecorder`(오디오 인코더 선택, 모듈 활성 시 VP8 영상, WebM 출력, 데이터 이벤트와 수명).
 - [ ] P63-09. 오디오 코덱. 각 코덱은 기능 표 8.2절에 행을 추가하고 독립 디코더 출력과 PCM을 비교한다.

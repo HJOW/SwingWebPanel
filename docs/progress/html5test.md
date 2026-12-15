@@ -190,7 +190,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `audio.codecs.mp4.ac4` | No | 미구현 | AC-3·E-AC-3·AC-4·MPEG-H 디코더 없음 | P63-09 |
 | `audio.codecs.mp4.mhm_x` | No | 미구현 | AC-3·E-AC-3·AC-4·MPEG-H 디코더 없음 | P63-09 |
 | `audio.codecs.flac` | No | 실제 차이 | audio/flac이 "maybe"(FLAC 디코더 있음). audio/mp4; codecs="flac" 미지원 | P63-03-b |
-| `streaming.mediasource` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.mediasource` | Yes | 검증 완료 | WebM과 조각화 MP4의 지원 코덱에 증분 재생을 연결 | P63-08-b |
 | `streaming.eme` | No | 미구현 | setMediaKeys 없음(EXC-07) | P63-08-c |
 | `streaming.type.dash` | No | 미구현 | HLS·DASH canPlayType 빈 문자열 | P63-08-d |
 | `streaming.type.hls` | No | 미구현 | HLS·DASH canPlayType 빈 문자열 | P63-08-d |
@@ -199,9 +199,9 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `streaming.video.codecs.mp4.h265` | No | 사용자 명시 미지원 | H.264/H.265 비디오 | 제외(EXC-01) |
 | `streaming.video.codecs.ts.h264` | No | 사용자 명시 미지원 | H.264/H.265 비디오 | 제외(EXC-01) |
 | `streaming.video.codecs.ts.h265` | No | 사용자 명시 미지원 | H.264/H.265 비디오 | 제외(EXC-01) |
-| `streaming.video.codecs.webm.vp8` | No | 미구현 | MediaSource 없음. 코덱은 선택 모듈이 지원 | P63-08-b |
-| `streaming.video.codecs.webm.vp9` | No | 미구현 | MediaSource 없음. 코덱은 선택 모듈이 지원 | P63-08-b |
-| `streaming.video.codecs.webm.av1` | No | 미구현 | MediaSource 없음. 코덱은 선택 모듈이 지원 | P63-08-b |
+| `streaming.video.codecs.webm.vp8` | 모듈 활성 시 Yes | 검증 완료 | 선택 모듈의 VP8 재생 | P63-08-b |
+| `streaming.video.codecs.webm.vp9` | 모듈 활성 시 Yes | 검증 완료 | 선택 모듈의 VP9 재생 | P63-08-b |
+| `streaming.video.codecs.webm.av1` | 모듈 활성 시 Yes | 검증 완료 | 선택 모듈의 AV1 재생 | P63-08-b |
 | `streaming.audio.codecs` | No | 미구현 | MediaSource 없음 | P63-08-b |
 | `streaming.audio.codecs.mp4.aac` | No | 미구현 | MediaSource 없음 | P63-08-b |
 | `streaming.audio.codecs.mp4.ac3` | No | 미구현 | MediaSource 없음 | P63-08-b |
@@ -209,8 +209,8 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `streaming.audio.codecs.ts.aac` | No | 미구현 | MediaSource 없음 | P63-08-b |
 | `streaming.audio.codecs.ts.ac3` | No | 미구현 | MediaSource 없음 | P63-08-b |
 | `streaming.audio.codecs.ts.ec3` | No | 미구현 | MediaSource 없음 | P63-08-b |
-| `streaming.audio.codecs.webm.vorbis` | No | 미구현 | MediaSource 없음 | P63-08-b |
-| `streaming.audio.codecs.webm.opus` | No | 미구현 | MediaSource 없음 | P63-08-b |
+| `streaming.audio.codecs.webm.vorbis` | Yes | 검증 완료 | WebM Vorbis 스트림 | P63-08-b |
+| `streaming.audio.codecs.webm.opus` | Yes | 검증 완료 | WebM Opus 스트림 | P63-08-b |
 | `svg.image` | No | 결함+data: 스킴 | data: 이미지 차단(사용자 명시). blob:으로는 불러오지만 img.width/height가 0(naturalWidth 42) | P63-03-a, P63-13-b |
 | `svg.foreignobject` | No | 미구현 | SVGForeignObjectElement 인터페이스 없음(일반 SVGElement) | P63-10 |
 | `svg.filters` | No | 미구현 | SVGFE* 필터 요소 인터페이스 없음 | P63-10 |
@@ -406,3 +406,7 @@ JRE 6u45의 실제 컴포넌트와 데스크톱 기본 구성은 `video.audiotra
 `tools/webfetch`와 JRE 25로 W3C Media Source Extensions 2016 권고안과 2026-11-09에 수정된 WebM·ISO BMFF 바이트 스트림을 조회했다. [MSE 권고안](https://www.w3.org/TR/2016/REC-media-source-20161117/) · [WebM 바이트 스트림](https://www.w3.org/TR/mse-byte-stream-format-webm/) · [ISO BMFF 바이트 스트림](https://www.w3.org/TR/mse-byte-stream-format-isobmff/)
 
 `flac/stream-fragments.mp4`는 FFmpeg `lavfi sine=frequency=620:sample_rate=8000:duration=1.05`와 `-c:a flac -strict -2 -movflags +empty_moov+default_base_moof+frag_keyframe -frag_duration 250000`으로 만들었다. `MediaSegmentsTest`는 실제 WebM·MP4를 작은 조각으로 추가하고 경계, 타임스탬프, 입력 잘림·리셋을 확인한다. 조각화 FLAC은 재구성한 8,400 표본을 전체 파일의 직접 복호와 대조했다.
+
+JRE 6u45의 컴포넌트 기본, 컴포넌트 선택 비디오 활성 및 데스크톱 기본 설정에서 `streaming.mediasource`·WebM Opus·Vorbis가 Yes였고 세 점수는 471/588이었다. 선택 비디오를 켠 컴포넌트와 비디오를 포함한 데스크톱 실행 JAR에서는 VP8·VP9·AV1 스트리밍 행이 Yes였다. 같은 사이트 문서에서 추가한 MP4 FLAC은 세 구성에서 `ended:1:1.05`를 반환했다. AAC의 MP4와 TS 스트리밍 행은 세 구성 모두 No였다. 원본은 `build/p63-08-b-component/`·`build/p63-08-b-desktop/`·`build/p63-08-b-optional/`에 있다.
+
+별도 Java 6 시험에서 종료 전 PCM, 다음 조각을 추가한 뒤 재생 재개, 영상 VP8 두 트랙의 정지 위치 전환, 별도 FLAC 트랙의 늦은 추가 및 VP9·AV1의 최초 Swing 화면을 확인했다. `late-source-buffer.mp4`는 위 FLAC 시험 자료와 같은 옵션에 870 Hz·0.72초 사인파를 입력했다.

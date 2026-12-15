@@ -323,6 +323,73 @@ public final class WebmSwingTest {
         }
     }
 
+    /** Displays an appended WebM before end-of-stream and changes its selected track.
+     * 스트림을 종료하기 전에 추가한 WebM을 표시하고 선택 트랙을 교체한다.
+     * @throws Exception if the local fixture or video playback fails / 로컬 시험 또는 영상 재생이 실패하면 */
+    public void testMediaSourceWebmFramesBeforeEndOfStream() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            byte[] media = videoFixture("/media/selectable-vp8.webm");
+            server.routeFixed("/mse.webm", new TestHttpServer.Response(200).bytes("video/webm", media));
+            server.routeFixed("/mse.mp4", new TestHttpServer.Response(200).bytes("audio/mp4", videoFixture("/media/late-source-buffer.mp4")));
+            server.routeFixed("/mse", TestHttpServer.Response.html("<style>body{margin:0}video{width:64px;height:48px;display:block}</style>"
+                    + "<video id=v></video><script>const v=document.getElementById('v'),s=new MediaSource();"
+                    + "v.onerror=()=>document.title='media error '+v.error.code;"
+                    + "s.onsourceopen=()=>{document.title='sourceopen';const b=s.addSourceBuffer('video/webm; codecs=vp8');"
+                    + "b.onupdateend=()=>document.title=v.error?'media error '+v.error.code:'buffered '+b.buffered.length;"
+                    + "fetch('/mse.webm').then(r=>r.arrayBuffer()).then(x=>b.appendBuffer(x)).catch(e=>document.title=e.name);};"
+                    + "v.onloadeddata=()=>{document.title='loaded';v.currentTime=.31;};"
+                    + "v.onseeked=()=>document.title=[s.readyState,v.videoTracks.length,v.videoTracks.selectedIndex].join(':');"
+                    + "v.audioTracks.onaddtrack=()=>document.title=[s.readyState,v.videoTracks.selectedIndex,v.audioTracks.length].join(':');"
+                    + "onmessage=e=>{if(e.data==='select'){v.videoTracks[1].selected=true;}else{const a=s.addSourceBuffer('audio/mp4; codecs=fLaC');"
+                    + "fetch('/mse.mp4').then(r=>r.arrayBuffer()).then(x=>a.appendBuffer(x));}};v.src=URL.createObjectURL(s);</script>"));
+            server.start();
+            panel.setVideoModuleEnabled(true);
+            panel.setPage(server.url("/mse"));
+            title(panel, "open:2:0");
+            awaitTrackColor(panel, 16, "red MediaSource track before end");
+            panel.postMessage("select");
+            awaitTrackColor(panel, 0, "blue MediaSource track before end");
+            panel.postMessage("audio");
+            title(panel, "open:1:1");
+            awaitTrackColor(panel, 0, "independent audio buffer preserves paused video selection");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Decodes actual VP9 and AV1 WebM streams through MediaSource. / 실제 VP9와 AV1 WebM을 MediaSource로 복호한다.
+     * @throws Exception if the local server or video source fails / 로컬 서버 또는 영상 소스가 실패하면 */
+    public void testMediaSourceVp9AndAv1Frames() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String[][] inputs = { { "vp9-hidden", "vp9", "80x64" }, { "av1-hidden", "av01.0.04M.08", "64x48" } };
+            for (String[] input : inputs) { // 기존 독립 영상 표본을 스트리밍 응답으로 제공한다.
+                String path = "/media/" + input[0] + ".webm";
+                server.routeFixed(path, new TestHttpServer.Response(200).bytes("video/webm", videoFixture(path)));
+                server.routeFixed("/" + input[0], TestHttpServer.Response.html("<style>body{margin:0}video{width:96px;height:72px;display:block}</style>"
+                        + "<video id=v></video><script>const v=document.getElementById('v'),s=new MediaSource();"
+                        + "v.onerror=()=>document.title='media error '+v.error.code;"
+                        + "s.onsourceopen=()=>{const b=s.addSourceBuffer('video/webm;codecs=" + input[1] + "');"
+                        + "b.onupdateend=()=>s.endOfStream();fetch('" + path + "').then(r=>r.arrayBuffer()).then(x=>b.appendBuffer(x));};"
+                        + "v.onloadeddata=()=>document.title=v.videoWidth+'x'+v.videoHeight;v.src=URL.createObjectURL(s);</script>"));
+            }
+            server.start();
+            panel.setVideoModuleEnabled(true);
+            for (String[] input : inputs) { // 두 코덱 모두 실제 미디어 태스크를 거쳐 첫 화면을 그린다.
+                panel.setPage(server.url("/" + input[0]));
+                title(panel, input[2]);
+                awaitVideoPaint(panel);
+            }
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Waits until a saturated test color is displayed in the media element. / 미디어 요소에 채도가 높은 시험 색이 표시될 때까지 기다린다.
      * @param panel browser panel / 브라우저 패널
      * @param channel bit shift of the expected channel / 기대 색 채널의 비트 이동

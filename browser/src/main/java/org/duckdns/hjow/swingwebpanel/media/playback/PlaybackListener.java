@@ -28,6 +28,12 @@ public interface PlaybackListener {
         void videoFrameChanged();
     }
 
+    /** Listener for resource track catalog changes. / 리소스 트랙 목록 변경을 받는 리스너. */
+    interface Tracks extends PlaybackListener {
+        /** Reports a catalog change after the first metadata event. / 첫 메타데이터 이벤트 뒤 목록이 바뀌었음을 알린다. */
+        void tracksChanged();
+    }
+
     /**
      * The headers were read and the media can be played: the duration and the format are known.
      * <p>

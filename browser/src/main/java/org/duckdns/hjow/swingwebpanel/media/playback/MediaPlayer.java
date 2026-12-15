@@ -11,6 +11,8 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ContainerAudio;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
+import org.duckdns.hjow.swingwebpanel.media.streaming.StreamingInput;
+import org.duckdns.hjow.swingwebpanel.media.streaming.StreamingPlayback;
 
 /**
  * The player of one audio resource (plan items P18-08, P18-10). It owns the encoded data in memory or on disk (within
@@ -126,6 +128,8 @@ public final class MediaPlayer {
 
     /** Notification type for a changed video picture. / 바뀐 영상 화면의 알림 유형. */
     private static final int N_VIDEO = 10;
+    /** Notification type for a changed streaming track list. / 바뀐 스트리밍 트랙 목록의 알림 유형. */
+    private static final int N_TRACKS = 11;
 
     /**
      * Opens the outputs; null means that there is no sound device (playing then fails).
@@ -398,6 +402,9 @@ public final class MediaPlayer {
     /** Document track state when this is an HTML media element player. / HTML 미디어 요소의 재생기일 때 문서 트랙 상태. */
     private final TrackPlayback tracks;
 
+    /** Appended MSE input selected for this player. / 이 재생기에서 고른 MSE 추가 입력. */
+    private StreamingInput streamingInput;
+
     /** Whether the picture should be updated even while playback is paused, guarded by lock. / 일시정지 중에도 화면을 갱신할지 여부. lock으로 보호한다. */
     private boolean videoSelectionChanged;
 
@@ -506,7 +513,7 @@ public final class MediaPlayer {
      * @throws IllegalStateException if already started or closed / 이미 시작했거나 닫았으면
      */
     public void loadMedia(MediaData encoded, String type) {
-        start(encoded, null, -1, type);
+        start(encoded, null, -1, type, null);
     }
 
     /**
@@ -517,7 +524,16 @@ public final class MediaPlayer {
      * @param type MIME type hint or null / MIME 타입 힌트 또는 null
      */
     public void loadProgressive(MediaSpool.Reader input, long length, String type) {
-        start(null, input, length, type);
+        start(null, input, length, type, null);
+    }
+
+    /** Opens an appended media timeline on the decoder worker. / 추가 미디어 시간축을 복호 작업 스레드에서 연다.
+     * @param input live buffer snapshots / 실시간 버퍼 스냅샷 */
+    public void loadAppended(StreamingInput input) {
+        if (tracks == null || input == null) {
+            throw new IllegalArgumentException("appended input and track state are required");
+        }
+        start(null, null, -1, null, input);
     }
 
     /**
@@ -540,6 +556,17 @@ public final class MediaPlayer {
     /** Wakes playback or seeking when more encoded bytes arrive. / 인코딩 바이트가 더 오면 재생 또는 탐색을 깨운다. */
     public void inputProgressed() {
         synchronized (lock) {
+            if (source instanceof StreamingPlayback) {
+                videoSelectionChanged = true;
+                StreamingPlayback stream = (StreamingPlayback) source;
+                MediaInfo current = info;
+                if (current != null && current.getFrameCount() != stream.getFrameCount()) {
+                    info = new MediaInfo(current.getSampleRate(), current.getChannels(), stream.getFrameCount(), true);
+                }
+                if (output instanceof ClockedOutput && stream.hasAudio()) {
+                    reopenRequested = true;
+                }
+            }
             lock.notifyAll();
         }
     }
@@ -551,8 +578,9 @@ public final class MediaPlayer {
      * @param input the progressive reader or null / 수신 중 판독기 또는 null
      * @param length the declared size, or -1 / 선언 크기 또는 -1
      * @param type MIME type hint / MIME 타입 힌트
+     * @param streamingInput appended media snapshots or null / 추가 미디어 스냅샷 또는 null
      */
-    private void start(MediaData encoded, MediaSpool.Reader input, long length, String type) {
+    private void start(MediaData encoded, MediaSpool.Reader input, long length, String type, StreamingInput streamingInput) {
         synchronized (lock) {
             if (closed || thread != null) {
                 throw new IllegalStateException("the player was already loaded or closed");
@@ -561,6 +589,7 @@ public final class MediaPlayer {
             this.progressiveInput = input;
             this.declaredLength = length;
             this.mime = type;
+            this.streamingInput = streamingInput;
             Thread t = new Thread(new Runnable() {
                 /**
                  * Runs the playback thread.
@@ -906,6 +935,9 @@ public final class MediaPlayer {
         }
         BufferedPcmSource buffered = (BufferedPcmSource) current;
         long position = (long) (getPosition() * buffered.getSampleRate());
+        if (current instanceof StreamingPlayback) {
+            return canDecodeAt(buffered, position) && (buffered.getFrameCount() < 0 || position < buffered.getFrameCount());
+        }
         return position < buffered.getFrameCount() && canDecodeAt(buffered, position);
     }
 
@@ -915,6 +947,9 @@ public final class MediaPlayer {
      * @return true if the block can be read / 블록을 읽을 수 있으면 true
      */
     private static boolean canDecodeAt(BufferedPcmSource source, long position) {
+        if (source instanceof StreamingPlayback) {
+            return ((StreamingPlayback) source).canRead(position);
+        }
         long endOfBlock = Math.min(source.getFrameCount(), position + source.getDecodeBlockFrames());
         return source.getBufferedFrames() >= endOfBlock;
     }
@@ -1007,6 +1042,10 @@ public final class MediaPlayer {
      * @throws InterruptedException if closing interrupts the wait / 닫기 때문에 대기가 인터럽트되면
      */
     private PcmSource openSource() throws MediaException, InterruptedException {
+        if (streamingInput != null) {
+            TrackPlayback.VideoTracks video = videoProvider instanceof TrackPlayback.VideoTracks ? (TrackPlayback.VideoTracks) videoProvider : null;
+            return new StreamingPlayback(streamingInput, video, tracks, limits);
+        }
         if (progressiveInput != null) {
             PcmSource early = null;
             try {
@@ -1226,6 +1265,9 @@ public final class MediaPlayer {
             if (n == READ_FAILED) {
                 return -1;
             }
+            if (n == 0 && streamingInput != null) { // 읽기 직전에 구간이 제거됐으면 다음 작업에서 버퍼를 다시 확인한다.
+                return -1;
+            }
             if (n < 0) {
                 eof = true;
                 if (conv != null) {
@@ -1251,7 +1293,7 @@ public final class MediaPlayer {
      * @throws InterruptedException if closing interrupts the wait / 닫기 때문에 대기가 인터럽트되면
      */
     private boolean waitForInput() throws InterruptedException {
-        if (progressiveInput == null || !(source instanceof BufferedPcmSource)) {
+        if ((progressiveInput == null && streamingInput == null) || !(source instanceof BufferedPcmSource)) {
             return false;
         }
         BufferedPcmSource pcm = (BufferedPcmSource) source;
@@ -1280,12 +1322,12 @@ public final class MediaPlayer {
      * @throws InterruptedException if closing interrupts the wait / 닫기 때문에 대기가 인터럽트되면
      */
     private boolean waitForSeekInput(long frame) throws InterruptedException {
-        if (progressiveInput == null || !(source instanceof BufferedPcmSource)) {
+        if ((progressiveInput == null && streamingInput == null) || !(source instanceof BufferedPcmSource)) {
             return false;
         }
         BufferedPcmSource pcm = (BufferedPcmSource) source;
         long required = Math.min(frame + 1, pcm.getFrameCount());
-        if (pcm.getBufferedFrames() >= required) {
+        if (streamingInput == null ? pcm.getBufferedFrames() >= required : ((StreamingPlayback) pcm).canRead(frame)) {
             return false;
         }
         // 이전 위치에서 장치에 넣은 소리를 지운다. 새 탐색이나 닫기 요청은 바이트 도착을 기다리지 않는다.
@@ -1294,7 +1336,8 @@ public final class MediaPlayer {
             device.flush();
         }
         synchronized (lock) {
-            if (!closed && seekRequest == frame && pcm.getBufferedFrames() < required) {
+            boolean ready = streamingInput == null ? pcm.getBufferedFrames() >= required : ((StreamingPlayback) pcm).canRead(frame);
+            if (!closed && seekRequest == frame && !ready) {
                 lock.wait(IDLE_CHECK_MILLIS);
             }
         }
@@ -1737,7 +1780,18 @@ public final class MediaPlayer {
      * @throws InterruptedException if playback was closed during decode / 복호 중 재생을 닫았으면 */
     private boolean refreshPlaybackPicture() throws InterruptedException {
         try {
+            java.util.List<TrackPlayback.Track> before = tracks == null ? null : tracks.tracks();
             updateVideo(livePosition());
+            if (tracks != null && before != tracks.tracks()) {
+                report(N_TRACKS, null, 0);
+                if (source instanceof StreamingPlayback && output != null) {
+                    boolean clocked = output instanceof ClockedOutput;
+                    boolean needsClock = !((StreamingPlayback) source).hasAudio();
+                    if (clocked != needsClock) {
+                        reopenOutput();
+                    }
+                }
+            }
             return true;
         } catch (MediaException error) {
             if (error.getKind() == MediaException.Kind.CANCELLED) {
@@ -1970,6 +2024,11 @@ public final class MediaPlayer {
             case N_VIDEO:
                 if (l instanceof PlaybackListener.Video) {
                     ((PlaybackListener.Video) l).videoFrameChanged();
+                }
+                break;
+            case N_TRACKS:
+                if (l instanceof PlaybackListener.Tracks) {
+                    ((PlaybackListener.Tracks) l).tracksChanged();
                 }
                 break;
             default:

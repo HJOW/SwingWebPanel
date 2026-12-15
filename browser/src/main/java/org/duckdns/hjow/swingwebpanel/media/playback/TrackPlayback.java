@@ -85,6 +85,42 @@ public final class TrackPlayback {
         return tracks;
     }
 
+    /** Updates a streaming catalog while preserving choices for existing tracks. / 스트리밍 목록을 갱신하며 기존 트랙 선택을 보존한다.
+     * @param values current container metadata / 현재 컨테이너 메타데이터 */
+    public synchronized void refresh(List<Track> values) {
+        Set<String> previousAudio = new HashSet<String>();
+        Set<String> previousVideo = new HashSet<String>();
+        for (Track track : tracks) { // 유지할 수 있는 기존 선택의 식별자를 구분한다.
+            (track.video ? previousVideo : previousAudio).add(track.id);
+        }
+        boolean keepVideo = false;
+        for (Track track : values) { // 이전 영상 선택이 현재 목록에도 있는지 확인한다.
+            keepVideo |= track.video && track.id.equals(video);
+        }
+        boolean defaultVideo = !keepVideo && (video != null || previousVideo.isEmpty());
+        Set<String> enabled = new HashSet<String>();
+        String selected = null;
+        List<Track> next = new ArrayList<Track>();
+        for (Track track : values) { // 그대로 남은 트랙은 요소의 설정을 유지하고 새 트랙에만 기본 설정을 적용한다.
+            boolean initial;
+            if (track.video) {
+                initial = keepVideo ? track.id.equals(video) : defaultVideo && selected == null && track.initial;
+                if (initial) {
+                    selected = track.id;
+                }
+            } else {
+                initial = previousAudio.contains(track.id) ? audio.contains(track.id) : track.initial;
+                if (initial) {
+                    enabled.add(track.id);
+                }
+            }
+            next.add(new Track(track.id, track.video, track.kind, track.label, track.language, initial));
+        }
+        audio = Collections.unmodifiableSet(enabled);
+        video = selected;
+        tracks = Collections.unmodifiableList(next);
+    }
+
     /** Returns the current immutable selection of audio tracks. / 현재 활성 오디오 트랙의 불변 선택을 반환한다.
      * @return enabled identifiers / 활성 식별자 */
     public Set<String> audio() {
@@ -100,7 +136,7 @@ public final class TrackPlayback {
     /** Changes the selection for the current resource. / 현재 리소스의 선택을 바꾼다.
      * @param enabled enabled audio identifiers / 활성 오디오 식별자
      * @param selected selected video identifier or null / 선택 영상 식별자 또는 null */
-    public void choose(Set<String> enabled, String selected) {
+    public synchronized void choose(Set<String> enabled, String selected) {
         audio = Collections.unmodifiableSet(new HashSet<String>(enabled));
         video = selected;
     }

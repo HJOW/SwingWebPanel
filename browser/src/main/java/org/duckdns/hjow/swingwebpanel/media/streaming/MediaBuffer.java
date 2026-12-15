@@ -44,6 +44,8 @@ public final class MediaBuffer {
     private Segment initialization;
     /** Encoded fragments kept in append order. / 추가 순서대로 보관한 인코딩 조각. */
     private final List<Piece> pieces = new ArrayList<Piece>();
+    /** Current normalized presentation intervals. / 현재 정규화한 표시 시간 구간. */
+    private MediaRanges visible = MediaRanges.EMPTY;
     /** Running encoded byte count. / 누적 인코딩 바이트 수. */
     private int bytes;
     /** Sequence-mode position for the next segment. / 순서 모드에서 다음 세그먼트를 놓을 위치. */
@@ -88,7 +90,11 @@ public final class MediaBuffer {
             }
             double start = Math.max(windowStart, segment.timestamp + translation);
             double end = Math.min(windowEnd, segment.endTimestamp + translation);
+            if (start < end && visible.size() != 0 && visible.end(visible.size() - 1) > start) {
+                remove(start, end);
+            }
             pieces.add(new Piece(initialization, segment, translation, MediaRanges.of(start, end)));
+            visible = visible.add(start, end);
         }
     }
 
@@ -100,19 +106,14 @@ public final class MediaBuffer {
     /** Returns the buffered time intervals after removal and clipping. / 삭제와 창 제한을 반영한 버퍼 시간 구간을 반환한다.
      * @return normalized ranges / 정규화된 구간 */
     public MediaRanges buffered() {
-        MediaRanges result = MediaRanges.EMPTY;
-        for (Piece piece : pieces) { // 각 조각의 표시 구간을 하나의 정규화 목록에 합친다.
-            for (int range = 0; range < piece.ranges.size(); range++) { // 잘림으로 나뉜 구간을 각각 더한다.
-                result = result.add(piece.ranges.start(range), piece.ranges.end(range));
-            }
-        }
-        return result;
+        return visible;
     }
 
     /** Removes presentation intervals while preserving encoded prediction references. / 인코딩된 예측 참조를 유지하며 표시 시간 구간을 제거한다.
      * @param start first removed time / 제거 시작 시각
      * @param end exclusive end of removal / 제거 끝 시각 */
     public void remove(double start, double end) {
+        MediaRanges remaining = MediaRanges.EMPTY;
         for (int i = 0; i < pieces.size(); i++) { // 조각의 표시 구간을 제거 범위 앞뒤로 자른다.
             Piece piece = pieces.get(i);
             MediaRanges keep = MediaRanges.EMPTY;
@@ -122,13 +123,18 @@ public final class MediaBuffer {
                 keep = keep.add(low, Math.min(high, start)).add(Math.max(low, end), high);
             }
             pieces.set(i, new Piece(piece.initialization, piece.encoded, piece.offset, keep));
+            for (int j = 0; j < keep.size(); j++) { // 남은 표시 구간을 읽기용 목록에도 반영한다.
+                remaining = remaining.add(keep.start(j), keep.end(j));
+            }
         }
+        visible = remaining;
     }
 
     /** Drops the reference to all retained bytes. / 보관한 모든 바이트의 참조를 버린다. */
     public void clear() {
         initialization = null;
         pieces.clear();
+        visible = MediaRanges.EMPTY;
         bytes = 0;
         resetSequence();
     }

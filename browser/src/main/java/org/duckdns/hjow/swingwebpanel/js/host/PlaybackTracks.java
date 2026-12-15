@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
@@ -41,13 +42,8 @@ public final class PlaybackTracks {
     /** Publishes tracks from a successfully opened file. / 정상적으로 연 파일의 트랙을 공개한다.
      * @param playback the file player's track state / 파일 재생기의 트랙 상태 */
     void loadFile(TrackPlayback playback) {
-        for (TrackPlayback.Track track : playback.tracks()) { // 복호기가 공개한 순서를 유지해 목록을 채운다.
-            if (track.video) {
-                video.add(new Video(track.id, track.kind, track.label, track.language, null, track.initial));
-            } else {
-                audio.add(new Audio(track.id, track.kind, track.label, track.language, null, track.initial));
-            }
-        }
+        audio.updateFile(playback.tracks(), false);
+        video.updateFile(playback.tracks(), true);
     }
 
     /** Updates decoder selection from the HTML lists. / HTML 목록의 선택을 복호기에 반영한다.
@@ -241,6 +237,37 @@ public final class PlaybackTracks {
                     queue(new TrackEvent("removetrack", false, false, track));
                 }
             }
+        }
+
+        /** Reconciles a player's current metadata while preserving surviving track objects.
+         * 재생기의 현재 메타데이터와 목록을 맞추면서 남아 있는 트랙 객체를 보존한다.
+         * @param tracks player tracks / 재생기 트랙
+         * @param video whether this is the video list / 영상 목록인지 여부 */
+        void updateFile(List<TrackPlayback.Track> tracks, boolean video) {
+            List<Item> ordered = new ArrayList<Item>();
+            for (TrackPlayback.Track descriptor : tracks) { // 이 목록과 같은 종류만 컨테이너 순서대로 배치한다.
+                if (descriptor.video != video) {
+                    continue;
+                }
+                Item item = getTrackById(descriptor.id);
+                if (item == null) {
+                    item = video ? new Video(descriptor.id, descriptor.kind, descriptor.label, descriptor.language, null, descriptor.initial)
+                            : new Audio(descriptor.id, descriptor.kind, descriptor.label, descriptor.language, null, descriptor.initial);
+                    add(item);
+                }
+                ordered.add(item);
+            }
+            Iterator<Item> it = items.iterator();
+            while (it.hasNext()) { // 새 목록에서 없어지는 트랙을 제거하고 이벤트를 올린다.
+                Item item = it.next();
+                if (!ordered.contains(item)) {
+                    it.remove();
+                    item.list = null;
+                    queue(new TrackEvent("removetrack", false, false, item));
+                }
+            }
+            items.clear();
+            items.addAll(ordered);
         }
 
         /** Silently clears membership for resource replacement. / 리소스 교체 시 이벤트 없이 트랙을 제거한다. */

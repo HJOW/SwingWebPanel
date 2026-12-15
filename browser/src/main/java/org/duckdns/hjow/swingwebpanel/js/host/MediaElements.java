@@ -44,7 +44,9 @@ import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi.Stream;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaSourceObject;
+import org.duckdns.hjow.swingwebpanel.js.host.web.SourceBufferObject;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.MediaElementTap;
+import org.duckdns.hjow.swingwebpanel.media.streaming.StreamingInput;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveAudio;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -324,6 +326,8 @@ final class MediaElements implements MediaControlSource.VideoText {
 
     /** Task kind for a changed video picture. / 바뀐 영상 화면의 작업 종류. */
     private static final int K_VIDEO_FRAME = 20;
+    /** Task kind for a changed streaming track catalog. / 바뀐 스트리밍 트랙 목록 작업 종류. */
+    private static final int K_PLAYBACK_TRACKS = 21;
 
     /**
      * How long the transfer may give no data before <code>stalled</code> fires, in milliseconds (HTML5 4.7.10.5: three seconds).
@@ -897,7 +901,7 @@ final class MediaElements implements MediaControlSource.VideoText {
      * <p>
      * 재생기의 보고를 받아 DOM 소유자를 위해 줄 세운다.
      */
-    private final class PlayerLink implements PlaybackListener.Buffering, PlaybackListener.Video {
+    private final class PlayerLink implements PlaybackListener.Buffering, PlaybackListener.Video, PlaybackListener.Tracks {
 
         /** One redraw at a time for this player. / 이 재생기에서 다시 그리기 요청을 한 번에 하나씩 전달한다. */
         final AtomicBoolean videoPending = new AtomicBoolean();
@@ -907,6 +911,11 @@ final class MediaElements implements MediaControlSource.VideoText {
             if (videoPending.compareAndSet(false, true)) {
                 post(new Task(media, epoch, K_VIDEO_FRAME));
             }
+        }
+
+        /** Delivers updated streaming tracks to the document. / 새 스트리밍 트랙 목록을 문서에 전달한다. */
+        public void tracksChanged() {
+            post(new Task(media, epoch, K_PLAYBACK_TRACKS));
         }
         /**
          * The element state.
@@ -1484,8 +1493,10 @@ final class MediaElements implements MediaControlSource.VideoText {
             ended(m);
             break;
         case K_DURATION:
-            m.duration = t.number;
-            queue(m, "durationchange");
+            if (m.sourceAttachment == null) {
+                m.duration = t.number;
+                queue(m, "durationchange");
+            }
             break;
         case K_TIME:
             m.timePending.set(false);
@@ -1501,6 +1512,11 @@ final class MediaElements implements MediaControlSource.VideoText {
                 if (video != null) {
                     host().mediaControlsChanged(video);
                 }
+            }
+            break;
+        case K_PLAYBACK_TRACKS:
+            if (m.player != null && m.player.trackPlayback() != null) {
+                m.playbackTracks.loadFile(m.player.trackPlayback());
             }
             break;
         case K_FAILED:
@@ -1613,7 +1629,7 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @return true when the video can load / 영상을 로드할 수 있으면 true
      */
     private boolean canUseVideo(Media m) {
-        return m.stream != null || m.videoProvider != null || (!m.everLoaded && host().getVideoProvider() != null);
+        return m.stream != null || m.sourceAttachment != null || m.videoProvider != null || (!m.everLoaded && host().getVideoProvider() != null);
     }
 
     /**
@@ -1935,6 +1951,8 @@ final class MediaElements implements MediaControlSource.VideoText {
         private final MediaSourceObject source;
         /** Weak element reference, so object URLs do not keep detached elements alive. / 객체 URL이 제거된 요소를 살려 두지 않게 하는 약한 요소 상태. */
         private final WeakReference<Media> media;
+        /** The player reads immutable snapshots from this input. / 재생기가 읽는 불변 스냅샷의 입력. */
+        private final StreamingInput input = new StreamingInput();
 
         /** Captures the current resource selection. / 현재 리소스 선택을 기록한다.
          * @param source attached source / 연결 소스
@@ -1955,8 +1973,21 @@ final class MediaElements implements MediaControlSource.VideoText {
                     m.duration = duration;
                     queue(m, "durationchange");
                 }
-                if ("ended".equals(source.getReadyState())) {
+                boolean ended = "ended".equals(source.getReadyState());
+                if (ended) {
                     m.networkState = NETWORK_IDLE;
+                }
+                List<StreamingInput.Buffer> buffers = new ArrayList<StreamingInput.Buffer>();
+                for (SourceBufferObject buffer : source.playbackBuffers()) { // 작업 스레드에 전달할 불변 소스 버퍼 스냅샷을 모은다.
+                    buffers.add(new StreamingInput.Buffer(buffer, buffer.contentType(), buffer.snapshot()));
+                }
+                MediaRanges buffered = source.buffered();
+                input.publish(buffers, buffered, duration, ended);
+                if (m.player == null && buffered.size() > 0 && m.error == null) {
+                    createPlayer(m).loadAppended(input);
+                } else if (m.player != null) {
+                    m.player.inputProgressed();
+                    updateReadiness(m);
                 }
             }
         }
@@ -3002,7 +3033,7 @@ final class MediaElements implements MediaControlSource.VideoText {
             return;
         }
         m.info = info;
-        m.duration = info.getDuration();
+        m.duration = m.sourceAttachment == null ? info.getDuration() : m.sourceAttachment.source.getDuration();
         if (m.player != null) {
             m.playbackTracks.loadFile(m.player.trackPlayback());
         }
@@ -3017,7 +3048,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         m.defaultStart = 0;
         // 메타데이터를 알았으므로 재생 위치에서 활성인 텍스트 트랙 cue 를 계산한다.
         textTracks.timeMarchesOn(m);
-        if (m.fetch == null) {
+        if (m.fetch == null && m.sourceAttachment == null) {
             finishLoaded(m);
         } else {
             updateReadiness(m);
@@ -3031,20 +3062,22 @@ final class MediaElements implements MediaControlSource.VideoText {
     private boolean updateReadiness(Media m) {
         MediaPlayer player = m.player;
         Element e = m.element();
-        if (m.fetch == null || player == null || m.info == null || m.readyState >= HAVE_ENOUGH_DATA || m.buffering || m.seeking || e == null) {
+        boolean appended = m.sourceAttachment != null;
+        if ((m.fetch == null && !appended) || player == null || m.info == null || m.readyState >= HAVE_ENOUGH_DATA || m.buffering
+                || m.seeking || e == null) {
             return false;
         }
         boolean autoplay = wantsAutoplay(e);
         // metadata 힌트로 대기 중인 요소는 사용자가 재생을 요청할 때 준비 상태를 올린다.
-        if (m.paused && "metadata".equals(MediaPreload.keyword(e.getAttribute("preload"))) && !autoplay) {
+        if (!appended && m.paused && "metadata".equals(MediaPreload.keyword(e.getAttribute("preload"))) && !autoplay) {
             return false;
         }
-        MediaRanges received = player.getBuffered();
-        if (m.readyState == HAVE_METADATA && received.size() > 0 && received.end(0) > player.getPosition()) {
+        MediaRanges received = appended ? m.sourceAttachment.source.buffered() : player.getBuffered();
+        if (m.readyState == HAVE_METADATA && received.size() > 0 && (appended ? player.hasFutureData() : received.end(0) > player.getPosition())) {
             m.readyState = HAVE_CURRENT_DATA;
             reportLoadedData(m);
         }
-        boolean enough = received.size() > 0 && received.end(0) >= m.duration;
+        boolean enough = received.size() > 0 && received.end(0) >= m.duration && (!appended || player.hasFutureData());
         if (!enough && (m.readyState >= HAVE_FUTURE_DATA || !player.hasFutureData())) {
             return false;
         }
@@ -3056,7 +3089,7 @@ final class MediaElements implements MediaControlSource.VideoText {
                 notifyPlaying(m);
             }
         }
-        boolean started = enough && startAutoplay(m, autoplay);
+        boolean started = (enough || appended) && startAutoplay(m, autoplay);
         if (enough) {
             queue(m, "canplaythrough");
         }
@@ -3075,7 +3108,7 @@ final class MediaElements implements MediaControlSource.VideoText {
             if (m.buffering) {
                 m.buffering = false;
                 // 재생 스레드가 다음 블록을 읽을 수 있었던 시점의 보고를 사용한다.
-                if (m.fetch != null && !m.paused && m.error == null && m.readyState == HAVE_CURRENT_DATA) {
+                if ((m.fetch != null || m.sourceAttachment != null) && !m.paused && m.error == null && m.readyState == HAVE_CURRENT_DATA) {
                     m.readyState = HAVE_FUTURE_DATA;
                     queue(m, "canplay");
                     notifyPlaying(m);
@@ -3083,7 +3116,7 @@ final class MediaElements implements MediaControlSource.VideoText {
             }
             return;
         }
-        if (m.fetch != null && m.error == null && !m.paused && m.readyState >= HAVE_FUTURE_DATA) {
+        if ((m.fetch != null || m.sourceAttachment != null) && m.error == null && !m.paused && m.readyState >= HAVE_FUTURE_DATA) {
             m.buffering = true;
             m.readyState = HAVE_CURRENT_DATA;
             queue(m, "timeupdate");
@@ -3504,7 +3537,7 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @param value the new position / 새 위치
      */
     private void seek(Media m, double value) {
-        if (m.player == null || m.info == null || m.player.getSeekable().size() == 0) {
+        if (m.player == null || m.info == null || seekable(m).size() == 0) {
             return;
         }
         double v = value < 0 ? 0 : value;
@@ -3515,7 +3548,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         m.buffering = false;
         queue(m, "seeking");
         // 새 위치의 프레임을 아직 받지 않았으면 현재 데이터 상태를 내려 다시 받을 때까지 기다린다.
-        if (m.fetch != null && !m.player.getBuffered().contains(v)) {
+        if ((m.fetch != null || m.sourceAttachment != null) && !buffered(m).contains(v)) {
             if (m.readyState >= HAVE_FUTURE_DATA && !m.paused) {
                 queue(m, "waiting");
             }
