@@ -349,6 +349,28 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(27, 23, 0xff0000, "SVG content paints where the screen matrix places it");
     }
 
+    /** Confirms that adding a transform through the DOM moves the actual rasterized SVG. / DOM에서 변환을 추가하면 실제 SVG 화소가 이동하는지 확인한다. */
+    public void testSvgTransformListMutationRepaints() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='60' height='20'>"
+                + "<rect id='r' width='12' height='10' fill='red'/></svg>" + REPORT
+                + "<script>window.onload=function(){document.body.onclick=function(){var r=document.getElementById('r');"
+                + "var t=document.getElementById('s').createSVGTransform();t.setTranslate(20,0);"
+                + "r.transform.baseVal.appendItem(t);put('translated',r.getCTM().e);};put('ready','1');};</script>";
+        open("/svg-transform-list", "text/html; charset=UTF-8", html);
+        await("ready");
+        awaitPixel(4, 4, 0xff0000, "untranslated SVG rectangle");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Requests the viewport change by clicking in the image. / 이미지 안을 눌러 뷰포트 변경을 요청한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                        4, 4, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+        Check.equal("20", await("translated"), "list modification is visible to the coordinate query");
+        awaitPixel(4, 4, 0xffffff, "the old location clears after the list edit");
+        awaitPixel(24, 4, 0xff0000, "transformed rectangle moves in Swing");
+    }
+
     /**
      * Checks SVG element style, data, focus and event handling on a published page.
      * 게시된 페이지에서 SVG 요소의 스타일, 데이터, 포커스와 이벤트를 확인한다.

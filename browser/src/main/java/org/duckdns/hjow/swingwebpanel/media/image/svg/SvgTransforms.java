@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.image.svg;
 
 import java.awt.geom.AffineTransform;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -35,6 +36,11 @@ final class SvgTransforms {
      * @return the combined matrix, an identity for an empty list, or null if the text is invalid / 합친 행렬. 빈 목록은 단위 행렬, 잘못된 텍스트는 null
      */
     static AffineTransform parse(String text, boolean css, double refW, double refH) {
+        return parse(text, css, refW, refH, null);
+    }
+
+    /** Parses the composed matrix and optionally returns each validated function's SVG spelling. / 합성 행렬을 해석하고 요청 시 검증한 SVG 함수별 표기도 반환한다. */
+    static AffineTransform parse(String text, boolean css, double refW, double refH, List<String> expressions) {
         AffineTransform result = new AffineTransform();
         if (text == null) {
             return result;
@@ -66,6 +72,9 @@ final class SvgTransforms {
             AffineTransform f = function(fn, args, css, refW, refH);
             if (f == null) {
                 return null;
+            }
+            if (expressions != null) {
+                expressions.add(t.substring(st, close + 1));
             }
             result.concatenate(f);
             sc.skipWsAndCommas();

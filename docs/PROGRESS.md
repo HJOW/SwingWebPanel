@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c2-b2 SVG 변환 목록 및 값 생성 (2026-12-16) ===
+현재 작업 번호: P63-10-c2-b2, P63-10-c2-b 및 P63-10-c2 완료.
+완료한 내용: SVGTransform의 유형·각도·실시간 행렬과 SVGTransformList의 목록 연산·인덱스 쓰기·행렬 합성을 연결했다. SVG 루트의 길이·점·사각형·행렬·변환 생성 메서드를 제공한다.
+변경 파일: SvgTransformBindings, SvgTransformList, SvgTransformValue, SvgAnimatedLength, SvgDomBindings, MatrixBindings, SvgImage, SvgTransforms, DomBindingTest, MixedDocumentsIntegrationTest, 계획과 기능 표.
+검증 결과: JRE 6u45 집중 시험 74건 통과(build/p63-10-c2-b2-focus.log), sourcecheck 위반 0건. 실시간 행렬·리스트 갱신·분리 객체·Swing 화소·Canvas/DOMMatrix 회귀를 확인했다. SVG 2 좌표계 규격(https://www.w3.org/TR/SVG2/coords.html)을 2026-12-16 tools/webfetch로 조회했다.
+미해결 사항: 2D 변환을 지원하며 시간 애니메이션은 별개다. 각도 생성과 마커·텍스트의 레거시 연산은 P63-10-c3에서 추적한다.
+다음 작업 번호: P63-10-c3.
+
 === P63-10-c2-b1 SVG 뷰포트 행렬 (2026-12-16) ===
 현재 작업 번호: P63-10-c2-b1 완료.
 완료한 내용: getCTM·getScreenCTM·getTransformToElement를 SVG 렌더러의 중첩 뷰박스 변환과 인라인 SVG 상자의 HTML 뷰포트 위치·CSS 변환에 연결했다.
@@ -9062,6 +9070,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-10-c2-b2 | SVG 변환 객체·목록 및 기본값 생성 | JRE 6u45 집중 시험 74건
 
 - 2026-12-16 | P63-10-c2-b1 | SVG 중첩 뷰포트·화면·상대 행렬 | JRE 6u45 집중 시험 59건
 

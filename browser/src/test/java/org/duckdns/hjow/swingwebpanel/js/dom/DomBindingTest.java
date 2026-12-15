@@ -235,6 +235,28 @@ public class DomBindingTest {
                 + "detached.getCTM()===null].join()"), "nested viewport, outside viewport, relative offset and detached receiver");
     }
 
+    /** Verifies transform list reflection, live matrix mutation and detached SVG value factories. / 변환 목록 반영, 실시간 행렬 변경 및 분리 SVG 값 생성 메서드를 확인한다. */
+    public void testSvgTransformListAndRootFactories() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' width='80' height='40'><g id='g' "
+                + "transform='translate(2 3) rotate(90)'/><linearGradient id='p' gradientTransform='scale(2)'/></svg>");
+        Check.equal("true,true,2,2,90,3,true,2", e.eval(
+                "var s=document.getElementById('s'),g=document.getElementById('g'),p=document.getElementById('p');"
+                + "var t=g.transform,l=t.baseVal,first=l[0],live=first.matrix;"
+                + "[t instanceof SVGAnimatedTransformList,l instanceof SVGTransformList,l.numberOfItems,first.type,"
+                + "l[1].angle,p.gradientTransform.baseVal[0].type,first===l.getItem(0),live.e].join()"), "typed transforms and stable list access");
+        Check.equal("true,1,14,7,7,NoModificationAllowedError,1,14,1", e.eval(
+                "live.e=12;live.translateSelf(2,4);var m=g.getCTM(),err='';"
+                + "try{t.animVal[0].matrix.a=3}catch(e){err=e.name};var flat=l.consolidate();"
+                + "[first.matrix===live,first.type,m.e,m.f,live.f,err,l.length,flat.matrix.e,Math.round(flat.matrix.b)].join()"),
+                "live DOMMatrix updates SVG geometry and consolidation");
+        Check.equal("8,true,true,true,9,true,true,1,9", e.eval(
+                "var length=s.createSVGLength();length.value=8;var made=s.createSVGTransformFromMatrix({e:9});"
+                + "var other=p.gradientTransform.baseVal,firstAppend=other.appendItem(made),copy=l.appendItem(made);"
+                + "var detached=l.removeItem(1);detached.setTranslate(9,0);var q=s.createSVGTransform();"
+                + "[length.value,s.createSVGPoint() instanceof DOMPoint,s.createSVGRect() instanceof DOMRect,s.createSVGMatrix().isIdentity,"
+                + "made.matrix.e,firstAppend===made,copy!==made,q.type,detached.matrix.e].join()"), "detached factories and copying attached items");
+    }
+
     /**
      * Checks renderer-backed boxes of shape, group, reference and detached SVG elements.
      * 도형·그룹·참조·분리 SVG 요소의 렌더러 경계 상자를 확인한다.

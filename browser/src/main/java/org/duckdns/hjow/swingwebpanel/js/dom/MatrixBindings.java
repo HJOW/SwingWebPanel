@@ -142,7 +142,18 @@ public final class MatrixBindings {
             if (m == null) {
                 throw JsException.typeError("Illegal invocation");
             }
-            run(m, args);
+            if (m instanceof SvgTransformValue.LiveMatrix) {
+                SvgTransformValue.LiveMatrix matrix = (SvgTransformValue.LiveMatrix) m;
+                DomMatrix copy = matrix.scratch();
+                run(copy, args);
+                try {
+                    matrix.commit(copy);
+                } catch (org.duckdns.hjow.swingwebpanel.dom.DomException failure) {
+                    throw bridge.domError(failure);
+                }
+            } else {
+                run(m, args);
+            }
             return self;
         }
 

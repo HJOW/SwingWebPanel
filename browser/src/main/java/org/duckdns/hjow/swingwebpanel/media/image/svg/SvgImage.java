@@ -238,6 +238,17 @@ public final class SvgImage {
         return new SvgRenderer(document, probe).viewportTransform(snapshot.selected, width, height, outer);
     }
 
+    /** Parses the transform attribute as individual functions for a DOM list. / DOM 목록으로 쓰도록 변환 속성을 개별 함수로 해석한다. */
+    public static String[] parseTransformItems(String source) {
+        java.util.List<String> expressions = new java.util.ArrayList<String>();
+        return SvgTransforms.parse(source, false, 0, 0, expressions) == null ? new String[0] : expressions.toArray(new String[expressions.size()]);
+    }
+
+    /** Builds a transform using the same attribute parser as painting. / 그리기와 같은 속성 해석기로 변환을 만든다. */
+    public static AffineTransform parseTransform(String source) {
+        return SvgTransforms.parse(source, false, 0, 0);
+    }
+
     /**
      * Records the ids of an element and its descendants.
      * <p>

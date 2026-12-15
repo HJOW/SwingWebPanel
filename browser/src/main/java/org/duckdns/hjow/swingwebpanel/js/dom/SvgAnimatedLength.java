@@ -28,6 +28,8 @@ final class SvgAnimatedLength {
     private final int axis;
     /** Default for an absent or invalid attribute. 특성이 없거나 잘못됐을 때의 기본값. */
     private final SvgLength initial;
+    /** Value of an SVGLength detached from any content attribute. / 콘텐츠 속성에서 분리된 SVGLength 값. */
+    private SvgLength detached;
     /** Writable base value. 쓰기 가능한 기본값. */
     private final Value base = new Value(false);
     /** Read-only value, equal to the base value without animation. 애니메이션이 없을 때 기본값과 같은 읽기 전용 값. */
@@ -73,6 +75,9 @@ final class SvgAnimatedLength {
      * @return the current scalar length / 현재 스칼라 길이
      */
     private SvgLength current() {
+        if (owner == null) {
+            return detached == null ? initial : detached;
+        }
         SvgLength length = SvgLength.parse(owner.getAttributeNS(null, attribute));
         if (length == null && "radialGradient".equals(owner.getLocalName()) && ("fx".equals(attribute) || "fy".equals(attribute))) {
             length = SvgLength.parse(owner.getAttributeNS(null, "fx".equals(attribute) ? "cx" : "cy"));
@@ -122,7 +127,7 @@ final class SvgAnimatedLength {
     private double percentBase(int direction, double outer) {
         double scale = 1;
         // 조상의 viewBox 또는 명시 크기를 기준으로 하고 백분율인 조상은 상위 기준까지 추적한다.
-        for (Element svg = SvgDomBindings.ownerOf(owner); svg != null; svg = SvgDomBindings.ownerOf(svg)) {
+        for (Element svg = owner == null ? null : SvgDomBindings.ownerOf(owner); svg != null; svg = SvgDomBindings.ownerOf(svg)) {
             double[] viewBox = SvgImage.parseViewBoxValues(svg.getAttributeNS(null, "viewBox"));
             if (viewBox != null) {
                 return scale * viewBox[2 + direction];
@@ -277,7 +282,12 @@ final class SvgAnimatedLength {
             if (Double.isNaN(value) || Double.isInfinite(value)) {
                 throw JsException.typeError("The SVG length must be finite");
             }
-            owner.setAttributeNS(null, attribute, Ops.toString(Js.num(value)) + suffix);
+            String serialized = Ops.toString(Js.num(value)) + suffix;
+            if (owner == null) {
+                detached = SvgLength.parse(serialized);
+            } else {
+                owner.setAttributeNS(null, attribute, serialized);
+            }
         }
     }
 }
