@@ -14,6 +14,8 @@ ISO/IEC 18181-2:2026의 공개 미리보기에서 코어가 담기는 상자 구
 
 3×2 RGB 무손실 시험 스트림은 합성 PPM을 FFmpeg의 libjxl(`-distance 0 -effort 3`)로 인코딩했다. 다시 복호한 PPM은 입력과 SHA-256이 일치했다. JRE 6u45의 컨테이너 시험 4건은 그 스트림의 독립 형식·단일 상자·분할 상자와 잘못된 입력을 확인한다. 공개 적합성 자료 `cafe`(381,505→381,255바이트), `bench_oriented_brg`(184,341→183,981바이트), `alpha_triangles`(61→61바이트)에서도 JRE 6u45로 꺼낸 코드스트림과 원래 입력을 FFmpeg의 libjxl로 복호하면 각각 RGBA64LE 화소가 일치했다. [libjxl 적합성 자료](https://github.com/libjxl/conformance)
 
+Part 1 2판 B.2.1과 D.1~D.3에 따라 하위 비트부터 필드를 읽고 원래 크기와 표시 방향을 얻는다. 2026-12-15에 판매처 미리보기와 공개 색인에서 필요한 구절을 확인했다. 적합성 자료 세 개와 3×2 무손실 스트림의 표시 크기를 FFmpeg의 libjxl과 대조했다. 전치 방향 5인 `bench_oriented_brg`는 저장 크기 500×606, 표시 크기 606×500이다. JRE 6u45에서 일곱 종횡비와 네 크기 부호의 상한, 잘림 및 한도를 포함한 전용 검증 7건을 통과했다. [2024년판 미리보기](https://cdn.standards.iteh.ai/samples/85066/82cf93f5519e4d5b8ff2a9e06f69d97e/ISO-IEC-18181-1-2024.pdf) [D.1~D.3 공개 색인](https://previewnorm.com/iso/ISO%20IEC%2018181-1-2024%20PDF.pdf#page=24)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

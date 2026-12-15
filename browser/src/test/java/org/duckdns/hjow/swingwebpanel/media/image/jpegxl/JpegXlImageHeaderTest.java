@@ -1,0 +1,229 @@
+package org.duckdns.hjow.swingwebpanel.media.image.jpegxl;
+
+import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
+
+import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/**
+ * Checks the JPEG XL size and orientation fields against reference codestreams and boundary cases.
+ * <p>
+ * JPEG XL 크기와 방향 필드를 기준 코드스트림과 경계 사례에 대조한다.
+ */
+public final class JpegXlImageHeaderTest {
+
+    /** Creates the test suite. / 시험 모음을 만든다. */
+    public JpegXlImageHeaderTest() {
+    }
+
+    /**
+     * Checks independently encoded JPEG XL image sizes, including an oriented conformance image.
+     * <p>
+     * 방향이 지정된 적합성 이미지를 포함하여 독립적으로 인코딩한 JPEG XL 이미지 크기를 검증한다.
+     *
+     * @throws MediaException if the header cannot be read / 헤더를 읽을 수 없으면 발생
+     */
+    public void testReferenceDimensionsAndOrientation() throws MediaException {
+        assertHeader("ff0a084010090800", 3, 2, 1, 3, 2);
+        assertHeader("ff0aea1260be0442", 500, 606, 5, 606, 500);
+        assertHeader("ff0afa31e89f8010", 1280, 1600, 1, 1280, 1600);
+        assertHeader("ff0afa1fc1c86004", 1024, 1024, 1, 1024, 1024);
+    }
+
+    /**
+     * Checks the seven ratios, both explicit size representations, and all eight orientations.
+     * <p>
+     * 일곱 종횡비와 두 명시적 크기 형식 및 여덟 방향을 검사한다.
+     *
+     * @throws MediaException if the header cannot be read / 헤더를 읽을 수 없으면 발생
+     */
+    public void testAspectRatiosAndUnsignedWidths() throws MediaException {
+        int[] widths = { 48, 40, 48, 53, 60, 71, 50, 80 };
+        // 높이가 40인 축약 헤더에서 명시 너비와 모든 종횡비를 확인한다.
+        for (int ratio = 0; ratio < widths.length; ratio++) {
+            Fields fields = new Fields();
+            fields.put(1, 1);
+            fields.put(4, 5);
+            fields.put(ratio, 3);
+            if (ratio == 0) {
+                fields.put(5, 5);
+            }
+            fields.put(0, 1);
+            fields.put(1, 1);
+            fields.put(ratio, 3);
+            JpegXlImageHeader header = read(fields.bytes());
+            Check.equal(widths[ratio], header.width, "ratio " + ratio);
+            Check.equal(40, header.height, "compact height");
+            Check.equal(1 + ratio, header.orientation, "orientation " + ratio);
+            Check.equal(ratio < 4 ? widths[ratio] : 40, header.displayWidth(), "display width");
+        }
+        int[] bits = { 9, 13, 18, 30 };
+        // 네 구간의 최댓값이 부호 있는 값으로 잘리지 않는지 확인한다.
+        for (int choice = 0; choice < bits.length; choice++) {
+            Fields fields = new Fields();
+            fields.put(0, 1);
+            fields.put(0, 2);
+            fields.put(0, 9);
+            fields.put(0, 3);
+            fields.put(choice, 2);
+            fields.put((1 << bits[choice]) - 1, bits[choice]);
+            fields.put(1, 1);
+            byte[] encoded = fields.bytes();
+            DecodeLimits limits = new DecodeLimits(1L << 30, encoded.length, 1, 1L << 30);
+            JpegXlImageHeader header = JpegXlImageHeader.read(new JpegXlBits(encoded), limits);
+            Check.equal(1 << bits[choice], header.width, "full width case " + choice);
+            Check.equal(1, header.height, "full height");
+        }
+    }
+
+    /**
+     * Confirms bit order, padding-free reads and controlled failures on incomplete or oversized headers.
+     * <p>
+     * 비트 순서와 패딩 없는 읽기를 확인하고 잘렸거나 과대한 헤더를 거부하는지 검증한다.
+     *
+     * @throws MediaException if the valid fields cannot be read / 유효한 필드를 읽을 수 없으면 발생
+     */
+    public void testBitOrderAndFailedHeaders() throws MediaException {
+        JpegXlBits bits = new JpegXlBits(bytes("81ffffffff5a"));
+        Check.isTrue(bits.read(0) == 0, "zero bit field");
+        Check.isTrue(bits.read(7) == 1, "least significant bits first");
+        Check.isTrue(bits.read(32) == 0xffffffffL, "unsigned 32-bit field across bytes");
+        Check.isTrue(bits.read(9) == 0xb5, "remaining nine bits");
+        try {
+            bits.read(1);
+            Check.isTrue(false, "end of stream");
+        } catch (MediaException ex) {
+            Check.isTrue(ex.getKind() == MediaException.Kind.CORRUPT, "no synthetic padding");
+        }
+        byte[] sample = bytes("ff0aea1260be0442");
+        // 방향을 읽을 수 있기 전의 모든 바이트 경계에서 잘림을 검사한다.
+        for (int length = 0; length < 7; length++) {
+            assertFailure(Arrays.copyOf(sample, length), DecodeLimits.DEFAULT, MediaException.Kind.CORRUPT);
+        }
+        assertFailure(bytes("89504e470d0a1a0a"), DecodeLimits.DEFAULT, MediaException.Kind.CORRUPT);
+        assertFailure(sample, new DecodeLimits(1000, sample.length, 1, 1000), MediaException.Kind.TOO_LARGE);
+    }
+
+    /**
+     * Checks stored and displayed dimensions parsed from an independent fixture prefix.
+     * <p>
+     * 독립 시험 자료에서 읽은 저장 치수와 표시 치수를 검사한다.
+     *
+     * @param prefix hexadecimal prefix / 16진수 앞부분
+     * @param width stored width / 저장 너비
+     * @param height stored height / 저장 높이
+     * @param orientation stored orientation / 기록된 방향
+     * @param displayWidth oriented width / 방향 적용 너비
+     * @param displayHeight oriented height / 방향 적용 높이
+     * @throws MediaException if the header cannot be read / 헤더를 읽을 수 없으면 발생
+     */
+    private static void assertHeader(String prefix, int width, int height, int orientation, int displayWidth, int displayHeight)
+            throws MediaException {
+        JpegXlImageHeader header = read(bytes(prefix));
+        Check.equal(width, header.width, "stored width");
+        Check.equal(height, header.height, "stored height");
+        Check.equal(orientation, header.orientation, "stored orientation");
+        Check.equal(displayWidth, header.displayWidth(), "displayed width");
+        Check.equal(displayHeight, header.displayHeight(), "displayed height");
+    }
+
+    /**
+     * Parses a header with the default limits.
+     * <p>
+     * 기본 한도로 헤더를 해석한다.
+     *
+     * @param data header bytes / 헤더 바이트
+     * @return parsed header / 해석한 헤더
+     * @throws MediaException if the header cannot be read / 헤더를 읽을 수 없으면 발생
+     */
+    private static JpegXlImageHeader read(byte[] data) throws MediaException {
+        return JpegXlImageHeader.read(new JpegXlBits(data), DecodeLimits.DEFAULT);
+    }
+
+    /**
+     * Checks that the header parser returns the required failure.
+     * <p>
+     * 헤더 파서가 요구한 실패를 반환하는지 검사한다.
+     *
+     * @param data header bytes / 헤더 바이트
+     * @param limits decoder limits / 디코더 한도
+     * @param kind expected failure / 기대하는 실패
+     */
+    private static void assertFailure(byte[] data, DecodeLimits limits, MediaException.Kind kind) {
+        try {
+            JpegXlImageHeader.read(new JpegXlBits(data), limits);
+            Check.isTrue(false, "expected " + kind);
+        } catch (MediaException ex) {
+            Check.isTrue(ex.getKind() == kind, "expected " + kind + ", got " + ex.getKind());
+        }
+    }
+
+    /**
+     * Converts hexadecimal fixture data to bytes.
+     * <p>
+     * 16진수 시험 자료를 바이트로 바꾼다.
+     *
+     * @param hex encoded values / 인코딩한 값
+     * @return bytes / 바이트 배열
+     */
+    private static byte[] bytes(String hex) {
+        byte[] data = new byte[hex.length() / 2];
+        // 두 문자씩 바이트 하나로 바꾼다.
+        for (int index = 0; index < data.length; index++) {
+            int offset = index * 2;
+            data[index] = (byte) Integer.parseInt(hex.substring(offset, offset + 2), 16);
+        }
+        return data;
+    }
+
+    /** Packs fixture fields from least to most significant bit. / 시험용 필드를 하위 비트부터 채운다. */
+    private static final class Fields {
+        /** Completed bytes including the signature. / 서명을 포함한 완성 바이트. */
+        private final ByteArrayOutputStream stream = new ByteArrayOutputStream();
+        /** Partially filled byte. / 일부만 채운 바이트. */
+        private int value;
+        /** Count of bits in the current byte. / 현재 바이트에 기록한 비트 수. */
+        private int filled;
+
+        /** Writes the codestream signature. / 코드스트림 서명을 쓴다. */
+        Fields() {
+            stream.write(255);
+            stream.write(10);
+        }
+
+        /**
+         * Appends a field in JPEG XL bit order.
+         * <p>
+         * JPEG XL의 비트 순서로 필드를 추가한다.
+         *
+         * @param field bits to write / 쓸 비트
+         * @param size number of bits / 비트 수
+         */
+        void put(int field, int size) {
+            // 입력의 낮은 비트부터 채우고 완성한 바이트를 내보낸다.
+            for (int bit = 0; bit < size; bit++) {
+                value |= ((field >>> bit) & 1) << filled;
+                if (++filled == 8) {
+                    stream.write(value);
+                    value = filled = 0;
+                }
+            }
+        }
+
+        /**
+         * Flushes the padded final byte and returns the fixture.
+         * <p>
+         * 패딩한 마지막 바이트를 쓰고 시험 자료를 반환한다.
+         *
+         * @return encoded test header / 인코딩한 시험 헤더
+         */
+        byte[] bytes() {
+            if (filled != 0) {
+                stream.write(value);
+            }
+            return stream.toByteArray();
+        }
+    }
+}
