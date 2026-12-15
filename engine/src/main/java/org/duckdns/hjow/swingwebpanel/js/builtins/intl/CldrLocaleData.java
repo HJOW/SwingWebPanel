@@ -30,6 +30,19 @@ final class CldrLocaleData {
         return values == null ? Collections.<String, String>emptyMap() : values;
     }
 
+    /** Applies a supplemental parent or truncates a final locale subtag. / 보충 자료의 상위 로케일을 적용하거나 마지막 부분 태그를 자른다. */
+    static String parent(String name, boolean collation) {
+        if ("root".equals(name)) {
+            return null;
+        }
+        String value = collation ? table("collationParent").get(name) : null;
+        if (value == null) {
+            value = table("parent").get(name);
+        }
+        int end = name.lastIndexOf('-');
+        return value != null ? LocaleIdentifier.lowerAscii(value) : end == -1 ? "root" : name.substring(0, end);
+    }
+
     /** Reads the generated package resource without using host locale services. / 호스트 로케일 서비스에 의존하지 않고 생성하는 패키지 자료를 읽는다. */
     private static Map<String, Map<String, String>> load() {
         InputStream input = CldrLocaleData.class.getResourceAsStream("locale.tsv");

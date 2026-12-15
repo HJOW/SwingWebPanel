@@ -49,7 +49,7 @@ Windows는 클래스패스 구분자로 세미콜론을 쓰고, 실행한 `java`
 
 ## ECMA-402 로케일 자료
 
-`tools/unicodegen/run.bat --cldr <core.zip> <locale.tsv> [zone.tab]` 또는 같은 인수의 `run.sh`는 CLDR 48.0의 보충·BCP 47·로케일·정렬·문자 체계 자료에서 별칭, likelySubtags와 로케일 선호도를 탭 구분 UTF-8 텍스트로 만든다. 선택 `zone.tab`은 IANA tzdb의 공개 지역별 시간대 자료다. 제품 표는 이 인수를 포함해 생성한다. 첫 행은 출처 주석이고 이후 행은 표 이름, 소문자 조회 키, 값 순서다. ZIP 항목을 직접 읽고 XML 외부 리소스를 요청하지 않는다. 심볼 이름과 출력을 검증하고 표와 키로 정렬한다. 종료 코드는 기본 모드와 같다. 제품과 테스트 코드는 변환기 클래스에 의존하지 않는다.
+`tools/unicodegen/run.bat --cldr <core.zip> <locale.tsv> [zone.tab]` 또는 같은 인수의 `run.sh`는 CLDR 48.0의 보충·BCP 47·로케일·정렬·문자 체계 자료에서 별칭, likelySubtags, 로케일 선호도와 목록 템플릿을 탭 구분 UTF-8 텍스트로 만든다. 선택 `zone.tab`은 IANA tzdb의 공개 지역별 시간대 자료다. 제품 표는 이 인수를 포함해 생성한다. 첫 행은 출처 주석이고 이후 행은 표 이름, 소문자 조회 키, 값 순서다. ZIP 항목을 직접 읽고 XML 외부 리소스를 요청하지 않는다. 심볼 이름과 출력을 검증하고 표와 키로 정렬한다. 종료 코드는 기본 모드와 같다. 제품과 테스트 코드는 변환기 클래스에 의존하지 않는다.
 
 2026-12-16에 `tools/webfetch`와 JRE 25로 받은 [CLDR 48.0 core.zip](https://unicode.org/Public/cldr/48/core.zip)의 SHA-256은 `06C7C698D6FD8D67CEFAC15A0206B0109B00E0EF1636F86F84449FA959561F74`이다. 변환기 실행은 JRE 6u45를 사용했다.
 

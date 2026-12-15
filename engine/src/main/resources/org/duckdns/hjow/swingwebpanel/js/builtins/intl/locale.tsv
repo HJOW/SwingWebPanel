@@ -9039,6 +9039,2826 @@ likelySubtag	zyn	zyn-Hani-CN
 likelySubtag	zyp	zyp-Latn-MM
 likelySubtag	zza	zza-Latn-TR
 likelySubtag	zzj	zzj-Hani-CN
+listAlias	root:or-narrow	or-short
+listAlias	root:or-short	or
+listAlias	root:standard-narrow	standard-short
+listAlias	root:standard-short	standard
+listAlias	root:unit	unit-short
+listAlias	root:unit-narrow	unit-short
+listAlias	root:unit-short	standard
+listPattern	ab:or:2	{0} ма {1}
+listPattern	ab:or:end	{0} ма {1}
+listPattern	ab:standard-narrow:2	{0}, {1}
+listPattern	ab:standard-narrow:end	{0}, {1}
+listPattern	ab:standard:2	{0}-и {1}-и
+listPattern	ab:standard:end	{0}-и {1}-и
+listPattern	ab:unit-short:2	{0} {1}
+listPattern	ab:unit-short:end	{0} {1}
+listPattern	ab:unit-short:middle	{0} {1}
+listPattern	ab:unit-short:start	{0} {1}
+listPattern	af:or:2	{0} of {1}
+listPattern	af:or:end	{0} of {1}
+listPattern	af:standard-narrow:end	{0}, {1}
+listPattern	af:standard:2	{0} en {1}
+listPattern	af:standard:end	{0} en {1}
+listPattern	af:unit-narrow:2	{0} {1}
+listPattern	af:unit-narrow:end	{0} {1}
+listPattern	af:unit-narrow:middle	{0} {1}
+listPattern	af:unit-narrow:start	{0} {1}
+listPattern	af:unit-short:2	{0}, {1}
+listPattern	af:unit-short:end	{0}, {1}
+listPattern	ak:or:2	{0} anaa {1}
+listPattern	ak:or:end	{0}, anaa {1}
+listPattern	ak:standard:2	{0} ne {1}
+listPattern	ak:standard:end	{0}, ne {1}
+listPattern	ak:unit-narrow:2	{0} {1}
+listPattern	ak:unit-narrow:end	{0} {1}
+listPattern	ak:unit-narrow:middle	{0} {1}
+listPattern	ak:unit-narrow:start	{0} {1}
+listPattern	am:or:2	{0} ወይም {1}
+listPattern	am:or:end	{0} ወይም {1}
+listPattern	am:or:middle	{0}፣ {1}
+listPattern	am:or:start	{0}፣ {1}
+listPattern	am:standard:2	{0} እና {1}
+listPattern	am:standard:end	{0} እና {1}
+listPattern	am:standard:middle	{0}፣ {1}
+listPattern	am:standard:start	{0}፣ {1}
+listPattern	an:or:2	{0} u {1}
+listPattern	an:or:end	{0} u {1}
+listPattern	an:standard:2	{0} y {1}
+listPattern	an:standard:end	{0} y {1}
+listPattern	an:unit-narrow:2	{0} {1}
+listPattern	an:unit-narrow:end	{0} {1}
+listPattern	an:unit-narrow:middle	{0} {1}
+listPattern	an:unit-narrow:start	{0} {1}
+listPattern	ar:or:2	{0} أو {1}
+listPattern	ar:or:end	{0} أو {1}
+listPattern	ar:or:middle	{0} أو {1}
+listPattern	ar:or:start	{0} أو {1}
+listPattern	ar:standard:2	{0} و{1}
+listPattern	ar:standard:end	{0} و{1}
+listPattern	ar:standard:middle	{0} و{1}
+listPattern	ar:standard:start	{0} و{1}
+listPattern	ar:unit-narrow:end	{0} و{1}
+listPattern	ar:unit-narrow:middle	{0} و{1}
+listPattern	ar:unit-narrow:start	{0} و{1}
+listPattern	ar:unit-short:end	{0}، و{1}
+listPattern	ar:unit-short:middle	{0}، و{1}
+listPattern	ar:unit-short:start	{0}، و{1}
+listPattern	as:or:2	{0} বা {1}
+listPattern	as:or:end	{0} বা {1}
+listPattern	as:standard-narrow:2	{0}, {1}
+listPattern	as:standard-narrow:end	{0}, {1}
+listPattern	as:standard:2	{0} আৰু {1}
+listPattern	as:standard:end	{0} আৰু {1}
+listPattern	as:unit-narrow:2	{0} {1}
+listPattern	as:unit-narrow:end	{0} {1}
+listPattern	as:unit-narrow:middle	{0} {1}
+listPattern	as:unit-narrow:start	{0} {1}
+listPattern	as:unit-short:2	{0}, {1}
+listPattern	as:unit-short:end	{0}, {1}
+listPattern	ast:or:2	{0} o {1}
+listPattern	ast:or:end	{0} o {1}
+listPattern	ast:standard:2	{0} y {1}
+listPattern	ast:standard:end	{0} y {1}
+listPattern	az:or-short:2	{0}, yaxud {1}
+listPattern	az:or:2	{0} yaxud {1}
+listPattern	az:or:end	{0}, yaxud {1}
+listPattern	az:standard-narrow:2	{0}, {1}
+listPattern	az:standard-narrow:end	{0}, {1}
+listPattern	az:standard:2	{0} və {1}
+listPattern	az:standard:end	{0} və {1}
+listPattern	az:unit-short:2	{0}, {1}
+listPattern	az:unit-short:end	{0}, {1}
+listPattern	ba:or-narrow:2	{0} йәки {1}
+listPattern	ba:or-narrow:end	{0} йәки {1}
+listPattern	ba:or-short:2	{0} йәки {1}
+listPattern	ba:or-short:end	{0} йәки {1}
+listPattern	ba:or:2	{0} йәки {1}
+listPattern	ba:or:end	{0} йәки {1}
+listPattern	ba:standard-narrow:2	{0} һәм {1}
+listPattern	ba:standard-narrow:end	{0} һәм {1}
+listPattern	ba:standard-short:2	{0} һәм {1}
+listPattern	ba:standard-short:end	{0} һәм {1}
+listPattern	ba:standard:2	{0} һәм {1}
+listPattern	ba:standard:end	{0} һәм {1}
+listPattern	ba:unit-narrow:2	{0} һәм {1}
+listPattern	ba:unit-narrow:end	{0} һәм {1}
+listPattern	ba:unit-short:2	{0} һәм {1}
+listPattern	ba:unit-short:end	{0} һәм {1}
+listPattern	ba:unit:2	{0} һәм {1}
+listPattern	ba:unit:end	{0} һәм {1}
+listPattern	be:or:2	{0} ці {1}
+listPattern	be:or:end	{0} ці {1}
+listPattern	be:standard:2	{0} і {1}
+listPattern	be:standard:end	{0} і {1}
+listPattern	be:unit-short:2	{0} {1}
+listPattern	be:unit-short:end	{0} {1}
+listPattern	be:unit-short:middle	{0} {1}
+listPattern	be:unit-short:start	{0} {1}
+listPattern	bew:or:2	{0} atawa {1}
+listPattern	bew:or:end	{0}, atawa {1}
+listPattern	bew:standard:2	{0} èn {1}
+listPattern	bew:standard:end	{0}, èn {1}
+listPattern	bew:unit-narrow:2	{0}, {1}
+listPattern	bew:unit-short:2	{0}, {1}
+listPattern	bew:unit:2	{0}, {1}
+listPattern	bg:or:2	{0} или {1}
+listPattern	bg:or:end	{0} или {1}
+listPattern	bg:standard-narrow:2	{0}, {1}
+listPattern	bg:standard:2	{0} и {1}
+listPattern	bg:standard:end	{0} и {1}
+listPattern	bg:unit-short:end	{0}, {1}
+listPattern	bg:unit:end	{0} и {1}
+listPattern	bgn:standard:2	{0} و {1}
+listPattern	bgn:standard:end	{0}، و {1}
+listPattern	bgn:standard:middle	{0}، {1}
+listPattern	bgn:standard:start	{0}، {1}
+listPattern	bgn:unit-narrow:2	{0} {1}
+listPattern	bgn:unit-narrow:end	{0} {1}
+listPattern	bgn:unit-narrow:middle	{0} {1}
+listPattern	bgn:unit-narrow:start	{0} {1}
+listPattern	bgn:unit-short:2	{0}، {1}
+listPattern	bgn:unit-short:end	{0}، {1}
+listPattern	blo:or:2	{0} koo {1}
+listPattern	blo:or:end	{0} koo {1}
+listPattern	blo:standard-short:2	{0} & {1}
+listPattern	blo:standard-short:end	{0} & {1}
+listPattern	blo:standard:2	{0} na {1}
+listPattern	blo:standard:end	{0} na {1}
+listPattern	blo:unit-narrow:2	{0}, {1}
+listPattern	blo:unit-narrow:end	{0}, {1}
+listPattern	bn:or:2	{0} বা {1}
+listPattern	bn:or:end	{0}, বা {1}
+listPattern	bn:standard-narrow:2	{0}, {1}
+listPattern	bn:standard-narrow:end	{0}, {1}
+listPattern	bn:standard:2	{0} এবং {1}
+listPattern	bn:standard:end	{0} এবং {1}
+listPattern	bn:unit-short:2	{0}, {1}
+listPattern	bn:unit-short:end	{0}, {1}
+listPattern	br:or:2	{0} pe {1}
+listPattern	br:or:end	{0} pe {1}
+listPattern	br:standard-short:2	{0} & {1}
+listPattern	br:standard-short:end	{0} & {1}
+listPattern	br:standard:2	{0} ha {1}
+listPattern	br:standard:end	{0} ha {1}
+listPattern	br:unit-short:2	{0}, {1}
+listPattern	br:unit-short:end	{0}, {1}
+listPattern	brx:standard:2	{0} आरो {1}
+listPattern	brx:standard:end	{0}, आरो {1}
+listPattern	bs-cyrl:standard:2	{0} и {1}
+listPattern	bs-cyrl:standard:end	{0} и {1}
+listPattern	bs:or:2	{0} ili {1}
+listPattern	bs:or:end	{0} ili {1}
+listPattern	bs:standard:2	{0} i {1}
+listPattern	bs:standard:end	{0} i {1}
+listPattern	bss:standard:end	{0} {1}
+listPattern	ca:or:2	{0} o {1}
+listPattern	ca:or:end	{0} o {1}
+listPattern	ca:standard:2	{0} i {1}
+listPattern	ca:standard:end	{0} i {1}
+listPattern	ccp:standard:2	{0} 𑄃𑄳𑄃 {1}
+listPattern	ccp:standard:end	{0} 𑄃𑄳𑄃 {1}
+listPattern	ccp:unit-short:2	{0}, {1}
+listPattern	ccp:unit-short:end	{0}, {1}
+listPattern	ceb:or:2	{0} o {1}
+listPattern	ceb:or:end	{0}, o {1}
+listPattern	ceb:standard-narrow:2	{0}, {1}
+listPattern	ceb:standard-narrow:end	{0}, {1}
+listPattern	ceb:standard:2	{0} ug {1}
+listPattern	ceb:standard:end	{0}, ug {1}
+listPattern	ceb:unit-narrow:2	{0} {1}
+listPattern	ceb:unit-narrow:end	{0} {1}
+listPattern	ceb:unit-narrow:middle	{0} {1}
+listPattern	ceb:unit-narrow:start	{0} {1}
+listPattern	ceb:unit-short:2	{0}, {1}
+listPattern	ceb:unit-short:end	{0}, {1}
+listPattern	chr:or:2	{0} ᎠᎴᏱᎩ {1}
+listPattern	chr:or:end	{0}, ᎠᎴᏱᎩ {1}
+listPattern	chr:standard-narrow:2	{0}, {1}
+listPattern	chr:standard-short:2	{0} & {1}
+listPattern	chr:standard-short:end	{0}, & {1}
+listPattern	chr:standard:2	{0} ᎠᎴ {1}
+listPattern	chr:standard:end	{0}, ᎠᎴ {1}
+listPattern	chr:unit-narrow:2	{0} {1}
+listPattern	chr:unit-narrow:end	{0} {1}
+listPattern	chr:unit-narrow:middle	{0} {1}
+listPattern	chr:unit-narrow:start	{0} {1}
+listPattern	chr:unit-short:2	{0}, {1}
+listPattern	chr:unit-short:end	{0}, {1}
+listPattern	co:or:2	{0} o {1}
+listPattern	co:or:end	{0} o {1}
+listPattern	co:standard:2	{0} è {1}
+listPattern	co:standard:end	{0} è {1}
+listPattern	cop:or-narrow:2	{0} ⲓⲉ {1}
+listPattern	cop:or-narrow:end	{0}, ⲓⲉ {1}
+listPattern	cop:or-short:2	{0} ⲓⲉ {1}
+listPattern	cop:or-short:end	{0}, ⲓⲉ {1}
+listPattern	cop:or:2	{0} ⲓⲉ {1}
+listPattern	cop:or:end	{0}, ⲓⲉ {1}
+listPattern	cop:standard-short:2	{0} & {1}
+listPattern	cop:standard-short:end	{0}, & {1}
+listPattern	cop:standard:2	{0} ⲛⲉⲙ {1}
+listPattern	cop:standard:end	{0}, ⲛⲉⲙ {1}
+listPattern	cop:unit-narrow:2	{0} {1}
+listPattern	cop:unit-narrow:end	{0} {1}
+listPattern	cop:unit-narrow:middle	{0} {1}
+listPattern	cop:unit-narrow:start	{0} {1}
+listPattern	cs:or:2	{0} nebo {1}
+listPattern	cs:or:end	{0} nebo {1}
+listPattern	cs:standard-narrow:2	{0}, {1}
+listPattern	cs:standard-narrow:end	{0}, {1}
+listPattern	cs:standard:2	{0} a {1}
+listPattern	cs:standard:end	{0} a {1}
+listPattern	cs:unit-narrow:2	{0} {1}
+listPattern	cs:unit-narrow:end	{0} {1}
+listPattern	cs:unit-narrow:middle	{0} {1}
+listPattern	cs:unit-narrow:start	{0} {1}
+listPattern	cs:unit-short:2	{0}, {1}
+listPattern	cs:unit:2	{0} a {1}
+listPattern	csw:or:2	{0} ᐊᐍᑳ {1}
+listPattern	csw:or:end	{0}, ᐊᐍᑳ {1}
+listPattern	csw:standard:2	{0} ᐊᐠᐘ {1}
+listPattern	cu:standard:2	{0} и҆ {1}
+listPattern	cu:standard:end	{0} и҆ {1}
+listPattern	cu:unit-short:2	{0}, {1}
+listPattern	cu:unit-short:end	{0}, {1}
+listPattern	cv:or:2	{0} е {1}
+listPattern	cv:or:end	{0} е {1}
+listPattern	cv:standard-narrow:2	{0}, {1}
+listPattern	cv:standard-narrow:end	{0}, {1}
+listPattern	cv:standard:2	{0} тата {1}
+listPattern	cv:standard:end	{0} тата {1}
+listPattern	cv:unit-short:2	{0} {1}
+listPattern	cv:unit-short:end	{0} {1}
+listPattern	cv:unit-short:middle	{0} {1}
+listPattern	cv:unit-short:start	{0} {1}
+listPattern	cy:or:2	{0} neu {1}
+listPattern	cy:or:end	{0} neu {1}
+listPattern	cy:standard-narrow:2	{0}, {1}
+listPattern	cy:standard-narrow:end	{0}, {1}
+listPattern	cy:standard:2	{0} a(c) {1}
+listPattern	cy:standard:end	{0}, a(c) {1}
+listPattern	cy:unit-short:2	{0}, {1}
+listPattern	cy:unit-short:end	{0}, {1}
+listPattern	da:or-short:2	{0} el. {1}
+listPattern	da:or-short:end	{0} el. {1}
+listPattern	da:or:2	{0} eller {1}
+listPattern	da:or:end	{0} eller {1}
+listPattern	da:standard:2	{0} og {1}
+listPattern	da:standard:end	{0} og {1}
+listPattern	de:or:2	{0} oder {1}
+listPattern	de:or:end	{0} oder {1}
+listPattern	de:standard:2	{0} und {1}
+listPattern	de:standard:end	{0} und {1}
+listPattern	de:unit-short:2	{0}, {1}
+listPattern	doi:standard:2	{0} ते {1}
+listPattern	doi:standard:end	{0}, ते {1}
+listPattern	dsb:or:2	{0} abo {1}
+listPattern	dsb:or:end	{0} abo {1}
+listPattern	dsb:standard:2	{0} a {1}
+listPattern	dsb:standard:end	{0} a {1}
+listPattern	dsb:unit-narrow:end	{0}, {1}
+listPattern	dsb:unit-short:2	{0}, {1}
+listPattern	dsb:unit:2	{0} a {1}
+listPattern	dz:standard:2	{0} དང་ {1}
+listPattern	dz:standard:end	{0} དང་ {1}
+listPattern	dz:standard:middle	{0} དང་ {1}
+listPattern	dz:standard:start	{0} དང་ {1}
+listPattern	ee:standard:2	{0} kple {1}
+listPattern	ee:standard:end	{0}, kple {1}
+listPattern	el:or:2	{0} ή {1}
+listPattern	el:or:end	{0} ή {1}
+listPattern	el:standard-narrow:2	{0}, {1}
+listPattern	el:standard-narrow:end	{0}, {1}
+listPattern	el:standard:2	{0} και {1}
+listPattern	el:standard:end	{0} και {1}
+listPattern	el:unit-narrow:2	{0} {1}
+listPattern	el:unit-narrow:end	{0} {1}
+listPattern	el:unit-narrow:middle	{0} {1}
+listPattern	el:unit-narrow:start	{0} {1}
+listPattern	el:unit-short:2	{0}, {1}
+listPattern	el:unit-short:end	{0}, {1}
+listPattern	en-001:or-narrow:end	{0} or {1}
+listPattern	en-001:or-short:end	{0} or {1}
+listPattern	en-001:or:end	{0} or {1}
+listPattern	en-001:standard-short:2	{0} and {1}
+listPattern	en-001:standard-short:end	{0} and {1}
+listPattern	en-001:standard:end	{0} and {1}
+listPattern	en-ca:or-narrow:end	{0} or {1}
+listPattern	en-ca:or-short:end	{0} or {1}
+listPattern	en-ca:or:end	{0} or {1}
+listPattern	en-ca:standard-short:2	{0} and {1}
+listPattern	en-ca:standard-short:end	{0} and {1}
+listPattern	en-ca:standard:end	{0} and {1}
+listPattern	en-in:standard-narrow:end	{0}, and {1}
+listPattern	en-shaw:or:2	{0} 𐑹 {1}
+listPattern	en-shaw:or:end	{0} 𐑹 {1}
+listPattern	en-shaw:standard:2	{0} 𐑯 {1}
+listPattern	en-shaw:standard:end	{0} 𐑯 {1}
+listPattern	en-shaw:unit-narrow:2	{0} {1}
+listPattern	en-shaw:unit-narrow:end	{0} {1}
+listPattern	en-shaw:unit-narrow:middle	{0} {1}
+listPattern	en-shaw:unit-narrow:start	{0} {1}
+listPattern	en:or-narrow:2	{0} or {1}
+listPattern	en:or-narrow:end	{0}, or {1}
+listPattern	en:or-narrow:middle	{0}, {1}
+listPattern	en:or-narrow:start	{0}, {1}
+listPattern	en:or-short:2	{0} or {1}
+listPattern	en:or-short:end	{0}, or {1}
+listPattern	en:or-short:middle	{0}, {1}
+listPattern	en:or-short:start	{0}, {1}
+listPattern	en:or:2	{0} or {1}
+listPattern	en:or:end	{0}, or {1}
+listPattern	en:or:middle	{0}, {1}
+listPattern	en:or:start	{0}, {1}
+listPattern	en:standard-narrow:2	{0}, {1}
+listPattern	en:standard-narrow:end	{0}, {1}
+listPattern	en:standard-narrow:middle	{0}, {1}
+listPattern	en:standard-narrow:start	{0}, {1}
+listPattern	en:standard-short:2	{0} & {1}
+listPattern	en:standard-short:end	{0}, & {1}
+listPattern	en:standard-short:middle	{0}, {1}
+listPattern	en:standard-short:start	{0}, {1}
+listPattern	en:standard:2	{0} and {1}
+listPattern	en:standard:end	{0}, and {1}
+listPattern	en:standard:middle	{0}, {1}
+listPattern	en:standard:start	{0}, {1}
+listPattern	en:unit-narrow:2	{0} {1}
+listPattern	en:unit-narrow:end	{0} {1}
+listPattern	en:unit-narrow:middle	{0} {1}
+listPattern	en:unit-narrow:start	{0} {1}
+listPattern	en:unit-short:2	{0}, {1}
+listPattern	en:unit-short:end	{0}, {1}
+listPattern	en:unit-short:middle	{0}, {1}
+listPattern	en:unit-short:start	{0}, {1}
+listPattern	en:unit:2	{0}, {1}
+listPattern	en:unit:end	{0}, {1}
+listPattern	en:unit:middle	{0}, {1}
+listPattern	en:unit:start	{0}, {1}
+listPattern	eo:or:2	{0} aŭ {1}
+listPattern	eo:or:end	{0} aŭ {1}
+listPattern	eo:standard-narrow:2	{0}, {1}
+listPattern	eo:standard-narrow:end	{0}, {1}
+listPattern	eo:standard-short:2	{0} k {1}
+listPattern	eo:standard-short:end	{0} k {1}
+listPattern	eo:standard:2	{0} kaj {1}
+listPattern	eo:standard:end	{0} kaj {1}
+listPattern	eo:unit-narrow:2	{0} {1}
+listPattern	eo:unit-narrow:end	{0} {1}
+listPattern	eo:unit-narrow:middle	{0} {1}
+listPattern	eo:unit-narrow:start	{0} {1}
+listPattern	eo:unit-short:2	{0}, {1}
+listPattern	eo:unit-short:end	{0}, {1}
+listPattern	es-do:unit-narrow:end	{0} y {1}
+listPattern	es-do:unit-short:end	{0} y {1}
+listPattern	es-py:unit-short:end	{0} y {1}
+listPattern	es-us:unit-short:end	{0} y {1}
+listPattern	es:or:2	{0} o {1}
+listPattern	es:or:end	{0} o {1}
+listPattern	es:standard:2	{0} y {1}
+listPattern	es:standard:end	{0} y {1}
+listPattern	es:unit-narrow:2	{0} {1}
+listPattern	es:unit-narrow:end	{0} {1}
+listPattern	es:unit-narrow:middle	{0} {1}
+listPattern	es:unit-narrow:start	{0} {1}
+listPattern	es:unit-short:end	{0}, {1}
+listPattern	es:unit:end	{0} y {1}
+listPattern	et:or:2	{0} või {1}
+listPattern	et:or:end	{0} või {1}
+listPattern	et:standard-narrow:2	{0}, {1}
+listPattern	et:standard-narrow:end	{0}, {1}
+listPattern	et:standard:2	{0} ja {1}
+listPattern	et:standard:end	{0} ja {1}
+listPattern	et:unit-narrow:2	{0} {1}
+listPattern	et:unit-narrow:end	{0} {1}
+listPattern	et:unit-narrow:middle	{0} {1}
+listPattern	et:unit-narrow:start	{0} {1}
+listPattern	et:unit-short:2	{0}, {1}
+listPattern	et:unit-short:end	{0}, {1}
+listPattern	eu:or:2	{0} edo {1}
+listPattern	eu:or:end	{0} edo {1}
+listPattern	eu:standard-narrow:2	{0}, {1}
+listPattern	eu:standard-narrow:end	{0}, {1}
+listPattern	eu:standard:2	{0} eta {1}
+listPattern	eu:standard:end	{0} eta {1}
+listPattern	fa:or:2	{0} یا {1}
+listPattern	fa:or:end	{0}، یا {1}
+listPattern	fa:or:middle	{0}،‏ {1}
+listPattern	fa:or:start	{0}،‏ {1}
+listPattern	fa:standard-narrow:2	{0}،‏ {1}
+listPattern	fa:standard-narrow:end	{0}،‏ {1}
+listPattern	fa:standard:2	{0} و {1}
+listPattern	fa:standard:end	{0}، و {1}
+listPattern	fa:standard:middle	{0}،‏ {1}
+listPattern	fa:standard:start	{0}،‏ {1}
+listPattern	fa:unit-narrow:2	{0} {1}
+listPattern	fa:unit-narrow:end	{0} {1}
+listPattern	fa:unit-narrow:middle	{0} {1}
+listPattern	fa:unit-narrow:start	{0} {1}
+listPattern	fa:unit-short:2	{0}،‏ {1}
+listPattern	fa:unit:2	{0} و {1}
+listPattern	ff-adlm:or:2	{0} 𞤥𞤢𞥄𞤯𞤵𞤲 {1}
+listPattern	ff-adlm:or:end	{0}⹁ 𞤥𞤢𞥄𞤯𞤵𞤲 {1}
+listPattern	ff-adlm:or:middle	{0}⹁ {1}
+listPattern	ff-adlm:or:start	{0}⹁ {1}
+listPattern	ff-adlm:standard-narrow:2	{0}⹁ {1}
+listPattern	ff-adlm:standard-narrow:end	{0}⹁ {1}
+listPattern	ff-adlm:standard-short:2	{0} & {1}
+listPattern	ff-adlm:standard-short:end	{0}⹁ & {1}
+listPattern	ff-adlm:standard:2	{0} 𞤫 {1}
+listPattern	ff-adlm:standard:end	{0}⹁ 𞤫 {1}
+listPattern	ff-adlm:standard:middle	{0}⹁ {1}
+listPattern	ff-adlm:standard:start	{0}⹁ {1}
+listPattern	ff-adlm:unit-narrow:2	{0} {1}
+listPattern	ff-adlm:unit-narrow:end	{0} {1}
+listPattern	ff-adlm:unit-narrow:middle	{0} {1}
+listPattern	ff-adlm:unit-narrow:start	{0} {1}
+listPattern	ff-adlm:unit-short:end	{0}, {1}
+listPattern	ff-adlm:unit-short:middle	{0}, {1}
+listPattern	ff-adlm:unit:end	{0} 𞤫 {1}
+listPattern	fi:or:2	{0} tai {1}
+listPattern	fi:or:end	{0} tai {1}
+listPattern	fi:standard:2	{0} ja {1}
+listPattern	fi:standard:end	{0} ja {1}
+listPattern	fi:unit-narrow:2	{0} {1}
+listPattern	fi:unit-narrow:end	{0} {1}
+listPattern	fi:unit-narrow:middle	{0} {1}
+listPattern	fi:unit-narrow:start	{0} {1}
+listPattern	fi:unit-short:2	{0}, {1}
+listPattern	fi:unit-short:end	{0}, {1}
+listPattern	fi:unit:2	{0} ja {1}
+listPattern	fi:unit:end	{0} ja {1}
+listPattern	fil:or:2	{0} o {1}
+listPattern	fil:or:end	{0}, o {1}
+listPattern	fil:standard-narrow:2	{0}, {1}
+listPattern	fil:standard-narrow:end	{0}, {1}
+listPattern	fil:standard:2	{0} at {1}
+listPattern	fil:standard:end	{0}, at {1}
+listPattern	fil:unit-narrow:2	{0} {1}
+listPattern	fil:unit-narrow:end	{0} {1}
+listPattern	fil:unit-narrow:middle	{0} {1}
+listPattern	fil:unit-narrow:start	{0} {1}
+listPattern	fil:unit-short:2	{0}, {1}
+listPattern	fil:unit-short:end	{0}, {1}
+listPattern	fo:or:2	{0} ella {1}
+listPattern	fo:or:end	{0}, ella {1}
+listPattern	fo:standard-narrow:2	{0}, {1}
+listPattern	fo:standard-narrow:end	{0}, {1}
+listPattern	fo:standard-short:2	{0} & {1}
+listPattern	fo:standard-short:end	{0}, & {1}
+listPattern	fo:standard:2	{0} og {1}
+listPattern	fo:standard:end	{0}, og {1}
+listPattern	fo:unit-narrow:2	{0} {1}
+listPattern	fo:unit-narrow:end	{0} {1}
+listPattern	fo:unit-narrow:middle	{0} {1}
+listPattern	fo:unit-narrow:start	{0} {1}
+listPattern	fo:unit-short:2	{0}, {1}
+listPattern	fo:unit-short:end	{0}, {1}
+listPattern	fo:unit:end	{0} og {1}
+listPattern	fr:or:2	{0} ou {1}
+listPattern	fr:or:end	{0} ou {1}
+listPattern	fr:standard-narrow:2	{0}, {1}
+listPattern	fr:standard-narrow:end	{0}, {1}
+listPattern	fr:standard:2	{0} et {1}
+listPattern	fr:standard:end	{0} et {1}
+listPattern	fr:unit-narrow:2	{0} {1}
+listPattern	fr:unit-narrow:end	{0} {1}
+listPattern	fr:unit-narrow:middle	{0} {1}
+listPattern	fr:unit-narrow:start	{0} {1}
+listPattern	frr:or:2	{0} of {1}
+listPattern	frr:or:end	{0} of {1}
+listPattern	frr:standard:2	{0} an {1}
+listPattern	frr:standard:end	{0} an {1}
+listPattern	fur:standard:2	{0} e {1}
+listPattern	fur:standard:end	{0} e {1}
+listPattern	fy:or-narrow:2	{0} of {1}
+listPattern	fy:or-narrow:end	{0} of {1}
+listPattern	fy:or-short:2	{0} of {1}
+listPattern	fy:or-short:end	{0} of {1}
+listPattern	fy:or:2	{0} of {1}
+listPattern	fy:or:end	{0} of {1}
+listPattern	fy:standard-narrow:2	{0}, {1}
+listPattern	fy:standard-narrow:end	{0}, {1}
+listPattern	fy:standard-short:2	{0} & {1}
+listPattern	fy:standard-short:end	{0}, & {1}
+listPattern	fy:standard:2	{0} en {1}
+listPattern	fy:standard:end	{0} en {1}
+listPattern	fy:unit-short:2	{0}, {1}
+listPattern	fy:unit-short:end	{0}, {1}
+listPattern	fy:unit:2	{0} en {1}
+listPattern	ga:or:2	{0} nó {1}
+listPattern	ga:or:end	{0} nó {1}
+listPattern	ga:standard-narrow:2	{0}, {1}
+listPattern	ga:standard-narrow:end	{0}, {1}
+listPattern	ga:standard:2	{0} agus {1}
+listPattern	ga:standard:end	{0} agus {1}
+listPattern	ga:unit-narrow:2	{0} {1}
+listPattern	ga:unit-narrow:end	{0} {1}
+listPattern	ga:unit-narrow:middle	{0} {1}
+listPattern	ga:unit-narrow:start	{0} {1}
+listPattern	ga:unit-short:2	{0}, {1}
+listPattern	ga:unit-short:end	{0}, {1}
+listPattern	ga:unit:2	{0} agus {1}
+listPattern	ga:unit:end	{0} agus {1}
+listPattern	gaa:standard-short:2	{0} kɛ {1}
+listPattern	gaa:standard-short:end	{0}, kɛ {1}
+listPattern	gd:or:2	{0} no {1}
+listPattern	gd:or:end	{0} no {1}
+listPattern	gd:standard-narrow:2	{0}, {1}
+listPattern	gd:standard-narrow:end	{0}, {1}
+listPattern	gd:standard-short:2	{0} ⁊ {1}
+listPattern	gd:standard-short:end	{0} ⁊ {1}
+listPattern	gd:standard:2	{0} agus {1}
+listPattern	gd:standard:end	{0} agus {1}
+listPattern	gd:unit-narrow:2	{0} {1}
+listPattern	gd:unit-narrow:end	{0} {1}
+listPattern	gd:unit-narrow:middle	{0} {1}
+listPattern	gd:unit-narrow:start	{0} {1}
+listPattern	gd:unit-short:2	{0} ’s {1}
+listPattern	gd:unit-short:end	{0} ’s {1}
+listPattern	gd:unit:2	{0} agus {1}
+listPattern	gd:unit:end	{0} agus {1}
+listPattern	gl:or:2	{0} ou {1}
+listPattern	gl:or:end	{0} ou {1}
+listPattern	gl:standard:2	{0} e {1}
+listPattern	gl:standard:end	{0} e {1}
+listPattern	gl:unit-short:2	{0}, {1}
+listPattern	gl:unit-short:end	{0}, {1}
+listPattern	gl:unit:2	{0} e {1}
+listPattern	gl:unit:end	{0} e {1}
+listPattern	gsw:standard:2	{0} und {1}
+listPattern	gsw:standard:end	{0} und {1}
+listPattern	gsw:unit-narrow:2	{0} {1}
+listPattern	gsw:unit-narrow:end	{0} {1}
+listPattern	gsw:unit-narrow:middle	{0} {1}
+listPattern	gsw:unit-narrow:start	{0} {1}
+listPattern	gsw:unit-short:2	{0}, {1}
+listPattern	gsw:unit-short:end	{0}, {1}
+listPattern	gu:or-short:end	{0} અથવા {1}
+listPattern	gu:or:2	{0} અથવા {1}
+listPattern	gu:or:end	{0}, અથવા {1}
+listPattern	gu:standard-narrow:2	{0}, {1}
+listPattern	gu:standard-narrow:end	{0}, {1}
+listPattern	gu:standard:2	{0} અને {1}
+listPattern	gu:standard:end	{0} અને {1}
+listPattern	gu:unit-short:2	{0}, {1}
+listPattern	gu:unit-short:end	{0}, {1}
+listPattern	gu:unit:2	{0} અને {1}
+listPattern	ha:or:2	{0} ko {1}
+listPattern	ha:or:end	{0} ko {1}
+listPattern	ha:standard:2	{0} da {1}
+listPattern	ha:standard:end	{0}, da {1}
+listPattern	ha:unit-short:2	{0}, {1}
+listPattern	ha:unit-short:end	{0}, {1}
+listPattern	he:or:2	{0} או {1}
+listPattern	he:or:end	{0} או {1}
+listPattern	he:standard:2	{0} ו{1}
+listPattern	he:standard:end	{0} ו{1}
+listPattern	he:unit-narrow:2	{0} {1}
+listPattern	he:unit-narrow:end	{0} {1}
+listPattern	he:unit-narrow:middle	{0} {1}
+listPattern	he:unit-narrow:start	{0} {1}
+listPattern	he:unit-short:2	{0}, {1}
+listPattern	he:unit-short:end	{0}, {1}
+listPattern	he:unit:end	{0} ו-{1}
+listPattern	hi-latn:or-narrow:2	{0} yaa {1}
+listPattern	hi-latn:or-narrow:end	{0} yaa {1}
+listPattern	hi-latn:or-short:2	{0} yaa {1}
+listPattern	hi-latn:or-short:end	{0} yaa {1}
+listPattern	hi-latn:or:2	{0} yaa {1}
+listPattern	hi-latn:or:end	{0} yaa {1}
+listPattern	hi-latn:standard-narrow:2	{0} aur {1}
+listPattern	hi-latn:standard-narrow:end	{0}, {1}
+listPattern	hi-latn:standard-short:2	{0} aur {1}
+listPattern	hi-latn:standard-short:end	{0}, aur {1}
+listPattern	hi-latn:standard:2	{0} aur {1}
+listPattern	hi-latn:standard:end	{0}, aur {1}
+listPattern	hi-latn:unit-narrow:2	{0}, {1}
+listPattern	hi-latn:unit-narrow:end	{0}, {1}
+listPattern	hi-latn:unit-narrow:middle	{0}, {1}
+listPattern	hi-latn:unit-narrow:start	{0}, {1}
+listPattern	hi-latn:unit:2	{0} aur {1}
+listPattern	hi-latn:unit:end	{0}, aur {1}
+listPattern	hi:or:2	{0} या {1}
+listPattern	hi:or:end	{0} या {1}
+listPattern	hi:standard-short:end	{0} और {1}
+listPattern	hi:standard:2	{0} और {1}
+listPattern	hi:standard:end	{0}, और {1}
+listPattern	hi:unit-narrow:2	{0} {1}
+listPattern	hi:unit-narrow:end	{0} {1}
+listPattern	hi:unit-short:2	{0}, {1}
+listPattern	hi:unit-short:end	{0}, {1}
+listPattern	hi:unit:2	{0} और {1}
+listPattern	hi:unit:end	{0}, और {1}
+listPattern	hr:or:2	{0} ili {1}
+listPattern	hr:or:end	{0} ili {1}
+listPattern	hr:standard:2	{0} i {1}
+listPattern	hr:standard:end	{0} i {1}
+listPattern	hr:unit-narrow:2	{0} {1}
+listPattern	hr:unit-narrow:end	{0} {1}
+listPattern	hr:unit-narrow:middle	{0} {1}
+listPattern	hr:unit-narrow:start	{0} {1}
+listPattern	hsb:or:2	{0} abo {1}
+listPattern	hsb:or:end	{0} abo {1}
+listPattern	hsb:standard:2	{0} a {1}
+listPattern	hsb:standard:end	{0} a {1}
+listPattern	hsb:unit-narrow:end	{0}, {1}
+listPattern	hsb:unit-short:2	{0}, {1}
+listPattern	hsb:unit:2	{0} a {1}
+listPattern	hu:or:2	{0} vagy {1}
+listPattern	hu:or:end	{0} vagy {1}
+listPattern	hu:standard:2	{0} és {1}
+listPattern	hu:standard:end	{0} és {1}
+listPattern	hy:or:2	{0} կամ {1}
+listPattern	hy:or:end	{0} կամ {1}
+listPattern	hy:standard-narrow:2	{0}, {1}
+listPattern	hy:standard-narrow:end	{0}, {1}
+listPattern	hy:standard:2	{0} և {1}
+listPattern	hy:standard:end	{0} և {1}
+listPattern	hy:unit-narrow:2	{0} {1}
+listPattern	hy:unit-narrow:end	{0} {1}
+listPattern	hy:unit-short:middle	{0} {1}
+listPattern	hy:unit-short:start	{0} {1}
+listPattern	hy:unit:middle	{0}, {1}
+listPattern	hy:unit:start	{0}, {1}
+listPattern	ia:or:2	{0} o {1}
+listPattern	ia:or:end	{0} o {1}
+listPattern	ia:standard-narrow:2	{0}, {1}
+listPattern	ia:standard-narrow:end	{0}, {1}
+listPattern	ia:standard:2	{0} e {1}
+listPattern	ia:standard:end	{0} e {1}
+listPattern	ia:unit-narrow:2	{0} {1}
+listPattern	ia:unit-narrow:end	{0} {1}
+listPattern	ia:unit-narrow:middle	{0} {1}
+listPattern	ia:unit-narrow:start	{0} {1}
+listPattern	ia:unit-short:2	{0}, {1}
+listPattern	ia:unit-short:end	{0}, {1}
+listPattern	id:or:2	{0} atau {1}
+listPattern	id:or:end	{0}, atau {1}
+listPattern	id:standard-narrow:2	{0}, {1}
+listPattern	id:standard-narrow:end	{0}, {1}
+listPattern	id:standard:2	{0} dan {1}
+listPattern	id:standard:end	{0}, dan {1}
+listPattern	id:unit-short:2	{0}, {1}
+listPattern	id:unit-short:end	{0}, {1}
+listPattern	ie:or-narrow:2	{0}/{1}
+listPattern	ie:or-narrow:end	{0}/{1}
+listPattern	ie:or-narrow:middle	{0}/{1}
+listPattern	ie:or-narrow:start	{0}/{1}
+listPattern	ie:or:2	{0} o {1}
+listPattern	ie:or:end	{0} o {1}
+listPattern	ie:standard-narrow:2	{0}, {1}
+listPattern	ie:standard-narrow:end	{0} {1}
+listPattern	ie:standard-narrow:middle	{0} {1}
+listPattern	ie:standard-narrow:start	{0} {1}
+listPattern	ie:standard:2	{0} e {1}
+listPattern	ie:unit-narrow:2	{0}, {1}
+listPattern	ie:unit-narrow:end	{0} {1}
+listPattern	ie:unit-narrow:middle	{0} {1}
+listPattern	ie:unit-narrow:start	{0} {1}
+listPattern	ie:unit-short:2	{0}, {1}
+listPattern	ie:unit:2	{0}, {1}
+listPattern	ig:or:2	{0} ma ọ bụ {1}
+listPattern	ig:or:end	{0}, ma ọ bụ {1}
+listPattern	ig:standard-narrow:2	{0}, {1}
+listPattern	ig:standard-narrow:end	{0}, {1}
+listPattern	ig:standard:2	{0} na {1}
+listPattern	ig:standard:end	{0}, na {1}
+listPattern	ig:unit-narrow:2	{0} {1}
+listPattern	ig:unit-narrow:end	{0} {1}
+listPattern	ig:unit-short:2	{0}, {1}
+listPattern	ig:unit-short:end	{0}, {1}
+listPattern	ii:or:2	{0}ꅀ{1}
+listPattern	ii:or:end	{0}ꅀ{1}
+listPattern	ii:or:middle	{0}、{1}
+listPattern	ii:or:start	{0}、{1}
+listPattern	ii:standard:2	{0}ꌋꆀ{1}
+listPattern	ii:standard:end	{0}ꌋꆀ{1}
+listPattern	ii:standard:middle	{0}、{1}
+listPattern	ii:standard:start	{0}、{1}
+listPattern	is:or:2	{0} eða {1}
+listPattern	is:or:end	{0} eða {1}
+listPattern	is:standard-narrow:2	{0}, {1}
+listPattern	is:standard-narrow:end	{0}, {1}
+listPattern	is:standard:2	{0} og {1}
+listPattern	is:standard:end	{0} og {1}
+listPattern	is:unit-narrow:middle	{0} {1}
+listPattern	is:unit-narrow:start	{0} {1}
+listPattern	it:or:2	{0} o {1}
+listPattern	it:or:end	{0} o {1}
+listPattern	it:standard:2	{0} e {1}
+listPattern	it:standard:end	{0} e {1}
+listPattern	it:unit-narrow:2	{0} {1}
+listPattern	it:unit-narrow:end	{0} {1}
+listPattern	it:unit-narrow:middle	{0} {1}
+listPattern	it:unit-narrow:start	{0} {1}
+listPattern	ja:or:2	{0}または{1}
+listPattern	ja:or:end	{0}、または{1}
+listPattern	ja:or:middle	{0}、{1}
+listPattern	ja:or:start	{0}、{1}
+listPattern	ja:standard:2	{0}、{1}
+listPattern	ja:standard:end	{0}、{1}
+listPattern	ja:standard:middle	{0}、{1}
+listPattern	ja:standard:start	{0}、{1}
+listPattern	ja:unit-narrow:2	{0}{1}
+listPattern	ja:unit-narrow:end	{0}{1}
+listPattern	ja:unit-narrow:middle	{0}{1}
+listPattern	ja:unit-narrow:start	{0}{1}
+listPattern	ja:unit-short:2	{0} {1}
+listPattern	ja:unit-short:end	{0} {1}
+listPattern	ja:unit-short:middle	{0} {1}
+listPattern	ja:unit-short:start	{0} {1}
+listPattern	jgo:standard:2	{0} pɔp {1}
+listPattern	jgo:standard:end	{0}, ḿbɛn ŋ́gɛ {1}
+listPattern	jgo:standard:middle	{0}, ŋ́gɛ {1}
+listPattern	jgo:standard:start	{0}, ŋ́gɛ {1}
+listPattern	jv:or:2	{0} utowo {1}
+listPattern	jv:or:end	{0}, utowo {1}
+listPattern	jv:standard-narrow:2	{0}, {1}
+listPattern	jv:standard-narrow:end	{0}, {1}
+listPattern	jv:standard:2	{0} lan {1}
+listPattern	jv:standard:end	{0}, lan {1}
+listPattern	jv:unit-narrow:2	{0} {1}
+listPattern	jv:unit-narrow:end	{0} {1}
+listPattern	jv:unit-narrow:middle	{0} {1}
+listPattern	jv:unit-narrow:start	{0} {1}
+listPattern	jv:unit-short:2	{0}, {1}
+listPattern	jv:unit-short:end	{0}, {1}
+listPattern	ka:or:2	{0} ან {1}
+listPattern	ka:or:end	{0} ან {1}
+listPattern	ka:standard:2	{0} და {1}
+listPattern	ka:standard:end	{0} და {1}
+listPattern	ka:unit-short:2	{0}, {1}
+listPattern	ka:unit-short:end	{0}, {1}
+listPattern	kaa:or-narrow:2	{0} ямаса {1}
+listPattern	kaa:or-narrow:end	{0} ямаса {1}
+listPattern	kaa:or-short:2	{0} ямаса {1}
+listPattern	kaa:or-short:end	{0} ямаса {1}
+listPattern	kaa:or:2	{0} ямаса {1}
+listPattern	kaa:or:end	{0} ямаса {1}
+listPattern	kaa:standard-short:2	{0} ҳәм {1}
+listPattern	kaa:standard-short:end	{0} ҳәм {1}
+listPattern	kaa:standard:2	{0} ҳәм {1}
+listPattern	kaa:standard:end	{0} ҳәм {1}
+listPattern	kab:or:2	{0} neɣ {1}
+listPattern	kab:or:end	{0}, neɣ {1}
+listPattern	kab:standard-narrow:2	{0}, {1}
+listPattern	kab:standard-narrow:end	{0}, {1}
+listPattern	kab:standard:2	{0} d {1}
+listPattern	kab:standard:end	{0}, d {1}
+listPattern	kab:unit-narrow:2	{0} {1}
+listPattern	kab:unit-narrow:end	{0} {1}
+listPattern	kab:unit-narrow:middle	{0} {1}
+listPattern	kab:unit-narrow:start	{0} {1}
+listPattern	kab:unit-short:2	{0}, {1}
+listPattern	kab:unit-short:end	{0}, {1}
+listPattern	kea:or:2	{0} o {1}
+listPattern	kea:or:end	{0} o {1}
+listPattern	kea:standard:2	{0} i {1}
+listPattern	kea:standard:end	{0} i {1}
+listPattern	kea:unit-short:2	{0}, {1}
+listPattern	kea:unit-short:end	{0}, {1}
+listPattern	kea:unit:2	{0} i {1}
+listPattern	kea:unit:end	{0} i {1}
+listPattern	kgp:or:2	{0} ketũmỹr {1}
+listPattern	kgp:or:end	{0} ketũmỹr {1}
+listPattern	kgp:standard-narrow:2	{0}, {1}
+listPattern	kgp:standard-narrow:end	{0}, {1}
+listPattern	kgp:standard:2	{0} kar {1}
+listPattern	kgp:standard:end	{0} kar {1}
+listPattern	kgp:unit-narrow:2	{0} {1}
+listPattern	kgp:unit-narrow:end	{0} {1}
+listPattern	kgp:unit-narrow:middle	{0} {1}
+listPattern	kgp:unit-narrow:start	{0} {1}
+listPattern	kk-arab:or:2	{0} نە {1}
+listPattern	kk-arab:or:end	{0} نە {1}
+listPattern	kk-arab:or:middle	{0}، {1}
+listPattern	kk-arab:or:start	{0}، {1}
+listPattern	kk-arab:standard:2	{0} جانە {1}
+listPattern	kk-arab:standard:end	{0} جانە {1}
+listPattern	kk-arab:standard:middle	{0}، {1}
+listPattern	kk-arab:standard:start	{0}، {1}
+listPattern	kk-arab:unit-narrow:2	{0} {1}
+listPattern	kk-arab:unit-narrow:end	{0} {1}
+listPattern	kk-arab:unit-narrow:middle	{0} {1}
+listPattern	kk-arab:unit-narrow:start	{0} {1}
+listPattern	kk-arab:unit-short:2	{0}، {1}
+listPattern	kk-arab:unit-short:end	{0}، {1}
+listPattern	kk:or:2	{0} не {1}
+listPattern	kk:or:end	{0}, не болмаса {1}
+listPattern	kk:standard:2	{0} және {1}
+listPattern	kk:unit-short:2	{0} {1}
+listPattern	kk:unit-short:end	{0} {1}
+listPattern	kk:unit-short:middle	{0} {1}
+listPattern	kk:unit-short:start	{0} {1}
+listPattern	kl:standard:2	{0} aamma {1}
+listPattern	kl:standard:end	{0} aamma {1}
+listPattern	kl:unit-narrow:2	{0} {1}
+listPattern	kl:unit-narrow:end	{0} {1}
+listPattern	kl:unit-narrow:middle	{0} {1}
+listPattern	kl:unit-narrow:start	{0} {1}
+listPattern	kl:unit-short:2	{0}, {1}
+listPattern	kl:unit-short:end	{0}, {1}
+listPattern	km:or:2	{0} ឬ {1}
+listPattern	km:or:end	{0} ឬ {1}
+listPattern	km:standard-narrow:2	{0}, {1}
+listPattern	km:standard-narrow:end	{0}, {1}
+listPattern	km:standard-short:2	{0} និង {1}
+listPattern	km:standard:2	{0} និង​{1}
+listPattern	km:standard:end	{0} និង {1}
+listPattern	km:unit-short:2	{0} {1}
+listPattern	km:unit-short:end	{0} {1}
+listPattern	km:unit-short:middle	{0} {1}
+listPattern	km:unit-short:start	{0} {1}
+listPattern	kn:or:2	{0} ಅಥವಾ {1}
+listPattern	kn:or:end	{0}, ಅಥವಾ {1}
+listPattern	kn:standard-narrow:2	{0}, {1}
+listPattern	kn:standard-narrow:end	{0}, {1}
+listPattern	kn:standard:2	{0} ಮತ್ತು {1}
+listPattern	kn:standard:end	{0}, ಮತ್ತು {1}
+listPattern	kn:unit-narrow:2	{0} {1}
+listPattern	kn:unit-short:2	{0}, {1}
+listPattern	kn:unit-short:end	{0}, {1}
+listPattern	ko:or:2	{0} 또는 {1}
+listPattern	ko:or:end	{0} 또는 {1}
+listPattern	ko:standard:2	{0} 및 {1}
+listPattern	ko:standard:end	{0} 및 {1}
+listPattern	ko:unit-short:2	{0} {1}
+listPattern	ko:unit-short:end	{0} {1}
+listPattern	ko:unit-short:middle	{0} {1}
+listPattern	ko:unit-short:start	{0} {1}
+listPattern	kok-latn:or-narrow:2	{0} vo {1}
+listPattern	kok-latn:or-narrow:end	{0}, vo {1}
+listPattern	kok-latn:or-short:2	{0} vo {1}
+listPattern	kok-latn:or-short:end	{0}, vo {1}
+listPattern	kok-latn:or:2	{0} vo {1}
+listPattern	kok-latn:or:end	{0}, vo {1}
+listPattern	kok-latn:standard-short:2	{0} & {1}
+listPattern	kok-latn:standard-short:end	{0}, & {1}
+listPattern	kok-latn:standard:2	{0} ani {1}
+listPattern	kok-latn:standard:end	{0}, ani {1}
+listPattern	kok-latn:unit-narrow:2	{0} {1}
+listPattern	kok-latn:unit-narrow:end	{0} {1}
+listPattern	kok-latn:unit-narrow:middle	{0} {1}
+listPattern	kok-latn:unit-narrow:start	{0} {1}
+listPattern	kok-latn:unit:2	{0} ani {1}
+listPattern	kok:or-short:2	{0} or {1}
+listPattern	kok:or-short:end	{0}, or {1}
+listPattern	kok:or:2	{0} वा {1}
+listPattern	kok:or:end	{0}, वा {1}
+listPattern	kok:standard-narrow:2	{0}, {1}
+listPattern	kok:standard-narrow:end	{0}, {1}
+listPattern	kok:standard-short:2	{0} & {1}
+listPattern	kok:standard-short:end	{0}, & {1}
+listPattern	kok:unit-narrow:2	{0} {1}
+listPattern	kok:unit-narrow:end	{0} {1}
+listPattern	kok:unit-narrow:middle	{0} {1}
+listPattern	kok:unit-narrow:start	{0} {1}
+listPattern	ks-deva:standard:2	{0} ति {1}
+listPattern	ks-deva:standard:end	{0}, ति {1}
+listPattern	ks:standard:2	{0} تٕہ {1}
+listPattern	ks:standard:end	{0}، تٕہ {1}
+listPattern	ks:standard:middle	{0}، {1}
+listPattern	ks:standard:start	{0}، {1}
+listPattern	ksh:standard:2	{0} un {1}
+listPattern	ksh:standard:end	{0} un {1}
+listPattern	ksh:unit-narrow:2	{0} {1}
+listPattern	ksh:unit-narrow:end	{0} {1}
+listPattern	ksh:unit-narrow:middle	{0} {1}
+listPattern	ksh:unit-narrow:start	{0} {1}
+listPattern	ksh:unit-short:2	{0}, {1}
+listPattern	ksh:unit-short:end	{0}, {1}
+listPattern	ku:or:2	{0} an {1}
+listPattern	ku:or:end	{0} an {1}
+listPattern	ku:standard:2	{0} û {1}
+listPattern	ku:standard:end	{0} û {1}
+listPattern	ku:unit-narrow:2	{0} {1}
+listPattern	ku:unit-narrow:end	{0} {1}
+listPattern	ku:unit-narrow:middle	{0} {1}
+listPattern	ku:unit-narrow:start	{0} {1}
+listPattern	kxv-deva:or:2	{0} आआतेँ {1}
+listPattern	kxv-deva:or:end	{0}, आआतेँ {1}
+listPattern	kxv-deva:standard-short:2	{0} ऑड़े {1}
+listPattern	kxv-deva:standard-short:end	{0}, ऑड़े {1}
+listPattern	kxv-deva:standard:2	{0} ऑड़े {1}
+listPattern	kxv-deva:standard:end	{0}, ऑड़े {1}
+listPattern	kxv-deva:unit-narrow:2	{0} {1}
+listPattern	kxv-deva:unit-narrow:end	{0} {1}
+listPattern	kxv-deva:unit-narrow:middle	{0} {1}
+listPattern	kxv-deva:unit-narrow:start	{0} {1}
+listPattern	kxv-orya:or:2	{0} ଆଆତେଁ {1}
+listPattern	kxv-orya:or:end	{0}, ଆଆତେଁ {1}
+listPattern	kxv-orya:standard-short:2	{0} ଅଡ଼େ {1}
+listPattern	kxv-orya:standard-short:end	{0}, ଅଡ଼େ {1}
+listPattern	kxv-orya:standard:2	{0} ଅଡ଼େ {1}
+listPattern	kxv-orya:standard:end	{0}, ଅଡ଼େ {1}
+listPattern	kxv-orya:unit-narrow:2	{0} {1}
+listPattern	kxv-orya:unit-narrow:end	{0} {1}
+listPattern	kxv-orya:unit-narrow:middle	{0} {1}
+listPattern	kxv-orya:unit-narrow:start	{0} {1}
+listPattern	kxv-telu:or:2	{0} లేదా {1}
+listPattern	kxv-telu:or:end	{0}, లేదా {1}
+listPattern	kxv-telu:standard:2	{0} మరియు {1}
+listPattern	kxv-telu:standard:end	{0}, మరియు {1}
+listPattern	kxv-telu:unit-narrow:2	{0} {1}
+listPattern	kxv-telu:unit-narrow:end	{0} {1}
+listPattern	kxv-telu:unit-narrow:middle	{0} {1}
+listPattern	kxv-telu:unit-narrow:start	{0} {1}
+listPattern	kxv:or:2	{0} aaḍẽ {1}
+listPattern	kxv:or:end	{0}, aadtẽ {1}
+listPattern	kxv:standard:2	{0} aḍe {1}
+listPattern	kxv:standard:end	{0}, aḍe {1}
+listPattern	kxv:unit-narrow:2	{0} {1}
+listPattern	kxv:unit-narrow:end	{0} {1}
+listPattern	kxv:unit-narrow:middle	{0} {1}
+listPattern	kxv:unit-narrow:start	{0} {1}
+listPattern	kxv:unit-short:2	{0}, {1}
+listPattern	kxv:unit-short:end	{0}, {1}
+listPattern	ky:or:2	{0} же {1}
+listPattern	ky:or:end	{0} же {1}
+listPattern	ky:standard:2	{0} жана {1}
+listPattern	ky:standard:end	{0} жана {1}
+listPattern	ky:unit-narrow:2	{0} {1}
+listPattern	ky:unit-narrow:end	{0} {1}
+listPattern	ky:unit-narrow:middle	{0} {1}
+listPattern	ky:unit-narrow:start	{0} {1}
+listPattern	ky:unit-short:2	{0}, {1}
+listPattern	ky:unit-short:end	{0}, {1}
+listPattern	la:standard:2	{0} et {1}
+listPattern	la:standard:end	{0} et {1}
+listPattern	la:unit-short:2	{0}, {1}
+listPattern	lb:standard:2	{0} a(n) {1}
+listPattern	lb:standard:end	{0} a(n) {1}
+listPattern	lb:unit-narrow:2	{0} {1}
+listPattern	lb:unit-narrow:end	{0} {1}
+listPattern	lb:unit-narrow:middle	{0} {1}
+listPattern	lb:unit-narrow:start	{0} {1}
+listPattern	lb:unit-short:2	{0}, {1}
+listPattern	lb:unit-short:end	{0}, {1}
+listPattern	lij:or:2	{0} ò {1}
+listPattern	lij:or:end	{0} ò {1}
+listPattern	lij:standard:2	{0} e {1}
+listPattern	lij:standard:end	{0} e {1}
+listPattern	lij:unit-narrow:2	{0} {1}
+listPattern	lij:unit-narrow:end	{0} {1}
+listPattern	lij:unit-narrow:middle	{0} {1}
+listPattern	lij:unit-narrow:start	{0} {1}
+listPattern	lld:or:2	{0} o {1}
+listPattern	lld:or:end	{0} o {1}
+listPattern	lld:standard:2	{0} y {1}
+listPattern	lld:standard:end	{0} y {1}
+listPattern	ln:standard:2	{0} mpé {1}
+listPattern	ln:standard:end	{0} mpé {1}
+listPattern	lo:or:2	{0} ຫຼື {1}
+listPattern	lo:or:end	{0} ຫຼື {1}
+listPattern	lo:standard-narrow:end	{0}, {1}
+listPattern	lo:standard-short:end	{0} ແລະ {1}
+listPattern	lo:standard:2	{0} ແລະ {1}
+listPattern	lo:unit-narrow:2	{0} {1}
+listPattern	lo:unit-narrow:end	{0} {1}
+listPattern	lo:unit-narrow:middle	{0} {1}
+listPattern	lo:unit-narrow:start	{0} {1}
+listPattern	lo:unit-short:2	{0}, {1}
+listPattern	lt:or:2	{0} ar {1}
+listPattern	lt:or:end	{0} ar {1}
+listPattern	lt:standard:2	{0} ir {1}
+listPattern	lt:standard:end	{0} ir {1}
+listPattern	lt:unit-short:2	{0} {1}
+listPattern	lt:unit-short:end	{0} {1}
+listPattern	lt:unit-short:middle	{0} {1}
+listPattern	lt:unit-short:start	{0} {1}
+listPattern	lt:unit:2	{0} ir {1}
+listPattern	lt:unit:end	{0} ir {1}
+listPattern	lv:or:2	{0} vai {1}
+listPattern	lv:or:end	{0} vai {1}
+listPattern	lv:standard:2	{0} un {1}
+listPattern	lv:standard:end	{0} un {1}
+listPattern	lv:unit-narrow:2	{0} {1}
+listPattern	lv:unit-narrow:end	{0} {1}
+listPattern	lv:unit-narrow:middle	{0} {1}
+listPattern	lv:unit-narrow:start	{0} {1}
+listPattern	mai:standard:2	{0} और {1}
+listPattern	mai:standard:end	{0}, और {1}
+listPattern	mi:or:2	{0}, {1} rānei
+listPattern	mi:or:end	{0}, {1} rānei
+listPattern	mi:standard-narrow:2	{0}, {1}
+listPattern	mi:standard-narrow:end	{0}, {1}
+listPattern	mi:standard-short:2	{0} & {1}
+listPattern	mi:standard-short:end	{0}, & {1}
+listPattern	mi:unit-narrow:2	{0} {1}
+listPattern	mi:unit-narrow:end	{0} {1}
+listPattern	mi:unit-narrow:middle	{0} {1}
+listPattern	mi:unit-narrow:start	{0} {1}
+listPattern	mk:or:2	{0} или {1}
+listPattern	mk:or:end	{0} или {1}
+listPattern	mk:standard:2	{0} и {1}
+listPattern	mk:standard:end	{0} и {1}
+listPattern	ml:or:2	{0} അല്ലെങ്കിൽ {1}
+listPattern	ml:or:end	{0}, അല്ലെങ്കിൽ {1}
+listPattern	ml:standard-narrow:2	{0}, {1}
+listPattern	ml:standard-short:2	{0}, {1}
+listPattern	ml:standard-short:end	{0}, {1}
+listPattern	ml:unit-narrow:end	{0} {1}
+listPattern	ml:unit-narrow:middle	{0} {1}
+listPattern	ml:unit-narrow:start	{0} {1}
+listPattern	ml:unit-short:2	{0}, {1}
+listPattern	ml:unit-short:end	{0}, {1}
+listPattern	mn:or:2	{0} эсвэл {1}
+listPattern	mn:or:end	{0}, {1} зэргийн аль нэг
+listPattern	mn:unit-short:2	{0} {1}
+listPattern	mn:unit-short:end	{0} {1}
+listPattern	mn:unit-short:middle	{0} {1}
+listPattern	mn:unit-short:start	{0} {1}
+listPattern	mni:standard:2	{0} অমসুং {1}
+listPattern	mni:standard:end	{0} অমসুং {1}
+listPattern	mr:or-short:end	{0} किंवा {1}
+listPattern	mr:or:2	{0} किंवा {1}
+listPattern	mr:or:end	{0}, किंवा {1}
+listPattern	mr:standard:2	{0} आणि {1}
+listPattern	mr:standard:end	{0} आणि {1}
+listPattern	mr:unit-narrow:2	{0} {1}
+listPattern	mr:unit-narrow:end	{0} {1}
+listPattern	mr:unit-narrow:middle	{0} {1}
+listPattern	mr:unit-narrow:start	{0} {1}
+listPattern	mr:unit-short:2	{0}, {1}
+listPattern	mr:unit-short:end	{0}, {1}
+listPattern	ms:or:2	{0} atau {1}
+listPattern	ms:or:end	{0}, atau {1}
+listPattern	ms:standard-narrow:2	{0}, {1}
+listPattern	ms:standard-narrow:end	{0}, {1}
+listPattern	ms:standard:2	{0} dan {1}
+listPattern	ms:standard:end	{0} dan {1}
+listPattern	ms:unit-narrow:2	{0} {1}
+listPattern	ms:unit-narrow:end	{0} {1}
+listPattern	ms:unit-narrow:middle	{0} {1}
+listPattern	ms:unit-narrow:start	{0} {1}
+listPattern	ms:unit:2	{0}, {1}
+listPattern	ms:unit:end	{0}, {1}
+listPattern	mt:standard:2	{0} u {1}
+listPattern	mt:standard:end	{0}, u {1}
+listPattern	mt:unit-narrow:2	{0}, {1}
+listPattern	mt:unit-narrow:end	{0}, {1}
+listPattern	my:or:2	{0} သို့မဟုတ် {1}
+listPattern	my:or:end	{0} သို့မဟုတ် {1}
+listPattern	my:or:middle	{0} - {1}
+listPattern	my:or:start	{0} - {1}
+listPattern	my:standard:2	{0}နှင့် {1}
+listPattern	my:standard:end	{0}နှင့် {1}
+listPattern	my:standard:middle	{0} - {1}
+listPattern	my:standard:start	{0} - {1}
+listPattern	my:unit-narrow:middle	{0} {1}
+listPattern	my:unit-narrow:start	{0} {1}
+listPattern	my:unit:middle	{0}- {1}
+listPattern	my:unit:start	{0}- {1}
+listPattern	nds:standard:2	{0} un {1}
+listPattern	nds:standard:end	{0} un {1}
+listPattern	ne:or:2	{0} वा {1}
+listPattern	ne:or:end	{0}, वा {1}
+listPattern	ne:standard-narrow:2	{0}, {1}
+listPattern	ne:standard-narrow:end	{0}, {1}
+listPattern	ne:standard:2	{0} र {1}
+listPattern	ne:standard:end	{0} र {1}
+listPattern	ne:standard:start	{0}, {1}
+listPattern	ne:unit-narrow:end	{0} {1}
+listPattern	ne:unit-narrow:middle	{0} {1}
+listPattern	ne:unit-narrow:start	{0} {1}
+listPattern	ne:unit-short:2	{0} {1}
+listPattern	ne:unit-short:end	{0}, {1}
+listPattern	ne:unit:2	{0}, {1}
+listPattern	nl:or:2	{0} of {1}
+listPattern	nl:or:end	{0} of {1}
+listPattern	nl:standard-narrow:2	{0}, {1}
+listPattern	nl:standard-narrow:end	{0}, {1}
+listPattern	nl:standard-short:2	{0} & {1}
+listPattern	nl:standard-short:end	{0} & {1}
+listPattern	nl:standard:2	{0} en {1}
+listPattern	nl:standard:end	{0} en {1}
+listPattern	nl:unit-short:2	{0}, {1}
+listPattern	nl:unit-short:end	{0}, {1}
+listPattern	nl:unit:2	{0} en {1}
+listPattern	nl:unit:end	{0} en {1}
+listPattern	nn:unit-narrow:2	{0} {1}
+listPattern	nn:unit-narrow:end	{0} {1}
+listPattern	nn:unit-narrow:middle	{0} {1}
+listPattern	nn:unit-narrow:start	{0} {1}
+listPattern	nn:unit:2	{0}, {1}
+listPattern	nn:unit:end	{0}, {1}
+listPattern	no:or:2	{0} eller {1}
+listPattern	no:or:end	{0} eller {1}
+listPattern	no:standard:2	{0} og {1}
+listPattern	no:standard:end	{0} og {1}
+listPattern	no:unit-short:2	{0}, {1}
+listPattern	no:unit-short:end	{0}, {1}
+listPattern	no:unit:2	{0} og {1}
+listPattern	no:unit:end	{0} og {1}
+listPattern	oc:or:2	{0} o {1}
+listPattern	oc:or:end	{0} o {1}
+listPattern	oc:standard-narrow:2	{0}, {1}
+listPattern	oc:standard-narrow:end	{0}, {1}
+listPattern	oc:standard:2	{0} e {1}
+listPattern	oc:standard:end	{0} e {1}
+listPattern	oc:unit-narrow:2	{0} {1}
+listPattern	oc:unit-narrow:end	{0} {1}
+listPattern	oc:unit-narrow:middle	{0} {1}
+listPattern	oc:unit-narrow:start	{0} {1}
+listPattern	or:or:2	{0} କିମ୍ବା {1}
+listPattern	or:or:end	{0} କିମ୍ବା {1}
+listPattern	or:standard:2	{0} ଓ {1}
+listPattern	or:standard:end	{0}, ଓ {1}
+listPattern	or:unit-narrow:2	{0} {1}
+listPattern	or:unit-narrow:end	{0} {1}
+listPattern	or:unit-narrow:middle	{0} {1}
+listPattern	or:unit-narrow:start	{0} {1}
+listPattern	or:unit-short:2	{0}, {1}
+listPattern	or:unit-short:end	{0}, {1}
+listPattern	os:standard:2	{0} ӕмӕ {1}
+listPattern	os:standard:end	{0} ӕмӕ {1}
+listPattern	pa:or-short:end	{0}, ਜਾਂ {1}
+listPattern	pa:or:2	{0} ਜਾਂ {1}
+listPattern	pa:or:end	{0} ਜਾਂ {1}
+listPattern	pa:standard-narrow:2	{0}, {1}
+listPattern	pa:standard-narrow:end	{0}, {1}
+listPattern	pa:standard:2	{0} ਅਤੇ {1}
+listPattern	pa:standard:end	{0} ਅਤੇ {1}
+listPattern	pa:unit-narrow:2	{0} {1}
+listPattern	pa:unit-narrow:end	{0} {1}
+listPattern	pa:unit-narrow:middle	{0} {1}
+listPattern	pa:unit-narrow:start	{0} {1}
+listPattern	pa:unit-short:2	{0}, {1}
+listPattern	pa:unit-short:end	{0}, {1}
+listPattern	pap:or:2	{0} òf {1}
+listPattern	pap:or:end	{0} òf {1}
+listPattern	pap:standard-narrow:2	{0} & {1}
+listPattern	pap:standard:2	{0} i {1}
+listPattern	pap:standard:end	{0}, i {1}
+listPattern	pcm:or-narrow:end	{0} ọ {1}
+listPattern	pcm:or-short:end	{0}, ọ {1}
+listPattern	pcm:or:2	{0} ọ {1}
+listPattern	pcm:or:end	{0} ọ {1}
+listPattern	pcm:standard-narrow:2	{0}, {1}
+listPattern	pcm:standard-narrow:end	{0}, ọ {1}
+listPattern	pcm:standard-short:2	{0} & {1}
+listPattern	pcm:standard-short:end	{0}, & {1}
+listPattern	pcm:standard:2	{0} an {1}
+listPattern	pcm:standard:end	{0}, an {1}
+listPattern	pcm:unit-narrow:2	{0} {1}
+listPattern	pcm:unit-narrow:end	{0} {1}
+listPattern	pcm:unit-narrow:middle	{0} {1}
+listPattern	pcm:unit-narrow:start	{0} {1}
+listPattern	pcm:unit-short:2	{0}, {1}
+listPattern	pcm:unit-short:end	{0}, {1}
+listPattern	pl:or:2	{0} lub {1}
+listPattern	pl:or:end	{0} lub {1}
+listPattern	pl:standard:2	{0} i {1}
+listPattern	pl:standard:end	{0} i {1}
+listPattern	prg:standard:2	{0} be {1}
+listPattern	prg:standard:end	{0} be {1}
+listPattern	ps:or:end	{0}, یا {1}
+listPattern	ps:standard-narrow:2	{0}، {1}
+listPattern	ps:standard:2	{0} او {1}
+listPattern	ps:standard:end	{0}، او {1}
+listPattern	ps:standard:middle	{0}، {1}
+listPattern	ps:standard:start	{0}، {1}
+listPattern	ps:unit-narrow:2	{0} {1}
+listPattern	ps:unit-narrow:end	{0} {1}
+listPattern	ps:unit-narrow:middle	{0} {1}
+listPattern	ps:unit-narrow:start	{0} {1}
+listPattern	ps:unit-short:2	{0} و {1}
+listPattern	ps:unit-short:end	{0}, {1}
+listPattern	ps:unit-short:middle	{0}, {1}
+listPattern	ps:unit-short:start	{0}, {1}
+listPattern	ps:unit:2	{0} او {1}
+listPattern	pt-pt:unit-narrow:2	{0} e {1}
+listPattern	pt-pt:unit-narrow:end	{0} e {1}
+listPattern	pt-pt:unit-narrow:middle	{0}, {1}
+listPattern	pt-pt:unit-narrow:start	{0}, {1}
+listPattern	pt:or:2	{0} ou {1}
+listPattern	pt:or:end	{0} ou {1}
+listPattern	pt:standard-narrow:2	{0}, {1}
+listPattern	pt:standard-narrow:end	{0}, {1}
+listPattern	pt:standard:2	{0} e {1}
+listPattern	pt:standard:end	{0} e {1}
+listPattern	pt:unit-narrow:2	{0} {1}
+listPattern	pt:unit-narrow:end	{0} {1}
+listPattern	pt:unit-narrow:middle	{0} {1}
+listPattern	pt:unit-narrow:start	{0} {1}
+listPattern	qu:or:2	{0} utaq {1}
+listPattern	qu:or:end	{0}, utaq {1}
+listPattern	rif:or:2	{0} niɣ {1}
+listPattern	rif:or:end	{0}, {1}
+listPattern	rif:or:start	{0} niɣ {1}
+listPattern	rif:standard:2	{0} d {1}
+listPattern	rif:standard:end	{0} d {1}
+listPattern	rif:unit-narrow:2	{0} {1}
+listPattern	rif:unit-narrow:end	{0} {1}
+listPattern	rif:unit-narrow:middle	{0} {1}
+listPattern	rif:unit-narrow:start	{0} {1}
+listPattern	rif:unit-short:2	{0}, {1}
+listPattern	rif:unit-short:end	{0}, {1}
+listPattern	rm:or:2	{0} u {1}
+listPattern	rm:or:end	{0} u {1}
+listPattern	rm:standard-narrow:2	{0}, {1}
+listPattern	rm:standard-narrow:end	{0}, {1}
+listPattern	rm:standard:2	{0} e {1}
+listPattern	rm:standard:end	{0} e {1}
+listPattern	rm:unit-narrow:2	{0} {1}
+listPattern	rm:unit-narrow:end	{0} {1}
+listPattern	rm:unit-narrow:middle	{0} {1}
+listPattern	rm:unit-narrow:start	{0} {1}
+listPattern	rm:unit-short:2	{0}, {1}
+listPattern	rm:unit-short:end	{0}, {1}
+listPattern	ro:or:2	{0} sau {1}
+listPattern	ro:or:end	{0} sau {1}
+listPattern	ro:standard-narrow:2	{0}, {1}
+listPattern	ro:standard-narrow:end	{0}, {1}
+listPattern	ro:standard:2	{0} și {1}
+listPattern	ro:standard:end	{0} și {1}
+listPattern	ro:unit-short:2	{0}, {1}
+listPattern	ro:unit-short:end	{0}, {1}
+listPattern	ro:unit:2	{0} și {1}
+listPattern	root:or:2	{0} or {1}
+listPattern	root:or:end	{0}, or {1}
+listPattern	root:or:middle	{0}, {1}
+listPattern	root:or:start	{0}, {1}
+listPattern	root:standard:2	{0}, {1}
+listPattern	root:standard:end	{0}, {1}
+listPattern	root:standard:middle	{0}, {1}
+listPattern	root:standard:start	{0}, {1}
+listPattern	ru:or:2	{0} или {1}
+listPattern	ru:or:end	{0} или {1}
+listPattern	ru:standard-narrow:2	{0}, {1}
+listPattern	ru:standard-narrow:end	{0}, {1}
+listPattern	ru:standard:2	{0} и {1}
+listPattern	ru:standard:end	{0} и {1}
+listPattern	ru:unit-short:2	{0} {1}
+listPattern	ru:unit-short:end	{0} {1}
+listPattern	ru:unit-short:middle	{0} {1}
+listPattern	ru:unit-short:start	{0} {1}
+listPattern	sa:standard:2	{0} तथा {1}
+listPattern	sa:standard:end	{0}, तथा {1}
+listPattern	sah:standard:2	{0} уонна {1}
+listPattern	sah:standard:end	{0} уонна {1}
+listPattern	sah:unit-narrow:2	{0} уонна {1}
+listPattern	sah:unit-short:2	{0}, {1}
+listPattern	sah:unit:2	{0} уонна {1}
+listPattern	sat:or:2	{0} ᱟᱨᱵᱟᱝᱠᱷᱟᱱ {1}
+listPattern	sat:or:end	{0}, ᱟᱨᱵᱟᱝᱠᱷᱟᱱ {1}
+listPattern	sat:standard-short:2	{0} ᱟᱨ {1}
+listPattern	sat:standard-short:end	{0} ᱟᱨ {1}
+listPattern	sat:unit-narrow:end	{0} {1}
+listPattern	sat:unit:2	{0} ᱟᱨ {1}
+listPattern	sat:unit:end	{0}, ᱟᱨ {1}
+listPattern	sc:or:2	{0} o {1}
+listPattern	sc:or:end	{0} o {1}
+listPattern	sc:standard:2	{0} e {1}
+listPattern	sc:standard:end	{0} e {1}
+listPattern	sc:unit-narrow:2	{0} {1}
+listPattern	sc:unit-narrow:end	{0} {1}
+listPattern	sc:unit-narrow:middle	{0} {1}
+listPattern	sc:unit-narrow:start	{0} {1}
+listPattern	scn:or:2	{0} o {1}
+listPattern	scn:or:end	{0} o {1}
+listPattern	scn:standard:2	{0} e {1}
+listPattern	scn:standard:end	{0} e {1}
+listPattern	sd:or:2	{0} يا {1}
+listPattern	sd:or:end	{0}, يا {1}
+listPattern	sd:standard-narrow:2	{0}، {1}
+listPattern	sd:standard-narrow:end	{0}, {1}
+listPattern	sd:standard:2	{0} ۽ {1}
+listPattern	sd:standard:end	{0}، ۽ {1}
+listPattern	sd:standard:middle	{0}، {1}
+listPattern	sd:standard:start	{0}، {1}
+listPattern	sd:unit-short:2	{0}، {1}
+listPattern	sd:unit-short:end	{0}, {1}
+listPattern	se:standard:2	{0} ja {1}
+listPattern	se:standard:end	{0} ja {1}
+listPattern	se:unit-narrow:2	{0} {1}
+listPattern	se:unit-narrow:end	{0} {1}
+listPattern	se:unit-narrow:middle	{0} {1}
+listPattern	se:unit-narrow:start	{0} {1}
+listPattern	se:unit-short:2	{0}, {1}
+listPattern	se:unit-short:end	{0}, {1}
+listPattern	shn:or-narrow:2	{0} ႁိုဝ် {1}
+listPattern	shn:or-narrow:end	{0}၊ ႁိုဝ် {1}
+listPattern	shn:or-narrow:middle	{0}၊ {1}
+listPattern	shn:or-narrow:start	{0}၊ {1}
+listPattern	shn:or-short:2	{0} ႁိုဝ် {1}
+listPattern	shn:or-short:end	{0}၊ ႁိုဝ် {1}
+listPattern	shn:or-short:middle	{0}၊ {1}
+listPattern	shn:or-short:start	{0}၊ {1}
+listPattern	shn:or:2	{0} ႁိုဝ် {1}
+listPattern	shn:or:end	{0}၊ ႁိုဝ် {1}
+listPattern	shn:or:middle	{0}၊ {1}
+listPattern	shn:or:start	{0}၊ {1}
+listPattern	shn:standard-narrow:2	{0} လႄႈ {1}
+listPattern	shn:standard-narrow:end	{0} လႄႈ {1}
+listPattern	shn:standard-narrow:middle	{0}၊ {1}
+listPattern	shn:standard-narrow:start	{0}၊ {1}
+listPattern	shn:standard-short:2	{0} လႄႈ {1}
+listPattern	shn:standard-short:end	{0} လႄႈ {1}
+listPattern	shn:standard-short:middle	{0}၊ {1}
+listPattern	shn:standard-short:start	{0}၊ {1}
+listPattern	shn:standard:2	{0} လႄႈ {1}
+listPattern	shn:standard:end	{0} လႄႈ {1}
+listPattern	shn:standard:middle	{0}၊ {1}
+listPattern	shn:standard:start	{0}၊ {1}
+listPattern	shn:unit-narrow:2	{0} လႄႈ {1}
+listPattern	shn:unit-narrow:end	{0} လႄႈ {1}
+listPattern	shn:unit-narrow:middle	{0}၊ {1}
+listPattern	shn:unit-narrow:start	{0}၊ {1}
+listPattern	shn:unit-short:2	{0} လႄႈ {1}
+listPattern	shn:unit-short:end	{0} လႄႈ {1}
+listPattern	shn:unit-short:middle	{0}၊ {1}
+listPattern	shn:unit-short:start	{0}၊ {1}
+listPattern	shn:unit:2	{0} လႄႈ {1}
+listPattern	shn:unit:end	{0} လႄႈ {1}
+listPattern	shn:unit:middle	{0}၊ {1}
+listPattern	shn:unit:start	{0}၊ {1}
+listPattern	si:or:2	{0} හෝ {1}
+listPattern	si:or:end	{0}, හෝ {1}
+listPattern	si:standard:2	{0} සහ {1}
+listPattern	si:standard:end	{0}, සහ {1}
+listPattern	sk:or:2	{0} alebo {1}
+listPattern	sk:or:end	{0} alebo {1}
+listPattern	sk:standard:2	{0} a {1}
+listPattern	sk:standard:end	{0} a {1}
+listPattern	sk:unit-short:2	{0}, {1}
+listPattern	sk:unit-short:end	{0}, {1}
+listPattern	sl:or:2	{0} ali {1}
+listPattern	sl:or:end	{0} ali {1}
+listPattern	sl:standard:2	{0} in {1}
+listPattern	sl:standard:end	{0} in {1}
+listPattern	so:or:2	{0} ama {1}
+listPattern	so:or:end	{0} ama {1}
+listPattern	so:standard-narrow:2	{0}, {1}
+listPattern	so:standard-narrow:end	{0}, {1}
+listPattern	so:standard-short:2	{0} & {1}
+listPattern	so:standard-short:end	{0} & {1}
+listPattern	so:standard:2	{0} iyo {1}
+listPattern	so:standard:end	{0} iyo {1}
+listPattern	so:unit-short:2	{0}, {1}
+listPattern	so:unit-short:end	{0}, {1}
+listPattern	so:unit:2	{0} iyo {1}
+listPattern	sq:or:2	{0} ose {1}
+listPattern	sq:or:end	{0} ose {1}
+listPattern	sq:standard:2	{0} dhe {1}
+listPattern	sq:standard:end	{0} dhe {1}
+listPattern	sq:unit-short:2	{0} e {1}
+listPattern	sq:unit-short:end	{0} e {1}
+listPattern	sr-latn:or:2	{0} ili {1}
+listPattern	sr-latn:or:end	{0} ili {1}
+listPattern	sr-latn:standard:2	{0} i {1}
+listPattern	sr-latn:standard:end	{0} i {1}
+listPattern	sr:or:2	{0} или {1}
+listPattern	sr:or:end	{0} или {1}
+listPattern	sr:standard:2	{0} и {1}
+listPattern	sr:standard:end	{0} и {1}
+listPattern	su:standard-short:2	{0} & {1}
+listPattern	su:standard:2	{0} sareng {1}
+listPattern	su:standard:end	{0}, sareng {1}
+listPattern	sv:or:2	{0} eller {1}
+listPattern	sv:or:end	{0} eller {1}
+listPattern	sv:standard-narrow:2	{0}, {1}
+listPattern	sv:standard-narrow:end	{0}, {1}
+listPattern	sv:standard:2	{0} och {1}
+listPattern	sv:standard:end	{0} och {1}
+listPattern	sv:unit-narrow:2	{0} {1}
+listPattern	sv:unit-narrow:end	{0} {1}
+listPattern	sv:unit-narrow:middle	{0} {1}
+listPattern	sv:unit-narrow:start	{0} {1}
+listPattern	sv:unit-short:2	{0}, {1}
+listPattern	sv:unit-short:end	{0}, {1}
+listPattern	sw:or-short:end	{0}, au {1}
+listPattern	sw:or:2	{0} au {1}
+listPattern	sw:or:end	{0} au {1}
+listPattern	sw:standard-narrow:2	{0}, {1}
+listPattern	sw:standard:2	{0} na {1}
+listPattern	sw:standard:end	{0} na {1}
+listPattern	syr:or:2	{0} ܐܘ {1}
+listPattern	syr:or:end	{0} ܐܘ {1}
+listPattern	syr:or:middle	{0} ܐܘ {1}
+listPattern	syr:or:start	{0} ܐܘ {1}
+listPattern	syr:standard:2	{0} ܘ{1}
+listPattern	syr:standard:end	{0} ܘ{1}
+listPattern	syr:standard:middle	{0} ܘ{1}
+listPattern	syr:standard:start	{0} ܘ{1}
+listPattern	szl:or-short:end	{0}, abo {1}
+listPattern	szl:or:2	{0} abo {1}
+listPattern	szl:or:end	{0} abo {1}
+listPattern	szl:standard:2	{0} i {1}
+listPattern	szl:standard:end	{0} i {1}
+listPattern	ta:or:2	{0} அல்லது {1}
+listPattern	ta:or:end	{0} அல்லது {1}
+listPattern	ta:standard:2	{0} மற்றும் {1}
+listPattern	ta:standard:end	{0} மற்றும் {1}
+listPattern	ta:unit-narrow:2	{0} {1}
+listPattern	ta:unit-narrow:end	{0} {1}
+listPattern	ta:unit-narrow:middle	{0} {1}
+listPattern	ta:unit-narrow:start	{0} {1}
+listPattern	ta:unit-short:2	{0}, {1}
+listPattern	ta:unit-short:end	{0}, {1}
+listPattern	te:or:2	{0} లేదా {1}
+listPattern	te:or:end	{0} లేదా {1}
+listPattern	te:standard-narrow:2	{0}, {1}
+listPattern	te:standard-narrow:end	{0}, {1}
+listPattern	te:standard:2	{0} మరియు {1}
+listPattern	te:standard:end	{0} మరియు {1}
+listPattern	te:unit-short:2	{0}, {1}
+listPattern	te:unit-short:end	{0}, {1}
+listPattern	tg:or-narrow:2	{0}, ё {1}
+listPattern	tg:or-narrow:end	{0}, ё {1}
+listPattern	tg:or-short:2	{0}, ё {1}
+listPattern	tg:or-short:end	{0}, ё {1}
+listPattern	tg:or:2	{0}, ё {1}
+listPattern	tg:or:end	{0}, ё {1}
+listPattern	tg:standard-short:2	{0} ва {1}
+listPattern	tg:standard:2	{0} ва {1}
+listPattern	tg:unit-narrow:2	{0} {1}
+listPattern	tg:unit-narrow:end	{0} {1}
+listPattern	tg:unit-narrow:middle	{0} {1}
+listPattern	tg:unit-narrow:start	{0} {1}
+listPattern	th:or-short:2	{0}หรือ{1}
+listPattern	th:or:2	{0} หรือ {1}
+listPattern	th:or:end	{0} หรือ {1}
+listPattern	th:standard:2	{0}และ{1}
+listPattern	th:standard:end	{0} และ{1}
+listPattern	th:standard:middle	{0} {1}
+listPattern	th:standard:start	{0} {1}
+listPattern	th:unit-narrow:end	{0} {1}
+listPattern	th:unit-short:2	{0} {1}
+listPattern	th:unit-short:end	{0} และ {1}
+listPattern	th:unit:2	{0} และ {1}
+listPattern	ti:or:2	{0} ወይ {1}
+listPattern	ti:or:end	{0} ወይ {1}
+listPattern	ti:or:middle	{0}፣ {1}
+listPattern	ti:or:start	{0}፣ {1}
+listPattern	ti:standard-narrow:2	{0}፣ {1}
+listPattern	ti:standard:2	{0}ን {1}ን
+listPattern	ti:standard:end	{0}ን {1}ን
+listPattern	ti:standard:middle	{0}፣ {1}
+listPattern	ti:standard:start	{0}፣ {1}
+listPattern	ti:unit-narrow:2	{0} {1}
+listPattern	ti:unit-narrow:end	{0} {1}
+listPattern	ti:unit-narrow:middle	{0} {1}
+listPattern	ti:unit-narrow:start	{0} {1}
+listPattern	ti:unit-short:2	{0}፣ {1}
+listPattern	ti:unit-short:end	{0}፣ {1}
+listPattern	ti:unit:2	{0}፣ {1}
+listPattern	tk:or:2	{0} ýa-da {1}
+listPattern	tk:or:end	{0} ýa-da {1}
+listPattern	tk:standard-narrow:2	{0}, {1}
+listPattern	tk:standard-narrow:end	{0}, {1}
+listPattern	tk:standard:2	{0} we {1}
+listPattern	tk:standard:end	{0} we {1}
+listPattern	tk:unit-narrow:2	{0} {1}
+listPattern	tk:unit-narrow:end	{0} {1}
+listPattern	tk:unit-narrow:middle	{0} {1}
+listPattern	tk:unit-narrow:start	{0} {1}
+listPattern	tk:unit-short:2	{0}, {1}
+listPattern	tk:unit-short:end	{0}, {1}
+listPattern	to:or:2	{0} pē {1}
+listPattern	to:or:end	{0}, pē {1}
+listPattern	to:standard:2	{0} mo {1}
+listPattern	to:standard:end	{0} mo {1}
+listPattern	to:standard:middle	{0} mo {1}
+listPattern	to:standard:start	{0} mo {1}
+listPattern	to:unit-narrow:middle	{0} {1}
+listPattern	to:unit-narrow:start	{0} {1}
+listPattern	to:unit-short:2	{0} mo e {1}
+listPattern	to:unit-short:end	{0} mo e {1}
+listPattern	to:unit-short:middle	{0}, {1}
+listPattern	to:unit-short:start	{0}, {1}
+listPattern	tr:or:2	{0} veya {1}
+listPattern	tr:or:end	{0} veya {1}
+listPattern	tr:standard-narrow:2	{0}, {1}
+listPattern	tr:standard-narrow:end	{0}, {1}
+listPattern	tr:standard:2	{0} ve {1}
+listPattern	tr:standard:end	{0} ve {1}
+listPattern	tr:unit-short:2	{0} {1}
+listPattern	tr:unit-short:end	{0} {1}
+listPattern	tr:unit-short:middle	{0} {1}
+listPattern	tr:unit-short:start	{0} {1}
+listPattern	trw:or:2	{0} یا {1}
+listPattern	trw:or:end	{0}، یا {1}
+listPattern	trw:or:middle	{0}،{1}
+listPattern	trw:or:start	{0}،{1}
+listPattern	trw:standard-narrow:2	{0}،{1}
+listPattern	trw:standard-narrow:end	{0}،{1}
+listPattern	trw:standard:2	{0} آں {1}
+listPattern	trw:standard:end	{0} ،آں {1}
+listPattern	trw:standard:middle	{0}،{1}
+listPattern	trw:standard:start	{0}،{1}
+listPattern	tt:or-narrow:2	{0} яки {1}
+listPattern	tt:or-narrow:end	{0}, яки {1}
+listPattern	tt:or-short:2	{0} яки {1}
+listPattern	tt:or-short:end	{0}, яки {1}
+listPattern	tt:or:2	{0} яки {1}
+listPattern	tt:or:end	{0}, яки {1}
+listPattern	tt:standard-narrow:2	{0}, {1}
+listPattern	tt:standard-narrow:end	{0}, {1}
+listPattern	tt:standard:2	{0} һәм {1}
+listPattern	tt:standard:end	{0} һәм {1}
+listPattern	tt:unit-narrow:2	{0} {1}
+listPattern	tt:unit-narrow:end	{0} {1}
+listPattern	tt:unit-narrow:middle	{0} {1}
+listPattern	tt:unit-short:2	{0}, {1}
+listPattern	tt:unit-short:end	{0}, {1}
+listPattern	tt:unit:2	{0}, {1}
+listPattern	tt:unit:end	{0}, {1}
+listPattern	ug:standard:2	{0} and {1}
+listPattern	ug:standard:end	{0}, and {1}
+listPattern	uk:or:2	{0} або {1}
+listPattern	uk:or:end	{0} або {1}
+listPattern	uk:standard-narrow:2	{0}, {1}
+listPattern	uk:standard-narrow:end	{0}, {1}
+listPattern	uk:standard:2	{0} і {1}
+listPattern	uk:standard:end	{0} і {1}
+listPattern	ur:or:2	{0} یا {1}
+listPattern	ur:or:end	{0}، یا {1}
+listPattern	ur:or:middle	{0}، {1}
+listPattern	ur:or:start	{0}، {1}
+listPattern	ur:standard-narrow:2	{0}، {1}
+listPattern	ur:standard-narrow:end	{0}، {1}
+listPattern	ur:standard:2	{0} اور {1}
+listPattern	ur:standard:end	{0}، اور {1}
+listPattern	ur:standard:middle	{0}، {1}
+listPattern	ur:standard:start	{0}، {1}
+listPattern	ur:unit:2	{0}، {1}
+listPattern	ur:unit:middle	{0}, {1}
+listPattern	ur:unit:start	{0}, {1}
+listPattern	uz:or:2	{0} yoki {1}
+listPattern	uz:or:end	{0} yoki {1}
+listPattern	uz:standard-narrow:2	{0}, {1}
+listPattern	uz:standard-narrow:end	{0}, {1}
+listPattern	uz:standard:2	{0} va {1}
+listPattern	uz:standard:end	{0} va {1}
+listPattern	uz:unit-short:2	{0} {1}
+listPattern	uz:unit-short:end	{0} {1}
+listPattern	uz:unit-short:middle	{0} {1}
+listPattern	uz:unit-short:start	{0} {1}
+listPattern	vec:or:2	{0} o {1}
+listPattern	vec:or:end	{0}, o {1}
+listPattern	vec:standard-narrow:end	{0}, {1}
+listPattern	vec:standard:2	{0} e {1}
+listPattern	vec:standard:end	{0} e {1}
+listPattern	vec:unit-narrow:2	{0} {1}
+listPattern	vec:unit-narrow:end	{0} {1}
+listPattern	vec:unit-narrow:middle	{0} {1}
+listPattern	vec:unit-narrow:start	{0} {1}
+listPattern	vi:or:2	{0} hoặc {1}
+listPattern	vi:or:end	{0} hoặc {1}
+listPattern	vi:standard-narrow:2	{0}, {1}
+listPattern	vi:standard-narrow:end	{0}, {1}
+listPattern	vi:standard:2	{0} và {1}
+listPattern	vi:standard:end	{0} và {1}
+listPattern	vi:unit-narrow:2	{0} {1}
+listPattern	vi:unit-narrow:end	{0} {1}
+listPattern	vi:unit-narrow:middle	{0} {1}
+listPattern	vi:unit-narrow:start	{0} {1}
+listPattern	vi:unit-short:2	{0}, {1}
+listPattern	vi:unit-short:end	{0}, {1}
+listPattern	wae:standard:2	{0} und {1}
+listPattern	wae:standard:end	{0} und {1}
+listPattern	wo:standard-short:2	{0} & {1}
+listPattern	wo:standard-short:end	{0}, & {1}
+listPattern	wo:unit-narrow:end	{0} {1}
+listPattern	wo:unit-narrow:middle	{0} {1}
+listPattern	wo:unit-narrow:start	{0} {1}
+listPattern	xh:or-narrow:2	{0} okanye {1}
+listPattern	xh:or-narrow:end	{0}, okanye {1}
+listPattern	xnr:or:2	{0} या {1}
+listPattern	xnr:or:end	{0} या {1}
+listPattern	xnr:standard-short:end	{0} कने {1}
+listPattern	xnr:standard:2	{0} कने {1}
+listPattern	xnr:standard:end	{0}, कने {1}
+listPattern	xnr:unit-narrow:2	{0} {1}
+listPattern	xnr:unit-narrow:end	{0} {1}
+listPattern	xnr:unit-short:2	{0}, {1}
+listPattern	xnr:unit-short:end	{0}, {1}
+listPattern	yi:standard:2	{0} און {1}
+listPattern	yi:standard:end	{0} און {1}
+listPattern	yo:or:2	{0} tàbí {1}
+listPattern	yo:or:end	{0}, tabi {1}
+listPattern	yo:standard-short:end	{0} àti {1}
+listPattern	yo:standard:2	{0} àti{1}
+listPattern	yo:unit-narrow:end	{0} {1}
+listPattern	yo:unit-narrow:middle	{0} {1}
+listPattern	yo:unit-narrow:start	{0} {1}
+listPattern	yrl:or:2	{0} u {1}
+listPattern	yrl:or:end	{0} u {1}
+listPattern	yrl:standard-narrow:2	{0}, {1}
+listPattern	yrl:standard-narrow:end	{0}, {1}
+listPattern	yrl:standard:2	{0} asuí {1}
+listPattern	yrl:standard:end	{0} asuí {1}
+listPattern	yrl:unit-narrow:2	{0} {1}
+listPattern	yrl:unit-narrow:end	{0} {1}
+listPattern	yrl:unit-narrow:middle	{0} {1}
+listPattern	yrl:unit-narrow:start	{0} {1}
+listPattern	yue-hans:or:2	{0} 或 {1}
+listPattern	yue-hans:or:end	{0} 或 {1}
+listPattern	yue-hans:or:middle	{0}、{1}
+listPattern	yue-hans:or:start	{0}、{1}
+listPattern	yue-hans:standard:2	{0}同{1}
+listPattern	yue-hans:standard:end	{0}同{1}
+listPattern	yue-hans:standard:middle	{0}、{1}
+listPattern	yue-hans:standard:start	{0}、{1}
+listPattern	yue-hans:unit-narrow:2	{0}{1}
+listPattern	yue-hans:unit-narrow:end	{0}{1}
+listPattern	yue-hans:unit-narrow:middle	{0}{1}
+listPattern	yue-hans:unit-narrow:start	{0}{1}
+listPattern	yue-hans:unit-short:2	{0} {1}
+listPattern	yue-hans:unit-short:end	{0} {1}
+listPattern	yue-hans:unit-short:middle	{0} {1}
+listPattern	yue-hans:unit-short:start	{0} {1}
+listPattern	yue:or:2	{0} 或 {1}
+listPattern	yue:or:end	{0} 或 {1}
+listPattern	yue:or:middle	{0}、{1}
+listPattern	yue:or:start	{0}、{1}
+listPattern	yue:standard:2	{0}同{1}
+listPattern	yue:standard:end	{0}同{1}
+listPattern	yue:standard:middle	{0}、{1}
+listPattern	yue:standard:start	{0}、{1}
+listPattern	yue:unit-narrow:2	{0}{1}
+listPattern	yue:unit-narrow:end	{0}{1}
+listPattern	yue:unit-narrow:middle	{0}{1}
+listPattern	yue:unit-narrow:start	{0}{1}
+listPattern	yue:unit-short:2	{0} {1}
+listPattern	yue:unit-short:end	{0} {1}
+listPattern	yue:unit-short:middle	{0} {1}
+listPattern	yue:unit-short:start	{0} {1}
+listPattern	za:or:2	{0} roxnaeuz {1}
+listPattern	za:or:end	{0} roxnaeuz {1}
+listPattern	za:standard:2	{0} caeuq {1}
+listPattern	za:standard:end	{0} caeuq {1}
+listPattern	za:unit-short:2	{0} {1}
+listPattern	za:unit-short:end	{0} {1}
+listPattern	za:unit-short:middle	{0} {1}
+listPattern	za:unit-short:start	{0} {1}
+listPattern	zh-hant-hk:standard-narrow:2	{0}及{1}
+listPattern	zh-hant-hk:standard:2	{0}及{1}
+listPattern	zh-hant-hk:standard:end	{0}及{1}
+listPattern	zh-hant:or:2	{0}或{1}
+listPattern	zh-hant:or:end	{0}或{1}
+listPattern	zh-hant:or:middle	{0}、{1}
+listPattern	zh-hant:or:start	{0}、{1}
+listPattern	zh-hant:standard-narrow:2	{0}、{1}
+listPattern	zh-hant:standard:2	{0}和{1}
+listPattern	zh-hant:standard:end	{0}和{1}
+listPattern	zh-hant:standard:middle	{0}、{1}
+listPattern	zh-hant:standard:start	{0}、{1}
+listPattern	zh-hant:unit-narrow:2	{0}{1}
+listPattern	zh-hant:unit-narrow:end	{0}{1}
+listPattern	zh-hant:unit-narrow:middle	{0}{1}
+listPattern	zh-hant:unit-narrow:start	{0}{1}
+listPattern	zh-hant:unit-short:2	{0} {1}
+listPattern	zh-hant:unit-short:end	{0} {1}
+listPattern	zh-hant:unit-short:middle	{0} {1}
+listPattern	zh-hant:unit-short:start	{0} {1}
+listPattern	zh:or:2	{0}或{1}
+listPattern	zh:or:end	{0}或{1}
+listPattern	zh:or:middle	{0}、{1}
+listPattern	zh:or:start	{0}、{1}
+listPattern	zh:standard-narrow:2	{0}、{1}
+listPattern	zh:standard-narrow:end	{0}、{1}
+listPattern	zh:standard:2	{0}和{1}
+listPattern	zh:standard:end	{0}和{1}
+listPattern	zh:standard:middle	{0}、{1}
+listPattern	zh:standard:start	{0}、{1}
+listPattern	zh:unit-short:2	{0}{1}
+listPattern	zh:unit-short:end	{0}{1}
+listPattern	zh:unit-short:middle	{0}{1}
+listPattern	zh:unit-short:start	{0}{1}
+listPattern	zu:standard-narrow:2	{0}, {1}
+listPattern	zu:standard-narrow:end	{0}, {1}
+listPattern	zu:standard:2	{0} ne-{1}
+listPattern	zu:standard:end	{0}, ne-{1}
+listPattern	zu:unit-narrow:end	{0} {1}
+listPattern	zu:unit-short:2	{0}, {1}
+listPattern	zu:unit-short:end	{0}, {1}
+locale	aa	aa
+locale	aa-dj	aa-DJ
+locale	aa-er	aa-ER
+locale	aa-et	aa-ET
+locale	ab	ab
+locale	ab-ge	ab-GE
+locale	af	af
+locale	af-na	af-NA
+locale	af-za	af-ZA
+locale	agq	agq
+locale	agq-cm	agq-CM
+locale	ak	ak
+locale	ak-gh	ak-GH
+locale	am	am
+locale	am-et	am-ET
+locale	an	an
+locale	an-es	an-ES
+locale	ann	ann
+locale	ann-ng	ann-NG
+locale	apc	apc
+locale	apc-sy	apc-SY
+locale	ar	ar
+locale	ar-001	ar-001
+locale	ar-ae	ar-AE
+locale	ar-bh	ar-BH
+locale	ar-dj	ar-DJ
+locale	ar-dz	ar-DZ
+locale	ar-eg	ar-EG
+locale	ar-eh	ar-EH
+locale	ar-er	ar-ER
+locale	ar-il	ar-IL
+locale	ar-iq	ar-IQ
+locale	ar-jo	ar-JO
+locale	ar-km	ar-KM
+locale	ar-kw	ar-KW
+locale	ar-lb	ar-LB
+locale	ar-ly	ar-LY
+locale	ar-ma	ar-MA
+locale	ar-mr	ar-MR
+locale	ar-om	ar-OM
+locale	ar-ps	ar-PS
+locale	ar-qa	ar-QA
+locale	ar-sa	ar-SA
+locale	ar-sd	ar-SD
+locale	ar-so	ar-SO
+locale	ar-ss	ar-SS
+locale	ar-sy	ar-SY
+locale	ar-td	ar-TD
+locale	ar-tn	ar-TN
+locale	ar-ye	ar-YE
+locale	arn	arn
+locale	arn-cl	arn-CL
+locale	as	as
+locale	as-in	as-IN
+locale	asa	asa
+locale	asa-tz	asa-TZ
+locale	ast	ast
+locale	ast-es	ast-ES
+locale	az	az
+locale	az-arab	az-Arab
+locale	az-arab-iq	az-Arab-IQ
+locale	az-arab-ir	az-Arab-IR
+locale	az-arab-tr	az-Arab-TR
+locale	az-cyrl	az-Cyrl
+locale	az-cyrl-az	az-Cyrl-AZ
+locale	az-latn	az-Latn
+locale	az-latn-az	az-Latn-AZ
+locale	ba	ba
+locale	ba-ru	ba-RU
+locale	bal	bal
+locale	bal-arab	bal-Arab
+locale	bal-arab-pk	bal-Arab-PK
+locale	bal-latn	bal-Latn
+locale	bal-latn-pk	bal-Latn-PK
+locale	bas	bas
+locale	bas-cm	bas-CM
+locale	be	be
+locale	be-by	be-BY
+locale	be-tarask	be-TARASK
+locale	bem	bem
+locale	bem-zm	bem-ZM
+locale	bew	bew
+locale	bew-id	bew-ID
+locale	bez	bez
+locale	bez-tz	bez-TZ
+locale	bg	bg
+locale	bg-bg	bg-BG
+locale	bgc	bgc
+locale	bgc-in	bgc-IN
+locale	bgn	bgn
+locale	bgn-ae	bgn-AE
+locale	bgn-af	bgn-AF
+locale	bgn-ir	bgn-IR
+locale	bgn-om	bgn-OM
+locale	bgn-pk	bgn-PK
+locale	bho	bho
+locale	bho-in	bho-IN
+locale	blo	blo
+locale	blo-bj	blo-BJ
+locale	blt	blt
+locale	blt-vn	blt-VN
+locale	bm	bm
+locale	bm-ml	bm-ML
+locale	bm-nkoo	bm-Nkoo
+locale	bm-nkoo-ml	bm-Nkoo-ML
+locale	bn	bn
+locale	bn-bd	bn-BD
+locale	bn-in	bn-IN
+locale	bo	bo
+locale	bo-cn	bo-CN
+locale	bo-in	bo-IN
+locale	bqi	bqi
+locale	bqi-ir	bqi-IR
+locale	br	br
+locale	br-fr	br-FR
+locale	brx	brx
+locale	brx-in	brx-IN
+locale	bs	bs
+locale	bs-cyrl	bs-Cyrl
+locale	bs-cyrl-ba	bs-Cyrl-BA
+locale	bs-latn	bs-Latn
+locale	bs-latn-ba	bs-Latn-BA
+locale	bss	bss
+locale	bss-cm	bss-CM
+locale	bua	bua
+locale	bua-ru	bua-RU
+locale	byn	byn
+locale	byn-er	byn-ER
+locale	ca	ca
+locale	ca-ad	ca-AD
+locale	ca-es	ca-ES
+locale	ca-es-valencia	ca-ES-VALENCIA
+locale	ca-fr	ca-FR
+locale	ca-it	ca-IT
+locale	cad	cad
+locale	cad-us	cad-US
+locale	cch	cch
+locale	cch-ng	cch-NG
+locale	ccp	ccp
+locale	ccp-bd	ccp-BD
+locale	ccp-in	ccp-IN
+locale	ce	ce
+locale	ce-ru	ce-RU
+locale	ceb	ceb
+locale	ceb-ph	ceb-PH
+locale	cgg	cgg
+locale	cgg-ug	cgg-UG
+locale	cho	cho
+locale	cho-us	cho-US
+locale	chr	chr
+locale	chr-us	chr-US
+locale	cic	cic
+locale	cic-us	cic-US
+locale	ckb	ckb
+locale	ckb-iq	ckb-IQ
+locale	ckb-ir	ckb-IR
+locale	co	co
+locale	co-fr	co-FR
+locale	cop	cop
+locale	cop-eg	cop-EG
+locale	cs	cs
+locale	cs-cz	cs-CZ
+locale	csw	csw
+locale	csw-ca	csw-CA
+locale	cu	cu
+locale	cu-ru	cu-RU
+locale	cv	cv
+locale	cv-ru	cv-RU
+locale	cy	cy
+locale	cy-gb	cy-GB
+locale	da	da
+locale	da-dk	da-DK
+locale	da-gl	da-GL
+locale	dav	dav
+locale	dav-ke	dav-KE
+locale	de	de
+locale	de-at	de-AT
+locale	de-be	de-BE
+locale	de-ch	de-CH
+locale	de-de	de-DE
+locale	de-it	de-IT
+locale	de-li	de-LI
+locale	de-lu	de-LU
+locale	dje	dje
+locale	dje-ne	dje-NE
+locale	doi	doi
+locale	doi-in	doi-IN
+locale	dsb	dsb
+locale	dsb-de	dsb-DE
+locale	dua	dua
+locale	dua-cm	dua-CM
+locale	dv	dv
+locale	dv-mv	dv-MV
+locale	dyo	dyo
+locale	dyo-sn	dyo-SN
+locale	dz	dz
+locale	dz-bt	dz-BT
+locale	ebu	ebu
+locale	ebu-ke	ebu-KE
+locale	ee	ee
+locale	ee-gh	ee-GH
+locale	ee-tg	ee-TG
+locale	el	el
+locale	el-cy	el-CY
+locale	el-gr	el-GR
+locale	el-polyton	el-POLYTON
+locale	en	en
+locale	en-001	en-001
+locale	en-150	en-150
+locale	en-ae	en-AE
+locale	en-ag	en-AG
+locale	en-ai	en-AI
+locale	en-as	en-AS
+locale	en-at	en-AT
+locale	en-au	en-AU
+locale	en-bb	en-BB
+locale	en-be	en-BE
+locale	en-bi	en-BI
+locale	en-bm	en-BM
+locale	en-bs	en-BS
+locale	en-bw	en-BW
+locale	en-bz	en-BZ
+locale	en-ca	en-CA
+locale	en-cc	en-CC
+locale	en-ch	en-CH
+locale	en-ck	en-CK
+locale	en-cm	en-CM
+locale	en-cx	en-CX
+locale	en-cy	en-CY
+locale	en-cz	en-CZ
+locale	en-de	en-DE
+locale	en-dg	en-DG
+locale	en-dk	en-DK
+locale	en-dm	en-DM
+locale	en-dsrt	en-Dsrt
+locale	en-dsrt-us	en-Dsrt-US
+locale	en-ee	en-EE
+locale	en-er	en-ER
+locale	en-es	en-ES
+locale	en-fi	en-FI
+locale	en-fj	en-FJ
+locale	en-fk	en-FK
+locale	en-fm	en-FM
+locale	en-fr	en-FR
+locale	en-gb	en-GB
+locale	en-gd	en-GD
+locale	en-ge	en-GE
+locale	en-gg	en-GG
+locale	en-gh	en-GH
+locale	en-gi	en-GI
+locale	en-gm	en-GM
+locale	en-gs	en-GS
+locale	en-gu	en-GU
+locale	en-gy	en-GY
+locale	en-hk	en-HK
+locale	en-hu	en-HU
+locale	en-id	en-ID
+locale	en-ie	en-IE
+locale	en-il	en-IL
+locale	en-im	en-IM
+locale	en-in	en-IN
+locale	en-io	en-IO
+locale	en-it	en-IT
+locale	en-je	en-JE
+locale	en-jm	en-JM
+locale	en-jp	en-JP
+locale	en-ke	en-KE
+locale	en-ki	en-KI
+locale	en-kn	en-KN
+locale	en-ky	en-KY
+locale	en-lc	en-LC
+locale	en-lr	en-LR
+locale	en-ls	en-LS
+locale	en-lt	en-LT
+locale	en-lv	en-LV
+locale	en-mg	en-MG
+locale	en-mh	en-MH
+locale	en-mo	en-MO
+locale	en-mp	en-MP
+locale	en-ms	en-MS
+locale	en-mt	en-MT
+locale	en-mu	en-MU
+locale	en-mv	en-MV
+locale	en-mw	en-MW
+locale	en-my	en-MY
+locale	en-na	en-NA
+locale	en-nf	en-NF
+locale	en-ng	en-NG
+locale	en-nl	en-NL
+locale	en-no	en-NO
+locale	en-nr	en-NR
+locale	en-nu	en-NU
+locale	en-nz	en-NZ
+locale	en-pg	en-PG
+locale	en-ph	en-PH
+locale	en-pk	en-PK
+locale	en-pl	en-PL
+locale	en-pn	en-PN
+locale	en-pr	en-PR
+locale	en-pt	en-PT
+locale	en-pw	en-PW
+locale	en-ro	en-RO
+locale	en-rw	en-RW
+locale	en-sb	en-SB
+locale	en-sc	en-SC
+locale	en-sd	en-SD
+locale	en-se	en-SE
+locale	en-sg	en-SG
+locale	en-sh	en-SH
+locale	en-shaw	en-Shaw
+locale	en-shaw-gb	en-Shaw-GB
+locale	en-si	en-SI
+locale	en-sk	en-SK
+locale	en-sl	en-SL
+locale	en-ss	en-SS
+locale	en-sx	en-SX
+locale	en-sz	en-SZ
+locale	en-tc	en-TC
+locale	en-tk	en-TK
+locale	en-to	en-TO
+locale	en-tt	en-TT
+locale	en-tv	en-TV
+locale	en-tz	en-TZ
+locale	en-ua	en-UA
+locale	en-ug	en-UG
+locale	en-um	en-UM
+locale	en-us	en-US
+locale	en-us-posix	en-US-POSIX
+locale	en-vc	en-VC
+locale	en-vg	en-VG
+locale	en-vi	en-VI
+locale	en-vu	en-VU
+locale	en-ws	en-WS
+locale	en-za	en-ZA
+locale	en-zm	en-ZM
+locale	en-zw	en-ZW
+locale	eo	eo
+locale	eo-001	eo-001
+locale	es	es
+locale	es-419	es-419
+locale	es-ar	es-AR
+locale	es-bo	es-BO
+locale	es-br	es-BR
+locale	es-bz	es-BZ
+locale	es-cl	es-CL
+locale	es-co	es-CO
+locale	es-cr	es-CR
+locale	es-cu	es-CU
+locale	es-do	es-DO
+locale	es-ea	es-EA
+locale	es-ec	es-EC
+locale	es-es	es-ES
+locale	es-gq	es-GQ
+locale	es-gt	es-GT
+locale	es-hn	es-HN
+locale	es-ic	es-IC
+locale	es-mx	es-MX
+locale	es-ni	es-NI
+locale	es-pa	es-PA
+locale	es-pe	es-PE
+locale	es-ph	es-PH
+locale	es-pr	es-PR
+locale	es-py	es-PY
+locale	es-sv	es-SV
+locale	es-us	es-US
+locale	es-uy	es-UY
+locale	es-ve	es-VE
+locale	et	et
+locale	et-ee	et-EE
+locale	eu	eu
+locale	eu-es	eu-ES
+locale	ewo	ewo
+locale	ewo-cm	ewo-CM
+locale	fa	fa
+locale	fa-af	fa-AF
+locale	fa-ir	fa-IR
+locale	ff	ff
+locale	ff-adlm	ff-Adlm
+locale	ff-adlm-bf	ff-Adlm-BF
+locale	ff-adlm-cm	ff-Adlm-CM
+locale	ff-adlm-gh	ff-Adlm-GH
+locale	ff-adlm-gm	ff-Adlm-GM
+locale	ff-adlm-gn	ff-Adlm-GN
+locale	ff-adlm-gw	ff-Adlm-GW
+locale	ff-adlm-lr	ff-Adlm-LR
+locale	ff-adlm-mr	ff-Adlm-MR
+locale	ff-adlm-ne	ff-Adlm-NE
+locale	ff-adlm-ng	ff-Adlm-NG
+locale	ff-adlm-sl	ff-Adlm-SL
+locale	ff-adlm-sn	ff-Adlm-SN
+locale	ff-latn	ff-Latn
+locale	ff-latn-bf	ff-Latn-BF
+locale	ff-latn-cm	ff-Latn-CM
+locale	ff-latn-gh	ff-Latn-GH
+locale	ff-latn-gm	ff-Latn-GM
+locale	ff-latn-gn	ff-Latn-GN
+locale	ff-latn-gw	ff-Latn-GW
+locale	ff-latn-lr	ff-Latn-LR
+locale	ff-latn-mr	ff-Latn-MR
+locale	ff-latn-ne	ff-Latn-NE
+locale	ff-latn-ng	ff-Latn-NG
+locale	ff-latn-sl	ff-Latn-SL
+locale	ff-latn-sn	ff-Latn-SN
+locale	fi	fi
+locale	fi-fi	fi-FI
+locale	fil	fil
+locale	fil-ph	fil-PH
+locale	fo	fo
+locale	fo-dk	fo-DK
+locale	fo-fo	fo-FO
+locale	fr	fr
+locale	fr-be	fr-BE
+locale	fr-bf	fr-BF
+locale	fr-bi	fr-BI
+locale	fr-bj	fr-BJ
+locale	fr-bl	fr-BL
+locale	fr-ca	fr-CA
+locale	fr-cd	fr-CD
+locale	fr-cf	fr-CF
+locale	fr-cg	fr-CG
+locale	fr-ch	fr-CH
+locale	fr-ci	fr-CI
+locale	fr-cm	fr-CM
+locale	fr-dj	fr-DJ
+locale	fr-dz	fr-DZ
+locale	fr-fr	fr-FR
+locale	fr-ga	fr-GA
+locale	fr-gf	fr-GF
+locale	fr-gn	fr-GN
+locale	fr-gp	fr-GP
+locale	fr-gq	fr-GQ
+locale	fr-ht	fr-HT
+locale	fr-km	fr-KM
+locale	fr-lu	fr-LU
+locale	fr-ma	fr-MA
+locale	fr-mc	fr-MC
+locale	fr-mf	fr-MF
+locale	fr-mg	fr-MG
+locale	fr-ml	fr-ML
+locale	fr-mq	fr-MQ
+locale	fr-mr	fr-MR
+locale	fr-mu	fr-MU
+locale	fr-nc	fr-NC
+locale	fr-ne	fr-NE
+locale	fr-pf	fr-PF
+locale	fr-pm	fr-PM
+locale	fr-re	fr-RE
+locale	fr-rw	fr-RW
+locale	fr-sc	fr-SC
+locale	fr-sn	fr-SN
+locale	fr-sy	fr-SY
+locale	fr-td	fr-TD
+locale	fr-tg	fr-TG
+locale	fr-tn	fr-TN
+locale	fr-vu	fr-VU
+locale	fr-wf	fr-WF
+locale	fr-yt	fr-YT
+locale	frr	frr
+locale	frr-de	frr-DE
+locale	fur	fur
+locale	fur-it	fur-IT
+locale	fy	fy
+locale	fy-nl	fy-NL
+locale	ga	ga
+locale	ga-gb	ga-GB
+locale	ga-ie	ga-IE
+locale	gaa	gaa
+locale	gaa-gh	gaa-GH
+locale	gd	gd
+locale	gd-gb	gd-GB
+locale	gez	gez
+locale	gez-er	gez-ER
+locale	gez-et	gez-ET
+locale	gl	gl
+locale	gl-es	gl-ES
+locale	gn	gn
+locale	gn-py	gn-PY
+locale	gsw	gsw
+locale	gsw-ch	gsw-CH
+locale	gsw-fr	gsw-FR
+locale	gsw-li	gsw-LI
+locale	gu	gu
+locale	gu-in	gu-IN
+locale	guz	guz
+locale	guz-ke	guz-KE
+locale	gv	gv
+locale	gv-im	gv-IM
+locale	ha	ha
+locale	ha-arab	ha-Arab
+locale	ha-arab-ng	ha-Arab-NG
+locale	ha-arab-sd	ha-Arab-SD
+locale	ha-gh	ha-GH
+locale	ha-ne	ha-NE
+locale	ha-ng	ha-NG
+locale	haw	haw
+locale	haw-us	haw-US
+locale	he	he
+locale	he-il	he-IL
+locale	hi	hi
+locale	hi-in	hi-IN
+locale	hi-latn	hi-Latn
+locale	hi-latn-in	hi-Latn-IN
+locale	hnj	hnj
+locale	hnj-hmnp	hnj-Hmnp
+locale	hnj-hmnp-us	hnj-Hmnp-US
+locale	hr	hr
+locale	hr-ba	hr-BA
+locale	hr-hr	hr-HR
+locale	hsb	hsb
+locale	hsb-de	hsb-DE
+locale	ht	ht
+locale	ht-ht	ht-HT
+locale	hu	hu
+locale	hu-hu	hu-HU
+locale	hy	hy
+locale	hy-am	hy-AM
+locale	ia	ia
+locale	ia-001	ia-001
+locale	id	id
+locale	id-id	id-ID
+locale	ie	ie
+locale	ie-ee	ie-EE
+locale	ife-tg	ife-TG
+locale	ig	ig
+locale	ig-ng	ig-NG
+locale	ii	ii
+locale	ii-cn	ii-CN
+locale	io	io
+locale	io-001	io-001
+locale	is	is
+locale	is-is	is-IS
+locale	it	it
+locale	it-ch	it-CH
+locale	it-it	it-IT
+locale	it-sm	it-SM
+locale	it-va	it-VA
+locale	iu	iu
+locale	iu-ca	iu-CA
+locale	iu-latn	iu-Latn
+locale	iu-latn-ca	iu-Latn-CA
+locale	ja	ja
+locale	ja-jp	ja-JP
+locale	jbo	jbo
+locale	jbo-001	jbo-001
+locale	jgo	jgo
+locale	jgo-cm	jgo-CM
+locale	jmc	jmc
+locale	jmc-tz	jmc-TZ
+locale	jv	jv
+locale	jv-id	jv-ID
+locale	ka	ka
+locale	ka-ge	ka-GE
+locale	kaa	kaa
+locale	kaa-cyrl	kaa-Cyrl
+locale	kaa-cyrl-uz	kaa-Cyrl-UZ
+locale	kaa-latn	kaa-Latn
+locale	kaa-latn-uz	kaa-Latn-UZ
+locale	kab	kab
+locale	kab-dz	kab-DZ
+locale	kaj	kaj
+locale	kaj-ng	kaj-NG
+locale	kam	kam
+locale	kam-ke	kam-KE
+locale	kcg	kcg
+locale	kcg-ng	kcg-NG
+locale	kde	kde
+locale	kde-tz	kde-TZ
+locale	kea	kea
+locale	kea-cv	kea-CV
+locale	kek	kek
+locale	kek-gt	kek-GT
+locale	ken	ken
+locale	ken-cm	ken-CM
+locale	kgp	kgp
+locale	kgp-br	kgp-BR
+locale	khq	khq
+locale	khq-ml	khq-ML
+locale	ki	ki
+locale	ki-ke	ki-KE
+locale	kk	kk
+locale	kk-arab	kk-Arab
+locale	kk-arab-cn	kk-Arab-CN
+locale	kk-cyrl	kk-Cyrl
+locale	kk-cyrl-kz	kk-Cyrl-KZ
+locale	kk-kz	kk-KZ
+locale	kkj	kkj
+locale	kkj-cm	kkj-CM
+locale	kl	kl
+locale	kl-gl	kl-GL
+locale	kln	kln
+locale	kln-ke	kln-KE
+locale	km	km
+locale	km-kh	km-KH
+locale	kn	kn
+locale	kn-in	kn-IN
+locale	ko	ko
+locale	ko-cn	ko-CN
+locale	ko-kp	ko-KP
+locale	ko-kr	ko-KR
+locale	kok	kok
+locale	kok-deva	kok-Deva
+locale	kok-deva-in	kok-Deva-IN
+locale	kok-latn	kok-Latn
+locale	kok-latn-in	kok-Latn-IN
+locale	kpe	kpe
+locale	kpe-gn	kpe-GN
+locale	kpe-lr	kpe-LR
+locale	ks	ks
+locale	ks-arab	ks-Arab
+locale	ks-arab-in	ks-Arab-IN
+locale	ks-deva	ks-Deva
+locale	ks-deva-in	ks-Deva-IN
+locale	ksb	ksb
+locale	ksb-tz	ksb-TZ
+locale	ksf	ksf
+locale	ksf-cm	ksf-CM
+locale	ksh	ksh
+locale	ksh-de	ksh-DE
+locale	ku	ku
+locale	ku-arab	ku-Arab
+locale	ku-arab-iq	ku-Arab-IQ
+locale	ku-arab-ir	ku-Arab-IR
+locale	ku-latn	ku-Latn
+locale	ku-latn-iq	ku-Latn-IQ
+locale	ku-latn-sy	ku-Latn-SY
+locale	ku-latn-tr	ku-Latn-TR
+locale	ku-tr	ku-TR
+locale	kw	kw
+locale	kw-gb	kw-GB
+locale	kxv	kxv
+locale	kxv-deva	kxv-Deva
+locale	kxv-deva-in	kxv-Deva-IN
+locale	kxv-latn	kxv-Latn
+locale	kxv-latn-in	kxv-Latn-IN
+locale	kxv-orya	kxv-Orya
+locale	kxv-orya-in	kxv-Orya-IN
+locale	kxv-telu	kxv-Telu
+locale	kxv-telu-in	kxv-Telu-IN
+locale	ky	ky
+locale	ky-kg	ky-KG
+locale	la	la
+locale	la-va	la-VA
+locale	lag	lag
+locale	lag-tz	lag-TZ
+locale	lb	lb
+locale	lb-lu	lb-LU
+locale	lg	lg
+locale	lg-ug	lg-UG
+locale	lij	lij
+locale	lij-it	lij-IT
+locale	lkt	lkt
+locale	lkt-us	lkt-US
+locale	lld	lld
+locale	lld-it	lld-IT
+locale	lmo	lmo
+locale	lmo-it	lmo-IT
+locale	ln	ln
+locale	ln-ao	ln-AO
+locale	ln-cd	ln-CD
+locale	ln-cf	ln-CF
+locale	ln-cg	ln-CG
+locale	lo	lo
+locale	lo-la	lo-LA
+locale	lrc	lrc
+locale	lrc-iq	lrc-IQ
+locale	lrc-ir	lrc-IR
+locale	lt	lt
+locale	lt-lt	lt-LT
+locale	ltg	ltg
+locale	ltg-lv	ltg-LV
+locale	lu	lu
+locale	lu-cd	lu-CD
+locale	luo	luo
+locale	luo-ke	luo-KE
+locale	luy	luy
+locale	luy-ke	luy-KE
+locale	lv	lv
+locale	lv-lv	lv-LV
+locale	lzz	lzz
+locale	lzz-tr	lzz-TR
+locale	mai	mai
+locale	mai-in	mai-IN
+locale	mas	mas
+locale	mas-ke	mas-KE
+locale	mas-tz	mas-TZ
+locale	mdf	mdf
+locale	mdf-ru	mdf-RU
+locale	mer	mer
+locale	mer-ke	mer-KE
+locale	mfe	mfe
+locale	mfe-mu	mfe-MU
+locale	mg	mg
+locale	mg-mg	mg-MG
+locale	mgh	mgh
+locale	mgh-mz	mgh-MZ
+locale	mgo	mgo
+locale	mgo-cm	mgo-CM
+locale	mhn	mhn
+locale	mhn-it	mhn-IT
+locale	mi	mi
+locale	mi-nz	mi-NZ
+locale	mic	mic
+locale	mic-ca	mic-CA
+locale	mk	mk
+locale	mk-mk	mk-MK
+locale	ml	ml
+locale	ml-in	ml-IN
+locale	mn	mn
+locale	mn-mn	mn-MN
+locale	mn-mong	mn-Mong
+locale	mn-mong-cn	mn-Mong-CN
+locale	mn-mong-mn	mn-Mong-MN
+locale	mni	mni
+locale	mni-beng	mni-Beng
+locale	mni-beng-in	mni-Beng-IN
+locale	mni-mtei	mni-Mtei
+locale	mni-mtei-in	mni-Mtei-IN
+locale	moh	moh
+locale	moh-ca	moh-CA
+locale	mr	mr
+locale	mr-in	mr-IN
+locale	ms	ms
+locale	ms-arab	ms-Arab
+locale	ms-arab-bn	ms-Arab-BN
+locale	ms-arab-my	ms-Arab-MY
+locale	ms-bn	ms-BN
+locale	ms-id	ms-ID
+locale	ms-my	ms-MY
+locale	ms-sg	ms-SG
+locale	mt	mt
+locale	mt-mt	mt-MT
+locale	mua	mua
+locale	mua-cm	mua-CM
+locale	mus	mus
+locale	mus-us	mus-US
+locale	mww	mww
+locale	mww-hmnp	mww-Hmnp
+locale	mww-hmnp-us	mww-Hmnp-US
+locale	my	my
+locale	my-mm	my-MM
+locale	myv	myv
+locale	myv-ru	myv-RU
+locale	mzn	mzn
+locale	mzn-ir	mzn-IR
+locale	naq	naq
+locale	naq-na	naq-NA
+locale	nb	nb
+locale	nb-no	nb-NO
+locale	nb-sj	nb-SJ
+locale	nd	nd
+locale	nd-zw	nd-ZW
+locale	nds	nds
+locale	nds-de	nds-DE
+locale	nds-nl	nds-NL
+locale	ne	ne
+locale	ne-in	ne-IN
+locale	ne-np	ne-NP
+locale	nl	nl
+locale	nl-aw	nl-AW
+locale	nl-be	nl-BE
+locale	nl-bq	nl-BQ
+locale	nl-cw	nl-CW
+locale	nl-nl	nl-NL
+locale	nl-sr	nl-SR
+locale	nl-sx	nl-SX
+locale	nmg	nmg
+locale	nmg-cm	nmg-CM
+locale	nn	nn
+locale	nn-no	nn-NO
+locale	nnh	nnh
+locale	nnh-cm	nnh-CM
+locale	no	no
+locale	nqo	nqo
+locale	nqo-gn	nqo-GN
+locale	nr	nr
+locale	nr-za	nr-ZA
+locale	nso	nso
+locale	nso-za	nso-ZA
+locale	nus	nus
+locale	nus-ss	nus-SS
+locale	nv	nv
+locale	nv-us	nv-US
+locale	ny	ny
+locale	ny-mw	ny-MW
+locale	nyn	nyn
+locale	nyn-ug	nyn-UG
+locale	oc	oc
+locale	oc-es	oc-ES
+locale	oc-fr	oc-FR
+locale	oka	oka
+locale	oka-ca	oka-CA
+locale	oka-us	oka-US
+locale	om	om
+locale	om-et	om-ET
+locale	om-ke	om-KE
+locale	or	or
+locale	or-in	or-IN
+locale	os	os
+locale	os-ge	os-GE
+locale	os-ru	os-RU
+locale	osa	osa
+locale	osa-us	osa-US
+locale	pa	pa
+locale	pa-arab	pa-Arab
+locale	pa-arab-pk	pa-Arab-PK
+locale	pa-guru	pa-Guru
+locale	pa-guru-in	pa-Guru-IN
+locale	pap	pap
+locale	pap-aw	pap-AW
+locale	pap-cw	pap-CW
+locale	pcm	pcm
+locale	pcm-ng	pcm-NG
+locale	pi	pi
+locale	pi-latn	pi-Latn
+locale	pi-latn-gb	pi-Latn-GB
+locale	pis	pis
+locale	pis-sb	pis-SB
+locale	pl	pl
+locale	pl-pl	pl-PL
+locale	pms	pms
+locale	pms-it	pms-IT
+locale	prg	prg
+locale	prg-pl	prg-PL
+locale	ps	ps
+locale	ps-af	ps-AF
+locale	ps-pk	ps-PK
+locale	pt	pt
+locale	pt-ao	pt-AO
+locale	pt-br	pt-BR
+locale	pt-ch	pt-CH
+locale	pt-cv	pt-CV
+locale	pt-gq	pt-GQ
+locale	pt-gw	pt-GW
+locale	pt-lu	pt-LU
+locale	pt-mo	pt-MO
+locale	pt-mz	pt-MZ
+locale	pt-pt	pt-PT
+locale	pt-st	pt-ST
+locale	pt-tl	pt-TL
+locale	qu	qu
+locale	qu-bo	qu-BO
+locale	qu-ec	qu-EC
+locale	qu-pe	qu-PE
+locale	quc	quc
+locale	quc-gt	quc-GT
+locale	raj	raj
+locale	raj-in	raj-IN
+locale	rhg	rhg
+locale	rhg-rohg	rhg-Rohg
+locale	rhg-rohg-bd	rhg-Rohg-BD
+locale	rhg-rohg-mm	rhg-Rohg-MM
+locale	rif	rif
+locale	rif-ma	rif-MA
+locale	rm	rm
+locale	rm-ch	rm-CH
+locale	rn	rn
+locale	rn-bi	rn-BI
+locale	ro	ro
+locale	ro-md	ro-MD
+locale	ro-ro	ro-RO
+locale	rof	rof
+locale	rof-tz	rof-TZ
+locale	root	root
+locale	ru	ru
+locale	ru-by	ru-BY
+locale	ru-kg	ru-KG
+locale	ru-kz	ru-KZ
+locale	ru-md	ru-MD
+locale	ru-ru	ru-RU
+locale	ru-ua	ru-UA
+locale	rw	rw
+locale	rw-rw	rw-RW
+locale	rwk	rwk
+locale	rwk-tz	rwk-TZ
+locale	sa	sa
+locale	sa-in	sa-IN
+locale	sah	sah
+locale	sah-ru	sah-RU
+locale	saq	saq
+locale	saq-ke	saq-KE
+locale	sat	sat
+locale	sat-deva	sat-Deva
+locale	sat-deva-in	sat-Deva-IN
+locale	sat-olck	sat-Olck
+locale	sat-olck-in	sat-Olck-IN
+locale	sbp	sbp
+locale	sbp-tz	sbp-TZ
+locale	sc	sc
+locale	sc-it	sc-IT
+locale	scn	scn
+locale	scn-it	scn-IT
+locale	sd	sd
+locale	sd-arab	sd-Arab
+locale	sd-arab-pk	sd-Arab-PK
+locale	sd-deva	sd-Deva
+locale	sd-deva-in	sd-Deva-IN
+locale	sdh	sdh
+locale	sdh-iq	sdh-IQ
+locale	sdh-ir	sdh-IR
+locale	se	se
+locale	se-fi	se-FI
+locale	se-no	se-NO
+locale	se-se	se-SE
+locale	seh	seh
+locale	seh-mz	seh-MZ
+locale	ses	ses
+locale	ses-ml	ses-ML
+locale	sg	sg
+locale	sg-cf	sg-CF
+locale	sgs	sgs
+locale	sgs-lt	sgs-LT
+locale	shi	shi
+locale	shi-latn	shi-Latn
+locale	shi-latn-ma	shi-Latn-MA
+locale	shi-tfng	shi-Tfng
+locale	shi-tfng-ma	shi-Tfng-MA
+locale	shn	shn
+locale	shn-mm	shn-MM
+locale	shn-th	shn-TH
+locale	si	si
+locale	si-lk	si-LK
+locale	sid	sid
+locale	sid-et	sid-ET
+locale	sk	sk
+locale	sk-sk	sk-SK
+locale	skr	skr
+locale	skr-pk	skr-PK
+locale	sl	sl
+locale	sl-si	sl-SI
+locale	sma	sma
+locale	sma-no	sma-NO
+locale	sma-se	sma-SE
+locale	smj	smj
+locale	smj-no	smj-NO
+locale	smj-se	smj-SE
+locale	smn	smn
+locale	smn-fi	smn-FI
+locale	sms	sms
+locale	sms-fi	sms-FI
+locale	sn	sn
+locale	sn-zw	sn-ZW
+locale	so	so
+locale	so-dj	so-DJ
+locale	so-et	so-ET
+locale	so-ke	so-KE
+locale	so-so	so-SO
+locale	sq	sq
+locale	sq-al	sq-AL
+locale	sq-mk	sq-MK
+locale	sq-xk	sq-XK
+locale	sr	sr
+locale	sr-cyrl	sr-Cyrl
+locale	sr-cyrl-ba	sr-Cyrl-BA
+locale	sr-cyrl-me	sr-Cyrl-ME
+locale	sr-cyrl-rs	sr-Cyrl-RS
+locale	sr-cyrl-xk	sr-Cyrl-XK
+locale	sr-latn	sr-Latn
+locale	sr-latn-ba	sr-Latn-BA
+locale	sr-latn-me	sr-Latn-ME
+locale	sr-latn-rs	sr-Latn-RS
+locale	sr-latn-xk	sr-Latn-XK
+locale	ss	ss
+locale	ss-sz	ss-SZ
+locale	ss-za	ss-ZA
+locale	ssy	ssy
+locale	ssy-er	ssy-ER
+locale	st	st
+locale	st-ls	st-LS
+locale	st-za	st-ZA
+locale	su	su
+locale	su-latn	su-Latn
+locale	su-latn-id	su-Latn-ID
+locale	suz	suz
+locale	suz-deva	suz-Deva
+locale	suz-deva-np	suz-Deva-NP
+locale	suz-sunu	suz-Sunu
+locale	suz-sunu-np	suz-Sunu-NP
+locale	sv	sv
+locale	sv-ax	sv-AX
+locale	sv-fi	sv-FI
+locale	sv-se	sv-SE
+locale	sw	sw
+locale	sw-cd	sw-CD
+locale	sw-ke	sw-KE
+locale	sw-tz	sw-TZ
+locale	sw-ug	sw-UG
+locale	syr	syr
+locale	syr-iq	syr-IQ
+locale	syr-sy	syr-SY
+locale	szl	szl
+locale	szl-pl	szl-PL
+locale	ta	ta
+locale	ta-in	ta-IN
+locale	ta-lk	ta-LK
+locale	ta-my	ta-MY
+locale	ta-sg	ta-SG
+locale	te	te
+locale	te-in	te-IN
+locale	teo	teo
+locale	teo-ke	teo-KE
+locale	teo-ug	teo-UG
+locale	tg	tg
+locale	tg-tj	tg-TJ
+locale	th	th
+locale	th-th	th-TH
+locale	ti	ti
+locale	ti-er	ti-ER
+locale	ti-et	ti-ET
+locale	tig	tig
+locale	tig-er	tig-ER
+locale	tk	tk
+locale	tk-tm	tk-TM
+locale	tn	tn
+locale	tn-bw	tn-BW
+locale	tn-za	tn-ZA
+locale	to	to
+locale	to-to	to-TO
+locale	tok	tok
+locale	tok-001	tok-001
+locale	tpi	tpi
+locale	tpi-pg	tpi-PG
+locale	tr	tr
+locale	tr-cy	tr-CY
+locale	tr-tr	tr-TR
+locale	trv	trv
+locale	trv-tw	trv-TW
+locale	trw	trw
+locale	trw-pk	trw-PK
+locale	ts	ts
+locale	ts-za	ts-ZA
+locale	tt	tt
+locale	tt-ru	tt-RU
+locale	twq	twq
+locale	twq-ne	twq-NE
+locale	tyv	tyv
+locale	tyv-ru	tyv-RU
+locale	tzm	tzm
+locale	tzm-ma	tzm-MA
+locale	ug	ug
+locale	ug-cn	ug-CN
+locale	uk	uk
+locale	uk-ua	uk-UA
+locale	ur	ur
+locale	ur-in	ur-IN
+locale	ur-pk	ur-PK
+locale	uz	uz
+locale	uz-arab	uz-Arab
+locale	uz-arab-af	uz-Arab-AF
+locale	uz-cyrl	uz-Cyrl
+locale	uz-cyrl-uz	uz-Cyrl-UZ
+locale	uz-latn	uz-Latn
+locale	uz-latn-uz	uz-Latn-UZ
+locale	vai	vai
+locale	vai-latn	vai-Latn
+locale	vai-latn-lr	vai-Latn-LR
+locale	vai-vaii	vai-Vaii
+locale	vai-vaii-lr	vai-Vaii-LR
+locale	ve	ve
+locale	ve-za	ve-ZA
+locale	vec	vec
+locale	vec-it	vec-IT
+locale	vi	vi
+locale	vi-vn	vi-VN
+locale	vmw	vmw
+locale	vmw-mz	vmw-MZ
+locale	vo	vo
+locale	vo-001	vo-001
+locale	vun	vun
+locale	vun-tz	vun-TZ
+locale	wa	wa
+locale	wa-be	wa-BE
+locale	wae	wae
+locale	wae-ch	wae-CH
+locale	wal	wal
+locale	wal-et	wal-ET
+locale	wbp	wbp
+locale	wbp-au	wbp-AU
+locale	wo	wo
+locale	wo-sn	wo-SN
+locale	xh	xh
+locale	xh-za	xh-ZA
+locale	xnr	xnr
+locale	xnr-in	xnr-IN
+locale	xog	xog
+locale	xog-ug	xog-UG
+locale	yav	yav
+locale	yav-cm	yav-CM
+locale	yi	yi
+locale	yi-ua	yi-UA
+locale	yo	yo
+locale	yo-bj	yo-BJ
+locale	yo-ng	yo-NG
+locale	yrl	yrl
+locale	yrl-br	yrl-BR
+locale	yrl-co	yrl-CO
+locale	yrl-ve	yrl-VE
+locale	yue	yue
+locale	yue-hans	yue-Hans
+locale	yue-hans-cn	yue-Hans-CN
+locale	yue-hant	yue-Hant
+locale	yue-hant-cn	yue-Hant-CN
+locale	yue-hant-hk	yue-Hant-HK
+locale	yue-hant-mo	yue-Hant-MO
+locale	za	za
+locale	za-cn	za-CN
+locale	zgh	zgh
+locale	zgh-ma	zgh-MA
+locale	zh	zh
+locale	zh-hans	zh-Hans
+locale	zh-hans-cn	zh-Hans-CN
+locale	zh-hans-hk	zh-Hans-HK
+locale	zh-hans-mo	zh-Hans-MO
+locale	zh-hans-my	zh-Hans-MY
+locale	zh-hans-sg	zh-Hans-SG
+locale	zh-hant	zh-Hant
+locale	zh-hant-hk	zh-Hant-HK
+locale	zh-hant-mo	zh-Hant-MO
+locale	zh-hant-my	zh-Hant-MY
+locale	zh-hant-tw	zh-Hant-TW
+locale	zh-latn	zh-Latn
+locale	zh-latn-cn	zh-Latn-CN
+locale	zu	zu
+locale	zu-za	zu-ZA
 numbering	ar	latn
 numbering	ar-ae	latn
 numbering	ar-bh	arab

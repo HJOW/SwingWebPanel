@@ -128,7 +128,7 @@ final class LocaleInfo {
                     values.add(alias("co", type));
                 }
             }
-            name = parent(name, true);
+            name = CldrLocaleData.parent(name, true);
         }
         return values.toArray(new String[values.size()]);
     }
@@ -142,22 +142,9 @@ final class LocaleInfo {
             if (value != null) {
                 return value;
             }
-            name = parent(name, false);
+            name = CldrLocaleData.parent(name, false);
         }
         return "latn";
-    }
-
-    /** Applies a supplemental parent or truncates the last subtag. / 보충 자료의 상위 로케일을 적용하거나 마지막 부분 태그를 자른다. */
-    private static String parent(String name, boolean collation) {
-        if ("root".equals(name)) {
-            return null;
-        }
-        String value = collation ? CldrLocaleData.table("collationParent").get(name) : null;
-        if (value == null) {
-            value = CldrLocaleData.table("parent").get(name);
-        }
-        int end = name.lastIndexOf('-');
-        return value != null ? LocaleIdentifier.lowerAscii(value) : end == -1 ? "root" : name.substring(0, end);
     }
 
     /** Returns a new sorted time-zone list when the base tag has an explicit region. / 기본 태그에 명시 지역이 있으면 정렬한 새 시간대 목록을 반환한다. */

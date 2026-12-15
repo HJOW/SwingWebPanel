@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-a Intl.ListFormat (2026-12-16) ===
+현재 작업 번호: P63-13-g3-a 완료.
+완료한 내용: CLDR 48의 목록 템플릿·상위 로케일·LDML 별칭을 읽고 ListFormat 생성, supportedLocalesOf, format, formatToParts 및 resolvedOptions에 연결했다.
+변경 파일: ListFormatBuiltins, IntlServiceLocales, IntlInstaller, CldrLocaleData, LocaleInfo, UnicodeGen의 CLDR 추출기와 결과 자료, IntlListFormatTest, ConformanceTable 및 계약 문서.
+검증 결과: JRE 6u45 Maven Intl 집중 시험 8건 통과(build/p63-intl-list-focus.log). 미국·영국·캐나다 프랑스어·한국어 규칙, 유형과 스타일, 빈 원소, 이터레이터 닫기 및 하위 클래스·프로퍼티를 확인했다. JDK 6에서 CLDR·IANA 자료를 다시 생성해 엔진 표 378,120바이트와 비교했다.
+미해결 사항: Intl의 복수형·정렬·분할·숫자·날짜·상대 시간 및 이름 서비스.
+다음 작업 번호: P63-13-g3-b.
+
 === P63-14-a 실제 HTML5test 네 구성 대조 (2026-12-16) ===
 현재 작업 번호: P63-14-a 완료. P63-14-b 진행 중.
 완료한 내용: 기본 컴포넌트, 비디오 모듈 활성, FileSystem 호스트 활성, 별도 사용자 홈의 데스크톱 기본을 실제 사이트에서 확인하고 No 행을 기능 표 정책에 대조했다.

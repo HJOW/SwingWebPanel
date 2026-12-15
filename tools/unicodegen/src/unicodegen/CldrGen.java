@@ -43,6 +43,12 @@ final class CldrGen extends DefaultHandler {
     private final Set<String> collations = new LinkedHashSet<String>();
     /** Parent locale table selected by the current supplemental component. / 현재 보충 자료 구성 요소가 선택한 상위 로케일 표. */
     private String parents;
+    /** LDML list style for the current pattern group. / 현재 패턴 그룹의 LDML 목록 스타일. */
+    private String listStyle;
+    /** Part key for the current list pattern. / 읽고 있는 목록 패턴의 부분 키. */
+    private String listPart;
+    /** Text of the current list pattern. / 읽고 있는 목록 패턴의 내용. */
+    private StringBuilder pattern;
 
     /** Constructs one extractor with empty output. / 빈 출력으로 변환기 하나를 만든다. */
     private CldrGen() {
@@ -103,6 +109,9 @@ final class CldrGen extends DefaultHandler {
         String name = entry.getName();
         locale = name.startsWith("common/main/") || name.startsWith("common/collation/")
                 ? name.substring(name.lastIndexOf('/') + 1, name.length() - 4) : null;
+        if (name.startsWith("common/main/")) {
+            add("locale", locale, locale);
+        }
         numbering = null;
         collations.clear();
         parser.setContentHandler(this);
@@ -127,6 +136,10 @@ final class CldrGen extends DefaultHandler {
     public void startElement(String uri, String localName, String name, Attributes attributes) throws SAXException {
         if ("likelySubtag".equals(name)) {
             add("likelySubtag", attributes.getValue("from"), attributes.getValue("to"));
+        } else if ("defaultContent".equals(name)) {
+            for (String id : attributes.getValue("locales").trim().split("\\s+")) { // 상위 자료를 그대로 쓰는 기본 로케일도 조회 가능하게 등록한다.
+                add("locale", id, id);
+            }
         } else if ("languageAlias".equals(name) || "scriptAlias".equals(name) || "territoryAlias".equals(name)
                 || "variantAlias".equals(name) || "subdivisionAlias".equals(name)) {
             add(name, attributes.getValue("type"), attributes.getValue("replacement"));
@@ -159,6 +172,17 @@ final class CldrGen extends DefaultHandler {
             if (!"standard".equals(type) && !type.startsWith("search") && !type.startsWith("private")) {
                 collations.add(type);
             }
+        } else if (locale != null && "listPattern".equals(name)) {
+            String type = attributes.getValue("type");
+            listStyle = type == null ? "standard" : type;
+        } else if (listStyle != null && "listPatternPart".equals(name) && attributes.getValue("alt") == null) {
+            listPart = attributes.getValue("type");
+            pattern = new StringBuilder();
+        } else if (listStyle != null && "alias".equals(name) && "locale".equals(attributes.getValue("source"))) {
+            String path = attributes.getValue("path");
+            int quote = path.indexOf('\'');
+            String alias = quote < 0 ? "standard" : path.substring(quote + 1, path.indexOf('\'', quote + 1));
+            add("listAlias", locale + ":" + listStyle, alias);
         }
     }
 
@@ -174,6 +198,14 @@ final class CldrGen extends DefaultHandler {
                 add("numbering", locale, value);
             }
             numbering = null;
+        } else if ("listPatternPart".equals(name) && pattern != null) {
+            String value = pattern.toString();
+            if (!"↑↑↑".equals(value)) {
+                add("listPattern", locale + ":" + listStyle + ":" + listPart, value);
+            }
+            pattern = null;
+        } else if ("listPattern".equals(name)) {
+            listStyle = null;
         }
     }
 
@@ -181,6 +213,9 @@ final class CldrGen extends DefaultHandler {
     public void characters(char[] value, int start, int length) {
         if (numbering != null) {
             numbering.append(value, start, length);
+        }
+        if (pattern != null) {
+            pattern.append(value, start, length);
         }
     }
 
@@ -272,12 +307,14 @@ final class CldrGen extends DefaultHandler {
 
     /** Adds a normalized row and rejects conflicting data. / 정규화한 행을 추가하고 충돌 자료를 거부한다. */
     private void add(String table, String name, String replacement) throws SAXException {
+        boolean list = table.equals("listPattern");
         if (name == null || replacement == null || !name.matches("[A-Za-z0-9_:-]+")
-                || !(table.equals("zones") ? replacement.matches("[A-Za-z0-9_ /+-]+") : replacement.matches("[A-Za-z0-9_ -]+"))) {
+                || !(list ? replacement.matches("[^\\t\\r\\n]*\\{0\\}[^\\t\\r\\n]*\\{1\\}[^\\t\\r\\n]*")
+                    : table.equals("zones") ? replacement.matches("[A-Za-z0-9_ /+-]+") : replacement.matches("[A-Za-z0-9_ -]+"))) {
             throw new SAXException("Invalid CLDR row: " + table + " " + name + " " + replacement);
         }
         String row = table + "\t" + name.replace('_', '-').toLowerCase(Locale.US);
-        String target = table.equals("zones") ? replacement : replacement.replace('_', '-');
+        String target = list || table.equals("zones") ? replacement : replacement.replace('_', '-');
         String previous = rows.put(row, target);
         if (previous != null && !previous.equals(target)) {
             throw new SAXException("Conflicting CLDR row: " + row);
@@ -287,7 +324,8 @@ final class CldrGen extends DefaultHandler {
     /** Checks that the input contained every required table before producing a stable UTF-8 file. / 고정 UTF-8 파일을 쓰기 전에 필수 표가 모두 들어 있는지 확인한다. */
     private void save(File output) throws IOException {
         String[] tables = {"languageAlias", "scriptAlias", "territoryAlias", "variantAlias", "subdivisionAlias", "likelySubtag",
-            "extensionType", "calendars", "hours", "firstDay", "weekendStart", "weekendEnd", "numbering", "collations", "direction"};
+            "extensionType", "calendars", "hours", "firstDay", "weekendStart", "weekendEnd", "numbering", "collations", "direction",
+            "listPattern", "listAlias", "locale"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);
