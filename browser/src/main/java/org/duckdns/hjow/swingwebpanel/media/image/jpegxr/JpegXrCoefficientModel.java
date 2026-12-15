@@ -63,15 +63,26 @@ final class JpegXrCoefficientModel {
         if (width == 0) {
             return;
         }
-        int active = input == null ? 0 : Math.max(0, width - trim);
         // 보정 비트는 DC를 건너뛰고 열 우선 순서로 적용한다.
         for (int k = 1; k < 16; k++) {
             int index = offset + (((k & 3) << 2) | (k >>> 2));
-            int extra = active == 0 ? 0 : input.read(active) << trim;
-            long high = (long) values[index] << width;
-            boolean negative = high < 0 || high == 0 && extra != 0 && input.flag();
-            values[index] = checked(high + (negative ? -extra : extra));
+            values[index] = refineValue(input, values[index], width, trim);
         }
+    }
+
+    /** Adds the coded refinement to one coefficient. / 계수 하나에 부호화한 보정 값을 더한다.
+     * @param input refinement packet or null if omitted / 보정 패킷. 생략한 경우 null.
+     * @param prefix prefix-coded high value / 접두 부호로 읽은 상위 값
+     * @param width model width before trimming / 절삭하기 전 모델 비트 너비
+     * @param trim number of discarded low bits / 없앤 하위 비트 개수
+     * @return reconstructed signed coefficient / 복원한 부호 있는 계수
+     * @throws MediaException if the refinement is truncated or overflows / 보정 값이 잘리거나 범위를 넘으면 발생 */
+    static int refineValue(JpegXrBits input, int prefix, int width, int trim) throws MediaException {
+        int active = input == null ? 0 : Math.max(0, width - trim);
+        int extra = active == 0 ? 0 : input.read(active) << trim;
+        long high = (long) prefix << width;
+        boolean negative = high < 0 || high == 0 && extra != 0 && input.flag();
+        return checked(high + (negative ? -extra : extra));
     }
 
     /** Checks the signed range of a decoded or predicted coefficient. / 복호하거나 예측한 계수의 부호 있는 정수 범위를 확인한다.

@@ -3,11 +3,19 @@ package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Reads and predicts the full-resolution low-pass coefficients of one tile (T.832 §§8.7.16 and 9.6.2).
- * T.832 8.7.16·9.6.2절에 따라 타일 하나의 전체 해상도 저역 계수를 읽고 예측한다. */
+/** Reads and predicts the low-pass coefficients of one tile (T.832 §§8.7.16 and 9.6.2).
+ * T.832 8.7.16·9.6.2절에 따라 타일 하나의 저역 계수를 읽고 예측한다. */
 final class JpegXrLowpassReader {
     /** Compact component-presence mask for YUV444 (Table 55). / YUV444 성분 존재 마스크의 가변 길이 표(표 55). */
     private static final JpegXrVlc YUV_PRESENCE = new JpegXrVlc("0", "100", "1010", "1011", "1100", "1101", "1110", "1111");
+    /** Compact presence mask for the two planes coded in subsampled color modes (Table 56). / 서브샘플 색 모드에서 두 평면을 나타내는 존재 마스크(표 56). */
+    private static final JpegXrVlc SUBSAMPLED_PRESENCE = new JpegXrVlc("0", "10", "110", "111");
+    /** Remap of the packed chroma scan positions (Table 53). / 색차를 묶은 탐색 위치를 다시 배열하는 순서(표 53). */
+    private static final int[] CHROMA_REMAP = { 4, 1, 2, 3, 5, 6, 7 };
+    /** YUV420 chroma coefficient transpose. / YUV420 색차 계수 전치 순서. */
+    private static final int[] TRANSPOSE_420 = { 0, 2, 1, 3 };
+    /** YUV422 chroma coefficient transpose. / YUV422 색차 계수 전치 순서. */
+    private static final int[] TRANSPOSE_422 = { 0, 2, 1, 3, 4, 6, 5, 7 };
 
     /** Adaptive scan order within this tile. / 현재 타일의 적응 탐색 순서. */
     private final JpegXrAdaptiveScan scan = new JpegXrAdaptiveScan(false);
@@ -15,8 +23,10 @@ final class JpegXrLowpassReader {
     private final JpegXrRunLevel runLevel = new JpegXrRunLevel();
     /** Refinement model for the first component. / 첫 번째 성분의 보정 모델. */
     private final JpegXrCoefficientModel lumaModel = new JpegXrCoefficientModel(4, 12);
-    /** Shared refinement model for the two YUV444 chroma components. / YUV444 색차 성분 두 개가 공유하는 보정 모델. */
-    private final JpegXrCoefficientModel chromaModel = new JpegXrCoefficientModel(4, 6);
+    /** Shared refinement model for the two chroma components. / 색차 성분 두 개가 공유하는 보정 모델. */
+    private final JpegXrCoefficientModel chromaModel;
+    /** Chroma transpose table for subsampled planes, or null at full resolution. / 서브샘플 평면의 색차 전치 표. 전체 해상도면 null. */
+    private final int[] chromaTranspose;
     /** Unmapped coefficients in coded scan order. / 위치를 다시 배열하기 전의 탐색 순서 계수. */
     private final int[] coded = new int[16];
     /** Previous row's horizontal coefficients, indexed by component and macroblock. / 성분과 매크로블록으로 조회하는 이전 행의 가로 계수. */
@@ -34,11 +44,13 @@ final class JpegXrLowpassReader {
 
     /** Starts entropy and prediction state for one tile. / 타일 하나의 엔트로피와 예측 상태를 시작한다.
      * @param width tile width in macroblocks / 매크로블록 단위 타일 너비
-     * @param components number of full-resolution components / 전체 해상도의 성분 수 */
-    JpegXrLowpassReader(int width, int components) {
-        above = new int[components][width * 3];
-        left = new int[components][3];
+     * @param plane coefficient plane layout / 계수 평면 배치 */
+    JpegXrLowpassReader(int width, JpegXrPlaneHeader plane) {
+        above = new int[plane.components][width * 3];
+        left = new int[plane.components][3];
         aboveQuantizers = new int[width];
+        chromaTranspose = plane.color == 1 ? TRANSPOSE_420 : plane.color == 2 ? TRANSPOSE_422 : null;
+        chromaModel = new JpegXrCoefficientModel(4, plane.color == 1 ? 37 : plane.color == 2 ? 18 : 6);
     }
 
     /** Reads and predicts one macroblock's low-pass coefficients. / 매크로블록 하나의 저역 계수를 읽고 예측한다.
@@ -56,8 +68,9 @@ final class JpegXrLowpassReader {
         int mask = readPresence(bits);
         int lumaCount = 0;
         int chromaCount = 0;
-        // 성분마다 존재 마스크로 런과 수준 해석 여부를 가리고, 보정은 모두 적용한다.
-        for (int i = 0; i < values.length; i++) {
+        int fullPlanes = chromaTranspose == null ? values.length : 1;
+        // 전체 해상도 성분은 각자의 런·수준과 보정 비트를 읽는다.
+        for (int i = 0; i < fullPlanes; i++) {
             int[] component = values[i];
             Arrays.fill(component, 0);
             int count = 0;
@@ -73,12 +86,50 @@ final class JpegXrLowpassReader {
                 JpegXrCoefficientModel.refine(bits, component, 0, chromaModel.bits, 0);
             }
         }
+        // 서브샘플링한 색차 두 성분은 같은 런·수준 스트림에 번갈아 들어 있다.
+        if (chromaTranspose != null) {
+            chromaCount = readPackedChroma(bits, mask, values);
+        }
         lumaModel.update(lumaCount);
         chromaModel.update(chromaCount);
         if (column % 16 == 0 || column == aboveQuantizers.length - 1) {
             runLevel.adapt();
         }
         predict(values, column, direction, quantizer);
+    }
+
+    /** Reads the shared subsampled chroma coefficient stream and separate refinement values.
+     * 서브샘플링 색차의 공용 계수 스트림과 각 성분의 보정 값을 읽는다.
+     * @param bits low-pass packet / 저역 패킷
+     * @param mask component presence flags / 성분 존재 플래그
+     * @param values raster coefficients by component / 성분별 행 우선 계수
+     * @return nonzero prefix-coded chroma coefficients / 접두 부호로 읽은 0이 아닌 색차 계수 개수
+     * @throws MediaException on invalid or truncated coefficient data / 계수 자료가 잘못되거나 잘리면 발생 */
+    private int readPackedChroma(JpegXrBits bits, int mask, int[][] values) throws MediaException {
+        int count = 0;
+        Arrays.fill(values[1], 0);
+        Arrays.fill(values[2], 0);
+        if ((mask & 2) != 0) {
+            boolean halfHeight = chromaTranspose.length == 4;
+            int first = halfHeight ? 10 : 2;
+            int remapOffset = halfHeight ? 1 : 0;
+            count = runLevel.readBlock(bits, 1, first, coded);
+            // 한 색차 위치의 U·V 계수를 번갈아 꺼내 성분별 전치 순서에 놓는다.
+            for (int i = first; i < coded.length; i++) {
+                int relative = i - first;
+                int scanIndex = CHROMA_REMAP[(relative >>> 1) + remapOffset];
+                values[(relative & 1) + 1][chromaTranspose[scanIndex]] = coded[i];
+            }
+        }
+        if (chromaModel.bits != 0) {
+            // 같은 주파수 위치의 U 보정 값 다음에 V 보정 값이 온다.
+            for (int i = 1; i < chromaTranspose.length; i++) {
+                int index = chromaTranspose[i];
+                values[1][index] = JpegXrCoefficientModel.refineValue(bits, values[1][index], chromaModel.bits, 0);
+                values[2][index] = JpegXrCoefficientModel.refineValue(bits, values[2][index], chromaModel.bits, 0);
+            }
+        }
+        return count;
     }
 
     /** Reads the coded-block presence mask and updates the YUV presence model. / 부호화 블록의 성분 존재 마스크를 읽고 YUV 통계를 갱신한다.
@@ -89,18 +140,19 @@ final class JpegXrLowpassReader {
         if (above.length == 1) {
             return bits.read(1);
         }
+        int max = chromaTranspose == null ? 7 : 3;
         int mask;
         // 비어 있거나 꽉 찬 마스크가 자주 나오면 가변 길이 표와 필요 시 반전 모드를 사용한다.
         if (emptyCount <= 0 || fullCount < 0) {
-            mask = YUV_PRESENCE.read(bits);
+            mask = (chromaTranspose == null ? YUV_PRESENCE : SUBSAMPLED_PRESENCE).read(bits);
             if (fullCount < emptyCount) {
-                mask = 7 - mask;
+                mask = max - mask;
             }
         } else {
-            mask = bits.read(3);
+            mask = bits.read(chromaTranspose == null ? 3 : 2);
         }
         emptyCount = Math.min(7, Math.max(-8, emptyCount + (mask == 0 ? -3 : 1)));
-        fullCount = Math.min(7, Math.max(-8, fullCount + (mask == 7 ? -3 : 1)));
+        fullCount = Math.min(7, Math.max(-8, fullCount + (mask == max ? -3 : 1)));
         return mask;
     }
 
@@ -118,6 +170,10 @@ final class JpegXrLowpassReader {
         // 예측 방향을 공유하지만 계수는 성분마다 독립적으로 복원한다.
         for (int component = 0; component < values.length; component++) {
             int[] dclp = values[component];
+            if (component != 0 && chromaTranspose != null) {
+                predictChroma(component, dclp, offset, direction, fromLeft, fromTop);
+                continue;
+            }
             // 선택한 이웃의 집합 번호가 같을 때만 해당 축의 계수를 더한다.
             for (int i = 0; i < 3; i++) {
                 int horizontal = i + 1;
@@ -133,5 +189,48 @@ final class JpegXrLowpassReader {
         }
         aboveQuantizers[column] = quantizer;
         leftQuantizer = quantizer;
+    }
+
+    /** Predicts the low-pass coefficients of a subsampled chroma block (Table 133).
+     * 서브샘플링 색차 블록의 저역 계수를 표 133에 따라 예측한다.
+     * @param component chroma component index / 색차 성분 번호
+     * @param dclp coefficients for the component / 성분의 계수
+     * @param offset position of the previous row's block state / 이전 행 블록의 상태 위치
+     * @param direction unfiltered DC prediction direction / 양자화 지수 비교 전의 DC 예측 방향
+     * @param fromLeft whether to use the left block / 왼쪽 블록을 예측에 쓰는지 여부
+     * @param fromTop whether to use the top block / 위쪽 블록을 예측에 쓰는지 여부
+     * @throws MediaException on coefficient overflow / 계수 범위를 넘으면 발생 */
+    private void predictChroma(int component, int[] dclp, int offset, int direction, boolean fromLeft, boolean fromTop)
+            throws MediaException {
+        int[] row = above[component];
+        int[] west = left[component];
+        if (chromaTranspose.length == 4) {
+            if (fromTop) {
+                dclp[1] = JpegXrCoefficientModel.checked((long) dclp[1] + row[offset]);
+            } else if (fromLeft) {
+                dclp[2] = JpegXrCoefficientModel.checked((long) dclp[2] + west[0]);
+            }
+            row[offset] = dclp[1];
+            west[0] = dclp[2];
+            return;
+        }
+        // YUV422는 위·아래 색차 변환 그룹의 계수를 각각 예측한다.
+        if (fromTop) {
+            dclp[4] = JpegXrCoefficientModel.checked((long) dclp[4] + row[offset]);
+            dclp[1] = JpegXrCoefficientModel.checked((long) dclp[1] + row[offset + 1]);
+        } else if (fromLeft) {
+            dclp[4] = JpegXrCoefficientModel.checked((long) dclp[4] + west[0]);
+            dclp[2] = JpegXrCoefficientModel.checked((long) dclp[2] + west[1]);
+            dclp[6] = JpegXrCoefficientModel.checked((long) dclp[6] + west[2]);
+        }
+        // 위쪽 DC 예측이 선택되면 현재 상단 색차 계수에서 다른 그룹의 계수를 복원한다.
+        if (direction == JpegXrDcPrediction.TOP) {
+            dclp[5] = JpegXrCoefficientModel.checked((long) dclp[5] + dclp[1]);
+        }
+        row[offset] = dclp[4];
+        row[offset + 1] = dclp[5];
+        west[0] = dclp[4];
+        west[1] = dclp[2];
+        west[2] = dclp[6];
     }
 }

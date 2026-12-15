@@ -156,23 +156,33 @@ public final class JpegXrDecoderTest {
      * 균일한 색과 변하는 색의 입력에서 서브샘플링 DC 전용 복원을 WIC와 비교한다.
      * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
     public void testSubsampledColorDcComparedWithWindows() throws Exception {
-        compareSubsampledDc("wic-yuv420-dc", 1, 5);
-        compareSubsampledDc("wic-yuv422-dc", 2, 3);
+        compareSubsampled("wic-yuv420-dc", 226, 1, 1, 5);
+        compareSubsampled("wic-yuv422-dc", 226, 2, 1, 3);
         checkUniformSubsampling("wic-yuv420-uniform-dc.wdp", 1);
         checkUniformSubsampling("wic-yuv422-uniform-dc.wdp", 2);
     }
 
+    /** Compares the packed 4:2:0 and 4:2:2 low-pass color coefficients after upsampling.
+     * 4:2:0·4:2:2에서 묶어서 부호화한 저역 색차 계수의 확대 결과를 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testSubsampledColorLowpassComparedWithWindows() throws Exception {
+        compareSubsampled("wic-yuv420-lp", 414, 1, 2, 14);
+        compareSubsampled("wic-yuv422-lp", 483, 2, 2, 8);
+    }
+
     /** Checks the expected chroma geometry before comparing independent color pixels. / 독립 색 화소를 비교하기 전에 색차 배치를 확인한다.
      * @param name test fixture name without extension / 확장자가 없는 시험 자료 이름
+     * @param length encoded file length / 부호화 파일 길이
      * @param color coded chroma geometry identifier / 부호화 색차 배치 번호
+     * @param bands expected frequency band count / 기대 주파수 대역 개수
      * @param maxDifference observed channel bound with the specified two-tap filter / 규격의 두 탭 필터로 관측한 채널 차이의 상한
      * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
-    private static void compareSubsampledDc(String name, int color, int maxDifference) throws Exception {
-        byte[] contents = JpegXrContainerTest.fixture(name + ".wdp", 226);
+    private static void compareSubsampled(String name, int length, int color, int bands, int maxDifference) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture(name + ".wdp", length);
         JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
         JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
         Check.equal(color, stream.primary.color, "expected subsampling ratio");
-        Check.equal(1, stream.primary.bands, "DC-only subsampled color band count");
+        Check.equal(bands, stream.primary.bands, "subsampled color band count");
         Check.equal(1, stream.image.overlapMode, "one overlap level");
         DecodedImage image = new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
         Check.equal(49, image.getWidth(), "subsampled image width");

@@ -67,9 +67,9 @@ final class JpegXrTileDecoder {
         int width = stream.image.tileColumns[column + 1] - tileX;
         int components = plane.components;
         dcReader = new JpegXrDcReader(plane);
-        lowpass = quantizers.lowpass == null ? null : new JpegXrLowpassReader(width, components);
+        lowpass = quantizers.lowpass == null ? null : new JpegXrLowpassReader(width, plane);
         highpass = quantizers.highpass == null ? null : new JpegXrHighpassReader(width, components);
-        lp = lowpass == null ? null : new int[components][16];
+        lp = lowpass == null ? null : new int[components][];
         hp = highpass == null ? null : new int[components][256];
         previous = new int[width][components];
         diagonal = new int[components];
@@ -78,6 +78,9 @@ final class JpegXrTileDecoder {
         // 밝기 성분과 색차 성분의 역양자화에는 서로 다른 이동량을 사용한다.
         for (int i = 0; i < components; i++) {
             dcMultipliers[i] = JpegXrInverse.quantizer(quantizers.dc[i], plane.scaled, i == 0 ? 1 : 0);
+            if (lp != null) {
+                lp[i] = new int[16 / plane.sampleIntervalX(i) / plane.sampleIntervalY(i)];
+            }
         }
     }
 
