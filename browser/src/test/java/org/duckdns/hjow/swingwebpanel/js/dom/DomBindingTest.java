@@ -288,6 +288,27 @@ public class DomBindingTest {
                 + "[Math.round(r.getRotationOfChar(0)),a,b].join()"), "rotation mutation and character index bounds");
     }
 
+    /** Checks live SVG position lists against the rendered text and polygon geometry. / 실시간 SVG 위치 목록을 텍스트 및 다각형 배치로 확인한다. */
+    public void testSvgLengthAndPointLists() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' viewBox='0 0 200 100'>"
+                + "<text id='t' x='25% 150' y='50%'>AB</text><polygon id='p' points='0,0 10,0 10,10'/></svg>");
+        Check.equal("true,true,2,50,50,50,true", e.eval("var s=document.getElementById('s'),t=document.getElementById('t'),"
+                + "p=document.getElementById('p'),xs=t.x.baseVal,old=xs[0];"
+                + "[t.x instanceof SVGAnimatedLengthList,xs instanceof SVGLengthList,xs.length,old.value,t.y.baseVal[0].value,"
+                + "t.getStartPositionOfChar(0).x,old===xs.getItem(0)].join()"), "typed live lengths and percentage axes");
+        Check.equal("75,37.5,2,7,NoModificationAllowedError", e.eval(
+                "old.valueInSpecifiedUnits=37.5;var measured=t.getStartPositionOfChar(0).x;"
+                + "t.setAttribute('x','2 7');var error='';try{t.x.animVal[0].value=3}catch(e){error=e.name};"
+                + "[measured,old.valueInSpecifiedUnits,xs[0].value,t.getStartPositionOfChar(1).x,error].join()"),
+                "length list reflects layout changes and detaches old items");
+        Check.equal("true,true,4,20,NoModificationAllowedError,2,2,9", e.eval("var points=p.points,q=s.createSVGPoint();"
+                + "q.y=10;points[1].x=20;var added=points.appendItem(q),err='';"
+                + "try{p.animatedPoints[0].y=1}catch(e){err=e.name};var width=p.getBBox().width,count=points.length;"
+                + "p.setAttribute('points','2 2 3 3');q.x=9;"
+                + "[points instanceof SVGPointList,q===added,count,width,err,p.points.length,points[0].x,q.x].join()"),
+                "live point changes reach the renderer and remain independent after detachment");
+    }
+
     /**
      * Checks renderer-backed boxes of shape, group, reference and detached SVG elements.
      * 도형·그룹·참조·분리 SVG 요소의 렌더러 경계 상자를 확인한다.

@@ -208,6 +208,11 @@ public final class SvgImage {
         return SvgScanner.numberList(text);
     }
 
+    /** Parses an SVG list of lengths using the rendering grammar. / 렌더링 문법을 사용해 SVG 길이 목록을 해석한다. */
+    public static SvgLength[] parseLengthValues(String text) {
+        return SvgLength.parseList(text);
+    }
+
     /** Parses one SVG angle into its original factor and its value in degrees. / SVG 각도 하나를 원래 수치 부분과 도 단위 값으로 해석한다. */
     public static double[] parseAngle(String text) {
         if (text == null) {

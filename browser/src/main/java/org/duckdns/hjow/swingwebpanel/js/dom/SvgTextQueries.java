@@ -35,6 +35,7 @@ final class SvgTextQueries {
 
     /** Installs the measurement, live length and rotation value APIs. / 측정과 실시간 길이 및 회전 값 API를 설치한다. */
     void install(final HostEnvironment environment) {
+        SvgLengthList.install(bridge, environment, POSITIONED);
         JsObject p = bridge.getInterface("SVGTextContentElement").getPrototype();
         SvgElementReflections.install(bridge, p, "textLength", new SvgElementReflections.Reflector() {
             /** Creates a live text-length reflector with a computed default. / 계산 기본값을 갖는 실시간 텍스트 길이 반영을 만든다. */

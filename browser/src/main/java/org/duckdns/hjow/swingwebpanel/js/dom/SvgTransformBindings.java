@@ -1,7 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
 import org.duckdns.hjow.swingwebpanel.dom.DomMatrix;
-import org.duckdns.hjow.swingwebpanel.dom.DomPoint;
 import org.duckdns.hjow.swingwebpanel.dom.DomRect;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.js.Js;
@@ -78,7 +77,7 @@ final class SvgTransformBindings {
                         return bridge.toJs(new SvgAnimatedLength(null, "x", null, "0").getBaseVal());
                     }
                     if ("createSVGPoint".equals(name)) {
-                        return bridge.toJs(new DomPoint(0, 0, 0, 1));
+                        return bridge.toJs(new SvgPointList.Point(0, 0));
                     }
                     if ("createSVGRect".equals(name)) {
                         return bridge.toJs(new DomRect(0, 0, 0, 0));

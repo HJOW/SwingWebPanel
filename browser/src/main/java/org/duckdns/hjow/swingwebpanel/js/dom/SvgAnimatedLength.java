@@ -30,6 +30,8 @@ final class SvgAnimatedLength {
     private final SvgLength initial;
     /** Value of an SVGLength detached from any content attribute. / 콘텐츠 속성에서 분리된 SVGLength 값. */
     private SvgLength detached;
+    /** List containing a detached length that was subsequently attached. / 분리 길이가 나중에 연결된 목록. */
+    private SvgLengthList list;
     /** Writable base value. 쓰기 가능한 기본값. */
     private final Value base = new Value(false);
     /** Read-only value, equal to the base value without animation. 애니메이션이 없을 때 기본값과 같은 읽기 전용 값. */
@@ -75,6 +77,9 @@ final class SvgAnimatedLength {
      * @return the current scalar length / 현재 스칼라 길이
      */
     private SvgLength current() {
+        if (list != null) {
+            list.refresh();
+        }
         if (owner == null) {
             return detached == null ? initial : detached;
         }
@@ -101,22 +106,24 @@ final class SvgAnimatedLength {
      */
     private double absolute(SvgLength length, Element element) {
         String unit = length.getUnit();
-        double viewportWidth = env == null ? 300 : env.getViewportWidth();
-        double viewportHeight = env == null ? 150 : env.getViewportHeight();
+        HostEnvironment metrics = list == null ? env : list.environment;
+        int direction = list == null ? axis : "y".equals(list.attribute) || "dy".equals(list.attribute) ? 1 : 0;
+        double viewportWidth = metrics == null ? 300 : metrics.getViewportWidth();
+        double viewportHeight = metrics == null ? 150 : metrics.getViewportHeight();
         double percent = 0;
         if ("%".equals(unit)) {
-            if (axis == 2) {
-                double x = percentBase(0, viewportWidth);
-                double y = percentBase(1, viewportHeight);
+            if (direction == 2) {
+                double x = percentBase(element, 0, viewportWidth);
+                double y = percentBase(element, 1, viewportHeight);
                 percent = Math.hypot(x, y) / Math.sqrt(2);
             } else {
-                percent = percentBase(axis, axis == 0 ? viewportWidth : viewportHeight);
+                percent = percentBase(element, direction, direction == 0 ? viewportWidth : viewportHeight);
             }
         }
         double fontSize = 16;
         // 글꼴에 상대적인 길이만 계산 스타일을 조회한다.
-        if (env != null && ("em".equals(unit) || "ex".equals(unit) || "ch".equals(unit))) {
-            StyleResolver styles = env.getStyleResolver();
+        if (element != null && metrics != null && ("em".equals(unit) || "ex".equals(unit) || "ch".equals(unit))) {
+            StyleResolver styles = metrics.getStyleResolver();
             if (styles != null) {
                 fontSize = styles.getComputedStyle(element).fontSizePx();
             }
@@ -127,14 +134,15 @@ final class SvgAnimatedLength {
     /**
      * Finds the SVG viewport reference along the attribute's axis.
      * 특성 방향의 SVG 뷰포트 기준 크기를 찾는다.
+     * @param element the element whose viewport is used / 뷰포트의 기준 요소
      * @param direction horizontal or vertical axis / 가로 또는 세로 방향
      * @param outer inherited page size on this axis / 해당 방향에서 상속한 페이지 크기
      * @return size that represents 100 percent / 100%에 해당하는 크기
      */
-    private double percentBase(int direction, double outer) {
+    private double percentBase(Element element, int direction, double outer) {
         double scale = 1;
         // 조상의 viewBox 또는 명시 크기를 기준으로 하고 백분율인 조상은 상위 기준까지 추적한다.
-        for (Element svg = owner == null ? null : SvgDomBindings.ownerOf(owner); svg != null; svg = SvgDomBindings.ownerOf(svg)) {
+        for (Element svg = element == null ? null : SvgDomBindings.ownerOf(element); svg != null; svg = SvgDomBindings.ownerOf(svg)) {
             double[] viewBox = SvgImage.parseViewBoxValues(svg.getAttributeNS(null, "viewBox"));
             if (viewBox != null) {
                 return scale * viewBox[2 + direction];
@@ -167,6 +175,30 @@ final class SvgAnimatedLength {
 
     /** One live SVGLength with a fixed write policy. 쓰기 정책이 정해진 실시간 SVGLength. */
     final class Value {
+
+        /** Uses this detached value or copies a value already owned by a property or list. / 분리 값을 사용하거나 프로퍼티 또는 목록에 속한 값을 복사한다. */
+        Value attach(SvgLengthList target) {
+            SvgLength value = current();
+            if (owner != null || list != null || readOnly) {
+                SvgAnimatedLength copy = new SvgAnimatedLength(null, target.attribute, target.environment, "0");
+                copy.detached = value;
+                copy.list = target;
+                return copy.base;
+            }
+            detached = value;
+            list = target;
+            return this;
+        }
+
+        /** Releases a list reference while preserving the detached value. / 분리 값을 보존하고 목록 참조를 끊는다. */
+        void detach() {
+            list = null;
+        }
+
+        /** Returns the native or list owner used to resolve units. / 단위 해석에 사용하는 네이티브 또는 목록 소유 요소를 반환한다. */
+        private Element context() {
+            return list == null ? owner : list.owner;
+        }
         /** Whether setters must throw NoModificationAllowedError. 설정자가 NoModificationAllowedError를 던져야 하는지 여부. */
         private final boolean readOnly;
 
@@ -198,7 +230,7 @@ final class SvgAnimatedLength {
          * @return the resolved length / 계산한 길이
          */
         public double getValue() {
-            return absolute(current(), owner);
+            return absolute(current(), context());
         }
 
         /**
@@ -266,7 +298,7 @@ final class SvgAnimatedLength {
         public void convertToSpecifiedUnits(int type) {
             checkWritable();
             String suffix = unit(type);
-            double factor = absolute(SvgLength.parse("1" + suffix), owner);
+            double factor = absolute(SvgLength.parse("1" + suffix), context());
             if (factor == 0) {
                 throw DomException.notSupported("The SVG length has no nonzero reference size");
             }
@@ -275,6 +307,12 @@ final class SvgAnimatedLength {
 
         /** Rejects writes through the animated value. 애니메이션 값에 대한 쓰기를 거부한다. */
         private void checkWritable() {
+            if (list != null) {
+                list.refresh();
+                if (list != null) {
+                    list.requireWritable();
+                }
+            }
             if (readOnly) {
                 throw new DomException("NoModificationAllowedError", DomException.NO_MODIFICATION_ALLOWED_ERR, "Read-only SVG length");
             }
@@ -292,6 +330,9 @@ final class SvgAnimatedLength {
             String serialized = Ops.toString(Js.num(value)) + suffix;
             if (owner == null) {
                 detached = SvgLength.parse(serialized);
+                if (list != null) {
+                    list.write();
+                }
             } else {
                 owner.setAttributeNS(null, attribute, serialized);
             }

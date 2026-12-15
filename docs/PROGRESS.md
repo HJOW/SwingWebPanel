@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b2 SVG 길이·점 목록 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b2 완료.
+완료한 내용: x·y·dx·dy의 SVGAnimatedLengthList와 polygon·polyline의 SVGPointList를 연결했다. 속성 재대입, 항목 변경·분리, 인덱스 접근 및 읽기 전용 animVal을 처리한다.
+변경 파일: SvgReflectedList, SvgLengthList, SvgPointList, SvgAnimatedLength, SvgDomBindings, SvgTextQueries, SvgTransformBindings, SvgImage, DomBindingTest, MixedDocumentsIntegrationTest, 계획과 기능 표.
+검증 결과: JRE 6u45 집중 시험 79건 통과(build/p63-10-c3-b2-focus.log). 퍼센트 축과 목록 변경에 따른 문자 좌표 및 다각형 픽셀을 확인했다. SVG 2 텍스트·도형 DOM 인터페이스를 2026-12-16 대조했다.
+미해결 사항: 명시적 textLength의 그리기 보정, 텍스트 선택 및 SVG 1.1 레거시 멤버는 P63-10-c3-b3에서 추적한다.
+다음 작업 번호: P63-10-c3-b3.
+
 === P63-10-c3-b1 SVG 텍스트 문자 측정 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b1 완료.
 완료한 내용: 실제 글리프 배치에서 문자 수·길이·시작·끝·경계·회전과 점에 해당하는 문자 인덱스를 반환한다. 하위 tspan, rotate 목록 반영 및 textLength의 계산 기본값을 연결했다.

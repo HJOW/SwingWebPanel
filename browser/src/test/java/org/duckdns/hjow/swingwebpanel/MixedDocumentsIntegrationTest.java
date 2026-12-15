@@ -395,6 +395,27 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(23, 22, 0xffffff, "the old marker orientation clears");
     }
 
+    /** Checks that editing the live point list changes painted SVG geometry. / 실시간 점 목록을 편집하면 SVG의 그려진 기하가 바뀌는지 확인한다. */
+    public void testSvgPointListRepaints() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg width='60' height='24'>"
+                + "<polygon id='p' points='0,0 15,0 15,15 0,15' fill='blue'/></svg>" + REPORT
+                + "<script>window.onload=function(){document.body.onclick=function(){var p=document.getElementById('p');"
+                + "p.points[1].x=34;p.points[2].x=34;put('extent',p.getBBox().width);};put('ready','1');};</script>";
+        open("/svg-points", "text/html; charset=UTF-8", html);
+        await("ready");
+        awaitPixel(7, 7, 0x0000ff, "initial polygon");
+        awaitPixel(28, 7, 0xffffff, "initial polygon does not extend to the target point");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Clicks the polygon to edit its control points. / 다각형을 눌러 제어점을 편집한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                        7, 7, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+        Check.equal("34", await("extent"), "the renderer uses the new point positions");
+        awaitPixel(28, 7, 0x0000ff, "the polygon repaints at its new width");
+    }
+
     /**
      * Checks SVG element style, data, focus and event handling on a published page.
      * 게시된 페이지에서 SVG 요소의 스타일, 데이터, 포커스와 이벤트를 확인한다.
