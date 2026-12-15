@@ -280,8 +280,10 @@ public final class WebmSwingTest {
                     + "<script>var v=document.getElementById('v');"
                     + "v.onloadeddata=function(){v.currentTime=0.125;};"
                     + "v.onseeked=function(){document.title=v.canPlayType('video/webm;codecs=av01.0.01M.08')"
-                    + "+':'+v.canPlayType('video/webm;codecs=vp9')+':'+v.videoWidth+'x'+v.videoHeight+':'+v.paused;};</script>", "text/html");
-            title(panel, "probably:maybe:64x48:true");
+                    + "+':'+v.canPlayType('video/webm;codecs=vp9')+':'+v.canPlayType('video/webm;codecs=\"vp9.0,opus\"')"
+                    + "+':'+v.canPlayType('video/webm;codecs=vp09.01.10.08')+':'+v.canPlayType('video/mp4;codecs=vp9')"
+                    + "+':'+v.videoWidth+'x'+v.videoHeight+':'+v.paused;};</script>", "text/html");
+            title(panel, "probably:probably:probably:::64x48:true");
             BufferedImage paint = paint(panel);
             Check.isTrue((paint.getRGB(16, 16) & 0xffffff) != (paint.getRGB(24, 16) & 0xffffff), "visible video gradient");
             panel.clean();

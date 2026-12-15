@@ -73,8 +73,12 @@ public final class WebmVideoProvider implements LiveVideoEncoder {
             String[] fields = codec.split("\\.");
             return fields.length > 7 && ("16".equals(fields[7]) || "18".equals(fields[7])) ? "" : "probably";
         }
-        // VP9의 코덱 문자열에는 키 프레임과 타일 구성 정보가 없으므로 헤더 확인 전에는 maybe다.
-        if ("vp9".equals(codec) || "vp09".equals(codec)) {
+        // WebM의 레거시 별칭은 Chromium과 같이 VP9 Profile 0을 가정한다.
+        if ("vp9".equals(codec) || "vp9.0".equals(codec)) {
+            return "probably";
+        }
+        // 프로파일·레벨·비트 깊이가 생략된 ISO BMFF 코드만으로는 확정하지 않는다.
+        if ("vp09".equals(codec)) {
             return "maybe";
         }
         if (codec.matches("vp09\\.(00\\.[0-9]{2}\\.08|02\\.[0-9]{2}\\.(10|12))"

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-03-c WebM VP9 형식 판정 (2026-12-15) ===
+현재 작업 번호: P63-03-c 및 P63-03 완료.
+완료한 내용: 모듈이 활성화되면 WebM의 vp9·vp9.0을 Chromium과 같이 Profile 0으로 해석해 probably를 반환한다. 숫자 필드가 없는 vp09은 maybe를 유지하고, 명시적 Profile 1·3 및 MP4 재생은 미지원이다.
+변경 파일: WebmVideoProvider, WebmSwingTest, AGENTS.md, 기능 표, docs/progress/video.md 및 이 문서.
+검증 결과: Java 6 선택형 비디오 JAR로 WebmSwingTest 19건 통과(실패·건너뜀 0건). 새 데스크톱 설정 경로의 tools/html5test --mode desktop에서 video.codecs.webm.vp9이 Yes였다. build/p63-03-c-vp9.log 및 build/p63-03-html5test/report.tsv.
+미해결 사항: HTML5test의 스트리밍 VP9 행은 P63-08-b에 남는다.
+다음 작업 번호: P63-05-a.
+
 === P63-03-b MP4 FLAC과 형식 판정 (2026-12-15) ===
 현재 작업 번호: P63-03-b 완료.
 완료한 내용: ISO 기본 미디어의 fLaC·dfLa와 오디오 샘플 표를 읽어 기존 FLAC 프레임 복호기에 연결했다. 16비트 재생과 부동 소수점 PCM은 같은 복호기를 쓰고, 재생의 탐색은 샘플 표에서 위치를 찾는다. 두 FLAC MIME과 audio/mp4의 명시적 flac 코덱은 probably를 반환한다.

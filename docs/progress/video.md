@@ -1,5 +1,11 @@
 # P34 선택형 CPU 비디오 재생
 
+## P63-03-c WebM의 레거시 VP9 코덱 문자열 (2026-12-15)
+
+WebM의 `vp9`·`vp9.0`은 Profile 0으로 가정해 `probably`를 반환한다. 필수 숫자 필드가 없는 `vp09`과 지원 프로파일을 명시한 ISO 형식은 기존의 `maybe` 판정을 유지한다. 명시적 Profile 1·3과 HDR은 계속 거부한다. [VP Codec ISO Media File Format Binding](https://www.webmproject.org/vp9/mp4/)
+
+Chromium은 이 레거시 별칭을 WebM에서만 읽고 프로파일 미지정 값을 Profile 0으로 설정하며 `probably`를 유지한다. 2026-12-15에 `tools/webfetch`로 조회했다. [media/base/mime_util_internal.cc](https://raw.githubusercontent.com/chromium/chromium/main/media/base/mime_util_internal.cc) [media/base/video_codec_string_parsers.cc](https://raw.githubusercontent.com/chromium/chromium/main/media/base/video_codec_string_parsers.cc)
+
 ## P35-20-d VP9 Profile 2 실제 재생과 배포 (2026-12-12)
 
 선택형 WebM 모듈에서 VP9 Profile 2 10·12비트 SDR을 재생한다. 두 깊이에서 Profile 1 4:4:4 후보를 지나 원래 Profile 2 소스를 골랐다. 재생 후 3.2초로 갔다가 0.95초에 일시정지했을 때 실제 Swing `(22, 25)` 화소를 libvpx 평면에서 계산한 기준 RGB와 대조했다. `mvn -B -o -pl video -am verify -Dtest.filter=org.duckdns.hjow.swingwebpanel.video.`로 비디오 53건을 통과했고 JDK 6 `jar tf`에서 공급자, VP9 복호기 및 양자화 표의 포함을 확인했다.
