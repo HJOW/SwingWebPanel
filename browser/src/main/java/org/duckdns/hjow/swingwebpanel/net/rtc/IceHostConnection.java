@@ -245,6 +245,14 @@ public final class IceHostConnection {
         return selected == null ? null : selected.endpoint;
     }
 
+    /** Returns the local and remote candidates of the nominated route. / 지명된 경로의 로컬 후보와 원격 후보를 반환한다.
+     * @return ordered local and remote candidates, or null before nomination / 순서대로 로컬 및 원격 후보. 지명 전이면 null */
+    synchronized IceCandidate[] getSelectedCandidates() {
+        return selected == null ? null : new IceCandidate[] {
+            selected.relayed ? relayCandidate : getLocalCandidate(), selected.remote
+        };
+    }
+
     /** Reports whether the nominated local candidate uses TURN. / 지명된 로컬 후보가 TURN을 사용하는지 반환한다.
      * @return true when the selected pair uses the local relay / 선택 쌍이 로컬 릴레이를 사용하면 true */
     synchronized boolean isUsingRelay() {
@@ -325,7 +333,7 @@ public final class IceHostConnection {
             throw new IllegalArgumentException("An ICE host check needs a usable remote host address");
         }
         int priority = getLocalCandidate().getPriority();
-        launch(remote, Collections.singletonList(new CandidatePair(peer, priority, priority, false)), false, controlling, false);
+        launch(remote, Collections.singletonList(new CandidatePair(IceCandidate.host(peer), priority, false)), false, controlling, false);
     }
 
     /** Waits for the first authenticated Binding request when the remote candidate was signaled by name. / 원격 후보가 이름으로 시그널링됐을 때 첫 인증 Binding 요청을 기다린다.
@@ -371,10 +379,10 @@ public final class IceHostConnection {
         // 같은 원격 끝점도 로컬 직접·릴레이 후보의 검사를 각각 분리한다.
         for (IceCandidate candidate : checklist.getCandidates()) {
             if (!relayOnly) {
-                pairs.add(new CandidatePair(candidate.getEndpoint(), candidate.getPriority(), priority, false));
+                pairs.add(new CandidatePair(candidate, priority, false));
             }
             if (canRelay) {
-                pairs.add(new CandidatePair(candidate.getEndpoint(), candidate.getPriority(), relayCandidate.getPriority(), true));
+                pairs.add(new CandidatePair(candidate, relayCandidate.getPriority(), true));
             }
         }
         return pairs;
@@ -505,6 +513,8 @@ public final class IceHostConnection {
 
     /** Connectivity state of one remote tuple. / 원격 주소 쌍 하나의 연결 검사 상태. */
     private static final class CandidatePair {
+        /** Signaled or authenticated remote candidate for this pair. / 이 후보 쌍의 시그널링되었거나 인증된 원격 후보. */
+        final IceCandidate remote;
         /** Remote UDP endpoint. / 원격 UDP 끝점. */
         final InetSocketAddress endpoint;
         /** Priority advertised or authenticated by the peer. / 상대가 알리거나 인증한 우선순위. */
@@ -535,13 +545,13 @@ public final class IceHostConnection {
         long rtoMs;
 
         /** Captures the remote endpoint and priority to check. / 검사할 원격 끝점과 우선순위를 확보한다.
-         * @param endpoint remote UDP endpoint / 원격 UDP 끝점
-         * @param priority remote priority / 원격 우선순위
+         * @param remote remote candidate / 원격 후보
          * @param localPriority local ICE priority / 로컬 ICE 우선순위
          * @param relayed whether this candidate uses the local TURN allocation / 로컬 TURN 할당 사용 여부 */
-        CandidatePair(InetSocketAddress endpoint, int priority, int localPriority, boolean relayed) {
-            this.endpoint = endpoint;
-            this.priority = priority;
+        CandidatePair(IceCandidate remote, int localPriority, boolean relayed) {
+            this.remote = remote;
+            this.endpoint = remote.getEndpoint();
+            this.priority = remote.getPriority();
             this.localPriority = localPriority;
             this.relayed = relayed;
         }
@@ -818,7 +828,7 @@ public final class IceHostConnection {
                     return;
                 }
                 int priority = relayed ? relayCandidate.getPriority() : hostPriority;
-                pair = new CandidatePair(source, incoming.getPriority(), priority, relayed);
+                pair = new CandidatePair(IceCandidate.peerReflexive(source, incoming.getPriority()), priority, relayed);
                 pairs.add(pair);
                 reorder();
             }

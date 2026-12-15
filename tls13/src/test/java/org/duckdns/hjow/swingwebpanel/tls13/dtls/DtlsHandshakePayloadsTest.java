@@ -47,7 +47,7 @@ public final class DtlsHandshakePayloadsTest {
         Ecdh local = new Ecdh(EcCurve.P256, random);
         Ecdh peer = new Ecdh(EcCurve.P256, random);
         try {
-            byte[] cert = DtlsHandshakePayloads.readCertificate(DtlsHandshakePayloads.certificate(identity.getCertificate()));
+            byte[] cert = DtlsHandshakePayloads.readCertificates(DtlsHandshakePayloads.certificate(identity.getCertificate()))[0];
             X509Cert parsed = DtlsIdentity.readPeerCertificate(cert, new byte[][] { identity.getFingerprint() }, System.currentTimeMillis());
             byte[] clientRandom = new byte[32];
             byte[] serverRandom = new byte[32];
@@ -78,7 +78,7 @@ public final class DtlsHandshakePayloadsTest {
      * @throws Exception on unexpected validation failure / 예상치 못한 검증 실패 시 */
     public void testInvalidCertificateListAndPoint() throws Exception {
         try {
-            DtlsHandshakePayloads.readCertificate(new byte[] { 0, 0, 0 });
+            DtlsHandshakePayloads.readCertificates(new byte[] { 0, 0, 0 });
             throw new AssertionError("missing DTLS certificate accepted");
         } catch (Tls13Exception expected) {
             Check.equal(Tls13Exception.BAD_CERTIFICATE, expected.alert(), "mutual DTLS requires a certificate");

@@ -110,6 +110,8 @@ public final class DtlsHandshakeSession {
     private byte[] peerRandom;
     /** Peer certificate accepted by the SDP fingerprint. / SDP 지문으로 수락한 피어 인증서. */
     private X509Cert peerCertificate;
+    /** DER chain of a peer that sent a pinned end entity; published after Finished. / 지문이 일치하는 끝점의 DER 체인. Finished 이후에 공개한다. */
+    private byte[][] remoteCertificates;
     /** Server ephemeral key received and verified by the client. / 클라이언트가 수신하고 검증한 서버 임시 키. */
     private byte[] serverPoint;
     /** Ordered inbound handshake reassembly. / 순서가 맞춰진 수신 핸드셰이크 재조립. */
@@ -189,6 +191,18 @@ public final class DtlsHandshakeSession {
      * @return public state / 공개 상태 */
     public synchronized State getState() {
         return state;
+    }
+
+    /** Returns copies of the DER certificates after the peer completes authentication. / 피어 인증이 끝난 뒤 DER 인증서의 복사본을 반환한다. */
+    synchronized byte[][] getRemoteCertificates() {
+        if (state != State.CONNECTED || remoteCertificates == null) {
+            return new byte[0][];
+        }
+        byte[][] result = new byte[remoteCertificates.length][];
+        for (int i = 0; i < result.length; i++) { // 호출자가 원본 체인이나 다른 조회 결과를 변경하지 못하게 복사한다.
+            result[i] = remoteCertificates[i].clone();
+        }
+        return result;
     }
 
     /** Enters the initial handshake and sends ClientHello if this is the client. / 초기 핸드셰이크로 진입하고 클라이언트라면 ClientHello를 보낸다.
@@ -418,7 +432,9 @@ public final class DtlsHandshakeSession {
                 return;
             case CERTIFICATE:
                 try {
-                    peerCertificate = DtlsIdentity.readPeerCertificate(DtlsHandshakePayloads.readCertificate(body), remoteFingerprints, nowMillis);
+                    byte[][] chain = DtlsHandshakePayloads.readCertificates(body);
+                    peerCertificate = DtlsIdentity.readPeerCertificate(chain[0], remoteFingerprints, nowMillis);
+                    remoteCertificates = chain;
                 } catch (X509Exception e) {
                     throw Tls13Exception.protocol(Tls13Exception.BAD_CERTIFICATE, e.getMessage());
                 }
@@ -596,6 +612,7 @@ public final class DtlsHandshakeSession {
         challengedHello = null;
         cookieChallenge = null;
         acceptedClientFinished = null;
+        remoteCertificates = null;
         state = finalState;
     }
 }

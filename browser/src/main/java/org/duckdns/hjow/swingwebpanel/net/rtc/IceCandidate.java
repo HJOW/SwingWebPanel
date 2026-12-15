@@ -147,6 +147,15 @@ public final class IceCandidate {
         return parse(foundation.toString() + " 1 udp " + HOST_PRIORITY + " " + addressText(ip) + " " + endpoint.getPort() + " typ host");
     }
 
+    /** Represents an endpoint learned from an authenticated incoming connectivity check. / 인증된 수신 연결 검사에서 학습한 끝점을 나타낸다.
+     * @param endpoint verified remote socket address / 검증한 원격 소켓 주소
+     * @param priority priority from the authenticated Binding request / 인증된 Binding 요청에서 받은 우선순위
+     * @return peer-reflexive candidate / 피어 반사 후보 */
+    static IceCandidate peerReflexive(InetSocketAddress endpoint, int priority) {
+        InetAddress ip = endpoint.getAddress();
+        return external("p", "prflx", priority, ip, ip, endpoint, null, null);
+    }
+
     /** Builds a server-reflexive candidate sharing a bound candidate socket. / 바인딩한 후보 소켓을 공유하는 서버 반사 후보를 만든다.
      * @param base bound local endpoint / 바인딩한 로컬 끝점
      * @param mapped address and port observed by the STUN server / STUN 서버가 관찰한 주소와 포트

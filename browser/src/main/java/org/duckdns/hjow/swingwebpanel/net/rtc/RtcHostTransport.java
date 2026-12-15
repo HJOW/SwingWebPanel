@@ -562,7 +562,9 @@ public final class RtcHostTransport {
     /** Applies a finalized remote candidate snapshot to the same running ICE generation. / 확정한 원격 후보 스냅샷을 동일한 실행 ICE 세대에 적용한다.
      * @param remote updated finalized remote description / 갱신한 확정 원격 설명 */
     public synchronized void updateRemoteCandidates(Description remote) {
-        if (remoteParameters == null || remote == null || ice.getState() != IceHostConnection.State.CHECKING) {
+        IceHostConnection.State state = ice.getState();
+        if (remoteParameters == null || remote == null || state != IceHostConnection.State.CHECKING
+                && state != IceHostConnection.State.CONNECTED) {
             return;
         }
         IceCandidate local = ice.getCheckCandidate();
@@ -575,7 +577,10 @@ public final class RtcHostTransport {
                 RtcSdpTransport revised = new RtcSdpTransport(section, sdp.getSession(), remote.getType() == Type.OFFER);
                 if (remoteParameters.usernameFragment.equals(revised.usernameFragment)
                         && remoteParameters.password.equals(revised.password)) {
-                    ice.updateRemoteChecklist(new IceHostChecklist(local, revised.candidates, controllingRole), revised.awaitingCandidates);
+                    if (state == IceHostConnection.State.CHECKING) {
+                        ice.updateRemoteChecklist(new IceHostChecklist(local, revised.candidates, controllingRole), revised.awaitingCandidates);
+                    }
+                    remoteParameters = revised;
                 }
                 return;
             }
@@ -611,6 +616,42 @@ public final class RtcHostTransport {
         return ice.getState();
     }
 
+    /** Returns the candidates gathered by this local generation. / 이 로컬 세대에서 수집한 후보를 반환한다.
+     * @return independent snapshot of immutable candidates / 불변 후보의 독립 스냅샷 */
+    public List<IceCandidate> getLocalCandidates() {
+        return sdp.candidates();
+    }
+
+    /** Returns the remote candidates signaled for the selected route. / 선택 경로에 대해 시그널링된 원격 후보를 반환한다.
+     * @return independent snapshot of remote candidates / 원격 후보의 독립 스냅샷 */
+    public synchronized List<IceCandidate> getRemoteCandidates() {
+        return remoteParameters == null ? Collections.<IceCandidate>emptyList()
+                : new ArrayList<IceCandidate>(remoteParameters.candidates);
+    }
+
+    /** Returns the nominated local and remote candidates. / 지명한 로컬 및 원격 후보를 반환한다.
+     * @return independent two-element array or null without a selected pair / 독립적인 두 요소 배열. 선택 쌍이 없으면 null */
+    public IceCandidate[] getSelectedCandidates() {
+        return ice.getSelectedCandidates();
+    }
+
+    /** Returns the local ICE credentials of this transport generation. / 이 전송 세대의 로컬 ICE 인증 정보를 반환한다. */
+    public IceCredentials getLocalIceCredentials() {
+        return credentials;
+    }
+
+    /** Returns the remote credentials once an ICE section is selected. / ICE 섹션 선택 후 원격 인증 정보를 반환한다. */
+    public synchronized IceCredentials getRemoteIceCredentials() {
+        return remoteParameters == null ? null : new IceCredentials(remoteParameters.usernameFragment, remoteParameters.password);
+    }
+
+    /** Returns the initial or negotiated controlling role. / 초기 또는 협상한 제어 역할을 반환한다.
+     * @return controlling flag or null before the checks are configured / 제어 역할 여부. 검사 설정 전이면 null */
+    public synchronized Boolean isIceControlling() {
+        Boolean role = ice.getNominatedRole();
+        return role != null || remoteParameters == null ? role : Boolean.valueOf(controllingRole);
+    }
+
     /** Gets the local endpoint of the advertised candidate. / 알린 후보의 로컬 끝점을 반환한다.
      * @return local socket address / 로컬 소켓 주소 */
     public InetSocketAddress getLocalAddress() {
@@ -633,6 +674,11 @@ public final class RtcHostTransport {
      * @return DTLS state or null when no security module is attached / DTLS 상태. 보안 모듈을 연결하지 않았으면 null */
     public String getDtlsState() {
         return ice.dtlsState();
+    }
+
+    /** Copies the peer certificates available after the DTLS handshake. / DTLS 핸드셰이크를 마친 뒤 제공되는 피어 인증서를 복사한다. */
+    public byte[][] getRemoteCertificates() {
+        return security == null || !"connected".equals(getDtlsState()) ? new byte[0][] : security.remoteCertificates();
     }
 
     /** Sends one application packet through the authenticated selected path. / 인증된 선택 경로로 응용 패킷 하나를 보낸다.

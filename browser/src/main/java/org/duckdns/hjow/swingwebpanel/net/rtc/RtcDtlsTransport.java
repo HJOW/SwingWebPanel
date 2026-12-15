@@ -32,6 +32,8 @@ final class RtcDtlsTransport {
     private final Method closeMethod;
     /** RFC 5764 key exporter of the optional module. / 선택 모듈의 RFC 5764 키 내보내기 메서드. */
     private final Method exportMethod;
+    /** Reflective getter for authenticated remote certificates, when available. / 제공될 때 인증된 원격 인증서를 조회하는 리플렉션 메서드. */
+    private final Method certificatesMethod;
     /** Whether the local endpoint uses the DTLS client role. / 로컬 끝점이 DTLS 클라이언트 역할을 쓰는지 여부. */
     private boolean client;
     /** Remote certificate fingerprints from the negotiated SDP. / 협상 SDP의 원격 인증서 지문. */
@@ -55,6 +57,7 @@ final class RtcDtlsTransport {
             stateMethod = type.getMethod("getState");
             closeMethod = type.getMethod("close");
             exportMethod = type.getMethod("exportSrtp");
+            certificatesMethod = certificatesMethod(type);
             endpoint = type.newInstance();
         } catch (ClassNotFoundException e) {
             throw new IOException("The optional SwingWebPanel TLS module is required for DTLS", e);
@@ -62,6 +65,27 @@ final class RtcDtlsTransport {
             throw new IOException("Cannot initialize the optional DTLS endpoint", e);
         } catch (LinkageError e) {
             throw new IOException("The optional DTLS endpoint could not be linked", e);
+        }
+    }
+
+    /** Looks for the certificate getter while preserving compatibility with earlier TLS modules. / 이전 TLS 모듈과 호환되도록 인증서 접근 메서드를 선택적으로 찾는다. */
+    private static Method certificatesMethod(Class<?> type) {
+        try {
+            return type.getMethod("getRemoteCertificates");
+        } catch (NoSuchMethodException unavailable) {
+            return null;
+        }
+    }
+
+    /** Returns the authenticated remote chain or no certificates on earlier TLS modules. / 인증된 원격 체인을 반환한다. 이전 TLS 모듈이면 빈 목록을 반환한다. */
+    byte[][] remoteCertificates() {
+        if (certificatesMethod == null) {
+            return new byte[0][];
+        }
+        try {
+            return (byte[][]) call(certificatesMethod);
+        } catch (IOException unavailable) {
+            return new byte[0][];
         }
     }
 

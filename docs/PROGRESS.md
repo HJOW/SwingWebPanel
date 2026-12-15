@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-k1 ICE·DTLS·SCTP 실전송 스냅샷 (2026-12-15) ===
+현재 작업 번호: P63-07-k1 완료.
+완료한 내용: 기존 UDP 경로에서 ICE 역할, 양쪽 인증 정보와 후보, 지명 쌍을 가져오게 했다. DTLS가 원격 Finished를 확인한 뒤 피어 DER 체인을 복사해 반환하며, 이전 선택 TLS JAR도 전송에 사용할 수 있다. SCTP는 연관을 맺은 뒤 협상한 채널 한도를 제공한다. WebRTC REC 2025-03-13(https://www.w3.org/TR/2025/REC-webrtc-20250313/, 2026-12-15 조회)의 전송 인터페이스를 참고했다.
+변경 파일: IceCandidate, IceHostConnection, RtcHostTransport, RtcDtlsTransport, RtcDataTransport, 선택 TLS의 DTLS 실행·페이로드·핸드셰이크, ICE·DTLS·SCTP 시험, 계획·진행 문서.
+검증 결과: JRE 6u45 DTLS Maven 집중 시험 29건 통과(build/p63-07-k1-rtc-dtls-maven.log). 새 브라우저·선택 TLS JAR의 실제 IPv4·IPv6·STUN·TURN·SCTP 및 인증 전후 시험 26건 통과(build/p63-07-k1-selected-transport.log). sourcecheck 위반 0건.
+미해결 사항: 브라우저 인터페이스와 전송 이벤트는 P63-07-k2, 스크립트 인증서와 transceiver는 P63-07-k3·k4에 남아 있다.
+다음 작업 번호: P63-07-k2.
+
 === P63-07-j2 스크립트 장치 목록과 변경 이벤트 (2026-12-15) ===
 현재 작업 번호: P63-07-j2 및 P63-07-j 완료.
 완료한 내용: 보안 문서에서 마이크와 카메라 목록을 열거한다. 캡처하기 전 종류마다 익명 항목 하나까지 반환하고, 응답·프레임 정책 및 호스트 권한을 적용한다. 캡처 후 허용된 입력의 레이블, 오리진 단위 장치 ID와 문서 단위 그룹 ID를 공개한다. 공개 목록을 비교해 devicechange의 불변 스냅샷을 전달하며 문서 이동 때 탐색을 중단한다.

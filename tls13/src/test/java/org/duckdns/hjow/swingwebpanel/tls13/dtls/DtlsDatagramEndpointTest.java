@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.tls13.Tls13Exception;
+import org.duckdns.hjow.swingwebpanel.tls13.crypto.HashAlg;
 import org.duckdns.hjow.swingwebpanel.tls13.dtls.DtlsHandshakeSession.State;
 
 /** Verifies the DTLS datagram adapter over real UDP and manually scheduled retransmissions. / 실제 UDP 및 수동 재전송 예약으로 DTLS 데이터그램 어댑터를 검증한다. */
@@ -41,10 +42,19 @@ public final class DtlsDatagramEndpointTest {
             outbound = send(serverSocket, clientSocket, client, outbound); // 쿠키가 있는 ClientHello.
             outbound = send(clientSocket, serverSocket, server, outbound); // 서버의 인증서 비행.
             outbound = send(serverSocket, clientSocket, client, outbound); // 클라이언트 인증서와 Finished.
+            Check.equal(0, client.getRemoteCertificates().length, "the server certificate is private until Finished");
             outbound = send(clientSocket, serverSocket, server, outbound); // 서버 Finished.
             send(serverSocket, clientSocket, client, outbound);
             Check.equal(State.CONNECTED, client.getState(), "DTLS client connected over UDP");
             Check.equal(State.CONNECTED, server.getState(), "DTLS server connected over UDP");
+            byte[][] chain = client.getRemoteCertificates();
+            Check.equal(1, chain.length, "client records the server certificate");
+            Check.isTrue(Arrays.equals(HashAlg.SHA256.digest(chain[0]), server.getFingerprint()), "server DER matches the SDP pin");
+            Check.isTrue(Arrays.equals(HashAlg.SHA256.digest(server.getRemoteCertificates()[0]), client.getFingerprint()),
+                    "client DER matches the SDP pin");
+            chain[0][0] = 0;
+            Check.isTrue(Arrays.equals(HashAlg.SHA256.digest(client.getRemoteCertificates()[0]), server.getFingerprint()),
+                    "a caller cannot modify the recorded certificate");
             byte[] text = { 1, 0, 9, 8, 7 };
             send(clientSocket, serverSocket, server, new byte[][] { client.sendApplication(text) });
             Check.isTrue(Arrays.equals(text, server.drainApplication()[0]), "application data recovered at recipient");

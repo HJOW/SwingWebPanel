@@ -41,7 +41,11 @@ public final class RtcDataTransportTest {
                 Check.isTrue(!a.isClient() && b.isClient(), "SDP identifies opposite DTLS roles");
                 Check.equal(4096, a.getSendLimit(), "peer's advertised max-message-size");
                 Check.equal(65536, b.getSendLimit(), "default local receive limit");
+                Check.isNull(a.getMaxChannels(), "SCTP channel count is unknown before establishment");
                 awaitEstablished(a, b);
+                Check.equal(Integer.valueOf(a.streamCount()), a.getMaxChannels(), "negotiated bidirectional stream count");
+                Check.equal(a.getMaxChannels(), b.getMaxChannels(), "symmetric negotiation has matching channel limits");
+                Check.equal(1, left.getRemoteCertificates().length, "optional TLS exports the peer certificate across the browser bridge");
                 exchange(a, b);
                 left.close();
                 Check.equal(State.CLOSED, a.getState(), "owning transport closed its SCTP association");

@@ -139,6 +139,11 @@ public final class DtlsDatagramEndpoint {
         return closed ? DtlsHandshakeSession.State.CLOSED : (session == null ? DtlsHandshakeSession.State.NEW : session.getState());
     }
 
+    /** Gives a snapshot of certificates received over the authenticated association. / 인증된 연결을 통해 받은 인증서의 스냅샷을 반환한다. */
+    public synchronized byte[][] getRemoteCertificates() {
+        return getState() == DtlsHandshakeSession.State.CONNECTED ? session.getRemoteCertificates() : new byte[0][];
+    }
+
     /** Returns queued authenticated application payloads in reception order. / 인증한 응용 페이로드를 수신 순서대로 반환한다.
      * @return independent batch of plaintext messages / 평문 메시지의 독립 묶음 */
     public synchronized byte[][] drainApplication() {

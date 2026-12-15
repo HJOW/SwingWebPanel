@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.tls13.dtls;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import javax.net.ssl.SSLException;
 import org.duckdns.hjow.swingwebpanel.tls13.Tls13Exception;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.Bytes;
@@ -30,27 +32,26 @@ final class DtlsHandshakePayloads {
         return new ByteWriter().vector24(new ByteWriter().vector24(der).toByteArray()).toByteArray();
     }
 
-    /** Parses the complete certificate list and returns the pinned end-entity candidate. / 전체 인증서 목록을 해석해 고정할 끝점 인증서를 반환한다.
+    /** Parses the certificate chain in wire order, beginning with the pinned end entity. / 고정할 끝점 인증서부터 전송 순서대로 인증서 체인을 해석한다.
      * @param body Certificate message body / Certificate 메시지 본문
-     * @return the first certificate's DER / 첫 인증서 DER
+     * @return each certificate's DER / 각 인증서의 DER
      * @throws Tls13Exception when the certificate list is absent or malformed / 인증서 목록이 없거나 형식이 잘못됐을 때 */
-    static byte[] readCertificate(byte[] body) throws Tls13Exception {
+    static byte[][] readCertificates(byte[] body) throws Tls13Exception {
         ByteReader input = new ByteReader(body);
         ByteReader list = input.sub24();
         input.expectEnd();
         if (list.remaining() == 0) {
             throw Tls13Exception.protocol(Tls13Exception.BAD_CERTIFICATE, "DTLS requires a peer certificate");
         }
-        byte[] leaf = list.vector24();
-        if (leaf.length == 0) {
-            throw Tls13Exception.protocol(Tls13Exception.BAD_CERTIFICATE, "Empty DTLS peer certificate");
-        }
+        List<byte[]> chain = new ArrayList<byte[]>();
         while (list.remaining() != 0) { // 고정 검사는 말단 인증서에 적용하되 나머지 인증서의 경계도 확인한다.
-            if (list.vector24().length == 0) {
+            byte[] der = list.vector24();
+            if (der.length == 0) {
                 throw Tls13Exception.protocol(Tls13Exception.BAD_CERTIFICATE, "Empty DTLS certificate chain entry");
             }
+            chain.add(der);
         }
-        return leaf;
+        return chain.toArray(new byte[chain.size()][]);
     }
 
     /** Encodes the server's signed ephemeral P-256 key share. / 서버가 서명한 임시 P-256 공개 키를 인코딩한다.

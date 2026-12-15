@@ -132,6 +132,12 @@ public final class RtcDataTransport {
         return Math.min(association.getOutboundStreams(), association.getInboundStreams());
     }
 
+    /** Returns the simultaneous data channel bound negotiated with the peer. / 피어와 협상한 동시 데이터 채널 한도를 반환한다.
+     * @return positive bound or null before SCTP connects / 양수 한도. SCTP 연결 전이면 null */
+    public synchronized Integer getMaxChannels() {
+        return association.getState() == State.ESTABLISHED ? Integer.valueOf(streamCount()) : null;
+    }
+
     /** Requests outgoing stream reset over the selected path. / 선택한 경로에서 송신 스트림 재설정을 요청한다.
      * @param stream outgoing stream to reset / 재설정할 송신 스트림
      * @return true if accepted / 수락하면 true */

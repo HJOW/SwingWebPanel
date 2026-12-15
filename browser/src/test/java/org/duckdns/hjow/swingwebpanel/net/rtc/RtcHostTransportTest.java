@@ -30,6 +30,8 @@ public final class RtcHostTransportTest {
                 proposer.setLocal(Type.OFFER, offer);
                 responder.setRemote(Type.OFFER, offer);
                 Check.isFalse(left.connect(proposer.getCurrentLocal(), proposer.getCurrentRemote()), "pending offer cannot open ICE");
+                Check.isNull(left.getSelectedCandidates(), "no selected pair before the remote answer");
+                Check.isNull(left.isIceControlling(), "role is unknown before both descriptions");
                 String answer = right.getSdpWriter().createAnswer(1, SdpDescription.parse(offer), false);
                 responder.setLocal(Type.ANSWER, answer);
                 proposer.setRemote(Type.ANSWER, answer);
@@ -39,6 +41,14 @@ public final class RtcHostTransportTest {
                 await(right);
                 Check.equal(right.getLocalAddress(), left.getSelectedAddress(), "SDP candidate selected by offerer");
                 Check.equal(left.getLocalAddress(), right.getSelectedAddress(), "SDP candidate selected by answerer");
+                Check.equal(Boolean.TRUE, left.isIceControlling(), "offerer controls the pair");
+                Check.equal(Boolean.FALSE, right.isIceControlling(), "answerer is controlled");
+                Check.equal(left.getLocalAddress(), left.getSelectedCandidates()[0].getEndpoint(), "selected local candidate");
+                Check.equal(right.getLocalAddress(), left.getSelectedCandidates()[1].getEndpoint(), "selected remote candidate");
+                Check.equal(right.getLocalIceCredentials().getUsernameFragment(), left.getRemoteIceCredentials().getUsernameFragment(),
+                        "observed credentials match the answer");
+                Check.equal(left.getLocalCandidates().get(0).getText(), right.getRemoteCandidates().get(0).getText(),
+                        "remote candidate snapshot preserves the offer");
                 Check.isFalse(left.connect(proposer.getCurrentLocal(), proposer.getCurrentRemote()), "an active generation is not started twice");
             } finally {
                 right.close();
@@ -133,6 +143,7 @@ public final class RtcHostTransportTest {
      * @throws Exception when the port is still occupied / 포트가 여전히 사용 중이면 */
     private static void assertReleased(RtcHostTransport transport) throws Exception {
         Check.equal(State.CLOSED, transport.getIceState(), "transport is closed");
+        Check.isNull(transport.getSelectedCandidates(), "closing clears the live nomination");
         DatagramSocket rebound = new DatagramSocket(transport.getLocalAddress());
         try {
             Check.equal(transport.getLocalAddress().getPort(), rebound.getLocalPort(), "closed transport released the candidate port");
