@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-14 Intl 내장 객체 전수 검사 보완 (2026-12-16) ===
+현재 작업 번호: P63-14 진행 중.
+완료한 내용: 전체 Maven 회귀의 누락 보고에 따라 ECMA-402 Intl과 Locale의 실제 프로퍼티 이름·기술자·길이를 내장 객체 대조표에 추가했다.
+변경 파일: ConformanceTable, docs/PROGRESS.md.
+검증 결과: 첫 전체 실행은 엔진 901건 통과, MetaConformanceTest의 global.Intl 목록 누락 1건 실패(build/p63-14-maven-regression.log). 갱신 뒤 JRE 6u45 MetaConformance 집중 시험은 통과했다(build/p63-14-intl-metadata.log).
+미해결 사항: 고친 상태에서 전체 회귀 및 실제 사이트의 네 구성을 다시 확인한다.
+다음 작업 번호: P63-14.
+
 === P63-13-g2-c2 Intl.Locale 지역별 정보 (2026-12-16) ===
 현재 작업 번호: P63-13-g2 완료.
 완료한 내용: CLDR 48의 달력, 정렬, 시간제, 기본 숫자 체계, 글 방향과 주간 선호도 및 IANA tzdb 2026c 지역 시간대 목록을 사용해 Locale 조회 메서드 일곱 개를 구현했다.

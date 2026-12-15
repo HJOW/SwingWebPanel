@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The expected ECMAScript built-in property shapes from ECMA-262, 17th edition, chapters 19 to 28 and Annex B.2.
+ * ECMAScript built-in property shapes from ECMA-262, 17th edition, chapters 19 to 28 and Annex B.2, and the implemented ECMA-402 interfaces.
  * {@link MetaConformanceTest} checks property attributes, callable names and lengths, alias identity, and prototype chains.
  * <p>
  * Line format: <code>path: kind item item ...</code> where an item is <code>name</code>, <code>name=length</code> or (for tags)
@@ -19,7 +19,7 @@ import java.util.List;
  * <code>chain</code> (<code>a=b</code>:
  * the prototype of a is b), <code>poison</code> (a restricted accessor whose two functions are %ThrowTypeError%).
  * <p>
- * ECMA-262 제17판 19~28장과 부속서 B.2에 따른 ECMAScript 내장 프로퍼티 표.
+ * ECMA-262 제17판 19~28장과 부속서 B.2 및 구현한 ECMA-402 인터페이스의 내장 프로퍼티 표.
  * {@link MetaConformanceTest}가 프로퍼티의 기술자, 함수 이름과 길이, 별칭과 프로토타입 사슬을 확인한다.
  */
 final class ConformanceTable {
@@ -48,7 +48,16 @@ final class ConformanceTable {
                 + " Int8Array=3 Uint8Array=3 Uint8ClampedArray=3 Int16Array=3 Uint16Array=3 Int32Array=3 Uint32Array=3"
                 + " Float16Array=3 Float32Array=3 Float64Array=3 BigInt64Array=3 BigUint64Array=3",
         "global: ctor0 Proxy=2",
-        "global: obj Math JSON Reflect Atomics",
+        "global: obj Math JSON Reflect Atomics Intl",
+
+        // ---- ECMA-402 제13판 9장과 15장의 국제화 객체와 로케일
+        "Intl: fn getCanonicalLocales=1",
+        "Intl: ctor Locale=1",
+        "Intl: tag @@toStringTag=Intl",
+        "Intl.Locale.prototype: getter baseName calendar caseFirst collation firstDayOfWeek hourCycle language numberingSystem numeric region script variants",
+        "Intl.Locale.prototype: fn maximize=0 minimize=0 toString=0 getCalendars=0 getCollations=0 getHourCycles=0 getNumberingSystems=0"
+                + " getTimeZones=0 getTextInfo=0 getWeekInfo=0",
+        "Intl.Locale.prototype: tag @@toStringTag=Intl.Locale",
 
         // ---- 20.1 Object (+ B.2.2)
         "Object: fn assign=2 create=2 defineProperties=2 defineProperty=3 freeze=1 getOwnPropertyDescriptor=2 getOwnPropertyNames=1"
