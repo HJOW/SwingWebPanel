@@ -251,6 +251,10 @@ public class CanvasOffscreenTest {
                 + " + ':' + bpx(bm, 2, 2)); });");
         f.env.scheduler.advance(0);
         Check.equal("decoded:8x6:255,0,0,255", js(f, "log[log.length - 1]"), "the blob is a PNG that createImageBitmap decodes back to the same pixels");
+        js(f, "oc.convertToBlob({type:'image/webp',quality:0}).then(function(b){ log.push(b.type); return createImageBitmap(b); })"
+                + ".then(function(bm){ log.push(bpx(bm,2,2)); });");
+        f.env.scheduler.advance(0);
+        Check.equal("image/webp,255,0,0,255", js(f, "log.slice(-2).join()"), "the WebP blob decodes to the same pixels");
     }
 
     /**

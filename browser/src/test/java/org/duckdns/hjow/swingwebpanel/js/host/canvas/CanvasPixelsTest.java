@@ -378,7 +378,7 @@ public class CanvasPixelsTest {
         int half = png.getRGB(6, 1);
         Check.equal(true, ((half >>> 24) == 127 || (half >>> 24) == 128) && (half & 0xFFFFFF) == 0x0000FF, "the translucent half keeps its color and alpha ("
                 + Integer.toHexString(half) + ")");
-        Check.equal(url, js(f, "cv.toDataURL('image/webp')"), "a type that is not supported gives PNG");
+        Check.isTrue(js(f, "cv.toDataURL('image/webp')").startsWith("data:image/webp;base64,UklGR"), "a WebP RIFF data URL");
         Check.equal(url, js(f, "cv.toDataURL('bogus')"), "so does a type that is not an image type");
         String jpeg = js(f, "cv.toDataURL('image/jpeg', 0.9)");
         Check.equal(true, jpeg.startsWith("data:image/jpeg;base64,/9j/"), "a JPEG data URL");
@@ -396,6 +396,10 @@ public class CanvasPixelsTest {
         js(f, "var got2 = []; cv.toBlob(function (b) { got2.push(b.type); }, 'image/jpeg', 0.5);");
         f.env.scheduler.advance(0);
         Check.equal("image/jpeg", js(f, "got2.join()"), "toBlob with a type");
+        js(f, "var webp = ''; cv.toBlob(function (b) { createImageBitmap(b).then(function (bitmap) {"
+                + "ctx.clearRect(0, 0, 8, 6); ctx.drawImage(bitmap, 0, 0); webp = b.type + ':' + ctx.getImageData(6, 1, 1, 1).data.join(','); }); }, 'image/webp');");
+        f.env.scheduler.advance(0);
+        Check.equal("image/webp:0,0,255," + (half >>> 24), js(f, "webp"), "WebP blob preserves the translucent pixel");
         js(f, "var got3 = []; z.toBlob(function (b) { got3.push(String(b)); });");
         f.env.scheduler.advance(0);
         Check.equal("null", js(f, "got3.join()"), "a canvas without area gives null");

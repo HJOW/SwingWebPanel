@@ -67,7 +67,7 @@ final class Vp8lDecoder {
      * <p>
      * 부호 길이 부호의 길이가 저장되는 순서.
      */
-    private static final int[] CODE_LENGTH_ORDER = { 17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+    static final int[] CODE_LENGTH_ORDER = { 17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
 
     /**
      * Extra bits of the code length symbols 16, 17 and 18.

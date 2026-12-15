@@ -2751,7 +2751,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [ ] P63-05-a3. 색·알파·16비트 메타데이터, 엔트로피와 모듈러·VarDCT·프레임 합성을 순수 Java로 연결한다. 독립 참조와 픽셀을 비교하고 HTML 이미지와 캔버스의 네 경로를 검증한다.
   - [ ] P63-05-b. HEIC·HEIF 디코더(`image/heic`, `image/heif`). AVIF의 HEIF 컨테이너 해석을 재사용하고 HEVC(ITU-T H.265) Main·Main Still Picture 인트라 복호를 이미지 모듈에 구현한다(선택 비디오 모듈과 별개). 입력: 그리드, 알파 보조 이미지, 방향·색 정보, 손상 입력. 기대: 독립 디코더 출력과 화소 일치.
   - [ ] P63-05-c. JPEG XR(ITU-T T.832, `image/vnd.ms-photo`, `image/jxr`) 디코더와 캔버스 `toDataURL`·`toBlob` 인코더. 기대: 독립 구현과 왕복·화소 비교, html5test `canvas.jpegxr` 통과.
-  - [ ] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
+  - [x] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
   - [ ] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.
 - [ ] P63-06. Web Components. Custom Elements(자율·내장 확장 요소, 생명 주기 콜백, 업그레이드, `customElements.define/get/whenDefined/upgrade`)와 Shadow DOM(`attachShadow` open·closed, 슬롯 배정, 이벤트 대상 재지정, `:host`·`::slotted`·`::part`, 선언적 섀도 DOM)을 DOM·CSS·레이아웃·입력에 연결한다. 기준: DOM Standard와 HTML Living Standard의 조회 판본. 완료 조건: 규격 사례와 실제 Swing 페이지 시험, html5test `components.*` 통과.
 - [ ] P63-07. 웹 플랫폼 API를 구현한다. 각 하위 항목은 규격의 조회 판본, 실제 페이지 시험과 기능 표 행을 갖춘다.

@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.image.webp;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
@@ -23,6 +24,28 @@ public class WebpDecoderTest {
      * 스위트를 만든다(실행기가 필요로 함).
      */
     public WebpDecoderTest() {
+    }
+
+    /** Checks literals, alpha and long backward references at both effort levels. / 두 압축 수준의 리터럴, 알파와 긴 역방향 참조를 확인한다.
+     * @throws Exception if encoding or decoding fails / 인코딩 또는 디코딩 실패 시 */
+    public void testLosslessEncodingRoundTrip() throws Exception {
+        int[] raster = new int[257 * 23];
+        java.util.Random random = new java.util.Random(9649);
+        // 임의 ARGB 화소와 앞 행의 복사본을 번갈아 채운다.
+        for (int i = 0; i < 257; i++) {
+            raster[i] = random.nextInt();
+        }
+        for (int y = 1; y < 23; y++) {
+            System.arraycopy(raster, 0, raster, 257 * y, 257);
+        }
+        byte[] low = WebpLosslessEncoder.encode(257, 23, raster, 0);
+        byte[] high = WebpLosslessEncoder.encode(257, 23, raster, 1);
+        Check.isTrue(high.length < low.length, "higher effort compresses repeated rows");
+        // 두 노력 수준 모두 모든 화소를 정확히 보존해야 한다.
+        for (byte[] encoded : new byte[][] {low, high}) {
+            DecodedImage image = new WebpDecoder().decode(encoded, DecodeLimits.DEFAULT);
+            Check.isTrue(Arrays.equals(raster, image.getFrames().get(0).getArgb()), "all ARGB pixels survive");
+        }
     }
 
     /**

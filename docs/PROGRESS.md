@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-d 무손실 Canvas WebP 출력 (2026-12-15) ===
+현재 작업 번호: P63-05-d 완료.
+완료한 내용: 순수 Java VP8L로 알파를 포함한 화소를 무손실 인코딩한다. toDataURL, toBlob, OffscreenCanvas.convertToBlob에서 image/webp로 출력한다. 품질 0.5 이상은 앞 행까지 탐색해 압축을 시도하며 모든 품질 설정이 원본 화소를 보존한다.
+변경 파일: WebpLosslessEncoder, Vp8lDecoder, CanvasEncoder, 캔버스·WebP 시험, AGENTS.md, 기능 표 및 이 문서.
+검증 결과: JRE 6u45 Canvas 회귀 90건과 WebpDecoderTest 3건 통과. FFmpeg N-125875-g5d4d3bdc61이 인코더의 257×23 RGBA 파일 두 개를 독립 복호해 원본과 SHA-256이 같았다. 품질 0에서 22,238바이트, 1에서 1,222바이트였다. HTML5test canvas.webp가 Yes였다. build/p63-05-d-canvas.log, build/p63-05-d-webp.log, build/p63-05-d-html5test/report.tsv.
+미해결 사항: canvas.webpLoad는 P63-13-b의 data URL 지원이 필요하다.
+다음 작업 번호: P63-05-e.
+
 === P63-05-a1 JPEG XL 자료와 판본 조사 (2026-12-15) ===
 현재 작업 번호: P63-05-a1 완료. P63-05-a는 미완료.
 완료한 내용: JPEG 위원회 작업표에서 18181-1:2024 코어, 18181-2:2026 파일 형식, 18181-3:2025 적합성, 18181-4:2022 참조 소프트웨어를 확인했다. 공개 개요와 libjxl의 BSD 3조항 및 별도 PATENTS 고지 범위를 기록했다.

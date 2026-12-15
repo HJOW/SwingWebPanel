@@ -5,21 +5,20 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Iterator;
+import java.util.Locale;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
+import org.duckdns.hjow.swingwebpanel.media.image.webp.WebpLosslessEncoder;
 
 /**
  * Serializes canvas pixels to a file for <code>toDataURL()</code> and <code>toBlob()</code> with the public <code>javax.imageio</code> API:
- * PNG (the default and the fallback for every other type) and JPEG (transparent pixels become black, as in browsers; the quality is a number
- * from 0 to 1, default 0.92). WebP and the other types that the canvas specification lists are not encoded: the encoder answers with PNG, as
- * the specification requires for unsupported types.
+ * PNG (default and fallback), JPEG (transparent pixels become black, quality 0 to 1) and lossless WebP via the pure Java VP8L encoder.
  * <p>
  * <code>toDataURL()</code> 과 <code>toBlob()</code> 을 위해 공개 <code>javax.imageio</code> API 로 캔버스 화소를 파일로 직렬화한다: PNG(기본이며 다른 모든
- * 형식의 대체)와 JPEG(투명한 화소는 브라우저처럼 검정이 된다. 품질은 0 에서 1 사이의 숫자이며 기본 0.92). WebP 와 캔버스 규격이 나열하는 다른 형식은 인코딩하지
- * 않고, 규격이 지원하지 않는 형식에 요구하는 대로 PNG 로 답한다.
+ * 형식의 대체), JPEG(투명 화소는 검정, 품질은 0~1), 순수 Java VP8L 인코더를 통한 무손실 WebP.
  */
 public final class CanvasEncoder {
 
@@ -90,9 +89,13 @@ public final class CanvasEncoder {
      * @return the file, or null if the encoder failed / 파일. 인코더가 실패하면 null
      */
     public static Encoded encode(CanvasImage image, String type, double quality) {
-        String t = type == null ? "" : type.trim().toLowerCase();
+        String t = type == null ? "" : type.trim().toLowerCase(Locale.ENGLISH);
         boolean jpeg = "image/jpeg".equals(t) || "image/jpg".equals(t);
         try {
+            if ("image/webp".equals(t)) {
+                double effort = quality >= 0 && quality <= 1 ? quality : 0.8;
+                return new Encoded("image/webp", WebpLosslessEncoder.encode(image.getWidth(), image.getHeight(), image.getPixels(), effort));
+            }
             BufferedImage bi = image.toBufferedImage();
             if (jpeg) {
                 float q = quality >= 0 && quality <= 1 ? (float) quality : DEFAULT_JPEG_QUALITY;
