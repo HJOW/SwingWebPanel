@@ -47,6 +47,24 @@ final class JpegXrTileHeader {
         BandQuantizers(int[][] sets) {
             this.sets = sets;
         }
+
+        /** Reads a macroblock's quantizer selection when more than one set is available.
+         * 양자화 지수 집합이 둘 이상이면 매크로블록의 집합 선택을 읽는다.
+         * @param bits packet containing the selection / 집합 선택이 들어 있는 패킷
+         * @return index of the selected quantizer set / 선택한 집합의 번호
+         * @throws MediaException when the selection is truncated or invalid / 선택 값이 잘리거나 잘못되었으면 발생 */
+        int readIndex(JpegXrBits bits) throws MediaException {
+            // 첫 집합을 재사용하거나 집합이 하나뿐이면 선택 비트가 없다.
+            if (sets == null || sets.length == 1 || !bits.flag()) {
+                return 0;
+            }
+            int width = Math.max(1, 32 - Integer.numberOfLeadingZeros(sets.length - 2));
+            int selected = bits.read(width) + 1;
+            if (selected >= sets.length) {
+                throw new MediaException(MediaException.Kind.CORRUPT, "JPEG XR: reserved macroblock quantizer index");
+            }
+            return selected;
+        }
     }
 
     /** Stores the quantizers and trim value of a packet. / 패킷에서 읽은 양자화 지수와 절삭 값을 저장한다.

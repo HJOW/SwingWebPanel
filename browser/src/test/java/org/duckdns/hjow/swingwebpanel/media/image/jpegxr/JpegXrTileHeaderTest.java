@@ -62,6 +62,25 @@ public final class JpegXrTileHeaderTest {
         Check.isNull(flex.primary.highpass, "a flexbits packet has no quantizer set");
     }
 
+    /** Checks a macroblock's quantizer selection and reserved values. / 매크로블록의 양자화 집합 선택과 예약 값을 검증한다.
+     * @throws Exception on unexpected parsing failure / 예상하지 않은 해석 실패 시 발생 */
+    public void testMacroblockQuantizerIndex() throws Exception {
+        JpegXrTileHeader.BandQuantizers inherited = new JpegXrTileHeader.BandQuantizers(null);
+        JpegXrTileHeader.BandQuantizers two = new JpegXrTileHeader.BandQuantizers(new int[][] { { 0 }, { 1 } });
+        JpegXrBits packet = bits(new byte[] { 0x50 });
+        Check.equal(0, inherited.readIndex(packet), "inherited quantizer has no selection bits");
+        Check.equal(0L, packet.bitPosition(), "next macroblock field remains unread");
+        Check.equal(0, two.readIndex(packet), "first set only requires the zero flag");
+        Check.equal(1, two.readIndex(packet), "second set uses a one-bit reference after the flag");
+        Check.equal(3L, packet.bitPosition(), "exact bit count after both selections");
+        try {
+            two.readIndex(bits(new byte[] { (byte) 0xC0 }));
+            Check.fail("reserved quantizer selection accepted");
+        } catch (MediaException invalid) {
+            Check.equal(MediaException.Kind.CORRUPT, invalid.getKind(), "reserved quantizer selection");
+        }
+    }
+
     /** Rejects a damaged marker and truncated tile quantizers. / 손상된 시작 코드와 잘린 타일 양자화 지수를 거부한다.
      * @throws Exception on fixture loading failure / 시험 자료 읽기 실패 시 발생 */
     public void testDamagedPackets() throws Exception {

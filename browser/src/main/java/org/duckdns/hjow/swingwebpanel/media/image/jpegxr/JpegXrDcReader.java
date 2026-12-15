@@ -15,7 +15,7 @@ final class JpegXrDcReader {
     /** Number of DC residuals read per macroblock. / 매크로블록마다 읽는 DC 잔차 개수. */
     private final int components;
     /** Two models for refinement of the first and subsequent components. / 첫 성분과 나머지 성분의 추가 비트를 위한 두 모델. */
-    private final Model[] models = { new Model(), new Model() };
+    private final JpegXrCoefficientModel[] models;
     /** Two independent VLC tables for luma and chroma absolute levels. / 휘도·색차의 절대 수준을 위한 두 개의 독립 VLC 표. */
     private final JpegXrVlc.Levels[] levels = { new JpegXrVlc.Levels(), new JpegXrVlc.Levels() };
 
@@ -28,8 +28,8 @@ final class JpegXrDcReader {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported DC component count");
         }
         yuv = plane.color >= 1 && plane.color <= 3;
-        models[0].weight = 240;
-        models[1].weight = plane.color == 1 || plane.color == 2 ? 120 : SECONDARY_WEIGHTS[components - 1];
+        int secondaryWeight = plane.color == 1 || plane.color == 2 ? 120 : SECONDARY_WEIGHTS[components - 1];
+        models = new JpegXrCoefficientModel[] { new JpegXrCoefficientModel(8, 240), new JpegXrCoefficientModel(8, secondaryWeight) };
     }
 
     /** Reads a macroblock of DC residuals into a caller's component array. / 매크로블록 하나의 DC 잔차를 호출자의 성분 배열에 읽는다.
@@ -80,35 +80,6 @@ final class JpegXrDcReader {
             throw new MediaException(MediaException.Kind.CORRUPT, "JPEG XR: DC residual exceeds the coefficient range");
         }
         return (int) value;
-    }
-
-    /** Tracks the coded refinement width for one DC component group. / 한 DC 성분 그룹의 추가 부호화 비트 수를 추적한다. */
-    private static final class Model {
-        /** Current refinement bit count. / 현재 추가 비트 수. */
-        int bits = 8;
-        /** Cumulative model state. / 누적 모델 상태. */
-        int state;
-        /** Weight applied to the number of coded high values. / 부호화한 상위 값 개수에 적용하는 가중치. */
-        int weight;
-
-        /** Updates the DC width after a macroblock (T.832 §8.12.2). / 매크로블록 처리 후 T.832 8.12.2절에 따라 DC 너비를 갱신한다.
-         * @param highCount number of present high values / 존재하는 상위 값의 개수 */
-        void update(int highCount) {
-            int delta = (highCount * weight - 70) >> 2;
-            if (delta <= -8) {
-                state += Math.max(-16, delta + 4);
-                if (state < -8) {
-                    state = bits == 0 ? -8 : 0;
-                    bits = Math.max(0, bits - 1);
-                }
-            } else if (delta >= 8) {
-                state += Math.min(15, delta - 4);
-                if (state > 8) {
-                    state = bits == 15 ? 8 : 0;
-                    bits = Math.min(15, bits + 1);
-                }
-            }
-        }
     }
 
 }

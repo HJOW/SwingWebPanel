@@ -47,6 +47,33 @@ public final class JpegXrDecoderTest {
         compareFilteredImage("wic-gray-padded-dc", 192, 47, 29);
     }
 
+    /** Compares a grayscale image with DC and LP stored in distinct packets. / DC와 LP를 별도 패킷에 담은 회색 영상을 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testFrequencyLowpassMatchesWindows() throws Exception {
+        compareLowpass("wic-gray-lp-freq", 310, true);
+    }
+
+    /** Compares the same grayscale image with interleaved spatial macroblocks. / 공간 매크로블록으로 교차 저장한 같은 회색 영상을 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testSpatialLowpassMatchesWindows() throws Exception {
+        compareLowpass("wic-gray-lp-spatial", 300, false);
+    }
+
+    /** Checks the coded band and packet mode before comparing independent pixels. / 독립 화소를 비교하기 전에 밴드와 패킷 모드를 확인한다.
+     * @param name fixture name without extension / 확장자 없는 검증 자료 이름
+     * @param length encoded file length / 부호화 파일 길이
+     * @param frequency whether separate frequency packets are expected / 주파수별 별도 패킷을 기대하는지 여부
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareLowpass(String name, int length, boolean frequency) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture(name + ".wdp", length);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(2, stream.primary.bands, "DC and low-pass bands");
+        Check.isTrue(frequency == stream.image.frequencyMode, "packet ordering matches fixture");
+        DecodedImage image = new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
+        comparePixels(image, JpegXrContainerTest.fixture("wic-gray-lp.raw", 1260), 36, 35);
+    }
+
     /** Checks the overlap at two tile boundaries and where they meet. / 타일 경계 두 개와 경계가 교차하는 위치의 겹침을 검증한다.
      * @throws Exception on reading or filtering failure / 읽기 또는 필터 실패 시 발생 */
     public void testHardTilesPreventCrossBoundaryFiltering() throws Exception {
@@ -81,13 +108,22 @@ public final class JpegXrDecoderTest {
      * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
     private static void compareFilteredImage(String name, int length, int width, int height) throws Exception {
         DecodedImage image = new JpegXrDecoder().decode(JpegXrContainerTest.fixture(name + ".wdp", length), DecodeLimits.DEFAULT);
-        Check.equal(width, image.getWidth(), "filtered width matches WIC");
-        Check.equal(height, image.getHeight(), "filtered height matches WIC");
-        int[] pixels = image.getFrames().get(0).getArgb();
         byte[] expected = JpegXrContainerTest.fixture(name + ".raw", width * height);
-        // 가장자리와 내부 매크로블록 경계를 포함해 모든 오버랩 결과를 비교한다.
+        comparePixels(image, expected, width, height);
+    }
+
+    /** Compares the dimensions and every visible pixel against a WIC result. / 치수와 모든 표시 화소를 WIC 결과와 비교한다.
+     * @param image decoded image / 복호한 영상
+     * @param expected WIC Gray8 pixels / WIC의 Gray8 화소
+     * @param width expected image width / 기대 영상 너비
+     * @param height expected image height / 기대 영상 높이 */
+    private static void comparePixels(DecodedImage image, byte[] expected, int width, int height) {
+        Check.equal(width, image.getWidth(), "width matches WIC");
+        Check.equal(height, image.getHeight(), "height matches WIC");
+        int[] pixels = image.getFrames().get(0).getArgb();
+        // 가장자리와 내부 매크로블록 경계를 포함한 모든 표시 화소를 비교한다.
         for (int i = 0; i < pixels.length; i++) {
-            Check.equal(0xFF000000 | (expected[i] & 255) * 0x010101, pixels[i], "filtered pixel " + i);
+            Check.equal(0xFF000000 | (expected[i] & 255) * 0x010101, pixels[i], "pixel " + i);
         }
     }
 
