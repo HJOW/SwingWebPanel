@@ -201,6 +201,11 @@ public final class SvgImage {
         return values == null || values.length != 4 || values[2] < 0 || values[3] < 0 ? null : values;
     }
 
+    /** Parses the SVG number-list grammar shared by the DOM and renderer. / DOM과 렌더러가 공유하는 SVG 숫자 목록 문법을 해석한다. */
+    public static double[] parseNumberValues(String text) {
+        return SvgScanner.numberList(text);
+    }
+
     /**
      * Measures the live DOM element with the renderer's object geometry algorithm.
      * 렌더러의 객체 기하 계산으로 실시간 DOM 요소를 측정한다.

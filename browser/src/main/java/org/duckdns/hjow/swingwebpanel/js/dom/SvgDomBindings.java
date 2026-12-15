@@ -36,40 +36,46 @@ final class SvgDomBindings {
         {"use", "SVGUseElement"}, {"text", "SVGTextElement"}, {"image", "SVGImageElement"}, {"foreignObject", "SVGForeignObjectElement"}
     };
 
-    /** Reflected class string of one SVG element. SVG 요소 하나의 반영된 class 문자열. */
-    static final class AnimatedClass {
-        /** The owning SVG element. class를 소유한 SVG 요소. */
+    /** Live string attribute of one SVG element. / SVG 요소 하나의 실시간 문자열 속성. */
+    static final class AnimatedString {
+        /** The owning SVG element. / 문자열 속성을 소유한 SVG 요소. */
         private final Element owner;
+        /** The reflected attribute name. / 반영할 속성 이름. */
+        private final String attribute;
 
         /**
-         * Binds the class attribute of one element. 요소 하나의 class 특성을 연결한다.
+         * Binds a string attribute of one element. / 요소 하나의 문자열 속성을 연결한다.
          * @param owner the SVG element / SVG 요소
+         * @param attribute the content attribute / 콘텐츠 속성
          */
-        AnimatedClass(Element owner) {
+        AnimatedString(Element owner, String attribute) {
             this.owner = owner;
+            this.attribute = attribute;
         }
 
         /**
-         * Returns the current class attribute. 현재 class 특성을 반환한다.
-         * @return class string or the empty string / class 문자열. 없으면 빈 문자열
+         * Returns the current attribute. / 현재 속성 값을 반환한다.
+         * @return the value or empty string / 값 또는 빈 문자열
          */
         public String getBaseVal() {
-            return owner.getClassName();
+            String value = owner.getAttributeNS(null, attribute);
+            if (value == null && "href".equals(attribute)) {
+                value = owner.getAttributeNS(Namespaces.XLINK, "href");
+            }
+            return value == null ? "" : value;
         }
 
         /**
-         * Sets the class attribute and updates classList and selectors.
-         * class 특성을 쓰고 classList와 선택자 일치를 갱신한다.
-         * @param value the class string / class 문자열
+         * Sets the reflected content attribute. / 반영하는 콘텐츠 속성을 설정한다.
+         * @param value the attribute string / 속성 문자열
          */
         public void setBaseVal(String value) {
-            owner.setClassName(value);
+            owner.setAttributeNS(null, attribute, value);
         }
 
         /**
-         * Gets the static class value used without animation.
-         * 애니메이션이 없을 때 쓰는 정적 class 값을 반환한다.
-         * @return the current class string / 현재 class 문자열
+         * Gets the static attribute value used without animation. / 애니메이션이 없을 때 쓰는 정적 속성 값을 반환한다.
+         * @return the current string / 현재 문자열
          */
         public String getAnimVal() {
             return getBaseVal();
@@ -100,7 +106,8 @@ final class SvgDomBindings {
                 return entry[1];
             }
         }
-        return "SVGElement";
+        String filter = SvgFilterBindings.interfaceFor(name);
+        return filter == null ? "SVGElement" : filter;
     }
 
     /**
@@ -126,6 +133,7 @@ final class SvgDomBindings {
         for (String name : new String[] {"x", "y", "width", "height"}) { // HTML 콘텐츠 사각형의 실시간 SVG 치수를 반영한다.
             installLength(bridge, foreign, env, "foreignObject", name, "0");
         }
+        new SvgFilterBindings(bridge, env).install();
         element.defineAccessor("ownerSVGElement", realm.newFunction("get ownerSVGElement", 0, new NativeFunction.Call() {
             /**
              * Returns the nearest ancestor SVG root. 가장 가까운 조상 SVG 루트를 반환한다.
@@ -195,7 +203,7 @@ final class SvgDomBindings {
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
                 Element svg = requireElement(self, false);
-                if ("SVGElement".equals(elementInterface(svg))) {
+                if (SvgFilterBindings.interfaceFor(svg.getLocalName()) != null || "SVGElement".equals(elementInterface(svg))) {
                     throw JsException.typeError("Illegal invocation");
                 }
                 try {
@@ -237,11 +245,11 @@ final class SvgDomBindings {
              * @return interface name or null / 인터페이스 이름. 없으면 null
              */
             public String classify(Object target) {
-                return target instanceof AnimatedClass ? "SVGAnimatedString" : null;
+                return target instanceof AnimatedString ? "SVGAnimatedString" : null;
             }
         });
-        bridge.defineInterface("SVGAnimatedString", null, AnimatedClass.class, new String[] {"a:baseVal=", "a:animVal"});
-        final Map<Element, WeakReference<AnimatedClass>> classes = new WeakHashMap<Element, WeakReference<AnimatedClass>>();
+        bridge.defineInterface("SVGAnimatedString", null, AnimatedString.class, new String[] {"a:baseVal=", "a:animVal"});
+        final Map<Element, WeakReference<AnimatedString>> classes = new WeakHashMap<Element, WeakReference<AnimatedString>>();
         prototype.defineAccessor("className", bridge.getRealm().newFunction("get className", 0, new NativeFunction.Call() {
             /**
              * Returns the retained animated class object. 보유 중인 애니메이션 class 객체를 반환한다.
@@ -252,11 +260,11 @@ final class SvgDomBindings {
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
                 Element owner = requireElement(self, false);
-                WeakReference<AnimatedClass> entry = classes.get(owner);
-                AnimatedClass value = entry == null ? null : entry.get();
+                WeakReference<AnimatedString> entry = classes.get(owner);
+                AnimatedString value = entry == null ? null : entry.get();
                 if (value == null) {
-                    value = new AnimatedClass(owner);
-                    classes.put(owner, new WeakReference<AnimatedClass>(value));
+                    value = new AnimatedString(owner, "class");
+                    classes.put(owner, new WeakReference<AnimatedString>(value));
                 }
                 return bridge.toJs(value);
             }

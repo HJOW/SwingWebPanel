@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-b SVG 필터 DOM (2026-12-16) ===
+현재 작업 번호: P63-10-b 완료.
+완료한 내용: SVGFilterElement와 25개 필터·보조 요소의 프로토타입, 열거 상수, 길이·문자열·숫자·정수·열거·불리언·숫자 목록·가로세로비 반영 및 표준편차 설정을 연결했다. feOffset 속성 변경이 기존 필터의 다시 그리기로 이어진다.
+변경 파일: SvgFilterBindings, SvgAnimatedScalar, SvgAnimatedNumbers, SvgAnimatedAspectRatio, SvgDomBindings, SvgImage, DomBindingTest, MixedDocumentsIntegrationTest, 계획·기능 표·계약·HTML5test 문서.
+검증 결과: JRE 6u45 집중 시험 55건(build/p63-10-b-focus.log), Maven verify(Svg 필터, 비디오·PDF 프로필) 브라우저 90건 및 데스크톱 기동 통과(build/p63-10-b-maven.log). 컴포넌트·데스크톱 실제 HTML5test 모두 476/588, svg.filters Yes(build/p63-10-b-component, build/p63-10-b-desktop). Filter Effects Level 1(https://www.w3.org/TR/filter-effects-1/)과 SVG 2 데이터 유형(https://www.w3.org/TR/SVG2/types.html)을 2026-12-16 tools/webfetch로 조회했다.
+미해결 사항: 시간에 따른 SVG 애니메이션 및 광원 효과의 화소 연산 범위는 API 계약 5.68과 IMG-07에 기록했다.
+다음 작업 번호: P63-10-c.
+
 === P63-10-a SVG foreignObject (2026-12-16) ===
 현재 작업 번호: P63-10-a 완료.
 완료한 내용: SVGForeignObjectElement의 실시간 치수와 getBBox를 연결했다. 인라인 SVG와 SVG 이미지에서 XHTML·CSS를 SVG 좌표에 그리며 스냅샷은 외부 리소스 연결 없이 구성한다.
@@ -9030,6 +9038,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-10-b | SVG 필터 DOM 반영과 재그리기 | JRE 6u45 집중 시험 55건, Maven Svg 시험 및 HTML5test 양쪽 476/588
 
 - 2026-12-16 | P63-10-a | SVG foreignObject 기하·HTML 그리기 | JRE 6u45 집중 시험 52건, Maven Svg 시험 및 HTML5test 양쪽 475/588
 

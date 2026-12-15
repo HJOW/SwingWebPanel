@@ -2919,7 +2919,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-09-c. AC-4(ETSI TS 103 190)와 MPEG-H 3D Audio(ISO/IEC 23008-3). 규격 입수 가능성·이용 조건과 규모를 먼저 확인해 기록한다.
 - [ ] P63-10. SVG DOM 인터페이스. `SVGForeignObjectElement`와 HTML 내용 표시, `SVGFilterElement`와 `SVGFE*Element`(상수와 애니메이션 속성), SVG 1.1/2 IDL 목록의 나머지 요소 인터페이스. 완료 조건: 인터페이스 대조와 그리기 시험, html5test `svg.foreignobject`·`svg.filters` 통과.
   - [x] P63-10-a. `SVGForeignObjectElement`의 `x`·`y`·`width`·`height` 및 `getBBox`를 SVG DOM과 연결하고 SVG 좌표에 XHTML·CSS 내용을 그린다. 인라인 HTML·독립 SVG 이미지에서 크기 변경, 이동·클리핑 및 네임스페이스를 검증했다. 이미지에는 스크립트 호스트·외부 리소스 로더를 연결하지 않으며 실제 외부 연결이 없음을 확인했다.
-  - [ ] P63-10-b. Filter Effects Level 1의 필터와 프리미티브, 보조 조명·채널 요소의 상수, 타입별 애니메이션 반영 및 설정 메서드를 연결한다. DOM 변경에 따른 필터 화소 변화와 노출 검사를 확인한다.
+  - [x] P63-10-b. Filter Effects Level 1의 필터와 프리미티브, 보조 조명·채널 요소의 상수, 타입별 애니메이션 반영 및 설정 메서드를 연결한다. JRE 6에서 타입과 목록·스칼라 반영, feOffset 변경 후 화소 이동 및 HTML5test `svg.filters`를 확인했다.
   - [ ] P63-10-c. SVG 1.1·2 IDL의 나머지 요소 계층과 멤버를 대조하고 인라인, XML 및 분리 노드에서 동작을 검증한다.
 - [ ] P63-11. 저장소와 오프라인.
   - [ ] P63-11-a. IndexedDB(트랜잭션, 객체 저장소, 인덱스, 커서, 키 범위, Blob·ArrayBuffer 값, 오리진별 영속 저장, `clean()` 연동). 저장 위치와 손상 처리는 localStorage 정책(P16)과 맞춘다. 같은 오리진에서 RTCCertificate의 저장·복원과 서명 키 핸들 및 만료 보존을 검증한다(P63-07-k3-c 후속).

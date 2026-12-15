@@ -127,6 +127,53 @@ public class DomBindingTest {
                 + "detached instanceof SVGForeignObjectElement,detached.height.baseVal.value].join('|')"), "live mutation and detached type");
     }
 
+    /** Checks the filter IDL brands, constant values and live scalar reflection. / 필터 IDL 브랜드·상수 값·실시간 스칼라 반영을 확인한다. */
+    public void testSvgFilterInterfaces() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg><filter id='f'><feColorMatrix id='m' in='SourceGraphic'/>"
+                + "<feGaussianBlur id='b' stdDeviation='2 3'/><feConvolveMatrix id='c' order='4 2' kernelMatrix='1 2 3'/>"
+                + "<feComponentTransfer><feFuncR id='r' type='linear'/></feComponentTransfer>"
+                + "<feImage id='i' xlink:href='#image'/></filter></svg>");
+        Check.equal("true", e.eval("var ns='http://www.w3.org/2000/svg';"
+                + "['Blend','ColorMatrix','ComponentTransfer','Composite','ConvolveMatrix','DiffuseLighting',"
+                + "'DisplacementMap','DropShadow','Flood','GaussianBlur','Image','Merge','MergeNode','Morphology','Offset',"
+                + "'SpecularLighting','Tile','Turbulence','DistantLight','PointLight','SpotLight','FuncR','FuncG','FuncB','FuncA']"
+                + ".every(n=>document.createElementNS(ns,'fe'+n) instanceof globalThis['SVGFE'+n+'Element'])"), "all filter element brands");
+        Check.equal("true,2,2,-10%,120%,true,true,SourceGraphic,1,2,3", e.eval(
+                "var f=document.getElementById('f'),m=document.getElementById('m'),b=document.getElementById('b'),"
+                + "c=document.getElementById('c'),r=document.getElementById('r'),i=document.getElementById('i');"
+                + "[f instanceof SVGFilterElement,SVGFEColorMatrixElement.SVG_FECOLORMATRIX_TYPE_SATURATE,"
+                + "m.SVG_FECOLORMATRIX_TYPE_SATURATE,f.x.baseVal.valueAsString,f.width.baseVal.valueAsString,"
+                + "m.type instanceof SVGAnimatedEnumeration,m.in1 instanceof SVGAnimatedString,m.in1.baseVal,"
+                + "m.type.baseVal,b.stdDeviationX.baseVal,b.stdDeviationY.baseVal].join()"), "filter defaults and constants");
+        Check.equal("saturate,2,new-input,5,7,7,TypeError,1,2,6,false,true,linear", e.eval(
+                "m.type.baseVal=2;m.in1.baseVal='new-input';b.setStdDeviation(5,6);b.stdDeviationY.baseVal=7;"
+                + "var error='';try{m.type.baseVal=0}catch(e){error=e.name;}"
+                + "[m.getAttribute('type'),m.type.animVal,m.getAttribute('in'),b.stdDeviationX.animVal,b.stdDeviationY.baseVal,"
+                + "b.getAttribute('stdDeviation').split(' ')[1]*1,error,c.targetY.baseVal,c.targetX.baseVal,c.divisor.baseVal,"
+                + "c.preserveAlpha.baseVal,r instanceof SVGComponentTransferFunctionElement,r.getAttribute('type')].join()"), "paired and scalar reflection");
+        Check.equal("#image,#next,6,3,2,xMidYMin slice", e.eval("var href=i.href.baseVal;i.href.baseVal='#next';var aspect=i.preserveAspectRatio;"
+                + "var before=aspect.baseVal.align;aspect.baseVal.align=SVGPreserveAspectRatio.SVG_PRESERVEASPECTRATIO_XMIDYMIN;"
+                + "aspect.baseVal.meetOrSlice=2;[href,i.getAttribute('href'),before,aspect.animVal.align,"
+                + "aspect.animVal.meetOrSlice,i.getAttribute('preserveAspectRatio')].join()"), "image URI and aspect ratio reflection");
+    }
+
+    /** Checks list identity, direct attribute changes and indexed numeric writes. / 목록 동일성과 직접 속성 변경 및 숫자 인덱스 쓰기를 검증한다. */
+    public void testSvgFilterNumberListWrites() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='svg'><filter><feColorMatrix id='m' type='saturate' values='.5'/>"
+                + "<feComponentTransfer><feFuncA id='a' type='table' tableValues='1 0'/></feComponentTransfer></filter></svg>");
+        Check.equal("true,true,true,true,0.5", e.eval("var s=document.getElementById('svg'),m=document.getElementById('m'),"
+                + "v=m.values,list=v.baseVal,old=list[0],a=document.getElementById('a').tableValues.baseVal;"
+                + "[v instanceof SVGAnimatedNumberList,list instanceof SVGNumberList,old instanceof SVGNumber,"
+                + "list.getItem(0)===old,old.value].join()"), "typed indexed accessor");
+        Check.equal("true,2,1,true,NoModificationAllowedError,IndexSizeError,0.5", e.eval(
+                "var copy=a.appendItem(old),n=s.createSVGNumber();n.value=2;list[0]=n;var frozen='',bad='';"
+                + "try{v.animVal[0].value=3}catch(e){frozen=e.name}try{list.getItem(9)}catch(e){bad=e.name}"
+                + "[copy!==old,list[0].value,list.numberOfItems,list[0]===n,frozen,bad,copy.value].join()"), "copy, indexed writes and read-only values");
+        Check.equal("3,4,1,7,0.5,9", e.eval("n.value=3;var seen=m.getAttribute('values');m.setAttribute('values','4 7');"
+                + "var removed=list.removeItem(0);n.value=9;[+seen,removed.value,list.length,list[0].value,a[2].value,n.value].join()"),
+                "direct changes detach formerly held values");
+    }
+
     /**
      * Checks renderer-backed boxes of shape, group, reference and detached SVG elements.
      * 도형·그룹·참조·분리 SVG 요소의 렌더러 경계 상자를 확인한다.

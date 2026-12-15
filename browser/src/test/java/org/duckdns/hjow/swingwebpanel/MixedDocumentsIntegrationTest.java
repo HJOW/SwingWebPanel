@@ -314,6 +314,28 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(42, 10, 0x00ff00, "embedded HTML grows along with the SVG region");
     }
 
+    /** Checks that changing a filter reflection moves the painted pixels. / 필터 반영 값을 바꾸면 그려진 화소가 이동하는지 확인한다. */
+    public void testSvgFilterAnimatedOffsetRepaints() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg width='60' height='20'>"
+                + "<filter id='filter' filterUnits='userSpaceOnUse' x='0' y='0' width='60' height='20'>"
+                + "<feOffset id='offset' dx='0'/></filter><rect width='12' height='10' fill='red' filter='url(#filter)'/></svg>" + REPORT
+                + "<script>window.onload=function(){document.body.onclick=function(){var e=document.getElementById('offset');"
+                + "e.dx.baseVal=20;put('dx',e.dx.animVal);};put('done','1');};</script>";
+        open("/svg-filter-offset", "text/html; charset=UTF-8", html);
+        await("done");
+        awaitPixel(4, 4, 0xff0000, "unshifted filtered rectangle");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Mutates the filter on the painted SVG. / 그려진 SVG의 필터를 바꾼다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                        4, 4, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+        Check.equal("20", await("dx"), "animated view exposes the new filter offset");
+        awaitPixel(4, 4, 0xffffff, "the old location clears");
+        awaitPixel(24, 4, 0xff0000, "filtered pixels move to the new location");
+    }
+
     /**
      * Checks SVG element style, data, focus and event handling on a published page.
      * 게시된 페이지에서 SVG 요소의 스타일, 데이터, 포커스와 이벤트를 확인한다.

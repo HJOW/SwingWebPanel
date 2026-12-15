@@ -967,6 +967,12 @@ WebM 오디오는 Opus·Vorbis, 조각화 MP4 오디오는 FLAC을 지원한다.
 
 인라인 SVG와 SVG 이미지에서 XHTML 네임스페이스 콘텐츠를 기존 HTML/CSS 배치기로 그린다. SVG의 위치와 변환, 배치 사각형의 클리핑을 적용한다. 렌더러는 삽입 HTML 하위 트리의 스타일과 SVG에서 물려받은 글꼴·글자색을 사용한다. 그림을 만드는 동안에는 외부 콘텐츠를 요청하거나 스크립트를 실행하지 않는다. 인라인 SVG의 포인터 대상은 바깥 SVG로 유지된다. [SVG 2 §12.4·12.5.2](https://www.w3.org/TR/SVG2/embedded.html#ForeignObjectElement)
 
+### 5.68 SVG 필터 DOM (P63-10-b)
+
+`SVGFilterElement`와 Filter Effects Level 1의 프리미티브·보조 광원·색 성분 요소는 각각의 프로토타입과 열거 상수를 제공한다. `baseVal`의 변경은 XML 속성과 렌더링에 연결된다. `animVal`은 현재 기본값을 읽기 전용으로 제공한다. `SVGNumberList`는 실시간 항목 접근과 목록 변경을 제공한다. `setStdDeviation(x, y)`는 두 값을 한 속성에 반영한다. [Filter Effects Level 1 §16](https://www.w3.org/TR/filter-effects-1/#dom-interfaces) · [SVG 2 기본 데이터 유형과 인터페이스](https://www.w3.org/TR/SVG2/types.html)
+
+SVG 시간 애니메이션 및 조명 필터의 화소 연산은 제공하지 않는다. 필터의 기존 그리기 범위는 IMG-07에 기록했다.
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.
