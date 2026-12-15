@@ -10,6 +10,8 @@ import org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbDatabase.Mode;
 import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbDatabase.IndexDefinition;
+import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbDatabase.Cursor;
+import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbDatabase.Direction;
 import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbDatabase.State;
 import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbDatabase.Transaction;
 import org.duckdns.hjow.swingwebpanel.testing.Block;
@@ -227,6 +229,72 @@ public final class IdbDatabaseTest {
         Check.equal(5, read.records("a").size(), "the first transaction remains committed");
         Check.isTrue(read.records("b").isEmpty(), "the aborted transaction published no records");
         read.commit();
+    }
+
+    /** Verifies cursor range limits, duplicate direction and jump by index and primary key. / 커서 범위, 중복 방향과 인덱스·기본 키를 지정한 이동을 검증한다. */
+    public void testCursorDirectionsAndBounds() throws Exception {
+        IdbDatabase database = open(new IdbCatalog());
+        Transaction schema = database.upgrade(2);
+        schema.createIndex("a", new IndexDefinition("index", IdbKeyPath.single("tag"), false, false),
+                Collections.<IdbKey, List<IdbKey>>emptyMap());
+        schema.commit();
+        Transaction writer = database.begin(FIRST, Mode.READWRITE);
+        IdbKey first = IdbKey.number(1);
+        IdbKey second = IdbKey.number(2);
+        IdbKey third = IdbKey.number(3);
+        IdbKey fourth = IdbKey.number(4);
+        IdbKey low = IdbKey.string("a");
+        final IdbKey high = IdbKey.string("z");
+        writer.put("a", fourth, cloned("fourth"), true, indexKey(high));
+        writer.put("a", first, cloned("first"), true, indexKey(low));
+        writer.put("a", third, cloned("third"), true, indexKey(high));
+        writer.put("a", second, cloned("second"), true, indexKey(high));
+        writer.commit();
+        Transaction read = database.begin(FIRST, Mode.READONLY);
+        IdbKeyRange subset = new IdbKeyRange(second, fourth, true, false);
+        Cursor store = read.cursor("a", null, subset, Direction.PREV);
+        Check.equal(fourth, store.next().primaryKey, "an inclusive upper bound appears first in reverse");
+        Check.equal(third, store.next().primaryKey, "the next record is in descending key order");
+        Check.isTrue(store.next() == null, "the exclusive lower bound is not selected");
+        IdbKeyRange duplicates = new IdbKeyRange(high, high, false, false);
+        Check.equal(3L, read.count("a", "index", duplicates), "index count includes all matching primary records");
+        Cursor reverse = read.cursor("a", "index", duplicates, Direction.PREV);
+        Check.equal(fourth, reverse.next().primaryKey, "reverse duplicate sorting uses decreasing primary keys");
+        Check.equal(second, reverse.advance(2).primaryKey, "advance counts duplicate primary records");
+        Cursor unique = read.cursor("a", "index", IdbKeyRange.ALL, Direction.PREV_UNIQUE);
+        Check.equal(second, unique.next().primaryKey, "prevunique selects the lowest primary key for the highest index key");
+        Check.equal(first, unique.next().primaryKey, "prevunique only returns one record per index key");
+        final Cursor forward = read.cursor("a", "index", IdbKeyRange.ALL, Direction.NEXT);
+        Check.equal(first, forward.next().primaryKey, "the lowest index key is returned first");
+        Check.equal(third, forward.continuePrimaryKey(high, third).primaryKey, "a jump locates the requested index-key and primary-key pair");
+        expect("DataError", new Block() {
+            /** Tries to continue to the current index key without a primary key. / 기본 키 없이 현재 인덱스 키로 이동하려 한다. */
+            public void run() {
+                forward.continueTo(high);
+            }
+        });
+        Check.equal(fourth, forward.next().primaryKey, "a failed jump preserves the cursor bookmark");
+        read.commit();
+    }
+
+    /** Checks cursor updates and deletes while subsequent rows are selected from the live store. / 실시간 스토어를 읽는 중 커서에서 레코드 변경과 삭제를 확인한다. */
+    public void testCursorMutations() {
+        IdbDatabase database = open(new IdbCatalog());
+        Transaction writer = database.begin(FIRST, Mode.READWRITE);
+        IdbKey second = IdbKey.number(2);
+        IdbKey third = IdbKey.number(3);
+        writer.put("a", KEY, cloned("first"), true);
+        writer.put("a", third, cloned("third"), true);
+        Cursor cursor = writer.cursor("a", null, IdbKeyRange.ALL, Direction.NEXT);
+        Check.equal(KEY, cursor.next().primaryKey, "the first cursor row is available");
+        ClonedValue replacement = cloned("updated");
+        cursor.update(replacement, Collections.<String, List<IdbKey>>emptyMap());
+        Check.same(replacement, writer.get("a", KEY), "cursor update preserves the primary key");
+        cursor.delete();
+        writer.put("a", second, cloned("second"), true);
+        Check.equal(second, cursor.next().primaryKey, "the live iteration sees a newly inserted row after the deleted bookmark");
+        Check.equal(third, cursor.next().primaryKey, "iteration proceeds in key order");
+        writer.commit();
     }
 
     /** Commits a schema with two object stores. / 객체 저장소 두 개를 포함한 스키마를 확정한다. */

@@ -47,6 +47,46 @@ public final class IdbDatabase {
         ABORTED
     }
 
+    /** IndexedDB direction flags controlling key order and duplicate handling. / 키 순서와 중복 처리를 정하는 IndexedDB 방향 플래그. */
+    public enum Direction {
+        /** Ascending index and primary keys. / 인덱스 키와 기본 키 오름차순. */
+        NEXT(false, false),
+        /** Ascending keys with one entry per index key. / 각 인덱스 키에서 한 항목만 고르는 오름차순. */
+        NEXT_UNIQUE(false, true),
+        /** Descending index and primary keys. / 인덱스 키와 기본 키 내림차순. */
+        PREV(true, false),
+        /** Descending keys with one entry per index key. / 각 인덱스 키에서 한 항목만 고르는 내림차순. */
+        PREV_UNIQUE(true, true);
+
+        /** Whether keys are scanned from high to low. / 키를 높은 값부터 읽는지 여부. */
+        final boolean reverse;
+        /** Whether only the lowest primary key for an index key is visited. / 인덱스 키마다 가장 낮은 기본 키만 읽는지 여부. */
+        final boolean unique;
+
+        /** Creates one of the four supported direction combinations. / 지원되는 네 가지 방향 조합 하나를 만든다. */
+        Direction(boolean reverse, boolean unique) {
+            this.reverse = reverse;
+            this.unique = unique;
+        }
+    }
+
+    /** A selected object store record and its cursor keys. / 선택한 객체 저장소 레코드와 해당 커서 키. */
+    public static final class Record {
+        /** Source key, which can be an index key. / 소스 키. 인덱스 키가 될 수 있다. */
+        public final IdbKey key;
+        /** Primary key of the selected record. / 선택 레코드의 기본 키. */
+        public final IdbKey primaryKey;
+        /** Immutable cloned record value. / 불변 복제 레코드 값. */
+        public final ClonedValue value;
+
+        /** Captures the current cursor record without sharing mutable script values. / 가변 스크립트 값을 공유하지 않고 현재 커서 레코드를 기록한다. */
+        Record(IdbKey key, IdbKey primaryKey, ClonedValue value) {
+            this.key = key;
+            this.primaryKey = primaryKey;
+            this.value = value;
+        }
+    }
+
     /** Immutable index definition used to extract index keys before saving a record. / 레코드 저장 전에 인덱스 키를 추출하는 데 쓰는 불변 인덱스 정의. */
     public static final class IndexDefinition {
         /** Index name within one object store. / 객체 저장소 하나 안의 인덱스 이름. */
@@ -436,6 +476,29 @@ public final class IdbDatabase {
             }
         }
 
+        /** Creates a cursor over a store or one of its indexes. / 스토어 또는 인덱스 하나의 커서를 만든다. */
+        public Cursor cursor(String storeName, String indexName, IdbKeyRange range, Direction direction) {
+            synchronized (database) {
+                Store target = store(storeName);
+                return new Cursor(this, storeName, indexName, target, indexName == null ? null : target.index(indexName), range, direction);
+            }
+        }
+
+        /** Counts primary records or secondary key pairs in a query range. / 조회 범위의 기본 레코드 또는 보조 키 쌍 개수를 센다. */
+        public long count(String storeName, String indexName, IdbKeyRange range) {
+            synchronized (database) {
+                Store target = store(storeName);
+                if (indexName == null) {
+                    return inRange(target.records, range).size();
+                }
+                long result = 0;
+                for (Set<IdbKey> keys : inRange(target.index(indexName).byKey, range).values()) { // 중복 인덱스 키의 각 기본 키를 센다.
+                    result += keys.size();
+                }
+                return result;
+            }
+        }
+
         /** Stores a detached value at a primary key while holding the writer's view. / 쓰기 전용 뷰에서 분리된 값을 기본 키에 저장한다. */
         public void put(String name, IdbKey key, ClonedValue value, boolean overwrite) {
             put(name, key, value, overwrite, Collections.<String, List<IdbKey>>emptyMap());
@@ -478,12 +541,7 @@ public final class IdbDatabase {
             synchronized (database) {
                 requireWritable();
                 Store target = store(name);
-                List<IdbKey> remove = new ArrayList<IdbKey>();
-                for (IdbKey key : target.records.keySet()) { // 순회 중에 맵을 변경하지 않고 범위에 속한 키를 모은다.
-                    if (range.includes(key)) {
-                        remove.add(key);
-                    }
-                }
+                List<IdbKey> remove = new ArrayList<IdbKey>(inRange(target.records, range).keySet());
                 for (IdbKey key : remove) { // 저장 레코드와 모든 인덱스의 해당 기본 키를 삭제한다.
                     ClonedValue value = target.records.remove(key);
                     target.bytes -= key.estimatedBytes() + value.getSize();
@@ -595,6 +653,188 @@ public final class IdbDatabase {
                 throw new IdbFailure("InvalidStateError", "Schema changes require a version change transaction");
             }
         }
+    }
+
+    /** A transaction cursor whose key bookmarks remain valid across record mutations. / 레코드 변경 후에도 키 위치를 기억하는 트랜잭션 커서. */
+    public static final class Cursor {
+        /** Transaction that owns the cursor. / 커서를 소유하는 트랜잭션. */
+        private final Transaction transaction;
+        /** Name of the object store whose records are read. / 레코드를 읽는 객체 저장소 이름. */
+        private final String storeName;
+        /** Name of the index, or null for an object store cursor. / 인덱스 이름. 객체 저장소 커서는 null. */
+        private final String indexName;
+        /** Original active store view. / 원본 활성 스토어 뷰. */
+        private final Store store;
+        /** Original active index view, if any. / 해당되는 경우 원본 활성 인덱스 뷰. */
+        private final Index index;
+        /** Range of eligible source keys. / 조회 대상 소스 키 범위. */
+        private final IdbKeyRange query;
+        /** Scan direction and duplicate policy. / 순회 방향과 중복 정책. */
+        private final Direction direction;
+        /** Last delivered row, or null before the first row or after exhaustion. / 마지막으로 전달한 행. 첫 행 앞 또는 끝난 뒤에는 null. */
+        private Record current;
+        /** Whether the source range has no further rows. / 소스 범위에 더 읽을 행이 없는지 여부. */
+        private boolean exhausted;
+
+        /** Binds the cursor to its live source inside a started transaction. / 시작한 트랜잭션 안에서 커서를 실시간 소스에 연결한다. */
+        private Cursor(Transaction transaction, String storeName, String indexName, Store store, Index index, IdbKeyRange query, Direction direction) {
+            this.transaction = transaction;
+            this.storeName = storeName;
+            this.indexName = indexName;
+            this.store = store;
+            this.index = index;
+            this.query = query;
+            this.direction = direction;
+        }
+
+        /** Gets the next matching record. / 다음으로 맞는 레코드를 얻는다. */
+        public Record next() {
+            return advance(1);
+        }
+
+        /** Advances over a specified number of records. / 지정한 레코드 수만큼 진행한다. */
+        public Record advance(long count) {
+            synchronized (transaction.database) {
+                requireSource();
+                if (count <= 0) {
+                    throw new IllegalArgumentException("The cursor step count must be positive");
+                }
+                while (count-- > 0 && !exhausted) { // 범위의 끝을 지나면 큰 진행 요청도 즉시 종료한다.
+                    step(null, null);
+                }
+                return current;
+            }
+        }
+
+        /** Continues to the first qualifying key at or beyond the requested key. / 요청 키 위치 또는 이후의 첫 번째 키로 진행한다. */
+        public Record continueTo(IdbKey key) {
+            synchronized (transaction.database) {
+                requireCurrent();
+                if (!strictlyAhead(key, current.key)) {
+                    throw new IdbFailure("DataError", "The requested cursor key has already been visited");
+                }
+                return step(key, null);
+            }
+        }
+
+        /** Continues to an ordered index-key and primary-key pair. / 순서가 있는 인덱스 키와 기본 키의 쌍으로 진행한다. */
+        public Record continuePrimaryKey(IdbKey key, IdbKey primaryKey) {
+            synchronized (transaction.database) {
+                requireCurrent();
+                if (index == null || direction.unique) {
+                    throw new IdbFailure("InvalidAccessError", "Only a non-unique index traversal can continue by primary key");
+                }
+                if (!strictlyAhead(key, current.key) && (!key.equals(current.key) || !strictlyAhead(primaryKey, current.primaryKey))) {
+                    throw new IdbFailure("DataError", "The requested cursor position has already been visited");
+                }
+                return step(key, primaryKey);
+            }
+        }
+
+        /** Updates the selected record without changing its primary key. / 기본 키를 바꾸지 않고 선택한 레코드를 갱신한다. */
+        public void update(ClonedValue value, Map<String, List<IdbKey>> extracted) {
+            synchronized (transaction.database) {
+                requireCurrent();
+                transaction.put(storeName, current.primaryKey, value, true, extracted);
+            }
+        }
+
+        /** Deletes the current primary record while retaining the iteration bookmark. / 순회 위치는 유지하고 현재 기본 레코드를 삭제한다. */
+        public void delete() {
+            synchronized (transaction.database) {
+                requireCurrent();
+                transaction.delete(storeName, new IdbKeyRange(current.primaryKey, current.primaryKey, false, false));
+            }
+        }
+
+        /** Computes one result using a key seek or the previous cursor bookmark. / 키 검색 또는 이전 커서 위치를 써서 레코드 하나를 구한다. */
+        private Record step(IdbKey seek, IdbKey seekPrimary) {
+            if (index == null) {
+                NavigableMap<IdbKey, ClonedValue> keys = inRange(store.records, query);
+                IdbKey key = nextKey(keys, seek);
+                return remember(key, key);
+            }
+            NavigableMap<IdbKey, TreeSet<IdbKey>> keys = inRange(index.byKey, query);
+            if (seek == null && current != null && !direction.unique) { // 동일 인덱스 키에 남은 기본 키를 먼저 방문한다.
+                TreeSet<IdbKey> bucket = keys.get(current.key);
+                IdbKey primary = bucket == null ? null : direction.reverse ? bucket.lower(current.primaryKey) : bucket.higher(current.primaryKey);
+                if (primary != null) {
+                    return remember(current.key, primary);
+                }
+            }
+            IdbKey key = nextKey(keys, seek);
+            if (key == null) {
+                return remember(null, null);
+            }
+            if (seekPrimary != null && key.equals(seek)) { // 같은 인덱스 키의 지정 기본 키부터 시작한다.
+                TreeSet<IdbKey> bucket = keys.get(key);
+                IdbKey primary = direction.reverse ? bucket.floor(seekPrimary) : bucket.ceiling(seekPrimary);
+                if (primary != null) {
+                    return remember(key, primary);
+                }
+                key = direction.reverse ? keys.lowerKey(key) : keys.higherKey(key);
+                if (key == null) {
+                    return remember(null, null);
+                }
+            }
+            TreeSet<IdbKey> bucket = keys.get(key);
+            IdbKey primary = direction.reverse && !direction.unique ? bucket.last() : bucket.first();
+            return remember(key, primary);
+        }
+
+        /** Chooses the next eligible key according to the cursor's direction. / 커서 방향에 따라 다음 후보 키를 고른다. */
+        private IdbKey nextKey(NavigableMap<IdbKey, ?> keys, IdbKey seek) {
+            if (seek != null) {
+                return direction.reverse ? keys.floorKey(seek) : keys.ceilingKey(seek);
+            }
+            if (current != null) {
+                return direction.reverse ? keys.lowerKey(current.key) : keys.higherKey(current.key);
+            }
+            if (keys.isEmpty()) {
+                return null;
+            }
+            return direction.reverse ? keys.lastKey() : keys.firstKey();
+        }
+
+        /** Stores the cursor bookmark and record for this result. / 이 결과의 커서 위치와 레코드를 저장한다. */
+        private Record remember(IdbKey key, IdbKey primary) {
+            exhausted = key == null;
+            current = exhausted ? null : new Record(key, primary, store.records.get(primary));
+            return current;
+        }
+
+        /** Tests whether a key is strictly farther in the cursor's direction. / 키가 커서 방향으로 엄격히 더 앞에 있는지 확인한다. */
+        private boolean strictlyAhead(IdbKey target, IdbKey from) {
+            int compared = target.compareTo(from);
+            return direction.reverse ? compared < 0 : compared > 0;
+        }
+
+        /** Checks that the transaction and source of this cursor remain live. / 트랜잭션과 커서 소스가 계속 유효한지 검사한다. */
+        private void requireSource() {
+            transaction.requireStarted();
+            if (transaction.view.get(storeName) != store || index != null && store.indexes.get(indexName) != index) {
+                throw new IdbFailure("InvalidStateError", "The cursor source was deleted");
+            }
+        }
+
+        /** Checks that the cursor currently refers to a delivered record. / 커서가 현재 전달된 레코드를 가리키는지 확인한다. */
+        private void requireCurrent() {
+            requireSource();
+            if (current == null) {
+                throw new IdbFailure("InvalidStateError", "The cursor has not delivered a current record");
+            }
+        }
+    }
+
+    /** Gets a view of the key range without copying unrelated records. / 무관한 레코드를 복사하지 않고 키 범위의 뷰를 얻는다. */
+    private static <T> NavigableMap<IdbKey, T> inRange(NavigableMap<IdbKey, T> entries, IdbKeyRange range) {
+        if (range.lower() == null) {
+            return range.upper() == null ? entries : entries.headMap(range.upper(), !range.upperOpen());
+        }
+        if (range.upper() == null) {
+            return entries.tailMap(range.lower(), !range.lowerOpen());
+        }
+        return entries.subMap(range.lower(), !range.lowerOpen(), range.upper(), !range.upperOpen());
     }
 
     /** One store snapshot published only by the database transaction coordinator. / 데이터베이스 트랜잭션 조정자만 게시하는 스토어 스냅샷. */
