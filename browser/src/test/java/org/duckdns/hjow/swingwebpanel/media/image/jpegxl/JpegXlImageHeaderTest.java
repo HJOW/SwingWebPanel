@@ -32,6 +32,77 @@ public final class JpegXlImageHeaderTest {
         assertHeader("ff0afa1fc1c86004", 1024, 1024, 1, 1024, 1024);
     }
 
+    /** Compares JPEG XL sample and extra-channel metadata with independent conformance manifests. / JPEG XL 표본 및 보조 채널 메타데이터를 독립 적합성 manifest와 비교한다. */
+    public void testReferenceSampleFormats() throws MediaException {
+        JpegXlBits alphaBits = new JpegXlBits(bytes("ff0afa1fc1c860044808181000b8000b"));
+        JpegXlImageHeader alphaHeader = JpegXlImageHeader.read(alphaBits, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+        JpegXlSampleFormat alpha = JpegXlSampleFormat.read(alphaBits, alphaHeader);
+        Check.equal(9, alpha.main.bits, "alpha_triangles main channel depth");
+        Check.equal(0, alpha.main.exponent, "alpha_triangles uses integer samples");
+        Check.equal(1, alpha.channels.size(), "alpha_triangles extra channel count");
+        Check.equal(9, alpha.channels.get(0).depth.bits, "alpha_triangles alpha channel depth");
+        Check.equal(JpegXlSampleFormat.ALPHA, alpha.channels.get(0).type, "alpha channel type");
+        JpegXlBits cmykBits = new JpegXlBits(bytes("ff0af81f50a00012ae02110d50a113ef1cc4cc1e4858206a"));
+        JpegXlImageHeader cmykHeader = JpegXlImageHeader.read(cmykBits, JpegXlLevel.LEVEL_10, DecodeLimits.DEFAULT);
+        JpegXlSampleFormat cmyk = JpegXlSampleFormat.read(cmykBits, cmykHeader);
+        Check.equal(8, cmyk.main.bits, "cmyk_layers main channel depth");
+        Check.equal(2, cmyk.channels.size(), "cmyk_layers auxiliary channel count");
+        Check.equal(JpegXlSampleFormat.BLACK, cmyk.channels.get(0).type, "black ink plane");
+        Check.equal(JpegXlSampleFormat.ALPHA, cmyk.channels.get(1).type, "alpha plane");
+        Check.equal(8, cmyk.channels.get(1).depth.bits, "cmyk_layers alpha channel depth");
+    }
+
+    /** Checks floating-point, named spot color and default alpha metadata and the next bit field. / 부동 소수점, 이름 있는 별색, 기본 알파 메타데이터와 다음 비트 필드를 검증한다. */
+    public void testFloatAndSpotColorSampleFormats() throws MediaException {
+        Fields fields = new Fields();
+        fields.put(1, 1);
+        fields.put(0, 5);
+        fields.put(1, 3);
+        fields.put(0, 1);
+        fields.put(0, 1);
+        fields.put(1, 1);
+        fields.put(1, 2);
+        fields.put(4, 4);
+        fields.put(0, 1);
+        fields.put(2, 2);
+        fields.put(0, 4);
+        fields.put(0, 1);
+        fields.put(2, 2);
+        fields.put(0, 4);
+        fields.put(0, 1);
+        fields.put(0, 2);
+        fields.put(0, 2);
+        fields.put(1, 2);
+        fields.put(1, 4);
+        fields.put('S', 8);
+        fields.put(0, 16);
+        fields.put(0x3c00, 16);
+        fields.put(0x3400, 16);
+        fields.put(0x3800, 16);
+        fields.put(1, 1);
+        fields.put(5, 3);
+        byte[] encoded = fields.bytes();
+        JpegXlBits bits = new JpegXlBits(encoded);
+        JpegXlImageHeader header = JpegXlImageHeader.read(bits, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+        JpegXlSampleFormat samples = JpegXlSampleFormat.read(bits, header);
+        Check.equal(16, samples.main.bits, "floating sample bit count");
+        Check.equal(5, samples.main.exponent, "floating sample exponent count");
+        Check.isTrue(!samples.modularShorts, "wide modular planes were requested");
+        JpegXlSampleFormat.ExtraChannel spot = samples.channels.get(0);
+        Check.equal(JpegXlSampleFormat.SPOT_COLOR, spot.type, "spot channel type");
+        Check.equal("S", spot.name, "channel name");
+        Check.isTrue(spot.spotColor[1] == 1 && spot.spotColor[2] == 0.25 && spot.spotColor[3] == 0.5, "spot color sample and opacity decoding");
+        Check.equal(8, samples.channels.get(1).depth.bits, "default alpha depth");
+        Check.equal(5, (int) bits.read(3), "the next field begins at the correct bit");
+        try {
+            JpegXlBits truncated = new JpegXlBits(Arrays.copyOf(encoded, encoded.length - 3));
+            JpegXlSampleFormat.read(truncated, JpegXlImageHeader.read(truncated, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT));
+            throw new AssertionError("Truncated JPEG XL spot color was accepted");
+        } catch (MediaException expected) {
+            Check.equal(MediaException.Kind.CORRUPT, expected.getKind(), "truncated extra-channel data");
+        }
+    }
+
     /**
      * Checks the seven ratios, both explicit size representations, and all eight orientations.
      * <p>

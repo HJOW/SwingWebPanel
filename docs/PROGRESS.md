@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-a1 JPEG XL 표본과 보조 채널 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-a1 완료.
+완료한 내용: ISO/IEC 18181-1 D.3의 정수·부동 소수점 표본 깊이와 알파·별색·CMYK 등의 보조 채널 메타데이터를 읽는다. libjxl v0.11.1의 image_metadata.cc를 도구로 조회해 표본 분포와 기본값을 대조했다.
+변경 파일: JpegXlSampleFormat, JpegXlImageHeaderTest, 작업 계획 및 자료 기록.
+검증 결과: JRE 6u45 `mvn -B -o -pl browser -am '-Dtest.filter=JpegXl' '-Dswp.test.jvmArgs=-XX:MaxPermSize=256m' test` 16건 통과(build/p63-05-a3-a1-focus.log). alpha_triangles의 9비트 주 채널·알파, cmyk_layers의 8비트 검정 채널·알파를 manifest와 대조했다. 합성 16비트 부동 소수점 및 이름 있는 별색, 값 잘림과 이어지는 필드의 비트 위치를 확인했다.
+미해결 사항: 색 부호화와 톤 매핑·확장, 엔트로피·프레임 및 화소 복호. JPEG XL 표시는 기존 사용자 정책을 따른다.
+다음 작업 번호: P63-05-a3-a2.
+
 === P63-11-b2-b1 및 P63-11-b3-a Service Worker 기본 수명과 오프라인 응답 (2026-12-16) ===
 현재 작업 번호: P63-11-b2-b1 및 P63-11-b3-a 완료.
 완료한 내용: 보안 Window에 navigator.serviceWorker를 설치하고 등록·조회·변경 없는 갱신·해제, 설치·활성화 이벤트와 waitUntil을 연결했다. 등록한 Service Worker의 Cache API 응답이 최상위 탐색과 제어 문서의 후속 요청을 제공한다. 워커 자신의 Fetch는 가로채기를 건너뛰며 전용 네트워크 동시 실행 슬롯을 사용한다.

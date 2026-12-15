@@ -55,6 +55,8 @@ Part 3이 가리키는 공식 전자 첨부 파일과 공개 libjxl의 레벨별
 
 2026-12-16에 같은 공식 URL을 JRE 25의 tools/webfetch로 재조회했다. 서버가 표기한 길이와 받은 길이는 171,814,078바이트였으며 SHA-256은 `296ade67e1475f3e656bd0e8b9400b2dcddc7f58f28555be828bb0554c83b7c5`였다. 별도 HTTP 206의 마지막 65,536바이트는 전체 다운로드 끝과 동일했으나 ZIP 중앙 디렉터리 종료 레코드가 없었다. 순차 열람도 `bike_5/reference_image.npy` 도중 잘림을 보고했다. 앞쪽의 `alpha_triangles` manifest와 참조 NPY는 읽을 수 있었고 NPY 해시가 manifest와 일치했다. 전체 첨부 검증에는 정상 ZIP과 규범 본문이 필요하다. [ISO 전자 첨부](https://standards.iso.org/iso-iec/18181/-3/ed-2/en/)
 
+Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_triangles`의 9비트 주 채널과 알파, `cmyk_layers`의 8비트 검정 채널과 알파가 독립 manifest와 일치했다. 합성 표본은 16비트 부동 소수점, 별색 RGBA, 이름, 기본 알파, 잘린 필드와 다음 비트 위치를 확인한다. libjxl v0.11.1의 필드 분포를 2026-12-16 도구로 조회했다. [libjxl image_metadata.cc](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/image_metadata.cc) [적합성 자료](https://github.com/libjxl/conformance)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
