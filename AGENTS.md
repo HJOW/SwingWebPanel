@@ -2879,10 +2879,10 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-07-k. WebRTC 1.0 전송 인터페이스: `RTCIceTransport`, `RTCDtlsTransport`, `RTCSctpTransport`, `RTCCertificate`(`generateCertificate`), `pc.sctp`, `addTransceiver`와 `sender.transport`.
     - [x] P63-07-k1. 기존 ICE·DTLS·SCTP 구현의 후보, 지명 경로와 ICE·SCTP 파라미터, 인증된 원격 DER 체인을 조회할 수 있게 했다. JRE 6u45에서 TLS 집중 시험 29건과 선택 TLS를 포함한 ICE·DTLS·SCTP 통합 26건이 통과했다(2026-12-15).
     - [x] P63-07-k2. `RTCIceTransport`·`RTCDtlsTransport`·`RTCSctpTransport`의 브랜드, 상태 이벤트, `pc.sctp` 및 송수신기 전송 속성을 실제 연결에 노출했다. JRE 6u45의 선택 TLS·비디오 포함 집중 시험 17건에서 연결·재시작·종료와 전송 객체 정체성을 검증했다(2026-12-15).
-    - [ ] P63-07-k3. `RTCCertificate` 생성·사용·지문과 만료 처리를 구현한다. 실제 DTLS 신원으로 사용하고 인증서 오류와 선택 TLS 모듈 분리를 검증한다.
+    - [x] P63-07-k3. ECDSA·RSA `RTCCertificate` 생성·지문·만료 및 오리진별 사용을 구현했다. 실제 DTLS에서 인증서를 사용하고, 선택 TLS 미포함 구성과 프로세스 내 구조화 복제를 검증했다. 영속 저장은 P63-11-a에서 다룬다(2026-12-15).
       - [x] P63-07-k3-a. ECDSA P-256 `generateCertificate`와 만료·지문·`RTCConfiguration.certificates`를 연결했다. JRE 6u45의 선택 TLS 실연결, ICE 재시작과 인증서 재사용 및 선택 모듈 미포함 구성을 검증했다(2026-12-15).
       - [x] P63-07-k3-b. RSA 2048·SHA-256 인증서와 대응 DTLS 서명·암호군 협상을 연결했다. RSA 피어와 ECDSA 피어 사이의 양쪽 DTLS 역할에서 실제 상호 인증을 검증했다(2026-12-15).
-      - [ ] P63-07-k3-c. 인증서 구조화 복제의 오리진 제한을 적용한다. 영속 저장소 왕복은 P63-11의 IndexedDB 구현에 연결한다.
+      - [x] P63-07-k3-c. 프로세스 내 구조화 복제에서 인증서의 발급 오리진과 키 핸들을 보존했다. 같은 오리진만 복제한 인증서를 서명에 사용할 수 있음을 확인했다. 영속 저장소 왕복은 P63-11-a에서 검증한다.
     - [ ] P63-07-k4. `addTransceiver`와 트랜시버의 송수신자·방향·중지 및 SDP 연결을 구현한다. 빈 미디어와 로컬 트랙, 협상·거절, 실제 HTML5test를 검증한다.
   - [ ] P63-07-l. Credential Management(`navigator.credentials`, `PasswordCredential`, `FederatedCredential`, 호스트 자격 증명 저장소). WebAuthn의 인증 장치(`PublicKeyCredential`)는 EXC-17로 제외한다.
 - [ ] P63-08. 미디어 요소와 스트리밍.
@@ -2897,7 +2897,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-09-c. AC-4(ETSI TS 103 190)와 MPEG-H 3D Audio(ISO/IEC 23008-3). 규격 입수 가능성·이용 조건과 규모를 먼저 확인해 기록한다.
 - [ ] P63-10. SVG DOM 인터페이스. `SVGForeignObjectElement`와 HTML 내용 표시, `SVGFilterElement`와 `SVGFE*Element`(상수와 애니메이션 속성), SVG 1.1/2 IDL 목록의 나머지 요소 인터페이스. 완료 조건: 인터페이스 대조와 그리기 시험, html5test `svg.foreignobject`·`svg.filters` 통과.
 - [ ] P63-11. 저장소와 오프라인.
-  - [ ] P63-11-a. IndexedDB(트랜잭션, 객체 저장소, 인덱스, 커서, 키 범위, Blob·ArrayBuffer 값, 오리진별 영속 저장, `clean()` 연동). 저장 위치와 손상 처리는 localStorage 정책(P16)과 맞춘다.
+  - [ ] P63-11-a. IndexedDB(트랜잭션, 객체 저장소, 인덱스, 커서, 키 범위, Blob·ArrayBuffer 값, 오리진별 영속 저장, `clean()` 연동). 저장 위치와 손상 처리는 localStorage 정책(P16)과 맞춘다. 같은 오리진에서 RTCCertificate의 저장·복원과 서명 키 핸들 및 만료 보존을 검증한다(P63-07-k3-c 후속).
   - [ ] P63-11-b. Service Worker와 Cache API(등록·범위·수명 주기, fetch 가로채기, 보안 컨텍스트, 정리).
   - 메모: Push API와 Web SQL의 미지원 동작은 EXC-17·18에 기록한다. 기본 비활성 FileSystem API는 P63-13-k에서 구현한다.
 - [ ] P63-12. WebAssembly. 순수 Java 해석기(WebAssembly 2.0 core)와 JS API(`compile`, `instantiate`, `Module`, `Instance`, `Memory`, `Table`, `Global`, 스트리밍)를 엔진 경계 규칙에 맞춰 구현한다. 완료 조건: 공식 시험 자료(`tools/`로 내려받고 판본 기록)와 실제 페이지 시험.

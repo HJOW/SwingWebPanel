@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host.structured;
 
 import org.duckdns.hjow.swingwebpanel.js.host.web.CryptoKeyObject;
+import org.duckdns.hjow.swingwebpanel.js.host.web.RtcCertificateObject;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -204,6 +205,8 @@ public final class StructuredClone {
 
     /** Cell kind that holds an opaque Cryptographic key. / 불투명 암호 키를 담는 칸의 종류. */
     static final int CRYPTO_KEY = 18;
+    /** A WebRTC certificate and its private signer handle. / WebRTC 인증서와 비공개 서명기 핸들. */
+    static final int RTC_CERTIFICATE = 19;
 
     /**
      * The hook through which objects other than ArrayBuffers (for example a <code>MessagePort</code>) are put in a transfer list. The
@@ -982,6 +985,13 @@ public final class StructuredClone {
                 c.payload = key;
                 return c;
             }
+            if (o instanceof RtcCertificateObject) {
+                RtcCertificateObject.Snapshot certificate = ((RtcCertificateObject) o).snapshot();
+                charge(certificate.byteLength());
+                Cell c = new Cell(RTC_CERTIFICATE);
+                c.payload = certificate;
+                return c;
+            }
             if (o instanceof JsErrorObject) {
                 return errorCell(o);
             }
@@ -1547,6 +1557,8 @@ public final class StructuredClone {
                 return DomExceptionObjects.create(realm, c.text, c.text2);
             case CRYPTO_KEY:
                 return ((CryptoKeyObject.Snapshot) c.payload).restore(realm);
+            case RTC_CERTIFICATE:
+                return ((RtcCertificateObject.Snapshot) c.payload).restore(realm);
             case TRANSFERRED:
                 if (handler == null) {
                     throw new IllegalStateException("A transferred object needs a transfer handler");

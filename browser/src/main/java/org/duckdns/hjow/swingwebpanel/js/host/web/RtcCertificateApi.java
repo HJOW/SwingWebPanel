@@ -50,6 +50,7 @@ final class RtcCertificateApi {
                 throw JsException.typeError("Illegal constructor");
             }
         }).prototype;
+        realm.setIntrinsic(RtcCertificateObject.PROTOTYPE, prototype);
         Natives.getter(realm, prototype, "expires", this, "expires");
         Natives.method(realm, prototype, "getFingerprints", 0, this, "fingerprints");
         Natives.method(realm, peerConstructor, "generateCertificate", 1, this, "generate");
@@ -57,12 +58,12 @@ final class RtcCertificateApi {
 
     /** Returns the expiry without exposing the private signing material. / 개인 서명 자료를 노출하지 않고 만료 시각을 반환한다. */
     JsValue expires(JsValue self, JsValue[] args) {
-        return Js.num(Natives.self(self, Certificate.class).identity.getExpires());
+        return Js.num(Natives.self(self, RtcCertificateObject.class).identity.getExpires());
     }
 
     /** Returns the signature digest in a fresh fingerprint dictionary. / 새 지문 사전에 서명 다이제스트를 반환한다. */
     JsValue fingerprints(JsValue self, JsValue[] args) {
-        byte[] value = Natives.self(self, Certificate.class).identity.getFingerprint();
+        byte[] value = Natives.self(self, RtcCertificateObject.class).identity.getFingerprint();
         StringBuilder formatted = new StringBuilder(value.length * 3);
         for (byte item : value) { // 각 다이제스트 바이트를 두 자리 16진수로 인코딩한다.
             if (formatted.length() != 0) {
@@ -146,7 +147,7 @@ final class RtcCertificateApi {
         try {
             JsValue item;
             while ((item = iterator.stepValue()) != null) { // 만료되거나 다른 오리진의 인증서가 하나라도 있으면 구성 전체를 거부한다.
-                Certificate certificate = Natives.self(item, Certificate.class);
+                RtcCertificateObject certificate = Natives.self(item, RtcCertificateObject.class);
                 if (!origin.equals(certificate.origin) || now >= certificate.identity.getExpires()) {
                     throw api.domError("InvalidAccessError", "A certificate has expired or belongs to another origin");
                 }
@@ -159,21 +160,6 @@ final class RtcCertificateApi {
             throw invalid;
         }
         return first;
-    }
-
-    /** Native script handle to an origin-bound signer. / 오리진별로 제한한 서명기의 네이티브 스크립트 핸들. */
-    private static final class Certificate extends JsObject {
-        /** Origin of the document that issued the certificate. / 인증서를 발급한 문서의 오리진. */
-        private final Origin origin;
-        /** Private native signing handle. / 비공개 네이티브 서명 핸들. */
-        private final RtcCertificateIdentity identity;
-
-        /** Associates a public wrapper with the private origin and signer. / 공개 래퍼를 비공개 오리진과 서명기에 연결한다. */
-        Certificate(JsObject prototype, Origin origin, RtcCertificateIdentity identity) {
-            super(prototype);
-            this.origin = origin;
-            this.identity = identity;
-        }
     }
 
     /** Generates a certificate without executing script on the crypto worker. / 암호 작업자에서 스크립트를 실행하지 않고 인증서를 만든다. */
@@ -242,7 +228,7 @@ final class RtcCertificateApi {
                     if (identity == null) {
                         result.reject(api.domError("OperationError", "Cannot generate a WebRTC certificate").getValue(api.realm()));
                     } else {
-                        result.resolve(new Certificate(prototype, origin, identity));
+                        result.resolve(new RtcCertificateObject(prototype, origin, identity));
                     }
                 }
             });

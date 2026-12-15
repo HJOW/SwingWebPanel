@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-k3-c RTCCertificate 구조화 복제와 발급 오리진 (2026-12-15) ===
+현재 작업 번호: P63-07-k3-c와 P63-07-k3 완료.
+완료한 내용: RTCCertificate를 생김새나 스크립트가 붙인 속성 대신 내부 슬롯으로 복제하고 발급 오리진과 불투명 서명기 핸들을 유지한다. 다른 오리진의 창은 공개 지문을 읽을 수 있으며 피어 인증서로 지정할 때 InvalidAccessError를 받는다.
+변경 파일: RtcCertificateObject, RtcCertificateApi, RtcCertificateIdentity, StructuredClone, RtcCertificateApiTest, 계획·진행 문서.
+검증 결과: JDK 6u45 컴파일 및 JRE 6u45 선택 TLS 인증서 및 구조화 복제 집중 시험 4건 통과(build/p63-07-k3c-certificates.log), sourcecheck 위반 0건.
+미해결 사항: P63-11-a가 영속 저장소를 구현할 때 인증서 핸들의 저장·복원 및 수명을 검증한다.
+다음 작업 번호: P63-07-k4.
+
 === P63-07-k3-b RSA WebRTC 인증서와 DTLS 인증 (2026-12-15) ===
 현재 작업 번호: P63-07-k3-b 완료.
 완료한 내용: RSA 2048·65537·SHA-256 인증서를 생성하고 DTLS에서 ECDHE_RSA_AES_128_GCM_SHA256과 RSA PKCS#1 v1.5 서명을 협상한다. 서버 인증서가 선택한 암호군의 서명 방식과 일치해야 하며, 클라이언트 인증서는 별도로 제안한 서명 방식으로 검증한다. RFC 5246·5289(2026-12-15 조회)를 참고했다.

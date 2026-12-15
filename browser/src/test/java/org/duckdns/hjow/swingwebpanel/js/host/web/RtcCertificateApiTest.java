@@ -1,6 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
+import org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -54,6 +57,40 @@ public final class RtcCertificateApiTest {
     public void testRtcRsaCertificateAuthenticatesInBothRoles() throws Exception {
         certificateOnWire(RSA, ECDSA);
         certificateOnWire(ECDSA, RSA);
+    }
+
+    /** Copies certificate handles between Windows while preserving the signing origin. / 인증서 핸들을 창 사이에서 복제하고 서명 오리진을 보존한다. */
+    public void testRtcCertificateClonePreservesTheIssuingOrigin() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("Optional TLS module required for a serializable certificate handle");
+        }
+        WebFixture source = secureFixture();
+        WebFixture matching = new WebFixture("https://example.test/second", "<p>Same origin</p>");
+        WebFixture foreign = new WebFixture("https://other.test/", "<p>Different origin</p>");
+        try {
+            source.js("var original;RTCPeerConnection.generateCertificate(" + ECDSA + ").then(x=>original=x)");
+            await(source, "!!original", "the origin created its certificate");
+            Check.equal("true,true,true,true", source.js("original.privateField=7;var copies=structuredClone([original,original]);"
+                    + "[copies[0]!==original,copies[0]===copies[1],copies[0] instanceof RTCCertificate,"
+                    + "copies[0].privateField===undefined].join(',')"), "structured clone copies internal slots and preserves graph identity");
+            JsRealm from = source.scripts.getRealm();
+            ClonedValue serialized = StructuredClone.serializeForMessaging(from, from.getGlobalObject().get("original"), 10000, null, null);
+            JsRealm same = matching.scripts.getRealm();
+            same.getGlobalObject().createDataProperty("copied", StructuredClone.deserializeForMessaging(same, serialized, null, null));
+            JsRealm different = foreign.scripts.getRealm();
+            different.getGlobalObject().createDataProperty("copied", StructuredClone.deserializeForMessaging(different, serialized, null, null));
+            Check.equal("true", matching.js("var peer=new RTCPeerConnection({certificates:[copied]});peer.close();"
+                    + "String(copied instanceof RTCCertificate)"), "same-origin receiving Window can use the cloned signer");
+            Check.equal("true,InvalidAccessError", foreign.js("var rejected;try{new RTCPeerConnection({certificates:[copied]})}"
+                    + "catch(e){rejected=e.name} [copied instanceof RTCCertificate,rejected].join(',')"),
+                    "cross-origin receiver can inspect the certificate but cannot use its private key");
+            Check.equal(source.js("original.getFingerprints()[0].value"), foreign.js("copied.getFingerprints()[0].value"),
+                    "serializing the handle preserved its public fingerprint");
+        } finally {
+            foreign.scripts.dispose();
+            matching.scripts.dispose();
+            source.scripts.dispose();
+        }
     }
 
     /** Negotiates and restarts a real DTLS path using each requested certificate. / 요청한 각 인증서를 사용해 실제 DTLS 경로를 협상·재시작한다. */

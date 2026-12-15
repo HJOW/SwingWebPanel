@@ -13,12 +13,15 @@ public final class RtcCertificateIdentity {
     private final byte[] fingerprint;
     /** Expiration time of the certificate. / 인증서 만료 시각. */
     private final long expires;
+    /** Length of the public DER certificate. / 공개 DER 인증서 길이. */
+    private final int encodedSize;
 
     /** Records the signer and its independently readable public metadata. / 서명기와 독립적으로 읽을 수 있는 공개 메타데이터를 보관한다. */
-    private RtcCertificateIdentity(Object key, byte[] fingerprint, long expires) {
+    private RtcCertificateIdentity(Object key, byte[] fingerprint, long expires, int encodedSize) {
         this.key = key;
         this.fingerprint = fingerprint;
         this.expires = expires;
+        this.encodedSize = encodedSize;
     }
 
     /** Generates a certificate in the optional TLS implementation.
@@ -36,8 +39,9 @@ public final class RtcCertificateIdentity {
                     .newInstance(random, Long.valueOf(now), Long.valueOf(lifetime), Boolean.TRUE)
                     : identity.getConstructor(SecureRandom.class, Long.TYPE, Long.TYPE)
                             .newInstance(random, Long.valueOf(now), Long.valueOf(lifetime));
+            byte[] certificate = (byte[]) identity.getMethod("getCertificate").invoke(signer);
             return new RtcCertificateIdentity(signer, (byte[]) identity.getMethod("getFingerprint").invoke(signer),
-                    ((Long) identity.getMethod("getExpires").invoke(signer)).longValue());
+                    ((Long) identity.getMethod("getExpires").invoke(signer)).longValue(), certificate.length);
         } catch (Exception e) {
             throw new IOException("Cannot generate a WebRTC certificate", e);
         } catch (LinkageError e) {
@@ -58,6 +62,11 @@ public final class RtcCertificateIdentity {
     /** Returns the expiration in epoch milliseconds. / 에포크 밀리초 단위의 만료 시각을 반환한다. */
     public long getExpires() {
         return expires;
+    }
+
+    /** Returns the public DER certificate size for structured clone accounting. / 구조화 복제 크기 계산에 쓸 공개 DER 인증서의 길이를 반환한다. */
+    public int getEncodedSize() {
+        return encodedSize;
     }
 
     /** Releases a signer discarded before it was delivered to the application. / 앱에 전달하기 전에 버린 서명기를 해제한다. */
