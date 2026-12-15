@@ -3025,9 +3025,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
         - [x] P63-13-g2-c2. CLDR 48과 IANA tzdb 2026c로 달력·정렬·시각·숫자 체계·시간대·문자 방향·주간 정보 조회를 구현하고 JRE 6에서 검증했다.
     - [ ] P63-13-g3. 지역별 수치·날짜·비교·언어 자료를 명세 알고리즘에 연결하고 나머지 `Intl` 객체와 기존 프로토타입 지역화 연산을 검증한다.
       - [x] P63-13-g3-a. `Intl.ListFormat`의 CLDR 목록 자료, 생성·로케일 조회, `format`과 `formatToParts`를 연결하고 JRE 6에서 검증했다.
-      - [ ] P63-13-g3-b. `Intl.PluralRules`의 CLDR 복수형 선택과 숫자 옵션을 연결한다.
+      - [x] P63-13-g3-b. `Intl.PluralRules`의 CLDR 복수형 선택과 숫자 옵션을 연결하고 JRE 6에서 검증했다.
         - [x] P63-13-g3-b1. 기수·서수·구간 자료를 생성하고 UTS #35 십진 피연산자로 모든 고정 CLDR 규칙을 읽어 평가했다.
-        - [ ] P63-13-g3-b2. 요청 로케일과 숫자 옵션을 적용해 PluralRules 생성·범주·구간 선택을 검증한다.
+        - [x] P63-13-g3-b2. 요청 로케일과 숫자 옵션을 적용해 PluralRules 생성·범주·구간 선택을 검증했다.
   - [x] P63-13-h. 캔버스 히트 영역(W3C HTML Canvas 2D Context REC 2015의 `addHitRegion`, `removeHitRegion`, `clearHitRegions`, `MouseEvent.region`)과 포인터 입력 연결. EXC-08을 해제했다. JRE 6 Swing 클릭 및 HTML5test `canvas.hittest`를 검증했다.
   - [x] P63-13-i. OffscreenCanvas 2D 컨텍스트의 `instanceof CanvasRenderingContext2D` 호환. 현행 규격의 두 인터페이스는 상속 관계가 없으므로 방식(프로토타입 체인 또는 그 밖의 방법)과 규격 차이를 기능 표에 기록하고, 두 컨텍스트의 메서드·브랜드 검사 회귀를 확인한다.
   - [x] P63-13-j. Web SQL Database는 명시적 미지원으로 기록한다(2026-12-15 사용자 결정, EXC-18). `openDatabase`·`openDatabaseSync`와 Web SQL 인터페이스를 정의하지 않는다. JRE 6u45 데스크톱 페이지에서 두 함수가 없고 `storage.sqlDatabase`가 No임을 확인했다.

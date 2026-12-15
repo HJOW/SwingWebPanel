@@ -473,6 +473,6 @@ FileSystem 활성 구성에서 페이지가 가상 파일을 생성하고 `P63 F
 - 모든 구성에서 No인 위치·방향·동작, 센서, Bluetooth·USB·NFC, 게임패드, 결제 및 푸시는 EXC-17의 사용자 결정에 따른다.
 - WebGL·WebGPU, WebVR·WebXR와 OffscreenCanvas의 3D 행은 3D 미지원 정책에 대응한다. Web SQL과 FileSystem은 EXC-18 및 P63-13-k의 정책과 일치한다.
 - 비디오 미지원 목록은 선택 모듈의 VP8·VP9·AV1 범위와 일치한다. H.265·AAC·Dolby 계열·MPEG-H 및 HEIC는 위 상용 기술 범위에 대응한다.
-- WebAssembly는 사용자 지시로 이번 목표에서 제외한 P63-12다. JPEG XL은 구현 중이며 `canvas.jxl`은 네 구성 모두 No다. JPEG XR의 사이트 판정은 Yes이며, 좁은 하드 타일 적합성의 한계는 P63-05-c와 기능 표 IMG-14에서 추적한다.
+- WebAssembly는 사용자 지시로 이번 목표에서 제외한 P63-12다. JPEG XL은 구현 중이며 `canvas.jxl`은 네 구성 모두 No다. JPEG XR의 사이트 판정은 Yes이며, 좁은 하드 타일 적합성의 한계는 P63-05-c와 기능 표 IMG-11에서 추적한다.
 
 원본은 `build/p63-14-component`, `build/p63-14-video`, `build/p63-14-filesystem`, `build/p63-14-desktop`에 있다. 첫 패키지는 코드 리비전 `4d1700a2`의 네 JAR을 사용했다. 이어진 구현 변경사항은 P63-14-b에서 다시 검사한다.

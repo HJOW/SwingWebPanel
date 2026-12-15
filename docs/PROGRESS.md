@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-b2 Intl.PluralRules (2026-12-16) ===
+현재 작업 번호: P63-13-g3-b 완료.
+완료한 내용: PluralRules 생성자, 로케일 조회·기수·서수 값·구간 선택·결정 옵션을 설치했다. 십진 숫자 옵션을 적용하고 BigInt와 문자열의 정확한 값을 CLDR 규칙에 연결한다.
+변경 파일: PluralRulesBuiltins, IntlNumberDigits, IntlInstaller, CldrGen·locale.tsv, IntlPluralRulesTest, ConformanceTable, 계획·공개 계약·기능 표.
+검증 결과: JRE 6u45 Maven PluralRules 3건과 MetaConformance 9건 통과(build/p63-intl-plural-api-focus.log 및 build/p63-intl-plural-api-metadata.log). 큰 서수 정수, 부호별 반올림, 최소 자릿수, 단위, 범주·구간 결과와 프랑스어 축약 표기를 확인했다. 515,415바이트 자료의 재생성 SHA-256 3C123351A1096EBA06DABF4CEF52DAC3090118E14B551CC44CC987CCD75BFF5A가 일치했다.
+미해결 사항: 정렬·분할·숫자·날짜·상대 시간·이름 서비스 및 프로토타입 연결.
+다음 작업 번호: P63-13-g3 잔여 서비스.
+
 === P63-13-g3-b1 CLDR 복수형과 구간 규칙 (2026-12-16) ===
 현재 작업 번호: P63-13-g3-b1 완료.
 완료한 내용: CLDR 48 기수·서수·구간 규칙을 생성하고, 십진수의 정수부와 가시 소수부, 끝 0, 모듈러 및 축약 지수로 범주를 고른다.

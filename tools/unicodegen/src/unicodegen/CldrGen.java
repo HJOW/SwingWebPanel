@@ -57,6 +57,14 @@ final class CldrGen extends DefaultHandler {
     private String pluralCategory;
     /** Rule and optional CLDR examples read from the current XML element. / 현재 XML 요소에서 읽은 규칙과 선택 CLDR 예시. */
     private StringBuilder pluralCondition;
+    /** Whether the current number patterns belong to the Latin digit set. / 현재 숫자 패턴이 라틴 숫자 체계에 속하는지 여부. */
+    private boolean latinDecimal;
+    /** Long or short compact notation length. / 긴 또는 짧은 숫자 축약 표기 길이. */
+    private String compactLength;
+    /** Magnitude of the current compact pattern. / 읽고 있는 축약 패턴의 자릿수. */
+    private String compactMagnitude;
+    /** Text of the current compact decimal pattern. / 읽고 있는 십진수 축약 패턴의 내용. */
+    private StringBuilder compactPattern;
 
     /** Constructs one extractor with empty output. / 빈 출력으로 변환기 하나를 만든다. */
     private CldrGen() {
@@ -204,6 +212,16 @@ final class CldrGen extends DefaultHandler {
         } else if ("pluralRange".equals(name)) {
             String subkey = ":" + attributes.getValue("start") + ":" + attributes.getValue("end");
             addPlural("pluralRange", subkey, attributes.getValue("result"));
+        } else if (locale != null && "decimalFormats".equals(name)) {
+            latinDecimal = "latn".equals(attributes.getValue("numberSystem"));
+        } else if (latinDecimal && "decimalFormatLength".equals(name)) {
+            compactLength = attributes.getValue("type");
+        } else if (compactLength != null && "pattern".equals(name) && "other".equals(attributes.getValue("count"))
+                && attributes.getValue("alt") == null && attributes.getValue("type") != null) {
+            compactMagnitude = attributes.getValue("type");
+            if (compactMagnitude.matches("10+")) {
+                compactPattern = new StringBuilder();
+            }
         }
     }
 
@@ -231,6 +249,19 @@ final class CldrGen extends DefaultHandler {
             String value = pluralCondition.toString().split("@", 2)[0].trim().replaceAll("\\s+", " ");
             addPlural(pluralTable, ":" + pluralCategory, value.length() == 0 ? "always" : value);
             pluralCondition = null;
+        } else if ("pattern".equals(name) && compactPattern != null) {
+            String value = compactPattern.toString();
+            java.util.regex.Matcher zeros = java.util.regex.Pattern.compile("0+").matcher(value);
+            if (!"↑↑↑".equals(value) && ("0".equals(value) || zeros.find())) {
+                int magnitude = compactMagnitude.length() - 1;
+                int exponent = "0".equals(value) ? 0 : magnitude + 1 - zeros.group().length();
+                add("compactExponent", locale + ":" + compactLength + ":" + magnitude, Integer.toString(exponent));
+            }
+            compactPattern = null;
+        } else if ("decimalFormatLength".equals(name)) {
+            compactLength = null;
+        } else if ("decimalFormats".equals(name)) {
+            latinDecimal = false;
         }
     }
 
@@ -244,6 +275,9 @@ final class CldrGen extends DefaultHandler {
         }
         if (pluralCondition != null) {
             pluralCondition.append(value, start, length);
+        }
+        if (compactPattern != null) {
+            compactPattern.append(value, start, length);
         }
     }
 

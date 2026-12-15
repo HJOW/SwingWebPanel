@@ -1085,6 +1085,7 @@ Java 호스트 설정, 페이지·프레임·Worker의 비동기 진입점 노�
 - `Intl.Locale`은 언어·문자 체계·지역·변형과 유니코드 키워드 옵션을 처리한다. `maximize()`와 `minimize()`는 CLDR 48의 likelySubtags로 기본 부분 태그를 계산하고 확장을 유지한다.
 - `Intl.Locale.prototype.getCalendars()`, `getCollations()`, `getHourCycles()`, `getNumberingSystems()`, `getTimeZones()`, `getTextInfo()`, `getWeekInfo()`는 번들의 CLDR 48 및 IANA tzdb 2026c 자료를 사용한다. 시간대 조회는 태그의 명시 지역을 기준으로 정렬된 ID를 반환한다. 주간 정보는 ISO 요일 번호로 시작일과 주말을 제공한다. 이 조회는 날짜·숫자 서식이나 정렬 서비스와 독립적이다. [ECMA-402 제13판 §15](https://tc39.es/ecma402/2026/#locale-objects)
 - `Intl.ListFormat`은 CLDR 48에서 상속한 지역별 연결·선택·단위 템플릿을 사용한다. 긴 목록·짧은 목록·좁은 목록 각각에 대해 문자열 또는 유형을 표시한 조각을 돌려준다. 입력은 문자열 원소를 내는 이터러블이다. [ECMA-402 제13판 §14](https://tc39.es/ecma402/2026/#listformat-objects)
+- `Intl.PluralRules`는 CLDR 48의 기수·서수·구간 규칙을 사용한다. 숫자뿐 아니라 BigInt와 수를 나타내는 문자열의 정밀도를 유지하고, 유효 자리·소수 자리·반올림 방향·단위·끝 0과 축약 표기의 자릿수로 복수형 범주를 결정한다. [ECMA-402 제13판 §17](https://tc39.es/ecma402/2026/#pluralrules-objects), [UTS #35 Part 3의 복수형 피연산자](https://www.unicode.org/reports/tr35/tr35-numbers.html#Operands)
 - 로케일별 자료 조회와 숫자·날짜·정렬 등의 서비스는 P63-13-g에서 구현을 추적한다. 현재 `toLocaleString`과 `localeCompare`에는 기존 ECMA-262 기본 동작이 적용된다.
 
 ## 8.6 스크립트 음성 합성 (P63-13-e)

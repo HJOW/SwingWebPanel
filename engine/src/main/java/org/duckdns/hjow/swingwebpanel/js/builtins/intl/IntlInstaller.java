@@ -39,6 +39,7 @@ public final class IntlInstaller implements BuiltinInstaller {
         });
         LocaleBuiltins.install(realm, intl);
         ListFormatBuiltins.install(realm, intl);
+        PluralRulesBuiltins.install(realm, intl);
     }
 
     /** Reads a tag from a String or an initialized Locale or converts another Object to String. / 문자열이나 초기화된 Locale에서 태그를 읽거나 다른 객체를 문자열로 바꾼다. */
