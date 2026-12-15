@@ -107,10 +107,51 @@ public final class JpegXrDecoderTest {
         Check.equal(3, stream.primary.color, "full-resolution luma and chroma");
         Check.equal(1, stream.primary.bands, "DC only color image");
         Check.equal(1, alpha.primary.bands, "separate DC only alpha");
+        compareColorPixels(contents, "wic-bgra-dc.raw", 34, 31);
+    }
+
+    /** Compares YUV444 low-pass color and separate alpha with the WIC frequency packet results.
+     * YUV444 저역 색과 별도 알파를 WIC의 주파수 패킷 복호 결과와 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testFrequencyColorLowpassMatchesWindows() throws Exception {
+        compareColorLowpass("wic-bgra-lp-freq.wdp", 825, true);
+    }
+
+    /** Compares YUV444 low-pass color and separate alpha with the WIC spatial packet results.
+     * YUV444 저역 색과 별도 알파를 WIC의 공간 패킷 복호 결과와 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testSpatialColorLowpassMatchesWindows() throws Exception {
+        compareColorLowpass("wic-bgra-lp-spatial.wdp", 805, false);
+    }
+
+    /** Checks the ordering and bands of a color fixture and compares the independent pixels. / 색 시험 자료의 순서와 대역을 확인하고 독립 화소를 비교한다.
+     * @param file fixture file name / 시험 자료 파일 이름
+     * @param length encoded file length / 부호화 파일 길이
+     * @param frequency expected packet ordering mode / 기대 패킷 정렬 모드
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareColorLowpass(String file, int length, boolean frequency) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture(file, length);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        JpegXrCodestream alpha = new JpegXrCodestream(contents, container.alpha, DecodeLimits.DEFAULT);
+        Check.equal(3, stream.primary.color, "full-resolution luma and chroma");
+        Check.equal(2, stream.primary.bands, "low-pass color image");
+        Check.equal(2, alpha.primary.bands, "separate low-pass alpha");
+        Check.isTrue(frequency == stream.image.frequencyMode && frequency == alpha.image.frequencyMode, "expected packet ordering");
+        compareColorPixels(contents, "wic-bgra-lp.raw", 35, 33);
+    }
+
+    /** Compares WIC BGRA samples with the decoder's ARGB pixels. / WIC의 BGRA 표본과 복호기의 ARGB 화소를 비교한다.
+     * @param contents encoded file / 부호화 파일
+     * @param raw WIC BGRA fixture file name / WIC BGRA 시험 자료 파일 이름
+     * @param width expected visible width / 기대 표시 폭
+     * @param height expected visible height / 기대 표시 높이
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareColorPixels(byte[] contents, String raw, int width, int height) throws Exception {
         DecodedImage image = new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
-        Check.equal(34, image.getWidth(), "color width matches WIC");
-        Check.equal(31, image.getHeight(), "color height matches WIC");
-        byte[] expected = JpegXrContainerTest.fixture("wic-bgra-dc.raw", 34 * 31 * 4);
+        Check.equal(width, image.getWidth(), "color width matches WIC");
+        Check.equal(height, image.getHeight(), "color height matches WIC");
+        byte[] expected = JpegXrContainerTest.fixture(raw, width * height * 4);
         int[] pixels = image.getFrames().get(0).getArgb();
         // WIC에서 추출한 BGRA 순서와 Java의 ARGB 정수 표현을 맞춰 비교한다.
         for (int i = 0; i < pixels.length; i++) {
