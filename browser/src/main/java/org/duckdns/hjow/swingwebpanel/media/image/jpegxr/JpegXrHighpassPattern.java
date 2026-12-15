@@ -3,8 +3,8 @@ package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Decodes grayscale and YUV high-pass coded-block patterns (T.832 §§8.7.17 and 8.10).
- * T.832 8.7.17·8.10절에 따라 회색과 YUV의 고역 부호화 블록 패턴을 복호한다. */
+/** Decodes joint or independent high-pass coded-block patterns (T.832 §§8.7.17 and 8.10).
+ * T.832 8.7.17·8.10절에 따라 공동 또는 개별 고역 부호화 블록 패턴을 복호한다. */
 final class JpegXrHighpassPattern {
     /** Prefix tables for the group count and for grayscale subblock flags (Tables 59 and 60). / 그룹 개수와 회색 하위 블록 플래그의 접두 표(표 59·60). */
     private static final JpegXrVlc[] COUNTS = {
@@ -45,6 +45,8 @@ final class JpegXrHighpassPattern {
     private final JpegXrVlc.Adaptive subblocks;
     /** Internal color format used by the chroma block flags. / 색차 블록 플래그가 따르는 내부 색 형식. */
     private final int color;
+    /** Whether a shared pattern encodes luma and both chroma components. / 공통 패턴이 휘도와 두 색차 성분을 함께 부호화하는지 여부. */
+    private final boolean joint;
     /** Patterns of the previous macroblock row by component. / 이전 매크로블록 행의 성분별 패턴. */
     private final int[][] above;
     /** Patterns of the previous macroblock in the current row, by component. / 현재 행 이전 매크로블록의 성분별 패턴. */
@@ -69,9 +71,10 @@ final class JpegXrHighpassPattern {
      * @param color internal color format / 내부 색 형식 */
     JpegXrHighpassPattern(int width, int components, int color) {
         this.color = color;
+        joint = color >= 1 && color <= 3;
         above = new int[components][width];
         left = new int[components];
-        subblocks = components == 1 ? new JpegXrVlc.Adaptive(COUNTS, DELTAS) : new JpegXrVlc.Adaptive(YUV_SUBBLOCKS, YUV_DELTAS);
+        subblocks = joint ? new JpegXrVlc.Adaptive(YUV_SUBBLOCKS, YUV_DELTAS) : new JpegXrVlc.Adaptive(COUNTS, DELTAS);
     }
 
     /** Reads the residual mask, restores its prediction and updates the macroblock contexts.
@@ -82,33 +85,11 @@ final class JpegXrHighpassPattern {
      * @param masks hierarchical block mask to fill for each component / 성분별 계층형 하위 블록 마스크를 채울 배열
      * @throws MediaException for invalid or truncated pattern data / 패턴 자료가 잘못되거나 잘리면 발생 */
     void read(JpegXrBits bits, int x, int y, int[] masks) throws MediaException {
-        int present = readGroups(bits, groups.read(bits));
         Arrays.fill(masks, 0);
-        // 잔차가 있다고 표시된 그룹에 대해서만 하위 블록 마스크를 읽는다.
-        for (int group = 0; group < 4; group++) {
-            if ((present & (1 << group)) == 0) {
-                continue;
-            }
-            int symbol = subblocks.read(bits) + 1;
-            int chroma = 0;
-            // YUV 기호가 색차를 포함하면 색차 존재 플래그와 휘도 기호의 확장을 읽는다.
-            if (symbol >= 6) {
-                chroma = CHROMA_FLAGS.read(bits) + 1;
-                if (symbol >= 9) {
-                    symbol += CHROMA_FLAGS.read(bits);
-                }
-                symbol -= 6;
-            }
-            int width = SUBBLOCK_WIDTH[symbol];
-            int index = SUBBLOCK_BASE[symbol] + (width == 0 ? 0 : bits.read(width));
-            int shift = group * 4;
-            masks[0] |= SUBBLOCK_MASK[index] << shift;
-            // 현재 그룹에 있는 색차 성분의 블록 위치를 각각 읽는다.
-            for (int component = 1; component < masks.length; component++) {
-                if ((chroma & (1 << (component - 1))) != 0) {
-                    masks[component] |= readChromaGroup(bits, group);
-                }
-            }
+        int patterns = joint ? 1 : masks.length;
+        // 공동 색차 형식은 그룹을 한 번 읽고, 개별 형식은 성분마다 읽는다.
+        for (int i = 0; i < patterns; i++) {
+            readGroups(bits, masks, i);
         }
         // 성분마다 이웃은 독립적으로 참조하지만 두 색차 성분은 적응 모델을 공유한다.
         for (int i = 0; i < masks.length; i++) {
@@ -123,6 +104,41 @@ final class JpegXrHighpassPattern {
         if (x % 16 == 0 || x == above[0].length - 1) {
             groups.adapt();
             subblocks.adapt();
+        }
+    }
+
+    /** Reads the residual groups for one component or one joint YUV pattern.
+     * 한 성분 또는 공동 YUV 패턴의 잔차 그룹을 읽는다.
+     * @param bits high-pass packet / 고역 패킷
+     * @param masks residual mask by component / 성분별 잔차 마스크
+     * @param component starting component index / 첫 성분 번호
+     * @throws MediaException for invalid or truncated pattern data / 패턴이 잘못되거나 잘리면 발생 */
+    private void readGroups(JpegXrBits bits, int[] masks, int component) throws MediaException {
+        int present = readGroups(bits, groups.read(bits));
+        // 잔차가 있다고 표시된 그룹에 대해서만 하위 블록 마스크를 읽는다.
+        for (int group = 0; group < 4; group++) {
+            if ((present & (1 << group)) == 0) {
+                continue;
+            }
+            int symbol = subblocks.read(bits) + 1;
+            int chroma = 0;
+            // 공동 YUV 기호가 색차를 포함하면 색차 플래그와 휘도 기호의 확장을 읽는다.
+            if (symbol >= 6) {
+                chroma = CHROMA_FLAGS.read(bits) + 1;
+                if (symbol >= 9) {
+                    symbol += CHROMA_FLAGS.read(bits);
+                }
+                symbol -= 6;
+            }
+            int width = SUBBLOCK_WIDTH[symbol];
+            int index = SUBBLOCK_BASE[symbol] + (width == 0 ? 0 : bits.read(width));
+            masks[component] |= SUBBLOCK_MASK[index] << (group * 4);
+            if ((chroma & 1) != 0) {
+                masks[1] |= readChromaGroup(bits, group);
+            }
+            if ((chroma & 2) != 0) {
+                masks[2] |= readChromaGroup(bits, group);
+            }
         }
     }
 

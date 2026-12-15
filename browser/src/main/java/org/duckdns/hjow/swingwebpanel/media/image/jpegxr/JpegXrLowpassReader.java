@@ -23,8 +23,10 @@ final class JpegXrLowpassReader {
     private final JpegXrRunLevel runLevel = new JpegXrRunLevel();
     /** Refinement model for the first component. / 첫 번째 성분의 보정 모델. */
     private final JpegXrCoefficientModel lumaModel = new JpegXrCoefficientModel(4, 12);
-    /** Shared refinement model for the two chroma components. / 색차 성분 두 개가 공유하는 보정 모델. */
+    /** Shared refinement model for the remaining components. / 나머지 성분이 공유하는 보정 모델. */
     private final JpegXrCoefficientModel chromaModel;
+    /** Whether the component presence flags are coded jointly. / 성분 존재 플래그를 함께 부호화하는지 여부. */
+    private final boolean jointPresence;
     /** Chroma transpose table for subsampled planes, or null at full resolution. / 서브샘플 평면의 색차 전치 표. 전체 해상도면 null. */
     private final int[] chromaTranspose;
     /** Unmapped coefficients in coded scan order. / 위치를 다시 배열하기 전의 탐색 순서 계수. */
@@ -50,7 +52,8 @@ final class JpegXrLowpassReader {
         left = new int[plane.components][3];
         aboveQuantizers = new int[width];
         chromaTranspose = plane.color == 1 ? TRANSPOSE_420 : plane.color == 2 ? TRANSPOSE_422 : null;
-        chromaModel = new JpegXrCoefficientModel(4, plane.color == 1 ? 37 : plane.color == 2 ? 18 : 6);
+        chromaModel = JpegXrCoefficientModel.secondary(1, plane.color, plane.components);
+        jointPresence = plane.color >= 1 && plane.color <= 3;
     }
 
     /** Reads and predicts one macroblock's low-pass coefficients. / 매크로블록 하나의 저역 계수를 읽고 예측한다.
@@ -137,8 +140,13 @@ final class JpegXrLowpassReader {
      * @return flags indexed by component / 성분별 플래그
      * @throws MediaException if the mask is truncated / 마스크가 잘리면 발생 */
     private int readPresence(JpegXrBits bits) throws MediaException {
-        if (above.length == 1) {
-            return bits.read(1);
+        if (!jointPresence) {
+            int mask = 0;
+            // 회색·YUVK·다성분에서는 먼저 낮은 성분 번호부터 개별 존재 비트를 읽는다.
+            for (int i = 0; i < above.length; i++) {
+                mask |= bits.read(1) << i;
+            }
+            return mask;
         }
         int max = chromaTranspose == null ? 7 : 3;
         int mask;

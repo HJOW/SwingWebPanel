@@ -344,6 +344,53 @@ public final class JpegXrDecoderTest {
         compareLinear("jpegxr-rgbe", 4869, 23, 21, 1);
     }
 
+    /** Checks both CMYK mappings by comparing all four ink channels before display conversion.
+     * 표시 변환 전에 네 잉크 채널을 비교하여 두 CMYK 배치를 검증한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testCmykInkSamples() throws Exception {
+        compareCmyk("wic-cmyk32", false, 1);
+        compareCmyk("jpegxr-cmyk-direct32", true, 1);
+        compareCmyk("jpegxr-cmyk64", false, 2);
+        compareCmyk("jpegxr-cmyk-direct64", true, 2);
+    }
+
+    /** Compares the ink values of one CMYK test image. / CMYK 시험 영상 하나의 잉크 값을 비교한다.
+     * @param name encoded and reference fixture basename / 부호화 및 기준 자료 이름
+     * @param direct whether the stream uses CMYKDIRECT / 스트림이 CMYKDIRECT를 사용하는지 여부
+     * @param bytes bytes per native sample / 원래 표본당 바이트 개수
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareCmyk(String name, boolean direct, int bytes) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture(name + ".wdp", 2508 + bytes);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(4, stream.primary.color, "CMYK internal YUVK representation");
+        Check.equal(4, stream.primary.bands, "full CMYK transform bands");
+        Check.equal(direct ? 5 : 4, stream.image.outputColor, "CMYK color conversion");
+        int[][] planes = JpegXrDecoder.reconstruct(stream);
+        JpegXrImageHeader image = stream.image;
+        int stride = image.width + image.leftMargin + image.rightMargin;
+        JpegXrSampleFormat format = new JpegXrSampleFormat(image.outputDepth, stream.primary);
+        byte[] reference = JpegXrContainerTest.fixture(name + ".raw", image.width * image.height * 4 * bytes);
+        // 여백을 건너뛰고 기준 파일의 색판 순서로 얻은 네 표본을 각각 비교한다.
+        for (int y = 0; y < image.height; y++) {
+            int start = stride * (image.topMargin + y) + image.leftMargin;
+            // 손실 없는 원래 위치의 CMYK 표본은 기준값과 일치해야 한다.
+            for (int x = 0; x < image.width; x++) {
+                int p = start + x;
+                long ink = format.cmyk(planes[0][p], planes[1][p], planes[2][p], planes[3][p], direct);
+                int expected = (y * image.width + x) * 4 * bytes;
+                // 포장된 각 16비트 채널을 같은 범위로 환산한 기준값과 대조한다.
+                for (int c = 0; c < 4; c++) {
+                    int offset = expected + c * bytes;
+                    int correct = reference[offset] & 255;
+                    correct = bytes == 2 ? correct | ((reference[offset + 1] & 255) << 8) : correct * 257;
+                    Check.equal(correct, (int) (ink >>> (48 - c * 16)) & 65535,
+                            name + " ink at " + x + "," + y + "," + c);
+                }
+            }
+        }
+    }
+
     /** Compares the clipped linear display with independently calculated sRGB output.
      * 선형 표본을 범위 제한한 표시 결과를 독립적으로 계산한 sRGB 출력과 비교한다.
      * @param fixture encoded and raw fixture basename / 부호화 및 기준 시험 자료 이름

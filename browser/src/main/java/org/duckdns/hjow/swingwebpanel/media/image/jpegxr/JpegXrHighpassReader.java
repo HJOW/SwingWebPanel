@@ -50,8 +50,7 @@ final class JpegXrHighpassReader {
         this.width = width;
         patterns = new JpegXrHighpassPattern(width, components, color);
         masks = new int[components];
-        chromaModel = color == 1 ? new JpegXrCoefficientModel(0, 2)
-                : color == 2 ? new JpegXrCoefficientModel(0, 1) : new JpegXrCoefficientModel(0, 8, 4);
+        chromaModel = JpegXrCoefficientModel.secondary(2, color, components);
     }
 
     /** Reads sixteen high-pass blocks and returns them in raster order within their macroblock.
@@ -112,8 +111,9 @@ final class JpegXrHighpassReader {
         int[] luma = lowpass[0];
         long strengthHorizontal = Math.abs((long) luma[1]) + Math.abs((long) luma[2]) + Math.abs((long) luma[3]);
         long strengthVertical = Math.abs((long) luma[4]) + Math.abs((long) luma[8]) + Math.abs((long) luma[12]);
-        // 두 색차 성분에서 표본 간격에 맞춘 축 위치의 계수를 휘도의 합에 더한다.
-        for (int i = 1; i < lowpass.length; i++) {
+        int colorComponents = color >= 1 && color <= 4 ? 3 : 1;
+        // YUV·YUVK에서는 두 색차 성분의 축 계수를 휘도 합에 더한다.
+        for (int i = 1; i < colorComponents; i++) {
             strengthHorizontal += Math.abs((long) lowpass[i][1]);
             strengthVertical += Math.abs((long) lowpass[i][color == 1 || color == 2 ? 2 : 4]);
             if (color == 2) {

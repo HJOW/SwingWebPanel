@@ -5,6 +5,17 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
 /** Tracks the refinement width of one component group within a JPEG XR band (T.832 §8.12).
  * T.832 8.12절에 따라 JPEG XR 밴드 하나에서 성분 그룹의 보정 비트 너비를 추적한다. */
 final class JpegXrCoefficientModel {
+    /** Initial DC, low-pass and high-pass refinement widths. / DC·저역·고역의 초기 보정 비트 너비. */
+    private static final int[] INITIAL_WIDTHS = { 8, 4, 0 };
+    /** Refinement weights for additional full-resolution components by band (T.832 table 116).
+     * T.832 표 116의 대역 및 전체 해상도 추가 성분 수별 보정 가중치. */
+    private static final int[][] FULL_WEIGHTS = {
+            { 0, 240, 120, 80, 60, 48, 40, 34, 30, 27, 24, 22, 20, 18, 17, 16 },
+            { 0, 12, 6, 4, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1 },
+            { 0, 16, 8, 5, 4, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1 }
+    };
+    /** Refinement weights for subsampled color (4:2:0 and 4:2:2) by band. / 서브샘플 색(4:2:0, 4:2:2)의 대역별 보정 가중치. */
+    private static final int[][] SUBSAMPLED_WEIGHTS = { { 120, 37, 2 }, { 120, 18, 1 } };
     /** Current number of refinement bits. / 현재 보정 비트 수. */
     int bits;
     /** Cumulative model state. / 누적 모델 상태. */
@@ -29,6 +40,20 @@ final class JpegXrCoefficientModel {
         this.bits = bits;
         this.weight = weight;
         this.shift = shift;
+    }
+
+    /** Starts the refinement model shared by every component after the first.
+     * 첫 성분을 제외한 각 성분이 공유하는 보정 모델을 시작한다.
+     * @param band zero for DC, one for LP, two for HP / DC는 0, 저역은 1, 고역은 2
+     * @param color coded plane color identifier / 부호화 평면 색 번호
+     * @param components number of components in the plane / 평면의 성분 수
+     * @return refinement model for the additional components / 추가 성분의 보정 모델 */
+    static JpegXrCoefficientModel secondary(int band, int color, int components) {
+        // 서브샘플 색차에는 부호화 성분 개수와 무관한 가중치 표를 적용한다.
+        if (color == 1 || color == 2) {
+            return new JpegXrCoefficientModel(INITIAL_WIDTHS[band], SUBSAMPLED_WEIGHTS[color - 1][band]);
+        }
+        return new JpegXrCoefficientModel(INITIAL_WIDTHS[band], FULL_WEIGHTS[band][components - 1], band == 2 ? 4 : 0);
     }
 
     /** Updates the model after one macroblock. / 매크로블록 하나를 처리한 뒤 모델을 갱신한다.

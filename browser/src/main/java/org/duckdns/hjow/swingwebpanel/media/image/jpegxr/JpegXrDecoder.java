@@ -205,7 +205,7 @@ public final class JpegXrDecoder implements ImageDecoder {
      * @param stream primary image or separate alpha codestream / 기본 영상 또는 별도 알파의 부호화 스트림
      * @return padded sample planes in component order / 성분 순서의 여백 포함 표본 평면들
      * @throws MediaException if decoding fails or is interrupted / 복호가 실패하거나 취소되면 발생 */
-    private static int[][] reconstruct(JpegXrCodestream stream) throws MediaException {
+    static int[][] reconstruct(JpegXrCodestream stream) throws MediaException {
         JpegXrImageHeader header = stream.image;
         int codedWidth = header.width + header.leftMargin + header.rightMargin;
         int codedHeight = header.height + header.topMargin + header.bottomMargin;

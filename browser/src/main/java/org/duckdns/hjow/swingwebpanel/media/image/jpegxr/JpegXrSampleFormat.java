@@ -159,6 +159,49 @@ final class JpegXrSampleFormat {
         return Math.scalb(value < 0 ? -mantissaValue : (double) mantissaValue, Math.max(1, exponent) - 25);
     }
 
+    /** Restores and packs four CMYK samples into unsigned sixteen-bit channels.
+     * CMYK 표본 네 개를 복원해 부호 없는 16비트 채널로 묶는다.
+     * @param y first YUVK plane sample / 첫 YUVK 평면 표본
+     * @param u second YUVK plane sample / 두 번째 YUVK 평면 표본
+     * @param v third YUVK plane sample / 세 번째 YUVK 평면 표본
+     * @param k fourth YUVK plane sample / 네 번째 YUVK 평면 표본
+     * @param direct whether to use the CMYKDIRECT output mapping / CMYKDIRECT 출력 배열인지 여부
+     * @return four unsigned samples packed as CMYK from the most significant end / 상위 비트부터 CMYK 순서로 담은 부호 없는 표본 네 개 */
+    long cmyk(long y, long u, long v, long k, boolean direct) {
+        int cyan;
+        int magenta;
+        int yellow;
+        int black;
+        int midpoint = (depth == 2 ? 32768 : 128) >>> shift;
+        // 직접 색은 성분을 재배열하고, 일반 CMYK에는 정수 역색변환과 채널별 바이어스가 필요하다.
+        if (direct) {
+            cyan = ink(u, midpoint);
+            magenta = ink(v, midpoint);
+            yellow = ink(k, midpoint);
+            black = ink(y, midpoint);
+        } else {
+            long rawBlack = k + (y >> 1);
+            long rawMagenta = rawBlack - y - (u >> 1);
+            long rawCyan = u + rawMagenta + (v >> 1);
+            int bias = midpoint >> 1;
+            cyan = ink(rawCyan, bias);
+            magenta = ink(rawMagenta, bias);
+            yellow = ink(rawCyan - v, bias);
+            black = ink(rawBlack, -bias);
+        }
+        return (long) cyan << 48 | (long) magenta << 32 | (long) yellow << 16 | black;
+    }
+
+    /** Applies the CMYK channel bias and normalizes the restored sample to sixteen bits.
+     * CMYK 채널 바이어스를 적용하고 복원한 표본을 16비트로 맞춘다.
+     * @param value reconstructed CMYK sample / 복원한 CMYK 표본
+     * @param bias channel bias in the coded range / 부호화 범위에서의 채널 바이어스
+     * @return unsigned sixteen-bit ink sample / 부호 없는 16비트 잉크 표본 */
+    private int ink(long value, int bias) {
+        long sample = (scaled ? (value + (depth == 2 ? 4 : 3)) >> 3 : value) + bias;
+        return depth == 2 ? clip(sample << shift, 65535) : clip(sample, 255) * 257;
+    }
+
     /** Preserves the original unsigned sixteen-bit precision for opacity calculations.
      * 알파 연산 동안 부호 없는 원래 16비트 정밀도를 유지한다.
      * @param sample signed reconstructed BD16 sample / 복원한 부호 있는 BD16 표본

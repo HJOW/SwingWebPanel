@@ -7,8 +7,6 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
 final class JpegXrDcReader {
     /** Prefix codes of the jointly signalled YUV presence flags, indexed by flag value. / YUV 성분 존재 값으로 조회하는 접두 코드. */
     private static final JpegXrVlc YUV_PRESENCE = new JpegXrVlc("10", "001", "00001", "0001", "11", "010", "00000", "011");
-    /** Secondary DC model weights by coded component count. / 부호화 성분 수에 따른 두 번째 DC 모델의 가중치. */
-    private static final int[] SECONDARY_WEIGHTS = { 0, 240, 120, 80, 60, 48, 40, 34, 30, 27, 24, 22, 20, 18, 17, 16 };
 
     /** Whether YUV components use a shared prefix for their presence flags. / YUV 성분이 존재 접두 코드를 공유하는지 여부. */
     private final boolean yuv;
@@ -24,12 +22,11 @@ final class JpegXrDcReader {
      * @throws MediaException if the component count exceeds the DC model table / 성분 수가 DC 모델 표의 범위를 넘으면 발생 */
     JpegXrDcReader(JpegXrPlaneHeader plane) throws MediaException {
         components = plane.components;
-        if (components < 1 || components > SECONDARY_WEIGHTS.length) {
+        if (components < 1 || components > 16) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported DC component count");
         }
         yuv = plane.color >= 1 && plane.color <= 3;
-        int secondaryWeight = plane.color == 1 || plane.color == 2 ? 120 : SECONDARY_WEIGHTS[components - 1];
-        models = new JpegXrCoefficientModel[] { new JpegXrCoefficientModel(8, 240), new JpegXrCoefficientModel(8, secondaryWeight) };
+        models = new JpegXrCoefficientModel[] { new JpegXrCoefficientModel(8, 240), JpegXrCoefficientModel.secondary(0, plane.color, components) };
     }
 
     /** Reads a macroblock of DC residuals into a caller's component array. / 매크로블록 하나의 DC 잔차를 호출자의 성분 배열에 읽는다.
