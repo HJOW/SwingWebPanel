@@ -14,6 +14,8 @@ final class RtcDtlsTransport {
     private static final String ENDPOINT_CLASS = "org.duckdns.hjow.swingwebpanel.tls13.dtls.DtlsDatagramEndpoint";
     /** Datagram endpoint instance owned by this connection. / 연결이 소유하는 데이터그램 끝점 인스턴스. */
     private final Object endpoint;
+    /** Optional application-selected identity preserved when replacing the route. / 경로를 교체할 때 유지하는 앱에서 고른 선택 식별자. */
+    private final RtcCertificateIdentity certificate;
     /** Optional module method for the local certificate fingerprint. / 로컬 인증서 지문용 선택 모듈 메서드. */
     private final Method fingerprintMethod;
     /** Optional module method for starting DTLS. / DTLS 시작용 선택 모듈 메서드. */
@@ -43,9 +45,15 @@ final class RtcDtlsTransport {
     /** Whether a protocol failure closed the association. / 프로토콜 오류로 연결을 닫았는지 여부. */
     private volatile boolean failed;
 
-    /** Creates a local DTLS identity using the optional module. / 선택 모듈로 로컬 DTLS 식별자를 만든다.
-     * @throws IOException if the module is missing or incompatible / 모듈이 없거나 호환되지 않을 때 */
+    /** Creates an endpoint with its own default signing identity. / 자체 기본 서명 식별자를 가진 끝점을 만든다.
+     * @throws IOException if the optional module is missing or incompatible / 선택 모듈이 없거나 호환되지 않을 때 */
     RtcDtlsTransport() throws IOException {
+        this(null);
+    }
+
+    /** Creates a DTLS endpoint from the selected certificate or a fresh default. / 고른 인증서 또는 새 기본 인증서로 DTLS 끝점을 만든다. */
+    RtcDtlsTransport(RtcCertificateIdentity certificate) throws IOException {
+        this.certificate = certificate;
         try {
             Class<?> type = Class.forName(ENDPOINT_CLASS);
             fingerprintMethod = type.getMethod("getFingerprint");
@@ -58,7 +66,12 @@ final class RtcDtlsTransport {
             closeMethod = type.getMethod("close");
             exportMethod = type.getMethod("exportSrtp");
             certificatesMethod = certificatesMethod(type);
-            endpoint = type.newInstance();
+            if (certificate == null) {
+                endpoint = type.newInstance();
+            } else {
+                Object signer = certificate.key();
+                endpoint = type.getConstructor(signer.getClass()).newInstance(signer);
+            }
         } catch (ClassNotFoundException e) {
             throw new IOException("The optional SwingWebPanel TLS module is required for DTLS", e);
         } catch (Exception e) {
@@ -66,6 +79,11 @@ final class RtcDtlsTransport {
         } catch (LinkageError e) {
             throw new IOException("The optional DTLS endpoint could not be linked", e);
         }
+    }
+
+    /** Returns the explicitly selected certificate for another transport generation. / 다음 전송 세대에서 쓸 명시적으로 선택한 인증서를 반환한다. */
+    RtcCertificateIdentity certificate() {
+        return certificate;
     }
 
     /** Looks for the certificate getter while preserving compatibility with earlier TLS modules. / 이전 TLS 모듈과 호환되도록 인증서 접근 메서드를 선택적으로 찾는다. */

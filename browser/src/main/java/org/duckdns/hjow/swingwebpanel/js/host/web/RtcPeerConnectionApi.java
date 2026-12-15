@@ -36,6 +36,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoEncoder;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcAudioPacketizer;
+import org.duckdns.hjow.swingwebpanel.net.rtc.RtcCertificateIdentity;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcMsid;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcSignalingSession.State;
@@ -53,6 +54,8 @@ final class RtcPeerConnectionApi {
     private final PageScripts page;
     /** Realm, stream and event wrapper services. / 렐름·스트림·이벤트 래퍼 서비스. */
     private final WebApis api;
+    /** Certificate factory and selection policy for this Window. / 이 Window의 인증서 팩터리와 선택 정책. */
+    private final RtcCertificateApi certificates;
 
     /** Captures the document on which the peers are created. / 피어를 만드는 문서를 확보한다.
      * @param page active page scripts / 활성 페이지 스크립트
@@ -60,6 +63,7 @@ final class RtcPeerConnectionApi {
     RtcPeerConnectionApi(PageScripts page, WebApis api) {
         this.page = page;
         this.api = api;
+        certificates = new RtcCertificateApi(page, api);
     }
 
     /** Installs the peer and the video receive event interfaces. / 피어 및 비디오 수신 이벤트 인터페이스를 설치한다. */
@@ -126,6 +130,7 @@ final class RtcPeerConnectionApi {
             }
         });
         bridge.setConstructor("RTCPeerConnection", constructor);
+        certificates.install(constructor);
     }
 
     /** Captures configuration before allocating the transport. / 전송을 할당하기 전에 구성을 확보한다.
@@ -137,6 +142,7 @@ final class RtcPeerConnectionApi {
         if (config == null) {
             return parsed;
         }
+        parsed.certificate = certificates.configuration(config.get("certificates"));
         JsValue servers = config.get("iceServers");
         if (!servers.isUndefined()) {
             IteratorRecord iterator = IteratorRecord.from(api.realm(), servers);
@@ -261,6 +267,8 @@ final class RtcPeerConnectionApi {
         private final List<TurnServerCredentials> turnServers = new ArrayList<TurnServerCredentials>();
         /** Whether the configuration restricts connections to TURN. / 구성이 TURN 연결만 허용하는지 여부. */
         private boolean relayOnly;
+        /** Application-chosen DTLS signing identity or null for the default. / 앱이 고른 DTLS 서명 식별자. 기본값을 사용하면 null. */
+        private RtcCertificateIdentity certificate;
     }
 
     /** Allocates local UDP and DTLS state. / 로컬 UDP 및 DTLS 상태를 할당한다.
@@ -272,7 +280,7 @@ final class RtcPeerConnectionApi {
         }
         try {
             return new RtcHostTransport(localAddress(), new SecureRandom(), new ArrayList<StunServer>(settings.stunServers),
-                    settings.turnServers, settings.relayOnly);
+                    settings.turnServers, settings.relayOnly, settings.certificate);
         } catch (IOException failure) {
             throw error("OperationError", failure.getMessage());
         }

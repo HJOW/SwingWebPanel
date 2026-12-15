@@ -138,7 +138,20 @@ public final class RtcHostTransport {
      * @throws IOException when initialization fails / 초기화에 실패할 때 */
     public RtcHostTransport(InetAddress address, SecureRandom random, List<StunServer> stunServers,
             List<TurnServerCredentials> turnServers, boolean relayOnly) throws IOException {
-        this(address, null, random, new RtcDtlsTransport(), null, stunServers, turnServers, relayOnly);
+        this(address, random, stunServers, turnServers, relayOnly, null);
+    }
+
+    /** Opens a peer using a supplied application certificate or the generated default. / 앱 인증서 또는 생성한 기본 인증서로 피어를 연다.
+     * @param address local unicast candidate address / 로컬 유니캐스트 후보 주소
+     * @param random secure transport random source / 전송의 안전한 난수원
+     * @param stunServers ICE STUN servers / ICE STUN 서버
+     * @param turnServers ICE TURN servers / ICE TURN 서버
+     * @param relayOnly restrict connections to TURN relays / TURN 릴레이로 연결 제한 여부
+     * @param certificate application-provided identity or null / 앱에서 제공한 식별자 또는 null
+     * @throws IOException if DTLS or the local socket cannot initialize / DTLS 또는 로컬 소켓을 초기화할 수 없을 때 */
+    public RtcHostTransport(InetAddress address, SecureRandom random, List<StunServer> stunServers,
+            List<TurnServerCredentials> turnServers, boolean relayOnly, RtcCertificateIdentity certificate) throws IOException {
+        this(address, null, random, new RtcDtlsTransport(certificate), null, stunServers, turnServers, relayOnly);
     }
 
     /** Creates the local candidate and its matching local SDP writer. / 로컬 후보와 대응하는 로컬 SDP 작성기를 만든다.
@@ -289,7 +302,7 @@ public final class RtcHostTransport {
             throw new IllegalStateException("The ICE generation is closed");
         }
         return new RtcHostTransport(ice.getLocalAddress().getAddress(), localFingerprint, random,
-                security == null ? null : new RtcDtlsTransport(), this, stunServers, turnServers, relayOnly);
+                security == null ? null : new RtcDtlsTransport(security.certificate()), this, stunServers, turnServers, relayOnly);
     }
 
     /** Determines whether the selected remote route's ICE credentials are replaced. / 선택한 원격 경로의 ICE 인증 정보가 교체되는지 판단한다.

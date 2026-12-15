@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-k3-a ECDSA WebRTC 인증서 생성과 실제 DTLS 사용 (2026-12-15) ===
+현재 작업 번호: P63-07-k3-a 완료.
+완료한 내용: ECDSA P-256 인증서를 브라우저의 제한된 암호 작업 큐에서 생성하며 유효 기간과 오리진을 검증한다. RTCCertificate는 만료 시각과 SHA-256 지문을 제공하고, 선택 TLS의 DTLS 끝점은 별도 서명기 복사본을 사용한다. 앱 인증서는 ICE 재시작 뒤에도 같은 SDP 지문을 유지한다.
+변경 파일: RtcCertificateApi, RtcCertificateIdentity, RtcPeerConnectionApi, CryptoApi, RtcDtlsTransport, RtcHostTransport, 선택 TLS의 DtlsDatagramEndpoint 및 DtlsIdentity, RtcCertificateApiTest, 계획·진행 문서.
+검증 결과: JDK 6u45 컴파일 및 PDF·비디오 프로필 Maven Identity 집중 회귀 16건 통과(build/p63-07-k3a-certificate-maven.log). 새 브라우저 JAR에서 선택 TLS 없이 API 오류 시험 1건, TLS 동봉 시 실제 DER 지문·재시작·재사용과 만료 시험 2건 통과(build/p63-07-k3a-detached-cert.log, build/p63-07-k3a-certificates-focus.log). sourcecheck 위반 0건.
+미해결 사항: RSA 서명 및 인증서 생성은 P63-07-k3-b, 같은 오리진의 인증서 구조화 복제는 P63-07-k3-c에 남아 있다.
+다음 작업 번호: P63-07-k3-b.
+
 === P63-07-k2 WebRTC 전송 객체와 상태 이벤트 (2026-12-15) ===
 현재 작업 번호: P63-07-k2 완료.
 완료한 내용: 협상된 전송을 RTCIceTransport·RTCDtlsTransport·RTCSctpTransport로 노출했다. pc.sctp, RTP 송수신자 전송, ICE 후보 쌍과 인증 정보, DTLS의 원격 DER ArrayBuffer 및 SCTP 협상 한도를 실제 경로에 연결했다. 같은 전송 세대의 래퍼는 정체성을 유지하고 새 전송이 확정되면 이전 래퍼에 종료 상태를 알린다.

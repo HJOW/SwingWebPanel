@@ -20,6 +20,8 @@ import org.duckdns.hjow.swingwebpanel.tls13.x509.X509Exception;
 public final class DtlsIdentity {
     /** Lifetime of a locally generated certificate. / 로컬에서 생성한 인증서의 유효 기간. */
     private static final long VALIDITY_MS = 30L * 24 * 60 * 60 * 1000;
+    /** Maximum validity of an application-generated WebRTC certificate. / 앱에서 생성한 WebRTC 인증서의 최대 유효 기간. */
+    private static final long MAX_VALIDITY_MS = 365L * 24 * 60 * 60 * 1000;
     /** Milliseconds of clock difference permitted before local issuance. / 로컬 발급 전 허용할 시계 차이의 밀리초. */
     private static final long NOT_BEFORE_SKEW_MS = 5L * 60 * 1000;
     /** End boundary for RFC 5280 UTCTime encoding. / RFC 5280 UTCTime 인코딩의 종료 경계. */
@@ -43,6 +45,8 @@ public final class DtlsIdentity {
     private final byte[] certificate;
     /** SHA-256 fingerprint of the full DER certificate. / 전체 DER 인증서의 SHA-256 지문. */
     private final byte[] fingerprint;
+    /** Requested expiration timestamp in milliseconds. / 밀리초 단위로 요청한 만료 시각. */
+    private final long expires;
     /** Whether the private scalar has been released. / 비밀 스칼라가 해제됐는지 여부. */
     private boolean closed;
 
@@ -50,10 +54,20 @@ public final class DtlsIdentity {
      * @param random secure random source / 안전한 난수원
      * @param nowMillis current UTC time / 현재 UTC 시각 */
     public DtlsIdentity(SecureRandom random, long nowMillis) {
-        if (random == null || nowMillis < NOT_BEFORE_SKEW_MS || nowMillis > YEAR_9999_END - VALIDITY_MS) {
+        this(random, nowMillis, VALIDITY_MS);
+    }
+
+    /** Generates an identity for a specific certificate lifetime. / 지정된 인증서 수명으로 식별자를 생성한다.
+     * @param random secure random source / 안전한 난수원
+     * @param nowMillis current UTC time / 현재 UTC 시각
+     * @param lifetimeMillis requested lifetime in milliseconds / 밀리초 단위로 요청한 수명 */
+    public DtlsIdentity(SecureRandom random, long nowMillis, long lifetimeMillis) {
+        if (random == null || lifetimeMillis < 0 || lifetimeMillis > MAX_VALIDITY_MS || nowMillis < NOT_BEFORE_SKEW_MS
+                || nowMillis > YEAR_9999_END - lifetimeMillis) {
             throw new IllegalArgumentException("Invalid DTLS certificate clock or random source");
         }
         this.random = random;
+        expires = nowMillis + lifetimeMillis;
         EcCurve curve = EcCurve.P256;
         BigInteger d = scalar(random, curve.order());
         scalar = EcCurve.toFixed(d, curve.fieldBytes());
@@ -61,6 +75,30 @@ public final class DtlsIdentity {
         byte[] signed = certificateBody(publicKey, nowMillis);
         certificate = sequence(signed, signatureAlgorithm(), bitString(sign(signed)));
         fingerprint = HashAlg.SHA256.digest(certificate);
+    }
+
+    /** Creates an independent signer sharing the public certificate but not the scalar array. /
+     * 공개 인증서는 공유하고 개인 스칼라 배열은 별도로 소유하는 서명기를 만든다. */
+    private DtlsIdentity(DtlsIdentity identity, SecureRandom random) {
+        this.random = random;
+        expires = identity.expires;
+        certificate = identity.certificate;
+        fingerprint = identity.fingerprint;
+        scalar = identity.scalar.clone();
+    }
+
+    /** Copies the signing identity into a DTLS endpoint so that closing either signer is independent. /
+     * 어느 서명기를 닫아도 서로 영향을 받지 않도록 DTLS 끝점에 서명 식별자를 복사한다. */
+    synchronized DtlsIdentity copy(SecureRandom random) {
+        if (closed) {
+            throw new IllegalStateException("The DTLS identity has been closed");
+        }
+        return new DtlsIdentity(this, random);
+    }
+
+    /** Returns the WebRTC expiration time in epoch milliseconds. / 에포크 밀리초 단위의 WebRTC 만료 시각을 반환한다. */
+    public long getExpires() {
+        return expires;
     }
 
     /** Returns a copy of the certificate to transmit in a DTLS Certificate message. / DTLS Certificate 메시지에서 전송할 인증서 복사본을 반환한다.
@@ -139,11 +177,12 @@ public final class DtlsIdentity {
      * @param nowMillis current UTC time / 현재 UTC 시각
      * @return DER TBSCertificate / DER TBSCertificate */
     private byte[] certificateBody(byte[] publicKey, long nowMillis) {
-        byte[] name = sequence(field(Der.SET, sequence(field(Der.OID, COMMON_NAME_OID),
-                field(0x0c, "SwingWebPanel WebRTC".getBytes(Charset.forName("UTF-8"))))));
-        byte[] validity = sequence(time(nowMillis - NOT_BEFORE_SKEW_MS), time(nowMillis + VALIDITY_MS));
-        byte[] key = sequence(sequence(field(Der.OID, EC_KEY_OID), field(Der.OID, P256_OID)), bitString(publicKey));
         BigInteger serial = new BigInteger(128, random).setBit(0);
+        String commonName = new BigInteger(128, random).setBit(0).toString(16);
+        byte[] name = sequence(field(Der.SET, sequence(field(Der.OID, COMMON_NAME_OID),
+                field(0x0c, commonName.getBytes(Charset.forName("US-ASCII"))))));
+        byte[] validity = sequence(time(nowMillis - NOT_BEFORE_SKEW_MS), time((expires + 999L) / 1000L * 1000L));
+        byte[] key = sequence(sequence(field(Der.OID, EC_KEY_OID), field(Der.OID, P256_OID)), bitString(publicKey));
         return sequence(field(0xa0, integer(BigInteger.valueOf(2))), integer(serial), signatureAlgorithm(), name, validity, name, key);
     }
 

@@ -25,7 +25,7 @@ public final class DtlsDatagramEndpoint {
     /** Per-identity randomness. / 식별자별 난수원. */
     private final SecureRandom random = new SecureRandom();
     /** Owned certificate and signature key. / 소유한 인증서와 서명 키. */
-    private final DtlsIdentity identity = new DtlsIdentity(random, System.currentTimeMillis());
+    private final DtlsIdentity identity;
     /** Authenticated records waiting to be routed to the upper protocol. / 상위 프로토콜 전달을 기다리는 인증 레코드. */
     private final List<byte[]> application = new ArrayList<byte[]>();
     /** Active DTLS association after the selected route is known. / 선택 경로가 정해진 뒤의 DTLS 연결. */
@@ -43,6 +43,13 @@ public final class DtlsDatagramEndpoint {
 
     /** Creates a fresh endpoint certificate for the local SDP. / 로컬 SDP에 사용할 새 끝점 인증서를 만든다. */
     public DtlsDatagramEndpoint() {
+        identity = new DtlsIdentity(random, System.currentTimeMillis());
+    }
+
+    /** Creates an endpoint that owns an independent copy of the supplied signer. / 지정한 서명기의 독립 복사본을 소유하는 끝점을 만든다.
+     * @param certificate application-selected DTLS identity / 앱에서 선택한 DTLS 식별자 */
+    public DtlsDatagramEndpoint(DtlsIdentity certificate) {
+        identity = certificate.copy(random);
     }
 
     /** Returns the local SHA-256 certificate fingerprint. / 로컬 인증서의 SHA-256 지문을 반환한다.

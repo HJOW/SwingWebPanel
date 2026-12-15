@@ -1312,7 +1312,7 @@ final class CryptoApi {
     private <T> JsValue submit(final Operation<T> operation, final Result<T> convert) {
         final Promises.Deferred settled = Promises.create(api.realm());
         try {
-            WORK.execute(new Runnable() {
+            runWorker(new Runnable() {
                 /** Performs a crypto operation without accessing JavaScript objects. / 자바스크립트 객체를 읽지 않고 암호 연산을 수행한다. */
                 public void run() {
                     if (!api.active()) {
@@ -1345,5 +1345,10 @@ final class CryptoApi {
             settled.reject(api.domError("OperationError", "Cryptographic work queue is full").getValue(api.realm()));
         }
         return settled.promise;
+    }
+
+    /** Dispatches a bounded cryptographic operation that uses no script objects. / 스크립트 객체를 사용하지 않는 제한된 암호 작업을 예약한다. */
+    static void runWorker(Runnable task) {
+        WORK.execute(task);
     }
 }
