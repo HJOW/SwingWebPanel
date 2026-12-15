@@ -2860,9 +2860,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-07-g2. 리소스 시간 항목을 실제 요청에 연결하고 동일·교차 오리진 노출과 제한 버퍼를 검증했다. JRE 6u45 집중 회귀 89건과 컴포넌트·데스크톱 HTML5test 443/588을 확인했다.
   - [ ] P63-07-h. Web Cryptography(`crypto.subtle`: 다이제스트, HMAC, AES-GCM·CBC·CTR·KW, ECDSA·ECDH P-256/384/521, RSA-OAEP·PSS·PKCS1, HKDF, PBKDF2, 키 가져오기·내보내기). 브라우저는 TLS 모듈에 컴파일 의존하지 않으므로 암호 구현의 위치(공유 모듈 분리 여부)를 먼저 정한다.
     - [x] P63-07-h1. 브라우저의 창·워커에 보안 문맥 정책과 Web Crypto 인터페이스를 설치했다. SHA-1·256·384·512는 브라우저 코드에서 JRE 공개 MessageDigest를 사용한다. 알려진 다이제스트, 변경 전 BufferSource 값, 오류의 프라미스 거절과 내장 난수 API를 포함한 JRE 6u45 집중 회귀 64건이 통과했다(2026-12-15).
-    - [ ] P63-07-h2. 비밀 CryptoKey, HMAC 서명·검증, HKDF·PBKDF2로부터 키와 바이트 파생, raw·JWK 가져오기·내보내기를 구현한다. 공개 시험 벡터, 키 사용 제한과 비추출 키를 검증한다.
+    - [x] P63-07-h2. 비밀 CryptoKey, HMAC 서명·검증, HKDF·PBKDF2로부터 키와 바이트 파생, raw·JWK 가져오기·내보내기를 구현했다. 공개 시험 벡터, 키 사용 제한과 비추출 키를 검증했다.
       - [x] P63-07-h2-a. HMAC 키 생성과 raw·JWK 가져오기 및 내보내기, 서명·검증, 비추출 키와 용도 제약을 구현했다. RFC 4231 벡터와 JRE 6u45 집중 회귀 65건이 통과했다(2026-12-15).
-      - [ ] P63-07-h2-b. HKDF·PBKDF2 원시 키 가져오기와 `deriveBits`·`deriveKey`를 구현하고 알려진 벡터, 길이와 반복 횟수 제약, 비추출 키 및 창·워커의 키 복제를 확인한다.
+      - [x] P63-07-h2-b. HKDF·PBKDF2 원시 키 가져오기와 `deriveBits`·HMAC `deriveKey`를 구현했다. 표준 HKDF 벡터, PBKDF2의 이진 암호와 복수 블록, 권한 및 창·워커 간 비추출 키 복제를 포함한 JRE 6u45 집중 회귀 106건이 통과했다(2026-12-15).
     - [ ] P63-07-h3. AES-GCM·CBC·CTR·KW와 키 생성·가져오기·내보내기 및 래핑을 구현한다. 세 AES 키 길이, 알려진 벡터, 잘못된 태그·카운터·길이를 검증한다.
     - [ ] P63-07-h4. RSA-OAEP·PSS·PKCS1과 세 NIST 곡선의 ECDSA·ECDH 및 SPKI·PKCS#8·JWK를 구현한다. 공개 벡터, 키 형식 검증, 잘못된 서명·암호문 및 두 실제 HTML5test 실행으로 확인한다.
   - [ ] P63-07-i. `getDisplayMedia`(권한 확인 뒤 `java.awt.Robot` 화면 캡처, 트랙 수명).

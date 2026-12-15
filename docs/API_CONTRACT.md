@@ -877,6 +877,8 @@ JPEG XL 화소 복호를 보류한 동안 `img`나 인라인 이미지 문서의
 
 HMAC은 같은 SHA 함수로 서명과 검증을 수행하며 키 생성 및 `raw`·`jwk` 형식을 지원한다. 비추출 키의 내보내기와 지정되지 않은 용도를 거부한다. 스크립트가 쓰는 `algorithm`·`usages`는 키 내부의 권한과 해시를 바꾸지 않는다. JWK `use`는 Web Crypto의 `sign`과 RFC 7517·Chromium의 `sig`를 서명 용도로 허용한다. [W3C Web Crypto §29](https://www.w3.org/TR/webcrypto-1/#hmac) [RFC 7517 §4.2](https://www.rfc-editor.org/rfc/rfc7517#section-4.2) [Chromium JWK 처리, 2026-12-15 조회](https://github.com/chromium/chromium/blob/main/components/webcrypto/jwk.cc)
 
+HKDF·PBKDF2는 바이트 단위 `deriveBits`와 HMAC `deriveKey`를 제공한다. 입력 키는 `raw`로 가져오며 내보낼 수 없다. PBKDF2는 바이너리 암호와 salt를 바이트 그대로 처리한다. 생성 또는 파생할 키 자료의 상한은 16 MiB이며 HKDF는 규격의 255 해시 블록 제한도 적용한다. PBKDF2는 기본 작업 시간 안에서 실행되며 페이지 이동이나 워커 종료를 확인한다. `CryptoKey`는 보안 문맥 사이에서 구조화 복제할 수 있으며 수신 객체가 원래 키의 비추출 여부와 권한을 보존한다. [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) [RFC 8018 §5.2](https://www.rfc-editor.org/rfc/rfc8018#section-5.2)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

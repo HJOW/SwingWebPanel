@@ -639,7 +639,7 @@ final class WorkerScope implements ScriptContext {
         global = new WorkerGlobal(this);
         timers = new WorkerTimers(this);
         WorkerGlobals.install(this);
-        web = WebApis.install(new WorkerWebHost(this, env, loop), HostEnvironment.isSecureContext(scriptUrl, env.getBrowsingContext()));
+        web = WebApis.install(new WorkerWebHost(this, env, loop), isSecureContext());
         BroadcastApi.install(this, hub);
     }
 
@@ -1286,6 +1286,11 @@ final class WorkerScope implements ScriptContext {
      */
     String getScriptUrl() {
         return scriptUrl;
+    }
+
+    /** Checks the worker script origin and its creator document chain. / 워커 스크립트 오리진과 생성자 문서 계층을 확인한다. */
+    boolean isSecureContext() {
+        return HostEnvironment.isSecureContext(scriptUrl, env.getBrowsingContext());
     }
 
     /**

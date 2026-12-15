@@ -114,4 +114,75 @@ public class CryptoIntegrationTest {
             server.stop();
         }
     }
+
+    /** Verifies HKDF and PBKDF2 byte derivations, including binary password bytes and multiple output blocks. / HKDF와 PBKDF2 파생에서 이진 암호와 여러 출력 블록을 검증한다. */
+    public void testHkdfAndPbkdf2() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html(WorkerTestSupport.page(HEX
+                    + "var subtle=crypto.subtle,encode=s=>new TextEncoder().encode(s);"
+                    + "(async()=>{var hkdf=await subtle.importKey('raw',new Uint8Array(22).fill(11),'HKDF',false,['deriveKey','deriveBits']);"
+                    + "var salt=new Uint8Array(13).map((_,i)=>i),info=new Uint8Array(10).map((_,i)=>240+i);"
+                    + "var h={name:'hkdf',hash:'SHA-256',salt,info},pending=subtle.deriveBits(h,hkdf,336);"
+                    + "var derived=subtle.deriveKey(h,hkdf,{name:'HMAC',hash:'SHA-256',length:256},true,['verify']);"
+                    + "salt.fill(0);info.fill(0);put('hkdf',hex(await pending));var key=await derived;"
+                    + "put('derived',[key.type,key.algorithm.length,key.usages.join(','),hex(await subtle.exportKey('raw',key))].join('|'));"
+                    + "var pb=await subtle.importKey('raw',new Uint8Array([0,128,255,112]),'PBKDF2',false,['deriveBits']);"
+                    + "var p={name:'PBKDF2',hash:'SHA-256',salt:encode('salt\\0bytes'),iterations:73};"
+                    + "put('binary',hex(await subtle.deriveBits(p,pb,384)));"
+                    + "var standard=await subtle.importKey('raw',encode('password'),'PBKDF2',false,['deriveBits']);"
+                    + "put('standard',hex(await subtle.deriveBits({name:'PBKDF2',hash:'SHA-1',salt:encode('salt'),iterations:4096},standard,160)));"
+                    + "function error(promise){return promise.then(()=>'-',e=>e.name);}"
+                    + "var requests=[subtle.deriveBits(h,pb,16),subtle.deriveBits(h,hkdf,65536),subtle.deriveBits(p,pb,7),"
+                    + "subtle.deriveBits({...p,iterations:0},pb,8),subtle.deriveBits({...p,iterations:-1},pb,8),"
+                    + "subtle.deriveKey(p,pb,{name:'HMAC',hash:'SHA-256'},false,['sign']),"
+                    + "subtle.importKey('raw',new Uint8Array(1),'HKDF',true,['deriveBits']),subtle.exportKey('raw',hkdf)];"
+                    + "put('policy',(await Promise.all(requests.map(error))).join('|'));"
+                    + "})().catch(e=>put('policy','uncaught:'+e.name+':'+e.message));")));
+            server.start();
+            panel.setPage(server.url("/page"));
+            Check.equal("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
+                    WorkerTestSupport.await(panel, "hkdf"), "RFC 5869 test case one");
+            Check.equal("secret|256|verify|3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf",
+                    WorkerTestSupport.await(panel, "derived"), "derived HMAC key");
+            Check.equal("dd557cd384cd219430aad091d084c6a8c6397109d35a9ea47b17c62a3bcfb4c6d958e76d80d2b2cde8daa63f203e16c9",
+                    WorkerTestSupport.await(panel, "binary"), "binary password and salt with multiple PBKDF2 blocks");
+            Check.equal("4b007901b765489abead49d926f721d065a429c1", WorkerTestSupport.await(panel, "standard"), "PBKDF2 SHA-1");
+            Check.equal("InvalidAccessError|OperationError|OperationError|OperationError|TypeError|InvalidAccessError|SyntaxError|InvalidAccessError",
+                    WorkerTestSupport.await(panel, "policy"), "key and derivation parameter restrictions");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Verifies that a non-extractable key retains its brand and restrictions across a Worker message. / 내보낼 수 없는 키의 브랜드와 권한이 워커 메시지를 거쳐 유지되는지 확인한다. */
+    public void testStructuredCloneOfNonExtractableKey() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/worker.js", WorkerTestSupport.js(
+                    "self.onmessage=async e=>{try{var key=e.data[0],subtle=crypto.subtle;"
+                    + "var tag=await subtle.sign('HMAC',key,new Uint8Array([2]));var name='-';"
+                    + "try{await subtle.exportKey('raw',key);}catch(x){name=x.name;}"
+                    + "postMessage([key instanceof CryptoKey,key===e.data[1],key.extractable,key.usages.join(','),"
+                    + "key.algorithm.hash.name,tag.byteLength,name,isSecureContext].join('|'));}catch(x){postMessage('error:'+x.name);}};"));
+            server.routeFixed("/page", TestHttpServer.Response.html(WorkerTestSupport.page(
+                    "var worker=new Worker('/worker.js');worker.onmessage=e=>put('key',e.data);"
+                    + "worker.onmessageerror=()=>put('key','message error');"
+                    + "crypto.subtle.importKey('raw',new Uint8Array([1]),{name:'HMAC',hash:'SHA-512'},false,['sign'])"
+                    + ".then(key=>{var clone=structuredClone(key);key.usages.push('verify');"
+                    + "put('local',[clone!==key,clone instanceof CryptoKey,clone.usages.join(',')].join('|'));worker.postMessage([key,key]);})"
+                    + ".catch(e=>put('key','error:'+e.name));")));
+            server.start();
+            panel.setPage(server.url("/page"));
+            Check.equal("true|true|sign", WorkerTestSupport.await(panel, "local"), "local key clone");
+            Check.equal("true|true|false|sign|SHA-512|64|InvalidAccessError|true",
+                    WorkerTestSupport.await(panel, "key"), "secure worker reconstructs an opaque key");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
 }

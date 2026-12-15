@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host.structured;
 
+import org.duckdns.hjow.swingwebpanel.js.host.web.CryptoKeyObject;
+
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -199,6 +201,9 @@ public final class StructuredClone {
 
     /** Cell kind holding the serialized DOMException name and message. / DOMException 이름과 메시지를 담는 칸의 종류. */
     static final int DOM_EXCEPTION = 17;
+
+    /** Cell kind that holds an opaque Cryptographic key. / 불투명 암호 키를 담는 칸의 종류. */
+    static final int CRYPTO_KEY = 18;
 
     /**
      * The hook through which objects other than ArrayBuffers (for example a <code>MessagePort</code>) are put in a transfer list. The
@@ -969,6 +974,14 @@ public final class StructuredClone {
                 charge(2L * (c.text.length() + (long) c.text2.length()));
                 return c;
             }
+            // CryptoKey의 JS 속성 대신 권한과 자료의 불투명 기록을 복제한다.
+            if (o instanceof CryptoKeyObject) {
+                CryptoKeyObject.Snapshot key = ((CryptoKeyObject) o).snapshot();
+                charge(key.byteLength());
+                Cell c = new Cell(CRYPTO_KEY);
+                c.payload = key;
+                return c;
+            }
             if (o instanceof JsErrorObject) {
                 return errorCell(o);
             }
@@ -1532,6 +1545,8 @@ public final class StructuredClone {
                 return ((SharedBufferReference) c.payload).wrap(realm);
             case DOM_EXCEPTION:
                 return DomExceptionObjects.create(realm, c.text, c.text2);
+            case CRYPTO_KEY:
+                return ((CryptoKeyObject.Snapshot) c.payload).restore(realm);
             case TRANSFERRED:
                 if (handler == null) {
                     throw new IllegalStateException("A transferred object needs a transfer handler");

@@ -130,7 +130,10 @@ final class CryptoApi {
             Natives.method(realm, subtlePrototype, "exportKey", 2, this, "exportKey");
             Natives.method(realm, subtlePrototype, "sign", 3, this, "sign");
             Natives.method(realm, subtlePrototype, "verify", 4, this, "verify");
+            Natives.method(realm, subtlePrototype, "deriveBits", 3, this, "deriveBits");
+            Natives.method(realm, subtlePrototype, "deriveKey", 5, this, "deriveKey");
             keyPrototype = Natives.defineClass(realm, global, "CryptoKey", 0, null, null).prototype;
+            realm.setIntrinsic(CryptoKeyObject.PROTOTYPE, keyPrototype);
             Natives.getter(realm, keyPrototype, "type", this, "keyType");
             Natives.getter(realm, keyPrototype, "extractable", this, "keyExtractable");
             Natives.getter(realm, keyPrototype, "algorithm", this, "keyAlgorithm");
@@ -257,6 +260,17 @@ final class CryptoApi {
     /** Validates the format and creates key material and its usage restrictions. / 형식을 검사하고 키의 자료와 용도 제약을 만든다. */
     private CryptoKeyObject importSecret(String format, JsValue source, String algorithm, JsValue parameters,
             boolean extractable, List<String> usages) {
+        // HKDF와 PBKDF2의 입력 키 자료는 raw로 받아 다른 용도로 사용하거나 내보낼 수 없다.
+        if ("HKDF".equals(algorithm) || "PBKDF2".equals(algorithm)) {
+            if (!"raw".equals(format)) {
+                throw api.domError("NotSupportedError", "A derivation key requires raw input");
+            }
+            requireUsages(usages, "deriveKey", "deriveBits");
+            if (extractable) {
+                throw api.domError("SyntaxError", "A derivation key cannot be extractable");
+            }
+            return new CryptoKeyObject(api.realm(), keyPrototype, algorithm, null, -1, false, usages, bytes(source));
+        }
         requireHmac(algorithm);
         requireUsages(usages, "sign", "verify");
         String hash = hashName(requiredMember(parameters, "hash"));
@@ -386,6 +400,73 @@ final class CryptoApi {
         } catch (JsException error) {
             return rejected(error);
         }
+    }
+
+    /** Derives raw bytes using HKDF or PBKDF2. / HKDF 또는 PBKDF2로 원시 바이트를 파생한다. */
+    JsValue deriveBits(JsValue self, JsValue[] args) {
+        try {
+            requireSubtle(self, args, 3, "deriveBits");
+            long length = args[2] == Js.NULL || args[2] == Js.UNDEFINED ? -1 : Ops.toUint32(args[2]);
+            return submit(derivation(args[0], args[1], "deriveBits", length), asBuffer);
+        } catch (JsException error) {
+            return rejected(error);
+        }
+    }
+
+    /** Derives an HMAC key and assigns independent metadata and usage permissions. / HMAC 키를 파생하고 새 메타데이터와 용도 권한을 지정한다. */
+    JsValue deriveKey(JsValue self, JsValue[] args) {
+        try {
+            requireSubtle(self, args, 5, "deriveKey");
+            final String outputName = algorithmName(args[2]);
+            requireHmac(outputName);
+            final String hash = hashName(requiredMember(args[2], "hash"));
+            final long length = optionalUnsignedLong(args[2], "length", hmacDefaultLength(hash));
+            final boolean extractable = Ops.toBoolean(args[3]);
+            final List<String> usages = usages(args[4]);
+            requireUsages(usages, "sign", "verify");
+            if (length == 0) {
+                throw api.domError("OperationError", "A derived HMAC key must have a positive length");
+            }
+            return submit(derivation(args[0], args[1], "deriveKey", length), new Result<byte[]>() {
+                /** Installs the derived secret in a new CryptoKey. / 파생한 비밀 자료를 새 CryptoKey에 저장한다. */
+                public JsValue convert(byte[] material) {
+                    return new CryptoKeyObject(api.realm(), keyPrototype, outputName, hash, length, extractable, usages, material);
+                }
+            });
+        } catch (JsException error) {
+            return rejected(error);
+        }
+    }
+
+    /** Snapshots derivation arguments, validates key permissions, and builds an operation for a worker. / 파생 인수를 복사하고 키 권한을 검사한 뒤 작업자용 연산을 만든다. */
+    private Operation<byte[]> derivation(JsValue parameters, JsValue base, String usage, long length) {
+        final CryptoKeyObject key = CryptoKeyObject.require(base);
+        String name = algorithmName(parameters);
+        final boolean hkdf = "HKDF".equals(name);
+        if (!hkdf && !"PBKDF2".equals(name)) {
+            throw api.domError("NotSupportedError", "Unsupported derivation algorithm");
+        }
+        final String hash = hashName(requiredMember(parameters, "hash"));
+        final byte[] info = hkdf ? bytes(requiredMember(parameters, "info")) : null;
+        final long iterations = hkdf ? 0 : optionalUnsignedLong(parameters, "iterations", -1);
+        final byte[] salt = bytes(requiredMember(parameters, "salt"));
+        if (!hkdf && iterations == -1) {
+            throw JsException.typeError("Algorithm requires an iterations member");
+        }
+        if (!name.equals(key.name) || !key.usages.contains(usage)) {
+            throw api.domError("InvalidAccessError", "Key is not authorized for this operation");
+        }
+        if (length < 0 || (length & 7) != 0 || length / 8 > MAX_KEY_BYTES || !hkdf && (iterations == 0 || length == 0)) {
+            throw api.domError("OperationError", "Invalid bit length or iteration count");
+        }
+        final int bytes = (int) (length / 8);
+        return new Operation<byte[]>() {
+            /** Runs the selected derivation with the captured byte inputs. / 복사한 바이트 입력으로 지정된 키 파생을 실행한다. */
+            public byte[] run() throws GeneralSecurityException {
+                return hkdf ? CryptoDerivation.hkdf(hash, key.secret, salt, info, bytes)
+                        : CryptoDerivation.pbkdf2(hash, key.secret, salt, iterations, bytes, api);
+            }
+        };
     }
 
     /** Rejects a recognized operation using an incompatible or unauthorized key. / 호환되지 않거나 용도 권한이 없는 키의 연산을 거부한다. */
@@ -554,7 +635,7 @@ final class CryptoApi {
     }
 
     /** Initializes a JRE HMAC for a SHA function and a byte key. / SHA 함수와 바이트 키로 JRE HMAC을 초기화한다. */
-    private static Mac hmac(String hash, byte[] key) throws GeneralSecurityException {
+    static Mac hmac(String hash, byte[] key) throws GeneralSecurityException {
         String algorithm = "HmacSHA" + hash.substring(4);
         Mac mac = Mac.getInstance(algorithm);
         mac.init(new SecretKeySpec(key.length == 0 ? new byte[1] : key, algorithm));

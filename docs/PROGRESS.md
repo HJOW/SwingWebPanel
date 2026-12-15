@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-h2-b HKDF·PBKDF2와 CryptoKey 복제 (2026-12-15) ===
+현재 작업 번호: P63-07-h2-b 및 P63-07-h2 완료.
+완료한 내용: HKDF와 PBKDF2의 원시 입력 키, deriveBits 및 HMAC deriveKey를 연결했다. PBKDF2는 암호를 바이트로 보존하며 브라우저 작업 시간과 문맥 수명 안에서 반복한다. 창의 구조화 복제와 워커 메시지는 비추출 키의 불투명 핸들과 내부 권한을 보존한다.
+변경 파일: CryptoDerivation, CryptoApi, CryptoKeyObject, StructuredClone, WorkerGlobals, WorkerScope, CryptoIntegrationTest, 계획·기능 표·계약.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 루프백 스크립트의 RFC 5869 첫 벡터, RFC 8018 PBKDF2 및 독립 Python hashlib 대조값, 창·워커 키 복제와 주변 구조화 복제·워커 회귀 106건 통과(build/p63-07-h2-kdf-focus.log).
+미해결 사항: AES와 AES 대상 키 파생, RSA·EC 및 실제 HTML5test 대조는 P63-07-h3·h4에 남아 있다.
+다음 작업 번호: P63-07-h3.
+
 === P63-07-h2-a HMAC 비밀 키와 서명·검증 (2026-12-15) ===
 현재 작업 번호: P63-07-h2-a 완료.
 완료한 내용: HMAC 키를 생성하거나 raw·JWK에서 가져와 서명하고 검증한다. CryptoKey의 내부 권한과 해시는 스크립트에 보이는 메타데이터와 독립적이다. raw·JWK 내보내기의 비추출 키 제약과 JWK 사용 범위를 검사한다.

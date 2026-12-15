@@ -96,6 +96,12 @@ final class WorkerGlobals {
         g.setPrototypeOf(kind.getPrototype());
         g.defineData("self", g, true, true, true);
         g.defineData("name", Js.str(scope.getName()), true, true, true);
+        getter(realm, g, "isSecureContext", new NativeFunction.Call() {
+            /** Reports the worker's security context. / 워커의 보안 문맥 여부를 반환한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                return Js.bool(scope.isSecureContext());
+            }
+        });
         getter(realm, g, "crossOriginIsolated", new NativeFunction.Call() {
             /** Reports the worker's isolation capability. / 워커의 격리 권한을 반환한다. */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
