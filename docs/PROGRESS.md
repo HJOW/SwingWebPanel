@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-a4 JPEG XL 독립 표본 깊이·별색 비교 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-a4 완료.
+완료한 내용: 독립 libjxl RGB16, RGBA16, RGB32 부동 소수점과 공개 별색 자료를 대조했다. JPEG XL 표본 깊이, 보조 알파와 별색, 이어지는 프레임 경계의 검증을 추가했다.
+변경 파일: JpegXlImageHeaderTest 및 작업 문서.
+검증 결과: JDK 6u45 직접 컴파일과 JRE 6u45 JPEG XL 검증 36건 통과(build/p63-jxl-depth-focus.log). FFprobe의 16·32비트 표본 정보 및 spot manifest의 알파 한 채널·별색 두 채널과 일치했다. 16비트 두 표본과 부동 소수점 표본의 그룹 끝이 실제 자료 끝과 맞았다(build/p63-jxl-depth-probe.log). 추가 progressive 자료의 참조 전용 및 DC 프레임 뒤 VarDCT 2패스, 358그룹도 코어 끝과 일치했다(build/p63-jxl-more-reference-probe.log).
+미해결 사항: 표본 메타데이터와 그룹을 사용한 Modular·VarDCT 화소 복원.
+다음 작업 번호: P63-05-a3-c1.
+
 === P63-05-a3-b3-b 및 a3-a3-b2 JPEG XL 그룹·미리보기 경계 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-b3-b 및 P63-05-a3-a3-b2 완료.
 완료한 내용: 정렬을 검증하며 물리 그룹 목록과 엔트로피로 부호화한 Lehmer 치환을 읽고 범위를 논리 순서로 제공한다. ICC 유무에 관계없이 미리보기 다음 전체 크기 프레임으로 이동한다.

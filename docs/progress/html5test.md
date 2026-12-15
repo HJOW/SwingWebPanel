@@ -71,6 +71,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 같은 날 libjxl v0.11.1의 그룹 목록과 Lehmer 치환을 대조했다. JRE 6u45에서 `animation_newtons_cradle`의 36프레임이 총 82틱이며 개별 지속 시간도 FFprobe 결과와 같았다. 여섯 독립 파일의 마지막 그룹이 코드스트림 끝에 맞았다. 별도 미리보기 자료는 독립 libjxl 3×2 무손실 프레임을 이용해 조합했다. ICC 포함 여부에 따른 첫 전체 프레임의 55·80바이트 경계와 FFmpeg 참조 화면의 해시를 검증했다. [libjxl group table](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/toc.cc) [libjxl permutation](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/coeff_order.cc) [libjxl preview API discussion](https://github.com/libjxl/libjxl/issues/4787)
 
+2026-12-16에 FFmpeg의 libjxl로 RGB16, RGBA16, RGB32 부동 소수점 견본을 별도 인코딩했다. JRE 6u45에서 FFprobe와 표본 깊이 및 치수가 일치했으며 처음 프레임의 끝이 코드스트림 끝에 도달했다. 공개 `spot`도 16비트 알파 및 별색 두 채널이 manifest와 일치했다. [별색 적합성 manifest](https://raw.githubusercontent.com/libjxl/conformance/master/testcases/spot/test.json)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

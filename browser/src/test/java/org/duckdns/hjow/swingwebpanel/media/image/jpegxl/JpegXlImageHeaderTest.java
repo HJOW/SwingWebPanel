@@ -52,6 +52,33 @@ public final class JpegXlImageHeaderTest {
         Check.equal(8, cmyk.channels.get(1).depth.bits, "cmyk_layers alpha channel depth");
     }
 
+    /** Compares independent 16-bit, floating-point and spot color streams. / 독립 인코딩한 16비트, 부동 소수점, 별색 스트림을 대조한다. */
+    public void testIndependentWideSamplesAndSpotInks() throws MediaException {
+        JpegXlBits rgb = new JpegXlBits(bytes("ff0a48001ee0071208"));
+        JpegXlCodestreamHeader header = JpegXlCodestreamHeader.read(rgb, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+        Check.equal(16, header.image.samples.main.bits, "16-bit integer color");
+        Check.equal(0, header.image.samples.main.exponent, "integer exponent width");
+        Check.equal(Long.valueOf(64), Long.valueOf(rgb.position()), "RGB frame boundary");
+        JpegXlBits alpha = new JpegXlBits(bytes("ff0a48001ee047f0032408"));
+        header = JpegXlCodestreamHeader.read(alpha, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+        Check.equal(16, header.image.samples.channels.get(0).depth.bits, "wide alpha plane");
+        Check.equal(Long.valueOf(80), Long.valueOf(alpha.position()), "RGBA frame boundary");
+        JpegXlBits floating = new JpegXlBits(bytes("ff0a48001e9003285a0408"));
+        header = JpegXlCodestreamHeader.read(floating, JpegXlLevel.LEVEL_10, DecodeLimits.DEFAULT);
+        Check.equal(32, header.image.samples.main.bits, "32-bit floating point color");
+        Check.equal(8, header.image.samples.main.exponent, "floating point exponent width");
+        Check.equal(Long.valueOf(80), Long.valueOf(floating.position()), "float frame boundary");
+        JpegXlBits spot = new JpegXlBits(bytes("ff0a784cfc30e00710fc80918c910d2d0e000fc10fdcec00001cee00f0109e3006a0d090"));
+        JpegXlImageHeader image = JpegXlImageHeader.read(spot, JpegXlLevel.LEVEL_10, DecodeLimits.DEFAULT);
+        JpegXlSampleFormat channels = JpegXlSampleFormat.read(spot, image);
+        Check.equal(3, channels.channels.size(), "alpha and two spot planes");
+        Check.equal(JpegXlSampleFormat.ALPHA, channels.channels.get(0).type, "independent alpha type");
+        for (int index = 1; index < channels.channels.size(); index++) { // 적합성 사례의 두 별색 채널을 순서대로 확인한다.
+            Check.equal(JpegXlSampleFormat.SPOT_COLOR, channels.channels.get(index).type, "spot channel");
+            Check.equal(16, channels.channels.get(index).depth.bits, "spot precision");
+        }
+    }
+
     /** Checks floating-point, named spot color and default alpha metadata and the next bit field. / 부동 소수점, 이름 있는 별색, 기본 알파 메타데이터와 다음 비트 필드를 검증한다. */
     public void testFloatAndSpotColorSampleFormats() throws MediaException {
         Fields fields = new Fields();
