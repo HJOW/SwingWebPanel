@@ -170,6 +170,31 @@ public final class JpegXrDecoderTest {
         compareSubsampled("wic-yuv422-lp", 483, 2, 2, 8);
     }
 
+    /** Compares the complete co-sited chroma reconstruction with the JPEG XR reference decoder.
+     * 전체 대역의 동일 위치 색차 복원 값을 JPEG XR 참조 복호기와 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testSubsampledAllBandsMatchReference() throws Exception {
+        compareCosited("420", 1238, 1);
+        compareCosited("422", 1482, 2);
+    }
+
+    /** Verifies the chroma format and compares every pixel with the co-sited reference output.
+     * 색차 형식을 확인하고 모든 화소를 동일 위치 기준 출력과 비교한다.
+     * @param sampling chroma ratio suffix of the fixtures / 시험 자료 이름의 색차 비율 접미사
+     * @param length encoded file length / 부호화 파일 길이
+     * @param color expected internal color layout / 기대 내부 색 배치
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareCosited(String sampling, int length, int color) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture("wic-yuv" + sampling + "-full-cosited.wdp", length);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(color, stream.primary.color, "expected chroma subsampling");
+        Check.equal(4, stream.primary.bands, "full-band subsampled color");
+        Check.equal(0, stream.primary.chromaX, "co-sited horizontal chroma");
+        Check.equal(0, stream.primary.chromaY, "co-sited vertical chroma");
+        compareColorPixels(contents, "jxrlib-yuv" + sampling + "-full-cosited.raw", 49, 37);
+    }
+
     /** Checks the expected chroma geometry before comparing independent color pixels. / 독립 색 화소를 비교하기 전에 색차 배치를 확인한다.
      * @param name test fixture name without extension / 확장자가 없는 시험 자료 이름
      * @param length encoded file length / 부호화 파일 길이
@@ -271,23 +296,24 @@ public final class JpegXrDecoderTest {
         compareColorPixels(contents, raw, 35, 33);
     }
 
-    /** Compares WIC BGRA samples with the decoder's ARGB pixels. / WIC의 BGRA 표본과 복호기의 ARGB 화소를 비교한다.
+    /** Compares independent BGRA samples with the decoder's ARGB pixels. / 독립 BGRA 표본과 복호기의 ARGB 화소를 비교한다.
      * @param contents encoded file / 부호화 파일
-     * @param raw WIC BGRA fixture file name / WIC BGRA 시험 자료 파일 이름
+     * @param raw BGRA reference fixture file name / BGRA 기준 시험 자료 파일 이름
      * @param width expected visible width / 기대 표시 폭
      * @param height expected visible height / 기대 표시 높이
      * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
     private static void compareColorPixels(byte[] contents, String raw, int width, int height) throws Exception {
         DecodedImage image = new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
-        Check.equal(width, image.getWidth(), "color width matches WIC");
-        Check.equal(height, image.getHeight(), "color height matches WIC");
+        Check.equal(width, image.getWidth(), "color width matches the reference");
+        Check.equal(height, image.getHeight(), "color height matches the reference");
         byte[] expected = JpegXrContainerTest.fixture(raw, width * height * 4);
         int[] pixels = image.getFrames().get(0).getArgb();
-        // WIC에서 추출한 BGRA 순서와 Java의 ARGB 정수 표현을 맞춰 비교한다.
+        // 참조 BGRA 순서와 Java의 ARGB 정수 표현을 맞춰 비교한다.
         for (int i = 0; i < pixels.length; i++) {
             int p = i * 4;
-            int wic = (expected[p + 3] & 255) << 24 | (expected[p + 2] & 255) << 16 | (expected[p + 1] & 255) << 8 | (expected[p] & 255);
-            Check.equal(wic, pixels[i], "color and alpha pixel " + i);
+            int reference = (expected[p + 3] & 255) << 24 | (expected[p + 2] & 255) << 16
+                    | (expected[p + 1] & 255) << 8 | (expected[p] & 255);
+            Check.equal(reference, pixels[i], "color and alpha pixel " + i);
         }
     }
 

@@ -68,9 +68,9 @@ final class JpegXrTileDecoder {
         int components = plane.components;
         dcReader = new JpegXrDcReader(plane);
         lowpass = quantizers.lowpass == null ? null : new JpegXrLowpassReader(width, plane);
-        highpass = quantizers.highpass == null ? null : new JpegXrHighpassReader(width, components);
+        highpass = quantizers.highpass == null ? null : new JpegXrHighpassReader(width, components, plane.color);
         lp = lowpass == null ? null : new int[components][];
-        hp = highpass == null ? null : new int[components][256];
+        hp = highpass == null ? null : new int[components][];
         previous = new int[width][components];
         diagonal = new int[components];
         dc = new int[components];
@@ -78,8 +78,12 @@ final class JpegXrTileDecoder {
         // 밝기 성분과 색차 성분의 역양자화에는 서로 다른 이동량을 사용한다.
         for (int i = 0; i < components; i++) {
             dcMultipliers[i] = JpegXrInverse.quantizer(quantizers.dc[i], plane.scaled, i == 0 ? 1 : 0);
+            int blockCount = 16 / plane.sampleIntervalX(i) / plane.sampleIntervalY(i);
             if (lp != null) {
-                lp[i] = new int[16 / plane.sampleIntervalX(i) / plane.sampleIntervalY(i)];
+                lp[i] = new int[blockCount];
+            }
+            if (hp != null) {
+                hp[i] = new int[blockCount * 16];
             }
         }
     }
@@ -151,16 +155,20 @@ final class JpegXrTileDecoder {
      * @param samples padded plane holding the dequantized high-pass coefficients / 역양자화한 고역 계수를 보관하는 여백 포함 평면
      * @throws MediaException if decoding or prediction fails / 복호 또는 예측이 실패하면 발생 */
     private void readHighpass(int x, int y, int hpIndex, int[] lpIndices, int[][] samples) throws MediaException {
-        int direction = JpegXrHighpassReader.direction(lp);
+        int direction = JpegXrHighpassReader.direction(lp, plane.color);
         JpegXrBits flex = plane.bands > 3 ? packets.flex : null;
         highpass.read(packets.highpass, flex, packets.trim, x, y, direction, hp);
         int[] indices = quantizers.highpass.sets == null ? lpIndices : quantizers.highpass.sets[hpIndex];
-        int start = ((tileY + y) * stride + tileX + x) * 16;
-        // 모든 전체 해상도 성분이 같은 방향과 각 성분의 양자화 배율을 사용한다.
+        // 각 성분의 하위 블록 수에 맞춰 좌표를 구하고 공통 방향과 성분별 양자화 배율을 적용한다.
         for (int i = 0; i < plane.components; i++) {
-            JpegXrHighpassReader.predict(hp[i], direction);
+            int dx = plane.sampleIntervalX(i);
+            int dy = plane.sampleIntervalY(i);
+            int planeStride = stride / dx;
+            int blockWidth = 4 / dx;
+            int start = (tileY + y) * planeStride * (16 / dy) + (tileX + x) * (16 / dx);
+            JpegXrHighpassReader.predict(hp[i], blockWidth, direction);
             int multiplier = JpegXrInverse.quantizer(indices[i], plane.scaled, 1);
-            storeHighpass(hp[i], samples[componentOffset + i], start, multiplier);
+            storeHighpass(hp[i], samples[componentOffset + i], start, planeStride, blockWidth, multiplier);
         }
     }
 
@@ -169,15 +177,18 @@ final class JpegXrTileDecoder {
      * @param values raster-ordered high-pass blocks / 행 우선 순서의 고역 블록
      * @param samples padded plane used for coefficients and later for pixels / 계수를 저장한 뒤 화소를 담는 여백 포함 평면
      * @param start first coded sample position of the macroblock / 매크로블록의 처음 부호화 표본 위치
+     * @param planeStride sample stride in this component / 현재 성분의 표본 행 간격
+     * @param blockWidth subblocks per row of the macroblock / 매크로블록 각 행의 하위 블록 개수
      * @param multiplier selected high-pass quantizer multiplier / 선택한 고역 양자화 배율
      * @throws MediaException if a dequantized coefficient overflows / 역양자화 계수의 범위를 넘으면 발생 */
-    private void storeHighpass(int[] values, int[] samples, int start, int multiplier) throws MediaException {
+    private static void storeHighpass(int[] values, int[] samples, int start, int planeStride, int blockWidth, int multiplier)
+            throws MediaException {
         // 고역 블록의 위치를 두 번째 역변환이 적용될 화소 좌표로 옮긴다.
-        for (int block = 0; block < 16; block++) {
-            int offset = start + (((block >>> 2) * stride + (block & 3)) * 4);
+        for (int block = 0; block < values.length / 16; block++) {
+            int offset = start + ((block / blockWidth) * planeStride + block % blockWidth) * 4;
             // 블록의 첫 자리에 들어가는 DC는 중간 평면에서 별도로 읽는다.
             for (int i = 1; i < 16; i++) {
-                samples[offset + (i >>> 2) * stride + (i & 3)] =
+                samples[offset + (i >>> 2) * planeStride + (i & 3)] =
                         JpegXrCoefficientModel.checked((long) values[block * 16 + i] * multiplier);
             }
         }

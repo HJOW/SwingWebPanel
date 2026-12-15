@@ -3,8 +3,8 @@ package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Decodes grayscale or YUV444 high-pass coded-block patterns (T.832 §§8.7.17 and 8.10).
- * T.832 8.7.17·8.10절에 따라 회색 또는 YUV444 고역 부호화 블록 패턴을 복호한다. */
+/** Decodes grayscale and YUV high-pass coded-block patterns (T.832 §§8.7.17 and 8.10).
+ * T.832 8.7.17·8.10절에 따라 회색과 YUV의 고역 부호화 블록 패턴을 복호한다. */
 final class JpegXrHighpassPattern {
     /** Prefix tables for the group count and for grayscale subblock flags (Tables 59 and 60). / 그룹 개수와 회색 하위 블록 플래그의 접두 표(표 59·60). */
     private static final JpegXrVlc[] COUNTS = {
@@ -24,6 +24,10 @@ final class JpegXrHighpassPattern {
     private static final JpegXrVlc CHROMA_FLAGS = new JpegXrVlc("1", "01", "00");
     /** Number of blocks in a chroma group minus one (Table 63). / 색차 그룹의 부호화 블록 개수에서 1을 뺀 값(표 63). */
     private static final JpegXrVlc CHROMA_COUNT = new JpegXrVlc("1", "01", "000", "001");
+    /** Group shifts for pairs of vertically adjacent 4:2:2 chroma blocks (Table 57). / 세로로 인접한 4:2:2 색차 블록 쌍의 그룹별 이동량(표 57). */
+    private static final int[] SHIFT_422 = { 0, 1, 4, 5 };
+    /** Masks of the upper, lower and both 4:2:2 chroma blocks. / 4:2:2 색차의 위·아래·양쪽 블록 마스크. */
+    private static final int[] MASK_422 = { 1, 4, 5 };
     /** Group masks when exactly two groups differ from prediction (Table 64). / 정확히 두 그룹이 예측과 다를 때의 마스크(표 64). */
     private static final JpegXrVlc TWO_GROUPS = new JpegXrVlc("00", "01", "100", "101", "110", "111");
     /** The masks indexed by the two-group symbol. / 두 그룹 기호로 조회하는 마스크. */
@@ -39,6 +43,8 @@ final class JpegXrHighpassPattern {
     private final JpegXrVlc.Adaptive groups = new JpegXrVlc.Adaptive(COUNTS, DELTAS);
     /** Adaptive VLC for the four subblocks of each signalled group. / 표시한 각 그룹의 하위 블록 네 개에 대한 적응 VLC. */
     private final JpegXrVlc.Adaptive subblocks;
+    /** Internal color format used by the chroma block flags. / 색차 블록 플래그가 따르는 내부 색 형식. */
+    private final int color;
     /** Patterns of the previous macroblock row by component. / 이전 매크로블록 행의 성분별 패턴. */
     private final int[][] above;
     /** Patterns of the previous macroblock in the current row, by component. / 현재 행 이전 매크로블록의 성분별 패턴. */
@@ -50,10 +56,19 @@ final class JpegXrHighpassPattern {
     /** Prediction mode to use for the next pattern. / 다음 패턴의 예측 모드. */
     private final int[] state = new int[2];
 
-    /** Starts the coded pattern context of one full-resolution tile. / 전체 해상도 타일 하나의 부호화 패턴 문맥을 시작한다.
+    /** Starts the coded pattern context of one tile. / 타일 하나의 부호화 패턴 문맥을 시작한다.
      * @param width tile width in macroblocks / 매크로블록 단위 타일 폭
      * @param components number of components / 성분 개수 */
     JpegXrHighpassPattern(int width, int components) {
+        this(width, components, 0);
+    }
+
+    /** Starts the coded pattern context for the selected tile layout. / 선택한 타일 배치의 부호화 패턴 문맥을 시작한다.
+     * @param width tile width in macroblocks / 매크로블록 단위 타일 폭
+     * @param components number of components / 성분 개수
+     * @param color internal color format / 내부 색 형식 */
+    JpegXrHighpassPattern(int width, int components, int color) {
+        this.color = color;
         above = new int[components][width];
         left = new int[components];
         subblocks = components == 1 ? new JpegXrVlc.Adaptive(COUNTS, DELTAS) : new JpegXrVlc.Adaptive(YUV_SUBBLOCKS, YUV_DELTAS);
@@ -91,22 +106,39 @@ final class JpegXrHighpassPattern {
             // 현재 그룹에 있는 색차 성분의 블록 위치를 각각 읽는다.
             for (int component = 1; component < masks.length; component++) {
                 if ((chroma & (1 << (component - 1))) != 0) {
-                    masks[component] |= readGroups(bits, CHROMA_COUNT.read(bits) + 1) << shift;
+                    masks[component] |= readChromaGroup(bits, group);
                 }
             }
         }
         // 성분마다 이웃은 독립적으로 참조하지만 두 색차 성분은 적응 모델을 공유한다.
         for (int i = 0; i < masks.length; i++) {
             int model = i == 0 ? 0 : 1;
-            int predicted = predict(masks[i], x, y, i, state[model]);
+            int scale = i == 0 ? 1 : color == 1 ? 4 : color == 2 ? 2 : 1;
+            int predicted = predict(masks[i], x, y, i, state[model], scale);
             masks[i] = predicted;
             above[i][x] = predicted;
             left[i] = predicted;
-            updateModel(model, Integer.bitCount(predicted));
+            updateModel(model, Integer.bitCount(predicted) * scale);
         }
         if (x % 16 == 0 || x == above[0].length - 1) {
             groups.adapt();
             subblocks.adapt();
+        }
+    }
+
+    /** Reads a chroma group's residual flags at the selected sampling ratio. / 선택한 샘플링 비율에서 색차 그룹의 잔차 플래그를 읽는다.
+     * @param bits packet containing the optional group refinement / 그룹의 선택 보정 값이 있는 패킷
+     * @param group group index in luma hierarchical order / 휘도 계층 순서의 그룹 번호
+     * @return mask in this chroma component's block order / 현재 색차 성분의 블록 순서로 놓인 마스크
+     * @throws MediaException on corrupt or truncated input / 구문이 손상되거나 잘리면 발생 */
+    private int readChromaGroup(JpegXrBits bits, int group) throws MediaException {
+        switch (color) {
+            case 1:
+                return 1 << group;
+            case 2:
+                return MASK_422[CHROMA_FLAGS.read(bits)] << SHIFT_422[group];
+            default:
+                return readGroups(bits, CHROMA_COUNT.read(bits) + 1) << (group * 4);
         }
     }
 
@@ -149,19 +181,32 @@ final class JpegXrHighpassPattern {
      * @param y macroblock row / 매크로블록 행
      * @param component component index / 성분 번호
      * @param prediction neighbourhood, direct or inverted mode / 인접·직접·반전 예측 모드
+     * @param scale luma blocks per component block / 성분 블록 하나에 대응하는 휘도 블록 개수
      * @return restored coded-subblock mask / 복원한 부호화 하위 블록의 마스크 */
-    private int predict(int pattern, int x, int y, int component, int prediction) {
+    private int predict(int pattern, int x, int y, int component, int prediction, int scale) {
         if (prediction == 2) {
-            return pattern ^ 0xFFFF;
+            return pattern ^ ((1 << (16 / scale)) - 1);
         }
         if (prediction == 1) {
             return pattern;
         }
         // 첫 비트의 예측값을 타일 경계 또는 인접 매크로블록에서 계산한다.
+        int leftBit = scale == 1 ? 5 : 1;
+        int topBit = scale == 1 ? 10 : scale == 2 ? 6 : 2;
         if (x != 0) {
-            pattern ^= (left[component] >>> 5) & 1;
+            pattern ^= (left[component] >>> leftBit) & 1;
         } else {
-            pattern ^= y == 0 ? 1 : (above[component][x] >>> 10) & 1;
+            pattern ^= y == 0 ? 1 : (above[component][x] >>> topBit) & 1;
+        }
+        // 색차가 서브샘플링되면 두 열의 블록만 있어서 행 단위로 마스크를 전파한다.
+        if (scale != 1) {
+            pattern ^= (pattern & 1) << 1;
+            pattern ^= (pattern & 3) << 2;
+            if (scale == 2) {
+                pattern ^= (pattern & 0x0C) << 2;
+                pattern ^= (pattern & 0x30) << 2;
+            }
+            return pattern;
         }
         // 계층형 하위 블록의 예측 비트를 복호 순서로 전파한다.
         pattern ^= 0x02 & (pattern << 1);

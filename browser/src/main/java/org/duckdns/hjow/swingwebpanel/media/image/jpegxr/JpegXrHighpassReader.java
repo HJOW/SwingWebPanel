@@ -3,8 +3,8 @@ package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Decodes high-pass coefficients and flexbits for a full-resolution tile (T.832 §§8.7.18 and 8.7.19).
- * T.832 8.7.18·8.7.19절에 따라 전체 해상도 타일의 고역 계수와 플렉스비트를 복호한다. */
+/** Decodes high-pass coefficients and flexbits for one tile (T.832 §§8.7.18 and 8.7.19).
+ * T.832 8.7.18·8.7.19절에 따라 타일 하나의 고역 계수와 플렉스비트를 복호한다. */
 final class JpegXrHighpassReader {
     /** Indicates that block prediction uses the left subblock. / 왼쪽 하위 블록에서 예측한다는 표시. */
     static final int LEFT = 0;
@@ -28,20 +28,30 @@ final class JpegXrHighpassReader {
     private final JpegXrAdaptiveScan vertical = new JpegXrAdaptiveScan(true);
     /** Refinement model for the first component. / 첫 번째 성분의 보정 모델. */
     private final JpegXrCoefficientModel lumaModel = new JpegXrCoefficientModel(0, 1);
-    /** Shared refinement width for the two YUV444 chroma components. / YUV444 색차 성분 두 개가 공유하는 보정 모델. */
-    private final JpegXrCoefficientModel chromaModel = new JpegXrCoefficientModel(0, 8, 4);
+    /** Shared refinement width for the two chroma components. / 색차 성분 두 개가 공유하는 보정 모델. */
+    private final JpegXrCoefficientModel chromaModel;
     /** The current macroblock's hierarchical coded-block masks by component. / 현재 매크로블록의 성분별 계층형 부호화 블록 마스크. */
     private final int[] masks;
     /** Prefix-coded values before adaptive scanning. / 적응 탐색을 적용하기 전의 접두 부호 값. */
     private final int[] coded = new int[16];
 
-    /** Starts entropy contexts for one full-resolution tile. / 전체 해상도 타일 하나의 엔트로피 문맥을 시작한다.
+    /** Starts entropy contexts for one tile. / 타일 하나의 엔트로피 문맥을 시작한다.
      * @param width tile width in macroblocks / 매크로블록 단위 타일 폭
      * @param components number of components / 성분 개수 */
     JpegXrHighpassReader(int width, int components) {
+        this(width, components, 0);
+    }
+
+    /** Starts entropy contexts with the selected chroma layout. / 선택한 색차 배치에 맞춰 엔트로피 문맥을 시작한다.
+     * @param width tile width in macroblocks / 매크로블록 단위 타일 폭
+     * @param components number of components / 성분 개수
+     * @param color internal color format / 내부 색 형식 */
+    JpegXrHighpassReader(int width, int components, int color) {
         this.width = width;
-        patterns = new JpegXrHighpassPattern(width, components);
+        patterns = new JpegXrHighpassPattern(width, components, color);
         masks = new int[components];
+        chromaModel = color == 1 ? new JpegXrCoefficientModel(0, 2)
+                : color == 2 ? new JpegXrCoefficientModel(0, 1) : new JpegXrCoefficientModel(0, 8, 4);
     }
 
     /** Reads sixteen high-pass blocks and returns them in raster order within their macroblock.
@@ -52,7 +62,7 @@ final class JpegXrHighpassReader {
      * @param column macroblock column within the tile / 타일 내 매크로블록 열
      * @param row macroblock row within the tile / 타일 내 매크로블록 행
      * @param direction prediction direction derived from LP / 저역 계수에서 구한 예측 방향
-     * @param values sixteen contiguous 16-entry blocks per component / 성분마다 16원소 블록 열여섯 개가 이어진 출력 배열
+     * @param values contiguous 16-entry blocks per component / 성분마다 16원소 블록이 이어진 출력 배열
      * @throws MediaException if coefficients are corrupt or truncated / 계수가 손상되거나 잘리면 발생 */
     void read(JpegXrBits bits, JpegXrBits flex, int trim, int column, int row, int direction, int[][] values) throws MediaException {
         if (column % 16 == 0) {
@@ -71,8 +81,9 @@ final class JpegXrHighpassReader {
             Arrays.fill(plane, 0);
             int count = 0;
             // 두 패킷이 같으면 블록마다 고역과 보정 구문을 번갈아 읽는다.
-            for (int block = 0; block < BLOCK_ORDER.length; block++) {
-                int offset = BLOCK_ORDER[block] * 16;
+            int blocks = plane.length / 16;
+            for (int block = 0; block < blocks; block++) {
+                int offset = (blocks == 16 ? BLOCK_ORDER[block] : block) * 16;
                 if ((masks[component] & (1 << block)) != 0) {
                     count += runLevel.readBlock(bits, group, 1, coded);
                     scan.apply(coded, plane, offset);
@@ -95,15 +106,20 @@ final class JpegXrHighpassReader {
     /** Derives the high-pass prediction mode from the reconstructed low-pass coefficients.
      * 복원한 저역 계수에서 고역 예측 모드를 구한다.
      * @param lowpass reconstructed raster low-pass coefficients by component / 성분별 행 우선 순서로 복원한 저역 계수
+     * @param color internal color format / 내부 색 형식
      * @return LEFT, TOP or NONE / LEFT, TOP 또는 NONE */
-    static int direction(int[][] lowpass) {
+    static int direction(int[][] lowpass, int color) {
         int[] luma = lowpass[0];
         long strengthHorizontal = Math.abs((long) luma[1]) + Math.abs((long) luma[2]) + Math.abs((long) luma[3]);
         long strengthVertical = Math.abs((long) luma[4]) + Math.abs((long) luma[8]) + Math.abs((long) luma[12]);
-        // 두 색차 성분의 각 축 첫 계수를 휘도의 축별 합에 더한다.
+        // 두 색차 성분에서 표본 간격에 맞춘 축 위치의 계수를 휘도의 합에 더한다.
         for (int i = 1; i < lowpass.length; i++) {
             strengthHorizontal += Math.abs((long) lowpass[i][1]);
-            strengthVertical += Math.abs((long) lowpass[i][4]);
+            strengthVertical += Math.abs((long) lowpass[i][color == 1 || color == 2 ? 2 : 4]);
+            if (color == 2) {
+                strengthHorizontal += Math.abs((long) lowpass[i][5]);
+                strengthVertical += Math.abs((long) lowpass[i][6]);
+            }
         }
         // 다른 축의 네 배보다 강할 때에만 해당 축에 대응하는 블록 예측을 적용한다.
         if (strengthHorizontal * 4 < strengthVertical) {
@@ -115,17 +131,18 @@ final class JpegXrHighpassReader {
     /** Restores directional high-pass prediction between subblocks of a macroblock (T.832 §9.6.3).
      * T.832 9.6.3절에 따라 매크로블록 내부 하위 블록 사이의 방향성 고역 예측을 복원한다.
      * @param values raster subblock coefficients updated in place / 같은 배열에서 복원하는 행 우선 하위 블록 계수
+     * @param width number of subblocks per row / 하위 블록의 행 너비
      * @param direction direction derived from low-pass coefficients / 저역 계수에서 구한 예측 방향
      * @throws MediaException if a predicted coefficient overflows / 예측 계수의 범위를 넘으면 발생 */
-    static void predict(int[] values, int direction) throws MediaException {
+    static void predict(int[] values, int width, int direction) throws MediaException {
         if (direction == NONE) {
             return;
         }
-        int neighbour = direction == LEFT ? 1 : 4;
+        int neighbour = direction == LEFT ? 1 : width;
         int step = direction == LEFT ? 4 : 1;
         // 상단 또는 좌측 경계는 예측값이 없으므로 내부 블록만 순서대로 복원한다.
-        for (int block = neighbour; block < 16; block++) {
-            if (direction == LEFT && (block & 3) == 0) {
+        for (int block = neighbour; block < values.length / 16; block++) {
+            if (direction == LEFT && block % width == 0) {
                 continue;
             }
             int base = block * 16;

@@ -57,9 +57,9 @@ public final class JpegXrDecoder implements ImageDecoder {
         boolean opaqueGray = format == GRAY8 && stream.primary.color == 0 && header.outputColor == 0;
         boolean alphaFormat = format == BGRA || format == PBGRA;
         int internal = stream.primary.color;
-        boolean subsampledLowpass = (internal == 1 || internal == 2) && stream.primary.bands <= 2 && header.overlapMode < 2;
+        boolean subsampled = (internal == 1 || internal == 2) && header.overlapMode < 2;
         boolean rgb = (format >= 0x0C && format <= 0x10) && header.outputColor == 7
-                && (internal == 0 || internal == 3 || subsampledLowpass);
+                && (internal == 0 || internal == 3 || subsampled);
         if ((!opaqueGray && !rgb) || header.outputDepth != 1) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported image plane or pixel format");
         }
