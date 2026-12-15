@@ -110,6 +110,27 @@ final class JpegXrCoefficientModel {
         return checked(high + (negative ? -extra : extra));
     }
 
+    /** Writes the refinement bits of one raster block in column order.
+     * 행 우선 블록 하나의 보정 비트를 열 우선 순서로 쓴다.
+     * @param bits output refinement packet / 출력 보정 패킷
+     * @param values full signed coefficients / 전체 부호 있는 계수
+     * @param offset start of the block / 블록의 시작 위치
+     * @param width number of low bits / 하위 비트 너비 */
+    static void writeRefinement(JpegXrBitWriter bits, int[] values, int offset, int width) {
+        if (width == 0) {
+            return;
+        }
+        // 상위 부분이 0인 계수의 부호는 0이 아닌 보정 값 뒤에서만 쓴다.
+        for (int k = 1; k < 16; k++) {
+            int value = values[offset + (((k & 3) << 2) | (k >>> 2))];
+            int magnitude = Math.abs(value);
+            bits.write(magnitude, width);
+            if (magnitude != 0 && magnitude >>> width == 0) {
+                bits.write(value < 0 ? 1 : 0, 1);
+            }
+        }
+    }
+
     /** Checks the signed range of a decoded or predicted coefficient. / 복호하거나 예측한 계수의 부호 있는 정수 범위를 확인한다.
      * @param value reconstructed coefficient / 복원한 계수
      * @return signed coefficient / 부호 있는 계수

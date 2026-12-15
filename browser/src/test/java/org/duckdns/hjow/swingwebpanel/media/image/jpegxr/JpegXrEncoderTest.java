@@ -78,6 +78,55 @@ public final class JpegXrEncoderTest {
         }
     }
 
+    /** Checks adaptive scans, run-level tails and the signed refinement of small magnitudes.
+     * 적응 탐색, 런·수준의 끝 계수 및 작은 계수의 부호 있는 보정을 검증한다.
+     * @throws Exception when the encoded bits cannot be read / 부호화 비트를 읽을 수 없으면 발생 */
+    public void testRunLevelAndRefinementWriting() throws Exception {
+        Random random = new Random(6305032);
+        JpegXrRunLevel writer = new JpegXrRunLevel();
+        JpegXrRunLevel reader = new JpegXrRunLevel();
+        JpegXrAdaptiveScan encodeScan = new JpegXrAdaptiveScan(false);
+        JpegXrAdaptiveScan decodeScan = new JpegXrAdaptiveScan(false);
+        int[] coefficients = new int[16];
+        int[] coded = new int[16];
+        int[] received = new int[16];
+        int[] decoded = new int[16];
+        // 폭, 부호, 희소도를 바꿔 두 문맥에서 일반·이스케이프 수준과 끝 위치를 기록한다.
+        for (int i = 0; i < 1500; i++) {
+            int width = i % 12;
+            int group = (i >>> 3) & 1;
+            // 각 합성 블록의 보정만 쓰는 값과 접두 코드를 쓰는 값을 섞는다.
+            for (int j = 1; j < coefficients.length; j++) {
+                int magnitude = random.nextInt((1 << width) + 1);
+                if (random.nextInt(1 + (i % 20)) == 0) {
+                    magnitude += random.nextInt(50000);
+                }
+                coefficients[j] = random.nextBoolean() ? magnitude : -magnitude;
+            }
+            int count = encodeScan.collect(coefficients, 0, width, coded);
+            JpegXrBitWriter out = new JpegXrBitWriter();
+            if (count != 0) {
+                writer.writeBlock(out, group, 1, coded);
+            }
+            JpegXrCoefficientModel.writeRefinement(out, coefficients, 0, width);
+            byte[] encoded = out.toByteArray();
+            JpegXrBits input = new JpegXrBits(encoded, new JpegXrContainer.Stream(0, encoded.length));
+            Arrays.fill(decoded, 0);
+            if (count != 0) {
+                Check.equal(count, reader.readBlock(input, group, 1, received), "nonzero prefix count " + i);
+                decodeScan.apply(received, decoded, 0);
+            }
+            JpegXrCoefficientModel.refine(input, decoded, 0, width, 0);
+            Check.isTrue(Arrays.equals(coefficients, decoded), "signed block and adaptive scan round trip " + i);
+            if (i % 16 == 0) {
+                writer.adapt();
+                reader.adapt();
+                encodeScan.resetTotals();
+                decodeScan.resetTotals();
+            }
+        }
+    }
+
     /** Checks the fallback signal for nonuniform input. / 균일하지 않은 입력의 대체 인코딩 신호를 확인한다.
      * @throws Exception for encoding failure / 인코딩에 실패하면 발생 */
     public void testNonuniformMacroblockNeedsOtherBands() throws Exception {

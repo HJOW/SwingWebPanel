@@ -3,8 +3,8 @@ package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Decodes the run and level pairs shared by one JPEG XR LP or HP band (T.832 §8.7.18.5).
- * T.832 8.7.18.5절에 따라 JPEG XR의 한 저역 또는 고역 밴드에서 공통 런과 수준 쌍을 해석한다. */
+/** Codes the run and level pairs shared by one JPEG XR LP or HP band (T.832 §8.7.18.5).
+ * T.832 8.7.18.5절에 따라 JPEG XR의 한 저역 또는 고역 밴드에서 공통 런과 수준 쌍을 읽거나 쓴다. */
 final class JpegXrRunLevel {
     /** Prefix tables for the first nonzero value in a block (Table 82). / 블록의 첫 번째 0이 아닌 값의 접두 표(표 82). */
     private static final JpegXrVlc[] FIRST = {
@@ -86,6 +86,106 @@ final class JpegXrRunLevel {
             count++;
         }
         return count;
+    }
+
+    /** Writes a nonempty block of coefficients in scan order. / 비어 있지 않은 계수 블록을 탐색 순서로 쓴다.
+     * @param bits band packet output / 밴드 패킷 출력
+     * @param group zero for first component, one otherwise / 첫 성분은 0, 나머지는 1
+     * @param start first eligible coefficient position / 처음 사용할 수 있는 계수 위치
+     * @param coefficients nonempty coefficients in scan order / 탐색 순서의 비어 있지 않은 계수 */
+    void writeBlock(JpegXrBitWriter bits, int group, int start, int[] coefficients) {
+        int position = nonzero(coefficients, start);
+        int nextPosition = nonzero(coefficients, position + 1);
+        int next = continuation(position, nextPosition);
+        int value = coefficients[position];
+        int adjacent = position == start ? 1 : 0;
+        int symbol = next * 4 + (Math.abs(value) > 1 ? 2 : 0) + adjacent;
+        int context = adjacent & next;
+        first[group].write(bits, symbol);
+        writeLevel(bits, context, value);
+        writeRun(bits, start, position - start);
+        // 앞 기호의 계속 플래그는 다음 0이 아닌 계수가 있는지와 이웃 여부를 함께 나타낸다.
+        while (next != 0) {
+            int old = position;
+            position = nextPosition;
+            nextPosition = nonzero(coefficients, position + 1);
+            writeRun(bits, old + 1, position - old - 1);
+            next = continuation(position, nextPosition);
+            value = coefficients[position];
+            symbol = next * 2 + (Math.abs(value) > 1 ? 1 : 0);
+            // 마지막 두 위치에서는 계속할 수 있는 배치가 적으므로 별도 부호를 사용한다.
+            if (position < 14) {
+                index[group][context].write(bits, symbol);
+            } else if (position == 14) {
+                PENULTIMATE.write(bits, symbol);
+            } else {
+                bits.write(symbol, 1);
+            }
+            context &= next;
+            writeLevel(bits, context, value);
+        }
+    }
+
+    /** Finds the next nonzero value or returns the end position. / 다음 0이 아닌 값이나 끝 위치를 반환한다.
+     * @param values coded coefficients / 부호화 계수
+     * @param position first candidate / 첫 후보 위치
+     * @return index or sixteen at the block end / 인덱스. 블록 끝이면 16. */
+    private static int nonzero(int[] values, int position) {
+        // 연속한 0을 건너뛰고 실제 수준의 위치를 찾는다.
+        while (position < 16 && values[position] == 0) {
+            position++;
+        }
+        return position;
+    }
+
+    /** Selects the next-coefficient flag for a coded level. / 부호화 수준의 다음 계수 플래그를 고른다.
+     * @param position current level position / 현재 수준 위치
+     * @param next following level position or sixteen / 다음 수준 위치 또는 16
+     * @return zero for end, one for adjacent, two for skipped zeros / 끝이면 0, 인접이면 1, 0을 생략하면 2 */
+    private static int continuation(int position, int next) {
+        return next == 16 ? 0 : next == position + 1 ? 1 : 2;
+    }
+
+    /** Writes the sign and any magnitude beyond one. / 부호와 1을 넘는 절대 수준을 쓴다.
+     * @param bits output packet / 출력 패킷
+     * @param context selected level table context / 선택한 수준 표의 문맥
+     * @param value signed coefficient / 부호 있는 계수 */
+    private void writeLevel(JpegXrBitWriter bits, int context, int value) {
+        bits.write(value < 0 ? 1 : 0, 1);
+        int magnitude = Math.abs(value);
+        if (magnitude > 1) {
+            levels[context].write(bits, magnitude);
+        }
+    }
+
+    /** Writes a nonzero run using the space remaining in the block. / 블록의 남은 범위에 맞춰 0이 아닌 런 길이를 쓴다.
+     * @param bits output packet / 출력 패킷
+     * @param position first possible position / 첫 후보 위치
+     * @param run number of skipped zeros / 생략하는 0의 개수 */
+    private static void writeRun(JpegXrBitWriter bits, int position, int run) {
+        if (run == 0) {
+            return;
+        }
+        int maximum = 15 - position;
+        if (maximum < 5) {
+            bits.write(0, run - 1);
+            if (run < maximum) {
+                bits.write(1, 1);
+            }
+            return;
+        }
+        int base = RUN_CLASS[maximum] * 5;
+        // 값이 들어가는 다섯 범위 중 하나를 고르고 추가 비트로 위치를 적는다.
+        for (int code = 0; code < 5; code++) {
+            int entry = base + code;
+            int extra = run - RUN_BASE[entry];
+            if (extra >= 0 && extra < (1 << RUN_EXTRAS[entry])) {
+                LONG_RUN.write(bits, code);
+                bits.write(extra, RUN_EXTRAS[entry]);
+                return;
+            }
+        }
+        throw new IllegalArgumentException("JPEG XR: run exceeds coefficient block");
     }
 
     /** Updates the band's run-level tables at the specified macroblock boundary. / 지정된 매크로블록 경계에서 밴드 런과 수준의 표를 갱신한다. */

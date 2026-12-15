@@ -1,7 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 
-/** Maps LP or HP coefficients from adaptive scan order to raster order (T.832 §8.11).
- * T.832 8.11절에 따라 저역 또는 고역 계수를 적응 탐색 순서에서 행 우선 순서로 옮긴다. */
+/** Maps LP and HP coefficients between adaptive scan order and raster order (T.832 §8.11).
+ * T.832 8.11절에 따라 저역·고역 계수를 적응 탐색 순서와 행 우선 순서 사이에서 옮긴다. */
 final class JpegXrAdaptiveScan {
     /** Initial order for low-pass and nonvertical high-pass scans (Table 107). / 저역과 비수직 고역의 초기 탐색 순서(표 107). */
     private static final int[] HORIZONTAL = { 4, 1, 5, 8, 2, 9, 6, 12, 3, 10, 13, 7, 14, 11, 15 };
@@ -39,15 +39,43 @@ final class JpegXrAdaptiveScan {
                 continue;
             }
             values[offset + order[i]] = coded[i + 1];
-            totals[i]++;
-            if (i > 0 && totals[i] > totals[i - 1]) {
-                int previous = totals[i - 1];
-                totals[i - 1] = totals[i];
-                totals[i] = previous;
-                previous = order[i - 1];
-                order[i - 1] = order[i];
-                order[i] = previous;
+            hit(i);
+        }
+    }
+
+    /** Collects the prefix-coded part of a block in adaptive scan order. / 블록의 접두 부호 부분을 적응 탐색 순서로 모은다.
+     * @param values raster coefficients / 행 우선 계수
+     * @param offset start of the block / 블록 시작 위치
+     * @param lowBits refinement width / 보정 비트 너비
+     * @param coded destination in scan order / 탐색 순서의 출력 배열
+     * @return count of nonzero coded coefficients / 0이 아닌 부호화 계수 수 */
+    int collect(int[] values, int offset, int lowBits, int[] coded) {
+        int count = 0;
+        // 실제 계수를 찾아 하위 보정 부분을 떼고, 남은 값이 0이 아닐 때 탐색 순서를 갱신한다.
+        for (int i = 0; i < order.length; i++) {
+            int value = values[offset + order[i]];
+            int high = Math.abs(value) >>> lowBits;
+            coded[i + 1] = value < 0 ? -high : high;
+            if (high != 0) {
+                count++;
+                hit(i);
             }
+        }
+        return count;
+    }
+
+    /** Moves a used scan position ahead when its total overtakes the previous position.
+     * 사용한 탐색 위치의 누계가 바로 앞 위치보다 커지면 위치를 앞당긴다.
+     * @param i position in the current scan order / 현재 탐색 순서 위치 */
+    private void hit(int i) {
+        totals[i]++;
+        if (i > 0 && totals[i] > totals[i - 1]) {
+            int previous = totals[i - 1];
+            totals[i - 1] = totals[i];
+            totals[i] = previous;
+            previous = order[i - 1];
+            order[i - 1] = order[i];
+            order[i] = previous;
         }
     }
 }
