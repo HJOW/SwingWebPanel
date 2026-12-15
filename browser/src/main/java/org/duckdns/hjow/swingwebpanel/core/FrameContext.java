@@ -81,6 +81,8 @@ final class FrameContext implements BrowsingContext {
         final ClonedValue state;
         /** The number of the document. / 문서의 번호. */
         final int documentId;
+        /** Stored generated response when this entry replaced a document. / 문서를 대체한 항목에서 보관한 생성 응답. */
+        final PageSnapshot generated;
 
         /**
          * Creates an entry.
@@ -92,9 +94,19 @@ final class FrameContext implements BrowsingContext {
          * @param documentId the number of the document / 문서의 번호
          */
         Entry(String url, ClonedValue state, int documentId) {
+            this(url, state, documentId, null);
+        }
+
+        /** Creates an entry with an optional generated source. / 생성한 원문을 선택적으로 포함한 항목을 만든다.
+         * @param url entry address / 항목 주소
+         * @param state history state / 이력 상태
+         * @param documentId document number / 문서 번호
+         * @param generated generated source or null / 생성 원문 또는 null */
+        Entry(String url, ClonedValue state, int documentId, PageSnapshot generated) {
             this.url = url;
             this.state = state;
             this.documentId = documentId;
+            this.generated = generated;
         }
     }
 
@@ -115,6 +127,9 @@ final class FrameContext implements BrowsingContext {
 
     /** The number of the latest navigation; document queue only. / 최근 이동의 번호. 문서 큐 전용. */
     private int generation;
+
+    /** Delays the initial blank frame load until its executable address finishes. / 실행 주소가 끝날 때까지 최초 빈 프레임의 로드 보고를 미룬다. */
+    private int initialJavascriptGeneration = -1;
 
     /** The cancellation of the latest navigation; document queue only. / 최근 이동의 취소. 문서 큐 전용. */
     private CancelToken token;
@@ -399,6 +414,10 @@ final class FrameContext implements BrowsingContext {
         if (destroyed || owner.isClosed()) {
             return;
         }
+        if (srcdoc == null && "javascript".equals(UrlUtil.getScheme(url))) {
+            navigateJavascript(url, requester);
+            return;
+        }
         BlobUrlStore.Scope scope = requester == null ? null : requester.getEnvironment().getBlobUrlScope();
         BlobUrlStore.Entry blob = scope != null && "blob".equals(UrlUtil.getScheme(url)) ? scope.resolve(url) : null;
         final CancelToken cancel = beginNavigation(url, srcdoc, post, replace);
@@ -437,6 +456,58 @@ final class FrameContext implements BrowsingContext {
         })) {
             cancel.cancel();
         }
+    }
+
+    /** Runs an executable navigation in the frame's active document. / 프레임의 활성 문서에서 실행 탐색을 처리한다.
+     * @param url executable address / 실행 주소
+     * @param requester initiating scripts / 시작 스크립트 환경 */
+    private void navigateJavascript(final String url, final PageScripts requester) {
+        if (content == null && initialJavascriptGeneration != generation) {
+            // 첫 실행 주소는 생성자의 오리진을 물려받은 최초 빈 문서를 대상으로 삼는다.
+            initialJavascriptGeneration = generation + 1;
+            navigate(FrameUrls.ABOUT_BLANK, null, null, true, false, requester);
+        }
+        final PageScripts target = getScripts();
+        final int request = generation;
+        owner.tree.session.submitDocumentTask(new Runnable() {
+            /** Evaluates only while the same document is the active target. / 같은 문서가 활성 대상인 동안만 평가한다. */
+            public void run() {
+                if (destroyed || owner.isClosed() || generation != request || getScripts() != target) {
+                    return;
+                }
+                initialJavascriptGeneration = -1;
+                // 최초 로컬 문서는 부모가 물려준 불투명 오리진도 공유한다.
+                boolean inherited = target != null && (kind == KIND_BLANK || kind == KIND_SRCDOC) && flags.allowsSameOrigin()
+                        && owner.runtime != null && requester == owner.runtime.scripts() && requester.permitsJavascriptNavigation(url);
+                String html = inherited || FrameNavigator.permitsJavascriptNavigation(requester, target, url)
+                        ? target.evaluateJavascriptNavigation(url) : null;
+                if (html != null && generation == request && getScripts() == target) {
+                    Document document = target.getDocument();
+                    PageSnapshot generated = content.javascriptReplacement(html, document.getOriginUrl(), document.getContentSecurityPolicy());
+                    generated.changeLocation(document.getUrl(), null, null);
+                    installJavascriptSource(generated, null);
+                } else {
+                    checkLoaded();
+                }
+            }
+        });
+    }
+
+    /** Installs an executable navigation's generated source at the current history position. / 실행 탐색의 생성 원문을 현재 이력 위치에 설치한다.
+     * @param generated source and its retained policies / 원문 및 유지할 정책
+     * @param restored entry being traversed, or null for a new document / 이동한 이력 항목. 새 문서이면 null */
+    private void installJavascriptSource(PageSnapshot generated, Entry restored) {
+        String url = generated.getUrl();
+        CancelToken cancel = beginNavigation(url, FrameUrls.ABOUT_SRCDOC.equals(url) ? generated.getContent() : null, null, true);
+        Entry entry = history.get(historyIndex);
+        ClonedValue state = restored == null ? null : restored.state;
+        history.set(historyIndex, new Entry(url, state, restored == null ? entry.documentId : restored.documentId, generated));
+        initialOnly = false;
+        generated.setHistoryState(state);
+        String origin = flags.allowsSameOrigin() ? generated.javascriptOrigin() : FrameUrls.ABOUT_BLANK;
+        NavigationRequest request = owner.tree.session.frameRequest(owner.tree.requestId, url, owner.tree.force, cancel, this, null, flags.allowsScripts())
+                .withInheritedOrigin(origin, generated.getBaseUrl());
+        commit(generation, generated, request, null);
     }
 
     /** Attaches the inherited policies to a local frame's source before building its document.
@@ -1181,7 +1252,7 @@ final class FrameContext implements BrowsingContext {
      */
     void checkLoaded() {
         // 새 문서를 기다리는 동안 이전 문서의 완료 상태로 load를 보내지 않는다.
-        if (destroyed || loadFired || installedGeneration != generation) {
+        if (destroyed || initialJavascriptGeneration == generation || loadFired || installedGeneration != generation) {
             return;
         }
         HtmlPageDocument p = page;
@@ -1278,7 +1349,7 @@ final class FrameContext implements BrowsingContext {
         // 같은 문서 안의 이동(프래그먼트만 다름)은 다시 요청하지 않는다.
         if (current != null && NavigationPolicy.hasFragment(url) && NavigationPolicy.sameDocument(current, url) && !current.startsWith("about:")) {
             Entry from = historyIndex >= 0 ? history.get(historyIndex) : null;
-            Entry entry = new Entry(url, null, from == null ? ++documentCounter : from.documentId);
+            Entry entry = new Entry(url, null, from == null ? ++documentCounter : from.documentId, from == null ? null : from.generated);
             if (replace && historyIndex >= 0) {
                 history.set(historyIndex, entry);
             } else {
@@ -1337,7 +1408,7 @@ final class FrameContext implements BrowsingContext {
      */
     void scriptUpdateHistory(ClonedValue state, String url, boolean replace) {
         Entry from = historyIndex >= 0 ? history.get(historyIndex) : null;
-        Entry entry = new Entry(url, state, from == null ? documentCounter : from.documentId);
+        Entry entry = new Entry(url, state, from == null ? documentCounter : from.documentId, from == null ? null : from.generated);
         if (replace && historyIndex >= 0) {
             history.set(historyIndex, entry);
             return;
@@ -1382,6 +1453,13 @@ final class FrameContext implements BrowsingContext {
         initialOnly = false;
         if (to.documentId == from.documentId) {
             moveInsideDocument(from.url, to.url, to.state, true);
+            return;
+        }
+        if (to.generated != null) {
+            PageSnapshot generated = to.generated.javascriptReplacement(to.generated.getContent(), to.generated.javascriptOrigin(),
+                    to.generated.getContentSecurityPolicy());
+            generated.changeLocation(to.url, to.state, null);
+            installJavascriptSource(generated, to);
             return;
         }
         // 다른 문서의 항목은 그 주소를 다시 로드하되 새 항목을 더하지 않는다.

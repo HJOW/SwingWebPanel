@@ -286,7 +286,7 @@ public class FrameNavigationTest {
         try {
             server.routeFixed("/f1.html", TestHttpServer.Response.html("<body style=\"margin:0\"><a href=\"file:///etc/hosts\" "
                     + "style=\"display:block;height:30px;background:#f00\">go</a><script>"
-                    + "setTimeout(function(){location.href='javascript:alert(1)';sessionStorage.setItem('after','done')},300)</script></body>"));
+                    + "setTimeout(function(){location.href='mailto:test@example.test';sessionStorage.setItem('after','done')},300)</script></body>"));
             serve(panel, server, "<!DOCTYPE html><html><head>" + RESET + "</head><body><iframe src=\"/f1.html\" width=\"100\" height=\"50\"></iframe>"
                     + "<iframe src=\"file:///etc/hosts\" width=\"100\" height=\"50\"></iframe></body></html>");
             FrameTestSupport.awaitPixel(panel, 80, 10, 0xFF0000, "the first frame");
@@ -300,6 +300,44 @@ public class FrameNavigationTest {
         } finally {
             panel.dispose();
             server.stop();
+        }
+    }
+
+    /** Evaluates an iframe's initial executable URL and enforces its source and sandbox when changing it. / iframe의 초기 실행 주소를 평가하고 변경 시 오리진과 샌드박스를 적용한다.
+     * @throws Exception on loading or verification failure / 로드 또는 검증 실패 시 발생 */
+    public void testJavascriptNavigationUsesFrameRealmAndOrigin() throws Exception {
+        TestHttpServer page = new TestHttpServer();
+        TestHttpServer other = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        try {
+            other.routeFixed("/frame", TestHttpServer.Response.html("<title>cross-origin</title>"));
+            page.routeFixed("/next", TestHttpServer.Response.html("<title>next</title>"));
+            other.start();
+            String first = "javascript:%27%3Ctitle%3Einitial%3C/title%3E%27";
+            String blocked = "javascript:void(parent.postMessage('escaped','*'))";
+            serve(panel, page, "<!doctype html><script>"
+                    + "window.onmessage=function(e){sessionStorage.setItem('escape',e.data);};"
+                    + "window.onload=function(){var a=document.getElementById('a'),cross=document.getElementById('cross');"
+                    + "sessionStorage.setItem('initial',a.contentDocument.title+':'+a.contentWindow.location.href);"
+                    + "cross.contentWindow.location.href=\"" + blocked + "\";"
+                    + "var child=window.open('javascript:%27%3Ctitle%3Eupdated%3C/title%3E%27','own');"
+                    + "var waiting=setInterval(function(){if(child.document.title!=='updated')return;clearInterval(waiting);"
+                    + "sessionStorage.setItem('after',child.document.title+':'+child.history.length+':'"
+                    + "+(cross.contentDocument===null)+':'+String(sessionStorage.getItem('escape')));"
+                    + "a.onload=function(){if(child.document.title==='next'){child.history.back();}"
+                    + "else if(child.document.title==='updated'){sessionStorage.setItem('restored',child.location.href+':'+child.history.length);}};"
+                    + "child.location.href='/next';},10);};</script>"
+                    + "<iframe id=a name=own src='" + first + "'></iframe>"
+                    + "<iframe id=cross src='" + other.url("/frame") + "'></iframe>"
+                    + "<iframe sandbox='allow-scripts' src=\"" + blocked + "\"></iframe>");
+            FrameTestSupport.awaitStored(panel, "initial", "initial:about:blank");
+            FrameTestSupport.awaitStored(panel, "after", "updated:1:true:null");
+            FrameTestSupport.awaitStored(panel, "restored", "about:blank:2");
+            Check.equal(1, other.count("/frame"), "cross-origin executable navigation made no further request");
+        } finally {
+            panel.dispose();
+            other.stop();
+            page.stop();
         }
     }
 

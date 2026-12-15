@@ -446,8 +446,8 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         if (frame != null) {
             frame.prepareDocument(doc);
         }
-        // 페이지가 연 창의 처음 빈 문서는 창을 연 문서의 오리진과 기준 주소를 물려받는다.
-        if (frame == null && request != null && request.getInheritedOrigin() != null) {
+        // 새 창의 초기 문서와 실행 주소의 대체 문서는 확보한 오리진 및 기준 주소를 쓴다.
+        if (request != null && request.getInheritedOrigin() != null) {
             doc.setUrl(snapshot.getUrl());
             doc.setOriginUrl(request.getInheritedOrigin());
             if (request.getInheritedBase() != null) {

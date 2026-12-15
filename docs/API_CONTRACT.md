@@ -827,6 +827,8 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 
 `javascript:` 탐색은 대상 문서의 URL·오리진과 CSP를 유지한다. 원시 문자열로 완료하면 문자열을 새 HTML로 해석하고 현재 이력 항목을 바꾼다. 이후 뒤로·앞으로 이동하면 생성한 HTML을 다시 읽는다. 예외나 다른 완료 값에서는 활성 문서가 그대로 표시된다. CSP의 인라인 탐색은 `script-src-elem`, `script-src`, `default-src` 순서의 대체 규칙으로 판단한다. [WHATWG HTML 탐색 절](https://html.spec.whatwg.org/multipage/browsing-the-web.html#the-javascript:-url-special-case), [CSP 인라인 검사](https://w3c.github.io/webappsec-csp/#effective-directive-for-inline-check)
 
+새 iframe의 초기 실행 주소는 생성자의 오리진을 상속한 빈 문서를 대상으로 한다. 기존 프레임과 이름으로 연 창은 현재 문서를 대상으로 하며 프레임의 샌드박스와 기존 팝업 정책을 적용한다. `window.open`이 만든 창은 opener와 연결되어 초기 문서가 오리진을 공유하는 경우 실행 주소를 평가할 수 있다.
+
 ## 7. 파일 다운로드 계약 (P01-18)
 
 - 다음에 해당하면 **페이지를 교체하지 않고** Swing 다운로드 팝업을 띄운다.

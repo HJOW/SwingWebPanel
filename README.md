@@ -190,7 +190,7 @@ To open a local file from Java, use `panel.setPage(new File(path).toURI().toASCI
 
 Pages and workers register objects with `URL.createObjectURL`. Their `blob:` URLs work within the component. Frames, resources, Fetch/XHR and explicit download links follow the creator's origin. Calling `URL.revokeObjectURL` or closing the creator's context removes the registration. Downloads that already captured the bytes can finish.
 
-`data:` URLs support host navigation, iframes, subresources, Fetch/XHR, dedicated workers and explicit download links. Data documents have opaque origins. The component blocks page-initiated top-level data navigation. Unsupported schemes include `mailto:`, `javascript:` and `jar:`. [Scheme policy](docs/API_CONTRACT.md)
+`data:` URLs support host navigation, iframes, subresources, Fetch/XHR, dedicated workers and explicit download links. Data documents have opaque origins. The component blocks page-initiated top-level data navigation. `javascript:` URLs run through same-origin page navigation under the active script and content security policies. Unsupported schemes include `mailto:` and `jar:`. [Scheme policy](docs/API_CONTRACT.md)
 
 ### HTTPS and SSL
 

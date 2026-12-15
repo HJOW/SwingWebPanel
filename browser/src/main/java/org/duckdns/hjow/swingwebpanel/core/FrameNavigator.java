@@ -262,12 +262,19 @@ final class FrameNavigator {
         Choice strict = choose(top == null ? null : top.frames(), source, name, false);
         if (strict.blocked == null && strict.newContext) {
             // 새 최상위 문맥에는 페이지가 제공한 data 문서를 열지 않는다.
-            if ("data".equals(UrlUtil.getScheme(href)) || "javascript".equals(UrlUtil.getScheme(href))) {
+            if ("data".equals(UrlUtil.getScheme(href))) {
                 return;
             }
             BrowsingContext named = FrameTargets.classify(name) == FrameTargets.NAMED ? session.findWindow(name) : null;
             if (named != null) {
-                named.navigate(href, false);
+                if ("javascript".equals(UrlUtil.getScheme(href))) {
+                    PageScripts initiator = source == null ? session.topContext().getScripts() : source.getScripts();
+                    if (permitsJavascriptNavigation(initiator, named.getScripts(), href)) {
+                        named.navigate(href, false);
+                    }
+                } else {
+                    named.navigate(href, false);
+                }
                 return;
             }
             BrowsingContext caller = source != null ? source : session.topContext();
@@ -532,7 +539,12 @@ final class FrameNavigator {
                         toTop.submit(submission);
                     }
                 } else if (choice.frame != null) {
-                    choice.frame.submitForm(submission);
+                    if ("javascript".equals(UrlUtil.getScheme(submission.getUrl()))) {
+                        PageScripts initiator = source == null ? session.topContext().getScripts() : source.getScripts();
+                        choice.frame.scriptNavigate(submission.getUrl(), false, initiator);
+                    } else {
+                        choice.frame.submitForm(submission);
+                    }
                 }
             }
         };

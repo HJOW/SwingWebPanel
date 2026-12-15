@@ -183,6 +183,27 @@ public class PopupWindowsTest {
     /** The component whose pages open windows. / 페이지가 창을 여는 컴포넌트. */
     private Host host;
 
+    /** A related window evaluates its executable URL in its initial realm. / 연결된 창은 초기 스크립트 영역에서 실행 주소를 평가한다.
+     * @throws Exception on loading or verification failure / 로드 또는 검증 실패 시 발생 */
+    public void testJavascriptNavigationInRelatedPopup() throws Exception {
+        server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><title>opener</title>"
+                + rows("<button id='open'>open</button>")
+                + "<script>document.getElementById('open').onclick=function(){"
+                + "var w=window.open('javascript:%27%3Ctitle%3Egenerated%3C/title%3E%27','generated');"
+                + "document.title=String(w!==null);};</script>"));
+        host.setPopupBlockingEnabled(false);
+        server.start();
+        host.setPage(server.url("/page"));
+        awaitTitle(host, "opener", "opener committed before clicking");
+        click(host, 0, MouseEvent.BUTTON1, 0);
+        awaitTitle(host, "true", "the related window was returned");
+        awaitSize(host.opened, 1, "one popup was created");
+        SwingWebPanel child = host.opened.get(0).getPanel();
+        awaitTitle(child, "generated", "the window parsed the string result");
+        Check.equal("about:blank", child.getPage(), "initial popup address is preserved");
+        Check.equal(1, child.getHistories().size(), "script URL replaces the initial slot");
+    }
+
     /** The popup copies the host policy for both its initial document and its fetched document.
      * 팝업의 초기 문서와 가져온 문서에 모두 호스트 정책을 복사한다.
      * @throws Exception on failure / 실패 시 */

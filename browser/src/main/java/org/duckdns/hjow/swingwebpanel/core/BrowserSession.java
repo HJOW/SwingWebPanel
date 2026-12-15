@@ -816,8 +816,19 @@ public final class BrowserSession implements FormSubmitSink {
             return;
         }
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
+        if (kind == SchemePolicy.Kind.JAVASCRIPT) {
+            BrowsingContext initiator = request.getOpener();
+            if (related && initiator != null) {
+                PageScripts source = initiator.getScripts();
+                PageScripts target = topContext.getScripts();
+                // 최초 빈 문서는 생성자의 불투명 오리진도 공유한다.
+                if (source != null && source.permitsJavascriptNavigation(canonical(url))) {
+                    navigateJavascript(url, target, target);
+                }
+            }
+            return;
+        }
         if (kind == SchemePolicy.Kind.INVALID || kind == SchemePolicy.Kind.ABOUT_TEXT || kind == SchemePolicy.Kind.BLOCKED || kind == SchemePolicy.Kind.DATA
-                || kind == SchemePolicy.Kind.JAVASCRIPT
                 || !NavigationPolicy.allowed(request.getDocumentUrl(), url)) {
             return;
         }

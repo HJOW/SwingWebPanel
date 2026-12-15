@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-c3 프레임·팝업의 javascript 탐색 (2026-12-15) ===
+현재 작업 번호: P63-13-c3 및 P63-13-c 완료.
+완료한 내용: 프레임의 초기 빈 문서와 기존 활성 문서, 연결된 새 팝업의 초기 문서에서 탐색 대상의 스크립트 환경을 쓴다. 프레임의 로컬 이력에서 생성 HTML을 유지하고 샌드박스·오리진·CSP를 확인한다.
+변경 파일: FrameContext·FrameNavigator·BrowserSession·ParsingPageLoader, 프레임과 새 창 통합 시험, 계획·기능 표·계약·README.
+검증 결과: JRE 6u45 Maven -Pdesktop-video,desktop-pdf -pl desktopapp -am -Dtest.filter=JavascriptNavigation verify의 전용 시험 5건 및 실행 JAR 스모크 통과(build/p63-13-c3-mvn.log).
+미해결 사항: P63-05-a2의 JPEG XL 규범 본문 접근을 다시 확인하는 동안 다른 형식의 작업을 진행한다.
+다음 작업 번호: P63-05-b.
+
 === P63-13-c2 최상위 javascript 탐색 (2026-12-15) ===
 현재 작업 번호: P63-13-c2 완료.
 완료한 내용: 페이지의 링크·폼·Location에서 대상 문서의 실행 영역을 사용한다. 탐색은 대상 문서 확정과 오리진·CSP 확인 뒤 문서 큐에서 실행한다. 문자열 완료는 같은 URL의 이력 항목을 교체하고 이력 이동은 생성한 HTML 원문을 복원한다. 호스트의 setPage에는 기존 미지원 주소 오류 페이지를 적용한다.
