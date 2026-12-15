@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-e3 MediaRecorder와 MediaStream 연결 (2026-12-16) ===
+현재 작업 번호: P63-08-e3, P63-08-e 및 P63-08 완료.
+완료한 내용: MediaStream의 로컬 PCM·원격 오디오·영상 스냅샷을 녹음기에 연결했다. 시작·일시정지·재개·조각 요청·자동 종료를 구현하고 BlobEvent에 연속 컨테이너의 조각을 반환한다.
+변경 파일: MediaRecorderApi, RecorderFormat, RecordingSession, CaptureFeed, MediaStreamApi, RtcLiveAudio, WebApis, MediaRecorderApiTest, WebmSwingTest, 계획과 기능 표·계약·HTML5test 문서.
+검증 결과: JRE 6u45 직접 시험 21건 통과(build/p63-08-e3-focus.log), Maven verify(MediaRecorder 필터, 비디오·PDF 프로필)에서 브라우저 3건과 선택 비디오 1건 및 데스크톱 기동 성공(build/p63-08-e3-maven.log). 실제 HTML5test 컴포넌트·데스크톱은 각각 473/588이고 rtc.recorder Yes다(build/p63-08-e3-packaged-component, build/p63-08-e3-desktop).
+미해결 사항: 출력 코덱·비트율 및 버퍼 한도는 API 계약 5.65에 기록했다. 합성 장치로 실제 캡처 경로를 시험했다.
+다음 작업 번호: P63-09-b·c.
+
 === P63-08-e2 WebM 및 Ogg 녹음 컨테이너 (2026-12-16) ===
 현재 작업 번호: P63-08-e2 완료.
 완료한 내용: Vorbis 오디오·VP8 키 프레임을 다중 트랙 WebM 초기화·클러스터로 출력한다. Ogg Vorbis·FLAC을 페이지 순서와 종료 그라뉼을 유지한 채 전달하며, PCM16 verbatim FLAC은 샘플 번호 및 CRC를 기록한다.
@@ -9006,6 +9014,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-08-e3 | MediaStream 녹음·녹화와 재생 | JRE 6u45 직접 시험 21건, Maven 집중 시험 및 HTML5test 양쪽 473/588
 
 - 2026-12-16 | P63-08-e2 | 연속 WebM·Ogg 출력과 무손실 FLAC | JRE 6u45 집중 시험 18건 및 FFmpeg 독립 복호 검증
 

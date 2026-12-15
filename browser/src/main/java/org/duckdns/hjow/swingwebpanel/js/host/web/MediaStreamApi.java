@@ -237,9 +237,9 @@ public final class MediaStreamApi {
         /** Whether a snapshot delivery is already queued. / 스냅샷 전달이 이미 예약됐는지 여부. */
         private final AtomicBoolean pending = new AtomicBoolean();
         /** Live playback, assigned once on the document thread. / 문서 스레드에서 한 번 지정하는 실시간 재생. */
-        private RtcLiveVideo video;
+        private volatile RtcLiveVideo video;
         /** Remote audio source, if this track view uses one. / 트랙 뷰가 사용하고 있는 선택 원격 오디오 출처. */
-        private RtcLiveAudio audio;
+        private volatile RtcLiveAudio audio;
         /** Local device reader or null for a remote stream. / 로컬 장치 읽기, 원격 스트림이면 null. */
         private CaptureFeed capture;
         /** Whether the source has delivered media. / 출처가 미디어를 전달했는지 여부. */
@@ -428,6 +428,16 @@ public final class MediaStreamApi {
             return enabled && !ended ? source.audio : null;
         }
 
+        /** Supplies the recording source even when the track must currently produce silence. / 현재 무음을 기록할 때도 트랙의 녹음 출처를 반환한다. */
+        RtcLiveAudio recordingAudio() {
+            return ended ? null : source.audio;
+        }
+
+        /** Returns picture geometry even when the recording track is currently disabled. / 녹화 트랙이 비활성일 때도 화면 크기 정보를 반환한다. */
+        RtcLiveVideo.Picture recordingPicture() {
+            return ended ? null : source.picture();
+        }
+
         /** Looks up the capture input behind an active local track. / 활성 로컬 트랙의 캡처 입력을 찾는다.
          * @return live capture or null / 실시간 캡처 또는 null */
         CaptureFeed localCapture() {
@@ -511,7 +521,7 @@ public final class MediaStreamApi {
         /** Immutable ordered membership reused between additions and removals. / 추가나 제거 사이에 재사용하는 순서 있는 불변 목록. */
         private List<Track> snapshot = Collections.emptyList();
         /** Display observers registered on the owning document thread. / 소유 문서 스레드에서 등록한 표시 관찰자. */
-        private final Set<Runnable> observers = new LinkedHashSet<Runnable>();
+        private final Set<Runnable> observers = new java.util.concurrent.CopyOnWriteArraySet<Runnable>();
         /** Bridge for returning the independent JavaScript track arrays. / 독립 JavaScript 트랙 배열을 반환할 연결. */
         private final DomBridge bridge;
         /** Document owning the arrays returned by this stream. / 이 스트림이 반환한 배열을 소유하는 문서. */

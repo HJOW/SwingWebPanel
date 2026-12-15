@@ -423,6 +423,7 @@ public final class WebApis {
             if (host instanceof PageHost) {
                 new RtcPeerConnectionApi(((PageHost) host).page, w).install();
                 new MediaSourceApi(((PageHost) host).page, w).install();
+                new MediaRecorderApi(((PageHost) host).page, w).install();
             }
         }
         return w;

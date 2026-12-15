@@ -1,15 +1,19 @@
 package org.duckdns.hjow.swingwebpanel.video;
 
 import java.awt.Graphics2D;
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.sound.sampled.AudioFormat;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.MediaPlayerPanel.State;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.streaming.MediaSegments;
@@ -22,6 +26,109 @@ public final class WebmSwingTest {
 
     /** Creates the suite. / 시험 모음을 만든다. */
     public WebmSwingTest() {
+    }
+
+    /** Records selected-module VP8 and Vorbis, then plays the joined Blob through the browser. / 선택 모듈에서 VP8과 Vorbis를 녹화하고 합친 Blob을 브라우저로 재생한다. */
+    public void testMediaRecorderVp8CaptureAndReplay() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/record", TestHttpServer.Response.html("<style>body{margin:0}video{width:64px;height:48px;display:block}</style>"
+                    + "<video id=v></video><script>const v=document.getElementById('v'),chunks=[];"
+                    + "v.onerror=()=>document.title='error:'+v.error.message;"
+                    + "v.onloadeddata=()=>{v.currentTime=.15;};"
+                    + "v.onseeked=()=>document.title=[v.videoWidth,v.videoHeight,v.videoTracks.length,v.audioTracks.length].join(':');"
+                    + "navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(s=>{const type='video/webm;codecs=vp8,vorbis';"
+                    + "if(!MediaRecorder.isTypeSupported(type)){document.title='unsupported';return;}"
+                    + "const r=new MediaRecorder(s,{mimeType:type});r.onerror=e=>document.title=e.error.name;"
+                    + "r.onstart=()=>setTimeout(()=>r.stop(),400);"
+                    + "r.ondataavailable=e=>chunks.push(e.data);"
+                    + "r.onstop=()=>{s.getTracks().forEach(t=>t.stop());"
+                    + "if(chunks.filter(b=>b.size>0).length<2){document.title='missing slices';return;}"
+                    + "v.src=URL.createObjectURL(new Blob(chunks,{type:r.mimeType}));};r.start(100);"
+                    + "}).catch(e=>document.title=e.name);</script>"));
+            server.start();
+            panel.setVideoModuleEnabled(true);
+            panel.setMediaCapturePermission(server.url("/record"), true, true);
+            panel.setMediaCaptureProvider(new MediaCaptureProvider() {
+                /** Supplies synthetic PCM. / 합성 PCM을 제공한다. */
+                public Audio openAudio() {
+                    return new RecorderMicrophone();
+                }
+
+                /** Supplies synthetic frames. / 합성 화면을 제공한다. */
+                public Video openVideo() {
+                    return new RecorderCamera();
+                }
+            });
+            panel.setPage(server.url("/record"));
+            title(panel, "32:24:1:1");
+            awaitTrackColor(panel, 16, "recorded red VP8 track");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Device lifetime and limited-rate synthetic capture. / 장치 수명과 일정한 속도의 합성 캡처. */
+    private abstract static class RecorderInput implements MediaCaptureProvider.Input {
+        /** Whether the browser released this device. / 브라우저가 이 장치를 해제했는지 여부. */
+        private volatile boolean closed;
+
+        /** Paces capture and checks for release. / 캡처 간격을 맞추고 해제를 확인한다. */
+        boolean next(long delay) throws IOException {
+            try {
+                Thread.sleep(delay);
+            } catch (InterruptedException interrupted) {
+                throw new IOException(interrupted);
+            }
+            return !closed;
+        }
+
+        /** Labels the synthetic capture source. / 합성 캡처 출처의 이름을 반환한다. */
+        public String getLabel() {
+            return "VP8 recording fixture";
+        }
+
+        /** Releases capture. / 캡처를 해제한다. */
+        public void close() {
+            closed = true;
+        }
+    }
+
+    /** Supplies silent 16 kHz mono PCM. / 16 kHz 모노 무음 PCM을 공급한다. */
+    private static final class RecorderMicrophone extends RecorderInput implements MediaCaptureProvider.Audio {
+        /** Returns the native capture format. / 장치 캡처 형식을 반환한다. */
+        public AudioFormat getFormat() {
+            return new AudioFormat(16000, 16, 1, true, false);
+        }
+
+        /** Supplies one capture block each period. / 매 주기 캡처 블록 하나를 공급한다. */
+        public int read(byte[] buffer) throws IOException {
+            return next(20) ? buffer.length : -1;
+        }
+    }
+
+    /** Supplies immutable red test images. / 변경하지 않는 빨간색 시험 이미지를 공급한다. */
+    private static final class RecorderCamera extends RecorderInput implements MediaCaptureProvider.Video {
+        /** Color sentinel used to verify playback. / 재생을 확인하기 위한 색 표본. */
+        private final BufferedImage red = new BufferedImage(32, 24, BufferedImage.TYPE_INT_RGB);
+
+        /** Draws the test color once. / 시험 색을 한 번 그린다. */
+        RecorderCamera() {
+            Graphics2D graphics = red.createGraphics();
+            try {
+                graphics.setColor(Color.RED);
+                graphics.fillRect(0, 0, red.getWidth(), red.getHeight());
+            } finally {
+                graphics.dispose();
+            }
+        }
+
+        /** Supplies another timestamped camera image. / 다음 타임스탬프를 매길 카메라 이미지를 공급한다. */
+        public BufferedImage readFrame() throws IOException {
+            return next(30) ? red : null;
+        }
     }
 
     /** Plays, seeks and paints an independently embedded video. / 독립 컴포넌트에서 영상을 재생·탐색하고 그린다.

@@ -947,6 +947,14 @@ WebM 오디오는 Opus·Vorbis, 조각화 MP4 오디오는 FLAC을 지원한다.
 
 매니페스트 이후의 요청도 미디어 요소의 정책과 취소 범위를 따른다. HTTP 범위가 반환되면 요청 위치·길이와 맞는지 확인한다. 지원하는 표현 중 기본 전송률을 선택하며, 소진된 인코딩 구간을 비운 뒤에는 버퍼에 남은 범위로 탐색할 수 있다. AAC·H.264·지원 복호기가 없는 TS, 상용 HLS 암호화는 미지원이다. 코덱 목록을 생략한 지원 매니페스트 유형에는 `canPlayType()`이 `maybe`를 반환한다. [RFC 8216](https://datatracker.ietf.org/doc/html/rfc8216) · [DASH-IF Timing Model](https://dashif.org/Guidelines-TimingModel/)
 
+### 5.65 MediaRecorder와 BlobEvent (P63-08-e)
+
+`new MediaRecorder(stream[, options])`는 현재 문서에서 접근 가능한 MediaStream을 녹음한다. 오디오 기본 출력은 WebM Vorbis이며 Ogg Vorbis와 Ogg FLAC을 선택할 수 있다. 영상은 선택 비디오 모듈을 켠 구성에서 WebM VP8 및 Vorbis 조합을 사용한다. `isTypeSupported()`는 구성에 따른 출력 가능 유형을 반환한다. 녹음은 이미 승인된 로컬 캡처나 수신 MediaStream 트랙을 구독한다.
+
+`start([timeslice])`, `pause()`, `resume()`, `requestData()`, `stop()`을 지원한다. 각 `dataavailable`은 `BlobEvent`의 데이터와 시작 기준 밀리초 타임코드를 제공한다. 같은 세션의 Blob을 순서대로 합치면 재생 가능한 파일이 된다. 비활성 트랙은 무음이나 검은 화면으로 기록한다. 트랙 집합이 바뀌면 오류와 마지막 데이터 및 정지 이벤트를 보내며, 모든 트랙이 종료되면 자동으로 끝난다. 문서를 닫으면 녹음기 구독과 대기 이벤트를 정리한다.
+
+세션별 트랙은 최대 16개, Ogg는 오디오 트랙 1개이며, 한 이벤트에 보관할 바이트는 최대 32 MiB다. Ogg 마지막 페이지의 종료 표기를 위해 패킷 하나를 보류할 수 있다. 압축 비트율 옵션은 힌트이며 코덱의 품질 및 인코딩 특성에 따라 실제 비트율이 달라진다. [W3C MediaStream Recording WD 2026-03-16](https://www.w3.org/TR/2026/WD-mediastream-recording-20260316/)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

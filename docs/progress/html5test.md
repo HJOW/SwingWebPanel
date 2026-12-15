@@ -137,7 +137,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `rtc.objectrtc` | Yes | WebRTC 전송 | ICE·DTLS·SCTP, 인증서와 트랜시버 확인. 실제 전송은 선택 TLS 모듈 사용 | P63-07-k |
 | `media.getDisplayMedia` | Yes | 모니터 공유 | Swing 선택·승인, Java 6 Robot 화면 트랙 및 트랙 수명 | P63-07-i |
 | `media.enumerateDevices` | Yes | 캡처 장치 열거 | Java Sound 마이크와 호스트 카메라, 캡처 전 익명화, 장치 변경 이벤트 | P63-07-j |
-| `rtc.recorder` | No | 미구현 | MediaRecorder 없음 | P63-08-e |
+| `rtc.recorder` | Yes | 구현 | WebM Vorbis, Ogg Vorbis·FLAC, 선택 모듈 VP8 녹화 및 BlobEvent | P63-08-e |
 | `interaction.dragdrop.attributes` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-13-a |
 | `interaction.dragdrop.attributes.draggable` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-13-a |
 | `interaction.dragdrop.events` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-13-a |

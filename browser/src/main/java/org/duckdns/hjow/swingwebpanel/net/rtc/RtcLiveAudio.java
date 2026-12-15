@@ -15,6 +15,8 @@ public final class RtcLiveAudio implements Runnable {
     private final Runnable changed;
     /** Concurrent output requests, one per interested element. / 관심 요소마다 하나씩 등록하는 동시 출력 요청. */
     private final CopyOnWriteArrayList<Playback> listeners = new CopyOnWriteArrayList<Playback>();
+    /** Active PCM observers independent of playback devices. / 재생 장치와 독립된 PCM 관찰자. */
+    private final CopyOnWriteArrayList<RtcAudioPacketizer.Consumer> recording = new CopyOnWriteArrayList<RtcAudioPacketizer.Consumer>();
     /** Shared termination flag. / 공유 종료 플래그. */
     private final AtomicBoolean closed = new AtomicBoolean();
     /** Whether the remote peer has sent an audio block. / 원격 피어가 오디오 블록을 보냈는지 여부. */
@@ -56,9 +58,24 @@ public final class RtcLiveAudio implements Runnable {
         return playback;
     }
 
+    /** Adds a recording observer to the authenticated audio route. / 인증 오디오 경로에 녹음 관찰자를 추가한다. */
+    public synchronized void subscribeRecording(RtcAudioPacketizer.Consumer consumer) {
+        if (!closed.get()) {
+            recording.addIfAbsent(consumer);
+        }
+    }
+
+    /** Removes a recording observer without changing audio playback. / 오디오 재생을 유지하며 녹음 관찰자를 제거한다. */
+    public void unsubscribeRecording(RtcAudioPacketizer.Consumer consumer) {
+        recording.remove(consumer);
+    }
+
     /** Stops future output and wakes listeners through the normal end notification. / 이후 출력과 재생을 멈추고 종료 통지로 수신기를 깨운다. */
     public void close() {
         if (closed.compareAndSet(false, true)) {
+            synchronized (this) {
+                recording.clear();
+            }
             for (Playback playback : listeners) { // 종료 이후에는 현재 출력에도 새 데이터를 쓰지 않는다.
                 playback.close();
             }
@@ -81,6 +98,11 @@ public final class RtcLiveAudio implements Runnable {
                     reportedAt = now;
                     if (changed != null) {
                         changed.run();
+                    }
+                }
+                for (RtcAudioPacketizer.Consumer consumer : recording) { // 장치의 일시정지·음량과 별개로 수신 표본을 녹음기에 넘긴다.
+                    for (RtcAudioBlock block : blocks) { // 인증을 마친 블록의 독립 복사본을 전달한다.
+                        consumer.audioPacket(block.getSamples());
                     }
                 }
                 for (Playback playback : listeners) { // 요소 출력과 그 상태를 오디오 작업자에서만 처리한다.

@@ -15,6 +15,12 @@ import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
 
 /** Reads one granted input on its own worker and publishes only the latest video picture. / 허용한 입력 하나를 전용 작업자에서 읽고 최신 영상 화면만 게시한다. */
 final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPacketizer.Consumer {
+    /** Consumes the device's native PCM bytes on the capture worker. / 캡처 작업자에서 장치의 원래 PCM 바이트를 소비한다. */
+    interface PcmConsumer {
+        /** Receives a borrowed block valid for the duration of this call. / 이 호출 동안만 유효한 대여 블록을 받는다. */
+        void pcm(byte[] data, int length);
+    }
+
     /** Consumes a captured picture on the input worker. / 입력 작업자에서 캡처 화면을 소비한다. */
     interface VideoConsumer {
         /** Receives an immutable picture and its monotonic time. / 불변 화면과 해당 단조 시각을 받는다.
@@ -43,6 +49,8 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
     /** Live audio consumers queried on the capture thread. / 캡처 스레드에서 조회하는 실시간 오디오 소비자. */
     private final CopyOnWriteArrayList<RtcAudioPacketizer.Consumer> audioConsumers =
             new CopyOnWriteArrayList<RtcAudioPacketizer.Consumer>();
+    /** Recorder consumers that preserve the device rate and channels. / 장치 표본화율과 채널을 보존하는 녹음 소비자. */
+    private final CopyOnWriteArrayList<PcmConsumer> pcmConsumers = new CopyOnWriteArrayList<PcmConsumer>();
     /** Consumers of future frames on a video input. / 비디오 입력의 이후 화면을 받는 소비자. */
     private final CopyOnWriteArrayList<VideoConsumer> videoConsumers = new CopyOnWriteArrayList<VideoConsumer>();
 
@@ -112,6 +120,19 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
         audioConsumers.remove(consumer);
     }
 
+    /** Subscribes an independent raw PCM reader without changing the RTP path. / RTP 경로를 유지하면서 독립 원본 PCM 판독기를 구독시킨다. */
+    synchronized void subscribePcm(PcmConsumer consumer) {
+        if (closed.get() || audioFormat == null) {
+            throw new IllegalStateException("Audio capture is closed");
+        }
+        pcmConsumers.addIfAbsent(consumer);
+    }
+
+    /** Removes an independent raw audio reader. / 독립 원본 오디오 판독기 하나를 제거한다. */
+    void unsubscribePcm(PcmConsumer consumer) {
+        pcmConsumers.remove(consumer);
+    }
+
     /** Subscribes a peer to uncompressed capture frames. / 압축되지 않은 캡처 화면을 피어에 연결한다.
      * @param consumer peer video consumer / 피어의 화면 소비자 */
     synchronized void subscribeVideo(VideoConsumer consumer) {
@@ -161,6 +182,9 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
                 seen = true;
                 update.run();
             }
+            for (PcmConsumer consumer : pcmConsumers) { // RTP 재표본화에 앞서 캡처한 원본 PCM을 전달한다.
+                consumer.pcm(block, count);
+            }
             if (audioConsumers.isEmpty()) {
                 packetizer = null;
             } else {
@@ -206,6 +230,7 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
         if (closed.compareAndSet(false, true)) {
             synchronized (this) {
                 audioConsumers.clear();
+                pcmConsumers.clear();
                 videoConsumers.clear();
             }
             picture = null;
