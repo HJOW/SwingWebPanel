@@ -213,10 +213,10 @@ final class JpegXrOverlap {
                 values[y * 4 + x] = plane[start + y * stride + x];
             }
         }
-        JpegXrInverse.hadamard(values, 0, 3, 12, 15, 0);
-        JpegXrInverse.hadamard(values, 1, 2, 13, 14, 0);
-        JpegXrInverse.hadamard(values, 4, 7, 8, 11, 0);
-        JpegXrInverse.hadamard(values, 5, 6, 9, 10, 0);
+        JpegXrTransform.hadamard(values, 0, 3, 12, 15, 0);
+        JpegXrTransform.hadamard(values, 1, 2, 13, 14, 0);
+        JpegXrTransform.hadamard(values, 4, 7, 8, 11, 0);
+        JpegXrTransform.hadamard(values, 5, 6, 9, 10, 0);
         rotate(values, 13, 12);
         rotate(values, 9, 8);
         rotate(values, 7, 3);

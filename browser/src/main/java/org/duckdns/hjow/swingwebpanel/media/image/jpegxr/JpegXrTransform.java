@@ -1,13 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 
-/** Integer inverse transform and quantizer scaling for JPEG XR (T.832 §§9.8.4 and 9.9.7).
- * T.832 9.8.4·9.9.7절에 따른 JPEG XR 정수 역변환과 양자화 배율. */
-final class JpegXrInverse {
+/** Integer transforms and quantizer scaling for JPEG XR (T.832 §§9.8.4, 9.9.7 and Annex D).
+ * T.832 9.8.4·9.9.7절과 부속서 D에 따른 JPEG XR 정수 변환과 양자화 배율. */
+final class JpegXrTransform {
     /** Maps each incoming coefficient to its position before the inverse transform. / 입력 계수마다 역변환 직전 위치를 지정한다. */
     private static final int[] PERMUTATION = { 0, 8, 4, 13, 2, 15, 3, 14, 1, 12, 5, 9, 7, 11, 6, 10 };
 
     /** Creates no instances of the stateless transform. / 상태 없는 역변환의 객체를 만들지 않는다. */
-    private JpegXrInverse() {
+    private JpegXrTransform() {
     }
 
     /** Returns the integer scaling factor for a quantizer. / 양자화 지수의 정수 배율을 반환한다.
@@ -51,6 +51,27 @@ final class JpegXrInverse {
         hadamard(scratch, 1, 2, 13, 14, 0);
         hadamard(scratch, 4, 7, 8, 11, 0);
         System.arraycopy(scratch, 0, coefficients, 0, 16);
+    }
+
+    /** Performs the reversible 4×4 transform in raster order.
+     * 행 우선 순서의 4×4 가역 순방향 변환을 수행한다.
+     * @param samples input samples replaced by transform coefficients / 변환 계수로 바뀔 입력 표본
+     * @param scratch separate temporary buffer, at least 16 elements / 별도 임시 배열. 원소 16개 이상 */
+    static void forward4x4(long[] samples, long[] scratch) {
+        System.arraycopy(samples, 0, scratch, 0, 16);
+        // 두 단계의 리프팅을 역변환의 적용 순서와 반대로 수행한다.
+        hadamard(scratch, 0, 3, 12, 15, 0);
+        hadamard(scratch, 5, 6, 9, 10, 0);
+        hadamard(scratch, 1, 2, 13, 14, 0);
+        hadamard(scratch, 4, 7, 8, 11, 0);
+        hadamard(scratch, 0, 1, 4, 5, 1);
+        forwardOdd(scratch, 2, 3, 6, 7);
+        forwardOdd(scratch, 8, 12, 9, 13);
+        forwardOddOdd(scratch, 10, 11, 14, 15);
+        // 리프팅 순서의 계수를 원래 행 우선 위치에 기록한다.
+        for (int i = 0; i < PERMUTATION.length; i++) {
+            samples[i] = scratch[PERMUTATION[i]];
+        }
     }
 
     /** Performs the first inverse transform on subsampled 2×2 or 2×4 chroma blocks (T.832 §9.9.2).
@@ -123,6 +144,29 @@ final class JpegXrInverse {
         values[d] = outD;
     }
 
+    /** Applies the forward odd quadrant step by reversing its integer lifts. / 정수 리프팅을 되돌려 홀수 사분면 순방향 단계를 적용한다.
+     * @param values transformed block data / 변환 블록 자료
+     * @param a first index / 첫 인덱스
+     * @param b second index / 두 번째 인덱스
+     * @param c third index / 세 번째 인덱스
+     * @param d fourth index / 네 번째 인덱스 */
+    private static void forwardOdd(long[] values, int a, int b, int c, int d) {
+        long minus = values[a] + values[d];
+        long plus = values[b] - values[c];
+        long termD = ((minus + 1) >> 1) - values[d];
+        long termC = values[c] + ((plus + 1) >> 1);
+        termD -= (3 * termC + 4) >> 3;
+        termC += (3 * termD + 4) >> 3;
+        plus -= (3 * minus + 4) >> 3;
+        minus += (3 * plus + 4) >> 3;
+        long nextD = termD + (plus >> 1);
+        long nextC = termC - ((minus + 1) >> 1);
+        values[a] = minus + nextC;
+        values[b] = plus - nextD;
+        values[c] = nextC;
+        values[d] = nextD;
+    }
+
     /** Applies the inverse odd-odd step to the high-high transform quadrant. / 고역 사분면에 두 축의 홀수 역단계를 적용한다.
      * @param values coefficients to update / 갱신할 계수
      * @param a first index / 첫 인덱스
@@ -145,5 +189,29 @@ final class JpegXrInverse {
         values[b] = -outB;
         values[c] = -outC - outB;
         values[d] = outD - outA;
+    }
+
+    /** Applies the forward odd-odd quadrant step. / 두 축이 홀수인 사분면의 순방향 단계를 적용한다.
+     * @param values transformed block data / 변환 블록 자료
+     * @param a first index / 첫 인덱스
+     * @param b second index / 두 번째 인덱스
+     * @param c third index / 세 번째 인덱스
+     * @param d fourth index / 네 번째 인덱스 */
+    private static void forwardOddOdd(long[] values, int a, int b, int c, int d) {
+        long termD = values[d] + values[a];
+        long termC = values[b] - values[c];
+        long halfD = termD >> 1;
+        long halfC = termC >> 1;
+        long termA = values[a] - halfD;
+        long termB = -values[b] + halfC;
+        termA += (3 * termB + 4) >> 3;
+        termB -= (3 * termA + 3) >> 2;
+        termA += (3 * termB + 3) >> 3;
+        long resultA = termA + halfD;
+        long resultB = termB - halfC;
+        values[a] = resultA;
+        values[b] = resultB;
+        values[c] = termC + resultB;
+        values[d] = termD - resultA;
     }
 }

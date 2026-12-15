@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 
 import java.util.Arrays;
+import java.util.Random;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
@@ -44,6 +45,36 @@ public final class JpegXrEncoderTest {
             Check.equal(width, image.getWidth(), "partially filled columns remain cropped");
             Check.equal(height, image.getHeight(), "partially filled rows remain cropped");
             Check.isTrue(Arrays.equals(pixels, image.getFrames().get(0).getArgb()), "output preserves original color and alpha");
+        }
+    }
+
+    /** Checks the forward and inverse lifts on signed and rounded samples at both coding levels.
+     * 두 부호화 단계의 부호·반올림 표본에서 순방향과 역방향 리프팅을 검증한다. */
+    public void testReversibleIntegerTransform() {
+        Random random = new Random(630503);
+        long[] samples = new long[16];
+        long[] scratch = new long[16];
+        long[] transformed = new long[16];
+        long[] dc = new long[16];
+        long[] originalDc = new long[16];
+        // 64개 매크로블록에서 첫 단계의 다양한 부호와 둘째 단계의 DC 묶음을 검증한다.
+        for (int block = 0; block < 64; block++) {
+            // 매크로블록마다 4×4 화소 블록 16개를 순방향과 역방향으로 변환한다.
+            for (int i = 0; i < 16; i++) {
+                // 채널 역색변환의 부호 있는 표본과 다르게 정렬된 정수를 포함한다.
+                for (int j = 0; j < samples.length; j++) {
+                    samples[j] = random.nextInt(1025) - 512;
+                }
+                System.arraycopy(samples, 0, transformed, 0, samples.length);
+                JpegXrTransform.forward4x4(transformed, scratch);
+                dc[i] = transformed[0];
+                JpegXrTransform.inverse4x4(transformed, scratch);
+                Check.isTrue(Arrays.equals(samples, transformed), "exact first-stage inverse for block " + block + "," + i);
+            }
+            System.arraycopy(dc, 0, originalDc, 0, dc.length);
+            JpegXrTransform.forward4x4(dc, scratch);
+            JpegXrTransform.inverse4x4(dc, scratch);
+            Check.isTrue(Arrays.equals(originalDc, dc), "exact second-stage inverse for block " + block);
         }
     }
 

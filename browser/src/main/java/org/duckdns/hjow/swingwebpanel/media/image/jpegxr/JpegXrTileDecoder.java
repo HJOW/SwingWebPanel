@@ -77,7 +77,7 @@ final class JpegXrTileDecoder {
         dcMultipliers = new int[components];
         // 밝기 성분과 색차 성분의 역양자화에는 서로 다른 이동량을 사용한다.
         for (int i = 0; i < components; i++) {
-            dcMultipliers[i] = JpegXrInverse.quantizer(quantizers.dc[i], plane.scaled, i == 0 ? 1 : 0);
+            dcMultipliers[i] = JpegXrTransform.quantizer(quantizers.dc[i], plane.scaled, i == 0 ? 1 : 0);
             int blockCount = 16 / plane.sampleIntervalX(i) / plane.sampleIntervalY(i);
             if (lp != null) {
                 lp[i] = new int[blockCount];
@@ -120,7 +120,7 @@ final class JpegXrTileDecoder {
             Arrays.fill(first, 0);
             first[0] = (long) dc[i] * dcMultipliers[i];
             if (lp != null) {
-                int lpMultiplier = JpegXrInverse.quantizer(lpIndices[i], plane.scaled, i == 0 ? 1 : 0);
+                int lpMultiplier = JpegXrTransform.quantizer(lpIndices[i], plane.scaled, i == 0 ? 1 : 0);
                 // DC가 차지한 처음 위치를 제외하고 저역 역양자화 값을 채운다.
                 for (int k = 1; k < lp[i].length; k++) {
                     first[k] = (long) lp[i][k] * lpMultiplier;
@@ -131,9 +131,9 @@ final class JpegXrTileDecoder {
             int blockWidth = 4 / sampleX;
             int blockHeight = 4 / sampleY;
             if (blockWidth == 4) {
-                JpegXrInverse.inverse4x4(first, scratch);
+                JpegXrTransform.inverse4x4(first, scratch);
             } else {
-                JpegXrInverse.inverseChroma(first, blockHeight);
+                JpegXrTransform.inverseChroma(first, blockHeight);
             }
             int rescale = i > 0 && plane.scaled ? 2 : 1;
             int[] blocks = blockDc[componentOffset + i];
@@ -167,7 +167,7 @@ final class JpegXrTileDecoder {
             int blockWidth = 4 / dx;
             int start = (tileY + y) * planeStride * (16 / dy) + (tileX + x) * (16 / dx);
             JpegXrHighpassReader.predict(hp[i], blockWidth, direction);
-            int multiplier = JpegXrInverse.quantizer(indices[i], plane.scaled, 1);
+            int multiplier = JpegXrTransform.quantizer(indices[i], plane.scaled, 1);
             storeHighpass(hp[i], samples[componentOffset + i], start, planeStride, blockWidth, multiplier);
         }
     }

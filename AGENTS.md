@@ -2812,6 +2812,10 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [ ] P63-05-c3. JPEG XR 인코더를 캔버스 출력에 연결한다. 독립 디코더로 출력 화소를 확인하고 HTML5test `canvas.jpegxr`를 통과한다.
       - [x] P63-05-c3-a. 16×16 매크로블록별 균일 RGB·알파를 DC 무손실 스트림으로 인코딩하고 독립 복호기로 검증한다. 캔버스 MIME 협상에서 이 범위의 원본을 JPEG XR로 저장한다.
       - [ ] P63-05-c3-b. 순방향 블록 변환과 저역·고역의 가변 길이 부호를 연결한다. 일반 RGB·알파, 경계 여백 및 품질 인수가 포함된 입출력을 검증한다.
+        - [x] P63-05-c3-b1. 4×4 정수 순방향 변환과 두 단계 계수의 역변환 일치 여부를 검증한다.
+        - [ ] P63-05-c3-b2. 계수 적응 탐색, 런·수준 부호 및 보정 쓰기를 읽기와 대조한다.
+        - [ ] P63-05-c3-b3. 저역·고역 예측과 패턴 쓰기를 완성하여 일반 RGB·알파 영상을 무손실 인코딩하고 독립 복호기로 검증한다.
+        - [ ] P63-05-c3-b4. JPEG XR 품질 인수의 양자화 적용과 캔버스 경계 사례를 검증한다.
       - [ ] P63-05-c3-c. HTMLCanvas·OffscreenCanvas의 내보내기와 실제 HTML5test `canvas.jpegxr`를 검증한다.
   - [x] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
   - [x] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.

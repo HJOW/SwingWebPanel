@@ -417,7 +417,7 @@ public final class JpegXrDecoder implements ImageDecoder {
                 for (int i = 1; i < coefficients.length; i++) {
                     coefficients[i] = samples[offset + (i >>> 2) * stride + (i & 3)];
                 }
-                JpegXrInverse.inverse4x4(coefficients, scratch);
+                JpegXrTransform.inverse4x4(coefficients, scratch);
                 // 겹침 처리에 쓸 부호 있는 값을 보관한다.
                 for (int i = 0; i < coefficients.length; i++) {
                     samples[offset + (i >>> 2) * stride + (i & 3)] = JpegXrOverlap.sample(coefficients[i]);
