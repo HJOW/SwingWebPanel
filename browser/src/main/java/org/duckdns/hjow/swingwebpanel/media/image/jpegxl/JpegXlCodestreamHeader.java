@@ -51,4 +51,12 @@ final class JpegXlCodestreamHeader {
         bits.alignZero();
         return result;
     }
+
+    /** Moves from the aligned preview boundary to the first full-size frame, if a preview is present. / 미리보기가 있으면 정렬된 미리보기 경계에서 첫 전체 크기 프레임으로 이동한다. */
+    void skipPreview(JpegXlBits bits, DecodeLimits limits) throws MediaException {
+        if (image.header.preview != null) {
+            JpegXlFrameHeader preview = JpegXlFrameHeader.read(bits, image, true, limits);
+            JpegXlFrameGroups.read(bits, preview).skipPayload(bits);
+        }
+    }
 }

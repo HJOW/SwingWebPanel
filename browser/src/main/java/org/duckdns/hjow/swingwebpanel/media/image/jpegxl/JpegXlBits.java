@@ -98,6 +98,11 @@ final class JpegXlBits {
         return offset * 8L - buffered;
     }
 
+    /** Returns the unread bit count within the codestream. / 코드스트림에서 아직 읽지 않은 비트 수를 돌려준다. */
+    long remaining() {
+        return (data.length - (long) offset) * 8 + buffered;
+    }
+
     /** Advances to the next byte boundary and checks the required zero padding. / 다음 바이트 경계까지 나아가며 필수 0 패딩을 검사한다. */
     void alignZero() throws MediaException {
         int padding = (int) (-position() & 7);
@@ -108,7 +113,7 @@ final class JpegXlBits {
 
     /** Advances over a checked unsigned bit length without reading the skipped fields. / 검증한 부호 없는 비트 길이만큼 내용을 읽지 않고 건너뛴다. */
     void skip(long size) throws MediaException {
-        if (size < 0 || size > ((long) data.length - offset) * 8 + buffered) {
+        if (size < 0 || size > remaining()) {
             throw new MediaException(MediaException.Kind.CORRUPT, "truncated JPEG XL extension");
         }
         if (size <= buffered) {

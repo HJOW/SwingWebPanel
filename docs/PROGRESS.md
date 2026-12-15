@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-b3-b 및 a3-a3-b2 JPEG XL 그룹·미리보기 경계 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-b3-b 및 P63-05-a3-a3-b2 완료.
+완료한 내용: 정렬을 검증하며 물리 그룹 목록과 엔트로피로 부호화한 Lehmer 치환을 읽고 범위를 논리 순서로 제공한다. ICC 유무에 관계없이 미리보기 다음 전체 크기 프레임으로 이동한다.
+변경 파일: JpegXlFrameGroups, JpegXlBits, JpegXlCodestreamHeader, JpegXlFrameGroupsTest 및 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 35건 통과(build/p63-jxl-frame-groups-focus.log). 공개 적합성 및 3×2 무손실의 최종 그룹이 코어 끝까지 맞았다(build/p63-jxl-frame-groups-probe.log). animation_newtons_cradle 36프레임 총 82틱, 프레임별 순서를 FFprobe의 libjxl 기반 복호와 대조했다. 미리보기 파일 두 개는 독립 3×2 프레임을 조합했다. JRE 6u45의 다음 위치와 FFmpeg를 통한 본래 3×2 화면 SHA-256을 대조했다(build/p63-jxl-preview-ffmpeg.log).
+미해결 사항: 외부에서 제공한 미리보기 원본은 공개 사례 목록에서 찾지 못했다. 일부 메타데이터 표본 깊이와 Modular 및 VarDCT 화소 복호·브라우저 연결은 진행 중이다.
+다음 작업 번호: P63-05-a3-a의 표본 깊이와 P63-05-a3-c.
+
 === P63-05-a3-b3-a JPEG XL 프레임 묶음 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-b3-a 완료.
 완료한 내용: Modular·VarDCT 프레임의 유형, 색 변환·확대·패스, 자르기·합성·저장 슬롯과 지속 시간, 루프 필터를 읽는다. 그룹 목록 바로 전에서 멈춘다.
