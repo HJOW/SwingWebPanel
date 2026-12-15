@@ -1961,6 +1961,25 @@ public class SwingWebPanel extends JPanel implements Scrollable {
     }
 
     /**
+     * Enables the legacy virtual FileSystem API for this component. The initial setting is false. Disabling access also prevents subsequent
+     * operations through previously exposed script objects. / 이 컴포넌트의 레거시 가상 FileSystem API를 활성화한다. 초기 설정은 false이다.
+     * 비활성화하면 전에 노출한 스크립트 객체의 후속 작업도 막는다.
+     * @param enabled true to allow the API / API를 허용하려면 true
+     * @throws IllegalStateException if the component has been disposed / 컴포넌트를 폐기했으면
+     */
+    public void setFileSystemApiEnabled(boolean enabled) {
+        if (disposed) { // 폐기 후 호스트 설정을 변경할 수 없다.
+            throw new IllegalStateException("the component is disposed");
+        }
+        session.setFileSystemApiEnabled(enabled);
+    }
+
+    /** Returns this component's legacy FileSystem API setting. / 이 컴포넌트의 레거시 FileSystem API 설정을 반환한다. */
+    public boolean isFileSystemApiEnabled() {
+        return session.isFileSystemApiEnabled();
+    }
+
+    /**
      * Tells whether the current page holds component-local pointer lock.
      * <p>
      * 현재 페이지가 컴포넌트 영역의 포인터 잠금을 쥐었는지 알려 준다.

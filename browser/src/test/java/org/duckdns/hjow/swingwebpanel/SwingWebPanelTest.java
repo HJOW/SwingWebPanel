@@ -83,6 +83,36 @@ public class SwingWebPanelTest {
         }
     }
 
+    /** Checks that the host file system grant is opt-in, component-local and safe to dispose. / 호스트 파일 시스템 권한의 기본 비활성, 컴포넌트 격리와 폐기 동작을 확인한다. */
+    public void testFileSystemApiHostSetting() throws Exception {
+        final SwingWebPanel first = new SwingWebPanel();
+        SwingWebPanel second = new SwingWebPanel();
+        try {
+            Check.isTrue(!first.isFileSystemApiEnabled() && !second.isFileSystemApiEnabled(), "the API begins disabled in both panels");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Enables the API on the EDT. / EDT에서 API를 활성화한다. */
+                public void run() {
+                    first.setFileSystemApiEnabled(true);
+                }
+            });
+            Check.isTrue(first.isFileSystemApiEnabled() && !second.isFileSystemApiEnabled(), "the permission belongs to the first panel");
+            first.clean();
+            Check.isTrue(first.isFileSystemApiEnabled(), "clean preserves the host setting");
+            first.setFileSystemApiEnabled(false);
+            Check.isTrue(!first.isFileSystemApiEnabled(), "the permission can be revoked");
+            first.dispose();
+            Check.throwsException(IllegalStateException.class, new Block() {
+                /** Tries to modify the disposed component. / 폐기한 컴포넌트의 설정 변경을 시도한다. */
+                public void run() {
+                    first.setFileSystemApiEnabled(true);
+                }
+            }, "disposed panels reject setting changes");
+        } finally {
+            first.dispose();
+            second.dispose();
+        }
+    }
+
     /**
      * P03-07: an empty page wrapped in a JScrollPane works and the component creates no scroll pane of its own.
      * <p>

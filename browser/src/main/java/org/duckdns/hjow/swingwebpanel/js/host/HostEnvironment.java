@@ -183,6 +183,11 @@ public abstract class HostEnvironment {
         return false;
     }
 
+    /** Returns whether the legacy virtual FileSystem API is currently available to this environment. / 이 환경이 레거시 가상 FileSystem API를 현재 사용할 수 있는지 반환한다. */
+    public boolean isFileSystemApiEnabled() {
+        return false;
+    }
+
     /**
      * Offers one granted notification to the host display. The default reports an error.
      * <p>

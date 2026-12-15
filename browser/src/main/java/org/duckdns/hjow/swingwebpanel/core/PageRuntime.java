@@ -966,6 +966,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return !closed.get() && session.isNotificationsEnabled();
     }
 
+    /** Reads the component's current file system policy for this page and its workers. / 이 페이지와 Worker에 적용할 현재 컴포넌트 파일 시스템 정책을 반환한다. */
+    @Override
+    public boolean isFileSystemApiEnabled() {
+        return !closed.get() && !session.isDisposed() && session.isFileSystemApiEnabled();
+    }
+
     /** Offers a granted notification to the Swing host. / 허용된 알림을 Swing 호스트에 제안한다.
      * @param request notification / 알림 */
     @Override

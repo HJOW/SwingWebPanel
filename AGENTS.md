@@ -2962,6 +2962,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-13-j. Web SQL Database는 명시적 미지원으로 기록한다(2026-12-15 사용자 결정, EXC-18). `openDatabase`·`openDatabaseSync`와 Web SQL 인터페이스를 정의하지 않는다. JRE 6u45 데스크톱 페이지에서 두 함수가 없고 `storage.sqlDatabase`가 No임을 확인했다.
   - [ ] P63-13-k. 별도 Java 활성화 메서드를 제공하는 FileSystem API. 동작 기준은 [W3C File API: Directories and System 2012-04-17 작업 초안](https://www.w3.org/TR/2012/WD-file-system-api-20120417/)과 HTML5test 엔진 9의 노출 검사다. 작업은 2014-04-24에 [중단](https://www.w3.org/TR/2014/NOTE-file-system-api-20140424/)되어 이 판본을 레거시 호환성 기준으로 사용한다. 브라우저는 오리진별 격리 저장소를 제공한다. 기본 실행에서 관련 스크립트 API는 숨겨지며 사용자가 Java 메서드로 활성화한 실행에서 실제 작업을 검증한다.
     - [ ] P63-13-k1. `SwingWebPanel.setFileSystemApiEnabled(boolean)`·`isFileSystemApiEnabled()`을 만들고 `core.BrowserSession`과 스크립트 환경에 전달한다. 기본값 false, 페이지와 관계된 하위 프레임·Worker는 컴포넌트의 정책을 따른다. 설정 변경 이후 생성되는 스크립트 환경에서 API 노출을 갱신하며 비활성화하면 기존에 얻은 함수·객체의 추가 저장소 작업도 차단한다. 두 독립 컴포넌트, 이동·새로고침, 비활성 재설정, `clean()`·`dispose()`를 JRE 6에서 검증한다.
+      - [x] P63-13-k1-a. Java 공개 설정과 컴포넌트별 스크립트 권한 기준을 구현하고 기본값·격리·정리·폐기를 JRE 6에서 확인했다.
+      - [ ] P63-13-k1-b. 실제 API 진입점을 붙인 뒤 탐색·새로고침·하위 프레임·Worker의 노출과 기존 핸들의 작업 제한을 검증한다.
     - [ ] P63-13-k2. `storage` 아래에 오리진과 임시·영속 저장 유형별 가상 파일 트리와 한도를 구현한다. 독립 오리진, 불투명 오리진, 루트 경계와 잘못된 경로, 중간 실패·용량 초과, 정리 뒤 기존 파일 참조를 검증한다.
     - [ ] P63-13-k3. `js.host`에 `requestFileSystem`·`webkitRequestFileSystem`, `navigator.getFileSystem` 호환 진입점과 URL 해석, `FileSystemEntry` 계열, 디렉터리 순회, 파일 읽기·쓰기와 Worker용 동기 API를 연결한다. 유효·잘못된 인수, 콜백과 파일·디렉터리 동작을 JRE 6 Swing 페이지와 Worker에서 검증한다.
     - [ ] P63-13-k4. 실제 HTML5test를 컴포넌트 기본·호스트 활성화·데스크톱 기본 구성에서 실행한다. 기본 구성의 `files.fileSystem`·`files.getFileSystem`은 No, 활성 구성은 Yes이며 같은 페이지에서 실제 파일 생성·읽기가 성공해야 한다. 테스트 도구에 활성화 옵션이 필요하면 `tools/html5test`의 안내를 함께 갱신한다.
