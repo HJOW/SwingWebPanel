@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-c1 javascript URL 평가 (2026-12-15) ===
+현재 작업 번호: P63-13-c1 완료.
+완료한 내용: 퍼센트 인코딩한 URL의 본문 전체를 문서의 기존 스크립트 환경에서 평가한다. 원시 문자열 완료만 HTML 후보로 돌려준다. CSP 탐색 유형은 script-src-elem의 대체 규칙을 사용하고 문서의 스크립트 허용 상태와 기존 오류·작업 시간 한도를 적용한다.
+변경 파일: PageScripts·ContentSecurityPolicy·PageScriptsTest, 계획과 이 문서.
+검증 결과: JDK 6u45 javac로 변경 클래스를 컴파일하고 JRE 6u45 TestRunner로 PageScriptsTest 및 ContentSecurityPolicyTest 47건 통과(build/p63-13-c1.log). WHATWG HTML과 CSP Level 3 초안을 도구로 2026-12-15 조회했다(HTML 서버 수정일 2026-12-14, CSP 2026-12-08). https://html.spec.whatwg.org/multipage/browsing-the-web.html#the-javascript:-url-special-case 및 https://w3c.github.io/webappsec-csp/#effective-directive-for-inline-check.
+미해결 사항: 브라우저 탐색과 프레임·팝업 연결은 P63-13-c2·c3에서 검증한다.
+다음 작업 번호: P63-13-c2.
+
 === P63-13-b EventSource 회귀 검증 (2026-12-15) ===
 현재 작업 번호: P63-13-b 완료 후 인접 회귀 갱신.
 완료한 내용: 기존 실패 시험의 데이터 URL을 계속 미지원인 주소로 바꾸고, 새로 허용된 데이터 URL의 이벤트 전달·불투명 오리진·연결 종료를 실제 Swing 문서에서 확인한다.

@@ -216,6 +216,8 @@ public final class ContentSecurityPolicy {
         SCRIPT_ELEMENT("script-src-elem", true, true),
         /** A JavaScript event content attribute. / JavaScript 이벤트 콘텐츠 속성. */
         SCRIPT_ATTRIBUTE("script-src-attr", true, false),
+        /** Executable text carried by a javascript URL. / javascript URL의 실행 텍스트. */
+        SCRIPT_NAVIGATION("script-src-elem", true, false),
         /** An inline style sheet element. / 인라인 스타일시트 요소. */
         STYLE_ELEMENT("style-src-elem", false, true),
         /** CSS in a style content attribute. / style 콘텐츠 속성의 CSS. */

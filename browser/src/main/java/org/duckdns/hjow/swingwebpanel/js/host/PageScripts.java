@@ -41,6 +41,7 @@ import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsString;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs;
 import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseRejectionTracker;
@@ -1821,6 +1822,41 @@ public final class PageScripts {
      * @return the completion value as text, or null / 완료 값의 문자열. 던졌으면 null
      */
     public String evaluate(final String source, final String name) {
+        return evaluate(source, name, false);
+    }
+
+    /** Checks the document's inline navigation policy. / 문서의 인라인 탐색 정책을 확인한다.
+     * @param address serialized javascript URL / 직렬화한 javascript URL
+     * @return true if the policy allows evaluation / 정책이 평가를 허용하면 true */
+    public boolean permitsJavascriptNavigation(String address) {
+        ContentSecurityPolicy policy = document.getContentSecurityPolicy();
+        return "javascript".equals(UrlUtil.getScheme(address)) && scripting()
+                && (policy == null || policy.checkInline(ContentSecurityPolicy.InlineType.SCRIPT_NAVIGATION,
+                address, null, false, securityViolations));
+    }
+
+    /** Evaluates a permitted javascript URL and extracts a primitive string result. / 허용된 javascript URL을 평가하고 원시 문자열 결과를 꺼낸다.
+     * @param address serialized javascript URL / 직렬화한 javascript URL
+     * @return new HTML source or null when the document stays active / 새 HTML 원문. 문서를 유지하면 null */
+    public String evaluateJavascriptNavigation(String address) {
+        address = address == null ? "" : address.trim();
+        if (!permitsJavascriptNavigation(address)) {
+            return null;
+        }
+        String source = UrlUtil.percentDecode(address.substring("javascript:".length()));
+        // URL의 나머지는 UTF-8 원문이다. 주소의 쿼리·프래그먼트 경계를 잘라내지 않는다.
+        if (source.length() != 0 && source.charAt(0) == '\uFEFF') {
+            source = source.substring(1);
+        }
+        return evaluate(source, document.getBaseUri(), true);
+    }
+
+    /** Evaluates a classic script with optional primitive string extraction. / 원시 문자열만 꺼내는 옵션으로 일반 스크립트를 평가한다.
+     * @param source classic script / 일반 스크립트
+     * @param name name for errors / 오류용 이름
+     * @param stringOnly whether to keep only primitive strings / 원시 문자열만 보존하는지 여부
+     * @return result text or null / 결과 문자열 또는 null */
+    private String evaluate(final String source, final String name, boolean stringOnly) {
         final String[] out = new String[1];
         lock.lock();
         boolean outermost = markEntry();
@@ -1832,7 +1868,10 @@ public final class PageScripts {
             realm.getLimits().beginTask();
             try {
                 JsValue v = realm.evaluateScript(source, name);
-                out[0] = Ops.toString(v);
+                // 탐색은 변환 과정에서 스크립트를 호출하거나 문자열 객체를 문서로 사용하지 않는다.
+                if (!stringOnly || v instanceof JsString) {
+                    out[0] = Ops.toString(v);
+                }
                 if (depth == 1) {
                     checkpoint();
                 }

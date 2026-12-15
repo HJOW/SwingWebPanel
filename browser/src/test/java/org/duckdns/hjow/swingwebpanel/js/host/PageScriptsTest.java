@@ -1,7 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import java.util.Collections;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.core.Version;
+import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -20,6 +22,27 @@ public class PageScriptsTest {
      * 스위트를 만든다(실행기가 필요로 함).
      */
     public PageScriptsTest() {
+    }
+
+    /** Evaluates javascript URLs in the page realm with typed completion and CSP. / 문서 영역에서 javascript URL 완료 값의 타입과 CSP를 검사한다. */
+    public void testJavascriptNavigationEvaluation() {
+        PageFixture fixture = new PageFixture().load("<script>var navigationCount=40;</script>");
+        PageScripts scripts = fixture.scripts;
+        Check.equal("한글#?", scripts.evaluateJavascriptNavigation("javascript:++navigationCount;%27%ED%95%9C%EA%B8%80#?%27"),
+                "the entire encoded URL body is evaluated");
+        Check.equal(null, scripts.evaluateJavascriptNavigation("javascript:new%20String(%27no%27)"), "boxed strings do not replace the document");
+        Check.equal(null, scripts.evaluateJavascriptNavigation("javascript:++navigationCount"), "numbers do not replace the document");
+        Check.equal(null, scripts.evaluateJavascriptNavigation("javascript:throw%20new%20Error(%27url%27)"), "exceptions leave the document in place");
+        Check.equal("42", scripts.evaluate("navigationCount", "check"), "navigation uses existing document globals");
+        scripts.getDocument().setContentSecurityPolicy(ContentSecurityPolicy.parse(Collections.singletonList(
+                "script-src 'self'; script-src-attr 'unsafe-inline'"), scripts.getDocument().getUrl()));
+        Check.equal(null, scripts.evaluateJavascriptNavigation("javascript:navigationCount=0;%27blocked%27"), "attribute rules do not permit navigation");
+        Check.equal("42", scripts.evaluate("navigationCount", "check"), "blocked navigation has no side effect");
+        scripts.getDocument().setContentSecurityPolicy(ContentSecurityPolicy.parse(Collections.singletonList(
+                "script-src 'unsafe-inline'; script-src-attr 'none'"), scripts.getDocument().getUrl()));
+        Check.equal("", scripts.evaluateJavascriptNavigation("javascript:%27%27"), "an allowed empty string still replaces");
+        fixture.env.scripting = false;
+        Check.equal(null, scripts.evaluateJavascriptNavigation("javascript:%27blocked%27"), "the execution flag protects navigation");
     }
 
     /**
