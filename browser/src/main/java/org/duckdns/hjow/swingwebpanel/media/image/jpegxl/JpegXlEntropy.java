@@ -52,7 +52,7 @@ final class JpegXlEntropy {
     }
 
     /** Reads a fixed-width or entropy-coded context map. / 고정 폭 또는 엔트로피 부호화한 문맥 지도를 읽는다. */
-    private static int readMap(JpegXlBits bits, int[] map) throws MediaException {
+    static int readMap(JpegXlBits bits, int[] map) throws MediaException {
         if (bits.read(1) != 0) {
             int width = (int) bits.read(2);
             for (int index = 0; index < map.length; index++) { // 고정 폭 군집 번호는 0비트일 수도 있다.

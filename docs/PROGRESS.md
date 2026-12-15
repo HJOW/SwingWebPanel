@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d3-a JPEG XL VarDCT 전역 DC 필드 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d3-a 완료.
+완료한 내용: VarDCT 전역 양자화 및 DC 복원 배율, 성분·AC 양자화·DC 구간에 따른 블록 문맥 지도, 기본 및 사용자 휘도 상관을 읽는다.
+변경 파일: JpegXlVarDctHeader, JpegXlEntropy, JpegXlVarDctHeaderTest 및 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 55건 통과(build/p63-jxl-vardct-global-focus.log). 독립 cafe, bench_oriented_brg 및 grayscale의 전역 VarDCT 뒤 Modular 트리와 잔차 표를 읽었다(build/p63-jxl-vardct-global-probe.log). 합성 자료는 부호 있는 DC 임계값, AC 구간, 색 상관 배율과 비트 경계를 대조했다.
+미해결 사항: DC 표본과 블록 메타데이터, 계수·역변환 및 특수 후처리.
+다음 작업 번호: P63-05-a3-d3-b.
+
 === P63-05-a3-d2-b JPEG XL Modular XYB 및 YCbCr 변환 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d2-b 완료.
 완료한 내용: Modular 전역 DC 배율을 유지하고 Y·X·B-Y 표본을 역옵신 행렬 및 밝기 배율을 거쳐 변환한다. 전체 해상도 JFIF YCbCr의 중심값과 색 행렬을 적용한다.

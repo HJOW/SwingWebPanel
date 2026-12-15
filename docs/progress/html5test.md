@@ -91,6 +91,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 2026-12-16에 libjxl v0.11.1의 동결 옵신 행렬과 DC 배율 및 전체 해상도 JFIF 계산을 대조했다. 독립 32×19 XYB Modular 스트림의 Java 출력은 참조 libjxl의 8비트 RGBA와 최대 1·1·1·0 차이였다. 사용자 지정 옵신 항등 행렬과 DC 배율, 중심화한 JFIF YCbCr의 검정 및 포화 빨강을 JRE 6u45에서 직접 시험했다. [libjxl opsin parameters](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/cms/opsin_params.h) [libjxl source color conversion](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_xyb.cc)
 
+2026-12-16에 VarDCT 전역 DC 구간에서는 양자화값, 블록 문맥 지도 및 휘도 상관을 읽었다. JRE 6u45에서 `cafe`, `bench_oriented_brg`, `grayscale`의 다음 Modular 트리와 표까지 읽어 경계를 확인했다. [libjxl global DC](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_frame.cc) [libjxl block context map](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/entropy_coder.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
