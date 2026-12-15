@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d3-b JPEG XL VarDCT DC 및 블록 메타데이터 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d3-b 완료.
+완료한 내용: VarDCT의 DC와 블록 메타데이터를 공유 Modular 그룹 복호에 연결했다. DC 역양자화, 휘도 상관, DC 문맥 구간, 블록별 변환 방식·AC 양자화·선명도와 지역 상관을 구한다.
+변경 파일: JpegXlVarDctGroups, JpegXlFrameGroups, JpegXlModularGroup, JpegXlVarDctHeaderTest 및 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 56건 통과(build/p63-jxl-vardct-dc-focus.log). 독립 8×8 VarDCT 블록의 DC·AC 메타데이터와 다음 비트 437을 확인했다. 공개 cafe의 32,000 블록, bench_oriented_brg의 4,788 블록과 grayscale의 여러 크기 변환을 전역 AC 경계까지 읽었다(build/p63-jxl-vardct-dc-probe.log).
+미해결 사항: AC 엔트로피 및 양자화, DC 전용 참조·보조 성분이 있는 VarDCT, 변환 및 후처리.
+다음 작업 번호: P63-05-a3-d3-c1.
+
 === P63-05-a3-d3-a JPEG XL VarDCT 전역 DC 필드 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d3-a 완료.
 완료한 내용: VarDCT 전역 양자화 및 DC 복원 배율, 성분·AC 양자화·DC 구간에 따른 블록 문맥 지도, 기본 및 사용자 휘도 상관을 읽는다.

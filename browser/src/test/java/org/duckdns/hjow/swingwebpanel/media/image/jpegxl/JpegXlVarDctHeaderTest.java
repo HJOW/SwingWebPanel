@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxl;
 
+import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -39,6 +40,24 @@ public final class JpegXlVarDctHeaderTest {
         Check.equal(Float.valueOf(0.25f + 1f / 256), Float.valueOf(header.dcX), "X correlation");
         Check.equal(Float.valueOf(0.5f - 1f / 256), Float.valueOf(header.dcB), "B correlation");
         Check.equal(Long.valueOf(98), Long.valueOf(bits.position()), "custom header boundary");
+    }
+
+    /** Checks the coefficient and strategy metadata boundaries of an independent one-block frame. / 독립 단일 블록 프레임의 계수와 변환 메타데이터 경계를 확인한다. */
+    public void testIndependentDcAndBlockMetadata() throws MediaException {
+        JpegXlBits bits = bits("ff0a4106002548001802736a1100800a9551c60d5ecef57cf9a1c362dac67586b6dab6b084b1d95e"
+                + "1824241cc1c6953d6e4e7cb83048a4420ae400805b493ae9a21a19c52a5900008bed03b1764e2fc01998a69f80a559dd2a"
+                + "00cccb842bb78e6fdb42a5e6814f7a10602ff0c5a344603e378001f1c04cc63d478ee5e5dc0676ac95c1dc9265aa7d94e31bd09298e086");
+        JpegXlCodestreamHeader file = JpegXlCodestreamHeader.read(bits, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+        JpegXlFrameHeader frame = JpegXlFrameHeader.read(bits, file.image, false, DecodeLimits.DEFAULT);
+        JpegXlFrameGroups groups = JpegXlFrameGroups.read(bits, frame);
+        JpegXlVarDctGroups data = JpegXlVarDctGroups.read(bits, file.image, frame, groups, DecodeLimits.DEFAULT);
+        Check.equal(1, data.layout.blocksX, "width in transform blocks");
+        Check.equal(1, data.layout.blocksY, "height in transform blocks");
+        Check.equal(1, (int) data.strategy[0], "DCT8 starting block");
+        Check.equal(4, (int) data.acQuant[0], "block quantizer");
+        Check.equal(0, (int) data.dcBin[0], "default DC bin");
+        Check.isTrue(Math.abs(0.503f - data.dc[1][0]) < 0.0001, "dequantized luma");
+        Check.equal(Long.valueOf(437), Long.valueOf(data.acGlobal.position()), "beginning of AC table");
     }
 
     /** Converts fixture hex to a bit reader. / 검증 자료의 16진수를 비트 리더로 바꾼다. */

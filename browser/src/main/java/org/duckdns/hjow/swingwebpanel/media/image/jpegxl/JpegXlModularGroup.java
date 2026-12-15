@@ -71,7 +71,7 @@ final class JpegXlModularGroup {
     }
 
     /** Reads a shared or local tree plus the header and samples for one coded section. / 공유 또는 지역 트리와 한 부호화 절의 헤더 및 표본을 읽는다. */
-    private static Section section(JpegXlBits bits, Planes planes, int depth, int id, int tileSide, DecodeLimits limits,
+    static Section section(JpegXlBits bits, Planes planes, int depth, int id, int tileSide, DecodeLimits limits,
             Model global) throws MediaException {
         boolean useGlobal = bits.read(1) != 0;
         int[] parameters = JpegXlWeightedPrediction.readParameters(bits);
@@ -181,12 +181,12 @@ final class JpegXlModularGroup {
     }
 
     /** Opens only the bytes of one logical frame group. / 논리 프레임 그룹 하나의 바이트만 연다. */
-    private static JpegXlBits region(JpegXlBits bits, JpegXlFrameGroups groups, int index) throws MediaException {
+    static JpegXlBits region(JpegXlBits bits, JpegXlFrameGroups groups, int index) throws MediaException {
         return bits.slice(groups.offsets[index], groups.sizes[index]);
     }
 
     /** Checks byte alignment and that the entire group was consumed. / 바이트 정렬과 그룹을 모두 읽었는지 검사한다. */
-    private static void checkEnd(JpegXlBits bits) throws MediaException {
+    static void checkEnd(JpegXlBits bits) throws MediaException {
         bits.alignZero();
         if (bits.remaining() != 0) {
             throw JpegXlFrameHeader.invalid("unconsumed Modular group data");
@@ -203,7 +203,7 @@ final class JpegXlModularGroup {
     }
 
     /** A predictor tree and shared residual tables. / 예측 트리와 공유 잔차 표. */
-    private static final class Model {
+    static final class Model {
         /** Meta-adaptive predictor choices. / 메타 적응 예측 선택. */
         final JpegXlModularTree tree;
         /** Shared residual tables. / 공유 잔차 표. */
@@ -223,7 +223,7 @@ final class JpegXlModularGroup {
     }
 
     /** Transform steps and predictor settings for one decoded section. / 복호한 절 하나의 변환 단계와 예측 설정. */
-    private static final class Section {
+    static final class Section {
         /** Weighted predictor parameters used by palette reconstruction. / 팔레트 복원에 사용하는 가중 예측 설정. */
         final int[] parameters;
         /** Serialized channel transforms. / 직렬화한 채널 변환. */

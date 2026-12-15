@@ -93,6 +93,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 2026-12-16에 VarDCT 전역 DC 구간에서는 양자화값, 블록 문맥 지도 및 휘도 상관을 읽었다. JRE 6u45에서 `cafe`, `bench_oriented_brg`, `grayscale`의 다음 Modular 트리와 표까지 읽어 경계를 확인했다. [libjxl global DC](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_frame.cc) [libjxl block context map](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/entropy_coder.cc)
 
+이어서 같은 JRE에서 독립 8×8 VarDCT의 DC 성분·블록 모드·AC 시작 위치를 확인했다. `cafe`와 `bench_oriented_brg`의 8×8 격자, `grayscale`의 비정방형 변환까지 블록 경계와 지역 휘도 상관을 읽었다. [libjxl DC group](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_modular.cc) [libjxl DC dequantization](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/compressed_dc.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

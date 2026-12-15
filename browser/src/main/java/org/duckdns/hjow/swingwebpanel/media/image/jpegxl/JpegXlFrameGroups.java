@@ -50,6 +50,10 @@ final class JpegXlFrameGroups {
         final int width;
         /** Number of DC groups per row. / 행당 DC 그룹 수. */
         final int dcWidth;
+        /** Width in 8-by-8 blocks including chroma alignment. / 색차 정렬을 포함한 8×8 블록 기준 너비. */
+        final int blocksX;
+        /** Height in 8-by-8 blocks including chroma alignment. / 색차 정렬을 포함한 8×8 블록 기준 높이. */
+        final int blocksY;
         /** Total AC group count. / 전체 AC 그룹 수. */
         final long acGroups;
         /** Total DC group count. / 전체 DC 그룹 수. */
@@ -71,8 +75,8 @@ final class JpegXlFrameGroups {
                 maxH |= subsampling == 1 || subsampling == 2 ? 1 : 0;
                 maxV |= subsampling == 1 || subsampling == 3 ? 1 : 0;
             }
-            long blocksX = divideUp(samplesX, 8 << maxH) << maxH;
-            long blocksY = divideUp(samplesY, 8 << maxV) << maxV;
+            blocksX = (int) (divideUp(samplesX, 8 << maxH) << maxH);
+            blocksY = (int) (divideUp(samplesY, 8 << maxV) << maxV);
             dcWidth = (int) divideUp(blocksX, side);
             dcGroups = dcWidth * divideUp(blocksY, side);
             int passes = frame.passShifts.length;
