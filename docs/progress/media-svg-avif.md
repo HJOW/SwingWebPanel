@@ -79,7 +79,7 @@
 ## 알려진 한계
 
 ### SVG
-- CSS 애니메이션/SMIL 은 실행하지 않는다(정적 첫 상태). `textLength`, 세로 쓰기, SVG 글꼴 미지원. 조명 필터 기본 요소(feDiffuseLighting 등)는 건너뛰므로 그것만 가진 필터는 요소를 숨긴다.
+- CSS 애니메이션/SMIL 은 실행하지 않는다(정적 첫 상태). 가로 `textLength`는 P63-10-c3-b3-a에서 연속 텍스트의 spacing·spacingAndGlyphs를 지원한다. 세로 쓰기와 SVG 글꼴은 미지원이다. 조명 필터 기본 요소(feDiffuseLighting 등)는 건너뛰므로 그것만 가진 필터는 요소를 숨긴다.
   비분리 혼합 모드(hue/saturation/color/luminosity)는 normal 처럼 처리. 회전한 요소의 필터는 배율만 반영. 외부 리소스는 어떤 경우에도 읽지 않는다(`data:` 이미지만 허용).
 - 문자 사례는 Chrome 이 쓴 Windows 글꼴(Arial 등)이 필요하며 없으면 이유와 함께 건너뛴다.
 

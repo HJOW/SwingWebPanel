@@ -108,7 +108,8 @@ final class SvgTextQueries {
     private static double length(List<SvgTextMetric> metrics, int start, int end) {
         double advance = 0;
         for (int i = start; i < end; i++) { // 문자마다 글리프 진행 거리와 해당 간격을 더한다.
-            advance += metrics.get(i).advance;
+            SvgTextMetric metric = metrics.get(i);
+            advance += metric.advance + (i + 1 < end ? metric.gapAfter : 0);
         }
         return advance;
     }

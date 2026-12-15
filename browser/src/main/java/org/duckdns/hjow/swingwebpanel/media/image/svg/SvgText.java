@@ -28,16 +28,16 @@ import java.util.Map;
  * line-through), <code>baseline-shift</code>, <code>dominant-baseline</code>, <code>font-family</code> (generic families and installed
  * families, with fallback to the next name of the list), <code>font-size</code>, <code>font-weight</code>, <code>font-style</code>, white space
  * handling (<code>xml:space</code>, <code>white-space</code>) and path text with <code>startOffset</code>. The glyph outlines are filled and
- * stroked like any other shape, so gradients, patterns and clip paths work on text. Not supported: vertical writing modes,
- * <code>textLength</code>, SVG fonts and web fonts (external fonts are never loaded).
+ * stroked like any other shape, so gradients, patterns and clip paths work on text. Horizontal text supports <code>textLength</code>.
+ * Vertical writing modes, SVG fonts and web fonts are unsupported.
  * <p>
  * Java2D 글꼴을 쓰는 SVG 문자 그리기(계획 P18-04): 중첩된 <code>tspan</code>, <code>a</code>, <code>textPath</code> 를 가진 <code>text</code>, 위치 목록
  * <code>x</code>, <code>y</code>, <code>dx</code>, <code>dy</code>, <code>rotate</code>, <code>text-anchor</code>, <code>letter-spacing</code>,
  * <code>word-spacing</code>, <code>text-decoration</code>(밑줄, 윗줄, 취소선), <code>baseline-shift</code>, <code>dominant-baseline</code>,
  * <code>font-family</code>(일반 계열과 설치된 계열, 목록의 다음 이름으로 대체), <code>font-size</code>, <code>font-weight</code>,
  * <code>font-style</code>, 공백 처리(<code>xml:space</code>, <code>white-space</code>), <code>startOffset</code> 이 있는 경로 문자. 글리프 윤곽은 다른
- * 도형처럼 채우고 선을 그리므로 문자에도 그라디언트, 패턴, 클립 경로가 동작한다. 지원하지 않는 것: 세로 쓰기, <code>textLength</code>, SVG 글꼴,
- * 웹 글꼴(외부 글꼴은 읽지 않는다).
+ * 도형처럼 채우고 선을 그리므로 문자에도 그라디언트, 패턴, 클립 경로가 동작한다. 가로 텍스트는 <code>textLength</code>를 지원한다.
+ * 세로 쓰기, SVG 글꼴, 웹 글꼴은 미지원이다.
  */
 final class SvgText {
 
@@ -185,6 +185,12 @@ final class SvgText {
          * 문자(UTF-16 단위 하나 또는 둘).
          */
         String str;
+
+        /** Whether a surrounding length adjustment needs separate glyph clusters. / 조상 길이 보정에서 글리프 군집을 분리해야 하는지 여부. */
+        boolean separate;
+
+        /** Whether the input contains a preserved line break at this position. / 이 위치에 보존된 줄바꿈이 있는지 여부. */
+        boolean lineBreak;
 
         /**
          * The style of the element that contains the character.
@@ -334,6 +340,15 @@ final class SvgText {
          * 글자 간격을 포함한 진행 너비.
          */
         double advance;
+
+        /** Inline scaling of the glyph shapes and their advances. / 글리프 윤곽과 진행 너비의 인라인 배율. */
+        double scale = 1;
+
+        /** Additional space between this run and the next run in a length adjustment. / 길이 보정에서 이 구간과 다음 구간 사이에 더한 간격. */
+        double gapAfter;
+
+        /** Most recently adjusted subtree containing this run. / 이 구간을 포함하며 가장 최근에 보정한 하위 트리. */
+        LengthAdjustment adjusted;
 
         /**
          * The index of the first character in the character list.
@@ -516,21 +531,26 @@ final class SvgText {
                 int character = run.text.codePointAt(offset);
                 int units = Character.charCount(character);
                 double[] edges = glyphs.edges(offset, units);
-                double advance = Math.abs(edges[1] - edges[0]) + extra + (character == ' ' ? word : 0);
+                edges[0] *= run.scale;
+                edges[1] *= run.scale;
+                double advance = Math.abs(edges[1] - edges[0]) + run.scale * (extra + (character == ' ' ? word : 0));
+                double gap = offset + units == run.text.length() ? run.gapAfter : 0;
                 SvgTextMetric metric;
                 if (run.placement == null) {
                     metric = new SvgTextMetric(new java.awt.geom.Point2D.Double(), new java.awt.geom.Point2D.Double(),
-                            new Rectangle2D.Double(), 0, 0, true);
+                            new Rectangle2D.Double(), 0, 0, true, 0);
                 } else {
                     java.awt.geom.Point2D start = run.placement.transform(new java.awt.geom.Point2D.Double(edges[0], 0), null);
                     java.awt.geom.Point2D end = run.placement.transform(new java.awt.geom.Point2D.Double(edges[1], 0), null);
                     Rectangle2D cell = new Rectangle2D.Double(Math.min(edges[0], edges[1]), -line.getAscent(),
                             Math.abs(edges[1] - edges[0]), line.getAscent() + line.getDescent());
-                    metric = new SvgTextMetric(start, end, run.placement.createTransformedShape(cell).getBounds2D(), advance, angle, true);
+                    metric = new SvgTextMetric(start, end, run.placement.createTransformedShape(cell).getBounds2D(), advance, angle, true,
+                            units == 1 ? gap : 0);
                 }
                 result.add(metric);
                 for (int unit = 1; unit < units; unit++) { // 보충 문자의 두 번째 주소 가능 단위에 같은 위치와 진행 거리 0을 부여한다.
-                    result.add(new SvgTextMetric(metric.start, metric.end, metric.bounds, 0, metric.rotation, false));
+                    result.add(new SvgTextMetric(metric.start, metric.end, metric.bounds, 0, metric.rotation, false,
+                            unit == units - 1 && run.placement != null ? gap : 0));
                 }
                 offset += units;
             }
@@ -592,6 +612,12 @@ final class SvgText {
          */
         final List<Ch> chars = new ArrayList<Ch>();
 
+        /** Pending length adjustments in descendant-first order. / 자손을 먼저 처리하는 길이 보정 목록. */
+        final List<LengthAdjustment> lengths = new ArrayList<LengthAdjustment>();
+
+        /** Whether a containing text element needs to adjust spacing between clusters. / 상위 텍스트 요소가 군집 사이의 간격을 보정하는지 여부. */
+        boolean separate;
+
         /**
          * True if the previous character was a (collapsed) space.
          * <p>
@@ -628,6 +654,26 @@ final class SvgText {
         int trimFrom = -1;
     }
 
+    /** Requested inline length over a collected subtree. / 수집한 하위 트리의 요청 인라인 길이. */
+    private static final class LengthAdjustment {
+        /** First character of the subtree. / 하위 트리의 첫 문자. */
+        final int first;
+        /** Character index beyond the subtree. / 하위 트리 바로 다음 문자 위치. */
+        final int end;
+        /** The resolved length in user units. / 사용자 단위로 계산한 길이. */
+        final double length;
+        /** Whether to scale glyphs as well as spacing. / 간격과 함께 글리프를 확대하는지 여부. */
+        final boolean scaleGlyphs;
+
+        /** Creates an adjustment for the selected character range. / 선택 문자 범위의 보정 값을 만든다. */
+        LengthAdjustment(int first, int end, double length, boolean scaleGlyphs) {
+            this.first = first;
+            this.end = end;
+            this.length = length;
+            this.scaleGlyphs = scaleGlyphs;
+        }
+    }
+
     /**
      * Collects the characters of a text content element and its descendants.
      * <p>
@@ -642,6 +688,12 @@ final class SvgText {
     private static void collect(SvgRenderer r, SvgElement el, SvgStyle st, Collector c, boolean preserve) {
         r.tick();
         int start = c.chars.size();
+        SvgLength length = "text".equals(el.name) || "tspan".equals(el.name) ? SvgLength.parse(el.attr("textLength")) : null;
+        double target = length == null ? -1 : st.px(length, 0);
+        boolean adjust = target >= 0 && !Double.isInfinite(target);
+        boolean scale = "spacingAndGlyphs".equals(el.attr("lengthAdjust"));
+        boolean savedSeparate = c.separate;
+        c.separate |= adjust && !scale;
         String sp = el.attrs.get("xml:space");
         String ws = st.keyword("white-space");
         boolean keep = preserve;
@@ -695,7 +747,11 @@ final class SvgText {
         }
         c.deco = savedDeco;
         c.decoStyle = savedDecoStyle;
+        c.separate = savedSeparate;
         assignPositions(r, el, st, c.chars, start);
+        if (adjust && start < c.chars.size()) { // 자손 보정을 먼저 처리하도록 요소 순회 뒤에 등록한다.
+            c.lengths.add(new LengthAdjustment(start, c.chars.size(), target, scale));
+        }
     }
 
     /**
@@ -736,11 +792,14 @@ final class SvgText {
             // 글꼴 크기가 0 이하이면 문자가 보이지 않는다.
             return;
         }
+        // 양방향 문자의 시각 순서를 담당하는 글리프 구간은 통째로 유지한다.
+        boolean separate = c.separate && !Bidi.requiresBidi(s.toCharArray(), 0, s.length());
         int i = 0;
         // 코드 포인트마다 공백 규칙을 적용해 문자 목록에 더한다.
         while (i < s.length()) {
             int cp = s.codePointAt(i);
             i += Character.charCount(cp);
+            boolean lineBreak = preserve && (cp == '\n' || cp == '\r');
             boolean space = cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r';
             if (space && !preserve) {
                 if (c.lastSpace) {
@@ -758,6 +817,8 @@ final class SvgText {
             }
             Ch ch = new Ch();
             ch.str = new String(Character.toChars(cp));
+            ch.separate = separate;
+            ch.lineBreak = lineBreak;
             ch.style = st;
             ch.path = c.path;
             ch.deco = c.deco;
@@ -935,7 +996,7 @@ final class SvgText {
             boolean spaced = hasSpacing(first.style);
             if (!spaced && first.path == null && Double.isNaN(first.rot)) {
                 // 합칠 수 있는 문자가 이어지는 동안 구간을 늘린다.
-                while (j < n && mergeable(first, chars.get(j))) {
+                while (j < n && mergeable(first, chars.get(j)) && (!first.separate || combining(chars.get(j)))) {
                     j++;
                 }
             }
@@ -955,12 +1016,79 @@ final class SvgText {
             runs.add(run);
             i = j;
         }
+        adjustLengths(runs, chars, c.lengths);
         place(r, runs, chars);
         // 배치된 구간마다 윤곽, 장식, 상자를 만든다.
         for (int k = 0; k < runs.size(); k++) {
             build(runs.get(k), chars);
         }
         return runs;
+    }
+
+    /** Keeps combining marks with the preceding base when spacing is adjusted. / 간격 보정 시 결합 문자를 앞 글자와 같은 군집에 둔다. */
+    private static boolean combining(Ch character) {
+        int kind = Character.getType(character.str.codePointAt(0));
+        return kind == Character.NON_SPACING_MARK || kind == Character.COMBINING_SPACING_MARK || kind == Character.ENCLOSING_MARK;
+    }
+
+    /** Resolves the requested lengths before placing and anchoring the runs. / 구간의 배치와 앵커 적용 전에 요청 길이를 보정한다. */
+    private static void adjustLengths(List<Run> runs, List<Ch> chars, List<LengthAdjustment> lengths) {
+        if (lengths.isEmpty() || chars.isEmpty()) {
+            return;
+        }
+        int[] runAt = new int[chars.size()];
+        int[] breaks = new int[chars.size() + 1];
+        int index = 0;
+        for (int i = 0; i < chars.size(); i++) { // 문자 인덱스에서 배치 구간과 줄바꿈 여부를 바로 찾는다.
+            if (index + 1 < runs.size() && runs.get(index + 1).first == i) {
+                index++;
+            }
+            runAt[i] = index;
+            breaks[i + 1] = breaks[i] + (chars.get(i).lineBreak ? 1 : 0);
+        }
+        for (LengthAdjustment request : lengths) { // 자손의 보정이 반영된 너비를 기준으로 조상을 보정한다.
+            int end = Math.min(request.end, chars.size());
+            if (request.first < end && breaks[request.first] == breaks[end]) {
+                adjustLength(runs, chars, request, runAt[request.first], runAt[end - 1]);
+            }
+        }
+    }
+
+    /** Adjusts a contiguous horizontal text segment by its shaped width. / 연속 가로 텍스트 구간을 조판 너비에 따라 보정한다. */
+    private static void adjustLength(List<Run> runs, List<Ch> chars, LengthAdjustment request, int first, int last) {
+        int gaps = 0;
+        double width = 0;
+        double offsets = 0;
+        for (int i = first; i <= last; i++) { // 이미 보정한 자손 내부는 간격을 재분배하지 않는다.
+            Run run = runs.get(i);
+            if (i > first) {
+                if (startsChunk(run, chars) || run.path != runs.get(first).path) {
+                    return; // 절대 위치가 지정된 별도 덩어리와 경로 경계는 기존 배치를 유지한다.
+                }
+                offsets += chars.get(run.first).dx;
+            }
+            width += run.advance;
+            if (i < last && (run.adjusted == null || run.adjusted != runs.get(i + 1).adjusted)) {
+                gaps++;
+            }
+        }
+        double scale = width == 0 ? 1 : Math.max(0, (request.length - offsets) / width);
+        double gap = gaps == 0 ? 0 : (request.length - width - offsets) / gaps;
+        if (Double.isInfinite(scale) || Double.isInfinite(gap) || Double.isNaN(scale) || Double.isNaN(gap)) {
+            return;
+        }
+        for (int i = first; i <= last; i++) { // 글리프를 배율로 보정하거나 덩어리 사이에 간격을 더한다.
+            Run run = runs.get(i);
+            if (request.scaleGlyphs) {
+                run.scale *= scale;
+                run.advance *= scale;
+                run.gapAfter *= scale;
+            } else if (i < last && (run.adjusted == null || run.adjusted != runs.get(i + 1).adjusted)) {
+                run.advance += gap;
+                run.gapAfter += gap;
+            }
+            run.adjusted = request;
+        }
     }
 
     /**
@@ -1220,8 +1348,9 @@ final class SvgText {
             glyphs = new GlyphRun(run.text, run.font).outline(0);
         }
         AffineTransform t = new AffineTransform();
+        double glyphWidth = run.advance - run.gapAfter;
         if (run.path != null) {
-            double mid = run.x + run.advance / 2;
+            double mid = run.x + glyphWidth / 2;
             double[] p = pointAt(run.path, mid);
             if (p == null) {
                 run.outline = null;
@@ -1229,18 +1358,24 @@ final class SvgText {
             }
             t.translate(p[0], p[1]);
             t.rotate(p[2]);
-            t.translate(-run.advance / 2, run.y);
+            t.translate(-glyphWidth / 2, run.y);
         } else {
             t.translate(run.x, run.y);
             if (run.rot != 0) {
                 t.rotate(Math.toRadians(run.rot));
             }
         }
-        run.outline = t.createTransformedShape(glyphs);
+        if (run.scale != 1) { // 글리프 윤곽만 늘리고 기준선 좌표와 추가 간격은 그대로 둔다.
+            AffineTransform glyphTransform = new AffineTransform(t);
+            glyphTransform.scale(run.scale, 1);
+            run.outline = glyphTransform.createTransformedShape(glyphs);
+        } else {
+            run.outline = t.createTransformedShape(glyphs);
+        }
         run.placement = t;
         double asc = lm.getAscent();
         double desc = lm.getDescent();
-        Rectangle2D cellLocal = new Rectangle2D.Double(0, -asc, run.advance, asc + desc);
+        Rectangle2D cellLocal = new Rectangle2D.Double(0, -asc, Math.max(0, glyphWidth), asc + desc);
         run.cell = t.createTransformedShape(cellLocal).getBounds2D();
         int deco = first.deco;
         if (deco != 0 && first.decoStyle != null) {

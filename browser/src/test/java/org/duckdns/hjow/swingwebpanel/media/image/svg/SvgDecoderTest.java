@@ -606,6 +606,23 @@ public class SvgDecoderTest {
         Check.equal(0, sum, "display none and font-size 0 draw nothing");
     }
 
+    /** Verifies glyph width on the actual SVG output in both length adjustment modes. / SVG 출력에서 두 길이 보정 모드의 실제 글리프 너비를 확인한다. */
+    public void testTextLengthInk() throws Exception {
+        String element = "<text x='5' y='24' font-family='monospace' font-weight='bold' font-size='22' textLength='100' lengthAdjust='";
+        DecodedImage spacing = SvgTestKit.decode(SvgTestKit.doc(110, 30, element + "spacing'>HH</text>"));
+        DecodedImage scaled = SvgTestKit.decode(SvgTestKit.doc(110, 30, element + "spacingAndGlyphs'>HH</text>"));
+        int spacingInk = 0;
+        int scaledInk = 0;
+        for (int y = 4; y < 24; y++) { // 첫 글리프의 확대 영역에 글리프 잉크가 있는지 센다.
+            for (int x = 28; x < 40; x++) { // 간격만 보정할 때 두 글자 사이의 빈 영역이다.
+                spacingInk += SvgTestKit.px(spacing, x, y) >>> 24;
+                scaledInk += SvgTestKit.px(scaled, x, y) >>> 24;
+            }
+        }
+        Check.equal(0, spacingInk, "spacing leaves the area between the two glyphs empty");
+        Check.isTrue(scaledInk > 1200, "spacingAndGlyphs scales the actual first glyph into the area");
+    }
+
     /**
      * Checks that the left side of a Hebrew run starts with its visually first letter.
      * 히브리어 구간의 왼쪽에 시각 순서의 첫 글자가 그려지는지 확인한다.

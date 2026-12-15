@@ -288,6 +288,22 @@ public class DomBindingTest {
                 + "[Math.round(r.getRotationOfChar(0)),a,b].join()"), "rotation mutation and character index bounds");
     }
 
+    /** Checks both length adjustment modes and a nested adjusted span. / 두 길이 보정 모드와 중첩한 길이 보정 tspan을 확인한다. */
+    public void testSvgTextLengthAdjustment() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 200 100'><text id='t' x='10' y='20'>AB</text>"
+                + "<text id='root' x='10' y='40' textLength='90'>A<tspan id='child' textLength='20' lengthAdjust='spacingAndGlyphs'>BC</tspan>D</text></svg>");
+        Check.equal("100,100,true,110", e.eval("var d=document,t=d.getElementById('t'),natural=t.getExtentOfChar(0).width;"
+                + "t.setAttribute('textLength','50%');"
+                + "[Math.round(t.getComputedTextLength()),Math.round(t.getSubStringLength(0,2)),"
+                + "Math.abs(t.getExtentOfChar(0).width-natural)<0.01,Math.round(t.getEndPositionOfChar(1).x)].join()"),
+                "spacing changes positions without scaling the glyphs");
+        Check.equal("100,110,true,90,20,100", e.eval("t.lengthAdjust.baseVal=t.LENGTHADJUST_SPACINGANDGLYPHS;"
+                + "var r=d.getElementById('root'),u=d.getElementById('child');"
+                + "[Math.round(t.getComputedTextLength()),Math.round(t.getEndPositionOfChar(1).x),t.getExtentOfChar(0).width>natural,"
+                + "Math.round(r.getComputedTextLength()),Math.round(u.getComputedTextLength()),Math.round(r.getEndPositionOfChar(3).x)].join()"),
+                "glyph scaling affects the geometry and parent spacing preserves the child width");
+    }
+
     /** Checks live SVG position lists against the rendered text and polygon geometry. / 실시간 SVG 위치 목록을 텍스트 및 다각형 배치로 확인한다. */
     public void testSvgLengthAndPointLists() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' viewBox='0 0 200 100'>"

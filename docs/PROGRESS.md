@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-a SVG 텍스트 길이 보정 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-a 완료, 상위 P63-10-c3-b3 진행 중.
+완료한 내용: 연속 가로 텍스트의 textLength를 간격과 글리프 배율에 적용하고 문자 위치·폭 및 부분 문자열 길이를 같은 배치에서 구한다. 중첩 tspan은 자손부터 보정한다.
+변경 파일: SvgText, SvgTextMetric, SvgTextQueries, DomBindingTest, SvgDecoderTest, 작업 계획과 기능 표 및 SVG 진행 문서.
+검증 결과: JRE 6u45 집중 시험 81건 통과(build/p63-10-c3-b3-a-focus.log), sourcecheck 위반 0건. SVG 2 §11(https://www.w3.org/TR/SVG2/text.html#ResolveTextLength)을 2026-12-16 도구로 대조했다.
+미해결 사항: 절대 좌표로 나뉜 덩어리의 길이 보정, 분리할 수 없는 양방향 조판 구간 내 간격 분배, 텍스트 선택과 레거시 뷰포트·애니메이션 연산.
+다음 작업 번호: P63-10-c3-b3-b.
+
 === P63-10-c3-b2 SVG 길이·점 목록 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b2 완료.
 완료한 내용: x·y·dx·dy의 SVGAnimatedLengthList와 polygon·polyline의 SVGPointList를 연결했다. 속성 재대입, 항목 변경·분리, 인덱스 접근 및 읽기 전용 animVal을 처리한다.
