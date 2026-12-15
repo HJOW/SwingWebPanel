@@ -41,6 +41,7 @@ import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
+import org.duckdns.hjow.swingwebpanel.net.ResourceTiming;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.render.CanvasSource;
 import org.duckdns.hjow.swingwebpanel.render.ImageResource;
@@ -113,6 +114,13 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
     private final Listener listener;
     /** The active document's request violation listener, when present. / 활성 문서의 요청 위반 리스너. 없으면 null. */
     private volatile ContentSecurityPolicy.ViolationListener cspViolations;
+    /** Page listener for completed resource timings. / 완료된 리소스 시간에 대한 페이지 리스너. */
+    private volatile ResourceTiming.Listener timings;
+
+    /** Connects the resource requests to a performance timeline. / 리소스 요청을 성능 타임라인에 연결한다. */
+    void setTimingListener(ResourceTiming.Listener listener) {
+        timings = listener;
+    }
     /** Page cancellation closes network streams and interrupts decoding. / 페이지 취소 시 네트워크 스트림을 닫고 디코딩을 인터럽트한다. */
     private final CancelToken cancel = new CancelToken();
     /** Unconsumed preload responses for this document only. / 이 문서에서 아직 소비하지 않은 선행 응답. */
@@ -980,6 +988,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
         return new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers())
                 .setCookies(cookies).setCancelToken(cancel).setReferrer(pageUrl).setInitiator(Origin.of(pageUrl))
                 .setRequestDocument(context.requestDocument)
+                .setTimingListener(timings)
                 .setBlobUrlScope(blobUrls).setEmbedderPolicy(context.crossOriginPolicy.getEmbedder()).setPurpose(purpose)
                 .setContentSecurityPolicy(policy)
                 .setCspViolationListener(policy == null ? null : cspViolations)
@@ -1522,6 +1531,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
     void close() {
         cancel.cancel();
         cspViolations = null;
+        timings = null;
         policyDocument = null;
         preloads.close();
         // 폐기된 페이지의 스크립트 호스트(캔버스 그림 공급원)를 붙잡지 않는다.

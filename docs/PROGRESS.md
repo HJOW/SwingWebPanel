@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-g2 문서 리소스 시간과 성능 관찰 검증 (2026-12-15) ===
+현재 작업 번호: P63-07-g2 및 P63-07-g 완료.
+완료한 내용: 완료된 문서 리소스 요청의 단조 시계 시각과 본문 바이트를 성능 타임라인·관찰자에 전달한다. Timing-Allow-Origin과 CORS에 따라 시간·크기와 응답 상태를 제한하며 자원 버퍼 이벤트·한도·지우기를 적용했다.
+변경 파일: ResourceTiming, ResourceRequest, ResourceResponse, ResourceFetcher, HttpFetcher, PageResources, PageRuntime, PagePresentation, PageWebRequests, PageScripts, PagePerformance 및 관찰자, 성능 통합 시험, 계획·기능 표·계약·HTML5test 기록.
+검증 결과: JDK 6u45 컴파일과 JRE 6u45 집중 시험 89건 통과(build/p63-07-g-resource-focus.log). 실제 HTML5test 컴포넌트와 데스크톱에서 resource.performance-observer Yes, 443/588.
+미해결 사항: DNS·TCP·TLS 세부 측정, 교차 오리진 중간 응답의 시간 공개, Worker와 문서 생성 전 선행 요청의 시간 수집은 계약 5.55에 기록했다. 최종 P63 회귀는 남은 작업 후 실시한다.
+다음 작업 번호: P63-07-h.
+
 === P63-07-g1 성능 관찰자와 사용자·탐색 시간 항목 (2026-12-15) ===
 현재 작업 번호: P63-07-g1 완료. P63-07-g는 리소스 시간 항목을 남겨 뒀다.
 완료한 내용: PerformanceObserver와 PerformanceObserverEntryList를 추가하고 마크·측정 및 load 완료 탐색을 관찰한다. 단일·복수 형식, buffered, takeRecords, disconnect, 지원 종류의 동결 배열, 문서 작업 안의 콜백 전달을 적용했다.

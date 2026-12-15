@@ -74,7 +74,7 @@ public class PagePerformanceTest {
     /** Tests buffered delivery, stable timelines and reporting after the current task. / 버퍼 전달, 타임라인 정렬과 현재 작업 이후 통지를 검증한다. */
     public void testObserverBufferedDelivery() {
         PageFixture f = load();
-        Check.equal("mark,measure,navigation|true|0", js(f, "var log=[];performance.mark('old',{startTime:8});"
+        Check.equal("mark,measure,navigation,resource|true|0", js(f, "var log=[];performance.mark('old',{startTime:8});"
                 + "var watch=new PerformanceObserver(function(list,observer,options){"
                 + "log.push(list instanceof PerformanceObserverEntryList,observer===watch,options.droppedEntriesCount,"
                 + "list.getEntries().map(x=>x.name).join(','),list.getEntriesByName('old','mark')[0].name,list.getEntriesByType('measure').length);});"

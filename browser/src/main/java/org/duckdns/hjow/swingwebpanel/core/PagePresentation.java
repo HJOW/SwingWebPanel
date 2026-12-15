@@ -254,6 +254,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     void setEventScripts(PageRuntime runtime) {
         PageScripts scripts = runtime.scripts();
         resources.setCspViolationListener(scripts.resourceViolationListener(null));
+        resources.setTimingListener(scripts.resourceTimingListener());
         marqueeEvents.setScripts(scripts, runtime.getScheduler());
         if (prefetches != null) {
             prefetches.setScripts(scripts);

@@ -5,6 +5,8 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
+import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -14,6 +16,9 @@ import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.PropertyDescriptor;
 import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
+import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
+import org.duckdns.hjow.swingwebpanel.net.ResourceTiming;
 
 /**
  * <code>window.performance</code> (User Timing Level 3, W3C Working Draft, and Navigation Timing Level 2, both fetched 2026-11-17; see
@@ -44,6 +49,13 @@ import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
  * 스레드에서 실행된다.
  */
 final class PagePerformance {
+    /** Resource timing attributes shared with navigation entries. / 탐색 항목과 공유하는 리소스 시간 속성. */
+    private static final String[] RESOURCE_ATTRIBUTES = { "initiatorType", "deliveryType", "nextHopProtocol", "redirectStart", "redirectEnd",
+        "workerStart", "fetchStart", "domainLookupStart", "domainLookupEnd", "connectStart", "connectEnd", "secureConnectionStart",
+        "requestStart", "responseStart", "responseEnd", "transferSize", "encodedBodySize", "decodedBodySize", "responseStatus" };
+
+    /** Default minimum capacity of the resource timing buffer. / 리소스 시간 버퍼의 기본 최소 용량. */
+    private static final int DEFAULT_RESOURCE_CAPACITY = 250;
 
     /**
      * The attributes of <code>PerformanceTiming</code> whose names cannot be used for a mark (User Timing, "mark": a name of a read only attribute of
@@ -86,6 +98,22 @@ final class PagePerformance {
      */
     private final List<Entry> buffer = new ArrayList<Entry>();
 
+    /** Capacity of the document's resource timeline, excluding user timing entries. / 사용자 시간 항목을 제외한 리소스 타임라인의 용량. */
+    private long resourceCapacity = DEFAULT_RESOURCE_CAPACITY;
+    /** Current number of resource entries in the timeline. / 타임라인의 현재 리소스 항목 수. */
+    private long resourceCount;
+    /** Entries waiting for a buffer-full callback to make room. / 버퍼 부족 콜백이 공간을 만들기를 기다리는 항목. */
+    private final List<ResourceEntry> resourceOverflow = new ArrayList<ResourceEntry>();
+    /** Number of entries permanently dropped from the resource buffer. / 리소스 버퍼에서 영구 누락된 항목 수. */
+    private long droppedResources;
+    /** Scheduled notification about a filled resource buffer. / 리소스 버퍼가 가득 찼음을 알리는 예약 통지. */
+    private Scheduler.Handle resourceBufferNotice;
+    /** Performance object's dispatch target. / Performance 객체의 이벤트 대상. */
+    private final EventTarget events = new EventTarget() {
+    };
+    /** Prototype of Resource Timing entries. / 리소스 시간 항목의 프로토타입. */
+    private JsObject resourcePrototype;
+
     /**
      * The prototypes of the entry interfaces by name.
      * <p>
@@ -126,7 +154,7 @@ final class PagePerformance {
      * <p>
      * 버퍼의 마크나 측정.
      */
-    private static final class Entry extends JsObject {
+    private static class Entry extends JsObject {
         /**
          * The name.
          * <p>
@@ -181,6 +209,18 @@ final class PagePerformance {
             this.startTime = startTime;
             this.duration = duration;
             this.detail = detail;
+        }
+    }
+
+    /** A resource timing entry with the information permitted for this origin. / 이 오리진에 공개할 수 있는 정보를 담은 리소스 시간 항목. */
+    private static final class ResourceEntry extends Entry {
+        /** Filtered request result. / 공개 가능한 요청 결과. */
+        final ResourceTiming timing;
+
+        /** Anchors the measurement to the owning page's time origin. / 측정을 소유 페이지의 시간 원점에 맞춘다. */
+        ResourceEntry(JsObject prototype, ResourceTiming timing, double start) {
+            super(prototype, timing.name, "resource", start, timing.duration, Js.NULL);
+            this.timing = timing;
         }
     }
 
@@ -396,7 +436,17 @@ final class PagePerformance {
                 return detailOf(self);
             }
         });
-        JsObject navProto = interfaceObject(g, "PerformanceNavigationTiming", entryProto, false);
+        resourcePrototype = interfaceObject(g, "PerformanceResourceTiming", entryProto, false);
+        // 리소스 시각과 크기는 항목별로 측정한 값이나 오리진 규칙의 대체값을 반환한다.
+        for (final String name : RESOURCE_ATTRIBUTES) {
+            getter(resourcePrototype, name, new NativeFunction.Call() {
+                /** Returns a measured or redacted resource attribute. / 측정되었거나 숨긴 리소스 속성을 반환한다. */
+                public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                    return resourceAttribute(self, name);
+                }
+            });
+        }
+        JsObject navProto = interfaceObject(g, "PerformanceNavigationTiming", resourcePrototype, false);
         // 시각 속성마다 읽을 때 단계에서 계산하는 게터를 정의한다.
         for (int i = 0; i < NAVIGATION_TIMES.length; i++) {
             final String name = NAVIGATION_TIMES[i];
@@ -501,6 +551,113 @@ final class PagePerformance {
     /** Releases observers and their scheduled notification. / 관찰자 및 예약한 통지를 해제한다. */
     void dispose() {
         observers.dispose();
+        if (resourceBufferNotice != null) {
+            resourceBufferNotice.cancel();
+            resourceBufferNotice = null;
+        }
+        resourceOverflow.clear();
+        events.removeAllEventListeners();
+    }
+
+    /** Adds one timing entry and informs observers, even if the persistent buffer is full. / 지속 버퍼가 가득 차도 리소스 시간 항목을 만들고 관찰자에게 알린다. */
+    void recordResource(ResourceTiming timing) {
+        if (resourcePrototype == null) {
+            return;
+        }
+        ResourceEntry entry = new ResourceEntry(resourcePrototype, timing, Math.max(0, timing.startMillis - page.startTime()));
+        if (resourceCount < resourceCapacity && resourceOverflow.isEmpty()) {
+            buffer.add(entry);
+            resourceCount++;
+        } else {
+            if (resourceOverflow.size() < DEFAULT_RESOURCE_CAPACITY) {
+                resourceOverflow.add(entry);
+            } else {
+                droppedResources++;
+            }
+            scheduleResourceBufferNotice();
+        }
+        observers.record(entry.type, entry);
+    }
+
+    /** Reports entries that could not be kept in registered buffers. / 등록한 버퍼에서 유지하지 못한 항목의 수를 반환한다. */
+    long droppedEntries(java.util.Set<String> types) {
+        return types.contains("resource") ? droppedResources : 0;
+    }
+
+    /** Schedules the buffer event on the document queue. / 문서 큐에 버퍼 이벤트를 예약한다. */
+    private void scheduleResourceBufferNotice() {
+        if (resourceBufferNotice != null) {
+            return;
+        }
+        Scheduler scheduler = page.getEnvironment().getScheduler();
+        if (scheduler != null) {
+            resourceBufferNotice = scheduler.post(new Runnable() {
+                /** Fires the notice and promotes entries after handlers can make room. / 콜백이 공간을 만들 수 있도록 통지한 뒤 대기 항목을 보관한다. */
+                public void run() {
+                    page.runTask(new Runnable() {
+                        /** Makes space available to pending resource entries. / 대기한 리소스 항목에 사용 가능한 공간을 준다. */
+                        public void run() { deliverResourceBufferNotice(); }
+                    });
+                }
+            }, 0);
+        } else {
+            droppedResources += resourceOverflow.size();
+            resourceOverflow.clear();
+        }
+    }
+
+    /** Reports a full buffer, then moves pending resources if handlers created space. / 가득 찬 버퍼를 알린 뒤 핸들러가 만든 공간에 리소스를 옮긴다. */
+    private void deliverResourceBufferNotice() {
+        resourceBufferNotice = null;
+        if (resourceCount + resourceOverflow.size() > resourceCapacity) {
+            page.dispatchTrustedEvent(events, new Event("resourcetimingbufferfull"));
+        }
+        // 남은 슬롯에 대기 항목을 순서대로 넣고 더 넣을 수 없는 수를 기록한다.
+        for (ResourceEntry entry : resourceOverflow) {
+            if (resourceCount < resourceCapacity) {
+                buffer.add(entry);
+                resourceCount++;
+            } else {
+                droppedResources++;
+            }
+        }
+        resourceOverflow.clear();
+    }
+
+    /** Returns a resource-specific value or the initial value of an unmeasured attribute. / 리소스별 값 또는 측정되지 않은 속성의 초기값을 반환한다. */
+    private static JsValue resourceAttribute(JsValue value, String name) {
+        if (!(value instanceof ResourceEntry)) {
+            if (!(value instanceof LiveObject)) {
+                throw JsException.typeError("Illegal invocation");
+            }
+            return "deliveryType".equals(name) || "nextHopProtocol".equals(name) ? Js.str("") : Js.num(0);
+        }
+        ResourceEntry entry = (ResourceEntry) value;
+        ResourceTiming timing = entry.timing;
+        if ("initiatorType".equals(name)) {
+            return Js.str(timing.initiatorType);
+        } else if ("deliveryType".equals(name)) {
+            return Js.str(timing.fromCache ? "cache" : "");
+        } else if ("nextHopProtocol".equals(name)) {
+            return Js.str("");
+        } else if ("fetchStart".equals(name)) {
+            return Js.num(entry.startTime);
+        } else if ("requestStart".equals(name)) {
+            return Js.num(timing.requestOffset < 0 ? 0 : entry.startTime + timing.requestOffset);
+        } else if ("responseStart".equals(name)) {
+            return Js.num(timing.responseOffset < 0 ? 0 : entry.startTime + timing.responseOffset);
+        } else if ("responseEnd".equals(name)) {
+            return Js.num(entry.startTime + entry.duration);
+        } else if ("transferSize".equals(name)) {
+            return Js.num(timing.transferSize);
+        } else if ("encodedBodySize".equals(name)) {
+            return Js.num(timing.encodedSize);
+        } else if ("decodedBodySize".equals(name)) {
+            return Js.num(timing.decodedSize);
+        } else if ("responseStatus".equals(name)) {
+            return Js.num(timing.responseStatus);
+        }
+        return Js.num(0);
     }
 
     /**
@@ -665,7 +822,8 @@ final class PagePerformance {
      */
     private void installPerformance(JsObject g) {
         JsRealm realm = page.getRealm();
-        JsObject proto = interfaceObject(g, "Performance", null, false);
+        DomBridge bridge = page.getBridge();
+        JsObject proto = interfaceObject(g, "Performance", bridge.getInterface("EventTarget").getPrototype(), false);
         realm.method(proto, "now", 0, new NativeFunction.Call() {
             /**
              * Returns the milliseconds since the time origin.
@@ -809,7 +967,28 @@ final class PagePerformance {
                 return o;
             }
         });
-        g.defineData("performance", new JsObject(proto), true, true, true);
+        realm.method(proto, "clearResourceTimings", 0, new NativeFunction.Call() {
+            /** Clears persistent resource entries. / 보관 중인 리소스 시간 항목을 지운다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                clear("resource").call(r, self, Js.NO_ARGS);
+                resourceCount = 0;
+                return Js.UNDEFINED;
+            }
+        });
+        realm.method(proto, "setResourceTimingBufferSize", 1, new NativeFunction.Call() {
+            /** Sets future resource entry capacity. / 이후에 보관할 리소스 항목 수의 상한을 지정한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                if (args.length == 0) {
+                    throw JsException.typeError("A resource timing buffer size is required");
+                }
+                resourceCapacity = Ops.toUint32(args[0]);
+                return Js.UNDEFINED;
+            }
+        });
+        HostObject performance = new HostObject(bridge, proto, events);
+        bridge.alias(events, performance);
+        bridge.getEventHandlers().defineBound(performance, events, new String[] { "resourcetimingbufferfull" });
+        g.defineData("performance", performance, true, true, true);
     }
 
     /**
@@ -964,7 +1143,14 @@ final class PagePerformance {
             o.createDataProperty("entryType", Js.str(e.type));
             o.createDataProperty("startTime", Js.num(e.startTime));
             o.createDataProperty("duration", Js.num(e.duration));
-            o.createDataProperty("detail", e.detail);
+            if (e instanceof ResourceEntry) {
+                // Resource Timing의 부가 정보도 JSON에 포함한다.
+                for (String attribute : RESOURCE_ATTRIBUTES) {
+                    o.createDataProperty(attribute, resourceAttribute(e, attribute));
+                }
+            } else {
+                o.createDataProperty("detail", e.detail);
+            }
         } else {
             o.createDataProperty("entryType", Js.str("navigation"));
             o.createDataProperty("startTime", Js.num(0));

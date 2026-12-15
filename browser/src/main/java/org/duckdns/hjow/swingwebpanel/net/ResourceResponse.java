@@ -19,6 +19,30 @@ import java.util.Map;
  * 본문을 {@link ResponseHandler} 의 스트림으로 흘렸으면 {@link #getBody()} 는 비어 있고 {@link #isStreamed()} 가 true 이다.
  */
 public final class ResourceResponse {
+    /** Monotonic start of the final HTTP request. / 최종 HTTP 요청의 단조 시작 시각. */
+    private long timingRequestNanos;
+    /** Monotonic time when the final HTTP response head arrived. / 최종 HTTP 응답 헤더가 도착한 단조 시각. */
+    private long timingResponseNanos;
+    /** Encoded response body bytes or -1 when unmeasured. / 인코딩 응답 바이트 수 또는 미측정의 -1. */
+    private long timingEncodedBytes = -1;
+
+    /** Records real times from the final request and response head. / 최종 요청과 응답 헤더의 실제 측정 시각을 기록한다. */
+    void setTimingPhases(long requestNanos, long responseNanos) {
+        timingRequestNanos = requestNanos;
+        timingResponseNanos = responseNanos;
+    }
+
+    /** Records the measured encoded body length. / 측정한 인코딩 본문 길이를 기록한다. */
+    void setTimingEncodedBytes(long bytes) { timingEncodedBytes = bytes; }
+
+    /** Returns the monotonic request time. / 요청의 단조 시각을 반환한다. */
+    long timingRequestNanos() { return timingRequestNanos; }
+
+    /** Returns the monotonic response head time. / 응답 헤더의 단조 시각을 반환한다. */
+    long timingResponseNanos() { return timingResponseNanos; }
+
+    /** Returns measured encoded body bytes, when available. / 측정된 인코딩 본문 바이트 수가 있으면 반환한다. */
+    long timingEncodedBytes() { return timingEncodedBytes; }
     /** Blob provenance of a resolved object URL response. / 조회한 객체 URL 응답의 blob 출처. */
     private BlobUrlStore.Entry blobUrlEntry;
 

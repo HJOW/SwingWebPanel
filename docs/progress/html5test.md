@@ -366,3 +366,9 @@ JRE 6u45에서 JPEG XR 전용 Maven 검증 74건과 데스크톱 실행 시험�
 - 최신 공개 목록 링크의 판본은 2026년 3분기다. 풀의 프로필 목록이나 과거 특허의 만료만으로 특정 구현과 국가에 남는 청구항을 판정할 수 없다. 검토 시 실제 지원 도구, 배포·사용 국가, 공개 소스와 JAR의 배포 형태, 다운스트림 재배포를 확인할 필요가 있다. [Via LA AAC 특허 목록 2026년 3분기](https://www.via-la.com/wp-content/uploads/2026/09/26Q3-AAC-Patent-List-website.pdf)
 
 자료 조회는 `tools/webfetch` 및 JRE 25로 수행했다. 사용자 결정에 따라 AAC-LC·HE-AAC를 기본 배포에서 제외하고 기존 복호 코드를 `commercialCodecs`에 이관했다. AAC MIME 및 `mp4a.40.*`의 `canPlayType`은 빈 문자열로 응답한다. MP4의 FLAC은 계속 확인한다. [별도 보관 코덱](../../commercialCodecs/README.md)
+
+## 성능 관찰 및 리소스 시간 (P63-07-g, 2026-12-15)
+
+JRE 6u45에서 컴포넌트와 데스크톱의 실제 HTML5test를 실행했다. 두 구성에서 `resource.performance-observer`가 Yes, 총점이 443/588이다. 원본 보고서는 `build/p63-07-g-html5test-component/report.tsv`와 `build/p63-07-g-html5test-desktop/report.tsv`에 남겼다. 별도 루프백 시험은 실제 응답 시간·본문 크기, 동일 오리진·불투명 응답·CORS와 Timing-Allow-Origin, 관찰자 및 보존 버퍼 이벤트를 검증했다.
+
+기준은 2026-12-15에 `tools/webfetch`와 JRE 25로 조회한 [Performance Timeline](https://www.w3.org/TR/performance-timeline/)(Last-Modified 2025-05-21)과 [Resource Timing](https://www.w3.org/TR/resource-timing/)(Last-Modified 2026-12-11)이다.

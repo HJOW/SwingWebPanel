@@ -267,6 +267,7 @@ public final class ResourceRequest {
         c.cancelToken = cancelToken;
         c.referrer = referrer;
         c.requestDocument = requestDocument;
+        c.timingListener = timingListener;
         c.requestSource = requestSource;
         c.referrerPolicy = referrerPolicy;
         c.initiator = initiator;
@@ -718,6 +719,20 @@ public final class ResourceRequest {
      * @return document metadata or null / 문서 메타데이터 또는 null */
     public RequestDocument getRequestDocument() {
         return requestDocument;
+    }
+
+    /** Receives this resource's performance entry, when requested by the document. / 문서가 요청한 리소스 성능 항목을 받을 리스너. */
+    private ResourceTiming.Listener timingListener;
+
+    /** Returns the optional resource timing listener. / 선택적인 리소스 시간 리스너를 반환한다. */
+    ResourceTiming.Listener getTimingListener() {
+        return timingListener;
+    }
+
+    /** Associates the resource fetch with a performance timeline. / 리소스 가져오기를 성능 타임라인과 연결한다. */
+    public ResourceRequest setTimingListener(ResourceTiming.Listener listener) {
+        timingListener = listener;
+        return this;
     }
 
     /** Associates a document with this request for diagnostics. / 진단을 위해 요청을 문서에 연결한다.

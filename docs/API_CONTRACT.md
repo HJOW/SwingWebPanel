@@ -863,6 +863,12 @@ JPEG XL 화소 복호를 보류한 동안 `img`나 인라인 이미지 문서의
 
 `link rel=dns-prefetch`와 `preconnect`는 `relList.supports`에서 지원으로 표시한다. 마크업·동적 링크·최종 HTTP 및 103 Link 헤더가 제안할 수 있다. 문서 로드 이벤트를 대기시키지 않는다. DNS 힌트는 Java의 이름 조회를 앞당긴다. 사전 연결은 HTTP 요청을 보내기 전 TCP까지만 연결하며, 컴포넌트 안에서 시작·대상 오리진과 자격 증명 모드가 같은 GET·HEAD에 한 번 사용된다. HTTPS의 TLS 설정과 협상은 실제 요청에 적용된다. 프록시가 있는 요청과 CSP가 금지한 목적지는 사전 연결하지 않는다. 유휴 소켓은 만료 또는 페이지 종료 시 닫는다.
 
+### 5.55 성능 관찰과 리소스 시간 (P63-07-g)
+
+문서의 `PerformanceObserver`는 mark·measure·navigation·resource 항목을 시작 시각 순으로 전달한다. 단일 종류의 `buffered` 관찰은 이미 기록된 항목을 가져오고, `takeRecords()`와 `disconnect()`는 대기 목록에 반영된다. `load` 처리가 끝난 탐색과 완료된 문서 리소스 요청은 별도 문서 작업에서 전달한다.
+
+리소스 항목은 요청 시작·응답 헤더·본문 완료 시각과 실제 측정한 본문 크기를 제공한다. 교차 오리진의 세부 시각 및 크기는 `Timing-Allow-Origin`이 허용할 때 공개하며, 교차 오리진 리디렉션을 거친 경우 세부 항목을 숨긴다. CORS로 접근 가능한 응답은 시간 공개 권한과 별도로 상태를 제공하며 불투명 응답의 상태는 0이다. 보존 버퍼는 기본 250건이며 `setResourceTimingBufferSize`, `clearResourceTimings`, `resourcetimingbufferfull`을 제공한다. 측정할 수 없는 DNS·연결·TLS 시각은 0이다. Worker의 타임라인과 문서 생성 전 선행 로드는 이 경로에서 수집하지 않는다.
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

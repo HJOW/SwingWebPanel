@@ -20,7 +20,7 @@ import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 /** Performance Timeline observation and task delivery for one page. / 페이지의 성능 타임라인 관찰 및 작업 전달. */
 final class PagePerformanceObservers {
     /** Supported timeline entry types in the required lexical order. / 요구하는 사전 순서의 성능 항목 종류. */
-    private static final String[] TYPES = { "mark", "measure", "navigation" };
+    private static final String[] TYPES = { "mark", "measure", "navigation", "resource" };
 
     /** Page script environment. / 페이지 스크립트 환경. */
     private final PageScripts page;
@@ -227,7 +227,7 @@ final class PagePerformanceObservers {
             EntryList entries = new EntryList(listPrototype, take(observer));
             JsObject options = page.getRealm().newObject();
             if (observer.reportDrops) {
-                options.createDataProperty("droppedEntriesCount", Js.num(0));
+                options.createDataProperty("droppedEntriesCount", Js.num(timeline.droppedEntries(observer.types)));
                 observer.reportDrops = false;
             }
             try {

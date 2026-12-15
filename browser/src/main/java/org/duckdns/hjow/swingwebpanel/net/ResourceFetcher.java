@@ -191,10 +191,13 @@ public final class ResourceFetcher {
      */
     public ResourceResponse fetch(ResourceRequest req, ResponseHandler handler) {
         RequestObserver current = observer;
-        if (current == null) {
+        ResourceTiming.Listener timing = req.getTimingListener();
+        if (current == null && timing == null) {
             return fetchResource(req, handler, null);
         }
-        RequestObserver.Exchange track = beginObservation(current, req);
+        RequestObserver.Exchange track = current == null ? null : beginObservation(current, req);
+        long clockStart = timing == null ? 0 : System.currentTimeMillis();
+        long monotonicStart = timing == null ? 0 : System.nanoTime();
         ResourceResponse result = null;
         try {
             result = fetchResource(req, handler, track);
@@ -203,6 +206,13 @@ public final class ResourceFetcher {
             // 관찰의 실패가 본 요청의 결과나 예외를 가리지 않게 한다.
             if (track != null) {
                 finishObservation(track, result);
+            }
+            if (timing != null && result != null && result.getFailureKind() == FailureKind.NONE) {
+                try {
+                    timing.completed(new ResourceTiming(req, result, clockStart, monotonicStart));
+                } catch (RuntimeException ignored) {
+                    // 관찰자 오류 때문에 본래의 가져오기 결과가 달라지지 않도록 한다.
+                }
             }
         }
     }

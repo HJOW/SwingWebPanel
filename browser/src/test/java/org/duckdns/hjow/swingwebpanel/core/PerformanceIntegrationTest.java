@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.js.worker.WorkerTestSupport;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -36,6 +37,73 @@ public class PerformanceIntegrationTest {
                 + "document.title=[seen.sort().join(','),entry.loadEventEnd>=entry.loadEventStart].join('|');}});"
                 + "watch.observe({entryTypes:['mark','navigation']});performance.mark('before-load');</script>",
                 "mark,navigation|true");
+    }
+
+    /** Tests measured bytes, the type of the initiator, and Timing-Allow-Origin on real fetches. / 실제 가져오기에서 측정 바이트·시작자 종류 및 Timing-Allow-Origin을 검증한다. */
+    public void testResourceEntriesAndTimingAllowOrigin() throws Exception {
+        TestHttpServer local = new TestHttpServer();
+        TestHttpServer other = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            local.routeFixed("/same", TestHttpServer.Response.html("same").header("Cache-Control", "no-store"));
+            other.routeFixed("/hidden", TestHttpServer.Response.html("private")
+                    .header("Cache-Control", "no-store"));
+            other.routeFixed("/cors", TestHttpServer.Response.html("cors").header("Access-Control-Allow-Origin", "*")
+                    .header("Cache-Control", "no-store"));
+            other.routeFixed("/shared", TestHttpServer.Response.html("share").header("Access-Control-Allow-Origin", "*")
+                    .header("Timing-Allow-Origin", "*").header("Cache-Control", "no-store"));
+            other.start();
+            String cross = WorkerTestSupport.origin(other);
+            local.routeFixed("/page", TestHttpServer.Response.html("<title>waiting</title><script>var seen={};"
+                    + "var watch=new PerformanceObserver(list=>{list.getEntriesByType('resource').forEach(e=>seen[e.name.split('/').pop()]=e);"
+                    + "if(!seen.same||!seen.hidden||!seen.shared||!seen.cors)return;var a=seen.same,b=seen.hidden,c=seen.shared,d=seen.cors;"
+                    + "document.title=[a instanceof PerformanceResourceTiming,a.initiatorType,a.responseStatus,"
+                    + "a.requestStart>=a.fetchStart&&a.responseStart>=a.requestStart&&a.responseEnd>=a.responseStart,a.encodedBodySize,"
+                    + "a.decodedBodySize,a.transferSize,b.requestStart,b.responseStart,b.transferSize,b.encodedBodySize,b.responseStatus,"
+                    + "c.responseStart>=c.fetchStart,c.encodedBodySize,c.decodedBodySize,c.responseStatus,d.responseStart,d.responseStatus,"
+                    + "performance.getEntriesByType('resource').length].join('|');});"
+                    + "watch.observe({type:'resource'});Promise.all([fetch('/same'),fetch('" + cross + "/hidden',{mode:'no-cors'}),"
+                    + "fetch('" + cross + "/shared'),fetch('" + cross + "/cors')]);</script>"));
+            local.start();
+            panel.setPage(local.url("/page"));
+            checkTitle(panel, "true|fetch|200|true|4|4|304|0|0|0|0|0|true|5|5|200|0|200|4");
+        } finally {
+            panel.dispose();
+            local.stop();
+            other.stop();
+        }
+    }
+
+    /** Tests buffer-full notification, clearing and observer delivery. / 리소스 버퍼 부족 이벤트, 버퍼 지우기와 관찰 전달을 검증한다. */
+    public void testResourceBufferFull() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/one", TestHttpServer.Response.html("one"));
+            server.routeFixed("/two", TestHttpServer.Response.html("two"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<title>waiting</title><script>"
+                    + "performance.setResourceTimingBufferSize(1);var count=0,full=false;"
+                    + "performance.onresourcetimingbufferfull=e=>{full=e.isTrusted&&e.target===performance;performance.clearResourceTimings()};"
+                    + "new PerformanceObserver(list=>{count+=list.getEntries().length;if(count===2){"
+                    + "setTimeout(()=>{document.title=[full,count,performance.getEntriesByType('resource').map(x=>x.name.split('/').pop()).join(',')].join('|');},0);}"
+                    + "}).observe({type:'resource'});fetch('/one').then(()=>fetch('/two'));</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            checkTitle(panel, "true|2|two");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Waits for a result from an asynchronous performance observer. / 비동기 성능 관찰자가 보고한 결과를 기다린다. */
+    private static void checkTitle(SwingWebPanel panel, String expected) throws Exception {
+        long deadline = System.currentTimeMillis() + 8000;
+        // 최초 페이지 확정과 관찰자 태스크 처리가 끝날 때까지 기다린다.
+        while (!expected.equals(panel.getTitle()) && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        Check.equal(expected, panel.getTitle(), "performance observer report");
     }
 
     /**

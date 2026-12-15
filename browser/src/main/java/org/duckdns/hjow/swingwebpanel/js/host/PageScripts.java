@@ -34,6 +34,7 @@ import org.duckdns.hjow.swingwebpanel.html.ParserListenerAdapter;
 import org.duckdns.hjow.swingwebpanel.html.ParserNodeData;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.OriginPolicy;
+import org.duckdns.hjow.swingwebpanel.net.ResourceTiming;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleHook;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleRecord;
@@ -275,6 +276,45 @@ public final class PageScripts {
      * 페이지의 <code>window.performance</code>.
      */
     private final PagePerformance performance = new PagePerformance(this);
+
+    /** Listener shared by the resource and web request paths of this page. / 페이지의 리소스와 웹 요청 경로가 공유하는 리스너. */
+    private final ResourceTiming.Listener resourceTimings = new ResourceTimings(this);
+
+    /** Returns the page's network timing listener. / 페이지의 네트워크 시간 리스너를 반환한다. */
+    public ResourceTiming.Listener resourceTimingListener() {
+        return resourceTimings;
+    }
+
+    /** Passes resource timings to their owning document without retaining a retired page from a worker. / 작업자가 폐기된 페이지를 보관하지 않으면서 소유 문서에 리소스 시간을 전달한다. */
+    private static final class ResourceTimings implements ResourceTiming.Listener {
+        /** Owning script context, if it is still alive. / 살아 있는 경우의 소유 스크립트 문맥. */
+        private final WeakReference<PageScripts> owner;
+
+        /** Connects to a page weakly. / 페이지를 약한 참조로 연결한다. */
+        ResourceTimings(PageScripts page) {
+            owner = new WeakReference<PageScripts>(page);
+        }
+
+        /** Switches from the network worker to the document queue. / 네트워크 작업자에서 문서 큐로 전환한다. */
+        public void completed(final ResourceTiming timing) {
+            final PageScripts page = owner.get();
+            if (page == null || page.isDisposed()) {
+                return;
+            }
+            Scheduler scheduler = page.env.getScheduler();
+            if (scheduler != null) {
+                scheduler.post(new Runnable() {
+                    /** Publishes a timing on its owning page. / 성능 자료를 소유한 페이지에 게시한다. */
+                    public void run() {
+                        page.runTask(new Runnable() {
+                            /** Creates the entry and queues its observers. / 항목을 만들고 관찰자 작업을 예약한다. */
+                            public void run() { page.performance.recordResource(timing); }
+                        });
+                    }
+                }, 0);
+            }
+        }
+    }
 
     /**
      * DOM XPath of the page (<code>document.evaluate</code> and its interfaces).

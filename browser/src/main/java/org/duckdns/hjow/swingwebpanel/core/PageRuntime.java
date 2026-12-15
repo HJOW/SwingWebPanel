@@ -181,6 +181,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         scheduler = new DocumentScheduler(session);
         hostMessages = session.webMessageDispatcher();
         scripts = new PageScripts(document, this);
+        webRequests.setTimingListener(scripts.resourceTimingListener());
         if (hostMessages != null) {
             scripts.onTaskEnd(new Runnable() {
                 /** Releases the task's messages after its microtasks. / 마이크로태스크 뒤에 작업 메시지를 전달 가능하게 한다. */
@@ -1873,6 +1874,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return new ResourceRequest(url).setUserAgent(context.userAgent).setExtraHeaders(context.headers()).setCookies(cookies).setCancelToken(resources)
                 .setReferrer(referrer == null ? pageUrl : referrer).setReferrerPolicy(referrerPolicy).setInitiator(Origin.of(dataWorker ? referrer : pageUrl))
                 .setRequestDocument(context.requestDocument)
+                .setTimingListener(reportToDocument ? scripts.resourceTimingListener() : null)
                 .setBlobUrlScope(dataWorker ? null : blobUrls).setContentSecurityPolicy(sourcePolicy)
                 .setCspViolationListener(listener)
                 .setCacheMode(context.force ? ResourceRequest.CacheMode.FORCE_RELOAD : ResourceRequest.CacheMode.DEFAULT);

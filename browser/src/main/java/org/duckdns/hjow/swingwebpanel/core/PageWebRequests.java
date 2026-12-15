@@ -28,6 +28,7 @@ import org.duckdns.hjow.swingwebpanel.net.ReferrerPolicy;
 import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
+import org.duckdns.hjow.swingwebpanel.net.ResourceTiming;
 import org.duckdns.hjow.swingwebpanel.net.ResponseHandler;
 import org.duckdns.hjow.swingwebpanel.net.SchemePolicy;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
@@ -138,6 +139,14 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
 
     /** The document's object URL access scope. / 문서의 객체 URL 접근 범위. */
     private final BlobUrlStore.Scope blobUrls;
+
+    /** Page listener for completed web request timings. / 완료한 웹 요청 시간에 대한 페이지 리스너. */
+    private volatile ResourceTiming.Listener timings;
+
+    /** Connects web requests to the performance timeline of their page. / 웹 요청을 페이지의 성능 타임라인에 연결한다. */
+    void setTimingListener(ResourceTiming.Listener listener) {
+        timings = listener;
+    }
 
     /**
      * Creates the service of a page.
@@ -579,6 +588,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             ResourceRequest rr = new ResourceRequest(url).setMethod(request.getMethod()).setUserAgent(context.userAgent).setExtraHeaders(extra)
                     .setCookies(cookies).setCancelToken(token).setInitiator(initiator)
                     .setRequestDocument(context.requestDocument)
+                    .setTimingListener(timings)
                     .setRequestSource(request.getApi() == null ? null : request.getApi().name())
                     .setBlobUrlEntry(blob)
                     .setContentSecurityPolicy(policy)

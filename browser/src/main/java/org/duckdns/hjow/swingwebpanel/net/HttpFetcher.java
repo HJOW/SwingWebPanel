@@ -552,6 +552,7 @@ public class HttpFetcher {
             };
             token.addHook(hook);
             prepare(st, conn);
+            long requestNanos = st.req.getTimingListener() == null ? 0 : System.nanoTime();
             if (st.streamingBody != null) {
                 sendStreamingBody(conn, st.streamingBody, token);
             } else if (st.body != null) {
@@ -563,6 +564,7 @@ public class HttpFetcher {
                 }
             }
             int status = conn.getResponseCode();
+            long responseNanos = requestNanos == 0 ? 0 : System.nanoTime();
             st.handshakeFactory = null;
             if (status < 0) {
                 throw new IOException("invalid HTTP response");
@@ -591,6 +593,9 @@ public class HttpFetcher {
                     }
                 }
                 return follow(st, status, location.get(0));
+            }
+            if (responseNanos != 0) {
+                st.result.setTimingPhases(requestNanos, responseNanos);
             }
             keep = finish(st, conn, status, headers);
             return DONE;
@@ -1353,7 +1358,7 @@ public class HttpFetcher {
                 progress.onProgress(0, total);
             }
             if (in != null) {
-                if (st.attempt != null) {
+                if (st.attempt != null || st.req.getTimingListener() != null) {
                     measured = new HttpObservation.Meter(in);
                     in = measured;
                 }
@@ -1400,8 +1405,11 @@ public class HttpFetcher {
             }
             return true;
         } finally {
+            long raw = measured == null ? (noBody ? 0 : -1) : measured.count();
+            if (st.req.getTimingListener() != null) {
+                res.setTimingEncodedBytes(raw);
+            }
             if (st.attempt != null) {
-                long raw = measured == null ? (noBody ? 0 : -1) : measured.count();
                 st.attempt.counted(raw, raw < 0 ? -1 : received);
             }
             closeQuietly(dec);
