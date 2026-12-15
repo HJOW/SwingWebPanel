@@ -16,6 +16,11 @@ public class ParserListenerAdapter implements ParserListener, ParserListener.Ele
         return element;
     }
 
+    /** Allows attachment in a parser without custom definitions. / 맞춤 정의가 없는 파서에서 섀도 루트를 허용한다. */
+    public boolean allowsDeclarativeShadow(Element host) {
+        return true;
+    }
+
     /**
      * Does nothing.
      * <p>

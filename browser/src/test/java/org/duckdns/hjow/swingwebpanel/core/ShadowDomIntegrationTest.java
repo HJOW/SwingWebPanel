@@ -40,4 +40,31 @@ public final class ShadowDomIntegrationTest {
                 + "document.title=log.join('|');</script>", "TypeError|TypeError|NotSupportedError|NotSupportedError|HierarchyRequestError|"
                 + "NotSupportedError|true|manual|true|true|true|false|true|true|NotSupportedError");
     }
+
+    /** Tests parser declarations, root takeover, and ordinary templates in fragment parsing. / 파서 선언, 루트 인수, 조각 파서의 일반 템플릿을 검증한다. */
+    public void testDeclarativeShadowRoots() throws Exception {
+        CustomElementsIntegrationTest.verify("<script>class Disabled extends HTMLElement {static get disabledFeatures(){return ['shadow']}}"
+                + "customElements.define('x-disabled',Disabled);</script>"
+                + "<div id=host><template shadowrootmode=OPEN shadowrootclonable shadowrootserializable shadowrootdelegatesfocus"
+                + " shadowrootslotassignment=manual><span id=inside><template shadowrootmode=open><b>nested</b></template></span>"
+                + "</template><template id=duplicate shadowrootmode=open>ordinary</template></div>"
+                + "<p id=closed><template shadowrootmode=closed>closed text</template></p>"
+                + "<a id=ineligible><template shadowrootmode=open>ordinary</template></a>"
+                + "<x-disabled id=disabled><template shadowrootmode=open>ordinary</template></x-disabled>"
+                + "<script>var host=document.getElementById('host'),root=host.shadowRoot,log=[];"
+                + "var nested=root.querySelector('#inside').shadowRoot;"
+                + "log.push(nested.textContent,root.clonable,root.serializable,root.delegatesFocus,root.slotAssignment,host.children.length);"
+                + "function attempt(fn){try{fn();log.push('none')}catch(e){log.push(e.name)}}"
+                + "attempt(()=>host.attachShadow({mode:'closed'}));"
+                + "log.push(host.attachShadow({mode:'open'})===root,root.childNodes.length);"
+                + "attempt(()=>host.attachShadow({mode:'open'}));"
+                + "var c=document.getElementById('closed');log.push(c.childNodes.length,c.shadowRoot===null,"
+                + "c.attachShadow({mode:'closed'}).childNodes.length);"
+                + "log.push(document.getElementById('ineligible').firstElementChild.content.textContent,"
+                + "document.getElementById('disabled').firstElementChild.content.textContent);"
+                + "host.innerHTML='<p><template shadowrootmode=open>fragment</template></p>';"
+                + "log.push(host.firstChild.shadowRoot===null,host.firstChild.firstChild.content.textContent);"
+                + "document.title=log.join('|');</script>", "nested|true|true|true|manual|1|NotSupportedError|true|0|"
+                + "NotSupportedError|0|true|0|ordinary|ordinary|true|fragment");
+    }
 }

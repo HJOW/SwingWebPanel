@@ -2134,6 +2134,11 @@ public final class PageScripts {
                 return scripting() ? customElements.parserElementCreated(element) : element;
             }
 
+            /** Evaluates the definition's shadow flag without running script. / 스크립트 실행 없이 정의의 섀도 플래그를 확인한다. */
+            public boolean allowsDeclarativeShadow(Element host) {
+                return !scripting() || !customElements.blocksShadow(host);
+            }
+
             /** Delivers pending custom callbacks before parsing the next token. / 다음 토큰을 파싱하기 전에 대기한 맞춤 콜백을 전달한다. */
             public void elementInserted(Element element) {
                 if (scripting()) {

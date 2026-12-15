@@ -25,6 +25,9 @@ public interface ParserListener {
          * @param element new detached element / 분리된 새 요소
          * @return the element to insert / 삽입할 요소 */
         Element elementCreated(Element element);
+
+        /** Checks whether a definition permits a declarative shadow root on the host. / 정의가 호스트의 선언적 섀도 루트를 허용하는지 확인한다. */
+        boolean allowsDeclarativeShadow(Element host);
     }
 
     /**

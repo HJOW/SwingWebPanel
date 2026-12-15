@@ -9,6 +9,7 @@ import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.ShadowRoot;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
@@ -1370,16 +1371,43 @@ abstract class TreeBuilderBase {
      */
     final Element insertElement(HtmlToken t, String localName, int ns, int kind) {
         flushText();
+        Element current = currentNode();
         Element el = createElement(localName, t, ns, kind);
         computeLocation(stackSize - 1);
-        tryInsert(locParent, locBefore, el);
         int id = ns == NS_HTML ? HtmlTags.id(localName) : HtmlTags.id(lower(localName));
+        // 선언적 루트의 템플릿은 스택에만 남고 자식은 섀도 루트로 들어간다.
+        if (ns == NS_HTML && id == HtmlTags.TEMPLATE && declareShadowRoot(current, el)) {
+            push(el, id, ns);
+            return el;
+        }
+        tryInsert(locParent, locBefore, el);
         if (ns == NS_HTML) {
             associateForm(el, id);
         }
         push(el, id, ns);
         afterInsert(el, id, ns);
         return el;
+    }
+
+    /** Redirects a valid declarative template to its host's shadow tree. / 유효한 선언적 템플릿의 내용을 호스트의 섀도 트리로 보낸다. */
+    private boolean declareShadowRoot(Element candidate, Element template) {
+        if (fragment || stackSize < 2 || candidate == null || candidate.getInternalShadowRoot() != null || !candidate.canHostShadowRoot()) {
+            return false;
+        }
+        String requested = template.getAttribute("shadowrootmode");
+        if (requested == null) {
+            return false;
+        }
+        String mode = lower(requested);
+        if (!("open".equals(mode) || "closed".equals(mode)) || listener instanceof ParserListener.ElementCreation
+                && !((ParserListener.ElementCreation) listener).allowsDeclarativeShadow(candidate)) {
+            return false;
+        }
+        String assignment = "manual".equalsIgnoreCase(template.getAttribute("shadowrootslotassignment")) ? "manual" : "named";
+        ShadowRoot root = candidate.attachShadow(mode, template.hasAttribute("shadowrootdelegatesfocus"), assignment,
+                template.hasAttribute("shadowrootclonable"), template.hasAttribute("shadowrootserializable"), true);
+        template.setTemplateContents(root);
+        return true;
     }
 
     /**
@@ -1461,10 +1489,14 @@ abstract class TreeBuilderBase {
             }
             break;
         case HtmlTags.BASE:
-            handleBase(el);
+            if (!(el.getRootNode() instanceof ShadowRoot)) {
+                handleBase(el);
+            }
             break;
         case HtmlTags.META:
-            handleMeta(el);
+            if (!(el.getRootNode() instanceof ShadowRoot)) {
+                handleMeta(el);
+            }
             break;
         default:
             break;

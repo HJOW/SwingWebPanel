@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-06-c2 선언적 섀도 루트 (2026-12-15) ===
+현재 작업 번호: P63-06-c2 완료.
+완료한 내용: 전체 문서의 template shadowrootmode가 지원 호스트에 open·closed 루트를 만들고 그 안으로 토큰을 보낸다. 같은 모드의 attachShadow로 선언적 루트를 인수할 수 있다. 잘못된 호스트·중복 선언·disabledFeatures·innerHTML의 조각 파싱에서는 일반 템플릿이 생성된다.
+변경 파일: TreeBuilderBase, ParserListener와 어댑터, ParsingPageLoader, PageScripts, ShadowDomIntegrationTest, 계획과 기능 표.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 Swing Shadow DOM·맞춤 요소, 문서 스크립트·DOM·파서 회귀 총 85건 통과(build/p63-06-shadow-parser-focus.log).
+미해결 사항: 섀도 루트의 새 개별 등록부와 ElementInternals 연결은 검증 범위에 포함하지 않았다. 슬롯과 이벤트·표시 연동은 P63-06-c3·d에 남아 있다.
+다음 작업 번호: P63-06-c3.
+
 === P63-06-c1 Shadow DOM 기본 루트 (2026-12-15) ===
 현재 작업 번호: P63-06-c1 완료.
 완료한 내용: 호스트의 일반 자식 트리와 open·closed 루트를 분리하고 루트 속성·innerHTML·트리 범위 조회를 연결했다. 합성 루트의 연결 상태, 호스트를 포함한 순환 검사, 복제 및 문서 입양을 적용했다. Media Source 계획에는 P63-09-a AAC 제외를 명시했다.

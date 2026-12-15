@@ -504,6 +504,12 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
                         ? ((ParserListener.ElementCreation) scripts).elementCreated(element) : element;
             }
 
+            /** Uses the page's custom element definition for declarative attachment. / 선언적 루트 생성에 페이지의 맞춤 요소 정의를 적용한다. */
+            public boolean allowsDeclarativeShadow(Element host) {
+                return !(scripts instanceof ParserListener.ElementCreation)
+                        || ((ParserListener.ElementCreation) scripts).allowsDeclarativeShadow(host);
+            }
+
             /** Prepares rendered images for pages with no image script service. / 이미지 스크립트 서비스가 없는 페이지에서 그릴 이미지를 준비한다.
              * @param element just-inserted element / 새로 삽입한 요소 */
             public void elementInserted(Element element) {
