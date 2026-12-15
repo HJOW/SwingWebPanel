@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b3-b2-c Service Worker 스트리밍 응답 (2026-12-16) ===
+현재 작업 번호: P63-11-b3-b2-c 완료.
+완료한 내용: 워커가 제공한 일회성 응답의 헤더와 읽기 소스를 분리해 게시한다. 원래 요청의 정책, 크기 제한 및 취소를 적용하고 워커 렐름의 응답 바이트를 요청에 맞춰 청크 단위로 가져온다.
+변경 파일: ServiceWorkerBody, ServiceWorkerRuntime, WebApis, ResourceResponse, ResourceFetcher, HttpCache, ServiceWorkerIntegrationTest, 작업 계획과 공개 계약.
+검증 결과: JDK 6u45 직접 컴파일과 JRE 6u45 ServiceWorker 집중 시험 14건 통과(build/p63-sw-stream-focus.log). 헤더와 첫 응답 청크 뒤 다른 Fetch가 다음 청크를 풀어 주는 사례, AbortError와 소스 취소, 원격 본문이 잘릴 때의 실패 및 재시도를 전부 확인했다.
+미해결 사항: 불투명 네트워크 응답 전달과 나머지 Service Worker 실측.
+다음 작업 번호: P63-11-b3-b2 및 P63-14.
+
 === P63-10-c3-b3-b6 SVG 수평 양방향 길이 보정 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b6 완료.
 완료한 내용: SVG textLength의 spacing 모드에서 같은 수평 축에 배치한 글리프 군집을 시각 순서로 이동하며 DOM의 논리 순서와 결합 문자를 유지한다. direction이 rtl인 덩어리에는 오른쪽 시작 앵커를 적용한다.

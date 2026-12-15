@@ -567,6 +567,8 @@ final class ServiceWorkerRuntime {
             if (latch.getCount() != 0) {
                 response = result;
                 latch.countDown();
+            } else if (result != null) {
+                result.discardWorkerStream();
             }
         }
     }

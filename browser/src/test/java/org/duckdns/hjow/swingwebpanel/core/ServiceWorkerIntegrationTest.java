@@ -175,6 +175,53 @@ public final class ServiceWorkerIntegrationTest {
         }
     }
 
+    /** Checks incremental response delivery, client cancellation and recovery from a truncated network stream. / 응답 점진 전달, 클라이언트 취소 및 잘린 네트워크 스트림의 복구를 검증한다. */
+    public void testStreamingResponsesAndRecovery() throws Exception {
+        final AtomicInteger requests = new AtomicInteger();
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/register", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
+                    + "var c=navigator.serviceWorker;await c.register('/worker.js');await c.ready;report('registered');})().catch(bad);</script>"));
+            server.routeFixed("/page", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
+                    + "var text=new TextDecoder(),result=[];var response=await fetch('/stream');var reader=response.body.getReader();"
+                    + "result.push(response.headers.get('x-answer'),text.decode((await reader.read()).value));"
+                    + "await fetch('/continue');result.push(text.decode((await reader.read()).value),(await reader.read()).done);"
+                    + "var abort=new AbortController(),stall=await fetch('/stall',{signal:abort.signal});"
+                    + "var input=stall.body.getReader();result.push(text.decode((await input.read()).value));"
+                    + "var pending=input.read();abort.abort();try{await pending;}catch(e){result.push(e.name);}"
+                    + "result.push(await(await fetch('/canceled')).text());"
+                    + "try{await(await fetch('/proxy')).text();result.push('FAIL');}catch(e){result.push(e.name);}"
+                    + "result.push(await(await fetch('/proxy')).text());report(result.join('|'));})().catch(bad);</script>"));
+            server.routeFixed("/worker.js", TestHttpServer.Response.ok("text/javascript",
+                    "var controller,complete,canceled=new Promise(r=>complete=r);var enc=new TextEncoder();"
+                    + "self.onfetch=function(e){var path=new URL(e.request.url).pathname;"
+                    + "if(path==='/stream')e.respondWith(new Response(new ReadableStream({start(c){controller=c;"
+                    + "c.enqueue(enc.encode('first'));}}),{headers:{'x-answer':'yes'}}));"
+                    + "if(path==='/continue'){controller.enqueue(enc.encode('second'));controller.close();e.respondWith(new Response('ok'));}"
+                    + "if(path==='/stall')e.respondWith(new Response(new ReadableStream({start(c){c.enqueue(enc.encode('start'));},"
+                    + "cancel(){complete('canceled');}})));"
+                    + "if(path==='/canceled')e.respondWith(canceled.then(v=>new Response(v)));"
+                    + "if(path==='/proxy')e.respondWith(fetch('/source',{cache:'no-store'}));};"));
+            server.route("/source", new TestHttpServer.Handler() {
+                /** Truncates only the first response and lets the next request finish. / 첫 응답만 잘라 보내고 다음 요청을 끝까지 전송한다. */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                    TestHttpServer.Response response = TestHttpServer.Response.ok("text/plain", "restored");
+                    return requests.incrementAndGet() == 1 ? response.truncateAt(4) : response;
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/register"));
+            Check.equal("registered", await(panel), "worker controls the next document");
+            panel.setPage(server.url("/page"));
+            Check.equal("yes|first|second|true|start|AbortError|canceled|TypeError|restored", await(panel, "registered"),
+                    "headers and chunks precede worker closure, cancellation reaches the source, and retry resets a failed stream");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Checks cross-origin interception and preserves the headers authorized by Fetch. / 교차 오리진 가로채기에서 Fetch가 허용한 헤더만 공개하는지 검증한다. */
     public void testCrossOriginResponseFiltering() throws Exception {
         TestHttpServer local = new TestHttpServer();

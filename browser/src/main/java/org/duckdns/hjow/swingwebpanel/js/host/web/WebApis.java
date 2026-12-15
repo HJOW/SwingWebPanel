@@ -373,6 +373,15 @@ public final class WebApis {
         for (String[] pair : response.headers.list) { // 응답 본문을 다 읽기 전에 헤더를 분리해 기록한다.
             headers.add(pair.clone());
         }
+        // 일회성 응답은 끝까지 모으지 않고 본문을 읽을 권한과 응답 헤더를 먼저 넘긴다.
+        if (response.stream != null && !response.hasRepeatableBody()) {
+            int timeout = request.getReadTimeoutMs();
+            ServiceWorkerBody stream = new ServiceWorkerBody(this, response.stream, request.getCancelToken(),
+                    timeout > 0 ? timeout : org.duckdns.hjow.swingwebpanel.net.FetchLimits.DEFAULT_READ_TIMEOUT_MS);
+            result.complete(org.duckdns.hjow.swingwebpanel.net.ResourceResponse.fromServiceWorkerStream(address, url, status,
+                    statusText, headers, stream, type, redirected));
+            return;
+        }
         org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop.await(realm, fetch.readCacheBody(response),
                 realm.newFunction("", 1, new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
                     /** Publishes the fully consumed response bytes and captured metadata. / 모두 읽은 응답 바이트와 기록한 메타데이터를 게시한다. */

@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.net;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -40,6 +42,37 @@ public final class ResourceResponse {
         response.setDeclaredLength(body.length);
         response.setBody(body);
         return response;
+    }
+
+    /** Creates a worker response whose live body belongs to the requesting resource. / 요청한 리소스가 소유할 실시간 본문의 워커 응답을 만든다. */
+    public static ResourceResponse fromServiceWorkerStream(String requestUrl, String url, int status, String reason,
+            List<String[]> headers, InputStream stream, String type, boolean redirected) {
+        ResourceResponse response = fromServiceWorker(requestUrl, url, status, reason, headers, new byte[0], type, redirected);
+        response.workerStream = stream;
+        response.setDeclaredLength(-1);
+        return response;
+    }
+
+    /** Live source waiting to be claimed by the network consumer. / 네트워크 소비자의 인수를 기다리는 실시간 소스. */
+    private InputStream workerStream;
+
+    /** Takes ownership of the pending worker stream if present. / 대기 중인 워커 스트림이 있으면 인수한다. */
+    InputStream takeWorkerStream() {
+        InputStream stream = workerStream;
+        workerStream = null;
+        return stream;
+    }
+
+    /** Discards an unclaimed worker body on cancellation. / 취소로 인수하지 않은 워커 본문을 버린다. */
+    public void discardWorkerStream() {
+        InputStream stream = takeWorkerStream();
+        if (stream != null) {
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+                // 요청이 이미 끝났으므로 종료 중 입출력 오류는 무시한다.
+            }
+        }
     }
 
     /** Filtering tag retained from a Service Worker response. / Service Worker 응답에서 보존한 필터 종류. */

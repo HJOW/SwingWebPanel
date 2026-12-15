@@ -1,7 +1,10 @@
 package org.duckdns.hjow.swingwebpanel.net;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -559,14 +562,7 @@ public final class HttpCache {
      * @return the response to return to the caller / 호출자에게 돌려줄 응답
      */
     static ResourceResponse applyHandler(ResourceRequest req, ResponseHandler handler, ResourceResponse r, RequestObserver.Exchange track) {
-        ContentSecurityPolicy policy = req.getContentSecurityPolicy();
-        if (policy != null) {
-            r = policy.checkResponse(req, r);
-        }
-        // 다른 정책에서 저장한 응답도 현재 문서의 정책을 통과해야 한다.
-        if (r.getFailureKind() == FailureKind.NONE && !CrossOriginPolicy.permits(req, r)) {
-            return CrossOriginPolicy.blocked(r);
-        }
+        r = checkResponse(req, r);
         boolean observe = handler instanceof ResponseHandler.BodyObserver;
         if (handler == null || r.getFailureKind() != FailureKind.NONE || (r.getStatus() >= 400 && !observe)) {
             return r;
@@ -615,6 +611,71 @@ public final class HttpCache {
             streamed.markFromCache(false);
         }
         return streamed;
+    }
+
+    /** Applies the original request's response policy to cached and synthetic responses. / 저장하거나 합성한 응답에 원래 요청의 응답 정책을 적용한다. */
+    private static ResourceResponse checkResponse(ResourceRequest request, ResourceResponse response) {
+        ContentSecurityPolicy policy = request.getContentSecurityPolicy();
+        if (policy != null) {
+            response = policy.checkResponse(request, response);
+        }
+        // 저장하거나 워커가 공급한 응답에도 현재 문서의 정책을 적용한다.
+        return response.getFailureKind() == FailureKind.NONE && !CrossOriginPolicy.permits(request, response)
+                ? CrossOriginPolicy.blocked(response) : response;
+    }
+
+    /** Delivers a live worker response or buffers it for the ordinary bounded consumer. / 워커의 실시간 응답을 전달하거나 일반 소비자의 크기 제한에 맞춰 저장한다. */
+    static ResourceResponse deliverWorkerStream(ResourceRequest request, ResourceResponse head, InputStream input,
+            ResponseHandler handler, RequestObserver.Exchange track, long maxMemory) {
+        try {
+            ResourceResponse result = checkResponse(request, head);
+            if (result.getFailureKind() != FailureKind.NONE || "HEAD".equals(request.getMethod())) {
+                return result;
+            }
+            boolean observe = handler instanceof ResponseHandler.BodyObserver;
+            OutputStream sink = handler == null || (head.getStatus() >= 400 && !observe) ? null : handler.onResponse(head);
+            ByteArrayOutputStream kept = sink == null ? new ByteArrayOutputStream() : null;
+            byte[] bytes = new byte[8192];
+            long total = 0;
+            try {
+                int count;
+                while ((count = input.read(bytes)) != -1) { // 받는 쪽에 청크를 전달하고 메모리 소비 한도를 유지한다.
+                    if ((kept != null || observe) && total + count > maxMemory) {
+                        return ResourceResponse.failure(request.getUrl(), FailureKind.TOO_LARGE, "Service Worker response exceeds the body limit");
+                    }
+                    total += count;
+                    HttpObservation.delivered(track, head, bytes, count);
+                    if (sink == null) {
+                        kept.write(bytes, 0, count);
+                    } else {
+                        sink.write(bytes, 0, count);
+                    }
+                }
+                if (sink == null) {
+                    head.setBody(kept.toByteArray());
+                    head.setDeclaredLength(total);
+                } else {
+                    sink.flush();
+                    head.setStreamed(total);
+                }
+                return head;
+            } finally {
+                if (sink != null) {
+                    sink.close();
+                }
+            }
+        } catch (IOException e) {
+            CancelToken cancel = request.getCancelToken();
+            FailureKind kind = cancel != null && cancel.isCancelled() ? FailureKind.CANCELLED
+                    : e instanceof SocketTimeoutException ? FailureKind.TIMEOUT : FailureKind.IO;
+            return ResourceResponse.failure(request.getUrl(), kind, e.getMessage());
+        } finally {
+            try {
+                input.close();
+            } catch (IOException ignored) {
+                // 응답 성공 또는 실패 상태를 닫기 오류로 바꾸지 않는다.
+            }
+        }
     }
 
     /**

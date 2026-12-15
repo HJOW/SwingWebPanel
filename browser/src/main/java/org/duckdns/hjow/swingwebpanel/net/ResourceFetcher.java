@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.net;
 
+import java.io.InputStream;
 /**
  * The single entry point of the resource layer. It dispatches by scheme to {@link HttpFetcher} (http and https),
  * {@link FtpFetcher} (ftp) and {@link ClasspathLoader} (classpath) and enforces the allowed-scheme policy of
@@ -279,7 +280,9 @@ public final class ResourceFetcher {
             if (serviceWorker != null && !req.isSkipServiceWorker()) {
                 ResourceResponse response = serviceWorker.intercept(req);
                 if (response != null) {
-                    return HttpCache.applyHandler(req, handler, response, track);
+                    InputStream stream = response.takeWorkerStream();
+                    return stream == null ? HttpCache.applyHandler(req, handler, response, track)
+                            : HttpCache.deliverWorkerStream(req, response, stream, handler, track, http.getLimits().getMaxMemoryBytes());
                 }
             }
             return fetchHttp(req, handler, track);
