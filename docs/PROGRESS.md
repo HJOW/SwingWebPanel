@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-e2 WebM 및 Ogg 녹음 컨테이너 (2026-12-16) ===
+현재 작업 번호: P63-08-e2 완료.
+완료한 내용: Vorbis 오디오·VP8 키 프레임을 다중 트랙 WebM 초기화·클러스터로 출력한다. Ogg Vorbis·FLAC을 페이지 순서와 종료 그라뉼을 유지한 채 전달하며, PCM16 verbatim FLAC은 샘플 번호 및 CRC를 기록한다.
+변경 파일: WebmRecordingWriter, OggRecordingWriter, FlacPcmEncoder, RecordingMuxTest, 계획·진행 문서.
+검증 결과: JDK/JRE 6u45 집중 시험 18건 통과(build/p63-08-e2-focus.log), sourcecheck 위반 0건. FFmpeg 독립 복호에서 Ogg FLAC의 20,772 PCM 바이트가 기준과 완전히 일치했고 WebM Vorbis의 2,359프레임과 마지막 패딩을 확인했다. RFC 9639(https://www.rfc-editor.org/rfc/rfc9639.html)를 2026-12-16 tools/webfetch로 조회했다.
+미해결 사항: 실제 MediaStream과 VP8 모듈 구동, MIME·상태·데이터 이벤트 및 문서 수명은 P63-08-e3에서 연결한다.
+다음 작업 번호: P63-08-e3.
+
 === P63-08-e1 녹음용 Vorbis PCM 인코더 (2026-12-16) ===
 현재 작업 번호: P63-08-e1 완료.
 완료한 내용: 모노·스테레오 PCM16의 8–48kHz 입력에서 Vorbis I 식별·주석·설정 헤더와 규격의 겹침 MDCT·플로어·잔차 패킷을 작성한다. Ogg 시험의 첫 그라뉼과 종료 패딩을 재생 길이에 맞췄다.
@@ -8998,6 +9006,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-08-e2 | 연속 WebM·Ogg 출력과 무손실 FLAC | JRE 6u45 집중 시험 18건 및 FFmpeg 독립 복호 검증
 
 - 2026-12-16 | P63-08-e1 | PCM16에서 Vorbis 모노·스테레오 인코딩 | JRE 6u45 집중 시험 13건 및 FFmpeg 독립 PCM 검증
 

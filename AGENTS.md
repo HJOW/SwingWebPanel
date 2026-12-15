@@ -2911,7 +2911,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-08-d3. 일반 미디어 요소와 독립 미디어 문서에 매니페스트 요청·취소 및 `canPlayType`을 적용했다. 실제 HTTP 범위·CSP, 독립 문서, 선택 영상의 Swing 화소와 두 HTML5test 구성의 스트림 재생을 검증했다(2026-12-16).
   - [ ] P63-08-e. `MediaRecorder`(오디오 인코더 선택, 모듈 활성 시 VP8 영상, WebM 출력, 데이터 이벤트와 수명).
     - [x] P63-08-e1. Java 6 PCM16 모노·스테레오 Vorbis 인코더와 종료 전 겹침을 구현했다. 내부 복호기의 무음·신호·채널·길이와 독립 FFmpeg PCM을 검증했다(2026-12-16).
-    - [ ] P63-08-e2. 오디오 인코더 및 컨테이너를 선택하고 다중 WebM Vorbis·선택 VP8 트랙, Ogg 출력과 연속 Blob 조각을 작성한다.
+    - [x] P63-08-e2. 녹음용 무손실 FLAC·Vorbis의 Ogg, 다중 Vorbis·선택 VP8 패킷의 WebM 출력기를 만들었다. 잘라 전달한 조각을 재결합한 PCM, 다중 트랙 및 마지막 패딩을 JRE 6과 FFmpeg로 검증했다(2026-12-16).
     - [ ] P63-08-e3. MediaStream 구독, MediaRecorder와 BlobEvent, 시작·일시정지·재개·데이터 요구·종료 및 페이지 수명을 연결한다. 실제 캡처·재생·이벤트와 HTML5test 행을 검증한다.
 - [ ] P63-09. 오디오 코덱. 각 코덱은 기능 표 8.2절에 행을 추가하고 독립 디코더 출력과 PCM을 비교한다.
   - [x] P63-09-a. AAC-LC·HE-AAC를 기본 브라우저의 지원 제외로 처리했다(2026-12-15 사용자 결정). 기존 AAC-LC 소스를 Maven 빌드 외부의 `commercialCodecs`로 옮겼다. JRE 6u45에서 기본 JAR의 AAC 미포함, AAC MIME·MP4 코덱 미광고와 복호 거부, MP4 FLAC 광고 유지, 별도 AAC 전용 15건을 확인했다. [AAC 조사 기록](docs/progress/html5test.md#aac-라이선스-조사-p63-09-a-2026-12-15)
