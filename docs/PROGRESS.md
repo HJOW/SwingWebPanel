@@ -11,8 +11,17 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63 일시 중지 전 회귀 검증 (2026-12-16) ===
+현재 작업 번호: 사용자 요청에 따라 P63-11-a2-c까지 마치고 일시 중지한다. P63 전체 완료 조건인 P63-14는 아직 남아 있다.
+완료한 내용: IndexedDB의 키·키 경로, 카탈로그, 트랜잭션 예약, 객체 저장소와 인덱스, 커서의 저장 계층까지 검증했다. Pointer Lock의 실제 마우스 시험이 잠금 성공 표시와 이후 이동을 함께 보관하도록 수정했다.
+변경 파일: PointerLockIntegrationTest, docs/PROGRESS.md.
+검증 결과: JRE 6u45에서 `mvn -B -o -Pdesktop-video,desktop-pdf '-Dswp.test.jvmArgs=-XX:MaxPermSize=256m -Dswp.test.realPointer=true' verify`를 실행했다. 엔진 892건, TLS 134건(5건 건너뜀), 브라우저 4,842건(50건 건너뜀)이 통과했다. 실제 마우스 이동이 시험 페이지의 잠금 성공 표시를 덮어쓴 한 건이 실패해 Maven 실행이 종료됐다(build/p63-pause-full-verify.log).
+재검증: 시험 수정 후 Pointer Lock 집중 시험 4건이 통과했다(build/p63-pause-pointer-recheck.log). 같은 Maven 명령에 `-Dtest.filter=PointerLock`을 추가해 4건의 통과를 재확인했고 전체 모듈 빌드 및 데스크톱 실행 JAR 스모크가 성공했다(build/p63-pause-reactor-recheck.log). 나머지 모듈을 JRE 6u45 TestRunner로 각각 실행해 비디오 93건(2건 건너뜀), PDF 443건, 데스크톱 75건(2건 건너뜀)이 통과했다(build/p63-pause-video-regression.log, build/p63-pause-pdf-regression.log, build/p63-pause-desktopapp-regression.log).
+미해결 사항: IndexedDB의 Window·Worker 연결과 영속 저장, Service Worker·Cache API, WebAssembly, SVG의 나머지 인터페이스, Web Speech·Intl 및 남은 이미지·오디오 범위의 구현 또는 판정이 남아 있다. JPEG XL 복호는 보류하고 대체 표시를 제공한다. AAC는 기본 배포에서 미지원이며 AAC-LC 소스는 Maven 대상에서 제외한 commercialCodecs에 보관한다.
+다음 작업 번호: P63-11-a3. Window·Worker의 IndexedDB 요청, 이벤트, 연결 수명과 업그레이드를 이어서 구현한다.
+
 === P63-11-a2-c IndexedDB 커서 저장 계층 (2026-12-16) ===
-현재 작업 번호: P63-11-a2-c 및 P63-11-a2 완료. JS 요청 및 이벤트는 진행 중이다.
+현재 작업 번호: P63-11-a2-c 및 P63-11-a2 완료. JS 요청 및 이벤트는 P63-11-a3에서 시작한다.
 완료한 내용: 인덱스·객체 저장소의 키 범위를 조회하는 커서와 개수를 구현했다. 정방향·역방향 및 중복 제외 순서, 인덱스·기본 키 쌍 이동, 레코드 갱신·삭제 뒤 위치 유지와 새 항목의 순회를 검증했다.
 변경 파일: IdbDatabase, IdbDatabaseTest, 작업 계획과 기능 표.
 검증 결과: JRE 6u45 집중 검사 13건 통과(build/p63-11-a2-c-focus.log). IndexedDB 3.0 작업 초안(https://www.w3.org/TR/2026/WD-IndexedDB-3-20261030/#iterate-a-cursor)의 범위·정렬·중복 규칙을 대조했다.
@@ -9238,6 +9247,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-11-a2-c 일시 중지 | JRE 6u45 회귀, 실제 마우스 Pointer Lock 시험 수정 및 재검증, 인수인계 갱신
 
 - 2026-12-16 | P63-10-c3-b1 | SVG 텍스트 문자 기하와 길이 조회 | JRE 6u45 집중 시험 77건
 

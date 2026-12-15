@@ -99,11 +99,13 @@ public final class PointerLockIntegrationTest {
                     frame[0].setVisible(true);
                 }
             });
+            // 잠금 직후 발생하는 실제 이동이 잠금 성공 표시를 덮어쓰지 않도록 함께 보관한다.
             panel.setContent("<!doctype html><style>html,body{margin:0}#lock{height:80px;background:red}"
                     + "#space{height:1400px}</style><div id=lock></div><div id=space></div>"
-                    + "<script>var el=document.getElementById('lock');"
-                    + "el.onclick=function(){el.requestPointerLock().then(function(){document.title='locked'})};"
-                    + "el.onmousemove=function(e){if(document.pointerLockElement)document.title=e.movementX+','+e.movementY};"
+                    + "<script>var el=document.getElementById('lock'), acquired=false, moves='';"
+                    + "el.onclick=function(){el.requestPointerLock().then(function(){acquired=true;document.title='locked|'})};"
+                    + "el.onmousemove=function(e){if(acquired&&document.pointerLockElement){"
+                    + "moves=(moves+e.movementX+','+e.movementY+'|').slice(-240);document.title='locked|'+moves;}};"
                     + "document.title='ready';</script>", "text/html");
             awaitTitle(panel, "ready");
             final Point[] center = new Point[1];
@@ -124,7 +126,7 @@ public final class PointerLockIntegrationTest {
             robot.waitForIdle();
             // 잠금 활성화는 소유 패널에 직접 보낸다. 실제 Robot 이동은 이 시험의 창 좌표 안에서만 수행한다.
             FrameTestSupport.click(panel, 20, 24);
-            awaitTitle(panel, "locked");
+            awaitContains(panel, "locked|");
             awaitPointer(center[0]);
             final java.awt.Cursor[] cursor = new java.awt.Cursor[1];
             SwingUtilities.invokeAndWait(new Runnable() {
@@ -133,7 +135,7 @@ public final class PointerLockIntegrationTest {
             });
             Check.equal(java.awt.Cursor.CUSTOM_CURSOR, cursor[0].getType(), "transparent cursor");
             robot.mouseMove(center[0].x + dx[0], center[0].y - 5);
-            awaitTitle(panel, dx[0] + ",-5");
+            awaitContains(panel, "|" + dx[0] + ",-5|");
             awaitPointer(center[0]);
             key(panel, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED);
             long deadline = System.currentTimeMillis() + 5000;
