@@ -41,4 +41,14 @@ final class JpegXlCodestreamHeader {
         }
         return new JpegXlCodestreamHeader(image, transform, symbols, bits.position());
     }
+
+    /** Restores an embedded profile and advances to the next byte-aligned frame. / 내장 프로파일을 복원하고 다음 바이트 정렬 프레임으로 이동한다. */
+    byte[] readProfile(JpegXlBits bits, DecodeLimits limits) throws MediaException {
+        if (iccSymbols == 0) {
+            return null;
+        }
+        byte[] result = JpegXlIccProfile.decode(JpegXlIcc.readPrediction(bits, (int) iccSymbols), limits.getMaxBytes());
+        bits.alignZero();
+        return result;
+    }
 }

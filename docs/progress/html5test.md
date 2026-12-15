@@ -65,6 +65,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 같은 날 문맥 지도, 혼합 정수, LZ77 및 ICC 문맥을 이어서 확인했다. JRE 6u45에서 직접·정준·MTF 문맥과 행 거리 및 겹치는 복사를 시험했다. 독립 적합성 이미지 `cmyk_layers`의 예측 기호 557,098개를 읽고 끝의 ANS 서명을 검증했다. 다음 비트 위치는 3,012,204였으며 이 단계의 기호는 아직 역예측 전이므로 ICC 해시와 나중에 대조한다. [libjxl context map](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_context_map.cc) [libjxl ICC context](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/icc_codec_common.cc) [CMYK 적합성 manifest](https://raw.githubusercontent.com/libjxl/conformance/master/testcases/cmyk_layers/test.json)
 
+2026-12-16에 `cmyk_layers`의 역예측으로 복원한 557,168바이트 ICC는 manifest의 `original.icc` SHA-256 `4855b8fabb96bdc6495d45d089bb8c8efb1ae18389e0dc9e75a5f701a9c0b662`와 일치했다. JRE 6u45에서 ICC 뒤의 0 패딩과 3,012,208번째 비트의 프레임 경계를 확인했다. [libjxl ICC command decoder](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/icc_codec.cc) [CMYK 적합성 manifest](https://raw.githubusercontent.com/libjxl/conformance/master/testcases/cmyk_layers/test.json)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

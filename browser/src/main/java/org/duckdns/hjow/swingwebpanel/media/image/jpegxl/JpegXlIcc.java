@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxl;
 
+import java.util.Arrays;
+
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
 /**
@@ -13,6 +15,8 @@ final class JpegXlIcc {
     private static final int CONTEXTS = 41;
     /** Last byte index that always uses context zero. / 문맥 0을 사용하는 마지막 바이트 인덱스. */
     private static final int FIXED_CONTEXT_END = 128;
+    /** Maximum predictive expansion before rejecting a malformed stream. / 손상 스트림을 거부하기 전 허용하는 예측 확장 한도. */
+    private static final int MAX_EXPANSION = 256;
 
     /** Prevents construction of this field reader. / 필드 리더의 인스턴스 생성을 막는다. */
     private JpegXlIcc() {
@@ -20,11 +24,19 @@ final class JpegXlIcc {
 
     /** Decodes the exact predictive byte count specified in the codestream header. / 코드스트림 머리에 지정된 수만큼 예측 바이트를 복호한다. */
     static byte[] readPrediction(JpegXlBits bits, int size) throws MediaException {
+        long start = bits.position();
         JpegXlEntropy entropy = JpegXlEntropy.read(bits, CONTEXTS, 0);
-        byte[] result = new byte[size];
+        byte[] result = new byte[Math.min(size, 1024)];
         int last = 0;
         int previous = 0;
         for (int index = 0; index < size; index++) {
+            if (index == result.length) {
+                // 파일에 실제로 들어 있는 자료에 맞추어 공간을 늘린다.
+                if (index >= 65536 && index > ((bits.position() - start) * MAX_EXPANSION) / 8) {
+                    throw new MediaException(MediaException.Kind.CORRUPT, "JPEG XL ICC expansion exceeds limit");
+                }
+                result = Arrays.copyOf(result, Math.min(size, 2 * result.length));
+            }
             // 처음에는 문맥 0을 사용하고, 이후에는 앞선 두 바이트에서 문맥을 고른다.
             int context = index <= FIXED_CONTEXT_END ? 0 : 1 + primary(last) + 8 * secondary(previous);
             long value = entropy.value(context);

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-a3-b1 JPEG XL ICC 프로파일 복원 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-a3-b1 완료.
+완료한 내용: ICC 머리, 태그 표, 본문의 데이터 재배열과 차분 예측을 역으로 계산했다. 내장 ICC가 끝날 때 0 패딩을 확인해 다음 프레임 경계로 이동한다.
+변경 파일: JpegXlIccProfile, JpegXlIcc, JpegXlCodestreamHeader, JpegXlIccProfileTest, JAR 라이선스 안내 및 작업 문서.
+검증 결과: JDK 6u45로 컴파일하고 JRE 6u45에서 JPEG XL 검증 30건 통과(build/p63-jxl-icc-profile-focus.log). 독립 cmyk_layers의 557,168바이트 ICC SHA-256 4855b8fabb96bdc6495d45d089bb8c8efb1ae18389e0dc9e75a5f701a9c0b662가 manifest의 원본과 일치했다. 정렬 후 비트 위치 3,012,208을 확인했다(build/p63-jxl-cmyk-profile.log).
+미해결 사항: 미리보기와 일반 프레임·그룹의 위치 및 화소 복호. 공개 저장소의 원본 ICC 파일 요청은 HTTP 404였으며 기록된 SHA-256으로 복원 결과를 비교했다.
+다음 작업 번호: P63-05-a3-b3 및 P63-05-a3-a3-b2.
+
 === P63-05-a3-b2-b·c JPEG XL 혼합 정수·문맥·LZ77 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-b2-b 및 P63-05-a3-b2-c 완료.
 완료한 내용: 허프만과 ANS 기호에서 혼합 정수를 복원하고 직접 또는 별도 엔트로피로 부호화한 문맥 지도를 읽는다. 전후 위치 기반 거리, 중첩 LZ77과 ICC의 41개 문맥을 연결했다.

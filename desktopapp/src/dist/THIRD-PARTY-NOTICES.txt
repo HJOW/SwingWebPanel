@@ -10,6 +10,12 @@ Copyright X-Rite, Inc. The original profile is shared with X-Rite's permission
 through IDEAlliance. See META-INF/LICENSE-swop-icc.txt in the browser JAR.
 https://registry.color.org/profile-registry/SWOP2006_Coated3v2
 
+JPEG XL entropy and ICC wire tables
+----------------------------------
+Copyright (c) the JPEG XL Project Authors. The browser JAR includes format
+tables from libjxl v0.11.1 under the BSD license in META-INF/LICENSE-libjxl.txt.
+https://github.com/libjxl/libjxl/tree/v0.11.1
+
 Adobe PDF mapping data
 ----------------------
 Adobe CMaps: Copyright 1990-2023 Adobe. All rights reserved.
