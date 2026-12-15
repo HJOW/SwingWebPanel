@@ -73,7 +73,7 @@ final class JpegXrPlaneHeader {
             plane.exponentBias = (byte) bits.read(8);
             // 단정도 부동소수점의 가수 필드에는 최대 23비트가 들어간다.
             if (plane.mantissaBits > 23) {
-                throw new MediaException(MediaException.Kind.CORRUPT, "JPEG XR: invalid float mantissa length");
+                throw corrupt("invalid float mantissa length");
             }
         }
         if (bits.flag()) {

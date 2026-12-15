@@ -44,6 +44,8 @@ public final class JpegXrDecoder implements ImageDecoder {
     private static final int RGBA_FLOAT = 0x19;
     /** 128bppPRGBAFloat pixel format selector. / 128bppPRGBAFloat 픽셀 형식 번호. */
     private static final int PRGBA_FLOAT = 0x1A;
+    /** 32bppRGBE pixel format selector. / 32bppRGBE 픽셀 형식 번호. */
+    private static final int RGBE = 0x3D;
     /** Corresponding TIFF orientations for the eight T.832 transforms. / T.832 변환 여덟 개에 대응하는 TIFF 방향. */
     private static final int[] TIFF_ORIENTATION = { 1, 4, 2, 3, 6, 7, 5, 8 };
 
@@ -89,6 +91,7 @@ public final class JpegXrDecoder implements ImageDecoder {
         int internal = stream.primary.color;
         boolean subsampled = (internal == 1 || internal == 2) && supportsChromaOverlap(header);
         boolean validColor = gray ? header.outputColor == 0 && internal == 0
+                : format == RGBE ? header.outputColor == 8 && internal == 3
                 : header.outputColor == 7 && (internal == 0 || internal == 3 || subsampled);
         if (!validColor || header.outputDepth != depth && !(format == MONO && header.outputDepth == 15)) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported image plane or pixel format");
@@ -160,6 +163,7 @@ public final class JpegXrDecoder implements ImageDecoder {
             case 0x0E: // 32bppBGR
             case BGRA:
             case PBGRA:
+            case RGBE:
                 return 1;
             case GRAY16:
             case 0x15: // 48bppRGB
@@ -390,6 +394,11 @@ public final class JpegXrDecoder implements ImageDecoder {
                     long first = red;
                     red = blue;
                     blue = first;
+                }
+                // RGBE는 세 색의 공유 지수를 구한 뒤 한 화소의 sRGB 채널을 함께 계산한다.
+                if (header.outputColor == 8) {
+                    pixels[y * header.width + x] = colorFormat.rgbe(red, green, blue);
+                    continue;
                 }
                 int a;
                 int r;

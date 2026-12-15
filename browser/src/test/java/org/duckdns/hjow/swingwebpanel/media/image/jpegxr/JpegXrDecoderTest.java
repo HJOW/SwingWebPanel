@@ -337,6 +337,13 @@ public final class JpegXrDecoderTest {
         compareLinear("wic-linear-prgba128float", 5030, 21, 19, 7);
     }
 
+    /** Compares RGBE shared-exponent output with a Radiance image from the reference decoder.
+     * RGBE 공유 지수 출력을 참조 복호기의 Radiance 영상과 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testRgbeSharedExponentDisplay() throws Exception {
+        compareLinear("jpegxr-rgbe", 4869, 23, 21, 1);
+    }
+
     /** Compares the clipped linear display with independently calculated sRGB output.
      * 선형 표본을 범위 제한한 표시 결과를 독립적으로 계산한 sRGB 출력과 비교한다.
      * @param fixture encoded and raw fixture basename / 부호화 및 기준 시험 자료 이름

@@ -69,6 +69,46 @@ final class JpegXrSampleFormat {
         return divisor > 0 ? ColorProfile.encodeLinearSrgb((float) (linear(sample) / divisor)) : 0;
     }
 
+    /** Converts T.832 table 193's RGBE shared-exponent sample into an opaque ARGB pixel.
+     * T.832 표 193의 공유 지수 RGBE 표본을 불투명한 ARGB 화소로 바꾼다.
+     * @param red reconstructed red / 복원한 적색
+     * @param green reconstructed green / 복원한 녹색
+     * @param blue reconstructed blue / 복원한 청색
+     * @return opaque sRGB pixel / 불투명한 sRGB 화소 */
+    int rgbe(long red, long green, long blue) {
+        // RGBE에는 정수 RGB의 128 바이어스를 더하지 않고 역배율만 적용한다.
+        if (scaled) {
+            red = (red + 3) >> 3;
+            green = (green + 3) >> 3;
+            blue = (blue + 3) >> 3;
+        }
+        long peak = Math.max(red, Math.max(green, blue));
+        if (peak <= 0) {
+            return 0xFF000000;
+        }
+        long exponent = Math.max(1, peak >>> 7);
+        int r = rgbeChannel(red, exponent);
+        int g = rgbeChannel(green, exponent);
+        int b = rgbeChannel(blue, exponent);
+        return 0xFF000000 | r << 16 | g << 8 | b;
+    }
+
+    /** Aligns one RGBE mantissa and evaluates the linear sample before display conversion.
+     * RGBE 가수 하나를 정렬하고 표시 변환 전에 선형 표본을 구한다.
+     * @param sample reconstructed signed sample / 복원한 부호 있는 값
+     * @param sharedExponent exponent shared by the three channels / 세 채널의 공유 지수
+     * @return sRGB display channel / sRGB 표시 채널 */
+    private static int rgbeChannel(long sample, long sharedExponent) {
+        if (sample <= 0) {
+            return 0;
+        }
+        long exponent = Math.max(1, sample >>> 7);
+        long fraction = exponent > 1 ? (sample & 127) + 128 : sample;
+        // 작은 채널들의 가수를 공유 지수에 맞춰 오른쪽으로 옮긴다.
+        fraction >>>= (int) Math.min(8, sharedExponent - exponent);
+        return ColorProfile.encodeLinearSrgb(Math.scalb((float) fraction, (int) Math.min(255, sharedExponent) - 136));
+    }
+
     /** Returns the fixed-point or floating-point sample before display normalization.
      * 표시용 정규화 전의 고정 또는 부동소수점 표본을 반환한다.
      * @param sample signed reconstructed coefficient / 부호 있는 복원 표본

@@ -2795,6 +2795,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
               - [ ] P63-05-c2-c3-b3-b. 고정 소수점·부동소수점, 나머지 출력 색 형식과 알파의 Java 표시 정책을 확인하고 지원 범위별 적합성 자료와 대조한다.
                 - [x] P63-05-c2-c3-b3-b1. BD16S·BD32S·BD16F·BD32F를 선형 표본으로 복원하고 색을 sRGB로 변환한다. 독립 회색·RGB와 부동소수점 알파를 비교한다.
                 - [ ] P63-05-c2-c3-b3-b2. RGBE, CMYK 및 나머지 파일 색 형식의 표준 변환과 표시 계약을 확인한다. 적합성 화소 및 외부 색 프로파일이 필요한 형식의 처리 결과를 검증한다.
+                  - [x] P63-05-c2-c3-b3-b2-a. RGBE의 공유 지수와 8비트 가수를 복원해 표시한다. 독립 RGBE 표본과 비교한다.
+                  - [ ] P63-05-c2-c3-b3-b2-b. YUVK와 CMYK·CMYKDIRECT 출력에서 검정판과 알파를 복원한다. 독립 CMYK 표본과 비교한다.
+                  - [ ] P63-05-c2-c3-b3-b2-c. YUV 원시 출력과 다성분 색의 표준 색 해석 및 파일 형식을 확인한다.
     - [ ] P63-05-c3. JPEG XR 인코더를 캔버스 출력에 연결한다. 독립 디코더로 출력 화소를 확인하고 HTML5test `canvas.jpegxr`를 통과한다.
   - [x] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
   - [x] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.
