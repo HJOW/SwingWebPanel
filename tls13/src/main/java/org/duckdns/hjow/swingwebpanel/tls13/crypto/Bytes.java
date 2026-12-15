@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.tls13.crypto;
 
+import org.duckdns.hjow.swingwebpanel.crypto.BlockBytes;
+
 /**
  * Byte array helpers of the TLS module: comparison without data dependent branches, wiping of key material, concatenation and big endian
  * integers. Example: <code>if (!Bytes.constantTimeEquals(tag, 0, expected, 0, 16)) { reject(); }</code>.
@@ -114,7 +116,7 @@ public final class Bytes {
      * @return the value / 값
      */
     public static int be32(byte[] a, int off) {
-        return ((a[off] & 0xff) << 24) | ((a[off + 1] & 0xff) << 16) | ((a[off + 2] & 0xff) << 8) | (a[off + 3] & 0xff);
+        return BlockBytes.read32(a, off);
     }
 
     /**
@@ -127,7 +129,7 @@ public final class Bytes {
      * @return the value / 값
      */
     public static long be64(byte[] a, int off) {
-        return ((long) be32(a, off) << 32) | (be32(a, off + 4) & 0xffffffffL);
+        return BlockBytes.read64(a, off);
     }
 
     /**
@@ -140,10 +142,7 @@ public final class Bytes {
      * @param off position / 위치
      */
     public static void putBe32(int v, byte[] a, int off) {
-        a[off] = (byte) (v >>> 24);
-        a[off + 1] = (byte) (v >>> 16);
-        a[off + 2] = (byte) (v >>> 8);
-        a[off + 3] = (byte) v;
+        BlockBytes.write32(v, a, off);
     }
 
     /**
@@ -156,8 +155,7 @@ public final class Bytes {
      * @param off position / 위치
      */
     public static void putBe64(long v, byte[] a, int off) {
-        putBe32((int) (v >>> 32), a, off);
-        putBe32((int) v, a, off + 4);
+        BlockBytes.write64(v, a, off);
     }
 
     /**

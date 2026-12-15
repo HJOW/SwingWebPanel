@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-h3-a 공용 AES·GHASH와 블록 복호 (2026-12-15) ===
+현재 작업 번호: P63-07-h3-a 완료.
+완료한 내용: 기존 AES와 GHASH를 Java 6 공용 crypto 모듈로 이관했다. AES-128·192·256 복호가 기존 비트 평면과 S-box 회로를 이용한다. 브라우저 모듈 JAR와 선택 TLS JAR에 동일한 공용 클래스를 포함한다.
+변경 파일: crypto 모듈, Maven 상위·브라우저·선택 TLS POM, TLS의 AES·GHASH 호출과 패키지 검사, AesGcmTest, 계획·구조 문서.
+검증 결과: JRE 6u45 FIPS 197·기존 GCM·GHASH 시험 7건 통과(build/p63-07-h3a-primitive.log), Maven TLS 회귀 134건 통과·5건 건너뜀 및 모듈 경계 검사 성공(build/p63-07-h3a-tls-verify.log). PDF·비디오 프로필 clean verify의 암호 시험 5건과 데스크톱 실행 성공(build/p63-07-h3a-bundles-verify.log). 브라우저·선택 TLS·데스크톱 JAR마다 AES 클래스가 한 번 포함되며 브라우저 JAR에는 TLS 및 AAC 클래스가 없다.
+미해결 사항: AES 블록 모드와 Web Crypto 키·래핑은 P63-07-h3-b에서 구현한다.
+다음 작업 번호: P63-07-h3-b.
+
 === P63-07-h2-b HKDF·PBKDF2와 CryptoKey 복제 (2026-12-15) ===
 현재 작업 번호: P63-07-h2-b 및 P63-07-h2 완료.
 완료한 내용: HKDF와 PBKDF2의 원시 입력 키, deriveBits 및 HMAC deriveKey를 연결했다. PBKDF2는 암호를 바이트로 보존하며 브라우저 작업 시간과 문맥 수명 안에서 반복한다. 창의 구조화 복제와 워커 메시지는 비추출 키의 불투명 핸들과 내부 권한을 보존한다.

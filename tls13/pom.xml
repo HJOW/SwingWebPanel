@@ -16,7 +16,15 @@
     <swp.test.jvmArgs>-XX:MaxPermSize=256m -Djava.awt.headless=true</swp.test.jvmArgs>
     <swp.createdBy>tls13 (JDK 6)</swp.createdBy>
   </properties>
-  <!-- 실행·컴파일 의존성은 없다(JRE 표준 API 만 쓴다). 시험 실행기만 엔진 모듈의 시험 지원 JAR 에서 가져온다(아래 프로필). -->
+  <!-- 브라우저·엔진과의 컴파일 의존성 없이 공용 암호 클래스만 선택 TLS JAR에 포함한다. -->
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>swingwebpanel-crypto</artifactId>
+      <version>${project.version}</version>
+      <optional>true</optional>
+    </dependency>
+  </dependencies>
   <build>
     <finalName>swingwebpanel-tls13</finalName>
     <plugins>
@@ -45,6 +53,18 @@
       <plugin>
         <artifactId>maven-antrun-plugin</artifactId>
         <executions>
+          <execution>
+            <id>embed-crypto-primitives</id>
+            <phase>process-classes</phase>
+            <goals><goal>run</goal></goals>
+            <configuration>
+              <target>
+                <unzip src="${org.duckdns.hjow:swingwebpanel-crypto:jar}" dest="${project.build.outputDirectory}" overwrite="true">
+                  <patternset><include name="org/duckdns/hjow/swingwebpanel/crypto/**"/></patternset>
+                </unzip>
+              </target>
+            </configuration>
+          </execution>
           <execution>
             <id>run-regression</id>
             <phase>test</phase>

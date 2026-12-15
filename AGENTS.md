@@ -2864,6 +2864,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-07-h2-a. HMAC 키 생성과 raw·JWK 가져오기 및 내보내기, 서명·검증, 비추출 키와 용도 제약을 구현했다. RFC 4231 벡터와 JRE 6u45 집중 회귀 65건이 통과했다(2026-12-15).
       - [x] P63-07-h2-b. HKDF·PBKDF2 원시 키 가져오기와 `deriveBits`·HMAC `deriveKey`를 구현했다. 표준 HKDF 벡터, PBKDF2의 이진 암호와 복수 블록, 권한 및 창·워커 간 비추출 키 복제를 포함한 JRE 6u45 집중 회귀 106건이 통과했다(2026-12-15).
     - [ ] P63-07-h3. AES-GCM·CBC·CTR·KW와 키 생성·가져오기·내보내기 및 래핑을 구현한다. 세 AES 키 길이, 알려진 벡터, 잘못된 태그·카운터·길이를 검증한다.
+      - [x] P63-07-h3-a. 기존 AES·GHASH를 공용 Java 6 모듈로 옮기고 AES 복호 라운드를 추가했다. 세 키 길이의 FIPS 197 벡터와 제자리 다중 블록 복호, 선택 TLS 회귀 134건 통과 및 독립 JAR의 의존 경계를 확인했다(2026-12-15).
+      - [ ] P63-07-h3-b. AES-CBC·CTR·GCM·KW 및 raw·JWK 키와 래핑을 구현한다. 독립 검증 벡터, 권한·패딩·태그·카운터 오류와 전체 페이지 연산을 검증한다.
     - [ ] P63-07-h4. RSA-OAEP·PSS·PKCS1과 세 NIST 곡선의 ECDSA·ECDH 및 SPKI·PKCS#8·JWK를 구현한다. 공개 벡터, 키 형식 검증, 잘못된 서명·암호문 및 두 실제 HTML5test 실행으로 확인한다.
   - [ ] P63-07-i. `getDisplayMedia`(권한 확인 뒤 `java.awt.Robot` 화면 캡처, 트랙 수명).
   - [ ] P63-07-j. `enumerateDevices`(Java Sound 장치와 호스트 영상 공급자, 권한 전 레이블 숨김, `devicechange`).

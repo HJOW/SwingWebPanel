@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.tls13.crypto;
 
+import org.duckdns.hjow.swingwebpanel.crypto.Ghash;
+
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.tls13.Hex;
 
@@ -138,6 +140,21 @@ public class AesGcmTest {
         }, "a key of 15 bytes");
     }
 
+    /** Reverses independently known FIPS 197 blocks with each of the three key lengths. / 독립적으로 알려진 FIPS 197의 블록을 세 키 길이별로 복호화한다. */
+    public void testAesFips197Decryption() {
+        byte[] key = Hex.decode("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+        String[] encrypted = { "69c4e0d86a7b0430d8cdb78070b4c55a", "dda97ca4864cdfe06eaf70a0ec0d7191",
+            "8ea2b7ca516745bfeafc49904b496089" };
+        // 128·192·256비트 키로 세 알려진 암호문을 복호화한다.
+        for (int i = 0; i < encrypted.length; i++) {
+            org.duckdns.hjow.swingwebpanel.crypto.Aes aes = new org.duckdns.hjow.swingwebpanel.crypto.Aes(Bytes.copy(key, 0, 16 + 8 * i));
+            byte[] block = Hex.decode(encrypted[i]);
+            aes.decryptBlocks(block, 0, block, 0, 1);
+            Check.equal("00112233445566778899aabbccddeeff", Hex.encode(block), "FIPS 197 decryption " + i);
+            aes.destroy();
+        }
+    }
+
     /**
      * Several blocks in one call give the same result as single blocks, for every count from 1 to 9 and in place.
      * <p>
@@ -164,6 +181,11 @@ public class AesGcmTest {
         byte[] inPlace = in.clone();
         aes.encryptBlocks(inPlace, 3, inPlace, 3, 9);
         Check.equal(Hex.encode(Bytes.copy(single, 3, 144)), Hex.encode(Bytes.copy(inPlace, 3, 144)), "in place");
+        org.duckdns.hjow.swingwebpanel.crypto.Aes shared =
+                new org.duckdns.hjow.swingwebpanel.crypto.Aes(Hex.decode("2b7e151628aed2a6abf7158809cf4f3c"));
+        shared.decryptBlocks(inPlace, 3, inPlace, 3, 9);
+        Check.equal(Hex.encode(in), Hex.encode(inPlace), "shared cipher decrypts the unaligned parallel blocks in place");
+        shared.destroy();
     }
 
     /**

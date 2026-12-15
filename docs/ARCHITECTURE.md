@@ -49,7 +49,8 @@ browser/src/main/java/        Swing 브라우저 소스
 browser/src/main/resources/   브라우저 제품 리소스
 browser/src/test/             브라우저 시험 java/와 resources/
 examples/src/main/            예제 java/와 resources/
-tls13/                        Java 6·7용 TLS 1.3·1.2 클라이언트 선택 모듈(P32, 순수 Java). 엔진·브라우저와 컴파일 의존성 없음, 제품 JAR 에 넣지 않음. 설계는 docs/progress/tls13.md
+crypto/                       Java 6 AES 블록 암호와 GHASH 공용 모듈. 브라우저·선택 TLS 모듈이 함께 사용한다.
+tls13/                        Java 6·7용 TLS 1.3·1.2 클라이언트 선택 모듈(P32, 순수 Java). 엔진·브라우저와 독립이며 공용 암호 클래스를 선택 TLS JAR에 포함한다. 설계는 docs/progress/tls13.md
 desktopapp/                   SwingWebPanel로 만든 Swing 웹 브라우저 앱. 선택 TLS 모듈을 실행 JAR에 합치고 Java 6·7에서 활성화한다.
 commercialCodecs/             기존 AAC-LC 복호 소스와 전용 시험을 보관한다. Maven 모듈, 기본 런타임 등록과 배포 조립에 포함되지 않는다.
 tools/<도구>/                 개발 보조 도구(제품 reactor와 분리, Java 6)
@@ -140,7 +141,7 @@ setPage(url) ─▶ NavigationController(요청 번호 N) ─▶ net.ResourceFet
 | `mvn package` / `build.sh` / `build.bat` | 제품 JAR 세 개와 예제 모듈, 브라우저 앱 모듈(`desktopapp`, 실행 JAR `desktopapp/target/swingwebpanel-desktopapp.jar`)을 빌드한다. 두 스크립트는 시험 컴파일과 실행을 생략하는 Maven 래퍼다. |
 | `mvn test` / `mvn verify` / `test.sh` / `test.bat` | JDK 6의 `java`로 엔진(Headless)과 브라우저의 `TestRunner`를 실행한다. 각 모듈이 통과·실패·건너뜀 수를 출력하며 시험 실패는 Maven 실패로 전파된다. |
 | `mvn -pl engine test` | 엔진 제품과 엔진 시험만 클래스패스에 두고 실행한다. |
-| `mvn -pl tls13 -am "-Dtest.filter=tls13" verify` | TLS 모듈(`tls13`, P32)의 시험을 JDK 6 으로 실행하고 `tls13/target/swingwebpanel-tls13.jar` 를 만든다. 모듈은 JRE 만 참조한다(`ModuleBoundaryTest`). 설계는 `docs/progress/tls13.md`. |
+| `mvn -pl tls13 -am "-Dtest.filter=tls13" verify` | TLS 모듈(`tls13`, P32)의 시험을 JDK 6 으로 실행하고 `tls13/target/swingwebpanel-tls13.jar`를 만든다. 선택 TLS JAR의 클래스는 JRE와 해당 JAR의 클래스만 참조한다(`ModuleBoundaryTest`). 설계는 `docs/progress/tls13.md`. |
 | `mvn -pl desktopapp -am verify` / `desktopapp/run.sh` / `desktopapp/run.bat` | 브라우저 앱의 시험을 JDK 6 으로 실행하고, 실행 JAR 을 JDK 6 의 `java -jar ... --smoke` 로 실제 실행해 본다. 스크립트는 빌드한 뒤 앱을 시작한다. 앱은 제품 JAR 에 들어가지 않고 SwingWebPanel 의 공개 API 만 쓴다(`AppBoundaryTest`). 설계는 `docs/progress/desktopapp.md`. |
 | `desktopapp/dist.sh` / `desktopapp/dist.bat` | JDK 6 검증과 함께 실행 JAR를 조립하고 `desktopapp/target/dist/`에 Windows ZIP 및 Linux tar.gz를 만든다. 두 배포판에 TLS·선택 비디오 모듈과 PATH·JAVA_HOME 런처를 넣는다. [배포판 구성](progress/dist.md) |
 | `javadoc.sh` / `javadoc.bat` | JDK 6의 `javadoc`으로 `engine`, `tls13`, `browser`, `examples`, `desktopapp`의 `src/main/java`를 각각 `docs/javadoc/<모듈>/`에 문서화한다. 의존 모듈의 소스 경로를 전달해 Maven 빌드 없이 타입을 해석한다. |
@@ -577,6 +578,8 @@ P53에서 HTML 폼과 스크립트의 FormData는 `net.MultipartRequestBody`로 
 P20-01 에서 더한 것의 소유 영역: `js/host/LegacyWebApi`(`window.event`, `external`, 창 막대, `elementsFromPoint`, 폐기된 document 멤버, 네임스페이스 조회), `js/host/MicrodataApi` 와 `dom/{Microdata,PropertiesCollection,PropertyNodeList}`(마이크로데이터), `js/host/MetaRefresh`(`meta http-equiv=refresh`), `js/builtins/ConsoleBuiltins`(Console Standard), `render/InlineSvg`(인라인 `<svg>` 그리기), `render/ImageMaps`(클라이언트 이미지 맵 히트 테스트), `dom/NamespaceLookup`, `layout/Replaced` 와 `layout/BoxBuilder` 의 `object` 대체 내용 배치·`details` 숨김.
 
 P63-07-h에서는 `js.host.web.CryptoApi`가 `WebApis`를 통해 창과 워커에 Web Crypto를 설치한다. `HostEnvironment`의 보안 문맥 조건과 `WebApis`의 소유 렐름 작업 큐를 공유한다. JRE 공개 `MessageDigest`로 수행하는 SHA 계산은 스크립트 스레드 밖에서 한다. 선택형 TLS 모듈은 브라우저의 컴파일·실행 의존성에 포함되지 않는다. JRE 6u45의 JCA 공급자 조사에서 HMAC·AES-CBC·RSA PKCS#1 서명이 확인됐다. 기본 AES 키 제한은 128비트였으며 GCM, OAEP, PSS, EC 키 생성·서명·합의는 공급자가 제공하지 않았다(2026-12-15). [Web Crypto 권고안](https://www.w3.org/TR/webcrypto-1/) [Java SE 6 JCA 안내](https://docs.oracle.com/javase/6/docs/technotes/guides/security/crypto/CryptoSpec.html)
+
+`crypto` 모듈은 P32의 AES·GHASH 원본을 소유한다. AES의 복호 라운드는 기존 S-box 회로와 유한체 계산을 사용한다. Maven은 동일한 공용 클래스 파일을 브라우저 모듈 JAR와 선택 TLS JAR에 포함한다. 기존 컴포넌트 합본과 데스크톱 합본의 클래스패스 사용법이 그대로 적용된다. [FIPS 197 2023-05-09 갱신판](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf) [NIST SP 800-38D](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf)
 
 ## CSS-I, 캔버스 확장, 서버 전송 이벤트·포인터·페이지 수명의 구성 (P10-08, P20-05-b, P20-13, 2026-11-17)
 

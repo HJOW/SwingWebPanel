@@ -9,11 +9,11 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.tls13.crypto.Bytes;
 
 /**
- * The boundary of the TLS module (plan item P32-02): its compiled classes refer only to the JRE and to the module itself, never to the
+ * The boundary of the TLS module (plan item P32-02): its compiled classes refer only to the JRE and to classes packaged with TLS, never to the
  * JavaScript engine, the browser component, AWT or Swing, internal JRE classes, process execution or native loading. Class files store
  * referenced names as plain text in their constant pool, so a byte search finds every use.
  * <p>
- * TLS 모듈의 경계(계획 P32-02): 컴파일된 클래스는 JRE 와 모듈 자신만 참조하고 JavaScript 엔진, 브라우저 컴포넌트, AWT/Swing, JRE 내부 클래스,
+ * TLS 모듈의 경계(계획 P32-02): 컴파일된 클래스는 JRE와 TLS에 포함된 클래스만 참조하고 JavaScript 엔진, 브라우저 컴포넌트, AWT/Swing, JRE 내부 클래스,
  * 프로세스 실행, 네이티브 로딩을 참조하지 않는다. 클래스 파일은 참조하는 이름을 상수 풀에 일반 텍스트로 저장하므로 바이트 검색으로 모든 사용을 찾을 수 있다.
  */
 public class ModuleBoundaryTest {
@@ -23,6 +23,9 @@ public class ModuleBoundaryTest {
 
     /** The package directory of this module. / 이 모듈의 패키지 디렉터리. */
     private static final String MODULE = PROJECT + "tls13/";
+
+    /** The shared primitive package included in the TLS JAR. / TLS JAR에 포함하는 공용 암호 연산 패키지. */
+    private static final String PRIMITIVES = PROJECT + "crypto/";
 
     /** Name fragments that no class of the module may contain. / 모듈의 어떤 클래스에도 있으면 안 되는 이름 조각. */
     private static final String[] FORBIDDEN = { "java/awt/", "javax/swing/", "java/applet/", "com/sun/", "Lsun/", "sun/security/", "sun/misc/",
@@ -94,9 +97,9 @@ public class ModuleBoundaryTest {
             }
         }
         int at = text.indexOf(PROJECT);
-        // 프로젝트 패키지 이름이 나오는 곳마다 이 모듈의 것인지 확인한다.
+        // 프로젝트 패키지 이름이 나오는 곳마다 TLS JAR에 포함되는지 확인한다.
         while (at >= 0) {
-            if (!text.startsWith(MODULE, at)) {
+            if (!text.startsWith(MODULE, at) && !text.startsWith(PRIMITIVES, at)) {
                 int end = Math.min(text.length(), at + PROJECT.length() + 24);
                 report.append("\n  ").append(name).append(" references ").append(text.substring(at, end));
             }

@@ -22,6 +22,12 @@
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
+      <artifactId>swingwebpanel-crypto</artifactId>
+      <version>${project.version}</version>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
       <artifactId>swingwebpanel-js</artifactId>
       <version>${project.version}</version>
     </dependency>
@@ -39,45 +45,20 @@
     </resources>
     <plugins>
       <plugin>
-        <artifactId>maven-jar-plugin</artifactId>
-        <executions>
-          <execution>
-            <id>default-jar</id>
-            <phase>process-classes</phase>
-          </execution>
-        </executions>
-      </plugin>
-      <plugin>
-        <artifactId>maven-assembly-plugin</artifactId>
-        <version>3.6.0</version>
-        <executions>
-          <execution>
-            <id>standalone-jar</id>
-            <phase>process-test-classes</phase>
-            <goals><goal>single</goal></goals>
-            <configuration>
-              <descriptors><descriptor>src/assembly/standalone.xml</descriptor></descriptors>
-              <finalName>swingwebpanel</finalName>
-              <appendAssemblyId>false</appendAssemblyId>
-              <attach>false</attach>
-              <archive>
-                <addMavenDescriptor>false</addMavenDescriptor>
-                <manifest>
-                  <addDefaultEntries>false</addDefaultEntries>
-                </manifest>
-                <manifestEntries>
-                  <Implementation-Title>${project.name}</Implementation-Title>
-                  <Implementation-Version>${project.version}</Implementation-Version>
-                  <Created-By>${swp.createdBy}</Created-By>
-                </manifestEntries>
-              </archive>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
-      <plugin>
         <artifactId>maven-antrun-plugin</artifactId>
         <executions>
+          <execution>
+            <id>embed-crypto-primitives</id>
+            <phase>process-classes</phase>
+            <goals><goal>run</goal></goals>
+            <configuration>
+              <target>
+                <unzip src="${org.duckdns.hjow:swingwebpanel-crypto:jar}" dest="${project.build.outputDirectory}" overwrite="true">
+                  <patternset><include name="org/duckdns/hjow/swingwebpanel/crypto/**"/></patternset>
+                </unzip>
+              </target>
+            </configuration>
+          </execution>
           <execution>
             <id>run-regression</id>
             <phase>test</phase>
@@ -119,6 +100,43 @@
                 </fail>
                 <echo level="info">Root window closing exit check passed (on: exit ${swp.rootclose.on}, off: exit ${swp.rootclose.off}).</echo>
               </target>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>default-jar</id>
+            <phase>generate-test-sources</phase>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <artifactId>maven-assembly-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <id>standalone-jar</id>
+            <phase>process-test-classes</phase>
+            <goals><goal>single</goal></goals>
+            <configuration>
+              <descriptors><descriptor>src/assembly/standalone.xml</descriptor></descriptors>
+              <finalName>swingwebpanel</finalName>
+              <appendAssemblyId>false</appendAssemblyId>
+              <attach>false</attach>
+              <archive>
+                <addMavenDescriptor>false</addMavenDescriptor>
+                <manifest>
+                  <addDefaultEntries>false</addDefaultEntries>
+                </manifest>
+                <manifestEntries>
+                  <Implementation-Title>${project.name}</Implementation-Title>
+                  <Implementation-Version>${project.version}</Implementation-Version>
+                  <Created-By>${swp.createdBy}</Created-By>
+                </manifestEntries>
+              </archive>
             </configuration>
           </execution>
         </executions>

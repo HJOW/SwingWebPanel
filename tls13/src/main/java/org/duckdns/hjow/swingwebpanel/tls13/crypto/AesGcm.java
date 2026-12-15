@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.tls13.crypto;
 
+import org.duckdns.hjow.swingwebpanel.crypto.Ghash;
+
 /**
  * AES in Galois/Counter Mode (NIST SP 800-38D) with a 96 bit nonce and a 128 bit tag, the AEAD of the AES cipher suites of TLS.
  * An object is not thread safe; the record layer uses one object per direction. Example: see {@link Aead}.

@@ -1,4 +1,4 @@
-package org.duckdns.hjow.swingwebpanel.tls13.crypto;
+package org.duckdns.hjow.swingwebpanel.crypto;
 
 /**
  * GHASH, the universal hash of GCM (NIST SP 800-38D): the running value is multiplied by the hash key H in GF(2^128) after every
@@ -16,7 +16,7 @@ package org.duckdns.hjow.swingwebpanel.tls13.crypto;
  * 없다: 캐리 없는 64비트 곱을 "구멍"이 있는 피연산자(데이터 비트 사이에 0 비트 셋을 두어 캐리가 다음 데이터 비트에 닿지 못하게 함)의 보통 정수 곱으로
  * 만든다.
  */
-final class Ghash {
+public final class Ghash {
 
     /** The high half of H (bytes 0 to 7, big endian). / H 의 상위 절반(0~7 바이트, 빅 엔디언). */
     private long h1;
@@ -37,9 +37,9 @@ final class Ghash {
      *
      * @param h the 16 byte hash key (the encryption of the zero block) / 16바이트 해시 키(0 블록을 암호화한 값)
      */
-    Ghash(byte[] h) {
-        h1 = Bytes.be64(h, 0);
-        h0 = Bytes.be64(h, 8);
+    public Ghash(byte[] h) {
+        h1 = BlockBytes.read64(h, 0);
+        h0 = BlockBytes.read64(h, 8);
     }
 
     /**
@@ -127,21 +127,21 @@ final class Ghash {
      * @param off  the start / 시작 위치
      * @param len  the length / 길이
      */
-    void update(byte[] data, int off, int len) {
+    public void update(byte[] data, int off, int len) {
         int at = off;
         int end = off + len;
         // 온전한 블록을 차례로 흡수한다.
         while (end - at >= 16) {
-            y1 ^= Bytes.be64(data, at);
-            y0 ^= Bytes.be64(data, at + 8);
+            y1 ^= BlockBytes.read64(data, at);
+            y0 ^= BlockBytes.read64(data, at + 8);
             multiply();
             at += 16;
         }
         if (at < end) {
             byte[] last = new byte[16];
             System.arraycopy(data, at, last, 0, end - at);
-            y1 ^= Bytes.be64(last, 0);
-            y0 ^= Bytes.be64(last, 8);
+            y1 ^= BlockBytes.read64(last, 0);
+            y0 ^= BlockBytes.read64(last, 8);
             multiply();
         }
     }
@@ -155,13 +155,13 @@ final class Ghash {
      * @param textLen the length of the ciphertext in bytes / 암호문의 길이(바이트)
      * @return the 16 byte hash / 16바이트 해시
      */
-    byte[] finish(long aadLen, long textLen) {
+    public byte[] finish(long aadLen, long textLen) {
         y1 ^= aadLen * 8;
         y0 ^= textLen * 8;
         multiply();
         byte[] out = new byte[16];
-        Bytes.putBe64(y1, out, 0);
-        Bytes.putBe64(y0, out, 8);
+        BlockBytes.write64(y1, out, 0);
+        BlockBytes.write64(y0, out, 8);
         y1 = 0;
         y0 = 0;
         return out;
@@ -172,7 +172,7 @@ final class Ghash {
      * <p>
      * 키와 상태를 지운다.
      */
-    void destroy() {
+    public void destroy() {
         h1 = 0;
         h0 = 0;
         y1 = 0;
