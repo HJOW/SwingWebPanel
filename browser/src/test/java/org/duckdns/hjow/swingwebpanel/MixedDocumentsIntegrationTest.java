@@ -371,6 +371,30 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(24, 4, 0xff0000, "transformed rectangle moves in Swing");
     }
 
+    /** Confirms that assigning a native marker angle changes its painted orientation. / 네이티브 마커 각도를 지정하면 그리기 방향이 바뀌는지 확인한다. */
+    public void testSvgMarkerAngleRepaints() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='48' height='40'>"
+                + "<defs><marker id='m' markerUnits='userSpaceOnUse' markerWidth='10' markerHeight='10' "
+                + "viewBox='0 0 10 10'><rect x='1' y='1' width='6' height='3' fill='red'/></marker></defs>"
+                + "<path d='M10 20 L20 20' fill='none' stroke='blue' marker-end='url(#m)'/></svg>" + REPORT
+                + "<script>window.onload=function(){document.body.onclick=function(){var m=document.getElementById('m');"
+                + "var a=document.getElementById('s').createSVGAngle();a.value=90;m.setOrientToAngle(a);"
+                + "put('orientation',m.orientAngle.animVal.value);};put('ready','1');};</script>";
+        open("/svg-marker-orient", "text/html; charset=UTF-8", html);
+        await("ready");
+        awaitPixel(23, 22, 0xff0000, "initial marker extends right");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Clicks to change marker orientation. / 마커 방향을 변경하도록 클릭한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                        23, 22, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+        Check.equal("90", await("orientation"), "reflected angle");
+        awaitPixel(18, 23, 0xff0000, "rotated marker extends down");
+        awaitPixel(23, 22, 0xffffff, "the old marker orientation clears");
+    }
+
     /**
      * Checks SVG element style, data, focus and event handling on a published page.
      * 게시된 페이지에서 SVG 요소의 스타일, 데이터, 포커스와 이벤트를 확인한다.

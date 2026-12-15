@@ -257,6 +257,21 @@ public class DomBindingTest {
                 + "made.matrix.e,firstAppend===made,copy!==made,q.type,detached.matrix.e].join()"), "detached factories and copying attached items");
     }
 
+    /** Verifies marker angles, unit conversion, and orientation keywords. / 마커 각도·단위 변환·방향 키워드를 검증한다. */
+    public void testSvgMarkerOrientAngle() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s'><defs><marker id='m' orient='0.25turn'/></defs></svg>");
+        Check.equal("true,true,2,0,90", e.eval("var s=document.getElementById('s'),m=document.getElementById('m'),a=m.orientAngle;"
+                + "[m instanceof SVGMarkerElement,a instanceof SVGAnimatedAngle,m.orientType.baseVal,a.baseVal.unitType,"
+                + "a.baseVal.value].join()"), "turn angle and marker constants");
+        Check.equal("true,200,200grad,180,NoModificationAllowedError,3,auto-start-reverse", e.eval(
+                "var angle=s.createSVGAngle();angle.newValueSpecifiedUnits(SVGAngle.SVG_ANGLETYPE_RAD,Math.PI);"
+                + "angle.convertToSpecifiedUnits(SVGAngle.SVG_ANGLETYPE_GRAD);m.setOrientToAngle(angle);"
+                + "var degrees=a.animVal.value,copy=m.getAttribute('orient'),err='';try{a.animVal.valueAsString='45deg'}catch(e){err=e.name};"
+                + "m.orientType.baseVal=SVGMarkerElement.SVG_MARKER_ORIENT_AUTO_START_REVERSE;"
+                + "[angle instanceof SVGAngle,angle.valueInSpecifiedUnits,copy,degrees,err,m.orientType.animVal,m.orient].join()"),
+                "converted angles, reflection and read-only animation state");
+    }
+
     /**
      * Checks renderer-backed boxes of shape, group, reference and detached SVG elements.
      * 도형·그룹·참조·분리 SVG 요소의 렌더러 경계 상자를 확인한다.

@@ -144,6 +144,7 @@ final class SvgDomBindings {
         }
         new SvgFilterBindings(bridge, env).install();
         new SvgMoreElements(bridge, env).install();
+        SvgAnimatedAngle.install(bridge);
         new SvgGeometryQueries(bridge).install();
         SvgTransformBindings.install(bridge);
         element.defineAccessor("ownerSVGElement", realm.newFunction("get ownerSVGElement", 0, new NativeFunction.Call() {

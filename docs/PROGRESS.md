@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-a SVG 마커 방향과 각도 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-a 완료.
+완료한 내용: SVGAngle과 SVGAnimatedAngle, 방향 유형 및 orient·orientAngle 반영, createSVGAngle·setOrientToAngle·setOrientToAuto를 연결했다. 각도 단위 변환과 실제 마커 다시 그리기를 검증했다.
+변경 파일: SvgAnimatedAngle, SvgDomBindings, SvgImage, DomBindingTest, MixedDocumentsIntegrationTest, 계획과 기능 표.
+검증 결과: JRE 6u45 집중 시험 76건 통과(build/p63-10-c3-a-focus.log), sourcecheck 위반 0건. SVG 2 §13.12.1(https://www.w3.org/TR/SVG2/painting.html#InterfaceSVGMarkerElement), §4.5.3(https://www.w3.org/TR/SVG2/types.html#InterfaceSVGAngle)을 2026-12-16 조회했다.
+미해결 사항: SVG 텍스트와 나머지 레거시 연산을 P63-10-c3-b에서 추적한다.
+다음 작업 번호: P63-10-c3-b.
+
 === P63-10-c2-b2 SVG 변환 목록 및 값 생성 (2026-12-16) ===
 현재 작업 번호: P63-10-c2-b2, P63-10-c2-b 및 P63-10-c2 완료.
 완료한 내용: SVGTransform의 유형·각도·실시간 행렬과 SVGTransformList의 목록 연산·인덱스 쓰기·행렬 합성을 연결했다. SVG 루트의 길이·점·사각형·행렬·변환 생성 메서드를 제공한다.
@@ -9070,6 +9078,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-10-c3-a | SVG 각도와 마커 방향 반영 | JRE 6u45 집중 시험 76건
 
 - 2026-12-16 | P63-10-c2-b2 | SVG 변환 객체·목록 및 기본값 생성 | JRE 6u45 집중 시험 74건
 

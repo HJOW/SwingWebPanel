@@ -208,6 +208,21 @@ public final class SvgImage {
         return SvgScanner.numberList(text);
     }
 
+    /** Parses one SVG angle into its original factor and its value in degrees. / SVG 각도 하나를 원래 수치 부분과 도 단위 값으로 해석한다. */
+    public static double[] parseAngle(String text) {
+        if (text == null) {
+            return null;
+        }
+        SvgScanner scanner = new SvgScanner(text.trim());
+        if (!scanner.number()) {
+            return null;
+        }
+        double factor = scanner.value;
+        String unit = scanner.letters().toLowerCase(java.util.Locale.ENGLISH);
+        double degrees = SvgTransforms.angleToDegrees(factor, unit);
+        return scanner.atEnd() && !Double.isNaN(degrees) && !Double.isInfinite(degrees) ? new double[] {factor, degrees} : null;
+    }
+
     /**
      * Measures the live DOM element with the renderer's object geometry algorithm.
      * 렌더러의 객체 기하 계산으로 실시간 DOM 요소를 측정한다.
