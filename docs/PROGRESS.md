@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-a2 JPEG XL 색 부호화와 확장 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-a2 완료.
+완료한 내용: JPEG XL ImageMetadata 묶음의 XYB 플래그, 색 공간과 색도, 전달 함수, ICC 사용 여부, 톤 매핑 및 확장의 비트 길이를 읽는다. libjxl v0.11.1의 image_metadata.cc와 color_encoding_internal.cc로 값과 순서를 대조했다.
+변경 파일: JpegXlBits, JpegXlImageMetadata, JpegXlImageHeaderTest 및 작업 계획.
+검증 결과: JRE 6u45 Maven JpegXl 집중 시험 18건 통과(build/p63-05-a3-a2-focus.log). 독립 alpha_triangles·cmyk_layers의 XYB 및 ICC 표지를 대조하고 합성 감마·톤 매핑·확장 및 잘림에서 묶음 경계를 검증했다.
+미해결 사항: 후속 사용자 지정 변환, 압축 ICC, 미리보기·프레임과 화소 복호.
+다음 작업 번호: P63-05-a3-a3.
+
 === P63-09-b1 AC-3·E-AC-3 동기 프레임 (2026-12-16) ===
 현재 작업 번호: P63-09-b1 완료.
 완료한 내용: ETSI TS 102 366 V1.4.1의 AC-3·E-AC-3 동기 프레임 헤더에서 길이, 표본율, 블록 수, 채널·저주파 효과 및 서브스트림을 읽는다.

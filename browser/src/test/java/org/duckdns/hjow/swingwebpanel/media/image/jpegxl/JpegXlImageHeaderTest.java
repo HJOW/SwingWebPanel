@@ -103,6 +103,67 @@ public final class JpegXlImageHeaderTest {
         }
     }
 
+    /** Reads encoded color and tone mapping fields and skips a bounded extension before the transform data. / 부호화한 색상과 톤 매핑 필드를 읽고 변환 데이터 전의 제한된 확장을 건너뛴다. */
+    public void testColorToneAndExtensionBoundary() throws MediaException {
+        Fields fields = new Fields();
+        fields.put(1, 1);
+        fields.put(0, 5);
+        fields.put(1, 3);
+        fields.put(0, 1);
+        fields.put(1, 1);
+        fields.put(0, 6);
+        fields.put(0, 1);
+        fields.put(0, 2);
+        fields.put(1, 1);
+        fields.put(0, 2);
+        fields.put(0, 1);
+        fields.put(0, 1);
+        fields.put(0, 1);
+        fields.put(1, 2);
+        fields.put(2, 2);
+        fields.put(8, 4);
+        fields.put(1, 1);
+        fields.put(4000000, 24);
+        fields.put(1, 2);
+        fields.put(0, 1);
+        fields.put(0x5bf8, 16);
+        fields.put(0x3800, 16);
+        fields.put(1, 1);
+        fields.put(0x3400, 16);
+        fields.put(1, 2);
+        fields.put(0, 4);
+        fields.put(1, 2);
+        fields.put(4, 4);
+        fields.put(13, 5);
+        fields.put(6, 3);
+        byte[] packed = fields.bytes();
+        JpegXlBits bits = new JpegXlBits(packed);
+        JpegXlImageMetadata metadata = JpegXlImageMetadata.read(bits, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+        Check.isTrue(!metadata.xyb && !metadata.color.icc, "enumerated non-XYB encoding");
+        Check.equal(1, metadata.color.space, "grayscale color encoding");
+        Check.equal(10, metadata.color.white, "equal-energy white point");
+        Check.isTrue(metadata.color.gamma == 0.4 && metadata.color.intent == 1, "encoded gamma and rendering intent");
+        Check.isTrue(metadata.tone.maxNits == 255 && metadata.tone.minNits == 0.5 && metadata.tone.relative
+                && metadata.tone.linearBelow == 0.25, "finite luminance values with a relative linear threshold");
+        Check.equal(6, (int) bits.read(3), "transform data follows the declared extension bit count");
+        try {
+            JpegXlImageMetadata.read(new JpegXlBits(Arrays.copyOf(packed, packed.length - 2)), JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+            throw new AssertionError("Truncated JPEG XL extension was accepted");
+        } catch (MediaException expected) {
+            Check.equal(MediaException.Kind.CORRUPT, expected.getKind(), "extension data is bounded by the codestream");
+        }
+    }
+
+    /** Reads the tone and ICC indicator in independent alpha and CMYK streams. / 독립 알파 및 CMYK 스트림의 톤과 ICC 표식을 읽는다. */
+    public void testReferenceImageMetadata() throws MediaException {
+        JpegXlBits alpha = new JpegXlBits(bytes("ff0afa1fc1c860044808181000b8000b80836d3bc618595e78a72426c51bf520"));
+        JpegXlImageMetadata alphaImage = JpegXlImageMetadata.read(alpha, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+        Check.isTrue(alphaImage.tone.maxNits == 255 && alphaImage.tone.minNits == 0, "alpha_triangles tone mapping");
+        JpegXlBits cmyk = new JpegXlBits(bytes("ff0af81f50a00012ae02110d50a113ef1cc4cc1e4858206a82932476103d6514"));
+        JpegXlImageMetadata cmykImage = JpegXlImageMetadata.read(cmyk, JpegXlLevel.LEVEL_10, DecodeLimits.DEFAULT);
+        Check.isTrue(cmykImage.color.icc && cmykImage.tone.maxNits == 255, "cmyk_layers retains a color profile indicator and intensity");
+    }
+
     /**
      * Checks the seven ratios, both explicit size representations, and all eight orientations.
      * <p>

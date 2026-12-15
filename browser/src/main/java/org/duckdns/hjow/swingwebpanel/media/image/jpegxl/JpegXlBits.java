@@ -73,4 +73,40 @@ final class JpegXlBits {
         int choice = (int) read(2);
         return (bases[choice] + read(widths[choice])) & 0xffffffffL;
     }
+
+    /** Reads a B.2.3 U64 field with its unsigned value stored in a Java long. / B.2.3 U64를 읽어 부호 없는 비트 표현을 Java long에 보관한다. */
+    long readU64() throws MediaException {
+        int selector = (int) read(2);
+        if (selector == 0) {
+            return 0;
+        }
+        if (selector == 1) {
+            return 1 + read(4);
+        }
+        if (selector == 2) {
+            return 17 + read(8);
+        }
+        long result = read(12);
+        for (int shift = 12; shift <= 60 && read(1) != 0; shift += 8) { // 처음 12비트 뒤에 8비트씩, 끝에서는 4비트만 더 읽는다.
+            result |= read(shift == 60 ? 4 : 8) << shift;
+        }
+        return result;
+    }
+
+    /** Advances over a checked unsigned bit length without reading the skipped fields. / 검증한 부호 없는 비트 길이만큼 내용을 읽지 않고 건너뛴다. */
+    void skip(long size) throws MediaException {
+        if (size < 0 || size > ((long) data.length - offset) * 8 + buffered) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "truncated JPEG XL extension");
+        }
+        if (size <= buffered) {
+            buffer >>>= (int) size;
+            buffered -= (int) size;
+        } else {
+            long remaining = size - buffered;
+            buffer = 0;
+            buffered = 0;
+            offset += (int) (remaining / 8);
+            read((int) (remaining % 8));
+        }
+    }
 }
