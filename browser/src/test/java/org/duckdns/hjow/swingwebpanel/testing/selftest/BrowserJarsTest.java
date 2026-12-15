@@ -40,6 +40,9 @@ public class BrowserJarsTest {
     /** License notice for generated Unicode engine data. / 엔진의 생성 유니코드 데이터 라이선스. */
     private static final String UNICODE_LICENSE = "META-INF/LICENSE-unicode.txt";
 
+    /** License notice for the CLDR locale data in the engine. / 엔진의 CLDR 로케일 자료 라이선스. */
+    private static final String CLDR_LICENSE = "META-INF/LICENSE-cldr.txt";
+
     /**
      * Creates the suite.
      * <p>
@@ -103,7 +106,7 @@ public class BrowserJarsTest {
      * @return true for an engine entry / 엔진 항목이면 true
      */
     private static boolean isEngineEntry(String name) {
-        if (name.startsWith("META-INF/services/") || UNICODE_LICENSE.equals(name)) {
+        if (name.startsWith("META-INF/services/") || UNICODE_LICENSE.equals(name) || CLDR_LICENSE.equals(name)) {
             return true;
         }
         return name.startsWith(PREFIX + "js/") && !name.startsWith(PREFIX + "js/host/") && !name.startsWith(PREFIX + "js/dom/") && !name.startsWith(PREFIX + "js/worker/");
@@ -132,6 +135,7 @@ public class BrowserJarsTest {
         Check.isTrue(browser.contains(PREFIX + "js/host/PageScripts.class") || browser.contains(PREFIX + "js/dom/DomBridge.class"), "the script bindings of the browser are in the browser jar");
         Check.isTrue(engine.contains(PREFIX + "js/embed/JsEngine.class"), "the embedding API is in the engine jar");
         Check.isTrue(engine.contains(UNICODE_LICENSE), "the engine jar preserves the license notice for Unicode data");
+        Check.isTrue(engine.contains(CLDR_LICENSE), "the engine jar preserves the license notice for CLDR data");
         Set<String> common = new HashSet<String>(browser);
         common.retainAll(engine);
         Check.isTrue(common.isEmpty(), "the two jars share entries: " + common);

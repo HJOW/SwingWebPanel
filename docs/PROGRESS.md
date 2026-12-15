@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-14 CLDR 라이선스의 제품 JAR 대조 (2026-12-16) ===
+현재 작업 번호: P63-14 진행 중.
+완료한 내용: CLDR 배포 고지를 엔진 JAR의 자료로 분류하고 엔진과 단일 JAR의 실제 항목 대조를 갱신했다.
+변경 파일: BrowserJarsTest, docs/PROGRESS.md.
+검증 결과: 두 번째 전체 Maven에서 엔진 902건과 TLS 134건이 통과했고, 브라우저 4,875건 통과 뒤 CLDR 고지 분류 한 건이 실패했다(build/p63-14-maven-regression-2.log). 수정 후 비디오·PDF 포함 Maven 패키지 성공(build/p63-14-package.log), JRE 6u45 BrowserJarsTest 3건 통과(build/p63-14-jar-classification.log).
+미해결 사항: 수정 뒤 전체 회귀를 다시 실행하고 실제 HTML5test 네 구성의 결과를 대조한다.
+다음 작업 번호: P63-14.
+
 === P63-11-b3-b2-d Service Worker 불투명 응답 (2026-12-16) ===
 현재 작업 번호: P63-11-b3-b2-d 완료.
 완료한 내용: 워커 Fetch와 Cache를 거치는 원격 불투명 응답에서 내부 상태·헤더·본문을 Web API가 노출하는 값과 분리한다. 원래 요청이 no-cors인 때에만 가로챈 Fetch에서 사용할 수 있다. 불투명 항목의 캐시 할당량은 실제 본문 길이와 무관하다.
