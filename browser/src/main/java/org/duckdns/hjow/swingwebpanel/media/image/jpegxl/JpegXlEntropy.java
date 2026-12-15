@@ -24,78 +24,31 @@ final class JpegXlEntropy {
 
     /** Source reader positioned at the entropy section. / 엔트로피 영역에 위치한 원본 비트 리더. */
     private final JpegXlBits bits;
-    /** Cluster for each caller context, plus an optional distance context. / 각 호출 문맥의 군집 및 선택적인 거리 문맥. */
-    private final int[] map;
-    /** One hybrid integer configuration per cluster. / 군집별 혼합 정수 설정. */
-    private final Hybrid[] integers;
-    /** Prefix tables when prefix coding is selected. / 접두 부호를 선택했을 때의 표. */
-    private final JpegXlHuffman[] prefix;
-    /** ANS tables when ANS is selected. / ANS를 선택했을 때의 표. */
-    private final JpegXlAns[] ans;
+    /** Immutable metadata for this group or shared by several groups. / 그룹의 불변 메타데이터. 여러 그룹이 공유할 수도 있다. */
+    private final Tables tables;
     /** One ANS state shared across all clusters. / 모든 군집에서 공유하는 ANS 상태. */
     private final JpegXlAns.State state;
     /** Match copying state when LZ77 is enabled. / LZ77을 사용할 때의 일치 복사 상태. */
     private final JpegXlLz77 lz;
-    /** Hybrid integer configuration for match length. / 일치 길이의 혼합 정수 설정. */
-    private final Hybrid lengths;
-    /** First symbol that starts a match. / 일치를 시작하는 첫 기호 값. */
-    private final int lengthToken;
-    /** Minimum match length. / 최소 일치 길이. */
-    private final int minimumLength;
-
-    /** Reads the entropy description and initializes optional LZ77 and ANS state. / 엔트로피 설명을 읽고 선택적인 LZ77 및 ANS 상태를 준비한다. */
-    private JpegXlEntropy(JpegXlBits bits, int contexts, int rowWidth, boolean rejectMatches) throws MediaException {
+    /** Attaches shared tables to a freshly initialized group state. / 공유 표를 새 그룹 상태에 연결한다. */
+    private JpegXlEntropy(JpegXlBits bits, Tables tables, int rowWidth) throws MediaException {
         this.bits = bits;
-        boolean matches = bits.read(1) != 0;
-        if (matches && rejectMatches) {
-            throw invalid("recursive context map");
-        }
-        if (matches) {
-            lengthToken = (int) bits.readU32(LENGTH_TOKEN_BASES, LENGTH_TOKEN_WIDTHS);
-            minimumLength = (int) bits.readU32(MIN_LENGTH_BASES, MIN_LENGTH_WIDTHS);
-            lengths = Hybrid.read(bits, 8);
-            lz = new JpegXlLz77(rowWidth);
-        } else {
-            lengthToken = Integer.MAX_VALUE;
-            minimumLength = 0;
-            lengths = null;
-            lz = null;
-        }
-        map = new int[contexts + (matches ? 1 : 0)];
-        int clusters = map.length == 1 ? 1 : readMap(bits, map);
-        boolean usePrefix = bits.read(1) != 0;
-        int alphabetBits = usePrefix ? PREFIX_BITS : (int) bits.read(2) + 5;
-        integers = new Hybrid[clusters];
-        for (int cluster = 0; cluster < clusters; cluster++) { // 기호 표 앞에 군집별 정수 형식이 모여 있다.
-            integers[cluster] = Hybrid.read(bits, alphabetBits);
-        }
-        if (usePrefix) {
-            prefix = new JpegXlHuffman[clusters];
-            int[] sizes = new int[clusters];
-            for (int cluster = 0; cluster < clusters; cluster++) { // 모든 알파벳 크기를 트리보다 먼저 읽는다.
-                sizes[cluster] = 1 + JpegXlAns.readVariable(bits, 4);
-            }
-            for (int cluster = 0; cluster < clusters; cluster++) {
-                prefix[cluster] = JpegXlHuffman.read(bits, sizes[cluster]);
-            }
-            ans = null;
-            state = null;
-        } else {
-            prefix = null;
-            ans = new JpegXlAns[clusters];
-            for (int cluster = 0; cluster < clusters; cluster++) { // ANS 상태 앞에 모든 히스토그램이 나온다.
-                ans[cluster] = JpegXlAns.read(bits, alphabetBits);
-            }
-            state = new JpegXlAns.State(bits);
-        }
+        this.tables = tables;
+        this.state = tables.ans == null ? null : new JpegXlAns.State(bits);
+        this.lz = tables.lengths == null ? null : new JpegXlLz77(rowWidth);
     }
 
     /** Opens an entropy stream with the known number of contexts and optional row-distance width. / 문맥 수와 선택적인 행 거리 폭을 지정해 엔트로피 스트림을 연다. */
     static JpegXlEntropy read(JpegXlBits bits, int contexts, int rowWidth) throws MediaException {
-        if (contexts < 1 || rowWidth < 0) {
+        return readTables(bits, contexts).open(bits, rowWidth);
+    }
+
+    /** Reads reusable tables without consuming any group's initial entropy state. / 그룹의 처음 엔트로피 상태를 읽지 않고 재사용할 표를 읽는다. */
+    static Tables readTables(JpegXlBits bits, int contexts) throws MediaException {
+        if (contexts < 1) {
             throw new IllegalArgumentException("invalid entropy context dimensions");
         }
-        return new JpegXlEntropy(bits, contexts, rowWidth, false);
+        return new Tables(bits, contexts, false);
     }
 
     /** Reads a fixed-width or entropy-coded context map. / 고정 폭 또는 엔트로피 부호화한 문맥 지도를 읽는다. */
@@ -107,7 +60,7 @@ final class JpegXlEntropy {
             }
         } else {
             boolean moveToFront = bits.read(1) != 0;
-            JpegXlEntropy stream = new JpegXlEntropy(bits, 1, 0, map.length <= 2);
+            JpegXlEntropy stream = new Tables(bits, 1, map.length <= 2).open(bits, 0);
             for (int index = 0; index < map.length; index++) { // 문맥 지도의 기호는 최대 255다.
                 long value = stream.value(0);
                 if (value >= CLUSTERS) {
@@ -154,15 +107,15 @@ final class JpegXlEntropy {
         if (lz != null && lz.hasCopy()) {
             return lz.copy();
         }
-        int cluster = map[context];
+        int cluster = tables.map[context];
         int token = token(cluster);
-        if (token >= lengthToken) {
-            int distance = map[map.length - 1];
-            long length = lengths.decode(bits, token - lengthToken) + minimumLength;
-            lz.start(length, integers[distance].decode(bits, token(distance)));
+        if (token >= tables.lengthToken) {
+            int distance = tables.map[tables.map.length - 1];
+            long length = tables.lengths.decode(bits, token - tables.lengthToken) + tables.minimumLength;
+            lz.start(length, tables.integers[distance].decode(bits, token(distance)));
             return lz.copy();
         }
-        long value = integers[cluster].decode(bits, token);
+        long value = tables.integers[cluster].decode(bits, token);
         if (lz != null) {
             lz.save(value);
         }
@@ -171,7 +124,7 @@ final class JpegXlEntropy {
 
     /** Reads a token from the selected cluster. / 선택한 군집에서 토큰을 읽는다. */
     private int token(int cluster) throws MediaException {
-        return prefix == null ? ans[cluster].symbol(state, bits) : prefix[cluster].symbol(bits);
+        return tables.prefix == null ? tables.ans[cluster].symbol(state, bits) : tables.prefix[cluster].symbol(bits);
     }
 
     /** Checks the end state after reading the number of symbols requested by the caller. / 호출자가 요청한 기호를 읽은 뒤 종료 상태를 확인한다. */
@@ -184,6 +137,74 @@ final class JpegXlEntropy {
     /** Creates a diagnostic for malformed context and integer fields. / 손상된 문맥 및 정수 필드의 진단을 만든다. */
     private static MediaException invalid(String detail) {
         return new MediaException(MediaException.Kind.CORRUPT, "JPEG XL entropy: " + detail);
+    }
+
+    /** Immutable entropy tables that can initialize several independent streams. / 서로 독립인 스트림 여러 개를 초기화할 수 있는 불변 엔트로피 표. */
+    static final class Tables {
+        /** Cluster for each caller context, plus an optional distance context. / 각 호출 문맥의 군집 및 선택적인 거리 문맥. */
+        private final int[] map;
+        /** One hybrid integer configuration per cluster. / 군집별 혼합 정수 설정. */
+        private final Hybrid[] integers;
+        /** Prefix tables when prefix coding is selected. / 접두 부호를 선택했을 때의 표. */
+        private final JpegXlHuffman[] prefix;
+        /** ANS tables when ANS is selected. / ANS를 선택했을 때의 표. */
+        private final JpegXlAns[] ans;
+        /** Hybrid integer configuration for match length. / 일치 길이의 혼합 정수 설정. */
+        private final Hybrid lengths;
+        /** First symbol that starts a match. / 일치를 시작하는 첫 기호 값. */
+        private final int lengthToken;
+        /** Minimum match length. / 최소 일치 길이. */
+        private final int minimumLength;
+
+        /** Reads the description shared by one or more entropy streams. / 하나 이상의 엔트로피 스트림에서 공유하는 설명을 읽는다. */
+        private Tables(JpegXlBits bits, int contexts, boolean rejectMatches) throws MediaException {
+            boolean matches = bits.read(1) != 0;
+            if (matches && rejectMatches) {
+                throw invalid("recursive context map");
+            }
+            if (matches) {
+                lengthToken = (int) bits.readU32(LENGTH_TOKEN_BASES, LENGTH_TOKEN_WIDTHS);
+                minimumLength = (int) bits.readU32(MIN_LENGTH_BASES, MIN_LENGTH_WIDTHS);
+                lengths = Hybrid.read(bits, 8);
+            } else {
+                lengthToken = Integer.MAX_VALUE;
+                minimumLength = 0;
+                lengths = null;
+            }
+            map = new int[contexts + (matches ? 1 : 0)];
+            int clusters = map.length == 1 ? 1 : readMap(bits, map);
+            boolean usePrefix = bits.read(1) != 0;
+            int alphabetBits = usePrefix ? PREFIX_BITS : (int) bits.read(2) + 5;
+            integers = new Hybrid[clusters];
+            for (int cluster = 0; cluster < clusters; cluster++) { // 기호 표 앞에 군집별 정수 형식이 모여 있다.
+                integers[cluster] = Hybrid.read(bits, alphabetBits);
+            }
+            if (usePrefix) {
+                prefix = new JpegXlHuffman[clusters];
+                int[] sizes = new int[clusters];
+                for (int cluster = 0; cluster < clusters; cluster++) { // 모든 알파벳 크기를 트리보다 먼저 읽는다.
+                    sizes[cluster] = 1 + JpegXlAns.readVariable(bits, 4);
+                }
+                for (int cluster = 0; cluster < clusters; cluster++) {
+                    prefix[cluster] = JpegXlHuffman.read(bits, sizes[cluster]);
+                }
+                ans = null;
+            } else {
+                prefix = null;
+                ans = new JpegXlAns[clusters];
+                for (int cluster = 0; cluster < clusters; cluster++) { // ANS 상태 앞에 모든 히스토그램이 나온다.
+                    ans[cluster] = JpegXlAns.read(bits, alphabetBits);
+                }
+            }
+        }
+
+        /** Creates independent coding state for a group using these tables. / 이 표를 사용하여 그룹의 독립적인 부호화 상태를 만든다. */
+        JpegXlEntropy open(JpegXlBits bits, int rowWidth) throws MediaException {
+            if (rowWidth < 0) {
+                throw new IllegalArgumentException("invalid entropy row width");
+            }
+            return new JpegXlEntropy(bits, this, rowWidth);
+        }
     }
 
     /** Token configuration for hybrid unsigned integers. / 혼합 부호 없는 정수의 토큰 설정. */
