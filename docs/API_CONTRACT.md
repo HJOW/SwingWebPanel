@@ -859,6 +859,10 @@ JPEG XL 화소 복호를 보류한 동안 `img`나 인라인 이미지 문서의
 
 작성자 시트는 소유 요소의 트리에 속한다. `:host`와 `:host()`·`:host-context()`는 호스트를 선택하고 `::slotted`와 `::part`는 할당된 요소와 노출된 파트에 적용한다. 중첩 호스트는 `exportparts`로 파트의 별칭을 공개할 수 있다. 트리 간 일반 선언은 외부 문맥이, 중요 선언은 내부 문맥이 우선한다. 루트별 사용자 정의 요소 등록부, `ElementInternals`, 섀도 루트의 생성 시트 채택이나 섀도 범위의 글꼴·애니메이션 이름은 이 단계의 구현 범위 밖에 남아 있다.
 
+### 5.54 DNS 조회 및 사전 연결 (P63-07-f)
+
+`link rel=dns-prefetch`와 `preconnect`는 `relList.supports`에서 지원으로 표시한다. 마크업·동적 링크·최종 HTTP 및 103 Link 헤더가 제안할 수 있다. 문서 로드 이벤트를 대기시키지 않는다. DNS 힌트는 Java의 이름 조회를 앞당긴다. 사전 연결은 HTTP 요청을 보내기 전 TCP까지만 연결하며, 컴포넌트 안에서 시작·대상 오리진과 자격 증명 모드가 같은 GET·HEAD에 한 번 사용된다. HTTPS의 TLS 설정과 협상은 실제 요청에 적용된다. 프록시가 있는 요청과 CSP가 금지한 목적지는 사전 연결하지 않는다. 유휴 소켓은 만료 또는 페이지 종료 시 닫는다.
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

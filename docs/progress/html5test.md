@@ -2,6 +2,10 @@
 
 [HTML5test](https://html5test.co/)는 브라우저가 HTML5와 관련 규격의 기능을 얼마나 지원하는지 점수로 보여 주는 사이트다. 2026-12-14 사용자 요구: 브라우저 컴포넌트와 데스크톱 앱으로 이 사이트를 열었을 때, 사용자가 명시적으로 지원하지 않는다고 적은 기능과 Java의 한계로 구현할 수 없는 기능을 제외한 모든 항목이 지원으로 표시되어야 한다. 이 문서는 사이트가 지원하지 않는다고 표시한 항목의 진위를 확인한 결과다. 후속 작업은 `AGENTS.md`의 P63에 있다.
 
+## DNS 조회와 연결 힌트 (2026-12-15)
+
+JRE 6u45의 컴포넌트와 데스크톱 기본 구성 모두 442/588이다. `resource.dns-prefetch`와 `resource.preconnect` 두 항목이 모두 Yes다. 루프백 시험에서 HTTP 요청을 보내기 전에 TCP가 연결됐고 첫 요청에 같은 소켓이 쓰였다. 결과는 `build/p63-07-f-html5test/report.tsv` 및 `build/p63-07-f-html5test-desktop/report.tsv`에 저장했다.
+
 ## Web Components 및 AAC 재검사 (2026-12-15)
 
 JRE 6u45에서 컴포넌트 기본과 데스크톱 기본 모두 440/588이다. `components.custom`, `components.shadowdom`, `components.template`는 두 구성에서 모두 Yes다. `audio.codecs.aac`, `audio.codecs.m4a.aac`, `audio.codecs.mp4.aac`는 사용자 결정대로 두 구성에서 모두 No다. 결과는 `build/p63-06-html5test-{component,desktop}/report.tsv`에 저장했다.

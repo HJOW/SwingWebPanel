@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.ProtocolException;
+import java.net.Socket;
 import java.net.URL;
 import java.util.List;
 import java.util.Map;
@@ -48,8 +49,14 @@ final class SocketHttpURLConnection extends HttpURLConnection {
      * @param url the HTTP address / HTTP 주소
      * @param observer interim response recipient or null / 정보 응답 수신자 또는 null */
     SocketHttpURLConnection(URL url, ResponseHandler.EarlyHintsObserver observer) {
+        this(url, observer, null);
+    }
+
+    /** Creates a request with an optional idle TCP connection. / 선택적인 유휴 TCP 소켓과 함께 요청을 만든다. */
+    SocketHttpURLConnection(URL url, ResponseHandler.EarlyHintsObserver observer, Socket warm) {
         super(url);
         client = new SocketHttpClient(url, false, observer);
+        client.setWarmSocket(warm);
     }
 
     /**

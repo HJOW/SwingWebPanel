@@ -9,7 +9,7 @@ public final class LinkAttributeValues {
     private static final String[] DESTINATIONS = { "audioworklet", "fetch", "font", "image", "json", "paintworklet", "script",
         "serviceworker", "sharedworker", "style", "text", "track", "worker" };
     /** Relations with a processing model implemented for link elements. / link 요소의 처리 모델이 구현된 관계. */
-    private static final String[] LINK_RELATIONS = { "alternate", "icon", "prefetch", "preload", "stylesheet" };
+    private static final String[] LINK_RELATIONS = { "alternate", "dns-prefetch", "icon", "preconnect", "prefetch", "preload", "stylesheet" };
     /** Relations supported by links that can perform navigation. / 이동할 수 있는 링크에서 지원하는 관계. */
     private static final String[] HYPERLINK_RELATIONS = { "noopener", "noreferrer", "opener" };
 

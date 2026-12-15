@@ -2854,7 +2854,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-07-c. Notifications API. 기본 거부 호스트 권한, 구조화 복제 `data`, 문서 큐의 신뢰 이벤트, 기본 비모달 대화상자와 표시 확장점을 구현했다. JRE 6u45 집중 시험 3건이 통과했다. 실제 Swing 알림 창을 열고 Open으로 스크립트 닫기를 실행했으며 HTML5test의 `output.notifications`는 컴포넌트·데스크톱 모두 Yes다(2026-12-15).
   - [x] P63-07-d. `navigator.sendBeacon`(공통 요청 계층, 페이지 이탈 후 전송, CSP·CORS 적용). Window에서 HTTP(S) POST를 접수하며 Fetch keepalive와 64 KiB 한도를 공유한다. 콘텐츠 유형에 따라 교차 오리진 사전 요청을 적용한다. JRE 6u45의 루프백 통합 시험 4건 및 실제 HTML5test `communication.beacon` 두 구성 Yes를 확인했다(2026-12-15).
   - [x] P63-07-e. `WritableStream`, `TransformStream`, `pipeTo`·`pipeThrough`, `TextEncoderStream`·`TextDecoderStream`과 Fetch 업로드 스트림. JRE 6u45 Streams 7건·Fetch 15건 및 실제 HTML5test `streams.writeable` 두 구성 Yes를 확인했다(2026-12-15). 업로드 `ReadableStream`은 `duplex: "half"`에서 16 MiB까지 소비한 뒤 전송한다. `keepalive`·`no-cors`와의 조합 및 HTTP/1.1 chunked upload는 지원하지 않는다.
-  - [ ] P63-07-f. `link rel=dns-prefetch`·`preconnect`의 처리와 `relList.supports`.
+  - [x] P63-07-f. `link rel=dns-prefetch`·`preconnect`, 최종·103 Link 헤더와 `relList.supports`를 구현했다. Java DNS 조회와 재사용 가능한 HTTP(S) TCP 연결, CSP, 페이지 종료 취소를 검증했다. JRE 6u45 집중 회귀 56건 및 HTML5test `resource.dns-prefetch`·`resource.preconnect` 컴포넌트·데스크톱 Yes(442/588, 2026-12-15). HTTPS의 TLS 협상은 실제 요청 때 수행한다.
   - [ ] P63-07-g. `PerformanceObserver`와 리소스·탐색·mark·measure 항목, `supportedEntryTypes`.
   - [ ] P63-07-h. Web Cryptography(`crypto.subtle`: 다이제스트, HMAC, AES-GCM·CBC·CTR·KW, ECDSA·ECDH P-256/384/521, RSA-OAEP·PSS·PKCS1, HKDF, PBKDF2, 키 가져오기·내보내기). 브라우저는 TLS 모듈에 컴파일 의존하지 않으므로 암호 구현의 위치(공유 모듈 분리 여부)를 먼저 정한다.
   - [ ] P63-07-i. `getDisplayMedia`(권한 확인 뒤 `java.awt.Robot` 화면 캡처, 트랙 수명).

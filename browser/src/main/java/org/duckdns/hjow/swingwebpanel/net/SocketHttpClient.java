@@ -127,6 +127,9 @@ final class SocketHttpClient {
      */
     private volatile Socket socket;
 
+    /** Established TCP connection supplied by a link hint before the request starts. / 요청 전 링크 힌트가 연결한 TCP 소켓. */
+    private volatile Socket warmSocket;
+
     /**
      * True after {@link #disconnect()}.
      * <p>
@@ -378,6 +381,11 @@ final class SocketHttpClient {
         verifier = v;
     }
 
+    /** Takes ownership of an idle TCP socket for this request. / 이 요청에 유휴 TCP 소켓을 넘겨받는다. */
+    void setWarmSocket(Socket prepared) {
+        warmSocket = prepared;
+    }
+
     /**
      * Returns the stream that collects the request body.
      * <p>
@@ -412,12 +420,17 @@ final class SocketHttpClient {
         }
         String host = url.getHost();
         int port = url.getPort() >= 0 ? url.getPort() : (secure ? 443 : 80);
-        Socket plain = new Socket();
+        Socket prepared = warmSocket;
+        Socket plain = prepared == null ? new Socket() : prepared;
         socket = plain;
+        warmSocket = null;
         try {
             plain.setTcpNoDelay(true);
             plain.setSoTimeout(readTimeout);
-            plain.connect(new InetSocketAddress(host, port), connectTimeout);
+            // 사전 연결을 인수한 요청은 TCP 핸드셰이크를 다시 하지 않는다.
+            if (prepared == null) {
+                plain.connect(new InetSocketAddress(host, port), connectTimeout);
+            }
             if (disconnected) {
                 throw new IOException("connection closed");
             }
@@ -902,6 +915,7 @@ final class SocketHttpClient {
     void disconnect() {
         disconnected = true;
         closeQuietly();
+        closeQuietly(warmSocket);
     }
 
     /**
@@ -910,7 +924,11 @@ final class SocketHttpClient {
      * 소켓을 닫고 오류는 무시한다.
      */
     private void closeQuietly() {
-        Socket s = socket;
+        closeQuietly(socket);
+    }
+
+    /** Closes a socket when it has already been obtained. / 이미 생성된 소켓을 닫는다. */
+    private static void closeQuietly(Socket s) {
         if (s != null) {
             try {
                 s.close();

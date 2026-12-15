@@ -11,6 +11,7 @@ import java.net.ConnectException;
 import java.net.HttpURLConnection;
 import java.net.NoRouteToHostException;
 import java.net.PortUnreachableException;
+import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.net.UnknownHostException;
@@ -136,6 +137,14 @@ public class HttpFetcher {
      * 제한 시간과 크기 제한.
      */
     private final FetchLimits limits;
+
+    /** Idle connection hints of this component's HTTP transport. / 이 컴포넌트의 HTTP 전송에 사용하는 유휴 연결 힌트. */
+    private final WarmConnections warmConnections = new WarmConnections();
+
+    /** Processes a connection hint on a background worker. / 백그라운드 작업자에서 연결 힌트를 처리한다. */
+    public void prepareConnectionHint(String address, Origin initiator, boolean credentials, boolean preconnect, CancelToken token) {
+        warmConnections.prepare(address, initiator, credentials, preconnect, token, limits.getConnectTimeoutMs());
+    }
     /**
      * Whether the one-time http retry after a failed https attempt is enabled.
      * <p>
@@ -322,6 +331,9 @@ public class HttpFetcher {
         /** Whether this hop is retrying with the JRE implementation. / 이 구간을 JRE 구현으로 다시 시도 중인지 여부. */
         boolean retryWithJsse;
 
+        /** Whether a failed idle socket must be followed by an ordinary connection. / 유휴 연결 실패 뒤 일반 연결로 재시도해야 하는지 여부. */
+        boolean retryWithoutHint;
+
         /** Factory of the pending HTTPS handshake, if any. / 진행 중인 HTTPS 핸드셰이크의 팩터리. 없으면 null. */
         SSLSocketFactory handshakeFactory;
         /**
@@ -488,6 +500,8 @@ public class HttpFetcher {
         HttpURLConnection conn = null;
         CancelToken.Hook hook = null;
         boolean keep = false;
+        Socket warm = null;
+        boolean responseStarted = false;
         st.inBody = false;
         st.handshakeFactory = null;
         try {
@@ -506,7 +520,10 @@ public class HttpFetcher {
             // JRE가 제한하는 헤더, 스트리밍 및 103 관찰에는 공개 소켓 전송을 이용한다.
             boolean directSocket = sendsOrigin(st) || secPurpose(st.req.getPurpose()) != null || "PATCH".equals(st.method) || streamed
                     || st.streamingBody != null;
-            conn = open(st.current, directSocket, hints);
+            if (!st.retryWithoutHint && ("GET".equals(st.method) || "HEAD".equals(st.method))) {
+                warm = warmConnections.take(initiator, st.current, credentialsFor(st));
+            }
+            conn = open(st.current, directSocket, hints, warm);
             final HttpURLConnection c = conn;
             // 오래 열려 있는 스트림을 JRE 연결로 읽는 중이면(프록시 때문에) disconnect 가 읽기 잠금을 기다릴 수 있으므로 별도 스레드에서 끊는다.
             final boolean detached = (streamed || st.streamingBody != null) && !oneShotConnection(conn);
@@ -550,6 +567,7 @@ public class HttpFetcher {
             if (status < 0) {
                 throw new IOException("invalid HTTP response");
             }
+            responseStarted = true;
             Map<String, List<String>> headers = collectHeaders(conn);
             if (st.attempt != null) {
                 st.attempt.received(status, headers);
@@ -582,6 +600,12 @@ public class HttpFetcher {
             if (kind != FailureKind.CANCELLED && !st.retryWithJsse
                     && OptionalTlsModule.isNegotiationFailure(st.handshakeFactory, e)) {
                 st.retryWithJsse = true;
+                return CONTINUE;
+            }
+            // 미리 열어 둔 연결이 첫 응답을 받기 전에 끊어졌으면 안전한 GET·HEAD만 일반 연결로 다시 보낸다.
+            if (warm != null && !responseStarted && kind != FailureKind.CANCELLED) {
+                st.retryWithoutHint = true;
+                st.visited.remove(st.method + " " + st.current);
                 return CONTINUE;
             }
             if (st.current.startsWith("https:") && httpFallbackEnabled && !isCspReport(st.req.getPurpose()) && !st.inBody
@@ -728,9 +752,17 @@ public class HttpFetcher {
      * @throws IOException if the URL is malformed or has no http connection / URL 이 잘못되었거나 http 연결이 없으면
      */
     private HttpURLConnection open(String url, boolean restricted, ResponseHandler.EarlyHintsObserver hints) throws IOException {
+        return open(url, restricted, hints, null);
+    }
+
+    /** Opens a request with an optional TCP connection reserved by a hint. / 힌트가 예약한 TCP 소켓을 사용할 수 있는 요청을 연다. */
+    private HttpURLConnection open(String url, boolean restricted, ResponseHandler.EarlyHintsObserver hints, Socket warm) throws IOException {
         URL u = new URL(url);
-        if ((restricted || hints != null) && !SocketHttpClient.viaProxy(u)) {
-            return "https".equalsIgnoreCase(u.getProtocol()) ? new SocketHttpsURLConnection(u, hints) : new SocketHttpURLConnection(u, hints);
+        if ((restricted || hints != null || warm != null) && !SocketHttpClient.viaProxy(u)) {
+            return "https".equalsIgnoreCase(u.getProtocol()) ? new SocketHttpsURLConnection(u, hints, warm) : new SocketHttpURLConnection(u, hints, warm);
+        }
+        if (warm != null) {
+            warm.close();
         }
         return (HttpURLConnection) u.openConnection();
     }

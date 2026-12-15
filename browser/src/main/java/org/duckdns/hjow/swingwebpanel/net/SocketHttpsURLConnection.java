@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ProtocolException;
+import java.net.Socket;
 import java.net.URL;
 import java.security.cert.Certificate;
 import java.util.Collections;
@@ -52,8 +53,14 @@ final class SocketHttpsURLConnection extends HttpsURLConnection {
      * @param url the HTTPS address / HTTPS 주소
      * @param observer interim response recipient or null / 정보 응답 수신자 또는 null */
     SocketHttpsURLConnection(URL url, ResponseHandler.EarlyHintsObserver observer) {
+        this(url, observer, null);
+    }
+
+    /** Creates a TLS request with an optional idle TCP connection. / 선택적인 유휴 TCP 소켓과 함께 TLS 요청을 만든다. */
+    SocketHttpsURLConnection(URL url, ResponseHandler.EarlyHintsObserver observer, Socket warm) {
         super(url);
         client = new SocketHttpClient(url, true, observer);
+        client.setWarmSocket(warm);
     }
 
     /**

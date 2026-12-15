@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-f DNS 조회와 연결 힌트 (2026-12-15) ===
+현재 작업 번호: P63-07-f 완료.
+완료한 내용: 문서·최종 Link·103 Early Hints의 dns-prefetch와 preconnect를 처리한다. DNS 조회와 조건이 일치하는 이후 HTTP 요청에 재사용되는 TCP 연결을 백그라운드에서 수행한다. CSP 차단, 프록시, 연결 수와 수명 한도, 페이지 취소를 적용했다.
+변경 파일: HttpLinkPreload, PageLinkPreloads, PageResources, LinkAttributeValues, WarmConnections, HttpFetcher, 소켓 URLConnection과 루프백 통합 시험, 계획·계약·기능 표·HTML5test 기록.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 연결 힌트·기존 103·선행 요청·네트워크 56건 통과(build/p63-07-f-focus.log). 실제 HTML5test에서 resource.dns-prefetch와 resource.preconnect 모두 컴포넌트·데스크톱 Yes(442/588).
+미해결 사항: HTTPS의 사전 연결은 TCP까지 수행하며 실제 요청이 TLS 협상을 진행한다.
+다음 작업 번호: P63-07-g.
+
 === P63-06-d3-c 슬롯·파트 스타일과 실제 HTML5test (2026-12-15) ===
 현재 작업 번호: P63-06-d3-c 및 P63-06 완료.
 완료한 내용: ::slotted가 슬롯에 배정된 요소를, ::part가 노출된 요소를 선택한다. 중첩 exportparts 매핑, 여러 파트 이름, 상태 의사 클래스와 생성 자식을 적용했다. Web Components의 지원 범위를 계약에 반영했다.

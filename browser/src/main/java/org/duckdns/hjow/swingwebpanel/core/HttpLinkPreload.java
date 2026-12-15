@@ -33,6 +33,17 @@ final class HttpLinkPreload {
         return attributes.get(name);
     }
 
+    /** Tests for a relation token in this declaration. / 이 선언에 관계 토큰이 있는지 검사한다. */
+    boolean hasRelation(String relation) {
+        // 대소문자를 무시하고 완전한 관계 토큰을 찾는다.
+        for (String token : ExternalLink.tokens(get("rel"))) {
+            if (relation.equalsIgnoreCase(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Extracts preload declarations from final response header fields. / 최종 응답 헤더 필드에서 선행 선언을 추출한다.
      * @param fields all Link header fields / 모든 Link 헤더 필드
      * @param responseUrl effective HTTP response address / 유효 HTTP 응답 주소
@@ -48,7 +59,7 @@ final class HttpLinkPreload {
             // 필드의 유효한 링크를 응답 전체 상한에 도달할 때까지 확인한다.
             while (result.size() < MAX_HINTS && cursor.nextLink()) {
                 Map<String, String> attrs = cursor.attributes;
-                if (attrs.containsKey("anchor") || !preload(attrs.get("rel")) || cursor.target.length() == 0) {
+                if (attrs.containsKey("anchor") || !supported(attrs.get("rel")) || cursor.target.length() == 0) {
                     continue;
                 }
                 String address;
@@ -66,10 +77,10 @@ final class HttpLinkPreload {
     /** Checks a relation token without confusing it with a substring. / 부분 문자열과 혼동하지 않고 링크 관계 토큰을 확인한다.
      * @param rel relation parameter value / 관계 매개변수 값
      * @return true for a preload relation / 선행 관계이면 true */
-    private static boolean preload(String rel) {
-        // 여러 관계를 지정한 경우 그중 preload를 찾는다.
+    private static boolean supported(String rel) {
+        // 연결 힌트 및 preload 관계 인식은 나머지 매개변수 해석과 독립적으로 수행한다.
         for (String token : ExternalLink.tokens(rel)) {
-            if ("preload".equalsIgnoreCase(token)) {
+            if ("preload".equalsIgnoreCase(token) || "dns-prefetch".equalsIgnoreCase(token) || "preconnect".equalsIgnoreCase(token)) {
                 return true;
             }
         }

@@ -1,9 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
@@ -17,6 +19,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.ResourceRequest;
+import org.duckdns.hjow.swingwebpanel.net.RequestPurpose;
 import org.duckdns.hjow.swingwebpanel.net.ResourceResponse;
 import org.duckdns.hjow.swingwebpanel.net.SchemePolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -28,6 +31,10 @@ import org.duckdns.hjow.swingwebpanel.render.ImageSelection;
 final class PageLinkPreloads {
     /** Maximum URL and mode combinations tracked per document. / 문서에서 추적하는 URL·모드 조합의 상한. */
     private static final int MAX_REQUESTS = 256;
+    /** Maximum distinct DNS or TCP declarations promoted to workers. / 작업자에 맡길 서로 다른 DNS 또는 TCP 선언의 상한. */
+    private static final int MAX_CONNECTION_HINTS = 32;
+    /** Keys of hints submitted during the lifetime of the document. / 문서 수명 동안 제출한 힌트의 키. */
+    private final Set<String> connectionHints = new HashSet<String>();
     /** Document queue used for link events after parser ownership returns. / 파서 소유권 반환 뒤 링크 이벤트를 보내는 문서 큐. */
     private BrowserSession session;
     /** Owning DOM. / 소유 DOM. */
@@ -89,8 +96,12 @@ final class PageLinkPreloads {
      * @param responseUrl URL of the interim response / 정보 응답 URL
      * @param policy interim response policy or null / 정보 응답 정책 또는 null */
     void earlyHeaders(List<HttpLinkPreload> hints, String responseUrl, ContentSecurityPolicy policy) {
-        // 문서가 생기기 전에는 as, type, crossorigin, integrity만 처리한다.
+        // 문서가 생기기 전에는 연결 힌트와 문서 배치에 의존하지 않는 preload 매개변수를 처리한다.
         for (HttpLinkPreload hint : hints) {
+            considerHeaderConnection(hint, responseUrl, policy);
+            if (!hint.hasRelation("preload")) {
+                continue;
+            }
             ResourceRequest request = typedRequest(responseUrl, responseUrl, hint.address, hint.get("as"), hint.get("type"), hint.get("integrity"),
                     headerCors(hint), null, null, null);
             // 정보 응답 정책이 주소를 막으면 선행 항목을 만들지 않는다. 이후 문서가 자체 정책으로 판정한다.
@@ -130,6 +141,10 @@ final class PageLinkPreloads {
         for (HttpLinkPreload hint : hints) {
             String condition = hint.get("media");
             if (condition != null && !MediaQueryList.parse(condition).matches(media)) {
+                continue;
+            }
+            considerHeaderConnection(hint, document.getUrl(), document.getContentSecurityPolicy());
+            if (!hint.hasRelation("preload")) {
                 continue;
             }
             String sizes = hint.get("imagesizes");
@@ -197,6 +212,13 @@ final class PageLinkPreloads {
      * @param element linked element / 링크 요소
      * @param previous earlier bindings / 앞서 연결한 힌트 */
     private void consider(Element element, Map<Element, Link> previous) {
+        if (element.getOwnerDocument() == document && element.isConnected() && ExternalLink.matchesMedia(element, media)) {
+            boolean tcp = ExternalLink.hasRelation(element, "preconnect");
+            if (tcp || ExternalLink.hasRelation(element, "dns-prefetch")) {
+                String address = ExternalLink.address(element.getAttribute("href"), document.getBaseUri());
+                considerConnection(address, document.getUrl(), ExternalLink.cors(element), tcp, document.getContentSecurityPolicy());
+            }
+        }
         ResourceRequest request = requestFor(element);
         if (request == null) {
             links.remove(element);
@@ -219,6 +241,36 @@ final class PageLinkPreloads {
         }
         if (status != null) {
             links.put(element, new Link(key, request, status));
+        }
+    }
+
+    /** Handles DNS and TCP Link headers using the effective page address. / 유효한 페이지 주소로 DNS 및 TCP Link 헤더를 처리한다. */
+    private void considerHeaderConnection(HttpLinkPreload hint, String page, ContentSecurityPolicy policy) {
+        boolean tcp = hint.hasRelation("preconnect");
+        if (tcp || hint.hasRelation("dns-prefetch")) {
+            considerConnection(hint.address, page, headerCors(hint), tcp, policy);
+        }
+    }
+
+    /** Filters and schedules a connection hint without making a fetch. / 연결 힌트를 선별해 가져오기 요청 없이 예약한다. */
+    private void considerConnection(String address, String page, String cors, boolean tcp, ContentSecurityPolicy policy) {
+        if (address == null || connectionHints.size() >= MAX_CONNECTION_HINTS) {
+            return;
+        }
+        Origin source = Origin.of(page);
+        Origin target = Origin.of(address);
+        String scheme = target.getScheme();
+        if (source.isOpaque() || target.isOpaque() || !("http".equals(scheme) || "https".equals(scheme))) {
+            return;
+        }
+        ResourceRequest policyRequest = new ResourceRequest(address).setPurpose(RequestPurpose.XHR).setInitiator(source);
+        if (!permits(policy, policyRequest)) {
+            return;
+        }
+        boolean credentials = cors == null || "use-credentials".equals(cors) || source.isSameOrigin(target);
+        String key = tcp ? "tcp " + target.serialize() + ' ' + credentials : "dns " + target.getHost();
+        if (!connectionHints.contains(key) && resources.warmConnection(address, source, credentials, tcp)) {
+            connectionHints.add(key);
         }
     }
 

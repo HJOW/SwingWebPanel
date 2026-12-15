@@ -209,6 +209,24 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
         });
     }
 
+    /** Queues a DNS or TCP hint without adding a pending document resource. / 문서의 대기 리소스 수를 늘리지 않고 DNS 또는 TCP 힌트를 예약한다. */
+    boolean warmConnection(final String address, final Origin origin, final boolean credentials, final boolean preconnect) {
+        if (cancel.isCancelled()) {
+            return false;
+        }
+        try {
+            workers.execute(new Runnable() {
+                /** Resolves or connects outside the parser and document queues. / 파서 및 문서 큐 밖에서 이름을 조회하거나 연결한다. */
+                public void run() {
+                    fetcher.getHttpFetcher().prepareConnectionHint(address, origin, credentials, preconnect, cancel);
+                }
+            });
+            return true;
+        } catch (RejectedExecutionException busy) {
+            return false;
+        }
+    }
+
     /**
      * The canvas pictures of the page (the script host), or null before the scripts exist.
      * <p>페이지의 캔버스 그림(스크립트 호스트). 스크립트가 생기기 전에는 null.
